@@ -31,7 +31,7 @@ usage: oa slot exec NAME [--places N] [--timeout S] -- CMD...
        oa lock exec NAME [--timeout S] -- CMD...
        oa slot list | oa lock list | oa slot set NAME PLACES [--tree TREE]
        oa job run TREE NAME [--slot S] [--lock L] [--cwd DIR] [--out NAME] [--quiet] [--retry-if-provider-busy] -- CMD...
-       oa job wait JOB_ID... [--timeout S] | oa job show JOB_ID | oa job cancel JOB_ID
+       oa job wait JOB_ID... [--timeout S] | oa job show JOB_ID | oa job cancel JOB_ID | oa job rerun JOB_ID
        oa job log JOB_ID [--tail N] [--follow] [--raw] | oa job list TREE [--running] [--last N]";
 
 /// What a verb takes before its `--` (or in all its words, where it has none): the flags
@@ -52,7 +52,7 @@ fn takes(noun: &str, verb: &str) -> Option<Takes> {
         ("slot", "set") => t(&["--tree"], &[], 2..=2),
         ("job", "run") => t(&["--slot", "--lock", "--cwd", "--out"], &["--quiet", "--retry-if-provider-busy", "--retry-on-capacity"], 2..=2),
         ("job", "wait") => t(&["--timeout"], &[], 1..=usize::MAX),
-        ("job", "show" | "cancel") => t(&[], &[], 1..=1),
+        ("job", "show" | "cancel" | "rerun") => t(&[], &[], 1..=1),
         ("job", "log") => t(&["--tail"], &["--follow", "--raw"], 1..=1),
         ("job", "list") => t(&["--last"], &["--running"], 1..=1),
         _ => None,
@@ -115,6 +115,10 @@ pub fn run(args: &[String], json: bool) -> i32 {
         (Some("job"), Some("wait")) => job_wait(rest, json),
         (Some("job"), Some("show")) => match words(rest).first() {
             Some(id) => answered(Request::JobShow { job_id: id.clone() }, json, print_job),
+            None => usage(),
+        },
+        (Some("job"), Some("rerun")) => match words(rest).first() {
+            Some(id) => answered(Request::JobRerun { job_id: id.clone() }, json, print_job),
             None => usage(),
         },
         (Some("job"), Some("log")) => job_log(rest),
@@ -789,6 +793,9 @@ fn print_job(data: &ResponseData) {
     if job.retries > 0 {
         println!("  run again {} time{} (a model provider had no room)", job.retries, if job.retries == 1 { "" } else { "s" });
     }
+    if let Some(of) = job.rerun_of.as_deref() {
+        println!("  job {of} run again, by {}", job.rerun_by.as_deref().unwrap_or("a person"));
+    }
     if let Some(last) = job.summary.as_deref().filter(|s| !s.is_empty()) {
         println!("  last lines: {last}");
     }
@@ -915,7 +922,7 @@ fn job_log(args: &[String]) -> i32 {
             return 1;
         }
     }
-    let mut strip = Stripper::default();
+    let mut strip = olo_armada_proto::job_log::Stripper::default();
     let mut out = std::io::stdout().lock();
     let mut buf = vec![0u8; 64 * 1024];
     loop {
@@ -940,72 +947,6 @@ fn job_log(args: &[String]) -> i32 {
             code
         }
         _ => 1,
-    }
-}
-
-/// A terminal's escapes taken out of bytes as they come (a sequence may be cut between two
-/// reads): CSI, OSC, the strings (DCS, APC, PM and SOS, to their `ESC \`), those with
-/// intermediates (`ESC ( B`) and the two-byte ones. A carriage return a newline doesn't follow (a
-/// progress bar's) ends a line, so each state it drew is a line of its own.
-#[derive(Default)]
-struct Stripper {
-    state: Strip,
-}
-
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
-enum Strip {
-    #[default]
-    Text,
-    Return,
-    Escape,
-    /// After `ESC` and an intermediate (0x20 to 0x2f): till its final byte.
-    EscInter,
-    Csi,
-    Osc,
-    OscEscape,
-    /// A string's (`ESC P`, `ESC _`, `ESC ^`, `ESC X`): till `ESC \`.
-    Str,
-    StrEscape,
-}
-
-impl Stripper {
-    fn feed(&mut self, bytes: &[u8]) -> Vec<u8> {
-        let mut out = Vec::with_capacity(bytes.len());
-        for &b in bytes {
-            if self.state == Strip::Return {
-                out.push(b'\n');
-                self.state = Strip::Text;
-                if b == b'\n' {
-                    continue;
-                }
-            }
-            self.state = match (self.state, b) {
-                (Strip::Text, 0x1b) => Strip::Escape,
-                (Strip::Text, b'\r') => Strip::Return,
-                (Strip::Text, _) => {
-                    out.push(b);
-                    Strip::Text
-                }
-                (Strip::Escape, b'[') => Strip::Csi,
-                (Strip::Escape, b']') => Strip::Osc,
-                (Strip::Escape, b'P' | b'_' | b'^' | b'X') => Strip::Str,
-                (Strip::Escape | Strip::EscInter, 0x20..=0x2f) => Strip::EscInter,
-                (Strip::Escape | Strip::EscInter, _) => Strip::Text,
-                (Strip::Csi, 0x40..=0x7e) => Strip::Text,
-                (Strip::Csi, _) => Strip::Csi,
-                (Strip::Osc, 0x07) => Strip::Text,
-                (Strip::Osc, 0x1b) => Strip::OscEscape,
-                (Strip::Osc, _) => Strip::Osc,
-                (Strip::OscEscape, b'\\') => Strip::Text,
-                (Strip::OscEscape, _) => Strip::Osc,
-                (Strip::Str, 0x1b) => Strip::StrEscape,
-                (Strip::Str, _) => Strip::Str,
-                (Strip::StrEscape, b'\\') => Strip::Text,
-                (Strip::StrEscape, _) => Strip::Str,
-                (Strip::Return, _) => unreachable!("taken above"),
-            };
-        }
-        out
     }
 }
 

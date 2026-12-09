@@ -1679,9 +1679,22 @@ impl Db {
         Ok(())
     }
 
+    /// Tree `tree_id`'s jobs, newest first: every one not ended, and the newest 200 besides.
+    /// (Its newest 200 alone left out a long build under 200 quick ones: running, it was in
+    /// neither the app's Jobs view nor `oa job list --running`.) Each part by an index of
+    /// its own (`init_schema`), the not ended's list the same words as its index's: asked at
+    /// every job's change, it read every job's record.
     pub fn list_jobs(&self, tree_id: &str) -> Result<Vec<JobRecord>, DbError> {
         let c = self.conn.lock().unwrap();
-        let mut stmt = c.prepare("SELECT record_json FROM jobs WHERE tree_id = ?1 ORDER BY updated_at DESC LIMIT 200")?;
+        let mut stmt = c.prepare(
+            "SELECT record_json FROM (
+                 SELECT record_json, updated_at, rowid AS r FROM jobs
+                  WHERE tree_id = ?1 AND json_extract(record_json, '$.status') IN ('queued', 'running')
+                 UNION
+                 SELECT * FROM (SELECT record_json, updated_at, rowid AS r FROM jobs WHERE tree_id = ?1 ORDER BY updated_at DESC, rowid DESC LIMIT 200)
+             )
+             ORDER BY updated_at DESC, r DESC",
+        )?;
         let rows = stmt.query_map(params![tree_id], |r| r.get::<_, String>(0))?.filter_map(|r| r.ok().and_then(|s| serde_json::from_str::<JobRecord>(&s).ok())).collect();
         Ok(rows)
     }
@@ -2303,6 +2316,14 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
          CREATE INDEX IF NOT EXISTS idx_events_listed ON events(tree_id, seq, act, act_key, handle, ts) WHERE act IN {LISTED};
          CREATE INDEX IF NOT EXISTS idx_events_act_key ON events(tree_id, act_key, seq) WHERE act_key IS NOT NULL;"
     ))?;
+    // (A tree's jobs as `list_jobs` asks for them, at each job's change: those not ended,
+    // their list the query's own, and the newest by when each changed. With neither, a
+    // listing read every job's record: 210 ms a listing with 100,000 ended and 3 running,
+    // 1.2 ms with them (median of 21, dev build, 2026-12-09).)
+    c.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_jobs_tree_updated ON jobs(tree_id, updated_at);
+         CREATE INDEX IF NOT EXISTS idx_jobs_not_ended ON jobs(tree_id) WHERE json_extract(record_json, '$.status') IN ('queued', 'running');",
+    )?;
     // (What waits keep, after Activity's step (ARMADA-HOST-5 after 2 B). Its index of each
     // agent's events is made once, at the first start after an update: 1.2 s on 1.35M
     // events, measured on a database of this host's size; 0.05 ms at a start after.)

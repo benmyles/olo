@@ -16937,6 +16937,15 @@ hint were (2026-11-19). Measure such a line's translations against its
 room (Noto Sans at the line's size and weight; DiskBackup's headline is
 24 pt bold beside its buttons), and picture the app in each language.
 
+**One English word, two meanings.** A catalog's key is the English
+alone, with nothing to tell a noun from a verb: "Lock" is the verb in
+every catalog ("Verrouiller", "Sperren"), "Holds" a battery's
+("满充容量"). Before adding a short word, look it up in
+`data/words/en.txt` and read what the catalogs make of it; where it is
+there in another sense, say it in other English (Status ▸ Jobs' column
+and filter for locks are "Locks", what a job holds or waits for is
+"Uses": ARMADA-HOST-8 B-1).
+
 The words stay in the code, in English, as they always were. Each
 language has a catalog of them (`data/words/CODE.txt`): blocks
 apart by an empty line, the English then the
@@ -42259,7 +42268,11 @@ in it is a fixture, a demo or a painted stand-in):
   start, never ended by its number, and its end said as not known; taking it up, and queuing again one still
   waiting its turn (`start_error` now), is part B of ARMADA-HOST-8. **A
   job's log** is read on its own road (`OLO-JOBLOG`,
-  `olo_armada_proto::job_log`): a first line, then its bytes; followed,
+  `olo_armada_proto::job_log`), on the daemon's socket and through both
+  of a host's bridges (QUIC's `OLO-JOBLOG` mode, `stdio-bridge --mode
+  joblog`), so an app reads a remote host's: a first line (where in the
+  log what follows starts, `from`, where a tail left the start out),
+  then its bytes; followed,
   the daemon waits on inotify for the file (for its folder first, where
   a job still waiting its turn has no log yet: its runner makes it as it
   starts), a pipe dropped at the job's end (`on_end`) and the client's
@@ -42271,7 +42284,30 @@ in it is a fixture, a demo or a painted stand-in):
   (`access::narrow`, its line without the log). Its end is told to the
   agent that asked for it, once (`JobRunner::on_job_end`, the engine's
   `tell_job_end`): an entry of its queue, `InboxKind::JobEnded`, under the
-  daemon's own line, given by D's roads; not `--quiet`, not a person's.
+  daemon's own line, given by D's roads; not `--quiet`, not a person's,
+  not one a person ran again. **Run Again** (`Request::JobRerun`, the
+  app's button, `oa job rerun JOB_ID`) is a person's alone (`access`
+  refuses an agent in words that name `oa job run`): the job asked again
+  as it was, by the same checks as `JobRun` (`start_check`, its slot
+  known, `no_project` where its project is gone), and only once it has
+  ended (`job_not_ended`: a second copy beside it would be ordered by
+  nothing but a lock or slot it holds). An agent's job runs
+  only while that agent's record is there (`no_agent`), saved through
+  `insert_agents_job`, in its environment as it is now (`job_env`), its
+  log a new file in the agent's folder, `requested_by` still the agent,
+  with `rerun_by` (the person) and `rerun_of` (the job's id), which `oa
+  job show` says; a person's job run again is the presser's. Its end is a
+  person's to hear: Activity lists a job's end that failed, and one a
+  person asked for or ran again however it ended, unless `--quiet`
+  (quiet, only a failure is news), its line by how ("job X passed",
+  "was cancelled", "failed (exit N)"). A tree's listing (`list_jobs`:
+  every job not ended and the newest 200, asked at each job's change)
+  reads two indexes, not every job's record: `idx_jobs_not_ended`, a
+  partial index whose list is the query's own words, and
+  `idx_jobs_tree_updated` (with 100,000 ended jobs and 3 running, 1.2 ms
+  a listing, 210 ms without them; a daemon's first start with them makes
+  both, once: 0.2 s on such a database, its open 5.8 ms after; dev build,
+  2026-12-09).
   An agent's socket refuses a process not of its run on these roads too,
   in their own words (`serve_refused`). `oa job run` is
   refused where its folder isn't there or its program isn't on its PATH
@@ -42934,10 +42970,74 @@ in it is a fixture, a demo or a painted stand-in):
     next start. The audit names who changed
     what, an agent too. `oa assist --message --model --token-pool` is
     the same request.
-- **Status Board** (`board.rs`, `fleet.rs`): one board in three views.
-  List is kit tables (the board; the daemon's jobs and slots). Board is
-  four columns of cards, an item dragged to another column
-  (`Request::BoardMove`). Fleet is a chart of the tree **seen from
+- **Status** (`board.rs`, `fleet.rs`, `jobs_view.rs`; the Status Board
+  until ARMADA-HOST-8 B, its `MainTab::Board`, `tab.board`, `--tab
+  board` and `board_view` kept, so a window saved before opens on the
+  tab and the view it had; `--tab status` too): the board in three
+  views and the project's jobs in a fourth (`--board list|board|fleet|
+  jobs`; `--job ID|NAME` opens one). List is the board in one kit table.
+  Board is four columns of cards, an item dragged to another column
+  (`Request::BoardMove`). **Jobs** is the kit's `SidePane`: the list a
+  third of the width (260 pt at least, its divider dragged and kept), the
+  job chosen beside it, one at a time where the job wouldn't have 360 pt
+  (the list first, the job once chosen, a back arrow;
+  the job chosen, pressed again, opened by Return or a double click, is
+  shown again: a press on it selects nothing new). The list is the
+  kit's search with its filter bar (`status:`, `by:`, `slot:`, `lock:`,
+  as Activity's processes; its set columns as wide as their titles in
+  the person's language, the job's name in the rest), sorted by a
+  column's head (none pressed:
+  what runs or waits first, then the newest), the count the search
+  leaves on its heading; the job chosen is kept by its id, and gone,
+  nothing is. Under it the host's slots and locks fold (`PaneSwitch`,
+  "1 full · 2 waiting", at rest "2 slots · 1 lock"). The job: its name, mark and word; who asked, a
+  run again's person and the job it repeats, its command and folder (for
+  those `job_as_seen` gives them to: the app decides nothing of who may
+  read what), what it holds and waits for, its times and how it ended;
+  Cancel Job… (asked first: "Cancel Job" beside "Don’t Cancel", the
+  default, Return's: a stray Return never stops a long build), Run
+  Again (off, its tip saying why, while it runs or waits, where the
+  daemon gave no command or its agent is gone) and a pull-down (Copy Command, Copy Log Path, Save Log
+  As…; the same in a row's menu). Under them its **output, in a terminal
+  view** (`Lock::Fork`: nothing behind it to write to), read on a worker
+  by the job log's road at its last 10,000 lines (`KEPT_LINES`, within
+  the daemon's 4 MiB), written into a terminal there and handed to the
+  view whole (`TerminalView::show_built`), so a log tens of megabytes
+  long never holds the window; a running job's is followed, a read at a
+  time (64 KiB at most) through `write_vt`, drawn by the terminal alone,
+  each read once the view has taken the last (`Stop::wait_taken`): what
+  a job writes faster than the view takes it waits in its log on the
+  host, never in the window's queue. Where the log stops coming before
+  its end (the connection cut, as its kept part is read or as it's
+  followed), what came is shown and its heading says "the rest didn’t
+  come: …", never taken for the whole.
+  Output never saw a terminal, so `jobs_view::Lines` makes it what a
+  terminal wide enough for its lines shows: a bare newline is given a
+  carriage return (lines, not a staircase), and a line redrawn after a
+  carriage return (a progress bar) that runs over the view's width is
+  redrawn from its first row, what it covered cleared, not from its last
+  (each draw a row lower). Its count of cells is the terminal's own
+  (`olo_rex_vt::codepoint_width`) and errs only short; where an escape it
+  doesn't count moved the cursor, it moves nothing. What is followed is
+  made so on the display thread, at the view's width then. No cursor is
+  drawn (`set_cursor_shown(false)`). In the output's place a job waiting
+  for its turn shows "Not Started Yet", one that ended before it started
+  "Never Started", and one that ran and wrote nothing "Nothing Written";
+  a cancelled job's Ended says who cancelled it. Where the pane is short
+  its facts give way first (`fitting_facts`): each wrapped as long as
+  all fit over an output four lines tall, else each on one line, cut
+  (its whole in its tip), then the least needed left out, its folder
+  first and how it ended last; the output takes what the column has
+  left, four lines kept for it in that reckoning but no least height of
+  its own (the height a tab is told is a reckoning, some points out in a
+  short tiling). A wrapped fact's label is a paragraph too,
+  right-aligned, so it stands level with its value's first line. A job
+  asked for (`--job`, Activity) has its row scrolled to. "Earlier lines
+  not shown" says the start was left out (`JobLogSaid::from`). It is read
+  while the view is shown and let go when another view or tab is. Save
+  Log As… writes the whole log on a worker as `oa job log` gives it (the
+  escapes out, `job_log::Stripper`), through `.NAME.part` renamed into
+  place, its progress and Stop Saving under the job. Fleet is a chart of the tree **seen from
   above** (Ben, 2026-12-05: "the isometric fleet view looks silly. just
   make it a 2d top-down type thing"), drawn here from paths in the look's
   colours, no icon in it: the fleet sails right, the lead's flagship
@@ -43524,11 +43624,10 @@ for it, least needed first to go:
   the others by their commands (`{"invoke": "tab.board"}` … on the app's
   socket).
 - *Short* (a tile half the screen high, `tab_h` about 250): tables keep
-  their place and lose rows; the slots' table goes beside the jobs'
-  (three tables abreast) where the tile is wide, and gives way where it
-  isn't; Providers has its two boxes side by side, its foot gone
+  their place and lose rows; Status ▸ Jobs' filter bar and its slots and
+  locks give way (the search offers the same filters); Providers has its two boxes side by side, its foot gone
   (Refresh is in the Armada menu).
-- *Squat* (a third of the screen high, about 148): the Status Board's
+- *Squat* (a third of the screen high, about 148): Status's
   foot (the item's field and buttons) is in its head's row, after the
   views; Providers keeps the programs; Agent Screens gives the screen
   the page (no heading, no foot); an empty well says its title alone
@@ -43587,7 +43686,10 @@ of its own, in the lint's made-up home, seeded with a made-up tree (a
 lead waiting for three builders by `oa wait`, builders, a board, jobs,
 slots, a vault, two pins in the columns and a wide one of decisions):
 `armada-lint seed` starts and seeds it and says its process id,
-`armada-lint end PID` ends it and its agents, and `armada-lint [ARGS]`
+`armada-lint end PID` ends it and its agents and cancels its jobs (a
+daemon's jobs outlive it, as they're meant to: each lint left its seed's
+`sleep 600`s running ten minutes while the cancel went by words the job
+list no longer said), and `armada-lint [ARGS]`
 does both around the app for pictures of your own (`tsession start NAME
 --home DIR`, then `tsession run NAME tools/dev/armada-lint`: it refuses
 the account's own home, where it would make its state and its tree's
@@ -43625,8 +43727,9 @@ auto mode a second after its start, as Claude Code's own hook reports
 it (`PermissionDenied`, through `oa hook claude` from inside its run):
 its card over its terminal, its row and the message bar say so (the
 lint's "Armada's Auto Mode Refused": b-check, with a draft in its bar).
-The lint steps through tabs, not through the Status Board's three views:
-picture Board and Fleet yourself, in every layout. The seed holds made-up
+The lint steps through tabs, not through Status's four views: "Armada's
+Fleet" and "Armada's Jobs" (on the seed's `lint-build`, its slots and
+locks) open on theirs; picture Board yourself, in every layout. The seed holds made-up
 people present on that daemon too (`tools/dev/armada-people`: on the
 lead, typing in its terminal; six on b-api, one through the real SSH
 bridge; three on b-web; one typing in b-copy's message bar), so the
@@ -43686,6 +43789,7 @@ of the account's name on its lead and its board: `jato build -p
 olo-armada -p app_server -p olo-fakesound -p olo-armadad`, then
 `tools/dev/ui-lint --dev --self-test` (where Armada isn't built in the
 profile asked, that case fails in words, with the line that builds it).
+That run, ended, leaves no process in its folder: a case of its own.
 
 The macOS client (`.github/workflows/agent-armada-release.yml`) has not
 been built since the app took on the shared screen pane, which is

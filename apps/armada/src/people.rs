@@ -119,7 +119,7 @@ impl People {
         &self.marks
     }
 
-    /// A person a record names (Activity's Who, a Status Board card), by their handle, as
+    /// A person a record names (Activity's Who, a card on Status's board), by their handle, as
     /// their mark shows them: their name where they are here now, and how the host knew them
     /// as they did what it says, in the tip.
     pub fn named(&self, handle: &str, known: Option<KnownBy>) -> Someone {
@@ -218,7 +218,7 @@ fn place_said(place: &PresencePlace, tree_name: &impl Fn(&str) -> String) -> Str
         (_, Some(agent), Some(TypingInto::Terminal)) => olo_kit::tr!("typing in {}’s terminal", agent).to_owned(),
         (_, Some(agent), None) if place.place.unlocked => olo_kit::tr!("{}’s terminal, unlocked", agent).to_owned(),
         (_, Some(agent), None) => olo_kit::tr!("{}’s terminal", agent).to_owned(),
-        (Some(PlaceTab::Board), ..) => olo_kit::words::tr("Status Board").to_owned(),
+        (Some(PlaceTab::Board), ..) => olo_kit::words::tr("Status").to_owned(),
         (Some(PlaceTab::Pins), ..) => olo_kit::words::tr("Agent Pins").to_owned(),
         (Some(PlaceTab::Vault), ..) => olo_kit::words::tr("Vault").to_owned(),
         (Some(PlaceTab::TokenPool), ..) => olo_kit::words::tr("Providers").to_owned(),

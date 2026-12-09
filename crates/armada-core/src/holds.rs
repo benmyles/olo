@@ -69,7 +69,7 @@ pub fn serve_hold(engine: &ArmadaEngine, said: &str, conn: UnixStream, principal
 /// line, then its bytes, followed as they are written where asked, until the job has ended.
 pub fn serve_log(engine: &ArmadaEngine, said: &str, mut out: UnixStream, principal: &Principal) {
     let refuse = |out: &mut UnixStream, why: String| {
-        if let Ok(json) = serde_json::to_string(&JobLogSaid { job: None, refused: Some(why) }) {
+        if let Ok(json) = serde_json::to_string(&JobLogSaid { job: None, refused: Some(why), from: 0 }) {
             let _ = out.write_all(format!("{json}\n").as_bytes());
         }
     };
@@ -95,10 +95,6 @@ pub fn serve_log(engine: &ArmadaEngine, said: &str, mut out: UnixStream, princip
     // (Its end heard of before anything is read: none of its last bytes is missed.)
     let ended = if ask.follow { engine.jobs.on_end(&job.job_id) } else { None };
     let path = job.output_path.clone().unwrap_or_default();
-    let Ok(json) = serde_json::to_string(&JobLogSaid { job: Some(job), refused: None }) else { return };
-    if out.write_all(format!("{json}\n").as_bytes()).is_err() {
-        return;
-    }
     let path = Path::new(&path);
     let opened = |mut log: std::fs::File| {
         let at = match ask.tail_lines {
@@ -107,8 +103,16 @@ pub fn serve_log(engine: &ArmadaEngine, said: &str, mut out: UnixStream, princip
         };
         (log, at)
     };
+    // (Opened before the first line, which says where what is sent begins: the app says what
+    // of a long log it doesn't show.)
+    let mut first = open_log(path).map(opened);
+    let from = first.as_ref().map_or(0, |(_, at)| *at);
+    let Ok(json) = serde_json::to_string(&JobLogSaid { job: Some(job), refused: None, from }) else { return };
+    if out.write_all(format!("{json}\n").as_bytes()).is_err() {
+        return;
+    }
     let Some(ended) = ended else {
-        if let Some((mut log, mut at)) = open_log(path).map(opened) {
+        if let Some((mut log, mut at)) = first {
             let _ = send_from(&mut log, &mut at, &mut out);
         }
         return;
@@ -137,7 +141,7 @@ pub fn serve_log(engine: &ArmadaEngine, said: &str, mut out: UnixStream, princip
                 let Some(wd) = path.parent().and_then(|at| add_watch(at, libc::IN_CREATE)) else { return };
                 folder = Some(wd);
             }
-            if let Some(found) = open_log(path) {
+            if let Some(found) = first.take().or_else(|| open_log(path).map(opened)) {
                 // (Its own watch made before it is read: a write after the read is told. The
                 // folder's other files wake it no more.)
                 if add_watch(path, libc::IN_MODIFY | libc::IN_CLOSE_WRITE).is_none() {
@@ -147,7 +151,7 @@ pub fn serve_log(engine: &ArmadaEngine, said: &str, mut out: UnixStream, princip
                     // SAFETY: a watch of our instance's, removed.
                     unsafe { libc::inotify_rm_watch(watch.as_raw_fd(), wd) };
                 }
-                log = Some(opened(found));
+                log = Some(found);
             }
         }
         if let Some((file, at)) = log.as_mut()

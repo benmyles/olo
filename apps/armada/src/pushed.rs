@@ -65,7 +65,7 @@ impl Pushed {
         }
     }
 
-    /// The project's jobs and slots asked for again, for the push just applied (a job or a
+    /// The project's jobs, slots and locks asked for again, for the push just applied (a job or a
     /// place changed, which is told, not pushed): the answer is newer than a listing's.
     pub(crate) fn jobs_asked(&mut self) {
         self.jobs = self.count;
@@ -123,6 +123,7 @@ impl ArmadaApp {
         if since(pushed.jobs) {
             listed.jobs.clone_from(&self.jobs);
             listed.slots.clone_from(&self.slots);
+            listed.locks.clone_from(&self.locks);
         }
         let ordered = self.views_ordered();
         for (id, _) in pushed.agents.iter().filter(|(_, n)| since(**n)) {

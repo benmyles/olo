@@ -22,6 +22,7 @@ mod file_manager_pane;
 mod host_dialog;
 mod host_setup;
 mod host_wizard;
+mod jobs_view;
 mod keyboard;
 mod keys_channel;
 mod launch_lead_dialog;
@@ -56,7 +57,7 @@ use std::sync::Arc;
 
 use olo_armada_proto::{
     AgentState, AgentView, AgyAuthStatus, AuthLevel, BoardEntry, BoardSection, CliKind, DaemonStatus, Effort, JobRecord, JobStatus, MessageEnvelope, PoolStatus, PresenceEntry, ProviderConfigInfo,
-    RemoteScreenInfo, Request, ResponseData, ServerPush, SkillsStand, SlotInfo, TargetSelector, TreeSummary, UserIdentity, UserProfile, VaultItemSummary, VaultSnapshot,
+    RemoteScreenInfo, Request, ResponseData, ServerPush, SkillsStand, LockInfo, SlotInfo, TargetSelector, TreeSummary, UserIdentity, UserProfile, VaultItemSummary, VaultSnapshot,
 };
 use olo_kit::{
     Bounds, Child, Cx, Element, FontWeight, Hsla, InteractiveElement as _, IntoElement, Menu, MenuBar, MouseButton, Painter, ParentElement as _, PathBuilder, Pixels, SharedString, Styled as _, View,
@@ -159,10 +160,14 @@ struct SavedWindowState {
     tab: MainTab,
     sidebar_width: Option<f32>,
     sidebar_collapsed: bool,
-    /// Which view of the Status Board (the list, the board, the fleet): none in what an
-    /// older build saved.
+    /// Which view of Status (the list, the board, the fleet, the jobs): none in what an
+    /// older build saved. (Their order is the saved state's: Jobs is fourth.)
     #[serde(default)]
     board_view: usize,
+    /// The Jobs view's own (its list's width, search, sort, the job chosen): none in what
+    /// an older build saved.
+    #[serde(default)]
+    jobs: Option<crate::jobs_view::Kept>,
     /// What was written in the message bar to each agent and not yet sent.
     #[serde(default)]
     message_drafts: std::collections::HashMap<String, String>,
@@ -198,6 +203,8 @@ enum ConfirmAction {
     },
     /// A stopped screen and everything it kept, to the host's Trash.
     DeleteScreen { name: String },
+    /// A job's run ended where it runs, or its wait for its turn (Status ▸ Jobs).
+    CancelJob { job_id: String, name: String },
 }
 
 /// What a daemon action's toast says when it went: words of the app's own, or the
@@ -388,7 +395,9 @@ enum Msg {
     /// A row's own menu asked for in the Vault tab's table.
     VaultContext(usize, olo_kit::Point<olo_kit::Pixels>),
     /// A tree's jobs and the daemon's slots, as just asked for.
-    JobsLoaded(String, Option<Vec<JobRecord>>, Option<Vec<SlotInfo>>),
+    JobsLoaded(String, Option<Vec<JobRecord>>, Option<Vec<SlotInfo>>, Option<Vec<LockInfo>>),
+    /// Status ▸ Jobs' own.
+    Jobs(crate::jobs_view::JobsMsg),
     Providers(ProvidersMsg),
     PoolStood(String, Result<olo_pool_ui::remote::PoolStands, String>),
     PoolInstalled(String, Result<(), String>),
@@ -443,6 +452,7 @@ struct FullSnapshot {
     board: Vec<BoardEntry>,
     jobs: Vec<JobRecord>,
     slots: Vec<SlotInfo>,
+    locks: Vec<LockInfo>,
     pool: PoolStatus,
     providers: Vec<ProviderConfigInfo>,
     agy_auth: AgyAuthStatus,
@@ -555,6 +565,7 @@ struct ArmadaApp {
     selected_board_entry: Option<String>,
     jobs: Vec<JobRecord>,
     slots: Vec<SlotInfo>,
+    locks: Vec<LockInfo>,
     pool: PoolStatus,
     providers: Vec<ProviderConfigInfo>,
     agy_auth: AgyAuthStatus,
@@ -596,7 +607,6 @@ struct ArmadaApp {
     selected_files: Option<u64>,
     /// Whether the file managers show hidden files (View ▸ Show Hidden Files of each).
     hidden_files: bool,
-    job_list: ListModel,
     program_list: ListModel,
     pool_account_list: ListModel,
     pool_pane: PoolPane,
@@ -605,6 +615,8 @@ struct ArmadaApp {
     screens_pane: crate::screens_tab::ScreensPane,
     screen_name_field: Child<TextField>,
     board_pane: crate::board::BoardPane,
+    /// Status ▸ Jobs' own ([`crate::jobs_view`]).
+    jobs_pane: crate::jobs_view::JobsPane,
     vault_pane: crate::vault_tab::VaultPane,
     /// The tree's Agent Pins, and what the person has put in their controls.
     pins: Vec<olo_armada_proto::PinInfo>,
@@ -708,6 +720,7 @@ impl ArmadaApp {
             view_ref_sz.send(wcx, Msg::PtyResized(cols, rows));
         });
         let terminal_look = config.terminal.clone();
+        let jobs_look = config.terminal.clone();
         let view_ref_colors = cx.view_ref();
         let view_ref_files = cx.view_ref();
         let terminal = cx.new_view(move |cx| {
@@ -795,6 +808,7 @@ impl ArmadaApp {
             selected_board_entry: None,
             jobs: Vec::new(),
             slots: Vec::new(),
+            locks: Vec::new(),
             pool: PoolStatus::default(),
             providers: Vec::new(),
             agy_auth: AgyAuthStatus::default(),
@@ -817,7 +831,6 @@ impl ArmadaApp {
             file_managers: Vec::new(),
             selected_files: None,
             hidden_files: saved.as_ref().is_some_and(|s| s.hidden_files),
-            job_list: ListModel::new(false),
             program_list: ListModel::new(false),
             pool_account_list: ListModel::new(false),
             pool_pane: PoolPane::default(),
@@ -825,6 +838,7 @@ impl ArmadaApp {
             screens_pane: Default::default(),
             screen_name_field,
             board_pane: Default::default(),
+            jobs_pane: crate::jobs_view::JobsPane::new(saved.as_ref().and_then(|s| s.jobs.as_ref()), jobs_look, cx),
             vault_pane: Default::default(),
             pins: Vec::new(),
             pins_pane: Default::default(),
@@ -873,8 +887,9 @@ impl ArmadaApp {
                 _ => MainTab::Agent,
             };
         }
-        // (The Status Board as it was left; or as asked for: `--board fleet`, with
-        // `--tab board`, opens on the fleet. The layout lint's second look at this app.)
+        // (Status as it was left; or as asked for: `--board fleet` (or `list`, `board`,
+        // `jobs`), with `--tab board`, opens on the fleet. The layout lint's second look at
+        // this app.)
         if let Some(saved) = &saved {
             app.board_pane.view = crate::board::BoardView::from_index(saved.board_view);
         }
@@ -890,8 +905,13 @@ impl ArmadaApp {
             app.board_pane.view = match view {
                 "board" | "columns" => crate::board::BoardView::Board,
                 "fleet" => crate::board::BoardView::Fleet,
+                "jobs" => crate::board::BoardView::Jobs,
                 _ => crate::board::BoardView::List,
             };
+        }
+        // (Status ▸ Jobs on a job: `--job ID`, or the newest of a name. For the layout lint.)
+        if let Some(job) = cli_args.windows(2).find(|w| w[0] == "--job").map(|w| w[1].clone()) {
+            app.jobs_pane.show_job(job);
         }
         if let Some(arg_agent) = cli_args.windows(2).find(|w| w[0] == "--agent").map(|w| w[1].clone()) {
             app.choose_agent(arg_agent);
@@ -1492,6 +1512,7 @@ impl ArmadaApp {
         self.board = snap.board;
         self.jobs = snap.jobs;
         self.slots = snap.slots;
+        self.locks = snap.locks;
         self.pool = snap.pool;
         self.providers = snap.providers;
         self.pool_told();
@@ -2021,7 +2042,7 @@ impl ArmadaApp {
             .separator()
             .item("Agent", "tab.agent")
             .checked(self.tab == MainTab::Agent)
-            .item("Status Board", "tab.board")
+            .item("Status", "tab.board")
             .checked(self.tab == MainTab::Board)
             .item("Agent Pins", "tab.pins")
             .checked(self.tab == MainTab::Pins)
@@ -3038,7 +3059,7 @@ impl ArmadaApp {
         col.child(self.build_message_row(cx, message_row::MessageFrom::Agent, avail_w, avail_h * 0.4, avail_h < 280.0)).into_element()
     }
 
-    // ---- Tab 1: Status Board & Jobs/Slots ----------------------------------
+    // ---- Tab 1: Status (the board, the fleet, the jobs) ----------------------
 
     // ---- Tab 2: A project's Vault, every agent's of it ----------------------
 
@@ -3274,6 +3295,7 @@ impl View for ArmadaApp {
             sidebar_width: Some(self.side_pane.width()),
             sidebar_collapsed: self.side_pane.collapsed(),
             board_view: self.board_pane.view.index(),
+            jobs: Some(self.jobs_pane.kept()),
             message_drafts: self.agent_message.drafts(cx),
             unlocked_terminals: self.unlocked_terminals.iter().cloned().collect(),
             file_managers: self.file_managers.iter().filter_map(crate::file_manager::FileManager::kept).collect(),
@@ -3471,6 +3493,11 @@ impl View for ArmadaApp {
         // (A page is told its tab view's width, of which the panel's insets take
         // [`PAGE_INSETS`]; with no panel it has those too.)
         let rest_w = if folded { rest_w + PAGE_INSETS } else { rest_w };
+        // (A job's output is read while it is shown, and no longer: Status ▸ Jobs lets it go
+        // as another of its views is shown, here as another tab is, or none.)
+        if self.tab != MainTab::Board || self.is_disconnected() {
+            self.jobs_pane.let_go();
+        }
         let active_page = if self.is_disconnected() {
             self.build_disconnected_alert(cx)
         } else {
@@ -3486,16 +3513,16 @@ impl View for ArmadaApp {
         };
 
         let tab_labels: Vec<SharedString> = if rest_w >= 760.0 {
-            ["Agent", "Status Board", "Agent Pins", "Vault", "Providers", "Agent Screens", "Activity"].map(SharedString::from).to_vec()
+            ["Agent", "Status", "Agent Pins", "Vault", "Providers", "Agent Screens", "Activity"].map(SharedString::from).to_vec()
         } else {
-            ["Agent", "Board", "Pins", "Vault", "Providers", "Screens", "Activity"].map(SharedString::from).to_vec()
+            ["Agent", "Status", "Pins", "Vault", "Providers", "Screens", "Activity"].map(SharedString::from).to_vec()
         };
 
         let edge = if tight_v { 4.0 } else { m::SPACING };
         let right_workspace = div().flex_1().min_w_0().h_full().px(px(m::SPACING)).pt(px(edge)).pb(px(edge + foot));
         let right_workspace = if folded {
             // (What needs the person is said in the pop-up too: "Providers (3)".)
-            let names: Vec<SharedString> = ["Agent", "Status Board", "Agent Pins", "Vault", "Providers", "Agent Screens", "Activity"]
+            let names: Vec<SharedString> = ["Agent", "Status", "Agent Pins", "Vault", "Providers", "Agent Screens", "Activity"]
                 .iter()
                 .zip(&tab_badges)
                 .map(|(name, badge)| match badge {
@@ -4409,7 +4436,8 @@ impl ArmadaApp {
                 }
                 let look = look.clone();
                 let _ = save_config(&self.config);
-                self.terminal.update(cx, |t, cx| t.set_look(look, cx));
+                self.terminal.update(cx, |t, cx| t.set_look(look.clone(), cx));
+                self.jobs_pane.output.update(cx, |t, cx| t.set_look(look, cx));
                 cx.invalidate();
             }
             Msg::PushEnded(which) => {
@@ -4900,7 +4928,7 @@ impl ArmadaApp {
             Msg::Arrival(event) => self.arrival_event(event, cx),
             Msg::VaultPicked => self.vault_picked(cx),
             Msg::VaultContext(row, at) => self.vault_context(row, at, cx),
-            Msg::JobsLoaded(tree_id, jobs, slots) => {
+            Msg::JobsLoaded(tree_id, jobs, slots, locks) => {
                 self.jobs_answered(cx);
                 if self.active_tree.as_deref() == Some(tree_id.as_str()) {
                     if let Some(jobs) = jobs {
@@ -4909,9 +4937,13 @@ impl ArmadaApp {
                     if let Some(slots) = slots {
                         self.slots = slots;
                     }
+                    if let Some(locks) = locks {
+                        self.locks = locks;
+                    }
                     cx.invalidate();
                 }
             }
+            Msg::Jobs(msg) => self.jobs_message(msg, cx),
             Msg::Providers(msg) => self.providers_message(msg, cx),
             Msg::PoolStood(host_id, stood) => self.pool_stood(host_id, stood, cx),
             Msg::PoolInstalled(host_id, done) => self.pool_installed(host_id, done, cx),
@@ -4976,6 +5008,7 @@ impl ArmadaApp {
                         }
                     }
                     ConfirmAction::DeleteScreen { name } => self.screens_delete(name, cx),
+                    ConfirmAction::CancelJob { job_id, name } => self.run_daemon_action(Request::JobCancel { job_id }, olo_kit::tr!("Cancelled the job {}.", name), cx),
                 }
             }
             Msg::TrustHost(key) => match key.trust() {
@@ -5063,13 +5096,25 @@ impl ArmadaApp {
         let (title, detail, confirm_label) = match (tab, action) {
             (MainTab::Vault, ConfirmAction::RemoveVaultItem { title, said, .. }) => (olo_kit::tr!("Remove “{}” from the Vault?", title), (*said).to_owned(), "Remove Item"),
 
+            (MainTab::Board, ConfirmAction::CancelJob { name, .. }) => (
+                olo_kit::tr!("Cancel the job {}?", name).to_owned(),
+                olo_kit::words::tr("Its program is stopped where it runs, or, waiting for its turn, it waits no more. What it wrote is kept.").to_owned(),
+                "Cancel Job",
+            ),
             (MainTab::Screens, ConfirmAction::DeleteScreen { name }) => {
                 (format!("Delete the Screen “{name}”?"), "Its history, its Chrome profile and what it kept go to the Trash of the account on the host.".to_owned(), "Delete Screen")
             }
             _ => return None,
         };
 
-        let actions = button_row().child(Button::new("Cancel").on_click(cx.msg(Msg::CancelConfirm))).child(Button::new(confirm_label).default(true).on_click(cx.msg(Msg::ExecuteConfirm)));
+        // (Not "Cancel" beside "Cancel Job": which of the two cancels the job? And "Don’t
+        // Cancel" the default, Return's, on the right: a stray Return stopped a long build,
+        // which nothing takes back, as Remove Agent's alert never makes Remove the default.)
+        let actions = if matches!(action, ConfirmAction::CancelJob { .. }) {
+            button_row().child(Button::new(confirm_label).on_click(cx.msg(Msg::ExecuteConfirm))).child(Button::new("Don’t Cancel").default(true).on_click(cx.msg(Msg::CancelConfirm)))
+        } else {
+            button_row().child(Button::new("Cancel").on_click(cx.msg(Msg::CancelConfirm))).child(Button::new(confirm_label).default(true).on_click(cx.msg(Msg::ExecuteConfirm)))
+        };
 
         Some(beos_alert_card("inline-confirm-alert", "warning", AMBER_WARN, title, vec![StringView::new(detail).small(true).dim(true).wrap(true).into_element()], actions))
     }
@@ -6108,6 +6153,10 @@ fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>, asked:
         Ok(ResponseData::Slots(s)) => s,
         _ => Vec::new(),
     };
+    let locks = match call(Request::LockList) {
+        Ok(ResponseData::Locks(l)) => l,
+        _ => Vec::new(),
+    };
     let pool = match call(Request::PoolStatus) {
         Ok(ResponseData::PoolStatus(p)) => p,
         _ => PoolStatus::default(),
@@ -6141,7 +6190,7 @@ fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>, asked:
         Some(Ok(ResponseData::Pins(pins))) => pins,
         _ => Vec::new(),
     };
-    Ok(FullSnapshot { trees, agents, board, jobs, slots, pool, providers, agy_auth, vault, screens, presence, pins, active_tree, status, asked })
+    Ok(FullSnapshot { trees, agents, board, jobs, slots, locks, pool, providers, agy_auth, vault, screens, presence, pins, active_tree, status, asked })
 }
 
 fn agent_priority(state: &AgentState) -> u8 {
@@ -6414,6 +6463,177 @@ mod tree_rows {
         });
         ask(window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
         ask(window, |app, _| app.selected_agent.clone())
+    }
+
+    /// Status ▸ Jobs lists what its search leaves, what runs or waits first, then the newest,
+    /// or by a column's head once one is pressed; the count left on its heading. The job
+    /// chosen stays chosen, by its id, as jobs come and go, and gone, nothing is. The view,
+    /// its sort and the job chosen come back with the window; a window kept by a build from
+    /// before the tab was "Status" opens on the tab and the view it had. (ARMADA-HOST-8 B.)
+    #[test]
+    fn status_jobs_lists_what_is_asked_and_keeps_the_job_chosen() {
+        let _lint = olo_kit::lint::Lint::new();
+        let job = |id: &str, status: &str, at: i64| -> JobRecord {
+            serde_json::from_value(serde_json::json!({ "job_id": id, "tree_id": "t", "requested_by": "b-1", "name": id, "command": ["make", id], "cwd": "/var/tmp", "status": status, "created_at": at })).unwrap()
+        };
+        let open = |saved: Option<SavedWindowState>| {
+            let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+            olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
+                let mut app = ArmadaApp::with_config(saved, config, cx);
+                app.connecting = true;
+                app
+            })
+        };
+        let nodes = |window: &WindowHandle<ArmadaApp>| {
+            ask(window, |_, _| ());
+            olo_kit::lint::nodes(window)
+        };
+        // (The jobs' rows in the order drawn, by name, and the one selected.)
+        let names = ["lint", "e2e", "build", "smoke", "deploy", "audit"];
+        let listed = |window: &WindowHandle<ArmadaApp>| {
+            let mut rows: Vec<_> = nodes(window).into_iter().filter(|n| n.role == "Row" && n.name.as_deref().and_then(|n| n.split(' ').next()).is_some_and(|w| names.contains(&w))).collect();
+            rows.sort_by_key(|n| n.row);
+            let first = |name: Option<&str>| name.unwrap_or_default().split(' ').next().unwrap_or_default().to_owned();
+            (rows.iter().map(|n| first(n.name.as_deref())).collect::<Vec<_>>(), rows.iter().find(|n| n.selected == Some(true)).map(|n| first(n.name.as_deref())))
+        };
+        let press = |window: &WindowHandle<ArmadaApp>, role: &str, starts: &str| {
+            let all = nodes(window);
+            let node = all.iter().find(|n| n.role == role && n.name.as_deref().is_some_and(|n| n.starts_with(starts))).unwrap_or_else(|| panic!("no {role} {starts}"));
+            let at = point(px(node.x + 12.0), px(node.y + node.height / 2.0));
+            ask(window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
+            ask(window, move |_, cx| cx.headless_button(at, MouseButton::Left, true)).recv_timeout(WAIT).expect("the display thread takes the press");
+            ask(window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
+        };
+        let says = |window: &WindowHandle<ArmadaApp>, words: &str| nodes(window).iter().any(|n| n.name.as_deref() == Some(words));
+
+        let window = open(None);
+        ask(&window, move |app, cx| {
+            app.tab = MainTab::Board;
+            app.board_pane.view = crate::board::BoardView::Jobs;
+            app.jobs = vec![job("lint", "succeeded", 1), job("e2e", "failed", 3), job("build", "running", 2), job("smoke", "failed", 4), job("deploy", "queued", 5)];
+            cx.invalidate();
+        });
+        assert_eq!(listed(&window).0, ["deploy", "build", "smoke", "e2e", "lint"], "what runs or waits first, then the newest");
+        ask(&window, |app, cx| app.message(Msg::Jobs(crate::jobs_view::JobsMsg::Filtered("status:failed".into())), cx));
+        assert_eq!(listed(&window).0, ["smoke", "e2e"]);
+        assert!(says(&window, "2 of 5"), "the count the search leaves isn't on the heading");
+        ask(&window, |app, cx| app.message(Msg::Jobs(crate::jobs_view::JobsMsg::Filtered(String::new())), cx));
+        press(&window, "ColumnHeader", "Job");
+        assert_eq!(listed(&window).0, ["build", "deploy", "e2e", "lint", "smoke"], "by name, once its head is pressed");
+        press(&window, "Row", "e2e");
+        assert_eq!(listed(&window).1.as_deref(), Some("e2e"));
+        ask(&window, move |app, cx| {
+            app.jobs.push(job("audit", "running", 6));
+            cx.invalidate();
+        });
+        assert_eq!(listed(&window), (["audit", "build", "deploy", "e2e", "lint", "smoke"].map(String::from).to_vec(), Some("e2e".to_owned())), "the job chosen moved off by one that came");
+        let saved: SavedWindowState = ask(&window, |app, cx| serde_json::from_str(&app.save_state(cx).unwrap()).unwrap());
+        ask(&window, |app, cx| {
+            app.jobs.retain(|j| j.job_id != "e2e");
+            cx.invalidate();
+        });
+        assert_eq!(listed(&window).1, None, "a job gone is still chosen");
+        assert!(says(&window, "No Job Chosen"));
+        // (Cancel Job…'s confirmation: Return is "Don’t Cancel"'s, nothing asked of the host;
+        // its "Cancel Job" asks, here "Not connected" as no host is. Before, Return cancelled.)
+        press(&window, "Row", "build");
+        press(&window, "Button", "Cancel Job…");
+        assert!(says(&window, "Cancel the job build?"), "Cancel Job… asks nothing");
+        ask(&window, |_, cx| cx.headless_key("enter")).recv_timeout(WAIT).expect("the display thread takes Return");
+        assert_eq!(ask(&window, |app, _| (app.pending_confirm.is_some(), app.toast.clone())), (false, None), "Return cancelled the job");
+        press(&window, "Button", "Cancel Job…");
+        let confirm = nodes(&window).into_iter().find(|n| n.role == "Button" && n.name.as_deref() == Some("Cancel Job")).expect("the confirmation's Cancel Job");
+        let at = point(px(confirm.x + 12.0), px(confirm.y + confirm.height / 2.0));
+        ask(&window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
+        ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, true)).recv_timeout(WAIT).expect("the display thread takes the press");
+        ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
+        assert_eq!(ask(&window, |app, _| app.toast.clone()), Some(("Not connected to olo-armadad.".to_owned(), true)));
+        window.close();
+
+        // (One at a time, in a narrow window: a job chosen is shown in the list's place; back
+        // at the list by its arrow, a press on its row shows it again. Before, that press
+        // selected nothing new and nothing came.)
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 400.0, 680.0), move |cx| {
+            let mut app = ArmadaApp::with_config(None, config, cx);
+            app.connecting = true;
+            app
+        });
+        ask(&window, move |app, cx| {
+            app.tab = MainTab::Board;
+            app.side_pane.show_rest();
+            app.board_pane.view = crate::board::BoardView::Jobs;
+            app.jobs = vec![job("build", "running", 2), job("lint", "succeeded", 1)];
+            cx.invalidate();
+        });
+        assert_eq!(listed(&window).0, ["build", "lint"], "the list first");
+        press(&window, "Row", "build");
+        assert!(listed(&window).0.is_empty() && says(&window, "Asked by"), "build chosen isn't shown");
+        press(&window, "Button", "Jobs");
+        assert_eq!(listed(&window), (["build", "lint"].map(String::from).to_vec(), Some("build".to_owned())), "the arrow isn't back at the list");
+        press(&window, "Row", "build");
+        assert!(listed(&window).0.is_empty() && says(&window, "Asked by"), "a press on the job chosen showed nothing");
+        window.close();
+
+        let kept = saved.jobs.clone().expect("the view's own isn't kept");
+        assert_eq!((saved.board_view, kept.chosen.as_deref(), kept.sort.clone()), (3, Some("e2e"), Some(("Job".to_owned(), true))));
+        let window = open(Some(saved));
+        assert_eq!(ask(&window, |app, _| (app.tab, app.board_pane.view, app.jobs_pane.chosen.clone())), (MainTab::Board, crate::board::BoardView::Jobs, Some("e2e".to_owned())));
+        window.close();
+        // (As v2026.12.08.2 kept it: no `jobs`, the Fleet third of three.)
+        let before: SavedWindowState = serde_json::from_value(serde_json::json!({ "host_id": null, "tree_id": null, "agent_handle": null, "tab": "board", "sidebar_width": 240.0, "sidebar_collapsed": false, "board_view": 2 })).unwrap();
+        let window = open(Some(before));
+        assert_eq!(ask(&window, |app, _| (app.tab, app.board_pane.view)), (MainTab::Board, crate::board::BoardView::Fleet));
+        assert!(nodes(&window).iter().any(|n| n.role == "Tab" && n.name.as_deref() == Some("Status") && n.selected == Some(true)), "the tab isn't “Status”, chosen");
+        window.close();
+    }
+
+    /// In a longer language the jobs list's set columns hold their words whole: German's
+    /// "Angefordert von" over its column, "Fehlgeschlagen" in Status. (Fault: each had its
+    /// English width, and read "Angefordert…" and "Fehlgeschla…".) Run again alone, in a
+    /// process of its own: the language is the whole process's (`$OLO_LANGUAGE`, as the
+    /// headless program starts), and the other tests read English.
+    #[test]
+    fn the_jobs_list_holds_a_longer_languages_words_whole() {
+        const CASE: &str = "OLO_ARMADA_TEST_IN_GERMAN";
+        if std::env::var_os(CASE).is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "tree_rows::the_jobs_list_holds_a_longer_languages_words_whole", "--nocapture", "--test-threads", "1"])
+                .env(CASE, "1")
+                .env("OLO_LANGUAGE", "de")
+                .output()
+                .unwrap();
+            let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            assert!(out.status.success() && said.contains("1 passed"), "in German: {said}");
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        let job = |id: &str, status: &str| -> JobRecord {
+            serde_json::from_value(serde_json::json!({ "job_id": id, "tree_id": "t", "requested_by": "b-1", "name": id, "command": ["make", id], "cwd": "/var/tmp", "status": status, "created_at": 1 })).unwrap()
+        };
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        // (As wide as a third of the smallest screen, where the list shows alone.)
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 480.0, 680.0), move |cx| {
+            let mut app = ArmadaApp::with_config(None, config, cx);
+            app.connecting = true;
+            app
+        });
+        ask(&window, move |app, cx| {
+            app.tab = MainTab::Board;
+            app.board_pane.view = crate::board::BoardView::Jobs;
+            app.side_pane.show_rest();
+            app.jobs = vec![job("smoke", "failed"), job("lint", "succeeded"), job("build", "running"), job("deploy", "queued"), job("audit", "cancelled")];
+            cx.invalidate();
+        });
+        ask(&window, |_, _| ());
+        assert_eq!(olo_kit::words::tr("Failed"), "Fehlgeschlagen", "not in German: no German catalog in Olo's data?");
+        let heads: Vec<String> = olo_kit::lint::nodes(&window).into_iter().filter(|n| n.role == "ColumnHeader").filter_map(|n| n.name).collect();
+        assert_eq!(heads.len(), 4, "the list's four columns: {heads:?}");
+        let cut: Vec<String> = ask(&window, |_, cx| cx.cut_texts().into_iter().map(|(_, words)| words.to_string()).collect());
+        for words in ["Angefordert von", "Dauer", "Fehlgeschlagen", "Erfolgreich", "Läuft", "Wartet", "Abgebrochen"] {
+            assert!(!cut.iter().any(|c| c == words), "{words} is cut short: {cut:?}");
+        }
+        window.close();
     }
 
     /// The press is on the row the person saw, whatever news came since: never lost on

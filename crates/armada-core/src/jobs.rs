@@ -314,6 +314,28 @@ impl JobRunner {
         log_dir: Option<PathBuf>,
         quiet: bool,
     ) -> Result<JobRecord, String> {
+        self.submit_job(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, agents, log_dir, quiet, None)
+    }
+
+    /// [`Self::submit`], of a job run again: `rerun`, who ran it again (`@NAME`) and the
+    /// job it runs again, on its record (`rerun_by`, `rerun_of`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn submit_job(
+        &self,
+        tree_id: String,
+        requested_by: Option<String>,
+        name: String,
+        command: Vec<String>,
+        cwd: String,
+        lock_name: Option<String>,
+        slot_name: Option<String>,
+        output_path: Option<String>,
+        retry_on_capacity: bool,
+        agents: Option<AgentsJob>,
+        log_dir: Option<PathBuf>,
+        quiet: bool,
+        rerun: Option<(String, String)>,
+    ) -> Result<JobRecord, String> {
         if command.is_empty() {
             return Err("job command cannot be empty".into());
         }
@@ -344,6 +366,8 @@ impl JobRunner {
             pid: None,
             pid_started: None,
             end_unknown: None,
+            rerun_by: rerun.as_ref().map(|(by, _)| by.clone()),
+            rerun_of: rerun.map(|(_, of)| of),
         };
         // (An agent's job saved only while the agent is: one asked as its agent was pruned
         // either is there when the prune reads its jobs, which refuses it, or finds the agent
@@ -1741,7 +1765,7 @@ mod tests {
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None,
+            end_unknown: None, rerun_by: None, rerun_of: None,
         }
     }
 

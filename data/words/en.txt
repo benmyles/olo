@@ -140,6 +140,7 @@ A frame dropped in the last minute
 A host isn’t reached
 A host isn’t reached over SSH.
 A host needs an address.
+A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
 A key with no name
 A letter goes on everything you can pick: controls, menu items, windows, Deskbar. Type one to pick it, or to letter what’s inside; Backspace goes back, Esc puts them away.
 A little room
@@ -451,11 +452,15 @@ Answers each box Claude Code shows that Auto Approve may answer, after a countdo
 Answers each box its harness shows that Auto Approve may answer, after a countdown. Advanced… sets the countdown.
 Anthropic’s coding agent.
 Antigravity
+Any Lock
+Any Slot
+Any Status
 Any of the {}
 Any storms on the way?
 Any tagged device on the tailnet
 Any time
 Any touch
+Anyone
 Anyone at all
 Anyone on the tailnet
 Anyone who is identified
@@ -526,6 +531,8 @@ Ask for sudo Passwords in a Window
 Ask for sudo’s password in a window
 Ask the assistant
 Ask what to do about urgent ones
+Asked By
+Asked by
 Asked by “{}” from {} in {}.
 Asked by “{}” from {}.
 Asked by “{}”.
@@ -776,10 +783,15 @@ Can't tell git where it went: {}
 Cancel
 Cancel Echo from the Speakers
 Cancel It
+Cancel Job
+Cancel Job…
 Cancel Recording
 Cancel Sign-In
 Cancel Trimming
 Cancel echo from the speakers
+Cancel the job {}?
+Cancelled
+Cancelled the job {}.
 Can’t come back as it was: {} and {} more.
 Can’t come back as it was: {}.
 Can’t move {} to {}
@@ -862,6 +874,7 @@ Choose a backup to see how it was last checked.
 Choose a backup to see what it holds before importing it.
 Choose a chat from the list to start messaging.
 Choose a host to connect it, disconnect it or manage it.
+Choose a job in the list to see how it went and what it wrote.
 Choose a key that root accepts there. If none works, add your public key to /root/.ssh/authorized_keys on that machine, then try again.
 Choose a network to join it.
 Choose a port to open it, or a forward to stop or keep it.
@@ -989,6 +1002,7 @@ Coloured by use: green unused, red used up.
 Colours:
 Column View
 Columns
+Command
 Command Palette
 Command Suggestions
 Command key:
@@ -1071,11 +1085,13 @@ Copr project
 Copy
 Copy Address
 Copy Code
+Copy Command
 Copy Conversation
 Copy Debug Info
 Copy Here
 Copy Latest Code
 Copy Link
+Copy Log Path
 Copy Mode
 Copy Name
 Copy Name and Value
@@ -1387,6 +1403,7 @@ Done Editing
 Done with the exercises
 Done {}
 Done: {}
+Don’t Cancel
 Don’t Make It
 Don’t Trust
 Double-press speed
@@ -1509,6 +1526,7 @@ Encrypt it with a passphrase
 End
 End Session
 End Test
+Ended
 Ended the test (process {}): its slots go back to the pool.
 Ended the test (process {}, made up).
 Ends a turn going on; Codex’s windows reconnect.
@@ -1704,6 +1722,7 @@ Fit in Window
 Fix
 Fix and apply what's checked
 Fix in Olo Doctor…
+Fleet
 Flip Horizontal
 Flip Vertical
 Flip the tiles left and right
@@ -1924,6 +1943,7 @@ Heavy sleet
 Heavy snow
 Hectopascals
 Height
+Held By
 Held by builds
 Held by the server
 Here
@@ -2010,6 +2030,7 @@ Import…
 In Downloads ▸ Rex ▸ {}.
 In Google Cloud, signed in as the account, make its app, “Olo (its address)”:
 In HDR on a display whose HDR is on: its lights shine brighter than the rest.
+In Use
 In Use for Internet Traffic
 In a row, at most:
 In a session, at most:
@@ -2108,6 +2129,7 @@ It didn’t open: {}.
 It didn’t say why.
 It didn’t work.
 It downloads {}
+It ended without writing anything.
 It goes on once there’s one. {}. {}.
 It has no [repository] in it.
 It has the active window: never lowered while it does.
@@ -2133,18 +2155,21 @@ It was run by {}.
 It wasn’t forgotten ({}).
 It wasn’t set up ({}).
 It won’t start again when {} restarts.
+It wrote nothing: it ended before it started.
 It's in use now, in place of Olo's own.
 Italian
 Italic
 Item
 Its Conversations Couldn’t Be Listed
 Its Group to Another Window
+Its Output Isn’t Shown
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 Its app password isn’t in the keyring: remove it and add it again.
 Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Its check’s reason: {}.
 Its click is its own: a resting palm can't press.
+Its command is for the agent that asked for it, those above that agent, and the project’s lead.
 Its contacts haven’t come (Sync Contacts, on the phone)
 Its conversation may have changed
 Its conversation to choose
@@ -2165,12 +2190,16 @@ Its menu needs you: out of quota
 Its menu needs you: out of quota till {}
 Its name is too long.
 Its next start asks until you choose one below, or start afresh.
+Its output couldn’t be read: no thread to read it on.
+Its output couldn’t be read: {}
+Its output couldn’t be shown.
 Its own
 Its own sensor
 Its packager wrote nothing.
 Its packages’ signatures aren’t checked.
 Its password isn’t in the keyring: remove it and add it again.
 Its power limit is the computer's to set, as a laptop's is.
+Its program is stopped where it runs, or, waiting for its turn, it waits no more. What it wrote is kept.
 Its release packages are installed: they add its repositories and keys.
 Its requests go through {}’s Token Pool and its accounts.
 Its requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
@@ -2190,8 +2219,10 @@ It’s Different
 It’s archived in 1Password, which doesn’t let other apps read archived items.
 It’s kept in Passwords as “{}”, and nowhere else.
 It’s no longer in 1Password.
+It’s still running: it can run again once it has ended.
 It’s the newest release: there’s nothing to upgrade to.
 It’s too big for the disk.
+It’s waiting for its turn: it can run again once it has ended.
 JSON
 Japanese
 Java
@@ -2199,6 +2230,9 @@ JavaScript
 JavaScript Console
 JavaScript packages and build output
 Jitter:
+Job
+Jobs
+Jobs List
 Join
 Journal
 Judged
@@ -2419,6 +2453,7 @@ Lock when the screen locks
 Lock when you walk away:
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 Locked: write in the message bar below, or Unlock Terminal
+Locks
 Log Out
 Log Out…
 Login
@@ -2723,6 +2758,7 @@ Network
 Network name
 NetworkManager isn't running.
 Never
+Never Started
 Never Use Usage Credits
 Never Warned About
 Never fade
@@ -2813,6 +2849,8 @@ No Due Date
 No Group
 No Groups
 No Guesses Found
+No Job Chosen
+No Jobs Yet
 No Keypad
 No Other Windows
 No Project
@@ -2855,6 +2893,7 @@ No git there
 No host with a session
 No host “{}”
 No in {} s
+No jobs match.
 No key yet.
 No keyboards are plugged in.
 No limit
@@ -2922,6 +2961,7 @@ Not Answered
 Not Connected
 Not Done
 Not Signed In
+Not Started Yet
 Not a compile
 Not a due: keep the words in its title
 Not a number
@@ -2992,6 +3032,7 @@ Nothing
 Nothing Archived
 Nothing Found
 Nothing Here
+Nothing Written
 Nothing Yet
 Nothing backed up yet.
 Nothing came from the microphone.
@@ -3349,6 +3390,7 @@ Partly cloudy and mostly clear
 Partly cloudy and rain
 Partly cloudy and snow
 Partly cloudy and thunderstorm
+Passed
 Passphrase
 Passphrase:
 Password
@@ -3861,11 +3903,14 @@ Rows
 Rows:
 Ruby
 Ruler
+Run Again
+Run again
 Run module
 Run on it with “olo-screen run”
 Running
 Running Rex’s installer as {}
 Running Sessions
+Running for
 Running for {}
 Running sudo as {}
 Running systemctl as {}
@@ -3902,6 +3947,8 @@ Save As
 Save As…
 Save File
 Save Group
+Save Log
+Save Log As…
 Save Reminder
 Save a login for {} with the one-time code this page shows?
 Save a passkey for “{}” on {} in Passwords?
@@ -3919,6 +3966,7 @@ Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
 Save {n} Files
 Saved as {}
 Saved in {}.
+Saved the log as {}.
 Saved the vault “{}”.
 Saved to /etc/hosts.
 Saved “{}”.
@@ -3932,6 +3980,7 @@ Saving Power
 Saving Power slows the processors and turns turbo off, Balanced speeds them up for work (leaning to saving on battery), Fastest keeps them quick; Top speed caps them (Balanced's 75% leaves out their hottest quarter). A GPU's Cooler and Quieter caps its clocks (Custom: its own, on Graphics), an SSD's Cooler and Coolest the power it may draw (a SATA SSD's, how deeply its link may sleep between commands), the fans' Cool, Cooler and Coolest how early they speed up (Auto: the computer's own way). On battery, a row not As the Mode holds whatever the mode.
 Saving it with your settings…
 Saving stopped: what was saved before is kept.
+Saving the log as {}… {}
 Saving {} of {}: {}…
 Saving {}…
 Saving…
@@ -3969,6 +4018,7 @@ Scrolling speed
 Search
 Search domains:
 Search:
+Search: name, command, status:, by:, slot:, lock:
 Search: name, command, user:, state:, kind:
 Search: names, CVEs, kind:, severity:, repo:
 Search: words, program:, level:, since:
@@ -4211,6 +4261,8 @@ Skip syncing the index to disk
 Skip this step
 Sleep
 Sleet
+Slots
+Slots & Locks
 Slow
 Slower
 Slower, cooler and quieter: the processors favour saving energy and the firmware lowers its power limits. The battery lasts longest.
@@ -4329,6 +4381,7 @@ Stop All
 Stop Ignoring
 Stop Process
 Stop Recording
+Stop Saving
 Stop Scanning
 Stop Screen
 Stop Screen…
@@ -4591,8 +4644,11 @@ The folder can’t be written to.
 The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
 The host answered something else than the project.
+The host closed the job’s log before saying anything.
 The host didn’t answer
+The host didn’t run it again.
 The host didn’t say what it has.
+The host ran it again but didn’t say as what.
 The host reads its history once after an update, to list it here: {}% read.
 The host said nothing for {} seconds.
 The host’s answer wasn’t understood.
@@ -4624,6 +4680,7 @@ The last whole one was {}
 The latest is below; {} lists the rest.
 The list of Google accounts couldn’t be saved ({}).
 The log can't be opened: {}
+The log stopped coming: {}
 The login keyring couldn't be read: {}
 The login server isn’t running.
 The look of every icon, window and control, in every app, and a wallpaper to match.
@@ -4817,6 +4874,8 @@ This host’s Olo Agent Armada is older: only files are shown. To update it, cho
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 This host’s Olo Agent Armada is older: update it to see its files.
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
+This host’s daemon is older than Run Again: update Olo there.
+This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 This is the recommended profile for this touchpad.
@@ -5167,6 +5226,7 @@ User
 User {}, over SSH
 Username or Site
 Username:
+Uses
 Using
 Using DHCP
 Using the most
@@ -5290,6 +5350,7 @@ What it can be set to isn't known: {}. It stays so until the computer restarts, 
 What it does
 What it draws
 What it draws from the battery; on power, it says so.
+What it writes shows here once it starts.
 What it’s for (optional)
 What should I wear today?
 What should I wear tomorrow?
@@ -5562,6 +5623,11 @@ brush’s grey hint after what you type, from a tiny model of your own commands 
 brush’s grey hints, from a tiny model of your own commands
 built most, the last 24 hours
 busy
+by {}, of {}
+cancelled
+cancelled before it started
+cancelled by {}
+cancelled by {} before it started
 can’t be offered to SSH: {}
 can’t be read
 can’t be read: {}
@@ -5573,6 +5639,7 @@ compiles going on
 couldn't save the boost: {}
 couldn't save the setting: {}
 couldn’t be opened
+couldn’t start: {}
 day
 deleting
 desktop commands
@@ -5581,7 +5648,9 @@ downloading
 driving {}
 due {}
 e.g. Website
+earlier lines not shown
 empty
+ended by signal {}
 ending one gives its slots back to the pool
 erasing
 erasing every backup didn't finish: {}
@@ -5593,8 +5662,13 @@ every 6 hours
 every day
 every hour
 every {n} minutes
+exit code {}
 fields
 files
+following
+for lock {}, held by {}
+for slot {}: {} of {} places in use, {} waiting
+for the agent that asked for it, those above that agent, and the project’s lead
 for {}
 from {}
 full size, with a numeric keypad
@@ -5643,6 +5717,7 @@ its ports: {}
 its record isn’t there
 its session has ended.
 its shells have all ended
+its turn
 its updates are failing
 just now
 kache is stopped
@@ -5670,6 +5745,7 @@ level {} of 7
 libinput's default
 libinput's own: Olo's touch filter is off
 limited
+lock {}
 low
 medium
 minimum and maximum both {}%
@@ -5774,6 +5850,7 @@ signed in
 signed in, 1 calendar
 signed in, {} calendars
 since {}
+slot {}
 slots of the pool in use
 some of it couldn’t be read
 something else is called “{}” there now
@@ -5822,6 +5899,7 @@ the phone didn't take it: {}
 the power profiles daemon, through {}
 the recording failed
 the request failed
+the rest didn’t come: {}
 the screen
 the secret at {}
 the server answered {}
@@ -5938,6 +6016,7 @@ your own picture
 {n} folders couldn’t be read
 {n} folders taken
 {n} forwarded ports are waiting.
+{n} full
 {n} hours
 {n} hours ago
 {n} items
@@ -5947,7 +6026,9 @@ your own picture
 {n} items found so far
 {n} items in Activity you haven’t seen
 {n} items taken out.
+{n} jobs
 {n} kept
+{n} locks
 {n} minutes
 {n} minutes ago
 {n} more lines aren’t shown: it isn’t offered to copy.
@@ -5999,6 +6080,7 @@ your own picture
 {} (lower wins)
 {} (not connected)
 {} (of the last {})
+{} (started {})
 {} (the theme’s own)
 {} (there now)
 {} ({} a minute)
@@ -6064,6 +6146,7 @@ your own picture
 {} couldn’t be put back in the Trash. Look in “{}”.
 {} couldn’t be read: {}
 {} couldn’t be unpacked.
+{} couldn’t be written: {}
 {} couldn’t take the accounts ({}). Nothing was moved.
 {} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
 {} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
@@ -6124,6 +6207,7 @@ your own picture
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 {} is connected but plays no sound: {}.
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
+{} is gone: its job can’t run again.
 {} is grabbing input devices: a mouse it has grabbed moves through its virtual pointer, and settings made here don't reach it.
 {} is installed
 {} is installed  ·  up to date

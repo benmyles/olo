@@ -1,4 +1,4 @@
-//! The Status Board's Fleet view: the tree as an armada at sea, seen from above (Ben,
+//! Status's Fleet view: the tree as an armada at sea, seen from above (Ben,
 //! 2026-12-04: "… shows in real time what's flowing between them and who is working on
 //! what etc and it should be interactive so clicking on something takes you to that
 //! agent/terminal etc"; 2026-12-05, of the isometric chart it was at first: "the isometric
@@ -721,9 +721,13 @@ impl ArmadaApp {
                     Ok(ResponseData::Slots(slots)) => Some(slots),
                     _ => None,
                 };
-                (tree_id, jobs, slots)
+                let locks = match conn.call(Request::LockList) {
+                    Ok(ResponseData::Locks(locks)) => Some(locks),
+                    _ => None,
+                };
+                (tree_id, jobs, slots, locks)
             },
-            |(tree_id, jobs, slots)| Msg::JobsLoaded(tree_id, jobs, slots),
+            |(tree_id, jobs, slots, locks)| Msg::JobsLoaded(tree_id, jobs, slots, locks),
         );
     }
 
@@ -776,7 +780,8 @@ impl ArmadaApp {
                         self.screens_pane.select_named(&id);
                         self.message(Msg::SelectTab(MainTab::Screens.index()), cx);
                     }
-                    Spot::Quay => self.message(Msg::Board(BoardMsg::View(0)), cx),
+                    // (The crane is the jobs': Status ▸ Jobs.)
+                    Spot::Quay => self.message(Msg::Board(BoardMsg::View(crate::board::BoardView::Jobs.index())), cx),
                     Spot::Pool => self.message(Msg::SelectTab(MainTab::TokenPool.index()), cx),
                     Spot::Vault => self.message(Msg::SelectTab(MainTab::Vault.index()), cx),
                 }

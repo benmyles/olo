@@ -165,6 +165,15 @@ fn folders_channel(sock_path: &std::path::Path, identity: UserIdentity) -> Resul
     stream_to_daemon(sock_path, FOLDERS_HEADER, &header)
 }
 
+/// A job's log (`--mode joblog`, [`olo_armada_proto::job_log`]): the ask this program reads
+/// first, then the log's first line and bytes out, as `oa job log` has them on the host.
+fn job_log_channel(sock_path: &std::path::Path) -> Result<(), String> {
+    use olo_armada_proto::job_log::{JOB_LOG_HEADER, JobLogAsk, MAX_ASK};
+    let said = header_line(MAX_ASK).map_err(|_| "no job log's ask".to_owned())?;
+    let ask: JobLogAsk = serde_json::from_slice(&said).map_err(|e| format!("not a job log's ask: {e}"))?;
+    stream_to_daemon(sock_path, JOB_LOG_HEADER, &ask)
+}
+
 /// A person's app's presence channel (`--mode present`, [`olo_armada_proto::presence`]):
 /// the header this program reads first, as the app wrote it, of which only the channel it
 /// replaces is the app's to say; who is present is the person this bridge was started as,
@@ -235,6 +244,7 @@ pub fn run_stdio_bridge(sock_path: PathBuf, mode: &str, user_handle: String, use
         "files" => files_channel(&sock_path, identity),
         "present" => present_channel(&sock_path, identity),
         "folders" => folders_channel(&sock_path, identity),
-        other => Err(format!("unknown stdio-bridge mode `{other}` (expected `rpc`, `push`, `present`, `keys`, `files` or `folders`)")),
+        "joblog" => job_log_channel(&sock_path),
+        other => Err(format!("unknown stdio-bridge mode `{other}` (expected `rpc`, `push`, `present`, `keys`, `files`, `folders` or `joblog`)")),
     }
 }

@@ -600,7 +600,7 @@ impl ArmadaApp {
 
         let pool_title = if self.pool_is_the_desktops() { "Token Pool".to_owned() } else { format!("Token Pool on {}", self.active_host_label()) };
         let pool_count = olo_kit::words::count(self.pool.accounts.len() as u64, "1 account", "{n} accounts");
-        let mut pool_box = div().flex().flex_col().gap(px(m::TIGHT)).w_full().min_w_0().child(Self::table_heading(&pool_title, pool_count)).children(pool_said).child(pool_head);
+        let mut pool_box = div().flex().flex_col().gap(px(m::TIGHT)).w_full().min_w_0().child(Self::table_heading(pool_title, pool_count)).children(pool_said).child(pool_head);
         if !short {
             let acc_cols: Vec<Column> = if wide {
                 vec![

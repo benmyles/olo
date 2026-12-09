@@ -36,6 +36,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: the agent heading's buttons on the name's baseline](2026-12-09/042405-armada-the-agent-heading-s-buttons-on-the-name-s.png)
 
+### Armada: Status ▸ Jobs
+
+*04:18* — The Board tab is now Status, its views List, Board, Fleet and Jobs. Jobs lists every job of the project (search with status:, by:, slot:, lock:, sorted by a column's head), the project's slots and locks folding under the list, and the chosen job beside it: who asked, its command, folder, what it uses or waits for, its times and how it ended, Cancel Job…, Run Again and a More menu, and its output in a read-only terminal, kept and coloured, followed while it runs. In a narrow tiling the list and the job are shown one at a time.
+
+![Armada: Status ▸ Jobs](2026-12-09/041856-armada-status-jobs.png)
+
 ### Armada: a box taller than its terminal, in its hook's words
 
 *03:47* — A tab tiled to a third: Claude Code's box no longer fits its terminal, so its call is shown whole as its hook gave it, scrolled, with one button, Answer in Terminal: nothing types into it, and a person answers it there.

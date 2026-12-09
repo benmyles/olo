@@ -429,6 +429,9 @@ Een host wordt niet via SSH bereikt.
 A host needs an address.
 Een host heeft een adres nodig.
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
+Een job is een opdracht die de host voor een agent of voor u uitvoert en die langer duurt dan een beurt. Agents starten ze met oa job run.
+
 A key with no name
 Een sleutel zonder naam
 
@@ -1367,6 +1370,15 @@ De programmeeragent van Anthropic.
 Antigravity
 Antigravity
 
+Any Lock
+Elke vergrendeling
+
+Any Slot
+Elke plaats
+
+Any Status
+Elke status
+
 Any of the {}
 Een van de {}
 
@@ -1381,6 +1393,9 @@ Elk tijdstip
 
 Any touch
 Elke aanraking
+
+Anyone
+Iedereen
 
 Anyone at all
 Iedereen
@@ -1592,6 +1607,12 @@ Vraag het de assistent
 
 Ask what to do about urgent ones
 Vragen wat te doen bij dringende problemen
+
+Asked By
+Gevraagd door
+
+Asked by
+Gevraagd door
 
 Asked by “{}” from {} in {}.
 Gevraagd door ‘{}’ vanuit {} in {}.
@@ -2348,6 +2369,12 @@ Echo van de luidsprekers onderdrukken
 Cancel It
 Annuleren
 
+Cancel Job
+Job annuleren
+
+Cancel Job…
+Job annuleren…
+
 Cancel Recording
 Opname annuleren
 
@@ -2359,6 +2386,15 @@ Bijsnijden annuleren
 
 Cancel echo from the speakers
 Echo van de luidsprekers onderdrukken
+
+Cancel the job {}?
+De job {} annuleren?
+
+Cancelled
+Geannuleerd
+
+Cancelled the job {}.
+Job {} geannuleerd.
 
 Can’t come back as it was: {} and {} more.
 Herstellen mislukt voor {} en nog {} andere.
@@ -2607,6 +2643,9 @@ Kies een chat uit de lijst om een bericht te sturen.
 
 Choose a host to connect it, disconnect it or manage it.
 Kies een host om te verbinden, de verbinding te verbreken of deze te beheren.
+
+Choose a job in the list to see how it went and what it wrote.
+Kies een job in de lijst om te zien hoe hij ging en wat hij schreef.
 
 Choose a key that root accepts there. If none works, add your public key to /root/.ssh/authorized_keys on that machine, then try again.
 Kies een sleutel die root daar accepteert. Werkt er geen, voeg dan uw publieke sleutel toe aan /root/.ssh/authorized_keys op die machine en probeer het opnieuw.
@@ -2992,6 +3031,9 @@ Kolomweergave
 Columns
 Kolommen
 
+Command
+Opdracht
+
 Command Palette
 Opdrachtenpalet
 
@@ -3242,6 +3284,9 @@ Adres kopiëren
 Copy Code
 Code kopiëren
 
+Copy Command
+Opdracht kopiëren
+
 Copy Conversation
 Gesprek kopiëren
 
@@ -3256,6 +3301,9 @@ Laatste code kopiëren
 
 Copy Link
 Koppeling kopiëren
+
+Copy Log Path
+Logpad kopiëren
 
 Copy Mode
 Kopieermodus
@@ -4191,6 +4239,9 @@ Afgerond: {}
 Done: {}
 Afgerond: {}
 
+Don’t Cancel
+Niet annuleren
+
 Don’t Make It
 Niet maken
 
@@ -4556,6 +4607,9 @@ Sessie beëindigen
 
 End Test
 Test beëindigen
+
+Ended
+Beëindigd
 
 Ended the test (process {}): its slots go back to the pool.
 Test beëindigd (proces {}). De bezette plaatsen zijn weer vrij in de pool.
@@ -5148,6 +5202,9 @@ Aangevinkte items herstellen en toepassen
 
 Fix in Olo Doctor…
 In Olo Doctor verhelpen…
+
+Fleet
+Vloot
 
 Flip Horizontal
 Horizontaal spiegelen
@@ -5809,6 +5866,9 @@ Hectopascal
 Height
 Hoogte
 
+Held By
+Vastgehouden door
+
 Held by builds
 Bezet door builds
 
@@ -6066,6 +6126,9 @@ Meld u in Google Cloud aan met het account en maak de app ‘Olo (het accountadr
 
 In HDR on a display whose HDR is on: its lights shine brighter than the rest.
 Met HDR ingeschakeld op het scherm lichten heldere delen van HDR-beelden sterker op dan de rest.
+
+In Use
+In gebruik
 
 In Use for Internet Traffic
 In gebruik voor internetverkeer
@@ -6364,6 +6427,9 @@ Dat is niet gelukt.
 It downloads {}
 Te downloaden: {}
 
+It ended without writing anything.
+Hij eindigde zonder iets te schrijven.
+
 It goes on once there’s one. {}. {}.
 Gaat verder zodra er weer een verbinding is. {}. {}.
 
@@ -6439,6 +6505,9 @@ Instellen is mislukt ({}).
 It won’t start again when {} restarts.
 Start niet opnieuw mee wanneer {} herstart.
 
+It wrote nothing: it ended before it started.
+Hij schreef niets: hij eindigde voordat hij startte.
+
 It's in use now, in place of Olo's own.
 Uw model is nu in gebruik in plaats van dat van Olo.
 
@@ -6457,6 +6526,9 @@ De gesprekken konden niet worden weergegeven
 Its Group to Another Window
 Zijn groep naar een ander venster
 
+Its Output Isn’t Shown
+Uitvoer wordt niet getoond
+
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 De aanmeldingen van zijn accounts worden mee verwijderd: meld u opnieuw aan om die accounts weer te gebruiken.
 
@@ -6474,6 +6546,9 @@ Reden van de controle: {}.
 
 Its click is its own: a resting palm can't press.
 Het klikken werkt onafhankelijk: een rustende handpalm kan geen klik geven.
+
+Its command is for the agent that asked for it, those above that agent, and the project’s lead.
+De opdracht is voor de agent die erom vroeg, de agents boven die agent en de leider van het project.
 
 Its contacts haven’t come (Sync Contacts, on the phone)
 De contacten zijn niet gekomen (Contacten synchroniseren, op de telefoon)
@@ -6535,6 +6610,15 @@ De naam is te lang.
 Its next start asks until you choose one below, or start afresh.
 Bij de volgende start wordt gevraagd tot u hieronder een kiest, of opnieuw begint.
 
+Its output couldn’t be read: no thread to read it on.
+De uitvoer kon niet worden gelezen: geen thread om hem te lezen.
+
+Its output couldn’t be read: {}
+De uitvoer kon niet worden gelezen: {}
+
+Its output couldn’t be shown.
+De uitvoer kon niet worden getoond.
+
 Its own
 Eigen instelling
 
@@ -6552,6 +6636,9 @@ Het wachtwoord staat niet in de sleutelbos. Verwijder het account en voeg het op
 
 Its power limit is the computer's to set, as a laptop's is.
 De computer bepaalt de vermogenslimiet zelf, zoals bij een laptop.
+
+Its program is stopped where it runs, or, waiting for its turn, it waits no more. What it wrote is kept.
+Het programma wordt gestopt waar het draait, of, als het op zijn beurt wacht, wacht het niet meer. Wat het schreef, blijft bewaard.
 
 Its release packages are installed: they add its repositories and keys.
 De releasepakketten worden geïnstalleerd. Daarmee worden de pakketbronnen en sleutels toegevoegd.
@@ -6612,11 +6699,17 @@ Alleen bewaard in Passwords als ‘{}’.
 It’s no longer in 1Password.
 Het staat niet meer in 1Password.
 
+It’s still running: it can run again once it has ended.
+Hij draait nog: hij kan opnieuw draaien zodra hij klaar is.
+
 It’s the newest release: there’s nothing to upgrade to.
 De nieuwste versie is al geïnstalleerd.
 
 It’s too big for the disk.
 Het is te groot voor de schijf.
+
+It’s waiting for its turn: it can run again once it has ended.
+Hij wacht op zijn beurt: hij kan opnieuw draaien zodra hij klaar is.
 
 JSON
 JSON
@@ -6638,6 +6731,15 @@ JavaScript-pakketten en buildbestanden
 
 Jitter:
 Jitter:
+
+Job
+Job
+
+Jobs
+Jobs
+
+Jobs List
+Lijst met jobs
 
 Join
 Deelnemen
@@ -7298,6 +7400,9 @@ Vergrendeld: Agent ▸ Onderbreken ({}) stopt de beurt van {}
 
 Locked: write in the message bar below, or Unlock Terminal
 Vergrendeld: schrijf in de berichtenbalk hieronder, of kies ‘Terminal ontgrendelen’
+
+Locks
+Vergrendelingen
 
 Log Out
 Afmelden
@@ -8211,6 +8316,9 @@ NetworkManager draait niet.
 Never
 Nooit
 
+Never Started
+Nooit gestart
+
 Never Use Usage Credits
 Nooit gebruikstegoed gebruiken
 
@@ -8481,6 +8589,12 @@ Geen groepen
 No Guesses Found
 Geen suggesties gevonden
 
+No Job Chosen
+Geen job gekozen
+
+No Jobs Yet
+Nog geen jobs
+
 No Keypad
 Geen toetsenblok
 
@@ -8606,6 +8720,9 @@ Geen host ‘{}’
 
 No in {} s
 Nee over {} s
+
+No jobs match.
+Geen overeenkomende jobs.
 
 No key yet.
 Nog geen sleutel.
@@ -8807,6 +8924,9 @@ Openstaand
 
 Not Signed In
 Niet aangemeld
+
+Not Started Yet
+Nog niet gestart
 
 Not a compile
 Geen compilatie
@@ -9017,6 +9137,9 @@ Niets gevonden
 
 Nothing Here
 Hier is niets
+
+Nothing Written
+Niets geschreven
 
 Nothing Yet
 Nog niets
@@ -10088,6 +10211,9 @@ Halfbewolkt met sneeuw
 
 Partly cloudy and thunderstorm
 Halfbewolkt met onweer
+
+Passed
+Geslaagd
 
 Passphrase
 Wachtzin
@@ -11628,6 +11754,12 @@ Ruby
 Ruler
 Liniaal
 
+Run Again
+Opnieuw uitvoeren
+
+Run again
+Opnieuw uitgevoerd
+
 Run module
 Module uitvoeren
 
@@ -11642,6 +11774,9 @@ Installatieprogramma van Rex uitvoeren als {}
 
 Running Sessions
 Actieve sessies
+
+Running for
+Draait al
 
 Running for {}
 Draait al {}
@@ -11752,6 +11887,12 @@ Bestand opslaan
 Save Group
 Groep opslaan
 
+Save Log
+Log bewaren
+
+Save Log As…
+Log bewaren als…
+
 Save Reminder
 Herinnering bewaren
 
@@ -11806,6 +11947,9 @@ Opgeslagen als {}
 Saved in {}.
 Opgeslagen in {}.
 
+Saved the log as {}.
+Log bewaard als {}.
+
 Saved the vault “{}”.
 Kluis ‘{}’ opgeslagen.
 
@@ -11844,6 +11988,9 @@ Samen met uw instellingen opslaan…
 
 Saving stopped: what was saved before is kept.
 Opslaan gestopt: wat eerder is opgeslagen, blijft.
+
+Saving the log as {}… {}
+Log wordt bewaard als {}… {}
 
 Saving {} of {}: {}…
 {} van {} wordt opgeslagen: {}…
@@ -11955,6 +12102,9 @@ Zoekdomeinen:
 
 Search:
 Zoeken:
+
+Search: name, command, status:, by:, slot:, lock:
+Zoeken: naam, opdracht, status:, by:, slot:, lock:
 
 Search: name, command, user:, state:, kind:
 Zoeken: naam, opdracht, user:, state:, kind:
@@ -12683,6 +12833,12 @@ Sluimeren
 Sleet
 Natte sneeuw
 
+Slots
+Plaatsen
+
+Slots & Locks
+Plaatsen en vergrendelingen
+
 Slow
 Langzaam
 
@@ -13038,6 +13194,9 @@ Proces stoppen
 
 Stop Recording
 Opname stoppen
+
+Stop Saving
+Bewaren stoppen
 
 Stop Scanning
 Scannen stoppen
@@ -13829,11 +13988,20 @@ Handgeschreven regels, nog niet bijgetraind
 The host answered something else than the project.
 De host antwoordde met iets anders dan het project.
 
+The host closed the job’s log before saying anything.
+De host sloot het log van de job voordat hij iets zei.
+
 The host didn’t answer
 De host antwoordde niet
 
+The host didn’t run it again.
+De host heeft hem niet opnieuw uitgevoerd.
+
 The host didn’t say what it has.
 De host heeft niet doorgegeven wat er aanwezig is.
+
+The host ran it again but didn’t say as what.
+De host heeft hem opnieuw uitgevoerd, maar zei niet als welke job.
 
 The host reads its history once after an update, to list it here: {}% read.
 De host leest zijn geschiedenis één keer na een update, om die hier te tonen: {}% gelezen.
@@ -13927,6 +14095,9 @@ Lijst met Google-accounts opslaan is mislukt ({}).
 
 The log can't be opened: {}
 Logbestand openen mislukt: {}
+
+The log stopped coming: {}
+Het log kwam niet meer: {}
 
 The login keyring couldn't be read: {}
 Aanmeldsleutelbos lezen mislukt: {}
@@ -14517,6 +14688,12 @@ Olo Agent Armada op deze host is ouder: werk het bij om de bestanden te zien.
 
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 De Olo Agent Armada van deze host is ouder: werk hem bij met {} om hier skills te installeren.
+
+This host’s daemon is older than Run Again: update Olo there.
+De daemon van deze host is ouder dan ‘Opnieuw uitvoeren’: werk Olo daar bij.
+
+This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
+De daemon van deze host is ouder dan de jobweergave: werk Olo daar bij om hier de uitvoer van een job te zien.
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 De olo-armadad van deze host is ouder en kan niet zeggen wat het verwijderen van {} meeneemt: werk hem bij (Hosts…, Update…) om hier agents te verwijderen.
@@ -15568,6 +15745,9 @@ Gebruikersnaam of website
 Username:
 Gebruikersnaam:
 
+Uses
+Gebruikt
+
 Using
 In gebruik
 
@@ -15936,6 +16116,9 @@ Verbruik
 
 What it draws from the battery; on power, it says so.
 Verbruik op accuvoeding. Op netvoeding wordt dat aangegeven.
+
+What it writes shows here once it starts.
+Wat hij schrijft, verschijnt hier zodra hij start.
 
 What it’s for (optional)
 Waarvoor het dient (optioneel)
@@ -16758,6 +16941,21 @@ meest gebouwd in de afgelopen 24 uur
 busy
 bezig
 
+by {}, of {}
+door {}, van {}
+
+cancelled
+geannuleerd
+
+cancelled before it started
+geannuleerd voordat hij startte
+
+cancelled by {}
+geannuleerd door {}
+
+cancelled by {} before it started
+geannuleerd door {} voordat hij startte
+
 can’t be offered to SSH: {}
 kan niet aan SSH worden aangeboden: {}
 
@@ -16791,6 +16989,9 @@ instelling opslaan mislukt: {}
 couldn’t be opened
 kon niet worden geopend
 
+couldn’t start: {}
+kon niet starten: {}
+
 day
 dag
 
@@ -16816,8 +17017,14 @@ uiterlijk: {}
 e.g. Website
 bijv. Website
 
+earlier lines not shown
+eerdere regels niet getoond
+
 empty
 leeg
+
+ended by signal {}
+beëindigd door signaal {}
 
 ending one gives its slots back to the pool
 een test beëindigen geeft de bezette plaatsen terug aan de pool
@@ -16853,11 +17060,26 @@ every {n} minutes
 one: elke {n} minuut
 other: elke {n} minuten
 
+exit code {}
+afsluitcode {}
+
 fields
 velden
 
 files
 bestanden
+
+following
+live gevolgd
+
+for lock {}, held by {}
+op vergrendeling {}, vastgehouden door {}
+
+for slot {}: {} of {} places in use, {} waiting
+op plaats {}: {} van {} plaatsen in gebruik, {} in afwachting
+
+for the agent that asked for it, those above that agent, and the project’s lead
+voor de agent die erom vroeg, de agents boven die agent en de leider van het project
 
 for {}
 voor {}
@@ -17006,6 +17228,9 @@ de sessie is beëindigd.
 its shells have all ended
 alle shells zijn afgesloten
 
+its turn
+zijn beurt
+
 its updates are failing
 de updates mislukken
 
@@ -17086,6 +17311,9 @@ afhandeling door libinput: het aanraakfilter van Olo staat uit
 
 limited
 begrensd
+
+lock {}
+vergrendeling {}
 
 low
 laag
@@ -17406,6 +17634,9 @@ aangemeld, {} agenda’s
 since {}
 sinds {}
 
+slot {}
+plaats {}
+
 slots of the pool in use
 plaatsen van de pool bezet
 
@@ -17552,6 +17783,9 @@ de opname is mislukt
 
 the request failed
 het verzoek is mislukt
+
+the rest didn’t come: {}
+de rest kwam niet aan: {}
 
 the screen
 het scherm
@@ -17941,6 +18175,10 @@ other: {n} mappen bezet
 one: {n} doorgestuurde poort wacht.
 other: {n} doorgestuurde poorten wachten.
 
+{n} full
+one: {n} vol
+other: {n} vol
+
 {n} hours
 one: {n} uur
 other: {n} uur
@@ -17977,9 +18215,17 @@ other: {n} items in Activiteit die u nog niet hebt gezien
 one: {n} onderdeel verwijderd.
 other: {n} onderdelen verwijderd.
 
+{n} jobs
+one: {n} job
+other: {n} jobs
+
 {n} kept
 one: {n} bewaard
 other: {n} bewaard
+
+{n} locks
+one: {n} vergrendeling
+other: {n} vergrendelingen
 
 {n} minutes
 one: {n} minuut
@@ -18173,6 +18419,9 @@ other: {n} stonden er al.
 
 {} (of the last {})
 {} (van de laatste {})
+
+{} (started {})
+{} (gestart {})
 
 {} (the theme’s own)
 {} (van het thema)
@@ -18369,6 +18618,9 @@ Niet in de prullenbak teruggezet: {}. Kijk in ‘{}’.
 {} couldn’t be unpacked.
 {} kon niet worden uitgepakt.
 
+{} couldn’t be written: {}
+{} kon niet worden geschreven: {}
+
 {} couldn’t take the accounts ({}). Nothing was moved.
 {} kon de accounts niet overnemen ({}). Er is niets verhuisd.
 
@@ -18548,6 +18800,9 @@ standaard {} dpi
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} is losgekoppeld van Olo. De app blijft in het Google Cloud-project staan om later opnieuw te verbinden.
+
+{} is gone: its job can’t run again.
+{} is weg: zijn job kan niet opnieuw draaien.
 
 {} is grabbing input devices: a mouse it has grabbed moves through its virtual pointer, and settings made here don't reach it.
 {} heeft invoerapparaten overgenomen. Een overgenomen muis beweegt via zijn virtuele aanwijzer en reageert niet op instellingen die u hier wijzigt.

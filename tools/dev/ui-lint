@@ -156,9 +156,13 @@ def apps(home):
         # (And with an agent cut off from the daemon: its row, the sidebar's line over the
         # agents' list, which gives way to it in a short window, and its item in Activity.)
         ("Armada's Agent Cut Off", ["olo-armada"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "cut-off"}, False),
-        # (And opened on the Status Board's fleet, which no tab leads to: the lint steps
-        # through tabs, and the fleet is the one view the app draws itself.)
+        # (And opened on Status's fleet, which no tab leads to: the lint steps through
+        # tabs, and the fleet is the one view the app draws itself.)
         ("Armada's Fleet", ["olo-armada", "--tab", "board", "--board", "fleet"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
+        # (And on Status's jobs, one of them chosen, its output under it, and the host's
+        # slots and locks open under the list: the list and the job side by side, or one
+        # at a time where the window is narrow.)
+        ("Armada's Jobs", ["olo-armada", "--tab", "board", "--board", "jobs", "--job", "lint-build"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
         # (And on Activity, filled, its footer under it: in a vertical third the tabs fold
         # into a pop-up and only the page in front is seen, so each page that matters
         # there is an entry's own. Its Save was 19 pt over the status line there, seen
@@ -1273,9 +1277,33 @@ def self_test():
             checks.append((f"{case}: not run, as {', '.join(missing)} {'isn’t' if len(missing) == 1 else 'aren’t'} built in {folder}: {build_line(missing)}, then tools/dev/ui-lint{' --dev' if PROFILE == 'debug' else ''} --self-test", False))
         else:
             os.makedirs(os.path.join(scratch, "home-named"))
-            named = subprocess.run(["/usr/bin/python3", os.path.abspath(__file__), *(["--dev"] if PROFILE == "debug" else []), "--no-cache", "--scales", "1", "Armada"],
+            run = subprocess.Popen(["/usr/bin/python3", os.path.abspath(__file__), *(["--dev"] if PROFILE == "debug" else []), "--no-cache", "--scales", "1", "Armada"],
                                    env={**{k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "OLO_SOCKET")}, "HOME": os.path.join(scratch, "home-named"), "ARMADA_PEOPLE": f"{account}@lead:terminal {account}#board"},
-                                   capture_output=True, text=True, timeout=900)
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                out, err = run.communicate(timeout=900)
+            except subprocess.TimeoutExpired:
+                run.kill()
+                out, err = run.communicate()
+            named = subprocess.CompletedProcess(run.args, run.returncode, out, err)
+            # (Nothing of its own runs on once it has ended: no process in its folder, its
+            # seed's jobs, which outlive a daemon, cancelled as it ended. A second for a
+            # cancelled job's process to go, ten at most.)
+            work = f"/var/tmp/olo-live-lint-{run.pid}"
+            deadline, left = time.monotonic() + 10, []
+            while True:
+                left = []
+                for pid in filter(str.isdigit, os.listdir("/proc")):
+                    try:
+                        cwd = os.readlink(f"/proc/{pid}/cwd").removesuffix(" (deleted)")
+                    except OSError:
+                        continue
+                    if cwd == work or cwd.startswith(work + "/"):
+                        left.append(pid)
+                if not left or time.monotonic() > deadline:
+                    break
+                time.sleep(0.5)
+            checks.append((f"Armada's lint, ended: {len(left)} of its processes left in its folder", not left))
             word, why = account_check(account)
             told = bool(re.search(rf"(?<![\w-]){re.escape(account)}(?![\w-])", named.stdout + named.stderr, re.IGNORECASE))
             found = [l for l in named.stdout.splitlines() if " error account-name in " in l]

@@ -220,6 +220,9 @@ SLOTS, LOCKS AND JOBS (the skill says when to use which, with a worked line for 
   oa job wait JOB_ID... [--timeout S]            Exits with the job's code: 124 still running when the
                                                  time is up, 125 cancelled, 1 couldn't start
   oa job show JOB_ID | oa job cancel JOB_ID
+  oa job rerun JOB_ID                            A person's: the job run again as it was asked (an
+                                                 agent's in its sandbox, still its), once it has
+                                                 ended; an agent asks for it again with oa job run
   oa job log JOB_ID [--tail N] [--follow] [--raw]
                                                  Its output (escapes taken out unless --raw); --follow
                                                  until it ends, exiting with its code
@@ -1853,7 +1856,7 @@ fn showing_said(s: &olo_armada_proto::presence::Showing) -> String {
         (_, Some(agent), Some(TypingInto::Terminal)) => format!("typing in {agent}'s terminal"),
         (_, Some(agent), None) => format!("{agent}'s terminal in front of them"),
         (Some(PlaceTab::Activity), ..) => "the Activity tab".into(),
-        (Some(PlaceTab::Board), ..) => "the Status Board".into(),
+        (Some(PlaceTab::Board), ..) => "the Status tab".into(),
         (Some(PlaceTab::Pins), ..) => "the Agent Pins".into(),
         (Some(PlaceTab::Vault), ..) => "the Vault".into(),
         (Some(PlaceTab::TokenPool), ..) => "the Token Pool".into(),

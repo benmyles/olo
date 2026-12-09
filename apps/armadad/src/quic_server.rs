@@ -198,6 +198,37 @@ async fn serve(endpoint: quinn::Endpoint, token: String, identity: UserIdentity,
                         tokio::join!(inward, outward);
                         return;
                     }
+                    // (A job's log, as `oa job log` has it on the host: its ask on the next
+                    // line, then the log's first line and its bytes out.)
+                    if mode == olo_armada_proto::job_log::JOB_LOG_HEADER {
+                        use olo_armada_proto::job_log::{JOB_LOG_HEADER, JobLogAsk, MAX_ASK};
+                        let mut said = String::new();
+                        if !matches!(tokio::time::timeout(AUTH_WAIT, bounded_line(&mut reader, MAX_ASK as u64, &mut said)).await, Ok(Some(()))) {
+                            let _ = send.finish();
+                            return;
+                        }
+                        let ask = serde_json::from_str::<JobLogAsk>(said.trim()).ok().and_then(|ask| serde_json::to_string(&ask).ok());
+                        let (Ok(mut daemon), Some(json)) = (tokio::net::UnixStream::connect(&sock).await, ask) else {
+                            let _ = send.finish();
+                            return;
+                        };
+                        if daemon.write_all(format!("{JOB_LOG_HEADER} {json}\n").as_bytes()).await.is_err() {
+                            let _ = send.finish();
+                            return;
+                        }
+                        let (mut from_daemon, mut to_daemon) = daemon.into_split();
+                        let mut from_app = reader;
+                        let inward = async {
+                            let _ = tokio::io::copy(&mut from_app, &mut to_daemon).await;
+                            let _ = to_daemon.shutdown().await;
+                        };
+                        let outward = async {
+                            let _ = tokio::io::copy(&mut from_daemon, &mut send).await;
+                            let _ = send.finish();
+                        };
+                        tokio::join!(inward, outward);
+                        return;
+                    }
                     // (A person's app's presence channel: its header on the next line, of
                     // which only the channel it replaces is the app's; who is present is this
                     // bridge's person, come by QUIC. Then pushes out, where it is in.)

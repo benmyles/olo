@@ -1248,7 +1248,7 @@ pub fn serve_refused(stream: UnixStream, why: &str) {
         let said = if trimmed.starts_with(olo_armada_proto::holds::HOLD_HEADER) {
             serde_json::to_string(&olo_armada_proto::holds::HoldSaid::Refused { why: why.to_owned() }).ok()
         } else if trimmed.starts_with(olo_armada_proto::job_log::JOB_LOG_HEADER) {
-            serde_json::to_string(&olo_armada_proto::job_log::JobLogSaid { job: None, refused: Some(why.to_owned()) }).ok()
+            serde_json::to_string(&olo_armada_proto::job_log::JobLogSaid { job: None, refused: Some(why.to_owned()), from: 0 }).ok()
         } else if trimmed.starts_with(olo_armada_proto::files::FILES_HEADER) {
             serde_json::to_string(&olo_armada_proto::files::FileAnswer::refused("not_yours", why)).ok()
         } else if trimmed.starts_with(olo_armada_proto::folders::FOLDERS_HEADER) {

@@ -212,6 +212,9 @@ pub struct TerminalView {
     /// (synchronized output): the last whole frame is shown meanwhile, for a second at most.
     updating_since: Option<Instant>,
     lock: Lock,
+    /// Whether its program's cursor is drawn: not where it means nothing (a job's kept
+    /// output, nothing typed into it).
+    cursor_shown: bool,
     /// What a refused key says, until its time is up or typing goes elsewhere.
     notice: Option<(String, olo_kit::TimerId)>,
     on_input: Option<OnInput>,
@@ -256,6 +259,7 @@ impl TerminalView {
             view_grid: None,
             updating_since: None,
             lock: Lock::Open,
+            cursor_shown: true,
             notice: None,
             on_input,
             on_resize,
@@ -325,6 +329,13 @@ impl TerminalView {
             self.clear_notice(cx);
             cx.invalidate();
         }
+    }
+
+    /// Whether its program's cursor is drawn. A job's kept output has none (its
+    /// writer never had a terminal, and nobody types into it): a box after its last
+    /// words said nothing.
+    pub fn set_cursor_shown(&mut self, shown: bool) {
+        self.cursor_shown = shown;
     }
 
     pub fn lock(&self) -> &Lock {
@@ -449,7 +460,20 @@ impl TerminalView {
                 term
             })
         };
-        let Some(mut term) = fresh else { return };
+        let Some(term) = fresh else { return };
+        self.install(term, cx);
+    }
+
+    /// A terminal made elsewhere shown in place of this one's: a job's kept output, written
+    /// into one on a worker (tens of megabytes would hold the window), at this view's grid
+    /// ([`Self::grid`]), so nothing is laid out again here.
+    pub fn show_built(&mut self, term: GhosttyTerminal, cx: &mut Cx<Self>) {
+        self.install(term, cx);
+    }
+
+    /// `term` shown in place of the terminal shown: its colours this app's, its size the
+    /// view's (the host told where they differ).
+    fn install(&mut self, mut term: GhosttyTerminal, cx: &mut Cx<Self>) {
         // Another terminal: nothing typed into the last one is waited for here, and its
         // colours are this app's.
         self.predict = Predictor::new(true);
@@ -1110,6 +1134,11 @@ impl View for TerminalView {
                         let hover = this.visual.hover.borrow().clone();
                         let mut drawn = this.drawn.borrow_mut();
                         let Drawn { term, frame, .. } = &mut *drawn;
+                        if !this.cursor_shown
+                            && let Some((_, cursor)) = &mut frame.header
+                        {
+                            cursor.visible = false;
+                        }
                         terminal_pane::paint_pane(
                             g,
                             inner,

@@ -427,6 +427,9 @@ A host isn’t reached over SSH.
 A host needs an address.
 主機需要一個位址。
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
+工作是主機為代理程式或為您執行的命令，在一個回合結束後仍會繼續。代理程式用 oa job run 啟動工作。
+
 A key with no name
 未命名的金鑰
 
@@ -1360,6 +1363,15 @@ Anthropic 的程式設計代理程式。
 Antigravity
 Antigravity
 
+Any Lock
+任意鎖
+
+Any Slot
+任意插槽
+
+Any Status
+任意狀態
+
 Any of the {}
 {} 中的任一個
 
@@ -1374,6 +1386,9 @@ Any time
 
 Any touch
 任意觸碰
+
+Anyone
+任何人
 
 Anyone at all
 任何人
@@ -1584,6 +1599,12 @@ Ask the assistant
 
 Ask what to do about urgent ones
 詢問如何處理緊急問題
+
+Asked By
+要求者
+
+Asked by
+要求者
 
 Asked by “{}” from {} in {}.
 由{1}在{2}中的「{0}」要求。
@@ -2335,6 +2356,12 @@ Cancel Echo from the Speakers
 Cancel It
 取消
 
+Cancel Job
+取消工作
+
+Cancel Job…
+取消工作…
+
 Cancel Recording
 取消錄製
 
@@ -2346,6 +2373,15 @@ Cancel Trimming
 
 Cancel echo from the speakers
 消除喇叭回聲
+
+Cancel the job {}?
+要取消工作 {} 嗎？
+
+Cancelled
+已取消
+
+Cancelled the job {}.
+已取消工作 {}。
 
 Can’t come back as it was: {} and {} more.
 以下項目無法恢復原狀：{}，另有 {} 項。
@@ -2592,6 +2628,9 @@ Choose a chat from the list to start messaging.
 
 Choose a host to connect it, disconnect it or manage it.
 選擇主機以連線、中斷連線或進行管理。
+
+Choose a job in the list to see how it went and what it wrote.
+在列表中選擇一個工作，查看它的執行情況和輸出。
 
 Choose a key that root accepts there. If none works, add your public key to /root/.ssh/authorized_keys on that machine, then try again.
 請選擇該主機的 root 接受的金鑰。若都無法使用，請將您的公開金鑰加入該機器的 /root/.ssh/authorized_keys，然後再試一次。
@@ -2974,6 +3013,9 @@ Column View
 Columns
 欄
 
+Command
+命令
+
 Command Palette
 指令面板
 
@@ -3220,6 +3262,9 @@ Copy Address
 Copy Code
 複製驗證碼
 
+Copy Command
+複製命令
+
 Copy Conversation
 複製對話
 
@@ -3234,6 +3279,9 @@ Copy Latest Code
 
 Copy Link
 複製連結
+
+Copy Log Path
+複製記錄檔路徑
 
 Copy Mode
 複製模式
@@ -4168,6 +4216,9 @@ Done {}
 Done: {}
 已完成：{}
 
+Don’t Cancel
+不取消
+
 Don’t Make It
 不建立
 
@@ -4533,6 +4584,9 @@ End Session
 
 End Test
 結束測試
+
+Ended
+結束
 
 Ended the test (process {}): its slots go back to the pool.
 測試已結束（行程 {}），其插槽已歸還到池中。
@@ -5118,6 +5172,9 @@ Fix and apply what's checked
 
 Fix in Olo Doctor…
 在 Olo Doctor 中修復…
+
+Fleet
+艦隊
 
 Flip Horizontal
 水平翻轉
@@ -5779,6 +5836,9 @@ Hectopascals
 Height
 高度
 
+Held By
+持有者
+
 Held by builds
 建置佔用
 
@@ -6036,6 +6096,9 @@ In Google Cloud, signed in as the account, make its app, “Olo (its address)”
 
 In HDR on a display whose HDR is on: its lights shine brighter than the rest.
 在已開啟 HDR 的顯示器上，畫面中的高光比其他部分更亮。
+
+In Use
+已用
 
 In Use for Internet Traffic
 用於網際網路流量
@@ -6331,6 +6394,9 @@ It didn’t work.
 It downloads {}
 需下載 {}
 
+It ended without writing anything.
+它結束時沒有寫出任何內容。
+
 It goes on once there’s one. {}. {}.
 網路可用後會自動繼續。{}。{}。
 
@@ -6406,6 +6472,9 @@ It wasn’t set up ({}).
 It won’t start again when {} restarts.
 {} 重新啟動時不會再次啟動。
 
+It wrote nothing: it ended before it started.
+它在開始前就已結束，沒有任何輸出。
+
 It's in use now, in place of Olo's own.
 現已使用此模型代替 Olo 內建的模型。
 
@@ -6424,6 +6493,9 @@ Its Conversations Couldn’t Be Listed
 Its Group to Another Window
 將其視窗群組移至其他視窗
 
+Its Output Isn’t Shown
+不顯示其輸出
+
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 它的帳號的登入會一併移除：若要再次使用這些帳號，請重新登入。
 
@@ -6441,6 +6513,9 @@ Its check’s reason: {}.
 
 Its click is its own: a resting palm can't press.
 點按需要手指主動按下，放在觸控板上的手掌不會觸發。
+
+Its command is for the agent that asked for it, those above that agent, and the project’s lead.
+其命令僅向要求它的代理程式、該代理程式的上層和專案負責人顯示。
 
 Its contacts haven’t come (Sync Contacts, on the phone)
 聯絡人尚未同步（請在手機上開啟「同步聯絡人」）
@@ -6502,6 +6577,15 @@ Its name is too long.
 Its next start asks until you choose one below, or start afresh.
 在你從下面選擇一個或重新開始之前，它下次啟動時都會詢問。
 
+Its output couldn’t be read: no thread to read it on.
+無法讀取其輸出：沒有可用於讀取的執行緒。
+
+Its output couldn’t be read: {}
+無法讀取其輸出：{}
+
+Its output couldn’t be shown.
+無法顯示其輸出。
+
 Its own
 使用自身設定
 
@@ -6519,6 +6603,9 @@ Its password isn’t in the keyring: remove it and add it again.
 
 Its power limit is the computer's to set, as a laptop's is.
 耗電量上限由電腦本身設定，與筆記型電腦一樣。
+
+Its program is stopped where it runs, or, waiting for its turn, it waits no more. What it wrote is kept.
+其程式會在執行處停止；如果仍在排隊等候，則不再等候。已輸出的內容會保留。
 
 Its release packages are installed: they add its repositories and keys.
 已安裝其發行設定包，相關套件來源和金鑰也已新增。
@@ -6577,11 +6664,17 @@ It’s kept in Passwords as “{}”, and nowhere else.
 It’s no longer in 1Password.
 1Password 中已無此項。
 
+It’s still running: it can run again once it has ended.
+它仍在執行：結束後才能再次執行。
+
 It’s the newest release: there’s nothing to upgrade to.
 已是最新版本，不必升級。
 
 It’s too big for the disk.
 對磁碟來說太大。
+
+It’s waiting for its turn: it can run again once it has ended.
+它正在等待輪到自己：結束後才能再次執行。
 
 JSON
 JSON
@@ -6603,6 +6696,15 @@ JavaScript 包與建置產物
 
 Jitter:
 抖動：
+
+Job
+工作
+
+Jobs
+工作
+
+Jobs List
+工作列表
 
 Join
 加入
@@ -7263,6 +7365,9 @@ Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 
 Locked: write in the message bar below, or Unlock Terminal
 已鎖定：請在下方訊息列中輸入，或選擇「解鎖終端機」
+
+Locks
+鎖
 
 Log Out
 登出
@@ -8176,6 +8281,9 @@ NetworkManager 未執行。
 Never
 從不
 
+Never Started
+從未開始
+
 Never Use Usage Credits
 永不使用用量額度
 
@@ -8446,6 +8554,12 @@ No Groups
 No Guesses Found
 無拼字建議
 
+No Job Chosen
+未選擇工作
+
+No Jobs Yet
+還沒有工作
+
 No Keypad
 隱藏鍵盤區
 
@@ -8571,6 +8685,9 @@ No host “{}”
 
 No in {} s
 {} 秒後拒絕
+
+No jobs match.
+沒有符合的工作。
 
 No key yet.
 尚無金鑰。
@@ -8772,6 +8889,9 @@ Not Done
 
 Not Signed In
 未登入
+
+Not Started Yet
+尚未開始
 
 Not a compile
 非編譯工作
@@ -8982,6 +9102,9 @@ Nothing Found
 
 Nothing Here
 這裡沒有內容
+
+Nothing Written
+沒有輸出
 
 Nothing Yet
 尚無內容
@@ -10053,6 +10176,9 @@ Partly cloudy and snow
 
 Partly cloudy and thunderstorm
 局部多雲，伴有雷暴
+
+Passed
+通過
 
 Passphrase
 通關密語
@@ -11590,6 +11716,12 @@ Ruby
 Ruler
 標尺
 
+Run Again
+再次執行
+
+Run again
+再次執行
+
 Run module
 執行模組
 
@@ -11604,6 +11736,9 @@ Running Rex’s installer as {}
 
 Running Sessions
 執行中的工作階段
+
+Running for
+已執行
 
 Running for {}
 已執行 {}
@@ -11713,6 +11848,12 @@ Save File
 Save Group
 儲存群組
 
+Save Log
+儲存記錄檔
+
+Save Log As…
+將記錄檔儲存為…
+
 Save Reminder
 儲存提醒
 
@@ -11764,6 +11905,9 @@ Saved as {}
 Saved in {}.
 已儲存到 {}。
 
+Saved the log as {}.
+記錄檔已儲存為 {}。
+
 Saved the vault “{}”.
 已儲存保險庫「{}」。
 
@@ -11802,6 +11946,9 @@ Saving it with your settings…
 
 Saving stopped: what was saved before is kept.
 已停止儲存：之前儲存的內容會保留。
+
+Saving the log as {}… {}
+正在將記錄檔儲存為 {}… {}
 
 Saving {} of {}: {}…
 正在儲存第 {} 個（共 {} 個）：{}…
@@ -11913,6 +12060,9 @@ Search domains:
 
 Search:
 搜尋：
+
+Search: name, command, status:, by:, slot:, lock:
+搜尋：名稱、命令、status:、by:、slot:、lock:
 
 Search: name, command, user:, state:, kind:
 搜尋：名稱、指令、user:、state:、kind:
@@ -12640,6 +12790,12 @@ Sleep
 Sleet
 雨夾雪
 
+Slots
+插槽
+
+Slots & Locks
+插槽與鎖
+
 Slow
 慢
 
@@ -12993,6 +13149,9 @@ Stop Process
 
 Stop Recording
 停止錄製
+
+Stop Saving
+停止儲存
 
 Stop Scanning
 停止掃描
@@ -13780,11 +13939,20 @@ The hand-written ones: not fine-tuned yet
 The host answered something else than the project.
 主機傳回的不是專案。
 
+The host closed the job’s log before saying anything.
+主機在回傳任何內容之前就關閉了工作記錄檔。
+
 The host didn’t answer
 主機沒有回應
 
+The host didn’t run it again.
+主機沒有再次執行它。
+
 The host didn’t say what it has.
 該主機未回報其已安裝項目。
+
+The host ran it again but didn’t say as what.
+主機再次執行了它，但沒有說明是哪個工作。
 
 The host reads its history once after an update, to list it here: {}% read.
 主機在更新後會讀取一次其歷史記錄，以便在此列出：已讀取 {}%。
@@ -13878,6 +14046,9 @@ The list of Google accounts couldn’t be saved ({}).
 
 The log can't be opened: {}
 無法開啟日誌：{}
+
+The log stopped coming: {}
+記錄檔不再傳來：{}
 
 The login keyring couldn't be read: {}
 無法讀取登入鑰匙圈：{}
@@ -14457,6 +14628,12 @@ This host’s Olo Agent Armada is older: update it to see its files.
 
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 此主機上的 Olo Agent Armada 版本較舊：請用 {} 更新，即可從這裡安裝技能。
+
+This host’s daemon is older than Run Again: update Olo there.
+此主機的常駐程式版本早於「再次執行」：請在該主機上更新 Olo。
+
+This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
+此主機的常駐程式版本早於工作檢視：請在該主機上更新 Olo，以便在這裡查看工作輸出。
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 此主機的 olo-armadad 版本較舊，無法說明移除 {} 會帶走什麼：請更新它（Hosts…，Update…）以在此移除代理程式。
@@ -15508,6 +15685,9 @@ Username or Site
 Username:
 使用者名稱：
 
+Uses
+使用
+
 Using
 正在使用
 
@@ -15876,6 +16056,9 @@ What it draws
 
 What it draws from the battery; on power, it says so.
 顯示電池供電時的耗電量；接電時會注明。
+
+What it writes shows here once it starts.
+開始後，它的輸出會顯示在這裡。
 
 What it’s for (optional)
 用途（可選）
@@ -16693,6 +16876,21 @@ built most, the last 24 hours
 busy
 忙碌中
 
+by {}, of {}
+由 {} 執行，源自 {}
+
+cancelled
+已取消
+
+cancelled before it started
+開始前已取消
+
+cancelled by {}
+已由 {} 取消
+
+cancelled by {} before it started
+開始前已由 {} 取消
+
 can’t be offered to SSH: {}
 無法提供給 SSH：{}
 
@@ -16726,6 +16924,9 @@ couldn't save the setting: {}
 couldn’t be opened
 無法開啟
 
+couldn’t start: {}
+無法啟動：{}
+
 day
 日
 
@@ -16750,8 +16951,14 @@ due {}
 e.g. Website
 例如：網站
 
+earlier lines not shown
+未顯示更早的行
+
 empty
 空
+
+ended by signal {}
+被訊號 {} 結束
 
 ending one gives its slots back to the pool
 結束一個測試會將其插槽歸還到池中
@@ -16786,11 +16993,26 @@ every hour
 every {n} minutes
 other: 每 {n} 分鐘
 
+exit code {}
+結束代碼 {}
+
 fields
 欄位
 
 files
 檔案
+
+following
+即時跟隨
+
+for lock {}, held by {}
+鎖 {}，由 {} 持有
+
+for slot {}: {} of {} places in use, {} waiting
+插槽 {}：已用 {}/{} 個位置，{} 個在等候
+
+for the agent that asked for it, those above that agent, and the project’s lead
+僅向要求它的代理程式、該代理程式的上層和專案負責人顯示
 
 for {}
 持續 {}
@@ -16936,6 +17158,9 @@ its session has ended.
 its shells have all ended
 其所有 shell 均已結束
 
+its turn
+輪到它
+
 its updates are failing
 更新一直失敗
 
@@ -17016,6 +17241,9 @@ libinput's own: Olo's touch filter is off
 
 limited
 已限制
+
+lock {}
+鎖 {}
 
 low
 低
@@ -17329,6 +17557,9 @@ signed in, {} calendars
 since {}
 自 {} 起
 
+slot {}
+插槽 {}
+
 slots of the pool in use
 池中已用插槽
 
@@ -17472,6 +17703,9 @@ the recording failed
 
 the request failed
 要求失敗
+
+the rest didn’t come: {}
+其餘部分未傳來：{}
 
 the screen
 螢幕
@@ -17821,6 +18055,9 @@ other: 有 {n} 個資料夾已被佔用
 {n} forwarded ports are waiting.
 other: 有 {n} 個轉送的連接埠正在等候。
 
+{n} full
+other: {n} 個已滿
+
 {n} hours
 other: {n} 小時
 
@@ -17848,8 +18085,14 @@ other: 「活動」中有 {n} 個您尚未查看的項目
 {n} items taken out.
 other: 已取出 {n} 項。
 
+{n} jobs
+other: {n} 個工作
+
 {n} kept
 other: 已保留 {n} 項
+
+{n} locks
+other: {n} 個鎖
 
 {n} minutes
 other: {n} 分鐘
@@ -18003,6 +18246,9 @@ other: {n} 個已在那裡。
 
 {} (of the last {})
 {}（最近 {} 次中）
+
+{} (started {})
+{}（開始於 {}）
 
 {} (the theme’s own)
 {}（主題預設）
@@ -18199,6 +18445,9 @@ other: {n} 個已在那裡。
 {} couldn’t be unpacked.
 無法解壓 {}。
 
+{} couldn’t be written: {}
+無法寫入 {}：{}
+
 {} couldn’t take the accounts ({}). Nothing was moved.
 {} 無法接收這些帳號（{}）。沒有搬移任何內容。
 
@@ -18378,6 +18627,9 @@ other: {n} 個已在那裡。
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} 已與 Olo 中斷連線。專屬應用程式仍在其 Google Cloud 專案中，可供重新連線。
+
+{} is gone: its job can’t run again.
+{} 已不在：它的工作無法再次執行。
 
 {} is grabbing input devices: a mouse it has grabbed moves through its virtual pointer, and settings made here don't reach it.
 {} 正在獨占輸入裝置。它接管的滑鼠透過虛擬指標移動，這裡的設定對其無效。

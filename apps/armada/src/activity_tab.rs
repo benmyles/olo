@@ -614,8 +614,9 @@ impl ArmadaApp {
                 self.selected_board_entry = Some(entry_id);
                 self.message(Msg::SelectTab(MainTab::Board.index()), cx);
             }
-            ActivityTarget::Job { .. } => {
-                self.board_pane.view = crate::board::BoardView::List;
+            ActivityTarget::Job { job_id } => {
+                self.board_pane.view = crate::board::BoardView::Jobs;
+                self.jobs_pane.show_job(job_id);
                 self.message(Msg::SelectTab(MainTab::Board.index()), cx);
             }
             // (Its conversation to choose: its Advanced… window, at Conversation.)

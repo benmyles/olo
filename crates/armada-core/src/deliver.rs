@@ -554,10 +554,11 @@ impl ArmadaEngine {
     /// an entry in its queue in the daemon's own words ([`InboxKind::JobEnded`]), given now
     /// where a road is open, else at its next, as any message. Not for a person's job
     /// (`@NAME`), an agent there is no more, nor a person's terminal (typed into, its words
-    /// would run). On the job's thread, after its record is saved.
+    /// would run), nor a job a person ran again (`rerun_by`): its end is theirs, in Activity.
+    /// On the job's thread, after its record is saved.
     pub(crate) fn tell_job_end(&self, job: &olo_armada_proto::JobRecord) {
         let Some(handle) = job.requested_by.as_deref().filter(|by| !by.starts_with('@')) else { return };
-        if !job.quiet {
+        if !job.quiet && job.rerun_by.is_none() {
             self.tell_in_own_words(&job.tree_id, handle, &crate::jobs::end_words(job), InboxKind::JobEnded);
         }
     }

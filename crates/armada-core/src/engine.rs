@@ -2661,6 +2661,8 @@ impl ArmadaEngine {
                 Ok(ResponseData::Job(crate::jobs::job_as_seen(rec, may)))
             }
 
+            Request::JobRerun { job_id } => self.rerun_job(caller, &job_id),
+
             // (Anyone's: `slot_size`.)
             Request::SlotConfigure { name, capacity } => self.set_slot_size(caller, &name, capacity),
 
@@ -2685,6 +2687,65 @@ impl ArmadaEngine {
             }
             _ => Err(("invalid_request".into(), "not a request of jobs, slots or locks".into())),
         }
+    }
+
+    /// [`Request::JobRerun`]: job `job_id` run again as it was asked, by a person (an agent is
+    /// refused by `access`, in words naming `oa job run`). In a project still. An agent's job
+    /// runs again only while that agent is, in its sandbox and environment as they are now,
+    /// its log a new file in the agent's folder, still the agent's (its prune counts it); its
+    /// end is the person's to hear of (Activity), not the agent's. A person's is the
+    /// presser's own. Checked as `JobRun` is before it runs: its slot known, its folder and
+    /// program there.
+    #[inline(never)]
+    fn rerun_job(&self, caller: &CallerContext, job_id: &str) -> Result<ResponseData, (String, String)> {
+        let dbe = |e: crate::db::DbError| e.refusal();
+        let old = self.db.get_job(job_id).map_err(dbe)?.ok_or_else(|| ("no_job".to_owned(), format!("no job `{job_id}`")))?;
+        if matches!(self.db.get_tree(&old.tree_id), Err(crate::db::DbError::NotFound(_))) {
+            return Err(projects::no_project_for(&old.tree_id, "every job runs in a project"));
+        }
+        // (Not while it runs or waits: a second copy beside it would be ordered by nothing but
+        // a lock or slot it holds.)
+        if matches!(old.status, olo_armada_proto::JobStatus::Running | olo_armada_proto::JobStatus::Queued) {
+            return Err(("job_not_ended".to_owned(), format!("job `{}` hasn’t ended: cancel it, or wait for its end, then run it again", old.name)));
+        }
+        // (A person's alone: `access` refuses an agent before this. And a person may read
+        // every job's command, folder and log (`may_read_job`): what runs again is nothing
+        // they couldn't see.)
+        let by = caller.user.as_ref().map(|u| format!("@{}", u.handle)).unwrap_or_else(|| format!("@{}", std::env::var("USER").unwrap_or_else(|_| "person".into())));
+        let agent = match old.requested_by.as_deref().filter(|h| !h.starts_with('@')) {
+            Some(handle) => Some(self.db.get_agent(&old.tree_id, handle).map_err(|e| match e {
+                crate::db::DbError::NotFound(_) => ("no_agent".to_owned(), format!("`{handle}`, which asked for job `{}`, is gone: its job can’t run again", old.name)),
+                e => e.refusal(),
+            })?),
+            None => None,
+        };
+        if let Some(sl) = old.slot_name.as_deref() {
+            self.jobs.slot_known(Some(&old.tree_id), sl).map_err(|e| ("no_slot".to_owned(), e))?;
+        }
+        let path = agent.as_ref().map_or_else(|| std::env::var("PATH").ok(), |ag| self.job_env(ag).get("PATH").cloned());
+        let whose = if agent.is_some() { "its agent's" } else { "the daemon's" };
+        crate::jobs::start_check(&old.cwd, &old.command, path.as_deref(), whose).map_err(|e| ("job_cannot_start".to_owned(), format!("job `{}` can't start: {e}", old.name)))?;
+        let (requested_by, agents, log_dir) = match agent.as_ref() {
+            Some(ag) => {
+                let init = self.agent_init.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let log_dir = self.agent_dir(&ag.agent_id, "jobs").map_err(|e| ("job_error".to_owned(), e))?;
+                (Some(ag.manifest.handle.clone()), Some(crate::jobs::AgentsJob { init, env: self.job_env(ag) }), Some(log_dir))
+            }
+            None => (Some(by.clone()), None, None),
+        };
+        let rerun = Some((by, old.job_id.clone()));
+        let rec = self
+            .jobs
+            .submit_job(old.tree_id.clone(), requested_by, old.name.clone(), old.command.clone(), old.cwd.clone(), old.lock_name.clone(), old.slot_name.clone(), None, old.retry_on_capacity, agents, log_dir, old.quiet, rerun)
+            .map_err(|e| {
+                if let Some(ag) = agent.as_ref()
+                    && matches!(self.db.get_agent(&ag.manifest.tree_id, &ag.manifest.handle), Err(crate::db::DbError::NotFound(_)))
+                {
+                    let _ = self.forget_kept(&ag.agent_id);
+                }
+                ("job_error".to_owned(), e)
+            })?;
+        Ok(ResponseData::Job(rec))
     }
 
     /// [`Request::TreeCreate`]: a project made or changed from a manifest. (In a frame of its
@@ -3582,6 +3643,7 @@ impl ArmadaEngine {
             | Request::JobCancel { .. }
             | Request::JobWait { .. }
             | Request::JobShow { .. }
+            | Request::JobRerun { .. }
             | Request::SlotConfigure { .. }
             | Request::SlotConfigureTree { .. }
             | Request::SlotList
@@ -8364,7 +8426,7 @@ for i in range(0, len(args), 2):
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None,
+            end_unknown: None, rerun_by: None, rerun_of: None,
         };
         eng.db.save_job(&left).unwrap();
         let started = std::time::Instant::now();
@@ -8421,7 +8483,7 @@ for i in range(0, len(args), 2):
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None,
+            end_unknown: None, rerun_by: None, rerun_of: None,
         };
         eng.db.save_job(&job).unwrap();
         let shown = |who: &str| {
@@ -8996,6 +9058,108 @@ for i in range(0, len(args), 2):
         assert!(cancelled.ok, "{:?}", cancelled.error);
         let Some(ResponseData::Job(ended_as)) = ask(Request::JobWait { job_id: kept.job_id, timeout_secs: 20 }).data else { panic!("not waited for") };
         assert_eq!(ended_as.status, olo_armada_proto::JobStatus::Cancelled);
+        ended(eng);
+    }
+
+    /// A job still running or waiting is listed however many have ended since it began: a
+    /// tree's list was its newest 200, and a build under 200 quick ones was in neither the
+    /// app's Jobs view nor `oa job list --running` (met in ARMADA-HOST-8 B-1's pictures).
+    #[test]
+    fn a_job_not_ended_is_listed_under_any_number_ended_since() {
+        let (eng, _dir) = test_engine();
+        let save = |id: &str, status: &str| {
+            let record = serde_json::json!({ "job_id": id, "tree_id": "t", "requested_by": "@sam", "name": id, "command": ["make"], "cwd": "/var/tmp", "status": status, "created_at": 1 });
+            eng.db.save_job(&serde_json::from_value::<olo_armada_proto::JobRecord>(record).unwrap()).unwrap();
+        };
+        save("long-build", "running");
+        save("deploy", "queued");
+        for i in 0..250 {
+            save(&format!("quick-{i:03}"), "succeeded");
+        }
+        let reply = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::JobList { tree_id: "t".into() } });
+        let Some(ResponseData::Jobs(jobs)) = reply.data else { panic!("no list: {:?}", reply.error) };
+        let names: Vec<&str> = jobs.iter().map(|j| j.name.as_str()).collect();
+        assert!(names.contains(&"long-build") && names.contains(&"deploy"), "a job not ended was left out: {:?}", &names[..3]);
+        assert_eq!((names.len(), names[0], names[199]), (202, "quick-249", "quick-050"), "the newest 200 first, then those not ended");
+        ended(eng);
+    }
+
+    /// Run Again is a person's: an agent's job runs again as that agent's, in its environment
+    /// as it is now and its own folder, a new log, the person who ran it again and the job it
+    /// repeats on its record, its end told to no agent; a person's job run again is the
+    /// presser's. An agent is refused in words that name `oa job run`; so is a job whose
+    /// agent is gone, or whose project is, and one still running. (New: a job couldn't be
+    /// run again.)
+    #[test]
+    fn a_job_runs_again_as_it_was_asked_by_a_persons_hand() {
+        let (eng, dir) = test_engine();
+        project(&eng, "website");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        let b1 = |mark: &str| {
+            let mut manifest = AgentManifest::minimal("website", "b-1", CliKind::Command, &cwd);
+            manifest.env.insert("MARK".into(), mark.into());
+            assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest, start_now: false } }).ok);
+        };
+        b1("asked");
+        let asked = |caller: &CallerContext, request: Request| {
+            let reply = eng.handle(RpcEnvelope { id: 2, caller: caller.clone(), request });
+            match reply.data {
+                Some(ResponseData::Job(job)) if reply.ok => Ok(job),
+                _ => Err((reply.error_code.unwrap_or_default(), reply.error.unwrap_or_default())),
+            }
+        };
+        let ended_as = |job: olo_armada_proto::JobRecord| {
+            let reply = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::JobWait { job_id: job.job_id, timeout_secs: 20 } });
+            let Some(ResponseData::Job(job)) = reply.data else { panic!("not waited for: {:?}", reply.error) };
+            job
+        };
+        let log = |job: &olo_armada_proto::JobRecord| std::fs::read_to_string(job.output_path.as_deref().unwrap_or_default()).unwrap_or_default();
+        let run = |caller: &CallerContext| {
+            let command = vec!["sh".into(), "-c".into(), format!("echo \"$MARK ${}\"", olo_armada_proto::ENV_AGENT)];
+            let request = Request::JobRun { tree_id: "website".into(), name: "mark".into(), command, cwd: cwd.clone(), lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: false };
+            ended_as(asked(caller, request).unwrap())
+        };
+        let agent = agent_caller(&eng, "website", "b-1");
+        let first = run(&agent);
+        assert_eq!(log(&first).trim(), "asked b-1");
+        let told = || eng.db.list_inbox("website", "b-1", false).unwrap().into_iter().filter(|i| i.kind == olo_armada_proto::InboxKind::JobEnded).count();
+        until("the first run's end told to b-1", 10, &|| told() == 1);
+
+        let refused = asked(&agent, Request::JobRerun { job_id: first.job_id.clone() }).unwrap_err();
+        assert!(refused.1.contains("oa job run"), "{refused:?}");
+        b1("now");
+        let sam = person("sam");
+        let again = ended_as(asked(&sam, Request::JobRerun { job_id: first.job_id.clone() }).unwrap());
+        assert_eq!(log(&again).trim(), "now b-1", "not run in its agent's environment as it is now");
+        assert_eq!((again.requested_by.as_deref(), again.rerun_by.as_deref(), again.rerun_of.as_deref()), (Some("b-1"), Some("@sam"), Some(first.job_id.as_str())));
+        let agent_id = eng.db.get_agent("website", "b-1").unwrap().agent_id;
+        let kept = again.output_path.clone().unwrap_or_default();
+        assert!(kept.contains(&format!("{agent_id}/jobs/")) && Some(&kept) != first.output_path.as_ref(), "{kept}");
+        // (Its end is the person's: as the runner tells it, nothing is told to b-1.)
+        eng.tell_job_end(&again);
+        assert_eq!(told(), 1, "a run of a person's told to the agent");
+
+        let persons = run(&sam);
+        let theirs = ended_as(asked(&person("ana"), Request::JobRerun { job_id: persons.job_id.clone() }).unwrap());
+        assert_eq!((theirs.requested_by.as_deref(), theirs.rerun_by.as_deref(), theirs.rerun_of.as_deref()), (Some("@ana"), Some("@ana"), Some(persons.job_id.as_str())));
+        // (Not while it runs: a second copy beside it would be ordered by nothing.)
+        let request = Request::JobRun { tree_id: "website".into(), name: "long".into(), command: vec!["sleep".into(), "30".into()], cwd: cwd.clone(), lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: false };
+        let long = asked(&sam, request).unwrap();
+        let busy = asked(&sam, Request::JobRerun { job_id: long.job_id.clone() }).unwrap_err();
+        assert_eq!(busy.0, "job_not_ended", "{busy:?}");
+        assert!(eng.handle(RpcEnvelope { id: 4, caller: sam.clone(), request: Request::JobCancel { job_id: long.job_id.clone() } }).ok);
+        assert_eq!(ended_as(long).status, olo_armada_proto::JobStatus::Cancelled);
+
+        eng.db.prune_agent("website", "b-1").unwrap();
+        let gone = asked(&sam, Request::JobRerun { job_id: first.job_id.clone() }).unwrap_err();
+        assert_eq!(gone.0, "no_agent", "{gone:?}");
+        let mut orphan = persons.clone();
+        orphan.job_id = "job-gone".into();
+        orphan.tree_id = "gone".into();
+        eng.db.save_job(&orphan).unwrap();
+        let gone = asked(&sam, Request::JobRerun { job_id: orphan.job_id }).unwrap_err();
+        assert_eq!(gone.0, "no_project", "{gone:?}");
         ended(eng);
     }
 
@@ -13919,6 +14083,8 @@ done"#;
             pid: None,
             pid_started: None,
             end_unknown: None,
+            rerun_by: None,
+            rerun_of: None,
         };
         eng.db.save_job(&job("job-own", "website", "b-1", &["cargo", "test", "-p", "olo x"])).unwrap();
         eng.db.save_job(&job("job-sibling", "website", "b-2", &["deploy", "--token-file", "secret.txt"])).unwrap();

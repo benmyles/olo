@@ -429,6 +429,9 @@ Un host no se alcanza por SSH.
 A host needs an address.
 Un host necesita una dirección.
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
+Un trabajo es un comando que el host ejecuta para un agente o para ti y que dura más que un turno. Los agentes los inician con oa job run.
+
 A key with no name
 Una clave sin nombre
 
@@ -1367,6 +1370,15 @@ El agente de programación de Anthropic.
 Antigravity
 Antigravity
 
+Any Lock
+Cualquier bloqueo
+
+Any Slot
+Cualquier hueco
+
+Any Status
+Cualquier estado
+
 Any of the {}
 Cualquiera de los {}
 
@@ -1381,6 +1393,9 @@ Cualquier hora
 
 Any touch
 Cualquier toque
+
+Anyone
+Cualquiera
 
 Anyone at all
 Cualquiera
@@ -1592,6 +1607,12 @@ Preguntar al asistente
 
 Ask what to do about urgent ones
 Preguntar qué hacer con los urgentes
+
+Asked By
+Pedido por
+
+Asked by
+Pedido por
 
 Asked by “{}” from {} in {}.
 Lo pidió «{}» desde {} en {}.
@@ -2348,6 +2369,12 @@ Suprimir el eco de los altavoces
 Cancel It
 Cancelar
 
+Cancel Job
+Cancelar trabajo
+
+Cancel Job…
+Cancelar trabajo…
+
 Cancel Recording
 Cancelar grabación
 
@@ -2359,6 +2386,15 @@ Cancelar recorte
 
 Cancel echo from the speakers
 Eliminar el eco de los altavoces
+
+Cancel the job {}?
+¿Cancelar el trabajo {}?
+
+Cancelled
+Cancelado
+
+Cancelled the job {}.
+Trabajo {} cancelado.
 
 Can’t come back as it was: {} and {} more.
 No puede volver a como estaba: {} y {} más.
@@ -2607,6 +2643,9 @@ Elige un chat de la lista para empezar a escribir.
 
 Choose a host to connect it, disconnect it or manage it.
 Elige un host para conectarlo, desconectarlo o gestionarlo.
+
+Choose a job in the list to see how it went and what it wrote.
+Elige un trabajo de la lista para ver cómo fue y qué escribió.
 
 Choose a key that root accepts there. If none works, add your public key to /root/.ssh/authorized_keys on that machine, then try again.
 Elige una clave que root acepte allí. Si ninguna funciona, añade tu clave pública a /root/.ssh/authorized_keys en ese equipo y vuelve a intentarlo.
@@ -2992,6 +3031,9 @@ Vista en columnas
 Columns
 Columnas
 
+Command
+Comando
+
 Command Palette
 Paleta de comandos
 
@@ -3242,6 +3284,9 @@ Copiar dirección
 Copy Code
 Copiar código
 
+Copy Command
+Copiar comando
+
 Copy Conversation
 Copiar conversación
 
@@ -3256,6 +3301,9 @@ Copiar el último código
 
 Copy Link
 Copiar enlace
+
+Copy Log Path
+Copiar ruta del registro
 
 Copy Mode
 Modo copia
@@ -4191,6 +4239,9 @@ Completada: {}
 Done: {}
 Completada: {}
 
+Don’t Cancel
+No cancelar
+
 Don’t Make It
 No crearla
 
@@ -4556,6 +4607,9 @@ Terminar sesión
 
 End Test
 Terminar la prueba
+
+Ended
+Terminó
 
 Ended the test (process {}): its slots go back to the pool.
 Prueba terminada (proceso {}): sus huecos vuelven al conjunto.
@@ -5148,6 +5202,9 @@ Arreglar y aplicar lo marcado
 
 Fix in Olo Doctor…
 Arreglar en Olo Doctor…
+
+Fleet
+Flota
 
 Flip Horizontal
 Voltear en horizontal
@@ -5809,6 +5866,9 @@ Hectopascales
 Height
 Alto
 
+Held By
+Retenido por
+
 Held by builds
 Retenido por compilaciones
 
@@ -6066,6 +6126,9 @@ En Google Cloud, con la sesión de la cuenta, crea su app, «Olo (su dirección)
 
 In HDR on a display whose HDR is on: its lights shine brighter than the rest.
 En HDR en una pantalla con el HDR activado: sus luces brillan más que el resto.
+
+In Use
+En uso
 
 In Use for Internet Traffic
 En uso para el tráfico de internet
@@ -6364,6 +6427,9 @@ No funcionó.
 It downloads {}
 Descarga {}
 
+It ended without writing anything.
+Terminó sin escribir nada.
+
 It goes on once there’s one. {}. {}.
 Sigue en cuanto haya una. {}. {}.
 
@@ -6439,6 +6505,9 @@ No se configuró ({}).
 It won’t start again when {} restarts.
 No volverá a arrancar cuando {} se reinicie.
 
+It wrote nothing: it ended before it started.
+No escribió nada: terminó antes de empezar.
+
 It's in use now, in place of Olo's own.
 Ahora está en uso, en lugar del propio de Olo.
 
@@ -6457,6 +6526,9 @@ No se pudieron listar sus conversaciones
 Its Group to Another Window
 Su grupo a otra ventana
 
+Its Output Isn’t Shown
+Su salida no se muestra
+
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 Los inicios de sesión de sus cuentas se quitan con él: para volver a usar esas cuentas, inicia sesión de nuevo.
 
@@ -6474,6 +6546,9 @@ Motivo de la comprobación: {}.
 
 Its click is its own: a resting palm can't press.
 Su clic es suyo: una palma apoyada no puede pulsar.
+
+Its command is for the agent that asked for it, those above that agent, and the project’s lead.
+Su comando es para el agente que lo pidió, los que están por encima de ese agente y el líder del proyecto.
 
 Its contacts haven’t come (Sync Contacts, on the phone)
 Sus contactos no han llegado (Sincronizar contactos, en el teléfono)
@@ -6535,6 +6610,15 @@ Su nombre es demasiado largo.
 Its next start asks until you choose one below, or start afresh.
 Su próximo inicio pregunta hasta que elijas una abajo o empieces de cero.
 
+Its output couldn’t be read: no thread to read it on.
+No se pudo leer su salida: no hay un hilo para leerla.
+
+Its output couldn’t be read: {}
+No se pudo leer su salida: {}
+
+Its output couldn’t be shown.
+No se pudo mostrar su salida.
+
 Its own
 El suyo
 
@@ -6552,6 +6636,9 @@ Su contraseña no está en el llavero: quítala y vuelve a añadirla.
 
 Its power limit is the computer's to set, as a laptop's is.
 Su límite de energía lo fija el ordenador, como en un portátil.
+
+Its program is stopped where it runs, or, waiting for its turn, it waits no more. What it wrote is kept.
+Su programa se detiene donde se ejecuta o, si espera su turno, deja de esperar. Lo que escribió se conserva.
 
 Its release packages are installed: they add its repositories and keys.
 Sus paquetes de versión están instalados: añaden sus repositorios y claves.
@@ -6612,11 +6699,17 @@ Se guarda en Passwords como «{}», y en ningún otro sitio.
 It’s no longer in 1Password.
 Ya no está en 1Password.
 
+It’s still running: it can run again once it has ended.
+Todavía se está ejecutando: podrá ejecutarse de nuevo cuando haya terminado.
+
 It’s the newest release: there’s nothing to upgrade to.
 Es la versión más reciente: no hay nada a lo que actualizar.
 
 It’s too big for the disk.
 Es demasiado grande para el disco.
+
+It’s waiting for its turn: it can run again once it has ended.
+Está esperando su turno: podrá ejecutarse de nuevo cuando haya terminado.
 
 JSON
 JSON
@@ -6638,6 +6731,15 @@ Paquetes y compilados de JavaScript
 
 Jitter:
 Fluctuación:
+
+Job
+Trabajo
+
+Jobs
+Trabajos
+
+Jobs List
+Lista de trabajos
 
 Join
 Unirse
@@ -7298,6 +7400,9 @@ Bloqueado: Agente ▸ Interrumpir ({}) detiene el turno de {}
 
 Locked: write in the message bar below, or Unlock Terminal
 Bloqueado: escribe en la barra de mensajes de abajo o elige «Desbloquear terminal»
+
+Locks
+Bloqueos
 
 Log Out
 Cerrar sesión
@@ -8211,6 +8316,9 @@ NetworkManager no está en marcha.
 Never
 Nunca
 
+Never Started
+Nunca empezó
+
 Never Use Usage Credits
 No usar nunca créditos de uso
 
@@ -8481,6 +8589,12 @@ Sin grupos
 No Guesses Found
 Sin sugerencias
 
+No Job Chosen
+Ningún trabajo elegido
+
+No Jobs Yet
+Aún no hay trabajos
+
 No Keypad
 Sin teclado numérico
 
@@ -8606,6 +8720,9 @@ No hay ningún host «{}»
 
 No in {} s
 No en {} s
+
+No jobs match.
+Ningún trabajo coincide.
 
 No key yet.
 Aún no hay clave.
@@ -8807,6 +8924,9 @@ Pendiente
 
 Not Signed In
 Sin iniciar sesión
+
+Not Started Yet
+Aún no ha empezado
 
 Not a compile
 No es una compilación
@@ -9017,6 +9137,9 @@ No se ha encontrado nada
 
 Nothing Here
 Aquí no hay nada
+
+Nothing Written
+Nada escrito
 
 Nothing Yet
 Nada todavía
@@ -10088,6 +10211,9 @@ Parcialmente nublado y nieve
 
 Partly cloudy and thunderstorm
 Parcialmente nublado y tormenta
+
+Passed
+Superado
 
 Passphrase
 Frase de contraseña
@@ -11628,6 +11754,12 @@ Ruby
 Ruler
 Regla
 
+Run Again
+Ejecutar de nuevo
+
+Run again
+Ejecutado de nuevo
+
 Run module
 Ejecutar módulo
 
@@ -11642,6 +11774,9 @@ Ejecutando el instalador de Rex como {}
 
 Running Sessions
 Sesiones en marcha
+
+Running for
+En marcha desde hace
 
 Running for {}
 En marcha desde hace {}
@@ -11752,6 +11887,12 @@ Guardar archivo
 Save Group
 Guardar grupo
 
+Save Log
+Guardar registro
+
+Save Log As…
+Guardar registro como…
+
 Save Reminder
 Guardar recordatorio
 
@@ -11806,6 +11947,9 @@ Guardado como {}
 Saved in {}.
 Guardado en {}.
 
+Saved the log as {}.
+Registro guardado como {}.
+
 Saved the vault “{}”.
 Se guardó la bóveda «{}».
 
@@ -11844,6 +11988,9 @@ Guardándolo con tus ajustes…
 
 Saving stopped: what was saved before is kept.
 Guardado detenido: lo que se guardó antes se conserva.
+
+Saving the log as {}… {}
+Guardando el registro como {}… {}
 
 Saving {} of {}: {}…
 Guardando {} de {}: {}…
@@ -11955,6 +12102,9 @@ Dominios de búsqueda:
 
 Search:
 Buscar:
+
+Search: name, command, status:, by:, slot:, lock:
+Buscar: nombre, comando, status:, by:, slot:, lock:
 
 Search: name, command, user:, state:, kind:
 Buscar: nombre, comando, user:, state:, kind:
@@ -12683,6 +12833,12 @@ Suspender
 Sleet
 Aguanieve
 
+Slots
+Huecos
+
+Slots & Locks
+Huecos y bloqueos
+
 Slow
 Lento
 
@@ -13038,6 +13194,9 @@ Detener proceso
 
 Stop Recording
 Detener la grabación
+
+Stop Saving
+Dejar de guardar
 
 Stop Scanning
 Detener el análisis
@@ -13829,11 +13988,20 @@ Los escritos a mano: aún sin ajustar
 The host answered something else than the project.
 El host respondió algo distinto del proyecto.
 
+The host closed the job’s log before saying anything.
+El host cerró el registro del trabajo antes de decir nada.
+
 The host didn’t answer
 El host no respondió
 
+The host didn’t run it again.
+El host no lo ejecutó de nuevo.
+
 The host didn’t say what it has.
 El host no dijo qué tiene.
+
+The host ran it again but didn’t say as what.
+El host lo ejecutó de nuevo, pero no dijo como qué trabajo.
 
 The host reads its history once after an update, to list it here: {}% read.
 El host lee su historial una vez tras una actualización, para mostrarlo aquí: {} % leído.
@@ -13927,6 +14095,9 @@ No se pudo guardar la lista de cuentas de Google ({}).
 
 The log can't be opened: {}
 No se puede abrir el registro: {}
+
+The log stopped coming: {}
+El registro dejó de llegar: {}
 
 The login keyring couldn't be read: {}
 No se pudo leer el llavero de inicio de sesión: {}
@@ -14517,6 +14688,12 @@ El Olo Agent Armada de este host es más antiguo: actualízalo para ver sus arch
 
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 El Olo Agent Armada de este host es más antiguo: actualízalo con {} para instalar skills desde aquí.
+
+This host’s daemon is older than Run Again: update Olo there.
+El daemon de este host es anterior a «Ejecutar de nuevo»: actualiza Olo allí.
+
+This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
+El daemon de este host es anterior a la vista de trabajos: actualiza Olo allí para ver aquí la salida de un trabajo.
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 El olo-armadad de este host es más antiguo y no puede decir qué se lleva quitar a {}: actualízalo (Hosts…, Update…) para quitar agentes aquí.
@@ -15568,6 +15745,9 @@ Usuario o sitio
 Username:
 Usuario:
 
+Uses
+Usa
+
 Using
 Usa
 
@@ -15936,6 +16116,9 @@ Lo que dibuja
 
 What it draws from the battery; on power, it says so.
 Lo que toma de la batería; enchufado, lo dice.
+
+What it writes shows here once it starts.
+Lo que escriba aparece aquí en cuanto empiece.
 
 What it’s for (optional)
 Para qué es (opcional)
@@ -16758,6 +16941,21 @@ lo más compilado, últimas 24 horas
 busy
 ocupado
 
+by {}, of {}
+por {}, de {}
+
+cancelled
+cancelado
+
+cancelled before it started
+cancelado antes de empezar
+
+cancelled by {}
+cancelado por {}
+
+cancelled by {} before it started
+cancelado por {} antes de empezar
+
 can’t be offered to SSH: {}
 no se puede ofrecer a SSH: {}
 
@@ -16791,6 +16989,9 @@ no se pudo guardar el ajuste: {}
 couldn’t be opened
 no se pudo abrir
 
+couldn’t start: {}
+no pudo empezar: {}
+
 day
 día
 
@@ -16816,8 +17017,14 @@ vence: {}
 e.g. Website
 p. ej. Sitio web
 
+earlier lines not shown
+líneas anteriores no mostradas
+
 empty
 sin contenido
+
+ended by signal {}
+terminado por la señal {}
 
 ending one gives its slots back to the pool
 terminar una devuelve sus huecos al conjunto
@@ -16853,11 +17060,26 @@ every {n} minutes
 one: cada minuto
 other: cada {n} minutos
 
+exit code {}
+código de salida {}
+
 fields
 campos
 
 files
 archivos
+
+following
+en seguimiento
+
+for lock {}, held by {}
+al bloqueo {}, retenido por {}
+
+for slot {}: {} of {} places in use, {} waiting
+al hueco {}: {} de {} plazas en uso, {} esperando
+
+for the agent that asked for it, those above that agent, and the project’s lead
+para el agente que lo pidió, los que están por encima de ese agente y el líder del proyecto
 
 for {}
 desde hace {}
@@ -17006,6 +17228,9 @@ su sesión ha terminado.
 its shells have all ended
 todas sus shells han terminado
 
+its turn
+su turno
+
 its updates are failing
 sus actualizaciones fallan
 
@@ -17086,6 +17311,9 @@ El propio de libinput: el filtro táctil de Olo está desactivado
 
 limited
 limitado
+
+lock {}
+bloqueo {}
 
 low
 baja
@@ -17406,6 +17634,9 @@ sesión iniciada, {} calendarios
 since {}
 desde {}
 
+slot {}
+hueco {}
+
 slots of the pool in use
 huecos del conjunto en uso
 
@@ -17552,6 +17783,9 @@ falló la grabación
 
 the request failed
 falló la solicitud
+
+the rest didn’t come: {}
+el resto no llegó: {}
 
 the screen
 la pantalla
@@ -17941,6 +18175,10 @@ other: {n} carpetas ocupadas
 one: Hay {n} puerto reenviado esperando.
 other: Hay {n} puertos reenviados esperando.
 
+{n} full
+one: {n} lleno
+other: {n} llenos
+
 {n} hours
 one: {n} hora
 other: {n} horas
@@ -17977,9 +18215,17 @@ other: {n} elementos en Actividad que no has visto
 one: Se extrajo {n} elemento.
 other: Se extrajeron {n} elementos.
 
+{n} jobs
+one: {n} trabajo
+other: {n} trabajos
+
 {n} kept
 one: {n} conservada
 other: {n} conservadas
+
+{n} locks
+one: {n} bloqueo
+other: {n} bloqueos
 
 {n} minutes
 one: {n} minuto
@@ -18173,6 +18419,9 @@ other: {n} ya estaban allí.
 
 {} (of the last {})
 {} (de los últimos {})
+
+{} (started {})
+{} (empezó {})
 
 {} (the theme’s own)
 {} (el del tema)
@@ -18369,6 +18618,9 @@ No se pudo devolver a la papelera: {}. Mira en «{}».
 {} couldn’t be unpacked.
 No se pudo desempaquetar {}.
 
+{} couldn’t be written: {}
+No se pudo escribir {}: {}
+
 {} couldn’t take the accounts ({}). Nothing was moved.
 {} no pudo tomar las cuentas ({}). No se movió nada.
 
@@ -18548,6 +18800,9 @@ Instalando {} ({}, {} %). Olo pasa a ella cuando termine: tus ventanas siguen ab
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} está desconectado de Olo. Su app sigue en su proyecto de Google Cloud, para volver a conectarlo.
+
+{} is gone: its job can’t run again.
+{} ya no está: su trabajo no puede ejecutarse de nuevo.
 
 {} is grabbing input devices: a mouse it has grabbed moves through its virtual pointer, and settings made here don't reach it.
 {} está capturando dispositivos de entrada: un ratón capturado se mueve a través de su puntero virtual, y los ajustes hechos aquí no le llegan.

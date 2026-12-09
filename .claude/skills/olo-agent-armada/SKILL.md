@@ -291,7 +291,8 @@ oa job run <TREE_ID> suite --slot build --lock olo-main-landing -- tools/dev/tes
 oa job wait <JOB_ID> [<JOB_ID>…] [--timeout 1800]         # exits with how the job(s) ended (below)
 oa job log <JOB_ID> [--tail 50] [--follow] [--raw]         # its output; --follow until it ends, exiting with its code
 oa job show <JOB_ID> | oa job cancel <JOB_ID>              # a cancel of one that has ended says how it ended
-oa job list <TREE_ID> [--running] [--last 20]
+oa job rerun <JOB_ID>                                      # a person's (the app's Run Again), once it has ended; you ask with oa job run again
+oa job list <TREE_ID> [--running] [--last 20]             # --running: every job still running or waiting, however old
 oa slot list | oa lock list                                # who holds each, who waits, in order
 oa slot set build PLACES                                   # a host's slot: any agent's, every tree told
 oa slot set build 1 --tree <TREE_ID>                       # your project's own: any of its agents', told there; 0 takes it away
@@ -303,22 +304,23 @@ A slot's places are how many may hold it at once, each place one heavy thing (on
 - **Held as long as the command runs, and no longer.** The places are held by `oa`'s connection to the daemon: when `oa` ends (the command ends, `oa` is killed, even by SIGKILL), its places go to the next in turn at once. One killed while it waits never takes a place. `oa` passes SIGTERM on to the command, and SIGINT, SIGQUIT and SIGHUP where a process sent them (`kill -INT`, `timeout -s INT`); a terminal's Ctrl-C, Ctrl-\ and hang-up reach the command from the terminal itself and aren't passed twice. If `oa` dies, the kernel sends SIGTERM to the command itself: not to what it started, and not to a program that changes user (`sudo`), for whom the kernel drops it. Don't background `oa slot exec` and let it go: it holds its places until it ends.
 - **A slot must exist.** `--slot biuld` is refused with the slots there are. A project's own slot (`oa slot set NAME N --tree TREE`: any of its agents', told in that project alone, a read-only fork refused) is taken before the host's of the same name: at most N of the project's agents at once, within the host's. A job, and a slot of a project's own, are a project's, as agents are: in a name that is no project each is refused (`no_project`, saying how a person makes one).
 - **Exit codes** (`oa job wait`, `oa slot exec`, `oa lock exec`, `oa job log --follow`): the command's own code; 128+N when a signal ended it (143 for SIGTERM); **124** still running or waiting when `--timeout` was up; **125** cancelled (`oa job show` says by whom); **1** it couldn't start, or a slot or lock was refused. `oa job wait` on several ids waits for all of them and exits with the first that didn't succeed. A job that can't start (its folder isn't there, its program isn't on its PATH) is refused as `oa job run` is asked, in words.
-- **Its end, told to you.** When a job you asked for ends, it comes to you once, as a message does, under a line of Olo Agent Armada's own (`[Olo Agent Armada: a job you asked for has ended; id …]`): how it ended (`Job \`suite\` (01J…) failed (exit 3), after 212 s.`), its last lines and its log (`oa job log 01J…`). `--quiet` asks for none (you'll `oa job wait` it yourself). A person's job tells nobody. Its `job_finished` event is in the tree's events either way.
+- **Its end, told to you.** When a job you asked for ends, it comes to you once, as a message does, under a line of Olo Agent Armada's own (`[Olo Agent Armada: a job you asked for has ended; id …]`): how it ended (`Job \`suite\` (01J…) failed (exit 3), after 212 s.`), its last lines and its log (`oa job log 01J…`). `--quiet` asks for none (you'll `oa job wait` it yourself). A person's job tells nobody, nor does a job of yours a person ran again (Run Again in the app, `oa job rerun`: it runs in your sandbox and environment as they are now, still yours, `oa job show` saying who ran it again and of which job); its end is theirs, in Activity. Its `job_finished` event is in the tree's events either way.
 - **Its log.** An agent's job log is in its own folder (`…/agents/ID/jobs/`); `--out NAME` names the file, a name alone (a path is refused, with where the name would go). `oa job log` takes escapes and progress bars out of it unless `--raw`.
 - **Who reads what.** Any agent of a tree sees how its jobs stand (`oa job list`, `oa job show`, `oa watch`'s `job_started` and `job_finished`). A job's command, folder, log, last lines and why it couldn't start are for the agent that asked for it, the agents above that agent, and the tree's lead (as a screen is); others see them blank, in its events too. You cancel your own jobs and those below you; the lead any of its tree's.
 - **Across the daemon's update.** A command under `oa slot exec` or `oa lock exec` goes on: its `oa` says once that its connection to the daemon closed and asks for its places again, which are kept for it for 30 s from when the daemon answers again ("held again"). Refused then, or not had in its time, it says so once and the command goes on without them. One still waiting its turn asks again, in turn, within its `--timeout`. While no daemon answers it waits at no cost, said once, for as long as it takes. A person's running job goes on too, and `oa job wait` still exits with its own code. **An agent's running job ends with the update, for now**: `oa job wait` says "ended as the daemon was updated: …", exit 1; run it again (a hold round a foreground command is the way to keep heavy work through an update meanwhile). A job still waiting its turn as the daemon is updated isn't queued again: it ends "couldn't start: the daemon went while it waited its turn …", exit 1; run it again. Where the daemon is stopped or crashes and is started again, a person's running job goes on: it keeps its places and lock till it ends, which is told ("ended after the daemon that started it was stopped or started again: how isn't known", exit 1), and it can't be cancelled meanwhile (it is no child of the daemon). A job that ended while no daemon ran ends "while the daemon was away …; how isn't known", exit 1.
 - **Kept for the tree's retention.** An ended job, its log, its events and the messages given are removed once older than the tree's `retention_days` (30 by default); a job still running, a message not yet given and a reminder are never removed. 0 keeps everything. Each removal is said in one `daemon_notice`, with its counts.
 
-### Built-In Tree Status Board
+### Built-In Tree Status Board (the app's Status tab)
 ```bash
 oa board get <TREE_ID> --json
 oa board add <TREE_ID> doing "Landing batch 4" --owner lead
 oa board move <TREE_ID> <ENTRY_ID> blocked_on [--owner HANDLE]   # to another section, its place in the tree kept
 oa board rm <TREE_ID> <ENTRY_ID>
 ```
-Sections: `doing`, `next`, `blocked_on`, `decisions_for_owner`. In the app the board is a List, a
-Board of four columns (items dragged between them) and the Fleet (each agent a ship, what it is
-`doing` under its name: keep yours current, it is what the person reads at a glance).
+Sections: `doing`, `next`, `blocked_on`, `decisions_for_owner`. In the app's Status tab the board is
+a List, a Board of four columns (items dragged between them) and the Fleet (each agent a ship, what
+it is `doing` under its name: keep yours current, it is what the person reads at a glance); its
+fourth view, Jobs, lists the project's jobs, each with its kept output, and the host's slots and locks.
 
 ### Files both ways: what the person pastes you, and what you send them
 **A file the person pastes or drops into your terminal** (⌘V or Edit ▸ Paste of files copied in
@@ -363,7 +365,7 @@ write files as yourself, with your own tools.
 The app's Activity tab is one list of what concerns the person: files sent, pins added, changed or
 removed, an approval, a question or a decision (an entry under `decisions_for_owner`) asked of
 them, an agent that stopped on a failure, was lost as the daemon restarted, or ran out of quota, a
-failed job, a top-level agent waiting for them, and what each person did (People: a message, a
+job that failed, or one a person asked for or ran again, ended, a top-level agent waiting for them, and what each person did (People: a message, a
 start or a stop, a setting turned, an approval answered, a card moved, a conversation chosen). Each item says where it
 stands now (`answered`, "answered by sam", `removed`, `running again`). What is still asked of them
 is listed however long ago it was asked. A person's request is recorded as theirs; yours never is,

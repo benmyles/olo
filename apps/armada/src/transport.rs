@@ -364,6 +364,20 @@ impl ArmadaConn {
         }
     }
 
+    /// A job's log (`olo_armada_proto::job_log`), asking `ask`: this app's end of it, where
+    /// the daemon's first line is read and then the log's bytes, as `oa job log` has them on
+    /// the host. Let go, it ends on the host too (a log followed stops being read).
+    pub fn open_job_log(&self, ask: &olo_armada_proto::job_log::JobLogAsk) -> Result<std::os::unix::net::UnixStream, String> {
+        use olo_armada_proto::job_log::JOB_LOG_HEADER;
+        let json = serde_json::to_string(ask).map_err(|e| e.to_string())?;
+        match self {
+            #[cfg(unix)]
+            Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{JOB_LOG_HEADER} {json}\n")),
+            Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {JOB_LOG_HEADER}\n{json}\n")),
+            Self::RemoteSshStdio { rt, ssh, .. } => ssh_stream(rt, ssh, armadad_cmd("stdio-bridge --mode joblog"), format!("{json}\n").into_bytes()),
+        }
+    }
+
     /// This app's presence channel ([`olo_armada_proto::presence`]), where the daemon has one
     /// (`DaemonStatus::presence_channel`; an older one's push stream is
     /// [`ArmadaConn::spawn_push_listener`]): the host's pushes passed to `on_push` on a

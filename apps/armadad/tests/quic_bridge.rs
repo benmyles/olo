@@ -304,3 +304,85 @@ fn a_presence_channel_over_ssh_is_the_bridges_person() {
     let _ = bridge.kill();
     let _ = bridge.wait();
 }
+
+/// A job's log reaches an app on another computer by both of its roads as the socket gives
+/// it: over SSH (`stdio-bridge --mode joblog`) and over QUIC (its `OLO-JOBLOG` stream), the
+/// app's ask handed on as the daemon reads one, and the daemon's first line and bytes back
+/// whole, its escapes and its last unended line too. (ARMADA-HOST-8 B-1: Status ▸ Jobs
+/// reads a remote host's job's output so; neither bridge knew the road.)
+#[test]
+fn a_jobs_log_crosses_both_bridges_whole() {
+    use olo_armada_proto::job_log::{JOB_LOG_HEADER, JobLogAsk};
+    let dir = test_dir::TestDir::new("joblog-bridge");
+    let sock = dir.join("d.sock");
+    let daemon = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+    let ask = JobLogAsk { job_id: "job-1".into(), tail_lines: Some(10), follow: false };
+    let asked = format!("{JOB_LOG_HEADER} {}\n", serde_json::to_string(&ask).unwrap());
+    const ANSWER: &[u8] = b"{\"job\":null,\"from\":7}\n\x1b[31mred\x1b[0m\r\nprogress 50%\rprogress 100%\nlast";
+    // (The daemon: each road's connection, its first line, and the log answered.)
+    let served = std::thread::spawn(move || {
+        (0..2)
+            .map(|_| {
+                let (conn, _) = daemon.accept().unwrap();
+                conn.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+                let mut line = String::new();
+                BufReader::new(&conn).read_line(&mut line).unwrap();
+                (&conn).write_all(ANSWER).unwrap();
+                line
+            })
+            .collect::<Vec<_>>()
+    });
+
+    let mut ssh = Command::new(env!("CARGO_BIN_EXE_olo-armadad"))
+        .args(["stdio-bridge", "--mode", "joblog", "--user", "sam", "--email", "sam@example.com", "--name", "Sam", "--sock"])
+        .arg(&sock)
+        .env("HOME", &*dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    writeln!(ssh.stdin.take().unwrap(), "{}", serde_json::to_string(&ask).unwrap()).unwrap();
+    let mut by_ssh = Vec::new();
+    std::io::Read::read_to_end(&mut ssh.stdout.take().unwrap(), &mut by_ssh).unwrap();
+    let _ = ssh.wait();
+    assert_eq!(by_ssh, ANSWER, "over SSH: {:?}", String::from_utf8_lossy(&by_ssh));
+
+    let mut quic = Command::new(env!("CARGO_BIN_EXE_olo-armadad"))
+        .args(["quic-bridge", "--user", "sam", "--email", "sam@example.com", "--name", "Sam"])
+        .env("HOME", &*dir)
+        .env("OLO_ARMADA_SOCK", &sock)
+        .env("OLO_ARMADA_QUIC_BIND", "127.0.0.1:0")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut ready = String::new();
+    BufReader::new(quic.stdout.take().unwrap()).read_line(&mut ready).unwrap();
+    let ready: serde_json::Value = serde_json::from_str(&ready).expect("the bridge's handshake");
+    let (port, pin, token) = (ready["port"].as_u64().unwrap() as u16, ready["cert_sha384"].as_str().unwrap().to_owned(), ready["token"].as_str().unwrap().to_owned());
+    let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let by_quic = rt.block_on(async {
+        let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(olo_pqc::tls::strict_provider()))
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(Pinned(pin)))
+            .with_no_client_auth();
+        tls.alpn_protocols = vec![olo_armada_proto::QUIC_ALPN.to_vec()];
+        let crypto = quinn::crypto::rustls::QuicClientConfig::with_initial(Arc::new(tls), olo_pqc::tls::quic_initial_suite()).unwrap();
+        let mut endpoint = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
+        endpoint.set_default_client_config(quinn::ClientConfig::new(Arc::new(crypto)));
+        let conn = endpoint.connect(([127, 0, 0, 1], port).into(), "olo-armadad").unwrap().await.expect("the QUIC handshake");
+        let (mut send, mut recv) = conn.open_bi().await.unwrap();
+        send.write_all(format!("AUTH {token} {JOB_LOG_HEADER}\n{}\n", serde_json::to_string(&ask).unwrap()).as_bytes()).await.unwrap();
+        let _ = send.finish();
+        tokio::time::timeout(Duration::from_secs(10), recv.read_to_end(1 << 20)).await.expect("the log in time").unwrap()
+    });
+    drop(quic.stdin.take());
+    let _ = quic.kill();
+    let _ = quic.wait();
+    assert_eq!(by_quic, ANSWER, "over QUIC: {:?}", String::from_utf8_lossy(&by_quic));
+    assert_eq!(served.join().unwrap(), [asked.clone(), asked], "the daemon wasn't asked as its socket is");
+}

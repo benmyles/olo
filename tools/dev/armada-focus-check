@@ -325,10 +325,10 @@ def main():
         def click_node(node):
             click_at(node, min(40, node["width"] / 2), node["height"] / 2)
 
-        # (A tab's name, long or short as the window's width has it: "Status Board" or
-        # "Board". Looked for by the long one only, a narrow window's was never found, never
-        # pressed, and its check passed for nothing.)
-        short = {"Status Board": "Board", "Agent Pins": "Pins", "Agent Screens": "Screens"}
+        # (A tab's name, long or short as the window's width has it: "Agent Pins" or
+        # "Pins". Looked for by the long one only, a narrow window's was never found, never
+        # pressed, and its check passed for nothing. Status is "Status" at every width.)
+        short = {"Agent Pins": "Pins", "Agent Screens": "Screens"}
 
         def is_tab(x, name):
             return x.get("role") == "Tab" and x.get("name") in (name, short.get(name))
@@ -350,7 +350,7 @@ def main():
         here = first or "one"
 
         print("The Agent tab shown again:")
-        for other, label in (("Status Board", "a click on Status Board"), ("Vault", "a click on Vault")):
+        for other, label in (("Status", "a click on Status"), ("Vault", "a click on Vault")):
             t = tab(other)
             if t:
                 click_node(t)
@@ -362,7 +362,7 @@ def main():
             check(typed_reaches(label) == here, f"after {label} and a click on Agent, keys reach the terminal")
         ts("key", N, CTRL, TAB)
         time.sleep(0.6)
-        check(shown("Status Board"), "Ctrl+Tab in the terminal goes to the next tab")
+        check(shown("Status"), "Ctrl+Tab in the terminal goes to the next tab")
         ts("key", N, CTRL, SHIFT, TAB)
         time.sleep(0.6)
         check(shown("Agent"), "Ctrl+Shift+Tab comes back")

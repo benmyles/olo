@@ -1145,6 +1145,12 @@ pub enum Request {
     JobShow {
         job_id: String,
     },
+    /// A job run again as it was asked, by a person (Run Again in the app, `oa job rerun`):
+    /// an agent's in that agent's sandbox and environment as they are now, still its; a
+    /// person's as the presser's own. A new job, its log a new file.
+    JobRerun {
+        job_id: String,
+    },
     SlotConfigure {
         name: String,
         capacity: u32,

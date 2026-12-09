@@ -57,7 +57,7 @@ pub enum ActivityTarget {
     Decision { entry_id: String },
     /// The agent's terminal.
     Agent { handle: String },
-    /// The Board's List view, this job shown.
+    /// Status ▸ Jobs, this job shown.
     Job { job_id: String },
     /// The agent's Advanced… window, its Conversation section: the conversation it resumes
     /// to choose (ARMADA-HOST-20).
@@ -207,7 +207,7 @@ pub mod act {
     /// An agent stopped on a failure, lost as the daemon restarted, out of quota, or cut off
     /// from the daemon (its sockets gone for good): its handle.
     pub const AGENT: &str = "agent";
-    /// A job that failed: its id.
+    /// A job that failed, or one a person asked for or ran again, ended: its id.
     pub const JOB: &str = "job";
     /// An agent's turn's end: its handle (a top-level agent's is its "waiting for you").
     pub const IDLE: &str = "idle";
@@ -250,7 +250,14 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
         K::StateChanged => (text("kind").as_deref() == Some("quota_exhausted") && payload.get("still").and_then(|v| v.as_bool()) != Some(true))
             .then(|| handle.map(|h| (act::AGENT, h.to_owned())))
             .flatten(),
-        K::JobFinished => (text("status").as_deref() == Some("failed")).then(|| text("job_id").map(|id| (act::JOB, id))).flatten(),
+        // (A job's end is the person's news where it failed, or a person asked for it or ran
+        // it again: one an agent asked for that passed is told to that agent alone. Quiet
+        // (`--quiet`), only a failure is anyone's.)
+        K::JobFinished => {
+            let quiet = payload.get("quiet").and_then(|v| v.as_bool()) == Some(true);
+            let persons = !quiet && (text("requested_by").is_some_and(|by| by.starts_with('@')) || text("rerun_by").is_some());
+            (text("status").as_deref() == Some("failed") || persons).then(|| text("job_id").map(|id| (act::JOB, id))).flatten()
+        }
         K::AgentIdle => Some((act::IDLE, handle?.to_owned())),
         // (Its sockets gone for good: it runs on, and nothing of the daemon's reaches it till
         // a person starts it again. Its sockets made again, it is mended, and goes on: nothing.

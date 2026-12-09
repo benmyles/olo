@@ -392,6 +392,8 @@ impl ArmadaEngine {
                 Ok(())
             }
             Request::JobList { tree_id } => own(tree_id),
+            // (Run Again is a person's: what an agent runs it asks for itself.)
+            Request::JobRerun { .. } => Err(refuse("Run Again is a person’s: an agent runs a job again by asking for it, with `oa job run`")),
             // (Tree-wide, as `job list` is: its command, folder and log are for those who may
             // read it alone, the engine's `job_as_seen`.)
             Request::JobShow { job_id } => {

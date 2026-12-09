@@ -1,13 +1,15 @@
-//! The Status Board: what a tree is doing, three ways (Ben, 2026-12-04: "we should
-//! support list view, board view (aka kanban), and factory view"; the app was Agent
-//! Factory then, and the third is the fleet at sea, `fleet.rs`).
+//! Status (the Status Board until ARMADA-HOST-8 B): what a tree is doing, four ways (Ben,
+//! 2026-12-04: "we should support list view, board view (aka kanban), and factory view";
+//! the app was Agent Factory then, and the third is the fleet at sea, `fleet.rs`; the
+//! fourth, its jobs, is ARMADA-HOST-8 B's, `jobs_view.rs`).
 //!
 //! - **List**: every entry of the board in one table, in the sections' own order (what
-//!   waits on the person first, then what is blocked, what is being done, what is next),
-//!   with the daemon's jobs and its counted slots beside it.
+//!   waits on the person first, then what is blocked, what is being done, what is next).
 //! - **Board**: a column a section. An entry is moved by dragging it to another column,
 //!   or from its menu.
 //! - **Fleet**: the agents, terminals and screens as ships, and what passes between them.
+//! - **Jobs**: the project's jobs, one of them and its output, and the host's slots and
+//!   locks.
 //!
 //! Everything here is the kit's own: tables in sunken wells, headings on the panel. (It
 //! was white rounded cards with pills in them. Ben: "what even are these white cards?")
@@ -18,6 +20,9 @@ use olo_kit::{
 };
 
 use super::*;
+
+/// The tab's views, in the order the saved state keeps them by.
+const VIEWS: [&str; 4] = ["List", "Board", "Fleet", "Jobs"];
 
 /// The board's sections in the order they are always shown: what waits on the person,
 /// what is blocked, what is being done, what comes next.
@@ -76,13 +81,15 @@ fn board_line_width(words: &[BoardLineWord]) -> f32 {
     children.iter().sum::<f32>() + BOARD_LINE_GAP * children.len().saturating_sub(1) as f32
 }
 
-/// Which of the three the tab shows.
+/// Which of the four the tab shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BoardView {
     #[default]
     List,
     Board,
     Fleet,
+    /// The project's jobs, and one of them ([`crate::jobs_view`]).
+    Jobs,
 }
 
 impl BoardView {
@@ -91,7 +98,7 @@ impl BoardView {
     }
 
     pub fn from_index(i: usize) -> BoardView {
-        [BoardView::List, BoardView::Board, BoardView::Fleet].get(i).copied().unwrap_or_default()
+        [BoardView::List, BoardView::Board, BoardView::Fleet, BoardView::Jobs].get(i).copied().unwrap_or_default()
     }
 }
 
@@ -102,7 +109,6 @@ pub struct BoardPane {
     list: ListModel,
     /// The board view's columns, as [`SECTIONS`] has them.
     columns: [ListModel; 4],
-    slots: ListModel,
     /// The entry being dragged to another column (its id), and where the pointer is.
     drag: Option<(String, Point<Pixels>)>,
     /// The fleet view's own ([`crate::fleet`]).
@@ -122,7 +128,6 @@ impl Default for BoardPane {
             view: BoardView::default(),
             list: ListModel::new(false),
             columns: std::array::from_fn(|_| ListModel::new(false)),
-            slots: ListModel::new(false),
             drag: None,
             fleet: Default::default(),
         }
@@ -275,12 +280,12 @@ impl ArmadaApp {
         // (In a tile a third of the screen high the foot's controls are in the head, after
         // the views: a row more for what the board holds. The board in a line gives way to
         // them: each table's heading has its count.)
-        let one_row = avail_h < 200.0 && avail_w >= 700.0 && view != BoardView::Fleet;
+        let one_row = avail_h < 200.0 && avail_w >= 700.0 && matches!(view, BoardView::List | BoardView::Board);
         let mut head = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().flex_shrink_0();
         if self.back_in_page() {
             head = head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
         }
-        head = head.child(SegmentedControl::new("board-view", ["List", "Board", "Fleet"], view.index()).on_choose(cx.msg_with(|i: &usize| Msg::Board(BoardMsg::View(*i)))));
+        head = head.child(SegmentedControl::new("board-view", VIEWS, view.index()).on_choose(cx.msg_with(|i: &usize| Msg::Board(BoardMsg::View(*i)))));
         if one_row {
             head = head.child(div().w(px(m::SPACING)).flex_shrink_0()).child(div().flex_1().min_w_0().child(self.build_board_footer(cx, avail_w - 230.0)));
         } else {
@@ -292,7 +297,7 @@ impl ArmadaApp {
             // whatever the width, "· 1 blocked" ran past the window's edge in a vertical
             // third. Folded, a page is told its own width: no panel's insets in it.)
             let insets = if self.tabs_folded { 0.0 } else { PAGE_INSETS };
-            let room = avail_w - insets - segmented_width(&["List", "Board", "Fleet"].map(Segment::new)) - 2.0 * m::SPACING - if self.back_in_page() { m::CONTROL_HEIGHT + m::SPACING } else { 0.0 };
+            let room = avail_w - insets - segmented_width(&VIEWS.map(Segment::new)) - 2.0 * m::SPACING - if self.back_in_page() { m::CONTROL_HEIGHT + m::SPACING } else { 0.0 };
             let items = olo_kit::words::count(self.board.len() as u64, "1 item", "{n} items");
             let waits = (waiting > 0).then(|| olo_kit::words::count(waiting as u64, "1 decision for you", "{n} decisions for you"));
             let stuck = (blocked > 0).then(|| olo_kit::words::count(blocked as u64, "1 blocked", "{n} blocked"));
@@ -325,10 +330,14 @@ impl ArmadaApp {
             BoardView::List => self.build_board_list(cx, avail_w, avail_h),
             BoardView::Board => self.build_board_columns(cx, avail_w),
             BoardView::Fleet => self.build_fleet_view(cx, avail_w, avail_h),
+            BoardView::Jobs => self.build_jobs_view(cx, avail_w, avail_h - m::CONTROL_HEIGHT - m::STACK),
         };
+        if view != BoardView::Jobs {
+            self.jobs_pane.let_go();
+        }
 
         let mut page = div().relative().size_full().flex().flex_col().gap(px(m::STACK)).child(head).child(div().flex_1().min_h_0().w_full().child(body));
-        if view != BoardView::Fleet && !one_row {
+        if matches!(view, BoardView::List | BoardView::Board) && !one_row {
             page = page.child(self.build_board_footer(cx, avail_w));
         }
         if let Some(confirm) = self.build_confirm_alert_for_tab(MainTab::Board, cx) {
@@ -397,8 +406,9 @@ impl ArmadaApp {
     /// against the row's right edge in the room the title leaves: as wide as its words in
     /// whole points and put there, it ended past the page's edge at 1.5×, by half a device
     /// pixel less what the rounding up had spare ("0 accounts", 2026-12-09). Cut, its whole
-    /// in a tip, where that room is short.
-    pub(crate) fn table_heading(title: &str, count: String) -> Element {
+    /// in a tip, where that room is short. (Its title as given: a literal is said in the
+    /// person's language, as a copy of it wasn't.)
+    pub(crate) fn table_heading(title: impl Into<SharedString>, count: String) -> Element {
         div()
             .flex()
             .flex_row()
@@ -406,40 +416,16 @@ impl ArmadaApp {
             .gap(px(m::SPACING))
             .w_full()
             .flex_shrink_0()
-            .child(StringView::new(title.to_owned()).bold(true).height(m::LABEL_ROW))
+            .child(StringView::new(title).bold(true).height(m::LABEL_ROW))
             .child(div().flex_1().min_w_0().child(StringView::new(count).small(true).beside(style::PLAIN_SIZE).dim(true).cut(true).right(true).height(m::LABEL_ROW)))
             .into_element()
     }
 
-    /// The list view: the board in one table; the daemon's jobs and slots beside it (under
-    /// it where the tab is narrow, and not at all where it is short too).
+    /// The list view: the board in one table, filling the view. (The project's jobs, and
+    /// the host's slots and locks, are the Jobs view's.)
     fn build_board_list(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
-        let side_by_side = avail_w >= 760.0;
-        let with_jobs = side_by_side || avail_h >= 430.0;
-        let inner_w = avail_w - 16.0;
-        // (The slots are under the jobs; in a tile too short for one under the other they
-        // are beside them where it is wide, three tables in a row, and give way where it
-        // isn't.)
-        let three = side_by_side && avail_h < 330.0 && inner_w >= 900.0 && !self.slots.is_empty();
-        let with_slots = !self.slots.is_empty() && (three || (side_by_side && avail_h >= 330.0) || avail_h >= 560.0);
-        let board_w = if three {
-            ((inner_w - 2.0 * GUTTER) * 0.5).floor()
-        } else if side_by_side {
-            ((inner_w - GUTTER) * 0.6).floor()
-        } else {
-            inner_w
-        };
-        let jobs_w = if three {
-            ((inner_w - 2.0 * GUTTER) * 0.28).floor()
-        } else if side_by_side {
-            inner_w - GUTTER - board_w
-        } else {
-            inner_w
-        };
-        let slots_w = if three { inner_w - 2.0 * GUTTER - board_w - jobs_w } else { jobs_w };
-
         // The board.
-        let table_w = board_w - 4.0 - olo_kit::widgets::SCROLL_BAR;
+        let table_w = avail_w - 16.0 - 4.0 - olo_kit::widgets::SCROLL_BAR;
         let wide = table_w >= 460.0;
         let cols = if wide {
             vec![Column::new("Item", (table_w - 268.0).max(122.0)), Column::new("Section", 96.0), Column::new("Owner", 84.0), Column::new("Updated", 88.0).right()]
@@ -481,136 +467,7 @@ impl ArmadaApp {
             // ("Items": named "Board", it stood beside a view called Board.)
             .child(Self::table_heading("Items", olo_kit::words::count(rows as u64, "1 item", "{n} items")))
             .child(div().flex_1().min_h_0().w_full().child(board));
-        if !with_jobs {
-            return board_col.w_full().into_element();
-        }
-
-        // The daemon's jobs, and the slots they wait for.
-        let jtable_w = jobs_w - 4.0 - olo_kit::widgets::SCROLL_BAR;
-        let job_cols = if jtable_w >= 330.0 {
-            vec![Column::new("Job", (jtable_w - 226.0).max(104.0)), Column::new("Slot", 64.0), Column::new("Elapsed", 62.0).right().fits_title(), Column::new("Status", 100.0)]
-        } else if jtable_w >= 240.0 {
-            vec![Column::new("Job", (jtable_w - 164.0).max(76.0)), Column::new("Slot", 64.0), Column::new("Status", 100.0)]
-        } else {
-            vec![Column::new("Job", (jtable_w - 100.0).max(70.0)), Column::new("Status", 100.0)]
-        };
-        let job_n = job_cols.len();
-        let now = olo_armada_proto::now_ms();
-        let jobs = ColumnListView::new(cx, "jobs-list", &self.job_list, job_cols, self.jobs.len(), move |this: &Self, cell: &mut Cell, g: &mut Painter| {
-            let Some(job) = this.jobs.get(cell.row) else { return };
-            let p = theme::palette();
-            let quiet = if cell.selected { cell.text_color } else { style::secondary_text(&p) };
-            match (job_n, cell.column) {
-                (_, 0) => cell.text(g, job.name.clone()),
-                (4, 1) | (3, 1) => cell.text_with(g, job.slot_name.clone().or_else(|| job.lock_name.clone()).unwrap_or_else(|| "—".into()), style::ui_font(FontWeight::NORMAL), quiet),
-                (4, 2) => cell.text_with(g, format_elapsed_ms(job.started_at, job.finished_at, now), style::ui_font(FontWeight::NORMAL), quiet),
-                _ => {
-                    let (mark, said) = match job.status {
-                        JobStatus::Running => (StatusMark::Busy, "Running"),
-                        JobStatus::Queued => (StatusMark::Off, "Waiting"),
-                        JobStatus::Succeeded => (StatusMark::Healthy, "Passed"),
-                        JobStatus::Failed => (StatusMark::Error, "Failed"),
-                        JobStatus::Cancelled => (StatusMark::Off, "Cancelled"),
-                    };
-                    paint_marked(cell, g, mark, said, &p);
-                }
-            }
-        })
-        .empty_text("No jobs yet. Agents start them with oa job run.");
-        let running = self.jobs.iter().filter(|j| j.status == JobStatus::Running).count();
-        let failed = self.jobs.iter().filter(|j| j.status == JobStatus::Failed).count();
-        let mut jobs_said = vec![olo_kit::words::count(running as u64, "1 running", "{n} running")];
-        if failed > 0 {
-            jobs_said.push(olo_kit::words::count(failed as u64, "1 failed", "{n} failed"));
-        }
-        let mut jobs_col = div()
-            .flex()
-            .flex_col()
-            .gap(px(m::TIGHT))
-            .min_w_0()
-            .child(Self::table_heading("Jobs", jobs_said.join(" · ")))
-            .child(div().flex_1().min_h(px(olo_kit::widgets::list_height(2, m::LIST_ROW, true))).w_full().child(jobs));
-
-        let mut slots_col: Option<Element> = None;
-        if with_slots {
-            let stable_w = slots_w - 4.0 - olo_kit::widgets::SCROLL_BAR;
-            // (The figure's part as wide as the widest shown, 40 at least, and its column wider
-            // to keep a meter beside it: "12 of 32" was cut at 40, and a slot may have 1000.)
-            let figure_w = self
-                .slots
-                .iter()
-                .map(|s| f32::from(style::text_width(format!("{} of {}", s.held_by.len(), s.capacity), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil())
-                .fold(40.0, f32::max);
-            let in_use_w = (figure_w + 52.0 + 2.0 * m::CELL_INSET).max(110.0);
-            let slot_cols = if stable_w >= 140.0 + in_use_w {
-                vec![Column::new("Slot", (stable_w - 80.0 - in_use_w).max(60.0)), Column::new("In Use", in_use_w), Column::new("Waiting", 80.0).right().fits_title()]
-            } else {
-                vec![Column::new("Slot", (stable_w - in_use_w).max(56.0)), Column::new("In Use", in_use_w)]
-            };
-            let slots = ColumnListView::new(cx, "slots-list", &self.board_pane.slots, slot_cols, self.slots.len(), move |this: &Self, cell: &mut Cell, g: &mut Painter| {
-                let Some(slot) = this.slots.get(cell.row) else { return };
-                let p = theme::palette();
-                let quiet = if cell.selected { cell.text_color } else { style::secondary_text(&p) };
-                match cell.column {
-                    0 => cell.text(g, slot.name.clone()),
-                    1 => {
-                        // (How much of it is held: the figure, then a neutral meter.)
-                        let held = slot.held_by.len() as u32;
-                        let figure = format!("{held} of {}", slot.capacity);
-                        // (The figure right-aligned in a column of its own, the meter after it.)
-                        let left = cell.bounds.left() + px(m::CELL_INSET);
-                        style::label(g, left + px(figure_w), cell.bounds.center().y, style::Align::Right, figure.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), cell.text_color);
-                        let bar = style::snap(
-                            g,
-                            Bounds::from_corners(point(left + px(figure_w + 6.0), cell.bounds.center().y - px(4.0)), point(cell.bounds.right() - px(m::CELL_INSET), cell.bounds.center().y + px(4.0))),
-                        );
-                        if bar.size.width > px(16.0) {
-                            let fraction = if slot.capacity == 0 { 0.0 } else { held as f32 / slot.capacity as f32 };
-                            olo_kit::widgets::level_bar(g, bar, fraction, Some(style::c(meter_slate(&p))), &p);
-                        }
-                        cell.say(figure);
-                    }
-                    _ => cell.text_with(
-                        g,
-                        if slot.queued.is_empty() { "—".to_owned() } else { slot.queued.len().to_string() },
-                        style::ui_font(FontWeight::NORMAL),
-                        if slot.queued.is_empty() { quiet } else { cell.text_color },
-                    ),
-                }
-            });
-            let shown = self.slots.len().min(4);
-            let full = self.slots.iter().filter(|s| s.capacity > 0 && s.held_by.len() as u32 >= s.capacity).count();
-            let slots_said = if full > 0 { olo_kit::words::count(full as u64, "1 full", "{n} full") } else { olo_kit::words::count(self.slots.len() as u64, "1 slot", "{n} slots") };
-            if three {
-                slots_col = Some(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(m::TIGHT))
-                        .min_w_0()
-                        .w(px(slots_w))
-                        .flex_shrink_0()
-                        .h_full()
-                        .child(Self::table_heading("Slots", slots_said))
-                        .child(div().flex_1().min_h_0().w_full().child(slots))
-                        .into_element(),
-                );
-            } else {
-                jobs_col = jobs_col
-                    .child(div().h(px(m::TIGHT)).flex_shrink_0())
-                    .child(Self::table_heading("Slots", slots_said))
-                    .child(div().h(px(olo_kit::widgets::list_height(shown, m::LIST_ROW, true))).w_full().flex_shrink_0().child(slots));
-            }
-        }
-
-        if let Some(slots_col) = slots_col {
-            div().flex().flex_row().gap(px(GUTTER)).size_full().child(board_col.w(px(board_w)).flex_shrink_0()).child(jobs_col.flex_1().h_full()).child(slots_col).into_element()
-        } else if side_by_side {
-            div().flex().flex_row().gap(px(GUTTER)).size_full().child(board_col.w(px(board_w)).flex_shrink_0()).child(jobs_col.flex_1().h_full()).into_element()
-        } else {
-            let jobs_h = if avail_h >= 560.0 { 210.0 } else { 150.0 };
-            div().flex().flex_col().gap(px(m::SPACING)).size_full().child(board_col.w_full().flex_1().min_h_0()).child(jobs_col.w_full().h(px(jobs_h)).flex_shrink_0()).into_element()
-        }
+        board_col.w_full().into_element()
     }
 
     /// The board view: a column a section, side by side (two rows of two where the tab is
@@ -746,7 +603,7 @@ impl ArmadaApp {
 }
 
 /// The neutral colour of a meter (what is held of a slot): slate, never a status colour.
-fn meter_slate(p: &olo_theme::Palette) -> Rgba {
+pub(crate) fn meter_slate(p: &olo_theme::Palette) -> Rgba {
     if p.mode == ThemeMode::Dark { [0x8C, 0x9D, 0xB3, 0xFF] } else { [0x5E, 0x6E, 0x84, 0xFF] }
 }
 
@@ -760,7 +617,7 @@ fn section_index(section: BoardSection) -> usize {
 }
 
 /// A cell that says a state with its mark before it.
-fn paint_marked(cell: &mut Cell, g: &mut Painter, mark: StatusMark, said: &str, p: &olo_theme::Palette) {
+pub(crate) fn paint_marked(cell: &mut Cell, g: &mut Painter, mark: StatusMark, said: &str, p: &olo_theme::Palette) {
     let row_bg = if cell.selected { p.list_selected_background } else { p.document_background };
     let dot_x = cell.bounds.left() + px(m::CELL_INSET + 4.0);
     paint_status_mark(g, point(dot_x, cell.bounds.center().y), 7.5, mark, row_bg);
@@ -831,7 +688,8 @@ fn paint_section(cell: &mut Cell, g: &mut Painter, section: BoardSection, row_bg
     }
 }
 
-/// How long ago something was last changed, briefly.
+/// How long ago something was last changed, briefly, in the person's words (a job's
+/// "started just now" read "gestartet just now" in German).
 pub(crate) fn said_when(at_ms: i64) -> String {
     let ago = (olo_armada_proto::now_ms() - at_ms).max(0) / 1000;
     if ago < 60 {

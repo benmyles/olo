@@ -234,7 +234,7 @@ def main():
             check(asked.get("ok") and (send() or {}).get("enabled"), f"Edit ▸ Paste put the word in the field: its Send is on ({asked})")
 
         print("Edit ▸ Paste with the Board's field in front:")
-        tab = find(w, lambda n: n.get("role") == "Tab" and n.get("name") in ("Board", "Status Board"))
+        tab = find(w, lambda n: n.get("role") == "Tab" and n.get("name") in ("Status", "Board", "Status Board"))
         if tab:
             c = window()["content"]
             click(c["x"] + tab["x"] + tab["width"] / 2, c["y"] + tab["y"] + tab["height"] / 2)

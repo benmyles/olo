@@ -1047,6 +1047,14 @@ pub struct JobRecord {
     /// the daemon's to wait for after): it is `Failed`, with no exit code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_unknown: Option<String>,
+    /// The person who ran it again (`@NAME`), where it is a job run again ([`Request::JobRerun`]
+    /// (crate::Request::JobRerun)): an agent's job run again stays the agent's, its end told
+    /// to the person's Activity, not to the agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rerun_by: Option<String>,
+    /// The job it runs again, by id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rerun_of: Option<String>,
 }
 
 /// Live state of a counted resource slot (`build`, say): how many places it has

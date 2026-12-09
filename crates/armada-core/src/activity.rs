@@ -906,7 +906,7 @@ fn as_it_stood(ev: &ArmadaEvent, r: &Row, now: &Now) -> ActivityItem {
             ActivityKind::Pin => format!("{who} changed a pin"),
             ActivityKind::WantsYou => format!("{who} asked something of you"),
             ActivityKind::Agent => format!("{who} stopped"),
-            ActivityKind::Job => "A job failed".to_owned(),
+            ActivityKind::Job => "A job ended".to_owned(),
             ActivityKind::People => format!("{} did something", text(ev, "by_person")),
             ActivityKind::Unknown => who,
         }
@@ -1113,8 +1113,12 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
         }
         EventKind::JobFinished => {
             let job: olo_armada_proto::JobRecord = serde_json::from_value(ev.payload.clone()).ok()?;
-            let code = job.exit_code.map_or_else(|| "no exit code".to_owned(), |c| format!("exit {c}"));
-            Some(ActivityItem { line: format!("job {} failed ({code})", job.name), target: ActivityTarget::Job { job_id: job.job_id.clone() }, ..base(ev, ActivityKind::Job) })
+            let line = match job.status {
+                olo_armada_proto::JobStatus::Succeeded => format!("job {} passed", job.name),
+                olo_armada_proto::JobStatus::Cancelled => format!("job {} was cancelled", job.name),
+                _ => format!("job {} failed ({})", job.name, job.exit_code.map_or_else(|| "no exit code".to_owned(), |c| format!("exit {c}"))),
+            };
+            Some(ActivityItem { line, target: ActivityTarget::Job { job_id: job.job_id.clone() }, ..base(ev, ActivityKind::Job) })
         }
         _ => None,
     }
@@ -1323,7 +1327,7 @@ mod tests {
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None,
+            end_unknown: None, rerun_by: None, rerun_of: None,
         };
         event(&eng, "b-1", EventKind::JobFinished, "failed", serde_json::to_value(job("j-1", JobStatus::Failed)).unwrap());
         event(&eng, "b-1", EventKind::JobFinished, "succeeded", serde_json::to_value(job("j-2", JobStatus::Succeeded)).unwrap());
@@ -1460,6 +1464,68 @@ mod tests {
         assert_eq!(items(&eng), vec!["b-1 changed the pin “Build” 30 times".to_owned(), "b-1 pinned “Build”".to_owned()]);
         assert_eq!(list(&eng, &ana, &[], false).unseen, 0);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A job's end is the person's to hear where it failed, whoever asked for it, and where a
+    /// person asked for it or ran it again, however it ended; an agent's own that passed or
+    /// was cancelled is that agent's; a quiet one's (`--quiet`) is news only where it failed.
+    /// Its line says how it ended. (B5. Before: a job a person asked for that passed was told
+    /// to nobody, and every job's line said it failed.)
+    #[test]
+    fn a_persons_job_is_listed_however_it_ends_an_agents_when_it_fails() {
+        let (eng, _dir) = test_engine();
+        site(&eng);
+        let job = |id: &str, status, by: &str, rerun_by: Option<&str>, quiet: bool| JobRecord {
+            job_id: id.into(),
+            tree_id: "site".into(),
+            requested_by: Some(by.into()),
+            name: format!("build-{id}"),
+            command: vec!["true".into()],
+            cwd: "/srv/site".into(),
+            lock_name: None,
+            slot_name: None,
+            status,
+            exit_code: match status {
+                JobStatus::Failed => Some(101),
+                JobStatus::Succeeded => Some(0),
+                _ => None,
+            },
+            output_path: None,
+            summary: None,
+            retry_on_capacity: false,
+            retries: 0,
+            created_at: now_ms(),
+            started_at: None,
+            finished_at: None,
+            signal: None,
+            start_error: None,
+            cancelled_by: None,
+            quiet,
+            pid: None,
+            pid_started: None,
+            end_unknown: None,
+            rerun_by: rerun_by.map(Into::into),
+            rerun_of: rerun_by.map(|_| "j-0".into()),
+        };
+        for (id, status, by, again, quiet) in [
+            ("j-1", JobStatus::Failed, "b-1", None, false),
+            ("j-2", JobStatus::Succeeded, "b-1", None, false),
+            ("j-3", JobStatus::Cancelled, "b-1", None, false),
+            ("j-4", JobStatus::Succeeded, "@ana", None, false),
+            ("j-5", JobStatus::Cancelled, "@ana", None, false),
+            ("j-6", JobStatus::Succeeded, "b-1", Some("@ana"), false),
+            ("j-7", JobStatus::Succeeded, "@ana", None, true),
+            ("j-8", JobStatus::Failed, "@ana", None, true),
+        ] {
+            // (As the runner writes it: by its agent, or by nobody for a person's.)
+            let agent = (!by.starts_with('@')).then(|| eng.db.get_agent("site", by).unwrap().agent_id);
+            let handle = (!by.starts_with('@')).then_some(by);
+            eng.emit("site", agent.as_deref(), handle, EventKind::JobFinished, format!("job {id} ended"), serde_json::to_value(job(id, status, by, again, quiet)).unwrap(), None).unwrap();
+        }
+        let page = list(&eng, &person("sam"), &[ActivityKind::Job], false);
+        let lines = page.items.iter().map(|i| i.line.as_str()).collect::<Vec<_>>();
+        assert_eq!(lines, ["job build-j-8 failed (exit 101)", "job build-j-6 passed", "job build-j-5 was cancelled", "job build-j-4 passed", "job build-j-1 failed (exit 101)"]);
+        super::super::tests::ended(eng);
     }
 
     /// What one person sees or archives is theirs: another, through another key, still has

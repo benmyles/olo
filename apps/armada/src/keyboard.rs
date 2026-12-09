@@ -4,7 +4,7 @@
 //! menu of a narrow window), an agent's row pressed or opened (Return, a double click),
 //! the host connected to with an agent shown; and back once a sheet or a confirmation
 //! in the page is put away. The arrow keys walking the tree keep it in the tree. Each
-//! other tab gives it to its main control where it has one (the Status Board's table in
+//! other tab gives it to its main control where it has one (Status's table in
 //! its List view, the Vault's passwords, the screens' list); Agent Pins and Providers
 //! have none. Never on a push from the daemon, and never from a field being typed in:
 //! only on what the person did, and on a connection or a return only where no field has
@@ -26,6 +26,8 @@ impl ArmadaApp {
             MainTab::Board => {
                 if let Some(list) = self.board_pane.main_list() {
                     list.focus(cx);
+                } else if self.board_pane.view == crate::board::BoardView::Jobs {
+                    self.jobs_pane.main_list().focus(cx);
                 }
             }
             MainTab::Vault => self.vault_pane.main_list().focus(cx),
