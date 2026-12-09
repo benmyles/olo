@@ -8,7 +8,7 @@ Sound comes from olo-fakesound (a speaker, AirPods and a microphone), so
 Preferences ▸ Sound shows its devices, not its empty state.
 Errors fail it; review findings (look closely) are listed with --review.
 
-  tools/dev/ui-lint [--dev] [--review] [--keep] [--no-cache] [--jobs N] [--scales 1,1.5,2] [--screen WxH | --screens WxH@S,...] [--tiles [--layouts L,...] [--shots DIR]] [APP...]
+  tools/dev/ui-lint [--dev] [--review] [--keep] [--no-cache] [--jobs N] [--scales 1,1.5,2] [--screen WxH | --screens WxH@S,...] [--tiles [--layouts L,...] [--shots DIR]] [--language CODE] [APP...]
   tools/dev/ui-lint --person-screens
 
 --tiles: every window that tiles (not a dialog, an alert, a fixed-size or
@@ -32,6 +32,13 @@ person's. --person-screens prints the person's screens so (each one's
 size in pixels as it's turned, and its scale), read from their session
 (app_server's `outputs`, $OLO_SOCKET: nothing else is asked of it, and
 nothing is run there); nothing without a session.
+
+--language CODE (one of data/words' catalogs: de, ja, …) runs the apps and
+Armada's seed in that language (OLO_LANGUAGE), and every entry's line and
+the run's last say it ("in de"); kept apart from the English run's results.
+Without it they are English, whatever OLO_LANGUAGE the caller has. What the
+lint finds by its words (Armada's Can't Reach page and its status line's
+"Connecting…") it looks up in that catalog, as the app does.
 
 Every app at once, each in a headless session of its own (a copy of the
 made-up home, its own sound server), --jobs at a time (a quarter of the
@@ -439,17 +446,100 @@ def menus_open(pid, bound=None):
     return None if trees is None else sum(1 for t in trees if any(n.get("role") == "MenuItem" for n in t.get("nodes", [])))
 
 
-def reach(name, pid, wid, tab, x, y):
+def off_screen(name, pid):
+    """Each popup of app `pid`'s windows (the menu a tab opened) that isn't inside one of
+    the session's screens (app_server's `outputs`: each its mode's size, as it's turned,
+    over its scale, at its place; its `popups` of each window, in the same points), each an
+    error: a menu pushed past a screen's edge is cut there, however its rows fit."""
+    screens = []
+    for o in ipc(name, {"type": "outputs"}).get("outputs") or []:
+        mode = o.get("current_mode")
+        if not mode or o.get("mirror_of"):
+            continue
+        w, h = mode["width"], mode["height"]
+        if o.get("rotation") in (90, 270):
+            w, h = h, w
+        at, scale = o.get("position") or (0, 0), o.get("scale") or 1
+        screens.append((at[0], at[1], at[0] + w / scale, at[1] + h / scale))
+    found = []
+    for win in windows_of(name, pid):
+        for f in win.get("popups") or []:
+            x0, y0, x1, y1 = f["x"], f["y"], f["x"] + f["width"], f["y"] + f["height"]
+            # (A point's slack: the frames are whole points, a screen's size at 1.5× isn't.)
+            past = lambda sc: {"left": sc[0] - x0, "top": sc[1] - y0, "right": x1 - sc[2], "bottom": y1 - sc[3]}
+            if not screens or any(max(past(sc).values()) <= 1 for sc in screens):
+                continue
+            # (Said of the screen most of it is on.)
+            sc = max(screens, key=lambda sc: max(0, min(x1, sc[2]) - max(x0, sc[0])) * max(0, min(y1, sc[3]) - max(y0, sc[1])))
+            edges = [f"{d:.0f} pt past the screen's {edge} edge" for edge, d in past(sc).items() if d > 1]
+            found.append({"level": "Error", "kind": "menu-outside",
+                          "text": f"a popup over it ({f['width']} × {f['height']} at {x0}, {y0}) runs {' and '.join(edges)} (the screen {sc[2] - sc[0]:g} × {sc[3] - sc[1]:g} at {sc[0]:g}, {sc[1]:g}): what is past it can't be seen or chosen"})
+    return found
+
+
+def menu_review(name, pid, server=None, scale=None, armada=False):
+    """What the menu a tab's click left open offers (Telegram's More: the folders that
+    don't fit), reviewed as any view is: the app's `{"review_menus":true}` (the plain review
+    leaves menus out: a menu isn't a window's layout) once its menus' reviews stand (twice
+    the same, at `scale`, none on its way to another size), each finding of a menu's (its
+    rows named, as the review names what it finds); each popup inside a screen
+    (off_screen); in Armada, a menu's rows for the account's name (naming_account). None
+    where the app reviews no menu (a program older than the question closes it unanswered;
+    one not of the kit answers with no menu): the tab not looked at, as before."""
+    bound = Deadline(2.0, 60, pid, server)
+    settled = None
+    while True:
+        wins = ask_app(pid, {"review_menus": True}, timeout=8)
+        if wins is None:
+            return None
+        menus = [w for w in wins if w.get("menu")]
+        sizes = sorted((w["title"], w["width"], w["height"]) for w in menus)
+        if menus and all((scale is None or abs(w.get("scale", 0) - scale) < 0.01) and not w.get("resizing") for w in menus):
+            if sizes == settled:
+                break
+            settled = sizes
+        else:
+            settled = None
+        if bound.reached():
+            if not menus:
+                return None
+            state = [(w["title"], w["width"], w["height"], w.get("scale"), w.get("resizing", False)) for w in menus]
+            raise TimeoutError(f"the review of the menu a tab opened did not settle for pid {pid} (scale={scale}), the app and its window server {bound.said()}, last (title, width, height, scale, resizing)={state}")
+        time.sleep(0.05)
+    titles = {w["title"] for w in menus}
+    found = [f for w in menus for f in w["findings"]] + off_screen(name, pid)
+    if armada:
+        found += [f for title, f in naming_account(pid, ACCOUNT_WORD) if title in titles]
+    return found
+
+
+def menu_look(name, pid, server, scale, armada, title, looks):
+    """For each_tab, at a tab of window `title` whose click opens a menu: a look at that
+    menu (menu_review), its findings put in `looks` under the tab ("More ▸ its menu"), True;
+    False where the app reviews no menu."""
+    def look(tab):
+        found = menu_review(name, pid, server, scale, armada)
+        if found is None:
+            return False
+        looks.append((f"{tab} ▸ its menu", [(title, f) for f in found]))
+        return True
+    return look
+
+
+def reach(name, pid, wid, tab, x, y, look_menu=None):
     """Tab `tab` of window `wid` clicked, and again where it is now if
-    that didn't choose it: True once it is the one shown; "menu" where the
-    click opened a menu in place of a page, shut again (Escape) before
-    the next. (Telegram's More, the folders that don't fit, is a Tab in
-    its tree whose click opens a menu of them: it was clicked twice and
-    said "another tab still shown", and at the run's end "nobody looked
-    at" it, 2026-12-09.) Else why not, in words: a tab tried and lost, an
-    error of the entry's. Each click waited on in the app's and its window
-    server's own time (chosen); where they were held past the ceiling, not
-    clicked again."""
+    that didn't choose it: True once it is the one shown. Where the click
+    opened a menu in place of a page, that menu looked at (`look_menu()`:
+    menu_look's, True where it looked), then shut again (Escape) before the
+    next: "menu looked", or "menu" where it wasn't (the app reviews no
+    menu, or no look was given). (Telegram's More, the folders that don't
+    fit, is a Tab in its tree whose click opens a menu of them: it was
+    clicked twice and said "another tab still shown", and at the run's end
+    "nobody looked at" it, 2026-12-09; then, not looked at, the every-app
+    run's last tab left so.) Else why not, in words: a tab tried and lost,
+    an error of the entry's. Each click waited on in the app's and its
+    window server's own time (chosen); where they were held past the
+    ceiling, not clicked again."""
     server = server_of(name)
     click(name, x, y)
     got = chosen(pid, tab, server)
@@ -459,13 +549,14 @@ def reach(name, pid, wid, tab, x, y):
         return f"clicked, and not shown: the app and its window server {got.said()}"
     # (Asked only now: a menu a look left open was shut before this click.)
     if menus_open(pid):
+        looked = bool(look_menu and look_menu())
         escape(name)
         bound = Deadline(2.0, 60, pid, server)
         while menus_open(pid, bound) != 0:
             if bound.reached():
                 return "its click opened a menu, still open " + (f"after Escape: the app and its window server {bound.said()}" if bound.at_ceiling() else "after Escape and 2 s of the app's own time")
             time.sleep(0.05)
-        return "menu"
+        return "menu looked" if looked else "menu"
     fresh = next(((nx, ny) for t, nx, ny, _ in window_tabs(name, pid, wid) or [] if t == tab), (x, y))
     click(name, *fresh)
     got = chosen(pid, tab, server)
@@ -476,9 +567,10 @@ def reach(name, pid, wid, tab, x, y):
     return "clicked twice, another tab still shown 3 s of the app's own time after each"
 
 
-def each_tab(name, pid, window, look):
+def each_tab(name, pid, window, look, look_menu=None):
     """Window `window`'s (as list_windows gives it) other tabs chosen in
-    turn, `look(tab)` at each, then the tab it was on chosen again: so
+    turn, `look(tab)` at each (`look_menu(tab)` at one whose click opens a
+    menu: menu_look's), then the tab it was on chosen again: so
     each look at a window starts on
     the tab it opened on, the one a layout that folds its tabs into a
     pop-up shows alone (Olo Agent Armada's in a vertical third). Before,
@@ -495,7 +587,8 @@ def each_tab(name, pid, window, look):
     the app has its title and its size, and which of them has the tab
     can't be told) and, for a covered one, whose window was over it
     ("own": a window of the app's own, the dialog or sheet its entry is
-    of; "other": another program's): for the lint to say, and to judge at
+    of; "other": another program's; a tab that opens a menu is looked at
+    where the app reviews its menus): for the lint to say, and to judge at
     the run's end whether another entry looked at it (a page never looked
     at must not read as "0 errors"); and what it tried and lost, each tab
     with why in words (reach's), the entry's errors. (A tab not shown in
@@ -521,9 +614,11 @@ def each_tab(name, pid, window, look):
         if over:
             missed.append((tab, "covered", whose(over)))
         else:
-            got = reach(name, pid, wid, tab, x, y)
+            got = reach(name, pid, wid, tab, x, y, look_menu and (lambda tab=tab: look_menu(tab)))
             if got == "menu":
                 missed.append((tab, "opens a menu", None))
+            elif got == "menu looked":
+                looked.append(tab)
             elif got is True:
                 moved = True
                 looked.append(tab)
@@ -657,6 +752,14 @@ def own_phrases(word):
                 for piece in re.split(r"\{[^{}]*\}", escape.sub(read, m.group(1))):
                     if word.search(piece) and re.search(r"[^\W\d_]", word.sub("", piece)):
                         pieces.add(piece)
+        # (In another language, what its catalog says for them: what the windows show then.)
+        if LANGUAGE and catalog_path(LANGUAGE):
+            for line in open(catalog_path(LANGUAGE), errors="replace").read().splitlines():
+                if line.startswith("#"):
+                    continue
+                for piece in re.split(r"\{[^{}]*\}", re.sub(r"^(one|few|many|other):\s*", "", line).replace("\\n", "\n")):
+                    if word.search(piece) and re.search(r"[^\W\d_]", word.sub("", piece)):
+                        pieces.add(piece)
         _OWN_PHRASES[word.pattern] = sorted(pieces, key=len, reverse=True)
     return _OWN_PHRASES[word.pattern]
 
@@ -669,6 +772,72 @@ SEED_SOURCES = ("tools/dev/armada-lint", "tools/dev/armada-people", "tools/dev/a
 # it is a host Armada set up, as the Armada builders' is. Armada's sentences that hold it
 # are set aside (own_phrases); it is no word of the seed's for account_check.
 ARMADA_OWN_NAME = "olo-agent-armada"
+
+
+# The language the run's apps and its seed are in (--language CODE); None: English, as
+# the made-up home's settings have it.
+LANGUAGE = None
+
+
+def catalog_dirs():
+    """Where the apps read their catalogs, first to last, as the kit does (olo_xdg's
+    data_dirs): $OLO_DATA's words, then the tree's."""
+    return ([os.path.join(os.environ["OLO_DATA"], "words")] if os.environ.get("OLO_DATA") else []) + [os.path.join(ROOT, "data/words")]
+
+
+def catalog_path(code):
+    """The catalog the apps read for language `code`: the first of catalog_dirs that has
+    one. None where none has."""
+    return next((p for p in (os.path.join(d, f"{code}.txt") for d in catalog_dirs()) if os.path.isfile(p)), None)
+
+
+def languages():
+    """The languages there are catalogs for (data/words/*.txt, $OLO_DATA's too)."""
+    import glob
+
+    return sorted({os.path.basename(p)[:-4] for d in catalog_dirs() for p in glob.glob(os.path.join(d, "*.txt"))})
+
+
+_CATALOG = {}
+
+
+def said_in(english):
+    """`english`, one of Olo's sentences, as the apps say it in the run's language: what
+    its catalog has for it, read as the kit reads a catalog (words.rs: blocks a blank line
+    apart, "#" lines left out, the English first, then what it is in this language; a
+    count's forms aside). Itself in English, and where the catalog has nothing for it (the
+    app shows it in English then)."""
+    import re
+
+    if not LANGUAGE:
+        return english
+    if LANGUAGE not in _CATALOG:
+        words, block = {}, []
+        try:
+            text = open(catalog_path(LANGUAGE) or "", encoding="utf-8", errors="replace").read()
+        except OSError:
+            text = ""
+        for line in text.splitlines() + [""]:
+            if line.strip():
+                if not line.startswith("#"):
+                    block.append(line.replace("\\n", "\n"))
+                continue
+            plain = [l for l in block[1:] if not re.match(r"(one|few|many|other):", l)]
+            if plain:
+                words[block[0]] = plain[-1]
+            block = []
+        _CATALOG[LANGUAGE] = words
+    return _CATALOG[LANGUAGE].get(english) or english
+
+
+def said_pattern(english):
+    """The sentence `english` in the run's language (said_in), its parts put in ({}) any
+    words: what a line of it is matched against, whole. (The tree reads a line cut short
+    whole. Not by how it starts: in Japanese the host's name comes first, "{} に接続中…",
+    and what comes before it, nothing, starts every line.)"""
+    import re
+
+    return re.compile("".join(".+" if re.fullmatch(r"\{[^{}]*\}", part) else re.escape(part) for part in re.split(r"(\{[^{}]*\})", said_in(english))), re.DOTALL)
 
 
 def account_check(account):
@@ -692,12 +861,15 @@ def account_check(account):
                 continue
             if any(word.search(line) for line in lines if not line.lstrip().startswith("#")):
                 return None, f"its name is a word Armada's seed shows itself ({path}), which can't be told from the account's on a window"
-    try:
-        catalog = open(os.path.join(ROOT, "data/words/en.txt"), errors="replace").read().splitlines()
-    except OSError:
-        catalog = []
-    if any(word.fullmatch(line.strip()) for line in catalog):
-        return None, "its name is a whole entry of the words catalog (data/words/en.txt), which can't be told from the account's on a window"
+    # (And in another language, its catalog: what the windows show then.)
+    for path in [os.path.join(ROOT, "data/words/en.txt")] + ([catalog_path(LANGUAGE)] if LANGUAGE and catalog_path(LANGUAGE) else []):
+        try:
+            catalog = open(path, errors="replace").read().splitlines()
+        except OSError:
+            catalog = []
+        if any(word.fullmatch(line.strip()) for line in catalog):
+            shown = os.path.relpath(path, ROOT) if path.startswith(ROOT + os.sep) else f"words/{os.path.basename(path)} in $OLO_DATA"
+            return None, f"its name is a whole entry of the words catalog ({shown}), which can't be told from the account's on a window"
     return word, None
 
 
@@ -772,10 +944,11 @@ def build_line(programs):
     return "jato build " + " ".join(f"-p {p}" for p in packages) + (" --release" if PROFILE == "release" else "")
 
 
-def signature(exe, screen, scales, show_review, tiles=False):
+def signature(exe, screen, scales, show_review, tiles=False, language=None):
     """What an app's lint depends on: its build, app_server's, the fake
     sound server's, what runs beside it (`BESIDE`), the lint's own
-    scripts and how it's run."""
+    scripts and how it's run; in another language, which, and its
+    catalog."""
     h = hashlib.sha256()
     programs, scripts = BESIDE.get(os.path.basename(exe), ((), ()))
     for f in ("tools/dev/ui-lint", "tools/dev/tsession", "tools/dev/fixture-home", *scripts):
@@ -788,6 +961,9 @@ def signature(exe, screen, scales, show_review, tiles=False):
     for b in programs:
         h.update(stamp(os.path.join(CARRIED, b)).encode())
     h.update(f"{screen}|{scales}|{show_review}|{bool(tiles) if not tiles or tuple(tiles) == ALL_LAYOUTS else tiles_said(tiles)}|{PROFILE}".encode())
+    if language:
+        h.update(f"|{language}|".encode())
+        h.update(open(catalog_path(language), "rb").read())
     return h.hexdigest()
 
 
@@ -804,11 +980,12 @@ def tiles_said(tiles):
     return "" if not tiles else "tiles" if tuple(tiles) == ALL_LAYOUTS else "tiles:" + ",".join(tiles)
 
 
-def cache_key(app, screen, scales, show_review, tiles):
+def cache_key(app, screen, scales, show_review, tiles, language=None):
     """An app's results for one way of running it: each kept apart (one
     entry an app, the pre-push hook's runs on five screens put each
-    other's out, and every app was run again every time)."""
-    return f"{app}|{screen}@{scales}|{tiles_said(tiles)}|{'review' if show_review else ''}|{PROFILE}"
+    other's out, and every app was run again every time); another
+    language's too, so an English run never stands for a German one."""
+    return f"{app}|{screen}@{scales}|{tiles_said(tiles)}|{'review' if show_review else ''}|{PROFILE}" + (f"|{language}" if language else "")
 
 
 def save_cache(entries):
@@ -1211,28 +1388,31 @@ def armada_away(name, pid, server, daemon, notes=None, within=40, waited=None):
     nothing for that long (stopped, in the self-test; at the lint's idle priority on a host
     whose processors are all taken, it may) sends it to that page for good. (Linted under an entry's name, the page passed as the
     entry: builder-10's "Armada's Rename Project", tiled, failed only where it runs out of a
-    horizontal third, 21 errors on its three buttons, 2026-12-09.) Read by its words, which
-    the lint's own home has in English; "Not connected" alone is a file manager's and a
-    host's too."""
+    horizontal third, 21 errors on its three buttons, 2026-12-09.) Read by its words, in the
+    run's language (said_in: its window's title, the page's three buttons, the status
+    line's four ways of saying it connects, said_pattern); "Not connected" alone is a file
+    manager's and a host's too."""
+    title, try_again, set_up, manage = (said_in(w) for w in ("Olo Agent Armada", "Try Again", "Set Up Host…", "Manage Hosts…"))
+    connecting_said = [said_pattern(w) for w in ("Connecting…", "Connecting again…", "Connecting to {}…", "Connecting to {} again…")]
     deadline = Deadline(within, 120, pid, server, daemon)
     pressed = []
     while True:
         connecting, page, answered = False, None, False
         for tree in ask_app(pid, {"tree": True}, bound=deadline) or []:
             nodes = tree.get("nodes", [])
-            if not nodes or nodes[0].get("name") != "Olo Agent Armada":
+            if not nodes or nodes[0].get("name") != title:
                 continue
             answered = True
             buttons = {n.get("name"): n for n in nodes if n.get("role") == "Button"}
-            if {"Try Again", "Set Up Host…", "Manage Hosts…"} <= set(buttons):
-                at = nodes.index(buttons["Manage Hosts…"])
+            if {try_again, set_up, manage} <= set(buttons):
+                at = nodes.index(buttons[manage])
                 said = [n.get("name") for n in nodes[:at] if n.get("role") == "Label" and n.get("name")]
-                page = (said[-1] if said else "its page says no more", buttons["Try Again"], tree)
+                page = (said[-1] if said else "its page says no more", buttons[try_again], tree)
             foot = tree.get("height", 0) - 40
-            connecting = connecting or any(n.get("role") == "Label" and (n.get("name") or "").startswith("Connecting") and n.get("y", 0) >= foot for n in nodes)
+            connecting = connecting or any(n.get("role") == "Label" and any(p.fullmatch(n.get("name") or "") for p in connecting_said) and n.get("y", 0) >= foot for n in nodes)
         if page and notes is not None and len(pressed) < 2 and daemon and alive(daemon):
             words, again, tree = page
-            w = next((w for w in windows_of(name, pid) if w["title"] == "Olo Agent Armada" and abs(w["content"]["width"] - tree.get("width", 0)) <= 1), None)
+            w = next((w for w in windows_of(name, pid) if w["title"] == title and abs(w["content"]["width"] - tree.get("width", 0)) <= 1), None)
             if w is not None:
                 pressed.append(words)
                 click(name, w["content"]["x"] + again["x"] + again["width"] / 2, w["content"]["y"] + again["y"] + again["height"] / 2)
@@ -1512,7 +1692,8 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                     return 1, 0, [f"{app}{where}: not linted: {away} ({look + ' ' if look else ''}{theme} {scale:g}×)"], 0, None
                 looks = [(None, reviewed(pid, layers, scale, theme != "light", server=server))]
                 for w in windows_of(name, pid):
-                    found = each_tab(name, pid, w, lambda tab: looks.append((tab, reviewed(pid, layers, scale, theme != "light", server=server))))
+                    found = each_tab(name, pid, w, lambda tab: looks.append((tab, reviewed(pid, layers, scale, theme != "light", server=server))),
+                                     menu_look(name, pid, server, scale, armada, w["title"], looks))
                     missed(w["title"], found, f"{look + ' ' if look else ''}{theme} {scale:g}×")
                 for tab, found in looks:
                     if found is None:
@@ -1571,7 +1752,7 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                         shot(tab, since=chosen_at)
                         if not keys_in_terminal(pid, title):
                             escape(name)
-                    missed(w["title"], each_tab(name, pid, w, look), layout)
+                    missed(w["title"], each_tab(name, pid, w, look, menu_look(name, pid, server, scale, armada, w["title"], looks)), layout)
                     for tab, found in looks:
                         for window, f in found or []:
                             key = (f["level"], window, tab, f["kind"], f["text"])
@@ -1667,7 +1848,7 @@ def wait_for_room(what, short=processors_short, sleep=time.sleep):
 
 # Its own options: any other is refused, not taken for none (`--help`
 # ran the whole lint, every app, 2026-11-25).
-OPTIONS = {"--dev", "--review", "--keep", "--no-cache", "--jobs", "--scales", "--screen", "--screens", "--tiles", "--layouts", "--shots", "--all-themes", "--person-screens", "--list", "--self-test"}
+OPTIONS = {"--dev", "--review", "--keep", "--no-cache", "--jobs", "--scales", "--screen", "--screens", "--tiles", "--layouts", "--shots", "--all-themes", "--person-screens", "--list", "--self-test", "--language"}
 
 
 def judged(jobs, records, programs, where):
@@ -2098,6 +2279,7 @@ def self_test():
                 said = [l for l in named.stdout.splitlines() if l.startswith("ui-lint: Armada's windows aren't read for this computer's account's name: ")]
                 checks.append((f"{case}, a word of the seed's: {said or named.stdout.splitlines()[-3:]}, exit {named.returncode}", len(said) == 1 and not found and named.returncode == 0))
         checks += looks_self_test(scratch, missing)
+        checks += language_cases(scratch)
         failed = 0
         for what, ok in checks:
             print(f"{'ok  ' if ok else 'FAIL'} {what}")
@@ -2108,6 +2290,45 @@ def self_test():
         import shutil
 
         shutil.rmtree(scratch, ignore_errors=True)
+
+
+def language_cases(scratch):
+    """--language's cases: a code there is no catalog for, refused in words; and Speed Test
+    with a catalog of the self-test's own (through OLO_DATA, in its folder: German, its
+    "Start Test" alone, far wider than its window's 760 points), linted with the caller's
+    OLO_LANGUAGE=de and no --language (English, whatever the caller has: it passes, and is
+    kept as clean), then with --language de in the same home (the English run's result
+    never stands for it: the button's words found past the window, every line saying "in
+    de", and it fails). Each a (what, ok)."""
+    me = [sys.executable, os.path.abspath(__file__), *(["--dev"] if PROFILE == "debug" else [])]
+    base = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "OLO_SOCKET", "UI_LINT_WORK_IN", "OLO_LANGUAGE", "OLO_DATA")}
+    refused = subprocess.run([*me, "--language", "xx", "Speed Test"], env=base, capture_output=True, text=True, timeout=60)
+    checks = [(f"--language with no catalog for it: exit {refused.returncode}, {refused.stderr.strip()[-100:]}",
+               refused.returncode == 2 and refused.stderr.startswith("ui-lint: --language takes one of de, en, ") and refused.stderr.rstrip().endswith("(data/words), not 'xx'"))]
+    missing = unbuilt(next(s for s in apps(scratch) if s[0] == "Speed Test"))
+    if missing:
+        return checks + [(f"Speed Test in a catalog of the self-test's: not run, as {', '.join(missing)} {'isn’t' if len(missing) == 1 else 'aren’t'} built: {build_line(missing)}, then tools/dev/ui-lint{' --dev' if PROFILE == 'debug' else ''} --self-test", False)]
+    data = os.path.join(scratch, "data")
+    os.makedirs(os.path.join(data, "words"))
+    words = ("Die Messung der Übertragungsgeschwindigkeit in beide Richtungen jetzt sofort beginnen und dabei "
+             "alle Ergebnisse, Umlaufzeiten und Schwankungen der Verbindung sorgfältig festhalten")
+    with open(os.path.join(data, "words", "de.txt"), "w") as f:
+        f.write(f"# ui-lint's self-test: one sentence, far wider than its window.\n\nStart Test\n{words}\n")
+    home, work_in = os.path.join(scratch, "home-de"), os.path.join(scratch, "l")
+    os.makedirs(home)
+    os.makedirs(work_in)
+    env = {**base, "HOME": home, "UI_LINT_WORK_IN": work_in, "OLO_DATA": data}
+    english = subprocess.run([*me, "--scales", "1", "Speed Test"], env={**env, "OLO_LANGUAGE": "de"}, capture_output=True, text=True, timeout=900)
+    german = subprocess.run([*me, "--scales", "1", "--language", "de", "Speed Test"], env=env, capture_output=True, text=True, timeout=900)
+    out_en, out_de = english.stdout.splitlines(), german.stdout.splitlines()
+    checks.append((f"Speed Test with the caller's OLO_LANGUAGE=de and no --language: {out_en[-3:]}, exit {english.returncode}",
+                   english.returncode == 0 and any(l.startswith("Speed Test: 0 errors") for l in out_en) and bool(out_en) and out_en[-1].startswith("ui-lint: 0 errors")))
+    found = [l for l in out_de if l.startswith("  - error ") and words[:40] in l]
+    head = next((l for l in out_de if l.startswith("Speed Test")), "")
+    checks.append((f"Speed Test with --language de, a word of its far wider than its window, after the English run: {head!r}, {len(found)} errors naming its words, last {out_de[-1:]}, exit {german.returncode}",
+                   german.returncode == 1 and head.startswith("Speed Test in de: ") and "unchanged" not in head and not head.startswith("Speed Test in de: 0 errors")
+                   and bool(found) and bool(out_de) and out_de[-1].startswith("ui-lint in de: ") and not out_de[-1].startswith("ui-lint in de: 0 errors")))
+    return checks
 
 
 def held_app_cases(scratch, saved):
@@ -2212,12 +2433,12 @@ def looks_self_test(scratch, missing):
     # window is over a point, and whether a click there showed the tab. Board clicked twice
     # and not shown; Pins under the app's own window; Vault under another program's.)
     g = globals()
-    saved = {k: g[k] for k in ("window_tabs", "covered", "reach", "windows_of", "ask_app", "click", "escape", "chosen", "RUNTIME", "HELD_MOST")}
+    saved = {k: g[k] for k in ("window_tabs", "covered", "reach", "windows_of", "ask_app", "click", "escape", "chosen", "ipc", "RUNTIME", "HELD_MOST")}
     try:
         g["window_tabs"] = lambda name, pid, wid: [("Agents", 10, 5, True), ("Board", 60, 5, False), ("Pins", 110, 5, False), ("Vault", 160, 5, False)]
         g["covered"] = lambda name, pid, wid, x, y: {"pid": 7} if x == 110 else {"pid": 8} if x == 160 else None
         lost_words = "clicked twice, another tab still shown 3 s of the app's own time after each"
-        g["reach"] = lambda name, pid, wid, tab, x, y: lost_words if tab == "Board" else True
+        g["reach"] = lambda name, pid, wid, tab, x, y, look_menu=None: lost_words if tab == "Board" else True
         looked, missed, lost = each_tab("s", 7, {"id": 1, "title": "W"}, lambda tab: None)
         record = {"looked": [["W", t, "light 1×"] for t in looked], "missed": [["W", tab, why, over, ["light 1×"]] for tab, why, over in missed]}
         said = missed_lines(record, False)
@@ -2229,7 +2450,7 @@ def looks_self_test(scratch, missing):
         # that window has them. And two of one title and one size: not guessed, said.)
         g["window_tabs"], g["covered"] = saved["window_tabs"], lambda *a: None
         clicked = []
-        g["reach"] = lambda name, pid, wid, tab, x, y: clicked.append((tab, x, y)) or True
+        g["reach"] = lambda name, pid, wid, tab, x, y, look_menu=None: clicked.append((tab, x, y)) or True
         main = {"id": 1, "title": "W", "frame": {"x": 0, "y": 0, "width": 1000, "height": 630}, "content": {"x": 0, "y": 30, "width": 1000, "height": 600}}
         alert = {"id": 2, "title": "W", "frame": {"x": 350, "y": 0, "width": 300, "height": 150}, "content": {"x": 350, "y": 30, "width": 300, "height": 120}}
         tree = lambda w, h, *nodes: {"title": "W", "width": w, "height": h, "nodes": [{"name": "W", "role": "Window"}, *nodes]}
@@ -2296,7 +2517,7 @@ def looks_self_test(scratch, missing):
         g["chosen"] = lambda pid, tab, server=None: False
         menu = reach("s", 7, 1, "More", 10, 10)
         clicks = len(shown) - 2
-        g["reach"] = lambda name, pid, wid, tab, x, y: "menu" if tab == "More" else True
+        g["reach"] = lambda name, pid, wid, tab, x, y, look_menu=None: "menu" if tab == "More" else True
         g["window_tabs"] = lambda name, pid, wid: [("Chats", 10, 5, True), ("More", 60, 5, False)]
         g["covered"] = lambda *a: None
         looked, missed, lost = each_tab("s", 7, {"id": 1, "title": "Telegram"}, lambda tab: None)
@@ -2307,6 +2528,50 @@ def looks_self_test(scratch, missing):
                        menu == "menu" and clicks == 1 and pressed == ["s"] and looked == ["Chats"] and lost == []
                        and missed_lines(record, False) == ["  - not looked at: Telegram ▸ More: a tab whose click opens a menu, not a page: what the menu offers isn't looked at (light 1×)"]
                        and not_looked_of(record, False) == 1 and end == ([], 0, 0)))
+        # (The same tab where the app reviews its menus (`{"review_menus":true}`): its menu
+        # looked at, Escape once, the tab counted as looked at. A row that doesn't fit, as
+        # the kit's review names it: an error of the entry's under "More ▸ its menu", the
+        # row named; rows that fit, on the screen: nothing; rows that fit, the menu past the
+        # screen's right edge (1280 × 800 points): an error, said by that edge; the app
+        # answering no menu review (a program older than the question): today's words.)
+        row = "Archive Everything Older Than a Year"
+        cut = {"level": "Error", "kind": "text-outside", "text": f'"{row}" runs past the window (laid out 236 wide, 106 shows; its line 4.0–20.0 down, what it\'s in 0.0–60.0): give it room, or cut it short with an ellipsis (`style::fit`)'}
+        def menu_case(findings, popup, answers=True):
+            g.update(saved)
+            shown = [[{"title": "Telegram", "nodes": [{"name": "Telegram", "role": "Window"}]}]]
+            menu = {"title": "More", "nodes": [{"name": "More", "role": "Window"}, {"name": row, "role": "MenuItem"}, {"name": "Mute", "role": "MenuItem"}]}
+            pressed = []
+            g["click"] = lambda name, x, y: shown.append(shown[-1] + [menu])
+            g["escape"] = lambda name: pressed.append(name) or shown.append(shown[0])
+            def ask(pid, req, timeout=6, bound=None):
+                if "review_menus" not in req:
+                    return shown[-1]
+                return [{"title": "Telegram", "width": 400, "height": 300, "scale": 1.0, "findings": []}] + ([{"title": "More", "width": 120, "height": 60, "scale": 1.0, "menu": True, "findings": findings}] if len(shown[-1]) > 1 else []) if answers else None
+            g["ask_app"] = ask
+            g["chosen"] = lambda pid, tab, server=None: False
+            g["window_tabs"] = lambda name, pid, wid: [("Chats", 10, 5, True), ("More", 60, 5, False)]
+            g["covered"] = lambda *a: None
+            g["windows_of"] = lambda name, pid: [{"id": 1, "title": "Telegram", **({"popups": [popup]} if len(shown[-1]) > 1 else {})}]
+            g["ipc"] = lambda name, req: {"outputs": [{"current_mode": {"width": 2560, "height": 1600}, "scale": 2.0, "position": [0, 0]}]} if req.get("type") == "outputs" else {}
+            looks = []
+            got = each_tab("s", 7, {"id": 1, "title": "Telegram"}, lambda tab: None, menu_look("s", 7, None, 1.0, False, "Telegram", looks))
+            # (As lint_one says an entry's errors: each finding's line.)
+            errors = [f"  - error {f['kind']} in {window} ▸ {tab}: {f['text']}" for tab, found in looks for window, f in found if f["level"].lower() == "error"]
+            return got, errors, len(pressed)
+        inside, past = {"x": 60, "y": 40, "width": 120, "height": 60}, {"x": 1200, "y": 40, "width": 120, "height": 60}
+        (looked, missed, lost), errors, escapes = menu_case([cut], inside)
+        checks.append((f"a tab whose menu has a row that doesn't fit: looked at {looked}, not {missed}, lost {lost}, Escape {escapes}; {errors}",
+                       looked == ["Chats", "More"] and missed == [] and lost == [] and escapes == 1 and errors == [f"  - error text-outside in Telegram ▸ More ▸ its menu: {cut['text']}"]))
+        (looked, missed, lost), errors, escapes = menu_case([], inside)
+        checks.append((f"a tab whose menu's rows fit: looked at {looked}, not {missed}, lost {lost}, Escape {escapes}; {errors}",
+                       looked == ["Chats", "More"] and missed == [] and lost == [] and escapes == 1 and errors == []))
+        (looked, missed, lost), errors, escapes = menu_case([], past)
+        checks.append((f"a tab whose menu runs past the screen's edge: looked at {looked}, Escape {escapes}; {errors}",
+                       looked == ["Chats", "More"] and escapes == 1
+                       and errors == ["  - error menu-outside in Telegram ▸ More ▸ its menu: a popup over it (120 × 60 at 1200, 40) runs 40 pt past the screen's right edge (the screen 1280 × 800 at 0, 0): what is past it can't be seen or chosen"]))
+        (looked, missed, lost), errors, escapes = menu_case([cut], inside, answers=False)
+        checks.append((f"a tab whose menu the app doesn't review: looked at {looked}, not {missed}, Escape {escapes}; {errors}",
+                       looked == ["Chats"] and missed == [("More", "opens a menu", None)] and lost == [] and escapes == 1 and errors == []))
         checks += held_app_cases(scratch, saved)
     finally:
         g.update(saved)
@@ -2677,6 +2942,19 @@ def main():
         tiles = tuple(n for n in ALL_LAYOUTS if n in named)
     elif tiles:
         tiles = ALL_LAYOUTS
+    # (The language the apps and the seed run in: --language's alone. The caller's
+    # OLO_LANGUAGE is dropped: a run without it is English, whoever runs it.)
+    global LANGUAGE
+    os.environ.pop("OLO_LANGUAGE", None)
+    language = None
+    if "--language" in a:
+        at = a.index("--language")
+        language = a[at + 1] if at + 1 < len(a) else ""
+        if language not in languages():
+            print(f"ui-lint: --language takes one of {', '.join(languages())} (data/words), not {language!r}", file=sys.stderr)
+            return 2
+        os.environ["OLO_LANGUAGE"] = LANGUAGE = language
+    head = "ui-lint" + (f" in {language}" if language else "")
     if "--person-screens" in a:
         print(",".join(person_screens()))
         return 0
@@ -2696,7 +2974,7 @@ def main():
             run = (size, (float(at or 2),))
             if run not in runs:
                 runs.append(run)
-    where = lambda run: f" on {run[0]} at {run[1][0]:g}×" if len(runs) > 1 else ""
+    where = lambda run: (f" on {run[0]} at {run[1][0]:g}×" if len(runs) > 1 else "") + (f" in {language}" if language else "")
     jobs = int(a[a.index("--jobs") + 1]) if "--jobs" in a else max(2, min(4, (os.cpu_count() or 4) // 4))
     # Background work beside the person's desktop: the lint and every
     # session it starts at idle priority (they inherit it), so they take
@@ -2710,7 +2988,7 @@ def main():
         os.sched_setscheduler(0, os.SCHED_IDLE, os.sched_param(0))
     except (OSError, AttributeError):
         pass
-    picked = [x for i, x in enumerate(a) if not x.startswith("--") and (i == 0 or a[i - 1] not in ("--scales", "--screen", "--screens", "--jobs", "--shots", "--layouts"))]
+    picked = [x for i, x in enumerate(a) if not x.startswith("--") and (i == 0 or a[i - 1] not in ("--scales", "--screen", "--screens", "--jobs", "--shots", "--layouts", "--language"))]
     # (Its folder by the run's own name, at random; in UI_LINT_WORK_IN where it is given,
     # as the self-test gives one of its own.)
     work = os.path.join(os.environ.get("UI_LINT_WORK_IN") or "/var/tmp", f"olo-live-lint-{RUN}")
@@ -2737,8 +3015,8 @@ def main():
     cache = load_cache() if use_cache and not all_themes and not shots else {}
     # (Each app on each screen, a job.)
     jobs_all = [(s, run) for run in runs for s in specs]
-    keys = {(s[0], run): cache_key(s[0], run[0], ",".join(f"{x:g}" for x in run[1]), show_review, tiles) for s, run in jobs_all}
-    sigs = {(s[0], run): signature(s[1][0], run[0], ",".join(f"{x:g}" for x in run[1]), show_review, tiles) for s, run in jobs_all}
+    keys = {(s[0], run): cache_key(s[0], run[0], ",".join(f"{x:g}" for x in run[1]), show_review, tiles, language) for s, run in jobs_all}
+    sigs = {(s[0], run): signature(s[1][0], run[0], ",".join(f"{x:g}" for x in run[1]), show_review, tiles, language) for s, run in jobs_all}
     # (Never an entry the tree hasn't built: its "clean" could be a program from the PATH,
     # kept from before the lint refused one.)
     # (An entry kept from before the records of what it looked at: linted again.)
@@ -2762,7 +3040,7 @@ def main():
         for line in ends:
             print(line)
         # (Never "clean" beside the run's own errors: each entry was, where it looked.)
-        print(f"ui-lint: {run_errors} errors{not_looked_said()} ("
+        print(f"{head}: {run_errors} errors{not_looked_said()} ("
               + ("every app unchanged since it was clean" if not run_errors else "every entry unchanged since it was clean where it looked; the errors are the run's, above") + ")")
         return 1 if run_errors else 0
     # (What the tree hasn't built: an error each, said at once, nothing started for it.)
@@ -2778,7 +3056,7 @@ def main():
         unlooked += n
         for line in ends:
             print(line)
-        print(f"ui-lint: {len(unbuilt_jobs) + run_errors} errors{not_looked_said()}")
+        print(f"{head}: {len(unbuilt_jobs) + run_errors} errors{not_looked_said()}")
         return 1
     # (This computer's account, judged once: where Armada's windows can't be read for its
     # name, said once, in words that don't say it, and no error.)
@@ -2854,7 +3132,7 @@ def main():
     unlooked += n
     for line in ends:
         print(line)
-    print(f"ui-lint: {errors} errors" + (f", {reviews} to look at" if show_review else "") + not_looked_said())
+    print(f"{head}: {errors} errors" + (f", {reviews} to look at" if show_review else "") + not_looked_said())
     return 1 if errors else 0
 
 

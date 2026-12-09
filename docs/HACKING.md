@@ -8324,9 +8324,10 @@ Hosts: by design, not counted: its own window was over Olo Agent Armada
 ▸ Activity, Agent Pins, … in each look: Armada looked at each there"),
 the app's own entry named where it looked there, else the first. What
 is left is still counted and named under its entry (another program's
-window over it; a tab whose click opens a menu, not a page, whose offer
-isn't looked at (Telegram's More, the folders that don't fit: never
-"nobody looked at", as it is no page); two windows of one title and
+window over it; a tab whose click opens a menu, not a page, where the
+app reviews no menu, so its offer isn't looked at (never "nobody looked
+at", as it is no page; a kit app's menu is looked at, below); two
+windows of one title and
 one size, not told apart), in which looks, and the run's last line adds them up: a page
 never looked at doesn't read as "0 errors". "Not looked at" is for what
 the lint never tries, by design. **A tab it tries and loses is the
@@ -8395,9 +8396,15 @@ agent at work differs every frame, its mark turning, and the picture
 could be the tab before.) Look at them, as a designer would, since the
 review finds what overlaps or is cut, not what's crowded or gone (Disk
 Usage's rings were a dot in a third, and nothing said so). A tab whose
-click opens a menu and no page (Telegram's More: a window of the app's
-own whose items are "MenuItem"s comes) is clicked once and has it closed
-(Escape) before the next, as has a menu a look leaves open, unless the
+click opens a menu and no page (Telegram's More, the folders that don't
+fit: a window of the app's own whose items are "MenuItem"s comes) is
+clicked once, and that menu is looked at as any view is
+(`{"review_menus":true}`: its rows nothing cut, nothing over another,
+each named where something is found, "error text-outside in Telegram ▸
+More ▸ its menu: …"; and inside a screen, by app_server's `popups` of
+the window against its `outputs`), in each look and layout, the tab
+counted as looked at; then it is closed (Escape) before the next, as
+is a menu a look leaves open, unless the
 window's keyboard is in a terminal (a focused "Terminal" node), where a
 key is the program's: Olo Agent Armada's Agent tab gave an agent's
 harness ^[^[^[.
@@ -17118,7 +17125,10 @@ no-break spaces inside « », as French sets them) have every one
 of Olo's words: those the same as in English (names, paths) as
 themselves, so coverage says all. Each is clean in the layout lint and
 the live one in its language (`OLO_LANGUAGE=es tools/hooks/ui-lint
---no-fail-fast`, `OLO_LANGUAGE=es tools/dev/ui-lint --no-cache`): where a
+--no-fail-fast`, `tools/dev/ui-lint --language es`: the apps and
+Armada's seed in that language, every line saying "in es", its results
+kept apart from English's; the caller's `OLO_LANGUAGE` is no language
+of the live lint's, which is English without `--language`): where a
 translation ran past its room it was said in fewer words, measured
 against German, which fits (a long note under Power's modes is 480
 characters in German, 498 in Spanish). **What the lint can't see**: a

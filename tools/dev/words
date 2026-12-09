@@ -67,7 +67,7 @@
 Translating: `words missing fr > /var/tmp/…/todo.txt`, write the pairs,
 `words merge fr PAIRS`, then `jato test -p olo-kit-base words`, and the
 lints in the language (`OLO_LANGUAGE=fr tools/hooks/ui-lint --no-fail-fast`;
-`OLO_LANGUAGE=fr tools/dev/ui-lint --no-cache`), saying in fewer words
+`tools/dev/ui-lint --language fr`), saying in fewer words
 what runs past its room. See "Words in the person's language" in
 docs/HACKING.md.
 """
