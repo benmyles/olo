@@ -3046,6 +3046,9 @@ De eigen controle van Codex beslist over zijn opdrachten; Automatisch goedkeuren
 Coding Agents
 Programmeeragenten
 
+Coding agents’ settings left as they are
+Instellingen van programmeeragenten ongewijzigd gelaten
+
 Collapse
 Samenvouwen
 
@@ -6340,6 +6343,9 @@ In {}, op een nieuwe branch {}.
 
 In {}, on its branch, {}.
 In {}, op de bijbehorende branch {}.
+
+In {}, “{}” isn’t the kind of value it should be.
+In {} heeft ‘{}’ niet het juiste soort waarde.
 
 In:
 In:
@@ -13844,6 +13850,9 @@ Terminalvoorkeuren…
 Terminal Unlocked
 Terminal ontgrendeld
 
+Terminal leaves a settings file it can’t read as it is: what’s turned on for coding agents in Preferences ▸ Terminal isn’t in it until it’s mended or moved aside, and the setting turned off and on again.
+Terminal laat een instellingenbestand dat het niet kan lezen zoals het is: wat in Voorkeuren ▸ Terminal voor programmeeragenten is ingeschakeld, staat er pas in als het is hersteld of opzij gezet en de instelling uit- en weer ingeschakeld.
+
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal toont voor elk tabblad de pull request op GitHub en de uitslag van de controles.
 
@@ -18901,6 +18910,12 @@ In de prullenbak gebleven: {} en {} meer.
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
 {} kan daar sudo gebruiken zonder wachtwoord, dus meldt Olo Rex Client zich aan als {}@{} en voert dit uit met sudo. Er verandert niets totdat sudo werkt.
 
+{} can’t be read.
+{} kan niet worden gelezen.
+
+{} can’t be read: permission denied.
+{} kan niet worden gelezen: geen toestemming.
+
 {} can’t be set up from here
 {} kan niet van hieruit worden ingesteld
 
@@ -19002,6 +19017,9 @@ Niet in de prullenbak teruggezet: {}. Kijk in ‘{}’.
 
 {} different commands, of {} run
 {} verschillende opdrachten van {} uitgevoerde opdrachten
+
+{} doesn’t hold a JSON object.
+{} bevat geen JSON-object.
 
 {} dpi as it comes
 standaard {} dpi
@@ -19117,6 +19135,9 @@ standaard {} dpi
 {} is a command: it takes no messages
 {} is een opdracht: het neemt geen berichten aan
 
+{} is a folder.
+{} is een map.
+
 {} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
 {} is een koppeling naar {}: Instellen maakt niets via een koppeling in de thuismap van olo-agent-armada. Verwijder de koppeling als olo-agent-armada en klik dan op Opnieuw proberen.
 
@@ -19146,6 +19167,9 @@ standaard {} dpi
 
 {} is connected but plays no sound: {}.
 {} is verbonden maar speelt geen geluid af: {}.
+
+{} is cut off (line {}, column {}).
+{} is afgebroken (regel {}, kolom {}).
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} is losgekoppeld van Olo. De app blijft in het Google Cloud-project staan om later opnieuw te verbinden.
@@ -19255,6 +19279,12 @@ Het quotum voor {} is bij alle accounts op
 {} isn't there (a disk not plugged in?)
 {} is niet beschikbaar (is de schijf aangesloten?)
 
+{} isn’t JSON (line {}, column {}).
+{} is geen JSON (regel {}, kolom {}).
+
+{} isn’t TOML (line {}, column {}).
+{} is geen TOML (regel {}, kolom {}).
+
 {} isn’t an agent of this project: this goes to its lead, {}.
 {} is geen agent van dit project: dit gaat naar de hoofdagent, {}.
 
@@ -19281,6 +19311,9 @@ Het quotum voor {} is bij alle accounts op
 
 {} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
 {} is niet aangemeld en wordt gebruikt door {}: kies ‘Aanmelden…’ onder de lijst.
+
+{} isn’t text (line {}, column {}).
+{} is geen tekst (regel {}, kolom {}).
 
 {} items in it, {} unpacked
 {} onderdelen, {} uitgepakt

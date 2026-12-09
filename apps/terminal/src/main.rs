@@ -3491,11 +3491,35 @@ impl Terminal {
                 agent_context::clear();
             }
             let Some(exe) = exe else { return };
-            if hooks && let Err(e) = agent_context::set_hooks(on, &exe) {
-                tracing::warn!("coding agents' hook: {e}");
+            // (What wasn't put in is said in an alert: the switch reads on,
+            // and the person is told the agents aren't given it. What
+            // wasn't taken out, in the log alone.)
+            let mut unsaid = Vec::new();
+            if hooks && let Err(failed) = agent_context::set_hooks(on, &exe) {
+                for e in failed {
+                    tracing::warn!("coding agents' hook: {e}");
+                    if on {
+                        unsaid.push(e.to_string());
+                    }
+                }
             }
-            if tool && let Err(e) = agent_title::register(titles) {
-                tracing::warn!("coding agents' tab title tool: {e}");
+            if tool && let Err(failed) = agent_title::register(titles) {
+                for e in failed {
+                    tracing::warn!("coding agents' tab title tool: {e}");
+                    if titles {
+                        unsaid.push(e.to_string());
+                    }
+                }
+            }
+            if !unsaid.is_empty() {
+                unsaid.dedup();
+                let message = format!(
+                    "{}\n\n{}\n{}",
+                    olo_kit::tr!("Coding agents’ settings left as they are"),
+                    unsaid.join("\n"),
+                    olo_kit::tr!("Terminal leaves a settings file it can’t read as it is: what’s turned on for coding agents in Preferences ▸ Terminal isn’t in it until it’s mended or moved aside, and the setting turned off and on again.")
+                );
+                olo_kit::widgets::open_app_alert("Terminal", "warning", &message, &["OK"], |_| {});
             }
         });
         if on {

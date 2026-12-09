@@ -3028,6 +3028,9 @@ Codex 自己的審查決定其指令；自動核准只回應 Codex 自己顯示�
 Coding Agents
 程式設計代理
 
+Coding agents’ settings left as they are
+程式設計代理的設定維持原樣
+
 Collapse
 收合
 
@@ -6303,6 +6306,9 @@ In {}, on a new branch, {}.
 
 In {}, on its branch, {}.
 位於 {}，使用現有分支 {}。
+
+In {}, “{}” isn’t the kind of value it should be.
+在 {} 中，「{}」的值類型不正確。
 
 In:
 位置：
@@ -13795,6 +13801,9 @@ Terminal 偏好設定…
 Terminal Unlocked
 終端機已解鎖
 
+Terminal leaves a settings file it can’t read as it is: what’s turned on for coding agents in Preferences ▸ Terminal isn’t in it until it’s mended or moved aside, and the setting turned off and on again.
+Terminal 不會更動無法讀取的設定檔：在「偏好設定 ▸ Terminal」中為程式設計代理開啟的項目不會寫入其中，直到修好該檔案或將其移開，並將該設定關閉後重新開啟。
+
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal 會顯示各分頁對應的 GitHub 合併請求及其檢查結果。
 
@@ -18718,6 +18727,12 @@ other: {n} 個已在那裡。
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
 {} 在該主機可以免密碼使用 sudo，因此 Olo Rex Client 會以 {}@{} 身分登入，並以 sudo 執行這些步驟。sudo 可用之前不會變更任何內容。
 
+{} can’t be read.
+無法讀取 {}。
+
+{} can’t be read: permission denied.
+無法讀取 {}：權限遭拒。
+
 {} can’t be set up from here
 無法從這裡設定 {}
 
@@ -18819,6 +18834,9 @@ other: {n} 個已在那裡。
 
 {} different commands, of {} run
 共執行 {1} 次，涉及 {0} 條不同的指令
+
+{} doesn’t hold a JSON object.
+{} 不包含 JSON 物件。
 
 {} dpi as it comes
 預設 {} dpi
@@ -18934,6 +18952,9 @@ other: {n} 個已在那裡。
 {} is a command: it takes no messages
 {} 是命令：不接收訊息
 
+{} is a folder.
+{} 是一個資料夾。
+
 {} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
 {} 是指向 {} 的連結：設定不會透過 olo-agent-armada 家目錄中的連結建立任何東西。請以 olo-agent-armada 身分移除該連結，然後按一下「再試一次」。
 
@@ -18963,6 +18984,9 @@ other: {n} 個已在那裡。
 
 {} is connected but plays no sound: {}.
 {} 已連線但不播放聲音：{}。
+
+{} is cut off (line {}, column {}).
+{} 不完整（第 {} 行，第 {} 欄）。
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} 已與 Olo 中斷連線。專屬應用程式仍在其 Google Cloud 專案中，可供重新連線。
@@ -19072,6 +19096,12 @@ other: {n} 個已在那裡。
 {} isn't there (a disk not plugged in?)
 找不到 {}（磁碟是否未連線？）
 
+{} isn’t JSON (line {}, column {}).
+{} 不是 JSON（第 {} 行，第 {} 欄）。
+
+{} isn’t TOML (line {}, column {}).
+{} 不是 TOML（第 {} 行，第 {} 欄）。
+
 {} isn’t an agent of this project: this goes to its lead, {}.
 {} 不是此專案的代理：這則訊息會傳給它的主導代理 {}。
 
@@ -19098,6 +19128,9 @@ other: {n} 個已在那裡。
 
 {} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
 {} 尚未登入，而 {} 正在使用它：請選擇列表下方的「登入…」。
+
+{} isn’t text (line {}, column {}).
+{} 不是文字（第 {} 行，第 {} 欄）。
 
 {} items in it, {} unpacked
 包含 {} 項，解壓後為 {}

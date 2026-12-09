@@ -3028,6 +3028,9 @@ Codex’s own review decides its commands; Auto Approve answers only a box Codex
 Coding Agents
 코딩 에이전트
 
+Coding agents’ settings left as they are
+코딩 에이전트 설정을 그대로 두었습니다
+
 Collapse
 접기
 
@@ -6303,6 +6306,9 @@ In {}, on a new branch, {}.
 
 In {}, on its branch, {}.
 {0}에 기존 브랜치 {1}로 만듭니다.
+
+In {}, “{}” isn’t the kind of value it should be.
+{}의 “{}” 값 종류가 올바르지 않습니다.
 
 In:
 위치:
@@ -13795,6 +13801,9 @@ Terminal 환경설정…
 Terminal Unlocked
 터미널 잠금 해제됨
 
+Terminal leaves a settings file it can’t read as it is: what’s turned on for coding agents in Preferences ▸ Terminal isn’t in it until it’s mended or moved aside, and the setting turned off and on again.
+Terminal은 읽을 수 없는 설정 파일을 그대로 둡니다. 환경설정 ▸ Terminal에서 코딩 에이전트용으로 켠 항목은 파일을 고치거나 다른 곳으로 옮기고, 설정을 껐다가 다시 켜야 반영됩니다.
+
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal에 각 탭의 GitHub 풀 리퀘스트와 검사 통과 여부가 표시됩니다.
 
@@ -18718,6 +18727,12 @@ other: {n}개는 이미 있었습니다.
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
 {}은(는) 그 호스트에서 암호 없이 sudo를 쓸 수 있으므로, Olo Rex Client가 {}@{}로 로그인해 이 단계를 sudo로 실행합니다. sudo가 될 때까지 아무것도 변경하지 않습니다.
 
+{} can’t be read.
+{}을(를) 읽을 수 없습니다.
+
+{} can’t be read: permission denied.
+{}을(를) 읽을 수 없습니다: 권한이 거부되었습니다.
+
 {} can’t be set up from here
 {}은(는) 여기에서 설정할 수 없습니다
 
@@ -18819,6 +18834,9 @@ other: {n}개는 이미 있었습니다.
 
 {} different commands, of {} run
 총 {1}회 실행한 명령 중 서로 다른 명령 {0}개
+
+{} doesn’t hold a JSON object.
+{}에 JSON 객체가 없습니다.
 
 {} dpi as it comes
 기본 해상도 {}dpi
@@ -18934,6 +18952,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} is a command: it takes no messages
 {}은(는) 명령입니다. 메시지를 받지 않습니다
 
+{} is a folder.
+{}은(는) 폴더입니다.
+
 {} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
 {}은(는) {}(으)로 가는 링크입니다. 설정은 olo-agent-armada의 홈 안에 있는 링크를 통해서는 아무것도 만들지 않습니다. olo-agent-armada로 링크를 없앤 다음 다시 시도를 클릭하세요.
 
@@ -18963,6 +18984,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} is connected but plays no sound: {}.
 {} 연결됨, 소리가 재생되지 않음: {}.
+
+{} is cut off (line {}, column {}).
+{}이(가) 중간에 잘렸습니다({}행, {}열).
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} 계정의 Olo 연결을 해제했습니다. 다시 연결할 때 쓸 앱은 Google Cloud 프로젝트에 남아 있습니다.
@@ -19072,6 +19096,12 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} isn't there (a disk not plugged in?)
 {} 위치를 찾을 수 없습니다. 디스크가 연결되어 있는지 확인하세요
 
+{} isn’t JSON (line {}, column {}).
+{}은(는) JSON이 아닙니다({}행, {}열).
+
+{} isn’t TOML (line {}, column {}).
+{}은(는) TOML이 아닙니다({}행, {}열).
+
 {} isn’t an agent of this project: this goes to its lead, {}.
 {}은(는) 이 프로젝트의 에이전트가 아닙니다. 이 메시지는 리드 에이전트 {}에게 갑니다.
 
@@ -19098,6 +19128,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
 {}에 로그인되어 있지 않으며 {}이(가) 이를 사용합니다: 목록 아래의 “로그인…”을 선택하세요.
+
+{} isn’t text (line {}, column {}).
+{}은(는) 텍스트가 아닙니다({}행, {}열).
 
 {} items in it, {} unpacked
 항목 {}개, 압축 해제 후 {}

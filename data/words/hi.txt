@@ -3046,6 +3046,9 @@ Codex की अपनी समीक्षा इसके कमांड त
 Coding Agents
 कोडिंग एजेंट
 
+Coding agents’ settings left as they are
+कोडिंग एजेंट की सेटिंग जैसी थीं वैसी छोड़ दी गईं
+
 Collapse
 समेटें
 
@@ -6340,6 +6343,9 @@ In {}, on a new branch, {}.
 
 In {}, on its branch, {}.
 {} में, इसकी शाखा {} पर।
+
+In {}, “{}” isn’t the kind of value it should be.
+{} में “{}” का मान सही प्रकार का नहीं है।
 
 In:
 स्थान:
@@ -13844,6 +13850,9 @@ Terminal की वरीयताएँ…
 Terminal Unlocked
 टर्मिनल अनलॉक है
 
+Terminal leaves a settings file it can’t read as it is: what’s turned on for coding agents in Preferences ▸ Terminal isn’t in it until it’s mended or moved aside, and the setting turned off and on again.
+Terminal जिस सेटिंग फ़ाइल को पढ़ नहीं सकता, उसे जैसी है वैसी छोड़ देता है: वरीयताएँ ▸ Terminal में कोडिंग एजेंट के लिए जो चालू है, वह उसमें तब तक नहीं होगा जब तक फ़ाइल ठीक न की जाए या हटाकर अलग न रखी जाए, और सेटिंग बंद करके फिर चालू न की जाए।
+
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal हर टैब का GitHub पुल अनुरोध और उसकी जाँच का नतीजा दिखाता है।
 
@@ -18901,6 +18910,12 @@ other: {n} पहले से वहाँ थे।
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
 {} वहाँ बिना पासवर्ड के sudo इस्तेमाल कर सकता है, इसलिए Olo Rex Client {}@{} के रूप में लॉगिन करता है और इन्हें sudo से चलाता है। sudo के काम करने तक कुछ नहीं बदलता।
 
+{} can’t be read.
+{} नहीं पढ़ सके।
+
+{} can’t be read: permission denied.
+{} नहीं पढ़ सके: अनुमति नहीं है।
+
 {} can’t be set up from here
 {} को यहाँ से सेट अप नहीं किया जा सकता
 
@@ -19002,6 +19017,9 @@ other: {n} पहले से वहाँ थे।
 
 {} different commands, of {} run
 {1} बार चलाई गई कमांड में {0} अलग कमांड
+
+{} doesn’t hold a JSON object.
+{} में JSON ऑब्जेक्ट नहीं है।
 
 {} dpi as it comes
 मूल रूप में {} dpi
@@ -19117,6 +19135,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is a command: it takes no messages
 {} एक कमांड है: यह संदेश नहीं लेता
 
+{} is a folder.
+{} एक फ़ोल्डर है।
+
 {} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
 {} {} की ओर एक लिंक है: सेट अप olo-agent-armada के होम में किसी लिंक के ज़रिए कुछ नहीं बनाता। olo-agent-armada के रूप में लिंक हटाएँ, फिर फिर कोशिश करें पर क्लिक करें।
 
@@ -19146,6 +19167,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} is connected but plays no sound: {}.
 {} कनेक्ट है लेकिन आवाज़ नहीं आ रही: {}।
+
+{} is cut off (line {}, column {}).
+{} अधूरी है (पंक्ति {}, स्तंभ {})।
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} Olo से अलग कर दिया गया है। फिर से जोड़ने के लिए इसका ऐप इसके Google Cloud प्रोजेक्ट में बना रहेगा।
@@ -19255,6 +19279,12 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} isn't there (a disk not plugged in?)
 {} नहीं मिला (क्या डिस्क जुड़ी है?)
 
+{} isn’t JSON (line {}, column {}).
+{} JSON नहीं है (पंक्ति {}, स्तंभ {})।
+
+{} isn’t TOML (line {}, column {}).
+{} TOML नहीं है (पंक्ति {}, स्तंभ {})।
+
 {} isn’t an agent of this project: this goes to its lead, {}.
 {} इस प्रोजेक्ट का एजेंट नहीं है: यह इसके लीड एजेंट, {}, को जाता है।
 
@@ -19281,6 +19311,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
 {} में साइन इन नहीं है, और इसका उपयोग {} द्वारा होता है: सूची के नीचे “लॉगिन करें…” चुनें।
+
+{} isn’t text (line {}, column {}).
+{} टेक्स्ट नहीं है (पंक्ति {}, स्तंभ {})।
 
 {} items in it, {} unpacked
 इसमें {} आइटम, खोलने पर {}

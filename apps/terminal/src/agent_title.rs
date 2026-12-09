@@ -30,7 +30,7 @@ use std::{
 use serde_json::{Value, json};
 use toml_edit::{DocumentMut, Item};
 
-use crate::agent_context::{self, Asker, TabInfo};
+use crate::agent_context::{self, Asker, Left, NotDone, TabInfo, Unfit};
 
 /// What the server is run with.
 pub const MCP_FLAG: &str = "--mcp";
@@ -330,18 +330,16 @@ fn permission() -> String {
 }
 
 /// `v` (Claude Code's global configuration) naming the server (at
-/// `url`), or not; the rest as it was. Whether it changed.
-fn claude_server(v: &mut Value, url: &str, on: bool) -> bool {
+/// `url`), or not; the rest as it was. Whether it changed; an
+/// `mcpServers` of another kind is never replaced.
+fn claude_server(v: &mut Value, url: &str, on: bool) -> Result<bool, Unfit> {
     let before = v.clone();
-    if !v.is_object() {
-        *v = json!({});
+    let root = v.as_object_mut().ok_or(Unfit::NotAnObject)?;
+    if root.get("mcpServers").is_some_and(|s| !s.is_object()) {
+        return Err(Unfit::Part("mcpServers"));
     }
-    let root = v.as_object_mut().expect("an object");
     if on {
         let servers = root.entry("mcpServers").or_insert_with(|| json!({}));
-        if !servers.is_object() {
-            *servers = json!({});
-        }
         servers[SERVER] = json!({"type": "http", "url": url});
     } else if let Some(servers) = root.get_mut("mcpServers").and_then(Value::as_object_mut) {
         servers.shift_remove(SERVER);
@@ -349,22 +347,22 @@ fn claude_server(v: &mut Value, url: &str, on: bool) -> bool {
             root.shift_remove("mcpServers");
         }
     }
-    *v != before
+    Ok(*v != before)
 }
 
 /// `v` (Claude Code's `settings.json`) letting the tool be used without
-/// asking each time, or not.
-fn claude_allow(v: &mut Value, on: bool) -> bool {
+/// asking each time, or not. A `permissions` or `permissions.allow` of
+/// another kind is never replaced.
+fn claude_allow(v: &mut Value, on: bool) -> Result<bool, Unfit> {
     let before = v.clone();
-    if !v.is_object() {
-        *v = json!({});
-    }
     let ours = permission();
-    let root = v.as_object_mut().expect("an object");
-    let permissions = root.entry("permissions").or_insert_with(|| json!({}));
-    if !permissions.is_object() {
-        *permissions = json!({});
+    let root = v.as_object_mut().ok_or(Unfit::NotAnObject)?;
+    match root.get("permissions") {
+        Some(p) if !p.is_object() => return Err(Unfit::Part("permissions")),
+        Some(p) if p.get("allow").is_some_and(|a| !a.is_array()) => return Err(Unfit::Part("permissions.allow")),
+        _ => {}
     }
+    let permissions = root.entry("permissions").or_insert_with(|| json!({}));
     let p = permissions.as_object_mut().expect("an object");
     let mut allow: Vec<Value> = p.get("allow").and_then(Value::as_array).cloned().unwrap_or_default();
     allow.retain(|a| a.as_str() != Some(ours.as_str()));
@@ -379,29 +377,36 @@ fn claude_allow(v: &mut Value, on: bool) -> bool {
     if p.is_empty() {
         root.shift_remove("permissions");
     }
-    *v != before
+    Ok(*v != before)
 }
 
 /// `doc` (Codex's `config.toml`) naming the server (at `url`), or not.
-fn codex_server(doc: &mut DocumentMut, url: &str, on: bool) -> bool {
+/// Its `mcp_servers` written as a table or inline (`mcp_servers = { … }`)
+/// is changed as it is written, the person's servers in it kept; one of
+/// another kind is never replaced (until 2026-12-09 an inline one was,
+/// every server in it lost; found-8).
+fn codex_server(doc: &mut DocumentMut, url: &str, on: bool) -> Result<bool, Unfit> {
     let before = doc.to_string();
+    if doc.get("mcp_servers").is_some_and(|s| s.as_table_like().is_none()) {
+        return Err(Unfit::Part("mcp_servers"));
+    }
     if on {
-        if !doc.get("mcp_servers").is_some_and(Item::is_table) {
+        if doc.get("mcp_servers").is_none() {
             let mut t = toml_edit::Table::new();
             t.set_implicit(true);
             doc.insert("mcp_servers", Item::Table(t));
         }
-        let servers = doc["mcp_servers"].as_table_mut().expect("a table");
+        let servers = doc["mcp_servers"].as_table_like_mut().expect("a table");
         let mut ours = toml_edit::Table::new();
         ours.insert("url", toml_edit::value(url));
         servers.insert(SERVER, Item::Table(ours));
-    } else if let Some(servers) = doc.get_mut("mcp_servers").and_then(Item::as_table_mut) {
+    } else if let Some(servers) = doc.get_mut("mcp_servers").and_then(Item::as_table_like_mut) {
         servers.remove(SERVER);
         if servers.is_empty() {
             doc.remove("mcp_servers");
         }
     }
-    doc.to_string() != before
+    Ok(doc.to_string() != before)
 }
 
 /// Write `bytes` in place of `path` (a new file put there: one being read
@@ -410,60 +415,87 @@ fn replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
     olo_kit::store::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-fn read_json(path: &Path, on: bool) -> Result<Option<Value>, String> {
-    match std::fs::read(path) {
-        Ok(b) if !b.iter().all(u8::is_ascii_whitespace) => serde_json::from_slice(&b).map(Some).map_err(|e| format!("{}: {e}", path.display())),
-        Ok(_) => Ok(Some(json!({}))),
-        Err(_) if !on => Ok(None),
-        Err(_) => Ok(Some(json!({}))),
-    }
-}
-
-fn edit_json(path: &Path, on: bool, edit: impl Fn(&mut Value) -> bool) -> Result<(), String> {
-    let Some(mut v) = read_json(path, on)? else { return Ok(()) };
-    if !edit(&mut v) {
+/// `path`'s JSON (an agent's settings) changed by `edit`, if it reads
+/// (`agent_context::json_as_it_is`) and its parts are of their kinds.
+fn edit_json(path: &Path, on: bool, edit: impl Fn(&mut Value) -> Result<bool, Unfit>) -> Result<(), NotDone> {
+    let Some(mut v) = agent_context::json_as_it_is(path, on).map_err(NotDone::Left)? else { return Ok(()) };
+    if !edit(&mut v).map_err(|unfit| NotDone::Left(Left { path: path.to_owned(), unfit }))? {
         return Ok(());
     }
-    let mut bytes = serde_json::to_vec_pretty(&v).map_err(|e| e.to_string())?;
+    let mut bytes = serde_json::to_vec_pretty(&v).map_err(|e| NotDone::Unwritten(e.to_string()))?;
     bytes.push(b'\n');
-    replace(path, &bytes)?;
+    replace(path, &bytes).map_err(NotDone::Unwritten)?;
     tracing::info!(file = %path.display(), on, "coding agents' tab title tool");
     Ok(())
 }
 
-/// Name the server (the session's, at `title_service::url`) to each
-/// agent set up here, or take it out. Claude Code rewrites its global
-/// file now and then: read just before, and checked after (put back if
-/// a write of its own took it away).
-pub fn register(on: bool) -> Result<(), String> {
-    let url = crate::title_service::url();
-    let (claude, global) = claude_files();
-    if claude.is_dir() {
-        for _ in 0..3 {
-            edit_json(&global, on, |v| claude_server(v, &url, on))?;
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            let now = read_json(&global, on)?.unwrap_or_default();
-            if now["mcpServers"].get(SERVER).is_some() == on {
-                break;
-            }
-        }
-        edit_json(&claude.join("settings.json"), on, |v| claude_allow(v, on))?;
-    }
-    let codex = codex_dir();
-    if codex.is_dir() {
-        let path = codex.join("config.toml");
-        let text = match std::fs::read_to_string(&path) {
-            Ok(t) => t,
-            Err(_) if !on => return Ok(()),
-            Err(_) => String::new(),
-        };
-        let mut doc: DocumentMut = text.parse().map_err(|e| format!("{}: {e}", path.display()))?;
-        if codex_server(&mut doc, &url, on) {
-            replace(&path, doc.to_string().as_bytes())?;
-            tracing::info!(file = %path.display(), on, "coding agents' tab title tool");
-        }
+/// Codex's `config.toml` at `path` naming the server, or not, if it reads:
+/// one that can't be read, isn't text or isn't TOML is left as it is, and
+/// said by where its fault is (TOML's own message shows the line, values
+/// and all: never put in words a person or a log is given).
+fn edit_codex(path: &Path, url: &str, on: bool) -> Result<(), NotDone> {
+    let left = |unfit| NotDone::Left(Left { path: path.to_owned(), unfit });
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !on => return Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(left(Unfit::Unreadable(e.kind()))),
+    };
+    let text = std::str::from_utf8(&bytes).map_err(|e| {
+        let (line, column) = agent_context::line_and_column(&bytes, e.valid_up_to());
+        left(Unfit::NotText { line, column })
+    })?;
+    let mut doc: DocumentMut = text.parse().map_err(|e: toml_edit::TomlError| {
+        let (line, column) = agent_context::line_and_column(text.as_bytes(), e.span().map_or(0, |s| s.start));
+        left(Unfit::NotToml { line, column })
+    })?;
+    if codex_server(&mut doc, url, on).map_err(left)? {
+        replace(path, doc.to_string().as_bytes()).map_err(NotDone::Unwritten)?;
+        tracing::info!(file = %path.display(), on, "coding agents' tab title tool");
     }
     Ok(())
+}
+
+/// Name the server (the session's, at `title_service::url`) to each
+/// agent set up here, or take it out: each file that reads, whatever
+/// another's is; what wasn't done and why, file by file.
+pub fn register(on: bool) -> Result<(), Vec<NotDone>> {
+    let (claude, global) = claude_files();
+    register_in(&claude, &global, &codex_dir(), &crate::title_service::url(), on)
+}
+
+/// [`register`] with Claude Code's folder and global file, and Codex's
+/// folder, given. Claude Code rewrites its global file now and then: read
+/// just before, and checked after (put back if a write of its own took
+/// it away).
+fn register_in(claude: &Path, global: &Path, codex: &Path, url: &str, on: bool) -> Result<(), Vec<NotDone>> {
+    let mut failed = Vec::new();
+    if claude.is_dir() {
+        for _ in 0..3 {
+            if let Err(e) = edit_json(global, on, |v| claude_server(v, url, on)) {
+                failed.push(e);
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            match agent_context::json_as_it_is(global, on) {
+                Ok(now) if now.as_ref().is_some_and(|v| v["mcpServers"].get(SERVER).is_some()) == on => break,
+                Ok(_) => {}
+                Err(left) => {
+                    failed.push(NotDone::Left(left));
+                    break;
+                }
+            }
+        }
+        if let Err(e) = edit_json(&claude.join("settings.json"), on, |v| claude_allow(v, on)) {
+            failed.push(e);
+        }
+    }
+    if codex.is_dir()
+        && let Err(e) = edit_codex(&codex.join("config.toml"), url, on)
+    {
+        failed.push(e);
+    }
+    if failed.is_empty() { Ok(()) } else { Err(failed) }
 }
 
 #[cfg(test)]
@@ -581,35 +613,91 @@ mod tests {
         let mut claude: Value = serde_json::from_str(r#"{"numStartups":3,"mcpServers":{"theirs":{"command":"x"}},"projects":{}}"#).unwrap();
         let original = claude.clone();
         let url = "http://127.0.0.1:17893/mcp";
-        assert!(claude_server(&mut claude, url, true));
+        assert!(claude_server(&mut claude, url, true).unwrap());
         assert_eq!(claude["mcpServers"][SERVER], json!({"type": "http", "url": url}));
-        assert!(!claude_server(&mut claude, url, true));
-        assert!(claude_server(&mut claude, url, false));
+        assert!(!claude_server(&mut claude, url, true).unwrap());
+        assert!(claude_server(&mut claude, url, false).unwrap());
         assert_eq!(serde_json::to_string(&claude).unwrap(), serde_json::to_string(&original).unwrap());
 
         let mut settings: Value = serde_json::from_str(r#"{"permissions":{"allow":["Bash(ls:*)"]},"model":"opus"}"#).unwrap();
         let original = settings.clone();
-        assert!(claude_allow(&mut settings, true));
+        assert!(claude_allow(&mut settings, true).unwrap());
         assert_eq!(settings["permissions"]["allow"][1], permission());
-        assert!(!claude_allow(&mut settings, true));
-        assert!(claude_allow(&mut settings, false));
+        assert!(!claude_allow(&mut settings, true).unwrap());
+        assert!(claude_allow(&mut settings, false).unwrap());
         assert_eq!(settings, original);
         let mut empty = json!({});
-        claude_allow(&mut empty, true);
-        claude_allow(&mut empty, false);
+        claude_allow(&mut empty, true).unwrap();
+        claude_allow(&mut empty, false).unwrap();
         assert_eq!(empty, json!({}));
 
         let text = "model = \"gpt-5\"  # theirs\n\n[mcp_servers.docs]\ncommand = \"docs-mcp\"\n";
         let mut doc: DocumentMut = text.parse().unwrap();
-        assert!(codex_server(&mut doc, url, true));
+        assert!(codex_server(&mut doc, url, true).unwrap());
         let on = doc.to_string();
         assert!(on.contains("[mcp_servers.olo-terminal]") && on.contains(&format!("url = \"{url}\"")) && !on.contains("command = \"/x"), "{on}");
-        assert!(codex_server(&mut doc, url, false));
+        assert!(codex_server(&mut doc, url, false).unwrap());
         assert_eq!(doc.to_string(), text);
         let mut fresh: DocumentMut = "".parse().unwrap();
-        codex_server(&mut fresh, url, true);
-        codex_server(&mut fresh, url, false);
+        codex_server(&mut fresh, url, true).unwrap();
+        codex_server(&mut fresh, url, false).unwrap();
         assert_eq!(fresh.to_string(), "");
+    }
+
+    /// Codex's `mcp_servers` written inline is changed as it is written,
+    /// the person's servers in it kept, on and off (until 2026-12-09 it
+    /// was replaced by a table of Olo's alone; found-8); and a file of
+    /// either agent that can't be read, or whose part for servers or
+    /// permissions is of another kind, is left as it is and said by where
+    /// its fault is, never by what it holds (TOML's own message quotes
+    /// the line).
+    #[test]
+    fn the_title_tool_leaves_what_it_cant_read_as_it_is() {
+        let scratch = crate::agent_context::tests::Scratch::new("title-unread");
+        let url = "http://127.0.0.1:17893/mcp";
+        let secret = "sk-dana-made-up-0000";
+        let (claude, codex) = (scratch.0.join("claude"), scratch.0.join("codex"));
+        std::fs::create_dir_all(&claude).unwrap();
+        std::fs::create_dir_all(&codex).unwrap();
+        let (global, settings, config) = (scratch.0.join(".claude.json"), claude.join("settings.json"), codex.join("config.toml"));
+
+        // Inline: the server put in beside theirs, and taken out again.
+        let inline = format!("model = \"gpt-5\"\nmcp_servers = {{ docs = {{ command = \"docs-mcp\", env = {{ KEY = \"{secret}\" }} }} }}\n");
+        std::fs::write(&config, &inline).unwrap();
+        register_in(&claude, &global, &codex, url, true).unwrap();
+        let on: DocumentMut = std::fs::read_to_string(&config).unwrap().parse().unwrap();
+        assert_eq!(on["mcp_servers"]["docs"]["command"].as_str(), Some("docs-mcp"), "{on}");
+        assert_eq!(on["mcp_servers"]["docs"]["env"]["KEY"].as_str(), Some(secret));
+        assert_eq!(on["mcp_servers"][SERVER]["url"].as_str(), Some(url), "{on}");
+        register_in(&claude, &global, &codex, url, false).unwrap();
+        let off: DocumentMut = std::fs::read_to_string(&config).unwrap().parse().unwrap();
+        assert!(off["mcp_servers"].get(SERVER).is_none() && off["mcp_servers"]["docs"]["command"].as_str() == Some("docs-mcp"), "{off}");
+
+        // Each left as it is, on and off: the others still done.
+        let cases: [(&Path, String, &str); 5] = [
+            (&config, format!("model = \"gpt-5\"\napi_key = \"{secret}\n"), "config.toml isn’t TOML (line 2, column "),
+            (&config, format!("mcp_servers = \"{secret}\"\n"), "“mcp_servers” isn’t the kind of value it should be."),
+            (&global, format!("{{\"mcpServers\": [\"{secret}\"]}}"), "“mcpServers” isn’t the kind of value it should be."),
+            (&settings, format!("{{\"permissions\": {{\"allow\": \"{secret}\"}}}}"), "“permissions.allow” isn’t the kind of value it should be."),
+            (&settings, format!("{{\"permissions\": \"{secret}\"}}"), "“permissions” isn’t the kind of value it should be."),
+        ];
+        for (file, text, why) in &cases {
+            for f in [&global, &settings, &config] {
+                let _ = std::fs::remove_file(f);
+            }
+            std::fs::write(file, text).unwrap();
+            let beside = if **file == config { &global } else { &config };
+            for on in [true, false] {
+                let Err(failed) = register_in(&claude, &global, &codex, url, on) else { panic!("{why}: taken as fine") };
+                let [NotDone::Left(left)] = &failed[..] else { panic!("{why}: {failed:?}") };
+                let said = left.said();
+                assert!(said.contains(why) && left.path == **file, "{said}");
+                assert!(!said.contains("sk-dana") && !said.contains("api_key"), "what the file holds is never said: {said}");
+                assert_eq!(&std::fs::read_to_string(file).unwrap(), text, "{why}, on {on}: left as it is");
+                // (The other agent still told, and untold.)
+                assert_eq!(std::fs::read_to_string(beside).unwrap().contains(SERVER), on, "{why}");
+            }
+        }
     }
 
     /// The stdio server an agent was given before is replaced by the
@@ -618,10 +706,10 @@ mod tests {
     fn the_stdio_server_gives_way_to_the_session_s() {
         let url = "http://127.0.0.1:17893/mcp";
         let mut claude = json!({"mcpServers": {SERVER: {"type": "stdio", "command": "/home/x/.local/bin/olo-terminal", "args": [MCP_FLAG], "env": {}}}});
-        assert!(claude_server(&mut claude, url, true));
+        assert!(claude_server(&mut claude, url, true).unwrap());
         assert_eq!(claude["mcpServers"][SERVER], json!({"type": "http", "url": url}));
         let mut doc: DocumentMut = "[mcp_servers.olo-terminal]\ncommand = \"/home/x/.local/bin/olo-terminal\"\nargs = [\"--mcp\"]\n".parse().unwrap();
-        assert!(codex_server(&mut doc, url, true));
+        assert!(codex_server(&mut doc, url, true).unwrap());
         assert_eq!(doc.to_string(), format!("[mcp_servers.olo-terminal]\nurl = \"{url}\"\n"));
     }
 }

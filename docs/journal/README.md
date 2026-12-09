@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Terminal: a coding agent's settings file it can't read is left as it is, and said
+
+*17:54* — Turning on a Coding Agents setting in Preferences ▸ Terminal while an agent's settings file can't be read (here a ~/.claude/settings.json that isn't JSON) no longer writes over it: Terminal leaves it as it is and says so in an alert, where the fault is by line and column, never a value from the file (found-8).
+
+![Terminal: a coding agent's settings file it can't read is left as it is, and said](2026-12-09/175421-terminal-a-coding-agent-s-settings-file-it-can-t.png)
+
 ### Armada: a folded page laid out as wide as it is drawn
 
 *15:45* — Status ▸ Board in a vertical third, before and after. With the tabs folded into their pop-up no panel is round the page, yet Activity, Status, Vault and Screens took the panel's 16 points off their width there too: the Board's columns stopped short of Refresh and Send, a table's last column drew 16 points wider than it was given, the List dropped Owner where it fitted, a screen's head wrapped its buttons. Every page now asks what insets it has, folded or not.

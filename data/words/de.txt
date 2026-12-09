@@ -3046,6 +3046,9 @@ Die eigene Prüfung von Codex entscheidet über seine Befehle; „Automatisch ge
 Coding Agents
 Coding-Agenten
 
+Coding agents’ settings left as they are
+Einstellungen der Coding-Agenten unverändert gelassen
+
 Collapse
 Einklappen
 
@@ -6340,6 +6343,9 @@ In {}, auf einem neuen Branch {}.
 
 In {}, on its branch, {}.
 In {}, auf seinem Branch {}.
+
+In {}, “{}” isn’t the kind of value it should be.
+In {} hat „{}“ nicht die richtige Art von Wert.
 
 In:
 In:
@@ -13844,6 +13850,9 @@ Terminal-Einstellungen …
 Terminal Unlocked
 Terminal entsperrt
 
+Terminal leaves a settings file it can’t read as it is: what’s turned on for coding agents in Preferences ▸ Terminal isn’t in it until it’s mended or moved aside, and the setting turned off and on again.
+Terminal lässt eine Einstellungsdatei, die es nicht lesen kann, wie sie ist: Was unter Einstellungen ▸ Terminal für Coding-Agenten eingeschaltet ist, steht nicht darin, bis sie repariert oder beiseitegelegt und die Einstellung aus- und wieder eingeschaltet wurde.
+
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal zeigt den Pull Request jedes Tabs auf GitHub und ob seine Prüfungen bestehen.
 
@@ -18901,6 +18910,12 @@ Im Papierkorb geblieben: {} und {} weitere.
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
 {} nutzt dort sudo ohne Passwort: Olo Rex Client meldet sich als {}@{} an und nutzt sudo. Geändert wird erst, wenn es klappt.
 
+{} can’t be read.
+{} kann nicht gelesen werden.
+
+{} can’t be read: permission denied.
+{} kann nicht gelesen werden: Zugriff verweigert.
+
 {} can’t be set up from here
 {} kann von hier aus nicht eingerichtet werden
 
@@ -19002,6 +19017,9 @@ vor {} Tagen
 
 {} different commands, of {} run
 {} verschiedene Befehle, von {} ausgeführten
+
+{} doesn’t hold a JSON object.
+{} enthält kein JSON-Objekt.
 
 {} dpi as it comes
 {} dpi, wie es kommt
@@ -19117,6 +19135,9 @@ vor {} Stunden
 {} is a command: it takes no messages
 {} ist ein Befehl: Nachrichten nimmt es nicht an
 
+{} is a folder.
+{} ist ein Ordner.
+
 {} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
 {} ist ein Link auf {}: Die Einrichtung legt nichts durch einen Link im Home-Verzeichnis von olo-agent-armada an. Entfernen Sie den Link als olo-agent-armada und klicken Sie dann auf „Erneut versuchen“.
 
@@ -19146,6 +19167,9 @@ vor {} Stunden
 
 {} is connected but plays no sound: {}.
 {} ist verbunden, spielt aber keinen Ton: {}.
+
+{} is cut off (line {}, column {}).
+{} ist abgeschnitten (Zeile {}, Spalte {}).
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} ist von Olo getrennt. Seine App bleibt in ihrem Google-Cloud-Projekt, um es wieder damit zu verbinden.
@@ -19255,6 +19279,12 @@ vor {} Stunden
 {} isn't there (a disk not plugged in?)
 {} ist nicht da (ein nicht angeschlossener Datenträger?)
 
+{} isn’t JSON (line {}, column {}).
+{} ist kein JSON (Zeile {}, Spalte {}).
+
+{} isn’t TOML (line {}, column {}).
+{} ist kein TOML (Zeile {}, Spalte {}).
+
 {} isn’t an agent of this project: this goes to its lead, {}.
 {} ist kein Agent dieses Projekts: Dies geht an seinen Leitagenten, {}.
 
@@ -19281,6 +19311,9 @@ vor {} Stunden
 
 {} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
 {} ist nicht angemeldet und wird von {} genutzt: Wählen Sie „Anmelden …“ unter der Liste.
+
+{} isn’t text (line {}, column {}).
+{} ist kein Text (Zeile {}, Spalte {}).
 
 {} items in it, {} unpacked
 {} Objekte darin, {} entpackt

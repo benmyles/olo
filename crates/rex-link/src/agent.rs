@@ -5,6 +5,9 @@
 //! - `agent trust PATH...`: atomically marks directories as trusted in Claude
 //!   Code's `~/.claude.json` (`projects[path].hasTrustDialogAccepted = true`)
 //!   under an advisory `flock` lock so concurrent launches never corrupt it.
+//!   One that can't be read, isn't text or JSON, or isn't of the shape it
+//!   should be is left as it is, and nothing is trusted
+//!   (`claude_json_as_it_is`).
 //! - `agent inspect`: reads a JSON batch `{ "items": [...] }` on stdin and
 //!   returns per-child CLI PID, real CLI session ID, transcript path, full
 //!   final assistant message, pending tool call arguments (unfolded),
@@ -76,13 +79,11 @@ fn trust_claude_paths(claude_json: &Path, paths: &[String]) -> io::Result<Vec<St
             let orig_mode = meta_before.as_ref().map(|m| m.permissions().mode() & 0o777).unwrap_or(0o600);
             let mtime_before = meta_before.as_ref().and_then(|m| m.modified().ok());
 
-            let mut root: Value = std::fs::read_to_string(&target_path).ok().and_then(|s| serde_json::from_str(&s).ok()).filter(|v: &Value| v.is_object()).unwrap_or_else(|| json!({}));
-
+            let mut root = claude_json_as_it_is(&target_path)?;
             let projects = root.as_object_mut().expect("object").entry("projects").or_insert_with(|| json!({}));
-            if !projects.is_object() {
-                *projects = json!({});
-            }
-            let proj_map = projects.as_object_mut().expect("projects object");
+            let Some(proj_map) = projects.as_object_mut() else {
+                return Err(left_as_it_is(&target_path, "its “projects” isn’t an object".into()));
+            };
 
             trusted.clear();
             for raw in paths {
@@ -97,10 +98,10 @@ fn trust_claude_paths(claude_json: &Path, paths: &[String]) -> io::Result<Vec<St
                         continue;
                     }
                     let entry = proj_map.entry(candidate.clone()).or_insert_with(|| json!({}));
-                    if !entry.is_object() {
-                        *entry = json!({});
-                    }
-                    entry.as_object_mut().expect("project entry").insert("hasTrustDialogAccepted".into(), Value::Bool(true));
+                    let Some(entry) = entry.as_object_mut() else {
+                        return Err(left_as_it_is(&target_path, format!("its project {candidate} isn’t an object")));
+                    };
+                    entry.insert("hasTrustDialogAccepted".into(), Value::Bool(true));
                     if !trusted.contains(&candidate) {
                         trusted.push(candidate);
                     }
@@ -132,6 +133,47 @@ fn trust_claude_paths(claude_json: &Path, paths: &[String]) -> io::Result<Vec<St
         libc::flock(lock_file.as_raw_fd(), libc::LOCK_UN);
     }
     res
+}
+
+/// Claude Code's `.claude.json` at `path` as it is: none there, or nothing
+/// but blanks, is `{}`; one that can't be read, isn't text, is cut off,
+/// isn't JSON or isn't an object is left as it is, said by where its fault
+/// is (never what it holds). Until 2026-12-09 every one of those was
+/// written over with Olo's projects alone (found-8).
+fn claude_json_as_it_is(path: &Path) -> io::Result<Value> {
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(json!({})),
+        Err(e) => return Err(left_as_it_is(path, format!("it can’t be read ({e})"))),
+    };
+    if let Err(e) = std::str::from_utf8(&bytes) {
+        let (line, column) = line_and_column(&bytes, e.valid_up_to());
+        return Err(left_as_it_is(path, format!("it isn’t text (line {line}, column {column})")));
+    }
+    if bytes.iter().all(u8::is_ascii_whitespace) {
+        return Ok(json!({}));
+    }
+    let root: Value = serde_json::from_slice(&bytes).map_err(|e| {
+        let (line, column) = (e.line(), e.column());
+        left_as_it_is(path, if e.is_eof() { format!("it’s cut off (line {line}, column {column})") } else { format!("it isn’t JSON (line {line}, column {column})") })
+    })?;
+    if !root.is_object() {
+        return Err(left_as_it_is(path, "it isn’t a JSON object".into()));
+    }
+    Ok(root)
+}
+
+/// Why `path` was left as it is, and that nothing was trusted.
+fn left_as_it_is(path: &Path, why: String) -> io::Error {
+    io::Error::other(format!("{}: {why}: left as it is, nothing trusted", path.display()))
+}
+
+/// The line and column (from 1) of byte `at` of `bytes`.
+fn line_and_column(bytes: &[u8], at: usize) -> (usize, usize) {
+    let before = &bytes[..at.min(bytes.len())];
+    let line = before.iter().filter(|&&b| b == b'\n').count() + 1;
+    let column = before.len() - before.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1) + 1;
+    (line, column)
 }
 
 fn expand_tilde(raw: &str) -> PathBuf {
@@ -1651,6 +1693,72 @@ mod tests {
         assert_eq!(own_shell_command(&wrap(r#"'while true; do eval "$next"; sleep 5; done'"#)).as_deref(), Some(r#"while true; do eval "$next"; sleep 5; done"#));
         for none in ["sleep 100", "bash -lc tail -f log", "x && eval ", "x && eval 'unclosed"] {
             assert_eq!(own_shell_command(none), None, "{none}");
+        }
+    }
+
+    /// A `.claude.json` that can't be read is left as it is, and said by
+    /// where its fault is, never by what it holds: until 2026-12-09 each of
+    /// these was written over with Olo's projects alone, the rest of Claude
+    /// Code's record of the person gone (found-8).
+    #[test]
+    fn trust_leaves_a_claude_json_it_cant_read_as_it_is() {
+        let dir = PathBuf::from(format!("/var/tmp/olo-trust-unread-test-{}-{}", std::process::id(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos())));
+        struct Gone(PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _gone = Gone(dir.clone());
+        std::fs::create_dir_all(dir.join("repo")).unwrap();
+        let repo = dir.join("repo").display().to_string();
+        let cases: [(&str, &[u8], &str); 6] = [
+            ("not-text", b"{\"numStartups\": 3,\n \"x\": \"\xff\"}", "it isn’t text (line 2, column 8)"),
+            ("cut", b"{\"oauthAccount\": {\"emailAddress\": \"dana@example.com\"", "it’s cut off (line 1, column 52)"),
+            ("not-json", b"{\"numStartups\": 3,\n  dana@example.com }", "it isn’t JSON (line 2, column 3)"),
+            ("not-an-object", b"[\"dana@example.com\"]", "it isn’t a JSON object"),
+            ("projects", b"{\"projects\": \"dana@example.com\"}", "its “projects” isn’t an object"),
+            ("folder", b"", "it can’t be read"),
+        ];
+        for (name, bytes, why) in cases {
+            let cfg = dir.join(name).join(".claude.json");
+            if name == "folder" {
+                std::fs::create_dir_all(&cfg).unwrap();
+            } else {
+                std::fs::create_dir_all(dir.join(name)).unwrap();
+                std::fs::write(&cfg, bytes).unwrap();
+            }
+            let said = trust_claude_paths(&cfg, std::slice::from_ref(&repo)).unwrap_err().to_string();
+            assert!(said.contains(why) && said.ends_with("left as it is, nothing trusted"), "{name}: {said}");
+            assert!(!said.contains("dana@"), "{name}: what the file holds is never said: {said}");
+            if name == "folder" {
+                assert!(cfg.is_dir());
+            } else {
+                assert_eq!(std::fs::read(&cfg).unwrap(), bytes, "{name}: left as it is");
+            }
+        }
+        // (One the account may not read, a mode of 000: the same.)
+        // SAFETY: `geteuid` has no preconditions.
+        if unsafe { libc::geteuid() } != 0 {
+            use std::os::unix::fs::PermissionsExt;
+            let cfg = dir.join("denied.claude.json");
+            std::fs::write(&cfg, b"{\"numStartups\": 3}").unwrap();
+            std::fs::set_permissions(&cfg, std::fs::Permissions::from_mode(0o000)).unwrap();
+            let said = trust_claude_paths(&cfg, std::slice::from_ref(&repo)).unwrap_err().to_string();
+            std::fs::set_permissions(&cfg, std::fs::Permissions::from_mode(0o600)).unwrap();
+            assert!(said.contains("it can’t be read"), "{said}");
+            assert_eq!(std::fs::read(&cfg).unwrap(), b"{\"numStartups\": 3}");
+        }
+        // (Nothing but blanks, or none there: Olo's projects alone.)
+        for (name, bytes) in [("blank", Some(&b" \n"[..])), ("none", None)] {
+            let cfg = dir.join(name).join(".claude.json");
+            std::fs::create_dir_all(dir.join(name)).unwrap();
+            if let Some(b) = bytes {
+                std::fs::write(&cfg, b).unwrap();
+            }
+            assert_eq!(trust_claude_paths(&cfg, std::slice::from_ref(&repo)).unwrap(), vec![repo.clone()], "{name}");
+            let parsed: Value = serde_json::from_slice(&std::fs::read(&cfg).unwrap()).unwrap();
+            assert_eq!(parsed["projects"][&repo]["hasTrustDialogAccepted"], true, "{name}");
         }
     }
 

@@ -1007,6 +1007,7 @@ Codes texted to this phone aren’t looked for.
 Codex
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 Coding Agents
+Coding agents’ settings left as they are
 Collapse
 Collapse All
 Collapse All Pins
@@ -2099,6 +2100,7 @@ In {}, on a new branch of its name{}.
 In {}, on a new branch, {}, from {}.
 In {}, on a new branch, {}.
 In {}, on its branch, {}.
+In {}, “{}” isn’t the kind of value it should be.
 In:
 Inbox
 Inches
@@ -4596,6 +4598,7 @@ Terminal
 Terminal Daemon…
 Terminal Preferences…
 Terminal Unlocked
+Terminal leaves a settings file it can’t read as it is: what’s turned on for coding agents in Preferences ▸ Terminal isn’t in it until it’s mended or moved aside, and the setting turned off and on again.
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 Terra 6.1
@@ -6237,6 +6240,8 @@ your own picture
 {} begun in the last minute (swipes, pinches, holds)
 {} bytes
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
+{} can’t be read.
+{} can’t be read: permission denied.
 {} can’t be set up from here
 {} can’t use sudo on {} without a password, so looking after its server needs root’s own login, or an account that can. Choose a key that root accepts there. If none does, add your public key to /root/.ssh/authorized_keys on that machine, then try again.
 {} can’t use sudo on {} without a password, so looking after its server needs root’s own login, or an account that can. Unlock Olo Passwords, or add a key to it that root there accepts.
@@ -6271,6 +6276,7 @@ your own picture
 {} didn’t download: {}
 {} didn’t say how its limits stand.
 {} different commands, of {} run
+{} doesn’t hold a JSON object.
 {} dpi as it comes
 {} extents
 {} files at once is more than Olo Agent Armada pastes ({} at most).
@@ -6309,6 +6315,7 @@ your own picture
 {} is Fedora’s own: it can be turned off, not removed.
 {} is a command and takes no messages: this goes to its lead, {}.
 {} is a command: it takes no messages
+{} is a folder.
 {} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
 {} is a path on the host: it isn’t opened here.
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
@@ -6319,6 +6326,7 @@ your own picture
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 {} is busy: it gets this once it’s free.
 {} is connected but plays no sound: {}.
+{} is cut off (line {}, column {}).
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} is gone: its job can’t run again.
 {} is grabbing input devices: a mouse it has grabbed moves through its virtual pointer, and settings made here don't reach it.
@@ -6355,6 +6363,8 @@ your own picture
 {} isn't paired with.
 {} isn't shaped.
 {} isn't there (a disk not plugged in?)
+{} isn’t JSON (line {}, column {}).
+{} isn’t TOML (line {}, column {}).
 {} isn’t an agent of this project: this goes to its lead, {}.
 {} isn’t at its prompt yet: this is given to it there.
 {} isn’t connected
@@ -6364,6 +6374,7 @@ your own picture
 {} isn’t running: start it to paste files into it.
 {} isn’t running: this waits in its inbox for its next start.
 {} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
+{} isn’t text (line {}, column {}).
 {} items in it, {} unpacked
 {} joined the pool; {} still isn’t signed in.
 {} kept in {}{}.

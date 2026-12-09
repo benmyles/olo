@@ -21966,7 +21966,19 @@ hooks, both of which take a hook's output as context: on, Terminal puts
 in Claude Code's `settings.json` (`CLAUDE_CONFIG_DIR` or ~/.claude) and
 Codex's `hooks.json` (`CODEX_HOME` or ~/.codex), each only where that
 agent is set up, every other key as it was (`set_hook`); off, it takes
-them out. Codex skips a hook until the person trusts it once
+them out. A file there that doesn't read (it can't be read, isn't
+text, is cut off, isn't JSON or an object, or its `hooks` or an
+event's list is of another kind) is left as it is, on and off: nothing
+of it is replaced, the other agent's file is still done, and while
+putting in Terminal says so in an alert (`open_app_alert`: where the
+fault is, by line and column, never a value from the file; the
+setting reads on, and the alert says the agents aren't given it until
+the file is mended or moved aside and the setting turned off and on
+again); while taking out, in its log alone. (Until 2026-12-09 a file
+that couldn't be read was written over while putting in, and a root
+or `hooks` of another kind replaced; found-8.) The title tool's files
+below are read the same way (`agent_context::json_as_it_is`). Codex
+skips a hook until the person trusts it once
 (`/hooks`; it says so at its start). While on, Terminal keeps its tabs
 for the hook in `$XDG_RUNTIME_DIR/olo-terminal-groups-<display>.json`
 (each tab's shell pid, group, folder and agent; every two seconds when
@@ -22049,8 +22061,14 @@ now and then, so it is read just before and checked after), allows the
 tool in its `settings.json` (`mcp__olo-terminal__set_tab_title`, so it
 isn't asked each time), and in Codex's `config.toml`
 (`[mcp_servers.olo-terminal]`, `url = …`, through `toml_edit`, the rest
-of the file as it was; Codex takes HTTP servers on loopback); off, it
-takes them out. An agent sees it from its next start. The service finds
+of the file as it was; an `mcp_servers` written inline, `mcp_servers =
+{ … }`, is changed inline, the person's servers in it kept; Codex
+takes HTTP servers on loopback); off, it takes them out. A
+`config.toml` that doesn't read, or an `mcpServers`, `permissions`,
+`permissions.allow` or `mcp_servers` of another kind, is left as it is
+and said as the hook's files are (TOML's own message quotes the
+line it fails on, values and all: only its line and column are
+said). An agent sees it from its next start. The service finds
 the tab from the process that asked (the socket's holder: agents'
 processes, `claude`, `codex`, `node`, looked in first; every process
 of the user's otherwise, about 25 to 45 ms more; only for `tools/call`): it and its ancestors, as the hook does (Claude Code
@@ -33963,7 +33981,11 @@ the world": quinn, rustls with aws-lc, rcgen).
     its JSON pid file, ten seconds), `move keep ID` / `move put-back ID`
     (the destination's own files kept aside by hard links before the
     copy, for Go Back), `move add-keys ID HEX` / `move take-keys ID`
-    (the source's `authorized_keys` let in there too, by kind and body).
+    (the source's `authorized_keys` let in there too, by kind and body;
+    one there that can't be read or isn't text, or a move's list of
+    what it added that can't be, is never taken as none: nothing added,
+    exit 1, the file named. Until 2026-12-09 it was written again with
+    the added lines alone; found-8).
   - `move fix --from OLD --to NEW [--once F] [--var-tmp]`:
     links into the old home retargeted first (a dotfile linked into the
     home's own folder is found as a file then), then the keyed files

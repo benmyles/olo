@@ -3082,6 +3082,9 @@ Codex’s own review decides its commands; Auto Approve answers only a box Codex
 Coding Agents
 Агенты для разработки
 
+Coding agents’ settings left as they are
+Настройки агентов для разработки оставлены как есть
+
 Collapse
 Свернуть
 
@@ -6414,6 +6417,9 @@ In {}, on a new branch, {}.
 
 In {}, on its branch, {}.
 В {0}, на существующей ветке {1}.
+
+In {}, “{}” isn’t the kind of value it should be.
+В {} у «{}» значение не того типа.
 
 In:
 В папке:
@@ -13942,6 +13948,9 @@ Terminal Preferences…
 Terminal Unlocked
 Терминал разблокирован
 
+Terminal leaves a settings file it can’t read as it is: what’s turned on for coding agents in Preferences ▸ Terminal isn’t in it until it’s mended or moved aside, and the setting turned off and on again.
+Terminal оставляет как есть файл настроек, который не может прочитать: то, что включено для агентов в «Настройки ▸ Terminal», не попадёт в него, пока его не исправят или не отложат в сторону, а настройку не выключат и не включат снова.
+
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal показывает запрос на слияние текущей вкладки на GitHub и состояние его проверок.
 
@@ -19267,6 +19276,12 @@ other: {n} уже были там.
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
 {} может использовать sudo там без пароля, поэтому Olo Rex Client входит как {}@{} и выполняет это через sudo. Ничего не меняется, пока sudo не сработает.
 
+{} can’t be read.
+Не удалось прочитать {}.
+
+{} can’t be read: permission denied.
+Не удалось прочитать {}: доступ запрещён.
+
 {} can’t be set up from here
 {} нельзя настроить отсюда
 
@@ -19368,6 +19383,9 @@ other: {n} уже были там.
 
 {} different commands, of {} run
 Разных команд: {}, всего запущено: {}
+
+{} doesn’t hold a JSON object.
+В {} нет объекта JSON.
 
 {} dpi as it comes
 Заводское значение: {} dpi
@@ -19483,6 +19501,9 @@ other: {n} уже были там.
 {} is a command: it takes no messages
 {} — команда: сообщений не принимает
 
+{} is a folder.
+{} — это папка.
+
 {} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
 {} — ссылка на {}: настройка ничего не создаёт через ссылку в домашней папке olo-agent-armada. Уберите ссылку от имени olo-agent-armada, затем нажмите «Попробовать снова».
 
@@ -19512,6 +19533,9 @@ other: {n} уже были там.
 
 {} is connected but plays no sound: {}.
 Подключено {}, но звука нет: {}.
+
+{} is cut off (line {}, column {}).
+{} обрывается (строка {}, столбец {}).
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} больше не подключено к Olo. Приложение остаётся в своём проекте Google Cloud для повторного подключения.
@@ -19621,6 +19645,12 @@ other: {n} уже были там.
 {} isn't there (a disk not plugged in?)
 {} недоступно (возможно, диск не подключён)
 
+{} isn’t JSON (line {}, column {}).
+{} — не JSON (строка {}, столбец {}).
+
+{} isn’t TOML (line {}, column {}).
+{} — не TOML (строка {}, столбец {}).
+
 {} isn’t an agent of this project: this goes to its lead, {}.
 {} не агент этого проекта: сообщение уйдёт ведущему агенту, {}.
 
@@ -19647,6 +19677,9 @@ other: {n} уже были там.
 
 {} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
 {}: вход не выполнен, а он нужен для {}. Выберите «Войти…» под списком.
+
+{} isn’t text (line {}, column {}).
+{} — не текст (строка {}, столбец {}).
 
 {} items in it, {} unpacked
 Элементов: {}, после распаковки — {}

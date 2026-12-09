@@ -147,17 +147,125 @@ fn hook_files() -> Vec<PathBuf> {
     [(claude, "settings.json"), (codex, "hooks.json")].into_iter().filter(|(dir, _)| dir.is_dir()).map(|(dir, file)| dir.join(file)).collect()
 }
 
-/// `v` (an agent's settings) with Olo's hook (`command`) on each event,
-/// or none of it; anything else as it was. Whether it changed.
-fn set_hook(v: &mut Value, command: &str, on: bool) -> bool {
-    let before = v.clone();
-    if !v.is_object() {
-        *v = json!({});
+/// Why one of an agent's settings files was left as it is: where its
+/// fault is, never anything it holds (a key, a token, an address).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unfit {
+    /// It couldn't be read: a permission, a folder in its place, the disk.
+    Unreadable(std::io::ErrorKind),
+    NotText { line: usize, column: usize },
+    CutOff { line: usize, column: usize },
+    NotJson { line: usize, column: usize },
+    NotToml { line: usize, column: usize },
+    NotAnObject,
+    /// A part Olo puts its own in (`hooks`, `mcpServers`, `mcp_servers`…)
+    /// holds something of another kind.
+    Part(&'static str),
+}
+
+/// A file of an agent's that Terminal left as it is, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Left {
+    pub path: PathBuf,
+    pub unfit: Unfit,
+}
+
+impl Left {
+    /// What is wrong with it, in the person's words (the file named as
+    /// they know it: `~/.claude/settings.json`).
+    pub fn said(&self) -> String {
+        let path = olo_xdg::display_path(&self.path);
+        match self.unfit {
+            Unfit::Unreadable(std::io::ErrorKind::PermissionDenied) => olo_kit::tr!("{} can’t be read: permission denied.", path),
+            Unfit::Unreadable(std::io::ErrorKind::IsADirectory) => olo_kit::tr!("{} is a folder.", path),
+            Unfit::Unreadable(_) => olo_kit::tr!("{} can’t be read.", path),
+            Unfit::NotText { line, column } => olo_kit::tr!("{} isn’t text (line {}, column {}).", path, line, column),
+            Unfit::CutOff { line, column } => olo_kit::tr!("{} is cut off (line {}, column {}).", path, line, column),
+            Unfit::NotJson { line, column } => olo_kit::tr!("{} isn’t JSON (line {}, column {}).", path, line, column),
+            Unfit::NotToml { line, column } => olo_kit::tr!("{} isn’t TOML (line {}, column {}).", path, line, column),
+            Unfit::NotAnObject => olo_kit::tr!("{} doesn’t hold a JSON object.", path),
+            Unfit::Part(part) => olo_kit::tr!("In {}, “{}” isn’t the kind of value it should be.", path, part),
+        }
     }
+}
+
+/// What kept Terminal from putting its part in an agent's settings, or
+/// taking it out: a file it left as it is, or one it couldn't write.
+#[derive(Debug)]
+pub enum NotDone {
+    Left(Left),
+    Unwritten(String),
+}
+
+impl std::fmt::Display for NotDone {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NotDone::Left(left) => f.write_str(&left.said()),
+            NotDone::Unwritten(why) => f.write_str(why),
+        }
+    }
+}
+
+/// The line and column (from 1; the column in characters) of byte `at` of
+/// `bytes`, which are text up to there.
+pub(crate) fn line_and_column(bytes: &[u8], at: usize) -> (usize, usize) {
+    let before = &bytes[..at.min(bytes.len())];
+    let start = before.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+    let column = std::str::from_utf8(&before[start..]).map_or(before.len() - start, |s| s.chars().count());
+    (before.iter().filter(|&&b| b == b'\n').count() + 1, column + 1)
+}
+
+/// An agent's JSON settings at `path` as they are, to change (`on`: to put
+/// Olo's part in). None there is `{}` when putting in and nothing to do
+/// when taking out; nothing but blanks is `{}`. One that can't be read,
+/// isn't text, is cut off, isn't JSON or isn't an object is left as it
+/// is: until 2026-12-09 one that couldn't be read while putting in, or
+/// one that wasn't an object, was written over (found-8).
+pub(crate) fn json_as_it_is(path: &Path, on: bool) -> Result<Option<Value>, Left> {
+    let left = |unfit| Left { path: path.to_owned(), unfit };
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(on.then(|| json!({}))),
+        Err(e) => return Err(left(Unfit::Unreadable(e.kind()))),
+    };
+    if let Err(e) = std::str::from_utf8(&bytes) {
+        let (line, column) = line_and_column(&bytes, e.valid_up_to());
+        return Err(left(Unfit::NotText { line, column }));
+    }
+    if bytes.iter().all(u8::is_ascii_whitespace) {
+        return Ok(Some(json!({})));
+    }
+    let v: Value = serde_json::from_slice(&bytes).map_err(|e| {
+        let (line, column) = (e.line(), e.column());
+        left(if e.is_eof() { Unfit::CutOff { line, column } } else { Unfit::NotJson { line, column } })
+    })?;
+    if !v.is_object() {
+        return Err(left(Unfit::NotAnObject));
+    }
+    Ok(Some(v))
+}
+
+/// The hook's events, as the parts of `hooks` they are.
+const EVENT_PARTS: [&str; 2] = ["hooks.SessionStart", "hooks.UserPromptSubmit"];
+
+/// `v` (an agent's settings) with Olo's hook (`command`) on each event,
+/// or none of it; anything else as it was. Whether it changed; a `hooks`
+/// that isn't an object, or an event's that isn't a list, is never
+/// replaced.
+fn set_hook(v: &mut Value, command: &str, on: bool) -> Result<bool, Unfit> {
+    let before = v.clone();
     let ours = |entry: &Value| entry["hooks"].as_array().is_some_and(|hs| hs.iter().any(|h| h["command"].as_str().is_some_and(|c| c.contains(FLAG))));
-    let root = v.as_object_mut().expect("an object");
-    if !root.get("hooks").is_some_and(Value::is_object) {
-        root.insert("hooks".into(), json!({}));
+    let root = v.as_object_mut().ok_or(Unfit::NotAnObject)?;
+    match root.get("hooks") {
+        Some(hooks) if !hooks.is_object() => return Err(Unfit::Part("hooks")),
+        Some(hooks) => {
+            if let Some(at) = EVENTS.iter().position(|e| hooks.get(*e).is_some_and(|list| !list.is_array())) {
+                return Err(Unfit::Part(EVENT_PARTS[at]));
+            }
+        }
+        None => {
+            root.insert("hooks".into(), json!({}));
+        }
     }
     let hooks = root["hooks"].as_object_mut().expect("an object");
     for event in EVENTS {
@@ -175,29 +283,36 @@ fn set_hook(v: &mut Value, command: &str, on: bool) -> bool {
     if hooks.is_empty() {
         root.shift_remove("hooks");
     }
-    *v != before
+    Ok(*v != before)
 }
 
 /// Put Olo's hook (this program, `exe`) in the agents' settings, or take
-/// it out.
-pub fn set_hooks(on: bool, exe: &Path) -> Result<(), String> {
+/// it out: each file that reads, whatever another's is; what wasn't done
+/// and why, file by file.
+pub fn set_hooks(on: bool, exe: &Path) -> Result<(), Vec<NotDone>> {
+    set_hooks_in(&hook_files(), on, exe)
+}
+
+fn set_hooks_in(files: &[PathBuf], on: bool, exe: &Path) -> Result<(), Vec<NotDone>> {
     let command = format!("{} {FLAG}", exe.display());
-    for path in hook_files() {
-        let mut v: Value = match std::fs::read(&path) {
-            Ok(b) if !b.iter().all(u8::is_ascii_whitespace) => serde_json::from_slice(&b).map_err(|e| format!("{}: {e}", path.display()))?,
-            Ok(_) => json!({}),
-            Err(_) if !on => continue,
-            Err(_) => json!({}),
-        };
-        if !set_hook(&mut v, &command, on) {
-            continue;
+    let mut failed = Vec::new();
+    for path in files {
+        let set = (|| {
+            let Some(mut v) = json_as_it_is(path, on).map_err(NotDone::Left)? else { return Ok(()) };
+            if !set_hook(&mut v, &command, on).map_err(|unfit| NotDone::Left(Left { path: path.clone(), unfit }))? {
+                return Ok(());
+            }
+            let mut bytes = serde_json::to_vec_pretty(&v).map_err(|e| NotDone::Unwritten(e.to_string()))?;
+            bytes.push(b'\n');
+            olo_kit::store::write(path, &bytes).map_err(|e| NotDone::Unwritten(format!("{}: {e}", path.display())))?;
+            tracing::info!(file = %path.display(), on, "coding agents' hook for tab groups");
+            Ok(())
+        })();
+        if let Err(e) = set {
+            failed.push(e);
         }
-        let mut bytes = serde_json::to_vec_pretty(&v).map_err(|e| e.to_string())?;
-        bytes.push(b'\n');
-        olo_kit::store::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-        tracing::info!(file = %path.display(), on, "coding agents' hook for tab groups");
     }
-    Ok(())
+    if failed.is_empty() { Ok(()) } else { Err(failed) }
 }
 
 /// Who asks about a tab (the title tool's caller, a hook): what says
@@ -397,7 +512,7 @@ pub fn run() -> std::process::ExitCode {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn tab(shell: i32, group: Option<&str>, cwd: &str, agent: Option<&str>) -> TabInfo {
@@ -494,25 +609,108 @@ mod tests {
         assert_eq!(parent(std::process::id() as i32), Some(unsafe { libc::getppid() }));
     }
 
+    /// A folder of its own under /var/tmp (never /tmp, which is memory),
+    /// taken away when the test ends, however it ends.
+    pub(crate) struct Scratch(pub PathBuf);
+    impl Scratch {
+        pub(crate) fn new(name: &str) -> Scratch {
+            let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+            let dir = PathBuf::from(format!("/var/tmp/olo-terminal-{name}-{}-{nanos}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            Scratch(dir)
+        }
+    }
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// An agent's settings file that can't be read, or whose `hooks` is of
+    /// another kind, is left as it is, on and off, and said by where its
+    /// fault is, never by what it holds; the other agent's file is still
+    /// given its hook. Until 2026-12-09 one that couldn't be read was
+    /// written over while putting the hook in, and a `hooks` or root of
+    /// another kind replaced (found-8).
+    #[test]
+    fn leaves_settings_it_cant_read_as_they_are() {
+        let scratch = Scratch::new("hooks-unread");
+        let exe = Path::new("/x/olo-terminal");
+        let secret = "sk-dana-made-up-0000";
+        let cases: [(&str, Vec<u8>, &str); 7] = [
+            ("not-text", [format!("{{\"env\": {{\"KEY\": \"{secret}").as_bytes(), b"\xff\"}}"].concat(), "isn’t text (line 1, column 38)."),
+            ("cut", format!("{{\"env\": {{\"KEY\": \"{secret}\"").into_bytes(), "is cut off (line 1, column 38)."),
+            ("not-json", format!("{{\"model\": \"opus\",\n  {secret} }}").into_bytes(), "isn’t JSON (line 2, column 3)."),
+            ("not-an-object", format!("[\"{secret}\"]").into_bytes(), "doesn’t hold a JSON object."),
+            ("hooks", format!("{{\"hooks\": \"{secret}\"}}").into_bytes(), "“hooks” isn’t the kind of value it should be."),
+            ("event", format!("{{\"hooks\": {{\"UserPromptSubmit\": \"{secret}\"}}}}").into_bytes(), "“hooks.UserPromptSubmit” isn’t the kind of value it should be."),
+            ("folder", Vec::new(), "is a folder."),
+        ];
+        let fine = scratch.0.join("codex-hooks.json");
+        for (name, bytes, why) in &cases {
+            let file = scratch.0.join(name).join("settings.json");
+            if *name == "folder" {
+                std::fs::create_dir_all(&file).unwrap();
+            } else {
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::fs::write(&file, bytes).unwrap();
+            }
+            for on in [true, false] {
+                let Err(failed) = set_hooks_in(&[file.clone(), fine.clone()], on, exe) else { panic!("{name}: taken as fine") };
+                let [NotDone::Left(left)] = &failed[..] else { panic!("{name}: {failed:?}") };
+                assert_eq!(left.path, file, "{name}");
+                let said = left.said();
+                assert!(said.ends_with(why) && said.contains(name), "{name}: {said}");
+                assert!(!said.contains("sk-dana"), "{name}: what the file holds is never said: {said}");
+                if *name == "folder" {
+                    assert!(file.is_dir());
+                } else {
+                    assert_eq!(&std::fs::read(&file).unwrap(), bytes, "{name}, on {on}: left as it is");
+                }
+                // (The other agent's file: given the hook, and it taken out again.)
+                assert_eq!(std::fs::read_to_string(&fine).is_ok_and(|t| t.contains(FLAG)), on, "{name}");
+            }
+        }
+        // One the account may not read (a mode of 000): the same.
+        // SAFETY: `geteuid` has no preconditions.
+        if unsafe { libc::geteuid() } != 0 {
+            use std::os::unix::fs::PermissionsExt;
+            let denied = scratch.0.join("denied.json");
+            std::fs::write(&denied, b"{\"model\": \"opus\"}").unwrap();
+            std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000)).unwrap();
+            let failed = set_hooks_in(std::slice::from_ref(&denied), true, exe).unwrap_err();
+            std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o600)).unwrap();
+            assert!(failed[0].to_string().ends_with("denied.json can’t be read: permission denied."), "{}", failed[0]);
+            assert_eq!(std::fs::read(&denied).unwrap(), b"{\"model\": \"opus\"}");
+        }
+        // None there: given one when putting in, none made when taking out.
+        let none = scratch.0.join("none/settings.json");
+        std::fs::create_dir_all(none.parent().unwrap()).unwrap();
+        set_hooks_in(std::slice::from_ref(&none), false, exe).unwrap();
+        assert!(!none.exists());
+        set_hooks_in(std::slice::from_ref(&none), true, exe).unwrap();
+        assert!(std::fs::read_to_string(&none).unwrap().contains("/x/olo-terminal --agent-context"));
+    }
+
     #[test]
     fn puts_its_hook_in_and_takes_it_out() {
         let mut v: Value = serde_json::from_str(r#"{"model":"opus","hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"their-hook"}]}]},"env":{"A":"1"}}"#).unwrap();
         let original = v.clone();
-        assert!(set_hook(&mut v, "/x/olo-terminal --agent-context", true));
+        assert!(set_hook(&mut v, "/x/olo-terminal --agent-context", true).unwrap());
         assert_eq!(v["hooks"]["SessionStart"].as_array().unwrap().len(), 2);
         assert_eq!(v["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"], "/x/olo-terminal --agent-context");
         // Again: no change (one of ours each, not two).
-        assert!(!set_hook(&mut v, "/x/olo-terminal --agent-context", true));
+        assert!(!set_hook(&mut v, "/x/olo-terminal --agent-context", true).unwrap());
         // Moved: the new path in place of the old.
-        assert!(set_hook(&mut v, "/y/olo-terminal --agent-context", true));
+        assert!(set_hook(&mut v, "/y/olo-terminal --agent-context", true).unwrap());
         assert_eq!(v["hooks"]["SessionStart"].as_array().unwrap().len(), 2);
         // Off: as it was, keys in their order.
-        assert!(set_hook(&mut v, "/y/olo-terminal --agent-context", false));
+        assert!(set_hook(&mut v, "/y/olo-terminal --agent-context", false).unwrap());
         assert_eq!(serde_json::to_string(&v).unwrap(), serde_json::to_string(&original).unwrap());
         // A file of only ours: empty again.
         let mut w = json!({});
-        set_hook(&mut w, "/x/olo-terminal --agent-context", true);
-        set_hook(&mut w, "/x/olo-terminal --agent-context", false);
+        set_hook(&mut w, "/x/olo-terminal --agent-context", true).unwrap();
+        set_hook(&mut w, "/x/olo-terminal --agent-context", false).unwrap();
         assert_eq!(w, json!({}));
     }
 }

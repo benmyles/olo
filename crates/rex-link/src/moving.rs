@@ -748,6 +748,15 @@ fn line_key(line: &str) -> Option<(String, String)> {
 /// reach the account where it is now. What was added is kept in the
 /// move's folder (`take-keys` takes it out again).
 fn add_keys(args: &[String]) -> i32 {
+    add_keys_in(&home(), args)
+}
+
+/// [`add_keys`] for the account whose home is `home`. An `authorized_keys`
+/// there that can't be read (a permission, the disk, not text) is never
+/// taken as none: nothing is added and it is left as it is (until
+/// 2026-12-09 it was written again with the added lines alone, every key
+/// it held lost; found-8).
+fn add_keys_in(home: &Path, args: &[String]) -> i32 {
     let [id, text] = args else {
         eprintln!("{USAGE}");
         return 2;
@@ -756,8 +765,16 @@ fn add_keys(args: &[String]) -> i32 {
         eprintln!("olo-rex-link move add-keys: a move's id and a hex-coded authorized_keys");
         return 2;
     };
-    let (file, dir) = authorized();
-    let mine = std::fs::read_to_string(&file).unwrap_or_default();
+    let dir = home.join(".ssh");
+    let file = dir.join("authorized_keys");
+    let mine = match std::fs::read_to_string(&file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => {
+            eprintln!("olo-rex-link move add-keys: {}: {e}: nothing added", file.display());
+            return 1;
+        }
+    };
     let have: HashSet<(String, String)> = mine.lines().filter_map(line_key).collect();
     let mut seen = have.clone();
     let added: Vec<&str> = theirs.lines().filter(|l| !l.split_whitespace().last().is_some_and(|c| c.starts_with("olo-move-"))).filter(|l| line_key(l).is_some_and(|k| seen.insert(k))).collect();
@@ -765,10 +782,15 @@ fn add_keys(args: &[String]) -> i32 {
         if added.is_empty() {
             return Ok(());
         }
-        let moves = home().join(MOVES).join(id);
+        let moves = home.join(MOVES).join(id);
+        // (What was added before kept as it is too: `take-keys` takes out
+        // what it lists, so a list taken as none would leave those keys.)
+        let before = match std::fs::read_to_string(moves.join("added-keys")) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+            read => read.map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", moves.join("added-keys").display())))?,
+        };
         std::fs::create_dir_all(&moves)?;
         std::fs::set_permissions(&moves, std::fs::Permissions::from_mode(0o700))?;
-        let before: String = std::fs::read_to_string(moves.join("added-keys")).unwrap_or_default();
         write_whole(&moves.join("added-keys"), format!("{before}{}", added.iter().map(|l| format!("{l}\n")).collect::<String>()).as_bytes(), 0o600)?;
         if !dir.exists() {
             std::fs::create_dir_all(&dir)?;
@@ -2753,6 +2775,80 @@ fn look(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `add-keys` lets in what the source's `authorized_keys` has and the
+    /// destination's hasn't, and never takes an `authorized_keys` (or the
+    /// move's list of what it added) that can't be read as none: until
+    /// 2026-12-09 one that wasn't text was written again with the added
+    /// lines alone, every key it held gone (found-8).
+    #[test]
+    fn add_keys_never_takes_keys_it_cant_read_as_none() {
+        struct Gone(PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+        let top = PathBuf::from(format!("/var/tmp/olo-move-add-keys-{}-{nanos}", std::process::id()));
+        let _gone = Gone(top.clone());
+        let theirs = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDanasLaptop dana@laptop\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISamsDesk sam@desk\n";
+        let hex: String = theirs.bytes().map(|b| format!("{b:02x}")).collect();
+        let args = ["m1".to_owned(), hex];
+        let home = |name: &str, keys: Option<&[u8]>| {
+            let home = top.join(name);
+            std::fs::create_dir_all(home.join(".ssh")).unwrap();
+            if let Some(keys) = keys {
+                std::fs::write(home.join(".ssh/authorized_keys"), keys).unwrap();
+            }
+            home
+        };
+
+        // None there: both let in, and listed as added.
+        let fresh = home("fresh", None);
+        assert_eq!(add_keys_in(&fresh, &args), 0);
+        assert_eq!(std::fs::read_to_string(fresh.join(".ssh/authorized_keys")).unwrap(), theirs);
+        assert_eq!(std::fs::read_to_string(fresh.join(MOVES).join("m1/added-keys")).unwrap(), theirs);
+
+        // One it has already: the other alone let in, its own lines kept whole.
+        let kim = b"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDanasLaptop dana@laptop\n# kim's\nssh-rsa AAAAB3NzaC1yc2EKimsKey kim@work\n";
+        let some = home("some", Some(kim));
+        assert_eq!(add_keys_in(&some, &args), 0);
+        assert_eq!(
+            std::fs::read_to_string(some.join(".ssh/authorized_keys")).unwrap(),
+            format!("{}ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISamsDesk sam@desk\n", String::from_utf8_lossy(kim))
+        );
+
+        // Not text, or a folder where it should be: refused, nothing written.
+        let mut not_text = kim.to_vec();
+        not_text.extend_from_slice(b"ssh-ed25519 \xff\xfe\n");
+        let unread = home("not-text", Some(&not_text));
+        assert_eq!(add_keys_in(&unread, &args), 1);
+        assert_eq!(std::fs::read(unread.join(".ssh/authorized_keys")).unwrap(), not_text, "an authorized_keys that isn't text is left as it is");
+        assert!(!unread.join(MOVES).exists(), "and nothing is listed as added");
+        // (One the account may not read, a mode of 000: the same.)
+        // SAFETY: `geteuid` has no preconditions.
+        if unsafe { libc::geteuid() } != 0 {
+            let denied = home("denied", Some(kim));
+            let keys = denied.join(".ssh/authorized_keys");
+            std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o000)).unwrap();
+            assert_eq!(add_keys_in(&denied, &args), 1);
+            std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o600)).unwrap();
+            assert_eq!(std::fs::read(&keys).unwrap(), kim, "an authorized_keys it may not read is left as it is");
+        }
+        let folder = home("folder", None);
+        std::fs::create_dir_all(folder.join(".ssh/authorized_keys")).unwrap();
+        assert_eq!(add_keys_in(&folder, &args), 1);
+        assert!(folder.join(".ssh/authorized_keys").is_dir() && !folder.join(MOVES).exists());
+
+        // The move's own list unreadable: nothing let in, the list as it was.
+        let listed = home("listed", Some(kim));
+        std::fs::create_dir_all(listed.join(MOVES).join("m1")).unwrap();
+        std::fs::write(listed.join(MOVES).join("m1/added-keys"), b"\xff\n").unwrap();
+        assert_eq!(add_keys_in(&listed, &args), 1);
+        assert_eq!(std::fs::read(listed.join(".ssh/authorized_keys")).unwrap(), kim);
+        assert_eq!(std::fs::read(listed.join(MOVES).join("m1/added-keys")).unwrap(), b"\xff\n");
+    }
 
     /// The move's line in `authorized_keys`: in once however often it is
     /// allowed, the others' lines kept whole (a last one without its end

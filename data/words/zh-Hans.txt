@@ -3028,6 +3028,9 @@ Codex 自己的审查决定其命令；自动批准只回应 Codex 自己显示�
 Coding Agents
 编程智能体
 
+Coding agents’ settings left as they are
+编程智能体的设置保持原样
+
 Collapse
 折叠
 
@@ -6303,6 +6306,9 @@ In {}, on a new branch, {}.
 
 In {}, on its branch, {}.
 位于 {}，使用现有分支 {}。
+
+In {}, “{}” isn’t the kind of value it should be.
+在 {} 中，“{}”的值类型不正确。
 
 In:
 位置：
@@ -13795,6 +13801,9 @@ Terminal 偏好设置…
 Terminal Unlocked
 终端已解锁
 
+Terminal leaves a settings file it can’t read as it is: what’s turned on for coding agents in Preferences ▸ Terminal isn’t in it until it’s mended or moved aside, and the setting turned off and on again.
+Terminal 不会改动无法读取的设置文件：在“偏好设置 ▸ Terminal”中为编程智能体开启的内容不会写入其中，直到修好该文件或将其移开，并将该设置关闭后重新开启。
+
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal 会显示各标签页对应的 GitHub 拉取请求及其检查结果。
 
@@ -18718,6 +18727,12 @@ other: {n} 个已在那里。
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
 {} 在那里可以免密码使用 sudo，因此 Olo Rex Client 以 {}@{} 身份登录，并用 sudo 运行这些步骤。sudo 可用之前不会做任何更改。
 
+{} can’t be read.
+无法读取 {}。
+
+{} can’t be read: permission denied.
+无法读取 {}：权限被拒绝。
+
 {} can’t be set up from here
 无法从这里设置 {}
 
@@ -18819,6 +18834,9 @@ other: {n} 个已在那里。
 
 {} different commands, of {} run
 共运行 {1} 次，涉及 {0} 条不同的命令
+
+{} doesn’t hold a JSON object.
+{} 不包含 JSON 对象。
 
 {} dpi as it comes
 默认 {} dpi
@@ -18934,6 +18952,9 @@ other: {n} 个已在那里。
 {} is a command: it takes no messages
 {} 是命令：不接收消息
 
+{} is a folder.
+{} 是一个文件夹。
+
 {} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
 {} 是指向 {} 的链接：设置不会通过 olo-agent-armada 主目录中的链接创建任何东西。请以 olo-agent-armada 身份移除该链接，然后点击“重试”。
 
@@ -18963,6 +18984,9 @@ other: {n} 个已在那里。
 
 {} is connected but plays no sound: {}.
 {} 已连接但不播放声音：{}。
+
+{} is cut off (line {}, column {}).
+{} 不完整（第 {} 行，第 {} 列）。
 
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} 已与 Olo 断开连接。专属应用仍在其 Google Cloud 项目中，可供重新连接。
@@ -19072,6 +19096,12 @@ other: {n} 个已在那里。
 {} isn't there (a disk not plugged in?)
 找不到 {}（磁盘是否未连接？）
 
+{} isn’t JSON (line {}, column {}).
+{} 不是 JSON（第 {} 行，第 {} 列）。
+
+{} isn’t TOML (line {}, column {}).
+{} 不是 TOML（第 {} 行，第 {} 列）。
+
 {} isn’t an agent of this project: this goes to its lead, {}.
 {} 不是此项目的代理：这条消息会发给它的主导代理 {}。
 
@@ -19098,6 +19128,9 @@ other: {n} 个已在那里。
 
 {} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
 {} 未登录，而 {} 正在使用它：请选择列表下方的“登录…”。
+
+{} isn’t text (line {}, column {}).
+{} 不是文本（第 {} 行，第 {} 列）。
 
 {} items in it, {} unpacked
 包含 {} 项，解压后为 {}
