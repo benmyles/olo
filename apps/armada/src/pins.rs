@@ -1925,6 +1925,61 @@ mod tests {
         window.close();
     }
 
+    /// The layout lint's own Standup pin (tools/dev/armada-lint's seed, word for word: a
+    /// field, then a check box and two buttons in one row, the second the default) is clean
+    /// at its narrowest in every look and at every scale: as its agent is shown it, in the
+    /// narrowest column (two at their least, which the tab draws the same), and in the tab
+    /// of a window at its least width, where the row's last button, the default, lines up
+    /// by its ring with the field over it, the ring's edge on the field's (`DEFAULT_RING`'s
+    /// rule, everywhere), at 1×, 1.5× and 2×. (Fault: the default button keeps its ring's
+    /// room as its margins, which the button's holder, sized by what it holds, didn't count,
+    /// so Send Note's face stood 3 points past the field and the pin's box, its ring 6:
+    /// found in the agent's picture by the tiled lint, and as much in the tab: the lead's
+    /// A3, 2026-12-09.)
+    #[test]
+    fn ui_lint_the_seeds_standup_is_clean_at_its_narrowest() {
+        let mut lint = olo_kit::lint::Lint::new();
+        let view: Value = serde_json::from_str(r#"{"type":"column","children":[{"type":"row","children":[{"type":"stat","label":"Done","value":"{{done}}"},{"type":"stat","label":"In progress","value":"{{doing}}"},{"type":"stat","label":"Blocked","value":"{{blocked}}"}]},{"type":"progress","label":"Billing endpoints","value":"{{done}}","max":"{{total}}"},{"type":"heading","text":"Today"},{"type":"list","items":"{{today}}"},{"type":"divider"},{"type":"field","id":"note","label":"Note for b-api","placeholder":"Anything it should know…"},{"type":"row","align":"end","children":[{"type":"checkbox","id":"urgent","label":"Urgent"},{"type":"button","label":"Ask for an Update","action":"update"},{"type":"button","label":"Send Note","action":"note","default":true}]}]}"#).unwrap();
+        let data: Value = serde_json::from_str(r#"{"done":14,"doing":3,"blocked":1,"total":22,"today":[{"text":"Subscriptions: upgrade and downgrade","mark":"doing"},{"text":"EU cards: waiting on the Stripe or Adyen decision","mark":"blocked"},{"text":"Tax lines on invoices","mark":"todo"}]}"#).unwrap();
+        let standup = pin("standup", "Standup: b-api", false, view, data, 1);
+        let drawn = standup.clone();
+        let column = crate::pin_draw::NARROWEST_COLUMN;
+        let options = WindowOptions::new("Drawn", column + 2.0 * m::WINDOW_INSET, 400.0).fits_content();
+        olo_kit::lint::assert_clean(
+            "the Standup pin drawn for its agent at its narrowest",
+            &lint.window(&options, move |_| crate::pin_draw::PinDrawing::fresh(drawn.clone(), column, Vec::new(), None, Default::default())),
+        );
+        let (shown, also) = (vec![standup.clone()], vec![standup]);
+        let options = WindowOptions::new("Olo Agent Armada", crate::MIN_WIDTH, 760.0);
+        let found: Vec<_> = lint
+            .window(&options, move |cx| on_pins(shown.clone(), None, cx))
+            .into_iter()
+            .filter(|f| f.kind != "fit" || !(f.text.contains("above its bottom") || f.text.contains("empty at the bottom")))
+            .collect();
+        olo_kit::lint::assert_clean("the Standup pin in the tab of a window at its least width", &found);
+        let window = olo_kit::open_window(options, move |cx| on_pins(also.clone(), None, cx));
+        for scale in [1.0f32, 1.5, 2.0] {
+            let until = std::time::Instant::now() + WAIT;
+            while !ask(&window, move |_, cx| {
+                cx.set_headless_scale(scale);
+                cx.scale_factor() == scale
+            }) {
+                assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let nodes = until_nodes(&window, "the Standup pin's row", |nodes| !named(nodes, "Button", "Send Note").is_empty());
+            let send = named(&nodes, "Button", "Send Note")[0];
+            let field = nodes.iter().find(|n| n.role == "TextInput").expect("the note field");
+            let pinned = named(&nodes, "Group", "Standup: b-api")[0];
+            // (The field a person sees is its well, `TEXT_INSET` past its words' node each side.)
+            let well = field.x + field.width + m::TEXT_INSET;
+            let ring = send.x + send.width + olo_kit::widgets::DEFAULT_RING;
+            assert!((ring - well).abs() <= 0.5, "{scale}×: Send Note's ring ends at {ring}, the field over it at {well}");
+            assert!(inside(send, pinned), "{scale}×: Send Note out of its pin: {send:?} in {pinned:?}");
+        }
+        window.close();
+    }
+
     /// A pin across the whole tab is as wide as the columns under it, together, edge to
     /// edge: in one column (the tabs folded into their pop-up, and not), in two and in three.
     /// (Fault: with the tabs folded, the columns were laid out for a panel's insets the page

@@ -4023,9 +4023,10 @@ impl ArmadaEngine {
                 // (The pin given to another owner, its source taken off: said in the answer,
                 // whichever is asked.)
                 let taken_off = source_off.map(|(from, to)| format!("its source, {from}'s command, was taken off: a source is its pin's owner's command, and {to} sets one of its own (oa pin source {tree_id} {name} --every SECONDS -- COMMAND…)"));
-                // (Asked, what it looks like to the person: waited for after it is saved
-                // and told, so nothing waits on it.)
-                if look {
+                // (Asked by its agent, what it looks like to the person: waited for after it
+                // is saved and told, so nothing waits on it. A person's own set is drawn for
+                // nobody: they see it in the app, and `oa pin look --out` draws it for them.)
+                if look && asking.is_some() {
                     // (Saved: the look's wait holds no project's pin writes.)
                     drop(_writing);
                     let mut looked = self.pin_look(&pin, asking.as_ref(), false, pin_draw::Asked::Set);
@@ -4151,7 +4152,8 @@ impl ArmadaEngine {
                 self.pin_changed(&tree_id, &name, &pin.title, self.actor_of(caller, asking.as_ref()));
                 let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
                 self.pins_pushed(&tree_id, &pins);
-                if look {
+                // (As a set's: its agent's, never a person's.)
+                if look && asking.is_some() {
                     // (Saved: the look's wait holds no project's pin writes.)
                     drop(_writing);
                     return Ok(ResponseData::PinLooked(self.pin_look(&pin, asking.as_ref(), false, pin_draw::Asked::Set)));
@@ -9264,7 +9266,10 @@ for i in range(0, len(args), 2):
     /// see it, asking nothing of the person's app; `oa pin look` still draws it (bound by the
     /// second alone), and a minute on, a set draws again. (Fault: a pin set every second on a
     /// timer had the person's app draw, encode and send two pictures a second for as long as
-    /// it ran: the lead's ruling on A, 2026-12-09.)
+    /// it ran: the lead's ruling on A, 2026-12-09.) A person's own set, asking to look as
+    /// `oa` does, is drawn for nobody: its pins are answered at once and their app is asked
+    /// nothing. (Fault: a person's `oa pin set` had their own app draw the pin at two widths
+    /// for an `oa` that threw the picture away, "not kept": the lead's A3, 2026-12-09.)
     #[test]
     fn a_pins_set_draws_it_six_times_a_minute_at_most() {
         use base64::Engine as _;
@@ -9274,6 +9279,23 @@ for i in range(0, len(args), 2):
         let sam = UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         let mut app = Present::open_with(&eng, &sam, None, None, vec![olo_armada_proto::presence::DRAWS_PIN.into()]);
         app.says(at("website", PlaceTab::Pins, None));
+        // (The person's own set, first: drawn, it would be the first ask the app has below.)
+        let persons = eng.handle(RpcEnvelope {
+            id: 59,
+            caller: CallerContext { user: Some(sam.clone()), ..CallerContext::operator() },
+            request: Request::PinSet {
+                tree_id: "website".into(),
+                name: "standup".into(),
+                title: Some("Standup".into()),
+                view: Some(serde_json::json!({ "type": "text", "text": "{{n}}" })),
+                data: Some(serde_json::json!({ "n": "the person's" })),
+                owner: Some("b-1".into()),
+                wide: None,
+                pictures: None,
+                look: true,
+            },
+        });
+        assert!(persons.ok && matches!(persons.data, Some(ResponseData::Pins(_))), "a person's set: {:?} {:?}", persons.data, persons.error);
         eng.hold_clock();
         let png = {
             let mut out = std::io::Cursor::new(Vec::new());
@@ -9284,13 +9306,20 @@ for i in range(0, len(args), 2):
         let view = serde_json::json!({ "type": "text", "text": "{{n}}" });
         // (Asked by `ask` on its own thread, the app's ask answered with a picture: its look.)
         let mut drawn = |ask: Request| {
+            let wants = match &ask {
+                Request::PinSet { data, .. } => data.clone(),
+                _ => None,
+            };
             let asking = {
                 let (eng, caller) = (eng.clone(), agent_caller(&eng, "website", "b-1"));
                 std::thread::spawn(move || eng.handle(RpcEnvelope { id: 60, caller, request: ask }))
             };
             let draw = loop {
                 match next_push(&mut app.reader) {
-                    Some(ServerPush::PinDraw { ask, .. }) => break ask,
+                    Some(ServerPush::PinDraw { ask, pin }) => {
+                        assert!(wants.as_ref().is_none_or(|d| *d == pin.data), "the app was asked to draw {:?}, not the set it waits on", pin.data);
+                        break ask;
+                    }
                     Some(_) => {}
                     None => panic!("the app was never asked to draw the pin"),
                 }

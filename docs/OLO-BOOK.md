@@ -825,7 +825,10 @@ other that nothing shows: its view is built fresh in it (nothing of
 another window's state comes with it), a view still waiting for a
 picture holds it with `cx.hold_offscreen(true)`, and whatever goes
 wrong is an `Err` in words within three seconds. Headless, it is laid
-out and reviewed, not drawn.
+out and reviewed, not drawn. Nobody sees it, so it is no window of the
+app's to whoever asks about them (`ask_windows`: an agent's tree, the
+app's review, the windows kept over an upgrade); what is done to every
+window (`all_windows`: a look changed) is done to it too.
 
 ## The kit (olo-kit)
 

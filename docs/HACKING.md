@@ -6988,7 +6988,10 @@ guard whose `Drop` kills and waits for the child (`title_service.rs`'s
 
 **An item's run is `tools/dev/test-changed [BASE]`**: it maps what changed
 (the working tree, and the commits since BASE, default HEAD) to its
-packages and modules, runs those packages' fast tests, and the live tests
+packages and modules (a vendored crate's change, out of the workspace,
+to the workspace's packages that use it: `cargo test -p taffy` is
+refused, and vendor/README.md puts each patch's test in olo-interface),
+runs those packages' fast tests, and the live tests
 of the modules that changed, saying what it ran and why: **each in one
 run for all the packages** (`jato test --no-fail-fast -p A -p B …`),
 never a run a package (each builds with its own features, so what they
@@ -7821,6 +7824,18 @@ platform lays out and says "it was laid out, not drawn"), a GPU that
 refused it or was lost, a frame not read back in time. What it costs:
 one frame's drawing on the display thread, between the windows' own,
 and the copy and encoding on its thread; nothing at rest.
+
+It is no window of the app's to whoever asks about them: `ask_windows`
+leaves it out (`window::each(looper, true, …)`), so the app's tree, its
+review (`{"review":true}`), the windows it keeps over an upgrade and an
+agent's focus or press never meet it; what its own review finds goes
+to whoever asked for the drawing. What is done to every window
+(`all_windows`: a look changed, a picture or icon come) is done to it
+too, so it is drawn as it says. (Reviewed as a window, Agent Armada's
+pin drawn for its agent was found at fault, with no title, under each
+tab the layout lint walked; and each review commits every window it
+reviews, so with the lint asking every 60 ms the drawing settled only
+between two reviews, or at its deadline: the lead's A3, 2026-12-09.)
 
 ### Layout review (`olo_kit::review`)
 
@@ -42818,7 +42833,7 @@ in it is a fixture, a demo or a painted stand-in):
   off below 1, its folding below 2.
   *A pin as its agent sees it* (`DaemonStatus::pins` 2;
   `olo_armada_proto::pin_view`, the daemon's `pin_draw.rs`, the app's
-  `pin_draw.rs`). `oa pin set` and `oa pin data` answer
+  `pin_draw.rs`). An agent's `oa pin set` and `oa pin data` answer
   `ResponseData::PinLooked`: what of the pin the caps every app keeps
   leave out, in words (`pin_view::cut_by_caps`: a list's items past
   60, a text past 4,000 characters or a label past 200, what doesn't
@@ -42833,7 +42848,10 @@ in it is a fixture, a demo or a painted stand-in):
   go, and the look a `set` or `data` brings drawn at most 6 times a
   minute a pin (past it, the words alone and "oa pin look draws it
   again": a pin set on a timer passes `--no-look`); `set` and `data`
-  wait 2 s at most, `oa pin look` 5 s. Every bound is on the engine's
+  wait 2 s at most, `oa pin look` 5 s. A person's own `set` and `data`
+  answer the pins and ask no app to draw: their `oa` threw the picture
+  away ("not kept"), and their own app drew it for nothing (the lead's
+  A3, 2026-12-09); `oa pin look --out FILE` draws it for them. Every bound is on the engine's
   clock (`clock_at`), which a test holds and turns. The app
   draws it in a window nothing shows (`olo_kit::offscreen`) at the
   narrowest a column is (290 points, a box of 262 within) and at the

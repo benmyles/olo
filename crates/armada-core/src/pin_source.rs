@@ -1303,10 +1303,11 @@ mod tests {
         assert!(!ended(b));
 
         let ana = person("ana");
-        // (As `oa pin set` asks it: with its look, whose answer says it too.)
+        // (As `oa pin set` asks it: with its look, which a person's own set doesn't draw; the
+        // pins it answers say it, on the pin given.)
         let given = ask(&eng, &ana, Request::PinSet { tree_id: "site".into(), name: "c".into(), title: None, view: None, data: None, owner: Some("b-2".into()), wide: None, pictures: None, look: true });
-        let Some(ResponseData::PinLooked(looked)) = given.data else { panic!("{:?}", given.error) };
-        let said = looked.source_taken_off.unwrap_or_default();
+        let Some(ResponseData::Pins(pins)) = given.data else { panic!("{:?}", given.error) };
+        let said = pins.iter().find(|p| p.name == "c").and_then(|p| p.source_state.as_ref()).and_then(|s| s.taken_off.clone()).unwrap_or_default();
         assert!(said.contains("b-1's command") && said.contains("b-2 sets one"), "{said:?}");
         until("c's run ended as it was given away", || ended(c).then_some(()));
         let pin = kept(&eng, "c");

@@ -1156,6 +1156,30 @@ colour comes back lighter (a panel's (219, 227, 238) as (238, 242, 247), dark in
 and of a `tsession shot` are set side by side; `a_colour_drawn_offscreen_comes_back_as_it_was_given`
 (a live test: a Vulkan device, lavapipe will do) holds it.
 
+### The Armada lint's seed races the app; a lint finding in a window with no title (2026-12-09, ARMADA-HOST-3)
+
+`tools/dev/armada-lint`'s b-api sets the Standup pin's data three times as an agent, each with
+its look, right after the person's sets. On a quiet machine they land about a third of a second
+before the app's first review (1.82 s against 2.18 s), when no app that draws pins is connected
+(the seed's made-up people are present, and draw nothing: "older than drawing pins"); under the
+load of a whole tiled run (four entries at once) they land while the lint reviews, and the app
+draws the pin for b-api, three asks at two widths each, back to back through the entry. Each
+review commits every window it walks, so before A3 a drawing settled only between two reviews
+and was reviewed as a window of the app's: findings in a window with no title, in 2 of 4 of the
+lead's full runs and 0 of 5 of an entry alone. To see such a race, delay the side you suspect in
+the seed (a `sleep` at the top of b-api's script) until it lands where it hurts, and log both
+ends with the wall clock; a finding seen only under load is a race until shown otherwise.
+
+### `ask_windows` answers nothing in `cargo test` (2026-12-09, ARMADA-HOST-3)
+
+`olo_interface::ask_windows` and `all_windows` find a program's windows through the state
+`olo_interface::run` sets, once; a test process runs no program, so they answer an empty list
+however many windows a test opened, before a change as after it (A3's first test of the
+review, `{"review":true}` with a drawing alive, passed nothing and failed nothing). A test of
+them starts olo-interface's headless program first (`clock_tests::program()`, shared by
+`offscreen_tests`), and looks only at its own windows by their ids: every test's windows share
+that program.
+
 ### An fsync on a path someone waits on: seconds, on this host (2026-12-09, ARMADA-HOST-3)
 
 This host's disk is shared with every builder's builds, and one `fdatasync` of a 95 KB file

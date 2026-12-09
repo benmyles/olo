@@ -148,21 +148,23 @@ pub fn quit() {
     shared.main.quit();
 }
 
-/// Has `f` run on every window the program has, each on its looper.
-/// From any thread.
+/// Has `f` run on every window the program has, each on its looper, one
+/// being drawn offscreen too (a look changed, a picture come: it is drawn
+/// as it says). From any thread.
 pub fn all_windows(f: impl Fn(&mut WindowCx) + Send + Sync + 'static) {
     let Some(shared) = shared() else { return };
     let f = std::sync::Arc::new(f);
     for looper in shared.loopers.lock().unwrap_or_else(|e| e.into_inner()).iter() {
         let f = f.clone();
-        looper.post(move |looper| crate::window::each(looper, |cx| f(cx)));
+        looper.post(move |looper| crate::window::each(looper, false, |cx| f(cx)));
     }
 }
 
 /// Asks every window the program has for something, each on its
 /// looper, and waits for them all (those that answer within `wait`:
-/// a window whose looper is busy is left out). For a worker or a
-/// service's thread, never a looper: it blocks.
+/// a window whose looper is busy is left out). A view being drawn
+/// offscreen is no window of the program's here: nobody sees it.
+/// For a worker or a service's thread, never a looper: it blocks.
 pub fn ask_windows<T: Send + 'static>(wait: std::time::Duration, f: impl Fn(&mut WindowCx) -> Option<T> + Send + Sync + 'static) -> Vec<T> {
     let Some(shared) = shared() else { return Vec::new() };
     debug_assert!(!Looper::on_looper_thread(), "a looper must not wait on the others");
@@ -174,7 +176,7 @@ pub fn ask_windows<T: Send + 'static>(wait: std::time::Duration, f: impl Fn(&mut
         let (f, tx) = (f.clone(), tx.clone());
         if looper.post(move |looper| {
             let mut found = Vec::new();
-            crate::window::each(looper, |cx| found.extend(f(cx)));
+            crate::window::each(looper, true, |cx| found.extend(f(cx)));
             let _ = tx.send(Some(found));
         }) {
             asked += 1;

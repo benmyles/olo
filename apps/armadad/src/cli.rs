@@ -239,12 +239,13 @@ AGENT PINS (small windows of an agent's own making, pinned in the app; the skill
        [--no-look]                               Answer the pins, not the picture (below)
   oa pin data TREE NAME JSON|FILE|- [--merge]    Set what a pin shows (--merge: only the keys given)
        [--no-look]
-                                                 Each answers what the pin looks like, as the
-                                                 person's app draws it: a picture (a PNG in your
-                                                 folder of pins' pictures: read it) and in words
-                                                 what was cut, waited for 2 s at most; no app
+                                                 Each, an agent's, answers what the pin looks like,
+                                                 as the person's app draws it: a picture (a PNG in
+                                                 your folder of pins' pictures: read it) and in
+                                                 words what was cut, waited for 2 s at most; no app
                                                  connected, the words alone. Drawn 6 times a minute
-                                                 a pin at most: on a timer, pass --no-look
+                                                 a pin at most: on a timer, pass --no-look. (A
+                                                 person's own answers the pins: oa pin look draws)
   oa pin look TREE NAME [--out FILE]             Look again (5 s at most); --out: the PNG written there
   oa pin collapse TREE NAME…|--all               Fold pins to their titles (yours; the lead's: any)
   oa pin expand TREE NAME…|--all                 Open them again (the last to choose wins: the person

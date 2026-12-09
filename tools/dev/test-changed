@@ -6,7 +6,9 @@ changed modules' live ones.
 
 What changed is `git diff --name-only BASE` — the working tree, and the
 commits since BASE. Each path is mapped to its package (the nearest
-Cargo.toml's name) and to the live tests marked in it:
+Cargo.toml's name; a vendored crate's, out of the workspace, which `cargo
+test -p` refuses, to the workspace's packages that use it, where
+vendor/README.md puts each patch's test) and to the live tests marked in it:
 
     #[ignore = "live: AREA …"]
 
@@ -72,6 +74,20 @@ def package_of(path: Path) -> str | None:
             return name.group(1) if name else None
     return None
 
+def users_of(crate: str) -> list[str]:
+    """The workspace's packages that name `crate` as a dependency of their own: a vendored
+    crate (vendor/, out of the workspace: `cargo test -p` refuses it) is tested through
+    them, where vendor/README.md says each patch's test is."""
+    dep = re.compile(rf'^\s*{re.escape(crate)}\s*[.=]', re.M)
+    users = set()
+    for top in ("crates", "apps", "smithay"):
+        for manifest in (repo / top).glob("*/Cargo.toml"):
+            text = manifest.read_text(errors="replace")
+            name = re.search(r'^name\s*=\s*"([^"]+)"', text, re.M)
+            if name and dep.search(text):
+                users.add(name.group(1))
+    return sorted(users)
+
 live_marker = re.compile(r'#\[ignore\s*=\s*"live: ([^"]*)"\]\s*(?:\n\s*#\[[^\]]*\]\s*)*\n\s*(?:pub )?(?:async )?fn (\w+)')
 
 packages: dict[str, list[str]] = {}
@@ -86,6 +102,15 @@ for rel in changed:
     package = "olo-kit-base" if rel.startswith("data/words/") else package_of(path)
     if package is None:
         skipped.append(rel)
+        continue
+    # (A vendored crate's patch, by the workspace's packages that use it.)
+    if rel.startswith("vendor/"):
+        users = users_of(package)
+        if not users:
+            skipped.append(rel)
+            continue
+        for user in users:
+            packages.setdefault(user, []).append(f"{rel} (vendored {package}: tested through {user})")
         continue
     packages.setdefault(package, []).append(rel)
     if path.suffix == ".rs":

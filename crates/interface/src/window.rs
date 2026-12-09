@@ -115,6 +115,10 @@ pub(crate) struct WindowCore {
     /// A surface of the desktop's own (a layer's, the lock screen's):
     /// it stays with its display.
     pub(crate) shell: bool,
+    /// Drawn where nothing shows it ([`WindowCx::draw_offscreen`]): no
+    /// window of the app's to anyone who asks the app about its windows
+    /// ([`each`]).
+    pub(crate) offscreen: bool,
     /// Its size isn't the compositor's yet (a layer surface stretched
     /// across its output, opened a point square; a lock surface): not
     /// laid out or drawn until it is (`WindowEvent::Sized`). Laid out
@@ -560,6 +564,7 @@ pub(crate) fn open<V: View>(looper: &mut Looper, id: WindowId, params: WindowPar
     let display = display();
     let link = WindowLink { looper: looper.handle(), id };
     let shell = params.layer_shell.is_some() || matches!(params.kind, crate::WindowKind::LayerShell | crate::WindowKind::SessionLock);
+    let offscreen = matches!(params.kind, crate::WindowKind::Offscreen { .. });
     let asked = Instant::now();
     let opened = display.open_window(id, params, link)?;
     if crate::stats::frame_phases() {
@@ -568,6 +573,7 @@ pub(crate) fn open<V: View>(looper: &mut Looper, id: WindowId, params: WindowPar
     let building = Instant::now();
     let mut core = Box::new(WindowCore::new(id, opened, title));
     core.shell = shell;
+    core.offscreen = offscreen;
     {
         let mut cx = WindowCx { core: &mut core, looper };
         let root = cx.new_view(build);
@@ -593,9 +599,18 @@ pub(crate) fn open<V: View>(looper: &mut Looper, id: WindowId, params: WindowPar
     Ok(id)
 }
 
-/// Does something with every window on a looper.
-pub(crate) fn each(looper: &mut Looper, mut f: impl FnMut(&mut WindowCx)) {
-    let ids: Vec<WindowId> = looper.state::<Windows>().map(|w| w.map.keys().copied().collect()).unwrap_or_default();
+/// Does something with every window on a looper; `shown` alone, those
+/// that may be seen: never one drawn offscreen
+/// ([`WindowCx::draw_offscreen`]). (What is done to every window, a look
+/// changed or a picture come, is done to a drawing too, so it is drawn as
+/// it says; but nobody sees it, and it is no window of the app's to
+/// whoever asks about them: its tree, its review, the windows kept over an
+/// upgrade. Reviewed as one, a pin's drawing for its agent was found at
+/// fault under each tab the layout lint walked; and each review drew it
+/// again, so it settled only between two reviews, or at its deadline.
+/// What its own review finds goes to whoever asked for the drawing.)
+pub(crate) fn each(looper: &mut Looper, shown: bool, mut f: impl FnMut(&mut WindowCx)) {
+    let ids: Vec<WindowId> = looper.state::<Windows>().map(|w| w.map.iter().filter(|(_, core)| !(shown && core.offscreen)).map(|(id, _)| *id).collect()).unwrap_or_default();
     for id in ids {
         with_window(looper, id, &mut f);
     }
@@ -663,6 +678,7 @@ impl WindowCore {
             commits: 0,
             owner: None,
             shell: false,
+            offscreen: false,
             awaits_size: opened.awaits_size,
             menu: false,
             gfx,

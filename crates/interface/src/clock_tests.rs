@@ -18,12 +18,13 @@ use std::{
 use crate::{Cx, Element, InteractiveElement as _, ParentElement as _, ScrollHandle, Styled as _, View, WindowHandle, WindowSpec, canvas, div, point, px};
 
 /// The program the windows belong to: started once, headless (never on
-/// the display of whoever runs the tests).
-fn program() {
+/// the display of whoever runs the tests); the offscreen drawing's tests
+/// share it.
+pub(crate) fn program() {
     static STARTED: OnceLock<()> = OnceLock::new();
     STARTED.get_or_init(|| {
         // SAFETY: said before the display thread (which reads it) starts;
-        // these tests are the only ones in this crate that start it.
+        // this is the only place in this crate's tests that starts it.
         unsafe { std::env::set_var("OLO_HEADLESS", "1") };
         let (tx, rx) = mpsc::channel();
         std::thread::Builder::new()

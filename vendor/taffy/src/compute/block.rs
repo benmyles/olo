@@ -363,12 +363,18 @@ fn determine_content_based_container_width(
     let mut max_child_width = 0.0;
     for item in items.iter().filter(|item| item.position != Position::Absolute) {
         let known_dimensions = item.size.maybe_clamp(item.min_size, item.max_size);
+        let item_x_margin_sum = item
+            .margin
+            .resolve_or_zero(available_space.width.into_option(), |val, basis| tree.calc(val, basis))
+            .horizontal_axis_sum();
 
-        let width = known_dimensions.width.unwrap_or_else(|| {
-            let item_x_margin_sum = item
-                .margin
-                .resolve_or_zero(available_space.width.into_option(), |val, basis| tree.calc(val, basis))
-                .horizontal_axis_sum();
+        // Olo: a child of a known width counts its margins too, as one sized by its content
+        // does: its margin box is what it takes of its container (CSS's max-content
+        // contribution). Without them a container sized by its content (a flex item, say)
+        // was its child's width alone, and the child, set in by its start margin, stood past
+        // the container's end by it: the kit's default button keeps its ring's room as its
+        // margins, and in a pin's row it stood 3 points past the field over it.
+        let width = known_dimensions.width.map(|width| width + item_x_margin_sum).unwrap_or_else(|| {
             let size_and_baselines = tree.perform_child_layout(
                 item.node_id,
                 known_dimensions,

@@ -180,6 +180,19 @@ in the workspace `Cargo.toml`. Drop each one once upstream has the fix.
   `determine_hypothetical_cross_size`). olo-interface's
   `a_clamped_cross_size_measures_wrapped_height_at_its_max_width` fails
   without it.
+  A fifth (`src/compute/block.rs`, `determine_content_based_container_width`,
+  marked "Olo:"), found 2026-12-09 in Armada's pins: a block container
+  sized by what it holds (a flex item of no set width, say) counted a
+  child of a set width without that child's side margins, though one
+  sized by its content had them counted. The child, set in by its start
+  margin, stood past the container's end by it: the kit's default
+  button keeps its ring's room as its margins (`DEFAULT_RING`), and in a
+  pin's row it stood 3 points past the field over it, its ring 6. The
+  patch counts the margins for both, as CSS's max-content contribution
+  does. Only a block whose in-flow child has a set width and side
+  margins is laid out differently: it is now as wide as that child's
+  margin box. olo-interface's
+  `a_set_width_takes_its_margins_in_what_holds_it` fails without it.
 - **brush-interactive 0.4.0** (MIT): brush's line editor gives no way in
   for its hints or for the lines entered. The patch adds `src/hooks.rs`
   (`set_hooks`: a program's own hinter, given the shell's folder and last

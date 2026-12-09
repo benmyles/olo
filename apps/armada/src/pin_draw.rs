@@ -21,7 +21,7 @@ use crate::{ArmadaApp, Msg};
 
 /// The narrowest a column of pins is: two columns at their least (the tab's two-column
 /// width, 600 points within its well, less its gutter, halved).
-const NARROWEST_COLUMN: f32 = 290.0;
+pub(crate) const NARROWEST_COLUMN: f32 = 290.0;
 /// Asks waiting at most: past it the oldest is let go.
 const WAITING_MOST: usize = 4;
 /// A width is drawn again only where it differs from the narrowest by this much.

@@ -1193,7 +1193,8 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pictures: Option<Vec<PinPictureSet>>,
         /// Answer what the pin looks like ([`ResponseData::PinLooked`]): its picture as
-        /// the person's app draws it, waited for a moment, and what was cut. (Not asked,
+        /// the person's app draws it, waited for a moment, and what was cut. An agent's
+        /// alone: a person's set is drawn for nobody, and answers the pins. (Not asked,
         /// the pins, as an older `oa` reads them.)
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         look: bool,

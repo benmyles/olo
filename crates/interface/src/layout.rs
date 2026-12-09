@@ -481,6 +481,37 @@ mod tests {
         }
     }
 
+    /// A child of a set width with margins beside it, in a container sized
+    /// by what it holds, takes its margins in it too: at the end of a row
+    /// it ends its margin before the row's end, never past it, at 1x and
+    /// 2x (taffy 0.9.0 counted a set width without its margins: the kit's
+    /// default button keeps its ring's room as its margins, and in a pin's
+    /// row it stood 3 points past the field over it, 2026-12-09).
+    #[test]
+    fn a_set_width_takes_its_margins_in_what_holds_it() {
+        for scale in [1.0, 2.0] {
+            let mut layout: Layout<u32> = Layout::new();
+            let rem = px(16.0);
+            let mut add = |element: crate::Element, children: &[LayoutId]| {
+                let id = layout.add(&style(element), rem, scale, None);
+                layout.set_children(id, children);
+                id
+            };
+            let words = add(div().h(px(20.0)), &[]);
+            let fills = add(div().flex_1().min_w_0(), &[words]);
+            let button = add(div().w(px(80.0)).h(px(24.0)).mx(px(3.0)), &[]);
+            let holds = add(div().flex_shrink_0(), &[button]);
+            let row = add(div().w(px(300.0)).flex().flex_row().gap(px(8.0)), &[fills, holds]);
+            let root = add(div().size_full().flex().flex_col(), &[row]);
+            let available = size(AvailableSpace::Definite(px(400.0)), AvailableSpace::Definite(px(400.0)));
+            layout.compute(root, available, scale, |_, _, _| Size::default());
+            let placed = |id| layout.placed(id, scale).0;
+            assert_eq!(placed(holds).size.width, px(86.0), "at {scale}x: the button and its margins");
+            let end = placed(holds).origin.x + placed(button).origin.x + placed(button).size.width;
+            assert_eq!(end, px(300.0 - 3.0), "at {scale}x: the button ends its margin before the row's end");
+        }
+    }
+
     /// What follows a row begins where the row ends, to the device pixel,
     /// however deep each is and whatever the scale: a node's place summed
     /// down the tree is the edge its neighbour's size was cut to. Rex at

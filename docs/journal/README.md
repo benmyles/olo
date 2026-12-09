@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Agent Pins: a default button lines up by its ring at a row's end
+
+*05:07* — A pin's row of controls (made-up project, its agent b-api's Standup pin) before and after, at 2×: the default button, Send Note, stood 3 points past the field over it, its ring 6, because the button's holder was as wide as its face and not its ring's room. Now its ring's edge is the field's, as a default button's is at any column's edge (DEFAULT_RING).
+
+![Agent Pins: a default button lines up by its ring at a row's end](2026-12-09/050737-agent-pins-a-default-button-lines-up-by-its-ring.png)
+
 ### Armada: Remove Agent… shows the names its host marks in quotation marks
 
 *04:24* — A file in the agent's folder, “notes.md”, in quotation marks, as Olo's alerts set a name; a file whose name has a mark inside it (`it`s`) shown as it came. The host's list in typographic apostrophes. An agent pruned from elsewhere while this stands open (another app, oa prune) puts it away, the status line saying “b-old was already removed.”, the row gone from every window.
