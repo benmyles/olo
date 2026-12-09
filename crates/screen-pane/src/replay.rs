@@ -285,6 +285,9 @@ fn validate_loaded_batch(actions: &[Action], texts: &[String]) -> Result<(), Str
     Ok(())
 }
 
+/// The filters' menus, and what they were made for: the actions there were, in a language.
+type MadeFacets = ((usize, &'static str), Rc<Vec<Facet>>);
+
 pub(crate) struct Replay {
     source: Arc<dyn ScreenSource>,
     id: ScreenId,
@@ -314,7 +317,7 @@ pub(crate) struct Replay {
     parsed: Query,
     shown: Vec<usize>,
     /// The filters' menus, for the actions there were when made.
-    facets: Option<(usize, Rc<Vec<Facet>>)>,
+    facets: Option<MadeFacets>,
     /// When the shown actions were picked (a time filter moves on).
     picked: Instant,
     list: ListModel,
@@ -925,19 +928,23 @@ impl Replay {
     /// The filters' menus, each value with how many actions have it (the
     /// search's too).
     fn facets(&mut self, cx: &mut Cx<Self>) -> Rc<Vec<Facet>> {
-        if self.facets.as_ref().is_none_or(|(n, _)| *n != self.actions.len()) {
-            let mut kind = Facet::new("kind", "Kind").any("All Actions").multiple();
+        use olo_kit::words::tr;
+        // (Made again for more actions, and in another language.)
+        let made = (self.actions.len(), olo_kit::words::current().code);
+        if self.facets.as_ref().is_none_or(|(n, _)| *n != made) {
+            let mut kind = Facet::new("kind", tr("Kind")).any(tr("All Actions")).multiple();
             for ((v, label, _), n) in KINDS.iter().zip(self.kind_counts) {
-                kind = kind.value(*v, *label, Some(n));
+                kind = kind.value(*v, tr(label), Some(n));
             }
-            let result = Facet::new("result", "Result").value("failed", "Failed", Some(self.failed)).value("ok", "Succeeded", Some(self.actions.len() - self.failed));
-            let mut since = Facet::new("since", "Time").any("All Time");
+            let result = Facet::new("result", tr("Result")).value("failed", tr("Failed"), Some(self.failed)).value("ok", tr("Succeeded"), Some(self.actions.len() - self.failed));
+            // ("Time" is English in every language: the catalogs' is a clock's time.)
+            let mut since = Facet::new("since", "Time").any(tr("All Time"));
             for (v, label, _) in TIMES {
-                since = since.value(v, label, None);
+                since = since.value(v, tr(label), None);
             }
             let facets = Rc::new(vec![kind, result, since]);
             self.search.update(cx, |s, cx| s.set_facets(facets.clone(), cx));
-            self.facets = Some((self.actions.len(), facets));
+            self.facets = Some((made, facets));
         }
         self.facets.as_ref().expect("made above").1.clone()
     }

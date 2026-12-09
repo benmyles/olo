@@ -1126,6 +1126,9 @@ Align Right
 All
 すべて
 
+All Actions
+すべての操作
+
 All Apps
 すべてのアプリ
 
@@ -1141,14 +1144,26 @@ All Imperial
 All Items
 すべての項目
 
+All Kinds
+すべての種類
+
 All Metric
 すべてメートル法
 
 All Preferences
 すべての環境設定
 
+All Programs
+すべてのプログラム
+
+All Repositories
+すべてのリポジトリ
+
 All Set
 設定完了
+
+All Time
+全期間
 
 All Vaults
 すべての保管庫
@@ -1522,11 +1537,20 @@ Anthropicのコーディングエージェント。
 Antigravity
 Antigravity
 
+Any
+指定なし
+
 Any Lock
 すべてのロック
 
+Any Severity
+すべての重大度
+
 Any Slot
 すべての枠
+
+Any State
+すべての状態
 
 Any Status
 すべての状態
@@ -2440,6 +2464,9 @@ Brown
 Browse Folders…
 フォルダーを参照…
 
+Bug Fix
+不具合の修正
+
 Bug Fixes
 不具合の修正
 
@@ -2983,11 +3010,17 @@ Choose:
 Choose…
 選択…
 
+Chosen
+選択済み
+
 Chosen by someone
 手動で選択
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 設定はコンピューター全体に適用され、再起動後も有効です。変更には管理者のパスワードが必要です。
+
+Chosen or Not
+選択済み・未選択
 
 Chosen outside dnf
 dnf以外から選択
@@ -4090,6 +4123,9 @@ Cropped to {} × {}
 Crop…
 切り抜き…
 
+Crypto Wallet
+暗号資産ウォレット
+
 Current hardware state
 現在のハードウェア状態
 
@@ -4876,6 +4912,9 @@ Drive:
 DriveSetup
 DriveSetup
 
+Driver License
+運転免許証
+
 Drives
 ドライブ
 
@@ -5182,6 +5221,9 @@ English (UK)
 English (US)
 英語（米国）
 
+Enhancement
+機能改善
+
 Enhancements
 機能改善
 
@@ -5262,6 +5304,9 @@ Erlang
 
 Error
 エラー
+
+Errors Only
+エラーのみ
 
 Esc cancels
 Escでキャンセル
@@ -5415,6 +5460,9 @@ other: {n}週間ごと
 
 Every {n} years
 other: {n}年ごと
+
+Everyone
+全員
 
 Everyone in the rex group shares one server, run as the rex account.
 rexグループの全員が、rexアカウントで動作する1つのサーバーを共有します。
@@ -6487,6 +6535,9 @@ Hardware address:
 Harness:
 プログラム:
 
+Has
+含む
+
 Has failed
 失敗したとき
 
@@ -7014,6 +7065,9 @@ Indent More
 
 Index file (Btrfs)
 インデックスファイル (Btrfs)
+
+Info and Above
+Info 以上
 
 Ink Colour
 インクの色
@@ -7774,6 +7828,9 @@ Kept on {}
 Kernel
 カーネル
 
+Kernel Threads
+カーネルスレッド
+
 Kernel limits
 カーネル上限
 
@@ -7830,6 +7887,9 @@ Keyboards
 
 Keys
 キー
+
+Keys and Typing
+キーと入力
 
 Key’s PIN:
 キーのPIN:
@@ -7894,11 +7954,20 @@ Largest: {}
 Last
 最後
 
+Last 10 Minutes
+過去 10 分
+
 Last 30 days
 過去30日
 
+Last 5 Minutes
+過去 5 分
+
 Last 7 days
 過去7日
+
+Last Hour
+過去 1 時間
 
 Last Page
 最後のページ
@@ -8701,6 +8770,9 @@ Measuring {}’s home
 Media errors
 メディアエラー
 
+Medical Record
+医療記録
+
 Medium
 中
 
@@ -8727,6 +8799,9 @@ Memory stalls
 
 Memory:
 メモリ:
+
+Menus and Choices
+メニューと選択
 
 Message
 メッセージ
@@ -9991,11 +10066,17 @@ Norwegian
 Not Answered
 未回答
 
+Not Chosen
+未選択
+
 Not Connected
 未接続
 
 Not Done
 未完了
+
+Not Shared
+未共有
 
 Not Signed In
 未サインイン
@@ -10597,6 +10678,9 @@ Oloインストーラー
 Olo Integration
 Olo連携
 
+Olo Programs
+Olo のプログラム
+
 Olo Rex Client
 Olo Rex Client
 
@@ -10960,6 +11044,9 @@ One of the colours things are told apart by: tags, graphs, a tab group's colour,
 One of {}'s quotas
 {}の利用枠の1つ
 
+One-Time Code
+ワンタイムコード
+
 One-Time Codes
 ワンタイムコード
 
@@ -11278,6 +11365,9 @@ Out of reach
 Out of the list and the tab’s count, for you alone: under Archived.
 リストとタブの件数から外します（あなただけ）。「アーカイブ済み」に入ります。
 
+Outdoor License
+アウトドアライセンス
+
 Output
 出力
 
@@ -11461,11 +11551,17 @@ Partly cloudy and thunderstorm
 Passed
 成功
 
+Passkey
+パスキー
+
 Passphrase
 パスフレーズ
 
 Passphrase:
 パスフレーズ:
+
+Passport
+パスポート
 
 Password
 パスワード
@@ -11664,6 +11760,9 @@ Permissions & Autonomous Assist
 
 Permissions…
 アクセス権…
+
+Person
+人物
 
 Personalized Volume
 パーソナライズされた音量
@@ -13018,6 +13117,9 @@ Resuming the backup
 Return
 Return
 
+Reused Password
+使い回しのパスワード
+
 Revert
 元に戻す
 
@@ -13035,6 +13137,9 @@ Reverting in 1 second.
 
 Reverting in {} seconds.
 {}秒後に元に戻します。
+
+Reward Program
+リワードプログラム
 
 Rewriting index.db…
 index.db を書き直しています…
@@ -13996,6 +14101,9 @@ Setup Stopped
 Seventh folder
 7番目のフォルダー
 
+Severity
+重大度
+
 Shaping
 通信制御
 
@@ -14007,6 +14115,9 @@ Shared
 
 Shared across hosts for audit logs and live operator presence.
 監査ログとオペレーターの在席表示のために、すべてのホストで共有されます。
+
+Shared or Not
+共有・未共有
 
 Shared with this screen: change it in your own Passwords.
 この画面と共有しています。変更するには自分のPasswordsを開いてください。
@@ -14383,6 +14494,9 @@ Signs in with:
 Sign…
 署名…
 
+Since Startup
+起動以降
+
 Since this host was updated {}, every agent of this project can use what is here.
 このホストが {} にアップデートされてから、このプロジェクトのどのエージェントもここにあるものを使えます。
 
@@ -14430,6 +14544,9 @@ Skipped
 
 Sleep
 スリープ
+
+Sleeping
+スリープ中
 
 Sleet
 みぞれ
@@ -14499,6 +14616,9 @@ Snow and ice pellets
 
 So the next backup goes on from there.
 次回のバックアップはそこから続けられます。
+
+Social Security Number
+社会保障番号
 
 Socket
 Socket
@@ -14655,6 +14775,9 @@ Start Terminal Here
 
 Start Test
 テストを開始
+
+Start and Stop
+開始と停止
 
 Start or end of the document
 書類の先頭または末尾
@@ -15201,6 +15324,9 @@ Tabs
 
 Tabs on Agent Screens are never given a code.
 エージェント画面のタブにはコードを渡しません。
+
+Tag
+タグ
 
 Tags:
 タグ:
@@ -17992,6 +18118,9 @@ Warmer
 Warmth
 暖色の強さ
 
+Warnings and Errors
+警告とエラー
+
 Was due {} · {}
 期限超過：{} · {}
 
@@ -18003,6 +18132,9 @@ Watch for stuck processes, leaks and memory hogs
 
 Watchdog
 ウォッチドッグ
+
+Weak Password
+弱いパスワード
 
 Weather
 Weather
@@ -18024,6 +18156,9 @@ Weatherの予報は{}から取得します。APIキーが必要です（無料�
 
 Web Page (HTML)…
 Webページ（HTML）…
+
+Website
+Web サイト
 
 Week
 週
@@ -18774,6 +18909,9 @@ You’re asked each time a tab on an Agent Screen is the one waiting.
 
 Zig
 Zig
+
+Zombie
+ゾンビ
 
 Zoom
 ズーム

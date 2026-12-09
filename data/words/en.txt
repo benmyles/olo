@@ -373,14 +373,19 @@ Align Center
 Align Left
 Align Right
 All
+All Actions
 All Apps
 All Chats
 All Default Keys
 All Imperial
 All Items
+All Kinds
 All Metric
 All Preferences
+All Programs
+All Repositories
 All Set
+All Time
 All Vaults
 All accounts together
 All agents and shells are quiet.
@@ -505,8 +510,11 @@ Answers each box Claude Code shows that Auto Approve may answer, after a countdo
 Answers each box its harness shows that Auto Approve may answer, after a countdown. Advanced… sets the countdown.
 Anthropic’s coding agent.
 Antigravity
+Any
 Any Lock
+Any Severity
 Any Slot
+Any State
 Any Status
 Any of the {}
 Any storms on the way?
@@ -811,6 +819,7 @@ Bring It Into Olo…
 Bring the olo-agent-armada account up to date
 Brown
 Browse Folders…
+Bug Fix
 Bug Fixes
 Builds
 Builds and agents open many files and start many tasks at once.
@@ -992,8 +1001,10 @@ Choose the accounts of this computer’s Token Pool to sync.
 Choose what to scan:
 Choose:
 Choose…
+Chosen
 Chosen by someone
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
+Chosen or Not
 Chosen outside dnf
 Chosen: {} takes it up at its next start.
 Chrome and Slack
@@ -1361,6 +1372,7 @@ Credit Card
 Crop
 Cropped to {} × {}
 Crop…
+Crypto Wallet
 Current hardware state
 Current host account: Not signed in
 Current host account: {}
@@ -1623,6 +1635,7 @@ Drive Setup
 Drive {}:
 Drive:
 DriveSetup
+Driver License
 Drives
 Drizzle
 Drizzle and freezing drizzle
@@ -1725,6 +1738,7 @@ Ends:
 English (Australia)
 English (UK)
 English (US)
+Enhancement
 Enhancements
 Enrolling didn’t finish.
 Enrolling your {}
@@ -1752,6 +1766,7 @@ Erasing every backup, to start fresh
 Erasing goes on by itself once it’s back, from where it got to.
 Erlang
 Error
+Errors Only
 Esc cancels
 Esc closes
 Ethernet
@@ -1803,6 +1818,7 @@ Every {n} days
 Every {n} months
 Every {n} weeks
 Every {n} years
+Everyone
 Everyone in the rex group shares one server, run as the rex account.
 Everyone in the rex group shares this server, and every terminal on it runs as the rex account.
 Everyone with an account on {} is in the rex group, and uses the shared server.
@@ -2160,6 +2176,7 @@ Hardware
 Hardware Address: {}
 Hardware address:
 Harness:
+Has
 Has failed
 Has finished
 Haskell
@@ -2336,6 +2353,7 @@ Incomplete expression
 Indent Less
 Indent More
 Index file (Btrfs)
+Info and Above
 Ink Colour
 Input
 Input level
@@ -2589,6 +2607,7 @@ Kept on this computer.
 Kept on this computer; made in 1Password once you sync an account.
 Kept on {}
 Kernel
+Kernel Threads
 Kernel limits
 Kernel:
 Key
@@ -2608,6 +2627,7 @@ Keyboard shortcuts
 Keyboard: the Mac profile came along, ⌘ on the Super key (the Windows key on most PC keyboards). Preferences ▸ Keyboard picks another for this keyboard.
 Keyboards
 Keys
+Keys and Typing
 Key’s PIN:
 Kilometres
 Kilometres an Hour
@@ -2629,8 +2649,11 @@ Larger
 Larger Pointer
 Largest: {}
 Last
+Last 10 Minutes
 Last 30 days
+Last 5 Minutes
 Last 7 days
+Last Hour
 Last Page
 Last backed up whole {}
 Last backed up {}
@@ -2898,6 +2921,7 @@ Maybe
 Measuring the round trip…
 Measuring {}’s home
 Media errors
+Medical Record
 Medium
 Members of the rex group use the shared server, where every terminal runs as the rex account. Changes take effect the next time they sign in.
 Membership
@@ -2907,6 +2931,7 @@ Memory for builds
 Memory free
 Memory stalls
 Memory:
+Menus and Choices
 Message
 Message Bus
 Message queues
@@ -3328,8 +3353,10 @@ None. Choose {} in an app's window menu to add it.
 Nonfree (NVIDIA’s drivers, Steam, …)
 Norwegian
 Not Answered
+Not Chosen
 Not Connected
 Not Done
+Not Shared
 Not Signed In
 Not Started Yet
 Not a compile
@@ -3530,6 +3557,7 @@ Olo Doctor found {} things to fix: {}, and more. Click to see them.
 Olo Doctor: {}. Click to see it.
 Olo Installer
 Olo Integration
+Olo Programs
 Olo Rex Client
 Olo Rex Client Preferences…
 Olo Rex Client Settings…
@@ -3651,6 +3679,7 @@ One file may still be in {}’s folder: Agent ▸ Remove Pasted Files… removes
 One like it again from the same app (its title and text) takes the earlier one's place while that's still showing or unread.
 One of the colours things are told apart by: tags, graphs, a tab group's colour, Terminal's {}.
 One of {}'s quotas
+One-Time Code
 One-Time Codes
 Only Zip and 7-Zip archives can have a password.
 Only an agent’s own screens are filled from the Vault: this one is the account’s.
@@ -3757,6 +3786,7 @@ Out of quota ({})
 Out of quota till {}
 Out of reach
 Out of the list and the tab’s count, for you alone: under Archived.
+Outdoor License
 Output
 Overdue
 Overview
@@ -3818,8 +3848,10 @@ Partly cloudy and rain
 Partly cloudy and snow
 Partly cloudy and thunderstorm
 Passed
+Passkey
 Passphrase
 Passphrase:
+Passport
 Password
 Password Generator
 Password lock
@@ -3886,6 +3918,7 @@ Performance supervisor: {n} urgent findings
 Permission
 Permissions & Autonomous Assist
 Permissions…
+Person
 Personalized Volume
 Phone
 Phone Preferences…
@@ -4337,12 +4370,14 @@ Resumed another conversation
 Resumes at its next start
 Resuming the backup
 Return
+Reused Password
 Revert
 Revert to Saved
 Revert to Saved…
 Revert to the last saved version of “{}”?
 Reverting in 1 second.
 Reverting in {} seconds.
+Reward Program
 Rewriting index.db…
 Rex
 Rex Server
@@ -4663,10 +4698,12 @@ Settings…
 Setting…
 Setup Stopped
 Seventh folder
+Severity
 Shaping
 Share
 Shared
 Shared across hosts for audit logs and live operator presence.
+Shared or Not
 Shared with this screen: change it in your own Passwords.
 Shares the coding agents’ accounts between them.
 Shares this computer's connection as a Wi-Fi network of its own; the adapter leaves the network it's on while it does.
@@ -4792,6 +4829,7 @@ Signs in directly on host {} without touching your active account until complete
 Signs in directly on this host without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
 Signs in with:
 Sign…
+Since Startup
 Since this host was updated {}, every agent of this project can use what is here.
 Since this host was updated {}, every agent of this project can use what is here: 1 item only its lead could use before, an SSH key every agent can now sign in with.
 Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before, {} every agent can now sign in with.
@@ -4808,6 +4846,7 @@ Skip syncing the index to disk
 Skip this step
 Skipped
 Sleep
+Sleeping
 Sleet
 Slots
 Slots & Locks
@@ -4831,6 +4870,7 @@ Snow
 Snow and freezing rain
 Snow and ice pellets
 So the next backup goes on from there.
+Social Security Number
 Socket
 Soft
 Software License
@@ -4883,6 +4923,7 @@ Start Over…
 Start Project (Up)
 Start Terminal Here
 Start Test
+Start and Stop
 Start or end of the document
 Start or end of the line
 Start the Agent
@@ -5065,6 +5106,7 @@ Table
 Tablet
 Tabs
 Tabs on Agent Screens are never given a code.
+Tag
 Tags:
 Tailscale status is unavailable.
 Tailscale: {}.
@@ -5995,10 +6037,12 @@ Wants You
 Wants attention
 Warmer
 Warmth
+Warnings and Errors
 Was due {} · {}
 Watch Agent Screens
 Watch for stuck processes, leaks and memory hogs
 Watchdog
+Weak Password
 Weather
 Weather: Next Days
 Weather: Next Hours
@@ -6006,6 +6050,7 @@ Weather: Now
 Weather’s assistant is handed the whole forecast for the place you’re looking at, every layer hour by hour, to answer from.
 Weather’s forecasts come from {}, which needs an API key (a free one takes a minute to make). Give it once and it’s kept in Passwords, or point to one already there.
 Web Page (HTML)…
+Website
 Week
 Week Starts On
 Weights
@@ -6256,6 +6301,7 @@ Yours: fine-tuned once since it started
 Yours: fine-tuned {} times since it started
 You’re asked each time a tab on an Agent Screen is the one waiting.
 Zig
+Zombie
 Zoom
 Zoom All
 Zoom Horizontally

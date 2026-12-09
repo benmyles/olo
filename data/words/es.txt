@@ -1132,6 +1132,9 @@ Alinear a la derecha
 All
 Todo
 
+All Actions
+Todas las acciones
+
 All Apps
 Todas las apps
 
@@ -1147,14 +1150,26 @@ Todo imperial
 All Items
 Todos los elementos
 
+All Kinds
+Todos los tipos
+
 All Metric
 Todo métrico
 
 All Preferences
 Todas las preferencias
 
+All Programs
+Todos los programas
+
+All Repositories
+Todos los repositorios
+
 All Set
 Todo listo
+
+All Time
+Todo el tiempo
 
 All Vaults
 Todas las bóvedas
@@ -1529,11 +1544,20 @@ El agente de programación de Anthropic.
 Antigravity
 Antigravity
 
+Any
+Cualquiera
+
 Any Lock
 Cualquier bloqueo
 
+Any Severity
+Cualquier gravedad
+
 Any Slot
 Cualquier hueco
+
+Any State
+Cualquier estado
 
 Any Status
 Cualquier estado
@@ -2453,6 +2477,9 @@ Marrón
 Browse Folders…
 Explorar carpetas…
 
+Bug Fix
+Corrección
+
 Bug Fixes
 Correcciones
 
@@ -2998,11 +3025,17 @@ Elegir:
 Choose…
 Elegir…
 
+Chosen
+Elegido
+
 Chosen by someone
 Elegido por alguien
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 Se elige para todo el ordenador y se conserva entre reinicios. Es del ordenador, no de esta cuenta, así que al elegir se pide la contraseña de un administrador.
+
+Chosen or Not
+Elegido o no
 
 Chosen outside dnf
 Elegido fuera de dnf
@@ -4112,6 +4145,9 @@ Recortado a {} × {}
 Crop…
 Recortar…
 
+Crypto Wallet
+Monedero de criptomonedas
+
 Current hardware state
 Estado actual del hardware
 
@@ -4903,6 +4939,9 @@ Unidad:
 DriveSetup
 DriveSetup
 
+Driver License
+Permiso de conducir
+
 Drives
 Unidades
 
@@ -5209,6 +5248,9 @@ Inglés (Reino Unido)
 English (US)
 Inglés (EE. UU.)
 
+Enhancement
+Mejora
+
 Enhancements
 Mejoras
 
@@ -5289,6 +5331,9 @@ Erlang
 
 Error
 Error
+
+Errors Only
+Solo errores
 
 Esc cancels
 Esc cancela
@@ -5446,6 +5491,9 @@ other: Cada {n} semanas
 Every {n} years
 one: Cada año
 other: Cada {n} años
+
+Everyone
+Todos
 
 Everyone in the rex group shares one server, run as the rex account.
 Todos los miembros del grupo rex comparten un servidor, ejecutado como la cuenta rex.
@@ -6521,6 +6569,9 @@ Dirección de hardware:
 Harness:
 Programa:
 
+Has
+Contiene
+
 Has failed
 Ha fallado
 
@@ -7052,6 +7103,9 @@ Aumentar sangría
 
 Index file (Btrfs)
 Archivo de índice (Btrfs)
+
+Info and Above
+Info y superior
 
 Ink Colour
 Color de tinta
@@ -7814,6 +7868,9 @@ Guardada en {}
 Kernel
 Núcleo
 
+Kernel Threads
+Hilos del núcleo
+
 Kernel limits
 Límites del núcleo
 
@@ -7870,6 +7927,9 @@ Teclados
 
 Keys
 Teclas
+
+Keys and Typing
+Teclas y escritura
 
 Key’s PIN:
 PIN de la llave:
@@ -7934,11 +7994,20 @@ Lo más grande: {}
 Last
 Último
 
+Last 10 Minutes
+Últimos 10 minutos
+
 Last 30 days
 Últimos 30 días
 
+Last 5 Minutes
+Últimos 5 minutos
+
 Last 7 days
 Últimos 7 días
+
+Last Hour
+Última hora
 
 Last Page
 Última página
@@ -8741,6 +8810,9 @@ Midiendo la carpeta personal de {}
 Media errors
 Errores del medio
 
+Medical Record
+Historial médico
+
 Medium
 Medio
 
@@ -8767,6 +8839,9 @@ Esperas de memoria
 
 Memory:
 Memoria:
+
+Menus and Choices
+Menús y opciones
 
 Message
 Mensaje
@@ -10031,11 +10106,17 @@ Noruego
 Not Answered
 Sin responder
 
+Not Chosen
+No elegido
+
 Not Connected
 No conectado
 
 Not Done
 Pendiente
+
+Not Shared
+No compartido
 
 Not Signed In
 Sin iniciar sesión
@@ -10637,6 +10718,9 @@ Instalador de Olo
 Olo Integration
 Integración con Olo
 
+Olo Programs
+Programas de Olo
+
 Olo Rex Client
 Olo Rex Client
 
@@ -11000,6 +11084,9 @@ Uno de los colores por los que se distinguen las cosas: etiquetas, gráficas, el
 One of {}'s quotas
 Una de las cuotas de {}
 
+One-Time Code
+Código de un solo uso
+
 One-Time Codes
 Códigos de un solo uso
 
@@ -11318,6 +11405,9 @@ Fuera de alcance
 Out of the list and the tab’s count, for you alone: under Archived.
 Fuera de la lista y del recuento de la pestaña, solo para ti: en Archivados.
 
+Outdoor License
+Licencia de caza y pesca
+
 Output
 Salida
 
@@ -11501,11 +11591,17 @@ Parcialmente nublado y tormenta
 Passed
 Superado
 
+Passkey
+Llave de acceso
+
 Passphrase
 Frase de contraseña
 
 Passphrase:
 Frase de contraseña:
+
+Passport
+Pasaporte
 
 Password
 Contraseña
@@ -11706,6 +11802,9 @@ Permisos y ayuda autónoma
 
 Permissions…
 Permisos…
+
+Person
+Persona
 
 Personalized Volume
 Volumen personalizado
@@ -13061,6 +13160,9 @@ Reanudando la copia
 Return
 Retorno
 
+Reused Password
+Contraseña reutilizada
+
 Revert
 Revertir
 
@@ -13078,6 +13180,9 @@ Volviendo atrás en 1 segundo.
 
 Reverting in {} seconds.
 Volviendo atrás en {} segundos.
+
+Reward Program
+Programa de recompensas
 
 Rewriting index.db…
 Reescribiendo index.db…
@@ -14044,6 +14149,9 @@ Configuración detenida
 Seventh folder
 Séptima carpeta
 
+Severity
+Gravedad
+
 Shaping
 Tráfico
 
@@ -14055,6 +14163,9 @@ Compartido
 
 Shared across hosts for audit logs and live operator presence.
 Compartido entre hosts para los registros de auditoría y la presencia del operador en directo.
+
+Shared or Not
+Compartido o no
 
 Shared with this screen: change it in your own Passwords.
 Compartido con esta pantalla: cámbialo en tu propio Passwords.
@@ -14431,6 +14542,9 @@ Inicia sesión con:
 Sign…
 Firmar…
 
+Since Startup
+Desde el arranque
+
 Since this host was updated {}, every agent of this project can use what is here.
 Desde que este host se actualizó {}, cualquier agente de este proyecto puede usar lo que hay aquí.
 
@@ -14478,6 +14592,9 @@ Omitido
 
 Sleep
 Suspender
+
+Sleeping
+Durmiendo
 
 Sleet
 Aguanieve
@@ -14547,6 +14664,9 @@ Nieve y gránulos de hielo
 
 So the next backup goes on from there.
 Para que la próxima copia siga desde ahí.
+
+Social Security Number
+Número de la seguridad social
 
 Socket
 Socket
@@ -14703,6 +14823,9 @@ Abrir Terminal aquí
 
 Start Test
 Iniciar prueba
+
+Start and Stop
+Inicio y parada
 
 Start or end of the document
 Inicio o fin del documento
@@ -15251,6 +15374,9 @@ Pestañas
 
 Tabs on Agent Screens are never given a code.
 Las pestañas de las pantallas de agentes nunca reciben un código.
+
+Tag
+Etiqueta
 
 Tags:
 Etiquetas:
@@ -18058,6 +18184,9 @@ Más cálido
 Warmth
 Calidez
 
+Warnings and Errors
+Avisos y errores
+
 Was due {} · {}
 Venció: {} · {}
 
@@ -18069,6 +18198,9 @@ Vigilar procesos atascados, fugas y glotones de memoria
 
 Watchdog
 Vigilante
+
+Weak Password
+Contraseña débil
 
 Weather
 Weather
@@ -18090,6 +18222,9 @@ Los pronósticos de Weather vienen de {}, que necesita una clave de API (una gra
 
 Web Page (HTML)…
 Página web (HTML)…
+
+Website
+Sitio web
 
 Week
 Semana
@@ -18840,6 +18975,9 @@ Se te pregunta cada vez que la pestaña que espera está en una pantalla de agen
 
 Zig
 Zig
+
+Zombie
+Zombi
 
 Zoom
 Zoom

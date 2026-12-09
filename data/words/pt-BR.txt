@@ -1132,6 +1132,9 @@ Alinhar à direita
 All
 Todos
 
+All Actions
+Todas as ações
+
 All Apps
 Todos os apps
 
@@ -1147,14 +1150,26 @@ Sistema imperial
 All Items
 Todos os itens
 
+All Kinds
+Todos os tipos
+
 All Metric
 Sistema métrico
 
 All Preferences
 Todas as preferências
 
+All Programs
+Todos os programas
+
+All Repositories
+Todos os repositórios
+
 All Set
 Tudo pronto
+
+All Time
+Todo o período
 
 All Vaults
 Todos os cofres
@@ -1529,11 +1544,20 @@ Agente de programação da Anthropic.
 Antigravity
 Antigravity
 
+Any
+Qualquer
+
 Any Lock
 Qualquer trava
 
+Any Severity
+Qualquer gravidade
+
 Any Slot
 Qualquer vaga
+
+Any State
+Qualquer estado
 
 Any Status
 Qualquer status
@@ -2453,6 +2477,9 @@ Marrom
 Browse Folders…
 Explorar pastas…
 
+Bug Fix
+Correção
+
 Bug Fixes
 Correções
 
@@ -2998,11 +3025,17 @@ Marcar:
 Choose…
 Escolher…
 
+Chosen
+Escolhido
+
 Chosen by someone
 Escolhido por alguém
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 A escolha vale para todas as contas deste computador e é mantida após reiniciar. Para alterá-la, informe a senha de administrador.
+
+Chosen or Not
+Escolhido ou não
 
 Chosen outside dnf
 Selecionado fora do dnf
@@ -4112,6 +4145,9 @@ Recortado para {} × {}
 Crop…
 Recortar…
 
+Crypto Wallet
+Carteira de criptomoedas
+
 Current hardware state
 Estado atual do hardware
 
@@ -4903,6 +4939,9 @@ Unidade:
 DriveSetup
 DriveSetup
 
+Driver License
+Carteira de motorista
+
 Drives
 Unidades
 
@@ -5209,6 +5248,9 @@ Inglês (Reino Unido)
 English (US)
 Inglês (EUA)
 
+Enhancement
+Melhoria
+
 Enhancements
 Melhorias
 
@@ -5289,6 +5331,9 @@ Erlang
 
 Error
 Erro
+
+Errors Only
+Somente erros
 
 Esc cancels
 Esc cancela
@@ -5446,6 +5491,9 @@ other: A cada {n} semanas
 Every {n} years
 one: A cada {n} ano
 other: A cada {n} anos
+
+Everyone
+Todos
 
 Everyone in the rex group shares one server, run as the rex account.
 Todos no grupo rex compartilham um servidor, executado na conta rex.
@@ -6521,6 +6569,9 @@ Endereço de hardware:
 Harness:
 Programa:
 
+Has
+Contém
+
 Has failed
 Falhar
 
@@ -7052,6 +7103,9 @@ Aumentar recuo
 
 Index file (Btrfs)
 Arquivo de índice (Btrfs)
+
+Info and Above
+Info e acima
 
 Ink Colour
 Cor da tinta
@@ -7814,6 +7868,9 @@ Guardada em {}
 Kernel
 Kernel
 
+Kernel Threads
+Threads do kernel
+
 Kernel limits
 Limites do kernel
 
@@ -7870,6 +7927,9 @@ Teclados
 
 Keys
 Teclas
+
+Keys and Typing
+Teclas e digitação
 
 Key’s PIN:
 PIN da chave:
@@ -7934,11 +7994,20 @@ Maiores: {}
 Last
 Último
 
+Last 10 Minutes
+Últimos 10 minutos
+
 Last 30 days
 Últimos 30 dias
 
+Last 5 Minutes
+Últimos 5 minutos
+
 Last 7 days
 Últimos 7 dias
+
+Last Hour
+Última hora
 
 Last Page
 Última página
@@ -8741,6 +8810,9 @@ Medindo a pasta pessoal de {}
 Media errors
 Erros de mídia
 
+Medical Record
+Prontuário médico
+
 Medium
 Médio
 
@@ -8767,6 +8839,9 @@ Esperas por memória
 
 Memory:
 Memória:
+
+Menus and Choices
+Menus e opções
 
 Message
 Mensagem
@@ -10031,11 +10106,17 @@ Norueguês
 Not Answered
 Sem resposta
 
+Not Chosen
+Não escolhido
+
 Not Connected
 Desconectado
 
 Not Done
 Pendente
+
+Not Shared
+Não compartilhado
 
 Not Signed In
 Conta desconectada
@@ -10637,6 +10718,9 @@ Instalador do Olo
 Olo Integration
 Integração com o Olo
 
+Olo Programs
+Programas do Olo
+
 Olo Rex Client
 Olo Rex Client
 
@@ -11000,6 +11084,9 @@ Uma das cores usadas para distinguir etiquetas, gráficos, grupos de abas e {} d
 One of {}'s quotas
 Uma das cotas de {}
 
+One-Time Code
+Código de uso único
+
 One-Time Codes
 Códigos de uso único
 
@@ -11318,6 +11405,9 @@ Fora de alcance
 Out of the list and the tab’s count, for you alone: under Archived.
 Fora da lista e da contagem da aba, só para você: em Arquivados.
 
+Outdoor License
+Licença de caça e pesca
+
 Output
 Saída
 
@@ -11501,11 +11591,17 @@ Parcialmente nublado, com trovoadas
 Passed
 Passou
 
+Passkey
+Chave de acesso
+
 Passphrase
 Frase secreta
 
 Passphrase:
 Frase secreta:
+
+Passport
+Passaporte
 
 Password
 Senha
@@ -11706,6 +11802,9 @@ Permissões e ajuda autônoma
 
 Permissions…
 Permissões…
+
+Person
+Pessoa
 
 Personalized Volume
 Volume personalizado
@@ -13061,6 +13160,9 @@ Retomando o backup
 Return
 Return
 
+Reused Password
+Senha reutilizada
+
 Revert
 Reverter
 
@@ -13078,6 +13180,9 @@ Revertendo em 1 segundo.
 
 Reverting in {} seconds.
 Revertendo em {} segundos.
+
+Reward Program
+Programa de recompensas
 
 Rewriting index.db…
 Reescrevendo index.db…
@@ -14044,6 +14149,9 @@ Configuração interrompida
 Seventh folder
 Sétima pasta
 
+Severity
+Gravidade
+
 Shaping
 Controle de tráfego
 
@@ -14055,6 +14163,9 @@ Compartilhado
 
 Shared across hosts for audit logs and live operator presence.
 Compartilhado entre os hosts para logs de auditoria e presença do operador ao vivo.
+
+Shared or Not
+Compartilhado ou não
 
 Shared with this screen: change it in your own Passwords.
 Compartilhado com esta tela. Para alterar, abra seu próprio Passwords.
@@ -14431,6 +14542,9 @@ Entra com:
 Sign…
 Assinar…
 
+Since Startup
+Desde a inicialização
+
 Since this host was updated {}, every agent of this project can use what is here.
 Desde que este host foi atualizado {}, todo agente deste projeto pode usar o que está aqui.
 
@@ -14478,6 +14592,9 @@ Ignorado
 
 Sleep
 Suspender
+
+Sleeping
+Dormindo
 
 Sleet
 Chuva com neve
@@ -14547,6 +14664,9 @@ Neve e grãos de gelo
 
 So the next backup goes on from there.
 Assim, o próximo backup continua de onde parou.
+
+Social Security Number
+Número do seguro social
 
 Socket
 Socket
@@ -14703,6 +14823,9 @@ Abrir terminal aqui
 
 Start Test
 Iniciar teste
+
+Start and Stop
+Início e parada
 
 Start or end of the document
 Início ou fim do documento
@@ -15251,6 +15374,9 @@ Abas
 
 Tabs on Agent Screens are never given a code.
 As abas em telas de agente nunca recebem um código.
+
+Tag
+Etiqueta
 
 Tags:
 Etiquetas:
@@ -18058,6 +18184,9 @@ Mais quente
 Warmth
 Temperatura da cor
 
+Warnings and Errors
+Avisos e erros
+
 Was due {} · {}
 Prazo vencido: {} · {}
 
@@ -18069,6 +18198,9 @@ Detectar processos travados, vazamentos e uso excessivo de memória
 
 Watchdog
 Monitor de processos
+
+Weak Password
+Senha fraca
 
 Weather
 Weather
@@ -18090,6 +18222,9 @@ As previsões do Weather vêm de {} e exigem uma chave de API. Criar uma chave g
 
 Web Page (HTML)…
 Página da web (HTML)…
+
+Website
+Site
 
 Week
 Semana
@@ -18840,6 +18975,9 @@ Você é consultado sempre que a aba em espera estiver em uma tela de agente.
 
 Zig
 Zig
+
+Zombie
+Zumbi
 
 Zoom
 Zoom

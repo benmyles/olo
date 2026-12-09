@@ -659,6 +659,10 @@ struct Pollers {
     model_ask: mpsc::Sender<bool>,
 }
 
+/// The process list's filters, and what they were made for: a generation of the
+/// processes, in a language.
+pub type MadeFacets = ((u64, &'static str), Rc<Vec<olo_kit::search::Facet>>);
+
 /// The main window.
 pub struct Activity {
     pub settings: Settings,
@@ -691,8 +695,8 @@ pub struct Activity {
     /// from frame to frame: a row drawn as it was isn't drawn again to
     /// say).
     pub triangles: Rc<std::cell::RefCell<HashMap<usize, Bounds<Pixels>>>>,
-    /// The process list's filters, for the processes of a generation.
-    pub facets: Option<(u64, Rc<Vec<olo_kit::search::Facet>>)>,
+    /// The process list's filters, for the processes of a generation, in a language.
+    pub facets: Option<MadeFacets>,
     pub reveal_selected: bool,
     pub search: Child<SearchField>,
     pub connections_list: ListModel,

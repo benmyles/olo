@@ -323,9 +323,9 @@ pub struct MainView {
     list: ListModel,
     detail: Child<Detail>,
     /// The filters, as the search field and the bar have them, and the
-    /// items they were made for (the app's `rev`).
+    /// items they were made for (the app's `rev`) and the language.
     facets: Rc<Vec<Facet>>,
-    facets_rev: Option<u64>,
+    facets_rev: Option<(u64, &'static str)>,
     /// What the list's cells are drawn from: the items listed, what's
     /// under each title, and what the search marks.
     rows: Arc<Vec<ItemOverview>>,
@@ -423,8 +423,9 @@ impl MainView {
             self.search.update(cx, |f, cx| f.focus(cx));
         }
         // (The filters' values and counts follow the items.)
-        if self.facets_rev != Some(a.rev) {
-            self.facets_rev = Some(a.rev);
+        let made = (a.rev, olo_kit::words::current().code);
+        if self.facets_rev != Some(made) {
+            self.facets_rev = Some(made);
             self.facets = Rc::new((*a.facets_rc()).clone());
             let facets = self.facets.clone();
             self.search.update(cx, |f, cx| f.set_facets(facets, cx));

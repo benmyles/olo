@@ -186,11 +186,12 @@ impl Shares {
         kinds.sort_unstable();
         kinds.dedup();
         let count = |f: &dyn Fn(&Shareable) -> bool| Some(d.items.iter().filter(|i| f(i)).count());
-        let vault = vaults.iter().fold(Facet::new("vault", "Vault").any("All Vaults"), |f, v| f.value(v.to_lowercase(), *v, count(&|i| i.vault_title == *v)));
-        let kind = kinds.iter().fold(Facet::new("kind", "Kind").any("All Kinds"), |f, k| f.value(k.to_lowercase(), *k, count(&|i| i.kind == *k)));
+        use olo_kit::words::tr;
+        let vault = vaults.iter().fold(Facet::new("vault", tr("Vault")).any(tr("All Vaults")), |f, v| f.value(v.to_lowercase(), *v, count(&|i| i.vault_title == *v)));
+        let kind = kinds.iter().fold(Facet::new("kind", tr("Kind")).any(tr("All Kinds")), |f, k| f.value(k.to_lowercase(), *k, count(&|i| i.kind == *k)));
         let screen = self.screen.as_deref();
         let on = count(&|i| d.standing(&i.id, screen).shared());
-        let shared = Facet::new("shared", "Shared").any("Shared or Not").value("yes", "Shared", on).value("no", "Not Shared", Some(d.items.len() - on.unwrap_or(0)));
+        let shared = Facet::new("shared", tr("Shared")).any(tr("Shared or Not")).value("yes", tr("Shared"), on).value("no", tr("Not Shared"), Some(d.items.len() - on.unwrap_or(0)));
         Rc::new(vec![shared, vault, kind])
     }
 

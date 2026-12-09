@@ -1126,6 +1126,9 @@ Align Right
 All
 全部
 
+All Actions
+所有操作
+
 All Apps
 所有应用
 
@@ -1141,14 +1144,26 @@ All Imperial
 All Items
 所有项目
 
+All Kinds
+所有类型
+
 All Metric
 全部使用公制
 
 All Preferences
 所有偏好设置
 
+All Programs
+所有程序
+
+All Repositories
+所有仓库
+
 All Set
 全部就绪
+
+All Time
+全部时间
 
 All Vaults
 所有保险库
@@ -1522,11 +1537,20 @@ Anthropic 的编程智能体。
 Antigravity
 Antigravity
 
+Any
+任意
+
 Any Lock
 任意锁
 
+Any Severity
+任意严重性
+
 Any Slot
 任意插槽
+
+Any State
+任意状态
 
 Any Status
 任意状态
@@ -2440,6 +2464,9 @@ Brown
 Browse Folders…
 浏览文件夹…
 
+Bug Fix
+问题修复
+
 Bug Fixes
 问题修复
 
@@ -2983,11 +3010,17 @@ Choose:
 Choose…
 选择…
 
+Chosen
+已选择
+
 Chosen by someone
 由用户选择
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 此设置对整台电脑生效，重启后仍会保留。更改时需要管理员密码。
+
+Chosen or Not
+已选或未选
 
 Chosen outside dnf
 在 dnf 之外选择
@@ -4090,6 +4123,9 @@ Cropped to {} × {}
 Crop…
 裁剪…
 
+Crypto Wallet
+加密货币钱包
+
 Current hardware state
 当前硬件状态
 
@@ -4876,6 +4912,9 @@ Drive:
 DriveSetup
 DriveSetup
 
+Driver License
+驾驶执照
+
 Drives
 硬盘
 
@@ -5182,6 +5221,9 @@ English (UK)
 English (US)
 英语（美国）
 
+Enhancement
+增强功能
+
 Enhancements
 增强功能
 
@@ -5262,6 +5304,9 @@ Erlang
 
 Error
 错误
+
+Errors Only
+仅错误
 
 Esc cancels
 按 Esc 取消
@@ -5415,6 +5460,9 @@ other: 每 {n} 周
 
 Every {n} years
 other: 每 {n} 年
+
+Everyone
+所有人
 
 Everyone in the rex group shares one server, run as the rex account.
 rex 组中的所有成员共用一个以 rex 账户运行的服务器。
@@ -6487,6 +6535,9 @@ Hardware address:
 Harness:
 程序：
 
+Has
+包含
+
 Has failed
 出错时
 
@@ -7014,6 +7065,9 @@ Indent More
 
 Index file (Btrfs)
 索引文件 (Btrfs)
+
+Info and Above
+Info 及以上
 
 Ink Colour
 墨迹颜色
@@ -7774,6 +7828,9 @@ Kept on {}
 Kernel
 内核
 
+Kernel Threads
+内核线程
+
 Kernel limits
 内核限制
 
@@ -7830,6 +7887,9 @@ Keyboards
 
 Keys
 按键
+
+Keys and Typing
+按键和输入
 
 Key’s PIN:
 密钥 PIN：
@@ -7894,11 +7954,20 @@ Largest: {}
 Last
 上次
 
+Last 10 Minutes
+最近 10 分钟
+
 Last 30 days
 最近 30 天
 
+Last 5 Minutes
+最近 5 分钟
+
 Last 7 days
 最近 7 天
+
+Last Hour
+最近 1 小时
 
 Last Page
 最后一页
@@ -8701,6 +8770,9 @@ Measuring {}’s home
 Media errors
 介质错误
 
+Medical Record
+医疗记录
+
 Medium
 中
 
@@ -8727,6 +8799,9 @@ Memory stalls
 
 Memory:
 内存：
+
+Menus and Choices
+菜单和选择
 
 Message
 消息
@@ -9991,11 +10066,17 @@ Norwegian
 Not Answered
 未应答
 
+Not Chosen
+未选择
+
 Not Connected
 未连接
 
 Not Done
 未完成
+
+Not Shared
+未共享
 
 Not Signed In
 未登录
@@ -10597,6 +10678,9 @@ Olo 安装程序
 Olo Integration
 Olo 集成
 
+Olo Programs
+Olo 程序
+
 Olo Rex Client
 Olo Rex Client
 
@@ -10960,6 +11044,9 @@ One of the colours things are told apart by: tags, graphs, a tab group's colour,
 One of {}'s quotas
 {} 的一项额度
 
+One-Time Code
+一次性验证码
+
 One-Time Codes
 一次性验证码
 
@@ -11278,6 +11365,9 @@ Out of reach
 Out of the list and the tab’s count, for you alone: under Archived.
 移出列表和标签页计数，仅对您生效：位于“已归档”。
 
+Outdoor License
+户外许可证
+
 Output
 输出
 
@@ -11461,11 +11551,17 @@ Partly cloudy and thunderstorm
 Passed
 通过
 
+Passkey
+通行密钥
+
 Passphrase
 口令
 
 Passphrase:
 口令：
+
+Passport
+护照
 
 Password
 密码
@@ -11664,6 +11760,9 @@ Permissions & Autonomous Assist
 
 Permissions…
 权限…
+
+Person
+人员
 
 Personalized Volume
 个性化音量
@@ -13018,6 +13117,9 @@ Resuming the backup
 Return
 Return
 
+Reused Password
+重复使用的密码
+
 Revert
 还原
 
@@ -13035,6 +13137,9 @@ Reverting in 1 second.
 
 Reverting in {} seconds.
 {} 秒后还原。
+
+Reward Program
+奖励计划
 
 Rewriting index.db…
 正在重写 index.db…
@@ -13996,6 +14101,9 @@ Setup Stopped
 Seventh folder
 第 7 个文件夹
 
+Severity
+严重性
+
 Shaping
 流量整形
 
@@ -14007,6 +14115,9 @@ Shared
 
 Shared across hosts for audit logs and live operator presence.
 在各主机之间共享，用于审计日志和实时显示操作员在线状态。
+
+Shared or Not
+已共享或未共享
 
 Shared with this screen: change it in your own Passwords.
 已与此屏幕共享。请在您自己的 Passwords 中更改。
@@ -14383,6 +14494,9 @@ Signs in with:
 Sign…
 签名…
 
+Since Startup
+自启动以来
+
 Since this host was updated {}, every agent of this project can use what is here.
 自从此主机于 {} 更新以来，此项目的每个代理都可以使用这里的内容。
 
@@ -14429,6 +14543,9 @@ Skipped
 已跳过
 
 Sleep
+睡眠
+
+Sleeping
 睡眠
 
 Sleet
@@ -14499,6 +14616,9 @@ Snow and ice pellets
 
 So the next backup goes on from there.
 下次备份将从那里继续。
+
+Social Security Number
+社会保障号码
 
 Socket
 Socket
@@ -14655,6 +14775,9 @@ Start Terminal Here
 
 Start Test
 开始测试
+
+Start and Stop
+启动和停止
 
 Start or end of the document
 文档开头或末尾
@@ -15201,6 +15324,9 @@ Tabs
 
 Tabs on Agent Screens are never given a code.
 智能体屏幕上的标签页永远不会收到验证码。
+
+Tag
+标签
 
 Tags:
 标签：
@@ -17992,6 +18118,9 @@ Warmer
 Warmth
 暖色程度
 
+Warnings and Errors
+警告和错误
+
 Was due {} · {}
 原定{}到期 · {}
 
@@ -18003,6 +18132,9 @@ Watch for stuck processes, leaks and memory hogs
 
 Watchdog
 看门狗
+
+Weak Password
+弱密码
 
 Weather
 Weather
@@ -18024,6 +18156,9 @@ Weather 的预报由 {} 提供，需要 API 密钥。免费密钥约一分钟即
 
 Web Page (HTML)…
 网页（HTML）…
+
+Website
+网站
 
 Week
 周
@@ -18774,6 +18909,9 @@ You’re asked each time a tab on an Agent Screen is the one waiting.
 
 Zig
 Zig
+
+Zombie
+僵尸
 
 Zoom
 缩放

@@ -305,7 +305,12 @@ impl ArmadaApp {
         // title in the person's language too before the title's room is worked out: German's
         // "Hinzugefügt von" and "Hinzugefügt" grew after, and the last went out of the well.)
         let mut short: Vec<(&'static str, Column)> =
-            [("Username", pane.user_w), ("For", pane.place_w), ("Added By", pane.by_w), ("Added", pane.added_w)].into_iter().map(|(name, w)| (name, Column::new(name, w).fits_title())).collect();
+            [("Username", pane.user_w), ("For", pane.place_w), ("Added By", pane.by_w), ("Added", pane.added_w)]
+                .into_iter()
+                // ("For" in English, as a string the kit doesn't look up: the catalogs' "For" is a
+                // duration in six languages, and this column says the site a login is for.)
+                .map(|(name, w)| (name, Column::new(if name == "For" { SharedString::from(name.to_string()) } else { SharedString::from(name) }, w).fits_title()))
+                .collect();
         for drop in ["For", "Added", "Added By", "Username"] {
             if TITLE_ROOM + short.iter().map(|c| c.1.width).sum::<f32>() <= table_w {
                 break;

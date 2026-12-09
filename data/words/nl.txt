@@ -1132,6 +1132,9 @@ Rechts uitlijnen
 All
 Alles
 
+All Actions
+Alle acties
+
 All Apps
 Alle apps
 
@@ -1147,14 +1150,26 @@ Brits-Amerikaanse eenheden
 All Items
 Alle onderdelen
 
+All Kinds
+Alle soorten
+
 All Metric
 Metrische eenheden
 
 All Preferences
 Alle voorkeuren
 
+All Programs
+Alle programma’s
+
+All Repositories
+Alle repository’s
+
 All Set
 Alles klaar
+
+All Time
+Altijd
 
 All Vaults
 Alle kluizen
@@ -1529,11 +1544,20 @@ De programmeeragent van Anthropic.
 Antigravity
 Antigravity
 
+Any
+Willekeurig
+
 Any Lock
 Elke vergrendeling
 
+Any Severity
+Elke ernst
+
 Any Slot
 Elke plaats
+
+Any State
+Elke status
 
 Any Status
 Elke status
@@ -2453,6 +2477,9 @@ Bruin
 Browse Folders…
 Mappen doorbladeren…
 
+Bug Fix
+Foutoplossing
+
 Bug Fixes
 Foutoplossingen
 
@@ -2998,11 +3025,17 @@ Kies:
 Choose…
 Kiezen…
 
+Chosen
+Gekozen
+
 Chosen by someone
 Handmatig gekozen
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 De keuze geldt voor de hele computer en blijft na herstarten bewaard. Om die te wijzigen is een beheerderswachtwoord nodig.
+
+Chosen or Not
+Gekozen of niet
 
 Chosen outside dnf
 Buiten dnf gekozen
@@ -4112,6 +4145,9 @@ Bijgesneden tot {} × {}
 Crop…
 Bijsnijden…
 
+Crypto Wallet
+Cryptowallet
+
 Current hardware state
 Huidige hardwarestatus
 
@@ -4903,6 +4939,9 @@ Schijf:
 DriveSetup
 DriveSetup
 
+Driver License
+Rijbewijs
+
 Drives
 Schijven
 
@@ -5209,6 +5248,9 @@ Engels (GB)
 English (US)
 Engels (VS)
 
+Enhancement
+Verbetering
+
 Enhancements
 Verbeteringen
 
@@ -5289,6 +5331,9 @@ Erlang
 
 Error
 Fout
+
+Errors Only
+Alleen fouten
 
 Esc cancels
 Esc annuleert
@@ -5446,6 +5491,9 @@ other: Elke {n} weken
 Every {n} years
 one: Elke {n} jaar
 other: Elke {n} jaar
+
+Everyone
+Iedereen
 
 Everyone in the rex group shares one server, run as the rex account.
 Iedereen in de groep rex deelt één server, die draait onder het account rex.
@@ -6521,6 +6569,9 @@ Hardwareadres:
 Harness:
 Programma:
 
+Has
+Bevat
+
 Has failed
 Is mislukt
 
@@ -7052,6 +7103,9 @@ Inspringing vergroten
 
 Index file (Btrfs)
 Indexbestand (Btrfs)
+
+Info and Above
+Info en hoger
 
 Ink Colour
 Inktkleur
@@ -7814,6 +7868,9 @@ Bewaard op {}
 Kernel
 Kernel
 
+Kernel Threads
+Kernelthreads
+
 Kernel limits
 Kernellimieten
 
@@ -7870,6 +7927,9 @@ Toetsenborden
 
 Keys
 Toetsen
+
+Keys and Typing
+Toetsen en typen
 
 Key’s PIN:
 Pincode van de sleutel:
@@ -7934,11 +7994,20 @@ Grootste: {}
 Last
 Laatste
 
+Last 10 Minutes
+Laatste 10 minuten
+
 Last 30 days
 Afgelopen 30 dagen
 
+Last 5 Minutes
+Laatste 5 minuten
+
 Last 7 days
 Afgelopen 7 dagen
+
+Last Hour
+Laatste uur
 
 Last Page
 Laatste pagina
@@ -8741,6 +8810,9 @@ De persoonlijke map van {} meten
 Media errors
 Mediafouten
 
+Medical Record
+Medisch dossier
+
 Medium
 Gemiddeld
 
@@ -8767,6 +8839,9 @@ Wachttijd op geheugen
 
 Memory:
 Geheugen:
+
+Menus and Choices
+Menu’s en keuzes
 
 Message
 Bericht
@@ -10031,11 +10106,17 @@ Noors
 Not Answered
 Niet beantwoord
 
+Not Chosen
+Niet gekozen
+
 Not Connected
 Niet verbonden
 
 Not Done
 Openstaand
+
+Not Shared
+Niet gedeeld
 
 Not Signed In
 Niet aangemeld
@@ -10637,6 +10718,9 @@ Olo-installatieprogramma
 Olo Integration
 Olo-integratie
 
+Olo Programs
+Olo-programma’s
+
 Olo Rex Client
 Olo Rex Client
 
@@ -11000,6 +11084,9 @@ Een van de kleuren waarmee Olo onderdelen onderscheidt: labels, grafieken, tabbl
 One of {}'s quotas
 Een van de quota van {}
 
+One-Time Code
+Eenmalige code
+
 One-Time Codes
 Eenmalige codes
 
@@ -11318,6 +11405,9 @@ Buiten bereik
 Out of the list and the tab’s count, for you alone: under Archived.
 Uit de lijst en de telling van het tabblad, alleen voor u: onder Gearchiveerd.
 
+Outdoor License
+Jacht- en visvergunning
+
 Output
 Uitvoer
 
@@ -11501,11 +11591,17 @@ Halfbewolkt met onweer
 Passed
 Geslaagd
 
+Passkey
+Passkey
+
 Passphrase
 Wachtzin
 
 Passphrase:
 Wachtzin:
+
+Passport
+Paspoort
 
 Password
 Wachtwoord
@@ -11706,6 +11802,9 @@ Rechten en zelfstandige hulp
 
 Permissions…
 Rechten…
+
+Person
+Persoon
 
 Personalized Volume
 Persoonlijk volume
@@ -13061,6 +13160,9 @@ Back-up hervatten
 Return
 Return
 
+Reused Password
+Hergebruikt wachtwoord
+
 Revert
 Terugdraaien
 
@@ -13078,6 +13180,9 @@ Terugzetten over 1 seconde.
 
 Reverting in {} seconds.
 Terugzetten over {} seconden.
+
+Reward Program
+Spaarprogramma
 
 Rewriting index.db…
 index.db opnieuw schrijven…
@@ -14044,6 +14149,9 @@ Instellen gestopt
 Seventh folder
 Zevende map
 
+Severity
+Ernst
+
 Shaping
 Verkeersregeling
 
@@ -14055,6 +14163,9 @@ Gedeeld
 
 Shared across hosts for audit logs and live operator presence.
 Gedeeld tussen hosts voor auditlogs en de live aanwezigheid van de operator.
+
+Shared or Not
+Gedeeld of niet
 
 Shared with this screen: change it in your own Passwords.
 Gedeeld met dit scherm. Wijzig dit in uw eigen Passwords.
@@ -14431,6 +14542,9 @@ Meldt zich aan met:
 Sign…
 Ondertekenen…
 
+Since Startup
+Sinds opstarten
+
 Since this host was updated {}, every agent of this project can use what is here.
 Sinds deze host {} is bijgewerkt, kan elke agent van dit project gebruiken wat hier staat.
 
@@ -14478,6 +14592,9 @@ Overgeslagen
 
 Sleep
 Sluimeren
+
+Sleeping
+Slapend
 
 Sleet
 Natte sneeuw
@@ -14547,6 +14664,9 @@ Sneeuw en ijsregen
 
 So the next backup goes on from there.
 Zo gaat de volgende back-up vanaf dat punt verder.
+
+Social Security Number
+Burgerservicenummer
 
 Socket
 Socket
@@ -14703,6 +14823,9 @@ Terminal hier starten
 
 Start Test
 Test starten
+
+Start and Stop
+Starten en stoppen
 
 Start or end of the document
 Begin of einde van het document
@@ -15251,6 +15374,9 @@ Tabbladen
 
 Tabs on Agent Screens are never given a code.
 Tabbladen op agentschermen krijgen nooit een code.
+
+Tag
+Tag
 
 Tags:
 Labels:
@@ -18058,6 +18184,9 @@ Warmer
 Warmth
 Warmte
 
+Warnings and Errors
+Waarschuwingen en fouten
+
 Was due {} · {}
 Had af moeten zijn: {} · {}
 
@@ -18069,6 +18198,9 @@ Letten op vastgelopen processen, geheugenlekken en grootverbruikers
 
 Watchdog
 Procesbewaking
+
+Weak Password
+Zwak wachtwoord
 
 Weather
 Weather
@@ -18090,6 +18222,9 @@ Weather krijgt de verwachting van {}. Daarvoor is een API-sleutel nodig. Een gra
 
 Web Page (HTML)…
 Webpagina (HTML)…
+
+Website
+Website
 
 Week
 Week
@@ -18840,6 +18975,9 @@ U wordt het elke keer gevraagd wanneer het wachtende tabblad op een agentscherm 
 
 Zig
 Zig
+
+Zombie
+Zombie
 
 Zoom
 Zoomen

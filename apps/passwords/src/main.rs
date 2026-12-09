@@ -600,6 +600,9 @@ pub struct Ui {
     pub clear_passphrase: bool,
 }
 
+/// The filters, and the language they were made in.
+type MadeFacets = (&'static str, Arc<Vec<Facet>>);
+
 pub struct Passwords {
     /// Edit ▸ Undo and Redo (`undo.rs`): items as they were. Secrets: gone
     /// when it locks.
@@ -625,8 +628,8 @@ pub struct Passwords {
     pub details: HashMap<String, Item>,
     /// What search and the filters need of every item (store.rs).
     index: HashMap<String, Searchable>,
-    /// The filters, made again when the items change.
-    facets: Mutex<Option<Arc<Vec<Facet>>>>,
+    /// The filters, made again when the items change, and in another language.
+    facets: Mutex<Option<MadeFacets>>,
     /// The list worked out last (see `visible`), for which items
     /// (`rev`), source and search, and where in each item the search
     /// found what it did (`found_in`).
@@ -947,7 +950,11 @@ impl Passwords {
     /// `user:`, `has:`) and, for tags and what items have, in the bar;
     /// with how many items have each value.
     pub fn facets_rc(&self) -> Arc<Vec<Facet>> {
-        if let Some(f) = &*self.facets.lock().unwrap_or_else(|e| e.into_inner()) {
+        use olo_kit::words::tr;
+        let language = olo_kit::words::current().code;
+        if let Some((made_in, f)) = &*self.facets.lock().unwrap_or_else(|e| e.into_inner())
+            && *made_in == language
+        {
             return f.clone();
         }
         let active: Vec<&ItemOverview> = self.items.iter().filter(|i| i.state == ItemState::Active).collect();
@@ -962,30 +969,31 @@ impl Passwords {
                 *tags.entry(t.clone()).or_default() += 1;
             }
         }
-        types.sort_by_key(|(c, _)| c.label());
+        types.sort_by_key(|(c, _)| tr(c.label()));
+        // ("Type" is English in every language: in some catalogs it is typing.)
         let mut ty = Facet::new("type", "Type").multiple().typed_only();
         for (c, n) in types {
-            ty = ty.value(slug(c.label()), c.label(), Some(n));
+            ty = ty.value(slug(c.label()), tr(c.label()), Some(n));
         }
-        let mut vault = Facet::new("vault", "Vault").multiple().typed_only();
+        let mut vault = Facet::new("vault", tr("Vault")).multiple().typed_only();
         for v in &self.vaults {
             let n = active.iter().filter(|i| i.vault_id == v.id).count();
             vault = vault.value(slug(&v.title), self.vault_name(v), Some(n));
         }
-        let mut tag = Facet::new("tag", "Tag").multiple();
+        let mut tag = Facet::new("tag", tr("Tag")).multiple();
         for (t, n) in tags {
             tag = tag.value(t.clone(), t, Some(n));
         }
         let count = |f: &dyn Fn(&Searchable) -> bool| Some(active.iter().filter(|i| self.index.get(&i.id).is_some_and(f)).count());
-        let has = Facet::new("has", "Has")
+        let has = Facet::new("has", tr("Has"))
             .multiple()
-            .value("otp", "One-Time Code", count(&|s| s.otp))
-            .value("passkey", "Passkey", count(&|s| s.passkey.is_some()))
-            .value("password", "Password", count(&|s| s.password))
-            .value("website", "Website", Some(active.iter().filter(|i| !i.websites.is_empty()).count()))
-            .value("files", "Attachments", count(&|s| s.files))
-            .value("reused", "Reused Password", count(&|s| s.reused))
-            .value("weak", "Weak Password", count(&|s| s.weak));
+            .value("otp", tr("One-Time Code"), count(&|s| s.otp))
+            .value("passkey", tr("Passkey"), count(&|s| s.passkey.is_some()))
+            .value("password", tr("Password"), count(&|s| s.password))
+            .value("website", tr("Website"), Some(active.iter().filter(|i| !i.websites.is_empty()).count()))
+            .value("files", tr("Attachments"), count(&|s| s.files))
+            .value("reused", tr("Reused Password"), count(&|s| s.reused))
+            .value("weak", tr("Weak Password"), count(&|s| s.weak));
         // Sections and fields by their names, with how many items have each.
         let (mut sections, mut labels): (std::collections::BTreeMap<String, (String, usize)>, std::collections::BTreeMap<String, (String, usize)>) = Default::default();
         for s in active.iter().filter_map(|i| self.index.get(&i.id)) {
@@ -999,16 +1007,16 @@ impl Passwords {
                 }
             }
         }
-        let mut section = Facet::new("section", "Section").multiple().typed_only();
+        let mut section = Facet::new("section", tr("Section")).multiple().typed_only();
         for (key, (name, n)) in sections {
             section = section.value(key, name, Some(n));
         }
-        let mut field = Facet::new("field", "Field").multiple().typed_only();
+        let mut field = Facet::new("field", tr("Field")).multiple().typed_only();
         for (key, (name, n)) in labels {
             field = field.value(key, name, Some(n));
         }
-        let facets = Arc::new(vec![tag, has, ty, vault, Facet::new("site", "Website").typed_only(), Facet::new("user", "Username").typed_only(), section, field]);
-        *self.facets.lock().unwrap_or_else(|e| e.into_inner()) = Some(facets.clone());
+        let facets = Arc::new(vec![tag, has, ty, vault, Facet::new("site", tr("Website")).typed_only(), Facet::new("user", tr("Username")).typed_only(), section, field]);
+        *self.facets.lock().unwrap_or_else(|e| e.into_inner()) = Some((language, facets.clone()));
         facets
     }
 

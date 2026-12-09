@@ -1144,6 +1144,9 @@ Align Right
 All
 Все
 
+All Actions
+Все действия
+
 All Apps
 Все приложения
 
@@ -1159,14 +1162,26 @@ All Imperial
 All Items
 Все элементы
 
+All Kinds
+Все типы
+
 All Metric
 Только метрические единицы
 
 All Preferences
 Все настройки
 
+All Programs
+Все программы
+
+All Repositories
+Все репозитории
+
 All Set
 Всё готово
+
+All Time
+За всё время
 
 All Vaults
 Все сейфы
@@ -1543,11 +1558,20 @@ Anthropic’s coding agent.
 Antigravity
 Antigravity
 
+Any
+Любой
+
 Any Lock
 Любая блокировка
 
+Any Severity
+Любая важность
+
 Any Slot
 Любой слот
+
+Any State
+Любое состояние
 
 Any Status
 Любое состояние
@@ -2479,6 +2503,9 @@ Brown
 Browse Folders…
 Обзор папок…
 
+Bug Fix
+Исправление ошибки
+
 Bug Fixes
 Исправления ошибок
 
@@ -3028,11 +3055,17 @@ Choose:
 Choose…
 Выбрать…
 
+Chosen
+Выбрано
+
 Chosen by someone
 Выбрано пользователем
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 Выбор действует на весь компьютер и сохраняется при перезапуске. Для изменения нужен пароль администратора.
+
+Chosen or Not
+Выбрано или нет
 
 Chosen outside dnf
 Выбрано вне dnf
@@ -4156,6 +4189,9 @@ Cropped to {} × {}
 Crop…
 Обрезать…
 
+Crypto Wallet
+Криптокошелёк
+
 Current hardware state
 Текущее состояние оборудования
 
@@ -4957,6 +4993,9 @@ Drive:
 DriveSetup
 DriveSetup
 
+Driver License
+Водительское удостоверение
+
 Drives
 Накопители
 
@@ -5263,6 +5302,9 @@ English (UK)
 English (US)
 Английский (США)
 
+Enhancement
+Улучшение
+
 Enhancements
 Улучшения
 
@@ -5343,6 +5385,9 @@ Erlang
 
 Error
 Ошибка
+
+Errors Only
+Только ошибки
 
 Esc cancels
 Esc отменяет
@@ -5508,6 +5553,9 @@ one: Раз в {n} год
 few: Раз в {n} года
 many: Раз в {n} лет
 other: Раз в {n} года
+
+Everyone
+Все пользователи
 
 Everyone in the rex group shares one server, run as the rex account.
 Все участники группы rex делят один сервер, работающий от учётной записи rex.
@@ -6589,6 +6637,9 @@ Hardware address:
 Harness:
 Программа:
 
+Has
+Содержит
+
 Has failed
 Завершился с ошибкой
 
@@ -7128,6 +7179,9 @@ Indent More
 
 Index file (Btrfs)
 Файл индекса (Btrfs)
+
+Info and Above
+Info и выше
 
 Ink Colour
 Цвет чернил
@@ -7894,6 +7948,9 @@ Kept on {}
 Kernel
 Ядро
 
+Kernel Threads
+Потоки ядра
+
 Kernel limits
 Лимиты ядра
 
@@ -7950,6 +8007,9 @@ Keyboards
 
 Keys
 Клавиши
+
+Keys and Typing
+Клавиши и ввод
 
 Key’s PIN:
 PIN-код ключа:
@@ -8014,11 +8074,20 @@ Largest: {}
 Last
 Последний
 
+Last 10 Minutes
+Последние 10 минут
+
 Last 30 days
 За последние 30 дней
 
+Last 5 Minutes
+Последние 5 минут
+
 Last 7 days
 За последние 7 дней
+
+Last Hour
+Последний час
 
 Last Page
 Последняя страница
@@ -8821,6 +8890,9 @@ Measuring {}’s home
 Media errors
 Ошибки носителя
 
+Medical Record
+Медицинская карта
+
 Medium
 Средний
 
@@ -8847,6 +8919,9 @@ Memory stalls
 
 Memory:
 Память:
+
+Menus and Choices
+Меню и выбор
 
 Message
 Сообщение
@@ -10111,11 +10186,17 @@ Norwegian
 Not Answered
 Без ответа
 
+Not Chosen
+Не выбрано
+
 Not Connected
 Не подключено
 
 Not Done
 Не выполнено
+
+Not Shared
+Без общего доступа
 
 Not Signed In
 Вход не выполнен
@@ -10717,6 +10798,9 @@ Olo Installer
 Olo Integration
 Интеграция с Olo
 
+Olo Programs
+Программы Olo
+
 Olo Rex Client
 Olo Rex Client
 
@@ -11080,6 +11164,9 @@ One of the colours things are told apart by: tags, graphs, a tab group's colour,
 One of {}'s quotas
 Одна из квот {}
 
+One-Time Code
+Одноразовый код
+
 One-Time Codes
 Одноразовые коды
 
@@ -11398,6 +11485,9 @@ Out of reach
 Out of the list and the tab’s count, for you alone: under Archived.
 Убрать из списка и счётчика вкладки, только для вас: в «В архиве».
 
+Outdoor License
+Лицензия на охоту и рыбалку
+
 Output
 Вывод
 
@@ -11581,11 +11671,17 @@ Partly cloudy and thunderstorm
 Passed
 Успешно
 
+Passkey
+Ключ доступа
+
 Passphrase
 Парольная фраза
 
 Passphrase:
 Парольная фраза:
+
+Passport
+Паспорт
 
 Password
 Пароль
@@ -11790,6 +11886,9 @@ Permissions & Autonomous Assist
 
 Permissions…
 Разрешения…
+
+Person
+Человек
 
 Personalized Volume
 Персональная громкость
@@ -13147,6 +13246,9 @@ Resuming the backup
 Return
 Return
 
+Reused Password
+Повторно используемый пароль
+
 Revert
 Восстановить
 
@@ -13164,6 +13266,9 @@ Reverting in 1 second.
 
 Reverting in {} seconds.
 Возврат через {} с.
+
+Reward Program
+Программа лояльности
 
 Rewriting index.db…
 Перезапись index.db…
@@ -14140,6 +14245,9 @@ Setup Stopped
 Seventh folder
 Седьмая папка
 
+Severity
+Важность
+
 Shaping
 Ограничение трафика
 
@@ -14151,6 +14259,9 @@ Shared
 
 Shared across hosts for audit logs and live operator presence.
 Общее для всех хостов: для журналов аудита и присутствия оператора в реальном времени.
+
+Shared or Not
+С общим доступом или нет
 
 Shared with this screen: change it in your own Passwords.
 Доступно этому экрану. Измените в своём приложении Passwords.
@@ -14527,6 +14638,9 @@ Signs in with:
 Sign…
 Подписать…
 
+Since Startup
+С момента запуска
+
 Since this host was updated {}, every agent of this project can use what is here.
 С тех пор как этот хост обновили {}, любой агент этого проекта может пользоваться тем, что здесь лежит.
 
@@ -14574,6 +14688,9 @@ Skipped
 
 Sleep
 Сон
+
+Sleeping
+Спит
 
 Sleet
 Мокрый снег
@@ -14643,6 +14760,9 @@ Snow and ice pellets
 
 So the next backup goes on from there.
 Следующее копирование продолжится с этого места.
+
+Social Security Number
+Номер социального страхования
 
 Socket
 Сокет
@@ -14799,6 +14919,9 @@ Start Terminal Here
 
 Start Test
 Начать тест
+
+Start and Stop
+Запуск и остановка
 
 Start or end of the document
 Начало или конец документа
@@ -15351,6 +15474,9 @@ Tabs
 
 Tabs on Agent Screens are never given a code.
 Вкладки на экранах агентов никогда не получают код.
+
+Tag
+Тег
 
 Tags:
 Метки:
@@ -18190,6 +18316,9 @@ Warmer
 Warmth
 Теплота
 
+Warnings and Errors
+Предупреждения и ошибки
+
 Was due {} · {}
 Срок истёк: {} · {}
 
@@ -18201,6 +18330,9 @@ Watch for stuck processes, leaks and memory hogs
 
 Watchdog
 Сторожевой таймер
+
+Weak Password
+Слабый пароль
 
 Weather
 Weather
@@ -18222,6 +18354,9 @@ Weather получает прогноз от {}. Нужен ключ API; бес
 
 Web Page (HTML)…
 Веб-страница (HTML)…
+
+Website
+Сайт
 
 Week
 Неделя
@@ -18972,6 +19107,9 @@ You’re asked each time a tab on an Agent Screen is the one waiting.
 
 Zig
 Zig
+
+Zombie
+Зомби
 
 Zoom
 Развернуть

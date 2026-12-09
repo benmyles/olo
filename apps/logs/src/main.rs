@@ -133,8 +133,8 @@ struct Logs {
     /// The time `programs` are of (words and the level don't change them).
     programs_since: Option<Since>,
     /// The search's filters (their values and counts), made again when
-    /// the programs change.
-    facets: Option<Rc<Vec<Facet>>>,
+    /// the programs change, and in another language.
+    facets: Option<(&'static str, Rc<Vec<Facet>>)>,
     /// Lines being chosen again, a slice at a time (`refilter`); the
     /// count tells a slice asked for by an earlier filter from this one's.
     filter: Option<Filter>,
@@ -720,25 +720,31 @@ impl Logs {
     /// The search's filters: Program (Olo's first, each with its lines in
     /// the query's time), Level and Time in the bar; `pid:` typed.
     fn facets(&mut self, cx: &mut Cx<Self>) -> Rc<Vec<Facet>> {
-        if let Some(f) = &self.facets {
+        use olo_kit::words::tr;
+        let language = olo_kit::words::current().code;
+        if let Some((made_in, f)) = &self.facets
+            && *made_in == language
+        {
             return f.clone();
         }
-        let mut program = Facet::new("program", "Program").any("Olo Programs").multiple().value("all", "All Programs", None);
+        let mut program = Facet::new("program", tr("Program")).any(tr("Olo Programs")).multiple().value("all", tr("All Programs"), None);
         let mut names: Vec<(&Arc<str>, &usize)> = self.programs.iter().collect();
         names.sort_by_key(|(n, _)| (!model::is_olo(n), n.to_lowercase()));
         for (name, n) in names {
             program = program.value(name.to_string(), name.to_string(), Some(*n));
         }
-        let mut level = Facet::new("level", "Level").any(LEVELS[1].1);
+        // ("Level" and "Time" are English in every language: the catalogs' are a sound's
+        // level and a clock's time.)
+        let mut level = Facet::new("level", "Level").any(tr(LEVELS[1].1));
         for ((_, label), code) in LEVELS.iter().zip(LEVEL_CODES) {
-            level = level.value(code, *label, None);
+            level = level.value(code, tr(label), None);
         }
-        let mut time = Facet::new("since", "Time").any("Since Startup");
+        let mut time = Facet::new("since", "Time").any(tr("Since Startup"));
         for (since, label) in TIMES {
-            time = time.value(since.code(), label, None);
+            time = time.value(since.code(), tr(label), None);
         }
-        let facets = Rc::new(vec![program, level, time, Facet::new("pid", "Process").typed_only()]);
-        self.facets = Some(facets.clone());
+        let facets = Rc::new(vec![program, level, time, Facet::new("pid", tr("Process")).typed_only()]);
+        self.facets = Some((language, facets.clone()));
         let shown = facets.clone();
         self.search.update(cx, |s, cx| s.set_facets(shown, cx));
         facets
@@ -1328,5 +1334,48 @@ mod tests {
         assert_eq!(&*lines[0].program, "agent-olo-chrome");
         assert_eq!((lines[1].level, lines[2].message.as_str()), (super::Level::Error, "two"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The bar's filters read in the person's language: Program's name and what it says
+    /// with nothing chosen, and what the level and the time say (Fault: every filter in the
+    /// bar was English in every language, the bar's Live and the list around it German.)
+    /// Run alone, in a process of its own, in German, on a log of its own, with a folder of
+    /// its own for the settings Logs keeps.
+    #[test]
+    fn the_bar_reads_in_german() {
+        use std::time::{Duration, Instant};
+        const CASE: &str = "OLO_LOGS_TEST_BAR_IN_GERMAN";
+        let Some(dir) = std::env::var_os(CASE).map(std::path::PathBuf::from) else {
+            let dir = std::path::Path::new("/var/tmp").join(format!("olo-logs-test-bar-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("olo-pool.log"), "2026-12-09T10:00:00Z  INFO olo: ready\n2026-12-09T10:00:01Z  WARN olo: an account paused\n").unwrap();
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "tests::the_bar_reads_in_german", "--nocapture", "--test-threads", "1"])
+                .env(CASE, &dir)
+                .env("OLO_LANGUAGE", "de")
+                .env("XDG_CONFIG_HOME", dir.join("config"))
+                .output()
+                .unwrap();
+            std::fs::remove_dir_all(&dir).unwrap();
+            let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            assert!(out.status.success() && said.contains("1 passed"), "in German: {said}");
+            return;
+        };
+        let _lint = olo_kit::lint::Lint::new();
+        assert_eq!(olo_kit::words::tr("Program"), "Programm", "not in German: no German catalog in Olo's data?");
+        let log = dir.join("olo-pool.log");
+        let window = olo_kit::open_window(super::WindowOptions::new("Logs", 1100.0, 520.0), move |cx| super::Logs::new(super::Settings::default(), Some(log), cx));
+        // (The bar as an agent reads it: each filter's name, and what it says.)
+        let until = Instant::now() + Duration::from_secs(20);
+        let bar = loop {
+            let bar: Vec<(String, String)> = olo_kit::lint::nodes(&window).into_iter().filter(|n| n.role == "ComboBox").map(|n| (n.name.unwrap_or_default(), n.value.unwrap_or_default())).collect();
+            if bar.len() >= 3 || Instant::now() > until {
+                break bar;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        for (name, says) in [("Programm", "Programm: Olo-Programme"), ("Level", "Level: Info und höher"), ("Time", "Time: Seit dem Start")] {
+            assert!(bar.iter().any(|(n, v)| n == name && v == says), "“{says}” isn't in the bar: {bar:?}");
+        }
     }
 }

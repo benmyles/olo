@@ -1132,6 +1132,9 @@ Align Right
 All
 सभी
 
+All Actions
+सभी कार्रवाइयाँ
+
 All Apps
 सभी ऐप
 
@@ -1147,14 +1150,26 @@ All Imperial
 All Items
 सभी आइटम
 
+All Kinds
+सभी प्रकार
+
 All Metric
 सभी इकाइयाँ मीट्रिक
 
 All Preferences
 सभी वरीयताएँ
 
+All Programs
+सभी प्रोग्राम
+
+All Repositories
+सभी रिपॉज़िटरी
+
 All Set
 सब तैयार
+
+All Time
+पूरा समय
 
 All Vaults
 सभी तिजोरियाँ
@@ -1529,11 +1544,20 @@ Anthropic का कोडिंग एजेंट।
 Antigravity
 Antigravity
 
+Any
+कोई भी
+
 Any Lock
 कोई भी लॉक
 
+Any Severity
+कोई भी गंभीरता
+
 Any Slot
 कोई भी स्लॉट
+
+Any State
+कोई भी स्थिति
 
 Any Status
 कोई भी स्थिति
@@ -2453,6 +2477,9 @@ Brown
 Browse Folders…
 फ़ोल्डर ब्राउज़ करें…
 
+Bug Fix
+गड़बड़ी सुधार
+
 Bug Fixes
 गड़बड़ियों के सुधार
 
@@ -2998,11 +3025,17 @@ Choose:
 Choose…
 चुनें…
 
+Chosen
+चुना गया
+
 Chosen by someone
 उपयोगकर्ता ने चुना
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 यह सेटिंग पूरे कंप्यूटर की है और रीस्टार्ट के बाद भी रहती है। बदलने के लिए प्रशासक का पासवर्ड चाहिए।
+
+Chosen or Not
+चुना या नहीं
 
 Chosen outside dnf
 dnf के बाहर चुना गया
@@ -4112,6 +4145,9 @@ Cropped to {} × {}
 Crop…
 काटें…
 
+Crypto Wallet
+क्रिप्टो वॉलेट
+
 Current hardware state
 हार्डवेयर की मौजूदा स्थिति
 
@@ -4903,6 +4939,9 @@ Drive:
 DriveSetup
 DriveSetup
 
+Driver License
+ड्राइविंग लाइसेंस
+
 Drives
 ड्राइव
 
@@ -5209,6 +5248,9 @@ English (UK)
 English (US)
 अंग्रेज़ी (अमेरिका)
 
+Enhancement
+बेहतरी
+
 Enhancements
 सुधार
 
@@ -5289,6 +5331,9 @@ Erlang
 
 Error
 गड़बड़ी
+
+Errors Only
+सिर्फ़ त्रुटियाँ
 
 Esc cancels
 Esc रद्द करता है
@@ -5446,6 +5491,9 @@ other: हर {n} हफ़्ते
 Every {n} years
 one: हर {n} साल
 other: हर {n} साल
+
+Everyone
+सभी
 
 Everyone in the rex group shares one server, run as the rex account.
 rex समूह के सभी लोग एक साझा सर्वर इस्तेमाल करते हैं, जो rex खाते से चलता है।
@@ -6521,6 +6569,9 @@ Hardware address:
 Harness:
 प्रोग्राम:
 
+Has
+इसमें है
+
 Has failed
 विफल हुआ हो
 
@@ -7052,6 +7103,9 @@ Indent More
 
 Index file (Btrfs)
 इंडेक्स फ़ाइल (Btrfs)
+
+Info and Above
+Info और ऊपर
 
 Ink Colour
 स्याही का रंग
@@ -7814,6 +7868,9 @@ Kept on {}
 Kernel
 कर्नेल
 
+Kernel Threads
+कर्नेल थ्रेड
+
 Kernel limits
 कर्नेल सीमाएँ
 
@@ -7870,6 +7927,9 @@ Keyboards
 
 Keys
 कुंजियाँ
+
+Keys and Typing
+कुंजियाँ और टाइपिंग
 
 Key’s PIN:
 कुंजी का PIN:
@@ -7934,11 +7994,20 @@ Largest: {}
 Last
 पिछली बार
 
+Last 10 Minutes
+पिछले 10 मिनट
+
 Last 30 days
 पिछले 30 दिन
 
+Last 5 Minutes
+पिछले 5 मिनट
+
 Last 7 days
 पिछले 7 दिन
+
+Last Hour
+पिछला घंटा
 
 Last Page
 अंतिम पेज
@@ -8741,6 +8810,9 @@ Measuring {}’s home
 Media errors
 मीडिया त्रुटियाँ
 
+Medical Record
+मेडिकल रिकॉर्ड
+
 Medium
 मध्यम
 
@@ -8767,6 +8839,9 @@ Memory stalls
 
 Memory:
 मेमोरी:
+
+Menus and Choices
+मेन्यू और विकल्प
 
 Message
 संदेश
@@ -10031,11 +10106,17 @@ Norwegian
 Not Answered
 जवाब नहीं मिला
 
+Not Chosen
+नहीं चुना गया
+
 Not Connected
 कनेक्ट नहीं है
 
 Not Done
 अधूरा
+
+Not Shared
+साझा नहीं
 
 Not Signed In
 लॉगिन नहीं है
@@ -10637,6 +10718,9 @@ Olo इंस्टॉलर
 Olo Integration
 Olo एकीकरण
 
+Olo Programs
+Olo के प्रोग्राम
+
 Olo Rex Client
 Olo Rex Client
 
@@ -11000,6 +11084,9 @@ One of the colours things are told apart by: tags, graphs, a tab group's colour,
 One of {}'s quotas
 {} के कोटा में से एक
 
+One-Time Code
+एकबारगी कोड
+
 One-Time Codes
 एकबारगी कोड
 
@@ -11318,6 +11405,9 @@ Out of reach
 Out of the list and the tab’s count, for you alone: under Archived.
 सूची और टैब की गिनती से बाहर, सिर्फ़ आपके लिए: संग्रहित में।
 
+Outdoor License
+आउटडोर लाइसेंस
+
 Output
 आउटपुट
 
@@ -11501,11 +11591,17 @@ Partly cloudy and thunderstorm
 Passed
 सफल
 
+Passkey
+पासकी
+
 Passphrase
 पासफ़्रेज़
 
 Passphrase:
 पासफ़्रेज़:
+
+Passport
+पासपोर्ट
 
 Password
 पासवर्ड
@@ -11706,6 +11802,9 @@ Permissions & Autonomous Assist
 
 Permissions…
 अनुमतियाँ…
+
+Person
+व्यक्ति
 
 Personalized Volume
 आपके अनुसार आवाज़
@@ -13061,6 +13160,9 @@ Resuming the backup
 Return
 रिटर्न
 
+Reused Password
+दोबारा इस्तेमाल हुआ पासवर्ड
+
 Revert
 बदलाव लौटाएँ
 
@@ -13078,6 +13180,9 @@ Reverting in 1 second.
 
 Reverting in {} seconds.
 {} सेकंड में पुरानी सेटिंग लौटेगी।
+
+Reward Program
+रिवॉर्ड प्रोग्राम
 
 Rewriting index.db…
 index.db दोबारा लिखा जा रहा है…
@@ -14044,6 +14149,9 @@ Setup Stopped
 Seventh folder
 सातवाँ फ़ोल्डर
 
+Severity
+गंभीरता
+
 Shaping
 ट्रैफ़िक नियंत्रण
 
@@ -14055,6 +14163,9 @@ Shared
 
 Shared across hosts for audit logs and live operator presence.
 ऑडिट लॉग और ऑपरेटर की लाइव मौजूदगी के लिए सभी होस्ट पर साझा।
+
+Shared or Not
+साझा या नहीं
 
 Shared with this screen: change it in your own Passwords.
 इस स्क्रीन से साझा है। इसे अपने Passwords में बदलें।
@@ -14431,6 +14542,9 @@ Signs in with:
 Sign…
 हस्ताक्षर करें…
 
+Since Startup
+शुरू होने से
+
 Since this host was updated {}, every agent of this project can use what is here.
 जब से यह होस्ट {} अपडेट हुआ, इस प्रोजेक्ट का हर एजेंट यहाँ रखी चीज़ें इस्तेमाल कर सकता है।
 
@@ -14478,6 +14592,9 @@ Skipped
 
 Sleep
 स्लीप
+
+Sleeping
+सो रहा है
 
 Sleet
 बर्फ़-मिश्रित बारिश
@@ -14547,6 +14664,9 @@ Snow and ice pellets
 
 So the next backup goes on from there.
 अगला बैकअप वहीं से जारी होगा।
+
+Social Security Number
+सामाजिक सुरक्षा नंबर
 
 Socket
 Socket
@@ -14703,6 +14823,9 @@ Start Terminal Here
 
 Start Test
 परीक्षण शुरू करें
+
+Start and Stop
+शुरू और बंद
 
 Start or end of the document
 दस्तावेज़ की शुरुआत या अंत
@@ -15251,6 +15374,9 @@ Tabs
 
 Tabs on Agent Screens are never given a code.
 एजेंट स्क्रीन के टैब को कभी कोड नहीं दिया जाता।
+
+Tag
+टैग
 
 Tags:
 टैग:
@@ -18058,6 +18184,9 @@ Warmer
 Warmth
 रंगों की गर्माहट
 
+Warnings and Errors
+चेतावनियाँ और त्रुटियाँ
+
 Was due {} · {}
 समय सीमा थी: {} · {}
 
@@ -18069,6 +18198,9 @@ Watch for stuck processes, leaks and memory hogs
 
 Watchdog
 प्रहरी
+
+Weak Password
+कमज़ोर पासवर्ड
 
 Weather
 Weather
@@ -18090,6 +18222,9 @@ Weather को {} से पूर्वानुमान मिलता ह�
 
 Web Page (HTML)…
 वेब पेज (HTML)…
+
+Website
+वेबसाइट
 
 Week
 हफ़्ता
@@ -18840,6 +18975,9 @@ You’re asked each time a tab on an Agent Screen is the one waiting.
 
 Zig
 Zig
+
+Zombie
+ज़ॉम्बी
 
 Zoom
 ज़ूम

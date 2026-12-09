@@ -1126,6 +1126,9 @@ Align Right
 All
 모두
 
+All Actions
+모든 동작
+
 All Apps
 모든 앱
 
@@ -1141,14 +1144,26 @@ All Imperial
 All Items
 모든 항목
 
+All Kinds
+모든 종류
+
 All Metric
 모두 미터법
 
 All Preferences
 모든 환경설정
 
+All Programs
+모든 프로그램
+
+All Repositories
+모든 저장소
+
 All Set
 설정 완료
+
+All Time
+전체 기간
 
 All Vaults
 모든 금고
@@ -1522,11 +1537,20 @@ Anthropic의 코딩 에이전트입니다.
 Antigravity
 Antigravity
 
+Any
+모두
+
 Any Lock
 모든 잠금
 
+Any Severity
+모든 심각도
+
 Any Slot
 모든 슬롯
+
+Any State
+모든 상태
 
 Any Status
 모든 상태
@@ -2440,6 +2464,9 @@ Brown
 Browse Folders…
 폴더 찾아보기…
 
+Bug Fix
+버그 수정
+
 Bug Fixes
 버그 수정
 
@@ -2983,11 +3010,17 @@ Choose:
 Choose…
 선택…
 
+Chosen
+선택됨
+
 Chosen by someone
 사용자가 선택함
 
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 컴퓨터 전체에 적용되며 재시작 후에도 유지됩니다. 이 계정만의 설정이 아니므로 변경하려면 관리자 암호가 필요합니다.
+
+Chosen or Not
+선택 여부 무관
 
 Chosen outside dnf
 dnf 외부에서 선택됨
@@ -4090,6 +4123,9 @@ Cropped to {} × {}
 Crop…
 자르기…
 
+Crypto Wallet
+암호화폐 지갑
+
 Current hardware state
 현재 하드웨어 상태
 
@@ -4876,6 +4912,9 @@ Drive:
 DriveSetup
 DriveSetup
 
+Driver License
+운전면허증
+
 Drives
 드라이브
 
@@ -5182,6 +5221,9 @@ English (UK)
 English (US)
 영어 (미국)
 
+Enhancement
+개선
+
 Enhancements
 개선 사항
 
@@ -5262,6 +5304,9 @@ Erlang
 
 Error
 오류
+
+Errors Only
+오류만
 
 Esc cancels
 Esc로 취소
@@ -5415,6 +5460,9 @@ other: {n}주마다
 
 Every {n} years
 other: {n}년마다
+
+Everyone
+모든 사용자
 
 Everyone in the rex group shares one server, run as the rex account.
 rex 그룹의 모든 사용자가 rex 계정으로 실행되는 서버 하나를 공유합니다.
@@ -6487,6 +6535,9 @@ Hardware address:
 Harness:
 프로그램:
 
+Has
+포함
+
 Has failed
 오류가 발생했을 때
 
@@ -7014,6 +7065,9 @@ Indent More
 
 Index file (Btrfs)
 인덱스 파일 (Btrfs)
+
+Info and Above
+Info 이상
 
 Ink Colour
 잉크 색상
@@ -7774,6 +7828,9 @@ Kept on {}
 Kernel
 커널
 
+Kernel Threads
+커널 스레드
+
 Kernel limits
 커널 한도
 
@@ -7830,6 +7887,9 @@ Keyboards
 
 Keys
 키
+
+Keys and Typing
+키와 입력
 
 Key’s PIN:
 키의 PIN:
@@ -7894,11 +7954,20 @@ Largest: {}
 Last
 마지막
 
+Last 10 Minutes
+최근 10분
+
 Last 30 days
 최근 30일
 
+Last 5 Minutes
+최근 5분
+
 Last 7 days
 최근 7일
+
+Last Hour
+최근 1시간
 
 Last Page
 마지막 페이지
@@ -8701,6 +8770,9 @@ Measuring {}’s home
 Media errors
 미디어 오류
 
+Medical Record
+의료 기록
+
 Medium
 중간
 
@@ -8727,6 +8799,9 @@ Memory stalls
 
 Memory:
 메모리:
+
+Menus and Choices
+메뉴와 선택
 
 Message
 메시지
@@ -9991,11 +10066,17 @@ Norwegian
 Not Answered
 응답 없음
 
+Not Chosen
+선택 안 됨
+
 Not Connected
 연결되지 않음
 
 Not Done
 미완료
+
+Not Shared
+공유 안 함
 
 Not Signed In
 로그인하지 않음
@@ -10597,6 +10678,9 @@ Olo 설치 프로그램
 Olo Integration
 Olo 연동
 
+Olo Programs
+Olo 프로그램
+
 Olo Rex Client
 Olo Rex Client
 
@@ -10960,6 +11044,9 @@ One of the colours things are told apart by: tags, graphs, a tab group's colour,
 One of {}'s quotas
 {}의 사용 한도 중 하나
 
+One-Time Code
+일회용 코드
+
 One-Time Codes
 일회용 코드
 
@@ -11278,6 +11365,9 @@ Out of reach
 Out of the list and the tab’s count, for you alone: under Archived.
 목록과 탭 개수에서 뺍니다(나에게만). ‘보관됨’에 있습니다.
 
+Outdoor License
+야외 활동 면허
+
 Output
 출력
 
@@ -11461,11 +11551,17 @@ Partly cloudy and thunderstorm
 Passed
 성공
 
+Passkey
+패스키
+
 Passphrase
 암호문
 
 Passphrase:
 암호문:
+
+Passport
+여권
 
 Password
 암호
@@ -11664,6 +11760,9 @@ Permissions & Autonomous Assist
 
 Permissions…
 권한…
+
+Person
+사람
 
 Personalized Volume
 개인 맞춤형 음량
@@ -13018,6 +13117,9 @@ Resuming the backup
 Return
 Return
 
+Reused Password
+재사용된 암호
+
 Revert
 되돌리기
 
@@ -13035,6 +13137,9 @@ Reverting in 1 second.
 
 Reverting in {} seconds.
 {}초 후 되돌립니다.
+
+Reward Program
+리워드 프로그램
 
 Rewriting index.db…
 index.db 다시 쓰는 중…
@@ -13996,6 +14101,9 @@ Setup Stopped
 Seventh folder
 일곱 번째 폴더
 
+Severity
+심각도
+
 Shaping
 트래픽 제어
 
@@ -14007,6 +14115,9 @@ Shared
 
 Shared across hosts for audit logs and live operator presence.
 감사 로그와 실시간 운영자 표시를 위해 모든 호스트에서 공유됩니다.
+
+Shared or Not
+공유 여부 무관
 
 Shared with this screen: change it in your own Passwords.
 이 화면과 공유됩니다. 내 Passwords에서 변경하세요.
@@ -14383,6 +14494,9 @@ Signs in with:
 Sign…
 서명…
 
+Since Startup
+시작 이후
+
 Since this host was updated {}, every agent of this project can use what is here.
 이 호스트가 {} 업데이트된 뒤로 이 프로젝트의 모든 에이전트가 여기 있는 것을 사용할 수 있습니다.
 
@@ -14430,6 +14544,9 @@ Skipped
 
 Sleep
 잠자기
+
+Sleeping
+슬립 중
 
 Sleet
 진눈깨비
@@ -14499,6 +14616,9 @@ Snow and ice pellets
 
 So the next backup goes on from there.
 다음 백업이 그 지점부터 이어집니다.
+
+Social Security Number
+사회 보장 번호
 
 Socket
 Socket
@@ -14655,6 +14775,9 @@ Start Terminal Here
 
 Start Test
 테스트 시작
+
+Start and Stop
+시작과 중지
 
 Start or end of the document
 문서의 처음 또는 끝
@@ -15201,6 +15324,9 @@ Tabs
 
 Tabs on Agent Screens are never given a code.
 에이전트 화면의 탭에는 코드를 주지 않습니다.
+
+Tag
+태그
 
 Tags:
 태그:
@@ -17992,6 +18118,9 @@ Warmer
 Warmth
 색온도
 
+Warnings and Errors
+경고 및 오류
+
 Was due {} · {}
 지난 마감일: {} · {}
 
@@ -18003,6 +18132,9 @@ Watch for stuck processes, leaks and memory hogs
 
 Watchdog
 워치독
+
+Weak Password
+약한 암호
 
 Weather
 Weather
@@ -18024,6 +18156,9 @@ Weather는 {}에서 예보를 받으며 API 키가 필요합니다. 무료 키�
 
 Web Page (HTML)…
 웹페이지 (HTML)…
+
+Website
+웹사이트
 
 Week
 주
@@ -18774,6 +18909,9 @@ You’re asked each time a tab on an Agent Screen is the one waiting.
 
 Zig
 Zig
+
+Zombie
+좀비
 
 Zoom
 확대/축소

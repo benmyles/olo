@@ -54,7 +54,8 @@ pub enum Msg {
 pub struct State {
     pub search: Child<SearchField>,
     pub query: Query,
-    facets: Option<Rc<Vec<Facet>>>,
+    /// The filters, and the language they're in.
+    facets: Option<(&'static str, Rc<Vec<Facet>>)>,
     pub chosen: chosen::Chosen,
     pub list: ListModel,
     /// The updates shown, as indices into `updates`, in the order shown.
@@ -216,7 +217,11 @@ impl State {
 
     /// The filters, from the updates (made again when they change).
     fn facets(&mut self, updates: &dnf::Updates, cx: &mut Cx<OsUpdates>) -> Rc<Vec<Facet>> {
-        if let Some(f) = &self.facets {
+        use olo_kit::words::tr;
+        let language = olo_kit::words::current().code;
+        if let Some((made_in, f)) = &self.facets
+            && *made_in == language
+        {
             return f.clone();
         }
         let a = &updates.advisories;
@@ -231,25 +236,25 @@ impl State {
             }
             *repos.entry(u.new.repo_id.clone()).or_default() += 1;
         }
-        let mut kind = Facet::new("kind", "Kind").any("All Kinds");
+        let mut kind = Facet::new("kind", tr("Kind")).any(tr("All Kinds"));
         for (i, (code, label)) in [("security", "Security"), ("bugfix", "Bug Fix"), ("enhancement", "Enhancement"), ("other", "Other")].into_iter().enumerate() {
-            kind = kind.value(code, label, Some(kinds[i]));
+            kind = kind.value(code, tr(label), Some(kinds[i]));
         }
-        let mut severity = Facet::new("severity", "Severity").any("Any Severity");
+        let mut severity = Facet::new("severity", tr("Severity")).any(tr("Any Severity"));
         let mut sev: Vec<(String, usize)> = severities.into_iter().collect();
         sev.sort_by_key(|(s, _)| words::severity_rank(s));
         for (s, n) in sev {
             severity = severity.value(s.to_lowercase(), s, Some(n));
         }
-        let mut repo = Facet::new("repo", "Repository").any("All Repositories").multiple();
+        let mut repo = Facet::new("repo", tr("Repository")).any(tr("All Repositories")).multiple();
         let mut rs: Vec<(String, usize)> = repos.into_iter().collect();
         rs.sort_by(|x, y| y.1.cmp(&x.1).then(x.0.cmp(&y.0)));
         for (r, n) in rs {
             repo = repo.value(r.clone(), r, Some(n));
         }
-        let chosen = Facet::new("chosen", "Chosen").any("Chosen or Not").value("yes", "Chosen", None).value("no", "Not Chosen", None);
+        let chosen = Facet::new("chosen", tr("Chosen")).any(tr("Chosen or Not")).value("yes", tr("Chosen"), None).value("no", tr("Not Chosen"), None);
         let facets = Rc::new(vec![kind, severity, repo, chosen]);
-        self.facets = Some(facets.clone());
+        self.facets = Some((language, facets.clone()));
         let shown = facets.clone();
         self.search.update(cx, |s, cx| s.set_facets(shown, cx));
         facets

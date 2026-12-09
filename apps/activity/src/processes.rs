@@ -74,18 +74,19 @@ fn facets(app: &Activity) -> Rc<Vec<Facet>> {
     for p in &app.processes {
         *users.entry(p.user.as_str()).or_default() += 1;
     }
-    let mut user = Facet::new("user", "User").any("Everyone").multiple();
+    use olo_kit::words::tr;
+    let mut user = Facet::new("user", tr("User")).any(tr("Everyone")).multiple();
     for (u, n) in users {
         user = user.value(u, u, Some(n));
     }
-    let mut state = Facet::new("state", "State").any("Any State").multiple();
+    let mut state = Facet::new("state", tr("State")).any(tr("Any State")).multiple();
     for s in ["Running", "Sleeping", "Waiting", "Stopped", "Zombie", "Idle"] {
         let n = app.processes.iter().filter(|p| state_name(p.state) == s).count();
-        state = state.value(s.to_lowercase(), s, Some(n));
+        state = state.value(s.to_lowercase(), tr(s), Some(n));
     }
     let k = app.processes.iter().filter(|p| kernel(p)).count();
-    let kind = Facet::new("kind", "Kind").any("All Kinds").value("program", "Programs", Some(app.processes.len() - k)).value("kernel", "Kernel Threads", Some(k));
-    Rc::new(vec![user, state, kind, Facet::new("pid", "Process").typed_only()])
+    let kind = Facet::new("kind", tr("Kind")).any(tr("All Kinds")).value("program", tr("Programs"), Some(app.processes.len() - k)).value("kernel", tr("Kernel Threads"), Some(k));
+    Rc::new(vec![user, state, kind, Facet::new("pid", tr("Process")).typed_only()])
 }
 
 fn matches(q: &Query, p: &Proc) -> bool {
@@ -271,13 +272,14 @@ fn row_menu(app: &Activity, pids: &[i32]) -> Menu {
 
 /// The filters' menus for the processes now (made again when they change).
 fn facets_now(app: &mut Activity, cx: &mut Cx<Activity>) -> Rc<Vec<Facet>> {
+    let made = (app.generation, olo_kit::words::current().code);
     if let Some((g, f)) = &app.facets
-        && *g == app.generation
+        && *g == made
     {
         return f.clone();
     }
     let f = facets(app);
-    app.facets = Some((app.generation, f.clone()));
+    app.facets = Some((made, f.clone()));
     app.search.update(cx, |s, cx| s.set_facets(f.clone(), cx));
     f
 }

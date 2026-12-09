@@ -361,7 +361,7 @@ pub struct FacetValue {
 
 impl Facet {
     pub fn new(key: impl Into<String>, label: impl Into<String>) -> Facet {
-        Facet { key: key.into(), label: label.into(), any: "Any".into(), values: Vec::new(), multiple: false, bar: true }
+        Facet { key: key.into(), label: label.into(), any: crate::words::tr("Any").into(), values: Vec::new(), multiple: false, bar: true }
     }
     /// What it says with nothing chosen.
     pub fn any(mut self, any: impl Into<String>) -> Facet {
