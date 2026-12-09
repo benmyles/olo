@@ -45344,14 +45344,17 @@ many bytes shorter it must be. (Deeper, the daemon started no agent and
 the seed went on without them, saying so in lines nobody read: lints in
 a deep folder looked at hosts none of whose agents had started,
 2026-12-09.)
-The seed waits for its daemon's socket 10 s of its own, and as long
+The seed waits for its daemon to take a connection at its socket (not
+for the socket's file: the daemon binds it at its path, then listens,
+and an `oa` between the two is refused; a seed's first was, once in
+1,256 starts, 2026-12-09) 10 s of its own, and as long
 again as the daemon was held meanwhile, two minutes of that at most:
 the longest any of its threads waited for a processor (the lint runs it
 at the idle priority, and on a loaded host most of its start is that
 wait), the time one of its threads sat in the kernel in D (the disk's
 waits among them) and the time it was stopped (T), read every tenth of
 a second. Past that it ends the daemon and fails, saying each part
-("the daemon's socket wasn't there in 12.1 s: 0.0 s its threads waited
+("the daemon took no connection at its socket in 12.1 s: 0.0 s its threads waited
 for a processor, 11.9 s held in the kernel (…; 0 pages read in from the
 disk meanwhile), 0.0 s stopped, 0.2 s neither (…, held past that
 ceiling); its state folder then: armada.db 4096 B, …"), and the lint's

@@ -2885,7 +2885,8 @@ def looks_self_test(scratch, missing):
     it), the run's rule through the cache (a whole app, a part of one, and the whole app
     beside an entry not built), and, on Armada as the tree built it: a dialog over its
     window's tabs (tiled in a quarter alone), a seed whose daemon is held in the kernel at
-    its start, a seed whose `oa` fails, an app that can't reach its seeded daemon, one whose
+    its start, a seed whose daemon's socket is there before it listens, a seed whose `oa`
+    fails, an app that can't reach its seeded daemon, one whose
     daemon answers nothing for 45 s, a lint stopped by SIGTERM and by SIGKILL, and one
     stopped by SIGINT with apps still to start. Each a (what, ok)."""
     import glob
@@ -3172,12 +3173,37 @@ def looks_self_test(scratch, missing):
         os.close(os.open(os.path.join(held_bin, "hold"), os.O_WRONLY | os.O_NONBLOCK))
     except OSError:
         pass
-    line = next((l for l in out if l.startswith("Armada's Hosts: not linted: its daemon wasn't seeded (tools/dev/armada-lint seed, exit 1): the daemon's socket wasn't there in ")), None)
-    held = re.search(r"wasn't there in ([\d.]+) s: ([\d.]+) s its threads waited for a processor, ([\d.]+) s held in the kernel \(most in ([^;)]+); (\d+) pages read in from the disk meanwhile\), "
+    line = next((l for l in out if l.startswith("Armada's Hosts: not linted: its daemon wasn't seeded (tools/dev/armada-lint seed, exit 1): the daemon took no connection at its socket in ")), None)
+    held = re.search(r"no connection at its socket in ([\d.]+) s: ([\d.]+) s its threads waited for a processor, ([\d.]+) s held in the kernel \(most in ([^;)]+); (\d+) pages read in from the disk meanwhile\), "
                      r"([\d.]+) s stopped, ([\d.]+) s neither \(2 s of its own, and as long again as it was held, 3 s of that at most, held past that ceiling\); its state folder then: ", line or "")
     after = gone_within(work_in, 60)
     checks.append((f"a seed whose daemon is held in the kernel at its start: {line or out[-4:]}, exit {run.returncode}, left {after}",
                    run.returncode == 1 and held is not None and 4.5 <= float(held[1]) < 30 and float(held[3]) >= 2.0 and after == ([], [])))
+    # (A seed whose daemon's socket is there 3 s before it listens, a stand-in's that binds
+    # it and listens 3 s later (the daemon's own start, which takes the path's place as
+    # nothing listens there): seeded, its first `oa` sent once a connection is taken. Waited
+    # for by its file alone, that `oa` was refused and the entry not linted, as one seed's
+    # was in 1,256 starts, 2026-12-09.)
+    late = os.path.join(scratch, "target-late")
+    late_bin = os.path.join(late, PROFILE)
+    os.makedirs(late_bin)
+    for f in os.listdir(os.path.join(TARGET, PROFILE)):
+        if f != "olo-armadad":
+            os.symlink(os.path.join(TARGET, PROFILE, f), os.path.join(late_bin, f))
+    with open(os.path.join(late_bin, "olo-armadad"), "w") as f:
+        f.write("#!/usr/bin/python3 -I\n# A daemon whose socket is there 3 s before anything listens on it (ui-lint's self-test); then the\n"
+                "# daemon's own start, and its other commands (a bridge) the daemon's own.\nimport os, socket, sys, time\n"
+                f"real = {os.path.join(TARGET, PROFILE, 'olo-armadad')!r}\n"
+                "if sys.argv[1:2] == ['daemon']:\n"
+                "    early = socket.socket(socket.AF_UNIX)\n    early.bind(os.environ['OLO_ARMADA_SOCK'])\n    time.sleep(3)\n    early.close()\n"
+                "os.execv(real, [real, *sys.argv[1:]])\n")
+    os.chmod(os.path.join(late_bin, "olo-armadad"), 0o755)
+    work_in, run = lint_in("l", ["Armada's Hosts"], {"CARGO_TARGET_DIR": late})
+    out = run.communicate(timeout=600)[0].splitlines()
+    line = next((l for l in out if l.startswith("Armada's Hosts: ")), None)
+    after = gone_within(work_in, 60)
+    checks.append((f"a seed whose daemon's socket is there 3 s before it listens: {line or out[-4:]}, exit {run.returncode}, left {after}",
+                   line is not None and "not linted" not in line and run.returncode == 0 and after == ([], [])))
     # (Stopped by SIGTERM once its daemon is up, and killed once the seed has made its
     # people, its agents' runs up (their scripts, each harness's stand-in) and its jobs
     # being made: after a bound, nothing it started is running, its seed's `sleep 600` job

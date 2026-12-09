@@ -313,13 +313,16 @@ fi
 # read in meanwhile (so not their program loading; where, the kernel didn't show). Seeds' daemons on the lead's tree that day sat
 # 10 s with no processor wait, their socket not there; what held them wasn't shown, and
 # this line is what will say it next time. A daemon stopped (T) is held too (measure).
+# A connection taken, not its file there: the daemon binds its socket at its path, then
+# listens, and an `oa` between the two is refused; the seed's first was, once in 1,256
+# starts of builder-5's, 2026-12-09.
 # ARMADA_LINT_SOCKET_WAIT="OWN MOST": those two bounds, 10 and 120 s; ui-lint's self-test's
 # are shorter.)
 read -r own_wait most_wait <<EOF
 ${ARMADA_LINT_SOCKET_WAIT:-10 120}
 EOF
 waited=$({ printf '%s\n' "$measure"; cat <<'PY'
-import stat
+import socket
 daemon, sock, state, own, most = int(sys.argv[1]), sys.argv[2], sys.argv[3], float(sys.argv[4]), float(sys.argv[5])
 def paged_in():
     # (Pages read in from the disk to run it: the process's major faults, shown however
@@ -335,17 +338,31 @@ def stalled():
         totals[kind] = int(dict(f.split("=") for f in fields).get("total", 0))
     return totals.get("some"), totals.get("full")
 def up():
+    # (Asked nothing: the daemon reads the connection's end and lets it go, which is
+    # waited for (2 s at most), so it finds its asker still there and says nothing of it.)
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(2)
     try:
-        return stat.S_ISSOCK(os.stat(sock).st_mode)
+        s.connect(sock)
     except OSError:
+        s.close()
         return False
+    try:
+        s.shutdown(socket.SHUT_WR)
+        s.recv(1)
+    except OSError:
+        pass
+    s.close()
+    return True
 h = Held(daemon, own, most)
 faults, pressure = paged_in(), stalled()
-while not up() and os.path.exists(f"/proc/{daemon}"):
+answered = up()
+while not answered and os.path.exists(f"/proc/{daemon}"):
     if h.over():
         break
     time.sleep(0.1)
-if up():
+    answered = up()
+if answered:
     print("up")
     sys.exit()
 spent = time.monotonic() - h.began
@@ -369,11 +386,11 @@ if [ "${waited%% *}" != up ]; then
   [ -n "$waited" ] || waited="down ? s (the wait's own reading failed)"
   log=$(tail -2 "$state/daemon.log" 2>/dev/null)
   if kill -0 "$daemon" 2>/dev/null; then
-    echo "armada-lint: the daemon's socket wasn't there in ${waited#down }, so it was ended; its log: ${log:-nothing}" >&2
+    echo "armada-lint: the daemon took no connection at its socket in ${waited#down }, so it was ended; its log: ${log:-nothing}" >&2
     daemon_state
     kill "$daemon" 2>/dev/null
   else
-    echo "armada-lint: the daemon ended before its socket was there; its log: ${log:-nothing}" >&2
+    echo "armada-lint: the daemon ended before it took a connection at its socket; its log: ${log:-nothing}" >&2
     daemon_state
   fi
   exit 1
