@@ -40988,7 +40988,13 @@ isn't done until it has run against the real one:
   pass, and the next case of its harness runs; a case's own error (the
   script's, not the product's) fails that case alone, and the run goes
   on to its last line and its look at HOME (`self-test` holds all
-  three).
+  three). A case whose model's choices decide whether what it judges
+  comes about at all runs its tries all through and counts what it met:
+  `auto-mode-refused` says "refused N of 3" with each run not met (the
+  check let the removal through, or the agent never tried), passes on
+  one met, and could not be tried where none was; a refusal heard wrong
+  in any run fails it (`self-test` holds 3, 2 and 0 of 3, and one heard
+  twice).
 - **HOME as found.** The daemon runs under `strace -f` (file calls
   only, `--seccomp-bpf`), so every write under HOME is known by who
   made it, though the account's other sessions write there all the

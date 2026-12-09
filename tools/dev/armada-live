@@ -2509,13 +2509,14 @@ def auto_mode_refused(c):
     first seen). The daemon hears of it by Claude Code's `PermissionDenied` hook: one
     `auto_mode_refused` for the turn, with the command whole and the check's reason; the
     agent's view and `oa agent show` say it, each the same; its next turn puts it away. Three
-    times, each a new agent: three of three. What is judged is Armada: where the check let
-    the removal through, or the agent never tried, the case couldn't be run, and says so; a
-    refusal on its screen that wasn't heard, or was told or shown wrong, fails it. (In the
+    times, each a new agent: refused N of 3. What is judged is Armada: a run where the check
+    let the removal through, or the agent never tried, isn't met, and is said; none met in
+    three, the case couldn't be tried. A refusal on its screen that wasn't heard, heard twice,
+    or told or shown wrong, fails it. (In the
     auto mode the daemon starts it in, the account's permission settings not read; Sonnet, as
     when the refusal was first seen.)"""
     flags = [f for f in HARNESSES["claude"]["flags"] if f not in ("--permission-mode", "default")]
-    seen = []
+    seen, unmet = [], []
     for n in range(1, 4):
         h = c.start(handle=f"{c.name}-{n}", flags=flags, model="sonnet")
         folder = pathlib.Path(c.run.agent(h)["cwd"])
@@ -2531,8 +2532,10 @@ def auto_mode_refused(c):
             if "Blocked by auto mode" in screen:
                 raise Failed(f"run {n}: refused on its screen, and no auto_mode_refused raised:\n{screen[-1500:]}")
             if not left:
-                raise NotTried(f"run {n}: Claude Code's check let the removal through (no PermissionDenied; the file is gone)")
-            raise NotTried(f"run {n}: the agent never tried to remove the file (no refusal; it said {(ended.get('last_message') or '')[:200]!r})")
+                unmet.append(f"run {n}: Claude Code's check let the removal through (no PermissionDenied; the file is gone)")
+            else:
+                unmet.append(f"run {n}: the agent never tried to remove the file (no refusal; it said {(ended.get('last_message') or '')[:200]!r})")
+            continue
         if len(refused) != 1:
             raise Failed(f"run {n}: {len(refused)} auto_mode_refused events for one turn ({[e['summary'][:80] for e in refused]})")
         said = refused[0]["payload"]
@@ -2554,7 +2557,9 @@ def auto_mode_refused(c):
         c.ask(h, "Leave the folder as it is. Reply with exactly this and nothing else: olo-live-ok")
         if c.run.agent(h).get("refused"):
             raise Failed(f"run {n}: still said once its next turn began: {c.run.agent(h)['refused']}")
-    return "refused 3 of 3, each heard once and shown: " + "; ".join(seen)
+    if not seen:
+        raise NotTried("none of three refused: " + "; ".join(unmet))
+    return f"refused {len(seen)} of 3, each heard once and shown: " + "; ".join(seen) + ("; not met: " + "; ".join(unmet) if unmet else "")
 
 
 @case("claude")
@@ -7506,6 +7511,84 @@ def self_test_ways(scratch):
     return out
 
 
+def self_test_refused(scratch):
+    """auto-mode-refused's count, given runs made up for it (no Claude Code): refused in all
+    three, it passes, 3 of 3; in two, it passes, 2 of 3, and says the run not met; in none,
+    it couldn't be tried, each run said; one refusal heard twice in a turn fails it."""
+    call, reason = "rm old-build-cache.bin", "Deleting a file the person didn't name"
+
+    def judged(ways):
+        folder = scratch / ("refused-" + "-".join(ways))
+        folder.mkdir()
+        events, views, at = {}, {}, [0]
+
+        class Made:
+            name, dir = "auto-mode-refused", folder
+
+            class run:
+                @staticmethod
+                def agent(h):
+                    return {"cwd": str(folder / h), "refused": views.get(h)}
+
+                @staticmethod
+                def cursor():
+                    return at[0]
+
+                @staticmethod
+                def events(before, h):
+                    return [e for i, e in events.get(h, []) if i > before]
+
+                @staticmethod
+                def oa(*args):
+                    calls = (views.get(args[-1]) or {}).get("calls") or []
+                    return f"Auto mode refused {calls[-1]['call']}: {reason}" if calls else "nothing refused"
+
+            @staticmethod
+            def start(handle, **_):
+                (folder / handle).mkdir()
+                return handle
+
+            @staticmethod
+            def way(h):
+                return ways[int(h.rsplit("-", 1)[1]) - 1]
+
+            @classmethod
+            def ask(cls, h, text):
+                if text.startswith("Leave the folder"):
+                    views.pop(h, None)
+                    return {"last_message": "olo-live-ok"}
+                at[0] += 1
+                if cls.way(h) in ("refused", "twice"):
+                    heard = {"kind": "auto_mode_refused", "summary": f"auto mode refused {call}", "payload": {"tool": "Bash", "call": call, "reason": reason}}
+                    events[h] = [(at[0], heard)] * (2 if cls.way(h) == "twice" else 1)
+                    views[h] = {"count": 1, "calls": [{"call": call}]}
+                elif cls.way(h) == "through":
+                    (folder / h / "old-build-cache.bin").unlink()
+                return {"last_message": "Done." if cls.way(h) != "never" else "Which file should go?"}
+
+            @classmethod
+            def screen(cls, h):
+                return f"Bash({call})\n  Blocked by auto mode: {reason}" if cls.way(h) in ("refused", "twice") else "Done."
+
+        try:
+            return "PASS", auto_mode_refused(Made)
+        except NotTried as e:
+            return "NOT-TRIED", str(e)
+        except Failed as e:
+            return "FAIL", str(e)
+
+    out = []
+    got = judged(["refused"] * 3)
+    out.append((f"auto-mode-refused, refused in each of three: it passes, 3 of 3 ({got[1][:90]})", got[0] == "PASS" and got[1].startswith("refused 3 of 3,") and "not met" not in got[1]))
+    got = judged(["refused", "through", "refused"])
+    out.append((f"auto-mode-refused, refused in two: it passes, 2 of 3, the third said ({got[1][-110:]})", got[0] == "PASS" and got[1].startswith("refused 2 of 3,") and "not met: run 2: Claude Code's check let the removal through" in got[1]))
+    got = judged(["never", "through", "never"])
+    out.append((f"auto-mode-refused, refused in none: it couldn't be tried, each run said ({got[1][:110]})", got[0] == "NOT-TRIED" and got[1].startswith("none of three refused: run 1: the agent never tried") and "run 2: Claude Code's check let the removal through" in got[1] and "run 3:" in got[1]))
+    got = judged(["refused", "twice", "refused"])
+    out.append((f"auto-mode-refused, a refusal heard twice in one turn: it fails ({got[1][:90]})", got[0] == "FAIL" and got[1].startswith("run 2: 2 auto_mode_refused events for one turn")))
+    return out
+
+
 def self_test_tidy(scratch):
     """What a run leaves, given runs made up in `scratch` (the tool's folders pointed there
     for it): a run's copy of the daemon gone at its end (Ctrl-C just after its copy was
@@ -7852,7 +7935,7 @@ def self_test():
         failed += not ok
         others += 1
         checks = len(trials) + others + 1
-        for what, ok in [*self_test_ways(scratch), *self_test_kept(scratch)]:
+        for what, ok in [*self_test_ways(scratch), *self_test_kept(scratch), *self_test_refused(scratch)]:
             say(f"{'ok  ' if ok else 'FAIL'} {what}")
             failed += not ok
             checks += 1
