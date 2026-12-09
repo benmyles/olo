@@ -39092,6 +39092,15 @@ typed road is what is left where none is open
   (`PtyInput.typed`), never on a box, never into a dialog. For Claude
   Code with hooks it types a fixed line (`deliver::FIXED_LINE`), never
   the message: its `UserPromptSubmit` hook gives the messages with it.
+  Two of its callers at once (a send's own try and the watch's look,
+  two sends) type once: a command agent's message by the one whose take
+  had it, the other's empty take typing nothing, and a line whose taking
+  is watched (`Typed`) by the one that claimed it where none was claimed
+  since it read the road (a line unanswered meanwhile is let go at
+  `TAKEN_WITHIN`, and the other's read from before it types nothing: the
+  next look decides again). A command was read twice by its program, 1
+  run of the core's suite in 64; a second fixed line was a turn with
+  nothing given (2026-12-09).
   Taken is the harness's word (that hook; for the message itself, its
   field empty again or its turn begun) within 3 s. Empty again counts
   only on a screen drawn since what was typed reached it (the session

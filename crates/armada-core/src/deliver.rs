@@ -288,6 +288,64 @@ pub fn files_named(files: &[olo_armada_proto::EntryFile]) -> String {
     files.iter().map(|f| f.path.rsplit('/').next().unwrap_or(&f.path)).collect::<Vec<_>>().join(", ")
 }
 
+/// Where a test holds one agent's typed road ([`ArmadaEngine::type_kept`]) between what it
+/// read as kept and what it takes: the first to come there for that agent waits till the test
+/// lets it go, and any other passes (`ArmadaEngine::typing_hold`).
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct TypingHold {
+    held: olo_sync::Mutex<TypingHeld>,
+    moved: olo_sync::Condvar,
+}
+
+#[cfg(test)]
+#[derive(Default)]
+struct TypingHeld {
+    of: Option<(String, String)>,
+    reached: bool,
+    let_go: bool,
+}
+
+#[cfg(test)]
+impl TypingHold {
+    fn here(&self, key: &(String, String)) {
+        let mut h = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        if h.of.as_ref() != Some(key) || h.reached {
+            return;
+        }
+        h.reached = true;
+        self.moved.notify_all();
+        while !h.let_go {
+            h = self.moved.wait(h).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+
+    pub(crate) fn hold(&self, key: (String, String)) {
+        *self.held.lock().unwrap_or_else(|e| e.into_inner()) = TypingHeld { of: Some(key), reached: false, let_go: false };
+    }
+
+    /// Whether one has come to it within `secs`.
+    pub(crate) fn reached(&self, secs: u64) -> bool {
+        let end = Instant::now() + Duration::from_secs(secs);
+        let mut h = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        while !h.reached {
+            let Some(left) = end.checked_duration_since(Instant::now()).filter(|d| !d.is_zero()) else { return false };
+            h = match self.moved.wait_timeout(h, left) {
+                Ok((h, _)) => h,
+                Err(poisoned) => poisoned.into_inner().0,
+            };
+        }
+        true
+    }
+
+    pub(crate) fn let_go(&self) {
+        let mut h = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        h.let_go = true;
+        h.of = None;
+        self.moved.notify_all();
+    }
+}
+
 /// What the typed road typed and waits to see taken.
 #[derive(Clone, Debug)]
 pub struct Typed {
@@ -934,7 +992,7 @@ impl ArmadaEngine {
         let key = (tree.to_owned(), handle.to_owned());
         let kept = self.db.list_undelivered_inbox(tree, handle).unwrap_or_default();
         let first = kept.first()?;
-        let (hooked, typing, person_at, silent, idle_since) = self.with_run(&key, |m| (m.hooked, m.typed.is_some(), m.person_typed_at, m.hook_silent, m.idle_since));
+        let (hooked, typing, person_at, silent, idle_since, typings) = self.with_run(&key, |m| (m.hooked, m.typed.is_some(), m.person_typed_at, m.hook_silent, m.idle_since, m.typings));
         if typing {
             return None;
         }
@@ -1003,11 +1061,19 @@ impl ArmadaEngine {
         {
             return Some(why);
         }
+        #[cfg(test)]
+        self.typing_hold.here(&key);
         let (text, ids, fixed, rules, only) = if command || stored.manifest.cli == CliKind::Command {
             // (A person's command, as it is, alone. And a command agent's input, its words
             // alone, one at a time, as before: a program reading its input, not a model, would
             // take a sender's line for input too.)
             let items = self.db.take_kept_of(tree, handle, DeliveryRoad::Typed, |i| i.id == head.id, |_| true).unwrap_or_default();
+            // (Taken since it was read as kept, by another of its typed road's at once (the
+            // send's own try and the watch's look, two sends): that one types it. Typed
+            // here too, a program read a person's command twice.)
+            if items.is_empty() {
+                return None;
+            }
             let text = if command { head.body.trim() } else { head.body.as_str() };
             (text.to_owned(), items.into_iter().map(|i| i.id).collect(), false, false, None)
         } else if hooked {
@@ -1032,8 +1098,26 @@ impl ArmadaEngine {
         let agent = crate::harness::screen_agent(stored.manifest.cli);
         let seen = agent.is_some();
         let (at, by_clock) = (Instant::now(), self.clock_at());
-        if seen {
-            self.with_run(&key, |m| m.typed = Some(Typed { at, by_clock, ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, seen_holding: false, rules, only }));
+        // (Its typing claimed as it is set, where none was claimed since this one read the
+        // road free: another of its callers that read it so at once typed already, and its
+        // line is the one typed, taken or not since (an unanswered fixed line is let go at
+        // `TAKEN_WITHIN`, its hook said silent). A second fixed line was a turn of its
+        // harness's with nothing given.)
+        if seen
+            && !self.with_run(&key, |m| {
+                let free = m.typed.is_none() && m.typings == typings;
+                if free {
+                    m.typings += 1;
+                    m.typed = Some(Typed { at, by_clock, ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, seen_holding: false, rules, only });
+                }
+                free
+            })
+        {
+            let _ = self.db.put_back(&ids);
+            if rules {
+                self.rules_due_again(&key);
+            }
+            return None;
         }
         // (Its field looked at once before its Return, set before the Return is queued: a
         // harness draws a paste at once, so its field holding it is seen there, and its

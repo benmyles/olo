@@ -199,6 +199,9 @@ pub struct ArmadaEngine {
     /// ([`Self::clock_wait_set`]): a test turns a held clock past one only once it has.
     #[cfg(test)]
     clock_waits: Mutex<HashMap<&'static str, u32>>,
+    /// Where a test holds an agent's typed road between its read and its take.
+    #[cfg(test)]
+    typing_hold: deliver::TypingHold,
 }
 
 /// What the daemon keeps of an agent's run. Made at its start; a run taken up from an
@@ -239,6 +242,9 @@ struct RunMarks {
     person_typed_at: Option<Instant>,
     /// What the typed road typed, until it is taken or kept again.
     typed: Option<deliver::Typed>,
+    /// How many lines the typed road has claimed this run ([`deliver::Typed`]): one that read
+    /// the road free types only if none was claimed since, by another of its callers.
+    typings: u64,
     /// A fixed line typed and its prompt hook said nothing of it: none is typed again until
     /// a hook of this run answers.
     hook_silent: bool,
@@ -314,6 +320,7 @@ impl RunMarks {
             idle_since: None,
             person_typed_at: None,
             typed: None,
+            typings: 0,
             hook_silent: false,
             limit_met: false,
             draft_kept: None,
@@ -822,6 +829,8 @@ impl ArmadaEngine {
             clock_held: Mutex::new(None),
             #[cfg(test)]
             clock_waits: Mutex::new(HashMap::new()),
+            #[cfg(test)]
+            typing_hold: deliver::TypingHold::default(),
             runs: Mutex::new(HashMap::new()),
             pin_changes: Arc::default(),
             pin_draws: pin_draw::PinDraws::default(),
@@ -9431,6 +9440,94 @@ for i in range(0, len(args), 2):
         assert!(read.iter().all(|l| l.starts_with("got<message-")), "the program read more than the words:\n{screen}");
         sess.terminate(Duration::from_millis(300));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A message two of its agent's typed road read as kept at once (its send's own try and
+    /// the watch's look, or two sends) is typed once, by the one that took it: a command
+    /// agent was typed a person's command twice (1 run of the core's suite in 64). The first
+    /// is held between its read and its take while a second send comes through.
+    #[test]
+    fn a_message_two_of_its_typed_road_read_at_once_is_typed_once() {
+        fn send(eng: &Arc<ArmadaEngine>, text: &str) {
+            let sent = eng.handle(RpcEnvelope {
+                id: 2,
+                caller: CallerContext::operator(),
+                request: Request::Send {
+                    selector: TargetSelector { tree_id: "website".into(), handles: vec!["reader".into()], ..Default::default() },
+                    text: text.into(),
+                    envelope: sam(),
+                    pin: false,
+                    place: None,
+                    about: None,
+                    files: Vec::new(),
+                },
+            });
+            assert!(sent.ok, "{:?}", sent.error);
+        }
+        let (eng, dir) = test_engine();
+        project(&eng, "website");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let mut reader = AgentManifest::minimal("website", "reader", CliKind::Command, dir.join("home").to_str().unwrap());
+        reader.flags = vec!["/bin/sh".into(), "-c".into(), "while IFS= read -r line; do echo \"got<$line>\"; done".into()];
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: reader, start_now: true } }).ok);
+        let sess = eng.ptys.get("website", "reader").expect("the agent runs");
+        eng.typing_hold.hold(("website".into(), "reader".into()));
+        let first = {
+            let eng = eng.clone();
+            std::thread::spawn(move || send(&eng, "first"))
+        };
+        assert!(eng.typing_hold.reached(30), "the first never came to its take");
+        send(&eng, "second");
+        // (Typed by another meanwhile, the second send or the watch's look: the first, let
+        // go, has read it as kept and would take it now.)
+        until("the first message typed by another", 30, &|| sess.plain_text(200).contains("got<first>"));
+        eng.typing_hold.let_go();
+        first.join().unwrap();
+        // (Sent after whatever the first typed as it was let go, and typed after it.)
+        send(&eng, "last");
+        until("its last message read", 30, &|| sess.plain_text(200).contains("got<last>"));
+        // (Its answers counted wherever they are: one can land on a line the terminal echoes
+        // the next input on, "secondgot<first>".)
+        let screen = sess.plain_text(200);
+        for text in ["first", "second", "last"] {
+            let times = screen.matches(&format!("got<{text}>")).count();
+            assert_eq!(times, 1, "{text} was typed {times} times:\n{screen}");
+        }
+        sess.terminate(Duration::from_millis(300));
+    }
+
+    /// The fixed line of a hooked Claude Code two of its typed road read it free for at once
+    /// is typed once: a second was a turn of its harness's with nothing given. The first is
+    /// held as it is about to type, and a second send comes through.
+    #[test]
+    fn the_fixed_line_two_of_its_typed_road_read_at_once_is_typed_once() {
+        let (eng, _dir, work) = roads_agents(&[("hooked", Vec::new())]);
+        let key = ("site".to_owned(), "hooked".to_owned());
+        let log = || std::fs::read_to_string(work.join("hooked.log")).unwrap_or_default();
+        until("not at its prompt", 20, &|| matches!(eng.db.get_agent("site", "hooked").unwrap().state, AgentState::Idle) && eng.with_run(&key, |m| m.idle_since.is_some()));
+        // (At rest as long as the typed road waits for it to be.)
+        eng.with_run(&key, |m| m.idle_since = m.idle_since.map(|at| at - deliver::TYPED_AFTER_IDLE));
+        eng.typing_hold.hold(key.clone());
+        let first = {
+            let eng = eng.clone();
+            std::thread::spawn(move || send_to(&eng, "hooked", "one"))
+        };
+        assert!(eng.typing_hold.reached(30), "the first never came to its line");
+        send_to(&eng, "hooked", "two");
+        // (Typed by another meanwhile, the second send or the watch's look.)
+        until("the fixed line typed by another", 30, &|| log().contains(deliver::FIXED_LINE));
+        eng.typing_hold.let_go();
+        first.join().unwrap();
+        // (A person's line after whatever the first typed as it was let go.)
+        let typed = eng.handle(RpcEnvelope {
+            id: 4,
+            caller: CallerContext::operator(),
+            request: Request::PtyInput { tree_id: "site".into(), handle: "hooked".into(), bytes: b"after\r".to_vec(), writer: None, seq: 0, typed: true, pty_id: None, keys: Vec::new() },
+        });
+        assert!(typed.ok, "{:?}", typed.error);
+        until("the person's line read", 30, &|| log().contains("after\n"));
+        assert_eq!(log().matches(deliver::FIXED_LINE).count(), 1, "{}", log());
+        let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "hooked".into(), tree_subtree: false } });
     }
 
     /// The watch sleeps while no agent or terminal lives, and is woken by one's start: a
