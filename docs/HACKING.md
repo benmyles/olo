@@ -638,8 +638,14 @@ How Olo keeps it (do the same):
   (`Scene::changed_since`: quads, glyphs, sprites, rings (sectors) and
   paths each where it shows; only shadows, pictures' triangles and
   videos are compared whole) and damages only what differs, where the
-  drawing is a sixteenth of the window or more (a smaller one that
-  differs is drawn again whole). (With rings and paths compared whole,
+  drawing is a sixteenth of the window or more, or differs in one place
+  only (a smaller one that differs in more is drawn again whole: one
+  piece is no more pieces than the whole). A working agent's ring
+  turning in its row of a tree is its ring's square, ten times a
+  second, never the row (ARMADA-HOST-13; the stage's test draws a row
+  that differs in one place, in two far apart and in none, and compares
+  what the stage then holds with the row drawn whole, pixel for pixel).
+  (With rings and paths compared whole,
   a menu whose keys are drawn as them, ⌘ ⇧ ⌥, was drawn again whole,
   in the app and in app_server, each time its lit row passed over one:
   a hover cost llvmpipe 2.3× a frame.) A frame then takes from each
@@ -1745,7 +1751,33 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
 * Periodic refresh (clocks, graphs): a timer (`cx.every(interval, ..)`,
   `cx.after(delay, msg)`, the kit's `Due`), or, for a drawing that
   moves with time, `Painter::paint_again_within(seconds)` as it draws;
-  never to look for changes on disk: watch them (rule 7 above).
+  never to look for changes on disk: watch them (rule 7 above). The
+  window's clock draws again only what can be seen: a drawing that
+  asked and is out of sight when it's due (scrolled out of its list, in
+  a tab page not chosen, `invisible`) is set aside, not drawn, and
+  drawn in the flush it comes back into sight in (`check_visible`,
+  run at each scroll and flush); one that is gone is forgotten. A
+  window not shown at all (minimized, on another workspace) gets no
+  frames, so no clock; a covered one gets app_server's frames a second.
+  What moves with time is drawn at the moment the clock last ticked
+  (`Painter::moment`; the kit's `style::turned(g, period)`), never at
+  the time it's drawn: everything one tick draws is at one place in its
+  turn (two agents' rings in step), and drawn again between ticks for
+  another reason (its row's words) it's the picture already shown, so
+  no frame; in a window not shown, whose clock is still, it stays as it
+  was (but for what changed as it went, the tick already due among it:
+  the kit holds it a second for a callback that won't come and draws it
+  with the next change after that, once; then nothing). (Drawn by the time now, a working agent's ring made a frame at
+  each of its row's four drawings a second as well as its own ten, and
+  a minimized Armada drew once a second.) So a hundred working agents'
+  rings in a tree cost what the ones in sight cost, and nothing
+  scrolled away or hidden (`crates/interface`'s `clock_tests`). What
+  moves with time is checked live by
+  `tools/dev/armada-turn-check`, run at any change to the clock, the
+  stage's damage or a mark that turns (not in the push checks): frames
+  a second, and the app's and app_server's share of a core, with 0, 1,
+  8 and 40 agents at work, scrolled out, in a tab not chosen, on
+  another workspace, minimized and covered, at 2× and 1×.
 * Layer-shell surfaces (Deskbar, desktop): `WindowOptions::layer(namespace,
   layer, anchor)` and `layer_options(|o| …)` (its output, keyboard,
   exclusive zone, margins). One naming an output not known yet waits for
@@ -5117,7 +5149,16 @@ it.
   nothing more (`style::neutral_bar`; `paint_busy` drawn by hand): not
   a light's colour, as the design lessons have in-progress marks (an
   orange ring, it was the waiting light to a still eye: Opus's look,
-  2026-11-29). A round dot on whole device pixels at any scale
+  2026-11-29). Still, as a light is; a thing being done that is seen
+  happening (a working agent: Rex's Activity, Armada's tree, its head
+  and its Fleet; a job running; a host's step under way) is
+  `turning_of(across)` (`paint_turning` drawn by hand), its three
+  quarters turning once in 1.2 s over its whole track drawn faint, so a
+  still frame reads as a ring, its line 1.5 points in whole device
+  pixels, by the kit's one clock and drawn again a tenth of a second on
+  while it can be seen (ARMADA-HOST-13, Ben's request 58: "a little
+  spinner animation when the agents are working like the ones in the
+  rex terminal do": Rex's look exactly). A round dot on whole device pixels at any scale
   (`style::dot`); `Down` a square, seven eighths of the dot across, so
   it is told from `On` by its shape too, in grey and to an eye that
   doesn't tell red from green. Rex's
@@ -40324,6 +40365,43 @@ writing (its mtime), and its PASS and FAIL lines name each change said
 a name that isn't UTF-8 is listed with its odd bytes replaced and may
 not open; the daemon's words are English, as the rest of its words
 are.
+
+### A mark that turns (ARMADA-HOST-13, 2026-12-08)
+
+Ben's request 58: "the status icons for the agents in agent tree should
+have a little spinner animation when the agents are working like the
+ones in the rex terminal do".
+
+- **What turns.** `StatusMark::Busy` is the kit's turning ring
+  (`widgets::paint_turning`, Rex's look exactly): an agent `Working`,
+  `Starting` or `Draining` (one held by `oa wait`, or with a wait state
+  of its own, turns too: its state is what it is doing), in the tree,
+  the Agent tab's head and the Fleet; a job running (the board, the
+  Fleet's crane); a host's step under way (the setup wizard, Manage
+  Hosts). `Idle` is the green dot. A pin's "doing" (a word an agent
+  wrote about its work, not work seen happening) is `StatusMark::Doing`,
+  the still three quarters (`paint_busy`).
+- **Drawn alone.** A tree's row asks again for itself, and the stage
+  damages only the ring's square ("one place only", above). The Fleet's
+  chart is one drawing, so each ship's turning mark is a drawing of its
+  own over it (`paint_fleet_turning`), at the place the chart's last
+  drawing gave (`Placed::turning_at`): a turn draws that ring, never the
+  chart. What isn't in sight isn't drawn (the window's clock, above).
+  Every ring is drawn at the moment the window's clock last ticked
+  (`Painter::moment`): the tree's rows are drawn again several times a
+  second for their words while an agent works, and drawn by the time
+  now each was a new picture, so nearly twice the frames, rings out of
+  step in one frame, and a minimized window drawing once a second.
+- **Said in words.** A row whose second line says something in place
+  of its state (its note, whom `oa wait` holds it for, what auto mode
+  refused it, someone typing to it) says the state too, to an agent
+  reading the tree and to a person who can't see a mark turn: "b-api
+  … working · billing endpoints: 14 of 22 done" (`agent_line`; the
+  app's test `a_rows_words_say_its_state_whatever_stands_in_its_second_line`).
+- **Checked live.** `tools/dev/armada-turn-check` (above, "Periodic
+  refresh"), and `armada-live mark-turns`: Claude Code at work, the app
+  in a test desktop of the run's own, its row's words and its ring's
+  pictures.
 
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 

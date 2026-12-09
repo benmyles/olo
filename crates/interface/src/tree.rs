@@ -773,6 +773,7 @@ impl WindowCore {
         let reviewed = self.gfx.ext.is_some();
         let visible = self.seen_at(id, !reviewed);
         let shift = if reviewed { self.shift_at(id) } else { Point::default() };
+        let moment = self.clock.moment;
         let WindowCore { nodes, views, gfx, recycled, .. } = self;
         let node = &mut nodes[id];
         let own_opacity = node.style.opacity;
@@ -786,6 +787,7 @@ impl WindowCore {
         {
             let mut p = Painter::new(gfx, &mut scene, &mut notes, &mut kept, visible, opacity, text_styles.clone());
             p.shift = shift;
+            p.moment = moment;
             p.with_element_opacity(own_opacity, |p| {
                 node.style.paint_behind(bounds, p);
                 match &node.kind {
@@ -812,6 +814,7 @@ impl WindowCore {
             {
                 let mut p = Painter::new(gfx, &mut scene, &mut notes, &mut kept, visible, opacity, text_styles);
                 p.shift = shift;
+                p.moment = moment;
                 p.with_element_opacity(own_opacity, |p| node.style.paint_over(bounds, p));
             }
             node.over = keep(scene, recycled);
@@ -857,8 +860,25 @@ impl WindowCore {
             self.items_stale = true;
         }
         if let Some(seconds) = again {
-            self.clock.ask(id, seconds);
+            // (Drawn out of sight, a row made near what shows: set aside
+            // until it's seen, not drawn again for no one.)
+            if self.in_sight(id) {
+                self.clock.ask(id, seconds);
+            } else {
+                self.clock.set_aside(id);
+            }
         }
+    }
+
+    /// Whether any of a node can be seen now: it's in the window's tree,
+    /// nothing holding it is hidden, and it's within what shows of every
+    /// scroller and clip round it (exactly: not the band kept drawn round
+    /// what shows). What moves with time and can't be seen isn't drawn
+    /// again ([`crate::window::Clock`]).
+    pub(crate) fn in_sight(&self, id: NodeId) -> bool {
+        let Some(node) = self.nodes.get(id) else { return false };
+        let bounds = node.bounds;
+        self.is_attached(id) && !self.seen_at(id, false).intersect(&bounds).is_empty()
     }
 
     /// What can be seen of a node, where it's drawn: the window, within
@@ -915,8 +935,24 @@ impl WindowCore {
     }
 
     /// What draws by what can be seen of it, and can now be seen
-    /// differently, is drawn again.
+    /// differently, is drawn again; and what moves with time, set aside
+    /// out of sight, is drawn as it comes into sight (it asks again as
+    /// it's drawn), or forgotten if it's gone.
     pub(crate) fn check_visible(&mut self) {
+        if !self.clock.aside.is_empty() {
+            let mut aside = std::mem::take(&mut self.clock.aside);
+            aside.retain(|id| {
+                if !self.nodes.contains_key(*id) {
+                    return false;
+                }
+                if self.in_sight(*id) {
+                    self.mark_paint(*id);
+                    return false;
+                }
+                true
+            });
+            self.clock.aside = aside;
+        }
         if self.by_visible.is_empty() {
             return;
         }

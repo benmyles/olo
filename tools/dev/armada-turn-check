@@ -1,0 +1,426 @@
+#!/usr/bin/python3
+"""Olo Agent Armada's working marks turn, and are drawn only where they can be seen.
+
+  armada-turn-check [BUILD]
+
+(BUILD: the folder with olo-armada, olo-armadad and oa, target/debug if not said:
+`jato build -p olo-armada -p olo-armadad -p app_server`. Run by /usr/bin/python3, whose PIL
+reads the pictures.)
+
+Run at any change to the window's clock (`Painter::paint_again_within`), to what the stage
+draws again of a drawing that changed (its damage), or to a mark that turns
+(`olo_kit::widgets::paint_turning`): HACKING, "A mark that turns". Not in the push checks.
+
+On armada-lint's seed (its lead and builders shells at work, a job running), with forty
+agents more at the foot of the tree, each a stand-in of the check's own for pi, at its
+prompt (idle) until a file `go` is in its folder (at work), in a headless session at 2× and
+then at 1× (the scale changed as it runs), it checks:
+
+  the lead's and b-api's rows say "working" in their words, though their lines say
+  whom the lead waits for and what b-api is doing;
+  an agent at work is drawn with a mark that isn't the one it had idle, and its row
+  says "working";
+  two rings in one frame are one picture (drawn at the window's clock's moment), and a
+  moment later one is another (it turns);
+  with 1, 8 and 40 at work, about ten frames a second and never more than twelve;
+  none in five seconds with none at work (once the message field's caret has stopped
+  blinking), with those at work scrolled out of sight, with the Fleet's ships at work in
+  a tab not chosen; with the window put on another workspace or minimized, at most one
+  in its first three seconds (what changed as it went, the tick already due among it and
+  the caret as the window loses the keyboard: the kit holds it back a second for a
+  callback that won't come, and draws it with the next change after that, here the
+  daemon's next push, about every 0.65 s) and none in the five after; no more than one a second with the window covered (app_server's frames for a
+  window nobody sees); scrolled back, shown again and so on, it turns again.
+
+And it prints the figures (of BUILD's profile: dev unless told otherwise), each place's
+frames a second, the app's share of a core and its wakeups a second, and app_server's
+share: what `tools/dev/cost` says over the same seconds.
+"""
+import json, os, shutil, socket, subprocess, sys, time
+
+from PIL import Image, ImageChops
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TS = [sys.executable, os.path.join(ROOT, "tools/dev/tsession")]
+COST = [sys.executable, os.path.join(ROOT, "tools/dev/cost")]
+# (The account's own and the run's: test desktops of every account on this host share one
+# folder, and a desktop's config outlives it, so one named again starts with the last
+# run's: the app's handle that run's, not the seed's person.)
+N = f"armturn-{os.getuid()}-{os.getpid()}"
+SCRATCH = f"/var/tmp/olo-armada-turns-{os.getpid()}"
+HOME = os.path.join(SCRATCH, "home")
+STATE = os.path.join(HOME, ".armada-lint")
+# (Its `oa` calls and the app are the seed's made-up person's, as armada-lint's daemon is:
+# nothing shown, in a shot kept or said, carries this computer's account's name.)
+ENV = {"OLO_ARMADA_STATE_DIR": STATE, "OLO_ARMADA_SOCK": os.path.join(STATE, "armadad.sock"), "USER": "dana", "LOGNAME": "dana"}
+BUILD = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, "target/debug")
+TREE = "website"
+OURS = [f"t{n:02}" for n in range(1, 41)]
+TITLE = "Olo Agent Armada"
+# (The metrics of the tree's rows: a row's mark is centred 4 points into it past its inset
+# and its depth's indent, 13 below its top; ours are at the tree's top level.)
+CELL_INSET, MARK_IN, MARK_DOWN = 6.0, 4.0, 13.0
+# (Pi's stand-in: at its prompt, or at work while its folder has `go`, on its screen's
+# last row, where Pi's screen is read; drawn again only when that changes, so that at rest
+# nothing of it moves. What the daemon types to it is never echoed.)
+PI = r"""#!/bin/sh
+# armada-turn-check's pi (tools/dev/armada-turn-check): idle, or at work while `go` is here.
+stty -echo 2>/dev/null
+was=
+while :; do
+  if [ -e go ]; then now=work; else now=idle; fi
+  if [ "$now" != "$was" ]; then
+    if [ $now = work ]; then printf '\033[2J\033[999;1HWorking'; else printf '\033[2J\033[999;1H\342\235\257 '; fi
+    was=$now
+  fi
+  sleep 0.3
+done
+"""
+
+failures = []
+figures = []
+# (What is to be ended: the daemon, and how to ask it.)
+ours_running = {}
+
+
+def check(ok, what):
+    print(("  ok  " if ok else "  FAIL ") + what, flush=True)
+    if not ok:
+        failures.append(what)
+
+
+def ts(*a):
+    return subprocess.run(TS + list(a), capture_output=True, text=True)
+
+
+def ipc(r):
+    return json.loads(ts("ipc", N, json.dumps(r)).stdout or "{}")
+
+
+def windows():
+    return ipc({"type": "list_windows"}).get("windows", [])
+
+
+_runtime = []
+
+
+def session_runtime():
+    if not _runtime:
+        said = dict(line[len("export "):].split("=", 1) for line in ts("env", N).stdout.splitlines() if line.startswith("export ") and "=" in line)
+        _runtime.append(said.get("XDG_RUNTIME_DIR") or os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+    return _runtime[0]
+
+
+def ask(pid, request):
+    """What the app answers on its own socket (`olo_kit_base::commands`)."""
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(5)
+    try:
+        s.connect(os.path.join(session_runtime(), f"olo-menus-{pid}.sock"))
+        s.sendall((json.dumps(request) + "\n").encode())
+        buf = b""
+        while not buf.endswith(b"\n"):
+            got = s.recv(1 << 20)
+            if not got:
+                break
+            buf += got
+        return json.loads(buf)
+    except (OSError, json.JSONDecodeError):
+        return {}
+    finally:
+        s.close()
+
+
+def nodes(pid):
+    trees = ask(pid, {"tree": True})
+    return [n for t in trees for n in t.get("nodes", [])] if isinstance(trees, list) else []
+
+
+def row(pid, handle, all_nodes=None):
+    return next((n for n in (all_nodes or nodes(pid)) if n.get("role") == "Row" and (n.get("name") or "").split(" ")[0] == handle), None)
+
+
+def until(what, within=20.0, every=0.25):
+    end = time.time() + within
+    while True:
+        got = what()
+        if got or time.time() > end:
+            return got
+        time.sleep(every)
+
+
+def says(pid, handle, word, within=20.0):
+    """Whether `handle`'s row (in sight) says `word` among its words, within the time."""
+    return bool(until(lambda: f" {word}" in ((row(pid, handle) or {}).get("name") or ""), within))
+
+
+# (The app's process, once its window is up: a second Armada's window covers it later.)
+first_app = {}
+
+
+def main_window():
+    return next((w for w in windows() if w.get("title") == TITLE and w.get("pid") == first_app.get("pid", w.get("pid"))), None)
+
+
+def measure(app, server, secs):
+    """The app's frames a second, its share of a core and its wakeups; app_server's share."""
+    env = {**os.environ, "XDG_RUNTIME_DIR": session_runtime()}
+    a = subprocess.Popen(COST + [str(app), str(secs), "--json"], env=env, stdout=subprocess.PIPE, text=True)
+    s = subprocess.Popen(COST + [str(server), str(secs), "--json"], env=env, stdout=subprocess.PIPE, text=True)
+    of_app, of_server = json.loads(a.communicate()[0] or "{}"), json.loads(s.communicate()[0] or "{}")
+    frames = sum(w.get("frames", 0) for w in of_app.get("windows", []) if w.get("title") == TITLE)
+    return {"fps": round(frames / secs, 1), "frames": frames, "cpu": of_app.get("total", {}).get("cpu"), "wakeups": of_app.get("total", {}).get("wakeups"), "server": of_server.get("total", {}).get("cpu")}
+
+
+def main():
+    for program in ("olo-armada", "olo-armadad", "oa"):
+        if not os.path.exists(os.path.join(BUILD, program)):
+            sys.exit(f"build first: jato build -p olo-armada -p olo-armadad -p app_server ({program} isn't in {BUILD})")
+    os.makedirs(HOME)
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("OLO_ARMADA_") and k not in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME")}
+    seeded = subprocess.run(
+        [os.path.join(ROOT, "tools/dev/armada-lint"), "seed"],
+        env={**clean, "HOME": HOME, "ARMADA_BIN": BUILD, "ARMADA_LINT_FOLLOW": str(os.getpid()), "ARMADA_PEOPLE": ""},
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    if seeded.returncode != 0:
+        sys.exit(f"armada-lint seed failed ({seeded.returncode}): {seeded.stderr[-800:]}")
+    daemon = int(seeded.stdout.split()[-1])
+    ours_running["daemon"] = daemon
+    # (The oa armada-lint used: the one the app carries, where the build made it.)
+    arch = os.uname().machine
+    carried = os.path.join(BUILD, "..", "armadad", f"{arch}-unknown-linux-musl", f"{arch}-unknown-linux-musl", "release")
+    oa_bin = os.path.join(carried, "oa") if os.access(os.path.join(carried, "oa"), os.X_OK) and os.access(os.path.join(carried, "olo-armadad"), os.X_OK) else os.path.join(BUILD, "oa")
+    env = {**clean, "HOME": HOME, **ENV}
+    oa = lambda *a: subprocess.run([oa_bin, *a], env=env, capture_output=True, text=True, timeout=60)
+    ours_running["oa"] = oa
+
+    # Pi's stand-in, written whole and then named, first on the daemon's PATH.
+    bin_dir = os.path.join(HOME, "src", TREE, ".armada-lint", "bin")
+    with open(os.path.join(bin_dir, "pi.turns"), "w") as f:
+        f.write(PI)
+    os.chmod(os.path.join(bin_dir, "pi.turns"), 0o755)
+    os.replace(os.path.join(bin_dir, "pi.turns"), os.path.join(bin_dir, "pi"))
+    folders = {}
+    for handle in OURS:
+        folders[handle] = os.path.join(HOME, "turns", handle)
+        os.makedirs(folders[handle])
+        added = oa("agent", "add", TREE, handle, "--cli", "pi", "--cwd", folders[handle], "--start")
+        if added.returncode != 0:
+            sys.exit(f"oa agent add {handle}: {added.stderr.strip()[-300:]}")
+
+    def at_work(handles):
+        for handle in OURS:
+            go = os.path.join(folders[handle], "go")
+            if handle in handles:
+                open(go, "w").close()
+            elif os.path.exists(go):
+                os.remove(go)
+
+    print(ts("start", N, "2560x1600", "--home", HOME, "--scale", "2").stdout.strip(), flush=True)
+    server = json.load(open(f"/var/tmp/olo-dev/{N}/env.json"))["pid"]
+    ts("run", N, "env", *[f"{k}={v}" for k, v in ENV.items()], os.path.join(BUILD, "olo-armada"), "--agent", "b-copy", "--board", "fleet")
+    w = until(lambda: (lambda w: w if w and not w.get("settling") and w["content"]["width"] > 0 else None)(main_window()), 30.0)
+    check(w is not None, "Armada's window is up")
+    if w is None:
+        return
+    app = first_app["pid"] = w["pid"]
+
+    # The seed's own at work: their words say so, whatever stands in their lines.
+    check(says(app, "lead", "working · Waiting for", 30.0), f"the lead's row says it works and whom it waits for: {(row(app, 'lead') or {}).get('name')!r}")
+    check(says(app, "b-api", "working · billing endpoints", 10.0), f"b-api's row says it works, and what it does: {(row(app, 'b-api') or {}).get('name')!r}")
+    # (Then at rest, the seed's: what is at work is ours alone from here.)
+    stopped = oa("stop", TREE, "lead", "--tree")
+    check(stopped.returncode == 0, f"the seed's agents stopped ({stopped.stderr.strip()[-200:]})")
+    check(says(app, "t01", "idle", 60.0), f"our agents are idle at their prompts: {(row(app, 't01') or {}).get('name')!r}")
+    def states():
+        listed = oa("list", "--tree", TREE, "--json")
+        try:
+            return {a["handle"]: a["state"] for a in json.loads(listed.stdout)["data"]["data"]}
+        except (ValueError, KeyError, TypeError):
+            return {}
+
+    # (Stopped, the lead's tree sorts below ours: those at work first, then the idle.)
+    seed_at_work = lambda: [h for h, st in states().items() if h not in OURS and (st if isinstance(st, str) else st.get("kind")) in ("working", "starting", "draining")]
+    check(until(lambda: not seed_at_work(), 30.0), f"none of the seed's at work: {seed_at_work()}")
+
+    def content():
+        return (main_window() or w)["content"]
+
+    def shot(name):
+        path = os.path.join(SCRATCH, f"{name}.png")
+        ts("shot", N, path)
+        return Image.open(path).convert("RGB")
+
+    def ring(picture, node, scale):
+        """The square round a top-level row's mark, in device pixels."""
+        c = content()
+        x = (c["x"] + node["x"] + CELL_INSET + MARK_IN) * scale
+        y = (c["y"] + node["y"] + MARK_DOWN) * scale
+        r = 6 * scale
+        return picture.crop((round(x - r), round(y - r), round(x + r), round(y + r)))
+
+    def same(a, b):
+        return ImageChops.difference(a, b).getbbox() is None
+
+    def placed(label, scale, got, want):
+        figures.append((f"{scale:g}×", label, got))
+        check(want(got), f"{scale:g}×, {label}: {got['fps']} frames a second ({got['frames']}), app {got['cpu']}% of a core, {got['wakeups']} wakeups/s; app_server {got['server']}%")
+
+    # (The tree's top, where its first row is with the tree scrolled to the top: rows are
+    # recorded as they are painted, a band of them beyond what shows, so a row out of sight
+    # is one above it.)
+    first = until(lambda: min((n for n in nodes(app) if n.get("role") == "Row"), key=lambda n: n["y"], default=None), 10.0)
+    top_row = {"x": first["x"], "y": first["y"]} if first else {"x": 0, "y": 0}
+
+    def out_of_sight(handle):
+        got = row(app, handle)
+        return got is None or got["y"] + got["height"] <= top_row["y"]
+
+    def tree_at(top):
+        """The tree scrolled to its top or its foot (the wheel turned at its first row's
+        place), the pointer then put away."""
+        c = content()
+        ts("move", N, str(int(c["x"] + top_row["x"] + 40)), str(int(c["y"] + top_row["y"] + 10)))
+        ts("wheel", N, str(-80 if top else 80))
+        time.sleep(1.0)
+        ts("move", N, "2", "2")
+        time.sleep(0.6)
+
+    def turning_again(what):
+        got = measure(app, server, 1.5)
+        check(got["fps"] >= 4, f"{what}, it turns again: {got['fps']} frames a second")
+
+    def press_tab(name):
+        short = {"Status Board": "Board"}
+        tab = until(lambda: next((n for n in nodes(app) if n.get("role") == "Tab" and n.get("name") in (name, short.get(name))), None), 10.0)
+        if tab is None:
+            check(False, f"the {name} tab is there")
+            return
+        c = content()
+        ts("click", N, str(int(c["x"] + tab["x"] + tab["width"] / 2)), str(int(c["y"] + tab["y"] + tab["height"] / 2)))
+        ts("move", N, "2", "2")
+        check(until(lambda: next((n for n in nodes(app) if n.get("role") == "Tab" and n.get("name") in (name, short.get(name)) and n.get("selected")), None), 10.0) is not None, f"the {name} tab is shown")
+        time.sleep(1.0)
+
+    for scale in (2.0, 1.0):
+        if scale != 2.0:
+            ts("scale", N, f"{scale:g}")
+            time.sleep(2.0)
+        tree_at(top=True)
+        at_work([])
+        until(lambda: all(" working" not in ((row(app, h) or {}).get("name") or "") for h in OURS[:8]), 20.0)
+        # (The message field's caret blinks for ten seconds after it has the
+        # keyboard, then stands: a frame twice a second till then that
+        # isn't ours. `text_field::BLINK_FOR`.)
+        time.sleep(11.0)
+        placed("none at work", scale, measure(app, server, 5.0), lambda g: g["frames"] == 0)
+
+        before = row(app, "t01")
+        idle = shot(f"idle-{scale:g}")
+        at_work(OURS[:1])
+        check(says(app, "t01", "working"), f"{scale:g}×, t01's row says it works: {(row(app, 't01') or {}).get('name')!r}")
+        time.sleep(0.5)
+        if before:
+            check(not same(ring(idle, before, scale), ring(shot(f"working-{scale:g}"), row(app, "t01") or before, scale)), f"{scale:g}×, t01's mark at work isn't its mark idle")
+        placed("1 at work", scale, measure(app, server, 5.0), lambda g: 4 <= g["fps"] <= 12)
+
+        at_work(OURS[:8])
+        check(says(app, "t08", "working"), f"{scale:g}×, t08's row says it works")
+        time.sleep(0.5)
+        one, three = row(app, "t01"), row(app, "t03")
+        if one and three:
+            first = shot(f"rings-{scale:g}-a")
+            check(same(ring(first, one, scale), ring(first, three, scale)), f"{scale:g}×, t01's and t03's rings are one picture in one frame")
+            time.sleep(0.15)
+            later = [shot(f"rings-{scale:g}-b")]
+            if same(ring(first, one, scale), ring(later[0], one, scale)):
+                # (Shot at a whole turn's distance, by chance: once more, a third of one on.)
+                time.sleep(0.4)
+                later.append(shot(f"rings-{scale:g}-c"))
+            check(any(not same(ring(first, one, scale), ring(p, one, scale)) for p in later), f"{scale:g}×, t01's ring a moment later is another picture: it turns")
+        placed("8 at work", scale, measure(app, server, 5.0), lambda g: 4 <= g["fps"] <= 12)
+
+        at_work(OURS)
+        check(says(app, "t12", "working"), f"{scale:g}×, t12's row says it works")
+        time.sleep(1.0)
+        placed("40 at work", scale, measure(app, server, 5.0), lambda g: 4 <= g["fps"] <= 12)
+
+        # The eight at the top at work, the tree scrolled to its foot.
+        at_work(OURS[:8])
+        until(lambda: all(" working" not in ((row(app, h) or {}).get("name") or "") for h in OURS[30:]), 20.0)
+        tree_at(top=False)
+        check(out_of_sight("t01") and out_of_sight("t08"), f"{scale:g}×, t01 to t08 are scrolled out of sight")
+        placed("8 at work, scrolled out of sight", scale, measure(app, server, 5.0), lambda g: g["frames"] == 0)
+        tree_at(top=True)
+        turning_again(f"{scale:g}×, scrolled back")
+
+        # The Fleet: its ships at work turn over the chart; in a tab not chosen, nothing.
+        press_tab("Status Board")
+        tree_at(top=False)
+        placed("8 at work on the Fleet, the tree scrolled out", scale, measure(app, server, 3.0), lambda g: g["fps"] >= 4)
+        press_tab("Vault")
+        placed("8 at work, the Fleet in a tab not chosen, the tree scrolled out", scale, measure(app, server, 5.0), lambda g: g["frames"] == 0)
+        press_tab("Agent")
+        tree_at(top=True)
+        turning_again(f"{scale:g}×, back on the Agent tab")
+
+        # Another workspace, minimized, covered.
+        # (Hidden, what changed as it went (the tick already due, the caret as the
+        # window loses the keyboard) is drawn once: the kit holds it a second for the
+        # callback it won't get, then draws it with the next change, the daemon's next
+        # push, which comes about every 0.65 s. Then nothing.)
+        ipc({"type": "switch_workspace", "index": 1})
+        placed("8 at work, on another workspace, its first 3 s", scale, measure(app, server, 3.0), lambda g: g["frames"] <= 1)
+        placed("8 at work, on another workspace", scale, measure(app, server, 5.0), lambda g: g["frames"] == 0)
+        ipc({"type": "switch_workspace", "index": 0})
+        time.sleep(0.5)
+        turning_again(f"{scale:g}×, its workspace shown again")
+
+        ipc({"type": "minimize", "id": main_window()["id"]})
+        placed("8 at work, minimized, its first 3 s", scale, measure(app, server, 3.0), lambda g: g["frames"] <= 1)
+        placed("8 at work, minimized", scale, measure(app, server, 5.0), lambda g: g["frames"] == 0)
+        ipc({"type": "activate", "id": main_window()["id"]})
+        time.sleep(0.5)
+        turning_again(f"{scale:g}×, shown again")
+
+        # (Covered by another Armada's window, zoomed to the whole screen.)
+        ours = main_window()["id"]
+        ts("run", N, "env", *[f"{k}={v}" for k, v in ENV.items()], os.path.join(BUILD, "olo-armada"), "--agent", "b-copy", "--tab", "vault")
+        cover = until(lambda: next((x for x in windows() if x.get("title") == TITLE and x["id"] != ours and x["content"]["width"] > 0 and not x.get("settling")), None), 30.0)
+        check(cover is not None, f"{scale:g}×, a second window is up to cover it")
+        if cover:
+            ipc({"type": "toggle_zoom", "id": cover["id"]})
+            time.sleep(1.5)
+            placed("8 at work, covered", scale, measure(app, server, 5.0), lambda g: g["fps"] <= 1.2)
+            ipc({"type": "close", "id": cover["id"]})
+            until(lambda: all(x["id"] != cover["id"] for x in windows()), 10.0)
+            ipc({"type": "activate", "id": ours})
+            time.sleep(0.5)
+            turning_again(f"{scale:g}×, uncovered")
+        at_work([])
+
+    print()
+    print(f"{'scale':6} {'where':64} {'frames/s':>8} {'app %':>6} {'wakeups/s':>9} {'app_server %':>12}")
+    for scale, label, got in figures:
+        print(f"{scale:6} {label:64} {got['fps']:>8} {got['cpu']!s:>6} {got['wakeups']!s:>9} {got['server']!s:>12}")
+    print(f"(the profile: {os.path.basename(os.path.normpath(BUILD))}; the daemon {daemon})")
+
+
+try:
+    main()
+finally:
+    ts("stop", N)
+    shutil.rmtree(os.path.join("/var/tmp/olo-dev", N), ignore_errors=True)
+    # (Ours aren't the lead's: armada-lint's end stops the lead's tree, its jobs and its
+    # daemon, and ours are stopped first. Then the folder, the daemon gone.)
+    if "oa" in ours_running:
+        for handle in OURS:
+            ours_running["oa"]("stop", TREE, handle)
+    if "daemon" in ours_running:
+        subprocess.run([os.path.join(ROOT, "tools/dev/armada-lint"), "end", str(ours_running["daemon"])], env={**os.environ, "HOME": HOME, "ARMADA_BIN": BUILD}, capture_output=True, timeout=120)
+    shutil.rmtree(SCRATCH, ignore_errors=True)
+print(f"armada-turn-check: {len(failures)} failed" + "".join(f"\n  {f}" for f in failures) if failures else "armada-turn-check: all passed")
+sys.exit(1 if failures else 0)

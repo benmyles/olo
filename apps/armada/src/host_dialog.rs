@@ -242,7 +242,8 @@ impl ManageHostsDialog {
             let dot_x = b.left() + px(12.0);
             let dot_y = b.top() + px(14.0);
             if is_connecting {
-                olo_kit::widgets::paint_busy(g, point(dot_x, dot_y), 8.0);
+                // (Being connected to: work seen happening, the kit's turning ring.)
+                olo_kit::widgets::paint_turning(g, point(dot_x, dot_y), 8.0);
             } else {
                 let st_light = if is_connected {
                     Light::On

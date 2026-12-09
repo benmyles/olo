@@ -81,10 +81,11 @@ pub fn paint(g: &mut Painter, r: Bounds<Pixels>, name: &str, marks: Marks) {
             // is good to 128 s. The ring stood still for two minutes at
             // a time, then jumped, while its ten paints a second went
             // on changing nothing: no frame, 40 wakeups a second in Rex
-            // and Terminal whenever an agent worked. 2026-11-26.)
-            static SINCE: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            // and Terminal whenever an agent worked. 2026-11-26.) The
+            // window's clock, `Painter::moment`: where it is at its last
+            // tick, the same picture drawn again between ticks.
             let ring = point(r.right() - px(4.0), r.top() + px(4.0));
-            let turn = ring_turn(SINCE.get_or_init(std::time::Instant::now).elapsed());
+            let turn = ring_turn(g.moment());
             mark(g, ring, 4.0, rim, rim, Glyph::None, rim);
             working_ring(g, ring, turn, rim, style::c(p.keyboard_navigation), p.mode == olo_theme::ThemeMode::Dark);
             g.paint_again_within(0.1);

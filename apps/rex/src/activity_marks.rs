@@ -118,13 +118,6 @@ pub fn badge_of(act: crate::agent::AgentActivity, running: bool, command: bool) 
     }
 }
 
-/// The neutral slate of a thing being done (a meter's, a spinner's: not
-/// a light's green nor the selection's blue, which a selected row is
-/// drawn in).
-pub fn working_ink(p: &olo_theme::Palette) -> Hsla {
-    if p.mode == olo_theme::ThemeMode::Dark { style::c([0x8c, 0x9d, 0xb3, 0xff]) } else { style::c([0x5e, 0x6e, 0x84, 0xff]) }
-}
-
 /// The badge's middle on an icon `icon`: its top right, inside the box,
 /// as a screen's light (`activity_screens::paint_neutral_screen_icon`).
 pub fn badge_centre(icon: Bounds<Pixels>) -> Point<Pixels> {
@@ -146,25 +139,9 @@ pub fn paint_badge(g: &mut Painter, icon: Bounds<Pixels>, badge: Badge, ground: 
     // it never merges with the icon's outline: Opus's look of Wave 2A.)
     style::dot(g, c, size + 2.0 * HALO, ground);
     match badge {
-        Badge::Working => {
-            static SINCE: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-            // (Its phase taken in f64 and modulo a turn before it is cast, as
-            // the kit's marks do: in f32 the seconds since the first had no
-            // fraction left after about 117 days, and it stood still while
-            // asking to be drawn again. Astra's confirming review.)
-            let turn = (SINCE.get_or_init(std::time::Instant::now).elapsed().as_secs_f64() / 1.2).fract() as f32;
-            let s = g.scale_factor();
-            let line = (1.5 * s).round().max(1.0) / s;
-            let outer = DRAWN_BADGE / 2.0;
-            let ink = working_ink(&p);
-            // (Its whole track faint under the turning three quarters, so a
-            // still frame reads as a ring, never a "c" beside Keep It
-            // Going's loop: both looks of Wave 2A. A turn in 1.2 s.)
-            g.paint_sector(c, px(outer - line), px(outer), 0.0, std::f32::consts::TAU, ink.opacity(0.3));
-            let start = turn * std::f32::consts::TAU;
-            g.paint_sector(c, px(outer - line), px(outer), start, 1.5 * std::f32::consts::PI, ink);
-            g.paint_again_within(0.1);
-        }
+        // (The kit's turning ring, Armada's working agents' too: one look,
+        // one clock, one ink.)
+        Badge::Working => olo_kit::widgets::paint_turning(g, c, DRAWN_BADGE),
         Badge::Waiting => style::dot(g, c, BADGE, style::c(p.hue(olo_theme::Hue::Orange))),
         Badge::Failed => style::dot(g, c, BADGE, style::c(p.failure)),
         Badge::Done => paint_check_of(g, c, DRAWN_BADGE, 1.25, style::secondary_text(&p)),

@@ -666,7 +666,7 @@ impl ArmadaApp {
                     };
                     let mark = match mark.as_deref() {
                         Some("done") => StatusMark::Healthy,
-                        Some("doing") => StatusMark::Busy,
+                        Some("doing") => StatusMark::Doing,
                         Some("blocked") => StatusMark::Warning,
                         Some("failed") => StatusMark::Error,
                         _ => StatusMark::Off,

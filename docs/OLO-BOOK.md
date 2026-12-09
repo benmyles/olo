@@ -559,8 +559,20 @@ its key differs, or it asked to be. So:
   scrolled to. That is the `ScrollHandle`'s offset (a deck's "page at
   the top" read from the band was a page behind).
 - `g.paint_again_within(seconds)` for what moves with time (a clock's
-  hand, a spinner): asked for per drawing, so nothing else runs.
-  Never a timer that invalidates the view to animate.
+  hand, a spinner): asked for per drawing, so nothing else runs, and
+  only while it can be seen: one scrolled out of its list or in a tab
+  page not chosen when it's due is set aside, and drawn as it comes
+  back into sight. Never a timer that invalidates the view to animate.
+  Draw it by `g.moment()`, the moment the window's clock last ticked,
+  never by the time now (`style::turned(g, period)`): all that turn in
+  a window turn together, and drawn again between ticks for another
+  reason it's the same picture, so no frame. A ring that turns for
+  work being done is the kit's (`widgets::turning_of`,
+  `paint_turning`). What the kit draws that moves asks for itself
+  (`style::spinner`, `paint_turning`, the agent marks, a working
+  button): a drawing that uses one asks for nothing more. One that
+  moves by the moment and doesn't ask stands still, at the moment the
+  window's clock last ticked.
 - **Paint in any order that reads well; it's drawn in few draws.** A
   drawing keeps what it paints in *orders*: things of one kind (boxes,
   glyphs, pictures, lines) that aren't over one another share one,
@@ -780,7 +792,9 @@ draws a frame. A burst of messages is one flush.
   (`paint_again_within`), and for nothing else. It draws only the
   parts of the window that changed (a few rectangles apart: a line
   typed in and the status line under it), and of a drawing made again
-  in the same place only what differs from the last. Text is compared
+  in the same place only what differs from the last (a small drawing
+  that differs in one place only, that place: a ring turning in a row
+  is its square). Text is compared
   a line at a time: a line painted again from what it kept (every
   plain label's, the editor's, Terminal's rows) is known to be the
   same line without its glyphs being read, so a screen of text with
@@ -1152,8 +1166,9 @@ Each of these is here because breaking it cost a bug or a slow frame.
 13. Go through `style` and `icons::paint`: device pixels at 1×, 1.25×,
     1.5×, 1.75× and 2×. Colours from the palette, spacing from
     `metrics`.
-14. Animation is `paint_again_within`, per drawing. A window at rest
-    draws nothing.
+14. Animation is `paint_again_within`, per drawing, drawn by
+    `g.moment()` and only where it can be seen. A window at rest draws
+    nothing.
 15. Whatever is drawn by hand and can be read or pressed is recorded
     for agents.
 

@@ -1015,10 +1015,10 @@ fn paint_working(g: &mut Painter, r: Bounds<Pixels>, label: &str, done: Option<f
     let filled = match done {
         Some(f) => super::status::level_bar(g, r, f, None, &p),
         None => {
-            static SINCE: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
             let inner = style::inset(g, r, 1.0);
             style::fill_rect(g, inner, style::c(p.document_background));
-            let t = SINCE.get_or_init(std::time::Instant::now).elapsed().as_secs_f32() % 1.6 / 1.6;
+            // (By the kit's one clock: what moves in a window moves together.)
+            let t = style::turned(g, 1.6);
             let band = inner.size.width * 0.3;
             let left = inner.left() - band + (inner.size.width + band) * t;
             let (x0, x1) = (style::snap_coord(g, left.max(inner.left())), style::snap_coord(g, (left + band).min(inner.right())));

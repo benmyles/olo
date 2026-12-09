@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: a refused agent says how it goes on](2026-12-09/005624-armada-a-refused-agent-says-how-it-goes-on.png)
 
+### Armada: a working agent's mark turns
+
+*00:54* — In the tree, the Agent tab's head and the Fleet, an agent at work is drawn with Rex's turning ring (Ben's request 58), ten frames a second however many are at work, and nothing for rings scrolled out of sight, in a tab not chosen or in a window not shown. Its row's words say "working" when a note, a wait or someone typing stands in its second line.
+
+![Armada: a working agent's mark turns](2026-12-09/005434-armada-a-working-agent-s-mark-turns.png)
+
 ### Armada's Activity: what a person did to a project, under People
 
 *00:31* — Making a project, renaming it and giving it another folder are People items in that project's Activity, each naming who did it (choosing its lead too, on the agent). A name or folder given again as it was makes none, and the daemon's own settle of the old tree of terminals is no one's.

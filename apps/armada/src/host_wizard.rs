@@ -862,7 +862,8 @@ fn key_value_well(key: &'static str, rows: &[(&'static str, String)]) -> Element
 fn step_mark_dot(done: bool, active: bool, idx: usize) -> Element {
     let inner: Element = if active {
         canvas(|g, b| {
-            olo_kit::widgets::paint_busy(g, b.center(), 9.0);
+            // (A step under way: the kit's turning ring, as a working agent's.)
+            olo_kit::widgets::paint_turning(g, b.center(), 9.0);
         })
         .paint_key(style::key(("wizard-step-busy", idx)))
         .size_full()

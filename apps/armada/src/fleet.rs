@@ -245,6 +245,10 @@ struct Placed {
     /// The x of open water astern of it, clear of its column's ships, wakes and words:
     /// where a passage of the person's rises to it.
     astern: f32,
+    /// Where its mark is, once drawn, if that mark turns (work seen happening): drawn
+    /// there by a drawing of its own over the chart, so a turn draws that ring alone,
+    /// never the chart (`ArmadaApp::paint_fleet_turning`).
+    turning_at: Option<Point<Pixels>>,
 }
 
 impl Placed {
@@ -903,6 +907,7 @@ impl ArmadaApp {
                 flagged: decision.is_some() || blocked,
                 towed_by: None,
                 astern: 0.0,
+                turning_at: None,
             }
         };
         let launch_len = |z: f32| (0.6 * z).max(26.0);
@@ -926,6 +931,7 @@ impl ArmadaApp {
             flagged: false,
             towed_by: None,
             astern: 0.0,
+            turning_at: None,
         };
         let barge = |screen: &RemoteScreenInfo, at: Point<Pixels>, z: f32, room: f32, caption_left: Option<f32>, towed_by: Option<Point<Pixels>>| Placed {
             spot: Spot::Screen(screen.screen_id.clone()),
@@ -948,6 +954,7 @@ impl ArmadaApp {
             flagged: false,
             towed_by,
             astern: 0.0,
+            turning_at: None,
         };
         // The harbour's three buildings, `bz` across, at `ats`, the quay at `quay`: named
         // under each where `named`.
@@ -980,6 +987,7 @@ impl ArmadaApp {
                 flagged: false,
                 towed_by: None,
                 astern: 0.0,
+                turning_at: None,
             };
             let crane = Look::Crane { busy: running > 0, jib: quay + 0.3 * bz - f32::from(ats[2].x) };
             vec![
@@ -1164,6 +1172,15 @@ impl ArmadaApp {
             said.join(" · ")
         });
         Chart { placed, z, under_lines: u, more, tied: rows == 1, land, you: None, harbour_said }
+    }
+
+    /// `spot`'s turning mark, where the chart last put it ([`Placed::turning_at`]); nothing
+    /// if it has none there.
+    fn paint_fleet_turning(&self, g: &mut Painter, spot: &Spot) {
+        let placed = self.board_pane.fleet.placed.borrow();
+        if let Some(at) = placed.iter().find(|p| &p.spot == spot).and_then(|p| p.turning_at) {
+            paint_status_mark(g, at, 7.0, StatusMark::Busy, theme::palette().document_background);
+        }
     }
 
     fn paint_fleet(&self, g: &mut Painter, b: Bounds<Pixels>) {
@@ -1547,7 +1564,9 @@ impl ArmadaApp {
                 };
                 let line = item.name_line();
                 halo(g, c.left, c.whole, line);
-                if let Some(mark) = item.mark {
+                // (A turning one is drawn over the chart by a drawing of its own: turning here,
+                // it drew the whole chart again ten times a second.)
+                if let Some(mark) = item.mark.filter(|m| *m != StatusMark::Busy) {
                     paint_status_mark(g, point(c.left + px(4.0), line), 7.0, mark, if item.on_land() { sand } else { water });
                 }
                 style::label_fit(
@@ -1662,6 +1681,7 @@ impl ArmadaApp {
         // (Where each one's name and words are: its, for the pointer.)
         for (item, caption) in placed.iter_mut().zip(&captions) {
             item.said = caption.as_ref().map(|c| grown(&c.bounds, 2.0));
+            item.turning_at = caption.as_ref().filter(|_| item.mark == Some(StatusMark::Busy)).map(|c| point(c.left + px(4.0), item.name_line()));
         }
         // To agents each is a button, named as the chart shows it.
         for item in &placed {
@@ -1682,12 +1702,20 @@ impl ArmadaApp {
             );
         }
         let over = self.board_pane.fleet.hover.is_some();
+        // Over the chart, a drawing of its own for each mark that turns (an agent at work,
+        // starting or draining; the crane while a job runs), where the chart last put it: a
+        // turn draws that ring again, alone. (Drawn after the chart in every flush that draws
+        // both, so where it was put is the chart's latest.) One whose ship isn't charted draws
+        // nothing, and asks nothing.
+        let turning: Vec<Spot> =
+            self.agents.iter().filter(|a| state_mark(&a.state) == StatusMark::Busy).map(|a| Spot::Agent(a.handle.clone())).chain(std::iter::once(Spot::Quay)).collect();
         let mut chart = div()
             .relative()
             .flex_1()
             .min_h_0()
             .w_full()
             .child(cx.canvas(|this: &Self, g, b| this.paint_fleet(g, b)).absolute().inset_0())
+            .children(turning.into_iter().map(|spot| cx.canvas(move |this: &Self, g, _| this.paint_fleet_turning(g, &spot)).absolute().inset_0()))
             .on_mouse_move(cx.listener(|this: &mut Self, e: &MouseMoveEvent, cx| this.message(Msg::Board(BoardMsg::Fleet(FleetMsg::Over(e.position))), cx)))
             .on_hover(cx.listener(|this: &mut Self, over: &bool, cx| {
                 if !*over {

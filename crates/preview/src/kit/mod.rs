@@ -1031,7 +1031,6 @@ fn card(g: &mut Painter, r: Bounds<Pixels>, item: &Item, error: Option<&str>, sp
     agent::record(g, agent::Node::label(facts, at));
     if spinning {
         style::spinner(g, point(r.center().x, r.bottom() - px(40.0)), 9.0, style::disabled_text(&p));
-        g.paint_again_within(1.0 / 60.0);
     }
 }
 

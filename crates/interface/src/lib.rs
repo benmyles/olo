@@ -25,6 +25,8 @@ mod path_builder;
 mod platform;
 mod scene;
 #[cfg(test)]
+mod clock_tests;
+#[cfg(test)]
 mod scene_bench;
 mod scroll;
 mod shared_string;

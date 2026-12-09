@@ -1357,7 +1357,10 @@ fn damage(before: &Commit, now: &Commit, scrollers: &FxHashMap<u64, Scroller>, i
     };
     // A drawing big enough that, where it differs from the one it
     // replaces, only what differs is drawn again (a smaller one that
-    // differs is drawn again whole: fewer pieces).
+    // differs is drawn again whole: fewer pieces), unless it differs in
+    // one place only: one piece is no more pieces than the whole (a
+    // working agent's ring turning in its row: the ring's square, not
+    // the row, ten times a second).
     let big = |item: &Item| {
         let shown = item.shown();
         shown.size.width.0 * shown.size.height.0 * 16.0 >= whole.size.width.0 * whole.size.height.0
@@ -1391,7 +1394,7 @@ fn damage(before: &Commit, now: &Commit, scrollers: &FxHashMap<u64, Scroller>, i
                     && last_at.get_or_insert_with(|| a.iter().enumerate().map(|(at, x)| (Arc::as_ptr(&x.list), at)).collect()).get(&Arc::as_ptr(&next.list)).is_none_or(|at| *at <= i)
                 {
                     differ.clear();
-                    if next.list.scene.changed_since(&item.list.scene, &mut differ) && (differ.is_empty() || big(item)) {
+                    if next.list.scene.changed_since(&item.list.scene, &mut differ) && (differ.len() <= 1 || big(item)) {
                         differ.iter().for_each(|r| add(place(item, *r)));
                         j += 1;
                         continue;
@@ -1414,7 +1417,7 @@ fn damage(before: &Commit, now: &Commit, scrollers: &FxHashMap<u64, Scroller>, i
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ContentMask, Quad, Shadow};
+    use crate::{ContentMask, Hsla, Quad, Shadow, scene::Sector};
 
     fn rect(x: f32, y: f32, w: f32, h: f32) -> Bounds<ScaledPixels> {
         Bounds { origin: point(ScaledPixels(x), ScaledPixels(y)), size: size(ScaledPixels(w), ScaledPixels(h)) }
@@ -1485,5 +1488,113 @@ mod tests {
         let twin = card(place, 0.5);
         let before = commit(vec![item(&was), item(&twin)]);
         assert_eq!(damaged(&before, &commit(vec![item(&twin)])), [place]);
+    }
+
+    /// A list's row as one drawing (a small one): its ground, its words
+    /// (as bars), a pill at its right, and a working agent's ring at its
+    /// left and another at its right, each turned to its own angle.
+    fn row(left_turn: f32, right_turn: f32, pill: f32) -> Arc<Recording> {
+        let at = rect(0.0, 100.0, 300.0, 26.0);
+        let everywhere = ContentMask { bounds: rect(-1e4, -1e4, 2e4, 2e4) };
+        let mut scene = Scene::recording();
+        let quad = |scene: &mut Scene, r: Bounds<ScaledPixels>, shade: f32| {
+            scene.insert_primitive(Quad { bounds: r, content_mask: everywhere.clone(), background: crate::hsla(0.6, 0.2, shade, 1.0).into(), ..Default::default() })
+        };
+        quad(&mut scene, at, 0.95);
+        let ring = |scene: &mut Scene, x: f32, turn: f32| {
+            let centre = point(ScaledPixels(x), ScaledPixels(113.0));
+            let bounds = rect(x - 6.0, 107.0, 12.0, 12.0);
+            let sector = |start: f32, sweep: f32, a: f32| Sector {
+                order: 0,
+                pad: 0,
+                bounds,
+                content_mask: everywhere.clone(),
+                color: crate::hsla(0.6, 0.15, 0.45, a),
+                center: centre,
+                inner: ScaledPixels(3.5),
+                outer: ScaledPixels(5.0),
+                start,
+                sweep,
+            };
+            scene.insert_primitive(sector(0.0, std::f32::consts::TAU, 0.3));
+            scene.insert_primitive(sector(turn, 1.5 * std::f32::consts::PI, 1.0));
+        };
+        ring(&mut scene, 14.0, left_turn);
+        quad(&mut scene, rect(30.0, 104.0, 120.0, 8.0), 0.2);
+        quad(&mut scene, rect(30.0, 116.0, 80.0, 6.0), 0.5);
+        quad(&mut scene, rect(230.0, 106.0, 30.0, 12.0), pill);
+        ring(&mut scene, 286.0, right_turn);
+        Arc::new(Recording { scene, bounds: at })
+    }
+
+    /// What a frame shows, drawn plainly, pixel by pixel (by each one's
+    /// middle): each quad its face over its bounds, each sector the
+    /// pixels in its ring and its sweep, each within its clip; over
+    /// `pixels` as they were, in `parts` alone if given (each rounded out
+    /// to whole pixels, as the stage's scissors are). What the stage
+    /// shows after a frame of only what changed must be what this draws
+    /// of the whole commit.
+    fn draw(commit: &Commit, parts: Option<&[Bounds<ScaledPixels>]>, pixels: &mut [[u32; 4]], width: usize) {
+        let mut scene = Scene::recording();
+        assemble(commit, &FxHashMap::default(), &mut scene, parts);
+        let inside = |r: &Bounds<ScaledPixels>, x: f32, y: f32| x >= r.left().0 && x < r.right().0 && y >= r.top().0 && y < r.bottom().0;
+        let whole = |r: &Bounds<ScaledPixels>| Bounds::from_corners(point(ScaledPixels(r.left().0.floor()), ScaledPixels(r.top().0.floor())), point(ScaledPixels(r.right().0.ceil()), ScaledPixels(r.bottom().0.ceil())));
+        let parts: Option<Vec<Bounds<ScaledPixels>>> = parts.map(|p| p.iter().map(whole).collect());
+        let bits = |c: Hsla| [c.h.to_bits(), c.s.to_bits(), c.l.to_bits(), c.a.to_bits()];
+        for (i, pixel) in pixels.iter_mut().enumerate() {
+            let (x, y) = ((i % width) as f32 + 0.5, (i / width) as f32 + 0.5);
+            if parts.as_ref().is_some_and(|parts| !parts.iter().any(|p| inside(p, x, y))) {
+                continue;
+            }
+            // (Cleared, then drawn: what was there before isn't seen through.)
+            *pixel = [0; 4];
+            for q in &scene.quads {
+                if inside(&q.bounds, x, y) && inside(&q.content_mask.bounds, x, y) {
+                    *pixel = bits(q.background.solid);
+                }
+            }
+            for s in &scene.sectors {
+                let (dx, dy) = (x - s.center.x.0, y - s.center.y.0);
+                let d = (dx * dx + dy * dy).sqrt();
+                let angle = dx.atan2(-dy).rem_euclid(std::f32::consts::TAU);
+                let swept = s.sweep >= std::f32::consts::TAU || (angle - s.start).rem_euclid(std::f32::consts::TAU) <= s.sweep;
+                if inside(&s.bounds, x, y) && inside(&s.content_mask.bounds, x, y) && d >= s.inner.0 && d <= s.outer.0 && swept {
+                    *pixel = bits(s.color);
+                }
+            }
+        }
+    }
+
+    /// A small drawing made again: where it differs in one place only,
+    /// only that place is damaged (a ring turning in its row, not the
+    /// row); in two far places, or in none, as before; and in every
+    /// case, the frame drawn from what was there with only the damage
+    /// drawn again is pixel for pixel the whole commit drawn afresh (no
+    /// stale pixel left).
+    #[test]
+    fn a_small_drawing_that_differs_in_one_place_is_drawn_again_there_alone() {
+        let (width, height) = (320, 140);
+        let was = row(0.0, 0.0, 0.5);
+        let before = commit(vec![item(&was)]);
+        let one_place = row(0.5, 0.0, 0.5);
+        let two_far_places = row(0.5, 0.5, 0.5);
+        let two_kinds = row(0.5, 0.0, 0.7);
+        let none = row(0.0, 0.0, 0.5);
+        for (case, now) in [("one place", &one_place), ("two far places", &two_far_places), ("a ring and the pill", &two_kinds), ("none", &none)] {
+            let now = commit(vec![item(now)]);
+            let damage = damaged(&before, &now);
+            let mut shown = vec![[0u32; 4]; width * height];
+            draw(&before, None, &mut shown, width);
+            draw(&now, Some(&damage), &mut shown, width);
+            let mut afresh = vec![[0u32; 4]; width * height];
+            draw(&now, None, &mut afresh, width);
+            let stale = shown.iter().zip(&afresh).filter(|(a, b)| a != b).count();
+            assert_eq!(stale, 0, "{case}: {stale} pixels left as they were, damage {damage:?}");
+            match case {
+                "one place" => assert_eq!(damage, [rect(8.0, 107.0, 12.0, 12.0)], "{case}: the ring's square alone"),
+                "none" => assert_eq!(damage, [], "{case}"),
+                _ => assert!(!damage.is_empty(), "{case}"),
+            }
+        }
     }
 }

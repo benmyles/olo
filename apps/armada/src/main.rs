@@ -2293,7 +2293,12 @@ impl ArmadaApp {
             );
             // (Someone else typing to it, on its second line: what stops it, first.)
             let typing = if is_warn || failed { None } else { people::typing_said(this.people.typing(&agent.tree_id, &agent.handle)) };
-            let sub = typing.unwrap_or_else(|| agent_subline(agent));
+            // (Someone typing, or a line of its own, stands in for its state there: its words
+            // for an agent, and for a person who can't see its mark turn, say it as well.)
+            let (sub, stands_in) = match typing {
+                Some(typing) => (typing, true),
+                None => agent_line(agent),
+            };
             // (What stopped it in error ink, as its name is: only the mark was red.)
             let is_error = failed;
             let sub_color = if is_warn {
@@ -2312,7 +2317,8 @@ impl ArmadaApp {
             style::label_fit_words(g, text_x, y2, style::Align::Left, sub.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), sub_color, sub_max);
 
             let with = if here.is_empty() { String::new() } else { format!(" {}", olo_kit::tr!("with {}", here.iter().map(|s| s.name.as_ref()).collect::<Vec<&str>>().join(", "))) };
-            cell.say(format!("{} {} {}{with}", agent.handle, badge_text, sub));
+            let state = if stands_in { format!("{} · ", agent.state.short_label()) } else { String::new() };
+            cell.say(format!("{} {} {state}{}{with}", agent.handle, badge_text, sub));
         })
         .no_header()
         .row_height(40.0)
@@ -5297,7 +5303,14 @@ fn warning_ink_on(bg: Rgba, p: &olo_theme::Palette) -> Hsla {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum StatusMark {
     Healthy,
+    /// Work seen happening, whose end isn't known: the kit's turning ring
+    /// (an agent working, starting or draining; a job running; a host's
+    /// step under way).
     Busy,
+    /// Work an agent says of itself it is doing (a pin's item marked
+    /// "doing"): the kit's still three quarters, since nothing here sees
+    /// it happen, and the word may be hours old.
+    Doing,
     Warning,
     Error,
     Off,
@@ -5305,8 +5318,11 @@ enum StatusMark {
 
 fn state_mark(state: &AgentState) -> StatusMark {
     match state {
-        AgentState::Working | AgentState::Idle => StatusMark::Healthy,
-        AgentState::Starting | AgentState::Draining { .. } => StatusMark::Busy,
+        AgentState::Idle => StatusMark::Healthy,
+        // (Working turns, as Rex's Activity's does: an agent at work and
+        // one at rest were the same green dot, told apart only by the
+        // words under the name. Ben, request 58.)
+        AgentState::Working | AgentState::Starting | AgentState::Draining { .. } => StatusMark::Busy,
         AgentState::Paused { .. }
         | AgentState::WaitingApproval(_)
         | AgentState::WaitingQuestion(_)
@@ -5321,12 +5337,15 @@ fn state_mark(state: &AgentState) -> StatusMark {
     }
 }
 
-/// Paint semantic status marks: green dot (healthy), neutral ¾-arc spinner (in-progress),
-/// solid filled amber triangle (warning — never a hollow circle!), red square (error), grey dot (off).
+/// Paint semantic status marks: green dot (healthy), the kit's turning ring (work seen
+/// happening: it asks to be drawn again while it can be seen), neutral still ¾ arc (work an
+/// agent says it is doing), solid filled amber triangle (warning — never a hollow circle!),
+/// red square (error), grey dot (off).
 fn paint_status_mark(g: &mut Painter, center: olo_kit::Point<Pixels>, across: f32, mark: StatusMark, bg: Rgba) {
     match mark {
         StatusMark::Healthy => olo_kit::widgets::paint_light(g, center, across, Light::On),
-        StatusMark::Busy => olo_kit::widgets::paint_busy(g, center, across),
+        StatusMark::Busy => olo_kit::widgets::paint_turning(g, center, across),
+        StatusMark::Doing => olo_kit::widgets::paint_busy(g, center, across),
         StatusMark::Error => olo_kit::widgets::paint_light(g, center, across, Light::Down),
         StatusMark::Off => olo_kit::widgets::paint_light(g, center, across, Light::Off),
         StatusMark::Warning => {
@@ -5913,11 +5932,18 @@ fn reset_ahead(state: &AgentState) -> Option<String> {
 /// (its own note), else its state. How full its context is only where that is known
 /// (a terminal has none, and "0% ctx" under each said nothing).
 fn agent_subline(agent: &AgentView) -> String {
+    agent_line(agent).0
+}
+
+/// [`agent_subline`], and whether what it says stands in for the agent's state (what auto
+/// mode refused it, whom it waits for, its own note or wait): its row's words for an agent,
+/// and for a person who can't see its mark turn, then say the state as well.
+fn agent_line(agent: &AgentView) -> (String, bool) {
     // (Cut off from the daemon, before anything else it shows: what it does now goes nowhere.)
     if agent.cut_off.is_some() && agent.state.is_live() {
-        return olo_kit::tr!("Cut off from the daemon: start it again").into();
+        return (olo_kit::tr!("Cut off from the daemon: start it again").into(), false);
     }
-    match &agent.state {
+    let said: String = match &agent.state {
         // (A folder to trust is no tool: said in words, never the daemon's name for it.)
         AgentState::WaitingApproval(b) if b.tool.as_deref() == Some(olo_armada_proto::FOLDER_TRUST_TOOL) => "Asks to trust its folder".into(),
         AgentState::WaitingApproval(b) => format!("Approval: {}", b.tool.as_deref().unwrap_or("command")),
@@ -5956,32 +5982,44 @@ fn agent_subline(agent: &AgentView) -> String {
         // (A terminal kept after it failed as it started: kept for that alone.)
         AgentState::Exited { code } if *code != 0 && agent.role.as_deref() == Some(TERMINAL_ROLE) && agent.has_pty => format!("Failed as it started (exit {code})"),
         AgentState::Exited { code } if *code != 0 => format!("Exited ({code})"),
-        // (What auto mode refused it this turn, before what it says it is doing.)
-        _ if agent.refused.is_some() => agent.refused.as_ref().map(refused_line).unwrap_or_default(),
-        // (A wait of its held by the daemon, `oa wait`: whom it waits for, before what it
-        // said it was doing; never before what needs someone, above.)
-        _ if !agent.waiting_on.is_empty() && agent.state.is_live() => waiting_line(&agent.waiting_on),
+        _ => return own_line(agent),
+    };
+    (said, false)
+}
+
+/// An agent's line once nothing stops it: what auto mode refused it this turn, whom it
+/// waits for, or what it says it is doing (its note, its wait), each in place of its state
+/// (true); else its state, its effort and how full its context is.
+fn own_line(agent: &AgentView) -> (String, bool) {
+    // (What auto mode refused it this turn, before what it says it is doing.)
+    if let Some(refused) = &agent.refused {
+        return (refused_line(refused), true);
+    }
+    // (A wait of its held by the daemon, `oa wait`: whom it waits for, before what it said it
+    // was doing; never before what needs someone, above.)
+    if !agent.waiting_on.is_empty() && agent.state.is_live() {
+        return (waiting_line(&agent.waiting_on), true);
+    }
+    let mut parts: Vec<String> = Vec::new();
+    if agent.lineage.read_only_fork {
+        parts.push("read-only".into());
+    }
+    let mut stands_in = true;
+    match (&agent.status_note, &agent.wait_state) {
+        (Some(note), _) if !note.trim().is_empty() && agent.state.is_live() => parts.push(note.trim().to_owned()),
+        (_, wait) if *wait != olo_armada_proto::WaitState::Working && agent.state.is_live() => parts.push(wait.display()),
         _ => {
-            let mut parts: Vec<String> = Vec::new();
-            if agent.lineage.read_only_fork {
-                parts.push("read-only".into());
+            stands_in = false;
+            parts.push(agent.state.short_label().to_owned());
+            if let Some(effort) = agent.effort {
+                parts.push(effort.as_str().to_owned());
             }
-            match (&agent.status_note, &agent.wait_state) {
-                (Some(note), _) if !note.trim().is_empty() && agent.state.is_live() => parts.push(note.trim().to_owned()),
-                (_, wait) if *wait != olo_armada_proto::WaitState::Working && agent.state.is_live() => parts.push(wait.display()),
-                _ => {
-                    parts.push(agent.state.short_label().to_owned());
-                    if let Some(effort) = agent.effort {
-                        parts.push(effort.as_str().to_owned());
-                    }
-                    if agent.usage.context_pct > 0.0 {
-                        parts.push(format!("{:.0}% ctx", agent.usage.context_pct));
-                    }
-                }
+            if agent.usage.context_pct > 0.0 {
+                parts.push(format!("{:.0}% ctx", agent.usage.context_pct));
             }
-            parts.join(" · ")
         }
     }
+    (parts.join(" · "), stands_in)
 }
 
 /// Whom an agent waits for (`AgentView::waiting_on`, never empty), on its row.
@@ -6535,6 +6573,55 @@ mod tree_rows {
             })
             .collect();
         PresenceEntry { handle: handle.into(), display_name: name.into(), focused_agent: None, auth_level: AuthLevel::ClaimedHandle { handle: handle.into(), email: String::new() }, connected_at: 0, places }
+    }
+
+    /// A row's words, as an agent reads them (and a person who can't see its mark turn),
+    /// say the agent's state whenever something else stands in its second line: its own
+    /// note, whom `oa wait` holds it for, what auto mode refused it, someone typing to it.
+    /// Where the line says its state already, or says what stops it, nothing is added.
+    #[test]
+    fn a_rows_words_say_its_state_whatever_stands_in_its_second_line() {
+        let _lint = olo_kit::lint::Lint::new();
+        let mut config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        config.user.handle = "ben".into();
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
+            let mut app = ArmadaApp::with_config(None, config, cx);
+            let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+            app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() }));
+            let mut status = ordered_status();
+            status.presence_channel = true;
+            app.status = Some(status);
+            app.active_tree = Some("t".into());
+            app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, total_agents: 6, live_agents: 6, attention_count: 0 }];
+            let with = |handle: &str, state: AgentState, more: serde_json::Value| -> AgentView {
+                let mut agent = serde_json::to_value(agent(handle, state)).unwrap();
+                agent.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+                serde_json::from_value(agent).unwrap()
+            };
+            app.agents = vec![
+                agent("plain", AgentState::Working),
+                with("noted", AgentState::Working, serde_json::json!({ "status_note": "billing endpoints: 14 of 22 done" })),
+                with("held", AgentState::Working, serde_json::json!({ "waiting_on": ["plain"] })),
+                with("refused", AgentState::Working, serde_json::json!({ "refused": { "count": 1, "calls": [{ "at_ms": 0, "tool": "Bash", "call": "rm -rf build" }] } })),
+                agent("typed", AgentState::Idle),
+                agent("busy", AgentState::ProviderCapacity { provider: "anthropic".into(), retry_after_secs: Some(15), detail: String::new() }),
+            ];
+            app.choose_agent("plain".into());
+            app
+        });
+        ask(&window, |app, cx| app.message(Msg::Push(Box::new(ServerPush::Present { conn: 1 })), cx));
+        ask(&window, |app, cx| app.message(Msg::Push(Box::new(ServerPush::PresenceUpdated(vec![someone("sam", "Sam", &[(3, Some("typed"), true)])]))), cx));
+        ask(&window, |_, _| ());
+        let nodes = olo_kit::lint::nodes(&window);
+        let row_of = |handle: &str| nodes.iter().find(|n| n.role == "Row" && n.name.as_deref().is_some_and(|name| name.split(' ').next() == Some(handle))).and_then(|n| n.name.clone()).unwrap_or_default();
+        assert!(row_of("noted").contains("working · billing endpoints: 14 of 22 done"), "{:?}", row_of("noted"));
+        assert!(row_of("held").contains("working · Waiting for plain"), "{:?}", row_of("held"));
+        assert!(row_of("refused").contains("working · Auto mode refused: rm -rf build"), "{:?}", row_of("refused"));
+        assert!(row_of("typed").contains("idle · Sam is typing"), "{:?}", row_of("typed"));
+        // (Said once where its line says it; nothing added to what stops one.)
+        assert_eq!(row_of("plain").matches("working").count(), 1, "{:?}", row_of("plain"));
+        assert!(row_of("busy").contains("Provider busy · retry 15s") && !row_of("busy").contains("capacity"), "{:?}", row_of("busy"));
+        window.close();
     }
 
     /// Another person is shown where they are, and only there: on the row of the agent

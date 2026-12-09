@@ -52,7 +52,7 @@ pub use find_bar::{find_bar, find_said};
 pub use image_view::{ImageView, image_view};
 pub use indicator::{INDICATOR_GAP, Indicator, indicators};
 pub use key_hint::KeyHint;
-pub use light::{LIGHT, Light, busy_of, light, light_of, paint as paint_light, paint_busy, ring_of};
+pub use light::{LIGHT, Light, busy_of, light, light_of, paint as paint_light, paint_busy, paint_turning, ring_of, turning_of};
 pub use list::{Cell, Column, ColumnListView, HEADER_HEIGHT, ListModel, list_height};
 pub use menu_field::{MenuField, NONE_CHOSEN, divider_for, line_up};
 pub use month::MonthGrid;

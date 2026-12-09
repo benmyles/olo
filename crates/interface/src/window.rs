@@ -442,6 +442,18 @@ fn menu_gone(looper: &mut Looper, owner: WindowId) {
 /// frames). It's set going by the frame the drawings went in, so a
 /// window that isn't shown (it gets no frames) has no clock; once
 /// nothing asks, it stops.
+///
+/// Only what can be seen is drawn by it: one that asked and is out of
+/// sight as it's drawn or at a tick (scrolled out of its list, though
+/// its row is kept near what shows; in a tab page not chosen) is set
+/// aside, not drawn, and drawn the moment it can be seen again
+/// ([`WindowCore::check_visible`], at every scroll and after every
+/// flush), when it asks again if it still moves. A working agent's
+/// ring in a row scrolled away was drawn ten times a second for no one.
+///
+/// What it draws is drawn at the moment it last ticked
+/// (`Painter::moment`), not at the time it's drawn: drawn again between
+/// ticks for another reason, it's the same picture, and makes no frame.
 pub(crate) struct Clock {
     /// The finest step asked before the last tick, and since.
     pace: f64,
@@ -452,11 +464,26 @@ pub(crate) struct Clock {
     /// Waiting for the frame they were drawn in.
     waiting: bool,
     timer: Option<olo_app::TimerId>,
+    /// What asked and is out of sight: drawn when it comes into sight,
+    /// forgotten when it's gone.
+    pub(crate) aside: Vec<NodeId>,
+    /// When it last ticked (from the program's first clock): the moment
+    /// all that moves with time is drawn at (`Painter::moment`).
+    pub(crate) moment: Duration,
+}
+
+/// When the program's first window clock started: what every
+/// [`Clock::moment`] is counted from, so a ring in one window and a ring
+/// in another are at the same place at the same moment.
+fn clocks_began() -> Instant {
+    static BEGAN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    *BEGAN.get_or_init(Instant::now)
 }
 
 impl Clock {
     fn new() -> Clock {
-        Clock { pace: f64::MAX, finest: f64::MAX, nodes: Vec::new(), asked_at: None, waiting: false, timer: None }
+        let moment = clocks_began().elapsed();
+        Clock { pace: f64::MAX, finest: f64::MAX, nodes: Vec::new(), asked_at: None, waiting: false, timer: None, aside: Vec::new(), moment }
     }
 
     /// A node drawn just now is to be drawn again within `seconds`.
@@ -466,6 +493,13 @@ impl Clock {
             self.nodes.push(node);
         }
         self.asked_at.get_or_insert_with(Instant::now);
+    }
+
+    /// A node that asked, out of sight: set aside until it's seen.
+    pub(crate) fn set_aside(&mut self, node: NodeId) {
+        if !self.aside.contains(&node) {
+            self.aside.push(node);
+        }
     }
 }
 
@@ -1552,15 +1586,22 @@ impl<'a> WindowCx<'a> {
     }
 
     /// The clock ticks: all that asked is drawn again (and asks again as
-    /// it is, if it still moves).
-    fn tick_clock(&mut self) {
+    /// it is, if it still moves), but for what can't be seen now: that is
+    /// set aside until it can ([`Clock`]).
+    pub(crate) fn tick_clock(&mut self) {
         let clock = &mut self.core.clock;
         clock.timer = None;
         clock.asked_at = None;
+        clock.moment = clocks_began().elapsed();
         clock.pace = std::mem::replace(&mut clock.finest, f64::MAX);
         for id in std::mem::take(&mut clock.nodes) {
-            if self.core.nodes.contains_key(id) {
+            if !self.core.nodes.contains_key(id) {
+                continue;
+            }
+            if self.core.in_sight(id) {
                 self.core.mark_paint(id);
+            } else {
+                self.core.clock.set_aside(id);
             }
         }
     }
@@ -2283,6 +2324,15 @@ impl<'a> WindowCx<'a> {
     #[doc(hidden)]
     pub fn presses_held(&self) -> usize {
         self.core.pressed.len()
+    }
+
+    /// The window's clock ticks now, in a window with no display: it
+    /// gets no frames, so its clock never goes by itself. What asked to
+    /// be drawn again (`Painter::paint_again_within`) is, where it can be
+    /// seen. For a test of something that moves with time.
+    #[doc(hidden)]
+    pub fn headless_tick(&mut self) {
+        self.tick_clock();
     }
 
     /// A window with no display (a headless run: the layout lint's

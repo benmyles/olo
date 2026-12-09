@@ -113,6 +113,40 @@ pub fn paint_busy(g: &mut olo_interface::Painter, center: olo_interface::Point<o
     g.paint_sector(r.center(), outer - px(line), outer, quarter, 3.0 * quarter, style::neutral_bar(&theme::palette()));
 }
 
+/// How long a [`paint_turning`] ring takes to go round once, in seconds.
+const TURN: f64 = 1.2;
+
+/// A thing being done that is seen happening, `across` points round
+/// `center`: three quarters of a ring that turn once in 1.2 s over its
+/// whole track drawn faint, in the neutral slate of a thing being done
+/// (`style::neutral_bar`), its line 1.5 points in whole device pixels.
+/// A working agent's mark (Rex's Activity, Armada's tree, its head and
+/// its Fleet), a job running, a host's step under way. Still, it reads
+/// as a ring, not a "c" ([`paint_busy`], which a word an agent wrote
+/// about its work still has, says less: no track). By the kit's one
+/// clock (`style::turned`), so all that turn in a window turn together;
+/// it asks to be drawn again a tenth of a second on, which the window
+/// does only while it can be seen (`Painter::paint_again_within`).
+pub fn paint_turning(g: &mut olo_interface::Painter, center: olo_interface::Point<olo_interface::Pixels>, across: f32) {
+    let c = style::snap_centred(g, center, across, across).center();
+    let s = g.scale_factor();
+    let line = (1.5 * s).round().max(1.0) / s;
+    let outer = across / 2.0;
+    let ink = style::neutral_bar(&theme::palette());
+    let tau = std::f32::consts::TAU;
+    // (Its whole track faint under the turning three quarters, so a still
+    // frame reads as a ring, never a "c" beside Keep It Going's loop: both
+    // looks of Rex's Wave 2A.)
+    g.paint_sector(c, olo_interface::px(outer - line), olo_interface::px(outer), 0.0, tau, ink.opacity(0.3));
+    g.paint_sector(c, olo_interface::px(outer - line), olo_interface::px(outer), style::turned(g, TURN) * tau, 1.5 * std::f32::consts::PI, ink);
+    g.paint_again_within(0.1);
+}
+
+/// [`paint_turning`]'s ring as an element `across` points square.
+pub fn turning_of(across: f32) -> Element {
+    canvas(move |g, b| paint_turning(g, b.center(), across)).paint_key(style::key(("turning", across.to_bits()))).w(px(across)).h(px(across)).flex_shrink_0().into_any_element()
+}
+
 /// A ring in `light`'s colour, `across` points across: a thing not at
 /// rest in that standing. In the off light's, one that waits its turn
 /// behind a thing being done ([`busy_of`]: a row of steps of which one

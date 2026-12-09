@@ -1610,6 +1610,136 @@ def trust_own_repository(c):
     return "answered; at its prompt"
 
 
+@case("claude")
+def mark_turns(c):
+    """An agent at work, as the app shows it (Ben's request 58: "the status icons for the
+    agents in agent tree should have a little spinner animation when the agents are
+    working"): its row in the tree, in a headless test desktop whose app has a home and a
+    runtime folder of the run's own and speaks to the run's daemon alone, says "working",
+    and its mark turns (two pictures of it 0.15 s apart differ; about ten frames a second,
+    never more than twelve); idle at its turn's end, its row says so and its mark is
+    another, still. Claude Code asked once for a long answer and no tool; one too brief
+    for the pictures could not be tried, and isn't asked again but by a person."""
+    from PIL import Image, ImageChops
+
+    app = REPO / "target/debug/olo-armada"
+    if not (app.exists() and (REPO / "target/debug/olo-app-server").exists()):
+        raise NotTried(f"the app or app_server isn't built in {REPO / 'target/debug'}: jato build -p olo-armada -p app_server")
+    h = c.start()
+    desk = f"armlive-{os.getuid()}-{os.getpid()}"
+    # (tsession itself with nothing of an agent's or the pool's: the app is given the run's.)
+    plain = {k: v for k, v in os.environ.items() if k not in POOL_VARS and not k.startswith(("OLO_ARMADA_", "OLO_POOL"))}
+    ts = lambda *a: subprocess.run([sys.executable, str(REPO / "tools/dev/tsession"), *a], env=plain, capture_output=True, text=True, timeout=120)
+    home, rt = c.dir / "app-home", c.dir / "app-rt"
+    home.mkdir(exist_ok=True)
+    rt.mkdir(mode=0o700, exist_ok=True)
+    started = ts("start", desk, "2560x1600", "--home", str(home))
+    if started.returncode != 0:
+        raise Failed(f"its test desktop didn't start: {started.stderr.strip()[-300:]}")
+    c.cleanups.append(lambda: (ts("stop", desk), shutil.rmtree(pathlib.Path("/var/tmp/olo-dev") / desk, ignore_errors=True), shutil.rmtree(rt, ignore_errors=True), shutil.rmtree(home, ignore_errors=True)))
+    said = json.loads((pathlib.Path("/var/tmp/olo-dev") / desk / "env.json").read_text())
+    # (The display by its whole path: the app's runtime folder is the run's, not the
+    # desktop's. On the Vault tab: no terminal of the agent's drawn as it writes. A made-up
+    # person's, armada-lint's: its pictures, kept, don't carry the account's name.)
+    ts("run", desk, f"HOME={home}", f"XDG_RUNTIME_DIR={rt}", "USER=dana", "LOGNAME=dana", f"WAYLAND_DISPLAY={said['XDG_RUNTIME_DIR']}/{said['WAYLAND_DISPLAY']}", f"OLO_ARMADA_STATE_DIR={c.run.state}", f"OLO_ARMADA_SOCK={c.run.sock}", str(app), "--tab", "vault")
+
+    def window():
+        listed = json.loads(ts("ipc", desk, json.dumps({"type": "list_windows"})).stdout or "{}").get("windows", [])
+        return next((w for w in listed if w.get("title") == "Olo Agent Armada" and not w.get("settling") and w["content"]["width"] > 0), None)
+
+    def asked(request):
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(5)
+        try:
+            s.connect(str(rt / f"olo-menus-{w['pid']}.sock"))
+            s.sendall((json.dumps(request) + "\n").encode())
+            buf = b""
+            while not buf.endswith(b"\n"):
+                got = s.recv(1 << 20)
+                if not got:
+                    break
+                buf += got
+            return json.loads(buf)
+        except (OSError, ValueError):
+            return None
+        finally:
+            s.close()
+
+    def row():
+        trees = asked({"tree": True}) or []
+        return next((n for t in trees for n in t.get("nodes", []) if n.get("role") == "Row" and (n.get("name") or "").split(" ")[0] == h), None)
+
+    def row_says(word):
+        return f" {word}" in ((row() or {}).get("name") or "")
+
+    def waited(test, within):
+        end = time.time() + within
+        while not test():
+            if time.time() > end:
+                return False
+            time.sleep(0.2)
+        return True
+
+    def frames():
+        return sum(x.get("frames", 0) for x in asked({"frames": True}) or [] if x.get("title") == "Olo Agent Armada")
+
+    def mark(name, node):
+        """Its row's mark, in a picture of the screen (2×): the square round it."""
+        path = c.dir / f"{name}.png"
+        ts("shot", desk, str(path))
+        x, y = (w["content"]["x"] + node["x"] + 10) * 2, (w["content"]["y"] + node["y"] + 13) * 2
+        return Image.open(path).convert("RGB").crop((x - 12, y - 12, x + 12, y + 12))
+
+    same = lambda a, b: ImageChops.difference(a, b).getbbox() is None
+    end = time.time() + 60
+    while (w := window()) is None:
+        if time.time() > end:
+            raise Failed("the app's window never came up")
+        time.sleep(0.5)
+    if not waited(lambda: row_says("idle"), 60):
+        raise Failed(f"its row never said it was idle: {(row() or {}).get('name')!r}")
+    before = c.run.cursor()
+    c.run.type(h, "Without using any tool, write the numbers from one to three hundred in words, one per line, and nothing else.")
+    began = time.time()
+    ended = lambda: any(e["kind"] in ("agent_idle", "agent_done") for e in c.run.events(before, h))
+    if not waited(lambda: row_says("working") or ended(), 90):
+        raise Failed(f"its row never said it works, and its turn didn't end: {(row() or {}).get('name')!r}")
+    if not row_says("working"):
+        raise NotTried(f"its turn ended {time.time() - began:.1f} s on, before its row was seen at work: not asked again but by a person")
+    node = row()
+    first = mark("working-a", node)
+    time.sleep(0.15)
+    later = [mark("working-b", node)]
+    if same(first, later[0]):
+        # (A whole turn apart, by chance: once more, a third of one on.)
+        time.sleep(0.4)
+        later.append(mark("working-c", node))
+    frames()
+    time.sleep(2.0)
+    fps = frames() / 2.0
+    if not row_says("working"):
+        raise NotTried(f"its turn ended {time.time() - began:.1f} s on, too soon for its pictures and frames: not asked again but by a person")
+    turned = any(not same(first, p) for p in later)
+    c.turn_end(h, before)
+    if not waited(lambda: row_says("idle"), 30):
+        raise Failed(f"at its turn's end its row didn't say idle: {(row() or {}).get('name')!r}")
+    time.sleep(1.5)
+    node = row()
+    idle = mark("idle-a", node)
+    time.sleep(0.5)
+    still = same(idle, mark("idle-b", node))
+    frames()
+    time.sleep(3.0)
+    at_rest = frames()
+    if not turned:
+        raise Failed("its mark at work was one picture 0.15 s and 0.55 s on: it doesn't turn")
+    if not 4 <= fps <= 12:
+        raise Failed(f"at work, {fps:g} frames a second: not about ten")
+    if not still or any(same(idle, p) for p in [first] + later):
+        raise Failed("idle, its mark moves, or is the one it had at work")
+    return f"at work: its row said so, its mark turned, {fps:g} frames a second; idle: said so, its mark still and not the ring ({at_rest} frames in the 3 s after)"
+
+
 @case("codex")
 def codex_trusts_own_folder(c):
     """Codex in a folder with nothing at its `.codex`, its home trusting no folder: trusted

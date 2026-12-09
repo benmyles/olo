@@ -149,6 +149,8 @@ pub struct Painter<'a> {
     /// How far what's painted shows from where it's laid out
     /// ([`Painter::scrolled_by`]).
     pub(crate) shift: Point<Pixels>,
+    /// The moment what moves with time is drawn at ([`Painter::moment`]).
+    pub(crate) moment: std::time::Duration,
 }
 
 /// Which of a glyph's sub-pixel drawings goes at `origin` (device
@@ -194,7 +196,7 @@ impl<'a> Painter<'a> {
         opacity: f32,
         text_style: Vec<TextStyleRefinement>,
     ) -> Self {
-        Painter { gfx, scene, notes, content_mask_stack: Vec::new(), text_style_stack: text_style, element_opacity: opacity, visible, state, shift: Point::default() }
+        Painter { gfx, scene, notes, content_mask_stack: Vec::new(), text_style_stack: text_style, element_opacity: opacity, visible, state, shift: Point::default(), moment: std::time::Duration::ZERO }
     }
 
     /// What the element being painted keeps from one drawing to the
@@ -398,6 +400,21 @@ impl<'a> Painter<'a> {
         if seconds.is_finite() {
             self.notes.again = Some(self.notes.again.map_or(seconds, |s| s.min(seconds)).max(0.0));
         }
+    }
+
+    /// The moment what moves with time is drawn at: when the window's
+    /// clock last ticked ([`Painter::paint_again_within`]), counted from
+    /// when the program's first window opened; not now. Everything a
+    /// tick draws is drawn at one moment (two working agents' rings at
+    /// one place in their turn). Drawn again between ticks (its row's
+    /// words changed), it's the picture already shown, so no frame. In
+    /// a window not shown, whose clock is still, it stays as it was.
+    /// (Drawn by the time now, a working agent's ring made a frame each
+    /// time its row was drawn again for its words, four times a second
+    /// as well as its own ten, and a minimized window drew once a
+    /// second.)
+    pub fn moment(&self) -> std::time::Duration {
+        self.moment
     }
 
     /// A picture of another program's (`WindowCx::set_external_buffer`,

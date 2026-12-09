@@ -766,6 +766,33 @@ demand gets, ask systemd's user manager
 down, read the code that starts its children. And when writing a
 Doctor check, try its fix and look again: the finding must be gone.
 
+### A kit app in a test desktop, with a runtime folder of its own (2026-12-08)
+
+tsession's runtime folder is the account's (`/run/user/UID`), for every
+session, and its `list` and `tidy` judge a session by that folder: a
+session started elsewhere would read as ended. Where only the program
+under test must keep its sockets apart (an app speaking to a scratch
+daemon, `armada-live mark-turns`), give that program alone its own:
+`tsession run NAME XDG_RUNTIME_DIR=DIR WAYLAND_DISPLAY=/run/user/UID/wayland-N
+HOME=… PROGRAM` (the variables are set after the session's). The kit's
+Wayland client (wayland-client 0.31) takes an absolute `WAYLAND_DISPLAY`
+as the socket's path; the app's own socket, `olo-menus-PID.sock`
+(`{"tree":true}`, `{"frames":true}`), is then in DIR, not where
+`tools/dev/cost` looks unless it is given `XDG_RUNTIME_DIR=DIR` too.
+
+### Two pictures compared: by their colours, not their alpha (2026-12-09)
+
+PIL's `ImageChops.difference(a, b).getbbox()` on two RGBA pictures looks
+at the difference's alpha alone: two screenshots differing in 55 pixels
+of colour gave no box at all, as if nothing differed, while a count of
+the pixels said otherwise. Compare `a.convert("RGB")` with
+`b.convert("RGB")`. And a picture of "before and after" is of what is on
+screen: check it shows what the change touches (Rex's working badge is
+in its Activity tab, not in Sessions, which it opens on), and hold
+every drawing that moves with time (`style::turned`, and agent_marks'
+ring, which reads `Painter::moment` itself), or the one left moving is
+the difference found.
+
 ### zbus drops what nobody listens for
 
 A `zbus::Connection`'s reader hands each message to the streams that
@@ -3981,7 +4008,12 @@ Learned on the second pass (2026-11-20):
   count against their account: `sudo faillock --user ben` shows them);
   remove the session's folder before starting it again, and check for
   the lock before typing (2026-11-19: a script typed four item names
-  into it, unsent; the tally stayed empty).
+  into it, unsent; the tally stayed empty). Every app's config outlives it
+  so: Armada's `hosts.json` keeps the handle it was first given (from
+  USER), and a desktop named again showed the account's name in the
+  status line under armada-lint's made-up person (2026-12-09). A tool
+  names its desktop by its run and removes `/var/tmp/olo-dev/NAME` as
+  it ends (`armada-turn-check`).
 - **kache can hand a build script another worktree's path.** It keys a
   workspace's paths as `<WORKSPACE>`, so worktrees share its cache, but a
   build script's `env!("CARGO_MANIFEST_DIR")` is compiled into the

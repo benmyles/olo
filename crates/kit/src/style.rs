@@ -1756,19 +1756,38 @@ pub fn selection_band(g: &mut Painter, r: Bounds<Pixels>, palette: &Palette) {
     frame_rect(g, r, c(palette.keyboard_navigation));
 }
 
+/// Where something that goes round once every `period` seconds is, in
+/// what `g` draws: how far round, from 0 up to 1, at the moment its
+/// window's clock last ticked (`Painter::moment`), so whatever turns in
+/// a window turns together, and is the same picture drawn again between
+/// ticks. (Taken in `f64` and modulo a turn before it's cast: in `f32`
+/// the seconds had no fraction left after about 117 days, and a ring
+/// stood still while it asked to be drawn again.)
+pub fn turned(g: &Painter, period: f64) -> f32 {
+    (g.moment().as_secs_f64() / period).fract() as f32
+}
+
 /// A busy spinner round `center`,
 /// `radius` points: an arc three points wide that turns and breathes.
-/// It moves: the caller asks for the next frame while it shows.
+/// It moves: drawn at the window's clock's moment ([`turned`]), it asks
+/// to be drawn again a sixtieth of a second on itself, which the window
+/// does only while it can be seen (`Painter::paint_again_within`), so no
+/// caller can leave it standing. (Preview's rich view drew one while its
+/// page was laid out and never asked: it turned only as the layout drew
+/// it again, by the time now; by the clock's moment, it stood still.)
 pub fn spinner(g: &mut Painter, center: Point<Pixels>, radius: f32, color: Hsla) {
-    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    let t = START.get_or_init(std::time::Instant::now).elapsed().as_secs_f32();
+    let t = g.moment().as_secs_f64();
     let r = radius - 2.0;
-    let (mut start, mut sweep) = (t * std::f32::consts::TAU, 240f32.to_radians() * t.sin());
+    // (A turn a second, and a breath every 2π seconds: each taken
+    // modulo its own period in `f64` before it's cast, for the reason
+    // [`turned`] gives.)
+    let (mut start, mut sweep) = ((t.fract() * std::f64::consts::TAU) as f32, 240f32.to_radians() * (t % std::f64::consts::TAU).sin() as f32);
     if sweep < 0.0 {
         start += sweep;
         sweep = -sweep;
     }
     g.paint_sector(center, px(r - 1.5), px(r + 1.5), start, sweep.max(0.05), color);
+    g.paint_again_within(1.0 / 60.0);
 }
 
 /// Black or white, whichever reads on `fill`.

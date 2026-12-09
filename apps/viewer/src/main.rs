@@ -2153,7 +2153,6 @@ impl View for Doc {
                     let spin = canvas(|g, b| {
                         let p = theme::palette();
                         style::spinner(g, point(b.right() - px(20.0), b.top() + px(20.0)), 9.0, style::disabled_text(&p));
-                        g.paint_again_within(1.0 / 60.0);
                     })
                     .absolute()
                     .inset_0();
