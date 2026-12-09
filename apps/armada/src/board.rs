@@ -393,17 +393,21 @@ impl ArmadaApp {
         row.into_element()
     }
 
-    /// A heading over a table, with what there is of it at the right ("3 running").
+    /// A heading over a table, with what there is of it at the right ("3 running"), set
+    /// against the row's right edge in the room the title leaves: as wide as its words in
+    /// whole points and put there, it ended past the page's edge at 1.5×, by half a device
+    /// pixel less what the rounding up had spare ("0 accounts", 2026-12-09). Cut, its whole
+    /// in a tip, where that room is short.
     pub(crate) fn table_heading(title: &str, count: String) -> Element {
         div()
             .flex()
             .flex_row()
             .items_center()
-            .justify_between()
+            .gap(px(m::SPACING))
             .w_full()
             .flex_shrink_0()
             .child(StringView::new(title.to_owned()).bold(true).height(m::LABEL_ROW))
-            .child(StringView::new(count).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW))
+            .child(div().flex_1().min_w_0().child(StringView::new(count).small(true).beside(style::PLAIN_SIZE).dim(true).cut(true).right(true).height(m::LABEL_ROW)))
             .into_element()
     }
 

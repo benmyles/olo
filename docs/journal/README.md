@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Armada: the Providers tab fits a third of the screen's height
+
+*03:28* — Olo Agent Armada's Providers tab tiled into a third of the screen's height, before (top) and after. Before, Claude Code's warning ran under the tab's foot: the skills' words were counted at the page's width and drawn as two lines in the programs' column, and the window told every page 18 points more room than it had. Now each part is counted at the width it is drawn at and the page's height is counted true; where the column is short, the skills' row folds beside Sign In… and the warning stands whole above the foot.
+
+![Armada: the Providers tab fits a third of the screen's height](2026-12-09/032803-armada-the-providers-tab-fits-a-third-of-the-scr.png)
+
 ### Armada: Agent ▸ Remove Agent… shows what goes before anything does
 
 *02:22* — Agent ▸ Remove Agent…, on for an agent that isn't running, asks its host what a prune would remove and shows it: each part with its size, those within the agent's folder under it, and what stays. Cancel is the default and Escape's. A refusal (it runs, a job of its runs or waits, an older host) is said whole in an alert, and what a removal left too. The kit's alert now sets a list's wrapped lines under their own text, not under the mark.

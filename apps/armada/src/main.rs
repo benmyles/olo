@@ -3266,7 +3266,7 @@ impl View for ArmadaApp {
         let foot = if folded && show_status_bar { m::SECTION - m::SPACING } else { 0.0 };
         // (Over the page: the menu bar, the status line, the room round the tabs, and the
         // tabs' strip with their panel's insets; folded, the pop-up's row in their place.)
-        let chrome_h = 24.0 + if show_status_bar { 22.0 } else { 0.0 } + if tight_v { 8.0 } else { 2.0 * m::SPACING - 8.0 } + if folded { m::CONTROL_HEIGHT + m::STACK + 8.0 } else { 46.0 } + foot;
+        let chrome_h = olo_kit::menu::BAR_HEIGHT + if show_status_bar { 22.0 } else { 0.0 } + 2.0 * if tight_v { 4.0 } else { m::SPACING } + if folded { m::CONTROL_HEIGHT + m::STACK } else { olo_kit::widgets::TAB_HEIGHT + 2.0 * m::WINDOW_INSET } + foot;
         let tab_h = (win_h - chrome_h).max(120.0);
         // (A page is told its tab view's width, of which the panel's insets take
         // [`PAGE_INSETS`]; with no panel it has those too.)

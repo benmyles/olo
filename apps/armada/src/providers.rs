@@ -343,7 +343,7 @@ impl ArmadaApp {
         let account = self.pool_account_list.state().single().and_then(|row| self.pool.accounts.get(row)).map(|a| a.id.clone());
         let account_fault = account.and_then(|id| fault_said(crate::badges::FaultOf::Account(id)));
         let skills_fault = selected.and_then(|cli| self.skills_pane.failed.as_ref().filter(|(of, _)| *of == cli)).map(|(_, why)| olo_kit::tr!("Its skills couldn’t be installed: {}", why));
-        let fault_room = |said: &Option<String>| said.as_deref().map_or(0.0, |said| said_height(said, inner_w));
+        let fault_room = |said: &Option<String>, width: f32| said.as_deref().map_or(0.0, |said| said_height(said, width));
         // (And the pool's line where it stands over its buttons, a row of its own: a page
         // narrower than they and it, one box under the other. Not counted, the foot ran 7
         // points under the page in a quarter of the screen.)
@@ -352,8 +352,7 @@ impl ArmadaApp {
         // (And the skills' row under the program's controls: its button, and beside it how
         // they stand and what Olo does with them, a paragraph where a language's sentence is
         // longer than the row; where the table can't be wide, the stand alone in its two
-        // words, as no column says it there and the button's grey needs its reason. Counted
-        // at the page's width, as the faults are: a line spare where the boxes go side by side.)
+        // words, as no column says it there and the button's grey needs its reason.)
         let doing = self.skills_pane.doing.as_ref().map(|(_, cli)| *cli);
         let (stand, on_host) = selected.and_then(|cli| self.program(cli)).map_or((None, false), |c| (c.skills, c.cli_available));
         let skills_label = if doing.is_some() && doing == selected {
@@ -366,11 +365,18 @@ impl ArmadaApp {
         let skills_said_w = |row_w: f32| row_w - olo_kit::widgets::button_width(skills_label, false) - m::SPACING;
         let skills_hint = selected.and_then(|cli| self.skills_hint(cli));
         let skills_short = Some(skills_said(stand)).filter(|said| on_host && !said.is_empty()).map(|said| olo_kit::tr!("Skills: {}", olo_kit::words::tr(said)));
-        let skills_room = match &skills_hint {
-            Some(hint) if inner_w >= WIDE => (said_height(hint, skills_said_w(inner_w)) - m::TIGHT).max(m::CONTROL_HEIGHT) + m::TIGHT,
+        // (The programs' box's skills' row and faults, `width` across: each counted at the
+        // width it is drawn at, the programs' column's where the boxes are side by side.
+        // Counted at the page's there, the skills' words were one line and drawn as two in a
+        // third of the screen's height, and the fault's sentence ran 10 points under the
+        // tab's foot, 2026-12-09.)
+        let skills_room = |width: f32| match &skills_hint {
+            Some(hint) if width >= WIDE => (said_height(hint, skills_said_w(width)) - m::TIGHT).max(m::CONTROL_HEIGHT) + m::TIGHT,
             _ => m::CONTROL_HEIGHT + m::TIGHT,
         };
-        let avail_h = avail_h - fault_room(&program_fault) - fault_room(&skills_fault) - fault_room(&account_fault) - line_room - skills_room;
+        let faults_under = |width: f32| fault_room(&program_fault, width) + fault_room(&skills_fault, width);
+        let page_h = avail_h;
+        let avail_h = page_h - faults_under(inner_w) - fault_room(&account_fault, inner_w) - line_room - skills_room(inner_w);
         // (A tile too short for both tables keeps the programs': the pool has its own window.)
         let short = avail_h < 330.0;
         // (One too short for the two boxes one under the other has them side by side
@@ -378,8 +384,16 @@ impl ArmadaApp {
         // menu) and, a third of the screen high, the pool's box too: the programs are
         // what the tab is for, and the pool has its window, in the same menu.)
         let squat = avail_h < 300.0;
-        let beside = squat && inner_w >= 760.0;
-        let programs_only = avail_h < 200.0 && !beside;
+        // (The programs' list at its least, two rows, its heading over it and its controls
+        // under it: the heading a line, or the back arrow's row where it has one.)
+        let least_programs = if self.back_in_page() { m::CONTROL_HEIGHT } else { m::LABEL_ROW } + m::TIGHT + olo_kit::widgets::list_height(2, m::LIST_ROW, true) + m::TIGHT + 2.0 + m::CONTROL_HEIGHT;
+        // (Side by side only where the programs' column holds that and its faults, the
+        // skills' row folded beside Sign In… if need be; where it can't, the pool's box gives
+        // way and the programs have the page's width, as in a short tile where the boxes are
+        // one under the other. The faults' sentences are what a person must read: they stay.)
+        let column_w = inner_w - GUTTER - ((inner_w - GUTTER) * 0.4).floor();
+        let beside = squat && inner_w >= 760.0 && page_h - faults_under(column_w) >= least_programs;
+        let programs_only = !beside && (avail_h < 200.0 || (squat && inner_w >= 760.0));
         let pool_w = if beside { ((inner_w - GUTTER) * 0.4).floor() } else { inner_w };
         let programs_w = if beside { inner_w - GUTTER - pool_w } else { inner_w };
         // (What a table has across for its columns: the well's own edges, and its scroll
@@ -490,8 +504,15 @@ impl ArmadaApp {
         // In…, its words given way as the Skills column has. Its tip says how they stand and
         // what Olo does with them in every layout: where the row is folded or narrow, the grey
         // button's reason is said whole nowhere else.)
-        let least_programs = m::CONTROL_HEIGHT + m::TIGHT + olo_kit::widgets::list_height(2, m::LIST_ROW, true) + m::TIGHT + 2.0 + m::CONTROL_HEIGHT;
-        let fold = squat && (!beside || avail_h < least_programs);
+        let fold = squat && (!beside || page_h - faults_under(programs_w) - skills_room(programs_w) < least_programs);
+        // (Where even the programs alone can't hold their list's two rows over their faults,
+        // in a page as short as Armada's least, the list keeps the row chosen, one: it
+        // scrolls, and nothing else gives way.)
+        let least_rows = if page_h - faults_under(programs_w) >= least_programs { 2 } else { 1 };
+        // (Lower still, at Armada's least height with two faults at once, its heading goes
+        // too, the back arrow's row apart: the faults' sentences say what its count says.)
+        let one_row = olo_kit::widgets::list_height(2, m::LIST_ROW, true) - olo_kit::widgets::list_height(1, m::LIST_ROW, true);
+        let headed = self.back_in_page() || page_h - faults_under(programs_w) >= least_programs - one_row;
         let can_install = doing.is_none() && on_host && matches!(stand, Some(SkillsStand::NotInstalled | SkillsStand::Older));
         let install_tip = [skills_short.clone(), skills_hint.clone()].into_iter().flatten().collect::<Vec<_>>().join("\n");
         let install = Button::new(skills_label).enabled(can_install);
@@ -538,9 +559,9 @@ impl ArmadaApp {
             programs_head = programs_head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
         }
         programs_head = programs_head.child(div().flex_1().min_w_0().child(Self::table_heading("Agent Programs", programs_said)));
-        let mut programs_box = div().flex().flex_col().gap(px(m::TIGHT)).w_full().min_w_0().child(programs_head);
+        let mut programs_box = div().flex().flex_col().gap(px(m::TIGHT)).w_full().min_w_0().children(headed.then_some(programs_head));
         programs_box = if squat {
-            programs_box.flex_1().min_h_0().child(div().flex_1().min_h(px(olo_kit::widgets::list_height(2, m::LIST_ROW, true))).w_full().child(programs))
+            programs_box.flex_1().min_h_0().child(div().flex_1().min_h(px(olo_kit::widgets::list_height(least_rows, m::LIST_ROW, true))).w_full().child(programs))
         } else {
             programs_box.flex_shrink_0().child(div().h(px(olo_kit::widgets::list_height(PROGRAMS.len(), m::LIST_ROW, true))).w_full().flex_shrink_0().child(programs))
         };
@@ -665,18 +686,34 @@ impl ArmadaApp {
                 "No accounts in the pool. Choose Manage Token Pool… to sign in to one."
             });
             // (No accounts: said as the window's empty lists are, not as a grey line in
-            // a table of nothing.)
+            // a table of nothing. Its icon, words and title by the well's own height, the
+            // boxes one under the other (the pool's table is only there): the room left
+            // under the programs' box, its heading, list and controls, the pool's heading
+            // and line, and the foot, with the sections' gaps. Guessed as the page less 250
+            // points, it lost its icon in a well 288 points tall, half the smallest
+            // screen's width, once the page's height was counted true, 2026-12-09.)
+            let well_h = avail_h
+                - (if self.back_in_page() { m::CONTROL_HEIGHT } else { m::LABEL_ROW } + m::TIGHT + olo_kit::widgets::list_height(PROGRAMS.len(), m::LIST_ROW, true) + m::TIGHT + 2.0 + m::CONTROL_HEIGHT)
+                - (m::LABEL_ROW + m::TIGHT + m::CONTROL_HEIGHT + m::TIGHT)
+                - m::CONTROL_HEIGHT
+                - 2.0 * m::SECTION;
             let listed: Element = if self.pool.accounts.is_empty() {
-                armada_empty_well_for(
-                    "token-pool",
+                let (title, detail) = (
                     "No Accounts in the Pool",
                     if self.pool_is_the_desktops() {
                         "Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it."
                     } else {
                         "Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it."
                     },
-                    avail_h - 250.0,
-                )
+                );
+                // (Its icon where its words, 128 points with it, have 24 over them at a
+                // third of the well; its words without it where they have 10; else its
+                // title alone.)
+                if well_h >= 100.0 {
+                    crate::armada_empty_well("token-pool", title, detail, well_h < 200.0)
+                } else {
+                    armada_empty_well_for("token-pool", title, detail, 0.0)
+                }
             } else {
                 accounts.into_element()
             };
@@ -736,4 +773,155 @@ pub(crate) enum ProvidersMsg {
     Manage,
     /// Olo's skills put where this program reads them on the host (Install Skills).
     InstallSkills(CliKind),
+}
+
+/// The Providers tab in the tiles where its page is shortest or narrowest, in the states
+/// that take its height: a program at fault (its sentence under the list, the skills'
+/// words beside Install Skills), that and Install Skills refused and an account at fault,
+/// and nothing at fault with a long account name. (Tiled on the layout lint's default
+/// screen, a third of its height, the fault's sentence ran 10 points under the tab's foot,
+/// 2026-12-09: its height and the skills' were counted at the page's width, and drawn in
+/// the programs' column, and the window told the page 18 points more than it had.)
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use olo_armada_proto::{AgentState, AgentView, PoolAccountInfo};
+
+    /// What the tab is shown with.
+    #[derive(Clone)]
+    struct Shown {
+        providers: Vec<ProviderConfigInfo>,
+        agents: Vec<AgentView>,
+        pool: PoolStatus,
+        skills_refused: bool,
+    }
+
+    fn program(cli: CliKind, signed_in: bool, email: Option<&str>, skills: SkillsStand) -> ProviderConfigInfo {
+        serde_json::from_value(serde_json::json!({
+            "cli": cli, "display_name": cli.display_name(), "supports_pool": matches!(cli, CliKind::Claude | CliKind::Codex), "use_token_pool": false,
+            "cli_available": true, "direct_signed_in": signed_in, "direct_email": email, "skills": skills,
+        }))
+        .unwrap()
+    }
+
+    fn agent(handle: &str, cli: CliKind) -> AgentView {
+        serde_json::from_value(serde_json::json!({ "agent_id": handle, "handle": handle, "tree_id": "t", "cli": cli, "cwd": "/var/tmp", "state": AgentState::Idle, "updated_at": 0 })).unwrap()
+    }
+
+    fn account(id: &str, label: &str, status: &str) -> PoolAccountInfo {
+        serde_json::from_value(serde_json::json!({ "id": id, "provider": "claude", "label": label, "enabled": true, "priority": 0, "status": status, "requests_hour": 3, "tokens_today": 41_000 })).unwrap()
+    }
+
+    /// The window on its Providers tab, its first fault's row chosen as the tab opens.
+    fn on_providers(shown: Shown, cx: &mut Cx<ArmadaApp>) -> ArmadaApp {
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let mut app = ArmadaApp::with_config(None, config, cx);
+        app.connecting = true;
+        app.tab = MainTab::TokenPool;
+        app.providers = shown.providers;
+        app.agents = shown.agents;
+        app.pool = shown.pool;
+        if shown.skills_refused {
+            app.skills_pane.failed = Some((CliKind::Claude, skills_refusal("the host’s home folder is not writable".into())));
+        }
+        app.show_first_fault(cx);
+        if app.program_list.state().single().is_none() && app.pool_account_list.state().single().is_none() {
+            app.program_list.state_mut().select(0);
+        }
+        app
+    }
+
+    /// What of the Providers page, as the window drew it `h` tall, ends under the page's
+    /// foot: its words and controls (its lists' rows scroll in their wells). The lint
+    /// measures a thing against the box it starts in, so a line that starts under the page
+    /// is seen by neither of its checks: this one is the page's own. The foot as `body`
+    /// lays it: over the status line (none under 270 points), the room under the tabs, and
+    /// the tab view's inset, or, folded, the foot it keeps over the status line.
+    fn under_the_foot(nodes: &[olo_kit_base::commands::UiNode], h: f32) -> Vec<String> {
+        let folded = nodes.iter().any(|n| n.role == "ComboBox" && n.name.as_deref() == Some("Section"));
+        let status = if h >= 270.0 { 22.0 } else { 0.0 };
+        let edge = if h < TIGHT_WINDOW_H { 4.0 } else { m::SPACING };
+        let inset = if !folded { m::WINDOW_INSET } else if status > 0.0 { m::SECTION - m::SPACING } else { 0.0 };
+        let foot = h - status - edge - inset;
+        // (The page: right of the agents' column where it is shown, over the status line.)
+        let left = nodes.iter().find(|n| n.role == "Splitter").map_or(0.0, |s| s.x + s.width);
+        nodes
+            .iter()
+            .filter(|n| n.x >= left && n.y < h - status && !matches!(n.role.as_str(), "Window" | "Row" | "ColumnHeader" | "ScrollBar") && !n.name.as_deref().is_some_and(|s| s.starts_with("Scroll ")))
+            .filter(|n| n.y + n.height > foot + 0.5)
+            .map(|n| format!("{} {:?} ends at {:.1}, under the page's foot at {foot:.1}", n.role, n.name.as_deref().unwrap_or(""), n.y + n.height))
+            .collect()
+    }
+
+    #[test]
+    fn ui_lint_the_providers_tab_fits_every_tile() {
+        let mut lint = olo_kit::lint::Lint::new();
+        let users = vec![agent("b-plan", CliKind::Claude), agent("b-tests", CliKind::Claude), agent("cx", CliKind::Codex)];
+        let others = |skills: SkillsStand| {
+            vec![
+                program(CliKind::Codex, true, Some("dana@example.com"), skills),
+                program(CliKind::Antigravity, false, None, skills),
+                program(CliKind::Pi, false, None, skills),
+            ]
+        };
+        let states = [
+            // (The lint's seed: Claude Code used and not signed in, its skills up to date, whose
+            // words are the longest beside Install Skills. Counted at the page's width and drawn
+            // in the programs' column, its fault's sentence ran past the page in a third.)
+            ("a program at fault", Shown {
+                providers: [vec![program(CliKind::Claude, false, None, SkillsStand::Current)], others(SkillsStand::Older)].concat(),
+                agents: users.clone(),
+                pool: PoolStatus::default(),
+                skills_refused: false,
+            }),
+            // (The most sentences at once: the skills' refusal ran under the page's foot in a
+            // third of the smallest screen, seen by the foot's check alone.)
+            ("a fault, its skills refused and an account at fault", Shown {
+                providers: [vec![program(CliKind::Claude, false, None, SkillsStand::Older)], others(SkillsStand::Older)].concat(),
+                agents: users.clone(),
+                pool: PoolStatus { running: true, accounts: vec![account("a1", "Work", "signed out"), account("a2", "Weekend", "healthy")], ..Default::default() },
+                skills_refused: true,
+            }),
+            // (Nothing at fault: the programs' count, "4 programs", at the heading's right, and a
+            // long name in the list.)
+            ("a long account name", Shown {
+                providers: [vec![program(CliKind::Claude, true, Some("dana.longname-of-the-billing-team@subsidiary.example-holdings.com"), SkillsStand::Own)], others(SkillsStand::Current)].concat(),
+                agents: users.clone(),
+                pool: PoolStatus::default(),
+                skills_refused: false,
+            }),
+        ];
+        // (The window's content in each tile, as app_server's tiling gives it at 2× on the
+        // smallest screen, 1280 × 800 points, and on the layout lint's own, 1512 × 982, to
+        // the even point under it, so it is whole device pixels at 1.5× as a real window is:
+        // a third of the height, a quarter and a third of the width, where the page is
+        // shortest or narrowest. The halves have more of both.)
+        let tiles: &[(f32, f32)] = &[(1254.0, 226.0), (1486.0, 286.0), (618.0, 356.0), (734.0, 448.0), (406.0, 752.0), (484.0, 934.0)];
+        let mut found = Vec::new();
+        let mut under = Vec::new();
+        for (what, shown) in states {
+            for &(w, h) in tiles {
+                let options = WindowOptions::new("Olo Agent Armada", w, h);
+                let (one, two) = (shown.clone(), shown.clone());
+                // (The Providers tab's own, as it opens: the window's other tabs, clicked by
+                // the lint, are other tests'. The window is the person's size, not its
+                // content's, so its room and empty space at the foot are its own; what runs
+                // out of its box or pane still counts.)
+                found.extend(
+                    lint.window(&options, move |cx| on_providers(one.clone(), cx))
+                        .into_iter()
+                        .filter(|f| !f.text.contains(" tab: ") && !(f.kind == "fit" && (f.text.contains("above its bottom") || f.text.contains("empty at the bottom"))))
+                        .map(|f| olo_kit::lint::Found { text: format!("{what}, {w} × {h}: {}", f.text), ..f }),
+                );
+                let trees = lint.trees(&options, move |cx| on_providers(two.clone(), cx));
+                under.extend(under_the_foot(&trees[0].1, h).into_iter().map(|said| format!("{what}, {w} × {h}: {said}")));
+            }
+        }
+        // (Both said, whichever fails: the lint's findings and what ends under the foot.)
+        if !under.is_empty() {
+            eprintln!("the Providers tab, under its foot:\n{}", under.join("\n"));
+        }
+        olo_kit::lint::assert_clean("the Providers tab", &found);
+        assert!(under.is_empty(), "the Providers tab: {} under its foot (above)", under.len());
+    }
 }
