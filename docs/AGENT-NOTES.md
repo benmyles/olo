@@ -1402,6 +1402,29 @@ daemon's own environment doesn't reach it, because an agent has only the environ
 given. Anything else that starts the real Claude Code gives it the variable too. What the
 updater left in the account's home is the account's: nobody of ours removes or moves it.
 
+### `getpwuid` and the like hand out the whole process's one record (2026-12-09, pw-threads)
+
+`getpwuid`, `getpwnam`, `getgrgid`, `getgrnam` and the rest of that family return the one
+record of the whole process, and the C library keeps the line it read in one buffer beside
+it. In the daemon, and in anything else with more than one thread, call the `_r` form
+(`getpwuid_r` and so on) into a buffer of the caller's own. armada-core's `accounts::record`
+does: it starts at the size the C library suggests and grows on ERANGE, to 1 MiB.
+
+What two threads asking at once did:
+- **musl** (the static daemon a release carries): one thread's read reached the end of the
+  file, freed the one line buffer and set it to null while another's `getline` wrote into
+  it. The daemon ended by SIGSEGV in its thread `armadad-conn`, at address 0x32, in musl's
+  getdelim (getdelim.c:74). It came once in a few hundred lint seeds, where two status
+  answers met.
+- **glibc** (the dev build): no crash, but fields of another record were read back. From
+  16 threads, a name, shell or home that wasn't the account's own came about once in
+  50,000 reads.
+
+How it was found: crash-ip's report gives the thread, the signal's code, the address, and
+the ip, sp and base. The reports came from a loop that had four threads ask `oa status`
+while eight terminals started. Each report's ip less its base was looked up in an
+unstripped twin of the static daemon, built from the same commit.
+
 ### A feature one app turns on is on in every app, and a crate moved out of an app (2026-12-08, ARMADA-HOST-10)
 
 - **A feature doesn't keep a crate's optional dependencies out of the
