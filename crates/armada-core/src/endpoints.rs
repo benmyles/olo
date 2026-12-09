@@ -448,7 +448,7 @@ pub struct Endpoints {
     spawns: AtomicU64,
     /// The watch on every run's `olo-screens` and sockets' folder ([`watch_runs`]), begun
     /// with the first; where it couldn't be, at a later one's start ([`Self::watch_fd`]).
-    watch: Mutex<Option<RawFd>>,
+    watch: Mutex<Option<RunsWatch>>,
     /// Why the watch couldn't be made, while it can't: said once in the log.
     unwatched: Mutex<Option<String>>,
     /// Whose sockets' folder each of its watches is on, by watch descriptor.
@@ -568,26 +568,70 @@ fn make_one_private_dir(path: &Path) -> Result<(), String> {
     if private_dir(path) { Ok(()) } else { Err(format!("{} isn't a folder of this account's that only it can enter", path.display())) }
 }
 
+/// The runs' watch ([`watch_runs`]): its inotify, and the eventfd its thread is told by that
+/// its engine is gone. Each is its thread's as well, closed once both have let it go: the
+/// thread as it ends, told as this is dropped with its engine. (Kept by the daemon alone,
+/// an engine's instance outlived it, its thread asleep in `read` till the process ended: in
+/// a test binary, one an engine with a run.)
+struct RunsWatch {
+    inotify: Arc<OwnedFd>,
+    ended: Arc<OwnedFd>,
+}
+
+impl Drop for RunsWatch {
+    fn drop(&mut self) {
+        let one: u64 = 1;
+        // SAFETY: 8 bytes of ours written to our own eventfd.
+        unsafe { libc::write(self.ended.as_raw_fd(), (&raw const one).cast(), 8) };
+    }
+}
+
 /// One inotify for every run's `olo-screens` (where its screens say they run, as each starts
 /// and ends: an agent may start one itself) and sockets' folder, and a thread that, once a
 /// change has settled (300 ms with nothing more, or 2 s of changes), has the runs whose
 /// sockets' folder changed looked at ([`ArmadaEngine::sockets_changed`]), and the people
-/// told of every screen again: at most once a second, and nothing at rest. Where it can't be
-/// made, why.
-fn watch_runs(engine: Weak<ArmadaEngine>) -> Result<RawFd, String> {
+/// told of every screen again: at most once a second, and nothing at rest. The thread ends
+/// when the watch is dropped, its engine gone, and with it the watch's descriptors. Where it
+/// can't be made, why.
+fn watch_runs(engine: Weak<ArmadaEngine>) -> Result<RunsWatch, String> {
+    let owned = |fd: libc::c_int, what: &str| -> Result<Arc<OwnedFd>, String> {
+        if fd < 0 {
+            let e = std::io::Error::last_os_error();
+            let whose = if what == "inotify" && e.raw_os_error() == Some(libc::EMFILE) { " (the account's inotify instances, fs.inotify.max_user_instances, or the daemon's descriptors used up)" } else { "" };
+            return Err(format!("{what}: {e}{whose}"));
+        }
+        // SAFETY: just made, ours alone.
+        Ok(Arc::new(unsafe { OwnedFd::from_raw_fd(fd) }))
+    };
     // SAFETY: inotify_init1 has no preconditions.
-    let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
-    if fd < 0 {
-        let e = std::io::Error::last_os_error();
-        let whose = if e.raw_os_error() == Some(libc::EMFILE) { " (the account's inotify instances, fs.inotify.max_user_instances, or the daemon's descriptors used up)" } else { "" };
-        return Err(format!("inotify: {e}{whose}"));
-    }
-    let spawned = std::thread::Builder::new().name("agent-runs-watch".into()).spawn(move || {
+    let inotify = owned(unsafe { libc::inotify_init1(libc::IN_CLOEXEC) }, "inotify")?;
+    // SAFETY: eventfd takes a count and flags.
+    let ended = owned(unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) }, "its eventfd")?;
+    let watch = RunsWatch { inotify: inotify.clone(), ended: ended.clone() };
+    std::thread::Builder::new().name("agent-runs-watch".into()).spawn(move || {
+        let (fd, end) = (inotify.as_raw_fd(), ended.as_raw_fd());
         let mut buf = [0u8; 4096];
         let mut told: Option<std::time::Instant> = None;
+        // (Whether inotify has events within `ms`, -1 till it has; None once the watch is
+        // dropped, or inotify can't be waited on.)
+        let wait = |ms: libc::c_int| -> Option<bool> {
+            loop {
+                let mut fds = [libc::pollfd { fd, events: libc::POLLIN, revents: 0 }, libc::pollfd { fd: end, events: libc::POLLIN, revents: 0 }];
+                // SAFETY: two pollfds of ours.
+                let ready = unsafe { libc::poll(fds.as_mut_ptr(), 2, ms) };
+                if ready < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                if ready < 0 || fds[1].revents != 0 || fds[0].revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0 {
+                    return None;
+                }
+                return Some(fds[0].revents & libc::POLLIN != 0);
+            }
+        };
         // (The watch and what befell it, of each event read: `struct inotify_event`.)
         let read = |buf: &mut [u8], events: &mut Vec<(i32, u32)>| -> isize {
-            // SAFETY: reads into a buffer of ours from the inotify descriptor, which lives as long as the daemon.
+            // SAFETY: reads into a buffer of ours from the inotify descriptor, which lives as
+            // long as this thread.
             let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
             let mut at = 0;
             while n > 0 && at + 16 <= n as usize {
@@ -599,6 +643,11 @@ fn watch_runs(engine: Weak<ArmadaEngine>) -> Result<RawFd, String> {
         };
         loop {
             let mut events = Vec::new();
+            match wait(-1) {
+                None => return,
+                Some(false) => continue,
+                Some(true) => {}
+            }
             if read(&mut buf, &mut events) <= 0 {
                 if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
                     continue;
@@ -607,11 +656,11 @@ fn watch_runs(engine: Weak<ArmadaEngine>) -> Result<RawFd, String> {
             }
             let began = std::time::Instant::now();
             loop {
-                let mut pfd = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
-                // SAFETY: one pollfd of ours.
-                let ready = unsafe { libc::poll(&mut pfd, 1, 300) };
-                if ready <= 0 || began.elapsed() > Duration::from_secs(2) {
-                    break;
+                match wait(300) {
+                    None => return,
+                    Some(false) => break,
+                    Some(true) if began.elapsed() > Duration::from_secs(2) => break,
+                    Some(true) => {}
                 }
                 read(&mut buf, &mut events);
             }
@@ -631,13 +680,10 @@ fn watch_runs(engine: Weak<ArmadaEngine>) -> Result<RawFd, String> {
             engine.screens_changed();
             told = Some(std::time::Instant::now());
         }
-    });
-    if let Err(e) = spawned {
-        // SAFETY: our descriptor, given to no one.
-        unsafe { libc::close(fd) };
-        return Err(format!("its thread: {e}"));
-    }
-    Ok(fd)
+    })
+    // (Not begun: the watch let go here with no thread to tell, its descriptors closed.)
+    .map_err(|e| format!("its thread: {e}"))?;
+    Ok(watch)
 }
 
 /// A short random name for a run's folders (a socket's path has room for 107 bytes).
@@ -745,13 +791,15 @@ impl Endpoints {
     /// machine, its account's 128 inotify instances taken by the suite's tests, 2026-12-09.)
     fn watch_fd(&self, engine: &Arc<ArmadaEngine>) -> Option<RawFd> {
         let mut watch = self.watch.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(fd) = *watch {
-            return Some(fd);
+        if let Some(made) = watch.as_ref() {
+            // (Its descriptor lives as long as this does: never closed for another to take
+            // its number while it is added to.)
+            return Some(made.inotify.as_raw_fd());
         }
         let made = watch_runs(Arc::downgrade(engine));
         let mut unwatched = self.unwatched.lock().unwrap_or_else(|e| e.into_inner());
         let fd = match made {
-            Ok(fd) => fd,
+            Ok(made) => watch.insert(made).inotify.as_raw_fd(),
             Err(why) => {
                 if unwatched.is_none() {
                     tracing::warn!("the runs' folders aren't watched, so a run's sockets removed aren't made again nor a run cut off, till a run's start can watch them: {why}");
@@ -760,7 +808,6 @@ impl Endpoints {
                 return None;
             }
         };
-        *watch = Some(fd);
         drop(watch);
         if unwatched.take().is_some() {
             drop(unwatched);

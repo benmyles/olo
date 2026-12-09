@@ -516,6 +516,17 @@ Each note: what to do, then why (what happened), then how to apply it.
   computer has 8,192 now (`/etc/sysctl.d/90-olo-inotify.conf`, which
   Olo Doctor's `inotify-instances` writes). If watches fail again, count
   them: `ls -l /proc/PID/fd | grep -c anon_inode:inotify` per process.
+- **A release's machine has the kernel's 128 inotify instances**
+  (a stock Fedora 44 under armada-vm; this computer has 8,192), shared
+  by every test binary the suite runs at once: try 1 of 2026-12-09 ran
+  out, and an engine whose runs' watch was refused failed
+  `runs_cut_off_at_once_are_told_once` with no word of why. Each
+  armada-core engine with a run holds one while it lives. To make
+  inotify fail in a test, lower the test process's own `RLIMIT_NOFILE`
+  to its lowest free descriptor (every number below in use), in a
+  process of its own (`engine::tests::alone`), and put it back after:
+  a run's `open` binds its sockets before the watch, so the refusal has
+  to come where no other descriptor is made (`adopt`, a hand-over).
 - **A kit program's tree lists what was painted, not only what shows**:
   a scrolled drawing's nodes outside the view are there too, with a
   `y` above or below it (the scroll view's band). Filter by the

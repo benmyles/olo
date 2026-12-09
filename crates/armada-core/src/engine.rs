@@ -8442,6 +8442,31 @@ for i in range(0, len(args), 2):
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// An engine's watch of its runs' folders goes with it, its inotify instance closed. (Kept
+    /// till the process ended, its thread asleep in `read`, each engine with a run took one
+    /// of the account's instances for good: a test binary's, sharing a release's machine's
+    /// 128 with 63 others, ran out.)
+    #[test]
+    fn an_engines_watch_of_its_runs_goes_with_it() {
+        if !alone("an_engines_watch_of_its_runs_goes_with_it") {
+            return;
+        }
+        // (This process's inotify instances: run in a process of its own, no other test's.)
+        let instances = || std::fs::read_dir("/proc/self/fd").unwrap().filter_map(|e| std::fs::read_link(e.ok()?.path()).ok()).filter(|l| l.as_os_str() == "anon_inode:inotify").count();
+        let before = instances();
+        let (eng, dir) = test_engine();
+        let m = AgentManifest::minimal("t", "a", CliKind::Command, "/srv/t");
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } }).ok);
+        let id = eng.db.get_agent("t", "a").unwrap().agent_id;
+        let ep = open_watched(&eng, "t", "a", &id);
+        assert_eq!(instances(), before + 1, "its run's watch isn't this engine's own instance");
+        ep.close();
+        drop(ep);
+        ended(eng);
+        until("its watch closed with it", 10, &|| instances() == before);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// A command, a person's terminal among them, is given none of the providers' keys the
     /// daemon has, only what its own manifest says (every one was in its environment, each
     /// person's shell showing the host owner's keys).

@@ -42373,7 +42373,9 @@ in it is a fixture, a demo or a painted stand-in):
   the next run's start tries again, and watches every run open then
   with it; the daemon's log says why once (a refusal kept left a daemon
   that never made a run's sockets again nor cut one off, saying
-  nothing).
+  nothing). The watch and its thread go with their engine: an eventfd
+  in the thread's poll tells it, nothing on a timer, and its descriptors
+  close with it (`RunsWatch`).
   A socket at a run's path that is not the one the daemon bound (its
   device and inode, taken at the bind through an `O_PATH|O_NOFOLLOW`
   handle, through which its mode is set too) is taken away and made
