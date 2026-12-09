@@ -460,6 +460,7 @@ impl ArmadaApp {
             files: Vec::new(),
         };
         let (cli, tree) = (to.cli, self.active_tree.clone());
+        let asked = Some(self.pushed.count());
         let messenger = cx.messenger();
         let of = Arc::downgrade(&conn);
         let told = cx.messenger();
@@ -491,7 +492,7 @@ impl ArmadaApp {
                     let _ = crate::transfers::take_away(&conn, &put_tree, &put_handle, put, crate::transfers::TAKE_AWAY_WITHIN);
                     return Outcome::Refused(reply.error.unwrap_or_else(|| "daemon error".into()));
                 }
-                if let Ok(snap) = fetch_snapshot(&conn, tree) {
+                if let Ok(snap) = fetch_snapshot(&conn, tree, asked) {
                     messenger.send(Msg::Refreshed(of, Ok(Box::new(snap))));
                 }
                 Outcome::Receipts(match reply.data {

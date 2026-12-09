@@ -41855,7 +41855,30 @@ in it is a fixture, a demo or a painted stand-in):
   the same rule on its FOLDERS stream (below). Tests:
   `heard_while_listed::what_a_host_pushes_while_it_is_listed_is_shown`
   (today's daemon and an older one) and
-  `heard_while_listed::a_host_left_tells_the_window_nothing_more`. **An app from before channels (v2026.12.08.2 and older) on a
+  `heard_while_listed::a_host_left_tells_the_window_nothing_more`. **A
+  listing asked again keeps what was pushed meanwhile** (re-list-gap,
+  2026-12-09). Refresh, each thing done in the window, a message sent
+  and a screen started list the host again, a request at a time; what
+  changes after it read that part is pushed, and the push can be
+  applied first. Applied as read, the listing put back what was there
+  before till the next push: a board told meanwhile was gone, an agent
+  started meanwhile vanished (only the agents listed were kept), a
+  terminal that ended came back as running, and an older daemon's
+  agent news was taken back. Each listing asked again carries how many
+  pushes the window had applied as it was asked (`fetch_snapshot`'s
+  `asked`), and the window counts each push of what a listing holds as
+  it applies it (`pushed::Pushed`): a kind pushed since is laid over the
+  listing as the window has it (`ArmadaApp::as_pushed_since`). Of the
+  project shown alone, and only since it was chosen: its board, pins,
+  vault and agents, and its jobs and slots asked for again, which a
+  job's or a place's change makes; an agent the window has, or no
+  longer has, is so in the listing, and one listed newer than the
+  window's on a daemon whose views are ordered is kept as listed. Who
+  is here, the pool, the providers, the screens and the projects are
+  laid whichever project is shown. A listing of a project taken away since is set aside: told,
+  the window chose another and asked a listing of that. Test:
+  `heard_while_listed::what_a_host_pushes_while_it_is_listed_again_is_shown`
+  (today's daemon and an older one). **An app from before channels (v2026.12.08.2 and older) on a
   daemon that has them is shown to no one** (its hello makes no one
   present), and lists only the people on apps that have channels, its
   "N other clients online" one fewer than they are (it takes itself to

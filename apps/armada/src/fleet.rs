@@ -700,6 +700,7 @@ impl ArmadaApp {
     /// after the one out, never once each.
     pub(crate) fn reload_jobs(&mut self, cx: &mut Cx<Self>) {
         let (Some(conn), Some(tree_id)) = (self.conn.clone(), self.active_tree.clone()) else { return };
+        self.pushed.jobs_asked();
         let fleet = &mut self.board_pane.fleet;
         if fleet.jobs_asking {
             fleet.jobs_again = true;

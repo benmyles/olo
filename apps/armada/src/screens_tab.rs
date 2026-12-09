@@ -716,12 +716,13 @@ impl ArmadaApp {
                 self.screens_pane.failed = None;
                 self.screens_pane.want = Some(name.clone());
                 let tree = self.active_tree.clone();
+                let asked = Some(self.pushed.count());
                 let messenger = cx.messenger();
                 let from = std::sync::Arc::downgrade(&conn);
                 cx.work(
                     move || {
                         conn.call(Request::ScreenCreate { name, width: 1280, height: 800, assign_agent: None, initial_command: None })?;
-                        if let Ok(snap) = fetch_snapshot(&conn, tree) {
+                        if let Ok(snap) = fetch_snapshot(&conn, tree, asked) {
                             messenger.send(Msg::Refreshed(from, Ok(Box::new(snap))));
                         }
                         Ok(())

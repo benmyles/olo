@@ -32,6 +32,7 @@ mod provider_login_dialog;
 mod providers;
 mod project_dialog;
 mod projects;
+mod pushed;
 mod remote_folder_dialog;
 mod saving;
 mod screens_host;
@@ -429,6 +430,9 @@ struct FullSnapshot {
     /// The daemon's status as of this snapshot (how many agents are live on the host,
     /// its version): none where it didn't say.
     status: Option<DaemonStatus>,
+    /// A listing asked again: how many pushes the window had applied as it was asked, what
+    /// was pushed after it laid over it as the window has it ([`ArmadaApp::as_pushed_since`]).
+    asked: Option<u64>,
 }
 
 /// The connection as Manage Hosts shows it: the host the app is on, the one it is
@@ -537,6 +541,8 @@ struct ArmadaApp {
     presence_out: Option<transport::PresenceOut>,
     /// The connection's pushes, as this window hears them: let go with it.
     hearing: Option<transport::Hearing>,
+    /// When the window last applied a push of each kind a listing holds.
+    pushed: pushed::Pushed,
     /// What it said last there.
     place_said: Option<olo_armada_proto::presence::Place>,
     /// The notifications said together now: the first's words, how many more came while
@@ -765,6 +771,7 @@ impl ArmadaApp {
             people: people::People::default(),
             presence_out: None,
             hearing: None,
+            pushed: pushed::Pushed::default(),
             place_said: None,
             notices: None,
             typing_now: None,
@@ -1166,7 +1173,7 @@ impl ArmadaApp {
                 // never shown. On its presence channel, which makes its person present and
                 // says what it has in front of it; on an older daemon's push stream.)
                 let hearing = conn.hear(status.presence_channel, replaces)?;
-                let snapshot = fetch_snapshot(&conn, active_tree.or(profile.active_tree.clone()))?;
+                let snapshot = fetch_snapshot(&conn, active_tree.or(profile.active_tree.clone()), None)?;
                 let daemon_behind = crate::host_setup::daemon_is_behind(&status);
                 Ok(Box::new(ConnectedPayload { host_id: hid, host, conn, status, daemon_behind, profile, snapshot, hearing }))
             },
@@ -1183,8 +1190,9 @@ impl ArmadaApp {
             return;
         };
         let tree = self.active_tree.clone();
+        let asked = Some(self.pushed.count());
         let from = Arc::downgrade(&conn);
-        cx.work(move || fetch_snapshot(&conn, tree).map(Box::new), move |read| Msg::Refreshed(from, read));
+        cx.work(move || fetch_snapshot(&conn, tree, asked).map(Box::new), move |read| Msg::Refreshed(from, read));
     }
 
     /// Opens a terminal, a shell the daemon keeps (it is there again after this app closes,
@@ -1277,6 +1285,7 @@ impl ArmadaApp {
     fn set_active_tree(&mut self, tree: Option<String>, cx: &mut Cx<Self>) {
         if self.active_tree != tree {
             self.board_pane.fleet.tree_changed();
+            self.pushed.project_left();
             // (What was said was of the last tree: "Shared “Sam’s key” with helper" stood
             // under a tree with neither. So was a question open: confirmed, it sent the last
             // tree's share with this one's name.)
@@ -1822,6 +1831,7 @@ impl ArmadaApp {
             return;
         };
         let tree = self.active_tree.clone();
+        let asked = Some(self.pushed.count());
         let messenger = cx.messenger();
         let from = Arc::downgrade(&conn);
         self.actions_out += 1;
@@ -1847,7 +1857,7 @@ impl ArmadaApp {
                     return Err(reply.error.unwrap_or_else(|| "daemon error".into()));
                 }
                 let answer = reply.data.unwrap_or(ResponseData::Ok);
-                if let Ok(snap) = fetch_snapshot(&conn, tree) {
+                if let Ok(snap) = fetch_snapshot(&conn, tree, asked) {
                     messenger.send(Msg::Refreshed(from, Ok(Box::new(snap))));
                 }
                 Ok(match (ok_msg, answer) {
@@ -3323,6 +3333,9 @@ impl ArmadaApp {
         if matches!(&msg, Msg::Push(push) if !matches!(**push, ServerPush::PtySnapshot { .. })) && self.call_trouble.take().is_some() {
             cx.invalidate();
         }
+        if let Msg::Push(push) = &msg {
+            self.pushed.heard(push, self.active_tree.as_deref());
+        }
         match msg {
             Msg::SelectHost(i) => {
                 if let Some(h) = self.config.hosts.get(i).cloned() {
@@ -4162,9 +4175,11 @@ impl ArmadaApp {
             }
             Msg::Refreshed(from, _) if !self.still_connected_by(&from) => {}
             Msg::Refreshed(_, res) => match res {
-                Ok(snap) => {
+                Ok(mut snap) => {
                     self.call_trouble = None;
-                    self.apply_snapshot(*snap, false, cx);
+                    if snap.asked.is_none_or(|asked| self.as_pushed_since(&mut snap, asked)) {
+                        self.apply_snapshot(*snap, false, cx);
+                    }
                 }
                 // (Of the connection, not of anything the person did: said while it is so.)
                 Err(e) => {
@@ -5728,7 +5743,9 @@ fn fill_default_field(item: &VaultItemSummary) -> String {
     fields.iter().find(|f| f.eq_ignore_ascii_case("password")).cloned().unwrap_or_else(|| fields[0].clone())
 }
 
-fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>) -> Result<FullSnapshot, String> {
+/// The host's state as the window shows it, of project `requested_tree` where it is shown;
+/// `asked`, of a listing asked again, the count of pushes the window had applied then.
+fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>, asked: Option<u64>) -> Result<FullSnapshot, String> {
     // (All of it over one line to the daemon: over the SSH fallback each `call` is a
     // channel and a process on the host, and this is a dozen of them.)
     let mut link = conn.ordered();
@@ -5816,7 +5833,7 @@ fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>) -> Res
         Some(Ok(ResponseData::Pins(pins))) => pins,
         _ => Vec::new(),
     };
-    Ok(FullSnapshot { trees, agents, board, jobs, slots, pool, providers, agy_auth, vault, screens, presence, pins, active_tree, status })
+    Ok(FullSnapshot { trees, agents, board, jobs, slots, pool, providers, agy_auth, vault, screens, presence, pins, active_tree, status, asked })
 }
 
 fn agent_priority(state: &AgentState) -> u8 {
@@ -8008,13 +8025,14 @@ mod heard_while_listed {
         .unwrap()
     }
 
-    /// A host's daemon at `sock`, today's (`presence`: a presence channel, whose first word
-    /// is `Present`, said once the host's pushes come to it) or one from before it (a push
-    /// stream). Its project t holds agents a and c, "as listed". As its projects are first
-    /// listed it pushes `first`, and as its board first is (after its agents) `then`, to
-    /// whoever hears it then, as a daemon pushes what changes while it is read. What it gives
-    /// back pushes more.
-    fn host(sock: &std::path::Path, presence: bool, first: Vec<ServerPush>, then: Vec<ServerPush>) -> impl Fn(ServerPush) + use<> {
+    /// A host's daemon at `sock`, today's (`today`: a presence channel, whose first word is
+    /// `Present`, said once the host's pushes come to it, and views put in order by their
+    /// times) or one from before both (a push stream). Its project t holds agents a and c,
+    /// "as listed" the first time, "listed again" after. As its projects are first listed it
+    /// pushes `first`, and as its board first is (after its agents) `then`, and as it is next
+    /// `again`, to whoever hears it then, as a daemon pushes what changes while it is read.
+    /// What it gives back pushes more.
+    fn host(sock: &std::path::Path, today: bool, first: Vec<ServerPush>, then: Vec<ServerPush>, again: Vec<ServerPush>) -> impl Fn(ServerPush) + use<> {
         let streams: Arc<Mutex<Vec<std::os::unix::net::UnixStream>>> = Arc::default();
         let push = {
             let streams = streams.clone();
@@ -8028,14 +8046,17 @@ mod heard_while_listed {
         };
         let status: DaemonStatus = serde_json::from_value(serde_json::json!({
             "version": "test", "protocol_version": olo_armada_proto::PROTOCOL_VERSION, "pid": 1, "user": "ben", "home": "/home/ben",
-            "uptime_secs": 1, "trees": 1, "live_agents": 2, "connected_users": 1, "ordered_views": true, "projects": true, "presence_channel": presence
+            "uptime_secs": 1, "trees": 1, "live_agents": 2, "connected_users": 1, "ordered_views": today, "projects": true, "presence_channel": today
         }))
         .unwrap();
         let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
-        let (served, first, then) = (push.clone(), Arc::new(Mutex::new(Some(first))), Arc::new(Mutex::new(Some(then))));
+        let (served, first) = (push.clone(), Arc::new(Mutex::new(Some(first))));
+        // (What it pushes as its board is read, each time: the first, the next.)
+        let boards = Arc::new(Mutex::new(vec![again, then]));
+        let listings = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (streams, push, first, then, status) = (streams.clone(), served.clone(), first.clone(), then.clone(), status.clone());
+                let (streams, push, first, boards, listings, status) = (streams.clone(), served.clone(), first.clone(), boards.clone(), listings.clone(), status.clone());
                 std::thread::spawn(move || {
                     let mut out = stream.try_clone().unwrap();
                     for line in std::io::BufReader::new(stream).lines() {
@@ -8059,12 +8080,16 @@ mod heard_while_listed {
                             }
                             Request::DaemonStatus => ResponseData::DaemonStatus(status.clone()),
                             Request::TreeList => {
+                                listings.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                                 push(first.lock().unwrap().take().unwrap_or_default());
                                 ResponseData::Trees(listed())
                             }
-                            Request::AgentList { .. } => ResponseData::Agents(vec![working("a", "as listed", 2), working("c", "as listed", 2)]),
+                            Request::AgentList { .. } => {
+                                let note = if listings.load(std::sync::atomic::Ordering::SeqCst) > 1 { "listed again" } else { "as listed" };
+                                ResponseData::Agents(vec![working("a", note, 2), working("c", note, 2)])
+                            }
                             Request::BoardGet { .. } => {
-                                push(then.lock().unwrap().take().unwrap_or_default());
+                                push(boards.lock().unwrap().pop().unwrap_or_default());
                                 ResponseData::Board(Vec::new())
                             }
                             _ => ResponseData::Ok,
@@ -8111,6 +8136,19 @@ mod heard_while_listed {
         false
     }
 
+    /// Whether the window comes to show `words`, in time.
+    fn comes_to_show(window: &WindowHandle<ArmadaApp>, words: &str) -> bool {
+        let until = std::time::Instant::now() + WAIT;
+        while std::time::Instant::now() < until {
+            ask(window, |_, _| ());
+            if olo_kit::lint::nodes(window).iter().any(|n| n.name.as_deref().is_some_and(|name| name.contains(words))) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        false
+    }
+
     /// What a host pushes while a window lists it as it connects is shown once the listing
     /// is: an agent's news, and an agent new to it. News of an agent older than what the
     /// listing says of it is not shown over it. (Heard only once the listing was back, what
@@ -8124,7 +8162,7 @@ mod heard_while_listed {
         let sock = dir.join("d.sock");
         let older = vec![ServerPush::AgentUpdated(working("c", "older news", 1))];
         let meanwhile = vec![ServerPush::AgentUpdated(working("a", "told while listed", 3)), ServerPush::AgentUpdated(working("b", "made while listed", 3))];
-        let _host = host(&sock, true, older, meanwhile);
+        let _host = host(&sock, true, older, meanwhile, Vec::new());
         let window = window_of(vec![local("box", &sock)]);
         assert!(comes_saying(&window, "a", "told while listed", || ()), "an agent's news pushed while its host was listed was lost");
         assert!(comes_saying(&window, "b", "made while listed", || ()), "an agent pushed while its host was listed was lost");
@@ -8132,11 +8170,43 @@ mod heard_while_listed {
         window.close();
 
         let sock = dir.join("older.sock");
-        let push = host(&sock, false, Vec::new(), Vec::new());
+        let push = host(&sock, false, Vec::new(), Vec::new(), Vec::new());
         let window = window_of(vec![local("older", &sock)]);
         assert!(comes_saying(&window, "a", "as listed", || ()), "a daemon from before presence channels wasn't listed");
         assert!(comes_saying(&window, "a", "told after", || push(ServerPush::AgentUpdated(working("a", "told after", 4)))), "a daemon from before presence channels wasn't heard");
         window.close();
+    }
+
+    /// What a host pushes as the window lists it again (Refresh, and after each thing done
+    /// in it) is shown once the listing is: the board told as it was read, an agent started
+    /// then, and, of a daemon whose views can't be put in order, an agent's news. (Applied as
+    /// it was read, the listing put back what was there before, till the next push: the
+    /// board and the agent were gone again, and the news taken back.)
+    #[test]
+    fn what_a_host_pushes_while_it_is_listed_again_is_shown() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("heard-relisted-test");
+        let told: BoardEntry =
+            serde_json::from_value(serde_json::json!({ "id": "e1", "tree_id": "t", "section": "doing", "text": "Told while listed again", "updated_by": "a", "updated_at": 3 })).unwrap();
+        for (name, today) in [("today", true), ("older", false)] {
+            let sock = dir.join(format!("{name}.sock"));
+            let again = vec![
+                ServerPush::BoardUpdated { tree_id: "t".into(), entries: vec![told.clone()] },
+                ServerPush::AgentUpdated(working("b", "started while listed again", 3)),
+                ServerPush::AgentUpdated(working("a", "told while listed again", 3)),
+            ];
+            let _host = host(&sock, today, Vec::new(), Vec::new(), again);
+            let window = window_of(vec![local(name, &sock)]);
+            assert!(comes_saying(&window, "a", "as listed", || ()), "{name}: the host wasn't listed");
+            ask(&window, |app, cx| app.command("refresh", cx));
+            // (The listing applied: c, of which nothing was pushed, as it says.)
+            assert!(comes_saying(&window, "c", "listed again", || ()), "{name}: the host wasn't listed again");
+            assert!(comes_saying(&window, "a", "told while listed again", || ()), "{name}: an agent's news pushed as its host was listed again was taken back");
+            assert!(comes_saying(&window, "b", "started while listed again", || ()), "{name}: an agent started as its host was listed again was lost");
+            ask(&window, |app, cx| app.command("tab.board", cx));
+            assert!(comes_to_show(&window, "Told while listed again"), "{name}: the board told as its host was listed again was put back as it was");
+            window.close();
+        }
     }
 
     /// A host the window left for another tells it nothing more: an agent it pushes after
@@ -8148,8 +8218,8 @@ mod heard_while_listed {
         let _lint = olo_kit::lint::Lint::new();
         let dir = crate::test_dir::TestDir::new("heard-left-test");
         let (old, new) = (dir.join("left.sock"), dir.join("next.sock"));
-        let left = host(&old, false, Vec::new(), Vec::new());
-        let next = host(&new, true, Vec::new(), Vec::new());
+        let left = host(&old, false, Vec::new(), Vec::new(), Vec::new());
+        let next = host(&new, true, Vec::new(), Vec::new(), Vec::new());
         let window = window_of(vec![local("left", &old), local("next", &new)]);
         // (Heard first, so its stream is open.)
         assert!(comes_saying(&window, "a", "heard on the host left", || left(ServerPush::AgentUpdated(working("a", "heard on the host left", 3)))));
