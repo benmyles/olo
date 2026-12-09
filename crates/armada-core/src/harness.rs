@@ -25,11 +25,9 @@ pub struct ConversationProbe {
 /// The shell the daemon's account signs in to (its passwd entry's), `/bin/sh` when it has none
 /// or it isn't there to run.
 fn login_shell() -> String {
-    // SAFETY: getpwuid's record is read at once, on the thread that asked, and copied.
-    let named = unsafe {
-        let pw = libc::getpwuid(libc::getuid());
-        if pw.is_null() || (*pw).pw_shell.is_null() { None } else { Some(std::ffi::CStr::from_ptr((*pw).pw_shell).to_string_lossy().into_owned()) }
-    };
+    // (Its own copy of the record: `accounts` says why never `getpwuid`'s.)
+    // SAFETY: getuid has no preconditions.
+    let named = crate::accounts::record(unsafe { libc::getuid() }).map(|record| record.shell);
     named.filter(|shell| std::path::Path::new(shell).is_file() && !shell.ends_with("nologin") && !shell.ends_with("/false")).unwrap_or_else(|| "/bin/sh".into())
 }
 

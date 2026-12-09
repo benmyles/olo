@@ -142,11 +142,8 @@ fn own_private_dir(dir: &Path, uid: libc::uid_t) -> bool {
 
 /// Whether account `uid` lingers: logind keeps its `/run/user/UID` with nobody signed in.
 fn lingers(uid: libc::uid_t) -> bool {
-    // SAFETY: getpwuid's record is read at once, on the thread that asked, and copied.
-    let name = unsafe {
-        let pw = libc::getpwuid(uid);
-        if pw.is_null() || (*pw).pw_name.is_null() { None } else { Some(std::ffi::CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned()) }
-    };
+    // (Its own copy of the record: `accounts` says why never `getpwuid`'s.)
+    let name = crate::accounts::record(uid).map(|record| record.name);
     name.is_some_and(|name| !name.is_empty() && !name.contains('/') && Path::new("/var/lib/systemd/linger").join(name).exists())
 }
 

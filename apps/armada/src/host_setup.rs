@@ -5819,16 +5819,37 @@ mod tests {
                 return PathBuf::from(named);
             }
             let shared = PathBuf::from("/var/tmp/olo-armada-vm");
-            // SAFETY: getuid can't fail; getpwuid's record is read at once and copied.
+            // SAFETY: getuid can't fail.
             let uid = unsafe { libc::getuid() };
             if std::fs::symlink_metadata(&shared).map_or(true, |m| m.uid() == uid) {
                 return shared;
             }
-            let name = unsafe {
-                let pw = libc::getpwuid(uid);
-                if pw.is_null() || (*pw).pw_name.is_null() { uid.to_string() } else { std::ffi::CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned() }
-            };
+            let name = Self::account_name(uid).unwrap_or_else(|| uid.to_string());
             PathBuf::from(format!("/var/tmp/olo-armada-vm-{name}"))
+        }
+
+        /// Account `uid`'s name, read with `getpwuid_r` into a buffer of its own (doubled
+        /// while too small, to 1 MiB): `getpwuid`'s one record is the whole process's, which
+        /// tests on threads of their own tear or free under each other (armada-core's
+        /// `accounts`, pw-threads).
+        fn account_name(uid: libc::uid_t) -> Option<String> {
+            let mut size = 1024;
+            loop {
+                let mut buf = vec![0u8; size];
+                // SAFETY: a zeroed `passwd` is a valid empty one, filled by getpwuid_r below.
+                let mut pw: libc::passwd = unsafe { std::mem::zeroed() };
+                let mut found: *mut libc::passwd = std::ptr::null_mut();
+                // SAFETY: getpwuid_r writes only into `pw`, `buf` and `found`, all ours; the
+                // name points into `buf`, read while it lives.
+                match unsafe { libc::getpwuid_r(uid, &mut pw, buf.as_mut_ptr().cast(), buf.len(), &mut found) } {
+                    0 if found.is_null() || pw.pw_name.is_null() => return None,
+                    // SAFETY: a string getpwuid_r ended with a nul, in `buf`.
+                    0 => return Some(unsafe { std::ffi::CStr::from_ptr(pw.pw_name) }.to_string_lossy().into_owned()),
+                    libc::EINTR => {}
+                    libc::ERANGE if size < 1 << 20 => size *= 2,
+                    _ => return None,
+                }
+            }
         }
 
         /// A container of `image`; `own_proc`: one whose /proc is whole (false: partly hidden,
