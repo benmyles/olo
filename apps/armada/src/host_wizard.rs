@@ -22,8 +22,8 @@ use zeroize::Zeroizing;
 
 use crate::config::{HostEntry, LocalUserConfig, SshAuth};
 use crate::host_setup::{
-    DeprovisionProbe, DeprovisionRequest, DeprovisionStep, DeprovisionSuccess, HostProbe, KeptReason, SetupFailure, SetupMode, SetupProgress, SetupRequest, SetupStep, SetupSuccess, SetupTarget,
-    execute_deprovision, execute_setup, inspect_for_deprovision, inspect_host, plan_setup,
+    DeprovisionProbe, DeprovisionRequest, DeprovisionStep, DeprovisionSuccess, HostProbe, KeptReason, LOGIN_MODE_AGENTS_ARE_YOU, SetupFailure, SetupMode, SetupProgress, SetupRequest, SetupStep,
+    SetupSuccess, SetupTarget, execute_deprovision, execute_setup, inspect_for_deprovision, inspect_host, plan_setup,
 };
 use crate::transport::HostKey;
 use crate::transport::{default_host_label, parse_ssh_address};
@@ -48,6 +48,17 @@ fn box_inner_width() -> f32 {
 
 fn checkbox_hint_indent() -> f32 {
     m::MARK_SIZE + m::MARK_GAP
+}
+
+/// What the daemon's mode does, under its menu (or the target, on this computer): its own
+/// words, and in login mode one sentence more, plain, the same where the person reads it
+/// again: there the agents are the person ([`LOGIN_MODE_AGENTS_ARE_YOU`]).
+fn mode_said(mode: SetupMode, is_local: bool, div_x: f32) -> Element {
+    let mut said = div().pl(px(div_x)).flex().flex_col().gap(px(m::TIGHT)).child(StringView::new(mode.description(is_local)).small(true).dim(true).wrap(true));
+    if mode == SetupMode::LoginUser {
+        said = said.child(StringView::new(LOGIN_MODE_AGENTS_ARE_YOU).small(true).dim(true).wrap(true));
+    }
+    said.into_element()
 }
 
 /// The colour of a bar that measures or waits, and means nothing else: neutral slate
@@ -480,10 +491,10 @@ impl HostSetupWizard {
                 );
             }
 
-            host_box = host_box.child(mode_menu).child(div().pl(px(div_x)).child(StringView::new(self.mode.description(false)).small(true).dim(true).wrap(true)));
+            host_box = host_box.child(mode_menu).child(mode_said(self.mode, false, div_x));
 
         } else {
-            host_box = host_box.child(div().pl(px(div_x)).child(StringView::new(SetupMode::LoginUser.description(true)).small(true).dim(true).wrap(true)));
+            host_box = host_box.child(mode_said(SetupMode::LoginUser, true, div_x));
         }
 
         let id_el: Element = if self.editing_identity {

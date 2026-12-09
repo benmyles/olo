@@ -958,6 +958,9 @@ Agents here can’t run containers: this host lacks some of what podman needs, a
 Agents put what they are doing, what is next and what they wait on here.
 エージェントは、していること、次にすること、待っていることをここに書きます。
 
+Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
+このホストでは、エージェントはあなたとして動作します：そこであなたとして動作するものは、エージェントも含め、あなたが sudo に入力した内容を読み取れます。
+
 Agree
 同意する
 

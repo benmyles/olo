@@ -976,6 +976,9 @@ Agents here can’t run containers: this host lacks some of what podman needs, a
 Agents put what they are doing, what is next and what they wait on here.
 Агенты пишут здесь, что делают, что дальше и чего ждут.
 
+Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
+Агенты работают на этом хосте от вашего имени: всё, что там работает от вашего имени, включая агента, может прочитать то, что вы вводите в sudo.
+
 Agree
 Согласиться
 

@@ -964,6 +964,9 @@ Agents hier kunnen geen containers draaien: deze host mist een deel van wat podm
 Agents put what they are doing, what is next and what they wait on here.
 Agenten zetten hier wat ze doen, wat er komt en waarop ze wachten.
 
+Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
+Agents draaien op deze host als u: alles wat daar als u draait, ook een agent, kan lezen wat u in sudo typt.
+
 Agree
 Akkoord
 

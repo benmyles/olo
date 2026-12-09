@@ -76,6 +76,28 @@ pub struct ProvisionReceipt {
     /// subordinate id, and says so.
     #[serde(default)]
     pub enabled_podman_socket: bool,
+    /// (Not stored.) How many of the packages a receipt read from a host named weren't
+    /// Set Up's: counted, not kept ([`ProvisionReceipt::keep_set_ups_packages`]).
+    #[serde(skip)]
+    pub other_packages: usize,
+}
+
+impl ProvisionReceipt {
+    /// Of the packages a receipt read from a host names, keeps only those Set Up installs
+    /// ([`CONTAINER_PACKAGES`]), byte for byte and each once, and counts the rest. In login
+    /// mode the receipt is in the person's home, where the agents can write it too: what it
+    /// names is shown on Deprovision's page, so a name Set Up never installs (a look-alike in
+    /// another script, a sentence, a thousand of them) is said as a number.
+    fn keep_set_ups_packages(mut self) -> Self {
+        for p in std::mem::take(&mut self.installed_container_packages) {
+            if !CONTAINER_PACKAGES.iter().any(|&(_, _, ours)| ours == p) {
+                self.other_packages = self.other_packages.saturating_add(1);
+            } else if !self.installed_container_packages.contains(&p) {
+                self.installed_container_packages.push(p);
+            }
+        }
+        self
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,6 +126,12 @@ impl SetupMode {
         }
     }
 }
+
+/// Said where the person chooses login mode, once, under the mode's own words: there the
+/// agents are the person, and no code keeps what is typed into sudo from a program that runs
+/// as them (its own start files run before any step of ours). [`SYSTEM_PATH`] is no answer
+/// to that, and isn't said to be one.
+pub const LOGIN_MODE_AGENTS_ARE_YOU: &str = "Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SetupTarget {
@@ -280,6 +308,21 @@ pub const CONTAINER_NEEDS: [(&str, &str); 4] = [
     ("userbus", "{ [ -e /usr/lib/systemd/user/dbus.socket ] \\\n  || [ -e /usr/lib/systemd/user/dbus-broker.service ] \\\n  || [ -e /etc/systemd/user/dbus.socket ]; }"),
 ];
 
+/// The package each of [`CONTAINER_NEEDS`] is in, by package manager (`""`: any other), the
+/// first row that fits: every package Set Up installs, and the only names a receipt's are
+/// kept by ([`ProvisionReceipt::keep_set_ups_packages`]).
+const CONTAINER_PACKAGES: [(&str, &str, &str); 9] = [
+    ("", "podman", "podman"),
+    ("", "pasta", "passt"),
+    ("apt-get", "newuidmap", "uidmap"),
+    ("dnf", "newuidmap", "shadow-utils"),
+    ("", "newuidmap", "shadow"),
+    ("apt-get", "userbus", "dbus-user-session"),
+    ("dnf", "userbus", "dbus-broker"),
+    ("zypper", "userbus", "dbus-1"),
+    ("", "userbus", "dbus"),
+];
+
 /// The package each of `lacks` ([`CONTAINER_NEEDS`]) is in, by `manager`'s names, each once.
 fn container_packages(manager: &str, lacks: &[String]) -> Vec<(&'static str, &'static str)> {
     let mut found: Vec<(&'static str, &'static str)> = Vec::new();
@@ -287,16 +330,8 @@ fn container_packages(manager: &str, lacks: &[String]) -> Vec<(&'static str, &'s
         if !lacks.iter().any(|l| l == need) {
             continue;
         }
-        let package = match (manager, need) {
-            (_, "podman") => "podman",
-            (_, "pasta") => "passt",
-            ("apt-get", "newuidmap") => "uidmap",
-            ("dnf", "newuidmap") => "shadow-utils",
-            (_, "newuidmap") => "shadow",
-            ("apt-get", "userbus") => "dbus-user-session",
-            ("dnf", "userbus") => "dbus-broker",
-            ("zypper", "userbus") => "dbus-1",
-            _ => "dbus",
+        let Some(&(_, _, package)) = CONTAINER_PACKAGES.iter().find(|&&(m, n, _)| n == need && (m.is_empty() || m == manager)) else {
+            continue;
         };
         if !found.iter().any(|(_, p)| *p == package) {
             found.push((test, package));
@@ -448,7 +483,7 @@ impl HostProbe {
             let (one, many) = if named { ("1 other private key in ~/.ssh", "other private keys in ~/.ssh") } else { ("1 private key in ~/.ssh", "private keys in ~/.ssh") };
             these.push(match n {
                 1 => one.to_owned(),
-                n if n > KEYS_COUNTED => format!("more than {KEYS_COUNTED} {many}"),
+                n if n > MOST_COUNTED => format!("more than {MOST_COUNTED} {many}"),
                 n => format!("{n} {many}"),
             });
         }
@@ -1293,16 +1328,61 @@ fn file_sha256_hex(path: &Path) -> Result<String, String> {
     Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// The folders a system keeps its programs in: first on the PATH of every probe and step Set Up
+/// and Deprovision run, here and over SSH, before whatever the account's own start files made
+/// of it (Fedora's `~/.bashrc` puts `~/.local/bin` first). So a `sudo`, `podman` or `base64` a
+/// tool left in the account's home isn't the one run by accident. It is no wall: whatever runs
+/// as the account can still stand in for any of them (a function named `sudo` in its
+/// `~/.bashrc`, another login shell), and in login mode the agents are that account
+/// ([`LOGIN_MODE_AGENTS_ARE_YOU`]). `/run/wrappers/bin` is NixOS's, where its sudo is and no
+/// other; a host without it finds nothing there.
+const SYSTEM_PATH: &str = "/run/wrappers/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
+/// `cmd` as `/bin/sh` is given it here: `system`'s folders first on its PATH ([`SYSTEM_PATH`]),
+/// the account's after them.
+fn system_first(system: &str, cmd: &str) -> String {
+    format!("PATH='{}'\"${{PATH:+:$PATH}}\"; export PATH\n{cmd}", sh_escape(system))
+}
+
+/// The line SSH hands the account's own shell for `cmd`, which every shell reads alike (sh,
+/// bash, zsh, fish, tcsh: one word in single quotes, with no quote, backslash, `!` or line in
+/// it): `/bin/sh`, the system's folders first on its PATH, then `cmd`, carried in base64 so
+/// that no shell but sh reads a character of it. Where the base64 can't be read back (a host
+/// without the program), nothing runs, and the exit is 127.
+fn by_sh(cmd: &str) -> String {
+    let b64 = base64::engine::general_purpose::STANDARD.encode(cmd);
+    format!("exec /bin/sh -c 'PATH={SYSTEM_PATH}${{PATH:+:$PATH}}; export PATH; olo_armada_cmd=$(printf %s {b64} | base64 -d) || exit 127; eval \"$olo_armada_cmd\"'")
+}
+
+/// Where Set Up's and Deprovision's commands run: every probe and step goes through
+/// [`Runner::exec`], each by `/bin/sh`, the system's folders first on its PATH.
 enum Runner {
-    Local,
+    /// This computer: `/bin/sh -c`, never a `sh` the PATH finds; `system`'s folders first on
+    /// its PATH ([`SYSTEM_PATH`]; a test's own in tests), and the PATH it starts with `path`
+    /// where one is given (a test's), else this program's own.
+    Local { system: String, path: Option<String> },
+    /// A host over SSH, given [`by_sh`]'s line.
     Remote { rt: tokio::runtime::Runtime, ssh: russh::client::Handle<SshClientHandler> },
+    /// (Tests: no host. Every command it is given is kept, in order, and `answer`ed, exit 0.)
+    #[cfg(test)]
+    Recorded { given: std::sync::Mutex<Vec<String>>, answer: Box<dyn Fn(&str) -> String> },
 }
 
 impl Runner {
+    /// This computer's.
+    fn local() -> Self {
+        Runner::Local { system: SYSTEM_PATH.to_owned(), path: None }
+    }
+
     fn exec(&self, cmd: &str, stdin_bytes: Option<&[u8]>, timeout: Duration, mut on_line: impl FnMut(&str)) -> Result<ExecOutput, String> {
         match self {
-            Runner::Local => exec_local(cmd, stdin_bytes, on_line),
-            Runner::Remote { rt, ssh } => rt.block_on(ssh_exec(ssh, cmd, stdin_bytes, timeout, &mut on_line)),
+            Runner::Local { system, path } => exec_local(&system_first(system, cmd), path.as_deref(), stdin_bytes, on_line),
+            Runner::Remote { rt, ssh } => rt.block_on(ssh_exec(ssh, &by_sh(cmd), stdin_bytes, timeout, &mut on_line)),
+            #[cfg(test)]
+            Runner::Recorded { given, answer } => {
+                given.lock().unwrap().push(cmd.to_owned());
+                Ok(ExecOutput { exit_code: 0, stdout: answer(cmd), stderr: String::new() })
+            }
         }
     }
 
@@ -1351,7 +1431,9 @@ impl Runner {
         if probe.is_root {
             return self.exec(cmd, input, timeout, on_line);
         }
-        let wrapped = format!("sh -c '{}'", sh_escape(cmd));
+        // (sh by its full path: a sudo that keeps the caller's PATH, with no secure_path, then
+        // can't choose another.)
+        let wrapped = format!("/bin/sh -c '{}'", sh_escape(cmd));
         if probe.passwordless_sudo {
             self.exec(&format!("sudo -n {wrapped}"), input, timeout, on_line)
         } else if input.is_some() {
@@ -1369,15 +1451,20 @@ impl Runner {
     }
 }
 
-fn exec_local(cmd: &str, stdin_bytes: Option<&[u8]>, mut on_line: impl FnMut(&str)) -> Result<ExecOutput, String> {
-    let mut child = Command::new("sh")
+/// `cmd` by `/bin/sh` here, its PATH to start with `path` where given (a test's).
+fn exec_local(cmd: &str, path: Option<&str>, stdin_bytes: Option<&[u8]>, mut on_line: impl FnMut(&str)) -> Result<ExecOutput, String> {
+    let mut sh = Command::new("/bin/sh");
+    if let Some(path) = path {
+        sh.env("PATH", path);
+    }
+    let mut child = sh
         .arg("-c")
         .arg(cmd)
         .stdin(if stdin_bytes.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("spawn sh: {e}"))?;
+        .map_err(|e| format!("spawn /bin/sh: {e}"))?;
 
     if let Some(bytes) = stdin_bytes
         && let Some(mut stdin) = child.stdin.take()
@@ -1407,7 +1494,7 @@ fn exec_local(cmd: &str, stdin_bytes: Option<&[u8]>, mut on_line: impl FnMut(&st
         }
     }
 
-    let status = child.wait().map_err(|e| format!("wait sh: {e}"))?;
+    let status = child.wait().map_err(|e| format!("wait /bin/sh: {e}"))?;
     let stderr = stderr_handle.join().unwrap_or_default();
     for line in stderr.lines() {
         let t = line.trim();
@@ -1425,9 +1512,10 @@ const SECRET_STORES: &str = ".1password .gnupg .config/op .bitwarden-ssh-agent.s
 /// The most private keys in the agents' `~/.ssh` the probe names; the rest are counted.
 const SHOWN_KEYS: usize = 8;
 
-/// The most keys counted in a sentence: past it, "more than 999" (the count is the probe's
-/// reading of the account's home, and a number of any size reads in the sentence as it is).
-const KEYS_COUNTED: usize = 999;
+/// The most counted in a sentence, of keys or of packages: past it, "more than 999" (a count
+/// is the probe's reading of the account's home, and a number of any size reads in the
+/// sentence as it is).
+const MOST_COUNTED: usize = 999;
 
 /// A key's file name, as Set Up shows it in a sentence, where it can be shown plainly: 64
 /// characters at most, of ASCII letters, digits and `.` `_` `-` `+` `@` alone (no space, no
@@ -1791,7 +1879,8 @@ fn decode_single_receipt(b64: &str) -> Option<ProvisionReceipt> {
     if b64.is_empty() {
         return None;
     }
-    base64::engine::general_purpose::STANDARD.decode(b64.as_bytes()).ok().and_then(|bytes| serde_json::from_slice::<ProvisionReceipt>(&bytes).ok())
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64.as_bytes()).ok()?;
+    serde_json::from_slice::<ProvisionReceipt>(&bytes).ok().map(ProvisionReceipt::keep_set_ups_packages)
 }
 
 /// Decode both system (`/etc/olo-agent-armada/provision-receipt.json`) and user
@@ -1816,9 +1905,15 @@ pub fn decode_and_merge_receipts(sys_b64: &str, usr_b64: &str) -> Option<Provisi
             installed_user_unit: a.installed_user_unit || b.installed_user_unit,
             installed_brush: a.installed_brush || b.installed_brush,
             enabled_dedicated_linger: a.enabled_dedicated_linger || b.enabled_dedicated_linger,
-            installed_container_packages: a.installed_container_packages.into_iter().chain(b.installed_container_packages).collect(),
+            installed_container_packages: a.installed_container_packages.into_iter().chain(b.installed_container_packages).fold(Vec::new(), |mut each, p| {
+                if !each.contains(&p) {
+                    each.push(p);
+                }
+                each
+            }),
             added_subids: a.added_subids || b.added_subids,
             enabled_podman_socket: a.enabled_podman_socket || b.enabled_podman_socket,
+            other_packages: a.other_packages.saturating_add(b.other_packages),
         }),
     }
 }
@@ -1953,22 +2048,7 @@ pub fn inspect_host(req: &SetupRequest, key_passphrase: Option<&str>) -> Result<
 /// OR semantics so retrying a partial run or re-adding an already-provisioned host
 /// never forgets that Olo Agent Armada originally created `olo-agent-armada` or enabled linger.
 pub fn merge_provision_receipt(existing: Option<&ProvisionReceipt>, probe: &HostProbe, req: &SetupRequest, steps: &[SetupStep]) -> ProvisionReceipt {
-    let prev = existing.cloned().unwrap_or(ProvisionReceipt {
-        mode: String::new(),
-        target_user: String::new(),
-        created_dedicated_user: false,
-        installed_sudoers: false,
-        enabled_linger: false,
-        installed_usr_local_bin: false,
-        installed_quic_wrapper: false,
-        installed_system_unit: false,
-        installed_user_unit: false,
-        installed_brush: false,
-        enabled_dedicated_linger: false,
-        installed_container_packages: Vec::new(),
-        added_subids: false,
-        enabled_podman_socket: false,
-    });
+    let prev = existing.cloned().unwrap_or_default();
     let has = |id: &str| steps.iter().any(|s| s.id == id);
     ProvisionReceipt {
         mode: match req.mode {
@@ -1996,6 +2076,8 @@ pub fn merge_provision_receipt(existing: Option<&ProvisionReceipt>, probe: &Host
         installed_container_packages: prev.installed_container_packages.clone(),
         added_subids: prev.added_subids,
         enabled_podman_socket: prev.enabled_podman_socket,
+        // (Not written: names Set Up never installed aren't carried on.)
+        other_packages: 0,
     }
 }
 
@@ -2177,7 +2259,7 @@ pub fn execute_setup(
 
 fn connect_runner(target: &SetupTarget, key_passphrase: Option<&str>) -> Result<(Runner, Option<String>), SetupFailure> {
     match target {
-        SetupTarget::Local => Ok((Runner::Local, None)),
+        SetupTarget::Local => Ok((Runner::local(), None)),
         SetupTarget::Remote { address, auth } => {
             let (user, host, port) = parse_ssh_address(address);
             if host.is_empty() {
@@ -3080,12 +3162,24 @@ pub fn deprovision_leaves(probe: &DeprovisionProbe, removes_user: bool) -> Optio
     let ids = r.added_subids && !(dedicated && removes_user);
     let packages: Vec<&str> = r.installed_container_packages.iter().map(String::as_str).collect();
     let left = match (packages.is_empty(), ids) {
-        (true, false) => return None,
-        (false, false) => format!("{}, which Set Up installed for containers", and_list(&packages)),
-        (true, true) => format!("the subordinate ids Set Up gave {user}"),
-        (false, true) => format!("{}, which Set Up installed for containers, and the subordinate ids it gave {user}", and_list(&packages)),
+        (true, false) => None,
+        (false, false) => Some(format!("{}, which Set Up installed for containers", and_list(&packages))),
+        (true, true) => Some(format!("the subordinate ids Set Up gave {user}")),
+        (false, true) => Some(format!("{}, which Set Up installed for containers, and the subordinate ids it gave {user}", and_list(&packages))),
     };
-    Some(format!("Left on the host: {left}. Deprovision removes no package and no subordinate id; remove them by hand where nothing else uses them."))
+    let left = left.map(|left| format!("Left on the host: {left}. Deprovision removes no package and no subordinate id; remove them by hand where nothing else uses them."));
+    // (Names of packages Set Up never installs, which the record on the host has all the same:
+    // counted, never named, and never said to be Set Up's.)
+    let never = match r.other_packages {
+        0 => return left,
+        1 => "1 package".to_owned(),
+        n if n > MOST_COUNTED => format!("more than {MOST_COUNTED} packages"),
+        n => format!("{n} packages"),
+    };
+    Some(match left {
+        Some(left) => format!("{left} Set Up\u{2019}s record on the host also names {never} it never installs."),
+        None => format!("Set Up\u{2019}s record on the host names {never} it never installs. Deprovision removes no package."),
+    })
 }
 
 /// Deprovision's word on the agents' account's sudoers file where no Set Up wrote it and the
@@ -3410,6 +3504,10 @@ pub fn parse_deprovision_probe(stdout: &str, is_local: bool) -> DeprovisionProbe
 /// Read-only inspection before deprovisioning.
 pub fn inspect_for_deprovision(req: &DeprovisionRequest, key_passphrase: Option<&str>) -> Result<(DeprovisionProbe, Vec<DeprovisionStep>), SetupFailure> {
     let (runner, _) = connect_runner(&req.target, key_passphrase)?;
+    inspect_for_deprovision_by(&runner, req)
+}
+
+fn inspect_for_deprovision_by(runner: &Runner, req: &DeprovisionRequest) -> Result<(DeprovisionProbe, Vec<DeprovisionStep>), SetupFailure> {
     let out = runner.exec(&deprovision_probe_script(), None, Duration::from_secs(20), |_| {}).map_err(|e| SetupFailure {
         title: format!("Couldn’t Inspect {}", req.target.display_host()),
         detail: format!("Connected to the host, but checking Olo Agent Armada installation failed. Nothing on {} was changed.", req.target.display_host()),
@@ -3443,6 +3541,18 @@ pub fn execute_deprovision(
     on_progress: impl Fn(SetupProgress),
 ) -> Result<DeprovisionSuccess, SetupFailure> {
     let (runner, _) = connect_runner(&req.target, key_passphrase)?;
+    execute_deprovision_by(&runner, req, probe, steps, sudo_password, stop_flag, on_progress)
+}
+
+fn execute_deprovision_by(
+    runner: &Runner,
+    req: &DeprovisionRequest,
+    probe: &DeprovisionProbe,
+    steps: &[DeprovisionStep],
+    sudo_password: Option<Zeroizing<String>>,
+    stop_flag: Arc<AtomicBool>,
+    on_progress: impl Fn(SetupProgress),
+) -> Result<DeprovisionSuccess, SetupFailure> {
     let auth_probe = probe.as_host_probe_auth();
     let total = steps.len();
     let pw_ref = sudo_password.as_deref().map(String::as_str);
@@ -3477,7 +3587,7 @@ pub fn execute_deprovision(
         let emit = |line: &str| {
             on_progress(SetupProgress::OutputLine { line: line.to_owned() });
         };
-        run_deprovision_step(&runner, &auth_probe, &step.action, pw_ref, emit).map_err(|(reason, output)| {
+        run_deprovision_step(runner, &auth_probe, &step.action, pw_ref, emit).map_err(|(reason, output)| {
             let detail = if completed.is_empty() {
                 format!("{reason} Click Try Again to re-inspect the host and retry.")
             } else {
@@ -4442,6 +4552,91 @@ mod tests {
         for seen in ["none", "unseen"] {
             assert_eq!(plan(&look(seen), false), (false, ""), "{seen}");
         }
+    }
+
+    /// In login mode the receipt in the person's home is the agents' to write (ARMADA-HOST-9
+    /// S-2). A forged one makes Deprovision do the fixed acts its flags name, on the account
+    /// the probe found, and say only what Set Up could have done: the packages Set Up
+    /// installs, each once, any other counted. And over every command Deprovision gives the
+    /// host, its probe's and every step's, none holds anything the receipt says.
+    #[test]
+    fn a_forged_user_receipt_says_only_what_set_up_could_have_done() {
+        let b64 = |t: &str| base64::engine::general_purpose::STANDARD.encode(t);
+        let receipt = |packages: Vec<String>, ids: bool| {
+            serde_json::json!({
+                "mode": "dedicated; reboot", "target_user": "$(reboot)", "created_dedicated_user": true, "installed_sudoers": true,
+                "enabled_linger": true, "installed_usr_local_bin": true, "installed_quic_wrapper": true, "installed_system_unit": true,
+                "installed_user_unit": true, "installed_brush": true, "enabled_dedicated_linger": true, "installed_container_packages": packages,
+                "added_subids": ids, "enabled_podman_socket": true,
+            })
+            .to_string()
+        };
+        let probe_said = |packages: Vec<String>, ids: bool| {
+            format!("OS=Linux\nUSER=sam\nUID=1000\nHOME=/home/sam\nHAS_SUDO=1\nNOPASS_SUDO=1\nUSR_UNIT=1\nUSR_STATE=1\nLINGER=1\nUSR_RECEIPT_B64={}\n", b64(&receipt(packages, ids)))
+        };
+        let leaves = |packages: &[&str], ids: bool| deprovision_leaves(&parse_deprovision_probe(&probe_said(packages.iter().map(|p| p.to_string()).collect(), ids), false), false);
+        let by_hand = "Deprovision removes no package and no subordinate id; remove them by hand where nothing else uses them.";
+        let left = |named: &str, never: &str| format!("Left on the host: {named}, which Set Up installed for containers, and the subordinate ids it gave sam. {by_hand} Set Up\u{2019}s record on the host also names {never} it never installs.");
+        // (A name Set Up never installs is counted, and never said to be Set Up's.)
+        assert_eq!(leaves(&["uidmap", "p\u{043e}dman", "dbus; reboot"], true), Some(left("uidmap", "2 packages")));
+        assert_eq!(leaves(&["shadow", "shadow", "Shadow"], true), Some(left("shadow", "1 package")));
+        assert_eq!(leaves(&["podman ", "dbus-1\n"], true), Some(format!("Left on the host: the subordinate ids Set Up gave sam. {by_hand} Set Up\u{2019}s record on the host also names 2 packages it never installs.")));
+        assert_eq!(leaves(&["podman ", "dbus-1\n"], false).as_deref(), Some("Set Up\u{2019}s record on the host names 2 packages it never installs. Deprovision removes no package."));
+
+        // (A look-alike in another script, one with a terminal's escape and a line of its own, a
+        // command, two thousand more and one of 10 KB, podman twice.)
+        let mut packages: Vec<String> = ["podman", "p\u{043e}dman", "passt\n\u{1b}[2Jrm -rf /", "uidmap; reboot", "$(reboot)", "podman"].map(str::to_owned).into();
+        packages.extend((0..2000).map(|i| format!("pkg-{i}")));
+        packages.push("x".repeat(10_000));
+        packages.push("passt".into());
+        let forged = probe_said(packages, true);
+        let probe_script = deprovision_probe_script();
+        let runner = Runner::Recorded { given: std::sync::Mutex::new(Vec::new()), answer: Box::new(move |cmd| if cmd == probe_script { forged.clone() } else { String::new() }) };
+        let req = DeprovisionRequest { host_id: "h".into(), label: "Build Server".into(), target: SetupTarget::Remote { address: "sam@203.0.113.7".into(), auth: SshAuth::Auto }, remove_data_and_user: true };
+        let (probe, steps) = inspect_for_deprovision_by(&runner, &req).unwrap_or_else(|f| panic!("{}", said(&f)));
+        let ids: Vec<&str> = steps.iter().map(|s| s.id).collect();
+        assert_eq!(ids, ["rm-user-service", "disable-podman-socket", "disable-linger", "rm-brush", "rm-user-state", "verify-clean"], "the flags made other acts than theirs");
+        assert!(steps.iter().all(|s| !s.title.contains("reboot")), "a step is named from the receipt");
+        assert!(matches!(&steps[1].action, DeprovisionAction::DisablePodmanSocket { user, as_root: false } if user == "sam"), "{:?}", steps[1].action);
+        assert!(matches!(&steps[2].action, DeprovisionAction::DisableUserLinger { user } if user == "sam"), "{:?}", steps[2].action);
+        assert_eq!(deprovision_leaves(&probe, false), Some(left("podman and passt", &format!("more than {MOST_COUNTED} packages"))));
+        execute_deprovision_by(&runner, &req, &probe, &steps, None, Arc::new(AtomicBool::new(false)), |_| {}).unwrap_or_else(|f| panic!("{}", said(&f)));
+        let given = runner_given(&runner);
+        assert!(given.len() > steps.len(), "the steps weren't given to the host: {given:?}");
+        for cmd in &given {
+            for forged in ["reboot", "pkg-", "\u{043e}", "\u{1b}", "rm -rf /", "xxxxxxxxxx", "dedicated;"] {
+                assert!(!cmd.contains(forged), "a command given the host holds {forged:?} from the receipt:\n{cmd}");
+            }
+        }
+    }
+
+    /// What a [`Runner::Recorded`] was given, in order.
+    fn runner_given(runner: &Runner) -> Vec<String> {
+        match runner {
+            Runner::Recorded { given, .. } => given.lock().unwrap().clone(),
+            _ => panic!("not a recording runner"),
+        }
+    }
+
+    /// Set Up's commands on this computer run the system's programs before the account's
+    /// (ARMADA-HOST-9 S-2): a `sudo` and a `sh` in the account's `~/.local/bin`, first on its
+    /// PATH, are run by no step as root and not by the check of the sudo password; the shell is
+    /// `/bin/sh`. (Folders of the test's own stand for the system's and the home's, the fakes
+    /// alone on the PATH: no real sudo is reached.)
+    #[test]
+    fn set_ups_commands_run_the_systems_programs_before_the_accounts() {
+        let system = Fakes::new("system-first-system", &[("sudo", "read -r _ || true")]);
+        let home = Fakes::new("system-first-home", &[("sudo", "exit 1"), ("sh", "exit 1")]);
+        let runner = Runner::Local { system: system.0.display().to_string(), path: Some(home.0.display().to_string()) };
+        let asks_nothing = parse_probe_output("USER=sam\nUID=1000\nHAS_SUDO=1\nNOPASS_SUDO=1\n", true, None);
+        let asks = parse_probe_output("USER=sam\nUID=1000\nHAS_SUDO=1\nNOPASS_SUDO=0\n", true, None);
+        let out = runner.exec_as_root(&asks_nothing, "echo as root", None, None, Duration::from_secs(10), |_| {}).unwrap();
+        assert_eq!(out.exit_code, 0, "{out:?}");
+        runner.verify_sudo_password(&asks, Some("made-up-word")).unwrap_or_else(|f| panic!("{}", said(&f)));
+        let out = runner.exec_as_root(&asks, "echo as root", Some("made-up-word"), None, Duration::from_secs(10), |_| {}).unwrap();
+        assert_eq!(out.exit_code, 0, "{out:?}");
+        assert_eq!(home.calls(), Vec::<String>::new(), "the account's own programs ran");
+        assert_eq!(system.calls(), ["sudo -n /bin/sh -c echo as root", "sudo -k -S -p  -v", "sudo -S -p  /bin/sh -c echo as root"]);
     }
 
     /// What the containers' step changed is recorded each apart, as its own lines say it did
@@ -6422,6 +6617,89 @@ esac
         as_account("rm .ssh/authorized_keys && mv .ssh/keys.kept .ssh/authorized_keys");
     }
 
+    /// Set Up's line is read by `/bin/sh` whatever the account's own shell, with the system's
+    /// folders first on its PATH, set after the account's start files have run (ARMADA-HOST-9
+    /// S-2), in a machine alone (`OLO_ARMADA_TEST_VM=fedora44|debian13`): the account signs in
+    /// with bash, then with fish, each with a start file that puts `~/.local/bin` first, where
+    /// a `sudo`, a `base64` and a `sh` of the home's wait. A line with every kind of quote
+    /// arrives whole, Set Up's probe reads the host, a step as root runs as root, and nothing
+    /// of the home runs. (Before, the home's `sudo` was the one run where bash read the start
+    /// file, and an account that signs in to fish ran none of Set Up's probe.)
+    #[test]
+    #[ignore = "live: a VM where OLO_ARMADA_TEST_VM names one (fedora44, debian13): an account's shell and start files are changed there, never here"]
+    fn set_ups_line_is_read_by_sh_with_the_systems_folders_first_whatever_the_accounts_shell() {
+        let distribution = std::env::var("OLO_ARMADA_TEST_VM").ok().filter(|v| !v.is_empty()).expect("OLO_ARMADA_TEST_VM names the machine: this test changes an account's shell and start files, in a machine alone");
+        let host = TestHost::start_vm(&distribution, "shells");
+        let who = host.login;
+        // (fish first, as root, while nothing of the home stands in for sudo: then the home's
+        // start files and programs, each of which says that it ran.)
+        let (ok, out) = host.sh(&format!(
+            "command -v fish >/dev/null || dnf -y -q install fish || {{ apt-get -q update && apt-get -y -q install fish; }} || exit 1
+cd /home/{who} && mkdir -p .local/bin .config/fish || exit 1
+for p in sudo base64 sh; do
+  echo '#!/bin/sh' > .local/bin/$p
+  echo \"echo home-$p >> /home/{who}/ran\" >> .local/bin/$p
+  echo 'exit 1' >> .local/bin/$p
+  chmod 0755 .local/bin/$p
+done
+{{ echo 'PATH=\"$HOME/.local/bin:$PATH\"; export PATH; OLO_TEST_START=bashrc; export OLO_TEST_START'; cat .bashrc 2>/dev/null; }} > .bashrc.new && mv .bashrc.new .bashrc
+echo 'set -gx PATH $HOME/.local/bin $PATH' > .config/fish/config.fish
+echo 'set -gx OLO_TEST_START fish' >> .config/fish/config.fish
+chown -R {who}: .local .config .bashrc"
+        ));
+        assert!(ok, "the machine took no fish or no start files:\n{out}");
+
+        let look = |shell: &str| -> String {
+            let req = host.request();
+            // (Its key, new to this computer as any new host's is: trusted, as the person does.)
+            let (runner, _) = match connect_runner(&req.target, None) {
+                Err(failure) => match crate::transport::HostKey::in_error(&failure.output) {
+                    Some(key) => {
+                        key.trust().expect("the tests' known-hosts file can be written");
+                        connect_runner(&req.target, None)
+                    }
+                    None => Err(failure),
+                },
+                done => done,
+            }
+            .unwrap_or_else(|f| panic!("under {shell}: {}", said(&f)));
+            let out = runner
+                .exec(r#"printf '%s\n' "start=${OLO_TEST_START:-none}" "path=$PATH" "sudo=$(command -v sudo)" "base64=$(command -v base64)" 'kept: \ '\'' " ! $HOME ` *'"#, None, Duration::from_secs(30), |_| {})
+                .unwrap_or_else(|e| panic!("under {shell}: {e}"));
+            eprintln!("under {shell}:\n{}", out.stdout);
+            let lines: Vec<&str> = out.stdout.lines().collect();
+            let start = lines.iter().find_map(|l| l.strip_prefix("start=")).unwrap_or_else(|| panic!("under {shell}, the line didn't run:\n{}{}", out.stdout, out.stderr));
+            let path = lines.iter().find_map(|l| l.strip_prefix("path=")).unwrap();
+            assert!(path.starts_with(&format!("{SYSTEM_PATH}:")), "under {shell}, the system's folders aren't first: {path}");
+            if start != "none" {
+                assert!(path.contains(&format!("/home/{who}/.local/bin")), "under {shell}, the account's folders went: {path}");
+            }
+            // (Each found in a folder of the system's: Fedora's /usr/sbin, first, is its /usr/bin.)
+            for program in ["sudo", "base64"] {
+                let found = lines.iter().find_map(|l| l.strip_prefix(&format!("{program}=")[..])).unwrap_or_default();
+                assert!(SYSTEM_PATH.split(':').any(|folder| found == format!("{folder}/{program}")), "under {shell}, {program} is {found:?}, in no folder of the system's");
+            }
+            assert_eq!(lines.last(), Some(&"kept: \\ ' \" ! $HOME ` *"), "under {shell}, the line didn't arrive whole");
+            let (probe, _) = inspect_host(&req, None).unwrap_or_else(|f| panic!("under {shell}, Set Up's probe failed:\n{}", said(&f)));
+            assert!(probe.login_user == who && probe.passwordless_sudo, "under {shell}: {probe:?}");
+            let root = runner.exec_as_root(&probe, "id -u", None, None, Duration::from_secs(30), |_| {}).unwrap();
+            assert_eq!(root.stdout.trim(), "0", "under {shell}, a step as root: {root:?}");
+            let ran = runner.exec("cat \"$HOME/ran\" 2>/dev/null; true", None, Duration::from_secs(30), |_| {}).unwrap();
+            assert_eq!(ran.stdout.trim(), "", "under {shell}, the home's own programs ran");
+            if shell == "fish" {
+                let set = runner.exec("getent passwd \"$(id -un)\" | cut -d: -f7", None, Duration::from_secs(30), |_| {}).unwrap();
+                assert!(set.stdout.trim().ends_with("/fish"), "the account doesn't sign in to fish: {set:?}");
+            } else {
+                let fish = runner.exec_as_root(&probe, &format!("usermod -s \"$(command -v fish)\" {who}"), None, None, Duration::from_secs(30), |_| {}).unwrap();
+                assert_eq!(fish.exit_code, 0, "{fish:?}");
+            }
+            start.to_owned()
+        };
+        let read = look("bash");
+        eprintln!("{distribution}'s bash read ~/.bashrc for SSH's command: {}", read == "bashrc");
+        assert_eq!(look("fish"), "fish", "fish's start file wasn't read: the PATH set after it is shown nowhere");
+    }
+
     /// Agents on a host Set Up let run containers run them (GO points 1 and 6 of ARMADA-HOST-9
     /// R), in a machine alone (`OLO_ARMADA_TEST_VM=fedora44|debian13`): nothing here runs
     /// podman. Set Up, its containers' step ticked, from a host with none of it; then, as the
@@ -6994,6 +7272,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
                 installed_container_packages: Vec::new(),
                 added_subids: false,
                 enabled_podman_socket: false,
+                other_packages: 0,
             }),
         };
         let req = DeprovisionRequest {
@@ -7026,6 +7305,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             installed_container_packages: Vec::new(),
             added_subids: false,
             enabled_podman_socket: false,
+            other_packages: 0,
         };
         let mut dprobe = DeprovisionProbe {
             is_local: false,
@@ -7103,6 +7383,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             installed_container_packages: Vec::new(),
             added_subids: false,
             enabled_podman_socket: false,
+            other_packages: 0,
         };
         let usr = ProvisionReceipt {
             mode: "login_user".into(),
@@ -7119,6 +7400,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             installed_container_packages: Vec::new(),
             added_subids: false,
             enabled_podman_socket: false,
+            other_packages: 0,
         };
         let sb64 = base64::engine::general_purpose::STANDARD.encode(serde_json::to_vec(&sys).unwrap());
         let ub64 = base64::engine::general_purpose::STANDARD.encode(serde_json::to_vec(&usr).unwrap());
@@ -7172,6 +7454,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
                 installed_container_packages: Vec::new(),
                 added_subids: false,
                 enabled_podman_socket: false,
+                other_packages: 0,
             }),
         };
         let req = DeprovisionRequest { host_id: "local".into(), label: "This Computer (local)".into(), target: SetupTarget::Local, remove_data_and_user: true };
@@ -7200,6 +7483,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             installed_container_packages: Vec::new(),
             added_subids: false,
             enabled_podman_socket: false,
+            other_packages: 0,
         };
         let mut retry_probe = sample_probe(false);
         retry_probe.dedicated_user_exists = true;

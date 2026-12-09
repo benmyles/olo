@@ -41344,6 +41344,80 @@ in it is a fixture, a demo or a painted stand-in):
   sudo asking for nothing); where sudo reads a password there, in the
   step's words, which every account on the host sees in `ps`: only the
   kind, the blob and our comment.
+  **In login mode the agents are the person** (ARMADA-HOST-9 S-2,
+  2026-12-09). Every probe and step Set Up and Deprovision run goes
+  through one place (`Runner::exec`), and `/bin/sh` reads each: here
+  `/bin/sh -c`, never a `sh` the PATH finds; over SSH the account's
+  own shell is given one line that every shell reads alike (`by_sh`:
+  `exec /bin/sh -c '…'`, the command in base64 inside, no quote,
+  backslash, `!` or line break in it), so a step is the same under bash,
+  zsh, fish or tcsh (before, an account that signs in to fish ran none
+  of Set Up's probe). The system's folders come first on that shell's
+  PATH (`SYSTEM_PATH`: `/run/wrappers/bin`, where NixOS keeps its sudo
+  and no other, then `/usr/local/sbin` to `/bin`), set in the command
+  itself, so after whatever the account's start files made of it
+  (Fedora's `~/.bashrc` puts `~/.local/bin` first, and bash reads it for
+  an SSH command: Fedora 44's and Debian 13's do); the account's own
+  folders follow. sudo runs `/bin/sh` by its full path, and ours
+  are called by theirs (`/usr/local/bin/olo-armadad`, the unit's
+  `ExecStart`). **What that is:** a `sudo`, `podman` or `base64` a tool
+  left in `~/.local/bin` isn't the one Set Up runs by accident. Where
+  both are there, Set Up's own check of the account's podman service
+  asks it with the system's podman, the service's own; one only in
+  `~/.local/bin` is still found, last; what the agents run is the
+  daemon's PATH, as before. **What it is not: a wall.** Whatever runs
+  as the account can define a shell function named `sudo` in its
+  `~/.bashrc`, change its login shell, or watch its session, and
+  nothing run as that account can be kept from it. So it keeps no
+  password: what the person types into sudo on a host in login mode
+  can be read by whatever runs as them, and there the agents do. Set Up
+  says so where the person chooses login mode, once, plain, in every
+  catalog (`LOGIN_MODE_AGENTS_ARE_YOU`): "Agents run as you on this
+  host: anything that runs as you there, an agent included, can read
+  what you type into sudo." The dedicated account's mode is the one
+  where the agents aren't the person. A machine test shows the line
+  read by sh under bash and under fish, each with a start file that
+  puts a `sudo`, `base64` and `sh` of the home's first, none of which
+  runs
+  (`set_ups_line_is_read_by_sh_with_the_systems_folders_first_whatever_the_accounts_shell`),
+  and a test here runs the home's `sudo` nowhere
+  (`set_ups_commands_run_the_systems_programs_before_the_accounts`).
+  **The user receipt is the agents' to write too**
+  (`~/.local/state/olo-armada/provision-receipt.json`, the person's in
+  login mode): both probes read it, and it is ORed with root's. What it
+  can cause is a fixed act on a fixed account, or words, and no root
+  step takes a path, a name or a command from it:
+  - `enabled_linger`: lingering turned off for the account signed in
+    (the probe's own name), never where Olo Rex is found;
+  - `enabled_podman_socket`: that account's own podman service turned
+    off, as itself (with `mode` "dedicated": the agents' account's, as
+    root, where it stays);
+  - `enabled_dedicated_linger`: lingering turned off for
+    `olo-agent-armada`, where it stays;
+  - `created_dedicated_user`: false spares `olo-agent-armada`'s removal
+    (true is as no receipt);
+  - `installed_brush`: brush removed, where no account signs in to it;
+  - `installed_sudoers`: where `/etc/sudoers.d/olo-agent-armada` can't
+    be read without the password, Set Up calls it a Set Up's; Take
+    Back's step removes it only where its text is one a Set Up wrote;
+  - `installed_usr_local_bin`, `installed_quic_wrapper`,
+    `installed_system_unit`, `installed_user_unit`: carried on, no
+    more (Deprovision removes what its probe finds at our own paths);
+  - `added_subids`, `installed_container_packages`: words alone.
+    Packages are kept only where each is, byte for byte, one Set Up
+    installs (`CONTAINER_PACKAGES`), each once; any other name (a
+    look-alike in another script, a sentence, ten thousand of them) is
+    counted in a sentence of its own, never said to be Set Up's ("Set
+    Up's record on the host also names 3 packages it never installs",
+    past 999 "more than 999"), and not written back;
+  - `mode`: whose name the words give, and whose service the socket's
+    flag turns off; `target_user`: read by nothing.
+  A host set up in login mode and then with the dedicated account has
+  the two receipts merged and written to /etc: the same fields, the
+  same bounds. A test forges one, runs Deprovision's probe and steps on
+  a runner that keeps every command it is given, and finds nothing of
+  the receipt in any of them
+  (`a_forged_user_receipt_says_only_what_set_up_could_have_done`).
   **A terminal's SSH keys are its typist's** (Ben, 2026-12-06: "when
   ssh needs a key, ask the Olo Passwords or 1Password of the Armada
   person using that terminal"). Every terminal is the one account's,

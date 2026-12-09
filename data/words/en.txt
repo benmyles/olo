@@ -317,6 +317,7 @@ Agents and settings in your account there.
 Agents here can’t run containers: the account’s podman service isn’t on. Set Up Again… offers to turn it on, and redoes nothing that is already done.
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 Agents put what they are doing, what is next and what they wait on here.
+Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
 Agree
 AirPlay
 AirPlay Preferences…

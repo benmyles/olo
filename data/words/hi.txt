@@ -964,6 +964,9 @@ Agents here can’t run containers: this host lacks some of what podman needs, a
 Agents put what they are doing, what is next and what they wait on here.
 एजेंट यहाँ लिखते हैं कि वे क्या कर रहे हैं, आगे क्या है और किसका इंतज़ार है।
 
+Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
+इस होस्ट पर एजेंट आपके रूप में चलते हैं: वहाँ आपके रूप में चलने वाली कोई भी चीज़, एजेंट भी, वह पढ़ सकती है जो आप sudo में टाइप करते हैं।
+
 Agree
 सहमत
 

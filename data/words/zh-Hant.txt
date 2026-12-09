@@ -958,6 +958,9 @@ Agents here can’t run containers: this host lacks some of what podman needs, a
 Agents put what they are doing, what is next and what they wait on here.
 代理在這裡寫下正在做的事、接下來的事和在等待的事。
 
+Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
+在此主機上，代理程式以您的身分執行：在那裡以您的身分執行的任何程式（包括代理程式）都能讀取您在 sudo 中輸入的內容。
+
 Agree
 同意
 

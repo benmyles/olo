@@ -964,6 +964,9 @@ Les agents d’ici ne peuvent pas lancer de conteneurs : il manque à cet hôt
 Agents put what they are doing, what is next and what they wait on here.
 Les agents notent ici ce qu’ils font, ce qui suit et ce qu’ils attendent.
 
+Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
+Les agents s’exécutent en votre nom sur cet hôte : tout ce qui s’y exécute en votre nom, agent compris, peut lire ce que vous tapez dans sudo.
+
 Agree
 J’accepte
 
