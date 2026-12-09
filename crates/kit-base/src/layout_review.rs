@@ -909,7 +909,9 @@ fn a_point(c: &Control) -> bool {
     c.rect.width() < POINT && c.rect.height() < POINT
 }
 
-/// Controls down a column almost lined up, on the left or the right.
+/// Controls down a column almost lined up, on the left or the right. Two
+/// centred one over the other are lined up, by their centres, whatever
+/// their edges.
 fn control_edges(p: &Parts, ppp: f32, out: &mut Vec<Finding>) {
     // (A menu bar's titles are set by their lengths, as tabs are. A
     // point has no edges to line up: a slice's lined up with the box of
@@ -924,6 +926,13 @@ fn control_edges(p: &Parts, ppp: f32, out: &mut Vec<Finding>) {
             let (ra, rb) = (a.shown(), b.shown());
             let below = rb.min.y - ra.max.y;
             if !(-2.0..=48.0).contains(&below) || grid_of(p, &ra) != grid_of(p, &rb) || section_of(p, &ra) != section_of(p, &rb) {
+                continue;
+            }
+            // (Centred one over the other: Armada's flagship over a ship in
+            // its column, 1.18 times its length, were "almost lined up" 2.7
+            // points apart on the left wherever the ships were 44 points
+            // long or less.)
+            if (ra.center().x - rb.center().x).abs() <= SAME {
                 continue;
             }
             let dl = (ra.min.x - rb.min.x).abs();
@@ -1605,6 +1614,24 @@ mod tests {
         assert_eq!(found(&p), 1, "two boxes");
         let p = Parts { controls: vec![at("Downloads", 163.5, 100.0, 8.0), at("Home 2.7 MB", 161.8, 115.0, 60.0)], ..Parts::default() };
         assert_eq!(found(&p), 0, "a point and a box");
+    }
+
+    /// Two centred one over the other are lined up, though their edges are
+    /// a few points apart (Armada's flagship over a ship, ships 30 points
+    /// long); two as far apart on the left and not centred are still found,
+    /// in the words they were.
+    #[test]
+    fn controls_centred_one_over_the_other_are_lined_up() {
+        let found = |p: &Parts| review(p, 400.0, 300.0, 2.0).into_iter().filter(|f| f.kind == "control-edges").map(|f| f.text).collect::<Vec<_>>();
+        let ship = |name: &str, left: f32, y: f32, long: f32| {
+            let mut c = button(name, left, &format!("[{name}]"));
+            c.rect = Rect::from_min_max(pos2(left, y), pos2(left + long, y + 22.0));
+            c
+        };
+        let centred = Parts { controls: vec![ship("lead", 152.3, 100.0, 35.4), ship("b-docs: arbeitet", 155.0, 150.0, 30.0)], ..Parts::default() };
+        assert_eq!(found(&centred), Vec::<String>::new());
+        let apart = Parts { controls: vec![ship("lead", 152.3, 100.0, 30.0), ship("b-docs: arbeitet", 155.0, 150.0, 30.0)], ..Parts::default() };
+        assert_eq!(found(&apart), vec!["Button \"lead\" (x 152.3) and Button \"b-docs: arbeitet\" under it (x 155.0) almost line up on the left: line them up".to_owned()]);
     }
 
     /// Two fields whose labels line up but whose fields start a column
