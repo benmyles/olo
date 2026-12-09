@@ -512,6 +512,13 @@ pub(crate) fn holds_typed(agent: olo_agent_screen::Agent, screen: &str, unfaint:
     olo_agent_screen::at_prompt(agent, screen) && !olo_agent_screen::field_empty_drawn(agent, screen, unfaint)
 }
 
+/// The daemon's own words to an agent, kept and not yet given ([`ArmadaEngine::keep_own_words`]).
+pub(crate) struct OwnWords {
+    ag: StoredAgent,
+    item: InboxItem,
+    behind: bool,
+}
+
 /// How a waiting hook is ended.
 pub enum WaitEnd {
     /// With these words, for these entries; whether they were written to it is said back.
@@ -693,13 +700,27 @@ impl ArmadaEngine {
     /// any message. Not an agent there is no more, nor a person's terminal (typed into, its
     /// words would run).
     pub(crate) fn tell_in_own_words(&self, tree: &str, handle: &str, words: &str, kind: InboxKind) {
-        if self.is_persons_terminal(tree, handle) {
-            return;
+        if let Some(kept) = self.keep_own_words(tree, handle, words, kind) {
+            self.give_own_words(kept);
         }
-        let Ok(ag) = self.db.get_agent(tree, handle) else { return };
+    }
+
+    /// [`Self::tell_in_own_words`]'s entry kept, and nothing given yet: for what must be kept
+    /// before something else is written, and given after ([`Self::give_own_words`]).
+    pub(crate) fn keep_own_words(&self, tree: &str, handle: &str, words: &str, kind: InboxKind) -> Option<OwnWords> {
+        if self.is_persons_terminal(tree, handle) {
+            return None;
+        }
+        let ag = self.db.get_agent(tree, handle).ok()?;
         let behind = self.db.list_undelivered_inbox(tree, handle).is_ok_and(|kept| !kept.is_empty());
-        let Some(item) = self.keep_entry(tree, handle, words, &self.own_person(), kind, &crate::db::EntryOf::default()) else { return };
-        if let Ok(giving) = self.give_entry_now(&ag, &item, behind) {
+        let item = self.keep_entry(tree, handle, words, &self.own_person(), kind, &crate::db::EntryOf::default())?;
+        Some(OwnWords { ag, item, behind })
+    }
+
+    /// Words kept by [`Self::keep_own_words`], given now where they can be (a typed road
+    /// looked at for up to [`TAKEN_WITHIN`]): never under a lock others wait on.
+    pub(crate) fn give_own_words(&self, kept: OwnWords) {
+        if let Ok(giving) = self.give_entry_now(&kept.ag, &kept.item, kept.behind) {
             let _ = self.deliver_finish(vec![giving]);
         }
     }

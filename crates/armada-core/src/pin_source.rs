@@ -419,6 +419,7 @@ impl ArmadaEngine {
         let now = self.clock_ms();
         let mut pushed = false;
         let mut failed_first: Option<(String, String, PinSource)> = None;
+        let told;
         {
             let _writing = self.pin_writes.lock().unwrap_or_else(|e| e.into_inner());
             let pin = self.db.get_pin(&key.0, &key.1).ok().flatten();
@@ -427,11 +428,11 @@ impl ArmadaEngine {
                 self.sources.poke(&mut st);
                 return;
             };
-            k.running = None;
             k.ended_ms = now;
-            k.ended += 1;
             k.state.last_run_at = Some(now_ms());
             let Some(mut pin) = pin else {
+                k.running = None;
+                k.ended += 1;
                 self.sources.poke(&mut st);
                 return;
             };
@@ -482,8 +483,21 @@ impl ArmadaEngine {
                 }
             }
             let saved = PinSourceState { last_run_at: k.state.last_run_at, failing_since: k.state.failing_since, failed: k.state.failed.clone(), ..Default::default() };
-            self.sources.poke(&mut st);
             drop(st);
+            // (Its owner's word that it failed kept before the pin says so: whoever reads the
+            // pin failing finds its owner told, and a daemon that ends between the two tells
+            // it again at its next run. Kept after, a daemon ending between never told it (its
+            // next run found it failing already), and a test reading the owner's inbox as the
+            // pin said so found it empty, 22 suites in 36.)
+            told = failed_first.as_ref().and_then(|(title, why, source)| {
+                let (tree, name) = key;
+                let words = format!(
+                    "Your pin “{title}” ({name}): its source failed: {why}. The pin keeps its data, and says to people that its source failed until a run goes well. Its command: {} (in {}). Mend it, or take it off: oa pin source {tree} {name} --off",
+                    source.command_said(),
+                    source.cwd
+                );
+                self.keep_own_words(tree, &source.set_by, &words, olo_armada_proto::InboxKind::PinSourceFailed)
+            });
             if pushed {
                 pin.source_state = Some(saved);
                 if self.db.save_pin(&pin).is_ok() {
@@ -491,17 +505,22 @@ impl ArmadaEngine {
                     self.pins_pushed(&key.0, &pins);
                 }
             }
+            // (Its end counted, and whoever waits for it let go (a Run asked), once its pin is
+            // saved: let go before, a Run was answered with the pin as it was before its run.)
+            let mut st = self.sources_lock();
+            if let Some(k) = st.known.get_mut(key).filter(|k| k.set == set) {
+                k.running = None;
+                k.ended += 1;
+            }
+            self.sources.poke(&mut st);
         }
-        if let Some((title, why, source)) = failed_first {
+        if let Some((title, _, source)) = failed_first {
             let (tree, name) = key;
             let owner = Actor { handle: Some(source.set_by.clone()), ..Actor::default() };
             self.pin_changed(tree, name, &title, owner);
-            let words = format!(
-                "Your pin “{title}” ({name}): its source failed: {why}. The pin keeps its data, and says to people that its source failed until a run goes well. Its command: {} (in {}). Mend it, or take it off: oa pin source {tree} {name} --off",
-                source.command_said(),
-                source.cwd
-            );
-            self.tell_in_own_words(tree, &source.set_by, &words, olo_armada_proto::InboxKind::PinSourceFailed);
+            if let Some(kept) = told {
+                self.give_own_words(kept);
+            }
         }
         self.sources_wake();
     }
@@ -1415,10 +1434,13 @@ print(json.dumps({"job": ask(sys.argv[2]), "slot": ask(sys.argv[3]), "hold": ask
         let first = until("its keys onto data that was null", || Some(kept(&eng, "m")).filter(|p| p.data == serde_json::json!({ "n": 1 })));
         let ran = listed(&eng, "m").source_state.and_then(|s| s.last_run_at).unwrap();
         eng.turn_clock(2_000);
-        until("its second run", || listed(&eng, "m").source_state.and_then(|s| s.last_run_at).filter(|&at| at > ran));
+        let ran = until("its second run", || listed(&eng, "m").source_state.and_then(|s| s.last_run_at).filter(|&at| at > ran));
         assert_eq!(kept(&eng, "m").data_updated_at, first.data_updated_at, "the same keys again were saved as a change");
+        // (At rest, and the run the turn made has ended: the clock turned again under it
+        // passes its own 10 s, and it is ended as too slow (3 suites in 36). Its rest is
+        // said as the turn is made, before that run.)
         eng.turn_clock(600_000);
-        until("its rest", || listed(&eng, "m").source_state.filter(|s| s.every_now_secs == Some(60)));
+        until("its rest", || listed(&eng, "m").source_state.filter(|s| s.every_now_secs == Some(60) && s.last_run_at.is_some_and(|at| at > ran)));
 
         // (150 kB of the pin's own, then 150 kB printed: each under the limit, the two over.)
         let padded = serde_json::json!({ "n": 1, "pad": "y".repeat(150_000) });
