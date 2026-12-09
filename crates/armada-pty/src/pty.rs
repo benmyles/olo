@@ -114,6 +114,38 @@ pub struct SpawnedPty {
     pub started_ns: Option<u64>,
 }
 
+/// A new terminal: its two ends, each close-on-exec from the moment it exists, and its
+/// size. (Opened by `openpty` and then marked, a program another thread started between the
+/// two was given the terminal where it didn't close what it wasn't given, as each one the
+/// daemon starts does (`fds::cloexec_from`) and a test's beside it in the same process need
+/// not: held open after its own program had ended, the agent's end would go untold.)
+fn open_pty(ws: &libc::winsize) -> io::Result<(OwnedFd, OwnedFd)> {
+    // SAFETY: opens a new master; the descriptor is ours.
+    let master = unsafe { libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC) };
+    if master < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: just opened, and owned from here.
+    let master = unsafe { OwnedFd::from_raw_fd(master) };
+    // SAFETY: plain calls on a master we hold.
+    if unsafe { libc::grantpt(master.as_raw_fd()) } != 0 || unsafe { libc::unlockpt(master.as_raw_fd()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // (Its other end, opened from the master itself: no path looked up again.)
+    // SAFETY: TIOCGPTPEER on a master we hold opens its slave, with the flags given.
+    let slave = unsafe { libc::ioctl(master.as_raw_fd(), libc::TIOCGPTPEER, libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC) };
+    if slave < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: just opened, and owned from here.
+    let slave = unsafe { OwnedFd::from_raw_fd(slave) };
+    // SAFETY: TIOCSWINSZ with a winsize of ours.
+    if unsafe { libc::ioctl(slave.as_raw_fd(), libc::TIOCSWINSZ, ws) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok((master, slave))
+}
+
 pub fn set_cloexec(fd: RawFd, on: bool) {
     // SAFETY: fcntl on an owned fd.
     unsafe {
@@ -269,16 +301,7 @@ impl SpawnedPty {
         let parent = unsafe { libc::getpid() };
 
         let ws = libc::winsize { ws_row: cfg.rows, ws_col: cfg.cols, ws_xpixel: 0, ws_ypixel: 0 };
-        let mut master: RawFd = -1;
-        let mut slave: RawFd = -1;
-        // SAFETY: openpty populates master and slave fds.
-        if unsafe { libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), &ws) } != 0 {
-            return Err(PtyError::Io(io::Error::last_os_error()));
-        }
-        // SAFETY: openpty returned valid owned fds.
-        let (master, slave) = unsafe { (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave)) };
-        set_cloexec(master.as_raw_fd(), true);
-        set_cloexec(slave.as_raw_fd(), true);
+        let (master, slave) = open_pty(&ws).map_err(PtyError::Io)?;
 
         // Enable UTF-8 input processing on the PTY.
         unsafe {
@@ -409,4 +432,77 @@ pub fn write_handoff_file(path: &Path, entries: &[HandoffEntry]) -> io::Result<(
         std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
     }
     std::fs::rename(tmp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    /// A terminal opened as another thread starts a program is never that program's: both
+    /// ends are close-on-exec from the moment they exist. Opened by `openpty` and marked
+    /// after, a program forked between the two kept the terminal open after its own had
+    /// ended (its end never told). Here another thread forks in a loop as terminals are
+    /// opened, and each child looks for a terminal it would keep across an exec.
+    #[test]
+    fn a_terminal_opened_as_another_thread_forks_is_never_inherited() {
+        const ALONE: &str = "OLO_ARMADA_PTY_TEST_ALONE";
+        if std::env::var_os(ALONE).is_none() {
+            // (Run again in a process of its own, one test at a time: no terminal another
+            // test opens, or hands over, is counted.)
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "pty::tests::a_terminal_opened_as_another_thread_forks_is_never_inherited", "--nocapture", "--test-threads=1"])
+                .env(ALONE, "1")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
+            return;
+        }
+        // (What this process was given open is not its own: marked, so it isn't counted.)
+        olo_armada_proto::fds::cloexec_from(3).unwrap();
+        let opening = Arc::new(AtomicBool::new(true));
+        let forker = {
+            let opening = opening.clone();
+            std::thread::spawn(move || {
+                let (mut forks, mut kept) = (0u32, 0u32);
+                while opening.load(Ordering::Relaxed) {
+                    // SAFETY: the child calls only fcntl, isatty and _exit.
+                    let pid = unsafe { libc::fork() };
+                    if pid == 0 {
+                        // A terminal's end open here and not close-on-exec: what an exec keeps.
+                        let kept = (3..1024).any(|fd| {
+                            // SAFETY: plain calls on a descriptor number, open or not.
+                            let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+                            flags >= 0 && flags & libc::FD_CLOEXEC == 0 && unsafe { libc::isatty(fd) } == 1
+                        });
+                        // SAFETY: ends the child at once.
+                        unsafe { libc::_exit(i32::from(kept)) };
+                    }
+                    assert!(pid > 0, "fork: {}", io::Error::last_os_error());
+                    let mut status = 0;
+                    // SAFETY: waits for the child just forked.
+                    unsafe { libc::waitpid(pid, &mut status, 0) };
+                    forks += 1;
+                    kept += u32::from(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 1);
+                }
+                (forks, kept)
+            })
+        };
+        let ws = libc::winsize { ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0 };
+        for _ in 0..OPENS {
+            let (master, slave) = open_pty(&ws).unwrap();
+            drop((master, slave));
+        }
+        opening.store(false, Ordering::Relaxed);
+        let (forks, kept) = forker.join().unwrap();
+        assert!(forks > 0, "nothing forked while the terminals were opened");
+        assert_eq!(kept, 0, "{kept} of {forks} programs started as terminals were opened were given one");
+    }
+
+    /// How many terminals the test opens.
+    const OPENS: u32 = 3000;
 }

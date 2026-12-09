@@ -38245,9 +38245,15 @@ touching it:
   types, and `op_cli` (locating `op` across Olo Passwords and 1Password
   on Linux & macOS).
 - **PTY supervisor & isolation (`crates/armada-pty`):** Linux
-  `openpty`/`fork`/`exec` under an init of the daemon's own a run
+  terminal/`fork`/`exec` under an init of the daemon's own a run
   (`init.rs`: no sandbox, no privilege drop, no path limits; it ends
-  all of a run), per-agent Token Pool env stripping, `/proc` CPU%/RSS
+  all of a run), the terminal's two ends opened close-on-exec in one
+  step (`posix_openpt`, `TIOCGPTPEER`: opened by `openpty` and marked
+  after, a process another thread started meanwhile that didn't close
+  what it wasn't given, as each one the daemon starts does
+  (`fds::cloexec_from`) and a test's need not, would keep it open, and
+  the agent's end go untold), per-agent Token Pool env
+  stripping, `/proc` CPU%/RSS
   telemetry, `SIGURG` hot-upgrade FD handoff, strictly ordered FIFO
   input queue, and in-process `olo-rex-vt` `GhosttyTerminal` lossless
   `GHOSTSNP` binary snapshots.
