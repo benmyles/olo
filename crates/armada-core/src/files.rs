@@ -193,7 +193,7 @@ pub fn message_files(engine: &ArmadaEngine, agent: &crate::db::StoredAgent, name
             Ok(m) if m.is_file() => m.len(),
             _ => return refuse(format!("{}'s folder has no file `{name}` (put it there first; a link is never followed)", agent.manifest.handle)),
         };
-        out.push(olo_armada_proto::EntryFile { path: path.to_string_lossy().into_owned(), size });
+        out.push(olo_armada_proto::EntryFile { path: path.to_string_lossy().into_owned(), size, block: None });
     }
     Ok(out)
 }

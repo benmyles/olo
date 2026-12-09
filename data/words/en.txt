@@ -1273,6 +1273,8 @@ Couldn’t take the approval back: {}
 Couldn’t turn off Tailscale: {}.
 Couldn’t turn on Tailscale: {}.
 Couldn’t update
+Couldn’t upload “{}”: it can’t be read.
+Couldn’t upload “{}”: it’s no longer there.
 Couldn’t upload “{}”: {}.
 Couldn’t use sudo as {}
 Couldn’t write the shared copy: {}
@@ -3302,6 +3304,8 @@ Nothing was changed on {}.
 Nothing was cleared
 Nothing was removed from {}’s folder: another host is connected now.
 Nothing was removed: another host is connected now.
+Nothing was sent. {}
+Nothing was sent: {}
 Nothing was synced to {}.
 Nothing was written in that time.
 Nothing yet.
@@ -4362,6 +4366,7 @@ Sensors
 Sent
 Sent again
 Sent again by the server
+Sent to {} at {}, with {}.
 Sent to {} at {}.
 Sent.
 Separated by spaces

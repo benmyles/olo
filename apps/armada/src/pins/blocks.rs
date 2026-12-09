@@ -826,6 +826,7 @@ mod tests {
                                 receipt: Some(olo_armada_proto::SendReceipt::new(&owner, olo_armada_proto::DeliveryStatus::StoredInInbox, "m1")),
                                 failed: None,
                                 answer: fixture.get("answer").and_then(Value::as_str).map(|text| olo_armada_proto::PinAnswered { text: text.into(), by: owner.clone(), at: now_ms - 60_000 }),
+                                files: 0,
                             })
                             .into_iter()
                             .collect();

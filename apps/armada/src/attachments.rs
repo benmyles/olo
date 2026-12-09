@@ -253,6 +253,13 @@ pub(crate) fn attached_row<F: Fn(&ClickEvent, &mut WindowCx) + 'static>(files: &
     row.into_element()
 }
 
+/// How far putting files in an agent's folder is, in a line (the bar's, and a pin's block's
+/// as its press goes).
+pub(crate) fn progress_line(p: &crate::transfers::Progress) -> Element {
+    let said = if p.count > 1 { olo_kit::tr!("Putting {} of {} in the agent’s folder: {}…", p.index, p.count, p.name) } else { olo_kit::tr!("Putting {} in the agent’s folder…", p.name) };
+    StringView::new(said).small(true).dim(true).cut(true).height(m::LABEL_ROW).into_element()
+}
+
 impl ArmadaApp {
     /// The bar's Attach button, and its width (taken from what is beside it).
     pub(crate) fn attach_button(&mut self, of: AttachFor, cx: &mut Cx<Self>) -> Option<(Element, f32)> {
@@ -277,8 +284,7 @@ impl ArmadaApp {
     pub(crate) fn attachments_row(&mut self, of: AttachFor, width: f32, cx: &mut Cx<Self>) -> Option<Element> {
         let AttachFor::Bar(from) = of else { return None };
         if let Some(p) = self.message_upload_progress(from) {
-            let said = if p.count > 1 { olo_kit::tr!("Putting {} of {} in the agent’s folder: {}…", p.index, p.count, p.name) } else { olo_kit::tr!("Putting {} in the agent’s folder…", p.name) };
-            return Some(StringView::new(said).small(true).dim(true).cut(true).height(m::LABEL_ROW).into_element());
+            return Some(progress_line(&p));
         }
         let attached = self.message_attached(from);
         if attached.is_empty() {

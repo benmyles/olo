@@ -3826,6 +3826,12 @@ Tailscaleをオンにできませんでした：{}。
 Couldn’t update
 アップデートできませんでした
 
+Couldn’t upload “{}”: it can’t be read.
+「{}」をアップロードできませんでした：ファイルを読み取れません。
+
+Couldn’t upload “{}”: it’s no longer there.
+「{}」をアップロードできませんでした：ファイルがもうその場所にありません。
+
 Couldn’t upload “{}”: {}.
 「{}」をアップロードできませんでした：{}。
 
@@ -9913,6 +9919,12 @@ Nothing was removed from {}’s folder: another host is connected now.
 Nothing was removed: another host is connected now.
 何も削除されませんでした。現在は別のホストに接続しています。
 
+Nothing was sent. {}
+何も送信されませんでした。{}
+
+Nothing was sent: {}
+何も送信されませんでした: {}
+
 Nothing was synced to {}.
 {}には何も同期されませんでした。
 
@@ -13092,6 +13104,9 @@ Sent again
 
 Sent again by the server
 サーバーによる再送
+
+Sent to {} at {}, with {}.
+{} に送信しました（{}、{}を添付）。
 
 Sent to {} at {}.
 {} に送信しました（{}）。

@@ -3848,6 +3848,12 @@ Tailscale चालू नहीं कर सके: {}।
 Couldn’t update
 अपडेट नहीं हो सका
 
+Couldn’t upload “{}”: it can’t be read.
+“{}” अपलोड नहीं हो सका: फ़ाइल पढ़ी नहीं जा सकती।
+
+Couldn’t upload “{}”: it’s no longer there.
+“{}” अपलोड नहीं हो सका: फ़ाइल अब वहाँ नहीं है।
+
 Couldn’t upload “{}”: {}.
 “{}” अपलोड नहीं हो सका: {}।
 
@@ -9952,6 +9958,12 @@ Nothing was removed from {}’s folder: another host is connected now.
 Nothing was removed: another host is connected now.
 कुछ नहीं हटाया गया: अब कोई दूसरा होस्ट जुड़ा है।
 
+Nothing was sent. {}
+कुछ भी नहीं भेजा गया। {}
+
+Nothing was sent: {}
+कुछ भी नहीं भेजा गया: {}
+
 Nothing was synced to {}.
 {} के साथ कुछ सिंक नहीं हुआ।
 
@@ -13139,6 +13151,9 @@ Sent again
 
 Sent again by the server
 सर्वर ने फिर भेजे
+
+Sent to {} at {}, with {}.
+{} को {} पर {} के साथ भेजा गया।
 
 Sent to {} at {}.
 {} को {} पर भेजा गया।

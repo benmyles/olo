@@ -149,6 +149,13 @@ pub struct PinsPane {
     /// Why the attach blocks of the pin being drawn can't take files, where they can't (the
     /// app's, as it draws each pin; none in a pin drawn for its agent).
     attach_why: Option<String>,
+    /// What goes with a press on its way, by block: taken out of the block while it goes, as
+    /// the bar's files are, and back on it where the press doesn't go.
+    pressing: HashMap<crate::attachments::PinSlot, pin_attach::Held>,
+    /// How far putting a press's files in its owner's folder is, by block.
+    attach_progress: HashMap<crate::attachments::PinSlot, crate::transfers::Progress>,
+    /// Why a press with a block's files didn't go, said on the block till it changes.
+    attach_said: HashMap<crate::attachments::PinSlot, String>,
 }
 
 /// Stop Updating's alert, open.
@@ -350,6 +357,8 @@ pub enum PinsMsg {
         pin: String,
         sent: Result<(), Option<(String, String)>>,
         tick: Option<String>,
+        /// The attach blocks whose files went with it.
+        files: Vec<crate::attachments::PinSlot>,
     },
     /// The person's Got It to what a pin asks of them.
     GotIt(String),
@@ -542,19 +551,39 @@ impl ArmadaApp {
                         cx.invalidate();
                         return;
                     };
+                    // (What is attached to its blocks goes with it, checked again against the
+                    // pin as it is shown now: what was held for another owner goes to nobody.)
+                    let Ok(files) = self.press_files(&pin, cx) else { return };
                     self.pins_pane.sending.insert(pin.clone(), button);
-                    let (messenger, from) = (cx.messenger(), Arc::downgrade(&conn));
-                    let request = Request::PinAction { tree_id, name: pin.clone(), action, values: Value::Object(values) };
+                    let (messenger, from, told) = (cx.messenger(), Arc::downgrade(&conn), cx.messenger());
+                    let slots: Vec<crate::attachments::PinSlot> = files.iter().map(|(slot, _)| slot.clone()).collect();
+                    let request = Request::PinAction { tree_id: tree_id.clone(), name: pin.clone(), action, values: Value::Object(values), attached: None };
                     cx.work(
-                        move || match conn.call_reply(request) {
-                            Ok(reply) if reply.ok => Ok(()),
-                            Ok(reply) => Err(Some((reply.error_code.unwrap_or_default(), reply.error.unwrap_or_else(|| "daemon error".into())))),
-                            Err(trouble) => {
-                                messenger.send(Msg::CallTrouble(from, trouble));
-                                Err(None)
+                        move || {
+                            let mut request = request;
+                            // (Its files put in the owner's folder first, by block: one that can't
+                            // be sends none of the press, and nothing is left there.)
+                            let put = match pin_attach::put_press_files(&conn, &tree_id, &owner, files, &told) {
+                                Ok(put) => put,
+                                Err(why) => return Err(Some((pin_attach::FILES_NOT_PUT.to_owned(), why))),
+                            };
+                            if let Request::PinAction { attached, .. } = &mut request {
+                                attached.clone_from(&put);
+                            }
+                            match conn.call_reply(request) {
+                                Ok(reply) if reply.ok => Ok(()),
+                                Ok(reply) => {
+                                    // (Refused: its files, put for it alone, taken away again.)
+                                    pin_attach::take_press_files(&conn, &tree_id, put);
+                                    Err(Some((reply.error_code.unwrap_or_default(), reply.error.unwrap_or_else(|| "daemon error".into()))))
+                                }
+                                Err(trouble) => {
+                                    messenger.send(Msg::CallTrouble(from, trouble));
+                                    Err(None)
+                                }
                             }
                         },
-                        move |sent| Msg::Pins(PinsMsg::Sent { pin, sent, tick: None }),
+                        move |sent| Msg::Pins(PinsMsg::Sent { pin, sent, tick: None, files: slots }),
                     );
                     cx.invalidate();
                     return;
@@ -576,7 +605,8 @@ impl ArmadaApp {
                 values.insert("row".into(), Value::String(row.clone()));
                 self.pins_pane.pressed.insert(key, Pressed { label, owner: owner.clone(), stamps, told: false });
                 let (messenger, from) = (cx.messenger(), Arc::downgrade(&conn));
-                let request = Request::PinAction { tree_id, name: pin.clone(), action, values: Value::Object(values) };
+                // (A row's press carries no files: they go with the pin's own buttons.)
+                let request = Request::PinAction { tree_id, name: pin.clone(), action, values: Value::Object(values), attached: None };
                 cx.work(
                     move || match conn.call_reply(request) {
                         Ok(reply) if reply.ok => Ok(()),
@@ -611,7 +641,8 @@ impl ArmadaApp {
                 // submit.)
                 let values = serde_json::json!({ id.clone(): on });
                 let (messenger, from) = (cx.messenger(), Arc::downgrade(&conn));
-                let request = Request::PinAction { tree_id, name: pin.clone(), action, values };
+                // (Nor any file attached to the pin: those go with its own buttons.)
+                let request = Request::PinAction { tree_id, name: pin.clone(), action, values, attached: None };
                 cx.work(
                     move || match conn.call_reply(request) {
                         Ok(reply) if reply.ok => Ok(()),
@@ -621,17 +652,20 @@ impl ArmadaApp {
                             Err(None)
                         }
                     },
-                    move |sent| Msg::Pins(PinsMsg::Sent { pin, sent, tick: Some(id) }),
+                    move |sent| Msg::Pins(PinsMsg::Sent { pin, sent, tick: Some(id), files: Vec::new() }),
                 );
                 cx.invalidate();
             }
-            PinsMsg::Sent { pin, sent, tick } => {
+            PinsMsg::Sent { pin, sent, tick, files } => {
                 self.pins_pane.sending.remove(&pin);
                 // (A tick's press not given its agent, refused or lost: its mark goes, the
                 // tick as its data says; what became of it is said under the pin.)
                 if let (Some(id), Err(_)) = (&tick, &sent) {
                     self.pins_pane.ticked.remove(&(pin.clone(), id.clone()));
                 }
+                // (What went with it gone from its blocks; not sent, back on them, and why
+                // said there.)
+                let said_there = self.press_files_ended(&files, &sent, cx);
                 match sent {
                     // (A tick's press sends no field: none is emptied.)
                     Ok(()) if tick.is_some() => {}
@@ -650,7 +684,7 @@ impl ArmadaApp {
                     }
                     // (Refused: said where the person looks. One kept on the pin as not given
                     // its agent is said there, once.)
-                    Err(Some((code, why))) if code != olo_armada_proto::PIN_PRESS_NOT_SENT => self.say(why, true, cx),
+                    Err(Some((code, why))) if code != olo_armada_proto::PIN_PRESS_NOT_SENT && !said_there => self.say(why, true, cx),
                     Err(_) => {}
                 }
                 cx.invalidate();
@@ -1193,6 +1227,7 @@ impl PinsPane {
             return Some(olo_kit::widgets::inline_error(olo_kit::tr!("Not sent to {} at {}: {}", owner, at(press.at), words(&why))));
         }
         let changed = pin.updated_at.max(pin.data_updated_at);
+        let with = (press.files > 0).then(|| olo_kit::words::count(u64::from(press.files), "1 file", "{n} files"));
         // (Its agent's answer is words to the person, in the primary ink; what became of the
         // press, the receipt's or the update's, in the secondary, as the pin's foot is.)
         let said = match (&press.answer, &press.receipt) {
@@ -1206,9 +1241,15 @@ impl PinsPane {
                     Some(&(cli, running)) => crate::message_row::receipt_said(&receipt, cli, running),
                     None => crate::message_row::receipt_said_unlisted(&receipt),
                 };
-                format!("{said} · {}", at(press.at))
+                match &with {
+                    Some(with) => format!("{said} · {with} · {}", at(press.at)),
+                    None => format!("{said} · {}", at(press.at)),
+                }
             }
-            (None, _) => olo_kit::tr!("Sent to {} at {}.", owner, at(press.at)),
+            (None, _) => match &with {
+                Some(with) => olo_kit::tr!("Sent to {} at {}, with {}.", owner, at(press.at), with),
+                None => olo_kit::tr!("Sent to {} at {}.", owner, at(press.at)),
+            },
         };
         Some(StringView::new(said).small(true).dim(press.answer.is_none()).wrap(true).into_element())
     }
@@ -2329,14 +2370,15 @@ mod tests {
     }
 
     /// What [`pins_host`] says to the first press of a pin it refuses.
-    const REFUSED: &str = "b-x isn’t running: start it again, then press";
+    pub(super) const REFUSED: &str = "b-x isn’t running: start it again, then press";
 
     /// A host at `sock` that answers every request well but the first `refuse` presses on a
     /// pin ([`REFUSED`]), tells each to `asked`, and serves `items` (by item id) to a
     /// `FileAsk::Get`, telling each item asked for to `fetched` (`TREE/ITEM` where it is
-    /// asked of a project other than t).
+    /// asked of a project other than t); a file put (`FileAsk::Put`) it takes whole, its
+    /// path said as the daemon's is, telling `put HANDLE/NAME` there.
     pub(super) fn pins_host(sock: &std::path::Path, items: Vec<(String, Vec<u8>)>, refuse: usize) -> (mpsc::Receiver<Request>, mpsc::Receiver<String>) {
-        use std::io::{BufRead, Write};
+        use std::io::{BufRead, Read as _, Write};
         let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
         let (tx, asked) = mpsc::channel();
         let (got, fetched) = mpsc::channel();
@@ -2347,9 +2389,24 @@ mod tests {
                 let (tx, got, items, refuse) = (tx.clone(), got.clone(), items.clone(), refuse.clone());
                 std::thread::spawn(move || {
                     let mut out = stream.try_clone().unwrap();
-                    for line in std::io::BufReader::new(stream).lines() {
-                        let Ok(line) = line else { return };
+                    let mut reader = std::io::BufReader::new(stream);
+                    loop {
+                        let mut line = String::new();
+                        if reader.read_line(&mut line).map_or(true, |n| n == 0) {
+                            return;
+                        }
+                        let line = line.trim_end_matches(['\r', '\n']).to_owned();
                         if let Some(header) = line.strip_prefix(&format!("{FILES_HEADER} ")) {
+                            if let Ok(FileHeader { ask: FileAsk::Put { handle, name, size, .. }, .. }) = serde_json::from_str::<FileHeader>(header) {
+                                let _ = out.write_all(b"{\"ok\":true}\n");
+                                let mut bytes = vec![0u8; usize::try_from(size).unwrap_or(0)];
+                                if reader.read_exact(&mut bytes).is_err() {
+                                    return;
+                                }
+                                let _ = got.send(format!("put {handle}/{name}"));
+                                let _ = out.write_all(format!("{}\n", serde_json::json!({ "ok": true, "path": format!("/state/agents/{handle}/files/{name}") })).as_bytes());
+                                return;
+                            }
                             let Ok(FileHeader { ask: FileAsk::Get { tree_id, item_id }, .. }) = serde_json::from_str::<FileHeader>(header) else { return };
                             let _ = got.send(if tree_id == "t" { item_id.clone() } else { format!("{tree_id}/{item_id}") });
                             let answer = match items.iter().find(|(id, _)| *id == item_id) {
@@ -2535,6 +2592,7 @@ mod tests {
             receipt: None,
             failed,
             answer: answer.map(|text| olo_armada_proto::PinAnswered { text, by: "b-api".into(), at: 2_060_000 }),
+            files: 0,
         };
         let stats: Vec<Value> = ["Done", "Doing", "Blocked", "Waiting on review", "Landed today", "Failed", "Left", "Velocity"]
             .iter()
@@ -3206,6 +3264,7 @@ mod tests {
             receipt: status.map(|s| olo_armada_proto::SendReceipt::new("b-x", s, "m1")),
             failed: failed.map(str::to_owned),
             answer: answer.map(|(text, at)| olo_armada_proto::PinAnswered { text: text.into(), by: "b-x".into(), at }),
+            files: 0,
         };
         let shows = |window: &WindowHandle<ArmadaApp>, pin: PinInfo, said: String| {
             ask(window, move |app, cx| {
@@ -3224,6 +3283,10 @@ mod tests {
         use olo_armada_proto::DeliveryStatus::{QueuedForStep, StoredInInbox};
         let kept = |status| standup(vec![press(Some(status), None, None)], 1_000);
         shows(&window, kept(StoredInInbox), format!("b-x has this in its inbox: it’s given to it at its prompt. · {}", at_said(2_000_000)));
+        // (With the files the person attached: counted on its line.)
+        let with_files = |status| standup(vec![olo_armada_proto::PinPress { files: 2, ..press(Some(status), None, None) }], 1_000);
+        shows(&window, with_files(olo_armada_proto::DeliveryStatus::Delivered), format!("Sent to b-x at {}, with 2 files.", at_said(2_000_000)));
+        shows(&window, with_files(StoredInInbox), format!("b-x has this in its inbox: it’s given to it at its prompt. · 2 files · {}", at_said(2_000_000)));
         shows(&window, kept(QueuedForStep), format!("b-x is busy: it gets this once it’s free. · {}", at_said(2_000_000)));
         // (Listed, a Codex stopped and then running: its own words.)
         let listed = |live: bool| {

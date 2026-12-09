@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: Auto Approve greyed for a Pi agent, saying why](2026-12-09/191902-armada-auto-approve-greyed-for-a-pi-agent-saying.png)
 
+### Armada: a pin's press takes the files attached to it
+
+*18:56* — A pin's press takes what the person attached to its blocks to the pin's agent: put in the agent's own folder, then named to it under the press's words, by block. The pin's line counts them (left: Crash Logs pressed with three files, waiting in b-tests' inbox). A file gone by the press sends none of it and is said on its block in words, the files kept for another try (right). Files held for an owner the pin no longer has go to nobody.
+
+![Armada: a pin's press takes the files attached to it](2026-12-09/185643-armada-a-pin-s-press-takes-the-files-attached-to.png)
+
 ### Armada: a settings file it can't read, said in the menu bar's line
 
 *18:47* — In a short window (a horizontal third here) the notice that Armada can't read its settings file is in the menu bar's own line, right of its titles, taking no room from the pages: its mark, its title, where the fault is and that nothing is saved, and Start Fresh... where it fits whole. The title, clicked, shows the whole notice hung from the bar. Taller windows keep it whole under the bar (found-7).

@@ -3826,6 +3826,12 @@ Tailscale을 켤 수 없습니다: {}.
 Couldn’t update
 업데이트할 수 없음
 
+Couldn’t upload “{}”: it can’t be read.
+‘{}’을(를) 업로드할 수 없습니다: 파일을 읽을 수 없습니다.
+
+Couldn’t upload “{}”: it’s no longer there.
+‘{}’을(를) 업로드할 수 없습니다: 파일이 더 이상 그 자리에 없습니다.
+
 Couldn’t upload “{}”: {}.
 ‘{}’을(를) 업로드할 수 없습니다: {}.
 
@@ -9913,6 +9919,12 @@ Nothing was removed from {}’s folder: another host is connected now.
 Nothing was removed: another host is connected now.
 아무것도 제거하지 않았습니다. 지금은 다른 호스트에 연결되어 있습니다.
 
+Nothing was sent. {}
+아무것도 보내지 않았습니다. {}
+
+Nothing was sent: {}
+아무것도 보내지 않았습니다: {}
+
 Nothing was synced to {}.
 {}에 동기화된 것이 없습니다.
 
@@ -13092,6 +13104,9 @@ Sent again
 
 Sent again by the server
 서버에서 재전송함
+
+Sent to {} at {}, with {}.
+{}에게 보냄({}, {} 첨부).
 
 Sent to {} at {}.
 {}에게 보냄({}).

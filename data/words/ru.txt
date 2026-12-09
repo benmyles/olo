@@ -3892,6 +3892,12 @@ Couldn’t turn on Tailscale: {}.
 Couldn’t update
 Не удалось обновить
 
+Couldn’t upload “{}”: it can’t be read.
+Не удалось отправить «{}»: файл нельзя прочитать.
+
+Couldn’t upload “{}”: it’s no longer there.
+Не удалось отправить «{}»: файла больше нет на месте.
+
 Couldn’t upload “{}”: {}.
 Не удалось отправить «{}»: {}.
 
@@ -10030,6 +10036,12 @@ Nothing was removed from {}’s folder: another host is connected now.
 Nothing was removed: another host is connected now.
 Ничего не удалено: сейчас подключён другой хост.
 
+Nothing was sent. {}
+Ничего не отправлено. {}
+
+Nothing was sent: {}
+Ничего не отправлено: {}
+
 Nothing was synced to {}.
 С {} ничего не синхронизировано.
 
@@ -13233,6 +13245,9 @@ Sent again
 
 Sent again by the server
 Сервер передал повторно
+
+Sent to {} at {}, with {}.
+Отправлено {} в {} ({}).
 
 Sent to {} at {}.
 Отправлено {} в {}.

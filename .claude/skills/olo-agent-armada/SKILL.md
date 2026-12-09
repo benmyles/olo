@@ -569,6 +569,16 @@ oa pin list <TREE_ID>                         # each pin's presses, their ids, a
 ```
 Set the pin again instead and the line says you updated it; say nothing and it says when it was sent.
 
+**Files from the person.** An `attach` block asks them for files (a screenshot, a log): Attach…,
+a drop on it, or Paste. Nothing leaves their app until they press one of the pin's own buttons
+(never a grid row's); then each file is put in your own folder, and the press you are given
+names it under its words, in the daemon's own line: by its path and size, and by its block's
+id where the pin has more than one (`by the pin’s attach block each was attached to: “shot”,
+'/…/files/shot.png' (412 KB); “logs”, …`). Read it there; copy it to change it. Where a file
+can't go (gone, or a block your view no longer has) none of the press is sent, and their app
+says why on the block. `oa pin list` says how many came with each press. A host older than
+this takes none: the block says so, and Attach… is off. A program's pin takes none either.
+
 **Asking the person to look.** For what can't wait for them to come by (a decision that blocks
 you, a release waiting for their Go), a pin asks for them: an alert in its box with your words and
 Got It, the tab counted in amber, an item of Activity's Wants You, and one desktop note.
@@ -685,6 +695,7 @@ oa pin source <TREE_ID> ci --pause | --resume | --off
 | `tick` | `id`, `label`, `value` (true or false), `action`, `detail` (under its words): a check box that is a press of its own, its `action` with `{"ID": true}` (or false) alone, none of the pin's fields; it shows the person's tick, off, until you set the pin again. Set its item either way. An app older than it shows a note in its place |
 | `select` | `id`, `label`, `options`, `value` |
 | `button` | `label`, `action`, `default` (true for the one Return presses; never in a grid's row, where Return would answer one row for the person: there it is ignored). Held to the width it has: a label longer than that is cut, said whole in its tip |
+| `attach` | `id` (a key, as a picture's; "attach" without one; each its own), `label`, `most` (the files it takes: 1 without it, 20 at most), `"kind": "pictures"` (the person's file panel shows pictures first): asks the person for files, which go to you with their next press of one of the pin's buttons (Files from the person, below). Never in a grid's row. In `oa pin look` it shows as they see it before attaching: Attach… and its line naming who gets them ("For b-api, sent with this pin’s next press") |
 
 The view's top block may say `"collapsed": true`: the pin starts folded to its title.
 

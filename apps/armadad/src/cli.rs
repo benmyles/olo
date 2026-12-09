@@ -277,8 +277,12 @@ AGENT PINS (small windows of an agent's own making, pinned in the app; the skill
                                                  say Got It, or you say off
   oa pin answer TREE NAME TEXT [--press ID]      Answer a press on your pin, shown under its buttons
                                                  (the latest press, or ID's: oa pin list says them)
-  oa pin press TREE NAME ACTION [--fields JSON]  Press a pin's button, as the person does in the app:
-                                                 a person's alone (an agent is refused)
+  oa pin press TREE NAME ACTION [--fields JSON] [--attach [BLOCK=]PATH]…
+                                                 Press a pin's button, as the person does in the app:
+                                                 a person's alone (an agent is refused). --attach:
+                                                 a file for its attach block BLOCK (left out where it
+                                                 has one; a path with an = in it: ./NAME), put in the
+                                                 owner's own folder and named to it with the press
   oa pin list TREE | oa pin rm TREE NAME
   oa pin source TREE NAME --every SECONDS [--cwd DIR] [--merge] [--always] -- COMMAND…
                                                  Your pin updates itself: COMMAND, run as you every
@@ -483,7 +487,8 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     }
     // (A person's message's files, put in the agent's own folder first, as the app puts
     // them: the message names them as the host answered. An agent's are named as given,
-    // and the daemon refuses them in its words.)
+    // and the daemon refuses them in its words. A press's files, the same, put for the
+    // pin's owner by the block each is for: `pin_cmd::put_for_press`.)
     let (req, put) = match req {
         Request::Send { selector, text, envelope, pin, place, about, files } if !files.is_empty() => {
             let as_agent = std::env::var(ENV_AGENT).is_ok_and(|a| !a.is_empty());
@@ -502,6 +507,16 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
             let put = if as_agent { Vec::new() } else { names.clone() };
             ((Request::Send { selector, text, envelope, pin, place, about, files: names }), put)
         }
+        Request::PinAction { tree_id, name, action, values, attached: Some(asked) } => match crate::pin_cmd::put_for_press(&sock, caller.user.as_ref(), &tree_id, &name, asked) {
+            Ok(put) => {
+                let names = put.files.values().flatten().cloned().collect();
+                (Request::PinAction { tree_id, name, action, values, attached: Some(put) }, names)
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                return 1;
+            }
+        },
         req => (req, Vec::new()),
     };
     // (Only these agents' events: sorted here too, for a daemon from before `--handle`.)
@@ -731,27 +746,30 @@ fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 
     0
 }
 
-/// A request sent, a message whose files were `put` in its agent's own folder first: those
-/// taken away again where it is refused, and kept where no answer came, said so (the message
-/// may have been taken all the same, and them with it: taken away, its agent was told of
-/// files that weren't there).
+/// A request sent, a message (or a pin's press) whose files were `put` in its agent's own
+/// folder first: those taken away again where it is refused, and kept where no answer came,
+/// said so (it may have been taken all the same, and them with it: taken away, its agent
+/// was told of files that weren't there).
 fn send_with_files(sock: &Path, env: &RpcEnvelope, put: Vec<String>) -> Result<olo_armada_proto::RpcReply, String> {
     let reply = unix_rpc(sock, env);
-    let Request::Send { selector, .. } = &env.request else { return reply };
+    let (tree, handle, what, shows) = match &env.request {
+        Request::Send { selector, .. } => {
+            let handle = selector.handles.first().cloned().unwrap_or_default();
+            (selector.tree_id.clone(), handle.clone(), "message", format!("`oa inbox {} {handle}`", selector.tree_id))
+        }
+        Request::PinAction { tree_id, attached: Some(attached), .. } => (tree_id.clone(), attached.owner.clone(), "press", format!("`oa pin list {tree_id}`")),
+        _ => return reply,
+    };
     if put.is_empty() {
         return reply;
     }
-    let (tree, handle) = (selector.tree_id.clone(), selector.handles.first().cloned().unwrap_or_default());
     match reply {
         Ok(r) if !r.ok => {
             let take = RpcEnvelope { id: 2, caller: env.caller.clone(), request: Request::PastedRemove { tree_id: tree, handle, names: put, all: false } };
             let _ = unix_rpc(sock, &take);
             Ok(r)
         }
-        Err(e) => Err(format!(
-            "{e}\nthe message may or may not have been taken: its files are in {handle}'s folder ({}); `oa inbox {tree} {handle}` shows whether it was",
-            put.join(", ")
-        )),
+        Err(e) => Err(format!("{e}\nthe {what} may or may not have been taken: its files are in {handle}'s folder ({}); {shows} shows whether it was", put.join(", "))),
         ok => ok,
     }
 }
@@ -1772,8 +1790,11 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                 Some("press") => Ok(Request::PinAction {
                     tree_id: tree_id()?,
                     name: name()?,
-                    action: a(4).ok_or("missing ACTION (what the button says it does)")?.to_owned(),
+                    action: a(4).filter(|a| !a.starts_with("--")).ok_or("missing ACTION (what the button says it does)")?.to_owned(),
                     values: json("fields", flag_val(args, "--fields"))?.unwrap_or_default(),
+                    // (Local paths by block, "" where none is named: put in the owner's folder
+                    // and named by what the host answers, before it is sent.)
+                    attached: crate::pin_cmd::press_attached(args)?,
                 }),
                 Some("answer") => Ok(Request::PinAnswer {
                     tree_id: tree_id()?,
@@ -2796,9 +2817,10 @@ mod tests {
         }
     }
 
-    /// `oa send … --attach`: the files put for a message are taken away again where the
-    /// daemon refuses it, and kept where no answer came (it may have been taken: taken away,
-    /// its agent was told of files that weren't there), and that is said.
+    /// `oa send … --attach` and `oa pin press … --attach`: the files put for a message or a
+    /// press are taken away again where the daemon refuses it, and kept where no answer came
+    /// (it may have been taken: taken away, its agent was told of files that weren't there),
+    /// and that is said.
     #[test]
     fn a_messages_files_are_taken_away_only_where_it_is_refused() {
         use std::io::{BufRead as _, Write as _};
@@ -2852,6 +2874,25 @@ mod tests {
             [Request::Send { .. }, Request::PastedRemove { tree_id, handle, names, all: false }] => assert_eq!((tree_id.as_str(), handle.as_str(), names.as_slice()), ("site", "b-1", &["plan.txt".to_owned()][..])),
             other => panic!("{other:?}"),
         }
+
+        // (A pin's press with files, `oa pin press --attach`: taken away from its owner's
+        // folder where it is refused, as a message's are; and where no answer came, said.)
+        let attached = olo_armada_proto::PinAttached { owner: "b-2".into(), files: [("shot".to_owned(), vec!["shot.png".to_owned()])].into() };
+        let press = RpcEnvelope {
+            id: 1,
+            caller: CallerContext::default(),
+            request: Request::PinAction { tree_id: "site".into(), name: "bug".into(), action: "send".into(), values: serde_json::Value::Null, attached: Some(attached) },
+        };
+        let asked = serve(vec![Some(r#"{"id":1,"ok":false,"error":"no","error_code":"pin_owner_changed"}"#), Some(r#"{"id":2,"ok":true}"#)]);
+        assert!(!send_with_files(&sock, &press, vec!["shot.png".into()]).unwrap().ok);
+        match asked.join().unwrap().as_slice() {
+            [Request::PinAction { .. }, Request::PastedRemove { tree_id, handle, names, all: false }] => assert_eq!((tree_id.as_str(), handle.as_str(), names.as_slice()), ("site", "b-2", &["shot.png".to_owned()][..])),
+            other => panic!("{other:?}"),
+        }
+        let asked = serve(vec![None]);
+        let said = send_with_files(&sock, &press, vec!["shot.png".into()]).expect_err("no answer, taken for one");
+        assert!(said.contains("the press may or may not have been taken") && said.contains("b-2's folder (shot.png)") && said.contains("`oa pin list site`"), "{said}");
+        assert_eq!(asked.join().unwrap().len(), 1);
     }
 
     /// `oa activity TREE --kind` with no kind is refused: it listed every kind, as if no

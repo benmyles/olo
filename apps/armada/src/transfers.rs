@@ -299,7 +299,14 @@ fn put_each(conn: &ArmadaConn, target: &Target, sources: Vec<Source>, stop: &Ato
                 let file = match std::os::unix::fs::OpenOptionsExt::custom_flags(std::fs::OpenOptions::new().read(true), libc::O_NONBLOCK).open(&path) {
                     Ok(file) => file,
                     Err(e) => {
-                        out.failed = Some(olo_kit::tr!("Couldn’t upload “{}”: {}.", name, e));
+                        // (In words, never the system's: a file attached to a pin and gone
+                        // at its press was "No such file or directory (os error 2)" on its
+                        // block, 2026-12-09.)
+                        out.failed = Some(match e.kind() {
+                            std::io::ErrorKind::NotFound => olo_kit::tr!("Couldn’t upload “{}”: it’s no longer there.", name),
+                            std::io::ErrorKind::PermissionDenied => olo_kit::tr!("Couldn’t upload “{}”: it can’t be read.", name),
+                            _ => olo_kit::tr!("Couldn’t upload “{}”: {}.", name, e),
+                        });
                         return out;
                     }
                 };

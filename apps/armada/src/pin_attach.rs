@@ -22,7 +22,16 @@
 //! record is gone, a program's pin), Attach… is off and one line says why; a drop or a
 //! paste on it says so too. In the picture drawn for the pin's agent it is as set: never
 //! what a person attached, nor why it is off here.
+//!
+//! A press of the pin's own buttons (never a grid row's) takes them: checked again against
+//! the pin as it is shown then, taken out of their blocks while it goes, put in the owner's
+//! own folder as the bar's are (`transfers::put_for_message`, all or none), and named to
+//! the daemon by block (`Request::PinAction`'s `attached`), which checks them again and
+//! names them to the owner under the press's words. One that can't be put (gone, or not
+//! readable now) sends none of the press; a press refused takes away what was put for it:
+//! either way the files are back on their blocks, and why is said there.
 
+use olo_armada_proto::PinAttached;
 use olo_armada_proto::pin_view::{AttachBlock, attach_blocks};
 use olo_kit::ExternalPaths;
 use olo_kit::file_panel::{FilePanel, Filter, PanelResult};
@@ -30,6 +39,10 @@ use olo_kit::file_panel::{FilePanel, Filter, PanelResult};
 use super::*;
 use crate::attachments::{AttachFor, AttachMsg, Attached, Attachments, PinSlot, Unsized, attach_button_of, attached_row};
 use crate::transfers::Clipboard;
+
+/// The code of a press none of which went because its files couldn't all be put in its
+/// owner's folder: the app's own, never a daemon's.
+pub(super) const FILES_NOT_PUT: &str = "files_not_put";
 
 /// What a person attached to one attach block, held for its pin and the owner it had.
 pub(crate) struct Held {
@@ -58,13 +71,17 @@ impl PinsPane {
         let data = self.binding(pin);
         let slot = PinSlot { host: self.host.clone(), tree: self.tree.clone().unwrap_or_default(), pin: pin.name.clone(), block: attach.id.clone() };
         let files: Vec<Attached> = self.attached.get(&slot).filter(|held| held.owner == pin.owner).map(|held| held.files.files().to_vec()).unwrap_or_default();
-        // (Drawn for its agent: as set, never why it is off here; but a program's, which no
-        // press gives files, said as one.)
+        // (Drawn for its agent: as set, never why it is off here, nor what a press of the
+        // person's is doing with it; but a program's, which no press gives files, said as one.)
+        let person = self.decided.is_none();
         let why = match self.decided {
             None => self.attach_why.clone(),
             Some(_) => self.owners.get(&pin.owner).filter(|(cli, _)| *cli == CliKind::Command).map(|_| olo_kit::tr!("{} is a program: a press gives it words alone, never files.", pin.owner)),
         };
-        let full = files.len() >= attach.most;
+        let going = person.then(|| self.attach_progress.get(&slot).cloned()).flatten();
+        let said = person.then(|| self.attach_said.get(&slot).cloned()).flatten();
+        let sending = person && self.sending.contains_key(&pin.name);
+        let full = files.len() + self.pressing.get(&slot).map_or(0, |held| held.files.files().len()) >= attach.most;
         let of = AttachFor::Pin(slot);
 
         let mut col = div().flex().flex_col().gap(px(LABEL_OVER)).w_full();
@@ -83,7 +100,7 @@ impl PinsPane {
         };
         let (button, button_w) = attach_button_of(
             Some(format!("pin {} attach {}", pin.name, attach.id)),
-            why.is_none() && !full && self.conn.is_some(),
+            why.is_none() && !full && !sending && self.conn.is_some(),
             tip,
             cx.msg(H::pin_msg(PinsMsg::Attach(AttachMsg::Choose(of.clone())))),
         );
@@ -96,9 +113,16 @@ impl PinsPane {
             div().flex().flex_col().gap(px(m::TIGHT)).w_full().child(div().flex().flex_row().child(button)).child(StringView::new(line).small(true).dim(true).lines(2))
         };
         let mut under = div().flex().flex_col().gap(px(m::TIGHT)).w_full().child(control);
+        // (Its files as its press puts them in the owner's folder, as the bar's say it.)
+        if let Some(p) = &going {
+            under = under.child(crate::attachments::progress_line(p));
+        }
         if !files.is_empty() {
             let ids = format!("pin {} attach {} file", pin.name, attach.id);
             under = under.child(attached_row(&files, width, &ids, |i| cx.msg(H::pin_msg(PinsMsg::Attach(AttachMsg::Remove(of.clone(), i))))));
+        }
+        if let Some(said) = said {
+            under = under.child(olo_kit::widgets::inline_error(said));
         }
         // (A drop counts here alone: nothing else in the tab takes one.)
         let (dropped, keyed) = (of.clone(), of);
@@ -202,7 +226,14 @@ impl ArmadaApp {
                 }
                 cx.invalidate();
             }
+            AttachMsg::Progress(AttachFor::Pin(slot), p) => {
+                if self.pins_pane.pressing.contains_key(&slot) {
+                    self.pins_pane.attach_progress.insert(slot, p);
+                    cx.invalidate();
+                }
+            }
             AttachMsg::Remove(AttachFor::Pin(slot), i) => {
+                self.pins_pane.attach_said.remove(&slot);
                 if let Some(held) = self.pins_pane.attached.get_mut(&slot) {
                     held.files.remove(i);
                     if held.files.is_empty() {
@@ -232,8 +263,11 @@ impl ArmadaApp {
             return;
         }
         let (files, unread): (Vec<Attached>, Vec<Attached>) = files.into_iter().partition(|file| file.size.is_ok());
+        self.pins_pane.attach_said.remove(&slot);
+        // (Those on their way with a press count: back on the block, they are its again.)
+        let going = self.pins_pane.pressing.get(&slot).map_or(0, |held| held.files.files().len());
         let held = self.pins_pane.attached.entry(slot.clone()).or_insert_with(|| Held { owner: now, title, files: Attachments::default() });
-        let left = held.files.add(files, attach.most);
+        let left = held.files.add(files, attach.most.saturating_sub(going));
         if held.files.is_empty() {
             self.pins_pane.attached.remove(&slot);
         }
@@ -277,10 +311,123 @@ impl ArmadaApp {
         if self.pins_pane.attach_keyboard.as_ref().is_some_and(|slot| self.attach_shown(slot).is_none()) {
             self.pins_pane.attach_keyboard = None;
         }
+        let gone: Vec<PinSlot> = self.pins_pane.attach_said.keys().filter(|slot| (slot.host == host && slot.tree == tree) && self.attach_shown(slot).is_none()).cloned().collect();
+        for slot in gone {
+            self.pins_pane.attach_said.remove(&slot);
+        }
         for said in emptied {
             self.say(said, true, cx);
         }
     }
+
+    /// What is attached to pin `pin`'s blocks, to go with a press of it, by block: checked
+    /// again against the pin as it is shown now ([`Self::attached_kept`]: what was held for
+    /// another owner, or a block it no longer has, emptied, said and sent to nobody), and
+    /// taken out of the blocks while it goes (`PinsPane::pressing`). Err where the pin can't
+    /// take them now (a host older, its owner a program or gone): said on each block, and
+    /// nothing of the press sent.
+    pub(super) fn press_files(&mut self, pin: &str, cx: &mut Cx<Self>) -> Result<Vec<(PinSlot, Vec<Attached>)>, ()> {
+        self.attached_kept(cx);
+        let (host, tree) = (self.host_key(), self.active_tree.clone().unwrap_or_default());
+        let mut slots: Vec<PinSlot> = self.pins_pane.attached.keys().filter(|s| s.host == host && s.tree == tree && s.pin == pin).cloned().collect();
+        if slots.is_empty() {
+            return Ok(Vec::new());
+        }
+        let why = self.pins.iter().find(|p| p.name == pin).and_then(|p| self.attach_why(p));
+        if let Some(why) = why {
+            for slot in slots {
+                self.pins_pane.attach_said.insert(slot, why.clone());
+            }
+            cx.invalidate();
+            return Err(());
+        }
+        // (In the order its view has them.)
+        let order: Vec<String> = self.pins.iter().find(|p| p.name == pin).map(|p| attach_blocks(&p.view).into_iter().map(|a| a.id).collect()).unwrap_or_default();
+        slots.sort_by_key(|slot| order.iter().position(|id| *id == slot.block));
+        let mut out = Vec::new();
+        for slot in slots {
+            let Some(held) = self.pins_pane.attached.remove(&slot) else { continue };
+            let files = held.files.files().to_vec();
+            self.pins_pane.attach_said.remove(&slot);
+            if let Some(first) = files.first() {
+                let progress = crate::transfers::Progress { name: first.name.clone(), index: 1, count: files.len(), done: 0, total: 0 };
+                self.pins_pane.attach_progress.insert(slot.clone(), progress);
+            }
+            self.pins_pane.pressing.insert(slot.clone(), held);
+            out.push((slot, files));
+        }
+        cx.invalidate();
+        Ok(out)
+    }
+
+    /// A press's end, for the blocks whose files went with it (`slots`): sent, they are gone
+    /// from them; not sent, they are back on them, before what was attached since, and why is
+    /// said there (where the daemon kept the press as not given its agent, the pin's own
+    /// line says it). Whether it was said there.
+    pub(super) fn press_files_ended(&mut self, slots: &[PinSlot], sent: &Result<(), Option<(String, String)>>, cx: &mut Cx<Self>) -> bool {
+        let mut said_there = false;
+        for slot in slots {
+            self.pins_pane.attach_progress.remove(slot);
+            let Some(pressed) = self.pins_pane.pressing.remove(slot) else { continue };
+            if sent.is_ok() {
+                continue;
+            }
+            match self.pins_pane.attached.get_mut(slot) {
+                Some(since) => since.files.give_back(pressed.files),
+                None => {
+                    self.pins_pane.attached.insert(slot.clone(), pressed);
+                }
+            }
+            if let Err(Some((code, why))) = sent
+                && code != olo_armada_proto::PIN_PRESS_NOT_SENT
+            {
+                // (The app's own sentence, why a file wasn't put, whole after it; a host's
+                // refusal, its words, after a colon.)
+                let said = if code == FILES_NOT_PUT { olo_kit::tr!("Nothing was sent. {}", why) } else { olo_kit::tr!("Nothing was sent: {}", why.trim_end_matches('.')) };
+                self.pins_pane.attach_said.insert(slot.clone(), said);
+                said_there = true;
+            }
+        }
+        if !slots.is_empty() {
+            // (Back on a pin that is another's now, or gone: emptied, said, sent to nobody.)
+            self.attached_kept(cx);
+            cx.invalidate();
+        }
+        said_there
+    }
+}
+
+/// A press's files (`files`, by block) put in `owner`'s own folder as a message's are, each
+/// block's progress told to its block: what the press names them by (none where nothing is
+/// attached). One that can't be put: those put before it taken away again, and why, in
+/// words.
+pub(super) fn put_press_files(conn: &Arc<crate::transport::ArmadaConn>, tree_id: &str, owner: &str, files: Vec<(PinSlot, Vec<Attached>)>, told: &olo_kit::Messenger<Msg>) -> Result<Option<PinAttached>, String> {
+    if files.is_empty() {
+        return Ok(None);
+    }
+    let mut put = PinAttached { owner: owner.to_owned(), files: std::collections::BTreeMap::new() };
+    for (slot, attached) in files {
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let of = AttachFor::Pin(slot.clone());
+        let up = crate::transfers::put_for_message(conn, tree_id, owner, attached, &stop, &|p| {
+            told.send(Msg::Attach(AttachMsg::Progress(of.clone(), p)));
+        });
+        if let Some(why) = up.failed {
+            take_press_files(conn, tree_id, Some(put));
+            return Err(why);
+        }
+        let names = up.paths.iter().filter_map(|p| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned())).collect();
+        put.files.insert(slot.block, names);
+    }
+    Ok(Some(put))
+}
+
+/// What was put for a press that didn't go, taken away again from its owner's folder (as
+/// far as the host answers within `TAKE_AWAY_WITHIN`).
+pub(super) fn take_press_files(conn: &Arc<crate::transport::ArmadaConn>, tree_id: &str, put: Option<PinAttached>) {
+    let Some(put) = put else { return };
+    let names: Vec<String> = put.files.into_values().flatten().collect();
+    let _ = crate::transfers::take_away(conn, tree_id, &put.owner, names, crate::transfers::TAKE_AWAY_WITHIN);
 }
 
 #[cfg(test)]
@@ -290,7 +437,9 @@ mod tests {
     use olo_armada_proto::{AgentView, DaemonStatus};
     use olo_kit::WindowHandle;
 
-    use super::super::tests::{ask, conn_to, named, on_pins, pin, pins_host, until_nodes};
+    use std::sync::mpsc;
+
+    use super::super::tests::{REFUSED as REFUSED_WORDS, ask, conn_to, named, on_pins, pin, pins_host, until_nodes};
     use super::*;
 
     /// Pin "deploy" ("Deploy"), `owner`'s, set at `stamp`: a block asking for `most`
@@ -425,6 +574,86 @@ mod tests {
 
         let host_asked: Vec<Request> = asked.try_iter().collect();
         assert!(host_asked.is_empty(), "nothing goes to the host before a press: {host_asked:?}");
+        window.close();
+    }
+
+    /// Deploy pressed, as its button does.
+    fn press(window: &WindowHandle<ArmadaApp>) {
+        ask(window, |app, cx| app.message(Msg::Pins(PinsMsg::Press { pin: "deploy".into(), action: "deploy".into(), row: None, label: "Deploy".into(), button: "deploy".into() }), cx));
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !ask(window, |app, _| app.pins_pane.sending.is_empty()) {
+            assert!(std::time::Instant::now() < until, "the press never ended");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    /// A press of a pin takes what is attached to its blocks to the owner the person chose:
+    /// put in its folder first, and named by block in the press; gone from the block once
+    /// sent. A file gone at the press sends none of it, puts nothing, and is said on its
+    /// block, the files kept; a press refused takes away what was put for it, the files back,
+    /// why said there. And the owner is checked again as it is pressed: files held for b-x,
+    /// the pin b-2's as it is shown then, go to nobody. (Faults: a press sent without its
+    /// files, or with them to an owner the person didn't choose; files left in an owner's
+    /// folder, named to nobody, by a press that didn't go; the person's files lost with it.)
+    #[test]
+    fn a_press_takes_what_is_attached_to_its_owner_and_nothing_else() {
+        let dir = crate::test_dir::TestDir::new("pin-attach-press");
+        let sock = dir.join("host.sock");
+        let (asked, put) = pins_host(&sock, Vec::new(), 1);
+        let conn = conn_to(&sock);
+        let paths = files_in(&dir, &[("shot.png", 3), ("gone.png", 2)]);
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 760.0), move |cx| on_attach_pins(vec![asking("b-x", 2, 1)], conn.clone(), cx));
+        until_nodes(&window, "Deploy's Attach…", |nodes| named(nodes, "Button", "Attach…").first().is_some_and(|b| b.enabled));
+        let chosen = paths.clone();
+        ask(&window, move |app, cx| app.attach_message(AttachMsg::Chosen(shot(), "b-x".into(), chosen), cx));
+        let held = |window: &WindowHandle<ArmadaApp>| ask(window, |app, _| app.pins_pane.attached.values().flat_map(|h| h.files.files().iter().map(|f| f.name.clone())).collect::<Vec<_>>());
+        assert_eq!(held(&window), ["shot.png", "gone.png"]);
+        let presses = |asked: &mpsc::Receiver<Request>| asked.try_iter().filter(|r| matches!(r, Request::PinAction { .. } | Request::PastedRemove { .. })).collect::<Vec<_>>();
+
+        // (A file gone at the press: nothing put, nothing pressed; said on its block, both kept.)
+        std::fs::remove_file(&paths[1]).unwrap();
+        press(&window);
+        let nodes = until_nodes(&window, "said on the block", |nodes| says(nodes, "Nothing was sent. Couldn’t upload “gone.png”: it’s no longer there."));
+        assert!(!named(&nodes, "Button", "Remove shot.png").is_empty(), "its files kept on the block");
+        assert_eq!(held(&window), ["shot.png", "gone.png"]);
+        assert!(presses(&asked).is_empty() && put.try_iter().next().is_none(), "something went");
+
+        // (Refused by the host: what was put taken away again, the file back, why said there.)
+        ask(&window, |app, cx| app.attach_message(AttachMsg::Remove(shot(), 1), cx));
+        press(&window);
+        until_nodes(&window, "the refusal said on the block", |nodes| says(nodes, &format!("Nothing was sent: {}", REFUSED_WORDS)));
+        assert_eq!(put.try_iter().collect::<Vec<_>>(), ["put b-x/shot.png"]);
+        match presses(&asked).as_slice() {
+            [Request::PinAction { attached: Some(attached), .. }, Request::PastedRemove { handle, names, .. }] => {
+                assert_eq!((attached.owner.as_str(), attached.files.get("shot").map(Vec::as_slice)), ("b-x", Some(&["shot.png".to_owned()][..])));
+                assert_eq!((handle.as_str(), names.as_slice()), ("b-x", &["shot.png".to_owned()][..]), "what was put, taken away");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(held(&window), ["shot.png"], "back on its block");
+
+        // (Pressed again, taken: sent with its file, the block emptied.)
+        press(&window);
+        assert_eq!(put.try_iter().collect::<Vec<_>>(), ["put b-x/shot.png"]);
+        match presses(&asked).as_slice() {
+            [Request::PinAction { attached: Some(attached), .. }] => assert_eq!(attached.files.get("shot").map(Vec::len), Some(1)),
+            other => panic!("{other:?}"),
+        }
+        assert!(held(&window).is_empty(), "sent, still on the block");
+        until_nodes(&window, "nothing said on the block", |nodes| !nodes.iter().any(|n| n.name.as_deref().is_some_and(|s| s.starts_with("Nothing was sent"))));
+
+        // (Held for b-x; the pin shown as b-2's when pressed, no push between: nothing put,
+        // the press sent alone, what was held said and emptied.)
+        let again = vec![paths[0].clone()];
+        ask(&window, move |app, cx| app.attach_message(AttachMsg::Chosen(shot(), "b-x".into(), again), cx));
+        ask(&window, |app, _| app.pins = vec![asking("b-2", 2, 1)]);
+        press(&window);
+        assert_eq!(said(&window).as_deref(), Some("What you attached to “Deploy” was taken off and sent to nobody: it is b-2’s now."));
+        assert!(put.try_iter().next().is_none(), "put for a press of b-2's pin");
+        match presses(&asked).as_slice() {
+            [Request::PinAction { attached: None, .. }] => {}
+            other => panic!("{other:?}"),
+        }
         window.close();
     }
 

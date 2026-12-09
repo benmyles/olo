@@ -3826,6 +3826,12 @@ Couldn’t turn on Tailscale: {}.
 Couldn’t update
 無法更新
 
+Couldn’t upload “{}”: it can’t be read.
+無法上傳「{}」：無法讀取該檔案。
+
+Couldn’t upload “{}”: it’s no longer there.
+無法上傳「{}」：檔案已不在原處。
+
 Couldn’t upload “{}”: {}.
 無法上傳「{}」：{}。
 
@@ -9913,6 +9919,12 @@ Nothing was removed from {}’s folder: another host is connected now.
 Nothing was removed: another host is connected now.
 沒有移除任何內容：現在連線的是另一台主機。
 
+Nothing was sent. {}
+未傳送任何內容。{}
+
+Nothing was sent: {}
+未傳送任何內容：{}
+
 Nothing was synced to {}.
 沒有任何內容同步到 {}。
 
@@ -13092,6 +13104,9 @@ Sent again
 
 Sent again by the server
 伺服器重傳
+
+Sent to {} at {}, with {}.
+已傳送給 {}（{}），附 {}。
 
 Sent to {} at {}.
 已傳送給 {}（{}）。

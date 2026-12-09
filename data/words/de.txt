@@ -3848,6 +3848,12 @@ Tailscale konnte nicht eingeschaltet werden: {}.
 Couldn’t update
 Aktualisierung fehlgeschlagen
 
+Couldn’t upload “{}”: it can’t be read.
+„{}“ konnte nicht hochgeladen werden: die Datei kann nicht gelesen werden.
+
+Couldn’t upload “{}”: it’s no longer there.
+„{}“ konnte nicht hochgeladen werden: die Datei ist nicht mehr vorhanden.
+
 Couldn’t upload “{}”: {}.
 „{}“ konnte nicht hochgeladen werden: {}.
 
@@ -9952,6 +9958,12 @@ Aus dem Ordner von {} wurde nichts entfernt: Jetzt ist ein anderer Host verbunde
 Nothing was removed: another host is connected now.
 Nichts wurde entfernt: Jetzt ist ein anderer Host verbunden.
 
+Nothing was sent. {}
+Nichts wurde gesendet. {}
+
+Nothing was sent: {}
+Nichts wurde gesendet: {}
+
 Nothing was synced to {}.
 Nichts wurde mit {} synchronisiert.
 
@@ -13139,6 +13151,9 @@ Erneut gesendet
 
 Sent again by the server
 Vom Server erneut gesendet
+
+Sent to {} at {}, with {}.
+An {} gesendet um {}, mit {}.
 
 Sent to {} at {}.
 An {} gesendet um {}.

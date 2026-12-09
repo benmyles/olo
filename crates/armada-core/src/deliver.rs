@@ -325,14 +325,28 @@ pub fn entry_text(item: &InboxItem) -> String {
 /// The line under a message's words naming the files a person sent with it, where it has
 /// any: the daemon's own ([`olo_armada_proto::OPENS_ARMADA`]), so no words of the message
 /// can stand for it. Each by its path in the agent's own folder (quoted where a shell
-/// would need it) and its size. A pin's `attach` block names its files with this too.
+/// would need it) and its size. A press of a pin names its files with this too: where the
+/// pin has more than one `attach` block, each block's by its id, as its view names it
+/// (an id is a key: nothing in it reads as words).
 pub fn files_line(files: &[olo_armada_proto::EntryFile]) -> String {
     if files.is_empty() {
         return String::new();
     }
-    let each: Vec<String> = files.iter().map(|f| format!("{} ({})", olo_armada_proto::files::sh_quote(&f.path), olo_armada_proto::files::size_said(f.size))).collect();
+    let each = |f: &olo_armada_proto::EntryFile| format!("{} ({})", olo_armada_proto::files::sh_quote(&f.path), olo_armada_proto::files::size_said(f.size));
     let what = if files.len() == 1 { "a file" } else { "files" };
-    format!("\n{}: {what} sent with this, in your own folder (read it there; copy it to change it): {}]", olo_armada_proto::OPENS_ARMADA, each.join(", "))
+    let mut blocks: Vec<&str> = Vec::new();
+    for block in files.iter().filter_map(|f| f.block.as_deref()) {
+        if !blocks.contains(&block) {
+            blocks.push(block);
+        }
+    }
+    let said = if blocks.is_empty() {
+        files.iter().map(each).collect::<Vec<_>>().join(", ")
+    } else {
+        let of = |block: &str| files.iter().filter(|f| f.block.as_deref() == Some(block)).map(each).collect::<Vec<_>>().join(", ");
+        format!("by the pin’s attach block each was attached to: {}", blocks.iter().map(|b| format!("“{b}”, {}", of(b))).collect::<Vec<_>>().join("; "))
+    };
+    format!("\n{}: {what} sent with this, in your own folder (read it there; copy it to change it): {said}]", olo_armada_proto::OPENS_ARMADA)
 }
 
 /// Entries handed over together: each with its own line, one after another, never merged

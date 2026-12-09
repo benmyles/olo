@@ -330,11 +330,14 @@ pub struct InboxItem {
     pub about: Option<String>,
 }
 
-/// A file sent with a message: where it is, and how big.
+/// A file sent with a message: where it is, and how big; with a press of a pin of more than
+/// one `attach` block, the id of the block it was attached to (the daemon's line names it).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EntryFile {
     pub path: String,
     pub size: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<String>,
 }
 
 /// What an inbox entry is. Each kind is handed over with its own line first, saying whose
@@ -866,6 +869,26 @@ pub struct PinPress {
     /// Its owner's answer on the pin (`oa pin answer`), where it gave one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<PinAnswered>,
+    /// How many files a person attached to the pin's `attach` blocks went with it (a count,
+    /// never their names: those are its owner's, in its message). 0 from a daemon older.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub files: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// What a person attached to a pin's `attach` blocks, sent with a press of it
+/// (`Request::PinAction`): put in its owner's own folder first, as a message's files are, and
+/// named here bare, as their uploads answered, by the id of the block each was attached to.
+/// `owner` is whom they were put for: the daemon sends none of the press where the pin is
+/// another's now, a block isn't in its view or takes fewer, or a name isn't a file of that
+/// folder.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinAttached {
+    pub owner: String,
+    pub files: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 /// An agent's answer to a press, shown on the pin under its buttons.

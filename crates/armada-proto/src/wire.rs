@@ -239,9 +239,9 @@ pub struct DaemonStatus {
     #[serde(default)]
     pub pin_kinds: u32,
     /// Whether a person's press of a pin takes the files of its `attach` blocks
-    /// (`pin_view::AttachBlock`): 0 from a daemon older, which would read no such field and
-    /// send the press alone. The app's attach block is off for one, saying so, and `oa`
-    /// sends it no files.
+    /// (`pin_view::AttachBlock`, `Request::PinAction`'s `attached`): 0 from a daemon older,
+    /// which would read no such field and send the press alone. The app's attach block is
+    /// off for one, saying so, and `oa pin press --attach` refuses before anything is put.
     #[serde(default)]
     pub pin_attach: u32,
 }
@@ -1413,13 +1413,17 @@ pub enum Request {
         archived: Option<bool>,
     },
     /// Something pressed on a pin by a person: said to the agent that owns it, with what
-    /// the pin's fields held (`values`, by each field's id).
+    /// the pin's fields held (`values`, by each field's id), and the files attached to its
+    /// `attach` blocks (`attached`: sent only to a daemon whose `DaemonStatus.pin_attach` is
+    /// 1 or more, as one older reads no such field and would send the press alone).
     PinAction {
         tree_id: String,
         name: String,
         action: String,
         #[serde(default)]
         values: serde_json::Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        attached: Option<crate::PinAttached>,
     },
     /// A pin's owner (or its tree's lead) answers a press on it, shown under its buttons in
     /// every app (`oa pin answer`): the press `press` names, else the latest. Its words are

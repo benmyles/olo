@@ -44750,6 +44750,44 @@ in it is a fixture, a demo or a painted stand-in):
   and who it is for, never a file attached nor why it is off; a
   program's pin, that a press gives it words alone (`PinDrawing::
   owned_by`: the owner as the app knows it).
+  *A press takes them* (`DaemonStatus.pin_attach` 1;
+  `Request::PinAction`'s `attached`, `PinAttached`: the owner they were
+  put for, and by block id the bare names their uploads answered). The
+  app (`press_files`, `put_press_files`) checks them again as the pin is
+  shown at the press (`attached_kept`: held for another owner, or for a
+  block gone, emptied, said, sent to nobody), takes them out of their
+  blocks while it goes (`PinsPane::pressing`; Attach… off, the block
+  saying how far its upload is in the bar's words), and puts them in the
+  owner's own folder as the bar's are (`transfers::put_for_message`: each
+  opened first, so one gone or unreadable now puts nothing), then sends
+  the press. The daemon (`pin_attached`) checks them before anything of
+  the press is kept or given: not a grid row's, the pin still that
+  owner's, the owner there and a harness's, each block in the view as it
+  is now and within its `most` (20 in all), each name a file of the
+  owner's folder (`files::message_files`: no link followed); any not so
+  refuses the whole press in words, nothing kept. Given, they are its
+  entry's files (`EntryFile::block`, the block's id where the view has
+  more than one, in the view's order), named under the press's words in
+  the daemon's own line (`deliver::files_line`), and the press is kept
+  with their count (`PinPress.files`: "Sent to b-api at 23:20, with 2
+  files."). Not sent (a file not put, the press refused, or kept as not
+  given its agent): what was put is taken away again
+  (`take_press_files`), the files are back on their blocks before any
+  attached since, and why is said on each block in the error's ink
+  ("Nothing was sent. Couldn’t upload “crash.log”: it’s no longer
+  there.", in the upload's words, which never give the system's; or
+  "Nothing was sent: " and the host's refusal; one kept as not given is
+  said on the pin's own line). With no answer at all they stay on their blocks, and in the
+  owner's folder: it may have been taken. `oa pin press … --attach
+  [BLOCK=]PATH` (`pin_cmd::put_for_press`) asks the daemon's level and
+  the pin first, puts them for its owner, and takes them away where the
+  press is refused, as `oa send --attach` does. *What nothing takes
+  away*: files put in the owner's folder for a press whose app quits, or
+  whose connection ends, between the last upload and the daemon's
+  answer are named to nobody, and stay in that folder until the daemon's
+  sweep at a start finds them older than the project keeps its files
+  (`retention_days`; never, where it keeps them for good) or the agent is
+  pruned: as the bar's do.
 - **Files both ways** (`olo_armada_proto::files`; the daemon's
   `files.rs`; the app's `transfers.rs`; `oa file`). The bytes go on a
   stream of their own beside the RPC's: a connection to the daemon's

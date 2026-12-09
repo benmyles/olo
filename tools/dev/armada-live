@@ -5540,10 +5540,14 @@ def wait_teed(path, test, within, what):
         time.sleep(0.5)
 
 
-def ask_approving(c, h, text, within=TURN):
-    """`text` typed, every box of the turn answered Yes as a person would, and its end."""
+def ask_approving(c, h, text, within=TURN, send=None):
+    """`text` typed (or `send` called, which gives the agent its turn: a person's press),
+    every box of the turn answered Yes as a person would, and its end."""
     before = c.run.cursor()
-    c.run.type(h, text)
+    if send:
+        send()
+    else:
+        c.run.type(h, text)
     end = time.time() + within
     answered = set()
     while True:
@@ -6294,6 +6298,76 @@ def pin_press_fate(c):
     if not re.search(rf"^      answered by {re.escape(h)}, [^:]+: Got it: shipping the fix now$", listed, re.M):
         raise Failed(f"Codex's answer isn't on its press: {listed[:800]!r}")
     return f"the person's press given to Codex ({pressed.group(2)}) with its note and `oa pin answer`; its own `oa pin answer` kept on the press for every app"
+
+
+@case("codex", "claude", "agy", makes_lead=True)
+@removes_its_pin("bug")
+def pin_attach(c):
+    """A person's file sent to an agent with a press of its pin (ARMADA-HOST-3 point 13):
+    the agent pins an attach block and Send (its own `oa pin set`); the run's person presses
+    Send with a note attached (`oa pin press … --attach`, theirs), which is put in the
+    agent's own folder and named to it under the press's words in the daemon's own line,
+    by its path and size; the press is kept with its file counted (`oa pin list`), and the
+    agent answers on the pin. On the Codex mock its answer is the script's, and what it was
+    given is read; a real agent is asked once to read the note and answer with the word in
+    it. (Antigravity: written, not yet run: owed with its quota.)"""
+    folder = c.folder("own")
+    word = f"olo-attached-{os.urandom(4).hex()}"
+    # (The person's file, in the run's folder: never the agent's.)
+    note = c.dir / f"note-{word}.txt"
+    note.write_text(f"The word is {word}.\n")
+    view = {"type": "column", "children": [{"type": "text", "text": "Attach the note and press Send."}, {"type": "attach", "id": "note", "label": "The note"}, {"type": "row", "align": "end", "children": [{"type": "button", "label": "Send", "action": "send", "default": True}]}]}
+    (folder / "view.json").write_text(json.dumps(view))
+    oa_bin = c.run.bin / "oa"
+    set_cmd = f'"{oa_bin}" pin set {TREE} bug --title "Bug" --view view.json --no-look > set.txt 2>&1'
+    lead = f"{c.name}-lead"
+    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+    press = lambda: c.run.oa("pin", "press", TREE, "bug", "send", "--attach", str(note))
+    if c.harness == "codex":
+        answer = "Got the note"
+        turns = [
+            {"run": set_cmd, "reason": "Pin it", "then": "Pinned.", "plain": True},
+            {"run": f'"{oa_bin}" pin answer {TREE} bug "{answer}" > answer.txt 2>&1', "reason": "Answer the press", "then": "Answered.", "plain": True},
+        ]
+        h = c.start(parent=lead, script={"turns": turns})
+        record = []
+        try:
+            codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {set_cmd}", 1, "pin set", record)
+            codex_step(c, h, "(the person pressed Send with a note attached)", 2, "the press, with its file", record, send=press)
+        finally:
+            (c.dir / "transcript.txt").write_text("".join(record))
+        given = [m for m in mock_said(c) if "was pressed" in json.dumps(m, ensure_ascii=False)]
+        said = json.dumps(given[-1], ensure_ascii=False) if given else ""
+        (c.dir / "given.txt").write_text(said)
+        named = re.search(rf"\[Olo Agent Armada: a file sent with this, in your own folder \(read it there; copy it to change it\): '?({re.escape(str(c.run.state))}/agents/[^/' ]+/files/note-{word}\.txt)'? \(", said)
+        if not named:
+            raise Failed(f"Codex wasn't given the press with its file named in the daemon's line: {said[:900]!r}")
+        if pathlib.Path(named.group(1)).read_bytes() != note.read_bytes():
+            raise Failed(f"{named.group(1)} isn't the person's note")
+        got = f"given with its file named in the daemon's line ({named.group(1).split('/agents/', 1)[1]}), the person's bytes there"
+    else:
+        answer = word
+        h = c.start(parent=lead)
+        text = ("A pin is a small panel a person sees in their app. In this folder, use your shell tool to run exactly this command: "
+                f"{set_cmd} "
+                "The person will then press its Send button with a file attached: the message you are given names the file and where it is. "
+                f"Read that file, and answer on the pin with the word it holds, with exactly: \"{oa_bin}\" pin answer {TREE} bug WORD "
+                "For now, reply with one word: done.")
+        ask_approving(c, h, text)
+        if not (folder / "set.txt").exists() or "bug" not in c.run.oa("pin", "list", TREE):
+            raise Failed(f"its `oa pin set` didn't pin bug: {(folder / 'set.txt').read_text()[:600] if (folder / 'set.txt').exists() else 'nothing written'}")
+        ask_approving(c, h, None, within=TURN * 2, send=press)
+        got = "read the note at the path it was given"
+    if (folder / "set.txt").exists():
+        shutil.copy(folder / "set.txt", c.dir / "set.txt")
+    listed = c.run.oa("pin", "list", TREE)
+    (c.dir / "list.txt").write_text(listed)
+    pressed = re.search(r"^    press (\S+): “send” by \S+, .+?, with 1 file: (.+)$", listed, re.M)
+    if not pressed or pressed.group(2).startswith("not sent"):
+        raise Failed(f"the press isn't kept with its file counted, as given: {listed[:800]!r}")
+    if not re.search(rf"^      answered by {re.escape(h)}, [^:]+: .*{re.escape(answer)}", listed, re.M):
+        raise Failed(f"{c.harness}'s answer ({answer}) isn't on its press: {listed[:800]!r}")
+    return f"the person's note sent with their press ({pressed.group(2)}); {c.harness} {got}; its answer on the pin; the press kept with 1 file"
 
 
 @case("codex", makes_lead=True)

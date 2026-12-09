@@ -17,7 +17,7 @@ use std::path::Path;
 
 use olo_armada_proto::files::{FileAsk, size_said};
 use olo_armada_proto::pin_source::SourceAsk;
-use olo_armada_proto::{PIN_PICTURE_MAX_BYTES, PIN_PICTURE_MAX_PIXELS, PIN_PICTURE_MAX_SIDE, PIN_PICTURES_MOST, PictureKind, PinInfo, PinPictureSet, Request, ResponseData, RpcEnvelope, RpcReply};
+use olo_armada_proto::{PIN_PICTURE_MAX_BYTES, PIN_PICTURE_MAX_PIXELS, PIN_PICTURE_MAX_SIDE, PIN_PICTURES_MOST, PictureKind, PinAttached, PinInfo, PinPictureSet, Request, ResponseData, RpcEnvelope, RpcReply};
 
 /// Whether this is `oa pin set`, `data` or `look`, or a fold of a pin's sections: what a
 /// daemon older passes over without a word (pictures, a place, a look) or takes for another
@@ -342,12 +342,90 @@ pub fn print(pins: &[PinInfo]) {
                 // (Kept as it is given its agent, what became of it put on it once known.)
                 (None, None) => "sending".to_owned(),
             };
-            println!("    press {}: “{}” by {}, {}: {fate}", p.id, p.action, p.by, crate::cli::ago(p.at));
+            let files = match p.files {
+                0 => String::new(),
+                1 => ", with 1 file".to_owned(),
+                n => format!(", with {n} files"),
+            };
+            println!("    press {}: “{}” by {}, {}{files}: {fate}", p.id, p.action, p.by, crate::cli::ago(p.at));
             if let Some(answer) = &p.answer {
                 println!("      answered by {}, {}: {}", answer.by, crate::cli::ago(answer.at), answer.text);
             }
         }
     }
+}
+
+/// `oa pin press … --attach [BLOCK=]PATH…`'s local paths, by the block each is for ("" where
+/// none is named: the pin's one block); none without. `BLOCK=` is read only where what is
+/// before the `=` is an id a block may have: a path with one in it is given as `./NAME`.
+pub fn press_attached(args: &[String]) -> Result<Option<PinAttached>, String> {
+    let mut files: std::collections::BTreeMap<String, Vec<String>> = std::collections::BTreeMap::new();
+    let mut at = args.iter();
+    while let Some(arg) = at.next() {
+        if arg != "--attach" {
+            continue;
+        }
+        let given = at.next().filter(|p| !p.starts_with("--")).ok_or("--attach takes [BLOCK=]PATH: a file to send with the press")?;
+        let (block, path) = match given.split_once('=') {
+            Some((block, path)) if olo_armada_proto::pin_picture_key_ok(block) && !path.is_empty() => (block.to_owned(), path.to_owned()),
+            _ => (String::new(), given.clone()),
+        };
+        files.entry(block).or_default().push(path);
+    }
+    Ok((!files.is_empty()).then(|| PinAttached { owner: String::new(), files }))
+}
+
+/// `oa pin press … --attach`'s files (`asked`: local paths by block, "" for the pin's one),
+/// put for a press of pin `name` as a message's are (`oa send --attach`): its daemon asked
+/// first whether a press takes files (one older would send it alone, and nothing is put),
+/// then the pin as it is now, for its owner and its attach blocks; each file put in the
+/// owner's own folder and named by what the host answered, by the block it is for. One
+/// that can't be put: those put before it taken away again. A person's alone: an agent's
+/// `oa` puts nothing in another's folder.
+pub fn put_for_press(sock: &Path, user: Option<&olo_armada_proto::UserIdentity>, tree_id: &str, name: &str, asked: PinAttached) -> Result<PinAttached, String> {
+    if std::env::var(olo_armada_proto::ENV_AGENT).is_ok_and(|a| !a.is_empty()) {
+        return Err("a pin is pressed by a person, in the app or their own `oa`: an agent presses none".into());
+    }
+    match call(sock, Request::DaemonStatus).map(|r| r.data)? {
+        Some(ResponseData::DaemonStatus(status)) if status.pin_attach >= 1 => {}
+        _ => return Err("olo-armadad here is older than files sent with a pin’s press (`oa status` says its version): update Olo on this host. Nothing was sent (asked, it would have sent the press without them).".into()),
+    }
+    let pin = match call(sock, Request::PinList { tree_id: tree_id.to_owned() })? {
+        reply if !reply.ok => return Err(reply.error.unwrap_or_default()),
+        reply => match reply.data {
+            Some(ResponseData::Pins(pins)) => pins.into_iter().find(|p| p.name == name),
+            _ => None,
+        },
+    };
+    let Some(pin) = pin else { return Err(format!("project `{tree_id}` has no pin `{name}`")) };
+    let blocks = olo_armada_proto::pin_view::attach_blocks(&pin.view);
+    let mut by_block: std::collections::BTreeMap<String, Vec<String>> = std::collections::BTreeMap::new();
+    for (block, paths) in asked.files {
+        let id = match (block.as_str(), blocks.as_slice()) {
+            ("", []) => return Err(format!("pin `{name}` asks for no files: it has no attach block")),
+            ("", [one]) => one.id.clone(),
+            ("", more) => return Err(format!("pin `{name}` has {} attach blocks ({}): name the one each file is for, --attach BLOCK=PATH", more.len(), more.iter().map(|b| b.id.as_str()).collect::<Vec<_>>().join(", "))),
+            (id, _) if blocks.iter().any(|b| b.id == id) => id.to_owned(),
+            (id, _) => return Err(format!("pin `{name}` has no attach block “{id}”")),
+        };
+        by_block.entry(id).or_default().extend(paths);
+    }
+    let mut put = PinAttached { owner: pin.owner.clone(), files: std::collections::BTreeMap::new() };
+    for (block, paths) in by_block {
+        match crate::file_cmd::put_for_message(sock, user, tree_id, &pin.owner, &paths) {
+            Ok(names) => {
+                put.files.insert(block, names);
+            }
+            Err(why) => {
+                let names: Vec<String> = put.files.into_values().flatten().collect();
+                if !names.is_empty() {
+                    let _ = call(sock, Request::PastedRemove { tree_id: tree_id.to_owned(), handle: pin.owner.clone(), names, all: false });
+                }
+                return Err(why);
+            }
+        }
+    }
+    Ok(put)
 }
 
 /// The words of `args` left, and its `--picture KEY=PATH`s (each KEY and PATH).
@@ -657,6 +735,26 @@ mod tests {
             let told: Vec<String> = heard.try_iter().collect();
             assert!(told.len() == 1 && told[0].contains("daemon_status"), "{asked:?}: more than its status asked: {told:?}");
         }
+    }
+
+    /// A daemon older than files sent with a press (its `DaemonStatus::pin_attach` 0) is
+    /// put none and sent no press: it would give the owner the press alone, the person's
+    /// files left in its folder unnamed. `oa pin press --attach` asks its status first and
+    /// refuses in words.
+    #[test]
+    fn an_older_daemon_is_put_no_files_for_a_press() {
+        let dir = crate::test_dir::TestDir::new("pin-older-attach");
+        std::fs::write(dir.join("shot.png"), b"png").unwrap();
+        let sock = dir.join("d.sock");
+        let heard = older_daemon(&sock, olo_armada_proto::PINS_LEVEL);
+        let args: Vec<String> = ["pin", "press", "t", "bug", "send", "--attach", &format!("shot={}", dir.join("shot.png").display())].iter().map(|a| a.to_string()).collect();
+        let Ok(Request::PinAction { tree_id, name, attached: Some(asked), .. }) = crate::cli::parse_request(&args) else { panic!("not a press with files") };
+        assert_eq!(asked.files.keys().collect::<Vec<_>>(), ["shot"], "its block named");
+        let said = put_for_press(&sock, None, &tree_id, &name, asked).expect_err("refused");
+        assert!(said.contains("older than files sent with a pin’s press") && said.contains("Nothing was sent"), "{said}");
+        let asked: Vec<String> = heard.try_iter().collect();
+        assert_eq!(asked.len(), 1, "only its status asked: {asked:?}");
+        assert!(asked[0].contains("daemon_status"), "{asked:?}");
     }
 
     /// A daemon at `sock` of before `pins` (its `DaemonStatus::pins`), that answers its

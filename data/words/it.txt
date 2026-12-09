@@ -3848,6 +3848,12 @@ Impossibile attivare Tailscale: {}.
 Couldn’t update
 Aggiornamento non riuscito
 
+Couldn’t upload “{}”: it can’t be read.
+Impossibile caricare “{}”: il file non può essere letto.
+
+Couldn’t upload “{}”: it’s no longer there.
+Impossibile caricare “{}”: il file non c’è più.
+
 Couldn’t upload “{}”: {}.
 Impossibile caricare “{}”: {}.
 
@@ -9952,6 +9958,12 @@ Non è stato rimosso nulla dalla cartella di {}: ora è connesso un altro host.
 Nothing was removed: another host is connected now.
 Non è stato rimosso nulla: ora è connesso un altro host.
 
+Nothing was sent. {}
+Non è stato inviato nulla. {}
+
+Nothing was sent: {}
+Non è stato inviato nulla: {}
+
 Nothing was synced to {}.
 Niente è stato sincronizzato con {}.
 
@@ -13139,6 +13151,9 @@ Ritrasmessi
 
 Sent again by the server
 Ritrasmessi dal server
+
+Sent to {} at {}, with {}.
+Inviato a {} alle {}, con {}.
 
 Sent to {} at {}.
 Inviato a {} alle {}.

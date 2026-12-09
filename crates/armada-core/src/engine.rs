@@ -4796,7 +4796,7 @@ impl ArmadaEngine {
                 Ok(ResponseData::Pins(pins))
             }
 
-            Request::PinAction { tree_id, name, action, values } => {
+            Request::PinAction { tree_id, name, action, values, attached } => {
                 // (Pressed by a person, never by an agent for another: an agent that could
                 // press would be writing to its peer in the person's name.)
                 if self.resolve_caller_agent(caller)?.is_some() {
@@ -4820,6 +4820,13 @@ impl ArmadaEngine {
                     Some("Olo Agent Armada's Agent Pins tab"),
                 )?;
                 let by = self.acting(caller)?;
+                // (A person's files for its owner, put in its folder for this press: checked
+                // against the pin as it is now before anything of the press is kept or given.
+                // One that isn't as it should be sends none of it: nothing went.)
+                let files = match &attached {
+                    Some(attached) if attached.files.values().any(|names| !names.is_empty()) => self.pin_attached(&tree_id, &pin, &values, attached)?,
+                    _ => Vec::new(),
+                };
                 // (Where the pin asked for the person, the press answers its ask.)
                 let asked = pin.attention.as_ref().map(|a| a.ask_id.clone());
                 // (Kept on the pin before its agent is given it, for every app of every person
@@ -4841,6 +4848,7 @@ impl ArmadaEngine {
                         receipt: None,
                         failed: None,
                         answer: None,
+                        files: u32::try_from(files.len()).unwrap_or(u32::MAX),
                     });
                     let over = now.presses.len().saturating_sub(olo_armada_proto::PIN_PRESSES_KEPT);
                     now.presses.drain(..over);
@@ -4860,8 +4868,13 @@ impl ArmadaEngine {
                         text.push_str(&format!(" Its fields: {values}"));
                     }
                     text.push_str(&format!(" (Set what it shows with: oa pin data {tree_id} {name} JSON; answer on the pin, under its buttons, with: oa pin answer {tree_id} {name} \"…\")"));
-                    let receipt = self.deliver_message(&owner, &text, &envelope, false)?;
+                    // (Its files under its words, in the daemon's own line, as a message's are.)
+                    let begun = self.deliver_begin(&owner, &text, &envelope, false, files.clone(), None)?;
+                    let receipt = self.deliver_finish(vec![begun]).remove(0);
                     let mut said = serde_json::json!({ "envelope": envelope, "pin": name, "title": pin.title, "action": action });
+                    if !files.is_empty() {
+                        said["files"] = serde_json::json!(files.len());
+                    }
                     if let Some(ask) = &asked {
                         said["about"] = serde_json::json!(format!("pin-ask:{ask}"));
                     }
@@ -6719,6 +6732,50 @@ impl ArmadaEngine {
         Ok(self.deliver_finish(vec![begun]).remove(0))
     }
 
+    /// The files `attached` names, a person's for a press of `pin` (`values`, its fields'),
+    /// as its owner's message carries them: each block an `attach` block of the pin's view as
+    /// it is now, given no more than it takes (and a message's most in all), the files put
+    /// for the pin's owner of now, each a file of its own folder by its bare name
+    /// ([`files::message_files`]: no link followed), and named by its block's id where the
+    /// view has more than one. Refused in words where any isn't: a grid row's press, a pin
+    /// that is another's now, an owner gone or a program.
+    fn pin_attached(&self, tree_id: &str, pin: &olo_armada_proto::PinInfo, values: &serde_json::Value, attached: &olo_armada_proto::PinAttached) -> Result<Vec<olo_armada_proto::EntryFile>, (String, String)> {
+        let refuse = |code: &str, why: String| Err((code.to_owned(), why));
+        let name = &pin.name;
+        if values.get("row").is_some() {
+            return refuse("invalid_request", "a grid row’s press carries no files: they go with a press of the pin’s own buttons".into());
+        }
+        if attached.owner != pin.owner {
+            return refuse("pin_owner_changed", format!("pin `{name}` is {}’s now: what was attached for another wasn’t sent", pin.owner));
+        }
+        let Ok(owner) = self.db.get_agent(tree_id, &pin.owner) else {
+            return refuse("no_such_agent", format!("{}, who owns pin `{name}`, is no longer in the project", pin.owner));
+        };
+        if owner.manifest.cli == CliKind::Command {
+            return refuse("invalid_request", format!("{} is a program: a press of its pin carries its words alone, never files", pin.owner));
+        }
+        let given: usize = attached.files.values().map(Vec::len).sum();
+        if given > files::MESSAGE_FILES_MAX {
+            return refuse("too_many_files", format!("a press carries at most {} files ({given} given)", files::MESSAGE_FILES_MAX));
+        }
+        let blocks = olo_armada_proto::pin_view::attach_blocks(&pin.view);
+        if let Some(id) = attached.files.iter().filter(|(_, names)| !names.is_empty()).map(|(id, _)| id).find(|id| !blocks.iter().any(|b| b.id == **id)) {
+            let id = if olo_armada_proto::pin_picture_key_ok(id) { id.as_str() } else { "(not an id)" };
+            return refuse("invalid_request", format!("pin `{name}` has no attach block “{id}” now"));
+        }
+        // (In the view's order, as the daemon's line names them.)
+        let mut out = Vec::with_capacity(given);
+        for block in &blocks {
+            let Some(names) = attached.files.get(&block.id).filter(|names| !names.is_empty()) else { continue };
+            if names.len() > block.most {
+                return refuse("too_many_files", format!("attach block “{}” of pin `{name}` takes {} at most ({} given)", block.id, block.most, names.len()));
+            }
+            let named = (blocks.len() > 1).then(|| block.id.clone());
+            out.extend(files::message_files(self, &owner, names)?.into_iter().map(|f| olo_armada_proto::EntryFile { block: named.clone(), ..f }));
+        }
+        Ok(out)
+    }
+
     /// A message put in `ag`'s queue and given now where a road is open: its receipt, or
     /// its typed road under way, to be looked at with others' ([`Self::deliver_finish`]).
     /// One sent to be kept (`pin`: a reminder set and given now, `oa send --pin`) is a
@@ -6906,8 +6963,7 @@ impl ArmadaEngine {
             containers: Some(self.containers()),
             pin_files: 1,
             pin_kinds: 1,
-            // (A press takes no files yet: ARMADA-HOST-3 C's second step says 1.)
-            pin_attach: 0,
+            pin_attach: 1,
         }
     }
 
@@ -10390,7 +10446,7 @@ for i in range(0, len(args), 2):
         sams.close();
 
         // A person presses its button.
-        let pressed = ask(&eng, &dana, Request::PinAction { tree_id: "t".into(), name: "ci".into(), action: "deploy".into(), values: serde_json::json!({ "note": "$(echo by-a-field)" }) });
+        let pressed = ask(&eng, &dana, Request::PinAction { tree_id: "t".into(), name: "ci".into(), action: "deploy".into(), values: serde_json::json!({ "note": "$(echo by-a-field)" }), attached: None });
 
         // The project drained, in the daemon's words: the shell passed over, as it was.
         let all = || TargetSelector { tree_id: "t".into(), ..Default::default() };
@@ -11011,7 +11067,7 @@ for i in range(0, len(args), 2):
         let pressed_by_agent = eng.handle(RpcEnvelope {
             id: 7,
             caller: as_agent("b-2"),
-            request: Request::PinAction { tree_id: "website".into(), name: "standup".into(), action: "refresh".into(), values: serde_json::Value::Null },
+            request: Request::PinAction { tree_id: "website".into(), name: "standup".into(), action: "refresh".into(), values: serde_json::Value::Null, attached: None },
         });
         assert_eq!(pressed_by_agent.error_code.as_deref(), Some("pin_forbidden"));
 
@@ -11019,7 +11075,7 @@ for i in range(0, len(args), 2):
         let pressed = eng.handle(RpcEnvelope {
             id: 8,
             caller: CallerContext::operator(),
-            request: Request::PinAction { tree_id: "website".into(), name: "standup".into(), action: "refresh".into(), values: serde_json::json!({ "note": "ship it" }) },
+            request: Request::PinAction { tree_id: "website".into(), name: "standup".into(), action: "refresh".into(), values: serde_json::json!({ "note": "ship it" }), attached: None },
         });
         assert!(pressed.ok, "{:?}", pressed.error);
         let given: Vec<String> = eng.db.list_undelivered_inbox("website", "b-1").unwrap().into_iter().map(|i| i.body).collect();
@@ -11059,7 +11115,7 @@ for i in range(0, len(args), 2):
         }
         let pin_of = |name: &str| eng.db.get_pin("website", name).unwrap().expect("the pin");
         let press = |name: &str| {
-            let request = Request::PinAction { tree_id: "website".into(), name: name.into(), action: "note".into(), values: serde_json::json!({ "note": "ship it" }) };
+            let request = Request::PinAction { tree_id: "website".into(), name: name.into(), action: "note".into(), values: serde_json::json!({ "note": "ship it" }), attached: None };
             eng.handle(RpcEnvelope { id: 2, caller: person.clone(), request })
         };
         let answer = |caller: CallerContext, text: &str| {
@@ -11274,7 +11330,7 @@ for i in range(0, len(args), 2):
         eng.typing_hold.hold(("website".into(), "b-run".into()));
         let press = {
             let eng = eng.clone();
-            let request = Request::PinAction { tree_id: "website".into(), name: "release".into(), action: "ship".into(), values: serde_json::Value::Null };
+            let request = Request::PinAction { tree_id: "website".into(), name: "release".into(), action: "ship".into(), values: serde_json::Value::Null, attached: None };
             std::thread::spawn(move || eng.handle(RpcEnvelope { id: 3, caller: person, request }))
         };
         assert!(eng.typing_hold.reached(30), "the press never came to be typed");
@@ -15842,7 +15898,7 @@ done"#;
             .iter()
             .map(|name| {
                 std::fs::write(folder.join(name), "xx".repeat(name.len())).unwrap();
-                olo_armada_proto::EntryFile { path: folder.join(name).to_string_lossy().into_owned(), size: 2 * name.len() as u64 }
+                olo_armada_proto::EntryFile { path: folder.join(name).to_string_lossy().into_owned(), size: 2 * name.len() as u64, block: None }
             })
             .collect()
     }
@@ -15886,6 +15942,73 @@ done"#;
         assert!(kept_ids(&eng, "b-1").is_empty());
         let r = send_with(&eng, &person("sam"), "b-1", &["notes.txt"]);
         assert!(r.ok, "{r:?}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A person's press of a pin carries the files they attached to its `attach` blocks to
+    /// its owner, under the press's words in the daemon's own line: by path in the owner's
+    /// folder and size, each block's by its id where the pin has two, in the view's order;
+    /// the press kept with how many. None of a press goes, and nothing of it is kept or
+    /// given, where its files aren't as the pin is now: put for another owner, for a block
+    /// it hasn't or past what one takes, a name not a file of the owner's folder (a link to
+    /// one outside it, a path out of it), or with a grid row's press. (Faults: a press whose
+    /// files never reach its agent, or reach one the person didn't choose; a file outside
+    /// the agent's folder named to it; files the daemon's line doesn't tell apart.)
+    #[test]
+    fn a_press_carries_its_attached_files_to_the_owner_by_block_or_none_of_it_goes() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let set = |name: &str, view: serde_json::Value| {
+            let request = Request::PinSet { tree_id: "site".into(), name: name.into(), title: Some("Bug".into()), view: Some(view), data: None, owner: None, wide: None, pictures: None, look: false, kind: None };
+            let made = eng.handle(RpcEnvelope { id: 2, caller: agent_caller(&eng, "site", "b-1"), request });
+            assert!(made.ok, "{:?}", made.error);
+        };
+        set("bug", serde_json::json!({ "type": "column", "children": [
+            { "type": "attach", "id": "shot", "label": "A screenshot", "kind": "pictures" },
+            { "type": "attach", "id": "logs", "label": "Its logs", "most": 2 },
+            { "type": "button", "label": "Send", "action": "send" },
+        ]}));
+        set("one", serde_json::json!({ "type": "column", "children": [{ "type": "attach" }, { "type": "button", "label": "Send", "action": "send" }] }));
+        let put = files_put(&eng, "b-1", &["a.png", "crash.log", "core.txt"]);
+        let folder = std::path::PathBuf::from(&put[0].path).parent().unwrap().to_owned();
+        std::fs::write(dir.join("secret"), "not the agent's").unwrap();
+        std::os::unix::fs::symlink(dir.join("secret"), folder.join("link")).unwrap();
+        let press = |pin: &str, owner: &str, files: &[(&str, &[&str])], values: serde_json::Value| {
+            let files = files.iter().map(|(block, names)| ((*block).to_owned(), names.iter().map(|n| (*n).to_owned()).collect())).collect();
+            let attached = olo_armada_proto::PinAttached { owner: owner.into(), files };
+            let request = Request::PinAction { tree_id: "site".into(), name: pin.into(), action: "send".into(), values, attached: Some(attached) };
+            eng.handle(RpcEnvelope { id: 3, caller: person("sam"), request })
+        };
+        let presses = |pin: &str| eng.db.get_pin("site", pin).unwrap().unwrap().presses;
+        let null = serde_json::Value::Null;
+        for (owner, files, values, why) in [
+            ("lead", &[("shot", &["a.png"][..])][..], null.clone(), "is b-1’s now"),
+            ("b-1", &[("nope", &["a.png"][..])][..], null.clone(), "no attach block “nope”"),
+            ("b-1", &[("shot", &["a.png", "core.txt"][..])][..], null.clone(), "takes 1 at most (2 given)"),
+            ("b-1", &[("logs", &["crash.log", "link"][..])][..], null.clone(), "a link is never followed"),
+            ("b-1", &[("logs", &["../secret"][..])][..], null.clone(), "isn't a file's name"),
+            ("b-1", &[("shot", &["a.png"][..])][..], serde_json::json!({ "row": "r1" }), "a grid row’s press"),
+        ] {
+            let r = press("bug", owner, files, values);
+            assert!(!r.ok && r.error.as_deref().is_some_and(|e| e.contains(why)), "{why}: {r:?}");
+        }
+        assert!(presses("bug").is_empty() && kept_ids(&eng, "b-1").is_empty(), "a refused press was kept or given");
+
+        let each = |f: &olo_armada_proto::EntryFile| format!("{} ({})", olo_armada_proto::files::sh_quote(&f.path), olo_armada_proto::files::size_said(f.size));
+        let opens = "[Olo Agent Armada: files sent with this, in your own folder (read it there; copy it to change it): ";
+        let r = press("bug", "b-1", &[("logs", &["crash.log", "core.txt"]), ("shot", &["a.png"])], null.clone());
+        assert!(r.ok, "{r:?}");
+        assert_eq!(presses("bug").iter().map(|p| p.files).collect::<Vec<_>>(), [3]);
+        let given = eng.db.list_undelivered_inbox("site", "b-1").unwrap();
+        let text = deliver::entry_text(given.last().expect("its press kept for it"));
+        let line = format!("{opens}by the pin’s attach block each was attached to: “shot”, {}; “logs”, {}, {}]", each(&put[0]), each(&put[1]), each(&put[2]));
+        assert!(text.contains("“send” was pressed") && text.contains(&line), "{text}");
+        // (A pin of one block: its files named with no block's id.)
+        let r = press("one", "b-1", &[("attach", &["a.png"])], null);
+        assert!(r.ok, "{r:?}");
+        let given = eng.db.list_undelivered_inbox("site", "b-1").unwrap();
+        let text = deliver::entry_text(given.last().unwrap());
+        assert!(text.ends_with(&format!("[Olo Agent Armada: a file sent with this, in your own folder (read it there; copy it to change it): {}]", each(&put[0]))) && !text.contains("attach block"), "{text}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

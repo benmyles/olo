@@ -3848,6 +3848,12 @@ Tailscale inschakelen mislukt: {}.
 Couldn’t update
 Kon niet bijwerken
 
+Couldn’t upload “{}”: it can’t be read.
+‘{}’ kon niet worden geüpload: het bestand kan niet worden gelezen.
+
+Couldn’t upload “{}”: it’s no longer there.
+‘{}’ kon niet worden geüpload: het bestand is er niet meer.
+
 Couldn’t upload “{}”: {}.
 ‘{}’ kon niet worden geüpload: {}.
 
@@ -9952,6 +9958,12 @@ Er is niets uit de map van {} verwijderd: er is nu een andere host verbonden.
 Nothing was removed: another host is connected now.
 Er is niets verwijderd: er is nu een andere host verbonden.
 
+Nothing was sent. {}
+Er is niets verzonden. {}
+
+Nothing was sent: {}
+Er is niets verzonden: {}
+
 Nothing was synced to {}.
 Er is niets met {} gesynchroniseerd.
 
@@ -13139,6 +13151,9 @@ Opnieuw verzonden
 
 Sent again by the server
 Opnieuw verzonden door de server
+
+Sent to {} at {}, with {}.
+Verzonden naar {} om {}, met {}.
 
 Sent to {} at {}.
 Verzonden naar {} om {}.

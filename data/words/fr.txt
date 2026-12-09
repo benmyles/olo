@@ -3848,6 +3848,12 @@ Impossible d’activer Tailscale : {}.
 Couldn’t update
 Mise à jour impossible
 
+Couldn’t upload “{}”: it can’t be read.
+Impossible d’envoyer « {} » : le fichier ne peut pas être lu.
+
+Couldn’t upload “{}”: it’s no longer there.
+Impossible d’envoyer « {} » : le fichier n’est plus là.
+
 Couldn’t upload “{}”: {}.
 Impossible d’envoyer « {} » : {}.
 
@@ -9952,6 +9958,12 @@ Rien n’a été retiré du dossier de {} : un autre hôte est connecté maint
 Nothing was removed: another host is connected now.
 Rien n’a été retiré : un autre hôte est connecté maintenant.
 
+Nothing was sent. {}
+Rien n’a été envoyé. {}
+
+Nothing was sent: {}
+Rien n’a été envoyé : {}
+
 Nothing was synced to {}.
 Rien n’a été synchronisé avec {}.
 
@@ -13139,6 +13151,9 @@ Renvoyés
 
 Sent again by the server
 Renvoyés par le serveur
+
+Sent to {} at {}, with {}.
+Envoyé à {} à {}, avec {}.
 
 Sent to {} at {}.
 Envoyé à {} à {}.
