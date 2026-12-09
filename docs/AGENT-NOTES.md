@@ -782,6 +782,28 @@ demand gets, ask systemd's user manager
 down, read the code that starts its children. And when writing a
 Doctor check, try its fix and look again: the finding must be gone.
 
+### Where a daemon that is undumpable faulted: its report, and a twin unstripped (2026-12-09)
+
+`olo-armadad` makes itself undumpable at its start, so no core is made
+when it faults and its `/proc/PID/maps` and `environ` are root's (find a
+scratch one by its seed's `.armada-lint/daemon.pid` and its command
+line; `ps` still reads it). Its crash report (`~/.local/state/olo/
+crashes/olo-armadad-PID-MILLIS.json`, in the HOME it was given) has `ip`
+and `base`: `ip` less `base` is the place in the file. The carried
+daemon (`target/armadad/…/release/olo-armadad`) is stripped, so name the
+place in a twin built the same way with its symbols kept: the cargo call
+of `crates/armadad-carried/build.rs` (its zig wrappers, `CC_`/`AR_`/
+`CFLAGS_` for the target, `CARGO_RESOLVER_FEATURE_UNIFICATION=selected`,
+its `-Clinker=rust-lld` and path remaps) with
+`CARGO_PROFILE_RELEASE_STRIP=none`, through `jato build --release -p
+olo-armadad --bin olo-armadad --target x86_64-unknown-linux-musl
+--target-dir` a folder of your own, then `addr2line -f -C -e TWIN
+0xOFFSET`. A seed runs a twin where `ARMADA_BIN` names a
+folder whose `../armadad/<triple>/<triple>/release/` holds it as both
+`olo-armadad` and `oa` (one program, told apart by its name). A
+SIGSEGV sent to a scratch daemon of yours tells you the base is right:
+its `ip` less `base` falls in musl's `syscall`.
+
 ### A kit app in a test desktop, with a runtime folder of its own (2026-12-08)
 
 tsession's runtime folder is the account's (`/run/user/UID`), for every

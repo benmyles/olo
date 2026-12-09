@@ -8413,7 +8413,12 @@ own scale: `--screens 2560x1600@2,$(tools/dev/ui-lint
 scales from their session's app_server, `outputs`, and asks it nothing
 else). The pre-push hook runs it so, after the ordinary lint, on the
 apps the push changed. `--layouts L,…` runs those layouts alone (the
-hook's narrow ones at 1.5×, below). `--shots DIR` keeps a picture of
+hook's narrow ones at 1.5×, below). An entry named in `NOT_TILED` isn't
+tiled, its line saying why in place of its layouts: Armada's Hosts,
+whose Manage Hosts stays where it opened as Armada is tiled, over its
+tabs (app_server centres a window's dialog over it at the window's
+first placing alone, `recentre_children`; in docs/TODO.md, builder-8's
+find, 2026-12-09). `--shots DIR` keeps a picture of
 each window in each layout and tab (DIR/APP-LAYOUT[-TAB].png, in a
 folder for each screen with `--screens`), each taken once the window
 has drawn that tab: a frame it began after the tab was chosen, handed
@@ -8436,6 +8441,45 @@ is a menu a look leaves open, unless the
 window's keyboard is in a terminal (a focused "Terminal" node), where a
 key is the program's: Olo Agent Armada's Agent tab gave an agent's
 harness ^[^[^[.
+
+Where a window's tabs are folded into a pop-up (a `MenuField` named
+"Section" for agents, in the run's language as the kit names it,
+"Bereich" in German: Olo Agent Armada's, Activity's, Kache's and OS
+Updates', where
+their tabs don't fit beside each other), the lint reaches each page
+through it, as a person would: the field clicked, its menu's rows read
+once the menu stands where app_server put it (its popup the size its
+tree is, the same twice running: for its first hundredth of a second
+app_server lists it elsewhere at 0 × 0, and rows placed by that chose
+another page), each page's row clicked in turn, the pointer put back
+over the field as a tab's click leaves it on the tab (left on the row's
+place, Activity Monitor's Graphs was looked at with its hover line and
+tip over the graph, the line 3.5 pt from a grid line), and looked at
+under the page's name (without the count the pop-up adds, "Providers (3)"), the
+page it showed chosen again, and every menu shut where both the app and
+app_server have it gone (the app drops a menu shut by Escape a moment
+before app_server lets go of its popup, and a click meanwhile only
+ended the popup's grab). A window's form can change with its page and
+a moment after a tile: in a vertical half Olo Agent Armada's Agent page
+has the agents' list beside it and its tabs folded, Agent Pins has the
+page alone and its tabs unfolded ("Pins"). So the walk starts once the
+form has stood still for half a second of the app's own time, and
+reaches each page as the window offers it then: by its row in the
+pop-up, or, the tabs unfolded, by the tab in the page's place in the
+pop-up's list (a tab's name may be shorter than its page's). A page it tries and loses is the entry's
+error, with why ("chosen in its pop-up, and not shown in 3 s of the
+app's own time"). Where the field is under another window, its pages
+aren't chosen and can't be read: the entry records "each page in its
+Section pop-up", which the run's end takes for every page another entry
+of the app saw in that window there (said by design, as above, where
+the app's own entry looked at each), and where none did, for one page
+nobody looked at, an error. (Folded, the tiled check had looked at the
+page shown alone: in a vertical third Olo Agent Armada's Status, Agent
+Pins, Vault, Providers and Agent Screens were never looked at, and
+nothing said so: builder-8, 2026-12-09. Looked for by its English name,
+the pop-up was found in no other language, and a German run looked at
+each window's first page alone, saying nothing. Reached, Agent Pins'
+Decisions triangle stood 4 pt left of the pop-up over it.)
 
 Which screens find what (2026-12-09, every entry tiled in every layout
 on 737131e03, again on 60a33c40b and 0fb62a2cd): 1280x800@1, 2880x1800@2
@@ -8543,7 +8587,12 @@ views reviewed at 1, 1.5 and 2×, light and dark, through its socket:
 the same checks on the real app. Errors fail it; `--review` lists the
 review findings too. An app named picks its other looks with it
 (`armada`: "Armada", "Armada's Hosts" and the rest), as the pre-push
-names an app by its folder. Release builds (`cargo build --release
+names an app by its folder. A name no entry has fails the run, named,
+before anything starts (one of several was dropped without a word, and
+the run passed on the rest: builders 2 and 8, 2026-12-09); the pre-push
+passes on only the folders an entry is named by (and "OS Updates" for
+`updates`, "Token Pool" and "Token Pool on a host" for `pool`, which
+it never linted). Release builds (`cargo build --release
 --workspace` first). Preferences' panels run one by one
 (`prefs:touchpad`), and so does each section of each app's pane
 (`prefs:rex`, its first; `prefs:rex:appearance`: `PANES` there, which a
@@ -45170,7 +45219,22 @@ the words whole: a pin's view is a long JSON, and the lint's line, cut at
 replaced), and a seed with any failed ends its daemon and fails ("7 of the
 seed's oa calls failed (above): not seeded", ui-lint naming each failed
 call under the entry): one whose agents' sockets' paths were too long
-went on with none of them started, each failure a line nobody read. And at each look, every scale and
+went on with none of them started, each failure a line nobody read.
+Where a seed gives up (a call failed, a wait not met, stopped while
+seeding), it says first how its daemon stood: still running (its state,
+as the kernel has it), or how it ended, by its own exit status or the
+signal that ended it, with its crash report where it wrote one (the
+daemon is undumpable from its start, the vault's secrets being in its
+memory, so the kernel writes no core of it: its report, olo-crash's, in
+the home's `.local/state/olo/crashes`, is what there is: the signal, its
+code and address, the thread) ("its daemon (pid 4053271) had been ended
+by SIGSEGV; its crash report: …; its log: …"). The lint names that on
+the entry's line and keeps the seed's logs (`.armada-lint/*.log`: the
+daemon's and armada-people's), the report and the seed's words in `~/.cache/olo-dev/ui-lint-seeds/TIME-ENTRY-ID/` (the newest
+20), since the run's folder, the seed's home with it, is removed. (Two
+seeds' daemons stopped answering mid-seed on 2026-12-09, their logs
+gone with their runs: the seed alone in a loop found one ended by
+SIGSEGV 0.7 s after its socket came.) And at each look, every scale and
 theme and every tiled layout, the lint finds Armada on its host: not on
 its "Can't Reach" page (Try Again, Set Up Host… and Manage Hosts…
 together), and, while its status line says "Connecting…", waited for,

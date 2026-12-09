@@ -62,6 +62,10 @@ if ! grep -qE '^(crates/(kit|interface|kit-base|theme|preview)/|vendor/)' <<< "$
         # (ui-lint takes apps/' directory names: "disk-usage" is Disk Usage.)
         case $app in
             preferences) picked+=($(/usr/bin/python3 tools/dev/ui-lint --list | grep '^prefs:')) ;;
+            # (Their windows' entries named otherwise: never linted for a change
+            # of theirs, the folder's name matching none, 2026-12-09.)
+            updates) picked+=("OS Updates") ;;
+            pool) picked+=("Token Pool" "Token Pool on a host") ;;
             *) picked+=("$app") ;;
         esac
     done
@@ -69,17 +73,22 @@ if ! grep -qE '^(crates/(kit|interface|kit-base|theme|preview)/|vendor/)' <<< "$
         passed
         exit 0
     fi
-    # None of them has a window the lint opens (Token Pool, a daemon):
-    # nothing to build for it.
-    lintable=$(/usr/bin/python3 tools/dev/ui-lint --list | tr -d ' ' | tr 'A-Z' 'a-z')
-    any=0
+    # Only those with a window the lint opens (not the Token Pool's, a
+    # daemon's), matched as ui-lint matches a name (its letters, digits
+    # and ":", in lower case; "Armada" for "Armada's Hosts" too): it fails
+    # on a name it has no entry for. None: nothing to build for it.
+    norm() { tr 'A-Z' 'a-z' | tr -cd 'a-z0-9:\n'; }
+    entries=$(/usr/bin/python3 tools/dev/ui-lint --list)
+    lintable=$(printf '%s\n%s\n' "$entries" "$(sed -n "s/'s .*//p" <<< "$entries")" | norm)
+    known=()
     for p in "${picked[@]}"; do
-        grep -qxF "$(echo "$p" | tr -d ' -' | tr 'A-Z' 'a-z')" <<< "$lintable" && any=1
+        grep -qxF "$(printf '%s\n' "$p" | norm)" <<< "$lintable" && known+=("$p")
     done
-    if [ $any -eq 0 ]; then
+    if [ ${#known[@]} -eq 0 ]; then
         passed
         exit 0
     fi
+    picked=("${known[@]}")
 fi
 # The build and the lint read the commit, in a checkout of its own (once
 # they read the working tree: it had to be what was pushed, and nothing

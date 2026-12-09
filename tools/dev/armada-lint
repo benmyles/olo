@@ -150,13 +150,41 @@ PATH="$HOME/src/website/.armada-lint/bin:$PATH" XDG_RUNTIME_DIR="$runtime" setsi
 daemon=$!
 # (Said where what seeded it can find it: ui-lint removes its folder once it has ended.)
 printf '%s\n' "$daemon" >"$state/daemon.pid"
+# (How its daemon stood where the seed gave up, said before it is ended: still running (its
+# state, as the kernel has it), or how it ended: its exit status, or the signal that ended
+# it, and a core where one was written in its state folder. It is this script's child, so
+# its status is this script's to read. ui-lint keeps its log: the run removes this folder.
+# Two seeds' daemons stopped answering mid-seed on 2026-12-09, and their logs went with
+# their runs' folders.)
+daemon_state() {
+  st=$(sed 's/.*) //' "/proc/$daemon/stat" 2>/dev/null | cut -c1)
+  if [ -n "$st" ] && [ "$st" != Z ]; then
+    echo "armada-lint: its daemon (pid $daemon) was still running (state $st); its log: $state/daemon.log" >&2
+    return
+  fi
+  wait "$daemon" 2>/dev/null
+  code=$?
+  if [ "$code" -gt 128 ] && [ "$code" -lt 192 ]; then
+    how="had been ended by SIG$(kill -l $((code - 128)))"
+  elif [ "$code" -eq 127 ]; then
+    how="had ended, how not known (its status was read before)"
+  else
+    how="had ended with exit status $code"
+  fi
+  # (The daemon is undumpable from its start (the vault's secrets are in its memory), so
+  # the kernel writes no core of it: what it leaves is its own crash report (olo-crash's,
+  # the signal, its code and address, the thread), in its home's crashes folder.)
+  report=$(ls "${XDG_STATE_HOME:-$HOME/.local/state}/olo/crashes/olo-armadad-$daemon-"*.json 2>/dev/null | head -1)
+  cores=$(cd "$state" 2>/dev/null && ls -d core* 2>/dev/null | head -3 | tr '\n' ' ' | sed 's/ $//')
+  echo "armada-lint: its daemon (pid $daemon) $how; ${report:+its crash report: $report; }${cores:+a core: $cores; }its log: $state/daemon.log" >&2
+}
 if [ "${1:-}" != seed ]; then
   trap 'ended "$daemon"' EXIT
   trap 'exit 0' INT TERM HUP
 else
   # (Stopped while seeding, before it has said its daemon, that daemon is ended: nothing
   # else would know it.)
-  trap 'ended "$daemon"; exit 1' INT TERM HUP
+  trap 'daemon_state; ended "$daemon"; exit 1' INT TERM HUP
 fi
 # (Every wait of the seed's on its daemon, in the daemon's own time, as ui-lint waits on its
 # apps: OWN s of its own, and as long again as it was held meanwhile, MOST s of that at
@@ -342,9 +370,11 @@ if [ "${waited%% *}" != up ]; then
   log=$(tail -2 "$state/daemon.log" 2>/dev/null)
   if kill -0 "$daemon" 2>/dev/null; then
     echo "armada-lint: the daemon's socket wasn't there in ${waited#down }, so it was ended; its log: ${log:-nothing}" >&2
+    daemon_state
     kill "$daemon" 2>/dev/null
   else
     echo "armada-lint: the daemon ended before its socket was there; its log: ${log:-nothing}" >&2
+    daemon_state
   fi
   exit 1
 fi
@@ -507,6 +537,7 @@ if [ -n "${ARMADA_LINT_REFUSED:-}" ]; then
   # entry drew an agent with no card and passed, having looked at nothing it is there for.)
   # shellcheck disable=SC2016
   if ! given 10 120 sh -c '[ "$("$1" list --tree website 2>/dev/null | grep -c REFUSED)" -ge 2 ]' - "$host/oa"; then
+    daemon_state
     echo "armada-lint: b-check and triage weren't both refused by auto mode in $held_for: not seeded" >&2
     trap - EXIT
     ended "$daemon"
@@ -641,6 +672,7 @@ if [ "$failed" -gt 0 ] || [ "$unmet" -gt 0 ]; then
   said=""
   [ "$failed" -gt 0 ] && said="$failed of the seed's oa calls failed"
   [ "$unmet" -gt 0 ] && said="${said:+$said, and }$unmet of its waits and checks weren't met"
+  daemon_state
   echo "armada-lint: $said (above): not seeded" >&2
   trap - EXIT
   ended "$daemon"
