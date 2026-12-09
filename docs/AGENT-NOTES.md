@@ -784,6 +784,21 @@ as the socket's path; the app's own socket, `olo-menus-PID.sock`
 (`{"tree":true}`, `{"frames":true}`), is then in DIR, not where
 `tools/dev/cost` looks unless it is given `XDG_RUNTIME_DIR=DIR` too.
 
+### A session's name used before brings back its apps' settings (2026-12-09)
+
+`tsession stop` keeps the session's folder (its logs and `config/`, the
+apps' `XDG_CONFIG_HOME`), and `start` under the same name takes that
+folder up again: whatever an earlier session saved there is read as
+the apps' own. A session named `f3` here had been left at 00:12 by a
+run of Armada without USER=dana, and its saved `hosts.json` named the
+account as the operator: every picture of found-3 taken in it showed
+the account's name in the status line ("NAME · 5 live") and in Manage
+Hosts, though the app itself ran as dana. Start pictures under a name
+of your own, look that `/var/tmp/olo-dev/NAME` isn't there first, and
+remove the folder when done (it is yours). A config an app should
+start from (two hosts for Manage Hosts' Remove Host) is written into
+`/var/tmp/olo-dev/NAME/config/APP/` after `start`, before `run`.
+
 ### Two pictures compared: by their colours, not their alpha (2026-12-09)
 
 PIL's `ImageChops.difference(a, b).getbbox()` on two RGBA pictures looks
@@ -1105,6 +1120,11 @@ the same day:
   "FILE changed on disk during diagnostics. Run `jato diag` again", for
   a file of another package than the ones asked about too, and the
   minute is lost. Docs and the tools' scripts can be written meanwhile.
+- **After a change to `olo-interface` the first run checks every crate
+  under it** (the kit, the apps asked about): 5 min 20 s for eleven
+  files of Armada, the kit and the interface (2026-12-09, found-3), the
+  next runs 10 to 100 s. A `timeout 300` round it ended the first try
+  with nothing said: give it `--timeout` of its own, in the background.
 - A run that spans the install of a new Jato ends "writing LSP frame to
   jato rust-analyzer daemon: Broken pipe" (the daemon was restarted
   under it): run it again.

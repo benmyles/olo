@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Armada: its tabs' names whole at every width
+
+*08:44* — The tabs take their long names, their short ones or a pop-up over the page from what their view measures (the kit's TabView::whole_width, counts included), never a guess: in a vertical third at 1.5× with counts the short names were cut, “Provi…”, “Activ…”; there they fold into the pop-up now.
+
+![Armada: its tabs' names whole at every width](2026-12-09/084452-armada-its-tabs-names-whole-at-every-width.png)
+
+### Armada: a question that removes keeps at Return
+
+*08:44* — Every question in Armada that removes or stops something (Vault's Remove Item, Screens' Delete Screen, Activity's Remove File, Status ▸ Jobs' Cancel Job, Manage Hosts' Remove Host, Advanced's Remove Reminder, the deprovision step) has its keeping button on the right as the default, Return's and Escape's; the removing one is never the default. A list holding the keyboard no longer takes Return while it asks. The default's ring stands as far from the card's foot as from its side (12 points at 1×, 1.5× and 2×; it was 7 from the foot).
+
+![Armada: a question that removes keeps at Return](2026-12-09/084452-armada-a-question-that-removes-keeps-at-return.png)
+
 ### Armada: a pin's sections and steps
 
 *07:41* — A pin's new blocks, light and dark at 2×: sections with the kit's latch and a count at their right, folded by the person and kept by the host; steps with their marks (done, the still arc for doing, blocked in warning ink), who and since when at their right, a detail under them. The gallery (apps/armada/pin-gallery) draws every block's cases at three widths, light and dark, at 1×, 1.5× and 2×.

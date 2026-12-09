@@ -13781,6 +13781,12 @@ Esa no es la contraseña de la copia.
 That isn’t a Copr project’s name.
 Ese no es el nombre de un proyecto de Copr.
 
+That job is another project’s.
+Ese trabajo es de otro proyecto.
+
+That job is another project’s: “{}”.
+Ese trabajo es de otro proyecto: «{}».
+
 That passphrase didn’t open “{}”.
 Esa frase de contraseña no abrió «{}».
 
@@ -14063,6 +14069,9 @@ El host no respondió
 
 The host didn’t run it again.
 El host no lo ejecutó de nuevo.
+
+The host didn’t say the job.
+El host no indicó el trabajo.
 
 The host didn’t say what it has.
 El host no dijo qué tiene.

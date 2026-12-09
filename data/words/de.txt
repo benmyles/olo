@@ -13781,6 +13781,12 @@ Das ist nicht das Passwort des Backups.
 That isn’t a Copr project’s name.
 Das ist kein Name eines Copr-Projekts.
 
+That job is another project’s.
+Dieser Job gehört zu einem anderen Projekt.
+
+That job is another project’s: “{}”.
+Dieser Job gehört zu einem anderen Projekt: „{}“.
+
 That passphrase didn’t open “{}”.
 Diese Passphrase hat „{}“ nicht geöffnet.
 
@@ -14063,6 +14069,9 @@ Der Host hat nicht geantwortet
 
 The host didn’t run it again.
 Der Host hat ihn nicht erneut ausgeführt.
+
+The host didn’t say the job.
+Der Host hat den Job nicht genannt.
 
 The host didn’t say what it has.
 Der Host hat nicht angegeben, was installiert ist.

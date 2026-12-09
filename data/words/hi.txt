@@ -13781,6 +13781,12 @@ That isn't the backup's password.
 That isn’t a Copr project’s name.
 यह Copr प्रोजेक्ट का नाम नहीं है।
 
+That job is another project’s.
+वह जॉब किसी दूसरे प्रोजेक्ट का है।
+
+That job is another project’s: “{}”.
+वह जॉब किसी दूसरे प्रोजेक्ट का है: “{}”।
+
 That passphrase didn’t open “{}”.
 उस पासफ़्रेज़ से “{}” नहीं खुला।
 
@@ -14063,6 +14069,9 @@ The host didn’t answer
 
 The host didn’t run it again.
 होस्ट ने इसे फिर से नहीं चलाया।
+
+The host didn’t say the job.
+होस्ट ने जॉब नहीं बताया।
 
 The host didn’t say what it has.
 होस्ट ने नहीं बताया कि उस पर क्या है।

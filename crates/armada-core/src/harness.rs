@@ -1738,22 +1738,31 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
 
     // Error states strictly scoped to harness error/status lines (bottom 10 lines or explicit error prefixes)
     // so builder output or log greps 25 rows up NEVER trip false Quota/Capacity/Auth states!
-    let error_surface: String = all_lines
+    // Never the harness's own field: what is in it is a person's, typed and not sent ("please
+    // run /login" there read as the agent signed out, found-3); over it and under it are read.
+    let field = screen_agent(cli).and_then(|agent| olo_agent_screen::field_span(agent, screen_text));
+    let surface: Vec<(usize, &str)> = all_lines
         .iter()
         .enumerate()
         .filter(|(idx, l)| {
+            if field.is_some_and(|(top, bottom)| (top..=bottom).contains(idx)) {
+                return false;
+            }
             if *idx >= tail_start {
                 return true;
             }
             let t = l.trim().to_ascii_lowercase();
             t.starts_with("error:") || t.starts_with("api error") || t.starts_with("http ") || t.starts_with("⚠") || t.starts_with("✗") || t.starts_with("✕") || t.starts_with("no capacity available")
         })
-        .map(|(_, l)| *l)
-        .collect::<Vec<_>>()
-        .join("\n");
+        .map(|(idx, l)| (idx, *l))
+        .collect();
+    let error_surface: String = surface.iter().map(|(_, l)| *l).collect::<Vec<_>>().join("\n");
+    // (A notice's detail: what it said, never the harness's own drawing under it.)
+    let said = |phrases: &[&str]| notice_said(field.map(|(top, _)| top), &surface, phrases);
     // (Its words with their curly apostrophes folded: Codex says "You’ve hit your usage
     // limit", seen, 0.174.)
     let err_lower = error_surface.to_ascii_lowercase().replace(['’', '‘'], "'");
+    let says = |phrases: &[&str]| phrases.iter().any(|p| err_lower.contains(p));
     let lower = screen_text.to_ascii_lowercase();
 
     // 0. Claude Code's menu at its account's usage limit: out of quota, the menu a person's
@@ -1793,29 +1802,18 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
     }
 
     // 1. Auth expired (NEVER auto-type login commands!).
-    if err_lower.contains("oauth token has expired")
-        || err_lower.contains("please run /login")
-        || err_lower.contains("authentication expired")
-        || err_lower.contains("session expired. please log in")
-        || err_lower.contains("401 unauthorized")
-    {
-        return (AgentState::AuthExpired { provider: cli.provider_name().into(), account: None, detail: tail_summary(&error_surface, 3) }, compacted);
+    if says(&AUTH_EXPIRED) {
+        return (AgentState::AuthExpired { provider: cli.provider_name().into(), account: None, detail: said(&AUTH_EXPIRED) }, compacted);
     }
 
     // 2. Content filter (never retry automatically).
-    if err_lower.contains("content_filter") || err_lower.contains("blocked by safety") || err_lower.contains("output blocked by content filtering") {
-        return (AgentState::ContentFiltered { detail: tail_summary(&error_surface, 3) }, compacted);
+    if says(&CONTENT_FILTERED) {
+        return (AgentState::ContentFiltered { detail: said(&CONTENT_FILTERED) }, compacted);
     }
 
     // 3. Capacity (HTTP 503 / overloaded / real Antigravity capacity phrase) strictly separated from QuotaExhausted!
-    if err_lower.contains("503 service unavailable")
-        || err_lower.contains("overloaded_error")
-        || err_lower.contains("model is currently overloaded")
-        || err_lower.contains("no capacity available for model")
-        || err_lower.contains("high demand")
-        || err_lower.contains("capacity_exhausted")
-    {
-        return (AgentState::ProviderCapacity { provider: cli.provider_name().into(), retry_after_secs: Some(30), detail: tail_summary(&error_surface, 3) }, compacted);
+    if says(&CAPACITY) {
+        return (AgentState::ProviderCapacity { provider: cli.provider_name().into(), retry_after_secs: Some(30), detail: said(&CAPACITY) }, compacted);
     }
 
     // 4. Real quota exhaustion (triggers tree-wide quota pause policy). Codex's is its last
@@ -1835,8 +1833,8 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
     {
         return (out_of_quota(cli, &said, prev_state, false), compacted);
     }
-    if err_lower.contains("usage limit reached") || err_lower.contains("quota exceeded") || err_lower.contains("you've hit your limit") || err_lower.contains("rate limit exceeded for account") {
-        return (AgentState::QuotaExhausted { provider: cli.provider_name().into(), account: None, reset_at: None, detail: tail_summary(&error_surface, 3), dialog: None }, compacted);
+    if says(&QUOTA) {
+        return (AgentState::QuotaExhausted { provider: cli.provider_name().into(), account: None, reset_at: None, detail: said(&QUOTA), dialog: None }, compacted);
     }
 
     // 5. Codex slow-response model-switch menu (never auto-switch to faster model!).
@@ -2406,6 +2404,40 @@ fn extract_numbered_options(text: &str) -> Vec<String> {
     opts
 }
 
+/// What a screen says of an account signed out, of words the provider's filter held, of a
+/// provider short of capacity, and of an account's quota spent (each folded to lower case,
+/// its curly apostrophes straight).
+const AUTH_EXPIRED: [&str; 5] = ["oauth token has expired", "please run /login", "authentication expired", "session expired. please log in", "401 unauthorized"];
+const CONTENT_FILTERED: [&str; 3] = ["content_filter", "blocked by safety", "output blocked by content filtering"];
+const CAPACITY: [&str; 6] = ["503 service unavailable", "overloaded_error", "model is currently overloaded", "no capacity available for model", "high demand", "capacity_exhausted"];
+const QUOTA: [&str; 4] = ["usage limit reached", "quota exceeded", "you've hit your limit", "rate limit exceeded for account"];
+
+/// A notice's detail (signed out, filtered, capacity, quota): its own words, never the
+/// harness's drawing. Of the error surface (`surface`: each row's place on the screen and
+/// its text, the harness's field left out, whose first row is `field`), each row without a
+/// box's edges, and none a border alone: the last row that says what was matched
+/// (`phrases`); over the field, with its lines wrapped under it (3 rows at most); under it
+/// (the harness's own line there), that row alone. Where no row says it, the last 3 over
+/// the field. Before, the bottom rows were the detail: "Transient anthropic capacity
+/// (retrying in 30s) — │ > │ | ╰──╯ | ? for shortcuts", Claude Code's field and its hint
+/// (builder-2's pictures, found-3).
+fn notice_said(field: Option<usize>, surface: &[(usize, &str)], phrases: &[&str]) -> String {
+    let field = field.unwrap_or(usize::MAX);
+    let edge = |c: char| c.is_whitespace() || ('\u{2500}'..='\u{257F}').contains(&c);
+    let rows: Vec<(usize, &str)> = surface.iter().map(|(idx, l)| (*idx, l.trim_matches(edge))).filter(|(_, l)| !l.is_empty()).collect();
+    let folded = |l: &str| l.to_ascii_lowercase().replace(['’', '‘'], "'");
+    let said: Vec<&str> = match rows.iter().rposition(|(_, l)| phrases.iter().any(|p| folded(l).contains(p))) {
+        Some(at) if rows[at].0 > field => vec![rows[at].1],
+        // (Its row, and those straight under it over the field: a long line wrapped.)
+        Some(at) => rows[at..].iter().enumerate().take_while(|(n, (idx, _))| *idx == rows[at].0 + n && *idx < field).take(3).map(|(_, (_, l))| *l).collect(),
+        None => {
+            let over: Vec<&str> = rows.iter().filter(|(idx, _)| *idx < field).map(|(_, l)| *l).collect();
+            over[over.len().saturating_sub(3)..].to_vec()
+        }
+    };
+    said.join(" | ")
+}
+
 fn tail_summary(text: &str, max_lines: usize) -> String {
     let non_empty: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     let start = non_empty.len().saturating_sub(max_lines);
@@ -2730,6 +2762,87 @@ mod tests {
         let (state, _) = classify_screen(CliKind::Claude, &read("claude-2.1.339-first-start-in-repository-80x24.txt"), &AgentState::Starting);
         let AgentState::WaitingApproval(asked) = state else { panic!("not a box: {state:?}") };
         assert!(asked.summary.contains("part of the repository at: /var/tmp") && asked.summary.contains("its settings can run commands"), "{}", asked.summary);
+    }
+
+    /// A notice's detail is its own words: no row of the harness's field, its box's border,
+    /// or the hints under it, on screens as Claude Code (its ruled field, and its older boxed
+    /// one), Codex and Antigravity draw them, each with a notice over its field. (Fault: the
+    /// bottom rows were the detail: "Transient anthropic capacity (retrying in 30s) — │ > │ |
+    /// ╰──╯ | ? for shortcuts", builder-2's pictures, found-3.)
+    #[test]
+    fn a_notices_detail_is_its_own_words_never_the_harnesss_field() {
+        let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../agent-screen/tests/fixtures/");
+        let read = |name: &str| fs::read_to_string(format!("{fixtures}{name}")).unwrap();
+        let detail = |cli: CliKind, screen: &str| match classify_screen(cli, screen, &AgentState::Working).0 {
+            AgentState::ProviderCapacity { detail, .. } | AgentState::AuthExpired { detail, .. } => detail,
+            other => panic!("{cli:?}: not a notice: {other:?}\n{screen}"),
+        };
+        // (Claude Code's: the API's answer under its last message, its field ruled; then the
+        // same over its older boxed field, with its hint under it.)
+        let overloaded = "  ⎿  API Error (529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}) · Retrying in 30 seconds… (attempt 2/10)";
+        let ruled = read("claude-2.1.339-after-compact.txt").replacen("Compacted (ctrl+o to see full summary)", &format!("Compacted (ctrl+o to see full summary)\n{overloaded}"), 1);
+        assert_eq!(detail(CliKind::Claude, &ruled), overloaded.trim());
+        let rows: Vec<&str> = ruled.lines().collect();
+        let upper = rows.iter().rposition(|l| l.trim_start().starts_with('❯')).unwrap() - 1;
+        let width = rows[upper].chars().count() - 2;
+        let boxed = format!("{}\n╭{}╮\n│ >{}│\n╰{}╯\n  ? for shortcuts\n", rows[..upper].join("\n"), "─".repeat(width), " ".repeat(width - 2), "─".repeat(width));
+        assert_eq!(detail(CliKind::Claude, &boxed), overloaded.trim());
+        // (A notice the harness draws under its field, in its hint's place: that row alone,
+        // never the rows over the field that don't say it.)
+        let plain = read("claude-2.1.339-after-compact.txt");
+        let unavailable = "API Error: 503 Service Unavailable · Retrying in 30s";
+        let under = plain.replacen("⏵⏵ auto mode on (shift+tab to cycle)", unavailable, 1);
+        assert_ne!(under, plain);
+        assert_eq!(detail(CliKind::Claude, &under), unavailable);
+        // (Codex's, its transcript down to its field; and a sign-in run out, said on two rows.)
+        let codex = read("codex-0.174.0-at-prompt.txt");
+        let field = codex.find("────").unwrap();
+        let unavailable = "■ stream disconnected before completion: 503 Service Unavailable; retrying 2/5 in 30s…";
+        let full = format!("{}\n{unavailable}\n\n{}", codex[..field].trim_end(), &codex[field..]);
+        assert_eq!(detail(CliKind::Codex, &full), unavailable);
+        let signed_out = format!("{}\n■ Your access token could not be refreshed: authentication expired.\n  Run codex login, then try again.\n\n{}", codex[..field].trim_end(), &codex[field..]);
+        assert_eq!(detail(CliKind::Codex, &signed_out), "■ Your access token could not be refreshed: authentication expired. | Run codex login, then try again.");
+        // (Antigravity's, over its own notice in its box and its field.)
+        let agy = read("agy-1.5.26-auto-notice-at-prompt.txt");
+        let none = "Error: No capacity available for model gemini-4-hydrogen on the server. Retrying in 30s.";
+        let at = agy.find("  ok\n").unwrap() + "  ok\n".len();
+        let screen = format!("{}\n  {none}\n{}", &agy[..at], &agy[at..]);
+        assert_eq!(detail(CliKind::Antigravity, &screen), none);
+    }
+
+    /// Words a person has typed in a harness's field and not sent are theirs, never the
+    /// harness's notice: a draft saying "quota exceeded", "503 Service Unavailable" and
+    /// "please run /login", in the fields of Claude Code (ruled, on two rows, and its older
+    /// box), Codex and Antigravity, with nothing else said, reads as the field empty does.
+    /// (Fault: the screen's bottom 10 rows were read for notices, the field's among them.)
+    #[test]
+    fn words_typed_in_a_harnesss_field_are_never_its_notice() {
+        let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../agent-screen/tests/fixtures/");
+        let read = |name: &str| fs::read_to_string(format!("{fixtures}{name}")).unwrap();
+        let draft = "if it says quota exceeded or 503 Service Unavailable, please run /login";
+        let notice = |state: &AgentState| {
+            matches!(state, AgentState::AuthExpired { .. } | AgentState::ContentFiltered { .. } | AgentState::ProviderCapacity { .. } | AgentState::QuotaExhausted { .. })
+        };
+        let same = |cli: CliKind, empty: &str, typed: &str| {
+            assert_ne!(empty, typed, "{cli:?}: the draft wasn't put in its field");
+            let (was, _) = classify_screen(cli, empty, &AgentState::Idle);
+            let (is, _) = classify_screen(cli, typed, &AgentState::Idle);
+            assert!(!notice(&was), "{cli:?}: its field empty read as a notice: {was:?}");
+            assert!(!notice(&is) && std::mem::discriminant(&is) == std::mem::discriminant(&was), "{cli:?}: a draft in its field read as {is:?} (empty, {was:?})\n{typed}");
+        };
+        let claude = read("claude-2.1.339-after-compact.txt");
+        same(CliKind::Claude, &claude, &claude.replacen("❯\u{a0}\n", &format!("❯\u{a0}{draft}\n"), 1));
+        let (first, rest) = draft.split_at(draft.find(", please").unwrap());
+        same(CliKind::Claude, &claude, &claude.replacen("❯\u{a0}\n", &format!("❯\u{a0}{first}\n  {}\n", rest.trim_start_matches(", ")), 1));
+        let rows: Vec<&str> = claude.lines().collect();
+        let upper = rows.iter().rposition(|l| l.trim_start().starts_with('❯')).unwrap() - 1;
+        let width = rows[upper].chars().count() - 2;
+        let boxed = |said: &str| format!("{}\n╭{}╮\n│ > {said}{}│\n╰{}╯\n  ? for shortcuts\n", rows[..upper].join("\n"), "─".repeat(width), " ".repeat(width - 3 - said.chars().count()), "─".repeat(width));
+        same(CliKind::Claude, &boxed(""), &boxed(draft));
+        let codex = read("codex-0.174.0-at-prompt.txt");
+        same(CliKind::Codex, &codex, &codex.replacen("› Ask Codex to do anything", &format!("› {draft}"), 1));
+        let agy = read("agy-1.5.26-auto-notice-at-prompt.txt");
+        same(CliKind::Antigravity, &agy, &agy.replacen("> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)", &format!("> {draft}"), 1));
     }
 
     /// A folder's trust drawn again in its other form (compact, in a shorter terminal) is

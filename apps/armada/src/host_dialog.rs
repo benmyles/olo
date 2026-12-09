@@ -302,8 +302,10 @@ impl ManageHostsDialog {
         })
         .no_header()
         .row_height(44.0)
-        .on_select(cx.msg(ManageHostsMsg::Selected))
-        .on_open(cx.msg_with(|_: &usize| ManageHostsMsg::ConnectSelected));
+        .on_select(cx.msg(ManageHostsMsg::Selected));
+        // (Not while Remove Host asks: Return is its question's, Cancel's. With the list's
+        // keyboard it connected to the host and closed the window instead, found-3.)
+        let hosts_list = if self.pending_remove.is_none() { hosts_list.on_open(cx.msg_with(|_: &usize| ManageHostsMsg::ConnectSelected)) } else { hosts_list };
 
         let list_actions = div()
             .w_full()
@@ -361,9 +363,9 @@ impl ManageHostsDialog {
         if let Some(rm_id) = &self.pending_remove
             && let Some(target) = self.hosts.iter().find(|h| &h.id == rm_id)
         {
-            let confirm_actions = button_row()
-                .child(Button::new("Cancel").on_click(cx.msg(ManageHostsMsg::CancelRemove)))
-                .child(Button::new("Remove Host").default(true).on_click(cx.msg(ManageHostsMsg::ConfirmRemove)));
+            // (Cancel the default, Return's and Escape's, on the right: Return removed the host
+            // from the list, found-3.)
+            let confirm_actions = crate::keep_or_go(cx, Button::new("Remove Host").on_click(cx.msg(ManageHostsMsg::ConfirmRemove)), "Cancel", ManageHostsMsg::CancelRemove);
             let keep_msg = if target.is_local() {
                 "This removes the saved host from your list. The local daemon and its projects’ agents keep running."
             } else {
@@ -393,7 +395,8 @@ impl ManageHostsDialog {
             col = col.child(inline_error(err.clone()));
         }
 
-        let footer = button_row().child(Button::new("Close").on_click(cx.msg(ManageHostsMsg::Close))).child(Button::new("Save").default(true).on_click(cx.msg(ManageHostsMsg::SaveIdentityAndClose)));
+        // (Not the default while Remove Host asks: one default to a window, the question's.)
+        let footer = button_row().child(Button::new("Close").on_click(cx.msg(ManageHostsMsg::Close))).child(Button::new("Save").default(self.pending_remove.is_none()).on_click(cx.msg(ManageHostsMsg::SaveIdentityAndClose)));
 
         col.child(footer).into_element()
     }
@@ -728,5 +731,66 @@ impl View for ManageHostsDialog {
             DialogMode::Edit { auth_kind, ssh_keys, .. } => self.render_edit_mode(auth_kind, ssh_keys, cx),
         };
         crate::dialog_csd_wrap("Manage Hosts", "manage-hosts-border", content, cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::projects::test_host::{alert_buttons, alert_says, ask, press_key};
+
+    fn host(id: &str, label: &str) -> HostEntry {
+        HostEntry {
+            id: id.into(),
+            label: label.into(),
+            address: format!("dana@{label}"),
+            ssh_key_op_ref: None,
+            ssh_auth: SshAuth::Auto,
+            socket_path: None,
+            admin_address: None,
+            setup_mode: None,
+            ssh_keys: false,
+            agents_sudo: Default::default(),
+            agents_sudo_kept: false,
+            containers_declined: false,
+        }
+    }
+
+    /// Remove Host asks with Cancel on the right, the default (the window's Save giving way
+    /// meanwhile): a Return and an Escape keep the host, the hosts' list having the
+    /// keyboard; Remove Host pressed removes it. (Fault: Remove Host was the default, and a
+    /// Return took the host from the list; from the list, Return connected to it and closed
+    /// the window: found-3.)
+    #[test]
+    fn removing_a_host_keeps_at_return_and_at_escape() {
+        let _lint = olo_kit::lint::Lint::new();
+        let init = ManageHostsInit {
+            hosts: vec![host("a", "build-box"), host("b", "test-box")],
+            connection: HostsConnection { active_host_id: Some("a".into()), ..Default::default() },
+            user: LocalUserConfig { handle: "dana".into(), email: String::new(), display_name: "Dana".into() },
+        };
+        let on_updated: OnHostsUpdated = Arc::new(|_, _, _, _| {});
+        let window = olo_kit::open_window(WindowOptions::new("Manage Hosts", DIALOG_WIDTH, 600.0), move |cx| ManageHostsDialog::new(init, on_updated, cx));
+        let title = "Remove “test-box”?";
+        let held = |window: &olo_kit::WindowHandle<ManageHostsDialog>| ask(window, |d, _| d.hosts.iter().map(|h| h.id.clone()).collect::<Vec<_>>());
+        for key in ["enter", "escape"] {
+            ask(&window, |d, cx| {
+                d.list.state_mut().select(1);
+                d.list.focus(cx);
+                d.message(ManageHostsMsg::AskRemove, cx);
+            });
+            assert_eq!(alert_says(&window, title), ["Remove Host", "Cancel"], "Cancel isn't on the right");
+            press_key(&window, key);
+            assert!(!olo_kit::lint::nodes(&window).iter().any(|n| n.role == "Alert" && n.name.as_deref() == Some(title)), "still asked after {key}");
+            assert_eq!(held(&window), ["a", "b"], "{key} removed the host");
+        }
+        ask(&window, |d, cx| d.message(ManageHostsMsg::AskRemove, cx));
+        let go = alert_buttons(&window, title).into_iter().next().unwrap();
+        let at = olo_kit::point(olo_kit::px(go.x + go.width / 2.0), olo_kit::px(go.y + go.height / 2.0));
+        ask(&window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(crate::projects::test_host::WAIT).unwrap();
+        ask(&window, move |_, cx| cx.headless_button(at, olo_kit::MouseButton::Left, true)).recv_timeout(crate::projects::test_host::WAIT).unwrap();
+        ask(&window, move |_, cx| cx.headless_button(at, olo_kit::MouseButton::Left, false)).recv_timeout(crate::projects::test_host::WAIT).unwrap();
+        assert_eq!(held(&window), ["a"], "Remove Host pressed kept the host");
+        window.close();
     }
 }

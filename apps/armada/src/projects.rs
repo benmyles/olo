@@ -160,6 +160,32 @@ pub(crate) mod test_host {
         olo_kit::lint::nodes(window).into_iter().any(|n| n.name.as_deref() == Some(words) || n.value.as_deref() == Some(words))
     }
 
+    /// `key` pressed in `window` ("enter", "escape"), as a person presses it, and what it
+    /// did drawn.
+    pub(crate) fn press_key<V: View>(window: &WindowHandle<V>, key: &'static str) {
+        ask(window, move |_, cx| cx.headless_key(key)).recv_timeout(WAIT).expect("the display thread takes the key");
+        ask(window, |_, _| ());
+    }
+
+    /// The buttons in `window`'s alert titled `title` (as agents read it), left to right, as
+    /// drawn: each's name and where it is.
+    pub(crate) fn alert_buttons<V: View>(window: &WindowHandle<V>, title: &str) -> Vec<olo_kit_base::commands::UiNode> {
+        ask(window, |_, _| ());
+        let nodes = olo_kit::lint::nodes(window);
+        let Some(alert) = nodes.iter().find(|n| n.role == "Alert" && n.name.as_deref() == Some(title)) else {
+            panic!("no alert “{title}”: {:?}", nodes.iter().filter(|n| n.role == "Alert").map(|n| n.name.clone()).collect::<Vec<_>>())
+        };
+        let inside = |n: &&olo_kit_base::commands::UiNode| n.x >= alert.x && n.x + n.width <= alert.x + alert.width + 0.5 && n.y >= alert.y && n.y + n.height <= alert.y + alert.height + 0.5;
+        let mut buttons: Vec<_> = nodes.iter().filter(|n| n.role == "Button").filter(inside).cloned().collect();
+        buttons.sort_by(|a, b| a.x.total_cmp(&b.x));
+        buttons
+    }
+
+    /// The names of `window`'s alert `title`'s buttons, left to right.
+    pub(crate) fn alert_says<V: View>(window: &WindowHandle<V>, title: &str) -> Vec<String> {
+        alert_buttons(window, title).into_iter().filter_map(|n| n.name).collect()
+    }
+
     /// The requests asked by now, past those `asked` held.
     pub(crate) fn drained(asked: &mpsc::Receiver<Request>) -> Vec<Request> {
         std::thread::sleep(Duration::from_millis(100));

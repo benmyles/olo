@@ -600,7 +600,7 @@ impl AdvancedWindow {
                 let col_w = width - 4.0 - olo_kit::widgets::SCROLL_BAR;
                 let now = now_secs();
                 let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
-                ColumnListView::new(cx, "armada-reminders", &self.list, vec![Column::new("Reminder", col_w)], count, move |this: &Self, cell: &mut Cell, g: &mut Painter| {
+                let list = ColumnListView::new(cx, "armada-reminders", &self.list, vec![Column::new("Reminder", col_w)], count, move |this: &Self, cell: &mut Cell, g: &mut Painter| {
                     let Some(item) = this.reminders.as_ref().and_then(|r| r.get(cell.row)) else { return };
                     let p = theme::palette();
                     let quiet = if cell.selected { cell.text_color } else { style::secondary_text(&p) };
@@ -618,30 +618,26 @@ impl AdvancedWindow {
                 })
                 .no_header()
                 .row_height(2.0 * m::LIST_ROW - 4.0)
-                .on_open(cx.msg_with(|_: &usize| AdvancedMsg::Edit))
                 .on_select(cx.msg_with(|_: &()| AdvancedMsg::CancelRemove))
-                .on_context(cx.msg_with(|(row, at): &(usize, Point<Pixels>)| AdvancedMsg::RowMenu(*row, *at)))
-                .into_element()
+                .on_context(cx.msg_with(|(row, at): &(usize, Point<Pixels>)| AdvancedMsg::RowMenu(*row, *at)));
+                // (Not while Remove asks: Return is its question's, Cancel's. With the list's
+                // keyboard it opened the reminder to edit instead, found-3.)
+                let list = if self.removing.is_none() { list.on_open(cx.msg_with(|_: &usize| AdvancedMsg::Edit)) } else { list };
+                list.into_element()
             }
         };
         pane = pane.child(div().w_full().flex_1().min_h_0().child(body));
 
         // (Asked inline, Remove Reminder off meanwhile.)
         if let Some(words) = self.removing.as_ref().and_then(|id| self.reminders.as_ref()?.iter().find(|r| &r.id == id)).map(|r| r.body.clone()) {
-            let actions = div()
-                .flex()
-                .flex_row()
-                .justify_end()
-                .gap(px(m::TIGHT))
-                .w_full()
-                // (Cancel the default while it asks, as every confirmation's is here.)
-                .child(Button::new(olo_kit::tr!("Cancel")).default(true).on_click(cx.msg(AdvancedMsg::CancelRemove)))
-                .child(Button::new(olo_kit::tr!("Remove Reminder")).enabled(can).on_click(cx.msg(AdvancedMsg::Remove)));
+            // (Cancel the default, Return's and Escape's, on the right, as every confirmation's
+            // is here: it stood left of Remove Reminder, found-3.)
+            let actions = crate::keep_or_go(cx, Button::new(olo_kit::tr!("Remove Reminder")).enabled(can).on_click(cx.msg(AdvancedMsg::Remove)), "Cancel", AdvancedMsg::CancelRemove);
             let body = vec![
                 StringView::new(words.split_whitespace().collect::<Vec<_>>().join(" ")).cut(true).into_element(),
                 StringView::new(olo_kit::tr!("{} isn’t given it again after this.", handle)).dim(true).wrap(true).into_element(),
             ];
-            pane = pane.child(crate::beos_alert_card("remove-reminder", "warning", crate::AMBER_WARN, olo_kit::tr!("Remove this reminder?"), body, actions.into_element()));
+            pane = pane.child(crate::beos_alert_card("remove-reminder", "warning", crate::AMBER_WARN, olo_kit::tr!("Remove this reminder?"), body, actions));
         }
 
         let empty = count == 0 && self.reminders.is_some();

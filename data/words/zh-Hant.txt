@@ -13732,6 +13732,12 @@ That isn't the backup's password.
 That isn’t a Copr project’s name.
 這不是有效的 Copr 專案名稱。
 
+That job is another project’s.
+該工作屬於另一個專案。
+
+That job is another project’s: “{}”.
+該工作屬於另一個專案：「{}」。
+
 That passphrase didn’t open “{}”.
 該通關密語未能打開「{}」。
 
@@ -14010,6 +14016,9 @@ The host didn’t answer
 
 The host didn’t run it again.
 主機沒有再次執行它。
+
+The host didn’t say the job.
+主機沒有給出該工作。
 
 The host didn’t say what it has.
 該主機未回報其已安裝項目。

@@ -1385,6 +1385,8 @@ impl ArmadaApp {
                 cx.cancel(timer);
             }
             self.pending_confirm = None;
+            // (A job looked up was this project's: chosen still, it stood under the next.)
+            self.jobs_pane.let_go_of_held();
         }
         self.active_tree = tree;
     }
@@ -2705,10 +2707,12 @@ impl ArmadaApp {
         let alerts = usize::from(agent.lineage.read_only_fork) + usize::from(matches!(agent.state, AgentState::WaitingApproval(_))) + usize::from(agent.refused.is_some());
         let has_alert = alerts > 0;
         // (Its alerts as strips below 280 points, or, where two or more stand at once, below
-        // what they need full with the head full: 458 points of page for a box taller than
-        // its terminal and what auto mode refused, 544 with a read-only fork's line too, B4's
-        // sweep of every height; under that Send ran up to 84 past the page's foot.)
-        let cards_compact = avail_h < match alerts { 0 | 1 => 280.0, 2 => 460.0, _ => 550.0 };
+        // what they need full with the head full: 463 points of page for a box taller than
+        // its terminal and what auto mode refused, 554 with a read-only fork's line too, B4's
+        // sweep of every height; under that Send ran up to 84 past the page's foot. Each
+        // card with a default is 5 points taller since found-3, its ring kept as far from
+        // the card's foot as from its side: 458 and 544 before.)
+        let cards_compact = avail_h < match alerts { 0 | 1 => 280.0, 2 => 465.0, _ => 556.0 };
         // Fold header by HEIGHT as well as WIDTH so horizontal-third and short horizontal-half tiles
         // always keep ample readable terminal rows (even when an approval or fork alert is open).
         let compact_h = cards_compact || (has_alert && avail_h < 350.0);
@@ -3536,10 +3540,22 @@ impl View for ArmadaApp {
 
         let show_status_bar = win_h >= 270.0;
         let tight_v = win_h < TIGHT_WINDOW_H;
-        // (Seven tabs' short names need about 500 points; in less the widest were cut
-        // short, "Provi…", "Scre…". There the tabs fold into a pop-up over the page, which
-        // names where the window is and has the others.)
-        let folded = rest_w < 500.0;
+        // (The tabs' form, from what fits their view's own width, the workspace's less its
+        // sides: the long names where each shows whole beside its count, else the short
+        // ones, else a pop-up over the page, which names where the window is and has the
+        // others. Never a name cut: guessed at 500 and 760 points, the short names with
+        // two counts were cut at 1.5× in a vertical third, "Provi…", "Activ…", found-3.
+        // The kit's measure is in whole points, the same at every scale, kept by all it
+        // depends on (the names, their counts, the language): a width it fits by less than
+        // a point is one form, not two by turns.)
+        let tabs_w = match panes {
+            Panes::Both(sw) => win_w - sw,
+            _ => win_w,
+        } - 2.0 * m::SPACING;
+        let room = (tabs_w + 0.001).floor();
+        let tab_view = |names: [&'static str; 7]| TabView::new("armada-tabs", names.map(SharedString::from).to_vec(), self.tab.index()).badges(tab_badges.clone());
+        let tabs = Some(tab_view(LONG_TABS)).filter(|t| t.whole_width() <= room).or_else(|| Some(tab_view(SHORT_TABS)).filter(|t| t.whole_width() <= room));
+        let folded = tabs.is_none();
         self.tabs_folded = folded;
         // (Folded, no panel is round the page; in one, the panel's foot puts the page's
         // last row (a footer's buttons, the Activity tab's Save) a section and more above
@@ -3574,17 +3590,13 @@ impl View for ArmadaApp {
             }
         };
 
-        let tab_labels: Vec<SharedString> = if rest_w >= 760.0 {
-            ["Agent", "Status", "Agent Pins", "Vault", "Providers", "Agent Screens", "Activity"].map(SharedString::from).to_vec()
-        } else {
-            ["Agent", "Status", "Pins", "Vault", "Providers", "Screens", "Activity"].map(SharedString::from).to_vec()
-        };
-
         let edge = if tight_v { 4.0 } else { m::SPACING };
         let right_workspace = div().flex_1().min_w_0().h_full().px(px(m::SPACING)).pt(px(edge)).pb(px(edge + foot));
-        let right_workspace = if folded {
+        let right_workspace = if let Some(tabs) = tabs {
+            right_workspace.child(tabs.on_select(cx.msg_with(|i: &usize| Msg::SelectTab(*i))).badge_tips(badge_tips).child(active_page))
+        } else {
             // (What needs the person is said in the pop-up too: "Providers (3)".)
-            let names: Vec<SharedString> = ["Agent", "Status", "Agent Pins", "Vault", "Providers", "Agent Screens", "Activity"]
+            let names: Vec<SharedString> = LONG_TABS
                 .iter()
                 .zip(&tab_badges)
                 .map(|(name, badge)| match badge {
@@ -3598,9 +3610,6 @@ impl View for ArmadaApp {
             }
             head = head.child(MenuField::new("armada-section", names, self.tab.index()).name("Section").on_change(cx.msg_with(|i: &usize| Msg::SelectTab(*i))));
             right_workspace.flex().flex_col().gap(px(m::STACK)).child(head).child(div().flex_1().min_h_0().w_full().child(active_page))
-        } else {
-            right_workspace
-                .child(TabView::new("armada-tabs", tab_labels, self.tab.index()).on_select(cx.msg_with(|i: &usize| Msg::SelectTab(*i))).badges(tab_badges).badge_tips(badge_tips).child(active_page))
         };
 
         let main_h = win_h - olo_kit::menu::BAR_HEIGHT - if show_status_bar { 22.0 } else { 0.0 };
@@ -5174,19 +5183,13 @@ impl ArmadaApp {
             _ => return None,
         };
 
-        // (Not "Cancel" beside "Cancel Job": which of the two cancels the job? And "Don’t
-        // Cancel" the default, Return's, on the right: a stray Return stopped a long build,
-        // which nothing takes back, as Remove Agent's alert never makes Remove the default.
-        // Several board items dismissed at once alike: Return keeps them.)
-        let keep = match action {
-            ConfirmAction::CancelJob { .. } => Some("Don’t Cancel"),
-            ConfirmAction::DismissBoardEntries { .. } => Some("Cancel"),
-            _ => None,
-        };
-        let actions = match keep {
-            Some(keep) => button_row().child(Button::new(confirm_label).on_click(cx.msg(Msg::ExecuteConfirm))).child(Button::new(keep).default(true).on_click(cx.msg(Msg::CancelConfirm))),
-            None => button_row().child(Button::new("Cancel").on_click(cx.msg(Msg::CancelConfirm))).child(Button::new(confirm_label).default(true).on_click(cx.msg(Msg::ExecuteConfirm))),
-        };
+        // (Not "Cancel" beside "Cancel Job": which of the two cancels the job? The keeping
+        // answer the default, Return's and Escape's, on the right, for each: a stray Return
+        // stopped a long build, removed a Vault item, dismissed board items or deleted a
+        // screen, which nothing takes back, as Remove Agent's alert never makes Remove the
+        // default.)
+        let keep = if matches!(action, ConfirmAction::CancelJob { .. }) { "Don’t Cancel" } else { "Cancel" };
+        let actions = keep_or_go(cx, Button::new(confirm_label).on_click(cx.msg(Msg::ExecuteConfirm)), keep, Msg::CancelConfirm);
 
         Some(beos_alert_card("inline-confirm-alert", "warning", AMBER_WARN, title, vec![StringView::new(detail).small(true).dim(true).wrap(true).into_element()], actions))
     }
@@ -5762,6 +5765,10 @@ fn status_mark_el(mark: StatusMark, bg: Rgba) -> Element {
 /// panel takes, its insets less what the window's sum left out of it.
 pub(crate) const PAGE_INSETS: f32 = 16.0;
 
+/// The tabs' names in full, and as they are where those don't fit (`body`).
+const LONG_TABS: [&str; 7] = ["Agent", "Status", "Agent Pins", "Vault", "Providers", "Agent Screens", "Activity"];
+const SHORT_TABS: [&str; 7] = ["Agent", "Status", "Pins", "Vault", "Providers", "Screens", "Activity"];
+
 /// How tall each part of the agent heading's first line is: a small button's. The name,
 /// its pills and the words beside them are centred in the same box as its buttons, whose
 /// words `Button::beside` sets on the baseline of plain text centred in that box, so all
@@ -5983,6 +5990,7 @@ pub(crate) fn beos_alert_card(key_id: &'static str, icon_name: &'static str, acc
 }
 
 pub(crate) fn beos_alert_card_opt(key_id: &'static str, icon_name: &'static str, accent: Rgba, title: impl Into<SharedString>, body: Vec<Element>, actions: Option<Element>) -> Element {
+    let title: SharedString = title.into();
     let icon_el = canvas(move |g, b| {
         icons::paint(g, b, icon_name);
     })
@@ -5993,15 +6001,43 @@ pub(crate) fn beos_alert_card_opt(key_id: &'static str, icon_name: &'static str,
 
     // (Its title wraps: an item's long name, or which of two shares is meant, ran past
     // the card's edge on one line.)
-    let mut content_col = div().flex_1().min_w_0().flex().flex_col().gap(px(m::TIGHT)).child(StringView::new(title).bold(true).wrap(true));
+    let mut content_col = div().flex_1().min_w_0().flex().flex_col().gap(px(m::TIGHT)).child(StringView::new(title.clone()).bold(true).wrap(true));
     for el in body {
         content_col = content_col.child(el);
     }
     if let Some(act) = actions {
-        content_col = content_col.child(div().pt(px(2.0)).w_full().child(act));
+        // (Its buttons' outer edge as far from the card's foot as from its side, `CARD_INSET`:
+        // a default's ring is drawn `DEFAULT_RING` past its face, and its row counts the ring
+        // in its width only, so the room under it is kept here. Before, a default's ring
+        // stood 7 px from the foot and 12 from the side at 1×, found-3.)
+        let under = m::CARD_INSET - m::STACK + if act.holds_default_key() { olo_kit::widgets::DEFAULT_RING } else { 0.0 };
+        content_col = content_col.child(div().pt(px(2.0)).pb(px(under)).w_full().child(act));
     }
 
-    olo_card_inner(key_id, false, None, Some(accent), m::STACK, div().flex().flex_row().items_start().gap(px(m::SPACING)).w_full().child(icon_el).child(content_col))
+    // (Read by agents as the alert it is, by its title alone.)
+    olo_card_inner(key_id, false, None, Some(accent), m::STACK, div().flex().flex_row().items_start().gap(px(m::SPACING)).w_full().child(icon_el).child(content_col)).agent("Alert", title)
+}
+
+/// What a question that removes or stops something is answered with in a card of a page:
+/// `go` (what it asks about: Remove Item, Delete Screen, Cancel Job; never the default) and,
+/// on the right, `keep` (Cancel, Don’t Cancel, Back), the default, Return’s, and, while the
+/// question shows, Escape’s. The app's rule since Remove Agent and the Jobs view: a stray
+/// Return or Escape never removes or stops (found-3: Vault's Remove Item and Screens' Delete
+/// Screen were the default, and Escape answered no card).
+pub(crate) fn keep_or_go<V: View>(cx: &Cx<V>, go: Button, keep: &'static str, keep_msg: V::Message) -> Element
+where
+    V::Message: Clone,
+{
+    let escape = cx.msg::<olo_kit::KeyDownEvent>(keep_msg.clone());
+    button_row()
+        .on_window_key_down(move |e: &olo_kit::KeyDownEvent, wcx: &mut olo_kit::WindowCx| {
+            if e.keystroke.key == "escape" && !e.keystroke.modifiers.modified() {
+                wcx.stop_propagation();
+                escape(e, wcx);
+            }
+        })
+        .child(go)
+        .child(Button::new(keep).default(true).on_click(cx.msg(keep_msg)))
 }
 
 /// Native Olo lifted card surface with uniform left inset (so text NEVER shifts horizontally
@@ -6662,6 +6698,378 @@ mod tree_rows {
         let window = open(Some(before));
         assert_eq!(ask(&window, |app, _| (app.tab, app.board_pane.view)), (MainTab::Board, crate::board::BoardView::Fleet));
         assert!(nodes(&window).iter().any(|n| n.role == "Tab" && n.name.as_deref() == Some("Status") && n.selected == Some(true)), "the tab isn't “Status”, chosen");
+        window.close();
+    }
+
+    /// The app on a stand-in host whose project `t` is in front, and what the host is asked
+    /// from then on: every request answered, none acted on.
+    fn app_on_a_host(width: f32, height: f32) -> (WindowHandle<ArmadaApp>, mpsc::Receiver<Request>, crate::test_dir::TestDir) {
+        let dir = crate::test_dir::TestDir::new("questions-test");
+        let sock = dir.join("d.sock");
+        let asked = crate::projects::test_host::serve(&sock, |request| {
+            Ok(match request {
+                Request::DaemonStatus => ResponseData::DaemonStatus(ordered_status()),
+                Request::TreeList => ResponseData::Trees(vec![crate::projects::test_host::project("t", "t", 0)]),
+                Request::AgentList { .. } => ResponseData::Agents(Vec::new()),
+                Request::JobList { .. } => ResponseData::Jobs(Vec::new()),
+                _ => ResponseData::Ok,
+            })
+        });
+        let user = UserIdentity { handle: "dana".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", width, height), move |cx| ArmadaApp::with_config(None, config, cx));
+        ask(&window, move |app, cx| {
+            app.connecting = false;
+            app.conn = Some(conn);
+            app.status = Some(ordered_status());
+            app.active_tree = Some("t".into());
+            cx.invalidate();
+        });
+        (window, asked, dir)
+    }
+
+    /// A question in a page that removes or stops something (Vault's Remove Item, Activity's
+    /// Remove File, Status ▸ Jobs' Cancel Job, Status's Dismiss of several board items) keeps
+    /// at a Return and at an Escape: its keeping button on the right, nothing asked of the
+    /// host; its removing button, pressed, asks.
+    /// (Fault: Remove Item and Remove File were the default, on the right, and a Return
+    /// removed, for everyone, what nothing brings back; no question heard Escape: found-3.)
+    #[test]
+    fn a_question_that_removes_keeps_at_return_and_at_escape() {
+        use crate::projects::test_host::{alert_buttons, alert_says, drained, press_key};
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, asked, _dir) = app_on_a_host(1060.0, 680.0);
+        let removes = |asked: &mpsc::Receiver<Request>| drained(asked).into_iter().filter(|r| matches!(r, Request::VaultRemove { .. } | Request::DeliveryRemove { .. } | Request::JobCancel { .. } | Request::BoardRemove { .. })).count();
+        // (Each question as its page asks it: the tab, the question put, its title, and its
+        // buttons as they stand, left to right.)
+        type Put = Box<dyn Fn(&mut ArmadaApp) + Send>;
+        type Question = (MainTab, fn() -> Put, &'static str, [&'static str; 2]);
+        let questions: [Question; 4] = [
+            (
+                MainTab::Vault,
+                || Box::new(|app: &mut ArmadaApp| app.pending_confirm = Some(ConfirmAction::RemoveVaultItem { item_id: "v1".into(), title: "Deploy key".into(), said: "It goes from the Vault." })),
+                "Remove “Deploy key” from the Vault?",
+                ["Remove Item", "Cancel"],
+            ),
+            (MainTab::Activity, || Box::new(|app: &mut ArmadaApp| app.activity.confirm = Some(vec!["f1".into()])), "Remove 1 file from the host?", ["Remove File", "Cancel"]),
+            (
+                MainTab::Board,
+                || Box::new(|app: &mut ArmadaApp| app.pending_confirm = Some(ConfirmAction::CancelJob { job_id: "j1".into(), name: "build".into() })),
+                "Cancel the job build?",
+                ["Cancel Job", "Don’t Cancel"],
+            ),
+            (
+                MainTab::Board,
+                || Box::new(|app: &mut ArmadaApp| app.pending_confirm = Some(ConfirmAction::DismissBoardEntries { ids: vec!["e1".into(), "e2".into()] })),
+                "Dismiss 2 items?",
+                ["Dismiss 2 Items", "Cancel"],
+            ),
+        ];
+        for (tab, put, title, buttons) in questions {
+            ask(&window, move |app, cx| {
+                app.message(Msg::SelectTab(tab.index()), cx);
+                app.board_pane.view = crate::board::BoardView::Jobs;
+            });
+            drained(&asked);
+            for key in ["enter", "escape"] {
+                ask(&window, move |app, cx| {
+                    put()(app);
+                    cx.invalidate();
+                });
+                assert_eq!(alert_says(&window, title), buttons, "{title}: the keeping answer isn't on the right");
+                press_key(&window, key);
+                assert!(!olo_kit::lint::nodes(&window).iter().any(|n| n.role == "Alert" && n.name.as_deref() == Some(title)), "{title}: still asked after {key}");
+                assert_eq!(removes(&asked), 0, "{title}: {key} removed");
+            }
+            ask(&window, move |app, cx| {
+                put()(app);
+                cx.invalidate();
+            });
+            let go = alert_buttons(&window, title).into_iter().next().unwrap();
+            let at = point(px(go.x + go.width / 2.0), px(go.y + go.height / 2.0));
+            ask(&window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
+            ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, true)).recv_timeout(WAIT).expect("the display thread takes the press");
+            ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
+            let (until, mut n) = (std::time::Instant::now() + WAIT, 0);
+            while n == 0 && std::time::Instant::now() < until {
+                n += removes(&asked);
+            }
+            assert!(n > 0, "{title}: {} pressed asked nothing", buttons[0]);
+        }
+        window.close();
+    }
+
+    /// An inline alert's buttons stand as far from its card's foot as from its side: a
+    /// default's ring (drawn `DEFAULT_RING` past its face) too, to the device pixel, at 1×,
+    /// 1.5× and 2×. (Fault: the ring was 7 px from the foot and 12 from the side at 1×,
+    /// the room under it not kept: found-3.)
+    #[test]
+    fn an_alerts_default_ring_stands_as_far_from_its_foot_as_from_its_side() {
+        use crate::projects::test_host::alert_buttons;
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, _asked, _dir) = app_on_a_host(1060.0, 680.0);
+        let title = "Remove “Deploy key” from the Vault?";
+        ask(&window, |app, cx| {
+            app.message(Msg::SelectTab(MainTab::Vault.index()), cx);
+            app.pending_confirm = Some(ConfirmAction::RemoveVaultItem { item_id: "v1".into(), title: "Deploy key".into(), said: "It goes from the Vault." });
+            cx.invalidate();
+        });
+        for scale in [1.0f32, 1.5, 2.0] {
+            let until = std::time::Instant::now() + WAIT;
+            while !ask(&window, move |_, cx| {
+                cx.set_headless_scale(scale);
+                cx.scale_factor() == scale
+            }) {
+                assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let card = olo_kit::lint::nodes(&window).into_iter().find(|n| n.role == "Alert" && n.name.as_deref() == Some(title)).expect("the question's card");
+            let keep = alert_buttons(&window, title).pop().expect("its Cancel");
+            let ring = olo_kit::widgets::DEFAULT_RING;
+            let (side, foot) = ((card.x + card.width) - (keep.x + keep.width + ring), (card.y + card.height) - (keep.y + keep.height + ring));
+            assert!((side - foot).abs() * scale <= 1.0, "{scale}×: the ring {side} from the card's side, {foot} from its foot");
+        }
+        window.close();
+    }
+
+    /// A job asked to be shown by its id (`--job`, Activity's line for it) that the listing
+    /// doesn't hold (ended, and older than the host's newest 200) is asked of the host and
+    /// shown, while it is the one chosen in its own project; a name is a search of the
+    /// listing alone: the newest listed of that name, or, of none listed, nothing. Another
+    /// project's job, asked by its id, is said whose and shown not. (Faults: `--job` found
+    /// only what was listed, and showed no job older: builder-3, found-3. Then the job looked
+    /// up was shown whatever its project, and stood chosen under the next project shown:
+    /// the lead's reading of found-3.)
+    #[test]
+    fn a_job_older_than_the_listing_is_shown_by_its_id() {
+        use crate::projects::test_host::{comes_to_show, drained, serve, shows};
+        let _lint = olo_kit::lint::Lint::new();
+        let job = |id: &str, name: &str, at: i64| -> JobRecord {
+            serde_json::from_value(serde_json::json!({ "job_id": id, "tree_id": "t", "requested_by": "b-1", "name": name, "command": ["make", name], "cwd": "/var/tmp", "status": "succeeded", "created_at": at })).unwrap()
+        };
+        let old = job("j-old", "nightly", 1);
+        let elsewhere = JobRecord { tree_id: "u".into(), ..job("j-else", "publish", 2) };
+        let dir = crate::test_dir::TestDir::new("job-show-test");
+        let sock = dir.join("d.sock");
+        let asked = serve(&sock, move |request| match request {
+            Request::JobShow { job_id } if job_id == "j-old" => Ok(ResponseData::Job(old.clone())),
+            Request::JobShow { job_id } if job_id == "j-else" => Ok(ResponseData::Job(elsewhere.clone())),
+            Request::JobShow { job_id } => Err(("no_job".into(), format!("no job `{job_id}`"))),
+            Request::DaemonStatus => Ok(ResponseData::DaemonStatus(ordered_status())),
+            _ => Ok(ResponseData::Ok),
+        });
+        let user = UserIdentity { handle: "dana".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        // (The listing: the host's newest 200, "build" the newest of its name.)
+        let listed: Vec<JobRecord> = (0..200).map(|i| job(&format!("j-{i}"), if i % 2 == 0 { "build" } else { "lint" }, 100 + i)).collect();
+        ask(&window, move |app, cx| {
+            app.connecting = false;
+            app.conn = Some(conn);
+            app.status = Some(ordered_status());
+            app.trees = vec![crate::projects::test_host::project("t", "website", 0), crate::projects::test_host::project("u", "docs", 0)];
+            app.active_tree = Some("t".into());
+            app.tab = MainTab::Board;
+            app.board_pane.view = crate::board::BoardView::Jobs;
+            app.jobs = listed;
+            cx.invalidate();
+        });
+        let show = |what: &'static str| {
+            drained(&asked);
+            ask(&window, move |app, cx| {
+                app.jobs_pane.show_job(what.to_owned());
+                cx.invalidate();
+            });
+            ask(&window, |_, _| ());
+        };
+        let looked_up = |asked: &[Request]| asked.iter().filter_map(|r| if let Request::JobShow { job_id } = r { Some(job_id.clone()) } else { None }).collect::<Vec<_>>();
+        show("j-old");
+        assert!(comes_to_show(&window, "make nightly"), "the job of that id isn't shown");
+        assert_eq!(ask(&window, |app, _| app.jobs_pane.chosen.clone()).as_deref(), Some("j-old"));
+        show("build");
+        assert_eq!(ask(&window, |app, _| app.jobs_pane.chosen.clone()).as_deref(), Some("j-198"), "a name isn't the newest listed of it");
+        assert_eq!(looked_up(&drained(&asked)), Vec::<String>::new(), "a name listed was asked of the host");
+        show("nightly");
+        let until = std::time::Instant::now() + WAIT;
+        let mut said = Vec::new();
+        while said.is_empty() && std::time::Instant::now() < until {
+            said = looked_up(&drained(&asked));
+        }
+        assert_eq!(said, ["nightly"], "a name not listed is asked as the id it could be, and no more");
+        assert_eq!(ask(&window, |app, _| app.jobs_pane.chosen.clone()), None, "a name of no job listed showed one");
+        // (Another project's job, by its id: said whose, and nothing shown, here or after.)
+        show("j-else");
+        let until = std::time::Instant::now() + WAIT;
+        let mut told = None;
+        while told.is_none() && std::time::Instant::now() < until {
+            told = ask(&window, |app, _| app.toast.clone());
+        }
+        assert_eq!(told, Some(("That job is another project’s: “docs”.".to_owned(), false)), "another project's job wasn't said whose");
+        ask(&window, |_, _| ());
+        assert!(!shows(&window, "make publish"), "another project's job was shown in this one's Jobs");
+        assert_eq!(ask(&window, |app, _| app.jobs_pane.chosen.clone()), None, "another project's job was chosen");
+        // (The job looked up, then another project shown: let go, chosen no more.)
+        show("j-old");
+        assert!(comes_to_show(&window, "make nightly"), "the job of that id isn't shown the second time");
+        ask(&window, |app, cx| {
+            app.set_active_tree(Some("u".into()), cx);
+            cx.invalidate();
+        });
+        ask(&window, |_, _| ());
+        assert_eq!(ask(&window, |app, _| app.jobs_pane.chosen.clone()), None, "the job looked up stood chosen under another project");
+        assert!(!shows(&window, "make nightly"), "the job looked up was shown under another project");
+        window.close();
+    }
+
+    /// Advanced's Remove Reminder asks with Cancel on the right, the default: a Return and
+    /// an Escape keep the reminder, and Remove Reminder pressed removes it. (Fault: Cancel
+    /// stood left of Remove Reminder, as no other question of the app's: found-3.)
+    #[test]
+    fn removing_a_reminder_keeps_at_return_and_at_escape() {
+        use crate::projects::test_host::{alert_buttons, alert_says, drained, press_key, serve};
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("reminder-question-test");
+        let sock = dir.join("d.sock");
+        let user = UserIdentity { handle: "dana".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let by = serde_json::to_value(olo_armada_proto::MessageEnvelope::Human { user: user.clone(), place: None }).unwrap();
+        let reminder: olo_armada_proto::InboxItem =
+            serde_json::from_value(serde_json::json!({ "id": "r1", "tree_id": "t", "agent_handle": "a", "pinned": true, "body": "Run the gate before each commit.", "envelope": by, "created_at": 1 })).unwrap();
+        let asked = serve(&sock, move |request| {
+            Ok(match request {
+                Request::InboxList { .. } => ResponseData::Inbox(vec![reminder.clone()]),
+                _ => ResponseData::Ok,
+            })
+        });
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
+        let advanced = advanced::AdvancedWindow::open(conn, "build-box".into(), agent("a", AgentState::Idle), PoolStatus::default(), Vec::new());
+        // (Its row is named by its words and when and by whom they were given.)
+        let until = std::time::Instant::now() + WAIT;
+        while !olo_kit::lint::nodes(&advanced).iter().any(|n| n.role == "Row" && n.name.as_deref().is_some_and(|said| said.starts_with("Run the gate before each commit."))) {
+            assert!(std::time::Instant::now() < until, "the reminder isn't listed");
+            ask(&advanced, |_, _| ());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let title = "Remove this reminder?";
+        let removes = |asked: &mpsc::Receiver<Request>| drained(asked).into_iter().filter(|r| matches!(r, Request::ReminderRemove { .. })).count();
+        drained(&asked);
+        for key in ["enter", "escape"] {
+            ask(&advanced, |w, cx| w.message(advanced::AdvancedMsg::AskRemove, cx));
+            assert_eq!(alert_says(&advanced, title), ["Remove Reminder", "Cancel"], "Cancel isn't on the right");
+            press_key(&advanced, key);
+            assert!(!olo_kit::lint::nodes(&advanced).iter().any(|n| n.role == "Alert" && n.name.as_deref() == Some(title)), "still asked after {key}");
+            assert_eq!(removes(&asked), 0, "{key} removed the reminder");
+        }
+        ask(&advanced, |w, cx| w.message(advanced::AdvancedMsg::AskRemove, cx));
+        let go = alert_buttons(&advanced, title).into_iter().next().unwrap();
+        let at = point(px(go.x + go.width / 2.0), px(go.y + go.height / 2.0));
+        ask(&advanced, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
+        ask(&advanced, move |_, cx| cx.headless_button(at, MouseButton::Left, true)).recv_timeout(WAIT).expect("the display thread takes the press");
+        ask(&advanced, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
+        let (until, mut n) = (std::time::Instant::now() + WAIT, 0);
+        while n == 0 && std::time::Instant::now() < until {
+            n += removes(&asked);
+        }
+        assert_eq!(n, 1, "Remove Reminder pressed asked nothing");
+        advanced.close();
+    }
+
+    /// The tabs, with their counts, show each name whole at every width and scale, the
+    /// agents' list beside them or put away: their long names where those fit, their short
+    /// ones where those do, else the pop-up, in that order as their room narrows; and a
+    /// count grown from 36 to 136 takes the form that fits at once. (Fault: the form was guessed at 500 and 760 points, and at 1.5× in
+    /// a vertical third, 550 points, with counts, "Provi…" and "Activ…" were cut: builder-2,
+    /// found-3.)
+    #[test]
+    fn the_tabs_show_each_name_whole_at_every_width_and_count() {
+        let _lint = olo_kit::lint::Lint::new();
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 550.0, 800.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        // (A fault on Providers: a program an agent runs that can't sign in.)
+        let claude: ProviderConfigInfo = serde_json::from_value(serde_json::json!({ "cli": CliKind::Claude, "display_name": "Claude Code", "supports_pool": true, "use_token_pool": false, "cli_available": true, "direct_signed_in": false })).unwrap();
+        ask(&window, move |app, cx| {
+            app.connecting = true;
+            app.tab = MainTab::Vault;
+            app.agents = vec![agent("a", AgentState::Idle)];
+            app.providers = vec![claude];
+            app.side_pane.show_rest();
+            cx.invalidate();
+        });
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+        enum Form {
+            PopUp,
+            Short,
+            Long,
+        }
+        // (At `width` and `scale`, with `unseen` items on Activity: the form, every tab's
+        // name drawn whole.)
+        let at = |width: f32, scale: f32, unseen: u32| -> Form {
+            let until = std::time::Instant::now() + WAIT;
+            while !ask(&window, move |app, cx| {
+                app.activity.unseen = unseen;
+                cx.set_headless_scale(scale);
+                cx.resize_window(olo_kit::size(px(width), px(800.0)));
+                cx.invalidate();
+                cx.scale_factor() == scale && (f32::from(cx.viewport_size().width) - width).abs() * scale < 1.0
+            }) {
+                assert!(std::time::Instant::now() < until, "{scale}×: the window never took {width}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let drawn = {
+                let (tx, rx) = mpsc::channel();
+                window.with(move |cx| {
+                    let _ = tx.send(olo_kit::review::drawn_lines(cx));
+                });
+                rx.recv_timeout(WAIT).expect("the window's looper answers")
+            };
+            let tabs: Vec<String> = olo_kit::lint::nodes(&window).into_iter().filter(|n| n.role == "Tab").filter_map(|n| n.name).collect();
+            for name in &tabs {
+                assert!(drawn.iter().any(|(said, _, _)| said == name), "{scale}× at {width} with {unseen} unseen: “{name}” cut: {:?}", drawn.iter().map(|d| &d.0).collect::<Vec<_>>());
+            }
+            if tabs.is_empty() {
+                Form::PopUp
+            } else if tabs.iter().any(|t| t == "Agent Pins") {
+                Form::Long
+            } else {
+                Form::Short
+            }
+        };
+        let list_away = |away: bool| {
+            ask(&window, move |app, cx| {
+                app.side_pane.set_collapsed(away);
+                cx.invalidate();
+            })
+        };
+        for scale in [1.0f32, 1.5, 2.0] {
+            // (A vertical third of 1650 points, where they were cut; and every width with the
+            // agents' list beside the tabs where there is room for it, each name whole.)
+            at(550.0, scale, 36);
+            at(550.0, scale, 136);
+            for width in (420..=1200).step_by(40).map(|w| w as f32) {
+                at(width, scale, 36);
+                at(width, scale, 136);
+            }
+            // (With the list put away the tabs' room follows the window's width, and their
+            // form with it, never narrower as it widens. With the list it comes in beside
+            // them at 700 points or so and takes their room: a narrower form there is right.)
+            list_away(true);
+            let (mut was, mut was_more, mut moved) = (Form::PopUp, Form::PopUp, false);
+            // (Finer than a figure's width at 1.5×, where 36 and 136 must part somewhere.)
+            let step = if scale == 1.5 { 4 } else { 40 };
+            for width in (420..=1200).step_by(step).map(|w| w as f32) {
+                let (few, more) = (at(width, scale, 36), at(width, scale, 136));
+                assert!(few >= was && more >= was_more, "{scale}×: wider, at {width}, the tabs took a narrower form ({was:?} to {few:?}, {was_more:?} to {more:?})");
+                assert!(more <= few, "{scale}× at {width}: 136 took a wider form than 36");
+                moved |= more != few;
+                (was, was_more) = (few, more);
+            }
+            assert_eq!(was, Form::Long, "{scale}×: never the long names, at 1200");
+            if scale == 1.5 {
+                assert!(moved, "a count of 136 never took another form than 36 did");
+            }
+            list_away(false);
+        }
         window.close();
     }
 

@@ -116,6 +116,33 @@ impl TabView {
         }
     }
 
+    /// How wide it must be to show each tab's name whole beside its mark
+    /// (its light, its badge's count), each in bold as when chosen, at
+    /// every scale it snaps to (1×, 1.25×, 1.5×, 1.75×, 2×), in whole
+    /// points: what an app chooses its tabs' form by where they may not
+    /// fit, never a guess (Agent Armada's long names, short names or its
+    /// pop-up: with badges, at 1.5× in a vertical third, a guess of 500
+    /// points cut "Provi…" and "Activ…", found-3). [`tabs_width`] for
+    /// one with no marks. Kept, as asked again every frame, by everything
+    /// it depends on ([`whole_key`]): a count grown, a language or look
+    /// changed, is measured anew at once.
+    pub fn whole_width(&self) -> f32 {
+        let key = whole_key(&self.tabs, &self.lights, &self.badges, self.light_room);
+        if let Some(width) = WHOLE.with(|w| w.borrow().get(&key).copied()) {
+            return width;
+        }
+        let width = whole_width_of(&self.tabs, &self.lights, &self.badges, self.light_room);
+        WHOLE.with(|w| {
+            let mut kept = w.borrow_mut();
+            // (A few forms a window; counts come and go: never more than a page of them.)
+            if kept.len() >= 64 {
+                kept.clear();
+            }
+            kept.insert(key, width);
+        });
+        width
+    }
+
     /// Its tabs can't be chosen now (with nothing to show: Calendar with
     /// no calendars, OS Updates with nothing read): their names greyed,
     /// clicks and the tab keys passing them by, read by agents as not
@@ -247,26 +274,59 @@ impl ParentElement for TabView {
 /// Network's eight cut "Service Order" short in English, and two names
 /// in German, Spanish and French).
 pub fn tabs_width(tabs: &[&str]) -> f32 {
+    let shown: Vec<SharedString> = tabs.iter().map(|t| crate::words::of_text(t)).collect();
+    whole_width_of(&shown, &[], &[], false)
+}
+
+/// How wide a tab view of `tabs` (as shown, in the language) must be to
+/// show each name whole beside its mark (`lights`, `badges`, the room
+/// kept for one: `keep`), in whole points: [`tabs_width`]'s measure,
+/// and [`TabView::whole_width`]'s.
+fn whole_width_of(tabs: &[SharedString], lights: &[Option<Light>], badges: &[Option<(SharedString, olo_theme::Rgba)>], keep: bool) -> f32 {
     // (A name drawn at a device scale can come out a point or two wider
     // than measured unscaled: German's "Dienstreihenfolge" did.)
     const HINTING: f32 = 2.0;
-    let shown: Vec<SharedString> = tabs.iter().map(|t| crate::words::of_text(t)).collect();
     let least = Shape::now().name_pads().1;
     let bold = style::ui_font(FontWeight::BOLD);
-    let names: Vec<f32> = shown.iter().map(|t| f32::from(style::text_width(t.clone(), style::PLAIN_SIZE, bold.clone()))).collect();
+    let names: Vec<f32> = tabs.iter().map(|t| f32::from(style::text_width(t.clone(), style::PLAIN_SIZE, bold.clone()))).collect();
+    let marks: Vec<f32> = (0..tabs.len()).map(|i| mark_room(lights.get(i).copied().flatten(), badges.get(i).and_then(|b| b.as_ref()), keep)).collect();
     // (By `places` itself, at each scale it snaps to: each name whole in
-    // its tab, as the tab view draws it, chosen and so in bold.)
+    // its tab beside its mark, as the tab view draws it, chosen and so
+    // in bold.)
     let whole = |w: f32| {
         let outer = Bounds { origin: point(px(0.0), px(0.0)), size: olo_interface::size(px(w), px(TAB_HEIGHT)) };
-        [1.0, 1.25, 1.5, 1.75, 2.0].iter().all(|&s| places(s, outer, &shown, &[], &[], false).iter().zip(&names).all(|(r, n)| f32::from(r.size.width) - 2.0 * least >= *n + HINTING))
+        [1.0, 1.25, 1.5, 1.75, 2.0].iter().all(|&s| places(s, outer, tabs, lights, badges, keep).iter().zip(names.iter().zip(&marks)).all(|(r, (n, mark))| f32::from(r.size.width) - 2.0 * least - mark >= *n + HINTING))
     };
-    let sum: f32 = names.iter().sum();
+    let sum: f32 = names.iter().sum::<f32>() + marks.iter().sum::<f32>();
     let (mut lo, mut hi) = (sum, sum + 64.0 * names.len().max(1) as f32 + 2.0 * FIRST);
     while hi - lo > 0.25 {
         let mid = (lo + hi) / 2.0;
         if whole(mid) { hi = mid } else { lo = mid }
     }
     hi.ceil()
+}
+
+thread_local! {
+    /// [`TabView::whole_width`]'s answers, by all they depend on ([`whole_key`]).
+    static WHOLE: std::cell::RefCell<std::collections::HashMap<String, f32>> = Default::default();
+}
+
+/// What a tab view's whole width depends on, in one key: the language,
+/// the look's tabs (platinum's are rounded, with other room), the room
+/// kept for a mark, and each tab's name as shown and its mark (a
+/// badge's text, or a light). Sizes are the kit's own points, set by
+/// no setting.
+fn whole_key(tabs: &[SharedString], lights: &[Option<Light>], badges: &[Option<(SharedString, olo_theme::Rgba)>], keep: bool) -> String {
+    let mut key = format!("{}\u{1}{}\u{1}{keep}", crate::words::current().code, theme::palette().theme);
+    for (i, name) in tabs.iter().enumerate() {
+        let mark = match (badges.get(i).and_then(|b| b.as_ref()), lights.get(i).copied().flatten()) {
+            (Some((text, _)), _) => text.to_string(),
+            (None, Some(_)) => "\u{2}".to_owned(),
+            (None, None) => String::new(),
+        };
+        key.push_str(&format!("\u{1}{name}\u{3}{mark}"));
+    }
+    key
 }
 
 /// Each tab's place along the top of `outer`, the first [`FIRST`] in
@@ -525,5 +585,66 @@ fn paint_face(
             selected: Some(on),
             ..Default::default()
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each tab's place, as `places` gives it at `scale` in a tab view `width` wide: "x+w"
+    /// a tab, to a hundredth.
+    fn drawn(names: &[&str], width: f32, scale: f32, badges: &[Option<(SharedString, olo_theme::Rgba)>]) -> String {
+        let shown: Vec<SharedString> = names.iter().map(|t| crate::words::of_text(t)).collect();
+        let outer = Bounds { origin: point(px(0.0), px(0.0)), size: olo_interface::size(px(width), px(TAB_HEIGHT)) };
+        places(scale, outer, &shown, &[], badges, false).iter().map(|r| format!("{:.2}+{:.2}", f32::from(r.origin.x), f32::from(r.size.width))).collect::<Vec<_>>().join(" ")
+    }
+
+    /// Every app's tab bar but Armada's draws as it did before a tab's marks were measured
+    /// with it (found-3): `tabs_width`'s answer, and each tab's place in a tab view that wide
+    /// at each of the five scales, for Preferences ▸ Network's eight names and the Pool's
+    /// three, pinned from the code before.
+    #[test]
+    fn tabs_width_and_each_tabs_place_are_as_they_were() {
+        let pinned: [(&[&str], &str); 2] = [(&["Wi-Fi", "Ethernet", "VPN", "Service Order", "DNS", "Hosts", "Shaping", "Details"], "589\n1: 8.00+56.00 66.00+80.00 148.00+52.00 202.00+108.00 312.00+52.00 366.00+60.00 428.00+76.00 506.00+68.00\n1.25: 8.00+56.00 66.40+80.00 148.00+52.00 202.40+108.00 312.00+52.00 366.40+60.00 428.00+76.00 506.40+68.00\n1.5: 8.00+56.00 66.00+80.00 148.00+52.00 202.00+108.00 312.00+52.00 366.00+60.00 428.00+76.00 506.00+68.00\n1.75: 8.00+56.00 66.29+80.00 148.00+52.00 202.29+108.00 312.00+52.00 366.29+60.00 428.00+76.00 506.29+68.00\n2: 8.00+56.00 66.00+80.00 148.00+52.00 202.00+108.00 312.00+52.00 366.00+60.00 428.00+76.00 506.00+68.00"), (&["Accounts", "Activity", "Service"], "246\n1: 8.00+82.00 92.00+72.00 166.00+70.00\n1.25: 8.00+82.40 92.00+72.00 166.40+69.60\n1.5: 8.00+82.00 92.00+72.00 166.00+70.00\n1.75: 8.00+82.29 92.00+72.00 166.29+69.71\n2: 8.00+82.00 92.00+72.00 166.00+70.00")];
+        for (names, was) in pinned {
+            let width = tabs_width(names);
+            let got = std::iter::once(format!("{width}")).chain([1.0, 1.25, 1.5, 1.75, 2.0].map(|s| format!("{s}: {}", drawn(names, width, s, &[])))).collect::<Vec<_>>().join("\n");
+            assert_eq!(got, was, "{names:?}");
+        }
+    }
+
+    /// A tab view's whole width is measured anew the moment anything it depends on changes:
+    /// a count grown from 36 to 136 and back, and the language, changed as Preferences
+    /// changes it while the window is open; each the same as a measure from nothing. Run
+    /// again in a process of its own: the language is the whole process's. (found-3: the
+    /// measure an app picks its tabs' form by.)
+    #[test]
+    fn whole_width_follows_a_count_and_the_language_at_once() {
+        const CASE: &str = "OLO_KIT_TABS_TEST_LANGUAGE";
+        if std::env::var_os(CASE).is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "widgets::tabs::tests::whole_width_follows_a_count_and_the_language_at_once", "--nocapture", "--test-threads", "1"])
+                .env(CASE, "1")
+                .env_remove("OLO_LANGUAGE")
+                .output()
+                .unwrap();
+            assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            return;
+        }
+        let amber: olo_theme::Rgba = [0xE3, 0xA0, 0x08, 0xFF];
+        let view = |count: &str| TabView::new("t", ["Agent", "Status", "Providers", "Activity"].map(SharedString::from).to_vec(), 0).badges(vec![None, None, Some((SharedString::from(count.to_owned()), amber)), Some((SharedString::from("4"), amber))]);
+        let fresh = |v: &TabView| whole_width_of(&v.tabs, &v.lights, &v.badges, v.light_room);
+        let few = view("36").whole_width();
+        let more = view("136").whole_width();
+        assert!(more > few, "136 ({more}) no wider than 36 ({few})");
+        assert_eq!((more, view("36").whole_width()), (fresh(&view("136")), fresh(&view("36"))), "a count's measure kept for another");
+        crate::words::set("de");
+        let german = view("36");
+        assert_ne!(german.tabs.iter().map(|t| t.to_string()).collect::<Vec<_>>(), ["Agent", "Status", "Providers", "Activity"], "the names aren't German");
+        assert_eq!(german.whole_width(), fresh(&german), "English's measure kept for German's names");
+        assert_ne!(german.whole_width(), few);
+        crate::words::set("en");
+        assert_eq!(view("36").whole_width(), few, "back in English, not English's measure");
     }
 }

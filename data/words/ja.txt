@@ -13732,6 +13732,12 @@ That isn't the backup's password.
 That isn’t a Copr project’s name.
 Coprのプロジェクト名として無効です。
 
+That job is another project’s.
+そのジョブは別のプロジェクトのものです。
+
+That job is another project’s: “{}”.
+そのジョブは別のプロジェクト「{}」のものです。
+
 That passphrase didn’t open “{}”.
 そのパスフレーズでは「{}」を開けませんでした。
 
@@ -14010,6 +14016,9 @@ The host didn’t answer
 
 The host didn’t run it again.
 ホストは再実行しませんでした。
+
+The host didn’t say the job.
+ホストがジョブを返しませんでした。
 
 The host didn’t say what it has.
 ホストから構成情報が返されませんでした。

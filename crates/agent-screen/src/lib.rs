@@ -231,6 +231,42 @@ pub fn field_rows(agent: Agent, screen: &str) -> Option<(usize, usize)> {
     }
 }
 
+/// Where `agent`'s own chat field stands at the screen's foot: its first row (its upper
+/// rule, its box's top border, or its prompt's row where neither is drawn over it) and its
+/// last (its lower rule, its box's bottom border, or, with neither, the row over its status
+/// line). What is in it is a person's, typed and not sent ("please run /login" in a draft is
+/// no notice of the harness's); over it is what the harness said, and under it the
+/// harness's own lines (its hints and status line: Claude Code's "? for shortcuts", Codex's
+/// "← for agents"). None where its field isn't found.
+pub fn field_span(agent: Agent, screen: &str) -> Option<(usize, usize)> {
+    let lines: Vec<&str> = screen.lines().collect();
+    // (The nearest row over the prompt's that isn't blank, where it is the field's edge:
+    // a rule, or a box's top.)
+    let edge_over = |row: usize| match lines[..row].iter().rposition(|l| !l.trim().is_empty()) {
+        Some(over) if lines[over].trim().starts_with(['─', '╭', '┌']) && drawn_only(lines[over]) => over,
+        _ => row,
+    };
+    // (The first row under the prompt's that is drawing alone, its lower rule or its box's
+    // foot; with none, the prompt's row.)
+    let edge_under = |row: usize| lines[row + 1..].iter().position(|l| !l.trim().is_empty() && drawn_only(l)).map_or(row, |at| row + 1 + at);
+    match agent {
+        Agent::Claude => claude_field_row(&lines).map(|row| (edge_over(row), edge_under(row))),
+        Agent::Codex => codex_ruled_field(&lines).or_else(|| {
+            // (Its field unruled, before 0.174: from its prompt down to its status line.)
+            let row = prompt_line_indices(agent, &lines).last().copied()?;
+            let status = lines[row + 1..].iter().position(|l| codex_field_ends(l)).map_or(lines.len(), |at| row + 1 + at);
+            Some((edge_over(row), status - 1))
+        }),
+        Agent::Antigravity => agy_input_box(&lines).map(|(top, bottom, _)| (top, bottom)),
+    }
+}
+
+/// Whether `row` is drawing alone: a box's border or a rule, nothing said on it (box
+/// drawing's characters and spaces).
+fn drawn_only(row: &str) -> bool {
+    row.chars().all(|c| c.is_whitespace() || ('\u{2500}'..='\u{257F}').contains(&c))
+}
+
 /// Antigravity out of quota, as it says it ([`agy_quota_line`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgyQuota {

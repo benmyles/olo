@@ -1649,18 +1649,17 @@ impl HostDeprovisionWizard {
         }
 
         let can_go = !needs_pw || !pw_empty;
-        // Back is the default button on destructive deprovision so Enter never deletes data by mistake (B6).
+        // (Back the default, Return's and Escape's, on the right, where what is asked removes:
+        // Enter never deletes by mistake (B6). With nothing on the host to take away, Remove
+        // Host was the default all the same, and removed the host from the list, found-3.)
         let buttons = if steps.is_empty() {
             if self.can_remove_entry {
-                button_row().pt(px(m::TIGHT)).child(Button::new("Back").on_click(cx.msg(DeprovMsg::Back))).child(Button::new("Remove Host").default(true).on_click(cx.msg(DeprovMsg::StartDeprovision)))
+                crate::keep_or_go(cx, Button::new("Remove Host").on_click(cx.msg(DeprovMsg::StartDeprovision)), "Back", DeprovMsg::Back).pt(px(m::TIGHT))
             } else {
                 button_row().pt(px(m::TIGHT)).child(Button::new("Back").on_click(cx.msg(DeprovMsg::Back))).child(Button::new("Close").default(true).on_click(cx.msg(DeprovMsg::Close)))
             }
         } else {
-            button_row()
-                .pt(px(m::TIGHT))
-                .child(Button::new("Deprovision Host").enabled(can_go).on_click(cx.msg(DeprovMsg::StartDeprovision)))
-                .child(Button::new("Back").default(true).on_click(cx.msg(DeprovMsg::Back)))
+            crate::keep_or_go(cx, Button::new("Deprovision Host").enabled(can_go).on_click(cx.msg(DeprovMsg::StartDeprovision)), "Back", DeprovMsg::Back).pt(px(m::TIGHT))
         };
         col.child(buttons).into_element()
     }
@@ -1933,5 +1932,49 @@ impl View for HostDeprovisionWizard {
             DeprovStage::Failed { failure } => self.render_failed(&failure, cx),
         };
         crate::dialog_csd_wrap(&format!("Deprovision {}", self.host_label), "host-deprov-border", content, cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::projects::test_host::{ask, press_key};
+
+    /// The deprovision wizard's question, with nothing on the host to take away, asks
+    /// Remove Host (from this computer's list) with Back on the right, the default: a Return
+    /// and an Escape go back, and nothing is removed. (Fault: Remove Host was the default:
+    /// found-3.)
+    #[test]
+    fn removing_a_hosts_entry_goes_back_at_return_and_at_escape() {
+        let _lint = olo_kit::lint::Lint::new();
+        let host = HostEntry {
+            id: "box".into(),
+            label: "build-box".into(),
+            address: "dana@build-box.invalid".into(),
+            ssh_key_op_ref: None,
+            ssh_auth: SshAuth::Auto,
+            socket_path: None,
+            admin_address: None,
+            setup_mode: None,
+            ssh_keys: false,
+            agents_sudo: Default::default(),
+            agents_sudo_kept: false,
+            containers_declined: false,
+        };
+        let window = olo_kit::open_window(WindowOptions::new("Deprovision build-box", WIZARD_WIDTH, 500.0), move |cx| HostDeprovisionWizard::new(host, true, Arc::new(|_| {}), cx));
+        let probe = crate::host_setup::parse_deprovision_probe("", false);
+        for key in ["enter", "escape"] {
+            let probe = probe.clone();
+            ask(&window, move |w, cx| {
+                let turn = w.turn;
+                w.message(DeprovMsg::InspectResult(turn, Ok((probe, Vec::new()))), cx);
+            });
+            let nodes = olo_kit::lint::nodes(&window);
+            let at = |name: &str| nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(name)).map(|n| n.x).unwrap_or_else(|| panic!("no {name}"));
+            assert!(at("Remove Host") < at("Back"), "Back isn't on the right");
+            press_key(&window, key);
+            assert!(ask(&window, |w, _| matches!(w.stage, DeprovStage::Configure)), "{key} didn't go back");
+        }
+        window.close();
     }
 }

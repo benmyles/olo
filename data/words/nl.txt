@@ -13781,6 +13781,12 @@ Dit is niet het wachtwoord van de back-up.
 That isn’t a Copr project’s name.
 Dit is geen geldige Copr-projectnaam.
 
+That job is another project’s.
+Die job hoort bij een ander project.
+
+That job is another project’s: “{}”.
+Die job hoort bij een ander project: ‘{}’.
+
 That passphrase didn’t open “{}”.
 Die wachtzin opende ‘{}’ niet.
 
@@ -14063,6 +14069,9 @@ De host antwoordde niet
 
 The host didn’t run it again.
 De host heeft hem niet opnieuw uitgevoerd.
+
+The host didn’t say the job.
+De host gaf de job niet door.
 
 The host didn’t say what it has.
 De host heeft niet doorgegeven wat er aanwezig is.

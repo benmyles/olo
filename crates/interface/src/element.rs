@@ -521,6 +521,16 @@ impl Element {
         self.inter.get_or_insert_with(Default::default)
     }
 
+    /// Whether a default button ([`InteractiveElement::default_key`]) is
+    /// in it, itself or anything it holds as built: what a holder keeps
+    /// the default's ring's room under, its ring being drawn past the
+    /// button's face (a card's foot: Agent Armada's inline alerts, whose
+    /// default's ring stood 7 px from the card's foot and 12 from its
+    /// side, found-3). Rows made as they come into view aren't looked in.
+    pub fn holds_default_key(&self) -> bool {
+        self.inter.as_ref().is_some_and(|i| i.default_key) || self.children.iter().any(Element::holds_default_key)
+    }
+
     /// A text's links (in order, apart): where they are is known from
     /// how it's laid out, so the pointer, agents and the underline find
     /// them where they show, wrapped or not. Changing them (an underline

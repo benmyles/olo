@@ -13781,6 +13781,12 @@ Ce n’est pas le mot de passe de la sauvegarde.
 That isn’t a Copr project’s name.
 Ce n’est pas le nom d’un projet Copr.
 
+That job is another project’s.
+Cette tâche appartient à un autre projet.
+
+That job is another project’s: “{}”.
+Cette tâche appartient à un autre projet : « {} ».
+
 That passphrase didn’t open “{}”.
 Cette phrase secrète n’a pas ouvert « {} ».
 
@@ -14063,6 +14069,9 @@ L’hôte n’a pas répondu
 
 The host didn’t run it again.
 L’hôte ne l’a pas relancée.
+
+The host didn’t say the job.
+L’hôte n’a pas indiqué la tâche.
 
 The host didn’t say what it has.
 L’hôte n’a pas indiqué ce qu’il contient.

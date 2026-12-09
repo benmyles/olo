@@ -13879,6 +13879,12 @@ That isn't the backup's password.
 That isn’t a Copr project’s name.
 Недопустимое имя проекта Copr.
 
+That job is another project’s.
+Это задание другого проекта.
+
+That job is another project’s: “{}”.
+Это задание другого проекта: «{}».
+
 That passphrase didn’t open “{}”.
 Эта парольная фраза не открыла «{}».
 
@@ -14169,6 +14175,9 @@ The host didn’t answer
 
 The host didn’t run it again.
 Хост не запустил его снова.
+
+The host didn’t say the job.
+Хост не сообщил задание.
 
 The host didn’t say what it has.
 Узел не сообщил, что на нём установлено.

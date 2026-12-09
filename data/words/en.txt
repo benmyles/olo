@@ -4575,6 +4575,8 @@ That isn't a value.
 That isn't one of the repository's worktrees.
 That isn't the backup's password.
 That isn’t a Copr project’s name.
+That job is another project’s.
+That job is another project’s: “{}”.
 That passphrase didn’t open “{}”.
 That password isn’t right.
 That password isn’t right. Try again:
@@ -4668,6 +4670,7 @@ The host answered something else than the project.
 The host closed the job’s log before saying anything.
 The host didn’t answer
 The host didn’t run it again.
+The host didn’t say the job.
 The host didn’t say what it has.
 The host ran it again but didn’t say as what.
 The host reads its history once after an update, to list it here: {}% read.

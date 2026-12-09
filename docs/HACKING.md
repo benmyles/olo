@@ -5475,6 +5475,18 @@ it.
   it and read by agents as the tab's value (with no tip, the count
   alone). (Ben, 2026-12-07, of a "(1)" on Agent Armada's Providers tab:
   nothing said what it counted.)
+  `TabView::whole_width()` is how wide the view must be to show each
+  name whole beside its mark (its light, its badge's count), in bold as
+  when chosen, at every scale it snaps to, in whole points
+  (`tabs_width` is the same for names alone): what an app picks its
+  tabs' form by where they may not fit (Agent Armada's long names, short
+  names or a pop-up), never a guessed width. It is kept by all it
+  depends on, the names as shown, each mark, the language and the
+  look's tabs, so a count grown or a language changed in Preferences is
+  measured anew at once; compared with a whole-point width, a window
+  that fits by less than a point keeps one form, never two by turns.
+  The tab view itself never folds: past its least, its widest names are
+  cut, the last resort, and the review hears of it.
 - `widgets::dashboard`: `Card::new(id, title)
   .figure(..).caption(..).selected(..).figure_ink(..).on_click(..)`
   holds its content as children under its head (`Card::height(content,
@@ -43332,7 +43344,8 @@ in it is a fixture, a demo or a painted stand-in):
   those `job_as_seen` gives them to: the app decides nothing of who may
   read what), what it holds and waits for, its times and how it ended;
   Cancel Job… (asked first: "Cancel Job" beside "Don’t Cancel", the
-  default, Return's: a stray Return never stops a long build), Run
+  default, Return's and Escape's: a stray Return never stops a long
+  build), Run
   Again (off, its tip saying why, while it runs or waits, where the
   daemon gave no command or its agent is gone) and a pull-down (Copy Command, Copy Log Path, Save Log
   As…; the same in a row's menu). Under them its **output, in a terminal
@@ -43369,7 +43382,10 @@ in it is a fixture, a demo or a painted stand-in):
   its own (the height a tab is told is a reckoning, some points out in a
   short tiling). A wrapped fact's label is a paragraph too,
   right-aligned, so it stands level with its value's first line. A job
-  asked for (`--job`, Activity) has its row scrolled to. "Earlier lines
+  asked for (`--job`, Activity) has its row scrolled to; asked by its id
+  and not listed (ended, older than the host's newest 200), it is asked
+  of the host alone (`JobShow`) and shown, with no row; a name is a
+  search of the listing alone (found-3). "Earlier lines
   not shown" says the start was left out (`JobLogSaid::from`). It is read
   while the view is shown and let go when another view or tab is. Save
   Log As… writes the whole log on a worker as `oa job log` gives it (the
@@ -44057,10 +44073,15 @@ for it, least needed first to go:
 
 - *Narrow* (under 470 points beside the agents): the agents' pane gives
   way (`SidePane`), each page's head has the way back to it
-  (`back_in_page`). Under 435 points six tabs' names don't fit whole
-  ("Provi…", "Scre…"): the tabs **fold into a pop-up** over the page
-  (`MenuField` named "Section", `tabs_folded`), the way back beside it
-  and "Providers (3)" where a tab had a count. With no panel round it the
+  (`back_in_page`). The tabs take the form that shows every name whole
+  beside its count, measured (`TabView::whole_width` against the tab
+  view's own width, the workspace's less its sides), never guessed: the
+  long names ("Agent Pins", "Agent Screens"), else the short ones, else
+  they **fold into a pop-up** over the page (`MenuField` named
+  "Section", `tabs_folded`), the way back beside it and "Providers (3)"
+  where a tab had a count. (Guessed at 500 and 760 points, the short
+  names with two counts were cut at 1.5× in a vertical third, "Provi…",
+  "Activ…": found-3.) With no panel round it the
   page keeps a section's room under it (`foot`, `metrics::SECTION` to the
   status line's top, the agents' column beside it too), as the panel's
   foot gave it: Activity's footer, its Save first, was 19 pt over the
@@ -44124,6 +44145,27 @@ foot's button is whole or not there ("Remove Item", never "Remove"), the
 last to go first, and what goes is in its row's own menu; a pin's Remove
 is in the pin's menu, not a standing link. One name a section in every
 view (`short_label`); a sub-line stands under the name it belongs to.
+
+**A question that removes or stops something** (the lead's ruling,
+found-3): the keeping answer (Cancel, Don’t Cancel, Back) is the
+default, Return's and Escape's, and stands on the right; the removing
+one (Remove Item, Delete Screen, Remove File, Remove Host, Remove
+Reminder, Cancel Job, Dismiss N Items, Deprovision Host) is never the
+default. A card in a page or a dialog answers with `keep_or_go(cx, go,
+keep, keep_msg)`, which hears Escape while the card shows
+(`on_window_key_down`): Status's Dismiss of several board items is one
+(one item goes at once, as Complete Item went, its owner told). A kit
+alert (Remove Agent, a pasted file's Remove, a pin's Stop Updating, a
+locked terminal's unlock) has its Cancel last, the default and
+Escape's, already.
+While one asks, a list beside it doesn't open its row on Return
+(`on_open` left off): Return is the question's, and Manage Hosts' list
+connected and closed the window. One default to a window: Manage Hosts'
+Save gives way while Remove Host asks. An inline card
+(`beos_alert_card`) keeps the room a default's ring is drawn in under
+its buttons (`Element::holds_default_key`), so the ring stands as far
+from its foot as from its side, and agents read the card as an "Alert"
+named by its title.
 
 **Linting and picturing it: `tools/dev/armada-lint`.** The app has no
 demo data. The layout lint's "Armada" is the real app on a real daemon

@@ -13732,6 +13732,12 @@ That isn't the backup's password.
 That isn’t a Copr project’s name.
 Copr 프로젝트 이름 형식이 아닙니다.
 
+That job is another project’s.
+그 작업은 다른 프로젝트의 것입니다.
+
+That job is another project’s: “{}”.
+그 작업은 다른 프로젝트 ‘{}’의 것입니다.
+
 That passphrase didn’t open “{}”.
 그 암호문으로는 ‘{}’을(를) 열지 못했습니다.
 
@@ -14010,6 +14016,9 @@ The host didn’t answer
 
 The host didn’t run it again.
 호스트가 다시 실행하지 않았습니다.
+
+The host didn’t say the job.
+호스트가 작업을 알려 주지 않았습니다.
 
 The host didn’t say what it has.
 호스트가 설치 상태를 응답하지 않았습니다.

@@ -22,7 +22,7 @@ use std::time::Duration;
 use olo_armada_proto::activity::{ACTIVITY_PAGE_MAX, ActivityItem, ActivityKind, ActivityPage, ActivityReading, ActivityState, ActivityTarget, act, activity_of};
 use olo_armada_proto::files::{Delivery, DeliveryKind, size_said};
 use olo_armada_proto::{Request, ResponseData};
-use olo_kit::widgets::{Button, Cell, Column, ColumnListView, ListModel, MenuField, StringView, button_row};
+use olo_kit::widgets::{Button, Cell, Column, ColumnListView, ListModel, MenuField, StringView};
 use olo_kit::menu::Menu;
 use olo_kit::{Cx, Element, FontWeight, IntoElement as _, Painter, ParentElement as _, SharedString, Styled as _, View as _, div, metrics as m, px, style, theme};
 
@@ -946,8 +946,10 @@ impl ArmadaApp {
         })
         .type_select(|this: &Self, row| this.activity.items.get(row).map(|i| SharedString::from(i.line.clone())).unwrap_or_default())
         .on_select(cx.msg(Msg::Activity(ActivityMsg::Picked)))
-        .on_open(cx.msg_with(|row: &usize| Msg::Activity(ActivityMsg::Opened(*row))))
         .on_context(cx.msg_with(|(row, at): &(usize, olo_kit::Point<olo_kit::Pixels>)| Msg::Activity(ActivityMsg::Context(*row, *at))));
+        // (Not while Remove asks: Return is its question's, Cancel's. With the list's
+        // keyboard it opened the row instead, found-3.)
+        let table = if self.activity.confirm.is_none() { table.on_open(cx.msg_with(|row: &usize| Msg::Activity(ActivityMsg::Opened(*row)))) } else { table };
 
         let list: Element = if let Some(reading) = self.activity.reading.filter(|_| self.conn.is_some()) {
             let said = olo_kit::tr!("The host reads its history once after an update, to list it here: {}% read.", reading.percent());
@@ -1000,10 +1002,10 @@ impl ArmadaApp {
                 _ => olo_kit::words::count(n as u64, "Remove 1 file from the host?", "Remove {n} files from the host?"),
             };
             let detail = olo_kit::tr!("It is deleted from the host for everyone who uses it; what you saved on this computer stays. To keep it and have it out of the way, Archive it instead.");
-            let actions = button_row()
-                .child(Button::new("Cancel").on_click(cx.msg(Msg::Activity(ActivityMsg::CancelRemove))))
-                .child(Button::new(if n == 1 { "Remove File" } else { "Remove Files" }).default(true).on_click(cx.msg(Msg::Activity(ActivityMsg::ConfirmRemove))))
-                .into_element();
+            // (Cancel the default, Return's and Escape's, on the right: a stray Return removed
+            // the file from the host for everyone, found-3.)
+            let remove = Button::new(if n == 1 { "Remove File" } else { "Remove Files" }).on_click(cx.msg(Msg::Activity(ActivityMsg::ConfirmRemove)));
+            let actions = crate::keep_or_go(cx, remove, "Cancel", Msg::Activity(ActivityMsg::CancelRemove));
             page = page.child(crate::beos_alert_card("activity-remove-alert", "warning", AMBER_WARN, title, vec![StringView::new(detail).small(true).dim(true).wrap(true).into_element()], actions));
         }
 

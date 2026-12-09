@@ -198,6 +198,9 @@ pub(crate) enum JobsMsg {
     Cancel,
     Rerun,
     Reran(Result<Box<JobRecord>, String>),
+    /// The host's answer for job `0`, asked for by its id and not in the listing: the job, or
+    /// none of that id.
+    Looked(String, Result<Option<Box<JobRecord>>, String>),
     CopyCommand,
     CopyLogPath,
     SaveLog,
@@ -229,6 +232,13 @@ pub(crate) struct JobsPane {
     /// The job asked to be shown (`--job`, Activity), by id or name, until the jobs are
     /// known.
     asked: Option<String>,
+    /// What was asked for that the listing doesn't hold, to be asked of the host by its id
+    /// (`JobShow`): a job older than its newest 200, ended. A name is a search of the
+    /// listing alone.
+    look_up: Option<String>,
+    /// That job, as the host said it, while it is the one chosen: never listed, and ended,
+    /// so never changing.
+    held: Option<JobRecord>,
     /// Where the output shown stands in its last line, for what is followed of it.
     lines: Lines,
     /// The job chosen was asked for (`--job`, Activity): its row scrolled to, where the
@@ -273,6 +283,8 @@ impl JobsPane {
             rows: Vec::new(),
             kept_width: kept.list_width,
             asked: None,
+            look_up: None,
+            held: None,
             lines: Lines::default(),
             reveal: false,
         }
@@ -308,6 +320,16 @@ impl JobsPane {
     /// message from Status's bar is said to be about, with the job chosen.
     pub(crate) fn selected_slots(&self) -> Vec<usize> {
         self.slots.state().selected.iter().copied().collect()
+    }
+
+    /// The job looked up let go (another chosen, another project shown), and chosen no more
+    /// where it was.
+    pub(crate) fn let_go_of_held(&mut self) {
+        if let Some(held) = self.held.take()
+            && self.chosen.as_deref() == Some(held.job_id.as_str())
+        {
+            self.chosen = None;
+        }
     }
 
     /// Its output let go (the view left): nothing more is read for it.
@@ -722,7 +744,7 @@ impl ArmadaApp {
 
     fn chosen_job(&self) -> Option<&JobRecord> {
         let id = self.jobs_pane.chosen.as_deref()?;
-        self.jobs.iter().find(|j| j.job_id == id)
+        self.jobs.iter().find(|j| j.job_id == id).or_else(|| self.jobs_pane.held.as_ref().filter(|j| j.job_id == id))
     }
 
     /// Why job `job` can't run again, where it can't: it hasn't ended (a second copy beside
@@ -752,9 +774,20 @@ impl ArmadaApp {
             let newest = self.jobs.iter().filter(|j| j.job_id == asked || j.name == asked).max_by_key(|j| (j.job_id == asked, j.created_at));
             pane.chosen = newest.map(|j| j.job_id.clone());
             pane.reveal = pane.chosen.is_some();
+            // (Not listed: asked of the host by its id, the listing being its newest 200 and
+            // those not ended. Before, `--job` and Activity's line found nothing older.)
+            if newest.is_none() {
+                pane.look_up = Some(asked);
+            }
         }
         pane.rows = job_order(&self.jobs, &pane.query, pane.sort.as_ref().map(|(c, up)| (c.as_str(), *up)), now);
-        if pane.chosen.as_deref().is_some_and(|id| !self.jobs.iter().any(|j| j.job_id == id)) && !self.jobs.is_empty() {
+        // (A job looked up is held while it is the one chosen, of the project in front. Kept
+        // past a change of project, it stood chosen there, Run Again and Save Log on it.)
+        if pane.held.as_ref().is_some_and(|h| pane.chosen.as_deref() != Some(h.job_id.as_str()) || self.active_tree.as_deref() != Some(h.tree_id.as_str())) {
+            pane.let_go_of_held();
+        }
+        let held = |id: &str| pane.held.as_ref().is_some_and(|j| j.job_id == id);
+        if pane.chosen.as_deref().is_some_and(|id| !self.jobs.iter().any(|j| j.job_id == id) && !held(id)) && !self.jobs.is_empty() {
             pane.chosen = None;
         }
         let row = pane.chosen.as_deref().and_then(|id| pane.rows.iter().position(|i| self.jobs[*i].job_id == id));
@@ -802,6 +835,25 @@ impl ArmadaApp {
         if started.is_err() {
             self.jobs_pane.shown = Output::Failed { job_id: job.job_id, why: olo_kit::words::tr("Its output couldn’t be read: no thread to read it on.").to_owned() };
         }
+    }
+
+    /// Job `id`, asked to be shown and not in the listing, asked of the host alone.
+    fn look_up_job(&mut self, id: String, cx: &mut Cx<Self>) {
+        let Some(conn) = self.conn.clone() else { return };
+        let asked = id.clone();
+        cx.work(
+            move || match conn.call_reply(Request::JobShow { job_id: asked }) {
+                Ok(reply) if reply.ok => match reply.data {
+                    Some(ResponseData::Job(rec)) => Ok(Some(Box::new(rec))),
+                    _ => Err(olo_kit::words::tr("The host didn’t say the job.").to_owned()),
+                },
+                // (No job of that id: it was a name, of none listed, or a job gone.)
+                Ok(reply) if reply.error_code.as_deref() == Some("no_job") => Ok(None),
+                Ok(reply) => Err(reply.error.unwrap_or_else(|| olo_kit::words::tr("The host didn’t say the job.").to_owned())),
+                Err(trouble) => Err(trouble),
+            },
+            move |answer| Msg::Jobs(JobsMsg::Looked(id, answer)),
+        );
     }
 
     pub(crate) fn jobs_message(&mut self, msg: JobsMsg, cx: &mut Cx<Self>) {
@@ -885,6 +937,35 @@ impl ArmadaApp {
                 }
                 self.reload_jobs(cx);
                 self.want_output(cx);
+                cx.invalidate();
+            }
+            JobsMsg::Looked(id, Ok(Some(rec))) => {
+                // (Chosen where nothing else was since it was asked.)
+                if self.jobs_pane.chosen.is_none() || self.jobs_pane.chosen.as_deref() == Some(id.as_str()) {
+                    // (Another project's, which a person may read: said whose, and shown not
+                    // here, with this project's Run Again and Save Log. Nothing but `--job`
+                    // names one: the listing and Activity are the project in front's.)
+                    if self.active_tree.as_deref() != Some(rec.tree_id.as_str()) {
+                        self.jobs_pane.chosen = None;
+                        let said = match self.shown_projects().find(|t| t.tree_id == rec.tree_id) {
+                            Some(tree) => olo_kit::tr!("That job is another project’s: “{}”.", crate::projects::name(tree)),
+                            None => olo_kit::words::tr("That job is another project’s.").to_owned(),
+                        };
+                        self.say(said, false, cx);
+                        return;
+                    }
+                    self.jobs_pane.chosen = Some(rec.job_id.clone());
+                    self.jobs_pane.held = Some(*rec);
+                    if let Some(side) = &self.jobs_pane.side {
+                        side.show_rest();
+                    }
+                    self.want_output(cx);
+                    cx.invalidate();
+                }
+            }
+            JobsMsg::Looked(_, Ok(None)) => {}
+            JobsMsg::Looked(_, Err(why)) => {
+                self.say(why, true, cx);
                 cx.invalidate();
             }
             JobsMsg::Reran(Err(why)) => {
@@ -1021,6 +1102,9 @@ impl ArmadaApp {
         let avail_w = avail_w - if self.tabs_folded { 0.0 } else { crate::PAGE_INSETS };
         let side = self.jobs_pane.side.get_or_insert_with(|| SidePane::new((avail_w / 3.0).floor().max(LIST_MIN), LIST_MIN).restored(self.jobs_pane.kept_width, false)).clone();
         self.sync_jobs();
+        if let Some(id) = self.jobs_pane.look_up.take() {
+            self.look_up_job(id, cx);
+        }
         if std::mem::take(&mut self.jobs_pane.reveal)
             && let Some(row) = self.jobs_pane.chosen.as_deref().and_then(|id| self.jobs_pane.rows.iter().position(|i| self.jobs[*i].job_id == id))
         {
@@ -1140,13 +1224,16 @@ impl ArmadaApp {
             this.job_row_again(*row, cx);
             false
         }))
-        .on_open({
-            let again = cx.asks(|this: &mut Self, row: &usize, cx| this.job_row_again(*row, cx));
-            move |row: &usize, wcx: &mut olo_kit::WindowCx| {
-                again(row, wcx);
-            }
-        })
         .empty_text("No jobs match.");
+        // (Not while Cancel Job asks: Return is its question's, Don’t Cancel's, found-3.)
+        let list = if self.pending_confirm.is_none() {
+            let again = cx.asks(|this: &mut Self, row: &usize, cx| this.job_row_again(*row, cx));
+            list.on_open(move |row: &usize, wcx: &mut olo_kit::WindowCx| {
+                again(row, wcx);
+            })
+        } else {
+            list
+        };
 
         let mut col = div().flex().flex_col().gap(px(m::TIGHT)).size_full().min_w_0();
         // (As tall as the chosen job's line of buttons beside it: centred in the same
