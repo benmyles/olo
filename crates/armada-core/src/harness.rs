@@ -2565,7 +2565,7 @@ mod tests {
         let src_home = base.join("src_home");
         let dst_home = base.join("dst_home");
         let src_cwd = "/home/sam/src/project";
-        let dst_cwd = "/home/olo-agent-armada/src/project";
+        let dst_cwd = "/home/kim/src/project";
         let conv_id = "conv-abc-999";
         let dst = Store::of(&dst_home, dst_cwd, &Default::default(), &base.join("reads"));
 
@@ -2642,7 +2642,7 @@ mod tests {
         let src_home = base.join("src_home");
         let dst_home = base.join("dst_home");
         let src_cwd = "/home/sam/src/project";
-        let dst_cwd = "/home/olo-agent-armada/src/project";
+        let dst_cwd = "/home/kim/src/project";
         // First-class Pi harness: spawn flags, thinking/compact verbs, session import & state detection.
         let mut pi_m = AgentManifest::minimal("t1", "b-pi", CliKind::Pi, dst_cwd);
         pi_m.model = Some("ep/model-x".into());
