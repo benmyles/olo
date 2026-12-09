@@ -6,7 +6,8 @@
 //! [`PROBE_TIME`]) is "not known", and the flag isn't passed; a program that couldn't be run
 //! at all is said so ([`Answer::Unrun`]). Asked once a program (its path, size and change
 //! time) and `PATH`, the one the agent's own start has (a program run by an interpreter on
-//! it, as Codex installed by npm is): bounded, its process group killed after, with nothing
+//! it, as Codex installed by npm is): bounded, by the engine's clock (a test that holds it
+//! has every answer, however long its program takes), its process group killed after, with nothing
 //! else of any environment (no provider key) and an empty home of its own for `HOME` and
 //! `CODEX_HOME`, each ask its own. A kept yes can go stale (a program replaced in place, its
 //! time kept): a start that dies at once refusing the flag makes it a refusal
@@ -64,8 +65,8 @@ pub struct Probes {
 impl Probes {
     /// What `program` says of the flag, run with `path` for its `PATH` (the agent's start's
     /// own): kept, else asked now, with `scratch` a folder of the daemon's own for its empty
-    /// home.
-    pub fn takes(&self, program: &Path, path: &str, scratch: &Path) -> Answer {
+    /// home, its answer waited for [`PROBE_TIME`] by `clock` (the engine's).
+    pub fn takes(&self, program: &Path, path: &str, scratch: &Path, clock: &dyn Fn() -> Instant) -> Answer {
         let Some(known) = known(program) else { return Answer::Unrun("it isn’t there".to_owned()) };
         let key = (program.to_owned(), path.to_owned());
         if let Some((was, answer)) = self.kept.lock().unwrap_or_else(|e| e.into_inner()).get(&key)
@@ -73,7 +74,7 @@ impl Probes {
         {
             return answer.clone();
         }
-        let answer = ask(program, path, scratch);
+        let answer = ask(program, path, scratch, clock);
         if !matches!(answer, Answer::Unrun(_)) {
             self.kept.lock().unwrap_or_else(|e| e.into_inner()).insert(key, (known, answer.clone()));
         }
@@ -103,7 +104,7 @@ fn known(program: &Path) -> Option<Known> {
 
 /// `program --dangerously-bypass-hook-trust --version`, bounded, in a home made for this ask
 /// alone (two at once each have theirs) and gone after.
-fn ask(program: &Path, path: &str, scratch: &Path) -> Answer {
+fn ask(program: &Path, path: &str, scratch: &Path, clock: &dyn Fn() -> Instant) -> Answer {
     static ASKS: AtomicU64 = AtomicU64::new(0);
     let home = scratch.join(format!("codex-probe-{}-{}", std::process::id(), ASKS.fetch_add(1, Ordering::Relaxed)));
     // (One a daemon before this, under the same pid, left.)
@@ -112,12 +113,12 @@ fn ask(program: &Path, path: &str, scratch: &Path) -> Answer {
         return Answer::No;
     }
     let _ = std::fs::set_permissions(&home, std::os::unix::fs::PermissionsExt::from_mode(0o700));
-    let answer = ask_in(program, path, &home);
+    let answer = ask_in(program, path, &home, clock);
     let _ = std::fs::remove_dir_all(&home);
     answer
 }
 
-fn ask_in(program: &Path, path: &str, home: &Path) -> Answer {
+fn ask_in(program: &Path, path: &str, home: &Path, clock: &dyn Fn() -> Instant) -> Answer {
     // (Made as every start of the daemon's is, with nothing of its own but what it is given:
     // one that came by a hand-over holds the people's listener and agents' terminals.)
     let mut command = olo_armada_proto::fds::command(program);
@@ -153,7 +154,7 @@ fn ask_in(program: &Path, path: &str, home: &Path) -> Answer {
     let mut said = [0u8; YES.len()];
     let mut got = 0;
     let ended = match (&pidfd, child.stdout.take()) {
-        (Some(pidfd), Some(out)) => read_till_end(pidfd, out, &mut said, &mut got, Instant::now() + PROBE_TIME),
+        (Some(pidfd), Some(out)) => read_till_end(pidfd, out, &mut said, &mut got, clock),
         _ => false,
     };
     // (Its whole group ended, whatever it left (a program that hangs or forks is not kept),
@@ -175,8 +176,13 @@ fn ask_in(program: &Path, path: &str, home: &Path) -> Answer {
 }
 
 /// Reads into `said` (no more than it holds) what the probe writes, until its leader has
-/// ended or `deadline` has passed: whether it ended.
-fn read_till_end(pidfd: &OwnedFd, mut out: std::process::ChildStdout, said: &mut [u8], got: &mut usize, deadline: Instant) -> bool {
+/// ended or [`PROBE_TIME`] has passed by `clock`: whether it ended. (The engine's clock: on a
+/// host, the instant; held by a test, its bound passes only as the test turns it, and the
+/// wait looks at the clock again each `PROBE_TIME` meanwhile. By the instant, a probe of a
+/// test's stand-in that a loaded host was slow to run said no, and the agent started without
+/// its hooks.)
+fn read_till_end(pidfd: &OwnedFd, mut out: std::process::ChildStdout, said: &mut [u8], got: &mut usize, clock: &dyn Fn() -> Instant) -> bool {
+    let deadline = clock() + PROBE_TIME;
     // SAFETY: the pipe's descriptor, ours, made not to block a read.
     unsafe {
         let flags = libc::fcntl(out.as_raw_fd(), libc::F_GETFL);
@@ -198,7 +204,7 @@ fn read_till_end(pidfd: &OwnedFd, mut out: std::process::ChildStdout, said: &mut
         if ended {
             return true;
         }
-        let left = deadline.saturating_duration_since(Instant::now());
+        let left = deadline.saturating_duration_since(clock());
         if left.is_zero() {
             return false;
         }
@@ -272,15 +278,15 @@ mod tests {
         let refuses = program(&dir, "refuses", sh, "echo \"error: unexpected argument '--dangerously-bypass-hook-trust' found\" >&2; exit 2");
         let other = program(&dir, "other", sh, "echo 'codex 0.174.0'");
         let hangs = program(&dir, "hangs", sh, "sleep 30");
-        assert_eq!(probes.takes(&yes, PLAIN, &scratch), Answer::Yes);
-        assert_eq!(probes.takes(&refuses, PLAIN, &scratch), Answer::No);
-        assert_eq!(probes.takes(&other, PLAIN, &scratch), Answer::No);
+        assert_eq!(probes.takes(&yes, PLAIN, &scratch, &Instant::now), Answer::Yes);
+        assert_eq!(probes.takes(&refuses, PLAIN, &scratch, &Instant::now), Answer::No);
+        assert_eq!(probes.takes(&other, PLAIN, &scratch, &Instant::now), Answer::No);
         let began = Instant::now();
-        assert_eq!(probes.takes(&hangs, PLAIN, &scratch), Answer::No);
+        assert_eq!(probes.takes(&hangs, PLAIN, &scratch, &Instant::now), Answer::No);
         assert!(began.elapsed() < PROBE_TIME + Duration::from_secs(2), "{:?}", began.elapsed());
-        assert!(matches!(probes.takes(&dir.join("none"), PLAIN, &scratch), Answer::Unrun(_)));
+        assert!(matches!(probes.takes(&dir.join("none"), PLAIN, &scratch, &Instant::now), Answer::Unrun(_)));
         assert!(probes.refused(&yes, PLAIN));
-        assert_eq!(probes.takes(&yes, PLAIN, &scratch), Answer::Refused, "a stale yes is refused while the program is the same");
+        assert_eq!(probes.takes(&yes, PLAIN, &scratch, &Instant::now), Answer::Refused, "a stale yes is refused while the program is the same");
         assert!(!probes.refused(&yes, PLAIN), "once");
         assert_eq!(std::fs::read_dir(&scratch).unwrap().count(), 0, "a probe's home left");
     }
@@ -298,8 +304,8 @@ mod tests {
         program(&bin, "olo-test-node", "/bin/sh", r#"exec /bin/sh "$@""#);
         let codex = program(&dir, "codex", "/usr/bin/env olo-test-node", r#"[ "$1" = --dangerously-bypass-hook-trust ] && echo "codex-cli 0.174.0""#);
         let probes = Probes::default();
-        assert_eq!(probes.takes(&codex, &format!("{}:{PLAIN}", bin.display()), &scratch), Answer::Yes);
-        assert_eq!(probes.takes(&codex, PLAIN, &scratch), Answer::Unrun("what runs it isn’t on its PATH".to_owned()));
+        assert_eq!(probes.takes(&codex, &format!("{}:{PLAIN}", bin.display()), &scratch, &Instant::now), Answer::Yes);
+        assert_eq!(probes.takes(&codex, PLAIN, &scratch, &Instant::now), Answer::Unrun("what runs it isn’t on its PATH".to_owned()));
     }
 
     /// Two asks at once (two Codex agents started together) each have a home of their own:
@@ -313,9 +319,9 @@ mod tests {
         let slow = program(&dir, "slow", "/bin/sh", r#"sleep 0.6; [ -d "$HOME" ] && echo "codex-cli 0.174.0""#);
         let probes = Probes::default();
         let (a, b) = std::thread::scope(|s| {
-            let b = s.spawn(|| probes.takes(&slow, PLAIN, &scratch));
+            let b = s.spawn(|| probes.takes(&slow, PLAIN, &scratch, &Instant::now));
             std::thread::sleep(Duration::from_millis(150));
-            (probes.takes(&quick, PLAIN, &scratch), b.join().unwrap())
+            (probes.takes(&quick, PLAIN, &scratch, &Instant::now), b.join().unwrap())
         });
         assert_eq!((a, b), (Answer::Yes, Answer::Yes));
     }

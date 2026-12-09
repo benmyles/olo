@@ -5718,13 +5718,14 @@ impl ArmadaEngine {
         // back. Never the account's file written.)
         if stored.manifest.cli == CliKind::Codex {
             let account = codex_account.take().unwrap_or_else(|| crate::harness::CodexAccount::of(&store.codex));
-            // (Asked of the program it runs, with the `PATH` its start gives it, bounded,
-            // outside every lock but this agent's run's own: an exact yes alone. `codex_flag`.)
+            // (Asked of the program it runs, with the `PATH` its start gives it, bounded by the
+            // engine's clock, outside every lock but this agent's run's own: an exact yes alone.
+            // `codex_flag`.)
             use crate::codex_flag::{Answer, BYPASS_HOOK_TRUST};
             use olo_armada_proto::CodexUnhooked;
             let program = PathBuf::from(argv.first().map(String::as_str).unwrap_or_default());
             let path = env.get("PATH").cloned().unwrap_or_default();
-            let answer = self.codex_probes.takes(&program, &path, &self.reads_dir());
+            let answer = self.codex_probes.takes(&program, &path, &self.reads_dir(), &|| self.clock_at());
             let without = "started without Olo Agent Armada’s hooks, its messages typed and its boxes read from its screen";
             (codex_unhooked, codex_hooks_said) = match answer {
                 Answer::Yes => (None, None),
@@ -15743,7 +15744,9 @@ done"#;
         std::thread::sleep(Duration::from_millis(300));
         assert!(!ran(), "run before the hold passed");
         eng.turn_clock(100);
-        until("Codex never started", 10, &ran);
+        // (Turned on as its start is waited for: its stand-in never answers whether it takes
+        // the flag, which is waited for `PROBE_TIME` by this clock.)
+        turned_until(&eng, "Codex never started", &ran);
         assert!(eng.view_of(&eng.db.get_agent("site", "cx").unwrap()).start_waits.is_none());
         stop();
 
@@ -15941,6 +15944,9 @@ done"#;
     #[test]
     fn a_codex_start_is_trusted_hooked_and_says_what_its_folder_brings() {
         let (eng, dir) = test_engine();
+        // (Its clock held: its program's yes to the flag waited for however long it takes,
+        // as `codex_without_the_flag_starts_without_it` says.)
+        eng.hold_clock();
         project(&eng, "site");
         let log = fake_codex(&eng, &dir, "yes", false);
         let home = dir.join("home");
@@ -16058,6 +16064,11 @@ done"#;
     #[test]
     fn codex_without_the_flag_starts_without_it() {
         let (eng, dir) = test_engine();
+        // (Its clock held: the program asked whether it takes the flag answers however long
+        // it takes, `PROBE_TIME` passing only as the test turns it. Asked by the instant, a
+        // stand-in a loaded host was slow to run said no, the run had no flag to refuse, and
+        // it never started again: 1 suite in 108.)
+        eng.hold_clock();
         project(&eng, "site");
         let folder = dir.join("work");
         std::fs::create_dir_all(&folder).unwrap();
@@ -16105,6 +16116,9 @@ done"#;
     #[test]
     fn a_start_again_waits_its_turn_and_a_stop_before_it_stands() {
         let (eng, dir) = test_engine();
+        // (Its clock held: its program's yes to the flag waited for however long it takes,
+        // as `codex_without_the_flag_starts_without_it` says.)
+        eng.hold_clock();
         project(&eng, "site");
         let folder = dir.join("work");
         std::fs::create_dir_all(&folder).unwrap();
@@ -16190,6 +16204,9 @@ done"#;
     fn a_hooked_codexs_first_turn_within_one_look_is_told() {
         use std::os::unix::fs::PermissionsExt;
         let (eng, dir) = test_engine();
+        // (Its clock held: its program's yes to the flag waited for however long it takes,
+        // as `codex_without_the_flag_starts_without_it` says.)
+        eng.hold_clock();
         project(&eng, "site");
         let folder = dir.join("work");
         std::fs::create_dir_all(&folder).unwrap();

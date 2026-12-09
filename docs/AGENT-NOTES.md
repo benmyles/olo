@@ -1807,7 +1807,7 @@ real clock with a bound under 5 s, and what became of each (bounds of
 | Test | Bound | What it judged | Now |
 |---|---|---|---|
 | engine `a_message_to_eight_agents_is_typed_to_all_before_any_is_waited_for` | 3 s | a send answered as they took it, not at `TAKEN_WITHIN` | the engine's clock held: failed 3 of 18 runs of the suite (3.10 s, 3.25 s: right answers, late); then 1 suite in 40 at a load of 153, a fake that read its words and its Return together never seen holding them: each draws its line at its Return and takes it once the test opens a gate, all eight given theirs first; then, each field seen emptied, the clock turned to `TAKEN_WITHIN` (the engine looks every 100 ms, and the last of the eight took its line between two looks, never seen holding it: 8 in 8) |
-| engine `a_codex_resume_waits_out_the_shared_servers_hold_by_the_clock` | 0.5, 1.4–2.1, 1.8, 3.5 s | the hold's times | the engine's clock held and turned |
+| engine `a_codex_resume_waits_out_the_shared_servers_hold_by_the_clock` | 0.5, 1.4–2.1, 1.8, 3.5 s | the hold's times | the engine's clock held and turned, past the Codex flag's probe too, which its stand-in never answers (flaky-four) |
 | engine `a_copy_is_kept_once_a_terminal_offered_without_its_text_and_taken_by_a_person` | 2.5 s quiet | the newest copy offered at rest | waits for the newest's own offer (gives up at 20 s), pushes read on their own thread, the program's copies in 30 writes, not 1,000 |
 | engine `a_presence_channel_is_bounded_and_a_persons_alone` | 1 s quiet | the last of twenty moves told | read till the last move is told (5 s a push) |
 | engine `the_waiting_hook_is_held_until_its_run_is_at_rest_then_given_what_is_kept` | 3 s | a waiter given what a lost answer held | gives up at 30 s (never given, it waits for good) |
@@ -1850,10 +1850,16 @@ under 5 s of the real clock:
   them and the daemon reading them: 2 in 36 with the wake, which tells this end as the
   start saves its record, none without. Its first run now keeps going till the hook is
   sent.
-- engine `codex_without_the_flag_starts_without_it` (engine.rs:15142, "started again
-  without it: not within 20 s"): 1 suite in 108. It waits for the watch to see a run
-  refuse the flag a kept yes gave it and start it again without; why it didn't is not
-  known.
+- engine `codex_without_the_flag_starts_without_it` ("started again without it: not
+  within 20 s"): 1 suite in 108. Its stand-in's yes to the flag was waited for 3 s by the
+  instant (`codex_flag::PROBE_TIME`): a loaded host slow to run it had it read as no, the
+  run started without the flag, had none to refuse, and was never started again. Planted,
+  the stand-in's yes 4 s late: failed 3 of 3. The probe now waits by the engine's
+  clock (the instant on a host), held by this test and the three other Codex starts with a
+  stand-in that answers yes; the same plant: passed 3 of 3. A test that holds the
+  clock and starts a Codex whose stand-in never answers turns it past the probe, as
+  `a_codex_resume_waits_out_the_shared_servers_hold_by_the_clock` does (`turned_until`):
+  else its start waits for good.
 - engine `auto_approve_types_nothing_into_a_box_taller_than_its_terminal`
   (engine.rs:15745, "left for a person, said: not within 30 s"): 3 suites in 108 (2 of
   them without the wake). It waits for the watch to read a tall box a 5 s hook can't
