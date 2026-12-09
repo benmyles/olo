@@ -23,6 +23,14 @@ impl TestDir {
     }
 }
 
+/// A daemon's socket where none listens or ever will: in a test's own folder that is never
+/// made (its name random), so a call there fails at once, as one to a daemon gone does, and
+/// reaches nothing (`transport::test_roads`). For a test whose window has a connection it
+/// never answers on.
+pub(crate) fn nowhere() -> PathBuf {
+    TestDir::unmade("nowhere").join("d.sock")
+}
+
 /// Whether `path` is in a test's own folder, a [`TestDir`]'s (`/var/tmp/olo-armada-KIND-`
 /// and its 12 hex digits), as a test's own home is (`pin_files`'): what a test may reach of
 /// the account's files ([`crate::config::account_file`]). Never another folder of

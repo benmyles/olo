@@ -188,6 +188,8 @@ impl ArmadaConn {
 
     /// Connect to either `"local"` Unix socket or a remote SSH -> CNSA 2.0 QUIC (or SSH fallback) host.
     pub fn connect(host: &HostEntry, local_user: &LocalUserConfig) -> Result<(Self, ResponseData), String> {
+        #[cfg(test)]
+        test_roads::may_connect(host, "ArmadaConn::connect");
         if host.is_local() {
             #[cfg(unix)]
             {
@@ -302,6 +304,8 @@ impl ArmadaConn {
                 use std::os::unix::net::UnixStream;
                 let id = next_id.fetch_add(1, Ordering::Relaxed);
                 let env = RpcEnvelope { id, caller: CallerContext { user: Some(user.clone()), ..Default::default() }, request };
+                #[cfg(test)]
+                test_roads::socket(sock_path, "a call to the daemon");
                 let mut stream = UnixStream::connect(sock_path).map_err(|e| olo_kit::en!("cannot connect to {}: {}", sock_path.display(), e))?;
                 let _ = stream.set_read_timeout(Some(*wait + held));
                 let line = env.line().map_err(|e| e.to_string())?;
@@ -836,6 +840,8 @@ pub(crate) fn why_quic_failed(place: &str) -> Option<String> {
 /// A stream to the daemon's socket that says `first` before anything else.
 #[cfg(unix)]
 fn local_stream(sock_path: &std::path::Path, first: String) -> Result<std::os::unix::net::UnixStream, String> {
+    #[cfg(test)]
+    test_roads::socket(sock_path, "a stream from the daemon");
     let mut stream = std::os::unix::net::UnixStream::connect(sock_path).map_err(|e| format!("{}: {e}", sock_path.display()))?;
     stream.write_all(first.as_bytes()).map_err(|e| e.to_string())?;
     Ok(stream)
@@ -1049,6 +1055,68 @@ fn known_hosts_file() -> PathBuf {
 #[cfg(test)]
 pub(crate) static TEST_KNOWN_HOSTS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
+/// Where a test of the app may connect: a daemon's socket in a test's own folder (a fake
+/// daemon's, in a [`crate::test_dir::TestDir`]), and a host over SSH or QUIC only where the
+/// test started it itself on this computer ([`test_roads::host_started`]: a container or a
+/// VM of the live tests). Any other road panics before it is taken, saying which road and
+/// what the test did wrong, and nothing of where it led (no address, no path of the
+/// account's, nothing of the environment): no test reaches the account's daemon, a host it
+/// names, the person's SSH keys, or the network. (A test window given an SSH host dialled
+/// it as it opened; one given `local` dialled `$OLO_ARMADA_SOCK`, the live daemon of the
+/// agent running the tests, which refused it at Hello: found-6, found-9.)
+#[cfg(test)]
+pub(crate) mod test_roads {
+    use std::path::Path;
+    use std::sync::Mutex;
+
+    /// The ports on loopback of the hosts the tests have started: SSH's, and QUIC's where one
+    /// is forwarded.
+    static STARTED: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+
+    /// A host a test has started on this computer, at `ports` on loopback.
+    pub(crate) fn host_started(ports: &[u16]) {
+        STARTED.lock().unwrap_or_else(|e| e.into_inner()).extend_from_slice(ports);
+    }
+
+    fn started(port: u16) -> bool {
+        STARTED.lock().unwrap_or_else(|e| e.into_inner()).contains(&port)
+    }
+
+    /// `host` connected to by `road`: its socket a test's own, or a host the test started.
+    pub(crate) fn may_connect(host: &crate::config::HostEntry, road: &str) {
+        if host.is_local() {
+            match host.socket_path.as_deref() {
+                Some(sock) => socket(Path::new(sock), road),
+                None => panic!("a test's host named no socket of its own, so {road} would dial the account's own daemon: give the host a socket in a TestDir"),
+            }
+        } else {
+            let (_, name, port) = super::parse_ssh_address(&host.address);
+            self::host(&name, port, road);
+        }
+    }
+
+    /// The daemon's socket at `path`, reached by `road`.
+    pub(crate) fn socket(path: &Path, road: &str) {
+        assert!(crate::test_dir::is_a_tests(path), "a test reached a daemon's socket outside a folder of its own, by {road}: give its host a socket in a TestDir (with a fake daemon there to answer)");
+    }
+
+    /// A host at `name`:`port`, reached by `road`.
+    pub(crate) fn host(name: &str, port: u16, road: &str) {
+        let on_loopback = matches!(name, "127.0.0.1" | "::1" | "[::1]" | "localhost");
+        assert!(on_loopback && started(port), "a test reached a host it didn't start, by {road}: no test of the app reaches a host over the network; a live test starts its own (TestHost)");
+    }
+
+    /// Whether QUIC may go to `addr`: a port forwarded to a host the test started.
+    pub(crate) fn quic(addr: std::net::SocketAddr) -> bool {
+        addr.ip().is_loopback() && started(addr.port())
+    }
+
+    /// The desktop asked for the person's SSH keys, for a host.
+    pub(crate) fn desktop_keys() {
+        panic!("a test's host asked this desktop for the person's SSH keys (Olo Passwords, or the desktop's SSH agent): answer it with an agent of the test's own");
+    }
+}
+
 /// What a connection's host key turned out to be, where it wasn't one known for the host.
 #[derive(Clone, Debug)]
 enum Unverified {
@@ -1103,6 +1171,8 @@ pub async fn connect_and_auth_ssh(
     auth: &SshAuth,
     key_passphrase: Option<&str>,
 ) -> Result<(russh::client::Handle<SshClientHandler>, AuthenticatedKeyInfo), String> {
+    #[cfg(test)]
+    test_roads::host(ssh_host, ssh_port, "SSH");
     let ssh_cfg = russh::client::Config { inactivity_timeout: Some(Duration::from_secs(120)), keepalive_interval: Some(Duration::from_secs(20)), ..Default::default() };
     let unverified = Arc::new(std::sync::Mutex::new(None));
     let handler = SshClientHandler { host: ssh_host.to_owned(), port: ssh_port, unverified: unverified.clone() };
@@ -1395,6 +1465,10 @@ async fn try_bootstrap_quic(
             client_cfg.transport_config(Arc::new(transport));
 
             let addr = (ssh_host, port).to_socket_addrs().map_err(|e| format!("resolve {ssh_host}:{port}: {e}"))?.next().ok_or_else(|| format!("no IP address for {ssh_host}"))?;
+            #[cfg(test)]
+            if !test_roads::quic(addr) {
+                return Err("under test, QUIC goes only to a port of a host the test started".into());
+            }
             let bind_addr: std::net::SocketAddr = if addr.is_ipv6() { "[::]:0".parse().unwrap() } else { "0.0.0.0:0".parse().unwrap() };
             let mut endpoint = quinn::Endpoint::client(bind_addr).map_err(|e| format!("QUIC client bind: {e}"))?;
             endpoint.set_default_client_config(client_cfg);
@@ -1749,6 +1823,70 @@ pub fn unanswered(said: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// Under test the app takes no road out but to a test's own: a host that names no
+    /// socket (the account's own daemon), a socket outside a test's folder, a call on a
+    /// connection made to one, an SSH host the test didn't start, and the desktop's SSH
+    /// keys asked for a host each panic before anything is reached, saying the road and the
+    /// fault and nothing of where it led. A listener of the test's own stands behind each
+    /// road, a socket spelled from outside its folder and a port on loopback, and nothing
+    /// reaches it. (Without the guard a test window given a host dialled it as it opened,
+    /// and one given `local` dialled the live daemon of the agent running the tests:
+    /// found-9.)
+    #[test]
+    fn a_test_reaches_nothing_but_its_own() {
+        use std::os::unix::net::UnixListener;
+        let dir = crate::test_dir::TestDir::new("roads-test");
+        let unix = UnixListener::bind(dir.join("d.sock")).unwrap();
+        unix.set_nonblocking(true).unwrap();
+        let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        tcp.set_nonblocking(true).unwrap();
+        let port = tcp.local_addr().unwrap().port();
+        // (The test's own socket, by a path from outside its folder.)
+        let outside = format!("/proc/self/root{}", dir.join("d.sock").display());
+        let user = LocalUserConfig { handle: "sam".into(), email: String::new(), display_name: "Sam".into() };
+        let host = |address: &str, socket_path: Option<String>| crate::config::HostEntry {
+            id: "box".into(),
+            label: "box".into(),
+            address: address.into(),
+            ssh_key_op_ref: None,
+            ssh_auth: crate::config::SshAuth::Auto,
+            socket_path,
+            admin_address: None,
+            setup_mode: None,
+            ssh_keys: true,
+            agents_sudo: Default::default(),
+            agents_sudo_kept: false,
+            containers_declined: false,
+        };
+        let refused = |road: &str, said: &[&str], go: &dyn Fn()| {
+            let why = std::panic::catch_unwind(std::panic::AssertUnwindSafe(go)).expect_err(road);
+            let why = why.downcast_ref::<String>().cloned().or_else(|| why.downcast_ref::<&str>().map(|s| (*s).to_owned())).unwrap_or_default();
+            assert!(said.iter().all(|words| why.contains(words)), "{road}: {why}");
+            let home = std::env::var("HOME").unwrap_or_default();
+            for place in [outside.as_str(), &dir.display().to_string(), "127.0.0.1", &port.to_string(), "build-02.example.net", "/run/user", &home].into_iter().filter(|p| !p.is_empty()) {
+                assert!(!why.contains(place), "{road} says where it led ({place}): {why}");
+            }
+        };
+        refused("the account's daemon", &["named no socket", "ArmadaConn::connect"], &|| drop(ArmadaConn::connect(&host("local", None), &user)));
+        refused("a socket outside a test's folder", &["outside a folder of its own", "ArmadaConn::connect"], &|| drop(ArmadaConn::connect(&host("local", Some(outside.clone())), &user)));
+        let made = ArmadaConn::LocalUnix {
+            sock_path: outside.clone().into(),
+            user: UserIdentity { handle: "sam".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } },
+            next_id: Default::default(),
+            wait: ANSWER_WAIT,
+        };
+        refused("a call on a connection made to one", &["outside a folder of its own", "a call to the daemon"], &|| drop(made.call(Request::TreeList)));
+        refused("an SSH host", &["a host it didn't start", "ArmadaConn::connect"], &|| drop(ArmadaConn::connect(&host(&format!("sam@127.0.0.1:{port}"), None), &user)));
+        refused("SSH itself", &["a host it didn't start", "SSH"], &|| {
+            let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+            drop(rt.block_on(connect_and_auth_ssh("sam", "127.0.0.1", port, &SshAuth::Auto, None)));
+        });
+        let answer = crate::keys_channel::desktop_answerer("box".into(), "sam@build-02.example.net".into());
+        refused("the desktop's SSH keys", &["the person's SSH keys"], &|| drop(answer("box/sam#1", &[11])));
+        assert!(matches!(unix.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock), "a road reached the test's socket");
+        assert!(matches!(tcp.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock), "a road reached the test's port");
+    }
+
     #[test]
     fn parses_ssh_addresses_with_or_without_scheme_user_and_port() {
         assert_eq!(parse_ssh_address("sam@203.0.113.7"), ("sam".into(), "203.0.113.7".into(), 22));
@@ -1829,17 +1967,7 @@ mod tests {
     #[test]
     fn the_app_hears_an_older_daemon_and_a_newer_one() {
         use olo_armada_proto::presence::{Place, PresenceSays, Presenting};
-        /// Its folder, removed however the test ends: a panic too.
-        struct Removed(PathBuf);
-        impl Drop for Removed {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let dir = PathBuf::from("/var/tmp").join(format!("armada-presence-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let _removed = Removed(dir.clone());
+        let dir = crate::test_dir::TestDir::new("presence-test");
         let sock = dir.join("d.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
         let user = UserIdentity { handle: "jo".into(), email: String::new(), display_name: "Jo".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };

@@ -204,6 +204,9 @@ fn serve(reading: UnixStream, out: Arc<Mutex<UnixStream>>, answer: Answerer) -> 
 pub fn desktop_answerer(label: String, address: String) -> Answerer {
     let on_olo = std::env::var_os("OLO_SESSION").is_some();
     Arc::new(move |terminal: &str, msg: &[u8]| {
+        // (Under test, never the person's keys: `transport::test_roads`.)
+        #[cfg(test)]
+        crate::transport::test_roads::desktop_keys();
         if on_olo {
             // (The terminal by its agent's name: `TREE/HANDLE#CONN`. Said on its own: in the
             // host's name it read "Build Box (term-1) (you@build.example)".)

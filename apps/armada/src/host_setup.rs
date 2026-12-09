@@ -5788,7 +5788,10 @@ mod tests {
                     .expect("tools/dev/armada-vm runs");
                 let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
                 match out.status.code() {
-                    Some(0) => return host,
+                    Some(0) => {
+                        crate::transport::test_roads::host_started(&[tcp, udp]);
+                        return host;
+                    }
                     Some(3) => {
                         std::mem::forget(host);
                         panic!("a VM called {name} is there already, and is left as it is:\n{said}");
@@ -5893,6 +5896,7 @@ mod tests {
 
             let (ok, said) = podman(&["port", &host.name, "22/tcp"], None);
             host.port = said.trim().rsplit(':').next().and_then(|p| p.parse().ok()).filter(|_| ok).unwrap_or_else(|| panic!("the test host has no SSH port: {said}"));
+            crate::transport::test_roads::host_started(&[host.port]);
             host
         }
 

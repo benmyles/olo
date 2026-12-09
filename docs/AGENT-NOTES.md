@@ -1269,9 +1269,20 @@ English (`ui-lint`'s seed, measured in a session). And a test window
 given a host in its config dials it as it opens (`with_config` → `connect_host`): a local
 one at `$OLO_ARMADA_SOCK`, which an agent's shell has set to its own socket on the live
 daemon, so a test run from it spoke to the live service (found-6's first card test, a refused
-Hello from each window, 16:49 to 17:05). Give a test's window no host, and run builds and
-tests from a script that unsets `OLO_ARMADA_SOCK`, `OLO_ARMADA_AGENT`, `OLO_ARMADA_TREE` and
-`OLO_ARMADA_SESSION`; its error then is the one the test gives it.
+Hello from each window, 16:49 to 17:05). Since found-9 no test of the app can: under
+`cfg(test)` every road out of it (`ArmadaConn::connect`, each call's and stream's socket, SSH,
+QUIC, the desktop's SSH keys asked for a host) passes `transport::test_roads`, which panics
+before the road is taken, naming it and the test's fault and nothing of where it led, unless
+it leads to a socket in a test's own folder (`TestDir`) or to a host the test started
+(`TestHost`, which says its ports: `test_roads::host_started`). A window's own connection is
+checked in `make_connection`, on its thread, before its worker (a panic in `cx.work`'s pool
+fails no test). So a test's window that needs a host but no connection is opened with none and
+given it after (`the_status_line_at`); a connection it never answers on is to
+`test_dir::nowhere()`, a socket in a test's folder never made (the guard refused eight
+sockets at `/nonexistent/…`, in six tests and a helper, and two tests' folders of their own;
+two more in Armada's German test went there with them).
+Still run builds and tests from a script that unsets `OLO_ARMADA_SOCK`, `OLO_ARMADA_AGENT`,
+`OLO_ARMADA_TREE` and `OLO_ARMADA_SESSION`: the release build has no guard.
 
 ### A headless test window is never the one in front (2026-12-09, ARMADA-HOST-3 B1)
 
