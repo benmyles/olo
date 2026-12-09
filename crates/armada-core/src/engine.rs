@@ -8265,13 +8265,13 @@ for i in range(0, len(args), 2):
         let m = AgentManifest::minimal("t", "a", CliKind::Command, "/srv/t");
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } }).ok);
         let id = eng.db.get_agent("t", "a").unwrap().agent_id;
-        let ep = eng.endpoints.open(&eng, "t", "a", &id, false).unwrap();
+        let ep = open_watched(&eng, "t", "a", &id);
         let events = |kind: EventKind| eng.db.list_events_since("t", 0, &[kind], 100).unwrap();
         let ino = |p: &Path| std::fs::symlink_metadata(p).ok().map(|m| m.ino());
         for n in 1..=crate::endpoints::REMADE_MOST {
             let before = ino(&ep.daemon_socket());
             std::fs::remove_dir_all(&ep.dir).unwrap();
-            until("its sockets made again", 10, &|| ino(&ep.daemon_socket()).is_some_and(|i| Some(i) != before) && ep.keys_socket().exists());
+            until_watched(&eng, "its sockets made again", 10, &|| ino(&ep.daemon_socket()).is_some_and(|i| Some(i) != before) && ep.keys_socket().exists());
             until("its event", 5, &|| events(EventKind::SocketsRemade).len() == n);
             assert!(std::os::unix::net::UnixStream::connect(ep.daemon_socket()).is_ok(), "its socket made again isn't listened on");
         }
@@ -8282,7 +8282,7 @@ for i in range(0, len(args), 2):
         assert!(ep.cut_off().is_none());
 
         std::fs::remove_dir_all(&ep.dir).unwrap();
-        until("it cut off", 10, &|| ep.cut_off().is_some());
+        until_watched(&eng, "it cut off", 10, &|| ep.cut_off().is_some());
         assert!(ep.cut_off().unwrap().contains("again and again"), "{:?}", ep.cut_off());
         std::thread::sleep(Duration::from_millis(700));
         assert!(!ep.dir.exists(), "its sockets were made again past their bound");
@@ -8328,7 +8328,7 @@ for i in range(0, len(args), 2):
             let m = AgentManifest::minimal("t", handle, CliKind::Command, "/srv/t");
             assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } }).ok);
             let id = eng.db.get_agent("t", handle).unwrap().agent_id;
-            eps.push(eng.endpoints.open(&eng, "t", handle, &id, false).unwrap());
+            eps.push(open_watched(&eng, "t", handle, &id));
         }
         // (Gone at once, as a login's is unmounted. Removed file by file, the daemon made an
         // agent's sockets again inside it before it went, and its removal failed, "Directory
@@ -8336,7 +8336,7 @@ for i in range(0, len(args), 2):
         let gone = dir.join("run-gone");
         std::fs::rename(dir.join("run"), &gone).unwrap();
         std::fs::remove_dir_all(&gone).unwrap();
-        until("both cut off", 10, &|| eps.iter().all(|ep| ep.cut_off().is_some()));
+        until_watched(&eng, "both cut off", 10, &|| eps.iter().all(|ep| ep.cut_off().is_some()));
         for ep in &eps {
             let why = ep.cut_off().unwrap();
             assert!(why.contains("can't be made again") && why.contains("is gone"), "{why}");
