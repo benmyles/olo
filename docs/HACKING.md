@@ -42368,6 +42368,12 @@ in it is a fixture, a demo or a painted stand-in):
   removed or moved; the folder removed or moved; its file system
   unmounted; no link followed), and after 300 ms, for the rest of a
   removal to come, each run touched is looked at (`Endpoints::mend`).
+  A watch inotify refuses (the account's instances used up,
+  `fs.inotify.max_user_instances`: a stock Fedora's 128) isn't kept:
+  the next run's start tries again, and watches every run open then
+  with it; the daemon's log says why once (a refusal kept left a daemon
+  that never made a run's sockets again nor cut one off, saying
+  nothing).
   A socket at a run's path that is not the one the daemon bound (its
   device and inode, taken at the bind through an `O_PATH|O_NOFOLLOW`
   handle, through which its mode is set too) is taken away and made

@@ -8358,6 +8358,90 @@ for i in range(0, len(args), 2):
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// Whether this is test `name` (of this module) run again in a process of its own; where
+    /// it isn't, it is run so first, and must pass there. (For a test that changes what its
+    /// process has, which every other test there would meet.)
+    fn alone(name: &str) -> bool {
+        const ALONE: &str = "OLO_ARMADA_TEST_ALONE";
+        if std::env::var_os(ALONE).is_some_and(|n| n == name) {
+            return true;
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("engine::tests::{name}"), "--nocapture", "--test-threads=1"])
+            .env(ALONE, name)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "in a process of its own:\n{said}{}", String::from_utf8_lossy(&out.stderr));
+        false
+    }
+
+    /// A watch of the runs' folders that couldn't be made is made at the next run's start,
+    /// and the runs taken up meanwhile are watched then too: one's sockets removed are made
+    /// again. (Kept as failed, a daemon whose first watch met no inotify to be had made no
+    /// run's sockets again, nor cut a run off, for the rest of its life, and said nothing: a
+    /// release's machine, its account's 128 inotify instances taken by the suite's tests.)
+    /// Here the first is a run the build before handed over, taken up with every descriptor
+    /// this process may have in use, as the first runs at an update are those taken up.
+    #[test]
+    fn a_watch_of_the_runs_that_couldnt_be_made_is_made_at_the_next_runs_start() {
+        use std::os::fd::{AsRawFd as _, IntoRawFd as _};
+        if !alone("a_watch_of_the_runs_that_couldnt_be_made_is_made_at_the_next_runs_start") {
+            return;
+        }
+        let (eng, dir) = test_engine();
+        let mut ids = Vec::new();
+        for handle in ["a", "b"] {
+            let m = AgentManifest::minimal("t", handle, CliKind::Command, "/srv/t");
+            assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } }).ok);
+            ids.push(eng.db.get_agent("t", handle).unwrap().agent_id);
+        }
+        // (Run a's folders and sockets as the build before left them, in this daemon's root.)
+        let root = eng.endpoints.root().unwrap().to_path_buf();
+        let (sockets, run) = (root.join("e").join("00c0ffee00c0ffee"), root.join("r").join("00c0ffee00c0ffee"));
+        for folder in [&sockets, &run] {
+            std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(folder).unwrap();
+        }
+        let (daemon, keys) = (std::os::unix::net::UnixListener::bind(sockets.join("d.sock")).unwrap(), std::os::unix::net::UnixListener::bind(sockets.join("k.sock")).unwrap());
+        let handed = crate::endpoints::EndpointHandoff {
+            tree_id: "t".into(),
+            handle: "a".into(),
+            agent_id: ids[0].clone(),
+            spawn: 1,
+            dir: sockets,
+            run,
+            daemon_fd: daemon.into_raw_fd(),
+            keys_fd: keys.into_raw_fd(),
+            supervisor_fd: -1,
+        };
+        // (Every descriptor this process may have, in use: its limit lowered to the lowest
+        // free, and put back once the run is taken up.)
+        let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        // SAFETY: this process's own limit, into a struct of ours.
+        assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) }, 0);
+        let free = std::fs::File::open("/dev/null").unwrap().as_raw_fd() as libc::rlim_t;
+        // SAFETY: this process's own limit lowered, its hard limit as it was.
+        assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &libc::rlimit { rlim_cur: free, rlim_max: limit.rlim_max }) }, 0);
+        // SAFETY: the descriptors are this test's, handed over as a build's are.
+        let a = unsafe { eng.endpoints.adopt(&eng, &handed) };
+        // SAFETY: as it was.
+        assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) }, 0);
+        let a = a.expect("run a not taken up");
+        let why = eng.endpoints.unwatched().expect("a watch was made with no descriptor to be had");
+        assert!(why.contains("inotify"), "{why}");
+
+        let b = open_watched(&eng, "t", "b", &ids[1]);
+        let ino = |p: &std::path::Path| std::fs::symlink_metadata(p).ok().map(|m| std::os::unix::fs::MetadataExt::ino(&m));
+        let before = ino(&a.daemon_socket());
+        std::fs::remove_file(a.daemon_socket()).unwrap();
+        until("run a's socket made again", 10, &|| ino(&a.daemon_socket()).is_some_and(|i| Some(i) != before));
+        until("its event", 5, &|| eng.db.list_events_since("t", 0, &[EventKind::SocketsRemade], 100).unwrap().len() == 1);
+        assert!(std::os::unix::net::UnixStream::connect(a.daemon_socket()).is_ok(), "run a's socket made again isn't listened on");
+        a.close();
+        b.close();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// A command, a person's terminal among them, is given none of the providers' keys the
     /// daemon has, only what its own manifest says (every one was in its environment, each
     /// person's shell showing the host owner's keys).
@@ -15751,6 +15835,32 @@ done"#;
             assert!(Instant::now() < end, "{what}: not within {secs} s");
             std::thread::sleep(Duration::from_millis(100));
         }
+    }
+
+    /// [`until`], of what the watch of `eng`'s runs does (a run's sockets made again, a run cut
+    /// off): out of time where there is no watch, saying so and why.
+    fn until_watched(eng: &ArmadaEngine, what: &str, secs: u64, done: &dyn Fn() -> bool) {
+        let end = Instant::now() + Duration::from_secs(secs);
+        while !done() {
+            if Instant::now() >= end {
+                let unwatched = eng.endpoints.unwatched().map(|why| format!(": no watch: {why}")).unwrap_or_default();
+                panic!("{what}: not within {secs} s{unwatched}");
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// Run `handle`'s sockets opened and watched ([`crate::endpoints::Endpoints::open`]):
+    /// where no inotify instance can be had at its start (the account's all taken, as by a
+    /// suite's programs at once on a machine with the kernel's 128), started again till a
+    /// start watches the runs, as a daemon's next does; out of time, saying why.
+    fn open_watched(eng: &Arc<ArmadaEngine>, tree: &str, handle: &str, id: &str) -> Arc<crate::endpoints::Endpoint> {
+        let ep = std::sync::Mutex::new(None);
+        until_watched(eng, &format!("{handle}'s run watched"), 30, &|| {
+            *ep.lock().unwrap() = Some(eng.endpoints.open(eng, tree, handle, id, false).unwrap());
+            eng.endpoints.unwatched().is_none()
+        });
+        ep.into_inner().unwrap().unwrap()
     }
 
     /// [`until`], the engine's clock turned on half a second at each look that finds it not

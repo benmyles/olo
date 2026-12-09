@@ -414,6 +414,21 @@ pub struct EndpointHandoff {
     pub supervisor_fd: RawFd,
 }
 
+/// The run folder `run`'s screens watched by the runs' watch `fd` (the folder made, private,
+/// if it isn't there). (Never through a link the agent put there: `IN_DONT_FOLLOW`.)
+fn watch_screens(fd: RawFd, run: &Path) {
+    use std::os::unix::ffi::OsStrExt as _;
+    let dir = run.join(SCREENS_DIR);
+    if make_private_dir(&dir).is_err() {
+        return;
+    }
+    let Ok(path) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else { return };
+    let mask = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_TO | libc::IN_MOVED_FROM | libc::IN_CLOSE_WRITE | libc::IN_ONLYDIR | libc::IN_DONT_FOLLOW;
+    // SAFETY: a NUL-terminated path and our inotify descriptor. (The watch ends by itself
+    // when the run's folder is removed.)
+    unsafe { libc::inotify_add_watch(fd, path.as_ptr(), mask) };
+}
+
 /// Every running agent's sockets.
 pub struct Endpoints {
     /// Where new runs' are made ([`crate::screens::agents_root`]: this daemon's own, its
@@ -432,8 +447,10 @@ pub struct Endpoints {
     handing: Mutex<Vec<Arc<Endpoint>>>,
     spawns: AtomicU64,
     /// The watch on every run's `olo-screens` and sockets' folder ([`watch_runs`]), begun
-    /// with the first.
-    watch: std::sync::OnceLock<Option<RawFd>>,
+    /// with the first; where it couldn't be, at a later one's start ([`Self::watch_fd`]).
+    watch: Mutex<Option<RawFd>>,
+    /// Why the watch couldn't be made, while it can't: said once in the log.
+    unwatched: Mutex<Option<String>>,
     /// Whose sockets' folder each of its watches is on, by watch descriptor.
     watched: Mutex<HashMap<i32, Weak<Endpoint>>>,
 }
@@ -555,12 +572,15 @@ fn make_one_private_dir(path: &Path) -> Result<(), String> {
 /// and ends: an agent may start one itself) and sockets' folder, and a thread that, once a
 /// change has settled (300 ms with nothing more, or 2 s of changes), has the runs whose
 /// sockets' folder changed looked at ([`ArmadaEngine::sockets_changed`]), and the people
-/// told of every screen again: at most once a second, and nothing at rest.
-fn watch_runs(engine: Weak<ArmadaEngine>) -> Option<RawFd> {
+/// told of every screen again: at most once a second, and nothing at rest. Where it can't be
+/// made, why.
+fn watch_runs(engine: Weak<ArmadaEngine>) -> Result<RawFd, String> {
     // SAFETY: inotify_init1 has no preconditions.
     let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
     if fd < 0 {
-        return None;
+        let e = std::io::Error::last_os_error();
+        let whose = if e.raw_os_error() == Some(libc::EMFILE) { " (the account's inotify instances, fs.inotify.max_user_instances, or the daemon's descriptors used up)" } else { "" };
+        return Err(format!("inotify: {e}{whose}"));
     }
     let spawned = std::thread::Builder::new().name("agent-runs-watch".into()).spawn(move || {
         let mut buf = [0u8; 4096];
@@ -612,12 +632,12 @@ fn watch_runs(engine: Weak<ArmadaEngine>) -> Option<RawFd> {
             told = Some(std::time::Instant::now());
         }
     });
-    if spawned.is_err() {
+    if let Err(e) = spawned {
         // SAFETY: our descriptor, given to no one.
         unsafe { libc::close(fd) };
-        return None;
+        return Err(format!("its thread: {e}"));
     }
-    Some(fd)
+    Ok(fd)
 }
 
 /// A short random name for a run's folders (a socket's path has room for 107 bytes).
@@ -663,7 +683,8 @@ impl Endpoints {
             map: Mutex::new(HashMap::new()),
             handing: Mutex::new(Vec::new()),
             spawns: AtomicU64::new(olo_armada_proto::now_ms() as u64),
-            watch: std::sync::OnceLock::new(),
+            watch: Mutex::new(None),
+            unwatched: Mutex::new(None),
             watched: Mutex::new(HashMap::new()),
         }
     }
@@ -716,29 +737,77 @@ impl Endpoints {
         (in_logins, cut_off)
     }
 
-    /// The run folder `run`'s screens watched (the folder made, private, if it isn't there).
-    /// (Never through a link the agent put there: `IN_DONT_FOLLOW`.)
-    fn watch_run(&self, engine: &Arc<ArmadaEngine>, run: &Path) {
-        use std::os::unix::ffi::OsStrExt as _;
-        let Some(fd) = *self.watch.get_or_init(|| watch_runs(Arc::downgrade(engine))) else { return };
-        let dir = run.join(SCREENS_DIR);
-        if make_private_dir(&dir).is_err() {
-            return;
+    /// The runs' watch ([`watch_runs`]), made if it isn't yet; where it is made late (it
+    /// couldn't be before), every run open now watched too. None where it can't be made,
+    /// why said in the log the first time, and tried again at the next run's start. (Kept
+    /// as failed, one moment with no inotify to be had left a daemon that never made a run's
+    /// sockets again nor cut a run off for the rest of its life, saying nothing: a release's
+    /// machine, its account's 128 inotify instances taken by the suite's tests, 2026-12-09.)
+    fn watch_fd(&self, engine: &Arc<ArmadaEngine>) -> Option<RawFd> {
+        let mut watch = self.watch.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(fd) = *watch {
+            return Some(fd);
         }
-        let Ok(path) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else { return };
-        let mask = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_TO | libc::IN_MOVED_FROM | libc::IN_CLOSE_WRITE | libc::IN_ONLYDIR | libc::IN_DONT_FOLLOW;
-        // SAFETY: a NUL-terminated path and our inotify descriptor. (The watch ends by
-        // itself when the run's folder is removed.)
-        unsafe { libc::inotify_add_watch(fd, path.as_ptr(), mask) };
+        let made = watch_runs(Arc::downgrade(engine));
+        let mut unwatched = self.unwatched.lock().unwrap_or_else(|e| e.into_inner());
+        let fd = match made {
+            Ok(fd) => fd,
+            Err(why) => {
+                if unwatched.is_none() {
+                    tracing::warn!("the runs' folders aren't watched, so a run's sockets removed aren't made again nor a run cut off, till a run's start can watch them: {why}");
+                }
+                *unwatched = Some(why);
+                return None;
+            }
+        };
+        *watch = Some(fd);
+        drop(watch);
+        if unwatched.take().is_some() {
+            drop(unwatched);
+            tracing::info!("the runs' folders are watched now");
+            // (As each was watched as it started: in a root of this daemon's, its folders
+            // private. One started meanwhile is watched by its own start as well: twice, the
+            // same watch.)
+            let roots = self.roots();
+            for ep in self.all().iter().filter(|ep| !ep.is_closed() && ep.dir.parent().and_then(Path::parent).is_some_and(|x| roots.iter().any(|r| r == x))) {
+                if ep.supervisor.is_some() && private_dir(&ep.run) {
+                    watch_screens(fd, &ep.run);
+                }
+                if private_dir(&ep.dir) {
+                    self.add_sockets_watch(fd, ep);
+                }
+            }
+        }
+        Some(fd)
     }
 
-    /// `ep`'s sockets' folder watched: a socket in it removed or put there, the folder itself
-    /// removed or moved, or the file system it is on unmounted (a login's runtime folder at
-    /// its last login's end) has the run looked at ([`Self::mend`]). (Never through a link:
-    /// `IN_DONT_FOLLOW`. The watch ends by itself with the folder, `IN_IGNORED`.)
+    /// Why the runs' folders aren't watched, while they can't be ([`Self::watch_fd`]).
+    #[cfg(test)]
+    pub(crate) fn unwatched(&self) -> Option<String> {
+        self.unwatched.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// The run folder `run`'s screens watched ([`watch_screens`]).
+    fn watch_run(&self, engine: &Arc<ArmadaEngine>, run: &Path) {
+        if let Some(fd) = self.watch_fd(engine) {
+            watch_screens(fd, run);
+        }
+    }
+
+    /// `ep`'s sockets' folder watched ([`Self::add_sockets_watch`]).
     fn watch_sockets(&self, engine: &Arc<ArmadaEngine>, ep: &Arc<Endpoint>) {
+        if let Some(fd) = self.watch_fd(engine) {
+            self.add_sockets_watch(fd, ep);
+        }
+    }
+
+    /// `ep`'s sockets' folder watched by the runs' watch `fd`: a socket in it removed or put
+    /// there, the folder itself removed or moved, or the file system it is on unmounted (a
+    /// login's runtime folder at its last login's end) has the run looked at
+    /// ([`Self::mend`]). (Never through a link: `IN_DONT_FOLLOW`. The watch ends by itself
+    /// with the folder, `IN_IGNORED`.)
+    fn add_sockets_watch(&self, fd: RawFd, ep: &Arc<Endpoint>) {
         use std::os::unix::ffi::OsStrExt as _;
-        let Some(fd) = *self.watch.get_or_init(|| watch_runs(Arc::downgrade(engine))) else { return };
         let Ok(path) = std::ffi::CString::new(ep.dir.as_os_str().as_bytes()) else { return };
         let mask = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_TO | libc::IN_MOVED_FROM | libc::IN_DELETE_SELF | libc::IN_MOVE_SELF | libc::IN_ONLYDIR | libc::IN_DONT_FOLLOW;
         // SAFETY: a NUL-terminated path and our inotify descriptor.
