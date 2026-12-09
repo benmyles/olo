@@ -106,12 +106,23 @@ impl Kind {
 
     /// The view `data` makes of it, checked first: plain blocks, within a view's bounds.
     pub fn expand(&self, data: &Value) -> Result<Value, String> {
-        self.check(data)?;
-        let mut expander = Expander { data, blocks: 0, bytes: 0, sections: Vec::new() };
-        match expander.value(&self.file(self.view_json, "view.json"), &[], 0)? {
-            Some(view @ Value::Object(_)) => Ok(view),
-            _ => Err(format!("the {} kind's view made nothing of this data", self.name)),
+        self.expanded(data).0
+    }
+
+    /// [`Self::expand`]'s view, with how far the expansion had gone when it ended, made or
+    /// refused: the blocks it had made and the bytes it had copied (its tests judge the
+    /// bounds by these, not by the time a busy computer takes).
+    fn expanded(&self, data: &Value) -> (Result<Value, String>, usize, usize) {
+        if let Err(why) = self.check(data) {
+            return (Err(why), 0, 0);
         }
+        let mut expander = Expander { data, blocks: 0, bytes: 0, sections: Vec::new() };
+        let view = match expander.value(&self.file(self.view_json, "view.json"), &[], 0) {
+            Ok(Some(view @ Value::Object(_))) => Ok(view),
+            Ok(_) => Err(format!("the {} kind's view made nothing of this data", self.name)),
+            Err(why) => Err(why),
+        };
+        (view, expander.blocks, expander.bytes)
     }
 }
 
@@ -575,7 +586,9 @@ mod tests {
     }
 
     /// Data at a pin's most bytes, made to expand the most it can, is refused at the
-    /// bounds as the expansion goes, quickly: it runs under the project's pin writes.
+    /// bounds as the expansion goes: when it refuses, it has made one block past the most
+    /// and copied no more than a pin's bytes (it runs under the project's pin writes). Its
+    /// time is said, not judged: on a busy computer the clock says nothing of the work.
     /// (Fault: a view built past its bounds, a whole 256 KiB copied many times over,
     /// before it is refused.)
     #[test]
@@ -589,10 +602,16 @@ mod tests {
         }
         let data = json!({ "questions": questions });
         let started = std::time::Instant::now();
-        let got = kind("decision").unwrap().expand(&data);
+        let (got, blocks, bytes) = kind("decision").unwrap().expanded(&data);
         let took = started.elapsed();
         assert!(got.as_ref().is_err_and(|e| e.contains("more than")), "{got:?}");
-        assert!(took < std::time::Duration::from_millis(250), "refused in {took:?}");
-        println!("{} questions, {} KiB: refused in {took:?}: {}", questions.len(), serde_json::to_vec(&data).unwrap().len() / 1024, got.unwrap_err());
+        assert!(blocks <= MOST_BLOCKS + 1 && bytes <= crate::PIN_MAX_BYTES, "refused only after {blocks} blocks and {bytes} bytes");
+        println!(
+            "{} questions, {} KiB: refused after {blocks} blocks and {} KiB copied, in {took:?}: {}",
+            questions.len(),
+            serde_json::to_vec(&data).unwrap().len() / 1024,
+            bytes / 1024,
+            got.unwrap_err()
+        );
     }
 }
