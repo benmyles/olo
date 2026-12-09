@@ -18,6 +18,23 @@ pub const SOURCE_EVERY_MOST_SECS: u32 = 86_400;
 /// the builds' load.)
 pub const SOURCE_DEADLINE_LEAST_SECS: u32 = 10;
 pub const SOURCE_DEADLINE_MOST_SECS: u32 = 30;
+/// How long a run ended at its deadline (or let go) is given to end on `SIGTERM` before all
+/// of it is killed, and how long that is waited for after.
+pub const SOURCE_GRACE_SECS: u64 = 2;
+
+/// How long the daemon may hold its answer to a run asked for now (`SourceAsk::Run`: `oa
+/// pin source --run`, Update Now) whose deadline is `deadline_secs`: the run's time, then
+/// its grace thrice (told to end, killed, its end waited for). Its answer says how the run
+/// went, so a run that takes its deadline is answered after it.
+pub const fn source_run_held_secs(deadline_secs: u32) -> u64 {
+    deadline_secs as u64 + 3 * SOURCE_GRACE_SECS
+}
+
+/// The longest any run asked for now holds its answer: what a client waits for its answer
+/// beyond its own time for any answer ([`crate::Request::held_before_answer`]). (The app
+/// waited 30 s on this computer and 35 s over SSH, and took a run that took its 30 s as
+/// its host's trouble, the daemon's word of how it failed read by nobody.)
+pub const SOURCE_RUN_HELD_MOST_SECS: u64 = source_run_held_secs(SOURCE_DEADLINE_MOST_SECS);
 /// The most sources a project's pins may have, and of them the most that run while nobody
 /// looks.
 pub const SOURCES_A_PROJECT: usize = 8;
@@ -56,6 +73,19 @@ pub struct PinSource {
     /// When it was set, and by whom (its owner).
     pub set_at: i64,
     pub set_by: String,
+}
+
+impl PinSource {
+    /// Its command as words a person reads: each word, quoted where it would not read as
+    /// one. The same wherever it is said (Activity, `oa pin source`, the app's menu and
+    /// alert), so what runs as the account reads one way.
+    pub fn command_said(&self) -> String {
+        self.command
+            .iter()
+            .map(|w| if !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_./=:,@%+".contains(c)) { w.clone() } else { format!("'{}'", w.replace('\'', "'\\''")) })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
 }
 
 /// How a pin's source has gone: what a person and its owner are told of it.

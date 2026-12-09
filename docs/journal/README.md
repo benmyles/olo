@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Agent Pins: a default button lines up by its ring at a row's end](2026-12-09/050737-agent-pins-a-default-button-lines-up-by-its-ring.png)
 
+### Armada: a pin fed by a script says how it updates, and its menu works it
+
+*04:52* — A pin whose agent gave it a source (oa pin source) says so in its foot: how often it updates (every 30 s, every 2 min; every minute for now at rest), paused and by whom (by you for the person's own pause), or, in error ink, that its updates are failing, the reason under it in two lines at most. Its menu has Update Now (what runs as the account said under it), Pause or Resume Updates, and Stop Updating…, whose alert says the command taken off in full. Host-3-source, Ben's request 46.
+
+![Armada: a pin fed by a script says how it updates, and its menu works it](2026-12-09/045210-armada-a-pin-fed-by-a-script-says-how-it-updates.png)
+
 ### Armada: Remove Agent… shows the names its host marks in quotation marks
 
 *04:24* — A file in the agent's folder, “notes.md”, in quotation marks, as Olo's alerts set a name; a file whose name has a mark inside it (`it`s`) shown as it came. The host's list in typographic apostrophes. An agent pruned from elsewhere while this stands open (another app, oa prune) puts it away, the status line saying “b-old was already removed.”, the row gone from every window.

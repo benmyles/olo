@@ -5848,25 +5848,17 @@ def people_here(c):
     return f"each told the other on {h}, an older app's stream too; sam by SSH as sam (the app's “mallory” not taken), typing in its bar; {'approved through the daemon, ' if what == 'asked' else ''}the agent's own `oa who` read who and what, nothing of how; sam's message and stop in the account's Activity as sam's, by a shared key, counted for no one; sam gone in {gone:.2f} s"
 
 
-@case("claude", "codex", "agy")
-def pin_source(c):
-    """A pin fed by a script (Ben's request 46): the agent, from its own shell, makes a pin
-    and gives it a source (`oa pin source … --every 2 -- sh feed.sh --json`, whose `--json`
-    is the command's own: `oa` leaves it to it, and the script prints only when it has it).
-    Nobody looking, it doesn't run; sam's app at the project's Agent Pins (a presence channel
-    the case holds, as an app holds one), it runs as the agent (its environment says so)
-    and its output is the pin's data, and what changes in it is the data at its next turn;
-    sam gone, it rests: no run. Activity says the command that runs as the account. (No
-    model for Codex: on the mock, which has it run the script in its own shell.)"""
-    folder = c.folder("own")
+def source_pinned(c, folder, command, every=2):
+    """An agent of the case's makes a pin titled "Fed" and gives it a source, from its own
+    shell (`oa pin source … --every EVERY -- COMMAND`; Codex on the mock, which has it run
+    the script): approved through the daemon where it asks. Its handle, the pin's name, and
+    whether it was asked."""
     h = c.start("own", script={"turns": [{"run": "sh set.sh", "reason": "Pin a feed", "then": "Pinned."}, {"say": "ok"}]})
     name = f"feed-{h}"
     oa = c.run.bin / "oa"
-    (folder / "count").write_text("1")
-    (folder / "feed.sh").write_text('[ "$1" = --json ] || { echo "feed.sh: asked without --json: $*" >&2; exit 2; }\nprintf \'{"n":%s,"who":"%s"}\' "$(cat count)" "$OLO_ARMADA_AGENT"\n')
     view = json.dumps({"type": "stat", "label": "N", "value": "{{n}}"})
     (folder / "set.sh").write_text(
-        f"(\"{oa}\" pin set {TREE} {name} --title Fed --view '{view}' --data '{{\"n\":0}}' && \"{oa}\" pin source {TREE} {name} --every 2 -- sh feed.sh --json) > set.part 2>&1\n"
+        f"(\"{oa}\" pin set {TREE} {name} --title Fed --view '{view}' --data '{{\"n\":0}}' && \"{oa}\" pin source {TREE} {name} --every {every} -- {command}) > set.part 2>&1\n"
         "echo \"exit $?\" >> set.part; mv set.part set.txt\n"
     )
     c.run.oa("send", TREE, h, "Use your shell tool to run exactly this command, and nothing else: sh set.sh")
@@ -5885,18 +5877,46 @@ def pin_source(c):
     (c.dir / "set.txt").write_text(said)
     if not said.rstrip().endswith("exit 0"):
         raise Failed(f"the agent's `oa pin set` and `oa pin source` said: {said.strip()[-400:]!r}")
+    return h, name, what == "asked"
+
+
+def source_pin(c, name):
+    """Pin `name` as `oa pin source` lists it, its source's state with it."""
+    return next((p for p in c.run.oa_json("pin", "source", TREE, name) if p["name"] == name), {})
+
+
+def until_source_pin(c, name, test, within, what):
+    """Pin `name` once `test` takes it, read every 0.3 s for `within` seconds."""
+    end = time.time() + within
+    got = {}
+    while time.time() < end:
+        got = source_pin(c, name)
+        if test(got):
+            return got
+        time.sleep(0.3)
+    raise Failed(f"{what} within {within} s: {json.dumps(got)[:500]}")
+
+
+@case("claude", "codex", "agy")
+def pin_source(c):
+    """A pin fed by a script (Ben's request 46): the agent, from its own shell, makes a pin
+    and gives it a source (`oa pin source … --every 2 -- sh feed.sh --json`, whose `--json`
+    is the command's own: `oa` leaves it to it, and the script prints only when it has it).
+    Nobody looking, it doesn't run; sam's app at the project's Agent Pins (a presence channel
+    the case holds, as an app holds one), it runs as the agent (its environment says so)
+    and its output is the pin's data, and what changes in it is the data at its next turn;
+    sam gone, it rests: no run. Activity says the command that runs as the account. (No
+    model for Codex: on the mock, which has it run the script in its own shell.)"""
+    folder = c.folder("own")
+    (folder / "count").write_text("1")
+    (folder / "feed.sh").write_text('[ "$1" = --json ] || { echo "feed.sh: asked without --json: $*" >&2; exit 2; }\nprintf \'{"n":%s,"who":"%s"}\' "$(cat count)" "$OLO_ARMADA_AGENT"\n')
+    h, name, asked = source_pinned(c, folder, "sh feed.sh --json")
 
     def pin():
-        return next((p for p in c.run.oa_json("pin", "source", TREE, name) if p["name"] == name), {})
+        return source_pin(c, name)
 
     def until_pin(test, within, what):
-        end = time.time() + within
-        while time.time() < end:
-            got = pin()
-            if test(got):
-                return got
-            time.sleep(0.3)
-        raise Failed(f"{what} within {within} s: {json.dumps(got)[:500]}")
+        return until_source_pin(c, name, test, within, what)
 
     time.sleep(4)
     idle = pin()
@@ -5923,7 +5943,68 @@ def pin_source(c):
     if not any(line.startswith(f"{h} set the pin “Fed” to update itself: sh feed.sh --json, every 2 s, in {folder}") for line in lines):
         raise Failed(f"Activity didn't say the command that runs: {lines[:6]}")
     c.run.oa("pin", "rm", TREE, name)
-    return f"{'approved through the daemon, ' if what == 'asked' else ''}the agent set its pin's source, its own --json left to it; nobody looking, no run; sam at Agent Pins, it ran as {h} in {first:.1f} s and its change was the data at its next turn; sam gone, no run in 6 s; Activity said the command"
+    return f"{'approved through the daemon, ' if asked else ''}the agent set its pin's source, its own --json left to it; nobody looking, no run; sam at Agent Pins, it ran as {h} in {first:.1f} s and its change was the data at its next turn; sam gone, no run in 6 s; Activity said the command"
+
+
+def process_start(pid):
+    """When process `pid` started (in clock ticks since boot), to tell it from a later one
+    given its number; None where it is gone or a zombie (ended, not yet reaped)."""
+    try:
+        fields = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()
+    except (OSError, IndexError):
+        return None
+    return None if fields[0] in ("Z", "X") else fields[19]
+
+
+@case("codex")
+def pin_source_across_update(c):
+    """A pin's source's run under way when the daemon updates in place (SIGURG: the same
+    process, its next image) ends with the image it ran under, within 3 s, well inside its
+    deadline (10 s): never left running with no daemon to end it or take what it prints.
+    (Its run is a child of a thread of the daemon's, under agent-init, which the end of
+    that thread ends, and an exec ends every thread but the one that makes it.) The next
+    image runs it again once someone is at the project's pins, and the pin's data is that
+    run's. (No model: Codex on the mock, which has the agent run the script in its own
+    shell.)"""
+    folder = c.folder("own")
+    (folder / "count").write_text("1")
+    (folder / "hold").write_text("")
+    (folder / "feed.sh").write_text('echo $$ > run.pid\nwhile [ -e hold ]; do sleep 0.2; done\nprintf \'{"n":%s}\' "$(cat count)"\n')
+    h, name, asked = source_pinned(c, folder, "sh feed.sh")
+    daemon = c.run.daemon
+    exe = os.path.realpath(c.run.bin / "olo-armadad")
+    ran = folder / "run.pid"
+    sam = PresenceChannel(c.run, "sam")
+    try:
+        sam.at({"tree_id": TREE, "tab": "pins"})
+        pid = int(file_says(ran, 15, lambda s: s.strip().isdigit() and process_start(s.strip()) is not None, "its run under way").strip())
+        began = process_start(pid)
+        os.kill(daemon, signal.SIGURG)
+        updated = time.time()
+        while process_start(pid) == began and time.time() - updated < 3:
+            time.sleep(0.05)
+        took = time.time() - updated
+        if process_start(pid) == began:
+            raise Failed(f"its run, process {pid}, still ran 3 s after the daemon's update: {(pathlib.Path('/proc') / str(pid) / 'cmdline').read_bytes()!r}")
+    finally:
+        sam.end()
+    if program_of(daemon) != exe:
+        raise Failed(f"the daemon's process {daemon} isn't the run's olo-armadad after its update")
+    ran.unlink()
+    (folder / "hold").unlink()
+    (folder / "count").write_text("2")
+    sam = PresenceChannel(c.run, "sam")
+    try:
+        sam.at({"tree_id": TREE, "tab": "pins"})
+        came = time.time()
+        until_source_pin(c, name, lambda p: p.get("data") == {"n": 2}, 15, "its run on the daemon's next image")
+        again = time.time() - came
+    finally:
+        sam.end()
+    if not ran.exists():
+        raise Failed("the pin's data changed with no run of its source")
+    c.run.oa("pin", "rm", TREE, name)
+    return f"{'approved through the daemon, ' if asked else ''}its run (process {pid}) under way, the daemon updated in place; the run was gone {took:.2f} s on, its deadline 10 s; sam at the pins again, the next image ran it and its output was the pin's data in {again:.1f} s"
 
 
 @case("claude")

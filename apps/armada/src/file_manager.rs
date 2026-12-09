@@ -1016,7 +1016,7 @@ mod tests {
         );
         let user = UserIdentity { handle: "sam".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         let host_id = "open-test";
-        connected(host_id, Arc::new(ArmadaConn::LocalUnix { sock_path: sock.clone(), user, next_id: Default::default() }));
+        connected(host_id, Arc::new(ArmadaConn::LocalUnix { sock_path: sock.clone(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT }));
         let open = |path: &str| fetch(&at(host_id, &format!("~/{path}")), &opened);
 
         let copy = open("notes-link").expect("a file opened");

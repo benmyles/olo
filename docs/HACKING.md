@@ -40658,7 +40658,16 @@ Pins tab in front of them, and the pin's data is what it printed
   request that reads and writes a pin again, folds too, and let go
   before a set's look waits on the app; and by a run's end), then
   the sources' own. Nothing holding the sources' lock asks for
-  `pin_writes`, a pin's write, a push or a delivery. A pin removed, or
+  `pin_writes`, a pin's write, a push or a delivery; the pin writer's
+  own lock (`pin_changes.pending`) is let go before either push takes
+  the sources'. Every push of a project's pins (`PinsUpdated`: at once
+  in `pins_pushed`, or held and sent by the pin writer) has each
+  source's state laid over it as only the daemon knows it (its last
+  run, its period now and why), read with only the sources' lock held,
+  so the app's foot is as new as the push. A source's period that
+  changes while its project is in front (it rests, or wakes) is pushed
+  then, by the thread that starts runs, its lock let go first; a run
+  that changes nothing pushes nothing. A pin removed, or
   its source set again or taken off, while a run goes throws what it
   printed away (each setting is numbered). A `--merge` source sets the
   keys it prints in the data as `oa pin data --merge` does (onto data
@@ -40673,9 +40682,39 @@ Pins tab in front of them, and the pin's data is what it printed
   themselves"). An agent stopped, not removed: its sources go on, as its
   jobs do; the pin's menu and `oa pin source … --pause` stop one.
 - **Across a hand-over.** A run ends with the daemon's exec (its init's
-  parent-death signal is its thread's); the next daemon reads the pins
-  with sources as it starts (`take_up_sources`) and runs each when its
-  project is in front again, at once.
+  parent-death signal is its thread's, and an exec ends every thread
+  but the one that makes it); the next daemon reads the pins with
+  sources as it starts (`take_up_sources`) and runs each when its
+  project is in front again, at once. `armada-live`'s
+  `pin_source_across_update` proves it: a run under way, the daemon
+  updated in place, the run gone within 3 s (its deadline 10 s), and
+  the next image's run the pin's data.
+- **In the app** (`apps/armada/src/pins.rs`). A pin's foot says how it
+  updates, in its menu's one word: "b-1 · updates every 30 s · changed
+  3 min ago"; at rest "updates every minute for now"; paused "updates
+  paused by you" (the person's own pause; another's by their name, an
+  agent's by its handle); failing, in error ink, "b-1 · its updates are
+  failing", the reason under it in two lines at most, the whole of it in
+  a tip; after Update Now, "updating now…" by the kit's turning ring (a
+  job's running mark) until the daemon answers. Narrow, its parts go
+  whole from the end, the owner last. A failing pin has no standing
+  button: its menu has it all, between the folds and Remove Pin:
+  Update Now (under it, what runs as the account: "Runs as b-1: sh
+  ci.sh --json"), Pause Updates or Resume Updates, and Stop Updating…,
+  whose alert says the command taken off in full, wrapped, never cut
+  (Cancel the default and Escape's). Each is `Request::PinSource` on a
+  worker; Update Now's answer waits for the run and is said on the
+  status line. The daemon holds that answer till the run ends, as long
+  as its deadline and its grace thrice (36 s at most:
+  `SOURCE_RUN_HELD_MOST_SECS`), and every road waits that much past
+  its own wait for any answer (`Request::held_before_answer`): the
+  app's 30 s on this computer and 35 s over SSH, a bridge's 130 s on
+  the host (over QUIC the app sets no bound of its own). Before, a run
+  that took its deadline outlasted the app's 30 s and was told as the
+  host's trouble. The picture of a pin drawn for its
+  agent has the foot, a person's pause by their name (never "you"), and
+  nothing of the menu. A daemon older than sources gives no pin one, so
+  no menu shows the section.
 
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 

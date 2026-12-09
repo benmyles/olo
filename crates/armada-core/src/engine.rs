@@ -7445,6 +7445,37 @@ for i in range(0, len(args), 2):
             }
         }
 
+        /// The next push of a project's pins within `within` (other pushes passed over); none
+        /// in it, None.
+        pub(super) fn pins_within(&mut self, within: Duration) -> Option<Vec<olo_armada_proto::PinInfo>> {
+            let by = Instant::now() + within;
+            let found = loop {
+                let left = by.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    break None;
+                }
+                self.stream.set_read_timeout(Some(left)).unwrap();
+                match next_push(&mut self.reader) {
+                    Some(ServerPush::PinsUpdated { pins, .. }) => break Some(pins),
+                    Some(_) => {}
+                    None => break None,
+                }
+            };
+            self.stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            found
+        }
+
+        /// The pushes of a project's pins, read till one in which `holds`: that one.
+        pub(super) fn pins_until(&mut self, what: &str, holds: impl Fn(&[olo_armada_proto::PinInfo]) -> bool) -> Vec<olo_armada_proto::PinInfo> {
+            loop {
+                match self.pins_within(Duration::from_secs(10)) {
+                    Some(pins) if holds(&pins) => return pins,
+                    Some(_) => {}
+                    None => panic!("{what}: no push of the pins that says so in 10 s"),
+                }
+            }
+        }
+
         /// Its app gone: closed, and its serving ended.
         pub(super) fn close(self) {
             drop(self.reader);

@@ -10221,6 +10221,9 @@ Metti in pausa il progetto
 Pause Recording
 Sospendi registrazione
 
+Pause Updates
+Sospendi aggiornamenti
+
 Paused
 In pausa
 
@@ -11475,6 +11478,9 @@ Riprendi registrazione
 Resume This One
 Riprendi questa
 
+Resume Updates
+Riprendi aggiornamenti
+
 Resumes at its next start
 Ripresa al prossimo avvio
 
@@ -11643,6 +11649,9 @@ other: In esecuzione, riavviato {n} volte
 
 Runs again:
 Viene rieseguito:
+
+Runs as {}: {}
+Viene eseguito come {}: {}
 
 Runs on
 Eseguito su
@@ -13014,6 +13023,12 @@ Arresta schermo…
 Stop Sharing
 Interrompi condivisione
 
+Stop Updating
+Interrompi aggiornamenti
+
+Stop Updating…
+Interrompi aggiornamenti…
+
 Stop Upload
 Interrompi caricamento
 
@@ -13034,6 +13049,9 @@ Ferma il caricamento: quello che è già arrivato viene tolto dall’host.
 
 Stop {} to choose its conversation.
 Ferma {} per sceglierne la conversazione.
+
+Stop “{}” updating itself?
+Interrompere gli aggiornamenti automatici di «{}»?
 
 Stopped
 Interrotto
@@ -14000,6 +14018,9 @@ Ricezione dei messaggi dal telefono interrotta ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 L’immagine della scrivania quando scegli {}. In Sfondi puoi cambiarla in seguito per ogni spazio di lavoro.
+
+The pin stays as it is, and {} can set a command again.
+Il pin resta com’è, e {} può impostare di nuovo un comando.
 
 The place search answered {}.
 La ricerca del luogo ha restituito {}.
@@ -15221,6 +15242,9 @@ Aggiorna
 
 Update Interval
 Intervallo di aggiornamento
+
+Update Now
+Aggiorna ora
 
 Update Olo on the host to place pins.
 Aggiorna Olo sull’host per posizionare i pin.
@@ -16643,6 +16667,9 @@ non si può leggere: {}
 ceiling {}%
 limite {}%
 
+changed {}
+modificato {}
+
 charging, full in {}
 in carica, completa tra {}
 
@@ -16872,6 +16899,9 @@ la sua sessione è terminata.
 
 its shells have all ended
 tutte le shell sono terminate
+
+its updates are failing
+i suoi aggiornamenti non riescono
 
 just now
 proprio ora
@@ -17539,6 +17569,33 @@ update {n} packages
 one: aggiornare {n} pacchetto
 other: aggiornare {n} pacchetti
 
+updates every hour
+si aggiorna ogni ora
+
+updates every minute
+si aggiorna ogni minuto
+
+updates every minute for now
+si aggiorna ogni minuto per ora
+
+updates every {} h
+si aggiorna ogni {} h
+
+updates every {} min
+si aggiorna ogni {} min
+
+updates every {} s
+si aggiorna ogni {} s
+
+updates paused by you
+aggiornamenti sospesi da te
+
+updates paused by {}
+aggiornamenti sospesi da {}
+
+updating now…
+aggiornamento in corso…
+
 use . for decimals
 usa il punto per i decimali
 
@@ -18184,6 +18241,9 @@ Impossibile estrarre {}.
 
 {} d
 {} g
+
+{} d ago
+{} g fa
 
 {} days ago
 {} giorni fa
@@ -19121,6 +19181,9 @@ Il Token Pool di {} è di un Olo precedente. Aggiornalo per vederlo e gestirlo q
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 Il Token Pool di {} è di un Olo precedente. Aggiornalo per vederlo e gestirlo qui: i suoi account restano, e niente di ciò a cui sta rispondendo viene interrotto.
 
+{}’s command is taken off:
+Il comando di {} viene tolto:
+
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 La conversazione di {} si sceglie qui quando l’host avrà questa versione di Olo Agent Armada.
 
@@ -19255,6 +19318,9 @@ Impossibile scrivere “{}”: {}
 “{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
 Impossibile mettere “{}” al suo posto: {} La copia è in “{}” e non è stato possibile rimuoverla: {}
 
+“{}” couldn’t update: {}
+«{}» non si è potuto aggiornare: {}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 “{}” non indica dove si trovano i pacchetti (mancano baseurl, metalink e mirrorlist).
 
@@ -19327,6 +19393,9 @@ Impossibile mettere “{}” al suo posto: {} La copia è in “{}” e non è s
 “{}” is under a passphrase.
 “{}” è protetto da una frase segreta.
 
+“{}” is up to date.
+«{}» è aggiornato.
+
 “{}” is {}: more than this computer has room for ({} free).
 «{}» è di {}: più dello spazio che ha questo computer ({} liberi).
 
@@ -19396,11 +19465,20 @@ Indirizzo di invito “{}” non valido. Usa nome@example.org e separa più indi
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 “{}” potrebbe essersi chiuso: Olo Rex Client non è riuscito a confermarlo.
 
+“{}” no longer updates itself, until its updates are resumed.
+«{}» non si aggiorna più da solo, finché i suoi aggiornamenti non riprendono.
+
+“{}” no longer updates itself.
+«{}» non si aggiorna più da solo.
+
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
 «{}» esporta solo un intervallo continuo di azioni. Seleziona azioni adiacenti o, per esportare un sottoinsieme filtrato, scegli di nuovo «Set Up Agent Screens» per quell’host.
 
 “{}” repeats. Delete only this one, or every one of them?
 “{}” si ripete. Eliminare solo questa occorrenza o tutte?
+
+“{}” updates itself again.
+«{}» si aggiorna di nuovo da solo.
 
 “{}” wants to pair with this computer.
 “{}” richiede l’abbinamento a questo computer.

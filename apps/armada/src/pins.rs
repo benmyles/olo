@@ -28,12 +28,19 @@
 //! A pin sits in the tab's columns, or across the whole tab above them where its agent
 //! asks (`oa pin set --wide on`) or the person chooses it (its menu's Full Width: theirs
 //! wins, kept by the daemon, `Request::PinPlace`).
+//!
+//! A pin its agent gave a source (`oa pin source`: a command of its own the daemon runs
+//! while the pins are in front of someone, its output the pin's data) says so in its foot
+//! (how often it updates, paused and by whom, or that its updates are failing and why),
+//! and its menu updates it now, pauses or resumes its updates, and stops them
+//! (`Request::PinSource`): the person's to do, whoever's agent's it is.
 
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use olo_armada_proto::PinInfo;
+use olo_armada_proto::pin_source::{PinSource, SourceAsk};
 use olo_kit::{
     ClipboardItem, MouseDownEvent, Pixels, Point, ScrollHandle,
     widgets::{BBox, Graph, ScrollView, Series, WrapColumn, WrapTable, separator},
@@ -81,6 +88,23 @@ pub struct PinsPane {
     /// The widths the tab last gave a column of pins and a pin across it, as drawn for the
     /// person (a pin drawn for its agent is drawn at them too).
     pub(crate) widths: Option<(f32, f32)>,
+    /// The person the pins are drawn for (their handle): a pause of theirs is "by you". None
+    /// in a pin drawn for its agent, which names them.
+    pub(crate) me: Option<String>,
+    /// Pins whose Update Now is on its way: their foot says so, until the daemon answers.
+    updating: std::collections::HashSet<String>,
+    /// Stop Updating's alert, while it is open: its serial, the pin, its window; and, for
+    /// the tests, what it says.
+    stopping: Option<Stopping>,
+}
+
+/// Stop Updating's alert, open.
+pub(crate) struct Stopping {
+    serial: u64,
+    pin: String,
+    window: Option<olo_kit::LocalWindow<olo_kit::widgets::Alert>>,
+    #[cfg(test)]
+    said: String,
 }
 
 /// The least share a block of a row is given beside the others: fewer, and the row folds
@@ -118,6 +142,68 @@ fn label_lines(label: String, width: f32) -> (Element, Option<&'static str>) {
     let (first, second) = (label[..at].trim_end().to_owned(), label[at..].trim_start().to_owned());
     let said = if measure(&second) > width { "its label on two lines, then cut" } else { "its label on two lines" };
     (div().flex().flex_col().w_full().child(line(first)).child(line(second)).into_element(), Some(said))
+}
+
+/// How often a pin's source updates it, in words: "updates every 30 s", "updates every
+/// minute", "updates every 5 min", "updates every hour", "updates every 2 h".
+fn updates_every(secs: u32) -> String {
+    match secs {
+        60 => olo_kit::words::tr("updates every minute").to_owned(),
+        3600 => olo_kit::words::tr("updates every hour").to_owned(),
+        s if s % 3600 == 0 => olo_kit::tr!("updates every {} h", s / 3600),
+        s if s >= 60 && s % 60 == 0 => olo_kit::tr!("updates every {} min", s / 60),
+        s => olo_kit::tr!("updates every {} s", s),
+    }
+}
+
+/// Who paused a pin's updates, in words: a person's pause ("@sam") is "by you" where it is
+/// `me`'s, else by their name; an agent's by its handle.
+fn paused_said(by: &str, me: Option<&str>) -> String {
+    match by.strip_prefix('@') {
+        Some(person) if Some(person) == me => olo_kit::words::tr("updates paused by you").to_owned(),
+        Some(person) => olo_kit::tr!("updates paused by {}", person),
+        None => olo_kit::tr!("updates paused by {}", by),
+    }
+}
+
+/// `text` in at most two lines `width` across, small: the first as many words as fit, the
+/// second the rest, cut where a word ends; and whether anything was cut.
+fn two_lines(text: &str, width: f32) -> (Vec<String>, bool) {
+    let measure = |t: &str| f32::from(style::text_width(SharedString::from(t.to_owned()), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)));
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let mut lines = Vec::new();
+    let mut at = 0;
+    while at < words.len() && lines.len() < 2 {
+        let mut end = at + 1;
+        while end < words.len() && measure(&words[at..=end].join(" ")) <= width {
+            end += 1;
+        }
+        lines.push(words[at..end].join(" "));
+        at = end;
+    }
+    let cut = at < words.len();
+    if cut && let Some(last) = lines.last_mut() {
+        // (Its last words given up till "…" fits after them.)
+        let mut kept: Vec<&str> = last.split(' ').collect();
+        while kept.len() > 1 && measure(&format!("{}…", kept.join(" "))) > width {
+            kept.pop();
+        }
+        *last = format!("{}…", kept.join(" "));
+    }
+    (lines, cut)
+}
+
+/// What Stop Updating's alert says about the pin titled `title`, `source` its: what stops,
+/// the command taken off in full (on its own line, wrapped, never cut: it is what the
+/// person takes off), and that the pin stays.
+fn stop_updating_said(title: &str, source: &PinSource) -> String {
+    format!(
+        "{}\n\n{}\n{}\n\n{}",
+        olo_kit::tr!("Stop “{}” updating itself?", title),
+        olo_kit::tr!("{}’s command is taken off:", source.set_by),
+        source.command_said(),
+        olo_kit::tr!("The pin stays as it is, and {} can set a command again.", source.set_by),
+    )
 }
 
 /// What draws pins: the app's Pins tab, and a pin drawn for its agent where nothing shows
@@ -159,6 +245,10 @@ pub(crate) struct CommandKept {
     scroll: ScrollHandle,
     measured: Option<(u64, f32)>,
 }
+
+/// The most characters of the line a pin's menu says its source runs as ("Runs as b-1: sh
+/// ci.sh --json"), cut at the end past them: the menu is as wide as its widest line.
+const MOST_RUNS_SAID: usize = 56;
 
 /// How long a command's Copy says "Copied".
 const COPIED_FOR: std::time::Duration = std::time::Duration::from_secs(2);
@@ -218,6 +308,22 @@ pub enum PinsMsg {
     /// A command block's Copy: its id, and its words.
     Copy(String, String),
     CopiedEnd(String),
+    /// A pin's source asked of, by the person (its menu): updated now (`Run`), paused,
+    /// resumed, or stopped (`Off`, once Stop Updating's alert says so).
+    Source(String, SourceAsk),
+    /// Stop Updating…: its alert opened about the pin.
+    StopUpdating(String),
+    /// Stop Updating's alert answered: its serial, and whether Stop Updating was chosen.
+    StopAnswered(u64, bool),
+    /// The daemon's answer to a source's ask: the pin, what was asked, of which project, and
+    /// the project's pins as they are now, or the refusal in its words (none: the
+    /// connection's trouble, said on the status line).
+    SourceAnswered {
+        pin: String,
+        ask: SourceAsk,
+        tree: String,
+        answer: Result<Vec<PinInfo>, Option<String>>,
+    },
 }
 
 // (A view read with its data as every app draws it, and as the daemon says what its caps
@@ -466,26 +572,16 @@ impl ArmadaApp {
                 }
             }
             PinsMsg::Context(pin, at) => {
-                // (Removing a pin is in its menu: a link for it in every pin's frame was
-                // a standing button on something that needs nothing done. Where it sits
-                // is there too, off where the daemon is older than places.)
                 let view = cx.view_ref();
-                let wide = self.pins.iter().find(|p| p.name == pin).is_some_and(PinInfo::is_wide);
-                let folded = self.pins.iter().find(|p| p.name == pin).is_some_and(PinInfo::is_folded);
-                let places = self.status.as_ref().is_some_and(|s| s.pins >= 1);
-                let folds = self.status.as_ref().is_some_and(|s| s.pins >= olo_armada_proto::PINS_LEVEL);
-                let mut full = Menu::new("Pin").item("Full Width", "wide").checked(wide).enabled(places);
-                if !places {
-                    let said = match self.host_label() {
-                        Some(host) => olo_kit::tr!("Update Olo on {} to place pins.", host),
-                        None => olo_kit::words::tr("Update Olo on the host to place pins.").to_owned(),
-                    };
-                    full = full.detail(said);
-                }
-                // (Folding, of this pin and of them all: where the daemon keeps it.)
-                let menu = if folds { full.separator().item(if folded { "Expand" } else { "Collapse" }, "fold").item("Collapse All", "fold-all").item("Expand All", "open-all") } else { full };
-                olo_kit::menu::context_menu(cx, menu.separator().item("Remove Pin", "remove"), at, move |command, wcx| match command {
+                let shown = self.pins.iter().find(|p| p.name == pin);
+                let wide = shown.is_some_and(PinInfo::is_wide);
+                let folded = shown.is_some_and(PinInfo::is_folded);
+                let paused = shown.and_then(|p| p.source.as_ref()).is_some_and(|s| s.paused_by.is_some());
+                olo_kit::menu::context_menu(cx, self.pin_menu(&pin), at, move |command, wcx| match command {
                     "remove" => view.send(wcx, Msg::Pins(PinsMsg::Remove(pin.clone()))),
+                    "update" => view.send(wcx, Msg::Pins(PinsMsg::Source(pin.clone(), SourceAsk::Run))),
+                    "pause" => view.send(wcx, Msg::Pins(PinsMsg::Source(pin.clone(), if paused { SourceAsk::Resume } else { SourceAsk::Pause }))),
+                    "stop" => view.send(wcx, Msg::Pins(PinsMsg::StopUpdating(pin.clone()))),
                     "wide" => view.send(wcx, Msg::Pins(PinsMsg::Place(pin.clone(), !wide))),
                     "fold" => view.send(wcx, Msg::Pins(PinsMsg::Fold(vec![pin.clone()], Some(!folded)))),
                     "fold-all" => view.send(wcx, Msg::Pins(PinsMsg::Fold(Vec::new(), Some(true)))),
@@ -504,7 +600,145 @@ impl ArmadaApp {
                 self.pins_pane.commands.retain(|(of, _), _| *of != pin);
                 self.run_daemon_action(Request::PinRemove { tree_id, name: pin }, format!("Removed “{title}”. Its agent can pin it again."), cx);
             }
+            PinsMsg::Source(pin, ask) => self.ask_source(pin, ask, cx),
+            PinsMsg::StopUpdating(pin) => self.stop_updating_alert(pin, cx),
+            PinsMsg::StopAnswered(serial, stop) => {
+                let Some(open) = self.pins_pane.stopping.take_if(|open| open.serial == serial) else { return };
+                if stop {
+                    self.ask_source(open.pin, SourceAsk::Off, cx);
+                }
+            }
+            PinsMsg::SourceAnswered { pin, ask, tree, answer } => self.source_answered(pin, ask, tree, answer, cx),
         }
+    }
+
+    /// Pin `pin`'s own menu (asked for over it, the right button). Removing it is there: a
+    /// link for it in every pin's frame was a standing button on something that needs
+    /// nothing done. Where it sits is there too, off where the daemon is older than places;
+    /// folding, where the daemon keeps it; and its updates, where its agent gave it a
+    /// source: the person's to work, whoever's agent's it is, with what runs as the account
+    /// said under Update Now (none where the daemon is older than sources: no pin has one).
+    pub(crate) fn pin_menu(&self, pin: &str) -> Menu {
+        let shown = self.pins.iter().find(|p| p.name == pin);
+        let wide = shown.is_some_and(PinInfo::is_wide);
+        let folded = shown.is_some_and(PinInfo::is_folded);
+        let places = self.status.as_ref().is_some_and(|s| s.pins >= 1);
+        let folds = self.status.as_ref().is_some_and(|s| s.pins >= olo_armada_proto::PINS_LEVEL);
+        let mut menu = Menu::new("Pin").item("Full Width", "wide").checked(wide).enabled(places);
+        if !places {
+            let said = match self.host_label() {
+                Some(host) => olo_kit::tr!("Update Olo on {} to place pins.", host),
+                None => olo_kit::words::tr("Update Olo on the host to place pins.").to_owned(),
+            };
+            menu = menu.detail(said);
+        }
+        if folds {
+            menu = menu.separator().item(if folded { "Expand" } else { "Collapse" }, "fold").item("Collapse All", "fold-all").item("Expand All", "open-all");
+        }
+        if let Some(source) = shown.and_then(|p| p.source.as_ref()) {
+            let runs = olo_kit::tr!("Runs as {}: {}", source.set_by, source.command_said());
+            let runs = if runs.chars().count() > MOST_RUNS_SAID { format!("{}…", runs.chars().take(MOST_RUNS_SAID - 1).collect::<String>().trim_end()) } else { runs };
+            menu = menu
+                .separator()
+                .item("Update Now", "update")
+                .enabled(!self.pins_pane.updating.contains(pin))
+                .note(runs)
+                .item(if source.paused_by.is_some() { "Resume Updates" } else { "Pause Updates" }, "pause")
+                .item("Stop Updating…", "stop");
+        }
+        menu.separator().item("Remove Pin", "remove")
+    }
+
+    /// `ask` of pin `pin`'s source, on a worker: its answer comes as
+    /// [`PinsMsg::SourceAnswered`]. Update Now's foot says it updates until then (one at a
+    /// time a pin); its answer waits for the run, its deadline at most (30 s).
+    fn ask_source(&mut self, pin: String, ask: SourceAsk, cx: &mut Cx<Self>) {
+        let Some(tree) = self.active_tree.clone() else { return };
+        let Some(conn) = self.conn.clone() else {
+            self.say(olo_kit::words::tr("Not connected to olo-armadad.").to_owned(), true, cx);
+            return;
+        };
+        if matches!(ask, SourceAsk::Run) {
+            if !self.pins_pane.updating.insert(pin.clone()) {
+                return;
+            }
+            cx.invalidate();
+        }
+        let (messenger, from) = (cx.messenger(), Arc::downgrade(&conn));
+        let request = Request::PinSource { tree_id: tree.clone(), name: pin.clone(), ask: ask.clone() };
+        cx.work(
+            move || match conn.call_reply(request) {
+                Ok(reply) if reply.ok => Ok(match reply.data {
+                    Some(ResponseData::Pins(pins)) => pins,
+                    _ => Vec::new(),
+                }),
+                Ok(reply) => Err(Some(reply.error.unwrap_or_else(|| "daemon error".into()))),
+                Err(trouble) => {
+                    messenger.send(Msg::CallTrouble(from, trouble));
+                    Err(None)
+                }
+            },
+            move |answer| Msg::Pins(PinsMsg::SourceAnswered { pin, ask, tree, answer }),
+        );
+    }
+
+    /// The daemon's answer to `ask` of pin `pin`'s source: the pins as they are now (where
+    /// they are still the project shown), and what came of it said on the status line (a
+    /// refusal in the daemon's words).
+    fn source_answered(&mut self, pin: String, ask: SourceAsk, tree: String, answer: Result<Vec<PinInfo>, Option<String>>, cx: &mut Cx<Self>) {
+        if matches!(ask, SourceAsk::Run) {
+            self.pins_pane.updating.remove(&pin);
+        }
+        cx.invalidate();
+        let pins = match answer {
+            Ok(pins) => pins,
+            Err(Some(why)) => return self.say(why, true, cx),
+            Err(None) => return,
+        };
+        let shown = self.active_tree.as_deref() == Some(tree.as_str());
+        if shown && !pins.is_empty() {
+            self.pins_came(pins.clone());
+        }
+        let Some(info) = pins.iter().find(|p| p.name == pin) else { return };
+        let title = clean(&info.title, MOST_LABEL);
+        let (said, failed) = match ask {
+            SourceAsk::Run => match info.source_state.as_ref().filter(|s| s.failing_since.is_some()).and_then(|s| s.failed.clone()) {
+                Some(why) => (olo_kit::tr!("“{}” couldn’t update: {}", title, why), true),
+                None => (olo_kit::tr!("“{}” is up to date.", title), false),
+            },
+            SourceAsk::Pause => (olo_kit::tr!("“{}” no longer updates itself, until its updates are resumed.", title), false),
+            SourceAsk::Resume => (olo_kit::tr!("“{}” updates itself again.", title), false),
+            SourceAsk::Off => (olo_kit::tr!("“{}” no longer updates itself.", title), false),
+            _ => return,
+        };
+        self.say(said, failed, cx);
+    }
+
+    /// Stop Updating's alert about pin `pin`: what stops, its command in full, and that the
+    /// pin stays; Stop Updating and Cancel, Cancel the default and Escape's.
+    fn stop_updating_alert(&mut self, pin: String, cx: &mut Cx<Self>) {
+        static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let Some(info) = self.pins.iter().find(|p| p.name == pin) else { return };
+        let Some(source) = info.source.as_ref() else { return };
+        let said = stop_updating_said(&clean(&info.title, MOST_LABEL), source);
+        if let Some(window) = self.pins_pane.stopping.take().and_then(|open| open.window)
+            && window.is_open(cx)
+        {
+            window.close(cx);
+        }
+        let serial = SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let to = cx.messenger();
+        // (Cancel last: the default, Return's and Escape's; Stop Updating never the default.)
+        let window = olo_kit::widgets::open_alert(cx, "Olo Agent Armada", "warning", &said, &["Stop Updating", "Cancel"], move |choice, _| {
+            to.send(Msg::Pins(PinsMsg::StopAnswered(serial, *choice == Some(0))));
+        });
+        self.pins_pane.stopping = Some(Stopping {
+            serial,
+            pin,
+            window,
+            #[cfg(test)]
+            said,
+        });
     }
 
     /// The pins as the daemon has them now: what is kept for them that they no longer
@@ -521,6 +755,8 @@ impl ArmadaApp {
     }
 
     pub(crate) fn build_pins_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
+        // (Drawn for this person: a pause of theirs is "by you".)
+        self.pins_pane.me = Some(self.config.user.handle.clone());
         let mut head = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
         if self.back_in_page() {
             head = head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
@@ -607,8 +843,7 @@ impl PinsPane {
     /// folds it; `folded`, it is its title and foot alone. The tab's and the picture drawn
     /// for its agent's (`pin_draw`), the same.
     pub(crate) fn pin_box<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, width: f32, folds: bool, folded: bool) -> BBox {
-        let foot = format!("{} · {}", pin.owner, crate::board::said_when(pin.data_updated_at.max(pin.updated_at)));
-        let foot = StringView::new(foot).small(true).dim(true).cut(true).height(m::LABEL_ROW);
+        let foot = self.pin_foot(pin, width);
         let mut boxed = BBox::new(clean(&pin.title, MOST_LABEL));
         if folds {
             let name = pin.name.clone();
@@ -621,6 +856,71 @@ impl PinsPane {
         self.grids = 0;
         let body = self.pin_block(cx, pin, &pin.view, width, &mut count, 0);
         boxed.child(body).child(foot)
+    }
+
+    /// Pin `pin`'s foot, `width` across: who made it and when it last changed; with a source,
+    /// how it updates (how often, paused and by whom), or that its updates are failing, in
+    /// error ink, the reason under it in two lines at most (the whole of it in a tip), or
+    /// that it is updating now (this app's Update Now, a spinner beside it). Where it is
+    /// narrow, its parts go whole from the end, its owner last.
+    fn pin_foot(&self, pin: &PinInfo, width: f32) -> Element {
+        let measure = |t: &str| f32::from(style::text_width(SharedString::from(t.to_owned()), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)));
+        let line = |parts: &[String], width: f32| -> String {
+            let mut kept = parts.len();
+            while kept > 1 && measure(&parts[..kept].join(" · ")) > width {
+                kept -= 1;
+            }
+            parts[..kept].join(" · ")
+        };
+        let changed = crate::board::said_when(pin.data_updated_at.max(pin.updated_at));
+        let Some(source) = &pin.source else {
+            return StringView::new(line(&[pin.owner.clone(), changed], width)).small(true).dim(true).cut(true).height(m::LABEL_ROW).into_element();
+        };
+        let state = pin.source_state.clone().unwrap_or_default();
+        let changed = olo_kit::tr!("changed {}", changed);
+        if self.updating.contains(&pin.name) {
+            // (The kit's mark of a thing being done, a job's running as Armada draws it: a
+            // neutral turning ring, as wide as a host step's; after the words, so they stay
+            // flush with the pin's other lines and don't move as it begins and ends.)
+            // (The words as wide as they are measured, the room beside the ring at most: a
+            // text cut to fit has no width of its own to give a row.)
+            const TURNING: f32 = 9.0;
+            let room = width - TURNING - m::TIGHT;
+            let said = line(&[pin.owner.clone(), olo_kit::words::tr("updating now…").to_owned()], room);
+            let said_w = measure(&said).ceil().min(room);
+            return div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(m::TIGHT))
+                .w_full()
+                .child(div().w(px(said_w)).flex_shrink_0().child(StringView::new(said).small(true).dim(true).cut(true).height(m::LABEL_ROW)))
+                .child(olo_kit::widgets::turning_of(TURNING))
+                .into_element();
+        }
+        if let Some(by) = &source.paused_by {
+            let said = paused_said(by, self.me.as_deref().filter(|_| self.decided.is_none()));
+            return StringView::new(line(&[pin.owner.clone(), said, changed], width)).small(true).dim(true).cut(true).height(m::LABEL_ROW).into_element();
+        }
+        if state.failing_since.is_some() {
+            let p = theme::palette();
+            let ink = style::c(olo_theme::readable(p.failure, p.panel_background, 4.5));
+            let head = StringView::new(line(&[pin.owner.clone(), olo_kit::words::tr("its updates are failing").to_owned()], width)).small(true).color(ink).cut(true).height(m::LABEL_ROW);
+            let why = state.failed.unwrap_or_default();
+            let (lines, cut) = two_lines(&why, width);
+            let mut reason = div().flex().flex_col().w_full();
+            for each in lines {
+                reason = reason.child(StringView::new(each).small(true).dim(true).cut_words(true).height(m::LABEL_ROW));
+            }
+            let reason = if cut { olo_kit::tip::on(reason.into_element(), format!("pin {} failing", pin.name), why) } else { reason.into_element() };
+            return div().flex().flex_col().w_full().child(head).child(reason).into_element();
+        }
+        // (At rest: a minute for now, until someone moves or what it prints changes.)
+        let every = match state.every_now_secs {
+            Some(rests) if rests > 0 && rests != source.every_secs => olo_kit::words::tr("updates every minute for now").to_owned(),
+            _ => updates_every(source.every_secs),
+        };
+        StringView::new(line(&[pin.owner.clone(), every, changed], width)).small(true).dim(true).cut(true).height(m::LABEL_ROW).into_element()
     }
 
     /// The text field of a pin's `field` block is there (made the first time it is drawn,
@@ -1676,8 +1976,14 @@ mod tests {
     }
 
     fn conn_to(sock: &std::path::Path) -> Arc<crate::transport::ArmadaConn> {
+        conn_within(sock, crate::transport::ANSWER_WAIT)
+    }
+
+    /// [`conn_to`], an answer waited for `wait`: shorter than the app's, for an answer the
+    /// daemon may hold past it.
+    fn conn_within(sock: &std::path::Path, wait: Duration) -> Arc<crate::transport::ArmadaConn> {
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        Arc::new(crate::transport::ArmadaConn::LocalUnix { sock_path: sock.to_owned(), user, next_id: Default::default() })
+        Arc::new(crate::transport::ArmadaConn::LocalUnix { sock_path: sock.to_owned(), user, next_id: Default::default(), wait })
     }
 
     /// The window's nodes once `found` holds of them, in time.
@@ -2476,6 +2782,177 @@ mod tests {
             let _ = tx.send(item.and_then(|i| i.text()));
         });
         assert_eq!(rx.recv_timeout(WAIT).expect("the clipboard answers").as_deref(), Some(words));
+        window.close();
+    }
+
+    /// Pin `name`, titled `title`, of b-x's, fed by `sh feed.sh --json` every `every` s,
+    /// paused by `paused_by` where it is, its source's state `state`.
+    fn sourced(name: &str, title: &str, every: u32, paused_by: Option<&str>, state: Value) -> PinInfo {
+        let view = serde_json::json!({ "type": "stat", "label": "N", "value": "{{n}}" });
+        let mut pinned = pin(name, title, false, view, serde_json::json!({ "n": 1 }), olo_armada_proto::now_ms());
+        pinned.source = Some(
+            serde_json::from_value(serde_json::json!({ "command": ["sh", "feed.sh", "--json"], "cwd": "/w", "every_secs": every, "paused_by": paused_by, "set_at": 1, "set_by": "b-x" })).unwrap(),
+        );
+        pinned.source_state = serde_json::from_value(state).ok();
+        pinned
+    }
+
+    /// Whether any of `nodes` says `part`.
+    fn says(nodes: &[UiNode], part: &str) -> bool {
+        nodes.iter().filter_map(|n| n.name.as_deref()).any(|t| t.contains(part))
+    }
+
+    /// A pin fed by a script says in its foot how it updates: every so often, every minute
+    /// for now (at rest), paused (by the person: "you"; by another, their name; by an
+    /// agent, its handle), or failing, in error ink, why under it. The picture of it drawn
+    /// for its agent names a person's pause by their name, never "you". (Faults: a pin that
+    /// updates itself looking like any other; a failing one saying nothing of why; its
+    /// agent reading "you" in its picture, of a person it can't tell.)
+    #[test]
+    fn a_pins_foot_says_how_it_updates_and_its_agents_picture_names_the_person() {
+        let mut lint = olo_kit::lint::Lint::new();
+        let why = "it exited 3: no such table: builds";
+        let pins = vec![
+            sourced("ci", "CI", 30, None, Value::Null),
+            sourced("rest", "At Rest", 2, None, serde_json::json!({ "every_now_secs": 60, "why_now": "its output hasn't changed for 10 minutes" })),
+            sourced("mine", "Mine", 30, Some("@sam"), Value::Null),
+            sourced("ana", "Ana’s", 30, Some("@ana"), Value::Null),
+            sourced("lead", "The Lead’s", 30, Some("lead"), Value::Null),
+            sourced("bad", "Failing", 30, None, serde_json::json!({ "failing_since": 1, "failed": why })),
+        ];
+        let shown = pins.clone();
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1400.0, 900.0), move |cx| {
+            let mut app = on_pins(shown.clone(), None, cx);
+            app.config.user.handle = "sam".into();
+            app
+        });
+        let nodes = until_nodes(&window, "the pins' feet", |nodes| says(nodes, "its updates are failing"));
+        for part in [
+            "b-x · updates every 30 s · changed",
+            "b-x · updates every minute for now · changed",
+            "b-x · updates paused by you",
+            "b-x · updates paused by ana",
+            "b-x · updates paused by lead",
+            "b-x · its updates are failing",
+            why,
+        ] {
+            assert!(says(&nodes, part), "“{part}” isn't said: {:?}", nodes.iter().filter_map(|n| n.name.clone()).collect::<Vec<_>>());
+        }
+        window.close();
+        let mine = pins[2].clone();
+        let trees = lint.trees(&WindowOptions::new("Drawn", 320.0, 200.0), move |_| crate::pin_draw::PinDrawing::fresh(mine.clone(), 290.0, Vec::new(), None, Default::default()));
+        assert!(says(&trees[0].1, "b-x · updates paused by sam") && !says(&trees[0].1, "by you"), "{:?}", trees[0].1.iter().filter_map(|n| n.name.clone()).collect::<Vec<_>>());
+    }
+
+    /// A host at `sock` that answers a pin's source asked of with `answer` (the project's
+    /// pins as they are then), once `go` says so, and every other request well; each told
+    /// to `asked`.
+    fn source_host(sock: &std::path::Path, answer: Vec<PinInfo>) -> (mpsc::Receiver<Request>, mpsc::Sender<()>) {
+        use std::io::{BufRead, Write};
+        let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
+        let (tx, asked) = mpsc::channel();
+        let (go, gone) = mpsc::channel::<()>();
+        let gone = Arc::new(std::sync::Mutex::new(gone));
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let (tx, gone, answer) = (tx.clone(), gone.clone(), answer.clone());
+                std::thread::spawn(move || {
+                    let mut out = stream.try_clone().unwrap();
+                    for line in std::io::BufReader::new(stream).lines() {
+                        let Ok(line) = line else { return };
+                        let Ok(env) = serde_json::from_str::<olo_armada_proto::RpcEnvelope>(&line) else { return };
+                        let reply = match &env.request {
+                            Request::PinSource { .. } => {
+                                let _ = tx.send(env.request.clone());
+                                let _ = gone.lock().unwrap().recv_timeout(WAIT);
+                                olo_armada_proto::RpcReply::ok(env.id, ResponseData::Pins(answer.clone()))
+                            }
+                            Request::InboxList { .. } => olo_armada_proto::RpcReply::ok(env.id, ResponseData::Inbox(Vec::new())),
+                            _ => olo_armada_proto::RpcReply::ok(env.id, ResponseData::Ok),
+                        };
+                        if out.write_all(format!("{}\n", serde_json::to_string(&reply).unwrap()).as_bytes()).is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        (asked, go)
+    }
+
+    /// The next ask of a pin's source the host is told of, within `within`.
+    fn next_ask(asked: &mpsc::Receiver<Request>, within: Duration) -> Option<SourceAsk> {
+        match asked.recv_timeout(within) {
+            Ok(Request::PinSource { ask, .. }) => Some(ask),
+            _ => None,
+        }
+    }
+
+    /// A pin fed by a script has its updates in its menu, what runs as the account said
+    /// under Update Now: Update Now says it updates in its foot until the daemon answers,
+    /// and can't be asked again meanwhile. Its answer, which the daemon holds till the run
+    /// ends (its deadline and grace, as long as 36 s), is waited for past the connection's
+    /// own wait for any answer: a run ended at its deadline says so in the foot and on the
+    /// status line, in the daemon's words. Stop Updating… takes the source off only once
+    /// its alert's Stop Updating is pressed, never on its Cancel. A pin with none has none
+    /// of it. (Faults: a person's press giving no sign for half a minute, or sent twice; a
+    /// run that took its deadline told as the host's trouble, a read's raw words on the
+    /// status line and the daemon's reason read by nobody, the app waiting 30 s; the
+    /// command taken off by a slip, with no word of what it is.)
+    #[test]
+    fn a_pins_updates_are_in_its_menu_and_stop_updating_waits_for_its_alert() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = host_dir("pin-source");
+        let sock = dir.join("host.sock");
+        // (The connection's wait for an answer short, and Update Now's held past it as the
+        // daemon holds it while a run takes its deadline.)
+        const SHORT: Duration = Duration::from_secs(1);
+        let why = "it didn't end within 30 s, and was ended";
+        let failed = sourced("ci", "CI", 30, None, serde_json::json!({ "last_run_at": 5, "failing_since": 5, "failed": why }));
+        let (asked, go) = source_host(&sock, vec![failed]);
+        let conn = conn_within(&sock, SHORT);
+        let plain = pin("plain", "Plain", false, serde_json::json!({ "type": "text", "text": "words" }), Value::Null, 1);
+        let shown = vec![sourced("ci", "CI", 30, None, Value::Null), plain];
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 760.0), move |cx| on_pins(shown.clone(), Some(conn.clone()), cx));
+        let menu = |pin: &'static str| ask(&window, move |app, _| app.pin_menu(pin).entries("armada").entries.into_iter().map(|e| (e.label, e.enabled)).collect::<Vec<_>>());
+        let ci = menu("ci");
+        for item in ["Update Now", "Runs as b-x: sh feed.sh --json", "Pause Updates", "Stop Updating…"] {
+            assert!(ci.iter().any(|(label, _)| label == item), "{item}: {ci:?}");
+        }
+        assert!(menu("plain").iter().all(|(label, _)| !label.contains("Updat") && !label.starts_with("Runs as")), "{:?}", menu("plain"));
+
+        ask(&window, |app, cx| app.pins_message(PinsMsg::Source("ci".into(), SourceAsk::Run), cx));
+        assert_eq!(next_ask(&asked, WAIT), Some(SourceAsk::Run));
+        until_nodes(&window, "its foot, updating", |nodes| says(nodes, "b-x · updating now…"));
+        assert!(menu("ci").contains(&("Update Now".to_owned(), false)), "Update Now could be asked again while it updated");
+        ask(&window, |app, cx| app.pins_message(PinsMsg::Source("ci".into(), SourceAsk::Run), cx));
+        std::thread::sleep(SHORT * 2);
+        go.send(()).unwrap();
+        let said = (0..500).find_map(|_| {
+            std::thread::sleep(Duration::from_millis(20));
+            // (Or the host's trouble, said: what a read cut short at the connection's wait came to.)
+            ask(&window, |app, _| app.toast.clone().filter(|(said, _)| said.contains("CI")).or_else(|| app.call_trouble.clone().map(|trouble| (trouble, true))))
+        });
+        assert_eq!(said, Some((format!("“CI” couldn’t update: {why}"), true)));
+        assert_eq!(ask(&window, |app, _| app.call_trouble.clone()), None, "Update Now's answer, held, was taken as the host's trouble");
+        until_nodes(&window, "its foot, its updates failing", |nodes| says(nodes, "b-x · its updates are failing") && says(nodes, why));
+        assert_eq!(next_ask(&asked, Duration::from_millis(300)), None, "Update Now asked twice at once");
+
+        let alert = |app: &ArmadaApp| app.pins_pane.stopping.as_ref().map(|open| open.said.clone());
+        let press = |button: usize| {
+            ask(&window, move |app, cx| {
+                app.pins_pane.stopping.as_ref().and_then(|open| open.window).and_then(|alert| alert.update(cx, |alert, cx| alert.message(olo_kit::widgets::alert::AlertMessage::Choose(button), cx)))
+            })
+        };
+        ask(&window, |app, cx| app.pins_message(PinsMsg::StopUpdating("ci".into()), cx));
+        let said = ask(&window, move |app, _| alert(app)).expect("Stop Updating's alert");
+        assert_eq!(said, "Stop “CI” updating itself?\n\nb-x’s command is taken off:\nsh feed.sh --json\n\nThe pin stays as it is, and b-x can set a command again.");
+        assert!(press(1).is_some(), "no alert to press");
+        assert_eq!(next_ask(&asked, Duration::from_millis(500)), None, "its Cancel took the source off");
+        ask(&window, |app, cx| app.pins_message(PinsMsg::StopUpdating("ci".into()), cx));
+        assert!(press(0).is_some(), "no alert to press");
+        assert_eq!(next_ask(&asked, WAIT), Some(SourceAsk::Off));
+        go.send(()).unwrap();
         window.close();
     }
 }

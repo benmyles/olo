@@ -10186,6 +10186,9 @@ Pause Project
 Pause Recording
 収録を一時停止
 
+Pause Updates
+更新を一時停止
+
 Paused
 一時停止中
 
@@ -11437,6 +11440,9 @@ Resume Recording
 Resume This One
 これを再開
 
+Resume Updates
+更新を再開
+
 Resumes at its next start
 次回の起動時に再開
 
@@ -11604,6 +11610,9 @@ other: 実行中（{n}回再起動）
 
 Runs again:
 再実行：
+
+Runs as {}: {}
+{}として実行：{}
 
 Runs on
 実行先
@@ -12970,6 +12979,12 @@ Stop Screen…
 Stop Sharing
 共有を停止
 
+Stop Updating
+更新を停止
+
+Stop Updating…
+更新を停止…
+
 Stop Upload
 アップロードを停止
 
@@ -12990,6 +13005,9 @@ Stop the upload: what came of it is taken away on the host.
 
 Stop {} to choose its conversation.
 会話を選ぶには{}を停止してください。
+
+Stop “{}” updating itself?
+「{}」の自動更新を停止しますか？
 
 Stopped
 停止中
@@ -13956,6 +13974,9 @@ The phone’s messages stopped ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 {}を選んだときのデスクトップ画像です。後から「デスクトップ背景」でワークスペースごとに変更できます。
+
+The pin stays as it is, and {} can set a command again.
+ピンはそのまま残り、{}はもう一度コマンドを設定できます。
 
 The place search answered {}.
 場所検索の応答：{}。
@@ -15177,6 +15198,9 @@ Update
 
 Update Interval
 更新間隔
+
+Update Now
+今すぐ更新
 
 Update Olo on the host to place pins.
 ピンを配置するには、ホストの Olo を更新してください。
@@ -16594,6 +16618,9 @@ can’t be read: {}
 ceiling {}%
 上限{}%
 
+changed {}
+{}に変更
+
 charging, full in {}
 充電中、満充電まで{}
 
@@ -16818,6 +16845,9 @@ its session has ended.
 
 its shells have all ended
 すべてのシェルが終了しました
+
+its updates are failing
+更新が失敗しています
 
 just now
 たった今
@@ -17473,6 +17503,33 @@ update the host first
 update {n} packages
 other: {n}個のパッケージを更新
 
+updates every hour
+1時間ごとに更新
+
+updates every minute
+1分ごとに更新
+
+updates every minute for now
+当面は1分ごとに更新
+
+updates every {} h
+{}時間ごとに更新
+
+updates every {} min
+{}分ごとに更新
+
+updates every {} s
+{}秒ごとに更新
+
+updates paused by you
+あなたが更新を一時停止
+
+updates paused by {}
+{}が更新を一時停止
+
+updating now…
+更新中…
+
 use . for decimals
 小数点には . を使います
 
@@ -18033,6 +18090,9 @@ other: {n}個はすでにありました。
 
 {} d
 {}日
+
+{} d ago
+{}日前
 
 {} days ago
 {}日前
@@ -18970,6 +19030,9 @@ Tailscale経由で{}
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {}のToken Poolは古いOloのものです。ここで表示・管理するにはアップデートしてください。アカウントはそのまま残り、応答中のものは途切れません。
 
+{}’s command is taken off:
+{}のコマンドが外されます：
+
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 ホストにこのバージョンの Olo Agent Armada が入ると、{}の会話をここで選べます。
 
@@ -19102,6 +19165,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 “{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
 「{}」を所定の位置に置けませんでした：{} コピーは「{}」にあり、削除できませんでした：{}
 
+“{}” couldn’t update: {}
+「{}」を更新できませんでした：{}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 「{}」にパッケージの場所が指定されていません（baseurl、metalink、mirrorlistのいずれもありません）。
 
@@ -19174,6 +19240,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 “{}” is under a passphrase.
 「{}」はパスフレーズで保護されています。
 
+“{}” is up to date.
+「{}」は最新です。
+
 “{}” is {}: more than this computer has room for ({} free).
 「{}」は {} あり、このコンピュータの空き容量を超えています（空き {}）。
 
@@ -19243,11 +19312,20 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 「{}」は閉じた可能性があります：Olo Rex Client が確認できませんでした。
 
+“{}” no longer updates itself, until its updates are resumed.
+「{}」は自動更新しなくなりました。更新を再開するまで続きます。
+
+“{}” no longer updates itself.
+「{}」は自動更新しなくなりました。
+
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
 「{}」は連続した範囲のアクションしか書き出せません。隣り合うアクションを選択するか、絞り込んだ一部を書き出すにはそこでもう一度「Set Up Agent Screens」を選んでください。
 
 “{}” repeats. Delete only this one, or every one of them?
 「{}」は繰り返しの予定です。今回だけ削除しますか？ それともすべて削除しますか？
+
+“{}” updates itself again.
+「{}」は再び自動更新します。
 
 “{}” wants to pair with this computer.
 「{}」がこのコンピューターとのペアリングを求めています。

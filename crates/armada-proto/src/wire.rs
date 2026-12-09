@@ -1582,14 +1582,26 @@ pub enum Request {
 
 impl Request {
     /// How long its answer may take to come, as a client waits for it: a wait's time and a
-    /// margin (a bridge's waited 130 s, and a remote `oa wait` was cut there), else 130 s.
+    /// margin (a bridge's waited 130 s, and a remote `oa wait` was cut there), else 130 s
+    /// and what the daemon may hold it ([`Request::held_before_answer`]).
     pub fn answered_within(&self) -> std::time::Duration {
         match self {
             Request::Wait { timeout_secs, peek: false, .. } => {
                 let held = if *timeout_secs == 0 { crate::wait::WAIT_DEFAULT_SECS } else { (*timeout_secs).min(crate::wait::WAIT_MAX_SECS) };
                 std::time::Duration::from_secs(held + 30)
             }
-            _ => std::time::Duration::from_secs(130),
+            _ => std::time::Duration::from_secs(130) + self.held_before_answer(),
+        }
+    }
+
+    /// How long the daemon may hold its answer, at most, while what was asked happens
+    /// first: a pin's source's run asked for now, which its answer says the end of
+    /// ([`crate::pin_source::SOURCE_RUN_HELD_MOST_SECS`]); nothing for the rest. Every
+    /// client waits this much more than it waits for any answer, on every road.
+    pub fn held_before_answer(&self) -> std::time::Duration {
+        match self {
+            Request::PinSource { ask: crate::pin_source::SourceAsk::Run, .. } => std::time::Duration::from_secs(crate::pin_source::SOURCE_RUN_HELD_MOST_SECS),
+            _ => std::time::Duration::ZERO,
         }
     }
 }

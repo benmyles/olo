@@ -10186,6 +10186,9 @@ Pause Project
 Pause Recording
 暫停錄製
 
+Pause Updates
+暫停更新
+
 Paused
 已暫停
 
@@ -11437,6 +11440,9 @@ Resume Recording
 Resume This One
 繼續這個
 
+Resume Updates
+恢復更新
+
 Resumes at its next start
 下次啟動時繼續
 
@@ -11604,6 +11610,9 @@ other: 執行中，已重新啟動 {n} 次
 
 Runs again:
 重新執行：
+
+Runs as {}: {}
+以 {} 身分執行：{}
 
 Runs on
 執行裝置
@@ -12970,6 +12979,12 @@ Stop Screen…
 Stop Sharing
 停止共享
 
+Stop Updating
+停止更新
+
+Stop Updating…
+停止更新…
+
 Stop Upload
 停止上傳
 
@@ -12990,6 +13005,9 @@ Stop the upload: what came of it is taken away on the host.
 
 Stop {} to choose its conversation.
 停止 {} 以選擇它的對話。
+
+Stop “{}” updating itself?
+要停止「{}」自動更新嗎？
 
 Stopped
 已停止
@@ -13956,6 +13974,9 @@ The phone’s messages stopped ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 選擇{}時顯示的桌面圖片。之後可在「桌面背景」中為各工作區分別更換。
+
+The pin stays as it is, and {} can set a command again.
+固定項保持原樣，{} 可以再次設定命令。
 
 The place search answered {}.
 地點搜尋回應：{}。
@@ -15177,6 +15198,9 @@ Update
 
 Update Interval
 更新間隔
+
+Update Now
+立即更新
 
 Update Olo on the host to place pins.
 在主機上更新 Olo 即可放置固定項。
@@ -16594,6 +16618,9 @@ can’t be read: {}
 ceiling {}%
 上限 {}%
 
+changed {}
+{}更改
+
 charging, full in {}
 正在充電，{} 後充滿
 
@@ -16818,6 +16845,9 @@ its session has ended.
 
 its shells have all ended
 其所有 shell 均已結束
+
+its updates are failing
+更新一直失敗
 
 just now
 剛剛
@@ -17473,6 +17503,33 @@ update the host first
 update {n} packages
 other: 更新 {n} 個套件
 
+updates every hour
+每小時更新
+
+updates every minute
+每分鐘更新
+
+updates every minute for now
+暫時每分鐘更新
+
+updates every {} h
+每 {} 小時更新
+
+updates every {} min
+每 {} 分鐘更新
+
+updates every {} s
+每 {} 秒更新
+
+updates paused by you
+你已暫停更新
+
+updates paused by {}
+{} 已暫停更新
+
+updating now…
+正在更新…
+
 use . for decimals
 小數點請使用 .
 
@@ -18033,6 +18090,9 @@ other: {n} 個已在那裡。
 
 {} d
 {} 天
+
+{} d ago
+{} 天前
 
 {} days ago
 {} 天前
@@ -18970,6 +19030,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {} 的 Token Pool 來自較舊的 Olo。請更新它，以便在這裡查看和管理：它的帳號會保留，正在回應的要求不會中斷。
 
+{}’s command is taken off:
+{} 的命令將被移除：
+
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 主機有此版本的 Olo Agent Armada 後，可在此選擇 {} 的對話。
 
@@ -19102,6 +19165,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 “{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
 無法將「{}」放到位置：{} 副本位於「{}」，且無法刪除：{}
 
+“{}” couldn’t update: {}
+「{}」無法更新：{}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 「{}」未指明套件位置（缺少 baseurl、metalink 或 mirrorlist）。
 
@@ -19174,6 +19240,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 “{}” is under a passphrase.
 「{}」受通關密語保護。
 
+“{}” is up to date.
+「{}」已是最新。
+
 “{}” is {}: more than this computer has room for ({} free).
 「{}」大小為 {}，超出這台電腦的可用空間（可用 {}）。
 
@@ -19243,11 +19312,20 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 「{}」可能已關閉：Olo Rex Client 無法確認。
 
+“{}” no longer updates itself, until its updates are resumed.
+「{}」不再自動更新，直到恢復更新為止。
+
+“{}” no longer updates itself.
+「{}」不再自動更新。
+
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
 「{}」只能匯出連續範圍的操作。請選擇相鄰的操作，或為它再次選擇「Set Up Agent Screens」以匯出篩選後的部分。
 
 “{}” repeats. Delete only this one, or every one of them?
 「{}」是重復行程。只刪除本次，還是刪除全部？
+
+“{}” updates itself again.
+「{}」重新開始自動更新。
 
 “{}” wants to pair with this computer.
 「{}」想與此電腦配對。

@@ -10221,6 +10221,9 @@ Projekt pausieren
 Pause Recording
 Aufnahme pausieren
 
+Pause Updates
+Aktualisierungen pausieren
+
 Paused
 Pausiert
 
@@ -11475,6 +11478,9 @@ Aufnahme fortsetzen
 Resume This One
 Diese fortsetzen
 
+Resume Updates
+Aktualisierungen fortsetzen
+
 Resumes at its next start
 Wird beim nächsten Start fortgesetzt
 
@@ -11643,6 +11649,9 @@ other: Läuft, {n}-mal neu gestartet
 
 Runs again:
 Läuft wieder:
+
+Runs as {}: {}
+Läuft als {}: {}
 
 Runs on
 Läuft auf
@@ -13014,6 +13023,12 @@ Bildschirm stoppen …
 Stop Sharing
 Teilen beenden
 
+Stop Updating
+Aktualisierung beenden
+
+Stop Updating…
+Aktualisierung beenden…
+
 Stop Upload
 Hochladen stoppen
 
@@ -13034,6 +13049,9 @@ Hochladen anhalten: Was davon schon angekommen ist, wird auf dem Host entfernt.
 
 Stop {} to choose its conversation.
 Halten Sie {} an, um seine Unterhaltung zu wählen.
+
+Stop “{}” updating itself?
+Soll sich „{}“ nicht mehr selbst aktualisieren?
 
 Stopped
 Gestoppt
@@ -14000,6 +14018,9 @@ Die Nachrichten des Telefons sind abgebrochen ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 Das Bild auf dem Schreibtisch, wenn {} gewählt ist. „Hintergründe“ ändert danach den des Schreibtischs, je eine Arbeitsfläche.
+
+The pin stays as it is, and {} can set a command again.
+Der Pin bleibt, wie er ist, und {} kann wieder einen Befehl festlegen.
 
 The place search answered {}.
 Die Ortssuche antwortete {}.
@@ -15221,6 +15242,9 @@ Aktualisieren
 
 Update Interval
 Aktualisierungsintervall
+
+Update Now
+Jetzt aktualisieren
 
 Update Olo on the host to place pins.
 Aktualisieren Sie Olo auf dem Host, um Pins zu platzieren.
@@ -16643,6 +16667,9 @@ kann nicht gelesen werden: {}
 ceiling {}%
 Obergrenze {} %
 
+changed {}
+geändert {}
+
 charging, full in {}
 lädt, voll in {}
 
@@ -16872,6 +16899,9 @@ seine Sitzung ist beendet.
 
 its shells have all ended
 seine Shells sind alle beendet
+
+its updates are failing
+Aktualisierungen schlagen fehl
 
 just now
 gerade eben
@@ -17539,6 +17569,33 @@ update {n} packages
 one: {n} Paket aktualisieren
 other: {n} Pakete aktualisieren
 
+updates every hour
+aktualisiert stündlich
+
+updates every minute
+aktualisiert jede Minute
+
+updates every minute for now
+aktualisiert vorerst jede Minute
+
+updates every {} h
+aktualisiert alle {} h
+
+updates every {} min
+aktualisiert alle {} min
+
+updates every {} s
+aktualisiert alle {} s
+
+updates paused by you
+Aktualisierung von Ihnen pausiert
+
+updates paused by {}
+Aktualisierung von {} pausiert
+
+updating now…
+wird gerade aktualisiert…
+
 use . for decimals
 verwenden Sie . für Dezimalstellen
 
@@ -18184,6 +18241,9 @@ Nicht in den Papierkorb zurückgelegt: {}. Sehen Sie in „{}“ nach.
 
 {} d
 {} T
+
+{} d ago
+vor {} T
 
 {} days ago
 vor {} Tagen
@@ -19121,6 +19181,9 @@ Der Token Pool von {} stammt von einem älteren Olo. Aktualisieren Sie ihn, um i
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 Der Token Pool von {} stammt von einem älteren Olo. Aktualisieren Sie ihn, um ihn hier zu sehen und zu verwalten: Seine Konten bleiben, und nichts, was er gerade beantwortet, wird abgebrochen.
 
+{}’s command is taken off:
+Der Befehl von {} wird entfernt:
+
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 Die Unterhaltung von {} wird hier gewählt, sobald der Host diese Version von Olo Agent Armada hat.
 
@@ -19255,6 +19318,9 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 “{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
 „{}“ konnte nicht an seinen Platz gebracht werden: {} Seine Kopie liegt unter „{}“ und konnte nicht entfernt werden: {}
 
+“{}” couldn’t update: {}
+„{}“ konnte nicht aktualisiert werden: {}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 „{}“ sagt nicht, wo seine Pakete sind (kein baseurl, metalink oder mirrorlist).
 
@@ -19327,6 +19393,9 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 “{}” is under a passphrase.
 „{}“ ist mit einer Passphrase geschützt.
 
+“{}” is up to date.
+„{}“ ist aktuell.
+
 “{}” is {}: more than this computer has room for ({} free).
 „{}“ ist {} groß: mehr, als auf diesem Computer Platz ist ({} frei).
 
@@ -19396,11 +19465,20 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 „{}“ wurde vielleicht geschlossen: Olo Rex Client konnte es nicht bestätigen.
 
+“{}” no longer updates itself, until its updates are resumed.
+„{}“ aktualisiert sich nicht mehr selbst, bis die Aktualisierungen fortgesetzt werden.
+
+“{}” no longer updates itself.
+„{}“ aktualisiert sich nicht mehr selbst.
+
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
 „{}“ exportiert nur einen zusammenhängenden Bereich von Aktionen. Wählen Sie benachbarte Aktionen aus, oder wählen Sie dort erneut „Set Up Agent Screens“, um eine gefilterte Auswahl zu exportieren.
 
 “{}” repeats. Delete only this one, or every one of them?
 „{}“ wiederholt sich. Nur diesen löschen oder alle?
+
+“{}” updates itself again.
+„{}“ aktualisiert sich wieder selbst.
 
 “{}” wants to pair with this computer.
 „{}“ möchte sich mit diesem Computer koppeln.

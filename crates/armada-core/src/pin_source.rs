@@ -30,7 +30,8 @@ use std::time::Duration;
 
 use olo_armada_proto::pin_source::{
     PinSource, PinSourceState, SOURCE_ALWAYS_EVERY_LEAST_SECS, SOURCE_COMMAND_MOST_BYTES, SOURCE_DEADLINE_LEAST_SECS, SOURCE_DEADLINE_MOST_SECS, SOURCE_EVERY_LEAST_SECS,
-    SOURCE_EVERY_MOST_SECS, SOURCE_LINE_MOST, SOURCE_RESTING_EVERY_SECS, SOURCE_RESTS_AFTER_SECS, SOURCE_WORDS_MOST, SOURCES_A_PROJECT, SOURCES_ALWAYS_A_PROJECT, SourceAsk,
+    SOURCE_EVERY_MOST_SECS, SOURCE_GRACE_SECS, SOURCE_LINE_MOST, SOURCE_RESTING_EVERY_SECS, SOURCE_RESTS_AFTER_SECS, SOURCE_WORDS_MOST, SOURCES_A_PROJECT, SOURCES_ALWAYS_A_PROJECT,
+    SourceAsk, source_run_held_secs,
 };
 use olo_armada_proto::presence::{Place, PlaceTab};
 use olo_armada_proto::{CallerContext, EventKind, PIN_MAX_BYTES, PinInfo, ResponseData, now_ms};
@@ -42,8 +43,9 @@ use super::activity::Actor;
 type Key = (String, String);
 
 /// How long a run ended at its deadline (or let go) is given to end on `SIGTERM` before all
-/// of it is killed, and how long that is waited for after.
-const GRACE: Duration = Duration::from_secs(2);
+/// of it is killed, and how long that is waited for after: the protocol's, which its
+/// clients wait on too.
+const GRACE: Duration = Duration::from_secs(SOURCE_GRACE_SECS);
 
 /// The pins' sources the daemon knows, who has what in front of them, and the runs under way.
 #[derive(Default)]
@@ -97,6 +99,9 @@ struct Known {
     ended: u64,
     /// How it has gone.
     state: PinSourceState,
+    /// How often it ran as last seen with its project's pins in front of someone: a change
+    /// of it (it rests, or stops) is pushed to them ([`runs_when_due`]). None: not in front.
+    shown_every: Option<u32>,
 }
 
 /// How a run went.
@@ -165,15 +170,6 @@ fn last_line(text: &[u8]) -> Option<String> {
     Some(kept)
 }
 
-/// A command as words a person reads: each word, quoted where it would not read as one.
-fn said(command: &[String]) -> String {
-    command
-        .iter()
-        .map(|w| if !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_./=:,@%+".contains(c)) { w.clone() } else { format!("'{}'", w.replace('\'', "'\\''")) })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 /// The run of process group `pgid` (its leader `pidfd`, not yet reaped), ended by the thread
 /// that waits for it: `SIGTERM` to the group, and all of it killed (what left the group too)
 /// where its leader hasn't ended within [`GRACE`].
@@ -226,7 +222,18 @@ impl ArmadaEngine {
                 let set = st.sets;
                 st.known.insert(
                     (pin.tree_id.clone(), pin.name.clone()),
-                    Known { owner: source.set_by.clone(), source, set, started_ms: None, ended_ms: 0, changed_ms: now, running: None, ended: 0, state: pin.source_state.clone().unwrap_or_default() },
+                    Known {
+                        owner: source.set_by.clone(),
+                        source,
+                        set,
+                        started_ms: None,
+                        ended_ms: 0,
+                        changed_ms: now,
+                        running: None,
+                        ended: 0,
+                        state: pin.source_state.clone().unwrap_or_default(),
+                        shown_every: None,
+                    },
                 );
             }
         }
@@ -491,7 +498,7 @@ impl ArmadaEngine {
             self.pin_changed(tree, name, &title, owner);
             let words = format!(
                 "Your pin “{title}” ({name}): its source failed: {why}. The pin keeps its data, and says to people that its source failed until a run goes well. Its command: {} (in {}). Mend it, or take it off: oa pin source {tree} {name} --off",
-                said(&source.command),
+                source.command_said(),
                 source.cwd
             );
             self.tell_in_own_words(tree, &source.set_by, &words, olo_armada_proto::InboxKind::PinSourceFailed);
@@ -569,7 +576,18 @@ impl ArmadaEngine {
                     let set = st.sets;
                     let was = st.known.insert(
                         key.clone(),
-                        Known { owner: source.set_by.clone(), source: source.clone(), set, started_ms: None, ended_ms: 0, changed_ms: now, running: None, ended: 0, state: PinSourceState::default() },
+                        Known {
+                            owner: source.set_by.clone(),
+                            source: source.clone(),
+                            set,
+                            started_ms: None,
+                            ended_ms: 0,
+                            changed_ms: now,
+                            running: None,
+                            ended: 0,
+                            state: PinSourceState::default(),
+                            shown_every: None,
+                        },
                     );
                     // (One set again while it ran: that run let go, what it prints thrown away.)
                     if let Some(Some(Some(pgid))) = was.map(|k| k.running) {
@@ -577,7 +595,7 @@ impl ArmadaEngine {
                     }
                     (pin.title, source)
                 };
-                let summary = format!("{} set the source of the pin “{title}”: {} in {}, every {} s{}", agent_said(&actor), said(&source.command), source.cwd, source.every_secs, if source.always { ", always" } else { "" });
+                let summary = format!("{} set the source of the pin “{title}”: {} in {}, every {} s{}", agent_said(&actor), source.command_said(), source.cwd, source.every_secs, if source.always { ", always" } else { "" });
                 let payload = serde_json::json!({ "name": name, "title": title, "command": source.command, "cwd": source.cwd, "every_secs": source.every_secs, "merge": source.merge, "always": source.always });
                 let _ = self.emit(&tree_id, actor.agent_id.as_deref(), actor.handle.as_deref(), EventKind::PinSourceSet, summary, payload, None);
                 let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
@@ -739,7 +757,8 @@ impl ArmadaEngine {
             me.start_run(key.clone(), set, owner, source);
             st = self.sources_lock();
         }
-        let by = std::time::Instant::now() + Duration::from_secs(u64::from(deadline_secs(every))) + GRACE * 3;
+        // (The protocol's bound, which every client waits past: `Request::held_before_answer`.)
+        let by = std::time::Instant::now() + Duration::from_secs(source_run_held_secs(deadline_secs(every)));
         loop {
             match st.known.get(key) {
                 Some(k) if k.set == set && k.ended < target => {}
@@ -983,10 +1002,19 @@ fn runs_when_due(weak: &Weak<ArmadaEngine>, sources: &Arc<Sources>) {
         let looked = st.woke;
         let mut due = Vec::new();
         let mut next: Option<i64> = None;
+        // (The projects in front of someone whose pins run at another period now: pushed to
+        // them, after the lock is let go. Never a push a run.)
+        let mut pushes = std::collections::BTreeSet::new();
         {
             let State { known, in_front, moved_ms, held, .. } = &mut *st;
             for (key, k) in known.iter_mut() {
-                let Some((every, _)) = every_now(k, key, in_front, moved_ms, held, now) else { continue };
+                let every = every_now(k, key, in_front, moved_ms, held, now).map(|(every, _)| every);
+                let shown = every.filter(|_| in_front.contains(&key.0));
+                if shown.is_some() && k.shown_every.is_some_and(|was| Some(was) != shown) {
+                    pushes.insert(key.0.clone());
+                }
+                k.shown_every = shown;
+                let Some(every) = every else { continue };
                 if k.running.is_some() {
                     continue;
                 }
@@ -1003,17 +1031,21 @@ fn runs_when_due(weak: &Weak<ArmadaEngine>, sources: &Arc<Sources>) {
             }
         }
         let running = st.known.values().any(|k| k.running.is_some());
-        if next.is_none() && !running {
+        let ends = next.is_none() && !running;
+        if ends {
             st.timer = false;
-            drop(st);
-            for (key, set, owner, source) in due {
-                eng.start_run(key, set, owner, source);
-            }
-            return;
         }
         drop(st);
         for (key, set, owner, source) in due {
             eng.start_run(key, set, owner, source);
+        }
+        for tree in pushes {
+            if let Ok(pins) = eng.db.list_pins(&tree) {
+                eng.pins_pushed(&tree, &pins);
+            }
+        }
+        if ends {
+            return;
         }
         let left = next.map_or(Duration::from_secs(60), |at| Duration::from_millis(u64::try_from(at - eng.clock_ms()).unwrap_or(0)));
         drop(eng);
@@ -1409,9 +1441,11 @@ print(json.dumps({"job": ask(sys.argv[2]), "slot": ask(sys.argv[3]), "hold": ask
 
     /// A source whose output hasn't changed for ten minutes, while nobody's place in the
     /// project has, rests: it runs once a minute, `oa pin source` saying so and why, until
-    /// someone moves (here: comes).
+    /// someone moves (here: comes). Each change of its period is pushed to whoever has the
+    /// pins in front of them, with its state as it is now; a run at rest that changes
+    /// nothing pushes nothing.
     #[test]
-    fn a_source_unchanged_and_unwatched_for_ten_minutes_rests() {
+    fn a_source_unchanged_and_unwatched_for_ten_minutes_rests_and_its_period_is_pushed() {
         let (eng, dir) = test_engine();
         site(&eng, &dir.join("work"));
         eng.hold_clock();
@@ -1422,12 +1456,21 @@ print(json.dumps({"job": ask(sys.argv[2]), "slot": ask(sys.argv[3]), "hold": ask
         sams.says(at("site", PlaceTab::Pins, None));
         until("its first run", || Some(kept(&eng, "ci")).filter(|p| p.data["same"] == 1));
         assert_eq!(listed(&eng, "ci").source_state.and_then(|s| s.every_now_secs), None);
+        let every_now = |pins: &[PinInfo]| pins.iter().find(|p| p.name == "ci").and_then(|p| p.source_state.clone()).map(|s| s.every_now_secs);
         eng.turn_clock(600_000);
         let state = until("its rest said", || listed(&eng, "ci").source_state.filter(|s| s.every_now_secs == Some(60)));
         assert!(state.why_now.as_deref().is_some_and(|w| w.contains("hasn't changed for 10 minutes")), "{:?}", state.why_now);
+        sams.pins_until("its rest pushed to sam", |pins| every_now(pins) == Some(Some(60)));
+
+        let ran = listed(&eng, "ci").source_state.and_then(|s| s.last_run_at).unwrap_or_default();
+        eng.turn_clock(60_000);
+        until("a run at rest", || listed(&eng, "ci").source_state.and_then(|s| s.last_run_at).filter(|&at| at > ran));
+        assert_eq!(sams.pins_within(Duration::from_millis(1500)).map(|pins| every_now(&pins)), None, "a run at rest that changed nothing was pushed");
+
         let mut jos = Present::open(&eng, &user("jo"), None, None);
         jos.says(at("site", PlaceTab::Pins, None));
         until("its rest ended by someone come", || listed(&eng, "ci").source_state.filter(|s| s.every_now_secs.is_none()));
+        sams.pins_until("its rest's end pushed to sam", |pins| every_now(pins) == Some(None));
         jos.close();
         sams.close();
     }

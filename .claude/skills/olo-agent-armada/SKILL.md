@@ -490,6 +490,10 @@ oa pin source <TREE_ID> ci --pause | --resume | --off
 - A failed run (exit not 0, not JSON, too much, past its deadline) leaves the data as it was;
   the pin says its source is failing, and you are told once, with the command and how to take
   it off, until a run goes well again.
+- The person sees it in the pin's foot ("b-1 · updates every 30 s · changed 3 min ago"; paused,
+  and by whom; or "its updates are failing" and the reason) and works it from the pin's menu:
+  Update Now, Pause Updates or Resume Updates, Stop Updating…. Your picture of the pin
+  (`oa pin look`) has the same foot, the person named.
 - It ends with its pin (`oa pin rm`) and with you (`oa prune`, whose list says so); stopped,
   not removed, your sources go on, as your jobs do (the person pauses one at the pin's menu or
   with `oa pin source … --pause`). The command you set is shown to the person in Activity and

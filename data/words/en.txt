@@ -3393,6 +3393,7 @@ Pause
 Pause Backups
 Pause Project
 Pause Recording
+Pause Updates
 Paused
 Paused: {}
 People
@@ -3810,6 +3811,7 @@ Resume
 Resume Backups
 Resume Recording
 Resume This One
+Resume Updates
 Resumes at its next start
 Resuming the backup
 Return
@@ -3866,6 +3868,7 @@ Running systemctl as {}
 Running, started again once
 Running, started again {n} times
 Runs again:
+Runs as {}: {}
 Runs on
 Runs set-up again for this host: its daemon is updated in place and its agents keep running.
 Russian
@@ -4321,6 +4324,8 @@ Stop Scanning
 Stop Screen
 Stop Screen…
 Stop Sharing
+Stop Updating
+Stop Updating…
 Stop Upload
 Stop charging at {}% (and start again below {}%)
 Stop saving: what was saved is kept, the file being saved isn’t.
@@ -4328,6 +4333,7 @@ Stop syncing with {}? Its items are removed from this computer, along with chang
 Stop syncing with {}? Their items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Stop the upload: what came of it is taken away on the host.
 Stop {} to choose its conversation.
+Stop “{}” updating itself?
 Stopped
 Stopped after ending too often
 Stopped before step {} of {}
@@ -4650,6 +4656,7 @@ The phone service wouldn’t say.
 The phone went.
 The phone’s messages stopped ({}).
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
+The pin stays as it is, and {} can set a command again.
 The place search answered {}.
 The place search’s answer can’t be read: {}
 The place’s time zone can’t be looked up: {}
@@ -5057,6 +5064,7 @@ Up to date
 Upcoming
 Update
 Update Interval
+Update Now
 Update Olo on the host to place pins.
 Update Olo on {}
 Update Olo on {} to change these here.
@@ -5529,6 +5537,7 @@ can’t be offered to SSH: {}
 can’t be read
 can’t be read: {}
 ceiling {}%
+changed {}
 charging, full in {}
 compile going on
 compiles going on
@@ -5604,6 +5613,7 @@ its ports: {}
 its record isn’t there
 its session has ended.
 its shells have all ended
+its updates are failing
 just now
 kache is stopped
 kache is stopped: builds go on uncached
@@ -5822,6 +5832,15 @@ up to {} dpi
 up to {} today
 update the host first
 update {n} packages
+updates every hour
+updates every minute
+updates every minute for now
+updates every {} h
+updates every {} min
+updates every {} s
+updates paused by you
+updates paused by {}
+updating now…
 use . for decimals
 used the next time you connect
 validating
@@ -6009,6 +6028,7 @@ your own picture
 {} couldn’t take the accounts ({}). They’re still marked as given: sync them again.
 {} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
 {} d
+{} d ago
 {} days ago
 {} didn't answer ({})
 {} didn't answer a request: {}
@@ -6321,6 +6341,7 @@ your own picture
 {}–{}% performance range
 {}’s Token Pool is from an older Olo. Update it to see and manage it here.
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
+{}’s command is taken off:
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 {}’s data centre
 {}’s package manager checked Rex’s repository when this window opened.
@@ -6365,6 +6386,7 @@ your own picture
 “{}” couldn't be written. {}
 “{}” couldn't be written: {}
 “{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
+“{}” couldn’t update: {}
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 “{}” goes to {} as its own command, as typed.
 “{}” has no sessions.
@@ -6389,6 +6411,7 @@ your own picture
 “{}” is there now.
 “{}” is there now. Replace it with the version modified {}, or keep both (the restored one named with its time)?
 “{}” is under a passphrase.
+“{}” is up to date.
 “{}” is {}: more than this computer has room for ({} free).
 “{}” isn't a domain.
 “{}” isn't a number
@@ -6412,8 +6435,11 @@ your own picture
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 “{}” isn’t taking this computer’s connection. On the phone, open its Bluetooth settings and tap this computer’s name there; if it isn’t listed, pair the two again.
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
+“{}” no longer updates itself, until its updates are resumed.
+“{}” no longer updates itself.
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
 “{}” repeats. Delete only this one, or every one of them?
+“{}” updates itself again.
 “{}” wants to pair with this computer.
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.
 “{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}

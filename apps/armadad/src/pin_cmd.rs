@@ -195,7 +195,7 @@ pub fn print(pins: &[PinInfo]) {
         match (&pin.source, pin.source_state.as_ref().and_then(|s| s.taken_off.as_deref())) {
             (Some(source), _) => {
                 let paused = source.paused_by.as_deref().map(|by| format!(", paused by {by}")).unwrap_or_default();
-                println!("    updates itself every {} s{paused}: {}", source.every_secs, command_said(&source.command));
+                println!("    updates itself every {} s{paused}: {}", source.every_secs, source.command_said());
             }
             (None, Some(why)) => println!("    {why}"),
             (None, None) => {}
@@ -400,11 +400,6 @@ fn source_at(sock: &Path, (tree_id, name, ask): (String, String, Option<SourceAs
     }
 }
 
-/// A command as words a person reads: each word, quoted where it would not read as one.
-fn command_said(command: &[String]) -> String {
-    command.iter().map(|w| if !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_./=:,@%+".contains(c)) { w.clone() } else { format!("'{}'", w.replace('\'', "'\\''")) }).collect::<Vec<_>>().join(" ")
-}
-
 /// A pin's source in lines a person reads: the command that runs as its owner, in full,
 /// where, how often and how often now, and how its runs have gone.
 pub fn source_said(pin: &PinInfo) -> String {
@@ -413,7 +408,7 @@ pub fn source_said(pin: &PinInfo) -> String {
         out.push_str(&format!("  no source: its owner sets one (oa pin source {} {} --every SECONDS -- COMMAND…)\n", pin.tree_id, pin.name));
         return out;
     };
-    out.push_str(&format!("  runs as {}: {}\n", source.set_by, command_said(&source.command)));
+    out.push_str(&format!("  runs as {}: {}\n", source.set_by, source.command_said()));
     out.push_str(&format!("  in {}\n", source.cwd));
     let when = if source.always { "whether or not anyone has the project's pins in front of them" } else { "while someone has the project's pins in front of them" };
     let what = if source.merge { "the keys it prints set in its data" } else { "what it prints its data" };

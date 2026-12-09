@@ -354,7 +354,7 @@ mod tests {
     /// projects `trees`; and the ids it says were made.
     fn dialog_on(sock: &std::path::Path, projects: bool, trees: Vec<TreeSummary>) -> (olo_kit::WindowHandle<ProjectDialog>, mpsc::Receiver<String>) {
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock.to_owned(), user, next_id: Default::default() });
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock.to_owned(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         let (made, made_rx) = mpsc::channel();
         let made = std::sync::Mutex::new(made);
         let on_done: OnProject = Arc::new(move |tree_id, _| {

@@ -10221,6 +10221,9 @@ Pause Project
 Pause Recording
 रिकॉर्डिंग थामें
 
+Pause Updates
+अपडेट थामें
+
 Paused
 रुका हुआ
 
@@ -11475,6 +11478,9 @@ Resume Recording
 Resume This One
 यही फिर शुरू करें
 
+Resume Updates
+अपडेट जारी रखें
+
 Resumes at its next start
 अगली शुरुआत पर फिर शुरू होगी
 
@@ -11643,6 +11649,9 @@ other: चल रहा है, {n} बार फिर शुरू हुआ
 
 Runs again:
 फिर से चलेगा:
+
+Runs as {}: {}
+{} के रूप में चलता है: {}
 
 Runs on
 इस पर चलता है
@@ -13014,6 +13023,12 @@ Stop Screen…
 Stop Sharing
 साझा करना बंद करें
 
+Stop Updating
+अपडेट करना रोकें
+
+Stop Updating…
+अपडेट करना रोकें…
+
 Stop Upload
 अपलोड रोकें
 
@@ -13034,6 +13049,9 @@ Stop the upload: what came of it is taken away on the host.
 
 Stop {} to choose its conversation.
 इसकी बातचीत चुनने के लिए {} को रोकें।
+
+Stop “{}” updating itself?
+“{}” का खुद अपडेट होना रोकें?
 
 Stopped
 रुका हुआ
@@ -14000,6 +14018,9 @@ The phone’s messages stopped ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 {} चुनने पर दिखने वाली डेस्कटॉप तस्वीर। बाद में “पृष्ठभूमियाँ” में हर कार्यक्षेत्र की तस्वीर बदल सकते हैं।
+
+The pin stays as it is, and {} can set a command again.
+पिन जैसा है वैसा रहता है, और {} फिर से कमांड सेट कर सकता है।
 
 The place search answered {}.
 स्थान की खोज का जवाब: {}।
@@ -15221,6 +15242,9 @@ Update
 
 Update Interval
 अपडेट का अंतराल
+
+Update Now
+अभी अपडेट करें
 
 Update Olo on the host to place pins.
 पिन रखने के लिए होस्ट पर Olo अपडेट करें।
@@ -16643,6 +16667,9 @@ can’t be read: {}
 ceiling {}%
 ऊपरी सीमा {}%
 
+changed {}
+{} बदला
+
 charging, full in {}
 चार्ज हो रहा है, {} में पूरा होगा
 
@@ -16872,6 +16899,9 @@ its session has ended.
 
 its shells have all ended
 इसके सभी शेल बंद हो गए हैं
+
+its updates are failing
+इसके अपडेट विफल हो रहे हैं
 
 just now
 बस अभी
@@ -17539,6 +17569,33 @@ update {n} packages
 one: {n} पैकेज अपडेट करें
 other: {n} पैकेज अपडेट करें
 
+updates every hour
+हर घंटे अपडेट होता है
+
+updates every minute
+हर मिनट अपडेट होता है
+
+updates every minute for now
+अभी के लिए हर मिनट अपडेट होता है
+
+updates every {} h
+हर {} घंटे अपडेट होता है
+
+updates every {} min
+हर {} मिनट अपडेट होता है
+
+updates every {} s
+हर {} सेकंड अपडेट होता है
+
+updates paused by you
+आपने अपडेट थामे
+
+updates paused by {}
+{} ने अपडेट थामे
+
+updating now…
+अभी अपडेट हो रहा है…
+
 use . for decimals
 दशमलव के लिए . इस्तेमाल करें
 
@@ -18184,6 +18241,9 @@ other: {n} पहले से वहाँ थे।
 
 {} d
 {} दिन
+
+{} d ago
+{} दिन पहले
 
 {} days ago
 {} दिन पहले
@@ -19121,6 +19181,9 @@ Tailscale पर, {}
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {} का Token Pool पुराने Olo का है। उसे यहाँ देखने और प्रबंधित करने के लिए अपडेट करें: उसके खाते बने रहते हैं, और जिसका जवाब चल रहा है वह नहीं कटता।
 
+{}’s command is taken off:
+{} का कमांड हटाया जाता है:
+
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 होस्ट पर Olo Agent Armada का यह संस्करण आने के बाद {} की बातचीत यहाँ चुनी जाती है।
 
@@ -19255,6 +19318,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 “{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
 “{}” को उसकी जगह नहीं रखा जा सका: {} इसकी कॉपी “{}” में है और हटाई नहीं जा सकी: {}
 
+“{}” couldn’t update: {}
+“{}” अपडेट नहीं हो सका: {}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 “{}” में पैकेज का पता नहीं दिया है (baseurl, metalink या mirrorlist नहीं है)।
 
@@ -19327,6 +19393,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 “{}” is under a passphrase.
 “{}” पासफ़्रेज़ से सुरक्षित है।
 
+“{}” is up to date.
+“{}” अद्यतन है।
+
 “{}” is {}: more than this computer has room for ({} free).
 “{}” {} की है: इस कंप्यूटर पर इतनी जगह नहीं है ({} खाली)।
 
@@ -19396,11 +19465,20 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 “{}” शायद बंद हो गया: Olo Rex Client इसे पुष्ट नहीं कर सका।
 
+“{}” no longer updates itself, until its updates are resumed.
+“{}” अब खुद अपडेट नहीं होता, जब तक इसके अपडेट फिर से शुरू न हों।
+
+“{}” no longer updates itself.
+“{}” अब खुद अपडेट नहीं होता।
+
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
 “{}” केवल क्रियाओं की एक लगातार श्रेणी निर्यात करता है। पास-पास की क्रियाएँ चुनें, या फ़िल्टर किया गया हिस्सा निर्यात करने के लिए वहाँ फिर से “Set Up Agent Screens” चुनें।
 
 “{}” repeats. Delete only this one, or every one of them?
 “{}” दोहराया जाता है। सिर्फ़ इस बार का कार्यक्रम मिटाएँ या सभी?
+
+“{}” updates itself again.
+“{}” फिर से खुद अपडेट होता है।
 
 “{}” wants to pair with this computer.
 “{}” इस कंप्यूटर से पेयर होना चाहता है।

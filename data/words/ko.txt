@@ -10186,6 +10186,9 @@ Pause Project
 Pause Recording
 녹화 일시 정지
 
+Pause Updates
+업데이트 일시 정지
+
 Paused
 일시 정지
 
@@ -11437,6 +11440,9 @@ Resume Recording
 Resume This One
 이 대화 이어가기
 
+Resume Updates
+업데이트 재개
+
 Resumes at its next start
 다음 시작 시 이어감
 
@@ -11604,6 +11610,9 @@ other: 실행 중, {n}회 다시 시작됨
 
 Runs again:
 다시 실행:
+
+Runs as {}: {}
+{}(으)로 실행: {}
 
 Runs on
 실행 장치
@@ -12970,6 +12979,12 @@ Stop Screen…
 Stop Sharing
 공유 중지
 
+Stop Updating
+업데이트 중지
+
+Stop Updating…
+업데이트 중지…
+
 Stop Upload
 업로드 중지
 
@@ -12990,6 +13005,9 @@ Stop the upload: what came of it is taken away on the host.
 
 Stop {} to choose its conversation.
 대화를 선택하려면 {}을(를) 중지하세요.
+
+Stop “{}” updating itself?
+“{}”의 자동 업데이트를 중지할까요?
 
 Stopped
 중지됨
@@ -13956,6 +13974,9 @@ The phone’s messages stopped ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 {} 선택 시 데스크톱에 표시할 그림입니다. 이후 ‘배경’에서 작업 공간별로 바꿀 수 있습니다.
+
+The pin stays as it is, and {} can set a command again.
+핀은 그대로 남고, {}은(는) 다시 명령을 설정할 수 있습니다.
 
 The place search answered {}.
 장소 검색 응답: {}.
@@ -15177,6 +15198,9 @@ Update
 
 Update Interval
 갱신 간격
+
+Update Now
+지금 업데이트
 
 Update Olo on the host to place pins.
 핀을 배치하려면 호스트의 Olo를 업데이트하세요.
@@ -16594,6 +16618,9 @@ can’t be read: {}
 ceiling {}%
 상한 {}%
 
+changed {}
+{} 변경
+
 charging, full in {}
 충전 중, {} 후 완충
 
@@ -16818,6 +16845,9 @@ its session has ended.
 
 its shells have all ended
 모든 셸이 종료됨
+
+its updates are failing
+업데이트가 실패하고 있음
 
 just now
 지금
@@ -17473,6 +17503,33 @@ update the host first
 update {n} packages
 other: 패키지 {n}개 업데이트
 
+updates every hour
+1시간마다 업데이트
+
+updates every minute
+1분마다 업데이트
+
+updates every minute for now
+당분간 1분마다 업데이트
+
+updates every {} h
+{}시간마다 업데이트
+
+updates every {} min
+{}분마다 업데이트
+
+updates every {} s
+{}초마다 업데이트
+
+updates paused by you
+내가 업데이트 일시 정지함
+
+updates paused by {}
+{}이(가) 업데이트 일시 정지함
+
+updating now…
+지금 업데이트 중…
+
 use . for decimals
 소수점은 . 사용
 
@@ -18033,6 +18090,9 @@ other: {n}개는 이미 있었습니다.
 
 {} d
 {}일
+
+{} d ago
+{}일 전
 
 {} days ago
 {}일 전
@@ -18970,6 +19030,9 @@ RAM의 {}%
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {}의 Token Pool은 이전 Olo의 것입니다. 여기서 보고 관리하려면 업데이트하세요. 계정은 그대로 남고, 응답 중인 것은 끊기지 않습니다.
 
+{}’s command is taken off:
+{}의 명령이 제거됩니다:
+
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 호스트에 이 버전의 Olo Agent Armada가 있으면 {}의 대화를 여기서 선택합니다.
 
@@ -19102,6 +19165,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 “{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
 ‘{}’을(를) 제자리에 둘 수 없습니다: {} 복사본이 ‘{}’에 있으며 제거할 수 없습니다: {}
 
+“{}” couldn’t update: {}
+“{}”을(를) 업데이트할 수 없음: {}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 ‘{}’에 패키지 위치가 없습니다(baseurl, metalink, mirrorlist 없음).
 
@@ -19174,6 +19240,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 “{}” is under a passphrase.
 ‘{}’은(는) 암호문으로 보호되어 있습니다.
 
+“{}” is up to date.
+“{}”은(는) 최신 상태입니다.
+
 “{}” is {}: more than this computer has room for ({} free).
 “{}”의 크기는 {}로, 이 컴퓨터의 여유 공간보다 큽니다(여유 공간 {}).
 
@@ -19243,11 +19312,20 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 ‘{}’이(가) 닫혔을 수 있습니다: Olo Rex Client가 확인하지 못했습니다.
 
+“{}” no longer updates itself, until its updates are resumed.
+“{}”은(는) 이제 스스로 업데이트하지 않습니다. 업데이트를 재개할 때까지입니다.
+
+“{}” no longer updates itself.
+“{}”은(는) 이제 스스로 업데이트하지 않습니다.
+
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
 “{}”은(는) 연속된 범위의 작업만 내보냅니다. 인접한 작업을 선택하거나, 필터링된 일부를 내보내려면 그곳에서 “Set Up Agent Screens”를 다시 선택하세요.
 
 “{}” repeats. Delete only this one, or every one of them?
 ‘{}’ 일정이 반복됩니다. 이번 일정만 삭제할까요, 모두 삭제할까요?
+
+“{}” updates itself again.
+“{}”이(가) 다시 스스로 업데이트합니다.
 
 “{}” wants to pair with this computer.
 ‘{}’에서 이 컴퓨터와 페어링을 요청합니다.

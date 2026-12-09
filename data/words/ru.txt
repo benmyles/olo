@@ -10291,6 +10291,9 @@ Pause Project
 Pause Recording
 Приостановить запись
 
+Pause Updates
+Приостановить обновления
+
 Paused
 Приостановлено
 
@@ -11551,6 +11554,9 @@ Resume Recording
 Resume This One
 Продолжить эту
 
+Resume Updates
+Возобновить обновления
+
 Resumes at its next start
 Продолжится при следующем запуске
 
@@ -11721,6 +11727,9 @@ other: Работает (перезапусков: {n})
 
 Runs again:
 Запустится снова:
+
+Runs as {}: {}
+Выполняется от имени {}: {}
 
 Runs on
 Выполняется на
@@ -13102,6 +13111,12 @@ Stop Screen…
 Stop Sharing
 Прекратить общий доступ
 
+Stop Updating
+Прекратить обновление
+
+Stop Updating…
+Прекратить обновление…
+
 Stop Upload
 Остановить отправку
 
@@ -13122,6 +13137,9 @@ Stop the upload: what came of it is taken away on the host.
 
 Stop {} to choose its conversation.
 Остановите {}, чтобы выбрать его беседу.
+
+Stop “{}” updating itself?
+Прекратить автообновление «{}»?
 
 Stopped
 Остановлено
@@ -14088,6 +14106,9 @@ The phone’s messages stopped ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 Изображение рабочего стола для оформления «{}». После выбора в разделе «Фон рабочего стола» можно задать фон отдельно для каждого рабочего пространства.
+
+The pin stays as it is, and {} can set a command again.
+Пин остаётся как есть, и {} может снова задать команду.
 
 The place search answered {}.
 Ответ службы поиска мест: {}.
@@ -15309,6 +15330,9 @@ Update
 
 Update Interval
 Интервал обновления
+
+Update Now
+Обновить сейчас
 
 Update Olo on the host to place pins.
 Обновите Olo на узле, чтобы размещать пины.
@@ -16741,6 +16765,9 @@ can’t be read: {}
 ceiling {}%
 верхний предел {}%
 
+changed {}
+изменён {}
+
 charging, full in {}
 заряжается, до полной зарядки {}
 
@@ -16980,6 +17007,9 @@ its session has ended.
 
 its shells have all ended
 все оболочки завершены
+
+its updates are failing
+обновления не удаются
 
 just now
 только что
@@ -17670,6 +17700,33 @@ one: обновить {n} пакет
 few: обновить {n} пакета
 many: обновить {n} пакетов
 other: обновить {n} пакета
+
+updates every hour
+обновляется раз в час
+
+updates every minute
+обновляется раз в минуту
+
+updates every minute for now
+пока обновляется раз в минуту
+
+updates every {} h
+обновляется раз в {} ч
+
+updates every {} min
+обновляется раз в {} мин
+
+updates every {} s
+обновляется раз в {} с
+
+updates paused by you
+обновления приостановлены вами
+
+updates paused by {}
+обновления приостановлены: {}
+
+updating now…
+обновляется…
 
 use . for decimals
 десятичный разделитель — точка
@@ -18486,6 +18543,9 @@ other: {n} уже были там.
 
 {} d
 {} дн.
+
+{} d ago
+{} дн. назад
 
 {} days ago
 {} дн. назад
@@ -19423,6 +19483,9 @@ Token Pool на {} — от более старого Olo. Обновите ег
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 Token Pool на {} — от более старого Olo. Обновите его, чтобы видеть его и управлять им здесь: его учётные записи остаются, и ничего из того, на что он отвечает, не обрывается.
 
+{}’s command is taken off:
+Команда {} снимается:
+
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 Беседа {} выбирается здесь, когда на хосте будет эта версия Olo Agent Armada.
 
@@ -19561,6 +19624,9 @@ other: В этом окне работают «{}» и ещё {n} програм
 “{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
 Не удалось поместить «{}» на место: {} Копия находится в «{}», удалить её не удалось: {}
 
+“{}” couldn’t update: {}
+«{}» не удалось обновить: {}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 Для «{}» не указан источник пакетов (нет baseurl, metalink или mirrorlist).
 
@@ -19633,6 +19699,9 @@ other: В этом окне работают «{}» и ещё {n} програм
 “{}” is under a passphrase.
 «{}» защищён парольной фразой.
 
+“{}” is up to date.
+«{}» в актуальном состоянии.
+
 “{}” is {}: more than this computer has room for ({} free).
 «{}» занимает {}: больше, чем есть места на этом компьютере (свободно {}).
 
@@ -19702,11 +19771,20 @@ StyledEdit не может прочитать изображение «{}».
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 «{}», возможно, закрыто: Olo Rex Client не смог это подтвердить.
 
+“{}” no longer updates itself, until its updates are resumed.
+«{}» больше не обновляется сам, пока обновления не возобновят.
+
+“{}” no longer updates itself.
+«{}» больше не обновляется сам.
+
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
 «{}» экспортирует только непрерывный диапазон действий. Выберите соседние действия или, чтобы экспортировать отфильтрованную часть, снова выберите для него «Set Up Agent Screens».
 
 “{}” repeats. Delete only this one, or every one of them?
 «{}» повторяется. Удалить только это событие или все повторы?
+
+“{}” updates itself again.
+«{}» снова обновляется сам.
 
 “{}” wants to pair with this computer.
 «{}» запрашивает сопряжение с этим компьютером.

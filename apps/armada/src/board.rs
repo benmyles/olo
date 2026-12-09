@@ -835,13 +835,13 @@ fn paint_section(cell: &mut Cell, g: &mut Painter, section: BoardSection, row_bg
 pub(crate) fn said_when(at_ms: i64) -> String {
     let ago = (olo_armada_proto::now_ms() - at_ms).max(0) / 1000;
     if ago < 60 {
-        "just now".into()
+        olo_kit::words::tr("just now").to_owned()
     } else if ago < 3600 {
-        format!("{} min ago", ago / 60)
+        olo_kit::tr!("{} min ago", ago / 60)
     } else if ago < 86_400 {
-        format!("{} h ago", ago / 3600)
+        olo_kit::tr!("{} h ago", ago / 3600)
     } else {
-        format!("{} d ago", ago / 86_400)
+        olo_kit::tr!("{} d ago", ago / 86_400)
     }
 }
 

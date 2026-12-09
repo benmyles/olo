@@ -162,10 +162,11 @@ impl PinChanges {
                 for (key, p) in due {
                     written.push((engine.write_pin_changed(&key.0, &key.1, &p), key));
                 }
-                // (The newest: read as it is pushed.)
+                // (The newest: read as it is pushed, each source's state as it is now laid
+                // over them.)
                 for tree in pushes {
                     if let Ok(pins) = engine.db.list_pins(&tree) {
-                        engine.broadcast(ServerPush::PinsUpdated { tree_id: tree, pins });
+                        engine.broadcast(ServerPush::PinsUpdated { tree_id: tree, pins: engine.sources_as_they_are(pins) });
                     }
                 }
             }
@@ -353,7 +354,9 @@ impl ArmadaEngine {
             _ => {
                 pending.pushed.insert(tree.to_owned(), Pushed { at: now, held: false });
                 drop(pending);
-                self.broadcast(ServerPush::PinsUpdated { tree_id: tree.to_owned(), pins: pins.to_vec() });
+                // (Each source's state as it is now laid over them, as `PinList` lays it: its
+                // lock taken with nothing held. Nothing pushes holding it.)
+                self.broadcast(ServerPush::PinsUpdated { tree_id: tree.to_owned(), pins: self.sources_as_they_are(pins.to_vec()) });
             }
         }
     }

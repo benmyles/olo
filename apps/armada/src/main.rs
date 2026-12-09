@@ -6569,7 +6569,7 @@ mod tree_rows {
             }
         });
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
         let said = "1 agent is cut off from the daemon: its sockets were removed and couldn’t be made again. Start it again.";
@@ -6614,7 +6614,7 @@ mod tree_rows {
             let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, height), move |cx| ArmadaApp::with_config(None, config, cx));
             // (A connection the app has: never called here.)
             let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-            let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() });
+            let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
             ask(&window, move |app, cx| {
                 app.connect_generation += 1;
                 app.connecting = false;
@@ -6663,7 +6663,7 @@ mod tree_rows {
         };
         let connect = move |app: &mut ArmadaApp, cx: &mut Cx<ArmadaApp>, id: &str| {
             let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-            let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() });
+            let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
             let host = serde_json::from_value(serde_json::json!({ "id": id, "label": id, "address": "local" })).unwrap();
             let snapshot = FullSnapshot { providers: vec![codex(id)], ..Default::default() };
             let payload =
@@ -6724,7 +6724,7 @@ mod tree_rows {
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", width, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
         // (A connection the app has: never called here, its answers are the test's.)
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() });
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         let from = Arc::downgrade(&conn);
         let shows = |window: &WindowHandle<ArmadaApp>, words: &str| {
             ask(window, |_, _| ());
@@ -6760,7 +6760,7 @@ mod tree_rows {
         let dir = crate::test_dir::TestDir::new("status-test");
         let silent = std::os::unix::net::UnixListener::bind(dir.join("d.sock")).unwrap();
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        let quiet_host = Arc::new(ArmadaConn::LocalUnix { sock_path: dir.join("d.sock"), user, next_id: Default::default() });
+        let quiet_host = Arc::new(ArmadaConn::LocalUnix { sock_path: dir.join("d.sock"), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         let (back, answered) = (Arc::downgrade(&quiet_host), Arc::downgrade(&quiet_host));
         ask(&window, move |app, cx| {
             app.conn = Some(quiet_host);
@@ -6849,7 +6849,7 @@ mod tree_rows {
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
             let mut app = ArmadaApp::with_config(None, config, cx);
             let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-            app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() }));
+            app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT }));
             let mut status = ordered_status();
             status.presence_channel = true;
             app.status = Some(status);
@@ -6900,7 +6900,7 @@ mod tree_rows {
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
             let mut app = ArmadaApp::with_config(None, config, cx);
             let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-            app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() }));
+            app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT }));
             let mut status = ordered_status();
             status.presence_channel = true;
             app.status = Some(status);
@@ -6970,7 +6970,7 @@ mod tree_rows {
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
             let mut app = ArmadaApp::with_config(None, config, cx);
             let user = UserIdentity { handle: "jo".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-            app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() }));
+            app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT }));
             app.status = Some(ordered_status());
             app.active_tree = Some("t".into());
             app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, total_agents: 1, live_agents: 1, attention_count: 0 }];
@@ -7083,7 +7083,7 @@ mod tree_rows {
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() });
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         ask(&window, move |app, cx| {
             app.connect_generation += 1;
             app.connecting = false;
@@ -7136,7 +7136,7 @@ mod tree_rows {
             let listed: Arc<std::sync::Mutex<Option<Vec<AgentView>>>> = Arc::default();
             let _asked = agent_host(&sock, listed.clone());
             let user = UserIdentity { handle: "dana".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-            let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
+            let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
             let me = crate::config::LocalUserConfig { handle: "dana".into(), email: String::new(), display_name: "dana".into() };
             let config = ClientConfig { hosts: Vec::new(), active_host_id: None, user: me, ..Default::default() };
             let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, height), move |cx| ArmadaApp::with_config(None, config, cx));
@@ -7220,7 +7220,7 @@ mod tree_rows {
                 let listed: Arc<std::sync::Mutex<Option<Vec<AgentView>>>> = Arc::default();
                 let _asked = agent_host(&sock, listed.clone());
                 let user = UserIdentity { handle: "dana".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-                let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
+                let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
                 let me = crate::config::LocalUserConfig { handle: "dana".into(), email: String::new(), display_name: "dana".into() };
                 let config = ClientConfig { hosts: Vec::new(), active_host_id: None, user: me, ..Default::default() };
                 let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 720.0), move |cx| ArmadaApp::with_config(None, config, cx));
@@ -7382,7 +7382,7 @@ mod tree_rows {
         // (Its requests are answered whether or not they are read.)
         let asked = one_agent_host(&sock);
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
         let advanced = ask(&window, move |app, cx| {
@@ -7530,7 +7530,7 @@ mod tree_rows {
         // test's last look at it.)
         let asked = agent_host(&sock, Arc::new(std::sync::Mutex::new(Some(vec![agent("a", AgentState::Idle)]))));
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
         let advanced = ask(&window, move |app, cx| {
@@ -7700,7 +7700,7 @@ mod tree_rows {
         let listed: Arc<std::sync::Mutex<Option<Vec<AgentView>>>> = Arc::default();
         let asked = agent_host(&sock, listed.clone());
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
         let boxed: olo_armada_proto::ApprovalBox = serde_json::from_value(serde_json::json!({
@@ -7813,7 +7813,7 @@ mod tree_rows {
         let sock = dir.join("d.sock");
         let asked = one_agent_host(&sock);
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
         ask(&window, move |app, cx| {
@@ -7934,7 +7934,7 @@ mod tree_rows {
     /// made leaves it; a daemon with file managers' streams, or one from before them.
     fn connect_files(window: &WindowHandle<ArmadaApp>, host: &'static str, sock: std::path::PathBuf, home_files: bool) {
         let user = UserIdentity { handle: "sam".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock.clone(), user, next_id: Default::default() });
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock.clone(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         let status: DaemonStatus = serde_json::from_value(serde_json::json!({
             "version": "test", "protocol_version": olo_armada_proto::PROTOCOL_VERSION, "pid": 1, "user": "sam", "home": "/home/sam",
             "uptime_secs": 1, "trees": 1, "live_agents": 0, "connected_users": 1, "home_files": home_files

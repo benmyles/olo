@@ -10221,6 +10221,9 @@ Project pauzeren
 Pause Recording
 Opname pauzeren
 
+Pause Updates
+Updates pauzeren
+
 Paused
 Gepauzeerd
 
@@ -11475,6 +11478,9 @@ Opname hervatten
 Resume This One
 Dit hervatten
 
+Resume Updates
+Updates hervatten
+
 Resumes at its next start
 Wordt hervat bij de volgende start
 
@@ -11643,6 +11649,9 @@ other: Actief, {n} keer herstart
 
 Runs again:
 Wordt opnieuw uitgevoerd:
+
+Runs as {}: {}
+Draait als {}: {}
 
 Runs on
 Draait op
@@ -13014,6 +13023,12 @@ Scherm stoppen…
 Stop Sharing
 Delen stoppen
 
+Stop Updating
+Stoppen met bijwerken
+
+Stop Updating…
+Stoppen met bijwerken…
+
 Stop Upload
 Uploaden stoppen
 
@@ -13034,6 +13049,9 @@ Upload stoppen: wat al is aangekomen, wordt van de host verwijderd.
 
 Stop {} to choose its conversation.
 Stop {} om het gesprek te kiezen.
+
+Stop “{}” updating itself?
+Stoppen met het automatisch bijwerken van ‘{}’?
 
 Stopped
 Gestopt
@@ -14000,6 +14018,9 @@ De berichtenstroom van de telefoon is gestopt ({}).
 
 The picture on the desktop when {} is chosen. Backgrounds changes the desktop’s after, a workspace at a time.
 De bureaubladafbeelding als u {} kiest. In Achtergronden kunt u deze daarna per werkblad wijzigen.
+
+The pin stays as it is, and {} can set a command again.
+De pin blijft zoals hij is, en {} kan opnieuw een opdracht instellen.
 
 The place search answered {}.
 De locatiezoekopdracht gaf {} terug.
@@ -15221,6 +15242,9 @@ Bijwerken
 
 Update Interval
 Update-interval
+
+Update Now
+Nu bijwerken
 
 Update Olo on the host to place pins.
 Werk Olo bij op de host om pins te plaatsen.
@@ -16643,6 +16667,9 @@ kan niet worden gelezen: {}
 ceiling {}%
 bovengrens {}%
 
+changed {}
+gewijzigd {}
+
 charging, full in {}
 bezig met opladen, vol over {}
 
@@ -16872,6 +16899,9 @@ de sessie is beëindigd.
 
 its shells have all ended
 alle shells zijn afgesloten
+
+its updates are failing
+de updates mislukken
 
 just now
 zojuist
@@ -17539,6 +17569,33 @@ update {n} packages
 one: {n} pakket bijwerken
 other: {n} pakketten bijwerken
 
+updates every hour
+werkt elk uur bij
+
+updates every minute
+werkt elke minuut bij
+
+updates every minute for now
+werkt voorlopig elke minuut bij
+
+updates every {} h
+werkt elke {} u bij
+
+updates every {} min
+werkt elke {} min bij
+
+updates every {} s
+werkt elke {} s bij
+
+updates paused by you
+updates gepauzeerd door jou
+
+updates paused by {}
+updates gepauzeerd door {}
+
+updating now…
+wordt nu bijgewerkt…
+
 use . for decimals
 gebruik een punt als decimaalteken
 
@@ -18184,6 +18241,9 @@ Niet in de prullenbak teruggezet: {}. Kijk in ‘{}’.
 
 {} d
 {} d
+
+{} d ago
+{} d geleden
 
 {} days ago
 {} dagen geleden
@@ -19121,6 +19181,9 @@ De Token Pool van {} is van een oudere Olo. Werk hem bij om hem hier te zien en 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 De Token Pool van {} is van een oudere Olo. Werk hem bij om hem hier te zien en te beheren: zijn accounts blijven, en niets wat hij beantwoordt wordt afgebroken.
 
+{}’s command is taken off:
+De opdracht van {} wordt verwijderd:
+
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 Het gesprek van {} wordt hier gekozen zodra de host deze versie van Olo Agent Armada heeft.
 
@@ -19255,6 +19318,9 @@ other: ‘{}’ en nog {n} programma’s zijn actief in dit venster. Toch sluite
 “{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
 ‘{}’ kon niet op zijn plaats worden gezet: {} De kopie staat in ‘{}’ en kon niet worden verwijderd: {}
 
+“{}” couldn’t update: {}
+‘{}’ kon niet worden bijgewerkt: {}
+
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 ‘{}’ vermeldt geen locatie voor de pakketten (geen baseurl, metalink of mirrorlist).
 
@@ -19327,6 +19393,9 @@ Verbinding met ‘{}’ is verbroken.
 “{}” is under a passphrase.
 ‘{}’ is beveiligd met een wachtzin.
 
+“{}” is up to date.
+‘{}’ is bijgewerkt.
+
 “{}” is {}: more than this computer has room for ({} free).
 ‘{}’ is {}: meer dan er op deze computer ruimte is ({} vrij).
 
@@ -19396,11 +19465,20 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 ‘{}’ is misschien gesloten: Olo Rex Client kon het niet bevestigen.
 
+“{}” no longer updates itself, until its updates are resumed.
+‘{}’ werkt zichzelf niet meer bij, tot de updates worden hervat.
+
+“{}” no longer updates itself.
+‘{}’ werkt zichzelf niet meer bij.
+
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
 ‘{}’ exporteert alleen een aaneengesloten reeks acties. Selecteer aangrenzende acties, of kies daar opnieuw ‘Set Up Agent Screens’ om een gefilterde selectie te exporteren.
 
 “{}” repeats. Delete only this one, or every one of them?
 ‘{}’ wordt herhaald. Alleen deze afspraak verwijderen of de hele reeks?
+
+“{}” updates itself again.
+‘{}’ werkt zichzelf weer bij.
 
 “{}” wants to pair with this computer.
 ‘{}’ wil koppelen met deze computer.

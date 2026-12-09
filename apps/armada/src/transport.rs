@@ -44,6 +44,14 @@ pub struct ExecOutput {
     pub stderr: String,
 }
 
+/// How long the app waits for the daemon's answer on this computer, beyond what the
+/// daemon may hold it (`Request::held_before_answer`, a pin's run asked for now).
+pub(crate) const ANSWER_WAIT: Duration = Duration::from_secs(30);
+
+/// How long a request's answer over SSH is waited for, its channel and the bridge on the
+/// host started, beyond what the daemon may hold it.
+const SSH_ANSWER_WAIT: Duration = Duration::from_secs(35);
+
 /// Live connection handle usable from the client's worker thread.
 pub enum ArmadaConn {
     #[cfg(unix)]
@@ -51,6 +59,8 @@ pub enum ArmadaConn {
         sock_path: PathBuf,
         user: UserIdentity,
         next_id: AtomicU64,
+        /// [`ANSWER_WAIT`]; a test's own, shorter.
+        wait: Duration,
     },
     RemoteQuic {
         rt: tokio::runtime::Runtime,
@@ -181,7 +191,7 @@ impl ArmadaConn {
                 });
                 let user =
                     UserIdentity { handle: local_user.handle.clone(), email: local_user.email.clone(), display_name: local_user.display_name.clone(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-                let conn = Self::LocalUnix { sock_path, user: user.clone(), next_id: AtomicU64::new(1) };
+                let conn = Self::LocalUnix { sock_path, user: user.clone(), next_id: AtomicU64::new(1), wait: ANSWER_WAIT };
                 let hello = conn.call(Request::Hello { protocol_version: PROTOCOL_VERSION, client_name: "olo-armada".into(), user })?;
                 return Ok((conn, hello));
             }
@@ -255,14 +265,18 @@ impl ArmadaConn {
     /// (`ok` false, with its words and code). `Err` is for an answer that never came: the
     /// connection, the bridge on the host, the daemon not there to ask.
     pub fn call_reply(&self, request: Request) -> Result<RpcReply, String> {
+        // (Waited past what the daemon may hold it, on every road: a pin's run asked for now
+        // is answered once it ends, at its deadline. Over QUIC no bound is the app's: the
+        // host's server waits `Request::answered_within`, which holds it too.)
+        let held = request.held_before_answer();
         match self {
             #[cfg(unix)]
-            Self::LocalUnix { sock_path, user, next_id } => {
+            Self::LocalUnix { sock_path, user, next_id, wait } => {
                 use std::os::unix::net::UnixStream;
                 let id = next_id.fetch_add(1, Ordering::Relaxed);
                 let env = RpcEnvelope { id, caller: CallerContext { user: Some(user.clone()), ..Default::default() }, request };
                 let mut stream = UnixStream::connect(sock_path).map_err(|e| format!("cannot connect to {}: {e}", sock_path.display()))?;
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+                let _ = stream.set_read_timeout(Some(*wait + held));
                 let line = env.line().map_err(|e| e.to_string())?;
                 stream.write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
                 stream.flush().map_err(|e| e.to_string())?;
@@ -293,7 +307,7 @@ impl ArmadaConn {
                 let env = RpcEnvelope { id, caller: CallerContext { user: Some(user.clone()), ..Default::default() }, request };
                 let body = env.line().map_err(|e| e.to_string())?;
                 let cmd = stdio_bridge_cmd("rpc", user, key_fp.as_deref());
-                let out = rt.block_on(ssh_exec(ssh, &cmd, Some(format!("{body}\n").as_bytes()), Duration::from_secs(35), |_| {}))?;
+                let out = rt.block_on(ssh_exec(ssh, &cmd, Some(format!("{body}\n").as_bytes()), SSH_ANSWER_WAIT + held, |_| {}))?;
                 let line = out.stdout.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
                 if line.is_empty() {
                     let detail = out.stderr.trim();
@@ -1546,7 +1560,7 @@ mod tests {
         let sock = dir.join("d.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
         let user = UserIdentity { handle: "jo".into(), email: String::new(), display_name: "Jo".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        let conn = ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() };
+        let conn = ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: ANSWER_WAIT };
         for presence in [false, true] {
             let (tx, rx) = std::sync::mpsc::channel();
             let ended = tx.clone();
@@ -1597,7 +1611,7 @@ mod tests {
         let sock = dir.join("d.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
         let user = UserIdentity { handle: "jo".into(), email: String::new(), display_name: "Jo".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        let conn = ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() };
+        let conn = ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: ANSWER_WAIT };
         let hearing = conn.hear(false, None).unwrap();
         let (daemon, _) = listener.accept().unwrap();
         daemon.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
