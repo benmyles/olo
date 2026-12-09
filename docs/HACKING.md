@@ -44444,9 +44444,10 @@ in it is a fixture, a demo or a painted stand-in):
   blocked blocked, done done, the rest to do). A steps block reads its
   items as its view holds them, so a member's words are copied into
   them (`{{=…}}`, as a decision's answer is into its facts); its `id`
-  only checked, none twice, so no member stands in two states. The
-  view can't tell one value from another (no form compares), which is
-  why the state is where a member is listed, not a key of it.
+  only checked, none twice, so no member stands in two states. A
+  member's state is where it is listed, not a key of it: the team was
+  made before the form by words (`"if": {PATH: [WORDS]}`), which can
+  now keep an `each`'s items by a key of theirs (`"@.state"`).
   *Kinds that ask and are pressed* (`pin_kinds::ASKING`: `plan`, `alert`,
   `job`, `checklist`; `pin_kinds::all()` is every kind, `KINDS` then
   `ASKING`): they lean on B1 alone (an ask is the agent's `--attention`,
