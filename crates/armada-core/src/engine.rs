@@ -2022,7 +2022,28 @@ impl ArmadaEngine {
                             && let Some(choice_idx) = matches_allow_rule(&stored.manifest.policy.auto_allow, box_)
                         {
                             let ask = box_ask.map(|(ask, _)| ask);
-                            if stored.manifest.cli.boxes_answered_from_screen() || (ask.is_some() && eng.box_still(&stored, &sess, box_, ask)) {
+                            // (A box its harness kept after its hook's allow is answered only as
+                            // its `policy.kept_prompt` says, by Auto Approve where it is on; an
+                            // allow rule never presses it (the lead's ruling 19, from Ben's A1:
+                            // "default to answer no, but make it an option in advanced to change
+                            // to answer yes or leave it to claude"). The rule pressed its Yes at
+                            // once, before Auto Approve's answer was reached. With Auto Approve
+                            // off it is a person's, said once.)
+                            let kept = box_ask.is_some_and(|(_, allowed)| allowed.is_some());
+                            if kept {
+                                if !auto_acts && rule_left.get(&key) != Some(&box_.approval_id) {
+                                    rule_left.insert(key.clone(), box_.approval_id.clone());
+                                    let _ = eng.emit(
+                                        &stored.manifest.tree_id,
+                                        Some(&stored.agent_id),
+                                        Some(&stored.manifest.handle),
+                                        EventKind::DaemonNotice,
+                                        format!("An allow rule left {}'s box for a person: {} kept it after its hook’s allow", stored.manifest.handle, stored.manifest.cli.display_name()),
+                                        serde_json::json!({ "approval_id": box_.approval_id, "allow_rule_left": true, "kept_prompt": true }),
+                                        None,
+                                    );
+                                }
+                            } else if stored.manifest.cli.boxes_answered_from_screen() || (ask.is_some() && eng.box_still(&stored, &sess, box_, ask)) {
                                 let _ = sess.write_input(format!("{choice_idx}\r").into_bytes());
                                 let _ = eng.emit(
                                     &stored.manifest.tree_id,
@@ -19127,6 +19148,69 @@ exec cat > "$PWD/keys""#;
         assert!(!keys()[before..].contains('\r'), "its Return typed over a person's key: {:?}", &keys()[before..]);
         let said = events_of(&eng, EventKind::DaemonNotice).into_iter().rev().find(|e| e.summary.starts_with("Auto Approve left b-1's box for a person")).unwrap();
         assert!(said.summary.contains("it was stopped after its"), "{}", said.summary);
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An allow rule never presses a box its harness kept after its hook's allow (the lead's
+    /// ruling 19, from Ben's A1): Claude Code's box for a call its hook allowed as Auto
+    /// Approve's countdown ended, drawn after the allow (one Claude Code keeps for a person),
+    /// with an allow rule that matches it. With Auto Approve on, it is answered as its
+    /// `kept_prompt` says (No, as it comes), nothing typed by the rule; with Auto Approve
+    /// turned off since, it is a person's, said once in the rule's manner, nothing typed.
+    /// (The fault: the rule pressed its Yes at once, before Auto Approve's answer was reached.)
+    #[test]
+    fn an_allow_rule_never_presses_a_box_its_harness_kept_after_its_hooks_allow() {
+        let (eng, dir) = test_engine();
+        eng.hold_clock();
+        let rule = olo_armada_proto::AllowRule { command_prefix: Some("make ".into()), ..Default::default() };
+        let work = with_fake_claude(&eng, &dir, SHOWS, olo_armada_proto::AgentPolicy { auto_approve: true, auto_allow: vec![rule], ..Default::default() }, Vec::new());
+        let started = ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() });
+        assert!(started.ok, "{:?}", started.error);
+        let view = || eng.view_of(&eng.db.get_agent("site", "b-1").unwrap());
+        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
+        let left = || events_of(&eng, EventKind::DaemonNotice).into_iter().filter(|e| e.summary.starts_with("An allow rule left b-1's box for a person")).map(|e| e.summary).collect::<Vec<_>>();
+        let pressed = || events_of(&eng, EventKind::ApprovalResolved).into_iter().filter(|e| e.payload["by"] == "policy_rule").count();
+        // (Its hook's request allowed as Auto Approve's countdown ends, no box drawn yet.)
+        let allowed = |command: &str| {
+            let (eng2, report) = (eng.clone(), bash_asked(command));
+            let answered = std::thread::spawn(move || hook(&eng2, report));
+            until("its hook's countdown", 30, &|| view().auto_answer.is_some());
+            eng.turn_clock(10_000);
+            assert!(answered.join().unwrap().is_some(), "its hook didn't allow it");
+            eng.turn_clock(2_000);
+        };
+
+        // Auto Approve on: its kept box answered No, as `kept_prompt` says as it comes.
+        allowed("make deploy-everything");
+        show(&work, 0, &bash_box_at("make deploy-everything", 1));
+        until("its kept box's countdown", 30, &|| view().auto_answer.as_ref().is_some_and(|a| !a.yes));
+        assert_eq!(keys(), "", "typed at before its countdown ended");
+        eng.turn_clock(10_000);
+        until("its moves to No", 30, &|| keys() == "\x1b[B\x1b[B");
+        show(&work, 1, &bash_box_at("make deploy-everything", 3));
+        until("its Tab", 30, &|| keys().contains('\t'));
+        turn_past(&eng, auto_answer::WAIT_AFTER_TAB, 0, 1_000);
+        until("its No", 30, &|| keys().ends_with('\r'));
+        assert!(keys().starts_with("\x1b[B\x1b[B\tThis No is Olo Agent Armada's Auto Approve"), "{:?}", keys());
+        assert_eq!((pressed(), left().len()), (0, 0), "its rule pressed or spoke");
+        show(&work, 2, CLAUDE_IDLE);
+        until("idle", 30, &|| !view().state.on_box());
+
+        // Auto Approve turned off after its hook's allow: a person's, said once, nothing typed.
+        allowed("make deploy-more");
+        let off = ask(&eng, &CallerContext::operator(), Request::AgentSetAssist { tree_id: "site".into(), handle: "b-1".into(), auto_approve: Some(false), keep_going: None, full_permissions: None, keep_going_message: None, account_mcp: None });
+        assert!(off.ok, "{:?}", off.error);
+        let before = keys().len();
+        show(&work, 3, &bash_box_at("make deploy-more", 1));
+        until("left for a person", 30, &|| left().len() == 1);
+        assert_eq!(left()[0], "An allow rule left b-1's box for a person: Claude Code kept it after its hook’s allow");
+        eng.turn_clock(10_000);
+        for _ in 0..5 {
+            let at = eng.monitor_heartbeat_ms.load(Ordering::Relaxed);
+            until("a look of the watch", 10, &|| eng.monitor_heartbeat_ms.load(Ordering::Relaxed) != at);
+        }
+        assert_eq!((&keys()[before..], left().len(), pressed()), ("", 1, 0), "typed at, or said again");
         let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
         let _ = std::fs::remove_dir_all(&dir);
     }

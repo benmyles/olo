@@ -39188,7 +39188,16 @@ first, and from its screen where it says nothing:
   person's, said once ("An allow rule left …'s box for a person",
   in the words Auto Approve's notice gives, `auto_answer::untied_why`;
   where Auto Approve is on for the agent its own notice says it, not
-  the rule's). An allow rule given a Pi agent is refused in words
+  the rule's). **A box a harness keeps after its hook's allow is never
+  a rule's** (the lead's ruling 19, from Ben's A1: "default to answer
+  no, but make it an option in advanced to change to answer yes or
+  leave it to claude"): it is answered only as `policy.kept_prompt`
+  says, by Auto Approve where it is on (below); with Auto Approve off
+  it is a person's, said once in the rule's manner ("An allow rule
+  left …'s box for a person: Claude Code kept it after its hook's
+  allow"). The rule pressed its Yes at once, before Auto Approve's
+  answer was reached (found by builder-3 in aa-rules; box-mends).
+  An allow rule given a Pi agent is refused in words
   ("pi-1 is Pi: an allow rule answers only a box its harness's own
   hook reports, and Pi has none"), as its Auto Approve is: a rule it
   can never act on would read as one that does. One kept from before

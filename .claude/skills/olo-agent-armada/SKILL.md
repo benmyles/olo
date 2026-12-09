@@ -118,7 +118,9 @@ oa assist <TREE_ID> <HANDLE> [--message "Finish the list, then the docs."] [--mo
 # (`no_box_to_answer`). An allow rule in a manifest (`policy.auto_allow`) is held to the same
 # rule: it presses only a box its hook reported, a box no hook reported is left for a person
 # (said once), and one given a Pi agent is refused (one kept from before does nothing, and
-# `oa agent show` says why). Antigravity is the one exception: its boxes are answered from its
+# `oa agent show` says why). A box a harness keeps after its hook's allow is never a rule's:
+# it is answered as --kept-prompt says, by Auto Approve where it is on, else left for a person
+# (said once). Antigravity is the one exception: its boxes are answered from its
 # screen, as before, till its hook is given.
 # --kept-prompt: what is answered to a command Claude Code keeps for a person after Auto
 # Approve allowed it: no (as it comes: it isn't run, and the agent is told why and goes on),
