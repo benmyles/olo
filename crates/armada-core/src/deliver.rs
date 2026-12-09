@@ -282,7 +282,11 @@ pub fn files_named(files: &[olo_armada_proto::EntryFile]) -> String {
 /// What the typed road typed and waits to see taken.
 #[derive(Clone, Debug)]
 pub struct Typed {
+    /// When it was typed: which typing it is.
     pub at: Instant,
+    /// When it was typed by the engine's clock ([`ArmadaEngine::clock_at`]): what
+    /// [`TAKEN_WITHIN`] is counted from. (The same instant on a host; a test holds it.)
+    pub by_clock: Instant,
     /// What it gave (none for the fixed line: its prompt hook takes them).
     pub ids: Vec<String>,
     /// What it typed, as one line where it was one.
@@ -292,7 +296,7 @@ pub struct Typed {
     /// Its prompt hook said the fixed line was taken.
     pub taken: bool,
     /// When its Return was pressed once more, its words still in the field as typed
-    /// (Codex's: see [`ArmadaEngine::look_typed`]).
+    /// (Codex's: see [`ArmadaEngine::look_typed`]), by the engine's clock.
     pub pressed_again: Option<Instant>,
     /// Its field was seen holding something, at its prompt, on a screen drawn since what was
     /// typed reached its harness ([`holds_typed`]): looked at once just before its Return,
@@ -1018,9 +1022,9 @@ impl ArmadaEngine {
         // before.)
         let agent = crate::harness::screen_agent(stored.manifest.cli);
         let seen = agent.is_some();
-        let at = Instant::now();
+        let (at, by_clock) = (Instant::now(), self.clock_at());
         if seen {
-            self.with_run(&key, |m| m.typed = Some(Typed { at, ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, seen_holding: false, rules, only }));
+            self.with_run(&key, |m| m.typed = Some(Typed { at, by_clock, ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, seen_holding: false, rules, only }));
         }
         // (Its field looked at once before its Return, set before the Return is queued: a
         // harness draws a paste at once, so its field holding it is seen there, and its
@@ -1096,7 +1100,7 @@ impl ArmadaEngine {
                 }
             });
         }
-        let late = typed.pressed_again.unwrap_or(typed.at).elapsed() >= TAKEN_WITHIN;
+        let late = self.clock_at().saturating_duration_since(typed.pressed_again.unwrap_or(typed.by_clock)) >= TAKEN_WITHIN;
         if typed.taken || (!typed.fixed && (working || (empty && (typed.seen_holding || late)))) {
             if resolve(false) && !typed.fixed {
                 let items = self.db.list_inbox_ids(&typed.ids).unwrap_or_default();
@@ -1121,7 +1125,7 @@ impl ArmadaEngine {
         {
             let again = self.with_run(&key, |m| match m.typed.as_mut() {
                 Some(t) if t.at == typed.at => {
-                    t.pressed_again = Some(Instant::now());
+                    t.pressed_again = Some(self.clock_at());
                     true
                 }
                 _ => false,

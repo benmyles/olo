@@ -129,8 +129,8 @@ pub struct ArmadaEngine {
     /// Told each time one of `runs_held` is let go, and each time one more waits for it.
     runs_freed: olo_sync::Condvar,
     /// When each agent's last run ended, as the daemon saw it end (a stop, a restart, its
-    /// exit), for as long as the daemon runs: what a Codex start waits on
-    /// ([`Self::wait_out_shared_server`]).
+    /// exit), on the engine's clock ([`Self::clock_at`]), for as long as the daemon runs:
+    /// what a Codex start waits on ([`Self::start_after_shared_server`]).
     runs_ended: Mutex<HashMap<(String, String), Instant>>,
     /// Runs taken out of the registry and being ended ([`ArmadaEngine::end_taken_out`]): what
     /// their programs ask on the daemon's sockets as they end is known as theirs at once
@@ -4572,17 +4572,17 @@ impl ArmadaEngine {
 
     /// That an agent's run ended now, as the daemon saw it ([`Self::runs_ended`]).
     fn run_ended(&self, tree_id: &str, handle: &str) {
-        self.runs_ended.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), Instant::now());
+        self.runs_ended.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), self.clock_at());
         // (Half a `/branch` held: its other half will never come.)
         self.branch_settled(&(tree_id.to_owned(), handle.to_owned()), None);
     }
 
     /// What is left of the minute Codex's shared background server holds the conversation
-    /// of `key`'s last run after that run ended, where any is.
+    /// of `key`'s last run after that run ended, where any is, by the engine's clock.
     fn shared_server_left(&self, key: &(String, String)) -> Option<Duration> {
         let ended = self.runs_ended.lock().unwrap_or_else(|e| e.into_inner()).get(key).copied()?;
         let hold = Duration::from_millis(self.codex_server_hold_ms.load(Ordering::Relaxed));
-        hold.checked_sub(ended.elapsed()).filter(|left| *left > SHARED_SERVER_SLACK)
+        hold.checked_sub(self.clock_at().saturating_duration_since(ended)).filter(|left| *left > SHARED_SERVER_SLACK)
     }
 
     /// A start of `stored` that waits `left` for Codex's shared background server to let go
@@ -4601,7 +4601,10 @@ impl ArmadaEngine {
         let key = (tree_id.clone(), handle.clone());
         let me = self.self_weak.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let ticket = self.start_wait_tickets.fetch_add(1, Ordering::Relaxed);
-        let wait = olo_armada_proto::StartWait { at_ms: now_ms() + left.as_millis() as i64, why: "Codex’s shared background server holds its conversation from its last run".into() };
+        let wait = olo_armada_proto::StartWait { at_ms: self.clock_ms() + left.as_millis() as i64, why: "Codex’s shared background server holds its conversation from its last run".into() };
+        // (When it runs, by the engine's clock: fixed as the start is answered.)
+        let runs_at = self.clock_at() + left + SHARED_SERVER_SLACK;
+        self.clock_wait_set("codex_shared_server");
         let was = std::mem::replace(&mut stored.state, AgentState::Starting);
         let was = before.unwrap_or(was);
         self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone(), StartWaiting { ticket, wait, was: was.clone() });
@@ -4620,8 +4623,7 @@ impl ArmadaEngine {
         let theirs = key.clone();
         let was_back = was.clone();
         let spawned = std::thread::Builder::new().name("armada-start-after".into()).spawn(move || {
-            std::thread::sleep(left + SHARED_SERVER_SLACK);
-            let Some(eng) = me.upgrade() else { return };
+            let Some(eng) = ArmadaEngine::when_clock_at(&me, runs_at) else { return };
             let mut held = eng.hold_run_queued(&tree_id, &handle, RunWork::Start);
             // (Still this start's: nothing has held its run since.)
             {
@@ -5427,10 +5429,10 @@ impl ArmadaEngine {
     /// The deliveries `begun`, each typed road looked at till its line is taken, all of
     /// them together within one [`deliver::TAKEN_WITHIN`]: a message to eight agents took
     /// as long as each one's in turn, up to 3.5 s each, on the request's thread. Their
-    /// receipts, in order.
+    /// receipts, in order. (By the engine's clock, as [`deliver::TAKEN_WITHIN`] is.)
     fn deliver_finish(&self, begun: Vec<Delivering>) -> Vec<SendReceipt> {
         use olo_armada_proto::KeptBecause;
-        let until = Instant::now() + deliver::TAKEN_WITHIN + Duration::from_millis(500);
+        let until = self.clock_at() + deliver::TAKEN_WITHIN + Duration::from_millis(500);
         loop {
             let typing: Vec<_> = begun
                 .iter()
@@ -5439,7 +5441,7 @@ impl ArmadaEngine {
                     _ => None,
                 })
                 .collect();
-            if typing.is_empty() || Instant::now() >= until {
+            if typing.is_empty() || self.clock_at() >= until {
                 break;
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -12693,21 +12695,28 @@ done"#;
             assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: agent, start_now: true } }).ok);
         }
         until("not at their prompts", 30, &|| handles.iter().all(|h| matches!(eng.db.get_agent("site", h).unwrap().state, AgentState::Idle)));
-        let asked = Instant::now();
-        let sent = eng.handle(RpcEnvelope {
-            id: 8,
-            caller: CallerContext::operator(),
-            request: Request::Send { selector: TargetSelector { tree_id: "site".into(), handles: handles.clone(), ..Default::default() }, text: "to all of you".into(), envelope: sam(), pin: false, place: None, files: Vec::new() },
-        });
-        let took = asked.elapsed();
+        // (The engine's clock held: `TAKEN_WITHIN` never passes, so a send answered at all
+        // was answered as its eight took their lines. Given at that bound instead, it is
+        // never answered. It had judged by the real clock, 1.7 s against 3 s, and the
+        // suite beside it made the right answer 3.1 s, 2026-12-09.)
+        eng.hold_clock();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let sending = {
+            let (eng, handles) = (eng.clone(), handles.clone());
+            std::thread::spawn(move || {
+                let _ = tx.send(eng.handle(RpcEnvelope {
+                    id: 8,
+                    caller: CallerContext::operator(),
+                    request: Request::Send { selector: TargetSelector { tree_id: "site".into(), handles, ..Default::default() }, text: "to all of you".into(), envelope: sam(), pin: false, place: None, files: Vec::new() },
+                }));
+            })
+        };
+        // (Each given as its harness empties its field: the eight typed one after another,
+        // 80 ms each, then the fake's own second, then a look: 1.7 s on a quiet computer.)
+        let sent = rx.recv_timeout(Duration::from_secs(30)).expect("a send to eight not answered as they took it: answered at its bound, which a held clock never reaches");
+        sending.join().unwrap();
         let Some(ResponseData::Receipts(receipts)) = sent.data else { panic!("{:?}", sent.error) };
         assert!(receipts.len() == 8 && receipts.iter().all(|r| r.status == DeliveryStatus::Delivered && r.via == Some(olo_armada_proto::DeliveryRoad::Typed)), "{receipts:?}");
-        // (Each given as its harness empties its field: the eight typed one after another,
-        // 80 ms each, then the fake's own second, then a look: 1.69 to 1.72 s alone and beside
-        // the core suite, as on main (1.69 to 2.05). Given at `TAKEN_WITHIN` instead, the
-        // field never seen holding what was typed, the last typed is answered 3 s after its
-        // typing at the soonest: 3.62 to 3.81 s, which a bound of 4 s let pass, 2026-12-08.)
-        assert!(took < super::deliver::TAKEN_WITHIN, "a send to eight took {took:?}: answered at its bound, not as they took it");
         for h in &handles {
             let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: h.clone(), tree_subtree: false } });
         }
@@ -13124,35 +13133,47 @@ done"#;
         m.policy.allow_token_pool = false;
         m.conversation_id = Some(cid.into());
         assert!(eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } }).ok);
+        // (The engine's clock held: the hold passes only as the test turns it, however slow
+        // the computer. It had judged by the real clock in four places.)
+        eng.hold_clock();
         let ran = || std::fs::read_to_string(work.join("cx.argv")).is_ok_and(|a| a.lines().any(|l| l == cid));
+        // (Answered with the clock held, so not after the hold: a start that held its request
+        // for the hold would never be, and is told so.)
         let start = || {
-            let began = Instant::now();
-            let started = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: "cx".into() } });
+            let (eng, (tx, rx)) = (eng.clone(), std::sync::mpsc::channel());
+            std::thread::spawn(move || {
+                let _ = tx.send(eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: "cx".into() } }));
+            });
+            let started = rx.recv_timeout(Duration::from_secs(30)).expect("the start held its request");
             assert!(started.ok, "{:?}", started.error);
             let Some(ResponseData::Agent(view)) = started.data else { panic!("{:?}", started.data) };
-            (began, view)
+            view
         };
+        let ended_ago = |ms: u64| eng.runs_ended.lock().unwrap().insert(("site".into(), "cx".into()), eng.clock_at() - Duration::from_millis(ms));
         let stop = || assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "cx".into(), tree_subtree: false } }).ok);
         let waits_said = || events_of(&eng, EventKind::DaemonNotice).into_iter().filter(|e| e.payload["for"] == "codex_shared_server").collect::<Vec<_>>();
 
         // (Its last run, on the shared server, ended 1 s ago: 2 s of the 3 are left.)
-        eng.runs_ended.lock().unwrap().insert(("site".into(), "cx".into()), Instant::now() - Duration::from_secs(1));
-        let (began, view) = start();
-        assert!(began.elapsed() < Duration::from_millis(500), "the start held its request {:?}", began.elapsed());
+        ended_ago(1000);
+        let view = start();
         assert_eq!(view.state, AgentState::Starting);
         let wait = view.start_waits.expect("when it runs, unsaid");
-        assert!((now_ms() + 1400..=now_ms() + 2100).contains(&wait.at_ms) && wait.why.contains("Codex"), "{wait:?}");
+        assert!(wait.at_ms == eng.clock_ms() + 2000 && wait.why.contains("Codex"), "{wait:?}");
         let told = waits_said();
-        assert!(told.len() == 1 && (1500..=2000).contains(&told[0].payload["waits_ms"].as_u64().unwrap()), "{told:?}");
+        assert!(told.len() == 1 && told[0].payload["waits_ms"] == 2000, "{told:?}");
+        // (Not run till the hold has passed: the clock turned to 50 ms short of it, and its
+        // wait looked at again.)
+        eng.turn_clock(1950);
+        std::thread::sleep(Duration::from_millis(300));
         assert!(!ran(), "run before the hold passed");
+        eng.turn_clock(100);
         until("Codex never started", 10, &ran);
-        assert!(began.elapsed() >= Duration::from_millis(1800), "{:?}", began.elapsed());
         assert!(eng.view_of(&eng.db.get_agent("site", "cx").unwrap()).start_waits.is_none());
         stop();
 
         // (That run had a server of its own: nothing waited for, though it ended a moment ago.)
         let _ = std::fs::remove_file(work.join("cx.argv"));
-        assert!(start().1.start_waits.is_none());
+        assert!(start().start_waits.is_none());
         until("Codex never started again", 10, &ran);
         assert_eq!(waits_said().len(), 1, "a run of its own server's waited for");
         stop();
@@ -13160,9 +13181,10 @@ done"#;
         // (A run from before runs had servers of their own: waited for, and stopped meanwhile.)
         let _ = std::fs::remove_file(work.join("cx.argv"));
         eng.db.update_agent("site", "cx", |a| a.lineage.started_with = None).unwrap();
-        assert!(start().1.start_waits.is_some());
+        assert!(start().start_waits.is_some());
         stop();
-        std::thread::sleep(Duration::from_millis(3500));
+        eng.turn_clock(3100);
+        std::thread::sleep(Duration::from_millis(300));
         assert!(!ran(), "started after a Stop withdrew it");
         let after = eng.db.get_agent("site", "cx").unwrap();
         assert_eq!((after.state.clone(), eng.view_of(&after).start_waits), (AgentState::Stopped, None));
@@ -13171,17 +13193,18 @@ done"#;
         // the first wait, never that wait's "Starting": its start failing after its wait (no
         // Codex on the host now), Stopped is put back. The lead's review of C2.)
         eng.agy_auth.override_cli(CliKind::Codex, dir.join("no-codex"));
-        let held_now = || eng.runs_ended.lock().unwrap().insert(("site".into(), "cx".into()), Instant::now() - Duration::from_secs(1));
+        let held_now = || ended_ago(1000);
         held_now();
-        assert!(start().1.start_waits.is_some());
-        let (_, second) = start();
+        assert!(start().start_waits.is_some());
+        let second = start();
         assert!(second.state == AgentState::Starting && second.start_waits.is_some(), "the second start didn't wait in the first's place: {second:?}");
+        eng.turn_clock(2100);
         until("its failed start put back", 10, &|| eng.db.get_agent("site", "cx").is_ok_and(|a| a.state != AgentState::Starting));
         assert_eq!(eng.db.get_agent("site", "cx").unwrap().state, AgentState::Stopped);
         // (And one that finds the hold passed, waits for nothing and fails at once: the same.)
         held_now();
-        assert!(start().1.start_waits.is_some());
-        eng.runs_ended.lock().unwrap().insert(("site".into(), "cx".into()), Instant::now() - Duration::from_secs(10));
+        assert!(start().start_waits.is_some());
+        ended_ago(10_000);
         let at_once = eng.handle(RpcEnvelope { id: 6, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: "cx".into() } });
         assert_eq!(at_once.error_code.as_deref(), Some("cli_missing"), "{at_once:?}");
         assert_eq!(eng.db.get_agent("site", "cx").unwrap().state, AgentState::Stopped);
@@ -13193,7 +13216,7 @@ done"#;
             (now.state.clone(), eng.view_of(&now).start_waits)
         };
         held_now();
-        assert!(start().1.start_waits.is_some());
+        assert!(start().start_waits.is_some());
         let unsure = olo_armada_proto::ConversationUnsure { reported: None, at_ms: now_ms(), why: "a test's".into(), passed_over: false };
         eng.db.update_agent("site", "cx", |a| a.lineage.unsure = Some(unsure)).unwrap();
         eng.spawn_rolling_restart(vec![("site".into(), "cx".into())], "a test".into(), CallerContext::operator());
@@ -13201,7 +13224,7 @@ done"#;
         assert_eq!(left(), (AgentState::Stopped, None));
         eng.db.update_agent("site", "cx", |a| a.lineage.unsure = None).unwrap();
         held_now();
-        assert!(start().1.start_waits.is_some());
+        assert!(start().start_waits.is_some());
         let chose = eng.handle(RpcEnvelope { id: 7, caller: CallerContext::operator(), request: Request::SessionUse { tree_id: "site".into(), handle: "cx".into(), conversation_id: None } });
         assert!(chose.ok, "{:?}", chose.error);
         assert_eq!(left(), (AgentState::Stopped, None), "a person's choice of its conversation left it starting");

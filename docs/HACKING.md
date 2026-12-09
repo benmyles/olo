@@ -38484,7 +38484,11 @@ first, and from its screen where it says nothing:
   the countdown, `KEPT_AFTER`, `KEPT_SOONEST`, `MARK_SEEN_WITHIN`,
   `GONE_WITHIN`, `GONE_FOR`, `OVERDUE_FOR`, the moment after the kept
   No's Tab (`pause_on_clock`), `hooks::HOOK_GRACE`, a hook's request's
-  age (`match_box`) and `BOX_KEPT_BLANK`. **A test never races a
+  age (`match_box`) and `BOX_KEPT_BLANK`; and beyond Auto Approve, the
+  typed road's `TAKEN_WITHIN` (`look_typed`, `deliver_finish`) and
+  Codex's shared-server hold (`start_after_shared_server`, whose thread
+  waits by `when_clock_at`, holding the engine only weakly), since
+  2026-12-09. **A test never races a
   real-time bound of the code under test with its own thread's
   steps:** where a step must happen before a bound passes, the test
   holds the engine's clock (`hold_clock`) and turns it past the bound

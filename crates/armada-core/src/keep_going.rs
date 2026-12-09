@@ -201,6 +201,21 @@ impl ArmadaEngine {
         }
     }
 
+    /// The engine once its clock is at `until`, for a thread that holds it only weakly
+    /// ([`Self::pause_on_clock`]'s steps; on a host, one sleep): None where it ended meanwhile,
+    /// the wait not keeping it.
+    pub(super) fn when_clock_at(me: &std::sync::Weak<ArmadaEngine>, until: Instant) -> Option<std::sync::Arc<ArmadaEngine>> {
+        loop {
+            let eng = me.upgrade()?;
+            let left = until.saturating_duration_since(eng.clock_at());
+            if left.is_zero() {
+                return Some(eng);
+            }
+            drop(eng);
+            std::thread::sleep(left.min(CLOCK_STEP));
+        }
+    }
+
     /// A wait of the code's on the engine's clock, `what`, its deadline set: counted in a
     /// test, which turns a held clock past that deadline only once it is set (turned sooner,
     /// the deadline is set from the clock turned, and no turn passes it); nothing on a host.
