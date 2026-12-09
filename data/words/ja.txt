@@ -18658,6 +18658,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is a command: it takes no messages
 {}はコマンドです。メッセージは受け取りません
 
+{} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
+{} は {} へのリンクです。設定は olo-agent-armada のホーム内のリンクを通しては何も作りません。olo-agent-armada としてリンクを取り除いてから、「再試行」をクリックしてください。
+
 {} is a path on the host: it isn’t opened here.
 {}はホスト上のパスです。ここでは開きません。
 
@@ -18714,6 +18717,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} is removed, but not all of it.
 {} は削除されましたが、一部が残っています。
+
+{} is root’s: Set Up gives back only ~/.local itself, and leaves this as it is.
+{} は root のものです。設定が戻すのは ~/.local そのものだけで、これはそのままにします。
 
 {} is running: these take effect at its next start.
 {}は実行中です。これらは次回の起動時に反映されます。

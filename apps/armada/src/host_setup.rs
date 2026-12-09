@@ -1448,15 +1448,6 @@ if [ "$logind" = 1 ]; then
 else
   echo "DEDICATED_LINGER=1"
 fi
-BLOB='{key_blob_escaped}'
-# (The account's own folder: read as it, where sudo asks nothing; one who must be asked
-# for a password can't look, and the step that authorizes the key changes nothing then.)
-KEYS="/home/{DEFAULT_HOST_USER}/.ssh/authorized_keys"
-if [ -n "$BLOB" ] && {{ grep -Fq "$BLOB" "$KEYS" 2>/dev/null || sudo -n grep -Fq "$BLOB" "$KEYS" 2>/dev/null; }}; then
-  echo "DEDICATED_KEY=1"
-else
-  echo "DEDICATED_KEY=0"
-fi
 # (The agents' account's passwordless sudo, as an earlier Set Up gave it (Ben's E5): its
 # file whole, read as root where sudo asks nothing, else where who signed in may; "none"
 # where there is none; "unseen" where that can't be told without the person's password.)
@@ -1464,62 +1455,75 @@ if [ "{mode_tag}" = "dedicated" ]; then
 {sudoers}
 fi
 # (What the account's agents need to run containers (ARMADA-HOST-9 R): what the host lacks of
-# it, by the step's own tests; the account's subordinate ids; its own podman service on, by
-# its link, the agents' account's closed home read as root where sudo asks nothing, else
-# "unseen".)
+# it, by the step's own tests; the account's subordinate ids. Its own podman service on, by
+# its link, is read in its home below.)
 CL=""
 {ctr_lacks}
 echo "CTR_LACKS=$CL"
-if [ "{mode_tag}" = "dedicated" ]; then CU="{DEFAULT_HOST_USER}"; CH="/home/{DEFAULT_HOST_USER}"; else CU=$(id -un); CH=$HOME; fi
+if [ "{mode_tag}" = "dedicated" ]; then CU="{DEFAULT_HOST_USER}"; else CU=$(id -un); fi
 echo "CTR_SUBIDS=$(grep -q "^$CU:" /etc/subuid 2>/dev/null && grep -q "^$CU:" /etc/subgid 2>/dev/null && echo 1 || echo 0)"
-W=".config/systemd/user/sockets.target.wants/podman.socket"
-if [ -e "/etc/systemd/user/sockets.target.wants/podman.socket" ] || [ -e "$CH/$W" ]; then
-  echo "CTR_SOCKET=on"
-elif [ "{mode_tag}" != "dedicated" ] || ! id -u "$CU" >/dev/null 2>&1; then
+# (What is read in the agents' account's home, read as that account (ARMADA-HOST-9 S): by
+# runuser where who signed in is root, by sudo -n runuser where sudo asks nothing, else as who
+# signed in, who isn't root then; never by root, whom a link one of its agents put there
+# would lead anywhere. An account not there yet has no home to read.
+#  - DEDICATED_KEY: whether the key Set Up was given is authorized there already.
+#  - CTR_SOCKET: its own podman service on, by its link; "unseen" where it can't be told.
+#  - ACCOUNT_SECRETS: what of it every agent can use, there being no sandbox: the stores of
+#    secrets it holds, and its private keys by file name, never what is in them.
+#  - ACCOUNT_TEMP: its temporary folder, ~/tmp: what is in it, for the plan to say before the
+#    daemon removes what is unused there by age. Never followed where it is a link. One that
+#    can't be entered: "unreadable", and who looked. One pass for the count and the oldest,
+#    cut at 10 s, and said so.
+#  - QUIC_WRAP: whether its wrapper binds the daemon's QUIC where Set Up said.)
+as_agents() {{
+  if [ "$(id -u)" = 0 ]; then runuser -u "$1" -- sh -s -- "$@"
+  elif [ "$(id -un)" != "$1" ] && sudo -n true 2>/dev/null; then sudo -n runuser -u "$1" -- sh -s -- "$@"
+  else sh -s -- "$@"
+  fi
+}}
+if [ "{mode_tag}" = "dedicated" ]; then AU="{DEFAULT_HOST_USER}"; AB='{key_blob_escaped}'; else AU=$(id -un); AB=""; fi
+if id -u "$AU" >/dev/null 2>&1; then
+  as_agents "$AU" "$AB" <<'{AS_THE_ACCOUNT}'
+u=$1; blob=$2
+h=$(getent passwd "$u" | cut -d: -f6)
+if [ -z "$h" ] || [ ! -e "$h" ]; then
   echo "CTR_SOCKET=off"
-else
-  echo "CTR_SOCKET=$(sudo -n sh -c '[ -e "$1" ] && echo on || echo off' sh "$CH/$W" 2>/dev/null || echo unseen)"
+  echo "ACCOUNT_TEMP=missing"
+  exit 0
 fi
-# (What of the agents' account every agent can use, there being no sandbox: the stores of
-# secrets its home holds, and its private keys by file name, never what is in them. The
-# dedicated account's home read as root where sudo asks nothing, as the key above is.)
-SECRETS_SH='cd "$1" 2>/dev/null || exit 0
+if ! cd "$h" 2>/dev/null; then
+  echo "CTR_SOCKET=unseen"
+  printf 'ACCOUNT_TEMP=unreadable\t%s\n' "$(id -un)"
+  exit 0
+fi
+if [ -n "$blob" ] && grep -Fq "$blob" .ssh/authorized_keys 2>/dev/null; then echo "DEDICATED_KEY=1"; fi
+if [ -e .config/systemd/user/sockets.target.wants/podman.socket ]; then echo "CTR_SOCKET=on"; else echo "CTR_SOCKET=off"; fi
+S=""
 for p in .1password .gnupg .config/op .bitwarden-ssh-agent.sock; do
-  if [ -e "$p" ] || [ -L "$p" ]; then printf "~/%s\t" "$p"; fi
+  if [ -e "$p" ] || [ -L "$p" ]; then S="$S~/$p	"; fi
 done
 for f in .ssh/*; do
-  if [ -f "$f" ] && [ ! -L "$f" ] && head -c 65536 "$f" 2>/dev/null | grep -q -e "-----BEGIN .*PRIVATE KEY-----"; then printf "~/%s\t" "$f"; fi
+  if [ -f "$f" ] && [ ! -L "$f" ] && head -c 65536 "$f" 2>/dev/null | grep -q -e "-----BEGIN .*PRIVATE KEY-----"; then S="$S~/$f	"; fi
 done
-exit 0'
-if [ "{mode_tag}" = "dedicated" ]; then
-  SECRETS=$(sudo -n sh -c "$SECRETS_SH" sh "/home/{DEFAULT_HOST_USER}" 2>/dev/null || sh -c "$SECRETS_SH" sh "/home/{DEFAULT_HOST_USER}" 2>/dev/null)
+echo "ACCOUNT_SECRETS=$S"
+if [ -L tmp ]; then T=link
+elif [ ! -e tmp ]; then T=missing
+elif [ ! -d tmp ]; then T=file
+elif [ "$(stat -c %U tmp 2>/dev/null)" != "$u" ]; then T=other
 else
-  SECRETS=$(sh -c "$SECRETS_SH" sh "$HOME" 2>/dev/null)
+  T=$( ( timeout 10 find tmp -xdev -mindepth 1 ! -type d -printf "%T@\n" 2>/dev/null; echo "end $?" ) | awk '/^end /{{ cut = ($2 == 124); next }} {{ n++; t = int($1); if (n == 1 || t < oldest) oldest = t }} END {{ printf "folder\t%d\t%s\t%s\n", n, (n ? oldest : ""), (cut ? "cut" : "") }}')
 fi
-echo "ACCOUNT_SECRETS=$SECRETS"
-# (The account's temporary folder, ~/tmp: what is in it, for the plan to say before the
-# daemon removes what is unused there by age. Never followed where it is a link. A home not
-# there yet (the agents' account not made) holds nothing of a person's: "missing". One that
-# can't be entered without sudo: "unreadable", and who looked. One pass for the count and the
-# oldest, cut at 10 s, and said so.)
-TEMP_SH='if [ ! -e "$1" ]; then echo missing; exit 0; fi
-if ! cd "$1" 2>/dev/null; then printf "unreadable\t%s\n" "$(id -un)"; exit 0; fi
-if [ -L tmp ]; then echo link
-elif [ ! -e tmp ]; then echo missing
-elif [ ! -d tmp ]; then echo file
-elif [ "$(stat -c %U tmp 2>/dev/null)" != "$2" ]; then echo other
+printf 'ACCOUNT_TEMP=%s\n' "$T"
+if [ -x .local/bin/olo-armadad ] && grep -q OLO_ARMADA_QUIC_BIND .local/bin/olo-armadad 2>/dev/null; then echo "QUIC_WRAP=1"; fi
+{AS_THE_ACCOUNT}
 else
-  ( timeout 10 find tmp -xdev -mindepth 1 ! -type d -printf "%T@\n" 2>/dev/null; echo "end $?" ) | awk "/^end /{{ cut = (\$2 == 124); next }} {{ n++; t = int(\$1); if (n == 1 || t < oldest) oldest = t }} END {{ printf \"folder\t%d\t%s\t%s\n\", n, (n ? oldest : \"\"), (cut ? \"cut\" : \"\") }}"
+  echo "CTR_SOCKET=off"
+  echo "ACCOUNT_TEMP=missing"
 fi
-exit 0'
-if [ "{mode_tag}" = "dedicated" ]; then
-  TEMP=$(sudo -n sh -c "$TEMP_SH" sh "/home/{DEFAULT_HOST_USER}" "{DEFAULT_HOST_USER}" 2>/dev/null || sh -c "$TEMP_SH" sh "/home/{DEFAULT_HOST_USER}" "{DEFAULT_HOST_USER}" 2>/dev/null)
-else
-  TEMP=$(sh -c "$TEMP_SH" sh "$HOME" "$(id -un)" 2>/dev/null)
+if [ -e "/etc/systemd/user/sockets.target.wants/podman.socket" ]; then
+  echo "CTR_SOCKET=on"
 fi
-echo "ACCOUNT_TEMP=$TEMP"
 if [ "{mode_tag}" = "dedicated" ]; then
-  WRAP="/home/{DEFAULT_HOST_USER}/.local/bin/olo-armadad"
   # (As root where who signed in can't ask: a host with no system bus, a minimal
   # install, answers systemctl to root alone, and its service was "not there" on every
   # look.)
@@ -1530,21 +1534,12 @@ if [ "{mode_tag}" = "dedicated" ]; then
   SVC_BURST=$(sysd show olo-armadad.service -p StartLimitBurst --value)
   STATUS=$(sudo -n -u {DEFAULT_HOST_USER} -H "{INSTALL_CLI_PATH}" status --json 2>/dev/null) && HEALTH=1 || HEALTH=0
 else
-  WRAP="$HOME/.local/bin/olo-armadad"
   export XDG_RUNTIME_DIR="${{XDG_RUNTIME_DIR:-/run/user/$(id -u)}}"
   SVC_ACT=$(systemctl --user is-active olo-armadad.service >/dev/null 2>&1 && echo 1 || echo 0)
   SVC_EN=$(systemctl --user is-enabled olo-armadad.service >/dev/null 2>&1 && echo 1 || echo 0)
   SVC_TASKS=$(systemctl --user show olo-armadad.service -p TasksMax --value 2>/dev/null)
   SVC_BURST=$(systemctl --user show olo-armadad.service -p StartLimitBurst --value 2>/dev/null)
   STATUS=$("{INSTALL_CLI_PATH}" status --json 2>/dev/null) && HEALTH=1 || HEALTH=0
-fi
-# (The dedicated account's home is closed to who signed in on most systems: the wrapper
-# is looked for as root then, as the key above is. Without that it was "not there" on
-# every look, and a host that was set up was offered its step again each time.)
-if {{ [ -x "$WRAP" ] && grep -q 'OLO_ARMADA_QUIC_BIND' "$WRAP" 2>/dev/null; }} || sudo -n sh -c '[ -x "$1" ] && grep -q OLO_ARMADA_QUIC_BIND "$1"' sh "$WRAP" 2>/dev/null; then
-  echo "QUIC_WRAP=1"
-else
-  echo "QUIC_WRAP=0"
 fi
 echo "SVC_ACTIVE=$SVC_ACT"
 echo "SVC_ENABLED=$SVC_EN"
@@ -1884,7 +1879,17 @@ pub fn execute_setup(
             }
         }
         ran.map_err(|(reason, output)| {
-            let detail = if completed.is_empty() {
+            // (A link refused says what to do itself, once: what the step wrote, below it, has
+            // no line of the refusal's, and the account's other lines in words.)
+            let refused = output.lines().any(|l| l.starts_with(LINK_IN_THE_WAY));
+            let output = if output.contains("olo-armada: ") {
+                output.lines().filter(|l| !l.starts_with(LINK_IN_THE_WAY)).map(|l| said_of_the_account(l).unwrap_or_else(|| l.to_owned())).collect::<Vec<_>>().join("\n")
+            } else {
+                output
+            };
+            let detail = if refused {
+                reason
+            } else if completed.is_empty() {
                 format!("{reason} Click Try Again to re-inspect the host and retry.")
             } else {
                 let n = completed.len();
@@ -2013,20 +2018,72 @@ pub fn remote_upload_script(staging_path: &str) -> String {
     format!("cat > '{st}' \\\n  && chmod 0755 '{st}'")
 }
 
-/// Directories of account `user`'s that a step run as root needs, each named, parents first.
-/// `install -d` gives the owner and mode it is told to only to the directories it is named: a
-/// parent it has to make on the way is root's. `~/.local`, made that way for `~/.local/bin`,
-/// was one the account couldn't write in, so its daemon (whose state is `~/.local/state`) could
-/// never start and systemd restarted it for good (2026-12-04, the first host set up for real).
-/// Naming one that is already there gives it back to the account, which is how setting a host
-/// up again mends one left that way.
-fn owned_dirs_cmd(user: &str, dirs: &[String]) -> String {
+/// The delimiter of what a step run as root does as an account, in that account's home
+/// (ARMADA-HOST-9 S): inside it the home is `$HOME` and every path is the account's own;
+/// outside it, root's text never names that home, nor reads or writes in it
+/// (`tests::root_names_no_home_but_as_the_account`).
+const AS_THE_ACCOUNT: &str = "AS_THE_ACCOUNT";
+
+/// `body`, run by a step's root script as `user`, in its home. Everything a root step does in
+/// an account's home is done this way, by the account: a link one of its agents put there
+/// then leads only where the account could go itself (root followed them: a link at
+/// `~/.ssh/authorized_keys` had root append a key to whatever it named, and give it to the
+/// account). `runuser` sets `$HOME` from the account's entry; the heredoc is quoted, so root's
+/// shell reads none of it.
+fn as_the_account(user: &str, body: &str) -> String {
+    format!("runuser -u '{u}' -- sh -s <<'{AS_THE_ACCOUNT}'\nset -eu\ncd \"$HOME\"\n{body}\n{AS_THE_ACCOUNT}", u = sh_escape(user))
+}
+
+/// The line an account's part of a step writes where it finds a link in a place Set Up makes
+/// something (tab-separated: this, the path from its home, where the link leads), and the
+/// line for what of its `~/.local` is root's beyond the folder itself (this, the path): the
+/// app puts both in words ([`said_of_the_account`]).
+const LINK_IN_THE_WAY: &str = "olo-armada: a link in the way";
+const ROOT_OWNS: &str = "olo-armada: root owns";
+
+/// The account's lines that refuse a link where Set Up is to make something: each of `paths`
+/// (from its home, parents first) that is a link is named with where it leads, and the step
+/// ends there. Nothing is made through it, and nothing is removed for the person.
+fn refuse_links_sh(paths: &[&str]) -> String {
+    format!(
+        "for p in {}; do\n  if [ -L \"$p\" ]; then\n    printf '%s\\t~/%s\\t%s\\n' '{LINK_IN_THE_WAY}' \"$p\" \"$(readlink \"$p\")\" >&2\n    exit 3\n  fi\ndone",
+        paths.join(" ")
+    )
+}
+
+/// Root's one deed by a path in an account's home: its `~/.local` given back where root owns
+/// it. Set Up's `install -d` of `~/.local/bin` once made `~/.local` root's, where the daemon
+/// (whose state is `~/.local/state`) could never start (2026-12-04, the first host set up for
+/// real), and the account can't take it back itself. The folder alone, by `stat` and `chown
+/// -h`, neither of which follows a link: a link there stays the account's, and nothing under
+/// it is touched. What else of `~/.local` is root's the account names ([`roots_in_local_sh`]),
+/// and nothing mends.
+fn mend_local_sh(user: &str) -> String {
     let u = sh_escape(user);
-    let mut cmd = format!("install -d -o '{u}' -g '{u}' -m 0755");
-    for dir in dirs {
-        cmd.push_str(&format!(" \\\n  '{}'", sh_escape(dir)));
+    format!("if [ \"$(stat -c %u '/home/{u}/.local' 2>/dev/null)\" = 0 ]; then\n  chown -h '{u}:{u}' '/home/{u}/.local'\nfi")
+}
+
+/// The account's lines naming what of its `~/.local` is root's, two levels down and never
+/// through a link, after [`mend_local_sh`]: said, and left as it is.
+fn roots_in_local_sh() -> String {
+    format!(
+        "if [ -d .local ] && [ ! -L .local ]; then\n  find .local -mindepth 1 -maxdepth 2 -user 0 -print 2>/dev/null \\\n    | while IFS= read -r f; do printf '%s\\t~/%s\\n' '{ROOT_OWNS}' \"$f\" >&2; done\nfi"
+    )
+}
+
+/// What a line the agents' account's part of a step wrote says, in words, where it is one of
+/// its own ([`LINK_IN_THE_WAY`], [`ROOT_OWNS`]).
+fn said_of_the_account(line: &str) -> Option<String> {
+    let mut parts = line.trim_end().split('\t');
+    match (parts.next()?, parts.next(), parts.next()) {
+        (LINK_IN_THE_WAY, Some(path), Some(to)) => Some(olo_kit::en!(
+            "{} is a link to {}: Set Up makes nothing through a link in olo-agent-armada\u{2019}s home. Take the link away as olo-agent-armada, then click Try Again.",
+            path,
+            to
+        )),
+        (ROOT_OWNS, Some(path), None) => Some(olo_kit::en!("{} is root\u{2019}s: Set Up gives back only ~/.local itself, and leaves this as it is.", path)),
+        _ => None,
     }
-    cmd
 }
 
 /// How long a step waits for the daemon to answer after starting it (or finding it started).
@@ -2131,25 +2188,28 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
                 cmds.push("set -eu".to_owned());
             }
             cmds.push(format!("id -u '{u}' >/dev/null 2>&1 \\\n  || useradd -m -d '/home/{u}' -s /bin/bash '{u}'"));
-            cmds.push(owned_dirs_cmd(user, &[format!("/home/{user}/.local"), format!("/home/{user}/.local/bin")]));
             // (Its own services, the Token Pool's among them, and its agents' daemon run with
             // nobody signed in to it; checked, since the daemon's agents live by it.)
             cmds.push(if preview { format!("loginctl enable-linger '{u}'") } else { linger_on_script(user, SYSTEMD_BOOTED, LINGER_DIR) });
+            cmds.push(mend_local_sh(user));
+            // (What is made in its home is made by the account: `~/.local/bin`, and its
+            // `~/.ssh` with the key, each mode its own.)
+            let mut body = vec![refuse_links_sh(&[".local", ".local/bin", ".ssh", ".ssh/authorized_keys"]), roots_in_local_sh(), "mkdir -p .local/bin".to_owned()];
             if let Some(pk) = pubkey {
                 let blob = extract_key_blob(Some(pk)).unwrap_or_else(|| pk.clone());
-                cmds.push(format!("install -d -o '{u}' -g '{u}' -m 0700 \\\n  '/home/{u}/.ssh'"));
-                cmds.push(format!("touch '/home/{u}/.ssh/authorized_keys'"));
+                body.push("umask 077\nmkdir -p .ssh\nchmod 0700 .ssh\ntouch .ssh/authorized_keys".to_owned());
                 if preview {
-                    cmds.push(format!("grep -Fq \"<your SSH key>\" '/home/{u}/.ssh/authorized_keys' \\\n  || printf '%s\\n' \"<your SSH public key>\" \\\n  >> '/home/{u}/.ssh/authorized_keys'"));
+                    body.push("grep -Fq \"<your SSH key>\" .ssh/authorized_keys \\\n  || printf '%s\\n' \"<your SSH public key>\" \\\n  >> .ssh/authorized_keys".to_owned());
                 } else {
-                    cmds.push(format!(
-                        "grep -Fq '{blob}' '/home/{u}/.ssh/authorized_keys' \\\n  || printf '%s\\n' '{pk}' \\\n  >> '/home/{u}/.ssh/authorized_keys'",
+                    body.push(format!(
+                        "grep -Fq '{blob}' .ssh/authorized_keys \\\n  || printf '%s\\n' '{pk}' \\\n  >> .ssh/authorized_keys",
                         blob = sh_escape(&blob),
                         pk = sh_escape(pk.trim()),
                     ));
                 }
-                cmds.push(format!("chown '{u}:{u}' \\\n  '/home/{u}/.ssh/authorized_keys' \\\n  && chmod 0600 '/home/{u}/.ssh/authorized_keys'"));
+                body.push("chmod 0600 .ssh/authorized_keys".to_owned());
             }
+            cmds.push(as_the_account(user, &body.join("\n")));
             cmds.join("\n")
         }
         StepAction::TakeBackSudo { user } => take_back_sudo_script(user, SUDOERS_DIR, preview),
@@ -2300,9 +2360,7 @@ exit 1"#,
             }
         }
         StepAction::InstallQuicWrapper { target_user, target_home, bind_ip, needs_root } => {
-            let u = sh_escape(target_user);
             let dir = sh_escape(&format!("{target_home}/.local/bin"));
-            let owned_dirs = owned_dirs_cmd(target_user, &[format!("{target_home}/.local"), format!("{target_home}/.local/bin")]);
             let path = sh_escape(&format!("{target_home}/.local/bin/olo-armadad"));
             let oa_link = sh_escape(&format!("{target_home}/.local/bin/oa"));
             // (A bind the host's own environment gives, `/etc/environment`'s, is kept: a fixed
@@ -2314,16 +2372,19 @@ exit 1"#,
                 cmds.push("set -eu".into());
             }
             if *needs_root {
-                cmds.push(owned_dirs);
-                cmds.push("tmp=$(mktemp /var/tmp/olo-armada-wrap.XXXXXX)".into());
-                if preview {
-                    cmds.push(format!("# write wrapper: OLO_ARMADA_QUIC_BIND=\"{bind_ip}:0\""));
-                } else {
-                    cmds.push("trap 'rm -f \"$tmp\"' EXIT".into());
-                    cmds.push(format!("printf '%s' '{b64}' | base64 -d > \"$tmp\""));
-                }
-                cmds.push(format!("install -o '{u}' -g '{u}' -m 0755 \"$tmp\" \\\n  '{path}' \\\n  && rm -f \"$tmp\""));
-                cmds.push(format!("ln -sf '{INSTALL_BIN_PATH}' '{oa_link}' \\\n  && chown -h '{u}:{u}' '{oa_link}'"));
+                // (The dedicated account's: root gives back its `~/.local` where an older Set Up
+                // left it root's, and the account writes the wrapper itself, through no link.)
+                cmds.push(mend_local_sh(target_user));
+                let write = if preview { format!("# write wrapper: OLO_ARMADA_QUIC_BIND=\"{bind_ip}:0\"") } else { format!("printf '%s' '{b64}' | base64 -d > .local/bin/olo-armadad.new") };
+                let body = [
+                    refuse_links_sh(&[".local", ".local/bin"]),
+                    roots_in_local_sh(),
+                    "mkdir -p .local/bin".to_owned(),
+                    write,
+                    "chmod 0755 .local/bin/olo-armadad.new\nmv -f .local/bin/olo-armadad.new .local/bin/olo-armadad".to_owned(),
+                    format!("ln -sfn '{INSTALL_BIN_PATH}' .local/bin/oa"),
+                ];
+                cmds.push(as_the_account(target_user, &body.join("\n")));
             } else {
                 cmds.push(format!("mkdir -p '{dir}'"));
                 cmds.push("tmp=$(mktemp /var/tmp/olo-armada-wrap.XXXXXX)".into());
@@ -2367,8 +2428,10 @@ exit 1"#,
             if !preview {
                 cmds.push("set -eu".into());
             }
-            // (Where the daemon keeps its state: its own to make, in folders that are the account's.)
-            cmds.push(owned_dirs_cmd(user, &[format!("/home/{user}/.local"), format!("/home/{user}/.local/state")]));
+            // (Where the daemon keeps its state: made by the account itself, through no link,
+            // its `~/.local` given back first where an older Set Up left it root's.)
+            cmds.push(mend_local_sh(user));
+            cmds.push(as_the_account(user, &[refuse_links_sh(&[".local", ".local/state"]), roots_in_local_sh(), "mkdir -p .local/state".to_owned()].join("\n")));
             cmds.push("tmp=$(mktemp /var/tmp/olo-armadad-unit.XXXXXX)".into());
             if preview {
                 cmds.push(format!("# write systemd unit ({} lines)", unit.lines().filter(|line| !line.trim().is_empty()).count()));
@@ -2451,7 +2514,12 @@ exit 1"#,
     }
 }
 
-fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Option<&str>, mut emit: impl FnMut(&str)) -> Result<(), (String, String)> {
+fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Option<&str>, mut said: impl FnMut(&str)) -> Result<(), (String, String)> {
+    // (What the account's part of a step found, a link or what of ~/.local is root's, in words.)
+    let mut emit = |line: &str| match said_of_the_account(line) {
+        Some(words) => said(&words),
+        None => said(line),
+    };
     // When uploading a local binary to a remote host, stream bytes via the exact shared upload command
     // first, then execute the exact shared root-install script from `render_step_script`.
     if let StepAction::InstallBinaryFromLocal { local_path, staging_path, .. } = action
@@ -2466,25 +2534,7 @@ fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Op
     }
 
     let script = render_step_script(action, probe.is_local, false);
-    let needs_root =
-        matches!(
-            action,
-            StepAction::CreateDedicatedUser { .. }
-                | StepAction::TakeBackSudo { .. }
-                | StepAction::InstallBinaryFromLocal { .. }
-                | StepAction::InstallBinaryFromRelease { .. }
-                | StepAction::InstallDedicatedService { .. }
-                | StepAction::EnableUserLinger { .. }
-                | StepAction::InstallScreenLibraries { .. }
-                | StepAction::InstallShell { .. }
-        ) || matches!(
-            action,
-            StepAction::InstallQuicWrapper { needs_root: true, .. }
-                | StepAction::VerifyDaemon { as_dedicated: true, .. }
-                | StepAction::ReloadDaemon { as_dedicated: true, .. }
-                | StepAction::CleanTempByAge { as_dedicated: true, .. }
-                | StepAction::LetRunContainers { as_root: true, .. }
-        );
+    let needs_root = step_runs_as_root(action);
     let timeout = match action {
         // (Mesa and its renderer: some 150 MB, over whatever link the host has.)
         StepAction::InstallScreenLibraries { .. } => Duration::from_secs(900),
@@ -2500,12 +2550,36 @@ fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Op
     check_ok(out)
 }
 
+/// Whether root runs `action`'s script (by sudo, or as who signed in where that is root).
+/// Every action is named here, so one added says which it is; what root runs names no path
+/// in an account's home but in what it does as the account
+/// (`tests::root_names_no_home_but_as_the_account`).
+fn step_runs_as_root(action: &StepAction) -> bool {
+    match action {
+        StepAction::CreateDedicatedUser { .. }
+        | StepAction::TakeBackSudo { .. }
+        | StepAction::InstallBinaryFromLocal { .. }
+        | StepAction::InstallBinaryFromRelease { .. }
+        | StepAction::InstallDedicatedService { .. }
+        | StepAction::EnableUserLinger { .. }
+        | StepAction::InstallScreenLibraries { .. }
+        | StepAction::InstallShell { .. } => true,
+        StepAction::InstallQuicWrapper { needs_root, .. } => *needs_root,
+        StepAction::VerifyDaemon { as_dedicated, .. } | StepAction::ReloadDaemon { as_dedicated, .. } | StepAction::CleanTempByAge { as_dedicated, .. } => *as_dedicated,
+        StepAction::LetRunContainers { as_root, .. } => *as_root,
+        StepAction::InstallLoginUserService { .. } => false,
+    }
+}
+
+/// A step's failure: the account's refusal of a link in its words where that is why (the step
+/// ends there: [`refuse_links_sh`]), else its exit status; and all it said.
 fn check_ok(out: ExecOutput) -> Result<(), (String, String)> {
     if out.exit_code == 0 {
         return Ok(());
     }
     let combined = format!("{}\n{}", out.stdout.trim(), out.stderr.trim()).trim().to_owned();
-    Err((format!("Exited with status {}.", out.exit_code), combined))
+    let refused = combined.lines().filter(|l| l.starts_with(LINK_IN_THE_WAY)).find_map(said_of_the_account);
+    Err((refused.unwrap_or_else(|| format!("Exited with status {}.", out.exit_code)), combined))
 }
 
 fn write_provision_receipt(runner: &Runner, probe: &HostProbe, mode: SetupMode, receipt: &ProvisionReceipt, sudo_pw: Option<&str>) -> Result<(), String> {
@@ -3215,14 +3289,13 @@ fi
 if as_u systemctl --user disable --now podman.socket podman.service \
     >/dev/null 2>&1; then
   echo "turned off $u's podman service, which Set Up had turned on"
+elif as_u sh -s <<'{AS_THE_ACCOUNT}'
+rm -f "$HOME/.config/systemd/user/sockets.target.wants/podman.socket"
+{AS_THE_ACCOUNT}
+then
+  echo "$u's systemd isn't running: its podman.socket won't start again"
 else
-  home=$(getent passwd "$u" | cut -d: -f6)
-  if as_u rm -f \
-      "$home/.config/systemd/user/sockets.target.wants/podman.socket"; then
-    echo "$u's systemd isn't running: its podman.socket won't start again"
-  else
-    echo "$u's systemd isn't running, and its podman.socket couldn't be removed"
-  fi
+  echo "$u's systemd isn't running, and its podman.socket couldn't be removed"
 fi"#
             )
         }
@@ -3296,19 +3369,24 @@ fi"#
     }
 }
 
+/// Whether root runs Deprovision's `action` ([`step_runs_as_root`]'s, for Deprovision).
+fn deprovision_runs_as_root(action: &DeprovisionAction) -> bool {
+    match action {
+        DeprovisionAction::RemoveSystemService
+        | DeprovisionAction::DisableUserLinger { .. }
+        | DeprovisionAction::RemoveSystemBinaries
+        | DeprovisionAction::RemoveBrush
+        | DeprovisionAction::RemoveSystemReceipt
+        | DeprovisionAction::RemoveDedicatedSudoers { .. }
+        | DeprovisionAction::RemoveDedicatedUser { .. } => true,
+        DeprovisionAction::DisablePodmanSocket { as_root, .. } => *as_root,
+        DeprovisionAction::RemoveUserService { .. } | DeprovisionAction::RemoveUserWrappers { .. } | DeprovisionAction::RemoveUserStateDir { .. } | DeprovisionAction::VerifyClean { .. } => false,
+    }
+}
+
 fn run_deprovision_step(runner: &Runner, probe: &HostProbe, action: &DeprovisionAction, sudo_pw: Option<&str>, mut emit: impl FnMut(&str)) -> Result<(), (String, String)> {
     let script = render_deprovision_script(action, false);
-    let needs_root = matches!(
-        action,
-        DeprovisionAction::RemoveSystemService
-            | DeprovisionAction::DisableUserLinger { .. }
-            | DeprovisionAction::RemoveSystemBinaries
-            | DeprovisionAction::RemoveBrush
-            | DeprovisionAction::RemoveSystemReceipt
-            | DeprovisionAction::RemoveDedicatedSudoers { .. }
-            | DeprovisionAction::RemoveDedicatedUser { .. }
-            | DeprovisionAction::DisablePodmanSocket { as_root: true, .. }
-    );
+    let needs_root = deprovision_runs_as_root(action);
     let out = if needs_root { runner.exec_as_root(probe, &script, sudo_pw, Duration::from_secs(30), &mut emit) } else { runner.exec(&script, None, Duration::from_secs(30), &mut emit) }
         .map_err(|e| ("Command execution failed.".into(), e))?;
     check_ok(out)
@@ -3507,8 +3585,9 @@ mod tests {
         assert!(said("", "").is_empty(), "a home that couldn't be read: nothing planned");
     }
 
-    /// Set Up's look in `~/tmp` as it runs on a host (the probe's own shell, run here on three
-    /// homes): a new host's agents' account, not made yet, holds nothing of a person's, so its
+    /// Set Up's look in `~/tmp` as it runs on a host (the probe's own shell, what it reads as the
+    /// account, run here on three homes, the account's entry a `getent` of the test's): a new
+    /// host's agents' account, not made yet, holds nothing of a person's, so its
     /// clean is planned after the daemon's steps (the lead's FIX 3 of ARMADA-HOST-15 B: it was
     /// planned for no new host, whose `~/tmp` was then never cleaned); a home that can't be
     /// entered plans nothing and says so; a count cut short says "over".
@@ -3516,11 +3595,21 @@ mod tests {
     fn a_new_hosts_tmp_is_cleaned_by_age_and_a_home_not_looked_in_is_said() {
         use std::os::unix::fs::PermissionsExt as _;
         let script = probe_script(SetupMode::DedicatedUser, None);
-        let start = script.find("TEMP_SH='").unwrap() + "TEMP_SH='".len();
-        let temp_sh = &script[start..start + script[start..].find("\nexit 0'").unwrap() + "\nexit 0".len()];
+        let opened = format!("<<'{AS_THE_ACCOUNT}'\n");
+        let start = script.find(&opened).unwrap() + opened.len();
+        let reads = &script[start..start + script[start..].find(&format!("\n{AS_THE_ACCOUNT}\n")).unwrap()];
         let me = String::from_utf8(Command::new("id").arg("-un").output().unwrap().stdout).unwrap().trim().to_owned();
-        let looked = |home: &Path| String::from_utf8(Command::new("sh").args(["-c", temp_sh, "sh"]).arg(home).arg(&me).output().unwrap().stdout).unwrap();
         let base = crate::test_dir::TestDir::new("setup-tmp");
+        // (The account's entry, `getent passwd`'s: the home the look is to read.)
+        std::fs::create_dir_all(base.join("bin")).unwrap();
+        let looked = |home: &Path| {
+            std::fs::write(base.join("bin/getent"), format!("#!/bin/sh\nprintf '%s:x:1000:1000::%s:/bin/sh\\n' \"$2\" '{}'\n", home.display())).unwrap();
+            std::fs::set_permissions(base.join("bin/getent"), std::fs::Permissions::from_mode(0o755)).unwrap();
+            let path = format!("{}:{}", base.join("bin").display(), std::env::var("PATH").unwrap_or_default());
+            let out = Command::new("sh").args(["-c", reads, "sh", &me, ""]).env("PATH", path).output().unwrap();
+            let said = String::from_utf8(out.stdout).unwrap();
+            said.lines().find_map(|l| l.strip_prefix("ACCOUNT_TEMP=")).map(|t| format!("{t}\n")).unwrap_or_default()
+        };
         std::fs::create_dir_all(base.join("home/tmp/sub")).unwrap();
         std::fs::write(base.join("home/tmp/a"), b"x").unwrap();
         std::fs::write(base.join("home/tmp/sub/b"), b"x").unwrap();
@@ -3694,33 +3783,147 @@ mod tests {
         assert!(!own.detail.contains("Installs") && !own.detail.contains("subordinate"), "{}", own.detail);
     }
 
-    /// Each command of `script` (its `\` continuations joined) that writes by a path inside
-    /// `home` (named, or as `$home`) other than through `as_u`, the script's way of running
-    /// a command as the account: what root would do there, where any agent may put a link.
-    fn as_root_in_home(script: &str, home: &str) -> Vec<String> {
-        const WRITES: [&str; 12] = ["rm ", "mv ", "cp ", "ln ", "install ", "mkdir ", "touch ", "chmod ", "chown ", "tee ", "sed -i", ">"];
-        script
-            .replace("\\\n", " ")
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.starts_with('#'))
-            .filter_map(|l| {
-                let at = [l.find("$home"), l.find(home)].into_iter().flatten().min()?;
-                (!l[..at].contains("as_u ") && WRITES.iter().any(|w| l.contains(w))).then(|| l.to_owned())
-            })
-            .collect()
+    /// The lines of `script` that root would run naming an account's home by any of `tokens`
+    /// (its path, `$HOME`, `~`, its field of the account's entry…), its `\` continuations
+    /// joined: all but what is done as the account, each `AS_THE_ACCOUNT` heredoc opened by
+    /// `runuser -u` or by a function of the script's own that is one (`as_u`, `as_agents`),
+    /// with nothing else on its line to redirect or pipe; and but `whole`, lines allowed as
+    /// they are (a function that is the account is one defined, in one of its branches, by
+    /// `runuser -u`: in the other it runs as the account already). A heredoc of that name
+    /// opened otherwise is itself one of them.
+    fn root_names_home(script: &str, tokens: &[&str], whole: &[String]) -> Vec<String> {
+        let joined = script.replace("\\\n", " ");
+        let opened = format!("<<'{AS_THE_ACCOUNT}'");
+        let runs_as_the_account = |opener: &str| {
+            let run = opener.trim_start_matches("if ").trim_start_matches("elif ");
+            let by_function = ["as_u ", "as_agents "].iter().find(|f| run.starts_with(**f)).is_some_and(|f| {
+                let name = f.trim();
+                joined.split(&format!("{name}() {{")).skip(1).any(|def| def.split('}').next().unwrap_or("").contains("runuser -u"))
+            });
+            let before = &run[..run.len() - opened.len()];
+            (run.starts_with("runuser -u ") || by_function) && !before.contains(['>', '|', ';', '&', '`'])
+        };
+        let mut found = Vec::new();
+        let mut lines = joined.lines().map(str::trim);
+        while let Some(line) = lines.next() {
+            if line.ends_with(&opened) {
+                if !runs_as_the_account(line) {
+                    found.push(line.to_owned());
+                }
+                for body in lines.by_ref() {
+                    if body == AS_THE_ACCOUNT {
+                        break;
+                    }
+                }
+                continue;
+            }
+            if line.starts_with('#') || whole.iter().any(|w| w == line) {
+                continue;
+            }
+            if tokens.iter().any(|t| line.contains(t)) {
+                found.push(line.to_owned());
+            }
+        }
+        found
     }
 
-    /// Deprovision, as root, writes nothing by a path inside the agents' home, where any agent
-    /// may put a link: the podman service's link there is removed as the account (`as_u`), so
-    /// a link reaches only what the account could remove itself. (The lead's FIX 1 of
-    /// ARMADA-HOST-9 R: root removed it, and a link to a folder of the system's would have had
-    /// root remove that folder's `podman.socket`.)
+    /// What names an account's home in a script: its path, `$home`, `$HOME`, `~` and the
+    /// account's entry's field for it.
+    fn home_tokens(home: &str) -> Vec<&str> {
+        vec![home, "$home", "${home}", "$HOME", "${HOME}", "~", "-f6", "$6"]
+    }
+
+    /// Nothing root runs, in Set Up, Deprovision or their probes, names a path in an account's
+    /// home but in what it does as the account (ARMADA-HOST-9 S): root followed links there
+    /// (a link at `~/.ssh/authorized_keys` to /etc/passwd had root append a key to it and give
+    /// it to the account; at `~/.local` to /etc, make `/etc/bin` the account's). The lines the
+    /// test allows whole: `useradd`, making the home, and the one mend of `~/.local`, whose
+    /// `stat` and `chown -h` follow no link. Every step that can be planned is rendered, each
+    /// kind of it, in both modes, and Deprovision's; first, the test shows it finds a write, a
+    /// read, a path through a variable and a heredoc not the account's.
     #[test]
-    fn deprovision_as_root_writes_in_the_agents_home_only_as_the_account() {
-        let script = render_deprovision_script(&DeprovisionAction::DisablePodmanSocket { user: DEFAULT_HOST_USER.into(), as_root: true }, false);
-        assert_eq!(as_root_in_home(&script, &format!("/home/{DEFAULT_HOST_USER}")), Vec::<String>::new(), "{script}");
-        assert!(script.contains("as_u rm -f"), "{script}");
+    fn root_names_no_home_but_as_the_account() {
+        let u = DEFAULT_HOST_USER;
+        let home = format!("/home/{u}");
+        let tokens = home_tokens(&home);
+        let whole: Vec<String> = mend_local_sh(u).lines().map(|l| l.trim().to_owned()).chain([format!("id -u '{u}' >/dev/null 2>&1    || useradd -m -d '/home/{u}' -s /bin/bash '{u}'")]).collect();
+
+        // (What it finds.)
+        for planted in [
+            format!("install -d -o '{u}' -g '{u}' -m 0700 '{home}/.ssh'"),
+            format!("grep -Fq \"$BLOB\" '{home}/.ssh/authorized_keys'"),
+            format!("h=$(getent passwd '{u}' | cut -d: -f6)\ninstall -d \"$h/.ssh\""),
+            format!("cat > /etc/x <<'{AS_THE_ACCOUNT}'\nkey\n{AS_THE_ACCOUNT}"),
+            format!("runuser -u '{u}' -- sh -s > '{home}/x' <<'{AS_THE_ACCOUNT}'\n:\n{AS_THE_ACCOUNT}"),
+            format!("as_u() {{ env \"$@\"; }}\nas_u sh -s <<'{AS_THE_ACCOUNT}'\n:\n{AS_THE_ACCOUNT}"),
+        ] {
+            assert_ne!(root_names_home(&planted, &tokens, &whole), Vec::<String>::new(), "not found: {planted}");
+        }
+        assert_eq!(root_names_home(&as_the_account(u, "touch .ssh/authorized_keys"), &tokens, &whole), Vec::<String>::new());
+
+        let key = Some("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation".to_owned());
+        let setup = [
+            StepAction::CreateDedicatedUser { user: u.into(), pubkey: key.clone() },
+            StepAction::CreateDedicatedUser { user: u.into(), pubkey: None },
+            StepAction::TakeBackSudo { user: u.into() },
+            StepAction::InstallBinaryFromLocal { local_path: PathBuf::from("/usr/local/bin/olo-armadad"), sha256_hex: "0".repeat(64), staging_path: "/var/tmp/olo-armadad-upload-1234".into() },
+            StepAction::InstallBinaryFromRelease { arch: "x86_64".into(), fetcher: Fetcher::Curl },
+            StepAction::InstallShell { user: u.into(), install: true },
+            StepAction::InstallScreenLibraries { manager: "apt-get".into() },
+            StepAction::LetRunContainers { user: u.into(), manager: "apt-get".into(), lacks: vec!["podman".into(), "userbus".into()], subids: true, as_root: true },
+            StepAction::ReloadDaemon { target_user: u.into(), as_dedicated: true, sha256_hex: "0".repeat(64) },
+            StepAction::InstallQuicWrapper { target_user: u.into(), target_home: home.clone(), bind_ip: "203.0.113.7".into(), needs_root: true },
+            StepAction::InstallDedicatedService { user: u.into() },
+            StepAction::EnableUserLinger { user: u.into() },
+            StepAction::InstallLoginUserService { target_home: home.clone() },
+            StepAction::VerifyDaemon { target_user: u.into(), as_dedicated: true },
+            StepAction::CleanTempByAge { target_user: u.into(), as_dedicated: true, days: 7 },
+        ];
+        assert_eq!(setup.iter().map(std::mem::discriminant).collect::<std::collections::HashSet<_>>().len(), 14, "a step of every kind");
+        let login = [
+            StepAction::LetRunContainers { user: "sam".into(), manager: "dnf".into(), lacks: vec!["podman".into()], subids: true, as_root: true },
+            StepAction::EnableUserLinger { user: "sam".into() },
+            StepAction::InstallBinaryFromLocal { local_path: PathBuf::from("/home/sam/.local/olo/olo-armadad"), sha256_hex: "0".repeat(64), staging_path: String::new() },
+        ];
+        for (action, home) in setup.iter().map(|a| (a, home.as_str())).chain(login.iter().map(|a| (a, "/home/sam"))) {
+            if !step_runs_as_root(action) {
+                continue;
+            }
+            let tokens = home_tokens(home);
+            for (preview, is_local) in [(false, false), (false, true), (true, false)] {
+                let script = render_step_script(action, is_local, preview);
+                assert_eq!(root_names_home(&script, &tokens, &whole), Vec::<String>::new(), "{action:?}, preview {preview}:\n{script}");
+            }
+        }
+
+        let deprovision = [
+            DeprovisionAction::RemoveSystemService,
+            DeprovisionAction::RemoveUserService { target_home: "/home/sam".into() },
+            DeprovisionAction::DisableUserLinger { user: u.into() },
+            DeprovisionAction::RemoveUserWrappers { target_home: "/home/sam".into(), remove_wrapper: true, remove_oa_link: true },
+            DeprovisionAction::RemoveUserStateDir { target_home: "/home/sam".into() },
+            DeprovisionAction::RemoveSystemBinaries,
+            DeprovisionAction::DisablePodmanSocket { user: u.into(), as_root: true },
+            DeprovisionAction::RemoveBrush,
+            DeprovisionAction::RemoveDedicatedSudoers { user: u.into() },
+            DeprovisionAction::RemoveDedicatedUser { user: u.into(), delete_home: true },
+            DeprovisionAction::RemoveSystemReceipt,
+            DeprovisionAction::VerifyClean { expect_user_removed: true, dedicated_user: u.into(), binary: INSTALL_BIN_PATH.into() },
+        ];
+        assert_eq!(deprovision.iter().map(std::mem::discriminant).collect::<std::collections::HashSet<_>>().len(), 12, "a step of every kind");
+        for action in deprovision.iter().filter(|a| deprovision_runs_as_root(a)) {
+            for preview in [false, true] {
+                let script = render_deprovision_script(action, preview);
+                assert_eq!(root_names_home(&script, &tokens, &whole), Vec::<String>::new(), "{action:?}:\n{script}");
+            }
+        }
+
+        // (The probes run as who signed in, root where that is who: the agents' home is read
+        // in them only as the account. `$HOME` there is who signed in's own.)
+        let agents_home = [home.as_str(), "~olo-agent-armada", "-f6", "$6"];
+        for probe in [probe_script(SetupMode::DedicatedUser, Some("AAAAC3NzaC1lZDI1NTE5AAAAITestKey")), probe_script(SetupMode::LoginUser, None), deprovision_probe_script()] {
+            assert_eq!(root_names_home(&probe, &agents_home, &[]), Vec::<String>::new(), "{probe}");
+        }
     }
 
     /// A sudoers file of the agents' account's that no Set Up wrote is left where the account
@@ -5532,6 +5735,78 @@ esac
         assert!(under.contains("_agent-init_"), "the shell started again isn't under this build's init: {under:?}");
         let (_, left) = host.sh("cd /home/olo-agent-armada && ls -d .local/state/olo-armada-keys .ssh/olo-armada-keys.conf 2>/dev/null; cat .ssh/config");
         assert!(!left.contains("olo-armada-keys") && left.contains("Host example"), "the release's keys link is left, or the person's ssh configuration went with it:\n{left}");
+    }
+
+    /// A link one of the agents' account's agents puts in its home leads Set Up nowhere
+    /// (ARMADA-HOST-9 S), in a machine alone (`OLO_ARMADA_TEST_VM=fedora44|debian13`): links
+    /// are planted there, never here. Set Up, then, as the account, `~/.local` linked to
+    /// /etc and `~/.ssh/authorized_keys` to /etc/passwd, and later `~/.ssh` itself to
+    /// /root/.ssh: Set Up Again, its key's, wrapper's and service's steps asked for, fails at
+    /// each, naming the link and where it leads, and /etc, /etc/passwd, /etc/shadow and
+    /// /root/.ssh are as they were. The links taken away, it makes everything in the real
+    /// places, the account's. `oa daemon setup-host`, `~/.ssh/authorized_keys` linked to
+    /// /etc/shadow: it fails saying so, and the account can't read /etc/shadow after.
+    #[test]
+    #[ignore = "live: a VM where OLO_ARMADA_TEST_VM names one (fedora44, debian13): links planted in the account's home there, never here"]
+    fn a_link_an_agent_plants_in_its_home_leads_set_up_nowhere() {
+        let distribution = std::env::var("OLO_ARMADA_TEST_VM").ok().filter(|v| !v.is_empty()).expect("OLO_ARMADA_TEST_VM names the machine: this test plants links in an account's home, in a machine alone");
+        let host = TestHost::start_vm(&distribution, "links");
+        host.set_up().unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
+        let u = DEFAULT_HOST_USER;
+        let as_account = |script: &str| {
+            let (ok, out) = host.sh(&format!("runuser -u {u} -- sh -c '{}'", sh_escape(&format!("cd && {script}"))));
+            assert!(ok, "as the account, {script}: {out}");
+        };
+        // (Root's files a link could have led it to: owner, mode and what is in them.)
+        let roots = || host.sh("stat -c '%n %U:%G %a' /etc /etc/passwd /etc/shadow /root/.ssh /root/.ssh/authorized_keys 2>&1; sha256sum /etc/passwd /etc/shadow /root/.ssh/authorized_keys 2>&1; ls -d /etc/bin /etc/state /etc/.ssh 2>&1; true").1;
+        let (ok, out) = host.sh("mkdir -p /root/.ssh && chmod 0700 /root/.ssh && touch /root/.ssh/authorized_keys");
+        assert!(ok, "{out}");
+        let before = roots();
+        // (Set Up Again, its key's, wrapper's and service's steps asked for as a host missing
+        // them would be.)
+        let again = || -> Result<SetupSuccess, SetupFailure> {
+            let req = host.request();
+            let (mut probe, _) = inspect_host(&req, None)?;
+            probe.local_binary_path = Some(tree_daemon());
+            probe.dedicated_key_authorized = false;
+            probe.quic_wrapper_ready = false;
+            probe.service_start_limited = false;
+            let steps = plan_setup(&probe, &req).expect("a host that can be set up");
+            let ids: Vec<&str> = steps.iter().map(|step| step.id).collect();
+            assert!(["dedicated-user", "systemd-system"].iter().all(|id| ids.contains(id)), "{ids:?}");
+            execute_setup(&req, &probe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {})
+        };
+        let refused = |link: &str, to: &str| {
+            let failure = again().err().unwrap_or_else(|| panic!("Set Up went through {link}, a link to {to}"));
+            let named = format!("{link} is a link to {to}: Set Up makes nothing through a link in {u}\u{2019}s home");
+            assert!(failure.detail.contains(&named), "Set Up's failure doesn't name {link}:\n{}", said(&failure));
+            assert!(!failure.output.contains(LINK_IN_THE_WAY), "the refusal is said again, in the step's own words, under its sentence:\n{}", failure.output);
+            assert_eq!(roots(), before, "Set Up changed what {link} leads to");
+        };
+
+        as_account("mv .local .local.kept && ln -s /etc .local && mv .ssh/authorized_keys .ssh/keys.kept && ln -s /etc/passwd .ssh/authorized_keys");
+        refused("~/.local", "/etc");
+        as_account("rm .local && mv .local.kept .local");
+        refused("~/.ssh/authorized_keys", "/etc/passwd");
+        as_account("rm .ssh/authorized_keys && mv .ssh .ssh.kept && ln -s /root/.ssh .ssh");
+        refused("~/.ssh", "/root/.ssh");
+        as_account("rm .ssh && mv .ssh.kept .ssh && mv .ssh/keys.kept .ssh/authorized_keys");
+        again().unwrap_or_else(|f| panic!("Set Up Again, the links taken away, failed:\n{}", said(&f)));
+        assert_eq!(roots(), before);
+        let (_, made) = host.sh(&format!("cd /home/{u} && stat -c '%n %U %F' .local .local/bin .local/state .local/bin/olo-armadad .local/bin/oa .ssh .ssh/authorized_keys"));
+        for (path, kind) in [(".local", "directory"), (".local/bin", "directory"), (".local/state", "directory"), (".local/bin/olo-armadad", "regular file"), (".local/bin/oa", "symbolic link"), (".ssh", "directory"), (".ssh/authorized_keys", "regular file")] {
+            assert!(made.lines().any(|l| l == format!("{path} {u} {kind}")), "{path} isn't the account's {kind}:\n{made}");
+        }
+        host.answering("after Set Up Again");
+
+        // (setup-host, by who signed in, as a person would: `sudo` asked for each of root's.)
+        as_account("mv .ssh/authorized_keys .ssh/keys.kept && ln -s /etc/shadow .ssh/authorized_keys");
+        let (ok, out) = host.sh(&format!("runuser -u {} -- {INSTALL_CLI_PATH} daemon setup-host --pubkey 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILinkTest links@test' 2>&1", host.login));
+        assert!(!ok && out.contains("~/.ssh/authorized_keys is a link to /etc/shadow"), "setup-host went through a link to /etc/shadow:\n{out}");
+        assert_eq!(roots(), before, "setup-host changed /etc/shadow");
+        let (read, out) = host.sh(&format!("runuser -u {u} -- cat /etc/shadow >/dev/null 2>&1"));
+        assert!(!read, "the account can read /etc/shadow: {out}");
+        as_account("rm .ssh/authorized_keys && mv .ssh/keys.kept .ssh/authorized_keys");
     }
 
     /// Agents on a host Set Up let run containers run them (GO points 1 and 6 of ARMADA-HOST-9

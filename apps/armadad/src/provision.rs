@@ -118,52 +118,81 @@ pub fn setup_host(user: &str, authorized_pubkeys: &[String], bin_path: &str, dry
             "=== Dry-run plan for user `{user}` (zero touch to existing Olo Rex) ===\n\
              1. Create system/login user `{user}` with home `{home}` if missing.\n\
              2. No sudo for `{user}`: with no sandbox, every agent it runs would be root.\n\
-             3. Install `{bin_path}` and symlink `{home}/.local/bin/oa -> {bin_path}`.\n\
-             4. Append {} public key(s) to `{home}/.ssh/authorized_keys` (0600).\n\
+             3. As `{user}`, in its home: `~/.local/bin`, `~/.local/state`, and `~/.local/bin/oa -> {bin_path}` (its `~/.local` given back first where root owns it).\n\
+             4. As `{user}`: {} public key(s) added to `~/.ssh/authorized_keys` (0600), the keys there kept.\n\
              5. Install `/etc/systemd/system/olo-armadad.service` and `/etc/systemd/system/olo-armadad@.service`:\n{unit}\n\
              6. Enable & start `olo-armadad.service`.",
             authorized_pubkeys.len()
         ));
     }
 
-    // 1. Create user if absent.
     let exists = Command::new("id").arg(user).status().is_ok_and(|s| s.success());
-    if !exists {
-        run_checked("sudo", &["useradd", "-m", "-s", "/bin/bash", user])?;
-    }
-
     // (What root copies into place is written first in a folder of this account's alone, made
     // new: by a name known before in `/var/tmp`, another account could make the file first and
     // change it between its writing and root's copy, and root installed its units.)
     let staging = Staging::new()?;
-
-    // 3. Install binary and `oa` symlink. Every directory is named, parents first: `install -d`
-    //    gives the owner only to those, and a `~/.local` it made on the way to `~/.local/bin`
-    //    was root's, where the daemon (its state is `~/.local/state`) could then never start.
-    run_checked("sudo", &["install", "-d", "-o", user, "-g", user, "-m", "0755", &format!("{home}/.local"), &format!("{home}/.local/bin"), &format!("{home}/.local/state")])?;
-    run_checked("sudo", &["ln", "-sf", bin_path, &format!("{home}/.local/bin/oa")])?;
-
-    // 4. Authorized keys (idempotent append — never clobbers existing keys!).
-    if !authorized_pubkeys.is_empty() {
-        let ssh_dir = format!("{home}/.ssh");
-        let ak_path = format!("{ssh_dir}/authorized_keys");
-        run_checked("sudo", &["install", "-d", "-o", user, "-g", user, "-m", "0700", &ssh_dir])?;
-        let existing = Command::new("sudo").args(["cat", &ak_path]).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-        let merged = merge_authorized_keys(&existing, authorized_pubkeys);
-        let tmp_ak = staging.file("authorized_keys", merged.as_bytes())?;
-        run_checked("sudo", &["install", "-o", user, "-g", user, "-m", "0600", &tmp_ak, &ak_path])?;
-    }
-
-    // 5. Systemd units.
-    let tmp_u = staging.file("olo-armadad.service", unit.as_bytes())?;
-    let tmp_tu = staging.file("olo-armadad@.service", tpl_unit.as_bytes())?;
-    run_checked("sudo", &["install", "-m", "0644", &tmp_u, "/etc/systemd/system/olo-armadad.service"])?;
-    run_checked("sudo", &["install", "-m", "0644", &tmp_tu, "/etc/systemd/system/olo-armadad@.service"])?;
-
-    run_checked("sudo", &["systemctl", "daemon-reload"])?;
-    run_checked("sudo", &["systemctl", "enable", "--now", "olo-armadad.service"])?;
-
+    let units = [
+        (staging.file("olo-armadad.service", unit.as_bytes())?, "/etc/systemd/system/olo-armadad.service"),
+        (staging.file("olo-armadad@.service", tpl_unit.as_bytes())?, "/etc/systemd/system/olo-armadad@.service"),
+    ];
+    provision(user, authorized_pubkeys, bin_path, exists, &units, &mut sudo)?;
     Ok(format!("Provisioned `{user}` (default={DEFAULT_HOST_USER}) and started olo-armadad.service"))
+}
+
+/// The account's lines that refuse a link where setup-host makes something in its home (from
+/// it, parents first): named with where it leads, and setup-host ends there, having made
+/// nothing through it.
+fn refuse_links_sh(user: &str, paths: &[&str]) -> String {
+    format!(
+        "for p in {}; do\n  if [ -L \"$p\" ]; then\n    echo \"~/$p is a link to $(readlink \"$p\"): setup-host makes nothing through a link in {user}'s home. Take the link away as {user}, then run it again.\" >&2\n    exit 3\n  fi\ndone",
+        paths.join(" ")
+    )
+}
+
+/// How setup-host asks root for a command ([`sudo`]): its arguments and what it is given to
+/// read; what it printed, or why it failed.
+type Sudo<'a> = dyn FnMut(&[&str], Option<&[u8]>) -> Result<String, String> + 'a;
+
+/// Everything setup-host asks of root, each through `sudo` (its arguments, what it is given to
+/// read; what it printed back), in order. What is done in the account's home is done as the
+/// account (`runuser -u USER -- sh -c SCRIPT`, the script's paths its own, from its `$HOME`):
+/// a link one of its agents put there leads only where the account could go itself (root
+/// followed them, ARMADA-HOST-9 S: a link at `~/.ssh/authorized_keys` had root read the file
+/// it named, add the keys to it and give it to the account). Root's own commands name no path
+/// in the home but the account's `~/.local`, given back where an older setup left it root's,
+/// by `stat` and `chown -h`, neither of which follows a link.
+fn provision(user: &str, authorized_pubkeys: &[String], bin_path: &str, exists: bool, units: &[(String, &str)], sudo: &mut Sudo<'_>) -> Result<(), String> {
+    let home = format!("/home/{user}");
+    // 1. The account, where there is none.
+    if !exists {
+        sudo(&["useradd", "-m", "-s", "/bin/bash", user], None)?;
+    }
+    // 2. Its `~/.local` given back where root owns it (`install -d` of `~/.local/bin` made it
+    //    root's, where the daemon, whose state is `~/.local/state`, could never start).
+    let local = format!("{home}/.local");
+    if sudo(&["stat", "-c", "%u", &local], None).is_ok_and(|uid| uid.trim() == "0") {
+        sudo(&["chown", "-h", &format!("{user}:{user}"), &local], None)?;
+    }
+    // 3. Its folders and the `oa` link, made by the account.
+    let dirs = format!("cd \"$HOME\"\n{}\nmkdir -p .local/bin .local/state\nln -sfn \"$1\" .local/bin/oa", refuse_links_sh(user, &[".local", ".local/bin", ".local/state"]));
+    sudo(&["runuser", "-u", user, "--", "sh", "-c", &dirs, "sh", bin_path], None)?;
+    // 4. Its authorized keys, read and written by the account: what is there kept, each key
+    //    added once (never clobbering one, so an account can't be locked out).
+    if !authorized_pubkeys.is_empty() {
+        let refuse = refuse_links_sh(user, &[".ssh", ".ssh/authorized_keys"]);
+        let read = format!("cd \"$HOME\"\n{refuse}\ncat .ssh/authorized_keys 2>/dev/null || :");
+        let existing = sudo(&["runuser", "-u", user, "--", "sh", "-c", &read], None)?;
+        let merged = merge_authorized_keys(&existing, authorized_pubkeys);
+        let write = format!("cd \"$HOME\"\n{refuse}\numask 077\nmkdir -p .ssh\nchmod 0700 .ssh\ncat > .ssh/authorized_keys.new\nchmod 0600 .ssh/authorized_keys.new\nmv -f .ssh/authorized_keys.new .ssh/authorized_keys");
+        sudo(&["runuser", "-u", user, "--", "sh", "-c", &write], Some(merged.as_bytes()))?;
+    }
+    // 5. Systemd units, and the service started.
+    for (staged, path) in units {
+        sudo(&["install", "-m", "0644", staged, path], None)?;
+    }
+    sudo(&["systemctl", "daemon-reload"], None)?;
+    sudo(&["systemctl", "enable", "--now", "olo-armadad.service"], None)?;
+    Ok(())
 }
 
 /// A folder of this account's alone (0700), made new in its temporary folder (never one that
@@ -193,13 +222,22 @@ impl Drop for Staging {
     }
 }
 
-fn run_checked(prog: &str, args: &[&str]) -> Result<(), String> {
-    let out = Command::new(prog).args(args).output().map_err(|e| format!("{prog}: {e}"))?;
+/// `args` run by `sudo`, `stdin` given it to read: what it printed, or why it failed (a script
+/// it was given, `sh -c`'s, not repeated).
+fn sudo(args: &[&str], stdin: Option<&[u8]>) -> Result<String, String> {
+    use std::io::Write as _;
+    use std::process::Stdio;
+    let mut child = Command::new("sudo").args(args).stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("sudo: {e}"))?;
+    if let (Some(bytes), Some(mut pipe)) = (stdin, child.stdin.take()) {
+        pipe.write_all(bytes).map_err(|e| format!("sudo: {e}"))?;
+    }
+    let out = child.wait_with_output().map_err(|e| format!("sudo: {e}"))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-        return Err(format!("`{prog} {}` failed: {err}", args.join(" ")));
+        let said: Vec<&str> = args.iter().scan(false, |script, a| Some(if std::mem::replace(script, *a == "-c") { "…" } else { a })).collect();
+        return Err(format!("`sudo {}` failed: {err}", said.join(" ")));
     }
-    Ok(())
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 #[cfg(test)]
@@ -224,5 +262,60 @@ mod tests {
         assert_eq!(merged.lines().count(), 2);
         assert!(merged.contains("existing@host"));
         assert!(merged.contains("new@host"));
+    }
+
+    /// The commands `asked` of root that name a path in `home` (its path, `~`, its field of
+    /// the account's entry) other than as the account (`runuser -u USER --`, whose script
+    /// finds its paths from its own `$HOME`) or as `whole` allows.
+    fn root_names_home(asked: &[Vec<String>], user: &str, home: &str, whole: &[Vec<String>]) -> Vec<String> {
+        let as_the_account = ["runuser", "-u", user, "--"];
+        asked
+            .iter()
+            .filter(|argv| !argv.starts_with(&as_the_account.map(str::to_owned)) && !whole.contains(argv))
+            .filter(|argv| argv.iter().any(|a| [home, "~", "-f6", "$6"].iter().any(|t| a.contains(t))))
+            .map(|argv| argv.join(" "))
+            .collect()
+    }
+
+    /// `oa daemon setup-host` gives root no path in the account's home but its `~/.local`, by
+    /// `stat` and `chown -h`, which follow no link: the account's folders, its `oa` link and
+    /// its keys are made, read and written by the account (ARMADA-HOST-9 S: root read
+    /// `~/.ssh/authorized_keys` and installed it back with the keys added, owned by the
+    /// account, so a link there to /etc/shadow gave the account that file). The keys that
+    /// were there are kept. First, the check shows it finds a read, a write and a path
+    /// through a variable given to root.
+    #[test]
+    fn setup_host_gives_root_no_path_in_the_accounts_home_but_its_local_folder() {
+        let (user, home) = ("olo-agent-armada", "/home/olo-agent-armada");
+        let whole = vec![vec!["stat".to_owned(), "-c".into(), "%u".into(), format!("{home}/.local")], vec!["chown".to_owned(), "-h".into(), format!("{user}:{user}"), format!("{home}/.local")]];
+        let argv = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        for planted in [
+            argv(&["cat", &format!("{home}/.ssh/authorized_keys")]),
+            argv(&["install", "-d", "-o", user, &format!("{home}/.ssh")]),
+            argv(&["sh", "-c", "d=$(getent passwd olo-agent-armada | cut -d: -f6); cat \"$d/.ssh/authorized_keys\""]),
+        ] {
+            assert_ne!(root_names_home(std::slice::from_ref(&planted), user, home, &whole), Vec::<String>::new(), "not found: {planted:?}");
+        }
+
+        let mut asked: Vec<(Vec<String>, Option<Vec<u8>>)> = Vec::new();
+        let mut sudo = |args: &[&str], stdin: Option<&[u8]>| -> Result<String, String> {
+            asked.push((argv(args), stdin.map(<[u8]>::to_vec)));
+            Ok(match args {
+                ["stat", ..] => "0\n".into(),
+                ["runuser", .., script] if script.contains("cat .ssh/authorized_keys") => "ssh-ed25519 AAAAOLD old@host\n".into(),
+                _ => String::new(),
+            })
+        };
+        let units = [("/var/tmp/staged/olo-armadad.service".to_owned(), "/etc/systemd/system/olo-armadad.service")];
+        provision(user, &["ssh-ed25519 AAAANEW new@host".into()], "/usr/local/bin/olo-armadad", false, &units, &mut sudo).unwrap();
+
+        let commands: Vec<Vec<String>> = asked.iter().map(|(a, _)| a.clone()).collect();
+        assert_eq!(root_names_home(&commands, user, home, &whole), Vec::<String>::new(), "{commands:#?}");
+        assert!(commands.contains(&whole[1]), "a ~/.local of root's not given back: {commands:#?}");
+        let (written, keys) = asked.iter().find(|(a, stdin)| a[0] == "runuser" && stdin.is_some()).expect("the keys written as the account");
+        let keys = String::from_utf8_lossy(keys.as_deref().unwrap_or_default());
+        assert!(keys.contains("old@host") && keys.contains("new@host"), "{keys}");
+        assert!(written.last().is_some_and(|script| script.contains("mv -f .ssh/authorized_keys.new .ssh/authorized_keys")), "{written:?}");
+        assert!(commands.iter().any(|a| a == &argv(&["useradd", "-m", "-s", "/bin/bash", user])), "{commands:#?}");
     }
 }

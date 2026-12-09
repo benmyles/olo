@@ -6217,6 +6217,7 @@ your own picture
 {} is Fedora’s own: it can be turned off, not removed.
 {} is a command and takes no messages: this goes to its lead, {}.
 {} is a command: it takes no messages
+{} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
 {} is a path on the host: it isn’t opened here.
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} is a read-only fork: nothing is pasted into it.
@@ -6236,6 +6237,7 @@ your own picture
 {} is ready, made {} ({} to download). Install it? Olo downloads it in the background and switches to it when it's done: your windows stay open.{}
 {} is ready. Click to upgrade.
 {} is removed, but not all of it.
+{} is root’s: Set Up gives back only ~/.local itself, and leaves this as it is.
 {} is running: these take effect at its next start.
 {} is signed in again; {} still isn’t.
 {} is signed out of the Token Pool: sign in to it again ({}).

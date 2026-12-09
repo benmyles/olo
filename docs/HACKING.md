@@ -41156,6 +41156,35 @@ in it is a fixture, a demo or a painted stand-in):
   2 s for good). Host keys are checked against `known_hosts`; an unknown
   one is shown to trust, a changed one refused. A key file is typed or
   chosen in the kit's file panel (`host_setup::choose_key_file`).
+  **Root does nothing in an account's home** (ARMADA-HOST-9 S,
+  2026-12-09: root followed the links its agents can put there; one at
+  `~/.ssh/authorized_keys` to /etc/passwd had Set Up append a key to
+  /etc/passwd and give it to the account, one at `~/.local` to /etc made
+  `/etc/bin` the account's). After `useradd`, what a root step does in
+  the home is done as the account, in a quoted heredoc, `runuser -u U --
+  sh -s <<'AS_THE_ACCOUNT'` (`as_the_account`; its paths its own, from
+  its `$HOME`): `~/.local/bin` and `~/.local/state`, the QUIC wrapper and
+  `oa`'s link, `~/.ssh` and the key; Deprovision's podman link likewise.
+  Each first refuses a link where it makes something: named with where
+  it leads, in words on the step (`refuse_links_sh`,
+  `said_of_the_account`), and the step ends there; nothing is removed for
+  the person. Root's one deed by a path in the home is `~/.local` given
+  back where an older Set Up left it root's (`mend_local_sh`: `stat` and
+  `chown -h`, which follow no link); what else of `~/.local` is root's
+  the account names, and nothing mends. The probes read the home as the
+  account too (`as_agents`: `runuser` where who signed in is root, `sudo
+  -n runuser` where sudo asks nothing, else as who signed in, never as
+  root). `oa daemon setup-host` keeps the rule: every command it gives
+  root goes through one function (`provision`), and the account makes,
+  reads and writes its folders and keys itself. A test renders every
+  root script of both wizards, and the probes, and finds the home named
+  nowhere outside what is done as the account
+  (`root_names_no_home_but_as_the_account`, having shown it finds a
+  planted write, read, path through a variable and heredoc not the
+  account's); a machine test plants the links
+  (`a_link_an_agent_plants_in_its_home_leads_set_up_nowhere`). An older
+  app's Set Up Again, Update or `oa daemon setup-host` still follows
+  them: run this one's.
   **A terminal's SSH keys are its typist's** (Ben, 2026-12-06: "when
   ssh needs a key, ask the Olo Passwords or 1Password of the Armada
   person using that terminal"). Every terminal is the one account's,
@@ -41248,9 +41277,8 @@ in it is a fixture, a demo or a painted stand-in):
   login mode it says that this is the person's own account and names
   the one link systemd writes there. Unticked, none of it is done. The
   probe's three findings (`ContainersProbe`: `CTR_LACKS`, `CTR_SUBIDS`,
-  `CTR_SOCKET`; the agents' account's closed home read as root where
-  sudo asks nothing, else unseen, and on where the receipt says Set Up
-  turned it on) use the step's own tests, so what it installs is never
+  `CTR_SOCKET`; the agents' account's closed home read as the account,
+  else unseen, and on where the receipt says Set Up turned it on) use the step's own tests, so what it installs is never
   offered again. The receipt records what the step said it changed, each
   apart (`installed_container_packages`, `added_subids`,
   `enabled_podman_socket`: `ContainersDid`, from its `olo-armada: …`

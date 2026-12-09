@@ -18836,6 +18836,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is a command: it takes no messages
 {} एक कमांड है: यह संदेश नहीं लेता
 
+{} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
+{} {} की ओर एक लिंक है: सेट अप olo-agent-armada के होम में किसी लिंक के ज़रिए कुछ नहीं बनाता। olo-agent-armada के रूप में लिंक हटाएँ, फिर फिर कोशिश करें पर क्लिक करें।
+
 {} is a path on the host: it isn’t opened here.
 {} होस्ट पर एक पाथ है: इसे यहाँ नहीं खोला जाता।
 
@@ -18892,6 +18895,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} is removed, but not all of it.
 {} हटाया गया, पर पूरा नहीं।
+
+{} is root’s: Set Up gives back only ~/.local itself, and leaves this as it is.
+{} root का है: सेट अप केवल ~/.local को ही लौटाता है, और इसे वैसा ही छोड़ता है।
 
 {} is running: these take effect at its next start.
 {} चल रहा है: ये उसकी अगली शुरुआत पर लागू होंगे।

@@ -18658,6 +18658,9 @@ other: {n} 个已在那里。
 {} is a command: it takes no messages
 {} 是命令：不接收消息
 
+{} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
+{} 是指向 {} 的链接：设置不会通过 olo-agent-armada 主目录中的链接创建任何东西。请以 olo-agent-armada 身份移除该链接，然后点击“重试”。
+
 {} is a path on the host: it isn’t opened here.
 {} 是主机上的路径：不会在这里打开。
 
@@ -18714,6 +18717,9 @@ other: {n} 个已在那里。
 
 {} is removed, but not all of it.
 已移除 {}，但未完全移除。
+
+{} is root’s: Set Up gives back only ~/.local itself, and leaves this as it is.
+{} 属于 root：设置只交还 ~/.local 本身，这个保持原样。
 
 {} is running: these take effect at its next start.
 {} 正在运行：这些设置将在下次启动时生效。

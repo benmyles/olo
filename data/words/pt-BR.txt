@@ -18836,6 +18836,9 @@ há {} horas
 {} is a command: it takes no messages
 {} é um comando: não recebe mensagens
 
+{} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
+{} é um link para {}: a configuração não cria nada através de um link na pasta pessoal de olo-agent-armada. Remova o link como olo-agent-armada e depois clique em Tentar de novo.
+
 {} is a path on the host: it isn’t opened here.
 {} é um caminho no host: não é aberto aqui.
 
@@ -18892,6 +18895,9 @@ Instalando {} ({}, {}%). O Olo passa a usá-lo ao terminar. Suas janelas continu
 
 {} is removed, but not all of it.
 {} foi removido, mas não por completo.
+
+{} is root’s: Set Up gives back only ~/.local itself, and leaves this as it is.
+{} é do root: a configuração devolve só o próprio ~/.local, e deixa isto como está.
 
 {} is running: these take effect at its next start.
 {} está em execução: isto vale a partir do próximo início.

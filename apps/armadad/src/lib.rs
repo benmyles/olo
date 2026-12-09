@@ -37,8 +37,7 @@ mod tests {
             "src/job_cmd.rs: let mut command = std::process::Command::new(&cmd[0]);",
             "src/job_cmd.rs: let status = std::process::Command::new(&cmd[0]).args(&cmd[1..]).status();",
             "src/provision.rs: let exists = Command::new(\"id\").arg(user).status().is_ok_and(|s| s.success());",
-            "src/provision.rs: let existing = Command::new(\"sudo\").args([\"cat\", &ak_path]).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();",
-            "src/provision.rs: let out = Command::new(prog).args(args).output().map_err(|e| format!(\"{prog}: {e}\"))?;",
+            "src/provision.rs: let mut child = Command::new(\"sudo\").args(args).stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!(\"sudo: {e}\"))?;",
         ], "a program started other than by `olo_armada_proto::fds::command`");
     }
 

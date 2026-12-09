@@ -19192,6 +19192,9 @@ other: {n} уже были там.
 {} is a command: it takes no messages
 {} — команда: сообщений не принимает
 
+{} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
+{} — ссылка на {}: настройка ничего не создаёт через ссылку в домашней папке olo-agent-armada. Уберите ссылку от имени olo-agent-armada, затем нажмите «Попробовать снова».
+
 {} is a path on the host: it isn’t opened here.
 {} — путь на хосте: здесь он не открывается.
 
@@ -19248,6 +19251,9 @@ other: {n} уже были там.
 
 {} is removed, but not all of it.
 {} удалён, но не полностью.
+
+{} is root’s: Set Up gives back only ~/.local itself, and leaves this as it is.
+{} принадлежит root: настройка возвращает только саму ~/.local, а это оставляет как есть.
 
 {} is running: these take effect at its next start.
 {} работает: это вступит в силу при следующем запуске.

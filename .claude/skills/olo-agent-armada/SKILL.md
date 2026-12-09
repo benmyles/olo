@@ -689,12 +689,10 @@ assign` is refused): start one for it instead.
 
 ### Host Provisioning & Safe Upgrades
 ```bash
-# Provision dedicated `olo-agent-armada` user (least-privilege by default; pass --allow-sudo only if explicitly desired)
-sudo oa setup-host --user olo-agent-armada --dry-run
-sudo oa setup-host --user olo-agent-armada --pubkey "ssh-ed25519 AAAA..."
-
-# Adopt an existing host user's fleet & CLI stores in place
-sudo oa setup-host --adopt-user ben
+# Provision the dedicated `olo-agent-armada` account (no sudo for it; it asks sudo for root's
+# part, and what is made in the account's home the account makes itself, through no link)
+oa daemon setup-host --dry-run
+oa daemon setup-host --pubkey "ssh-ed25519 AAAA..."
 
 # Hold daemon SIGURG hot-upgrade during critical runs
 oa daemon hold --until <EPOCH_MS> --reason "landing batch 4"
