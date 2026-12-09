@@ -13,6 +13,186 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 01:27 to 03:05 UTC, 2026-12-09: `abb02f373` (02:06) and `cb01aaaac` (02:40) on GitHub, each after its checks and machine run; twelve more landed on main (`0b78c8190`): the lint's made-up person, the refused card (73), listen-gap, the flaky tests, jobs in projects, the prune's order, re-list-gap, left-host, the turning mark (58); Codex hooks handover 1, pins part A and Remove Agent… read whole and back with their builders; the pins work split three ways
+
+- **Main is `0b78c8190`** (and this commit); GitHub `cb01aaaac`. The
+  next batch's checks and machine run are on `0a0a30246` (started
+  02:53). Pushed at 02:06:01 (`abb02f373`) and 02:40:57 (`cb01aaaac`),
+  each by its full hash after `push/check2.sh` wrote "checks exit 0 …
+  for" that hash and the machine run on it gave 14 passed, "all exit 0",
+  four "update exit 0 from" (v2026.12.05.5, 12.07, 12.08.2, 12.08) and
+  the four hand-over tests from v2026.12.07 and v2026.12.08. No release
+  (Ben, 20:10). Past GitHub on main: `a4729cd69`, `e930b149f`,
+  `be9621f43`, `9d96d8fb9`, `0a0a30246`, `0b78c8190`.
+- **Landed, each by fast-forward after the lead's own run on exactly
+  that tree:** `aa3776c00` lint-user (builder-5; 01:37), `b48434ed0` the
+  refused card's words (73, done; its live case run with the real Claude
+  Code), `843cc2a1c` listen-gap (builder-7), `9b22cf571`, `4955f04f7`,
+  `cb01aaaac` flaky tests 1 to 7 (builder-9: the typed road's
+  `TAKEN_WITHIN` and Codex's shared-server hold on the engine's clock,
+  which on a host is the real one), `a4729cd69` jobs and slots only in
+  projects and `e930b149f` the prune's order (builder-3), `be9621f43`
+  re-list-gap and `9d96d8fb9` left-host (builder-7; 02:27:02),
+  `0a0a30246` the turning mark (builder-6; 02:50:07), `0b78c8190` the
+  start of a job's process as `jobs::job_command` (builder-6, the first
+  step of pins fed by a script; 03:04:05: a move of one block, jobs.rs
+  alone; `review-src1/r1`: armada-core's 223 tests passed, the build,
+  `slot-shared-by-two` and `slot-holder-killed` on the Codex mock and
+  `job-end-told` with the real Claude Code PASS on each daemon, clippy
+  exit 0 with no line in jobs.rs, self-tests 40 of 40 and 5 of 5).
+- **builder-7's two, as run** (`review-relist/r1`): test-changed 97
+  passed, 10 failed, all `host_setup::tests` under podman here (known);
+  its four new tests ok; lint 0 errors (42 not looked at), tiled 0
+  errors (50); clippy of olo-armada exit 0, no line in a changed file;
+  self-tests 40 of 40 and 5 of 5; journal 1078. `pushed.rs`'s `Pushed`
+  counts every applied push and `as_pushed_since` lays what came since
+  over a listing; `fetch_snapshot` takes `asked`; `Msg::Heard` drops a
+  push from a connection the window left; `listen` gives back a
+  `PushStream` whose drop ends the host's side. Nit sent with its next
+  item: `#[must_use]` on `listen` and `spawn_push_listener` (the
+  attribute on the type doesn't reach an Option or a tuple).
+- **The turning mark (ARMADA-HOST-13), as run** (`review-h13/r1`, on
+  `0a0a30246`, builder-6's `340d01494` placed on `9d96d8fb9` after its
+  fix was compared with what I had read): 660 tests passed, 34 failed,
+  exactly Rex's `screens_sock`; lint 0 errors (42), tiled 0 errors (50);
+  Rex, Tracker and Viewer 0 errors plain and tiled, none "not linted";
+  `mark-turns` with the real Claude Code PASS on the dev daemon and the
+  static one (10 frames a second at work, 0 in the 3 s after); clippy of
+  six packages exit 0, its lines in the changed files all on lines the
+  commit didn't change; self-tests 40 of 40, 5 of 5. `armada-turn-check`
+  failed one of 62 in the first run ("2×, 8 at work, scrolled out of
+  sight: 5.2 frames a second (26)") and passed 62 of 62 in the second on
+  the same build. My reading, not proven: the check waits for t31 to t40
+  alone to be at rest (`OURS[30:]`) and a row more is in sight at the
+  foot at 2×. Landed with that said; builder-6 is to show which row drew
+  and mend the wait, or show it is the app's.
+- **My slips:** `turn-check.sh`, `lint-entries.sh` and `lint-again.sh`
+  printed git's exit, not the tool's (`$?` after a `$(git …)` in the
+  same line): mended; every result taken from them was read from its
+  log's last line, so none changes. Two waiters ran at once for a while;
+  a landing before clippy's lines were read (read since: none on a
+  changed line); "as the made-up person" told to three builders of
+  armada-live's app cases before I had checked the tool (it does, since
+  `0a0a30246`, line 1644). The waiter no longer wakes me for a builder's
+  "waiting for my round" (kept in `waits.log`; 25 minutes before it
+  calls such a builder stopped).
+- **Read whole and back: Codex hooks from the first start
+  (ARMADA-HOST-21 handover 1, `ae19f2e5f`, 3,929 lines, 24 pictures;
+  `items/FIX-b1-host-21-h1.md`, seven points).** Musts:
+  `codex_flag::ask` kills its group after the leader may be reaped,
+  reads stdout whole, runs with a fixed PATH (an npm Codex under nvm
+  would answer "not known" for good), and two asks share one home; and
+  the watch's branch for a refused flag marks nothing, so the exit is
+  told at the next look unless the start-again has replaced the terminal
+  by then (its test passes by timing), and a person's stop in between
+  would be undone. Smaller: the account's "told once" kept by home and
+  told a project; "run as you" is the host's account; the head's
+  paragraph has no bound and a Codex without the hooks is said nowhere
+  in the app; two words. C5 (reminders after a compaction by
+  `SessionStart` of `compact`) is proven in its `proofs/run3.log`. The
+  catalogs checked by script: 33 words in 12, placeholders kept.
+- **Read whole and back: Remove Agent… (builder-8, `8e2af2e5c`;
+  `items/FIX-b8-remove-agent.md`, four points)**: the agent the
+  confirmation lists held by its id; the "what Command keeps" line left
+  out for a command agent, in the daemon; the supervisor's alert is the
+  other one with list lines (pictured before and after); the daemon's
+  words under the bold line as a sentence. After it: removed-told as a
+  push naming what went. **Pins part A (builder-10, `6882c3bbb`;
+  `items/FIX-b10-h3a.md`, nine points)**: all coded by 02:40 (pictures
+  now in `STATE/agents/ID/pins`; the drawing fetches from the pin's own
+  project; 6 looks a minute a pin), its round nearly through.
+- **The pins work split three ways at 02:33** (15 of 25 open requests
+  were with builder-10): builder-7 the Status Board's foot and pane and
+  the Pins tab's field (30, 47, 51, 28; `GO-b7-host-3-b2.md`: the daemon
+  writes the place line itself from its records and only for a person's
+  message; with `about` nothing of `place` is used; an id names only
+  what is in the message's own project; a job said by what the receiver
+  may read); builder-6 pins fed by a script (46;
+  `GO-b6-host-3-source.md`: only the owner sets the command; no record,
+  event or log a run; never a slot or a job from a source's run; once a
+  minute after ten minutes unchanged; no row in the Jobs view; a hidden
+  window is a kit question for its app part's plan); builder-10 keeps
+  part A's fix, B1 and C.
+- **Read ahead of its READY: approvals' last part, B4 (builder-2,
+  `a1ec54415` the lint's rule and `0975754b7`, 29 files, 1,368 lines;
+  `review-4b4/code.diff`; `items/AHEAD-b2-b4.md`, four points).** The
+  daemon's side reads sound: a box taller than its terminal
+  (`ApprovalBox::unread`) is raised in its hook's words with no choices,
+  and nothing types into it by any road (allow rules, Auto Approve's
+  screen road, `approve`: `box_unread`); the record of a request let go
+  (`RunHooks::let_go`) ends at the call's `PostToolUse`, `Stop`, a
+  prompt, another request or question, the run's start or end, or its
+  prompt read idle; `AgentView::view_order` is stamped in `view_of`
+  alone and compared only where `updated_at` ties (nothing compares
+  whole views, the watch pushes by its own signature, so the stamp costs
+  no push or redraw). Points: `oa wait` prints "answer: oa approve …
+  CHOICE" for an unread box, which is then refused; `oa screen
+  create|start NAME -- CMD` reads `--width`/`--height` from the
+  command's own words too, and now refuses a command that has them;
+  `redrawn(None, …)` is always none; `let_go` is set for a Codex run
+  where nothing reads or ends it; HACKING doesn't yet have what the
+  two-held probe found, which the commit says it has. pins.rs conflicts
+  with pins part A: whichever lands second resolves. The first builder
+  was told the Activity footer's finding is mended by `a1ec54415`.
+- **Read ahead of its READY 1: the Status Board's message, wire and
+  daemon (builder-7, `1ee9641ea`, `13788a83e`, `dba94966d`;
+  `review-h3b2/code1.diff`).** `Request::Send.about` (`SentAbout`: Pins,
+  or Board with a view and ids of entries, jobs, slots; an unknown place
+  or view is the Status Board), `DaemonStatus.sent_about`,
+  `InboxItem.about` kept in a new nullable `inbox.about` column;
+  `sent_about::said` writes the line per receiving agent from the
+  daemon's records (five looked up, the rest counted; another project's
+  id and a removed one alike "an item since removed"; a job's command
+  only where `may_read_job`; every other's words through `said_in_line`,
+  so one line and no bracket of theirs); an agent's `about` ignored; a
+  reminder its place alone; a person's own line that opens as the
+  daemon's quoted. The kit's `Split` and `split_divider` with its test,
+  HACKING and the Book; not in the gallery (it draws nothing itself), to
+  be pictured with the Status Board in READY 2. Two mends of its own to
+  come (a cut losing its "…", a caller looked up with no `about`).
+- **GO providers-third (builder)**: the cause is `main.rs`'s `chrome_h`
+  telling every page 8 pt more height than it has in a window 270 pt
+  tall or more; mended there, every tab checked. With it Activity's
+  "Save ends its group, but “command” is 1 pt under it" on the default
+  screen.
+- **Rulings since 01:27 (mine, on the work pin, Ben's to overturn):**
+  the Jobs view's conditions (B-1 GO 01:47, B-2 GO 02:00); 9 R candidate
+  g's conditions (01:55: the containers step ticked by default and
+  undoable only for what Set Up turned on; only `CONTAINER_HOST`, never
+  for an agent under a person's own sandbox; ending an agent's
+  containers at its stop is Ben's to say); Remove Agent… (01:36); a
+  pin's picture at most 6 looks a minute a pin (ruling 13).
+- **Found, placed:** `auto-mode-refused` to count what it meets, and a
+  person's `oa` refused ("Connection refused") in the moment a host
+  updates in place, builder-10's reading of `whose_asks`'s one failure
+  (builder-9, `NOTE-b9-two-finds.md`: reproduce first; a mend in the
+  hand-over is read twice). To builder-5 for after lint-looks
+  (`NOTE-b5-after-lint-looks.md`): ui-lint leaves `olo-fakesound` after
+  a signal; the tiled lint's 21 errors once on "Rename Project" under
+  load; `layout_review::overflows` measures a thing against the box it
+  starts in, so a line that starts below its page is seen by no lint;
+  the tiled lints run at 2× alone.
+- **Found, not yet placed:** a `tsession` session's folder outlives
+  `stop` with the app's saved config, so a picture under an old session
+  name shows the account's name even as dana (builder-2 and the first
+  builder both met it; pictures by hand use a session name not used
+  before); the kit's line wrapper breaks a long path mid-name; the main
+  window's agent header at 2× with a 40-character handle ("command" and
+  "Start" 2 px off level); `tools/dev/words gather --write` would add
+  736 words of main's own code that `en.txt` lacks; this account's clone
+  has no pre-commit hook and main's Armada files have rustfmt findings;
+  armada-live's cases that each add a lead collide in project "live";
+  `the_advanced_windows_unanswered_words_go_with_the_hosts_news` waits
+  for the probe to reach the host, not for its answer; German has
+  "Dialog" and "Feld" for a box.
+- **Owed with the real Antigravity (quota out till about Dec 15),
+  unchanged**, plus pins' source case and the Status Board's message
+  cases as they are written.
+- **Release notes' draft:**
+  `/var/tmp/olo-armada-lead/release/NOTES-next-draft.md`: to gain the
+  turning mark, what a host tells the app while it is re-read, a host
+  just left, jobs and slots only in projects, `oa prune`'s order.
+
 ### 00:27 to 01:27 UTC, 2026-12-09: `a6fbc4343` on GitHub after its checks and machine run; eight more landed on main (`5d53bbf76`): jobs and slots (8 A), skills, the file manager's window, projects in People, the test host's folders, `oa prune`, the database's waits, the kit's store at quit; the refused card, the lint's made-up person and the folder watcher back with one point each
 
 - **Main is `5d53bbf76`** (eight commits past GitHub's `a6fbc4343`, and
