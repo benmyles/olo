@@ -42262,9 +42262,12 @@ in it is a fixture, a demo or a painted stand-in):
   table, `locks_held` in meta) and kept for its holders for
   `RECLAIM_SECS` (30 s) from `JobRunner::take_up`, which `run_daemon`
   calls once its socket answers; one whose PID is dead is given back at
-  once. `oa` sees its connection end, says so once, and asks again with
-  `reclaim`: as the socket's folder changes (inotify), said once after a
-  minute and then with no limit; where the folder can't be watched (gone,
+  once, and so is one held by a job the state has as ended (its end saved,
+  then its place given back: an exec between left the place kept 30 s for
+  a job that never took it back, and those in turn waited). `oa` sees its
+  connection end, says so once, and asks again with `reclaim`: as the
+  socket's folder changes (inotify), said once after a minute and then
+  with no limit; where the folder can't be watched (gone,
   no inotify), by the clock, 2 s doubling to 60 s. Refused or timed out
   then, it says so once and stops asking; the command goes on. One
   whose connection closes as it waits its turn (it had heard `Waiting`)

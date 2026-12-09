@@ -118,7 +118,8 @@ impl JobRunner {
     /// What the daemon before this one left, taken up once this one answers (`run_daemon`,
     /// after its socket is bound): the jobs it ran or queued ([`Self::take_up_jobs`]), and
     /// what was held as it went, kept for its holders [`RECLAIM_SECS`] from now, then given
-    /// back. The engine's [`Self::on_job_end`] is set first, so a job found ended is told.
+    /// back (at once where its holder's process has gone, or its holder is a job that had
+    /// ended). The engine's [`Self::on_job_end`] is set first, so a job found ended is told.
     pub fn take_up(&self) {
         let until = Instant::now() + Duration::from_secs(RECLAIM_SECS);
         {
@@ -941,10 +942,17 @@ impl JobRunner {
     /// What was kept for the holders before this start, given back: at once where its
     /// process has ended, the rest at `until` where it isn't taken back by then.
     fn give_back_unclaimed(&self, until: Instant) {
-        let ended: Vec<(HoldKind, String, String)> = {
-            let st = self.coord.0.lock().unwrap_or_else(|e| e.into_inner());
-            st.reserved.keys().filter(|(_, _, holder)| holder_pid(holder).is_some_and(|pid| !std::path::Path::new(&format!("/proc/{pid}")).exists())).cloned().collect()
-        };
+        let kept: Vec<(HoldKind, String, String)> = self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).reserved.keys().cloned().collect();
+        let ended: Vec<(HoldKind, String, String)> = kept
+            .into_iter()
+            .filter(|(_, _, holder)| {
+                holder_pid(holder).is_some_and(|pid| !std::path::Path::new(&format!("/proc/{pid}")).exists())
+                    // (A job that had ended as the daemon before went, its place not given back
+                    // yet: saved ended, then given back, and the exec came between. Kept for it,
+                    // nobody took it back, and those in turn waited 30 s.)
+                    || self.db.get_job(holder).ok().flatten().is_some_and(|job| !matches!(job.status, JobStatus::Queued | JobStatus::Running))
+            })
+            .collect();
         give_back(&self.coord, &self.db, ended);
         if self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).reserved.is_empty() {
             return;
@@ -1827,6 +1835,10 @@ mod tests {
         let outlived: i32 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap();
         db.save_job(&JobRecord { pid: Some(outlived), pid_started: proc_start(outlived).map(|(at, _)| at), started_at: Some(now_ms()), slot_name: Some("build".into()), ..a_job("outlived", "@olo-test", JobStatus::Running) }).unwrap();
         db.save_slot(&SlotInfo { name: "build".into(), capacity: 4, held_by: vec!["outlived".into()], queued: Vec::new() }).unwrap();
+        // (One that had ended as the daemon went, its place not given back yet: saved ended,
+        // then given back, and the exec came between.)
+        db.save_job(&JobRecord { slot_name: Some("done".into()), ..a_job("ended", "@olo-test", JobStatus::Succeeded) }).unwrap();
+        db.save_slot(&SlotInfo { name: "done".into(), capacity: 1, held_by: vec!["ended".into()], queued: Vec::new() }).unwrap();
         // (And one whose process ended while no daemon was there to see it.)
         let gone = Command::new("true").spawn().unwrap();
         let gone_pid = gone.id() as i32;
@@ -1835,6 +1847,8 @@ mod tests {
 
         let runner = JobRunner::new(db.clone(), dir.clone(), Arc::new(olo_sync::Mutex::new(Vec::new())));
         runner.take_up();
+        // (Its place given back at once, not kept 30 s for a job that won't take it back.)
+        assert_eq!(runner.list_slots().iter().find(|s| s.name == "done").map(|s| s.held_by.clone()), Some(Vec::new()), "a place kept for a job that had ended");
         // (Still running: nothing says it ended, its place is its own, and it isn't this
         // daemon's to end.)
         assert_eq!(db.get_job("outlived").unwrap().unwrap().status, JobStatus::Running);
