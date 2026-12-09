@@ -1100,20 +1100,16 @@ the same day:
   under it): run it again.
 - **A check that dies can leave a crate's incremental state that every
   check after it panics on** (2026-12-08, `olo-video`, which nothing
-  had changed): the first `jato diag` after a rebase ended in "Fatal
-  glibc error: pthread_mutex_lock.c:426 (__pthread_mutex_lock_full):
-  assertion failed: e != ESRCH || !robust", and each check after it in
-  rustc's "panicked at … rmeta/encoder.rs:2631:51: no entry found for
-  key" for that crate, three times in a row. With its newest folder in
+  had changed): the first `jato diag` after a rebase died of jato's
+  lock fault (the note "jato ended with "Fatal glibc error …"", mended
+  since 2026-12-09), and each check after it ended in rustc's "panicked
+  at … rmeta/encoder.rs:2631:51: no entry found for key" for that
+  crate, three times in a row. With its newest folder in
   `target/debug/incremental/` (`olo_video-*`, made by the run that died)
   moved aside, the next check passed. Move it aside rather than delete
-  it (it is the evidence), and say so. The abort (a `jato test` died of
-  it too, at 17:10) is most likely Jato's, not proven: its cache's
-  libmdbx lock (`~/.cache/jato/index-v3.mdbx-lck`) holds robust
-  priority-inheriting mutexes, whose futex word names the owner by its
-  thread id, and each Claude Code sandbox runs in a PID namespace of its
-  own (its PID 1 is `bwrap`), where another namespace's thread id names
-  no one: the kernel answers ESRCH, and glibc asserts. Each panic also writes `rustc-ice-DATE-PID.txt` at the
+  it (it is the evidence), and say so. That the panic came of the check
+  the lock fault cut short is a reading, not shown: met again with no
+  lock fault before it, it is news for the lead. Each panic also writes `rustc-ice-DATE-PID.txt` at the
   workspace's root, untracked and not ignored: move those out with the
   folder, or `git add -A` takes them into the item (it took two into
   W's tree).
@@ -6543,37 +6539,45 @@ above is of the days before). What met:
   agent has the report. A `test-changed` that fails with every test
   passed and only that line is this.
 
-**jato ends with "Fatal glibc error: pthread_mutex_lock.c:426 … e != ESRCH || !robust" (exit 134) while another agent's jato holds its store** (2026-12-08):
-- jato keeps its store in libmdbx (`~/.cache/jato/index-v3.mdbx`), one
-  for every agent on this host. Its lock file (`index-v3.mdbx-lck`)
-  holds robust mutexes with priority inheritance
-  (`third_party/libmdbx/mdbx.c`: `PTHREAD_PRIO_INHERIT` unless
-  `MDBX_SAFE4QEMU`, which jato's `build.rs` doesn't define).
-- Each agent's shell here runs in a PID namespace of its own (a
-  builder's sees its own 7 processes). A jato that waits for the lock
-  asks the kernel to lend its priority to the lock's owner, named by
-  its thread id; when the owner is another agent's jato, that id names
-  nobody in the waiter's namespace, the kernel answers ESRCH, and
-  glibc's assertion ends the process.
-- So it comes with how busy the store is: now and then while one other
-  agent builds, and at once, four commands in a row, while several did
-  (20:05 that day). It is not the change being built, nor a lock left
-  behind: `jato --version`, which takes no lock, runs.
-  `tools/dev/test-changed` dies of it too: its fast tests "failed" in
-  seconds, with no test named and that line in its log.
-- It ends in a second form too, at the end of a command that did its
-  work (a clippy whose warnings were all printed, that evening):
-  "ipc-unlock() failed … err 1" and "jato: mdbx:0: panic: Assertion
-  `lck_rdt_unlock() failed: err 1'", exit 134: an unlock refused
-  (EPERM), the same lock word across the same namespaces.
-- A command that ends so is run again: the lead's and the builders'
-  scripts try it up to 6 times, 30 s apart, while its log has either
-  line (`pthread_mutex_lock.c:426` or `lck_rdt_unlock() failed`).
-  The mend is jato's (libmdbx built without priority inheritance, with
-  a test of two lockers in two PID namespaces), and every jato on the
-  host is stopped for the switch, as old and new must not share a lock
-  word. A jato put on this host is Ben's to say; the namespaces go when
-  this host runs the build without the sandbox.
+**jato ended with "Fatal glibc error: pthread_mutex_lock.c:… e != ESRCH || !robust" or "lck_rdt_unlock() failed: err 1" (exit 134) while another agent's jato used the cache: mended at its cause** (2026-12-08; mended 2026-12-09):
+- What it looked like: a jato command (a build, test, clippy or
+  `diag`) ended, exit 134, while another agent's jato was using the
+  same cache, the more often the busier the cache, with "Fatal glibc
+  error: pthread_mutex_lock.c:426 (__pthread_mutex_lock_full):
+  assertion failed: e != ESRCH || !robust", or, at the end of a
+  command that had done its work, "jato: mdbx:0: panic: Assertion
+  `lck_rdt_unlock() failed: err 1'". `tools/dev/test-changed`'s fast
+  tests "failed" of it in seconds, no test named.
+- The cause, proven: jato's index (its vendored libmdbx,
+  `~/.cache/jato/index-v3.mdbx`) keeps two mutexes in its lock file
+  (`index-v3.mdbx-lck`), which every jato on the host shares, and made
+  them priority-inheriting and error-checking as well as robust and
+  process-shared. Both of those go by the owner's thread id, which the
+  kernel looks up in the waiter's own PID namespace, and each agent
+  here runs in a PID namespace of its own. So one agent's jato could
+  not find another's owner (ESRCH: glibc's assertion), or was handed
+  the lock under an id not its own and had its unlock refused (EPERM:
+  "err 1").
+- The mend: jato 9e5bdb9 ("Share one index between PID namespaces",
+  2026-12-09): the two mutexes are robust and process-shared, nothing
+  more. Its test, `mdbx::tests::two_pid_namespaces_read_and_write_one_index`,
+  runs readers and a writer in two PID namespaces on one index: without
+  the mend it dies within half a second with both lines; with it, it
+  passes.
+- On a host it takes two steps. The mended jato installed (here 06:53
+  UTC; still 0.22.32: `jato --version` doesn't tell the two builds
+  apart), and the lock file made anew, which jato does only when it
+  opens the index while no other process has it open (here 07:11:17
+  UTC, the lead having asked every builder to start no jato for a few
+  minutes). Till then the lock file keeps the kind of mutex an older
+  jato made, whichever jato runs. Which kind a host has is read without
+  a lock: bytes 336 and 464 of `index-v3.mdbx-lck` (`od -An -tx1 -j336
+  -N1`, and `-j464`) are 0x90 as the mended jato makes them, 0xb2 as an
+  older one did, 0xff while nobody has the index open.
+- The rule now: a step that ends with either line is never run again
+  in silence (the scripts' "up to 6 times, 30 s apart" is gone). It is
+  news: stop that step, keep its whole output, and tell the lead with
+  the time and the log's path.
 
 **One `jato test` for all the packages** (2026-12-01):
 - `tools/dev/test-changed` ran `jato test -p PACKAGE` once a package.
