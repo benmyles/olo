@@ -759,14 +759,17 @@ impl AdvancedWindow {
 
     fn auto_approve_pane(&mut self, width: f32, cx: &mut Cx<Self>) -> Element {
         let handle = self.agent.handle.clone();
-        let can = !self.older && !self.busy;
+        // (Nothing of Pi's is Auto Approve's: the daemon refuses it, and the line below says
+        // why. `CliKind::auto_approve_answers`.)
+        let answers = self.agent.cli.auto_approve_answers();
+        let can = !self.older && !self.busy && answers;
         let claude = self.agent.cli == CliKind::Claude;
         let div_x = divider_for(&[olo_kit::tr!("Answer after:")]);
         let mut pane = div().size_full().flex().flex_col().gap(px(m::SPACING)).child(
             CheckBox::new(olo_kit::tr!("Auto Approve {}’s boxes", handle), self.agent.auto_approve)
                 .height(m::CONTROL_HEIGHT)
                 .wrap()
-                .enabled(!self.busy)
+                .enabled(!self.busy && answers)
                 .on_toggle(cx.msg_with(|on: &bool| AdvancedMsg::AutoApprove(*on))),
         );
         match self.agent.auto_approve_after_secs {
@@ -791,7 +794,10 @@ impl AdvancedWindow {
                     )
                     .to_owned()
                 };
-                pane = pane.child(StringView::new(said).wrap(true));
+                // (Pi's says instead why none is, below.)
+                if answers {
+                    pane = pane.child(StringView::new(said).wrap(true));
+                }
             }
             None => {
                 pane = pane
@@ -816,6 +822,7 @@ impl AdvancedWindow {
                 None => self.agent.auto_mode == Some(true),
             };
         let asks = match (self.agent.cli, self.agent.full_permissions) {
+            (CliKind::Pi, _) => Some(olo_kit::tr!("Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.").to_owned()),
             (CliKind::Codex, false) if reviewer => Some(olo_kit::tr!("Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.").to_owned()),
             (CliKind::Claude, false) if self.agent.auto_approve_after_secs.is_some() => {
                 Some(olo_kit::tr!("Claude Code asks through its own hook, which holds its answer for the countdown: only a box showing what its hook asked is answered.").to_owned())

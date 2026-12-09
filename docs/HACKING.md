@@ -39102,8 +39102,9 @@ first, and from its screen where it says nothing:
   once and the box stands for a person. A key over a locked terminal
   stops it too: the terminal tells the window (`TerminalEvent::Refused`)
   and the app asks the hold by the countdown's names, the key itself
-  kept from the program. Codex has no hooks: its box is pressed from
-  the screen at the countdown's end, as before. A box whose answer was
+  kept from the program. Codex's box (a run that took its hooks, H1)
+  is pressed from the screen at the countdown's end, tied to its
+  hook's request as Claude Code's is (below). A box whose answer was
   pressed is going: while it stands drawn without a break (under
   whatever id, by its screen's key) it isn't counted again, and at 0 s
   never pressed again (a "1" typed into its prompt); still standing
@@ -39142,15 +39143,32 @@ first, and from its screen where it says nothing:
   `--permission-mode` alone (2026-12-08).
   **Every answer typed on a screen goes only into the box its own
   hook reported for that same request, read again just before the
-  keys** (`box_still`: the same box, `same_box`, and for Claude Code
-  the hook's ask matched again, `BoxMatch::Hook`): never into a
-  dialog of another kind (a folder's trust, the Full Permissions
-  warning, a plan, a question); where a Claude Code box can't be tied
-  to its hook (a run from before, hooks silent, or hooks that asked
-  lately of other calls), nothing is typed and it is left for a
+  keys** (`box_still`: the same box, `same_box`, and the hook's ask
+  matched again, `BoxMatch::Hook`), on every harness (the lead,
+  2026-12-09: "Auto Approve answers only a box whose words its
+  harness's own hook reported"): never into a dialog of another kind
+  (a folder's trust, the Full Permissions warning, a plan, a
+  question); where a box can't be tied to its hook (a run from
+  before, hooks silent, hooks that asked lately of other calls, a
+  Codex run that took no hooks), nothing is typed and it is left for a
   person, said once (a `daemon_notice`, "Auto Approve left …'s box for
-  a person"); never said of an agent with a request held, whose allow
-  may be that box's.
+  a person"; a Codex run's that took no hooks says so); never said of
+  an agent with a request held, whose allow may be that box's. Whose
+  hook reports a box is `CliKind::hook_reports_boxes`: Claude Code's
+  (`PermissionRequest`, every run) and Codex's (a run that took its
+  hooks). Pi has no such hook: Auto Approve switched on for a Pi
+  agent is refused in words (`no_box_to_answer`, "pi-1 is Pi: Auto
+  Approve answers only a box its harness's own hook reports, and Pi
+  has none"), by `oa assist`, a manifest and a project's file alike;
+  one kept on from before is kept and does nothing, its view reading
+  it off and saying why (`kept_off`); the app greys it (the Agent
+  menu, the head's box, Launch Lead and Advanced, with the reason).
+  **Antigravity is the one exception** (`CliKind::boxes_answered_from_screen`):
+  its hooks aren't given it yet (ARMADA-HOST-21), so its box is read
+  from its screen and answered there as before (Ben, 2026-11-23),
+  till its hook is; the day it is, that line is deleted. (Pi's allow
+  rules are still pressed from its screen: an allow rule isn't
+  Auto Approve, and isn't this rule's yet.)
   *A command Claude Code keeps for a person* (its own checks, which
   show a box although the hook allowed it): seen 1.5 s after the
   allow (`KEPT_AFTER`) with the box still standing, it is answered as

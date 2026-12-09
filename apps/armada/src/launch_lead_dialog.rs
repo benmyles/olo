@@ -178,7 +178,9 @@ impl LaunchLeadDialog {
         manifest.effort = effort;
         manifest.policy.full_permissions = self.full_permissions;
         // (Both kept as set: with Full Permissions, Claude Code still asks of what it keeps.)
-        manifest.policy.auto_approve = self.auto_approve;
+        // (Never for a harness Auto Approve answers nothing of, chosen after it was ticked: the
+        // daemon would refuse the launch.)
+        manifest.policy.auto_approve = self.auto_approve && manifest.cli.auto_approve_answers();
         manifest.policy.keep_going = self.keep_going;
 
         self.busy = true;
@@ -349,8 +351,9 @@ impl View for LaunchLeadDialog {
                     .w_full()
                     .pt(px(2.0))
                     .child(
-                        CheckBox::new("Auto Approve", self.auto_approve)
+                        CheckBox::new("Auto Approve", self.auto_approve && cli.auto_approve_answers())
                             .height(m::CONTROL_HEIGHT)
+                            .enabled(cli.auto_approve_answers())
                             .tip(auto_approve_tip(cli, self.full_permissions))
                             .on_toggle(cx.msg_with(|v: &bool| LaunchLeadMsg::ToggleAutoApprove(*v))),
                     )
@@ -378,6 +381,8 @@ impl View for LaunchLeadDialog {
 /// the words are true either way, and become the promise once it has passed.)
 pub fn auto_approve_tip(cli: CliKind, full_permissions: bool) -> String {
     match (cli, full_permissions) {
+        // (Greyed for it: the daemon refuses it, `CliKind::auto_approve_answers`.)
+        (CliKind::Pi, _) => olo_kit::tr!("Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.").to_owned(),
         (CliKind::Claude, false) => {
             olo_kit::tr!("Answers each box Claude Code shows that Auto Approve may answer, after a countdown, through Claude Code’s own hook. Advanced… sets the countdown.").to_owned()
         }

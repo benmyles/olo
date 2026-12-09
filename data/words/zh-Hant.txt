@@ -1840,6 +1840,9 @@ Auto Approve answers No in {} s
 Auto Approve answers Yes in {} s
 自動核准將在 {} 秒後回答「是」
 
+Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.
+自動核准只回應其程式自己的掛鉤回報的方塊，而 Pi 沒有這樣的掛鉤。
+
 Auto Approve in “{}”
 在「{}」中自動核准
 

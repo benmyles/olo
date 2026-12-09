@@ -1848,6 +1848,9 @@ Approuver d’office répond Non dans {} s
 Auto Approve answers Yes in {} s
 Approuver d’office répond Oui dans {} s
 
+Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.
+Approuver d’office ne répond qu’à une fenêtre que signale le hook propre à son programme, et Pi n’a pas de tel hook.
+
 Auto Approve in “{}”
 Approuver d’office dans « {} »
 

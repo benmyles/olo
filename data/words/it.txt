@@ -1848,6 +1848,9 @@ Approvazione automatica risponde No tra {} s
 Auto Approve answers Yes in {} s
 Approvazione automatica risponde Sì tra {} s
 
+Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.
+Approvazione automatica risponde solo a un riquadro segnalato dall’hook proprio del suo programma, e Pi non ha un hook simile.
+
 Auto Approve in “{}”
 Approvazione automatica in «{}»
 

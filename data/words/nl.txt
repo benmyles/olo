@@ -1848,6 +1848,9 @@ Automatisch goedkeuren antwoordt Nee over {} s
 Auto Approve answers Yes in {} s
 Automatisch goedkeuren antwoordt Ja over {} s
 
+Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.
+Automatisch goedkeuren beantwoordt alleen een venster dat de eigen hook van zijn programma meldt, en Pi heeft zo’n hook niet.
+
 Auto Approve in “{}”
 Automatisch goedkeuren in ‘{}’
 

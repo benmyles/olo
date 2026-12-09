@@ -1848,6 +1848,9 @@ Aprobar solo responde No en {} s
 Auto Approve answers Yes in {} s
 Aprobar solo responde Sí en {} s
 
+Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.
+Aprobar solo responde únicamente a un cuadro que informa el propio hook de su programa, y Pi no tiene ese hook.
+
 Auto Approve in “{}”
 Aprobar solo en «{}»
 

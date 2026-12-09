@@ -1848,6 +1848,9 @@ Auto Approve answers No in {} s
 Auto Approve answers Yes in {} s
 अपने आप मंज़ूरी {} सेकंड बाद हाँ कहेगी
 
+Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.
+अपने आप मंज़ूरी सिर्फ़ उसी बॉक्स का जवाब देती है जिसकी ख़बर उसके प्रोग्राम का अपना हुक देता है, और Pi में ऐसा कोई हुक नहीं है।
+
 Auto Approve in “{}”
 “{}” में अपने आप मंज़ूर करें
 

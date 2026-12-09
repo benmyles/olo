@@ -8,15 +8,21 @@
 //!   hook, a Yes runs the call and the hook's later allow changes nothing: the live runs of
 //!   2026-12-08). A run started before this was given a 5 s hook, which a hold would
 //!   outlive: its hook answers nothing, and the screen's road answers at the same deadline.
-//! - **The screen's**: a box no hook holds is answered by its keys when its countdown ends.
-//!   On Claude Code, only a box whose words are those its own hook reported for that same
-//!   request (a run from before, whose hook can't be held, among them), read again just
-//!   before the keys; never a dialog of another kind (a folder's trust, the Full
-//!   Permissions warning, a plan, a question). One its hook said nothing of, or that can't
-//!   be matched to its hook's words, is left for a person, and said once (the lead,
-//!   2026-12-08: "Every answer typed on a screen, in any mode and for any run, goes only
-//!   into a box whose words are the ones its own hook reported for that same request").
-//!   Codex has no hooks: its boxes are its screen reader's, as before.
+//! - **The screen's**: a box no hook holds is answered by its keys when its countdown ends:
+//!   only a box whose words are those its own hook reported for that same request (a run
+//!   from before, whose hook can't be held, among them), read again just before the keys;
+//!   never a dialog of another kind (a folder's trust, the Full Permissions warning, a plan,
+//!   a question). One its hook said nothing of, or that can't be matched to its hook's
+//!   words, is left for a person, and said once (the lead, 2026-12-08: "Every answer typed
+//!   on a screen, in any mode and for any run, goes only into a box whose words are the
+//!   ones its own hook reported for that same request"; 2026-12-09, for every harness:
+//!   "Auto Approve answers only a box whose words its harness's own hook reported").
+//!   Claude Code's hook reports on every run; Codex's on a run that took its hooks (H1),
+//!   and each box of a Codex run that didn't is a person's, said once. Pi has no such hook:
+//!   Auto Approve switched on for it is refused, and one kept on from before answers
+//!   nothing (`CliKind::auto_approve_answers`). **The one exception is Antigravity**, whose
+//!   hooks aren't given it yet: its boxes are its screen reader's, answered as before (Ben,
+//!   2026-11-23), till its hook is (`CliKind::boxes_answered_from_screen`).
 //!
 //! A request held shows from the moment it is held, by its hook's own words, box or none (a
 //! box whose words don't agree with its hook's, or one not drawn yet, is no reason for an
@@ -434,8 +440,11 @@ impl ArmadaEngine {
                     overdue = true;
                 }
             }
+            // (Every harness's box is its hook's request's, Antigravity's alone read from its
+            // screen: `CliKind::boxes_answered_from_screen`.)
+            let tied_only = !ag.manifest.cli.boxes_answered_from_screen();
             if overdue {
-                return Look::Leave(if is.ask.is_none() && ag.manifest.cli == olo_armada_proto::CliKind::Claude {
+                return Look::Leave(if is.ask.is_none() && tied_only {
                     "it couldn’t answer it: its box no longer reads as the request its hook reported"
                 } else {
                     "it couldn’t answer it: its box, read again just before the keys, wasn’t the one it counted down for"
@@ -447,16 +456,22 @@ impl ArmadaEngine {
             if is.waiting || (is.allowed_ms_ago.is_some() && !kept) {
                 return Look::Wait;
             }
-            // (On Claude Code, only a box whose words are its own hook's for that request:
-            // one it said nothing of, or that matches none, is a person's, said once. Not
-            // while a request of its hook's is held: its allow, shown by its own words, may
-            // be this box's.)
-            if ag.manifest.cli == olo_armada_proto::CliKind::Claude && is.ask.is_none() && !is.denied {
+            // (Only a box whose words are its own hook's for that request, on every harness
+            // but Antigravity: one its hook said nothing of, or that matches none, is a
+            // person's, said once; each of a Codex run's that took no hooks too. Not while a
+            // request of its hook's is held: its allow, shown by its own words, may be this
+            // box's.)
+            if tied_only && is.ask.is_none() && !is.denied {
                 if all.iter().any(|c| c.approval_id.as_deref() == Some(box_.approval_id.as_str()) || (!c.stopped && (c.held || c.going(now)))) {
                     return Look::Wait;
                 }
                 all.push(Countdown::persons(&box_.approval_id, now));
-                return Look::Leave("its box doesn’t show what its hook reported for that request (or its hook said nothing of it)");
+                let unhooked = ag.manifest.cli == olo_armada_proto::CliKind::Codex && !ag.lineage.started_with.as_ref().is_some_and(|with| with.codex_hooks);
+                return Look::Leave(if unhooked {
+                    "its Codex run took no hooks, so no box of it reports its words to Auto Approve: each is a person’s"
+                } else {
+                    "its box doesn’t show what its hook reported for that request (or its hook said nothing of it)"
+                });
             }
             let answer = if kept {
                 match policy.kept_prompt {
@@ -725,12 +740,13 @@ impl ArmadaEngine {
 
     /// Whether the box Auto Approve is about to answer still stands, read again just before
     /// its keys: the same box (by its screen's key), of a tool call (no folder's trust), and
-    /// on Claude Code still its hook's request `ask`. Anything else: no key.
+    /// still its hook's request `ask` (but Antigravity's, read from its screen alone:
+    /// `CliKind::boxes_answered_from_screen`). Anything else: no key.
     pub(super) fn box_still(&self, ag: &StoredAgent, sess: &olo_armada_pty::PtySession, box_: &ApprovalBox, ask: Option<u64>) -> bool {
         if !same_box(ag.manifest.cli, sess, &ag.state, &box_.screen_key) {
             return false;
         }
-        if ag.manifest.cli != olo_armada_proto::CliKind::Claude {
+        if ag.manifest.cli.boxes_answered_from_screen() {
             return true;
         }
         let key = (ag.manifest.tree_id.clone(), ag.manifest.handle.clone());

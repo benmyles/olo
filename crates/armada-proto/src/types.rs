@@ -58,6 +58,32 @@ impl CliKind {
             Self::Command => "local",
         }
     }
+
+    /// Whether this harness's own hook reports each box it shows, in the box's words: the
+    /// boxes Auto Approve answers (the lead's rule, 2026-12-09: "Auto Approve answers only a
+    /// box whose words its harness's own hook reported"). Claude Code's `PermissionRequest`,
+    /// on every run the daemon starts; Codex's, on a run that took its hooks (H1:
+    /// `StartedWith::codex_hooks`; on one that didn't, each of its boxes is a person's).
+    /// Antigravity's hooks aren't given it yet; Pi has none; a command shows no box of a
+    /// harness's.
+    pub fn hook_reports_boxes(self) -> bool {
+        matches!(self, Self::Claude | Self::Codex)
+    }
+
+    /// The one exception to [`Self::hook_reports_boxes`]: Antigravity's boxes, which Auto
+    /// Approve answers from its screen as before (Ben, 2026-11-23: "make sure that keep it
+    /// going and auto approve … work with antigravity tui (agy)"), till its hook is given
+    /// (ARMADA-HOST-21; the lead, 2026-12-09). Deleted the day it is.
+    pub fn boxes_answered_from_screen(self) -> bool {
+        self == Self::Antigravity
+    }
+
+    /// Whether Auto Approve answers anything of this harness's: switched on for one that
+    /// it doesn't, it is refused in words (`no_box_to_answer`), and one kept on from before
+    /// does nothing, read as off.
+    pub fn auto_approve_answers(self) -> bool {
+        self.hook_reports_boxes() || self.boxes_answered_from_screen()
+    }
 }
 
 /// Reasoning effort level across harnesses.

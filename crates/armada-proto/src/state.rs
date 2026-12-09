@@ -360,14 +360,15 @@ pub struct AgentView {
     pub last_message: Option<String>,
     #[serde(default)]
     pub pinned_inbox_count: usize,
-    /// Auto Approve as it acts: never a command's ([`Self::kept_off`] says why where its
-    /// record keeps it on).
+    /// Auto Approve as it acts: never a command's nor Pi's ([`Self::kept_off`] says why where
+    /// its record keeps it on; `CliKind::auto_approve_answers`).
     #[serde(default)]
     pub auto_approve: bool,
     /// What its record keeps switched on that does nothing for it, and why, in words: Auto
     /// Approve or allow rules a command has from before (an earlier build's, its kind's
-    /// template's), read as off, as a command shows no box of a harness's to answer. None
-    /// for all else, and from a daemon from before.
+    /// template's), read as off, as a command shows no box of a harness's to answer; Pi's
+    /// Auto Approve, as no hook of Pi's reports a box. None for all else, and from a daemon
+    /// from before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept_off: Option<String>,
     #[serde(default)]

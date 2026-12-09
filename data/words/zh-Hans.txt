@@ -1840,6 +1840,9 @@ Auto Approve answers No in {} s
 Auto Approve answers Yes in {} s
 自动批准将在 {} 秒后回答“是”
 
+Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.
+自动批准只回应其程序自己的钩子报告的框，而 Pi 没有这样的钩子。
+
 Auto Approve in “{}”
 在“{}”中自动批准
 

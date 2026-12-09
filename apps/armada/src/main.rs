@@ -2056,6 +2056,9 @@ impl ArmadaApp {
         let has_agent = cur.is_some();
         let is_ro_fork = cur.as_ref().is_some_and(|a| a.lineage.read_only_fork);
         let is_shell = cur.as_ref().is_some_and(|a| a.cli == CliKind::Command);
+        // (Auto Approve answers nothing of a shell's, nor of a harness whose own hook reports
+        // no box (Pi): the daemon refuses it, `CliKind::auto_approve_answers`.)
+        let approves = cur.as_ref().is_some_and(|a| a.cli.auto_approve_answers());
         let live = cur.as_ref().is_some_and(|a| a.has_pty && a.state.is_live());
         let effort_sub = Menu::new("Effort")
             .item("Low", "effort.low")
@@ -2095,8 +2098,7 @@ impl ArmadaApp {
             .enabled(has_agent && !is_ro_fork)
             .item("Auto Approve", "agent.auto_approve")
             .checked(is_auto_approve)
-            // (Not a shell's: it shows no box of a harness's, and the daemon refuses it.)
-            .enabled(has_agent && !is_ro_fork && !is_shell)
+            .enabled(has_agent && !is_ro_fork && approves)
             .item("Full Permissions (Skip Prompts)", "agent.full_permissions")
             .checked(is_full_perms)
             .enabled(has_agent && !is_ro_fork)
@@ -3088,6 +3090,7 @@ impl ArmadaApp {
                     .child(
                         CheckBox::new("Auto Approve", agent.auto_approve)
                             .height(m::CONTROL_HEIGHT)
+                            .enabled(agent.cli.auto_approve_answers())
                             .tip(launch_lead_dialog::auto_approve_tip(agent.cli, agent.full_permissions))
                             .on_toggle(cx.msg_with(|v: &bool| Msg::ToggleAgentAutoApprove(*v))),
                     )
@@ -9213,6 +9216,46 @@ mod tree_rows {
     fn named_node<V: View>(window: &WindowHandle<V>, role: &str, name: &str) -> Option<olo_kit_base::commands::UiNode> {
         ask(window, |_, _| ());
         olo_kit::lint::nodes(window).into_iter().find(|n| n.role == role && n.name.as_deref() == Some(name))
+    }
+
+    /// Auto Approve answers nothing of Pi's, whose own hook reports no box (the daemon
+    /// refuses it: `CliKind::auto_approve_answers`): the Agent menu's item and Advanced's box
+    /// and countdown are greyed, Advanced saying why. An agent of Antigravity's, the one
+    /// exception, has them as any agent's. (The fault: the app offered Pi's switch, which the
+    /// daemon refuses.)
+    #[test]
+    fn auto_approve_is_greyed_for_pi_saying_why() {
+        let _lint = olo_kit::lint::Lint::new();
+        let why = "Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.";
+        for (cli, answers) in [(CliKind::Pi, false), (CliKind::Antigravity, true)] {
+            let mut shown = b3_agent("a");
+            shown.cli = cli;
+            let (window, advanced, _dir, _) = advanced_of(shown.clone(), PoolStatus::default(), Vec::new());
+            let item = ask(&window, |app, cx| app.agent_menu(cx).find_action("agent.auto_approve").map(|a| a.enabled));
+            assert_eq!(item, Some(answers), "{cli:?}: the Agent menu's Auto Approve");
+            // (Told as the host tells it, after the stand-in host's own answer of a Claude Code
+            // agent to the window's probe.)
+            let told = AgentView { updated_at: shown.updated_at + 1_000_000, ..shown };
+            ask(&advanced, move |w, cx| {
+                w.message(advanced::AdvancedMsg::Agent(Box::new(told)), cx);
+                w.message(advanced::AdvancedMsg::Choose(2), cx);
+            });
+            let until = std::time::Instant::now() + WAIT;
+            let nodes = loop {
+                let nodes = olo_kit::lint::nodes(&advanced);
+                if nodes.iter().any(|n| n.role == "CheckBox" && n.name.as_deref() == Some("Auto Approve a’s boxes")) {
+                    break nodes;
+                }
+                assert!(std::time::Instant::now() < until, "{cli:?}: its Auto Approve pane never shown: {:?}", nodes.into_iter().map(|n| (n.role, n.name)).collect::<Vec<_>>());
+                std::thread::sleep(Duration::from_millis(20));
+            };
+            let enabled = |role: &str, name: &str| nodes.iter().find(|n| n.role == role && n.name.as_deref() == Some(name)).map(|n| n.enabled);
+            assert_eq!(enabled("CheckBox", "Auto Approve a’s boxes"), Some(answers), "{cli:?}: Advanced's box");
+            assert_eq!(enabled("ComboBox", "Answer after"), Some(answers), "{cli:?}: its countdown");
+            assert_eq!(nodes.iter().any(|n| n.name.as_deref() == Some(why)), !answers, "{cli:?}: why, said");
+            advanced.close();
+            window.close();
+        }
     }
 
     /// A new reminder's words, typed, enable Save Reminder with nothing else happening: the

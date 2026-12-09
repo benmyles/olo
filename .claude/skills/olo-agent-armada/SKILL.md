@@ -112,6 +112,11 @@ oa assist <TREE_ID> <HANDLE> [--message "Finish the list, then the docs."] [--mo
 # (0-120 s; 10), shown over the terminal, which a person may stop. A box Auto Approve counts
 # down over is not raised: no approval_needed, not among `oa watch`'s standing boxes, until
 # the count is stopped or ends with no answer (`auto_answer` in the agent's view shows it).
+# Auto Approve answers only a box whose words its harness's own hook reported: Claude Code's,
+# and Codex's where its run took its hooks (each box of one that didn't is left for a person,
+# said once). Pi has no such hook: --auto-approve on for a Pi agent is refused
+# (`no_box_to_answer`). Antigravity is the one exception: its boxes are answered from its
+# screen, as before, till its hook is given.
 # --kept-prompt: what is answered to a command Claude Code keeps for a person after Auto
 # Approve allowed it: no (as it comes: it isn't run, and the agent is told why and goes on),
 # leave (it waits for a person) or yes (a person's to set: an agent's request for it is
