@@ -1624,6 +1624,26 @@ suite, so measure it there:
   sleeping, and a bound that can't pass while held can't fail a slow
   run. Codex's shared-server hold and the typed road's `TAKEN_WITHIN`
   are on it since this item; on a host it is `Instant::now()`.
+- **Two callers of one road at once.** The typed road (`type_kept`) is
+  called by a send's own try and by the watch's look, each reading what
+  is kept and then taking it: both read a command agent's message, one
+  took it, and both typed it (1 run of the suite in 64, flaky-tests 2).
+  To show such a race every time, hold the first between its read and
+  its take (`deliver::TypingHold`, `eng.typing_hold`) and send a second.
+- **A test's own order by a sleep** (`named_lock_serializes_…`: the
+  second job asked for 20 ms after the first, assuming the first's
+  thread had the lock by then) fails under load: wait for the first's
+  own sign (its first line, written holding the lock).
+- **A count of the whole process** (`/proc/self/fd`) counts every test
+  beside it: count what is the test's own. A socket's connections taken
+  by its listener show the listener's path in `/proc/net/unix`, so a
+  descriptor whose inode is there is that socket's.
+- **A record waited for to say a thing "again"** passes on the record
+  from before the change between: Auto Approve's look presses its keys
+  and saves "working" after, so a test that saw the keys and then waited
+  for the box to stand read the record from before the press, and
+  "working" a moment later (3 runs in 64). Wait for the change's own
+  word first: the watch saves a state, then tells it (`StateChanged`).
 
 The tests of armada-core, kit-base and folder-view that judged by the
 real clock with a bound under 5 s, and what became of each (bounds of
@@ -1650,7 +1670,7 @@ real clock with a bound under 5 s, and what became of each (bounds of
 | kit-base `notify::a_put_away_given_up_on_keeps_nothing`, `sync_is_answered_in_its_turn` | 2 s, 1 s | at once | left; `only_the_services_signals_are_heard`'s 200 ms is an absence (a slow run passes it) |
 | kit-base `commands::a_served_socket_stops_when_told` | 2 s | stopped | gives up at 30 s (not stopped, it is answered for good) |
 | kit-base `files::…::sniff_text_and_kind_for_never_block_on_extensionless_fifo`, folder-view `fs::…_roundtrip` | 3 s | a FIFO never blocks | gives up at 30 s (blocked, it never answers) |
-| folder-view `watch::tests` (`wait`) | 3 s, and 50 ms after `set` | a change told | the first watch's Rescan waited for in place of the 50 ms (the watcher's mend), and 30 s to give up |
+| folder-view `watch::tests` (`wait`) | 3 s, and 50 ms after `set` | a change told | the watch's word that it is in place (`Change::Watched`, the watcher's mend) waited for in place of the 50 ms, and 30 s to give up |
 
 ### A helper for hosts, tried by hand
 

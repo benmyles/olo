@@ -7773,7 +7773,28 @@ for i in range(0, len(args), 2):
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
         let _caller = agent_caller(&eng, "website", "lead");
         let socket = eng.endpoints.get("website", "lead").unwrap().daemon_socket();
-        let open = || std::fs::read_dir("/proc/self/fd").unwrap().count();
+        // (The descriptors of its socket alone, its listener's and those of the connections it
+        // took, which show its path in /proc/net/unix: all of this process's counted the
+        // other tests' too, which come and go beside it, 85 to 180 over its bound in 5 runs of
+        // the core's suite in 64.)
+        let open = || {
+            let path = socket.to_string_lossy();
+            let its: HashSet<String> = std::fs::read_to_string("/proc/net/unix")
+                .unwrap()
+                .lines()
+                .skip(1)
+                .filter_map(|line| {
+                    let field: Vec<&str> = line.split_whitespace().collect();
+                    (field.get(7) == Some(&path.as_ref())).then(|| field[6].to_owned())
+                })
+                .collect();
+            std::fs::read_dir("/proc/self/fd")
+                .unwrap()
+                .flatten()
+                .filter_map(|fd| std::fs::read_link(fd.path()).ok())
+                .filter(|to| to.to_str().and_then(|to| to.strip_prefix("socket:[")?.strip_suffix(']')).is_some_and(|inode| its.contains(inode)))
+                .count()
+        };
         let call = || {
             let mut conn = std::os::unix::net::UnixStream::connect(&socket).unwrap();
             let asked = serde_json::to_string(&RpcEnvelope { id: 1, caller: CallerContext::default(), request: Request::DaemonStatus }).unwrap();
@@ -7789,8 +7810,9 @@ for i in range(0, len(args), 2):
         for _ in 0..300 {
             call();
         }
-        // (Each connection's worker lets its copy go as it ends: a moment after the answer.)
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        // (Each connection's worker lets its copy go as it ends: a moment after the answer.
+        // Certain to come, so given up on only at 30 s.)
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
         while open() > before + 50 && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -15107,7 +15129,15 @@ exec cat > "$PWD/keys""#;
         assert_eq!(keys(), "1\r");
 
         // Its box read again before the keys: only its hook's request's box takes them.
-        // (Read as standing again: answered, its record said "working" a look.)
+        // (Read as standing again: answered, its record said "working" a look. That look
+        // saves it after its keys, and tells it after it saves: the record read standing
+        // only once that is told is the box read again, not the record from before its
+        // answer, which was "working" a moment later, 3 runs of the core's suite in 64.)
+        let answer_told = || {
+            let pressed = events_of(&eng, EventKind::ApprovalResolved).first().map(|e| e.seq);
+            pressed.is_some_and(|at| events_of(&eng, EventKind::StateChanged).iter().any(|e| e.seq > at && e.summary == "b-1 -> working"))
+        };
+        until("its answer's look told", 30, &answer_told);
         until("its box read again", 30, &|| standing("make deploy-everything"));
         let me = eng.db.get_agent("site", "b-1").unwrap();
         let AgentState::WaitingApproval(asked) = me.state.clone() else { panic!("{:?}", me.state) };

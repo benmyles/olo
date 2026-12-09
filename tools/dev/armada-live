@@ -296,6 +296,12 @@ SESSION_RECORDS = {
 # session's plan), and a plan in it. Its own, passes, and the run's last line says what was
 # made there (2.1.339, run 1208-190541's `claude-reports`, 2026-12-08: the folder, empty).
 PLANS = r"\.claude/plans(/[^/]+\.md)?"
+# Claude Code's plugin marketplaces in the account's home, a folder each, refreshed by it as
+# it starts where the account's copy is old: the new one made beside it (`NAME.staging`), the
+# old moved aside (`NAME.backup`) and the new put in its place, under a lock made as a folder
+# (`marketplace-move-HEX.lock`). The lead's run 1209-020040: its own Claude Code wrote 2,552
+# paths there, called a FAIL. Its own, named by folder: what is in one, the folder's.
+MARKETPLACE = r"(\.claude/plugins/marketplaces/[^/]+)(/.+)?"
 # What a harness writes of its own at every start, whatever the session: passes, and named.
 # (`history.jsonl` is the account's one prompt history: a case's prompts are in its
 # sessions' up-arrow. `sessions/PID.json` is its list of live sessions by PID: in Armada's
@@ -310,6 +316,8 @@ OWN_STATE = {
         r"\.claude/backups/[^/]+",
         r"\.claude/cache/.+",
         r"\.claude/plugins/(known_marketplaces|plugin-directory-cache-v2)\.json(\.(lock|tmp)[^/]*)?",
+        MARKETPLACE,
+        r"\.claude/plugins/marketplace-move-[0-9a-f]+\.lock",
         # (Each plugin's own state, its times set by every start that reads it: 2.1.339
         # touched `cc-plugin-diff_builtin-….json`, made by another session of the account's,
         # its words unchanged, 2026-12-08.)
@@ -1164,7 +1172,8 @@ def judge_home(run, writes, read=first_line):
         elif any(re.fullmatch(pat, rel) for pats in PROGRAM_CACHES.values() for pat in pats) and harnesses_alone(path):
             seen["a program its harness ran, its cache"].add(rel)
         elif any(re.fullmatch(pat, rel) for pats in OWN_STATE.values() for pat in pats):
-            seen["a harness's own state, written at every start"].add(rel)
+            marketplace = re.fullmatch(MARKETPLACE, rel)
+            seen["a harness's own state, written at every start"].add(marketplace.group(1) if marketplace else rel)
         elif any(re.fullmatch(pat, rel) for pats in OPENED_UNCHANGED.values() for pat in pats) and unchanged(path):
             seen["a harness's own state, written at every start"].add(f"{rel} (opened, left as it was)")
         elif any(re.fullmatch(pat, rel) for pats in OPENED_UNCHANGED.values() for pat in pats) and harnesses_alone(path):
@@ -6477,6 +6486,16 @@ def self_test():
             f'301 mkdirat(AT_FDCWD<{case}>, "{gh.parent}", 0755) = 0',
             f'302 openat(AT_FDCWD<{case}>, "{gh}", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0644) = 7<{gh}>',
         ]
+        market = HOME / ".claude/plugins/marketplaces/claude-plugins-official"
+        staging, backup = market.with_name(market.name + ".staging"), market.with_name(market.name + ".backup")
+        lock = HOME / ".claude/plugins/marketplace-move-f6cb1f50b780.lock"
+        refreshed = [  # (Claude Code refreshing its official marketplace as it starts, run 1209-020040.)
+            f'501 mkdir("{lock}", 0777) = 0',
+            f'501 mkdir("{staging}", 0777) = 0',
+            f'502 openat(AT_FDCWD<{case}>, "{staging}/.claude-plugin/marketplace.json", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0644) = 35<{staging}/.claude-plugin/marketplace.json>',
+            f'503 rename("{market}", "{backup}") = 0',
+            f'504 rename("{staging}", "{market}") = 0',
+        ]
         what_db = "a conversation of the account's"
         trials = [
             (what_db, db, "changed by the agents' threads alone, in the case's folder", folded, True),
@@ -6486,6 +6505,7 @@ def self_test():
             ("Antigravity's sign-in", token, "and once by a process working elsewhere", renewed + [f'203 openat(AT_FDCWD<{HOME}>, "{token}", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0600) = 7<{token}>'], False),
             ("gh's cache", gh, "written by the `gh` the case's Claude Code ran, in its folder", ran_gh, True),
             ("gh's cache", gh, "and once by a process working elsewhere", ran_gh + [f'303 openat(AT_FDCWD<{HOME}>, "{gh}", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0644) = 8<{gh}>'], False),
+            ("Claude Code's plugin marketplace", staging, "refreshed by it as it starts, named by folder", refreshed, True),
         ]
         failed = 0
         for n, (whose, db, what, lines, passes) in enumerate(trials):

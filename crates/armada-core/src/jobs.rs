@@ -1844,7 +1844,14 @@ mod tests {
         let cmd2 = vec!["/bin/sh".into(), "-c".into(), format!("echo B-start >> {}; echo B-end >> {}", log_file.display(), log_file.display())];
 
         let j1 = runner.submit("t1".into(), Some("lead".into()), "j1".into(), cmd1, "/var/tmp".into(), Some("merge-gate".into()), Some("build".into()), None, false, None, None, false).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        // (The second asked for once the first holds the lock: its first line is written
+        // holding it. A 20 ms sleep in its place was not always long enough for the first's
+        // thread to take it, and the second ran first, 1 run of the core's suite in 64.)
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while !std::fs::read_to_string(&log_file).is_ok_and(|log| log.starts_with("A-start")) {
+            assert!(std::time::Instant::now() < end, "the first job never started");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         let j2 = runner.submit("t1".into(), Some("lead".into()), "j2".into(), cmd2, "/var/tmp".into(), Some("merge-gate".into()), Some("build".into()), None, false, None, None, false).unwrap();
 
         let done1 = runner.wait_job(&j1.job_id, 5).unwrap();
