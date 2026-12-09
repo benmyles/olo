@@ -7198,25 +7198,27 @@ for i in range(0, len(args), 2):
         let kept = &none.iter().find(|p| p.handle == "sam").unwrap().places[0].place;
         assert_eq!((kept.tree_id.as_deref(), kept.agent.as_deref()), (Some("site"), None), "an agent kept off the Agent tab, or one the tree hasn't");
 
-        // Twenty moves at once: a few pushes, the last of them with the last move.
+        // Twenty moves at once: a few pushes, the last of them with the last move (the one
+        // move to the lead: seen, it is the last one told).
         for i in 0..20 {
-            sams.says(at("site", PlaceTab::Agent, Some(if i % 2 == 0 { "b-1" } else { "lead" })));
+            sams.says(at("site", PlaceTab::Agent, if i == 19 { Some("lead") } else if i % 2 == 0 { Some("b-1") } else { None }));
         }
-        // (Read till a second passes with nothing more.)
-        let quiet = Duration::from_secs(1);
-        jos.stream.set_read_timeout(Some(quiet)).unwrap();
+        // (Read till the last move is told, 5 s at most between pushes. Read till a second
+        // passed with nothing more, a push late on a busy computer ended the reading first.)
         let began = std::time::Instant::now();
         let (mut pushes, mut last) = (0, Vec::new());
-        while let Some(push) = next_push(&mut jos.reader) {
-            if let ServerPush::PresenceUpdated(l) = push {
-                pushes += 1;
-                last = l;
+        while on_agents(&last, "sam") != Some(vec![Some("lead".into())]) {
+            match next_push(&mut jos.reader) {
+                Some(ServerPush::PresenceUpdated(l)) => {
+                    pushes += 1;
+                    last = l;
+                }
+                Some(_) => {}
+                None => panic!("the last move lost: {last:?}"),
             }
         }
-        jos.stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        assert_eq!(on_agents(&last, "sam"), Some(vec![Some("lead".into())]), "the last move lost");
-        let most = ((began.elapsed() - quiet).as_millis() / u128::from(olo_armada_proto::presence::PLACES_PUSHED_EVERY_MS)) as usize + 2;
-        assert!(pushes <= most, "{pushes} pushes in {:?}", began.elapsed() - quiet);
+        let most = (began.elapsed().as_millis() / u128::from(olo_armada_proto::presence::PLACES_PUSHED_EVERY_MS)) as usize + 2;
+        assert!(pushes <= most, "{pushes} pushes in {:?}", began.elapsed());
 
         // A reconnect of jo's names sam's channel: sam stays. One of sam's names sam's: it goes.
         let jos_again = Present::open(&eng, &jo, None, Some(sams.conn));
@@ -7709,7 +7711,8 @@ for i in range(0, len(args), 2):
             let waited = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::JobWait { job_id: job_id.into(), timeout_secs: 30 } });
             assert!(!waited.ok, "{job_id}: {:?}", waited.data);
         }
-        assert!(started.elapsed() < Duration::from_secs(2), "the waits took {:?}", started.elapsed());
+        // (Held, each waits out its 30 s: 10 s for both leaves a busy computer room.)
+        assert!(started.elapsed() < Duration::from_secs(10), "the waits took {:?}", started.elapsed());
         let cancelled = eng.handle(RpcEnvelope { id: 3, caller: agent_caller(&eng, "website", "b-1"), request: Request::JobCancel { job_id: "job-left".into() } });
         assert!(cancelled.ok, "{:?}", cancelled.error);
         let _ = std::fs::remove_dir_all(dir);
@@ -8518,7 +8521,10 @@ for i in range(0, len(args), 2):
         until("the ended terminal's record stayed", 10, &|| next.db.get_agent("terminals", "term-1").is_err());
         until("the tree of terminals stayed, its terminal gone", 10, &|| projects(&next) == [("t".to_owned(), "t".to_owned())]);
         assert!(next.db.list_stored_agents(None).unwrap().is_empty(), "something of the release's terminal is left");
-        assert_eq!(next.db.audit_details("project_swept").len(), 1, "its going not said");
+        // (Said once it has gone, by a write of its own: waited for. Read as the tree went, it
+        // was not yet said, 1 run of the suite in 18 beside another, 2026-12-09.)
+        until("its going not said", 10, &|| !next.db.audit_details("project_swept").is_empty());
+        assert_eq!(next.db.audit_details("project_swept").len(), 1, "its going said more than once");
     }
 
     /// Passwords added one after another are each kept. (Their ids were the first digits of
@@ -12224,7 +12230,8 @@ exec cat"#;
         send_to(&eng, "b-1", "held at its end");
         assert!(hook(&eng, serde_json::json!({ "hook_event_name": "Stop" })).is_some(), "not handed at its turn's end");
         eng.request_answered(false);
-        let until = Instant::now() + Duration::from_secs(3);
+        // (Not given, it waits for good: 30 s is only a busy computer's.)
+        let until = Instant::now() + Duration::from_secs(30);
         while !held.is_finished() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -12338,9 +12345,12 @@ done"#;
     /// in its own process, every thread of the one before ending there, and a daemon started
     /// while another answers gives up before it opens the state.)
     pub(super) fn ended(eng: Arc<ArmadaEngine>) {
-        let (engine, db) = (Arc::downgrade(&eng), Arc::downgrade(&eng.db));
+        let (engine, db) = (Arc::downgrade(&eng), eng.db.open_id());
         drop(eng);
-        until("the engine before still runs", 20, &|| engine.upgrade().is_none() && db.upgrade().is_none());
+        // (Its database closed, not only let go: the last hold's drop closes it after, on
+        // the thread that let go, and an open of the same file as it closes stops the whole
+        // process for good, `crate::db::open_dbs`.)
+        until("the engine before still runs", 20, &|| engine.upgrade().is_none() && !crate::db::open_dbs::is_open(db));
     }
 
     pub(super) fn until(what: &str, secs: u64, done: &dyn Fn() -> bool) {
@@ -14729,11 +14739,15 @@ exec cat > "$PWD/keys""#;
         project(&eng, "site");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let mut program = AgentManifest::minimal("site", "copier", CliKind::Command, dir.join("home").to_str().unwrap());
-        // ("copy" a thousand times less one, then "last", once a person has typed there.)
+        // ("copy" 900 times, then "last", once a person has typed there: thirty copies a
+        // write, a write each 50 ms. A write a copy made a push of output each, a thousand
+        // at once, and a test kept from its turn as they came was let go as a client that
+        // doesn't read is, its 128 pushes queued: 2 runs of the suite in 18 beside another,
+        // and 1 in 18 before its pushes were read on a thread of their own, 2026-12-09.)
         program.flags = vec![
             "/bin/sh".into(),
             "-c".into(),
-            "printf 'ready\\r\\n'; read go; i=0; while [ $i -lt 999 ]; do printf '\\033]52;c;Y29weQ==\\a'; i=$((i+1)); done; printf '\\033]52;c;bGFzdA==\\a'; printf 'done\\r\\n'; exec sleep 60".into(),
+            "printf 'ready\\r\\n'; read go; c=''; j=0; while [ $j -lt 30 ]; do c=\"$c$(printf '\\033]52;c;Y29weQ==\\a')\"; j=$((j+1)); done; i=0; while [ $i -lt 30 ]; do printf '%s' \"$c\"; sleep 0.05; i=$((i+1)); done; printf '\\033]52;c;bGFzdA==\\a'; printf 'done\\r\\n'; exec sleep 60".into(),
         ];
         let pushes = eng.subscribe_push();
         let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: program, start_now: true } });
@@ -14747,28 +14761,39 @@ exec cat > "$PWD/keys""#;
         });
         assert!(typed.ok, "{:?}", typed.error);
 
+        // (Its pushes read as an app's push stream reads them, on a thread that does nothing
+        // else: read between looks at the screen, the program's pushes filled the test's
+        // queue, and the daemon let it go as it lets go a client that doesn't read.)
+        let (offered, offers_rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            while let Ok(push) = pushes.recv() {
+                if let ServerPush::PtyCopied { tree_id, handle, pty_id, id, bytes, too_long, typist } = push
+                    && handle == "copier"
+                    && offered.send(Some((tree_id, pty_id, id, bytes, too_long, typist))).is_err()
+                {
+                    return;
+                }
+            }
+            let _ = offered.send(None);
+        });
         let mut offers = Vec::new();
-        let mut quiet_from = None;
         let began = Instant::now();
-        loop {
-            match pushes.recv_timeout(Duration::from_millis(100)) {
-                Ok(ServerPush::PtyCopied { tree_id, handle, pty_id, id, bytes, too_long, typist }) if handle == "copier" => {
+        // (Till the newest copy, "last", is offered: the program at rest since, its offer
+        // held back by the once a second and made at its time with nothing more written.
+        // The terminal keeps it as the program meant it; a take gives it in base64.)
+        let newest = |id: u64| sess.copied(id).is_some_and(|text| text == b"last");
+        while !offers.last().is_some_and(|(id, _, _)| newest(*id)) {
+            match offers_rx.recv_timeout(Duration::from_secs(20).saturating_sub(began.elapsed())) {
+                Ok(Some((tree_id, pty_id, id, bytes, too_long, typist))) => {
                     assert_eq!((tree_id.as_str(), pty_id.as_str(), too_long), ("site", sess.pty_id.as_str(), false));
                     offers.push((id, bytes, typist));
                 }
-                _ => {}
+                Ok(None) => panic!("the test's own pushes let go"),
+                Err(_) => panic!("the newest copy never offered: {} offers, the screen {:?}", offers.len(), sess.plain_text(10)),
             }
-            if quiet_from.is_none() && sess.plain_text(10).contains("done") {
-                quiet_from = Some(Instant::now());
-            }
-            // (The newest, held back by the once a second, comes within it.)
-            if quiet_from.is_some_and(|at| at.elapsed() > Duration::from_millis(2500)) {
-                break;
-            }
-            assert!(began.elapsed() < Duration::from_secs(20), "the program never finished copying");
         }
         let seconds = began.elapsed().as_secs() as usize;
-        assert!(!offers.is_empty() && offers.len() <= seconds + 2, "{} offers in {seconds} s for 1,000 copies", offers.len());
+        assert!(!offers.is_empty() && offers.len() <= seconds + 2, "{} offers in {seconds} s for 901 copies", offers.len());
         let (last, bytes, typist) = offers.last().cloned().unwrap();
         assert_eq!((bytes, typist.as_deref()), (4, Some("app-1")), "the last offer wasn't of the newest copy, with who typed there");
 

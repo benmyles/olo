@@ -786,7 +786,8 @@ mod tests {
         assert!(answered(pid));
         assert_eq!(ask(pid, &Ask::Tree(true)).as_deref().map(str::trim), Some("[]"));
         first.stop();
-        let until = std::time::Instant::now() + Duration::from_secs(2);
+        // (One not stopped is answered for good: 30 s is only a busy computer's.)
+        let until = std::time::Instant::now() + Duration::from_secs(30);
         while answered(pid) {
             assert!(std::time::Instant::now() < until, "still answered after it was stopped");
             std::thread::sleep(Duration::from_millis(10));

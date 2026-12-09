@@ -115,6 +115,52 @@ pub struct Db {
     /// whatever road made it (an agent's look, a job, a pin's change). ARMADA-HOST-5: a job's
     /// end and a pin's change, appended where `emit` wasn't, woke no `oa watch`.
     appended: std::sync::OnceLock<Appended>,
+    /// In a test, this database counted open till its connection has closed (the last field:
+    /// dropped after `conn`). [`open_dbs`].
+    #[cfg(test)]
+    open: open_dbs::Open,
+}
+
+/// The databases open in a test's process, each till its connection has closed: what a test
+/// that opens a state again after an engine on it ends waits for (`engine::tests::ended`).
+/// An engine's last hold is often let go on a thread of its own, which then closes its
+/// database: a test that opened the next engine on the same file as that close ran stopped
+/// the whole process, every database in it waiting for good. SQLite 3.51.1 takes its two
+/// locks of a file in two orders: its last connection's close holds the file's lock and asks
+/// the process's (`unixLock`, by `unixIsSharingShmNode`), and an open of the same file holds
+/// the process's and asks the file's (`findReusableFd`). 1 run of the core's suite in 18
+/// beside another, 2026-12-09. The daemon opens its database once, so only tests meet it.
+#[cfg(test)]
+pub(crate) mod open_dbs {
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+
+    static OPEN: Mutex<Option<HashSet<u64>>> = Mutex::new(None);
+
+    /// One database's place in [`OPEN`], let go as it drops.
+    pub(crate) struct Open(pub(crate) u64);
+
+    impl Open {
+        pub(super) fn new() -> Open {
+            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+            let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            OPEN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(id);
+            Open(id)
+        }
+    }
+
+    impl Drop for Open {
+        fn drop(&mut self) {
+            if let Some(open) = OPEN.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                open.remove(&self.0);
+            }
+        }
+    }
+
+    /// Whether database `id` ([`super::Db::open_id`]) has yet to close its connection.
+    pub(crate) fn is_open(id: u64) -> bool {
+        OPEN.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|open| open.contains(&id))
+    }
 }
 
 /// What is told of every event appended ([`Db::on_appended`]): its tree and its agent.
@@ -245,11 +291,27 @@ impl Db {
         };
         let (fill_first, fill_next, fill_end) = (meta(FILL_FIRST)?, meta(FILL_NEXT)?, meta(FILL_END)?);
         let at = std::sync::atomic::AtomicI64::new;
-        Ok(Self { path, conn: Mutex::new(conn), last_saved: at(last_saved), fill_first: at(fill_first), fill_next: at(fill_next), fill_end: at(fill_end), appended: std::sync::OnceLock::new() })
+        Ok(Self {
+            path,
+            conn: Mutex::new(conn),
+            last_saved: at(last_saved),
+            fill_first: at(fill_first),
+            fill_next: at(fill_next),
+            fill_end: at(fill_end),
+            appended: std::sync::OnceLock::new(),
+            #[cfg(test)]
+            open: open_dbs::Open::new(),
+        })
     }
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Its place among the databases open in a test's process ([`open_dbs`]).
+    #[cfg(test)]
+    pub(crate) fn open_id(&self) -> u64 {
+        self.open.0
     }
 
     // ---- Daemon metadata ----

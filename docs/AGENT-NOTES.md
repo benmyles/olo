@@ -1521,6 +1521,82 @@ the sessions' folders under `/tmp/claude-UID` are other agents' as
 well as yours, 15 GB of it that afternoon, none of it this session's:
 theirs to clear, said to their lead.)
 
+### Tests that fail now and then: in their suite, by the engine's clock, and a stalled run (2026-12-09)
+
+(flaky-tests.) What fails in a lead's run fails beside the rest of its
+suite, so measure it there:
+
+- **Alone is not enough.** Each test the lead named failed 0 of 30
+  alone beside two copies of the core's suite (load 54 to 122), and of
+  20 more pinned with them to one core only the copy test failed (2).
+  Run the crate's whole test program in a loop,
+  two copies at once (they are the load and the measure), and keep each
+  failing run's output; one test's failure is then had with its message.
+  In 18 runs of the core's suite so: the eight-agent send failed 3
+  times, the terminal-update test once, the copy test once, and one run
+  stalled for good.
+- **One core, for a narrow window:** `taskset -c 7,39` on the test and
+  its load together ("A race shown", above): the copy test 2 of 20,
+  never alone and free.
+- **A run that stops.** A test program "running for over 60 seconds" on
+  dozens of tests at once is stalled, not slow: `gdb -p PID -batch -ex
+  'thread apply all bt 25'` of your own run (`ptrace_scope` is 0 here),
+  then who holds the lock they wait on: a glibc mutex's owner is the
+  `int` 8 bytes in (`p *(int*)((char*)unixBigLock + 8)`; for a thread
+  in `__lll_lock_wait`, `frame 0`, `p *(int*)($rdi + 8)`).
+- **SQLite 3.51.1 deadlocks a process that opens a database file as
+  another connection to it closes.** Its last connection's close holds
+  the file's lock and asks the process's (`unixLock`, by
+  `unixIsSharingShmNode`); an open of the same file holds the process's
+  and asks the file's (`findReusableFd`). Every database of the process
+  then waits for good. The daemon opens its database once; a test that
+  opens a second engine on a state must wait for the first's database to
+  have *closed*: `engine::tests::ended` waits for `db::open_dbs`. A
+  `Weak` that no longer upgrades is not a value dropped: `Arc`'s drop
+  runs after its count is 0, on whichever thread let go last (an
+  engine's monitor thread, closing its database).
+- **A push subscription is let go when its queue is full**
+  (`PUSH_QUEUE_CAP`, 128), without a word: a test that reads
+  `subscribe_push` between other work, beside a program writing a
+  thousand chunks, lost its pushes; read on a thread that did nothing
+  else, it still lost them in 2 runs of the suite in 18, that thread
+  kept from its turn while the thousand came. Read it on a thread of its
+  own, and have the test's program write fewer times than the queue
+  holds (the copy test: 900 copies in 30 writes).
+- **The engine's clock** (`clock_at`, `clock_ms`, `pause_on_clock`,
+  `when_clock_at`; a test's `hold_clock`, `turn_clock`): a bound the
+  code keeps is judged on it, so a test holds it and turns it rather than
+  sleeping, and a bound that can't pass while held can't fail a slow
+  run. Codex's shared-server hold and the typed road's `TAKEN_WITHIN`
+  are on it since this item; on a host it is `Instant::now()`.
+
+The tests of armada-core, kit-base and folder-view that judged by the
+real clock with a bound under 5 s, and what became of each (bounds of
+5 s or more, and the test's own polling steps, left out):
+
+| Test | Bound | What it judged | Now |
+|---|---|---|---|
+| engine `a_message_to_eight_agents_is_typed_to_all_before_any_is_waited_for` | 3 s | a send answered as they took it, not at `TAKEN_WITHIN` | the engine's clock held: failed 3 of 18 runs of the suite (3.10 s, 3.25 s: right answers, late) |
+| engine `a_codex_resume_waits_out_the_shared_servers_hold_by_the_clock` | 0.5, 1.4–2.1, 1.8, 3.5 s | the hold's times | the engine's clock held and turned |
+| engine `a_copy_is_kept_once_a_terminal_offered_without_its_text_and_taken_by_a_person` | 2.5 s quiet | the newest copy offered at rest | waits for the newest's own offer (gives up at 20 s), pushes read on their own thread, the program's copies in 30 writes, not 1,000 |
+| engine `a_presence_channel_is_bounded_and_a_persons_alone` | 1 s quiet | the last of twenty moves told | read till the last move is told (5 s a push) |
+| engine `the_waiting_hook_is_held_until_its_run_is_at_rest_then_given_what_is_kept` | 3 s | a waiter given what a lost answer held | gives up at 30 s (never given, it waits for good) |
+| the same | 0.5 s | a waiter given at once | left: the wrong case is a second; no room |
+| engine `a_wait_on_a_job_no_one_follows_answers_at_once` | 2 s | two waits answered at once | 10 s (held, each waits its 30 s) |
+| keys `a_desktop_that_stops_reading_holds_nothing` | 2 s | closing lets an ask go at once | 10 s (held, it waits the ask's 30 s) |
+| engine `a_terminal_an_update_ends_takes_the_old_tree_of_terminals_with_it` | (no clock) | its going said | waited for: the tree goes and its audit is written after (1 of 18) |
+| engine `one_run_of_an_agent_through_a_restart` | 0.4 s | a run alive by a beat every 50 ms | left: a run starved 0.4 s reads as ended; not seen in 18 runs |
+| engine `people_see_each_other_on_the_agents_in_front_of_them` | 4 s | an app's closing pushed at once | left: each push waited 5 s at most already; not seen |
+| engine `the_typed_road_types_only_into_an_empty_field_and_never_a_second_line_unanswered` | 2 s (`PERSON_TYPING`) | which answer to expect | can't fail so: a slow run changes the answer expected, not the verdict |
+| activity `a_list_costs_what_it_lists_not_what_the_tree_has_done` | 200 ms, 50 ms | a list's cost (the wrong one 0.9 s) | left: a cost; not seen |
+| kit-base store `written_whole_and_private` | 1 s (`flush`) | flush wrote what was saved | the code's: `flush` writes on its own thread |
+| kit-base `clock::due_at_its_time_or_woken` | 0.2, 4, 2 s | at once, at its time, woken | left: the bound tells a poll's second from at once; not seen |
+| kit-base `instance::a_launch_is_taken_or_refused`, `the_running_copy_is_waited_for` | 1 s, 0.1 s | at once | left; the 150 ms is a lower bound (a slow run passes it) |
+| kit-base `notify::a_put_away_given_up_on_keeps_nothing`, `sync_is_answered_in_its_turn` | 2 s, 1 s | at once | left; `only_the_services_signals_are_heard`'s 200 ms is an absence (a slow run passes it) |
+| kit-base `commands::a_served_socket_stops_when_told` | 2 s | stopped | gives up at 30 s (not stopped, it is answered for good) |
+| kit-base `files::…::sniff_text_and_kind_for_never_block_on_extensionless_fifo`, folder-view `fs::…_roundtrip` | 3 s | a FIFO never blocks | gives up at 30 s (blocked, it never answers) |
+| folder-view `watch::tests` (`wait`) | 3 s, and 50 ms after `set` | a change told | the first watch's Rescan waited for in place of the 50 ms (the watcher's mend), and 30 s to give up |
+
 ### A helper for hosts, tried by hand
 
 (2026-11-26.) The helpers a build of Rex carries

@@ -514,7 +514,9 @@ mod rex_and_kind_tests {
             let b = kind_for(&probe, false, 0o600);
             let _ = tx.send((a, b));
         });
-        let res = rx.recv_timeout(std::time::Duration::from_secs(3));
+        // (A sniff that blocks never answers: 30 s is only how long a thread may be kept
+        // waiting for its turn on a busy computer.)
+        let res = rx.recv_timeout(std::time::Duration::from_secs(30));
         if res.is_err() {
             // Unblock any hung reader before removing the scratch dir.
             let _ = std::fs::OpenOptions::new().write(true).open(&fifo);

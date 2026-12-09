@@ -225,7 +225,8 @@ mod tests {
         let closing = Instant::now();
         registry.close_all();
         assert_eq!(asking.join().unwrap(), None);
-        assert!(closing.elapsed() < Duration::from_secs(2), "closing waited {:?}", closing.elapsed());
+        // (Held, it waits for the ask's deadline, 30 s: 10 s leaves a busy computer room.)
+        assert!(closing.elapsed() < Duration::from_secs(10), "closing waited {:?}", closing.elapsed());
         drop(desktop);
     }
 }

@@ -1332,7 +1332,9 @@ pub(crate) mod tests {
             let op = entry(&probe).and_then(|e| opener_name(&e));
             let _ = tx.send((m, op));
         });
-        let res = rx.recv_timeout(std::time::Duration::from_secs(3));
+        // (One that blocks never answers: 30 s is only how long a thread may be kept waiting
+        // for its turn on a busy computer.)
+        let res = rx.recv_timeout(std::time::Duration::from_secs(30));
         if res.is_err() {
             let _ = std::fs::OpenOptions::new().write(true).open(&fifo);
         }
