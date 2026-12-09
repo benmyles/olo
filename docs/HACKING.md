@@ -41301,7 +41301,12 @@ isn't done until it has run against the real one:
   secret in any), those three alone, read and never written, are given
   to each case's Claude Code in its manifest's `env`; it is still
   started with `--setting-sources project,local`, so the account's
-  hooks, default permission mode, plugins and connectors stay out. The
+  hooks, default permission mode, plugins and connectors stay out. Its
+  manifest's `env` also has `DISABLE_AUTOUPDATER=1`, with the pool or
+  without it (`NO_UPDATER`), because a case's Claude Code is the
+  account's own install, which otherwise updates itself in the account's
+  home as it starts (2026-12-09: 2.1.340 to 2.1.341,
+  `~/.local/bin/claude` moved, by a case's own). The
   run's first lines say which way it goes ("through the Token Pool", or
   "direct: this host's pool is off for it", where those settings name
   no proxy of the pool's: then it runs as before). The daemon's trace
@@ -43977,10 +43982,12 @@ in it is a fixture, a demo or a painted stand-in):
   dismisses ten wakes the agent once. An update puts what is held in
   the queues first; a daemon killed loses what it held (10 s of
   dismissals at most), never told, the events standing. Its live case (`tools/dev/armada-live`:
-  `board-dismiss-told`, Codex's mock on the tree's daemon and on the
-  static one a release carries, `--carried`; Antigravity's written)
-  has the agent add its own item and a person's connection take it off,
-  and its next turn hold the entry. Nothing
+  `board-dismiss-told`, Codex's mock and the real Claude Code on the
+  tree's daemon and on the static one a release carries, `--carried`;
+  Antigravity's written, not run) has the agent add its own item
+  (Claude Code's one command allowed once through the daemon) and a
+  person's connection, dana's, take it off, and its next turn hold the
+  entry. Nothing
   is selected for the person: an entry gone is selected no more, and
   none is chosen in its place (what is selected is what a message is
   said to be about). Under the List and the Board, **the selected items

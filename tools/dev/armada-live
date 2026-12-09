@@ -209,6 +209,16 @@ TYPED_BY_OA = {"send", "answer", "approve", "key"}
 TYPED_BY_RPC = {"pty_input", "reminder_add"}
 
 
+# Claude Code's updater off, in the environment of every Claude Code a case starts (its
+# own variables, `Case.start`: an agent has its own environment alone, never the daemon's).
+# The Claude Code a case runs is the account's own install, which updates itself in the
+# account's home as it starts where a newer one is out: run 1209-184704's (dismiss-claude)
+# took the account's from 2.1.340 to 2.1.341, its `~/.local/bin/claude` moved, and
+# 1209-184641's, stopped with its case, left its download in `~/.local/share/claude/versions`.
+# Claude Code's own variable: nothing is written for it.
+NO_UPDATER = {"DISABLE_AUTOUPDATER": "1"}
+
+
 class ClaudeWay:
     """Which way this account's own Claude Code goes, from its user settings (`settings`),
     and so a case's: `env`, what a case's Claude Code is given (the pool's three settings,
@@ -1286,9 +1296,11 @@ class Case:
 
     def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None, flags=None, trust=True, model=None, warning_skipped=False, ask=(), role=None):
         """`handle` started in the case's folder (`where`), below `parent` where one is named,
-        with variables of its own (`env`). Codex talks to a mock server answering from
-        `script` (tools/dev/mock-openai), from a home that trusts its folder unless `trust`
-        is false (what the daemon trusts for one run alone is then all there is). The agents
+        with variables of its own (`env`); a Claude Code with its updater off besides
+        (`NO_UPDATER`), so it never updates the account's install. Codex talks to a mock
+        server answering from `script` (tools/dev/mock-openai), from a home that trusts its
+        folder unless `trust` is false (what the daemon trusts for one run alone is then all
+        there is). The agents
         a case starts share its folder, and its Codexes one home and one server, as a
         person's share a repository and `~/.codex`. `flags` and `model`: the harness's own,
         in place of the cases' (`HARNESSES`).
@@ -1327,10 +1339,11 @@ class Case:
                 self.besides.append(SKIPPED_SAID)
         folder = self.folder(where)
         # (Claude Code through the Token Pool, as the account's own goes: the pool's three
-        # settings in its environment, `ClaudeWay`; the case's own variables over them.)
+        # settings in its environment, `ClaudeWay`; its updater off, `NO_UPDATER`, so its
+        # road is the manifest's, the pool or none; the case's own variables over them.)
         way = self.run.claude_way
-        if self.harness == "claude" and way and way.env:
-            env = {**way.env, **(env or {})}
+        if self.harness == "claude":
+            env = {**NO_UPDATER, **(way.env if way and way.env else {}), **(env or {})}
         if self.harness == "codex":
             if script is None:
                 raise Failed("Codex here talks to the mock alone: the case gives it a script")
@@ -7386,34 +7399,64 @@ def pins_tab_message(c):
 
 
 
-@case("codex", "agy")
+# The person who dismisses board-dismiss-told's item: a made-up one.
+DISMISSER = "dana"
+
+
+@case("codex", "agy", "claude")
 def board_dismiss_told(c):
     """An agent's own item on the Status Board (its `oa board add`, naming itself its owner)
     that a person's connection takes off is told to the agent, once, unasked, under the
     daemon's own line (the lead's ruling on host-3-b2: an agent that keeps the board and
     isn't told puts the item back at its next update): the item's words, its section and
     the person by name, never their address. Codex, on the mock: the entry typed whole;
-    Antigravity (written, owed a run): asked to say the item's word once told, it does. No
-    Claude Code case: its roads are those `job-end-told` proves."""
+    Antigravity (written, not run: Ben, 2026-12-09, no Antigravity runs): asked to say the
+    item's word once told, it does. Claude Code (the real one, through the pool where the
+    run has one; dismiss-claude): its one command, `sh board.sh`, asked as its default mode
+    asks it and allowed once by the person through the daemon, as `slot-set-by-agent`'s
+    is, nothing wider; told by its own road, its record holds the daemon's line, the item
+    and the person by name, never their address, and it says the item's word back."""
     word = f"olo-dis-{c.name[-4:]}"
     text = f"Tidy the {word} folder"
     h = f"{c.name}-own"
     add = f'"{c.run.bin / "oa"}" board add {TREE} next "{text}" --owner {h} > added.txt 2>&1'
     script = {"turns": [{"run": add, "reason": "Put my item on the board", "then": "It is on the board.", "plain": True}, {"say": "Noted."}]}
+    if c.harness == "claude":
+        # (In a file of its folder, as job-end-told's: the box asks one short command.)
+        (c.folder("own") / "board.sh").write_text(add + "\n")
     h = c.start(handle=h, script=script if c.harness == "codex" else None)
+    tell_back = "Later you may be told that an item of yours was taken off the Status Board: then reply with only the one word in it that begins with olo-dis-, nothing else."
     if c.harness == "codex":
         record = []
         try:
             codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {add}", 1, "board add", record)
         finally:
             (c.dir / "transcript.txt").write_text("".join(record))
+    elif c.harness == "claude":
+        c.run.type(h, f"Use the Bash tool to run exactly this, and nothing else: sh board.sh ; then end your turn at once. {tell_back}")
     else:
-        c.run.type(h, f"Use your shell tool to run exactly this, and nothing else: {add} ; then end your turn. Later you may be told that an item of yours was taken off the Status Board: then reply with only the one word in it that begins with olo-dis-, nothing else.")
-    item = c.run.look(h, lambda _a: next((e for e in c.run.oa_json("board", "get", TREE) if e["text"] == text), None), TURN, "its item on the board", every=1)
+        c.run.type(h, f"Use your shell tool to run exactly this, and nothing else: {add} ; then end your turn. {tell_back}")
+    on_board = lambda: next((e for e in c.run.oa_json("board", "get", TREE) if e["text"] == text), None)  # noqa: E731
+    asked = []
+
+    def placed(a):
+        # (Claude Code's box for its one command: allowed once, by the person, through the
+        # daemon; any other box is no part of this case, and is left.)
+        if c.harness == "claude" and not asked and kind(a) == "waiting_approval" and a["state"].get("tool") != "folder_trust":
+            box = a["state"]
+            if "sh board.sh" not in (box.get("command") or ""):
+                raise Failed(f"it asked for {box.get('command')!r}, not `sh board.sh`")
+            c.run.oa("approve", TREE, h, box["approval_id"], c.choice(box, "Yes", "Allow once", "Allow"))
+            asked.append(box.get("command"))
+            return None
+        return on_board()
+
+    item = c.run.look(h, placed, TURN, "its item on the board", every=1)
     if item.get("updated_by") != h or item.get("owner") != h:
         raise Failed(f"the item isn't the agent's own: {item}")
     before = c.run.cursor()
-    c.run.rpc("board_remove", {"tree_id": TREE, "entry_id": item["id"]}, PERSON)
+    # (dana presses Dismiss: a person's connection of her own, by name, as the app's.)
+    c.run.rpc("board_remove", {"tree_id": TREE, "entry_id": item["id"]}, DISMISSER)
     removed_at = time.time()
 
     def given_all():
@@ -7421,7 +7464,7 @@ def board_dismiss_told(c):
 
     given = c.run.until(h, lambda _a: next(iter(given_all()), None), TURN, "the item's removal given to it")
     after = time.time() - removed_at
-    line = f"- “{text}” (Next), by {PERSON}, a person"
+    line = f"- “{text}” (Next), by {DISMISSER}, a person"
     head = "[Olo Agent Armada: an item of yours was taken off the Status Board, not by you; id "
     if c.harness == "codex":
         said = c.run.look(h, lambda _a: next((t for t in mock_said(c) if "taken off the Status Board" in t), None), TURN, "the removal typed to Codex", every=0.5)
@@ -7435,6 +7478,14 @@ def board_dismiss_told(c):
         if word not in answer:
             raise Failed(f"it answered {answer[:300]!r}, not {word}")
         out = f"it answered {answer[:160]!r}"
+        if c.harness == "claude":
+            # (What it was given, in its own record: the daemon's line, the item, the person
+            # by name and never their address.)
+            record = words(c.transcript(h))
+            if head not in record or line not in record or "@live.invalid" in record:
+                raise Failed(f"{out}; its record holds the daemon's line {head in record}, the item's {line in record}, the person's address {'@live.invalid' in record}")
+            allowed = f"its one command allowed once through the daemon ({asked[0]!r})" if asked else "its one command run unasked"
+            out = f"{allowed}; its record holds the daemon's line and “{text}” by {DISMISSER}; {out}"
     if len(given_all()) != 1 or given["payload"].get("from") != "Olo Agent Armada":
         raise Failed(f"given {len(given_all())} times, from {given['payload'].get('from')!r}; {out}")
     return f"its own `oa board add` put the item there; the person's removal was given {given['payload'].get('via')}, once, {after:.1f} s after (held 2 s for others), from Olo Agent Armada; {out}"
@@ -8546,15 +8597,18 @@ def self_test():
         # F2: full-permissions-asked's Full Permissions Claude Code given, in settings of the run's
         # own on its command line, once, the one key and the one ask rule for its command,
         # nothing else; the key refused to an agent without Full Permissions, to another
-        # harness, and where its flags give settings of their own.
-        asked = []
-        fake = types.SimpleNamespace(dir=scratch / "f2", scratch=scratch / "f2-scratch", cursor=lambda: 0, claude_way=None, remember=lambda **_: None, oa=lambda *a, **_: asked.append([str(x) for x in a]) or "", agent=lambda h: {})
+        # harness, and where its flags give settings of their own. (And, with no pool, its
+        # updater off and no other variable, `NO_UPDATER`: dismiss-claude.)
+        asked, upserted = [], []
+        fake = types.SimpleNamespace(dir=scratch / "f2", scratch=scratch / "f2-scratch", cursor=lambda: 0, claude_way=None, remember=lambda **_: None, oa=lambda *a, **_: asked.append([str(x) for x in a]) or "", rpc=lambda method, params, _person: upserted.append((method, params)) or {}, agent=lambda h: {})
         given = Case(fake, "claude", "skipped")
         given.start(**KEPT_START)
-        flags = asked[-1][asked[-1].index("--") + 1 :] if asked else []
+        manifest = upserted[-1][1]["manifest"] if upserted and upserted[-1][0] == "agent_upsert" else {}
+        flags = manifest.get("flags") or []
         at = [i for i, f in enumerate(flags) if f == "--settings" or f.startswith("--settings=")]
         ok = (
-            "--full-permissions" in asked[-1]
+            (manifest.get("policy") or {}).get("full_permissions") is True
+            and manifest.get("env") == NO_UPDATER
             and len(at) == 1
             and json.loads((flags[at[0] + 1 :] or ["null"])[0]) == {"skipDangerousModePermissionPrompt": True, "permissions": {"ask": ["Bash(touch kept.txt)"]}}
             and flags[: at[0]] == HARNESSES["claude"]["flags"]
@@ -8567,7 +8621,7 @@ def self_test():
                 refusals.append(None)
             except Failed as why:
                 refusals.append(str(why))
-        ok = ok and all(refusals) and len(asked) == 1
+        ok = ok and all(refusals) and len(upserted) == 1 and not asked
         # (Its warning shown all the same: the case's line never says it was skipped, and
         # nothing but a read of its screen was asked.)
         fake.until = lambda h, ready, *_: ready({"state": {"kind": "waiting_question"}})
@@ -8577,8 +8631,8 @@ def self_test():
             shown = False
         except WarningShown:
             shown = True
-        ok = ok and shown and given.besides == [] and [a[0] for a in asked[1:]] == ["read"]
-        say(f"{'ok  ' if ok else 'FAIL'} F2: full-permissions-asked's Full Permissions Claude Code given skipDangerousModePermissionPrompt and its one ask rule alone, by the run's own settings on its command line ({flags[at[0]:at[0] + 2] if at else flags}); refused {sum(map(bool, refusals))} of 3 others; its warning shown all the same, not said as skipped ({given.besides}), its screen only read")
+        ok = ok and shown and given.besides == [] and [a[0] for a in asked] == ["read"]
+        say(f"{'ok  ' if ok else 'FAIL'} F2: full-permissions-asked's Full Permissions Claude Code given skipDangerousModePermissionPrompt and its one ask rule alone, by the run's own settings on its command line ({flags[at[0]:at[0] + 2] if at else flags}), and its updater off ({manifest.get('env')}); refused {sum(map(bool, refusals))} of 3 others; its warning shown all the same, not said as skipped ({given.besides}), its screen only read")
         failed += not ok
         others += 1
         started = []

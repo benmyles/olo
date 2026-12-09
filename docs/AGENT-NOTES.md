@@ -1364,6 +1364,20 @@ Before mending a test that fails now and then, have its failure say what the cod
 test saw (here: what was kept, the typing, each reading of the screen), and believe that over
 the first guess; none of these was the daemon's.
 
+### A Claude Code a test starts updates itself in the account's home (2026-12-09, dismiss-claude)
+
+A Claude Code a test starts is the account's own install. Unless its environment has
+`DISABLE_AUTOUPDATER=1`, it runs its own updater as it starts, where a newer one is out,
+and the update lands in the account's home: it downloads into
+`~/.local/share/claude/versions` and moves `~/.local/bin/claude` to the new one. On
+2026-12-09 this account's Claude Code went from 2.1.340 to 2.1.341 at 18:47:25, by a case's
+own Claude Code (`armada-live` run 1209-184704). The run before it was stopped with its case
+mid-download and left a partial download in `~/.local/share/claude/versions`. Each Claude
+Code `armada-live` starts now has the variable in its manifest's `env` (`NO_UPDATER`). The
+daemon's own environment doesn't reach it, because an agent has only the environment it is
+given. Anything else that starts the real Claude Code gives it the variable too. What the
+updater left in the account's home is the account's: nobody of ours removes or moves it.
+
 ### A feature one app turns on is on in every app, and a crate moved out of an app (2026-12-08, ARMADA-HOST-10)
 
 - **A feature doesn't keep a crate's optional dependencies out of the
