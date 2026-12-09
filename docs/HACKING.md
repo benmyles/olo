@@ -7176,7 +7176,8 @@ the processors' busy time over the run less the run's own processes'
 (`RUSAGE_CHILDREN`), never the suite's own compilers and tests, which it
 once counted and so never enforced the budget (DEVLOOP-2). It runs before
 a release, in the release's own checkout on this host and in the dev profile
-(`tools/publish-release.sh`'s step 1b, before the image is built) — never
+(`tools/publish-release.sh`'s steps 2 and 2b: its build beside the
+release's, then its run alone) — never
 per item. The run has an end of its own (four times the budget, twenty
 minutes at least): a test that leaves a process running keeps the run's
 output open and `jato test` reading it for good, and a release's run sat
@@ -19245,7 +19246,8 @@ installs such a release without its wallpapers. `jato test --release
 what the script made as Setup does (into a folder beside it, removed)
 and says what's missing.
 
-**Publishing** (`tools/publish-release.sh NOTES.md [--dry-run]`, run in
+**Publishing** (`tools/publish-release.sh NOTES.md [--dry-run]
+[--from-nothing] [--new-image]`, a switch it doesn't know refused, run in
 the background: Ben, 2026-11-24, "add a script/tool or something to
 publish the release more reliably … make sure you always run it in the
 background"): from a clean HEAD that is on origin, it builds the
@@ -19281,20 +19283,22 @@ choice is never a release's (`crates/release`'s test
 fakes alone on its PATH: a docker that hangs, a podman that can't map
 its ids, a `sudo -n` that works). Where no container can run (an agent's session; or
 `OLO_RELEASE_MACHINE=1`, which skips the tries), the suite and the
-container steps run in a Fedora 44 machine of the release's own (`tools/dev/armada-vm up
---packages podman`, as many processors as `CARGO_BUILD_JOBS` says,
-else all, half its memory up to 96 GB, a 200 GB disk), started before
-the suite and going with the script however it ends: the work folder,
-the Git store and this computer's Rust toolchain shared at their own
-paths (the store and the toolchain read-only), the cargo registry
-copied in (`CARGO_HOME`'s, as cargo takes it, else `~/.cargo`'s), what
-`tools/needs.txt` lists installed. **It builds, tests and packs from a
-copy of the commit on the machine's own disk**, the builds' targets and
-Jato's caches there too (over 9p the suite paid cargo's freshness check
-on every file, 117 s of its 337, and Jato's index is a memory map 9p
-can't give): cloned from the shared store (`--shared`, its objects read
-from there), checked out with Git LFS's smudge skipped and its files put
-whole from the release's checkout, then added again (Git takes a file
+container steps run in a Fedora 44 machine of the release's own (`tools/dev/armada-vm up`
+over the release's prepared image, with its kept disk: both below; as
+many processors as `CARGO_BUILD_JOBS` says, else all, half its memory up
+to 96 GB, a 200 GB disk), started before the builds and going with the
+script however it ends: the work folder, the Git store and this
+computer's Rust toolchain shared at their own paths (the store and the
+toolchain read-only), the cargo registry's index and crates copied to
+its kept disk (`CARGO_HOME`'s, as cargo takes it, else `~/.cargo`'s;
+what is newer each time), what `tools/needs.txt` lists installed. **It
+builds, tests and packs from a copy of the commit on the machine's own
+disk**, the builds' targets and Jato's caches on its kept disk (over 9p
+the suite paid cargo's freshness check on every file, 117 s of its 337,
+and Jato's index is a memory map 9p can't give): cloned from the shared
+store (`--shared`, its objects read from there), checked out with Git
+LFS's smudge skipped and its files put whole from the release's
+checkout, then added again (Git takes a file
 whose size isn't its index's as changed, unread). Before anything is
 built the copy's `HEAD` must be the commit and its `git status` empty,
 untracked and ignored files counted, and the log says so ("the commit
@@ -19305,22 +19309,82 @@ out. **Where the build goes, the suite goes**: a build in
 a machine has its suite run in that machine too. It runs there as the
 machine's own user, `sam`, in the commit's copy: a computer as
 people have it, which an agent's session is not (38 of its tests can't run in one:
-ARMADA-HOST-6). Its Jato cache starts empty, so the suite there is
-built from nothing, offline (`CARGO_NET_OFFLINE=true`, from the
-registry's copy: a crate the copy lacks fails the run, named by cargo,
-rather than being fetched), with a Jato budget of half the machine's
-disk (`JATO_MAX_SIZE`; the log says what the test build measured). A
-build that fetched is one Jato doesn't keep, and Jato's default
-budget, a tenth of the disk, evicted the build's own results: either
-way test-budget's timed phase built the workspace again (676 s against
-its 300, 2026-12-08). Its time and its slowest tests and binaries are
-in the log, passed or not (a green suite's own output is deleted); where
-it fails, its own output is copied out to `$WORK/suite`. The
+ARMADA-HOST-6). Its suite is built offline (`CARGO_NET_OFFLINE=true`,
+from the registry's copy: a crate the copy lacks fails the run, named
+by cargo, rather than being fetched), with a Jato budget of its own
+(`JATO_MAX_SIZE`; the log says what the test build measured). A build
+that fetched is one Jato doesn't keep, and Jato's default budget, a
+tenth of the disk, evicted the build's own results: either way
+test-budget's timed phase built the workspace again (676 s against its
+300, 2026-12-08), which its `--run-only` now refuses. Its time and its
+slowest tests and binaries are in the log, passed or not (a green
+suite's own output is deleted); where it fails, its own output is copied
+out to `$WORK/suite`. The
 upload is this computer's. It runs holding every place of the host's
 build slot, which the script doesn't take itself: its caller does, `oa
 slot exec build --places 4 -- tools/publish-release.sh …` (all four at
 once, in turn). Its suite's five minutes measure the suite, and beside four
 builders at once a test of it failed outright.
+
+**What a release's machine keeps** (Ben, 2026-12-09: "how can we make
+the release go faster?"). Every release had made all of it again: on
+2026-12-08, 6 minutes for the machine, 2 for its packages, 19 for the
+suite's build and 18 for the container image and the release's build, of
+55. Its order is: the machine; **the two builds side by side**, the
+suite's test programs (`test-budget --build-only`, in the dev profile,
+as the machine's `sam`) and the release (`jato build
+--release --workspace` in the container), each taking what the other
+leaves of the processors, the log saying for each how many compilations
+its Jato cache gave back and how many it made (`jato stats`' counts
+before and after), the machine's memory at its peak and any that ran
+out; then **the suite alone**, building nothing (`test-budget
+--run-only`, which refuses where what it would run isn't what was
+built); then the files and their checks as before. The log's `times:`
+line, before its last, says how long each part took. What is kept:
+- **A prepared image**: Fedora 44 with podman and what
+  `tools/needs.txt` lists, the release's container image made in it
+  (`tools/release-image`), and the limits below set in it, kept as
+  `armada-vm`'s image `fedora44-release-KEY` beside its base images
+  (`armada-vm keep`, `images`). KEY is a digest of what it is made from
+  (the base image's pin, the list, the container image's files, the
+  account's ids, the limits, how it is made): a change to any is another
+  image. It is made where there is none for its KEY, where it is older
+  than `OLO_RELEASE_IMAGE_DAYS` (7: what dnf and the container's `FROM`
+  fetched is a week old at most; "the prepared image was N days old:
+  made again"), or with `--new-image`; one made for another KEY is
+  removed. The machine must say its KEY (`/etc/olo-release-image`) and
+  have the packages, or it is made again, once.
+- **A kept disk**: `armada-vm`'s `kept/release.img` (`up --attach
+  release:256`), raw and sparse here, btrfs in the machine at
+  `/home/sam/olo-release`: the suite's Jato cache (70 GiB budget), the
+  release's (60 GiB), the registry's copy, and the two builds' targets
+  (subvolumes, made empty at each start and removed at each end, the
+  freed space given back here by `fstrim`). The suite's target is bound
+  at the copy's own `target/`, so its tests find what they built where
+  they always have. At rest it holds the caches and the registry, and the
+  log's last lines say what it takes ("kept cache: PATH, N GB"). **To
+  empty it**, with no release running: `tools/dev/armada-vm drop-kept
+  release` (with the release's `OLO_ARMADA_VM_ROOT`, where it sets one);
+  the next release builds from nothing. One release at a time has it
+  (QEMU's lock; the script says so first). The cache never decides a
+  failure: a build that fails with it in use says so, and
+  `--from-nothing` empties its two Jato caches first.
+- **The limits** (request 84): olo-crash's own, which the script writes
+  as numbers, each named by its constant (`crates/release`'s test
+  `the_release_machines_limits_are_olo_crashs` fails where they differ):
+  open files 1,048,576 soft and hard (pam's `limits.d`, systemd's
+  `DefaultLimitNOFILE`, containers' `default_ulimits`, and `--ulimit` on
+  each container), never above the machine's `fs.nr_open`; inotify's
+  instances and watches at the most, its queued events 1,048,576;
+  `fs.file-max` at the most; nothing the machine has higher lowered. In
+  the image and again at each start, then read back in a new login and in
+  a container, the log saying what was seen (`user.max_inotify_*` too,
+  which in the first user namespace are `fs.inotify`'s own two numbers);
+  short of them, nothing is built.
+The script, `tools/dev/armada-vm` and `tools/dev/test-budget` make the
+release, so a release's must be the commit's (it stops where they
+differ here); a `--dry-run` may try them as they are, against an older
+commit, and says so.
 Then it keeps **the latest release and the two before it** on GitHub
 and deletes the older ones (`tools/release-prune.sh [--dry-run]
 [KEEP]`; Ben, 2026-11-26: "for the releases in github let's just keep

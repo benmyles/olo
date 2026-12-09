@@ -1137,6 +1137,32 @@ longer needed?"):
   left a scratch daemon running an hour and a half, its folder removed
   under it (that day; `timeout` around the script ends only the
   script).
+- The release's machine keeps a build cache on purpose (2026-12-09,
+  release-fast): `armada-vm`'s `kept/release.img` under its root (the
+  lead's `OLO_ARMADA_VM_ROOT`, else `/var/tmp/olo-armada-vm[-ACCOUNT]`),
+  sparse, bounded by its two Jato caches' budgets, its size said on the
+  release log's "kept cache:" line, and its prepared images beside the
+  base ones (`armada-vm images`). Not a leftover: `tools/dev/armada-vm
+  drop-kept release`, with no release running, empties it. Reflinks
+  between its subvolumes, each mounted at a path of its own, are one
+  file system's (Linux allows a clone across mounts of one btrfs since
+  5.18), so a cache and a target there share their blocks.
+
+### `jato test` says Cargo's "Compiling" when it can: at once, or only at the end (2026-12-09, release-fast)
+
+A program that reads `jato test`'s output to stop a build at its first
+"Compiling" line (`tools/dev/test-budget --run-only`) can't count on the
+line coming as Cargo says it. Where Cargo builds alone, Jato passes its
+lines on as they come (0.8 s into a build that had 2 s to go). Where
+Jato builds ahead of Cargo (its record of the build found missing,
+then its own build before Cargo's test run), Cargo's lines come only at
+the end, with the tests' output: by then the tests have run. So a
+refusal on the line holds whenever the line comes (the run is refused,
+its results not taken), and what can be checked before (the tree's
+files, the programs built) is checked before anything runs. Cargo is in
+`jato test`'s process group (Jato gives it a terminal only when its own
+stderr is one, and no session of its own), so a signal to the group
+reaches it; Jato also passes a SIGTERM on to Cargo and waits for it.
 
 ### `jato diag` can answer for the file as it was (2026-12-01)
 
