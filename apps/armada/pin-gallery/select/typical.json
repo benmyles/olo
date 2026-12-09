@@ -1,0 +1,19 @@
+{
+  "title": "A choice",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "select",
+        "id": "region",
+        "label": "Region",
+        "options": [
+          "eu-west",
+          "us-east",
+          "ap-south"
+        ],
+        "value": "eu-west"
+      }
+    ]
+  }
+}

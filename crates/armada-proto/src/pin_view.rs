@@ -19,6 +19,86 @@ pub const MOST_LABEL: usize = 200;
 pub const MOST_ITEM: usize = 500;
 /// The most points a chart's series has: the rest aren't drawn.
 pub const MOST_POINTS: usize = 1000;
+/// The most rows a `facts` block shows: the rest are said ("and 14 more").
+pub const MOST_FACTS: usize = 50;
+/// The most `section` folds a pin keeps (`PinInfo::folds`, by the sections' ids): a fold
+/// past them is refused in words.
+pub const MOST_SECTION_FOLDS: usize = 64;
+
+/// Whether `id` is an id a pin's block may have (a `section`'s, a field's): letters,
+/// digits, '-', '_' and '.', at most 64 of them, as a pin's name is.
+pub fn is_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// The ids of a view's `section` blocks, as they are drawn (to [`MOST_BLOCKS`], [`DEEPEST`]):
+/// what a section's fold may name. Literal ids alone, never read from the data, so a fold
+/// stays with its section as the data changes.
+pub fn section_ids(view: &Value) -> Vec<String> {
+    fn walk(block: &Value, depth: usize, n: &mut usize, ids: &mut Vec<String>) {
+        if depth > DEEPEST || *n >= MOST_BLOCKS {
+            return;
+        }
+        *n += 1;
+        if kind_of(block) == "section"
+            && let Some(id) = block.get("id").and_then(Value::as_str).filter(|id| is_id(id) && !id.contains("{{"))
+            && !ids.iter().any(|i| i == id)
+        {
+            ids.push(id.to_owned());
+        }
+        for child in block.get("children").and_then(Value::as_array).into_iter().flatten() {
+            walk(child, depth + 1, n, ids);
+        }
+    }
+    let mut ids = Vec::new();
+    walk(view, 0, &mut 0, &mut ids);
+    ids
+}
+
+/// The `section` block of `view` whose id is `id`, where it has one.
+pub fn section_of<'a>(view: &'a Value, id: &str) -> Option<&'a Value> {
+    fn walk<'a>(block: &'a Value, id: &str, depth: usize) -> Option<&'a Value> {
+        if depth > DEEPEST {
+            return None;
+        }
+        if kind_of(block) == "section" && block.get("id").and_then(Value::as_str) == Some(id) {
+            return Some(block);
+        }
+        block.get("children").and_then(Value::as_array).into_iter().flatten().find_map(|child| walk(child, id, depth + 1))
+    }
+    walk(view, id, 0)
+}
+
+/// A block's items (`list`'s, `steps`'): a list, or one value as a list of one, or none.
+pub fn items_of(block: &Value, data: Option<&Value>, key: &str) -> Vec<Value> {
+    match prop(block, data, key) {
+        Value::Array(items) => items,
+        Value::Null => Vec::new(),
+        other => vec![other],
+    }
+}
+
+/// A `facts` block's rows, each its key and its value in words: a list of `{key, value}`
+/// in its own order, or an object, its keys in alphabetical order (the host keeps no
+/// other: its JSON's objects are sorted).
+pub fn facts_of(block: &Value, data: Option<&Value>) -> Vec<(String, String)> {
+    match prop(block, data, "rows") {
+        Value::Array(rows) => rows
+            .iter()
+            .map(|row| match row {
+                Value::Object(map) => (map.get("key").map(said).unwrap_or_default(), map.get("value").map(said).unwrap_or_default()),
+                Value::Array(pair) => (pair.first().map(said).unwrap_or_default(), pair.get(1).map(said).unwrap_or_default()),
+                other => (String::new(), said(other)),
+            })
+            .collect(),
+        Value::Object(map) => {
+            let mut rows: Vec<(String, String)> = map.iter().map(|(k, v)| (k.clone(), said(v))).collect();
+            rows.sort_by(|a, b| a.0.cmp(&b.0));
+            rows
+        }
+        _ => Vec::new(),
+    }
+}
 
 /// The value at `path` of `data` ("sprint.days.0": keys, and places in lists).
 pub fn lookup<'a>(data: &'a Value, path: &str) -> Option<&'a Value> {
@@ -199,11 +279,56 @@ fn walk(block: &Value, data: Option<&Value>, depth: usize, count: &mut usize, sa
             said.push(format!("{}: its {key} is {} characters, cut at {most}", named(block, data, at), words.chars().count() - hidden));
         }
     };
+    let some = |n: usize, one: &str, many: &str| if n == 1 { one.to_owned() } else { many.replace("{n}", &n.to_string()) };
+    // (Words of a block's items or rows, each cut at `most`: how many had characters taken
+    // out, how many were cut, said once for the block.)
+    let words_said = |words: &mut dyn Iterator<Item = (String, usize)>, of: &str, said: &mut Vec<String>| {
+        let (mut hidden, mut cut) = (0usize, 0usize);
+        for (w, most) in words {
+            let (_, h, c) = shown(&w, most, false);
+            hidden += h;
+            cut += usize::from(c > 0);
+        }
+        if hidden > 0 {
+            said.push(format!("{}: {} taken out of its {of}", named(block, data, at), some(hidden, "1 character that doesn’t show as itself", "{n} characters that don’t show as themselves")));
+        }
+        if cut > 0 {
+            said.push(format!("{}: {cut} of its {of}’ words are longer than they show, and cut", named(block, data, at)));
+        }
+    };
     match kind_of(block) {
-        "column" | "row" => {
+        "column" | "row" | "section" => {
+            if kind_of(block) == "section" {
+                text("title", MOST_LABEL, false, said);
+                text("count", MOST_LABEL, false, said);
+            }
             for child in block.get("children").and_then(Value::as_array).into_iter().flatten() {
                 walk(child, data, depth + 1, count, said);
             }
+        }
+        "callout" => {
+            text("title", MOST_LABEL, false, said);
+            text("text", MOST_TEXT, true, said);
+        }
+        "time" => text("label", MOST_LABEL, false, said),
+        "steps" => {
+            let items = items_of(block, data, "items");
+            if items.len() > MOST_LIST_ITEMS {
+                said.push(format!("{}: {} steps, the first {MOST_LIST_ITEMS} shown (and “and {} more” under them)", named(block, data, at), items.len(), items.len() - MOST_LIST_ITEMS));
+            }
+            let mut words = items.iter().take(MOST_LIST_ITEMS).flat_map(|item| match item {
+                Value::Object(map) => ["text", "detail", "who"].iter().map(|k| (map.get(*k).map(said_of).unwrap_or_default(), if *k == "who" { MOST_LABEL } else { MOST_ITEM })).collect::<Vec<_>>(),
+                other => vec![(said_of(other), MOST_ITEM)],
+            });
+            words_said(&mut words, "steps", said);
+        }
+        "facts" => {
+            let rows = facts_of(block, data);
+            if rows.len() > MOST_FACTS {
+                said.push(format!("{}: {} rows, the first {MOST_FACTS} shown (and “and {} more” under them)", named(block, data, at), rows.len(), rows.len() - MOST_FACTS));
+            }
+            let mut words = rows.into_iter().take(MOST_FACTS).flat_map(|(k, v)| [(k, MOST_LABEL), (v, MOST_ITEM)]);
+            words_said(&mut words, "rows", said);
         }
         "heading" => text("text", MOST_LABEL, false, said),
         "text" => text("text", MOST_TEXT, true, said),
@@ -294,5 +419,26 @@ mod tests {
         assert!(said[1].contains("1 character that doesn’t show as itself"), "{said:#?}");
         assert!(said[2].contains("is 5001 characters, cut at 4000"), "{said:#?}");
         assert!(cut_by_caps(&view, &json!({ "done": ["one"], "notes": "short", "v": 1 })).is_empty());
+    }
+
+    /// What the caps cut of the new blocks is said, a section's children read as a column's:
+    /// a steps block of 74 (60 shown), facts of 55 rows (50 shown) inside a section, a
+    /// step's words past their most; nothing of a pin within them. (The daemon says these to
+    /// the agent with no app connected: missed, it believes every step is shown.)
+    #[test]
+    fn what_the_caps_cut_of_steps_and_facts_is_said() {
+        let view = json!({ "type": "column", "children": [
+            { "type": "steps", "items": "{{steps}}" },
+            { "type": "section", "id": "env", "title": "Where it runs", "children": [{ "type": "facts", "rows": "{{facts}}" }] },
+        ]});
+        let steps: Vec<Value> = (0..74).map(|n| json!({ "text": if n == 3 { "x".repeat(600) } else { format!("Step {n}") }, "state": "done" })).collect();
+        let facts = Value::Object((0..55).map(|n| (format!("key {n:02}"), json!(n))).collect());
+        let said = cut_by_caps(&view, &json!({ "steps": steps, "facts": facts }));
+        assert_eq!(said.len(), 3, "{said:#?}");
+        assert!(said[0].contains("74 steps, the first 60 shown"), "{said:#?}");
+        assert!(said[1].contains("1 of its steps’ words are longer than they show"), "{said:#?}");
+        assert!(said[2].contains("55 rows, the first 50 shown"), "{said:#?}");
+        assert!(cut_by_caps(&view, &json!({ "steps": [{ "text": "One", "state": "doing" }], "facts": { "b": 2, "a": 1 } })).is_empty());
+        assert_eq!(facts_of(&json!({ "rows": { "b": 2, "a": 1 } }), None), [("a".to_owned(), "1".to_owned()), ("b".to_owned(), "2".to_owned())]);
     }
 }

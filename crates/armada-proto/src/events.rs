@@ -772,10 +772,12 @@ pub struct PinInfo {
     /// SHA-256).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<PinPicture>,
-    /// What of it is folded away, by its id ("": the whole pin), as the person, its agent
-    /// or its tree's lead last left it (the latch on its title, `oa pin collapse`): the last
-    /// to choose wins, and is kept. What none chose is as its view suggests (`"collapsed":
-    /// true` at its top). (An older app shows every pin open.)
+    /// What of it is folded away, by its id ("": the whole pin; else a `section` block's
+    /// `id`), as the person, its agent or its tree's lead last left it (the latch on its
+    /// title or the section's heading, `oa pin collapse`): the last to choose wins, and is
+    /// kept. What none chose is as its view suggests (`"collapsed": true` at its top, or on
+    /// the section). (An older app shows every pin open, and a section as a block it
+    /// doesn't know.)
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub folds: std::collections::BTreeMap<String, bool>,
     /// Its source, where its owner set one: the command the daemon runs for its data
@@ -803,6 +805,17 @@ impl PinInfo {
     /// Whether it is folded to its title: as last chosen, else as its view suggests.
     pub fn is_folded(&self) -> bool {
         self.folds.get("").copied().unwrap_or_else(|| self.view.get("collapsed").and_then(serde_json::Value::as_bool).unwrap_or(false))
+    }
+
+    /// Whether its `section` block `section` (its block, with an `id`) is folded to its
+    /// heading: as last chosen (by its id in [`Self::folds`]), else as the block says
+    /// (`"collapsed": true`), else open.
+    pub fn is_section_folded(&self, section: &serde_json::Value) -> bool {
+        let said = section.get("collapsed").and_then(serde_json::Value::as_bool).unwrap_or(false);
+        match section.get("id").and_then(serde_json::Value::as_str) {
+            Some(id) if !id.is_empty() => self.folds.get(id).copied().unwrap_or(said),
+            _ => said,
+        }
     }
 }
 

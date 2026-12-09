@@ -2059,6 +2059,9 @@ Bigger text
 Black
 검정
 
+Blocked
+막힘
+
 Blue
 파랑
 
@@ -12814,6 +12817,9 @@ Skip syncing the index to disk
 Skip this step
 이 단계 건너뛰기
 
+Skipped
+건너뜀
+
 Sleep
 잠자기
 
@@ -13158,6 +13164,9 @@ Step {} of {}
 
 Step {} of {} · {} of {} changed files copied
 {1}단계 중 {0}단계 · 바뀐 파일 {3}개 중 {2}개 복사됨
+
+Steps
+단계
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 1~{}단계가 완료되었습니다. 다시 시도하면 {}단계부터 이어서 진행합니다.
@@ -14853,6 +14862,9 @@ To Do
 
 To allow it, you can also {}.
 {} 방법으로도 허용할 수 있습니다.
+
+To do
+할 일
 
 To the next display
 다음 디스플레이로
@@ -18933,6 +18945,12 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} of {} connections
 연결 {} / {}
+
+{} of {} done
+{}/{} 완료
+
+{} of {} done, {} skipped
+{}/{} 완료, {} 건너뜀
 
 {} of {} files
 파일 {1}개 중 {0}개

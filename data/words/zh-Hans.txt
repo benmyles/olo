@@ -2059,6 +2059,9 @@ Bigger text
 Black
 黑色
 
+Blocked
+受阻
+
 Blue
 蓝色
 
@@ -12814,6 +12817,9 @@ Skip syncing the index to disk
 Skip this step
 跳过此步骤
 
+Skipped
+已跳过
+
 Sleep
 睡眠
 
@@ -13158,6 +13164,9 @@ Step {} of {}
 
 Step {} of {} · {} of {} changed files copied
 第 {} 步，共 {} 步 · 已复制 {} / {} 个更改的文件
+
+Steps
+步骤
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 步骤 1 至 {} 已完成。点击“重试”将从第 {} 步继续。
@@ -14853,6 +14862,9 @@ To Do
 
 To allow it, you can also {}.
 也可以通过{}来授权。
+
+To do
+待办
 
 To the next display
 移到下一个显示器
@@ -18933,6 +18945,12 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} of {} connections
 连接数：{} / {}
+
+{} of {} done
+已完成 {}/{}
+
+{} of {} done, {} skipped
+已完成 {}/{}，跳过 {}
 
 {} of {} files
 {} / {} 个文件

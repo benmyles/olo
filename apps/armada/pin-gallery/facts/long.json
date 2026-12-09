@@ -1,0 +1,25 @@
+{
+  "title": "Long facts",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "facts",
+        "rows": [
+          {
+            "key": "A key that is far longer than a third of any pin",
+            "value": "Its value"
+          },
+          {
+            "key": "Path",
+            "value": "/var/lib/armada/projects/website/history/2026/12/09/a-long-file-name-with-no-spaces.db"
+          },
+          {
+            "key": "Why",
+            "value": "The old store kept every project in one file, so one project's long history slowed every other project's writes; each now has a folder of its own, and its history moves there whole."
+          }
+        ]
+      }
+    ]
+  }
+}

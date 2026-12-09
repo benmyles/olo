@@ -2072,6 +2072,9 @@ Texte plus grand
 Black
 Noir
 
+Blocked
+Bloqué
+
 Blue
 Bleu
 
@@ -12861,6 +12864,9 @@ Ne pas synchroniser l'index sur le disque
 Skip this step
 Passer cette étape
 
+Skipped
+Ignoré
+
 Sleep
 Suspendre
 
@@ -13207,6 +13213,9 @@ Step {} of {}
 
 Step {} of {} · {} of {} changed files copied
 Étape {} sur {} · {} sur {} fichiers modifiés copiés
+
+Steps
+Étapes
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 Les étapes 1 à {} sont terminées. Réessayer reprend à l’étape {}.
@@ -14917,6 +14926,9 @@ To Do
 
 To allow it, you can also {}.
 Pour l’autoriser, vous pouvez aussi {}.
+
+To do
+À faire
 
 To the next display
 Vers l’écran suivant
@@ -19111,6 +19123,12 @@ il y a {} minutes
 
 {} of {} connections
 {} sur {} connexions
+
+{} of {} done
+{} sur {} faits
+
+{} of {} done, {} skipped
+{} sur {} faits, {} ignorés
 
 {} of {} files
 {} sur {} fichiers

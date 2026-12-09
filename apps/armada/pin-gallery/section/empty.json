@@ -1,0 +1,28 @@
+{
+  "title": "Sections with nothing",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "section",
+        "id": "nothing",
+        "title": "Nothing under it"
+      },
+      {
+        "type": "section",
+        "title": "No id: always open",
+        "count": "1",
+        "children": [
+          {
+            "type": "text",
+            "text": "It can't be folded: it has no id."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "untitled"
+      }
+    ]
+  }
+}

@@ -16,10 +16,16 @@ use olo_armada_proto::files::{FileAsk, size_said};
 use olo_armada_proto::pin_source::SourceAsk;
 use olo_armada_proto::{PIN_PICTURE_MAX_BYTES, PIN_PICTURE_MAX_PIXELS, PIN_PICTURE_MAX_SIDE, PIN_PICTURES_MOST, PictureKind, PinInfo, PinPictureSet, Request, ResponseData, RpcEnvelope, RpcReply};
 
-/// Whether this is `oa pin set`, `data` or `look`: what a daemon older passes over without a
-/// word (pictures, a place, a look), so these go by [`set`], which asks it first.
+/// Whether this is `oa pin set`, `data` or `look`, or a fold of a pin's sections: what a
+/// daemon older passes over without a word (pictures, a place, a look) or takes for another
+/// (a section's fold, for the whole pin's), so these go by [`set`], which asks it first.
 pub fn asks_more(args: &[String]) -> bool {
-    args.first().is_some_and(|a| a == "pin") && args.get(1).is_some_and(|a| a == "set" || a == "data" || a == "look")
+    args.first().is_some_and(|a| a == "pin")
+        && match args.get(1).map(String::as_str) {
+            Some("set" | "data" | "look") => true,
+            Some("collapse" | "expand" | "unfold") => args.iter().any(|a| a == "--section"),
+            _ => false,
+        }
 }
 
 /// `oa pin set` with pictures or a place, run: the exit code.
@@ -43,7 +49,7 @@ fn set_at(sock: &Path, args: &[String], json: bool) -> i32 {
         }
     };
     let mut req = match crate::cli::parse_request(&rest) {
-        Ok(req @ (Request::PinSet { .. } | Request::PinData { .. } | Request::PinLook { .. })) => req,
+        Ok(req @ (Request::PinSet { .. } | Request::PinData { .. } | Request::PinLook { .. } | Request::PinFold { .. })) => req,
         Ok(_) => return 2,
         Err(e) => {
             eprintln!("error: {e}");
@@ -73,6 +79,11 @@ fn set_at(sock: &Path, args: &[String], json: bool) -> i32 {
             return 1;
         }
     };
+    // (A section's fold, to a daemon older than it: it would read it as the whole pin's.)
+    if matches!(&req, Request::PinFold { ids, .. } if !ids.is_empty()) && level < olo_armada_proto::PINS_SECTION_FOLDS {
+        eprintln!("error: olo-armadad here is older than a section’s fold (`oa status` says its version): update Olo on this host. Nothing was folded (asked, it would have folded the whole pin).");
+        return 1;
+    }
     if more > 0 && level < 1 {
         eprintln!("error: olo-armadad here is older than pins’ pictures and Full Width (`oa status` says its version): update Olo on this host");
         return 1;
@@ -472,12 +483,39 @@ mod tests {
     /// files sent to the people, as an agent's file. `oa` asks its status first and refuses.
     #[test]
     fn an_older_daemon_is_sent_no_picture() {
-        use std::io::{BufRead as _, Write as _};
         let dir = crate::test_dir::TestDir::new("pin-older");
         let shot = dir.join("shot.png");
         image::RgbaImage::from_pixel(3, 2, image::Rgba([10, 20, 30, 255])).save_with_format(&shot, image::ImageFormat::Png).unwrap();
         let sock = dir.join("d.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let heard = older_daemon(&sock, 0);
+        let args: Vec<String> = ["pin", "set", "t", "shots", "--title", "Shots", "--picture", &format!("s={}", shot.display())].iter().map(|a| a.to_string()).collect();
+        assert_eq!(set_at(&sock, &args, false), 1, "refused");
+        let asked: Vec<String> = heard.try_iter().collect();
+        assert_eq!(asked.len(), 1, "only its status asked: {asked:?}");
+        assert!(asked[0].starts_with("answered: ") && asked[0].contains("daemon_status"), "{asked:?}");
+    }
+
+    /// A daemon older than a section's fold (pins at level 2, folds of whole pins) is never
+    /// sent one: it would read it as a fold of the whole pin. `oa pin collapse --section`
+    /// asks its status first and refuses in words.
+    #[test]
+    fn an_older_daemon_is_sent_no_sections_fold() {
+        let dir = crate::test_dir::TestDir::new("pin-older-section");
+        let sock = dir.join("d.sock");
+        let heard = older_daemon(&sock, olo_armada_proto::PINS_FOLD);
+        let args: Vec<String> = ["pin", "collapse", "t", "release", "--section", "tests"].iter().map(|a| a.to_string()).collect();
+        assert!(asks_more(&args), "a section's fold went straight to the daemon");
+        assert_eq!(set_at(&sock, &args, false), 1, "refused");
+        let asked: Vec<String> = heard.try_iter().collect();
+        assert_eq!(asked.len(), 1, "only its status asked: {asked:?}");
+        assert!(asked[0].contains("daemon_status"), "{asked:?}");
+    }
+
+    /// A daemon at `sock` of before `pins` (its `DaemonStatus::pins`), that answers its
+    /// status to everything and tells each request it is asked.
+    fn older_daemon(sock: &Path, pins: u32) -> std::sync::mpsc::Receiver<String> {
+        use std::io::{BufRead as _, Write as _};
+        let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
         let (told, heard) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
@@ -525,7 +563,7 @@ mod tests {
                     cut_off: 0,
                     presence_channel: false,
                     projects: false,
-                    pins: 0,
+                    pins,
                     pin_sources: 0,
                     home_files: false,
                     containers: None,
@@ -537,10 +575,6 @@ mod tests {
                 let _ = (&stream).write_all(format!("{}\n", serde_json::to_string(&reply).unwrap()).as_bytes());
             }
         });
-        let args: Vec<String> = ["pin", "set", "t", "shots", "--title", "Shots", "--picture", &format!("s={}", shot.display())].iter().map(|a| a.to_string()).collect();
-        assert_eq!(set_at(&sock, &args, false), 1, "refused");
-        let asked: Vec<String> = heard.try_iter().collect();
-        assert_eq!(asked.len(), 1, "only its status asked: {asked:?}");
-        assert!(asked[0].starts_with("answered: ") && asked[0].contains("daemon_status"), "{asked:?}");
+        heard
     }
 }

@@ -258,6 +258,9 @@ AGENT PINS (small windows of an agent's own making, pinned in the app; the skill
   oa pin expand TREE NAME…|--all                 Open them again (the last to choose wins: the person
                                                  does it with the latch on a pin's title)
   oa pin unfold TREE NAME…|--all                 As each view suggests (“collapsed”: true at its top)
+  oa pin collapse|expand|unfold TREE NAME --section ID…
+                                                 The same of a pin's section blocks, by their ids
+                                                 (a host older refuses, rather than fold the pin)
   oa pin press TREE NAME ACTION [--fields JSON]  Press a pin's button, as the person does in the app:
                                                  a person's alone (an agent is refused)
   oa pin list TREE | oa pin rm TREE NAME
@@ -1681,9 +1684,14 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                 Some("rm") => Ok(Request::PinRemove { tree_id: tree_id()?, name: name()? }),
                 Some("look") => Ok(Request::PinLook { tree_id: tree_id()?, name: name()?, bytes: flag_val(args, "--out").is_some() }),
                 Some(verb @ ("collapse" | "expand" | "unfold")) => {
-                    // (Its names, or every pin of the tree: `--all`.)
+                    // (Its names, or every pin of the tree: `--all`; or sections of one pin, by
+                    // their ids: `--section ID`, as many as are asked.)
                     let names: Vec<String> = args.iter().skip(3).take_while(|x| !x.starts_with("--")).cloned().collect();
                     let all = args.iter().any(|x| x == "--all");
+                    let ids: Vec<String> = args.windows(2).filter(|w| w[0] == "--section").map(|w| w[1].clone()).collect();
+                    if args.last().is_some_and(|x| x == "--section") || (!ids.is_empty() && (names.len() != 1 || all)) {
+                        return Err(format!("oa pin {verb} TREE NAME --section ID…: the sections of one pin, by their ids"));
+                    }
                     if names.is_empty() == !all {
                         return Err(format!("oa pin {verb} TREE NAME… or oa pin {verb} TREE --all"));
                     }
@@ -1693,7 +1701,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                         // (As each one's view suggests: what anyone chose, let go.)
                         _ => None,
                     };
-                    Ok(Request::PinFold { tree_id: tree_id()?, names, fold })
+                    Ok(Request::PinFold { tree_id: tree_id()?, names, fold, ids })
                 }
                 Some("press") => Ok(Request::PinAction {
                     tree_id: tree_id()?,

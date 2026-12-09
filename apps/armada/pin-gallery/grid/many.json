@@ -1,0 +1,584 @@
+{
+  "title": "Many decisions",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "grid",
+        "columns": [
+          {
+            "title": "Question",
+            "share": 3
+          },
+          {
+            "title": "Asked by",
+            "share": 1
+          }
+        ],
+        "rows": [
+          {
+            "key": "q0",
+            "cells": [
+              "Question 1?",
+              "sam"
+            ]
+          },
+          {
+            "key": "q1",
+            "cells": [
+              "Question 2?",
+              "ana"
+            ]
+          },
+          {
+            "key": "q2",
+            "cells": [
+              "Question 3?",
+              "dana"
+            ]
+          },
+          {
+            "key": "q3",
+            "cells": [
+              "Question 4?",
+              "kim"
+            ]
+          },
+          {
+            "key": "q4",
+            "cells": [
+              "Question 5?",
+              "lee"
+            ]
+          },
+          {
+            "key": "q5",
+            "cells": [
+              "Question 6?",
+              "ray"
+            ]
+          },
+          {
+            "key": "q6",
+            "cells": [
+              "Question 7?",
+              "zoe"
+            ]
+          },
+          {
+            "key": "q7",
+            "cells": [
+              "Question 8?",
+              "jo"
+            ]
+          },
+          {
+            "key": "q8",
+            "cells": [
+              "Question 9?",
+              "sam"
+            ]
+          },
+          {
+            "key": "q9",
+            "cells": [
+              "Question 10?",
+              "ana"
+            ]
+          },
+          {
+            "key": "q10",
+            "cells": [
+              "Question 11?",
+              "dana"
+            ]
+          },
+          {
+            "key": "q11",
+            "cells": [
+              "Question 12?",
+              "kim"
+            ]
+          },
+          {
+            "key": "q12",
+            "cells": [
+              "Question 13?",
+              "lee"
+            ]
+          },
+          {
+            "key": "q13",
+            "cells": [
+              "Question 14?",
+              "ray"
+            ]
+          },
+          {
+            "key": "q14",
+            "cells": [
+              "Question 15?",
+              "zoe"
+            ]
+          },
+          {
+            "key": "q15",
+            "cells": [
+              "Question 16?",
+              "jo"
+            ]
+          },
+          {
+            "key": "q16",
+            "cells": [
+              "Question 17?",
+              "sam"
+            ]
+          },
+          {
+            "key": "q17",
+            "cells": [
+              "Question 18?",
+              "ana"
+            ]
+          },
+          {
+            "key": "q18",
+            "cells": [
+              "Question 19?",
+              "dana"
+            ]
+          },
+          {
+            "key": "q19",
+            "cells": [
+              "Question 20?",
+              "kim"
+            ]
+          },
+          {
+            "key": "q20",
+            "cells": [
+              "Question 21?",
+              "lee"
+            ]
+          },
+          {
+            "key": "q21",
+            "cells": [
+              "Question 22?",
+              "ray"
+            ]
+          },
+          {
+            "key": "q22",
+            "cells": [
+              "Question 23?",
+              "zoe"
+            ]
+          },
+          {
+            "key": "q23",
+            "cells": [
+              "Question 24?",
+              "jo"
+            ]
+          },
+          {
+            "key": "q24",
+            "cells": [
+              "Question 25?",
+              "sam"
+            ]
+          },
+          {
+            "key": "q25",
+            "cells": [
+              "Question 26?",
+              "ana"
+            ]
+          },
+          {
+            "key": "q26",
+            "cells": [
+              "Question 27?",
+              "dana"
+            ]
+          },
+          {
+            "key": "q27",
+            "cells": [
+              "Question 28?",
+              "kim"
+            ]
+          },
+          {
+            "key": "q28",
+            "cells": [
+              "Question 29?",
+              "lee"
+            ]
+          },
+          {
+            "key": "q29",
+            "cells": [
+              "Question 30?",
+              "ray"
+            ]
+          },
+          {
+            "key": "q30",
+            "cells": [
+              "Question 31?",
+              "zoe"
+            ]
+          },
+          {
+            "key": "q31",
+            "cells": [
+              "Question 32?",
+              "jo"
+            ]
+          },
+          {
+            "key": "q32",
+            "cells": [
+              "Question 33?",
+              "sam"
+            ]
+          },
+          {
+            "key": "q33",
+            "cells": [
+              "Question 34?",
+              "ana"
+            ]
+          },
+          {
+            "key": "q34",
+            "cells": [
+              "Question 35?",
+              "dana"
+            ]
+          },
+          {
+            "key": "q35",
+            "cells": [
+              "Question 36?",
+              "kim"
+            ]
+          },
+          {
+            "key": "q36",
+            "cells": [
+              "Question 37?",
+              "lee"
+            ]
+          },
+          {
+            "key": "q37",
+            "cells": [
+              "Question 38?",
+              "ray"
+            ]
+          },
+          {
+            "key": "q38",
+            "cells": [
+              "Question 39?",
+              "zoe"
+            ]
+          },
+          {
+            "key": "q39",
+            "cells": [
+              "Question 40?",
+              "jo"
+            ]
+          },
+          {
+            "key": "q40",
+            "cells": [
+              "Question 41?",
+              "sam"
+            ]
+          },
+          {
+            "key": "q41",
+            "cells": [
+              "Question 42?",
+              "ana"
+            ]
+          },
+          {
+            "key": "q42",
+            "cells": [
+              "Question 43?",
+              "dana"
+            ]
+          },
+          {
+            "key": "q43",
+            "cells": [
+              "Question 44?",
+              "kim"
+            ]
+          },
+          {
+            "key": "q44",
+            "cells": [
+              "Question 45?",
+              "lee"
+            ]
+          },
+          {
+            "key": "q45",
+            "cells": [
+              "Question 46?",
+              "ray"
+            ]
+          },
+          {
+            "key": "q46",
+            "cells": [
+              "Question 47?",
+              "zoe"
+            ]
+          },
+          {
+            "key": "q47",
+            "cells": [
+              "Question 48?",
+              "jo"
+            ]
+          },
+          {
+            "key": "q48",
+            "cells": [
+              "Question 49?",
+              "sam"
+            ]
+          },
+          {
+            "key": "q49",
+            "cells": [
+              "Question 50?",
+              "ana"
+            ]
+          },
+          {
+            "key": "q50",
+            "cells": [
+              "Question 51?",
+              "dana"
+            ]
+          },
+          {
+            "key": "q51",
+            "cells": [
+              "Question 52?",
+              "kim"
+            ]
+          },
+          {
+            "key": "q52",
+            "cells": [
+              "Question 53?",
+              "lee"
+            ]
+          },
+          {
+            "key": "q53",
+            "cells": [
+              "Question 54?",
+              "ray"
+            ]
+          },
+          {
+            "key": "q54",
+            "cells": [
+              "Question 55?",
+              "zoe"
+            ]
+          },
+          {
+            "key": "q55",
+            "cells": [
+              "Question 56?",
+              "jo"
+            ]
+          },
+          {
+            "key": "q56",
+            "cells": [
+              "Question 57?",
+              "sam"
+            ]
+          },
+          {
+            "key": "q57",
+            "cells": [
+              "Question 58?",
+              "ana"
+            ]
+          },
+          {
+            "key": "q58",
+            "cells": [
+              "Question 59?",
+              "dana"
+            ]
+          },
+          {
+            "key": "q59",
+            "cells": [
+              "Question 60?",
+              "kim"
+            ]
+          },
+          {
+            "key": "q60",
+            "cells": [
+              "Question 61?",
+              "lee"
+            ]
+          },
+          {
+            "key": "q61",
+            "cells": [
+              "Question 62?",
+              "ray"
+            ]
+          },
+          {
+            "key": "q62",
+            "cells": [
+              "Question 63?",
+              "zoe"
+            ]
+          },
+          {
+            "key": "q63",
+            "cells": [
+              "Question 64?",
+              "jo"
+            ]
+          },
+          {
+            "key": "q64",
+            "cells": [
+              "Question 65?",
+              "sam"
+            ]
+          },
+          {
+            "key": "q65",
+            "cells": [
+              "Question 66?",
+              "ana"
+            ]
+          },
+          {
+            "key": "q66",
+            "cells": [
+              "Question 67?",
+              "dana"
+            ]
+          },
+          {
+            "key": "q67",
+            "cells": [
+              "Question 68?",
+              "kim"
+            ]
+          },
+          {
+            "key": "q68",
+            "cells": [
+              "Question 69?",
+              "lee"
+            ]
+          },
+          {
+            "key": "q69",
+            "cells": [
+              "Question 70?",
+              "ray"
+            ]
+          },
+          {
+            "key": "q70",
+            "cells": [
+              "Question 71?",
+              "zoe"
+            ]
+          },
+          {
+            "key": "q71",
+            "cells": [
+              "Question 72?",
+              "jo"
+            ]
+          },
+          {
+            "key": "q72",
+            "cells": [
+              "Question 73?",
+              "sam"
+            ]
+          },
+          {
+            "key": "q73",
+            "cells": [
+              "Question 74?",
+              "ana"
+            ]
+          },
+          {
+            "key": "q74",
+            "cells": [
+              "Question 75?",
+              "dana"
+            ]
+          },
+          {
+            "key": "q75",
+            "cells": [
+              "Question 76?",
+              "kim"
+            ]
+          },
+          {
+            "key": "q76",
+            "cells": [
+              "Question 77?",
+              "lee"
+            ]
+          },
+          {
+            "key": "q77",
+            "cells": [
+              "Question 78?",
+              "ray"
+            ]
+          },
+          {
+            "key": "q78",
+            "cells": [
+              "Question 79?",
+              "zoe"
+            ]
+          },
+          {
+            "key": "q79",
+            "cells": [
+              "Question 80?",
+              "jo"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "wide": true
+}

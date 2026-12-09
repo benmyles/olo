@@ -1,0 +1,66 @@
+{
+  "title": "Decisions",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "grid",
+        "columns": [
+          {
+            "title": "Question",
+            "share": 3
+          },
+          {
+            "title": "Asked by",
+            "share": 1
+          },
+          {
+            "title": "",
+            "width": 170
+          }
+        ],
+        "rows": [
+          {
+            "key": "q1",
+            "cells": [
+              "Stripe or Adyen for EU cards?",
+              "lead",
+              [
+                {
+                  "type": "button",
+                  "label": "Stripe",
+                  "action": "stripe"
+                },
+                {
+                  "type": "button",
+                  "label": "Adyen",
+                  "action": "adyen"
+                }
+              ]
+            ]
+          },
+          {
+            "key": "q2",
+            "cells": [
+              "Hold the release for the refund findings?",
+              "qa",
+              [
+                {
+                  "type": "button",
+                  "label": "Hold",
+                  "action": "hold"
+                },
+                {
+                  "type": "button",
+                  "label": "Ship",
+                  "action": "ship"
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "wide": true
+}

@@ -1,0 +1,32 @@
+{
+  "title": "Callouts",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "callout",
+        "level": "note",
+        "title": "Heads up",
+        "text": "The staging host restarts at noon; the load test waits for it."
+      },
+      {
+        "type": "callout",
+        "level": "warning",
+        "title": "Quota low",
+        "text": "b-research has 8% of its week left."
+      },
+      {
+        "type": "callout",
+        "level": "failure",
+        "title": "Build failed",
+        "text": "The release container ran out of disk at the link step."
+      },
+      {
+        "type": "callout",
+        "level": "done",
+        "title": "Shipped",
+        "text": "0.9 is out, and the notes with it."
+      }
+    ]
+  }
+}

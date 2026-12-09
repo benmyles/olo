@@ -1,0 +1,388 @@
+#!/usr/bin/python3
+"""Agent Pins' gallery: every fixture of apps/armada/pin-gallery set as a pin on a scratch
+daemon of the tree's own, drawn by the tree's app as the person's Agent Pins tab draws it
+(`oa pin look`), and put together in sheets for review: a block's cases down, the widths a
+pin is drawn at across, light then dark, a sheet a scale.
+
+    tools/dev/armada-pin-gallery [--only BLOCK…] [--scales 1,1.5,2] [--out DIR] [--keep]
+    tools/dev/armada-pin-gallery self-test
+
+The fixtures (`BLOCK/CASE.json`: `{"title", "view", "data", "wide", "folds"}`; a string
+"@ago 5m", s, m, h or d, is the time that long before now) are made-up work by made-up
+people. Its run is as `dana`, never this account: the daemon's state, socket and runtime
+folder are in a folder of its own under /var/tmp (0700), and the daemon, the app and the
+headless session end with the tool however it ends (the daemon by PR_SET_PDEATHSIG, the
+session by `tsession start --owner`). The project `gallery`'s pins are each owned by
+`gallery-pins`, a command that is never started.
+
+The programs are ARMADA_BIN's (a build's folder), else the tree's target/debug:
+`jato build -p olo-armada -p olo-armadad` first. Sheets go to DIR (by default
+/var/tmp/olo-pin-gallery-sheets): BLOCK-SCALEx.png, and BLOCK.txt with what the app said
+of each picture (what it cut or moved to fit, what its layout check found).
+
+--only BLOCK… draws those blocks' alone; --keep leaves the scratch folder (its path said)
+once the run ends. A `picture` or `pictures` block shows no picture: a pin's pictures come
+only from its agent's own run, and gallery-pins never runs. `self-test` checks every fixture against its block's shape (naming the
+fixture and the key that is wrong), then draws the callout's at 1× and checks its sheet:
+PASS or FAIL."""
+import ctypes, json, os, re, shutil, signal, subprocess, sys, tempfile, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+FIXTURES = os.path.join(ROOT, "apps/armada/pin-gallery")
+BIN = os.environ.get("ARMADA_BIN", os.path.join(ROOT, "target/debug"))
+TS = ["/usr/bin/python3", os.path.join(ROOT, "tools/dev/tsession")]
+TREE = "gallery"
+OWNER = "gallery-pins"
+# (A third of the screen and all of it: a pin drawn at the narrowest a column gives it and at
+# its column's width in each.)
+ARRANGEMENTS = (("third", (0.0, 0.0, 1.0 / 3.0, 1.0)), ("whole", (0.0, 0.0, 1.0, 1.0)))
+
+# What each block takes (the skill's table), and what any block may say.
+ANY = {"type", "id", "collapsed"}
+KEYS = {
+    "column": {"children", "align"}, "row": {"children", "align"}, "heading": {"text"},
+    "text": {"text", "small", "dim", "bold", "mono", "tone"}, "stat": {"label", "value", "unit"},
+    "progress": {"value", "max", "label"}, "list": {"items", "empty"}, "table": {"columns", "rows", "show"},
+    "chart": {"series", "labels", "height", "max"}, "divider": set(), "field": {"label", "placeholder", "value"},
+    "checkbox": {"label", "value"}, "select": {"label", "options", "value"}, "button": {"label", "action", "default"},
+    "grid": {"columns", "rows"}, "picture": {"picture", "caption"}, "pictures": {"items"}, "command": {"command", "label"},
+    "section": {"title", "count", "children"}, "steps": {"items", "label", "bar", "empty"},
+    "callout": {"level", "title", "text"}, "time": {"at", "label"}, "facts": {"rows", "empty"},
+}
+STATES = {"todo", "doing", "done", "blocked", "skipped", "failed"}
+LEVELS = {"note", "warning", "failure", "done"}
+ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+AGO = re.compile(r"@ago (\d+)([smhd])")
+
+
+def die_with_us():
+    # (PR_SET_PDEATHSIG, SIGTERM: the daemon ends when this tool does, killed or not.)
+    ctypes.CDLL(None, use_errno=True).prctl(1, signal.SIGTERM)
+
+
+def made_now(value, now_ms):
+    """A fixture's "@ago 5m" made the time that long before now (ms since 1970)."""
+    if isinstance(value, str):
+        m = AGO.fullmatch(value)
+        return now_ms - int(m[1]) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[m[2]] * 1000 if m else value
+    if isinstance(value, list):
+        return [made_now(v, now_ms) for v in value]
+    if isinstance(value, dict):
+        return {k: made_now(v, now_ms) for k, v in value.items()}
+    return value
+
+
+def fixtures(only=()):
+    """(block, case, fixture) for every fixture, by block and case."""
+    out = []
+    for block in sorted(os.listdir(FIXTURES)):
+        folder = os.path.join(FIXTURES, block)
+        if not os.path.isdir(folder) or (only and block not in only):
+            continue
+        for name in sorted(os.listdir(folder)):
+            if name.endswith(".json"):
+                with open(os.path.join(folder, name)) as f:
+                    out.append((block, name[:-5], json.load(f)))
+    return out
+
+
+def shape_faults(where, fixture):
+    """What is wrong with a fixture's shape, each with the fixture and the key."""
+    faults = []
+    for key in set(fixture) - {"title", "view", "data", "wide", "folds"}:
+        faults.append(f"{where}: “{key}” isn’t a fixture’s (title, view, data, wide, folds)")
+    if not isinstance(fixture.get("title"), str):
+        faults.append(f"{where}: “title” is no words")
+    sections = set()
+
+    def walk(block, at):
+        if not isinstance(block, dict):
+            faults.append(f"{where}: {at} is no block")
+            return
+        kind = block.get("type")
+        if kind not in KEYS:
+            faults.append(f"{where}: {at}: no block “{kind}”")
+            return
+        for key in set(block) - KEYS[kind] - ANY:
+            faults.append(f"{where}: {at} ({kind}): “{key}” isn’t one of a {kind} block’s keys")
+        bound = lambda v: isinstance(v, str) and v.startswith("{{")
+        if kind == "section":
+            if "id" in block:
+                if isinstance(block["id"], str) and ID.fullmatch(block["id"]):
+                    sections.add(block["id"])
+                else:
+                    faults.append(f"{where}: {at} (section): “id” {block['id']!r} isn’t an id (letters, digits, - _ ., 64 at most)")
+        if kind == "steps" and not bound(block.get("items")):
+            for i, item in enumerate(block.get("items", [])):
+                if not isinstance(item, dict) or not isinstance(item.get("text"), str):
+                    faults.append(f"{where}: {at} (steps): item {i + 1} has no “text”")
+                elif item.get("state", "todo") not in STATES:
+                    faults.append(f"{where}: {at} (steps): item {i + 1}’s “state” {item['state']!r} isn’t one of {sorted(STATES)}")
+        if kind == "callout" and block.get("level", "note") not in LEVELS:
+            faults.append(f"{where}: {at} (callout): “level” {block['level']!r} isn’t one of {sorted(LEVELS)}")
+        if kind == "time" and "at" in block and not isinstance(block["at"], (int, float, str)):
+            faults.append(f"{where}: {at} (time): “at” is no time")
+        if kind == "facts":
+            rows = block.get("rows", [])
+            if not (bound(rows) or isinstance(rows, dict) or (isinstance(rows, list) and all(isinstance(r, dict) and {"key", "value"} <= set(r) for r in rows))):
+                faults.append(f"{where}: {at} (facts): “rows” are neither [{{key, value}}] nor an object")
+        for i, child in enumerate(block.get("children", []) if isinstance(block.get("children"), list) else []):
+            walk(child, f"{at}.{i + 1}")
+
+    walk(fixture.get("view"), "view")
+    for fold in fixture.get("folds", {}):
+        if fold not in sections:
+            faults.append(f"{where}: “folds” names “{fold}”, no section of its view")
+    return faults
+
+
+class Run:
+    def __init__(self, keep, app_env=()):
+        self.keep = keep
+        # (VAR=VAL for the app alone: a measurement's OLO_FRAME_PHASES.)
+        self.app_env = list(app_env)
+        self.scratch = tempfile.mkdtemp(prefix="olo-pin-gallery.", dir="/var/tmp")
+        self.home = os.path.join(self.scratch, "home")
+        self.runtime = os.path.join(self.scratch, "rt")
+        self.state = os.path.join(self.scratch, "state")
+        for d in (self.home, self.runtime, self.state):
+            os.makedirs(d, mode=0o700)
+        self.session = f"pingallery{os.getpid()}"
+        # (The session's and the app's: the session's own runtime folder, where its display
+        # is. The daemon's and oa's: the scratch home and a runtime folder of their own.)
+        self.ts_env = {k: v for k, v in os.environ.items() if not k.startswith("OLO_ARMADA_") and k not in ("WAYLAND_DISPLAY", "OLO_SOCKET", "DISPLAY")}
+        self.ts_env.update(USER="dana", LOGNAME="dana")
+        self.env = dict(self.ts_env, HOME=self.home, XDG_RUNTIME_DIR=self.runtime, OLO_ARMADA_STATE_DIR=self.state, OLO_ARMADA_SOCK=os.path.join(self.state, "armadad.sock"))
+        self.daemon = None
+        self.said = {}
+
+    def ts(self, *args):
+        return subprocess.run(TS + list(args), capture_output=True, text=True, env=self.ts_env, timeout=120)
+
+    def ipc(self, request):
+        return json.loads(self.ts("ipc", self.session, json.dumps(request)).stdout or "{}")
+
+    def oa(self, *args, check=True):
+        r = subprocess.run([os.path.join(BIN, "oa"), *args], env=self.env, capture_output=True, text=True, timeout=60)
+        if check and r.returncode:
+            raise SystemExit(f"armada-pin-gallery: oa {' '.join(args[:4])}…: {r.stderr.strip()[:400]}")
+        return r.stdout
+
+    def start(self):
+        for program in ("olo-armada", "olo-armadad", "oa"):
+            if not os.access(os.path.join(BIN, program), os.X_OK):
+                raise SystemExit(f"armada-pin-gallery: no {program} in {BIN}: jato build -p olo-armada -p olo-armadad")
+        started = self.ts("start", self.session, "2560x1600", "--light", "--scale", "1", "--home", self.home, "--owner", str(os.getpid()))
+        if started.returncode:
+            raise SystemExit(f"armada-pin-gallery: tsession start: {started.stderr.strip()[-400:]}")
+        log = open(os.path.join(self.state, "daemon.log"), "w")
+        self.daemon = subprocess.Popen([os.path.join(BIN, "olo-armadad"), "daemon"], env=self.env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=die_with_us)
+        until = time.time() + 60
+        while not os.path.exists(self.env["OLO_ARMADA_SOCK"]):
+            if self.daemon.poll() is not None or time.time() > until:
+                raise SystemExit(f"armada-pin-gallery: the daemon's socket never came; its log: {open(log.name).read()[-400:]}")
+            time.sleep(0.1)
+        folder = os.path.join(self.home, "src", TREE)
+        os.makedirs(folder)
+        self.oa("project", "create", "Gallery", "--folder", folder)
+        self.oa("agent", "add", TREE, OWNER, "--cli", "command", "--cwd", folder, "--", "/bin/sh", "-c", "sleep 3600")
+        self.ts("run", self.session, "USER=dana", "LOGNAME=dana", f"HOME={self.home}", f"OLO_DATA={ROOT}/data",
+                f"OLO_ARMADA_STATE_DIR={self.state}", f"OLO_ARMADA_SOCK={self.env['OLO_ARMADA_SOCK']}", "OLO_NO_FINGERPRINT=1", *self.app_env,
+                os.path.join(BIN, "olo-armada"), "--tab", "pins")
+        self.window = self.app_window()
+
+    def app_window(self, within=45.0):
+        until = time.time() + within
+        while time.time() < until:
+            for w in self.ipc({"type": "list_windows"}).get("windows", []):
+                try:
+                    exe = os.readlink(f"/proc/{w['pid']}/exe")
+                except (OSError, KeyError):
+                    continue
+                if exe.endswith("/olo-armada") and not w.get("settling") and w["content"]["width"] > 0:
+                    return w
+            time.sleep(0.25)
+        raise SystemExit("armada-pin-gallery: the app's window never came")
+
+    def look(self, theme, scale):
+        st = self.ipc({"type": "get_settings"})["settings"]
+        st["appearance"]["theme"] = theme
+        st["display"]["scale"] = float(scale)
+        for o in st["display"].get("outputs", {}).values():
+            o.pop("scale", None)
+        self.ipc({"type": "set_settings", "settings": st})
+        time.sleep(2.0)
+
+    def arrange(self, part):
+        w = self.app_window(10)
+        self.ipc({"type": "arrange", "windows": [{"id": w["id"], "x": part[0], "y": part[1], "w": part[2], "h": part[3]}]})
+        time.sleep(2.0)
+
+    def pin(self, block, case, fixture):
+        name = f"{block}-{case}"
+        now_ms = int(time.time() * 1000)
+        view = json.dumps(made_now(fixture["view"], now_ms))
+        data = json.dumps(made_now(fixture.get("data", {}), now_ms))
+        args = ["pin", "set", TREE, name, "--title", fixture.get("title", name), "--view", view, "--data", data, "--owner", OWNER]
+        if fixture.get("wide"):
+            args += ["--wide", "on"]
+        # (No pictures: they come only from an agent's own run, and gallery-pins never runs. A
+        # picture block shows what the app shows of a picture not sent yet; the cargo lint
+        # lays them out with pictures said.)
+        self.oa(*args)
+        for section, folded in fixture.get("folds", {}).items():
+            self.oa("pin", "collapse" if folded else "expand", TREE, name, "--section", section)
+        return name
+
+    def looked(self, name, out):
+        """Each picture `oa pin look` drew of pin `name` (path, width in points), and what it said."""
+        said = self.oa("pin", "look", TREE, name, "--out", out, check=False)
+        drawn, words = [], []
+        for line in said.splitlines():
+            m = re.match(r"\s+picture \d+: (\S+\.png) \((\d+) × (\d+) points", line)
+            if m:
+                drawn.append((m[1], int(m[2])))
+            elif line.startswith("    ") or (line.startswith("  ") and not line.startswith("  picture")):
+                words.append(line.strip())
+        return drawn, words
+
+    def end(self):
+        if self.daemon and self.daemon.poll() is None:
+            self.daemon.terminate()
+            try:
+                self.daemon.wait(10)
+            except subprocess.TimeoutExpired:
+                self.daemon.kill()
+        self.ts("stop", self.session)
+        if self.keep:
+            print(f"armada-pin-gallery: kept {self.scratch}")
+        else:
+            shutil.rmtree(self.scratch, ignore_errors=True)
+
+
+def sheet(path, rows, columns, title, scale=1.0):
+    """A sheet: a row a case, a column a (theme, width); each cell the picture as drawn.
+    Its headings in the tree's own Noto Sans, at the pictures' scale (PIL's own font has no
+    "×", and set its spaces at no width)."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    font = ImageFont.truetype(os.path.join(ROOT, "data", "fonts", "NotoSans[wght].ttf"), round(13 * scale))
+    gap, head = round(16 * scale), round(22 * scale)
+    cells = {}
+    for (case, column), file in rows.items():
+        cells[(case, column)] = Image.open(file).convert("RGB")
+    cases = sorted({case for case, _ in rows}, key=lambda c: (c != "typical", c))
+    widths = [max([cells[(c, col)].width for c in cases if (c, col) in cells] or [0]) for col in columns]
+    heights = [max([cells[(c, col)].height for col in columns if (c, col) in cells] or [0]) for c in cases]
+    W = gap + sum(w + gap for w in widths)
+    H = head + gap + sum(h + head + gap for h in heights)
+    im = Image.new("RGB", (max(W, 400), H), (128, 128, 128))
+    d = ImageDraw.Draw(im)
+    d.text((gap, 4), title, fill=(255, 255, 255), font=font)
+    y = head + gap
+    for case, h in zip(cases, heights):
+        x = gap
+        for col, w in zip(columns, widths):
+            d.text((x, y + 4), f"{case} · {col[0]} · {col[1]} pt", fill=(255, 255, 255), font=font)
+            if (case, col) in cells:
+                im.paste(cells[(case, col)], (x, y + head))
+            x += w + gap
+        y += h + head + gap
+    im.save(path)
+
+
+def gallery(only, scales, out, keep):
+    chosen = fixtures(only)
+    if not chosen:
+        raise SystemExit(f"armada-pin-gallery: no fixtures for {' '.join(only)}")
+    faults = [f for block, case, fixture in chosen for f in shape_faults(f"{block}/{case}.json", fixture)]
+    if faults:
+        raise SystemExit("armada-pin-gallery: fixtures that aren't their block's shape:\n  " + "\n  ".join(faults))
+    os.makedirs(out, exist_ok=True)
+    run = Run(keep)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    try:
+        run.start()
+        names = [(block, case, run.pin(block, case, fixture)) for block, case, fixture in chosen]
+        drawn = {}  # block -> scale -> {(case, (theme, width)): path}
+        notes = {}
+        looks = os.path.join(run.scratch, "looks")
+        os.makedirs(looks)
+        for scale in scales:
+            for theme in ("light", "dark"):
+                run.look(theme, scale)
+                for arrangement, part in ARRANGEMENTS:
+                    run.arrange(part)
+                    for block, case, name in names:
+                        pictures, words = run.looked(name, os.path.join(looks, f"{name}-{theme}-{scale}x-{arrangement}.png"))
+                        for path, width in pictures:
+                            drawn.setdefault(block, {}).setdefault(scale, {}).setdefault((case, (theme, width)), path)
+                        for said in words:
+                            notes.setdefault(block, []).append(f"{case}, {theme}, {scale}×, {arrangement}: {said}")
+        made = []
+        for block, by_scale in drawn.items():
+            for scale, rows in by_scale.items():
+                columns = sorted({col for _, col in rows}, key=lambda c: (c[0] != "light", c[1]))
+                path = os.path.join(out, f"{block}-{scale}x.png")
+                sheet(path, rows, columns, f"{block} at {scale}× (as each pin is drawn for its agent: the narrowest column, and its column in a third of the screen and the whole)", float(scale))
+                made.append(path)
+            with open(os.path.join(out, f"{block}.txt"), "w") as f:
+                f.write("\n".join(dict.fromkeys(notes.get(block, ["nothing of it is cut"]))) + "\n")
+        print(f"armada-pin-gallery: {len(made)} sheets in {out}")
+        return made
+    finally:
+        run.end()
+
+
+def self_test():
+    faults = [f for block, case, fixture in fixtures() for f in shape_faults(f"{block}/{case}.json", fixture)]
+    broken = shape_faults("made/broken.json", {"title": "x", "view": {"type": "column", "children": [
+        {"type": "steps", "itmes": []}, {"type": "section", "id": "a b"}, {"type": "steps", "items": [{"text": "t", "state": "half"}]}]}, "folds": {"nope": True}})
+    caught = all(any(word in f for f in broken) for word in ("“itmes”", "'a b'", "'half'", "“nope”"))
+    out = tempfile.mkdtemp(prefix="olo-pin-gallery-self-test.", dir="/var/tmp")
+    try:
+        made = gallery(("callout",), ("1",), out, False)
+        from PIL import Image
+
+        drew = bool(made) and all(Image.open(p).height > 200 for p in made)
+    except SystemExit as why:
+        print(why, file=sys.stderr)
+        drew = False
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    if faults or not caught or not drew:
+        print("armada-pin-gallery self-test: FAIL:", *faults, *([] if caught else [f"a broken fixture's faults not all named: {broken}"]), *([] if drew else ["no sheet drawn"]), sep="\n  ")
+        sys.exit(1)
+    print("armada-pin-gallery self-test: PASS")
+
+
+def main(argv):
+    if argv[:1] == ["self-test"]:
+        return self_test()
+    if argv[:1] in (["-h"], ["--help"]):
+        print(__doc__)
+        return
+    only, scales, out, keep = [], ("1", "1.5", "2"), "/var/tmp/olo-pin-gallery-sheets", False
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--only":
+            while i + 1 < len(argv) and not argv[i + 1].startswith("--"):
+                i += 1
+                only.append(argv[i])
+        elif a == "--scales" and i + 1 < len(argv):
+            i += 1
+            scales = tuple(argv[i].split(","))
+        elif a == "--out" and i + 1 < len(argv):
+            i += 1
+            out = argv[i]
+        elif a == "--keep":
+            keep = True
+        else:
+            raise SystemExit(f"armada-pin-gallery: what is “{a}”? (--help)")
+        i += 1
+    gallery(tuple(only), scales, out, keep)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

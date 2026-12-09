@@ -1,0 +1,24 @@
+{
+  "title": "Headings",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "heading",
+        "text": "This week"
+      },
+      {
+        "type": "text",
+        "text": "Words under it."
+      },
+      {
+        "type": "heading",
+        "text": "Next week"
+      },
+      {
+        "type": "text",
+        "text": "More words."
+      }
+    ]
+  }
+}

@@ -3989,6 +3989,10 @@ impl ArmadaEngine {
                         if let Some(view) = view {
                             pin.view = view;
                             pin.updated_at = now;
+                            // (A section's fold whose section the view no longer has goes
+                            // with it: a section of that id set later starts as it says.)
+                            let ids = olo_armada_proto::pin_view::section_ids(&pin.view);
+                            pin.folds.retain(|id, _| id.is_empty() || ids.contains(id));
                         }
                         if let Some(data) = data {
                             pin.data = data;
@@ -4120,7 +4124,7 @@ impl ArmadaEngine {
                 Ok(ResponseData::Pins(pins))
             }
 
-            Request::PinFold { tree_id, names, fold } => {
+            Request::PinFold { tree_id, names, fold, ids } => {
                 let asking = self.resolve_caller_agent(caller)?;
                 let lead = asking.is_none() || self.is_tree_lead_or_operator(&tree_id, asking.as_ref());
                 let mut pins = self.db.list_pins(&tree_id).map_err(dbe)?;
@@ -4136,6 +4140,64 @@ impl ArmadaEngine {
                 }
                 let mine = |p: &olo_armada_proto::PinInfo| lead || asking.as_ref().is_some_and(|a| a.manifest.handle == p.owner);
                 let by = self.actor_of(caller, asking.as_ref());
+                let did = match fold {
+                    Some(true) => "collapsed",
+                    Some(false) => "expanded",
+                    None => "let fold as its view suggests",
+                };
+                // (Sections of one pin, by their ids: who may fold the pin may fold them, by
+                // the check above. Each a section its view has; at most MOST_SECTION_FOLDS kept.
+                // Nothing kept where one is refused.)
+                if !ids.is_empty() {
+                    let [name] = names.as_slice() else {
+                        return Err(("invalid_request".into(), "a section is folded in one pin: name the pin, and its sections by their ids (oa pin collapse TREE NAME --section ID)".into()));
+                    };
+                    let Some(pin) = pins.iter_mut().find(|p| p.name == *name) else {
+                        return Err(("no_such_pin".into(), format!("tree `{tree_id}` has no pin `{name}`")));
+                    };
+                    let known = olo_armada_proto::pin_view::section_ids(&pin.view);
+                    for id in &ids {
+                        if !olo_armada_proto::pin_view::is_id(id) {
+                            return Err(("invalid_request".into(), format!("`{id}` is no section's id: an id is letters, digits, '-', '_' and '.', at most 64 of them")));
+                        }
+                        if !known.contains(id) {
+                            let has = if known.is_empty() { "none".to_owned() } else { known.iter().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(", ") };
+                            return Err(("no_such_section".into(), format!("pin `{name}` has no section `{id}` (its sections: {has})")));
+                        }
+                    }
+                    let was = pin.folds.clone();
+                    for id in &ids {
+                        match fold {
+                            Some(fold) => pin.folds.insert(id.clone(), fold),
+                            None => pin.folds.remove(id),
+                        };
+                    }
+                    let most = olo_armada_proto::pin_view::MOST_SECTION_FOLDS;
+                    if pin.folds.keys().filter(|k| !k.is_empty()).count() > most {
+                        return Err((
+                            "pin_too_big".into(),
+                            format!("pin `{name}` keeps at most {most} sections' folds: let some go first, as their view suggests (oa pin unfold TREE {name} --section ID)"),
+                        ));
+                    }
+                    if pin.folds != was {
+                        self.db.save_pin(pin).map_err(dbe)?;
+                        let title = |id: &str| {
+                            let section = olo_armada_proto::pin_view::section_of(&pin.view, id);
+                            let words = section.map(|s| olo_armada_proto::pin_view::prop_text(s, Some(&pin.data), "title")).unwrap_or_default();
+                            olo_armada_proto::pin_view::shown(if words.trim().is_empty() { id } else { &words }, 60, false).0
+                        };
+                        let line = match ids.as_slice() {
+                            [id] => format!("{did} the section “{}” of “{}”", title(id), pin.title),
+                            many => format!("{did} {} sections of “{}”", many.len(), pin.title),
+                        };
+                        let (owner, pin_name) = (pin.owner.clone(), pin.name.clone());
+                        self.person_acted(&tree_id, &owner, &by, Some(&pin_name), &line, serde_json::json!({ "did": "pin_fold", "pin": pin_name, "sections": ids, "fold": fold }));
+                        let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
+                        self.pins_pushed(&tree_id, &pins);
+                        return Ok(ResponseData::Pins(pins));
+                    }
+                    return Ok(ResponseData::Pins(self.db.list_pins(&tree_id).map_err(dbe)?));
+                }
                 let mut folded = Vec::new();
                 for pin in pins.iter_mut().filter(|p| (names.is_empty() || names.contains(&p.name)) && mine(p)) {
                     let was = pin.folds.get("").copied();
@@ -4150,11 +4212,6 @@ impl ArmadaEngine {
                     folded.push((pin.name.clone(), pin.title.clone(), pin.owner.clone()));
                 }
                 // (A person's fold is theirs in People: one line for one pin, one for all.)
-                let did = match fold {
-                    Some(true) => "collapsed",
-                    Some(false) => "expanded",
-                    None => "let fold as its view suggests",
-                };
                 match folded.as_slice() {
                     [] => {}
                     [(name, title, owner)] => self.person_acted(&tree_id, owner, &by, Some(name), &format!("{did} “{title}”"), serde_json::json!({ "did": "pin_fold", "pin": name, "fold": fold })),
@@ -9912,7 +9969,7 @@ for i in range(0, len(args), 2):
             other => panic!("{other:?}"),
         };
         let fold = |caller: CallerContext, names: &[&str], fold: Option<bool>| {
-            let request = Request::PinFold { tree_id: "website".into(), names: names.iter().map(|n| (*n).to_owned()).collect(), fold };
+            let request = Request::PinFold { tree_id: "website".into(), names: names.iter().map(|n| (*n).to_owned()).collect(), fold, ids: Vec::new() };
             eng.handle(RpcEnvelope { id: 51, caller, request })
         };
         assert!(folded(), "the view's suggestion");
@@ -9938,6 +9995,61 @@ for i in range(0, len(args), 2):
         assert!(fold(agent_caller(&eng, "website", "lead"), &["standup"], None).ok);
         assert!(folded(), "let go, as its view suggests");
         app.close();
+    }
+
+    /// A pin's section is folded by its id, by whoever may fold the pin, and kept over the
+    /// block's own word (`"collapsed"`), the pin itself left open; an id that names no section
+    /// of it, or isn't an id, is refused in words and nothing of the fold kept, nor past the
+    /// most a pin keeps; a fold whose section its view no longer has goes at its next set.
+    /// (Faults: a section's fold folding the whole pin, a fold of nothing kept, folds kept
+    /// without end, a fold left to fold a section of that id set later.)
+    #[test]
+    fn a_sections_fold_is_kept_by_its_id_and_goes_with_its_section() {
+        let (eng, dir) = test_engine();
+        pin_tree(&eng, &dir);
+        let parts = |ids: &mut dyn Iterator<Item = usize>| {
+            let sections: Vec<serde_json::Value> = ids
+                .map(|i| serde_json::json!({ "type": "section", "id": format!("s{i}"), "title": format!("Part {i}"), "collapsed": i == 1, "children": [{ "type": "text", "text": "x" }] }))
+                .collect();
+            serde_json::json!({ "type": "column", "children": sections })
+        };
+        assert!(set_pin(&eng, agent_caller(&eng, "website", "b-1"), parts(&mut (0..70)), serde_json::Value::Null, false).ok);
+        let pin = || match eng.handle(RpcEnvelope { id: 50, caller: CallerContext::operator(), request: Request::PinList { tree_id: "website".into() } }).data {
+            Some(ResponseData::Pins(pins)) => pins[0].clone(),
+            other => panic!("{other:?}"),
+        };
+        let folded = |id: &str| {
+            let p = pin();
+            p.is_section_folded(olo_armada_proto::pin_view::section_of(&p.view, id).expect("the section"))
+        };
+        let fold = |caller: CallerContext, ids: &[&str], fold: Option<bool>| {
+            let request = Request::PinFold { tree_id: "website".into(), names: vec!["standup".into()], fold, ids: ids.iter().map(|i| (*i).to_owned()).collect() };
+            eng.handle(RpcEnvelope { id: 51, caller, request })
+        };
+        let sam = CallerContext {
+            user: Some(UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } }),
+            ..CallerContext::operator()
+        };
+        assert!(!folded("s0") && folded("s1"), "the blocks' own word");
+        assert!(fold(sam.clone(), &["s0"], Some(true)).ok && fold(sam.clone(), &["s1"], Some(false)).ok);
+        assert!(folded("s0") && !folded("s1") && !pin().is_folded(), "the person's folds, the pin open");
+        assert_eq!(fold(agent_caller(&eng, "website", "b-2"), &["s2"], Some(true)).error_code.as_deref(), Some("pin_forbidden"));
+        assert!(fold(agent_caller(&eng, "website", "b-1"), &["s2"], Some(true)).ok && folded("s2"), "its owner folds its section");
+
+        let refused = fold(sam.clone(), &["s0", "nope"], Some(false));
+        assert_eq!(refused.error_code.as_deref(), Some("no_such_section"));
+        assert!(refused.error.as_deref().is_some_and(|e| e.contains("has no section `nope`")), "{:?}", refused.error);
+        assert_eq!(fold(sam.clone(), &["a b"], Some(true)).error_code.as_deref(), Some("invalid_request"));
+        let many: Vec<String> = (3..66).map(|i| format!("s{i}")).collect();
+        let many: Vec<&str> = many.iter().map(String::as_str).collect();
+        assert_eq!(fold(sam.clone(), &many, Some(true)).error_code.as_deref(), Some("pin_too_big"));
+        assert!(folded("s0") && !folded("s3"), "a refused fold kept some of itself");
+        let said = eng.db.list_events_since("website", 0, &[EventKind::PersonActed], 50).unwrap();
+        assert!(said.iter().any(|e| e.summary == "sam collapsed the section “Part 0” of “Standup”"), "{:?}", said.iter().map(|e| &e.summary).collect::<Vec<_>>());
+
+        // (Set again without s0 and s2: their folds go; s1's stays.)
+        assert!(set_pin(&eng, agent_caller(&eng, "website", "b-1"), parts(&mut [1usize, 4].into_iter()), serde_json::Value::Null, false).ok);
+        assert_eq!(pin().folds.into_iter().collect::<Vec<_>>(), [("s1".to_owned(), false)]);
     }
 
     /// A terminal whose shell fails as it starts stays in its tree, its screen saying why

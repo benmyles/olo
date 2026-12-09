@@ -410,6 +410,7 @@ oa pin list <TREE_ID>                         # where each sits, and each pictur
 oa pin look <TREE_ID> standup                 # what it looks like to the person now (below)
 oa pin collapse <TREE_ID> standup             # fold it to its title (--all: every pin of yours)
 oa pin expand <TREE_ID> standup               # open it again; unfold: as its view suggests
+oa pin collapse <TREE_ID> standup --section later   # fold one section of it, by its id (--section again: more)
 oa pin file <TREE_ID> docs report.md notes.pdf --note "This week's report"   # files on it, for the person to save
 oa pin rm <TREE_ID> standup                   # its pictures and files go with it
 ```
@@ -446,12 +447,21 @@ a chart draws 1,000 points a series. Each is said in the words above.
 **Folding.** A person folds a pin to its title with the latch beside it (or its menu's Collapse,
 Collapse All). You may too: `oa pin collapse`, `oa pin expand` (your own pins; the lead's, any),
 and a view may suggest `"collapsed": true` at its top until someone chooses. The last to choose
-wins and is kept for every app; folding one moves no other pin.
+wins and is kept for every app; folding one moves no other pin. A `section` folds the same way, by
+its `id`: the person's latch, or `oa pin collapse|expand|unfold TREE NAME --section ID` (who may is
+who may fold the pin; 64 sections a pin are kept at most; an id the view doesn't have is refused).
+Its `"collapsed"` is how it starts until someone chooses. A fold is kept while its id is in the
+view: set a view without it and it goes. `oa` refuses a section's fold, in words, on a host older
+than section folds (it would have folded the whole pin); there the person's folds stay in their
+window. **An older app** shows a note in place of each block it doesn't know ("(This app doesn’t
+know the block “steps”.)"), and nothing of what a section holds: what must be seen everywhere,
+keep out of sections.
 
 | What a person does to a pin in the app | What an agent does with `oa pin` |
 | --- | --- |
 | sees it | `oa pin look` (its picture), `oa pin list` |
 | collapses or expands it, or all of them | `oa pin collapse`, `expand`, `unfold` (its own; the lead any) |
+| folds or opens a section of it | the same with `--section ID` |
 | moves it across the whole tab (Full Width) | suggests it with `--wide on`; the person's choice wins |
 | removes it | `oa pin rm` (its owner, the lead) |
 | saves a file on it (Save, Save All; then Open, Show in Folder) | `oa pin file … --get KEY` (its owner, the lead) |
@@ -551,6 +561,11 @@ oa pin source <TREE_ID> ci --pause | --resume | --off
 | `command` | `command`: a line (or lines, by `\n`) to copy, `label`. Shown whole in a monospaced well, a dozen lines high and scrolled past that, with Copy, which copies exactly the lines shown (blank lines at its end are neither); nothing runs it. One holding what doesn't show (a carriage return, a control, a mark that turns text's direction, a space of no width, a line separator, a tag) shows each as `<U+202E>`, says so, and isn't offered to copy; nor is one holding a script written right to left (the app draws it in another order than it copies), nor one of more than 500 lines |
 | `chart` | `series`: `[{"name", "values", "hue"}]` (lines over places 0, 1, 2…); `labels`: a name a place; `height`, `max` |
 | `divider` | a line |
+| `section` | `id`, `title`, `count` (words at its right, "2 of 5"), `children`: blocks under a heading with a latch that folds them; `"collapsed": true` starts it folded. With no `id` it has no latch. Its fold is kept by its id (Folding, below) |
+| `steps` | `items`: `[{"text", "state", "who", "since", "detail"}]`, `state` one of `todo`, `doing`, `done`, `blocked`, `skipped`, `failed`, each with its mark and, to agents, its word; `since` a time as `time` takes it. Over them a bar of how many are done ("3 of 7 done, 1 skipped": a skipped step counts), `label` its name, `"bar": false` none. 60 shown; `empty`: what to say of none |
+| `callout` | `level` (`note`, `warning`, `failure` or `done`), `title`, `text`: the app's banner among the blocks, its words wrapped whole. For what the person must not miss; one a pin, not one a line |
+| `time` | `at` (ms or seconds since 1970, or ISO 8601: `2026-12-09T14:02:00Z`), `label`: said as "3 min ago", "yesterday at 2:02 PM", and said again by itself as the clock moves; its exact time in its tip. Set it once: don't set the data each minute to age it |
+| `facts` | `rows`: `[{"key", "value"}]`, or an object (its keys then in the order of their letters): keys set right in a column of their own, a third of the pin at most, a key over its value in a narrow pin; 50 shown; `empty` |
 | `field` | `id`, `label`, `placeholder`, `value`: one line of text |
 | `checkbox` | `id`, `label`, `value` |
 | `select` | `id`, `label`, `options`, `value` |

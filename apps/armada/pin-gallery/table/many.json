@@ -1,0 +1,1022 @@
+{
+  "title": "A long table",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "table",
+        "columns": [
+          "Run",
+          "Result",
+          {
+            "title": "Time",
+            "key": "t",
+            "align": "right"
+          }
+        ],
+        "rows": [
+          [
+            "run-0",
+            "failed",
+            "5 s"
+          ],
+          [
+            "run-1",
+            "passed",
+            "42 s"
+          ],
+          [
+            "run-2",
+            "passed",
+            "79 s"
+          ],
+          [
+            "run-3",
+            "passed",
+            "26 s"
+          ],
+          [
+            "run-4",
+            "passed",
+            "63 s"
+          ],
+          [
+            "run-5",
+            "passed",
+            "10 s"
+          ],
+          [
+            "run-6",
+            "passed",
+            "47 s"
+          ],
+          [
+            "run-7",
+            "failed",
+            "84 s"
+          ],
+          [
+            "run-8",
+            "passed",
+            "31 s"
+          ],
+          [
+            "run-9",
+            "passed",
+            "68 s"
+          ],
+          [
+            "run-10",
+            "passed",
+            "15 s"
+          ],
+          [
+            "run-11",
+            "passed",
+            "52 s"
+          ],
+          [
+            "run-12",
+            "passed",
+            "89 s"
+          ],
+          [
+            "run-13",
+            "passed",
+            "36 s"
+          ],
+          [
+            "run-14",
+            "failed",
+            "73 s"
+          ],
+          [
+            "run-15",
+            "passed",
+            "20 s"
+          ],
+          [
+            "run-16",
+            "passed",
+            "57 s"
+          ],
+          [
+            "run-17",
+            "passed",
+            "94 s"
+          ],
+          [
+            "run-18",
+            "passed",
+            "41 s"
+          ],
+          [
+            "run-19",
+            "passed",
+            "78 s"
+          ],
+          [
+            "run-20",
+            "passed",
+            "25 s"
+          ],
+          [
+            "run-21",
+            "failed",
+            "62 s"
+          ],
+          [
+            "run-22",
+            "passed",
+            "9 s"
+          ],
+          [
+            "run-23",
+            "passed",
+            "46 s"
+          ],
+          [
+            "run-24",
+            "passed",
+            "83 s"
+          ],
+          [
+            "run-25",
+            "passed",
+            "30 s"
+          ],
+          [
+            "run-26",
+            "passed",
+            "67 s"
+          ],
+          [
+            "run-27",
+            "passed",
+            "14 s"
+          ],
+          [
+            "run-28",
+            "failed",
+            "51 s"
+          ],
+          [
+            "run-29",
+            "passed",
+            "88 s"
+          ],
+          [
+            "run-30",
+            "passed",
+            "35 s"
+          ],
+          [
+            "run-31",
+            "passed",
+            "72 s"
+          ],
+          [
+            "run-32",
+            "passed",
+            "19 s"
+          ],
+          [
+            "run-33",
+            "passed",
+            "56 s"
+          ],
+          [
+            "run-34",
+            "passed",
+            "93 s"
+          ],
+          [
+            "run-35",
+            "failed",
+            "40 s"
+          ],
+          [
+            "run-36",
+            "passed",
+            "77 s"
+          ],
+          [
+            "run-37",
+            "passed",
+            "24 s"
+          ],
+          [
+            "run-38",
+            "passed",
+            "61 s"
+          ],
+          [
+            "run-39",
+            "passed",
+            "8 s"
+          ],
+          [
+            "run-40",
+            "passed",
+            "45 s"
+          ],
+          [
+            "run-41",
+            "passed",
+            "82 s"
+          ],
+          [
+            "run-42",
+            "failed",
+            "29 s"
+          ],
+          [
+            "run-43",
+            "passed",
+            "66 s"
+          ],
+          [
+            "run-44",
+            "passed",
+            "13 s"
+          ],
+          [
+            "run-45",
+            "passed",
+            "50 s"
+          ],
+          [
+            "run-46",
+            "passed",
+            "87 s"
+          ],
+          [
+            "run-47",
+            "passed",
+            "34 s"
+          ],
+          [
+            "run-48",
+            "passed",
+            "71 s"
+          ],
+          [
+            "run-49",
+            "failed",
+            "18 s"
+          ],
+          [
+            "run-50",
+            "passed",
+            "55 s"
+          ],
+          [
+            "run-51",
+            "passed",
+            "92 s"
+          ],
+          [
+            "run-52",
+            "passed",
+            "39 s"
+          ],
+          [
+            "run-53",
+            "passed",
+            "76 s"
+          ],
+          [
+            "run-54",
+            "passed",
+            "23 s"
+          ],
+          [
+            "run-55",
+            "passed",
+            "60 s"
+          ],
+          [
+            "run-56",
+            "failed",
+            "7 s"
+          ],
+          [
+            "run-57",
+            "passed",
+            "44 s"
+          ],
+          [
+            "run-58",
+            "passed",
+            "81 s"
+          ],
+          [
+            "run-59",
+            "passed",
+            "28 s"
+          ],
+          [
+            "run-60",
+            "passed",
+            "65 s"
+          ],
+          [
+            "run-61",
+            "passed",
+            "12 s"
+          ],
+          [
+            "run-62",
+            "passed",
+            "49 s"
+          ],
+          [
+            "run-63",
+            "failed",
+            "86 s"
+          ],
+          [
+            "run-64",
+            "passed",
+            "33 s"
+          ],
+          [
+            "run-65",
+            "passed",
+            "70 s"
+          ],
+          [
+            "run-66",
+            "passed",
+            "17 s"
+          ],
+          [
+            "run-67",
+            "passed",
+            "54 s"
+          ],
+          [
+            "run-68",
+            "passed",
+            "91 s"
+          ],
+          [
+            "run-69",
+            "passed",
+            "38 s"
+          ],
+          [
+            "run-70",
+            "failed",
+            "75 s"
+          ],
+          [
+            "run-71",
+            "passed",
+            "22 s"
+          ],
+          [
+            "run-72",
+            "passed",
+            "59 s"
+          ],
+          [
+            "run-73",
+            "passed",
+            "6 s"
+          ],
+          [
+            "run-74",
+            "passed",
+            "43 s"
+          ],
+          [
+            "run-75",
+            "passed",
+            "80 s"
+          ],
+          [
+            "run-76",
+            "passed",
+            "27 s"
+          ],
+          [
+            "run-77",
+            "failed",
+            "64 s"
+          ],
+          [
+            "run-78",
+            "passed",
+            "11 s"
+          ],
+          [
+            "run-79",
+            "passed",
+            "48 s"
+          ],
+          [
+            "run-80",
+            "passed",
+            "85 s"
+          ],
+          [
+            "run-81",
+            "passed",
+            "32 s"
+          ],
+          [
+            "run-82",
+            "passed",
+            "69 s"
+          ],
+          [
+            "run-83",
+            "passed",
+            "16 s"
+          ],
+          [
+            "run-84",
+            "failed",
+            "53 s"
+          ],
+          [
+            "run-85",
+            "passed",
+            "90 s"
+          ],
+          [
+            "run-86",
+            "passed",
+            "37 s"
+          ],
+          [
+            "run-87",
+            "passed",
+            "74 s"
+          ],
+          [
+            "run-88",
+            "passed",
+            "21 s"
+          ],
+          [
+            "run-89",
+            "passed",
+            "58 s"
+          ],
+          [
+            "run-90",
+            "passed",
+            "5 s"
+          ],
+          [
+            "run-91",
+            "failed",
+            "42 s"
+          ],
+          [
+            "run-92",
+            "passed",
+            "79 s"
+          ],
+          [
+            "run-93",
+            "passed",
+            "26 s"
+          ],
+          [
+            "run-94",
+            "passed",
+            "63 s"
+          ],
+          [
+            "run-95",
+            "passed",
+            "10 s"
+          ],
+          [
+            "run-96",
+            "passed",
+            "47 s"
+          ],
+          [
+            "run-97",
+            "passed",
+            "84 s"
+          ],
+          [
+            "run-98",
+            "failed",
+            "31 s"
+          ],
+          [
+            "run-99",
+            "passed",
+            "68 s"
+          ],
+          [
+            "run-100",
+            "passed",
+            "15 s"
+          ],
+          [
+            "run-101",
+            "passed",
+            "52 s"
+          ],
+          [
+            "run-102",
+            "passed",
+            "89 s"
+          ],
+          [
+            "run-103",
+            "passed",
+            "36 s"
+          ],
+          [
+            "run-104",
+            "passed",
+            "73 s"
+          ],
+          [
+            "run-105",
+            "failed",
+            "20 s"
+          ],
+          [
+            "run-106",
+            "passed",
+            "57 s"
+          ],
+          [
+            "run-107",
+            "passed",
+            "94 s"
+          ],
+          [
+            "run-108",
+            "passed",
+            "41 s"
+          ],
+          [
+            "run-109",
+            "passed",
+            "78 s"
+          ],
+          [
+            "run-110",
+            "passed",
+            "25 s"
+          ],
+          [
+            "run-111",
+            "passed",
+            "62 s"
+          ],
+          [
+            "run-112",
+            "failed",
+            "9 s"
+          ],
+          [
+            "run-113",
+            "passed",
+            "46 s"
+          ],
+          [
+            "run-114",
+            "passed",
+            "83 s"
+          ],
+          [
+            "run-115",
+            "passed",
+            "30 s"
+          ],
+          [
+            "run-116",
+            "passed",
+            "67 s"
+          ],
+          [
+            "run-117",
+            "passed",
+            "14 s"
+          ],
+          [
+            "run-118",
+            "passed",
+            "51 s"
+          ],
+          [
+            "run-119",
+            "failed",
+            "88 s"
+          ],
+          [
+            "run-120",
+            "passed",
+            "35 s"
+          ],
+          [
+            "run-121",
+            "passed",
+            "72 s"
+          ],
+          [
+            "run-122",
+            "passed",
+            "19 s"
+          ],
+          [
+            "run-123",
+            "passed",
+            "56 s"
+          ],
+          [
+            "run-124",
+            "passed",
+            "93 s"
+          ],
+          [
+            "run-125",
+            "passed",
+            "40 s"
+          ],
+          [
+            "run-126",
+            "failed",
+            "77 s"
+          ],
+          [
+            "run-127",
+            "passed",
+            "24 s"
+          ],
+          [
+            "run-128",
+            "passed",
+            "61 s"
+          ],
+          [
+            "run-129",
+            "passed",
+            "8 s"
+          ],
+          [
+            "run-130",
+            "passed",
+            "45 s"
+          ],
+          [
+            "run-131",
+            "passed",
+            "82 s"
+          ],
+          [
+            "run-132",
+            "passed",
+            "29 s"
+          ],
+          [
+            "run-133",
+            "failed",
+            "66 s"
+          ],
+          [
+            "run-134",
+            "passed",
+            "13 s"
+          ],
+          [
+            "run-135",
+            "passed",
+            "50 s"
+          ],
+          [
+            "run-136",
+            "passed",
+            "87 s"
+          ],
+          [
+            "run-137",
+            "passed",
+            "34 s"
+          ],
+          [
+            "run-138",
+            "passed",
+            "71 s"
+          ],
+          [
+            "run-139",
+            "passed",
+            "18 s"
+          ],
+          [
+            "run-140",
+            "failed",
+            "55 s"
+          ],
+          [
+            "run-141",
+            "passed",
+            "92 s"
+          ],
+          [
+            "run-142",
+            "passed",
+            "39 s"
+          ],
+          [
+            "run-143",
+            "passed",
+            "76 s"
+          ],
+          [
+            "run-144",
+            "passed",
+            "23 s"
+          ],
+          [
+            "run-145",
+            "passed",
+            "60 s"
+          ],
+          [
+            "run-146",
+            "passed",
+            "7 s"
+          ],
+          [
+            "run-147",
+            "failed",
+            "44 s"
+          ],
+          [
+            "run-148",
+            "passed",
+            "81 s"
+          ],
+          [
+            "run-149",
+            "passed",
+            "28 s"
+          ],
+          [
+            "run-150",
+            "passed",
+            "65 s"
+          ],
+          [
+            "run-151",
+            "passed",
+            "12 s"
+          ],
+          [
+            "run-152",
+            "passed",
+            "49 s"
+          ],
+          [
+            "run-153",
+            "passed",
+            "86 s"
+          ],
+          [
+            "run-154",
+            "failed",
+            "33 s"
+          ],
+          [
+            "run-155",
+            "passed",
+            "70 s"
+          ],
+          [
+            "run-156",
+            "passed",
+            "17 s"
+          ],
+          [
+            "run-157",
+            "passed",
+            "54 s"
+          ],
+          [
+            "run-158",
+            "passed",
+            "91 s"
+          ],
+          [
+            "run-159",
+            "passed",
+            "38 s"
+          ],
+          [
+            "run-160",
+            "passed",
+            "75 s"
+          ],
+          [
+            "run-161",
+            "failed",
+            "22 s"
+          ],
+          [
+            "run-162",
+            "passed",
+            "59 s"
+          ],
+          [
+            "run-163",
+            "passed",
+            "6 s"
+          ],
+          [
+            "run-164",
+            "passed",
+            "43 s"
+          ],
+          [
+            "run-165",
+            "passed",
+            "80 s"
+          ],
+          [
+            "run-166",
+            "passed",
+            "27 s"
+          ],
+          [
+            "run-167",
+            "passed",
+            "64 s"
+          ],
+          [
+            "run-168",
+            "failed",
+            "11 s"
+          ],
+          [
+            "run-169",
+            "passed",
+            "48 s"
+          ],
+          [
+            "run-170",
+            "passed",
+            "85 s"
+          ],
+          [
+            "run-171",
+            "passed",
+            "32 s"
+          ],
+          [
+            "run-172",
+            "passed",
+            "69 s"
+          ],
+          [
+            "run-173",
+            "passed",
+            "16 s"
+          ],
+          [
+            "run-174",
+            "passed",
+            "53 s"
+          ],
+          [
+            "run-175",
+            "failed",
+            "90 s"
+          ],
+          [
+            "run-176",
+            "passed",
+            "37 s"
+          ],
+          [
+            "run-177",
+            "passed",
+            "74 s"
+          ],
+          [
+            "run-178",
+            "passed",
+            "21 s"
+          ],
+          [
+            "run-179",
+            "passed",
+            "58 s"
+          ],
+          [
+            "run-180",
+            "passed",
+            "5 s"
+          ],
+          [
+            "run-181",
+            "passed",
+            "42 s"
+          ],
+          [
+            "run-182",
+            "failed",
+            "79 s"
+          ],
+          [
+            "run-183",
+            "passed",
+            "26 s"
+          ],
+          [
+            "run-184",
+            "passed",
+            "63 s"
+          ],
+          [
+            "run-185",
+            "passed",
+            "10 s"
+          ],
+          [
+            "run-186",
+            "passed",
+            "47 s"
+          ],
+          [
+            "run-187",
+            "passed",
+            "84 s"
+          ],
+          [
+            "run-188",
+            "passed",
+            "31 s"
+          ],
+          [
+            "run-189",
+            "failed",
+            "68 s"
+          ],
+          [
+            "run-190",
+            "passed",
+            "15 s"
+          ],
+          [
+            "run-191",
+            "passed",
+            "52 s"
+          ],
+          [
+            "run-192",
+            "passed",
+            "89 s"
+          ],
+          [
+            "run-193",
+            "passed",
+            "36 s"
+          ],
+          [
+            "run-194",
+            "passed",
+            "73 s"
+          ],
+          [
+            "run-195",
+            "passed",
+            "20 s"
+          ],
+          [
+            "run-196",
+            "failed",
+            "57 s"
+          ],
+          [
+            "run-197",
+            "passed",
+            "94 s"
+          ],
+          [
+            "run-198",
+            "passed",
+            "41 s"
+          ],
+          [
+            "run-199",
+            "passed",
+            "78 s"
+          ]
+        ]
+      }
+    ]
+  }
+}

@@ -684,6 +684,7 @@ Bigger
 Bigger Text
 Bigger text
 Black
+Blocked
 Blue
 Blue:
 Bluetooth
@@ -4269,6 +4270,7 @@ Skills
 Skills: {}
 Skip syncing the index to disk
 Skip this step
+Skipped
 Sleep
 Sleet
 Slots
@@ -4384,6 +4386,7 @@ Step 1 is done. Try Again carries on from step 2.
 Step {} of 4
 Step {} of {}
 Step {} of {} · {} of {} changed files copied
+Steps
 Steps 1 to {} are done. Try Again carries on from step {}.
 Still going after {}. Other fixes wait until it's done; if it never finishes, restarting the computer stops it.
 Stop
@@ -4949,6 +4952,7 @@ Title:
 To
 To Do
 To allow it, you can also {}.
+To do
 To the next display
 To the previous display
 To use it, turn on Olo’s typing helper in Preferences ▸ Olo Rex Client.
@@ -6309,6 +6313,8 @@ your own picture
 {} of {} cloned
 {} of {} connected.
 {} of {} connections
+{} of {} done
+{} of {} done, {} skipped
 {} of {} files
 {} of {} free
 {} of {} freed

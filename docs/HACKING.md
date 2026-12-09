@@ -2306,8 +2306,12 @@ week's a day, then a date), `when::day` a conversation's day heading
 (`when::day_en` in English, for a conversation copied as text or an
 agent), `when::day_at` one set in a sentence, said whole ("today at
 1:05 PM", "yesterday at …", "Monday at …"), `when::time` in the
-Deskbar clock's 12- or 24-hour style. (Telegram's, moved to the kit
-when Phone wanted the same.) `style::day_pill` is the day heading's
+Deskbar clock's 12- or 24-hour style, which `when::twenty_four_hour()`
+says: kept by the kit's watch of the settings, the windows drawn again
+when it changes, so a body reads it for nothing
+(`settings::current()` there was a round trip to app_server each time:
+a pin's time views spent most of their body on it). (Telegram's, moved
+to the kit when Phone wanted the same.) `style::day_pill` is the day heading's
 pill, its ground and words: white on a grey that reads (4.9 : 1 in the
 light look). A time on what the person sent is its text at 72 % in the
 dark look, not a card's 52 % (`CardInk::dim`): the sent bubble's blue
@@ -3416,7 +3420,10 @@ it.
   that stays so the keyboard stays on it; Space turns it; agents read
   it as a `DisclosureTriangle`, checked while open; for a part of a
   window most people leave alone, the window growing to hold it, as a
-  window that follows its content does),
+  window that follows its content does; `bold(true)` sets its label
+  bold, a heading of what it opens, and `max_width(w)` holds it to `w`,
+  latch and all, a label longer cut with "…" and said whole in its tip:
+  a pin's `section`),
   `MenuField` (label, divider, `quiet_label`: a field set among facts,
   its label theirs and its choice on their values' line; `name`: its
   name for agents and the settings index with no label shown, a field in
@@ -4162,7 +4169,20 @@ it.
   do next; `banner_height()` tall, and `banner_back(window, b, None, p)`
   draws a quiet box of the same shape for what stands in its place
   until it comes, so nothing moves when it does: the palm trainer's
-  finished step and its summary),
+  finished step and its summary; `Tone::Note` and `Tone::Warning` for
+  what is to be noticed rather than a verdict: the alerts' `info` and
+  `warning` icons in place of the round mark, on the panel lifted a
+  step, lighter in either look (`Tone::fill`, neutral: a tint of amber
+  read khaki, and the panel a shade darker sank by night), framed in
+  1 point of the tone's ink, a warning's true amber (`WARNING_AMBER`,
+  #E3A008), its title in the warning ink `readable` picks against the
+  fill (never the amber alone to say it), every tone's words 4.5:1 on
+  its fill in every look (`a_notes_and_a_warnings_words_read_on_their_fill`);
+  `Banner::inline(tone, title, words)`, a banner among other blocks: its
+  words at the plain size and wrapped whole, its mark 24 points, every
+  tone on that neutral fill in its own frame (a success's and a
+  failure's tint, set among a pin's blocks, read as a pink or green
+  strip), a Status to agents: Armada's pin `callout`),
   `widgets::countdown_box(lead, text, id, on_stop)` (something about
   to be done by itself, with Stop: a small panel of one line, edged as
   a button is, 6 points of padding all round, `lead` (a mark) before
@@ -43404,6 +43424,50 @@ in it is a fixture, a demo or a painted stand-in):
   other between columns. `oa pin collapse|expand|unfold TREE NAME…|--all`
   (an agent's `--all`: its own pins), `oa pin look`, and `oa pin press`
   (a person's own `oa`; an agent is refused, as in the app).
+  A `section` block folds by its `id` in the same map
+  (`PinFold::ids`, of one pin; `PinInfo::is_section_folded`, else its
+  `collapsed`), checked as the whole pin's fold is: 64 a pin, ids as
+  `pin_view::is_id` has them, one the view doesn't have refused in
+  words with nothing kept, and those its view drops at a `PinSet` gone
+  with them. The level is `PINS_SECTION_FOLDS` (3; the whole pin's,
+  `PINS_FOLD`, 2): the app sends `ids` only to a host of it, and keeps a
+  section's fold in the window (`PinsPane::sections_here`) on an older
+  one, which would fold the whole pin; `oa pin collapse --section`
+  asks the level first and refuses in words. Pushes are one for every
+  reader (`broadcast`), so no app is sent a view shaped for it: an app
+  older than a block says it doesn't know it, and draws nothing of what
+  a section holds (the skill says so).
+  *The blocks of `pins/blocks.rs`*: `section`, `steps`, `callout`,
+  `time`, `facts`. A step's mark is the app's `StatusMark` with its
+  word to agents (doing the still ¾ arc and primary ink: nothing in the
+  app sees the work, and the turning ring would draw at rest; failed in
+  error ink and blocked in warning ink, said beside it), its bar the
+  `progress` block's (`PinsPane::bar_with_figure`, neutral slate, its
+  figure in primary ink). A `time` (and a step's `since`) is a view of
+  its own (`blocks::PinTime`, kept by pin and place in
+  `PinsPane::times`) that says its age through `olo_kit::ago`: one
+  timer, for when its words next change, set by its `body`, so only it
+  is drawn again as the clock moves; a view not in the window (another
+  tab in front, its pin or section folded) isn't asked its body, and
+  its last timer, once fired, sets no other. Its box is as wide as its
+  words can come to in their unit ("59 min ago", "23 h ago"), so a
+  minute's turn lays nothing out again (it laid the window out each
+  minute: 8.3 ms of a 15.9 ms flush on a dev build, 80 steps); where a
+  step's who and when stand under its words they take the column's
+  width, and who is cut short with "…" (whole in its tip and to
+  agents), never when. A fact's key is set right
+  in a column the longest key's width (a third of the pin at most),
+  each key over its value where a value would have under 120 points.
+  *The gallery* (`apps/armada/pin-gallery/BLOCK/CASE.json`: a typical
+  case, none, long words, too many; a pin each, `{"title", "view",
+  "data", "wide", "folds"}`, a string `"@ago 5m"` the time that long
+  ago): `ui_lint_every_pin_of_the_gallery_fits_in_one_two_and_three_columns`
+  lints every fixture in every look and scale, at the window's least
+  width, where two columns are narrowest, and at 760, 1060 and 1500, and
+  `tools/dev/armada-pin-gallery` sets each on a scratch daemon of the
+  tree's own and draws sheets of them (a block's cases down, three
+  widths across, light and dark, at 1×, 1.5× and 2×): a new block's
+  fixtures are its pictures for review, with no code.
 - **Files both ways** (`olo_armada_proto::files`; the daemon's
   `files.rs`; the app's `transfers.rs`; `oa file`). The bytes go on a
   stream of their own beside the RPC's: a connection to the daemon's

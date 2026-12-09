@@ -1,0 +1,13 @@
+{
+  "title": "A long label",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "time",
+        "label": "When the person who owns the old store last said it could go, in their own words",
+        "at": "@ago 2d"
+      }
+    ]
+  }
+}

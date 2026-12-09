@@ -2072,6 +2072,9 @@ Testo più grande
 Black
 Nero
 
+Blocked
+Bloccato
+
 Blue
 Blu
 
@@ -12861,6 +12864,9 @@ Non sincronizzare l'indice su disco
 Skip this step
 Salta questo passaggio
 
+Skipped
+Saltato
+
 Sleep
 Sospendi
 
@@ -13207,6 +13213,9 @@ Passaggio {} di {}
 
 Step {} of {} · {} of {} changed files copied
 Passaggio {} di {} · {} di {} file modificati copiati
+
+Steps
+Passi
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 I passaggi da 1 a {} sono completati. Riprova riprende dal passaggio {}.
@@ -14917,6 +14926,9 @@ Da fare
 
 To allow it, you can also {}.
 Per consentirlo, puoi anche {}.
+
+To do
+Da fare
 
 To the next display
 Allo schermo successivo
@@ -19111,6 +19123,12 @@ Devi accedere di nuovo a {}
 
 {} of {} connections
 {} di {} connessioni
+
+{} of {} done
+{} di {} fatti
+
+{} of {} done, {} skipped
+{} di {} fatti, {} saltati
 
 {} of {} files
 {} di {} file

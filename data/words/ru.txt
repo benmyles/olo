@@ -2098,6 +2098,9 @@ Bigger text
 Black
 Чёрный
 
+Blocked
+Заблокировано
+
 Blue
 Синий
 
@@ -12955,6 +12958,9 @@ Skip syncing the index to disk
 Skip this step
 Пропустить этот шаг
 
+Skipped
+Пропущено
+
 Sleep
 Сон
 
@@ -13305,6 +13311,9 @@ Step {} of {}
 
 Step {} of {} · {} of {} changed files copied
 Шаг {} из {} · скопировано изменённых файлов: {} из {}
+
+Steps
+Шаги
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 Шаги с 1 по {} выполнены. «Попробовать снова» продолжит с шага {}.
@@ -15045,6 +15054,9 @@ To Do
 
 To allow it, you can also {}.
 Также можно разрешить доступ так: {}.
+
+To do
+Сделать
 
 To the next display
 На следующий экран
@@ -19467,6 +19479,12 @@ other: {n} уже были там.
 
 {} of {} connections
 Подключений: {} из {}
+
+{} of {} done
+Готово {} из {}
+
+{} of {} done, {} skipped
+Готово {} из {}, пропущено {}
 
 {} of {} files
 {} из {} файлов

@@ -2072,6 +2072,9 @@ Grotere tekst
 Black
 Zwart
 
+Blocked
+Geblokkeerd
+
 Blue
 Blauw
 
@@ -12861,6 +12864,9 @@ Synchroniseren van de index naar schijf overslaan
 Skip this step
 Deze stap overslaan
 
+Skipped
+Overgeslagen
+
 Sleep
 Sluimeren
 
@@ -13207,6 +13213,9 @@ Stap {} van {}
 
 Step {} of {} · {} of {} changed files copied
 Stap {} van {} · {} van {} gewijzigde bestanden gekopieerd
+
+Steps
+Stappen
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 Stappen 1 t/m {} zijn voltooid. Opnieuw proberen gaat verder vanaf stap {}.
@@ -14917,6 +14926,9 @@ Te doen
 
 To allow it, you can also {}.
 U kunt ook {} om dit toe te staan.
+
+To do
+Te doen
 
 To the next display
 Naar het volgende scherm
@@ -19111,6 +19123,12 @@ Van elk frame is {} beschikbaar om te tekenen. Een frame begint {} na de vertica
 
 {} of {} connections
 {} van {} verbindingen
+
+{} of {} done
+{} van {} klaar
+
+{} of {} done, {} skipped
+{} van {} klaar, {} overgeslagen
 
 {} of {} files
 {} van {} bestanden

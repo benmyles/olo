@@ -1,0 +1,17 @@
+{
+  "title": "No facts",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "facts",
+        "rows": []
+      },
+      {
+        "type": "facts",
+        "rows": [],
+        "empty": "Nothing deployed yet."
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "title": "Progress",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "progress",
+        "label": "Billing endpoints",
+        "value": 14,
+        "max": 22
+      },
+      {
+        "type": "progress",
+        "label": "Coverage",
+        "value": 71
+      }
+    ]
+  }
+}

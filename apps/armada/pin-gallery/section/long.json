@@ -1,0 +1,44 @@
+{
+  "title": "Deep sections",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "section",
+        "id": "outer",
+        "title": "A section whose title goes on much longer than any pin is wide, so it is cut and said whole in its tip",
+        "count": "12 of 340 checked",
+        "children": [
+          {
+            "type": "section",
+            "id": "middle",
+            "title": "Inside it",
+            "count": "4",
+            "children": [
+              {
+                "type": "section",
+                "id": "inner",
+                "title": "Inside that",
+                "children": [
+                  {
+                    "type": "facts",
+                    "rows": [
+                      {
+                        "key": "Host",
+                        "value": "build-2"
+                      },
+                      {
+                        "key": "Started",
+                        "value": "09:12"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

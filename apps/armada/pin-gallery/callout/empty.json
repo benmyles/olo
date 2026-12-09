@@ -1,0 +1,17 @@
+{
+  "title": "Callouts with little",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "callout",
+        "text": "Only words: a note."
+      },
+      {
+        "type": "callout",
+        "level": "warning",
+        "title": "Only a title"
+      }
+    ]
+  }
+}

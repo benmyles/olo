@@ -1,0 +1,689 @@
+//! A pin's blocks of sections, steps, callouts, times and facts (ARMADA-HOST-3, the pins'
+//! new blocks): what a standup, a release's checklist or a deploy's state is made of, each
+//! drawn with the kit's own controls and read by agents as any window is.
+//!
+//! - `section`: a heading that folds what is under it (`children`), its `title` in bold
+//!   with the kit's latch, a `count` at its right in primary ink. Folded by its `id` (the
+//!   host keeps it where it can: `PinInfo::folds`, `PINS_SECTION_FOLDS`); `collapsed` is
+//!   how it starts where nobody chose. A section with no id has no latch: always open.
+//! - `steps`: items each `{text, state, who, since, detail}`, `state` one of todo, doing,
+//!   done, blocked, skipped and failed, each with the app's status mark and, to agents,
+//!   its word; over them a bar of how many are done (skipped ones count, and are said).
+//! - `callout`: the kit's banner among the blocks (`Banner::inline`), its `level` a note,
+//!   a warning, a failure or done; its text wrapped whole.
+//! - `time`: when something was (`at`: ms or seconds since 1970, or ISO 8601), said as
+//!   people say it ("3 min ago", "yesterday at 14:02"), the exact time in its tip and to
+//!   agents. Said again only as its words change, by itself ([`PinTime`]).
+//! - `facts`: keys and values (`rows`: a list of `{key, value}`, or an object), the keys
+//!   right-set in a column of their own, a key over its value where the pin is narrow.
+
+use std::time::Duration;
+
+use olo_armada_proto::pin_view::{MOST_FACTS, MOST_ITEM, MOST_LABEL, MOST_LIST_ITEMS, MOST_TEXT, facts_of, is_id, items_of, prop, prop_text, said, shown};
+use olo_kit::widgets::{Banner, PaneSwitch, Tone};
+
+use super::*;
+
+/// A step's state, as its agent says it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Todo,
+    Doing,
+    Done,
+    Blocked,
+    Skipped,
+    Failed,
+}
+
+impl Step {
+    fn of(state: &str) -> Step {
+        match state.trim().to_ascii_lowercase().as_str() {
+            "doing" | "running" | "in_progress" | "in-progress" => Step::Doing,
+            "done" | "passed" | "ok" => Step::Done,
+            "blocked" | "waiting" => Step::Blocked,
+            "skipped" => Step::Skipped,
+            "failed" | "error" => Step::Failed,
+            _ => Step::Todo,
+        }
+    }
+
+    /// Its word, as agents read it (and people, where it is said beside its step).
+    fn word(self) -> &'static str {
+        match self {
+            Step::Todo => "To do",
+            Step::Doing => "Doing",
+            Step::Done => "Done",
+            Step::Blocked => "Blocked",
+            Step::Skipped => "Skipped",
+            Step::Failed => "Failed",
+        }
+    }
+
+    /// Its mark: work its agent says it is doing is the still three quarters, never the
+    /// turning ring (nothing here sees it happen, and the ring would draw at rest), and
+    /// never green.
+    fn mark(self) -> StatusMark {
+        match self {
+            Step::Done => StatusMark::Healthy,
+            Step::Doing => StatusMark::Doing,
+            Step::Blocked => StatusMark::Warning,
+            Step::Failed => StatusMark::Error,
+            Step::Todo | Step::Skipped => StatusMark::Off,
+        }
+    }
+
+    /// Whether its word is said beside it, to people: what asks for a look (failed,
+    /// blocked) or isn't what its mark says alone (skipped, an "off" mark as a to-do's).
+    fn said(self) -> bool {
+        matches!(self, Step::Blocked | Step::Skipped | Step::Failed)
+    }
+}
+
+/// A step's mark, `across` points, level with its first line, and its word to agents.
+fn step_mark(step: Step, bg: Rgba) -> Element {
+    let word: SharedString = olo_kit::words::tr(step.word()).into();
+    canvas(move |g, b| {
+        crate::paint_status_mark(g, b.center(), 8.0, step.mark(), bg);
+        g.agent(olo_kit::agent::Node { role: "Status", name: Some(word.clone()), bounds: b, enabled: true, ..Default::default() });
+    })
+    .paint_key(style::key(("pin-step-mark", step.mark(), bg)))
+    .w(px(8.0))
+    .h(px(8.0))
+    .flex_shrink_0()
+    .into_element()
+}
+
+/// When `value` was, in ms since 1970: a number (of ms; one too small to be, of seconds),
+/// or words in ISO 8601 ("2026-12-09T14:02:00Z").
+fn time_of(value: &Value) -> Option<i64> {
+    let number = |n: f64| if n.abs() < 1e11 { (n * 1000.0) as i64 } else { n as i64 };
+    match value {
+        Value::Number(n) => n.as_f64().map(number),
+        Value::String(text) => {
+            let text = text.trim();
+            if let Ok(n) = text.parse::<f64>() {
+                return Some(number(n));
+            }
+            chrono::DateTime::parse_from_rfc3339(text)
+                .map(|t| t.timestamp_millis())
+                .or_else(|_| chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S").map(|t| t.and_utc().timestamp_millis()))
+                .ok()
+        }
+        _ => None,
+    }
+}
+
+/// An age in a pin's words: "just now" under a minute, then minutes and hours, then the
+/// day and time it was ("yesterday at 14:02"). (No seconds: a time said by the second
+/// would be said again each second for a minute.)
+fn age_words(at_ms: i64, age: Duration, h24: bool) -> String {
+    let s = age.as_secs();
+    match s {
+        0..60 => olo_kit::words::tr("just now").into(),
+        60..3600 => olo_kit::tr!("{} min ago", s / 60),
+        3600..86_400 => olo_kit::tr!("{} h ago", s / 3600),
+        _ => olo_kit::when::day_at(at_ms.div_euclid(1000), at_ms.div_euclid(1000) + s as i64, h24),
+    }
+}
+
+/// The widest words an age said as `age_words` says it can come to before its unit changes
+/// ("59 min ago" for any of minutes, "23 h ago" of hours; a day's, as they are): a time's
+/// box is that wide, so a minute's turn draws its words again and lays nothing out again.
+/// (Its box as wide as its words, each turn laid the window out again: 8.3 ms of 15.9 at 1×
+/// on a dev build, every minute, for 80 steps.)
+fn widest_words(at_ms: i64, age: Duration, h24: bool) -> String {
+    match age.as_secs() {
+        60..3600 => age_words(at_ms, Duration::from_secs(59 * 60), h24),
+        3600..86_400 => age_words(at_ms, Duration::from_secs(23 * 3600), h24),
+        _ => age_words(at_ms, age, h24),
+    }
+}
+
+/// A time a pin shows, in words that follow the clock: a view of its own, so that as its
+/// words change (`olo_kit::ago`, one timer for when they next do, none where they won't)
+/// they alone are said again, not the tab. Its exact time in its tip and to agents.
+pub(crate) struct PinTime {
+    at_ms: i64,
+    /// Who it is said of ("b-api", set before it: "b-api · 5 min ago"), and whether it is
+    /// small and dim (a step's).
+    who: String,
+    small: bool,
+    tip: String,
+}
+
+impl View for PinTime {
+    type Message = ();
+
+    fn body(&mut self, _cx: &mut Cx<Self>) -> Element {
+        let h24 = olo_kit::when::twenty_four_hour();
+        let at = self.at_ms;
+        let words = olo_kit::ago::ago_ms(at.max(0) as u64, move |age| age_words(at, age, h24));
+        let now = olo_kit::when::now();
+        let exact = olo_kit::when::day_at(at.div_euclid(1000), now, h24);
+        let size = if self.small { style::SMALL_SIZE } else { style::PLAIN_SIZE };
+        let font = style::ui_font(FontWeight::NORMAL);
+        let measure = |t: &str| f32::from(style::text_width(SharedString::from(t.to_owned()), size, font.clone())).ceil();
+        // (Its words' room the widest they come to in their unit: a minute's turn draws them
+        // again and lays nothing out again.)
+        let words_w = measure(&words).max(measure(&widest_words(at, Duration::from_millis((now * 1000 - at).max(0) as u64), h24))) + 1.0;
+        let (who, sep) = (self.who.clone(), " · ");
+        let who_w = if who.is_empty() { 0.0 } else { measure(&format!("{who}{sep}")) };
+        let whole: SharedString = if who.is_empty() { words.clone().into() } else { format!("{who}{sep}{words}").into() };
+        let small = self.small;
+        let value: SharedString = exact.clone().into();
+        let (shown, sep_w) = (whole.clone(), if who.is_empty() { 0.0 } else { measure(sep) });
+        let el = canvas(move |g, b| {
+            let p = theme::palette();
+            let ink = if small { style::secondary_text(&p) } else { style::c(p.panel_text) };
+            // (Narrower than who and when, as under a step's words in a narrow column: who is
+            // cut short, never when; whole in the tip and to agents.)
+            let text = if who.is_empty() || b.size.width >= px(who_w + words_w - 0.5) {
+                shown.clone()
+            } else {
+                let room = (b.size.width - px(words_w + sep_w)).max(px(0.0));
+                format!("{}{sep}{words}", style::fit(g, who.clone().into(), size, &font, room)).into()
+            };
+            // (On the line of plain words beside it, as a list's detail is.)
+            style::label_on_baseline(g, b.left(), style::baseline_at(g, b.center().y, style::PLAIN_SIZE), style::Align::Left, text, size, font.clone(), ink);
+            g.agent(olo_kit::agent::Node { role: "Label", name: Some(shown.clone()), value: Some(value.clone()), bounds: b, enabled: true, ..Default::default() });
+        })
+        .paint_key(style::key(("pin-time", &whole, &exact, small)))
+        .w(px(who_w + words_w))
+        .min_w(px(words_w))
+        .flex_shrink()
+        .h(px(m::LABEL_ROW))
+        .into_element();
+        let tip = if self.who.is_empty() { exact } else { format!("{} · {exact}", self.who) };
+        olo_kit::tip::on(el, self.tip.clone(), tip)
+    }
+}
+
+impl PinsPane {
+    /// The words of a time (`at_ms`) at `place` among pin `pin`'s blocks, said of `who`:
+    /// its own view, made the first time it is drawn and told when what it says changes.
+    fn time_words<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &str, place: (usize, usize), at_ms: i64, who: String, small: bool) -> Element {
+        let key = (pin.to_owned(), place.0, place.1);
+        match self.times.get(&key) {
+            Some(time) => time.update(cx, move |t, cx| {
+                if (t.at_ms, &t.who, t.small) != (at_ms, &who, small) {
+                    (t.at_ms, t.who, t.small) = (at_ms, who, small);
+                    cx.invalidate();
+                }
+            }),
+            None => {
+                let tip = format!("pin {pin} time {} {}", place.0, place.1);
+                let time = cx.new_view(move |_| PinTime { at_ms, who, small, tip });
+                self.times.insert(key.clone(), time);
+            }
+        }
+        self.times[&key].element()
+    }
+
+    /// A `section` block: its heading (the latch, its title, its count) and, open, its
+    /// children under it, flush with its title.
+    pub(super) fn pin_section<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, block: &Value, width: f32, count: &mut usize, depth: usize) -> Element {
+        let at = *count;
+        let data = self.binding(pin);
+        let id = block.get("id").and_then(Value::as_str).filter(|id| is_id(id)).map(str::to_owned);
+        let mut title = clean(&prop_text(block, data, "title"), MOST_LABEL);
+        if title.trim().is_empty() {
+            title = id.clone().unwrap_or_default();
+        }
+        let tally = clean(&prop_text(block, data, "count"), MOST_LABEL);
+        // (Folded as the host keeps it; where it can't, as this window left it.)
+        let folded = match &id {
+            Some(id) if !self.sections_kept => self.sections_here.get(&(pin.name.clone(), id.clone())).copied().unwrap_or_else(|| pin.is_section_folded(block)),
+            Some(_) => pin.is_section_folded(block),
+            None => false,
+        };
+        let tally_w = if tally.is_empty() { 0.0 } else { f32::from(style::text_width(SharedString::from(tally.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 1.0 };
+        let most = (width - if tally_w > 0.0 { tally_w + m::SPACING } else { 0.0 }).max(40.0);
+        let indent = LATCH_ROOM;
+        let title_w = f32::from(style::text_width(SharedString::from(title.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + indent;
+        if title_w > most {
+            self.decide(format!("{}: its title cut (whole in its tip)", olo_armada_proto::pin_view::named(block, data, at)));
+        }
+        let heading = match &id {
+            Some(id) => {
+                let (name, id) = (pin.name.clone(), id.clone());
+                PaneSwitch::new(title.clone(), !folded)
+                    .id(format!("pin {} section {id}", pin.name))
+                    .bold(true)
+                    .max_width(most)
+                    .on_toggle(cx.msg_with(move |open: &bool| H::pin_msg(PinsMsg::FoldSection(name.clone(), id.clone(), !*open))))
+                    .into_element()
+            }
+            None => StringView::new(title).bold(true).cut(true).height(m::MARK_ROW).into_element(),
+        };
+        let mut row = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().child(div().flex_1().min_w_0().child(heading));
+        if tally_w > 0.0 {
+            row = row.child(div().flex_shrink_0().child(StringView::new(tally).height(m::MARK_ROW)));
+        }
+        let col = div().flex().flex_col().gap(px(m::STACK)).w_full().child(row);
+        if folded {
+            return col.into_element();
+        }
+        // (Its children flush with its title's words, past the latch; with no latch, with
+        // the heading.)
+        let inset = if id.is_some() { indent } else { 0.0 };
+        let inner = width - inset;
+        let mut under = div().flex().flex_col().gap(px(m::STACK)).w_full().pl(px(inset));
+        let children = block.get("children").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+        // (Open with nothing in it, its heading alone: no empty column, whose gap stood a
+        // hole between it and the next.)
+        if children.is_empty() {
+            return col.into_element();
+        }
+        for child in children {
+            under = under.child(self.pin_block(cx, pin, child, inner, count, depth + 1));
+        }
+        col.child(under).into_element()
+    }
+
+    /// A `steps` block: the bar of how many are done, then each step, its mark, its words,
+    /// who and since when, and what it says of itself under them.
+    pub(super) fn pin_steps<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, block: &Value, width: f32, at: usize) -> Element {
+        let data = self.binding(pin);
+        let p = theme::palette();
+        let items = items_of(block, data, "items");
+        // (A step's words may wrap: steps a line's gap apart, never closer.)
+        let mut col = div().flex().flex_col().gap(px(m::TIGHT)).w_full();
+        if items.is_empty() {
+            let empty = clean(&prop_text(block, data, "empty"), MOST_LABEL);
+            return col.child(StringView::new(if empty.is_empty() { olo_kit::words::tr("Nothing yet.").to_owned() } else { empty }).small(true).dim(true).height(m::LABEL_ROW)).into_element();
+        }
+        let field = |item: &Value, key: &str| match item {
+            Value::Object(map) => map.get(key).map(said).unwrap_or_default(),
+            other if key == "text" => said(other),
+            _ => String::new(),
+        };
+        let steps: Vec<Step> = items.iter().map(|item| Step::of(&field(item, "state"))).collect();
+        let (done, skipped) = (steps.iter().filter(|s| matches!(s, Step::Done | Step::Skipped)).count(), steps.iter().filter(|s| **s == Step::Skipped).count());
+        let name = olo_armada_proto::pin_view::named(block, data, at);
+        if !matches!(block.get("bar"), Some(Value::Bool(false))) {
+            let figure = if skipped > 0 { olo_kit::tr!("{} of {} done, {} skipped", done, items.len(), skipped) } else { olo_kit::tr!("{} of {} done", done, items.len()) };
+            let label = clean(&prop_text(block, data, "label"), MOST_LABEL);
+            col = col.child(self.bar_with_figure(label, figure, done as f32 / items.len() as f32, width, &name));
+        }
+        let third = width / 3.0;
+        let h24 = olo_kit::when::twenty_four_hour();
+        let mut under = 0;
+        for (place, (item, step)) in items.iter().zip(&steps).take(MOST_LIST_ITEMS).enumerate() {
+            let text = clean(&field(item, "text"), MOST_ITEM);
+            let detail = clean(&field(item, "detail"), MOST_ITEM);
+            let who = clean(&field(item, "who"), MOST_LABEL);
+            let since = match item {
+                Value::Object(map) => map.get("since").and_then(time_of),
+                _ => None,
+            };
+            // (What is said at its right: its word where it asks for a look, then who and
+            // since when. Beside its words while it is a third of the line at most; else
+            // under them, small and flush with them.)
+            let word = step.said().then(|| olo_kit::words::tr(step.word()).to_owned());
+            let prefix = if who.is_empty() || since.is_none() { who.clone() } else { format!("{who} · ") };
+            // (At the width its time is set at: the widest its words come to in their unit.)
+            let ago = since.map(|ms| widest_words(ms, Duration::from_millis((olo_kit::when::now() * 1000 - ms).max(0) as u64), h24)).unwrap_or_default();
+            let meta_words = format!("{}{prefix}{ago}", word.as_deref().map(|w| format!("{w} · ")).unwrap_or_default());
+            let meta_w = f32::from(style::text_width(SharedString::from(meta_words), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)));
+            let beside = meta_w <= third;
+            // (Under the words, in their column's width: who is cut short there, not the line.)
+            let mut meta = div().flex().flex_row().items_center().gap(px(4.0));
+            meta = if beside { meta.flex_shrink_0() } else { meta.w_full().min_w_0() };
+            let has_meta = word.is_some() || !who.is_empty() || since.is_some();
+            if let Some(word) = word {
+                let ink = match step {
+                    Step::Failed => style::c(olo_theme::readable(p.failure, p.panel_background, 4.5)),
+                    Step::Blocked => warning_ink_on(p.panel_background, &p),
+                    _ => style::secondary_text(&p),
+                };
+                let tail = if who.is_empty() && since.is_none() { word } else { format!("{word} ·") };
+                meta = meta.child(StringView::new(tail).small(true).beside(style::PLAIN_SIZE).color(ink).height(m::LABEL_ROW));
+            }
+            match since {
+                Some(ms) => meta = meta.child(self.time_words(cx, &pin.name, (at, place + 1), ms, who, true)),
+                None if !who.is_empty() => meta = meta.child(StringView::new(who).small(true).beside(style::PLAIN_SIZE).dim(true).cut(!beside).height(m::LABEL_ROW)),
+                None => {}
+            }
+            let mut words = div().flex_1().min_w_0().flex().flex_col().child(StringView::new(text).wrap(true).dim(*step == Step::Skipped));
+            if !detail.is_empty() {
+                words = words.child(StringView::new(detail).small(true).dim(true).wrap(true));
+            }
+            let mut meta = has_meta.then_some(meta);
+            if !beside && let Some(meta) = meta.take() {
+                under += 1;
+                // (A line's gap under the words over it, as at the right it is beside them:
+                // set at its row's height, it stood 4.5 points under a detail at 1.5×.)
+                words = words.child(div().pt(px(2.0)).child(meta));
+            }
+            let mut line = div()
+                .flex()
+                .flex_row()
+                .items_start()
+                .gap(px(m::TIGHT))
+                .w_full()
+                // (Level with the first line's words, as a list's mark is.)
+                .child(div().flex_shrink_0().pt(px(5.0)).child(step_mark(*step, p.panel_background)))
+                .child(words);
+            if let Some(meta) = meta {
+                line = line.child(meta);
+            }
+            col = col.child(line);
+        }
+        if under > 0 {
+            self.decide(format!("{name}: who and when of {under} step{} under {}, not beside (longer than a third of the line, {third:.0} points)", if under == 1 { "" } else { "s" }, if under == 1 { "its words" } else { "their words" }));
+        }
+        if items.len() > MOST_LIST_ITEMS {
+            col = col.child(StringView::new(olo_kit::words::count((items.len() - MOST_LIST_ITEMS) as u64, "and 1 more", "and {n} more")).small(true).dim(true).height(m::LABEL_ROW));
+        }
+        col.into_element()
+    }
+
+    /// A `callout` block: the kit's banner among the blocks, of its level's tone.
+    pub(super) fn pin_callout(&mut self, pin: &PinInfo, block: &Value) -> Element {
+        let data = self.binding(pin);
+        let tone = match prop_text(block, data, "level").trim() {
+            "warning" => Tone::Warning,
+            "failure" | "error" | "failed" => Tone::Failure,
+            "done" | "success" => Tone::Success,
+            _ => Tone::Note,
+        };
+        let title = clean(&prop_text(block, data, "title"), MOST_LABEL);
+        let text = shown(&prop_text(block, data, "text"), MOST_TEXT, true).0;
+        Banner::inline(tone, title, text).into_element()
+    }
+
+    /// A `time` block: its label over when it was, in words that follow the clock.
+    pub(super) fn pin_time<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, block: &Value, width: f32, at: usize) -> Element {
+        let data = self.binding(pin);
+        let label = clean(&prop_text(block, data, "label"), MOST_LABEL);
+        let mut col = div().flex().flex_col().gap(px(LABEL_OVER)).w_full();
+        if !label.is_empty() {
+            let (label, said) = label_lines(label, width);
+            if let Some(said) = said {
+                self.decide(format!("{}: {said}", olo_armada_proto::pin_view::named(block, data, at)));
+            }
+            col = col.child(label);
+        }
+        let value = prop(block, data, "at");
+        let Some(ms) = time_of(&value) else {
+            let given = shown(&said(&value), 40, false).0;
+            self.decide(format!("{}: its time “{given}” isn’t one (ms since 1970, or ISO 8601)", olo_armada_proto::pin_view::named(block, data, at)));
+            return col.child(StringView::new(if given.is_empty() { "—".to_owned() } else { given }).dim(true).cut(true).height(m::LABEL_ROW)).into_element();
+        };
+        col.child(self.time_words(cx, &pin.name, (at, 0), ms, String::new(), false)).into_element()
+    }
+
+    /// A `facts` block: each key right-set in a column of the longest's width (a third of
+    /// the line at most), its value beside it; where the line is too narrow for both, each
+    /// key over its value. Each pair a row to agents.
+    pub(super) fn pin_facts(&mut self, pin: &PinInfo, block: &Value, width: f32, at: usize) -> Element {
+        let data = self.binding(pin);
+        let rows = facts_of(block, data);
+        // (A value may wrap: rows a line's gap apart, never closer.)
+        let mut col = div().flex().flex_col().gap(px(m::TIGHT)).w_full();
+        if rows.is_empty() {
+            let empty = clean(&prop_text(block, data, "empty"), MOST_LABEL);
+            return col.child(StringView::new(if empty.is_empty() { olo_kit::words::tr("Nothing yet.").to_owned() } else { empty }).small(true).dim(true).height(m::LABEL_ROW)).into_element();
+        }
+        let shown_rows: Vec<(String, String)> = rows.iter().take(MOST_FACTS).map(|(k, v)| (clean(k, MOST_LABEL), clean(v, MOST_ITEM))).collect();
+        let widest = shown_rows.iter().map(|(k, _)| f32::from(style::text_width(SharedString::from(k.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 1.0).fold(0.0, f32::max);
+        let key_w = widest.min((width / 3.0).floor());
+        let stacked = width - key_w - m::SPACING < FACT_VALUE_LEAST;
+        let name = olo_armada_proto::pin_view::named(block, data, at);
+        if stacked {
+            self.decide(format!("{name}: each key over its value (beside it, a value would have less than {FACT_VALUE_LEAST:.0} points)"));
+        } else if widest > key_w {
+            self.decide(format!("{name}: keys wider than a third of the line ({key_w:.0} points) cut (whole in their tips)"));
+        }
+        for (key, value) in shown_rows {
+            let pair: SharedString = format!("{key}: {value}").into();
+            let row_node = canvas(move |g, b| g.agent(olo_kit::agent::Node { role: "Row", name: Some(pair.clone()), bounds: b, enabled: true, ..Default::default() })).absolute().inset_0();
+            let row = if stacked {
+                div().relative().flex().flex_col().w_full().child(row_node).child(StringView::new(key).small(true).dim(true).cut(true).height(m::LABEL_ROW)).child(StringView::new(value).wrap(true))
+            } else {
+                div()
+                    .relative()
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .gap(px(m::SPACING))
+                    .w_full()
+                    .child(row_node)
+                    .child(div().w(px(key_w)).flex_shrink_0().child(StringView::new(key).dim(true).cut(true).right(true).height(style::line_row(style::PLAIN_SIZE))))
+                    .child(div().flex_1().min_w_0().child(StringView::new(value).wrap(true)))
+            };
+            col = col.child(row);
+        }
+        if rows.len() > MOST_FACTS {
+            col = col.child(StringView::new(olo_kit::words::count((rows.len() - MOST_FACTS) as u64, "and 1 more", "and {n} more")).small(true).dim(true).height(m::LABEL_ROW));
+        }
+        col.into_element()
+    }
+}
+
+/// The room a section's latch takes before its title: the kit's latch and its gap.
+const LATCH_ROOM: f32 = 12.0 + m::MARK_GAP;
+/// The least a fact's value has beside its key: less, and each key goes over its value.
+const FACT_VALUE_LEAST: f32 = 120.0;
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use olo_kit_base::commands::UiNode;
+
+    use super::super::tests::{ask, conn_to, host_dir, inside, named, on_pins, pin, pins_host, until_nodes};
+    use super::*;
+
+    const WAIT: Duration = Duration::from_secs(10);
+
+    /// A fixture's "@ago 5m" (s, m, h or d) made the time that long before now, in ms; and
+    /// every other value as it is: what `tools/dev/armada-pin-gallery` does to them too.
+    fn made_now(value: Value, now_ms: i64) -> Value {
+        match value {
+            Value::String(text) => match text.strip_prefix("@ago ").and_then(|t| Some((t[..t.len() - 1].parse::<i64>().ok()?, t.chars().last()?))) {
+                Some((n, unit)) => Value::from(now_ms - n * match unit { 's' => 1, 'm' => 60, 'h' => 3600, _ => 86_400 } * 1000),
+                None => Value::String(text),
+            },
+            Value::Array(items) => Value::Array(items.into_iter().map(|v| made_now(v, now_ms)).collect()),
+            Value::Object(map) => Value::Object(map.into_iter().map(|(k, v)| (k, made_now(v, now_ms))).collect()),
+            other => other,
+        }
+    }
+
+    /// The gallery's fixtures (`apps/armada/pin-gallery/BLOCK/CASE.json`), each a pin named
+    /// `BLOCK-CASE`, by block; their pictures said as a host says them (none fetched).
+    fn gallery() -> Vec<(String, Vec<PinInfo>)> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("pin-gallery");
+        let now_ms = olo_kit::when::now() * 1000;
+        let mut blocks: Vec<_> = std::fs::read_dir(&root).expect("the gallery's fixtures").flatten().filter(|e| e.path().is_dir()).map(|e| e.path()).collect();
+        blocks.sort();
+        let mut stamp = 0;
+        blocks
+            .into_iter()
+            .map(|dir| {
+                let block = dir.file_name().unwrap().to_string_lossy().into_owned();
+                let mut cases: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+                cases.sort();
+                let pins = cases
+                    .into_iter()
+                    .map(|case| {
+                        let fixture: Value = serde_json::from_slice(&std::fs::read(&case).unwrap()).unwrap_or_else(|e| panic!("{}: {e}", case.display()));
+                        let fixture = made_now(fixture, now_ms);
+                        let name = format!("{block}-{}", case.file_stem().unwrap().to_string_lossy());
+                        stamp += 1;
+                        let title = fixture["title"].as_str().unwrap_or(&name).to_owned();
+                        let mut pinned = pin(&name, &title, fixture["wide"].as_bool().unwrap_or(false), fixture["view"].clone(), fixture.get("data").cloned().unwrap_or(Value::Null), stamp);
+                        if let Some(folds) = fixture.get("folds").and_then(Value::as_object) {
+                            pinned.folds = folds.iter().filter_map(|(id, f)| Some((id.clone(), f.as_bool()?))).collect();
+                        }
+                        pinned.pictures = [("wide", 1600, 1000), ("wide2", 1600, 1000), ("tall", 640, 2400)]
+                            .iter()
+                            .map(|(key, w, h)| olo_armada_proto::PinPicture {
+                                key: (*key).into(),
+                                item_id: format!("i-{key}"),
+                                name: format!("{key}.png"),
+                                size: 120_000,
+                                sha256: format!("{key:0>64}"),
+                                width: *w,
+                                height: *h,
+                            })
+                            .collect();
+                        pinned
+                    })
+                    .collect();
+                (block, pins)
+            })
+            .collect()
+    }
+
+    /// Every fixture of the gallery is clean in every look and scale in one, two and three
+    /// columns: the new blocks' each in a window of their own (a typical case, none, long
+    /// words, too many), the blocks there were together. A fixture added is tested with no
+    /// code. (Faults: a block run out of its pin, words crushed or drawn over each other, a
+    /// cut not said, in a shape or at a width nobody tried by hand.)
+    #[test]
+    fn ui_lint_every_pin_of_the_gallery_fits_in_one_two_and_three_columns() {
+        let mut lint = olo_kit::lint::Lint::new();
+        let mut groups: Vec<(String, Vec<PinInfo>)> = Vec::new();
+        let mut before = Vec::new();
+        for (block, pins) in gallery() {
+            match block.as_str() {
+                "section" | "steps" | "callout" | "time" | "facts" => groups.push((block, pins)),
+                _ => before.extend(pins),
+            }
+        }
+        assert_eq!(groups.len(), 5, "each new block has its fixtures");
+        groups.push(("the blocks there were".into(), before));
+        // (And where a column is narrowest: the window at its least, and two columns at
+        // their least, which `oa pin look` draws first. At 760 a column was 47 points wider,
+        // and a step's long who ran past its line only below that.)
+        let two = narrowest_two_columns();
+        for (what, pins) in groups {
+            for width in [crate::MIN_WIDTH, two, 760.0, 1060.0, 1500.0] {
+                let options = WindowOptions::new("Olo Agent Armada", width, 760.0);
+                let shown = pins.clone();
+                let found: Vec<_> = lint
+                    .window(&options, move |cx| on_pins(shown.clone(), None, cx))
+                    .into_iter()
+                    .filter(|f| f.kind != "fit" || !(f.text.contains("above its bottom") || f.text.contains("empty at the bottom")))
+                    .collect();
+                olo_kit::lint::assert_clean(&format!("the gallery's {what}, {width} wide"), &found);
+            }
+        }
+    }
+
+    /// The window's width where its pins stand two to a row at their narrowest (each column
+    /// `NARROWEST_COLUMN` or a point more): read from the tab's own sums, narrowing it as a
+    /// person would, 16 points at a time and then one.
+    fn narrowest_two_columns() -> f32 {
+        let inner = |width: f32| {
+            // (A pin: with none, the tab says so and lays out no columns.)
+            let one = pin("one", "One", false, serde_json::json!({ "type": "text", "text": "One" }), Value::Null, 1);
+            let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", width, 760.0), move |cx| on_pins(vec![one.clone()], None, cx));
+            until_nodes(&window, "the pins tab", |nodes| !named(nodes, "Group", "One").is_empty());
+            let widths = ask(&window, |app, _| app.pins_pane.widths);
+            window.close();
+            widths.expect("the pins tab's widths").1
+        };
+        let mut width = 1000.0;
+        while inner(width) >= 600.0 {
+            width -= 16.0;
+        }
+        while inner(width) < 600.0 {
+            width += 1.0;
+        }
+        width
+    }
+
+    /// What an agent reads of the new blocks, as `olo ui` gives it: a step's state by its
+    /// word (never a colour), the bar's count, a section's title and whether it is open, a
+    /// callout's words, a time's exact moment and each fact as a pair. (Faults: an agent
+    /// that can't tell a failed step from a done one, or reads half a fact.)
+    #[test]
+    fn an_agent_reads_each_new_block_in_words() {
+        let _lint = olo_kit::lint::Lint::new();
+        let pins: Vec<PinInfo> = gallery().into_iter().filter(|(b, _)| ["section", "steps", "callout", "time", "facts"].contains(&b.as_str())).flat_map(|(_, p)| p).filter(|p| p.name.ends_with("-typical")).collect();
+        assert_eq!(pins.len(), 5);
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1500.0, 2400.0), move |cx| on_pins(pins.clone(), None, cx));
+        let nodes = until_nodes(&window, "the pins drawn", |nodes| !named(nodes, "Group", "Deploy").is_empty());
+        let status = |word: &str| nodes.iter().filter(|n| n.role == "Status" && n.name.as_deref() == Some(word)).count();
+        // (Release 0.9's seven steps, and Standup's two under its open section.)
+        assert_eq!((status("Done"), status("Doing"), status("Blocked"), status("To do"), status("Skipped"), status("Failed")), (2, 2, 2, 1, 1, 1));
+        let bar = nodes.iter().find(|n| n.role == "ProgressBar" && n.name.as_deref() == Some("Release checklist")).expect("the steps' bar");
+        assert_eq!(bar.value.as_deref(), Some("3 of 7 done, 1 skipped"));
+        let latch = |title: &str| named(&nodes, "DisclosureTriangle", title).first().map(|n| n.checked).unwrap_or_else(|| panic!("the section {title}"));
+        // (Its fold kept as the person left it over how it starts; nested sections too.)
+        assert_eq!((latch("Done since yesterday"), latch("Doing"), latch("Notes"), latch("Later")), (Some(true), Some(true), Some(false), Some(false)));
+        assert!(nodes.iter().any(|n| n.name.as_deref() == Some("Checkout page behind a flag")), "an open section's children");
+        assert!(!nodes.iter().any(|n| n.name.as_deref() == Some("Refund findings")), "a folded section's children aren't drawn");
+        assert!(nodes.iter().any(|n| n.role == "Row" && n.name.as_deref() == Some("Rollback: One command: oa job run rollback")), "a fact as its pair");
+        assert!(named(&nodes, "Status", "Build failed").iter().any(|n| n.value.as_deref().is_some_and(|w| w.contains("ran out of disk"))), "a callout's title and words");
+        let backup = nodes.iter().find(|n| n.role == "Label" && n.name.as_deref() == Some("5 h ago")).expect("a time in words");
+        assert!(backup.value.as_deref().is_some_and(|v| v.chars().any(|c| c.is_ascii_digit()) && v.contains(':')), "its exact time to agents: {:?}", backup.value);
+        let deploy = named(&nodes, "Group", "Deploy")[0];
+        assert!(nodes.iter().filter(|n| n.role == "Row" && inside(n, deploy)).count() == 8, "each fact a row");
+        window.close();
+    }
+
+    /// A section a person folds goes to a host that keeps a section's fold, by its id and
+    /// nothing else; on an older host (which would fold the whole pin) it is kept in the
+    /// window, and nothing is sent. (Faults: the whole Standup pin folded on an older host,
+    /// and every app's fold of a section lost.)
+    #[test]
+    fn a_sections_fold_goes_to_a_host_that_keeps_it_and_stays_in_the_window_where_it_cant() {
+        let _lint = olo_kit::lint::Lint::new();
+        let standup = gallery().into_iter().find(|(b, _)| b == "section").unwrap().1.into_iter().find(|p| p.name == "section-typical").unwrap();
+        for level in [olo_armada_proto::PINS_SECTION_FOLDS, olo_armada_proto::PINS_FOLD] {
+            let dir = host_dir("pin-section-fold");
+            let sock = dir.join("d.sock");
+            let (asked, _) = pins_host(&sock, Vec::new(), 0);
+            let conn = conn_to(&sock);
+            let shown = vec![standup.clone()];
+            let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 760.0), move |cx| {
+                let mut app = on_pins(shown.clone(), Some(conn.clone()), cx);
+                let mut status = crate::projects::test_host::status(true);
+                status.pins = level;
+                app.status = Some(status);
+                app
+            });
+            let doing = |nodes: &[UiNode]| named(nodes, "DisclosureTriangle", "Doing").first().map(|n| (*n).clone());
+            let nodes = until_nodes(&window, "Standup drawn", |nodes| doing(nodes).is_some_and(|n| n.checked == Some(true)));
+            let latch = doing(&nodes).unwrap();
+            let at = point(px(latch.x + latch.width / 2.0), px(latch.y + latch.height / 2.0));
+            ask(&window, move |_, cx| cx.headless_click(at));
+            let nodes = until_nodes(&window, "Doing folded", |nodes| doing(nodes).is_some_and(|n| n.checked == Some(false)));
+            assert!(!nodes.iter().any(|n| n.name.as_deref() == Some("Billing endpoints")), "{level}: a folded section's steps drawn");
+            assert!(named(&nodes, "DisclosureTriangle", "Done since yesterday").first().is_some_and(|n| n.checked == Some(true)), "{level}: another section folded with it");
+            let folds: Vec<Request> = std::iter::from_fn(|| asked.recv_timeout(Duration::from_millis(if level == olo_armada_proto::PINS_FOLD { 600 } else { WAIT.as_millis() as u64 })).ok())
+                .filter(|r| matches!(r, Request::PinFold { .. }))
+                .take(1)
+                .collect();
+            if level == olo_armada_proto::PINS_FOLD {
+                assert!(folds.is_empty(), "an older host was sent a fold: {folds:?}");
+            } else {
+                assert!(
+                    matches!(&folds[..], [Request::PinFold { names, fold: Some(true), ids, .. }] if *names == ["section-typical"] && *ids == ["doing"]),
+                    "the host is told the section by its id: {folds:?}"
+                );
+            }
+            window.close();
+        }
+    }
+
+    /// A time's words follow the clock by themselves: shown at 55 seconds old as "just now",
+    /// they say "1 min ago" seconds later with nothing else drawn again. (Fault: a time in
+    /// a pin that stays "just now" until something else redraws the tab, as Agent Screens'
+    /// did before `olo_kit::ago`.)
+    #[test]
+    fn a_times_words_follow_the_clock_by_themselves() {
+        let _lint = olo_kit::lint::Lint::new();
+        let at = olo_kit::when::now() * 1000 - 55_000;
+        let pinned = pin("deploy", "Deploy", false, serde_json::json!({ "type": "time", "label": "Last deploy", "at": at }), Value::Null, 1);
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 760.0), move |cx| on_pins(vec![pinned.clone()], None, cx));
+        let said = |nodes: &[UiNode], words: &str| nodes.iter().any(|n| n.role == "Label" && n.name.as_deref() == Some(words));
+        until_nodes(&window, "just now", |nodes| said(nodes, "just now"));
+        until_nodes(&window, "a minute on", |nodes| said(nodes, "1 min ago"));
+        window.close();
+    }
+}

@@ -1,0 +1,24 @@
+{
+  "title": "Buttons",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "row",
+        "children": [
+          {
+            "type": "button",
+            "label": "Approve",
+            "action": "approve",
+            "default": true
+          },
+          {
+            "type": "button",
+            "label": "Decline",
+            "action": "decline"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "title": "Times not given",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "time",
+        "label": "No time"
+      },
+      {
+        "type": "time",
+        "label": "Not a time",
+        "at": "next tuesday-ish"
+      }
+    ]
+  }
+}

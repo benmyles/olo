@@ -1,0 +1,108 @@
+{
+  "title": "Twenty times",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "time",
+        "label": "Run 1",
+        "at": "@ago 1m"
+      },
+      {
+        "type": "time",
+        "label": "Run 2",
+        "at": "@ago 14m"
+      },
+      {
+        "type": "time",
+        "label": "Run 3",
+        "at": "@ago 27m"
+      },
+      {
+        "type": "time",
+        "label": "Run 4",
+        "at": "@ago 40m"
+      },
+      {
+        "type": "time",
+        "label": "Run 5",
+        "at": "@ago 53m"
+      },
+      {
+        "type": "time",
+        "label": "Run 6",
+        "at": "@ago 66m"
+      },
+      {
+        "type": "time",
+        "label": "Run 7",
+        "at": "@ago 79m"
+      },
+      {
+        "type": "time",
+        "label": "Run 8",
+        "at": "@ago 92m"
+      },
+      {
+        "type": "time",
+        "label": "Run 9",
+        "at": "@ago 105m"
+      },
+      {
+        "type": "time",
+        "label": "Run 10",
+        "at": "@ago 118m"
+      },
+      {
+        "type": "time",
+        "label": "Run 11",
+        "at": "@ago 131m"
+      },
+      {
+        "type": "time",
+        "label": "Run 12",
+        "at": "@ago 144m"
+      },
+      {
+        "type": "time",
+        "label": "Run 13",
+        "at": "@ago 157m"
+      },
+      {
+        "type": "time",
+        "label": "Run 14",
+        "at": "@ago 170m"
+      },
+      {
+        "type": "time",
+        "label": "Run 15",
+        "at": "@ago 183m"
+      },
+      {
+        "type": "time",
+        "label": "Run 16",
+        "at": "@ago 196m"
+      },
+      {
+        "type": "time",
+        "label": "Run 17",
+        "at": "@ago 209m"
+      },
+      {
+        "type": "time",
+        "label": "Run 18",
+        "at": "@ago 222m"
+      },
+      {
+        "type": "time",
+        "label": "Run 19",
+        "at": "@ago 235m"
+      },
+      {
+        "type": "time",
+        "label": "Run 20",
+        "at": "@ago 248m"
+      }
+    ]
+  }
+}

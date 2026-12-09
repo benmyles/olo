@@ -1,0 +1,13 @@
+{
+  "title": "A command",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "command",
+        "label": "To see it again",
+        "command": "oa pin list website --json\noa board website"
+      }
+    ]
+  }
+}

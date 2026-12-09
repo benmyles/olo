@@ -375,9 +375,19 @@ pub struct OldSshFolder {
     pub private_keys: Vec<String>,
 }
 
-/// [`DaemonStatus::pins`] of this build: 2, folds (`PinFold`), a pin's picture for its
+/// [`DaemonStatus::pins`] of this build: [`PINS_SECTION_FOLDS`]. A level says a host has
+/// what every level under it brings too; each is checked by its own name, never by this.
+pub const PINS_LEVEL: u32 = PINS_SECTION_FOLDS;
+
+/// The pins' level that brings folds (`PinFold` of whole pins), a pin's picture for its
 /// agent (`PinLook`, `look` on `PinSet` and `PinData`) and what its caps cut, said.
-pub const PINS_LEVEL: u32 = 2;
+pub const PINS_FOLD: u32 = 2;
+
+/// The pins' level that keeps a `section` block's fold (`PinFold`'s `ids`, in
+/// [`crate::PinInfo::folds`] by the section's id). An older host would read a `PinFold`
+/// with `ids` as one of the whole pin: the app and `oa` send `ids` only to a host of this
+/// level.
+pub const PINS_SECTION_FOLDS: u32 = 3;
 
 /// What a [`Request::PinLook`] (or a `PinSet` or `PinData` asked to `look`) gives: the
 /// pin as the person's app draws it, a picture at each width it was drawn at, and in words
@@ -1219,6 +1229,12 @@ pub enum Request {
         names: Vec<String>,
         #[serde(default)]
         fold: Option<bool>,
+        /// The `section` blocks of the one pin `names` names to fold, by their ids, not the
+        /// pin ([`PINS_SECTION_FOLDS`]): each must be a section of its view, and a pin keeps
+        /// at most [`crate::pin_view::MOST_SECTION_FOLDS`]. (An older host reads the request
+        /// as a fold of the whole pin: sent only to a host of that level.)
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        ids: Vec<String>,
     },
     /// What a pin looks like ([`ResponseData::PinLooked`]): drawn by the person's app,
     /// waited for a few seconds at most. Its PNG's `bytes` are given too where asked (a

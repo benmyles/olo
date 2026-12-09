@@ -1,0 +1,23 @@
+{
+  "title": "Text",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "text",
+        "text": "Plain words that wrap as the pin is narrowed, over two or three lines."
+      },
+      {
+        "type": "text",
+        "text": "Small and dim.",
+        "small": true,
+        "dim": true
+      },
+      {
+        "type": "text",
+        "text": "oa pin list website --json",
+        "mono": true
+      }
+    ]
+  }
+}

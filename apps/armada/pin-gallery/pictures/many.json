@@ -1,0 +1,61 @@
+{
+  "title": "Twelve pictures",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "pictures",
+        "items": [
+          {
+            "picture": "wide",
+            "caption": "Picture 1"
+          },
+          {
+            "picture": "wide2",
+            "caption": "Picture 2"
+          },
+          {
+            "picture": "tall",
+            "caption": "Picture 3"
+          },
+          {
+            "picture": "wide",
+            "caption": "Picture 4"
+          },
+          {
+            "picture": "wide2",
+            "caption": "Picture 5"
+          },
+          {
+            "picture": "tall",
+            "caption": "Picture 6"
+          },
+          {
+            "picture": "wide",
+            "caption": "Picture 7"
+          },
+          {
+            "picture": "wide2",
+            "caption": "Picture 8"
+          },
+          {
+            "picture": "tall",
+            "caption": "Picture 9"
+          },
+          {
+            "picture": "wide",
+            "caption": "Picture 10"
+          },
+          {
+            "picture": "wide2",
+            "caption": "Picture 11"
+          },
+          {
+            "picture": "tall",
+            "caption": "Picture 12"
+          }
+        ]
+      }
+    ]
+  }
+}

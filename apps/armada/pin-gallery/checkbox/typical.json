@@ -1,0 +1,20 @@
+{
+  "title": "Check boxes",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "checkbox",
+        "id": "flag",
+        "label": "Behind a flag",
+        "value": true
+      },
+      {
+        "type": "checkbox",
+        "id": "notes",
+        "label": "With release notes",
+        "value": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "title": "Standup",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "section",
+        "id": "done",
+        "title": "Done since yesterday",
+        "count": "3",
+        "children": [
+          {
+            "type": "list",
+            "items": [
+              {
+                "text": "Checkout page behind a flag",
+                "mark": "done"
+              },
+              {
+                "text": "Tax lines on invoices",
+                "mark": "done"
+              },
+              {
+                "text": "Docs for the new API",
+                "mark": "done"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "doing",
+        "title": "Doing",
+        "count": "2 of 5",
+        "children": [
+          {
+            "type": "steps",
+            "bar": false,
+            "items": [
+              {
+                "text": "Billing endpoints",
+                "state": "doing",
+                "who": "b-api",
+                "since": "@ago 25m"
+              },
+              {
+                "text": "Load test at 2k rps",
+                "state": "blocked",
+                "who": "qa",
+                "detail": "Waits for the staging host"
+              }
+            ]
+          },
+          {
+            "type": "section",
+            "id": "doing-notes",
+            "title": "Notes",
+            "collapsed": true,
+            "children": [
+              {
+                "type": "text",
+                "text": "The staging host comes back at noon."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "later",
+        "title": "Later",
+        "collapsed": true,
+        "children": [
+          {
+            "type": "list",
+            "items": [
+              "Refund findings",
+              "The EU deploy"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "folds": {
+    "done": false
+  }
+}

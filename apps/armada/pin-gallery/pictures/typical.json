@@ -1,0 +1,27 @@
+{
+  "title": "Before and after",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "pictures",
+        "items": [
+          {
+            "picture": "wide",
+            "mark": "before",
+            "caption": "Before"
+          },
+          {
+            "picture": "wide2",
+            "mark": "after",
+            "caption": "After"
+          },
+          {
+            "picture": "tall",
+            "caption": "On a phone"
+          }
+        ]
+      }
+    ]
+  }
+}

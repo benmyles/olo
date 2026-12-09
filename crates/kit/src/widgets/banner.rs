@@ -5,32 +5,86 @@
 //! button). For views whose outcome matters more than a mark beside a
 //! sentence says: the palm trainer's finished step. Agents read it as a
 //! "Status" node named by its title, its line the value.
+//!
+//! Of what is to be known rather than an outcome, a note (the panel's
+//! own quiet colours, the "info" icon) or a warning (true amber, the
+//! "warning" icon, its title in the warning's ink: never told by the
+//! colour alone). [`Banner::inline`] is one among other content (a
+//! pin's callout): its words at the text's size, wrapped whole, as tall
+//! as they take.
 
 use olo_interface::{Bounds, Element, Hsla, IntoElement, Painter, ParentElement as _, PathBuilder, Pixels, SharedString, Styled as _, agent, canvas, div, point, px};
 use olo_kit_base::metrics as m;
+use olo_theme::Rgba;
 
-use crate::{style, theme, widgets::StringView};
+use crate::{icons, style, theme, widgets::StringView};
 
-/// What a banner (or a mark) says: it went well, or it didn't.
+/// What a banner (or a mark) says: it went well, or it didn't; or a note,
+/// or a warning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tone {
     Success,
     Failure,
+    Note,
+    Warning,
 }
+
+/// True amber: a warning's frame (its title in the palette's warning ink,
+/// made readable on its fill).
+pub const WARNING_AMBER: Rgba = [0xE3, 0xA0, 0x08, 0xFF];
 
 impl Tone {
     fn ink(self, p: &olo_theme::Palette) -> Hsla {
         style::c(match self {
             Tone::Success => p.success,
             Tone::Failure => p.failure,
+            Tone::Warning => WARNING_AMBER,
+            Tone::Note => p.shade(p.panel_background, 1.22),
         })
+    }
+
+    /// The fill of a note's and a warning's banner, and of an inline one of
+    /// any tone: the panel lifted a step, lighter in either look, neutral,
+    /// the tone said by its frame, its mark and (a warning's) its title's
+    /// ink. (A tint of amber or red on the panel read khaki and pink; the
+    /// panel a shade darker sank into it by night. A success's and a
+    /// failure's banner across a view keep their tint, as they always were.)
+    pub fn fill(self, p: &olo_theme::Palette) -> Rgba {
+        let lift = if p.mode == olo_theme::ThemeMode::Dark { 0.06 } else { 0.4 };
+        olo_theme::mix(p.panel_background, olo_theme::WHITE, lift)
+    }
+
+    /// The ink of its title on [`Self::fill`]: the warning's for a warning,
+    /// else the panel's text; readable on it (4.5:1) either way.
+    pub fn title_ink(self, p: &olo_theme::Palette) -> Rgba {
+        let base = if self == Tone::Warning { p.warning } else { p.panel_text };
+        olo_theme::readable(base, self.fill(p), 4.5)
+    }
+
+    /// The ink of its words under the title, on [`Self::fill`].
+    pub fn words_ink(self, p: &olo_theme::Palette) -> Rgba {
+        olo_theme::readable(p.panel_text, self.fill(p), 4.5)
+    }
+
+    /// The icon a note's and a warning's mark is (alerts' own).
+    fn icon(self) -> Option<&'static str> {
+        match self {
+            Tone::Note => Some("info"),
+            Tone::Warning => Some("warning"),
+            Tone::Success | Tone::Failure => None,
+        }
     }
 }
 
 /// A round mark `d` points across centred in `b`: a white check on green
-/// for success, a cross on red for failure.
+/// for success, a cross on red for failure; a note's and a warning's, the
+/// alerts' "info" and "warning" icons.
 pub fn verdict_mark(g: &mut Painter, b: Bounds<Pixels>, tone: Tone, d: f32, p: &olo_theme::Palette) {
     let c = b.center();
+    if let Some(icon) = tone.icon() {
+        icons::paint(g, Bounds::centered_at(c, olo_interface::size(px(d), px(d))), icon);
+        return;
+    }
     let mut disc = PathBuilder::fill();
     for k in 0..=48 {
         let t = k as f32 / 48.0 * std::f32::consts::TAU;
@@ -64,6 +118,11 @@ pub fn verdict_mark(g: &mut Painter, b: Bounds<Pixels>, tone: Tone, d: f32, p: &
 /// when it does.
 pub fn banner_back(g: &mut Painter, b: Bounds<Pixels>, tone: Option<Tone>, p: &olo_theme::Palette) {
     match tone {
+        // (Opaque, as its words' ink is made readable on it.)
+        Some(tone @ (Tone::Note | Tone::Warning)) => {
+            style::fill_rect(g, b, style::c(tone.fill(p)));
+            style::frame_rect(g, b, tone.ink(p));
+        }
         Some(tone) => {
             let ink = tone.ink(p);
             style::fill_rect(g, b, ink.opacity(0.16));
@@ -76,8 +135,9 @@ pub fn banner_back(g: &mut Painter, b: Bounds<Pixels>, tone: Option<Tone>, p: &o
     }
 }
 
-/// The banner's mark, across.
+/// The banner's mark, across; an inline one's.
 const MARK: f32 = 32.0;
+const INLINE_MARK: f32 = 24.0;
 
 /// A banner's height: its title's line and its own, inset.
 pub fn banner_height() -> f32 {
@@ -89,11 +149,21 @@ pub struct Banner {
     title: SharedString,
     detail: SharedString,
     trailing: Option<Element>,
+    inline: bool,
 }
 
 impl Banner {
     pub fn new(tone: Tone, title: impl Into<SharedString>, detail: impl Into<SharedString>) -> Banner {
-        Banner { tone, title: crate::words::of(title), detail: crate::words::of(detail), trailing: None }
+        Banner { tone, title: crate::words::of(title), detail: crate::words::of(detail), trailing: None, inline: false }
+    }
+
+    /// One among other content (a pin's callout), not news across a view:
+    /// its title and words at the text's own size, wrapped whole (never
+    /// wider than it is given), its mark smaller, as tall as the words
+    /// take. A title may be empty: the words alone. Words given as they
+    /// are (an app's own are translated by it).
+    pub fn inline(tone: Tone, title: impl Into<SharedString>, detail: impl Into<SharedString>) -> Banner {
+        Banner { tone, title: title.into(), detail: detail.into(), trailing: None, inline: true }
     }
 
     /// What goes on its right: what to do next.
@@ -105,6 +175,9 @@ impl Banner {
 
 impl IntoElement for Banner {
     fn into_element(self) -> Element {
+        if self.inline {
+            return self.inline_element();
+        }
         let (tone, title, detail) = (self.tone, self.title, self.detail);
         let (name, value) = (title.clone(), detail.clone());
         let back = canvas(move |g, b| {
@@ -116,19 +189,58 @@ impl IntoElement for Banner {
         .absolute()
         .inset_0();
         let mark = canvas(move |g, b| verdict_mark(g, b, tone, MARK, &theme::palette())).paint_key(style::key(tone)).w(px(MARK)).h(px(MARK)).flex_shrink_0();
-        let words = div()
-            .flex()
-            .flex_col()
-            .gap(px(m::TIGHT))
-            .flex_1()
-            .min_w_0()
-            .child(StringView::new(title).bold(true).size(style::TITLE_SIZE).height(style::line_row(style::TITLE_SIZE)))
-            .child(StringView::new(detail).size(style::LEAD_SIZE).height(style::line_row(style::LEAD_SIZE)));
+        let p = theme::palette();
+        // (A note's and a warning's words in their own inks; a success's and a failure's as
+        // they were.)
+        let (title_view, detail_view) = (StringView::new(title).bold(true).size(style::TITLE_SIZE).height(style::line_row(style::TITLE_SIZE)), StringView::new(detail).size(style::LEAD_SIZE).height(style::line_row(style::LEAD_SIZE)));
+        let (title_view, detail_view) = match tone {
+            Tone::Note | Tone::Warning => (title_view.color(style::c(tone.title_ink(&p))), detail_view.color(style::c(tone.words_ink(&p)))),
+            Tone::Success | Tone::Failure => (title_view, detail_view),
+        };
+        let words = div().flex().flex_col().gap(px(m::TIGHT)).flex_1().min_w_0().child(title_view).child(detail_view);
         let mut row = div().flex().flex_row().items_center().gap(px(m::SPACING * 2.0)).px(px(m::SPACING * 2.0)).size_full().child(mark).child(words);
         if let Some(t) = self.trailing {
             row = row.child(div().flex_shrink_0().child(t));
         }
         div().relative().w_full().h(px(banner_height())).child(back).child(row)
+    }
+}
+
+impl Banner {
+    fn inline_element(self) -> Element {
+        let (tone, title, detail) = (self.tone, self.title, self.detail);
+        let (name, value) = if title.is_empty() { (detail.clone(), SharedString::default()) } else { (title.clone(), detail.clone()) };
+        let back = canvas(move |g, b| {
+            let p = theme::palette();
+            // (Opaque in every tone: set on whatever holds it (a pin's box, not the panel),
+            // its words' inks are made readable on this fill.)
+            style::fill_rect(g, b, style::c(tone.fill(&p)));
+            style::frame_rect(g, b, tone.ink(&p));
+            g.agent(agent::Node { role: "Status", name: Some(name.clone()), value: (!value.is_empty()).then(|| value.clone()), bounds: b, enabled: true, ..Default::default() });
+        })
+        .paint_key(style::key(("inline-banner", tone, &title, &detail)))
+        .absolute()
+        .inset_0();
+        // (Its mark level with the first line's words: centred on that line.)
+        let line = style::line_row(style::PLAIN_SIZE);
+        let mark = canvas(move |g, b| verdict_mark(g, b, tone, INLINE_MARK, &theme::palette()))
+            .paint_key(style::key(("inline-mark", tone)))
+            .w(px(INLINE_MARK))
+            .h(px(INLINE_MARK.max(line)))
+            .flex_shrink_0();
+        let p = theme::palette();
+        let mut words = div().flex().flex_col().gap(px(m::TIGHT)).flex_1().min_w_0().pt(px(((INLINE_MARK - line) / 2.0).max(0.0)));
+        if !title.is_empty() {
+            words = words.child(StringView::new(title).bold(true).wrap(true).color(style::c(tone.title_ink(&p))));
+        }
+        if !detail.is_empty() {
+            words = words.child(StringView::new(detail).wrap(true).color(style::c(tone.words_ink(&p))));
+        }
+        let mut row = div().flex().flex_row().items_start().gap(px(m::SPACING)).w_full().p(px(m::SPACING)).child(mark).child(words);
+        if let Some(t) = self.trailing {
+            row = row.child(div().flex_shrink_0().child(t));
+        }
+        div().relative().w_full().child(back).child(row)
     }
 }
 
@@ -200,5 +312,29 @@ pub fn countdown_box_about(
         // (The fewest rows that leave its parts 4 points at least above and below.)
         Some(row) => panel.px(px(m::TIGHT)).h(px(((parts + 8.0) / row).ceil() * row)).into_element(),
         None => panel.p(px(m::TIGHT)).into_element(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A banner's words read on its own fill in every look the kit is checked in (light,
+    /// dark, night), whatever its tone (a note's and a warning's, and every tone's set
+    /// inline): 4.5:1 at least (`olo_theme::contrast`), and the warning's title is in a
+    /// warning's ink, not the panel's. (Fault: amber words on an amber tint, or a note's
+    /// grey on its grey, too faint to read.)
+    #[test]
+    fn a_notes_and_a_warnings_words_read_on_their_fill() {
+        for (look, p) in crate::lint::looks() {
+            for tone in [Tone::Note, Tone::Warning, Tone::Success, Tone::Failure] {
+                let fill = tone.fill(&p);
+                for (what, ink) in [("title", tone.title_ink(&p)), ("words", tone.words_ink(&p))] {
+                    let ratio = olo_theme::contrast(ink, fill);
+                    assert!(ratio >= 4.5, "{look}: a {tone:?}'s {what} {} on {} is {ratio:.2}:1", olo_theme::to_hex(ink), olo_theme::to_hex(fill));
+                }
+            }
+            assert_ne!(Tone::Warning.title_ink(&p), Tone::Warning.words_ink(&p), "{look}: a warning's title isn't in a warning's ink");
+        }
     }
 }

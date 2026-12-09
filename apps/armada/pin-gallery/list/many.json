@@ -1,0 +1,813 @@
+{
+  "title": "A long list",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "list",
+        "items": [
+          {
+            "text": "Item 1",
+            "mark": "done"
+          },
+          {
+            "text": "Item 2",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 3",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 4",
+            "mark": "done"
+          },
+          {
+            "text": "Item 5",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 6",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 7",
+            "mark": "done"
+          },
+          {
+            "text": "Item 8",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 9",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 10",
+            "mark": "done"
+          },
+          {
+            "text": "Item 11",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 12",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 13",
+            "mark": "done"
+          },
+          {
+            "text": "Item 14",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 15",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 16",
+            "mark": "done"
+          },
+          {
+            "text": "Item 17",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 18",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 19",
+            "mark": "done"
+          },
+          {
+            "text": "Item 20",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 21",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 22",
+            "mark": "done"
+          },
+          {
+            "text": "Item 23",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 24",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 25",
+            "mark": "done"
+          },
+          {
+            "text": "Item 26",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 27",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 28",
+            "mark": "done"
+          },
+          {
+            "text": "Item 29",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 30",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 31",
+            "mark": "done"
+          },
+          {
+            "text": "Item 32",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 33",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 34",
+            "mark": "done"
+          },
+          {
+            "text": "Item 35",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 36",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 37",
+            "mark": "done"
+          },
+          {
+            "text": "Item 38",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 39",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 40",
+            "mark": "done"
+          },
+          {
+            "text": "Item 41",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 42",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 43",
+            "mark": "done"
+          },
+          {
+            "text": "Item 44",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 45",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 46",
+            "mark": "done"
+          },
+          {
+            "text": "Item 47",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 48",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 49",
+            "mark": "done"
+          },
+          {
+            "text": "Item 50",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 51",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 52",
+            "mark": "done"
+          },
+          {
+            "text": "Item 53",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 54",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 55",
+            "mark": "done"
+          },
+          {
+            "text": "Item 56",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 57",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 58",
+            "mark": "done"
+          },
+          {
+            "text": "Item 59",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 60",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 61",
+            "mark": "done"
+          },
+          {
+            "text": "Item 62",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 63",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 64",
+            "mark": "done"
+          },
+          {
+            "text": "Item 65",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 66",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 67",
+            "mark": "done"
+          },
+          {
+            "text": "Item 68",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 69",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 70",
+            "mark": "done"
+          },
+          {
+            "text": "Item 71",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 72",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 73",
+            "mark": "done"
+          },
+          {
+            "text": "Item 74",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 75",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 76",
+            "mark": "done"
+          },
+          {
+            "text": "Item 77",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 78",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 79",
+            "mark": "done"
+          },
+          {
+            "text": "Item 80",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 81",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 82",
+            "mark": "done"
+          },
+          {
+            "text": "Item 83",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 84",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 85",
+            "mark": "done"
+          },
+          {
+            "text": "Item 86",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 87",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 88",
+            "mark": "done"
+          },
+          {
+            "text": "Item 89",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 90",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 91",
+            "mark": "done"
+          },
+          {
+            "text": "Item 92",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 93",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 94",
+            "mark": "done"
+          },
+          {
+            "text": "Item 95",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 96",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 97",
+            "mark": "done"
+          },
+          {
+            "text": "Item 98",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 99",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 100",
+            "mark": "done"
+          },
+          {
+            "text": "Item 101",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 102",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 103",
+            "mark": "done"
+          },
+          {
+            "text": "Item 104",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 105",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 106",
+            "mark": "done"
+          },
+          {
+            "text": "Item 107",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 108",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 109",
+            "mark": "done"
+          },
+          {
+            "text": "Item 110",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 111",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 112",
+            "mark": "done"
+          },
+          {
+            "text": "Item 113",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 114",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 115",
+            "mark": "done"
+          },
+          {
+            "text": "Item 116",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 117",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 118",
+            "mark": "done"
+          },
+          {
+            "text": "Item 119",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 120",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 121",
+            "mark": "done"
+          },
+          {
+            "text": "Item 122",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 123",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 124",
+            "mark": "done"
+          },
+          {
+            "text": "Item 125",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 126",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 127",
+            "mark": "done"
+          },
+          {
+            "text": "Item 128",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 129",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 130",
+            "mark": "done"
+          },
+          {
+            "text": "Item 131",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 132",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 133",
+            "mark": "done"
+          },
+          {
+            "text": "Item 134",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 135",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 136",
+            "mark": "done"
+          },
+          {
+            "text": "Item 137",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 138",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 139",
+            "mark": "done"
+          },
+          {
+            "text": "Item 140",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 141",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 142",
+            "mark": "done"
+          },
+          {
+            "text": "Item 143",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 144",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 145",
+            "mark": "done"
+          },
+          {
+            "text": "Item 146",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 147",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 148",
+            "mark": "done"
+          },
+          {
+            "text": "Item 149",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 150",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 151",
+            "mark": "done"
+          },
+          {
+            "text": "Item 152",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 153",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 154",
+            "mark": "done"
+          },
+          {
+            "text": "Item 155",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 156",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 157",
+            "mark": "done"
+          },
+          {
+            "text": "Item 158",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 159",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 160",
+            "mark": "done"
+          },
+          {
+            "text": "Item 161",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 162",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 163",
+            "mark": "done"
+          },
+          {
+            "text": "Item 164",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 165",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 166",
+            "mark": "done"
+          },
+          {
+            "text": "Item 167",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 168",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 169",
+            "mark": "done"
+          },
+          {
+            "text": "Item 170",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 171",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 172",
+            "mark": "done"
+          },
+          {
+            "text": "Item 173",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 174",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 175",
+            "mark": "done"
+          },
+          {
+            "text": "Item 176",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 177",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 178",
+            "mark": "done"
+          },
+          {
+            "text": "Item 179",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 180",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 181",
+            "mark": "done"
+          },
+          {
+            "text": "Item 182",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 183",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 184",
+            "mark": "done"
+          },
+          {
+            "text": "Item 185",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 186",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 187",
+            "mark": "done"
+          },
+          {
+            "text": "Item 188",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 189",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 190",
+            "mark": "done"
+          },
+          {
+            "text": "Item 191",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 192",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 193",
+            "mark": "done"
+          },
+          {
+            "text": "Item 194",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 195",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 196",
+            "mark": "done"
+          },
+          {
+            "text": "Item 197",
+            "mark": "doing"
+          },
+          {
+            "text": "Item 198",
+            "mark": "todo"
+          },
+          {
+            "text": "Item 199",
+            "mark": "done"
+          },
+          {
+            "text": "Item 200",
+            "mark": "doing"
+          }
+        ]
+      }
+    ]
+  }
+}

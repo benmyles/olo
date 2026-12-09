@@ -1,0 +1,32 @@
+{
+  "title": "Column and row",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "text",
+        "text": "A column's blocks go one under another."
+      },
+      {
+        "type": "row",
+        "children": [
+          {
+            "type": "stat",
+            "label": "Done",
+            "value": "14"
+          },
+          {
+            "type": "stat",
+            "label": "Open",
+            "value": "6"
+          },
+          {
+            "type": "stat",
+            "label": "Blocked",
+            "value": "1"
+          }
+        ]
+      }
+    ]
+  }
+}

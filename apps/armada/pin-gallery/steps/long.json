@@ -1,0 +1,33 @@
+{
+  "title": "Migration",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "steps",
+        "items": [
+          {
+            "text": "Move every project's state from the old single-file store to the new folder-per-project layout, keeping each project's history whole",
+            "state": "doing",
+            "who": "b-migrate-the-state-of-every-project",
+            "since": "@ago 3h",
+            "detail": "Copying /var/lib/armada/projects/website/history.db into its new folder; 1,204 of 3,900 entries checked against their old hashes so far"
+          },
+          {
+            "text": "AVeryLongWordWithNoSpacesThatAProgramMightPrintAsAnIdentifierOrAHashOfItsInput_0123456789abcdef",
+            "state": "failed",
+            "who": "kim",
+            "since": "@ago 26h",
+            "detail": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+          },
+          {
+            "text": "Short",
+            "state": "blocked",
+            "who": "a-very-long-handle-for-an-agent-that-says-who-it-is",
+            "detail": "Waits for the person who owns the old store to say it can go"
+          }
+        ]
+      }
+    ]
+  }
+}

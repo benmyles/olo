@@ -2072,6 +2072,9 @@ Texto maior
 Black
 Preto
 
+Blocked
+Bloqueado
+
 Blue
 Azul
 
@@ -12861,6 +12864,9 @@ Ignorar sincronização do índice no disco
 Skip this step
 Pular esta etapa
 
+Skipped
+Ignorado
+
 Sleep
 Suspender
 
@@ -13207,6 +13213,9 @@ Etapa {} de {}
 
 Step {} of {} · {} of {} changed files copied
 Etapa {} de {} · {} de {} arquivos alterados copiados
+
+Steps
+Etapas
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 Etapas 1 a {} concluídas. Tentar de novo continua da etapa {}.
@@ -14917,6 +14926,9 @@ A fazer
 
 To allow it, you can also {}.
 Para permitir, você também pode {}.
+
+To do
+A fazer
 
 To the next display
 Para a próxima tela
@@ -19111,6 +19123,12 @@ há {} minutos
 
 {} of {} connections
 {} de {} conexões
+
+{} of {} done
+{} de {} feitos
+
+{} of {} done, {} skipped
+{} de {} feitos, {} ignorados
 
 {} of {} files
 {} de {} arquivos

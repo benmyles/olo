@@ -1,0 +1,19 @@
+{
+  "title": "A divider",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "text",
+        "text": "Above"
+      },
+      {
+        "type": "divider"
+      },
+      {
+        "type": "text",
+        "text": "Below"
+      }
+    ]
+  }
+}

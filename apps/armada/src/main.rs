@@ -2104,7 +2104,7 @@ impl ArmadaApp {
         // (The pins folded or opened, all of them: on the Pins tab, where the daemon keeps
         // folds. A pin's own is in its menu and on its box's latch.)
         {
-            let folds = self.tab == MainTab::Pins && !self.pins.is_empty() && self.status.as_ref().is_some_and(|s| s.pins >= olo_armada_proto::PINS_LEVEL);
+            let folds = self.tab == MainTab::Pins && !self.pins.is_empty() && self.status.as_ref().is_some_and(|s| s.pins >= olo_armada_proto::PINS_FOLD);
             view_menu = view_menu
                 .separator()
                 .item("Collapse All Pins", "pins.fold-all")

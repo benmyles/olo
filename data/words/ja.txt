@@ -2059,6 +2059,9 @@ Bigger text
 Black
 黒
 
+Blocked
+ブロック中
+
 Blue
 青
 
@@ -12814,6 +12817,9 @@ Skip syncing the index to disk
 Skip this step
 この手順をスキップ
 
+Skipped
+スキップ
+
 Sleep
 スリープ
 
@@ -13158,6 +13164,9 @@ Step {} of {}
 
 Step {} of {} · {} of {} changed files copied
 手順 {} / {} · 変更されたファイル {} / {} をコピー済み
+
+Steps
+ステップ
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 ステップ1〜{}は完了しています。「再試行」でステップ{}から続行します。
@@ -14853,6 +14862,9 @@ To Do
 
 To allow it, you can also {}.
 {}でも許可できます。
+
+To do
+未着手
 
 To the next display
 次のディスプレイへ
@@ -18933,6 +18945,12 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} of {} connections
 接続 {} / {}
+
+{} of {} done
+{}/{} 完了
+
+{} of {} done, {} skipped
+{}/{} 完了、{} スキップ
 
 {} of {} files
 {} / {} ファイル

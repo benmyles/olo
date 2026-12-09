@@ -1,0 +1,35 @@
+{
+  "title": "A list",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "list",
+        "items": [
+          {
+            "text": "Checkout page",
+            "mark": "done"
+          },
+          {
+            "text": "Billing endpoints",
+            "mark": "doing",
+            "detail": "14 of 22"
+          },
+          {
+            "text": "Load test",
+            "mark": "blocked",
+            "detail": "Staging is down"
+          },
+          {
+            "text": "Refunds",
+            "mark": "failed"
+          },
+          {
+            "text": "Docs",
+            "mark": "todo"
+          }
+        ]
+      }
+    ]
+  }
+}

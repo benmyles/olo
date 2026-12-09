@@ -1,0 +1,37 @@
+{
+  "title": "A table",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "table",
+        "columns": [
+          "Agent",
+          "State",
+          {
+            "title": "Turns",
+            "key": "turns",
+            "align": "right"
+          }
+        ],
+        "rows": [
+          [
+            "b-api",
+            "working",
+            "41"
+          ],
+          [
+            "b-web",
+            "idle",
+            "17"
+          ],
+          [
+            "qa",
+            "stopped",
+            "3"
+          ]
+        ]
+      }
+    ]
+  }
+}

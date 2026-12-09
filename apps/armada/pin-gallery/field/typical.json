@@ -1,0 +1,19 @@
+{
+  "title": "A field",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "field",
+        "id": "why",
+        "label": "Why",
+        "placeholder": "Say why…"
+      },
+      {
+        "type": "button",
+        "label": "Send",
+        "action": "send"
+      }
+    ]
+  }
+}

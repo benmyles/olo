@@ -1,0 +1,17 @@
+{
+  "title": "Nothing planned",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "steps",
+        "items": [],
+        "empty": "No steps yet: the lead plans them at nine."
+      },
+      {
+        "type": "steps",
+        "items": []
+      }
+    ]
+  }
+}

@@ -2072,6 +2072,9 @@ Größerer Text
 Black
 Schwarz
 
+Blocked
+Blockiert
+
 Blue
 Blau
 
@@ -12861,6 +12864,9 @@ Index nicht bei jedem Build auf die Platte synchronisieren
 Skip this step
 Diesen Schritt überspringen
 
+Skipped
+Übersprungen
+
 Sleep
 Ruhezustand
 
@@ -13207,6 +13213,9 @@ Schritt {} von {}
 
 Step {} of {} · {} of {} changed files copied
 Schritt {} von {} · {} von {} geänderten Dateien kopiert
+
+Steps
+Schritte
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 Schritte 1 bis {} sind erledigt. „Erneut versuchen“ macht ab Schritt {} weiter.
@@ -14917,6 +14926,9 @@ Offen
 
 To allow it, you can also {}.
 Um es zu erlauben, können Sie auch {}.
+
+To do
+Zu tun
 
 To the next display
 Auf den nächsten Bildschirm
@@ -19111,6 +19123,12 @@ vor {} Minuten
 
 {} of {} connections
 {} von {} Verbindungen
+
+{} of {} done
+{} von {} erledigt
+
+{} of {} done, {} skipped
+{} von {} erledigt, {} übersprungen
 
 {} of {} files
 {} von {} Dateien

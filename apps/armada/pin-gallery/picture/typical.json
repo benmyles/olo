@@ -1,0 +1,13 @@
+{
+  "title": "A picture",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "picture",
+        "picture": "wide",
+        "caption": "The checkout page"
+      }
+    ]
+  }
+}

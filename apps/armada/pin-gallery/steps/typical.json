@@ -1,0 +1,58 @@
+{
+  "title": "Release 0.9",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "steps",
+        "label": "Release checklist",
+        "items": "{{steps}}"
+      }
+    ]
+  },
+  "data": {
+    "steps": [
+      {
+        "text": "Build the release in a container",
+        "state": "done",
+        "who": "b-api",
+        "since": "@ago 52m"
+      },
+      {
+        "text": "Check the installer's signature",
+        "state": "done",
+        "who": "b-api",
+        "since": "@ago 41m"
+      },
+      {
+        "text": "Run the upgrade on the test desktop",
+        "state": "doing",
+        "who": "qa",
+        "since": "@ago 4m",
+        "detail": "3 of 5 windows looked at"
+      },
+      {
+        "text": "Publish the notes",
+        "state": "blocked",
+        "who": "b-docs",
+        "detail": "Waits for the upgrade's pictures"
+      },
+      {
+        "text": "Tell the people who asked",
+        "state": "todo"
+      },
+      {
+        "text": "Rebuild the old mirror",
+        "state": "skipped",
+        "detail": "Retired last month"
+      },
+      {
+        "text": "Prune the releases past the last three",
+        "state": "failed",
+        "who": "lead",
+        "since": "@ago 2m",
+        "detail": "GitHub answered 502 twice"
+      }
+    ]
+  }
+}

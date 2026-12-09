@@ -1,0 +1,14 @@
+{
+  "title": "A long callout",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "callout",
+        "level": "warning",
+        "title": "The migration will take most of the night, and nothing can be pinned while it runs",
+        "text": "Every project's state moves from the old single-file store to a folder of its own. Every project's state moves from the old single-file store to a folder of its own. Every project's state moves from the old single-file store to a folder of its own. Every project's state moves from the old single-file store to a folder of its own. Every project's state moves from the old single-file store to a folder of its own. Every project's state moves from the old single-file store to a folder of its own. https://example.com/a/very/long/address/that/has/no/spaces/in/it/at/all/0123456789"
+      }
+    ]
+  }
+}

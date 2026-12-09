@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Armada: a pin's sections and steps
+
+*07:41* — A pin's new blocks, light and dark at 2×: sections with the kit's latch and a count at their right, folded by the person and kept by the host; steps with their marks (done, the still arc for doing, blocked in warning ink), who and since when at their right, a detail under them. The gallery (apps/armada/pin-gallery) draws every block's cases at three widths, light and dark, at 1×, 1.5× and 2×.
+
+![Armada: a pin's sections and steps](2026-12-09/074144-armada-a-pin-s-sections-and-steps.png)
+
 ### A file's name cut in its middle keeps its end and its kind
 
 *07:13* — Agent Armada's files on a pin and the File Manager's side list cut a name too long for its row in its stem's middle, its extension whole (StringView::name, style::label_fit_name), never parting a letter from its marks (counted in grapheme clusters): a decomposed accent, Hindi's conjuncts, Japanese. Before, a pin's file lost its .tar.gz. The whole name stays in a tip. As dana, 2x light; checked at 1x, 1.5x and 2x, light and dark.

@@ -1376,6 +1376,8 @@ pub struct PaneSwitch {
     label: SharedString,
     open: bool,
     enabled: bool,
+    bold: bool,
+    most: Option<f32>,
     on_toggle: Option<Rc<dyn Fn(&bool, &mut WindowCx)>>,
 }
 
@@ -1385,7 +1387,21 @@ const LATCH: f32 = 12.0;
 impl PaneSwitch {
     pub fn new(label: impl Into<SharedString>, open: bool) -> PaneSwitch {
         let label = crate::words::of(label);
-        PaneSwitch { id: label.clone(), label, open, enabled: true, on_toggle: None }
+        PaneSwitch { id: label.clone(), label, open, enabled: true, bold: false, most: None, on_toggle: None }
+    }
+
+    /// Its label in bold: a heading that folds what is under it (a section of Agent
+    /// Armada's pins), as a box's label that folds it is.
+    pub fn bold(mut self, on: bool) -> Self {
+        self.bold = on;
+        self
+    }
+
+    /// At most `w` wide, latch and all: a label too long for it is cut with "…", its whole
+    /// in its tip and to agents. (Unbounded, it is as wide as its label.)
+    pub fn max_width(mut self, w: f32) -> Self {
+        self.most = Some(w);
+        self
     }
 
     /// An id that stays while its label changes with what it shows
@@ -1409,8 +1425,11 @@ impl PaneSwitch {
 
 impl IntoElement for PaneSwitch {
     fn into_element(self) -> Element {
-        let tw = f32::from(style::text_width(self.label.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
-        let w = LATCH + m::MARK_GAP + tw;
+        let weight = if self.bold { FontWeight::BOLD } else { FontWeight::NORMAL };
+        let tw = f32::from(style::text_width(self.label.clone(), style::PLAIN_SIZE, style::ui_font(weight))).ceil();
+        let whole = LATCH + m::MARK_GAP + tw;
+        let w = self.most.map_or(whole, |most| whole.min(most.floor()));
+        let cut = w < whole;
         let (label, open) = (self.label.clone(), self.open);
         let mut c = control(self.id.clone(), w, m::MARK_ROW, move |g, r, s| {
             let p = theme::palette();
@@ -1419,15 +1438,23 @@ impl IntoElement for PaneSwitch {
             // its own darker while pressed.)
             let ink = if s.pressed && s.enabled { style::c(p.keyboard_navigation) } else { color };
             style::latch(g, Bounds::centered_at(point(r.left() + px(LATCH / 2.0), r.center().y), size(px(LATCH), px(LATCH))), open, ink);
-            let text = style::label(g, r.left() + px(LATCH + m::MARK_GAP), r.center().y, style::Align::Left, label.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), color);
+            let x = r.left() + px(LATCH + m::MARK_GAP);
+            let text = if cut {
+                style::label_fit(g, x, r.center().y, style::Align::Left, label.clone(), style::PLAIN_SIZE, style::ui_font(weight), color, r.right() - x)
+            } else {
+                style::label(g, x, r.center().y, style::Align::Left, label.clone(), style::PLAIN_SIZE, style::ui_font(weight), color)
+            };
             if s.focused {
                 focus_underline(g, text, &p);
             }
         })
-        .look((&self.label, open))
+        .look((&self.label, open, self.bold, w.to_bits()))
         .enabled(self.enabled)
         .focusable()
         .agent("DisclosureTriangle", self.label.clone(), Some(open));
+        if cut {
+            c = c.tip(self.label.clone());
+        }
         if let Some(f) = self.on_toggle {
             let next = !open;
             c = c.on_click(move |_, cx| f(&next, cx));

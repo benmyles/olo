@@ -3,7 +3,26 @@
 //! (`settings::watch`: `clock.twenty_four_hour`). (Telegram's, moved
 //! here when Phone wanted the same.)
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use chrono::{DateTime, Datelike, Local, TimeZone};
+
+/// The Deskbar clock's style, as app_server last said it (the kit's watch
+/// of the look keeps it: `theme`).
+static TWENTY_FOUR_HOUR: AtomicBool = AtomicBool::new(false);
+
+/// Whether times are said in 24 hours, as the Deskbar clock says them
+/// (false outside Olo): kept as the settings change, and the windows
+/// draw again when it does. For a body, where `settings::current()`
+/// would be a round trip to app_server each time it is made.
+pub fn twenty_four_hour() -> bool {
+    TWENTY_FOUR_HOUR.load(Ordering::Relaxed)
+}
+
+/// The clock's style as app_server says it now: whether it changed.
+pub(crate) fn set_twenty_four_hour(on: bool) -> bool {
+    TWENTY_FOUR_HOUR.swap(on, Ordering::Relaxed) != on
+}
 
 fn local(unix: i64) -> DateTime<Local> {
     Local.timestamp_opt(unix, 0).single().unwrap_or_else(Local::now)

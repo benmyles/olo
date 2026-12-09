@@ -112,6 +112,7 @@ fn initial() -> Appearance {
     if let Some(s) = &settings {
         olo_kit_base::keys::set(&s.keyboard.profile);
         crate::tip::set_delay(s.tip_delay_ms);
+        crate::when::set_twenty_four_hour(s.clock.twenty_four_hour);
     }
     // (The words' language with the look: before any window is made.)
     olo_kit_base::words::start(settings.as_ref().map_or("", |s| s.language.as_str()));
@@ -194,6 +195,8 @@ fn look(settings: olo_protocol::Settings) {
     crate::tip::set_delay(settings.tip_delay_ms);
     // (And whether a tab's red dot fades once read, and over how long.)
     crate::widgets::strip::set_dot_fade(settings.unread_dot_fade());
+    // (And the clock's 12 or 24 hours: every time said again in them.)
+    let clock = crate::when::set_twenty_four_hour(settings.clock.twenty_four_hour);
     let a = settings.appearance;
     tracing::debug!("look: {:?}", a.effective_theme);
     // (The icons can change with the colours as they are: the person
@@ -201,7 +204,7 @@ fn look(settings: olo_protocol::Settings) {
     let (colours, icons) = (set_palette(Arc::new(a.palette())), olo_xdg::themes::set(a.icons()));
     // (Another language: every window says its words again.)
     let words = std::env::var_os("OLO_LANGUAGE").is_none_or(|v| v.is_empty()) && olo_kit_base::words::set(&settings.language);
-    if colours || icons || words {
+    if colours || icons || words || clock {
         olo_interface::refresh_all_windows();
     }
 }

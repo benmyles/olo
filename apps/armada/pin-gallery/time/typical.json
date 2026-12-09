@@ -1,0 +1,48 @@
+{
+  "title": "Times",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "time",
+        "label": "Last deploy",
+        "at": "@ago 20s"
+      },
+      {
+        "type": "time",
+        "label": "Tests began",
+        "at": "@ago 12m"
+      },
+      {
+        "type": "time",
+        "label": "Backup",
+        "at": "@ago 5h"
+      },
+      {
+        "type": "time",
+        "label": "Release",
+        "at": "@ago 30h"
+      },
+      {
+        "type": "time",
+        "label": "The year began",
+        "at": "2026-01-01T00:00:00Z"
+      },
+      {
+        "type": "row",
+        "children": [
+          {
+            "type": "time",
+            "label": "Opened",
+            "at": "@ago 3m"
+          },
+          {
+            "type": "time",
+            "label": "Merged",
+            "at": "@ago 1m"
+          }
+        ]
+      }
+    ]
+  }
+}

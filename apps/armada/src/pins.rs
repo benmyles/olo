@@ -54,6 +54,8 @@ use crate::pin_pictures::{self, Decoded, Failure, PictureWindow, PinPictures, Sh
 #[path = "pin_files.rs"]
 pub(crate) mod pin_files;
 pub(crate) use pin_files::FilesMsg;
+// (The blocks of sections, steps, callouts, times and facts: a file of their own.)
+mod blocks;
 
 /// What the tab keeps between two drawings of it: what the person has put in each pin's
 /// controls, by pin and by the control's id, and each table's list.
@@ -103,6 +105,13 @@ pub struct PinsPane {
     stopping: Option<Stopping>,
     /// Its pins' files: which are saved here, and the save under way.
     pub(crate) files: pin_files::PinFiles,
+    /// Each `time` block's words (and a step's `since`), by pin and place: a view of its own,
+    /// so as its age's words change only they are said again (`blocks::PinTime`).
+    times: HashMap<(String, usize, usize), Child<blocks::PinTime>>,
+    /// Whether the host keeps a section's fold (`PINS_SECTION_FOLDS`); and where it doesn't,
+    /// the folds made in this window, by pin and section id, gone with it.
+    pub(crate) sections_kept: bool,
+    sections_here: HashMap<(String, String), bool>,
 }
 
 /// Stop Updating's alert, open.
@@ -285,6 +294,8 @@ pub enum PinsMsg {
     /// Pins folded to their titles (`Some(true)`), opened (`Some(false)`) or let be as their
     /// views suggest (`None`): those named, or every pin where none is.
     Fold(Vec<String>, Option<bool>),
+    /// A `section` block of a pin folded (true) or opened: the pin, the section's id.
+    FoldSection(String, String, bool),
     /// What the daemon said refusing a fold, where it did.
     Refused(Option<String>),
     /// A width of a pin drawn for its agent (its ask), or why it wasn't (`pin_draw`).
@@ -523,7 +534,36 @@ impl ArmadaApp {
                 let Some(conn) = self.conn.clone() else { return };
                 let (messenger, from) = (cx.messenger(), Arc::downgrade(&conn));
                 cx.work(
-                    move || match conn.call_reply(Request::PinFold { tree_id, names, fold }) {
+                    move || match conn.call_reply(Request::PinFold { tree_id, names, fold, ids: Vec::new() }) {
+                        Ok(reply) if reply.ok => None,
+                        Ok(reply) => Some(reply.error.unwrap_or_else(|| "daemon error".into())),
+                        Err(trouble) => {
+                            messenger.send(Msg::CallTrouble(from, trouble));
+                            None
+                        }
+                    },
+                    |refused| Msg::Pins(PinsMsg::Refused(refused)),
+                );
+            }
+            PinsMsg::FoldSection(pin, id, fold) => {
+                // (Kept by the host where it keeps them: at once here, and its word, when it
+                // comes, what every app shows. A host older would fold the whole pin: the
+                // fold stays in this window.)
+                if !self.pins_pane.sections_kept {
+                    self.pins_pane.sections_here.insert((pin, id), fold);
+                    cx.invalidate();
+                    return;
+                }
+                let Some(tree_id) = self.active_tree.clone() else { return };
+                if let Some(info) = self.pins.iter_mut().find(|p| p.name == pin) {
+                    info.folds.insert(id.clone(), fold);
+                }
+                cx.invalidate();
+                let Some(conn) = self.conn.clone() else { return };
+                let (messenger, from) = (cx.messenger(), Arc::downgrade(&conn));
+                let request = Request::PinFold { tree_id, names: vec![pin], fold: Some(fold), ids: vec![id] };
+                cx.work(
+                    move || match conn.call_reply(request) {
                         Ok(reply) if reply.ok => None,
                         Ok(reply) => Some(reply.error.unwrap_or_else(|| "daemon error".into())),
                         Err(trouble) => {
@@ -608,6 +648,8 @@ impl ArmadaApp {
                 self.pins_pane.tables.retain(|(of, _), _| *of != pin);
                 self.pins_pane.pressed.retain(|(of, _, _), _| *of != pin);
                 self.pins_pane.commands.retain(|(of, _), _| *of != pin);
+                self.pins_pane.times.retain(|(of, _, _), _| *of != pin);
+                self.pins_pane.sections_here.retain(|(of, _), _| *of != pin);
                 self.run_daemon_action(Request::PinRemove { tree_id, name: pin }, format!("Removed “{title}”. Its agent can pin it again."), cx);
             }
             PinsMsg::Source(pin, ask) => self.ask_source(pin, ask, cx),
@@ -633,7 +675,7 @@ impl ArmadaApp {
         let wide = shown.is_some_and(PinInfo::is_wide);
         let folded = shown.is_some_and(PinInfo::is_folded);
         let places = self.status.as_ref().is_some_and(|s| s.pins >= 1);
-        let folds = self.status.as_ref().is_some_and(|s| s.pins >= olo_armada_proto::PINS_LEVEL);
+        let folds = self.status.as_ref().is_some_and(|s| s.pins >= olo_armada_proto::PINS_FOLD);
         let mut menu = Menu::new("Pin").item("Full Width", "wide").checked(wide).enabled(places);
         if !places {
             let said = match self.host_label() {
@@ -762,6 +804,7 @@ impl ArmadaApp {
         let pins = &self.pins;
         self.pins_pane.pressed.retain(|(of, _, _), pressed| pins.iter().any(|p| p.name == *of && (p.updated_at, p.data_updated_at) == pressed.stamps));
         self.pins_pane.commands.retain(|(of, _), _| pins.iter().any(|p| p.name == *of));
+        self.pins_pane.times.retain(|(of, _, _), _| pins.iter().any(|p| p.name == *of));
     }
 
     pub(crate) fn build_pins_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
@@ -814,8 +857,10 @@ impl ArmadaApp {
         self.pins_pane.pictures.begin_drawing();
         let mut wide: Vec<Element> = Vec::new();
         let mut columns: Vec<(usize, Vec<Element>)> = (0..across).map(|_| (0, Vec::new())).collect();
-        // (Folding is offered where the daemon keeps it: an older one would forget it.)
-        let folds = self.status.as_ref().is_some_and(|s| s.pins >= olo_armada_proto::PINS_LEVEL);
+        // (Folding is offered where the daemon keeps it: an older one would forget it. A
+        // section's fold, where it keeps those too; else in this window.)
+        let folds = self.status.as_ref().is_some_and(|s| s.pins >= olo_armada_proto::PINS_FOLD);
+        self.pins_pane.sections_kept = self.status.as_ref().is_some_and(|s| s.pins >= olo_armada_proto::PINS_SECTION_FOLDS);
         for pin in &pins {
             let boxed = self.pins_pane.pin_box(cx, pin, if pin.is_wide() { wide_w } else { box_w }, folds, pin.is_folded());
             let name = pin.name.clone();
@@ -1117,38 +1162,8 @@ impl PinsPane {
                 } else {
                     format!("{:.0}%", (value / max * 100.0).clamp(0.0, 100.0))
                 };
-                let fraction = (value / max) as f32;
-                let figure_w = f32::from(style::text_width(SharedString::from(figure.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 2.0;
-                // (A progress bar to agents too, as the kit's own is: its name and how far.)
-                let (named, read): (SharedString, SharedString) = (label.clone().into(), figure.clone().into());
-                let bar = canvas(move |g, b| {
-                    let p = theme::palette();
-                    let slate = if p.mode == ThemeMode::Dark { [0x8C, 0x9D, 0xB3, 0xFF] } else { [0x5E, 0x6E, 0x84, 0xFF] };
-                    let bar = style::snap(g, Bounds::from_corners(point(b.left(), b.center().y - px(4.0)), point(b.right(), b.center().y + px(4.0))));
-                    level_bar(g, bar, fraction, Some(style::c(slate)), &p);
-                    g.agent(olo_kit::agent::Node { role: "ProgressBar", name: Some(named.clone()), value: Some(read.clone()), bounds: b, enabled: true, ..Default::default() });
-                })
-                .paint_key(style::key(("pin-progress", fraction.to_bits(), &label, &figure)))
-                .flex_1()
-                .min_w(px(40.0))
-                .h(px(m::LABEL_ROW));
                 let name = olo_armada_proto::pin_view::named(block, data, at);
-                let mut col = div().flex().flex_col().w_full();
-                if !label.is_empty() {
-                    let (label, said) = label_lines(label, width);
-                    if let Some(said) = said {
-                        self.decide(format!("{name}: {said}"));
-                    }
-                    col = col.child(label);
-                }
-                // (Its figure whole: where it and the least of a bar don't fit beside each
-                // other, it goes under the bar.)
-                if figure_w + m::TIGHT + BAR_LEAST > width {
-                    self.decide(format!("{name}: its figure “{figure}” under its bar"));
-                    return col.child(div().flex().w_full().child(bar)).child(StringView::new(figure).height(m::LABEL_ROW)).into_element();
-                }
-                col.child(div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().child(bar).child(div().w(px(figure_w)).flex_shrink_0().child(StringView::new(figure).height(m::LABEL_ROW))))
-                    .into_element()
+                self.bar_with_figure(label, figure, (value / max) as f32, width, &name)
             }
             "list" => {
                 let items = match prop(block, data, "items") {
@@ -1434,6 +1449,11 @@ impl PinsPane {
             "pictures" => self.pin_pictures(cx, pin, block, width),
             "command" => self.pin_command(cx, pin, block, width, *count),
             "file" => self.pin_file_block(cx, pin, block, width),
+            "section" => self.pin_section(cx, pin, block, width, count, depth),
+            "steps" => self.pin_steps(cx, pin, block, width, at),
+            "callout" => self.pin_callout(pin, block),
+            "time" => self.pin_time(cx, pin, block, width, at),
+            "facts" => self.pin_facts(pin, block, width, at),
             "" => note("(A block with no \"type\".)".into()),
             other => note(format!("(This app doesn’t know the block “{other}”.)")),
         }
@@ -1575,6 +1595,42 @@ impl PinsPane {
 
     /// What a block decided to fit, said to the agent its pin is drawn for (nothing in the
     /// tab).
+    /// A bar of how far something is (a `progress` block's, a `steps` block's done), in
+    /// neutral slate, its label over it and its figure at its right in primary ink (under
+    /// it, where the two don't fit side by side: the figure is never cut), a progress bar to
+    /// agents with its name and figure.
+    fn bar_with_figure(&mut self, label: String, figure: String, fraction: f32, width: f32, name: &str) -> Element {
+        let figure_w = f32::from(style::text_width(SharedString::from(figure.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 2.0;
+        let (named, read): (SharedString, SharedString) = (label.clone().into(), figure.clone().into());
+        let bar = canvas(move |g, b| {
+            let p = theme::palette();
+            let slate = if p.mode == ThemeMode::Dark { [0x8C, 0x9D, 0xB3, 0xFF] } else { [0x5E, 0x6E, 0x84, 0xFF] };
+            let bar = style::snap(g, Bounds::from_corners(point(b.left(), b.center().y - px(4.0)), point(b.right(), b.center().y + px(4.0))));
+            level_bar(g, bar, fraction, Some(style::c(slate)), &p);
+            g.agent(olo_kit::agent::Node { role: "ProgressBar", name: Some(named.clone()), value: Some(read.clone()), bounds: b, enabled: true, ..Default::default() });
+        })
+        .paint_key(style::key(("pin-progress", fraction.to_bits(), &label, &figure)))
+        .flex_1()
+        .min_w(px(BAR_LEAST))
+        .h(px(m::LABEL_ROW));
+        let mut col = div().flex().flex_col().w_full();
+        if !label.is_empty() {
+            let (label, said) = label_lines(label, width);
+            if let Some(said) = said {
+                self.decide(format!("{name}: {said}"));
+            }
+            col = col.child(label);
+        }
+        // (Its figure whole: where it and the least of a bar don't fit beside each
+        // other, it goes under the bar.)
+        if figure_w + m::TIGHT + BAR_LEAST > width {
+            self.decide(format!("{name}: its figure “{figure}” under its bar"));
+            return col.child(div().flex().w_full().child(bar)).child(StringView::new(figure).height(m::LABEL_ROW)).into_element();
+        }
+        col.child(div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().child(bar).child(div().w(px(figure_w)).flex_shrink_0().child(StringView::new(figure).height(m::LABEL_ROW))))
+            .into_element()
+    }
+
     fn decide(&mut self, said: String) {
         if let Some(decided) = self.decided.as_mut()
             && decided.len() < olo_armada_proto::PIN_DRAWN_WORDS_MOST
@@ -1988,7 +2044,7 @@ mod tests {
 
     /// A folder of its own for a host's socket, removed as the test ends (a failing one's
     /// too), and a connection to it.
-    fn host_dir(what: &str) -> crate::test_dir::TestDir {
+    pub(super) fn host_dir(what: &str) -> crate::test_dir::TestDir {
         crate::test_dir::TestDir::new(what)
     }
 

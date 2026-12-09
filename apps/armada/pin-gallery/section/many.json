@@ -1,0 +1,268 @@
+{
+  "title": "Twenty sections",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "section",
+        "id": "s0",
+        "title": "Part 1",
+        "count": "0",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 1 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s1",
+        "title": "Part 2",
+        "count": "1",
+        "collapsed": true,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 2 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s2",
+        "title": "Part 3",
+        "count": "2",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 3 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s3",
+        "title": "Part 4",
+        "count": "3",
+        "collapsed": true,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 4 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s4",
+        "title": "Part 5",
+        "count": "4",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 5 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s5",
+        "title": "Part 6",
+        "count": "5",
+        "collapsed": true,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 6 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s6",
+        "title": "Part 7",
+        "count": "6",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 7 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s7",
+        "title": "Part 8",
+        "count": "7",
+        "collapsed": true,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 8 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s8",
+        "title": "Part 9",
+        "count": "8",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 9 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s9",
+        "title": "Part 10",
+        "count": "9",
+        "collapsed": true,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 10 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s10",
+        "title": "Part 11",
+        "count": "10",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 11 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s11",
+        "title": "Part 12",
+        "count": "11",
+        "collapsed": true,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 12 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s12",
+        "title": "Part 13",
+        "count": "12",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 13 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s13",
+        "title": "Part 14",
+        "count": "13",
+        "collapsed": true,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 14 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s14",
+        "title": "Part 15",
+        "count": "14",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 15 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s15",
+        "title": "Part 16",
+        "count": "15",
+        "collapsed": true,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 16 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s16",
+        "title": "Part 17",
+        "count": "16",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 17 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s17",
+        "title": "Part 18",
+        "count": "17",
+        "collapsed": true,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 18 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s18",
+        "title": "Part 19",
+        "count": "18",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 19 says."
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "s19",
+        "title": "Part 20",
+        "count": "19",
+        "collapsed": true,
+        "children": [
+          {
+            "type": "text",
+            "text": "What part 20 says."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -2072,6 +2072,9 @@ Bigger text
 Black
 काला
 
+Blocked
+रुका हुआ
+
 Blue
 नीला
 
@@ -12861,6 +12864,9 @@ Skip syncing the index to disk
 Skip this step
 यह चरण छोड़ें
 
+Skipped
+छोड़ा गया
+
 Sleep
 स्लीप
 
@@ -13207,6 +13213,9 @@ Step {} of {}
 
 Step {} of {} · {} of {} changed files copied
 चरण {} / {} · बदली हुई {} / {} फ़ाइलें कॉपी हुईं
+
+Steps
+चरण
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 चरण 1 से {0} पूरे हुए। “फिर कोशिश करें” चरण {1} से आगे बढ़ेगा।
@@ -14917,6 +14926,9 @@ To Do
 
 To allow it, you can also {}.
 अनुमति देने के लिए {} भी कर सकते हैं।
+
+To do
+करना है
 
 To the next display
 अगले डिस्प्ले पर
@@ -19111,6 +19123,12 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} of {} connections
 कनेक्शन: {} / {}
+
+{} of {} done
+{} / {} पूरे
+
+{} of {} done, {} skipped
+{} / {} पूरे, {} छोड़े गए
 
 {} of {} files
 {} / {} फ़ाइलें

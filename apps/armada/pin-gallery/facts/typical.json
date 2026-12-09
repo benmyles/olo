@@ -1,0 +1,45 @@
+{
+  "title": "Deploy",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "facts",
+        "rows": [
+          {
+            "key": "Host",
+            "value": "build-2"
+          },
+          {
+            "key": "Branch",
+            "value": "main"
+          },
+          {
+            "key": "Commit",
+            "value": "60a33c40b"
+          },
+          {
+            "key": "Started by",
+            "value": "lead"
+          },
+          {
+            "key": "Region",
+            "value": "eu-west"
+          },
+          {
+            "key": "Status",
+            "value": "Rolling out, 3 of 8 hosts"
+          },
+          {
+            "key": "Rollback",
+            "value": "One command: oa job run rollback"
+          },
+          {
+            "key": "Owner",
+            "value": "dana"
+          }
+        ]
+      }
+    ]
+  }
+}

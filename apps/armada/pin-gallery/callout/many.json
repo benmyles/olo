@@ -1,0 +1,80 @@
+{
+  "title": "Twelve callouts",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "callout",
+        "level": "note",
+        "title": "Callout 1",
+        "text": "Its words, on a line."
+      },
+      {
+        "type": "callout",
+        "level": "warning",
+        "title": "Callout 2",
+        "text": "Its words, on a line."
+      },
+      {
+        "type": "callout",
+        "level": "failure",
+        "title": "Callout 3",
+        "text": "Its words, on a line."
+      },
+      {
+        "type": "callout",
+        "level": "done",
+        "title": "Callout 4",
+        "text": "Its words, on a line."
+      },
+      {
+        "type": "callout",
+        "level": "note",
+        "title": "Callout 5",
+        "text": "Its words, on a line."
+      },
+      {
+        "type": "callout",
+        "level": "warning",
+        "title": "Callout 6",
+        "text": "Its words, on a line."
+      },
+      {
+        "type": "callout",
+        "level": "failure",
+        "title": "Callout 7",
+        "text": "Its words, on a line."
+      },
+      {
+        "type": "callout",
+        "level": "done",
+        "title": "Callout 8",
+        "text": "Its words, on a line."
+      },
+      {
+        "type": "callout",
+        "level": "note",
+        "title": "Callout 9",
+        "text": "Its words, on a line."
+      },
+      {
+        "type": "callout",
+        "level": "warning",
+        "title": "Callout 10",
+        "text": "Its words, on a line."
+      },
+      {
+        "type": "callout",
+        "level": "failure",
+        "title": "Callout 11",
+        "text": "Its words, on a line."
+      },
+      {
+        "type": "callout",
+        "level": "done",
+        "title": "Callout 12",
+        "text": "Its words, on a line."
+      }
+    ]
+  }
+}

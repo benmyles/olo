@@ -1,0 +1,19 @@
+{
+  "title": "Facts as an object",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "facts",
+        "rows": "{{env}}"
+      }
+    ]
+  },
+  "data": {
+    "env": {
+      "RUST_LOG": "info",
+      "PORT": "8080",
+      "MODE": "staging"
+    }
+  }
+}
