@@ -4265,9 +4265,29 @@ def job_asks_answered(c):
         return job if job and job.get("status") in ("succeeded", "failed", "cancelled") else None
 
     job = c.run.look(h, ended_or_asked, TURN * 3, "its job asked, answered and ended", every=0.5)
-    told = [e for e in c.run.events(before, h) if e["kind"] == "message_given" and "job_asking" in (e["payload"].get("kinds") or [])]
-    asked = [e for e in c.run.events(before) if e["kind"] == "job_asking" and (e.get("payload") or {}).get("asking") and e["payload"].get("job_id") == job["job_id"]]
-    typed = [e for e in c.run.events(before) if e["kind"] == "job_input" and (e.get("payload") or {}).get("job_id") == job["job_id"]]
+
+    def counted():
+        events = c.run.events(before)
+        told = [e for e in events if e.get("handle") == h and e["kind"] == "message_given" and "job_asking" in (e["payload"].get("kinds") or [])]
+        asked = [e for e in events if e["kind"] == "job_asking" and (e.get("payload") or {}).get("asking") and e["payload"].get("job_id") == job["job_id"]]
+        typed = [e for e in events if e["kind"] == "job_input" and (e.get("payload") or {}).get("job_id") == job["job_id"]]
+        return told, asked, typed
+
+    # (What is counted, waited for a few seconds where it isn't there yet: the daemon records
+    # the question given (`message_given`) at the look that sees its words taken, and the
+    # answer typed (`job_input`) after its write, and either can come after the job's end,
+    # which is what was waited for above. Codex's mock answers the moment the words are at
+    # its prompt: told 0 times in the lead's run 16, its `message_given` 35 ms after the job
+    # finished, 2026-12-09. A second one in that wait is counted and fails it.)
+    def recorded(_a):
+        told, _, typed = counted()
+        return (told and typed) or None
+
+    try:
+        c.run.until(h, recorded, 5, "its question given and its answer typed, recorded")
+    except Failed:
+        pass
+    told, asked, typed = counted()
     log = c.run.oa("job", "log", job["job_id"])
     out = f"its job {job['job_id']} {job.get('status')} (exit {job.get('exit_code')}); told {len(told)} time(s) it may be asking; typed: {[e['summary'] for e in typed]}"
     if job.get("status") != "succeeded" or f"got {word}" not in log:
@@ -4297,6 +4317,17 @@ def given(c, since, h):
 def gave(c, since, h, msg_id):
     """The roads `msg_id` was given to `h` by since `since` (once: one road)."""
     return [via for via, ids in given(c, since, h) if msg_id in ids]
+
+
+def gave_typed(c, since, h, msg_id):
+    """`gave`, for a message the typed road gave, waited for a few seconds where it isn't
+    given yet: the daemon records it given at the look that sees its words taken, which can
+    come after what a case waited for (its receipt, a mock's answer); counted at once, it
+    wasn't given (told-race, 2026-12-09). Waited for, never more than that."""
+    try:
+        return c.run.until(h, lambda _a: gave(c, since, h, msg_id) or None, 5, "the message given, recorded")
+    except Failed:
+        return gave(c, since, h, msg_id)
 
 
 def idle_after(c, h, since, test=lambda e: True):
@@ -4489,7 +4520,7 @@ def typed_at_empty_field(c):
     h = c.start(flags=HARNESSES[c.harness]["flags"] + ["--bare"])
     before = c.run.cursor()
     r = sent(c, h, "Reply with only the word OLIVE.")
-    roads = gave(c, before, h, r["msg_id"])
+    roads = gave_typed(c, before, h, r["msg_id"])
     if r["status"] != "delivered" or r.get("via") != "typed" or roads != ["typed"]:
         raise Failed(f"told {r['status']} ({r.get('kept_because')}), given by {roads}")
     screen = c.screen(h)
@@ -5193,7 +5224,7 @@ def files_typed(c):
     r = sent_files(c, h, ONE_WORD, files)
     if c.harness != "codex":
         said = said_back(c, h, before, [word])
-        roads = gave(c, before, h, r["msg_id"])
+        roads = gave_typed(c, before, h, r["msg_id"])
         out = f"{path.name} by {roads}; it said {said[:60]!r}"
         if roads != ["typed"]:
             raise Failed(f"{out}: not typed")
@@ -5211,7 +5242,7 @@ def files_typed(c):
         c.run.look(h, lambda _a: back(), TURN, "the file's word back at the server", every=0.5)
     except Failed:
         pass
-    roads = gave(c, before, h, r["msg_id"])
+    roads = gave_typed(c, before, h, r["msg_id"])
     typed = subprocess.run([str(MOCK), "said", str(c.dir / "mock")], capture_output=True, text=True, timeout=30).stdout
     named = [json.loads(line) for line in typed.splitlines() if path.name in line]
     came_back = back()
