@@ -7390,6 +7390,7 @@ dependencies = [
  "olo-agent-screen",
  "olo-armada-proto",
  "olo-armada-pty",
+ "olo-rex-vt",
  "olo-ssh-sign",
  "olo-sync",
  "olo-watch",

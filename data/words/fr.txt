@@ -1686,6 +1686,9 @@ Au prochain démarrage
 At a time of its own
 À une heure personnalisée
 
+At another window’s size: click or type here to fit it
+À la taille d’une autre fenêtre : cliquez ou tapez ici pour l’ajuster
+
 At full speed
 À pleine vitesse
 
@@ -19738,6 +19741,9 @@ Le gestionnaire de paquets de {} a interrogé le dépôt de Rex à l’ouverture
 
 {}’s quota was reset.
 Le quota de {} a été réinitialisé.
+
+{}’s screen is shown when its program next writes.
+L’écran de {} s’affiche dès que son programme écrit à nouveau.
 
 {}’s terminal
 Terminal de {}

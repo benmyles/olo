@@ -1165,6 +1165,21 @@ the same day:
   keep every `jato` command, `diag` too, out of the time pictures are
   taken.
 
+### A terminal's snapshot, mid-sequence: refused, and what it costs to wait (2026-12-09, ARMADA-HOST-4 C)
+
+libghostty's `encode_snapshot` answers `invalid value` while the terminal's parser is in the
+middle of a sequence: a program's `\033[3` read in one chunk and `1m` in the next, or half a
+UTF-8 character. A program that writes in small pieces (a shell's `printf` per word, a harness
+streaming) is there often, and one stopped there (a `sleep` after `\033[`) stays there. So
+never take one with `encode_snapshot` and give up: `PtySession::snapshot` waits for the reader to
+end the sequence and takes it under the same lock, numbered; `cut_snapshot` writes CAN (0x18),
+which ends any sequence (half a character before it becomes U+FFFD), for a program that ended or
+a hand-over at its bound. The wait is a channel the reader sends on (`wishes`), not a poll.
+
+Debug builds check lock order (tracing_mutex): the PTY's are hand-over, then screen, then
+subscribers or wishes; size, then screen; typing, then hand-over. A test that takes them in
+another order panics in a debug build only, so `jato test -p olo-armada-pty` finds it first.
+
 ### A view drawn offscreen in a test is laid out, not drawn (2026-12-09, ARMADA-HOST-3)
 
 `olo_kit::offscreen::draw` (an Agent Armada pin drawn for its agent) needs a Blade context:

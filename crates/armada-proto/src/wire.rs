@@ -1807,6 +1807,11 @@ pub enum ResponseData {
         snapshot: Vec<u8>,
         cols: u16,
         rows: u16,
+        /// The number of the last change of the screen the snapshot holds: what is pushed
+        /// of the terminal after it has a higher one ([`ServerPush::PtyOutput`]'s `seq`,
+        /// [`ServerPush::PtyResized`]'s). None from a daemon that doesn't number them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seq: Option<u64>,
     },
     /// A program's copy ([`Request::PtyCopyTake`]): its text, in base64 (any bytes the
     /// program gave, a third more on the wire, however many of them a JSON string would
@@ -1902,6 +1907,26 @@ pub enum ServerPush {
         tree_id: String,
         handle: String,
         bytes: Vec<u8>,
+        /// The terminal (one that ended and was started again is another), and the number
+        /// of this change of its screen: a copy of the screen applies each in order, from
+        /// the one after its snapshot's ([`ResponseData::PtyAttached`]'s `seq`). None from
+        /// a daemon that doesn't number them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pty_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seq: Option<u64>,
+    },
+    /// A terminal's screen made `cols` × `rows` (by any client: every attach and resize
+    /// sets its size), change number `seq` of its screen: a copy of it is made that size
+    /// there, in its order with what was written (`PtyOutput`). An app from before it
+    /// knew this push passes it over.
+    PtyResized {
+        tree_id: String,
+        handle: String,
+        pty_id: String,
+        seq: u64,
+        cols: u16,
+        rows: u16,
     },
     PtySnapshot {
         tree_id: String,

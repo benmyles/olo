@@ -19,7 +19,11 @@ use crate::pty::{HandoffEntry, PtyError, PtySpawnConfig, SpawnedPty};
 /// Output/lifecycle events pushed by a [`PtySession`] to subscribed listeners.
 #[derive(Clone, Debug)]
 pub enum PtyEvent {
-    Output { pty_id: String, tree_id: String, handle: String, bytes: Vec<u8> },
+    /// What its program wrote, as read, and the number of this change of its screen
+    /// (`seq`: [`PtySession::snapshot`]).
+    Output { pty_id: String, tree_id: String, handle: String, seq: u64, bytes: Vec<u8> },
+    /// Its screen made `cols` × `rows` (change number `seq`), before its program was told.
+    Resized { pty_id: String, tree_id: String, handle: String, seq: u64, cols: u16, rows: u16 },
     Exited { pty_id: String, tree_id: String, handle: String, code: i32 },
     /// Its program copied something (OSC 52): kept in the terminal's one slot, the newest
     /// only, for a person's app to take by `id` ([`PtySession::copied`]); its size; whether
@@ -101,6 +105,41 @@ enum Input {
     TypedWritten,
 }
 
+/// A terminal's screen and history as a `GHOSTSNP` snapshot ([`PtySession::snapshot`]):
+/// its size, and the number of the last change of the screen it holds (`seq`): every change
+/// after it is told with a higher one ([`PtyEvent::Output`], [`PtyEvent::Resized`]).
+#[derive(Clone, Debug)]
+pub struct Snapshot {
+    pub bytes: Vec<u8>,
+    pub cols: u16,
+    pub rows: u16,
+    pub seq: u64,
+}
+
+/// How long [`PtySession::snapshot`] waits for a program in the middle of writing a sequence
+/// to finish it (half a colour, half a character: libghostty encodes no screen then).
+pub const SNAPSHOT_WAIT: Duration = Duration::from_secs(1);
+
+/// A hand-over's bounds, for all the daemon's terminals at once, however many: what was
+/// typed written, then a screen in the middle of a sequence read on to its end
+/// ([`PtyManager::prepare_all_handoffs`]).
+const HANDOFF_WRITTEN: Duration = Duration::from_millis(500);
+const HANDOFF_READ_ON: Duration = Duration::from_millis(500);
+
+/// Cancel (CAN): ends any sequence a screen is in the middle of, drawing nothing; half a
+/// character before it is drawn as one replacement character.
+const CANCEL: &[u8] = b"\x18";
+
+/// Where a terminal's reader stands with a hand-over to the daemon's next build.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hand {
+    Reading,
+    /// Nothing more is typed, and it reads on only until its screen is between sequences.
+    ReadOn,
+    /// It reads nothing: what the program writes waits in the kernel for the next build.
+    Held,
+}
+
 /// One live PTY session with its own `GhosttyTerminal` and strictly ordered writer.
 pub struct PtySession {
     pub pty_id: String,
@@ -119,9 +158,19 @@ pub struct PtySession {
     exit_code: Arc<Mutex<Option<i32>>>,
     last_proc: Mutex<Option<(u64, Instant)>>,
     subscribers: Arc<Mutex<Vec<mpsc::Sender<PtyEvent>>>>,
-    /// True while the daemon hands its terminals to the build that takes over: the reader
-    /// reads nothing then, and what the program writes waits in the kernel for that build.
-    handing_over: Arc<(Mutex<bool>, Condvar)>,
+    /// Where a hand-over to the build that takes over stands: while it is under way nothing
+    /// is typed, and the reader reads nothing (or, its screen in the middle of a sequence,
+    /// on to that sequence's end): what the program writes waits in the kernel for that build.
+    handing_over: Arc<(Mutex<Hand>, Condvar)>,
+    /// The number of the last change of its screen: what its program wrote, a resize.
+    /// Changed only under the screen's lock, where each change is made and passed on, so
+    /// the numbers' order is the screen's and every listener's.
+    seq: Arc<AtomicU64>,
+    /// Snapshots asked while the screen was in the middle of a sequence: taken by the
+    /// reader at the end of the first write that leaves it between sequences (`wishing`:
+    /// whether any is asked).
+    wishes: Arc<Mutex<Vec<mpsc::Sender<Snapshot>>>>,
+    wishing: Arc<AtomicBool>,
     /// Held while one message is typed and entered, so two sent at once aren't mixed
     /// (one's text, the other's, then two Enters).
     typing: Mutex<()>,
@@ -156,7 +205,7 @@ impl PtySession {
     /// Spawn a new PTY session and start its reader + ordered writer threads.
     pub fn spawn(tree_id: String, handle: String, cfg: &PtySpawnConfig, on_event: Option<mpsc::Sender<PtyEvent>>) -> Result<Arc<Self>, PtyError> {
         let pty = Arc::new(SpawnedPty::spawn(cfg)?);
-        Self::from_spawned(new_id(), cfg.run, cfg.personal, tree_id, handle, pty, cfg.cols, cfg.rows, None, on_event)
+        Self::from_spawned(new_id(), cfg.run, cfg.personal, tree_id, handle, pty, cfg.cols, cfg.rows, (None, 0), on_event)
     }
 
     /// Adopt an inherited PTY across a `SIGURG` hot-upgrade.
@@ -171,7 +220,7 @@ impl PtySession {
             let _ = std::fs::remove_file(file);
             olo_rex_vt::snapshot::SnapshotDecoder::decode_all(bytes?, false, None).ok().map(|(term, _)| term)
         });
-        let sess = Self::from_spawned(entry.pty_id.clone(), entry.run, entry.personal, entry.tree_id.clone(), entry.handle.clone(), pty, entry.cols, entry.rows, screen, on_event)?;
+        let sess = Self::from_spawned(entry.pty_id.clone(), entry.run, entry.personal, entry.tree_id.clone(), entry.handle.clone(), pty, entry.cols, entry.rows, (screen, entry.seq), on_event)?;
         *sess.input_seen.lock().unwrap_or_else(|e| e.into_inner()) = entry.input_seen.clone();
         Ok(sess)
     }
@@ -186,7 +235,10 @@ impl PtySession {
         pty: Arc<SpawnedPty>,
         cols: u16,
         rows: u16,
-        screen: Option<GhosttyTerminal>,
+        // (Its screen and the number of its last change, as the build before left them: its
+        // changes are numbered on from there, so a terminal's numbers only rise, whichever
+        // build tells them.)
+        (screen, first_seq): (Option<GhosttyTerminal>, u64),
         on_event: Option<mpsc::Sender<PtyEvent>>,
     ) -> Result<Arc<Self>, PtyError> {
         // (From its fork, on the forking thread, or its start as the build before said it:
@@ -203,7 +255,10 @@ impl PtySession {
         let term = Arc::new(Mutex::new(term));
         let typist = Arc::new(Mutex::new((None, 0)));
         let copy: Arc<Mutex<Option<Kept>>> = Arc::new(Mutex::new(None));
-        let handing_over = Arc::new((Mutex::new(false), Condvar::new()));
+        let handing_over = Arc::new((Mutex::new(Hand::Reading), Condvar::new()));
+        let seq = Arc::new(AtomicU64::new(first_seq));
+        let wishes: Arc<Mutex<Vec<mpsc::Sender<Snapshot>>>> = Arc::new(Mutex::new(Vec::new()));
+        let wishing = Arc::new(AtomicBool::new(false));
         let drawn = Arc::new(AtomicU64::new(0));
         let typed_drawn = Arc::new(AtomicU64::new(0));
         let alive = Arc::new(AtomicBool::new(true));
@@ -271,6 +326,7 @@ impl PtySession {
         let reader_handing_over = handing_over.clone();
         let (reader_typist, reader_copy) = (typist.clone(), copy.clone());
         let reader_drawn = drawn.clone();
+        let (reader_seq, reader_wishes, reader_wishing) = (seq.clone(), wishes.clone(), wishing.clone());
         let (r_id, r_tree, r_handle) = (pty_id.clone(), tree_id.clone(), handle.clone());
         std::thread::Builder::new()
             .name(format!("pty-rd-{}", &pty_id[..8.min(pty_id.len())]))
@@ -305,7 +361,7 @@ impl PtySession {
                     }
                     let (held, let_go) = &*reader_handing_over;
                     let mut handing = held.lock().unwrap_or_else(|e| e.into_inner());
-                    while *handing {
+                    while *handing == Hand::Held {
                         handing = let_go.wait(handing).unwrap_or_else(|e| e.into_inner());
                     }
                     match reader.read(&mut buf) {
@@ -321,10 +377,35 @@ impl PtySession {
                             // have it, whatever terminal it shows), and nothing of a
                             // person's clipboard is ever told the program. (Counted as
                             // drawn under the screen's lock: `screen_since_typed`.)
+                            // (Numbered and passed on with the screen held: a snapshot taken
+                            // under the same lock holds every write numbered up to its own
+                            // number and none after, and each listener hears them in order.)
                             let answered = match reader_term.lock() {
                                 Ok(mut t) => {
                                     let answered = t.vt_write_answering(&chunk, PTY_COPY_MOST);
                                     reader_drawn.fetch_add(1, Ordering::AcqRel);
+                                    let seq = reader_seq.fetch_add(1, Ordering::AcqRel) + 1;
+                                    broadcast(&reader_subs, PtyEvent::Output { pty_id: r_id.clone(), tree_id: r_tree.clone(), handle: r_handle.clone(), seq, bytes: chunk });
+                                    // (A snapshot asked in the middle of a sequence, or a
+                                    // hand-over reading on to the end of one: done at the
+                                    // first write that leaves the screen between them.)
+                                    let wished = reader_wishing.load(Ordering::Acquire);
+                                    if (wished || *handing == Hand::ReadOn)
+                                        && let Ok(bytes) = t.encode_snapshot()
+                                    {
+                                        if wished {
+                                            let (cols, rows) = t.size();
+                                            reader_wishing.store(false, Ordering::Release);
+                                            let shot = Snapshot { bytes, cols, rows, seq };
+                                            for asked in std::mem::take(&mut *reader_wishes.lock().unwrap_or_else(|e| e.into_inner())) {
+                                                let _ = asked.send(shot.clone());
+                                            }
+                                        }
+                                        if *handing == Hand::ReadOn {
+                                            *handing = Hand::Held;
+                                            let_go.notify_all();
+                                        }
+                                    }
                                     answered
                                 }
                                 Err(_) => Default::default(),
@@ -332,7 +413,6 @@ impl PtySession {
                             if !answered.answers.is_empty() {
                                 let _ = reader_answers.send(Input::Bytes(answered.answers));
                             }
-                            broadcast(&reader_subs, PtyEvent::Output { pty_id: r_id.clone(), tree_id: r_tree.clone(), handle: r_handle.clone(), bytes: chunk });
                             if let Some(copied) = answered.copied {
                                 copies += 1;
                                 let (id, bytes, too_long) = match copied {
@@ -393,6 +473,9 @@ impl PtySession {
             last_proc: Mutex::new(None),
             subscribers,
             handing_over,
+            seq,
+            wishes,
+            wishing,
             typing: Mutex::new(()),
             input_seen: Mutex::new(Vec::new()),
             typist,
@@ -434,7 +517,7 @@ impl PtySession {
     /// never answered for, so whoever asks is to ask again.
     fn enqueue(&self, bytes: Vec<u8>, typist: Option<Option<&str>>) -> io::Result<()> {
         let handing = self.handing_over.0.lock().unwrap_or_else(|e| e.into_inner());
-        if *handing {
+        if *handing != Hand::Reading {
             return Err(io::Error::new(io::ErrorKind::WouldBlock, "the terminal is being handed to the daemon's next build"));
         }
         if let Some(typist) = typist
@@ -560,10 +643,18 @@ impl PtySession {
         if *size == (cols, rows, cell_w, cell_h) {
             return Ok(());
         }
-        self.pty.resize(cols, rows, cell_w, cell_h)?;
+        // (The screen first, numbered and passed on, then its program told, as a terminal
+        // of its own does: a program that draws again at once for its new size is read
+        // into a screen of that size. Told first, a quick repaint could be read into the
+        // old one.)
         if let Ok(mut t) = self.term.lock() {
-            let _ = t.resize(cols.max(20), rows.max(5), cell_w as u32, cell_h as u32);
+            let (c, r) = (cols.max(20), rows.max(5));
+            if t.resize(c, r, cell_w as u32, cell_h as u32).is_ok() {
+                let seq = self.seq.fetch_add(1, Ordering::AcqRel) + 1;
+                broadcast(&self.subscribers, PtyEvent::Resized { pty_id: self.pty_id.clone(), tree_id: self.tree_id.clone(), handle: self.handle.clone(), seq, cols: c, rows: r });
+            }
         }
+        self.pty.resize(cols, rows, cell_w, cell_h)?;
         *size = (cols, rows, cell_w, cell_h);
         Ok(())
     }
@@ -583,12 +674,52 @@ impl PtySession {
         term.apply_theme(&theme).map_err(|e| io::Error::other(e.to_string()))
     }
 
-    /// Encode a lossless `GHOSTSNP` binary snapshot of the terminal state.
-    pub fn encode_snapshot(&self) -> io::Result<(Vec<u8>, u16, u16)> {
-        let t = self.term.lock().map_err(|_| io::Error::other("terminal mutex poisoned"))?;
+    /// Its screen and history as they stand, a lossless `GHOSTSNP` snapshot, with the
+    /// number of the last change it holds. In the middle of a sequence (a program's write
+    /// split between two reads: half a colour, half a character) libghostty encodes none:
+    /// it is taken at the end of the first write after that leaves the screen between
+    /// sequences, waited for `within` at most. A program that ended in the middle of one
+    /// never ends it: its screen is taken with the sequence cut ([`CANCEL`]).
+    /// (Refused at once, as it was, an app showing another agent kept that one's screen
+    /// and wrote this one's output over it, and one connecting again kept the screen from
+    /// before, till a resize had the program draw all of it again.)
+    pub fn snapshot(&self, within: Duration) -> io::Result<Snapshot> {
+        let asked = {
+            let t = self.term.lock().map_err(|_| io::Error::other("the terminal's lock is poisoned"))?;
+            if let Ok(bytes) = t.encode_snapshot() {
+                let (cols, rows) = t.size();
+                return Ok(Snapshot { bytes, cols, rows, seq: self.seq.load(Ordering::Acquire) });
+            }
+            if !self.is_alive() {
+                drop(t);
+                return self.cut_snapshot();
+            }
+            // (Asked with the screen held: the reader's next write sees it.)
+            let (asked, answered) = mpsc::channel();
+            self.wishes.lock().unwrap_or_else(|e| e.into_inner()).push(asked);
+            self.wishing.store(true, Ordering::Release);
+            answered
+        };
+        match asked.recv_timeout(within) {
+            Ok(shot) => Ok(shot),
+            Err(_) if !self.is_alive() => self.cut_snapshot(),
+            Err(_) => Err(io::Error::other(format!("its program has been in the middle of writing a sequence for {} s", within.as_secs_f32()))),
+        }
+    }
+
+    /// The screen with the sequence it is in the middle of cut ([`CANCEL`], numbered and
+    /// passed on as the program's own writes are, so every copy of it is the same), then
+    /// its snapshot.
+    fn cut_snapshot(&self) -> io::Result<Snapshot> {
+        let mut t = self.term.lock().map_err(|_| io::Error::other("the terminal's lock is poisoned"))?;
+        if t.encode_snapshot().is_err() {
+            t.vt_write(CANCEL);
+            let seq = self.seq.fetch_add(1, Ordering::AcqRel) + 1;
+            broadcast(&self.subscribers, PtyEvent::Output { pty_id: self.pty_id.clone(), tree_id: self.tree_id.clone(), handle: self.handle.clone(), seq, bytes: CANCEL.to_vec() });
+        }
+        let bytes = t.encode_snapshot().map_err(|e| io::Error::other(e.to_string()))?;
         let (cols, rows) = t.size();
-        let snap = t.encode_snapshot().map_err(|e| io::Error::other(e.to_string()))?;
-        Ok((snap, cols, rows))
+        Ok(Snapshot { bytes, cols, rows, seq: self.seq.load(Ordering::Acquire) })
     }
 
     /// Plain text of the terminal screen + scrollback tail (zero external polling!).
@@ -721,27 +852,68 @@ impl PtySession {
 
     /// Prepare a `HandoffEntry` for `SIGURG` hot-upgrade `exec`: reading stops here (what
     /// the program writes from now on waits in the kernel for the build that takes over),
-    /// and the screen as it stands is saved in `dir` for that build to start from.
+    /// and the screen as it stands is saved in `dir` for that build to start from. (One
+    /// terminal's [`PtyManager::prepare_all_handoffs`].)
     pub fn prepare_handoff(&self, dir: &std::path::Path) -> HandoffEntry {
-        // (A message being typed is typed to its Enter first; then nothing more is taken,
-        // and what was taken is written before the terminal goes: a write the next build
-        // doesn't know of would be asked again and written twice, one never written lost.)
+        prepare_handoffs(&[self], dir).pop().expect("one terminal's entry")
+    }
+
+    /// A hand-over's first step: nothing more is taken to be typed, and nothing more read
+    /// (a message being typed is typed to its Enter first). What tells when what was taken
+    /// has been written to the program: a write the next build doesn't know of would be
+    /// asked again and written twice, one never written lost.
+    fn hold_for_handoff(&self) -> Option<mpsc::Receiver<()>> {
         let typing = self.typing.lock().unwrap_or_else(|e| e.into_inner());
-        *self.handing_over.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        *self.handing_over.0.lock().unwrap_or_else(|e| e.into_inner()) = Hand::Held;
         drop(typing);
         let (told, written) = mpsc::channel();
-        if self.input_tx.send(Input::Written(told)).is_ok() {
-            // (A program that reads nothing leaves the terminal's input full: not waited on.)
-            let _ = written.recv_timeout(Duration::from_millis(500));
+        self.input_tx.send(Input::Written(told)).ok().map(|()| written)
+    }
+
+    /// Its second: a screen in the middle of a sequence reads on to the sequence's end
+    /// (libghostty encodes no screen in the middle of one, and the next build would start
+    /// from a blank screen); whether it does.
+    fn read_on_for_handoff(&self) -> bool {
+        let (held, let_go) = &*self.handing_over;
+        let mut hand = held.lock().unwrap_or_else(|e| e.into_inner());
+        let between = self.term.lock().map(|t| t.encode_snapshot().is_ok()).unwrap_or(true);
+        if between || !self.is_alive() {
+            return false;
         }
-        let (cols, rows) = self.term.lock().map(|t| t.size()).unwrap_or((120, 40));
-        let screen = self.encode_snapshot().ok().and_then(|(snapshot, ..)| {
+        *hand = Hand::ReadOn;
+        let_go.notify_all();
+        true
+    }
+
+    /// Its third: read on till between sequences, or `deadline`, and then held where it is.
+    fn held_by(&self, deadline: Instant) {
+        let (held, let_go) = &*self.handing_over;
+        let mut hand = held.lock().unwrap_or_else(|e| e.into_inner());
+        while *hand == Hand::ReadOn {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                *hand = Hand::Held;
+                break;
+            }
+            hand = let_go.wait_timeout(hand, left).unwrap_or_else(|e| e.into_inner()).0;
+        }
+    }
+
+    /// Its last: its entry, with its screen saved in `dir`. Still in the middle of a
+    /// sequence at the hand-over's bound, the sequence is cut ([`CANCEL`]): the next build
+    /// starts from everything drawn before it, and what is left of it, read there, is drawn
+    /// as text till the program draws over it.
+    fn handoff_entry(&self, dir: &std::path::Path) -> HandoffEntry {
+        let shot = self.snapshot(Duration::ZERO).or_else(|_| self.cut_snapshot()).ok();
+        let (cols, rows) = shot.as_ref().map_or_else(|| self.term.lock().map(|t| t.size()).unwrap_or((120, 40)), |s| (s.cols, s.rows));
+        let seq = shot.as_ref().map_or_else(|| self.seq.load(Ordering::Acquire), |s| s.seq);
+        let screen = shot.and_then(|shot| {
             use std::io::Write as _;
             use std::os::unix::fs::OpenOptionsExt as _;
             let file = dir.join(format!("handoff-{}.screen", self.pty_id));
             // (What an agent's terminal showed is the account's alone.)
             let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&file).ok()?;
-            out.write_all(&snapshot).ok()?;
+            out.write_all(&shot.bytes).ok()?;
             Some(file)
         });
         let input_seen = self.input_seen.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -758,6 +930,7 @@ impl PtySession {
             run: self.run,
             personal: self.personal,
             started_ns: self.pty.started_ns.unwrap_or(0),
+            seq,
         }
     }
 
@@ -765,9 +938,30 @@ impl PtySession {
     /// and the terminal is this daemon's alone again (not passed to what it starts next).
     pub fn resume_after_handoff(&self) {
         crate::pty::set_cloexec(self.pty.master.as_raw_fd(), true);
-        *self.handing_over.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
+        *self.handing_over.0.lock().unwrap_or_else(|e| e.into_inner()) = Hand::Reading;
         self.handing_over.1.notify_all();
     }
+}
+
+/// The hand-over of `sessions`, all at once: each step for every terminal before the
+/// next, each wait one for all of them, so an update is held [`HANDOFF_WRITTEN`] and
+/// [`HANDOFF_READ_ON`] at most however many terminals there are. (Each terminal waited
+/// its own 500 ms for what was typed to be written, one after another: forty whose
+/// programs read nothing held an update 20 s.)
+fn prepare_handoffs(sessions: &[&PtySession], dir: &std::path::Path) -> Vec<HandoffEntry> {
+    let written: Vec<_> = sessions.iter().map(|s| s.hold_for_handoff()).collect();
+    // (A program that reads nothing leaves the terminal's input full: not waited on past
+    // the bound.)
+    let by = Instant::now() + HANDOFF_WRITTEN;
+    for told in written.iter().flatten() {
+        let _ = told.recv_timeout(by.saturating_duration_since(Instant::now()));
+    }
+    let reading_on: Vec<_> = sessions.iter().filter(|s| s.read_on_for_handoff()).collect();
+    let by = Instant::now() + HANDOFF_READ_ON;
+    for s in reading_on {
+        s.held_by(by);
+    }
+    sessions.iter().map(|s| s.handoff_entry(dir)).collect()
 }
 
 fn broadcast(subs: &Mutex<Vec<mpsc::Sender<PtyEvent>>>, ev: PtyEvent) {
@@ -860,7 +1054,7 @@ impl PtyManager {
             }
             _ => SpawnedPty::spawn(cfg)?,
         };
-        let sess = PtySession::from_spawned(new_id(), cfg.run, cfg.personal, tree_id.clone(), handle.clone(), Arc::new(pty), cfg.cols, cfg.rows, None, on_event)?;
+        let sess = PtySession::from_spawned(new_id(), cfg.run, cfg.personal, tree_id.clone(), handle.clone(), Arc::new(pty), cfg.cols, cfg.rows, (None, 0), on_event)?;
         let mut sessions = self.sessions.lock().unwrap();
         // (One started meanwhile: this one ended whole, its group with it, not kept.)
         if let Some(running) = sessions.get(&(tree_id.clone(), handle.clone())).filter(|s| s.is_alive()) {
@@ -953,7 +1147,8 @@ impl PtyManager {
     }
 
     pub fn prepare_all_handoffs(&self, dir: &std::path::Path) -> Vec<HandoffEntry> {
-        self.sessions.lock().unwrap().values().filter(|s| s.is_alive()).map(|s| s.prepare_handoff(dir)).collect()
+        let sessions: Vec<Arc<PtySession>> = self.sessions.lock().unwrap().values().filter(|s| s.is_alive()).cloned().collect();
+        prepare_handoffs(&sessions.iter().map(|s| &**s).collect::<Vec<_>>(), dir)
     }
 
     /// The hand-over prepared didn't happen: every terminal reads on here, and the screens
@@ -1040,9 +1235,9 @@ mod tests {
         let idx19 = text.find("L19").expect("L19 missing");
         assert!(idx0 < idx19, "expected ordered output, got:\n{text}");
 
-        let (snap, cols, rows) = sess.encode_snapshot().expect("encode_snapshot");
-        assert!(!snap.is_empty());
-        assert_eq!((cols, rows), (100, 30));
+        let snap = sess.snapshot(SNAPSHOT_WAIT).expect("snapshot");
+        assert!(!snap.bytes.is_empty());
+        assert_eq!((snap.cols, snap.rows), (100, 30));
 
         let (proc_snap, stats) = sess.sample_resources();
         assert!(proc_snap.alive);
@@ -1143,6 +1338,14 @@ mod tests {
         std::thread::sleep(Duration::from_millis(300));
         assert!(!old.plain_text(100).contains("meanwhile-1"), "the build handing over went on reading");
 
+        // (Its entry as a release before ARMADA-HOST-4 C wrote it (v2026.12.08.2), with no
+        // `seq`, is read all the same: an update from that release takes its terminals up,
+        // numbered from their start. Its clients attach again after any update: their
+        // connections close as the daemon executes the next build.)
+        let mut written = serde_json::to_value(&entries[0]).unwrap();
+        written.as_object_mut().unwrap().remove("seq");
+        assert_eq!(serde_json::from_value::<HandoffEntry>(written).expect("a release's entry, read").seq, 0);
+
         // The next build's side, in this process: the descriptor as it would be inherited.
         entries[0].master_fd = unsafe { libc::dup(entries[0].master_fd) };
         let (heard, hears) = mpsc::channel();
@@ -1155,12 +1358,144 @@ mod tests {
         new.write_input_once("client", 8, b"2\n".to_vec(), true, &[]).unwrap();
         assert!(shows(&new, "after-2"), "a write sent again was written twice:\n{}", new.plain_text(100));
         let mut told = Vec::new();
-        while let Ok(PtyEvent::Output { bytes, .. }) = hears.try_recv() {
+        let mut first = None;
+        while let Ok(PtyEvent::Output { seq, bytes, .. }) = hears.try_recv() {
+            first.get_or_insert(seq);
             told.extend(bytes);
         }
         assert!(String::from_utf8_lossy(&told).contains("after-2"), "nobody was told what it wrote after");
+        // (Its changes numbered on from the build before's: a client's copy following its
+        // numbers sees no number twice.)
+        assert_eq!(first, Some(entries[0].seq + 1), "the next build numbered its changes again from the start");
 
         new.terminate(Duration::from_millis(300));
+    }
+
+    /// `argv` as a terminal's program, 100 × 30, in /var/tmp.
+    fn run_of(script: &str) -> PtySpawnConfig {
+        PtySpawnConfig {
+            argv: vec!["/bin/sh".into(), "-c".into(), script.into()],
+            cwd: PathBuf::from("/var/tmp"),
+            cols: 100,
+            rows: 30,
+            env: BTreeMap::new(),
+            env_strip: Vec::new(),
+            allow_token_pool: false,
+            init: None,
+            supervise: None,
+            run: 0,
+            personal: false,
+        }
+    }
+
+    /// The screen of snapshot `shot`, as plain text.
+    fn text_of(shot: &Snapshot) -> String {
+        let (term, _) = olo_rex_vt::snapshot::SnapshotDecoder::decode_all(shot.bytes.clone(), false, None).expect("a snapshot that decodes");
+        term.format(FormatKind::Plain, false, true).unwrap_or_default()
+    }
+
+    /// A snapshot asked while the screen is in the middle of a sequence (a program's write
+    /// split between two reads: half a colour, half a character) comes when the sequence
+    /// ends, numbered with the write that ended it, its screen the host's. One whose program
+    /// ended in the middle of one is taken with the sequence cut. (Refused at once,
+    /// "invalid value", an app showing that agent kept another's screen and wrote this one's
+    /// output over it till a resize, request 56.)
+    #[test]
+    fn a_snapshot_asked_in_the_middle_of_a_sequence_comes_when_it_ends() {
+        let mgr = PtyManager::new();
+        let (heard, hears) = mpsc::channel();
+        // (Each second half written once the test has asked, at a line it types.)
+        let run = run_of("stty -echo; printf 'one \\033[3'; read a; printf '1mred\\033[0m '; sleep 0.2; printf '\\342\\224'; read b; printf '\\200 two'; sleep 30");
+        let sess = mgr.spawn("t1".into(), "halves".into(), &run, Some(heard)).expect("spawn pty");
+        let mut told = Vec::new();
+        for (shows, ends_it, whole) in [("one", &b"1mred"[..], "one red"), ("red", &b"\x80 two"[..], "red ─ two")] {
+            let end = Instant::now() + Duration::from_secs(10);
+            while !(sess.plain_text(0).contains(shows) && sess.term.lock().unwrap().encode_snapshot().is_err()) {
+                assert!(Instant::now() < end, "never in the middle of a sequence after {shows:?}");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let asking = {
+                let sess = sess.clone();
+                std::thread::spawn(move || sess.snapshot(SNAPSHOT_WAIT))
+            };
+            while !sess.wishing.load(Ordering::Acquire) {
+                assert!(Instant::now() < end, "the snapshot was never asked");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            sess.write_input(b"\n".to_vec()).unwrap();
+            let shot = asking.join().unwrap().expect("a snapshot once the sequence ended");
+            assert!(text_of(&shot).contains(whole), "its screen isn't the host's: {:?}", text_of(&shot));
+            assert!(!text_of(&shot).contains("1m"), "the colour was drawn as text: {:?}", text_of(&shot));
+            while let Ok(ev) = hears.try_recv() {
+                if let PtyEvent::Output { seq, bytes, .. } = ev {
+                    told.push((seq, bytes));
+                }
+            }
+            let ended = told.iter().find(|(_, bytes)| bytes.windows(ends_it.len()).any(|w| w == ends_it)).map(|(seq, _)| *seq);
+            assert_eq!(Some(shot.seq), ended, "the snapshot's number isn't the write that ended its sequence: {told:?}");
+        }
+        sess.terminate(Duration::from_millis(300));
+
+        let gone = mgr.spawn("t1".into(), "gone".into(), &run_of("printf 'end \\033['"), None).expect("spawn pty");
+        let end = Instant::now() + Duration::from_secs(10);
+        while gone.is_alive() {
+            assert!(Instant::now() < end, "never ended");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let shot = gone.snapshot(SNAPSHOT_WAIT).expect("an ended program's screen, its sequence cut");
+        assert!(text_of(&shot).contains("end"), "{:?}", text_of(&shot));
+    }
+
+    /// Every terminal is handed to the daemon's next build with its screen, those in the
+    /// middle of a sequence too: one that ends it is read on to its end, one that never does
+    /// is cut at the bound, and all of them together hold the update that bound, not that
+    /// bound each. (Mid-sequence, its screen was none: the next build started it blank.)
+    #[test]
+    fn every_terminal_is_handed_over_with_its_screen_within_one_bound() {
+        // (As `a_terminal_handed_to_the_next_build_keeps_its_screen`'s.)
+        let id = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64 ^ (u64::from(std::process::id()) << 32);
+        let dir = PathBuf::from(format!("/var/tmp/olo-armada-pty-fleet-{:012x}", id & 0xffff_ffff_ffff));
+        std::fs::create_dir_all(&dir).unwrap();
+        struct Gone(PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _gone = Gone(dir.clone());
+        let mgr = PtyManager::new();
+        // (Twelve stopped in the middle of a colour for good; one whose colour ends once the
+        // hand-over has begun, when a file is there.)
+        let stuck: Vec<_> = (0..12).map(|i| mgr.spawn("t1".into(), format!("stuck{i}"), &run_of(&format!("printf 'stuck-{i} \\033[3'; sleep 30")), None).expect("spawn pty")).collect();
+        let go = dir.join("go");
+        let ends = mgr.spawn("t1".into(), "ends".into(), &run_of(&format!("printf 'ends \\033[3'; while [ ! -e {} ]; do sleep 0.02; done; printf '2mgreen'; sleep 30", go.display())), None).expect("spawn pty");
+        let end = Instant::now() + Duration::from_secs(10);
+        while !(stuck.iter().all(|s| s.plain_text(0).contains("stuck-")) && ends.plain_text(0).contains("ends")) {
+            assert!(Instant::now() < end, "never all shown");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let going = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            std::fs::write(go, b"").unwrap();
+        });
+        let began = Instant::now();
+        let entries = mgr.prepare_all_handoffs(&dir);
+        let took = began.elapsed();
+        going.join().unwrap();
+        assert_eq!(entries.len(), 13);
+        // (The bound once, 0.5 s, and not 0.5 s for each of twelve, 6 s.)
+        assert!(took < Duration::from_millis(2500), "the hand-over took {took:?}");
+        for entry in &entries {
+            let file = entry.screen.as_ref().unwrap_or_else(|| panic!("{} handed over with no screen", entry.handle));
+            let (term, _) = olo_rex_vt::snapshot::SnapshotDecoder::decode_all(std::fs::read(file).unwrap(), false, None).unwrap();
+            let text = term.format(FormatKind::Plain, false, true).unwrap_or_default();
+            let shown = if entry.handle == "ends" { "ends green".to_owned() } else { format!("stuck-{}", &entry.handle[5..]) };
+            assert!(text.contains(&shown), "{}'s screen: {text:?}", entry.handle);
+            assert!(entry.seq >= 1, "{} handed over unnumbered", entry.handle);
+        }
+        for sess in stuck.iter().chain([&ends]) {
+            sess.terminate(Duration::from_millis(300));
+        }
     }
 
     /// A terminal takes none of the daemon's descriptors but its own: with no supervisor,

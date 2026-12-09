@@ -1702,6 +1702,9 @@ At Next Start
 At a time of its own
 В указанное время
 
+At another window’s size: click or type here to fit it
+В размере другого окна: щёлкните здесь или начните ввод, чтобы подогнать
+
 At full speed
 На полной скорости
 
@@ -20100,6 +20103,9 @@ Token Pool на {} — от более старого Olo. Обновите ег
 
 {}’s quota was reset.
 Квота {} сброшена.
+
+{}’s screen is shown when its program next writes.
+Экран {} появится, когда его программа снова что-нибудь выведет.
 
 {}’s terminal
 Терминал {}

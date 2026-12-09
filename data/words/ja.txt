@@ -1678,6 +1678,9 @@ At Next Start
 At a time of its own
 指定した日時
 
+At another window’s size: click or type here to fit it
+別のウィンドウのサイズです: ここをクリックするか入力すると合わせます
+
 At full speed
 最高速度
 
@@ -19557,6 +19560,9 @@ Tailscale経由で{}
 
 {}’s quota was reset.
 {}のクォータをリセットしました。
+
+{}’s screen is shown when its program next writes.
+{} の画面は、そのプログラムが次に出力したときに表示されます。
 
 {}’s terminal
 {}のターミナル

@@ -41,6 +41,7 @@ mod remove_agent;
 mod saving;
 mod screens_host;
 mod screens_tab;
+mod term_sync;
 mod terminal_copies;
 mod terminal_view;
 #[cfg(test)]
@@ -234,6 +235,21 @@ impl<T: Into<String>> From<T> for ActionSaid {
     }
 }
 
+/// What an attach of an agent's terminal was answered with.
+#[derive(Clone, Debug)]
+enum AttachAnswer {
+    /// Its snapshot (`seq`: the number of the last change of its screen it holds; none
+    /// from a daemon that doesn't number them).
+    Snapshot { pty_id: String, seq: Option<u64>, bytes: Vec<u8> },
+    /// Its program in the middle of writing a sequence past the host's wait: asked again
+    /// when it next writes.
+    Refused,
+    /// No terminal to show: what is said in its place.
+    Said(String),
+    /// No answer at all, or a fault said on the status line.
+    Failed,
+}
+
 #[derive(Clone)]
 enum Msg {
     /// The status line's people pressed, where they are: the list of who is here.
@@ -325,9 +341,12 @@ enum Msg {
     CloseVaultNotice,
     /// The fill sheet's item, by the id of the one its menu showed at that row.
     SelectFillVaultItem(Option<String>),
-    /// The terminal of an agent's, as it was shown: (tree, handle, its id), of the
-    /// connection asked.
-    PtyShown(std::sync::Weak<ArmadaConn>, String, String, String),
+    /// Attach `.1` of an agent's terminal (tree, handle) answered, over the connection it
+    /// was asked of.
+    Attached(std::sync::Weak<ArmadaConn>, u64, String, String, AttachAnswer),
+    /// Resize `.0` of the terminal shown answered by its host: set (its screen made that
+    /// size and pushed before the answer), or not.
+    PtyResizeAnswered(u64, bool),
     /// A screen's agent's vault, as the daemon gave it for the fill sheet.
     /// The answer to the fill sheet's asking number `.0`.
     ScreenFillItems(u64, Result<(String, VaultSnapshot), String>),
@@ -540,6 +559,17 @@ struct ArmadaApp {
     /// pushes news, or the app has connected again. (Said as a toast, it stayed after the
     /// app was back, until another tree was shown.)
     call_trouble: Option<String>,
+    /// Where the copy of the terminal shown stands with its host ([`term_sync`]).
+    term_sync: term_sync::TermSync,
+    /// The resize of the terminal shown asked of its host and not yet answered, by its
+    /// number, and the size wanted meanwhile: one at a time, a drag's latest size asked
+    /// when the last is answered (each is a repaint of its program, and of every window
+    /// showing it).
+    resizing: Option<u64>,
+    resize_asks: u64,
+    resize_wanted: Option<(u16, u16)>,
+    /// How many lines the message bar under the agent's terminal took when last drawn.
+    pub(crate) message_lines: usize,
     /// Actions asked of the host and not yet answered; whether one has waited long enough
     /// ([`WAIT_SAID_AFTER`]) for the status line to say so, and the timer that says it.
     /// (A press the host didn't answer showed nothing for the thirty seconds its call
@@ -813,6 +843,11 @@ impl ArmadaApp {
             counted: HashMap::new(),
             countdown_timer: None,
             call_trouble: None,
+            term_sync: term_sync::TermSync::default(),
+            resizing: None,
+            resize_asks: 0,
+            resize_wanted: None,
+            message_lines: 1,
             actions_out: 0,
             waiting_said: false,
             waiting_timer: None,
@@ -1712,59 +1747,131 @@ impl ArmadaApp {
 
     fn sync_terminal_for_selected(&mut self, cx: &mut Cx<Self>) {
         let Some(agent) = self.current_agent() else {
+            self.term_sync.show(None);
             self.terminal.update(cx, |t, cx| {
                 t.set_lock(Lock::Open, cx);
+                t.set_waiting(None, cx);
                 // (A notice, not a shell: no cursor under it.)
                 t.load_content(b"No agent selected.\r\n\x1b[?25l", cx);
             });
             return;
         };
         let lock = self.terminal_lock(&agent);
-        self.terminal.update(cx, |t, cx| t.set_lock(lock, cx));
-        if let Some(conn) = self.conn.clone() {
-            let tree_id = agent.tree_id.clone();
-            let handle = agent.handle.clone();
-            let messenger = cx.messenger();
-            let from_conn = Arc::downgrade(&conn);
-            // (The host's terminal is made the size of this view; before the view has been
-            // laid out it is left as it is, and the view's first layout says its size.)
-            let (cols, rows) = self.terminal.read(cx).grid().unwrap_or((0, 0));
-            let live = agent.state.is_live();
-            // (A start waiting for Codex has no terminal yet: said where it will be, with when
-            // and why, never the daemon's "no live PTY" in red.)
-            let waits = agent.start_waits.as_ref().map(|wait| format!("{handle} starts at {}: {}.\r\n\x1b[?25l", start_wait_time(wait), wait.why));
-            cx.work(
-                move || match conn
-                    .call_reply(Request::PtyAttach { tree_id: tree_id.clone(), handle: handle.clone(), cols, rows })
-                    .map(|reply| if reply.ok { Ok(reply.data.unwrap_or(ResponseData::Ok)) } else { Err(reply.error.unwrap_or_else(|| "daemon error".into())) })
-                {
-                    // (No answer at all: the connection's trouble, on the status line in a
-                    // person's words, never the transport's in red.)
-                    Err(trouble) => {
-                        messenger.send(Msg::CallTrouble(from_conn, trouble));
-                        Ok(String::new())
-                    }
-                    Ok(Ok(ResponseData::PtyAttached { snapshot, pty_id, .. })) => {
-                        // (The terminal shown is this one: what is typed in it is for it.)
-                        messenger.send(Msg::PtyShown(from_conn.clone(), tree_id.clone(), handle.clone(), pty_id));
-                        messenger.send(Msg::Heard(from_conn, Box::new(ServerPush::PtySnapshot { tree_id, handle, snapshot })));
-                        Ok(String::new())
-                    }
-                    Ok(Ok(_)) => Ok(String::new()),
-                    // (One that has never run, or whose terminal went with a restart of its
-                    // host, has no screen to show: said where its screen would be. It was
-                    // the daemon's "agent `big/w1` has no live PTY", in red in the status
-                    // line, for choosing a tree whose first agent wasn't running.)
-                    Ok(Err(_)) if !live || waits.is_some() => {
-                        let said = waits.unwrap_or_else(|| format!("{handle} isn't running. Start it to see its terminal.\r\n\x1b[?25l"));
-                        messenger.send(Msg::Heard(from_conn, Box::new(ServerPush::PtySnapshot { tree_id, handle, snapshot: said.into_bytes() })));
-                        Ok(String::new())
-                    }
-                    Ok(Err(e)) => Err(e),
-                },
-                Msg::ActionResult,
-            );
+        // (Another agent's: its copy emptied while its own is asked for, never this one's
+        // output written over the last one's screen.)
+        let another = self.term_sync.show(Some((agent.tree_id.clone(), agent.handle.clone())));
+        if another {
+            self.resize_wanted = None;
         }
+        self.terminal.update(cx, |t, cx| {
+            t.set_lock(lock, cx);
+            if another {
+                t.set_waiting(None, cx);
+                t.empty(cx);
+            }
+        });
+        if let Some(n) = self.term_sync.ask() {
+            self.attach(n, &agent, cx);
+        }
+    }
+
+    /// Ask `n` for `agent`'s terminal (attach), on a worker: its answer comes as
+    /// [`Msg::Attached`].
+    fn attach(&mut self, n: u64, agent: &AgentView, cx: &mut Cx<Self>) {
+        let Some(conn) = self.conn.clone() else {
+            let _ = self.term_sync.answered(n, term_sync::Answer::Failed);
+            return;
+        };
+        let tree_id = agent.tree_id.clone();
+        let handle = agent.handle.clone();
+        let messenger = cx.messenger();
+        let from_conn = Arc::downgrade(&conn);
+        let from = from_conn.clone();
+        // (The host's terminal is made the size of this view; before the view has been
+        // laid out, or while rows of it are lent to an alert, it is left as it is, and the
+        // view says its size once the snapshot is in.)
+        let (cols, rows) = self.terminal.read(cx).attach_grid();
+        let live = agent.state.is_live();
+        // (A start waiting for Codex has no terminal yet: said where it will be, with when
+        // and why, never the daemon's "no live PTY" in red.)
+        let waits = agent.start_waits.as_ref().map(|wait| format!("{handle} starts at {}: {}.\r\n\x1b[?25l", start_wait_time(wait), wait.why));
+        let (tree, who) = (tree_id.clone(), handle.clone());
+        cx.work(
+            move || match conn
+                .call_reply(Request::PtyAttach { tree_id: tree_id.clone(), handle: handle.clone(), cols, rows })
+                .map(|reply| if reply.ok { Ok(reply.data.unwrap_or(ResponseData::Ok)) } else { Err((reply.error_code.unwrap_or_default(), reply.error.unwrap_or_else(|| "daemon error".into()))) })
+            {
+                // (No answer at all: the connection's trouble, on the status line in a
+                // person's words, never the transport's in red.)
+                Err(trouble) => {
+                    messenger.send(Msg::CallTrouble(from_conn, trouble));
+                    AttachAnswer::Failed
+                }
+                Ok(Ok(ResponseData::PtyAttached { snapshot, pty_id, seq, .. })) => AttachAnswer::Snapshot { pty_id, seq, bytes: snapshot },
+                Ok(Ok(_)) => AttachAnswer::Failed,
+                // (One that has never run, or whose terminal went with a restart of its
+                // host, has no screen to show: said where its screen would be. It was
+                // the daemon's "agent `big/w1` has no live PTY", in red in the status
+                // line, for choosing a tree whose first agent wasn't running.)
+                Ok(Err(_)) if !live || waits.is_some() => AttachAnswer::Said(waits.unwrap_or_else(|| format!("{handle} isn't running. Start it to see its terminal.\r\n\x1b[?25l"))),
+                // (Its program in the middle of drawing past the host's wait: shown when it
+                // next writes, said quietly over the pane, never "invalid value" in red.)
+                Ok(Err((code, _))) if code == "snapshot_err" => AttachAnswer::Refused,
+                Ok(Err((_, e))) => {
+                    messenger.send(Msg::ActionResult(Err(e)));
+                    AttachAnswer::Failed
+                }
+            },
+            move |answer| Msg::Attached(from, n, tree, who, answer),
+        );
+    }
+
+    /// What the copy of the terminal shown is to do ([`term_sync`]), done.
+    fn apply_term(&mut self, dos: Vec<term_sync::Do>, cx: &mut Cx<Self>) {
+        for todo in dos {
+            match todo {
+                term_sync::Do::Load { bytes, numbered } => {
+                    // (One whose program has ended, kept to show why: no cursor, which
+                    // said it could be typed in.)
+                    let ended = self.current_agent().is_some_and(|a| !a.state.is_live());
+                    self.terminal.update(cx, |t, cx| {
+                        if numbered {
+                            t.load_host(&bytes, cx);
+                        } else {
+                            t.load_content(&bytes, cx);
+                        }
+                        if ended {
+                            t.write_vt(b"\x1b[?25l", cx);
+                        }
+                    });
+                }
+                term_sync::Do::Apply(term_sync::Change::Out(bytes)) => self.terminal.update(cx, |t, cx| t.write_vt(&bytes, cx)),
+                term_sync::Do::Apply(term_sync::Change::Size(cols, rows)) => self.terminal.update(cx, |t, cx| t.resize_copy(cols, rows, cx)),
+                term_sync::Do::Attach(n) => match self.current_agent() {
+                    Some(agent) => self.attach(n, &agent, cx),
+                    None => {
+                        let _ = self.term_sync.answered(n, term_sync::Answer::Failed);
+                    }
+                },
+            }
+        }
+        // (Refused, the pane says when it is shown, quietly, over the empty screen.)
+        let waiting = self.current_agent().filter(|_| self.term_sync.refused()).map(|a| olo_kit::tr!("{}’s screen is shown when its program next writes.", a.handle));
+        self.terminal.update(cx, |t, cx| t.set_waiting(waiting, cx));
+    }
+
+    /// The size the terminal shown wants asked of its host, one at a time.
+    fn ask_resize(&mut self, cols: u16, rows: u16, cx: &mut Cx<Self>) {
+        let (Some(agent), Some(conn)) = (self.current_agent(), self.conn.clone()) else {
+            self.terminal.update(cx, |t, cx| t.resize_answered(cx));
+            return;
+        };
+        self.resize_asks += 1;
+        let n = self.resize_asks;
+        self.resizing = Some(n);
+        let (tree_id, handle) = (agent.tree_id, agent.handle);
+        let (cell_w, cell_h) = self.terminal.read(cx).cell_px();
+        cx.work(move || conn.call_reply(Request::PtyResize { tree_id, handle, cols, rows, cell_w, cell_h }).is_ok_and(|reply| reply.ok), move |set| Msg::PtyResizeAnswered(n, set));
     }
 
     /// An agent's key among the window's (its draft's, its unlocked terminal's, its
@@ -2586,7 +2693,10 @@ impl ArmadaApp {
         let view = match &self.unread_call {
             Some((id, view)) if *id == box_info.approval_id => view.element(),
             _ => {
-                let view = olo_kit::widgets::text_view(cx, |t| t.panel_well(true).mono(true).auto_hide(true).with_text(rows.join("\n"), None));
+                // (Its margins kept clear, as it is a whole number of lines tall: its words
+                // end on a whole line, not the tops of the next under them, the lead's
+                // look at B4's 1.5× and 2×.)
+                let view = olo_kit::widgets::text_view(cx, |t| t.panel_well(true).mono(true).auto_hide(true).clear_top(true).clear_foot(true).with_text(rows.join("\n"), None));
                 let shown = view.element();
                 self.unread_call = Some((box_info.approval_id.clone(), view));
                 shown
@@ -2704,7 +2814,11 @@ impl ArmadaApp {
             )
         };
 
-        let alerts = usize::from(agent.lineage.read_only_fork) + usize::from(matches!(agent.state, AgentState::WaitingApproval(_))) + usize::from(agent.refused.is_some());
+        // (Its provider busy, said on a strip of its own while it retries: an alert as the
+        // others are, its room counted with theirs. Uncounted, a short tab with it and a
+        // refusal ran Send past the page's foot, the lead's look at B4.)
+        let busy = matches!(agent.state, AgentState::ProviderCapacity { .. });
+        let alerts = usize::from(agent.lineage.read_only_fork) + usize::from(matches!(agent.state, AgentState::WaitingApproval(_))) + usize::from(agent.refused.is_some()) + usize::from(busy);
         let has_alert = alerts > 0;
         // (Its alerts as strips below 280 points, or, where two or more stand at once, below
         // what they need full with the head full: 463 points of page for a box taller than
@@ -2866,22 +2980,25 @@ impl ArmadaApp {
         // it at every height from the window's least, at 1×, 1.5× and 2×: the terminal's
         // least and the message bar 66 (`FOOT_ROOM` keeps 2 more for other scales' rounding);
         // a box's line with two rows of its words 68; the head, folded to its row, 26; what
-        // auto mode refused 38; a read-only fork's line 42. Short of room, the head gives way
-        // first: an alert's line names the agent, and what the head holds is in the Agent
-        // menu (Stop, Unlock Terminal…; a key in a locked terminal offers Unlock too). Then
-        // what holds the agent stays, a box standing or else what auto mode refused, and
-        // the rest gives way to it, the fork's line before the refusal's; each is said again
-        // once the box is answered.)
+        // auto mode refused 38; a read-only fork's line 42; its provider busy 28. Short of
+        // room, its provider busy gives way first: it asks nothing of the person, and the
+        // head's mark and the agent's row say it waits. Then the head: an alert's line names
+        // the agent, and what the head holds is in the Agent menu (Stop, Unlock Terminal…; a
+        // key in a locked terminal offers Unlock too). Then what holds the agent stays, a
+        // box standing or else what auto mode refused, and the rest gives way to it, the
+        // fork's line before the refusal's; each is said again once the box is answered.)
         const FOOT_ROOM: f32 = 68.0;
         const BOX_ROOM: f32 = 68.0;
         const HEAD_ROOM: f32 = 26.0;
         const REFUSAL_ROOM: f32 = 38.0;
         const FORK_ROOM: f32 = 42.0;
+        const BUSY_ROOM: f32 = 28.0;
         let box_standing = matches!(agent.state, AgentState::WaitingApproval(_));
         let box_room = if box_standing { BOX_ROOM } else { 0.0 };
         let refusal_room = if agent.refused.is_some() { REFUSAL_ROOM } else { 0.0 };
         let fork_room = if agent.lineage.read_only_fork { FORK_ROOM } else { 0.0 };
-        let head_gives_way = has_alert && avail_h < FOOT_ROOM + HEAD_ROOM + box_room + refusal_room + fork_room;
+        let busy_gives_way = busy && avail_h < FOOT_ROOM + HEAD_ROOM + BUSY_ROOM + box_room + refusal_room + fork_room;
+        let head_gives_way = alerts > usize::from(busy) && avail_h < FOOT_ROOM + HEAD_ROOM + box_room + refusal_room + fork_room;
         let fork_gives_way = (box_standing || agent.refused.is_some()) && avail_h < FOOT_ROOM + box_room + refusal_room + fork_room;
         let refusal_gives_way = box_standing && avail_h < FOOT_ROOM + box_room + refusal_room;
         let mut col = div().flex().flex_col().gap(px(stack_gap)).size_full().children((!head_gives_way).then_some(header_card));
@@ -3047,10 +3164,14 @@ impl ArmadaApp {
                 beos_alert_card("approval-box-card", "warning", AMBER_WARN, title, alert_body, actions)
             };
             col = col.child(approval_card);
-        } else if let AgentState::ProviderCapacity { ref provider, retry_after_secs, ref detail } = agent.state {
+        } else if let AgentState::ProviderCapacity { ref provider, retry_after_secs, ref detail } = agent.state
+            && !busy_gives_way
+        {
             let accent = warning_ink_on(p.panel_background, &p);
             let msg = format!("Transient {provider} capacity ({}) — {detail}", retry_after_secs.map(|s| format!("retrying in {s}s")).unwrap_or_else(|| "retrying".into()));
-            col = col.child(olo_card("cap-notice-card", Some(AMBER_WARN), None, StringView::new(msg).small(true).color(accent).cut_words(true).height(m::LABEL_ROW)));
+            let words = StringView::new(msg).small(true).color(accent).cut_words(true).height(m::LABEL_ROW);
+            // (A line as the other strips fold to, in a short tab.)
+            col = col.child(if cards_compact { olo_card_compact("cap-notice-card", Some(AMBER_WARN), None, words) } else { olo_card("cap-notice-card", Some(AMBER_WARN), None, words) });
         }
         if let Some(refused) = agent.refused.as_ref().filter(|_| !refusal_gives_way) {
             // (Its lead: the agent above it in its tree, running, whose watch reads the
@@ -3112,12 +3233,19 @@ impl ArmadaApp {
         // just always show the send message bar"); a shell is a person's terminal, and
         // takes no messages.
         if is_shell {
+            self.terminal.update(cx, |t, _| t.set_lent(has_alert));
             return col.into_element();
         }
         // (Two-fifths of the tab at most, so the terminal stays the larger: five lines in a
         // horizontal third ran Send past the tab's foot. Short, as the cards fold to a line,
         // it says nothing over itself: what auto mode refused is said on the card's line.)
-        col.child(self.build_message_row(cx, message_row::MessageFrom::Agent, avail_w, avail_h * 0.4, avail_h < 280.0).0).into_element()
+        let bar = self.build_message_row(cx, message_row::MessageFrom::Agent, avail_w, avail_h * 0.4, avail_h < 280.0).0;
+        // (What stands over or under the terminal for a while, an alert or a message of
+        // more than a line being written, takes rows of its pane and none of the host's
+        // terminal: `TerminalView::set_lent`.)
+        let lent = has_alert || self.message_lines > 1;
+        self.terminal.update(cx, |t, _| t.set_lent(lent));
+        col.child(bar).into_element()
     }
 
     // ---- Tab 1: Status (the board, the fleet, the jobs) ----------------------
@@ -3688,9 +3816,8 @@ impl ArmadaApp {
     }
 
     fn handle(&mut self, msg: Msg, cx: &mut Cx<Self>) {
-        // (The host telling news is there. Not a terminal's snapshot: the app gives itself
-        // one, "… isn't running", where asking for the terminal failed.)
-        if matches!(&msg, Msg::Push(push) if !matches!(**push, ServerPush::PtySnapshot { .. })) && self.call_trouble.take().is_some() {
+        // (The host telling news is there.)
+        if matches!(&msg, Msg::Push(_)) && self.call_trouble.take().is_some() {
             cx.invalidate();
         }
         if let Msg::Push(push) = &msg {
@@ -4322,12 +4449,39 @@ impl ArmadaApp {
                 }
                 cx.invalidate();
             }
-            Msg::PtyShown(from, _, _, _) if !self.still_connected_by(&from) => {}
-            Msg::PtyShown(_, tree, handle, pty_id) => {
-                if let Some(agent) = self.agents.iter_mut().find(|a| a.tree_id == tree && a.handle == handle) {
-                    agent.pty_id = Some(pty_id);
+            Msg::Attached(from, _, _, _, _) if !self.still_connected_by(&from) => {}
+            Msg::Attached(_, n, tree, handle, answer) => {
+                let answer = match answer {
+                    AttachAnswer::Snapshot { pty_id, seq, bytes } => {
+                        // (The terminal shown is this one: what is typed in it is for it.)
+                        if let Some(agent) = self.agents.iter_mut().find(|a| a.tree_id == tree && a.handle == handle) {
+                            agent.pty_id = Some(pty_id.clone());
+                        }
+                        term_sync::Answer::Snapshot { pty_id, seq, bytes }
+                    }
+                    AttachAnswer::Refused => term_sync::Answer::Refused,
+                    AttachAnswer::Said(words) => {
+                        if self.term_sync.asking(n) {
+                            self.terminal.update(cx, |t, cx| t.load_content(words.as_bytes(), cx));
+                        }
+                        term_sync::Answer::Failed
+                    }
+                    AttachAnswer::Failed => term_sync::Answer::Failed,
+                };
+                let dos = self.term_sync.answered(n, answer);
+                self.apply_term(dos, cx);
+            }
+            // (Set, the copy is made that size by the host's push, in its place among what was
+            // written; not set, the size the copy has is the host's from here.)
+            Msg::PtyResizeAnswered(n, set) if self.resizing == Some(n) => {
+                self.resizing = None;
+                match self.resize_wanted.take() {
+                    Some((cols, rows)) => self.ask_resize(cols, rows, cx),
+                    None if !set => self.terminal.update(cx, |t, cx| t.resize_answered(cx)),
+                    None => {}
                 }
             }
+            Msg::PtyResizeAnswered(..) => {}
             Msg::SelectFillVaultItem(id) => {
                 let item = self.current_screen().and_then(|scr| id.and_then(|id| self.vault_items_for_screen(&scr).iter().find(|i| i.item_id == id).cloned()));
                 if let Some(item) = item {
@@ -4402,6 +4556,10 @@ impl ArmadaApp {
                         self.typing_through_conn();
                         self.connection_error = None;
                         self.call_trouble = None;
+                        // (Nothing asked or told of the terminal shown over the last connection
+                        // holds: asked for again over this one, what it pushes meanwhile kept.)
+                        self.term_sync.connected_again();
+                        (self.resizing, self.resize_wanted) = (None, None);
                         self.apply_snapshot(payload.snapshot, true, cx);
                         if std::mem::replace(&mut self.connect_gives_keyboard, false) || !self.ever_connected {
                             self.keyboard_on_connect(cx);
@@ -4605,22 +4763,20 @@ impl ArmadaApp {
             Msg::Heard(_, push) => self.handle(Msg::Push(push), cx),
             Msg::Push(push) => match *push {
                 // (Of the agent shown, by its tree too: two trees may each have a "lead".)
-                ServerPush::PtyOutput { tree_id, handle, bytes } => {
+                // (In its order among the host's changes of the screen, from the one after
+                // the copy's: `term_sync`.)
+                ServerPush::PtyOutput { tree_id, handle, bytes, pty_id, seq } => {
                     if self.selected_agent.as_deref() == Some(handle.as_str()) && self.active_tree.as_deref() == Some(tree_id.as_str()) {
-                        self.terminal.update(cx, |t, cx| t.write_vt(&bytes, cx));
+                        let dos = self.term_sync.pushed(pty_id.as_deref(), seq, term_sync::Change::Out(bytes));
+                        self.apply_term(dos, cx);
                     }
                 }
-                ServerPush::PtySnapshot { tree_id, handle, snapshot } => {
+                // (Never pushed: the attach answers with the snapshot.)
+                ServerPush::PtySnapshot { .. } => {}
+                ServerPush::PtyResized { tree_id, handle, pty_id, seq, cols, rows } => {
                     if self.selected_agent.as_deref() == Some(handle.as_str()) && self.active_tree.as_deref() == Some(tree_id.as_str()) {
-                        // (One whose program has ended, kept to show why: no cursor, which
-                        // said it could be typed in.)
-                        let ended = self.current_agent().is_some_and(|a| !a.state.is_live());
-                        self.terminal.update(cx, |t, cx| {
-                            t.load_content(&snapshot, cx);
-                            if ended {
-                                t.write_vt(b"\x1b[?25l", cx);
-                            }
-                        });
+                        let dos = self.term_sync.pushed(Some(&pty_id), Some(seq), term_sync::Change::Size(cols, rows));
+                        self.apply_term(dos, cx);
                     }
                 }
                 ServerPush::AgentUpdated(view) => {
@@ -4815,18 +4971,9 @@ impl ArmadaApp {
                     self.terminal.update(cx, |t, cx| t.program_copied(text, &handle, cx));
                 }
             }
-            Msg::PtyResized(cols, rows) => {
-                if let Some(agent) = self.current_agent()
-                    && let Some(conn) = self.conn.clone()
-                {
-                    let (tree_id, handle) = (agent.tree_id, agent.handle);
-                    let (cell_w, cell_h) = self.terminal.read(cx).cell_px();
-                    olo_kit::app_kit::pool::run(move || {
-                        let _ = conn.call(Request::PtyResize { tree_id, handle, cols, rows, cell_w, cell_h });
-                    })
-                    .detach();
-                }
-            }
+            // (One at a time: asked meanwhile, the latest is asked when it is answered.)
+            Msg::PtyResized(cols, rows) if self.resizing.is_some() => self.resize_wanted = Some((cols, rows)),
+            Msg::PtyResized(cols, rows) => self.ask_resize(cols, rows, cx),
             Msg::PtyColors { foreground, background, cursor, palette } => {
                 if let Some(agent) = self.current_agent()
                     && let Some(conn) = self.conn.clone()
@@ -4895,6 +5042,9 @@ impl ArmadaApp {
                 self.agent_message.field.focus(cx);
                 self.agent_message.field.update(cx, move |f, cx| f.insert(&text, cx));
             }
+            // (Auto Approve's countdown is set on the terminal's rows: placed again where they
+            // are now.)
+            Msg::Terminal(TerminalEvent::RowsChanged) => cx.invalidate(),
             Msg::Terminal(TerminalEvent::LockChanged { locked }) => {
                 if let Some(agent) = self.current_agent() {
                     let key = self.agent_key(&agent.tree_id, &agent.handle);
@@ -5871,9 +6021,12 @@ fn refused_card(agent: &AgentView, refused: &olo_armada_proto::AutoModeRefused, 
         let whole = title_w <= for_title;
         let after = for_title - title_w - m::TIGHT;
         let go_on = olo_kit::tr!("Type the go-ahead in its terminal").to_owned();
-        let go_on = (whole && measure(&go_on, style::SMALL_SIZE, FontWeight::NORMAL) <= after - m::TIGHT - CALL_LEAST).then(|| div().flex_shrink_0().child(StringView::new(go_on).small(true).height(m::LABEL_ROW)));
+        // (Small beside the bold title: on its baseline, as the review holds them. Centred,
+        // the call sat a pixel off the title's line at 2×, once a provider's capacity notice
+        // made this card compact in a half, ARMADA-HOST-4 C.)
+        let go_on = (whole && measure(&go_on, style::SMALL_SIZE, FontWeight::NORMAL) <= after - m::TIGHT - CALL_LEAST).then(|| div().flex_shrink_0().child(StringView::new(go_on).small(true).beside(style::PLAIN_SIZE).height(m::LABEL_ROW)));
         let first = rows.first().map(|first| if rows.len() > 1 { format!("{first} …") } else { first.clone() }).unwrap_or_default();
-        let call = (whole && after >= CALL_SOME).then(|| div().flex_1().min_w_0().child(StringView::new(first).mono(true).small(true).dim(true).cut(true).height(m::LABEL_ROW)));
+        let call = (whole && after >= CALL_SOME).then(|| div().flex_1().min_w_0().child(StringView::new(first).mono(true).small(true).dim(true).cut(true).beside(style::PLAIN_SIZE).height(m::LABEL_ROW)));
         let title = if whole {
             div().flex_shrink_0().child(StringView::new(title).bold(true).height(m::LABEL_ROW))
         } else {
@@ -7926,9 +8079,10 @@ mod tree_rows {
 
     /// The Agent tab fits its window at every height from the window's least, a box standing
     /// alone or with what auto mode refused or a read-only fork's line beside it, or those
-    /// two with no box: the message bar on the page's foot, nothing past it, at 1×, 1.5× and
-    /// 2× (B4: at heights no tiling gives, the head, the strips and the terminal's least ran
-    /// Send up to 84 points past the foot).
+    /// two with no box, or with its provider busy: the message bar on the page's foot,
+    /// nothing past it, at 1×, 1.5× and 2× (B4: at heights no tiling gives, the head, the
+    /// strips and the terminal's least ran Send up to 84 points past the foot; the busy
+    /// provider's strip, uncounted, the lead's look).
     #[test]
     fn the_agent_tab_fits_every_height_from_the_windows_least_with_a_box_standing() {
         let _lint = olo_kit::lint::Lint::new();
@@ -7938,6 +8092,8 @@ mod tree_rows {
         let answerable = serde_json::json!({ "approval_id": "ap2", "tool": "Bash", "command": "make deploy-everything-at-once REGION=eu-west-1 STAGE=production", "summary": "Bash command", "raw_box": "", "raised_at": 0, "choices": [choice(1, "Yes", true, false), choice(2, "No", false, true)] });
         let (mut wrong, mut looked) = (Vec::new(), 0);
         for scale in [1.0f32, 1.5, 2.0] {
+            // (Its provider busy is its state, as a box is: never both at once.)
+            let busy = serde_json::json!("busy");
             for (what, boxed, refused, fork) in [
                 ("its unread box", Some(&unread), false, false),
                 ("its unread box and a refusal", Some(&unread), true, false),
@@ -7945,6 +8101,7 @@ mod tree_rows {
                 ("a fork's unread box", Some(&unread), false, true),
                 ("a fork's unread box and a refusal", Some(&unread), true, true),
                 ("a fork refused, no box", None, true, true),
+                ("a fork refused, its provider busy", Some(&busy), true, true),
             ] {
                 let dir = crate::test_dir::TestDir::new("every-height");
                 let sock = dir.join("d.sock");
@@ -7965,8 +8122,10 @@ mod tree_rows {
                 }
                 let mut asking = b3_agent("a");
                 asking.updated_at = 1;
-                if let Some(boxed) = boxed {
-                    asking.state = AgentState::WaitingApproval(serde_json::from_value(boxed.clone()).unwrap());
+                match boxed {
+                    Some(b) if *b == busy => asking.state = AgentState::ProviderCapacity { provider: "anthropic".into(), retry_after_secs: Some(15), detail: "overloaded_error: the model is overloaded, try again shortly".into() },
+                    Some(boxed) => asking.state = AgentState::WaitingApproval(serde_json::from_value(boxed.clone()).unwrap()),
+                    None => {}
                 }
                 (asking.lineage.read_only_fork, asking.lineage.fork_of_session_id) = (fork, fork.then(|| "01a258e4".to_owned()));
                 if refused {

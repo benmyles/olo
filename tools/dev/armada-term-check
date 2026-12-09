@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""Olo Agent Armada's copy of an agent's terminal, set beside the host's.
+
+  armada-term-check [--build DIR] [--scratch DIR] [--program CMD]
+
+(--build: the folder with a DEBUG build of olo-armada, olo-armadad and oa,
+target/debug if not said: `jato build -p olo-armada -p olo-armadad`. Only a
+debug build's app says what its copy holds: OLO_ARMADA_TERM_DUMP, compiled
+out of a release build.)
+
+Starts a daemon of its own (HOME, state, socket and runtime folder under
+--scratch, /var/tmp/olo-armada-term-check-PID if not said; its daemon, oa,
+session and app given USER=dana LOGNAME=dana and none of its caller's
+OLO_ARMADA_* but its own) with three
+programs, a headless session ("armterm") with the app in it, and after each
+case sets the copy the app draws, its size and the last of its rows, beside
+the daemon's own screen (`agent_read`, raw) and size, as they are once the
+program is quiet. A difference prints both and fails.
+
+  words    numbered words, each in a colour and between box characters,
+           streamed when the check says (a file appears);
+  status   its size at the top and on a status line at its foot, drawn
+           again at each SIGWINCH;
+  halves   colours and characters written in halves, a read apart.
+
+The cases (request 56: "sometimes it doesn't redraw properly and things are
+a little messed up visually until i resize it"):
+
+  an attach in the middle of the words; three agents chosen in a row while
+  the words stream (attaches crossed); another client's size (the copy
+  takes it, the pane says so, a press takes this window's back); the daemon
+  updated in place (SIGURG) while the halves are written; the status line
+  at 1.5× and 2× and in a vertical half and a quarter; and, with --program,
+  a program of yours (a harness writing a long answer: LIVE-TESTS), shown
+  and compared at the end.
+
+About two minutes.
+"""
+import argparse, json, os, shutil, signal, socket, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TS = [sys.executable, os.path.join(ROOT, "tools/dev/tsession")]
+N = f"armterm-{os.getuid()}"
+TREE = "term"
+
+WORDS = (
+    "while :; do while [ ! -e go ]; do sleep 0.05; done; rm -f go; i=0; "
+    "while [ $i -lt 4000 ]; do i=$((i+1)); printf '\\033[3%dm─w%05d─\\033[0m ' $((i % 8)) $i; "
+    "[ $((i % 100)) = 0 ] && sleep 0.03; done; printf '\\nwords-done\\n'; done"
+)
+STATUS = (
+    "draw() { set -- $(stty size); printf '\\033[2J\\033[H\\033[1mtop\\033[0m %sx%s' \"$2\" \"$1\"; "
+    "printf '\\033[%s;1H\\033[7m status %sx%s \\033[0m' \"$1\" \"$2\" \"$1\"; }; "
+    "trap draw WINCH; draw; while :; do sleep 0.2; done"
+)
+HALVES = (
+    "while :; do while [ ! -e go-halves ]; do sleep 0.05; done; rm -f go-halves; i=0; "
+    "while [ $i -lt 120 ]; do i=$((i+1)); printf 'h%03d \\033[3' $i; sleep 0.02; printf '2mgreen\\033[0m \\342\\224'; "
+    "sleep 0.02; printf '\\200 '; done; printf '\\nhalves-done\\n'; done"
+)
+
+
+# What its programs are given of its caller's environment: nothing of an agent's session or
+# another daemon (OLO_ARMADA_*: its own are set where each starts), and a made-up person's
+# name, never the account's (the app shows it; OLO_CHECK_SHOT keeps a picture of it).
+PLAIN = {**{k: v for k, v in os.environ.items() if not k.startswith("OLO_ARMADA_")}, "USER": "dana", "LOGNAME": "dana"}
+
+
+class Check:
+    def __init__(self, a):
+        self.build, self.scratch = a.build, a.scratch
+        self.home = os.path.join(self.scratch, "home")
+        self.state = os.path.join(self.scratch, "state")
+        self.run_dir = os.path.join(self.scratch, "run")
+        self.sock = os.path.join(self.state, "armadad.sock")
+        self.dump = os.path.join(self.scratch, "copy.json")
+        self.env = {"OLO_ARMADA_STATE_DIR": self.state, "OLO_ARMADA_SOCK": self.sock}
+        self.failures = []
+        self.program = a.program
+
+    # ---- the daemon, as another client of it --------------------------------------------
+
+    def rpc(self, method, **params):
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(15)
+        try:
+            s.connect(self.sock)
+            s.sendall((json.dumps({"id": 1, "request": {"method": method, "params": params}}) + "\n").encode())
+            buf = b""
+            while not buf.endswith(b"\n"):
+                got = s.recv(1 << 20)
+                if not got:
+                    break
+                buf += got
+            return json.loads(buf)
+        except (OSError, json.JSONDecodeError) as e:
+            return {"ok": False, "error": str(e)}
+        finally:
+            s.close()
+
+    def host(self, handle):
+        """The daemon's screen of `handle` (its text, raw) and its size."""
+        read = self.rpc("agent_read", tree_id=TREE, handle=handle, lines=100000, raw=True)
+        size = self.rpc("pty_attach", tree_id=TREE, handle=handle, cols=0, rows=0)
+        text = ((read.get("data") or {}).get("data") or {}).get("text")
+        got = (size.get("data") or {}).get("data") or {}
+        return text, (got.get("cols"), got.get("rows"))
+
+    def oa(self, *args):
+        return subprocess.run([os.path.join(self.build, "oa"), *args], env={**PLAIN, "HOME": self.home, **self.env}, capture_output=True, text=True)
+
+    # ---- the session and the app ----------------------------------------------------------
+
+    def ts(self, *a):
+        return subprocess.run(TS + list(a), env=PLAIN, capture_output=True, text=True)
+
+    def ipc(self, r):
+        return json.loads(self.ts("ipc", N, json.dumps(r)).stdout or "{}")
+
+    def window(self):
+        return next(iter(self.ipc({"type": "list_windows"}).get("windows", [])), None)
+
+    def runtime(self):
+        said = dict(line[len("export "):].split("=", 1) for line in self.ts("env", N).stdout.splitlines() if line.startswith("export ") and "=" in line)
+        return said.get("XDG_RUNTIME_DIR") or os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+
+    def nodes(self):
+        w = self.window()
+        if not w:
+            return [], None
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(5)
+        try:
+            s.connect(os.path.join(self._runtime, f"olo-menus-{w['pid']}.sock"))
+            s.sendall(b'{"tree": true}\n')
+            buf = b""
+            while not buf.endswith(b"\n"):
+                got = s.recv(1 << 20)
+                if not got:
+                    break
+                buf += got
+            trees = json.loads(buf)
+        except (OSError, json.JSONDecodeError):
+            return [], w
+        finally:
+            s.close()
+        return ([n for t in trees for n in t.get("nodes", [])] if isinstance(trees, list) else []), w
+
+    def find(self, wanted, within=8.0):
+        end = time.time() + within
+        while time.time() < end:
+            nodes, w = self.nodes()
+            got = next((n for n in nodes if wanted(n)), None)
+            if got:
+                return got, w
+            time.sleep(0.2)
+        return None, None
+
+    def click_node(self, n, w, fx=0.5, fy=0.5):
+        c = w["content"]
+        self.ts("click", N, str(int(c["x"] + n["x"] + n["width"] * fx)), str(int(c["y"] + n["y"] + n["height"] * fy)))
+
+    def show(self, handle):
+        row, w = self.find(lambda n: n.get("role") == "Row" and (n.get("name") or "").startswith(handle))
+        if row:
+            self.click_node(row, w, 0.3)
+        return row is not None
+
+    def copy(self):
+        try:
+            with open(self.dump) as f:
+                d = json.load(f)
+            return d["text"], (d["cols"], d["rows"])
+        except (OSError, ValueError, KeyError):
+            return None, (None, None)
+
+    # ---- the comparison --------------------------------------------------------------------
+
+    def quiet(self, handle, within=40.0):
+        """The host's screen and the copy, once neither has changed for a second."""
+        end = time.time() + within
+        last, since = None, time.time()
+        while time.time() < end:
+            now = (self.host(handle), self.copy())
+            if now != last:
+                last, since = now, time.time()
+            elif time.time() - since >= 1.0:
+                break
+            time.sleep(0.15)
+        return last
+
+    def compare(self, what, handle, size=None):
+        (host_text, host_size), (copy_text, copy_size) = self.quiet(handle)
+        rows = host_size[1] or 0
+        tail = lambda t: [l.rstrip() for l in (t or "").rstrip("\n").split("\n")][-rows:] if rows else []
+        h, c = tail(host_text), tail(copy_text)
+        ok = host_text is not None and copy_text is not None and h == c and copy_size == host_size and (size is None or host_size == size)
+        print(("  ok   " if ok else "  FAIL ") + f"{what}: host {host_size[0]}×{host_size[1]}, copy {copy_size[0]}×{copy_size[1]}")
+        if not ok:
+            self.failures.append(what)
+            if size is not None and host_size != size:
+                print(f"         the host isn't {size[0]}×{size[1]}")
+            for i, (a, b) in enumerate(zip(h + [""] * (len(c) - len(h)), c + [""] * (len(h) - len(c)))):
+                if a != b:
+                    print(f"         row {i + 1}:\n           host: {a!r}\n           copy: {b!r}")
+                    break
+        return ok, host_size
+
+    def check(self, ok, what):
+        print(("  ok   " if ok else "  FAIL ") + what)
+        if not ok:
+            self.failures.append(what)
+
+    # ---- the cases -------------------------------------------------------------------------
+
+    def run(self):
+        for program in ("olo-armada", "olo-armadad", "oa"):
+            if not os.path.exists(os.path.join(self.build, program)):
+                sys.exit(f"build first: jato build -p olo-armada -p olo-armadad ({program} isn't in {self.build})")
+        for d in (self.home, self.state):
+            os.makedirs(d, exist_ok=True)
+        os.makedirs(self.run_dir, mode=0o700, exist_ok=True)
+        log = open(os.path.join(self.scratch, "daemon.log"), "w")
+        env = {**PLAIN, "HOME": self.home, "XDG_RUNTIME_DIR": self.run_dir, **self.env}
+        daemon = subprocess.Popen([os.path.join(self.build, "olo-armadad"), "daemon"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log, start_new_session=True)
+        try:
+            end = time.time() + 15
+            while not os.path.exists(self.sock) and time.time() < end:
+                time.sleep(0.1)
+            if not os.path.exists(self.sock):
+                sys.exit("the daemon didn't start: see " + log.name)
+            # (Every agent is in a project, made first; kept in the scratch's state, so a run
+            # again finds it made.)
+            made = self.oa("project", "create", TREE, "--folder", self.home)
+            self.check(made.returncode == 0 or "already a project" in made.stderr, f"its project is made ({made.stderr.strip()[-160:]})")
+            for handle, script in (("words", WORDS), ("status", STATUS), ("halves", HALVES)) + ((("program", self.program),) if self.program else ()):
+                added = self.oa("agent", "add", TREE, handle, "--cli", "command", "--cwd", self.home, "--start", "--", "/bin/sh", "-c", script)
+                self.check(added.returncode == 0, f"the daemon starts {handle} ({added.stderr.strip()[-160:]})")
+            print(self.ts("start", N, "1600x1000", "--home", self.home).stdout.strip())
+            self._runtime = self.runtime()
+            self.ts("run", N, "env", *[f"{k}={v}" for k, v in {"USER": "dana", "LOGNAME": "dana", **self.env, "OLO_ARMADA_TERM_DUMP": self.dump}.items()], os.path.join(self.build, "olo-armada"))
+            end = time.time() + 30
+            w = None
+            while time.time() < end and not (w and not w.get("settling") and w["content"]["width"] > 0):
+                time.sleep(0.25)
+                w = self.window()
+            if not w:
+                self.check(False, "Armada's window is up")
+                return
+            go = lambda name: open(os.path.join(self.home, name), "w").close()
+
+            print("An attach in the middle of the words:")
+            go("go")
+            time.sleep(0.4)
+            self.check(self.show("words"), "words is listed")
+            self.compare("words, attached mid-stream", "words")
+
+            print("Three agents chosen in a row while the words stream:")
+            go("go")
+            time.sleep(0.3)
+            for handle in ("status", "halves", "words"):
+                self.show(handle)
+            self.compare("words, its attach crossed with two others", "words")
+
+            print("Another client's size:")
+            asked = self.rpc("pty_resize", tree_id=TREE, handle="words", cols=70, rows=15, cell_w=9, cell_h=18)
+            self.check(asked.get("ok"), f"another client resizes words ({asked.get('error')})")
+            self.compare("words at another client's size", "words", (70, 15))
+            said, _ = self.find(lambda n: n.get("role") == "Label" and (n.get("name") or "").startswith("At another window"), 4.0)
+            self.check(said is not None, "the pane says it is at another window's size")
+            term, w = self.find(lambda n: n.get("role") == "Terminal")
+            if term:
+                self.click_node(term, w)
+            _, size = self.compare("words, its size taken back by a press", "words")
+            self.check(size[0] is not None and size != (70, 15), "a press in the pane took this window's size back")
+
+            print("The daemon updated in place while the halves are written:")
+            self.show("halves")
+            go("go-halves")
+            time.sleep(1.5)
+            daemon.send_signal(signal.SIGURG)
+            self.compare("halves, across the update", "halves")
+
+            print("The status line at other scales and tiles:")
+            self.show("status")
+            self.compare("status at 1×", "status")
+            for scale in ("1.5", "2", "1"):
+                self.ts("scale", N, scale)
+                self.compare(f"status at {scale}×", "status")
+            area = self.ipc({"type": "arrangement"}).get("area")
+            wid = (self.window() or {}).get("id")
+            for name, part in (("a vertical half", (0.0, 0.0, 0.5, 1.0)), ("a quarter", (0.5, 0.5, 0.5, 0.5)), ("zoomed", (0.0, 0.0, 1.0, 1.0))):
+                if area and wid is not None:
+                    self.ipc({"type": "arrange", "windows": [{"id": wid, "x": part[0], "y": part[1], "w": part[2], "h": part[3]}]})
+                    self.compare(f"status in {name}", "status")
+
+            if self.program:
+                print("Your program:")
+                self.show("program")
+                self.compare("your program", "program")
+            if self.failures and os.environ.get("OLO_CHECK_SHOT"):
+                self.ts("shot", N, os.environ["OLO_CHECK_SHOT"])
+        finally:
+            self.ts("stop", N)
+            for handle in ("words", "status", "halves", "program"):
+                self.oa("stop", TREE, handle)
+            daemon.terminate()
+            try:
+                daemon.wait(10)
+            except subprocess.TimeoutExpired:
+                daemon.kill()
+
+
+def main():
+    a = argparse.ArgumentParser(description="Olo Agent Armada's copy of a terminal, set beside the host's.")
+    a.add_argument("--build", default=os.path.join(ROOT, "target/debug"))
+    a.add_argument("--scratch", default=f"/var/tmp/olo-armada-term-check-{os.getpid()}")
+    a.add_argument("--program", help="a command of yours, shown and compared at the end")
+    a = a.parse_args()
+    if not os.path.abspath(a.scratch).startswith("/var/tmp/"):
+        sys.exit("--scratch goes under /var/tmp (/tmp is the person's memory)")
+    made = not os.path.exists(a.scratch)
+    os.makedirs(a.scratch, exist_ok=True)
+    check = Check(a)
+    try:
+        check.run()
+    finally:
+        if made:
+            shutil.rmtree(a.scratch, ignore_errors=True)
+    if check.failures:
+        sys.exit(f"{len(check.failures)} failed")
+    print("the copy was the host's every time")
+
+
+if __name__ == "__main__":
+    main()

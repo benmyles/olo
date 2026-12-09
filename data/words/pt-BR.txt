@@ -1686,6 +1686,9 @@ No próximo início
 At a time of its own
 Em um horário personalizado
 
+At another window’s size: click or type here to fit it
+No tamanho de outra janela: clique ou digite aqui para ajustar
+
 At full speed
 Na velocidade máxima
 
@@ -19738,6 +19741,9 @@ O gerenciador de pacotes de {} consultou o repositório do Rex quando esta janel
 
 {}’s quota was reset.
 A cota de {} foi redefinida.
+
+{}’s screen is shown when its program next writes.
+A tela de {} aparece quando o programa dele escrever de novo.
 
 {}’s terminal
 Terminal de {}

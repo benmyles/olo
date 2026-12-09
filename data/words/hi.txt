@@ -1686,6 +1686,9 @@ At Next Start
 At a time of its own
 अपने चुने समय पर
 
+At another window’s size: click or type here to fit it
+दूसरी विंडो के आकार में: फ़िट करने के लिए यहाँ क्लिक करें या टाइप करें
+
 At full speed
 पूरी गति पर
 
@@ -19738,6 +19741,9 @@ Tailscale पर, {}
 
 {}’s quota was reset.
 {} का कोटा रीसेट हुआ।
+
+{}’s screen is shown when its program next writes.
+{} की स्क्रीन तब दिखेगी जब उसका प्रोग्राम अगली बार लिखेगा।
 
 {}’s terminal
 {} का टर्मिनल

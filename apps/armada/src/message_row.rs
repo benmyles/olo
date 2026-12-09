@@ -477,6 +477,9 @@ impl ArmadaApp {
         let attachments = self.attachments_row(AttachFor::Bar(from), avail_w, cx);
         let attached_h = if attachments.is_some() { m::LABEL_ROW + m::TIGHT } else { 0.0 };
         let line = div().flex().flex_row().items_end().gap(px(m::TIGHT)).w_full().children(attach.map(|(button, _)| button)).child(div().flex_1().min_w_0().h(px(field_h)).child(well)).child(send);
+        if matches!(from, MessageFrom::Agent) {
+            self.message_lines = lines;
+        }
         (div().flex().flex_col().gap(px(m::TIGHT)).w_full().flex_shrink_0().children(stopped).children(attachments).child(line).into_element(), field_h + over_h + attached_h)
     }
 

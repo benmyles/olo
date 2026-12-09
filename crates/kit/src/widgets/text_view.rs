@@ -43,6 +43,8 @@ pub struct TextView {
     /// Its top margin kept clear while it is scrolled
     /// ([`TextView::clear_top`]).
     clear_top: bool,
+    /// Its foot margin kept clear ([`TextView::clear_foot`]).
+    clear_foot: bool,
     /// Unwrapped: how wide its longest line is, and of which text at
     /// which size that was measured (measured once for a text).
     widest: (u64, f32),
@@ -82,6 +84,7 @@ pub fn text_view<V: View>(cx: &mut Cx<V>, build: impl FnOnce(TextView) -> TextVi
             size: None,
             wrap: true,
             clear_top: false,
+            clear_foot: false,
             widest: (0, 0.0),
             panel_well: false,
             empty: SharedString::default(),
@@ -129,6 +132,16 @@ impl TextView {
     /// line before it at the frame (a log's view: Rex's Server window).
     pub fn clear_top(mut self, on: bool) -> Self {
         self.clear_top = on;
+        self
+    }
+
+    /// Its foot margin kept clear, as [`Self::clear_top`] its top: in a
+    /// view a whole number of lines tall and both margins, what is past
+    /// its last line whole goes under the margin, and its lines end on a
+    /// whole one, not the tops of the next (Armada's box shown two lines
+    /// of its words: a sliver of a third under them at 1.5× and 2×).
+    pub fn clear_foot(mut self, on: bool) -> Self {
+        self.clear_foot = on;
         self
     }
 
@@ -481,18 +494,28 @@ impl View for TextView {
         };
         let ground = if self.panel_well { panel_ground(&p) } else { p.document_background };
         let panel_well = self.panel_well;
-        let (empty, text, auto_hide, clear_top, wrap) = (self.empty.clone(), self.text.clone(), self.auto_hide, self.clear_top, self.wrap);
+        let (empty, text, auto_hide, clear_top, clear_foot, wrap) = (self.empty.clone(), self.text.clone(), self.auto_hide, self.clear_top, self.clear_foot, self.wrap);
+        // (Its bar shown: always, or, hidden till there's more than
+        // shows, while there is: a margin kept clear stops beside it,
+        // not over its arrows.)
+        let bar_shown = !auto_hide || self.scroll.max_offset().height > px(0.5);
         let note = canvas(move |g, b| {
             let p = theme::palette();
             g.agent(agent::Node { role: "Document", value: Some(text.clone()), bounds: b, enabled: true, ..Default::default() });
+            // (Its ground again over a margin's room, inside the frame's
+            // two lines and beside the bar: over what scrolls, which
+            // this canvas is. The foot's above the bar along it, where
+            // the text isn't wrapped.)
+            let inner = style::inset(g, b, 2.0);
+            let bar = if bar_shown { crate::widgets::SCROLL_BAR } else { 0.0 };
+            let ground = style::c(if panel_well { panel_ground(&p) } else { p.document_background });
             if clear_top {
-                // (Its ground again over the top margin's room, inside
-                // the frame's two lines and beside the bar: over what
-                // scrolls, which this canvas is.)
-                let inner = style::inset(g, b, 2.0);
-                let bar = if auto_hide { 0.0 } else { crate::widgets::SCROLL_BAR };
-                let ground = if panel_well { panel_ground(&p) } else { p.document_background };
-                style::fill_rect(g, Bounds::from_corners(inner.origin, point(inner.right() - px(bar), inner.top() + px(MARGIN_Y))), style::c(ground));
+                style::fill_rect(g, Bounds::from_corners(inner.origin, point(inner.right() - px(bar), inner.top() + px(MARGIN_Y))), ground);
+            }
+            if clear_foot {
+                let along = if wrap { 0.0 } else { crate::widgets::SCROLL_BAR };
+                let foot = inner.bottom() - px(along);
+                style::fill_rect(g, Bounds::from_corners(point(inner.left(), foot - px(MARGIN_Y)), point(inner.right() - px(bar), foot)), ground);
             }
             if text.is_empty() && !empty.is_empty() {
                 // In the middle of where text goes: beside the bar, or all
@@ -507,7 +530,7 @@ impl View for TextView {
                 style::label_fit(g, b.center().x, b.center().y, style::Align::Center, empty.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), dim, b.size.width - px(2.0 * m::SPACING));
             }
         })
-        .paint_key(style::key((&self.empty, &self.text, self.auto_hide, self.panel_well, self.clear_top, self.wrap)))
+        .paint_key(style::key((&self.empty, &self.text, bar_shown, self.panel_well, self.clear_top, self.clear_foot, self.wrap)))
         .absolute()
         .inset_0();
 

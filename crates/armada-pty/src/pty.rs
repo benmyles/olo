@@ -84,6 +84,11 @@ pub struct HandoffEntry {
     /// exec keeps), in nanoseconds: 0 from a build that didn't say.
     #[serde(default)]
     pub started_ns: u64,
+    /// The number of the last change of its screen the saved screen holds
+    /// ([`crate::Snapshot`]): the next build numbers on from it. 0 from a build that didn't
+    /// say (its clients attach again after the update all the same).
+    #[serde(default)]
+    pub seq: u64,
 }
 
 /// Whether a terminal of run `run` is the one of an agent's sockets of run `spawn`: the same

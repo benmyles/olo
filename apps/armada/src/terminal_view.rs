@@ -143,6 +143,11 @@ pub enum TerminalEvent {
     Refused,
     /// Unlocked (`false`) or locked again (`true`) by the person.
     LockChanged { locked: bool },
+    /// Where its rows lie changed ([`TerminalView::row_grid`]: its text's size, a new
+    /// scale): what is set over its screen on its rows (Auto Approve's countdown) is placed
+    /// again. (Placed before the view knew its rows, the countdown stood at a guess, cutting
+    /// its first row, till something else had the window drawn again.)
+    RowsChanged,
 }
 
 /// What goes to the program, as the lock lets it.
@@ -236,6 +241,36 @@ pub struct TerminalView {
     host_here: bool,
     /// What opens a link (a test's); none: the kit's opener, on a worker.
     opener: Option<Opener>,
+    /// The copy's size is the host's ([`TerminalView::load_host`]: a daemon that numbers
+    /// its screen's changes): the view tells the host the size it wants and sizes the copy
+    /// only as the host tells it was sized ([`TerminalView::resize_copy`]), in its place
+    /// among what the program wrote. (Sized here at once, the copy was reflowed before the
+    /// host's was, and what was written between went into one and not the other; and a
+    /// size another window set was never the copy's.)
+    follows_host: bool,
+    /// Rows of its pane lent to what stands over it for a while (an alert, a message of
+    /// more than a line being written): the host's terminal is never made shorter for
+    /// them, and the copy is drawn from its foot meanwhile. (Each box raised resized it
+    /// twice, two repaints of its program, a box drawn whole cut, and every other window
+    /// showing it given another size.)
+    lent: bool,
+    /// The size last asked of the host, and whether its answer is still awaited.
+    told: Option<(u16, u16)>,
+    awaiting: bool,
+    /// How many of the copy's rows were left out above the pane at its history's foot, as
+    /// last drawn ([`TerminalView::copy_rect`]): no more are while it is scrolled back.
+    foot_left_out: Cell<u16>,
+    /// Nothing shown, a copy awaited ([`TerminalView::empty`]): the pane's size is told
+    /// to nobody, as the copy, when it comes, asks what it needs. (Laid out meanwhile, a
+    /// window's first layout among them, the view told its own size, the copy asked it
+    /// again when it came at another, and the host was resized twice to one size.)
+    blank: bool,
+    /// Words standing over the screen while what they say lasts, from the place (a screen
+    /// not shown yet: [`TerminalView::set_waiting`]).
+    waiting: Option<String>,
+    /// The height of the band its standing words had when it was last prepared, in points
+    /// ([`TerminalView::band`]): where it changes, its rows have moved.
+    band_was: f32,
 }
 
 impl TerminalView {
@@ -270,6 +305,14 @@ impl TerminalView {
             on_key: None,
             host_here: false,
             opener: None,
+            follows_host: false,
+            lent: false,
+            told: None,
+            awaiting: false,
+            foot_left_out: Cell::new(0),
+            blank: false,
+            waiting: None,
+            band_was: 0.0,
         }
     }
 
@@ -444,8 +487,119 @@ impl TerminalView {
         }
     }
 
-    /// Replace terminal contents with either a `GHOSTSNP` binary snapshot or fresh VT text.
+    /// Replace terminal contents with either a `GHOSTSNP` binary snapshot or fresh VT text,
+    /// made the view's size (a daemon's that doesn't number its screen's changes, or the
+    /// place's own words).
     pub fn load_content(&mut self, data: &[u8], cx: &mut Cx<Self>) {
+        self.load(data, false, cx);
+    }
+
+    /// Replace terminal contents with a `GHOSTSNP` snapshot of the host's terminal, at the
+    /// host's size, followed from here ([`Self::follows_host`]): the view's own size is
+    /// asked of the host where it differs (as the attach that brought it asked it).
+    pub fn load_host(&mut self, data: &[u8], cx: &mut Cx<Self>) {
+        self.load(data, true, cx);
+    }
+
+    /// Nothing shown: another terminal's copy is being asked for. (Kept meanwhile, its
+    /// output was written over the last one's screen.)
+    pub fn empty(&mut self, cx: &mut Cx<Self>) {
+        let (cols, rows) = self.view_grid.unwrap_or((self.cols, self.rows));
+        let Ok(mut term) = GhosttyTerminal::new(cols.max(8), rows.max(1)) else { return };
+        term.vt_write(b"\x1b[?25l");
+        self.follows_host = false;
+        (self.told, self.awaiting, self.blank) = (None, false, true);
+        self.replace(term);
+        cx.invalidate();
+    }
+
+    /// The host's terminal was made `cols` × `rows` (pushed in its order with what was
+    /// written there): the copy is made the same.
+    pub fn resize_copy(&mut self, cols: u16, rows: u16, cx: &mut Cx<Self>) {
+        if self.told == Some((cols, rows)) {
+            self.awaiting = false;
+        }
+        if (cols, rows) != (self.cols, self.rows) {
+            let (cw, ch) = self.cell_px();
+            if self.drawn.borrow_mut().term.resize(cols, rows, u32::from(cw), u32::from(ch)).is_ok() {
+                (self.cols, self.rows) = (cols, rows);
+            }
+        }
+        cx.invalidate();
+    }
+
+    /// The size last asked of the host wasn't set (refused, or no answer): a size other
+    /// than the view's is another window's from here.
+    pub fn resize_answered(&mut self, cx: &mut Cx<Self>) {
+        if std::mem::take(&mut self.awaiting) {
+            cx.invalidate();
+        }
+    }
+
+    /// Rows of the pane lent to what stands over it ([`Self::lent`]); given back, the pane's
+    /// next layout says its size again.
+    pub fn set_lent(&mut self, lent: bool) {
+        self.lent = lent;
+    }
+
+    /// Words over the screen while it is not shown yet, quietly (its program in the middle
+    /// of drawing past the host's wait: shown when it next writes); none once it is.
+    pub fn set_waiting(&mut self, said: Option<String>, cx: &mut Cx<Self>) {
+        if self.waiting != said {
+            self.waiting = said;
+            cx.invalidate();
+        }
+    }
+
+    /// The size this view wants of the host: its grid, and where rows are lent, no fewer
+    /// rows than the host has.
+    fn want(&self) -> Option<(u16, u16)> {
+        let (cols, rows) = self.view_grid?;
+        // (No smaller than the host makes a terminal, 20 × 5: a pane narrower asked for
+        // what it would never be told it had, and waited for it for good.)
+        let (cols, rows) = (cols.max(20), rows.max(5));
+        Some(if self.lent && self.follows_host { (cols, rows.max(self.rows)) } else { (cols, rows) })
+    }
+
+    /// The size to attach at ([`olo_armada_proto::Request::PtyAttach`]): its grid, or none
+    /// (`0 × 0`, the host's left as it is) where rows are lent or before its first layout.
+    pub fn attach_grid(&self) -> (u16, u16) {
+        match self.view_grid {
+            Some(grid) if !self.lent => grid,
+            _ => (0, 0),
+        }
+    }
+
+    /// Whether the copy is drawn at a size another window set: none of this view's own is
+    /// awaited, and the host's isn't the one it wants.
+    pub fn at_other_size(&self) -> bool {
+        self.follows_host && !self.awaiting && self.want().is_some_and(|want| want != (self.cols, self.rows))
+    }
+
+    /// The view's size asked of the host, where the copy's isn't it.
+    fn tell_size(&mut self, cx: &mut Cx<Self>) {
+        let Some(want) = self.want().filter(|want| *want != (self.cols, self.rows)) else { return };
+        // (Told and not yet come back: not told again. Each layout while it waited told it
+        // once more, and the host was asked the same size twice.)
+        if self.awaiting && self.told == Some(want) {
+            return;
+        }
+        (self.told, self.awaiting) = (Some(want), true);
+        if let Some(cb) = self.on_resize.clone() {
+            cb(want.0, want.1, cx);
+        }
+        cx.invalidate();
+    }
+
+    /// A person's own act in the pane (a press, a key): a copy at another window's size is
+    /// made this one's again, as selecting it or resizing the window does.
+    fn take_size_back(&mut self, cx: &mut Cx<Self>) {
+        if self.at_other_size() {
+            self.tell_size(cx);
+        }
+    }
+
+    fn load(&mut self, data: &[u8], follows: bool, cx: &mut Cx<Self>) {
         let fresh = if data.starts_with(b"GHOSTSNP")
             && let Ok(Some(decoded)) = try_decode_snapshot_prefix(data, true, None)
         {
@@ -461,34 +615,31 @@ impl TerminalView {
             })
         };
         let Some(term) = fresh else { return };
-        self.install(term, cx);
+        self.install(term, follows, cx);
     }
 
     /// A terminal made elsewhere shown in place of this one's: a job's kept output, written
     /// into one on a worker (tens of megabytes would hold the window), at this view's grid
     /// ([`Self::grid`]), so nothing is laid out again here.
     pub fn show_built(&mut self, term: GhosttyTerminal, cx: &mut Cx<Self>) {
-        self.install(term, cx);
+        self.install(term, false, cx);
     }
 
-    /// `term` shown in place of the terminal shown: its colours this app's, its size the
-    /// view's (the host told where they differ).
-    fn install(&mut self, mut term: GhosttyTerminal, cx: &mut Cx<Self>) {
-        // Another terminal: nothing typed into the last one is waited for here, and its
-        // colours are this app's.
-        self.predict = Predictor::new(true);
-        self.overlay = None;
-        self.updating_since = None;
-        if let Some(theme) = &self.theme {
-            let _ = term.apply_theme(theme);
-        }
+    /// `term` shown in place of the terminal shown: at the host's size where the copy
+    /// follows the host (`follows`), otherwise at the view's (the host told where they
+    /// differ).
+    fn install(&mut self, mut term: GhosttyTerminal, follows: bool, cx: &mut Cx<Self>) {
         // The grid is the view's, not the one the snapshot was made at: where they
         // differ the host's terminal is told, so the program draws for what is shown.
         // (It kept the snapshot's size: a 30-row terminal in a 27-row view showed its
-        // last rows, and a shell's first prompt, on row one, not at all.)
+        // last rows, and a shell's first prompt, on row one, not at all.) Following the
+        // host, the copy keeps the host's size, and is made the view's as the host is.
         let (c, r) = term.size();
         let mut told = None;
+        self.follows_host = follows;
+        (self.told, self.awaiting, self.blank) = (None, false, false);
         match self.view_grid {
+            _ if follows => (self.cols, self.rows) = (c, r),
             Some((vc, vr)) if (vc, vr) != (c, r) => {
                 let (cw, ch) = self.cell_px();
                 let _ = term.resize(vc, vr, u32::from(cw), u32::from(ch));
@@ -498,6 +649,28 @@ impl TerminalView {
             _ if c > 0 && r > 0 => (self.cols, self.rows) = (c, r),
             _ => {}
         }
+        self.replace(term);
+        if follows {
+            self.tell_size(cx);
+        } else if let (Some((cols, rows)), Some(cb)) = (told, self.on_resize.clone()) {
+            cb(cols, rows, cx);
+        }
+        if let (Some(theme), Some(cb)) = (self.theme.clone(), self.on_colors.clone()) {
+            cb(&theme, cx);
+        }
+        cx.invalidate();
+    }
+
+    /// `term` in place of the copy shown: another terminal, nothing typed into the last one
+    /// waited for here, its colours this app's, and nothing kept of how the last was drawn.
+    fn replace(&mut self, mut term: GhosttyTerminal) {
+        self.predict = Predictor::new(true);
+        self.overlay = None;
+        self.updating_since = None;
+        if let Some(theme) = &self.theme {
+            let _ = term.apply_theme(theme);
+        }
+        (self.cols, self.rows) = term.size();
         {
             let mut drawn = self.drawn.borrow_mut();
             drawn.term = term;
@@ -510,17 +683,127 @@ impl TerminalView {
         // shown before, a new shell's first prompt was drawn at the foot of the pane, the
         // last one's scroll under it.)
         self.visual = PaneVisualState::default();
-        if let (Some((cols, rows)), Some(cb)) = (told, self.on_resize.clone()) {
-            cb(cols, rows, cx);
-        }
-        if let (Some(theme), Some(cb)) = (self.theme.clone(), self.on_colors.clone()) {
-            cb(&theme, cx);
-        }
-        cx.invalidate();
     }
 
-    /// The grid that fits the view as it is laid out, for the host's terminal to be made
-    /// the same; none until the view has been laid out (its first layout tells the host).
+    /// Where the copy is drawn in the pane's `inner` bounds. Where it has more rows than
+    /// the pane (the host's terminal taller than this view, another window's size or rows
+    /// lent), its rows above the pane's are left out, as few as keep its cursor's row and
+    /// its last row with anything on it in view, and never past its cursor's row: its
+    /// foot, where every harness has its input, for a screen written to its end; its top
+    /// for a program's first lines.
+    /// Scrolled back through its history, its top reaches the oldest line. Wider, it is
+    /// cut at the right. What is drawn outside `inner` is cut; and with rows of it under
+    /// the pane's last whole one, how far down from `inner`'s top its rows are whole.
+    fn copy_rect(&self, inner: Bounds<Pixels>, m: &Metrics) -> (Bounds<Pixels>, Option<f32>) {
+        // (Under the band its standing words take, as many rows fewer.)
+        let band = self.band(m);
+        let inner = Bounds { origin: olo_kit::point(inner.origin.x, inner.origin.y + px(band)), size: olo_kit::size(inner.size.width, inner.size.height - px(band)) };
+        let Some((_, pane_rows)) = self.view_grid.filter(|_| self.follows_host) else { return (inner, None) };
+        let (cw, ch) = m.cell;
+        let pane_rows = pane_rows.saturating_sub((band / ch).round() as u16);
+        let excess = self.rows.saturating_sub(pane_rows);
+        let left_out = if excess == 0 {
+            self.foot_left_out.set(0);
+            0
+        } else {
+            let drawn = self.drawn.borrow();
+            if drawn.term.is_viewport_at_bottom() {
+                // (Drawn from its foot always, a program's six lines at the top of a taller
+                // terminal were above the pane, its empty rows shown: an agent just started,
+                // an alert over it, showed nothing.)
+                // (Never past the cursor's row where the pane can't hold it and what is
+                // written under it: where the person types before a hint or a status line.
+                // In a third at 2×, "? for shortcuts" was in view and Claude Code's field
+                // was not.)
+                let (cursor, lowest) = rows_in_use(&drawn.frame);
+                let out = excess.min(lowest.map_or(0, |row| (row + 1).saturating_sub(pane_rows)));
+                let out = cursor.map_or(out, |cursor| out.min(cursor));
+                self.foot_left_out.set(out);
+                out
+            } else {
+                // (Looking back through its history, no more rows above the pane than there
+                // are lines of it above what is shown: at its top, its oldest line is the
+                // pane's first. Left out as at its foot, the wheel never reached the oldest
+                // lines while rows were lent, the lead's reading.)
+                self.foot_left_out.get().min(u16::try_from(drawn.term.scrollbar().offset).unwrap_or(u16::MAX))
+            }
+        };
+        let above = f32::from(left_out) * ch;
+        let wide = (2.0 * PADDING.0 + f32::from(self.cols) * cw).max(f32::from(inner.size.width));
+        let whole = (self.rows > left_out.saturating_add(pane_rows)).then(|| PADDING.1 + f32::from(pane_rows) * ch);
+        (Bounds { origin: olo_kit::point(inner.origin.x, inner.origin.y - px(above)), size: olo_kit::size(px(wide), inner.size.height + px(above)) }, whole)
+    }
+
+    /// What the pane says over its screen for a moment: a refused key's notice while it
+    /// lasts.
+    fn said(&self) -> Option<String> {
+        self.notice.as_ref().map(|(said, _)| said.clone())
+    }
+
+    /// What stands said in the pane, in a band of its own above the screen
+    /// ([`Self::band`]): that it is at another window's size, else what the place says of a
+    /// screen not shown yet.
+    fn standing(&self) -> Option<String> {
+        if self.at_other_size() {
+            return Some(olo_kit::tr!("At another window’s size: click or type here to fit it").to_owned());
+        }
+        self.waiting.clone()
+    }
+
+    /// The band the standing words take at the top of the pane, in points: as few of the
+    /// terminal's rows as hold a line of them, so its rows below lie where rows lie
+    /// ([`Self::row_grid`]); none with nothing standing. Lent by the pane: the view's grid,
+    /// and the size asked of the host, are as they were. (Over the screen, the words stood
+    /// on its first rows for as long as the person read on there in a narrow pane.)
+    fn band(&self, m: &Metrics) -> f32 {
+        if self.standing().is_none() {
+            return 0.0;
+        }
+        let row = m.cell.1;
+        ((olo_kit::metrics::CONTROL_HEIGHT + 2.0 * olo_kit::metrics::TIGHT) / row).ceil() * row
+    }
+
+    /// A debug build's copy as it is drawn, its size and its text, in the file
+    /// `OLO_ARMADA_TERM_DUMP` names, each time it is drawn: `tools/dev/armada-term-check`
+    /// sets it beside the host's screen. Nothing without that, and compiled out of a
+    /// release build.
+    #[cfg(debug_assertions)]
+    fn dump(&self) {
+        static TO: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+        let Some(to) = TO.get_or_init(|| std::env::var_os("OLO_ARMADA_TERM_DUMP").map(Into::into)) else { return };
+        let text = self.drawn.borrow().term.format(olo_rex_vt::FormatKind::Plain, false, true).unwrap_or_default();
+        let body = serde_json::json!({ "cols": self.cols, "rows": self.rows, "text": text }).to_string();
+        let part = to.with_extension("part");
+        if std::fs::write(&part, body).is_ok() {
+            let _ = std::fs::rename(&part, to);
+        }
+    }
+
+    #[cfg(not(debug_assertions))]
+    fn dump(&self) {}
+
+    /// The copy's text, its history's too, as plain text.
+    #[cfg(test)]
+    pub(crate) fn copy_text(&self) -> String {
+        self.drawn.borrow().term.format(olo_rex_vt::FormatKind::Plain, false, true).unwrap_or_default()
+    }
+
+    /// The copy's columns and rows.
+    /// How many of the copy's top rows the last paint left out above the pane, at its
+    /// history's foot.
+    #[cfg(test)]
+    pub(crate) fn rows_left_out(&self) -> u16 {
+        self.foot_left_out.get()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn copy_size(&self) -> (u16, u16) {
+        (self.cols, self.rows)
+    }
+
+    /// The grid that fits the view as it is laid out: what the host's terminal is asked to
+    /// be, and what a job's kept output is written at ([`Self::show_built`]); none until
+    /// the view has been laid out.
     pub fn grid(&self) -> Option<(u16, u16)> {
         self.view_grid
     }
@@ -530,7 +813,7 @@ impl TerminalView {
     /// size is known. For what is set over its screen to cover whole rows, never part of
     /// one (Auto Approve's countdown).
     pub fn row_grid(&self) -> Option<(f32, f32)> {
-        self.metrics.as_ref().map(|m| (BORDER_INSET + PADDING.1, m.cell.1))
+        self.metrics.as_ref().map(|m| (BORDER_INSET + self.band(m) + PADDING.1, m.cell.1))
     }
 
     /// A cell's width and height in pixels, as it is drawn, for the host's terminal (what
@@ -681,6 +964,7 @@ impl TerminalView {
             self.command_chord = Some(keys.key.clone());
             return;
         }
+        self.take_size_back(cx);
         // The window's tab keys (Ctrl+Tab, Ctrl+Page Up/Down) are the window's, to go to
         // another tab; Tab alone is the program's. (Sent to the program, Ctrl+Tab never
         // reached the tabs from the terminal.)
@@ -826,6 +1110,13 @@ impl TerminalView {
 
     fn mouse_down(&mut self, e: &MouseDownEvent, cx: &mut Cx<Self>) {
         self.focus.focus(cx);
+        // (On the band of its standing words: no cell of the screen is there.)
+        let on_band = self.laid.zip(self.metrics.as_ref()).is_some_and(|(b, m)| f32::from(e.position.y - b.top()) < BORDER_INSET + self.band(m));
+        self.take_size_back(cx);
+        if on_band {
+            cx.stop_propagation();
+            return;
+        }
         // (With the key that opens links, a click on one opens it, and is nobody else's.)
         if olo_kit::keys::opens_links(&e.modifiers) && self.click_link(e.position, cx) {
             cx.stop_propagation();
@@ -950,6 +1241,11 @@ impl TerminalView {
         }
         let (cols, rows) = metrics.grid_size(w, h, PADDING);
         self.view_grid = Some((cols, rows));
+        // (Following the host, its size is asked, and the copy made it as the host is.)
+        if self.follows_host {
+            self.tell_size(cx);
+            return;
+        }
         if (cols, rows) == (self.cols, self.rows) {
             return;
         }
@@ -957,7 +1253,7 @@ impl TerminalView {
         let (cw, ch) = metrics.device_cell();
         let _ = self.drawn.borrow_mut().term.resize(cols, rows, cw, ch);
         cx.invalidate();
-        if let Some(cb) = self.on_resize.clone() {
+        if let Some(cb) = self.on_resize.clone().filter(|_| !self.blank) {
             cb(cols, rows, cx);
         }
     }
@@ -979,6 +1275,13 @@ impl TerminalView {
         if self.metrics.as_ref().is_none_or(|m| m.scale != scale || m.size != self.look.font_size) {
             self.metrics = Some(Metrics::from_settings(scale, &self.look));
             self.fit(cx);
+            cx.emit(TerminalEvent::RowsChanged);
+        }
+        // (The band of its standing words come, gone or of another height: its rows moved.)
+        let band = self.metrics.as_ref().map_or(0.0, |m| self.band(m));
+        if band != self.band_was {
+            self.band_was = band;
+            cx.emit(TerminalEvent::RowsChanged);
         }
         // In the middle of a program's update of its screen (synchronized output, DEC
         // mode 2026) what the terminal holds is a piece of a frame: the last whole one
@@ -1022,6 +1325,22 @@ impl TerminalView {
             None
         };
     }
+}
+
+/// The rows of the frame's screen in use: its cursor's (none out of view), and the lowest
+/// of it and the last with anything written on it (a character, or a colour behind it);
+/// none for a blank screen with its cursor out of view. (From the foot up: a screen
+/// written to its end is known by its last row.)
+fn rows_in_use(frame: &Frame) -> (Option<u16>, Option<u16>) {
+    let cursor = frame.header.as_ref().and_then(|(_, c)| c.viewport_pos).map(|(_, y)| y);
+    let written = frame
+        .order
+        .iter()
+        .rev()
+        .filter_map(|id| frame.rows.get(id))
+        .find(|r| r.row.cells.iter().any(|c| !matches!(c.codepoint, 0 | 0x20) || c.bg.is_some()))
+        .and_then(|r| u16::try_from(r.row.viewport_y).ok());
+    (cursor, cursor.max(written))
 }
 
 impl TextInput for TerminalView {
@@ -1128,9 +1447,14 @@ impl View for TerminalView {
             }))
             .child(
                 cx.canvas(move |this, g, b| {
+                    this.dump();
                     let (Some(theme), Some(metrics)) = (&this.theme, &this.metrics) else { return };
                     let inner = style::inset(g, b, BORDER_INSET);
-                    {
+                    let (copy, whole) = this.copy_rect(inner, metrics);
+                    let band = this.band(metrics);
+                    // (The screen's place: the pane under the band of its standing words.)
+                    let screen = Bounds { origin: olo_kit::point(inner.origin.x, inner.origin.y + px(band)), size: olo_kit::size(inner.size.width, inner.size.height - px(band)) };
+                    g.with_content_mask(Some(olo_kit::ContentMask { bounds: screen }), |g| {
                         let hover = this.visual.hover.borrow().clone();
                         let mut drawn = this.drawn.borrow_mut();
                         let Drawn { term, frame, .. } = &mut *drawn;
@@ -1141,7 +1465,7 @@ impl View for TerminalView {
                         }
                         terminal_pane::paint_pane(
                             g,
-                            inner,
+                            copy,
                             PanePaintArgs {
                                 term,
                                 frame,
@@ -1157,13 +1481,26 @@ impl View for TerminalView {
                             },
                             &this.visual,
                         );
-                    }
+                        // (Rows of the copy beyond the pane's, above it or under it: the padding
+                        // painted again in the colour the pane gave it, so no row shows a part
+                        // of itself there. A row cut along the pane's top showed over a box in
+                        // a third, and along its foot scrolled back, ARMADA-HOST-4 C.)
+                        let bg = || themes::hsla(frame.header.as_ref().map_or(theme.background, |(colors, _)| colors.background));
+                        if copy.top() < screen.top() {
+                            g.paint_quad(olo_kit::fill(Bounds { origin: screen.origin, size: olo_kit::size(screen.size.width, px(PADDING.1)) }, bg()));
+                        }
+                        if let Some(whole) = whole.map(|w| screen.top() + px(w)).filter(|w| *w < screen.bottom()) {
+                            g.paint_quad(olo_kit::fill(Bounds { origin: olo_kit::point(screen.left(), whole), size: olo_kit::size(screen.size.width, screen.bottom() - whole) }, bg()));
+                        }
+                    });
                     // (An I-beam, or a hand over a link while the key that opens it is held.)
                     this.paint_link(g, inner);
                     // (In a sunken well, as every list and field of the window is.)
                     style::sunken(g, b, &theme::palette(), focused);
-                    if let Some((said, _)) = &this.notice {
-                        paint_notice(g, inner, said);
+                    let standing = this.standing().map(|words| (paint_band(g, inner, band, &words), words));
+                    let said = this.said();
+                    if let Some(said) = &said {
+                        paint_notice(g, screen, said);
                     }
                     // (Agents read whether it is locked as people see it: its name says so.)
                     let name = match this.lock {
@@ -1171,8 +1508,11 @@ impl View for TerminalView {
                         _ => "Terminal",
                     };
                     g.agent(agent::Node { role: "Terminal", name: Some(name.into()), bounds: b, focused, enabled: true, clickable: false, ..Default::default() });
-                    if let Some((said, _)) = &this.notice {
-                        g.agent(agent::Node { role: "Label", name: Some(said.clone().into()), bounds: inner, enabled: true, ..Default::default() });
+                    if let Some((bounds, words)) = standing {
+                        g.agent(agent::Node { role: "Label", name: Some(words.into()), bounds, enabled: true, ..Default::default() });
+                    }
+                    if let Some(said) = said {
+                        g.agent(agent::Node { role: "Label", name: Some(said.into()), bounds: screen, enabled: true, ..Default::default() });
                     }
                 })
                 .on_bounds_changed(laid)
@@ -1180,6 +1520,21 @@ impl View for TerminalView {
             )
             .child(bar)
     }
+}
+
+/// The standing words, in the band of rows the pane lends them at its top (`height`): the
+/// window's own panel across its width, a line under it, as the head of a list is: its
+/// bounds, for agents to read. (A tip's colour across the pane was a khaki strip in dark.)
+fn paint_band(g: &mut olo_kit::Painter, inner: Bounds<Pixels>, height: f32, words: &str) -> Bounds<Pixels> {
+    let p = theme::palette();
+    let font = style::ui_font(olo_kit::FontWeight::NORMAL);
+    // (Its words start where the screen's first column does.)
+    let pad = PADDING.0;
+    let r = style::snap(g, Bounds { origin: inner.origin, size: olo_kit::size(inner.size.width, px(height)) });
+    style::fill_rect(g, r, style::c(p.panel_background));
+    style::hline_above(g, r.left(), r.right(), r.bottom(), style::shade(&p, p.panel_background, 1.3));
+    style::label_fit(g, r.left() + px(pad), r.center().y, style::Align::Left, words.to_owned(), style::PLAIN_SIZE, font, style::c(p.panel_text), r.size.width - px(2.0 * pad));
+    r
 }
 
 /// A refused key's notice, as a tip is drawn, in the terminal's top right corner (its last

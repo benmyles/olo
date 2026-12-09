@@ -1686,6 +1686,9 @@ Beim nächsten Start
 At a time of its own
 Zur gewählten Uhrzeit
 
+At another window’s size: click or type here to fit it
+In der Größe eines anderen Fensters: Zum Anpassen hier klicken oder tippen
+
 At full speed
 Mit voller Geschwindigkeit
 
@@ -19738,6 +19741,9 @@ Die Paketverwaltung von {} hat das Rex-Repository beim Öffnen dieses Fensters g
 
 {}’s quota was reset.
 Das Kontingent von {} wurde zurückgesetzt.
+
+{}’s screen is shown when its program next writes.
+Der Bildschirm von {} wird angezeigt, sobald sein Programm das nächste Mal schreibt.
 
 {}’s terminal
 Terminal von {}

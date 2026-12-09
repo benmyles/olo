@@ -173,9 +173,15 @@ pub(crate) fn icon(g: &mut Painter, b: Bounds<Pixels>, texture: [usize; 2]) {
 
 /// The text in `b` is laid out on a grid of its own (a terminal's
 /// screen), not the window's: it isn't held level with what's beside
-/// it. Call it as it's drawn.
+/// it. Call it as it's drawn. What shows of it, as of a container: a
+/// screen drawn from its foot in a shorter pane, its first rows cut by
+/// the pane, is no grid over what is above the pane.
 pub fn own_grid(g: &mut Painter, b: Bounds<Pixels>) {
-    with_parts(g, |parts, _| parts.grids.push(kb(b)));
+    with_parts(g, |parts, clip| {
+        if let Some(r) = shown(b, clip) {
+            parts.grids.push(r);
+        }
+    });
 }
 
 /// `b` is a box or a pane what's in it must fit in (a BBox's frame, a tab

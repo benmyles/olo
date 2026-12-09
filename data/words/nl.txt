@@ -1686,6 +1686,9 @@ Bij de volgende start
 At a time of its own
 Op een zelfgekozen tijdstip
 
+At another window’s size: click or type here to fit it
+Op de grootte van een ander venster: klik of typ hier om het passend te maken
+
 At full speed
 Op volle snelheid
 
@@ -19738,6 +19741,9 @@ De pakketbeheerder van {} controleerde de pakketbron van Rex toen dit venster op
 
 {}’s quota was reset.
 Het quotum van {} is opnieuw ingesteld.
+
+{}’s screen is shown when its program next writes.
+Het scherm van {} wordt getoond zodra het programma weer iets schrijft.
 
 {}’s terminal
 Terminal van {}

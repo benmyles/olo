@@ -2143,6 +2143,102 @@ def folder_helpers(c):
     )
 
 
+@case("claude", "codex")
+def term_copy(c):
+    """The app's copy of an agent's terminal is the host's screen (ARMADA-HOST-4 C, Ben's
+    request 56: "sometimes it doesn't redraw properly and things are a little messed up
+    visually until i resize it"), the harness writing a long answer: the app (a debug
+    build, in a headless test desktop of the run's own, speaking to the run's daemon alone)
+    shown the agent in the middle of its answer, its terminal made 70 × 18 by another client
+    (as a second window would) while it writes, and the pane pressed to take the app's own
+    size back (a locked terminal: the press reaches nothing of the program's). The copy the
+    app draws (`OLO_ARMADA_TERM_DUMP`) takes the other client's size, then its own, and at
+    the turn's end has the rows and the size of the daemon's screen. Claude Code asked for a
+    long answer and no tool; Codex on the mock, its answer as long."""
+    app = REPO / "target/debug/olo-armada"
+    if not (app.exists() and (REPO / "target/debug/olo-app-server").exists()):
+        raise NotTried(f"the app or app_server isn't built in {REPO / 'target/debug'}: jato build -p olo-armada -p app_server")
+    numbers = "\n".join(f"{n}. the number {n} written out" for n in range(1, 301))
+    h = c.start(script={"turns": [{"work": 4, "say": numbers}]}) if c.harness == "codex" else c.start()
+    before = c.run.cursor()
+    c.run.type(h, "Without using any tool, write the numbers from one to three hundred in words, one per line, and nothing else.")
+    c.run.until(h, lambda a: a["state"].get("kind") == "working" or None, 90, "its turn begun")
+    desk = f"armlive-{os.getuid()}-{os.getpid()}"
+    plain = {k: v for k, v in os.environ.items() if k not in POOL_VARS and not k.startswith(("OLO_ARMADA_", "OLO_POOL"))}
+    ts = lambda *a: subprocess.run([sys.executable, str(REPO / "tools/dev/tsession"), *a], env=plain, capture_output=True, text=True, timeout=120)
+    home, rt, dump = c.dir / "app-home", c.dir / "app-rt", c.dir / "copy.json"
+    home.mkdir(exist_ok=True)
+    rt.mkdir(mode=0o700, exist_ok=True)
+    started = ts("start", desk, "2560x1600", "--home", str(home))
+    if started.returncode != 0:
+        raise Failed(f"its test desktop didn't start: {started.stderr.strip()[-300:]}")
+    c.cleanups.append(lambda: (ts("stop", desk), shutil.rmtree(pathlib.Path("/var/tmp/olo-dev") / desk, ignore_errors=True), shutil.rmtree(rt, ignore_errors=True), shutil.rmtree(home, ignore_errors=True)))
+    said = json.loads((pathlib.Path("/var/tmp/olo-dev") / desk / "env.json").read_text())
+    ts("run", desk, f"HOME={home}", f"XDG_RUNTIME_DIR={rt}", "USER=dana", "LOGNAME=dana", f"WAYLAND_DISPLAY={said['XDG_RUNTIME_DIR']}/{said['WAYLAND_DISPLAY']}", f"OLO_ARMADA_STATE_DIR={c.run.state}", f"OLO_ARMADA_SOCK={c.run.sock}", f"OLO_ARMADA_TERM_DUMP={dump}", str(app), "--agent", h)
+
+    def copy():
+        try:
+            d = json.loads(dump.read_text())
+            return d["text"], (d["cols"], d["rows"])
+        except (OSError, ValueError, KeyError):
+            return None, None
+
+    def host():
+        text = c.run.send_rpc("agent_read", {"tree_id": TREE, "handle": h, "lines": 100000, "raw": True}, PERSON)["data"]["data"]["text"]
+        d = c.run.send_rpc("pty_attach", {"tree_id": TREE, "handle": h, "cols": 0, "rows": 0}, PERSON)["data"]["data"]
+        return text, (d["cols"], d["rows"])
+
+    def waited(test, within):
+        end = time.time() + within
+        while not test():
+            if time.time() > end:
+                return False
+            time.sleep(0.2)
+        return True
+
+    if not waited(lambda: copy()[1] is not None, 60):
+        raise Failed("the app drew no copy of its terminal")
+    if not c.run.agent(h)["state"].get("kind") == "working":
+        raise NotTried("its turn ended before the app was shown it: not asked again but by a person")
+    c.run.send_rpc("pty_resize", {"tree_id": TREE, "handle": h, "cols": 70, "rows": 18, "cell_w": 9, "cell_h": 18}, PERSON)
+    if not waited(lambda: copy()[1] == (70, 18), 10):
+        raise Failed(f"the copy didn't take another client's size: {copy()[1]}")
+    listed = json.loads(ts("ipc", desk, json.dumps({"type": "list_windows"})).stdout or "{}").get("windows", [])
+    w = next((w for w in listed if w.get("title") == "Olo Agent Armada"), None)
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(5)
+        s.connect(str(rt / f"olo-menus-{w['pid']}.sock"))
+        s.sendall(b'{"tree": true}\n')
+        trees = json.loads(s.makefile().readline())
+    term = next((n for t in trees for n in t.get("nodes", []) if n.get("role") == "Terminal"), None)
+    if not (w and term):
+        raise Failed("no terminal in the app's window")
+    ts("click", desk, str(int(w["content"]["x"] + term["x"] + term["width"] / 2)), str(int(w["content"]["y"] + term["y"] + term["height"] / 2)))
+    if not waited(lambda: copy()[1] not in (None, (70, 18)), 10):
+        raise Failed("a press in the pane didn't take the app's own size back")
+    c.turn_end(h, before)
+    # (Both quiet a second and a half: the last of what it wrote pushed and drawn.)
+    last, since, end = None, time.time(), time.time() + 30
+    while time.time() < end:
+        now = (host(), copy())
+        if now != last:
+            last, since = now, time.time()
+        elif time.time() - since > 1.5:
+            break
+        time.sleep(0.25)
+    (host_text, host_size), (copy_text, copy_size) = last
+    (c.dir / "host.txt").write_text(host_text)
+    (c.dir / "copy.txt").write_text(copy_text or "")
+    rows = host_size[1]
+    tail = lambda t: [l.rstrip() for l in t.rstrip("\n").split("\n")][-rows:]
+    if copy_size != host_size:
+        raise Failed(f"the copy is {copy_size[0]} × {copy_size[1]}, the host's terminal {host_size[0]} × {host_size[1]}")
+    for i, (a, b) in enumerate(zip(tail(host_text), tail(copy_text))):
+        if a != b:
+            raise Failed(f"row {i + 1} of {rows}: the host's {a!r}, the copy's {b!r} (host.txt, copy.txt)")
+    return f"shown mid-answer; another client's 70 × 18, then its own {copy_size[0]} × {copy_size[1]} by a press; at the turn's end the copy's {rows} rows and size the host's"
+
+
 @case("codex")
 def codex_trusts_own_folder(c):
     """Codex in a folder with Codex settings of its own (`.codex/config.toml`), its home

@@ -1678,6 +1678,9 @@ At Next Start
 At a time of its own
 직접 지정한 시간에
 
+At another window’s size: click or type here to fit it
+다른 창의 크기입니다: 여기를 클릭하거나 입력하면 맞춥니다
+
 At full speed
 최고 속도로
 
@@ -19557,6 +19560,9 @@ RAM의 {}%
 
 {}’s quota was reset.
 {}의 할당량을 재설정했습니다.
+
+{}’s screen is shown when its program next writes.
+{}의 화면은 해당 프로그램이 다음에 출력할 때 표시됩니다.
 
 {}’s terminal
 {}의 터미널

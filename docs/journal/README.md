@@ -30,6 +30,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![A file's name cut in its middle keeps its end and its kind](2026-12-09/071310-a-file-s-name-cut-in-its-middle-keeps-its-end-an.png)
 
+### Armada: an agent's terminal is its host's screen
+
+*06:56* — A box stands over b-tall's terminal, its rows lent: the host's terminal keeps its size, so its program doesn't repaint, and the pane shows as much of it as it has room for, never past the row its cursor is on, with no row cut along its edges. The copy follows the host's numbered changes, so it no longer needs a resize to redraw right; at another window's size it says so, and a click takes the size back.
+
+![Armada: an agent's terminal is its host's screen](2026-12-09/065633-armada-an-agent-s-terminal-is-its-host-s-screen.png)
+
 ### Armada: a pin asks for the person, and says what became of a press
 
 *06:18* — Agent Pins at 2×, light. Release's agent asks the person to look: an alert in its box with its words and Got It, the tab counted in amber (an item of Activity's Wants You too), till they press the pin or say Got It. Under Note's button, its agent's answer to the person's press, with its time; a press its agent wasn't given says so in the error's ink, one kept in its inbox in the receipt's words. Pins the person hadn't seen pinned or changed are marked by their titles (the slate dot) till the tab is left; a pin not seen counted in slate on the tab while another shows. (ARMADA-HOST-3 B1)

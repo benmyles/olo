@@ -18,7 +18,7 @@ pub mod tree;
 pub use init::{SuperviseAnswer, SuperviseAsk};
 pub use proc_stats::{ProcSnapshot, collect_tree_stats};
 pub use pty::{HandoffEntry, PtyError, PtySpawnConfig, SpawnedPty, set_cloexec};
-pub use session::{CopySlot, PtyEvent, PtyManager, PtySession, ScreenLook};
+pub use session::{CopySlot, PtyEvent, PtyManager, PtySession, SNAPSHOT_WAIT, ScreenLook, Snapshot};
 
 #[cfg(test)]
 #[path = "../../armada-proto/tests/starts/read.rs"]

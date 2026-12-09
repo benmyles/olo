@@ -3305,7 +3305,12 @@ it.
   text of as many lines with nothing to scroll, and scrolled to its
   end its first line whole (without it, the foot of the line before
   showed at the frame; with one margin counted instead, a text that
-  fitted still had a thumb the bar's whole length).
+  fitted still had a thumb the bar's whole length). `.clear_foot(true)`
+  keeps its foot margin clear the same way: a view so tall ends on a
+  whole line, and not the tops of the next (Armada's unread box, two
+  lines of its words over a sliver of a third at 1.5× and 2×). Either
+  stops beside its bar while the bar shows (`auto_hide`'s too), not
+  over its arrows.
   `TextView::MARGINS` and
   `TextView::line_height()` (a whole number of points) are how it sets
   its text, for text beside it to be set the same: Calendar's preview
@@ -43093,6 +43098,66 @@ in it is a fixture, a demo or a painted stand-in):
   Space, Backspace, Control+C), each sent by the daemon (`SendKey`),
   and a toast says what was sent. A message typed into the prompt where
   the daemon couldn't see it go says Send Key ▸ Return sends it.
+  **A copy of an agent's terminal is its host's screen** (ARMADA-HOST-4
+  C, request 56: "sometimes it doesn't redraw properly … until i resize
+  it"). The host numbers each change to a terminal's screen under the
+  screen's lock (`PtySession::seq`): what its program wrote
+  (`PtyOutput`'s `seq`, with the terminal's `pty_id`) and each resize,
+  pushed in its place among them (`PtyResized`). An attach answers a
+  snapshot and the number of the last change in it (`PtyAttached`'s
+  `seq`); asked while the screen is in the middle of a sequence (a
+  program's write split between two reads, which libghostty's encoder
+  refuses), it is taken when the sequence ends, the attach waiting up to
+  `SNAPSHOT_WAIT` (1 s) on its worker, then refused (`snapshot_err`); a
+  program that ended in the middle of one has the sequence cut (CAN). The
+  app's `term_sync::TermSync` follows the numbers: a push for the
+  terminal shown before its snapshot is kept (8 MiB at most), the
+  snapshot loaded, what came after it applied in order, and a number
+  missing (or what was let go of past 8 MiB) asks the snapshot again,
+  one attach waiting at a time, again only once it is answered. A push
+  applied while an attach waits is kept as well (the same agent shown
+  again in step: its snapshot may hold less; past what is kept, the
+  copy has no place till it is asked again), and that attach refused
+  leaves a copy in step as it is, nothing said. The answer to an attach asked before the last is never loaded, and the
+  copy is emptied while another agent's is asked. Refused, the pane says
+  quietly that the screen is shown when its program next writes, and its
+  next push asks again. The copy is the host's size: another window's,
+  it is drawn as much of it as the pane has (below: the rows with its
+  input and cursor), said in a band at the pane's top ("At another
+  window's size: click or type here to fit it"), and a press or a key
+  there asks this window's back. Words that stand (that, and a refused
+  screen's) take whole rows of the pane above the screen
+  (`TerminalView::band`), none of the host's and none of the grid it is
+  asked to be: the screen is drawn under them, and its rows move by
+  whole rows (`row_grid`, `RowsChanged`); a refused key's notice, there
+  for a moment, is a tip over the screen. One resize waits at a time, the window's latest size asked when
+  it is answered (a drag doesn't flood the host), and a blank pane
+  awaiting its copy tells no size: the copy asks what it needs. What stands over or
+  under the terminal for a while (an alert, a message of more than one
+  line being written) takes rows of the pane, none of the host's
+  terminal (`TerminalView::set_lent`): each was a repaint of the
+  program, for every window showing it. An update in place
+  (`prepare_handoffs`) holds every terminal at once, reads on those in
+  the middle of a sequence to its end, cuts what still is at one bound
+  for the whole fleet (0.5 s after what was typed is written), and
+  carries each terminal's number (`HandoffEntry::seq`) for the next
+  build to go on from. An older daemon's pushes carry no numbers: they
+  are written as they come, as before. `tools/dev/armada-term-check`
+  sets the copy a debug build of the app draws (`OLO_ARMADA_TERM_DUMP`)
+  beside the daemon's screen after an attach mid-stream, attaches
+  crossed, another client's size, an update in place, other scales and
+  tiles, and with `--program` a program of yours (its daemon, `oa`,
+  session and app given `USER=dana` and none of its caller's
+  `OLO_ARMADA_*` but its own); `armada-live
+  term-copy` does it with Claude Code writing a long answer (and Codex,
+  on the mock). A copy taller than its pane leaves out as few of its
+  top rows as keep its cursor's row and its last row with anything on it
+  in view, never past its cursor's row (`TerminalView::copy_rect`, from
+  the frame captured for the paint): its foot, where every harness has its input, for a screen
+  written to its end, and its top for a program's first lines (drawn
+  from the foot always, an agent just started showed only empty rows
+  under an alert). Scrolled back, no more rows are left out than there
+  are lines above: the wheel reaches the oldest line.
   **A person's "/" line is the harness's own command** (Ben,
   2026-12-08): one line beginning with "/" ("/compact", "/model
   sonnet") is given as typed, with no line before it, since a harness

@@ -1686,6 +1686,9 @@ Al prossimo avvio
 At a time of its own
 A un’ora personalizzata
 
+At another window’s size: click or type here to fit it
+Alle dimensioni di un’altra finestra: fai clic o scrivi qui per adattarlo
+
 At full speed
 Alla massima velocità
 
@@ -19738,6 +19741,9 @@ Il gestore pacchetti di {} ha controllato il repository di Rex all’apertura de
 
 {}’s quota was reset.
 La quota di {} è stata reimpostata.
+
+{}’s screen is shown when its program next writes.
+La schermata di {} viene mostrata quando il suo programma scrive di nuovo.
 
 {}’s terminal
 Terminale di {}

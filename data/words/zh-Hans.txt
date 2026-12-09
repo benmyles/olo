@@ -1678,6 +1678,9 @@ At Next Start
 At a time of its own
 在自定时间
 
+At another window’s size: click or type here to fit it
+正以另一窗口的大小显示：在此点按或键入以适应此窗口
+
 At full speed
 全速
 
@@ -19557,6 +19560,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {}’s quota was reset.
 已重置 {} 的配额。
+
+{}’s screen is shown when its program next writes.
+{} 的屏幕将在其程序下次输出时显示。
 
 {}’s terminal
 {} 的终端

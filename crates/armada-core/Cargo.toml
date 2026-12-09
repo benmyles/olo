@@ -33,3 +33,6 @@ zeroize = "1"
 # (Codex's settings read back as Codex reads them, in a test.)
 toml = "1.1"
 olo-ssh-sign = { workspace = true, features = ["test-keys"] }
+# (A copy of a terminal made as an app makes it, from an attach's snapshot and what is
+# pushed after it, in a test.)
+olo-rex-vt.workspace = true

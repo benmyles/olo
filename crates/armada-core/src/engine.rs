@@ -963,7 +963,8 @@ impl ArmadaEngine {
                         },
                     };
                     match ev {
-                        Some(PtyEvent::Output { tree_id, handle, bytes, .. }) => send(ServerPush::PtyOutput { tree_id, handle, bytes }),
+                        Some(PtyEvent::Output { pty_id, tree_id, handle, seq, bytes }) => send(ServerPush::PtyOutput { tree_id, handle, bytes, pty_id: Some(pty_id), seq: Some(seq) }),
+                        Some(PtyEvent::Resized { pty_id, tree_id, handle, seq, cols, rows }) => send(ServerPush::PtyResized { tree_id, handle, pty_id, seq, cols, rows }),
                         Some(PtyEvent::Exited { pty_id, tree_id, handle, code }) => {
                             // (Its copy went with it: nothing more is offered of it.)
                             offered.remove(&pty_id);
@@ -3779,8 +3780,11 @@ impl ArmadaEngine {
                 if cols >= 20 && rows >= 5 {
                     let _ = sess.resize(cols, rows, 0, 0);
                 }
-                let (snapshot, c, r) = sess.encode_snapshot().map_err(|e| ("snapshot_err".into(), e.to_string()))?;
-                Ok(ResponseData::PtyAttached { pty_id: sess.pty_id.clone(), snapshot, cols: c, rows: r })
+                // (Its screen with the number of its last change, for the app to apply what
+                // is pushed after it in order; waited for where its program is in the middle
+                // of writing a sequence, a second at most.)
+                let shot = sess.snapshot(olo_armada_pty::SNAPSHOT_WAIT).map_err(|e| ("snapshot_err".into(), e.to_string()))?;
+                Ok(ResponseData::PtyAttached { pty_id: sess.pty_id.clone(), snapshot: shot.bytes, cols: shot.cols, rows: shot.rows, seq: Some(shot.seq) })
             }
 
             Request::PtyInput { tree_id, handle, bytes, writer, seq, typed, pty_id, keys } => {
@@ -17689,5 +17693,99 @@ exec cat > "$PWD/keys""#;
         until("the terminal didn't end", 5, &|| !sess.is_alive());
         until("a copy outlived its terminal", 5, &|| take(person("ben"), last).error_code.as_deref() == Some("copy_gone"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A copy of an agent's terminal made from an attach's snapshot, with what is pushed
+    /// after it applied from its number on, is the host's screen: whenever it attached
+    /// (twenty times while its program streams words, each in a colour and between box
+    /// characters, split anywhere between reads), and whatever size another client gave it
+    /// meanwhile. (Unnumbered, what was pushed between the host's snapshot and the copy's
+    /// load of it was lost, what came before it applied twice, and another client's size
+    /// was never the copy's, request 56.)
+    #[test]
+    fn a_copy_from_any_attach_with_what_is_pushed_after_it_is_the_hosts_screen() {
+        let (eng, dir) = test_engine();
+        project(&eng, "site");
+        let mut words = AgentManifest::minimal("site", "words", CliKind::Command, dir.to_string_lossy());
+        words.flags = vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            "i=0; while [ $i -lt 3000 ]; do i=$((i+1)); printf '\\033[3%dm─w%05d─\\033[0m ' $((i % 8)) $i; [ $((i % 100)) = 0 ] && sleep 0.02; done; printf 'end-of-words'; sleep 60".into(),
+        ];
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: words, start_now: false }).ok);
+        // (Everything pushed of it, in the order pushed, taken as it comes.)
+        let pushes = eng.subscribe_push();
+        let heard: Arc<Mutex<Vec<ServerPush>>> = Arc::default();
+        let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let hearing = {
+            let (heard, done) = (heard.clone(), done.clone());
+            std::thread::spawn(move || {
+                while !done.load(Ordering::Acquire) {
+                    if let Ok(push) = pushes.recv_timeout(Duration::from_millis(50))
+                        && matches!(&push, ServerPush::PtyOutput { handle, .. } | ServerPush::PtyResized { handle, .. } if handle == "words")
+                    {
+                        heard.lock().unwrap().push(push);
+                    }
+                }
+            })
+        };
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "words".into() }).ok);
+        let attach = || match ask(&eng, &CallerContext::operator(), Request::PtyAttach { tree_id: "site".into(), handle: "words".into(), cols: 0, rows: 0 }).data {
+            Some(ResponseData::PtyAttached { snapshot, seq: Some(seq), cols, rows, .. }) => (snapshot, seq, cols, rows),
+            other => panic!("no numbered snapshot: {other:?}"),
+        };
+        let mut attached = Vec::new();
+        for k in 0..20 {
+            // (Another client's size, three times.)
+            if k % 7 == 3 {
+                let (cols, rows) = [(132, 40), (90, 26), (110, 33)][k / 7];
+                assert!(ask(&eng, &CallerContext::operator(), Request::PtyResize { tree_id: "site".into(), handle: "words".into(), cols, rows, cell_w: 9, cell_h: 18 }).ok);
+            }
+            attached.push(attach());
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        let sess = eng.ptys.get("site", "words").expect("its terminal");
+        until("its words ended", 60, &|| sess.plain_text(0).contains("end-of-words"));
+        let (last, at, cols, rows) = attach();
+        until("everything pushed heard", 30, &|| {
+            heard.lock().unwrap().iter().any(|push| matches!(push, ServerPush::PtyOutput { seq: Some(q), .. } | ServerPush::PtyResized { seq: q, .. } if *q == at))
+        });
+        done.store(true, Ordering::Release);
+        hearing.join().unwrap();
+        let host = sess.plain_text(0);
+        assert_eq!(text_of(&last), host, "the last snapshot isn't the host's screen");
+        let heard = heard.lock().unwrap();
+        let mid_stream = attached.iter().filter(|(_, seq, ..)| *seq + 50 < at).count();
+        assert!(mid_stream >= 5, "only {mid_stream} of 20 attaches while it wrote: the test shows nothing");
+        for (k, (snapshot, seq, c, r)) in attached.into_iter().enumerate() {
+            let (mut copy, _) = olo_rex_vt::snapshot::SnapshotDecoder::decode_all(snapshot, false, None).expect("its snapshot decodes");
+            assert_eq!(copy.size(), (c, r));
+            let mut now = seq;
+            for push in heard.iter() {
+                match push {
+                    ServerPush::PtyOutput { seq: Some(q), bytes, .. } if *q > now => {
+                        assert_eq!(*q, now + 1, "attach {k}: a number missing");
+                        copy.vt_write(bytes);
+                        now = *q;
+                    }
+                    ServerPush::PtyResized { seq: q, cols, rows, .. } if *q > now => {
+                        assert_eq!(*q, now + 1, "attach {k}: a number missing");
+                        copy.resize(*cols, *rows, 9, 18).unwrap();
+                        now = *q;
+                    }
+                    _ => {}
+                }
+            }
+            assert_eq!(now, at, "attach {k}: not followed to the end");
+            assert_eq!(copy.size(), (cols, rows), "attach {k}: its copy isn't the host's size");
+            assert!(copy.format(olo_rex_vt::FormatKind::Plain, false, true).unwrap_or_default() == host, "attach {k} (at change {seq}): its copy isn't the host's screen");
+        }
+        sess.terminate(Duration::from_millis(300));
+        let _ = std::fs::remove_dir_all(&dir);
+
+        fn text_of(snapshot: &[u8]) -> String {
+            let (term, _) = olo_rex_vt::snapshot::SnapshotDecoder::decode_all(snapshot.to_vec(), false, None).expect("a snapshot that decodes");
+            term.format(olo_rex_vt::FormatKind::Plain, false, true).unwrap_or_default()
+        }
     }
 }
