@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 """The whole suite, every test forced to run, against the five-minute budget.
 
-  tools/dev/test-budget [--seconds N] [--release] [--keep]
+  tools/dev/test-budget [--seconds N] [--release] [--keep] [--repo PATH]
+                        [--build-only | --run-only]
 
 Builds the test binaries first (`jato test --workspace --no-run`, untimed:
 compiling is not the suite's time, and in a release's fresh checkout it is
@@ -15,6 +16,38 @@ needs to run in <5 minutes") or where the suite fails — but where the
 machine was too busy with other work for a wall time to mean anything
 (other agents' builds here, four evals of 360 threads, headless
 Chromium), it says so plainly, lists what it can, and judges nothing.
+
+The two halves can be run apart: `--build-only` builds, `--run-only` runs
+what it built, as a release does with its own build beside the first and
+nothing beside the second (tools/publish-release.sh). The timed run builds
+nothing, in either way (a compile in it would be timed as the tests', and
+would run beside nothing else only by luck):
+- The build writes down what it made, in the target folder
+  (test-budget-built.json): the tree's HEAD, its changes (a digest of `git
+  status` and `git diff HEAD`), each of its files by size and the time it was
+  written (what Cargo goes by: a file touched is built again), and each test
+  program Cargo named ("Executable …") by its identity on disk (device,
+  inode, size, the times it was written and changed: a program made again or
+  touched is another).
+- The run reads that first, and refuses, running nothing, where it isn't
+  there, the tree or a file in it isn't as it was, or a program is missing
+  or isn't the one made.
+- During the run, until the first test program starts ("Running …",
+  "Doc-tests …"), a line in which Cargo says it compiles refuses the run,
+  and ends what of it still runs (where Cargo builds again all the same:
+  its own record of a build gone, the flags or the compiler changed). Jato
+  passes Cargo's lines on as they come where Cargo builds alone, and only
+  at the end where Jato has built ahead of it: then the run has gone on
+  meanwhile, and is refused all the same.
+- After it, each program is the one made, or the run fails.
+Doctests are as they were: rustdoc compiles each as it runs it, which is
+the test.
+
+--repo PATH tests the tree at PATH (a release's copy) with this program
+(else the tree it is in). Its tests are given the most open files their
+limit allows (the soft limit raised to the hard one), and its first line
+says what they ran under: open files, inotify's instances, watches and
+queued events.
 
 Busy is what *others* used while the suite ran, never the suite's own
 work: the processors' busy time over the run (/proc/stat), less the time
@@ -33,22 +66,89 @@ item's run is `tools/dev/test-changed`, focused on what changed (Ben,
 we should only run live tests for the changed area -- always focused").
 Its output is kept under /var/tmp, never /tmp (which is memory).
 """
+import hashlib
+import json
 import os
 import re
 import resource
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
-repo = Path(__file__).resolve().parent.parent.parent
+def option(name: str) -> str | None:
+    if name not in sys.argv:
+        return None
+    at = sys.argv.index(name) + 1
+    if at >= len(sys.argv):
+        sys.exit(f"test-budget: {name} takes a value")
+    return sys.argv[at]
+
+repo = Path(option("--repo") or Path(__file__).resolve().parent.parent.parent).resolve()
 budget = 300
 keep = "--keep" in sys.argv
 # (A release's own job runs the release profile's tests: what it built.)
 profile = ["--release"] if "--release" in sys.argv else []
 if "--seconds" in sys.argv:
-    budget = int(sys.argv[sys.argv.index("--seconds") + 1])
+    budget = int(option("--seconds"))
+build_only = "--build-only" in sys.argv
+run_only = "--run-only" in sys.argv
+if build_only and run_only:
+    sys.exit("test-budget: --build-only or --run-only, not both")
+if not (repo / "Cargo.toml").is_file():
+    sys.exit(f"test-budget: {repo} isn't a Cargo workspace (--repo)")
+
+# (Every open file its limit allows, for the tests it starts, which inherit it: a stock
+# 1,024 failed a release's tests, 2026-12-09. What a computer is set to is Set Up's;
+# this only takes what is given.)
+soft_files, hard_files = resource.getrlimit(resource.RLIMIT_NOFILE)
+if soft_files != hard_files and hard_files != resource.RLIM_INFINITY:
+    try:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (hard_files, hard_files))
+        soft_files = hard_files
+    except (ValueError, OSError):
+        pass
+
+def kernel(name: str) -> str:
+    try:
+        return Path("/proc/sys", *name.split(".")).read_text().strip()
+    except OSError:
+        return "?"
+
+limits = (f"open files {soft_files}/{hard_files}, inotify instances {kernel('fs.inotify.max_user_instances')}, "
+          f"watches {kernel('fs.inotify.max_user_watches')}, queued events {kernel('fs.inotify.max_queued_events')}")
+
+# (What the build made, for the run to know it by: in the target folder, which goes with it.)
+target = Path(os.environ.get("CARGO_TARGET_DIR") or "target")
+target = target if target.is_absolute() else repo / target
+built_at = target / "test-budget-built.json"
+EXECUTABLE = re.compile(r"^\s*Executable .*\((.+)\)\s*$")
+ANSI = re.compile(rb"\x1b\[[0-9;]*[A-Za-z]")
+
+def git(*args: str) -> bytes:
+    done = subprocess.run(["git", *args], cwd=repo, capture_output=True)
+    return done.stdout if done.returncode == 0 else b""
+
+def tree() -> tuple[str, str, dict[str, list[int]]]:
+    """The tree's HEAD, a digest of its changes (what `git status` and `git diff HEAD` say),
+    and each of its files (those Git keeps or would: not what it ignores) by size and the time
+    it was written, which is what Cargo goes by: a file touched is built again."""
+    changes = hashlib.sha256(git("status", "--porcelain=v1", "-z", "--untracked-files=all") + b"\0" + git("diff", "HEAD", "--binary"))
+    files = {}
+    for name in git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split(b"\0"):
+        if name:
+            try:
+                st = os.lstat(repo / os.fsdecode(name))
+            except OSError:
+                continue
+            files[os.fsdecode(name)] = [st.st_size, st.st_mtime_ns]
+    return git("rev-parse", "HEAD").decode().strip(), changes.hexdigest(), files
+
+def identity(path: str) -> list[int]:
+    st = os.stat(path)
+    return [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns]
 
 def load() -> str:
     return " ".join(Path("/proc/loadavg").read_text().split()[:3])
@@ -86,16 +186,83 @@ def own_work() -> float:
     r = resource.getrusage(resource.RUSAGE_CHILDREN)
     return r.ru_utime + r.ru_stime
 
+def stop(pgid: int, process: subprocess.Popen) -> None:
+    """Everything the run started (its process group: Jato and the Cargo it starts, which
+    stays in it), ended: asked, then made, ten seconds each (asked first: Jato ended
+    mid-build by force would leave its cache's locks to the next Jato)."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(pgid, sig)
+        except ProcessLookupError:
+            return
+        try:
+            process.wait(timeout=10)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+
+def refuse(why: str) -> None:
+    print(f"test-budget: the timed run builds nothing, and {why}: nothing was run")
+    sys.exit(1)
+
 # (What it builds is not the suite's time: in a release's fresh checkout
 # that is minutes of compiling, and the budget is about the run.)
-build_began = time.monotonic()
-with build_log.open("w") as log:
-    built = subprocess.run(["jato", "test", *profile, "--workspace", "--no-run"],
-                           cwd=repo, stdout=log, stderr=subprocess.STDOUT)
-build = time.monotonic() - build_began
-if built.returncode:
-    print(f"test-budget: the test binaries don't build ({build:.1f} s; output {build_log})")
-    sys.exit(1)
+if not run_only:
+    build_began = time.monotonic()
+    with build_log.open("w") as log:
+        built = subprocess.run(["jato", "test", *profile, "--workspace", "--no-run"],
+                               cwd=repo, stdout=log, stderr=subprocess.STDOUT)
+    build = time.monotonic() - build_began
+    if built.returncode:
+        print(f"test-budget: the test binaries don't build ({build:.1f} s; output {build_log})")
+        sys.exit(1)
+    said = ANSI.sub(b"", build_log.read_bytes()).decode(errors="replace").splitlines()
+    programs = sorted({str((repo / m.group(1)).resolve()) for m in map(EXECUTABLE.match, said) if m})
+    if not programs:
+        print(f"test-budget: the build named no test program (output {build_log})")
+        sys.exit(1)
+    head, changes, files = tree()
+    built_at.write_text(json.dumps({"head": head, "changes": changes, "seconds": round(build, 1),
+                                    "programs": {p: identity(p) for p in programs}, "files": files}) + "\n")
+    if build_only:
+        # (Where Jato didn't keep the build whole, the run will likely miss it, and build
+        # again, which it refuses: said here, with Jato's own words why.)
+        why = subprocess.run(["jato", "why", "--target-dir", str(target)], cwd=repo, capture_output=True, text=True).stdout
+        unkept = [line.split("not stored:", 1)[1].strip() for line in why.splitlines() if line.startswith("[cargo] not stored:")]
+        print(f"test-budget: {len(programs)} test programs built in {build:.0f} s, written down in {built_at}; {limits}")
+        if unkept:
+            print(f"test-budget: Jato didn't keep this build whole ({unkept[-1][:300]}): the run may find it must build again, which it refuses")
+        if not keep:
+            build_log.unlink(missing_ok=True)
+        sys.exit(0)
+else:
+    build = None
+
+# (Before anything is timed: what was built is there, as it was built.)
+try:
+    made = json.loads(built_at.read_text())
+except (OSError, ValueError):
+    refuse(f"no build of --build-only's is written down in {built_at}")
+head, changes, files = tree()
+if made.get("head") != head:
+    refuse(f"the tree's HEAD is {head or 'none'}, not {made.get('head') or 'none'}, which it was built at")
+if made.get("changes") != changes:
+    refuse("the tree's changes aren't as they were when it was built (git status, git diff HEAD)")
+was_files = made.get("files", {})
+for name in sorted(set(files) | set(was_files)):
+    if files.get(name) != was_files.get(name):
+        how = "is new" if name not in was_files else "is gone" if name not in files else "was written or touched"
+        refuse(f"the tree's {name} {how} since it was built (Cargo would build again)")
+for program, was in made.get("programs", {}).items():
+    try:
+        now = identity(program)
+    except OSError:
+        refuse(f"{program}, which the build made, isn't there")
+    if now != was:
+        refuse(f"{program} isn't the one the build made (made again or changed since)")
+if build is None:
+    build = made.get("seconds") or 0.0
+
 # (From here: the build before it is no part of what is measured.)
 busy_began, own_began = machine_busy(), own_work()
 began = time.monotonic()
@@ -105,29 +272,60 @@ began = time.monotonic()
 # is stuck: stopped, with everything it started, and said.)
 limit = max(4 * budget, 1200)
 stuck = None
-with out.open("w") as log:
-    run = subprocess.Popen(
-        ["jato", "test", *profile, "--workspace", "--no-fail-fast", "--", "-Z", "unstable-options", "--report-time"],
-        cwd=repo, env=dict(os.environ, JATO_CACHE_TESTS="0", JATO_LOG=str(jato_log)), stdout=log, stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
-    try:
-        run.wait(timeout=limit)
-    except subprocess.TimeoutExpired:
-        stuck = group_of(run.pid)
-        for sig in (signal.SIGTERM, signal.SIGKILL):
-            try:
-                os.killpg(run.pid, sig)
-            except ProcessLookupError:
-                break
-            try:
-                run.wait(timeout=10)
-                break
-            except subprocess.TimeoutExpired:
+# (Read as it comes, line by line, into the output: until the first test program starts,
+# a line saying something is compiled refuses the run, and ends what of it still runs.
+# Where Jato passes Cargo's lines on as Cargo says them, that is at once; where it keeps
+# them to the end (its own build ahead of Cargo's, found missing), the run has gone on
+# meanwhile: refused all the same, whatever it found.)
+COMPILING = re.compile(rb"^\s*Compiling \S")
+STARTED = re.compile(rb"^\s*(Running|Doc-tests) |^running \d+ tests?$")
+compiled = []
+run = subprocess.Popen(
+    ["jato", "test", *profile, "--workspace", "--no-fail-fast", "--", "-Z", "unstable-options", "--report-time"],
+    cwd=repo, env=dict(os.environ, JATO_CACHE_TESTS="0", JATO_LOG=str(jato_log)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    start_new_session=True,
+)
+
+def watch() -> None:
+    testing = False
+    with out.open("wb", buffering=0) as log:
+        for line in iter(run.stdout.readline, b""):
+            log.write(line)
+            if testing:
                 continue
+            plain = ANSI.sub(b"", line).strip(b"\r\n")
+            if STARTED.match(plain):
+                testing = True
+            elif COMPILING.match(plain) and not compiled:
+                compiled.append(plain.decode(errors="replace").strip())
+                threading.Thread(target=stop, args=(run.pid, run), daemon=True).start()
+
+reader = threading.Thread(target=watch, daemon=True)
+reader.start()
+try:
+    run.wait(timeout=limit)
+except subprocess.TimeoutExpired:
+    stuck = group_of(run.pid)
+    stop(run.pid, run)
+# (A process a test left running may hold the output open: what it said up to here is
+# written; the rest isn't waited for.)
+reader.join(timeout=10)
 wall = time.monotonic() - began
+if compiled:
+    print(f"test-budget: the timed run built ({compiled[0]}), and it builds nothing: refused, after {wall:.1f} s, its tests' results not taken (output {out})")
+    sys.exit(1)
 if stuck is not None:
     print(f"test-budget: the suite hadn't ended after {limit} s and was stopped (output {out}). Still running under it: " + (", ".join(stuck) or "nothing but jato") + ". A test that leaves a process running keeps the run open: it has to end what it starts.")
+    sys.exit(1)
+changed = []
+for program, was in made.get("programs", {}).items():
+    try:
+        if identity(program) != was:
+            changed.append(program)
+    except OSError:
+        changed.append(program)
+if changed:
+    print(f"test-budget: {len(changed)} test programs aren't the ones built after the timed run ({changed[0]}…): it builds nothing (output {out})")
     sys.exit(1)
 all_cores = (machine_busy() - busy_began) / max(wall, 0.001)
 own_cores = min((own_work() - own_began) / max(wall, 0.001), all_cores)
@@ -143,7 +341,7 @@ for line in text.splitlines():
 slowest = sorted(((s, v, n) for n, (s, v) in times.items()), reverse=True)[:20]
 failed = sorted(n for n, (_, v) in times.items() if v == "FAILED")
 
-print(f"test-budget: {len(times)} tests, {wall:.1f} s to run (budget {budget} s; {build:.0f} s to build), load {before} -> {after}; of {cores} cores the suite used {own_cores:.1f} on average and everything else {others_cores:.1f}")
+print(f"test-budget: {len(times)} tests, {wall:.1f} s to run (budget {budget} s; {build:.0f} s to build), load {before} -> {after}; of {cores} cores the suite used {own_cores:.1f} on average and everything else {others_cores:.1f}; {limits}")
 print("slowest 20 tests:")
 for secs, verdict, name in slowest:
     print(f"  {secs:7.3f} s  {verdict:<7} {name}")

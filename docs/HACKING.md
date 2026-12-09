@@ -7187,6 +7187,27 @@ running is named. **A test ends what it starts however it ends**: a
 guard whose `Drop` kills and waits for the child (`title_service.rs`'s
 `Service`), never a `kill` at the end of the happy path.
 
+Its two halves run apart where the caller wants the build beside other
+work and the run beside nothing (the release: its suite's build beside
+the release's own, then the run alone): `--build-only` builds and
+writes down what it made (`target/test-budget-built.json`: the tree's
+HEAD, a digest of `git status` and `git diff HEAD`, each file Git keeps
+or would by size and time written, and each test program by device,
+inode, size and times); `--run-only` **builds nothing**. It refuses,
+running nothing, where that record isn't there, the tree or a file in it
+isn't as it was (a file touched is one Cargo builds again), or a program
+is missing or another; a line of Cargo's saying it compiles before the
+first test program starts refuses the run and ends what of it still
+runs; and after it each program must be the one made. (On 2026-12-08 a
+release's timed phase built the workspace again, 676 s against its 300,
+and only the time said so.) `--build-only` says where Jato didn't keep
+the build whole (`jato why`'s "not stored"), the likeliest reason a run
+would find it must build again. `--repo PATH` tests another tree (a
+release's copy) with this program. Every run gives its tests the most
+open files their limit allows (the soft limit raised to the hard one: a
+stock 1,024 failed a release's tests), and its summary says what they
+ran under: open files, inotify's instances, watches and queued events.
+
 **An item's run is `tools/dev/test-changed [BASE]`**: it maps what changed
 (the working tree, and the commits since BASE, default HEAD) to its
 packages and modules (a vendored crate's change, out of the workspace,
