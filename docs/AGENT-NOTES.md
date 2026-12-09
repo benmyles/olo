@@ -1867,9 +1867,12 @@ under 5 s of the real clock:
   had no request behind it, so nothing was said. Planted, two looks of the watch there:
   failed 3 of 3. Now asked as Claude Code asks, at work on its call; the same plant:
   passed 3 of 3.
-- engine `a_look_of_the_watch_does_not_undo_a_pause_made_while_it_looked`
-  (engine.rs:10339, "what the look found wasn't saved"): once in 12 more suites at a
-  load of 170 to 189; not looked into.
+- engine `a_look_of_the_watch_does_not_undo_a_pause_made_while_it_looked` ("what the look
+  found wasn't saved"): once in 12 more suites at a load of 170 to 189. The watch's own
+  look read the agent before the test's requests and saved after them: its last message
+  (none) over the one the test's look found. The watch is now held before it reads the
+  agent (`look_hold`) until the test has judged its look; planted, the hold after its
+  read: failed 3 of 3.
 - engine `what_was_typed_is_taken_only_on_a_screen_drawn_after_it` ("told delivered
   before it was taken"): once in those 12. Its fake's late drawing, past `TAKEN_WITHIN`
   by the real clock, was the cause; its clock is held and turned now ("A test that

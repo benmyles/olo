@@ -263,6 +263,9 @@ pub struct ArmadaEngine {
     /// ([`Self::clock_wait_set`]): a test turns a held clock past one only once it has.
     #[cfg(test)]
     clock_waits: Mutex<HashMap<&'static str, u32>>,
+    /// Where a test holds the watch before it reads an agent for a look.
+    #[cfg(test)]
+    look_hold: deliver::AgentHold,
     /// Where a test holds an agent's typed road between its read and its take.
     #[cfg(test)]
     typing_hold: deliver::AgentHold,
@@ -907,6 +910,8 @@ impl ArmadaEngine {
             #[cfg(test)]
             clock_waits: Mutex::new(HashMap::new()),
             #[cfg(test)]
+            look_hold: deliver::AgentHold::default(),
+            #[cfg(test)]
             typing_hold: deliver::AgentHold::default(),
             #[cfg(test)]
             start_hold: deliver::AgentHold::default(),
@@ -1249,6 +1254,8 @@ impl ArmadaEngine {
                         // (Before anything else is asked of it: a terminal that lives
                         // keeps the watch awake, whatever is known of its agent yet.)
                         saw_alive |= sess.is_alive();
+                        #[cfg(test)]
+                        eng.look_hold.here(&(sess.tree_id.clone(), sess.handle.clone()));
                         let Ok(mut stored) = eng.db.get_agent(&sess.tree_id, &sess.handle) else { continue };
                         // (The state it had when read: what a request may change while this
                         // looks. See `save_look`.)
@@ -11194,6 +11201,12 @@ for i in range(0, len(args), 2):
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: builder, start_now: true } }).ok);
         let ask = |request: Request| assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request }).ok);
 
+        // (The watch held before its next look at it, the one before done and saved: the
+        // test's is the look, and none of the watch's reads the agent before the requests
+        // below and saves after them. One did, saving its own last message, none, over the
+        // one the test's look found: once in 12 suites at a load of 170 to 189.)
+        eng.look_hold.hold(("website".into(), "b-api".into()));
+        assert!(eng.look_hold.reached(30), "the watch never came to look at it");
         let mut look = eng.db.get_agent("website", "b-api").unwrap();
         let mut read = LookRead::of(&look);
         ask(Request::TreeDrain { selector: TargetSelector { tree_id: "website".into(), ..Default::default() }, pause_only: true, timeout_secs: 0, message: None });
@@ -11207,6 +11220,7 @@ for i in range(0, len(args), 2):
         assert_eq!(now.wait_state, WaitState::WaitingForLead);
         assert_eq!(now.status_note.as_deref(), Some("billing endpoints: 14 of 22 done"));
         assert_eq!(now.last_message.as_deref(), Some("Done with the invoices."), "what the look found wasn't saved");
+        eng.look_hold.let_go();
         let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "website".into(), handle: "b-api".into(), tree_subtree: false } });
         let _ = std::fs::remove_dir_all(dir);
     }
