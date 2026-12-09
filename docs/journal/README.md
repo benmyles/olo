@@ -18,6 +18,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Terminal: a coding agent's settings file it can't read is left as it is, and said](2026-12-09/175421-terminal-a-coding-agent-s-settings-file-it-can-t.png)
 
+### Armada: the message bar counts its lines at the width they are drawn
+
+*17:48* — Before (above): the Agent tab's message bar, 1004 points of window, counted its lines 16 points wider than its field is drawn, so a message whose last word wrapped in those points was a line short, and the bar scrolled it out of sight, "change" all that showed. After (below): the bar counts at the field's own width, the well scrolls and shows its bar only where the lines are more than it has room for, and the message shows whole (found-6).
+
+![Armada: the message bar counts its lines at the width they are drawn](2026-12-09/174856-armada-the-message-bar-counts-its-lines-at-the-w.png)
+
+### Armada: the card that can't reach its host fits a horizontal third
+
+*17:48* — Before (above): in a window a horizontal third of the screen high, the card saying Armada can't reach its host was held 520 points wide and ran past the page's foot, three lines of error and all. After (below): laid out for the page's own size, it widens as far as its words need, to the page's sides, and where that isn't enough its error has the lines left, whole in its tip. In a quarter and a vertical third Manage Hosts… now stands on a row of its own over Try Again and Set Up Host…, which had run past the window there (found-6).
+
+![Armada: the card that can't reach its host fits a horizontal third](2026-12-09/174856-armada-the-card-that-can-t-reach-its-host-fits-a.png)
+
 ### Armada: a folded page laid out as wide as it is drawn
 
 *15:45* — Status ▸ Board in a vertical third, before and after. With the tabs folded into their pop-up no panel is round the page, yet Activity, Status, Vault and Screens took the panel's 16 points off their width there too: the Board's columns stopped short of Refresh and Send, a table's last column drew 16 points wider than it was given, the List dropped Owner where it fitted, a screen's head wrapped its buttons. Every page now asks what insets it has, folded or not.

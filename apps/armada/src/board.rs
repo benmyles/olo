@@ -380,19 +380,23 @@ impl ArmadaApp {
         let view = self.board_pane.view;
         let blocked = self.board.iter().filter(|e| e.section == BoardSection::BlockedOn).count();
         let waiting = self.board.iter().filter(|e| e.section == BoardSection::DecisionsForOwner).count();
+        // (The page's own width, what each of its parts is laid out by: by the width it is
+        // told, the one-row head, the footer's parts and the message bar's hint came 16
+        // points of page later folded than unfolded, found-6.)
+        let page_w = avail_w - self.page_insets();
 
         // The tab's head: which view, and the board in a line.
         // (In a tile a third of the screen high the foot's controls are in the head, after
         // the views: a row more for what the board holds. The board in a line gives way to
         // them: each table's heading has its count.)
-        let one_row = avail_h < 200.0 && avail_w >= 700.0 && matches!(view, BoardView::List | BoardView::Board);
+        let one_row = avail_h < 200.0 && page_w >= 684.0 && matches!(view, BoardView::List | BoardView::Board);
         let mut head = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().flex_shrink_0();
         if self.back_in_page() {
             head = head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
         }
         head = head.child(SegmentedControl::new("board-view", VIEWS, view.index()).on_choose(cx.msg_with(|i: &usize| Msg::Board(BoardMsg::View(*i)))));
         if one_row {
-            head = head.child(div().w(px(m::SPACING)).flex_shrink_0()).child(div().flex_1().min_w_0().child(self.build_board_footer(cx, avail_w - 230.0)));
+            head = head.child(div().w(px(m::SPACING)).flex_shrink_0()).child(div().flex_1().min_w_0().child(self.build_board_footer(cx, page_w - 230.0)));
         } else {
             head = head.child(div().flex_1().min_w_0());
             // (The board in a line, in the room the views leave, the gaps either side of
@@ -400,9 +404,8 @@ impl ArmadaApp {
             // word cut. The count of items goes first (the Items heading says it again),
             // then what is blocked; what waits on the person stays to the last. Shown
             // whatever the width, "· 1 blocked" ran past the window's edge in a vertical
-            // third. Folded, a page is told its own width: no panel's insets in it.)
-            let insets = self.page_insets();
-            let room = avail_w - insets - segmented_width(&VIEWS.map(Segment::new)) - 2.0 * m::SPACING - if self.back_in_page() { m::CONTROL_HEIGHT + m::SPACING } else { 0.0 };
+            // third.)
+            let room = page_w - segmented_width(&VIEWS.map(Segment::new)) - 2.0 * m::SPACING - if self.back_in_page() { m::CONTROL_HEIGHT + m::SPACING } else { 0.0 };
             let items = olo_kit::words::count(self.board.len() as u64, "1 item", "{n} items");
             let waits = (waiting > 0).then(|| olo_kit::words::count(waiting as u64, "1 decision for you", "{n} decisions for you"));
             let stuck = (blocked > 0).then(|| olo_kit::words::count(blocked as u64, "1 blocked", "{n} blocked"));
@@ -440,14 +443,14 @@ impl ArmadaApp {
         let reading = matches!(view, BoardView::List | BoardView::Board);
         let short = avail_h < 280.0;
         self.status_bar_drawn = reading || !short;
-        let bar = self.status_bar_drawn.then(|| self.build_message_row(cx, crate::message_row::MessageFrom::Status, avail_w, (avail_h * 0.2).max(m::CONTROL_HEIGHT), short));
+        let bar = self.status_bar_drawn.then(|| self.build_message_row(cx, crate::message_row::MessageFrom::Status, page_w, (avail_h * 0.2).max(m::CONTROL_HEIGHT), short));
         let bar_room = bar.as_ref().map_or(0.0, |(_, h)| h + m::STACK);
-        let footer = (reading && !one_row).then(|| self.build_board_footer(cx, avail_w));
+        let footer = (reading && !one_row).then(|| self.build_board_footer(cx, page_w));
         let middle_h = (avail_h - m::CONTROL_HEIGHT - m::STACK - bar_room - if footer.is_some() { m::CONTROL_HEIGHT + m::STACK } else { 0.0 }).max(0.0);
         // (What the view needs at least over the pane: the List's heading and three rows,
         // the Board's headings and a card a column; under it, the pane gives way first.)
         let rest = match view {
-            BoardView::Board if board_across(avail_w - self.page_insets()) == 2 => 2.0 * (m::LABEL_ROW + m::TIGHT + 62.0) + m::SPACING,
+            BoardView::Board if board_across(page_w) == 2 => 2.0 * (m::LABEL_ROW + m::TIGHT + 62.0) + m::SPACING,
             BoardView::Board => m::LABEL_ROW + m::TIGHT + 62.0,
             _ => m::LABEL_ROW + m::TIGHT + olo_kit::widgets::list_height(3, m::LIST_ROW, true),
         };
@@ -508,9 +511,9 @@ impl ArmadaApp {
         page.into_element()
     }
 
-    /// The footer the list and the board share: what is selected done with; when the board
-    /// was last heard, and Refresh.
-    fn build_board_footer(&mut self, cx: &mut Cx<Self>, avail_w: f32) -> Element {
+    /// The footer the list and the board share, `width` its own: what is selected done
+    /// with; when the board was last heard, and Refresh.
+    fn build_board_footer(&mut self, cx: &mut Cx<Self>, width: f32) -> Element {
         let n = self.selected_board_entries.len();
         let mut row = div()
             .flex()
@@ -522,10 +525,10 @@ impl ArmadaApp {
             .child(Button::new(dismiss_label(n)).enabled(n > 0 && self.conn.is_some() && self.pending_confirm.is_none()).on_click(cx.msg(Msg::DismissSelectedBoardEntries)))
             .child(div().flex_1().min_w_0());
         // (When it was heard gives way before Refresh, and both before Dismiss.)
-        if avail_w >= 380.0 {
+        if width >= 364.0 {
             row = row.child(StringView::new(format!("Updated {}", self.last_updated)).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
         }
-        if avail_w >= 260.0 {
+        if width >= 244.0 {
             row = row.child(Button::new("Refresh").on_click(cx.listener(|this, _, cx| this.refresh_live(cx))));
         }
         row.into_element()
@@ -1156,6 +1159,63 @@ mod tests {
         let cards = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().filter(|n| n.role == "Row").map(|n| n.width.round() as i32).collect::<Vec<i32>>();
         let (folded, unfolded) = folded_and_not(&window, move |nodes| columns(nodes).is_empty() && cards(nodes).len() == 2);
         assert_eq!(cards(&folded), cards(&unfolded), "the Board's cards folded, and unfolded in a page as wide");
+        window.close();
+    }
+
+    /// Status's parts come by the page's own width, its tabs folded into their pop-up or
+    /// not: each at the width of page it comes at unfolded, folded too. The footer says when
+    /// the board was heard from 364; in a tile a third of the screen high, the footer is in
+    /// the head beside the views from 684; Fleet says in full that nothing has passed from
+    /// 604. In Russian, whose tabs fold in a page as wide as the last of them: run alone, in
+    /// a process of its own. (Fault: folded, the page was told its own width and each came by
+    /// that less the panel's 16 points it hasn't, 16 points of page later than unfolded:
+    /// found-6.)
+    #[test]
+    fn status_parts_come_at_the_pages_width_folded_or_not() {
+        use crate::projects::test_host::{alone_in, folded_shows};
+        if !alone_in("ru", "board::tests::status_parts_come_at_the_pages_width_folded_or_not") {
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 640.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let board = vec![entry("e1", BoardSection::DecisionsForOwner, "a", "Which payment provider", 3_000), entry("e2", BoardSection::Doing, "a", "Writing the release notes", 2_000)];
+        ask(&window, move |app, cx| {
+            app.connecting = true;
+            app.active_tree = Some("site".into());
+            app.agents = vec![agent("a")];
+            app.board = board;
+            app.last_updated = "16:36".into();
+            // (Counts on two other tabs, 999 pins and 999 items not seen: the tabs fold in a
+            // page as wide as the footer comes into the head at only with them, in Russian too.)
+            app.activity.pins_new = (0..999).map(|i| olo_armada_proto::activity::PinNew { name: format!("pin-{i}"), added: true, seqs: Vec::new() }).collect();
+            app.activity.unseen = 999;
+            app.tab = MainTab::Board;
+            app.board_pane.view = BoardView::List;
+            cx.invalidate();
+        });
+        // (Each in the footer: level with its Refresh. The status line says when too.)
+        let middle =
+            |nodes: &[olo_kit_base::commands::UiNode], role: &str, name: &str| nodes.iter().find(|n| n.role == role && n.name.as_deref() == Some(name)).map(|n| (n.y + n.height / 2.0).round());
+        let heard = |nodes: &[olo_kit_base::commands::UiNode]| {
+            middle(nodes, "Label", "Updated 16:36").is_some() && middle(nodes, "Label", "Updated 16:36") == middle(nodes, "Button", olo_kit::words::tr("Refresh"))
+        };
+        folded_shows(&window, 680.0, &[(368.0, "when the board was heard", &heard)]);
+        // (The footer in the head: Refresh level with the views.)
+        let one_row = |nodes: &[olo_kit_base::commands::UiNode]| {
+            let refresh = middle(nodes, "Button", olo_kit::words::tr("Refresh"));
+            refresh.is_some() && refresh == middle(nodes, "Segment", olo_kit::words::tr("List"))
+        };
+        folded_shows(&window, 230.0, &[(684.0, "the footer in the head", &one_row)]);
+
+        ask(&window, |app, cx| {
+            app.board_pane.view = BoardView::Fleet;
+            cx.invalidate();
+        });
+        let said = |nodes: &[olo_kit_base::commands::UiNode]| {
+            nodes.iter().any(|n| n.name.as_deref() == Some(olo_kit::words::tr("Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.")))
+        };
+        folded_shows(&window, 680.0, &[(608.0, "Fleet's words in full", &said)]);
         window.close();
     }
 }

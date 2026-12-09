@@ -1036,7 +1036,10 @@ impl ArmadaApp {
                 .tip("Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.")
                 .on_click(cx.msg(Msg::Activity(ActivityMsg::Save))),
         );
-        if avail_w >= 440.0 {
+        // (Each button by the page's own width, `inner_w`, at what the width it is told
+        // said less the 16 points the tabs' panel takes where it has one: by the told width,
+        // folded, each came 16 points of page later than unfolded, found-6.)
+        if inner_w >= 424.0 {
             footer = footer.child(
                 Button::new("Save All")
                     .enabled(unsaved_all > 0 && idle)
@@ -1044,18 +1047,18 @@ impl ArmadaApp {
                     .on_click(cx.msg(Msg::Activity(ActivityMsg::SaveAll))),
             );
         }
-        if avail_w >= 380.0 {
+        if inner_w >= 364.0 {
             let open_tip = if files.is_empty() { "Select a saved file to open it." } else if !saved_any { "Save it first: it is opened from this computer." } else { "Opens with this computer’s app for its kind; a program is never opened." };
             footer = footer.child(Button::new("Open").enabled(saved_any && idle).tip(open_tip).on_click(cx.msg(Msg::Activity(ActivityMsg::Open))));
         }
-        if avail_w >= 600.0 {
+        if inner_w >= 584.0 {
             footer = footer.child(Button::new("Show in Folder").enabled(saved_any && idle).on_click(cx.msg(Msg::Activity(ActivityMsg::ShowInFolder))));
         }
-        if avail_w >= 520.0 {
+        if inner_w >= 504.0 {
             let (label, tip) = if archived { ("Unarchive", "Back to the list and its count.") } else { ("Archive", "Out of the list and the tab’s count, for you alone: under Archived.") };
             footer = footer.child(Button::new(label).enabled(any && idle && !self.activity.older).tip(tip).on_click(cx.msg(Msg::Activity(ActivityMsg::Archive(!archived)))));
         }
-        if avail_w >= 680.0 {
+        if inner_w >= 664.0 {
             footer = footer.child(
                 Button::new("Remove File…")
                     .enabled(!files.is_empty() && idle)
@@ -1064,7 +1067,7 @@ impl ArmadaApp {
             );
         }
         footer = footer.child(div().flex_1().min_w_0());
-        if !self.activity.checked.is_empty() && avail_w >= 300.0 {
+        if !self.activity.checked.is_empty() && inner_w >= 284.0 {
             footer = footer.child(StringView::new(olo_kit::tr!("Checked {}", self.activity.checked)).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
         }
         page.child(footer).into_element()
@@ -1334,6 +1337,41 @@ mod tests {
         });
         let (folded, unfolded) = folded_and_not(&window, |nodes| columns(nodes).iter().any(|(title, _)| title == "When"));
         assert_eq!(columns(&folded), columns(&unfolded), "the list's columns folded, and unfolded in a page as wide");
+        window.close();
+    }
+
+    /// The footer's buttons come by the page's own width, its tabs folded into their pop-up
+    /// or not: each at the width of page it comes at unfolded (Open at 364, Save All at 424,
+    /// Archive at 504, Show in Folder at 584, Remove File… at 664), folded too. In Russian,
+    /// whose tabs fold in a page as wide as the last of them: run alone, in a process of its
+    /// own. (Fault: folded, the page was told its own width and each came by that less the
+    /// panel's 16 points it hasn't, 16 points of page later than unfolded: found-6.)
+    #[test]
+    fn the_footers_buttons_come_at_the_pages_width_folded_or_not() {
+        use crate::projects::test_host::{alone_in, ask, folded_shows};
+        if !alone_in("ru", "activity_tab::tests::the_footers_buttons_come_at_the_pages_width_folded_or_not") {
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        let config = crate::config::ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Olo Agent Armada", 640.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        ask(&window, |app, cx| {
+            app.connecting = true;
+            app.active_tree = Some("t".into());
+            app.tab = MainTab::Activity;
+            app.activity.items = (1..=3).map(|seq| ActivityItem { line: format!("Line {seq} of what passed"), ..item(seq) }).collect();
+            app.activity.listed = true;
+            // (Counts on two other tabs, 999 pins not seen and 999 decisions: the tabs fold
+            // in a page as wide as Remove File… comes at only with them, in Russian too.)
+            app.activity.pins_new = (0..999).map(|i| olo_armada_proto::activity::PinNew { name: format!("pin-{i}"), added: true, seqs: Vec::new() }).collect();
+            app.board = (0..999)
+                .map(|i| serde_json::from_value(serde_json::json!({ "id": format!("e{i}"), "tree_id": "t", "section": "decisions_for_owner", "text": "Which payment provider", "owner": "a", "updated_by": "a", "updated_at": 1 })).unwrap())
+                .collect();
+            cx.invalidate();
+        });
+        let button = |name: &'static str| move |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().any(|n| n.role == "Button" && n.name.as_deref() == Some(olo_kit::words::tr(name)));
+        let (open, save_all, archive, show, remove) = (button("Open"), button("Save All"), button("Archive"), button("Show in Folder"), button("Remove File…"));
+        folded_shows(&window, 680.0, &[(368.0, "Open", &open), (428.0, "Save All", &save_all), (508.0, "Archive", &archive), (588.0, "Show in Folder", &show), (664.0, "Remove File…", &remove)]);
         window.close();
     }
 }

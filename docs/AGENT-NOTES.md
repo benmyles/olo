@@ -1223,6 +1223,32 @@ lead's full runs and 0 of 5 of an entry alone. To see such a race, delay the sid
 the seed (a `sleep` at the top of b-api's script) until it lands where it hurts, and log both
 ends with the wall clock; a finding seen only under load is a race until shown otherwise.
 
+### Armada's widths in a test: a folded page, the agents' list, a language's fold (2026-12-09, found-6)
+
+A folded page is told the window's width less 24 points (the tab view's width, the window's
+less `2 × WINDOW_INSET + 8`, with `PAGE_INSETS` given back); unfolded it is told 16 more than
+its own width. A window sized as if folded pages were the window less 40 put every probe 16
+points past where it meant, and the new tests passed on the old code: make the window from
+`body`'s own figures (`projects::test_host::folded_shows`), and run every "fails before" test
+on the old code. From about 726 points the agents' list stands beside the page even after
+`side_pane.show_rest()`, and in English it folds the tabs again till about 880: a sweep of
+widths reads the fold from each tree (`drawn_at`'s second value), not from the width. The tabs'
+pop-up is named Section in the person's language ("Bereich", "Раздел"): match
+`olo_kit::words::tr("Section")`, once a window is open (the headless program takes
+`$OLO_LANGUAGE` as it starts: before, `tr` answers in English). In English and with no counts
+the tabs fold at a page of about 576 points, so a layout that turns at a wider page is seen
+folded only in a longer language, run alone in a process of its own (`alone_in`), with
+counts on the tabs where it must go wider still: Russian folds them at a page of 608 and not of
+668 with none (the agents' list put away); with the seed's counts the widest folded
+page was 711 in Russian, 671 in Spanish, 650 in Japanese, 638 in German and Dutch, 604 in
+English (`ui-lint`'s seed, measured in a session). And a test window
+given a host in its config dials it as it opens (`with_config` → `connect_host`): a local
+one at `$OLO_ARMADA_SOCK`, which an agent's shell has set to its own socket on the live
+daemon, so a test run from it spoke to the live service (found-6's first card test, a refused
+Hello from each window, 16:49 to 17:05). Give a test's window no host, and run builds and
+tests from a script that unsets `OLO_ARMADA_SOCK`, `OLO_ARMADA_AGENT`, `OLO_ARMADA_TREE` and
+`OLO_ARMADA_SESSION`; its error then is the one the test gives it.
+
 ### A headless test window is never the one in front (2026-12-09, ARMADA-HOST-3 B1)
 
 `cx.is_window_active()` is false in every window a test opens (`olo_kit::open_window`, the

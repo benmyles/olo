@@ -2877,7 +2877,9 @@ impl ArmadaApp {
         }
         let p = theme::palette();
         let Some(agent) = self.current_agent() else {
-            let compact = avail_w < 460.0 || avail_h < 280.0;
+            // (By the page's own width: by the width it is told, folded, it came 16 points of
+            // page later than unfolded, found-6.)
+            let compact = avail_w - self.page_insets() < 444.0 || avail_h < 280.0;
             let footer = div().flex().flex_row().items_center().justify_end().gap(px(m::SPACING)).w_full().flex_shrink_0();
             // (With no project, the one thing to do: every agent and terminal is in one.)
             if self.conn.is_some() && self.shown_project().is_none() {
@@ -3368,7 +3370,7 @@ impl ArmadaApp {
         // (Two-fifths of the tab at most, so the terminal stays the larger: five lines in a
         // horizontal third ran Send past the tab's foot. Short, as the cards fold to a line,
         // it says nothing over itself: what auto mode refused is said on the card's line.)
-        let bar = self.build_message_row(cx, message_row::MessageFrom::Agent, avail_w, avail_h * 0.4, avail_h < 280.0).0;
+        let bar = self.build_message_row(cx, message_row::MessageFrom::Agent, avail_w - self.page_insets(), avail_h * 0.4, avail_h < 280.0).0;
         // (What stands over or under the terminal for a while, an alert or a message of
         // more than a line being written, takes rows of its pane and none of the host's
         // terminal: `TerminalView::set_lent`.)
@@ -3841,7 +3843,7 @@ impl View for ArmadaApp {
             self.jobs_pane.let_go();
         }
         let active_page = if self.is_disconnected() {
-            self.build_disconnected_alert(cx)
+            self.build_disconnected_alert(cx, rest_w - self.page_insets(), tab_h)
         } else {
             match self.tab {
                 MainTab::Agent => self.build_agent_tab(cx, rest_w, tab_h),
@@ -5392,7 +5394,14 @@ impl ArmadaApp {
 }
 
 impl ArmadaApp {
-    fn build_disconnected_alert(&self, cx: &mut Cx<Self>) -> Element {
+    /// The page where the host can't be reached: a host key to check, or the card that says
+    /// so, in the page's own `page_w` × `page_h`. Where the card is taller than the page at
+    /// its width (a horizontal third, 138 to 142 points), it is laid out again, as much wider
+    /// as its words need to fit, to the page's sides; and where that isn't enough, the error,
+    /// the words of no set length, has the lines that are left, its whole in its tip, to
+    /// agents and in Manage Hosts. Held at 520 points and never shorter, a two- or three-line
+    /// error ran it 5 to 19 points past the page's foot (found-6).
+    fn build_disconnected_alert(&self, cx: &mut Cx<Self>, page_w: f32, page_h: f32) -> Element {
         let p = theme::palette();
         // (A host whose key this computer has never seen: its fingerprint, to check and trust.)
         if let Some(key) = self.connection_error.as_deref().and_then(crate::transport::HostKey::in_error) {
@@ -5412,21 +5421,42 @@ impl ArmadaApp {
         let host_label = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).map_or_else(|| "olo-armadad".into(), HostEntry::shown_label);
         let title = olo_kit::tr!("Can’t Reach {}", host_label);
 
-        let mut body_els: Vec<Element> = vec![
-            StringView::new("Olo Agent Armada couldn’t connect to the host daemon. Click Set Up Host… to launch the guided setup wizard, or open Manage Hosts… to connect to another machine.")
-                .small(true)
-                .dim(true)
-                .wrap(true)
-                .into_element(),
-        ];
+        const SAID: &str = "Olo Agent Armada couldn’t connect to the host daemon. Click Set Up Host… to launch the guided setup wizard, or open Manage Hosts… to connect to another machine.";
+        // (Its width: 520 where the page has that, wider where it is too short for it.)
+        let (least, widest) = ((page_w - 2.0 * m::SECTION).min(520.0), page_w - 2.0 * m::SECTION);
+        let (shown_title, said) = (olo_kit::words::of(title.clone()), olo_kit::words::of(SAID));
+        let measure = |width: f32| DisconnectedCard::measure(&shown_title, &said, self.connection_error.as_deref(), width);
+        let mut width = least;
+        let mut card = measure(width);
+        while card.height(usize::MAX) > page_h && width < widest {
+            width = (width + 20.0).min(widest);
+            card = measure(width);
+        }
+        let error_lines = (card.height(usize::MAX) > page_h).then(|| (1..card.error_rows).rev().find(|&n| card.height(n) <= page_h).unwrap_or(1));
+
+        let mut body_els: Vec<Element> = vec![StringView::new(SAID).small(true).dim(true).wrap(true).into_element()];
         if let Some(err) = &self.connection_error {
-            body_els.push(StringView::new(err.clone()).mono(true).small(true).dim(true).wrap(true).into_element());
+            let error = StringView::new(err.clone()).mono(true).small(true).dim(true);
+            body_els.push(
+                match error_lines {
+                    Some(lines) => error.lines(lines),
+                    None => error.wrap(true),
+                }
+                .into_element(),
+            );
         }
 
         let active_is_local = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).is_some_and(HostEntry::is_local);
-        let actions = div().w_full().flex().flex_row().items_center().justify_between().child(Button::new("Manage Hosts…").on_click(cx.msg(Msg::OpenManageHosts))).child(
-            button_row().child(Button::new("Try Again").on_click(cx.msg(Msg::RetryConnect))).child(Button::new("Set Up Host…").default(true).on_click(cx.msg(Msg::OpenSetupWizard(active_is_local)))),
-        );
+        let manage = Button::new("Manage Hosts…").on_click(cx.msg(Msg::OpenManageHosts));
+        let main =
+            button_row().child(Button::new("Try Again").on_click(cx.msg(Msg::RetryConnect))).child(Button::new("Set Up Host…").default(true).on_click(cx.msg(Msg::OpenSetupWizard(active_is_local))));
+        // (Manage Hosts… apart at the left, a section from the others at least; where the
+        // card's column hasn't that, on a row of its own over them.)
+        let actions = if card.stacked {
+            div().w_full().flex().flex_col().gap(px(m::TIGHT)).child(div().w_full().flex().flex_row().child(manage)).child(div().w_full().flex().flex_row().justify_end().child(main))
+        } else {
+            div().w_full().flex().flex_row().items_center().justify_between().child(manage).child(main)
+        };
 
         let alert = beos_alert_card("disconnected-alert", "stop", p.failure, title, body_els, actions);
 
@@ -5437,7 +5467,7 @@ impl ArmadaApp {
             .items_center()
             .px(px(m::SECTION))
             .child(div().flex_1())
-            .child(div().w_full().max_w(px(520.0)).flex_shrink_0().child(alert))
+            .child(div().w_full().max_w(px(width)).flex_shrink_0().child(alert))
             .child(div().flex_1())
             .child(div().flex_1())
             .into_element()
@@ -6271,6 +6301,56 @@ fn call_well(key: &'static str, rows: Vec<Element>) -> Element {
         )
         .children(rows)
         .into_element()
+}
+
+/// The card saying the host can't be reached, measured as [`beos_alert_card`] lays it out
+/// at a width: what it takes without its error, and how many lines the error wraps to.
+struct DisconnectedCard {
+    /// Its actions in two rows, Manage Hosts… over the others: its column hasn't the three
+    /// in a row with a section between Manage Hosts… and Try Again. (In one, a vertical
+    /// third's ran Set Up Host… past the window, and a quarter's had them 20 and 17 points
+    /// apart, which read as a row spaced unevenly: found-6.)
+    stacked: bool,
+    without_error: f32,
+    error_rows: usize,
+}
+
+impl DisconnectedCard {
+    /// `title`, `said` and `error` (as shown, in the person's language) in a card `width`
+    /// wide: its insets, each paragraph's lines as the text system breaks them a line's
+    /// height each, a gap between each, and its buttons (in one row or two, each as wide as
+    /// in the person's language) with the room under the default's ring.
+    fn measure(title: &str, said: &str, error: Option<&str>, width: f32) -> Self {
+        // (The words' column: the card less its insets, the icon and the gap beside it.)
+        let column = (width - (m::CARD_INSET + 2.0) - m::CARD_INSET - 32.0 - m::SPACING).max(1.0);
+        let rows = |text: &str, size: f32, font: olo_kit::Font| -> usize {
+            let mut wrapper = olo_kit::text_system().line_wrapper(font, px(size));
+            text.split('\n').map(|line| 1 + wrapper.wrap_line(&[olo_kit::LineFragment::text(line)], px(column)).count()).sum()
+        };
+        let title_h = (rows(title, style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD)) as f32 * style::PLAIN_SIZE * style::LINE_HEIGHT).ceil();
+        let said_h = (rows(said, style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)) as f32 * style::SMALL_SIZE * style::LINE_HEIGHT).ceil();
+        // (The three in a row: the default's ring, the row's gap, a section before Try Again.)
+        let in_a_row = ["Manage Hosts…", "Try Again", "Set Up Host…"].map(|label| olo_kit::widgets::button_width(label, false)).iter().sum::<f32>()
+            + olo_kit::widgets::DEFAULT_RING
+            + m::SPACING
+            + 2.0
+            + m::SECTION;
+        let stacked = column < in_a_row;
+        let buttons = m::TIGHT + 2.0 + m::CONTROL_HEIGHT + if stacked { m::TIGHT + m::CONTROL_HEIGHT } else { 0.0 } + m::CARD_INSET - m::STACK + olo_kit::widgets::DEFAULT_RING;
+        DisconnectedCard {
+            stacked,
+            without_error: 2.0 * m::STACK + title_h + m::TIGHT + said_h + buttons,
+            error_rows: error.map_or(0, |error| rows(error, style::SMALL_SIZE, style::mono_font(FontWeight::NORMAL))),
+        }
+    }
+
+    /// Its height with at most `lines` of the error.
+    fn height(&self, lines: usize) -> f32 {
+        if self.error_rows == 0 {
+            return self.without_error;
+        }
+        self.without_error + m::TIGHT + (self.error_rows.min(lines) as f32 * style::SMALL_SIZE * style::LINE_HEIGHT).ceil()
+    }
 }
 
 /// BeOS alert card construction: neutral lifted panel surface with crisp 1pt accent border
@@ -10267,6 +10347,86 @@ mod heard_while_listed {
         assert!(comes_saying(&window, "y", "from the host now", || next(ServerPush::AgentUpdated(working("y", "from the host now", 5)))), "the host chosen next wasn't heard");
         assert_eq!(row(&window, "x"), None, "an agent the host left pushed was shown over the next host's");
         assert!(row(&window, "c").is_some_and(|r| r.contains("as listed")), "a push the host left posted as the window connected was applied over the next host's listing: {:?}", row(&window, "c"));
+        window.close();
+    }
+}
+
+#[cfg(test)]
+mod cant_reach {
+    use super::*;
+
+    /// The card saying the host can't be reached fits its page in every tile, on the
+    /// smallest screen and on the layout lint's own, in every look at every scale, with the
+    /// error of a socket in a long home folder (the layout lint's) or of a host over SSH that
+    /// wraps to three lines: over the page's foot, and its buttons inside it and spaced as
+    /// a row's are. (Faults: held at 520 points, it ran 5 to 19 points past the page's foot
+    /// in a horizontal third, which the tiled check found whenever the seed's daemon
+    /// answered late; its three buttons in one row ran Set Up Host… past a vertical third,
+    /// and stood 20 and 17 points apart in a quarter: found-6.)
+    #[test]
+    fn the_card_saying_the_host_cant_be_reached_fits_every_tile() {
+        let mut lint = olo_kit::lint::Lint::new();
+        // (Providers' tiles: the window's content in each, at 2× on 1280 × 800 and on the
+        // lint's own 1512 × 982; a third of the height is where a page is shortest.)
+        let tiles: &[(f32, f32)] = &[(1254.0, 226.0), (1486.0, 286.0), (618.0, 356.0), (734.0, 448.0), (406.0, 752.0), (484.0, 934.0)];
+        let errors = [
+            "cannot connect to /var/tmp/ui-lint-x7k2m9qd/home12/.armada-lint/armadad.sock: No such file or directory (os error 2)",
+            "ssh sam@build-02.example.net:22: the connection was refused after the host's key was checked; it may not run sshd on that port, or a firewall between this computer and it turns connections away (os error 111)",
+        ];
+        let mut found = Vec::new();
+        for error in errors {
+            for &(w, h) in tiles {
+                let options = WindowOptions::new("Olo Agent Armada", w, h);
+                let shown = lint.window(&options, move |cx| {
+                    // (No host in its config: with one, the window dials it as it opens, and the
+                    // error it gets is shown in place of this one.)
+                    let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+                    let mut app = ArmadaApp::with_config(None, config, cx);
+                    app.connection_error = Some(error.to_owned());
+                    app
+                });
+                // (The window is the person's size, not its content's: its room at the foot
+                // is its own. What runs out of its box or pane counts.)
+                let shown = shown.into_iter().filter(|f| !(f.kind == "fit" && (f.text.contains("above its bottom") || f.text.contains("empty at the bottom"))));
+                found.extend(shown.map(|f| olo_kit::lint::Found { text: format!("{w} × {h}, “{}…”: {}", &error[..24], f.text), ..f }));
+            }
+        }
+        olo_kit::lint::assert_clean("the card saying the host can’t be reached", &found);
+    }
+}
+
+#[cfg(test)]
+mod narrow_pages {
+    use super::*;
+    use crate::projects::test_host::{alone_in, ask, drawn_at, folded_shows};
+
+    /// The Agent tab with no agent chosen keeps its well's 48-point icon by the page's own
+    /// width, its tabs folded into their pop-up or not: from 444 points of page, as unfolded,
+    /// folded too. In Russian, as the other pages' parts are: run alone, in a process of its
+    /// own. (Fault: folded, the page was told its own width and the well went compact,
+    /// without its icon, 16 points of page later than unfolded: found-6.)
+    #[test]
+    fn the_agent_tabs_well_keeps_its_icon_at_the_pages_width_folded_or_not() {
+        if !alone_in("ru", "narrow_pages::the_agent_tabs_well_keeps_its_icon_at_the_pages_width_folded_or_not") {
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        let title = olo_kit::words::tr("No Agent Selected");
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 640.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        ask(&window, |app, cx| {
+            app.connecting = true;
+            app.tab = MainTab::Agent;
+            cx.invalidate();
+        });
+        // (Where the well's title stands, with the icon over it: unfolded, in a page as tall.
+        // Without the icon it stands its 52 points higher.)
+        let top = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().find(|n| n.name.as_deref() == Some(title)).map(|n| n.y);
+        let (wide, folded) = drawn_at(&window, 1060.0, |nodes| top(nodes).is_some());
+        assert!(!folded, "the tabs are folded at 1060");
+        let with_icon = top(&wide).unwrap();
+        let keeps = |nodes: &[olo_kit_base::commands::UiNode]| top(nodes).is_some_and(|y| (y - with_icon).abs() < 20.0);
+        folded_shows(&window, 680.0, &[(448.0, "the well's icon", &keeps)]);
         window.close();
     }
 }

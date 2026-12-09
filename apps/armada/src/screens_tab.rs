@@ -908,9 +908,11 @@ impl ArmadaApp {
         }
 
         // The screens, and the one selected.
-        let side_by_side = avail_w >= 620.0;
-        // (The page's own width: what the tabs' panel takes off, none where they are folded.)
+        // (The page's own width: what the tabs' panel takes off, none where they are folded.
+        // By the width it is told, folded, the list beside the screen and the footer's parts
+        // came 16 points of page later than unfolded, found-6.)
         let page_w = avail_w - self.page_insets();
+        let side_by_side = page_w >= 604.0;
         let list_w = if side_by_side { 216.0 } else { page_w };
         let name_w = list_w - 4.0 - olo_kit::widgets::SCROLL_BAR;
         let cols = vec![Column::new("Screen", name_w)];
@@ -1060,7 +1062,7 @@ impl ArmadaApp {
             && is_running
             && kept.as_ref().is_some_and(|s| if s.tree_id.is_some() && self.screen_in_active_tree(s) { !self.vault_items_for_screen(s).is_empty() } else { s.assigned_agent.is_some() });
         let confirming = matches!(self.pending_confirm, Some(ConfirmAction::DeleteScreen { .. }));
-        let long = avail_w >= 600.0;
+        let long = page_w >= 584.0;
         let mut footer = div()
             .flex()
             .flex_row()
@@ -1072,7 +1074,7 @@ impl ArmadaApp {
             .child(Button::new("New Screen").enabled(typed && idle).on_click(cx.msg(Msg::Screens(ScreensMsg::New))));
         // (Each button whole or not there: "Fill…" and "Delete…" had lost their nouns in
         // a narrow window. A screen is deleted from its row's menu too.)
-        if avail_w >= 460.0 {
+        if page_w >= 444.0 {
             let mut fill = Button::new("Fill Password…").enabled(can_fill && idle && self.sheet == InlineSheet::None).on_click(cx.msg(Msg::OpenSheet(InlineSheet::FillScreenVault)));
             if !can_fill && is_running {
                 fill = fill.tip(if kept.as_ref().is_some_and(|s| s.assigned_agent.is_some()) {
@@ -1083,7 +1085,7 @@ impl ArmadaApp {
             }
             footer = footer.child(fill);
         }
-        if avail_w >= 600.0 {
+        if page_w >= 584.0 {
             footer = footer.child(Button::new("Delete Screen…").enabled(selected.is_some() && !is_running && idle && !confirming).on_click(cx.msg(Msg::Screens(ScreensMsg::DeleteShown))));
         }
         footer = footer.child(div().flex_1().min_w_0());
@@ -1269,6 +1271,50 @@ mod tests {
         let ((open, unfolded), (shut, folded)) = (start_under(640.0), start_under(490.0));
         assert!(shut && !open, "the tabs folded at 490 ({shut}) and not at 640 ({open})");
         assert!((folded - unfolded).abs() < 1.0, "Start Screen stands {folded} points under the screen's name folded, {unfolded} unfolded");
+        window.close();
+    }
+
+    /// The Screens tab's parts come by the page's own width, its tabs folded into their
+    /// pop-up or not: each at the width of page it comes at unfolded, folded too. Fill
+    /// Password… from 444; Delete Screen… from 584; the list beside the screen, not over it,
+    /// from 604. In Russian, whose tabs fold in a page as wide as the last of them: run alone,
+    /// in a process of its own. (Fault: folded, the page was told its own width and each came
+    /// by that less the panel's 16 points it hasn't, 16 points of page later than unfolded:
+    /// found-6.)
+    #[test]
+    fn the_screens_parts_come_at_the_pages_width_folded_or_not() {
+        use crate::projects::test_host::{alone_in, ask, folded_shows};
+        if !alone_in("ru", "screens_tab::tests::the_screens_parts_come_at_the_pages_width_folded_or_not") {
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        let config = crate::config::ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Olo Agent Armada", 640.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let screen: HostScreen = serde_json::from_value(serde_json::json!({ "name": "web", "state": "stopped", "width": 1280, "height": 800, "scale": 1.0 })).unwrap();
+        ask(&window, move |app, cx| {
+            app.connecting = true;
+            app.active_tree = Some("t".into());
+            app.tab = MainTab::Screens;
+            app.screens_pane.helper = Helper::Ready(HelperSays::default());
+            app.screens_pane.status = Some(HostScreenStatus { installed: Some("0.1.0".into()), ..Default::default() });
+            app.screens_pane.account = vec![screen.clone()];
+            app.screens_pane.screens = vec![screen];
+            app.screens_pane.list.state_mut().select(0);
+            let pane = cx.new_view(|cx| ScreenPane::new(Tab::Live, cx));
+            let source: Arc<dyn olo_screen_pane::ScreenSource> = Arc::new(Stopped(ScreenId::local("web")));
+            pane.update(cx, |p, cx| p.set_source(Some(source), cx));
+            app.screens_pane.pane = Some(pane);
+            cx.invalidate();
+        });
+        let button = |name: &'static str| move |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().any(|n| n.role == "Button" && n.name.as_deref() == Some(olo_kit::words::tr(name)));
+        let (fill, delete) = (button("Fill Password…"), button("Delete Screen…"));
+        // (Beside, the list is its own 216 points, and the screen's name right of it.)
+        let beside = |nodes: &[olo_kit_base::commands::UiNode]| {
+            let row = nodes.iter().find(|n| n.role == "Row" && n.name.as_deref().is_some_and(|name| name.starts_with("web")));
+            let name = nodes.iter().find(|n| n.role == "Heading" && n.name.as_deref() == Some("web"));
+            row.zip(name).is_some_and(|(row, name)| row.width < 216.0 && name.x >= row.x + row.width)
+        };
+        folded_shows(&window, 680.0, &[(448.0, "Fill Password…", &fill), (588.0, "Delete Screen…", &delete), (608.0, "the list beside the screen", &beside)]);
         window.close();
     }
 }

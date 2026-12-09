@@ -309,8 +309,12 @@ impl ArmadaApp {
     }
 
     /// The bar: the field (its hint naming the agent and who writes), Send; `avail_w`
-    /// wide, no taller than `most_h` (a line at least); `short`, in a tab whose cards fold to
-    /// a line, with no line over it. With how tall it is.
+    /// wide, the page's own width ([`ArmadaApp::page_insets`] off the width the page is
+    /// told), no taller than `most_h` (a line at least); `short`, in a tab whose cards fold to
+    /// a line, with no line over it. With how tall it is. (Given the told width, 16 points
+    /// more than the page's own where the tabs' panel is round it, it counted its lines that
+    /// much wider than its field is drawn beside the well's bar: a line short, and the well
+    /// scrolled it out of sight, found-6.)
     pub(crate) fn build_message_row(&mut self, cx: &mut Cx<Self>, from: MessageFrom, avail_w: f32, most_h: f32, short: bool) -> (Element, f32) {
         let Some(key) = self.draft_key(from) else { return (div().into_element(), 0.0) };
         self.message_draft_for(from, key, cx);
@@ -337,15 +341,21 @@ impl ArmadaApp {
         let me = self.config.user.handle.clone();
         let refused = to.as_ref().is_some_and(|to| self.agents.iter().any(|a| a.tree_id == to.tree_id && a.handle == to.handle && a.refused.is_some()));
         // (The text's room: the field less Send, the Attach button where there is one, the
-        // gaps, its margins, the well's sides (two device lines each, as the kit's scroll
-        // view draws them) and its bar.)
+        // gaps, its margins and the well's sides (two device lines each, as the kit's scroll
+        // view draws them). Not the well's bar: the well scrolls, and shows its bar, only
+        // where the lines are more than it has room for, and is as tall as it can be then.
+        // Counted with the bar, a message whose last line ended in its 14 points had a line
+        // more than its words, empty; counted without it while the bar could come, the
+        // field, as tall as its lines at the width it had the frame before, ran a line past
+        // the well every other frame, and the bar came and went with it.)
         let scale = cx.scale_factor();
         let side = 2.0 * style::line_pixels(scale) / scale;
         let attach = self.attach_button(AttachFor::Bar(from), cx);
         let send_w = olo_kit::widgets::button_width("Send", false) + attach.as_ref().map_or(0.0, |(_, w)| w + m::TIGHT);
-        let text_w = (avail_w - send_w - m::TIGHT - 2.0 * m::TIGHT - 2.0 * side - olo_kit::widgets::SCROLL_BAR).max(80.0);
+        let text_w = (avail_w - send_w - m::TIGHT - 2.0 * m::TIGHT - 2.0 * side).max(80.0);
         // Its hint, the longest that fits whole: to whom, and that it goes with the
-        // sender's name (Ben: every road "supply the context of who sent it").
+        // sender's name (Ben: every road "supply the context of who sent it"). (Shown in a
+        // field with nothing in it: a line, never scrolled.)
         let fits = |text: &String| f32::from(style::text_width(SharedString::from(text.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))) <= text_w;
         // (Status's names what is selected only where the daemon tells the agent what it
         // is; with nobody to write to, why.)
@@ -394,7 +404,9 @@ impl ArmadaApp {
         let size = style::PLAIN_SIZE;
         let line_h = f32::from(TextField::line_height_for(scale, size));
         let room_for = (((most_h - m::CONTROL_HEIGHT) / line_h).floor().max(0.0) as usize + 1).min(MOST_LINES);
-        let lines = field.rows_at(px(text_w)).clamp(1, room_for);
+        let rows = field.rows_at(px(text_w)).max(1);
+        let scrolls = rows > room_for;
+        let lines = rows.min(room_for);
         let label_baseline = ((m::CONTROL_HEIGHT / 2.0 + size * style::CAP_HEIGHT / 2.0) * scale).round();
         // (The line as the field shapes it: its ascent and descent as drawn, not the
         // font's nominal ones.)
@@ -421,7 +433,7 @@ impl ArmadaApp {
         // (And the window's body built again when the keyboard comes into the field or leaves
         // it, so the ring follows it.)
         let field_box = div().px(px(m::TIGHT)).on_focus_changed(cx.listener(|_: &mut ArmadaApp, _: &bool, cx| cx.invalidate())).child(&row.field);
-        let well = ScrollView::new(&row.scroll).auto_hide(true).focused(focused).background(p.document_background).margin(above, room - above).child(field_box);
+        let well = ScrollView::new(&row.scroll).vertical(scrolls).auto_hide(true).focused(focused).background(p.document_background).margin(above, room - above).child(field_box);
         let me = if me.is_empty() { olo_kit::tr!("you").to_owned() } else { me };
         // (With nobody to write to, why: the hint's own words, whole.)
         let tip = if to.is_none() {
@@ -492,7 +504,7 @@ impl ArmadaApp {
             return self.build_pins_tab(cx, avail_w, avail_h);
         }
         let most_h = (avail_h * 0.2).min(avail_h - PINS_BAR_LEAST + m::CONTROL_HEIGHT).max(m::CONTROL_HEIGHT);
-        let (bar, bar_h) = self.build_message_row(cx, MessageFrom::Pins, avail_w, most_h, avail_h < 280.0);
+        let (bar, bar_h) = self.build_message_row(cx, MessageFrom::Pins, avail_w - self.page_insets(), most_h, avail_h < 280.0);
         let pins = self.build_pins_tab(cx, avail_w, (avail_h - bar_h - m::STACK).max(0.0));
         div().size_full().flex().flex_col().gap(px(m::STACK)).child(div().flex_1().min_h_0().w_full().child(pins)).child(bar).into_element()
     }
@@ -842,5 +854,98 @@ mod tests {
         let behind = SendReceipt { kept_because: Some(KeptBecause::PersonsDialog), ..receipt(DeliveryStatus::HeldWaitingApproval) };
         let (said, failed) = receipt_said(&behind, CliKind::Codex, true);
         assert!(!failed && !said.contains("approval") && said.contains("its terminal"), "{said}");
+    }
+
+    /// The bar is as tall as its words' lines at the width they are drawn: in the Agent tab,
+    /// Status and Agent Pins, at every width of window, at 1× and 1.5×, a message of a few
+    /// lines is shown whole, its well never scrolled and no line empty under it; and one
+    /// longer than the well has room for is scrolled, its bar beside it. (Faults:
+    /// given the width the page is told, which with the tabs' panel round the page is the
+    /// panel's 16 points more than its own, it counted the lines that much wider than drawn:
+    /// where the last word wrapped within those 16 points it was a line short, and the well
+    /// scrolled it out of sight; and counted with the well's bar, which shows only while it
+    /// scrolls, a last line ending in the bar's 14 points was a line more, empty: found-6.)
+    #[test]
+    fn the_bar_is_as_tall_as_its_lines_where_they_are_drawn() {
+        use crate::projects::test_host::drawn_at;
+        let _lint = olo_kit::lint::Lint::new();
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let words = "Please read the release notes for the new build before Friday, and say what you would change in them, which of the pictures should go, and whether the part about the installer says enough.";
+        ask(&window, move |app, cx| {
+            app.connecting = true;
+            app.active_tree = Some("site".into());
+            let mut project = project("site", "Site", 2);
+            project.owner_role_handle = Some("lead".into());
+            app.trees = vec![project];
+            app.agents = vec![agent("a"), agent("lead")];
+            app.selected_agent = Some("a".into());
+            for from in [MessageFrom::Agent, MessageFrom::Status, MessageFrom::Pins] {
+                app.message_row(from).field.update(cx, |f, cx| f.set_text(words, cx));
+            }
+            cx.invalidate();
+        });
+        let field = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().find(|n| n.role == "TextInput" && n.name.as_deref() == Some("Message")).cloned();
+        // (A well scrolled has its bar beside the field, before Send.)
+        let scrolled = |nodes: &[olo_kit_base::commands::UiNode], field: &olo_kit_base::commands::UiNode| {
+            nodes.iter().any(|n| n.role == "ScrollBar" && n.x >= field.x + field.width - 1.0 && n.y < field.y + field.height && n.y + n.height > field.y - 4.0)
+        };
+        for scale in [1.0_f32, 1.5] {
+            ask(&window, move |_, cx| cx.set_headless_scale(scale));
+            let until = std::time::Instant::now() + crate::projects::test_host::WAIT;
+            while !ask(&window, move |_, cx| cx.scale_factor() == scale) {
+                assert!(std::time::Instant::now() < until, "the window never came to {scale}×");
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            let line_h = f32::from(TextField::line_height_for(scale, style::PLAIN_SIZE));
+            for (tab, from) in [(MainTab::Agent, "the Agent tab"), (MainTab::Board, "Status"), (MainTab::Pins, "Agent Pins")] {
+                ask(&window, move |app, cx| {
+                    app.tab = tab;
+                    cx.invalidate();
+                });
+                // (Every fifth point of the window's width at 1×, a third of the panel's 16,
+                // every fourth at 1.5× (six device pixels), where the tabs are unfolded: alone,
+                // and with the agents' list beside the page, where it folds them till the page
+                // is wide again. Folded the bar was given its width.)
+                let (mut unfolded, mut heights) = (0, std::collections::BTreeSet::new());
+                for width in (640..=1060).step_by(if scale == 1.0 { 5 } else { 4 }).map(|width| width as f32) {
+                    let (nodes, folded) = drawn_at(&window, width, |nodes| field(nodes).is_some());
+                    if folded {
+                        continue;
+                    }
+                    let field = field(&nodes).unwrap();
+                    let lines = (field.height / line_h).round();
+                    assert!(!scrolled(&nodes, &field), "in {from} at {width} at {scale}×, the bar's {lines} lines high and scrolls its words");
+                    // (Send stands at the well's foot: under the last line, the well's own
+                    // room, less than a line.)
+                    let send = nodes
+                        .iter()
+                        .filter(|n| n.role == "Button" && n.name.as_deref() == Some("Send") && n.x >= field.x + field.width)
+                        .min_by(|a, b| a.x.total_cmp(&b.x))
+                        .expect("Send beside the bar");
+                    let under = send.y + send.height - (field.y + field.height);
+                    assert!(under < line_h, "in {from} at {width} at {scale}×, the bar has a line more than its {lines} lines of words, empty ({under} points under them)");
+                    unfolded += 1;
+                    heights.insert(field.height.round() as i32);
+                }
+                // (Its words wrapped to another count of lines somewhere in the sweep, where it
+                // was a line short or a line long.)
+                assert!(unfolded >= 40 && heights.len() > 1, "in {from} at {scale}×, {unfolded} widths unfolded, the bar {heights:?} high: the sweep crossed no wrap");
+            }
+        }
+        // (A message longer than the well has room for: scrolled, its bar beside it, a
+        // frame after the well is as tall as it may be.)
+        ask(&window, move |app, cx| {
+            app.tab = MainTab::Agent;
+            let long = words.repeat(4);
+            app.message_row(MessageFrom::Agent).field.update(cx, |f, cx| f.set_text(long.as_str(), cx));
+            cx.invalidate();
+        });
+        let barred = (0..10).any(|_| {
+            let (nodes, _) = drawn_at(&window, 1060.0, |nodes| field(nodes).is_some());
+            scrolled(&nodes, &field(&nodes).unwrap())
+        });
+        assert!(barred, "a message longer than the bar has room for isn't scrolled: no bar beside it");
+        window.close();
     }
 }

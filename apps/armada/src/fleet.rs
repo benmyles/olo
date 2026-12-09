@@ -1748,8 +1748,10 @@ impl ArmadaApp {
             let fleet = &self.board_pane.fleet;
             let mut log = div().flex().flex_col().w_full().flex_shrink_0().h(px(lines as f32 * m::LABEL_ROW));
             if fleet.signals.is_empty() {
+                // (The long words by the page's own width: by the width it is told, folded,
+                // they came 16 points of page later than unfolded, found-6.)
                 log = log.child(
-                    StringView::new(if avail_w >= 620.0 { "Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen." } else { "Nothing has passed yet." })
+                    StringView::new(if avail_w - self.page_insets() >= 604.0 { "Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen." } else { "Nothing has passed yet." })
                         .small(true)
                         .dim(true)
                         .cut(true)

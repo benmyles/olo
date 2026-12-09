@@ -44607,7 +44607,23 @@ for it, least needed first to go:
   narrower than drawn (the Board's columns stopped short of the page, a
   table's last column drew 16 points wider than given, the List dropped
   Owner where it fitted, a screen's head wrapped its buttons:
-  folded-width). With no panel round it the
+  folded-width). So too every width a page's layout turns on is its
+  own (`avail_w - page_insets()`, its figures in points of page): a
+  footer's buttons, Status's footer in its head, Screens' list beside
+  the screen, Fleet's words, the Agent tab's empty well, and the
+  message bar, which counts its hint and its lines at the width they
+  are drawn. Weighed against the width a page is told, each came 16
+  points of page later folded than unfolded, and the bar, unfolded,
+  counted its lines 16 points wider than drawn and scrolled a line out
+  of sight (found-6). The bar's well scrolls, and so has room for its
+  scroll bar, only where its lines are more than it has room for
+  (`ScrollView::vertical`): a multi-line `TextField` is as tall as its
+  lines at the width it had the frame before, so in a well whose bar
+  comes as what it holds runs past it, lines counted without the bar
+  made the bar come and go every other frame. Their tests fold the tabs in Russian, whose names
+  fold them in a page wider than every such figure, each run alone in
+  a process of its own (`projects::test_host::alone_in`,
+  `folded_shows`). With no panel round it the
   page keeps a section's room under it (`foot`, `metrics::SECTION` to the
   status line's top, the agents' column beside it too), as the panel's
   foot gave it: Activity's footer, its Save first, was 19 pt over the
@@ -44623,6 +44639,19 @@ for it, least needed first to go:
   opens on there ("Armada", the Agent tab; "Armada's Activity"): picture
   the others by their commands (`{"invoke": "tab.board"}` … on the app's
   socket).
+- *A third high* (a horizontal third, the page 138 to 142 points): the
+  card that says the host can't be reached is laid out for the page's
+  own size (`DisconnectedCard`), at 520 points where it fits, else as
+  much wider as its words need, to the page's sides, and where that
+  isn't enough its error, the words of no set length, has the lines
+  that are left, whole in its tip (`StringView::lines`) and to agents.
+  Held at 520 and never shorter, a two- or three-line error (a socket
+  in a long home folder, the layout lint's own) ran it 5 to 19 points
+  past the page's foot (found-6). Its Manage Hosts… stands a section
+  at least from Try Again, else on a row of its own over the other
+  two: in one row, a vertical third's ran Set Up Host… past the
+  window, and a quarter's gaps of 20 and 17 points read as a row
+  spaced unevenly.
 - *Short* (a tile half the screen high, `tab_h` about 250): tables keep
   their place and lose rows; Status ▸ Jobs' filter bar and its slots and
   locks give way (the search offers the same filters); Providers has its two boxes side by side, its foot gone

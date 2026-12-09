@@ -164,11 +164,21 @@ pub(crate) mod test_host {
     /// is drawn so and `found` holds of what it draws: those nodes, and whether its tabs are
     /// folded into their pop-up there.
     pub(crate) fn drawn_at(window: &WindowHandle<crate::ArmadaApp>, width: f32, found: impl Fn(&[olo_kit_base::commands::UiNode]) -> bool) -> (Vec<olo_kit_base::commands::UiNode>, bool) {
+        drawn_sized(window, width, 680.0, found)
+    }
+
+    /// [`drawn_at`], `height` high.
+    pub(crate) fn drawn_sized(
+        window: &WindowHandle<crate::ArmadaApp>,
+        width: f32,
+        height: f32,
+        found: impl Fn(&[olo_kit_base::commands::UiNode]) -> bool,
+    ) -> (Vec<olo_kit_base::commands::UiNode>, bool) {
         ask(window, move |app, cx| {
             app.side_pane.show_rest();
             let now = cx.viewport_size();
-            if (f32::from(now.width) - width).abs() >= 0.5 || (f32::from(now.height) - 680.0).abs() >= 0.5 {
-                cx.resize_window(olo_kit::size(olo_kit::px(width), olo_kit::px(680.0)));
+            if (f32::from(now.width) - width).abs() >= 0.5 || (f32::from(now.height) - height).abs() >= 0.5 {
+                cx.resize_window(olo_kit::size(olo_kit::px(width), olo_kit::px(height)));
             }
             cx.invalidate();
         });
@@ -177,18 +187,18 @@ pub(crate) mod test_host {
         loop {
             // (The size comes from the display's thread, and a tree is the last frame's: till
             // both have come, what is read is the last size's. So a tree read twice alike once
-            // the size has come, its tabs' form (the pop-up named Section, folded) the one the
-            // window has now, and `found` in it.)
+            // the size has come, its tabs' form (the pop-up named Section in the person's
+            // language, folded) the one the window has now, and `found` in it.)
             if !ask(window, |_, cx| cx.resize_pending()) {
                 let nodes = olo_kit::lint::nodes(window);
-                let folded = nodes.iter().any(|n| n.role == "ComboBox" && n.name.as_deref() == Some("Section"));
+                let folded = nodes.iter().any(|n| n.role == "ComboBox" && n.name.as_deref() == Some(olo_kit::words::tr("Section")));
                 if nodes == last && folded == ask(window, |app, _| app.tabs_folded) && found(&nodes) {
                     return (nodes, folded);
                 }
-                assert!(std::time::Instant::now() < until, "drawn {width} wide, never as asked: {:?}", nodes.iter().filter_map(|n| n.name.clone()).collect::<Vec<_>>());
+                assert!(std::time::Instant::now() < until, "drawn {width} × {height}, never as asked: {:?}", nodes.iter().filter_map(|n| n.name.clone()).collect::<Vec<_>>());
                 last = nodes;
             }
-            assert!(std::time::Instant::now() < until, "never given {width} × 680");
+            assert!(std::time::Instant::now() < until, "never given {width} × {height}");
             std::thread::sleep(Duration::from_millis(20));
         }
     }
@@ -203,6 +213,56 @@ pub(crate) mod test_host {
         let (unfolded, isnt) = drawn_at(window, width + 2.0 * olo_kit::metrics::WINDOW_INSET, found);
         assert!(is && !isnt, "the tabs folded at {width} ({is}) and not {} wider ({isnt})", 2.0 * olo_kit::metrics::WINDOW_INSET);
         (folded, unfolded)
+    }
+
+    /// A page's width, what shows there, and whether it does: one of [`folded_shows`]'s probes.
+    pub(crate) type Probe<'a> = (f32, &'a str, &'a dyn Fn(&[olo_kit_base::commands::UiNode]) -> bool);
+
+    /// A page's parts by its own width where the tabs fold wide: each `(page width, what
+    /// shows there, its words)` of `probes`, the window that page's width with its tabs folded
+    /// into their pop-up and the agents' list put away, `height` high, is drawn and `shows`
+    /// holds of it. Each width is a few points past where a part comes: by the width the page
+    /// is told, folded, it came 16 points later (found-6). Panics, naming it, where the tabs
+    /// aren't folded there.
+    pub(crate) fn folded_shows(window: &WindowHandle<crate::ArmadaApp>, height: f32, probes: &[Probe]) {
+        // (In a language of its own, read once a window is open: the headless program
+        // takes `$OLO_LANGUAGE` as it starts. The tabs' pop-up is named in it.)
+        if let Ok(language) = std::env::var("OLO_LANGUAGE") {
+            assert_ne!(olo_kit::words::tr("Section"), "Section", "not in {language}: no catalog for it in Olo's data?");
+        }
+        // (The agents' list put away, as the person can: in a window this wide it stands
+        // beside the page, shown or not, and the page is the window's less the list.)
+        ask(window, |app, _| app.side_pane.set_collapsed(true));
+        for (page, what, shows) in probes {
+            // (Folded, a page is told its tab view's width, the window's less its sides,
+            // with the panel's insets it hasn't given back: as `body` tells it.)
+            let width = page + 2.0 * olo_kit::metrics::WINDOW_INSET + 8.0 - crate::PAGE_INSETS;
+            let (nodes, folded) = drawn_sized(window, width, height, |_| true);
+            assert!(folded, "the tabs aren't folded with the page {page} wide: the language's names, and the counts, fold them no wider");
+            let alone = ask(window, move |app, _| !matches!(app.side_pane.panes(width, crate::REST_MIN), olo_kit::widgets::Panes::Both(_)));
+            assert!(alone, "the agents' list is beside a page {page} wide: it isn't the window's width less its sides");
+            if !shows(&nodes) {
+                let (size, insets) = ask(window, |app, cx| (cx.viewport_size(), app.page_insets()));
+                let said: Vec<String> = nodes.iter().map(|n| format!("{} {:?} {:.0},{:.0} {:.0}×{:.0}", n.role, n.name.as_deref().unwrap_or(""), n.x, n.y, n.width, n.height)).collect();
+                panic!("folded, a page {page} wide doesn't show {what} (the window {size:?}, insets {insets}):\n{}", said.join("\n"));
+            }
+        }
+    }
+
+    /// Whether this is `test` (its path, as `--exact` takes it) run again alone, in a
+    /// process of its own in `language` (`$OLO_LANGUAGE`, as the headless program starts):
+    /// where it isn't, it is run so, and this asserts it passed there. (The language is the
+    /// whole process's, and the other tests read English.)
+    pub(crate) fn alone_in(language: &str, test: &str) -> bool {
+        const CASE: &str = "OLO_ARMADA_TEST_ALONE";
+        if std::env::var(CASE).as_deref() == Ok(test) {
+            return true;
+        }
+        let out =
+            std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", test, "--nocapture", "--test-threads", "1"]).env(CASE, test).env("OLO_LANGUAGE", language).output().unwrap();
+        let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success() && said.contains("1 passed"), "in {language}: {said}");
+        false
     }
 
     /// Each column's title and width in what is drawn, left to right, in whole points.
