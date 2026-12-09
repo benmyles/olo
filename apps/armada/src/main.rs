@@ -1049,7 +1049,7 @@ impl ArmadaApp {
             .as_deref()
             .and_then(|id| self.config.hosts.iter().find(|h| h.id == id))
             .or_else(|| self.config.hosts.first())
-            .map(|h| h.label.clone())
+            .map(HostEntry::shown_label)
             .unwrap_or_else(|| "this host".into())
     }
 
@@ -2301,7 +2301,7 @@ impl ArmadaApp {
             .chain(self.file_managers.iter().filter(|f| host.as_ref() == Some(&f.host)).map(|f| SideRow::Files(f.id)))
             .collect();
         self.keep_agent_row();
-        let host_labels: Vec<SharedString> = self.config.hosts.iter().map(|h| SharedString::from(h.label.clone())).collect();
+        let host_labels: Vec<SharedString> = self.config.hosts.iter().map(|h| SharedString::from(h.shown_label())).collect();
         let host_idx = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().position(|h| h.id == id)).unwrap_or(0);
 
         let conn_light = if self.conn.is_some() {
@@ -2581,7 +2581,7 @@ impl ArmadaApp {
             style::label_fit_words(g, text_x, y2, style::Align::Left, sub.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), sub_color, sub_max);
 
             let with = if here.is_empty() { String::new() } else { format!(" {}", olo_kit::tr!("with {}", here.iter().map(|s| s.name.as_ref()).collect::<Vec<&str>>().join(", "))) };
-            let state = if stands_in { format!("{} · ", agent.state.short_label()) } else { String::new() };
+            let state = if stands_in { format!("{} · ", state_word(&agent.state)) } else { String::new() };
             cell.say(format!("{} {} {state}{}{with}", agent.handle, badge_text, sub));
         })
         .no_header()
@@ -2841,7 +2841,17 @@ impl ArmadaApp {
             true,
             false,
         ));
-        if (avail_w < 540.0 || compact_h) && agent.full_permissions && !agent.lineage.read_only_fork {
+        // (Under the name, not under the mark before it or the way back before that.)
+        let under_name = 8.0 + m::TIGHT + if self.back_in_page() { m::CONTROL_HEIGHT + m::TIGHT } else { 0.0 };
+        // (The head's row of boxes and Advanced… gives way under 540, and wherever it doesn't
+        // fit in the person's language: German's, at 540, ran Advanced… 17 pt past the card's
+        // inset in a vertical half. Given way, Full Permissions is a pill by the name, and the
+        // boxes are in the Agent menu.)
+        let boxes_w = ["Auto Approve", "Keep It Going", "Full Permissions"].map(olo_kit::widgets::check_box_width).iter().sum::<f32>()
+            + olo_kit::widgets::button_width("Advanced…", true)
+            + 4.0 * m::SPACING;
+        let boxes_fold = avail_w < 540.0 || avail_w - (2.0 * m::CARD_INSET + 2.0) - under_name < boxes_w;
+        if (boxes_fold || compact_h) && agent.full_permissions && !agent.lineage.read_only_fork {
             title_left = title_left.child(armada_pill("Full Permissions", false, false));
         }
         // (A Codex run without Olo Agent Armada's hooks, in a word where the head is folded to
@@ -2898,7 +2908,7 @@ impl ArmadaApp {
 
         // Fold permission checkboxes away when narrow OR height-constrained; checkboxes stay reachable
         // in the Agent menu (no redundant "Use Agent menu…" hint row taking vertical space).
-        let line3: Option<Element> = if is_shell || agent.lineage.read_only_fork || compact_h || avail_w < 540.0 {
+        let line3: Option<Element> = if is_shell || agent.lineage.read_only_fork || compact_h || boxes_fold {
             None
         } else {
             Some(
@@ -2938,8 +2948,6 @@ impl ArmadaApp {
             if compact_h {
                 div().flex().flex_col().w_full().child(line1)
             } else {
-                // (Under the name, not under the mark before it or the way back before that.)
-                let under_name = 8.0 + m::TIGHT + if self.back_in_page() { m::CONTROL_HEIGHT + m::TIGHT } else { 0.0 };
                 div()
                     .flex()
                     .flex_col()
@@ -4100,7 +4108,7 @@ impl ArmadaApp {
                     })
                     .unwrap_or_else(|| self.agy_auth.clone());
                 let active_host = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).or_else(|| self.config.hosts.first());
-                let host_label = active_host.map(|h| h.label.clone()).unwrap_or_else(|| "this host".into());
+                let host_label = active_host.map(HostEntry::shown_label).unwrap_or_else(|| "this host".into());
                 let is_local = active_host.is_none_or(|h| h.address.trim().eq_ignore_ascii_case("local"));
                 let messenger = cx.messenger();
                 ProviderLoginDialog::open_for_provider(
@@ -5277,12 +5285,8 @@ impl ArmadaApp {
                 .child(div().flex_1())
                 .into_element();
         }
-        let host_label = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).map(|h| h.label.clone()).unwrap_or_else(|| "olo-armadad".into());
-        let title = if host_label.eq_ignore_ascii_case("This Computer") || host_label.eq_ignore_ascii_case("This Host (local)") {
-            "Can’t Reach This Computer".to_owned()
-        } else {
-            format!("Can’t Reach {host_label}")
-        };
+        let host_label = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).map_or_else(|| "olo-armadad".into(), HostEntry::shown_label);
+        let title = olo_kit::tr!("Can’t Reach {}", host_label);
 
         let mut body_els: Vec<Element> = vec![
             StringView::new("Olo Agent Armada couldn’t connect to the host daemon. Click Set Up Host… to launch the guided setup wizard, or open Manage Hosts… to connect to another machine.")
@@ -5353,7 +5357,7 @@ impl ArmadaApp {
     /// it: for words about the connection.
     fn host_label(&self) -> Option<String> {
         let id = self.connected_host_id.as_deref().or(self.config.active_host_id.as_deref())?;
-        self.config.hosts.iter().find(|h| h.id == id).map(|h| h.label.trim().to_owned()).filter(|l| !l.is_empty())
+        self.config.hosts.iter().find(|h| h.id == id).map(|h| h.shown_label().trim().to_owned()).filter(|l| !l.is_empty())
     }
 
     fn build_bottom_status_bar(&self, win_w: f32, inset: f32, cx: &Cx<Self>) -> Element {
@@ -5733,12 +5737,13 @@ fn armada_blank_well() -> Element {
 
 /// An empty well for the room a page has: whole with its icon, without it in a short
 /// one, and its title alone where a tile is a third of the screen high (its three lines
-/// under the title ran past the well's edges there).
-fn armada_empty_well_for(icon: &'static str, title: &str, detail: &str, avail_h: f32) -> Element {
+/// under the title ran past the well's edges there). Its words as a widget takes them
+/// ([`armada_empty_well_with`]).
+fn armada_empty_well_for(icon: &'static str, title: impl Into<SharedString>, detail: impl Into<SharedString>, avail_h: f32) -> Element {
     if avail_h >= 200.0 {
         return armada_empty_well(icon, title, detail, avail_h < 330.0);
     }
-    let said = title.to_owned();
+    let said = title.into();
     let bg = canvas(|g, b| {
         let p = theme::palette();
         style::fill_rect(g, style::inset(g, b, 2.0), style::c(p.document_background));
@@ -5765,15 +5770,18 @@ fn armada_empty_well_for(icon: &'static str, title: &str, detail: &str, avail_h:
 /// BeOS sunken empty well: preserves the sunken frame even when empty, anchors
 /// the 48pt icon + bold title + guidance cleanly at ⅓ well height so paired empty
 /// columns align on the exact same horizontal baseline!
-fn armada_empty_well(icon: &'static str, title: &str, detail: &str, compact: bool) -> Element {
+fn armada_empty_well(icon: &'static str, title: impl Into<SharedString>, detail: impl Into<SharedString>, compact: bool) -> Element {
     armada_empty_well_with(icon, title, detail, compact, 300.0, Vec::new())
 }
 
 /// [`armada_empty_well`] with what follows its words under them (the button that mends
 /// it, a progress bar while it is mended), its words on a measure of `measure` points.
-fn armada_empty_well_with(icon: &'static str, title: &str, detail: &str, compact: bool, measure: f32, more: Vec<Element>) -> Element {
-    let title_s = title.to_owned();
-    let detail_s = detail.to_owned();
+/// Its words as a widget takes them (`olo_kit::words::of`): a literal in the person's
+/// language, words made as it runs (a reason, a path, a name) as they are. (Every well
+/// in Armada was in English: they were made strings, which nothing looks up.)
+fn armada_empty_well_with(icon: &'static str, title: impl Into<SharedString>, detail: impl Into<SharedString>, compact: bool, measure: f32, more: Vec<Element>) -> Element {
+    let title_s = olo_kit::words::of(title);
+    let detail_s = olo_kit::words::of(detail);
 
     let bg = canvas(|g, b| {
         let p = theme::palette();
@@ -6543,21 +6551,21 @@ fn agent_line(agent: &AgentView) -> (String, bool) {
     }
     let said: String = match &agent.state {
         // (A folder to trust is no tool: said in words, never the daemon's name for it.)
-        AgentState::WaitingApproval(b) if b.tool.as_deref() == Some(olo_armada_proto::FOLDER_TRUST_TOOL) => "Asks to trust its folder".into(),
-        AgentState::WaitingApproval(b) => format!("Approval: {}", b.tool.as_deref().unwrap_or("command")),
+        AgentState::WaitingApproval(b) if b.tool.as_deref() == Some(olo_armada_proto::FOLDER_TRUST_TOOL) => olo_kit::words::tr("Asks to trust its folder").into(),
+        AgentState::WaitingApproval(b) => olo_kit::tr!("Approval: {}", b.tool.as_deref().unwrap_or(olo_kit::words::tr("command"))),
         // (Its harness's warning before it runs with no permission checks: the person's to
         // accept, in the terminal under it.)
-        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG) => "Asks to accept Full Permissions".into(),
+        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG) => olo_kit::words::tr("Asks to accept Full Permissions").into(),
         // (Codex's own two that are a person's: its conversation held by its shared server,
         // a person's R once that lets go; its hooks to review.)
-        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_OPEN_ELSEWHERE_DIALOG) => "Open in another app: press R".into(),
-        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG) => "Asks to review new hooks".into(),
+        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_OPEN_ELSEWHERE_DIALOG) => olo_kit::words::tr("Open in another app: press R").into(),
+        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG) => olo_kit::words::tr("Asks to review new hooks").into(),
         // (Where a person's no to its folder left it, its list holding the keyboard; and its
         // offer at the account's limit, a person's, the limit said first.)
-        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG) => "Command Center: unlock terminal".into(),
-        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG) => "Account’s limit: asks to switch model".into(),
-        AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_) => "Asks a question".into(),
-        AgentState::ProviderCapacity { retry_after_secs, .. } => format!("Provider busy · retry {}s", retry_after_secs.unwrap_or(15)),
+        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG) => olo_kit::words::tr("Command Center: unlock terminal").into(),
+        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG) => olo_kit::words::tr("Account’s limit: asks to switch model").into(),
+        AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_) => olo_kit::words::tr("Asks a question").into(),
+        AgentState::ProviderCapacity { retry_after_secs, .. } => olo_kit::tr!("Provider busy · retry {}s", retry_after_secs.unwrap_or(15)),
         // (Claude Code's menu at the limit, a person's to answer: what is wanted of the person
         // first, in words that fit whole at the sidebar's least width (the Agent tab's tip
         // says "agents need you"), so a narrow sidebar cuts the reset, never that; then its
@@ -6570,16 +6578,16 @@ fn agent_line(agent: &AgentView) -> (String, bool) {
         // (A harness that counts the time left (Antigravity's "Resets in 148h13m48s."): its
         // moment, said here as the person's clock says it.)
         AgentState::QuotaExhausted { .. } if reset_ahead(&agent.state).is_some() => olo_kit::tr!("Out of quota till {}", reset_ahead(&agent.state).unwrap_or_default()),
-        AgentState::QuotaExhausted { provider, .. } => format!("Out of quota ({provider})"),
-        AgentState::AuthExpired { provider, .. } => format!("Signed out ({provider})"),
-        AgentState::ResumeMismatch { .. } => "Resumed another conversation".into(),
+        AgentState::QuotaExhausted { provider, .. } => olo_kit::tr!("Out of quota ({})", provider),
+        AgentState::AuthExpired { provider, .. } => olo_kit::tr!("Signed out ({})", provider),
+        AgentState::ResumeMismatch { .. } => olo_kit::words::tr("Resumed another conversation").into(),
         // (A start waiting by the clock, for Codex to let go of its conversation: when.)
-        AgentState::Starting if agent.start_waits.is_some() => agent.start_waits.as_ref().map(|wait| format!("Waits for Codex until {}", start_wait_time(wait))).unwrap_or_default(),
+        AgentState::Starting if agent.start_waits.is_some() => agent.start_waits.as_ref().map(|wait| olo_kit::tr!("Waits for Codex until {}", start_wait_time(wait))).unwrap_or_default(),
         // (Stopped, its conversation unsure: a person's to choose before it starts again.)
         state if !state.is_live() && agent.lineage.unsure.is_some() => olo_kit::tr!("Its conversation to choose").to_owned(),
         // (A terminal kept after it failed as it started: kept for that alone.)
-        AgentState::Exited { code } if *code != 0 && agent.role.as_deref() == Some(TERMINAL_ROLE) && agent.has_pty => format!("Failed as it started (exit {code})"),
-        AgentState::Exited { code } if *code != 0 => format!("Exited ({code})"),
+        AgentState::Exited { code } if *code != 0 && agent.role.as_deref() == Some(TERMINAL_ROLE) && agent.has_pty => olo_kit::tr!("Failed as it started (exit {})", code),
+        AgentState::Exited { code } if *code != 0 => olo_kit::tr!("Exited ({})", code),
         _ => return own_line(agent),
     };
     (said, false)
@@ -6600,20 +6608,20 @@ fn own_line(agent: &AgentView) -> (String, bool) {
     }
     let mut parts: Vec<String> = Vec::new();
     if agent.lineage.read_only_fork {
-        parts.push("read-only".into());
+        parts.push(olo_kit::words::tr("read-only").into());
     }
     let mut stands_in = true;
     match (&agent.status_note, &agent.wait_state) {
         (Some(note), _) if !note.trim().is_empty() && agent.state.is_live() => parts.push(note.trim().to_owned()),
-        (_, wait) if *wait != olo_armada_proto::WaitState::Working && agent.state.is_live() => parts.push(wait.display()),
+        (_, wait) if *wait != olo_armada_proto::WaitState::Working && agent.state.is_live() => parts.push(wait_words(wait)),
         _ => {
             stands_in = false;
-            parts.push(agent.state.short_label().to_owned());
+            parts.push(state_word(&agent.state).to_owned());
             if let Some(effort) = agent.effort {
                 parts.push(effort.as_str().to_owned());
             }
             if agent.usage.context_pct > 0.0 {
-                parts.push(format!("{:.0}% ctx", agent.usage.context_pct));
+                parts.push(olo_kit::tr!("{}% ctx", format!("{:.0}", agent.usage.context_pct)));
             }
             // (Where its folder's settings, or the account's, brought a hook to its run: how
             // many programs they run, folded; the agent tab says them whole. ARMADA-HOST-21.)
@@ -6625,6 +6633,41 @@ fn own_line(agent: &AgentView) -> (String, bool) {
         }
     }
     (parts.join(" · "), stands_in)
+}
+
+/// An agent's state as its row says it, in the person's language. (`short_label` stays the
+/// daemon's word, which `oa` and the logs say: the tree said "working" and "stopped" in
+/// English beside a German "Kim tippt …".) The states its row says in words of their own
+/// ([`agent_line`]) never reach here: they keep the daemon's word.
+fn state_word(state: &AgentState) -> &'static str {
+    match state {
+        AgentState::Starting => olo_kit::words::tr("starting"),
+        AgentState::Working => olo_kit::words::tr("working"),
+        AgentState::Idle => olo_kit::words::tr("idle"),
+        AgentState::Done => olo_kit::words::tr("done"),
+        AgentState::Draining { acked: true, .. } => olo_kit::words::tr("drained"),
+        AgentState::Draining { acked: false, .. } => olo_kit::words::tr("draining"),
+        AgentState::Paused { acked: true } => olo_kit::words::tr("paused"),
+        AgentState::Paused { acked: false } => olo_kit::words::tr("pausing"),
+        AgentState::Stopped => olo_kit::words::tr("stopped"),
+        AgentState::Exited { .. } => olo_kit::words::tr("exited"),
+        AgentState::Unknown { .. } => olo_kit::words::tr("unknown"),
+        AgentState::SlowResponseMenu { .. } => olo_kit::words::tr("slow-menu"),
+        AgentState::ContentFiltered { .. } => olo_kit::words::tr("filtered"),
+        other => other.short_label(),
+    }
+}
+
+/// What an agent said it waits on (`oa wait-state`), on its row, in the person's language:
+/// all but its own words, which are as it wrote them.
+fn wait_words(wait: &olo_armada_proto::WaitState) -> String {
+    use olo_armada_proto::WaitState;
+    match wait {
+        WaitState::WaitingForLead => olo_kit::words::tr("waiting for lead").into(),
+        WaitState::WaitingForChecks => olo_kit::words::tr("waiting for checks").into(),
+        WaitState::WaitingForLane(lane) => olo_kit::tr!("waiting for {}", lane),
+        other => other.display(),
+    }
 }
 
 /// Whom an agent waits for (`AgentView::waiting_on`, never empty), on its row.
@@ -7277,6 +7320,170 @@ mod tree_rows {
             assert!(!cut.iter().any(|c| c == words), "{words} is cut short: {cut:?}");
         }
         window.close();
+    }
+
+    /// What the window says of the fleet and the host it is on reads in the person's
+    /// language: the board's line with its counts in German's forms, the host pop-up's
+    /// "Dieser Computer" for the computer it runs on and "Hosts …" beside it, a row's state
+    /// and its wait, a well with nothing in it. (Fault: each was English in every language.)
+    /// The name Olo gave this computer is ours to say in German and stays English where it
+    /// is kept (hosts.json, read by every other app), edited or not; a host far away that
+    /// someone called "This Computer" is theirs, and is shown as they wrote it. Run alone, in
+    /// a process of its own, as the jobs list's German is.
+    #[test]
+    fn armadas_own_words_read_in_german() {
+        const CASE: &str = "OLO_ARMADA_TEST_WORDS_IN_GERMAN";
+        if std::env::var_os(CASE).is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "tree_rows::armadas_own_words_read_in_german", "--nocapture", "--test-threads", "1"])
+                .env(CASE, "1")
+                .env("OLO_LANGUAGE", "de")
+                .output()
+                .unwrap();
+            let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            assert!(out.status.success() && said.contains("1 passed"), "in German: {said}");
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        assert_eq!(olo_kit::words::tr("working"), "arbeitet", "not in German: no German catalog in Olo's data?");
+        // (Neither host is dialled: their sockets are nowhere, and nothing asks to connect.)
+        let host = |id: &str, address: &str| HostEntry {
+            id: id.into(),
+            label: crate::config::THIS_COMPUTER.into(),
+            address: address.into(),
+            ssh_key_op_ref: None,
+            ssh_auth: crate::config::SshAuth::Auto,
+            socket_path: Some("/nonexistent/armadad.sock".into()),
+            admin_address: None,
+            setup_mode: None,
+            ssh_keys: false,
+            agents_sudo: Default::default(),
+            agents_sudo_kept: false,
+            containers_declined: false,
+        };
+        let hosts = vec![host("here", "local"), host("far", "sam@far.example")];
+        let entry = |id: &str, section: BoardSection| BoardEntry {
+            id: id.into(),
+            tree_id: "t".into(),
+            section,
+            text: id.into(),
+            owner: None,
+            updated_by: "plain".into(),
+            updated_at: 1,
+            updated_by_person: None,
+            updated_by_known: None,
+        };
+        let mut config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        config.user.handle = "ben".into();
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
+            let mut app = ArmadaApp::with_config(None, config, cx);
+            let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+            app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT }));
+            app.status = Some(ordered_status());
+            app.active_tree = Some("t".into());
+            app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, total_agents: 2, live_agents: 2, attention_count: 0 }];
+            let mut held = serde_json::to_value(agent("held", AgentState::Working)).unwrap();
+            held.as_object_mut().unwrap().insert("wait_state".into(), serde_json::json!({ "kind": "waiting_for_lead" }));
+            app.agents = vec![agent("plain", AgentState::Working), serde_json::from_value(held).unwrap()];
+            app.choose_agent("plain".into());
+            app
+        });
+        let shown = hosts.clone();
+        ask(&window, move |app, cx| {
+            app.config.hosts = shown;
+            app.config.active_host_id = Some("here".into());
+            app.connected_host_id = Some("here".into());
+            app.tab = MainTab::Board;
+            app.board_pane.view = crate::board::BoardView::List;
+            app.board = vec![entry("a", BoardSection::DecisionsForOwner), entry("b", BoardSection::DecisionsForOwner), entry("c", BoardSection::BlockedOn), entry("d", BoardSection::Doing)];
+            cx.invalidate();
+        });
+        let drawn = |window: &WindowHandle<ArmadaApp>| -> Vec<String> {
+            let (tx, rx) = mpsc::channel();
+            window.with(move |cx| {
+                let _ = tx.send(olo_kit::review::drawn_lines(cx).into_iter().map(|(words, ..)| words).collect::<Vec<String>>());
+            });
+            rx.recv_timeout(Duration::from_secs(10)).expect("the window's looper answers")
+        };
+        let picker = |window: &WindowHandle<ArmadaApp>| olo_kit::lint::nodes(window).into_iter().find(|n| n.role == "ComboBox").and_then(|n| n.value).unwrap_or_default();
+        let said = drawn(&window);
+        // (The board's line drawn in parts, each with the "·" before or after it.)
+        for words in ["2 Entscheidungen für Sie", "1 blockiert", "Hosts …"] {
+            assert!(said.iter().any(|s| s.trim_matches(|c| c == '·' || c == ' ') == words), "“{words}” isn't drawn: {said:?}");
+        }
+        assert_eq!(picker(&window), "Dieser Computer", "the host pop-up names this computer in German");
+        let nodes = olo_kit::lint::nodes(&window);
+        let row_of = |handle: &str| nodes.iter().find(|n| n.role == "Row" && n.name.as_deref().is_some_and(|name| name.split(' ').next() == Some(handle))).and_then(|n| n.name.clone()).unwrap_or_default();
+        assert!(row_of("plain").contains("arbeitet"), "{:?}", row_of("plain"));
+        assert!(row_of("held").contains("wartet auf Leitagent"), "{:?}", row_of("held"));
+        // (Nothing on the board: its well says so in German.)
+        ask(&window, |app, cx| {
+            app.board.clear();
+            cx.invalidate();
+        });
+        // (A well's words are a paragraph, read by the window's nodes, not a drawn line.)
+        let said: Vec<String> = olo_kit::lint::nodes(&window).into_iter().filter_map(|n| n.name).collect();
+        assert!(said.iter().any(|s| s == "Nichts auf dem Board"), "the empty board's well: {said:?}");
+        // (The host far away called "This Computer", chosen: shown as its name was written.)
+        ask(&window, |app, cx| {
+            app.config.active_host_id = Some("far".into());
+            cx.invalidate();
+        });
+        assert_eq!(picker(&window), "This Computer", "a far host's own name is shown as written");
+        // (The agent's head at every width: its row of boxes and Erweitert … gives way where
+        // it doesn't fit in German. Under a fixed 540 alone it ran 17 pt past the card's inset,
+        // 11 pt from the window's edge, in a vertical half.)
+        ask(&window, |app, cx| {
+            app.tab = MainTab::Agent;
+            cx.invalidate();
+        });
+        let advanced = olo_kit::words::tr("Advanced…");
+        let mut shown = 0;
+        for width in (560..=1060u32).step_by(2) {
+            let width = width as f32;
+            ask(&window, move |_, cx| cx.resize_window(olo_kit::size(px(width), px(680.0))));
+            let until = std::time::Instant::now() + Duration::from_secs(10);
+            while ask(&window, |_, cx| f32::from(cx.viewport_size().width)) != width {
+                assert!(std::time::Instant::now() < until, "the window never given {width}");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            ask(&window, |_, _| ());
+            if let Some(button) = olo_kit::lint::nodes(&window).into_iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(advanced)) {
+                shown += 1;
+                assert!(button.x + button.width <= width - m::WINDOW_INSET, "{width}: {advanced} ends at {}, in the window's inset", button.x + button.width);
+            }
+        }
+        assert!(shown > 0, "{advanced} never shown: the agent's head isn't drawn, or its row gave way at every width");
+        window.close();
+
+        // Manage Hosts: the name shown, in German for this computer and as written for the
+        // far one, and kept as it was when saved unchanged.
+        for (id, field) in [("here", "Dieser Computer"), ("far", "This Computer")] {
+            let (tx, rx) = mpsc::channel::<Vec<HostEntry>>();
+            let tx = std::sync::Mutex::new(tx);
+            let connection = crate::host_dialog::HostsConnection { active_host_id: Some(id.into()), connected_host_id: None, connecting: false, connection_error: None, containers_off: false };
+            let user = LocalUserConfig { handle: "ben".into(), email: String::new(), display_name: "ben".into() };
+            let dialog = crate::host_dialog::ManageHostsDialog::open(hosts.clone(), connection, user, Arc::new(move |hosts, _, _, _| {
+                let _ = tx.lock().unwrap().send(hosts);
+            }));
+            // (The list's row of buttons in its box, German's longer labels and all: its last,
+            // to the right, ran 12 pt into the box's inset.)
+            ask(&dialog, |_, _| ());
+            let nodes = olo_kit::lint::nodes(&dialog);
+            let room = nodes.iter().find(|n| n.role == "Window").map(|n| n.width).unwrap_or_default() - m::WINDOW_INSET - m::BOX_INSET;
+            let last = nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(olo_kit::words::tr("Reconnect"))).map(|n| n.x + n.width);
+            assert!(last.is_some_and(|right| right <= room + 0.01), "{id}: Reconnect ends at {last:?}, past the box's room, {room}");
+            ask(&dialog, |d, cx| d.message(crate::host_dialog::ManageHostsMsg::StartEdit, cx));
+            ask(&dialog, |_, _| ());
+            let values: Vec<String> = olo_kit::lint::nodes(&dialog).into_iter().filter(|n| n.role == "TextInput").filter_map(|n| n.value).collect();
+            assert!(values.iter().any(|v| v == field), "{id}: the name field reads “{field}”: {values:?}");
+            ask(&dialog, |d, cx| d.message(crate::host_dialog::ManageHostsMsg::SaveEdit, cx));
+            let saved = rx.recv_timeout(Duration::from_secs(10)).expect("Save Changes hands the hosts back to be kept");
+            for h in &saved {
+                assert_eq!(h.label, "This Computer", "{id} saved: {}'s name is kept as it was: {saved:?}", h.id);
+            }
+            dialog.close();
+        }
     }
 
     /// The press is on the row the person saw, whatever news came since: never lost on

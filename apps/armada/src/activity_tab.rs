@@ -953,7 +953,7 @@ impl ArmadaApp {
 
         let list: Element = if let Some(reading) = self.activity.reading.filter(|_| self.conn.is_some()) {
             let said = olo_kit::tr!("The host reads its history once after an update, to list it here: {}% read.", reading.percent());
-            crate::armada_empty_well_for("notifications", "Reading Activity…", &said, avail_h)
+            crate::armada_empty_well_for("notifications", "Reading Activity…", said, avail_h)
         } else if self.conn.is_some() && !self.activity.listed {
             crate::armada_empty_well_for("notifications", "Reading Activity…", "", avail_h)
         } else if rows == 0 && archived {

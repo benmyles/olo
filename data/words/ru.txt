@@ -373,6 +373,9 @@ A Rex host can have a Token Pool of its own, with these accounts: Claude Code an
 A Token Pool of the host’s own: agents there use its accounts, with this computer off.
 Собственный Token Pool хоста: агенты там используют его учётные записи, даже когда этот компьютер выключен.
 
+A Vault is a project’s. Launch a lead agent to make this host’s first project.
+Сейф принадлежит проекту. Запустите ведущего агента, чтобы создать первый проект этого хоста.
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 Файл WireGuard с сервера или из wg-quick сохраняется вместе с ключами. Пока соединение активно, запросы идут только на указанные в нём DNS-серверы.
 
@@ -547,6 +550,12 @@ A rising swell
 A row of dots
 Ряд точек
 
+A screen is a whole Olo desktop of an agent’s own on the host, with Chrome ready: what it uses a browser or a graphical app on, and what you watch it do. Setting it up fetches Olo (about 600 MB) under the account the daemon runs as, and touches nothing else.
+Экран — это целый собственный рабочий стол Olo агента на хосте, с готовым Chrome: на нём агент работает в браузере или графическом приложении, а вы смотрите за ним. При настройке Olo (около 600 МБ) загружается в учётную запись, от имени которой работает демон, и больше ничего не затрагивается.
+
+A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB).
+Экран — это собственный рабочий стол Olo агента на хосте, с Chrome. При настройке туда загружается Olo (около 600 МБ).
+
 A script of {} failed (code {}).
 Скрипт {} завершился с ошибкой (код {}).
 
@@ -678,6 +687,9 @@ Accounts that may sign in through the login server, kept in {}.
 
 Accounts:
 Учётные записи:
+
+Account’s limit: asks to switch model
+Лимит учётной записи: просит сменить модель
 
 Account…
 Учётная запись…
@@ -937,6 +949,9 @@ Agent Screen “{}” is waiting for a code
 Agent Screens
 Экраны агентов
 
+Agent Screens Aren’t Set Up on {}
+Экраны агентов не настроены на {}
+
 Agent Settings
 Настройки агентов
 
@@ -972,6 +987,9 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 Агенты здесь не могут запускать контейнеры: на этом хосте нет части того, что нужно podman, а настройка не знает на этом хосте менеджера пакетов, чтобы это установить.
+
+Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
+Агенты пишут здесь, чем заняты, что дальше и чего ждут, и вы тоже можете: введите пункт ниже.
 
 Agents put what they are doing, what is next and what they wait on here.
 Агенты пишут здесь, что делают, что дальше и чего ждут.
@@ -1288,6 +1306,12 @@ An agent is at rest here
 An agent is working here
 Здесь работает агент
 
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
+Агент запускает экран, когда ему нужно графическое приложение или браузер (olo-screen start), и экран появляется здесь. Вы тоже можете запустить его ниже.
+
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
+Агент запускает экран, когда ему нужно графическое приложение или браузер (olo-screen start), и вы смотрите на него здесь вживую и можете взять управление. Введите имя ниже, чтобы запустить экран самому.
+
 An app
 Приложение
 
@@ -1474,6 +1498,9 @@ Applying… (an administrator's password may be asked for)
 Apply…
 Применить…
 
+Approval: {}
+Одобрение: {}
+
 Approve requests without asking, for a while
 Временно одобрять запросы без подтверждения
 
@@ -1612,6 +1639,9 @@ Ask about your calendars
 Ask about your calendars here: the assistant is given the events of the ones you show, a month back and four months on. It can draft events; nothing is added until you save it.
 Задайте вопрос о календарях. Помощник видит события открытых календарей за прошлый месяц и на четыре месяца вперёд. Он может подготовить событие, а в календарь оно попадёт после сохранения.
 
+Ask an agent for a standup, a burn-down or anything else it can keep up to date, and it pins it here (oa pin set). What you press on a pin is said to the agent that made it.
+Попросите агента о стендапе, диаграмме сгорания или о чём-то ещё, что он может держать в актуальном виде, и он закрепит это здесь (oa pin set). То, что вы нажимаете на закрепе, передаётся агенту, который его сделал.
+
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 Задайте вопрос о прогнозе: помощнику доступны почасовые данные за весь период.
 
@@ -1669,14 +1699,29 @@ Asking how Rex is set up there
 Asking it…
 Отправка запроса…
 
+Asking the host what screens it has.
+Запрашиваем у хоста список его экранов.
+
 Asking whether {} can use sudo
 Проверка, может ли {} использовать sudo
 
 Asking…
 Запрос…
 
+Asks a question
+Задаёт вопрос
+
 Asks for your password when a program needs more rights.
 Запрашивает пароль, когда программе нужны расширенные права.
+
+Asks to accept Full Permissions
+Просит принять Full Permissions
+
+Asks to review new hooks
+Просит проверить новые хуки
+
+Asks to trust its folder
+Просит доверять своей папке
 
 Asks who is logging in.
 Спрашивает, кто входит в систему.
@@ -2434,6 +2479,9 @@ Cancelled
 Cancelled the job {}.
 Задание {} отменено.
 
+Can’t Reach {}
+Не удаётся связаться: {}
+
 Can’t come back as it was: {} and {} more.
 Не удалось восстановить: {} и ещё {}.
 
@@ -2658,6 +2706,9 @@ Choose All
 
 Choose Another Folder…
 Выбрать другую папку…
+
+Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+Выберите Manage Token Pool…, чтобы войти в учётную запись Claude или ChatGPT. Программы, настроенные на пул, используют её вместе.
 
 Choose None
 Снять выделение
@@ -3084,6 +3135,9 @@ Columns
 
 Command
 Команда
+
+Command Center: unlock terminal
+Command Center: разблокируйте терминал
 
 Command Palette
 Палитра команд
@@ -4933,6 +4987,9 @@ Everything else's brightness
 Everything it needs looked for, in {}.
 Проверено наличие всех нужных данных в {}.
 
+Exited ({})
+Завершён ({})
+
 Expand
 Развернуть
 
@@ -5040,6 +5097,9 @@ Fahrenheit (°F)
 
 Failed
 Ошибка
+
+Failed as it started (exit {})
+Сбой при запуске (код {})
 
 Failed just now
 Сбой только что
@@ -6082,6 +6142,9 @@ Hosts and Ports…
 Hosts:
 Узлы:
 
+Hosts…
+Хосты…
+
 Hotspot
 Точка доступа
 
@@ -6171,6 +6234,9 @@ Idle States
 
 Idle: the middle of {} round trips
 Без нагрузки: медиана по {} замерам
+
+If Passwords asks, allow it there.
+Если Passwords спросит, разрешите там.
 
 If it does, confirm here, and on the phone too.
 Если да, подтвердите здесь и на телефоне.
@@ -7570,6 +7636,9 @@ Looking at both hosts
 Looking at its disk…
 Проверка диска…
 
+Looking at the Host’s Screens
+Просмотр экранов хоста
+
 Looking at what’s there
 Проверка содержимого
 
@@ -8695,6 +8764,9 @@ Nix
 No
 Нет
 
+No Accounts in the Pool
+В пуле нет учётных записей
+
 No Agent Screens
 Нет экранов агентов
 
@@ -8731,6 +8803,9 @@ No Other Windows
 No Project
 Нет проекта
 
+No Project Yet
+Проекта пока нет
+
 No Projects Yet
 Проектов пока нет
 
@@ -8752,8 +8827,17 @@ No SSH hosts yet
 No Saved Groups
 Нет сохранённых групп
 
+No Screen Selected
+Экран не выбран
+
+No Screens Yet
+Экранов пока нет
+
 No Section
 Без раздела
+
+No Ships at Sea
+В море ни одного корабля
 
 No To-Do Chosen
 Задача не выбрана
@@ -9274,6 +9358,9 @@ Nothing Found
 Nothing Here
 Здесь пусто
 
+Nothing Is Pinned
+Ничего не закреплено
+
 Nothing Written
 Вывода нет
 
@@ -9348,6 +9435,9 @@ Nothing of this kind has happened in this tree yet.
 
 Nothing of yours on {} was deleted.
 Ничего вашего на {} не удалено.
+
+Nothing on the Board
+На доске пусто
 
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 Узлу «{}» не предоставлено никаких разрешений на этом компьютере. Настроить доступ можно в «Настройки ▸ Olo Rex Client».
@@ -9664,6 +9754,12 @@ Olo has no typing helper for {}.
 Olo installs its skills for agents at each agent’s start, or now.
 Olo устанавливает свои навыки для агентов при каждом запуске агента — или сейчас.
 
+Olo is put under the account’s home on the host and nowhere else. About 600 MB is fetched: a few minutes.
+Olo помещается в домашнюю папку учётной записи на хосте, и больше никуда. Загружается около 600 МБ: несколько минут.
+
+Olo is put under the account’s home on the host, and nowhere else.
+Olo помещается в домашнюю папку учётной записи на хосте, и больше никуда.
+
 Olo is up to date (looked {}).
 Установлена актуальная версия Olo (проверено {}).
 
@@ -9726,6 +9822,9 @@ Olo’s bridge is on “{}”.
 
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 Мост Olo не установлен на «{}». Чтобы установить его, выберите «Агенты ▸ Установить мост Olo».
+
+Olo’s helper for hosts is being put there, under the account the daemon runs as.
+Помощник Olo для хостов устанавливается туда, в учётную запись, от имени которой работает демон.
 
 Olo’s keyring isn’t running here; it starts with your session.
 Связка ключей Olo здесь не запущена. Она открывается вместе с вашим сеансом.
@@ -10006,6 +10105,9 @@ Open Telegram
 Open There
 Открыть там
 
+Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+Откройте Token Pool, чтобы войти в учётную запись Claude или ChatGPT. Программы, настроенные на пул, используют её вместе.
+
 Open Weather to set up its data provider
 Откройте Weather, чтобы настроить поставщика данных
 
@@ -10044,6 +10146,9 @@ Open in Terminal
 
 Open in Tracker
 Открыть в Tracker
+
+Open in another app: press R
+Открыт в другом приложении: нажмите R
 
 Open it to see what it and this computer’s Rex server are.
 Откройте его, чтобы увидеть сведения о нём и о сервере Rex этого компьютера.
@@ -10161,6 +10266,9 @@ Out of date on {}
 
 Out of memory:
 При нехватке памяти:
+
+Out of quota ({})
+Квота исчерпана ({})
 
 Out of quota till {}
 Квота исчерпана до {}
@@ -10371,6 +10479,9 @@ Password:
 
 Passwords
 Passwords
+
+Passwords and SSH keys you put here are kept for this project.
+Пароли и ключи SSH, которые вы кладёте сюда, хранятся для этого проекта.
 
 Passwords and sign-ins: there's no login keyring here to keep them in, so they didn't come along.
 Пароли и данные входа не перенесены: здесь нет связки ключей для их хранения.
@@ -10948,6 +11059,9 @@ Protocol
 Protocol Buffers
 Protocol Buffers
 
+Provider busy · retry {}s
+Провайдер занят · повтор через {} с
+
 Provider:
 Поставщик:
 
@@ -11112,6 +11226,9 @@ Reading /etc/hosts…
 
 Reading Activity…
 Чтение активности…
+
+Reading Your Password Store
+Чтение вашего хранилища паролей
 
 Reading battery…
 Чтение данных батареи…
@@ -11760,6 +11877,9 @@ Resume This One
 
 Resume Updates
 Возобновить обновления
+
+Resumed another conversation
+Продолжил другую беседу
 
 Resumes at its next start
 Продолжится при следующем запуске
@@ -12556,6 +12676,9 @@ Set for the whole computer by {}{}.
 Set up ({} looks).
 Настроено (образцов лица: {}).
 
+Set up this host or open Hosts… above to connect.
+Настройте этот хост или откройте «Хосты…» выше, чтобы подключиться.
+
 Set up with
 Команда настройки
 
@@ -12573,6 +12696,9 @@ Set up {} as a shared Rex server
 
 Setting
 Параметр
+
+Setting Up Agent Screens on {}…
+Настройка экранов агентов на {}…
 
 Setting it: an administrator’s password is asked…
 Настройка: введите пароль администратора…
@@ -12945,6 +13071,9 @@ Signed in as {} ({}).
 
 Signed in as {}.
 Вход выполнен как {}.
+
+Signed out ({})
+Выполнен выход ({})
 
 Signed out here
 Здесь выполнен выход
@@ -13995,6 +14124,9 @@ The Token Pool’s service couldn’t be started there: {}
 
 The VPN couldn't be saved.
 Не удалось сохранить VPN.
+
+The Vault Is Empty
+Сейф пуст
 
 The Window Server can’t be stopped, only restarted.
 Оконный сервер нельзя остановить, только перезапустить.
@@ -16228,6 +16360,9 @@ Waiting now
 Waiting: {}
 Ожидание: {}
 
+Waits for Codex until {}
+Ждёт Codex до {}
+
 Waits less than
 Ожиданий меньше
 
@@ -16362,6 +16497,12 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 
 What you change applies when you leave Rescue.
 Изменения применятся при выходе из режима восстановления.
+
+What you put here, every agent of this project can read and use.
+То, что вы кладёте сюда, может читать и использовать любой агент этого проекта.
+
+What you put here, only this project’s lead can use until this host is set up again.
+То, что вы кладёте сюда, может использовать только ведущий агент этого проекта, пока этот хост не будет настроен заново.
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 Набранное попадает в ввод {} как есть, и сообщение, пришедшее во время набора, может оказаться посреди него. Строке сообщений ниже это не мешает: разблокируйте терминал только для того, чего не может строка.
@@ -17212,6 +17353,9 @@ changed {}
 charging, full in {}
 заряжается, до полной зарядки {}
 
+command
+команда
+
 compile going on
 компиляция выполняется
 
@@ -17239,6 +17383,9 @@ deleting
 desktop commands
 команды рабочего стола
 
+done
+готово
+
 downgrade {n} packages
 one: понизить версию {n} пакета
 few: понизить версию {n} пакетов
@@ -17247,6 +17394,12 @@ other: понизить версию {n} пакетов
 
 downloading
 загрузка
+
+drained
+завершил работу
+
+draining
+завершает работу
 
 driving {}
 обслуживает {}
@@ -17305,11 +17458,17 @@ other: раз в {n} минуты
 exit code {}
 код выхода {}
 
+exited
+завершён
+
 fields
 поля
 
 files
 файлы
+
+filtered
+отфильтрован
 
 following
 в реальном времени
@@ -17370,6 +17529,9 @@ hour
 
 iPhone
 iPhone
+
+idle
+простаивает
 
 in a minute
 через минуту
@@ -17833,6 +17995,12 @@ passphrase
 password
 пароль
 
+paused
+на паузе
+
+pausing
+ставится на паузу
+
 plugged in, charge limit {}%
 от сети, предел заряда {}%
 
@@ -17850,6 +18018,9 @@ pull request #{} {}{}
 
 quitting in {} s at most
 выход не позднее чем через {} с
+
+read-only
+только чтение
 
 recommended for this touchpad
 рекомендуется для этой панели
@@ -17902,6 +18073,9 @@ slot {}
 slots of the pool in use
 занято слотов пула
 
+slow-menu
+меню задержки
+
 some of it couldn’t be read
 часть данных прочитать не удалось
 
@@ -17913,6 +18087,12 @@ ssh, git и другие программы могут входить с клю�
 
 ssh://you@host or host.ts.net
 ssh://you@host или host.ts.net
+
+starting
+запускается
+
+stopped
+остановлен
 
 sudo needs your password to run this{}:
 sudo запрашивает ваш пароль для выполнения команды{}:
@@ -18175,6 +18355,9 @@ under a minute
 under a second
 меньше секунды
 
+unknown
+неизвестно
+
 unpacking
 распаковка
 
@@ -18238,6 +18421,15 @@ validating
 visibility down to {}
 видимость до {}
 
+waiting for checks
+ждёт проверок
+
+waiting for lead
+ждёт ведущего
+
+waiting for {}
+ждёт: {}
+
 website
 сайт
 
@@ -18270,6 +18462,9 @@ without {}
 
 without {}, {} and {} more
 без {}, {} и ещё {}
+
+working
+работает
 
 written {}
 записана {}
@@ -18403,6 +18598,12 @@ few: Выбрано резервных копий: {n}.
 many: Выбрано резервных копий: {n}.
 other: Выбрано резервных копий: {n}.
 
+{n} blocked
+one: {n} заблокирован
+few: {n} заблокированы
+many: {n} заблокировано
+other: {n} заблокировано
+
 {n} can’t sign in
 one: без входа: {n}
 few: без входа: {n}
@@ -18450,6 +18651,12 @@ one: {n} день назад
 few: {n} дня назад
 many: {n} дней назад
 other: {n} дня назад
+
+{n} decisions for you
+one: {n} решение за вами
+few: {n} решения за вами
+many: {n} решений за вами
+other: {n} решения за вами
 
 {n} due today
 one: {n} задача на сегодня
@@ -19878,6 +20085,9 @@ other: {n} уже были там.
 
 {}% cover
 Облачность {}%
+
+{}% ctx
+{}% контекста
 
 {}% left (warns under {}%)
 Осталось {}% (предупреждать ниже {}%)

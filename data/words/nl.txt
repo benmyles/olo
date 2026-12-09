@@ -369,6 +369,9 @@ Een Rex-host kan een eigen Token Pool hebben met deze accounts. Claude Code en C
 A Token Pool of the host’s own: agents there use its accounts, with this computer off.
 Een eigen Token Pool van de host: agents daar gebruiken zijn accounts, ook als deze computer uit staat.
 
+A Vault is a project’s. Launch a lead agent to make this host’s first project.
+Een kluis hoort bij een project. Start een hoofdagent om het eerste project van deze host te maken.
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 Het WireGuard-bestand van de server of van wg-quick wordt met de sleutels bewaard. Zolang de verbinding actief is, worden alleen de bijbehorende DNS-servers gebruikt.
 
@@ -543,6 +546,12 @@ Een aanzwellende toon
 A row of dots
 Een rij stippen
 
+A screen is a whole Olo desktop of an agent’s own on the host, with Chrome ready: what it uses a browser or a graphical app on, and what you watch it do. Setting it up fetches Olo (about 600 MB) under the account the daemon runs as, and touches nothing else.
+Een scherm is een volledig eigen Olo-bureaublad van een agent op de host, met Chrome klaar: daarop gebruikt hij een browser of een grafische app, en daar kijkt u mee. Instellen haalt Olo (ongeveer 600 MB) op onder het account waaronder de daemon draait, en raakt verder niets aan.
+
+A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB).
+Een scherm is een eigen Olo-bureaublad van een agent op de host, met Chrome. Instellen haalt Olo daarheen (ongeveer 600 MB).
+
 A script of {} failed (code {}).
 Een script van {} is mislukt (code {}).
 
@@ -670,6 +679,9 @@ Accounts die zich via de aanmeldserver mogen aanmelden, bewaard in {}.
 
 Accounts:
 Accounts:
+
+Account’s limit: asks to switch model
+Accountlimiet: vraagt van model te wisselen
 
 Account…
 Account…
@@ -925,6 +937,9 @@ Agentscherm ‘{}’ wacht op een code
 Agent Screens
 Agentschermen
 
+Agent Screens Aren’t Set Up on {}
+Agentschermen zijn niet ingesteld op {}
+
 Agent Settings
 Agentinstellingen
 
@@ -960,6 +975,9 @@ Agents hier kunnen geen containers draaien: de podman-dienst van het account sta
 
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 Agents hier kunnen geen containers draaien: deze host mist een deel van wat podman nodig heeft, en Instellen kent op deze host geen pakketbeheerder om het mee te installeren.
+
+Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
+Agents zetten hier wat ze doen, wat er nu komt en waarop ze wachten, en u kunt dat ook: typ hieronder een item.
 
 Agents put what they are doing, what is next and what they wait on here.
 Agenten zetten hier wat ze doen, wat er komt en waarop ze wachten.
@@ -1276,6 +1294,12 @@ Hier rust een agent
 An agent is working here
 Hier werkt een agent
 
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
+Een agent start een scherm als hij een grafische app of een browser nodig heeft (olo-screen start), en het verschijnt hier. U kunt hieronder ook zelf een scherm starten.
+
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
+Een agent start een scherm als hij een grafische app of een browser nodig heeft (olo-screen start), en u kijkt hier live mee en kunt het overnemen. Geef hieronder een naam op om er zelf een te starten.
+
 An app
 Een app
 
@@ -1458,6 +1482,9 @@ Toepassen… (mogelijk is een beheerderswachtwoord nodig)
 Apply…
 Toepassen…
 
+Approval: {}
+Goedkeuring: {}
+
 Approve requests without asking, for a while
 Verzoeken tijdelijk zonder bevestiging goedkeuren
 
@@ -1596,6 +1623,9 @@ Vraag iets over uw agenda’s
 Ask about your calendars here: the assistant is given the events of the ones you show, a month back and four months on. It can draft events; nothing is added until you save it.
 Stel hier een vraag over uw agenda’s. De assistent krijgt de afspraken uit de zichtbare agenda’s van één maand terug tot vier maanden vooruit. Voorgestelde afspraken worden pas toegevoegd als u ze opslaat.
 
+Ask an agent for a standup, a burn-down or anything else it can keep up to date, and it pins it here (oa pin set). What you press on a pin is said to the agent that made it.
+Vraag een agent om een standup, een burn-down of iets anders dat hij bij kan houden, en hij zet het hier vast (oa pin set). Wat u op een pin indrukt, wordt gezegd tegen de agent die hem maakte.
+
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 Stel hier een vraag over het weer. De assistent beschikt over de volledige verwachting, uur voor uur.
 
@@ -1653,14 +1683,29 @@ Controleren hoe Rex daar is ingesteld
 Asking it…
 Opvragen…
 
+Asking the host what screens it has.
+De host wordt gevraagd welke schermen hij heeft.
+
 Asking whether {} can use sudo
 Nagaan of {} sudo kan gebruiken
 
 Asking…
 Vraag stellen…
 
+Asks a question
+Stelt een vraag
+
 Asks for your password when a program needs more rights.
 Vraagt om uw wachtwoord wanneer een programma meer rechten nodig heeft.
+
+Asks to accept Full Permissions
+Vraagt Full Permissions te accepteren
+
+Asks to review new hooks
+Vraagt nieuwe hooks te bekijken
+
+Asks to trust its folder
+Vraagt de map te vertrouwen
 
 Asks who is logging in.
 Vraagt wie zich aanmeldt.
@@ -2408,6 +2453,9 @@ Geannuleerd
 Cancelled the job {}.
 Job {} geannuleerd.
 
+Can’t Reach {}
+Kan {} niet bereiken
+
 Can’t come back as it was: {} and {} more.
 Herstellen mislukt voor {} en nog {} andere.
 
@@ -2632,6 +2680,9 @@ Alles kiezen
 
 Choose Another Folder…
 Andere map kiezen…
+
+Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+Kies Manage Token Pool… om u aan te melden bij een Claude- of ChatGPT-account. De programma’s die de pool gebruiken, delen het.
 
 Choose None
 Niets kiezen
@@ -3048,6 +3099,9 @@ Kolommen
 
 Command
 Opdracht
+
+Command Center: unlock terminal
+Command Center: ontgrendel terminal
 
 Command Palette
 Opdrachtenpalet
@@ -4871,6 +4925,9 @@ Helderheid van de rest van het scherm
 Everything it needs looked for, in {}.
 In {} is nagegaan of alle benodigde gegevens aanwezig zijn.
 
+Exited ({})
+Afgesloten ({})
+
 Expand
 Uitvouwen
 
@@ -4978,6 +5035,9 @@ Fahrenheit (°F)
 
 Failed
 Mislukt
+
+Failed as it started (exit {})
+Mislukt bij het starten (exit {})
 
 Failed just now
 Zojuist mislukt
@@ -6014,6 +6074,9 @@ Hosts en poorten…
 Hosts:
 Hosts:
 
+Hosts…
+Hosts…
+
 Hotspot
 Hotspot
 
@@ -6103,6 +6166,9 @@ Ruststanden
 
 Idle: the middle of {} round trips
 In rust: mediaan van {} retourtijden
+
+If Passwords asks, allow it there.
+Als Passwords erom vraagt, sta het daar toe.
 
 If it does, confirm here, and on the phone too.
 Komen de nummers overeen, bevestig dan hier en op de telefoon.
@@ -7492,6 +7558,9 @@ Beide hosts bekijken
 Looking at its disk…
 Schijf controleren…
 
+Looking at the Host’s Screens
+Schermen van de host bekijken
+
 Looking at what’s there
 Inhoud bekijken
 
@@ -8617,6 +8686,9 @@ Nix
 No
 Nee
 
+No Accounts in the Pool
+Geen accounts in de pool
+
 No Agent Screens
 Geen agentschermen
 
@@ -8653,6 +8725,9 @@ Geen andere vensters
 No Project
 Geen project
 
+No Project Yet
+Nog geen project
+
 No Projects Yet
 Nog geen projecten
 
@@ -8674,8 +8749,17 @@ Nog geen SSH-hosts
 No Saved Groups
 Geen bewaarde groepen
 
+No Screen Selected
+Geen scherm geselecteerd
+
+No Screens Yet
+Nog geen schermen
+
 No Section
 Geen onderdeel
+
+No Ships at Sea
+Geen schepen op zee
 
 No To-Do Chosen
 Geen taak geselecteerd
@@ -9196,6 +9280,9 @@ Niets gevonden
 Nothing Here
 Hier is niets
 
+Nothing Is Pinned
+Niets vastgezet
+
 Nothing Written
 Niets geschreven
 
@@ -9270,6 +9357,9 @@ In deze boom is nog niets van deze soort gebeurd.
 
 Nothing of yours on {} was deleted.
 Niets van u op {} is verwijderd.
+
+Nothing on the Board
+Niets op het bord
 
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 ‘{}’ heeft geen rechten op deze computer. Stel rechten in via Voorkeuren ▸ Olo Rex Client.
@@ -9586,6 +9676,12 @@ Olo heeft geen typhulp voor {}.
 Olo installs its skills for agents at each agent’s start, or now.
 Olo installeert bij elke start van een agent zijn skills voor agents, of nu.
 
+Olo is put under the account’s home on the host and nowhere else. About 600 MB is fetched: a few minutes.
+Olo komt in de thuismap van het account op de host, en nergens anders. Er wordt ongeveer 600 MB opgehaald: een paar minuten.
+
+Olo is put under the account’s home on the host, and nowhere else.
+Olo komt in de thuismap van het account op de host, en nergens anders.
+
 Olo is up to date (looked {}).
 Olo is up-to-date (gecontroleerd: {}).
 
@@ -9648,6 +9744,9 @@ Olo’s bridge staat op ‘{}’.
 
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 Olo’s bridge staat niet op ‘{}’. Kies Agents ▸ Olo’s bridge installeren om deze te installeren.
+
+Olo’s helper for hosts is being put there, under the account the daemon runs as.
+Olo’s helper voor hosts wordt daar neergezet, onder het account waaronder de daemon draait.
 
 Olo’s keyring isn’t running here; it starts with your session.
 De sleutelbos van Olo is hier niet actief. Deze start bij het aanmelden.
@@ -9928,6 +10027,9 @@ Telegram openen
 Open There
 Daar openen
 
+Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+Open Token Pool om u aan te melden bij een Claude- of ChatGPT-account. De programma’s die de pool gebruiken, delen het.
+
 Open Weather to set up its data provider
 Open Weather om de gegevensaanbieder in te stellen
 
@@ -9966,6 +10068,9 @@ In Terminal openen
 
 Open in Tracker
 In Tracker openen
+
+Open in another app: press R
+Open in een andere app: druk op R
 
 Open it to see what it and this computer’s Rex server are.
 Open het om te zien wat het en de Rex-server van deze computer zijn.
@@ -10083,6 +10188,9 @@ Verouderd op {}
 
 Out of memory:
 Bij geheugentekort:
+
+Out of quota ({})
+Geen quotum meer ({})
 
 Out of quota till {}
 Geen quotum meer tot {}
@@ -10293,6 +10401,9 @@ Wachtwoord:
 
 Passwords
 Passwords
+
+Passwords and SSH keys you put here are kept for this project.
+Wachtwoorden en SSH-sleutels die u hier zet, worden voor dit project bewaard.
 
 Passwords and sign-ins: there's no login keyring here to keep them in, so they didn't come along.
 Wachtwoorden en inloggegevens zijn niet overgenomen. Op deze computer is geen aanmeldsleutelbos beschikbaar.
@@ -10866,6 +10977,9 @@ Protocol
 Protocol Buffers
 Protocol Buffers
 
+Provider busy · retry {}s
+Provider bezet · opnieuw over {} s
+
 Provider:
 Aanbieder:
 
@@ -11030,6 +11144,9 @@ Reading /etc/hosts…
 
 Reading Activity…
 Activiteit wordt gelezen…
+
+Reading Your Password Store
+Uw wachtwoordopslag wordt gelezen
 
 Reading battery…
 Accu uitlezen…
@@ -11676,6 +11793,9 @@ Dit hervatten
 
 Resume Updates
 Updates hervatten
+
+Resumed another conversation
+Hervatte een ander gesprek
 
 Resumes at its next start
 Wordt hervat bij de volgende start
@@ -12462,6 +12582,9 @@ Voor de hele computer ingesteld door {}{}.
 Set up ({} looks).
 Ingesteld ({} metingen).
 
+Set up this host or open Hosts… above to connect.
+Stel deze host in of open hierboven Hosts… om verbinding te maken.
+
 Set up with
 Instellen met
 
@@ -12479,6 +12602,9 @@ Set up {} as a shared Rex server
 
 Setting
 Instelling
+
+Setting Up Agent Screens on {}…
+Agentschermen instellen op {}…
 
 Setting it: an administrator’s password is asked…
 Instellen: een beheerderswachtwoord is nodig…
@@ -12851,6 +12977,9 @@ Aangemeld als {} ({}).
 
 Signed in as {}.
 Aangemeld als {}.
+
+Signed out ({})
+Afgemeld ({})
 
 Signed out here
 Hier afgemeld
@@ -13897,6 +14026,9 @@ De dienst van de Token Pool kon daar niet worden gestart: {}
 
 The VPN couldn't be saved.
 VPN opslaan is mislukt.
+
+The Vault Is Empty
+De kluis is leeg
 
 The Window Server can’t be stopped, only restarted.
 De vensterserver kan niet worden gestopt, alleen herstart.
@@ -16100,6 +16232,9 @@ Wacht nu
 Waiting: {}
 Wachten: {}
 
+Waits for Codex until {}
+Wacht tot {} op Codex
+
 Waits less than
 Wacht minder dan
 
@@ -16234,6 +16369,12 @@ De buffers waarin vensters tekenen blijven buiten het wisselgeheugen, zodat het 
 
 What you change applies when you leave Rescue.
 Wijzigingen gaan in zodra u de herstelmodus verlaat.
+
+What you put here, every agent of this project can read and use.
+Wat u hier zet, kan elke agent van dit project lezen en gebruiken.
+
+What you put here, only this project’s lead can use until this host is set up again.
+Wat u hier zet, kan alleen de hoofdagent van dit project gebruiken totdat deze host opnieuw is ingesteld.
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 Wat je typt gaat zoals het is naar de invoer van {}, en een bericht dat binnenkomt terwijl je typt kan er middenin terechtkomen. De berichtenbalk hieronder kan zo niet verstoord worden: ontgrendel de terminal alleen voor wat de balk niet kan.
@@ -17074,6 +17215,9 @@ gewijzigd {}
 charging, full in {}
 bezig met opladen, vol over {}
 
+command
+opdracht
+
 compile going on
 compilatie bezig
 
@@ -17101,12 +17245,21 @@ verwijderen
 desktop commands
 bureaubladopdrachten
 
+done
+klaar
+
 downgrade {n} packages
 one: {n} pakket downgraden
 other: {n} pakketten downgraden
 
 downloading
 downloaden
+
+drained
+afgerond
+
+draining
+rondt af
 
 driving {}
 stuurt {} aan
@@ -17163,11 +17316,17 @@ other: elke {n} minuten
 exit code {}
 afsluitcode {}
 
+exited
+afgesloten
+
 fields
 velden
 
 files
 bestanden
+
+filtered
+gefilterd
 
 following
 live gevolgd
@@ -17228,6 +17387,9 @@ uur
 
 iPhone
 iPhone
+
+idle
+inactief
 
 in a minute
 over een minuut
@@ -17675,6 +17837,12 @@ wachtzin
 password
 wachtwoord
 
+paused
+gepauzeerd
+
+pausing
+pauzeert
+
 plugged in, charge limit {}%
 op netvoeding, laadlimiet {}%
 
@@ -17692,6 +17860,9 @@ pull request #{} {}{}
 
 quitting in {} s at most
 stopt binnen {} s
+
+read-only
+alleen-lezen
 
 recommended for this touchpad
 aanbevolen voor dit touchpad
@@ -17740,6 +17911,9 @@ plaats {}
 slots of the pool in use
 plaatsen van de pool bezet
 
+slow-menu
+traag-menu
+
 some of it couldn’t be read
 een deel kon niet worden gelezen
 
@@ -17751,6 +17925,12 @@ ssh, git en andere programma’s gebruiken de SSH-sleutels in Passwords om zich 
 
 ssh://you@host or host.ts.net
 ssh://naam@host of host.ts.net
+
+starting
+start
+
+stopped
+gestopt
 
 sudo needs your password to run this{}:
 sudo heeft uw wachtwoord nodig voor deze opdracht{}:
@@ -18005,6 +18185,9 @@ minder dan een minuut
 under a second
 minder dan een seconde
 
+unknown
+onbekend
+
 unpacking
 uitpakken
 
@@ -18066,6 +18249,15 @@ controleren
 visibility down to {}
 zicht beperkt tot {}
 
+waiting for checks
+wacht op controles
+
+waiting for lead
+wacht op hoofdagent
+
+waiting for {}
+wacht op {}
+
 website
 website
 
@@ -18096,6 +18288,9 @@ zonder {}
 
 without {}, {} and {} more
 zonder {}, {} en nog {}
+
+working
+aan het werk
 
 written {}
 geschreven {}
@@ -18195,6 +18390,10 @@ other: {n} back-ups
 one: {n} back-up geselecteerd.
 other: {n} back-ups geselecteerd.
 
+{n} blocked
+one: {n} geblokkeerd
+other: {n} geblokkeerd
+
 {n} can’t sign in
 one: {n} kan zich niet aanmelden
 other: {n} kunnen zich niet aanmelden
@@ -18226,6 +18425,10 @@ other: {n} dagen
 {n} days ago
 one: {n} dag geleden
 other: {n} dagen geleden
+
+{n} decisions for you
+one: {n} beslissing voor u
+other: {n} beslissingen voor u
 
 {n} due today
 one: {n} voor vandaag
@@ -19516,6 +19719,9 @@ doorgaans {} µs per meting, langste {} µs
 
 {}% cover
 {}% bewolkt
+
+{}% ctx
+{}% context
 
 {}% left (warns under {}%)
 {}% over (waarschuwing onder {}%)

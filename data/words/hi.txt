@@ -369,6 +369,9 @@ Rex होस्ट का इन्हीं खातों के साथ �
 A Token Pool of the host’s own: agents there use its accounts, with this computer off.
 होस्ट का अपना Token Pool: वहाँ के एजेंट उसके खाते इस्तेमाल करते हैं, यह कंप्यूटर बंद हो तब भी।
 
+A Vault is a project’s. Launch a lead agent to make this host’s first project.
+तिजोरी किसी प्रोजेक्ट की होती है। इस होस्ट का पहला प्रोजेक्ट बनाने के लिए लीड एजेंट शुरू करें।
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 सर्वर या wg-quick की WireGuard फ़ाइल उसकी कुंजियों के साथ सहेजी जाती है। कनेक्ट होने पर सिर्फ़ उसी के DNS सर्वर इस्तेमाल होते हैं।
 
@@ -543,6 +546,12 @@ A rising swell
 A row of dots
 बिंदुओं की कतार
 
+A screen is a whole Olo desktop of an agent’s own on the host, with Chrome ready: what it uses a browser or a graphical app on, and what you watch it do. Setting it up fetches Olo (about 600 MB) under the account the daemon runs as, and touches nothing else.
+स्क्रीन होस्ट पर किसी एजेंट का अपना पूरा Olo डेस्कटॉप है, जिसमें Chrome तैयार है: उस पर वह ब्राउज़र या ग्राफ़िकल ऐप चलाता है, और वहाँ आप उसे काम करते देखते हैं। इसे सेट अप करने से Olo (लगभग 600 MB) उस खाते में लाया जाता है जिससे डेमन चलता है, और कुछ और नहीं छुआ जाता।
+
+A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB).
+स्क्रीन होस्ट पर किसी एजेंट का अपना Olo डेस्कटॉप है, Chrome के साथ। इसे सेट अप करने से Olo वहाँ लाया जाता है (लगभग 600 MB)।
+
 A script of {} failed (code {}).
 {} की स्क्रिप्ट विफल रही (कोड {})।
 
@@ -670,6 +679,9 @@ Accounts that may sign in through the login server, kept in {}.
 
 Accounts:
 खाते:
+
+Account’s limit: asks to switch model
+खाते की सीमा: मॉडल बदलने को कहता है
 
 Account…
 खाता…
@@ -925,6 +937,9 @@ Agent Screen “{}” is waiting for a code
 Agent Screens
 एजेंट स्क्रीन
 
+Agent Screens Aren’t Set Up on {}
+{} पर एजेंट स्क्रीन सेट अप नहीं हैं
+
 Agent Settings
 एजेंट सेटिंग्स
 
@@ -960,6 +975,9 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 यहाँ के एजेंट कंटेनर नहीं चला सकते: इस होस्ट में podman की ज़रूरत की कुछ चीज़ें नहीं हैं, और सेट अप इस होस्ट पर कोई पैकेज मैनेजर नहीं जानता जिससे उन्हें इंस्टॉल करे।
+
+Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
+एजेंट यहाँ लिखते हैं कि वे क्या कर रहे हैं, आगे क्या है और वे किसकी प्रतीक्षा में हैं, और आप भी लिख सकते हैं: नीचे एक आइटम टाइप करें।
 
 Agents put what they are doing, what is next and what they wait on here.
 एजेंट यहाँ लिखते हैं कि वे क्या कर रहे हैं, आगे क्या है और किसका इंतज़ार है।
@@ -1276,6 +1294,12 @@ An agent is at rest here
 An agent is working here
 यहाँ एक एजेंट काम कर रहा है
 
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
+जब किसी एजेंट को ग्राफ़िकल ऐप या ब्राउज़र चाहिए, तो वह एक स्क्रीन शुरू करता है (olo-screen start), और वह यहाँ दिखती है। आप भी नीचे एक शुरू कर सकते हैं।
+
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
+जब किसी एजेंट को ग्राफ़िकल ऐप या ब्राउज़र चाहिए, तो वह एक स्क्रीन शुरू करता है (olo-screen start), और आप उसे यहाँ लाइव देखते हैं और अपने हाथ में ले सकते हैं। खुद शुरू करने के लिए नीचे एक नाम दें।
+
 An app
 एक ऐप
 
@@ -1458,6 +1482,9 @@ Applying… (an administrator's password may be asked for)
 Apply…
 लागू करें…
 
+Approval: {}
+स्वीकृति: {}
+
 Approve requests without asking, for a while
 कुछ समय के लिए बिना पूछे अनुरोध मंज़ूर करें
 
@@ -1596,6 +1623,9 @@ Ask about your calendars
 Ask about your calendars here: the assistant is given the events of the ones you show, a month back and four months on. It can draft events; nothing is added until you save it.
 यहाँ अपने कैलेंडर के बारे में पूछें। सहायक दिखाए जा रहे कैलेंडर में पिछले एक महीने से अगले चार महीनों तक के कार्यक्रम देख सकता है। वह नया कार्यक्रम तैयार कर सकता है, लेकिन उसे आपके सहेजने पर ही जोड़ा जाएगा।
 
+Ask an agent for a standup, a burn-down or anything else it can keep up to date, and it pins it here (oa pin set). What you press on a pin is said to the agent that made it.
+किसी एजेंट से स्टैंडअप, बर्न-डाउन या कुछ भी ऐसा माँगें जिसे वह अद्यतन रख सके, और वह उसे यहाँ पिन कर देगा (oa pin set)। पिन पर आप जो दबाते हैं, वह उसे बनाने वाले एजेंट को बताया जाता है।
+
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 यहाँ पूर्वानुमान के बारे में पूछें। सहायक के पास घंटेवार पूरा पूर्वानुमान है।
 
@@ -1653,14 +1683,29 @@ Asking how Rex is set up there
 Asking it…
 पूछ रहे हैं…
 
+Asking the host what screens it has.
+होस्ट से पूछा जा रहा है कि उसके पास कौन-सी स्क्रीन हैं।
+
 Asking whether {} can use sudo
 जाँच रहे हैं कि {} sudo इस्तेमाल कर सकता है या नहीं
 
 Asking…
 पूछ रहे हैं…
 
+Asks a question
+एक सवाल पूछता है
+
 Asks for your password when a program needs more rights.
 जब किसी प्रोग्राम को अधिक अधिकार चाहिए हों, तो आपका पासवर्ड पूछता है।
+
+Asks to accept Full Permissions
+Full Permissions स्वीकार करने को कहता है
+
+Asks to review new hooks
+नए हुक जाँचने को कहता है
+
+Asks to trust its folder
+अपने फ़ोल्डर पर भरोसा माँगता है
 
 Asks who is logging in.
 पूछता है कि कौन लॉगिन कर रहा है।
@@ -2408,6 +2453,9 @@ Cancelled
 Cancelled the job {}.
 जॉब {} रद्द किया गया।
 
+Can’t Reach {}
+{} तक नहीं पहुँच सकते
+
 Can’t come back as it was: {} and {} more.
 पहले की तरह बहाल नहीं हो सके: {} और {} अन्य।
 
@@ -2632,6 +2680,9 @@ Choose All
 
 Choose Another Folder…
 दूसरा फ़ोल्डर चुनें…
+
+Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+Claude या ChatGPT खाते में साइन इन करने के लिए Manage Token Pool… चुनें। पूल इस्तेमाल करने के लिए सेट प्रोग्राम उसे साझा करते हैं।
 
 Choose None
 चयन हटाएँ
@@ -3048,6 +3099,9 @@ Columns
 
 Command
 कमांड
+
+Command Center: unlock terminal
+Command Center: टर्मिनल अनलॉक करें
 
 Command Palette
 कमांड पैलेट
@@ -4871,6 +4925,9 @@ Everything else's brightness
 Everything it needs looked for, in {}.
 {} में सभी ज़रूरी चीज़ें जाँची गईं।
 
+Exited ({})
+बाहर निकला ({})
+
 Expand
 फैलाएँ
 
@@ -4978,6 +5035,9 @@ Fahrenheit (°F)
 
 Failed
 विफल
+
+Failed as it started (exit {})
+शुरू होते ही विफल (निकास {})
 
 Failed just now
 अभी विफल हुआ
@@ -6014,6 +6074,9 @@ Hosts and Ports…
 Hosts:
 होस्ट:
 
+Hosts…
+होस्ट…
+
 Hotspot
 हॉटस्पॉट
 
@@ -6103,6 +6166,9 @@ Idle States
 
 Idle: the middle of {} round trips
 निष्क्रिय: {} आवागमन का मध्य मान
+
+If Passwords asks, allow it there.
+अगर Passwords पूछे, तो वहीं अनुमति दें।
 
 If it does, confirm here, and on the phone too.
 अगर हाँ, तो यहाँ और फ़ोन पर पुष्टि करें।
@@ -7492,6 +7558,9 @@ Looking at both hosts
 Looking at its disk…
 डिस्क देख रहे हैं…
 
+Looking at the Host’s Screens
+होस्ट की स्क्रीन देखी जा रही हैं
+
 Looking at what’s there
 मौजूदा सामग्री देख रहे हैं
 
@@ -8617,6 +8686,9 @@ Nix
 No
 नहीं
 
+No Accounts in the Pool
+पूल में कोई खाता नहीं
+
 No Agent Screens
 कोई एजेंट स्क्रीन नहीं
 
@@ -8653,6 +8725,9 @@ No Other Windows
 No Project
 कोई प्रोजेक्ट नहीं
 
+No Project Yet
+अभी कोई प्रोजेक्ट नहीं
+
 No Projects Yet
 अभी कोई प्रोजेक्ट नहीं
 
@@ -8674,8 +8749,17 @@ No SSH hosts yet
 No Saved Groups
 कोई सहेजा समूह नहीं
 
+No Screen Selected
+कोई स्क्रीन नहीं चुनी गई
+
+No Screens Yet
+अभी कोई स्क्रीन नहीं
+
 No Section
 कोई खंड नहीं
+
+No Ships at Sea
+समुद्र में कोई जहाज़ नहीं
 
 No To-Do Chosen
 कोई कार्य नहीं चुना गया
@@ -9196,6 +9280,9 @@ Nothing Found
 Nothing Here
 यहाँ कुछ नहीं
 
+Nothing Is Pinned
+कुछ भी पिन नहीं है
+
 Nothing Written
 कुछ नहीं लिखा
 
@@ -9270,6 +9357,9 @@ Nothing of this kind has happened in this tree yet.
 
 Nothing of yours on {} was deleted.
 {} पर आपका कुछ भी नहीं मिटाया गया।
+
+Nothing on the Board
+बोर्ड पर कुछ नहीं
 
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 इस कंप्यूटर की कोई अनुमति “{}” को नहीं दी गई। अनुमति देने के लिए वरीयताएँ ▸ Olo Rex Client देखें।
@@ -9586,6 +9676,12 @@ Olo has no typing helper for {}.
 Olo installs its skills for agents at each agent’s start, or now.
 Olo अपने एजेंट कौशल हर एजेंट की शुरुआत पर इंस्टॉल करता है, या अभी।
 
+Olo is put under the account’s home on the host and nowhere else. About 600 MB is fetched: a few minutes.
+Olo होस्ट पर खाते के होम में रखा जाता है, और कहीं नहीं। लगभग 600 MB लाया जाता है: कुछ मिनट।
+
+Olo is put under the account’s home on the host, and nowhere else.
+Olo होस्ट पर खाते के होम में रखा जाता है, और कहीं नहीं।
+
 Olo is up to date (looked {}).
 Olo अप टू डेट है ({} जाँचा गया)।
 
@@ -9648,6 +9744,9 @@ Olo का ब्रिज “{}” पर है।
 
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 Olo का ब्रिज “{}” पर नहीं है। इसे इंस्टॉल करने के लिए एजेंट ▸ Olo का ब्रिज इंस्टॉल करें चुनें।
+
+Olo’s helper for hosts is being put there, under the account the daemon runs as.
+होस्ट के लिए Olo का सहायक वहाँ रखा जा रहा है, उस खाते में जिससे डेमन चलता है।
 
 Olo’s keyring isn’t running here; it starts with your session.
 Olo की कीरिंग यहाँ नहीं चल रही। यह आपके सत्र के साथ शुरू होती है।
@@ -9928,6 +10027,9 @@ Telegram खोलें
 Open There
 वहीं खोलें
 
+Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+Claude या ChatGPT खाते में साइन इन करने के लिए Token Pool खोलें। पूल इस्तेमाल करने के लिए सेट प्रोग्राम उसे साझा करते हैं।
+
 Open Weather to set up its data provider
 डेटा प्रदाता सेट करने के लिए Weather खोलें
 
@@ -9966,6 +10068,9 @@ Terminal में खोलें
 
 Open in Tracker
 Tracker में खोलें
+
+Open in another app: press R
+दूसरे ऐप में खुला है: R दबाएँ
 
 Open it to see what it and this computer’s Rex server are.
 यह और इस कंप्यूटर का Rex सर्वर क्या हैं, यह देखने के लिए इसे खोलें।
@@ -10083,6 +10188,9 @@ Out of date on {}
 
 Out of memory:
 मेमोरी खत्म होने पर:
+
+Out of quota ({})
+कोटा खत्म ({})
 
 Out of quota till {}
 {} तक कोटा खत्म
@@ -10293,6 +10401,9 @@ Password:
 
 Passwords
 Passwords
+
+Passwords and SSH keys you put here are kept for this project.
+आप यहाँ जो पासवर्ड और SSH कुंजियाँ रखते हैं, वे इस प्रोजेक्ट के लिए रखी जाती हैं।
 
 Passwords and sign-ins: there's no login keyring here to keep them in, so they didn't come along.
 पासवर्ड और लॉगिन: यहाँ इन्हें रखने के लिए लॉगिन कीरिंग नहीं है, इसलिए आयात नहीं हुए।
@@ -10866,6 +10977,9 @@ Protocol
 Protocol Buffers
 Protocol Buffers
 
+Provider busy · retry {}s
+प्रदाता व्यस्त · {} से. में फिर कोशिश
+
 Provider:
 प्रदाता:
 
@@ -11030,6 +11144,9 @@ Reading /etc/hosts…
 
 Reading Activity…
 गतिविधि पढ़ी जा रही है…
+
+Reading Your Password Store
+आपका पासवर्ड स्टोर पढ़ा जा रहा है
 
 Reading battery…
 बैटरी की जानकारी पढ़ रहे हैं…
@@ -11676,6 +11793,9 @@ Resume This One
 
 Resume Updates
 अपडेट जारी रखें
+
+Resumed another conversation
+दूसरी बातचीत फिर से शुरू की
 
 Resumes at its next start
 अगली शुरुआत पर फिर शुरू होगी
@@ -12462,6 +12582,9 @@ Set for the whole computer by {}{}.
 Set up ({} looks).
 सेटअप पूरा (चेहरे के {} रूप)।
 
+Set up this host or open Hosts… above to connect.
+जुड़ने के लिए यह होस्ट सेट अप करें या ऊपर होस्ट… खोलें।
+
 Set up with
 सेटअप कमांड
 
@@ -12479,6 +12602,9 @@ Set up {} as a shared Rex server
 
 Setting
 सेटिंग
+
+Setting Up Agent Screens on {}…
+{} पर एजेंट स्क्रीन सेट अप हो रही हैं…
 
 Setting it: an administrator’s password is asked…
 सेट हो रहा है: प्रशासक का पासवर्ड चाहिए…
@@ -12851,6 +12977,9 @@ Signed in as {} ({}).
 
 Signed in as {}.
 {} के रूप में लॉगिन है।
+
+Signed out ({})
+साइन आउट ({})
 
 Signed out here
 यहाँ लॉगआउट है
@@ -13897,6 +14026,9 @@ The Token Pool’s service couldn’t be started there: {}
 
 The VPN couldn't be saved.
 VPN सहेज नहीं सके।
+
+The Vault Is Empty
+तिजोरी खाली है
 
 The Window Server can’t be stopped, only restarted.
 विंडो सर्वर रोका नहीं जा सकता, सिर्फ़ रीस्टार्ट किया जा सकता है।
@@ -16100,6 +16232,9 @@ Waiting now
 Waiting: {}
 प्रतीक्षा में: {}
 
+Waits for Codex until {}
+{} तक Codex की प्रतीक्षा
+
 Waits less than
 प्रति सेकंड प्रतीक्षा इससे कम
 
@@ -16234,6 +16369,12 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 
 What you change applies when you leave Rescue.
 बचाव मोड से निकलने पर बदलाव लागू होंगे।
+
+What you put here, every agent of this project can read and use.
+आप यहाँ जो रखते हैं, उसे इस प्रोजेक्ट का हर एजेंट पढ़ और इस्तेमाल कर सकता है।
+
+What you put here, only this project’s lead can use until this host is set up again.
+आप यहाँ जो रखते हैं, उसे इस होस्ट के दोबारा सेट अप होने तक केवल इस प्रोजेक्ट का लीड इस्तेमाल कर सकता है।
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 आप जो टाइप करते हैं वह जैसा है वैसा ही {} के इनपुट में जाता है, और टाइप करते समय आया संदेश उसके बीच में आ सकता है। नीचे का संदेश बार इस तरह बाधित नहीं होता: टर्मिनल केवल उसी काम के लिए अनलॉक करें जो बार नहीं कर सकता।
@@ -17074,6 +17215,9 @@ changed {}
 charging, full in {}
 चार्ज हो रहा है, {} में पूरा होगा
 
+command
+कमांड
+
 compile going on
 कंपाइल जारी है
 
@@ -17101,12 +17245,21 @@ deleting
 desktop commands
 डेस्कटॉप कमांड
 
+done
+पूरा
+
 downgrade {n} packages
 one: {n} पैकेज का पुराना संस्करण लगाएँ
 other: {n} पैकेजों के पुराने संस्करण लगाएँ
 
 downloading
 डाउनलोड हो रहा है
+
+drained
+समाप्त
+
+draining
+समाप्त हो रहा है
 
 driving {}
 {} चला रहा है
@@ -17163,11 +17316,17 @@ other: हर {n} मिनट
 exit code {}
 एग्ज़िट कोड {}
 
+exited
+बाहर निकला
+
 fields
 फ़ील्ड
 
 files
 फ़ाइलें
+
+filtered
+फ़िल्टर किया गया
 
 following
 लाइव
@@ -17228,6 +17387,9 @@ hour
 
 iPhone
 iPhone
+
+idle
+निष्क्रिय
 
 in a minute
 एक मिनट में
@@ -17675,6 +17837,12 @@ passphrase
 password
 पासवर्ड
 
+paused
+रुका हुआ
+
+pausing
+रुक रहा है
+
 plugged in, charge limit {}%
 बिजली जुड़ी है, चार्ज सीमा {}%
 
@@ -17692,6 +17860,9 @@ pull request #{} {}{}
 
 quitting in {} s at most
 अधिकतम {} सेकंड में बंद होगा
+
+read-only
+केवल पढ़ने के लिए
 
 recommended for this touchpad
 इस टचपैड के लिए सुझाया गया
@@ -17740,6 +17911,9 @@ slot {}
 slots of the pool in use
 पूल के इस्तेमाल में स्लॉट
 
+slow-menu
+धीमा मेनू
+
 some of it couldn’t be read
 इसका कुछ हिस्सा पढ़ नहीं सके
 
@@ -17751,6 +17925,12 @@ ssh, git और दूसरे प्रोग्राम Passwords की SSH
 
 ssh://you@host or host.ts.net
 ssh://you@host या host.ts.net
+
+starting
+शुरू हो रहा है
+
+stopped
+बंद
 
 sudo needs your password to run this{}:
 sudo को यह{} चलाने के लिए आपका पासवर्ड चाहिए:
@@ -18005,6 +18185,9 @@ under a minute
 under a second
 एक सेकंड से कम
 
+unknown
+अज्ञात
+
 unpacking
 अनपैक हो रहा है
 
@@ -18066,6 +18249,15 @@ validating
 visibility down to {}
 दृश्यता घटकर {}
 
+waiting for checks
+जाँचों की प्रतीक्षा में
+
+waiting for lead
+लीड की प्रतीक्षा में
+
+waiting for {}
+{} की प्रतीक्षा में
+
 website
 वेबसाइट
 
@@ -18096,6 +18288,9 @@ without {}
 
 without {}, {} and {} more
 {}, {} और {} अन्य के बिना
+
+working
+काम कर रहा है
 
 written {}
 लिखी गई {}
@@ -18195,6 +18390,10 @@ other: {n} बैकअप
 one: {n} बैकअप चुना गया।
 other: {n} बैकअप चुने गए।
 
+{n} blocked
+one: {n} अवरुद्ध
+other: {n} अवरुद्ध
+
 {n} can’t sign in
 one: {n} साइन इन नहीं कर सकता
 other: {n} साइन इन नहीं कर सकते
@@ -18226,6 +18425,10 @@ other: {n} दिन
 {n} days ago
 one: {n} दिन पहले
 other: {n} दिन पहले
+
+{n} decisions for you
+one: आपके लिए {n} निर्णय
+other: आपके लिए {n} निर्णय
 
 {n} due today
 one: {n} कार्य आज तक
@@ -19516,6 +19719,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {}% cover
 {}% बादल
+
+{}% ctx
+{}% संदर्भ
 
 {}% left (warns under {}%)
 {}% शेष ({}% से कम पर चेतावनी)

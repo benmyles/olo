@@ -367,6 +367,9 @@ Rex 호스트에 이 계정들로 자체 Token Pool을 둘 수 있습니다. 그
 A Token Pool of the host’s own: agents there use its accounts, with this computer off.
 호스트 자체의 Token Pool: 이 컴퓨터가 꺼져 있어도 그곳의 에이전트가 그 계정을 사용합니다.
 
+A Vault is a project’s. Launch a lead agent to make this host’s first project.
+금고는 프로젝트에 속합니다. 리드 에이전트를 실행해 이 호스트의 첫 프로젝트를 만드세요.
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 서버나 wg-quick에서 받은 WireGuard 파일은 키와 함께 저장합니다. 연결 중에는 그 파일에 지정된 DNS 서버만 사용합니다.
 
@@ -541,6 +544,12 @@ A rising swell
 A row of dots
 점 한 줄
 
+A screen is a whole Olo desktop of an agent’s own on the host, with Chrome ready: what it uses a browser or a graphical app on, and what you watch it do. Setting it up fetches Olo (about 600 MB) under the account the daemon runs as, and touches nothing else.
+화면은 호스트에 있는 에이전트 전용의 온전한 Olo 데스크톱으로, Chrome이 준비되어 있습니다. 에이전트는 그곳에서 브라우저나 그래픽 앱을 쓰고, 사용자는 그 모습을 볼 수 있습니다. 설정하면 데몬이 실행되는 계정 아래에 Olo(약 600MB)를 받아 오며, 다른 것은 건드리지 않습니다.
+
+A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB).
+화면은 호스트에 있는 에이전트 전용 Olo 데스크톱으로, Chrome이 들어 있습니다. 설정하면 Olo를 그곳에 받아 옵니다(약 600MB).
+
 A script of {} failed (code {}).
 {}의 스크립트가 실패했습니다(코드 {}).
 
@@ -666,6 +675,9 @@ Accounts that may sign in through the login server, kept in {}.
 
 Accounts:
 계정:
+
+Account’s limit: asks to switch model
+계정 한도: 모델 전환을 요청함
 
 Account…
 계정…
@@ -919,6 +931,9 @@ Agent Screen “{}” is waiting for a code
 Agent Screens
 에이전트 화면
 
+Agent Screens Aren’t Set Up on {}
+{}에 에이전트 화면이 설정되지 않음
+
 Agent Settings
 에이전트 설정
 
@@ -954,6 +969,9 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 여기 에이전트는 컨테이너를 실행할 수 없습니다. 이 호스트에는 podman에 필요한 것 중 일부가 없고, 설정은 이 호스트에서 그것을 설치할 패키지 관리자를 알지 못합니다.
+
+Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
+에이전트는 하고 있는 일, 다음 할 일, 기다리는 것을 여기에 적습니다. 직접 적을 수도 있습니다: 아래에 항목을 입력하세요.
 
 Agents put what they are doing, what is next and what they wait on here.
 에이전트는 하고 있는 일, 다음 할 일, 기다리는 일을 여기에 적습니다.
@@ -1270,6 +1288,12 @@ An agent is at rest here
 An agent is working here
 에이전트가 여기서 작업 중
 
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
+에이전트는 그래픽 앱이나 브라우저가 필요할 때 화면을 시작하며(olo-screen start), 그 화면이 여기에 표시됩니다. 아래에서 직접 시작할 수도 있습니다.
+
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
+에이전트는 그래픽 앱이나 브라우저가 필요할 때 화면을 시작하며(olo-screen start), 여기서 실시간으로 지켜보고 조작을 넘겨받을 수 있습니다. 직접 시작하려면 아래에 이름을 입력하세요.
+
 An app
 앱
 
@@ -1450,6 +1474,9 @@ Applying… (an administrator's password may be asked for)
 Apply…
 적용…
 
+Approval: {}
+승인: {}
+
 Approve requests without asking, for a while
 일정 시간 요청을 묻지 않고 승인
 
@@ -1588,6 +1615,9 @@ Ask about your calendars
 Ask about your calendars here: the assistant is given the events of the ones you show, a month back and four months on. It can draft events; nothing is added until you save it.
 캘린더에 대해 질문하세요. 도우미는 표시 중인 캘린더에서 지난 한 달부터 앞으로 넉 달까지의 일정을 봅니다. 일정 초안을 만들 수 있으며 저장해야 추가됩니다.
 
+Ask an agent for a standup, a burn-down or anything else it can keep up to date, and it pins it here (oa pin set). What you press on a pin is said to the agent that made it.
+에이전트에게 스탠드업, 번다운 등 최신으로 유지할 수 있는 것을 요청하면 여기에 고정합니다(oa pin set). 핀에서 누른 것은 그 핀을 만든 에이전트에게 전달됩니다.
+
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 예보에 대해 질문하세요. 도우미가 시간대별 예보 전체를 참고합니다.
 
@@ -1645,14 +1675,29 @@ Asking how Rex is set up there
 Asking it…
 요청 중…
 
+Asking the host what screens it has.
+호스트에 어떤 화면이 있는지 묻는 중입니다.
+
 Asking whether {} can use sudo
 {}이(가) sudo를 쓸 수 있는지 확인 중
 
 Asking…
 요청 중…
 
+Asks a question
+질문하는 중
+
 Asks for your password when a program needs more rights.
 프로그램에 추가 권한이 필요할 때 암호를 묻습니다.
+
+Asks to accept Full Permissions
+Full Permissions 수락을 요청함
+
+Asks to review new hooks
+새 훅 검토를 요청함
+
+Asks to trust its folder
+폴더 신뢰를 요청함
 
 Asks who is logging in.
 로그인할 사용자를 묻습니다.
@@ -2395,6 +2440,9 @@ Cancelled
 Cancelled the job {}.
 작업 {}을(를) 취소했습니다.
 
+Can’t Reach {}
+{}에 연결할 수 없음
+
 Can’t come back as it was: {} and {} more.
 이전 상태로 복원할 수 없습니다: {} 외 {}개.
 
@@ -2619,6 +2667,9 @@ Choose All
 
 Choose Another Folder…
 다른 폴더 선택…
+
+Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+Manage Token Pool…을 선택해 Claude 또는 ChatGPT 계정에 로그인하세요. 풀을 쓰도록 설정한 프로그램들이 함께 사용합니다.
 
 Choose None
 선택 해제
@@ -3030,6 +3081,9 @@ Columns
 
 Command
 명령
+
+Command Center: unlock terminal
+Command Center: 터미널 잠금 해제
 
 Command Palette
 명령 팔레트
@@ -4840,6 +4894,9 @@ Everything else's brightness
 Everything it needs looked for, in {}.
 {}에서 필요한 항목을 모두 확인했습니다.
 
+Exited ({})
+종료됨({})
+
 Expand
 펼치기
 
@@ -4947,6 +5004,9 @@ Fahrenheit (°F)
 
 Failed
 실패
+
+Failed as it started (exit {})
+시작하다 실패함(종료 {})
 
 Failed just now
 방금 실패함
@@ -5980,6 +6040,9 @@ Hosts and Ports…
 Hosts:
 호스트:
 
+Hosts…
+호스트…
+
 Hotspot
 핫스팟
 
@@ -6069,6 +6132,9 @@ Idle States
 
 Idle: the middle of {} round trips
 유휴 지연: 왕복 {}회 중앙값
+
+If Passwords asks, allow it there.
+Passwords에서 물으면 그곳에서 허용하세요.
 
 If it does, confirm here, and on the phone too.
 번호가 같으면 여기와 휴대전화 양쪽에서 확인하세요.
@@ -7453,6 +7519,9 @@ Looking at both hosts
 Looking at its disk…
 디스크 확인 중…
 
+Looking at the Host’s Screens
+호스트의 화면 확인 중
+
 Looking at what’s there
 내용 확인 중
 
@@ -8578,6 +8647,9 @@ Nix
 No
 아니요
 
+No Accounts in the Pool
+풀에 계정 없음
+
 No Agent Screens
 에이전트 화면 없음
 
@@ -8614,6 +8686,9 @@ No Other Windows
 No Project
 프로젝트 없음
 
+No Project Yet
+아직 프로젝트 없음
+
 No Projects Yet
 아직 프로젝트 없음
 
@@ -8635,8 +8710,17 @@ SSH 호스트가 아직 없습니다
 No Saved Groups
 저장한 그룹 없음
 
+No Screen Selected
+선택된 화면 없음
+
+No Screens Yet
+아직 화면 없음
+
 No Section
 섹션 없음
+
+No Ships at Sea
+바다에 배가 없음
 
 No To-Do Chosen
 선택한 할 일 없음
@@ -9157,6 +9241,9 @@ Nothing Found
 Nothing Here
 여기에는 아무것도 없음
 
+Nothing Is Pinned
+고정된 항목 없음
+
 Nothing Written
 출력 없음
 
@@ -9231,6 +9318,9 @@ Nothing of this kind has happened in this tree yet.
 
 Nothing of yours on {} was deleted.
 {}에 있는 내 항목은 아무것도 삭제되지 않았습니다.
+
+Nothing on the Board
+보드가 비어 있음
 
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 ‘{}’에 허용된 이 컴퓨터의 권한이 없습니다. 권한을 부여하려면 환경설정 ▸ Olo Rex Client에서 설정하세요.
@@ -9547,6 +9637,12 @@ Olo has no typing helper for {}.
 Olo installs its skills for agents at each agent’s start, or now.
 Olo가 에이전트를 시작할 때마다 에이전트용 스킬을 설치합니다. 지금 설치할 수도 있습니다.
 
+Olo is put under the account’s home on the host and nowhere else. About 600 MB is fetched: a few minutes.
+Olo는 호스트에서 그 계정의 홈에만 놓입니다. 약 600MB를 받아 옵니다: 몇 분 걸립니다.
+
+Olo is put under the account’s home on the host, and nowhere else.
+Olo는 호스트에서 그 계정의 홈에만 놓입니다.
+
 Olo is up to date (looked {}).
 Olo가 최신 상태입니다({} 확인).
 
@@ -9609,6 +9705,9 @@ Olo’s bridge is on “{}”.
 
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 ‘{}’에 Olo 브리지가 설치되어 있지 않습니다. 설치하려면 에이전트 ▸ Olo 브리지 설치를 선택하세요.
+
+Olo’s helper for hosts is being put there, under the account the daemon runs as.
+호스트용 Olo 도우미를 데몬이 실행되는 계정 아래에 두는 중입니다.
 
 Olo’s keyring isn’t running here; it starts with your session.
 여기서는 Olo 키 모음이 실행 중이지 않습니다. 세션과 함께 시작됩니다.
@@ -9889,6 +9988,9 @@ Telegram 열기
 Open There
 그곳에서 열기
 
+Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+Token Pool을 열어 Claude 또는 ChatGPT 계정에 로그인하세요. 풀을 쓰도록 설정한 프로그램들이 함께 사용합니다.
+
 Open Weather to set up its data provider
 Weather에서 데이터 제공자 설정
 
@@ -9927,6 +10029,9 @@ Terminal에서 열기
 
 Open in Tracker
 Tracker에서 열기
+
+Open in another app: press R
+다른 앱에서 열려 있음: R을 누르세요
 
 Open it to see what it and this computer’s Rex server are.
 열면 앱과 이 컴퓨터의 Rex 서버 정보를 확인할 수 있습니다.
@@ -10044,6 +10149,9 @@ Out of date on {}
 
 Out of memory:
 메모리 부족 시:
+
+Out of quota ({})
+할당량 소진({})
 
 Out of quota till {}
 {}까지 할당량 소진
@@ -10254,6 +10362,9 @@ Password:
 
 Passwords
 Passwords
+
+Passwords and SSH keys you put here are kept for this project.
+여기에 넣은 암호와 SSH 키는 이 프로젝트용으로 보관됩니다.
 
 Passwords and sign-ins: there's no login keyring here to keep them in, so they didn't come along.
 암호 및 로그인 정보: 여기에 로그인 키 모음이 없어 가져오지 못했습니다.
@@ -10825,6 +10936,9 @@ Protocol
 Protocol Buffers
 Protocol Buffers
 
+Provider busy · retry {}s
+공급자 혼잡 · {}초 후 재시도
+
 Provider:
 제공자:
 
@@ -10989,6 +11103,9 @@ Reading /etc/hosts…
 
 Reading Activity…
 활동을 읽는 중…
+
+Reading Your Password Store
+암호 저장소를 읽는 중
 
 Reading battery…
 배터리 정보 읽는 중…
@@ -11634,6 +11751,9 @@ Resume This One
 
 Resume Updates
 업데이트 재개
+
+Resumed another conversation
+다른 대화를 이어 감
 
 Resumes at its next start
 다음 시작 시 이어감
@@ -12415,6 +12535,9 @@ Set for the whole computer by {}{}.
 Set up ({} looks).
 설정됨 (모습 {}개).
 
+Set up this host or open Hosts… above to connect.
+연결하려면 이 호스트를 설정하거나 위의 호스트…를 여세요.
+
 Set up with
 설정 명령
 
@@ -12432,6 +12555,9 @@ Set up {} as a shared Rex server
 
 Setting
 설정
+
+Setting Up Agent Screens on {}…
+{}에 에이전트 화면을 설정하는 중…
 
 Setting it: an administrator’s password is asked…
 설정 중: 관리자 암호를 묻습니다…
@@ -12804,6 +12930,9 @@ Signed in as {} ({}).
 
 Signed in as {}.
 {} 계정으로 로그인했습니다.
+
+Signed out ({})
+로그아웃됨({})
 
 Signed out here
 여기서 로그아웃됨
@@ -13848,6 +13977,9 @@ The Token Pool’s service couldn’t be started there: {}
 
 The VPN couldn't be saved.
 VPN을 저장할 수 없습니다.
+
+The Vault Is Empty
+금고가 비어 있음
 
 The Window Server can’t be stopped, only restarted.
 창 서버는 중지할 수 없고 재시작만 할 수 있습니다.
@@ -16036,6 +16168,9 @@ Waiting now
 Waiting: {}
 대기 중: {}
 
+Waits for Codex until {}
+{}까지 Codex 대기
+
 Waits less than
 초당 대기 횟수 미만
 
@@ -16170,6 +16305,12 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 
 What you change applies when you leave Rescue.
 변경 사항은 복구 모드에서 나갈 때 적용됩니다.
+
+What you put here, every agent of this project can read and use.
+여기에 넣은 것은 이 프로젝트의 모든 에이전트가 읽고 쓸 수 있습니다.
+
+What you put here, only this project’s lead can use until this host is set up again.
+여기에 넣은 것은 이 호스트를 다시 설정할 때까지 이 프로젝트의 리드만 쓸 수 있습니다.
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 입력한 내용은 그대로 {}의 입력란에 들어가며, 입력 중에 도착한 메시지가 그 중간에 끼어들 수 있습니다. 아래 메시지 바는 그렇게 방해받지 않습니다. 바로 할 수 없는 일에만 터미널 잠금을 해제하세요.
@@ -17005,6 +17146,9 @@ changed {}
 charging, full in {}
 충전 중, {} 후 완충
 
+command
+명령
+
 compile going on
 개 컴파일 진행 중
 
@@ -17032,11 +17176,20 @@ deleting
 desktop commands
 데스크톱 명령
 
+done
+완료
+
 downgrade {n} packages
 other: 패키지 {n}개 다운그레이드
 
 downloading
 다운로드 중
+
+drained
+마무리됨
+
+draining
+마무리 중
 
 driving {}
 {} 구동
@@ -17092,11 +17245,17 @@ other: {n}분마다
 exit code {}
 종료 코드 {}
 
+exited
+종료됨
+
 fields
 필드
 
 files
 파일
+
+filtered
+필터링됨
 
 following
 실시간
@@ -17157,6 +17316,9 @@ hour
 
 iPhone
 iPhone
+
+idle
+대기 중
 
 in a minute
 1분 후
@@ -17596,6 +17758,12 @@ passphrase
 password
 암호
 
+paused
+일시 정지됨
+
+pausing
+일시 정지하는 중
+
 plugged in, charge limit {}%
 전원 연결됨, 충전 한도 {}%
 
@@ -17613,6 +17781,9 @@ pull request #{} {}{}
 
 quitting in {} s at most
 최대 {}초 내 종료
+
+read-only
+읽기 전용
 
 recommended for this touchpad
 이 터치패드 권장값
@@ -17659,6 +17830,9 @@ slot {}
 slots of the pool in use
 사용 중인 풀 슬롯
 
+slow-menu
+지연 메뉴
+
 some of it couldn’t be read
 일부 내용을 읽을 수 없음
 
@@ -17670,6 +17844,12 @@ ssh, git 등에서 Passwords의 SSH 키로 로그인합니다. 프로그램마�
 
 ssh://you@host or host.ts.net
 ssh://you@host 또는 host.ts.net
+
+starting
+시작 중
+
+stopped
+중지됨
 
 sudo needs your password to run this{}:
 sudo에서 다음 작업{}을 실행하려면 암호가 필요합니다:
@@ -17920,6 +18100,9 @@ under a minute
 under a second
 1초 미만
 
+unknown
+알 수 없음
+
 unpacking
 압축 해제 중
 
@@ -17980,6 +18163,15 @@ validating
 visibility down to {}
 가시거리 최저 {}
 
+waiting for checks
+검사 대기 중
+
+waiting for lead
+리드 대기 중
+
+waiting for {}
+{} 대기 중
+
 website
 웹사이트
 
@@ -18009,6 +18201,9 @@ without {}
 
 without {}, {} and {} more
 {}, {} 외 {}개 없음
+
+working
+작업 중
 
 written {}
 {} 작성
@@ -18091,6 +18286,9 @@ other: 백업 {n}개
 {n} backups chosen.
 other: 백업 {n}개 선택됨.
 
+{n} blocked
+other: 막힘 {n}개
+
 {n} can’t sign in
 other: 로그인할 수 없음 {n}개
 
@@ -18114,6 +18312,9 @@ other: {n}일
 
 {n} days ago
 other: {n}일 전
+
+{n} decisions for you
+other: 결정할 일 {n}개
 
 {n} due today
 other: 오늘 마감 {n}건
@@ -19335,6 +19536,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {}% cover
 구름량 {}%
+
+{}% ctx
+컨텍스트 {}%
 
 {}% left (warns under {}%)
 {}% 남음 ({}% 미만에서 경고)

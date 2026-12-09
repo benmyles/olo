@@ -245,6 +245,18 @@ pub fn button_width(label: &str, small: bool) -> f32 {
     (((tw + 2.0 * pad).max(min)) / 2.0).ceil() * 2.0
 }
 
+/// A check box's width for `label`, its mark and its words on one line, in
+/// the language its check box shows it in (`CheckBox::new` looks a literal
+/// up: so does this): for a row of them that gives way where it doesn't
+/// fit, measured as the box is drawn.
+pub fn check_box_width(label: &str) -> f32 {
+    check_box_width_of(crate::words::of_text(label))
+}
+
+fn check_box_width_of(label: SharedString) -> f32 {
+    m::MARK_SIZE + m::MARK_GAP + f32::from(style::text_width(label, style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil()
+}
+
 impl IntoElement for Button {
     fn into_element(self) -> Element {
         let font_size = if self.small { style::DETAIL_SIZE } else { style::PLAIN_SIZE };
@@ -1311,12 +1323,7 @@ impl IntoElement for CheckBox {
         // was lost among them (Preferences ▸ Notifications' apps).
         debug_assert!(!self.id.is_empty(), "a CheckBox without a label needs an id of its own (CheckBox::id)");
         let mark_only = self.mark_only;
-        let w = if mark_only {
-            m::MARK_SIZE
-        } else {
-            let tw = f32::from(style::text_width(self.label.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
-            m::MARK_SIZE + m::MARK_GAP + tw
-        };
+        let w = if mark_only { m::MARK_SIZE } else { check_box_width_of(self.label.clone()) };
         if self.wrap && !mark_only {
             return self.wrapped();
         }

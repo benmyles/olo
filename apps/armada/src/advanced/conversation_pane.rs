@@ -275,8 +275,8 @@ impl AdvancedWindow {
             return pane
                 .child(crate::armada_empty_well(
                     "software-update",
-                    &olo_kit::tr!("Update Olo on {}", self.host_label),
-                    &olo_kit::tr!("{}’s conversation is chosen here once the host has this version of Olo Agent Armada.", handle),
+                    olo_kit::tr!("Update Olo on {}", self.host_label),
+                    olo_kit::tr!("{}’s conversation is chosen here once the host has this version of Olo Agent Armada.", handle),
                     false,
                 ))
                 .into_element();
@@ -310,7 +310,7 @@ impl AdvancedWindow {
                 }
                 None => crate::armada_blank_well(),
             },
-            Some(list) if list.is_empty() => crate::armada_empty_well("logs", olo_kit::tr!("No Conversation Yet"), &olo_kit::tr!("{} begins a new conversation at its next start.", handle), false),
+            Some(list) if list.is_empty() => crate::armada_empty_well("logs", olo_kit::tr!("No Conversation Yet"), olo_kit::tr!("{} begins a new conversation at its next start.", handle), false),
             Some(_) => {
                 let col_w = width - 4.0 - olo_kit::widgets::SCROLL_BAR;
                 let now = now_secs();

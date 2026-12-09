@@ -3398,9 +3398,13 @@ it.
   drawing); agents read it as a button not enabled, its value how far,
   "42%" or "Working". The `working` example shows each; Agent Screens'
   Export Video… and Kache's Clean Up Now use it),
-  `CheckBox` (`mixed`, `on_toggle`; `mark_only`: only its mark, beside
-  a title that names it already, its label still its name for agents:
-  an item checked to be acted on with others, `chosen`; `tip`: what it
+  `CheckBox` (`mixed`, `on_toggle`; `check_box_width(label)`: its
+  width, mark and words on one line, in the language it shows them in,
+  as `button_width` is a button's, for a row of boxes that gives way
+  where it doesn't fit: Agent Armada's agent head; `mark_only`: only
+  its mark, beside a title that names it already, its label still its
+  name for agents: an item checked to be acted on with others,
+  `chosen`; `tip`: what it
   says when the pointer rests on it, enabled or not, for a greyed mark
   why it is: what isn't enabled hears nothing of the pointer, so its
   tip is its place's; its check a point clear of its well's lines at

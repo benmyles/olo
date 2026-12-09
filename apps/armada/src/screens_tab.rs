@@ -847,7 +847,7 @@ impl ArmadaApp {
                 more.push(Button::new("Stop").on_click(cx.msg(Msg::Screens(ScreensMsg::StopSetUp))).into_element());
                 let well = armada_empty_well_with(
                     "agent-screens",
-                    &format!("Setting Up Agent Screens on {host}…"),
+                    olo_kit::tr!("Setting Up Agent Screens on {}…", host),
                     if squat {
                         "Olo is put under the account’s home on the host, and nowhere else."
                     } else {
@@ -867,7 +867,7 @@ impl ArmadaApp {
                 more.push(Button::new("Set Up Agent Screens").default(true).on_click(cx.msg(Msg::Screens(ScreensMsg::SetUp))).into_element());
                 let well = armada_empty_well_with(
                     "agent-screens",
-                    &format!("Agent Screens Aren’t Set Up on {host}"),
+                    olo_kit::tr!("Agent Screens Aren’t Set Up on {}", host),
                     // (In fewer words where the page is a third of the screen high.)
                     if squat {
                         "A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB)."

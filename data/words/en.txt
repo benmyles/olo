@@ -120,6 +120,7 @@ A Disk or Folder
 A GPU's encoder takes a 4K screen in about 15 ms a frame, the processor about 110: recordings of a lot of motion keep every frame on the GPU, about nine a second on the processor.
 A Rex host can have a Token Pool of its own, with these accounts: Claude Code and Codex there go on when this computer is off.
 A Token Pool of the host’s own: agents there use its accounts, with this computer off.
+A Vault is a project’s. Launch a lead agent to make this host’s first project.
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 A backup reads one file at a time, and leaves what it read out of memory: it never takes much of either.
 A battery kept full wears faster: for a computer that's mostly plugged in.
@@ -178,6 +179,8 @@ A repository’s key needs to be trusted
 A resting palm can't click (its pressure doesn't count)
 A rising swell
 A row of dots
+A screen is a whole Olo desktop of an agent’s own on the host, with Chrome ready: what it uses a browser or a graphical app on, and what you watch it do. Setting it up fetches Olo (about 600 MB) under the account the daemon runs as, and touches nothing else.
+A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB).
 A script of {} failed (code {}).
 A setting comes before any [repository].
 A shell, in its folder
@@ -220,6 +223,7 @@ Account:
 Accounts
 Accounts that may sign in through the login server, kept in {}.
 Accounts:
+Account’s limit: asks to switch model
 Account…
 Action
 Activity
@@ -304,6 +308,7 @@ Agent Screen
 Agent Screen Logs
 Agent Screen “{}” is waiting for a code
 Agent Screens
+Agent Screens Aren’t Set Up on {}
 Agent Settings
 Agent Settings on “{}”
 Agent Settings…
@@ -316,6 +321,7 @@ Agents Sidebar
 Agents and settings in your account there.
 Agents here can’t run containers: the account’s podman service isn’t on. Set Up Again… offers to turn it on, and redoes nothing that is already done.
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
+Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
 Agents put what they are doing, what is next and what they wait on here.
 Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
 Agree
@@ -421,6 +427,8 @@ An account is moved from a host reached over SSH, with another such host connect
 An administrator’s password is needed.
 An agent is at rest here
 An agent is working here
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
 An app
 An application is keeping the display awake.
 An earlier Set Up gave olo-agent-armada passwordless sudo here, as its record on the host says: while it has it, every agent on this host can be root, with no sandbox.
@@ -481,6 +489,7 @@ Applying asks for an administrator's password once while this window is open.
 Applying…
 Applying… (an administrator's password may be asked for)
 Apply…
+Approval: {}
 Approve requests without asking, for a while
 Approving without asking: {} left (until {})
 Apps Allowed…
@@ -527,6 +536,7 @@ Ask Me First
 Ask about the weather…
 Ask about your calendars
 Ask about your calendars here: the assistant is given the events of the ones you show, a month back and four months on. It can draft events; nothing is added until you save it.
+Ask an agent for a standup, a burn-down or anything else it can keep up to date, and it pins it here (oa pin set). What you press on a pin is said to the agent that made it.
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 Ask for Full Access at Start
 Ask for sudo Passwords in a Window
@@ -546,9 +556,14 @@ Asking Passwords…
 Asking Telegram…
 Asking how Rex is set up there
 Asking it…
+Asking the host what screens it has.
 Asking whether {} can use sudo
 Asking…
+Asks a question
 Asks for your password when a program needs more rights.
+Asks to accept Full Permissions
+Asks to review new hooks
+Asks to trust its folder
 Asks who is logging in.
 Ask…
 Assistant
@@ -796,6 +811,7 @@ Cancel echo from the speakers
 Cancel the job {}?
 Cancelled
 Cancelled the job {}.
+Can’t Reach {}
 Can’t come back as it was: {} and {} more.
 Can’t come back as it was: {}.
 Can’t move {} to {}
@@ -871,6 +887,7 @@ Checking…
 Choose
 Choose All
 Choose Another Folder…
+Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Choose None
 Choose None of These {n}
 Choose These {n}
@@ -1008,6 +1025,7 @@ Colours:
 Column View
 Columns
 Command
+Command Center: unlock terminal
 Command Palette
 Command Suggestions
 Command key:
@@ -1611,6 +1629,7 @@ Everything
 Everything Else
 Everything else's brightness
 Everything it needs looked for, in {}.
+Exited ({})
 Expand
 Expand All
 Expand All Pins
@@ -1647,6 +1666,7 @@ Fade Colors
 Fade out once looked at, over
 Fahrenheit (°F)
 Failed
+Failed as it started (exit {})
 Failed just now
 Failed {n} days ago
 Failed {n} hours ago
@@ -1991,6 +2011,7 @@ Hosts
 Hosts and Ports
 Hosts and Ports…
 Hosts:
+Hosts…
 Hotspot
 Hours:
 How cloudy will it be today?
@@ -2021,6 +2042,7 @@ Identity:
 Idle
 Idle States
 Idle: the middle of {} round trips
+If Passwords asks, allow it there.
 If it does, confirm here, and on the phone too.
 If nothing shows on the touchpad, your shirt doesn't reach it: press Space to skip this.
 Ignore
@@ -2482,6 +2504,7 @@ Looking after a server needs root. Unlock Olo Passwords, or add a key to it that
 Looking at Bluetooth…
 Looking at both hosts
 Looking at its disk…
+Looking at the Host’s Screens
 Looking at what’s there
 Looking at what’s there…
 Looking at which processes use it…
@@ -2857,6 +2880,7 @@ Nice
 Night Mode
 Nix
 No
+No Accounts in the Pool
 No Agent Screens
 No Agent Selected
 No Conversation Yet
@@ -2869,6 +2893,7 @@ No Jobs Yet
 No Keypad
 No Other Windows
 No Project
+No Project Yet
 No Projects Yet
 No Pull Request
 No Receivers Paired
@@ -2876,7 +2901,10 @@ No Reminders
 No Rex sessions.
 No SSH hosts yet
 No Saved Groups
+No Screen Selected
+No Screens Yet
 No Section
+No Ships at Sea
 No To-Do Chosen
 No VPNs. Import a WireGuard configuration, or add one with its maker's app.
 No account is listed: nobody can sign in through the login server.
@@ -3050,6 +3078,7 @@ Nothing
 Nothing Archived
 Nothing Found
 Nothing Here
+Nothing Is Pinned
 Nothing Written
 Nothing Yet
 Nothing backed up yet.
@@ -3075,6 +3104,7 @@ Nothing new
 Nothing new to learn
 Nothing of this kind has happened in this tree yet.
 Nothing of yours on {} was deleted.
+Nothing on the Board
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 Nothing on {} is changed yet.
 Nothing on {} is known until it connects.
@@ -3180,6 +3210,8 @@ Olo has no Token Pool for {}.
 Olo has no releases yet.
 Olo has no typing helper for {}.
 Olo installs its skills for agents at each agent’s start, or now.
+Olo is put under the account’s home on the host and nowhere else. About 600 MB is fetched: a few minutes.
+Olo is put under the account’s home on the host, and nowhere else.
 Olo is up to date (looked {}).
 Olo is up to date.
 Olo keeps its skills up to date at each agent’s start. To keep one as your own, delete the “Kept up to date by Olo” line in its SKILL.md.
@@ -3201,6 +3233,7 @@ Olo's releases couldn't be listed: {}
 Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
 Olo’s bridge is on “{}”.
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
+Olo’s helper for hosts is being put there, under the account the daemon runs as.
 Olo’s keyring isn’t running here; it starts with your session.
 Olo’s language:
 Olo’s module checks the kernel as it loads, and it stayed out of this one. Olo Doctor says why.
@@ -3294,6 +3327,7 @@ Open Screenshot
 Open Sign-In Page
 Open Telegram
 Open There
+Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Open Weather to set up its data provider
 Open Website
 Open With
@@ -3307,6 +3341,7 @@ Open in New Window
 Open in Olo Rex Client
 Open in Terminal
 Open in Tracker
+Open in another app: press R
 Open it to see what it and this computer’s Rex server are.
 Open kache's Log
 Open links on this computer
@@ -3346,6 +3381,7 @@ Other…
 Out of date
 Out of date on {}
 Out of memory:
+Out of quota ({})
 Out of quota till {}
 Out of reach
 Out of the list and the tab’s count, for you alone: under Archived.
@@ -3416,6 +3452,7 @@ Password Generator
 Password lock
 Password:
 Passwords
+Passwords and SSH keys you put here are kept for this project.
 Passwords and sign-ins: there's no login keyring here to keep them in, so they didn't come along.
 Passwords answered something else
 Passwords answered something else.
@@ -3606,6 +3643,7 @@ Projects
 Protect it with a password
 Protocol
 Protocol Buffers
+Provider busy · retry {}s
 Provider:
 Providers
 Purple
@@ -3661,6 +3699,7 @@ Read {} h ago
 Read {} min ago
 Reading /etc/hosts…
 Reading Activity…
+Reading Your Password Store
 Reading battery…
 Reading hardware…
 Reading power modes…
@@ -3876,6 +3915,7 @@ Resume Backups
 Resume Recording
 Resume This One
 Resume Updates
+Resumed another conversation
 Resumes at its next start
 Resuming the backup
 Return
@@ -4136,12 +4176,14 @@ Set by {}, and given under a line saying whose words they are.
 Set date and time automatically
 Set for the whole computer by {}{}.
 Set up ({} looks).
+Set up this host or open Hosts… above to connect.
 Set up with
 Set up with:
 Set up your own Rex server on {}
 Set up {} as a Rex login server
 Set up {} as a shared Rex server
 Setting
+Setting Up Agent Screens on {}…
 Setting it: an administrator’s password is asked…
 Setting up backups to {}…
 Setting up needs root. Nothing on {} is changed yet.
@@ -4266,6 +4308,7 @@ Signal
 Signed in
 Signed in as {} ({}).
 Signed in as {}.
+Signed out ({})
 Signed out here
 Signing in as {} with a key from Olo Passwords
 Signing in as {}…
@@ -4614,6 +4657,7 @@ The Token Pool’s accounts are still on {}: both hosts must be in Olo Rex Clien
 The Token Pool’s accounts couldn’t be moved
 The Token Pool’s service couldn’t be started there: {}
 The VPN couldn't be saved.
+The Vault Is Empty
 The Window Server can’t be stopped, only restarted.
 The account answering now
 The account couldn’t be saved ({}).
@@ -5343,6 +5387,7 @@ Waiting for {}…
 Waiting for “{}” to allow it (its switches for this computer, in its Bluetooth settings).
 Waiting now
 Waiting: {}
+Waits for Codex until {}
 Waits less than
 Wake the display when you come back
 Wallpaper
@@ -5388,6 +5433,8 @@ What should I wear tomorrow?
 What was done stays done. Setting it up again carries on from there.
 What windows draw into stays out of swap, so the desktop never waits for it (Olo’s live patch of Intel’s driver).
 What you change applies when you leave Rescue.
+What you put here, every agent of this project can read and use.
+What you put here, only this project’s lead can use until this host is set up again.
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 What's checked off shows here, the newest first.
@@ -5666,6 +5713,7 @@ ceiling {}%
 changed by {} {}
 changed {}
 charging, full in {}
+command
 compile going on
 compiles going on
 couldn't save the boost: {}
@@ -5675,8 +5723,11 @@ couldn’t start: {}
 day
 deleting
 desktop commands
+done
 downgrade {n} packages
 downloading
+drained
+draining
 driving {}
 due {}
 e.g. Website
@@ -5695,8 +5746,10 @@ every day
 every hour
 every {n} minutes
 exit code {}
+exited
 fields
 files
+filtered
 following
 for lock {}, held by {}
 for slot {}: {} of {} places in use, {} waiting
@@ -5717,6 +5770,7 @@ hidden when tiled
 high
 hour
 iPhone
+idle
 in a minute
 in the next week
 in the next {} days
@@ -5863,12 +5917,15 @@ overdue, {}
 part of the screen
 passphrase
 password
+paused
+pausing
 plugged in, charge limit {}%
 plugged in, held at the {}% limit
 plugged in, not charging
 process {}
 pull request #{} {}{}
 quitting in {} s at most
+read-only
 recommended for this touchpad
 reinstall {n} packages
 remove {n} packages
@@ -5884,10 +5941,13 @@ signed in, {} calendars
 since {}
 slot {}
 slots of the pool in use
+slow-menu
 some of it couldn’t be read
 something else is called “{}” there now
 ssh, git and other programs sign in with the SSH keys in Passwords, each one allowed the first time it asks.
 ssh://you@host or host.ts.net
+starting
+stopped
 sudo needs your password to run this{}:
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 tags
@@ -5971,6 +6031,7 @@ typing in {}’s message bar
 typing in {}’s terminal
 under a minute
 under a second
+unknown
 unpacking
 up to
 up to date
@@ -5991,6 +6052,9 @@ use . for decimals
 used the next time you connect
 validating
 visibility down to {}
+waiting for checks
+waiting for lead
+waiting for {}
 website
 what came isn’t what was sent (its SHA-256 differs)
 what holds it back
@@ -6001,6 +6065,7 @@ with the {n} files changed in it and not committed
 with {}
 without {}
 without {}, {} and {} more
+working
 written {}
 yes
 yes ({})
@@ -6028,6 +6093,7 @@ your own picture
 {n} archived items aren’t
 {n} backups
 {n} backups chosen.
+{n} blocked
 {n} can’t sign in
 {n} changes
 {n} cloned
@@ -6036,6 +6102,7 @@ your own picture
 {n} couldn’t be done
 {n} days
 {n} days ago
+{n} decisions for you
 {n} due today
 {n} events
 {n} files
@@ -6443,6 +6510,7 @@ your own picture
 {}%  ·  {}  ·  {}
 {}% chance this hour
 {}% cover
+{}% ctx
 {}% left (warns under {}%)
 {}% of RAM
 {}% of a core

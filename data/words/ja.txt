@@ -367,6 +367,9 @@ Rexホストにもこれらのアカウントを持つ専用のToken Poolを置�
 A Token Pool of the host’s own: agents there use its accounts, with this computer off.
 ホスト専用のToken Pool：このコンピューターの電源が切れていても、そこのエージェントはそのアカウントを使えます。
 
+A Vault is a project’s. Launch a lead agent to make this host’s first project.
+保管庫はプロジェクトのものです。リードエージェントを起動して、このホストの最初のプロジェクトを作ってください。
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 サーバーまたはwg-quickのWireGuard設定ファイルを鍵と一緒に保存します。接続中はその設定のDNSサーバーだけを使います。
 
@@ -541,6 +544,12 @@ A rising swell
 A row of dots
 一列の点
 
+A screen is a whole Olo desktop of an agent’s own on the host, with Chrome ready: what it uses a browser or a graphical app on, and what you watch it do. Setting it up fetches Olo (about 600 MB) under the account the daemon runs as, and touches nothing else.
+画面とは、ホスト上にあるエージェント専用の完全な Olo デスクトップで、Chrome も用意されています。エージェントはそこでブラウザーやグラフィカルなアプリを使い、あなたはその様子を見られます。設定すると、デーモンが動くアカウントの下に Olo（約 600 MB）を取得し、ほかには何も触れません。
+
+A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB).
+画面とは、ホスト上にあるエージェント専用の Olo デスクトップ（Chrome 付き）です。設定すると Olo がそこに取得されます（約 600 MB）。
+
 A script of {} failed (code {}).
 {}のスクリプトが失敗しました（コード{}）。
 
@@ -666,6 +675,9 @@ Accounts that may sign in through the login server, kept in {}.
 
 Accounts:
 アカウント:
+
+Account’s limit: asks to switch model
+アカウントの上限：モデルの切り替えを求めています
 
 Account…
 アカウント…
@@ -919,6 +931,9 @@ Agent Screen “{}” is waiting for a code
 Agent Screens
 エージェント画面
 
+Agent Screens Aren’t Set Up on {}
+{} にエージェント画面が設定されていません
+
 Agent Settings
 エージェント設定
 
@@ -954,6 +969,9 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 ここのエージェントはコンテナを実行できません。このホストには podman に必要なものの一部がなく、このホストでそれをインストールするパッケージマネージャーを設定は知りません。
+
+Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
+エージェントは、取り組んでいること、次にやること、待っていることをここに書きます。あなたも書けます：下に項目を入力してください。
 
 Agents put what they are doing, what is next and what they wait on here.
 エージェントは、していること、次にすること、待っていることをここに書きます。
@@ -1270,6 +1288,12 @@ An agent is at rest here
 An agent is working here
 ここでエージェントが作業中
 
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
+エージェントはグラフィカルなアプリやブラウザーが必要になると画面を起動し（olo-screen start）、ここに表示されます。下からあなたも起動できます。
+
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
+エージェントはグラフィカルなアプリやブラウザーが必要になると画面を起動し（olo-screen start）、あなたはここでその様子をライブで見て、操作を引き継げます。自分で起動するには、下で名前を付けてください。
+
 An app
 アプリ
 
@@ -1450,6 +1474,9 @@ Applying… (an administrator's password may be asked for)
 Apply…
 適用…
 
+Approval: {}
+承認：{}
+
 Approve requests without asking, for a while
 一時的に確認なしで承認する
 
@@ -1588,6 +1615,9 @@ Ask about your calendars
 Ask about your calendars here: the assistant is given the events of the ones you show, a month back and four months on. It can draft events; nothing is added until you save it.
 表示中のカレンダーについて質問できます。アシスタントには過去1か月から今後4か月までの予定を渡します。予定の下書きも作れます。保存するまでは追加されません。
 
+Ask an agent for a standup, a burn-down or anything else it can keep up to date, and it pins it here (oa pin set). What you press on a pin is said to the agent that made it.
+スタンドアップ、バーンダウン、そのほか最新に保てるものをエージェントに頼むと、ここにピン留めされます（oa pin set）。ピン上で押したものは、それを作ったエージェントに伝えられます。
+
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 天気について自由に質問してください。アシスタントは1時間ごとの詳しい予報を参照できます。
 
@@ -1645,14 +1675,29 @@ Asking how Rex is set up there
 Asking it…
 問い合わせ中…
 
+Asking the host what screens it has.
+ホストに画面の一覧を問い合わせています。
+
 Asking whether {} can use sudo
 {} がsudoを使えるか確認中
 
 Asking…
 問い合わせ中…
 
+Asks a question
+質問しています
+
 Asks for your password when a program needs more rights.
 プログラムがより高い権限を必要とするときにパスワードを求めます。
+
+Asks to accept Full Permissions
+Full Permissions の承諾を求めています
+
+Asks to review new hooks
+新しいフックの確認を求めています
+
+Asks to trust its folder
+フォルダーの信頼を求めています
 
 Asks who is logging in.
 ログインするユーザーを確認します。
@@ -2395,6 +2440,9 @@ Cancelled
 Cancelled the job {}.
 ジョブ{}をキャンセルしました。
 
+Can’t Reach {}
+{} に接続できません
+
 Can’t come back as it was: {} and {} more.
 {}とほか{}件を元に戻せませんでした。
 
@@ -2619,6 +2667,9 @@ Choose All
 
 Choose Another Folder…
 別のフォルダーを選択…
+
+Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+Manage Token Pool… を選んで Claude または ChatGPT のアカウントにサインインしてください。プールを使うよう設定したプログラムがそれを共有します。
 
 Choose None
 選択を解除
@@ -3030,6 +3081,9 @@ Columns
 
 Command
 コマンド
+
+Command Center: unlock terminal
+Command Center：ターミナルのロックを解除
 
 Command Palette
 コマンドパレット
@@ -4840,6 +4894,9 @@ Everything else's brightness
 Everything it needs looked for, in {}.
 {}で必要なデータがすべて揃っているか確認しました。
 
+Exited ({})
+終了（{}）
+
 Expand
 展開
 
@@ -4947,6 +5004,9 @@ Fahrenheit (°F)
 
 Failed
 失敗
+
+Failed as it started (exit {})
+起動時に失敗（終了コード {}）
 
 Failed just now
 たった今失敗
@@ -5980,6 +6040,9 @@ Hosts and Ports…
 Hosts:
 ホスト:
 
+Hosts…
+ホスト…
+
 Hotspot
 ホットスポット
 
@@ -6069,6 +6132,9 @@ Idle States
 
 Idle: the middle of {} round trips
 無負荷時：{}回の往復時間の中央値
+
+If Passwords asks, allow it there.
+Passwords に確認されたら、そこで許可してください。
 
 If it does, confirm here, and on the phone too.
 番号が同じなら、ここでも電話でも承認してください。
@@ -7453,6 +7519,9 @@ Looking at both hosts
 Looking at its disk…
 ディスクを確認中…
 
+Looking at the Host’s Screens
+ホストの画面を確認中
+
 Looking at what’s there
 内容を確認中
 
@@ -8578,6 +8647,9 @@ Nix
 No
 いいえ
 
+No Accounts in the Pool
+プールにアカウントがありません
+
 No Agent Screens
 エージェント画面はありません
 
@@ -8614,6 +8686,9 @@ No Other Windows
 No Project
 プロジェクトなし
 
+No Project Yet
+プロジェクトはまだありません
+
 No Projects Yet
 プロジェクトはまだありません
 
@@ -8635,8 +8710,17 @@ SSHホストはまだありません
 No Saved Groups
 保存したグループはありません
 
+No Screen Selected
+画面が選択されていません
+
+No Screens Yet
+画面はまだありません
+
 No Section
 セクションなし
+
+No Ships at Sea
+海に船はありません
 
 No To-Do Chosen
 タスクが選択されていません
@@ -9157,6 +9241,9 @@ Nothing Found
 Nothing Here
 ここには何もありません
 
+Nothing Is Pinned
+ピン留めはありません
+
 Nothing Written
 出力なし
 
@@ -9231,6 +9318,9 @@ Nothing of this kind has happened in this tree yet.
 
 Nothing of yours on {} was deleted.
 {}のあなたのものは何も削除されていません。
+
+Nothing on the Board
+ボードは空です
 
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 「{}」にはこのコンピューターへの権限が付与されていません。許可するには「環境設定 ▸ Olo Rex Client」を開いてください。
@@ -9547,6 +9637,12 @@ Olo has no typing helper for {}.
 Olo installs its skills for agents at each agent’s start, or now.
 Oloはエージェント用のスキルを、エージェントの起動のたびにインストールします。今すぐインストールすることもできます。
 
+Olo is put under the account’s home on the host and nowhere else. About 600 MB is fetched: a few minutes.
+Olo はホスト上のそのアカウントのホームにだけ置かれます。約 600 MB を取得します（数分かかります）。
+
+Olo is put under the account’s home on the host, and nowhere else.
+Olo はホスト上のそのアカウントのホームにだけ置かれます。
+
 Olo is up to date (looked {}).
 Oloは最新です（確認：{}）。
 
@@ -9609,6 +9705,9 @@ Olo’s bridge is on “{}”.
 
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 「{}」にOloブリッジがありません。インストールするには「エージェント ▸ Oloブリッジをインストール」を選びます。
+
+Olo’s helper for hosts is being put there, under the account the daemon runs as.
+ホスト用の Olo ヘルパーを、デーモンが動くアカウントの下に配置しています。
 
 Olo’s keyring isn’t running here; it starts with your session.
 Oloのキーリングが起動していません。自分のセッションへのログイン時に起動します。
@@ -9889,6 +9988,9 @@ Telegramを開く
 Open There
 そこで開く
 
+Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+Token Pool を開いて Claude または ChatGPT のアカウントにサインインしてください。プールを使うよう設定したプログラムがそれを共有します。
+
 Open Weather to set up its data provider
 Weatherを開いてデータ提供元を設定
 
@@ -9927,6 +10029,9 @@ Terminalで開く
 
 Open in Tracker
 Trackerで開く
+
+Open in another app: press R
+別のアプリで開いています：R を押してください
 
 Open it to see what it and this computer’s Rex server are.
 開くと、アプリとこのコンピューターのRexサーバーの情報を確認できます。
@@ -10044,6 +10149,9 @@ Out of date on {}
 
 Out of memory:
 メモリ不足時:
+
+Out of quota ({})
+割り当てを使い切りました（{}）
 
 Out of quota till {}
 {}まで割り当てを使い切りました
@@ -10254,6 +10362,9 @@ Password:
 
 Passwords
 Passwords
+
+Passwords and SSH keys you put here are kept for this project.
+ここに入れたパスワードと SSH キーは、このプロジェクト用に保管されます。
 
 Passwords and sign-ins: there's no login keyring here to keep them in, so they didn't come along.
 保存先のログインキーリングがないため、パスワードとログイン情報は取り込まれませんでした。
@@ -10825,6 +10936,9 @@ Protocol
 Protocol Buffers
 Protocol Buffers
 
+Provider busy · retry {}s
+プロバイダーが混雑中 · {} 秒後に再試行
+
 Provider:
 提供元:
 
@@ -10989,6 +11103,9 @@ Reading /etc/hosts…
 
 Reading Activity…
 アクティビティを読み込み中…
+
+Reading Your Password Store
+パスワードストアを読み込み中
 
 Reading battery…
 バッテリー情報を取得中…
@@ -11634,6 +11751,9 @@ Resume This One
 
 Resume Updates
 更新を再開
+
+Resumed another conversation
+別の会話を再開しました
 
 Resumes at its next start
 次回の起動時に再開
@@ -12415,6 +12535,9 @@ Set for the whole computer by {}{}.
 Set up ({} looks).
 設定済み（{}回読み取り）。
 
+Set up this host or open Hosts… above to connect.
+接続するには、このホストを設定するか、上の「ホスト…」を開いてください。
+
 Set up with
 初期設定
 
@@ -12432,6 +12555,9 @@ Set up {} as a shared Rex server
 
 Setting
 設定
+
+Setting Up Agent Screens on {}…
+{} にエージェント画面を設定中…
 
 Setting it: an administrator’s password is asked…
 管理者のパスワードを確認して設定中…
@@ -12804,6 +12930,9 @@ Signed in as {} ({}).
 
 Signed in as {}.
 {}としてサインイン済み。
+
+Signed out ({})
+サインアウト済み（{}）
 
 Signed out here
 ここではサインアウト済み
@@ -13848,6 +13977,9 @@ Token Poolのサービスをそこで開始できませんでした：{}
 
 The VPN couldn't be saved.
 VPNを保存できませんでした。
+
+The Vault Is Empty
+保管庫は空です
 
 The Window Server can’t be stopped, only restarted.
 ウィンドウサーバーは停止できません。再起動のみ可能です。
@@ -16036,6 +16168,9 @@ Waiting now
 Waiting: {}
 待機中：{}
 
+Waits for Codex until {}
+{} まで Codex を待機
+
 Waits less than
 待機時間の上限
 
@@ -16170,6 +16305,12 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 
 What you change applies when you leave Rescue.
 変更は復旧モードの終了時に反映されます。
+
+What you put here, every agent of this project can read and use.
+ここに入れたものは、このプロジェクトのどのエージェントも読み取って使えます。
+
+What you put here, only this project’s lead can use until this host is set up again.
+ここに入れたものは、このホストを設定し直すまで、このプロジェクトのリードだけが使えます。
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 入力した内容はそのまま{}の入力欄に入り、入力中に届いたメッセージがその途中に入り込むことがあります。下のメッセージバーはそのように乱されません。ターミナルのロックは、バーではできないことのためだけに解除してください。
@@ -17005,6 +17146,9 @@ changed {}
 charging, full in {}
 充電中、満充電まで{}
 
+command
+コマンド
+
 compile going on
 件のコンパイルを実行中
 
@@ -17032,11 +17176,20 @@ deleting
 desktop commands
 デスクトップコマンド
 
+done
+完了
+
 downgrade {n} packages
 other: {n}個のパッケージをダウングレード
 
 downloading
 ダウンロード中
+
+drained
+終了処理済み
+
+draining
+終了処理中
 
 driving {}
 {}を駆動
@@ -17092,11 +17245,17 @@ other: {n}分ごと
 exit code {}
 終了コード{}
 
+exited
+終了
+
 fields
 フィールド
 
 files
 ファイル
+
+filtered
+フィルター済み
 
 following
 追従中
@@ -17157,6 +17316,9 @@ hour
 
 iPhone
 iPhone
+
+idle
+待機中
 
 in a minute
 1分後
@@ -17596,6 +17758,12 @@ passphrase
 password
 パスワード
 
+paused
+一時停止中
+
+pausing
+一時停止処理中
+
 plugged in, charge limit {}%
 電源接続中、充電上限{}%
 
@@ -17613,6 +17781,9 @@ pull request #{} {}{}
 
 quitting in {} s at most
 最長{}秒で終了
+
+read-only
+読み取り専用
 
 recommended for this touchpad
 このタッチパッドの推奨設定
@@ -17659,6 +17830,9 @@ slot {}
 slots of the pool in use
 プールの使用中の枠
 
+slow-menu
+遅延メニュー
+
 some of it couldn’t be read
 一部のデータを読み取れませんでした
 
@@ -17670,6 +17844,12 @@ sshやgitなどがPasswordsのSSH鍵で認証します。各プログラムの�
 
 ssh://you@host or host.ts.net
 ssh://you@host または host.ts.net
+
+starting
+起動中
+
+stopped
+停止
 
 sudo needs your password to run this{}:
 sudoが次の操作{}を実行するにはパスワードが必要です：
@@ -17920,6 +18100,9 @@ under a minute
 under a second
 1秒未満
 
+unknown
+不明
+
 unpacking
 展開中
 
@@ -17980,6 +18163,15 @@ validating
 visibility down to {}
 視程は{}まで低下
 
+waiting for checks
+チェック待ち
+
+waiting for lead
+リード待ち
+
+waiting for {}
+{}待ち
+
 website
 Webサイト
 
@@ -18009,6 +18201,9 @@ without {}
 
 without {}, {} and {} more
 {}、{}、ほか{}件なし
+
+working
+作業中
 
 written {}
 {}に書き込み
@@ -18091,6 +18286,9 @@ other: {n}件のバックアップ
 {n} backups chosen.
 other: {n}件のバックアップを選択しました。
 
+{n} blocked
+other: ブロック中 {n} 件
+
 {n} can’t sign in
 other: サインインできない {n}件
 
@@ -18114,6 +18312,9 @@ other: {n}日
 
 {n} days ago
 other: {n}日前
+
+{n} decisions for you
+other: あなたの判断待ち {n} 件
 
 {n} due today
 other: 今日が期限 {n} 件
@@ -19335,6 +19536,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {}% cover
 雲量{}%
+
+{}% ctx
+コンテキスト {}%
 
 {}% left (warns under {}%)
 残り{}%（{}%未満で警告）

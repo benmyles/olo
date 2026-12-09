@@ -369,6 +369,9 @@ Ein Rex-Host kann einen eigenen Token Pool mit diesen Konten haben: Claude Code 
 A Token Pool of the host’s own: agents there use its accounts, with this computer off.
 Ein eigener Token Pool des Hosts: Agenten dort nutzen seine Konten, auch wenn dieser Computer aus ist.
 
+A Vault is a project’s. Launch a lead agent to make this host’s first project.
+Ein Tresor gehört zu einem Projekt. Starten Sie einen Leitagenten, um das erste Projekt dieses Hosts anzulegen.
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 Eine WireGuard-Datei (vom Server oder von wg-quick) wird mit ihren Schlüsseln gespeichert; solange sie verbunden ist, werden nur ihre DNS-Server gefragt.
 
@@ -543,6 +546,12 @@ Ein anschwellender Ton
 A row of dots
 Eine Punktreihe
 
+A screen is a whole Olo desktop of an agent’s own on the host, with Chrome ready: what it uses a browser or a graphical app on, and what you watch it do. Setting it up fetches Olo (about 600 MB) under the account the daemon runs as, and touches nothing else.
+Ein Bildschirm ist ein ganzer, eigener Olo-Desktop eines Agenten auf dem Host, mit Chrome bereit: Darauf nutzt er einen Browser oder eine grafische App, und dort sehen Sie ihm zu. Beim Einrichten wird Olo (etwa 600 MB) unter dem Konto geladen, unter dem der Daemon läuft, und sonst nichts angerührt.
+
+A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB).
+Ein Bildschirm ist ein eigener Olo-Desktop eines Agenten auf dem Host, mit Chrome. Beim Einrichten wird Olo dorthin geladen (etwa 600 MB).
+
 A script of {} failed (code {}).
 Ein Skript von {} ist fehlgeschlagen (Code {}).
 
@@ -670,6 +679,9 @@ Konten, die sich über den Anmeldeserver anmelden dürfen, gespeichert in {}.
 
 Accounts:
 Konten:
+
+Account’s limit: asks to switch model
+Kontolimit: bittet um Modellwechsel
 
 Account…
 Konto …
@@ -925,6 +937,9 @@ Agenten-Bildschirm „{}“ wartet auf einen Code
 Agent Screens
 Agenten-Bildschirme
 
+Agent Screens Aren’t Set Up on {}
+Agenten-Bildschirme sind auf {} nicht eingerichtet
+
 Agent Settings
 Agenteneinstellungen
 
@@ -960,6 +975,9 @@ Agenten hier können keine Container ausführen: Der podman-Dienst des Kontos l�
 
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 Agenten hier können keine Container ausführen: Diesem Host fehlt etwas von dem, was podman braucht, und die Einrichtung kennt auf diesem Host keinen Paketmanager, um es zu installieren.
+
+Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
+Agenten tragen hier ein, woran sie arbeiten, was als Nächstes kommt und worauf sie warten, und Sie können es auch: Geben Sie unten einen Eintrag ein.
 
 Agents put what they are doing, what is next and what they wait on here.
 Agenten tragen hier ein, was sie tun, was als Nächstes kommt und worauf sie warten.
@@ -1276,6 +1294,12 @@ Hier ruht ein Agent
 An agent is working here
 Hier arbeitet ein Agent
 
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
+Ein Agent startet einen Bildschirm, wenn er eine grafische App oder einen Browser braucht (olo-screen start), und er erscheint hier. Sie können unten auch selbst einen starten.
+
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
+Ein Agent startet einen Bildschirm, wenn er eine grafische App oder einen Browser braucht (olo-screen start), und Sie sehen ihn hier live und können ihn übernehmen. Geben Sie unten einen Namen ein, um selbst einen zu starten.
+
 An app
 Eine App
 
@@ -1458,6 +1482,9 @@ Wird angewendet … (das Passwort eines Administrators kann abgefragt werden)
 Apply…
 Anwenden …
 
+Approval: {}
+Freigabe: {}
+
 Approve requests without asking, for a while
 Anfragen eine Zeit lang ohne Nachfrage genehmigen
 
@@ -1596,6 +1623,9 @@ Zu Ihren Kalendern fragen
 Ask about your calendars here: the assistant is given the events of the ones you show, a month back and four months on. It can draft events; nothing is added until you save it.
 Fragen Sie hier zu Ihren Kalendern: Der Assistent erhält die Termine der angezeigten Kalender, einen Monat zurück und vier Monate voraus. Er kann Termine entwerfen; nichts wird hinzugefügt, bevor Sie es sichern.
 
+Ask an agent for a standup, a burn-down or anything else it can keep up to date, and it pins it here (oa pin set). What you press on a pin is said to the agent that made it.
+Bitten Sie einen Agenten um ein Standup, ein Burn-down oder alles andere, was er aktuell halten kann, dann pinnt er es hier an (oa pin set). Was Sie auf einem Pin drücken, wird dem Agenten gesagt, der ihn gemacht hat.
+
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 Fragen Sie hier alles zur Vorhersage: Der Assistent kennt sie ganz, Stunde für Stunde.
 
@@ -1653,14 +1683,29 @@ Es wird geprüft, wie Rex dort eingerichtet ist
 Asking it…
 Wird gefragt …
 
+Asking the host what screens it has.
+Der Host wird gefragt, welche Bildschirme er hat.
+
 Asking whether {} can use sudo
 Prüfung, ob {} sudo nutzen kann
 
 Asking…
 Wird gefragt …
 
+Asks a question
+Stellt eine Frage
+
 Asks for your password when a program needs more rights.
 Fragt nach Ihrem Passwort, wenn ein Programm mehr Rechte braucht.
+
+Asks to accept Full Permissions
+Bittet, Full Permissions zu akzeptieren
+
+Asks to review new hooks
+Bittet, neue Hooks zu prüfen
+
+Asks to trust its folder
+Bittet, seinem Ordner zu vertrauen
 
 Asks who is logging in.
 Fragt, wer sich anmeldet.
@@ -2408,6 +2453,9 @@ Abgebrochen
 Cancelled the job {}.
 Job {} abgebrochen.
 
+Can’t Reach {}
+{} nicht erreichbar
+
 Can’t come back as it was: {} and {} more.
 Kann nicht wie zuvor wiederhergestellt werden: {} und {} weitere.
 
@@ -2632,6 +2680,9 @@ Alle wählen
 
 Choose Another Folder…
 Anderen Ordner wählen …
+
+Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+Wählen Sie „Manage Token Pool…“, um sich bei einem Claude- oder ChatGPT-Konto anzumelden. Die Programme, die den Pool nutzen sollen, teilen es sich.
 
 Choose None
 Keine wählen
@@ -3048,6 +3099,9 @@ Spalten
 
 Command
 Befehl
+
+Command Center: unlock terminal
+Command Center: Terminal entsperren
 
 Command Palette
 Befehlspalette
@@ -4871,6 +4925,9 @@ Helligkeit von allem anderen
 Everything it needs looked for, in {}.
 Alles Nötige gesucht, in {}.
 
+Exited ({})
+Beendet ({})
+
 Expand
 Ausklappen
 
@@ -4978,6 +5035,9 @@ Fahrenheit (°F)
 
 Failed
 Fehlgeschlagen
+
+Failed as it started (exit {})
+Beim Start gescheitert (Exit {})
 
 Failed just now
 Gerade eben fehlgeschlagen
@@ -6014,6 +6074,9 @@ Hosts und Ports …
 Hosts:
 Hosts:
 
+Hosts…
+Hosts …
+
 Hotspot
 Hotspot
 
@@ -6103,6 +6166,9 @@ Ruhezustände
 
 Idle: the middle of {} round trips
 Leerlauf: der Median von {} Paketlaufzeiten
+
+If Passwords asks, allow it there.
+Wenn Passwords fragt, erlauben Sie es dort.
 
 If it does, confirm here, and on the phone too.
 Wenn ja, bestätigen Sie hier und auch auf dem Telefon.
@@ -7492,6 +7558,9 @@ Beide Hosts werden geprüft
 Looking at its disk…
 Sein Datenträger wird angesehen …
 
+Looking at the Host’s Screens
+Bildschirme des Hosts werden angesehen
+
 Looking at what’s there
 Es wird nachgesehen, was da ist
 
@@ -8617,6 +8686,9 @@ Nix
 No
 Nein
 
+No Accounts in the Pool
+Keine Konten im Pool
+
 No Agent Screens
 Keine Agenten-Bildschirme
 
@@ -8653,6 +8725,9 @@ Keine anderen Fenster
 No Project
 Kein Projekt
 
+No Project Yet
+Noch kein Projekt
+
 No Projects Yet
 Noch keine Projekte
 
@@ -8674,8 +8749,17 @@ Noch keine SSH-Hosts
 No Saved Groups
 Keine gesicherten Gruppen
 
+No Screen Selected
+Kein Bildschirm ausgewählt
+
+No Screens Yet
+Noch keine Bildschirme
+
 No Section
 Ohne Bereich
+
+No Ships at Sea
+Keine Schiffe auf See
 
 No To-Do Chosen
 Keine Aufgabe ausgewählt
@@ -9196,6 +9280,9 @@ Nichts gefunden
 Nothing Here
 Hier ist nichts
 
+Nothing Is Pinned
+Nichts angepinnt
+
 Nothing Written
 Nichts ausgegeben
 
@@ -9270,6 +9357,9 @@ In diesem Baum ist so etwas noch nicht vorgekommen.
 
 Nothing of yours on {} was deleted.
 Nichts von Ihnen auf {} wurde gelöscht.
+
+Nothing on the Board
+Nichts auf dem Board
 
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 Für „{}“ ist auf diesem Computer nichts freigegeben. Freigaben finden Sie unter Einstellungen ▸ Olo Rex Client.
@@ -9586,6 +9676,12 @@ Olo hat keine Tipphilfe für {}.
 Olo installs its skills for agents at each agent’s start, or now.
 Olo installiert seine Skills für Agenten bei jedem Agentenstart, oder jetzt.
 
+Olo is put under the account’s home on the host and nowhere else. About 600 MB is fetched: a few minutes.
+Olo wird im Home-Verzeichnis des Kontos auf dem Host abgelegt und nirgendwo sonst. Etwa 600 MB werden geladen: ein paar Minuten.
+
+Olo is put under the account’s home on the host, and nowhere else.
+Olo wird im Home-Verzeichnis des Kontos auf dem Host abgelegt und nirgendwo sonst.
+
 Olo is up to date (looked {}).
 Olo ist aktuell (geprüft {}).
 
@@ -9648,6 +9744,9 @@ Olos Brücke ist auf „{}“.
 
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 Olos Brücke ist nicht auf „{}“. Zum Installieren wählen Sie Agenten ▸ Olos Brücke installieren.
+
+Olo’s helper for hosts is being put there, under the account the daemon runs as.
+Olos Helfer für Hosts wird dort abgelegt, unter dem Konto, unter dem der Daemon läuft.
 
 Olo’s keyring isn’t running here; it starts with your session.
 Olos Schlüsselbund läuft hier nicht; er startet mit Ihrer Sitzung.
@@ -9928,6 +10027,9 @@ Telegram öffnen
 Open There
 Dort öffnen
 
+Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+Öffnen Sie Token Pool, um sich bei einem Claude- oder ChatGPT-Konto anzumelden. Die Programme, die den Pool nutzen sollen, teilen es sich.
+
 Open Weather to set up its data provider
 Öffnen Sie Weather, um den Datenanbieter einzurichten
 
@@ -9966,6 +10068,9 @@ Im Terminal öffnen
 
 Open in Tracker
 In Tracker öffnen
+
+Open in another app: press R
+In anderer App geöffnet: R drücken
 
 Open it to see what it and this computer’s Rex server are.
 Öffnen Sie es, um zu sehen, was es und der Rex-Server dieses Computers sind.
@@ -10083,6 +10188,9 @@ Veraltet auf {}
 
 Out of memory:
 Kein Speicher mehr:
+
+Out of quota ({})
+Kein Kontingent mehr ({})
 
 Out of quota till {}
 Kein Kontingent mehr bis {}
@@ -10293,6 +10401,9 @@ Passwort:
 
 Passwords
 Passwords
+
+Passwords and SSH keys you put here are kept for this project.
+Passwörter und SSH-Schlüssel, die Sie hier ablegen, werden für dieses Projekt aufbewahrt.
 
 Passwords and sign-ins: there's no login keyring here to keep them in, so they didn't come along.
 Passwörter und Anmeldungen: Hier gibt es keinen Anmelde-Schlüsselbund dafür, sie wurden also nicht übernommen.
@@ -10866,6 +10977,9 @@ Protokoll
 Protocol Buffers
 Protocol Buffers
 
+Provider busy · retry {}s
+Anbieter ausgelastet · neuer Versuch in {} s
+
 Provider:
 Anbieter:
 
@@ -11030,6 +11144,9 @@ Reading /etc/hosts…
 
 Reading Activity…
 Aktivität wird gelesen…
+
+Reading Your Password Store
+Ihr Passwortspeicher wird gelesen
 
 Reading battery…
 Akku wird ausgelesen…
@@ -11676,6 +11793,9 @@ Diese fortsetzen
 
 Resume Updates
 Aktualisierungen fortsetzen
+
+Resumed another conversation
+Hat eine andere Unterhaltung fortgesetzt
 
 Resumes at its next start
 Wird beim nächsten Start fortgesetzt
@@ -12462,6 +12582,9 @@ Für den ganzen Computer festgelegt von {}{}.
 Set up ({} looks).
 Eingerichtet ({} Aussehen).
 
+Set up this host or open Hosts… above to connect.
+Richten Sie diesen Host ein oder öffnen Sie oben „Hosts …“, um eine Verbindung herzustellen.
+
 Set up with
 Einrichten mit
 
@@ -12479,6 +12602,9 @@ Set up {} as a shared Rex server
 
 Setting
 Einstellung
+
+Setting Up Agent Screens on {}…
+Agenten-Bildschirme werden auf {} eingerichtet…
 
 Setting it: an administrator’s password is asked…
 Wird eingestellt: Das Passwort eines Administrators wird abgefragt …
@@ -12851,6 +12977,9 @@ Angemeldet als {} ({}).
 
 Signed in as {}.
 Angemeldet als {}.
+
+Signed out ({})
+Abgemeldet ({})
 
 Signed out here
 Hier abgemeldet
@@ -13897,6 +14026,9 @@ Der Dienst des Token Pools konnte dort nicht gestartet werden: {}
 
 The VPN couldn't be saved.
 Das VPN konnte nicht gesichert werden.
+
+The Vault Is Empty
+Der Tresor ist leer
 
 The Window Server can’t be stopped, only restarted.
 Der Fensterserver kann nicht gestoppt, nur neu gestartet werden.
@@ -16100,6 +16232,9 @@ Wartet gerade
 Waiting: {}
 Wartet: {}
 
+Waits for Codex until {}
+Wartet bis {} auf Codex
+
 Waits less than
 Wartet unter
 
@@ -16234,6 +16369,12 @@ Worin Fenster zeichnen, wird nicht ausgelagert, sodass der Schreibtisch nie dara
 
 What you change applies when you leave Rescue.
 Ihre Änderungen gelten, wenn Sie Rescue verlassen.
+
+What you put here, every agent of this project can read and use.
+Was Sie hier ablegen, kann jeder Agent dieses Projekts lesen und nutzen.
+
+What you put here, only this project’s lead can use until this host is set up again.
+Was Sie hier ablegen, kann nur der Leitagent dieses Projekts nutzen, bis dieser Host neu eingerichtet wird.
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 Was Sie tippen, landet so, wie es ist, in der Eingabe von {}, und eine Nachricht, die beim Tippen eintrifft, kann mitten darin landen. Die Nachrichtenleiste darunter kann so nicht gestört werden: Entsperren Sie das Terminal nur für das, was die Leiste nicht kann.
@@ -17074,6 +17215,9 @@ geändert {}
 charging, full in {}
 lädt, voll in {}
 
+command
+Befehl
+
 compile going on
 laufende Kompilierung
 
@@ -17101,12 +17245,21 @@ löscht
 desktop commands
 Desktop-Befehle
 
+done
+fertig
+
 downgrade {n} packages
 one: {n} Paket herabstufen
 other: {n} Pakete herabstufen
 
 downloading
 wird heruntergeladen
+
+drained
+ausgelaufen
+
+draining
+läuft aus
 
 driving {}
 steuert {}
@@ -17163,11 +17316,17 @@ other: alle {n} Minuten
 exit code {}
 Exit-Code {}
 
+exited
+beendet
+
 fields
 Felder
 
 files
 Dateien
+
+filtered
+gefiltert
 
 following
 wird verfolgt
@@ -17228,6 +17387,9 @@ Stunde
 
 iPhone
 iPhone
+
+idle
+untätig
 
 in a minute
 in einer Minute
@@ -17675,6 +17837,12 @@ Passphrase
 password
 Passwort
 
+paused
+pausiert
+
+pausing
+pausiert gleich
+
 plugged in, charge limit {}%
 am Netz, Ladegrenze {} %
 
@@ -17692,6 +17860,9 @@ Pull Request #{} {}{}
 
 quitting in {} s at most
 wird in höchstens {} s beendet
+
+read-only
+schreibgeschützt
 
 recommended for this touchpad
 empfohlen für dieses Touchpad
@@ -17740,6 +17911,9 @@ Slot {}
 slots of the pool in use
 Slots des Pools in Gebrauch
 
+slow-menu
+Langsam-Menü
+
 some of it couldn’t be read
 manches davon war nicht lesbar
 
@@ -17751,6 +17925,12 @@ ssh, git und andere Programme melden sich mit den SSH-Schlüsseln in Passwords a
 
 ssh://you@host or host.ts.net
 ssh://name@host oder host.ts.net
+
+starting
+startet
+
+stopped
+gestoppt
 
 sudo needs your password to run this{}:
 sudo braucht Ihr Passwort, um dies auszuführen{}:
@@ -18005,6 +18185,9 @@ unter einer Minute
 under a second
 unter einer Sekunde
 
+unknown
+unbekannt
+
 unpacking
 wird entpackt
 
@@ -18066,6 +18249,15 @@ prüft
 visibility down to {}
 Sicht bis hinunter auf {}
 
+waiting for checks
+wartet auf Prüfungen
+
+waiting for lead
+wartet auf Leitagent
+
+waiting for {}
+wartet auf {}
+
 website
 Website
 
@@ -18096,6 +18288,9 @@ ohne {}
 
 without {}, {} and {} more
 ohne {}, {} und {} weitere
+
+working
+arbeitet
 
 written {}
 geschrieben {}
@@ -18195,6 +18390,10 @@ other: {n} Sicherungen
 one: {n} Sicherung gewählt.
 other: {n} Sicherungen gewählt.
 
+{n} blocked
+one: {n} blockiert
+other: {n} blockiert
+
 {n} can’t sign in
 one: {n} kann sich nicht anmelden
 other: {n} können sich nicht anmelden
@@ -18226,6 +18425,10 @@ other: {n} Tage
 {n} days ago
 one: vor {n} Tag
 other: vor {n} Tagen
+
+{n} decisions for you
+one: {n} Entscheidung für Sie
+other: {n} Entscheidungen für Sie
 
 {n} due today
 one: {n} heute fällig
@@ -19516,6 +19719,9 @@ Im Papierkorb geblieben: {}.
 
 {}% cover
 {} %
+
+{}% ctx
+{} % Kontext
 
 {}% left (warns under {}%)
 {} % übrig (warnt unter {} %)

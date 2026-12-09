@@ -11,7 +11,8 @@ use std::sync::Arc;
 use olo_kit::{
     Child, Cx, Element, FontWeight, IntoElement as _, Painter, ParentElement as _, SharedString, Styled as _, View, WindowOptions, div, metrics as m, open_window, point, px, style, theme,
     widgets::{
-        BBox, Button, Cell, CheckBox, Column, ColumnListView, Light, ListModel, MenuField, StringView, TextControl, TextField, TextFieldEvent, button_row, divider_for, inline_error, paint_light,
+        BBox, Button, Cell, CheckBox, Column, ColumnListView, Light, ListModel, MenuField, StringView, TextControl, TextField, TextFieldEvent, button_row, button_width, divider_for, inline_error,
+        paint_light,
     },
 };
 
@@ -20,9 +21,18 @@ use crate::host_wizard::{HostDeprovisionWizard, HostSetupWizard};
 
 pub type OnHostsUpdated = Arc<dyn Fn(Vec<HostEntry>, Option<String>, LocalUserConfig, bool) + Send + Sync>;
 
-/// (Wide enough for the list's row of buttons, six of them: at 620 the last ran out of
-/// the window, cut.)
-const DIALOG_WIDTH: f32 = 720.0;
+/// The dialog's width: the list's row of buttons, six of them, side by side in its box, in
+/// the person's language, and never less than 720. (At 620 the last ran out of the window in
+/// English; at 720 German's ran it 12 pt into the box's inset.) Measured once, as it opens:
+/// it is fixed.
+fn dialog_width() -> f32 {
+    // (The row's labels, as render_list_mode shows them; the last, on its own to the right,
+    // is Reconnect or Connect.)
+    const LEFT: [&str; 5] = ["Set Up New Host…", "Set Up Again…", "Edit Host…", "Deprovision…", "Remove Host"];
+    let left = LEFT.iter().map(|label| button_width(label, false)).sum::<f32>() + m::TIGHT * (LEFT.len() - 1) as f32;
+    let right = button_width("Reconnect", false).max(button_width("Connect", false));
+    (left + m::SPACING + right + 2.0 * (m::WINDOW_INSET + m::BOX_INSET)).max(720.0).ceil()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum EditAuthKind {
@@ -90,6 +100,8 @@ pub enum ManageHostsMsg {
 }
 
 pub struct ManageHostsDialog {
+    /// Its width ([`dialog_width`]).
+    width: f32,
     hosts: Vec<HostEntry>,
     active_host_id: Option<String>,
     connected_host_id: Option<String>,
@@ -130,6 +142,7 @@ pub struct HostsConnection {
 }
 
 struct ManageHostsInit {
+    width: f32,
     hosts: Vec<HostEntry>,
     connection: HostsConnection,
     user: LocalUserConfig,
@@ -137,10 +150,11 @@ struct ManageHostsInit {
 
 impl ManageHostsDialog {
     pub fn open(hosts: Vec<HostEntry>, connection: HostsConnection, user: LocalUserConfig, on_updated: OnHostsUpdated) -> olo_kit::WindowHandle<Self> {
-        let init = ManageHostsInit { hosts, connection, user };
+        let width = dialog_width();
+        let init = ManageHostsInit { width, hosts, connection, user };
         // (Fixed: it follows what it shows down as well as up, the list and the form of a
         // host being of two heights.)
-        let opts = WindowOptions { fixed: true, ..WindowOptions::new("Manage Hosts", DIALOG_WIDTH, 120.0).dialog().child() };
+        let opts = WindowOptions { fixed: true, ..WindowOptions::new("Manage Hosts", width, 120.0).dialog().child() };
         open_window(opts, move |cx| Self::new(init, on_updated, cx))
     }
 
@@ -159,7 +173,7 @@ impl ManageHostsDialog {
     }
 
     fn new(init: ManageHostsInit, on_updated: OnHostsUpdated, cx: &mut Cx<Self>) -> Self {
-        let ManageHostsInit { hosts, connection: HostsConnection { active_host_id, connected_host_id, connecting, connection_error, containers_off }, user } = init;
+        let ManageHostsInit { width, hosts, connection: HostsConnection { active_host_id, connected_host_id, connecting, connection_error, containers_off }, user } = init;
         let list = ListModel::new(false);
         let sel_idx = active_host_id.as_deref().and_then(|id| hosts.iter().position(|h| h.id == id)).unwrap_or(0);
         if !hosts.is_empty() {
@@ -186,6 +200,7 @@ impl ManageHostsDialog {
         }
 
         Self {
+            width,
             hosts,
             active_host_id,
             connected_host_id,
@@ -235,7 +250,7 @@ impl ManageHostsDialog {
         let can_remove = self.hosts.len() > 1 && sel_host.is_some() && self.pending_remove.is_none();
         let is_selected_active = sel_host.as_ref().is_some_and(|h| self.active_host_id.as_deref() == Some(h.id.as_str()));
 
-        let list_w = DIALOG_WIDTH - 2.0 * m::WINDOW_INSET - 2.0 * m::BOX_INSET - 22.0;
+        let list_w = self.width - 2.0 * m::WINDOW_INSET - 2.0 * m::BOX_INSET - 22.0;
         let cols = vec![Column::new("Hosts", list_w)];
         let hosts_list = ColumnListView::new(cx, "manage-hosts-list", &self.list, cols, row_count, move |this: &Self, cell: &mut Cell, g: &mut Painter| {
             let Some(host) = this.hosts.get(cell.row) else { return };
@@ -267,7 +282,7 @@ impl ManageHostsDialog {
 
             let text_x = b.left() + px(24.0);
             let title_room = (b.size.width - px(24.0 + 96.0)).max(px(40.0));
-            style::label_fit(g, text_x, dot_y, style::Align::Left, host.label.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), text_col, title_room);
+            style::label_fit(g, text_x, dot_y, style::Align::Left, host.shown_label(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), text_col, title_room);
 
             // Colour role purity: green belongs to the health dot only; Connected uses primary ink,
             // Connecting / Saved use secondary ink, and Unreachable keeps error ink regardless of selection.
@@ -283,7 +298,7 @@ impl ManageHostsDialog {
             style::label(g, b.right() - px(10.0), dot_y, style::Align::Right, tag, style::SMALL_SIZE, style::ui_font(FontWeight::MEDIUM), tag_col);
             // (What an agent reads of the row, which is drawn by hand: the host, its state,
             // and the line under it. The rows had no name at all.)
-            cell.say(host.label.clone());
+            cell.say(host.shown_label());
             cell.say(tag);
 
             let sub_y = b.top() + px(31.0);
@@ -403,7 +418,7 @@ impl ManageHostsDialog {
 
     fn render_edit_mode(&mut self, auth_kind: EditAuthKind, ssh_keys: bool, cx: &mut Cx<Self>) -> Element {
         let div_x = divider_for(&["Host Label:", "SSH Address:", "SSH Key:", "Key Reference:", "Key File:"]);
-        let control_w = DIALOG_WIDTH - 2.0 * m::WINDOW_INSET - 2.0 * m::BOX_INSET;
+        let control_w = self.width - 2.0 * m::WINDOW_INSET - 2.0 * m::BOX_INSET;
         let is_local = self.edit_address.read(cx).text().trim().eq_ignore_ascii_case("local");
 
         let mut host_box = BBox::new("Edit Host Connection")
@@ -560,7 +575,7 @@ impl View for ManageHostsDialog {
                 let Some(host) = self.selected_host().cloned() else { return };
                 let eff = host.effective_ssh_auth();
                 let auth_kind = EditAuthKind::from_auth(&eff);
-                self.edit_label.update(cx, |f, cx| f.set_text(&host.label, cx));
+                self.edit_label.update(cx, |f, cx| f.set_text(host.shown_label(), cx));
                 self.edit_address.update(cx, |f, cx| f.set_text(&host.address, cx));
                 let op_val = match &eff {
                     SshAuth::OpRef { reference } => reference.clone(),
@@ -647,7 +662,10 @@ impl View for ManageHostsDialog {
                     _ => None,
                 };
                 if let Some(h) = self.hosts.iter_mut().find(|h| h.id == host_id) {
-                    h.label = if label.is_empty() { crate::transport::default_host_label(&address) } else { label };
+                    // (The local host's name left as it was shown, ours in the person's language,
+                    // is kept as ours: stored in English, as every other app reads it.)
+                    let ours = address.trim().eq_ignore_ascii_case("local") && label == olo_kit::words::tr(crate::config::THIS_COMPUTER);
+                    h.label = if label.is_empty() || ours { crate::transport::default_host_label(&address) } else { label };
                     h.address = address;
                     h.ssh_auth = ssh_auth;
                     h.ssh_key_op_ref = legacy_op;
@@ -764,13 +782,15 @@ mod tests {
     #[test]
     fn removing_a_host_keeps_at_return_and_at_escape() {
         let _lint = olo_kit::lint::Lint::new();
+        let width = dialog_width();
         let init = ManageHostsInit {
+            width,
             hosts: vec![host("a", "build-box"), host("b", "test-box")],
             connection: HostsConnection { active_host_id: Some("a".into()), ..Default::default() },
             user: LocalUserConfig { handle: "dana".into(), email: String::new(), display_name: "Dana".into() },
         };
         let on_updated: OnHostsUpdated = Arc::new(|_, _, _, _| {});
-        let window = olo_kit::open_window(WindowOptions::new("Manage Hosts", DIALOG_WIDTH, 600.0), move |cx| ManageHostsDialog::new(init, on_updated, cx));
+        let window = olo_kit::open_window(WindowOptions::new("Manage Hosts", width, 600.0), move |cx| ManageHostsDialog::new(init, on_updated, cx));
         let title = "Remove “test-box”?";
         let held = |window: &olo_kit::WindowHandle<ManageHostsDialog>| ask(window, |d, _| d.hosts.iter().map(|h| h.id.clone()).collect::<Vec<_>>());
         for key in ["enter", "escape"] {

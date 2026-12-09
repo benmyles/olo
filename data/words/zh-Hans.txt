@@ -367,6 +367,9 @@ Rex 主机可以拥有自己的 Token Pool 并使用这些账户：即使本机�
 A Token Pool of the host’s own: agents there use its accounts, with this computer off.
 主机自己的 Token Pool：即使这台电脑关机，那里的代理也能使用它的账户。
 
+A Vault is a project’s. Launch a lead agent to make this host’s first project.
+保险库属于某个项目。启动一个主导代理，为此主机创建第一个项目。
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 WireGuard 配置文件（来自服务器或 wg-quick）会与密钥一起保存。连接期间只使用其中指定的 DNS 服务器。
 
@@ -541,6 +544,12 @@ A rising swell
 A row of dots
 一排圆点
 
+A screen is a whole Olo desktop of an agent’s own on the host, with Chrome ready: what it uses a browser or a graphical app on, and what you watch it do. Setting it up fetches Olo (about 600 MB) under the account the daemon runs as, and touches nothing else.
+屏幕是主机上属于某个代理自己的完整 Olo 桌面，已备好 Chrome：代理在上面使用浏览器或图形应用，您可以在这里看它操作。设置时会把 Olo（约 600 MB）下载到守护进程运行所用的账户下，不碰其他任何东西。
+
+A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB).
+屏幕是主机上属于某个代理自己的 Olo 桌面，带有 Chrome。设置时会把 Olo 下载到那里（约 600 MB）。
+
 A script of {} failed (code {}).
 {} 的脚本运行失败（代码 {}）。
 
@@ -666,6 +675,9 @@ Accounts that may sign in through the login server, kept in {}.
 
 Accounts:
 账户：
+
+Account’s limit: asks to switch model
+账户已达上限：请求切换模型
 
 Account…
 账户…
@@ -919,6 +931,9 @@ Agent Screen “{}” is waiting for a code
 Agent Screens
 智能体屏幕
 
+Agent Screens Aren’t Set Up on {}
+{} 上未设置智能体屏幕
+
 Agent Settings
 智能体设置
 
@@ -954,6 +969,9 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 这里的智能体无法运行容器：这台主机缺少 podman 所需的部分组件，而设置在这台主机上不知道有哪个包管理器可以安装它们。
+
+Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
+代理会在这里写下正在做的事、接下来的事和在等待的事，您也可以：在下方输入一项。
 
 Agents put what they are doing, what is next and what they wait on here.
 代理在这里写下正在做的事、接下来的事和在等待的事。
@@ -1270,6 +1288,12 @@ An agent is at rest here
 An agent is working here
 有智能体正在这里工作
 
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
+代理需要图形应用或浏览器时会启动一个屏幕（olo-screen start），它会显示在这里。您也可以在下方启动一个。
+
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
+代理需要图形应用或浏览器时会启动一个屏幕（olo-screen start），您可以在这里实时观看并接管它。在下方起个名字即可自己启动一个。
+
 An app
 应用
 
@@ -1450,6 +1474,9 @@ Applying… (an administrator's password may be asked for)
 Apply…
 应用…
 
+Approval: {}
+批准：{}
+
 Approve requests without asking, for a while
 暂时自动批准请求
 
@@ -1588,6 +1615,9 @@ Ask about your calendars
 Ask about your calendars here: the assistant is given the events of the ones you show, a month back and four months on. It can draft events; nothing is added until you save it.
 在这里询问日历。助手可查看已显示日历中过去一个月到未来四个月的日程，也可以起草日程，由您保存后才会添加。
 
+Ask an agent for a standup, a burn-down or anything else it can keep up to date, and it pins it here (oa pin set). What you press on a pin is said to the agent that made it.
+让代理做一份站会、燃尽图或其他它能保持更新的内容，它就会置顶在这里（oa pin set）。您在置顶上按下的内容会告诉制作它的代理。
+
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 在这里询问天气。助手可以参考完整的逐小时预报。
 
@@ -1645,14 +1675,29 @@ Asking how Rex is set up there
 Asking it…
 正在请求…
 
+Asking the host what screens it has.
+正在询问主机有哪些屏幕。
+
 Asking whether {} can use sudo
 正在确认 {} 能否使用 sudo
 
 Asking…
 正在询问…
 
+Asks a question
+提出了一个问题
+
 Asks for your password when a program needs more rights.
 在程序需要更高权限时请求输入密码。
+
+Asks to accept Full Permissions
+请求接受 Full Permissions
+
+Asks to review new hooks
+请求审查新的钩子
+
+Asks to trust its folder
+请求信任其文件夹
 
 Asks who is logging in.
 询问正在登录的用户。
@@ -2395,6 +2440,9 @@ Cancelled
 Cancelled the job {}.
 已取消作业 {}。
 
+Can’t Reach {}
+无法连接 {}
+
 Can’t come back as it was: {} and {} more.
 以下项目无法恢复原状：{}，另有 {} 项。
 
@@ -2619,6 +2667,9 @@ Choose All
 
 Choose Another Folder…
 选择其他文件夹…
+
+Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+选择 Manage Token Pool… 登录 Claude 或 ChatGPT 账户。设为使用该池的程序会共享它。
 
 Choose None
 取消全选
@@ -3030,6 +3081,9 @@ Columns
 
 Command
 命令
+
+Command Center: unlock terminal
+Command Center：解锁终端
 
 Command Palette
 命令面板
@@ -4840,6 +4894,9 @@ Everything else's brightness
 Everything it needs looked for, in {}.
 已在 {} 中检查所有必需数据。
 
+Exited ({})
+已退出（{}）
+
 Expand
 展开
 
@@ -4947,6 +5004,9 @@ Fahrenheit (°F)
 
 Failed
 失败
+
+Failed as it started (exit {})
+启动时失败（退出码 {}）
 
 Failed just now
 刚刚失败
@@ -5980,6 +6040,9 @@ Hosts and Ports…
 Hosts:
 主机：
 
+Hosts…
+主机…
+
 Hotspot
 热点
 
@@ -6069,6 +6132,9 @@ Idle States
 
 Idle: the middle of {} round trips
 空闲时：{} 次往返的中位数
+
+If Passwords asks, allow it there.
+如果 Passwords 询问，请在那里允许。
 
 If it does, confirm here, and on the phone too.
 如果一致，请在这里和手机上分别确认。
@@ -7453,6 +7519,9 @@ Looking at both hosts
 Looking at its disk…
 正在检查磁盘…
 
+Looking at the Host’s Screens
+正在查看主机的屏幕
+
 Looking at what’s there
 正在检查已有内容
 
@@ -8578,6 +8647,9 @@ Nix
 No
 否
 
+No Accounts in the Pool
+池中没有账户
+
 No Agent Screens
 没有智能体屏幕
 
@@ -8614,6 +8686,9 @@ No Other Windows
 No Project
 无项目
 
+No Project Yet
+还没有项目
+
 No Projects Yet
 还没有项目
 
@@ -8635,8 +8710,17 @@ No SSH hosts yet
 No Saved Groups
 没有已保存的组
 
+No Screen Selected
+未选择屏幕
+
+No Screens Yet
+还没有屏幕
+
 No Section
 未分组
+
+No Ships at Sea
+海上没有船
 
 No To-Do Chosen
 未选择任务
@@ -9157,6 +9241,9 @@ Nothing Found
 Nothing Here
 这里没有内容
 
+Nothing Is Pinned
+没有置顶内容
+
 Nothing Written
 没有输出
 
@@ -9231,6 +9318,9 @@ Nothing of this kind has happened in this tree yet.
 
 Nothing of yours on {} was deleted.
 {} 上您的任何内容都未被删除。
+
+Nothing on the Board
+看板上还没有内容
 
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 本机未向“{}”授予任何权限。如需授权，请前往“偏好设置 ▸ Olo Rex Client”。
@@ -9547,6 +9637,12 @@ Olo 没有适用于 {} 的输入助手。
 Olo installs its skills for agents at each agent’s start, or now.
 Olo 会在每个智能体启动时安装其智能体技能，也可以现在安装。
 
+Olo is put under the account’s home on the host and nowhere else. About 600 MB is fetched: a few minutes.
+Olo 只放在主机上该账户的主目录下，别处都不放。需下载约 600 MB：几分钟。
+
+Olo is put under the account’s home on the host, and nowhere else.
+Olo 只放在主机上该账户的主目录下，别处都不放。
+
 Olo is up to date (looked {}).
 Olo 已是最新版本（检查于 {}）。
 
@@ -9609,6 +9705,9 @@ Olo’s bridge is on “{}”.
 
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 “{}”未安装 Olo 桥接。如需安装，请选择“智能体 ▸ 安装 Olo 桥接”。
+
+Olo’s helper for hosts is being put there, under the account the daemon runs as.
+正在把 Olo 的主机助手放到那里，放在守护进程运行所用的账户下。
 
 Olo’s keyring isn’t running here; it starts with your session.
 Olo 密钥环未在此处运行，它会随您的会话启动。
@@ -9889,6 +9988,9 @@ Open Telegram
 Open There
 在那里打开
 
+Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+打开 Token Pool 登录 Claude 或 ChatGPT 账户。设为使用该池的程序会共享它。
+
 Open Weather to set up its data provider
 打开 Weather 设置数据提供方
 
@@ -9927,6 +10029,9 @@ Open in Terminal
 
 Open in Tracker
 在 Tracker 中打开
+
+Open in another app: press R
+在其他应用中打开：按 R
 
 Open it to see what it and this computer’s Rex server are.
 打开它可查看它和本机 Rex 服务器的信息。
@@ -10044,6 +10149,9 @@ Out of date on {}
 
 Out of memory:
 内存耗尽时：
+
+Out of quota ({})
+配额已用完（{}）
 
 Out of quota till {}
 配额已用完，{} 重置
@@ -10254,6 +10362,9 @@ Password:
 
 Passwords
 Passwords
+
+Passwords and SSH keys you put here are kept for this project.
+您放在这里的密码和 SSH 密钥会为此项目保存。
 
 Passwords and sign-ins: there's no login keyring here to keep them in, so they didn't come along.
 密码和登录信息：这里没有可用于存储的登录密钥环，因此未导入。
@@ -10825,6 +10936,9 @@ Protocol
 Protocol Buffers
 Protocol Buffers
 
+Provider busy · retry {}s
+提供方繁忙 · {} 秒后重试
+
 Provider:
 提供方：
 
@@ -10989,6 +11103,9 @@ Reading /etc/hosts…
 
 Reading Activity…
 正在读取活动…
+
+Reading Your Password Store
+正在读取您的密码库
 
 Reading battery…
 正在读取电池信息…
@@ -11634,6 +11751,9 @@ Resume This One
 
 Resume Updates
 恢复更新
+
+Resumed another conversation
+恢复了另一个对话
 
 Resumes at its next start
 下次启动时继续
@@ -12415,6 +12535,9 @@ Set for the whole computer by {}{}.
 Set up ({} looks).
 已设置（已录入 {} 种面容）。
 
+Set up this host or open Hosts… above to connect.
+要连接，请设置此主机，或打开上方的“主机…”。
+
 Set up with
 初始化命令
 
@@ -12432,6 +12555,9 @@ Set up {} as a shared Rex server
 
 Setting
 设置
+
+Setting Up Agent Screens on {}…
+正在 {} 上设置智能体屏幕…
 
 Setting it: an administrator’s password is asked…
 正在设置：需要输入管理员密码…
@@ -12804,6 +12930,9 @@ Signed in as {} ({}).
 
 Signed in as {}.
 已以 {} 的身份登录。
+
+Signed out ({})
+已退出登录（{}）
 
 Signed out here
 在此处已退出登录
@@ -13848,6 +13977,9 @@ The Token Pool’s service couldn’t be started there: {}
 
 The VPN couldn't be saved.
 无法保存 VPN。
+
+The Vault Is Empty
+保险库是空的
 
 The Window Server can’t be stopped, only restarted.
 窗口服务器无法停止，只能重启。
@@ -16036,6 +16168,9 @@ Waiting now
 Waiting: {}
 正在等待：{}
 
+Waits for Codex until {}
+等待 Codex 至 {}
+
 Waits less than
 每秒等待次数低于
 
@@ -16170,6 +16305,12 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 
 What you change applies when you leave Rescue.
 所做更改在退出救援模式时生效。
+
+What you put here, every agent of this project can read and use.
+您放在这里的内容，此项目的每个代理都能读取和使用。
+
+What you put here, only this project’s lead can use until this host is set up again.
+您放在这里的内容，在此主机重新设置之前，只有此项目的主导代理能使用。
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 你输入的内容会原样进入 {} 的输入框，输入时到达的消息可能会插在中间。下方的消息栏不会这样被打乱：只有消息栏做不到的事才解锁终端。
@@ -17005,6 +17146,9 @@ changed {}
 charging, full in {}
 正在充电，{} 后充满
 
+command
+命令
+
 compile going on
 个编译正在进行
 
@@ -17032,11 +17176,20 @@ deleting
 desktop commands
 桌面命令
 
+done
+已完成
+
 downgrade {n} packages
 other: 降级 {n} 个软件包
 
 downloading
 正在下载
+
+drained
+已收尾
+
+draining
+收尾中
 
 driving {}
 驱动{}
@@ -17092,11 +17245,17 @@ other: 每 {n} 分钟
 exit code {}
 退出代码 {}
 
+exited
+已退出
+
 fields
 字段
 
 files
 文件
+
+filtered
+已过滤
 
 following
 实时跟随
@@ -17157,6 +17316,9 @@ hour
 
 iPhone
 iPhone
+
+idle
+空闲
 
 in a minute
 一分钟后
@@ -17596,6 +17758,12 @@ passphrase
 password
 密码
 
+paused
+已暂停
+
+pausing
+正在暂停
+
 plugged in, charge limit {}%
 已接电，充电上限 {}%
 
@@ -17613,6 +17781,9 @@ pull request #{} {}{}
 
 quitting in {} s at most
 最迟 {} 秒后退出
+
+read-only
+只读
 
 recommended for this touchpad
 此触控板推荐设置
@@ -17659,6 +17830,9 @@ slot {}
 slots of the pool in use
 池中已用插槽
 
+slow-menu
+慢响应菜单
+
 some of it couldn’t be read
 部分内容无法读取
 
@@ -17670,6 +17844,12 @@ ssh、git 等程序可使用 Passwords 中的 SSH 密钥登录。每个程序在
 
 ssh://you@host or host.ts.net
 ssh://you@host 或 host.ts.net
+
+starting
+启动中
+
+stopped
+已停止
 
 sudo needs your password to run this{}:
 sudo 需要您的密码以运行以下命令{}：
@@ -17920,6 +18100,9 @@ under a minute
 under a second
 不到一秒
 
+unknown
+未知
+
 unpacking
 正在解压
 
@@ -17980,6 +18163,15 @@ validating
 visibility down to {}
 能见度低至 {}
 
+waiting for checks
+等待检查
+
+waiting for lead
+等待主导代理
+
+waiting for {}
+等待 {}
+
 website
 网站
 
@@ -18009,6 +18201,9 @@ without {}
 
 without {}, {} and {} more
 不含 {}、{} 及其他 {} 项
+
+working
+工作中
 
 written {}
 写入于{}
@@ -18091,6 +18286,9 @@ other: {n} 份备份
 {n} backups chosen.
 other: 已选择 {n} 份备份。
 
+{n} blocked
+other: {n} 项受阻
+
 {n} can’t sign in
 other: {n} 个无法登录
 
@@ -18114,6 +18312,9 @@ other: {n} 天
 
 {n} days ago
 other: {n} 天前
+
+{n} decisions for you
+other: {n} 项待您决定
 
 {n} due today
 other: {n} 项今天到期
@@ -19335,6 +19536,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {}% cover
 云量 {}%
+
+{}% ctx
+上下文 {}%
 
 {}% left (warns under {}%)
 剩余 {}%（低于 {}% 时警告）

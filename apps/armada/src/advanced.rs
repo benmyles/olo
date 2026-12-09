@@ -593,7 +593,7 @@ impl AdvancedWindow {
             Some(items) if items.is_empty() => crate::armada_empty_well(
                 "todo",
                 olo_kit::tr!("No Reminders"),
-                &olo_kit::tr!("What {} must not forget: given to it again each time it compacts its context, so it stays with it.", handle),
+                olo_kit::tr!("What {} must not forget: given to it again each time it compacts its context, so it stays with it.", handle),
                 false,
             ),
             Some(_) => {

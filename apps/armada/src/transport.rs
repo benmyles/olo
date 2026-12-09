@@ -106,7 +106,7 @@ pub fn parse_ssh_address(addr: &str) -> (String, String, u16) {
 pub fn default_host_label(address: &str) -> String {
     let trimmed = address.trim();
     if trimmed.eq_ignore_ascii_case("local") {
-        return "This Computer".into();
+        return crate::config::THIS_COMPUTER.into();
     }
     let (_, host, _) = parse_ssh_address(trimmed);
     if host.is_empty() {

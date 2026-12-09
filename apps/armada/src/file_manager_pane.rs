@@ -21,7 +21,7 @@ impl ArmadaApp {
 
     /// A file manager of `host`'s at `path`, added to the side list (not yet shown).
     pub(crate) fn add_file_manager(&mut self, host: &str, path: PathBuf, kept: Option<SavedFolder>, cx: &mut Cx<Self>) -> u64 {
-        let label = self.config.hosts.iter().find(|h| h.id == host).map_or_else(|| host.to_owned(), |h| h.label.clone());
+        let label = self.config.hosts.iter().find(|h| h.id == host).map_or_else(|| host.to_owned(), crate::config::HostEntry::shown_label);
         // (Its home's full path once the host has said it: a full path typed is taken
         // from it.)
         let home = if self.connected_host_id.as_deref() == Some(host) { self.host_home() } else { String::new() };

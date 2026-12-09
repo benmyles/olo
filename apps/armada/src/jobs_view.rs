@@ -1524,7 +1524,7 @@ impl ArmadaApp {
         let silent = !active(&job) && matches!(self.jobs_pane.shown, Output::Shown { wrote: false, following: None, cut: None, .. });
         let said = if waiting || never || silent { String::new() } else { said };
         let output: Element = match failed {
-            Some(why) => armada_empty_well_for("process", olo_kit::words::tr("Its Output Isn’t Shown"), &why, avail_h * 0.6),
+            Some(why) => armada_empty_well_for("process", olo_kit::words::tr("Its Output Isn’t Shown"), why, avail_h * 0.6),
             None if waiting => armada_empty_well_for("process", olo_kit::words::tr("Not Started Yet"), olo_kit::words::tr("What it writes shows here once it starts."), avail_h * 0.6),
             None if never => armada_empty_well_for("process", olo_kit::words::tr("Never Started"), olo_kit::words::tr("It wrote nothing: it ended before it started."), avail_h * 0.6),
             None if silent => armada_empty_well_for("process", olo_kit::words::tr("Nothing Written"), olo_kit::words::tr("It ended without writing anything."), avail_h * 0.6),

@@ -367,6 +367,9 @@ Rex 主機可擁有自己的 Token Pool（包含這些帳號）：即使這台�
 A Token Pool of the host’s own: agents there use its accounts, with this computer off.
 主機自己的 Token Pool：即使這台電腦關機，那裡的代理也能使用它的帳號。
 
+A Vault is a project’s. Launch a lead agent to make this host’s first project.
+保險庫屬於某個專案。啟動一個主導代理，為此主機建立第一個專案。
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 WireGuard 設定檔（來自伺服器或 wg-quick）會與金鑰一起儲存。連線期間只使用其中指定的 DNS 伺服器。
 
@@ -541,6 +544,12 @@ A rising swell
 A row of dots
 一排圓點
 
+A screen is a whole Olo desktop of an agent’s own on the host, with Chrome ready: what it uses a browser or a graphical app on, and what you watch it do. Setting it up fetches Olo (about 600 MB) under the account the daemon runs as, and touches nothing else.
+螢幕是主機上屬於某個代理自己的完整 Olo 桌面，已備好 Chrome：代理在上面使用瀏覽器或圖形 App，您可以在這裡看它操作。設定時會把 Olo（約 600 MB）下載到常駐程式執行所用的帳號下，不碰其他任何東西。
+
+A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB).
+螢幕是主機上屬於某個代理自己的 Olo 桌面，附有 Chrome。設定時會把 Olo 下載到那裡（約 600 MB）。
+
 A script of {} failed (code {}).
 {} 的指令稿執行失敗（代碼 {}）。
 
@@ -666,6 +675,9 @@ Accounts that may sign in through the login server, kept in {}.
 
 Accounts:
 帳號：
+
+Account’s limit: asks to switch model
+帳號已達上限：請求切換模型
 
 Account…
 帳號…
@@ -919,6 +931,9 @@ Agent Screen “{}” is waiting for a code
 Agent Screens
 代理螢幕
 
+Agent Screens Aren’t Set Up on {}
+{} 上未設定代理螢幕
+
 Agent Settings
 代理程式設定
 
@@ -954,6 +969,9 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 這裡的代理程式無法執行容器：這台主機缺少 podman 所需的部分元件，而設定在這台主機上不知道有哪個套件管理員可以安裝它們。
+
+Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
+代理會在這裡寫下正在做的事、接下來的事和在等待的事，您也可以：在下方輸入一項。
 
 Agents put what they are doing, what is next and what they wait on here.
 代理在這裡寫下正在做的事、接下來的事和在等待的事。
@@ -1270,6 +1288,12 @@ An agent is at rest here
 An agent is working here
 有代理程式正在這裡工作
 
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
+代理需要圖形 App 或瀏覽器時會啟動一個螢幕（olo-screen start），它會顯示在這裡。您也可以在下方啟動一個。
+
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
+代理需要圖形 App 或瀏覽器時會啟動一個螢幕（olo-screen start），您可以在這裡即時觀看並接手。在下方取個名字即可自己啟動一個。
+
 An app
 應用程式
 
@@ -1450,6 +1474,9 @@ Applying… (an administrator's password may be asked for)
 Apply…
 套用…
 
+Approval: {}
+核准：{}
+
 Approve requests without asking, for a while
 暫時自動核准要求
 
@@ -1588,6 +1615,9 @@ Ask about your calendars
 Ask about your calendars here: the assistant is given the events of the ones you show, a month back and four months on. It can draft events; nothing is added until you save it.
 在這裡詢問行事曆。助手可查看已顯示行事曆中過去一個月到未來四個月的行程，也可以起草行程，由您儲存後才會新增。
 
+Ask an agent for a standup, a burn-down or anything else it can keep up to date, and it pins it here (oa pin set). What you press on a pin is said to the agent that made it.
+請代理做一份站會、燃盡圖或其他它能保持更新的內容，它就會釘選在這裡（oa pin set）。您在釘選上按下的內容會告訴製作它的代理。
+
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 在這裡詢問天氣。助手可以參考完整的逐小時預報。
 
@@ -1645,14 +1675,29 @@ Asking how Rex is set up there
 Asking it…
 正在要求…
 
+Asking the host what screens it has.
+正在詢問主機有哪些螢幕。
+
 Asking whether {} can use sudo
 正在確認 {} 能否使用 sudo
 
 Asking…
 正在詢問…
 
+Asks a question
+提出了一個問題
+
 Asks for your password when a program needs more rights.
 程式需要更高權限時要求輸入密碼。
+
+Asks to accept Full Permissions
+請求接受 Full Permissions
+
+Asks to review new hooks
+請求審查新的掛鉤
+
+Asks to trust its folder
+請求信任其資料夾
 
 Asks who is logging in.
 詢問要登入的使用者。
@@ -2395,6 +2440,9 @@ Cancelled
 Cancelled the job {}.
 已取消工作 {}。
 
+Can’t Reach {}
+無法連線 {}
+
 Can’t come back as it was: {} and {} more.
 以下項目無法恢復原狀：{}，另有 {} 項。
 
@@ -2619,6 +2667,9 @@ Choose All
 
 Choose Another Folder…
 選擇其他資料夾…
+
+Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+選擇 Manage Token Pool… 登入 Claude 或 ChatGPT 帳號。設為使用該池的程式會共用它。
 
 Choose None
 取消全選
@@ -3030,6 +3081,9 @@ Columns
 
 Command
 命令
+
+Command Center: unlock terminal
+Command Center：解鎖終端機
 
 Command Palette
 指令面板
@@ -4840,6 +4894,9 @@ Everything else's brightness
 Everything it needs looked for, in {}.
 已在 {} 中檢查所有必需資料。
 
+Exited ({})
+已結束（{}）
+
 Expand
 展開
 
@@ -4947,6 +5004,9 @@ Fahrenheit (°F)
 
 Failed
 失敗
+
+Failed as it started (exit {})
+啟動時失敗（結束碼 {}）
 
 Failed just now
 剛剛失敗
@@ -5980,6 +6040,9 @@ Hosts and Ports…
 Hosts:
 主機：
 
+Hosts…
+主機…
+
 Hotspot
 熱點
 
@@ -6069,6 +6132,9 @@ Idle States
 
 Idle: the middle of {} round trips
 閒置時：{} 次往返的中位數
+
+If Passwords asks, allow it there.
+如果 Passwords 詢問，請在那裡允許。
 
 If it does, confirm here, and on the phone too.
 如果一致，請在這裡和手機上分別確認。
@@ -7453,6 +7519,9 @@ Looking at both hosts
 Looking at its disk…
 正在檢查磁碟…
 
+Looking at the Host’s Screens
+正在查看主機的螢幕
+
 Looking at what’s there
 正在檢查已有內容
 
@@ -8578,6 +8647,9 @@ Nix
 No
 否
 
+No Accounts in the Pool
+池中沒有帳號
+
 No Agent Screens
 沒有代理螢幕
 
@@ -8614,6 +8686,9 @@ No Other Windows
 No Project
 無專案
 
+No Project Yet
+還沒有專案
+
 No Projects Yet
 還沒有專案
 
@@ -8635,8 +8710,17 @@ No SSH hosts yet
 No Saved Groups
 沒有已儲存的群組
 
+No Screen Selected
+未選擇螢幕
+
+No Screens Yet
+還沒有螢幕
+
 No Section
 無區段
+
+No Ships at Sea
+海上沒有船
 
 No To-Do Chosen
 未選取待辦事項
@@ -9157,6 +9241,9 @@ Nothing Found
 Nothing Here
 這裡沒有內容
 
+Nothing Is Pinned
+沒有釘選內容
+
 Nothing Written
 沒有輸出
 
@@ -9231,6 +9318,9 @@ Nothing of this kind has happened in this tree yet.
 
 Nothing of yours on {} was deleted.
 {} 上您的任何內容都未被刪除。
+
+Nothing on the Board
+看板上還沒有內容
 
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 這台電腦沒有授予「{}」任何權限。若要授權，請前往「偏好設定 ▸ Olo Rex Client」。
@@ -9547,6 +9637,12 @@ Olo 沒有適用於 {} 的輸入輔助程式。
 Olo installs its skills for agents at each agent’s start, or now.
 Olo 會在每個代理程式啟動時安裝其代理程式技能，也可以現在安裝。
 
+Olo is put under the account’s home on the host and nowhere else. About 600 MB is fetched: a few minutes.
+Olo 只放在主機上該帳號的家目錄下，別處都不放。需下載約 600 MB：幾分鐘。
+
+Olo is put under the account’s home on the host, and nowhere else.
+Olo 只放在主機上該帳號的家目錄下，別處都不放。
+
 Olo is up to date (looked {}).
 Olo 已是最新版本（上次檢查：{}）。
 
@@ -9609,6 +9705,9 @@ Olo’s bridge is on “{}”.
 
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 「{}」尚未安裝 Olo 橋接工具。若要安裝，請選擇「代理程式 ▸ 安裝 Olo 橋接工具」。
+
+Olo’s helper for hosts is being put there, under the account the daemon runs as.
+正在把 Olo 的主機助手放到那裡，放在常駐程式執行所用的帳號下。
 
 Olo’s keyring isn’t running here; it starts with your session.
 Olo 鑰匙圈未在這裡執行，它會隨您的工作階段啟動。
@@ -9889,6 +9988,9 @@ Open Telegram
 Open There
 在那裡開啟
 
+Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
+開啟 Token Pool 登入 Claude 或 ChatGPT 帳號。設為使用該池的程式會共用它。
+
 Open Weather to set up its data provider
 開啟 Weather 設定資料提供方
 
@@ -9927,6 +10029,9 @@ Open in Terminal
 
 Open in Tracker
 在 Tracker 中開啟
+
+Open in another app: press R
+在其他 App 中開啟：按 R
 
 Open it to see what it and this computer’s Rex server are.
 開啟它即可查看它和這台電腦 Rex 伺服器的資訊。
@@ -10044,6 +10149,9 @@ Out of date on {}
 
 Out of memory:
 記憶體耗盡時：
+
+Out of quota ({})
+配額已用完（{}）
 
 Out of quota till {}
 配額已用完，{} 重設
@@ -10254,6 +10362,9 @@ Password:
 
 Passwords
 Passwords
+
+Passwords and SSH keys you put here are kept for this project.
+您放在這裡的密碼和 SSH 金鑰會為此專案保存。
 
 Passwords and sign-ins: there's no login keyring here to keep them in, so they didn't come along.
 密碼和登入資料：這裡沒有可用於儲存的登入鑰匙圈，因此未匯入。
@@ -10825,6 +10936,9 @@ Protocol
 Protocol Buffers
 Protocol Buffers
 
+Provider busy · retry {}s
+提供者忙碌 · {} 秒後重試
+
 Provider:
 提供方：
 
@@ -10989,6 +11103,9 @@ Reading /etc/hosts…
 
 Reading Activity…
 正在讀取活動…
+
+Reading Your Password Store
+正在讀取您的密碼庫
 
 Reading battery…
 正在讀取電池資訊…
@@ -11634,6 +11751,9 @@ Resume This One
 
 Resume Updates
 恢復更新
+
+Resumed another conversation
+恢復了另一個對話
 
 Resumes at its next start
 下次啟動時繼續
@@ -12415,6 +12535,9 @@ Set for the whole computer by {}{}.
 Set up ({} looks).
 已設定（已登錄 {} 種臉部）。
 
+Set up this host or open Hosts… above to connect.
+要連線，請設定此主機，或開啟上方的「主機…」。
+
 Set up with
 設定指令
 
@@ -12432,6 +12555,9 @@ Set up {} as a shared Rex server
 
 Setting
 設定
+
+Setting Up Agent Screens on {}…
+正在 {} 上設定代理螢幕…
 
 Setting it: an administrator’s password is asked…
 正在設定：需要輸入管理員密碼…
@@ -12804,6 +12930,9 @@ Signed in as {} ({}).
 
 Signed in as {}.
 已以 {} 的身分登入。
+
+Signed out ({})
+已登出（{}）
 
 Signed out here
 在此處已登出
@@ -13848,6 +13977,9 @@ The Token Pool’s service couldn’t be started there: {}
 
 The VPN couldn't be saved.
 無法儲存 VPN。
+
+The Vault Is Empty
+保險庫是空的
 
 The Window Server can’t be stopped, only restarted.
 視窗伺服器無法停止，只能重新啟動。
@@ -16036,6 +16168,9 @@ Waiting now
 Waiting: {}
 正在等待：{}
 
+Waits for Codex until {}
+等待 Codex 至 {}
+
 Waits less than
 每秒等待次數低於
 
@@ -16170,6 +16305,12 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 
 What you change applies when you leave Rescue.
 所做更改在離開救援模式時生效。
+
+What you put here, every agent of this project can read and use.
+您放在這裡的內容，此專案的每個代理都能讀取和使用。
+
+What you put here, only this project’s lead can use until this host is set up again.
+您放在這裡的內容，在此主機重新設定之前，只有此專案的主導代理能使用。
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 你輸入的內容會原樣進入 {} 的輸入框，輸入時到達的訊息可能會插在中間。下方的訊息列不會這樣被打亂：只有訊息列做不到的事才解鎖終端機。
@@ -17005,6 +17146,9 @@ changed {}
 charging, full in {}
 正在充電，{} 後充滿
 
+command
+命令
+
 compile going on
 個編譯正在進行
 
@@ -17032,11 +17176,20 @@ deleting
 desktop commands
 桌面指令
 
+done
+已完成
+
 downgrade {n} packages
 other: 降級 {n} 個套件
 
 downloading
 正在下載
+
+drained
+已收尾
+
+draining
+收尾中
 
 driving {}
 驅動{}
@@ -17092,11 +17245,17 @@ other: 每 {n} 分鐘
 exit code {}
 結束代碼 {}
 
+exited
+已結束
+
 fields
 欄位
 
 files
 檔案
+
+filtered
+已過濾
 
 following
 即時跟隨
@@ -17157,6 +17316,9 @@ hour
 
 iPhone
 iPhone
+
+idle
+閒置
 
 in a minute
 一分鐘後
@@ -17596,6 +17758,12 @@ passphrase
 password
 密碼
 
+paused
+已暫停
+
+pausing
+正在暫停
+
 plugged in, charge limit {}%
 已接電，充電上限 {}%
 
@@ -17613,6 +17781,9 @@ pull request #{} {}{}
 
 quitting in {} s at most
 最遲 {} 秒後退出
+
+read-only
+唯讀
 
 recommended for this touchpad
 此觸控板建議設定
@@ -17659,6 +17830,9 @@ slot {}
 slots of the pool in use
 池中已用插槽
 
+slow-menu
+慢回應選單
+
 some of it couldn’t be read
 部分內容無法讀取
 
@@ -17670,6 +17844,12 @@ ssh、git 等程式可使用 Passwords 中的 SSH 金鑰登入。每個程式在
 
 ssh://you@host or host.ts.net
 ssh://you@host 或 host.ts.net
+
+starting
+啟動中
+
+stopped
+已停止
 
 sudo needs your password to run this{}:
 sudo 需要您的密碼以執行以下指令{}：
@@ -17920,6 +18100,9 @@ under a minute
 under a second
 不到一秒
 
+unknown
+未知
+
 unpacking
 正在解壓縮
 
@@ -17980,6 +18163,15 @@ validating
 visibility down to {}
 能見度低至 {}
 
+waiting for checks
+等待檢查
+
+waiting for lead
+等待主導代理
+
+waiting for {}
+等待 {}
+
 website
 網站
 
@@ -18009,6 +18201,9 @@ without {}
 
 without {}, {} and {} more
 缺少 {}、{} 及另外 {} 項
+
+working
+工作中
 
 written {}
 寫入於{}
@@ -18091,6 +18286,9 @@ other: {n} 份備份
 {n} backups chosen.
 other: 已選擇 {n} 份備份。
 
+{n} blocked
+other: {n} 項受阻
+
 {n} can’t sign in
 other: {n} 個無法登入
 
@@ -18114,6 +18312,9 @@ other: {n} 天
 
 {n} days ago
 other: {n} 天前
+
+{n} decisions for you
+other: {n} 項待您決定
 
 {n} due today
 other: {n} 項今天到期
@@ -19335,6 +19536,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {}% cover
 雲量 {}%
+
+{}% ctx
+上下文 {}%
 
 {}% left (warns under {}%)
 剩餘 {}%（低於 {}% 時警告）

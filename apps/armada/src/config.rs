@@ -141,9 +141,21 @@ fn yes() -> bool {
     true
 }
 
+/// The local host's name where the person has given it none: ours, stored as it is here, in
+/// English, and shown in the person's language ([`HostEntry::shown_label`]).
+pub const THIS_COMPUTER: &str = "This Computer";
+
 impl HostEntry {
     pub fn is_local(&self) -> bool {
         self.address.trim().eq_ignore_ascii_case("local")
+    }
+
+    /// The host's name as shown: the local host's own default ([`THIS_COMPUTER`], ours) in the
+    /// person's language, and any other as it is stored, never translated: a name the person
+    /// gave. (A local host the person named "This Computer" by hand is shown in their
+    /// language too: the same words, ours.)
+    pub fn shown_label(&self) -> String {
+        if self.is_local() && self.label == THIS_COMPUTER { olo_kit::words::tr(THIS_COMPUTER).to_owned() } else { self.label.clone() }
     }
 
     /// Resolve effective SSH authentication method, honoring legacy `ssh_key_op_ref`.
@@ -228,13 +240,13 @@ fn load_config_at(p: &std::path::Path) -> ClientConfig {
     let mut cfg: ClientConfig = std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     for h in &mut cfg.hosts {
         if h.is_local() && (h.label == "This Computer (local)" || h.label == "This Host (local)") {
-            h.label = "This Computer".into();
+            h.label = THIS_COMPUTER.into();
         }
     }
     if cfg.hosts.is_empty() {
         cfg.hosts.push(HostEntry {
             id: "local".into(),
-            label: "This Computer".into(),
+            label: THIS_COMPUTER.into(),
             address: "local".into(),
             ssh_key_op_ref: None,
             ssh_auth: SshAuth::Auto,
