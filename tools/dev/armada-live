@@ -6694,16 +6694,17 @@ def pin_kind(c):
     the key, the pin's data as it was. Codex on the mock runs the two commands as scripted
     turns; a real agent is asked once to run both, each answer kept as its shell's `tee`
     wrote it. (Antigravity: written, not yet run: owed with its quota.)"""
+    tree = c.own_project()
     folder = c.folder("own")
     oa_bin = c.run.bin / "oa"
     lead = f"{c.name}-lead"
     (folder / "job.json").write_text(json.dumps({"id": "7f3a2c", "name": "deploy-eu", "state": "running", "command": "./deploy.sh --region eu", "progress": {"value": 12, "max": 40}}))
     (folder / "bad.json").write_text(json.dumps({"id": "7f3a2c", "name": "deploy-eu", "state": "paused"}))
     runs = [
-        f'"{oa_bin}" pin set {TREE} deploy --title "Deploy EU" --kind job --data job.json 2>&1 | tee -a set.txt',
-        f'"{oa_bin}" pin data {TREE} deploy bad.json 2>&1 | tee -a bad.txt',
+        f'"{oa_bin}" pin set {tree} deploy --title "Deploy EU" --kind job --data job.json 2>&1 | tee -a set.txt',
+        f'"{oa_bin}" pin data {tree} deploy bad.json 2>&1 | tee -a bad.txt',
     ]
-    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+    c.run.oa("agent", "add", tree, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
     with persons_app(c):
         if c.harness == "codex":
             turns = [{"run": run, "reason": reason, "then": then, "plain": True} for run, reason, then in zip(runs, ("Pin the job", "Set its data"), ("Pinned.", "Set."))]
@@ -6732,7 +6733,7 @@ def pin_kind(c):
         if width != 322:
             raise Failed(f"its picture is {width} points wide (322 wanted): {said[:600]!r}")
         shutil.copy(path, c.dir / "agent-picture.png")
-        pin = next((p for p in c.run.oa_json("pin", "list", TREE) if p.get("name") == "deploy"), None)
+        pin = next((p for p in c.run.oa_json("pin", "list", tree) if p.get("name") == "deploy"), None)
         (c.dir / "pin.json").write_text(json.dumps(pin, indent=2))
         view = json.dumps((pin or {}).get("view"), ensure_ascii=False)
         if not pin or pin.get("kind") != "job" or '"action": "stop:7f3a2c"' not in view or '"text": "Running"' not in view:
@@ -6741,7 +6742,7 @@ def pin_kind(c):
         (c.dir / "bad.txt").write_text(bad)
         if "state: one of queued, running, stopping, succeeded, failed, cancelled" not in bad:
             raise Failed(f"data without the job's shape wasn't refused naming its key: {bad[:600]!r}")
-        kept = next((p for p in c.run.oa_json("pin", "list", TREE) if p.get("name") == "deploy"), {}).get("data", {})
+        kept = next((p for p in c.run.oa_json("pin", "list", tree) if p.get("name") == "deploy"), {}).get("data", {})
         if kept.get("state") != "running":
             raise Failed(f"the refused data changed the pin: {kept}")
     return f"{c.harness}'s `oa pin set --kind job` answered {path.name}, {width} points wide, drawn by the person's app in its own session; the daemon made its view (its Stop, Running); a state no job has refused naming “state”, the pin as it was"
