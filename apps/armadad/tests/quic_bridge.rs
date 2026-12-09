@@ -86,8 +86,8 @@ fn a_bridge_is_told_its_person_in_its_first_line_and_serves_nothing_without_it()
     daemon.set_nonblocking(false).unwrap();
 
     use olo_armada_proto::{AuthLevel, CallerContext, Request, RpcEnvelope, UserIdentity};
-    let ben = UserIdentity { handle: "ben".into(), email: "ben@example.com".into(), display_name: "Ben".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-    let envelope = |id: u64| RpcEnvelope { id, caller: CallerContext { user: Some(ben.clone()), ..Default::default() }, request: Request::TreeList }.line().unwrap();
+    let ana = UserIdentity { handle: "ana".into(), email: "ana@example.com".into(), display_name: "Ana".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+    let envelope = |id: u64| RpcEnvelope { id, caller: CallerContext { user: Some(ana.clone()), ..Default::default() }, request: Request::TreeList }.line().unwrap();
     let claims = r#"OLO-ARMADA-BRIDGE {"handle":"sam","email":"sam@example.com","name":"Sam","key_fp":"SHA256:samfp","auth_level":{"kind":"local_peer","uid":0},"verified":true}"#;
     let second = hello("eve", "eve@example.com", "Eve", None);
     let mut child = bridge(Some(format!("{claims}\n{}\n{second}{}\n", envelope(1), envelope(2)).as_bytes()));
@@ -271,7 +271,7 @@ fn the_largest_copy_a_terminal_keeps_reaches_an_app_over_the_socket_and_quic() {
         let mut started = Command::new(env!("CARGO_BIN_EXE_olo-armadad"));
         ours(started.args(["bridge", "quic"]).env("OLO_ARMADA_QUIC_BIND", "127.0.0.1:0").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()));
         let child = bridge.insert(started.spawn().unwrap());
-        child.stdin.as_mut().unwrap().write_all(hello("ben", "ben@example.com", "Ben", None).as_bytes()).unwrap();
+        child.stdin.as_mut().unwrap().write_all(hello("kim", "kim@example.com", "Kim", None).as_bytes()).unwrap();
         let mut ready = String::new();
         BufReader::new(child.stdout.take().unwrap()).read_line(&mut ready).unwrap();
         let ready: serde_json::Value = serde_json::from_str(&ready).expect("the bridge's handshake");

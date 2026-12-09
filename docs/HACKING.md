@@ -4144,7 +4144,14 @@ it.
   its last line ends where a word does, with "…", its whole in a tip and
   what agents read; words that grow with what they say, which mustn't
   push the rest of a window away: Agent Armada's agent head, what a
-  start's folder brings, at most three),
+  start's folder brings, at most three; and `StringView::lines_at(width)`,
+  the lines its words take wrapped to `width` in its size and font, in
+  the language shown: for words none of which may be cut, given
+  `.lines(view.lines_at(width))`, and for a column that counts what is
+  set in it, so it counts what is drawn. Never a count of lines fixed
+  for the English: Agent Armada's notice under "Daemon out of date"
+  takes three lines in English and four in eight other languages, and
+  in three, counted three, it was cut to "…", found-1 r1, 2026-12-09),
   `StringView::cut(true)` (one line as wide as it's given, not as its
   text, cut short with "…" and its whole in a tip and to agents: a path
   that changes as work goes on, DiskBackup's "Now: …", mustn't make its

@@ -203,10 +203,26 @@ impl StringView {
     }
 }
 
+impl StringView {
+    /// How many lines its words take wrapped to `width` points, in its own size and font, as
+    /// [`Self::lines`] draws them: for what keeps room for every one of them (a column that
+    /// counts what is set in it), and for `lines` itself where none may be cut, in whatever
+    /// language its words are.
+    pub fn lines_at(&self, width: f32) -> usize {
+        paragraph_rows(&self.text, self.size, &self.font(), width.max(1.0)).len().max(1)
+    }
+
+    /// The font it is drawn in.
+    fn font(&self) -> olo_interface::Font {
+        let weight = if self.bold { FontWeight::BOLD } else { FontWeight::NORMAL };
+        if self.mono { style::mono_font(weight) } else { style::ui_font(weight) }
+    }
+}
+
 impl IntoElement for StringView {
     fn into_element(self) -> Element {
         let weight = if self.bold { FontWeight::BOLD } else { FontWeight::NORMAL };
-        let (mono, font) = (self.mono, if self.mono { style::mono_font(weight) } else { style::ui_font(weight) });
+        let (mono, font) = (self.mono, self.font());
         if self.wrap
             && let Some(most) = self.lines
         {

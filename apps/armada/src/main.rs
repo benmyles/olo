@@ -2359,15 +2359,16 @@ impl ArmadaApp {
         if self.person_on_command_line && self.conn.is_some() {
             let p = theme::palette();
             col = col.child(
-                div().flex().flex_col().gap(px(m::TIGHT)).w_full().child(Self::update_row(olo_kit::tr!("Daemon out of date"), Some(warning_ink_on(p.panel_background, &p)), cx)).child(
-                    StringView::new(olo_kit::tr!("Every account on this host can read your name, email and key fingerprint on its command line."))
-                        .small(true)
-                        .dim(true)
-                        .lines(3),
-                ),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(m::TIGHT))
+                    .w_full()
+                    .child(Self::update_row(olo_kit::tr!("Daemon out of date"), Some(warning_ink_on(p.panel_background, &p)), width, cx))
+                    .child(Self::command_line_notice().lines(Self::notice_lines(width))),
             );
         } else if self.daemon_behind && self.conn.is_some() {
-            col = col.child(Self::update_row(olo_kit::tr!("Daemon update ready"), None, cx));
+            col = col.child(Self::update_row(olo_kit::tr!("Daemon update ready"), None, width, cx));
         }
         // (Each agent and kind whose stored manifest still names folders to keep it from or
         // to, which no build since ARMADA-HOST-15 keeps: named till they are taken out.)
@@ -2430,7 +2431,7 @@ impl ArmadaApp {
             // sidebar (a horizontal third, a half of a small screen) each is a line cut where
             // a word ends, its whole in a tip and to agents: in full, a third at 1.5× left
             // the list 10 points and at 2× none, HOST-19's pictures.)
-            let others = self.sidebar_fixed_h(tight_v, foot) + SIDEBAR_LIST_LEAST;
+            let others = self.sidebar_fixed_h(tight_v, foot, width) + SIDEBAR_LIST_LEAST;
             let wide = (width - 2.0 * m::SPACING).max(1.0);
             let font = style::ui_font(FontWeight::NORMAL);
             let wrapped: f32 = said
@@ -2611,7 +2612,7 @@ impl ArmadaApp {
         // menu command; dimmed, never hidden, with no host. Folded away where the agents'
         // list wouldn't keep its three rows beside them, the host's warnings set first: a
         // horizontal third at 2× left the list 55 points, HOST-19's test.)
-        let tools_fit = self.sidebar_fixed_h(tight_v, foot) + warned_h + SIDEBAR_LIST_LEAST + m::TOOLBAR_HEIGHT + Self::sidebar_spacing(tight_v).1 <= height;
+        let tools_fit = self.sidebar_fixed_h(tight_v, foot, width) + warned_h + SIDEBAR_LIST_LEAST + m::TOOLBAR_HEIGHT + Self::sidebar_spacing(tight_v).1 <= height;
         let tools = tools_fit.then(|| {
             div().w_full().flex_shrink_0().child(
                 olo_kit::widgets::ToolBar::new("side-tools", "Tools", cx.listener(|app: &mut Self, command: &str, cx| {
@@ -2642,17 +2643,31 @@ impl ArmadaApp {
         (host.agents_sudo.set_ups() && !host.agents_sudo_kept).then(|| host.agents_sudo.said()).flatten()
     }
 
-    fn sidebar_fixed_h(&self, tight_v: bool, foot: f32) -> f32 {
+    /// What a host's daemon older than `bridge` shows every account there, said under its
+    /// line ([`Self::notice_lines`] of them, none cut).
+    fn command_line_notice() -> StringView {
+        StringView::new(olo_kit::tr!("Every account on this host can read your name, email and key fingerprint on its command line.")).small(true).dim(true)
+    }
+
+    /// The lines [`Self::command_line_notice`] takes in a sidebar `width` wide: as many as its
+    /// words take there, in whatever language. (Three were drawn, and the sidebar counted
+    /// three, which cut eight languages' words to "…", their end in a tip: German's takes four
+    /// lines at the sidebar's own width, and Dutch, French, Italian, Japanese, Portuguese,
+    /// Russian and Spanish four at its least; and Chinese and Korean, in two, were counted
+    /// three, found-1 r1.)
+    fn notice_lines(width: f32) -> usize {
+        Self::command_line_notice().lines_at(width - 2.0 * m::SPACING)
+    }
+
+    fn sidebar_fixed_h(&self, tight_v: bool, foot: f32, width: f32) -> f32 {
         let (edge, gap) = Self::sidebar_spacing(tight_v);
         let mut h = 2.0 * edge + foot + m::CONTROL_HEIGHT + gap;
         // (The sudo line's two buttons, under the host's warnings.)
         if self.conn.is_some() && self.status.is_some() && self.agents_sudo_said().is_some() {
             h += olo_kit::widgets::SMALL_BUTTON_HEIGHT + gap;
         }
-        if self.person_on_command_line && self.conn.is_some() {
-            h += m::CONTROL_HEIGHT + m::TIGHT + 3.0 * style::SMALL_SIZE * style::LINE_HEIGHT + gap;
-        } else if self.daemon_behind && self.conn.is_some() {
-            h += m::CONTROL_HEIGHT + gap;
+        if let Some(update) = self.update_said_h(width) {
+            h += update + gap;
         }
         if self.conn.is_some() && self.status.as_ref().is_some_and(|s| !s.path_limits_unkept.is_empty()) {
             h += 2.0 * style::SMALL_SIZE * style::LINE_HEIGHT + gap;
@@ -2664,9 +2679,57 @@ impl ArmadaApp {
         h
     }
 
-    /// The sidebar's line that the host's daemon wants updating, `said`, and its Update….
-    fn update_row(said: impl Into<SharedString>, ink: Option<Hsla>, cx: &mut Cx<Self>) -> Element {
-        let line = StringView::new(said.into()).small(true).cut(true).height(olo_kit::widgets::SMALL_BUTTON_HEIGHT);
+    /// The height of what the sidebar says of a host's daemon that wants updating, in a
+    /// sidebar `width` wide, as drawn: its line and Update… ([`Self::update_row_h`]), and
+    /// under "Daemon out of date" every line of its notice. None where nothing is said.
+    fn update_said_h(&self, width: f32) -> Option<f32> {
+        if self.person_on_command_line && self.conn.is_some() {
+            Some(Self::update_row_h(olo_kit::tr!("Daemon out of date"), width) + m::TIGHT + (Self::notice_lines(width) as f32 * style::SMALL_SIZE * style::LINE_HEIGHT).ceil())
+        } else if self.daemon_behind && self.conn.is_some() {
+            Some(Self::update_row_h(olo_kit::tr!("Daemon update ready"), width))
+        } else {
+            None
+        }
+    }
+
+    /// Whether the sidebar's line that the host's daemon wants updating, `said`, stands beside
+    /// its Update… in a sidebar `width` wide, each in the language shown; else the button is
+    /// under it and the line whole. (German's "Daemon veraltet" and Spanish's "Daemon
+    /// desactualizado" were cut beside "Aktualisieren…" and "Actualizar…" at the sidebar's
+    /// least width, found-1 r1.)
+    fn update_beside(said: &str, width: f32) -> bool {
+        let room = width - 2.0 * m::SPACING - olo_kit::widgets::button_width("Update…", true) - m::TIGHT;
+        StringView::new(said.to_owned()).small(true).lines_at(room) == 1
+    }
+
+    /// The height of [`Self::update_row`], for the sidebar's count of what is set in it.
+    fn update_row_h(said: &str, width: f32) -> f32 {
+        let row = olo_kit::widgets::SMALL_BUTTON_HEIGHT;
+        if Self::update_beside(said, width) { row } else { row + m::TIGHT + row }
+    }
+
+    /// The sidebar's line that the host's daemon wants updating, `said`, and its Update…: on
+    /// one line where both fit in a sidebar `width` wide ([`Self::update_beside`]), else the
+    /// button under the line, at the right, where it stands beside it.
+    fn update_row(said: impl Into<SharedString>, ink: Option<Hsla>, width: f32, cx: &mut Cx<Self>) -> Element {
+        let said: SharedString = said.into();
+        let beside = Self::update_beside(&said, width);
+        let line = StringView::new(said).small(true).cut(true).height(olo_kit::widgets::SMALL_BUTTON_HEIGHT);
+        let line = match ink {
+            Some(ink) => line.color(ink),
+            None => line,
+        };
+        // (Its label on the small line's baseline: a small button's words are larger than a
+        // small line's and raised over its middle, and centred they stood a pixel above it at
+        // 1× and 1.5×, the layout review's "near-level".)
+        let button = Button::new("Update…")
+            .small()
+            .beside(style::SMALL_SIZE)
+            .tip("Runs set-up again for this host: its daemon is updated in place and its agents keep running.")
+            .on_click(cx.msg(Msg::UpdateHost));
+        if !beside {
+            return div().flex().flex_col().gap(px(m::TIGHT)).w_full().child(line).child(div().flex().flex_row().justify_end().w_full().child(button)).into_element();
+        }
         div()
             .flex()
             .flex_row()
@@ -2676,21 +2739,9 @@ impl ArmadaApp {
             // (As tall as the button: centred in the row in a box of its own height,
             // each top rounded to the pixels on its own, the line's middle and the
             // button's stood apart, and the words a device pixel off its label, B4.)
-            .child(div().flex_1().min_w_0().child(match ink {
-                Some(ink) => line.color(ink),
-                None => line,
-            }))
-            // (Its label on the small line's baseline: a small button's words are
-            // larger than a small line's and raised over its middle, and centred
-            // they stood a pixel above it at 1× and 1.5×, the layout review's
-            // "near-level".)
-            .child(
-                Button::new("Update…")
-                    .small()
-                    .beside(style::SMALL_SIZE)
-                    .tip("Runs set-up again for this host: its daemon is updated in place and its agents keep running.")
-                    .on_click(cx.msg(Msg::UpdateHost)),
-            )
+            .child(div().flex_1().min_w_0().child(line))
+            .child(button)
+            .into_element()
     }
 
     /// The sidebar column's edges above and below, and the gap between its rows: closer in
@@ -8204,113 +8255,167 @@ mod tree_rows {
         .unwrap()
     }
 
-    /// "Daemon update ready" and its Update… button's label stand on one line, to the device
-    /// pixel, at every scale. Each centred in a box of its own height, each box's top rounded
-    /// to the pixels on its own, the two stood a pixel apart (B4). "Daemon out of date"
-    /// too, and what it means, under it, drawn and never cut; each line whole at the
-    /// sidebar's least width as at its own ("Daemon update needed" was cut to "Daemon update
-    /// nee…" there, found-1).
+    /// How a run of [`the_update_lines_and_the_notice_stand_whole_in_every_language`] is told
+    /// the one language it draws in.
+    const IN_LANGUAGE: &str = "OLO_ARMADA_TEST_IN_LANGUAGE";
+
+    /// The sidebar's lines that a host's daemon wants updating, in every language Olo has, at
+    /// every scale, at the sidebar's least width as at its own: "Daemon update ready" (B4) and
+    /// "Daemon out of date" each whole, on its Update… button's label's line to the device
+    /// pixel (each centred in a box of its own height, each box's top rounded to the pixels
+    /// on its own, the two stood a pixel apart, B4), or, where both don't fit, the button
+    /// under it; and under "Daemon out of date" what it means, read whole, never cut to "…"
+    /// with its end in a tip; and the sidebar counting, for what it fits under them, the
+    /// height they're drawn. Each language in a run of this test of its own: the language
+    /// is the whole program's, and the tests beside it read English meanwhile. (In three
+    /// lines, the sidebar counting three, the notice was cut in eight languages: German at
+    /// the sidebar's own width, Dutch, French, Italian, Japanese, Portuguese, Russian and
+    /// Spanish at its least. Beside their longer Update…, "Daemon out of date" was cut in five
+    /// at the least width, and "Daemon update ready" in eight, French's and Italian's at its
+    /// own too, found-1 r1.)
     #[test]
-    fn the_update_line_and_its_button_stand_on_one_line_at_every_scale() {
+    fn the_update_lines_and_the_notice_stand_whole_in_every_language() {
+        if let Ok(code) = std::env::var(IN_LANGUAGE) {
+            return update_lines_whole_in(&code);
+        }
+        let me = std::env::current_exe().expect("the test's own program");
+        let failed: Vec<String> = olo_kit::words::LANGUAGES
+            .iter()
+            .filter_map(|language| {
+                let run = std::process::Command::new(&me)
+                    .args(["--exact", "tree_rows::the_update_lines_and_the_notice_stand_whole_in_every_language", "--nocapture", "--test-threads=1"])
+                    .env(IN_LANGUAGE, language.code)
+                    // (Else the kit takes the settings' language as a window opens.)
+                    .env("OLO_LANGUAGE", language.code)
+                    .output()
+                    .expect("the test run again");
+                let said = String::from_utf8_lossy(&run.stderr).into_owned();
+                eprint!("{}", said.lines().filter(|l| l.starts_with("NOTICE")).map(|l| format!("{l}\n")).collect::<String>());
+                if !run.status.success() {
+                    let failure = said.lines().skip_while(|l| !l.contains("panicked")).skip(1).take(1).collect::<String>();
+                    return Some(format!("{}: {}", language.code, failure.chars().take(400).collect::<String>()));
+                }
+                // (Its proof that it drew: a run that matched no test, the test or its module
+                // renamed and the name above left behind, ran nothing and passed.)
+                let drew = said.lines().any(|l| l.starts_with(&format!("NOTICE {}:", language.code)));
+                (!drew).then(|| format!("{}: drew nothing (no test ran by the name it was asked for)", language.code))
+            })
+            .collect();
+        assert!(failed.is_empty(), "{} of {} languages:\n{}", failed.len(), olo_kit::words::LANGUAGES.len(), failed.join("\n"));
+    }
+
+    /// [`the_update_lines_and_the_notice_stand_whole_in_every_language`] in `code`'s words.
+    fn update_lines_whole_in(code: &str) {
         let _lint = olo_kit::lint::Lint::new();
+        olo_kit::words::set(code);
+        assert_eq!(olo_kit::words::current().code, code, "not drawn in {code}");
+        let update = olo_kit::words::tr("Update…");
+        let notice = olo_kit::words::tr("Every account on this host can read your name, email and key fingerprint on its command line.");
+        let window = sidebar_with_a_host();
+        let c = code.to_owned();
+        ask(&window, move |_, _| {
+            // (How it's laid out in this language, said with the runs of the others.)
+            let beside = |english: &'static str, width: f32| if ArmadaApp::update_beside(olo_kit::words::tr(english), width) { "beside" } else { "under" };
+            let (ready, older) = ("Daemon update ready", "Daemon out of date");
+            eprintln!(
+                "NOTICE {c}: {} lines at {SIDEBAR_DEFAULT}, {} at {SIDEBAR_MIN}; ready {}, {}; out of date {}, {}",
+                ArmadaApp::notice_lines(SIDEBAR_DEFAULT),
+                ArmadaApp::notice_lines(SIDEBAR_MIN),
+                beside(ready, SIDEBAR_DEFAULT),
+                beside(ready, SIDEBAR_MIN),
+                beside(older, SIDEBAR_DEFAULT),
+                beside(older, SIDEBAR_MIN)
+            )
+        });
+        for older in [false, true] {
+            let line = olo_kit::words::tr(if older { "Daemon out of date" } else { "Daemon update ready" });
+            ask(&window, move |app, cx| {
+                app.daemon_behind = !older;
+                app.person_on_command_line = older;
+                app.side_pane = SidePane::new(SIDEBAR_DEFAULT, SIDEBAR_MIN).first(Front::Rest);
+                cx.invalidate();
+            });
+            for width in [None, Some(SIDEBAR_MIN)] {
+                if let Some(width) = width {
+                    ask(&window, move |app, cx| {
+                        app.side_pane = SidePane::new(SIDEBAR_DEFAULT, SIDEBAR_MIN).first(Front::Rest).restored(Some(width), false);
+                        cx.invalidate();
+                    });
+                }
+                for scale in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
+                    let (drawn, cut) = drawn_at(&window, scale);
+                    // (As the review keeps a drawn text: its first 28 characters; Italian's
+                    // "Aggiornamento del daemon pronto" is 31.)
+                    let on = |words: &str| {
+                        let kept: String = words.chars().take(28).collect();
+                        drawn.iter().filter(|(w, _, _)| *w == kept).map(|(_, baseline, _)| (baseline * scale).round() as i32).collect::<Vec<_>>()
+                    };
+                    let at = format!("{code}, {scale}×, {width:?}");
+                    let (l, u) = (on(line), on(update));
+                    assert!(l.len() == 1 && u.len() == 1, "{at}: “{line}” and its button's label not drawn once each: {drawn:?}");
+                    assert!(!cut.iter().any(|c| c == line), "{at}: “{line}” is cut: {drawn:?}");
+                    // (Beside it, on its baseline to the device pixel; else under it.)
+                    let under = (olo_kit::widgets::SMALL_BUTTON_HEIGHT * scale) as i32;
+                    assert!(u[0] == l[0] || u[0] >= l[0] + under, "{at}: “{line}” and its button's label apart by {} device pixels: {drawn:?}", u[0] - l[0]);
+                    // (What the sidebar counts for them, which its warnings and tools are
+                    // fitted by, is the height they're drawn: from under the host's row,
+                    // whose Hosts… is as tall as it, to the next row's top (the project's
+                    // pop-up), less the gap above and under them.)
+                    let nodes = olo_kit::lint::nodes(&window);
+                    let (said_h, sidebar, gap) = ask(&window, |app, _| (app.update_said_h(app.side_pane.width()), app.side_pane.width(), ArmadaApp::sidebar_spacing(SIDEBAR_WINDOW.1 < TIGHT_WINDOW_H).1));
+                    let named = |name: &str| nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(name)).unwrap_or_else(|| panic!("{at}: no button {name}: {nodes:?}"));
+                    let (hosts, button) = (named(olo_kit::words::tr("Hosts…")), named(update));
+                    let theirs = |n: &olo_kit::commands::UiNode| n.id == button.id || n.name.as_deref().is_some_and(|name| name == line || name == notice);
+                    let next = nodes.iter().filter(|n| n.x < sidebar && n.y >= button.y + button.height - 0.5 && !theirs(n)).map(|n| n.y).fold(f32::MAX, f32::min);
+                    let tall = next - (hosts.y + hosts.height) - 2.0 * gap;
+                    assert!((tall - said_h.unwrap_or(0.0)).abs() < 1.0, "{at}: drawn {tall} points tall, counted {said_h:?}: {nodes:?}");
+                    if older {
+                        // (Each of its lines as the review keeps a drawn text: its first 28
+                        // characters.)
+                        assert!(drawn.iter().any(|(w, _, _)| w.trim().chars().count() > 3 && notice.contains(w.trim())), "{at}: the notice isn't drawn: {drawn:?}");
+                        assert!(!cut.iter().any(|c| c == notice), "{at}: the notice is cut, its end in a tip: {drawn:?}");
+                    }
+                }
+            }
+        }
+        window.close();
+    }
+
+    /// The size of [`sidebar_with_a_host`]'s window.
+    const SIDEBAR_WINDOW: (f32, f32) = (1060.0, 680.0);
+
+    /// The app connected to a host (a socket nothing answers on), with its status read.
+    fn sidebar_with_a_host() -> WindowHandle<ArmadaApp> {
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
-        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
-        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", SIDEBAR_WINDOW.0, SIDEBAR_WINDOW.1), move |cx| ArmadaApp::with_config(None, config, cx));
+        let user = UserIdentity { handle: "dana".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         ask(&window, move |app, cx| {
             app.connect_generation += 1;
             app.connecting = false;
             app.conn = Some(conn);
             app.status = Some(ordered_status());
-            app.daemon_behind = true;
             cx.invalidate();
         });
-        for scale in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
-            let until = std::time::Instant::now() + WAIT;
-            while !ask(&window, move |_, cx| {
-                cx.set_headless_scale(scale);
-                cx.scale_factor() == scale
-            }) {
-                assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            let drawn = {
-                let (tx, rx) = mpsc::channel();
-                window.with(move |cx| {
-                    let _ = tx.send(olo_kit::review::drawn_lines(cx));
-                });
-                rx.recv_timeout(WAIT).expect("the window's looper answers")
-            };
-            let line = |words: &str| {
-                let on: Vec<i32> = drawn.iter().filter(|(w, _, _)| w == words).map(|(_, baseline, _)| (baseline * scale).round() as i32).collect();
-                assert_eq!(on.len(), 1, "{scale}×: “{words}” drawn once: {drawn:?}");
-                on[0]
-            };
-            assert_eq!(line("Daemon update ready"), line("Update…"), "{scale}×: the line and its button's label on two device pixels");
+        window
+    }
+
+    /// `window` drawn at `scale`: its lines as the review keeps them (each's first 28
+    /// characters, its baseline, its left), and the whole of each text noted as cut.
+    fn drawn_at(window: &WindowHandle<ArmadaApp>, scale: f32) -> (Vec<(String, f32, f32)>, Vec<String>) {
+        let until = std::time::Instant::now() + WAIT;
+        while !ask(window, move |_, cx| {
+            cx.set_headless_scale(scale);
+            cx.scale_factor() == scale
+        }) {
+            assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
+            std::thread::sleep(Duration::from_millis(20));
         }
-        // (A daemon older than `bridge`: its line on the button's too, and what that means
-        // read whole under it, never cut to "…", at every scale, at the sidebar's least
-        // width as at its own.)
-        let notice = "Every account on this host can read your name, email and key fingerprint on its command line.";
-        for width in [None, Some(SIDEBAR_MIN)] {
-            ask(&window, move |app, cx| {
-                app.person_on_command_line = true;
-                if let Some(width) = width {
-                    app.side_pane = SidePane::new(SIDEBAR_DEFAULT, SIDEBAR_MIN).first(Front::Rest).restored(Some(width), false);
-                }
-                cx.invalidate();
-            });
-            for scale in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
-                let until = std::time::Instant::now() + WAIT;
-                while !ask(&window, move |_, cx| {
-                    cx.set_headless_scale(scale);
-                    cx.scale_factor() == scale
-                }) {
-                    assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-                let (drawn, cut) = {
-                    let (tx, rx) = mpsc::channel();
-                    window.with(move |cx| {
-                        let _ = tx.send((olo_kit::review::drawn_lines(cx), cx.cut_texts().into_iter().map(|(_, whole)| whole.to_string()).collect::<Vec<_>>()));
-                    });
-                    rx.recv_timeout(WAIT).expect("the window's looper answers")
-                };
-                let on = |words: &str| drawn.iter().filter(|(w, _, _)| w == words).map(|(_, baseline, _)| (baseline * scale).round() as i32).collect::<Vec<_>>();
-                assert_eq!(on("Daemon out of date"), on("Update…"), "{scale}×, {width:?}: the line and its button's label apart, or not drawn once: {drawn:?}");
-                // (Each of its lines as the review keeps a drawn text: its first 28
-                // characters.)
-                assert!(drawn.iter().any(|(w, _, _)| w.trim().len() > 3 && notice.contains(w.trim())), "{scale}×, {width:?}: the notice isn't drawn: {drawn:?}");
-                assert!(!cut.iter().any(|c| c == notice), "{scale}×, {width:?}: the notice is cut, its end in a tip: {drawn:?}");
-                assert!(!cut.iter().any(|c| c == "Daemon out of date"), "{scale}×, {width:?}: the line is cut: {drawn:?}");
-            }
-        }
-        // (B4's line, at the sidebar's least width too.)
-        ask(&window, |app, cx| {
-            app.person_on_command_line = false;
-            cx.invalidate();
+        let (tx, rx) = mpsc::channel();
+        window.with(move |cx| {
+            let _ = tx.send((olo_kit::review::drawn_lines(cx), cx.cut_texts().into_iter().map(|(_, whole)| whole.to_string()).collect::<Vec<_>>()));
         });
-        for scale in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
-            let until = std::time::Instant::now() + WAIT;
-            while !ask(&window, move |_, cx| {
-                cx.set_headless_scale(scale);
-                cx.scale_factor() == scale
-            }) {
-                assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            let (drawn, cut) = {
-                let (tx, rx) = mpsc::channel();
-                window.with(move |cx| {
-                    let _ = tx.send((olo_kit::review::drawn_lines(cx), cx.cut_texts().into_iter().map(|(_, whole)| whole.to_string()).collect::<Vec<_>>()));
-                });
-                rx.recv_timeout(WAIT).expect("the window's looper answers")
-            };
-            let on = |words: &str| drawn.iter().filter(|(w, _, _)| w == words).map(|(_, baseline, _)| (baseline * scale).round() as i32).collect::<Vec<_>>();
-            assert_eq!(on("Daemon update ready"), on("Update…"), "{scale}×, least width: B4's line and its button's label apart, or not drawn once: {drawn:?}");
-            assert!(!cut.iter().any(|c| c == "Daemon update ready"), "{scale}×, least width: B4's line is cut: {drawn:?}");
-        }
-        window.close();
+        rx.recv_timeout(WAIT).expect("the window's looper answers")
     }
 
     /// A box taller than its terminal (`ApprovalBox::unread`, B4): its card shows its hook's
