@@ -175,32 +175,20 @@ fn check(service: &str, confdir: Option<&Path>, user: &str, password: &str) -> R
     }
 }
 
-/// The user running this process.
+/// The user running this process. (Its own copy of the entry, whatever
+/// thread asks: [`crate::accounts::passwd`].)
 pub fn current_user() -> Option<String> {
-    // SAFETY: getpwuid returns a pointer into static storage (or null); we
-    // copy the name out before anything else can call it.
-    unsafe {
-        let pw = libc::getpwuid(libc::getuid());
-        if pw.is_null() {
-            return None;
-        }
-        Some(CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned())
-    }
+    // SAFETY: getuid has no preconditions.
+    crate::accounts::passwd(crate::accounts::Key::Uid(unsafe { libc::getuid() }))?.name
 }
 
-/// The user's full name from the GECOS field, if set.
+/// The user's full name from the GECOS field, if set. (Its own copy of
+/// the entry, whatever thread asks: [`crate::accounts::passwd`].)
 pub fn full_name(user: &str) -> Option<String> {
     let c = CString::new(user).ok()?;
-    // SAFETY: as in current_user.
-    unsafe {
-        let pw = libc::getpwnam(c.as_ptr());
-        if pw.is_null() || (*pw).pw_gecos.is_null() {
-            return None;
-        }
-        let gecos = CStr::from_ptr((*pw).pw_gecos).to_string_lossy();
-        let name = gecos.split(',').next().unwrap_or("").trim().to_owned();
-        (!name.is_empty()).then_some(name)
-    }
+    let gecos = crate::accounts::passwd(crate::accounts::Key::Name(&c))?.gecos?;
+    let name = gecos.split(',').next().unwrap_or("").trim().to_owned();
+    (!name.is_empty()).then_some(name)
 }
 
 #[cfg(test)]
