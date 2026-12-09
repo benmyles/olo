@@ -2917,6 +2917,9 @@ Codes texted to this phone aren’t looked for.
 Codex
 Codex
 
+Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
+Codex 自己的审查决定其命令；自动批准只回应 Codex 自己显示的框。
+
 Coding Agents
 编程智能体
 
@@ -6456,6 +6459,12 @@ Its folder becomes {}, and its branch, {}, takes the new name too.
 
 Its folder becomes {}; its branch stays as it is.
 文件夹将改名为 {}，分支名保持不变。
+
+Its folder’s MCP servers (.mcp.json): held off, with the account’s
+其文件夹的 MCP 服务器（.mcp.json）：与账户的一样暂缓
+
+Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
+其文件夹的开发者指令保持有效；Olo Agent Armada 的规则随其第一条消息发送
 
 Its harness says it is in this one
 它的程序说它在这个对话中
@@ -12856,6 +12865,18 @@ Started
 Started before pool settings changed · restart recommended
 在池设置更改前启动 · 建议重启
 
+Started without Olo Agent Armada’s hooks, so its messages are typed and its boxes read from its screen
+启动时没有 Olo Agent Armada 的钩子，因此其消息靠键入发送，其框从屏幕读取
+
+Started without Olo Agent Armada’s hooks: its Codex couldn’t be run to ask whether it takes {}, so its messages are typed and its boxes read from its screen
+启动时没有 Olo Agent Armada 的钩子：无法运行其 Codex 来询问它是否接受 {}，因此其消息靠键入发送，其框从屏幕读取
+
+Started without Olo Agent Armada’s hooks: its Codex didn’t say it takes {}, so its messages are typed and its boxes read from its screen
+启动时没有 Olo Agent Armada 的钩子：其 Codex 没有表示接受 {}，因此其消息靠键入发送，其框从屏幕读取
+
+Started without Olo Agent Armada’s hooks: its Codex refused {} as it started, so its messages are typed and its boxes read from its screen
+启动时没有 Olo Agent Armada 的钩子：其 Codex 在启动时拒绝了 {}，因此其消息靠键入发送，其框从屏幕读取
+
 Started {n} hours ago
 other: 开始于 {n} 小时前
 
@@ -13609,6 +13630,18 @@ The accounts were sent, but {} didn’t confirm it has them ({}). Sync them agai
 The accounts’ latest sign-ins are copied back here first.
 各账户最新的登录信息会先复制回本机。
 
+The account’s own Codex settings run {n} programs: {}
+other: 账户自己的 Codex 设置运行 {n} 个程序：{}
+
+The account’s own Codex settings send hooks to {n} hosts: {}
+other: 账户自己的 Codex 设置向 {n} 个主机发送钩子：{}
+
+The account’s own Codex settings turn on {n} plugins, held off at its start: {}
+other: 账户自己的 Codex 设置启用 {n} 个插件（启动时暂缓）：{}
+
+The account’s own Codex settings turn on {n} plugins: {}
+other: 账户自己的 Codex 设置启用 {n} 个插件：{}
+
 The address has no repository’s name in it.
 地址中未包含仓库名称。
 
@@ -14332,8 +14365,53 @@ This display reports no modes.
 This event
 此日程
 
+This folder has {n} Codex rules files
+other: 此文件夹有 {n} 个 Codex 规则文件
+
 This folder was moved or deleted.
 此文件夹已被移动或删除。
+
+This folder’s .mcp.json names {n} MCP servers: {}
+other: 此文件夹的 .mcp.json 列出 {n} 个 MCP 服务器：{}
+
+This folder’s settings add {n} plugin marketplaces: {}
+other: 此文件夹的设置添加 {n} 个插件市场：{}
+
+This folder’s settings allow {n} kinds of command unasked
+other: 此文件夹的设置允许 {n} 类命令无需询问
+
+This folder’s settings change where it signs in or sends its requests: {}
+此文件夹的设置更改其登录位置或请求的发送位置：{}
+
+This folder’s settings give it {n} more folders
+other: 此文件夹的设置为它多给 {n} 个文件夹
+
+This folder’s settings replace Codex’s instructions with a file: {}
+此文件夹的设置用一个文件替换 Codex 的指令：{}
+
+This folder’s settings run {n} programs: {}
+other: 此文件夹的设置运行 {n} 个程序：{}
+
+This folder’s settings send hooks to {n} hosts: {}
+other: 此文件夹的设置向 {n} 个主机发送钩子：{}
+
+This folder’s settings set {n} environment variables: {}
+other: 此文件夹的设置设定 {n} 个环境变量：{}
+
+This folder’s settings start it with no permission checks
+此文件夹的设置让它不经权限检查就启动
+
+This folder’s settings start {n} MCP servers: {}
+other: 此文件夹的设置启动 {n} 个 MCP 服务器：{}
+
+This folder’s settings turn every hook off, Olo Agent Armada’s too
+此文件夹的设置关闭所有钩子，包括 Olo Agent Armada 的
+
+This folder’s settings turn on {n} plugins, held off at its start: {}
+other: 此文件夹的设置启用 {n} 个插件（启动时暂缓）：{}
+
+This folder’s settings turn on {n} plugins: {}
+other: 此文件夹的设置启用 {n} 个插件：{}
 
 This fork is the project’s lead now.
 此分叉现已成为项目的主导代理。
@@ -16120,6 +16198,9 @@ With this on, a program woken while the processors are busy runs at once instead
 Withdrawn by {}
 已由 {} 撤回
 
+Without Hooks
+无钩子
+
 Word Document…
 Word 文档…
 
@@ -16636,6 +16717,9 @@ couldn't save the boost: {}
 couldn't save the setting: {}
 无法保存设置：{}
 
+couldn’t be opened
+无法打开
+
 day
 日
 
@@ -16977,6 +17061,21 @@ none
 
 none running
 均未运行
+
+not JSON
+不是 JSON
+
+not JSON (line {})
+不是 JSON（第 {} 行）
+
+not TOML
+不是 TOML
+
+not TOML (line {})
+不是 TOML（第 {} 行）
+
+not a regular file
+不是普通文件
 
 not given again yet
 尚未再次提供
@@ -17464,6 +17563,9 @@ tomorrow.io 返回的不是预报。
 tomorrow.io’s limit for your key is reached for now{}
 此密钥暂时已达到 tomorrow.io 的使用上限{}
 
+too large; not read
+过大；未读取
+
 turned off
 已关闭
 
@@ -17620,6 +17722,9 @@ other: {n} 个 SSH 密钥
 {n} Token Pool accounts can’t serve
 other: Token Pool 中有 {n} 个账户无法使用
 
+{n} account programs
+other: {n} 个账户程序
+
 {n} accounts added.
 other: 已添加 {n} 个账户。
 
@@ -17697,6 +17802,9 @@ other: 待复制 {n} 个文件
 
 {n} films playing on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 接收器正在播放 {n} 部影片。点击暂停或停止。
+
+{n} folder programs
+other: {n} 个文件夹程序
 
 {n} folders couldn’t be read
 other: 有 {n} 个文件夹无法读取
@@ -17790,6 +17898,9 @@ other: {n} 个程序
 
 {n} programs aren’t installed
 other: {n} 个程序未安装
+
+{n} programs brought
+other: {n} 个带入的程序
 
 {n} programs can’t sign in
 other: {n} 个程序无法登录
@@ -18075,6 +18186,9 @@ other: {n} 个已在那里。
 
 {} couldn’t be put back in the Trash. Look in “{}”.
 无法放回废纸篓：{}。请查看“{}”。
+
+{} couldn’t be read: {}
+无法读取 {}：{}
 
 {} couldn’t be unpacked.
 无法解压 {}。

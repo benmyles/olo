@@ -2917,6 +2917,9 @@ Codes texted to this phone aren’t looked for.
 Codex
 Codex
 
+Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
+コマンドはCodex自身のレビューが決めます。自動承認が応答するのは、Codexが自ら表示するボックスだけです。
+
 Coding Agents
 コーディングエージェント
 
@@ -6456,6 +6459,12 @@ Its folder becomes {}, and its branch, {}, takes the new name too.
 
 Its folder becomes {}; its branch stays as it is.
 フォルダー名を{}に変更します。ブランチ名はそのままです。
+
+Its folder’s MCP servers (.mcp.json): held off, with the account’s
+フォルダーのMCPサーバー（.mcp.json）：アカウントのものと同じく保留
+
+Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
+フォルダーの開発者向け指示はそのまま有効です。Olo Agent Armadaのルールは最初のメッセージと一緒に送られます
 
 Its harness says it is in this one
 プログラムはこの会話にいると伝えています
@@ -12856,6 +12865,18 @@ Started
 Started before pool settings changed · restart recommended
 プール設定の変更前に開始 · 再起動を推奨
 
+Started without Olo Agent Armada’s hooks, so its messages are typed and its boxes read from its screen
+Olo Agent Armadaのフックなしで起動しました。そのため、メッセージは入力され、ボックスは画面から読み取られます
+
+Started without Olo Agent Armada’s hooks: its Codex couldn’t be run to ask whether it takes {}, so its messages are typed and its boxes read from its screen
+Olo Agent Armadaのフックなしで起動しました。{}を受け付けるか確かめるためにCodexを実行できなかったため、メッセージは入力され、ボックスは画面から読み取られます
+
+Started without Olo Agent Armada’s hooks: its Codex didn’t say it takes {}, so its messages are typed and its boxes read from its screen
+Olo Agent Armadaのフックなしで起動しました。Codexが{}を受け付けると答えなかったため、メッセージは入力され、ボックスは画面から読み取られます
+
+Started without Olo Agent Armada’s hooks: its Codex refused {} as it started, so its messages are typed and its boxes read from its screen
+Olo Agent Armadaのフックなしで起動しました。Codexが起動時に{}を拒否したため、メッセージは入力され、ボックスは画面から読み取られます
+
 Started {n} hours ago
 other: {n}時間前に開始
 
@@ -13609,6 +13630,18 @@ The accounts were sent, but {} didn’t confirm it has them ({}). Sync them agai
 The accounts’ latest sign-ins are copied back here first.
 先に最新のサインイン情報をこのコンピューターへコピーします。
 
+The account’s own Codex settings run {n} programs: {}
+other: アカウント自身のCodex設定は{n}個のプログラムを実行します：{}
+
+The account’s own Codex settings send hooks to {n} hosts: {}
+other: アカウント自身のCodex設定は{n}個のホストにフックを送ります：{}
+
+The account’s own Codex settings turn on {n} plugins, held off at its start: {}
+other: アカウント自身のCodex設定は{n}個のプラグインを有効にします（起動時は保留）：{}
+
+The account’s own Codex settings turn on {n} plugins: {}
+other: アカウント自身のCodex設定は{n}個のプラグインを有効にします：{}
+
 The address has no repository’s name in it.
 アドレスにリポジトリ名が含まれていません。
 
@@ -14332,8 +14365,53 @@ This display reports no modes.
 This event
 この予定
 
+This folder has {n} Codex rules files
+other: このフォルダーには{n}個のCodexルールファイルがあります
+
 This folder was moved or deleted.
 このフォルダーは移動または削除されました。
+
+This folder’s .mcp.json names {n} MCP servers: {}
+other: このフォルダーの.mcp.jsonは{n}個のMCPサーバーを挙げています：{}
+
+This folder’s settings add {n} plugin marketplaces: {}
+other: このフォルダーの設定は{n}個のプラグインマーケットプレイスを追加します：{}
+
+This folder’s settings allow {n} kinds of command unasked
+other: このフォルダーの設定は{n}種類のコマンドを確認なしで許可します
+
+This folder’s settings change where it signs in or sends its requests: {}
+このフォルダーの設定は、サインイン先やリクエストの送信先を変えます：{}
+
+This folder’s settings give it {n} more folders
+other: このフォルダーの設定はフォルダーを{n}個追加します
+
+This folder’s settings replace Codex’s instructions with a file: {}
+このフォルダーの設定はCodexの指示をファイルに置き換えます：{}
+
+This folder’s settings run {n} programs: {}
+other: このフォルダーの設定は{n}個のプログラムを実行します：{}
+
+This folder’s settings send hooks to {n} hosts: {}
+other: このフォルダーの設定は{n}個のホストにフックを送ります：{}
+
+This folder’s settings set {n} environment variables: {}
+other: このフォルダーの設定は{n}個の環境変数を設定します：{}
+
+This folder’s settings start it with no permission checks
+このフォルダーの設定は権限チェックなしで起動させます
+
+This folder’s settings start {n} MCP servers: {}
+other: このフォルダーの設定は{n}個のMCPサーバーを起動します：{}
+
+This folder’s settings turn every hook off, Olo Agent Armada’s too
+このフォルダーの設定はすべてのフックを無効にします（Olo Agent Armadaのものも）
+
+This folder’s settings turn on {n} plugins, held off at its start: {}
+other: このフォルダーの設定は{n}個のプラグインを有効にします（起動時は保留）：{}
+
+This folder’s settings turn on {n} plugins: {}
+other: このフォルダーの設定は{n}個のプラグインを有効にします：{}
 
 This fork is the project’s lead now.
 このフォークがプロジェクトのリードになりました。
@@ -16120,6 +16198,9 @@ With this on, a program woken while the processors are busy runs at once instead
 Withdrawn by {}
 {}が取り消しました
 
+Without Hooks
+フックなし
+
 Word Document…
 Word文書…
 
@@ -16636,6 +16717,9 @@ couldn't save the boost: {}
 couldn't save the setting: {}
 設定を保存できません：{}
 
+couldn’t be opened
+開けませんでした
+
 day
 日
 
@@ -16977,6 +17061,21 @@ none
 
 none running
 実行中なし
+
+not JSON
+JSONではありません
+
+not JSON (line {})
+JSONではありません（{}行目）
+
+not TOML
+TOMLではありません
+
+not TOML (line {})
+TOMLではありません（{}行目）
+
+not a regular file
+通常のファイルではありません
 
 not given again yet
 まだ再送されていません
@@ -17464,6 +17563,9 @@ tomorrow.ioの応答が予報として読み取れませんでした。
 tomorrow.io’s limit for your key is reached for now{}
 tomorrow.ioのキーの利用上限に達しました{}
 
+too large; not read
+大きすぎるため読み込みません
+
 turned off
 オフ
 
@@ -17620,6 +17722,9 @@ other: SSH鍵 {n}個
 {n} Token Pool accounts can’t serve
 other: Token Poolの{n}個のアカウントが使えません
 
+{n} account programs
+other: アカウントのプログラム{n}個
+
 {n} accounts added.
 other: {n}個のアカウントを追加しました。
 
@@ -17697,6 +17802,9 @@ other: コピー対象 {n}ファイル
 
 {n} films playing on AirPlay receivers. Click to pause or stop them.
 other: AirPlayで{n}本の動画を再生中です。クリックで一時停止または停止。
+
+{n} folder programs
+other: フォルダーのプログラム{n}個
 
 {n} folders couldn’t be read
 other: {n}個のフォルダーを読み取れませんでした
@@ -17790,6 +17898,9 @@ other: {n}個のプログラム
 
 {n} programs aren’t installed
 other: {n}個のプログラムがインストールされていません
+
+{n} programs brought
+other: 持ち込まれたプログラム{n}個
 
 {n} programs can’t sign in
 other: {n}個のプログラムがサインインできません
@@ -18075,6 +18186,9 @@ other: {n}個はすでにありました。
 
 {} couldn’t be put back in the Trash. Look in “{}”.
 ゴミ箱に戻せませんでした: {}。「{}」を確認してください。
+
+{} couldn’t be read: {}
+{}を読めませんでした：{}
 
 {} couldn’t be unpacked.
 {}を展開できませんでした。

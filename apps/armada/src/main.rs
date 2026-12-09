@@ -14,6 +14,7 @@ mod assets;
 mod attachments;
 mod badges;
 mod board;
+mod brings_said;
 mod config;
 mod fleet;
 mod file_manager;
@@ -2647,6 +2648,11 @@ impl ArmadaApp {
         if (avail_w < 540.0 || compact_h) && agent.full_permissions && !agent.lineage.read_only_fork {
             title_left = title_left.child(armada_pill("Full Permissions", false, false));
         }
+        // (A Codex run without Olo Agent Armada's hooks, in a word where the head is folded to
+        // its one line and its paragraph, which says why, gives way.)
+        if compact_h && agent.lineage.started_with.as_ref().is_some_and(|with| with.codex_unhooked.is_some()) && !is_shell {
+            title_left = title_left.child(armada_pill(olo_kit::tr!("Without Hooks"), false, false));
+        }
         // (Said plainly while it lasts, a state that asks for care: what the person types
         // there goes to the program. In the pills' grey it read as one more fact.)
         if matches!(self.terminal.read(cx).lock(), Lock::Unlocked(_)) {
@@ -2745,6 +2751,19 @@ impl ArmadaApp {
                     .w_full()
                     .child(line1)
                     .child(div().w_full().pl(px(under_name)).child(StringView::new(meta).small(true).dim(true).cut_words(true).height(m::LABEL_ROW)))
+                    // (Its start's line (ARMADA-HOST-21): a Codex run without Olo Agent
+                    // Armada's hooks, and what its folder's settings (and Codex's, the
+                    // account's) brought it that runs as the account. Three lines at most
+                    // where the tile has the room, else one, whole in its tip.)
+                    .children(agent.lineage.started_with.as_ref().map(brings_said::head).filter(|said| !said.is_empty() && !is_shell).map(|said| {
+                        let mut said = said.join(". ");
+                        if !said.ends_with(['.', '…']) {
+                            said.push('.');
+                        }
+                        let line = StringView::new(said).small(true).dim(true);
+                        let line = if avail_h >= 420.0 { line.lines(3) } else { line.cut_words(true).height(m::LABEL_ROW) };
+                        div().w_full().pl(px(under_name)).child(line).into_element()
+                    }))
                     // (Keep It Going resting, a line of its own while it rests: told once, it
                     // waits for the agent to work or be told something new.)
                     .children(agent.keep_going_rested.filter(|_| agent.keep_going && !is_shell).map(|said| {
@@ -6275,6 +6294,13 @@ fn own_line(agent: &AgentView) -> (String, bool) {
             }
             if agent.usage.context_pct > 0.0 {
                 parts.push(format!("{:.0}% ctx", agent.usage.context_pct));
+            }
+            // (Where its folder's settings, or the account's, brought a hook to its run: how
+            // many programs they run, folded; the agent tab says them whole. ARMADA-HOST-21.)
+            if agent.state.is_live()
+                && let Some(part) = agent.lineage.started_with.as_ref().and_then(|with| with.brings.as_deref()).and_then(brings_said::row_part)
+            {
+                parts.push(part);
             }
         }
     }

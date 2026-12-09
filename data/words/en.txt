@@ -970,6 +970,7 @@ Code:
 Codes texted to this phone are offered in the browser tab waiting for them.
 Codes texted to this phone aren’t looked for.
 Codex
+Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
 Coding Agents
 Collapse
 Collapse All
@@ -2150,6 +2151,8 @@ Its decoder, on its battery preset (Power Modes), costs less than the processor'
 Its file, {}, is removed
 Its folder becomes {}, and its branch, {}, takes the new name too.
 Its folder becomes {}; its branch stays as it is.
+Its folder’s MCP servers (.mcp.json): held off, with the account’s
+Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
 Its harness says it is in this one
 Its id, for oa, is made from its name.
 Its id, for oa, stays {}.
@@ -4283,6 +4286,10 @@ Start typing
 Start with To Do and Doing
 Started
 Started before pool settings changed · restart recommended
+Started without Olo Agent Armada’s hooks, so its messages are typed and its boxes read from its screen
+Started without Olo Agent Armada’s hooks: its Codex couldn’t be run to ask whether it takes {}, so its messages are typed and its boxes read from its screen
+Started without Olo Agent Armada’s hooks: its Codex didn’t say it takes {}, so its messages are typed and its boxes read from its screen
+Started without Olo Agent Armada’s hooks: its Codex refused {} as it started, so its messages are typed and its boxes read from its screen
 Started {n} hours ago
 Started {n} minutes ago
 Starting Tailscale…
@@ -4534,6 +4541,10 @@ The accounts file couldn’t be read.
 The accounts in {}’s Token Pool move to {}’s.
 The accounts were sent, but {} didn’t confirm it has them ({}). Sync them again: nothing is lost.
 The accounts’ latest sign-ins are copied back here first.
+The account’s own Codex settings run {n} programs: {}
+The account’s own Codex settings send hooks to {n} hosts: {}
+The account’s own Codex settings turn on {n} plugins, held off at its start: {}
+The account’s own Codex settings turn on {n} plugins: {}
 The address has no repository’s name in it.
 The address search answered {}.
 The address search’s answer can’t be read: {}
@@ -4775,7 +4786,22 @@ This computer’s git doesn’t say who you are.
 This computer’s kernel can’t load another scheduler (sched_ext: Linux 6.12 and later have it), so the kernel’s own schedules.
 This display reports no modes.
 This event
+This folder has {n} Codex rules files
 This folder was moved or deleted.
+This folder’s .mcp.json names {n} MCP servers: {}
+This folder’s settings add {n} plugin marketplaces: {}
+This folder’s settings allow {n} kinds of command unasked
+This folder’s settings change where it signs in or sends its requests: {}
+This folder’s settings give it {n} more folders
+This folder’s settings replace Codex’s instructions with a file: {}
+This folder’s settings run {n} programs: {}
+This folder’s settings send hooks to {n} hosts: {}
+This folder’s settings set {n} environment variables: {}
+This folder’s settings start it with no permission checks
+This folder’s settings start {n} MCP servers: {}
+This folder’s settings turn every hook off, Olo Agent Armada’s too
+This folder’s settings turn on {n} plugins, held off at its start: {}
+This folder’s settings turn on {n} plugins: {}
 This fork is the project’s lead now.
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 This holds {}, which doesn’t show: it isn’t offered to copy.
@@ -5371,6 +5397,7 @@ With this on, a busy program gives way to a waiting one after 0.7 ms instead of 
 With this on, a program woken while the processors are busy runs at once instead of waiting for the kernel’s next tick (full preemption). {} is scheduling now and decides that itself: this is for the kernel’s own scheduler.
 With this on, a program woken while the processors are busy runs at once instead of waiting up to a millisecond for the kernel’s next tick (full preemption).
 Withdrawn by {}
+Without Hooks
 Word Document…
 Working
 Working Dir:
@@ -5543,6 +5570,7 @@ compile going on
 compiles going on
 couldn't save the boost: {}
 couldn't save the setting: {}
+couldn’t be opened
 day
 deleting
 desktop commands
@@ -5657,6 +5685,11 @@ no wired network: it waits for one
 node_modules, .next, .turbo, .parcel-cache, ~/.npm
 none
 none running
+not JSON
+not JSON (line {})
+not TOML
+not TOML (line {})
+not a regular file
 not given again yet
 not in the running kernel
 not limited
@@ -5819,6 +5852,7 @@ tomorrow.io’s answer had no forecast in it.
 tomorrow.io’s answer was cut short: {}
 tomorrow.io’s answer wasn’t a forecast.
 tomorrow.io’s limit for your key is reached for now{}
+too large; not read
 turned off
 turned off for every host
 typing in {}’s message bar
@@ -5871,6 +5905,7 @@ your own picture
 {n} More in Calendar…
 {n} SSH keys
 {n} Token Pool accounts can’t serve
+{n} account programs
 {n} accounts added.
 {n} accounts updated.
 {n} agent screens are running. Click to watch them.
@@ -5897,6 +5932,7 @@ your own picture
 {n} files removed from {}’s folder.
 {n} files to copy
 {n} films playing on AirPlay receivers. Click to pause or stop them.
+{n} folder programs
 {n} folders couldn’t be read
 {n} folders taken
 {n} forwarded ports are waiting.
@@ -5928,6 +5964,7 @@ your own picture
 {n} problems reading 1Password…
 {n} programs
 {n} programs aren’t installed
+{n} programs brought
 {n} programs can’t sign in
 {n} samples
 {n} screen shares. Click to stop them.
@@ -6023,6 +6060,7 @@ your own picture
 {} couldn’t all be started again: {}
 {} couldn’t be cloned: {}
 {} couldn’t be put back in the Trash. Look in “{}”.
+{} couldn’t be read: {}
 {} couldn’t be unpacked.
 {} couldn’t take the accounts ({}). Nothing was moved.
 {} couldn’t take the accounts ({}). They’re still marked as given: sync them again.

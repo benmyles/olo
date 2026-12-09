@@ -2935,6 +2935,9 @@ Codes texted to this phone aren’t looked for.
 Codex
 Codex
 
+Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
+Codex की अपनी समीक्षा इसके कमांड तय करती है; अपने आप मंज़ूरी सिर्फ़ उसी बॉक्स का जवाब देती है जो Codex खुद दिखाता है।
+
 Coding Agents
 कोडिंग एजेंट
 
@@ -6489,6 +6492,12 @@ Its folder becomes {}, and its branch, {}, takes the new name too.
 
 Its folder becomes {}; its branch stays as it is.
 फ़ोल्डर का नाम {} होगा। शाखा का नाम वही रहेगा।
+
+Its folder’s MCP servers (.mcp.json): held off, with the account’s
+इसके फ़ोल्डर के MCP सर्वर (.mcp.json): खाते वालों की तरह रोके गए
+
+Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
+इसके फ़ोल्डर के डेवलपर निर्देश बने रहते हैं; Olo Agent Armada के नियम इसके पहले संदेश के साथ जाते हैं
 
 Its harness says it is in this one
 इसका प्रोग्राम कहता है कि यह इसी में है
@@ -12898,6 +12907,18 @@ Started
 Started before pool settings changed · restart recommended
 पूल सेटिंग बदलने से पहले शुरू हुआ · रीस्टार्ट की सलाह है
 
+Started without Olo Agent Armada’s hooks, so its messages are typed and its boxes read from its screen
+Olo Agent Armada के हुक के बिना शुरू हुआ, इसलिए इसके संदेश टाइप किए जाते हैं और इसके बॉक्स इसकी स्क्रीन से पढ़े जाते हैं
+
+Started without Olo Agent Armada’s hooks: its Codex couldn’t be run to ask whether it takes {}, so its messages are typed and its boxes read from its screen
+Olo Agent Armada के हुक के बिना शुरू हुआ: इसका Codex यह पूछने के लिए चलाया नहीं जा सका कि वह {} लेता है या नहीं, इसलिए इसके संदेश टाइप किए जाते हैं और इसके बॉक्स इसकी स्क्रीन से पढ़े जाते हैं
+
+Started without Olo Agent Armada’s hooks: its Codex didn’t say it takes {}, so its messages are typed and its boxes read from its screen
+Olo Agent Armada के हुक के बिना शुरू हुआ: इसके Codex ने नहीं कहा कि वह {} लेता है, इसलिए इसके संदेश टाइप किए जाते हैं और इसके बॉक्स इसकी स्क्रीन से पढ़े जाते हैं
+
+Started without Olo Agent Armada’s hooks: its Codex refused {} as it started, so its messages are typed and its boxes read from its screen
+Olo Agent Armada के हुक के बिना शुरू हुआ: इसके Codex ने शुरू होते समय {} को ठुकरा दिया, इसलिए इसके संदेश टाइप किए जाते हैं और इसके बॉक्स इसकी स्क्रीन से पढ़े जाते हैं
+
 Started {n} hours ago
 one: {n} घंटे पहले शुरू हुआ
 other: {n} घंटे पहले शुरू हुआ
@@ -13653,6 +13674,22 @@ The accounts were sent, but {} didn’t confirm it has them ({}). Sync them agai
 The accounts’ latest sign-ins are copied back here first.
 पहले खातों के ताज़ा लॉगिन वापस यहाँ कॉपी किए जाते हैं।
 
+The account’s own Codex settings run {n} programs: {}
+one: खाते की अपनी Codex सेटिंग्स {n} प्रोग्राम चलाती हैं: {}
+other: खाते की अपनी Codex सेटिंग्स {n} प्रोग्राम चलाती हैं: {}
+
+The account’s own Codex settings send hooks to {n} hosts: {}
+one: खाते की अपनी Codex सेटिंग्स {n} होस्ट को हुक भेजती हैं: {}
+other: खाते की अपनी Codex सेटिंग्स {n} होस्ट को हुक भेजती हैं: {}
+
+The account’s own Codex settings turn on {n} plugins, held off at its start: {}
+one: खाते की अपनी Codex सेटिंग्स {n} प्लगइन चालू करती हैं, शुरू होते समय रोके गए: {}
+other: खाते की अपनी Codex सेटिंग्स {n} प्लगइन चालू करती हैं, शुरू होते समय रोके गए: {}
+
+The account’s own Codex settings turn on {n} plugins: {}
+one: खाते की अपनी Codex सेटिंग्स {n} प्लगइन चालू करती हैं: {}
+other: खाते की अपनी Codex सेटिंग्स {n} प्लगइन चालू करती हैं: {}
+
 The address has no repository’s name in it.
 इस पते में रिपॉज़िटरी का नाम नहीं है।
 
@@ -14376,8 +14413,64 @@ This display reports no modes.
 This event
 यह कार्यक्रम
 
+This folder has {n} Codex rules files
+one: इस फ़ोल्डर में Codex नियमों की {n} फ़ाइल है
+other: इस फ़ोल्डर में Codex नियमों की {n} फ़ाइलें हैं
+
 This folder was moved or deleted.
 यह फ़ोल्डर हटा दिया गया है या कहीं और चला गया है।
+
+This folder’s .mcp.json names {n} MCP servers: {}
+one: इस फ़ोल्डर की .mcp.json {n} MCP सर्वर बताती है: {}
+other: इस फ़ोल्डर की .mcp.json {n} MCP सर्वर बताती है: {}
+
+This folder’s settings add {n} plugin marketplaces: {}
+one: इस फ़ोल्डर की सेटिंग्स {n} प्लगइन मार्केटप्लेस जोड़ती हैं: {}
+other: इस फ़ोल्डर की सेटिंग्स {n} प्लगइन मार्केटप्लेस जोड़ती हैं: {}
+
+This folder’s settings allow {n} kinds of command unasked
+one: इस फ़ोल्डर की सेटिंग्स {n} तरह के कमांड बिना पूछे चलने देती हैं
+other: इस फ़ोल्डर की सेटिंग्स {n} तरह के कमांड बिना पूछे चलने देती हैं
+
+This folder’s settings change where it signs in or sends its requests: {}
+इस फ़ोल्डर की सेटिंग्स बदलती हैं कि यह कहाँ साइन इन करता है या अपने अनुरोध कहाँ भेजता है: {}
+
+This folder’s settings give it {n} more folders
+one: इस फ़ोल्डर की सेटिंग्स इसे {n} और फ़ोल्डर देती हैं
+other: इस फ़ोल्डर की सेटिंग्स इसे {n} और फ़ोल्डर देती हैं
+
+This folder’s settings replace Codex’s instructions with a file: {}
+इस फ़ोल्डर की सेटिंग्स Codex के निर्देशों को एक फ़ाइल से बदल देती हैं: {}
+
+This folder’s settings run {n} programs: {}
+one: इस फ़ोल्डर की सेटिंग्स {n} प्रोग्राम चलाती हैं: {}
+other: इस फ़ोल्डर की सेटिंग्स {n} प्रोग्राम चलाती हैं: {}
+
+This folder’s settings send hooks to {n} hosts: {}
+one: इस फ़ोल्डर की सेटिंग्स {n} होस्ट को हुक भेजती हैं: {}
+other: इस फ़ोल्डर की सेटिंग्स {n} होस्ट को हुक भेजती हैं: {}
+
+This folder’s settings set {n} environment variables: {}
+one: इस फ़ोल्डर की सेटिंग्स {n} एनवायरनमेंट वेरिएबल सेट करती हैं: {}
+other: इस फ़ोल्डर की सेटिंग्स {n} एनवायरनमेंट वेरिएबल सेट करती हैं: {}
+
+This folder’s settings start it with no permission checks
+इस फ़ोल्डर की सेटिंग्स इसे बिना अनुमति जाँच के शुरू करती हैं
+
+This folder’s settings start {n} MCP servers: {}
+one: इस फ़ोल्डर की सेटिंग्स {n} MCP सर्वर शुरू करती हैं: {}
+other: इस फ़ोल्डर की सेटिंग्स {n} MCP सर्वर शुरू करती हैं: {}
+
+This folder’s settings turn every hook off, Olo Agent Armada’s too
+इस फ़ोल्डर की सेटिंग्स हर हुक बंद करती हैं, Olo Agent Armada के भी
+
+This folder’s settings turn on {n} plugins, held off at its start: {}
+one: इस फ़ोल्डर की सेटिंग्स {n} प्लगइन चालू करती हैं, शुरू होते समय रोके गए: {}
+other: इस फ़ोल्डर की सेटिंग्स {n} प्लगइन चालू करती हैं, शुरू होते समय रोके गए: {}
+
+This folder’s settings turn on {n} plugins: {}
+one: इस फ़ोल्डर की सेटिंग्स {n} प्लगइन चालू करती हैं: {}
+other: इस फ़ोल्डर की सेटिंग्स {n} प्लगइन चालू करती हैं: {}
 
 This fork is the project’s lead now.
 यह फ़ोर्क अब प्रोजेक्ट का लीड एजेंट है।
@@ -16164,6 +16257,9 @@ With this on, a program woken while the processors are busy runs at once instead
 Withdrawn by {}
 {} ने वापस लिया
 
+Without Hooks
+हुक के बिना
+
 Word Document…
 Word दस्तावेज़…
 
@@ -16685,6 +16781,9 @@ couldn't save the boost: {}
 couldn't save the setting: {}
 सेटिंग सहेज नहीं सके: {}
 
+couldn’t be opened
+खोली नहीं जा सकी
+
 day
 दिन
 
@@ -17031,6 +17130,21 @@ none
 
 none running
 कोई नहीं चल रहा
+
+not JSON
+JSON नहीं
+
+not JSON (line {})
+JSON नहीं (पंक्ति {})
+
+not TOML
+TOML नहीं
+
+not TOML (line {})
+TOML नहीं (पंक्ति {})
+
+not a regular file
+सामान्य फ़ाइल नहीं
 
 not given again yet
 अभी फिर से नहीं दिया गया
@@ -17529,6 +17643,9 @@ tomorrow.io का जवाब पूर्वानुमान नहीं �
 tomorrow.io’s limit for your key is reached for now{}
 आपकी कुंजी के लिए अभी tomorrow.io की सीमा पूरी हो गई है{}
 
+too large; not read
+बहुत बड़ी; पढ़ी नहीं गई
+
 turned off
 बंद है
 
@@ -17693,6 +17810,10 @@ other: {n} SSH कुंजियाँ
 one: Token Pool का {n} खाता काम नहीं कर सकता
 other: Token Pool के {n} खाते काम नहीं कर सकते
 
+{n} account programs
+one: खाते के {n} प्रोग्राम
+other: खाते के {n} प्रोग्राम
+
 {n} accounts added.
 one: {n} खाता जोड़ा गया।
 other: {n} खाते जोड़े गए।
@@ -17796,6 +17917,10 @@ other: {n} फ़ाइलें कॉपी करनी हैं
 {n} films playing on AirPlay receivers. Click to pause or stop them.
 one: AirPlay रिसीवर पर {n} फ़िल्म चल रही है। थामने या बंद करने के लिए क्लिक करें।
 other: AirPlay रिसीवर पर {n} फ़िल्में चल रही हैं। थामने या बंद करने के लिए क्लिक करें।
+
+{n} folder programs
+one: फ़ोल्डर के {n} प्रोग्राम
+other: फ़ोल्डर के {n} प्रोग्राम
 
 {n} folders couldn’t be read
 one: {n} फ़ोल्डर नहीं पढ़ सके
@@ -17920,6 +18045,10 @@ other: {n} प्रोग्राम
 {n} programs aren’t installed
 one: {n} प्रोग्राम इंस्टॉल नहीं है
 other: {n} प्रोग्राम इंस्टॉल नहीं हैं
+
+{n} programs brought
+one: {n} लाए गए प्रोग्राम
+other: {n} लाए गए प्रोग्राम
 
 {n} programs can’t sign in
 one: {n} प्रोग्राम साइन इन नहीं कर सकता
@@ -18226,6 +18355,9 @@ other: {n} पहले से वहाँ थे।
 
 {} couldn’t be put back in the Trash. Look in “{}”.
 रद्दी में वापस नहीं रखा जा सका: {}। “{}” में देखें।
+
+{} couldn’t be read: {}
+{} पढ़ी नहीं जा सकी: {}
 
 {} couldn’t be unpacked.
 {} खोला नहीं जा सका।

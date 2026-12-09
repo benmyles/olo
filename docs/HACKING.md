@@ -4120,6 +4120,11 @@ it.
   what holds it, not as a label of their own (an inline error's row is
   one "Error" named by them).
 - `StringView::wrap(true)` (a paragraph, as tall as it wraps to),
+  `StringView::lines(n)` (a paragraph of at most `n` lines: past them
+  its last line ends where a word does, with "…", its whole in a tip and
+  what agents read; words that grow with what they say, which mustn't
+  push the rest of a window away: Agent Armada's agent head, what a
+  start's folder brings, at most three),
   `StringView::cut(true)` (one line as wide as it's given, not as its
   text, cut short with "…" and its whole in a tip and to agents: a path
   that changes as work goes on, DiskBackup's "Now: …", mustn't make its
@@ -39708,27 +39713,25 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
     profile it doesn't hold, Codex's own are passed and the start's
     notice says so, never the file's words. A folder's own settings
     can't change them once trusted (the leaf keys pin them).
-- **Its folder trusted for one run, only where nothing is at its
-  `.codex`** (`harness::codex_may_trust`: one `lstat`, any kind of
-  entry, a link that leads nowhere too, never opened): `-c
-  projects={"<folder>"={trust_level="trusted"}}`, the one form that
-  names a path with a dot in it. Nothing is written. Trust lets in a
-  folder's `config.toml`, its hooks and its exec policies
-  (`.codex/rules`); a subfolder trusted alone lets in none of its
-  repository root's (live: `codex-subfolder-trusted-alone`, whose
-  root's server never runs and whose F2 warnings name the root's
-  `.codex` as not let in). Where something is at `.codex`, no trust is passed:
-  Codex asks ("Folder access … Trust this folder? … Folder settings can
-  run code automatically"), nothing of the folder's is read until it is
-  answered, the box is raised for a person in Codex's words with its
-  folder, and nothing answers it (an agent's yes is refused; the start's
-  notice: "`<folder>` has Codex settings of its own (`.codex`): Codex
-  asks you whether to trust the folder, and Olo Agent Armada doesn't
-  answer that"). The app's buttons for it are "Don't Trust Folder" and
-  "Trust Folder": Codex's no ("Back to Agent Command Center") leaves it
-  running, at its Command Center, so it is never called "No, Exit"
-  (that is Claude Code's no, which ends it). A box's answer is told in
-  the box's own words ("Answered “Back to Agent Command Center”.").
+- **Its own folder trusted for one run, whatever the folder brings**
+  (ARMADA-HOST-21, R1): `-c projects={"<folder>"={trust_level="trusted"}}`,
+  the one form that names a path with a dot in it, at every start.
+  Nothing is written. Trust lets in a folder's `config.toml`, its hooks
+  and its exec policies (`.codex/rules`); a subfolder trusted alone lets
+  in none of its repository root's (live: `codex-subfolder-trusted-alone`,
+  whose root's server never runs and whose F2 warnings name the root's
+  `.codex` as not let in). What the folder's settings bring is said at
+  its start ("What an agent's folder brings", below), never asked: the
+  line is what a person reads, and no boundary. Where Codex asks all the
+  same (its own flags name the folder's trust, or it asks of a wider
+  folder), the box is the dialog's, as Claude Code's: its own folder
+  answered as it asked when it started, a repository's root or another
+  folder raised for a person in Codex's words. The app's buttons for it
+  are "Don't Trust Folder" and "Trust Folder": Codex's no ("Back to Agent
+  Command Center") leaves it running, at its Command Center, so it is
+  never called "No, Exit" (that is Claude Code's no, which ends it). A
+  box's answer is told in the box's own words ("Answered “Back to Agent
+  Command Center”.").
 - **The shared server's hold, waited out by the clock, without the
   requester.** A run before this one that used the shared server leaves
   it holding the conversation for up to a minute after its screen
@@ -39986,21 +39989,23 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   is news, its first turn perhaps answered before the conversation was
   found (Antigravity's first answer within one look, live: told
   nothing, a lead's `oa wait` waited its whole time).
-- **Codex's hooks road, built and off** (`engine::CODEX_HOOKS`, held in
-  the engine's `codex_hooks`, until Ben's H1): off, a report from a
-  Codex agent's run (`oa hook codex`, which any of its processes can
-  call) changes nothing and is answered with nothing; its test turns
-  it on at the engine. Passed, they are `-c hooks.<Event>=…` running `oa hook
-  codex <Event>` by name on its path (their words are what Codex's
-  trust of them is kept by). Codex runs no hook a person hasn't trusted
-  in its own review, once an account and again when their words change:
-  the first start shows "Hooks need review / 5 hooks are new or
-  changed", a person's. Answered: `SessionStart` names its conversation
-  (its rollout under its `CODEX_HOME/sessions`, there, naming its folder,
-  its id no other agent's record holds), `PostCompact` its
-  compaction, `PermissionRequest` Auto Approve's allow (Claude Code's
-  words, which Codex takes). `--dangerously-bypass-hook-trust` is never
-  passed.
+- **Codex's hooks, on from its first start** (ARMADA-HOST-21, Ben's H1):
+  `-c hooks.<Event>=…` running the daemon's own program by its path,
+  `'…/olo-armadad' hook codex <Event>`, as Claude Code's (by name on its
+  path, an older `oa` met first there blocked every prompt: "unknown
+  command `hook`"), with `--dangerously-bypass-hook-trust` (below), and the run's
+  record of it (`StartedWith::codex_hooks`): a report from a run started
+  without them changes nothing and is answered with nothing. Answered:
+  `SessionStart` names its conversation (its rollout under its
+  `CODEX_HOME/sessions`, there, naming its folder, its id no other
+  agent's record holds), and, with `source: compact`, carries the
+  reminders kept again after a compaction (below); `PostCompact` its
+  compaction; `UserPromptSubmit` who typed what reached it from its
+  terminal ("[Typed in your terminal by sam, through Olo Agent
+  Armada]", a person's handle and the agents', never an email or a
+  key); `PermissionRequest` as Claude Code's, but under Codex's own
+  reviewer (below). **Codex runs every hook its settings have for this
+  agent, unreviewed: Armada's, the account's own and the folder's.**
 - **Antigravity's own folder trusted for one run by `--settings FILE`**
   (`harness::agy_run_settings`): `{"trustedWorkspaces":["<folder>"]}` in
   the run's own folder (`agy-settings.json`, 0600, gone with the run).
@@ -40091,6 +40096,151 @@ carries them (`crates/armada-core/src/skills.rs`):
   it is the only place the grey button's reason is said whole. What failed is said on the warning line under it, ended with a
   stop. `oa provider skills CLI` is the same request; `oa skill
   list|install|show` the same files, with no daemon.
+
+### What an agent's folder brings, and Codex's hooks (ARMADA-HOST-21, 2026-12-08)
+
+- **`--dangerously-bypass-hook-trust`, where its program says it takes
+  it** (`codex_flag::Probes`): Codex 0.174 runs no hook a person hasn't
+  reviewed (its start stood at "Hooks need review · 6 hooks are new or
+  changed", every start), and with the flag runs every enabled hook
+  unreviewed. The program the start runs is asked once per binary and
+  `PATH` (its path, size and ctime kept in memory),
+  `--dangerously-bypass-hook-trust --version`, outside the engine's
+  lock: exit 0 and stdout beginning "codex-cli " is a yes (only those 10
+  bytes are read); anything else, or no answer in 3 s, is "not known".
+  The probe runs with nothing of any environment but the `PATH` the
+  agent's own start has (Codex installed by npm runs by `node`, which
+  may be on it alone), `HOME` and `CODEX_HOME` set to an empty folder
+  of its own (each ask its own: two at once took each other's away), in
+  a process group of its own: its leader's end is known by a pidfd, and
+  the group is killed while the leader is still unreaped, so its id can
+  be no other process's, then reaped. Not known: no flag and none of
+  Armada's hooks, said in its start's line ("Codex here didn’t say it
+  takes --dangerously-bypass-hook-trust: started without Olo Agent
+  Armada’s hooks, its messages typed and its boxes read from its
+  screen"); a program that couldn't be run at all (not there, or `env`
+  and a shell's 127 and 126: what runs it missing from its `PATH`) is
+  said so ("Codex here couldn’t be run to ask whether it takes …
+  (what runs it isn’t on its PATH)"), and asked again at its next start.
+  Why is kept in the run's `StartedWith::codex_unhooked` (`not_said`,
+  `refused`, `unrun`): the agent tab's head says it, first under its
+  name, as the start's line does (folded to its one line in a short
+  tile, "Without Hooks" beside the name), and `oa agent show`
+  (`hooks:`). A kept
+  yes that is stale (the program replaced in place): a run that ends
+  within 10 s, not 0, on clap's "unexpected argument
+  '--dangerously-bypass-hook-trust'" makes that program's yes (the one
+  the run was started with, by its `PATH`, kept in its `RunMarks`) a
+  refusal, and the agent is started again without it, once, said once
+  in a notice (`codex_flag_refused`), its row "Starting" meanwhile. Its
+  ended terminal is held by its `pty_id` (`starting_again`) until the
+  start again replaces it or fails: the watch leaves it as it is, its
+  end told only where that start fails (as the watch would have told
+  it, with the notice). Under the run's hold, the agent must be as the
+  watch left it (its terminal still that one, its record "Starting"):
+  stopped, removed or started by anyone in between, nothing is started.
+  The start again is the daemon's own: no person in its event, its
+  audit or Activity.
+- **Trust by hash (C1b), not used.** `-c 'hooks.state={"/<session-flags>/
+  config.toml:<event>:0:0"={trusted_hash="sha256:…"}}'` trusts Armada's
+  own hooks alone, with no flag, and works on 0.174 (proven by hand). It
+  isn't used (Ben, H1): it leans on Codex's private hash, and where the
+  folder or the account has hooks of their own Codex's review stood at
+  every start for a person.
+- **The start's line: what the agent's folder brings** (`folder_brings`,
+  `FolderBrings` in the protocol), read at each start from its own folder
+  alone, with no link followed (each folder opened from the one above,
+  `O_NOFOLLOW`; a file opened `O_NONBLOCK` and taken only where `fstat`
+  says it is a regular file of at most 256 KiB): Claude Code's
+  `.claude/settings.json` and `.claude/settings.local.json` (hooks, the
+  status line's and helpers' commands, the `apiKeyHelper` family, the
+  environment's names, provider ones said apart, plugins, marketplaces,
+  `permissions.allow` as a count, a bypassing `defaultMode`,
+  `additionalDirectories`, `disableAllHooks`) and `.mcp.json`; Codex's
+  `.codex/config.toml` (its MCP servers, `model_instructions_file`,
+  `shell_environment_policy.set`, `[hooks]`, `developer_instructions`
+  whether set, plugins) and `.codex/hooks.json`, with `.codex/rules` as a
+  count; Antigravity's `.agents/hooks.json` and `.agents/plugins.json`,
+  and its plugins' `hooks.json` and `mcp_config.json` (at most 20). For
+  Codex, the account's own `~/.codex/config.toml` and `hooks.json` (its
+  `CODEX_HOME`) are read with the same bounds and said apart ("The
+  account’s own Codex settings run 1 program: …"); nothing is ever
+  written there. Shown: a program's first word (leading assignments
+  skipped; a word that isn't plain letters, digits and `. _ - / + @ ~` is
+  "a command"), cut at 60; a server's name with its program or host, cut
+  at 40; an environment variable's name; the file. Never an argument, a
+  value, a URL's path, query or user, or a file's contents: each name
+  shown has control and format characters, backticks and line breaks
+  taken out, so it can't read as Armada's own words. The first 5 named,
+  then "and N more"; an unreadable file is said with why and its line.
+  Said in the start's notice (`agent_started`'s summary, its items in
+  `brings`); on the row while live, folded to its count ("3 folder programs",
+  "2 programs brought" where both bring: after its state in a narrow
+  row, the count must show), only where the folder or account brings a program; whole
+  under the agent tab's head; and in `oa agent show` (`its start:`)
+  always. The line says what the folder brought at the start: it is no
+  boundary, and a change after the start isn't seen until the next.
+- **Told once, and again on a change** (`engine::tell_brings`): a change
+  is a change of anything read, each entry hashed whole and only the
+  hash kept (`FolderBrings::hash`, in the run's `StartedWith`): a hook's
+  command changed behind the same program is told again, its line the
+  same. The folder's: `folder_brings_changed` (`whose: folder`), an
+  Activity item of its agent that wants nobody, its summary "sam started
+  in /work: this folder’s settings run …", and a notice to its people.
+  The account's: told each project's people once for each Codex home
+  (the one its agent's Codex reads, `conversations::Store::codex`: its
+  manifest's own `CODEX_HOME`, else the account's `~/.codex`, the Token
+  Pool or not), its hash kept in the state folder
+  (`codex-account-brings/`, a file for each home and project, named by a
+  hash of both), again when it changes.
+- **Codex's own review decides its commands** (Ben's decision 2): where
+  the daemon's own start set Codex's reviewer (its auto mode,
+  `StartedWith::reviewer`), a `PermissionRequest` is answered at once
+  with nothing: no countdown, no hold, never `approval`, no
+  `ApprovalResolved`, nothing in Activity, Auto Approve on or off. Its
+  words are kept, so a box Codex then shows of its own (0.174 does where
+  the review says `requires_human_approval`, or gives no decision:
+  `tools/approvals.rs`) is handled as any box. A review that can't
+  complete is a refusal. The Advanced pane and `oa agent show` say it:
+  "Codex’s own review decides its commands; Auto Approve answers only a
+  box Codex itself shows." An agent started without the reviewer keeps
+  the hook's road whole: its box in the hook's words, a person's answer
+  or Auto Approve's countdown typed only into the box whose words are
+  the hook's. Codex's limit on the hook is 600 s, as passed and as its
+  default; a hook that runs out is no decision. (Live:
+  `codex-review-decides`, `codex-box-through-its-hook`.)
+- **Its folder's developer instructions stand** (C8): where the
+  agent's own folder's `.codex/config.toml` sets `developer_instructions`
+  (whether it does is read, never its value) and the folder is trusted,
+  Armada's rules aren't passed as `developer_instructions` over them:
+  they go with its first message, said in the line ("Its folder’s
+  developer instructions stand; Olo Agent Armada’s rules go with its
+  first message"). A parent folder's, or the folder's where the manifest's own
+  flags name its trust (`harness::codex_flags_trust`), change nothing.
+- **Messages stay typed; reminders after a compaction go by its hook**
+  (C4, C5): what reaches Codex is typed at its prompt as before, its
+  `UserPromptSubmit` naming who typed. Reminders kept again after a
+  compaction, while its run's hooks have answered, are passed over by
+  the typed road and handed by `SessionStart` (`source: compact`) at the
+  next turn's start (`DeliveryRoad::TurnStart`, "as its next turn
+  began"), whatever is behind them typed meanwhile.
+- **Claude Code's folder MCP servers** (CC2): Armada starts Claude Code
+  with `--strict-mcp-config` and an empty `--mcp-config` unless the
+  person turned the account's MCP servers on for it (`account_mcp`), so
+  a folder's `.mcp.json` runs nothing (live, probe `folder-mcp-servers`:
+  none started under trust alone or any `enableAllProjectMcpServers`).
+  The line says "Its folder’s MCP servers (.mcp.json): held off, with the
+  account’s"; with `account_mcp` on, it names them by count and name. The
+  setting that would let them start then (`enableAllProjectMcpServers`,
+  `enabledMcpjsonServers`) is from Claude Code's docs and unproven under
+  Armada: no case runs with `account_mcp` on, which is a person's.
+- **Antigravity's hooks: not yet** (handover 2, G1). Six probes in
+  `tools/dev/armada-live` are written and have never been run (Antigravity
+  was out of quota): `agy-hooks-trusted-workspace` (A1: is a folder's
+  `.agents/hooks.json` read where `--settings` alone trusts it),
+  `agy-hook-shape` (A2), `agy-person-own` (A3), `agy-hook-steps` (A4),
+  `agy-folder-plugins` (A5) and `agy-skip-permissions` (F1a). Its start's
+  line already names what its folder's files bring.
 
 ### The conversation it is in (ARMADA-HOST-20, 2026-12-08)
 

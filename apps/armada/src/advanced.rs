@@ -812,7 +812,15 @@ impl AdvancedWindow {
         // (What its harness asks, with Full Permissions and without: Claude Code's hook holding
         // its answer for the countdown only where its daemon counts one down; an older one
         // answers on sight, as the line above says.)
+        // (Codex under its own reviewer, its auto mode: as its run was started where it runs,
+        // else as its next start will be. Decision 2 of ARMADA-HOST-21.)
+        let reviewer = self.agent.cli == CliKind::Codex
+            && match self.agent.lineage.started_with.as_ref().filter(|_| self.agent.pid.is_some()) {
+                Some(with) => with.reviewer,
+                None => self.agent.auto_mode == Some(true),
+            };
         let asks = match (self.agent.cli, self.agent.full_permissions) {
+            (CliKind::Codex, false) if reviewer => Some(olo_kit::tr!("Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.").to_owned()),
             (CliKind::Claude, false) if self.agent.auto_approve_after_secs.is_some() => {
                 Some(olo_kit::tr!("Claude Code asks through its own hook, which holds its answer for the countdown: only a box showing what its hook asked is answered.").to_owned())
             }

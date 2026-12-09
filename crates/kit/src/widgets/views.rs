@@ -32,6 +32,8 @@ pub struct StringView {
     line: Option<f32>,
     /// Not told to agents as a label of its own ([`StringView::unlabelled`]).
     unlabelled: bool,
+    /// A paragraph of at most this many lines ([`StringView::lines`]).
+    lines: Option<usize>,
 }
 
 impl StringView {
@@ -52,6 +54,7 @@ impl StringView {
             beside: None,
             line: None,
             unlabelled: false,
+            lines: None,
         }
     }
 
@@ -89,6 +92,16 @@ impl StringView {
     pub fn size(mut self, points: f32) -> Self {
         self.size = points;
         self.height = self.height.max(style::line_row(points));
+        self
+    }
+
+    /// A paragraph of at most `lines` lines ([`Self::wrap`] otherwise): past them its last
+    /// line ends where a word does, with "…", and its whole is in a tip and is what agents
+    /// read. Words that grow with what they say (all that a folder's settings bring, under
+    /// an agent's name), which mustn't push the rest of a window away.
+    pub fn lines(mut self, lines: usize) -> Self {
+        self.wrap = true;
+        self.lines = Some(lines.max(1));
         self
     }
 
@@ -179,6 +192,11 @@ impl IntoElement for StringView {
     fn into_element(self) -> Element {
         let weight = if self.bold { FontWeight::BOLD } else { FontWeight::NORMAL };
         let (mono, font) = (self.mono, if self.mono { style::mono_font(weight) } else { style::ui_font(weight) });
+        if self.wrap
+            && let Some(most) = self.lines
+        {
+            return bounded_paragraph(self.text, most, self.size, font, (self.dim, self.color, self.bold, mono), !self.unlabelled);
+        }
         if self.wrap {
             let p = theme::palette();
             let ink = self.color.unwrap_or_else(|| if self.dim { style::secondary_text(&p) } else { style::c(p.panel_text) });
@@ -253,6 +271,64 @@ impl IntoElement for StringView {
         .h(px(height))
         .flex_shrink_0()
     }
+}
+
+/// Where `text` breaks into lines `width` wide at `size`: each line's bytes.
+fn paragraph_rows(text: &str, size: f32, font: &olo_interface::Font, width: f32) -> Vec<std::ops::Range<usize>> {
+    let mut wrapper = olo_interface::text_system().line_wrapper(font.clone(), px(size));
+    let mut rows = Vec::new();
+    let mut start = 0;
+    for b in wrapper.wrap_line(&[olo_interface::LineFragment::text(text)], px(width.max(1.0))) {
+        rows.push(start..b.ix);
+        start = b.ix;
+    }
+    rows.push(start..text.len());
+    rows
+}
+
+/// [`StringView::lines`]: `text` in at most `most` lines, `look` its dim, colour, bold and
+/// mono; told to agents (whole) where `said`.
+fn bounded_paragraph(text: SharedString, most: usize, size: f32, font: olo_interface::Font, look: (bool, Option<Hsla>, bool, bool), said: bool) -> Element {
+    let (dim, color, bold, mono) = look;
+    let line_h = size * style::LINE_HEIGHT;
+    let key = style::key((&text, dim, style::ink_key(color), size.to_bits(), bold, mono, most));
+    let (measured, measured_font) = (text.clone(), font.clone());
+    canvas(move |g, b| {
+        let p = theme::palette();
+        let ink = color.unwrap_or_else(|| if dim { style::secondary_text(&p) } else { style::c(p.panel_text) });
+        let rows = paragraph_rows(&text, size, &font, f32::from(b.size.width));
+        let shown = rows.len().min(most);
+        let mut at: Option<Bounds<Pixels>> = None;
+        for (i, row) in rows.iter().take(shown).enumerate() {
+            // (Its last line, where more follow: the rest, cut where a word ends.)
+            let piece: SharedString = if i + 1 == shown && rows.len() > most {
+                style::fit_words(g, SharedString::from(text[row.start..].trim().to_owned()), size, &font, b.size.width)
+            } else {
+                SharedString::from(text[row.clone()].trim().to_owned())
+            };
+            let baseline = style::paragraph_baseline(g, b.top() + px(i as f32 * line_h), line_h, size, font.clone());
+            let r = style::label_on_baseline(g, b.left(), baseline, style::Align::Left, piece, size, font.clone(), ink);
+            at = Some(at.map_or(r, |a| a.union(&r)));
+        }
+        if said && let Some(at) = at {
+            g.agent(agent::Node::label(text.clone(), at));
+            if rows.len() > most {
+                g.note_cut(text.clone(), at);
+            }
+        }
+    })
+    .paint_key(key)
+    .w_full()
+    .min_w_0()
+    .measured(move |known, available, _| {
+        let width = known.width.map(f32::from).unwrap_or_else(|| match available.width {
+            olo_interface::AvailableSpace::Definite(w) => f32::from(w),
+            olo_interface::AvailableSpace::MinContent => measured.split_whitespace().map(|w| f32::from(style::text_width(w.to_owned(), size, measured_font.clone()))).fold(0.0, f32::max).ceil(),
+            olo_interface::AvailableSpace::MaxContent => f32::from(style::text_width(measured.clone(), size, measured_font.clone())).ceil(),
+        });
+        let rows = paragraph_rows(&measured, size, &measured_font, width).len().clamp(1, most);
+        olo_interface::size(px(width), px((rows as f32 * line_h).ceil()))
+    })
 }
 
 /// A bold section heading, as in preference panels.

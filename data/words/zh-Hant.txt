@@ -2917,6 +2917,9 @@ Codes texted to this phone aren’t looked for.
 Codex
 Codex
 
+Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
+Codex 自己的審查決定其指令；自動核准只回應 Codex 自己顯示的方塊。
+
 Coding Agents
 程式設計代理
 
@@ -6456,6 +6459,12 @@ Its folder becomes {}, and its branch, {}, takes the new name too.
 
 Its folder becomes {}; its branch stays as it is.
 資料夾將改名為 {}，分支名保持不變。
+
+Its folder’s MCP servers (.mcp.json): held off, with the account’s
+其資料夾的 MCP 伺服器（.mcp.json）：與帳號的一樣暫緩
+
+Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
+其資料夾的開發者指示仍然有效；Olo Agent Armada 的規則隨其第一則訊息送出
 
 Its harness says it is in this one
 它的程式說它在這個對話中
@@ -12856,6 +12865,18 @@ Started
 Started before pool settings changed · restart recommended
 在池設定變更前啟動 · 建議重新啟動
 
+Started without Olo Agent Armada’s hooks, so its messages are typed and its boxes read from its screen
+啟動時沒有 Olo Agent Armada 的掛鉤，因此其訊息靠鍵入送出，其方塊從螢幕讀取
+
+Started without Olo Agent Armada’s hooks: its Codex couldn’t be run to ask whether it takes {}, so its messages are typed and its boxes read from its screen
+啟動時沒有 Olo Agent Armada 的掛鉤：無法執行其 Codex 來詢問它是否接受 {}，因此其訊息靠鍵入送出，其方塊從螢幕讀取
+
+Started without Olo Agent Armada’s hooks: its Codex didn’t say it takes {}, so its messages are typed and its boxes read from its screen
+啟動時沒有 Olo Agent Armada 的掛鉤：其 Codex 沒有表示接受 {}，因此其訊息靠鍵入送出，其方塊從螢幕讀取
+
+Started without Olo Agent Armada’s hooks: its Codex refused {} as it started, so its messages are typed and its boxes read from its screen
+啟動時沒有 Olo Agent Armada 的掛鉤：其 Codex 在啟動時拒絕了 {}，因此其訊息靠鍵入送出，其方塊從螢幕讀取
+
 Started {n} hours ago
 other: 開始於 {n} 小時前
 
@@ -13609,6 +13630,18 @@ The accounts were sent, but {} didn’t confirm it has them ({}). Sync them agai
 The accounts’ latest sign-ins are copied back here first.
 會先將各帳號最新的登入資料複製回這台電腦。
 
+The account’s own Codex settings run {n} programs: {}
+other: 帳號本身的 Codex 設定執行 {n} 個程式：{}
+
+The account’s own Codex settings send hooks to {n} hosts: {}
+other: 帳號本身的 Codex 設定向 {n} 個主機傳送掛鉤：{}
+
+The account’s own Codex settings turn on {n} plugins, held off at its start: {}
+other: 帳號本身的 Codex 設定啟用 {n} 個外掛（啟動時暫緩）：{}
+
+The account’s own Codex settings turn on {n} plugins: {}
+other: 帳號本身的 Codex 設定啟用 {n} 個外掛：{}
+
 The address has no repository’s name in it.
 此位址不包含版本庫名稱。
 
@@ -14332,8 +14365,53 @@ This display reports no modes.
 This event
 此行程
 
+This folder has {n} Codex rules files
+other: 此資料夾有 {n} 個 Codex 規則檔
+
 This folder was moved or deleted.
 此資料夾已被移動或刪除。
+
+This folder’s .mcp.json names {n} MCP servers: {}
+other: 此資料夾的 .mcp.json 列出 {n} 個 MCP 伺服器：{}
+
+This folder’s settings add {n} plugin marketplaces: {}
+other: 此資料夾的設定新增 {n} 個外掛市集：{}
+
+This folder’s settings allow {n} kinds of command unasked
+other: 此資料夾的設定允許 {n} 類指令無須詢問
+
+This folder’s settings change where it signs in or sends its requests: {}
+此資料夾的設定變更其登入位置或請求的傳送位置：{}
+
+This folder’s settings give it {n} more folders
+other: 此資料夾的設定為它多給 {n} 個資料夾
+
+This folder’s settings replace Codex’s instructions with a file: {}
+此資料夾的設定以一個檔案取代 Codex 的指示：{}
+
+This folder’s settings run {n} programs: {}
+other: 此資料夾的設定執行 {n} 個程式：{}
+
+This folder’s settings send hooks to {n} hosts: {}
+other: 此資料夾的設定向 {n} 個主機傳送掛鉤：{}
+
+This folder’s settings set {n} environment variables: {}
+other: 此資料夾的設定設定 {n} 個環境變數：{}
+
+This folder’s settings start it with no permission checks
+此資料夾的設定讓它不經權限檢查就啟動
+
+This folder’s settings start {n} MCP servers: {}
+other: 此資料夾的設定啟動 {n} 個 MCP 伺服器：{}
+
+This folder’s settings turn every hook off, Olo Agent Armada’s too
+此資料夾的設定關閉所有掛鉤，包括 Olo Agent Armada 的
+
+This folder’s settings turn on {n} plugins, held off at its start: {}
+other: 此資料夾的設定啟用 {n} 個外掛（啟動時暫緩）：{}
+
+This folder’s settings turn on {n} plugins: {}
+other: 此資料夾的設定啟用 {n} 個外掛：{}
 
 This fork is the project’s lead now.
 此分叉現已成為專案的主導代理。
@@ -16120,6 +16198,9 @@ With this on, a program woken while the processors are busy runs at once instead
 Withdrawn by {}
 已由 {} 撤回
 
+Without Hooks
+無掛鉤
+
 Word Document…
 Word 文件…
 
@@ -16636,6 +16717,9 @@ couldn't save the boost: {}
 couldn't save the setting: {}
 無法儲存設定：{}
 
+couldn’t be opened
+無法開啟
+
 day
 日
 
@@ -16977,6 +17061,21 @@ none
 
 none running
 均未執行
+
+not JSON
+不是 JSON
+
+not JSON (line {})
+不是 JSON（第 {} 行）
+
+not TOML
+不是 TOML
+
+not TOML (line {})
+不是 TOML（第 {} 行）
+
+not a regular file
+不是一般檔案
 
 not given again yet
 尚未再次提供
@@ -17464,6 +17563,9 @@ tomorrow.io 返回的不是預報。
 tomorrow.io’s limit for your key is reached for now{}
 此金鑰暫時已達到 tomorrow.io 的使用上限{}
 
+too large; not read
+過大；未讀取
+
 turned off
 已關閉
 
@@ -17620,6 +17722,9 @@ other: {n} 把 SSH 金鑰
 {n} Token Pool accounts can’t serve
 other: Token Pool 中有 {n} 個帳號無法使用
 
+{n} account programs
+other: {n} 個帳號程式
+
 {n} accounts added.
 other: 已加入 {n} 個帳號。
 
@@ -17697,6 +17802,9 @@ other: 有 {n} 個檔案待複製
 
 {n} films playing on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 接收器正在播放 {n} 部影片。點按暫停或停止。
+
+{n} folder programs
+other: {n} 個資料夾程式
 
 {n} folders couldn’t be read
 other: 有 {n} 個資料夾無法讀取
@@ -17790,6 +17898,9 @@ other: {n} 個程式
 
 {n} programs aren’t installed
 other: {n} 個程式未安裝
+
+{n} programs brought
+other: {n} 個帶入的程式
 
 {n} programs can’t sign in
 other: {n} 個程式無法登入
@@ -18075,6 +18186,9 @@ other: {n} 個已在那裡。
 
 {} couldn’t be put back in the Trash. Look in “{}”.
 無法放回垃圾桶：{}。請查看「{}」。
+
+{} couldn’t be read: {}
+無法讀取 {}：{}
 
 {} couldn’t be unpacked.
 無法解壓 {}。

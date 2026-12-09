@@ -54,6 +54,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: Agent ▸ Remove Agent… shows what goes before anything does](2026-12-09/022236-armada-agent-remove-agent-shows-what-goes-before.png)
 
+### Armada: what an agent's folder brings, said as it starts
+
+*01:45* — ARMADA-HOST-21: an agent's start says what its own folder's settings bring that runs as this host's account (programs its hooks and status line run, MCP servers, environment variables, commands allowed unasked, developer instructions), and for Codex what the account's own settings run. Under the agent tab's head in three lines at most, whole in its tip (one line in a short tile), folded to its count on the row while it starts ('9 programs brought', '3 folder programs'), and whole in oa agent show; told to its people as an Activity item of the agent once, and again only when it changes. A Codex started without Olo Agent Armada's hooks says why first ('its Codex didn't say it takes --dangerously-bypass-hook-trust, so its messages are typed and its boxes read from its screen'), 'Without Hooks' beside its name where the head is folded.
+
+![Armada: what an agent's folder brings, said as it starts](2026-12-09/014512-armada-what-an-agent-s-folder-brings-said-as-it-.png)
+
 ### Agent Armada: pins that fit, and a pin as its agent sees it
 
 *01:04* — A lead's pin of eight figures, five items with long details, a field, a check box, a select and a six-column table, in a column of three at 2×. Before (left): the figures crowded to “Block…” and “Waiti…”, each item's words run down a letter a line beside its detail, past the box. After (middle): the row folds into lines of three, a figure too long is set smaller then cut (whole in its tip), details go under their words, the field's label takes two lines, the check box's wraps, the table drops what doesn't fit and says so. Right: the same pin as its agent is given it by its own oa pin set, drawn offscreen by the person's own app at the narrowest a column is (pin-NAME.png in the agent's folder), with what was cut or moved said in words. Each pin's box has a latch that folds it to its title (Collapse All and Expand All in the View menu; oa pin collapse/expand).

@@ -2935,6 +2935,9 @@ No se buscan los códigos que llegan por SMS a este teléfono.
 Codex
 Codex
 
+Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
+La revisión propia de Codex decide sus comandos; Aprobar solo responde únicamente a un cuadro que muestra el propio Codex.
+
 Coding Agents
 Agentes de programación
 
@@ -6489,6 +6492,12 @@ Su carpeta pasa a ser {}, y su rama, {}, también toma el nuevo nombre.
 
 Its folder becomes {}; its branch stays as it is.
 Su carpeta pasa a ser {}; su rama se queda como está.
+
+Its folder’s MCP servers (.mcp.json): held off, with the account’s
+Los servidores MCP de su carpeta (.mcp.json): retenidos, como los de la cuenta
+
+Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
+Las instrucciones de desarrollador de su carpeta se mantienen; las reglas de Olo Agent Armada van con su primer mensaje
 
 Its harness says it is in this one
 Su programa dice que está en esta
@@ -12898,6 +12907,18 @@ Iniciado
 Started before pool settings changed · restart recommended
 Iniciado antes de cambiar los ajustes del pool · se recomienda reiniciar
 
+Started without Olo Agent Armada’s hooks, so its messages are typed and its boxes read from its screen
+Iniciado sin los hooks de Olo Agent Armada, así que sus mensajes se escriben y sus cuadros se leen de su pantalla
+
+Started without Olo Agent Armada’s hooks: its Codex couldn’t be run to ask whether it takes {}, so its messages are typed and its boxes read from its screen
+Iniciado sin los hooks de Olo Agent Armada: no se pudo ejecutar su Codex para preguntar si acepta {}, así que sus mensajes se escriben y sus cuadros se leen de su pantalla
+
+Started without Olo Agent Armada’s hooks: its Codex didn’t say it takes {}, so its messages are typed and its boxes read from its screen
+Iniciado sin los hooks de Olo Agent Armada: su Codex no dijo que acepte {}, así que sus mensajes se escriben y sus cuadros se leen de su pantalla
+
+Started without Olo Agent Armada’s hooks: its Codex refused {} as it started, so its messages are typed and its boxes read from its screen
+Iniciado sin los hooks de Olo Agent Armada: su Codex rechazó {} al iniciarse, así que sus mensajes se escriben y sus cuadros se leen de su pantalla
+
 Started {n} hours ago
 one: Empezó hace {n} hora
 other: Empezó hace {n} horas
@@ -13653,6 +13674,22 @@ Las cuentas se enviaron, pero {} no confirmó que las tiene ({}). Sincronízalas
 The accounts’ latest sign-ins are copied back here first.
 Antes se copian aquí los últimos inicios de sesión de las cuentas.
 
+The account’s own Codex settings run {n} programs: {}
+one: Los ajustes de Codex propios de la cuenta ejecutan {n} programa: {}
+other: Los ajustes de Codex propios de la cuenta ejecutan {n} programas: {}
+
+The account’s own Codex settings send hooks to {n} hosts: {}
+one: Los ajustes de Codex propios de la cuenta envían hooks a {n} host: {}
+other: Los ajustes de Codex propios de la cuenta envían hooks a {n} hosts: {}
+
+The account’s own Codex settings turn on {n} plugins, held off at its start: {}
+one: Los ajustes de Codex propios de la cuenta activan {n} plugin, retenido al iniciarse: {}
+other: Los ajustes de Codex propios de la cuenta activan {n} plugins, retenidos al iniciarse: {}
+
+The account’s own Codex settings turn on {n} plugins: {}
+one: Los ajustes de Codex propios de la cuenta activan {n} plugin: {}
+other: Los ajustes de Codex propios de la cuenta activan {n} plugins: {}
+
 The address has no repository’s name in it.
 La dirección no contiene el nombre del repositorio.
 
@@ -14376,8 +14413,64 @@ Esta pantalla no indica ningún modo.
 This event
 Este evento
 
+This folder has {n} Codex rules files
+one: Esta carpeta tiene {n} archivo de reglas de Codex
+other: Esta carpeta tiene {n} archivos de reglas de Codex
+
 This folder was moved or deleted.
 Esta carpeta se movió o se eliminó.
+
+This folder’s .mcp.json names {n} MCP servers: {}
+one: El .mcp.json de esta carpeta nombra {n} servidor MCP: {}
+other: El .mcp.json de esta carpeta nombra {n} servidores MCP: {}
+
+This folder’s settings add {n} plugin marketplaces: {}
+one: Los ajustes de esta carpeta añaden {n} catálogo de plugins: {}
+other: Los ajustes de esta carpeta añaden {n} catálogos de plugins: {}
+
+This folder’s settings allow {n} kinds of command unasked
+one: Los ajustes de esta carpeta permiten {n} tipo de comando sin preguntar
+other: Los ajustes de esta carpeta permiten {n} tipos de comando sin preguntar
+
+This folder’s settings change where it signs in or sends its requests: {}
+Los ajustes de esta carpeta cambian dónde inicia sesión o a dónde envía sus peticiones: {}
+
+This folder’s settings give it {n} more folders
+one: Los ajustes de esta carpeta le dan {n} carpeta más
+other: Los ajustes de esta carpeta le dan {n} carpetas más
+
+This folder’s settings replace Codex’s instructions with a file: {}
+Los ajustes de esta carpeta sustituyen las instrucciones de Codex por un archivo: {}
+
+This folder’s settings run {n} programs: {}
+one: Los ajustes de esta carpeta ejecutan {n} programa: {}
+other: Los ajustes de esta carpeta ejecutan {n} programas: {}
+
+This folder’s settings send hooks to {n} hosts: {}
+one: Los ajustes de esta carpeta envían hooks a {n} host: {}
+other: Los ajustes de esta carpeta envían hooks a {n} hosts: {}
+
+This folder’s settings set {n} environment variables: {}
+one: Los ajustes de esta carpeta definen {n} variable de entorno: {}
+other: Los ajustes de esta carpeta definen {n} variables de entorno: {}
+
+This folder’s settings start it with no permission checks
+Los ajustes de esta carpeta lo inician sin comprobar permisos
+
+This folder’s settings start {n} MCP servers: {}
+one: Los ajustes de esta carpeta inician {n} servidor MCP: {}
+other: Los ajustes de esta carpeta inician {n} servidores MCP: {}
+
+This folder’s settings turn every hook off, Olo Agent Armada’s too
+Los ajustes de esta carpeta desactivan todos los hooks, también los de Olo Agent Armada
+
+This folder’s settings turn on {n} plugins, held off at its start: {}
+one: Los ajustes de esta carpeta activan {n} plugin, retenido al iniciarse: {}
+other: Los ajustes de esta carpeta activan {n} plugins, retenidos al iniciarse: {}
+
+This folder’s settings turn on {n} plugins: {}
+one: Los ajustes de esta carpeta activan {n} plugin: {}
+other: Los ajustes de esta carpeta activan {n} plugins: {}
 
 This fork is the project’s lead now.
 Esta bifurcación es ahora el agente líder del proyecto.
@@ -16164,6 +16257,9 @@ Con esto activado, un programa que despierta mientras los procesadores están oc
 Withdrawn by {}
 Retirada por {}
 
+Without Hooks
+Sin hooks
+
 Word Document…
 Documento de Word…
 
@@ -16685,6 +16781,9 @@ no se pudo guardar la subida: {}
 couldn't save the setting: {}
 no se pudo guardar el ajuste: {}
 
+couldn’t be opened
+no se pudo abrir
+
 day
 día
 
@@ -17031,6 +17130,21 @@ ninguno
 
 none running
 ninguno en marcha
+
+not JSON
+no es JSON
+
+not JSON (line {})
+no es JSON (línea {})
+
+not TOML
+no es TOML
+
+not TOML (line {})
+no es TOML (línea {})
+
+not a regular file
+no es un archivo normal
 
 not given again yet
 aún no se ha vuelto a dar
@@ -17529,6 +17643,9 @@ La respuesta de tomorrow.io no era un pronóstico.
 tomorrow.io’s limit for your key is reached for now{}
 Se alcanzó por ahora el límite de tomorrow.io para tu clave{}
 
+too large; not read
+demasiado grande; no se leyó
+
 turned off
 desactivado
 
@@ -17693,6 +17810,10 @@ other: {n} claves SSH
 one: {n} cuenta del Token Pool no se puede usar
 other: {n} cuentas del Token Pool no se pueden usar
 
+{n} account programs
+one: {n} programa de la cuenta
+other: {n} programas de la cuenta
+
 {n} accounts added.
 one: {n} cuenta añadida.
 other: {n} cuentas añadidas.
@@ -17796,6 +17917,10 @@ other: {n} archivos por copiar
 {n} films playing on AirPlay receivers. Click to pause or stop them.
 one: {n} película en un receptor AirPlay. Haz clic para pausarla o detenerla.
 other: {n} películas en receptores AirPlay. Haz clic para pausarlas o detenerlas.
+
+{n} folder programs
+one: {n} programa de la carpeta
+other: {n} programas de la carpeta
 
 {n} folders couldn’t be read
 one: no se pudo leer {n} carpeta
@@ -17920,6 +18045,10 @@ other: {n} programas
 {n} programs aren’t installed
 one: {n} programa no está instalado
 other: {n} programas no están instalados
+
+{n} programs brought
+one: {n} programa aportado
+other: {n} programas aportados
 
 {n} programs can’t sign in
 one: {n} programa no puede iniciar sesión
@@ -18226,6 +18355,9 @@ No se pudo clonar {}: {}
 
 {} couldn’t be put back in the Trash. Look in “{}”.
 No se pudo devolver a la papelera: {}. Mira en «{}».
+
+{} couldn’t be read: {}
+{} no se pudo leer: {}
 
 {} couldn’t be unpacked.
 No se pudo desempaquetar {}.

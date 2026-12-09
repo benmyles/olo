@@ -2935,6 +2935,9 @@ Naar codes die per sms op deze telefoon binnenkomen, wordt niet gezocht.
 Codex
 Codex
 
+Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
+De eigen controle van Codex beslist over zijn opdrachten; Automatisch goedkeuren beantwoordt alleen een venster dat Codex zelf toont.
+
 Coding Agents
 Programmeeragenten
 
@@ -6489,6 +6492,12 @@ De map krijgt de naam {} en de branch {} wordt ook hernoemd.
 
 Its folder becomes {}; its branch stays as it is.
 De map krijgt de naam {}. De branch houdt zijn naam.
+
+Its folder’s MCP servers (.mcp.json): held off, with the account’s
+De MCP-servers van zijn map (.mcp.json): tegengehouden, net als die van het account
+
+Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
+De ontwikkelaarsinstructies van zijn map blijven gelden; de regels van Olo Agent Armada gaan mee met zijn eerste bericht
 
 Its harness says it is in this one
 Het programma zegt dat het in dit gesprek is
@@ -12898,6 +12907,18 @@ Gestart
 Started before pool settings changed · restart recommended
 Gestart voordat de poolinstellingen wijzigden · herstart aanbevolen
 
+Started without Olo Agent Armada’s hooks, so its messages are typed and its boxes read from its screen
+Gestart zonder de hooks van Olo Agent Armada, dus zijn berichten worden getypt en zijn vensters van zijn scherm gelezen
+
+Started without Olo Agent Armada’s hooks: its Codex couldn’t be run to ask whether it takes {}, so its messages are typed and its boxes read from its screen
+Gestart zonder de hooks van Olo Agent Armada: zijn Codex kon niet worden uitgevoerd om te vragen of het {} aanneemt, dus zijn berichten worden getypt en zijn vensters van zijn scherm gelezen
+
+Started without Olo Agent Armada’s hooks: its Codex didn’t say it takes {}, so its messages are typed and its boxes read from its screen
+Gestart zonder de hooks van Olo Agent Armada: zijn Codex zei niet dat het {} aanneemt, dus zijn berichten worden getypt en zijn vensters van zijn scherm gelezen
+
+Started without Olo Agent Armada’s hooks: its Codex refused {} as it started, so its messages are typed and its boxes read from its screen
+Gestart zonder de hooks van Olo Agent Armada: zijn Codex weigerde {} bij het starten, dus zijn berichten worden getypt en zijn vensters van zijn scherm gelezen
+
 Started {n} hours ago
 one: {n} uur geleden gestart
 other: {n} uur geleden gestart
@@ -13653,6 +13674,22 @@ De accounts zijn verzonden, maar {} bevestigde niet dat het ze heeft ({}). Synch
 The accounts’ latest sign-ins are copied back here first.
 De nieuwste aanmeldingen van de accounts worden eerst hierheen teruggekopieerd.
 
+The account’s own Codex settings run {n} programs: {}
+one: De eigen Codex-instellingen van het account voeren {n} programma uit: {}
+other: De eigen Codex-instellingen van het account voeren {n} programma’s uit: {}
+
+The account’s own Codex settings send hooks to {n} hosts: {}
+one: De eigen Codex-instellingen van het account sturen hooks naar {n} host: {}
+other: De eigen Codex-instellingen van het account sturen hooks naar {n} hosts: {}
+
+The account’s own Codex settings turn on {n} plugins, held off at its start: {}
+one: De eigen Codex-instellingen van het account zetten {n} plug-in aan, bij de start tegengehouden: {}
+other: De eigen Codex-instellingen van het account zetten {n} plug-ins aan, bij de start tegengehouden: {}
+
+The account’s own Codex settings turn on {n} plugins: {}
+one: De eigen Codex-instellingen van het account zetten {n} plug-in aan: {}
+other: De eigen Codex-instellingen van het account zetten {n} plug-ins aan: {}
+
 The address has no repository’s name in it.
 Het adres bevat geen naam van een repository.
 
@@ -14376,8 +14413,64 @@ Dit scherm meldt geen beschikbare weergavemodi.
 This event
 Deze afspraak
 
+This folder has {n} Codex rules files
+one: Deze map heeft {n} Codex-regelbestand
+other: Deze map heeft {n} Codex-regelbestanden
+
 This folder was moved or deleted.
 Deze map is verplaatst of verwijderd.
+
+This folder’s .mcp.json names {n} MCP servers: {}
+one: De .mcp.json van deze map noemt {n} MCP-server: {}
+other: De .mcp.json van deze map noemt {n} MCP-servers: {}
+
+This folder’s settings add {n} plugin marketplaces: {}
+one: De instellingen van deze map voegen {n} plug-inmarktplaats toe: {}
+other: De instellingen van deze map voegen {n} plug-inmarktplaatsen toe: {}
+
+This folder’s settings allow {n} kinds of command unasked
+one: De instellingen van deze map staan {n} soort opdracht toe zonder te vragen
+other: De instellingen van deze map staan {n} soorten opdrachten toe zonder te vragen
+
+This folder’s settings change where it signs in or sends its requests: {}
+De instellingen van deze map veranderen waar het zich aanmeldt of waar het zijn verzoeken heen stuurt: {}
+
+This folder’s settings give it {n} more folders
+one: De instellingen van deze map geven het {n} map extra
+other: De instellingen van deze map geven het {n} mappen extra
+
+This folder’s settings replace Codex’s instructions with a file: {}
+De instellingen van deze map vervangen de instructies van Codex door een bestand: {}
+
+This folder’s settings run {n} programs: {}
+one: De instellingen van deze map voeren {n} programma uit: {}
+other: De instellingen van deze map voeren {n} programma’s uit: {}
+
+This folder’s settings send hooks to {n} hosts: {}
+one: De instellingen van deze map sturen hooks naar {n} host: {}
+other: De instellingen van deze map sturen hooks naar {n} hosts: {}
+
+This folder’s settings set {n} environment variables: {}
+one: De instellingen van deze map zetten {n} omgevingsvariabele: {}
+other: De instellingen van deze map zetten {n} omgevingsvariabelen: {}
+
+This folder’s settings start it with no permission checks
+De instellingen van deze map starten het zonder toestemmingscontroles
+
+This folder’s settings start {n} MCP servers: {}
+one: De instellingen van deze map starten {n} MCP-server: {}
+other: De instellingen van deze map starten {n} MCP-servers: {}
+
+This folder’s settings turn every hook off, Olo Agent Armada’s too
+De instellingen van deze map zetten elke hook uit, ook die van Olo Agent Armada
+
+This folder’s settings turn on {n} plugins, held off at its start: {}
+one: De instellingen van deze map zetten {n} plug-in aan, bij de start tegengehouden: {}
+other: De instellingen van deze map zetten {n} plug-ins aan, bij de start tegengehouden: {}
+
+This folder’s settings turn on {n} plugins: {}
+one: De instellingen van deze map zetten {n} plug-in aan: {}
+other: De instellingen van deze map zetten {n} plug-ins aan: {}
 
 This fork is the project’s lead now.
 Deze fork is nu de hoofdagent van het project.
@@ -16164,6 +16257,9 @@ Staat dit aan, dan draait een gewekt programma meteen als de processors bezet zi
 Withdrawn by {}
 Ingetrokken door {}
 
+Without Hooks
+Zonder hooks
+
 Word Document…
 Word-document…
 
@@ -16685,6 +16781,9 @@ versterking opslaan mislukt: {}
 couldn't save the setting: {}
 instelling opslaan mislukt: {}
 
+couldn’t be opened
+kon niet worden geopend
+
 day
 dag
 
@@ -17031,6 +17130,21 @@ geen
 
 none running
 geen actief
+
+not JSON
+geen JSON
+
+not JSON (line {})
+geen JSON (regel {})
+
+not TOML
+geen TOML
+
+not TOML (line {})
+geen TOML (regel {})
+
+not a regular file
+geen gewoon bestand
 
 not given again yet
 nog niet opnieuw gegeven
@@ -17529,6 +17643,9 @@ het antwoord van tomorrow.io was geen weersverwachting.
 tomorrow.io’s limit for your key is reached for now{}
 de tijdelijke limiet van uw sleutel op tomorrow.io is bereikt{}
 
+too large; not read
+te groot; niet gelezen
+
 turned off
 uitgeschakeld
 
@@ -17693,6 +17810,10 @@ other: {n} SSH-sleutels
 one: {n} account in de Token Pool is niet bruikbaar
 other: {n} accounts in de Token Pool zijn niet bruikbaar
 
+{n} account programs
+one: {n} accountprogramma
+other: {n} accountprogramma’s
+
 {n} accounts added.
 one: {n} account toegevoegd.
 other: {n} accounts toegevoegd.
@@ -17796,6 +17917,10 @@ other: {n} bestanden te kopiëren
 {n} films playing on AirPlay receivers. Click to pause or stop them.
 one: {n} film op AirPlay. Klik om te pauzeren of te stoppen.
 other: {n} films op AirPlay. Klik om te pauzeren of te stoppen.
+
+{n} folder programs
+one: {n} mapprogramma
+other: {n} mapprogramma’s
 
 {n} folders couldn’t be read
 one: {n} map kon niet worden gelezen
@@ -17920,6 +18045,10 @@ other: {n} programma’s
 {n} programs aren’t installed
 one: {n} programma is niet geïnstalleerd
 other: {n} programma’s zijn niet geïnstalleerd
+
+{n} programs brought
+one: {n} meegebracht programma
+other: {n} meegebrachte programma’s
 
 {n} programs can’t sign in
 one: {n} programma kan zich niet aanmelden
@@ -18226,6 +18355,9 @@ maximaal {} cd/m², {} over het hele scherm
 
 {} couldn’t be put back in the Trash. Look in “{}”.
 Niet in de prullenbak teruggezet: {}. Kijk in ‘{}’.
+
+{} couldn’t be read: {}
+{} kon niet worden gelezen: {}
 
 {} couldn’t be unpacked.
 {} kon niet worden uitgepakt.

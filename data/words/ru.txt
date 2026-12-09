@@ -2971,6 +2971,9 @@ Codes texted to this phone aren’t looked for.
 Codex
 Codex
 
+Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
+Собственная проверка Codex решает судьбу его команд; автоодобрение отвечает только на окно, которое Codex показывает сам.
+
 Coding Agents
 Агенты для разработки
 
@@ -6555,6 +6558,12 @@ Its folder becomes {}, and its branch, {}, takes the new name too.
 
 Its folder becomes {}; its branch stays as it is.
 Новый путь к папке: {}. Имя ветки не изменится.
+
+Its folder’s MCP servers (.mcp.json): held off, with the account’s
+MCP-серверы его папки (.mcp.json): задержаны, как и серверы аккаунта
+
+Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
+Инструкции разработчика из его папки остаются в силе; правила Olo Agent Armada уходят с его первым сообщением
 
 Its harness says it is in this one
 Его программа сообщает, что находится в этой
@@ -12982,6 +12991,18 @@ Started
 Started before pool settings changed · restart recommended
 Запущено до изменения настроек пула · рекомендуется перезапуск
 
+Started without Olo Agent Armada’s hooks, so its messages are typed and its boxes read from its screen
+Запущен без хуков Olo Agent Armada, поэтому его сообщения вводятся с клавиатуры, а его окна читаются с экрана
+
+Started without Olo Agent Armada’s hooks: its Codex couldn’t be run to ask whether it takes {}, so its messages are typed and its boxes read from its screen
+Запущен без хуков Olo Agent Armada: его Codex не удалось запустить, чтобы спросить, принимает ли он {}, поэтому его сообщения вводятся с клавиатуры, а его окна читаются с экрана
+
+Started without Olo Agent Armada’s hooks: its Codex didn’t say it takes {}, so its messages are typed and its boxes read from its screen
+Запущен без хуков Olo Agent Armada: его Codex не сказал, что принимает {}, поэтому его сообщения вводятся с клавиатуры, а его окна читаются с экрана
+
+Started without Olo Agent Armada’s hooks: its Codex refused {} as it started, so its messages are typed and its boxes read from its screen
+Запущен без хуков Olo Agent Armada: его Codex отклонил {} при запуске, поэтому его сообщения вводятся с клавиатуры, а его окна читаются с экрана
+
 Started {n} hours ago
 one: Начато {n} час назад
 few: Начато {n} часа назад
@@ -13741,6 +13762,30 @@ The accounts were sent, but {} didn’t confirm it has them ({}). Sync them agai
 The accounts’ latest sign-ins are copied back here first.
 Сначала сюда скопируются последние данные входа этих учётных записей.
 
+The account’s own Codex settings run {n} programs: {}
+one: Собственные настройки Codex в аккаунте запускают {n} программу: {}
+few: Собственные настройки Codex в аккаунте запускают {n} программы: {}
+many: Собственные настройки Codex в аккаунте запускают {n} программ: {}
+other: Собственные настройки Codex в аккаунте запускают {n} программы: {}
+
+The account’s own Codex settings send hooks to {n} hosts: {}
+one: Собственные настройки Codex в аккаунте отправляют хуки на {n} хост: {}
+few: Собственные настройки Codex в аккаунте отправляют хуки на {n} хоста: {}
+many: Собственные настройки Codex в аккаунте отправляют хуки на {n} хостов: {}
+other: Собственные настройки Codex в аккаунте отправляют хуки на {n} хоста: {}
+
+The account’s own Codex settings turn on {n} plugins, held off at its start: {}
+one: Собственные настройки Codex в аккаунте включают {n} плагин, задержанный при запуске: {}
+few: Собственные настройки Codex в аккаунте включают {n} плагина, задержанных при запуске: {}
+many: Собственные настройки Codex в аккаунте включают {n} плагинов, задержанных при запуске: {}
+other: Собственные настройки Codex в аккаунте включают {n} плагина, задержанных при запуске: {}
+
+The account’s own Codex settings turn on {n} plugins: {}
+one: Собственные настройки Codex в аккаунте включают {n} плагин: {}
+few: Собственные настройки Codex в аккаунте включают {n} плагина: {}
+many: Собственные настройки Codex в аккаунте включают {n} плагинов: {}
+other: Собственные настройки Codex в аккаунте включают {n} плагина: {}
+
 The address has no repository’s name in it.
 В адресе нет имени репозитория.
 
@@ -14464,8 +14509,86 @@ This display reports no modes.
 This event
 Это событие
 
+This folder has {n} Codex rules files
+one: В этой папке {n} файл правил Codex
+few: В этой папке {n} файла правил Codex
+many: В этой папке {n} файлов правил Codex
+other: В этой папке {n} файла правил Codex
+
 This folder was moved or deleted.
 Эта папка перемещена или удалена.
+
+This folder’s .mcp.json names {n} MCP servers: {}
+one: .mcp.json этой папки называет {n} MCP-сервер: {}
+few: .mcp.json этой папки называет {n} MCP-сервера: {}
+many: .mcp.json этой папки называет {n} MCP-серверов: {}
+other: .mcp.json этой папки называет {n} MCP-сервера: {}
+
+This folder’s settings add {n} plugin marketplaces: {}
+one: Настройки этой папки добавляют {n} каталог плагинов: {}
+few: Настройки этой папки добавляют {n} каталога плагинов: {}
+many: Настройки этой папки добавляют {n} каталогов плагинов: {}
+other: Настройки этой папки добавляют {n} каталога плагинов: {}
+
+This folder’s settings allow {n} kinds of command unasked
+one: Настройки этой папки разрешают {n} вид команд без вопросов
+few: Настройки этой папки разрешают {n} вида команд без вопросов
+many: Настройки этой папки разрешают {n} видов команд без вопросов
+other: Настройки этой папки разрешают {n} вида команд без вопросов
+
+This folder’s settings change where it signs in or sends its requests: {}
+Настройки этой папки меняют, где он входит в аккаунт или куда отправляет запросы: {}
+
+This folder’s settings give it {n} more folders
+one: Настройки этой папки дают ему ещё {n} папку
+few: Настройки этой папки дают ему ещё {n} папки
+many: Настройки этой папки дают ему ещё {n} папок
+other: Настройки этой папки дают ему ещё {n} папки
+
+This folder’s settings replace Codex’s instructions with a file: {}
+Настройки этой папки заменяют инструкции Codex файлом: {}
+
+This folder’s settings run {n} programs: {}
+one: Настройки этой папки запускают {n} программу: {}
+few: Настройки этой папки запускают {n} программы: {}
+many: Настройки этой папки запускают {n} программ: {}
+other: Настройки этой папки запускают {n} программы: {}
+
+This folder’s settings send hooks to {n} hosts: {}
+one: Настройки этой папки отправляют хуки на {n} хост: {}
+few: Настройки этой папки отправляют хуки на {n} хоста: {}
+many: Настройки этой папки отправляют хуки на {n} хостов: {}
+other: Настройки этой папки отправляют хуки на {n} хоста: {}
+
+This folder’s settings set {n} environment variables: {}
+one: Настройки этой папки задают {n} переменную окружения: {}
+few: Настройки этой папки задают {n} переменные окружения: {}
+many: Настройки этой папки задают {n} переменных окружения: {}
+other: Настройки этой папки задают {n} переменной окружения: {}
+
+This folder’s settings start it with no permission checks
+Настройки этой папки запускают его без проверок разрешений
+
+This folder’s settings start {n} MCP servers: {}
+one: Настройки этой папки запускают {n} MCP-сервер: {}
+few: Настройки этой папки запускают {n} MCP-сервера: {}
+many: Настройки этой папки запускают {n} MCP-серверов: {}
+other: Настройки этой папки запускают {n} MCP-сервера: {}
+
+This folder’s settings turn every hook off, Olo Agent Armada’s too
+Настройки этой папки отключают все хуки, в том числе хуки Olo Agent Armada
+
+This folder’s settings turn on {n} plugins, held off at its start: {}
+one: Настройки этой папки включают {n} плагин, задержанный при запуске: {}
+few: Настройки этой папки включают {n} плагина, задержанных при запуске: {}
+many: Настройки этой папки включают {n} плагинов, задержанных при запуске: {}
+other: Настройки этой папки включают {n} плагина, задержанных при запуске: {}
+
+This folder’s settings turn on {n} plugins: {}
+one: Настройки этой папки включают {n} плагин: {}
+few: Настройки этой папки включают {n} плагина: {}
+many: Настройки этой папки включают {n} плагинов: {}
+other: Настройки этой папки включают {n} плагина: {}
 
 This fork is the project’s lead now.
 Теперь этот форк — ведущий агент проекта.
@@ -16252,6 +16375,9 @@ With this on, a program woken while the processors are busy runs at once instead
 Withdrawn by {}
 Отозвано приложением {}
 
+Without Hooks
+Без хуков
+
 Word Document…
 Документ Word…
 
@@ -16783,6 +16909,9 @@ couldn't save the boost: {}
 couldn't save the setting: {}
 не удалось сохранить настройку: {}
 
+couldn’t be opened
+не удалось открыть
+
 day
 день
 
@@ -17139,6 +17268,21 @@ none
 
 none running
 ни один не запущен
+
+not JSON
+не JSON
+
+not JSON (line {})
+не JSON (строка {})
+
+not TOML
+не TOML
+
+not TOML (line {})
+не TOML (строка {})
+
+not a regular file
+не обычный файл
 
 not given again yet
 ещё не давалось снова
@@ -17659,6 +17803,9 @@ tomorrow.io вернул данные не в формате прогноза.
 tomorrow.io’s limit for your key is reached for now{}
 лимит запросов tomorrow.io для вашего ключа пока исчерпан{}
 
+too large; not read
+слишком большой; не прочитан
+
 turned off
 выключено
 
@@ -17839,6 +17986,12 @@ few: {n} учётные записи Token Pool не могут работать
 many: {n} учётных записей Token Pool не могут работать
 other: {n} учётной записи Token Pool не могут работать
 
+{n} account programs
+one: {n} программа аккаунта
+few: {n} программы аккаунта
+many: {n} программ аккаунта
+other: {n} программы аккаунта
+
 {n} accounts added.
 one: Добавлена {n} учётная запись.
 few: Добавлено {n} учётные записи.
@@ -17994,6 +18147,12 @@ one: На приёмниках AirPlay воспроизводится видео
 few: На приёмниках AirPlay воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
 many: На приёмниках AirPlay воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
 other: На приёмниках AirPlay воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
+
+{n} folder programs
+one: {n} программа папки
+few: {n} программы папки
+many: {n} программ папки
+other: {n} программы папки
 
 {n} folders couldn’t be read
 one: Не удалось прочитать {n} папку
@@ -18180,6 +18339,12 @@ one: {n} программа не установлена
 few: {n} программы не установлены
 many: {n} программ не установлено
 other: {n} программы не установлены
+
+{n} programs brought
+one: {n} принесённая программа
+few: {n} принесённые программы
+many: {n} принесённых программ
+other: {n} принесённые программы
 
 {n} programs can’t sign in
 one: {n} программа не может войти
@@ -18528,6 +18693,9 @@ other: {n} уже были там.
 
 {} couldn’t be put back in the Trash. Look in “{}”.
 Не удалось вернуть в корзину: {}. Посмотрите в «{}».
+
+{} couldn’t be read: {}
+{}: не удалось прочитать: {}
 
 {} couldn’t be unpacked.
 Не удалось распаковать {}.
