@@ -16,11 +16,10 @@
 use std::{
     path::{Path, PathBuf},
     sync::{
-        Arc, OnceLock,
+        Arc, Condvar, Mutex, MutexGuard, Once,
         atomic::{AtomicU64, Ordering},
-        mpsc,
     },
-    time::{Duration, UNIX_EPOCH},
+    time::UNIX_EPOCH,
 };
 
 use olo_protocol::NoteLook;
@@ -327,67 +326,139 @@ impl Default for History {
     }
 }
 
+/// One job of the ordered writer.
 enum PersistJob {
     Write(PathBuf, Vec<u8>),
     Pair { first: Option<(PathBuf, Vec<u8>)>, second: Option<(PathBuf, Vec<u8>)>, done: Option<futures_channel::oneshot::Sender<()>> },
-    Flush(mpsc::Sender<()>),
 }
 
-static PERSIST: OnceLock<mpsc::Sender<PersistJob>> = OnceLock::new();
+/// The ordered writer of `history.json` and `archive.json`.
+static PERSIST: Persist = Persist::new();
 
-/// Single ordered persistence thread for `history.json` and `archive.json`:
-/// executes writes strictly in FIFO order (never coalescing across a `Pair`
-/// boundary) so `first` is always atomically renamed onto disk before `second`
-/// begins, guaranteeing no crash window ever loses entries from both files.
-fn persist_writer() -> &'static mpsc::Sender<PersistJob> {
-    PERSIST.get_or_init(|| {
-        let (tx, rx) = mpsc::channel::<PersistJob>();
-        let _ = std::thread::Builder::new().name("notes-store".into()).spawn(move || {
-            while let Ok(job) = rx.recv() {
-                match job {
-                    PersistJob::Write(path, bytes) => {
-                        if let Err(e) = olo_kit::store::write(&path, &bytes) {
-                            tracing::warn!("keeping {}: {e}", path.display());
-                        }
-                    }
-                    PersistJob::Pair { first, second, done } => {
-                        let first_ok = match first {
-                            Some((path, bytes)) => match olo_kit::store::write(&path, &bytes) {
-                                Ok(()) => true,
-                                Err(e) => {
-                                    tracing::warn!("keeping {}: {e}", path.display());
-                                    false
-                                }
-                            },
-                            None => true,
-                        };
-                        if first_ok
-                            && let Some((path, bytes)) = second
-                            && let Err(e) = olo_kit::store::write(&path, &bytes)
-                        {
-                            tracing::warn!("keeping {}: {e}", path.display());
-                        }
-                        if let Some(done) = done {
-                            let _ = done.send(());
-                        }
-                    }
-                    PersistJob::Flush(done) => {
-                        let _ = done.send(());
-                    }
+/// Single ordered persistence for `history.json` and `archive.json`: jobs run
+/// strictly in the order queued (never coalesced across a `Pair` boundary), so
+/// `first` is always atomically renamed onto disk before `second` begins,
+/// guaranteeing no crash window ever loses entries from both files. Run by its
+/// own thread, or by [`flush_writes`] on the thread that asks: one at a time.
+struct Persist {
+    /// Queued and not yet run, in the order queued.
+    queued: Mutex<Vec<PersistJob>>,
+    /// Something queued: its thread woken.
+    more: Condvar,
+    /// Held by whoever runs jobs, while it takes them and runs them: the two
+    /// never cross, so jobs run in the order queued, and nothing queued later
+    /// is written over by something queued before it.
+    pen: Mutex<()>,
+    /// Its thread, started with the first job.
+    thread: Once,
+    #[cfg(test)]
+    hold: tests::Hold,
+}
+
+impl Persist {
+    const fn new() -> Persist {
+        Persist {
+            queued: Mutex::new(Vec::new()),
+            more: Condvar::new(),
+            pen: Mutex::new(()),
+            thread: Once::new(),
+            #[cfg(test)]
+            hold: tests::Hold::new(),
+        }
+    }
+
+    fn queue(&'static self, job: PersistJob) {
+        locked(&self.queued).push(job);
+        self.more.notify_one();
+        self.thread.call_once(|| {
+            // (Without its thread, what's queued is run by the next flush.)
+            let _ = std::thread::Builder::new().name("notes-store".into()).spawn(move || self.run());
+        });
+    }
+
+    /// Its thread: asleep till something is queued, then runs it.
+    fn run(&self) {
+        loop {
+            {
+                let mut queued = locked(&self.queued);
+                while queued.is_empty() {
+                    queued = self.more.wait(queued).unwrap_or_else(|e| e.into_inner());
                 }
             }
-        });
-        tx
-    })
+            #[cfg(test)]
+            self.hold.here(None);
+            self.run_queued(true);
+        }
+    }
+
+    /// What is queued, taken and run in the order queued, the pen held
+    /// throughout.
+    fn run_queued(&self, _thread: bool) {
+        let _pen = locked(&self.pen);
+        let jobs = std::mem::take(&mut *locked(&self.queued));
+        for job in jobs {
+            #[cfg(test)]
+            if _thread {
+                let path = match &job {
+                    PersistJob::Write(path, _) => Some(path.clone()),
+                    PersistJob::Pair { first, second, .. } => first.as_ref().or(second.as_ref()).map(|(path, _)| path.clone()),
+                };
+                self.hold.here(path.as_deref());
+            }
+            run_job(job);
+        }
+        #[cfg(test)]
+        if _thread {
+            self.hold.batch_done();
+        }
+    }
 }
 
-/// Wait until all queued history and archive writes have been renamed onto disk.
-pub fn flush_writes() {
-    let Some(tx) = PERSIST.get() else { return };
-    let (done, wait) = mpsc::channel();
-    if tx.send(PersistJob::Flush(done)).is_ok() {
-        let _ = wait.recv_timeout(Duration::from_secs(2));
+/// One job, run: a file written whole, or two, the second only once the first is.
+fn run_job(job: PersistJob) {
+    match job {
+        PersistJob::Write(path, bytes) => {
+            if let Err(e) = olo_kit::store::write(&path, &bytes) {
+                tracing::warn!("keeping {}: {e}", path.display());
+            }
+        }
+        PersistJob::Pair { first, second, done } => {
+            let first_ok = match first {
+                Some((path, bytes)) => match olo_kit::store::write(&path, &bytes) {
+                    Ok(()) => true,
+                    Err(e) => {
+                        tracing::warn!("keeping {}: {e}", path.display());
+                        false
+                    }
+                },
+                None => true,
+            };
+            if first_ok
+                && let Some((path, bytes)) = second
+                && let Err(e) = olo_kit::store::write(&path, &bytes)
+            {
+                tracing::warn!("keeping {}: {e}", path.display());
+            }
+            if let Some(done) = done {
+                let _ = done.send(());
+            }
+        }
     }
+}
+
+/// `m` locked, a panic while it was held passed over (what it guards is whole
+/// between each change).
+fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Every history and archive write queued so far renamed onto disk before it
+/// returns, on this thread: what the writer's thread is writing, waited for;
+/// what it hasn't taken yet, written here, in order. Bounded by the disk alone:
+/// it had waited two seconds for the writer's thread, and quitting or upgrading
+/// on a busy computer left the last notes unwritten.
+pub fn flush_writes() {
+    PERSIST.run_queued(false);
 }
 
 /// How many the archive keeps, and for how many days.
@@ -713,7 +784,7 @@ impl History {
         let Some(path) = self.path.clone() else { return };
         // (Compact: it's long.)
         let Ok(bytes) = serde_json::to_vec(&*self.entries) else { return };
-        let _ = persist_writer().send(PersistJob::Write(path, bytes));
+        PERSIST.queue(PersistJob::Write(path, bytes));
     }
 
     /// Crash-safe ordered pair write: writes and atomically renames `first`
@@ -731,7 +802,7 @@ impl History {
             }
             return;
         }
-        let _ = persist_writer().send(PersistJob::Pair { first: first_job, second: second_job, done });
+        PERSIST.queue(PersistJob::Pair { first: first_job, second: second_job, done });
     }
 
     /// Add `e`, or update the entry with its id still in the history (a
@@ -927,6 +998,158 @@ pub fn same_as(history: &History, cards: &[&Note], app: &str, summary: &str, tex
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, Instant};
+
+    /// Where a test holds a writer's thread: before it takes what is queued
+    /// (as a busy computer may, giving it no turn), or as it writes one file.
+    pub(super) struct Hold {
+        at: Mutex<Holding>,
+        moved: Condvar,
+    }
+
+    struct Holding {
+        before: bool,
+        path: Option<PathBuf>,
+        reached: u32,
+        /// Batches the writer's thread has run.
+        batches: u32,
+    }
+
+    impl Hold {
+        pub(super) const fn new() -> Hold {
+            Hold { at: Mutex::new(Holding { before: false, path: None, reached: 0, batches: 0 }), moved: Condvar::new() }
+        }
+
+        /// The writer's thread has run a batch.
+        pub(super) fn batch_done(&self) {
+            locked(&self.at).batches += 1;
+            self.moved.notify_all();
+        }
+
+        /// The writer's thread, here: held while the test holds it here.
+        pub(super) fn here(&self, path: Option<&Path>) {
+            let held = |h: &Holding| match path {
+                None => h.before,
+                Some(p) => h.path.as_deref() == Some(p),
+            };
+            let mut h = locked(&self.at);
+            if !held(&h) {
+                return;
+            }
+            h.reached += 1;
+            self.moved.notify_all();
+            while held(&h) {
+                h = self.moved.wait(h).unwrap_or_else(|e| e.into_inner());
+            }
+        }
+
+        fn set(&self, before: bool, path: Option<PathBuf>) {
+            let mut h = locked(&self.at);
+            (h.before, h.path) = (before, path);
+            self.moved.notify_all();
+        }
+
+        /// Waits till the writer's thread is held (30 s at most).
+        fn reached(&self) {
+            self.until("the writer's thread never came to its hold", |h| h.reached > 0);
+        }
+
+        /// Waits till the writer's thread has run `n` batches (30 s at most).
+        fn batches(&self, n: u32) {
+            self.until("the writer's thread never ran its batch", |h| h.batches >= n);
+        }
+
+        fn until(&self, what: &str, done: impl Fn(&Holding) -> bool) {
+            let end = Instant::now() + Duration::from_secs(30);
+            let mut h = locked(&self.at);
+            while !done(&h) {
+                let left = end.saturating_duration_since(Instant::now());
+                assert!(!left.is_zero(), "{what}");
+                h = self.moved.wait_timeout(h, left).unwrap_or_else(|e| e.into_inner()).0;
+            }
+        }
+    }
+
+    /// A writer of a test's own, its thread its own.
+    fn a_writer() -> &'static Persist {
+        Box::leak(Box::new(Persist::new()))
+    }
+
+    /// A test's own folder in `/var/tmp` (`olo-KIND-` and 12 random hex
+    /// digits), made new, and removed as it is dropped, a failed test's too.
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new(kind: &str) -> TestDir {
+            use std::hash::BuildHasher as _;
+            loop {
+                let id = std::collections::hash_map::RandomState::new().hash_one(Instant::now()) & 0xffff_ffff_ffff;
+                let dir = Path::new("/var/tmp").join(format!("olo-{kind}-{id:012x}"));
+                match std::fs::create_dir(&dir) {
+                    Ok(()) => return TestDir(dir),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(e) => panic!("a test folder: {e}"),
+                }
+            }
+        }
+    }
+
+    impl std::ops::Deref for TestDir {
+        type Target = Path;
+        fn deref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// [`flush_writes`] writes what is queued though the writer's thread
+    /// has had no turn (a busy computer, quitting or upgrading), in order:
+    /// a history, then a pair (the archive first, then the history). It
+    /// had waited two seconds for the thread, and returned with nothing
+    /// written.
+    #[test]
+    fn flush_writes_what_is_queued_though_the_writers_thread_has_had_no_turn() {
+        let dir = TestDir::new("notif-held");
+        let (history, archive) = (dir.join("history.json"), dir.join("archive.json"));
+        let writer = a_writer();
+        writer.hold.set(true, None);
+        writer.queue(PersistJob::Write(history.clone(), b"[1]".to_vec()));
+        let (done, told) = futures_channel::oneshot::channel();
+        writer.queue(PersistJob::Pair { first: Some((archive.clone(), b"[1]".to_vec())), second: Some((history.clone(), b"[]".to_vec())), done: Some(done) });
+        writer.hold.reached();
+        writer.run_queued(false);
+        assert_eq!((std::fs::read(&archive).unwrap(), std::fs::read(&history).unwrap()), (b"[1]".to_vec(), b"[]".to_vec()));
+        let mut told = told;
+        assert_eq!(told.try_recv(), Ok(Some(())), "the pair's end untold");
+        writer.hold.set(false, None);
+    }
+
+    /// What is queued later is never written over by what was queued
+    /// before it: with the writer's thread writing a history's older value,
+    /// a flush waits for it, and then writes the newer.
+    #[test]
+    fn a_newer_history_is_never_written_over_by_an_older_one() {
+        let dir = TestDir::new("notif-order");
+        let history = dir.join("history.json");
+        let writer = a_writer();
+        writer.hold.set(false, Some(history.clone()));
+        writer.queue(PersistJob::Write(history.clone(), b"older".to_vec()));
+        writer.hold.reached();
+        writer.queue(PersistJob::Write(history.clone(), b"newer".to_vec()));
+        let flushing = std::thread::spawn(move || writer.run_queued(false));
+        // (Its chance to cross the thread's write, were it to.)
+        std::thread::sleep(Duration::from_millis(200));
+        writer.hold.set(false, None);
+        flushing.join().unwrap();
+        // (The thread's write of the older one ended too, either way.)
+        writer.hold.batches(1);
+        assert_eq!(std::fs::read(&history).unwrap(), b"newer");
+    }
 
     fn entry(id: u32, summary: &str) -> Entry {
         Entry { id, app: "App".into(), summary: summary.into(), unread: true, live: true, ..Default::default() }

@@ -23259,7 +23259,12 @@ or fitted whole), kept, and the windows drawn again as each comes.
   `message-new-instant` for important notes and `dialog-warning` for
   errors, played on a thread through olo-preview's `audio::Player`.
 - store.rs: the history, `$XDG_STATE_HOME/olo/notifications/
-  history.json` (the newest 200; saved atomically off the UI thread),
+  history.json` (the newest 200; saved atomically off the UI thread,
+  by one ordered writer with the archive: as the app quits and before
+  an upgrade re-execs it, `flush_writes` writes what is queued on the
+  thread that asks, waiting for the writer's thread only for what it is
+  writing then. It had waited two seconds for that thread, and on a busy
+  computer the last notes went unwritten, as the kit's store's had),
   each note's picture beside it in `pictures/ID.png` (scaled to 96 px,
   written off the UI thread; pictures nothing names go at start-up).
   Every note not `transient` goes in, unread. Read means the person has
