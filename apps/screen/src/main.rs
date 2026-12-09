@@ -3172,8 +3172,18 @@ mod tests {
                 "content": { "x": 0, "y": 0, "width": 600, "height": 400 } }))
             .unwrap()
         };
-        let review =
-            |surface: Option<u32>| commands::WindowReview { title: "notes.txt".into(), width: 600, height: 400, scale: 1.0, dark: false, layer: None, surface, resizing: false, findings: Vec::new() };
+        let review = |surface: Option<u32>| commands::WindowReview {
+            title: "notes.txt".into(),
+            width: 600,
+            height: 400,
+            scale: 1.0,
+            dark: false,
+            layer: None,
+            surface,
+            resizing: false,
+            menu: false,
+            findings: Vec::new(),
+        };
         let (a, b) = (window(1, Some(5)), window(2, Some(7)));
         assert!(reviews_window(&review(Some(5)), &a) && !reviews_window(&review(Some(5)), &b));
         assert!(reviews_window(&review(Some(7)), &b) && !reviews_window(&review(Some(7)), &a));
@@ -3227,6 +3237,7 @@ mod tests {
             layer: None,
             surface,
             resizing: false,
+            menu: false,
             findings: Vec::new(),
         };
         let (a, b) = (window(1, "notes.txt", Some(5)), window(2, "notes.txt", Some(7)));

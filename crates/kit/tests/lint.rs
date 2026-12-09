@@ -20,7 +20,9 @@
 //! line a tab view's page lays out under its pane, across the window's
 //! foot, is found out of the pane, and one out of a plain box in the page
 //! out of that box; a line as wide as its words, hung off its row's right
-//! edge, ends inside it at every scale, the in-between ones too.
+//! edge, ends inside it at every scale, the in-between ones too; a menu
+//! open over a window is left out of the review, and reviewed when asked
+//! for (its rows that fit, clean; one that doesn't, found, named).
 
 use olo_kit::{
     Child, Cx, Element, ParentElement as _, Styled as _, View, WindowOptions, div,
@@ -2057,4 +2059,56 @@ fn ui_lint_words_hung_off_a_right_edge_end_inside_it_at_every_scale() {
         }
     }
     window.close();
+}
+
+/// A window for a menu to open over.
+struct Under;
+
+impl View for Under {
+    type Message = ();
+
+    fn body(&mut self, _cx: &mut Cx<Self>) -> Element {
+        div().size_full()
+    }
+}
+
+/// The row a menu's review is to name.
+const LONG_ROW: &str = "Archive Everything Older Than a Year";
+
+/// A window with a menu open over it. The review as the app answers
+/// `{"review":true}` is the window's alone, as it always was (a menu isn't a
+/// window's layout), and says nothing of menus; asked with them
+/// (`{"review_menus":true}`), the menu is there besides, marked a menu, and as a
+/// menu opens (as wide as its widest row) nothing is found in it. Made narrower
+/// than its rows, as a screen's edge would leave it, the row that doesn't fit is
+/// found, named: the layout lint's look at what a tab whose click opens a menu
+/// offers (Telegram's More, 2026-12-09).
+#[test]
+fn ui_lint_a_menu_is_reviewed_when_asked_and_only_then() {
+    use olo_kit_base::{commands::WindowReview, review::Level};
+    let mut lint = Lint::new();
+    let options = WindowOptions::new("Under", 400.0, 300.0);
+    let open = |cx: &mut olo_kit::WindowCx| {
+        let menu = olo_kit::menu::Menu::new("More").item(LONG_ROW, "archive").item("Mute", "mute");
+        olo_kit::menu::context_menu(cx, menu, olo_kit::point(px(20.0), px(20.0)), |_, _| {}).map(|menu| menu.id())
+    };
+    // (The program's answer, of its window and its menu: tests that hold no `Lint` open
+    // windows of their own meanwhile, "Bounded" and "Hung off", and the answer has them too.)
+    let said = |reviews: &[WindowReview]| {
+        let mut said: Vec<(String, bool)> = reviews.iter().filter(|r| r.title == "Under" || r.title == "More").map(|r| (r.title.clone(), r.menu)).collect();
+        said.sort();
+        said
+    };
+    let (plain, asked) = lint.menu_reviews(&options, |_| Under, open, None);
+    assert_eq!(said(&plain), [("Under".to_string(), false)], "the review with a menu open: the window's alone");
+    assert!(!serde_json::to_string(&plain).expect("an answer").contains("\"menu\""), "the review says nothing of menus: {plain:#?}");
+    assert_eq!(said(&asked), [("More".to_string(), true), ("Under".to_string(), false)], "asked for menus: the menu besides, marked");
+    let menu = asked.iter().find(|r| r.menu && r.title == "More").expect("the menu's review");
+    assert!(menu.findings.is_empty(), "a menu as wide as its rows: {:#?}", menu.findings);
+    let (plain, asked) = lint.menu_reviews(&options, |_| Under, open, Some(120.0));
+    assert_eq!(said(&plain), [("Under".to_string(), false)], "narrowed, the review: the window's alone");
+    let menu = asked.iter().find(|r| r.menu && r.title == "More").expect("the narrowed menu's review");
+    // (Named as the review names a line of words: by its first 28 characters.)
+    let named = format!("\"{}\"", LONG_ROW.chars().take(28).collect::<String>());
+    assert!(menu.findings.iter().any(|f| f.level == Level::Error && f.text.starts_with(&named)), "a row that doesn't fit, named {named}: {:#?}", menu.findings);
 }

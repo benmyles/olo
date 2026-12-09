@@ -1693,7 +1693,15 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   findings: level, kind, what and where); `olo-screen review` and
   `tsession review` print them (`--all`: Deskbar and the other layer
   surfaces too, found by the processes on the session's display, since
-  they have no window to find them by).
+  they have no window to find them by). A menu showing isn't in it: a
+  menu isn't a window's layout (the kit marks its menus `NotReviewed`).
+  `{"review_menus":true}` answers the same and a `WindowReview` of each
+  menu showing besides, marked `menu`, by the same checks (its rows
+  named as the review names what it finds), but the window's inset from
+  its edges (`window-edge`: a menu is a list, which sets its own, as the
+  check leaves a list's be): the layout lint's look at what a tab whose
+  click opens a menu offers. A program older than it can't read it and
+  answers nothing.
 * **How a window keeps up** (automatic): `{"frames":true}` on the same
   socket answers, per window, the frames drawn since the last ask and
   the slowest and total time drawing them (`FrameTimes`, microseconds

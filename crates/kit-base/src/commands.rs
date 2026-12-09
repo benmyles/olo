@@ -25,6 +25,11 @@
 //! the app keeps people waiting; tools/dev/perf-fuzz);
 //! `{"review":true}` → a [`WindowReview`] per window: the layout review
 //! (`layout_review`) of the frame each draws for it, at its scale;
+//! `{"review_menus":true}` → the same, and a [`WindowReview`] of each menu
+//! showing besides, marked `menu`, by the same checks but a window's inset
+//! from its edges (a menu is a list, which sets its own): the layout lint's
+//! look at what a tab whose click opens a menu offers (the plain review
+//! leaves menus out, as a menu isn't a window's layout);
 //! `{"path":ID}` → `{"path":"/…"}` (or null): the file or folder the
 //! window with that surface shows (`Cx::set_path`), for its
 //! tab's menu (Open in Tracker);
@@ -272,6 +277,10 @@ pub struct WindowReview {
     /// rather than report it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub resizing: bool,
+    /// A menu showing, not a window (only in `{"review_menus":true}`'s
+    /// answer: the plain review leaves menus out).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub menu: bool,
     pub findings: Vec<crate::review::Finding>,
 }
 
@@ -295,6 +304,10 @@ pub enum Ask {
     FocusIn(FocusIn),
     Frames(bool),
     Review(bool),
+    /// [`Ask::Review`] with each menu showing reviewed too: a question of
+    /// its own, so the plain review's answer stays as it was, and a
+    /// program older than it, which can't read it, answers nothing.
+    ReviewMenus(bool),
     Path(u32),
     About(u32),
     LoseGpu(bool),
@@ -347,6 +360,8 @@ pub enum Query {
     FocusIn(FocusIn, mpsc::Sender<bool>),
     Frames(mpsc::Sender<Vec<FrameTimes>>),
     Review(mpsc::Sender<Vec<WindowReview>>),
+    /// The review and each menu showing's, marked `menu`.
+    ReviewMenus(mpsc::Sender<Vec<WindowReview>>),
     /// The path of the window with the surface with this protocol id.
     Path(u32, mpsc::Sender<Option<PathBuf>>),
     /// What that window says of itself for an assistant ([`about`]).
@@ -485,6 +500,11 @@ pub fn listen(to: impl Fn(Query) + Send + 'static) -> Option<Listening> {
                         to(Query::Review(tx));
                         serde_json::to_string(&rx.recv_timeout(TREE_WAIT).unwrap_or_default())
                     }
+                    Ok(Ask::ReviewMenus(_)) => {
+                        let (tx, rx) = mpsc::channel();
+                        to(Query::ReviewMenus(tx));
+                        serde_json::to_string(&rx.recv_timeout(TREE_WAIT).unwrap_or_default())
+                    }
                     Ok(Ask::Path(surface)) => {
                         let (tx, rx) = mpsc::channel();
                         to(Query::Path(surface, tx));
@@ -609,7 +629,7 @@ pub fn serve(pid: u32, served: Served) -> std::io::Result<Serving> {
                 Ok(Ask::InvokeIn(_) | Ask::InvokeWindow(_)) => serde_json::to_string(&serde_json::json!({ "ok": false, "unscoped": true })),
                 Ok(Ask::Focus(_) | Ask::FocusIn(_) | Ask::LoseGpu(_) | Ask::WindowOver(_) | Ask::WindowDropped(_)) => serde_json::to_string(&serde_json::json!({ "ok": false })),
                 Ok(Ask::Frames(_)) => serde_json::to_string(&Vec::<FrameTimes>::new()),
-                Ok(Ask::Review(_)) => serde_json::to_string(&Vec::<WindowReview>::new()),
+                Ok(Ask::Review(_) | Ask::ReviewMenus(_)) => serde_json::to_string(&Vec::<WindowReview>::new()),
                 Ok(Ask::Move(_)) => serde_json::to_string(&crate::moving::Moved::failed(crate::moving::NOT_KIT)),
                 Ok(Ask::Path(_)) => serde_json::to_string(&serde_json::json!({ "path": null })),
                 Ok(Ask::About(_)) => serde_json::to_string(&serde_json::json!({ "about": null })),
@@ -638,7 +658,7 @@ pub fn answered(pid: u32) -> bool {
 fn ask(pid: u32, ask: &Ask) -> Option<String> {
     let s = UnixStream::connect(socket_path(pid)).ok()?;
     s.set_read_timeout(Some(match ask {
-        Ask::Tree(_) | Ask::Review(_) => TREE_WAIT + WAIT,
+        Ask::Tree(_) | Ask::Review(_) | Ask::ReviewMenus(_) => TREE_WAIT + WAIT,
         Ask::Move(_) => MOVE_WAIT + WAIT,
         _ => WAIT * 2,
     }))

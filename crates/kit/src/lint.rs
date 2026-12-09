@@ -21,7 +21,10 @@ use std::{
 };
 
 use olo_interface::{Cx, Pixels, Point, View, WindowCx, WindowHandle, point, px};
-use olo_kit_base::{commands::UiNode, metrics as m};
+use olo_kit_base::{
+    commands::{UiNode, WindowReview},
+    metrics as m,
+};
 use olo_theme::Palette;
 
 use crate::WindowOptions;
@@ -407,6 +410,45 @@ impl Lint {
         let after = nodes(&window);
         window.close();
         after
+    }
+
+    /// Window `options` showing the view `build` makes, drawn at 1× in the
+    /// default look, with the menu `open` opens over it (on its looper; the
+    /// menu's window returned), that menu `narrow` points wide where given (a
+    /// menu is as wide as its widest row: for one that isn't, as a screen's
+    /// edge would leave it): the program's review as it answers
+    /// `{"review":true}` and `{"review_menus":true}` then.
+    pub fn menu_reviews<V: View>(
+        &mut self,
+        options: &WindowOptions,
+        build: impl Fn(&mut Cx<V>) -> V + Send + 'static,
+        open: impl FnOnce(&mut WindowCx) -> Option<olo_interface::WindowId> + Send + 'static,
+        narrow: Option<f32>,
+    ) -> (Vec<WindowReview>, Vec<WindowReview>) {
+        crate::theme::set_palette(looks()[0].1.clone());
+        let window = crate::open_window(options.clone(), build);
+        on(&window, |cx| cx.set_headless_scale(1.0));
+        settle(&window);
+        let menu = on(&window, open).flatten().expect("the menu opens");
+        // (Whether a size the menu asked for is still to come; None until it shows.)
+        let pending = move || olo_interface::ask_windows(WAIT, move |cx| (cx.window_id() == menu).then(|| cx.resize_pending())).first().copied();
+        let began = Instant::now();
+        let mut narrowed = narrow.is_none();
+        while began.elapsed() < WAIT {
+            match pending() {
+                Some(false) if !narrowed => {
+                    let width = px(narrow.unwrap_or_default());
+                    olo_interface::ask_windows(WAIT, move |cx| (cx.window_id() == menu).then(|| cx.resize_window(olo_interface::size(width, cx.viewport_size().height))));
+                    narrowed = true;
+                }
+                Some(false) => break,
+                _ => std::thread::sleep(Duration::from_millis(3)),
+            }
+        }
+        let answers = (crate::agent::reviews(false), crate::agent::reviews(true));
+        olo_interface::ask_windows(WAIT, move |cx| (cx.window_id() == menu).then(|| cx.close_window()));
+        window.close();
+        answers
     }
 }
 

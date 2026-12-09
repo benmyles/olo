@@ -9,7 +9,7 @@
 use std::{path::PathBuf, time::Duration};
 
 use olo_interface::{Bounds, Pixels, SharedString, WindowCx, px};
-use olo_kit_base::commands::{self, FrameMark, FrameTimes, Menus, Query, UiNode, WindowTree};
+use olo_kit_base::commands::{self, FrameMark, FrameTimes, Menus, Query, UiNode, WindowReview, WindowTree};
 
 pub use olo_interface::agent::Node;
 
@@ -174,6 +174,31 @@ fn frames() -> Vec<FrameTimes> {
         .collect()
 }
 
+/// The layout review of each window (each asked on its own looper), and
+/// of each menu showing where `menus` says, marked `menu`. A menu isn't
+/// a window's layout (`NotReviewed`): the plain review leaves it out, as
+/// a menu open while a window's layout was looked at was taken for one
+/// of the app's windows (50a5733a3, 2026-11-11); asked for
+/// (`{"review_menus":true}`), it is reviewed as any view is, by the same
+/// checks but a window's inset from its edges, for the layout lint's look
+/// at what a tab whose click opens a menu offers (Telegram's More).
+pub(crate) fn reviews(menus: bool) -> Vec<WindowReview> {
+    let dark = crate::theme::palette().mode != olo_theme::ThemeMode::Light;
+    olo_interface::ask_windows(Duration::from_millis(3000), move |cx| {
+        let menu = cx.window_state::<crate::review::NotReviewed>().0;
+        (menus || !menu).then(|| {
+            let mut review = crate::review::review_window(cx, dark).0;
+            // (A menu is a list along its window's edges, which sets its own insets (its pad,
+            // `menu.rs`), as the window-edge check leaves a list's be: Telegram's More, its
+            // first row 10 points under its top, was "inset it" at every scale, 2026-12-09.)
+            if menu {
+                review.findings.retain(|f| f.kind != "window-edge");
+            }
+            WindowReview { menu, ..review }
+        })
+    })
+}
+
 /// Answers a question from the socket (on its thread: each window is
 /// asked on its own looper, and none is waited on for long).
 fn answer(query: Query) {
@@ -190,9 +215,10 @@ fn answer(query: Query) {
             let _ = reply.send(frames());
         }
         Query::Review(reply) => {
-            let dark = crate::theme::palette().mode != olo_theme::ThemeMode::Light;
-            let _ =
-                reply.send(olo_interface::ask_windows(Duration::from_millis(3000), move |cx| (!cx.window_state::<crate::review::NotReviewed>().0).then(|| crate::review::review_window(cx, dark).0)));
+            let _ = reply.send(reviews(false));
+        }
+        Query::ReviewMenus(reply) => {
+            let _ = reply.send(reviews(true));
         }
         Query::About(surface, reply) => {
             let found = olo_interface::ask_windows(WAIT, move |cx| {
