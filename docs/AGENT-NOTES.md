@@ -1860,10 +1860,13 @@ under 5 s of the real clock:
   clock and starts a Codex whose stand-in never answers turns it past the probe, as
   `a_codex_resume_waits_out_the_shared_servers_hold_by_the_clock` does (`turned_until`):
   else its start waits for good.
-- engine `auto_approve_types_nothing_into_a_box_taller_than_its_terminal`
-  (engine.rs:15745, "left for a person, said: not within 30 s"): 3 suites in 108 (2 of
-  them without the wake). It waits for the watch to read a tall box a 5 s hook can't
-  hold and say it is left for a person; why it didn't is not known.
+- engine `auto_approve_types_nothing_into_a_box_taller_than_its_terminal` ("left for a
+  person, said: not within 30 s"): 3 suites in 108 (2 of them without the wake). Its 5 s
+  hook was asked over the agent's idle prompt: a look between the ask and the tall box
+  read no box there (`let_go_gone`), the request let go went with it, and the box then
+  had no request behind it, so nothing was said. Planted, two looks of the watch there:
+  failed 3 of 3. Now asked as Claude Code asks, at work on its call; the same plant:
+  passed 3 of 3.
 - engine `a_look_of_the_watch_does_not_undo_a_pause_made_while_it_looked`
   (engine.rs:10339, "what the look found wasn't saved"): once in 12 more suites at a
   load of 170 to 189; not looked into.

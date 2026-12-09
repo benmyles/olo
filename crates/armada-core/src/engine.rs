@@ -16698,16 +16698,21 @@ exec cat > "$PWD/keys""#;
         assert_eq!(hook(&eng, serde_json::json!({ "hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": { "command": TALL } })), None);
         until("its prompt", 30, &|| matches!(view().state, AgentState::Idle));
         assert_eq!((keys(), raised()), (String::new(), 0), "typed into it, or raised");
-        // Not held (its hook given 5 s, by a daemon from before): a person's, no key.
+        // Not held (its hook given 5 s, by a daemon from before): a person's, no key. Asked
+        // as Claude Code asks, at work on its call: asked over its idle prompt, a look between
+        // the ask and the box read the box as gone, the request let go went with it, and the
+        // box came with no request behind it, never said (3 suites in 108).
         let mut before = eng.db.get_agent("site", "b-1").unwrap();
         before.lineage.started_with.as_mut().unwrap().hook_secs = 0;
         eng.db.save_agent(&mut before).unwrap();
+        show(&work, 2, "● On it.\n\n✶ Thinking… (2s · esc to interrupt)\n");
+        until("at work on its call", 30, &|| matches!(view().state, AgentState::Working));
         assert_eq!(hook(&eng, asked), None, "a 5 s hook held");
-        show(&work, 2, &tall_box_foot());
+        show(&work, 3, &tall_box_foot());
         until("left for a person, said", 30, &|| events_of(&eng, EventKind::DaemonNotice).iter().any(|e| e.summary.contains("taller than its terminal")));
         until("raised", 30, &|| raised() == 1);
         eng.turn_clock(120_000);
-        show(&work, 3, &tall_box_foot());
+        show(&work, 4, &tall_box_foot());
         until("still standing for a person", 30, &|| unread_box(&eng).is_some());
         std::thread::sleep(Duration::from_millis(500));
         assert_eq!(keys(), "", "typed into a box it couldn't read");
