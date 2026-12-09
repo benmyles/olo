@@ -253,6 +253,12 @@ pub fn mine() -> Vec<i32> {
 /// their affinity is the kernel's).
 pub fn kernel_thread(pid: i32) -> bool {
     let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { return true };
+    kernel_thread_stat(&stat)
+}
+
+/// Whether a `/proc/PID/stat` line is a kernel thread's: PF_KTHREAD in its
+/// flags. A line that doesn't parse is taken for one (left alone).
+fn kernel_thread_stat(stat: &str) -> bool {
     // (After the name, which may hold spaces and parentheses: its flags
     // are the seventh field on.)
     let Some(rest) = stat.rsplit_once(')').map(|(_, r)| r) else { return true };
@@ -459,8 +465,33 @@ mod tests {
         assert_eq!(affinity(pid).unwrap(), plain);
         let _ = child.kill();
         let _ = child.wait();
-        assert!(kernel_thread(2), "kthreadd");
+        // (Where PID 2 is the kernel's kthreadd, it is told for a kernel
+        // thread. In a PID namespace of its own, as every agent's session
+        // on this host, PID 2 is a program's: the literal lines of
+        // `a_kernel_thread_is_told_by_its_stat_line` carry it there.)
+        if std::fs::read_to_string("/proc/2/comm").is_ok_and(|comm| comm.trim_end() == "kthreadd") {
+            assert!(kernel_thread(2), "kthreadd");
+        } else {
+            eprintln!("PID 2 isn't kthreadd here (a PID namespace of its own): a kernel thread is told on literal stat lines alone");
+        }
         assert!(!kernel_thread(std::process::id() as i32));
+    }
+
+    /// A kernel thread is told by the flags in its stat line (PF_KTHREAD),
+    /// read after the name's last ")" whatever the name holds; a line that
+    /// doesn't parse is taken for one, and left alone.
+    #[test]
+    fn a_kernel_thread_is_told_by_its_stat_line() {
+        // (kthreadd's line, its name given spaces and a ")": flags 0x208040.)
+        let kthread = "2 (kthreadd (a) b) S 0 0 0 0 -1 2129984 0 0 0 0 0 1 0 0 20 0 1 0 1 0 0 18446744073709551615 0 0 0 0 0 0 0 2147483647 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n";
+        assert!(kernel_thread_stat(kthread), "a kernel thread whose name has spaces and a \")\"");
+        // (A shell's, flags 0x400100, its name holding a kernel thread's
+        // fields and a ")": a parse from the name's first ")" takes it
+        // for a kernel thread.)
+        let shell = "4242 (sh) S 0 0 0 0 -1 2129984) S 1 4242 4242 34816 4242 4194560 1043 0 0 0 1 0 0 0 20 0 1 0 98765 8949760 1024 18446744073709551615 1 1 0 0 0 0 0 0 65536 0 0 0 17 5 0 0 0 0 0 0 0 0 0 0 0 0 0\n";
+        assert!(!kernel_thread_stat(shell), "a process whose name holds a kernel thread's flags");
+        assert!(kernel_thread_stat("4242 (sh"), "a line that ends in its name");
+        assert!(kernel_thread_stat("4242 (sh) S 1 4242"), "a line with no flags");
     }
 
     #[test]
