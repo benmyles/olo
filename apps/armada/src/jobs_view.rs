@@ -1099,7 +1099,7 @@ impl ArmadaApp {
         // (Its own width: in a panel, a page is told its tab view's, of which the panel's
         // insets take some. Told that, the list's columns and the tables under it were laid
         // out 16 points wider than shown, each with a scroll bar across, in a quarter.)
-        let avail_w = avail_w - if self.tabs_folded { 0.0 } else { crate::PAGE_INSETS };
+        let avail_w = avail_w - self.page_insets();
         let side = self.jobs_pane.side.get_or_insert_with(|| SidePane::new((avail_w / 3.0).floor().max(LIST_MIN), LIST_MIN).restored(self.jobs_pane.kept_width, false)).clone();
         self.sync_jobs();
         if let Some(id) = self.jobs_pane.look_up.take() {

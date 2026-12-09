@@ -160,6 +160,56 @@ pub(crate) mod test_host {
         olo_kit::lint::nodes(window).into_iter().any(|n| n.name.as_deref() == Some(words) || n.value.as_deref() == Some(words))
     }
 
+    /// Armada's window made `width` wide and 680 high, the agents' list put away, once it
+    /// is drawn so and `found` holds of what it draws: those nodes, and whether its tabs are
+    /// folded into their pop-up there.
+    pub(crate) fn drawn_at(window: &WindowHandle<crate::ArmadaApp>, width: f32, found: impl Fn(&[olo_kit_base::commands::UiNode]) -> bool) -> (Vec<olo_kit_base::commands::UiNode>, bool) {
+        ask(window, move |app, cx| {
+            app.side_pane.show_rest();
+            let now = cx.viewport_size();
+            if (f32::from(now.width) - width).abs() >= 0.5 || (f32::from(now.height) - 680.0).abs() >= 0.5 {
+                cx.resize_window(olo_kit::size(olo_kit::px(width), olo_kit::px(680.0)));
+            }
+            cx.invalidate();
+        });
+        let until = std::time::Instant::now() + WAIT;
+        let mut last = Vec::new();
+        loop {
+            // (The size comes from the display's thread, and a tree is the last frame's: till
+            // both have come, what is read is the last size's. So a tree read twice alike once
+            // the size has come, its tabs' form (the pop-up named Section, folded) the one the
+            // window has now, and `found` in it.)
+            if !ask(window, |_, cx| cx.resize_pending()) {
+                let nodes = olo_kit::lint::nodes(window);
+                let folded = nodes.iter().any(|n| n.role == "ComboBox" && n.name.as_deref() == Some("Section"));
+                if nodes == last && folded == ask(window, |app, _| app.tabs_folded) && found(&nodes) {
+                    return (nodes, folded);
+                }
+                assert!(std::time::Instant::now() < until, "drawn {width} wide, never as asked: {:?}", nodes.iter().filter_map(|n| n.name.clone()).collect::<Vec<_>>());
+                last = nodes;
+            }
+            assert!(std::time::Instant::now() < until, "never given {width} × 680");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// A page as wide with the tabs folded into their pop-up as without: the widest window
+    /// they fold in (8-point steps down from 640, as wide as the names and their counts
+    /// make it), and one the panel's sides wider, where they don't. Folded no panel is round
+    /// the page, so it is as wide in both: what it draws there, folded and not.
+    pub(crate) fn folded_and_not(window: &WindowHandle<crate::ArmadaApp>, found: impl Fn(&[olo_kit_base::commands::UiNode]) -> bool + Copy) -> (Vec<olo_kit_base::commands::UiNode>, Vec<olo_kit_base::commands::UiNode>) {
+        let width = (0..30).map(|step| 640.0 - 8.0 * step as f32).find(|width| drawn_at(window, *width, |_| true).1).expect("the tabs fold in a window 400 wide");
+        let (folded, is) = drawn_at(window, width, found);
+        let (unfolded, isnt) = drawn_at(window, width + 2.0 * olo_kit::metrics::WINDOW_INSET, found);
+        assert!(is && !isnt, "the tabs folded at {width} ({is}) and not {} wider ({isnt})", 2.0 * olo_kit::metrics::WINDOW_INSET);
+        (folded, unfolded)
+    }
+
+    /// Each column's title and width in what is drawn, left to right, in whole points.
+    pub(crate) fn columns(nodes: &[olo_kit_base::commands::UiNode]) -> Vec<(String, i32)> {
+        nodes.iter().filter(|n| n.role == "ColumnHeader").map(|n| (n.name.clone().unwrap_or_default(), n.width.round() as i32)).collect()
+    }
+
     /// `key` pressed in `window` ("enter", "escape"), as a person presses it, and what it
     /// did drawn.
     pub(crate) fn press_key<V: View>(window: &WindowHandle<V>, key: &'static str) {

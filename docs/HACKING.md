@@ -44254,7 +44254,15 @@ for it, least needed first to go:
   "Section", `tabs_folded`), the way back beside it and "Providers (3)"
   where a tab had a count. (Guessed at 500 and 760 points, the short
   names with two counts were cut at 1.5× in a vertical third, "Provi…",
-  "Activ…": found-3.) With no panel round it the
+  "Activ…": found-3.) Each page is told the tab view's width less the
+  window's insets, of which the panel round it takes `PAGE_INSETS`;
+  folded, with no panel, it is told its own. So a page takes off what
+  `ArmadaApp::page_insets` says, never a flat 16: taken off folded too,
+  the Activity, Status, Vault and Screens pages were laid out 16 points
+  narrower than drawn (the Board's columns stopped short of the page, a
+  table's last column drew 16 points wider than given, the List dropped
+  Owner where it fitted, a screen's head wrapped its buttons:
+  folded-width). With no panel round it the
   page keeps a section's room under it (`foot`, `metrics::SECTION` to the
   status line's top, the agents' column beside it too), as the panel's
   foot gave it: Activity's footer, its Save first, was 19 pt over the

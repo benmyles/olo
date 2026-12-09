@@ -961,7 +961,7 @@ impl ArmadaApp {
         // own width, no panel's insets in it. Taken from it all the same, the columns were
         // 16 points narrower than the well, and a pin across the tab stood past them.)
         let within = m::STACK;
-        let insets = if self.tabs_folded { 0.0 } else { crate::PAGE_INSETS };
+        let insets = self.page_insets();
         let inner_w = avail_w - insets - 4.0 - olo_kit::widgets::SCROLL_BAR - 2.0 * within;
         let across = if inner_w >= 1040.0 {
             3

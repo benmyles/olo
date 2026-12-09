@@ -909,7 +909,9 @@ impl ArmadaApp {
 
         // The screens, and the one selected.
         let side_by_side = avail_w >= 620.0;
-        let list_w = if side_by_side { 216.0 } else { avail_w - 16.0 };
+        // (The page's own width: what the tabs' panel takes off, none where they are folded.)
+        let page_w = avail_w - self.page_insets();
+        let list_w = if side_by_side { 216.0 } else { page_w };
         let name_w = list_w - 4.0 - olo_kit::widgets::SCROLL_BAR;
         let cols = vec![Column::new("Screen", name_w)];
         let list = ColumnListView::new(cx, "armada-screens", &self.screens_pane.list, cols, self.screens_pane.screens.len(), move |this: &Self, cell: &mut Cell, g: &mut Painter| {
@@ -969,7 +971,7 @@ impl ArmadaApp {
         // (In a squat tile too: there, given the page whole, a screen under the sheet was
         // weighed by room the sheet took, and won where beside it was larger.)
         let pane_h_over = |under: f32, floor: f32| if headless { (avail_h - 8.0 - foot - under).max(floor.min(100.0)) } else { (avail_h - m::LABEL_ROW - m::STACK - 16.0 - foot - under).max(floor) };
-        let beside_w = |column: f32| avail_w - 16.0 - column - GUTTER;
+        let beside_w = |column: f32| page_w - column - GUTTER;
         // Fill Password…'s sheet in the list's place beside the screen where the list would
         // be; elsewhere beside it or under it, whichever leaves the screen drawn larger, the
         // pane showing it alone where it is cramped meanwhile (the sheet names it). Under
@@ -978,18 +980,18 @@ impl ArmadaApp {
         // was a strip 6 points high; by a fixed width for beside, a tab 480 wide had it under,
         // 60 high, where beside it was twice that.)
         // (Measured once, it wraps what the sheet says; not where the sheet is beside anyway.)
-        let sheet_under_h = if side_by_side { None } else { filling_on.as_ref().map(|screen| self.fill_sheet_height(screen, avail_w - 16.0)) };
+        let sheet_under_h = if side_by_side { None } else { filling_on.as_ref().map(|screen| self.fill_sheet_height(screen, page_w)) };
         let beside = side_by_side
             || filling_on.as_ref().zip(sheet_under_h).is_some_and(|(screen, sheet_h)| {
                 let (sw, sh) = if screen.width > 0 && screen.height > 0 { (screen.width as f32, screen.height as f32) } else { (1280.0, 800.0) };
                 // (Weighed by the room it has, none if none: with its floor, a stacked screen
                 // given no room won over one beside.)
-                let under = olo_screen_pane::fit_scale_in(avail_w - 16.0, pane_h_over(sheet_h + m::STACK, 0.0), true, sw, sh).unwrap_or(0.0);
+                let under = olo_screen_pane::fit_scale_in(page_w, pane_h_over(sheet_h + m::STACK, 0.0), true, sw, sh).unwrap_or(0.0);
                 let by = beside_w(FILL_SHEET_W);
                 by >= 120.0 && olo_screen_pane::fit_scale_in(by, pane_h_over(0.0, 120.0), true, sw, sh).unwrap_or(0.0) > under
             });
         let stacked = filling && !beside;
-        let pane_w = if beside { beside_w(if filling { FILL_SHEET_W } else { list_w }) } else { avail_w - 16.0 };
+        let pane_w = if beside { beside_w(if filling { FILL_SHEET_W } else { list_w }) } else { page_w };
         let sheet_h = if stacked { sheet_under_h.unwrap_or(0.0) } else { 0.0 };
         let pane_h = if stacked { pane_h_over(sheet_h + m::STACK, 48.0) } else { pane_h_over(0.0, 120.0) };
         let shown: Element = match (&self.screens_pane.pane, &selected) {
@@ -1168,5 +1170,105 @@ mod tests {
         install.said(r#"{"installed":"0.9.141","prefix":"/home/a/.local/share/olo/desktop","missing":[],"older":{},"software_drawing":true,"running":[]}"#);
         assert_eq!(install.errors, ["a font with emoji wasn't put here (timed out)"]);
         assert_eq!(install.doing, "Olo 0.9.141 is on the host");
+    }
+
+    /// A screen of the host's, stopped: what the pane needs to draw its head.
+    struct Stopped(ScreenId);
+
+    impl olo_screen_pane::ScreenSource for Stopped {
+        fn id(&self) -> &ScreenId {
+            &self.0
+        }
+        fn info(&self) -> ScreenInfo {
+            ScreenInfo {
+                id: self.0.clone(),
+                title: None,
+                state: ScreenState::Stopped,
+                size: None,
+                scale: 1.0,
+                sound: false,
+                started_ms: None,
+                last_used_ms: None,
+                disconnected_at_ms: None,
+                actions: None,
+                controlled: false,
+                owner: None,
+                capabilities: PaneCapabilities::local(&self.0.name),
+            }
+        }
+        fn watch_live(&self, _: Vec<u64>, _: Box<dyn Fn(olo_screen_pane::LiveEvent) + Send + Sync>) -> Box<dyn olo_screen_pane::LiveHandle> {
+            Box::new(olo_screen_pane::NoopHandle)
+        }
+        fn set_controlled(&self, _: bool) -> Result<(), String> {
+            Ok(())
+        }
+        fn send_input(&self, _: Vec<olo_protocol::SyntheticEvent>) {}
+        fn join_clipboard(&self) -> Option<Box<dyn Send>> {
+            None
+        }
+        fn follow_history(&self, _: Box<dyn Fn(olo_screen_pane::HistoryEvent) + Send + Sync>) -> Box<dyn olo_screen_pane::HistoryHandle> {
+            Box::new(olo_screen_pane::NoopHandle)
+        }
+        fn frame_at(&self, _: u64) -> Result<Option<(u64, olo_screen_pane::Frame)>, String> {
+            Ok(None)
+        }
+        fn export_video(&self, _: Option<&[usize]>, _: usize, _: &std::path::Path, _: &mut dyn FnMut(f32) -> bool) -> Result<olo_screen_pane::export::Made, String> {
+            Err("not in this test".into())
+        }
+        fn start(&self) -> Result<ScreenInfo, String> {
+            Ok(self.info())
+        }
+        fn stop(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn clear_history(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn rename(&self, _: Option<&str>) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    /// A screen is told the page's own width, its tabs folded into their pop-up or not: at
+    /// a page 466 points wide, folded, its head is one row, Start Screen beside its name, as
+    /// it is at 584 unfolded. (Fault: folded, no panel is round the page and it is told its
+    /// own width, but the panel's 16 points were taken off it all the same: the screen was
+    /// told 450, under the 460 where its head's buttons go to a row of their own, and the
+    /// screen under them was weighed and drawn for 16 points less than it had: builder-6,
+    /// folded-width.)
+    #[test]
+    fn a_screen_is_told_the_pages_width_folded_or_not() {
+        use crate::projects::test_host::{ask, drawn_at};
+        let _lint = olo_kit::lint::Lint::new();
+        let config = crate::config::ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Olo Agent Armada", 640.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let screen: HostScreen = serde_json::from_value(serde_json::json!({ "name": "web", "state": "stopped", "width": 1280, "height": 800, "scale": 1.0 })).unwrap();
+        ask(&window, move |app, cx| {
+            app.connecting = true;
+            app.active_tree = Some("t".into());
+            app.tab = MainTab::Screens;
+            app.screens_pane.helper = Helper::Ready(HelperSays::default());
+            app.screens_pane.status = Some(HostScreenStatus { installed: Some("0.1.0".into()), ..Default::default() });
+            app.screens_pane.account = vec![screen.clone()];
+            app.screens_pane.screens = vec![screen];
+            app.screens_pane.list.state_mut().select(0);
+            let pane = cx.new_view(|cx| ScreenPane::new(Tab::Live, cx));
+            let source: Arc<dyn olo_screen_pane::ScreenSource> = Arc::new(Stopped(ScreenId::local("web")));
+            pane.update(cx, |p, cx| p.set_source(Some(source), cx));
+            app.screens_pane.pane = Some(pane);
+            cx.invalidate();
+        });
+        // (Whether the tabs are folded, and how far under the screen's name, on its head,
+        // Start Screen stands: centre to centre.)
+        let start_under = |width: f32| {
+            let found = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().any(|n| n.role == "Heading" && n.name.as_deref() == Some("web")) && nodes.iter().any(|n| n.role == "Button" && n.name.as_deref() == Some("Start Screen"));
+            let (nodes, folded) = drawn_at(&window, width, found);
+            let middle = |role: &str, name: &str| nodes.iter().find(|n| n.role == role && n.name.as_deref() == Some(name)).map(|n| n.y + n.height / 2.0).unwrap();
+            (folded, middle("Button", "Start Screen") - middle("Heading", "web"))
+        };
+        let ((open, unfolded), (shut, folded)) = (start_under(640.0), start_under(490.0));
+        assert!(shut && !open, "the tabs folded at 490 ({shut}) and not at 640 ({open})");
+        assert!((folded - unfolded).abs() < 1.0, "Start Screen stands {folded} points under the screen's name folded, {unfolded} unfolded");
+        window.close();
     }
 }

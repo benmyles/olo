@@ -1228,6 +1228,15 @@ impl ArmadaApp {
         shown.into_iter().find(|field| field.is_focused(cx))
     }
 
+    /// What a page takes off the width it is told for the tab view's panel round it:
+    /// [`PAGE_INSETS`], or nothing where the tabs are folded into their pop-up and no
+    /// panel is round the page (it is told its own width there). Every page asks this,
+    /// never a flat 16: taken off folded too, Activity's, Status's, Vault's and Screens'
+    /// pages were laid out 16 points narrower than drawn (builder-6, folded-width).
+    pub(crate) fn page_insets(&self) -> f32 {
+        if self.tabs_folded { 0.0 } else { PAGE_INSETS }
+    }
+
     /// A page has the way back to the agents in its own head: the window shows one pane
     /// at a time, and the tabs aren't folded (folded, the pop-up's row has it).
     pub(crate) fn back_in_page(&self) -> bool {

@@ -299,7 +299,7 @@ impl ArmadaApp {
         // The columns: the title has the room first; the short columns are as wide as what
         // they hold asks, each going whole where there isn't room for it (where it signs in
         // first, then when it was added, then who added it, then its username).
-        let table_w = avail_w - 16.0 - 4.0 - olo_kit::widgets::SCROLL_BAR;
+        let table_w = avail_w - self.page_insets() - 4.0 - olo_kit::widgets::SCROLL_BAR;
         let pane = &self.vault_pane;
         // (Kept in the order they are shown; dropped in the order named.)
         let mut short: Vec<(&'static str, f32)> = vec![("Username", pane.user_w), ("For", pane.place_w), ("Added By", pane.by_w), ("Added", pane.added_w)];
@@ -408,5 +408,37 @@ impl ArmadaApp {
             footer = footer.child(Button::new("Refresh").on_click(cx.listener(|this, _, cx| this.refresh_live(cx))));
         }
         page.child(footer).into_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::projects::test_host::{ask, columns, folded_and_not};
+
+    /// The Vault's columns are laid out for the page's own width, its tabs folded into their
+    /// pop-up or not: a page as wide either way has the same columns, each as wide. (Fault:
+    /// folded, no panel is round the page and it is told its own width, but the panel's 16
+    /// points were taken off it all the same: the last column drew 16 points wider than
+    /// given and the Title 16 narrower, and a short column went where it fitted: builder-6,
+    /// folded-width.)
+    #[test]
+    fn the_vaults_columns_have_the_pages_width_folded_or_not() {
+        let _lint = olo_kit::lint::Lint::new();
+        let config = crate::config::ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Olo Agent Armada", 640.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let item = |id: &str, title: &str| serde_json::json!({ "item_id": id, "tree_id": "t", "title": title, "category": "login", "username": "sam", "created_by": "sam", "created_at": 0, "updated_at": 0 });
+        let vault: VaultSnapshot = serde_json::from_value(serde_json::json!({ "tree_id": "t", "owner_handle": "", "items": [item("v1", "Stripe"), item("v2", "Staging database")] })).unwrap();
+        ask(&window, move |app, cx| {
+            app.connecting = true;
+            app.active_tree = Some("t".into());
+            app.vault = vault;
+            app.vault_changed();
+            app.tab = MainTab::Vault;
+            cx.invalidate();
+        });
+        let (folded, unfolded) = folded_and_not(&window, |nodes| columns(nodes).iter().any(|(title, _)| title == "Title"));
+        assert_eq!(columns(&folded), columns(&unfolded), "the Vault's columns folded, and unfolded in a page as wide");
+        window.close();
     }
 }

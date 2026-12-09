@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Armada: a folded page laid out as wide as it is drawn
+
+*15:45* — Status ▸ Board in a vertical third, before and after. With the tabs folded into their pop-up no panel is round the page, yet Activity, Status, Vault and Screens took the panel's 16 points off their width there too: the Board's columns stopped short of Refresh and Send, a table's last column drew 16 points wider than it was given, the List dropped Owner where it fitted, a screen's head wrapped its buttons. Every page now asks what insets it has, folded or not.
+
+![Armada: a folded page laid out as wide as it is drawn](2026-12-09/154502-armada-a-folded-page-laid-out-as-wide-as-it-is-d.png)
+
 ### Armada: Auto Approve's countdown lies on the terminal's rows in the frame after its text changes size
 
 *15:28* — Before (left), in the frame after Bigger Text the countdown was still laid out from the old size's rows: 44 points, three rows of 14.67, over rows of 16, cut in its third, till something laid the window out again (at the latest its next second; since the terminal's round 2, which says its rows moved once a frame is drawn, the frame after). After (right), in that very frame: two rows of the new size. The same holds for its first frame over a terminal never shown and after a change of scale. Shown at 1.5× over the box of the Codex stand-in (tools/dev/stand-ins/codex), not Codex's own, on a scratch daemon held for that second, as a host slow to answer holds it.

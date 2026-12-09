@@ -7056,6 +7056,14 @@ above is of the days before). What met:
   already made, signal it: it hands its terminals over and re-executes
   the new build, agents kept (`oa daemon status` says `uptime 2s`). Only
   the seeded daemon: never the host's own service.
+- **Armada's lint seed has no Agent Screens (2026-12-09).** The host
+  `tools/dev/armada-lint seed` makes isn't set up for them: its Screens
+  tab says "Agent Screens Aren't Set Up on This Computer", and no
+  screen's pane is drawn there, by the lint or for a picture. A layout
+  that needs one (the pane's head at a width, a screen beside or under
+  Fill Password…) is driven in a test, with a stub `ScreenSource` (the
+  `Stopped` of `screens_tab.rs`'s tests), and read from the window's
+  tree.
 - **What the Armada app asks its daemon, seen on its socket
   (2026-12-05).** No log says which requests a window sends; `strace
   -f -qq -p APP -e trace=sendto -s 600 -o FILE` does, for a test app

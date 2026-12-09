@@ -849,7 +849,7 @@ impl ArmadaApp {
         }
 
         // The list: new, the kind's icon, what, who, when; who and when go as it narrows.
-        let inner_w = avail_w - 16.0;
+        let inner_w = avail_w - self.page_insets();
         let table_w = inner_w - 4.0 - olo_kit::widgets::SCROLL_BAR;
         const NEW_W: f32 = 14.0;
         const ICON_W: f32 = 24.0;
@@ -1300,5 +1300,30 @@ mod tests {
         })
         .unwrap();
         assert_eq!((asked, page.items.len(), page.more), (3, 5, true));
+    }
+
+    /// The list's columns are laid out for the page's own width, its tabs folded into their
+    /// pop-up or not: a page as wide either way has the same columns, each as wide. (Fault:
+    /// folded, no panel is round the page and it is told its own width, but the panel's 16
+    /// points were taken off it all the same: When drew 16 points wider than it was given
+    /// and What 16 narrower, cut that much sooner, in a vertical third, and Who went where
+    /// it fitted: builder-6, folded-width.)
+    #[test]
+    fn the_lists_columns_have_the_pages_width_folded_or_not() {
+        use crate::projects::test_host::{ask, columns, folded_and_not};
+        let _lint = olo_kit::lint::Lint::new();
+        let config = crate::config::ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Olo Agent Armada", 640.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        ask(&window, |app, cx| {
+            app.connecting = true;
+            app.active_tree = Some("t".into());
+            app.tab = MainTab::Activity;
+            app.activity.items = (1..=3).map(|seq| ActivityItem { line: format!("Line {seq} of what passed"), ..item(seq) }).collect();
+            app.activity.listed = true;
+            cx.invalidate();
+        });
+        let (folded, unfolded) = folded_and_not(&window, |nodes| columns(nodes).iter().any(|(title, _)| title == "When"));
+        assert_eq!(columns(&folded), columns(&unfolded), "the list's columns folded, and unfolded in a page as wide");
+        window.close();
     }
 }

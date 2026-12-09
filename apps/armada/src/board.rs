@@ -47,10 +47,11 @@ pub(crate) const READER_LEAST: f32 = 64.0;
 /// whether it was drawn dark. Read again where it is otherwise.
 pub(crate) type ReaderHolds = (Vec<(String, i64, String)>, bool);
 
-/// How many of the Board's columns go across a tab `avail_w` wide: four, two (two rows of
-/// two) where it is narrow, one where it is narrower still.
-fn board_across(avail_w: f32) -> usize {
-    match avail_w - 16.0 {
+/// How many of the Board's columns go across a page `page_w` wide (the width it is told less
+/// [`ArmadaApp::page_insets`]): four, two (two rows of two) where it is narrow, one where it
+/// is narrower still.
+fn board_across(page_w: f32) -> usize {
+    match page_w {
         w if w >= 620.0 => 4,
         w if w >= 300.0 => 2,
         _ => 1,
@@ -395,7 +396,7 @@ impl ArmadaApp {
             // then what is blocked; what waits on the person stays to the last. Shown
             // whatever the width, "· 1 blocked" ran past the window's edge in a vertical
             // third. Folded, a page is told its own width: no panel's insets in it.)
-            let insets = if self.tabs_folded { 0.0 } else { PAGE_INSETS };
+            let insets = self.page_insets();
             let room = avail_w - insets - segmented_width(&VIEWS.map(Segment::new)) - 2.0 * m::SPACING - if self.back_in_page() { m::CONTROL_HEIGHT + m::SPACING } else { 0.0 };
             let items = olo_kit::words::count(self.board.len() as u64, "1 item", "{n} items");
             let waits = (waiting > 0).then(|| olo_kit::words::count(waiting as u64, "1 decision for you", "{n} decisions for you"));
@@ -441,7 +442,7 @@ impl ArmadaApp {
         // (What the view needs at least over the pane: the List's heading and three rows,
         // the Board's headings and a card a column; under it, the pane gives way first.)
         let rest = match view {
-            BoardView::Board if board_across(avail_w) == 2 => 2.0 * (m::LABEL_ROW + m::TIGHT + 62.0) + m::SPACING,
+            BoardView::Board if board_across(avail_w - self.page_insets()) == 2 => 2.0 * (m::LABEL_ROW + m::TIGHT + 62.0) + m::SPACING,
             BoardView::Board => m::LABEL_ROW + m::TIGHT + 62.0,
             _ => m::LABEL_ROW + m::TIGHT + olo_kit::widgets::list_height(3, m::LIST_ROW, true),
         };
@@ -604,7 +605,7 @@ impl ArmadaApp {
     /// the host's slots and locks, are the Jobs view's.)
     fn build_board_list(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
         // The board.
-        let table_w = avail_w - 16.0 - 4.0 - olo_kit::widgets::SCROLL_BAR;
+        let table_w = avail_w - self.page_insets() - 4.0 - olo_kit::widgets::SCROLL_BAR;
         let wide = table_w >= 460.0;
         let cols = if wide {
             vec![Column::new("Item", (table_w - 268.0).max(122.0)), Column::new("Section", 96.0), Column::new("Owner", 84.0), Column::new("Updated", 88.0).right()]
@@ -652,8 +653,8 @@ impl ArmadaApp {
     /// The board view: a column a section, side by side (two rows of two where the tab is
     /// narrow), each a list of its entries: what it is, and under it whose and since when.
     fn build_board_columns(&mut self, cx: &mut Cx<Self>, avail_w: f32) -> Element {
-        let inner_w = avail_w - 16.0;
-        let across = board_across(avail_w);
+        let inner_w = avail_w - self.page_insets();
+        let across = board_across(inner_w);
         // (The window's gutter between columns, however many: 12 points between four
         // read as a tighter rhythm than every other pair of columns in the window.)
         let gap = GUTTER;
@@ -1095,6 +1096,42 @@ mod tests {
         let window = open(Some(saved), conn, board);
         let (draft, away) = ask(&window, |app, cx| (app.status_message.field.read(cx).text().to_owned(), app.status_split.collapsed()));
         assert_eq!((draft.as_str(), away), ("Kept for later", true));
+        window.close();
+    }
+
+    /// Status's List and Board are laid out for the page's own width, its tabs folded into
+    /// their pop-up or not: in a page as wide either way, the List has the same columns,
+    /// each as wide, and the Board's cards are as wide. (Fault: folded, no panel is round
+    /// the page and it is told its own width, but the panel's 16 points were taken off it
+    /// all the same: the Board's columns ended 16 points short of the page, and the List's
+    /// last column drew 16 points wider than given, or its Owner was dropped where it
+    /// fitted, at 346 × 230: builder-6, folded-width.)
+    #[test]
+    fn the_list_and_the_board_have_the_pages_width_folded_or_not() {
+        use crate::projects::test_host::{columns, folded_and_not};
+        let _lint = olo_kit::lint::Lint::new();
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 640.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let board = vec![entry("e1", BoardSection::Doing, "a", "Writing the release notes", 2_000), entry("e2", BoardSection::Next, "a", "Tidy the build folder", 1_000)];
+        ask(&window, move |app, cx| {
+            app.connecting = true;
+            app.active_tree = Some("site".into());
+            app.board = board;
+            app.tab = MainTab::Board;
+            app.board_pane.view = BoardView::List;
+            cx.invalidate();
+        });
+        let (folded, unfolded) = folded_and_not(&window, |nodes| columns(nodes).iter().any(|(title, _)| title == "Item"));
+        assert_eq!(columns(&folded), columns(&unfolded), "the List's columns folded, and unfolded in a page as wide");
+
+        ask(&window, |app, cx| {
+            app.board_pane.view = BoardView::Board;
+            cx.invalidate();
+        });
+        // (Its two cards, each in its column: as wide, whole points.)
+        let cards = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().filter(|n| n.role == "Row").map(|n| n.width.round() as i32).collect::<Vec<i32>>();
+        let (folded, unfolded) = folded_and_not(&window, move |nodes| columns(nodes).is_empty() && cards(nodes).len() == 2);
+        assert_eq!(cards(&folded), cards(&unfolded), "the Board's cards folded, and unfolded in a page as wide");
         window.close();
     }
 }
