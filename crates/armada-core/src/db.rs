@@ -2401,16 +2401,12 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
 }
 
 /// What `a`'s record keeps switched on that does nothing for it, and why
-/// ([`AgentView::kept_off`]): a command's Auto Approve or allow rules from before, and Pi's
-/// Auto Approve, which the watch never acts on (`ArmadaEngine::refuse_box_answers`).
+/// ([`AgentView::kept_off`]): a command's or Pi's Auto Approve or allow rules from before,
+/// which the watch never acts on (`ArmadaEngine::refuse_box_answers`).
 fn kept_off(a: &StoredAgent) -> Option<String> {
     let policy = &a.manifest.policy;
     let cli = a.manifest.cli;
-    if cli != olo_armada_proto::CliKind::Command {
-        return (policy.auto_approve && !cli.auto_approve_answers())
-            .then(|| format!("Auto Approve, kept on from before: off, as no hook of {}’s own reports a box for it to answer", cli.display_name()));
-    }
-    if !policy.auto_approve && policy.auto_allow.is_empty() {
+    if cli.auto_approve_answers() || (!policy.auto_approve && policy.auto_allow.is_empty()) {
         return None;
     }
     let what = match (policy.auto_approve, policy.auto_allow.is_empty()) {
@@ -2418,8 +2414,12 @@ fn kept_off(a: &StoredAgent) -> Option<String> {
         (true, false) => "Auto Approve and its allow rules",
         (false, _) => "its allow rules",
     };
-    let called = if a.lineage.opened_by_person { "a terminal" } else { "a command" };
-    Some(format!("{what}, kept on from before: off, as {called} shows no box of a harness’s to answer"))
+    let why = if cli == olo_armada_proto::CliKind::Command {
+        format!("{} shows no box of a harness’s to answer", if a.lineage.opened_by_person { "a terminal" } else { "a command" })
+    } else {
+        format!("no hook of {}’s own reports a box for {} to answer", cli.display_name(), if policy.auto_allow.is_empty() { "it" } else { "them" })
+    };
+    Some(format!("{what}, kept on from before: off, as {why}"))
 }
 
 /// The events an older database's reading for Activity reads, from `?1` to `?2`: those

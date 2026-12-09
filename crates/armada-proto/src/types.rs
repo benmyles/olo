@@ -132,7 +132,11 @@ pub enum SlowResponsePolicy {
 }
 
 /// Deterministic allow rule evaluated by `olo-armadad` in-process so known
-/// safe read-only boxes (e.g. a reviewer's status check) never stall.
+/// safe read-only boxes (e.g. a reviewer's status check) never stall. It answers only a box
+/// its harness's own hook reported, tied to that request and read again just before the
+/// keys, as Auto Approve does ([`CliKind::hook_reports_boxes`]; Antigravity's, read from its
+/// screen, the one exception): a box no hook reported is a person's. Refused for Pi and for a
+/// command ([`CliKind::auto_approve_answers`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AllowRule {
     #[serde(default)]

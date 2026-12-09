@@ -39026,12 +39026,13 @@ first, and from its screen where it says nothing:
   "git push"`). The first allowance of a minute is one
   `approval_resolved` event at once, the rest of the minute one more
   (`ArmadaEngine::tell_allowed`; a minute that ended untold is told
-  before the next begins). While a run's hooks are alive, the screen's
-  Auto Approve and the allow rules press a box only where it is the
-  call a hook asked and didn't decline, or where the hooks said
-  nothing of it past the grace: a box that shows while a call the hook
-  declined in the last seconds is unaccounted for (a plan, a call cut
-  short) is a person's (`hooks::BoxMatch::Unmatched`). And the
+  before the next begins). The screen's Auto Approve and the allow
+  rules press a box only where it is the call a hook asked and didn't
+  decline (Antigravity's, read from its screen, aside: below): one
+  its hooks said nothing of past the grace is a person's, and so is a
+  box that shows while a call the hook declined in the last seconds
+  is unaccounted for (a plan, a call cut short:
+  `hooks::BoxMatch::Unmatched`). And the
   screen's never allows a command it shows only part of: the reader's
   own word for that travels with the box (`ApprovalBox::shown_whole`,
   false in an older daemon's box), Pi's read by the line rule of its
@@ -39173,9 +39174,22 @@ first, and from its screen where it says nothing:
   **Antigravity is the one exception** (`CliKind::boxes_answered_from_screen`):
   its hooks aren't given it yet (ARMADA-HOST-21), so its box is read
   from its screen and answered there as before (Ben, 2026-11-23),
-  till its hook is; the day it is, that line is deleted. (Pi's allow
-  rules are still pressed from its screen: an allow rule isn't
-  Auto Approve, and isn't this rule's yet.)
+  till its hook is; the day it is, that line is deleted.
+  **An allow rule** (`policy.auto_allow`, pressed at once, with no
+  countdown) **is held to the same rule** (the lead, 2026-12-09): it
+  presses only a box tied to its hook's request, read again just
+  before the keys (`box_still`); a box no hook reported is a
+  person's, said once ("An allow rule left …'s box for a person",
+  in the words Auto Approve's notice gives, `auto_answer::untied_why`;
+  where Auto Approve is on for the agent its own notice says it, not
+  the rule's). An allow rule given a Pi agent is refused in words
+  ("pi-1 is Pi: an allow rule answers only a box its harness's own
+  hook reports, and Pi has none"), as its Auto Approve is: a rule it
+  can never act on would read as one that does. One kept from before
+  is kept and answers nothing, its view saying why ("its allow rules,
+  kept on from before: off, as no hook of Pi's own reports a box for
+  them to answer"). Antigravity's rules press from its screen as
+  before, the same exception.
   *A command Claude Code keeps for a person* (its own checks, which
   show a box although the hook allowed it): seen 1.5 s after the
   allow (`KEPT_AFTER`) with the box still standing, it is answered as
@@ -40682,9 +40696,10 @@ carries them (`crates/armada-core/src/skills.rs`):
   box Codex itself shows." An agent started without the reviewer keeps
   the hook's road whole: its box in the hook's words, a person's answer
   or Auto Approve's countdown typed only into the box whose words are
-  the hook's. Codex's limit on the hook is 600 s, as passed and as its
-  default; a hook that runs out is no decision. (Live:
-  `codex-review-decides`, `codex-box-through-its-hook`.)
+  the hook's, and an allow rule's Yes the same, at once. Codex's limit
+  on the hook is 600 s, as passed and as its default; a hook that runs
+  out is no decision. (Live: `codex-review-decides`,
+  `codex-box-through-its-hook`, `codex-rule-through-its-hook`.)
 - **Its folder's developer instructions stand** (C8): where the
   agent's own folder's `.codex/config.toml` sets `developer_instructions`
   (whether it does is read, never its value) and the folder is trusted,

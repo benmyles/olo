@@ -1410,6 +1410,8 @@ impl ArmadaEngine {
             // (Each agent's box standing: its screen's key, when that was first seen, and the
             // hook's request it was found to show, under this key or one before it.)
             let mut box_first_seen: HashMap<(String, String), (String, Instant, Option<u64>)> = HashMap::new();
+            // (The box an allow rule last left for a person, by agent: said once a box.)
+            let mut rule_left: HashMap<(String, String), String> = HashMap::new();
             // (A standing box read blank since: see `BOX_KEPT_BLANK`.)
             let mut box_blank_since: HashMap<(String, String), Instant> = HashMap::new();
             // (The words of a limit's line whose reset has passed, by agent, while it stands
@@ -2000,25 +2002,50 @@ impl ArmadaEngine {
                             !shows_whole(box_) || stored.manifest.policy.deny_commands.iter().filter(|p| !p.trim().is_empty()).any(|p| hooks::starts_anywhere(words, p))
                         };
                         let denied = |box_: &olo_armada_proto::ApprovalBox| hook_declined.is_some() || refused(box_);
-                        // (Nor at a command's, an allow rule kept from before: what reads as a box
-                        // there is its program's output, and a key typed is a line it reads.)
+                        // (Whether Auto Approve looks at its box below: then it, not an allow
+                        // rule, says a box no hook reported is a person's.)
+                        let auto_acts = stored.manifest.policy.auto_approve && !stored.lineage.read_only_fork && !persons_terminal(&stored) && stored.manifest.cli.auto_approve_answers();
+                        // An allow rule answers only a box its harness's own hook reported, as Auto
+                        // Approve does (the lead's rule, 2026-12-09): tied to its hook's request and
+                        // read again just before the keys (`box_still`). One no hook reported (hooks
+                        // silent, a Codex run that took none, one matching none of its hooks'
+                        // requests) is a person's, said once. Antigravity's are read from its screen
+                        // as before, the one exception (`CliKind::boxes_answered_from_screen`). Never
+                        // at a command's, nor Pi's, rules kept from before: what reads as a box at a
+                        // command is its program's output, and no hook of Pi's reports one
+                        // (`refuse_box_answers`).
                         if let AgentState::WaitingApproval(ref box_) = next_state
                             && !hold_event
-                            && !denied(box_)
-                            && stored.manifest.cli != CliKind::Command
+                            && !refused(box_)
+                            && (hook_declined.is_none() || unmatched)
+                            && stored.manifest.cli.auto_approve_answers()
                             && let Some(choice_idx) = matches_allow_rule(&stored.manifest.policy.auto_allow, box_)
                         {
-                            let _ = sess.write_input(format!("{choice_idx}\r").into_bytes());
-                            let _ = eng.emit(
-                                &stored.manifest.tree_id,
-                                Some(&stored.agent_id),
-                                Some(&stored.manifest.handle),
-                                EventKind::ApprovalResolved,
-                                format!("{} auto-approved once by deterministic manifest rule", stored.manifest.handle),
-                                serde_json::json!({ "approval_id": box_.approval_id, "choice": choice_idx, "by": "policy_rule" }),
-                                None,
-                            );
-                            next_state = AgentState::Working;
+                            let ask = box_ask.map(|(ask, _)| ask);
+                            if stored.manifest.cli.boxes_answered_from_screen() || (ask.is_some() && eng.box_still(&stored, &sess, box_, ask)) {
+                                let _ = sess.write_input(format!("{choice_idx}\r").into_bytes());
+                                let _ = eng.emit(
+                                    &stored.manifest.tree_id,
+                                    Some(&stored.agent_id),
+                                    Some(&stored.manifest.handle),
+                                    EventKind::ApprovalResolved,
+                                    format!("{} auto-approved once by deterministic manifest rule", stored.manifest.handle),
+                                    serde_json::json!({ "approval_id": box_.approval_id, "choice": choice_idx, "by": "policy_rule" }),
+                                    None,
+                                );
+                                next_state = AgentState::Working;
+                            } else if ask.is_none() && !auto_acts && rule_left.get(&key) != Some(&box_.approval_id) {
+                                rule_left.insert(key.clone(), box_.approval_id.clone());
+                                let _ = eng.emit(
+                                    &stored.manifest.tree_id,
+                                    Some(&stored.agent_id),
+                                    Some(&stored.manifest.handle),
+                                    EventKind::DaemonNotice,
+                                    format!("An allow rule left {}'s box for a person: {}", stored.manifest.handle, auto_answer::untied_why(&stored)),
+                                    serde_json::json!({ "approval_id": box_.approval_id, "allow_rule_left": true }),
+                                    None,
+                                );
+                            }
                         }
 
                         // Auto Approve, counted down over each box (`auto_answer`): only a choice
@@ -2028,7 +2055,7 @@ impl ArmadaEngine {
                         // Claude Code keeps after its hook's allow. Never a command's, nor Pi's, Auto
                         // Approve kept on from before: a command shows no box of a harness's, and no
                         // hook of Pi's reports one (`refuse_box_answers`).
-                        if stored.manifest.policy.auto_approve && !stored.lineage.read_only_fork && !persons_terminal(&stored) && stored.manifest.cli.auto_approve_answers() {
+                        if auto_acts {
                             let standing = match &next_state {
                                 AgentState::WaitingApproval(box_) if box_.tool.as_deref() != Some(crate::harness::TRUST_TOOL) => {
                                     let now = eng.clock_at();
@@ -3068,10 +3095,11 @@ impl ArmadaEngine {
     /// there is a line it reads (the lead's ruling, 2026-12-09). One kept on from before (an
     /// earlier build's, a kind's template's) is let stand and does nothing: the watch types
     /// nothing at a command, and its view reads it off and says why (`AgentView::kept_off`).
-    /// Auto Approve switched on for a harness whose own hook reports no box (Pi:
-    /// `CliKind::auto_approve_answers`) is refused the same way: it answers only a box whose
-    /// words its harness's own hook reported (the lead's rule, 2026-12-09), and Pi has no
-    /// such hook. (Antigravity's, answered from its screen, is the one exception.)
+    /// Auto Approve or an allow rule switched on for a harness whose own hook reports no box
+    /// (Pi: `CliKind::auto_approve_answers`) is refused the same way, and one kept from before
+    /// let stand the same way: each answers only a box whose words its harness's own hook
+    /// reported (the lead's rule, 2026-12-09), and Pi has no such hook. (Antigravity's,
+    /// answered from its screen, is the one exception.)
     fn refuse_box_answers(&self, m: &AgentManifest) -> Result<(), (String, String)> {
         if m.cli.auto_approve_answers() {
             return Ok(());
@@ -3079,7 +3107,7 @@ impl ArmadaEngine {
         let was = self.db.get_agent(&m.tree_id, &m.handle).ok().filter(|a| a.manifest.cli == m.cli).map(|a| a.manifest.policy);
         let what = if m.policy.auto_approve && !was.as_ref().is_some_and(|p| p.auto_approve) {
             "Auto Approve"
-        } else if m.cli == CliKind::Command && m.policy.auto_allow.iter().any(|rule| !was.as_ref().is_some_and(|p| p.auto_allow.contains(rule))) {
+        } else if m.policy.auto_allow.iter().any(|rule| !was.as_ref().is_some_and(|p| p.auto_allow.contains(rule))) {
             "an allow rule"
         } else {
             return Ok(());
@@ -18044,12 +18072,6 @@ exec cat > "$PWD/keys""#;
         let stored = || eng.db.get_agent("site", "cx").unwrap();
         until("its run begun", 30, &|| stored().lineage.started_with.is_some());
         assert!(!stored().lineage.started_with.unwrap().codex_hooks, "its stand-in took Codex's hooks");
-        // (Codex's box for a command, as 0.174 draws it: `agent-screen`'s.)
-        let codex_box = |command: &str| {
-            format!(
-                "• Ran scripts/deploy.sh\n\n  Would you like to run the following command?\n\n  Environment: local\n\n  Reason: May it deploy?\n\n  $ {command}\n\n› 1. Yes, proceed (y)\n  2. Yes, and don't ask again for commands that start with `{command}` (p)\n  3. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel"
-            )
-        };
         let left = || events_of(&eng, EventKind::DaemonNotice).into_iter().filter(|e| e.summary.starts_with("Auto Approve left cx's box for a person")).map(|e| e.summary).collect::<Vec<_>>();
         let raised = || events_of(&eng, EventKind::ApprovalNeeded).into_iter().filter(|e| e.handle.as_deref() == Some("cx")).count();
         let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
@@ -18087,10 +18109,123 @@ exec cat > "$PWD/keys""#;
         ended(eng);
     }
 
+    /// Codex's box for a command, as 0.174 draws it (`agent-screen`'s): read by Codex's reader,
+    /// and by the generic one Pi's screen is read with.
+    fn codex_box(command: &str) -> String {
+        format!(
+            "• Ran scripts/deploy.sh\n\n  Would you like to run the following command?\n\n  Environment: local\n\n  Reason: May it deploy?\n\n  $ {command}\n\n› 1. Yes, proceed (y)\n  2. Yes, and don't ask again for commands that start with `{command}` (p)\n  3. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel"
+        )
+    }
+
+    /// An allow rule answers only a box its harness's own hook reported, as Auto Approve does
+    /// (the lead, 2026-12-09): of a Codex run that took no hooks, a box its rule allows is
+    /// left for a person, said once in words that say why, nothing typed; of a run that took
+    /// them, one its hook said nothing of the same; one its hook reported is pressed Yes at
+    /// once, read again first. (The fault: a rule pressed any box its screen showed, tied to
+    /// nothing.)
+    #[test]
+    fn an_allow_rule_presses_only_a_codex_box_its_hook_reported() {
+        let (eng, dir) = test_engine();
+        project(&eng, "site");
+        eng.hold_clock();
+        with_fake_claude(&eng, &dir, SHOWS, Default::default(), Vec::new());
+        eng.agy_auth.override_cli(CliKind::Codex, dir.join("fake-claude"));
+        let (work, codex_home) = (dir.join("cx"), dir.join("codex-home"));
+        std::fs::create_dir_all(&work).unwrap();
+        std::fs::create_dir_all(&codex_home).unwrap();
+        let mut cx = AgentManifest::minimal("site", "cx", CliKind::Codex, work.to_string_lossy());
+        cx.parent_handle = Some("lead".into());
+        cx.policy = olo_armada_proto::AgentPolicy { allow_token_pool: false, auto_allow: vec![olo_armada_proto::AllowRule { command_prefix: Some("make ".into()), ..Default::default() }], ..Default::default() };
+        cx.env.insert("CODEX_HOME".into(), codex_home.to_string_lossy().into_owned());
+        let made = eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: cx, start_now: true } });
+        assert!(made.ok, "{:?}", made.error);
+        let stored = || eng.db.get_agent("site", "cx").unwrap();
+        until("its run begun", 30, &|| stored().lineage.started_with.is_some());
+        assert!(!stored().lineage.started_with.unwrap().codex_hooks, "its stand-in took Codex's hooks");
+        let left = || events_of(&eng, EventKind::DaemonNotice).into_iter().filter(|e| e.summary.starts_with("An allow rule left cx's box for a person")).map(|e| e.summary).collect::<Vec<_>>();
+        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
+        let looks = |n: usize| {
+            for _ in 0..n {
+                let at = eng.monitor_heartbeat_ms.load(Ordering::Relaxed);
+                until("a look of the watch", 10, &|| eng.monitor_heartbeat_ms.load(Ordering::Relaxed) != at);
+            }
+        };
+        let hooked = |report: serde_json::Value| eng.handle(RpcEnvelope { id: 9, caller: agent_caller(&eng, "site", "cx"), request: Request::AgentHook { harness: CliKind::Codex, report } });
+        for (n, (command, why)) in [("make deploy-one", "its Codex run took no hooks, so no box of it reports its words to Auto Approve: each is a person’s"), ("make deploy-two", "its box doesn’t show what its hook reported")].into_iter().enumerate() {
+            if n == 1 {
+                // (Its run given Codex's hooks, and its hook heard from, of nothing of this box.)
+                eng.db.update_agent("site", "cx", |a| a.lineage.started_with = Some(olo_armada_proto::StartedWith { codex_hooks: true, ..Default::default() })).unwrap();
+                assert!(hooked(serde_json::json!({ "hook_event_name": "UserPromptSubmit", "prompt": "hi" })).ok);
+            }
+            show(&work, n, &codex_box(command));
+            // (Its clock turned as it is read: a box its live hook said nothing of is saved
+            // once its hook's word is past waiting for, `hooks::HOOK_GRACE`.)
+            until(&format!("{command} left for a person"), 30, &|| {
+                eng.turn_clock(250);
+                left().len() == n + 1
+            });
+            assert!(left()[n].contains(why), "{command}: {:?}", left());
+            looks(5);
+            assert_eq!(keys(), "", "{command}: typed at");
+            assert_eq!(left().len(), n + 1, "{command}: said again");
+        }
+        // Its hook's request, shown: its rule's Yes, at once.
+        assert!(hooked(serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": "make deploy-three" } })).ok);
+        show(&work, 2, &codex_box("make deploy-three"));
+        until("its rule's Yes typed", 30, &|| keys() == "1\r");
+        let pressed = events_of(&eng, EventKind::ApprovalResolved).into_iter().filter(|e| e.payload["by"] == "policy_rule").count();
+        assert_eq!((pressed, left().len()), (1, 2));
+        let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "cx".into(), tree_subtree: false } });
+        ended(eng);
+    }
+
+    /// An allow rule given a Pi agent, whose own hook reports no box, is refused in words, as
+    /// its Auto Approve is; one kept from before is kept, saved again as it is, answers
+    /// nothing at its box, and its view says why. (The fault: Pi's rules were taken and
+    /// pressed any box its screen showed.)
+    #[test]
+    fn an_allow_rule_for_pi_is_refused_and_one_kept_answers_nothing() {
+        let (eng, dir) = test_engine();
+        project(&eng, "site");
+        eng.hold_clock();
+        with_fake_claude(&eng, &dir, SHOWS, Default::default(), Vec::new());
+        eng.agy_auth.override_cli(CliKind::Pi, dir.join("fake-claude"));
+        let work = dir.join("pi");
+        std::fs::create_dir_all(&work).unwrap();
+        let mut pi = AgentManifest::minimal("site", "pi-1", CliKind::Pi, work.to_string_lossy());
+        pi.parent_handle = Some("lead".into());
+        pi.policy = olo_armada_proto::AgentPolicy { allow_token_pool: false, auto_allow: vec![olo_armada_proto::AllowRule { command_prefix: Some("make ".into()), ..Default::default() }], ..Default::default() };
+        let refused = eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: pi.clone(), start_now: false } });
+        assert_eq!(refused.error_code.as_deref(), Some("no_box_to_answer"), "{refused:?}");
+        assert_eq!(refused.error.as_deref(), Some("pi-1 is Pi: an allow rule answers only a box its harness’s own hook reports, and Pi has none"));
+        // (Kept by an earlier build: saved again as it is, and started.)
+        eng.db.upsert_agent(&pi).unwrap();
+        let made = eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: pi, start_now: true } });
+        assert!(made.ok, "{:?}", made.error);
+        assert_eq!(eng.view_of(&eng.db.get_agent("site", "pi-1").unwrap()).kept_off.as_deref(), Some("its allow rules, kept on from before: off, as no hook of Pi’s own reports a box for them to answer"));
+        let stored = || eng.db.get_agent("site", "pi-1").unwrap();
+        // (A terminal Pi's reader takes whole: it reads its last 28 rows.)
+        until("its run begun", 30, &|| eng.ptys.get("site", "pi-1").is_some());
+        let resized = ask(&eng, &CallerContext::operator(), Request::PtyResize { tree_id: "site".into(), handle: "pi-1".into(), cols: 120, rows: 24, cell_w: 9, cell_h: 18 });
+        assert!(resized.ok, "{:?}", resized.error);
+        show(&work, 0, &codex_box("make deploy-one"));
+        until("read as its box", 30, &|| matches!(&stored().state, AgentState::WaitingApproval(b) if b.command.as_deref() == Some("make deploy-one")));
+        eng.turn_clock(10_000);
+        for _ in 0..5 {
+            let at = eng.monitor_heartbeat_ms.load(Ordering::Relaxed);
+            until("a look of the watch", 10, &|| eng.monitor_heartbeat_ms.load(Ordering::Relaxed) != at);
+        }
+        assert_eq!(std::fs::read_to_string(work.join("keys")).unwrap_or_default(), "", "typed at");
+        assert!(!events_of(&eng, EventKind::ApprovalResolved).iter().any(|e| e.handle.as_deref() == Some("pi-1")), "answered");
+        let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "pi-1".into(), tree_subtree: false } });
+        ended(eng);
+    }
+
     /// Antigravity, the one exception to Auto Approve's rule (its hooks aren't given it yet:
     /// `CliKind::boxes_answered_from_screen`), has its boxes answered from its screen as
     /// before, through the gates they went through: one its never list holds is answered
-    /// nothing, and one it may answer is pressed Yes once its countdown ends. (The fault the
+    /// nothing, one its allow rule allows is pressed Yes at once, and one Auto Approve may
+    /// answer is pressed Yes once its countdown ends. (The fault the
     /// rule for every harness could bring: Antigravity's boxes, which no hook of its reports,
     /// left for a person, Ben's Auto Approve of 2026-11-23 undone.)
     #[test]
@@ -18104,7 +18239,14 @@ exec cat > "$PWD/keys""#;
         std::fs::create_dir_all(&work).unwrap();
         let mut ag = AgentManifest::minimal("site", "ag", CliKind::Antigravity, work.to_string_lossy());
         ag.parent_handle = Some("lead".into());
-        ag.policy = olo_armada_proto::AgentPolicy { allow_token_pool: false, auto_approve: true, auto_approve_after_secs: 1, deny_commands: vec!["git push".into()], ..Default::default() };
+        ag.policy = olo_armada_proto::AgentPolicy {
+            allow_token_pool: false,
+            auto_approve: true,
+            auto_approve_after_secs: 1,
+            deny_commands: vec!["git push".into()],
+            auto_allow: vec![olo_armada_proto::AllowRule { command_prefix: Some("cargo ".into()), ..Default::default() }],
+            ..Default::default()
+        };
         let made = eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: ag, start_now: true } });
         assert!(made.ok, "{:?}", made.error);
         let stored = || eng.db.get_agent("site", "ag").unwrap();
@@ -18130,13 +18272,16 @@ exec cat > "$PWD/keys""#;
         eng.turn_clock(10_000);
         looks(5);
         assert_eq!(keys(), "", "typed at what its manifest denies");
-        // One it may answer: Yes, once its countdown ends, and said.
-        show(&work, 1, &agy_box("make release-notes"));
+        // One its allow rule allows: Yes, at once, from its screen.
+        show(&work, 1, &agy_box("cargo check"));
+        until("its rule's Yes typed", 30, &|| keys() == "1\r");
+        // One Auto Approve may answer: Yes, once its countdown ends, and said.
+        show(&work, 2, &agy_box("make release-notes"));
         read_as("make release-notes");
         eng.turn_clock(10_000);
-        until("its Yes typed", 30, &|| keys() == "1\r");
-        let pressed = events_of(&eng, EventKind::ApprovalResolved).into_iter().filter(|e| e.payload["by"] == "auto_approve").count();
-        assert_eq!(pressed, 1);
+        until("its Yes typed", 30, &|| keys() == "1\r1\r");
+        let by = |who: &str| events_of(&eng, EventKind::ApprovalResolved).into_iter().filter(|e| e.payload["by"] == who).count();
+        assert_eq!((by("policy_rule"), by("auto_approve")), (1, 1));
         assert!(!events_of(&eng, EventKind::DaemonNotice).iter().any(|e| e.summary.starts_with("Auto Approve left ag's box")), "left for a person");
         let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "ag".into(), tree_subtree: false } });
         ended(eng);

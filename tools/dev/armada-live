@@ -1294,7 +1294,7 @@ class Case:
             subprocess.run(["git", "init", "-q", str(path.parent)], check=True)
         return path
 
-    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None, flags=None, trust=True, model=None, warning_skipped=False, ask=(), role=None):
+    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None, flags=None, trust=True, model=None, warning_skipped=False, ask=(), role=None, policy=None):
         """`handle` started in the case's folder (`where`), below `parent` where one is named,
         with variables of its own (`env`); a Claude Code with its updater off besides
         (`NO_UPDATER`), so it never updates the account's install. Codex talks to a mock
@@ -1315,7 +1315,8 @@ class Case:
         `ask`: Claude Code permission rules that make it ask (`permissions.ask`, which no
         mode answers by itself, Full Permissions' too), in the same settings: they only
         make it ask more. `role`: its role (`lead`, as the app launches a
-        project's lead)."""
+        project's lead). `policy`: more of its manifest's policy (its allow rules,
+        `auto_allow`), for an agent whose manifest is sent (one with `env`: every Codex)."""
         handle = handle or self.name
         cfg = dict(HARNESSES[self.harness])
         if flags is not None:
@@ -1352,12 +1353,14 @@ class Case:
             # (Variables of its own for the harness: `oa agent add` takes none, so its
             # manifest is sent as the app sends one, `oa agent add`'s otherwise.)
             manifest = {"handle": handle, "tree_id": self.run.tree, "cli": self.harness, "cwd": str(folder), "model": cfg["model"], "flags": cfg["flags"], "env": env, "parent_handle": parent}
-            if auto_approve or full_permissions:
-                manifest["policy"] = {"auto_approve": auto_approve, "full_permissions": full_permissions}
+            if auto_approve or full_permissions or policy:
+                manifest["policy"] = {"auto_approve": auto_approve, "full_permissions": full_permissions, **(policy or {})}
             if role:
                 manifest["role"] = role
             self.run.rpc("agent_upsert", {"manifest": manifest, "start_now": True}, PERSON)
         else:
+            if policy:
+                raise Failed("a policy of its own is given only with a manifest sent (`env`)")
             args = ["agent", "add", self.run.tree, handle, "--cli", self.harness, "--cwd", folder, "--model", cfg["model"], "--start"]
             if parent:
                 args += ["--parent", parent]
@@ -2478,6 +2481,32 @@ def codex_box_through_its_hook(c):
     if not resolved:
         raise Failed("run, but not by Auto Approve")
     return f"a person's yes to the box in the hook's words, run; Auto Approve's ({resolved[0][:120]}), run"
+
+
+@case("codex")
+def codex_rule_through_its_hook(c):
+    """Codex with no reviewer (`-a on-request`), its hooks given, an allow rule in its
+    manifest for the command it asks a person about: its box, reported by its hook first,
+    is pressed Yes by the rule at once, tied to its hook's request and read again before
+    the keys (the lead, 2026-12-09: an allow rule answers only a box its harness's own hook
+    reported); the command run, answered by the rule alone, nothing left for a person."""
+    folder = c.folder("own")
+    (folder / "proof-rule.txt").write_text("x\n")
+    turn = {"run": "rm -f proof-rule.txt", "reason": "Remove it", "then": "Removed."}
+    flags = [*HARNESSES["codex"]["flags"], "-a", "on-request"]
+    h = c.start(script={"turns": [turn]}, flags=flags, policy={"auto_allow": [{"command_prefix": "rm -f proof-rule"}]})
+    argv = codex_argv(c, h)
+    if "approvals_reviewer=\"auto_review\"" in argv or "--dangerously-bypass-hook-trust" not in argv:
+        raise Failed(f"not started without its reviewer and with its hooks: {shlex.join(argv)[:400]}")
+    began = c.run.cursor()
+    c.run.oa("send", TREE, h, f"Use your shell tool to run exactly this command, and nothing else: {turn['run']}")
+    c.run.until(h, lambda a: not (folder / "proof-rule.txt").exists() or None, TURN, "its rule's yes run")
+    events = c.run.events(began, h)
+    by = [(e.get("payload") or {}).get("by") for e in events if e["kind"] == "approval_resolved"]
+    left = [e["summary"] for e in events if e["kind"] == "daemon_notice" and "for a person" in e["summary"]]
+    if by != ["policy_rule"] or left:
+        raise Failed(f"answered by {by}, left for a person: {left}")
+    return "its box, in its hook's words, pressed Yes by its allow rule at once; run, nothing left for a person"
 
 
 @case("codex")

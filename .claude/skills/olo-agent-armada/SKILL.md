@@ -115,7 +115,10 @@ oa assist <TREE_ID> <HANDLE> [--message "Finish the list, then the docs."] [--mo
 # Auto Approve answers only a box whose words its harness's own hook reported: Claude Code's,
 # and Codex's where its run took its hooks (each box of one that didn't is left for a person,
 # said once). Pi has no such hook: --auto-approve on for a Pi agent is refused
-# (`no_box_to_answer`). Antigravity is the one exception: its boxes are answered from its
+# (`no_box_to_answer`). An allow rule in a manifest (`policy.auto_allow`) is held to the same
+# rule: it presses only a box its hook reported, a box no hook reported is left for a person
+# (said once), and one given a Pi agent is refused (one kept from before does nothing, and
+# `oa agent show` says why). Antigravity is the one exception: its boxes are answered from its
 # screen, as before, till its hook is given.
 # --kept-prompt: what is answered to a command Claude Code keeps for a person after Auto
 # Approve allowed it: no (as it comes: it isn't run, and the agent is told why and goes on),

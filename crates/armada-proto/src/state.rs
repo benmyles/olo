@@ -367,8 +367,8 @@ pub struct AgentView {
     /// What its record keeps switched on that does nothing for it, and why, in words: Auto
     /// Approve or allow rules a command has from before (an earlier build's, its kind's
     /// template's), read as off, as a command shows no box of a harness's to answer; Pi's
-    /// Auto Approve, as no hook of Pi's reports a box. None for all else, and from a daemon
-    /// from before.
+    /// Auto Approve or allow rules, as no hook of Pi's reports a box. None for all else, and
+    /// from a daemon from before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept_off: Option<String>,
     #[serde(default)]

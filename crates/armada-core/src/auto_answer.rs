@@ -83,6 +83,17 @@ const OVERDUE_FOR: Duration = Duration::from_secs(5);
 /// The names of the kept No's waits on the engine's clock ([`ArmadaEngine::clock_wait_set`]):
 /// for its mark on No ([`MARK_SEEN_WITHIN`]), the moment after its Tab, and its box to go
 /// ([`GONE_WITHIN`]).
+/// Why a box no hook of its harness's reported is left for a person, by Auto Approve or an
+/// allow rule (the lead's rule, 2026-12-09): `ag`'s Codex run that took no hooks, or a box
+/// its hook said nothing of, or that matches none of its requests.
+pub(super) fn untied_why(ag: &StoredAgent) -> &'static str {
+    if ag.manifest.cli == olo_armada_proto::CliKind::Codex && !ag.lineage.started_with.as_ref().is_some_and(|with| with.codex_hooks) {
+        "its Codex run took no hooks, so no box of it reports its words to Auto Approve: each is a person’s"
+    } else {
+        "its box doesn’t show what its hook reported for that request (or its hook said nothing of it)"
+    }
+}
+
 pub(super) const WAIT_MARK: &str = "its mark seen on No";
 pub(super) const WAIT_AFTER_TAB: &str = "the moment after its Tab";
 pub(super) const WAIT_GONE: &str = "its box gone after its No";
@@ -466,12 +477,7 @@ impl ArmadaEngine {
                     return Look::Wait;
                 }
                 all.push(Countdown::persons(&box_.approval_id, now));
-                let unhooked = ag.manifest.cli == olo_armada_proto::CliKind::Codex && !ag.lineage.started_with.as_ref().is_some_and(|with| with.codex_hooks);
-                return Look::Leave(if unhooked {
-                    "its Codex run took no hooks, so no box of it reports its words to Auto Approve: each is a person’s"
-                } else {
-                    "its box doesn’t show what its hook reported for that request (or its hook said nothing of it)"
-                });
+                return Look::Leave(untied_why(ag));
             }
             let answer = if kept {
                 match policy.kept_prompt {
