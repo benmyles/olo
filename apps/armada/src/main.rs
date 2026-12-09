@@ -686,7 +686,7 @@ struct ArmadaApp {
     status_split: olo_kit::widgets::Split,
     status_reader: Child<olo_kit::widgets::TextView>,
     /// What the reader holds: the entries' ids, when each changed and its line, and the look.
-    status_read: Option<(Vec<(String, i64, String)>, bool)>,
+    status_read: Option<board::ReaderHolds>,
 
     sheet: InlineSheet,
     pending_confirm: Option<ConfirmAction>,
@@ -1442,6 +1442,23 @@ impl ArmadaApp {
         let here = |a: &&AgentView| a.tree_id == project.tree_id && a.cli != CliKind::Command;
         let named = project.owner_role_handle.as_deref().and_then(|owner| self.agents.iter().filter(here).find(|a| a.handle == owner && !a.lineage.read_only_fork));
         named.or_else(|| self.agents.iter().filter(here).find(|a| a.parent_handle.is_none() && !a.lineage.is_fork && a.role.as_deref() == Some("lead")))
+    }
+
+    /// The shown project's lead where it is a command (a program the host runs, no agent's
+    /// harness) and no agent leads it: it takes no messages, which the message bar says in
+    /// place of how to start a lead. The command the project names; else one at the top that
+    /// says it leads, by its role or a tag; else the one at the top the others hang from.
+    /// (The daemon names no command a project's lead, and the layout lint's Website names its
+    /// own by a tag alone: found by role and name only, the bar offered to launch a lead it
+    /// had.)
+    pub(crate) fn project_command_lead(&self) -> Option<&AgentView> {
+        let project = self.shown_project()?;
+        let command = |a: &&AgentView| a.tree_id == project.tree_id && a.cli == CliKind::Command;
+        let top = |a: &&AgentView| command(a) && a.parent_handle.is_none() && !a.lineage.is_fork;
+        let named = project.owner_role_handle.as_deref().and_then(|owner| self.agents.iter().filter(command).find(|a| a.handle == owner));
+        named
+            .or_else(|| self.agents.iter().filter(top).find(|a| a.role.as_deref() == Some("lead") || a.tags.iter().any(|t| t == "lead")))
+            .or_else(|| self.agents.iter().filter(top).find(|a| self.agents.iter().any(|c| c.tree_id == a.tree_id && c.parent_handle.as_deref() == Some(a.handle.as_str()))))
     }
 
     /// The host's projects as it has just said them (an answer, its news): the project
@@ -4922,8 +4939,9 @@ impl ArmadaApp {
                 }
             }
             Msg::DismissSelectedBoardEntries => {
-                // (One goes at once, its owner told, as Complete Item went; several only once
-                // the person has said so, the question saying how many.)
+                // (One goes at once, as Complete Item went, its owner told by the host where
+                // that is an agent's harness; several only once the person has said so, the
+                // question saying how many.)
                 match self.selected_board_entries.as_slice() {
                     [] => {}
                     [one] => self.message(Msg::RemoveBoardEntry(one.clone()), cx),
@@ -5128,7 +5146,9 @@ impl ArmadaApp {
             ),
             (MainTab::Board, ConfirmAction::DismissBoardEntries { ids }) => (
                 olo_kit::words::count(ids.len() as u64, "Dismiss 1 item?", "Dismiss {n} items?"),
-                olo_kit::words::tr("They leave the board. The agents they belong to aren’t told.").to_owned(),
+                // (Whether their owners are told is the host's: one from before it told them
+                // didn't. Said in the skill and `oa help`, not here.)
+                olo_kit::words::tr("They leave the board.").to_owned(),
                 olo_kit::words::count(ids.len() as u64, "Dismiss 1 Item", "Dismiss {n} Items").into(),
             ),
             (MainTab::Screens, ConfirmAction::DeleteScreen { name }) => {

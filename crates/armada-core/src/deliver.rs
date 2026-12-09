@@ -49,6 +49,120 @@ use crate::db::StoredAgent;
 /// can't mix with it, and nothing of it is ever its harness's command.
 pub const FIXED_LINE: &str = "[Olo Agent Armada: messages for you come with this line]";
 
+/// How long a dismissal of an agent's board items is held for more ([`DismissalsHeld`]):
+/// told this long after the last, so the requests of one Dismiss of several are one entry.
+const HELD_FOR: Duration = Duration::from_secs(2);
+/// At most this long after the first, however many follow it.
+const HELD_MOST: Duration = Duration::from_secs(10);
+/// The items an entry of dismissals names: the rest are counted.
+const DISMISSED_NAMED: usize = 5;
+/// The most of an item's words an entry of dismissals says.
+const DISMISSED_WORDS: usize = 300;
+
+/// Agents' board items taken off by someone else, held a moment before they are told
+/// ([`ArmadaEngine::board_item_removed`]): each owner's, by tree and handle. A thread of its
+/// own tells each when it is due and ends when nothing is held: none at rest.
+#[derive(Default)]
+pub(crate) struct DismissalsHeld {
+    held: olo_sync::Mutex<std::collections::HashMap<(String, String), Held>>,
+    /// Something newly held: the teller's next time may be sooner.
+    woken: olo_sync::Condvar,
+    /// The teller is there ([`ArmadaEngine::ensure_dismissal_teller`]).
+    teller: std::sync::atomic::AtomicBool,
+}
+
+/// An owner's dismissals held: each item's line, when the first and the last were.
+struct Held {
+    lines: Vec<String>,
+    first: Instant,
+    last: Instant,
+}
+
+impl Held {
+    fn due(&self) -> Instant {
+        (self.last + HELD_FOR).min(self.first + HELD_MOST)
+    }
+}
+
+impl DismissalsHeld {
+    /// The teller's own: each owner's dismissals told once due, until nothing is held or the
+    /// engine is gone.
+    fn tell_when_due(&self, engine: &std::sync::Weak<ArmadaEngine>) {
+        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            let now = Instant::now();
+            let Some(at) = held.values().map(Held::due).min().filter(|_| engine.strong_count() > 0) else {
+                // (Said gone under the lock: one held after it starts a teller again.)
+                self.teller.store(false, std::sync::atomic::Ordering::SeqCst);
+                return;
+            };
+            if at > now {
+                held = match self.woken.wait_timeout(held, at - now) {
+                    Ok((guard, _)) => guard,
+                    Err(e) => e.into_inner().0,
+                };
+                continue;
+            }
+            let due: Vec<(String, String)> = held.iter().filter(|(_, h)| h.due() <= now).map(|(k, _)| k.clone()).collect();
+            let told: Vec<_> = due.iter().filter_map(|k| held.remove_entry(k)).collect();
+            drop(held);
+            if let Some(engine) = engine.upgrade() {
+                for ((tree, handle), h) in told {
+                    engine.tell_dismissed(&tree, &handle, h.lines, true);
+                }
+            }
+            held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        }
+    }
+}
+
+/// An entry's words of dismissed items: `named`, each item's line, the first
+/// [`DISMISSED_NAMED`] said and the rest counted with `more`, and that they stay off.
+fn dismissed_words(mut named: Vec<String>, mut more: usize) -> String {
+    if named.len() > DISMISSED_NAMED {
+        more += named.len() - DISMISSED_NAMED;
+        named.truncate(DISMISSED_NAMED);
+    }
+    let mut words = named.join("\n");
+    if more > 0 {
+        words.push_str(&format!("\n- and {more} more"));
+    }
+    let them = if named.len() + more == 1 { "it" } else { "them" };
+    words.push_str(&format!("\nDon't put {them} back on the board unless you're asked to."));
+    words
+}
+
+/// An item's words as a line of dismissals says them, between “ and ”: on one line
+/// (`hooks::one_line`), cut at [`DISMISSED_WORDS`], its brackets made parentheses as a
+/// name's are (`said_in_line`) and its curly quotation marks plain ones. So an item's words
+/// can't carry the daemon's opener into the line, nor end their quotation early and say who
+/// removed them ("x” (Doing), by sam, a person").
+fn dismissed_item_words(text: &str) -> String {
+    crate::engine::hooks::one_line(text, DISMISSED_WORDS)
+        .chars()
+        .map(|c| match c {
+            '[' => '(',
+            ']' => ')',
+            '“' | '”' => '"',
+            c => c,
+        })
+        .collect()
+}
+
+/// The items an entry of [`dismissed_words`] names, and how many more it counts.
+fn dismissed_read(body: &str) -> (Vec<String>, usize) {
+    let mut named = Vec::new();
+    let mut more = 0;
+    for line in body.lines() {
+        if let Some(n) = line.strip_prefix("- and ").and_then(|rest| rest.strip_suffix(" more")).and_then(|n| n.parse().ok()) {
+            more = n;
+        } else if line.starts_with("- “") {
+            named.push(line.to_owned());
+        }
+    }
+    (named, more)
+}
+
 /// What `SessionStart` tells the model of its messages (ARMADA-HOST-1 D, point 3): who it
 /// is and who leads it, where its messages come from and by what roads, what each sender's
 /// is to it, and what the fixed line means. Told only where they come from and whose they
@@ -172,6 +286,15 @@ pub fn sender_line(item: &InboxItem) -> String {
         // (The daemon's own words: whoever asked for the job, no one sent them.)
         InboxKind::JobEnded => format!("{}: a job you asked for has ended; id {id}]", olo_armada_proto::OPENS_ARMADA),
         InboxKind::PinSourceFailed => format!("{}: a pin of yours has stopped updating itself; id {id}]", olo_armada_proto::OPENS_ARMADA),
+        // (The daemon's too: who removed each item is said on its line, never as its sender.)
+        InboxKind::BoardDismissed => {
+            let (named, more) = dismissed_read(&item.body);
+            let taken = match named.len() + more {
+                1 => "an item of yours was taken off the Status Board".to_owned(),
+                n => format!("{n} items of yours were taken off the Status Board"),
+            };
+            format!("{}: {taken}, not by you; id {id}]", olo_armada_proto::OPENS_ARMADA)
+        }
         InboxKind::Message | InboxKind::Unknown => format!("{OPENS_PERSON}{from}{place}, through Olo Agent Armada; id {id}]"),
     }
 }
@@ -580,6 +703,115 @@ impl ArmadaEngine {
         }
     }
 
+    /// `entry`, just taken off its tree's Status Board by `by`, told to its owner: an agent's
+    /// harness whose record stands, other than `by`. A command's (a person's terminal, a
+    /// program, a model run as one) is told nothing: on its typed road an entry is its words
+    /// alone, with no line saying whose, and a program's input would take them as a person's
+    /// (the lead's reading of 799766e18). An item of no owner, or of one that is no agent,
+    /// tells nobody either; its removal is the project's event all the same. Held a moment
+    /// ([`HELD_FOR`]) with the rest taken off with it, then said in one entry and given
+    /// ([`Self::tell_dismissed`]): a person who dismisses ten wakes it once, with one
+    /// entry. (The lead's ruling on host-3-b2, 2026-12-09: an agent that keeps the board
+    /// and isn't told puts the item back at its next update.)
+    pub(crate) fn board_item_removed(&self, entry: &olo_armada_proto::BoardEntry, by: &super::activity::Actor) {
+        let Some(owner) = entry.owner.as_deref().filter(|o| !o.trim().is_empty()) else { return };
+        if by.handle.as_deref() == Some(owner) || !self.told_of_dismissals(&entry.tree_id, owner) {
+            return;
+        }
+        // (Who, as a message's line says its sender: a person by the name their connection
+        // gave, never an address or a key; an agent by its handle.)
+        let said = |value: &str| olo_armada_proto::said_in_line(value, 64);
+        let who = match (&by.handle, &by.person) {
+            (Some(agent), _) => format!("the agent {}", said(agent).unwrap_or_else(|| "?".to_owned())),
+            (None, Some(person)) => said(person).map_or_else(|| "a person".to_owned(), |name| format!("{name}, a person")),
+            (None, None) => "a person".to_owned(),
+        };
+        let line = format!("- “{}” ({}), by {who}", dismissed_item_words(&entry.text), entry.section.label());
+        let now = Instant::now();
+        {
+            let mut held = self.dismissals.held.lock().unwrap_or_else(|e| e.into_inner());
+            let h = held.entry((entry.tree_id.clone(), owner.to_owned())).or_insert(Held { lines: Vec::new(), first: now, last: now });
+            h.lines.push(line);
+            h.last = now;
+        }
+        self.ensure_dismissal_teller();
+    }
+
+    /// Every dismissal held put in its owner's queue now, given at its next road (as the
+    /// daemon is updated: nothing of them is held across).
+    pub fn tell_dismissals_held(&self) {
+        let held: Vec<_> = self.dismissals.held.lock().unwrap_or_else(|e| e.into_inner()).drain().collect();
+        for ((tree, handle), h) in held {
+            self.tell_dismissed(&tree, &handle, h.lines, false);
+        }
+    }
+
+    /// `lines` (items of `tree`/`handle`'s taken off the board, each as
+    /// [`Self::board_item_removed`] says it) in its queue in the daemon's own words
+    /// ([`InboxKind::BoardDismissed`]): added to its entry of them that no road has taken
+    /// yet, else in a new one; given now where `give` and a road is open, else at its next,
+    /// as any message.
+    fn tell_dismissed(&self, tree: &str, handle: &str, lines: Vec<String>, give: bool) {
+        // (Asked again: its record may have changed while they were held.)
+        if !self.told_of_dismissals(tree, handle) {
+            return;
+        }
+        let Ok(ag) = self.db.get_agent(tree, handle) else { return };
+        let kept = self.db.list_undelivered_inbox(tree, handle).unwrap_or_default();
+        let mut told = None;
+        if let Some((at, before)) = kept.iter().enumerate().find(|(_, i)| i.kind == InboxKind::BoardDismissed) {
+            let (mut named, more) = dismissed_read(&before.body);
+            named.extend(lines.iter().cloned());
+            let body = dismissed_words(named, more);
+            // (Taken by a road since it was read: a new entry, after it.)
+            if self.db.amend_kept(&before.id, &body).unwrap_or(false) {
+                told = Some((InboxItem { body, ..before.clone() }, at > 0));
+            }
+        }
+        let told = match told {
+            Some(told) => told,
+            None => {
+                let behind = !kept.is_empty();
+                let Some(item) = self.keep_entry(tree, handle, &dismissed_words(lines, 0), &self.own_person(), InboxKind::BoardDismissed, &crate::db::EntryOf::default()) else { return };
+                (item, behind)
+            }
+        };
+        let (item, behind) = told;
+        if !give {
+            self.keep_long_text(tree, handle, &item);
+            self.mark_kept(tree, handle);
+            return;
+        }
+        if let Ok(giving) = self.give_entry_now(&ag, &item, behind) {
+            let _ = self.deliver_finish(vec![giving]);
+        }
+    }
+
+    /// Whether `tree`/`handle` is told of its board items taken off: an agent's harness whose
+    /// record stands, and no person's terminal (whatever its record says now) nor any command.
+    fn told_of_dismissals(&self, tree: &str, handle: &str) -> bool {
+        !self.is_persons_terminal(tree, handle) && self.db.get_agent(tree, handle).is_ok_and(|a| a.manifest.cli != CliKind::Command)
+    }
+
+    /// The teller of dismissals held ([`DismissalsHeld::tell_when_due`]) there, started where
+    /// it isn't, woken where it is: one held now may be due before what it waits for.
+    fn ensure_dismissal_teller(&self) {
+        use std::sync::atomic::Ordering;
+        let held = std::sync::Arc::clone(&self.dismissals);
+        if held.teller.swap(true, Ordering::SeqCst) {
+            held.woken.notify_all();
+            return;
+        }
+        let weak = self.self_weak.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let started = std::thread::Builder::new().name("armada-dismissals".into()).spawn({
+            let held = std::sync::Arc::clone(&held);
+            move || held.tell_when_due(&weak)
+        });
+        if started.is_err() {
+            held.teller.store(false, Ordering::SeqCst);
+        }
+    }
+
     /// `item`'s whole text put in its agent's folder now, where a hook's road can't carry it
     /// whole ([`take_for`](Self::take_for)), on the thread that keeps it. Written by the
     /// hook's road instead, its `fsync` was on Claude Code's way to its next step: on this
@@ -749,7 +981,7 @@ impl ArmadaEngine {
         let agent_id = stored.map(|a| a.agent_id);
         let from = match first.kind {
             InboxKind::KeepGoing => "Keep It Going".to_owned(),
-            InboxKind::JobEnded | InboxKind::PinSourceFailed => "Olo Agent Armada".to_owned(),
+            InboxKind::JobEnded | InboxKind::PinSourceFailed | InboxKind::BoardDismissed => "Olo Agent Armada".to_owned(),
             _ => sender_words(&first.envelope),
         };
         let what = match first.kind {
@@ -759,6 +991,7 @@ impl ArmadaEngine {
             InboxKind::KeepGoing => "Keep It Going's nudge",
             InboxKind::JobEnded => "a job's end",
             InboxKind::PinSourceFailed => "a pin's source failing",
+            InboxKind::BoardDismissed => "word of board items taken off",
             InboxKind::Message | InboxKind::Unknown => "a message",
         };
         let more = if items.len() > 1 { format!(" (and {} more)", items.len() - 1) } else { String::new() };

@@ -14523,8 +14523,8 @@ These still name the old home, left as they are: {}.
 These take effect at once:
 तुरंत लागू होता है:
 
-They leave the board. The agents they belong to aren’t told.
-वे बोर्ड से हट जाते हैं। जिन एजेंटों के वे हैं, उन्हें बताया नहीं जाता।
+They leave the board.
+वे बोर्ड से हट जाते हैं।
 
 They’re sent in parallel streams once counted.
 गिनती के बाद इन्हें समानांतर स्ट्रीम में भेजा जाता है।
@@ -18818,6 +18818,12 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is Fedora’s own: it can be turned off, not removed.
 {} Fedora का अपना स्रोत है। इसे बंद कर सकते हैं, हटा नहीं सकते।
 
+{} is a command and takes no messages: this goes to its lead, {}.
+{} एक कमांड है और संदेश नहीं लेता: यह इसके लीड एजेंट, {}, को जाता है।
+
+{} is a command: it takes no messages
+{} एक कमांड है: यह संदेश नहीं लेता
+
 {} is a path on the host: it isn’t opened here.
 {} होस्ट पर एक पाथ है: इसे यहाँ नहीं खोला जाता।
 
@@ -19480,6 +19486,9 @@ Tailscale पर, {}
 
 {}, started again
 {}, फिर से शुरू
+
+{}, the project’s lead, is a command, not an agent: it takes no messages.
+{}, जो इस प्रोजेक्ट का लीड है, एक कमांड है, एजेंट नहीं: यह संदेश नहीं लेता।
 
 {}, until {}
 {}, {} तक

@@ -517,6 +517,9 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                     // (Pins' changes counted and not yet written, written now: nothing of
                     // them is held across.)
                     engine.write_counted_pin_changes();
+                    // (Agents' board items taken off and held a moment, put in their queues:
+                    // the next build gives them.)
+                    engine.tell_dismissals_held();
                     // (The socket stays where it is, listening: handed over, or found
                     // answering nobody by the build that takes over, which binds its own;
                     // and if there is no taking over, this daemon is still the one answering.

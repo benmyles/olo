@@ -360,6 +360,13 @@ pub enum InboxKind {
     /// before it keeps one as a kind it doesn't know: never handed over, and its agent's
     /// later entries wait behind it until a build that knows it.)
     PinSourceFailed,
+    /// Items of the agent's on the Status Board (those naming it their owner) taken off it by
+    /// someone else, a person's Dismiss or another agent's `oa board rm`: the daemon's own
+    /// words, each item's section and words and who removed it, the first five named and the
+    /// rest counted, several at once in one entry. (A build before it reads it as
+    /// [`Self::Unknown`] and keeps it: never handed over, and its agent's later entries wait
+    /// behind it until a build that knows it.)
+    BoardDismissed,
     /// A kind this build doesn't know, from a newer daemon.
     #[serde(other)]
     Unknown,

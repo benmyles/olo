@@ -14629,8 +14629,8 @@ These still name the old home, left as they are: {}.
 These take effect at once:
 Действует сразу:
 
-They leave the board. The agents they belong to aren’t told.
-Они уходят с доски. Агентам, которым они принадлежат, об этом не сообщается.
+They leave the board.
+Они уходят с доски.
 
 They’re sent in parallel streams once counted.
 После подсчёта они отправляются параллельными потоками.
@@ -19174,6 +19174,12 @@ other: {n} уже были там.
 {} is Fedora’s own: it can be turned off, not removed.
 {} входит в Fedora. Его можно отключить, но нельзя удалить.
 
+{} is a command and takes no messages: this goes to its lead, {}.
+{} — команда и сообщений не принимает: сообщение уйдёт ведущему агенту, {}.
+
+{} is a command: it takes no messages
+{} — команда: сообщений не принимает
+
 {} is a path on the host: it isn’t opened here.
 {} — путь на хосте: здесь он не открывается.
 
@@ -19836,6 +19842,9 @@ other: {n} уже были там.
 
 {}, started again
 {}, запущен заново
+
+{}, the project’s lead, is a command, not an agent: it takes no messages.
+{}, ведущий этого проекта, — команда, а не агент: сообщений не принимает.
 
 {}, until {}
 {}, до {}

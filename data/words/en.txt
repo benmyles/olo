@@ -4821,7 +4821,7 @@ These don’t start on {} (built for another machine?): {}. Set Up This Host’s
 These need Bluetooth to listen for the AirPods: Olo Doctor can turn that on.
 These still name the old home, left as they are: {}.
 These take effect at once:
-They leave the board. The agents they belong to aren’t told.
+They leave the board.
 They’re sent in parallel streams once counted.
 ThinkPad
 Thinking ({})…
@@ -6211,6 +6211,8 @@ your own picture
 {} in {}, by the last backup.
 {} in {}.
 {} is Fedora’s own: it can be turned off, not removed.
+{} is a command and takes no messages: this goes to its lead, {}.
+{} is a command: it takes no messages
 {} is a path on the host: it isn’t opened here.
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} is a read-only fork: nothing is pasted into it.
@@ -6432,6 +6434,7 @@ your own picture
 {}, resumed
 {}, resumed (a guess at which conversation)
 {}, started again
+{}, the project’s lead, is a command, not an agent: it takes no messages.
 {}, until {}
 {}, {}
 {}, {} in all, in {}’s folder on the host. Once they’re gone, {} can’t read them; nothing else of the agent’s is touched.

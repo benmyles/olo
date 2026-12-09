@@ -321,6 +321,13 @@ Sections: `doing`, `next`, `blocked_on`, `decisions_for_owner`. In the app's Sta
 a List, a Board of four columns (items dragged between them) and the Fleet (each agent a ship, what
 it is `doing` under its name: keep yours current, it is what the person reads at a glance); its
 fourth view, Jobs, lists the project's jobs, each with its kept output, and the host's slots and locks.
+**An item may be taken off by someone else**: a person dismisses items in the app, and another agent
+may `oa board rm` them. Where it names you its owner (`--owner`: give it your handle on what you
+keep) and you're an agent's harness (a command, a person's terminal among them, is told nothing),
+you're told, in the daemon's own line (`[Olo Agent Armada: an item of yours was taken off the
+Status Board, not by you; id …]`), each item's words, its section and who took it off (a person by
+name, an agent by handle), several taken off at once in one message (five named, then "and N more").
+Don't put it back on the board unless you're asked to. Your own `oa board rm` tells nobody.
 
 ### Files both ways: what the person pastes you, and what you send them
 **A file the person pastes or drops into your terminal** (⌘V or Edit ▸ Paste of files copied in

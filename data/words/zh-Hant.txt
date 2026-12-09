@@ -14470,8 +14470,8 @@ These still name the old home, left as they are: {}.
 These take effect at once:
 立即生效：
 
-They leave the board. The agents they belong to aren’t told.
-它們會離開看板。它們所屬的代理不會收到通知。
+They leave the board.
+它們會離開看板。
 
 They’re sent in parallel streams once counted.
 計算完成後會以平行串流傳送。
@@ -18640,6 +18640,12 @@ other: {n} 個已在那裡。
 {} is Fedora’s own: it can be turned off, not removed.
 {} 是 Fedora 內建的套件來源，可以停用，但不能移除。
 
+{} is a command and takes no messages: this goes to its lead, {}.
+{} 是命令，不接收訊息：這則訊息會傳給它的主導代理 {}。
+
+{} is a command: it takes no messages
+{} 是命令：不接收訊息
+
 {} is a path on the host: it isn’t opened here.
 {} 是主機上的路徑：不會在這裡開啟。
 
@@ -19302,6 +19308,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {}, started again
 {}，已重新啟動
+
+{}, the project’s lead, is a command, not an agent: it takes no messages.
+主導此專案的 {} 是命令，不是代理：它不接收訊息。
 
 {}, until {}
 {}，直至 {}

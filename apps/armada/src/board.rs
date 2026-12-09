@@ -43,6 +43,10 @@ const VIEWS: [&str; 4] = ["List", "Board", "Fleet", "Jobs"];
 pub(crate) const READER_HEIGHT: f32 = 150.0;
 pub(crate) const READER_LEAST: f32 = 64.0;
 
+/// What the selected items' pane holds: each entry's id, when it changed and its line, and
+/// whether it was drawn dark. Read again where it is otherwise.
+pub(crate) type ReaderHolds = (Vec<(String, i64, String)>, bool);
+
 /// How many of the Board's columns go across a tab `avail_w` wide: four, two (two rows of
 /// two) where it is narrow, one where it is narrower still.
 fn board_across(avail_w: f32) -> usize {
@@ -139,9 +143,12 @@ impl BoardView {
 /// Whom Status's bar writes to ([`ArmadaApp::status_addressed`]).
 pub(crate) struct StatusTo {
     pub to: Option<MessageTo>,
-    /// The selected item's owner, where it isn't an agent of the project: said, and the
-    /// message goes to the lead.
+    /// The selected item's owner, where it isn't an agent of the project that takes
+    /// messages: said, and the message goes to the lead.
     pub not_here: Option<String>,
+    /// That owner is the project's, a command (a program the host runs): it takes no
+    /// messages.
+    pub command: bool,
     /// How many things are selected (entries, a job, slots).
     pub selected: usize,
 }
@@ -214,8 +221,8 @@ impl ArmadaApp {
 
     /// Whom Status's bar writes to, and what its message is said to be about: the owner
     /// of what is selected (one owner of all of it), where that is an agent of the project;
-    /// else its lead (`not_here` naming the owner that isn't an agent of it); none where
-    /// there is no lead either.
+    /// else its lead (`not_here` naming the owner that isn't an agent of it, or is a
+    /// command); none where there is no lead either.
     pub(crate) fn status_addressed(&self) -> StatusTo {
         let host = self.connected_host_id.clone().unwrap_or_default();
         let tree = self.active_tree.clone().unwrap_or_default();
@@ -245,8 +252,11 @@ impl ArmadaApp {
         let owner = owners.first().cloned().flatten().filter(|o| !o.is_empty() && owners.iter().all(|other| other.as_deref() == Some(o.as_str())));
         let to = |a: &AgentView| MessageTo { host: host.clone(), tree_id: a.tree_id.clone(), handle: a.handle.clone(), cli: a.cli, about: Some(about.clone()) };
         match owner.as_deref().and_then(agent) {
-            Some(a) => StatusTo { to: Some(to(a)), not_here: None, selected },
-            None => StatusTo { to: self.project_lead().map(to), not_here: owner, selected },
+            Some(a) => StatusTo { to: Some(to(a)), not_here: None, command: false, selected },
+            None => {
+                let command = owner.as_deref().is_some_and(|o| self.agents.iter().any(|a| a.tree_id == tree && a.handle == o && a.cli == CliKind::Command));
+                StatusTo { to: self.project_lead().map(to), not_here: owner, command, selected }
+            }
         }
     }
 
@@ -902,8 +912,9 @@ mod tests {
 
     /// The Status tab's message bar writes to the owner of what is selected, an agent of
     /// the project, and sends the List's selection by id for the daemon to say; several of
-    /// two owners, or one whose owner isn't an agent of the project (that said as the person
-    /// writes), go to the lead; with no lead, Send is off.
+    /// two owners, or one whose owner isn't an agent of the project or is a command (that
+    /// said as the person writes), go to the lead; with no lead, Send is off, and why is
+    /// said as the person writes (a lead that is a command, that it takes no messages).
     /// What is selected is read whole under the list. Dismiss takes one at once; several only
     /// once the person has said so, the question saying how many. Its draft and its pane's
     /// size come back with the window. The tab's badge counts the decisions that wait.
@@ -1000,14 +1011,47 @@ mod tests {
         send(&window);
         assert_eq!(sent(&asked), (vec!["lead".to_owned()], "Still wanted?".to_owned(), board_of(&["e3"], BoardViewShown::List), place));
 
-        // No lead either: Send is off.
+        // One whose owner is a command of the project: it takes no messages, said so.
+        ask(&window, |app, cx| {
+            app.agents = vec![agent("a"), agent("lead"), AgentView { cli: CliKind::Command, ..agent("gone") }];
+            cx.invalidate();
+        });
+        write(&window, "Still wanted now?");
+        assert!(shows(&window, "gone is a command and takes no messages: this goes to its lead, lead."), "a command owner is said not to be an agent here");
+
+        // No lead either: Send is off, and why is said as the person writes.
+        let send_off = |window: &WindowHandle<ArmadaApp>| nodes(window).iter().any(|n| n.role == "Button" && n.name.as_deref() == Some("Send") && !n.enabled);
         ask(&window, |app, cx| {
             app.agents = vec![agent("a")];
             app.trees[0].owner_role_handle = None;
             cx.invalidate();
         });
         write(&window, "Anyone?");
-        assert!(nodes(&window).iter().any(|n| n.role == "Button" && n.name.as_deref() == Some("Send") && !n.enabled), "Send is on with nobody to write to");
+        assert!(send_off(&window), "Send is on with nobody to write to");
+        let launch = olo_kit::words::menu_path(&["Project", "Launch Lead Agent…"]);
+        assert!(shows(&window, &format!("No lead to message in this project: {launch} starts one.")), "why Send is off isn't said");
+        // (Its lead a command (the lead's review of B2): there, and taking no messages.)
+        ask(&window, |app, cx| {
+            app.agents = vec![agent("a"), AgentView { cli: CliKind::Command, ..agent("lead") }];
+            app.trees[0].owner_role_handle = Some("lead".into());
+            cx.invalidate();
+        });
+        write(&window, "Anyone now?");
+        assert!(send_off(&window), "Send is on to a command");
+        assert!(shows(&window, "lead, the project’s lead, is a command, not an agent: it takes no messages."), "a command lead is said to be no lead to start");
+        // (As the layout lint's Website has it, and the daemon: named by a tag alone, the
+        // project naming none; or named by nothing, the others under it. Missed by role and
+        // name alone, the bar offered to launch a lead it had.)
+        for (lead, tags, under) in [("lead", vec!["lead".to_owned()], None), ("boss", Vec::new(), Some("boss".to_owned()))] {
+            ask(&window, move |app, cx| {
+                app.agents = vec![AgentView { parent_handle: under, ..agent("a") }, AgentView { cli: CliKind::Command, tags, ..agent(lead) }];
+                app.trees[0].owner_role_handle = None;
+                cx.invalidate();
+            });
+            write(&window, "Anyone there?");
+            assert!(send_off(&window), "{lead}: Send is on to a command");
+            assert!(shows(&window, &format!("{lead}, the project’s lead, is a command, not an agent: it takes no messages.")), "{lead}: a command lead is said to be no lead to start");
+        }
         ask(&window, |app, cx| {
             app.agents = vec![agent("a"), agent("lead")];
             app.trees[0].owner_role_handle = Some("lead".into());

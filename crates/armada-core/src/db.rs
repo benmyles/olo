@@ -1469,6 +1469,13 @@ impl Db {
         Ok(n > 0)
     }
 
+    /// Entry `item_id`'s words made `body`, where no road has taken it yet: whether none had
+    /// (under the lock a road takes it under, so never words half handed over).
+    pub fn amend_kept(&self, item_id: &str, body: &str) -> Result<bool, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        Ok(c.execute("UPDATE inbox SET body = ?2 WHERE id = ?1 AND delivered_at IS NULL", params![item_id, body])? > 0)
+    }
+
     /// Reminders `ids` were given again now.
     pub fn mark_reminders_given(&self, ids: &[String]) -> Result<(), DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
@@ -1489,24 +1496,8 @@ impl Db {
 
     pub fn list_board(&self, tree_id: &str) -> Result<Vec<BoardEntry>, DbError> {
         let c = self.conn.lock().unwrap();
-        let mut stmt = c.prepare("SELECT id, tree_id, section, text, owner, updated_by, updated_at, updated_by_person, updated_by_known FROM board WHERE tree_id = ?1 ORDER BY updated_at DESC")?;
-        let rows = stmt
-            .query_map(params![tree_id], |r| {
-                let sec_s: String = r.get(2)?;
-                let known: Option<String> = r.get(8)?;
-                Ok(BoardEntry {
-                    id: r.get(0)?,
-                    tree_id: r.get(1)?,
-                    section: BoardSection::parse(&sec_s).unwrap_or(BoardSection::Doing),
-                    text: r.get(3)?,
-                    owner: r.get(4)?,
-                    updated_by: r.get(5)?,
-                    updated_at: r.get(6)?,
-                    updated_by_person: r.get::<_, Option<i64>>(7)?.map(|p| p != 0),
-                    updated_by_known: known.and_then(|k| serde_json::from_value(serde_json::Value::String(k)).ok()),
-                })
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut stmt = c.prepare(&format!("SELECT {BOARD_COLUMNS} FROM board WHERE tree_id = ?1 ORDER BY updated_at DESC"))?;
+        let rows = stmt.query_map(params![tree_id], board_row)?.collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
 
@@ -1530,11 +1521,11 @@ impl Db {
         Ok(entry)
     }
 
-    /// (Of its tree only: an entry's id is no leave to remove another tree's.)
-    pub fn remove_board_entry(&self, tree_id: &str, entry_id: &str) -> Result<bool, DbError> {
+    /// The entry removed, where there was one (of its tree only: an entry's id is no leave to
+    /// remove another tree's). Removed twice at once, one of the two removed it.
+    pub fn remove_board_entry(&self, tree_id: &str, entry_id: &str) -> Result<Option<BoardEntry>, DbError> {
         let c = self.conn.lock().unwrap();
-        let n = c.execute("DELETE FROM board WHERE id = ?1 AND tree_id = ?2", params![entry_id, tree_id])?;
-        Ok(n > 0)
+        Ok(c.query_row(&format!("DELETE FROM board WHERE id = ?1 AND tree_id = ?2 RETURNING {BOARD_COLUMNS}"), params![entry_id, tree_id], board_row).optional()?)
     }
 
     /// An entry of `tree_id` put in `section`, and given `owner` where one is said.
@@ -2223,6 +2214,25 @@ pub struct EntryOf {
     pub about: Option<String>,
 }
 
+/// The board's columns as [`board_row`] reads them.
+const BOARD_COLUMNS: &str = "id, tree_id, section, text, owner, updated_by, updated_at, updated_by_person, updated_by_known";
+
+fn board_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<BoardEntry> {
+    let sec_s: String = r.get(2)?;
+    let known: Option<String> = r.get(8)?;
+    Ok(BoardEntry {
+        id: r.get(0)?,
+        tree_id: r.get(1)?,
+        section: BoardSection::parse(&sec_s).unwrap_or(BoardSection::Doing),
+        text: r.get(3)?,
+        owner: r.get(4)?,
+        updated_by: r.get(5)?,
+        updated_at: r.get(6)?,
+        updated_by_person: r.get::<_, Option<i64>>(7)?.map(|p| p != 0),
+        updated_by_known: known.and_then(|k| serde_json::from_value(serde_json::Value::String(k)).ok()),
+    })
+}
+
 /// The inbox's columns as [`inbox_row`] reads them.
 const INBOX_COLUMNS: &str =
     "id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at, kind, via, reminder_of, after_compaction, words_by, files, about";
@@ -2234,6 +2244,7 @@ fn inbox_kind_str(kind: InboxKind) -> &'static str {
         InboxKind::KeepGoing => "keep_going",
         InboxKind::JobEnded => "job_ended",
         InboxKind::PinSourceFailed => "pin_source_failed",
+        InboxKind::BoardDismissed => "board_dismissed",
     }
 }
 

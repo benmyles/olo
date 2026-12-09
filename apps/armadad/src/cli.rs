@@ -229,7 +229,11 @@ SLOTS, LOCKS AND JOBS (the skill says when to use which, with a worked line for 
   oa job list TREE [--running] [--last N]
 
 STATUS BOARD:
-  oa board get TREE | oa board add TREE SECTION TEXT [--owner H] | oa board rm TREE ENTRY_ID
+  oa board get TREE | oa board add TREE SECTION TEXT [--owner H]
+  oa board rm TREE ENTRY_ID                      Its owner (--owner), where that is an agent's
+                                                 harness and not you, is told, in the daemon's
+                                                 words: what, from where and by whom. A person
+                                                 dismisses items in the app, told the same way
   oa board move TREE ENTRY_ID SECTION [--owner H]
 
 AGENT PINS (small windows of an agent's own making, pinned in the app; the skill has the blocks):
@@ -523,6 +527,9 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
                 match clean.first().map(String::as_str) {
                     Some("approve") => println!("  answered by keys typed into its box, its screen read again first"),
                     Some("answer") => println!("  answered by keys typed into its question"),
+                    Some("board") if clean.get(1).map(String::as_str) == Some("rm") => {
+                        println!("  its owner, where that is an agent's harness and not you, is told it was taken off and by whom (with others taken off at once, in one message)")
+                    }
                     _ => {}
                 }
             }

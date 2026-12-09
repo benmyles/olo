@@ -14523,8 +14523,8 @@ Questi nominano ancora la vecchia Home e restano come sono: {}.
 These take effect at once:
 Ha effetto subito:
 
-They leave the board. The agents they belong to aren’t told.
-Lasciano la bacheca. Gli agenti a cui appartengono non vengono avvisati.
+They leave the board.
+Lasciano la bacheca.
 
 They’re sent in parallel streams once counted.
 Una volta contati, vengono inviati in flussi paralleli.
@@ -18818,6 +18818,12 @@ Grafica {}:
 {} is Fedora’s own: it can be turned off, not removed.
 {} fa parte di Fedora. Puoi disattivarlo, ma non rimuoverlo.
 
+{} is a command and takes no messages: this goes to its lead, {}.
+{} è un comando e non riceve messaggi: questo va al suo agente principale, {}.
+
+{} is a command: it takes no messages
+{} è un comando: non riceve messaggi
+
 {} is a path on the host: it isn’t opened here.
 {} è un percorso sull’host: qui non viene aperto.
 
@@ -19480,6 +19486,9 @@ quota {1} di {0}
 
 {}, started again
 {}, riavviato
+
+{}, the project’s lead, is a command, not an agent: it takes no messages.
+{}, che guida il progetto, è un comando, non un agente: non riceve messaggi.
 
 {}, until {}
 {}, fino alle {}

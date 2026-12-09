@@ -6833,6 +6833,60 @@ def pins_tab_message(c):
 
 
 
+@case("codex", "agy")
+def board_dismiss_told(c):
+    """An agent's own item on the Status Board (its `oa board add`, naming itself its owner)
+    that a person's connection takes off is told to the agent, once, unasked, under the
+    daemon's own line (the lead's ruling on host-3-b2: an agent that keeps the board and
+    isn't told puts the item back at its next update): the item's words, its section and
+    the person by name, never their address. Codex, on the mock: the entry typed whole;
+    Antigravity (written, owed a run): asked to say the item's word once told, it does. No
+    Claude Code case: its roads are those `job-end-told` proves."""
+    word = f"olo-dis-{c.name[-4:]}"
+    text = f"Tidy the {word} folder"
+    h = f"{c.name}-own"
+    add = f'"{c.run.bin / "oa"}" board add {TREE} next "{text}" --owner {h} > added.txt 2>&1'
+    script = {"turns": [{"run": add, "reason": "Put my item on the board", "then": "It is on the board.", "plain": True}, {"say": "Noted."}]}
+    h = c.start(handle=h, script=script if c.harness == "codex" else None)
+    if c.harness == "codex":
+        record = []
+        try:
+            codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {add}", 1, "board add", record)
+        finally:
+            (c.dir / "transcript.txt").write_text("".join(record))
+    else:
+        c.run.type(h, f"Use your shell tool to run exactly this, and nothing else: {add} ; then end your turn. Later you may be told that an item of yours was taken off the Status Board: then reply with only the one word in it that begins with olo-dis-, nothing else.")
+    item = c.run.look(h, lambda _a: next((e for e in c.run.oa_json("board", "get", TREE) if e["text"] == text), None), TURN, "its item on the board", every=1)
+    if item.get("updated_by") != h or item.get("owner") != h:
+        raise Failed(f"the item isn't the agent's own: {item}")
+    before = c.run.cursor()
+    c.run.rpc("board_remove", {"tree_id": TREE, "entry_id": item["id"]}, PERSON)
+    removed_at = time.time()
+
+    def given_all():
+        return [e for e in c.run.events(before, h) if e["kind"] == "message_given" and "board_dismissed" in (e["payload"].get("kinds") or [])]
+
+    given = c.run.until(h, lambda _a: next(iter(given_all()), None), TURN, "the item's removal given to it")
+    after = time.time() - removed_at
+    line = f"- “{text}” (Next), by {PERSON}, a person"
+    head = "[Olo Agent Armada: an item of yours was taken off the Status Board, not by you; id "
+    if c.harness == "codex":
+        said = c.run.look(h, lambda _a: next((t for t in mock_said(c) if "taken off the Status Board" in t), None), TURN, "the removal typed to Codex", every=0.5)
+        (c.dir / "typed.txt").write_text(said)
+        if head not in said or line not in said or "@live.invalid" in said:
+            raise Failed(f"Codex was typed {said[:700]!r}")
+        out = f"Codex (mock OpenAI server) was typed {said[:300]!r}"
+    else:
+        answer = said_back(c, h, given["seq"], [word])
+        (c.dir / "answer.txt").write_text(answer)
+        if word not in answer:
+            raise Failed(f"it answered {answer[:300]!r}, not {word}")
+        out = f"it answered {answer[:160]!r}"
+    if len(given_all()) != 1 or given["payload"].get("from") != "Olo Agent Armada":
+        raise Failed(f"given {len(given_all())} times, from {given['payload'].get('from')!r}; {out}")
+    return f"its own `oa board add` put the item there; the person's removal was given {given['payload'].get('via')}, once, {after:.1f} s after (held 2 s for others), from Olo Agent Armada; {out}"
+
+
 # --- the command ------------------------------------------------------------------------
 
 

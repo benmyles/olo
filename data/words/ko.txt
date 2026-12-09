@@ -14470,8 +14470,8 @@ These still name the old home, left as they are: {}.
 These take effect at once:
 즉시 적용:
 
-They leave the board. The agents they belong to aren’t told.
-보드에서 빠집니다. 그 항목을 맡은 에이전트에게는 알리지 않습니다.
+They leave the board.
+보드에서 빠집니다.
 
 They’re sent in parallel streams once counted.
 다 세고 나면 병렬 스트림으로 보냅니다.
@@ -18640,6 +18640,12 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} is Fedora’s own: it can be turned off, not removed.
 {} 항목은 Fedora 기본 저장소입니다. 끌 수 있지만 제거할 수는 없습니다.
 
+{} is a command and takes no messages: this goes to its lead, {}.
+{}은(는) 명령이라 메시지를 받지 않습니다. 이 메시지는 리드 에이전트 {}에게 갑니다.
+
+{} is a command: it takes no messages
+{}은(는) 명령입니다. 메시지를 받지 않습니다
+
 {} is a path on the host: it isn’t opened here.
 {}은(는) 호스트의 경로입니다. 여기서는 열지 않습니다.
 
@@ -19302,6 +19308,9 @@ RAM의 {}%
 
 {}, started again
 {}, 다시 시작됨
+
+{}, the project’s lead, is a command, not an agent: it takes no messages.
+이 프로젝트를 이끄는 {}은(는) 에이전트가 아니라 명령입니다. 메시지를 받지 않습니다.
 
 {}, until {}
 {}, {}까지

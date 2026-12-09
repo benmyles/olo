@@ -43066,8 +43066,32 @@ in it is a fixture, a demo or a painted stand-in):
   any kit table; a selection never spans columns), and moved or
   dismissed together: **Dismiss** (in Complete Item's place: the footer,
   the row's menu, Project ▸) takes one away at once, as Complete Item
-  did (its owner isn't told, as it wasn't); several once the person has
-  said so, the question saying how many with Cancel its default. Nothing
+  did; several once the person has said so, the question saying how
+  many with Cancel its default ("They leave the board.": whether their
+  owners are told is the host's, and one from before it told them
+  didn't). Every removal, whoever makes it, is the project's
+  `board_updated` event (`removed`, the item's section, words and owner,
+  who; a person's in Activity's People), and the host tells the item's
+  owner where that is an agent's harness whose record stands, not the
+  one that removed it. A command is told nothing, a person's terminal
+  among them: on its typed road an entry is its words alone, which a
+  program's input would take as a person's. The entry is of its own
+  kind (`InboxKind::BoardDismissed`, `unknown` to an older build), under
+  the daemon's line: each item's words (300 characters at most, its
+  brackets made parentheses and its curly quotation marks plain, so they
+  can't speak for the daemon or say who removed them), section and who
+  (a person by name, an agent by handle). Removals of an owner's
+  items are held 2 s after the last (10 s after the first at most:
+  `deliver::DismissalsHeld`, a thread only while something is held) and
+  told in one entry, put in the owner's entry not yet taken by a road
+  where there is one, five named and "and N more": a person who
+  dismisses ten wakes the agent once. An update puts what is held in
+  the queues first; a daemon killed loses what it held (10 s of
+  dismissals at most), never told, the events standing. Its live case (`tools/dev/armada-live`:
+  `board-dismiss-told`, Codex's mock on the tree's daemon and on the
+  static one a release carries, `--carried`; Antigravity's written)
+  has the agent add its own item and a person's connection take it off,
+  and its next turn hold the entry. Nothing
   is selected for the person: an entry gone is selected no more, and
   none is chosen in its place (what is selected is what a message is
   said to be about). Under the List and the Board, **the selected items
@@ -43085,7 +43109,10 @@ in it is a fixture, a demo or a painted stand-in):
   of what is selected (one owner of all of it, an agent of the project),
   else the project's lead; an owner that isn't an agent of the project
   is said over the bar as the person writes, and the message goes to the
-  lead; with no lead, Send is off and the hint says how to start one. It
+  lead (an owner that is a command, that it takes no messages); with no
+  lead, Send is off, and the hint says how to start one, and over the bar
+  as the person writes too (where the lead is a command, that it is
+  there and takes no messages). It
   sends the view and the ids (`about`: entries; in Jobs, the job chosen
   and the slots selected; in Fleet, nothing) and the place "Olo Agent
   Armada's Status tab", and its hint names the selection only where the

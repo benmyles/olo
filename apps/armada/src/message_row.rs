@@ -289,15 +289,16 @@ impl ArmadaApp {
     pub(crate) fn build_message_row(&mut self, cx: &mut Cx<Self>, from: MessageFrom, avail_w: f32, most_h: f32, short: bool) -> (Element, f32) {
         let Some(key) = self.draft_key(from) else { return (div().into_element(), 0.0) };
         self.message_draft_for(from, key, cx);
-        let (to, not_here, selected) = match from {
+        let (to, not_here, command, selected) = match from {
             MessageFrom::Agent => (
                 self.current_agent().map(|agent| MessageTo { host: self.connected_host_id.clone().unwrap_or_default(), tree_id: agent.tree_id, handle: agent.handle, cli: agent.cli, about: None }),
                 None,
+                false,
                 0,
             ),
             MessageFrom::Status => {
-                let crate::board::StatusTo { to, not_here, selected } = self.status_addressed();
-                (to, not_here, selected)
+                let crate::board::StatusTo { to, not_here, command, selected } = self.status_addressed();
+                (to, not_here, command, selected)
             }
         };
         self.message_row_mut(from).named = to.clone();
@@ -319,8 +320,17 @@ impl ArmadaApp {
         // is; with nobody to write to, why.)
         let about_said = selected > 0 && self.status.as_ref().is_some_and(|s| s.sent_about);
         let hints = if to.is_none() {
-            let launch = olo_kit::words::menu_path(&["Project", "Launch Lead Agent…"]);
-            vec![olo_kit::tr!("No lead to message in this project: {} starts one.", launch).to_owned(), olo_kit::tr!("No lead to message in this project").to_owned()]
+            // (A lead that is a command is there, and takes no messages: no lead to start.)
+            match self.project_command_lead() {
+                Some(lead) => vec![
+                    olo_kit::tr!("{}, the project’s lead, is a command, not an agent: it takes no messages.", lead.handle).to_owned(),
+                    olo_kit::tr!("{} is a command: it takes no messages", lead.handle).to_owned(),
+                ],
+                None => {
+                    let launch = olo_kit::words::menu_path(&["Project", "Launch Lead Agent…"]);
+                    vec![olo_kit::tr!("No lead to message in this project: {} starts one.", launch).to_owned(), olo_kit::tr!("No lead to message in this project").to_owned()]
+                }
+            }
         } else if about_said {
             vec![olo_kit::tr!("Message {} about what’s selected: it’s told what that is…", handle), olo_kit::tr!("Message {} about what’s selected…", handle), olo_kit::tr!("Message {}…", handle)]
         } else if me.is_empty() {
@@ -404,12 +414,15 @@ impl ArmadaApp {
         // Terminal"). Gone as the refusal is put away, its next turn begun. In a short tab,
         // never: the refused card's line says it there, where it has room; this one ran Send
         // past the tab's foot in a horizontal third.)
-        // (Status's, where the owner of what is selected isn't an agent of the project: that
-        // the message goes to the lead instead, while the person writes it.)
+        // (Status's, where the owner of what is selected isn't an agent of the project, or
+        // is a command: that the message goes to the lead instead, while the person writes
+        // it. With nobody to write to, why Send is off, the hint gone as they write.)
         let typing = !short && (focused || has_text || has_files);
         let over = match (&not_here, &to) {
             _ if refused && typing => Some(olo_kit::tr!("{} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.", handle)),
+            (Some(owner), Some(lead)) if typing && command => Some(olo_kit::tr!("{} is a command and takes no messages: this goes to its lead, {}.", owner, lead.handle)),
             (Some(owner), Some(lead)) if typing => Some(olo_kit::tr!("{} isn’t an agent of this project: this goes to its lead, {}.", owner, lead.handle)),
+            (_, None) if typing && (has_text || has_files) => hints.first().cloned(),
             _ => None,
         };
         let over_h = over.as_ref().map_or(0.0, |words| {

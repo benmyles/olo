@@ -14470,8 +14470,8 @@ These still name the old home, left as they are: {}.
 These take effect at once:
 すぐに反映:
 
-They leave the board. The agents they belong to aren’t told.
-ボードから外れます。持ち主のエージェントには知らされません。
+They leave the board.
+ボードから外れます。
 
 They’re sent in parallel streams once counted.
 数え終わると、並列のストリームで送信します。
@@ -18640,6 +18640,12 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is Fedora’s own: it can be turned off, not removed.
 {}はFedora標準のリポジトリです。無効にはできますが削除はできません。
 
+{} is a command and takes no messages: this goes to its lead, {}.
+{}はコマンドで、メッセージを受け取りません。これはリードエージェントの{}に届きます。
+
+{} is a command: it takes no messages
+{}はコマンドです。メッセージは受け取りません
+
 {} is a path on the host: it isn’t opened here.
 {}はホスト上のパスです。ここでは開きません。
 
@@ -19302,6 +19308,9 @@ Tailscale経由で{}
 
 {}, started again
 {}、再起動
+
+{}, the project’s lead, is a command, not an agent: it takes no messages.
+このプロジェクトを率いる{}はエージェントではなくコマンドです。メッセージは受け取りません。
 
 {}, until {}
 {}、{}まで

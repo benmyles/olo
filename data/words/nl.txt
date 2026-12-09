@@ -14523,8 +14523,8 @@ Deze noemen nog de oude persoonlijke map en blijven zoals ze zijn: {}.
 These take effect at once:
 Werkt meteen:
 
-They leave the board. The agents they belong to aren’t told.
-Ze verdwijnen van het bord. De agents van wie ze zijn, krijgen het niet te horen.
+They leave the board.
+Ze verdwijnen van het bord.
 
 They’re sent in parallel streams once counted.
 Zodra ze geteld zijn, worden ze in parallelle stromen verstuurd.
@@ -18818,6 +18818,12 @@ standaard {} dpi
 {} is Fedora’s own: it can be turned off, not removed.
 {} hoort bij Fedora. U kunt de bron uitschakelen, maar niet verwijderen.
 
+{} is a command and takes no messages: this goes to its lead, {}.
+{} is een opdracht en neemt geen berichten aan: dit gaat naar de hoofdagent, {}.
+
+{} is a command: it takes no messages
+{} is een opdracht: het neemt geen berichten aan
+
 {} is a path on the host: it isn’t opened here.
 {} is een pad op de host: het wordt hier niet geopend.
 
@@ -19480,6 +19486,9 @@ quotum {1} van {0}
 
 {}, started again
 {}, opnieuw gestart
+
+{}, the project’s lead, is a command, not an agent: it takes no messages.
+{}, die het project leidt, is een opdracht, geen agent: het neemt geen berichten aan.
 
 {}, until {}
 {}, tot {}

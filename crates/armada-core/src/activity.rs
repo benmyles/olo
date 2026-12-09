@@ -982,12 +982,15 @@ fn people_item(ev: &ArmadaEvent, now: &Now) -> ActivityItem {
             l if l.is_empty() => format!("{person} answered {handle}’s approval"),
             l => format!("{person} answered {handle}’s approval: {l}"),
         },
+        EventKind::BoardUpdated if flag("removed") => format!("{person} took “{}” off the Status Board, from {}", said("text"), said("section")),
         EventKind::BoardUpdated => format!("{person} put “{}” under {} on the Status Board", said("text"), said("section")),
         EventKind::DaemonNotice if ev.payload.get("to").is_some_and(|to| !to.is_null()) => format!("{person} chose the conversation {handle} resumes"),
         EventKind::DaemonNotice => format!("{person} chose a new conversation for {handle}"),
         _ => crate::engine::hooks::one_line(&ev.summary, 200),
     };
     let target = match ev.kind {
+        // (Taken off, it is nowhere to be shown.)
+        EventKind::BoardUpdated if flag("removed") => ActivityTarget::Unknown,
         EventKind::BoardUpdated => ActivityTarget::Decision { entry_id: text(ev, "entry_id") },
         EventKind::DaemonNotice if now.agents.contains_key(&handle) => ActivityTarget::Conversation { handle },
         _ if now.agents.contains_key(&handle) => ActivityTarget::Agent { handle },
@@ -2110,6 +2113,12 @@ mod tests {
         let Ok(ResponseData::Board(board)) = ask(&eng, &ana, Request::BoardGet { tree_id: "site".into() }) else { panic!("no board") };
         let card = board.iter().find(|e| e.id == decision).unwrap();
         assert_eq!((card.updated_by.as_str(), card.updated_by_person, card.updated_by_known), ("b-1", Some(false), None));
+        // (A person's Dismiss is theirs too, said as what it did, and leads nowhere: the
+        // item is gone.)
+        ask(&eng, &sam, Request::BoardRemove { tree_id: "site".into(), entry_id: decision }).unwrap();
+        let page = list(&eng, &ana, &[ActivityKind::People], false);
+        let took = page.items.iter().find(|i| i.line.contains("off the Status Board")).map(|i| (i.line.as_str(), i.person.as_deref(), &i.target));
+        assert_eq!(took, Some(("sam took “Ship on Friday?” off the Status Board, from Doing", Some("sam"), &ActivityTarget::Unknown)), "{:?}", page.items);
     }
 
     /// What a person does to a project itself is an item of People in it, as what they do to
