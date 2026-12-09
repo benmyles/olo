@@ -1187,6 +1187,15 @@ what keeps a half one from showing. Found by timing each step with wall-clock li
 sides (the daemon's and the app's logs laid on one timeline), not by guessing from the
 look's total: the app's drawing and the socket each took a few ms of it.
 
+### A test's own SQLite connection waits on the disk at every commit (2026-12-09, flaky-tests)
+
+`rusqlite::Connection::open` is SQLite's default, `synchronous = FULL`: its commit syncs the
+write-ahead log. Two tests held the write lock on such a connection for 300 ms to set it
+against the daemon's writer, whose 5 s wait is its bound; at the suite's highest load (94 on
+64 processors) the commit's sync took the rest, and the writer said `Busy`, as it should (2 of
+74 and 1 of 72 runs; held 5.5 s, 5 of 5). A connection a test opens beside the daemon's
+commits with `PRAGMA synchronous = OFF` unless its sync is what is tested.
+
 ### A feature one app turns on is on in every app, and a crate moved out of an app (2026-12-08, ARMADA-HOST-10)
 
 - **A feature doesn't keep a crate's optional dependencies out of the

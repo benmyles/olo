@@ -1972,9 +1972,11 @@ mod tests {
         assert_eq!((page.items.len(), page.reading), (0, Some(ActivityReading { read: 0, of })));
         let mut state = crate::db::FillState::default();
         // (3 events: ended there. Another program writing as the step begins: the step
-        // waits for it. Begun DEFERRED, the step read and was then refused its write.)
+        // waits for it. Begun DEFERRED, the step read and was then refused its write. Its
+        // commit waits on no disk: at SQLite's own `synchronous = FULL`, on a computer writing
+        // hard, it held the lock past the step's 5 s, and the step said `Busy`, as it should.)
         let other = rusqlite::Connection::open(dir.join("state/armada.db")).unwrap();
-        other.execute_batch("BEGIN IMMEDIATE; INSERT INTO daemon_meta(key, value) VALUES('another_program', 'wrote')").unwrap();
+        other.execute_batch("PRAGMA synchronous = OFF; BEGIN IMMEDIATE; INSERT INTO daemon_meta(key, value) VALUES('another_program', 'wrote')").unwrap();
         let commit = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(300));
             other.execute_batch("COMMIT").unwrap();

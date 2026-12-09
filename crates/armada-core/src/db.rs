@@ -2918,10 +2918,12 @@ mod tests {
 
     /// Another connection's write, begun now and holding the write lock, `sql` done in it
     /// and committed after 300 ms: what it changed is seen only then. (The connection is the
-    /// thread's: closed as it ends, however the test does.)
+    /// thread's: closed as it ends, however the test does. Its commit waits on no disk,
+    /// `synchronous = OFF`: at SQLite's own `FULL` it waited on one, and on a computer
+    /// writing hard it held the lock past the writer's 5 s, which said `Busy`, as it should.)
     fn written_meanwhile(path: &Path, sql: &str) -> std::thread::JoinHandle<()> {
         let other = Connection::open(path).unwrap();
-        other.execute_batch(&format!("BEGIN IMMEDIATE; {sql}")).unwrap();
+        other.execute_batch(&format!("PRAGMA synchronous = OFF; BEGIN IMMEDIATE; {sql}")).unwrap();
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(300));
             other.execute_batch("COMMIT").unwrap();
