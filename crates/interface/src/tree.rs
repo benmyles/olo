@@ -11,7 +11,7 @@
 use std::{any::Any, sync::Arc};
 
 use crate::refineable::Refineable as _;
-use slotmap::new_key_type;
+use slotmap::{Key as _, new_key_type};
 use smallvec::SmallVec;
 
 use crate::{
@@ -756,6 +756,13 @@ impl WindowCore {
         }
     }
 
+    /// `id` and each node holding it, innermost first, as numbers that
+    /// name them while the window lasts (`Painter::lineage`,
+    /// `WindowCx::agent_lineages`).
+    pub(crate) fn lineage(&self, id: NodeId) -> Vec<u64> {
+        std::iter::successors(Some(id), |n| self.nodes.get(*n).and_then(|node| node.parent)).map(|n| n.data().as_ffi()).collect()
+    }
+
     /// Draws a node again: what it draws is kept in place of what it
     /// last drew.
     pub(crate) fn record(&mut self, id: NodeId) {
@@ -773,6 +780,8 @@ impl WindowCore {
         let reviewed = self.gfx.ext.is_some();
         let visible = self.seen_at(id, !reviewed);
         let shift = if reviewed { self.shift_at(id) } else { Point::default() };
+        // (For a review alone: what holds what, `Painter::lineage`.)
+        let lineage = if reviewed { self.lineage(id) } else { Vec::new() };
         let moment = self.clock.moment;
         let WindowCore { nodes, views, gfx, recycled, .. } = self;
         let node = &mut nodes[id];
@@ -788,6 +797,7 @@ impl WindowCore {
             let mut p = Painter::new(gfx, &mut scene, &mut notes, &mut kept, visible, opacity, text_styles.clone());
             p.shift = shift;
             p.moment = moment;
+            p.lineage.clone_from(&lineage);
             p.with_element_opacity(own_opacity, |p| {
                 node.style.paint_behind(bounds, p);
                 match &node.kind {
@@ -815,6 +825,7 @@ impl WindowCore {
                 let mut p = Painter::new(gfx, &mut scene, &mut notes, &mut kept, visible, opacity, text_styles);
                 p.shift = shift;
                 p.moment = moment;
+                p.lineage = lineage;
                 p.with_element_opacity(own_opacity, |p| node.style.paint_over(bounds, p));
             }
             node.over = keep(scene, recycled);

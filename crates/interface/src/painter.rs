@@ -151,6 +151,9 @@ pub struct Painter<'a> {
     pub(crate) shift: Point<Pixels>,
     /// The moment what moves with time is drawn at ([`Painter::moment`]).
     pub(crate) moment: std::time::Duration,
+    /// While a review draws ([`Painter::lineage`]): the element being
+    /// painted and each holding it, innermost first. Empty otherwise.
+    pub(crate) lineage: Vec<u64>,
 }
 
 /// Which of a glyph's sub-pixel drawings goes at `origin` (device
@@ -196,7 +199,7 @@ impl<'a> Painter<'a> {
         opacity: f32,
         text_style: Vec<TextStyleRefinement>,
     ) -> Self {
-        Painter { gfx, scene, notes, content_mask_stack: Vec::new(), text_style_stack: text_style, element_opacity: opacity, visible, state, shift: Point::default(), moment: std::time::Duration::ZERO }
+        Painter { gfx, scene, notes, content_mask_stack: Vec::new(), text_style_stack: text_style, element_opacity: opacity, visible, state, shift: Point::default(), moment: std::time::Duration::ZERO, lineage: Vec::new() }
     }
 
     /// What the element being painted keeps from one drawing to the
@@ -359,6 +362,17 @@ impl<'a> Painter<'a> {
     /// was drawn where it shows.)
     pub fn scrolled_by(&self) -> Point<Pixels> {
         self.shift
+    }
+
+    /// While a review draws ([`Self::ext`]): the element being painted
+    /// and each holding it in the window's tree, innermost first, each as
+    /// a number that names it for the drawing. What a review knows of
+    /// what holds what, as each element is painted on its own: a box drawn
+    /// beside what it holds (a tab view's pane, a BBox's frame) holds
+    /// whatever its holder does, wherever that is laid out. Empty when no
+    /// review draws.
+    pub fn lineage(&self) -> &[u64] {
+        &self.lineage
     }
 
     /// What the kit put with the window for drawings to fill in

@@ -713,7 +713,7 @@ impl IntoElement for BBox {
             // DiskBackup's Key button read as 1.6 points out.)
             let s = g.scale_factor();
             let out = |v: Pixels, outward: f32| px((f32::from(v) * s + outward * 0.01).round() / s);
-            crate::review::container(g, Bounds::from_corners(point(out(frame.left() + px(pad), -1.0), frame.top()), point(out(frame.right() - px(pad), 1.0), out(frame.bottom() - px(pad), 1.0))));
+            crate::review::holding_box(g, Bounds::from_corners(point(out(frame.left() + px(pad), -1.0), frame.top()), point(out(frame.right() - px(pad), 1.0), out(frame.bottom() - px(pad), 1.0))));
             // (Gaps in the top line for the label and the action, as
             // far from them as from the frame's inset.)
             let gaps = [label_w.map(|w| (frame.left() + px(pad - 4.0), frame.left() + px(pad + w + 4.0))), action_w.map(|w| (frame.right() - px(pad + w + 4.0), frame.right() - px(pad - 4.0)))];

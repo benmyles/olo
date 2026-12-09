@@ -244,6 +244,18 @@ pub struct Parts {
     pub containers: Vec<Rect>,
     /// Tab views' panes: a window's pages are in them.
     pub panes: Vec<Rect>,
+    /// Which of `containers` are drawn by a frame laid over what they
+    /// hold: (its index, the element holding the frame and what's in the
+    /// box, the frame's own element). What the holder holds is in the box,
+    /// wherever it is laid out; what the frame says itself (a BBox's label
+    /// and its group, a tab view's names) is not.
+    pub holders: Vec<(usize, u64, u64)>,
+    /// Where `texts` are in the window's tree, where it is known: (its
+    /// index, the element it comes from and each holding it, innermost
+    /// first).
+    pub text_lineages: Vec<(usize, Vec<u64>)>,
+    /// The same of `controls`.
+    pub control_lineages: Vec<(usize, Vec<u64>)>,
     /// What a control is seen by where its agent rect is only part of it:
     /// a text field's frame (its well), round the text area its rect is.
     pub frames: Vec<Rect>,
@@ -484,22 +496,51 @@ pub fn bottom_slack(p: &Parts, width: f32, height: f32) -> f32 {
     bottom - inside.iter().map(|r| r.max.y).fold(0.0, f32::max)
 }
 
-/// Each thing that runs out of the bottom of the box or pane it starts
-/// in: what, the box, and by how much.
+/// Each thing that runs out of the bottom of the box or pane it is in:
+/// what, the box, and by how much. It is in the innermost box it starts
+/// in, of those inside the box its place in the window's tree puts it in
+/// ([`held_in`]: a well in a tab's page, else the page's pane); or in that
+/// box where it starts in none of them, laid out under it.
 fn overflows(p: &Parts, ppp: f32) -> Vec<(String, Rect, f32)> {
-    let mut items: Vec<(Rect, String)> = p.texts.iter().map(|t| (caps(t), quote(t))).collect();
-    items.extend(p.controls.iter().filter(|c| c.role != "Window" && c.rect.width() >= 1.0 && !scrolled(p, c.clip)).map(|c| (c.rect, c.said())));
+    let mut items: Vec<(Rect, String, Option<Rect>)> = p.texts.iter().enumerate().map(|(i, t)| (caps(t), quote(t), held_in(p, &p.text_lineages, i))).collect();
+    items.extend(
+        p.controls
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.role != "Window" && c.rect.width() >= 1.0 && !scrolled(p, c.clip))
+            .map(|(i, c)| (c.rect, c.said(), held_in(p, &p.control_lineages, i))),
+    );
     let mut out = Vec::new();
-    for (r, name) in items {
-        // The innermost box it starts in.
-        let Some(b) = p.containers.iter().filter(|b| b.contains(r.min)).min_by(|a, b| a.area().total_cmp(&b.area())) else { continue };
+    for (r, name, held) in items {
+        // (By where it starts alone, a line laid out under its page, across
+        // the panel's foot, was in no box and was never found: Armada's
+        // Providers in the smallest tile, a sentence at y 210 to 225 where
+        // the page ends at 206, 2026-12-09.)
+        let inside = |b: &Rect| {
+            held.is_none_or(|h| b.min.x >= h.min.x - SAME && b.min.y >= h.min.y - SAME && b.max.x <= h.max.x + SAME && b.max.y <= h.max.y + SAME)
+        };
+        let starts_in = p.containers.iter().filter(|b| b.contains(r.min) && inside(b)).min_by(|a, b| a.area().total_cmp(&b.area())).copied();
+        let Some(b) = starts_in.or(held) else { continue };
         let d = r.max.y - b.max.y;
         // (A device pixel is layout's rounding at 1×.)
         if d > SAME.max(1.0 / ppp + 0.01) {
-            out.push((name, *b, d));
+            out.push((name, b, d));
         }
     }
     out
+}
+
+/// The box item `i` (of `lineages`) is in by the window's tree: of the
+/// boxes a frame draws over what it holds (`holders`), the one whose
+/// holder holds the item most nearly, its own frame's left out (the box's
+/// label and group are the frame's, not in the box); none where its place
+/// isn't known or no such box holds it.
+fn held_in(p: &Parts, lineages: &[(usize, Vec<u64>)], i: usize) -> Option<Rect> {
+    let (_, lineage) = lineages.iter().find(|(at, _)| *at == i)?;
+    let (from, holding) = lineage.split_first()?;
+    holding.iter().find_map(|e| {
+        p.holders.iter().filter(|(_, holder, frame)| holder == e && frame != from).filter_map(|(b, _, _)| p.containers.get(*b)).min_by(|a, b| a.area().total_cmp(&b.area())).copied()
+    })
 }
 
 /// What runs past the right edge of the box or pane it starts in (a

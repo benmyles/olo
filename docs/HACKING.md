@@ -7936,8 +7936,10 @@ Preferences ▸ Rex's caution, isn't empty space at the foot).
     view's pane and runs past its inset, bottom or right: a tab's
     content under the panel's Defaults, a long check box into its box's
     frame; boxes and panes mark themselves, `review::container`,
-    `review::pane`), `crowded` (two things, side by side or one over the
-    other, closer than `metrics::TIGHT`; a list's rows and header, tabs,
+    `review::pane`; a line of text a BBox or a tab view holds is in its
+    box wherever it starts, `review::holding_box`), `crowded` (two
+    things, side by side or one over the other, closer than
+    `metrics::TIGHT`; a list's rows and header, tabs,
     and what's on a grid of its own are spaced by the kit, and a rule
     drawn across the gap between two sets them apart: a status bar's
     etched edge under a scroll bar's arrow; a control's own edge, inside
@@ -8030,8 +8032,15 @@ Preferences ▸ Rex's caution, isn't empty space at the foot).
 A view tells it what it can't see: `review::frame(g, bounds)`, a
 control's frame (a field's well, a segmented control's plate);
 `review::container(g, bounds)`, a box what's in it is judged in and
-not against what is beside it (a BBox; a count's disc, whose numerals
-are centred in it and not held to the line of the name beside them);
+not against what is beside it (a count's disc, whose numerals are
+centred in it and not held to the line of the name beside them);
+`review::holding_box(g, bounds)`, the same for a box drawn by a frame
+laid over what it holds, the two side by side in one element (a BBox's
+frame and its rows; a tab view's face and its page, which
+`review::pane` records so): each line of text that element holds is in
+the box, wherever it is laid out, as the window's tree says what holds
+what while a review draws (`Painter::lineage`, each element painted on
+its own);
 and `review::own_grid(window,
 bounds)`: text laid out on a grid of its own (Terminal's screen, a cell
 apart; a card in Notifications' history masonry, staggered in its
@@ -8308,9 +8317,16 @@ own scale: `--screens 2560x1600@2,$(tools/dev/ui-lint
 --person-screens)` (`--person-screens` reads their screens' sizes and
 scales from their session's app_server, `outputs`, and asks it nothing
 else). The pre-push hook runs it so, after the ordinary lint, on the
-apps the push changed. `--shots DIR` keeps a picture of each window in
-each layout and tab (DIR/APP-LAYOUT[-TAB].png, in a folder for each
-screen with `--screens`): look at them, as a designer would, since the
+apps the push changed. `--layouts L,…` runs those layouts alone (the
+hook's narrow ones at 1.5×, below). `--shots DIR` keeps a picture of
+each window in each layout and tab (DIR/APP-LAYOUT[-TAB].png, in a
+folder for each screen with `--screens`), each taken once the window
+has drawn that tab: a frame it began after the tab was chosen, handed
+on, by the app's own marks (`{"frames":true}`, on the clock the lint
+reads), or a third of a second of its own time with none begun. (It was
+the first picture that differed from the last tab's: a window with an
+agent at work differs every frame, its mark turning, and the picture
+could be the tab before.) Look at them, as a designer would, since the
 review finds what overlaps or is cut, not what's crowded or gone (Disk
 Usage's rings were a dot in a third, and nothing said so). A tab whose
 click opens a menu and no page (Telegram's More: a window of the app's
@@ -8319,6 +8335,21 @@ own whose items are "MenuItem"s comes) is clicked once and has it closed
 window's keyboard is in a terminal (a focused "Terminal" node), where a
 key is the program's: Olo Agent Armada's Agent tab gave an agent's
 harness ^[^[^[.
+
+Which screens find what (2026-12-09, every entry tiled in every layout
+on 737131e03, again on 60a33c40b and 0fb62a2cd): 1280x800@1, 2880x1800@2
+and 3840x2160@2 found nothing that 2560x1600@2 didn't. Two screens did:
+- 1920x1200@1.5: Armada's Fleet in a vertical third, “· 1 blocked”
+  11.8 pt from the window's right edge, where a width rounds otherwise
+  at 1.5×. The hook runs that screen in its three narrow layouts (a
+  vertical half, a quarter, a vertical third), which keep it in 136 s
+  for every entry, where all six take 302 s.
+- 3024x1964@2, the lint's default screen: its horizontal third is a
+  tile 327 pt tall, and there Providers' label ran 10 pt past its box
+  and Activity's Save 1 pt under it (46 findings, mended in f42d8e364
+  and de7b4a9b5). The hook's first run, plain on that screen, doesn't
+  tile; `--tiles --layouts "a horizontal third"` on it would keep that
+  kind of fault.
 
 ### The layout lint (`olo_kit::lint`, `tools/hooks/ui-lint`)
 
@@ -8528,7 +8559,14 @@ past its bottom and right (by where the thing starts) and, since
 2026-11-18, past its left (by where it ends: a row laid out from the
 right with more in it than the box is wide starts outside the box, and
 went unseen: Preferences ▸ Integrations ▸ Calendars' four buttons, the
-first across the box's frame, which only a picture showed).
+first across the box's frame, which only a picture showed). A line of
+text a BBox or a tab view holds is in that box by the window's tree,
+wherever it starts, and runs out of its bottom where it ends below it
+(`review::holding_box`): a line laid out under its page, across the
+panel's foot, started in no box and went unseen (Armada's Providers in
+the smallest tile, a sentence at y 210 to 225 where the page ends at
+206, 2026-12-09). Inside that box, it is in the innermost box it starts
+in, as before (a segmented control's slot, a well in the page).
 
 ## Screenshot journal
 
@@ -44105,7 +44143,34 @@ wasn't there in 12.1 s: 0.0 s its threads waited for a processor,
 11.9 s held in the kernel (…; 0 pages read in from the disk
 meanwhile), 0.2 s neither (…); its state folder then: armada.db 4096 B,
 …"), and the lint's entry is "not linted" with that line, never the
-page that can't reach a daemon under its name. Where a thread sat is
+page that can't reach a daemon under its name. Each of the seed's `oa`
+calls that fails says oa's own words (`armada-lint: failed: oa board
+add …: WORDS`, the call cut at its last whole word in 120 bytes and
+the words whole: a pin's view is a long JSON, and the lint's line, cut at
+300, ended before them; ui-lint reads them as UTF-8, a byte that isn't
+replaced), and a seed with any failed ends its daemon and fails ("7 of the
+seed's oa calls failed (above): not seeded", ui-lint naming each failed
+call under the entry): one whose agents' sockets' paths were too long
+went on with none of them started, each failure a line nobody read. And at each look, every scale and
+theme and every tiled layout, the lint finds Armada on its host: not on
+its "Can't Reach" page (Try Again, Set Up Host… and Manage Hosts…
+together), and, while its status line says "Connecting…", waited for,
+40 s at most besides what the app and its daemon waited for a
+processor. The app gives up on a call after 30 s of the clock (its local
+transport's read timeout), and a daemon that answers nothing for that
+long (stopped, in the self-test; at the lint's idle priority on a host
+whose processors are all taken, it may) sends it to that page for good:
+before the first look, where what the entry opens is still to come (a
+dialog opens on the host's first snapshot), the page is not taken for an
+answer while the seed's daemon lives, and Try Again is pressed, twice at
+most, as a person would (the entry says so, under its line); after any
+wait for a connection there, what the entry opens is stood for again
+before the first look. Anywhere
+else the entry is "not linted: Olo Agent Armada can't reach its daemon:
+" with the page's own line (the connection's error), never that page
+under the entry's name: builder-10's tiled "Armada's Rename Project"
+failed so, 21 errors on that page's three buttons where it runs out of a
+horizontal third. Where a thread sat is
 named where the kernel shows it (a stand-in's vfork: "most in
 kernel_clone"); the daemon makes itself undumpable at its start (the
 vault's secrets are in its memory), and from then the kernel shows no
@@ -44144,13 +44209,24 @@ it started before it goes (each seed by `armada-lint end`, a seed
 still seeding by its own stop, the fake sound and update servers),
 each process signalled through a pidfd once it is seen to be the one
 started (its pid and the time it started), never by name; its
-sessions end with it (`tsession --owner`). Killed outright, a watcher
+sessions end with it (`tsession --owner`). From the signal it starts
+nothing: no home, session, seed or app that hadn't begun (each worker
+stops where it would start one, and what started as it came is ended
+there; before, each went on to its next app while the run ended what it
+had started, and a SIGINT kept starting sessions). Killed outright, a watcher
 it started blocked on its pidfd does the same once it has gone (the
 seeds' daemons by the pids they wrote; the fake servers, and a seed
 still seeding, by their files in the folder, each checked to be the one
 started; the seed waited for, as orphaned it would run on and could
-write into the folder after it was removed) and removes the folder
-(kept with `--keep`). A seed's jobs are cancelled with its daemon
+write into the folder after it was removed). The watcher alone
+removes the folder, however the run ended (kept with `--keep`), once
+nothing that names it in its arguments or its environment runs: its
+sessions, which end by their owner in their own time, ran on after it
+in seven stops of twelve, a folder was found left with nothing
+running, and a run that removed its own folder as it ended took the
+home from under its seeds' follows, which act once the lint has gone.
+The self-test's lints fail where anything of a run but its watcher is
+seen after its folder went, and say what a folder left holds. A seed's jobs are cancelled with its daemon
 (`oa job list --running`: read by the list's words, none was once they
 changed, and every lint left its seed's `sleep 600` for ten minutes).
 With `ARMADA_LINT_CUT_OFF` set the seed cuts
@@ -44241,16 +44317,29 @@ app (a `prefs:` family whole and in part, one program's names with and
 without "'s "), each of two windows of one title
 taking its own tabs (an alert's tree first in the app's answer; of one
 size too, said and not guessed), the stand before the first look
-(windows settling and windows moving, given up on and said), the run's
+(windows settling and windows moving, given up on and said), a
+picture's wait for its tab drawn (a window drawing all the while,
+pictured once its first frame begun after the tab was chosen is done; a
+window drawing nothing, after a third of a second), `--layouts` refused
+without `--tiles` and for a layout it hasn't, the run's
 rule through the cache (a whole Armada with a tab nobody looked at: an
 error in the exit, and its dialog's by design naming Armada; a part of
 it: said, no error; the whole beside an entry not built: judged the
 same), and on Armada as built: a dialog over its window's
-tabs with its entry alone, a seed whose daemon is held in the kernel at
-its start (a stand-in whose vfork waits on a pipe nobody writes: the
-entry not linted, its line saying where), and a lint stopped by SIGTERM
-while it seeds and killed once its people and its agents' runs are up,
-with nothing it started running and its folder gone 90 s after.
+tabs with its entry alone (tiled in a quarter alone), a seed whose
+daemon is held in the kernel at its start (a stand-in whose vfork waits
+on a pipe nobody writes: the entry not linted, its line saying where),
+a seed whose `oa` fails (a stand-in's that refuses the board: not
+seeded, in oa's words), an app that can't reach its seeded daemon (a
+stand-in's ended with its seed: not linted, in the app's words), one
+whose daemon answers nothing for 45 s (a stand-in's stopped: Try Again
+pressed once, linted, said), a lint stopped by SIGTERM while it seeds
+and killed once its people and its agents' runs are up, and one stopped
+by SIGINT with apps still to start (no daemon started after the stop,
+its end held 20 s), with nothing it started running and its folder gone
+90 s after. (A stand-in daemon ends on SIGTERM through a pidfd, never
+Popen's wait: called from its handler while its own main wait held
+Popen's lock, it waited for good, 2026-12-09.)
 
 The macOS client (`.github/workflows/agent-armada-release.yml`) has not
 been built since the app took on the shared screen pane, which is

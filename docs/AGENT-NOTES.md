@@ -1034,6 +1034,12 @@ cache under that folder, 94 GiB in a day beside the shared one, and
 shared none of its builds. Give a test its HOME, and Jato the cache it
 has (`JATO_CACHE_DIR=$HOME/.cache/jato` taken before HOME is changed);
 `/var/tmp` filled to 307 GiB across this host's builders that day.
+Cargo and rustup are the same: `CARGO_HOME` and `RUSTUP_HOME` are taken
+from HOME where unset, so a `jato test` under a scratch HOME fetched the
+registry (1.7 GiB) and the pinned nightly (1.1 GiB) into it and built
+every dependency again from those paths (2026-12-09). Take all three
+before HOME changes:
+`export JATO_CACHE_DIR=${JATO_CACHE_DIR:-$HOME/.cache/jato} CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}`.
 
 ### Where scratch goes, and when it goes (2026-12-08)
 

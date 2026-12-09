@@ -285,9 +285,24 @@ if [ "${waited%% *}" != up ]; then
   fi
   exit 1
 fi
-# (Asked from the made-up project's folder: a job keeps where it was asked as its Folder,
-# which Status ▸ Jobs shows, and this tree's path names the account.)
-oa() { (cd "$cwd" && "$host/oa" "$@") >/dev/null 2>&1 || echo "armada-lint: failed: oa $*" >&2; }
+# (Each `oa` of the seed's, asked from the made-up project's folder: a job keeps where it
+# was asked as its Folder, which Status ▸ Jobs shows, and this tree's path names the account.
+# Where one fails, its own words, counted; a seed with any failed is no seed, and says so at
+# its end, its daemon ended, never goes on as if it were one: its daemon started no agent
+# once (their sockets' paths too long) and each failure was a line nobody read, while the
+# lint looked at hosts with none of their agents, 2026-12-09.)
+failed=0
+oa() {
+  words=$(cd "$cwd" 2>&1 && "$host/oa" "$@" 2>&1 >/dev/null) && return 0
+  failed=$((failed + 1))
+  # (The call cut short, at its last whole word in its first 120 bytes, and oa's words
+  # whole: a pin's view is a long JSON, and the words after it were cut off where the lint
+  # said the line, 2026-12-09.)
+  call="$*"
+  [ ${#call} -gt 120 ] && call="$(printf '%s' "$call" | cut -c1-120 | sed 's/ [^ ]*$//')…"
+  echo "armada-lint: failed: oa $call: $(printf '%s' "$words" | tr '\n' ' ')" >&2
+}
+
 cwd="$HOME/src/website"
 holds=${ARMADA_LINT_SEED:-full}
 if [ "$holds" = empty ]; then
@@ -443,7 +458,11 @@ oa agent add website b-research --cli agy --cwd "$cwd" --parent lead --tag resea
 skills_as() { # HARNESS FOLDER STATE
   rm -rf "$2/olo-agent-armada" "$2/olo-screens"
   [ "$3" = none ] && return
-  env -u CLAUDE_CONFIG_DIR -u CODEX_HOME "$host/oa" skill install "$1" >/dev/null 2>&1 || { echo "armada-lint: failed: oa skill install $1" >&2; return; }
+  words=$(env -u CLAUDE_CONFIG_DIR -u CODEX_HOME "$host/oa" skill install "$1" 2>&1 >/dev/null) || {
+    failed=$((failed + 1))
+    echo "armada-lint: failed: oa skill install $1: $(printf '%s' "$words" | tr '\n' ' ')" >&2
+    return
+  }
   case "$3" in
     older) sed -i 's/^# Olo Agent Armada/# Olo Agent Armada, as an older Olo wrote it/' "$2/olo-agent-armada/SKILL.md" ;;
     own) sed -i '/Kept up to date by Olo/d' "$2/olo-agent-armada/SKILL.md" ;;
@@ -532,6 +551,12 @@ if [ -n "${ARMADA_LINT_CUT_OFF:-}" ]; then
       sleep 0.5
     done
   fi
+fi
+if [ "$failed" -gt 0 ]; then
+  echo "armada-lint: $failed of the seed's oa calls failed (above): not seeded" >&2
+  trap - EXIT
+  ended "$daemon"
+  exit 1
 fi
 if [ "${1:-}" = seed ]; then
   trap - INT TERM HUP

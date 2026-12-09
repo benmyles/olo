@@ -17,8 +17,10 @@
 //! `sidebar::width` shows each name whole, and one narrower is found cut;
 //! a paragraph of at most three lines (`StringView::lines`) is three lines
 //! tall at every scale, its last ending at a word with "…", read whole; a
-//! line as wide as its words, hung off its row's right edge, ends inside
-//! it at every scale, the in-between ones too.
+//! line a tab view's page lays out under its pane, across the window's
+//! foot, is found out of the pane, and one out of a plain box in the page
+//! out of that box; a line as wide as its words, hung off its row's right
+//! edge, ends inside it at every scale, the in-between ones too.
 
 use olo_kit::{
     Child, Cx, Element, ParentElement as _, Styled as _, View, WindowOptions, div,
@@ -1939,6 +1941,70 @@ fn ui_lint_a_paragraph_of_at_most_three_lines_ends_at_a_word() {
         assert!(read.iter().any(|r| r == TWO_LINES), "{scale}×: {read:?}");
         assert!(cut.is_empty(), "{scale}×: noted as cut: {cut:?}");
     }
+}
+
+/// A page taller than its tab view's pane, the window's foot under the
+/// tab view (Armada's Providers in the smallest tile, 2026-12-09): under
+/// a box, a line the kit draws and a paragraph the interface lays out,
+/// each laid out under the pane and across the foot. Each starts in no
+/// box, and nothing found either. Beside the box, a plain box (a
+/// segmented control's slot, a well) with a line run out of its bottom,
+/// in the pane.
+struct Overfull;
+
+/// The line the kit draws (a text), and the paragraph (a label alone).
+const UNDER_THE_PAGE: &str = "Under the page";
+const WRAPPED_UNDER_IT: &str = "Wrapped under it";
+/// The line out of the plain box.
+const OUT_OF_ITS_BOX: &str = "Out of its box";
+
+impl View for Overfull {
+    type Message = ();
+
+    fn body(&mut self, _: &mut Cx<Self>) -> Element {
+        use olo_kit::IntoElement as _;
+        use olo_kit::widgets::{StringView, TabView};
+        // (One tab: the lint clicks each.)
+        let names: Vec<olo_kit::SharedString> = vec!["Providers".into()];
+        // (The tab view 140 points tall, its page 140 − 22 − 2 × 16 = 86
+        // from y 38: the box, about 56, and a block of 44 put the lines at
+        // 138 on, under the page's 124, above the foot's own words.)
+        // (The plain box 24 tall, its line 18 down: out of it by about 6,
+        // at y 56 to 73, in the pane.)
+        let plain = div()
+            .relative()
+            .flex_none()
+            .w(px(100.0))
+            .h(px(24.0))
+            .child(olo_kit::canvas(olo_kit::review::container).absolute().inset_0())
+            .child(div().absolute().left(px(0.0)).top(px(18.0)).child(StringView::new(OUT_OF_ITS_BOX)));
+        let page = div()
+            .flex()
+            .flex_col()
+            .child(div().flex().flex_row().gap(px(m::SPACING)).child(div().flex_1().min_w_0().child(BBox::new("Accounts").child(StringView::new("One account")))).child(plain))
+            .child(div().flex_none().h(px(44.0)))
+            .child(StringView::new(UNDER_THE_PAGE))
+            .child(StringView::new(WRAPPED_UNDER_IT).wrap(true));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().relative().flex_1().min_h_0().child(TabView::new("pages", names, 0).child(page)))
+            .child(div().flex_none().h(px(80.0)).px(px(m::WINDOW_INSET)).pb(px(m::WINDOW_INSET)).flex().flex_col().justify_end().child(StringView::new("Updated 09:41")))
+            .into_element()
+    }
+}
+
+#[test]
+fn ui_lint_a_line_under_its_page_is_found() {
+    let found = Lint::new().window(&WindowOptions::new("Overfull", 360.0, 220.0), |_| Overfull);
+    let over = |words: &str| found.iter().any(|f| f.kind == "overflow" && f.text.contains(words));
+    assert!(over(UNDER_THE_PAGE) && over(WRAPPED_UNDER_IT), "{found:#?}");
+    // (The box in the page, and its label and group, which its frame says:
+    // in the page, not out of the box.)
+    assert!(!over("Accounts") && !over("One account"), "{found:#?}");
+    // (A line in the pane is still in the plain box it starts in.)
+    assert!(over(OUT_OF_ITS_BOX), "{found:#?}");
 }
 
 /// A row as wide as `width`, a line as wide as its words at its end.

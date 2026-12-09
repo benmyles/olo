@@ -2781,6 +2781,18 @@ impl<'a> WindowCx<'a> {
         out
     }
 
+    /// For each of [`Self::agent_nodes`]' nodes, in the same order, the
+    /// element it comes from and each holding it, innermost first, named
+    /// as [`crate::Painter::lineage`] names them: what holds what, for a
+    /// layout review (a line a tab view holds is in its pane, wherever it
+    /// is laid out).
+    pub fn agent_lineages(&self) -> Vec<Vec<u64>> {
+        let Some(root) = self.core.root else { return Vec::new() };
+        let mut sources = Vec::new();
+        self.core.agent_sources(root, &mut sources);
+        sources.into_iter().map(|id| self.core.lineage(id)).collect()
+    }
+
     /// Where what is hidden keeps its room (`invisible`: laid out, never
     /// shown or drawn), each outermost hidden node's bounds as it would
     /// show: room kept for another state (Preferences ▸ Rex's caution, a

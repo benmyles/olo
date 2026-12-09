@@ -108,6 +108,13 @@ if ! env -u WAYLAND_DISPLAY -u OLO_SOCKET /usr/bin/python3 tools/dev/ui-lint --t
     echo "pre-push: the live layout lint, tiled, found the above; fix it (or OLO_SKIP_UI_LINT=1, saying why)." >&2
     exit 1
 fi
+# And the narrow layouts on that smallest screen at 1.5× (1920 × 1200 pixels): where a
+# width or a cached size rounds otherwise than at 2×, and a tile is tightest. (Why
+# those three, and what each screen's run finds: docs/HACKING.md, "Tiling layouts".)
+if ! env -u WAYLAND_DISPLAY -u OLO_SOCKET /usr/bin/python3 tools/dev/ui-lint --tiles --layouts "a vertical half,a quarter,a vertical third" --screens 1920x1200@1.5 "${picked[@]}" >&2; then
+    echo "pre-push: the live layout lint, tiled at 1.5×, found the above; fix it (or OLO_SKIP_UI_LINT=1, saying why)." >&2
+    exit 1
+fi
 echo "pre-push: the live layout lint took $((SECONDS - began)) s" >&2
 # At rest: a spinner in a tab's title, and what waits in an app changing,
 # on the release builds just made (2026-11-21: each had kept three

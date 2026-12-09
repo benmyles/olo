@@ -116,6 +116,7 @@ pub(crate) fn text(g: &mut Painter, rect: Bounds<Pixels>, baseline: Pixels, text
     // (Words an app paints itself, made at run time and never asked for,
     // written down if they're being found: `words::finding_unasked`.)
     crate::words::unasked(text);
+    let lineage = g.lineage().to_vec();
     with_parts(g, |parts, clip| {
         let label: String = text.split('\n').next().unwrap_or("").trim().chars().take(28).collect();
         let r = kb(rect);
@@ -131,6 +132,9 @@ pub(crate) fn text(g: &mut Painter, rect: Bounds<Pixels>, baseline: Pixels, text
             return;
         }
         let baseline = f32::from(baseline) + SHIFT.get().1;
+        if !lineage.is_empty() {
+            parts.text_lineages.push((parts.texts.len(), lineage));
+        }
         parts.texts.push(Text { rect: r, baseline, middle: baseline - size * checks::CAP_HEIGHT / 2.0, left: r.min.x, label, size });
     });
 }
@@ -184,6 +188,25 @@ pub fn container(g: &mut Painter, b: Bounds<Pixels>) {
     });
 }
 
+/// `b` is a box drawn by a frame laid over what it holds, the frame and
+/// what it holds side by side in one element (a BBox's frame and its
+/// rows, a tab view's face and its page): the review finds what runs out
+/// of it, and each line of text that element holds is in it, wherever it
+/// is laid out (a line under its page, across the panel's foot, starts in
+/// no box). Not for a box an element draws round what it paints itself:
+/// that is `container`.
+pub fn holding_box(g: &mut Painter, b: Bounds<Pixels>) {
+    let (frame, holder) = (g.lineage().first().copied(), g.lineage().get(1).copied());
+    with_parts(g, |parts, clip| {
+        if let Some(r) = shown(b, clip) {
+            if let (Some(frame), Some(holder)) = (frame, holder) {
+                parts.holders.push((parts.containers.len(), holder, frame));
+            }
+            parts.containers.push(r);
+        }
+    });
+}
+
 /// What shows of `b` in `clip` (a box half scrolled out of sight is, to
 /// the review, the half that shows: what's below isn't in it), if any
 /// does.
@@ -195,9 +218,9 @@ fn shown(b: Bounds<Pixels>, clip: checks::Rect) -> Option<checks::Rect> {
 /// `b` is a tab view's pane: what's in it must fit, and a window's pages
 /// are measured in it (the lint's fit check).
 pub fn pane(g: &mut Painter, b: Bounds<Pixels>) {
+    holding_box(g, b);
     with_parts(g, |parts, clip| {
         if let Some(r) = shown(b, clip) {
-            parts.containers.push(r);
             parts.panes.push(r);
         }
     });
@@ -262,6 +285,9 @@ pub(crate) fn review_window(cx: &mut WindowCx, dark: bool) -> (WindowReview, (f3
             element: None,
         })
         .collect();
+    // (Where each is in the window's tree: what a tab view or a box holds
+    // is in its pane or box, wherever it is laid out.)
+    parts.control_lineages = cx.agent_lineages().into_iter().enumerate().filter(|(_, l)| !l.is_empty()).collect();
     // (Room what is hidden keeps, for the empty space at the foot.)
     parts.kept = cx.kept_room().into_iter().map(kb).collect();
     let (w, h) = (f32::from(size.width), f32::from(size.height));
