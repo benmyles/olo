@@ -13,6 +13,205 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 05:34 to 06:28 UTC, 2026-12-09: **four more landed 06:07:23 as `0fb62a2cd`** (pins fed by a script, the app's part: request 46 done; Codex hooks from the first start, HOST-21's first handover); **`666fa7319` (the 05:32 landing) pushed to GitHub 06:26:36** after its checks and machine run; the pool's quota stop of about 05:55 to 06:05 and Ben's "please continue"; files on a pin READY and read whole; Dismiss's amend read whole; a pin that asks for a file moved to builder-6 with its plan approved
+
+- **Main is `0fb62a2cd`** (landed 06:07:23 by fast-forward): four
+  commits over the TODO commit `666fa7319` (05:34:33, on `60a33c40b`),
+  each a builder's commit placed by the lead with an equal patch-id:
+  `f8e815749` = builder-6's `8c25f7307` (a fed pin's foot, its menu,
+  Stop Updating…; `held_before_answer`; the live case
+  `pin-source-across-update`), `91a94f431` = `8da507f73`, `597aa1191` =
+  `641827c28` and `0fb62a2cd` = `d6813e4a6` (the first builder,
+  ARMADA-HOST-21 handover 1: a Codex agent starts with Armada's hooks
+  where its Codex takes the flag; what an agent's folder brings is said
+  at its start and at the head of its tab in three lines at most; the
+  probe starts with none of the daemon's descriptors but its three; the
+  kit's `StringView::lines` has its test). Request 46 is done; 72 stays
+  in flight (Antigravity's hooks, G1, wait for its quota and proofs A1
+  to A5).
+- **The lead's run of exactly that tree** (`review-src4/r1`, cleared
+  since; tree-11): the whole workspace built; test-changed "6
+  package(s)' fast tests and 0 live test(s) passed" (715 passed, 0
+  failed, 32 ignored); every app's layout check "0 errors, 76 tabs not
+  looked at" plain (121 entries) and "0 errors, 81 tabs not looked at"
+  tiled at 2560x1600@2, nothing "not linted"; live on the tree's daemon
+  and on the static one a release carries: nine cases with Codex on the
+  mock (codex-trusts-own-folder, codex-folder-settings-said,
+  codex-hooked-from-its-first-start, codex-review-decides,
+  codex-box-through-its-hook, codex-subfolder-trusted-alone,
+  wait-turn-end, pin-source, pin-source-across-update) and two with the
+  real Claude Code (folder-hook-said, pin-source), each "0 could not be
+  tried, 0 could not run"; clippy exit 0, its two findings in the
+  stack's changed files both in `crates/kit/tests/lint.rs` on lines of
+  14 and 28 November (`git blame`), none on a line these commits wrote;
+  self-tests 41 of 41 and 5 of 5. Every one of builder-6's 221 pictures
+  viewed as sheets: sound.
+- **GitHub: **`666fa7319`, pushed 06:26:36** by its full hash (it was
+  `737131e03` since 04:06); four commits wait, their batch next.** The
+  batch on `666fa7319` (`push/batch.sh`): `push/check-666fa7319.log`
+  ends "checks exit 0 at 05:49:25 for" that hash; the machine run
+  (`push/vm2/run.log`, Fedora 44): 15 host tests passed, "all exit 0
+  (06:09:18)", then "update exit 0 from" v2026.12.05.5 (06:11:28),
+  v2026.12.07 (06:13:28), v2026.12.08.2 (06:16:06) and v2026.12.08
+  (06:18:18), then the two host tests that need a release which kept its
+  sockets in the login's folder, each from v2026.12.07 and v2026.12.08
+  (four runs, each "1 passed"); 23 ok in all, none failed, this host's
+  lingering as before. In the first pass three tests say "not tried" for
+  want of a named release and are then run with each release; **one is
+  not tried on this computer in any batch**:
+  `a_host_in_a_confined_container_is_set_up_and_runs_agents` (podman can
+  make no container here: `newuidmap` is refused), as in every batch
+  before. No release (Ben, 20:10 Dec 8).
+- **The pool's quota stop.** At about 05:55 to 06:05 the Token Pool
+  answered "Every Claude Code account in the pool is out of quota for
+  now" and the lead's turn ended on it. Ben, 06:05: "please continue --
+  you will need to wake up the builders that stopped due to quota too".
+  Every builder's screen was read (400 lines each, and the daemon's
+  list): none was left stopped at a quota or API error; all ten took the
+  lead's note of 06:07 and went on. A builder found stopped on one gets
+  an ordinary `oa tell` to go on; nothing is pressed or typed at any
+  limit menu.
+- **Files on a pin** (builder-8, request 39, ARMADA-HOST-3 F): READY as
+  one commit `63274e299` on `60a33c40b` (38 files, +1920 −96). Read
+  whole against the lead's conditions a to k
+  (`items/GO-b8-pin-files.md`): met as read; condition i (a stopped or
+  failed save leaves no part file) checked in
+  `apps/armada/src/saving.rs`, which the commit doesn't change:
+  `receive` writes a hidden `.NAME.olo-part-ID` made with `create_new`
+  and removes it on every error and on Stop. A pin's files are never
+  taken by `retention_days` (`sweep_tree` removes only `owner.is_sent()`
+  items). Its 20 whole-window pictures, its crops and its journal
+  picture viewed (dana; the journal picture names only b-docs): sound.
+  Told at 06:07 to rebase over `0fb62a2cd` (`pins.rs` at the pin's foot;
+  its tests' `conn_to` needs `wait`); then the lead's run: Armada's
+  lint, tests, clippy, `pin-file` with the Codex mock and the real
+  Claude Code once on each daemon.
+- **Dismiss tells the item's owner** (builder-7): its amend `9caf5fe05`
+  on `1afaab93d` read whole and sound (`told_of_dismissals`: never a
+  person's terminal, never a `CliKind::Command`; `dismissed_item_words`;
+  `project_command_lead`); all 13 sheets of its pictures viewed: sound.
+  It lands with the board commit after the Jobs view's part 1. Its
+  blocks and gallery are rebased over `0fb62a2cd` as `aa7f436c5` (three
+  places in `pins.rs`), in its gate; told to measure on the dev build
+  (no release build before the one release).
+- **A pin that asks the person for a file** (ARMADA-HOST-3 point 13,
+  request 40) moved from builder-10 to builder-6 at 05:51
+  (`items/ITEM-b6-attach.md`, nine conditions). Its PLAN approved 06:09
+  (`items/GO-b6-attach.md`) in two steps: on `0fb62a2cd` now, what
+  touches none of B1's lines (the block's reading in `pin_view.rs`, the
+  attachments component with two users, the block, its row, drop and
+  paste, held for one pin and one owner, the agent's picture); on B1
+  once READY, the wire (`PinAction.attached`, `PinPress.files`), the
+  daemon's checks, the press, `oa pin press --attach`, the live case
+  `pin-attach`. Five conditions more: the daemon's line names a block by
+  its id, never its label; a file is sent as it is at the press; a
+  pushed pin says how many files went with a press, not their names
+  (`PinPress.files: u32`); an older host is said in the words the tab
+  has; what a press that never arrived leaves is said in HACKING. A
+  named capability `pin_attach: u32`, no level number. builder-3 told
+  what changes under the bar's attachments; builder-10 told B1 adds no
+  `files` field (by builder-10's word its press arm is `pins.rs` 472 to
+  498, 531 to 553 and 1024 to 1053 as of `f71f6dccd`).
+- **In their builders' gates, as last said:** B1 (builder-10: coded, two
+  new live cases `pin-press-fate` and `pin-attention`, its pictures
+  being viewed); 4 C (builder-2, round 4 on `0fb62a2cd`; its round 2
+  pictures found a blank pane for a new agent under an alert, cut rows
+  in a pane's padding at 1.5× and 2×, the refusal card's compact line a
+  pixel off its baseline, and that `armada-term-check` had never run a
+  case since it made no project: each mended); the hand-over's door
+  (builder-9, the lead's five points coded); 9 S (builder-4, five
+  commits, its proof in Fedora 44 and Debian 13 machines); B-1
+  (builder-3, the lead's points coded); lint-rules (builder-5, round 4);
+  found-1 (a) (the first builder).
+- **Jato, by Ben's three messages of about 06:20 to 06:26** (verbatim:
+  "also there is new jato version in ~/src/jato you may want to install
+  and also install the new agent skills for it"; "what is the \"lock
+  fault\"? don't just retry, fix it"; "any jato bugs you hit, fix in
+  ~/src/jato and commit+push the fixes too"). `~/src/jato` was pulled
+  06:18:32 from `028b2e8` (installed here Dec 7 22:24 as 0.22.32) to
+  `7062d3e`, one commit, the same version string: metadata pipelining in
+  single-target tests, `split-debuginfo = "unpacked"` for `jato dev` (so
+  one rebuild of what `jato dev` built), lower budgets for incremental
+  state (12 h, 2 GiB a target), and its agent skill. `EPOCH` is
+  unchanged: the cache is kept. **The skill was installed 06:28:03** by
+  jato's own `scripts/install-skill`, read whole first:
+  `~/.claude/skills/jato/SKILL.md`, `~/.agents/skills/jato/SKILL.md` and
+  `~/.gemini/antigravity-cli/skills/jato/SKILL.md` (none was there
+  before). **The binary** is being built with the pinned nightly in the
+  build slot (`jato-install.log`) into `~/.cargo/bin/jato`, where it
+  was. **The lock fault** is the one in `docs/AGENT-NOTES.md` ("jato
+  ends with Fatal glibc error … e != ESRCH || !robust"): libmdbx's lock
+  file (`~/.cache/jato/index-v3.mdbx-lck`) holds robust
+  priority-inheriting mutexes that name their owner by thread id, and
+  each agent of this running fleet is in a PID namespace of its own (the
+  lead's PID 1 is `bwrap`, 20 processes in sight), so a waiter's kernel
+  lookup of another agent's thread id answers ESRCH and glibc's
+  assertion ends the process; its second form is `lck_rdt_unlock()
+  failed: err 1`. Its mend is jato's (libmdbx built without priority
+  inheritance, robust kept; a test of two lockers in two PID
+  namespaces), given to a builder as an item, read whole by the lead,
+  committed and pushed to jato's `main`; then installed here in a moment
+  when no jato runs (the lock file's mutexes are made anew only by a
+  process that opens the index alone). Until then the scripts' retry
+  stands.
+- **Rulings put on the pin 06:15 (the lead's, Ben's to overturn):** (24)
+  the app starts a host's bridge with nothing of the person on its
+  command line or in its environment; for an older daemon that refuses
+  that, the old way with a notice. (25) Set Up's key line: the key's
+  kind and blob with a comment of ours, never the person's own comment
+  or an option. (26) A pin's attach: files reach an agent on a pin only
+  by a person's press, by a message's files' road; nothing leaves before
+  the press; held for one pin and owner; the block named by id; a pushed
+  pin says a count, not names.
+- **Found, 05:34 to 06:20, to be placed:** (1) A correction: the two
+  faults at 3024x1964@2 tiled (a Providers line, Activity's Save) are
+  gone on main: 0 errors there by the lead's run and by builder-5's. (2)
+  **"Known by their own SSH key" (`AuthLevel::VerifiedKey`) is the app's
+  word on the bridges' road**: `apps/armadad/src/quic_server.rs:57–60`
+  and `stdio_bridge.rs:184–187` take the fingerprint from `--key-fp` or
+  `OLO_ARMADA_KEY_FP`, so any login of the account can start a bridge
+  that names any person and key; "a pin's press counts as the person's"
+  rests on that mark. Not built; on Ben's pin as his to say (closing it
+  means the host checking a signature by the key itself). (3) Set Up's
+  key line carried the person's own comment (builder-4, with 9 S). (4)
+  The keys channel's writer id is on a command line (found-1 a). (5)
+  German Status shows English: "Items", "Owner", "Updated 5:33 AM", "4
+  decisions for you", "1 blocked", the sections' names, "Board", "Jobs",
+  "This Computer" (seen again in builder-7's pictures; to place after
+  B-1, which touches the tab). (6) The layout check races Remove Agent's
+  and Deprovision's covered tabs (for builder-5's rules). (7)
+  `a_message_at_a_start_waits_for_its_prompt` is flaky (found-1 b). (8)
+  About a dozen refusals put a possessive after a code mark (found-1 c).
+  (9) No live or machine test runs a hand-over between a release and a
+  build with 4 C's `seq`, other than the batch's update tests. (10) Live
+  cases that each add a lead to the run's one project fail when run
+  together (builder-10, 06:05: `pin-look` with `pin-press-fate`;
+  `pin-file` adds one too): the tool's to mend, builder-10 is looking.
+  (11) `oa` called a daemon "older" whenever its status request was
+  refused (mended in builder-8's commit). (12) `conn_to` in
+  `apps/armada/src/pins.rs`'s tests names its person "ben" (old; people
+  in tests are made up). (13) A pin's file row cuts a long name at its
+  end, so its extension goes
+  ("the-release-notes-for-every-host-and-every-a…"); the attach row will
+  cut in the middle; the kit has no middle cut: one helper for both once
+  both land. (14) The lead's own: named a commit as another's base
+  before it was READY (it was amended; a second rebase); told builder-7
+  "its 52 pictures viewed" with five sheets still to view (viewed since,
+  sound: nothing to correct); a count pattern that matched 15 of the
+  tiled check's entries (the log's own last line is the judge). (15)
+  builder-7 planned its drawing times on a release build: dev builds
+  only until the one release.
+- **Owed with the real Antigravity (quota out till about 00:50 UTC Dec
+  15), unchanged, plus:** `pin-file` with `agy` (builder-8),
+  `pin-attach` when written (builder-6).
+- **Release notes' draft**
+  (`/var/tmp/olo-armada-lead/release/NOTES-next-draft.md`): the lines
+  for the 05:32 chain and for this landing are in (an agent sees its
+  pin; a pin folds; containers without sudo; Set Up no longer gives
+  sudo; a prompt taller than its terminal; an agent removed elsewhere; a
+  pin fed by a script; Codex hooks from the first start; what a folder
+  brings; six fixes); the Known line about Set Up's sudo option is out.
+
 ### 03:05 to 05:34 UTC, 2026-12-09: `0a0a30246` (03:33) and `737131e03` (04:06) on GitHub, each after its checks and machine run; five landed 03:29 (the Status Board's message host side, Remove Agent…, the kit's Split, must-use, the turn check's mend); pins part A held back for the tiled lint meeting a pin's offscreen drawing window; then A3 mended it and **the whole stack landed 05:32:44 as `60a33c40b`, 14 commits above GitHub's**: pins part A, A2 and A3, the Providers tab in every tiling, flaky-tests 2, the inbox of a wrong name, a pin fed by a script (host side), terminals opened close-on-exec, Notifications' flush, containers without sudo (9 R), B4, an agent pruned leaves every window
 
 - **Main is `60a33c40b`** (landed 05:32:44; not on GitHub yet: the
