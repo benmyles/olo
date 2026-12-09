@@ -1,0 +1,24 @@
+{
+  "title": "The Providers tab at its least",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "text",
+        "text": "Its last line ran under the window's foot at 614 × 230. Attach a picture of it as you see it, and I'll check my fix against it."
+      },
+      {
+        "type": "attach",
+        "id": "shot",
+        "label": "A screenshot of the Providers tab",
+        "kind": "pictures"
+      },
+      {
+        "type": "button",
+        "label": "Send",
+        "action": "send",
+        "default": true
+      }
+    ]
+  }
+}

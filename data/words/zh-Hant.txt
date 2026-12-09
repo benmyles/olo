@@ -5428,6 +5428,9 @@ Files
 Files are being uploaded: wait for them, or stop them, before pasting more.
 正在上傳檔案：請等待完成或停止上傳後再貼上更多。
 
+Files for {}: each is put in its own folder when you press one of this pin’s buttons, and it is told where.
+給 {} 的檔案：按下此固定項的某個按鈕時，每個檔案都會放進它自己的檔案夾，並告訴它位置。
+
 Files on a host aren’t changed from here yet.
 暫時還不能從這裡更改主機上的檔案。
 
@@ -5691,6 +5694,9 @@ For the mice set to follow the others, and any you connect.
 
 For {} · process {}
 已執行 {} · 行程 {}
+
+For {}, sent with this pin’s next press
+給 {}，下次按下此固定項時一併送出
 
 For {}.
 用於 {}。
@@ -6942,6 +6948,9 @@ It stopped before it was done.
 
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 只使用閒置的 CPU 時間和磁碟資源。您工作時它會慢一些，但不會妨礙其他工作。
+
+It takes {} at most: take one off to attach another.
+最多可附加 {}：先移除一個再附加其他的。
 
 It was run by {} in {}.
 由 {0} 在 {1} 中執行。
@@ -9885,6 +9894,12 @@ Nothing to undo
 
 Nothing typed in it yet
 尚未輸入任何內容
+
+Nothing was attached: “{}” is {}’s now.
+未附加任何內容：「{}」現在屬於 {}。
+
+Nothing was attached: “{}” isn’t shown now.
+未附加任何內容：「{}」目前未顯示。
 
 Nothing was changed on {}.
 {} 上未進行任何變更。
@@ -14905,6 +14920,9 @@ The bell's count in:
 The change couldn’t be made: {}.
 未能完成更改：{}。
 
+The clipboard holds no file or picture to attach.
+剪貼簿中沒有可附加的檔案或圖片。
+
 The clock service (systemd-timedated) isn't answering.
 時鐘服務（systemd-timedated）未回應。
 
@@ -16594,11 +16612,17 @@ Update Interval
 Update Now
 立即更新
 
+Update Olo on the host to attach files to a pin.
+在主機上更新 Olo 即可向固定項附加檔案。
+
 Update Olo on the host to place pins.
 在主機上更新 Olo 即可放置固定項。
 
 Update Olo on {}
 在 {} 上更新 Olo
+
+Update Olo on {} to attach files to a pin.
+在 {} 上更新 Olo 即可向固定項附加檔案。
 
 Update Olo on {} to change these here.
 在 {} 上更新 Olo 即可在此變更這些設定。
@@ -17253,6 +17277,15 @@ What was done stays done. Setting it up again carries on from there.
 
 What windows draw into stays out of swap, so the desktop never waits for it (Olo’s live patch of Intel’s driver).
 視窗繪製所用的緩衝區不會移入交換空間，讓桌面無須因此等待（Olo 對 Intel 驅動程式的即時修補）。
+
+What you attached to “{}” was taken off and sent to nobody: it is {}’s now.
+您附加到「{}」的內容已移除，未傳送給任何人：它現在屬於 {}。
+
+What you attached to “{}” was taken off and sent to nobody: it no longer asks for files.
+您附加到「{}」的內容已移除，未傳送給任何人：它不再要求檔案。
+
+What you attached to “{}” was taken off and sent to nobody: the pin was removed.
+您附加到「{}」的內容已移除，未傳送給任何人：固定項已被移除。
 
 What you change applies when you leave Rescue.
 所做更改在離開救援模式時生效。
@@ -17944,6 +17977,9 @@ a crate's misses together, the last 24 hours
 a day ago
 一天前
 
+a folder
+檔案夾
+
 a kernel thread
 核心執行緒
 
@@ -18582,6 +18618,9 @@ not TOML
 
 not TOML (line {})
 不是 TOML（第 {} 行）
+
+not a file
+不是檔案
 
 not a regular file
 不是一般檔案
@@ -20080,6 +20119,12 @@ other: {n} 個已在那裡。
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} 是程式，Olo Agent Armada 不會開啟程式：請在檔案夾中顯示，若信任它再自行開啟。
 
+{} is a program: a press gives it words alone, never files.
+{} 是一個程式：按下按鈕時它只會收到文字，不會收到檔案。
+
+{} is a program: it is given your words alone, never files.
+{} 是一個程式：它只會收到您的文字，不會收到檔案。
+
 {} is a read-only fork: nothing is pasted into it.
 {} 是唯讀分支：不會向其中貼上任何內容。
 
@@ -20121,6 +20166,9 @@ other: {n} 個已在那裡。
 
 {} is installed  ·  {} is available
 已安裝 {}  ·  {} 已推出
+
+{} is no longer in this project: nothing can be sent to it.
+{} 已不在此專案中：無法向它傳送任何內容。
 
 {} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
 {} 的配額已用完，Token Pool 中也沒有同類的其他帳號可以接替：請新增一個（「{}」）。
@@ -21100,6 +21148,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 “{}” can’t be deleted: 1Password keeps it for every account.
 無法刪除「{}」：1Password 的每個帳號都會保留此項。
 
+“{}” can’t be read: it wasn’t attached.
+無法讀取「{}」：未附加。
+
 “{}” couldn't be imported. {}
 未能匯入「{}」。{}
 
@@ -21156,6 +21207,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 “{}” is a folder: StyledEdit opens files.
 「{}」是資料夾。StyledEdit 只能開啟檔案。
+
+“{}” is a folder: attach the files in it.
+「{}」是一個檔案夾：請附加其中的檔案。
 
 “{}” is an enterprise network.
 「{}」是企業網路。
@@ -21243,6 +21297,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 無法辨識日期「{}」。請試試 2026-11-21、tomorrow、Friday 或 Nov 21。
+
+“{}” isn’t a file: it wasn’t attached.
+「{}」不是檔案：未附加。
 
 “{}” isn’t a file: nothing was uploaded.
 「{}」不是檔案：未上傳任何內容。

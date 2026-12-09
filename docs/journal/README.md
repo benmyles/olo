@@ -102,6 +102,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: a question that removes keeps at Return](2026-12-09/084452-armada-a-question-that-removes-keeps-at-return.png)
 
+### Armada: a pin asks for files
+
+*08:04* — A pin's attach block asks the person for files for its agent: Attach… (or a drop, or a paste) and its line saying who they are for, then each file by its name, cut in the middle of its stem where it is long, with its size and a ✕ to take it off. What is attached is held in the app for that pin and its owner until a press sends it; the block says why it can't take any on a host whose Olo is older, for a program, or for an owner no longer in the project. Its agent's picture of the pin shows the block as set, with none of the person's files.
+
+![Armada: a pin asks for files](2026-12-09/080401-armada-a-pin-asks-for-files.png)
+
 ### Armada: a pin's sections and steps
 
 *07:41* — A pin's new blocks, light and dark at 2×: sections with the kit's latch and a count at their right, folded by the person and kept by the host; steps with their marks (done, the still arc for doing, blocked in warning ink), who and since when at their right, a detail under them. The gallery (apps/armada/pin-gallery) draws every block's cases at three widths, light and dark, at 1×, 1.5× and 2×.

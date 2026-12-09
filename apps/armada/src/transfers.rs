@@ -41,26 +41,47 @@ pub fn offers_files() -> bool {
 /// host would name nothing there); else its text; else a picture (Olo Rex Client's order:
 /// a picture copied in a browser with its address as text pastes the address).
 pub fn read_clipboard(then: impl FnOnce(Clipboard) + Send + 'static) {
-    let text_else_picture = move |then: Box<dyn FnOnce(Clipboard) + Send>| {
+    let text_else_picture = move |then: Then| {
         olo_kit::clipboard::paste_item(move |item| {
             if let Some(text) = item.and_then(|i| i.text()).filter(|t| !t.is_empty()) {
                 then(Clipboard::Text(text));
                 return;
             }
-            olo_kit::clipboard::paste_as(vec!["image/png".into(), "image/".into()], move |got| {
-                then(got.map_or(Clipboard::Nothing, |(mime, bytes)| Clipboard::Picture { mime, bytes }));
-            });
+            picture_else_nothing(then);
         });
     };
+    files_else(Box::new(then), text_else_picture);
+}
+
+/// What the clipboard holds as a file to attach (a pin's `attach` block), handed to `then`
+/// when read: files copied, where they are files here; else a picture, though it has its
+/// address as text too; never its words.
+pub fn read_files_or_picture(then: impl FnOnce(Clipboard) + Send + 'static) {
+    files_else(Box::new(then), picture_else_nothing);
+}
+
+/// What a read of the clipboard is handed to.
+type Then = Box<dyn FnOnce(Clipboard) + Send>;
+
+/// The files the clipboard offers, where they are files here, to `then`; `otherwise` read
+/// where it offers none.
+fn files_else(then: Then, otherwise: impl FnOnce(Then) + Send + 'static) {
     let types = olo_kit::clipboard::types();
     if !types.iter().any(|t| olo_kit_base::clipboard::FILES.contains(&t.as_str())) {
-        text_else_picture(Box::new(then));
+        otherwise(then);
         return;
     }
     olo_kit::clipboard::paste_as(olo_kit_base::clipboard::FILES.iter().map(|t| (*t).to_owned()).collect(), move |got| {
         let paths = got.and_then(|(mime, bytes)| olo_kit_base::clipboard::copied_files(&mime, &bytes)).map(|(paths, _)| paths).unwrap_or_default();
         let here: Vec<PathBuf> = paths.into_iter().filter(|p| std::fs::symlink_metadata(p).is_ok()).collect();
-        if here.is_empty() { text_else_picture(Box::new(then)) } else { then(Clipboard::Files(here)) }
+        if here.is_empty() { otherwise(then) } else { then(Clipboard::Files(here)) }
+    });
+}
+
+/// The clipboard's picture, of its own kind, to `then`; else nothing.
+fn picture_else_nothing(then: Then) {
+    olo_kit::clipboard::paste_as(vec!["image/png".into(), "image/".into()], move |got| {
+        then(got.map_or(Clipboard::Nothing, |(mime, bytes)| Clipboard::Picture { mime, bytes }));
     });
 }
 
@@ -83,10 +104,11 @@ pub struct Target {
     pub into: Dest,
 }
 
-/// A file to put: one of this computer's, or a picture's bytes with the name given it.
-enum Source {
+/// A file to put: one of this computer's, or a picture's bytes with the name given it
+/// (held once, whoever holds them till they go: a pin's attach block holds a pasted one).
+pub(crate) enum Source {
     Path(PathBuf),
-    Bytes { name: String, bytes: Vec<u8> },
+    Bytes { name: String, bytes: Arc<[u8]> },
 }
 
 /// How far an upload is: the file going (the `index`th of `count`) and the bytes of all.
@@ -155,7 +177,7 @@ pub struct PastedHere {
 
 /// "pasted-2026-12-07-221503.png": when (UTC, a name and not a time to read), with no
 /// spaces (an agent reads a path with one as two words), its kind's ending.
-fn picture_name(mime: &str) -> String {
+pub(crate) fn picture_name(mime: &str) -> String {
     let ending = match mime {
         "image/jpeg" => "jpg",
         "image/svg+xml" => "svg",
@@ -206,13 +228,14 @@ fn upload(conn: &Arc<ArmadaConn>, target: &Target, sources: Vec<Source>, stop: &
     out
 }
 
-/// Files `paths` (this computer's) put in agent `handle`'s own folder for a message that
-/// names them (the bar's attachments), as a paste puts them: one after another, `progress`
-/// told as they go; what arrived of one that failed taken away. The paths on the host of
-/// those put. (Nothing is typed: the message names them.)
-pub(crate) fn put_for_message(conn: &Arc<ArmadaConn>, tree_id: &str, handle: &str, paths: Vec<PathBuf>, stop: &AtomicBool, progress: &dyn Fn(Progress)) -> Uploaded {
+/// Files `files` (attached: this computer's, or a pasted picture's bytes) put in agent
+/// `handle`'s own folder for what names them (the bar's message, a pin's press), as a paste
+/// puts them: one after another, each read as it is now, `progress` told as they go; what
+/// arrived of one that failed taken away. The paths on the host of those put. (Nothing is
+/// typed: what goes with them names them.)
+pub(crate) fn put_for_message(conn: &Arc<ArmadaConn>, tree_id: &str, handle: &str, files: Vec<crate::attachments::Attached>, stop: &AtomicBool, progress: &dyn Fn(Progress)) -> Uploaded {
     let target = Target { host: String::new(), tree_id: tree_id.to_owned(), handle: handle.to_owned(), pty_id: None, into: Dest::Terminal };
-    let mut out = upload(conn, &target, paths.into_iter().map(Source::Path).collect(), stop, progress);
+    let mut out = upload(conn, &target, files.into_iter().map(crate::attachments::Attached::into_source).collect(), stop, progress);
     // (A message's files are all or none: those put before one failed, taken away.)
     if out.failed.is_some() {
         let put: Vec<String> = std::mem::take(&mut out.paths).iter().filter_map(|p| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned())).collect();
@@ -486,7 +509,7 @@ impl ArmadaApp {
             FilesMsg::Pasted(Dest::Terminal, Clipboard::Text(text)) => self.terminal.update(cx, |t, cx| t.paste_text(text, cx)),
             FilesMsg::Pasted(_, Clipboard::Nothing) => {}
             FilesMsg::Pasted(into, Clipboard::Files(paths)) => self.start_upload(into, paths.into_iter().map(Source::Path).collect(), cx),
-            FilesMsg::Pasted(into, Clipboard::Picture { mime, bytes }) => self.start_upload(into, vec![Source::Bytes { name: picture_name(&mime), bytes }], cx),
+            FilesMsg::Pasted(into, Clipboard::Picture { mime, bytes }) => self.start_upload(into, vec![Source::Bytes { name: picture_name(&mime), bytes: bytes.into() }], cx),
             FilesMsg::Progress(progress) => {
                 if let Some(upload) = &mut self.upload {
                     upload.progress = progress;
@@ -753,7 +776,7 @@ mod tests {
             });
             let stop = stop_soon();
             let began = Instant::now();
-            let done = upload(&conn(sock), &target(), vec![Source::Bytes { name: "big.bin".into(), bytes: vec![0; 4096] }], &stop, &|_| {});
+            let done = upload(&conn(sock), &target(), vec![Source::Bytes { name: "big.bin".into(), bytes: vec![0; 4096].into() }], &stop, &|_| {});
             assert!(done.stopped && done.failed.is_none(), "quiet after {when}: {done:?}");
             assert!(began.elapsed() < Duration::from_secs(2), "quiet after {when}: Stop was heard only after {:?}", began.elapsed());
             host.join().unwrap();
@@ -786,7 +809,7 @@ mod tests {
             env.request
         });
         let stop = stop_soon();
-        let sources = vec![Source::Bytes { name: "a.txt".into(), bytes: b"abc".to_vec() }, Source::Bytes { name: "b.bin".into(), bytes: vec![0; 4096] }];
+        let sources = vec![Source::Bytes { name: "a.txt".into(), bytes: b"abc".to_vec().into() }, Source::Bytes { name: "b.bin".into(), bytes: vec![0; 4096].into() }];
         let done = upload(&conn(sock), &target(), sources, &stop, &|_| {});
         assert!(done.stopped && done.paths.is_empty(), "{done:?}");
         match host.join().unwrap() {
@@ -825,7 +848,7 @@ mod tests {
             std::thread::sleep(Duration::from_secs(TAKE_AWAY_WITHIN.as_secs() + 5));
         });
         let stop = stop_soon();
-        let sources = vec![Source::Bytes { name: "a.txt".into(), bytes: b"abc".to_vec() }, Source::Bytes { name: "b.bin".into(), bytes: vec![0; 4096] }];
+        let sources = vec![Source::Bytes { name: "a.txt".into(), bytes: b"abc".to_vec().into() }, Source::Bytes { name: "b.bin".into(), bytes: vec![0; 4096].into() }];
         let began = Instant::now();
         let done = upload(&conn(sock), &target(), sources, &stop, &|_| {});
         // (Stop is pressed 400 ms in.)

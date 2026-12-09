@@ -2,16 +2,16 @@
 //! (`message_row.rs`: Ben, 2026-12-08, "make sure i can attach files with an attach
 //! button on it and by drag and drop") and a pin's `attach` block (ARMADA-HOST-3 C: "if
 //! an agent wants something from me, like a screenshot, it can add a button for me to
-//! attach that").
+//! attach that"; `pin_attach.rs`).
 //!
 //! Each user keeps an [`Attachments`] of its own (the bar one for each agent's draft, put
-//! by and back with its text), draws [`ArmadaApp::attach_button`] and
-//! [`ArmadaApp::attachments_row`] where it has room for them, and takes what is attached
-//! when the person sends or presses. ARMADA-HOST-2 B fills it: the button (the kit's file
-//! panel, many files at once), a drop on the control, a paste of files or a picture; each
-//! file shown as the kit shows an attachment (its name, size, upload's progress, a way to
-//! take it off); and its road to the agent's folder, the agent told where each file is in
-//! the line the daemon adds.
+//! by and back with its text; a pin's block one for that pin and its owner), draws its
+//! Attach… ([`attach_button_of`]) and what is attached ([`attached_row`]) where it has room
+//! for them, and takes what is attached when the person sends or presses. Each file is
+//! kept with its name and its size when attached (read once, not as the row is drawn), or
+//! a pasted picture's bytes, held here and never written on this computer: nothing leaves
+//! it before the person sends. Messages from either user are [`AttachMsg`], each saying
+//! whose ([`AttachFor`]).
 //!
 //! The bar's: Attach… chooses files (the kit's file panel, many at once), each shown as
 //! Mail's composer shows one (its name and size, a way to take it off). Sent, each is put
@@ -20,24 +20,120 @@
 //! each is. One that can't be put sends nothing, and says which and why; one the daemon
 //! then refuses is taken away again. A host whose daemon doesn't take a message's files
 //! (`DaemonStatus::message_files`) has Attach… off, saying so: files never go another way.
+//! A drop ([`AttachMsg::Dropped`]) or a paste of files or a picture ([`AttachMsg::Paste`])
+//! attaches to the draft in the bar as to a pin's block; the bar sending them (a drop on
+//! it, Paste while its field has the keyboard) is ARMADA-HOST-2 B's.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use olo_kit::widgets::{Glyph, GlyphButton};
+use olo_kit::{ClickEvent, WindowCx};
 
 use super::*;
 use crate::message_row::MessageFrom;
+use crate::transfers::{Clipboard, Source};
 
-/// Whose files: the bar of a tab (a pin's block joins it in ARMADA-HOST-3 C).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Whose files: the bar of a tab, or a pin's `attach` block.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AttachFor {
     Bar(MessageFrom),
+    Pin(PinSlot),
+}
+
+/// A pin's `attach` block: the host and project its pin is of (the app's keys for them),
+/// the pin, and the block's id.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PinSlot {
+    pub host: String,
+    pub tree: String,
+    pub pin: String,
+    pub block: String,
+}
+
+/// A file attached: its name, its size when it was attached (or why it has none), and
+/// where its bytes are. Sent, it is read as it is then.
+#[derive(Clone, Debug)]
+pub struct Attached {
+    pub name: String,
+    pub size: Result<u64, Unsized>,
+    bytes: Bytes,
+}
+
+/// Why an attached file has no size: a folder; neither a file nor a folder (a pipe, a
+/// device, a socket: its size 0, and nothing to send); or nothing readable at its path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unsized {
+    Folder,
+    NotAFile,
+    Unreadable,
+}
+
+/// Where an attached file's bytes are: a file of this computer's, or a pasted picture's,
+/// held.
+#[derive(Clone)]
+enum Bytes {
+    Path(PathBuf),
+    Picture(Arc<[u8]>),
+}
+
+impl std::fmt::Debug for Bytes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Bytes::Path(path) => write!(f, "{}", path.display()),
+            Bytes::Picture(bytes) => write!(f, "a picture of {} bytes", bytes.len()),
+        }
+    }
+}
+
+impl Attached {
+    /// File `path` of this computer's, its size read now.
+    pub fn file(path: PathBuf) -> Attached {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let size = match std::fs::metadata(&path) {
+            Ok(meta) if meta.is_dir() => Err(Unsized::Folder),
+            Ok(meta) if !meta.is_file() => Err(Unsized::NotAFile),
+            Ok(meta) => Ok(meta.len()),
+            Err(_) => Err(Unsized::Unreadable),
+        };
+        Attached { name, size, bytes: Bytes::Path(path) }
+    }
+
+    /// A picture pasted, of kind `mime`: its bytes held, named as a paste's are
+    /// ("pasted-2026-12-09-061503.png").
+    pub fn picture(mime: &str, bytes: Vec<u8>) -> Attached {
+        let bytes: Arc<[u8]> = bytes.into();
+        Attached { name: crate::transfers::picture_name(mime), size: Ok(bytes.len() as u64), bytes: Bytes::Picture(bytes) }
+    }
+
+    /// Its size as the row says it.
+    pub fn size_said(&self) -> String {
+        match self.size {
+            Ok(size) => olo_armada_proto::files::size_said(size),
+            Err(Unsized::Folder) => olo_kit::words::tr("a folder").to_owned(),
+            Err(Unsized::NotAFile) => olo_kit::words::tr("not a file").to_owned(),
+            Err(Unsized::Unreadable) => olo_kit::words::tr("can’t be read").to_owned(),
+        }
+    }
+
+    /// What is put on the host for it.
+    pub(crate) fn into_source(self) -> Source {
+        match self.bytes {
+            Bytes::Path(path) => Source::Path(path),
+            Bytes::Picture(bytes) => Source::Bytes { name: self.name, bytes },
+        }
+    }
+
+    /// The same file of this computer's as `other` (a picture is itself alone).
+    fn same(&self, other: &Attached) -> bool {
+        matches!((&self.bytes, &other.bytes), (Bytes::Path(a), Bytes::Path(b)) if a == b)
+    }
 }
 
 /// What is attached and not yet sent.
 #[derive(Clone, Debug, Default)]
 pub struct Attachments {
-    files: Vec<PathBuf>,
+    files: Vec<Attached>,
 }
 
 /// What the person did with what is attached.
@@ -45,8 +141,18 @@ pub struct Attachments {
 pub enum AttachMsg {
     /// Attach… pressed: the file panel.
     Choose(AttachFor),
-    /// Files chosen, for the draft the bar held when Attach… was pressed (its key).
+    /// Files chosen, for what the control was for when Attach… was pressed: the draft the
+    /// bar held (its key), the owner a pin had (its handle).
     Chosen(AttachFor, String, Vec<PathBuf>),
+    /// Files dropped on the control.
+    Dropped(AttachFor, Vec<PathBuf>),
+    /// Paste, while the keyboard is in the control: the clipboard read.
+    Paste(AttachFor),
+    /// What the clipboard held, for what the control was for when Paste was chosen (as
+    /// [`AttachMsg::Chosen`]).
+    Pasted(AttachFor, String, Clipboard),
+    /// The keyboard came into the control (true), or left it.
+    Keyboard(AttachFor, bool),
     /// One taken off.
     Remove(AttachFor, usize),
     /// How far putting a message's files on the host is.
@@ -58,16 +164,31 @@ impl Attachments {
         self.files.is_empty()
     }
 
-    pub fn files(&self) -> &[PathBuf] {
+    pub fn files(&self) -> &[Attached] {
         &self.files
     }
 
-    /// `paths` added after what is attached, each once.
-    pub fn add(&mut self, paths: Vec<PathBuf>) {
-        for path in paths {
-            if !self.files.contains(&path) {
-                self.files.push(path);
+    /// `files` added after what is attached, each once, while fewer than `most` are: how
+    /// many of them weren't, for want of room.
+    pub fn add(&mut self, files: Vec<Attached>, most: usize) -> usize {
+        let mut left = 0;
+        for file in files {
+            if self.files.iter().any(|there| there.same(&file)) {
+                continue;
             }
+            if self.files.len() >= most {
+                left += 1;
+                continue;
+            }
+            self.files.push(file);
+        }
+        left
+    }
+
+    /// The `i`th taken off.
+    pub fn remove(&mut self, i: usize) {
+        if i < self.files.len() {
+            self.files.remove(i);
         }
     }
 
@@ -85,10 +206,57 @@ impl Attachments {
     }
 }
 
+/// Either user's Attach… (`id`, where its window has more than one): `enabled`, its tip,
+/// pressed by `on_click`; and its width.
+pub(crate) fn attach_button_of(id: Option<String>, enabled: bool, tip: String, on_click: impl Fn(&ClickEvent, &mut WindowCx) + 'static) -> (Element, f32) {
+    let label = "Attach…";
+    let width = olo_kit::widgets::button_width(label, false);
+    let mut button = Button::new(label).enabled(enabled).tip(tip).on_click(on_click);
+    if let Some(id) = id {
+        button = button.id(id);
+    }
+    (button.into_element(), width)
+}
+
+/// What is attached, `width` across: each file its name (cut in its stem, its kind whole,
+/// and whole in its tip), its size and a way to take it off (`remove` of its place, its
+/// button's id `ids` and the place), side by side while they fit.
+pub(crate) fn attached_row<F: Fn(&ClickEvent, &mut WindowCx) + 'static>(files: &[Attached], width: f32, ids: &str, remove: impl Fn(usize) -> F) -> Element {
+    // (A name and its size as one phrase; its ✕ a control's room from them; one file and the
+    // next further apart than that, so each ✕ is plainly its own file's.)
+    const BESIDE: f32 = 4.0;
+    let measure = |text: &str| f32::from(style::text_width(SharedString::from(text.to_owned()), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
+    let mut row = div().w_full().flex().flex_row().flex_wrap().gap_x(px(m::SPACING)).gap_y(px(m::TIGHT)).items_center();
+    for (i, file) in files.iter().enumerate() {
+        let size = format!("({})", file.size_said());
+        // (The name in the room its size and button leave, its box as wide as it is drawn:
+        // its size right after it, cut or whole.)
+        let room = (width - measure(&size) - olo_kit::widgets::GLYPH_BUTTON.0 - BESIDE - m::TIGHT).max(m::LABEL_ROW);
+        let (_, name_w) = style::fit_name_width(&file.name, style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), room);
+        let named = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(BESIDE))
+            .child(div().w(px(name_w)).flex_shrink_0().child(StringView::new(file.name.clone()).small(true).name(true).height(m::LABEL_ROW)))
+            .child(StringView::new(size).small(true).dim(true).height(m::LABEL_ROW));
+        row = row.child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(m::TIGHT))
+                .child(named)
+                .child(GlyphButton::new(olo_kit::tr!("Remove {}", file.name), Glyph::Close).id(format!("{ids}-{i}")).on_click(remove(i))),
+        );
+    }
+    row.into_element()
+}
+
 impl ArmadaApp {
-    /// The Attach button, and its width (taken from what is beside it).
+    /// The bar's Attach button, and its width (taken from what is beside it).
     pub(crate) fn attach_button(&mut self, of: AttachFor, cx: &mut Cx<Self>) -> Option<(Element, f32)> {
-        let AttachFor::Bar(from) = of;
+        let AttachFor::Bar(from) = of else { return None };
         let takes = self.status.as_ref().is_some_and(|s| s.message_files);
         let to = self.draft_owner_of(from);
         let harness = to.as_ref().is_some_and(|(_, cli)| *cli != CliKind::Command);
@@ -100,45 +268,40 @@ impl ArmadaApp {
         } else {
             olo_kit::tr!("Files to send with your message: each is put in the agent’s own folder, and the message tells it where.").to_owned()
         };
-        let label = "Attach…";
-        let width = olo_kit::widgets::button_width(label, false);
-        let button = Button::new(label).enabled(takes && harness && !busy && self.conn.is_some()).tip(tip).on_click(cx.msg(Msg::Attach(AttachMsg::Choose(of))));
-        Some((button.into_element(), width))
+        Some(attach_button_of(None, takes && harness && !busy && self.conn.is_some(), tip, cx.msg(Msg::Attach(AttachMsg::Choose(AttachFor::Bar(from))))))
     }
 
-    /// What is attached, as a row `width` wide above what it goes with (or how far their
-    /// putting on the host is, as the message goes): None while nothing is.
-    pub(crate) fn attachments_row(&mut self, of: AttachFor, _width: f32, cx: &mut Cx<Self>) -> Option<Element> {
-        let AttachFor::Bar(from) = of;
+    /// What is attached to the bar's draft, as a row `width` wide above what it goes with
+    /// (or how far their putting on the host is, as the message goes): None while nothing
+    /// is.
+    pub(crate) fn attachments_row(&mut self, of: AttachFor, width: f32, cx: &mut Cx<Self>) -> Option<Element> {
+        let AttachFor::Bar(from) = of else { return None };
         if let Some(p) = self.message_upload_progress(from) {
             let said = if p.count > 1 { olo_kit::tr!("Putting {} of {} in the agent’s folder: {}…", p.index, p.count, p.name) } else { olo_kit::tr!("Putting {} in the agent’s folder…", p.name) };
             return Some(StringView::new(said).small(true).dim(true).cut(true).height(m::LABEL_ROW).into_element());
         }
-        let files = self.message_attached(from).files().to_vec();
-        if files.is_empty() {
+        let attached = self.message_attached(from);
+        if attached.is_empty() {
             return None;
         }
-        let mut row = div().w_full().flex().flex_row().flex_wrap().gap(px(m::TIGHT)).items_center();
-        for (i, path) in files.iter().enumerate() {
-            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let size = std::fs::metadata(path).map(|m| olo_armada_proto::files::size_said(m.len())).unwrap_or_else(|_| olo_kit::words::tr("can’t be read").to_owned());
-            row = row.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(4.0))
-                    .child(StringView::new(format!("{name} ({size})")).small(true))
-                    .child(GlyphButton::new(olo_kit::tr!("Remove {}", name), Glyph::Close).id(format!("attached-{i}")).on_click(cx.msg(Msg::Attach(AttachMsg::Remove(of, i))))),
-            );
-        }
-        Some(row.into_element())
+        Some(attached_row(attached.files(), width, "attached", |i| cx.msg(Msg::Attach(AttachMsg::Remove(AttachFor::Bar(from), i)))))
     }
 
     pub(crate) fn attach_message(&mut self, msg: AttachMsg, cx: &mut Cx<Self>) {
+        let from = match &msg {
+            AttachMsg::Choose(AttachFor::Bar(from))
+            | AttachMsg::Chosen(AttachFor::Bar(from), ..)
+            | AttachMsg::Dropped(AttachFor::Bar(from), _)
+            | AttachMsg::Paste(AttachFor::Bar(from))
+            | AttachMsg::Pasted(AttachFor::Bar(from), ..)
+            | AttachMsg::Keyboard(AttachFor::Bar(from), _)
+            | AttachMsg::Remove(AttachFor::Bar(from), _)
+            | AttachMsg::Progress(AttachFor::Bar(from), _) => *from,
+            // (A pin's block's: `pin_attach.rs`.)
+            _ => return self.pin_attach_message(msg, cx),
+        };
         match msg {
             AttachMsg::Choose(of) => {
-                let AttachFor::Bar(from) = of;
                 let Some((key, _)) = self.draft_owner_of(from) else { return };
                 let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
                 let to = cx.messenger();
@@ -151,19 +314,39 @@ impl ArmadaApp {
                     to.send(Msg::Attach(AttachMsg::Chosen(of, key, chosen)));
                 });
             }
-            AttachMsg::Chosen(of, key, paths) => {
-                let AttachFor::Bar(from) = of;
-                // (To the draft it was chosen for: kept with it where another is in the bar.)
-                self.message_attach(from, &key, paths);
+            // (To the draft it was chosen for: kept with it where another is in the bar.)
+            AttachMsg::Chosen(_, key, paths) => {
+                self.message_attach(from, &key, paths.into_iter().map(Attached::file).collect());
                 cx.invalidate();
             }
-            AttachMsg::Remove(of, i) => {
-                let AttachFor::Bar(from) = of;
+            AttachMsg::Dropped(_, paths) => {
+                let Some((key, _)) = self.draft_owner_of(from) else { return };
+                self.message_attach(from, &key, paths.into_iter().map(Attached::file).collect());
+                cx.invalidate();
+            }
+            AttachMsg::Paste(of) => {
+                let Some((key, _)) = self.draft_owner_of(from) else { return };
+                let to = cx.messenger();
+                crate::transfers::read_files_or_picture(move |held| {
+                    to.send(Msg::Attach(AttachMsg::Pasted(of, key, held)));
+                });
+            }
+            AttachMsg::Pasted(_, key, held) => {
+                let files = match held {
+                    Clipboard::Files(paths) => paths.into_iter().map(Attached::file).collect(),
+                    Clipboard::Picture { mime, bytes } => vec![Attached::picture(&mime, bytes)],
+                    Clipboard::Text(_) | Clipboard::Nothing => return,
+                };
+                self.message_attach(from, &key, files);
+                cx.invalidate();
+            }
+            // (The bar's field has the keyboard's paste of its own.)
+            AttachMsg::Keyboard(..) => {}
+            AttachMsg::Remove(_, i) => {
                 self.message_detach(from, i);
                 cx.invalidate();
             }
-            AttachMsg::Progress(of, progress) => {
-                let AttachFor::Bar(from) = of;
+            AttachMsg::Progress(_, progress) => {
                 self.message_upload_told(from, progress);
                 cx.invalidate();
             }

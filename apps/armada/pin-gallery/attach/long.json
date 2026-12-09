@@ -1,0 +1,19 @@
+{
+  "title": "Long words",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "attach",
+        "id": "report-with-a-long-id.v2",
+        "label": "The crash report the window wrote when it closed, with the log beside it from the same minute, and the settings file as it was then",
+        "most": 3
+      },
+      {
+        "type": "button",
+        "label": "Send Them Back to the Agent That Asked",
+        "action": "send"
+      }
+    ]
+  }
+}

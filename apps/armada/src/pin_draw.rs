@@ -109,6 +109,10 @@ impl ArmadaApp {
         let said: Rc<RefCell<Vec<String>>> = Rc::default();
         let decided = said.clone();
         let to = cx.messenger();
+        // (Its owner as the tab knows it, for what the tab says of it: a program's attach
+        // blocks, a press's receipt.)
+        let owners: std::collections::HashMap<String, (olo_armada_proto::CliKind, bool)> =
+            self.agents.iter().filter(|a| a.tree_id == pin.tree_id && a.handle == pin.owner).map(|a| (a.handle.clone(), (a.cli, a.state.is_live()))).collect();
         let folded = pin.is_folded();
         let most = PIN_DRAWN_MAX_BYTES / 1024;
         // (Which width, said where it isn't sent.)
@@ -117,7 +121,7 @@ impl ArmadaApp {
             cx,
             column + 2.0 * PAD,
             scale,
-            move |_| PinDrawing::fresh(*pin, column, seeds, conn, decided),
+            move |_| PinDrawing::fresh(*pin, column, seeds, conn, decided).owned_by(owners),
             move |drawn| {
                 let mut decided = said.take();
                 if folded {
@@ -245,6 +249,13 @@ impl PinDrawing {
             pane.pictures.seed(&sha256, &item_id, bytes);
         }
         PinDrawing { pane, pin, column, decided }
+    }
+
+    /// Its owner as the app knows it (`owners`: handle, program, whether it runs), said as
+    /// the tab says it: a program's attach blocks as taking no files, a press's receipt.
+    pub(crate) fn owned_by(mut self, owners: std::collections::HashMap<String, (olo_armada_proto::CliKind, bool)>) -> PinDrawing {
+        self.pane.owners = owners;
+        self
     }
 }
 

@@ -5462,6 +5462,9 @@ Bestanden
 Files are being uploaded: wait for them, or stop them, before pasting more.
 Er worden bestanden geüpload: wacht tot ze klaar zijn, of stop ze, voordat je meer plakt.
 
+Files for {}: each is put in its own folder when you press one of this pin’s buttons, and it is told where.
+Bestanden voor {}: als u op een van de knoppen van deze pin drukt, komt elk in de eigen map van de agent, en die hoort waar.
+
 Files on a host aren’t changed from here yet.
 Bestanden op een host worden hier nog niet gewijzigd.
 
@@ -5725,6 +5728,9 @@ Voor muizen die de algemene instelling volgen en voor muizen die u later aanslui
 
 For {} · process {}
 Voor {} · proces {}
+
+For {}, sent with this pin’s next press
+Voor {}, gaat mee bij de volgende druk op deze pin
 
 For {}.
 Voor {}.
@@ -6979,6 +6985,9 @@ Het is gestopt voordat het klaar was.
 
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 Gebruikt alleen processor- en schijftijd die niets anders nodig heeft. Tijdens uw werk gaat het langzamer en zit het u niet in de weg.
+
+It takes {} at most: take one off to attach another.
+Er kunnen hoogstens {} bij: haal er een af om een ander bij te voegen.
 
 It was run by {} in {}.
 Gestart door {} in {}.
@@ -9924,6 +9933,12 @@ Niets om ongedaan te maken
 
 Nothing typed in it yet
 Er is nog niets in getypt
+
+Nothing was attached: “{}” is {}’s now.
+Er is niets bijgevoegd: ‘{}’ is nu van {}.
+
+Nothing was attached: “{}” isn’t shown now.
+Er is niets bijgevoegd: ‘{}’ wordt nu niet getoond.
 
 Nothing was changed on {}.
 Op {} is niets gewijzigd.
@@ -14958,6 +14973,9 @@ Kleur van de teller bij de bel:
 The change couldn’t be made: {}.
 De wijziging is mislukt: {}.
 
+The clipboard holds no file or picture to attach.
+Het klembord bevat geen bestand of afbeelding om bij te voegen.
+
 The clock service (systemd-timedated) isn't answering.
 De klokdienst (systemd-timedated) reageert niet.
 
@@ -16659,11 +16677,17 @@ Update-interval
 Update Now
 Nu bijwerken
 
+Update Olo on the host to attach files to a pin.
+Werk Olo bij op de host om bestanden aan een pin toe te voegen.
+
 Update Olo on the host to place pins.
 Werk Olo bij op de host om pins te plaatsen.
 
 Update Olo on {}
 Werk Olo bij op {}
+
+Update Olo on {} to attach files to a pin.
+Werk Olo bij op {} om bestanden aan een pin toe te voegen.
 
 Update Olo on {} to change these here.
 Werk Olo bij op {} om dit hier te wijzigen.
@@ -17318,6 +17342,15 @@ Wat al klaar is, blijft staan. Opnieuw instellen gaat vanaf daar verder.
 
 What windows draw into stays out of swap, so the desktop never waits for it (Olo’s live patch of Intel’s driver).
 De buffers waarin vensters tekenen blijven buiten het wisselgeheugen, zodat het bureaublad er nooit op wacht (Olo’s livepatch voor Intels stuurprogramma).
+
+What you attached to “{}” was taken off and sent to nobody: it is {}’s now.
+Wat u aan ‘{}’ had toegevoegd, is eraf gehaald en naar niemand gestuurd: hij is nu van {}.
+
+What you attached to “{}” was taken off and sent to nobody: it no longer asks for files.
+Wat u aan ‘{}’ had toegevoegd, is eraf gehaald en naar niemand gestuurd: hij vraagt niet meer om bestanden.
+
+What you attached to “{}” was taken off and sent to nobody: the pin was removed.
+Wat u aan ‘{}’ had toegevoegd, is eraf gehaald en naar niemand gestuurd: de pin is verwijderd.
 
 What you change applies when you leave Rescue.
 Wijzigingen gaan in zodra u de herstelmodus verlaat.
@@ -18009,6 +18042,9 @@ cachemissers per crate in de afgelopen 24 uur
 a day ago
 een dag geleden
 
+a folder
+een map
+
 a kernel thread
 een kernelthread
 
@@ -18657,6 +18693,9 @@ geen TOML
 
 not TOML (line {})
 geen TOML (regel {})
+
+not a file
+geen bestand
 
 not a regular file
 geen gewoon bestand
@@ -20270,6 +20309,12 @@ standaard {} dpi
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} is een programma, en Olo Agent Armada opent geen programma’s: toon het in de map, en open het zelf als u het vertrouwt.
 
+{} is a program: a press gives it words alone, never files.
+{} is een programma: een druk geeft het alleen woorden, nooit bestanden.
+
+{} is a program: it is given your words alone, never files.
+{} is een programma: het krijgt alleen uw woorden, nooit bestanden.
+
 {} is a read-only fork: nothing is pasted into it.
 {} is een alleen-lezen fork: er wordt niets in geplakt.
 
@@ -20311,6 +20356,9 @@ standaard {} dpi
 
 {} is installed  ·  {} is available
 {} is geïnstalleerd  ·  {} is beschikbaar
+
+{} is no longer in this project: nothing can be sent to it.
+{} hoort niet meer bij dit project: er kan niets naartoe gestuurd worden.
 
 {} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
 {} heeft geen quotum meer, en de Token Pool heeft geen ander account van die soort om het over te nemen: voeg er een toe (‘{}’).
@@ -21294,6 +21342,9 @@ other: ‘{}’ en nog {n} programma’s zijn actief in dit venster. Toch sluite
 “{}” can’t be deleted: 1Password keeps it for every account.
 ‘{}’ kan niet worden verwijderd: 1Password bewaart het voor elk account.
 
+“{}” can’t be read: it wasn’t attached.
+‘{}’ kan niet worden gelezen: het is niet bijgevoegd.
+
 “{}” couldn't be imported. {}
 ‘{}’ importeren is mislukt. {}
 
@@ -21350,6 +21401,9 @@ other: ‘{}’ en nog {n} programma’s zijn actief in dit venster. Toch sluite
 
 “{}” is a folder: StyledEdit opens files.
 ‘{}’ is een map. StyledEdit opent bestanden.
+
+“{}” is a folder: attach the files in it.
+‘{}’ is een map: voeg de bestanden erin toe.
 
 “{}” is an enterprise network.
 ‘{}’ is een bedrijfsnetwerk.
@@ -21437,6 +21491,9 @@ Ongeldige begindatum ‘{}’. Probeer 20/11, 2026-11-20 of een Engelse dagnaam 
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 ‘{}’ is geen herkenbare datum. Probeer 2026-11-21, tomorrow, Friday of Nov 21.
+
+“{}” isn’t a file: it wasn’t attached.
+‘{}’ is geen bestand: het is niet bijgevoegd.
 
 “{}” isn’t a file: nothing was uploaded.
 ‘{}’ is geen bestand: er is niets geüpload.

@@ -5530,6 +5530,9 @@ Files
 Files are being uploaded: wait for them, or stop them, before pasting more.
 Идёт отправка файлов: дождитесь её окончания или остановите её, прежде чем вставлять ещё.
 
+Files for {}: each is put in its own folder when you press one of this pin’s buttons, and it is told where.
+Файлы для {}: когда вы нажимаете одну из кнопок этого пина, каждый кладётся в собственную папку агента, и ему сообщается, где он.
+
 Files on a host aren’t changed from here yet.
 Файлы на хосте пока не изменяются отсюда.
 
@@ -5793,6 +5796,9 @@ For the mice set to follow the others, and any you connect.
 
 For {} · process {}
 Работает {} · процесс {}
+
+For {}, sent with this pin’s next press
+Для {}, отправится при следующем нажатии на этот пин
 
 For {}.
 Для {}.
@@ -7053,6 +7059,9 @@ It stopped before it was done.
 
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 Используются только свободное время процессора и незанятый диск. Пока вы работаете, копирование идёт медленнее и не мешает вашим задачам.
+
+It takes {} at most: take one off to attach another.
+Предел — {}: уберите один, чтобы прикрепить другой.
 
 It was run by {} in {}.
 Запустил {0} в {1}.
@@ -10002,6 +10011,12 @@ Nothing to undo
 
 Nothing typed in it yet
 В ней пока ничего не набрано
+
+Nothing was attached: “{}” is {}’s now.
+Ничего не прикреплено: «{}» теперь принадлежит {}.
+
+Nothing was attached: “{}” isn’t shown now.
+Ничего не прикреплено: «{}» сейчас не показан.
 
 Nothing was changed on {}.
 На {} ничего не изменилось.
@@ -15064,6 +15079,9 @@ The bell's count in:
 The change couldn’t be made: {}.
 Не удалось внести изменение: {}.
 
+The clipboard holds no file or picture to attach.
+В буфере обмена нет файла или изображения, которое можно прикрепить.
+
 The clock service (systemd-timedated) isn't answering.
 Служба часов systemd-timedated не отвечает.
 
@@ -16789,11 +16807,17 @@ Update Interval
 Update Now
 Обновить сейчас
 
+Update Olo on the host to attach files to a pin.
+Обновите Olo на узле, чтобы прикреплять файлы к пину.
+
 Update Olo on the host to place pins.
 Обновите Olo на узле, чтобы размещать пины.
 
 Update Olo on {}
 Обновите Olo на {}
+
+Update Olo on {} to attach files to a pin.
+Обновите Olo на {}, чтобы прикреплять файлы к пину.
 
 Update Olo on {} to change these here.
 Обновите Olo на {}, чтобы менять это здесь.
@@ -17448,6 +17472,15 @@ What was done stays done. Setting it up again carries on from there.
 
 What windows draw into stays out of swap, so the desktop never waits for it (Olo’s live patch of Intel’s driver).
 Буферы, в которые рисуют окна, не уходят в подкачку, поэтому рабочий стол никогда их не ждёт (живой патч Olo для драйвера Intel).
+
+What you attached to “{}” was taken off and sent to nobody: it is {}’s now.
+То, что вы прикрепили к «{}», убрано и никому не отправлено: теперь пин принадлежит {}.
+
+What you attached to “{}” was taken off and sent to nobody: it no longer asks for files.
+То, что вы прикрепили к «{}», убрано и никому не отправлено: он больше не просит файлы.
+
+What you attached to “{}” was taken off and sent to nobody: the pin was removed.
+То, что вы прикрепили к «{}», убрано и никому не отправлено: пин удалён.
 
 What you change applies when you leave Rescue.
 Изменения применятся при выходе из режима восстановления.
@@ -18139,6 +18172,9 @@ a crate's misses together, the last 24 hours
 a day ago
 день назад
 
+a folder
+папка
+
 a kernel thread
 поток ядра
 
@@ -18807,6 +18843,9 @@ not TOML
 
 not TOML (line {})
 не TOML (строка {})
+
+not a file
+не файл
 
 not a regular file
 не обычный файл
@@ -20650,6 +20689,12 @@ Armada удалён: {}
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} — программа, а Olo Agent Armada не открывает программы: покажите её в папке и откройте сами, если доверяете ей.
 
+{} is a program: a press gives it words alone, never files.
+{} — программа: нажатие передаёт ей только текст, никогда не файлы.
+
+{} is a program: it is given your words alone, never files.
+{} — программа: она получает только ваш текст, никогда не файлы.
+
 {} is a read-only fork: nothing is pasted into it.
 {} — форк только для чтения: в него ничего не вставляется.
 
@@ -20691,6 +20736,9 @@ Armada удалён: {}
 
 {} is installed  ·  {} is available
 Установлено: {}  ·  доступна {}
+
+{} is no longer in this project: nothing can be sent to it.
+{} больше нет в этом проекте: ему ничего нельзя отправить.
 
 {} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
 {}: квота исчерпана, а в Token Pool нет другой учётной записи того же типа, чтобы её заменить. Добавьте ещё одну («{}»).
@@ -21682,6 +21730,9 @@ other: В этом окне работают «{}» и ещё {n} програм
 “{}” can’t be deleted: 1Password keeps it for every account.
 Нельзя удалить «{}»: 1Password сохраняет этот сейф для каждого аккаунта.
 
+“{}” can’t be read: it wasn’t attached.
+«{}» не читается: файл не прикреплён.
+
 “{}” couldn't be imported. {}
 Не удалось импортировать «{}». {}
 
@@ -21738,6 +21789,9 @@ other: В этом окне работают «{}» и ещё {n} програм
 
 “{}” is a folder: StyledEdit opens files.
 «{}» — папка. StyledEdit открывает файлы.
+
+“{}” is a folder: attach the files in it.
+«{}» — папка: прикрепите файлы из неё.
 
 “{}” is an enterprise network.
 «{}» — корпоративная сеть.
@@ -21825,6 +21879,9 @@ StyledEdit не может прочитать изображение «{}».
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 Не удалось распознать дату «{}». Попробуйте 2026-11-21, tomorrow, Friday или Nov 21.
+
+“{}” isn’t a file: it wasn’t attached.
+«{}» — не файл: он не прикреплён.
 
 “{}” isn’t a file: nothing was uploaded.
 «{}» — не файл: ничего не отправлено.

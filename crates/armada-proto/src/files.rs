@@ -35,6 +35,9 @@ pub const MAX_FILES_HEADER: usize = 16 * 1024;
 pub const AGENT_FILES_MAX: u64 = 4 << 30;
 /// The most files one paste or drop puts on the host.
 pub const PASTE_MAX_FILES: usize = 100;
+/// The most files one message carries, and one press of a pin: the daemon's bound, said by
+/// the app before anything is put.
+pub const MESSAGE_FILES_MAX: usize = 20;
 /// The most one file an agent sends may be.
 pub const DELIVERY_FILE_MAX: u64 = 1 << 30;
 /// What a tree's sent files may come to, in all, and how many items.

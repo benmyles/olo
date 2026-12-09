@@ -5462,6 +5462,9 @@ Files
 Files are being uploaded: wait for them, or stop them, before pasting more.
 फ़ाइलें अपलोड हो रही हैं: और चिपकाने से पहले उनके पूरा होने की प्रतीक्षा करें, या उन्हें रोकें।
 
+Files for {}: each is put in its own folder when you press one of this pin’s buttons, and it is told where.
+{} के लिए फ़ाइलें: जब आप इस पिन का कोई बटन दबाते हैं, तो हर फ़ाइल उसके अपने फ़ोल्डर में रखी जाती है, और उसे बताया जाता है कि कहाँ।
+
 Files on a host aren’t changed from here yet.
 होस्ट की फ़ाइलें अभी यहाँ से नहीं बदली जातीं।
 
@@ -5725,6 +5728,9 @@ For the mice set to follow the others, and any you connect.
 
 For {} · process {}
 {} से चालू · प्रक्रिया {}
+
+For {}, sent with this pin’s next press
+{} के लिए, इस पिन के अगली बार दबाए जाने पर भेजी जाएँगी
 
 For {}.
 {} के लिए।
@@ -6979,6 +6985,9 @@ It stopped before it was done.
 
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 सिर्फ़ वही प्रोसेसर समय और डिस्क इस्तेमाल होंगे जो किसी और को नहीं चाहिए। आपके काम में बाधा नहीं आएगी, हालाँकि उस दौरान बैकअप धीमा चलेगा।
+
+It takes {} at most: take one off to attach another.
+इसमें ज़्यादा से ज़्यादा {} संलग्न हो सकती हैं: दूसरी संलग्न करने के लिए एक हटाएँ।
 
 It was run by {} in {}.
 {0} ने इसे {1} में चलाया।
@@ -9924,6 +9933,12 @@ Nothing to undo
 
 Nothing typed in it yet
 इसमें अभी कुछ टाइप नहीं किया गया
+
+Nothing was attached: “{}” is {}’s now.
+कुछ भी संलग्न नहीं हुआ: “{}” अब {} का है।
+
+Nothing was attached: “{}” isn’t shown now.
+कुछ भी संलग्न नहीं हुआ: “{}” अभी दिख नहीं रहा।
 
 Nothing was changed on {}.
 {} पर कुछ नहीं बदला गया।
@@ -14958,6 +14973,9 @@ The bell's count in:
 The change couldn’t be made: {}.
 बदलाव नहीं हो सका: {}।
 
+The clipboard holds no file or picture to attach.
+क्लिपबोर्ड में संलग्न करने के लिए कोई फ़ाइल या चित्र नहीं है।
+
 The clock service (systemd-timedated) isn't answering.
 घड़ी की सेवा (systemd-timedated) जवाब नहीं दे रही।
 
@@ -16659,11 +16677,17 @@ Update Interval
 Update Now
 अभी अपडेट करें
 
+Update Olo on the host to attach files to a pin.
+पिन में फ़ाइलें संलग्न करने के लिए होस्ट पर Olo अपडेट करें।
+
 Update Olo on the host to place pins.
 पिन रखने के लिए होस्ट पर Olo अपडेट करें।
 
 Update Olo on {}
 {} पर Olo अपडेट करें
+
+Update Olo on {} to attach files to a pin.
+पिन में फ़ाइलें संलग्न करने के लिए {} पर Olo अपडेट करें।
 
 Update Olo on {} to change these here.
 इन्हें यहाँ बदलने के लिए {} पर Olo अपडेट करें।
@@ -17318,6 +17342,15 @@ What was done stays done. Setting it up again carries on from there.
 
 What windows draw into stays out of swap, so the desktop never waits for it (Olo’s live patch of Intel’s driver).
 विंडो जहाँ ड्रॉ करती हैं वह स्वैप से बाहर रहता है, ताकि डेस्कटॉप को कभी उसका इंतज़ार न करना पड़े (Intel के ड्राइवर के लिए Olo का लाइव पैच)।
+
+What you attached to “{}” was taken off and sent to nobody: it is {}’s now.
+आपने “{}” में जो संलग्न किया था, वह हटा दिया गया और किसी को नहीं भेजा गया: वह अब {} का है।
+
+What you attached to “{}” was taken off and sent to nobody: it no longer asks for files.
+आपने “{}” में जो संलग्न किया था, वह हटा दिया गया और किसी को नहीं भेजा गया: वह अब फ़ाइलें नहीं माँगता।
+
+What you attached to “{}” was taken off and sent to nobody: the pin was removed.
+आपने “{}” में जो संलग्न किया था, वह हटा दिया गया और किसी को नहीं भेजा गया: पिन हटा दिया गया।
 
 What you change applies when you leave Rescue.
 बचाव मोड से निकलने पर बदलाव लागू होंगे।
@@ -18009,6 +18042,9 @@ a crate's misses together, the last 24 hours
 a day ago
 एक दिन पहले
 
+a folder
+एक फ़ोल्डर
+
 a kernel thread
 एक कर्नेल थ्रेड
 
@@ -18657,6 +18693,9 @@ TOML नहीं
 
 not TOML (line {})
 TOML नहीं (पंक्ति {})
+
+not a file
+फ़ाइल नहीं
 
 not a regular file
 सामान्य फ़ाइल नहीं
@@ -20270,6 +20309,12 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} एक प्रोग्राम है, और Olo Agent Armada प्रोग्राम नहीं खोलता: इसे फ़ोल्डर में दिखाएँ, और भरोसा हो तो ख़ुद खोलें।
 
+{} is a program: a press gives it words alone, never files.
+{} एक प्रोग्राम है: बटन दबाने पर उसे सिर्फ़ शब्द मिलते हैं, फ़ाइलें कभी नहीं।
+
+{} is a program: it is given your words alone, never files.
+{} एक प्रोग्राम है: उसे सिर्फ़ आपके शब्द मिलते हैं, फ़ाइलें कभी नहीं।
+
 {} is a read-only fork: nothing is pasted into it.
 {} केवल-पढ़ने वाला फ़ोर्क है: इसमें कुछ नहीं चिपकाया जाता।
 
@@ -20311,6 +20356,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} is installed  ·  {} is available
 {} इंस्टॉल है  ·  {} उपलब्ध है
+
+{} is no longer in this project: nothing can be sent to it.
+{} अब इस प्रोजेक्ट में नहीं है: उसे कुछ नहीं भेजा जा सकता।
 
 {} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
 {} का कोटा खत्म हो गया है, और Token Pool में इसकी जगह काम करने वाला उसी तरह का कोई दूसरा खाता नहीं है: एक जोड़ें (“{}”)।
@@ -21294,6 +21342,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 “{}” can’t be deleted: 1Password keeps it for every account.
 “{}” नहीं मिटा सकते। 1Password इसे हर खाते के लिए रखता है।
 
+“{}” can’t be read: it wasn’t attached.
+“{}” पढ़ी नहीं जा सकती: वह संलग्न नहीं हुई।
+
 “{}” couldn't be imported. {}
 “{}” आयात नहीं कर सके। {}
 
@@ -21350,6 +21401,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}” is a folder: StyledEdit opens files.
 “{}” एक फ़ोल्डर है। StyledEdit फ़ाइलें खोलता है।
+
+“{}” is a folder: attach the files in it.
+“{}” एक फ़ोल्डर है: उसके अंदर की फ़ाइलें संलग्न करें।
 
 “{}” is an enterprise network.
 “{}” एक एंटरप्राइज़ नेटवर्क है।
@@ -21437,6 +21491,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 “{}” तारीख समझ में नहीं आई। 2026-11-21, tomorrow, Friday या Nov 21 आज़माएँ।
+
+“{}” isn’t a file: it wasn’t attached.
+“{}” फ़ाइल नहीं है: वह संलग्न नहीं हुई।
 
 “{}” isn’t a file: nothing was uploaded.
 “{}” फ़ाइल नहीं है: कुछ भी अपलोड नहीं हुआ।

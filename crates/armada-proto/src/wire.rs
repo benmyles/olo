@@ -238,6 +238,12 @@ pub struct DaemonStatus {
     /// why in words.
     #[serde(default)]
     pub pin_kinds: u32,
+    /// Whether a person's press of a pin takes the files of its `attach` blocks
+    /// (`pin_view::AttachBlock`): 0 from a daemon older, which would read no such field and
+    /// send the press alone. The app's attach block is off for one, saying so, and `oa`
+    /// sends it no files.
+    #[serde(default)]
+    pub pin_attach: u32,
 }
 
 /// A kind of pin as a daemon makes it ([`Request::PinKinds`]).

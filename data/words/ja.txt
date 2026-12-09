@@ -5428,6 +5428,9 @@ Files
 Files are being uploaded: wait for them, or stop them, before pasting more.
 ファイルをアップロード中です。さらに貼り付ける前に、完了を待つか停止してください。
 
+Files for {}: each is put in its own folder when you press one of this pin’s buttons, and it is told where.
+{}へのファイル：このピンのボタンを押すと、それぞれが専用のフォルダーに置かれ、その場所が伝えられます。
+
 Files on a host aren’t changed from here yet.
 ホストのファイルはまだここからは変更できません。
 
@@ -5691,6 +5694,9 @@ For the mice set to follow the others, and any you connect.
 
 For {} · process {}
 {}用 · プロセス{}
+
+For {}, sent with this pin’s next press
+{}宛て。このピンのボタンが次に押されたときに送られます
 
 For {}.
 {}用。
@@ -6942,6 +6948,9 @@ It stopped before it was done.
 
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 余っているCPU時間とディスク帯域だけを使います。作業中は遅くなりますが、操作を妨げません。
+
+It takes {} at most: take one off to attach another.
+添付できるのは{}までです。別のものを添付するには1つ取り除いてください。
 
 It was run by {} in {}.
 {1}で{0}が実行しました。
@@ -9885,6 +9894,12 @@ Nothing to undo
 
 Nothing typed in it yet
 まだ何も入力されていません
+
+Nothing was attached: “{}” is {}’s now.
+何も添付されませんでした。「{}」は今は{}のものです。
+
+Nothing was attached: “{}” isn’t shown now.
+何も添付されませんでした。「{}」は今表示されていません。
 
 Nothing was changed on {}.
 {}上では何も変更していません。
@@ -14905,6 +14920,9 @@ The bell's count in:
 The change couldn’t be made: {}.
 変更できませんでした：{}。
 
+The clipboard holds no file or picture to attach.
+クリップボードに添付できるファイルや画像がありません。
+
 The clock service (systemd-timedated) isn't answering.
 時計サービス（systemd-timedated）が応答しません。
 
@@ -16594,11 +16612,17 @@ Update Interval
 Update Now
 今すぐ更新
 
+Update Olo on the host to attach files to a pin.
+ピンにファイルを添付するには、ホストの Olo を更新してください。
+
 Update Olo on the host to place pins.
 ピンを配置するには、ホストの Olo を更新してください。
 
 Update Olo on {}
 {}の Olo を更新してください
+
+Update Olo on {} to attach files to a pin.
+ピンにファイルを添付するには、{}の Olo を更新してください。
 
 Update Olo on {} to change these here.
 ここで変更するには、{}の Olo を更新してください。
@@ -17253,6 +17277,15 @@ What was done stays done. Setting it up again carries on from there.
 
 What windows draw into stays out of swap, so the desktop never waits for it (Olo’s live patch of Intel’s driver).
 ウィンドウの描画用メモリをスワップさせないため、デスクトップが読み戻しを待つことはありません（Intelドライバー用のOloのライブパッチ）。
+
+What you attached to “{}” was taken off and sent to nobody: it is {}’s now.
+「{}」に添付したものは取り除かれ、誰にも送られていません。今は{}のものです。
+
+What you attached to “{}” was taken off and sent to nobody: it no longer asks for files.
+「{}」に添付したものは取り除かれ、誰にも送られていません。もうファイルを求めていません。
+
+What you attached to “{}” was taken off and sent to nobody: the pin was removed.
+「{}」に添付したものは取り除かれ、誰にも送られていません。ピンが削除されました。
 
 What you change applies when you leave Rescue.
 変更は復旧モードの終了時に反映されます。
@@ -17944,6 +17977,9 @@ a crate's misses together, the last 24 hours
 a day ago
 1日前
 
+a folder
+フォルダー
+
 a kernel thread
 カーネルスレッド
 
@@ -18582,6 +18618,9 @@ TOMLではありません
 
 not TOML (line {})
 TOMLではありません（{}行目）
+
+not a file
+ファイルではありません
 
 not a regular file
 通常のファイルではありません
@@ -20080,6 +20119,12 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} はプログラムです。Olo Agent Armada はプログラムを開きません。フォルダーで表示し、信頼できる場合はご自分で開いてください。
 
+{} is a program: a press gives it words alone, never files.
+{}はプログラムです。押されたときに渡されるのは文章だけで、ファイルは渡されません。
+
+{} is a program: it is given your words alone, never files.
+{}はプログラムです。渡されるのは文章だけで、ファイルは渡されません。
+
 {} is a read-only fork: nothing is pasted into it.
 {} は読み取り専用のフォークです。何も貼り付けられません。
 
@@ -20121,6 +20166,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} is installed  ·  {} is available
 {}をインストール済み  ·  {}が利用できます
+
+{} is no longer in this project: nothing can be sent to it.
+{}はもうこのプロジェクトにいません。何も送れません。
 
 {} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
 {}は割り当てを使い切りました。Token Poolには代わりに使える同じ種類のアカウントがありません：追加してください（「{}」）。
@@ -21100,6 +21148,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 “{}” can’t be deleted: 1Password keeps it for every account.
 「{}」は各アカウントに必要なため、1Passwordから削除できません。
 
+“{}” can’t be read: it wasn’t attached.
+「{}」を読み取れません。添付されませんでした。
+
 “{}” couldn't be imported. {}
 「{}」をインポートできませんでした。{}
 
@@ -21156,6 +21207,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 “{}” is a folder: StyledEdit opens files.
 「{}」はフォルダーです。StyledEditではファイルを開いてください。
+
+“{}” is a folder: attach the files in it.
+「{}」はフォルダーです。中のファイルを添付してください。
 
 “{}” is an enterprise network.
 「{}」は企業向けネットワークです。
@@ -21243,6 +21297,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 「{}」を日付として読み取れません。2026-11-21、tomorrow、Friday、Nov 21 などと入力してください。
+
+“{}” isn’t a file: it wasn’t attached.
+「{}」はファイルではありません。添付されませんでした。
 
 “{}” isn’t a file: nothing was uploaded.
 「{}」はファイルではありません。何もアップロードしていません。

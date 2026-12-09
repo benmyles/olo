@@ -1807,6 +1807,7 @@ File system:
 File watchers, linkers and large programs run into the kernel’s own ceilings.
 Files
 Files are being uploaded: wait for them, or stop them, before pasting more.
+Files for {}: each is put in its own folder when you press one of this pin’s buttons, and it is told where.
 Files on a host aren’t changed from here yet.
 Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
@@ -1895,6 +1896,7 @@ For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a
 For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 For the mice set to follow the others, and any you connect.
 For {} · process {}
+For {}, sent with this pin’s next press
 For {}.
 For:
 Force End
@@ -2312,6 +2314,7 @@ It sits in the columns now.
 It starts when {} starts.
 It stopped before it was done.
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
+It takes {} at most: take one off to attach another.
 It was run by {} in {}.
 It was run by {}.
 It wasn’t forgotten ({}).
@@ -3293,6 +3296,8 @@ Nothing to show yet
 Nothing to tune for its driver ({}) yet.
 Nothing to undo
 Nothing typed in it yet
+Nothing was attached: “{}” is {}’s now.
+Nothing was attached: “{}” isn’t shown now.
 Nothing was changed on {}.
 Nothing was cleared
 Nothing was removed from {}’s folder: another host is connected now.
@@ -4966,6 +4971,7 @@ The backups have only the version there now.
 The backups take {} there
 The bell's count in:
 The change couldn’t be made: {}.
+The clipboard holds no file or picture to attach.
 The clock service (systemd-timedated) isn't answering.
 The code from {}, at {}.
 The coming days, each its sky, low and high.
@@ -5529,8 +5535,10 @@ Upcoming
 Update
 Update Interval
 Update Now
+Update Olo on the host to attach files to a pin.
 Update Olo on the host to place pins.
 Update Olo on {}
+Update Olo on {} to attach files to a pin.
 Update Olo on {} to change these here.
 Update Olo on {} to place pins.
 Update Olo on “{}” to clear a screen’s history from here.
@@ -5749,6 +5757,9 @@ What should I wear tomorrow?
 What should change?
 What was done stays done. Setting it up again carries on from there.
 What windows draw into stays out of swap, so the desktop never waits for it (Olo’s live patch of Intel’s driver).
+What you attached to “{}” was taken off and sent to nobody: it is {}’s now.
+What you attached to “{}” was taken off and sent to nobody: it no longer asks for files.
+What you attached to “{}” was taken off and sent to nobody: the pin was removed.
 What you change applies when you leave Rescue.
 What you change is kept until Armada quits.
 What you put here, every agent of this project can read and use.
@@ -5979,6 +5990,7 @@ a backup
 a backup and the unfinished one
 a crate's misses together, the last 24 hours
 a day ago
+a folder
 a kernel thread
 a minute ago
 a program on a host isn’t run from here
@@ -6192,6 +6204,7 @@ not JSON
 not JSON (line {})
 not TOML
 not TOML (line {})
+not a file
 not a regular file
 not given again yet
 not in the running kernel
@@ -6691,6 +6704,8 @@ your own picture
 {} is a link to {}: Set Up makes nothing through a link in olo-agent-armada’s home. Take the link away as olo-agent-armada, then click Try Again.
 {} is a path on the host: it isn’t opened here.
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
+{} is a program: a press gives it words alone, never files.
+{} is a program: it is given your words alone, never files.
 {} is a read-only fork: nothing is pasted into it.
 {} is available.
 {} is back
@@ -6705,6 +6720,7 @@ your own picture
 {} is installed
 {} is installed  ·  up to date
 {} is installed  ·  {} is available
+{} is no longer in this project: nothing can be sent to it.
 {} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
 {} is protected by a password.
 {} is ready, made {} ({} to download). Install it? Olo downloads it in the background and switches to it when it's done: your windows stay open.{}
@@ -7031,6 +7047,7 @@ your own picture
 “{}” can't be imported. {}
 “{}” can't go inside itself.
 “{}” can’t be deleted: 1Password keeps it for every account.
+“{}” can’t be read: it wasn’t attached.
 “{}” couldn't be imported. {}
 “{}” couldn't be opened. {}
 “{}” couldn't be printed. {}
@@ -7050,6 +7067,7 @@ your own picture
 “{}” hasn’t allowed this computer its messages yet.
 “{}” is a folder: Olo Agent Armada pastes files. Paste the files in it, or an archive of it.
 “{}” is a folder: StyledEdit opens files.
+“{}” is a folder: attach the files in it.
 “{}” is an enterprise network.
 “{}” is asking something else to pair.
 “{}” is connected, but its messages aren’t answering. Olo keeps trying.
@@ -7079,6 +7097,7 @@ your own picture
 “{}” isn’t a day I can read for when it starts: try Nov 20, 2026-11-20 or Friday.
 “{}” isn’t a day I can read for when it stops repeating: leave it empty to go on for good.
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
+“{}” isn’t a file: it wasn’t attached.
 “{}” isn’t a file: nothing was uploaded.
 “{}” isn’t a setting.
 “{}” isn’t a time I can read for when it ends: try 14:30 or 2:30 PM.

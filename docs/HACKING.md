@@ -4188,7 +4188,12 @@ it.
   stem's middle with its extension whole, "the-release-notes-fo…agent.tar.gz",
   its whole in a tip and to agents: Agent Armada's files on a pin, and
   the File Manager's names in its side list; found-2, 2026-12-09: cut at
-  its end, a pin's file lost its kind), `StringView::size(points)` (a title's or lead's size, its row grown to
+  its end, a pin's file lost its kind; `style::fit_name_width(name,
+  size, font, room)` is that name as cut and its width, at layout, for
+  a box as wide as what is drawn in it, so what follows sits right
+  after a cut name, not where the room ends: Agent Armada's attached
+  files, the bar's and a pin's, a name then its size),
+  `StringView::size(points)` (a title's or lead's size, its row grown to
   fit), `StringView::beside(points)` (on the baseline of the text of
   that size beside it in its row: a small one centred by itself sits a
   point higher than the plain text beside it; a table's small column
@@ -8011,9 +8016,11 @@ Preferences ▸ Rex's caution, isn't empty space at the foot).
     and what's on a grid of its own are spaced by the kit, and a rule
     drawn across the gap between two sets them apart: a status bar's
     etched edge under a scroll bar's arrow; a control's own edge, inside
-    it, isn't one; two paragraphs' boxes are snapped outward to device
-    pixels and the next one placed to the nearest, so a pixel of TIGHT
-    between them may read as lost, and is allowed; a line set in pieces
+    it, isn't one; a paragraph's box is snapped outward to device pixels
+    and what follows placed to the nearest, so a pixel of TIGHT between
+    it and the next paragraph or control may read as lost, and is
+    allowed (a note of two lines under the Attach… it is about, at
+    1.5×); a line set in pieces
     a word apart is one line, and so is a link among its words, a control
     no taller than a label's row whose own words sit on the line's
     baseline: Rex's Host window, "Your agents and repositories: Set Up
@@ -40032,7 +40039,8 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
 - **The message bar's Attach…** (`attachments.rs`) chooses files
   (shown as Mail's composer shows them, each with its ✕); sent, they
   are put in the agent's folder first by a paste's road
-  (`transfers::put_for_message`, all or none, its progress on the bar),
+  (`transfers::put_for_message`, all or none, its progress on the bar;
+  each file read as it is then),
   then named in `Send { files }`, and taken away again where the daemon
   refuses it. Off, saying why, for a program or where
   `DaemonStatus.message_files` is false. Files with no words are a
@@ -43611,9 +43619,18 @@ in it is a fixture, a demo or a painted stand-in):
   line is Send's height, on Send's baseline at every scale. Files go
   with it (`attachments.rs`: one control with two users, the bar and a
   pin's `attach` block; what is attached is part of the draft and is
-  taken as it is sent): its Attach button, a drop, a paste and the
-  files' road to the agent are ARMADA-HOST-2 B's, and until then it
-  draws nothing. **A message goes to the agent the bar named when Send
+  taken as it is sent): each user keeps an `Attachments` of its own and
+  draws the same Attach… (`attach_button_of`) and row of files
+  (`attached_row`: each name cut in its stem, its size dim, its ✕),
+  mapping the messages (`AttachMsg`, by `AttachFor`) to its own. A file
+  is kept with its name and its size when attached (`Attached`: read
+  once, never as the row is drawn), or a pasted picture's bytes held in
+  memory (never written on the person's computer); each is read as it
+  is when it goes. A drop (`AttachMsg::Dropped`) and a paste of files or
+  a picture (`AttachMsg::Paste`, `transfers::read_files_or_picture`:
+  files, else a picture, never words) attach to the bar's draft as to a
+  pin's block; the bar sending them (a drop on it, Edit ▸ Paste of
+  files while its field has the keyboard) is ARMADA-HOST-2 B's. **A message goes to the agent the bar named when Send
   was pressed**, whose draft it is (`draft_owner`), whoever a row
   pressed since shows. **Nothing loses what a person wrote**: a send the
   daemon refuses, or that no answer comes for, puts the words back (and
@@ -44696,6 +44713,43 @@ in it is a fixture, a demo or a painted stand-in):
   drawing for its agent at two widths, one not sent, says why with the
   picture that is, naming the width (`pin_draw`; neither: why each, as the
   answer's error).
+- **A pin's `attach` block** (`pin_attach.rs`, ARMADA-HOST-3 C: "if an
+  agent wants something from me, like a screenshot, it can add a button
+  for me to attach that"): files a person sends the pin's owner with a
+  press of the pin, by the bar's control (`attachments.rs`), no second
+  one. `{"type": "attach", "id", "label", "most", "kind": "pictures"}`,
+  read from the view as it is and never its data
+  (`pin_view::AttachBlock`, `attach_blocks`): its id "attach" unless
+  said, a key as a picture's is, each its own (a view naming one
+  otherwise is refused at `oa pin set`, `attach_ids_wrong`: the
+  daemon's line names a block by its id, never by its label, which is a
+  view's free words); one file unless `most` says, 20 at most
+  (`files::MESSAGE_FILES_MAX`); `pictures` is the file panel's filter
+  and no more (the daemon decodes nothing); never in a grid's row (a
+  row's press carries no files: said where it would be). Drawn: its
+  label as a field's; Attach… (the kit's file panel, several where it
+  takes more than one) and, beside it where it fits whole, else under
+  it, who gets what is attached ("For b-api, sent with this pin’s next press": no "you", as
+  the agent's picture shows it too);
+  each file attached. A drop counts on the block alone (its `on_drop`:
+  nothing else in the tab takes one); Edit ▸ Paste attaches files or a
+  picture while the keyboard is in the block (`on_focus_changed`,
+  `PinsPane::attach_keyboard`). Past what it takes, a folder, or a file
+  that can't be read: said, not attached. What is attached is this
+  app's alone until a press (none of it asked of the host), held by its
+  `PinSlot` (host, project, pin, block) for the owner the pin had
+  (`pin_attach::Held`): as the pins come (`pins_came`), a pin removed,
+  set without the block or given another owner empties it, said on the
+  status line and sent to nobody, and files chosen for the owner it had
+  arrive to nothing. Lost at an in-place reload, as the bar's are.
+  Where it can't take files, Attach… is off with one line saying why
+  (not connected; a daemon whose `DaemonStatus.pin_attach` is 0, in
+  the tab's words for a host older; an owner whose record is gone; a
+  program's pin), and a drop or a paste there says it. The picture
+  drawn for its agent (a pane of its own) is the block as set: Attach…
+  and who it is for, never a file attached nor why it is off; a
+  program's pin, that a press gives it words alone (`PinDrawing::
+  owned_by`: the owner as the app knows it).
 - **Files both ways** (`olo_armada_proto::files`; the daemon's
   `files.rs`; the app's `transfers.rs`; `oa file`). The bytes go on a
   stream of their own beside the RPC's: a connection to the daemon's

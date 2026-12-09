@@ -5428,6 +5428,9 @@ Files
 Files are being uploaded: wait for them, or stop them, before pasting more.
 파일을 업로드하는 중입니다. 더 붙여넣기 전에 끝날 때까지 기다리거나 중지하세요.
 
+Files for {}: each is put in its own folder when you press one of this pin’s buttons, and it is told where.
+{}에게 보낼 파일: 이 핀의 버튼을 누르면 각 파일이 전용 폴더에 놓이고, 위치가 전달됩니다.
+
 Files on a host aren’t changed from here yet.
 호스트의 파일은 아직 여기에서 변경할 수 없습니다.
 
@@ -5691,6 +5694,9 @@ For the mice set to follow the others, and any you connect.
 
 For {} · process {}
 실행 시간 {} · 프로세스 {}
+
+For {}, sent with this pin’s next press
+{}에게, 이 핀을 다음에 누를 때 함께 보냄
 
 For {}.
 {}용.
@@ -6942,6 +6948,9 @@ It stopped before it was done.
 
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 다른 작업이 쓰지 않는 CPU 시간과 디스크만 사용합니다. 작업 중에는 느려질 수 있지만 하던 일을 방해하지 않습니다.
+
+It takes {} at most: take one off to attach another.
+최대 {}까지 첨부할 수 있습니다. 다른 파일을 첨부하려면 하나를 빼세요.
 
 It was run by {} in {}.
 {0}이(가) {1}에서 실행했습니다.
@@ -9885,6 +9894,12 @@ Nothing to undo
 
 Nothing typed in it yet
 아직 입력된 내용 없음
+
+Nothing was attached: “{}” is {}’s now.
+아무것도 첨부되지 않았습니다. ‘{}’은(는) 이제 {}의 것입니다.
+
+Nothing was attached: “{}” isn’t shown now.
+아무것도 첨부되지 않았습니다. ‘{}’이(가) 지금 표시되지 않습니다.
 
 Nothing was changed on {}.
 {}에서 변경된 내용이 없습니다.
@@ -14905,6 +14920,9 @@ The bell's count in:
 The change couldn’t be made: {}.
 변경할 수 없습니다: {}.
 
+The clipboard holds no file or picture to attach.
+클립보드에 첨부할 파일이나 그림이 없습니다.
+
 The clock service (systemd-timedated) isn't answering.
 시계 서비스(systemd-timedated)가 응답하지 않습니다.
 
@@ -16594,11 +16612,17 @@ Update Interval
 Update Now
 지금 업데이트
 
+Update Olo on the host to attach files to a pin.
+핀에 파일을 첨부하려면 호스트의 Olo를 업데이트하세요.
+
 Update Olo on the host to place pins.
 핀을 배치하려면 호스트의 Olo를 업데이트하세요.
 
 Update Olo on {}
 {}의 Olo를 업데이트하세요
+
+Update Olo on {} to attach files to a pin.
+핀에 파일을 첨부하려면 {}의 Olo를 업데이트하세요.
 
 Update Olo on {} to change these here.
 여기서 변경하려면 {}의 Olo를 업데이트하세요.
@@ -17253,6 +17277,15 @@ What was done stays done. Setting it up again carries on from there.
 
 What windows draw into stays out of swap, so the desktop never waits for it (Olo’s live patch of Intel’s driver).
 창이 그려지는 메모리가 스왑으로 내려가지 않아 데스크톱이 이를 기다리지 않습니다(Intel 드라이버용 Olo 라이브 패치).
+
+What you attached to “{}” was taken off and sent to nobody: it is {}’s now.
+‘{}’에 첨부한 것은 빠졌고 아무에게도 보내지 않았습니다. 이제 {}의 것입니다.
+
+What you attached to “{}” was taken off and sent to nobody: it no longer asks for files.
+‘{}’에 첨부한 것은 빠졌고 아무에게도 보내지 않았습니다. 더 이상 파일을 요청하지 않습니다.
+
+What you attached to “{}” was taken off and sent to nobody: the pin was removed.
+‘{}’에 첨부한 것은 빠졌고 아무에게도 보내지 않았습니다. 핀이 제거되었습니다.
 
 What you change applies when you leave Rescue.
 변경 사항은 복구 모드에서 나갈 때 적용됩니다.
@@ -17944,6 +17977,9 @@ a crate's misses together, the last 24 hours
 a day ago
 하루 전
 
+a folder
+폴더
+
 a kernel thread
 커널 스레드
 
@@ -18582,6 +18618,9 @@ TOML이 아님
 
 not TOML (line {})
 TOML이 아님({}행)
+
+not a file
+파일이 아님
 
 not a regular file
 일반 파일이 아님
@@ -20080,6 +20119,12 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {}은(는) 프로그램이며, Olo Agent Armada는 프로그램을 열지 않습니다. 폴더에서 보고, 신뢰할 수 있으면 직접 여세요.
 
+{} is a program: a press gives it words alone, never files.
+{}은(는) 프로그램입니다. 누르면 글만 전달되고 파일은 전달되지 않습니다.
+
+{} is a program: it is given your words alone, never files.
+{}은(는) 프로그램입니다. 글만 전달되고 파일은 전달되지 않습니다.
+
 {} is a read-only fork: nothing is pasted into it.
 {}은(는) 읽기 전용 포크입니다. 아무것도 붙여넣지 않습니다.
 
@@ -20121,6 +20166,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} is installed  ·  {} is available
 {} 설치됨  ·  {} 사용 가능
+
+{} is no longer in this project: nothing can be sent to it.
+{}은(는) 더 이상 이 프로젝트에 없습니다. 아무것도 보낼 수 없습니다.
 
 {} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
 {}의 할당량이 소진되었고, Token Pool에는 대신 쓸 같은 종류의 다른 계정이 없습니다: 계정을 추가하세요(“{}”).
@@ -21100,6 +21148,9 @@ other: 이 창에서 ‘{}’ 외 프로그램 {n}개가 아직 실행 중입니
 “{}” can’t be deleted: 1Password keeps it for every account.
 ‘{}’ 항목은 모든 계정에 필요해 1Password에서 삭제할 수 없습니다.
 
+“{}” can’t be read: it wasn’t attached.
+‘{}’을(를) 읽을 수 없습니다. 첨부되지 않았습니다.
+
 “{}” couldn't be imported. {}
 ‘{}’ 항목을 가져오지 못했습니다. {}
 
@@ -21156,6 +21207,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 “{}” is a folder: StyledEdit opens files.
 ‘{}’ 항목은 폴더입니다. StyledEdit는 파일을 엽니다.
+
+“{}” is a folder: attach the files in it.
+‘{}’은(는) 폴더입니다. 안에 있는 파일을 첨부하세요.
 
 “{}” is an enterprise network.
 ‘{}’ 네트워크는 기업용입니다.
@@ -21243,6 +21297,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 입력한 날짜 ‘{}’: 알아볼 수 없는 형식입니다. 2026-11-21, tomorrow, Friday 또는 Nov 21처럼 입력하세요.
+
+“{}” isn’t a file: it wasn’t attached.
+‘{}’은(는) 파일이 아닙니다. 첨부되지 않았습니다.
 
 “{}” isn’t a file: nothing was uploaded.
 ‘{}’은(는) 파일이 아닙니다. 아무것도 업로드하지 않았습니다.

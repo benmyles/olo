@@ -1,0 +1,16 @@
+{
+  "title": "An attach block with no words",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "attach"
+      },
+      {
+        "type": "button",
+        "label": "Send",
+        "action": "send"
+      }
+    ]
+  }
+}

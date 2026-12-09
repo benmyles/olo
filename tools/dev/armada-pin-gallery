@@ -23,7 +23,10 @@ and the daemon, the app and the headless session end with the tool however it en
 daemon by PR_SET_PDEATHSIG, the session by `tsession start --owner`). The project
 `gallery`'s pins are each owned by an agent that is a command, started only where a fixture
 of its has files, an answer or an ask: it puts them on its pins (`oa pin file`, `answer`,
-`attention`), as only a pin's own agent can, and ends.
+`attention`), as only a pin's own agent can, and ends. A pin with an `attach` block is
+`gallery-asks`'s instead, a Claude Code agent's record that is never started: the block shows
+as it does for an agent that takes files (a program's pin takes none), and the fixture names
+no other owner and gives its agent nothing to do.
 
 The programs are ARMADA_BIN's (a build's folder), else the tree's target/debug:
 `jato build -p olo-armada -p olo-armadad` first. Sheets go to DIR (by default
@@ -45,6 +48,7 @@ BIN = os.environ.get("ARMADA_BIN", os.path.join(ROOT, "target/debug"))
 TS = ["/usr/bin/python3", os.path.join(ROOT, "tools/dev/tsession")]
 TREE = "gallery"
 OWNER = "gallery-pins"
+ASKS = "gallery-asks"
 # (A third of the screen and all of it: a pin drawn at the narrowest a column gives it and at
 # its column's width in each.)
 ARRANGEMENTS = (("third", (0.0, 0.0, 1.0 / 3.0, 1.0)), ("whole", (0.0, 0.0, 1.0, 1.0)))
@@ -61,6 +65,7 @@ KEYS = {
     "section": {"title", "count", "children", "words"}, "steps": {"items", "label", "bar", "empty"},
     "callout": {"level", "title", "text"}, "time": {"at", "label"}, "facts": {"rows", "empty", "words"},
     "tick": {"label", "value", "action", "detail"},
+    "attach": {"label", "most", "kind"},
 }
 STATES = {"todo", "doing", "done", "blocked", "skipped", "failed"}
 LEVELS = {"note", "warning", "failure", "done"}
@@ -99,6 +104,13 @@ def fixtures(only=()):
     return out
 
 
+def asks_files(block):
+    """Whether a view has an `attach` block anywhere in it."""
+    if isinstance(block, dict):
+        return block.get("type") == "attach" or any(asks_files(v) for v in block.values())
+    return isinstance(block, list) and any(asks_files(b) for b in block)
+
+
 def shape_faults(where, fixture):
     """What is wrong with a fixture's shape, each with the fixture and the key."""
     faults = []
@@ -116,6 +128,11 @@ def shape_faults(where, fixture):
             faults.append(f"{where}: “{key}” is no words")
     if "answer" in fixture and press is None:
         faults.append(f"{where}: “answer” answers a press: it has none")
+    if asks_files(fixture.get("view")):
+        # (Its owner is gallery-asks, a Claude Code agent's record that is never started.)
+        for key in ("owner", "answer", "attention"):
+            if key in fixture:
+                faults.append(f"{where}: a pin with an attach block is gallery-asks’s, never started: no “{key}”")
     if "kind" in fixture:
         # (Its data and its folds are checked by the daemon as it is set, and by the cargo lint.)
         if "view" in fixture:
@@ -155,6 +172,13 @@ def shape_faults(where, fixture):
                     faults.append(f"{where}: {at} (steps): item {i + 1} has no “text”")
                 elif item.get("state", "todo") not in STATES:
                     faults.append(f"{where}: {at} (steps): item {i + 1}’s “state” {item['state']!r} isn’t one of {sorted(STATES)}")
+        if kind == "attach":
+            if "id" in block and not (isinstance(block["id"], str) and ID.fullmatch(block["id"])):
+                faults.append(f"{where}: {at} (attach): “id” {block['id']!r} isn’t an id (letters, digits, - _ ., 64 at most)")
+            if "most" in block and not (isinstance(block["most"], int) and 1 <= block["most"] <= 20):
+                faults.append(f"{where}: {at} (attach): “most” {block['most']!r} isn’t a count from 1 to 20")
+            if block.get("kind", "pictures") != "pictures":
+                faults.append(f"{where}: {at} (attach): “kind” {block['kind']!r} isn’t “pictures”")
         if kind == "callout" and block.get("level", "note") not in LEVELS:
             faults.append(f"{where}: {at} (callout): “level” {block['level']!r} isn’t one of {sorted(LEVELS)}")
         if kind == "time" and "at" in block and not isinstance(block["at"], (int, float, str)):
@@ -194,7 +218,7 @@ class Run:
         self.said = {}
         # (The pins' agents, and what each does on its pins once they are set: a line of
         # `oa` each.)
-        self.owners = {OWNER}
+        self.owners = {OWNER, ASKS}
         self.steps = {}
 
     def ts(self, *args):
@@ -227,6 +251,7 @@ class Run:
         os.makedirs(folder)
         self.oa("project", "create", "Gallery", "--folder", folder)
         self.oa("agent", "add", TREE, OWNER, "--cli", "command", "--cwd", folder, "--", "/bin/sh", "-c", "sleep 3600")
+        self.oa("agent", "add", TREE, ASKS, "--cli", "claude", "--cwd", folder)
         self.ts("run", self.session, "USER=dana", "LOGNAME=dana", f"HOME={self.home}", f"OLO_DATA={ROOT}/data",
                 f"OLO_ARMADA_STATE_DIR={self.state}", f"OLO_ARMADA_SOCK={self.env['OLO_ARMADA_SOCK']}", "OLO_NO_FINGERPRINT=1", *self.app_env,
                 os.path.join(BIN, "olo-armada"), "--tab", "pins")
@@ -264,7 +289,7 @@ class Run:
         now_ms = int(time.time() * 1000)
         data = json.dumps(made_now(fixture.get("data", {}), now_ms))
         made = ["--kind", fixture["kind"]] if "kind" in fixture else ["--view", json.dumps(made_now(fixture["view"], now_ms))]
-        owner = fixture.get("owner", OWNER)
+        owner = fixture.get("owner", ASKS if asks_files(fixture.get("view")) else OWNER)
         if owner not in self.owners:
             self.oa("agent", "add", TREE, owner, "--cli", "command", "--cwd", self.folder, "--", "/bin/sh", "-c", "sleep 3600")
             self.owners.add(owner)

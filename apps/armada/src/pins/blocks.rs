@@ -884,13 +884,13 @@ mod tests {
         let mut before = Vec::new();
         for (block, pins) in gallery() {
             match block.as_str() {
-                "section" | "steps" | "callout" | "time" | "facts" | "tick" => groups.push((block, pins)),
+                "section" | "steps" | "callout" | "time" | "facts" | "tick" | "attach" => groups.push((block, pins)),
                 kind if kind.starts_with("kind-") => groups.push((block, pins)),
                 _ => before.extend(pins),
             }
         }
         // (The new blocks' and each kind's: a kind with no fixtures is no kind drawn.)
-        let mut want: Vec<String> = ["section", "steps", "callout", "time", "facts", "tick"].map(String::from).into_iter().chain(olo_armada_proto::pin_kinds::all().map(|k| format!("kind-{}", k.name))).collect();
+        let mut want: Vec<String> = ["section", "steps", "callout", "time", "facts", "tick", "attach"].map(String::from).into_iter().chain(olo_armada_proto::pin_kinds::all().map(|k| format!("kind-{}", k.name))).collect();
         want.sort();
         assert_eq!(groups.iter().map(|(b, _)| b.clone()).collect::<Vec<_>>(), want, "each new block and kind has its fixtures");
         groups.push(("the blocks there were".into(), before));
@@ -1234,7 +1234,7 @@ mod tests {
         until_nodes(&window, drawn, |nodes| said(nodes, drawn));
         let again = pinned.clone();
         ask(&window, move |app, cx| {
-            app.pins_came(vec![again(olo_kit::when::now() * 1000 - 50_000)]);
+            app.pins_came(vec![again(olo_kit::when::now() * 1000 - 50_000)], cx);
             cx.invalidate();
         });
         until_nodes(&window, now, |nodes| said(nodes, now));

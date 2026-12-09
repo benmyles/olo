@@ -5462,6 +5462,9 @@ Fichiers
 Files are being uploaded: wait for them, or stop them, before pasting more.
 Des fichiers sont en cours d’envoi : attendez la fin, ou arrêtez-les, avant d’en coller d’autres.
 
+Files for {}: each is put in its own folder when you press one of this pin’s buttons, and it is told where.
+Fichiers pour {} : quand vous appuyez sur l’un des boutons de cette épingle, chacun est placé dans son propre dossier, et il apprend où.
+
 Files on a host aren’t changed from here yet.
 Les fichiers d’un hôte ne se modifient pas encore d’ici.
 
@@ -5725,6 +5728,9 @@ Pour les souris réglées pour suivre les autres, et celles que vous branchez.
 
 For {} · process {}
 Depuis {} · processus {}
+
+For {}, sent with this pin’s next press
+Pour {}, envoyés à la prochaine pression sur cette épingle
 
 For {}.
 Pour {}.
@@ -6979,6 +6985,9 @@ Il s’est arrêté avant la fin.
 
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 Il ne prend que ce dont rien d’autre ne veut, du temps du processeur et du disque : jamais dans vos pattes, mais plus lent pendant que vous travaillez.
+
+It takes {} at most: take one off to attach another.
+Il accepte {} au plus : retirez-en un pour en joindre un autre.
 
 It was run by {} in {}.
 Il a été lancé par {} dans {}.
@@ -9924,6 +9933,12 @@ Rien à annuler
 
 Nothing typed in it yet
 Rien n’y a encore été tapé
+
+Nothing was attached: “{}” is {}’s now.
+Rien n’a été joint : « {} » est désormais à {}.
+
+Nothing was attached: “{}” isn’t shown now.
+Rien n’a été joint : « {} » n’est pas affichée en ce moment.
 
 Nothing was changed on {}.
 Rien n’a été modifié sur {}.
@@ -14958,6 +14973,9 @@ Le compteur de la cloche en :
 The change couldn’t be made: {}.
 La modification n’a pas pu être faite : {}.
 
+The clipboard holds no file or picture to attach.
+Le presse-papiers ne contient aucun fichier ni aucune image à joindre.
+
 The clock service (systemd-timedated) isn't answering.
 Le service d’horloge (systemd-timedated) ne répond pas.
 
@@ -16659,11 +16677,17 @@ Intervalle d’actualisation
 Update Now
 Mettre à jour maintenant
 
+Update Olo on the host to attach files to a pin.
+Mettez Olo à jour sur l’hôte pour joindre des fichiers à une épingle.
+
 Update Olo on the host to place pins.
 Mettez Olo à jour sur l’hôte pour placer les épingles.
 
 Update Olo on {}
 Mettez Olo à jour sur {}
+
+Update Olo on {} to attach files to a pin.
+Mettez Olo à jour sur {} pour joindre des fichiers à une épingle.
 
 Update Olo on {} to change these here.
 Mettez Olo à jour sur {} pour modifier ces réglages ici.
@@ -17318,6 +17342,15 @@ Ce qui a été fait reste fait. Relancer la configuration reprend à partir de l
 
 What windows draw into stays out of swap, so the desktop never waits for it (Olo’s live patch of Intel’s driver).
 La mémoire où les fenêtres dessinent reste hors du swap, si bien que le bureau ne l’attend jamais (correctif à chaud d’Olo pour le pilote Intel).
+
+What you attached to “{}” was taken off and sent to nobody: it is {}’s now.
+Ce que vous aviez joint à « {} » a été retiré et n’a été envoyé à personne : elle est désormais à {}.
+
+What you attached to “{}” was taken off and sent to nobody: it no longer asks for files.
+Ce que vous aviez joint à « {} » a été retiré et n’a été envoyé à personne : elle ne demande plus de fichiers.
+
+What you attached to “{}” was taken off and sent to nobody: the pin was removed.
+Ce que vous aviez joint à « {} » a été retiré et n’a été envoyé à personne : l’épingle a été supprimée.
 
 What you change applies when you leave Rescue.
 Vos modifications s’appliquent quand vous quittez Rescue.
@@ -18009,6 +18042,9 @@ les échecs d'une crate cumulés, dernières 24 heures
 a day ago
 il y a un jour
 
+a folder
+un dossier
+
 a kernel thread
 un thread du noyau
 
@@ -18657,6 +18693,9 @@ pas du TOML
 
 not TOML (line {})
 pas du TOML (ligne {})
+
+not a file
+pas un fichier
 
 not a regular file
 pas un fichier ordinaire
@@ -20270,6 +20309,12 @@ il y a {} heures
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} est un programme, et Olo Agent Armada n’ouvre pas les programmes : affichez-le dans le dossier, et ouvrez-le vous-même si vous lui faites confiance.
 
+{} is a program: a press gives it words alone, never files.
+{} est un programme : une pression ne lui donne que des mots, jamais de fichiers.
+
+{} is a program: it is given your words alone, never files.
+{} est un programme : il ne reçoit que vos mots, jamais de fichiers.
+
 {} is a read-only fork: nothing is pasted into it.
 {} est une bifurcation en lecture seule : rien n’y est collé.
 
@@ -20311,6 +20356,9 @@ Installation de {} ({}, {} %). Olo y passe une fois terminé : vos fenêtres r
 
 {} is installed  ·  {} is available
 {} est installé  ·  {} est disponible
+
+{} is no longer in this project: nothing can be sent to it.
+{} ne fait plus partie de ce projet : rien ne peut lui être envoyé.
 
 {} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
 {} n’a plus de quota, et le Token Pool n’a aucun autre compte de ce type pour prendre le relais : ajoutez-en un (« {} »).
@@ -21294,6 +21342,9 @@ other: « {} » et {n} autres programmes tournent encore dans cette fenêtre. 
 “{}” can’t be deleted: 1Password keeps it for every account.
 « {} » ne peut pas être supprimé : 1Password le garde pour chaque compte.
 
+“{}” can’t be read: it wasn’t attached.
+« {} » est illisible : il n’a pas été joint.
+
 “{}” couldn't be imported. {}
 « {} » n’a pas pu être importé. {}
 
@@ -21350,6 +21401,9 @@ other: « {} » et {n} autres programmes tournent encore dans cette fenêtre. 
 
 “{}” is a folder: StyledEdit opens files.
 « {} » est un dossier : StyledEdit ouvre des fichiers.
+
+“{}” is a folder: attach the files in it.
+« {} » est un dossier : joignez les fichiers qu’il contient.
 
 “{}” is an enterprise network.
 « {} » est un réseau d’entreprise.
@@ -21437,6 +21491,9 @@ other: « {} » et {n} autres programmes tournent encore dans cette fenêtre. 
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 Date « {} » non reconnue. Essayez 2026-11-21, tomorrow, Friday ou Nov 21.
+
+“{}” isn’t a file: it wasn’t attached.
+« {} » n’est pas un fichier : il n’a pas été joint.
 
 “{}” isn’t a file: nothing was uploaded.
 « {} » n’est pas un fichier : rien n’a été envoyé.

@@ -168,8 +168,7 @@ fn agent_folder(engine: &ArmadaEngine, agent_id: &str, what: &str) -> Option<Hel
     Some(held)
 }
 
-/// The most files one message carries.
-pub const MESSAGE_FILES_MAX: usize = 20;
+pub use olo_armada_proto::files::MESSAGE_FILES_MAX;
 
 /// The files a person sends `agent` with a message (`Request::Send`'s `files`): each a
 /// bare name its upload into the agent's own folder answered, made a path here, a regular

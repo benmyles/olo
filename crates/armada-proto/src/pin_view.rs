@@ -336,7 +336,7 @@ fn walk(block: &Value, data: Option<&Value>, depth: usize, count: &mut usize, sa
             text("label", MOST_LABEL, false, said);
             text("value", MOST_LABEL, false, said);
         }
-        "progress" | "field" | "checkbox" | "select" | "button" => text("label", MOST_LABEL, false, said),
+        "progress" | "field" | "checkbox" | "select" | "button" | "attach" => text("label", MOST_LABEL, false, said),
         // (An item ticked: its words as a list's item's, its detail under them.)
         "tick" => {
             text("label", MOST_ITEM, false, said);
@@ -385,6 +385,95 @@ fn walk(block: &Value, data: Option<&Value>, depth: usize, count: &mut usize, sa
 
 fn said_of(value: &Value) -> String {
     said(value)
+}
+
+/// What an `attach` block is called where its view gives it no `id`.
+pub const ATTACH_ID: &str = "attach";
+
+/// A pin's `attach` block (ARMADA-HOST-3 C: "if an agent wants something from me, like a
+/// screenshot, it can add a button for me to attach that"), as every app and the daemon
+/// read it: files a person sends its owner with a press of the pin. Read from the view as
+/// it is, never from its data, so the daemon checks a press against what the person saw.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AttachBlock {
+    /// Its id ([`ATTACH_ID`] unless the view says), a key as a picture's is
+    /// ([`crate::pin_picture_key_ok`]): what the daemon's line names it by, never its label.
+    pub id: String,
+    /// How many files it takes: 1 unless the view says, [`crate::files::MESSAGE_FILES_MAX`]
+    /// at most.
+    pub most: usize,
+    /// It asks for pictures (`"kind": "pictures"`): the app's file panel shows them first.
+    /// The daemon decodes nothing.
+    pub pictures: bool,
+}
+
+impl AttachBlock {
+    /// Block `block` read, where it is an `attach` block.
+    pub fn of(block: &Value) -> Option<AttachBlock> {
+        if kind_of(block) != "attach" {
+            return None;
+        }
+        let id = block.get("id").and_then(Value::as_str).unwrap_or(ATTACH_ID).to_owned();
+        let most = block.get("most").and_then(Value::as_u64).map_or(1, |most| usize::try_from(most).unwrap_or(usize::MAX).clamp(1, crate::files::MESSAGE_FILES_MAX));
+        let pictures = block.get("kind").and_then(Value::as_str) == Some("pictures");
+        Some(AttachBlock { id, most, pictures })
+    }
+}
+
+/// The `attach` blocks of a view, in its order, as the app draws them: in its columns and
+/// rows ([`DEEPEST`], [`MOST_BLOCKS`]), never in a grid's row (a row's press is about its
+/// row, and carries no files).
+pub fn attach_blocks(view: &Value) -> Vec<AttachBlock> {
+    fn walk(block: &Value, depth: usize, count: &mut usize, out: &mut Vec<AttachBlock>) {
+        *count += 1;
+        if depth > DEEPEST || *count > MOST_BLOCKS {
+            return;
+        }
+        if let Some(attach) = AttachBlock::of(block) {
+            out.push(attach);
+        }
+        if matches!(kind_of(block), "column" | "row" | "section") {
+            for child in block.get("children").and_then(Value::as_array).into_iter().flatten() {
+                walk(child, depth + 1, count, out);
+            }
+        }
+    }
+    let (mut count, mut out) = (0, Vec::new());
+    walk(view, 0, &mut count, &mut out);
+    out
+}
+
+/// Why a view can't be set, in words, where its `attach` blocks are named wrong: an id
+/// that isn't a key (the daemon's own line names a block by it, where a view's free words
+/// could speak for the daemon), or two blocks named alike.
+pub fn attach_ids_wrong(view: &Value) -> Option<String> {
+    let mut named: Vec<&str> = Vec::new();
+    let mut wrong = None;
+    fn walk<'a>(block: &'a Value, named: &mut Vec<&'a str>, wrong: &mut Option<String>) {
+        if wrong.is_some() {
+            return;
+        }
+        if kind_of(block) == "attach" {
+            let id = match block.get("id") {
+                None => ATTACH_ID,
+                Some(Value::String(id)) if crate::pin_picture_key_ok(id) => id.as_str(),
+                Some(other) => {
+                    *wrong = Some(format!("“{}” can’t name an attach block: letters, digits, '-', '_' and '.', at most 64 of them", shown(&said(other), 40, false).0));
+                    return;
+                }
+            };
+            if named.contains(&id) {
+                *wrong = Some(format!("two attach blocks are named “{id}”: give each an \"id\" of its own"));
+                return;
+            }
+            named.push(id);
+        }
+        for child in block.get("children").and_then(Value::as_array).into_iter().flatten() {
+            walk(child, named, wrong);
+        }
+    }
+    walk(view, &mut named, &mut wrong);
+    wrong
 }
 
 #[cfg(test)]
@@ -445,5 +534,23 @@ mod tests {
         assert!(said[2].contains("55 rows, the first 50 shown"), "{said:#?}");
         assert!(cut_by_caps(&view, &json!({ "steps": [{ "text": "One", "state": "doing" }], "facts": { "b": 2, "a": 1 } })).is_empty());
         assert_eq!(facts_of(&json!({ "rows": { "b": 2, "a": 1 } }), None), [("a".to_owned(), "1".to_owned()), ("b".to_owned(), "2".to_owned())]);
+    }
+
+    /// A view's `attach` blocks as the app draws them and the daemon checks a press against
+    /// them: its own id or "attach", one file unless it says, never past a message's 20,
+    /// read from the view and never its data, none in a grid's row, and those in a section. (Faults: a block
+    /// asking for 1,000 files taken at its word; one bound to the data, which an agent's
+    /// next data changes under the person's press; one in a row the daemon would take
+    /// files for; one in a section the app draws and the daemon would refuse files for.)
+    #[test]
+    fn a_views_attach_blocks_are_read_as_the_app_draws_them() {
+        let view = json!({ "type": "column", "children": [
+            { "type": "attach", "label": "A screenshot" },
+            { "type": "row", "children": [{ "type": "attach", "id": "logs", "most": 1000, "kind": "pictures" }, { "type": "attach", "id": "more", "most": "{{n}}" }] },
+            { "type": "grid", "rows": [{ "key": "r1", "cells": [{ "type": "attach", "id": "in-row" }] }] },
+            { "type": "section", "id": "env", "title": "Where it runs", "children": [{ "type": "attach", "id": "in-section" }] },
+        ]});
+        let read: Vec<(String, usize, bool)> = attach_blocks(&view).into_iter().map(|a| (a.id, a.most, a.pictures)).collect();
+        assert_eq!(read, [("attach".into(), 1, false), ("logs".into(), crate::files::MESSAGE_FILES_MAX, true), ("more".into(), 1, false), ("in-section".into(), 1, false)]);
     }
 }

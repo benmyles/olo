@@ -49,14 +49,13 @@
 //! is written, and the receipt after ("Given to builder as its own command.").
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 
 use olo_armada_proto::{DeliveryStatus, KeptBecause, SendReceipt};
 use olo_kit::ScrollHandle;
 use olo_kit::widgets::ScrollView;
 
 use super::*;
-use crate::attachments::{AttachFor, Attachments};
+use crate::attachments::{AttachFor, Attached, Attachments};
 
 /// The most lines the bar grows to before it scrolls.
 const MOST_LINES: usize = 5;
@@ -238,25 +237,20 @@ impl ArmadaApp {
         &self.message_row(from).attached
     }
 
-    /// `paths` attached to the draft of `key`: the bar's, where it holds that one; else
+    /// `files` attached to the draft of `key`: the bar's, where it holds that one; else
     /// kept with it.
-    pub(crate) fn message_attach(&mut self, from: MessageFrom, key: &str, paths: Vec<PathBuf>) {
+    pub(crate) fn message_attach(&mut self, from: MessageFrom, key: &str, files: Vec<Attached>) {
         let row = self.message_row_mut(from);
         if row.holds.as_deref() == Some(key) {
-            row.attached.add(paths);
+            row.attached.add(files, usize::MAX);
         } else {
-            row.parked.entry(key.to_owned()).or_default().add(paths);
+            row.parked.entry(key.to_owned()).or_default().add(files, usize::MAX);
         }
     }
 
     /// The `i`th file attached to the draft in the bar, taken off.
     pub(crate) fn message_detach(&mut self, from: MessageFrom, i: usize) {
-        let row = self.message_row_mut(from);
-        let mut files: Vec<PathBuf> = row.attached.take().files().to_vec();
-        if i < files.len() {
-            files.remove(i);
-        }
-        row.attached.add(files);
+        self.message_row_mut(from).attached.remove(i);
     }
 
     pub(crate) fn message_uploading(&self, from: MessageFrom) -> bool {
@@ -562,9 +556,9 @@ impl ArmadaApp {
         // (What was attached goes with it, put in the agent's folder first, and is kept with
         // the words until the daemon has taken them.)
         let attached = self.message_row_mut(from).attached.take();
-        let files: Vec<PathBuf> = attached.files().to_vec();
+        let files: Vec<Attached> = attached.files().to_vec();
         if !files.is_empty() {
-            let name = files[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = files[0].name.clone();
             self.message_row_mut(from).uploading = Some(crate::transfers::Progress { name, index: 1, count: files.len(), done: 0, total: 0 });
         }
         let sending = Sending { key, text: text.clone(), attached };
@@ -763,7 +757,7 @@ mod tests {
                 app.trees = vec![project];
                 app.agents = vec![agent("a"), agent("lead")];
                 app.status = Some(olo_armada_proto::DaemonStatus { sent_about: true, ..status(true) });
-                app.pins_came(pins);
+                app.pins_came(pins, cx);
                 app.tab = MainTab::Pins;
                 cx.invalidate();
             });

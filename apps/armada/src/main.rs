@@ -1714,7 +1714,7 @@ impl ArmadaApp {
         self.presence = snap.presence;
         self.people.told(self.presence.clone());
         self.people_changed();
-        self.pins_came(snap.pins);
+        self.pins_came(snap.pins, cx);
 
         // (The agent shown stays, while it is there; its row is lit where the tree is next
         // drawn, in the order drawn then: `keep_agent_row`.)
@@ -2253,6 +2253,8 @@ impl ArmadaApp {
                 let editing = self.shown_file_manager().is_some_and(|f| f.view.read(cx).editing_location());
                 (editing, editing && olo_kit::clipboard::has_text(), true)
             }
+            // (The keyboard in a pin's attach block: Paste attaches files or a picture there.)
+            None if self.tab == MainTab::Pins && self.pins_pane.attach_keyboard.is_some() => (false, crate::transfers::offers_files(), false),
             // (Paste as the terminal's own menu has it: on for text, files or a picture.)
             None => (on_terminal && self.term_selected.get(), on_terminal && !is_ro_fork && (olo_kit::clipboard::has_text() || crate::transfers::offers_files()), on_terminal),
         };
@@ -3725,6 +3727,9 @@ impl View for ArmadaApp {
             "terminal.new_in" => self.message(Msg::ChooseTerminalFolder, cx),
             "terminal.copy" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, _| f.copy_to_clipboard()),
             "terminal.paste" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, cx| f.paste_from_clipboard(cx)),
+            "terminal.paste" if self.tab == MainTab::Pins && let Some(slot) = self.pins_pane.attach_keyboard.clone() => {
+                self.attach_message(crate::attachments::AttachMsg::Paste(crate::attachments::AttachFor::Pin(slot)), cx);
+            }
             "terminal.select_all" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, cx| f.select_all_text(cx)),
             "terminal.select_all" if self.tab == MainTab::Activity => self.activity_select_all(cx),
             "terminal.copy" => self.terminal.update(cx, |t, cx| t.copy(cx)),
@@ -5208,7 +5213,7 @@ impl ArmadaApp {
                 }
                 ServerPush::PinsUpdated { tree_id, pins } => {
                     if self.active_tree.as_deref() == Some(tree_id.as_str()) {
-                        self.pins_came(pins);
+                        self.pins_came(pins, cx);
                         cx.invalidate();
                     }
                 }

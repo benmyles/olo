@@ -771,11 +771,15 @@ fn crowded(p: &Parts, screen: Rect, ppp: f32, out: &mut Vec<Finding>) {
             let overlap_x = ra.max.x.min(rb.max.x) - ra.min.x.max(rb.min.x);
             let gap_x = (rb.min.x - ra.max.x).max(ra.min.x - rb.max.x);
             let gap_y = (rb.min.y - ra.max.y).max(ra.min.y - rb.max.y);
-            // (Two paragraphs' boxes are snapped outward to device
-            // pixels, the next placed to the nearest: TIGHT between them
-            // can read a pixel less. Spanish's two notes under Security ▸
-            // Passwords, four lines then two, were 6 laid out, 5 read.)
-            let crowded = if na.starts_with("Label ") && nb.starts_with("Label ") { CROWDED - 1.0 / ppp } else { CROWDED };
+            // (A paragraph's box is snapped outward to device pixels,
+            // what follows placed to the nearest: TIGHT between it and
+            // the next paragraph or control can read a pixel less.
+            // Spanish's two notes under Security ▸ Passwords, four lines
+            // then two, were 6 laid out, 5 read; Agent Armada's note of
+            // two lines under the Attach… it is about, in a pin's row, 6
+            // laid out, 5.4 read at 1.5×, its ink 8.7 points under the
+            // button, 2026-12-09.)
+            let crowded = if na.starts_with("Label ") || nb.starts_with("Label ") { CROWDED - 1.0 / ppp } else { CROWDED };
             let side = overlap_y >= 0.5 * ra.height().min(rb.height()) && gap_x > touching && gap_x < crowded;
             let stacked = overlap_x >= 0.5 * ra.width().min(rb.width()) && gap_y > touching && gap_y < crowded;
             if (side && ruled(p, ra, rb, false, ppp)) || (stacked && ruled(p, ra, rb, true, ppp)) {
@@ -1891,6 +1895,30 @@ mod tests {
         assert_eq!(found(&p), 1, "the button's own edge is no rule between");
         p.fills = vec![line(44.0, 44.5), line(44.5, 45.0)];
         assert_eq!(found(&p), 0, "an etched edge between them");
+    }
+
+    /// A note of two lines a `TIGHT` under the control it is about isn't
+    /// crowded where its box, snapped outward, reads a device pixel
+    /// nearer (1.5×); nearer than that it is, at every scale. (Fault: the
+    /// kit's own spacing for a note under its control failing the lint
+    /// where the note falls between device pixels: Agent Armada's attach
+    /// block in a pin's row, 2026-12-09.)
+    #[test]
+    fn a_note_a_tight_under_its_control_is_not_crowded() {
+        let found = |p: &Parts, ppp: f32| review(p, 400.0, 300.0, ppp).into_iter().filter(|f| f.kind == "crowded").count();
+        // The button 20..44; the note's two lines from `top`.
+        let note = |top: f32| Control {
+            rect: Rect::from_min_max(pos2(20.0, top), pos2(200.0, top + 31.0)),
+            clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(400.0, 300.0)),
+            role: "Label".into(),
+            name: "For b-x, sent with this pin’s next press".into(),
+            clickable: false,
+            element: None,
+        };
+        let parts = |top: f32| Parts { controls: vec![button("Attach…", 20.0, "[attach]"), note(top)], ..Parts::default() };
+        assert_eq!(found(&parts(44.0 + 6.0 - 1.0 / 1.5), 1.5), 0, "a TIGHT under it, read a device pixel less at 1.5×");
+        assert_eq!(found(&parts(44.0 + 4.0), 1.5), 1, "4 points under it");
+        assert_eq!(found(&parts(44.0 + 4.0), 1.0), 1, "4 points under it at 1×");
     }
 
     /// Pieces of one line of text aren't crowded with each other, one

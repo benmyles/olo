@@ -5462,6 +5462,9 @@ Arquivos
 Files are being uploaded: wait for them, or stop them, before pasting more.
 Há arquivos sendo enviados: aguarde que terminem, ou pare-os, antes de colar mais.
 
+Files for {}: each is put in its own folder when you press one of this pin’s buttons, and it is told where.
+Arquivos para {}: quando você aperta um dos botões deste pin, cada um vai para a pasta dele, e ele fica sabendo onde.
+
 Files on a host aren’t changed from here yet.
 Os arquivos de um host ainda não são alterados daqui.
 
@@ -5725,6 +5728,9 @@ Para os mouses que seguem o ajuste geral e os que você conectar.
 
 For {} · process {}
 Para {} · processo {}
+
+For {}, sent with this pin’s next press
+Para {}, vai junto no próximo toque neste pin
 
 For {}.
 Para {}.
@@ -6979,6 +6985,9 @@ Parou antes de terminar.
 
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
 Usa só o tempo de processador e disco que sobrar. Enquanto você trabalha, a tarefa avança mais devagar, sem atrapalhar.
+
+It takes {} at most: take one off to attach another.
+Aceita no máximo {}: tire um para anexar outro.
 
 It was run by {} in {}.
 Executado por {} em {}.
@@ -9924,6 +9933,12 @@ Nada para desfazer
 
 Nothing typed in it yet
 Nada digitado ainda
+
+Nothing was attached: “{}” is {}’s now.
+Nada foi anexado: “{}” agora é de {}.
+
+Nothing was attached: “{}” isn’t shown now.
+Nada foi anexado: “{}” não está sendo mostrado agora.
 
 Nothing was changed on {}.
 Nada foi alterado em {}.
@@ -14958,6 +14973,9 @@ Cor da contagem no sino:
 The change couldn’t be made: {}.
 Não foi possível fazer a alteração: {}.
 
+The clipboard holds no file or picture to attach.
+A área de transferência não tem nenhum arquivo nem imagem para anexar.
+
 The clock service (systemd-timedated) isn't answering.
 O serviço de relógio (systemd-timedated) não responde.
 
@@ -16659,11 +16677,17 @@ Intervalo de atualização
 Update Now
 Atualizar agora
 
+Update Olo on the host to attach files to a pin.
+Atualize o Olo no host para anexar arquivos a um pin.
+
 Update Olo on the host to place pins.
 Atualize o Olo no host para posicionar pins.
 
 Update Olo on {}
 Atualize o Olo em {}
+
+Update Olo on {} to attach files to a pin.
+Atualize o Olo em {} para anexar arquivos a um pin.
 
 Update Olo on {} to change these here.
 Atualize o Olo em {} para alterar isto aqui.
@@ -17318,6 +17342,15 @@ O que já foi feito continua pronto. Configurar de novo continua daí.
 
 What windows draw into stays out of swap, so the desktop never waits for it (Olo’s live patch of Intel’s driver).
 A memória onde as janelas desenham fica fora da swap, para que a área de trabalho nunca espere por ela (patch ao vivo do Olo no driver da Intel).
+
+What you attached to “{}” was taken off and sent to nobody: it is {}’s now.
+O que você anexou a “{}” foi tirado e não foi enviado a ninguém: agora ele é de {}.
+
+What you attached to “{}” was taken off and sent to nobody: it no longer asks for files.
+O que você anexou a “{}” foi tirado e não foi enviado a ninguém: ele não pede mais arquivos.
+
+What you attached to “{}” was taken off and sent to nobody: the pin was removed.
+O que você anexou a “{}” foi tirado e não foi enviado a ninguém: o pin foi removido.
 
 What you change applies when you leave Rescue.
 As alterações entram em vigor ao sair do modo de recuperação.
@@ -18009,6 +18042,9 @@ falhas de cache por crate nas últimas 24 horas
 a day ago
 há um dia
 
+a folder
+uma pasta
+
 a kernel thread
 uma thread do kernel
 
@@ -18657,6 +18693,9 @@ não é TOML
 
 not TOML (line {})
 não é TOML (linha {})
+
+not a file
+não é um arquivo
 
 not a regular file
 não é um arquivo comum
@@ -20270,6 +20309,12 @@ há {} horas
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} é um programa, e o Olo Agent Armada não abre programas: mostre-o na pasta e abra você mesmo se confiar nele.
 
+{} is a program: a press gives it words alone, never files.
+{} é um programa: um toque lhe dá só palavras, nunca arquivos.
+
+{} is a program: it is given your words alone, never files.
+{} é um programa: recebe só as suas palavras, nunca arquivos.
+
 {} is a read-only fork: nothing is pasted into it.
 {} é uma bifurcação somente leitura: nada é colado nela.
 
@@ -20311,6 +20356,9 @@ Instalando {} ({}, {}%). O Olo passa a usá-lo ao terminar. Suas janelas continu
 
 {} is installed  ·  {} is available
 {} está instalado  ·  {} disponível
+
+{} is no longer in this project: nothing can be sent to it.
+{} não está mais neste projeto: nada pode ser enviado a ele.
 
 {} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
 {} ficou sem cota, e o Token Pool não tem outra conta desse tipo para atender no lugar dela: adicione uma (“{}”).
@@ -21294,6 +21342,9 @@ Não é possível mover “{}” para dentro de si.
 “{}” can’t be deleted: 1Password keeps it for every account.
 Não é possível excluir “{}”. O 1Password o mantém em todas as contas.
 
+“{}” can’t be read: it wasn’t attached.
+“{}” não dá para ler: não foi anexado.
+
 “{}” couldn't be imported. {}
 Não foi possível importar “{}”. {}
 
@@ -21350,6 +21401,9 @@ Não foi possível colocar “{}” no lugar: {} A cópia está em “{}” e n�
 
 “{}” is a folder: StyledEdit opens files.
 “{}” é uma pasta. O StyledEdit abre arquivos.
+
+“{}” is a folder: attach the files in it.
+“{}” é uma pasta: anexe os arquivos que estão nela.
 
 “{}” is an enterprise network.
 “{}” é uma rede corporativa.
@@ -21437,6 +21491,9 @@ Fim da repetição “{}” inválido. Deixe em branco para repetir sem prazo.
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 Data “{}” não reconhecida. Tente 2026-11-21, tomorrow, Friday ou Nov 21.
+
+“{}” isn’t a file: it wasn’t attached.
+“{}” não é um arquivo: não foi anexado.
 
 “{}” isn’t a file: nothing was uploaded.
 “{}” não é um arquivo: nada foi enviado.

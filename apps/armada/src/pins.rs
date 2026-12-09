@@ -13,7 +13,8 @@
 //!   `grid` (rows of words and buttons that wrap, the kit's `WrapTable`), `chart` (lines
 //!   over `labels`), `picture` and `pictures` (the pin's own, `pin_pictures`), `command`
 //!   (a line to copy, never run), `divider`, and what a person fills in and presses:
-//!   `field`, `checkbox`, `select`, `button`;
+//!   `field`, `checkbox`, `select`, `button`, and `attach` (files for the pin's owner,
+//!   sent with a press: `pin_attach.rs`);
 //! - **the data**, which a string of the view reads with `{{path.to.value}}`: alone, the
 //!   value itself (a list's items, a chart's values); among other words, its text.
 //!
@@ -56,6 +57,9 @@ pub(crate) mod pin_files;
 pub(crate) use pin_files::FilesMsg;
 // (The blocks of sections, steps, callouts, times and facts: a file of their own.)
 mod blocks;
+// (A pin's attach blocks: what a person attaches, held for the pin and its owner.)
+#[path = "pin_attach.rs"]
+pub(crate) mod pin_attach;
 
 /// What the tab keeps between two drawings of it: what the person has put in each pin's
 /// controls, by pin and by the control's id, and each table's list.
@@ -135,6 +139,16 @@ pub struct PinsPane {
     /// Each pin owner's program and whether it runs, for its press's line (a receipt in
     /// words): the tab's, as it draws. None for a pin drawn for its agent.
     pub(crate) owners: HashMap<String, (CliKind, bool)>,
+    /// What the person attached to each attach block, by its slot: this app's alone until
+    /// a press sends it.
+    attached: HashMap<crate::attachments::PinSlot, pin_attach::Held>,
+    /// The attach block the keyboard is in, where it is: Edit ▸ Paste attaches there.
+    pub(crate) attach_keyboard: Option<crate::attachments::PinSlot>,
+    /// The host the pins are of (the app's key for it).
+    host: String,
+    /// Why the attach blocks of the pin being drawn can't take files, where they can't (the
+    /// app's, as it draws each pin; none in a pin drawn for its agent).
+    attach_why: Option<String>,
 }
 
 /// Stop Updating's alert, open.
@@ -395,6 +409,8 @@ pub enum PinsMsg {
         tree: String,
         answer: Result<Vec<PinInfo>, Option<String>>,
     },
+    /// An attach block's (`pin_attach`).
+    Attach(crate::attachments::AttachMsg),
 }
 
 // (A view read with its data as every app draws it, and as the daemon says what its caps
@@ -805,6 +821,7 @@ impl ArmadaApp {
                 }
             }
             PinsMsg::SourceAnswered { pin, ask, tree, answer } => self.source_answered(pin, ask, tree, answer, cx),
+            PinsMsg::Attach(msg) => self.attach_message(msg, cx),
         }
     }
 
@@ -893,7 +910,7 @@ impl ArmadaApp {
         };
         let shown = self.active_tree.as_deref() == Some(tree.as_str());
         if shown && !pins.is_empty() {
-            self.pins_came(pins.clone());
+            self.pins_came(pins.clone(), cx);
         }
         let Some(info) = pins.iter().find(|p| p.name == pin) else { return };
         let title = clean(&info.title, MOST_LABEL);
@@ -941,7 +958,7 @@ impl ArmadaApp {
     /// name let go (pictures not shown, rows pressed on a pin set again since, the commands
     /// of pins gone); a picture that couldn't be fetched for the connection's trouble, or
     /// on a connection since let go, asked for again.
-    pub(crate) fn pins_came(&mut self, pins: Vec<PinInfo>) {
+    pub(crate) fn pins_came(&mut self, pins: Vec<PinInfo>, cx: &mut Cx<Self>) {
         self.pins = pins;
         let named: Vec<(&str, &str)> = self.pins.iter().flat_map(|p| p.pictures.iter().map(|pic| (pic.sha256.as_str(), pic.item_id.as_str()))).collect();
         self.pins_pane.pictures.keep(&named, self.pins_pane.link);
@@ -949,6 +966,7 @@ impl ArmadaApp {
         self.pins_pane.pressed.retain(|(of, _, _), pressed| pins.iter().any(|p| p.name == *of && (p.updated_at, p.data_updated_at) == pressed.stamps));
         self.pins_pane.commands.retain(|(of, _), _| pins.iter().any(|p| p.name == *of));
         self.pins_pane.times.retain(|(of, _, _), _| pins.iter().any(|p| p.name == *of));
+        self.attached_kept(cx);
     }
 
     /// The Pins tab in front, in the window the person is using: the pins it shows that
@@ -1044,7 +1062,7 @@ impl ArmadaApp {
         let wide_w = inner_w.floor() - 2.0 * m::BOX_INSET;
         self.pins_pane.widths = Some((col_w, inner_w.floor()));
         let pins = self.pins.clone();
-        (self.pins_pane.conn, self.pins_pane.tree) = (self.conn.clone(), self.active_tree.clone());
+        (self.pins_pane.conn, self.pins_pane.tree, self.pins_pane.host) = (self.conn.clone(), self.active_tree.clone(), self.host_key());
         // (Each owner as its press's receipt is said: its program, and whether it runs.)
         self.pins_pane.owners = self.agents.iter().filter(|a| pins.iter().any(|p| p.owner == a.handle)).map(|a| (a.handle.clone(), (a.cli, a.state.is_live()))).collect();
         self.pins_pane.pictures.begin_drawing();
@@ -1055,6 +1073,7 @@ impl ArmadaApp {
         let folds = self.status.as_ref().is_some_and(|s| s.pins >= olo_armada_proto::PINS_FOLD);
         self.pins_pane.sections_kept = self.status.as_ref().is_some_and(|s| s.pins >= olo_armada_proto::PINS_SECTION_FOLDS);
         for pin in &pins {
+            self.pins_pane.attach_why = self.attach_why(pin);
             let boxed = self.pins_pane.pin_box(cx, pin, if pin.is_wide() { wide_w } else { box_w }, folds, pin.is_folded());
             let name = pin.name.clone();
             let mut held = div()
@@ -1753,6 +1772,7 @@ impl PinsPane {
             "time" => self.pin_time(cx, pin, block, width, at),
             "facts" => self.pin_facts(pin, block, width, at),
             "tick" => self.pin_tick(cx, pin, block),
+            "attach" => self.pin_attach_block(cx, pin, block, width, at),
             "" => note("(A block with no \"type\".)".into()),
             other => note(format!("(This app doesn’t know the block “{other}”.)")),
         }
@@ -2304,7 +2324,7 @@ mod tests {
         app.conn = conn;
         app.active_tree = Some("t".into());
         app.tab = MainTab::Pins;
-        app.pins_came(pins);
+        app.pins_came(pins, cx);
         app
     }
 
@@ -2942,7 +2962,7 @@ mod tests {
         assert!(nodes.iter().filter(|n| n.name.as_deref() == Some(told)).all(|n| inside(n, &first)), "said in its row");
         // (The agent answers by setting the pin again: as it is then, the row stands again.)
         ask(&window, |app, cx| {
-            app.pins_came(vec![decisions(2)]);
+            app.pins_came(vec![decisions(2)], cx);
             cx.invalidate();
         });
         let nodes = until_nodes(&window, "the row stands again", |nodes| !nodes.iter().any(|n| n.name.as_deref() == Some(told)));
@@ -2954,7 +2974,7 @@ mod tests {
         let grid = twice.view.clone();
         twice.view = serde_json::json!({ "type": "column", "children": [grid.clone(), grid] });
         ask(&window, move |app, cx| {
-            app.pins_came(vec![twice]);
+            app.pins_came(vec![twice], cx);
             cx.invalidate();
         });
         until_nodes(&window, "the two grids drawn", |nodes| nodes.iter().filter(|n| n.role == "Row" && n.name.as_deref().is_some_and(|n| n.starts_with("Run the release"))).count() == 2);
@@ -3046,7 +3066,7 @@ mod tests {
         let mut asking = decisions(2);
         asking.attention = Some(olo_armada_proto::PinAttention { why: "Release v2 waits for your Go".into(), by: "b-x".into(), since: 2, ask_id: "a1".into() });
         ask(&window, move |app, cx| {
-            app.pins_came(vec![asking]);
+            app.pins_came(vec![asking], cx);
             app.activity.pins_new = vec![olo_armada_proto::activity::PinNew { name: "decisions".into(), added: true, seqs: vec![8] }];
             app.message(Msg::SelectTab(MainTab::Agent.index()), cx);
         });
@@ -3189,7 +3209,7 @@ mod tests {
         };
         let shows = |window: &WindowHandle<ArmadaApp>, pin: PinInfo, said: String| {
             ask(window, move |app, cx| {
-                app.pins_came(vec![pin]);
+                app.pins_came(vec![pin], cx);
                 cx.invalidate();
             });
             let nodes = until_nodes(window, &said, |nodes| nodes.iter().any(|n| n.name.as_deref() == Some(said.as_str())));
@@ -3309,7 +3329,7 @@ mod tests {
         until_nodes(&window, "the pictures drawn or said", |nodes| shown(nodes) && said(nodes, not_png) && said(nodes, bent));
         // (The pins told again, as a pin's data set every few minutes tells them.)
         ask(&window, move |app, cx| {
-            app.pins_came(vec![again]);
+            app.pins_came(vec![again], cx);
             cx.invalidate();
         });
         let nodes = until_nodes(&window, "drawn again", |nodes| shown(nodes));
@@ -3493,7 +3513,7 @@ mod tests {
         // (Set as ticked: as its data says, on; unticked, and set back: ticked again, on.)
         let set = release(true, 2_000);
         ask(&window, move |app, cx| {
-            app.pins_came(vec![set]);
+            app.pins_came(vec![set], cx);
             cx.invalidate();
         });
         let nodes = tick(&window, "the tick set, on", |t| t.enabled && t.checked == Some(true));
@@ -3502,7 +3522,7 @@ mod tests {
         tick(&window, "the untick held", |t| !t.enabled && t.checked == Some(false));
         let set = release(true, 3_000);
         ask(&window, move |app, cx| {
-            app.pins_came(vec![set]);
+            app.pins_came(vec![set], cx);
             cx.invalidate();
         });
         tick(&window, "the tick set back, on", |t| t.enabled && t.checked == Some(true));

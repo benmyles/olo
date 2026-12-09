@@ -1432,6 +1432,21 @@ pub fn label_fit_name(g: &mut Painter, x: Pixels, center_y: Pixels, align: Align
     at
 }
 
+/// A file's name as [`label_fit_name`] draws it in `max_width` (whole where it fits), and
+/// how wide that is: for a box as wide as what is drawn in it, where what follows the name
+/// sits right after it (Olo Agent Armada's attached files: a name, then its size). A box as
+/// wide as the room left a cut name short of its end, the size floating off it.
+pub fn fit_name_width(text: &str, font_size: f32, font: Font, max_width: f32) -> (SharedString, f32) {
+    let width = |t: &str| f32::from(text_width(t.to_owned(), font_size, font.clone()));
+    let whole = width(text);
+    if whole <= max_width {
+        return (text.to_owned().into(), whole.ceil());
+    }
+    let shown = fit_name_overflow_chars(text, |cand| width(cand) <= max_width);
+    let shown_w = width(&shown).ceil();
+    (shown.into(), shown_w)
+}
+
 /// [`label_fit`] for a sentence: cut where a word ends ([`fit_words`]).
 #[allow(clippy::too_many_arguments)]
 pub fn label_fit_words(g: &mut Painter, x: Pixels, center_y: Pixels, align: Align, text: impl Into<SharedString>, font_size: f32, font: Font, color: Hsla, max_width: Pixels) -> Bounds<Pixels> {

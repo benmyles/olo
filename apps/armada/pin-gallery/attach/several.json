@@ -1,0 +1,43 @@
+{
+  "title": "Several, in a row and a section",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "row",
+        "children": [
+          {
+            "type": "attach",
+            "id": "before",
+            "label": "Before",
+            "kind": "pictures"
+          },
+          {
+            "type": "attach",
+            "id": "after",
+            "label": "After",
+            "kind": "pictures"
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "logs",
+        "title": "Logs",
+        "children": [
+          {
+            "type": "attach",
+            "id": "logs",
+            "label": "The build's logs",
+            "most": 20
+          }
+        ]
+      },
+      {
+        "type": "button",
+        "label": "Send",
+        "action": "send"
+      }
+    ]
+  }
+}
