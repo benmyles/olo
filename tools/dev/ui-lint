@@ -186,6 +186,9 @@ def apps(home):
         # (And on an agent auto mode refused, by Claude Code's own hook from its stand-in,
         # with a draft in its bar: its card, its lead's line, and the bar's line over it.)
         ("Armada's Auto Mode Refused", ["olo-armada", "--agent", "b-check", "--draft", "Go ahead and push it."], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "refused"}, False),
+        # (And Remove Agent…'s confirmation, for rev-sec: its run has ended, and the job it
+        # asked for, so its host lists its record, that job and its folders.)
+        ("Armada's Remove Agent", ["olo-armada", "--agent", "rev-sec", "--open", "remove-agent"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
         # (And the Vault's Add, on the made-up tree's project.)
         ("Armada's Vault Add", ["olo-armada", "--open", "vault-add"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
         # (And Launch Lead Agent, Claude Code chosen and Codex, whose line of what its auto mode

@@ -34,6 +34,7 @@ mod project_dialog;
 mod projects;
 mod pushed;
 mod remote_folder_dialog;
+mod remove_agent;
 mod saving;
 mod screens_host;
 mod screens_tab;
@@ -380,6 +381,8 @@ enum Msg {
     SkillsInstalled(String, CliKind, Result<Vec<ProviderConfigInfo>, String>),
     Screens(crate::screens_tab::ScreensMsg),
     Files(crate::transfers::FilesMsg),
+    /// Agent ▸ Remove Agent…, and what comes of it.
+    Remove(crate::remove_agent::RemoveMsg),
     OpenSheet(InlineSheet),
     CloseSheet,
     SubmitSheet,
@@ -529,6 +532,11 @@ struct ArmadaApp {
     /// `--open conversation`: the `--agent`'s Advanced… window at Conversation, opened once
     /// the host has said its agents.
     open_conversation: bool,
+    /// `--open remove-agent`: Remove Agent… for the `--agent`, once the host has said its
+    /// agents (for the lint and pictures).
+    open_remove: bool,
+    /// Remove Agent's alert, while it is open: what it is about and says.
+    removing: Option<crate::remove_agent::RemoveAlert>,
     agents: Vec<AgentView>,
     selected_agent: Option<String>,
     board: Vec<BoardEntry>,
@@ -762,6 +770,8 @@ impl ArmadaApp {
             open_after: None,
             open_vault_add: false,
             open_conversation: false,
+            open_remove: false,
+            removing: None,
             agents: Vec::new(),
             selected_agent: saved.as_ref().and_then(|s| s.agent_handle.clone()),
             board: Vec::new(),
@@ -905,6 +915,12 @@ impl ArmadaApp {
                 // to: for the lint and pictures.)
                 "conversation" => {
                     app.open_conversation = true;
+                    None
+                }
+                // (Remove Agent… for the `--agent`, which no window starts with: for the lint
+                // and pictures.)
+                "remove-agent" => {
+                    app.open_remove = true;
                     None
                 }
                 _ => None,
@@ -1439,6 +1455,9 @@ impl ArmadaApp {
         // can be put in order: another host's agent of the same id, restored from the same
         // database, was kept over this one's.)
         self.agents = if baseline || !self.views_ordered() { snap.agents } else { olo_armada_proto::newest_views(snap.agents, &self.agents) };
+        if self.current_agent().is_some() && std::mem::take(&mut self.open_remove) {
+            cx.messenger().send(Msg::Remove(crate::remove_agent::RemoveMsg::Asked));
+        }
         if self.current_agent().is_some() && std::mem::take(&mut self.open_conversation) {
             self.open_advanced(cx);
             if let Some(agent) = self.current_agent() {
@@ -1808,7 +1827,13 @@ impl ArmadaApp {
             Lock::Locked(_) | Lock::Unlocked(_) => self.terminal.read(cx).lock_menu_item(menu, "agent.toggle_lock"),
             Lock::Open | Lock::Fork => menu.item("Unlock Terminal…", "agent.toggle_lock").enabled(false),
         };
-        menu.item("Advanced…", "agent.advanced").enabled(has_agent && !is_shell && !is_ro_fork)
+        // (Apart, at the foot: what can't be taken back. Off while it runs, as the host
+        // refuses it then; asked about each time, Cancel the default.)
+        menu.item("Advanced…", "agent.advanced")
+            .enabled(has_agent && !is_shell && !is_ro_fork)
+            .separator()
+            .item("Remove Agent…", "agent.remove")
+            .enabled(has_agent && self.conn.is_some() && !cur.as_ref().is_some_and(|a| a.state.is_live()))
     }
 
     /// What the daemon keeps of the screen selected in the Agent Screens tab (whose it is).
@@ -3155,6 +3180,7 @@ impl View for ArmadaApp {
             "agent.fork" => self.message(Msg::ForkAgent, cx),
             "agent.compact" => self.message(Msg::CompactAgent, cx),
             "agent.remove_pasted" => self.message(Msg::Files(crate::transfers::FilesMsg::RemovePasted), cx),
+            "agent.remove" => self.message(Msg::Remove(crate::remove_agent::RemoveMsg::Asked), cx),
             "agent.interrupt" => {
                 // (Escape stops a harness's turn; a plain program's is Control+C.)
                 let key = if self.current_agent().is_some_and(|a| a.cli == CliKind::Command) { "ctrl-c" } else { "esc" };
@@ -3994,6 +4020,7 @@ impl ArmadaApp {
                         let here = payload.host.is_local();
                         self.terminal.update(cx, |t, _| t.set_host_here(here));
                         self.connected_host = Some(payload.host);
+                        self.remove_alert_left_with_host(cx);
                         // (Its snapshot has the counts; an ask of the last connection's
                         // is no reason to wait.)
                         self.status_asking = false;
@@ -4072,6 +4099,7 @@ impl ArmadaApp {
                         self.close_fill_sheet();
                         self.host_let_go(cx);
                         self.connected_host = None;
+                        self.remove_alert_left_with_host(cx);
                         self.terminal.update(cx, |t, _| t.set_host_here(false));
                         self.typing_through_conn();
                         // (The connection's trouble is said where it is, "Not connected", and why.)
@@ -4651,6 +4679,7 @@ impl ArmadaApp {
             Msg::SkillsInstalled(host_id, cli, done) => self.skills_installed(host_id, cli, done, cx),
             Msg::Screens(msg) => self.screens_message(msg, cx),
             Msg::Files(msg) => self.files_message(msg, cx),
+            Msg::Remove(msg) => self.remove_message(msg, cx),
             Msg::OpenSheet(sheet) => {
                 self.sheet = sheet;
                 if matches!(sheet, InlineSheet::FillScreenVault) {

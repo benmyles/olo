@@ -3353,6 +3353,9 @@ Couldn’t ask for emoji
 Couldn’t ask for your keyring to be unlocked: {}
 कीरिंग खोलने का अनुरोध नहीं कर सके: {}
 
+Couldn’t ask the host what removing {} takes away: {}.
+होस्ट से यह नहीं पूछा जा सका कि {} को हटाने से क्या-क्या हटेगा: {}।
+
 Couldn’t be checked {}: {}.
 {} जाँच नहीं हो सकी: {}।
 
@@ -6349,6 +6352,9 @@ It lasts until it's turned off, the link goes away or the computer restarts. Cha
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 आपके {} स्पर्श से प्रशिक्षण हुआ, लेकिन app_server ने इसे नहीं रखा। शायद वह वरीयताओं के इस संस्करण से पुराना है। Deskbar की ट्रे से Olo का नया बिल्ड लगाएँ, फिर प्रशिक्षण दें।
 
+It leaves:
+यह रहेगा:
+
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 हो सकता है यह दर्ज की गई बातचीत के बजाय किसी दूसरी बातचीत में हो, और यह साबित नहीं हो सका: {}।
 
@@ -9090,6 +9096,9 @@ Nothing was cleared
 Nothing was removed from {}’s folder: another host is connected now.
 {} के फ़ोल्डर से कुछ नहीं हटाया गया: अब कोई दूसरा होस्ट जुड़ा है।
 
+Nothing was removed: another host is connected now.
+कुछ नहीं हटाया गया: अब कोई दूसरा होस्ट जुड़ा है।
+
 Nothing was synced to {}.
 {} के साथ कुछ सिंक नहीं हुआ।
 
@@ -11033,6 +11042,9 @@ Remove
 Remove Account
 खाता हटाएँ
 
+Remove Agent…
+एजेंट हटाएँ…
+
 Remove All
 सब हटाएँ
 
@@ -11127,6 +11139,9 @@ other: होस्ट से {n} फ़ाइलें हटाएँ?
 Remove {}
 “{}” हटाएँ
 
+Remove {} for good?
+{} को हमेशा के लिए हटाएँ?
+
 Remove {} from the Collector
 संग्रह-पटल से {} हटाएँ
 
@@ -11135,6 +11150,9 @@ Remove “{}” from Favorites
 
 Remove “{}” from the host?
 होस्ट से “{}” हटाएँ?
+
+Removed {}.
+{} हटाया गया।
 
 Removed.
 हटाया गया।
@@ -14328,6 +14346,9 @@ This host’s Olo Agent Armada is older: update it to see its files.
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 इस होस्ट का Olo Agent Armada पुराना है: यहाँ से कौशल इंस्टॉल करने के लिए इसे {} से अपडेट करें।
 
+This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
+इस होस्ट का olo-armadad पुराना है और यह नहीं बता सकता कि {} को हटाने से क्या-क्या हटेगा: यहाँ एजेंट हटाने के लिए इसे अपडेट करें (Hosts…, Update…)।
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 इस होस्ट का olo-armadad पुराना है और फ़ाइलें नहीं लेता: फ़ाइलें चिपकाने के लिए इसे अपडेट करें (Hosts…, Update…)।
 
@@ -14366,6 +14387,9 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 यह चित्र दिखाया नहीं जा सकता: {}।
+
+This removes all this host keeps of {}:
+यह होस्ट {} का जो कुछ रखता है, वह सब हटाता है:
 
 This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
 इससे सहेजा गया होस्ट इस कंप्यूटर से हट जाएगा। रिमोट डेमन और उसके प्रोजेक्ट्स के एजेंट चलते रहेंगे।
@@ -16511,6 +16535,9 @@ as of {}
 as the machine has it
 मशीन के अनुसार
 
+at least {}
+कम से कम {}
+
 at most {}
 अधिकतम {}
 
@@ -16604,6 +16631,9 @@ due {}
 
 e.g. Website
 जैसे वेबसाइट
+
+empty
+खाली
 
 ending one gives its slots back to the pool
 परीक्षण बंद करने से उसके स्लॉट पूल को लौटेंगे
@@ -16776,6 +16806,9 @@ its clock up to {} MHz
 
 its disk has {}
 इसकी डिस्क पर {} है
+
+its host answered something else
+इसके होस्ट ने कुछ और उत्तर दिया
 
 its ports: {}
 इसके पोर्ट: {}
@@ -18274,6 +18307,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is ready. Click to upgrade.
 {} तैयार है। अपग्रेड करने के लिए क्लिक करें।
 
+{} is removed, but not all of it.
+{} हटाया गया, पर पूरा नहीं।
+
 {} is running: these take effect at its next start.
 {} चल रहा है: ये उसकी अगली शुरुआत पर लागू होंगे।
 
@@ -18357,6 +18393,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} इस होस्ट पर इंस्टॉल नहीं है, और {} को शुरू करने के लिए यह ज़रूरी है: इसे वहाँ इंस्टॉल करें।
+
+{} isn’t removed.
+{} नहीं हटाया गया।
 
 {} isn’t running: start it to paste files into it.
 {} चल नहीं रहा है: इसमें फ़ाइलें चिपकाने के लिए इसे शुरू करें।
@@ -18717,6 +18756,12 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} was added.
 {} जोड़ दिया गया।
+
+{} was already removed.
+{} पहले ही हटाया जा चुका था।
+
+{} was made again since you were asked.
+आपसे पूछे जाने के बाद {} फिर से बनाया गया।
 
 {} was moved, but part of the original stayed behind.
 {} को ले जाया गया, पर मूल का कुछ हिस्सा पीछे रह गया।

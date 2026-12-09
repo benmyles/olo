@@ -3353,6 +3353,9 @@ Emoji konnten nicht angefragt werden
 Couldn’t ask for your keyring to be unlocked: {}
 Das Entsperren Ihres Schlüsselbunds konnte nicht angefordert werden: {}
 
+Couldn’t ask the host what removing {} takes away: {}.
+Der Host konnte nicht gefragt werden, was das Entfernen von {} mitnimmt: {}.
+
 Couldn’t be checked {}: {}.
 Konnte {} nicht geprüft werden: {}.
 
@@ -6349,6 +6352,9 @@ Es gilt, bis es ausgeschaltet wird, die Verbindung wegfällt oder der Computer n
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 Es hat aus {} Ihrer Berührungen gelernt, aber app_server hat es nicht behalten: Er ist wohl älter als diese Einstellungen. Aktualisieren Sie Olo (der neue Build in der Statusleiste der Deskbar) und trainieren Sie dann erneut.
 
+It leaves:
+Es bleibt:
+
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 Es ist vielleicht in einer anderen Unterhaltung als der aufgezeichneten, und das ließ sich nicht belegen: {}.
 
@@ -9090,6 +9096,9 @@ Nichts wurde gelöscht
 Nothing was removed from {}’s folder: another host is connected now.
 Aus dem Ordner von {} wurde nichts entfernt: Jetzt ist ein anderer Host verbunden.
 
+Nothing was removed: another host is connected now.
+Nichts wurde entfernt: Jetzt ist ein anderer Host verbunden.
+
 Nothing was synced to {}.
 Nichts wurde mit {} synchronisiert.
 
@@ -11033,6 +11042,9 @@ Entfernen
 Remove Account
 Konto entfernen
 
+Remove Agent…
+Agent entfernen…
+
 Remove All
 Alle entfernen
 
@@ -11127,6 +11139,9 @@ other: {n} Dateien vom Host entfernen?
 Remove {}
 „{}“ entfernen
 
+Remove {} for good?
+{} endgültig entfernen?
+
 Remove {} from the Collector
 {} aus dem Sammler entfernen
 
@@ -11135,6 +11150,9 @@ Remove “{}” from Favorites
 
 Remove “{}” from the host?
 „{}“ vom Host entfernen?
+
+Removed {}.
+{} entfernt.
 
 Removed.
 Entfernt.
@@ -14328,6 +14346,9 @@ Olo Agent Armada auf diesem Host ist älter: Aktualisieren Sie es, um seine Date
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 Olo Agent Armada auf diesem Host ist älter: Aktualisieren Sie ihn mit {}, um Skills von hier aus zu installieren.
 
+This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
+Das olo-armadad dieses Hosts ist älter und kann nicht sagen, was das Entfernen von {} mitnimmt: Aktualisieren Sie es (Hosts…, Update…), um hier Agenten zu entfernen.
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 Das olo-armadad dieses Hosts ist älter und nimmt keine Dateien an: Aktualisieren Sie es (Hosts…, Update…), um Dateien einzufügen.
 
@@ -14366,6 +14387,9 @@ Diese Seite zeigt einen Einmalcode für {}. Zu welcher Anmeldung hinzufügen?
 
 This picture can’t be shown: {}.
 Dieses Bild kann nicht angezeigt werden: {}.
+
+This removes all this host keeps of {}:
+Dies entfernt alles, was dieser Host von {} aufbewahrt:
 
 This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
 Damit wird der gespeicherte Host von diesem Computer entfernt. Der entfernte Daemon und die Agenten seiner Projekte laufen weiter.
@@ -16511,6 +16535,9 @@ Stand {}
 as the machine has it
 wie vom Rechner vorgegeben
 
+at least {}
+mindestens {}
+
 at most {}
 höchstens {}
 
@@ -16604,6 +16631,9 @@ fällig: {}
 
 e.g. Website
 z. B. Website
+
+empty
+leer
 
 ending one gives its slots back to the pool
 das Beenden eines Tests gibt seine Slots an den Pool zurück
@@ -16776,6 +16806,9 @@ sein Takt bis {} MHz
 
 its disk has {}
 sein Datenträger hat {}
+
+its host answered something else
+sein Host hat etwas anderes geantwortet
 
 its ports: {}
 seine Anschlüsse: {}
@@ -18274,6 +18307,9 @@ vor {} Stunden
 {} is ready. Click to upgrade.
 {} ist bereit. Klicken, um zu aktualisieren.
 
+{} is removed, but not all of it.
+{} ist entfernt, aber nicht vollständig.
+
 {} is running: these take effect at its next start.
 {} läuft: Dies wirkt beim nächsten Start.
 
@@ -18357,6 +18393,9 @@ vor {} Stunden
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} ist auf diesem Host nicht installiert, wird aber für {} zum Starten gebraucht: Installieren Sie es dort.
+
+{} isn’t removed.
+{} ist nicht entfernt.
 
 {} isn’t running: start it to paste files into it.
 {} läuft nicht: Starten Sie es, um Dateien einzufügen.
@@ -18717,6 +18756,12 @@ Im Papierkorb geblieben: {}.
 
 {} was added.
 {} wurde hinzugefügt.
+
+{} was already removed.
+{} war bereits entfernt.
+
+{} was made again since you were asked.
+{} wurde neu angelegt, seit Sie gefragt wurden.
 
 {} was moved, but part of the original stayed behind.
 {} wurde bewegt, aber ein Teil des Originals ist zurückgeblieben.

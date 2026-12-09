@@ -3331,6 +3331,9 @@ Couldn’t ask for emoji
 Couldn’t ask for your keyring to be unlocked: {}
 キーリングのロック解除を要求できません：{}
 
+Couldn’t ask the host what removing {} takes away: {}.
+{} を削除すると何がなくなるか、ホストに確認できませんでした：{}。
+
 Couldn’t be checked {}: {}.
 {}の検証に失敗しました：{}。
 
@@ -6316,6 +6319,9 @@ It lasts until it's turned off, the link goes away or the computer restarts. Cha
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 {}回のタッチで学習しましたが、app_serverが結果を保存できませんでした。環境設定より古いバージョンの可能性があります。DeskbarのトレイからOloを更新して再学習してください。
 
+It leaves:
+残るもの：
+
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 記録された会話とは別の会話にいる可能性がありますが、それを証明できませんでした: {}。
 
@@ -9055,6 +9061,9 @@ Nothing was cleared
 Nothing was removed from {}’s folder: another host is connected now.
 {} のフォルダーからは何も削除されませんでした。現在は別のホストに接続しています。
 
+Nothing was removed: another host is connected now.
+何も削除されませんでした。現在は別のホストに接続しています。
+
 Nothing was synced to {}.
 {}には何も同期されませんでした。
 
@@ -10996,6 +11005,9 @@ Remove
 Remove Account
 アカウントを削除
 
+Remove Agent…
+エージェントを削除…
+
 Remove All
 すべて削除
 
@@ -11089,6 +11101,9 @@ other: ホストから {n} 個のファイルを削除しますか？
 Remove {}
 「{}」を取り除く
 
+Remove {} for good?
+{} を完全に削除しますか？
+
 Remove {} from the Collector
 {}をコレクターから外す
 
@@ -11097,6 +11112,9 @@ Remove “{}” from Favorites
 
 Remove “{}” from the host?
 ホストから「{}」を削除しますか？
+
+Removed {}.
+{} を削除しました。
 
 Removed.
 削除しました。
@@ -14284,6 +14302,9 @@ This host’s Olo Agent Armada is older: update it to see its files.
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 このホストの Olo Agent Armada は古いため、{} で更新すると、ここからスキルをインストールできます。
 
+This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
+このホストの olo-armadad は古く、{} を削除すると何がなくなるかを示せません。ここでエージェントを削除するには更新してください（Hosts…、Update…）。
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 このホストの olo-armadad は古く、ファイルを受け付けません。ファイルを貼り付けるには更新してください（Hosts…、Update…）。
 
@@ -14322,6 +14343,9 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 この画像は表示できません：{}。
+
+This removes all this host keeps of {}:
+このホストが保持している {} のすべてを削除します：
 
 This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
 保存したホストをこのコンピューターから削除します。リモートのデーモンとそのプロジェクトのエージェントは動き続けます。
@@ -16462,6 +16486,9 @@ as of {}
 as the machine has it
 マシンの既定値のまま
 
+at least {}
+{} 以上
+
 at most {}
 最大{}
 
@@ -16554,6 +16581,9 @@ due {}
 
 e.g. Website
 例：ウェブサイト
+
+empty
+空
 
 ending one gives its slots back to the pool
 終了すると使用中の枠をプールに戻します
@@ -16722,6 +16752,9 @@ its clock up to {} MHz
 
 its disk has {}
 ディスクに{}あります
+
+its host answered something else
+ホストが別の応答を返しました
 
 its ports: {}
 ポート：{}
@@ -18124,6 +18157,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is ready. Click to upgrade.
 {}が利用できます。クリックして更新してください。
 
+{} is removed, but not all of it.
+{} は削除されましたが、一部が残っています。
+
 {} is running: these take effect at its next start.
 {}は実行中です。これらは次回の起動時に反映されます。
 
@@ -18207,6 +18243,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} はこのホストにインストールされていません。{} の起動に必要です：そのホストにインストールしてください。
+
+{} isn’t removed.
+{} は削除されていません。
 
 {} isn’t running: start it to paste files into it.
 {} は実行されていません。ファイルを貼り付けるには起動してください。
@@ -18567,6 +18606,12 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} was added.
 {}を追加しました。
+
+{} was already removed.
+{} はすでに削除されていました。
+
+{} was made again since you were asked.
+確認のあとで {} が作り直されました。
 
 {} was moved, but part of the original stayed behind.
 {} は移動しましたが、元の一部が残りました。

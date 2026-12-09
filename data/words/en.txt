@@ -1108,6 +1108,7 @@ Couldn’t archive it. {}
 Couldn’t ask
 Couldn’t ask for emoji
 Couldn’t ask for your keyring to be unlocked: {}
+Couldn’t ask the host what removing {} takes away: {}.
 Couldn’t be checked {}: {}.
 Couldn’t be cloned
 Couldn’t be copied
@@ -2103,6 +2104,7 @@ It isn't a WireGuard configuration: {}.
 It isn’t there any more.
 It lasts until it's turned off, the link goes away or the computer restarts. Changing it asks for an administrator's password once while this window is open.
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
+It leaves:
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 It plays at a quarter of full volume, whatever yours is set to, and not while the sound is muted.
@@ -3016,6 +3018,7 @@ Nothing typed in it yet
 Nothing was changed on {}.
 Nothing was cleared
 Nothing was removed from {}’s folder: another host is connected now.
+Nothing was removed: another host is connected now.
 Nothing was synced to {}.
 Nothing was written in that time.
 Nothing yet.
@@ -3663,6 +3666,7 @@ Remote Access…
 Removable Disks
 Remove
 Remove Account
+Remove Agent…
 Remove All
 Remove All…
 Remove File
@@ -3694,9 +3698,11 @@ Remove the {}? It will no longer unlock anything.
 Remove this reminder?
 Remove {n} files from the host?
 Remove {}
+Remove {} for good?
 Remove {} from the Collector
 Remove “{}” from Favorites
 Remove “{}” from the host?
+Removed {}.
 Removed.
 Remove…
 Removing
@@ -4759,6 +4765,7 @@ This host’s Olo Agent Armada is older: only files are shown. To update it, cho
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 This host’s Olo Agent Armada is older: update it to see its files.
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
+This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 This is the recommended profile for this touchpad.
 This isn't an Olo backup.
@@ -4772,6 +4779,7 @@ This keyboard has no backlight.
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 This page shows a one-time code for {}. Add it to which login?
 This picture can’t be shown: {}.
+This removes all this host keeps of {}:
 This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
 This removes the saved host from your list. The local daemon and its projects’ agents keep running.
 This screen’s own bus, for the programs on it.
@@ -5485,6 +5493,7 @@ as in 1Password's sidebar, or its UUID
 as it goes
 as of {}
 as the machine has it
+at least {}
 at most {}
 at once
 at {}
@@ -5516,6 +5525,7 @@ downloading
 driving {}
 due {}
 e.g. Website
+empty
 ending one gives its slots back to the pool
 erasing
 erasing every backup didn't finish: {}
@@ -5572,6 +5582,7 @@ its bytes aren’t the ones its pin names
 its clock as the driver has it, up to {} MHz
 its clock up to {} MHz
 its disk has {}
+its host answered something else
 its ports: {}
 its record isn’t there
 its session has ended.
@@ -6039,6 +6050,7 @@ your own picture
 {} is protected by a password.
 {} is ready, made {} ({} to download). Install it? Olo downloads it in the background and switches to it when it's done: your windows stay open.{}
 {} is ready. Click to upgrade.
+{} is removed, but not all of it.
 {} is running: these take effect at its next start.
 {} is signed in again; {} still isn’t.
 {} is signed out of the Token Pool: sign in to it again ({}).
@@ -6067,6 +6079,7 @@ your own picture
 {} isn’t connected
 {} isn’t given it again after this.
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
+{} isn’t removed.
 {} isn’t running: start it to paste files into it.
 {} isn’t running: this waits in its inbox for its next start.
 {} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
@@ -6187,6 +6200,8 @@ your own picture
 {} wants to run this with sudo{}:
 {} wants your attention
 {} was added.
+{} was already removed.
+{} was made again since you were asked.
 {} was moved, but part of the original stayed behind.
 {} was removed.
 {} was taken from “{}”.

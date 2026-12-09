@@ -249,8 +249,68 @@ pub fn paragraph(text: impl Into<SharedString>) -> Element {
     div().relative().w_full().line_height(olo_interface::relative(style::LINE_HEIGHT)).child(crate::words::of(text))
 }
 
-/// How far an alert's explanation is under its question ([`message`]).
+/// How far an alert's explanation is under its question ([`message`]), and its parts apart
+/// where it lists ([`explanation`]).
 const QUESTION_GAP: f32 = 8.0;
+
+/// A line of an alert's explanation that is an item of a list: what it begins with (its
+/// indent and its mark, "• " or "– ") and its text.
+fn list_item(line: &str) -> Option<(&str, &str)> {
+    let text = line.trim_start_matches(' ');
+    let mark = ["• ", "– "].into_iter().find(|mark| text.starts_with(mark))?;
+    Some(line.split_at(line.len() - text.len() + mark.len()))
+}
+
+/// Whether `text` lists ([`list_item`]).
+fn lists(text: &str) -> bool {
+    text.split('\n').any(|line| list_item(line).is_some())
+}
+
+/// How wide an item's indent and mark are: its text begins there.
+fn lead_width(lead: &str) -> f32 {
+    style::text_width_app(lead, style::PLAIN_SIZE, &style::ui_font(FontWeight::NORMAL)).ceil()
+}
+
+/// An alert's explanation: a [`paragraph`]; where it lists (a line beginning "• " or "– ",
+/// indented or not: a prune's parts, the files a removal takes), each item's text wraps under
+/// itself, not under its mark, and an empty line is [`QUESTION_GAP`] between its parts.
+fn explanation(text: &str) -> Element {
+    if !lists(text) {
+        return paragraph(text.to_owned());
+    }
+    let line = || div().relative().line_height(olo_interface::relative(style::LINE_HEIGHT));
+    let mut column = div().w_full().flex().flex_col();
+    for each in text.split('\n') {
+        column = column.child(match list_item(each) {
+            Some((lead, item)) => div()
+                .w_full()
+                .flex()
+                .flex_row()
+                .child(line().w(px(lead_width(lead))).flex_shrink_0().whitespace_nowrap().child(lead.to_owned()))
+                .child(line().flex_1().min_w_0().child(item.to_owned()))
+                .into_element(),
+            None if each.is_empty() => div().h(px(QUESTION_GAP)).flex_shrink_0().into_element(),
+            None => paragraph(each.to_owned()),
+        });
+    }
+    column.into_element()
+}
+
+/// The height of [`explanation`] wrapped to `width`.
+fn explanation_height(text: &str, width: f32) -> f32 {
+    if !lists(text) {
+        return paragraph_height(text, width);
+    }
+    let (mut lines, mut gaps) = (0, 0);
+    for each in text.split('\n') {
+        match list_item(each) {
+            Some((lead, item)) => lines += lines_of(item, width - lead_width(lead)),
+            None if each.is_empty() => gaps += 1,
+            None => lines += lines_of(each, width),
+        }
+    }
+    (lines as f32 * style::PLAIN_SIZE * style::LINE_HEIGHT + gaps as f32 * QUESTION_GAP).ceil()
+}
 
 /// An alert's message: where it is a question and what it means, a blank
 /// line between ("Restart the Window Server?\n\nThe screen goes blank
@@ -269,9 +329,9 @@ pub fn message(text: impl Into<SharedString>) -> Element {
             .flex_col()
             .child(div().relative().w_full().line_height(olo_interface::relative(style::LINE_HEIGHT)).font_weight(FontWeight::BOLD).child(question.to_owned()))
             .child(div().h(px(QUESTION_GAP)).flex_shrink_0())
-            .child(paragraph(rest.to_owned()))
+            .child(explanation(rest))
             .into_element(),
-        None => paragraph(text),
+        None => explanation(&text),
     }
 }
 
@@ -281,19 +341,23 @@ pub fn message_height(text: &str, width: f32) -> f32 {
         Some((question, rest)) => {
             let mut wrapper = olo_interface::text_system().line_wrapper(style::ui_font(FontWeight::BOLD), px(style::PLAIN_SIZE));
             let lines: usize = question.split('\n').map(|line| 1 + wrapper.wrap_line(&[olo_interface::LineFragment::text(line)], px(width)).count()).sum();
-            (lines as f32 * style::PLAIN_SIZE * style::LINE_HEIGHT).ceil() + QUESTION_GAP + paragraph_height(rest, width)
+            (lines as f32 * style::PLAIN_SIZE * style::LINE_HEIGHT).ceil() + QUESTION_GAP + explanation_height(rest, width)
         }
-        None => paragraph_height(text, width),
+        None => explanation_height(text, width),
     }
 }
 
 /// The height of `text` wrapped to `width` in the plain font, for sizing
 /// a window before it opens.
 pub fn paragraph_height(text: &str, width: f32) -> f32 {
+    (lines_of(text, width) as f32 * style::PLAIN_SIZE * style::LINE_HEIGHT).ceil()
+}
+
+/// How many lines `text` takes wrapped to `width` in the plain font.
+fn lines_of(text: &str, width: f32) -> usize {
     let font = style::ui_font(FontWeight::NORMAL);
     let mut wrapper = olo_interface::text_system().line_wrapper(font, px(style::PLAIN_SIZE));
-    let lines: usize = text.split('\n').map(|line| 1 + wrapper.wrap_line(&[olo_interface::LineFragment::text(line)], px(width)).count()).sum();
-    (lines as f32 * style::PLAIN_SIZE * style::LINE_HEIGHT).ceil()
+    text.split('\n').map(|line| 1 + wrapper.wrap_line(&[olo_interface::LineFragment::text(line)], px(width)).count()).sum()
 }
 
 /// How wide an alert with `buttons` side by side must be (at least

@@ -946,7 +946,7 @@ pub fn pool_standing(cli: CliKind, pool: &PoolStatus, providers: &[ProviderConfi
 }
 
 /// Whether a daemon's refusal is that it can't read the request: one older than it.
-fn is_older(reply: &RpcReply) -> bool {
+pub(crate) fn is_older(reply: &RpcReply) -> bool {
     reply.error_code.as_deref() == Some("invalid_json") && reply.error.as_deref().is_some_and(|e| e.contains("unknown variant"))
 }
 

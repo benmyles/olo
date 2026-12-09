@@ -3331,6 +3331,9 @@ Couldn’t ask for emoji
 Couldn’t ask for your keyring to be unlocked: {}
 無法要求解鎖鑰匙圈：{}
 
+Couldn’t ask the host what removing {} takes away: {}.
+無法詢問主機移除 {} 會帶走什麼：{}。
+
 Couldn’t be checked {}: {}.
 {}檢查失敗：{}。
 
@@ -6316,6 +6319,9 @@ It lasts until it's turned off, the link goes away or the computer restarts. Cha
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 已用您的 {} 次觸碰完成訓練，但 app_server 未儲存結果。其版本可能早於目前的偏好設定。請在 Deskbar 系統匣中升級 Olo，然後重新訓練。
 
+It leaves:
+保留：
+
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 它可能在記錄之外的另一個對話中，但無法證明：{}。
 
@@ -9055,6 +9061,9 @@ Nothing was cleared
 Nothing was removed from {}’s folder: another host is connected now.
 沒有從 {} 的資料夾中移除任何檔案：現在連線的是另一台主機。
 
+Nothing was removed: another host is connected now.
+沒有移除任何內容：現在連線的是另一台主機。
+
 Nothing was synced to {}.
 沒有任何內容同步到 {}。
 
@@ -10996,6 +11005,9 @@ Remove
 Remove Account
 移除帳號
 
+Remove Agent…
+移除代理程式…
+
 Remove All
 全部移除
 
@@ -11089,6 +11101,9 @@ other: 要從主機移除 {n} 個檔案嗎？
 Remove {}
 移除「{}」
 
+Remove {} for good?
+永久移除 {}？
+
 Remove {} from the Collector
 從收集器中移除{}
 
@@ -11097,6 +11112,9 @@ Remove “{}” from Favorites
 
 Remove “{}” from the host?
 要從主機移除「{}」嗎？
+
+Removed {}.
+已移除 {}。
 
 Removed.
 已移除。
@@ -14284,6 +14302,9 @@ This host’s Olo Agent Armada is older: update it to see its files.
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 此主機上的 Olo Agent Armada 版本較舊：請用 {} 更新，即可從這裡安裝技能。
 
+This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
+此主機的 olo-armadad 版本較舊，無法說明移除 {} 會帶走什麼：請更新它（Hosts…，Update…）以在此移除代理程式。
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 此主機的 olo-armadad 版本較舊，不接收檔案：請更新它（Hosts…，Update…）以貼上檔案。
 
@@ -14322,6 +14343,9 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 無法顯示此圖片：{}。
+
+This removes all this host keeps of {}:
+這將移除此主機為 {} 保存的全部內容：
 
 This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
 這會從這台電腦移除已儲存的主機。遠端常駐程式及其專案的代理會繼續執行。
@@ -16462,6 +16486,9 @@ as of {}
 as the machine has it
 維持機器原設定
 
+at least {}
+至少 {}
+
 at most {}
 最多 {}
 
@@ -16554,6 +16581,9 @@ due {}
 
 e.g. Website
 例如：網站
+
+empty
+空
 
 ending one gives its slots back to the pool
 結束一個測試會將其插槽歸還到池中
@@ -16722,6 +16752,9 @@ its clock up to {} MHz
 
 its disk has {}
 其磁碟上有 {}
+
+its host answered something else
+它的主機給出了其他回答
 
 its ports: {}
 其連接埠：{}
@@ -18124,6 +18157,9 @@ other: {n} 個已在那裡。
 {} is ready. Click to upgrade.
 {} 已準備就緒。點按升級。
 
+{} is removed, but not all of it.
+已移除 {}，但未完全移除。
+
 {} is running: these take effect at its next start.
 {} 正在執行：這些設定將在下次啟動時生效。
 
@@ -18207,6 +18243,9 @@ other: {n} 個已在那裡。
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} 未安裝在此主機上，而啟動 {} 需要它：請在那裡安裝。
+
+{} isn’t removed.
+未移除 {}。
 
 {} isn’t running: start it to paste files into it.
 {} 未在執行：啟動它後才能貼上檔案。
@@ -18567,6 +18606,12 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} was added.
 已新增 {}。
+
+{} was already removed.
+{} 已被移除。
+
+{} was made again since you were asked.
+詢問你之後，{} 又被重新建立了。
 
 {} was moved, but part of the original stayed behind.
 {} 已移動，但原件有一部分留在了原處。

@@ -6,7 +6,7 @@
 use std::path::{Component, Path};
 use std::time::{Duration, Instant};
 
-use olo_armada_proto::{JobRecord, JobStatus, PruneList, PrunePart, ResponseData};
+use olo_armada_proto::{CliKind, JobRecord, JobStatus, PruneList, PrunePart, ResponseData};
 
 use super::{ArmadaEngine, CallerContext, RunWork, files, runs};
 use crate::temp;
@@ -114,11 +114,14 @@ impl ArmadaEngine {
                 within: false,
             });
         }
-        let stays = vec![
+        let mut stays = vec![
             format!("its working folder, {}, and all in it", agent.manifest.cwd),
             "the project's events of it (its history in Activity), for the project's retention to take".into(),
-            format!("what {} keeps of its own in the account's home (its conversations among it)", agent.manifest.cli.display_name()),
         ];
+        // (A command has no harness: nothing of its own in the account's home.)
+        if agent.manifest.cli != CliKind::Command {
+            stays.push(format!("what {} keeps of its own in the account's home (its conversations among it)", agent.manifest.cli.display_name()));
+        }
         let refused = self.prune_refused(tree_id, handle, &jobs).map(|(_, why)| why);
         Ok(ResponseData::PruneWhat(PruneList { goes, stays, refused }))
     }
@@ -224,7 +227,7 @@ impl ArmadaEngine {
 mod tests {
     use super::super::tests::{agent_caller, ask, project, test_engine};
     use super::*;
-    use olo_armada_proto::{AgentManifest, AgentState, CliKind, Request};
+    use olo_armada_proto::{AgentManifest, AgentState, Request};
     use std::sync::Arc;
 
     /// Project `website`: its lead and `w` under it, neither started; `w`'s id.
@@ -329,6 +332,15 @@ mod tests {
         assert!(at("its folder").bytes.is_some_and(|b| b > 0) && at("its temporary").bytes.is_some_and(|b| b > 0));
         assert!(at("`a-link`").bytes.is_some_and(|b| b < 64 << 10), "the folder a link names was counted as the agent's: {:?}", at("`a-link`").bytes);
         assert!(said.stays[0].contains(work.to_str().unwrap()), "{:?}", said.stays);
+        // (What its harness keeps stays, said; a command has none, and nothing is said of one.)
+        let harness = "what Claude Code keeps of its own in the account's home (its conversations among it)";
+        assert_eq!(said.stays.last().map(String::as_str), Some(harness), "{:?}", said.stays);
+        let mut command = AgentManifest::minimal("website", "c", CliKind::Command, work.to_str().unwrap());
+        command.parent_handle = Some("lead".into());
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: command, start_now: false }).ok);
+        let commands = ask(&eng, &CallerContext::operator(), Request::AgentPruneWhat { tree_id: "website".into(), handle: "c".into() });
+        let Some(ResponseData::PruneWhat(commands)) = commands.data else { panic!("no list for a command: {:?}", commands.error) };
+        assert!(commands.stays.len() == 2 && !commands.stays.iter().any(|s| s.contains("keeps of its own")), "a command's harness is said to keep something: {:?}", commands.stays);
 
         assert!(ask(&eng, &CallerContext::operator(), Request::AgentPrune { tree_id: "website".into(), handle: "w".into() }).ok);
         assert!(std::fs::symlink_metadata(&folder).is_err(), "its folder of the daemon's was kept");

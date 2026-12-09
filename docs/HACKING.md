@@ -2509,7 +2509,15 @@ the keyboard, and app_server opens any window with a parent over it as
 BAlert does: centred across, a quarter of the way down. Where there is a question and
 what it means, a blank line between ("Restart the Window Server?\n\nThe
 screen goes blank…"), the question is set in bold and the rest 8 points
-under it (`alert::message`; a person reads the question first). An alert with no
+under it (`alert::message`; a person reads the question first). Where
+the text lists (a line beginning "• " or "– ", indented or not), with a
+question or without, each item's text wraps under itself, not under
+its mark, and an empty line there is the same 8 points between its
+parts (`alert::explanation`, measured as it is drawn by
+`message_height`; 2026-12-09: Armada's Remove Agent… lists what a prune
+takes, and the supervisor's alert its evidence). A window that draws
+its text itself and measures it with `alert_height` (Passwords' asks,
+`paragraph`) lists nothing. An alert with no
 parent (a modal xdg-dialog naming none: asked from the desktop, a menu
 or Deskbar, where no window of its app had the focus, or a toolkit's
 parentless message box) opens in the middle of the display the pointer
@@ -41259,7 +41267,7 @@ in it is a fixture, a demo or a painted stand-in):
   there) and its temporary folder; then what stays: its working
   folder, the project's events of it (for its retention), and its
   harness's own records in the account's home, which nothing of ours
-  touches. At a terminal (its input and its errors both one) a person
+  touches (said only where it has a harness: not for a command). At a terminal (its input and its errors both one) a person
   is then asked, "Remove it all, for good? [y/N]"; `--yes` answers;
   with no terminal (an agent's shell, a script) it goes on, the list
   printed first as its record. With `--json` nothing is ever asked: the
@@ -41301,6 +41309,49 @@ in it is a fixture, a demo or a painted stand-in):
   loses its pasted files alone, as before: an old `~/.ssh` in it is
   never removed at a start (`oa status` names it). The sizes are walked
   for 2 s in all, and past it said as "at least".
+- **The app's Agent ▸ Remove Agent…** (REMOVE-AGENT, 2026-12-09;
+  `apps/armada/src/remove_agent.rs`) is that prune, a person's: at the
+  menu's foot, apart, with no key, on for the agent chosen while it
+  doesn't run (its context menu is the same menu). It asks
+  `AgentPruneWhat` each time and shows what goes and what stays in an
+  alert, "Remove b-1 for good?", each part with its size ("at least"
+  where its walk was cut short, "empty" where nothing is in it; parts
+  within the agent's folder under it) and without its path (the
+  daemon's own folder, no place a person goes: `oa prune` prints it);
+  Cancel is the default and Escape's, Remove never. Its Remove prunes
+  the agent the alert is about, the one the list was asked for,
+  whatever is chosen by then, and only while its name is still that
+  agent's (the alert holds its id; the host prunes by name): where the
+  window's agent of that tree and name is another by then, made again
+  while the alert stood open and brought by a push, nothing is pruned,
+  the one gone leaves the list, and what removing the new one takes is
+  asked and shown anew ("b-1 was made again since you were asked.");
+  where none of that name is listed any more, it was already removed.
+  A change no push has brought yet the window can't see (the daemon's
+  own check is removed-told's). The agent removed leaves the list, and
+  where it was shown, the row that takes its place is (the next as
+  drawn, else the one before: not a choice, so a file manager in front
+  stays). Where nothing is removed an alert says why, whole, with the
+  daemon's words made a sentence (a capital, a full stop: elsewhere
+  they follow a colon, as they are) ("b-wait isn’t removed.", the
+  `stop` icon): a list that says
+  `refused` (it runs, or a job of its runs or waits: nothing is asked),
+  a prune's refusal, a host that couldn't be asked, and a daemon from
+  before the list (`invalid_json`, "unknown variant"), which is asked
+  for no prune, as a confirmation without the list isn't one, and is
+  to be updated. `pruned_leaving` (its record gone, something in its
+  folders left: mounted there, or not to be removed) takes it off the
+  list and says what was left in an alert. An agent gone from its host
+  already (`no_agent`: removed from another app, or by `oa prune`,
+  while this one listed it) leaves the list here too, "b-1 was already
+  removed." "Removed b-1." is the status line's, as that is. Its
+  alerts close when another host, or none, is connected, and an answer
+  is heard only from the one open (each is numbered). What stays names
+  the harness's own records only for an agent with one: a command's
+  list leaves that line out, in `oa prune` too.
+  Its People line is the daemon's, as for `oa prune`. Another app open
+  on the host keeps showing the agent until it lists its agents again
+  (removed-told).
 - **A slot's size is any agent's to set** (Ben, 2026-12-08, request 69:
   "make it so that agents can change the slots we're not trying to "lock
   it down" we trust agents for stuff like that"; ARMADA-HOST-18,

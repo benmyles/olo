@@ -3331,6 +3331,9 @@ Couldn’t ask for emoji
 Couldn’t ask for your keyring to be unlocked: {}
 无法请求解锁密钥环：{}
 
+Couldn’t ask the host what removing {} takes away: {}.
+无法询问主机移除 {} 会带走什么：{}。
+
 Couldn’t be checked {}: {}.
 {}检查失败：{}。
 
@@ -6316,6 +6319,9 @@ It lasts until it's turned off, the link goes away or the computer restarts. Cha
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 已用您的 {} 次触摸完成训练，但 app_server 未保存结果。其版本可能早于当前的偏好设置。请在 Deskbar 托盘中升级 Olo，然后重新训练。
 
+It leaves:
+保留：
+
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 它可能在记录之外的另一个对话中，但无法证明：{}。
 
@@ -9055,6 +9061,9 @@ Nothing was cleared
 Nothing was removed from {}’s folder: another host is connected now.
 没有从 {} 的文件夹中移除任何文件：现在连接的是另一台主机。
 
+Nothing was removed: another host is connected now.
+没有移除任何内容：现在连接的是另一台主机。
+
 Nothing was synced to {}.
 没有任何内容同步到 {}。
 
@@ -10996,6 +11005,9 @@ Remove
 Remove Account
 移除账户
 
+Remove Agent…
+移除智能体…
+
 Remove All
 全部移除
 
@@ -11089,6 +11101,9 @@ other: 要从主机移除 {n} 个文件吗？
 Remove {}
 移除“{}”
 
+Remove {} for good?
+永久移除 {}？
+
 Remove {} from the Collector
 从收集器中移除{}
 
@@ -11097,6 +11112,9 @@ Remove “{}” from Favorites
 
 Remove “{}” from the host?
 要从主机移除“{}”吗？
+
+Removed {}.
+已移除 {}。
 
 Removed.
 已移除。
@@ -14284,6 +14302,9 @@ This host’s Olo Agent Armada is older: update it to see its files.
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 此主机上的 Olo Agent Armada 版本较旧：请用 {} 更新它，即可从这里安装技能。
 
+This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
+此主机的 olo-armadad 版本较旧，无法说明移除 {} 会带走什么：请更新它（Hosts…，Update…）以在此移除智能体。
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 此主机的 olo-armadad 版本较旧，不接收文件：请更新它（Hosts…，Update…）以粘贴文件。
 
@@ -14322,6 +14343,9 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 无法显示此图片：{}。
+
+This removes all this host keeps of {}:
+这将移除此主机为 {} 保存的全部内容：
 
 This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
 这会从这台电脑中移除已保存的主机。远程守护进程及其项目的代理会继续运行。
@@ -16462,6 +16486,9 @@ as of {}
 as the machine has it
 机器默认值
 
+at least {}
+至少 {}
+
 at most {}
 最多 {}
 
@@ -16554,6 +16581,9 @@ due {}
 
 e.g. Website
 例如：网站
+
+empty
+空
 
 ending one gives its slots back to the pool
 结束一个测试会将其插槽归还到池中
@@ -16722,6 +16752,9 @@ its clock up to {} MHz
 
 its disk has {}
 其磁盘上有 {}
+
+its host answered something else
+它的主机给出了其他回答
 
 its ports: {}
 其端口：{}
@@ -18124,6 +18157,9 @@ other: {n} 个已在那里。
 {} is ready. Click to upgrade.
 {} 已就绪。点击升级。
 
+{} is removed, but not all of it.
+已移除 {}，但未完全移除。
+
 {} is running: these take effect at its next start.
 {} 正在运行：这些设置将在下次启动时生效。
 
@@ -18207,6 +18243,9 @@ other: {n} 个已在那里。
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} 未安装在此主机上，而启动 {} 需要它：请在那里安装。
+
+{} isn’t removed.
+未移除 {}。
 
 {} isn’t running: start it to paste files into it.
 {} 未在运行：启动它后才能粘贴文件。
@@ -18567,6 +18606,12 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} was added.
 已添加 {}。
+
+{} was already removed.
+{} 已被移除。
+
+{} was made again since you were asked.
+询问你之后，{} 又被重新创建了。
 
 {} was moved, but part of the original stayed behind.
 {} 已移动，但原件有一部分留在了原处。

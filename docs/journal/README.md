@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Armada: Agent ▸ Remove Agent… shows what goes before anything does
+
+*02:22* — Agent ▸ Remove Agent…, on for an agent that isn't running, asks its host what a prune would remove and shows it: each part with its size, those within the agent's folder under it, and what stays. Cancel is the default and Escape's. A refusal (it runs, a job of its runs or waits, an older host) is said whole in an alert, and what a removal left too. The kit's alert now sets a list's wrapped lines under their own text, not under the mark.
+
+![Armada: Agent ▸ Remove Agent… shows what goes before anything does](2026-12-09/022236-armada-agent-remove-agent-shows-what-goes-before.png)
+
 ### Armada: a refused agent says how it goes on
 
 *00:56* — What auto mode refused an agent has no box to answer, and a message is no permission. Its card says so under the call (type the go-ahead in its terminal, below), with what its lead was told where its lead is running; folded to a line, the same at the line's right end where it fits whole; and the message bar, while the person writes to it, says it in a line over the field.

@@ -3397,6 +3397,9 @@ Couldn’t ask for emoji
 Couldn’t ask for your keyring to be unlocked: {}
 Не удалось запросить разблокировку связки ключей: {}
 
+Couldn’t ask the host what removing {} takes away: {}.
+Не удалось спросить хост, что уйдёт при удалении {}: {}.
+
 Couldn’t be checked {}: {}.
 Проверка не удалась ({}): {}.
 
@@ -6415,6 +6418,9 @@ It lasts until it's turned off, the link goes away or the computer restarts. Cha
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 Модель обучена на ваших касаниях ({}), но app_server не сохранил её. Вероятно, он старее этой версии настроек. Обновите Olo через трей Deskbar и повторите обучение.
 
+It leaves:
+Останется:
+
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 Возможно, он в другой беседе, а не в записанной, и подтвердить это не удалось: {}.
 
@@ -9160,6 +9166,9 @@ Nothing was cleared
 Nothing was removed from {}’s folder: another host is connected now.
 Из папки {} ничего не удалено: сейчас подключён другой хост.
 
+Nothing was removed: another host is connected now.
+Ничего не удалено: сейчас подключён другой хост.
+
 Nothing was synced to {}.
 С {} ничего не синхронизировано.
 
@@ -11107,6 +11116,9 @@ Remove
 Remove Account
 Удалить учётную запись
 
+Remove Agent…
+Удалить агента…
+
 Remove All
 Удалить всё
 
@@ -11203,6 +11215,9 @@ other: Удалить {n} файла с хоста?
 Remove {}
 Убрать «{}»
 
+Remove {} for good?
+Удалить {} навсегда?
+
 Remove {} from the Collector
 Убрать {} из подборки
 
@@ -11211,6 +11226,9 @@ Remove “{}” from Favorites
 
 Remove “{}” from the host?
 Удалить «{}» с хоста?
+
+Removed {}.
+{} удалён.
 
 Removed.
 Удалено.
@@ -14416,6 +14434,9 @@ Olo Agent Armada на этом хосте устарел: обновите ег�
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 Olo Agent Armada на этом хосте старее: обновите его через {}, чтобы устанавливать навыки отсюда.
 
+This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
+olo-armadad на этом хосте старее и не может сказать, что уйдёт при удалении {}: обновите его (Hosts…, Update…), чтобы удалять агентов здесь.
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 olo-armadad на этом хосте старее и не принимает файлы: обновите его (Hosts…, Update…), чтобы вставлять файлы.
 
@@ -14454,6 +14475,9 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 Это изображение нельзя показать: {}.
+
+This removes all this host keeps of {}:
+Это удалит всё, что этот хост хранит для {}:
 
 This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
 Сохранённый хост будет удалён с этого компьютера. Удалённый демон и агенты его проектов продолжат работу.
@@ -16609,6 +16633,9 @@ as of {}
 as the machine has it
 как на машине
 
+at least {}
+не менее {}
+
 at most {}
 не более {}
 
@@ -16704,6 +16731,9 @@ due {}
 
 e.g. Website
 например, Сайт
+
+empty
+пусто
 
 ending one gives its slots back to the pool
 при завершении теста его слоты вернутся в пул
@@ -16884,6 +16914,9 @@ its clock up to {} MHz
 
 its disk has {}
 на диске {}
+
+its host answered something else
+хост ответил что-то другое
 
 its ports: {}
 порты: {}
@@ -18574,6 +18607,9 @@ other: {n} уже были там.
 {} is ready. Click to upgrade.
 Доступно обновление {}. Нажмите для установки.
 
+{} is removed, but not all of it.
+{} удалён, но не полностью.
+
 {} is running: these take effect at its next start.
 {} работает: это вступит в силу при следующем запуске.
 
@@ -18657,6 +18693,9 @@ other: {n} уже были там.
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} не установлен на этом хосте, а без него не запустить {}: установите его там.
+
+{} isn’t removed.
+{} не удалён.
 
 {} isn’t running: start it to paste files into it.
 {} не запущен: запустите его, чтобы вставлять файлы.
@@ -19017,6 +19056,12 @@ other: {n} уже были там.
 
 {} was added.
 Добавлено: {}.
+
+{} was already removed.
+{} уже был удалён.
+
+{} was made again since you were asked.
+{} создан заново после того, как вас спросили.
 
 {} was moved, but part of the original stayed behind.
 {} перемещён, но часть оригинала осталась на месте.

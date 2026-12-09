@@ -3353,6 +3353,9 @@ Impossible de demander des emojis
 Couldn’t ask for your keyring to be unlocked: {}
 Impossible de demander le déverrouillage de votre trousseau : {}
 
+Couldn’t ask the host what removing {} takes away: {}.
+Impossible de demander à l’hôte ce que retirer {} supprime : {}.
+
 Couldn’t be checked {}: {}.
 N’a pas pu être vérifiée {} : {}.
 
@@ -6349,6 +6352,9 @@ Il dure jusqu’à ce qu’il soit désactivé, que le lien disparaisse ou que l
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 Il a appris de {} de vos touchers, mais app_server ne l’a pas gardé : il est sans doute plus ancien que ces Préférences. Mettez Olo à niveau (la nouvelle compilation dans la zone d’état de la Deskbar), puis réentraînez.
 
+It leaves:
+Il reste :
+
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 Il est peut-être dans une autre conversation que celle enregistrée, et cela n’a pas pu être prouvé : {}.
 
@@ -9090,6 +9096,9 @@ Rien n’a été effacé
 Nothing was removed from {}’s folder: another host is connected now.
 Rien n’a été retiré du dossier de {} : un autre hôte est connecté maintenant.
 
+Nothing was removed: another host is connected now.
+Rien n’a été retiré : un autre hôte est connecté maintenant.
+
 Nothing was synced to {}.
 Rien n’a été synchronisé avec {}.
 
@@ -11033,6 +11042,9 @@ Retirer
 Remove Account
 Retirer le compte
 
+Remove Agent…
+Retirer l’agent…
+
 Remove All
 Tout retirer
 
@@ -11127,6 +11139,9 @@ other: Supprimer {n} fichiers de l’hôte ?
 Remove {}
 Retirer « {} »
 
+Remove {} for good?
+Retirer {} définitivement ?
+
 Remove {} from the Collector
 Retirer {} du Collecteur
 
@@ -11135,6 +11150,9 @@ Retirer « {} » des Favoris
 
 Remove “{}” from the host?
 Supprimer « {} » de l’hôte ?
+
+Removed {}.
+{} retiré.
 
 Removed.
 Supprimé.
@@ -14328,6 +14346,9 @@ L’Olo Agent Armada de cet hôte est plus ancien : mettez-le à jour pour voi
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 L’Olo Agent Armada de cet hôte est plus ancien : mettez-le à jour avec {} pour installer les compétences d’ici.
 
+This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
+L’olo-armadad de cet hôte est plus ancien et ne peut pas dire ce que retirer {} supprime : mettez-le à jour (Hosts…, Update…) pour retirer des agents ici.
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 L’olo-armadad de cet hôte est plus ancien et n’accepte pas de fichiers : mettez-le à jour (Hosts…, Update…) pour coller des fichiers.
 
@@ -14366,6 +14387,9 @@ Cette page affiche un code à usage unique pour {}. L’ajouter à quel identifi
 
 This picture can’t be shown: {}.
 Cette image ne peut pas être affichée : {}.
+
+This removes all this host keeps of {}:
+Ceci retire tout ce que cet hôte garde de {} :
 
 This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
 Cela retire l’hôte enregistré de cet ordinateur. Le daemon distant et les agents de ses projets continuent de tourner.
@@ -16511,6 +16535,9 @@ lu {}
 as the machine has it
 tel que sur la machine
 
+at least {}
+au moins {}
+
 at most {}
 au plus {}
 
@@ -16604,6 +16631,9 @@ due {}
 
 e.g. Website
 p. ex. Site web
+
+empty
+vide
 
 ending one gives its slots back to the pool
 en arrêter un rend ses emplacements au pool
@@ -16776,6 +16806,9 @@ sa fréquence jusqu’à {} MHz
 
 its disk has {}
 son disque a {}
+
+its host answered something else
+son hôte a répondu autre chose
 
 its ports: {}
 ses ports : {}
@@ -18274,6 +18307,9 @@ Installation de {} ({}, {} %). Olo y passe une fois terminé : vos fenêtres r
 {} is ready. Click to upgrade.
 {} est prête. Cliquez pour mettre à jour.
 
+{} is removed, but not all of it.
+{} est retiré, mais pas entièrement.
+
 {} is running: these take effect at its next start.
 {} est en cours d’exécution : ces réglages prendront effet à son prochain démarrage.
 
@@ -18357,6 +18393,9 @@ Le mode auto a arrêté {} : un message ne lui permettra pas de continuer. Tap
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} n’est pas installé sur cet hôte, et il est nécessaire pour démarrer {} : installez-le là-bas.
+
+{} isn’t removed.
+{} n’est pas retiré.
 
 {} isn’t running: start it to paste files into it.
 {} n’est pas en cours d’exécution : démarrez-le pour y coller des fichiers.
@@ -18717,6 +18756,12 @@ Resté dans la corbeille : {}.
 
 {} was added.
 {} a été ajouté.
+
+{} was already removed.
+{} était déjà retiré.
+
+{} was made again since you were asked.
+{} a été recréé depuis que la question vous a été posée.
 
 {} was moved, but part of the original stayed behind.
 {} a été déplacé, mais une partie de l’original est restée sur place.

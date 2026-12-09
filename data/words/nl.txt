@@ -3353,6 +3353,9 @@ Emoji opvragen is mislukt
 Couldn’t ask for your keyring to be unlocked: {}
 Verzoek om de sleutelbos te ontgrendelen mislukt: {}
 
+Couldn’t ask the host what removing {} takes away: {}.
+Kon de host niet vragen wat het verwijderen van {} meeneemt: {}.
+
 Couldn’t be checked {}: {}.
 Controle mislukt {}: {}.
 
@@ -6349,6 +6352,9 @@ Dit geldt totdat u de optie uitzet, de verbinding wegvalt of de computer herstar
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 Het model heeft van {} aanrakingen geleerd, maar app_server heeft het niet bewaard. De server is waarschijnlijk ouder dan deze Voorkeuren. Werk Olo bij via de nieuwe build in het systeemvak van de Deskbar en train opnieuw.
 
+It leaves:
+Blijft staan:
+
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 Het is misschien in een ander gesprek dan het vastgelegde, en dat kon niet worden aangetoond: {}.
 
@@ -9090,6 +9096,9 @@ Er is niets gewist
 Nothing was removed from {}’s folder: another host is connected now.
 Er is niets uit de map van {} verwijderd: er is nu een andere host verbonden.
 
+Nothing was removed: another host is connected now.
+Er is niets verwijderd: er is nu een andere host verbonden.
+
 Nothing was synced to {}.
 Er is niets met {} gesynchroniseerd.
 
@@ -11033,6 +11042,9 @@ Verwijderen
 Remove Account
 Account verwijderen
 
+Remove Agent…
+Agent verwijderen…
+
 Remove All
 Alles verwijderen
 
@@ -11127,6 +11139,9 @@ other: {n} bestanden van de host verwijderen?
 Remove {}
 ‘{}’ verwijderen
 
+Remove {} for good?
+{} voorgoed verwijderen?
+
 Remove {} from the Collector
 {} uit het verzamelvak verwijderen
 
@@ -11135,6 +11150,9 @@ Remove “{}” from Favorites
 
 Remove “{}” from the host?
 ‘{}’ van de host verwijderen?
+
+Removed {}.
+{} verwijderd.
 
 Removed.
 Verwijderd.
@@ -14328,6 +14346,9 @@ Olo Agent Armada op deze host is ouder: werk het bij om de bestanden te zien.
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 De Olo Agent Armada van deze host is ouder: werk hem bij met {} om hier skills te installeren.
 
+This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
+De olo-armadad van deze host is ouder en kan niet zeggen wat het verwijderen van {} meeneemt: werk hem bij (Hosts…, Update…) om hier agents te verwijderen.
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 De olo-armadad van deze host is ouder en neemt geen bestanden aan: werk hem bij (Hosts…, Update…) om bestanden te plakken.
 
@@ -14366,6 +14387,9 @@ Deze pagina toont een eenmalige code voor {}. Aan welke login wilt u die toevoeg
 
 This picture can’t be shown: {}.
 Deze afbeelding kan niet worden getoond: {}.
+
+This removes all this host keeps of {}:
+Dit verwijdert alles wat deze host van {} bewaart:
 
 This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
 Hiermee wordt de opgeslagen host van deze computer verwijderd. De externe daemon en de agents van zijn projecten blijven actief.
@@ -16511,6 +16535,9 @@ stand van {}
 as the machine has it
 zoals ingesteld op de machine
 
+at least {}
+minstens {}
+
 at most {}
 hoogstens {}
 
@@ -16604,6 +16631,9 @@ uiterlijk: {}
 
 e.g. Website
 bijv. Website
+
+empty
+leeg
 
 ending one gives its slots back to the pool
 een test beëindigen geeft de bezette plaatsen terug aan de pool
@@ -16776,6 +16806,9 @@ klokfrequentie tot {} MHz
 
 its disk has {}
 de schijf heeft {}
+
+its host answered something else
+de host antwoordde iets anders
 
 its ports: {}
 poorten: {}
@@ -18274,6 +18307,9 @@ standaard {} dpi
 {} is ready. Click to upgrade.
 {} staat klaar. Klik om bij te werken.
 
+{} is removed, but not all of it.
+{} is verwijderd, maar niet helemaal.
+
 {} is running: these take effect at its next start.
 {} draait: dit gaat in bij de volgende start.
 
@@ -18357,6 +18393,9 @@ Het quotum voor {} is bij alle accounts op
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} is niet geïnstalleerd op deze host en is nodig om {} te starten: installeer het daar.
+
+{} isn’t removed.
+{} is niet verwijderd.
 
 {} isn’t running: start it to paste files into it.
 {} draait niet: start hem om er bestanden in te plakken.
@@ -18717,6 +18756,12 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} was added.
 {} is toegevoegd.
+
+{} was already removed.
+{} was al verwijderd.
+
+{} was made again since you were asked.
+{} is opnieuw gemaakt sinds u het werd gevraagd.
 
 {} was moved, but part of the original stayed behind.
 {} is verplaatst, maar een deel van het origineel is achtergebleven.
