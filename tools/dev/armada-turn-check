@@ -242,6 +242,11 @@ def main():
         except (ValueError, KeyError, TypeError):
             return {}
 
+    def at_work_of(handles):
+        """Those of `handles` the daemon has at work: its word, whatever the app has drawn
+        (the app has only the rows it paints, and a band beyond)."""
+        return [h for h, st in states().items() if h in handles and (st if isinstance(st, str) else st.get("kind")) in ("working", "starting", "draining")]
+
     # (Stopped, the lead's tree sorts below ours: those at work first, then the idle.)
     seed_at_work = lambda: [h for h, st in states().items() if h not in OURS and (st if isinstance(st, str) else st.get("kind")) in ("working", "starting", "draining")]
     check(until(lambda: not seed_at_work(), 30.0), f"none of the seed's at work: {seed_at_work()}")
@@ -311,6 +316,7 @@ def main():
             time.sleep(2.0)
         tree_at(top=True)
         at_work([])
+        check(until(lambda: not at_work_of(OURS), 30.0), f"{scale:g}×, none of ours at work: {at_work_of(OURS)} still are")
         until(lambda: all(" working" not in ((row(app, h) or {}).get("name") or "") for h in OURS[:8]), 20.0)
         # (The message field's caret blinks for ten seconds after it has the
         # keyboard, then stands: a frame twice a second till then that
@@ -348,12 +354,23 @@ def main():
         time.sleep(1.0)
         placed("40 at work", scale, measure(app, server, 5.0), lambda g: 4 <= g["fps"] <= 12)
 
-        # The eight at the top at work, the tree scrolled to its foot.
+        # The eight at the top at work, the tree scrolled to its foot. The rest at rest
+        # first, by the daemon's word: the app records a row only as it paints it, and a
+        # band beyond, so with the tree at its top a row at its foot isn't the app's to ask,
+        # and a wait on those rows passed at once with all 32 still at work (2026-12-09: in
+        # the lead's first run under load one still at work was in sight at the foot, its
+        # ring turning, 26 frames). Then every row in sight there at rest in the app too, its
+        # push come.
         at_work(OURS[:8])
-        until(lambda: all(" working" not in ((row(app, h) or {}).get("name") or "") for h in OURS[30:]), 20.0)
+        check(until(lambda: not at_work_of(OURS[8:]), 30.0), f"{scale:g}×, t09 to t40 at rest: {at_work_of(OURS[8:])} still at work")
         tree_at(top=False)
+        in_sight_at_work = lambda: [(n.get("name") or "").split(" ")[0] for n in nodes(app) if n.get("role") == "Row" and n["y"] + n["height"] > top_row["y"] and " working" in (n.get("name") or "")]
+        check(until(lambda: not in_sight_at_work(), 20.0), f"{scale:g}×, the rows in sight at the foot at rest: {in_sight_at_work()} say working")
         check(out_of_sight("t01") and out_of_sight("t08"), f"{scale:g}×, t01 to t08 are scrolled out of sight")
-        placed("8 at work, scrolled out of sight", scale, measure(app, server, 5.0), lambda g: g["frames"] == 0)
+        # (Whatever was at work as it began, said with it: the row that drew, where one did.)
+        working_then = sorted(set(at_work_of(OURS[8:])) | set(in_sight_at_work()))
+        label = "8 at work, scrolled out of sight" + (f" (at work as it began: {', '.join(working_then)})" if working_then else "")
+        placed(label, scale, measure(app, server, 5.0), lambda g: g["frames"] == 0)
         tree_at(top=True)
         turning_again(f"{scale:g}×, scrolled back")
 
