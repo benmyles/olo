@@ -645,7 +645,7 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
                 } else {
                     format!("Bring the {DEFAULT_HOST_USER} account up to date")
                 },
-                detail: "Creates a dedicated account for Agent Armada so your own Linux user and Olo\u{00a0}Rex stay untouched.".into(),
+                detail: "Creates a dedicated account for Olo Agent Armada so your own Linux user and Olo\u{00a0}Rex stay untouched.".into(),
                 needs_root: true,
                 preview_cmd: render_step_script(&action, probe.is_local, true),
                 action,
@@ -655,7 +655,7 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
 
     // 2. Install `olo-armadad` + `oa` symlink at `/usr/local/bin/`: where there is none, and
     //    where the one there is another build than the one this computer carries (a host set
-    //    up by an older Agent Armada never had what a newer one asks of it otherwise).
+    //    up by an older Olo Agent Armada never had what a newer one asks of it otherwise).
     let local_sha = probe.local_binary_path.as_ref().and_then(|p| file_sha256_hex(p).ok());
     let installed = probe.armadad_installed_path.as_deref() == Some(INSTALL_BIN_PATH) && probe.oa_installed;
     let another_build = installed && local_sha.is_some() && probe.armadad_sha256.is_some() && local_sha != probe.armadad_sha256;
@@ -1601,7 +1601,7 @@ fn decode_single_receipt(b64: &str) -> Option<ProvisionReceipt> {
 /// Decode both system (`/etc/olo-agent-armada/provision-receipt.json`) and user
 /// (`~/.local/state/olo-armada/provision-receipt.json`) receipts and OR-merge their
 /// creation flags so switching between dedicated and login-user modes never hides
-/// what Agent Armada originally created.
+/// what Olo Agent Armada originally created.
 pub fn decode_and_merge_receipts(sys_b64: &str, usr_b64: &str) -> Option<ProvisionReceipt> {
     let sys = decode_single_receipt(sys_b64);
     let usr = decode_single_receipt(usr_b64);
@@ -1749,7 +1749,7 @@ pub fn inspect_host(req: &SetupRequest, key_passphrase: Option<&str>) -> Result<
 
 /// Merge any pre-existing provisioning receipt with the current setup plan using
 /// OR semantics so retrying a partial run or re-adding an already-provisioned host
-/// never forgets that Agent Armada originally created `olo-agent-armada` or enabled linger.
+/// never forgets that Olo Agent Armada originally created `olo-agent-armada` or enabled linger.
 pub fn merge_provision_receipt(existing: Option<&ProvisionReceipt>, probe: &HostProbe, req: &SetupRequest, steps: &[SetupStep]) -> ProvisionReceipt {
     let prev = existing.cloned().unwrap_or(ProvisionReceipt {
         mode: String::new(),
@@ -1958,7 +1958,7 @@ pub fn execute_setup(
     // Final end-to-end connection verification (Local socket, CNSA 2.0 QUIC, or SSH Tunnel fallback).
     let (conn, hello) = ArmadaConn::connect(&host_entry, &req.user).map_err(|e| SetupFailure {
         title: "Daemon Started, but Connecting Failed".into(),
-        detail: "Agent Armada installed and started olo-armadad, but the client could not complete the final handshake.".into(),
+        detail: "Olo Agent Armada installed and started olo-armadad, but the client could not complete the final handshake.".into(),
         output: e,
         is_cant: false,
         changed_host: true,
@@ -2300,7 +2300,7 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
             match (preview, *install) {
                 (true, true) => format!("# download brush {} from GitHub, check it, try it\n# install it at {BRUSH}, list it in /etc/shells\n{give}", olo_host_setup::BRUSH_VERSION),
                 (true, false) => give,
-                (false, true) => format!("set -e\n{}{give}", olo_host_setup::brush_install_script("Agent Armada")),
+                (false, true) => format!("set -e\n{}{give}", olo_host_setup::brush_install_script("Olo Agent Armada")),
                 (false, false) => format!("set -e\ngrep -qxF '{BRUSH}' /etc/shells 2>/dev/null || echo '{BRUSH}' >> /etc/shells\n{give}"),
             }
         }
@@ -2640,7 +2640,7 @@ pub struct DeprovisionRequest {
     pub host_id: String,
     pub label: String,
     pub target: SetupTarget,
-    /// When true (default), deletes Agent Armada state dirs (`~/.local/state/olo-armada`)
+    /// When true (default), deletes Olo Agent Armada state dirs (`~/.local/state/olo-armada`)
     /// and (in dedicated mode) removes the `olo-agent-armada` Linux user + home dir.
     pub remove_data_and_user: bool,
 }
@@ -2871,7 +2871,7 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         steps.push(DeprovisionStep {
             id: "rm-system-service",
             title: "Stop and remove system olo-armadad.service".into(),
-            detail: "Stops the dedicated Agent Armada daemon and removes its systemd unit files.".into(),
+            detail: "Stops the dedicated Olo Agent Armada daemon and removes its systemd unit files.".into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -2884,7 +2884,7 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         steps.push(DeprovisionStep {
             id: "rm-user-service",
             title: format!("Stop and remove user olo-armadad.service for {}", probe.login_user),
-            detail: "Stops your user-level Agent Armada daemon without touching rex.service or olo-pool.service.".into(),
+            detail: "Stops your user-level Olo Agent Armada daemon without touching rex.service or olo-pool.service.".into(),
             needs_root: false,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -2918,7 +2918,7 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         steps.push(DeprovisionStep {
             id: "disable-linger",
             title: format!("Restore systemd lingering to off for {}", probe.login_user),
-            detail: "Lingering was disabled before Agent Armada was set up; turning it back off restores the original state.".into(),
+            detail: "Lingering was disabled before Olo Agent Armada was set up; turning it back off restores the original state.".into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -2930,7 +2930,7 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::RemoveUserWrappers { target_home: probe.login_home.clone(), remove_wrapper: probe.has_user_quic_wrapper, remove_oa_link: probe.has_user_oa_link };
         steps.push(DeprovisionStep {
             id: "rm-user-wrappers",
-            title: "Remove ~/.local/bin Agent Armada wrappers".into(),
+            title: "Remove ~/.local/bin Olo Agent Armada wrappers".into(),
             detail: "Removes the QUIC bridge wrapper and \u{201c}oa\u{201d} symlink while leaving ~/.local/bin/olo untouched.".into(),
             needs_root: false,
             preview_cmd: render_deprovision_script(&action, true),
@@ -2945,7 +2945,7 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         steps.push(DeprovisionStep {
             id: "rm-system-binaries",
             title: "Remove /usr/local/bin/olo-armadad and the \u{201c}oa\u{201d} command".into(),
-            detail: "Removes the installed Agent Armada binaries from /usr/local/bin.".into(),
+            detail: "Removes the installed Olo Agent Armada binaries from /usr/local/bin.".into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -2964,7 +2964,7 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         steps.push(DeprovisionStep {
             id: "rm-sudoers",
             title: format!("Remove /etc/sudoers.d/{DEFAULT_HOST_USER}"),
-            detail: "Removes the dedicated Agent Armada sudoers drop-in.".into(),
+            detail: "Removes the dedicated Olo Agent Armada sudoers drop-in.".into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -3012,12 +3012,12 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         });
     }
 
-    // 8. Remove login-user Agent Armada state dir (`~/.local/state/olo-armada`) when opted in.
+    // 8. Remove login-user Olo Agent Armada state dir (`~/.local/state/olo-armada`) when opted in.
     if probe.has_user_state_dir && req.remove_data_and_user {
         let action = DeprovisionAction::RemoveUserStateDir { target_home: probe.login_home.clone() };
         steps.push(DeprovisionStep {
             id: "rm-user-state",
-            title: "Remove Agent Armada state and logs".into(),
+            title: "Remove Olo Agent Armada state and logs".into(),
             detail: "Deletes ~/.local/state/olo-armada (database, socket, job logs). Leaves ~/.local/state/olo and repos untouched.".into(),
             needs_root: false,
             preview_cmd: render_deprovision_script(&action, true),
@@ -3026,8 +3026,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
     }
 
     // 9. Remove `/etc/olo-agent-armada` receipt LAST — and ONLY when nothing created by
-    //    Agent Armada (dedicated account or linger) is being left behind, so a later
-    //    re-setup or full deprovision never forgets what Agent Armada originally created.
+    //    Olo Agent Armada (dedicated account or linger) is being left behind, so a later
+    //    re-setup or full deprovision never forgets what Olo Agent Armada originally created.
     let will_remove_dedicated_user = steps.iter().any(|s| s.id == "rm-dedicated-user");
     let leaves_tracked_user = probe.dedicated_user_exists && !will_remove_dedicated_user && probe.receipt.as_ref().is_none_or(|r| r.created_dedicated_user);
     let will_disable_linger = steps.iter().any(|s| s.id == "disable-linger");
@@ -3036,8 +3036,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::RemoveSystemReceipt;
         steps.push(DeprovisionStep {
             id: "rm-system-receipt",
-            title: "Remove Agent Armada provisioning receipt".into(),
-            detail: "Removes /etc/olo-agent-armada now that all Agent Armada components are gone.".into(),
+            title: "Remove Olo Agent Armada provisioning receipt".into(),
+            detail: "Removes /etc/olo-agent-armada now that all Olo Agent Armada components are gone.".into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -3050,7 +3050,7 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::VerifyClean { expect_user_removed, dedicated_user: DEFAULT_HOST_USER.into(), binary: INSTALL_BIN_PATH.into() };
         steps.push(DeprovisionStep {
             id: "verify-clean",
-            title: "Verify Agent Armada is completely removed".into(),
+            title: "Verify Olo Agent Armada is completely removed".into(),
             detail: if expect_user_removed {
                 "Confirms olo-armadad is inactive, /usr/local/bin/olo-armadad is gone, and olo-agent-armada was removed.".into()
             } else {
@@ -3170,7 +3170,7 @@ pub fn inspect_for_deprovision(req: &DeprovisionRequest, key_passphrase: Option<
     let (runner, _) = connect_runner(&req.target, key_passphrase)?;
     let out = runner.exec(&deprovision_probe_script(), None, Duration::from_secs(20), |_| {}).map_err(|e| SetupFailure {
         title: format!("Couldn’t Inspect {}", req.target.display_host()),
-        detail: format!("Connected to the host, but checking Agent Armada installation failed. Nothing on {} was changed.", req.target.display_host()),
+        detail: format!("Connected to the host, but checking Olo Agent Armada installation failed. Nothing on {} was changed.", req.target.display_host()),
         output: e,
         is_cant: false,
         changed_host: false,
@@ -6004,12 +6004,12 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
         } else {
             assert!(leaves.as_deref().is_some_and(|left| missing.iter().all(|p| left.contains(p.as_str()))), "Deprovision doesn't say it leaves {missing:?}: {leaves:?}");
         }
-        execute_deprovision(&dreq, &dprobe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {}).unwrap_or_else(|f| panic!("removing Agent Armada failed:\n{}", said(&f)));
+        execute_deprovision(&dreq, &dprobe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {}).unwrap_or_else(|f| panic!("removing Olo Agent Armada failed:\n{}", said(&f)));
         let (off, why) = host.sh(&format!("[ ! -e /home/{DEFAULT_HOST_USER}/.config/systemd/user/sockets.target.wants/podman.socket ] && command -v podman"));
         assert!(off, "the service is still on, or podman was removed: {why}");
     }
 
-    /// Removing Agent Armada from a host it was set up on, with an agent at work there,
+    /// Removing Olo Agent Armada from a host it was set up on, with an agent at work there,
     /// leaves the host as it was found: the daemon and its agent ended, its service, `oa`,
     /// the shell it installed, the account and its home gone; who signed in still signs
     /// in, a second look finds nothing left to remove, and the host can be set up again.
@@ -6028,17 +6028,17 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
         let look = |what: &str| inspect_for_deprovision(&req, None).unwrap_or_else(|f| panic!("{what}:\n{}", said(&f)));
         let (probe, steps) = look("the host could not be looked at");
         assert!(!steps.is_empty(), "a host just set up has nothing to remove: {probe:#?}");
-        let removed = execute_deprovision(&req, &probe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {}).unwrap_or_else(|f| panic!("removing Agent Armada failed:\n{}", said(&f)));
+        let removed = execute_deprovision(&req, &probe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {}).unwrap_or_else(|f| panic!("removing Olo Agent Armada failed:\n{}", said(&f)));
         assert!(removed.removed_daemon_or_cli && removed.removed_dedicated_user, "{removed:?}");
 
         let (gone, left) = host.sh(&format!(
             "for f in {INSTALL_BIN_PATH} {INSTALL_CLI_PATH} {BRUSH} /etc/systemd/system/olo-armadad.service /home/{DEFAULT_HOST_USER} /etc/sudoers.d/{DEFAULT_HOST_USER}; do [ -e \"$f\" ] && {{ echo \"left: $f\"; exit 1; }}; done; id {DEFAULT_HOST_USER} >/dev/null 2>&1 && {{ echo 'left: the account'; exit 1; }}; pgrep -x olo-armadad >/dev/null && {{ echo 'left: a daemon running'; exit 1; }}; exit 0"
         ));
-        assert!(gone, "removing Agent Armada left something on the host: {left}");
+        assert!(gone, "removing Olo Agent Armada left something on the host: {left}");
         let (_, again) = look("who signed in can no longer look at the host");
-        assert!(again.is_empty(), "a host Agent Armada was removed from is offered steps again: {:?}", again.iter().map(|step| step.id).collect::<Vec<_>>());
+        assert!(again.is_empty(), "a host Olo Agent Armada was removed from is offered steps again: {:?}", again.iter().map(|step| step.id).collect::<Vec<_>>());
 
-        host.set_up().unwrap_or_else(|f| panic!("setting the host up after removing Agent Armada failed:\n{}", said(&f)));
+        host.set_up().unwrap_or_else(|f| panic!("setting the host up after removing Olo Agent Armada failed:\n{}", said(&f)));
         host.answering("the daemon doesn’t answer on the host set up again");
     }
 

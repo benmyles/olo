@@ -1,4 +1,4 @@
-//! Full zero-manual-steps **Set Up Agent Armada Host** & **Deprovision Host**
+//! Full zero-manual-steps **Set Up Olo Agent Armada Host** & **Deprovision Host**
 //! wizards for Olo Agent Armada.
 //!
 //! Guides an operator through onboarding or cleanly undoing either a **Remote
@@ -165,7 +165,7 @@ impl HostSetupWizard {
     pub fn open(user: LocalUserConfig, default_local: bool, on_complete: OnWizardComplete) {
         // (Fixed: it follows what it shows down as well as up. One the person can size is
         // never made shorter, and a short page stood in the tall one's window.)
-        let opts = WindowOptions { fixed: true, ..WindowOptions::new("Set Up Agent Armada Host", WIZARD_WIDTH, 120.0).dialog().child() };
+        let opts = WindowOptions { fixed: true, ..WindowOptions::new("Set Up Olo Agent Armada Host", WIZARD_WIDTH, 120.0).dialog().child() };
         open_window(opts, move |cx| Self::new(user, default_local, on_complete, cx));
     }
 
@@ -186,7 +186,7 @@ impl HostSetupWizard {
     fn open_for_host(host: HostEntry, user: LocalUserConfig, take_back_sudo: bool, on_complete: OnWizardComplete) {
         // (Fixed: it follows what it shows down as well as up. One the person can size is
         // never made shorter, and a short page stood in the tall one's window.)
-        let opts = WindowOptions { fixed: true, ..WindowOptions::new("Set Up Agent Armada Host", WIZARD_WIDTH, 120.0).dialog().child() };
+        let opts = WindowOptions { fixed: true, ..WindowOptions::new("Set Up Olo Agent Armada Host", WIZARD_WIDTH, 120.0).dialog().child() };
         open_window(opts, move |cx| {
             let mut this = Self::new(user, host.is_local(), on_complete, cx);
             this.host_id = Some(host.id.clone());
@@ -513,7 +513,7 @@ impl HostSetupWizard {
             .flex_col()
             .gap(px(m::SPACING))
             .p(px(m::WINDOW_INSET))
-            .child(StringView::new("Set Up Agent Armada Host").bold(true).size(style::PLAIN_SIZE + 2.0))
+            .child(StringView::new("Set Up Olo Agent Armada Host").bold(true).size(style::PLAIN_SIZE + 2.0))
             .child(StringView::new("Inspects the host first and shows every step before changing anything. Olo\u{00a0}Rex stays untouched.").small(true).dim(true).wrap(true))
             .child(host_box)
             .child(id_el);
@@ -754,7 +754,7 @@ impl HostSetupWizard {
         AlertFrame::new("info")
             .child(alert_title(format!("{} Is Ready", success.host_entry.label)))
             .child(div().h(px(m::TIGHT)).flex_shrink_0())
-            .child(StringView::new("Agent Armada installed, verified, and saved this host. Your main window is connecting now.").wrap(true))
+            .child(StringView::new("Olo Agent Armada installed, verified, and saved this host. Your main window is connecting now.").wrap(true))
             .child(div().h(px(m::SPACING)).flex_shrink_0())
             .child(key_value_well("wizard-done-well", &rows))
             .child(div().h(px(m::SPACING)).flex_shrink_0())
@@ -1160,7 +1160,7 @@ impl View for HostSetupWizard {
             Stage::Done { success } => self.render_done(&success, cx),
             Stage::Failed { failure } => self.render_failed(&failure, cx),
         };
-        crate::dialog_csd_wrap("Set Up Agent Armada Host", "host-wizard-border", content, cx)
+        crate::dialog_csd_wrap("Set Up Olo Agent Armada Host", "host-wizard-border", content, cx)
     }
 }
 
@@ -1421,7 +1421,7 @@ impl HostDeprovisionWizard {
         let mut box_el = BBox::new("Deprovision Access");
         if self.is_local {
             box_el = box_el.child(
-                StringView::new("Inspects this computer and removes Agent Armada binaries, systemd unit, and state while leaving Olo\u{00a0}Rex and your files untouched.")
+                StringView::new("Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and state while leaving Olo\u{00a0}Rex and your files untouched.")
                     .small(true)
                     .dim(true)
                     .wrap(true),
@@ -1455,11 +1455,11 @@ impl HostDeprovisionWizard {
         }
 
         let cb_left = if self.is_local { 0.0 } else { div_x };
-        let cb_label = if self.is_local { "Also remove Agent Armada state and logs" } else { "Also remove state, logs, and olo-agent-armada user" };
+        let cb_label = if self.is_local { "Also remove Olo Agent Armada state and logs" } else { "Also remove state, logs, and olo-agent-armada user" };
         let rm_hint = if self.is_local {
             "Deletes ~/.local/state/olo-armada. Olo\u{00a0}Rex, repos, and your SSH keys stay untouched."
         } else {
-            "Deletes /home/olo-agent-armada and Agent Armada state. Olo\u{00a0}Rex, repos, and your SSH keys stay untouched."
+            "Deletes /home/olo-agent-armada and Olo Agent Armada state. Olo\u{00a0}Rex, repos, and your SSH keys stay untouched."
         };
         box_el = box_el
             .child(
@@ -1494,7 +1494,7 @@ impl HostDeprovisionWizard {
             .gap(px(m::SPACING))
             .p(px(m::WINDOW_INSET))
             .child(StringView::new(format!("Looking at {}…", self.host_label)).bold(true).size(style::PLAIN_SIZE + 2.0).wrap(true))
-            .child(StatusBar::busy(self.phase).color(neutral_bar_color()).label("Checking Agent Armada services, binaries, user account, and Olo\u{00a0}Rex"))
+            .child(StatusBar::busy(self.phase).color(neutral_bar_color()).label("Checking Olo Agent Armada services, binaries, user account, and Olo\u{00a0}Rex"))
             .child(StringView::new(format!("Nothing on {host} has been changed yet.")).small(true).dim(true).cut(true).height(m::LABEL_ROW))
             .child(button_row().pt(px(m::TIGHT)).child(Button::new("Cancel").on_click(cx.msg(DeprovMsg::Back))))
             .into_element()
@@ -1532,16 +1532,16 @@ impl HostDeprovisionWizard {
                 (false, false) => "Existing state was",
             };
             let empty_msg = match (has_leftover, self.remove_data_and_user, self.can_remove_entry) {
-                (false, _, true) => "No Agent Armada binaries, services, state, or dedicated account were found on this host. Click Remove Host to remove it from this computer.".to_owned(),
+                (false, _, true) => "No Olo Agent Armada binaries, services, state, or dedicated account were found on this host. Click Remove Host to remove it from this computer.".to_owned(),
                 (false, _, false) => if self.is_local {
-                    "No Agent Armada binaries, services, or state were found on this computer. Nothing needs to be removed.".to_owned()
+                    "No Olo Agent Armada binaries, services, or state were found on this computer. Nothing needs to be removed.".to_owned()
                 } else {
-                    "No Agent Armada binaries, services, state, or dedicated account were found on this host. Nothing needs to be removed.".to_owned()
+                    "No Olo Agent Armada binaries, services, state, or dedicated account were found on this host. Nothing needs to be removed.".to_owned()
                 },
-                (true, false, true) => format!("No Agent Armada binaries or systemd services are installed. {kept_what} kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete it."),
-                (true, false, false) => format!("No Agent Armada binaries or systemd services are installed. {kept_what} kept as requested. Go Back and check the removal box if you want to delete it."),
-                (true, true, true) => "No Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched. Click Remove Host to remove it from this computer.".to_owned(),
-                (true, true, false) => "No Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched.".to_owned(),
+                (true, false, true) => format!("No Olo Agent Armada binaries or systemd services are installed. {kept_what} kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete it."),
+                (true, false, false) => format!("No Olo Agent Armada binaries or systemd services are installed. {kept_what} kept as requested. Go Back and check the removal box if you want to delete it."),
+                (true, true, true) => "No Olo Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched. Click Remove Host to remove it from this computer.".to_owned(),
+                (true, true, false) => "No Olo Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched.".to_owned(),
             };
             col = col.child(StringView::new(empty_msg).wrap(true));
         } else {
@@ -1553,15 +1553,15 @@ impl HostDeprovisionWizard {
             } else if removes_state {
                 "Stops olo-armadad and all running agents, and deletes ~/.local/state/olo-armada. Olo\u{00a0}Rex, your repos, and your SSH keys are not touched."
             } else if pre_existing_user_kept {
-                "Stops olo-armadad and removes Agent Armada binaries and systemd units. The olo-agent-armada account existed before setup and will be left untouched. Olo\u{00a0}Rex is not touched."
+                "Stops olo-armadad and removes Olo Agent Armada binaries and systemd units. The olo-agent-armada account existed before setup and will be left untouched. Olo\u{00a0}Rex is not touched."
             } else {
-                "Stops olo-armadad and removes Agent Armada binaries and systemd units. Existing state directories and Olo\u{00a0}Rex are left intact."
+                "Stops olo-armadad and removes Olo Agent Armada binaries and systemd units. Existing state directories and Olo\u{00a0}Rex are left intact."
             };
             let warn_banner = crate::beos_alert_card_opt(
                 "deprov-destructive-warn",
                 "warning",
                 AMBER_WARN,
-                if removes_user || removes_state { "Stops running agents and deletes Agent Armada data" } else { "Stops running agents and removes Agent Armada" },
+                if removes_user || removes_state { "Stops running agents and deletes Olo Agent Armada data" } else { "Stops running agents and removes Olo Agent Armada" },
                 vec![StringView::new(warn_detail).small(true).dim(true).wrap(true).into_element()],
                 None,
             );
@@ -1741,15 +1741,15 @@ impl HostDeprovisionWizard {
 
         let entry_note = if self.can_remove_entry { " Its saved entry has been removed from this computer." } else { "" };
         let body_text = if !success.any_step_ran {
-            format!("No Agent Armada installation was found on this host.{entry_note}")
+            format!("No Olo Agent Armada installation was found on this host.{entry_note}")
         } else if success.kept_dedicated_user == Some(KeptReason::ByRequest) {
-            format!("Agent Armada binaries and systemd units have been removed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested.{entry_note}")
+            format!("Olo Agent Armada binaries and systemd units have been removed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested.{entry_note}")
         } else if success.kept_dedicated_user == Some(KeptReason::ExistedBefore) {
-            format!("Agent Armada has been removed from this host. The olo-agent-armada account existed before setup and was left untouched.{entry_note}")
+            format!("Olo Agent Armada has been removed from this host. The olo-agent-armada account existed before setup and was left untouched.{entry_note}")
         } else if success.kept_user_state {
-            format!("Agent Armada binaries and systemd units have been removed. ~/.local/state/olo-armada was kept as requested.{entry_note}")
+            format!("Olo Agent Armada binaries and systemd units have been removed. ~/.local/state/olo-armada was kept as requested.{entry_note}")
         } else {
-            format!("Agent Armada has been removed from this host.{entry_note}")
+            format!("Olo Agent Armada has been removed from this host.{entry_note}")
         };
 
         AlertFrame::new("info")
