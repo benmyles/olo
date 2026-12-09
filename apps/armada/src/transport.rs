@@ -388,6 +388,7 @@ impl ArmadaConn {
     /// app says what it has in front of it; else on an older daemon's push stream, as
     /// before, whose apps are listed by nobody, held by what it gives back. Either, let
     /// go, ends, on the host too, and the thread that reads it with it.
+    #[must_use = "let go, the presence channel closes and the push stream ends"]
     pub fn listen(&self, presence: bool, replaces: Option<u64>, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> (Option<PresenceOut>, Option<PushStream>) {
         if presence {
             return (self.spawn_presence(replaces, on_push, on_end), None);
@@ -473,6 +474,7 @@ impl ArmadaConn {
     /// push parsed and thrown away, 2026-12-09.) Over QUIC and SSH it is the bridge the
     /// presence channel's is ([`quic_stream`], [`ssh_stream`]). Not opened, `on_end` is
     /// called at once.
+    #[must_use = "let go, the push stream ends"]
     pub fn spawn_push_listener(&self, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> Option<PushStream> {
         let ended = Ended(Some(on_end));
         let opened = match self {
