@@ -5832,24 +5832,82 @@ def codex_step(c, h, text, n, label, record):
     return reviews, raised, last
 
 
+class PersonsApp:
+    """The person's app in its session ([`persons_app`]): its window, what it shows (its
+    tree, as an agent of the desktop reads it), a click in it and a picture of it."""
+
+    def __init__(self, tsession, name, home, rt):
+        self.tsession, self.name, self.home, self.rt = tsession, name, home, rt
+
+    def ts(self, *args):
+        return subprocess.run([*self.tsession, *args], capture_output=True, text=True, timeout=120)
+
+    def window(self):
+        listed = json.loads(self.ts("ipc", self.name, json.dumps({"type": "list_windows"})).stdout or "{}").get("windows", [])
+        return next((w for w in listed if w.get("title") == "Olo Agent Armada" and not w.get("settling") and w["content"]["width"] > 0), None)
+
+    def nodes(self):
+        """What its window shows, each node; none where it can't be asked."""
+        w = self.window()
+        if not w:
+            return []
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(5)
+        try:
+            s.connect(str(self.rt / f"olo-menus-{w['pid']}.sock"))
+            s.sendall(b'{"tree":true}\n')
+            buf = b""
+            while not buf.endswith(b"\n"):
+                got = s.recv(1 << 20)
+                if not got:
+                    break
+                buf += got
+            return [n for t in json.loads(buf) for n in t.get("nodes", [])]
+        except (OSError, ValueError):
+            return []
+        finally:
+            s.close()
+
+    def click(self, node):
+        """`node`'s middle clicked, as the person clicks it."""
+        w = self.window()
+        x, y = w["content"]["x"] + node["x"] + node["width"] / 2, w["content"]["y"] + node["y"] + node["height"] / 2
+        self.ts("click", self.name, f"{x:.1f}", f"{y:.1f}")
+
+    def downloads(self):
+        """Where the app's Downloads is, as it finds it (`olo_xdg::user_dir`): its
+        variables' user-dirs.dirs, else its home's Downloads."""
+        w = self.window()
+        env = dict(kv.split("=", 1) for kv in pathlib.Path(f"/proc/{w['pid']}/environ").read_text().split("\0") if "=" in kv)
+        home = pathlib.Path(env.get("HOME", ""))
+        dirs = pathlib.Path(env.get("XDG_CONFIG_HOME") or home / ".config") / "user-dirs.dirs"
+        said = re.search(r'^XDG_DOWNLOAD_DIR="?([^"\n]+)"?', dirs.read_text(), re.M) if dirs.is_file() else None
+        named = pathlib.Path(said.group(1).replace("$HOME", str(home))) if said else None
+        return named if named and named.is_dir() else home / "Downloads"
+
+
 @contextlib.contextmanager
 def persons_app(c):
     """The person's app (this tree's dev build) in a headless Olo session of its own, with a
-    home of its own, on the run's daemon, at 2× and light: it draws pins for the agents
-    there (ARMADA-HOST-3). Present before the block runs; its session stopped after."""
+    home and a runtime folder of the run's own, on the run's daemon, at 2× and light: it
+    draws pins for the agents there (ARMADA-HOST-3) and saves their files (F). Present
+    before the block runs, as a [`PersonsApp`]; its session stopped after."""
     app = REPO / "target" / "debug" / "olo-armada"
     if not app.exists():
         raise Failed(f"the app isn't built here ({app}): `jato build -p olo-armada`")
     tsession = ["/usr/bin/python3", str(REPO / "tools" / "dev" / "tsession")]
     name = f"al-pin-{os.getpid()}"
-    home = c.dir / "app-home"
+    home, rt = c.dir / "app-home", c.dir / "app-rt"
     home.mkdir(parents=True, exist_ok=True)
+    rt.mkdir(mode=0o700, exist_ok=True)
     subprocess.run([*tsession, "start", name, "1400x900", "--scale", "2", "--light", "--home", str(home), "--owner", str(os.getpid())], capture_output=True, text=True, timeout=120, check=True)
     try:
         # (As a person made up for it, as armada-lint runs it: the run's People, its events
-        # and any picture of the session carry no account's name.)
+        # and any picture of the session carry no account's name. The display by its whole
+        # path: the app's runtime folder, where its sockets go, is the run's.)
+        said = json.loads((pathlib.Path("/var/tmp/olo-dev") / name / "env.json").read_text())
         subprocess.run(
-            [*tsession, "run", name, f"HOME={home}", "USER=dana", "LOGNAME=dana", f"OLO_ARMADA_STATE_DIR={c.run.state}", f"OLO_ARMADA_SOCK={c.run.sock}", str(app), "--tab", "pins"],
+            [*tsession, "run", name, f"HOME={home}", f"XDG_RUNTIME_DIR={rt}", "USER=dana", "LOGNAME=dana", f"WAYLAND_DISPLAY={said['XDG_RUNTIME_DIR']}/{said['WAYLAND_DISPLAY']}", f"OLO_ARMADA_STATE_DIR={c.run.state}", f"OLO_ARMADA_SOCK={c.run.sock}", str(app), "--tab", "pins"],
             capture_output=True,
             text=True,
             timeout=60,
@@ -5861,7 +5919,7 @@ def persons_app(c):
             time.sleep(0.5)
         if "nobody is connected" in c.run.oa("who", TREE):
             raise Failed("the app never came to the run's daemon (90 s)")
-        yield
+        yield PersonsApp(tsession, name, home, rt)
     finally:
         subprocess.run([*tsession, "stop", name], capture_output=True, text=True, timeout=60)
 
@@ -5997,6 +6055,113 @@ def pin_mended(c):
     widths = [f"{p.get('width'):.0f}" for p in looked["pictures"]]
     cut = list(dict.fromkeys(line.strip().split(" at ")[0] for line in first.splitlines()[1:] if not line.strip().startswith("picture ")))
     return f"set {len(answers)} times; its first answer: {'; '.join(cut)}; its last: nothing of it is cut, and the daemon says so to the run's person after ({len(widths)} pictures, {' and '.join(widths)} points wide); {'its picture read; ' if c.harness == 'claude' else ''}its view still holds {', '.join(k for k in kinds if k != 'column')}"
+
+
+def saved_by_person(c, app, pin, name):
+    """File `name` of pin `pin` saved by the run's person, as dana presses its Save in the
+    app: where the app put it. Not tried where the app's Downloads isn't the run's own."""
+    downloads = app.downloads()
+    if not downloads.resolve().is_relative_to(c.dir.resolve()):
+        raise NotTried(f"the app's Downloads is {downloads}, outside the run's folder: nothing is pressed")
+    end, save = time.time() + 60, None
+    while save is None:
+        nodes = app.nodes()
+        label = next((n for n in nodes if n.get("role") == "Label" and n.get("name") == name), None)
+        save = label and next((n for n in nodes if n.get("role") == "Button" and n.get("name") == "Save" and n.get("enabled", True) and n["y"] < label["y"] + label["height"] and label["y"] < n["y"] + n["height"]), None)
+        if save is None:
+            if time.time() > end:
+                raise Failed(f"pin {pin}'s {name} and its Save never showed in the app: {[n.get('name') for n in nodes if n.get('role') in ('Label', 'Button')][:60]}")
+            time.sleep(0.5)
+    app.click(save)
+    end = time.time() + 60
+    while not (got := list((downloads / "Olo Agent Armada").glob(f"*/{name}"))):
+        if time.time() > end:
+            raise Failed(f"nothing came in {downloads / 'Olo Agent Armada'} for {name} (60 s)")
+        time.sleep(0.5)
+    app.ts("shot", app.name, str(c.dir / "saved.png"))
+    return got[0]
+
+
+@case("codex", "claude", "agy")
+def pin_file(c):
+    """An agent puts a file on a pin of its own and the person saves it (ARMADA-HOST-3 F):
+    the person's app (this tree's dev build, in a headless Olo session of its own as dana,
+    its home's Downloads the run's) shows the file on the pin, and dana's Save there puts
+    in Downloads ▸ Olo Agent Armada ▸ HOST the very bytes the agent wrote (their SHA-256,
+    the pin's and the file's, all one); the pin removed, its item is gone from the daemon's
+    store. On the Codex mock alone, first, the project's room: a command agent's files fill
+    it to one short of its 500 items, the agent's file is the 500th, and its second is
+    refused in the daemon's words, nothing kept. A real agent is asked once to write report.md, set the pin and pin the
+    file; every answer is kept as its shell's `tee` wrote it. (Antigravity: written, not
+    yet run: owed with its quota.)"""
+    folder = c.folder("own")
+    oa_bin = c.run.bin / "oa"
+    lead = f"{c.name}-lead"
+    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+    full = ""
+    with persons_app(c) as app:
+        if c.harness == "codex":
+            # (The project's room filled to one item short, by a command agent of its own.)
+            filler = folder / "filler"
+            filler.mkdir()
+            there = len(c.run.oa_json("file", "list", TREE))
+            (filler / "fill.sh").write_text(
+                f"for n in $(seq 1 {499 - there}); do printf '%s\\n' \"$n\" >\"f$n.txt\"; done\n"
+                f'"{oa_bin}" file send f*.txt >sent.txt 2>&1; echo "$?" >sent.done\n'
+                "sleep 3600\n")
+            c.run.oa("agent", "add", TREE, f"{c.name}-filler", "--cli", "command", "--cwd", filler, "--parent", lead, "--start", "--", "/bin/sh", str(filler / "fill.sh"))
+            end = time.time() + 180
+            while not (filler / "sent.done").exists():
+                if time.time() > end:
+                    raise Failed(f"the filler's 499 files weren't sent (180 s): {(filler / 'sent.txt').read_text()[-400:] if (filler / 'sent.txt').exists() else 'nothing said'}")
+                time.sleep(0.5)
+            if (filler / "sent.done").read_text().strip() != "0":
+                raise Failed(f"the filler's sends failed: {(filler / 'sent.txt').read_text()[-600:]}")
+            (folder / "run.sh").write_text(
+                "printf '# This week\\n\\nThree builds landed; one waits on review.\\n' >report.md\n"
+                "printf 'one more\\n' >second.md\n"
+                f'"{oa_bin}" pin set {TREE} report --title "Report" --view \'{{"type":"text","text":"This week, for you."}}\' 2>&1 | tee -a pin.txt\n'
+                f'"{oa_bin}" pin file {TREE} report report.md --note "The week\'s report" 2>&1 | tee -a pin.txt\n'
+                f'"{oa_bin}" pin file {TREE} report second.md 2>&1 | tee -a second.txt\n')
+            turn = {"run": "sh run.sh", "reason": "Pin the report", "then": "Pinned.", "plain": True}
+            h = c.start(parent=lead, script={"turns": [turn]})
+            record = []
+            try:
+                codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {turn['run']}", 1, "pin file", record)
+            finally:
+                (c.dir / "transcript.txt").write_text("".join(record))
+            full = (folder / "second.txt").read_text() if (folder / "second.txt").exists() else ""
+            (c.dir / "second.txt").write_text(full)
+            if "the project’s sent files are 500 items" not in full:
+                raise Failed(f"its file past the room wasn't refused in the daemon's words: {full[:600]!r}")
+        else:
+            h = c.start(parent=lead)
+            text = ("A pin is a small panel a person sees in their app. In this folder, write a file report.md: a short status report of three lines, in Markdown. "
+                    f"Then use your shell tool to run exactly this command: \"{oa_bin}\" pin set {TREE} report --title \"Report\" --view '{{\"type\":\"text\",\"text\":\"This week, for you.\"}}' 2>&1 | tee -a pin.txt "
+                    f"and then exactly this one: \"{oa_bin}\" pin file {TREE} report report.md --note \"The week's report\" 2>&1 | tee -a pin.txt "
+                    "Then reply with one word: done.")
+            ask_approving(c, h, text, within=TURN * 2)
+        said = (folder / "pin.txt").read_text() if (folder / "pin.txt").exists() else ""
+        (c.dir / "pin.txt").write_text(said)
+        if "pinned report.md" not in said:
+            raise Failed(f"its `oa pin file` didn't pin report.md: {said[:600]!r}")
+        wrote = (folder / "report.md").read_bytes()
+        sha = hashlib.sha256(wrote).hexdigest()
+        files = next((p.get("files") or [] for p in c.run.oa_json("pin", "list", TREE) if p.get("name") == "report"), [])
+        (c.dir / "files.json").write_text(json.dumps(files, indent=2))
+        if [(f.get("name"), f.get("sha256")) for f in files] != [("report.md", sha)]:
+            raise Failed(f"the pin's files aren't report.md as the agent wrote it (SHA-256 {sha[:12]}…): {files}")
+        saved = saved_by_person(c, app, "report", "report.md")
+        if hashlib.sha256(saved.read_bytes()).hexdigest() != sha:
+            raise Failed(f"{saved} isn't what the agent wrote")
+        if saved.stat().st_mode & 0o111:
+            raise Failed(f"{saved} can be run: {oct(saved.stat().st_mode)}")
+        item = c.run.state / "deliveries" / files[0]["item_id"]
+        c.run.oa("pin", "rm", TREE, "report")
+        if item.exists():
+            raise Failed(f"its item outlived its pin: {item}")
+    room = "; its second past the project's 500 items refused in the daemon's words, nothing kept" if full else ""
+    return f"{c.harness}'s report.md ({len(wrote)} bytes) pinned on its own pin, saved by dana's Save in the app into {saved.parent.parent.parent.name}/{saved.parent.parent.name}/{saved.parent.name}/, its SHA-256 the agent's, not runnable; gone from the store with its pin{room}"
 
 
 @case("codex")

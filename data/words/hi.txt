@@ -10,6 +10,9 @@
 % CPU
 % CPU
 
+(No file “{}” on this pin.)
+(इस पिन पर कोई फ़ाइल “{}” नहीं है।)
+
 (No title)
 (बिना शीर्षक)
 
@@ -11785,6 +11788,10 @@ Save it first: it is opened from this computer.
 Save the {n} files of this list not saved yet.
 one: इस सूची की वह {n} फ़ाइल सहेजें जो अभी सहेजी नहीं गई।
 other: इस सूची की वे {n} फ़ाइलें सहेजें जो अभी सहेजी नहीं गईं।
+
+Save the {n} files of this pin not saved yet.
+one: इस पिन की वह {n} फ़ाइल सहेजें जो अभी सहेजी नहीं गई।
+other: इस पिन की वे {n} फ़ाइलें सहेजें जो अभी सहेजी नहीं गईं।
 
 Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
 डाउनलोड ▸ Olo Agent Armada में सहेजें, एजेंट ने जो भेजा उससे मिलाकर जाँचा गया।

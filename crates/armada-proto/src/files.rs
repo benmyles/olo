@@ -17,6 +17,10 @@
 //! - `send`: a file an agent sends, on its own socket, its bytes after the first answer; the
 //!   last answer is the item kept ([`FileAnswer::item`]). An agent's alone: the agent's own
 //!   `oa` reads the file, as the agent, and the daemon never opens a path an agent names.
+//!   With a `pin` of its own: a picture for it, or (`file`) a file put on it for the person
+//!   to save ([`crate::PinFile`]).
+//! - `get` by an agent: a file on a pin of its own, or of its project where it is the lead
+//!   (`oa pin file --get`); nothing else of what was sent.
 
 use serde::{Deserialize, Serialize};
 
@@ -67,7 +71,8 @@ pub enum FileAsk {
         #[serde(default)]
         confirms: bool,
     },
-    /// The bytes of an item the tree's agents sent.
+    /// The bytes of an item the tree's agents sent: any, to a person; to an agent, a file
+    /// on a pin of its own, or of its project where it is the lead.
     Get { tree_id: String, item_id: String },
     /// A file an agent sends to the people of its tree: `size` bytes follow the first answer.
     /// Where `pin` names one of its pins, a picture for it instead (PNG or JPEG, within
@@ -80,6 +85,13 @@ pub enum FileAsk {
         note: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pin: Option<String>,
+        /// With `pin`: not a picture but a file put on that pin for the person to save
+        /// ([`crate::PinFile`]), under its name made a key; kept as long as the pin has it,
+        /// its bytes never read for what they are. (A daemon from before takes it for a
+        /// picture, refused unless it is one, and one it keeps is swept unnamed: `oa` asks
+        /// [`crate::DaemonStatus::pin_files`] first.)
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        file: bool,
     },
     /// A file in the home of the host's account, for a person's file manager
     /// ([`crate::folders`]): `path` relative to home, as the folders stream names it. The
@@ -147,8 +159,9 @@ pub enum DeliveryKind {
 
 /// Whose an item is, and so how long it lives: sent to the people of the tree (`oa file
 /// send`: kept till a person, the tree's lead or its sender removes it, or it is older than
-/// the tree's `retention_days`), or a pin's on the tree's Agent Pins (as long as that pin:
-/// ARMADA-HOST-3 C). One store for both, the same limits, and the same way to save one.
+/// the tree's `retention_days`), or a pin's on the tree's Agent Pins (as long as that pin
+/// names it: ARMADA-HOST-3 C), a picture or (`file`, its key) a file for the person to
+/// save (ARMADA-HOST-3 F). One store for all, and the same way to save one.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "of")]
 pub enum DeliveryOwner {
@@ -156,12 +169,30 @@ pub enum DeliveryOwner {
     Sent,
     Pin {
         name: String,
+        /// A file's key on the pin ([`crate::PinFile::key`]); none: a picture (every pin's
+        /// item before files could be put on one). (A build from before reads a file's item
+        /// as an unnamed picture, and sweeps it after ten minutes.)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<String>,
     },
 }
 
 impl DeliveryOwner {
     pub fn is_sent(&self) -> bool {
         matches!(self, DeliveryOwner::Sent)
+    }
+
+    /// Whether it is a picture of pin `pin`'s (any pin's, where none).
+    pub fn is_picture_of(&self, pin: Option<&str>) -> bool {
+        matches!(self, DeliveryOwner::Pin { name, file: None } if pin.is_none_or(|p| p == name))
+    }
+
+    /// The pin it is a file of, and its key there.
+    pub fn pin_file(&self) -> Option<(&str, &str)> {
+        match self {
+            DeliveryOwner::Pin { name, file: Some(key) } => Some((name, key)),
+            _ => None,
+        }
     }
 }
 
@@ -231,6 +262,15 @@ pub fn shown_name(name: &str) -> String {
 /// clipboard, among them), trimmed; a line's end as written on any system kept as one.
 pub fn shown_note(note: &str) -> String {
     note.trim().replace("\r\n", "\n").chars().map(|c| if c == '\n' || !hidden(c) { c } else { '\u{fffd}' }).collect()
+}
+
+/// `name` as a file on a pin keeps it: [`safe_name`], with no dot to begin it (`.env`:
+/// `env`), "file" where nothing is left. A bare name: no folder, nothing hidden, never
+/// one that a folder's listing hides.
+pub fn bare_name(name: &str) -> String {
+    let safe = safe_name(name);
+    let bare = safe.trim_start_matches('.').trim_start();
+    if bare.is_empty() { "file".into() } else { bare.to_owned() }
 }
 
 /// `name` as one file's name in a folder: its last part only (nothing before a `/`), none

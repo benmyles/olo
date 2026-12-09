@@ -10,6 +10,9 @@
 % CPU
 % CPU
 
+(No file “{}” on this pin.)
+(Aucun fichier « {} » sur cette épingle.)
+
 (No title)
 (Sans titre)
 
@@ -11785,6 +11788,10 @@ Enregistrez-le d’abord : il est ouvert depuis cet ordinateur.
 Save the {n} files of this list not saved yet.
 one: Enregistrer le {n} fichier de cette liste pas encore enregistré.
 other: Enregistrer les {n} fichiers de cette liste pas encore enregistrés.
+
+Save the {n} files of this pin not saved yet.
+one: Enregistrer le {n} fichier de cette épingle pas encore enregistré.
+other: Enregistrer les {n} fichiers de cette épingle pas encore enregistrés.
 
 Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
 Enregistrer dans Téléchargements ▸ Olo Agent Armada, vérifié par rapport à ce que l’agent a envoyé.

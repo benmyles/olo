@@ -3600,6 +3600,7 @@ impl ArmadaEngine {
             | Request::PinLook { .. }
             | Request::PinDrawn { .. }) => self.pins_request(caller, req),
             Request::PinSource { tree_id, name, ask } => self.pin_source_request(caller, tree_id, name, ask),
+            Request::PinFileRemove { tree_id, name, keys } => files::pin_files::remove(self, caller, &tree_id, &name, &keys),
 
             // --- Tree Status Board ---
             Request::BoardGet { tree_id } => Ok(ResponseData::Board(self.db.list_board(&tree_id).map_err(dbe)?)),
@@ -3954,6 +3955,7 @@ impl ArmadaEngine {
                             folds: Default::default(),
                             source: None,
                             source_state: None,
+                            files: Vec::new(),
                         }
                     }
                 };
@@ -3989,9 +3991,10 @@ impl ArmadaEngine {
                     pin.pictures.retain(|p| named.contains(&p.key));
                 }
                 self.db.save_pin(&pin).map_err(dbe)?;
-                let named: Vec<String> = pin.pictures.iter().map(|p| p.item_id.clone()).collect();
+                // (Its files too: no set takes one. A file is the pin's, whoever owns it now.)
+                let named = files::pin_items(&pin);
                 let gone: Vec<String> = before.into_iter().filter(|id| !named.contains(id)).collect();
-                files::forget_pin_pictures(self, &tree_id, &name, &named, &gone, false);
+                files::forget_pin_items(self, &tree_id, &name, &named, &gone, false);
                 let by = self.actor_of(caller, asking.as_ref());
                 if let Some((from, to)) = &source_off {
                     self.source_pin_gone(&tree_id, &name);
@@ -4169,8 +4172,9 @@ impl ArmadaEngine {
                 if let Some(pin) = &there {
                     self.pin_told(&tree_id, &name, &pin.title, EventKind::PinRemoved, &self.actor_of(caller, asking.as_ref()));
                 }
-                // (Its pictures go with it, and those drawn of it for its agents, and its source.)
-                files::forget_pin_pictures(self, &tree_id, &name, &[], &[], true);
+                // (Its pictures and its files go with it, and those drawn of it for its agents,
+                // and its source.)
+                files::forget_pin_items(self, &tree_id, &name, &[], &[], true);
                 if there.is_some() {
                     self.pin_pictures_gone(&tree_id, &name);
                 }
@@ -6070,6 +6074,7 @@ impl ArmadaEngine {
             pin_sources: 1,
             home_files: true,
             containers: Some(self.containers()),
+            pin_files: 1,
         }
     }
 

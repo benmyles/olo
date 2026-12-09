@@ -10,6 +10,9 @@
 % CPU
 % CPU
 
+(No file “{}” on this pin.)
+(Nenhum arquivo “{}” neste pin.)
+
 (No title)
 (Sem título)
 
@@ -11785,6 +11788,10 @@ Salve primeiro: ele é aberto a partir deste computador.
 Save the {n} files of this list not saved yet.
 one: Salvar o {n} arquivo desta lista ainda não salvo.
 other: Salvar os {n} arquivos desta lista ainda não salvos.
+
+Save the {n} files of this pin not saved yet.
+one: Salvar o {n} arquivo deste pin ainda não salvo.
+other: Salvar os {n} arquivos deste pin ainda não salvos.
 
 Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
 Salvar em Downloads ▸ Olo Agent Armada, conferido com o que o agente enviou.

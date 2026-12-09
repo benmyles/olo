@@ -10,6 +10,9 @@
 % CPU
 % CPU
 
+(No file “{}” on this pin.)
+(No hay ningún archivo «{}» en este pin.)
+
 (No title)
 (Sin título)
 
@@ -11785,6 +11788,10 @@ Guárdalo primero: se abre desde este equipo.
 Save the {n} files of this list not saved yet.
 one: Guardar el {n} archivo de esta lista aún sin guardar.
 other: Guardar los {n} archivos de esta lista aún sin guardar.
+
+Save the {n} files of this pin not saved yet.
+one: Guardar el {n} archivo de este pin aún sin guardar.
+other: Guardar los {n} archivos de este pin aún sin guardar.
 
 Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
 Guardar en Descargas ▸ Olo Agent Armada, comprobado con lo que envió el agente.

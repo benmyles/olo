@@ -41803,7 +41803,8 @@ in it is a fixture, a demo or a painted stand-in):
   is and its size: the files put for it, its rules, the `~/.ssh` an
   older build gave it with how many private keys, its screens' state
   with their browsers' sign-ins, its jobs' logs, and anything else
-  there) and its temporary folder; then what stays: its working
+  there), its temporary folder and the files on its pins (the pins
+  stay: "N files on its pins"); then what stays: its working
   folder, the project's events of it (for its retention), and its
   harness's own records in the account's home, which nothing of ours
   touches (said only where it has a harness: not for a command). At a terminal (its input and its errors both one) a person
@@ -43020,6 +43021,67 @@ in it is a fixture, a demo or a painted stand-in):
   line's words are drawn left to right, each in its script's
   direction, not in the order they are copied), said, nor one of more
   than 500 lines.
+  *A pin's files* (ARMADA-HOST-3 F; `PinInfo::files`, `PinFile`; the
+  daemon's `pin_files.rs`, the app's `pin_files.rs`, `oa`'s
+  `pin_file_cmd.rs`; `DaemonStatus::pin_files` 1, which `oa` asks before
+  a put, a take-off or a get, sending an older daemon nothing): what an
+  agent puts on a pin for the person to save (`oa pin file TREE NAME
+  PATH… --note`). Only an agent puts one, on a pin it owns or as its
+  project's lead, never on a person's terminal's pin, never as a
+  read-only fork; `oa` reads each file where the agent runs and sends
+  its bytes (`FileAsk::Send` with `pin` and `file`). The daemon opens
+  nothing an agent names and decodes nothing: the name is made bare
+  (`files::bare_name`: its last part, hidden characters as U+FFFD, no
+  leading dot, 255 bytes at most) and a key of it (`pin_file_key`,
+  numbered where taken), the bytes go under the item's id in its own
+  deliveries folder, no link followed; 20 a pin (`PIN_FILES_MOST`), a
+  file as big as one sent (1 GiB), counted with the project's sent
+  files (500 items, 4 GiB; refused in the same words, which name both
+  ways to make room). Every check is made before a byte and again
+  under `pin_writes` once the bytes are in (a pin removed or given
+  away meanwhile: the bytes go, refused in words). A file put again by
+  its name replaces it under its key. Its item is `DeliveryOwner::Pin
+  { file: Some(KEY) }` (a picture's has none): never listed as sent,
+  never swept by days, kept while its pin has it; gone when taken off
+  (`Request::PinFileRemove`: its owner, its lead or a person, every key
+  there or none, and the read-only fork refused as for every write),
+  with its pin, and with its owner's removal (its pins stay; the
+  prune's list says "N files on its pins"). A set, another owner, the
+  pin become a person's terminal's: they stay (the owner then is the
+  one for `--rm` and `--get`; a person's terminal's pin takes no more).
+  One its pin never came to name goes after ten minutes, as a picture.
+  A pushed pin says each file's name, size, SHA-256, note, time and
+  the agent that put it (`by`, a handle: nothing of a person), never
+  its bytes; a put or a take-off is the pin's change, told as a set's.
+  The bytes leave the host only by a person's Save (Activity's `Get`)
+  and by `oa pin file … --get KEY` for its owner or its lead: an
+  agent's `FileAsk::Get` is served only for a file its pin names now,
+  of its own project, and refused `forbidden` before a byte for
+  anything else (an item sent to the people, a picture, another
+  agent's pin, another project's); `--get` makes it new in the asker's
+  folder (`O_CREAT | O_EXCL | O_NOFOLLOW`, its umask, never runnable,
+  the next free name beside one there) and keeps it only where its
+  SHA-256 is the pin's. A daemon handed back to a build before files
+  on pins reads a file's item as a picture its pin never named (no
+  `pixels`): unseen, and swept in ten minutes; accepted (the lead,
+  2026-12-09). The app shows each file where a `file` block places it
+  (`{"type":"file","file":"KEY","note":…}`; a key the pin hasn't is
+  said), the rest under the pin's blocks above its foot: its name as
+  text, cut, its whole in its tip; its size and when; its note as a
+  pin's words are shown. Its buttons stand beside its name while the
+  name keeps 140 points beside Open and Show in Folder, else on the
+  line under it, alike for every file of a pin. Save is Activity's
+  code (`saving`): fetched only then, checked against the size and
+  SHA-256 the pin says, put in Downloads ▸ Olo Agent Armada ▸ HOST
+  under its name, never over a file there, never runnable; a save
+  stopped or failed leaves nothing (`receive` writes a hidden part and
+  removes it on any end but a whole, checked one). One save at a time
+  in the tab, its progress and Stop in place of Save All; what was
+  saved is remembered in Activity's record (`Saved`, by host, project
+  and item), and the row then offers Open (`open_saved`: a program is
+  never opened) and Show in Folder. No small picture of a file is
+  made (its bytes would leave the host before a Save): an agent that
+  wants one seen pins it as a picture too.
   `DaemonStatus::pins` says what the daemon's pins can do (1: places,
   pictures; 2: a pin's picture for its agent, folding): `oa` asks it
   before `--wide`, `--picture` or a look, and the menu's Full Width is

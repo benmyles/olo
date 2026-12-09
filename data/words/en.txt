@@ -1,6 +1,7 @@
 ! needs a whole number
 %
 % CPU
+(No file “{}” on this pin.)
 (No title)
 (The desktop is {} now: these show when it's {}.)
 (The last try didn't go through: {}.)
@@ -3913,6 +3914,7 @@ Save as:
 Save in:
 Save it first: it is opened from this computer.
 Save the {n} files of this list not saved yet.
+Save the {n} files of this pin not saved yet.
 Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
 Save {n} Files
 Saved as {}

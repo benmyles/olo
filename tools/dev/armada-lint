@@ -212,8 +212,8 @@ until "$host/oa" pin data website standup '{"done":14}' --merge >/dev/null 2>&1 
 $work
 EOF
 # (And enough to fill the Activity tab's list, which the lint's "Armada's Activity" opens on,
-# scrolled: b-docs sends its pages, two at once once, three at once once, and asks a
-# decision; b-web its reports, three jobs that fail and a decision. Then each works on as
+# scrolled: b-docs sends its pages, two at once once, three at once once, asks a decision
+# and pins two of them on a pin of its own; b-web its reports, three jobs that fail and a decision. Then each works on as
 # the others do.)
 cat >"$seed/b-docs.sh" <<EOF
 mkdir -p docs
@@ -229,6 +229,10 @@ for page in quickstart sdks testing migration-guide glossary; do
   "$host/oa" file send "docs/\$page.md" >/dev/null 2>&1
 done
 "$host/oa" board add website decisions_for_owner "Publish the docs before the API ships?" >/dev/null 2>&1
+# (A pin of its own with two of its pages on it for the person to save, and a note: what the
+# lint sees of a pin's files.)
+"$host/oa" pin set website docs-handoff --title "Docs Handoff" --view '{"type":"text","text":"The first pages of the billing API docs, ready for you to read."}' >/dev/null 2>&1
+"$host/oa" pin file website docs-handoff docs/getting-started.md docs/api-reference.md --note "Drafts for review: the reference is generated from the OpenAPI file." >/dev/null 2>&1
 # (Where its own sockets are, for ARMADA_LINT_CUT_OFF below: said after its sends, so the
 # removals that wait for it come after them.)
 printf '%s\n' "\$OLO_ARMADA_SOCK" >"$seed/b-docs.sock"

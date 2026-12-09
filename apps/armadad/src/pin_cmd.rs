@@ -96,7 +96,7 @@ fn set_at(sock: &Path, args: &[String], json: bool) -> i32 {
         let mut set = Vec::new();
         for (key, picture) in read {
             let size = picture.bytes.len() as u64;
-            let ask = FileAsk::Send { name: picture.name.clone(), size, note: String::new(), pin: Some(name.clone()) };
+            let ask = FileAsk::Send { name: picture.name.clone(), size, note: String::new(), pin: Some(name.clone()), file: false };
             match crate::file_cmd::sent(sock, ask, &mut picture.bytes.as_slice(), size) {
                 Ok(item) => set.push(PinPictureSet { key, item_id: item.item_id }),
                 Err(why) => {
@@ -177,7 +177,7 @@ fn looked_out(looked: &olo_armada_proto::PinLooked, out: Option<&str>) -> i32 {
     code
 }
 
-/// `oa pin list`'s lines: each pin, where it sits, and its pictures.
+/// `oa pin list`'s lines: each pin, where it sits, its pictures and its files.
 pub fn print(pins: &[PinInfo]) {
     if pins.is_empty() {
         println!("no pins (make one with: oa pin set TREE NAME --view JSON --data JSON)");
@@ -202,6 +202,9 @@ pub fn print(pins: &[PinInfo]) {
         }
         for p in &pin.pictures {
             println!("    picture {}: {}, {} × {} pixels, {}, SHA-256 {}… (item {})", p.key, p.name, p.width, p.height, size_said(p.size), p.sha256.get(..12).unwrap_or(&p.sha256), p.item_id);
+        }
+        for f in &pin.files {
+            println!("    file {}: {}", f.key, crate::pin_file_cmd::file_said(f));
         }
     }
 }
@@ -526,6 +529,7 @@ mod tests {
                     pin_sources: 0,
                     home_files: false,
                     containers: None,
+                    pin_files: 0,
                 };
                 let reply = RpcReply::ok(env.id, ResponseData::DaemonStatus(status));
                 // (Told before it is answered: `oa` goes on once it is.)

@@ -10,6 +10,9 @@ Il fattoriale (!) richiede un numero intero
 % CPU
 % CPU
 
+(No file “{}” on this pin.)
+(Nessun file “{}” su questo pin.)
+
 (No title)
 (Senza titolo)
 
@@ -11785,6 +11788,10 @@ Salvalo prima: viene aperto da questo computer.
 Save the {n} files of this list not saved yet.
 one: Salva {n} file di questo elenco non ancora salvato.
 other: Salva i {n} file di questo elenco non ancora salvati.
+
+Save the {n} files of this pin not saved yet.
+one: Salva {n} file di questo pin non ancora salvato.
+other: Salva i {n} file di questo pin non ancora salvati.
 
 Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
 Salva in Download ▸ Olo Agent Armada, controllato con ciò che l’agente ha inviato.

@@ -401,7 +401,8 @@ oa pin list <TREE_ID>                         # where each sits, and each pictur
 oa pin look <TREE_ID> standup                 # what it looks like to the person now (below)
 oa pin collapse <TREE_ID> standup             # fold it to its title (--all: every pin of yours)
 oa pin expand <TREE_ID> standup               # open it again; unfold: as its view suggests
-oa pin rm <TREE_ID> standup                   # its pictures go with it
+oa pin file <TREE_ID> docs report.md notes.pdf --note "This week's report"   # files on it, for the person to save
+oa pin rm <TREE_ID> standup                   # its pictures and files go with it
 ```
 A pin is its owner's (the agent that set it; `--owner HANDLE` for the lead or the person to set
 one for another). Only its owner, the tree's lead and the person change it.
@@ -444,6 +445,8 @@ wins and is kept for every app; folding one moves no other pin.
 | collapses or expands it, or all of them | `oa pin collapse`, `expand`, `unfold` (its own; the lead any) |
 | moves it across the whole tab (Full Width) | suggests it with `--wide on`; the person's choice wins |
 | removes it | `oa pin rm` (its owner, the lead) |
+| saves a file on it (Save, Save All; then Open, Show in Folder) | `oa pin file … --get KEY` (its owner, the lead) |
+| (no button: removing the pin is the app's way) | `oa pin file … --rm KEY` (its owner, the lead, a person's own `oa`) |
 | presses a button, with its fields | nothing: a press is the person's (`oa pin press` is for a person's own `oa` at the host) |
 
 **Where it sits.** A pin is in the tab's columns, or with `--wide on` across the whole tab above
@@ -457,6 +460,31 @@ for all the project's pins), decodes it whole and refuses in words what can't be
 it; the view names it by `KEY` (or the data does, where the view reads its pictures from it).
 Pictures given replace the pin's set; a new view alone keeps those it or the data still names;
 data alone keeps them all. Send a picture again only when it changed.
+
+**Files on a pin** (a report, an archive, any file the person asked you to put or share on the
+pins board): the pin's own, put by an agent where it runs, on a pin it set (the lead: on any of
+its project's), never on a person's or a person's terminal's pin, never by a read-only fork.
+```bash
+oa pin file <TREE_ID> docs report.md site.tar.gz --note "This week's report, and the site"   # each read here, then sent
+oa pin file <TREE_ID> docs                    # its files, each by its KEY (its name made a key: report.md)
+oa pin file <TREE_ID> docs --rm report.md     # taken off: gone from the host
+oa pin file <TREE_ID> docs --get report.md --out DIR   # fetched back (its owner, the lead): made new, checked
+```
+- Each shows on the pin as its name, its size and when, and the note, with **Save** (then Open
+  and Show in Folder): the person's app fetches it only when they press it, checks it against the
+  pin's SHA-256 and puts it in their Downloads ▸ Olo Agent Armada ▸ HOST; nothing opens by itself,
+  and a program is never opened. Its name is made bare (no folder, no leading dot, what doesn't
+  show as itself made visible); `oa pin list` says each file's key, size and hash's first 12.
+- Where it shows: under the pin's blocks, or where a `file` block places it (below). A file put
+  again by its name replaces it; 20 a pin, 1 GiB each, counted with the project's files sent to
+  the people (500 items, 4 GiB for both: a full project is refused in words that say what to
+  remove). A folder: put its files, or one archive of it.
+- It stays while the pin has it, whoever the pin is given to (the owner then is the one for
+  `--rm` and `--get`; a person's terminal's pin takes no more), and goes when taken off, with the
+  pin (`oa pin rm`) and with you (`oa prune`, whose list says so: your pins stay). Putting or
+  taking off one is a change of the pin, told as one. Nobody but its owner, its lead and the
+  person gets its bytes; no other project ever.
+- No small picture of it is shown: to have one seen, pin it as a picture as well.
 
 **A pin that updates itself** (a source): instead of setting its data each time, give your pin a
 command of yours that prints its data as JSON; the daemon runs it every so many seconds while
@@ -510,6 +538,7 @@ oa pin source <TREE_ID> ci --pause | --resume | --off
 | `grid` | `columns`: `[{"title", "share"}]` (a share of the width) or `{"title", "width"}` (points), 8 at most; `rows`: `[{"key", "cells"}]`, 50 shown. A cell is words (a string, or `{"text", "bold", "dim", "small", "mono", "tone"}`), a block, or a list of blocks (buttons side by side). Words wrap and each row is as tall as its tallest cell; in a narrow pin each row's cells go one under another. Rows read from the data (`"rows": "{{decisions}}"`) are shown as they are: their words aren't read against the data again. For a few rows a person reads and acts on |
 | `picture` | `picture`: a key of the pin's pictures; `caption`. Fitted to the pin, never enlarged; a click opens it whole |
 | `pictures` | `items`: `[{"picture", "caption", "mark"}]`, 12 at most: a grid in a wide pin, one under another in a narrow one. An item marked `"before"` followed by one marked `"after"` stand side by side |
+| `file` | `file`: a key of the pin's files; `note`: words in place of the file's own. Its name, size, when and note, with Save. A key the pin hasn't is said |
 | `command` | `command`: a line (or lines, by `\n`) to copy, `label`. Shown whole in a monospaced well, a dozen lines high and scrolled past that, with Copy, which copies exactly the lines shown (blank lines at its end are neither); nothing runs it. One holding what doesn't show (a carriage return, a control, a mark that turns text's direction, a space of no width, a line separator, a tag) shows each as `<U+202E>`, says so, and isn't offered to copy; nor is one holding a script written right to left (the app draws it in another order than it copies), nor one of more than 500 lines |
 | `chart` | `series`: `[{"name", "values", "hue"}]` (lines over places 0, 1, 2…); `labels`: a name a place; `height`, `max` |
 | `divider` | a line |

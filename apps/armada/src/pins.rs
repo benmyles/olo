@@ -50,6 +50,11 @@ use serde_json::Value;
 use super::*;
 use crate::pin_pictures::{self, Decoded, Failure, PictureWindow, PinPictures, Shown, Start};
 
+// (A pin's files: their rows, their saving.)
+#[path = "pin_files.rs"]
+pub(crate) mod pin_files;
+pub(crate) use pin_files::FilesMsg;
+
 /// What the tab keeps between two drawings of it: what the person has put in each pin's
 /// controls, by pin and by the control's id, and each table's list.
 #[derive(Default)]
@@ -96,6 +101,8 @@ pub struct PinsPane {
     /// Stop Updating's alert, while it is open: its serial, the pin, its window; and, for
     /// the tests, what it says.
     stopping: Option<Stopping>,
+    /// Its pins' files: which are saved here, and the save under way.
+    pub(crate) files: pin_files::PinFiles,
 }
 
 /// Stop Updating's alert, open.
@@ -288,6 +295,8 @@ pub enum PinsMsg {
     /// Where a pin sits, the person's choice: across the whole tab, or in the columns.
     Place(String, bool),
     Typed,
+    /// A pin's files saved, opened or shown (`pin_files`).
+    Files(FilesMsg),
     /// The daemon's answer to a grid row's press (pin, row, who is told): told, or refused
     /// in its words (none: the connection's trouble, said on the status line).
     Answered {
@@ -409,6 +418,7 @@ impl ArmadaApp {
     pub(crate) fn pins_message(&mut self, msg: PinsMsg, cx: &mut Cx<Self>) {
         match msg {
             PinsMsg::Typed => {}
+            PinsMsg::Files(msg) => self.pin_files_message(msg, cx),
             PinsMsg::Check(pin, id, on) => {
                 self.pins_pane.checks.insert((pin, id), on);
                 cx.invalidate();
@@ -757,6 +767,7 @@ impl ArmadaApp {
     pub(crate) fn build_pins_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
         // (Drawn for this person: a pause of theirs is "by you".)
         self.pins_pane.me = Some(self.config.user.handle.clone());
+        self.pin_files_known();
         let mut head = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
         if self.back_in_page() {
             head = head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
@@ -820,7 +831,7 @@ impl ArmadaApp {
             // (Placed by the blocks its view has, folded or open: folding a pin moves no
             // other between columns, only closes the room under it.)
             let shortest = (0..across).min_by_key(|i| columns[*i].0).unwrap_or(0);
-            columns[shortest].0 += olo_armada_proto::pin_view::blocks_in(&pin.view) + 3;
+            columns[shortest].0 += olo_armada_proto::pin_view::blocks_in(&pin.view) + 3 + 2 * pin.files.len();
             columns[shortest].1.push(held);
         }
         let mut all = div().flex().flex_col().gap(px(m::SPACING)).w_full().p(px(within)).children(wide);
@@ -854,8 +865,13 @@ impl PinsPane {
         }
         let mut count = 0usize;
         self.grids = 0;
+        self.files_begin();
         let body = self.pin_block(cx, pin, &pin.view, width, &mut count, 0);
-        boxed.child(body).child(foot)
+        // (Its files no block placed, under its blocks.)
+        match self.pin_files_foot(cx, pin, width) {
+            Some(files) => boxed.child(body).child(files).child(foot),
+            None => boxed.child(body).child(foot),
+        }
     }
 
     /// Pin `pin`'s foot, `width` across: who made it and when it last changed; with a source,
@@ -1417,6 +1433,7 @@ impl PinsPane {
             }
             "pictures" => self.pin_pictures(cx, pin, block, width),
             "command" => self.pin_command(cx, pin, block, width, *count),
+            "file" => self.pin_file_block(cx, pin, block, width),
             "" => note("(A block with no \"type\".)".into()),
             other => note(format!("(This app doesn’t know the block “{other}”.)")),
         }
@@ -1847,9 +1864,9 @@ mod tests {
     use olo_kit_base::commands::UiNode;
     use sha2::Digest as _;
 
-    const WAIT: Duration = Duration::from_secs(10);
+    pub(super) const WAIT: Duration = Duration::from_secs(10);
 
-    fn ask<R: Send + 'static>(window: &WindowHandle<ArmadaApp>, f: impl FnOnce(&mut ArmadaApp, &mut Cx<ArmadaApp>) -> R + Send + 'static) -> R {
+    pub(super) fn ask<R: Send + 'static>(window: &WindowHandle<ArmadaApp>, f: impl FnOnce(&mut ArmadaApp, &mut Cx<ArmadaApp>) -> R + Send + 'static) -> R {
         let (tx, rx) = mpsc::channel();
         window.update(move |app, cx| {
             let answer = f(app, cx);
@@ -1861,7 +1878,7 @@ mod tests {
     }
 
     /// Pin `name`, titled `title`, of b-x's: `view` over `data`, set at `stamp`.
-    fn pin(name: &str, title: &str, wide: bool, view: Value, data: Value, stamp: i64) -> PinInfo {
+    pub(super) fn pin(name: &str, title: &str, wide: bool, view: Value, data: Value, stamp: i64) -> PinInfo {
         serde_json::from_value(serde_json::json!({ "tree_id": "t", "name": name, "title": title, "owner": "b-x", "view": view, "data": data, "created_at": 1, "updated_at": stamp, "data_updated_at": stamp, "wide": wide })).unwrap()
     }
 
@@ -1901,7 +1918,7 @@ mod tests {
     }
 
     /// The app on the Pins tab of tree t, showing `pins`, over `conn` where there is one.
-    fn on_pins(pins: Vec<PinInfo>, conn: Option<Arc<crate::transport::ArmadaConn>>, cx: &mut Cx<ArmadaApp>) -> ArmadaApp {
+    pub(super) fn on_pins(pins: Vec<PinInfo>, conn: Option<Arc<crate::transport::ArmadaConn>>, cx: &mut Cx<ArmadaApp>) -> ArmadaApp {
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let mut app = ArmadaApp::with_config(None, config, cx);
         // (With no host, marked as connecting: its tabs are shown, not the alert that
@@ -1921,7 +1938,7 @@ mod tests {
     /// pin ([`REFUSED`]), tells each to `asked`, and serves `items` (by item id) to a
     /// `FileAsk::Get`, telling each item asked for to `fetched` (`TREE/ITEM` where it is
     /// asked of a project other than t).
-    fn pins_host(sock: &std::path::Path, items: Vec<(String, Vec<u8>)>, refuse: usize) -> (mpsc::Receiver<Request>, mpsc::Receiver<String>) {
+    pub(super) fn pins_host(sock: &std::path::Path, items: Vec<(String, Vec<u8>)>, refuse: usize) -> (mpsc::Receiver<Request>, mpsc::Receiver<String>) {
         use std::io::{BufRead, Write};
         let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
         let (tx, asked) = mpsc::channel();
@@ -1975,7 +1992,7 @@ mod tests {
         crate::test_dir::TestDir::new(what)
     }
 
-    fn conn_to(sock: &std::path::Path) -> Arc<crate::transport::ArmadaConn> {
+    pub(super) fn conn_to(sock: &std::path::Path) -> Arc<crate::transport::ArmadaConn> {
         conn_within(sock, crate::transport::ANSWER_WAIT)
     }
 
@@ -1987,7 +2004,7 @@ mod tests {
     }
 
     /// The window's nodes once `found` holds of them, in time.
-    fn until_nodes(window: &WindowHandle<ArmadaApp>, what: &str, found: impl Fn(&[UiNode]) -> bool) -> Vec<UiNode> {
+    pub(super) fn until_nodes(window: &WindowHandle<ArmadaApp>, what: &str, found: impl Fn(&[UiNode]) -> bool) -> Vec<UiNode> {
         let until = std::time::Instant::now() + WAIT;
         loop {
             ask(window, |_, _| ());
@@ -2000,11 +2017,11 @@ mod tests {
         }
     }
 
-    fn inside(n: &UiNode, of: &UiNode) -> bool {
+    pub(super) fn inside(n: &UiNode, of: &UiNode) -> bool {
         n.x >= of.x - 0.5 && n.y >= of.y - 0.5 && n.x + n.width <= of.x + of.width + 0.5 && n.y + n.height <= of.y + of.height + 0.5
     }
 
-    fn named<'a>(nodes: &'a [UiNode], role: &str, name: &str) -> Vec<&'a UiNode> {
+    pub(super) fn named<'a>(nodes: &'a [UiNode], role: &str, name: &str) -> Vec<&'a UiNode> {
         nodes.iter().filter(|n| n.role == role && n.name.as_deref() == Some(name)).collect()
     }
 

@@ -222,8 +222,15 @@ impl Saved {
         }
     }
 
-    fn get(&self, host: &str, tree: &str, item: &str) -> Option<&PathBuf> {
+    /// Where item `item` of project `tree` on host `host` (as the app keys it) was saved.
+    pub(crate) fn get(&self, host: &str, tree: &str, item: &str) -> Option<&PathBuf> {
         self.hosts.get(host)?.get(tree)?.get(item)
+    }
+
+    /// Item `item` of project `tree` on host `host` saved at `path`: kept.
+    pub(crate) fn put(&mut self, host: &str, tree: &str, item: &str, path: PathBuf) {
+        self.hosts.entry(host.to_owned()).or_default().entry(tree.to_owned()).or_default().insert(item.to_owned(), path);
+        self.keep();
     }
 }
 
@@ -577,7 +584,7 @@ impl ArmadaApp {
     }
 
     /// The host's name, as what is saved from it is filed under.
-    fn saves_under(&self) -> String {
+    pub(crate) fn saves_under(&self) -> String {
         self.host_label().filter(|l| !l.trim().is_empty()).unwrap_or_else(|| "olo-armadad".into())
     }
 
@@ -743,8 +750,7 @@ impl ArmadaApp {
             ActivityMsg::Saved(id, path) => {
                 if let Some(tree) = self.activity.tree_id.clone() {
                     let host = self.activity.host.clone();
-                    self.activity.saved.hosts.entry(host).or_default().entry(tree).or_default().insert(id, path);
-                    self.activity.saved.keep();
+                    self.activity.saved.put(&host, &tree, &id, path);
                 }
                 cx.invalidate();
             }

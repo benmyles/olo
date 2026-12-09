@@ -88,7 +88,7 @@ pub fn send_one(sock: &Path, path: &Path, note: &str) -> Result<Delivery, String
         return Err(format!("a file sent is {} at most, and this one is {}", size_said(f::DELIVERY_FILE_MAX), size_said(size)));
     }
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
-    sent(sock, FileAsk::Send { name, size, note: note.to_owned(), pin: None }, &mut &file, size)
+    sent(sock, FileAsk::Send { name, size, note: note.to_owned(), pin: None, file: false }, &mut &file, size)
 }
 
 /// `size` bytes of `bytes` sent as `ask` (a `FileAsk::Send`) on the agent's socket `sock`:

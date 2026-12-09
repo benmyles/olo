@@ -117,6 +117,7 @@ impl ArmadaEngine {
             });
         }
         goes.extend(self.sources_in_prune(tree_id, handle));
+        goes.extend(files::pin_files::in_prune(self, tree_id, handle));
         let mut stays = vec![
             format!("its working folder, {}, and all in it", agent.manifest.cwd),
             "the project\u{2019}s events of it (its history in Activity), for the project\u{2019}s retention to take".into(),
@@ -180,6 +181,8 @@ impl ArmadaEngine {
         self.endpoints.retire(tree_id, handle);
         // (Its pins' runs under way ended, and their sources taken off its pins, which stay.)
         let sources = self.sources_end_owner(tree_id, handle);
+        // (The files on its pins gone, put there for the person by it: the pins stay.)
+        let pin_files = files::pin_files::owner_pruned(self, tree_id, handle);
         // (Its record gone and its sources ended: every app showing it is told, where its
         // `AgentUpdated` goes; told after its sources, so a window told it is gone never
         // sees one of them run after.)
@@ -209,7 +212,7 @@ impl ArmadaEngine {
         if let Some(agent_id) = agent_id {
             left.extend(self.forget_kept(&agent_id));
         }
-        let said = serde_json::json!({ "jobs": jobs.len(), "pin_sources": sources, "left": left });
+        let said = serde_json::json!({ "jobs": jobs.len(), "pin_sources": sources, "pin_files": pin_files, "left": left });
         let _ = self.db.record_audit(caller.user.as_ref(), "agent_prune", &format!("{tree_id}/{handle}"), said);
         if !is_terminal {
             self.person_acted(tree_id, handle, &by, None, &format!("removed {handle}"), serde_json::json!({ "did": "removed" }));

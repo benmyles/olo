@@ -228,6 +228,11 @@ pub struct DaemonStatus {
     /// ARMADA-HOST-9 R.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub containers: Option<Containers>,
+    /// Whether its pins can hold files for the person (`oa pin file`: `FileAsk::Send` with
+    /// `file`, `Request::PinFileRemove`, an agent's `FileAsk::Get` of one): 0 from a daemon
+    /// older, to which `oa pin file` sends nothing.
+    #[serde(default)]
+    pub pin_files: u32,
 }
 
 /// The variable an agent's run, its jobs and terminals are given the account's own podman
@@ -1256,6 +1261,13 @@ pub enum Request {
         tree_id: String,
         name: String,
         ask: crate::pin_source::SourceAsk,
+    },
+    /// Files taken off pin `name` (by their keys, [`crate::PinFile::key`]): every one there,
+    /// or none goes. By its owner, the project's lead or a person.
+    PinFileRemove {
+        tree_id: String,
+        name: String,
+        keys: Vec<String>,
     },
 
     // --- What agents sent the people of their tree (the bytes: `files`) ---

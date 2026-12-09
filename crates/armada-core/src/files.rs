@@ -26,6 +26,9 @@ use super::ArmadaEngine;
 use super::access::Who;
 use super::runs::HeldDir;
 
+#[path = "pin_files.rs"]
+pub(crate) mod pin_files;
+
 /// The name of an agent's own folder of the files a person put for it.
 pub const AGENT_FILES: &str = "files";
 /// The folder beside an agent's own where the daemon puts the pictures of its pins, drawn
@@ -207,13 +210,19 @@ pub fn serve(engine: &ArmadaEngine, said: &str, mut reader: BufReader<UnixStream
         Ok(header) => match (header.ask, principal) {
             (FileAsk::Put { tree_id, handle, name, size, confirms }, Principal::Operator) if people => put(engine, &tree_id, &handle, &name, size, confirms, header.user.as_ref(), &mut reader, &mut out),
             (FileAsk::Get { tree_id, item_id }, Principal::Operator) if people => get(engine, &tree_id, &item_id, &mut out),
+            // (An agent's: a file on a pin of its own, or its project's where it is the lead.)
+            (FileAsk::Get { tree_id, item_id }, Principal::Agent { .. }) => pin_files::get(engine, principal, &tree_id, &item_id, &mut out),
             (FileAsk::HomeGet { path }, _) => match super::access::may_use_home_files(engine, principal, people) {
                 Ok(()) => super::home_files::get(engine, &path, &mut out),
                 Err((code, why)) => Some(FileAnswer::refused(code, why)),
             },
-            (FileAsk::Send { name, size, note, pin }, Principal::Agent { .. }) => Some(send(engine, principal, &name, size, &note, pin.as_deref(), &mut reader, &mut out)),
+            (FileAsk::Send { name, size, note, pin, file }, Principal::Agent { .. }) => Some(send(engine, principal, &name, size, &note, pin.as_deref(), file, &mut reader, &mut out)),
             // (A picture comes from an agent's own run, its shots; a send names no tree, and a
             // person at the host has none of their own to send for.)
+            (FileAsk::Send { pin: Some(_), file: true, .. }, _) => Some(FileAnswer::refused(
+                "forbidden",
+                "a file is put on a pin by an agent, with `oa pin file` where it runs, on a pin of its own: a person sends nothing to a pin, and takes a file off one with `oa pin file … --rm`",
+            )),
             (FileAsk::Send { pin: Some(_), .. }, _) => Some(FileAnswer::refused(
                 "forbidden",
                 "a pin’s pictures are sent by an agent, with `oa pin set … --picture` where it runs: a person sets a pin’s view and data, and asks its agent or the project’s lead for its pictures",
@@ -327,9 +336,10 @@ fn get(engine: &ArmadaEngine, tree_id: &str, item_id: &str, out: &mut UnixStream
 }
 
 /// A file an agent sends the people of its tree, kept as an item for them; or, where `pin`
-/// names one of its pins, a picture for that pin ([`send_picture`]).
+/// names one of its pins, a picture for that pin ([`send_picture`]), or (`file`) a file put
+/// on it for the person to save ([`pin_files::put`]).
 #[allow(clippy::too_many_arguments)]
-fn send(engine: &ArmadaEngine, principal: &Principal, name: &str, size: u64, note: &str, pin: Option<&str>, reader: &mut BufReader<UnixStream>, out: &mut UnixStream) -> FileAnswer {
+fn send(engine: &ArmadaEngine, principal: &Principal, name: &str, size: u64, note: &str, pin: Option<&str>, file: bool, reader: &mut BufReader<UnixStream>, out: &mut UnixStream) -> FileAnswer {
     let caller = CallerContext { principal: principal.clone(), ..CallerContext::default() };
     let agent = match engine.who(&caller) {
         Ok(Who::Agent(agent)) => *agent,
@@ -343,8 +353,10 @@ fn send(engine: &ArmadaEngine, principal: &Principal, name: &str, size: u64, not
             format!("`{handle}` is a read-only fork: it sends nothing until a person makes it its project’s lead (`oa tree adopt {tree_id} {handle} --from-fork`)"),
         );
     }
-    if let Some(pin) = pin {
-        return send_picture(engine, &agent, pin, name, size, reader, out);
+    match pin {
+        Some(pin) if file => return pin_files::put(engine, &caller, &agent, pin, name, size, note, reader, out),
+        Some(pin) => return send_picture(engine, &agent, pin, name, size, reader, out),
+        None => {}
     }
     let chars = note.chars().count();
     if chars > f::NOTE_MAX {
@@ -354,29 +366,9 @@ fn send(engine: &ArmadaEngine, principal: &Principal, name: &str, size: u64, not
         return FileAnswer::refused("too_big", format!("a file sent is {} at most, and this one is {}", size_said(f::DELIVERY_FILE_MAX), size_said(size)));
     }
     sweep_tree(engine, &tree_id);
-    // (Every row counted, a newer build's too, but the pins' pictures: they have a room of
-    // their own and `oa file list` doesn't show them. A store that can't be read is no
-    // empty one.)
-    let room = engine.db.delivery_room(&tree_id).and_then(|(count, bytes)| {
-        let pictures: Vec<Delivery> = engine.db.list_deliveries(Some(&tree_id))?.into_iter().filter(|d| matches!(d.owner, DeliveryOwner::Pin { .. })).collect();
-        Ok((count.saturating_sub(pictures.len()), bytes.saturating_sub(pictures.iter().map(|d| d.size).sum())))
-    });
-    let (count, there) = match room {
-        Ok(room) => room,
-        Err(e) => return FileAnswer::refused("db_error", format!("the project’s sent files couldn’t be read: {e}")),
-    };
-    let rm = format!("remove some (`oa file rm {tree_id} ITEM`), or ask the person to");
-    if count >= f::DELIVERY_TREE_ITEMS {
-        return FileAnswer::refused("files_full", format!("the project’s sent files are {count} items, its most: {rm}"));
-    }
-    let _held = match engine.files.hold(format!("tree:{tree_id}"), there, size, f::DELIVERY_TREE_MAX) {
+    let _held = match room_for_sent(engine, &tree_id, size) {
         Ok(held) => held,
-        Err(used) => {
-            return FileAnswer::refused(
-                "files_full",
-                format!("the project’s sent files come to {} of {}, and {} more doesn’t fit: {rm}", size_said(used), size_said(f::DELIVERY_TREE_MAX), size_said(size)),
-            );
-        }
+        Err(refused) => return *refused,
     };
     if let Some(why) = disk_short(&engine.state_dir, size) {
         return FileAnswer::refused("disk_full", why);
@@ -428,6 +420,30 @@ fn send(engine: &ArmadaEngine, principal: &Principal, name: &str, size: u64, not
     FileAnswer { ok: true, size, sha256: Some(digest), item: Some(item), ..FileAnswer::default() }
 }
 
+/// Room for `size` more bytes among tree `tree_id`'s sent files (what was sent to its people
+/// and what is on its pins for them: one room, `DELIVERY_TREE_*`), held while they come; or
+/// the refusal, in words that say how to make room.
+fn room_for_sent<'a>(engine: &'a ArmadaEngine, tree_id: &str, size: u64) -> Result<Held<'a>, Box<FileAnswer>> {
+    // (Every row counted, a newer build's too, but the pins' pictures: they have a room of
+    // their own and `oa file list` doesn't show them. A store that can't be read is no
+    // empty one.)
+    let room = engine.db.delivery_room(tree_id).and_then(|(count, bytes)| {
+        let pictures: Vec<Delivery> = engine.db.list_deliveries(Some(tree_id))?.into_iter().filter(|d| d.owner.is_picture_of(None)).collect();
+        Ok((count.saturating_sub(pictures.len()), bytes.saturating_sub(pictures.iter().map(|d| d.size).sum())))
+    });
+    let (count, there) = match room {
+        Ok(room) => room,
+        Err(e) => return Err(Box::new(FileAnswer::refused("db_error", format!("the project’s sent files couldn’t be read: {e}")))),
+    };
+    let rm = format!("remove some (`oa file rm {tree_id} ITEM`, or a pin’s: `oa pin file {tree_id} PIN --rm KEY`), or ask the person to");
+    if count >= f::DELIVERY_TREE_ITEMS {
+        return Err(Box::new(FileAnswer::refused("files_full", format!("the project’s sent files are {count} items, its most: {rm}"))));
+    }
+    engine.files.hold(format!("tree:{tree_id}"), there, size, f::DELIVERY_TREE_MAX).map_err(|used| {
+        Box::new(FileAnswer::refused("files_full", format!("the project’s sent files come to {} of {}, and {} more doesn’t fit: {rm}", size_said(used), size_said(f::DELIVERY_TREE_MAX), size_said(size))))
+    })
+}
+
 /// How long a pin's picture may wait for its pin to name it (`PinSet`) before it is taken
 /// for one left by a set that never came.
 const PICTURE_UNNAMED_FOR: i64 = 10 * 60_000;
@@ -464,12 +480,12 @@ fn send_picture(engine: &ArmadaEngine, agent: &crate::db::StoredAgent, pin: &str
         Ok(items) => items,
         Err(e) => return FileAnswer::refused("db_error", format!("the project’s pins’ pictures couldn’t be read: {e}")),
     };
-    let of_pin = |d: &&Delivery| matches!(&d.owner, DeliveryOwner::Pin { name } if name == pin);
+    let of_pin = |d: &&Delivery| d.owner.is_picture_of(Some(pin));
     // (Its pictures shown, and a set of new ones on its way to replace them.)
     if items.iter().filter(of_pin).count() >= 2 * PIN_PICTURES_MOST {
         return FileAnswer::refused("pictures_full", format!("pin `{pin}` has {} pictures waiting or shown: set it (oa pin set) before sending more", 2 * PIN_PICTURES_MOST));
     }
-    let there: u64 = items.iter().filter(|d| !d.owner.is_sent()).map(|d| d.size).sum();
+    let there: u64 = items.iter().filter(|d| d.owner.is_picture_of(None)).map(|d| d.size).sum();
     let _held = match engine.files.hold(format!("pins:{tree_id}"), there, size, PIN_PICTURES_TREE_MAX) {
         Ok(held) => held,
         Err(used) => {
@@ -523,7 +539,7 @@ fn send_picture(engine: &ArmadaEngine, agent: &crate::db::StoredAgent, pin: &str
         size,
         sha256: digest.clone(),
         note: String::new(),
-        owner: DeliveryOwner::Pin { name: pin.to_owned() },
+        owner: DeliveryOwner::Pin { name: pin.to_owned(), file: None },
         pixels: Some((width, height)),
     };
     if let Err(e) = engine.db.save_delivery(&item) {
@@ -534,15 +550,17 @@ fn send_picture(engine: &ArmadaEngine, agent: &crate::db::StoredAgent, pin: &str
     FileAnswer { ok: true, size, sha256: Some(digest), item: Some(item), ..FileAnswer::default() }
 }
 
-/// Pin `pin`'s pictures that it no longer names, gone: those `gone` (named before, not
-/// now), and any it never named sent longer ago than [`PICTURE_UNNAMED_FOR`] (a set that
-/// never came). Every one where `all` (the pin removed).
-pub(crate) fn forget_pin_pictures(engine: &ArmadaEngine, tree_id: &str, pin: &str, named: &[String], gone: &[String], all: bool) {
+/// Pin `pin`'s items (its pictures and its files) that it no longer names, gone: those
+/// `gone` (named before, not now), and any it never named sent longer ago than
+/// [`PICTURE_UNNAMED_FOR`] (a set that never came, a file whose pin was never written).
+/// `named`: every item the pin names ([`pin_items`]). Every one where `all` (the pin
+/// removed).
+pub(crate) fn forget_pin_items(engine: &ArmadaEngine, tree_id: &str, pin: &str, named: &[String], gone: &[String], all: bool) {
     let Ok(items) = engine.db.list_deliveries(Some(tree_id)) else { return };
     let folder = deliveries(engine).ok();
     let before = now_ms() - PICTURE_UNNAMED_FOR;
     for item in items {
-        let DeliveryOwner::Pin { name } = &item.owner else { continue };
+        let DeliveryOwner::Pin { name, .. } = &item.owner else { continue };
         if name != pin || (!all && named.contains(&item.item_id)) {
             continue;
         }
@@ -555,9 +573,14 @@ pub(crate) fn forget_pin_pictures(engine: &ArmadaEngine, tree_id: &str, pin: &st
     }
 }
 
+/// Every item pin `pin` names: its pictures' and its files'.
+pub(crate) fn pin_items(pin: &olo_armada_proto::PinInfo) -> Vec<String> {
+    pin.pictures.iter().map(|p| p.item_id.clone()).chain(pin.files.iter().map(|f| f.item_id.clone())).collect()
+}
+
 /// Item `item_id` of tree `tree_id`, where it is a picture sent for pin `pin`.
 pub(crate) fn pin_picture_item(engine: &ArmadaEngine, tree_id: &str, pin: &str, item_id: &str) -> Option<Delivery> {
-    engine.db.get_delivery(tree_id, item_id).ok().flatten().filter(|d| matches!(&d.owner, DeliveryOwner::Pin { name } if name == pin) && d.pixels.is_some())
+    engine.db.get_delivery(tree_id, item_id).ok().flatten().filter(|d| d.owner.is_picture_of(Some(pin)) && d.pixels.is_some())
 }
 
 /// The requests of what was sent ([`Request::DeliveryList`], [`Request::DeliveryRemove`]): a tree's
@@ -832,19 +855,20 @@ fn written_within(st: &libc::stat, within: Duration) -> bool {
     now_ms() / 1000 - st.st_mtime < within.as_secs() as i64
 }
 
-/// What a tree's agents sent, older than it keeps it, gone (a pin's live as long as it does,
-/// but one its pin never named goes after [`PICTURE_UNNAMED_FOR`]).
+/// What a tree's agents sent, older than it keeps it, gone (a pin's pictures and files live
+/// as long as it names them, but one its pin never named goes after
+/// [`PICTURE_UNNAMED_FOR`]).
 fn sweep_tree(engine: &ArmadaEngine, tree_id: &str) {
     if let Ok(items) = engine.db.list_deliveries(Some(tree_id)) {
         let before = now_ms() - PICTURE_UNNAMED_FOR;
-        let mut pins: Vec<&str> = items.iter().filter(|d| d.at_ms < before).filter_map(|d| if let DeliveryOwner::Pin { name } = &d.owner { Some(name.as_str()) } else { None }).collect();
+        let mut pins: Vec<&str> = items.iter().filter(|d| d.at_ms < before).filter_map(|d| if let DeliveryOwner::Pin { name, .. } = &d.owner { Some(name.as_str()) } else { None }).collect();
         pins.sort_unstable();
         pins.dedup();
         for pin in pins {
             // (A store that can't be read takes nothing.)
             let Ok(shown) = engine.db.get_pin(tree_id, pin) else { continue };
-            let named: Vec<String> = shown.map(|p| p.pictures.into_iter().map(|p| p.item_id).collect()).unwrap_or_default();
-            forget_pin_pictures(engine, tree_id, pin, &named, &[], false);
+            let named: Vec<String> = shown.as_ref().map(pin_items).unwrap_or_default();
+            forget_pin_items(engine, tree_id, pin, &named, &[], false);
         }
     }
     let Some(days) = retention_days(engine, tree_id).filter(|d| *d > 0) else { return };
@@ -995,7 +1019,7 @@ mod tests {
 
     use super::{AGENT_FILES, ArmadaEngine};
 
-    fn test_engine() -> (Arc<ArmadaEngine>, crate::engine::tests::TestDir) {
+    pub(super) fn test_engine() -> (Arc<ArmadaEngine>, crate::engine::tests::TestDir) {
         let dir = crate::engine::tests::short_test_dir("ft");
         let run = dir.join("run");
         std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&run).unwrap();
@@ -1006,7 +1030,7 @@ mod tests {
     }
 
     /// Agent `handle` of tree `t` (a harness's, so a lead can be one), below `parent`.
-    fn add(eng: &ArmadaEngine, handle: &str, parent: Option<&str>) -> String {
+    pub(super) fn add(eng: &ArmadaEngine, handle: &str, parent: Option<&str>) -> String {
         let mut m = AgentManifest::minimal("t", handle, CliKind::Claude, "/srv/t");
         m.parent_handle = parent.map(str::to_owned);
         if parent.is_none() {
@@ -1017,7 +1041,7 @@ mod tests {
     }
 
     /// Agent `handle`'s socket's principal, as a run of it has (one opened for it).
-    fn agent(eng: &Arc<ArmadaEngine>, handle: &str) -> Principal {
+    pub(super) fn agent(eng: &Arc<ArmadaEngine>, handle: &str) -> Principal {
         let id = eng.db.get_agent("t", handle).unwrap().agent_id;
         let ep = eng.endpoints.get("t", handle).unwrap_or_else(|| eng.endpoints.open(eng, "t", handle, &id, false).unwrap());
         ep.principal()
@@ -1025,7 +1049,7 @@ mod tests {
 
     /// A connection to the daemon's socket (or an agent's, by its `principal`) turned to a
     /// file's stream asking `ask`: it, and the daemon's first answer.
-    fn ask(eng: &Arc<ArmadaEngine>, principal: Principal, ask: FileAsk) -> (UnixStream, BufReader<UnixStream>, FileAnswer) {
+    pub(super) fn ask(eng: &Arc<ArmadaEngine>, principal: Principal, ask: FileAsk) -> (UnixStream, BufReader<UnixStream>, FileAnswer) {
         let (ours, theirs) = UnixStream::pair().unwrap();
         let people = principal == Principal::Operator;
         let serving = eng.clone();
@@ -1038,7 +1062,7 @@ mod tests {
         (out, answers, first)
     }
 
-    fn answer(from: &mut BufReader<UnixStream>) -> FileAnswer {
+    pub(super) fn answer(from: &mut BufReader<UnixStream>) -> FileAnswer {
         let mut line = String::new();
         from.read_line(&mut line).unwrap();
         serde_json::from_str(&line).unwrap_or_else(|e| panic!("not an answer ({e}): {line:?}"))
@@ -1054,7 +1078,7 @@ mod tests {
         answer(&mut answers)
     }
 
-    fn names(dir: &std::path::Path) -> Vec<String> {
+    pub(super) fn names(dir: &std::path::Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         names.sort();
         names
@@ -1125,7 +1149,7 @@ mod tests {
         refused(by_agent, "forbidden");
         let past = ask(&eng, Principal::Operator, FileAsk::Put { tree_id: "t".into(), handle: "w".into(), name: "big".into(), size: f::AGENT_FILES_MAX + 1, confirms: false }).2;
         assert!(refused(past, "full").contains("doesn’t fit"));
-        let fork_send = ask(&eng, agent(&eng, "w-fork"), FileAsk::Send { name: "a.txt".into(), size: 1, note: String::new(), pin: None }).2;
+        let fork_send = ask(&eng, agent(&eng, "w-fork"), FileAsk::Send { name: "a.txt".into(), size: 1, note: String::new(), pin: None, file: false }).2;
         refused(fork_send, "fork_read_only");
         assert!(eng.db.list_deliveries(Some("t")).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(dir);
@@ -1144,7 +1168,7 @@ mod tests {
         // (A name that hides how it reads, and a note that would set the person's terminal's
         // title: kept as they can be shown.)
         let (name, note) = ("report\u{202e}fdp\u{200b}.exe", "the weekly report \u{1f469}\u{200d}\u{1f4bb}\x1b]0;owned\x07\r\nsecond line");
-        let (mut out, mut answers, first) = ask(&eng, agent(&eng, "b"), FileAsk::Send { name: name.into(), size: bytes.len() as u64, note: note.into(), pin: None });
+        let (mut out, mut answers, first) = ask(&eng, agent(&eng, "b"), FileAsk::Send { name: name.into(), size: bytes.len() as u64, note: note.into(), pin: None, file: false });
         assert!(first.ok, "{first:?}");
         out.write_all(&bytes).unwrap();
         let sent = answer(&mut answers);
@@ -1191,7 +1215,7 @@ mod tests {
     fn a_send_past_the_limits_is_refused_before_any_byte() {
         let (eng, dir) = test_engine();
         add(&eng, "lead", None);
-        let big = ask(&eng, agent(&eng, "lead"), FileAsk::Send { name: "huge.iso".into(), size: f::DELIVERY_FILE_MAX + 1, note: String::new(), pin: None }).2;
+        let big = ask(&eng, agent(&eng, "lead"), FileAsk::Send { name: "huge.iso".into(), size: f::DELIVERY_FILE_MAX + 1, note: String::new(), pin: None, file: false }).2;
         assert_eq!(big.code.as_deref(), Some("too_big"), "{big:?}");
         assert!(big.why().contains("at most"), "{big:?}");
         // (A tree's store all but full.)
@@ -1211,7 +1235,7 @@ mod tests {
                 pixels: None,
             })
             .unwrap();
-        let full = ask(&eng, agent(&eng, "lead"), FileAsk::Send { name: "more.txt".into(), size: 100, note: String::new(), pin: None }).2;
+        let full = ask(&eng, agent(&eng, "lead"), FileAsk::Send { name: "more.txt".into(), size: 100, note: String::new(), pin: None, file: false }).2;
         assert_eq!(full.code.as_deref(), Some("files_full"), "{full:?}");
         assert!(full.why().contains("oa file rm"), "{full:?}");
         assert_eq!(eng.db.list_deliveries(Some("t")).unwrap().len(), 1);
@@ -1394,7 +1418,7 @@ mod tests {
     fn an_older_reader_is_never_sent_a_kind_it_cant_read() {
         let (eng, dir) = test_engine();
         add(&eng, "lead", None);
-        let (mut out, mut answers, first) = ask(&eng, agent(&eng, "lead"), FileAsk::Send { name: "r.txt".into(), size: 2, note: String::new(), pin: None });
+        let (mut out, mut answers, first) = ask(&eng, agent(&eng, "lead"), FileAsk::Send { name: "r.txt".into(), size: 2, note: String::new(), pin: None, file: false });
         assert!(first.ok, "{first:?}");
         out.write_all(b"hi").unwrap();
         assert!(answer(&mut answers).ok);
@@ -1425,7 +1449,7 @@ mod tests {
 
     /// A PNG's first bytes: its signature and its header, of `w` × `h` (its checksum right,
     /// where `crc_right`), then `rest`. The daemon reads no more than that of a picture.
-    fn png_head(w: u32, h: u32, crc_right: bool, rest: &[u8]) -> Vec<u8> {
+    pub(super) fn png_head(w: u32, h: u32, crc_right: bool, rest: &[u8]) -> Vec<u8> {
         let mut chunk = b"IHDR".to_vec();
         chunk.extend(w.to_be_bytes());
         chunk.extend(h.to_be_bytes());
@@ -1447,8 +1471,8 @@ mod tests {
     }
 
     /// `bytes` sent by agent `handle` as `name`, a picture for its pin `pin`: the last answer.
-    fn picture(eng: &Arc<ArmadaEngine>, handle: &str, pin: &str, name: &str, bytes: &[u8]) -> FileAnswer {
-        let (mut out, mut answers, first) = ask(eng, agent(eng, handle), FileAsk::Send { name: name.into(), size: bytes.len() as u64, note: String::new(), pin: Some(pin.into()) });
+    pub(super) fn picture(eng: &Arc<ArmadaEngine>, handle: &str, pin: &str, name: &str, bytes: &[u8]) -> FileAnswer {
+        let (mut out, mut answers, first) = ask(eng, agent(eng, handle), FileAsk::Send { name: name.into(), size: bytes.len() as u64, note: String::new(), pin: Some(pin.into()), file: false });
         if !first.ok {
             return first;
         }
@@ -1456,7 +1480,7 @@ mod tests {
         answer(&mut answers)
     }
 
-    fn pin_request(eng: &Arc<ArmadaEngine>, by: Option<&str>, request: Request) -> Result<Vec<olo_armada_proto::PinInfo>, String> {
+    pub(super) fn pin_request(eng: &Arc<ArmadaEngine>, by: Option<&str>, request: Request) -> Result<Vec<olo_armada_proto::PinInfo>, String> {
         let caller = match by {
             Some(handle) => CallerContext { principal: agent(eng, handle), ..CallerContext::default() },
             None => CallerContext::operator(),
@@ -1494,7 +1518,7 @@ mod tests {
             let got = picture(&eng, "lead", "shots", name, &bytes);
             assert!(!got.ok && got.code.as_deref() == Some("bad_picture") && got.why().contains(said), "{name}: {got:?}");
         }
-        let big = ask(&eng, agent(&eng, "lead"), FileAsk::Send { name: "big.png".into(), size: olo_armada_proto::PIN_PICTURE_MAX_BYTES + 1, note: String::new(), pin: Some("shots".into()) }).2;
+        let big = ask(&eng, agent(&eng, "lead"), FileAsk::Send { name: "big.png".into(), size: olo_armada_proto::PIN_PICTURE_MAX_BYTES + 1, note: String::new(), pin: Some("shots".into()), file: false }).2;
         assert_eq!(big.code.as_deref(), Some("too_big"), "{big:?}");
         assert!(names(&eng.state_dir.join("deliveries")).is_empty(), "something refused was kept");
 
@@ -1535,7 +1559,7 @@ mod tests {
         let theirs = picture(&eng, "w", "shots", "w.png", &png_head(8, 8, true, b"IDAT"));
         assert_eq!(theirs.code.as_deref(), Some("pin_forbidden"), "{theirs:?}");
         // (A person's, at the host: refused in words that say what to do.)
-        let person = ask(&eng, Principal::Operator, FileAsk::Send { name: "p.png".into(), size: 8, note: String::new(), pin: Some("shots".into()) }).2;
+        let person = ask(&eng, Principal::Operator, FileAsk::Send { name: "p.png".into(), size: 8, note: String::new(), pin: Some("shots".into()), file: false }).2;
         assert!(!person.ok && person.why().contains("a pin’s pictures are sent by an agent"), "{person:?}");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1567,7 +1591,7 @@ mod tests {
             assert!(picture(&eng, "lead", "shots", name, &png_head(8, 8, true, b"IDAT and the rest of it")).ok, "{name}");
         }
         let send = |name: &str, bytes: &[u8]| {
-            let (mut out, mut answers, first) = ask(&eng, agent(&eng, "lead"), FileAsk::Send { name: name.into(), size: bytes.len() as u64, note: String::new(), pin: None });
+            let (mut out, mut answers, first) = ask(&eng, agent(&eng, "lead"), FileAsk::Send { name: name.into(), size: bytes.len() as u64, note: String::new(), pin: None, file: false });
             if !first.ok {
                 return first;
             }

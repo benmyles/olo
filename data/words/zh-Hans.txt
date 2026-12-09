@@ -10,6 +10,9 @@
 % CPU
 % CPU
 
+(No file “{}” on this pin.)
+（此置顶上没有文件“{}”。）
+
 (No title)
 （无标题）
 
@@ -11745,6 +11748,9 @@ Save it first: it is opened from this computer.
 
 Save the {n} files of this list not saved yet.
 other: 保存此列表中尚未保存的 {n} 个文件。
+
+Save the {n} files of this pin not saved yet.
+other: 保存此置顶中尚未保存的 {n} 个文件。
 
 Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
 保存到 下载内容 ▸ Olo Agent Armada，并与智能体发送的内容核对。

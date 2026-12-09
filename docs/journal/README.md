@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Armada: files on a pin
+
+*05:30* — An agent puts files on a pin it owns (oa pin file); the person saves each into Downloads, checked against what the agent sent, then opens it or shows it in its folder. A name is text, cut, whole in its tip; the note is a pin's words. Two or more unsaved: Save All.
+
+![Armada: files on a pin](2026-12-09/053009-armada-files-on-a-pin.png)
+
 ### Agent Pins: a default button lines up by its ring at a row's end
 
 *05:07* — A pin's row of controls (made-up project, its agent b-api's Standup pin) before and after, at 2×: the default button, Send Note, stood 3 points past the field over it, its ring 6, because the button's holder was as wide as its face and not its ring's room. Now its ring's edge is the field's, as a default button's is at any column's edge (DEFAULT_RING).

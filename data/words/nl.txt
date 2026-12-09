@@ -10,6 +10,9 @@ Voor ! is een geheel getal nodig
 % CPU
 % CPU
 
+(No file “{}” on this pin.)
+(Geen bestand ‘{}’ op deze pin.)
+
 (No title)
 (Geen titel)
 
@@ -11785,6 +11788,10 @@ Sla het eerst op: het wordt vanaf deze computer geopend.
 Save the {n} files of this list not saved yet.
 one: Het {n} bestand van deze lijst opslaan dat nog niet is opgeslagen.
 other: De {n} bestanden van deze lijst opslaan die nog niet zijn opgeslagen.
+
+Save the {n} files of this pin not saved yet.
+one: Het {n} bestand van deze pin opslaan dat nog niet is opgeslagen.
+other: De {n} bestanden van deze pin opslaan die nog niet zijn opgeslagen.
 
 Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
 Opslaan in Downloads ▸ Olo Agent Armada, gecontroleerd tegen wat de agent stuurde.

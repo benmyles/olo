@@ -778,6 +778,12 @@ pub struct PinInfo {
     /// How its source has gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_state: Option<crate::pin_source::PinSourceState>,
+    /// Files its agent put on it for the person to save (`oa pin file`), in the order put:
+    /// what each is, never its bytes (the person's Save fetches those, `FileAsk::Get`, as
+    /// Activity's does). Shown where its view's `file` blocks place them, the rest at its
+    /// foot. (An older app shows none.)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<PinFile>,
 }
 
 impl PinInfo {
@@ -808,6 +814,57 @@ pub struct PinPicture {
     /// Its pixels, as its file's header says (the daemon reads that much and no more).
     pub width: u32,
     pub height: u32,
+}
+
+/// A file on a pin, for the person to save ([`PinInfo::files`]): kept on the host as an
+/// item of the pin's ([`crate::files::DeliveryOwner::Pin`] with its key), as long as the pin
+/// has it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinFile {
+    /// What the pin's view (a `file` block's `file`) and `oa pin file --rm`/`--get` call it:
+    /// its name made a key ([`pin_file_key`]).
+    pub key: String,
+    /// The item that holds its bytes (`FileAsk::Get`).
+    pub item_id: String,
+    /// Its name, bare ([`crate::files::bare_name`]): shown as text, saved as it.
+    pub name: String,
+    pub size: u64,
+    pub sha256: String,
+    /// What its agent said of it (`--note`), as kept ([`crate::files::shown_note`]).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    /// When it was put there.
+    pub at_ms: i64,
+    /// The handle of the agent that put it there (its owner, or the project's lead).
+    pub by: String,
+}
+
+/// The most files one pin holds.
+pub const PIN_FILES_MOST: usize = 20;
+
+/// A file's key on its pin, made from its name: letters, digits, '-', '_' and '.' kept,
+/// every other character '-' (a run of them one), none at either end, 64 at most (its
+/// ending kept where it fits); "file" where nothing is left. What
+/// [`pin_picture_key_ok`] takes.
+pub fn pin_file_key(name: &str) -> String {
+    let mut key = String::new();
+    for c in name.chars() {
+        let c = if c.is_ascii_alphanumeric() || matches!(c, '_' | '.') { c } else { '-' };
+        if c == '-' && (key.is_empty() || key.ends_with('-')) {
+            continue;
+        }
+        key.push(c);
+    }
+    let key = key.trim_matches(|c| c == '-' || c == '.').to_owned();
+    let key = if key.len() <= 64 {
+        key
+    } else {
+        match key.rfind('.').filter(|at| key.len() - at <= 16) {
+            Some(at) => format!("{}{}", key[..64 - (key.len() - at)].trim_end_matches(['-', '.']), &key[at..]),
+            None => key[..64].trim_end_matches(['-', '.']).to_owned(),
+        }
+    };
+    if key.is_empty() { "file".into() } else { key }
 }
 
 /// The most a pin's view and its data may each be, as JSON: a pin is a small window, and

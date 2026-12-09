@@ -262,6 +262,14 @@ AGENT PINS (small windows of an agent's own making, pinned in the app; the skill
   oa pin source TREE NAME [--pause|--resume|--run|--off]
                                                  Its source, said; paused, resumed, run now or taken
                                                  off (its owner, the project's lead or a person)
+  oa pin file TREE NAME PATH… [--note TEXT]      Put files on your pin for the person to save (they
+                                                 see each with Save; kept as long as the pin has
+                                                 it): a file put again by its name replaces it
+  oa pin file TREE NAME                          Its files, each by its KEY (its name made a key)
+  oa pin file TREE NAME --rm KEY…                Take them off (its owner, the project's lead or a
+                                                 person): gone from the host
+  oa pin file TREE NAME --get KEY… [--out DIR]   Fetch them back here (its owner, the project's lead):
+                                                 made new beside any of that name, checked
 
 ACTIVITY (what concerns the people of a tree: files sent, pins, what an agent asks of them,
 an agent stopped or out of quota, a failed job, and what each person did; the app's Activity tab):
@@ -371,6 +379,12 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     // (A pin's source: the words after its `--` are its command's own, a `--json` among them.)
     if args[0] == "pin" && args.get(1).map(String::as_str) == Some("source") {
         return crate::pin_cmd::source(&args[2..]);
+    }
+    // (Files on a pin: read and sent, and fetched, by this `oa`, as whoever runs it.)
+    if args[0] == "pin" && args.get(1).map(String::as_str) == Some("file") {
+        let json = args.iter().any(|a| a == "--json");
+        let rest: Vec<String> = args[2..].iter().filter(|a| *a != "--json").cloned().collect();
+        return crate::pin_file_cmd::run(&rest, json);
     }
     let json_out = args.iter().any(|a| a == "--json");
     let clean: Vec<String> = args.into_iter().filter(|a| a != "--json").collect();
