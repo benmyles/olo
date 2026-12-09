@@ -241,7 +241,7 @@ fn bounded(name: Option<String>) -> Option<String> {
 fn who_presents(user: Option<UserIdentity>) -> Option<UserIdentity> {
     let user = user?;
     let said = |value: &str, most| olo_armada_proto::said_in_line(value, most);
-    let handle = said(&user.handle, 64)?;
+    let handle = said(&user.handle, olo_armada_proto::presence::HANDLE_MOST)?;
     let display_name = said(&user.display_name, 80).unwrap_or_else(|| handle.clone());
     let mut told = UserIdentity { handle, display_name, ..user.as_told() };
     if let AuthLevel::LocalPeer { uid } = &mut told.auth_level {

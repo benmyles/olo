@@ -40200,7 +40200,15 @@ most four asks run at once, each on a thread of its own and stopped by
 `Cancel` or the stream's end; the folders followed are watched with
 `olo-watch` (inotify), their changes gathered into one `Changed` a
 burst, and nothing is said while nothing changes; the stream's end
-lets every watch go. Nothing of it runs until a file manager asks: the
+lets every watch go. The daemon reads a `Follow` and has its watch in
+place before it reads the next ask, so the app follows a folder before
+it asks it listed, and keeps it followed till that listing is back,
+whatever a view says meanwhile (`file_manager::Listing`): a change told
+while it is listed has its view list it again (`olo_folder_view`'s
+`dirty`). (Followed only once a view said it showed the folder, a file
+made between the listing's read and that word was never shown,
+listen-gap 2026-12-09; test
+`a_file_made_as_its_folder_is_listed_is_shown`.) Nothing of it runs until a file manager asks: the
 app opens the stream with its first file manager's first ask, and lets
 it go `FILES_LINGER` (20 s) after the host's last one closes.
 `DaemonStatus.home_files` says the daemon has it: an older one's file
@@ -41775,7 +41783,34 @@ in it is a fixture, a demo or a painted stand-in):
   good). A daemon that has channels says so
   (`DaemonStatus::presence_channel`); an app opens one only there, and an
   older daemon's `SUBSCRIBE_PUSH` otherwise, whose list it shows nobody
-  of. **An app from before channels (v2026.12.08.2 and older) on a
+  of. **Nothing pushed while an app lists its host is lost**
+  (listen-gap, 2026-12-09: an agent refused a second after its start
+  stood "starting" with no card, the host saying refused, in two picture
+  runs of three). The app opens its stream before it lists the host
+  (`ArmadaConn::hear`, in `make_connection`'s worker), and on a
+  presence channel waits for its first word, `Present`, which the daemon
+  writes once the channel is among those it pushes to (`People::join`),
+  as long as a request's answer at most: what changes after the listing
+  reads is pushed to it. What it hears before the window has the
+  listing is kept, in the daemon's order (`transport::Heard`), and
+  applied after the listing as any push is, before anything is drawn:
+  an agent's news older than the listing's is passed over
+  (`shown_newer`, the daemon's order for agents), and the rest are
+  whole states in the order told, so the last is the latest. A handle
+  that is nothing in a line presents nobody (`presence::presents`), and
+  that channel says nothing first: the app doesn't wait there, nor on an
+  older daemon's `SUBSCRIBE_PUSH`, which says nothing as it opens and is
+  opened first all the same. A connection given up (another host chosen
+  while it was made) or replaced lets its pushes go (`Hearing`,
+  dropped): an older daemon's push stream, left open, went on telling
+  the window of the host it had left. Every road to a host goes through
+  it: the first connection, connecting again after the host went quiet
+  or its daemon was updated, the app's own update in place and each
+  window; the Fleet opens no connection of its own. A file manager keeps
+  the same rule on its FOLDERS stream (below). Tests:
+  `heard_while_listed::what_a_host_pushes_while_it_is_listed_is_shown`
+  (today's daemon and an older one) and
+  `heard_while_listed::a_host_left_tells_the_window_nothing_more`. **An app from before channels (v2026.12.08.2 and older) on a
   daemon that has them is shown to no one** (its hello makes no one
   present), and lists only the people on apps that have channels, its
   "N other clients online" one fewer than they are (it takes itself to

@@ -251,6 +251,9 @@ struct Link {
     opening: Mutex<()>,
     /// The folders its file managers show (`~/…`), followed on each stream opened.
     followed: Mutex<Vec<String>>,
+    /// The folders being listed now (`~/…`, one a listing): followed till each is, whatever
+    /// the views say meanwhile ([`Listing`]).
+    listing: Mutex<Vec<String>>,
     /// Its connection ended and the app is connecting again: said so, not asked.
     reconnecting: AtomicBool,
 }
@@ -268,7 +271,7 @@ fn link(host: &str) -> Result<Arc<Link>, String> {
 /// stream of the last connection's let go.
 pub fn connected(host: &str, conn: Arc<ArmadaConn>) {
     let followed = hosts().lock().unwrap_or_else(|e| e.into_inner()).get(host).map(|l| l.followed.lock().unwrap_or_else(|e| e.into_inner()).clone()).unwrap_or_default();
-    let link = Arc::new(Link { conn, session: Mutex::new(None), opening: Mutex::new(()), followed: Mutex::new(followed), reconnecting: AtomicBool::new(false) });
+    let link = Arc::new(Link { conn, session: Mutex::new(None), opening: Mutex::new(()), followed: Mutex::new(followed), listing: Mutex::default(), reconnecting: AtomicBool::new(false) });
     hosts().lock().unwrap_or_else(|e| e.into_inner()).insert(host.to_owned(), link);
 }
 
@@ -307,7 +310,62 @@ pub fn follow(host: &str, dirs: Vec<String>) {
         followed.clone_from(&dirs);
     }
     if let Some(session) = link.session.lock().unwrap_or_else(|e| e.into_inner()).clone() {
-        session.follow(&dirs);
+        link.say_followed(&session);
+    }
+}
+
+impl Link {
+    /// Says on `session` what it follows: the folders its file managers show, and those
+    /// being listed. Under the listing's lock, said as it is made: one made before a
+    /// listing began and said after it left that folder unfollowed while it was listed.
+    fn say_followed(&self, session: &Session) {
+        let listing = self.listing.lock().unwrap_or_else(|e| e.into_inner());
+        session.follow(&self.wanted(&listing));
+    }
+
+    /// The folders shown and those in `listing`, once each.
+    fn wanted(&self, listing: &[String]) -> Vec<String> {
+        let mut dirs = self.followed.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        dirs.extend(listing.iter().cloned());
+        dirs.sort();
+        dirs.dedup();
+        dirs
+    }
+}
+
+/// A folder being listed on a host's stream, followed there from before its listing is
+/// asked till it is back: the host's watch is in place once it has read the ask to follow,
+/// before it reads the next. (Followed only once its view showed it, a file made between
+/// the listing's read and that word was never shown, 2026-12-09.) A change told while it
+/// is listed has its view list it again (`olo_folder_view`'s `dirty`).
+struct Listing {
+    link: Arc<Link>,
+    dir: String,
+}
+
+impl Listing {
+    fn begin(host: &str, session: &Session, dir: &str) -> Option<Listing> {
+        let link = link(host).ok()?;
+        {
+            let mut listing = link.listing.lock().unwrap_or_else(|e| e.into_inner());
+            let followed = link.wanted(&listing).binary_search_by(|d| d.as_str().cmp(dir)).is_ok();
+            listing.push(dir.to_owned());
+            if !followed {
+                session.follow(&link.wanted(&listing));
+            }
+        }
+        Some(Listing { link, dir: dir.to_owned() })
+    }
+}
+
+impl Drop for Listing {
+    /// (Followed on till the views next say what they show: a folder a view shows stays
+    /// followed with no gap, and one it doesn't is let go then.)
+    fn drop(&mut self) {
+        let mut listing = self.link.listing.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(at) = listing.iter().position(|d| *d == self.dir) {
+            listing.remove(at);
+        }
     }
 }
 
@@ -323,7 +381,7 @@ fn session(host: &str) -> Result<Arc<Session>, String> {
         return Ok(session);
     }
     let session = Arc::new(Session::open(host, &link.conn)?);
-    session.follow(&link.followed.lock().unwrap_or_else(|e| e.into_inner()).clone());
+    link.say_followed(&session);
     *link.session.lock().unwrap_or_else(|e| e.into_inner()) = Some(session.clone());
     Ok(session)
 }
@@ -630,6 +688,7 @@ impl Armada {
     fn listed(rex: &RexPath, hidden: bool, cancel: Option<&AtomicBool>, wake: Option<&CancelWake>) -> Result<ListResult, String> {
         let session = session(&rex.host)?;
         let dir = session.relative(&rex.path)?;
+        let _followed = Listing::begin(&rex.host, &session, &rex.path);
         let asked = session.ask(|id| Ask::List { id, dir, hidden })?;
         let mut items = Vec::new();
         loop {

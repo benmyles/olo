@@ -395,6 +395,32 @@ impl ArmadaConn {
         None
     }
 
+    /// The host's pushes on this connection heard from now ([`ArmadaConn::listen`]), kept
+    /// till its window has the listing and takes them ([`Hearing::take`]): asked before the
+    /// listing, so that nothing pushed after it is lost. On a presence channel that makes
+    /// its person present (`presence`, and a handle the daemon says), once the daemon says
+    /// it is open: what is pushed from then comes to it. (An older daemon's push stream is
+    /// asked for first too, but says nothing as it opens: what it pushes is heard from when
+    /// the daemon has read the ask, which nothing tells.)
+    pub fn hear(&self, presence: bool, replaces: Option<u64>) -> Result<Hearing, String> {
+        let heard = Arc::new(Heard::default());
+        let (pushed, ended) = (heard.clone(), heard.clone());
+        let out = self.listen(presence, replaces, move |push| pushed.hear(push), move || ended.end());
+        let hearing = Hearing(Arc::new(Held { heard, out: std::sync::Mutex::new(out) }));
+        if presence && olo_armada_proto::presence::presents(&self.user().handle) {
+            hearing.0.heard.wait_open(Duration::from_secs(30))?;
+        }
+        Ok(hearing)
+    }
+
+    fn user(&self) -> &UserIdentity {
+        match self {
+            #[cfg(unix)]
+            Self::LocalUnix { user, .. } => user,
+            Self::RemoteQuic { user, .. } | Self::RemoteSshStdio { user, .. } => user,
+        }
+    }
+
     /// [`ArmadaConn::spawn_presence`]'s channel, opened: its two ends, to write and to read.
     fn open_presence(&self, replaces: Option<u64>) -> Result<(std::os::unix::net::UnixStream, std::os::unix::net::UnixStream), String> {
         use olo_armada_proto::presence::{PRESENT_HEADER, Presenting};
@@ -548,6 +574,150 @@ impl PresenceOut {
     pub fn heard() -> (PresenceOut, std::sync::mpsc::Receiver<olo_armada_proto::presence::Place>) {
         let (tx, rx) = std::sync::mpsc::channel();
         (PresenceOut { tx }, rx)
+    }
+}
+
+/// A connection's pushes, heard from before its window lists the host ([`ArmadaConn::hear`]):
+/// kept, in the order the host sent them, till the window has the listing and takes them
+/// ([`Hearing::take`]), and from then each passed on as it comes. (Heard only once the
+/// listing was back, a change pushed between the two was never shown: an agent refused a
+/// second after its start stood "starting" with no card, 2026-12-09.) Let go
+/// ([`Hearing`] dropped: the connection given up, or replaced by another), what comes
+/// after is dropped: a host left behind tells this window nothing more.
+#[derive(Default)]
+struct Heard {
+    state: std::sync::Mutex<HeardState>,
+    came: std::sync::Condvar,
+}
+
+#[derive(Default)]
+enum HeardState {
+    #[default]
+    Keeping,
+    Kept {
+        pushes: Vec<ServerPush>,
+        ended: bool,
+    },
+    Passing {
+        on_push: Box<dyn Fn(ServerPush) + Send>,
+        on_end: Option<Box<dyn FnOnce() + Send>>,
+    },
+    LetGo,
+}
+
+impl Heard {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HeardState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn hear(&self, push: ServerPush) {
+        let mut state = self.lock();
+        match &mut *state {
+            HeardState::Keeping => *state = HeardState::Kept { pushes: vec![push], ended: false },
+            HeardState::Kept { pushes, .. } => pushes.push(push),
+            // (Under the lock: one heard as the window takes the rest comes after them.)
+            HeardState::Passing { on_push, .. } => on_push(push),
+            HeardState::LetGo => {}
+        }
+        self.came.notify_all();
+    }
+
+    fn end(&self) {
+        let mut state = self.lock();
+        match &mut *state {
+            HeardState::Keeping => *state = HeardState::Kept { pushes: Vec::new(), ended: true },
+            HeardState::Kept { ended, .. } => *ended = true,
+            HeardState::Passing { on_end, .. } => {
+                if let Some(end) = on_end.take() {
+                    end();
+                }
+            }
+            HeardState::LetGo => {}
+        }
+        self.came.notify_all();
+    }
+
+    /// Waits for the channel's first word, the daemon's `Present`, which it writes once
+    /// the host's pushes come to the channel: a listing asked after it misses nothing
+    /// pushed. As long as a request's answer is waited for, at most; an end first is the
+    /// connection's.
+    fn wait_open(&self, most: Duration) -> Result<(), String> {
+        let until = std::time::Instant::now() + most;
+        let mut state = self.lock();
+        loop {
+            match &*state {
+                HeardState::Kept { pushes, .. } if !pushes.is_empty() => return Ok(()),
+                HeardState::Kept { .. } | HeardState::LetGo => return Err("The host closed the line it tells this app what happens on.".into()),
+                HeardState::Keeping | HeardState::Passing { .. } => {}
+            }
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return Err("The host didn’t open the line it tells this app what happens on.".into());
+            }
+            state = self.came.wait_timeout(state, left).unwrap_or_else(|e| e.into_inner()).0;
+        }
+    }
+
+    fn take(&self, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> Vec<ServerPush> {
+        let mut state = self.lock();
+        match std::mem::take(&mut *state) {
+            HeardState::Kept { pushes, ended: true } => {
+                *state = HeardState::Passing { on_push: Box::new(on_push), on_end: None };
+                drop(state);
+                on_end();
+                pushes
+            }
+            HeardState::Kept { pushes, ended: false } => {
+                *state = HeardState::Passing { on_push: Box::new(on_push), on_end: Some(Box::new(on_end)) };
+                pushes
+            }
+            HeardState::Keeping => {
+                *state = HeardState::Passing { on_push: Box::new(on_push), on_end: Some(Box::new(on_end)) };
+                Vec::new()
+            }
+            // (Taken twice, or let go: nothing more comes.)
+            other => {
+                *state = other;
+                Vec::new()
+            }
+        }
+    }
+}
+
+/// A connection's pushes as its window holds them ([`ArmadaConn::hear`]): let go when the
+/// last of its clones is, and its presence channel closed.
+#[derive(Clone)]
+pub struct Hearing(Arc<Held>);
+
+struct Held {
+    heard: Arc<Heard>,
+    out: std::sync::Mutex<Option<PresenceOut>>,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        *self.heard.lock() = HeardState::LetGo;
+    }
+}
+
+impl Hearing {
+    /// What was heard till now, in the host's order, for the window to apply after the
+    /// listing; from now each push goes to `on_push` as it comes, and the end to `on_end`
+    /// (at once, where it has ended already).
+    pub fn take(&self, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> Vec<ServerPush> {
+        self.0.heard.take(on_push, on_end)
+    }
+
+    /// Where the window says what it has in front of it, on a daemon with a presence
+    /// channel: given once.
+    pub fn take_out(&self) -> Option<PresenceOut> {
+        self.0.out.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
+    /// One that hears nothing: a window given a connection made elsewhere (a test's).
+    #[cfg(test)]
+    pub fn none() -> Hearing {
+        Hearing(Arc::new(Held { heard: Arc::default(), out: std::sync::Mutex::new(None) }))
     }
 }
 

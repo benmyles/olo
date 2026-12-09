@@ -407,6 +407,8 @@ struct ConnectedPayload {
     daemon_behind: bool,
     profile: UserProfile,
     snapshot: FullSnapshot,
+    /// Its pushes, heard from before `snapshot` was asked: applied after it.
+    hearing: transport::Hearing,
 }
 
 #[derive(Clone, Default)]
@@ -533,6 +535,8 @@ struct ArmadaApp {
     people: people::People,
     /// Where this app says what it has in front of it (a daemon with a presence channel).
     presence_out: Option<transport::PresenceOut>,
+    /// The connection's pushes, as this window hears them: let go with it.
+    hearing: Option<transport::Hearing>,
     /// What it said last there.
     place_said: Option<olo_armada_proto::presence::Place>,
     /// The notifications said together now: the first's words, how many more came while
@@ -760,6 +764,7 @@ impl ArmadaApp {
             presence: Vec::new(),
             people: people::People::default(),
             presence_out: None,
+            hearing: None,
             place_said: None,
             notices: None,
             typing_now: None,
@@ -1144,6 +1149,9 @@ impl ArmadaApp {
         let hid = host.id.clone();
         self.connect_generation += 1;
         let generation = self.connect_generation;
+        // (This app's presence channel on the last connection, said to the same host for it
+        // to let go: another host never had it.)
+        let replaces = self.people.mine().filter(|_| self.connected_host_id.as_deref() == Some(host.id.as_str()));
 
         cx.work(
             move || -> Result<Box<ConnectedPayload>, String> {
@@ -1153,9 +1161,14 @@ impl ArmadaApp {
                     ResponseData::Hello { status, profile, .. } => (status, profile),
                     _ => return Err("unexpected Hello response from olo-armadad".into()),
                 };
+                // (Its pushes heard before the host is listed, and kept till the window has the
+                // listing: one pushed between the listing and a stream opened after it was
+                // never shown. On its presence channel, which makes its person present and
+                // says what it has in front of it; on an older daemon's push stream.)
+                let hearing = conn.hear(status.presence_channel, replaces)?;
                 let snapshot = fetch_snapshot(&conn, active_tree.or(profile.active_tree.clone()))?;
                 let daemon_behind = crate::host_setup::daemon_is_behind(&status);
-                Ok(Box::new(ConnectedPayload { host_id: hid, host, conn, status, daemon_behind, profile, snapshot }))
+                Ok(Box::new(ConnectedPayload { host_id: hid, host, conn, status, daemon_behind, profile, snapshot, hearing }))
             },
             move |done| Msg::Connected(generation, done),
         );
@@ -3948,9 +3961,6 @@ impl ArmadaApp {
                 match res {
                     Ok(payload) => {
                         let payload = *payload;
-                        // (This app's presence channel on the last connection, said to the
-                        // same host for it to let go: another host never had it.)
-                        let replaces = self.people.mine().filter(|_| self.connected_host_id.as_deref() == Some(payload.host_id.as_str()));
                         self.people = people::People::default();
                         self.connected_host_id = Some(payload.host_id);
                         // (An address of the host's own opens here where the host is this
@@ -3970,13 +3980,10 @@ impl ArmadaApp {
                         let messenger = cx.messenger();
                         let ended = cx.messenger();
                         let which = Arc::as_ptr(&payload.conn) as usize;
-                        // (Its pushes on this app's presence channel, which makes its person
-                        // present and says what the app has in front of it; on an older
-                        // daemon's push stream where it has none.)
-                        let presence_channel = self.status.as_ref().is_some_and(|s| s.presence_channel);
-                        self.presence_out = payload.conn.listen(
-                            presence_channel,
-                            replaces,
+                        // (Its pushes heard while it was listed, applied once the listing is,
+                        // in the host's order; each after them as it comes. The last
+                        // connection's, let go: nothing more of it reaches this window.)
+                        let heard = payload.hearing.take(
                             move |push| {
                                 messenger.send(Msg::Push(Box::new(push)));
                             },
@@ -3984,6 +3991,8 @@ impl ArmadaApp {
                                 ended.send(Msg::PushEnded(which));
                             },
                         );
+                        self.presence_out = payload.hearing.take_out();
+                        self.hearing = Some(payload.hearing);
                         self.place_said = None;
                         self.reconnect_try = 0;
                         // (A question open was of the last connection's host: confirmed, it
@@ -4014,6 +4023,13 @@ impl ArmadaApp {
                         self.pool_pane = PoolPane::default();
                         self.skills_pane = crate::providers::SkillsPane::default();
                         self.probe_pool(cx);
+                        // (What was pushed while the host was listed, over the listing, as each
+                        // push is: an agent's news older than the listing's is passed over, as
+                        // ever; the rest, whole states told in the host's order, ends at the
+                        // latest. Before anything is drawn.)
+                        for push in heard {
+                            self.message(Msg::Push(Box::new(push)), cx);
+                        }
                     }
                     // (Connecting again by itself after the host went quiet: a daemon being
                     // restarted is back in a second or two, so a few tries before saying so.)
@@ -6325,7 +6341,8 @@ mod tree_rows {
             let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() });
             let host = serde_json::from_value(serde_json::json!({ "id": id, "label": id, "address": "local" })).unwrap();
             let snapshot = FullSnapshot { providers: vec![codex(id)], ..Default::default() };
-            let payload = ConnectedPayload { host_id: id.into(), host, conn, status: ordered_status(), daemon_behind: false, profile: Default::default(), snapshot };
+            let payload =
+                ConnectedPayload { host_id: id.into(), host, conn, status: ordered_status(), daemon_behind: false, profile: Default::default(), snapshot, hearing: transport::Hearing::none() };
             app.message(Msg::Connected(app.connect_generation, Ok(Box::new(payload))), cx);
         };
         let seen = ask(&window, move |app, cx| {
@@ -7231,11 +7248,20 @@ mod tree_rows {
     /// A host's folders stream as its daemon serves one, over a made-up home (`/home/sam`):
     /// `~` holds `src` (a folder of `olo` and `notes.txt`) and `README.md`.
     fn folders_host(sock: &std::path::Path) {
+        folders_host_making(sock, None);
+    }
+
+    /// [`folders_host`], where a file, `new.txt`, is made in folder `made_in` (`src`) just
+    /// after its first listing is read: in every listing after, and told to a stream that
+    /// follows the folder as it is made, as a host's watch tells it.
+    fn folders_host_making(sock: &std::path::Path, made_in: Option<&'static str>) {
         use olo_armada_proto::folders::{FolderAsk as Ask, FolderItem, FolderSaid as Said, ItemKind};
         use std::io::{BufRead, Write};
         let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
+        let made = Arc::new(std::sync::atomic::AtomicBool::new(false));
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
+                let made = made.clone();
                 std::thread::spawn(move || {
                     let mut out = stream.try_clone().unwrap();
                     let mut lines = std::io::BufReader::new(stream).lines();
@@ -7255,11 +7281,12 @@ mod tree_rows {
                         mode: if kind == ItemKind::Folder { 0o40755 } else { 0o100644 },
                         ..FolderItem::default()
                     };
+                    let mut followed: Vec<String> = Vec::new();
                     for line in lines.map_while(Result::ok) {
                         let Ok(ask) = serde_json::from_str::<Ask>(&line) else { return };
                         let said = match ask {
                             Ask::List { id, dir, .. } => {
-                                let items = match dir.as_str() {
+                                let mut items = match dir.as_str() {
                                     "" => vec![
                                         item("src", ItemKind::Folder),
                                         item("README.md", ItemKind::File),
@@ -7272,8 +7299,22 @@ mod tree_rows {
                                         continue;
                                     }
                                 };
+                                let here = made_in == Some(dir.as_str());
+                                if here && made.load(std::sync::atomic::Ordering::SeqCst) {
+                                    items.push(item("new.txt", ItemKind::File));
+                                }
                                 let count = items.len() as u64;
-                                vec![Said::Items { id, items }, Said::Listed { id, dir, free_bytes: Some(1 << 30), count }]
+                                let mut said = vec![Said::Items { id, items }, Said::Listed { id, dir: dir.clone(), free_bytes: Some(1 << 30), count }];
+                                // (Made now, after the listing read its folder: told only
+                                // where the folder is followed as it is made.)
+                                if here && !made.swap(true, std::sync::atomic::Ordering::SeqCst) && followed.contains(&dir) {
+                                    said.push(Said::Changed { dir, items: vec![item("new.txt", ItemKind::File)], gone: Vec::new(), relist: false });
+                                }
+                                said
+                            }
+                            Ask::Follow { dirs } => {
+                                followed = dirs;
+                                Vec::new()
                             }
                             Ask::Stat { id, path } => {
                                 let name = path.rsplit('/').next().unwrap_or_default().to_owned();
@@ -7491,6 +7532,30 @@ mod tree_rows {
         });
         assert_eq!(state, Some(olo_folder_view::remote::HostState::Reconnecting), "its host wasn't said to be connecting");
         assert!(comes_listed(&window, "README.md"), "what it showed went while connecting again");
+        window.close();
+    }
+
+    /// A file made in a folder just after its host read it for the listing is shown: the
+    /// folder is followed on the host before it is listed. (Followed only once its view
+    /// said it showed the folder, the file was never shown, 2026-12-09.)
+    #[test]
+    fn a_file_made_as_its_folder_is_listed_is_shown() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("files-made-test");
+        let sock = dir.join("d.sock");
+        folders_host_making(&sock, Some("src"));
+        let host = "files-made-test";
+        let window = files_window();
+        connect_files(&window, host, sock, true);
+        ask(&window, |app, cx| app.message(Msg::NewFileManager, cx));
+        assert!(comes_listed(&window, "README.md"), "the host's home was never shown");
+        let src = armada_path(host, "~/src");
+        ask(&window, move |app, cx| {
+            let fm = app.shown_file_manager().expect("the new file manager shown");
+            fm.view.update(cx, move |v, cx| v.go_to(src, None, cx));
+        });
+        assert!(comes_listed(&window, "notes.txt"), "~/src was never shown");
+        assert!(comes_listed(&window, "new.txt"), "a file made as its folder was listed was never shown");
         window.close();
     }
 
@@ -7921,6 +7986,181 @@ mod projects_shown {
         let window = window_on(hosts, Some(saved));
         assert!(comes_to(&window, "box", Some("docs")), "the project chosen isn't kept beside a file manager");
         assert!(comes_to_rows(&window, &["writer", "files"], true, None), "the file manager shown isn't kept beside the project: {:?}", rows_and_front(&window));
+        window.close();
+    }
+}
+
+#[cfg(test)]
+mod heard_while_listed {
+    use super::*;
+    use crate::projects::test_host::{WAIT, ask, project};
+    use olo_armada_proto::{RpcEnvelope, RpcReply};
+    use olo_kit::WindowHandle;
+    use std::io::{BufRead, Write};
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    /// Agent `handle` of project t, at work, saying `note` on its row, as of `at`.
+    fn working(handle: &str, note: &str, at: i64) -> AgentView {
+        serde_json::from_value(
+            serde_json::json!({ "agent_id": handle, "handle": handle, "tree_id": "t", "cli": CliKind::Claude, "cwd": "/var/tmp", "state": AgentState::Working, "updated_at": at, "status_note": note }),
+        )
+        .unwrap()
+    }
+
+    /// A host's daemon at `sock`, today's (`presence`: a presence channel, whose first word
+    /// is `Present`, said once the host's pushes come to it) or one from before it (a push
+    /// stream). Its project t holds agents a and c, "as listed". As its projects are first
+    /// listed it pushes `first`, and as its board first is (after its agents) `then`, to
+    /// whoever hears it then, as a daemon pushes what changes while it is read. What it gives
+    /// back pushes more.
+    fn host(sock: &std::path::Path, presence: bool, first: Vec<ServerPush>, then: Vec<ServerPush>) -> impl Fn(ServerPush) + use<> {
+        let streams: Arc<Mutex<Vec<std::os::unix::net::UnixStream>>> = Arc::default();
+        let push = {
+            let streams = streams.clone();
+            Arc::new(move |pushed: Vec<ServerPush>| {
+                let mut streams = streams.lock().unwrap();
+                for p in pushed {
+                    let line = format!("{}\n", serde_json::to_string(&p).unwrap());
+                    streams.retain_mut(|s| s.write_all(line.as_bytes()).is_ok());
+                }
+            })
+        };
+        let status: DaemonStatus = serde_json::from_value(serde_json::json!({
+            "version": "test", "protocol_version": olo_armada_proto::PROTOCOL_VERSION, "pid": 1, "user": "ben", "home": "/home/ben",
+            "uptime_secs": 1, "trees": 1, "live_agents": 2, "connected_users": 1, "ordered_views": true, "projects": true, "presence_channel": presence
+        }))
+        .unwrap();
+        let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
+        let (served, first, then) = (push.clone(), Arc::new(Mutex::new(Some(first))), Arc::new(Mutex::new(Some(then))));
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let (streams, push, first, then, status) = (streams.clone(), served.clone(), first.clone(), then.clone(), status.clone());
+                std::thread::spawn(move || {
+                    let mut out = stream.try_clone().unwrap();
+                    for line in std::io::BufReader::new(stream).lines() {
+                        let Ok(line) = line else { return };
+                        // (Its pushes come to the stream from now, as a daemon's do; today's
+                        // says so first.)
+                        if line.starts_with("PRESENT ") || line == "SUBSCRIBE_PUSH" {
+                            let mut streams = streams.lock().unwrap();
+                            if line.starts_with("PRESENT ") {
+                                let present = serde_json::to_string(&ServerPush::Present { conn: 1 }).unwrap();
+                                let _ = out.write_all(format!("{present}\n").as_bytes());
+                            }
+                            streams.push(out);
+                            return;
+                        }
+                        let Ok(env) = serde_json::from_str::<RpcEnvelope>(&line) else { continue };
+                        let listed = || vec![project("t", "Site", 2)];
+                        let data = match env.request {
+                            Request::Hello { .. } => {
+                                ResponseData::Hello { status: status.clone(), profile: Default::default(), trees: listed(), presence: Vec::new(), queued_notifications: Vec::new() }
+                            }
+                            Request::DaemonStatus => ResponseData::DaemonStatus(status.clone()),
+                            Request::TreeList => {
+                                push(first.lock().unwrap().take().unwrap_or_default());
+                                ResponseData::Trees(listed())
+                            }
+                            Request::AgentList { .. } => ResponseData::Agents(vec![working("a", "as listed", 2), working("c", "as listed", 2)]),
+                            Request::BoardGet { .. } => {
+                                push(then.lock().unwrap().take().unwrap_or_default());
+                                ResponseData::Board(Vec::new())
+                            }
+                            _ => ResponseData::Ok,
+                        };
+                        if out.write_all(format!("{}\n", serde_json::to_string(&RpcReply::ok(env.id, data)).unwrap()).as_bytes()).is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        move |p| push(vec![p])
+    }
+
+    fn local(id: &str, sock: &std::path::Path) -> HostEntry {
+        serde_json::from_value(serde_json::json!({ "id": id, "label": id, "address": "local", "socket_path": sock })).unwrap()
+    }
+
+    /// A window of person ben's on `hosts`, connecting to the first.
+    fn window_of(hosts: Vec<HostEntry>) -> WindowHandle<ArmadaApp> {
+        let mut config = ClientConfig { active_host_id: hosts.first().map(|h| h.id.clone()), hosts, ..Default::default() };
+        config.user.handle = "ben".into();
+        olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx))
+    }
+
+    /// Agent `handle`'s row as the window shows it now: none, where it has none.
+    fn row(window: &WindowHandle<ArmadaApp>, handle: &str) -> Option<String> {
+        ask(window, |_, _| ());
+        olo_kit::lint::nodes(window).into_iter().filter(|n| n.role == "Row").filter_map(|n| n.name).find(|name| name.split(' ').next() == Some(handle))
+    }
+
+    /// Whether agent `handle`'s row comes to say `words`, in time, `meanwhile` done before
+    /// each look.
+    fn comes_saying(window: &WindowHandle<ArmadaApp>, handle: &str, words: &str, meanwhile: impl Fn()) -> bool {
+        let until = std::time::Instant::now() + WAIT;
+        while std::time::Instant::now() < until {
+            meanwhile();
+            if row(window, handle).is_some_and(|r| r.contains(words)) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        eprintln!("{handle}’s row never said “{words}”: {:?}", row(window, handle));
+        false
+    }
+
+    /// What a host pushes while a window lists it as it connects is shown once the listing
+    /// is: an agent's news, and an agent new to it. News of an agent older than what the
+    /// listing says of it is not shown over it. (Heard only once the listing was back, what
+    /// was pushed meanwhile was never shown: an agent refused a second after its start
+    /// stood "starting" with no card, while the host said refused, 2026-12-09.) A daemon from
+    /// before presence channels is listed, and heard after, as before.
+    #[test]
+    fn what_a_host_pushes_while_it_is_listed_is_shown() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("heard-listed-test");
+        let sock = dir.join("d.sock");
+        let older = vec![ServerPush::AgentUpdated(working("c", "older news", 1))];
+        let meanwhile = vec![ServerPush::AgentUpdated(working("a", "told while listed", 3)), ServerPush::AgentUpdated(working("b", "made while listed", 3))];
+        let _host = host(&sock, true, older, meanwhile);
+        let window = window_of(vec![local("box", &sock)]);
+        assert!(comes_saying(&window, "a", "told while listed", || ()), "an agent's news pushed while its host was listed was lost");
+        assert!(comes_saying(&window, "b", "made while listed", || ()), "an agent pushed while its host was listed was lost");
+        assert!(row(&window, "c").is_some_and(|r| r.contains("as listed")), "news older than the listing was shown over it: {:?}", row(&window, "c"));
+        window.close();
+
+        let sock = dir.join("older.sock");
+        let push = host(&sock, false, Vec::new(), Vec::new());
+        let window = window_of(vec![local("older", &sock)]);
+        assert!(comes_saying(&window, "a", "as listed", || ()), "a daemon from before presence channels wasn't listed");
+        assert!(comes_saying(&window, "a", "told after", || push(ServerPush::AgentUpdated(working("a", "told after", 4)))), "a daemon from before presence channels wasn't heard");
+        window.close();
+    }
+
+    /// A host the window left for another tells it nothing more: an agent it pushes after
+    /// is never shown among the next host's. (A daemon from before presence channels kept
+    /// the window's push stream open, and what it pushed went on being shown over the host
+    /// chosen next, in the project of the same id.)
+    #[test]
+    fn a_host_left_tells_the_window_nothing_more() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("heard-left-test");
+        let (old, new) = (dir.join("left.sock"), dir.join("next.sock"));
+        let left = host(&old, false, Vec::new(), Vec::new());
+        let next = host(&new, true, Vec::new(), Vec::new());
+        let window = window_of(vec![local("left", &old), local("next", &new)]);
+        // (Heard first, so its stream is open.)
+        assert!(comes_saying(&window, "a", "heard on the host left", || left(ServerPush::AgentUpdated(working("a", "heard on the host left", 3)))));
+        ask(&window, |app, cx| app.make_connection("next", cx));
+        let until = std::time::Instant::now() + WAIT;
+        while !ask(&window, |app, _| !app.connecting && app.connected_host_id.as_deref() == Some("next")) && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        left(ServerPush::AgentUpdated(working("x", "from the host left", 5)));
+        assert!(comes_saying(&window, "y", "from the host now", || next(ServerPush::AgentUpdated(working("y", "from the host now", 5)))), "the host chosen next wasn't heard");
+        assert_eq!(row(&window, "x"), None, "an agent the host left pushed was shown over the next host's");
         window.close();
     }
 }

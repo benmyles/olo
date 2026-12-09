@@ -24,6 +24,18 @@ pub const SAYS_LINE_MOST: usize = 1024;
 /// one is no tree or agent the daemon has, and is taken as none.
 pub const PLACE_NAME_MOST: usize = 128;
 
+/// The most of a person's handle a presence channel keeps, in characters.
+pub const HANDLE_MOST: usize = 64;
+
+/// Whether a presence channel of the person of `handle` makes them present, and so begins
+/// with `ServerPush::Present`, written once the host's pushes come to it: what an app waits
+/// for before it lists the host, so that nothing pushed after the listing is lost. A handle
+/// that is nothing in a line presents nobody: its channel is a push stream with no first
+/// word.
+pub fn presents(handle: &str) -> bool {
+    crate::said_in_line(handle, HANDLE_MOST).is_some()
+}
+
 /// How long after an app's last key a place still says it is typing, in milliseconds: the
 /// app says "stopped" after this much quiet (not for each key).
 pub const TYPING_QUIET_MS: u64 = 3000;
