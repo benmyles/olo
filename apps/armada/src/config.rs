@@ -352,6 +352,18 @@ pub fn save_config_at(path: &Path, cfg: &ClientConfig) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
+    /// The guard: a test's own file is given back as it is; one of the account's, reached
+    /// from a test, panics, saying which. (It had no test: had it stopped asserting, every
+    /// test window would save its made-up hosts over the account's settings again unseen,
+    /// found-7.)
+    #[test]
+    #[should_panic(expected = "a test reached one of the account's files, /home/sam/.config/olo-agent-armada/hosts.json: give it one of its own")]
+    fn a_file_of_the_accounts_reached_from_a_test_panics() {
+        let dir = crate::test_dir::TestDir::new("guard-test");
+        assert_eq!(account_file(dir.join("hosts.json")), dir.join("hosts.json"));
+        account_file(PathBuf::from("/home/sam/.config/olo-agent-armada/hosts.json"));
+    }
+
     #[test]
     fn legacy_hosts_json_loads_with_op_ref_preserved() {
         let json = r#"{

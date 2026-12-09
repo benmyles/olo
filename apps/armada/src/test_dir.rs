@@ -23,14 +23,53 @@ impl TestDir {
     }
 }
 
-/// Whether `path` is in a test's own folder (a [`TestDir`]'s, `/var/tmp/olo-armada-…`), as
-/// a test's own home is (`pin_files`'): what a test may reach of the account's files
-/// ([`crate::config::account_file`]).
+/// Whether `path` is in a test's own folder, a [`TestDir`]'s (`/var/tmp/olo-armada-KIND-`
+/// and its 12 hex digits), as a test's own home is (`pin_files`'): what a test may reach of
+/// the account's files ([`crate::config::account_file`]). Never another folder of
+/// `/var/tmp/olo-armada-…`: the lead's runs' and the live runs' are there too.
 pub(crate) fn is_a_tests(path: &Path) -> bool {
     use std::path::Component;
-    path.strip_prefix("/var/tmp").ok().is_some_and(|rest| {
-        rest.components().all(|part| matches!(part, Component::Normal(_))) && rest.components().next().is_some_and(|folder| folder.as_os_str().to_string_lossy().starts_with("olo-armada-"))
-    })
+    let a_test_dirs = |name: &str| {
+        name.strip_prefix("olo-armada-")
+            .and_then(|rest| rest.rsplit_once('-'))
+            .is_some_and(|(kind, id)| !kind.is_empty() && id.len() == 12 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+    };
+    path.strip_prefix("/var/tmp")
+        .ok()
+        .is_some_and(|rest| rest.components().all(|part| matches!(part, Component::Normal(_))) && rest.components().next().is_some_and(|folder| folder.as_os_str().to_str().is_some_and(a_test_dirs)))
+}
+
+/// What a test may reach of the account's files is a test's own folder and what is in it,
+/// and nothing wider: never a path climbing out of one, another folder of `/var/tmp` (the
+/// lead's runs', the live runs', anyone's), `/var/tmp` itself, a home's, or a relative one.
+/// (The guard had no test: widened, a test would write the account's files again unseen,
+/// found-7.)
+#[test]
+fn a_tests_own_folder_is_a_testdirs_and_nothing_wider() {
+    let dir = TestDir::new("guard-test");
+    let inside = |rest: &str| format!("{}/{rest}", dir.display());
+    for own in [dir.display().to_string(), inside("hosts.json"), inside("config/olo-agent-armada/hosts.json")] {
+        assert!(is_a_tests(Path::new(&own)), "{own}: a test's own");
+    }
+    for outside in [
+        inside("../olo-armada-lead/hosts.json"),
+        "/var/tmp/olo-armada-x/../y".into(),
+        "/var/tmp/olo-armada-lead/hosts.json".into(),
+        "/var/tmp/olo-armada-live/state".into(),
+        "/var/tmp/olo-armada-vm-lab/disk".into(),
+        "/var/tmp/olo-armada--0123456789ab/hosts.json".into(),
+        "/var/tmp/olo-armada-guard-0123456789AB/hosts.json".into(),
+        "/var/tmp/other/x".into(),
+        "/var/tmp".into(),
+        "/var/tmp/".into(),
+        "/home/sam/.config/olo-agent-armada/hosts.json".into(),
+        "/tmp/olo-armada-guard-0123456789ab/hosts.json".into(),
+        "olo-armada-guard-0123456789ab/hosts.json".into(),
+        "var/tmp/olo-armada-guard-0123456789ab/hosts.json".into(),
+        String::new(),
+    ] {
+        assert!(!is_a_tests(Path::new(&outside)), "{outside:?}: not a test's own");
+    }
 }
 
 impl std::ops::Deref for TestDir {

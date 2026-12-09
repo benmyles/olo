@@ -7054,6 +7054,30 @@ mod tree_rows {
         (window, asked, dir)
     }
 
+    /// A test's window keeps what it saves in a folder of its own, gone with the window: the
+    /// settings it saves as the person changes them (Bigger Text, one of its eight saves).
+    /// (Fault: every test window saved its made-up hosts over the account's settings as it
+    /// connected, found-7.)
+    #[test]
+    fn a_test_window_saves_in_a_folder_of_its_own_gone_with_it() {
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let (hosts, size) = ask(&window, |app, cx| {
+            app.message(Msg::TerminalLook(TerminalLook::Bigger), cx);
+            (app.files.hosts.clone(), app.config.terminal.font_size)
+        });
+        assert!(crate::test_dir::is_a_tests(&hosts), "saved at {}", hosts.display());
+        let saved: ClientConfig = serde_json::from_slice(&std::fs::read(&hosts).expect("saved in the window's folder")).unwrap();
+        assert_eq!(saved.terminal.font_size, size, "what it saved");
+        let folder = hosts.parent().unwrap().to_owned();
+        window.close();
+        let until = std::time::Instant::now() + WAIT;
+        while folder.exists() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!folder.exists(), "{} left after its window", folder.display());
+    }
+
     /// A question in a page that removes or stops something (Vault's Remove Item, Activity's
     /// Remove File, Status ▸ Jobs' Cancel Job, Status's Dismiss of several board items) keeps
     /// at a Return and at an Escape: its keeping button on the right, nothing asked of the
