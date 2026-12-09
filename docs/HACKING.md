@@ -7905,9 +7905,11 @@ Preferences ▸ Rex's caution, isn't empty space at the foot).
     box of its middle did, 1.7 points apart), `uneven-gaps` (a row of controls spaced unevenly by a
     point or few), `after-commit` (a commit row, push buttons Apply,
     Revert, Save or Done, not a toolbar's icons, with anything under it
-    in its own column (the innermost box it's in, as wide: a column
-    beside it isn't what follows it, Preferences ▸ Integrations' Mail
-    rows beside Telegram's Save) closer than `metrics::SECTION`,
+    in its own column (the innermost box it's in, as wide, or where no
+    box is round it the tab view's pane it's in: a column beside it
+    isn't what follows it, Preferences ▸ Integrations' Mail rows beside
+    Telegram's Save, Armada's agent tree beside Activity's footer)
+    closer than `metrics::SECTION`,
     two spacings: the row ends its group, so what follows is a new
     section; as close as the rows above, the row reads as the start of
     what follows, as the former Power panel's Screen Recordings box did),

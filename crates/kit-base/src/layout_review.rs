@@ -989,9 +989,14 @@ fn after_commit(p: &Parts, out: &mut Vec<Finding>) {
         }
         rows.push(r.max.y);
         // (Only what's under it in its own column: the box it's in, the
-        // innermost, is as wide as what it acts on; a column beside it,
-        // its rows and boxes, isn't what follows it.)
-        let column = p.containers.iter().filter(|b| b.contains_rect(r) && !p.panes.contains(b)).min_by(|a, b| a.area().total_cmp(&b.area())).map(|b| b.x_range());
+        // innermost, is as wide as what it acts on, or where no box is
+        // round it the tab view's pane it's in (a page's footer); a
+        // column beside it, its rows and boxes, isn't what follows it.
+        // With the pane not counted, a footer straight in its pane had no
+        // column, and a row of the list beside the pane, where it fell
+        // just under the footer's Save, followed it: Armada's Activity,
+        // its agent tree beside it, in some tiles, B4.)
+        let column = p.containers.iter().filter(|b| b.contains_rect(r)).min_by(|a, b| a.area().total_cmp(&b.area())).map(|b| b.x_range());
         let in_column = |o: &Rect| column.is_none_or(|c| o.min.x < c.max && o.max.x > c.min);
         // (Not a scroll bar's own parts: the arrow at the foot of the
         // bar beside a form scrolled to its end is the scroller's, not
@@ -1629,6 +1634,21 @@ mod tests {
         assert_eq!(found(&p), 0);
         let p = Parts { controls: vec![save, beside(220.0)], containers: vec![left, right], ..Parts::default() };
         assert_eq!(found(&p), 1);
+        // A footer straight in a tab view's pane, no box round it, a list
+        // beside the pane (Armada's Activity and its agent tree): a row of
+        // the list just under the Save's doesn't follow it; what is under
+        // it in the pane, and a status line under the whole window, do.
+        let (tree, pane) = (Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 120.0)), Rect::from_min_max(pos2(110.0, 0.0), pos2(400.0, 52.0)));
+        let save = button("Save", 120.0, "[save]");
+        let at = |x0: f32, x1: f32| {
+            let mut c = button("Remove", x0, "[remove]");
+            c.rect = Rect::from_min_max(pos2(x0, 48.0), pos2(x1, 72.0));
+            c
+        };
+        let in_pane = |controls: Vec<Control>| Parts { controls, containers: vec![tree, pane], panes: vec![pane], ..Parts::default() };
+        assert_eq!(found(&in_pane(vec![save.clone(), at(10.0, 90.0)])), 0);
+        assert_eq!(found(&in_pane(vec![save.clone(), at(220.0, 300.0)])), 1);
+        assert_eq!(found(&in_pane(vec![save, at(0.0, 400.0)])), 1);
     }
 
     /// A list's check box at the foot of the list, a point over the
