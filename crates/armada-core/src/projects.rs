@@ -19,7 +19,7 @@ use crate::engine::ArmadaEngine;
 type Refusal = (String, String);
 
 fn dbe(e: DbError) -> Refusal {
-    ("db_error".to_owned(), e.to_string())
+    e.refusal()
 }
 
 /// The refusal of an agent or a terminal for project `tree_id`, which isn't there. (Said to

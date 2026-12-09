@@ -377,7 +377,8 @@ fn send(engine: &ArmadaEngine, principal: &Principal, name: &str, size: u64, not
     };
     if let Err(e) = engine.db.save_delivery(&item) {
         unlink(&folder, &item_id);
-        return FileAnswer::refused("db_error", e.to_string());
+        let (code, why) = e.refusal();
+        return FileAnswer::refused(code, why);
     }
     let _ = engine.emit(
         &tree_id,
@@ -415,7 +416,10 @@ fn send_picture(engine: &ArmadaEngine, agent: &crate::db::StoredAgent, pin: &str
             return FileAnswer::refused("pin_forbidden", format!("pin `{pin}` is {}'s: only it, the project’s lead or the person can set it", there.owner));
         }
         Ok(_) => {}
-        Err(e) => return FileAnswer::refused("db_error", e.to_string()),
+        Err(e) => {
+            let (code, why) = e.refusal();
+            return FileAnswer::refused(code, why);
+        }
     }
     if size > PIN_PICTURE_MAX_BYTES {
         return FileAnswer::refused("too_big", format!("a pin’s picture is {} at most, and this one is {}", size_said(PIN_PICTURE_MAX_BYTES), size_said(size)));
@@ -489,7 +493,8 @@ fn send_picture(engine: &ArmadaEngine, agent: &crate::db::StoredAgent, pin: &str
     };
     if let Err(e) = engine.db.save_delivery(&item) {
         unlink(&folder, &item_id);
-        return FileAnswer::refused("db_error", e.to_string());
+        let (code, why) = e.refusal();
+        return FileAnswer::refused(code, why);
     }
     FileAnswer { ok: true, size, sha256: Some(digest), item: Some(item), ..FileAnswer::default() }
 }
@@ -524,7 +529,7 @@ pub(crate) fn pin_picture_item(engine: &ArmadaEngine, tree_id: &str, pin: &str, 
 /// own agents' (its lead every item, another what it sent) and a person's; and of what was
 /// pasted ([`Request::PastedList`], [`Request::PastedRemove`]), a person's alone.
 pub(crate) fn request(engine: &ArmadaEngine, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
-    let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+    let dbe = |e: crate::db::DbError| e.refusal();
     let who = engine.who(caller)?;
     // (The agent asking, where it isn't the tree's lead: its own items alone.)
     let not_lead = |tree_id: &str| match &who {
@@ -692,7 +697,7 @@ fn one_sent(engine: &ArmadaEngine, tree_id: &str, id: &str) -> Result<Delivery, 
     match engine.db.get_delivery(tree_id, id) {
         Ok(Some(item)) if item.owner.is_sent() => Ok(item),
         Ok(_) => Err(("no_item".to_owned(), format!("`{id}` isn’t an item `{tree_id}`’s agents sent"))),
-        Err(e) => Err(("db_error".to_owned(), e.to_string())),
+        Err(e) => Err(e.refusal()),
     }
 }
 

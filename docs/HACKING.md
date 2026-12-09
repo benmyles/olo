@@ -38139,6 +38139,41 @@ touching it:
   slots + capacity-only retries, remote Token Pool management, and
   remote Agent Screens (a person's password reference typed into a
   screen with `paste-secret`, and nowhere else).
+- **The database's writes (`crates/armada-core/src/db.rs`,
+  settle-waits, 2026-12-09):** every transaction begins through
+  `write_tx`, IMMEDIATE: it takes the write lock as it begins, waiting
+  up to the busy timeout (`BUSY_WAIT`, 5 s, a bound the daemon keeps)
+  while another connection writes
+  (`every_transaction_begins_through_write_tx` reads the crate's source
+  for one begun otherwise). Begun DEFERRED, as rusqlite's
+  `transaction()` begins one, a transaction that read and then wrote was
+  refused at its first write whenever another connection was writing or
+  had committed since its read: SQLite never waits to make a read a
+  write, whatever the busy timeout (the old tree of terminals stayed
+  "terminals" so). One that runs often and mostly has nothing to do (the
+  settle of the old tree of terminals, the forgetting of agents marked
+  pruned, what is kept for an agent at each turn's end, a person's marks
+  carried) looks first with no lock and takes it only where there is
+  something to do: `look_lock_look`, which reads again under the lock
+  and does what that read finds, never what the first saw
+  (`each_writer_does_what_it_reads_under_the_lock`). A read never waits
+  on the write lock (WAL). Nothing but the database's own work is done
+  inside a transaction: no file, no process, no event told. A write held
+  off past the busy timeout is refused as `busy` (`DbError::Busy`,
+  `DbError::refusal`), in words a person can act on, nothing changed;
+  an app or `oa` from before says it as it says `db_error`, and `oa`
+  ends 1 for both
+  (`a_write_held_off_past_the_busy_wait_is_refused_in_words_and_a_read_is_not`).
+  A start can wait so before its socket is bound: the forgetting and the
+  settle, each up to 5 s and only where each has something to do, so
+  10 s back to back. Where either is refused, the log says so and the
+  start goes on: the settle comes at the next start or as the old tree's
+  last terminal closes, and an agent made with a name marked pruned
+  forgets the old one first (`put_agent`,
+  `a_name_marked_pruned_is_never_taken_up`). Each other write at a start
+  (the schema, what was handed over put back) is one statement, which
+  waited up to 5 s before this as it does now. A daemon whose database no
+  other program opens (a lint's, a test's) waits on none of this.
 - **Host daemon & CLI (`apps/armadad`):** `olo-armadad` (Unix socket
   + SSH-bootstrapped CNSA 2.0 QUIC bridge pinned by ephemeral ML-DSA-87
   SHA-384 cert, `SIGURG` upgrade hold), `oa` CLI, and `oa setup-host`

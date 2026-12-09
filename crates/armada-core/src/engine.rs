@@ -2413,7 +2413,7 @@ impl ArmadaEngine {
     /// The host's upkeep a person asks for: `~/tmp`'s use and its cleaning, and the folder
     /// limits no longer kept. (Apart from [`Self::dispatch`], whose frame each arm adds to.)
     fn upkeep(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         match req {
             Request::TempUsage => Ok(ResponseData::Temp(self.temp_info(None))),
             Request::TempClean { days } => self.temp_clean_asked(caller, days).map_err(dbe),
@@ -2429,7 +2429,7 @@ impl ArmadaEngine {
     /// Jobs, slots and locks, as asked. (Apart from [`Self::dispatch`], whose frame each arm
     /// adds to: with these in it, it was past clippy's limit, `large_stack_frames`.)
     fn jobs_and_slots(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         match req {
             Request::JobRun { tree_id, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, quiet } => {
                 let caller_ag = self.resolve_caller_agent(caller)?;
@@ -2526,7 +2526,7 @@ impl ArmadaEngine {
     /// own: `dispatch`'s holds every arm's.)
     #[inline(never)]
     fn tree_create(&self, caller: &CallerContext, mut manifest: olo_armada_proto::TreeManifest) -> Result<ResponseData, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         let by = self.acting(caller)?;
         for tpl in &manifest.templates {
             if let Some(policy) = tpl.policy.as_ref() {
@@ -2581,7 +2581,7 @@ impl ArmadaEngine {
     /// frame of its own, as [`Self::tree_create`].)
     #[inline(never)]
     fn tree_adopt(&self, caller: &CallerContext, tree_id: String, new_owner_handle: String, from_fork: bool) -> Result<ResponseData, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         let by = self.acting(caller)?;
         self.db.get_tree(&tree_id).map_err(dbe)?;
         let owner = self.db.get_agent(&tree_id, &new_owner_handle).map_err(dbe)?;
@@ -2612,7 +2612,7 @@ impl ArmadaEngine {
     }
 
     fn dispatch(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         self.refuse_agent_road(caller, &req)?;
         match req {
             Request::Hello { protocol_version, client_name: _, user } => {
@@ -3656,7 +3656,7 @@ impl ArmadaEngine {
     /// Agent Pins' requests (`dispatch`'s, kept out of its frame).
     #[inline(never)]
     fn pins_request(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         match req {
             Request::PinList { tree_id } => Ok(ResponseData::Pins(self.db.list_pins(&tree_id).map_err(dbe)?)),
 
@@ -3917,7 +3917,7 @@ impl ArmadaEngine {
     /// its frame).
     #[inline(never)]
     fn agents_own_request(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         match req {
             // (An agent's own alone; another's is answered as one never there, so that its
             // being there isn't told either.)
@@ -4272,7 +4272,7 @@ impl ArmadaEngine {
     /// by a person, or by the agent that added it.
     #[inline(never)]
     fn vault_request(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         match req {
             Request::VaultList { tree_id, from_shell, .. } => {
                 let mut snap = self.build_vault_snapshot(&tree_id).map_err(dbe)?;
@@ -4408,7 +4408,7 @@ impl ArmadaEngine {
     /// in its run, the account's in none.
     #[inline(never)]
     fn screen_request(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         match req {
             // --- Direct Secrets-to-Screen Injection (zero transcript leakage!) ---
             Request::ScreenPasteSecret { tree_id, handle, screen_id, op_ref, secret_value } => {
@@ -4596,7 +4596,7 @@ impl ArmadaEngine {
     /// its state put back and an event saying why. Where it replaces another start's wait
     /// (`before`), the state put back is the one from before that wait, not its "Starting".
     fn start_after_shared_server(&self, mut stored: StoredAgent, left: Duration, caller: &CallerContext, before: Option<AgentState>, by: &activity::Actor) -> Result<AgentView, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         let (tree_id, handle) = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone());
         let key = (tree_id.clone(), handle.clone());
         let me = self.self_weak.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -4682,7 +4682,7 @@ impl ArmadaEngine {
     /// this fails. (`by`: who started it, where a person did, said in its event; the
     /// daemon's own restarts are no one's.)
     fn start_held(&self, tree_id: &str, handle: &str, caller: &CallerContext, held: &RunHeld<'_>, by: &activity::Actor) -> Result<AgentView, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         if let Some(sess) = self.ptys.get(tree_id, handle).filter(|s| s.is_alive()) {
             let just = if held.waited == Some(RunWork::Restart) { ", started again by its restart a moment ago" } else { "" };
             return Err(("already_running".into(), format!("`{handle}` is running (pid {}){just}: stop it first to start it again", sess.pid)));
@@ -5180,7 +5180,7 @@ impl ArmadaEngine {
         allow_mode_change: bool,
         reason: Option<String>,
     ) -> Result<ResponseData, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         self.require_lead_or_operator(Some(&tree_id), caller, "approve")?;
         let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
         let AgentState::WaitingApproval(ref box_) = ag.state else {
@@ -5277,7 +5277,7 @@ impl ArmadaEngine {
 
     /// Agent `handle`'s reminder `item_id`, or why not.
     fn reminder(&self, tree_id: &str, handle: &str, item_id: &str) -> Result<InboxItem, (String, String)> {
-        self.db.get_reminder(tree_id, handle, item_id).map_err(|e| ("db_error".to_owned(), e.to_string()))?.ok_or_else(|| ("not_found".to_owned(), format!("`{handle}` has no reminder `{item_id}`")))
+        self.db.get_reminder(tree_id, handle, item_id).map_err(|e| e.refusal())?.ok_or_else(|| ("not_found".to_owned(), format!("`{handle}` has no reminder `{item_id}`")))
     }
 
     /// Whether `caller` may change or remove `item`, a reminder on agent `handle` of
@@ -5369,7 +5369,7 @@ impl ArmadaEngine {
     /// One sent to be kept (`pin`: a reminder set and given now, `oa send --pin`) is a
     /// reminder in its queue, said as one. `files`: a person's, sent with it.
     fn deliver_begin(&self, ag: &StoredAgent, text: &str, envelope: &MessageEnvelope, pin: bool, files: Vec<olo_armada_proto::EntryFile>) -> Result<Delivering, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         // (Whoever sends it: a message typed into a shell is run there.)
         if self.is_persons_terminal(&ag.manifest.tree_id, &ag.manifest.handle) {
             return Err(("persons_terminal".into(), format!("`{}` is a person’s terminal: no message is typed into it", ag.manifest.handle)));
@@ -5480,7 +5480,7 @@ impl ArmadaEngine {
     }
 
     fn select_agents(&self, sel: &TargetSelector) -> Result<Vec<StoredAgent>, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         let all = self.db.list_stored_agents(Some(&sel.tree_id)).map_err(dbe)?;
         Ok(all
             .into_iter()

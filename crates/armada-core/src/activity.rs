@@ -451,7 +451,7 @@ fn said_by(by: &Actor) -> String {
 
 /// Activity's requests: a page of a tree's list, and a person's marks on it.
 pub(crate) fn request(engine: &ArmadaEngine, who: &Who, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
-    let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+    let dbe = |e: crate::db::DbError| e.refusal();
     match req {
         Request::ActivityList { tree_id, kinds, archived, before_seq, limit, news_after } => {
             let asked = Asked { kinds: &kinds, archived, before_seq, limit, news_after };
@@ -1187,6 +1187,33 @@ mod tests {
         eng.emit("site", Some(&agent.agent_id), Some(handle), kind, summary.into(), payload, None).unwrap().seq
     }
 
+    /// A person's write held off past the busy wait by another program's write lock is
+    /// refused to them, `busy`, in words they can act on, and nothing is changed; a read
+    /// meanwhile is answered at once, never waiting on that lock. (Refused, it was "sqlite
+    /// error: database is locked", `db_error`, as a broken database is told.)
+    #[test]
+    fn a_write_held_off_past_the_busy_wait_is_refused_in_words_and_a_read_is_not() {
+        let (eng, _dir) = test_engine();
+        site(&eng);
+        let ana = person("ana");
+        event(&eng, "b-1", EventKind::FileSent, "sent", serde_json::json!({ "item_id": "kept", "name": "report.pdf", "size": 2_100_000 }));
+        let page = list(&eng, &ana, &[], false);
+        assert_eq!(page.unseen, 1);
+        let seqs = page.items.into_iter().flat_map(|i| i.seqs).collect();
+        // (Another program's write, begun and held past the daemon's busy wait: closed as the
+        // test ends, however it does.)
+        let other = rusqlite::Connection::open(eng.db.path()).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let read = std::time::Instant::now();
+        assert_eq!(list(&eng, &ana, &[], false).unseen, 1);
+        assert!(read.elapsed() < Duration::from_secs(1), "a read waited on the write lock: {:?}", read.elapsed());
+        let refused = super::super::tests::ask(&eng, &ana, Request::ActivityMark { tree_id: "site".into(), seqs, seen: Some(true), archived: None });
+        drop(other);
+        assert_eq!((refused.ok, refused.error_code.as_deref()), (false, Some("busy")), "{:?}", refused.error);
+        assert_eq!(refused.error.as_deref(), Some("Olo Agent Armada’s state on this host was held by another program for over 5 s, and nothing was changed: try again"));
+        assert_eq!(list(&eng, &ana, &[], false).unseen, 1, "a refused mark changed something");
+    }
+
     fn state(eng: &Arc<ArmadaEngine>, handle: &str, state: AgentState) {
         let mut agent = eng.db.get_agent("site", handle).unwrap();
         agent.state = state;
@@ -1839,8 +1866,17 @@ mod tests {
         let page = list(&first, &person("ana"), &[], false);
         assert_eq!((page.items.len(), page.reading), (0, Some(ActivityReading { read: 0, of })));
         let mut state = crate::db::FillState::default();
-        // (3 events: ended there.)
-        assert!(first.db.fill_activity_step(&mut state, 3).unwrap());
+        // (3 events: ended there. Another program writing as the step begins: the step
+        // waits for it. Begun DEFERRED, the step read and was then refused its write.)
+        let other = rusqlite::Connection::open(dir.join("state/armada.db")).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE; INSERT INTO daemon_meta(key, value) VALUES('another_program', 'wrote')").unwrap();
+        let commit = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            other.execute_batch("COMMIT").unwrap();
+        });
+        let stepped = first.db.fill_activity_step(&mut state, 3);
+        commit.join().unwrap();
+        assert!(stepped.unwrap());
         assert_eq!(first.db.activity_filling(), Some((3, of)));
         drop(first);
         let again = start();

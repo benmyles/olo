@@ -766,7 +766,7 @@ impl ArmadaEngine {
     /// `oa session use`: a person's word that `handle` resumes `chosen` (None: begins
     /// afresh) at its next start. See `Request::SessionUse`.
     pub(super) fn session_use(&self, caller: &CallerContext, tree_id: &str, handle: &str, chosen: Option<String>) -> Result<ResponseData, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         let _held = self.hold_run(tree_id, handle, RunWork::Choose);
         let stored = self.db.get_agent(tree_id, handle).map_err(dbe)?;
         if let Some(sess) = self.ptys.get(tree_id, handle).filter(|s| s.is_alive()) {
@@ -865,7 +865,7 @@ impl ArmadaEngine {
     /// harness said it is in where its conversation is unsure, then those it left (the newest
     /// first), then those its harness's record says were begun from either.
     pub(super) fn session_list(&self, tree_id: &str, handle: &str) -> Result<ResponseData, (String, String)> {
-        let stored = self.db.get_agent(tree_id, handle).map_err(|e| ("db_error".to_owned(), e.to_string()))?;
+        let stored = self.db.get_agent(tree_id, handle).map_err(|e| e.refusal())?;
         let store = self.store_of(&stored.manifest);
         let cli = stored.manifest.cli;
         let cwd = &stored.manifest.cwd;
@@ -927,7 +927,7 @@ impl ArmadaEngine {
         source_cwd: &str,
         target_cwd: Option<String>,
     ) -> Result<ResponseData, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         if !plain_id(conversation_id) {
             return Err(("import_failed".into(), format!("`{conversation_id}` isn't a conversation's id")));
         }

@@ -15,12 +15,21 @@ use olo_armada_proto::{
 };
 use olo_sync::Mutex;
 use olo_armada_proto::activity::{act, activity_of};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+
+/// How long a write waits for another connection's write to end (SQLite's busy timeout)
+/// before it is refused, [`DbError::Busy`]: a bound the daemon keeps.
+const BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
     #[error("sqlite error: {0}")]
-    Sql(#[from] rusqlite::Error),
+    Sql(#[source] rusqlite::Error),
+    /// Another connection held the database's write lock longer than [`BUSY_WAIT`]
+    /// (SQLite's `SQLITE_BUSY`): nothing was changed, and asking again will do. Refused as
+    /// `busy` ([`DbError::refusal`]).
+    #[error("Olo Agent Armada’s state on this host was held by another program for over {} s, and nothing was changed: try again", BUSY_WAIT.as_secs())]
+    Busy,
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
     #[error("json error: {0}")]
@@ -29,6 +38,52 @@ pub enum DbError {
     NotFound(String),
     #[error("already there: {0}")]
     Exists(String),
+}
+
+impl From<rusqlite::Error> for DbError {
+    fn from(e: rusqlite::Error) -> Self {
+        match e.sqlite_error_code() {
+            Some(rusqlite::ErrorCode::DatabaseBusy) => DbError::Busy,
+            _ => DbError::Sql(e),
+        }
+    }
+}
+
+impl DbError {
+    /// This error as a request's refusal, its code and its words: `busy` where another
+    /// connection held the write lock too long ([`DbError::Busy`]: asking again will do),
+    /// else `db_error`. (No app nor `oa`, of this build or before, reads `db_error` apart
+    /// from any other code: each says the words, `oa` ending 1. An older one says `busy`
+    /// as it says `db_error`.)
+    pub fn refusal(&self) -> (String, String) {
+        (if matches!(self, DbError::Busy) { "busy" } else { "db_error" }.to_owned(), self.to_string())
+    }
+}
+
+/// The one way a transaction of the crate begins (`every_transaction_begins_through_write_tx`
+/// reads the source for it): IMMEDIATE, the write lock taken as it begins, waited for up to
+/// [`BUSY_WAIT`] where another connection holds it. Begun DEFERRED, as rusqlite's
+/// `transaction()` begins one, a transaction that read and then wrote was refused at its
+/// first write whenever another connection was writing, or had committed since its read
+/// (`SQLITE_BUSY`, `SQLITE_BUSY_SNAPSHOT`): SQLite never waits to make a read a write, and
+/// the busy timeout doesn't apply. (The old tree of terminals stayed "terminals" so.)
+/// Nothing but the database's own work is done inside one: no file, no process, no event
+/// told.
+fn write_tx(c: &Connection) -> rusqlite::Result<Transaction<'_>> {
+    Transaction::new_unchecked(c, TransactionBehavior::Immediate)
+}
+
+/// Look, lock, look again: what `look` reads with no lock decides only whether the write
+/// lock is taken ([`write_tx`]); where it is, `look` reads again under it, and what that
+/// finds is what is done, whatever another connection wrote between. None where either
+/// finds nothing to do: a read never waits on the write lock, nor holds it. (The
+/// transaction, where one was begun, is rolled back as it is dropped.)
+fn look_lock_look<T>(c: &Connection, look: impl Fn(&Connection) -> Result<Option<T>, DbError>) -> Result<Option<(Transaction<'_>, T)>, DbError> {
+    if look(c)?.is_none() {
+        return Ok(None);
+    }
+    let tx = write_tx(c)?;
+    Ok(look(&tx)?.map(|found| (tx, found)))
 }
 
 /// What [`Db::settle_old_terminals`] did.
@@ -174,10 +229,14 @@ impl Db {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
-        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        conn.busy_timeout(BUSY_WAIT)?;
         init_schema(&conn)?;
-        let mut conn = conn;
-        forget_marked_pruned(&mut conn)?;
+        // (Where another connection held the write lock past BUSY_WAIT: said in the log, and
+        // the start goes on. The next start forgets them, and a name marked so is forgotten
+        // as it is used again, `put_agent`: nothing of the old one's is taken up meanwhile.)
+        if let Err(e) = forget_marked_pruned(&conn) {
+            tracing::warn!(error = %e, "agents a build from before marked pruned weren't forgotten now: the next start forgets them");
+        }
         // (From the latest time already saved: a clock set back before the daemon started
         // again gave its first saves times older than what an app was showing.)
         let last_saved: i64 = conn.query_row("SELECT COALESCE(MAX(updated_at), 0) FROM agents", [], |r| r.get(0))?;
@@ -206,12 +265,15 @@ impl Db {
     /// has; theirs are kept as they are). Whether any were.
     pub fn carry_marks(&self, account: &str, handle: &str) -> Result<bool, DbError> {
         let key = format!("{MARKS_CARRIED}{handle}");
-        let mut c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let tx = c.transaction()?;
-        if tx.query_row("SELECT 1 FROM daemon_meta WHERE key = ?1", params![key], |_| Ok(())).optional()?.is_some() {
-            return Ok(false);
-        }
-        let own = tx.query_row("SELECT 1 FROM activity_marks WHERE person = ?1 LIMIT 1", params![handle], |_| Ok(())).optional()?.is_some();
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        // (Not carried yet: whether `handle` has marks of their own.)
+        let look = |c: &Connection| -> Result<Option<bool>, DbError> {
+            if c.query_row("SELECT 1 FROM daemon_meta WHERE key = ?1", params![key], |_| Ok(())).optional()?.is_some() {
+                return Ok(None);
+            }
+            Ok(Some(c.query_row("SELECT 1 FROM activity_marks WHERE person = ?1 LIMIT 1", params![handle], |_| Ok(())).optional()?.is_some()))
+        };
+        let Some((tx, own)) = look_lock_look(&c, look)? else { return Ok(false) };
         let carried = if own {
             0
         } else {
@@ -325,26 +387,36 @@ impl Db {
     /// is, whoever asks. Under one lock, looked at and changed together.
     pub fn settle_old_terminals(&self) -> Result<OldTerminals, DbError> {
         use olo_armada_proto::project::{OLD_TERMINALS, OLD_TERMINALS_NAME};
-        let mut c = self.conn.lock().unwrap();
-        let tx = c.transaction()?;
-        let name: Option<String> = tx.query_row("SELECT name FROM trees WHERE tree_id = ?1", params![OLD_TERMINALS], |r| r.get(0)).optional()?;
-        let Some(name) = name.filter(|n| n == OLD_TERMINALS || n == OLD_TERMINALS_NAME) else { return Ok(OldTerminals::None) };
-        let count = |table: &str| -> Result<i64, DbError> { Ok(tx.query_row(&format!("SELECT COUNT(*) FROM {table} WHERE tree_id = ?1"), params![OLD_TERMINALS], |r| r.get(0))?) };
-        let agents = count("agents")?;
-        let kept = count("vault_items")? + count("pins")? + count("board")? + count("jobs")? + count("deliveries")?;
-        if agents > 0 || kept > 0 {
-            if name != OLD_TERMINALS_NAME {
-                let json: String = tx.query_row("SELECT manifest_json FROM trees WHERE tree_id = ?1", params![OLD_TERMINALS], |r| r.get(0))?;
-                let mut tree: TreeManifest = serde_json::from_str(&json)?;
-                tree.name = OLD_TERMINALS_NAME.to_owned();
-                tx.execute("UPDATE trees SET name = ?2, manifest_json = ?3, updated_at = ?4 WHERE tree_id = ?1", params![OLD_TERMINALS, tree.name, serde_json::to_string(&tree)?, now_ms()])?;
-                tx.commit()?;
-                return Ok(OldTerminals::Named);
-            }
-            return Ok(OldTerminals::None);
+        enum Settle {
+            Name,
+            Sweep,
         }
-        let events_left = count("events")?;
-        let notices_left = count("notifications")?;
+        let count = |c: &Connection, table: &str| -> Result<i64, DbError> { Ok(c.query_row(&format!("SELECT COUNT(*) FROM {table} WHERE tree_id = ?1"), params![OLD_TERMINALS], |r| r.get(0))?) };
+        // (Named "Terminals" where it holds anything, else swept; nothing where it is already,
+        // and holds something, or isn't there: at every start, and as each terminal of it
+        // closes, mostly nothing.)
+        let look = |c: &Connection| -> Result<Option<Settle>, DbError> {
+            let name: Option<String> = c.query_row("SELECT name FROM trees WHERE tree_id = ?1", params![OLD_TERMINALS], |r| r.get(0)).optional()?;
+            let Some(name) = name.filter(|n| n == OLD_TERMINALS || n == OLD_TERMINALS_NAME) else { return Ok(None) };
+            let held = count(c, "agents")? + count(c, "vault_items")? + count(c, "pins")? + count(c, "board")? + count(c, "jobs")? + count(c, "deliveries")?;
+            Ok(match (held > 0, name == OLD_TERMINALS_NAME) {
+                (true, true) => None,
+                (true, false) => Some(Settle::Name),
+                (false, _) => Some(Settle::Sweep),
+            })
+        };
+        let c = self.conn.lock().unwrap();
+        let Some((tx, settle)) = look_lock_look(&c, look)? else { return Ok(OldTerminals::None) };
+        if let Settle::Name = settle {
+            let json: String = tx.query_row("SELECT manifest_json FROM trees WHERE tree_id = ?1", params![OLD_TERMINALS], |r| r.get(0))?;
+            let mut tree: TreeManifest = serde_json::from_str(&json)?;
+            tree.name = OLD_TERMINALS_NAME.to_owned();
+            tx.execute("UPDATE trees SET name = ?2, manifest_json = ?3, updated_at = ?4 WHERE tree_id = ?1", params![OLD_TERMINALS, tree.name, serde_json::to_string(&tree)?, now_ms()])?;
+            tx.commit()?;
+            return Ok(OldTerminals::Named);
+        }
+        let events_left = count(&tx, "events")?;
+        let notices_left = count(&tx, "notifications")?;
         tx.execute("DELETE FROM trees WHERE tree_id = ?1", params![OLD_TERMINALS])?;
         let cursors = tx.execute("DELETE FROM cursors WHERE tree_id = ?1", params![OLD_TERMINALS])?;
         tx.commit()?;
@@ -409,6 +481,16 @@ impl Db {
     /// `made`.
     fn put_agent(&self, manifest: &AgentManifest, made: SessionLineage, only_new: bool) -> Result<StoredAgent, DbError> {
         let c = self.conn.lock().unwrap();
+        // (A row of its name a build from before marked pruned, left where a start couldn't
+        // forget it (`forget_marked_pruned`), is forgotten first: never taken up, nor its id
+        // and what was given it with it.)
+        let marked = |c: &Connection| -> Result<Option<()>, DbError> {
+            Ok(c.query_row("SELECT 1 FROM agents WHERE tree_id = ?1 AND handle = ?2 AND pruned != 0", params![manifest.tree_id, manifest.handle], |_| Ok(())).optional()?)
+        };
+        if let Some((tx, ())) = look_lock_look(&c, marked)? {
+            forget_agent(&tx, &manifest.tree_id, &manifest.handle)?;
+            tx.commit()?;
+        }
         let now = self.save_time();
         type ExistingAgentRow = (String, String, String, Option<String>, String, String, String, Option<String>, Option<String>);
         let existing: Option<ExistingAgentRow> = c
@@ -572,8 +654,8 @@ impl Db {
     /// owned has no owner (an agent made later with the same name is a new one, given
     /// nothing of the old one's).
     pub fn prune_agent(&self, tree_id: &str, handle: &str) -> Result<bool, DbError> {
-        let mut c = self.conn.lock().unwrap();
-        let tx = c.transaction()?;
+        let c = self.conn.lock().unwrap();
+        let tx = write_tx(&c)?;
         let n = forget_agent(&tx, tree_id, handle)?;
         tx.commit()?;
         Ok(n > 0)
@@ -864,7 +946,7 @@ impl Db {
         }
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let hi = (next + batch.max(1) as i64 - 1).min(end);
-        let tx = c.unchecked_transaction()?;
+        let tx = write_tx(&c)?;
         fill_batch(&tx, state, next, hi)?;
         let done = hi >= end;
         if done {
@@ -969,8 +1051,8 @@ impl Db {
     /// `person`'s marks put on events `seqs` of `tree_id` (any of another tree's left alone):
     /// seen or not, archived or not, where given. How many were marked.
     pub fn mark_activity(&self, tree_id: &str, person: &str, seqs: &[u64], seen: Option<bool>, archived: Option<bool>) -> Result<usize, DbError> {
-        let mut c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let tx = c.transaction()?;
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = write_tx(&c)?;
         let now = now_ms();
         let mut marked = 0;
         // (A pin's changes in a row are one item, marked on its newest: made new again, the
@@ -1183,12 +1265,16 @@ impl Db {
     /// they are, in their order (a person's own messages given at an agent's out-of-quota
     /// line, what else waits left waiting).
     pub fn take_kept_of(&self, tree_id: &str, handle: &str, road: DeliveryRoad, of: impl Fn(&InboxItem) -> bool, may: impl Fn(&InboxItem) -> bool) -> Result<Vec<InboxItem>, DbError> {
-        let mut c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let tx = c.transaction()?;
-        let kept = {
-            let mut stmt = tx.prepare(&format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND delivered_at IS NULL ORDER BY created_at ASC, rowid ASC"))?;
-            stmt.query_map(params![tree_id, handle], |r| inbox_row(r, unknown_sender))?.collect::<Result<Vec<_>, _>>()?
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        // (What is kept for it, where `of` picks any: at every turn's end and every hook's
+        // wait mostly nothing is. `may` is asked under the lock alone: it counts what it
+        // allows.)
+        let look = |c: &Connection| -> Result<Option<Vec<InboxItem>>, DbError> {
+            let mut stmt = c.prepare_cached(&format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND delivered_at IS NULL ORDER BY created_at ASC, rowid ASC"))?;
+            let kept = stmt.query_map(params![tree_id, handle], |r| inbox_row(r, unknown_sender))?.collect::<Result<Vec<_>, _>>()?;
+            Ok(kept.iter().any(&of).then_some(kept))
         };
+        let Some((tx, kept)) = look_lock_look(&c, look)? else { return Ok(Vec::new()) };
         let now = now_ms();
         let mut taken = Vec::new();
         for mut item in kept {
@@ -1569,10 +1655,10 @@ impl Db {
 
     /// The jobs agent `handle` of tree `tree_id` asked for that have ended, removed with it
     /// (`oa prune`): their records, returned (their logs are the caller's to remove). One not
-    /// ended is never.
+    /// ended is never: which have ended is read under the write lock ([`write_tx`]).
     pub fn forget_ended_jobs_of(&self, tree_id: &str, handle: &str) -> Result<Vec<JobRecord>, DbError> {
-        let mut c = self.conn.lock().unwrap();
-        let tx = c.transaction()?;
+        let c = self.conn.lock().unwrap();
+        let tx = write_tx(&c)?;
         let ended: Vec<JobRecord> = jobs_asked_by(&tx, tree_id, handle)?.into_iter().filter(|j| !matches!(j.status, olo_armada_proto::JobStatus::Queued | olo_armada_proto::JobStatus::Running)).collect();
         for job in &ended {
             tx.execute("DELETE FROM jobs WHERE job_id = ?1", params![job.job_id])?;
@@ -1815,8 +1901,8 @@ impl Db {
     /// lead could use and how many of those were SSH keys. All at once, with the mark that
     /// it was made, so it is made once.
     pub fn record_vault_shared(&self, at: i64, projects: &[(String, u32, u32)]) -> Result<(), DbError> {
-        let mut c = self.conn.lock().unwrap();
-        let tx = c.transaction()?;
+        let c = self.conn.lock().unwrap();
+        let tx = write_tx(&c)?;
         for (tree_id, items, keys) in projects {
             tx.execute("INSERT OR IGNORE INTO vault_became_shared(tree_id, items, keys, at) VALUES(?1, ?2, ?3, ?4)", params![tree_id, items, keys, at])?;
         }
@@ -1991,13 +2077,16 @@ fn jobs_asked_by(c: &Connection, tree_id: &str, handle: &str) -> Result<Vec<JobR
 
 /// Agents a build from before pruned by marking them only: gone for good as a prune is now,
 /// before any request is taken. (Kept, an agent made with the name took up the old one's
-/// id, and what was shared with it.)
-fn forget_marked_pruned(c: &mut Connection) -> Result<(), DbError> {
-    let tx = c.transaction()?;
-    let marked: Vec<(String, String)> = {
-        let mut stmt = tx.prepare("SELECT tree_id, handle FROM agents WHERE pruned != 0")?;
-        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?
+/// id, and what was shared with it: `put_agent` forgets one of a name used again, where a
+/// start couldn't.)
+fn forget_marked_pruned(c: &Connection) -> Result<(), DbError> {
+    // (At every open, mostly none.)
+    let look = |c: &Connection| -> Result<Option<Vec<(String, String)>>, DbError> {
+        let mut stmt = c.prepare("SELECT tree_id, handle FROM agents WHERE pruned != 0")?;
+        let marked: Vec<(String, String)> = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        Ok((!marked.is_empty()).then_some(marked))
     };
+    let Some((tx, marked)) = look_lock_look(c, look)? else { return Ok(()) };
     for (tree, handle) in &marked {
         forget_agent(&tx, tree, handle)?;
     }
@@ -2074,7 +2163,7 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
     // reading is to begin and end is kept, in the one transaction.)
     let events_has = c.prepare("SELECT 1 FROM pragma_table_info('events') WHERE name = 'act'")?.exists([])?;
     if !events_has {
-        let tx = c.unchecked_transaction()?;
+        let tx = write_tx(c)?;
         tx.execute_batch("ALTER TABLE events ADD COLUMN act TEXT; ALTER TABLE events ADD COLUMN act_key TEXT; ALTER TABLE events ADD COLUMN act_n INTEGER; ALTER TABLE events ADD COLUMN act_from INTEGER; ALTER TABLE events ADD COLUMN act_by TEXT; ALTER TABLE events ADD COLUMN act_by_from INTEGER;")?;
         // (Each its own: as one query, `MIN(seq), MAX(seq)`, SQLite read a whole index of the
         // events, 2 s on 1.35M; alone, each is a lookup.)
@@ -2666,6 +2755,120 @@ impl Db {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every transaction of the crate begins through [`write_tx`], IMMEDIATE: one begun any
+    /// other way (DEFERRED, as rusqlite's `transaction()` begins one) is refused at its first
+    /// write, at once, while another connection writes, as the settle of the old tree of
+    /// terminals was. Read in the crate's source, each file's tests apart, so a change that
+    /// begins one otherwise is told here and not by a refusal under load.
+    #[test]
+    fn every_transaction_begins_through_write_tx() {
+        let begins = ["transaction(", "transaction_with_behavior(", "Transaction::new", "savepoint(", "execute_batch(\"BEGIN", "execute(\"BEGIN"];
+        let mut dirs = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+        let mut found = Vec::new();
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    dirs.push(path);
+                    continue;
+                }
+                if path.extension().is_none_or(|e| e != "rs") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                // (To the file's tests, `mod tests` or `pub(crate) mod tests`: theirs are apart.)
+                for line in text.lines().map(str::trim).take_while(|l| !l.ends_with("mod tests {")).filter(|l| !l.starts_with("//")) {
+                    if begins.iter().any(|b| line.contains(b)) {
+                        found.push(format!("{}: {line}", path.strip_prefix(env!("CARGO_MANIFEST_DIR")).unwrap().display()));
+                    }
+                }
+            }
+        }
+        assert_eq!(found, ["src/db.rs: Transaction::new_unchecked(c, TransactionBehavior::Immediate)"], "a transaction begun other than by `write_tx`");
+    }
+
+    /// Another connection's write, begun now and holding the write lock, `sql` done in it
+    /// and committed after 300 ms: what it changed is seen only then. (The connection is the
+    /// thread's: closed as it ends, however the test does.)
+    fn written_meanwhile(path: &Path, sql: &str) -> std::thread::JoinHandle<()> {
+        let other = Connection::open(path).unwrap();
+        other.execute_batch(&format!("BEGIN IMMEDIATE; {sql}")).unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            other.execute_batch("COMMIT").unwrap();
+        })
+    }
+
+    /// Each that looks before it takes the write lock waits for another connection's write,
+    /// and does what it reads under the lock, never what it saw first: the settle of the old
+    /// tree of terminals (it held a terminal, then held nothing: swept, not named), the
+    /// forgetting of agents marked pruned (a second marked meanwhile: both go), what is kept
+    /// for an agent (one given meanwhile: the other alone taken) and a person's marks
+    /// carried (carried meanwhile: not again); and a mark, which looks at nothing before the
+    /// lock (an event moved into the project meanwhile: marked). Begun DEFERRED, each was
+    /// refused.
+    #[test]
+    fn each_writer_does_what_it_reads_under_the_lock() {
+        let dir = crate::engine::tests::short_test_dir("db-test");
+        let path = dir.join("armada.db");
+        let db = Db::open(&path).unwrap();
+        let old = olo_armada_proto::project::OLD_TERMINALS;
+        db.upsert_tree(&serde_json::from_value(serde_json::json!({ "tree_id": old, "name": old, "root_cwd": "/var/tmp" })).unwrap()).unwrap();
+        db.upsert_agent(&AgentManifest::minimal(old, "term-1", olo_armada_proto::CliKind::Command, "/var/tmp")).unwrap();
+        let meanwhile = written_meanwhile(&path, &format!("DELETE FROM agents WHERE tree_id = '{old}'"));
+        let settled = db.settle_old_terminals();
+        meanwhile.join().unwrap();
+        assert!(matches!(settled, Ok(OldTerminals::Gone { .. })), "{settled:?}");
+
+        for handle in ["a", "b"] {
+            db.upsert_agent(&AgentManifest::minimal("site", handle, olo_armada_proto::CliKind::Command, "/var/tmp")).unwrap();
+        }
+        db.conn.lock().unwrap().execute("UPDATE agents SET pruned = 1 WHERE handle = 'a'", []).unwrap();
+        let meanwhile = written_meanwhile(&path, "UPDATE agents SET pruned = 1 WHERE handle = 'b'");
+        let forgot = forget_marked_pruned(&db.conn.lock().unwrap());
+        meanwhile.join().unwrap();
+        forgot.unwrap();
+        let left: i64 = db.conn.lock().unwrap().query_row("SELECT COUNT(*) FROM agents WHERE tree_id = 'site'", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0, "an agent marked pruned meanwhile was kept");
+
+        let person = MessageEnvelope::Human { user: olo_armada_proto::UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: 0 } }, place: None };
+        let kept = |body: &str| db.add_inbox_entry("site", "c", body, &person, false, InboxKind::Message, None).unwrap().id;
+        let (given, waiting) = (kept("given meanwhile"), kept("still kept"));
+        let meanwhile = written_meanwhile(&path, &format!("UPDATE inbox SET delivered_at = 1, via = 'typed' WHERE id = '{given}'"));
+        let taken = db.take_kept("site", "c", DeliveryRoad::Typed, |_| true);
+        meanwhile.join().unwrap();
+        assert_eq!(taken.unwrap().into_iter().map(|i| i.id).collect::<Vec<_>>(), [waiting], "an entry given meanwhile was taken again");
+
+        let seq = db.append_event("elsewhere", None, None, EventKind::DaemonNotice, "noticed", serde_json::Value::Null, None).unwrap().seq;
+        let meanwhile = written_meanwhile(&path, &format!("UPDATE events SET tree_id = 'site' WHERE seq = {seq}"));
+        let marked = db.mark_activity("site", "acct", &[seq], Some(true), None);
+        meanwhile.join().unwrap();
+        assert_eq!(marked.unwrap(), 1, "an event moved into the project meanwhile wasn't marked");
+        let meanwhile = written_meanwhile(&path, &format!("INSERT INTO daemon_meta(key, value) VALUES('{MARKS_CARRIED}sam', 'carried')"));
+        let carried = db.carry_marks("acct", "sam");
+        meanwhile.join().unwrap();
+        assert!(!carried.unwrap(), "marks carried meanwhile were carried again");
+        let sams: i64 = db.conn.lock().unwrap().query_row("SELECT COUNT(*) FROM activity_marks WHERE person = 'sam'", [], |r| r.get(0)).unwrap();
+        assert_eq!(sams, 0);
+    }
+
+    /// An agent of a name a build from before marked pruned, left where a start couldn't
+    /// forget it (another connection held the write lock), is a new one: never the old
+    /// one's id, nor what was kept for it.
+    #[test]
+    fn a_name_marked_pruned_is_never_taken_up() {
+        let dir = crate::engine::tests::short_test_dir("db-test");
+        let db = Db::open(dir.join("armada.db")).unwrap();
+        let manifest = AgentManifest::minimal("site", "qa", olo_armada_proto::CliKind::Command, "/var/tmp");
+        let before = db.upsert_agent(&manifest).unwrap();
+        let person = MessageEnvelope::Human { user: olo_armada_proto::UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: 0 } }, place: None };
+        db.add_inbox_entry("site", "qa", "for the one before", &person, false, InboxKind::Message, None).unwrap();
+        db.conn.lock().unwrap().execute("UPDATE agents SET pruned = 1 WHERE handle = 'qa'", []).unwrap();
+        let after = db.upsert_agent(&manifest).unwrap();
+        assert_ne!(after.agent_id, before.agent_id, "the old one's id was taken up");
+        assert!(db.list_inbox("site", "qa", false).unwrap().is_empty(), "what was kept for the old one was the new one's");
+    }
 
     /// An agent's saves are told with times each later than every one before, in this run
     /// and the ones before it, and each record handed back carries the time it was saved at:

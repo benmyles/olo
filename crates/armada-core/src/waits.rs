@@ -760,7 +760,7 @@ impl ArmadaEngine {
 }
 
 fn dbe(e: crate::db::DbError) -> Refusal {
-    ("db_error".to_owned(), e.to_string())
+    e.refusal()
 }
 
 #[cfg(test)]

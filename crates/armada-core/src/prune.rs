@@ -68,7 +68,7 @@ impl ArmadaEngine {
         let agent = self.db.get_agent(tree_id, handle).map_err(|_| ("no_agent".to_owned(), format!("there is no agent `{handle}` in `{tree_id}`")))?;
         let until = Instant::now() + SIZED_FOR;
         let mut goes = vec![PrunePart { what: "its record: its settings, the messages waiting for it, and what was shared with it".into(), ..Default::default() }];
-        let jobs = self.db.jobs_of(tree_id, handle).map_err(|e| ("db_error".to_owned(), e.to_string()))?;
+        let jobs = self.db.jobs_of(tree_id, handle).map_err(|e| e.refusal())?;
         match jobs.iter().filter(|j| !not_ended(j)).count() {
             0 => {}
             1 => goes.push(PrunePart { what: "1 ended job it asked for: its record and its log".into(), ..Default::default() }),
@@ -117,7 +117,7 @@ impl ArmadaEngine {
     /// it on disk ([`Self::forget_kept`]): what [`Self::prune_what`] lists. Refused while it
     /// runs or a job of its runs or waits ([`Self::prune_refused`]).
     pub(super) fn prune_agent(&self, caller: &CallerContext, tree_id: &str, handle: &str) -> Result<ResponseData, (String, String)> {
-        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let dbe = |e: crate::db::DbError| e.refusal();
         self.require_lead_or_operator(Some(tree_id), caller, "agent_prune")?;
         let jobs = self.db.jobs_of(tree_id, handle).map_err(dbe)?;
         if let Some((code, why)) = self.prune_refused(tree_id, handle, &jobs) {
