@@ -500,6 +500,8 @@ pub(crate) enum RunWork {
     /// A person choosing the conversation it resumes (`oa session use`, `oa session import`):
     /// no start of it meanwhile.
     Choose,
+    /// Its removal (`oa prune`): from the look that it isn't running to its record gone.
+    Remove,
 }
 
 impl RunWork {
@@ -509,6 +511,7 @@ impl RunWork {
             RunWork::Stop => "another stop",
             RunWork::Restart => "its restart",
             RunWork::Choose => "a person's choice of its conversation",
+            RunWork::Remove => "its removal",
         }
     }
 }
@@ -2466,10 +2469,16 @@ impl ArmadaEngine {
                     }
                     None => (None, None),
                 };
-                let rec = self
-                    .jobs
-                    .submit(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, agents, log_dir, quiet)
-                    .map_err(|e| ("job_error".into(), e))?;
+                let rec = self.jobs.submit(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, agents, log_dir, quiet).map_err(|e| {
+                    // (Its agent pruned as it asked, nothing saved: the folder made above for
+                    // its log goes too, the prune's being done.)
+                    if let Some(ag) = caller_ag.as_ref()
+                        && matches!(self.db.get_agent(&ag.manifest.tree_id, &ag.manifest.handle), Err(crate::db::DbError::NotFound(_)))
+                    {
+                        let _ = self.forget_kept(&ag.agent_id);
+                    }
+                    ("job_error".to_owned(), e)
+                })?;
                 Ok(ResponseData::Job(rec))
             }
 

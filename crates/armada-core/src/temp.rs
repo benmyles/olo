@@ -700,7 +700,13 @@ pub(crate) fn remove_file_from(parent: &Path, name: &str) -> Option<String> {
     let Ok(c) = HeldDir::name(name) else {
         return Some(format!("{} is left: not a file\u{2019}s name in {}", at.display(), parent.display()));
     };
-    let st = stat_at(&folder, name)?;
+    // (Only "not there" is silence: one there that can't be looked at is left, and said.)
+    // SAFETY: a descriptor we hold, a name of ours, a buffer of the size asked.
+    let mut st = unsafe { std::mem::zeroed::<libc::stat>() };
+    if unsafe { libc::fstatat(folder.0.as_raw_fd(), c.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) } != 0 {
+        let e = std::io::Error::last_os_error();
+        return (e.kind() != std::io::ErrorKind::NotFound).then(|| format!("{} is left: it couldn\u{2019}t be looked at: {}", at.display(), said(&e)));
+    }
     if st.st_mode & libc::S_IFMT != libc::S_IFREG {
         return Some(format!("{} is left: not a file", at.display()));
     }
@@ -799,6 +805,28 @@ mod tests {
         let dir = crate::engine::tests::TestDir(PathBuf::from("/var/tmp").join(format!("olo-armada-temp-{what}-{}", olo_armada_proto::new_id())));
         std::fs::create_dir_all(&*dir).unwrap();
         dir
+    }
+
+    /// A job's log that is there and can't be looked at (its folder can be read, not
+    /// searched) is left and said, with why: only one that isn't there is passed in silence.
+    #[test]
+    fn a_file_that_cant_be_looked_at_is_left_and_said() {
+        // (Root looks at anything: nothing to see.)
+        // SAFETY: geteuid has no preconditions.
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = scratch("unseen");
+        let shut = dir.join("jobs");
+        std::fs::create_dir(&shut).unwrap();
+        std::fs::write(shut.join("j.log"), "built\n").unwrap();
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let (left, gone) = (remove_file_from(&shut, "j.log"), remove_file_from(&shut, "none.log"));
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(left.as_deref().is_some_and(|w| w.ends_with("j.log is left: it couldn\u{2019}t be looked at: Permission denied")), "{left:?}");
+        assert!(shut.join("j.log").exists());
+        assert_eq!(gone, Some(format!("{} is left: it couldn\u{2019}t be looked at: Permission denied", shut.join("none.log").display())), "not searchable: whether it is there isn't known");
     }
 
     /// `path`'s times (read and written, not followed) set to `at` (seconds since the epoch).

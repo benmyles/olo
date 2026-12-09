@@ -345,7 +345,19 @@ impl JobRunner {
             pid_started: None,
             end_unknown: None,
         };
-        let _ = self.db.save_job(&rec);
+        // (An agent's job saved only while the agent is: one asked as its agent was pruned
+        // either is there when the prune reads its jobs, which refuses it, or finds the agent
+        // gone and isn't run, in its sandbox, logging into a folder made again.)
+        match (&agents, rec.requested_by.as_deref()) {
+            (Some(_), Some(handle)) => {
+                if !self.db.insert_agents_job(&rec, handle).map_err(|e| format!("job `{}` wasn’t saved: {e}", rec.name))? {
+                    return Err(format!("`{handle}` is gone: its record was removed as it asked for job `{}`", rec.name));
+                }
+            }
+            _ => {
+                let _ = self.db.save_job(&rec);
+            }
+        }
         self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).active.insert(job_id.clone());
 
         let db = self.db.clone();

@@ -1715,18 +1715,40 @@ impl Db {
         jobs_asked_by(&c, tree_id, handle)
     }
 
-    /// The jobs agent `handle` of tree `tree_id` asked for that have ended, removed with it
-    /// (`oa prune`): their records, returned (their logs are the caller's to remove). One not
-    /// ended is never: which have ended is read under the write lock ([`write_tx`]).
-    pub fn forget_ended_jobs_of(&self, tree_id: &str, handle: &str) -> Result<Vec<JobRecord>, DbError> {
+    /// Agent `handle` of tree `tree_id` pruned (`oa prune`), as [`Self::prune_agent`] does,
+    /// with the jobs it asked for that have ended, in one transaction: their records returned
+    /// (their logs are the caller's to remove). Where a job of its is queued or running as
+    /// they are read here, under the write lock, nothing is removed, and those are returned
+    /// as `Err`: a job saved for it after the caller looked is one of them, and one asked for
+    /// it after this finds no agent ([`Self::insert_agents_job`]). (Two transactions, the
+    /// second's failure left the record gone and nothing to prune its folders by.)
+    pub fn prune_agent_and_ended_jobs(&self, tree_id: &str, handle: &str) -> Result<Result<Vec<JobRecord>, Vec<JobRecord>>, DbError> {
         let c = self.conn.lock().unwrap();
         let tx = write_tx(&c)?;
-        let ended: Vec<JobRecord> = jobs_asked_by(&tx, tree_id, handle)?.into_iter().filter(|j| !matches!(j.status, olo_armada_proto::JobStatus::Queued | olo_armada_proto::JobStatus::Running)).collect();
+        let (open, ended): (Vec<JobRecord>, Vec<JobRecord>) =
+            jobs_asked_by(&tx, tree_id, handle)?.into_iter().partition(|j| matches!(j.status, olo_armada_proto::JobStatus::Queued | olo_armada_proto::JobStatus::Running));
+        if !open.is_empty() {
+            return Ok(Err(open));
+        }
         for job in &ended {
             tx.execute("DELETE FROM jobs WHERE job_id = ?1", params![job.job_id])?;
         }
+        forget_agent(&tx, tree_id, handle)?;
         tx.commit()?;
-        Ok(ended)
+        Ok(Ok(ended))
+    }
+
+    /// Job `job`, new, of agent `handle`'s, saved only while the agent's record is there, in
+    /// one statement: false, and nothing saved, where it is gone (pruned since it asked:
+    /// [`Self::prune_agent_and_ended_jobs`]).
+    pub fn insert_agents_job(&self, job: &JobRecord, handle: &str) -> Result<bool, DbError> {
+        let c = self.conn.lock().unwrap();
+        let n = c.execute(
+            "INSERT INTO jobs(job_id, tree_id, record_json, updated_at)
+             SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM agents WHERE tree_id = ?2 AND handle = ?5)",
+            params![job.job_id, job.tree_id, serde_json::to_string(job)?, now_ms(), handle],
+        )?;
+        Ok(n > 0)
     }
 
     pub fn save_slot(&self, slot: &SlotInfo) -> Result<(), DbError> {

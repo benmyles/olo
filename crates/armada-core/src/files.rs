@@ -680,11 +680,6 @@ fn pasted_list(engine: &ArmadaEngine, tree_id: &str, folder: Option<&HeldDir>) -
     ResponseData::Pasted { files, retention_days: retention_days(engine, tree_id).unwrap_or(0) }
 }
 
-/// The id of `tree_id`'s agent `handle`, read before its row goes (its agent, a large
-/// value, read here: `dispatch`'s frame is at the stack's limit).
-pub(crate) fn agent_id_of(engine: &ArmadaEngine, tree_id: &str, handle: &str) -> Option<String> {
-    engine.db.get_agent(tree_id, handle).ok().map(|a| a.agent_id)
-}
 
 /// What the tree's agents sent its people (not a pin's files), newest first.
 fn sent(engine: &ArmadaEngine, tree_id: &str) -> Result<Vec<Delivery>, crate::db::DbError> {

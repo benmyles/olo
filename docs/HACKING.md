@@ -41174,7 +41174,23 @@ in it is a fixture, a demo or a painted stand-in):
   what goes and removes less: `oa` says so and prunes only with
   `--yes`. A prune is refused while the agent runs (`still_running`)
   or a job it asked for runs or waits its turn (`jobs_not_ended`, each
-  named), and nothing is removed. `ArmadaEngine::forget_kept` removes
+  named), and nothing is removed; so is one of an agent a start of
+  which waits (for Codex's shared server: "`w` is starting: stop it
+  first", `still_running`), the start going on waiting, untouched (a
+  Stop withdraws it, and then the prune goes), and one of a name that is
+  no agent (`no_agent`, nothing recorded: two people's prunes at once).
+  A refused prune changes nothing. It holds the agent's run from that
+  look to the record's removal, as a start, a stop and a restart hold it
+  (`RunWork::Remove`, queued: it never withdraws a waiting start): a
+  start asked meanwhile waits, then finds no agent. The record and the
+  ended jobs' records go in one transaction
+  (`Db::prune_agent_and_ended_jobs`), which reads the jobs again under
+  the write lock and refuses where one runs or waits; after it, whatever
+  the database says, the files go and the audit says so. An agent's new
+  job is saved only while its record is there (`Db::insert_agents_job`,
+  one statement): one asked as its agent is pruned is either read by the
+  prune, which refuses, or refused itself, never saved or run, the log
+  folder made for it removed. `ArmadaEngine::forget_kept` removes
   both folders, each opened from the folder above it and walked with no
   link followed (a link in them goes as a link) nor into a mount (left,
   and said: `pruned_leaving`). An ended job's log goes with the

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use olo_armada_proto::{JobRecord, JobStatus, PruneList, PrunePart, ResponseData};
 
-use super::{ArmadaEngine, CallerContext, files, runs};
+use super::{ArmadaEngine, CallerContext, RunWork, files, runs};
 use crate::temp;
 
 /// How long the list's sizes are walked, all of them together: past it, each is said as at
@@ -40,25 +40,35 @@ fn part_said(name: &str, ssh_keys: usize) -> String {
     }
 }
 
+/// Why a prune of `handle` is refused for the jobs of `jobs` (its) that run or wait their
+/// turn, each named; none where every one has ended.
+fn jobs_not_ended(handle: &str, jobs: &[JobRecord]) -> Option<(&'static str, String)> {
+    let open: Vec<&JobRecord> = jobs.iter().filter(|j| not_ended(j)).collect();
+    let named = open
+        .iter()
+        .map(|j| format!("{} ({}, {})", j.name, j.job_id, if j.status == JobStatus::Running { "running" } else { "waiting its turn" }))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let why = match open.as_slice() {
+        [] => return None,
+        [one] => format!("a job of `{handle}`'s hasn't ended: {named}: cancel it (oa job cancel {}) or wait for its end", one.job_id),
+        _ => format!("jobs of `{handle}`'s haven't ended: {named}: cancel them (oa job cancel ID) or wait for their end"),
+    };
+    Some(("jobs_not_ended", why))
+}
+
 impl ArmadaEngine {
-    /// Why a prune of `handle` now is refused, with its error's code: it runs, or a job it
-    /// asked for (of `jobs`, its) runs or waits its turn, each named.
+    /// Why a prune of `handle` now is refused, with its error's code: it runs, or a start of
+    /// it waits (for Codex's shared server: a Stop withdraws it), or a job it asked for (of
+    /// `jobs`, its) runs or waits its turn, each named.
     fn prune_refused(&self, tree_id: &str, handle: &str, jobs: &[JobRecord]) -> Option<(&'static str, String)> {
         if self.ptys.get(tree_id, handle).is_some_and(|s| s.is_alive()) {
             return Some(("still_running", format!("`{handle}` is running: stop it first (oa stop {tree_id} {handle})")));
         }
-        let open: Vec<&JobRecord> = jobs.iter().filter(|j| not_ended(j)).collect();
-        let named = open
-            .iter()
-            .map(|j| format!("{} ({}, {})", j.name, j.job_id, if j.status == JobStatus::Running { "running" } else { "waiting its turn" }))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let why = match open.as_slice() {
-            [] => return None,
-            [one] => format!("a job of `{handle}`'s hasn't ended: {named}: cancel it (oa job cancel {}) or wait for its end", one.job_id),
-            _ => format!("jobs of `{handle}`'s haven't ended: {named}: cancel them (oa job cancel ID) or wait for their end"),
-        };
-        Some(("jobs_not_ended", why))
+        if self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&(tree_id.to_owned(), handle.to_owned())) {
+            return Some(("still_running", format!("`{handle}` is starting: stop it first (oa stop {tree_id} {handle})")));
+        }
+        jobs_not_ended(handle, jobs)
     }
 
     /// What a prune of `handle` would remove and leave, each part with its folder and size
@@ -114,11 +124,25 @@ impl ArmadaEngine {
     }
 
     /// An agent's record pruned, its ended jobs' records and logs, and all the host keeps of
-    /// it on disk ([`Self::forget_kept`]): what [`Self::prune_what`] lists. Refused while it
-    /// runs or a job of its runs or waits ([`Self::prune_refused`]).
+    /// it on disk ([`Self::forget_kept`]): what [`Self::prune_what`] lists. Refused, changing
+    /// nothing, while it runs, a start of it waits or a job of its runs or waits
+    /// ([`Self::prune_refused`]), and for a name that is no agent (`no_agent`). (Never in
+    /// `dispatch`'s frame, which is at the stack's limit: its agent is a large value.)
+    #[inline(never)]
     pub(super) fn prune_agent(&self, caller: &CallerContext, tree_id: &str, handle: &str) -> Result<ResponseData, (String, String)> {
         let dbe = |e: crate::db::DbError| e.refusal();
         self.require_lead_or_operator(Some(tree_id), caller, "agent_prune")?;
+        // (Its run held from the look to the removal, as a start, a stop or a restart holds
+        // it: one asked meanwhile waits, then finds no agent. Unheld, a start between the
+        // look and the removal ran on with no record. Held as queued, never withdrawing a
+        // start that waits, which refuses the prune instead: a refused prune changes nothing.)
+        let _run = self.hold_run_queued(tree_id, handle, RunWork::Remove);
+        // (Looked at under the hold, as `prune_what` says it: two people's prunes at once,
+        // the second finds none, and records nothing.)
+        let agent = self.db.get_agent(tree_id, handle).map_err(|e| match e {
+            crate::db::DbError::NotFound(_) => ("no_agent".to_owned(), format!("there is no agent `{handle}` in `{tree_id}`")),
+            e => e.refusal(),
+        })?;
         let jobs = self.db.jobs_of(tree_id, handle).map_err(dbe)?;
         if let Some((code, why)) = self.prune_refused(tree_id, handle, &jobs) {
             return Err((code.to_owned(), why));
@@ -126,11 +150,19 @@ impl ArmadaEngine {
         // (Who removed it, for Activity's People: a terminal's removal is no one's news.
         // Known before anything goes, so a failure to know it removes nothing.)
         let by = self.acting(caller)?;
-        let is_terminal = self.db.get_agent(tree_id, handle).is_ok_and(|a| a.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE));
+        let is_terminal = agent.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE);
+        let agent_id = Some(agent.agent_id);
+        // (Its record and its ended jobs' in one transaction, which reads its jobs again under
+        // its lock: one saved for it since the look refuses the prune, nothing removed. From
+        // here on, whatever the database says, its files go and the audit says so.)
+        let jobs = match self.db.prune_agent_and_ended_jobs(tree_id, handle).map_err(dbe)? {
+            Ok(ended) => ended,
+            Err(open) => {
+                let (code, why) = jobs_not_ended(handle, &open).unwrap_or(("jobs_not_ended", format!("a job of `{handle}`'s hasn't ended")));
+                return Err((code.to_owned(), why));
+            }
+        };
         self.endpoints.retire(tree_id, handle);
-        let agent_id = files::agent_id_of(self, tree_id, handle);
-        self.db.prune_agent(tree_id, handle).map_err(dbe)?;
-        let jobs = self.db.forget_ended_jobs_of(tree_id, handle).map_err(dbe)?;
         let mut left = Vec::new();
         // (Their logs: those in its folder go with it; one an older build kept in the
         // daemon's own jobs folder goes where it is a file directly in it. A record naming
@@ -192,7 +224,7 @@ impl ArmadaEngine {
 mod tests {
     use super::super::tests::{agent_caller, ask, project, test_engine};
     use super::*;
-    use olo_armada_proto::{AgentManifest, CliKind, Request};
+    use olo_armada_proto::{AgentManifest, AgentState, CliKind, Request};
     use std::sync::Arc;
 
     /// Project `website`: its lead and `w` under it, neither started; `w`'s id.
@@ -308,6 +340,11 @@ mod tests {
         assert_eq!(eng.db.jobs_of("website", "lead").unwrap().len(), 1, "another agent's job went with it");
         assert!(eng.state_dir.join("jobs/j-lead.log").exists());
         assert!(eng.db.get_agent("website", "w").is_err());
+        // (Pruned again, as a second person's Remove Agent… pressed at once would: none, said as
+        // the list says it, and nothing recorded.)
+        let again = ask(&eng, &CallerContext::operator(), Request::AgentPrune { tree_id: "website".into(), handle: "w".into() });
+        assert_eq!((again.error_code.as_deref(), again.error.as_deref()), (Some("no_agent"), Some("there is no agent `w` in `website`")));
+        assert_eq!(eng.db.audit_details("agent_prune").len(), 1, "a prune of no agent was recorded");
     }
 
     /// A prune is refused, in words naming each, while a job the agent asked for runs or waits
@@ -373,5 +410,101 @@ mod tests {
         job(&eng, "j-wait", "w", "succeeded", &logs.join("j-wait.log"));
         assert!(prune().ok);
         assert!(!folder.exists() && eng.db.jobs_of("website", "w").unwrap().is_empty());
+    }
+
+    /// A prune of an agent a start of which waits (for Codex's shared server) is refused,
+    /// in words saying how, and changes nothing: the start goes on waiting, the agent
+    /// "Starting", its record there. A Stop withdraws the start, and then the prune goes.
+    /// (Before: the prune withdrew it, and was then refused for a job, the start gone with no
+    /// word, or removed the agent from under a start just asked for.)
+    #[test]
+    fn an_agent_whose_start_waits_is_not_pruned() {
+        let (eng, dir) = test_engine();
+        two(&eng, &dir);
+        // (What a start waiting out the shared server's hold leaves: its wait, and "Starting".)
+        let key = ("website".to_owned(), "w".to_owned());
+        let wait = olo_armada_proto::StartWait { at_ms: olo_armada_proto::now_ms() + 60_000, why: "Codex’s shared background server holds its conversation from its last run".into() };
+        eng.start_waits.lock().unwrap().insert(key.clone(), super::super::StartWaiting { ticket: 1, wait: wait.clone(), was: AgentState::Stopped });
+        eng.db.update_agent("website", "w", |a| a.state = AgentState::Starting).unwrap();
+        let prune = || ask(&eng, &CallerContext::operator(), Request::AgentPrune { tree_id: "website".into(), handle: "w".into() });
+
+        let refused = prune();
+        assert_eq!((refused.error_code.as_deref(), refused.error.as_deref()), (Some("still_running"), Some("`w` is starting: stop it first (oa stop website w)")));
+        assert_eq!(list(&eng, &CallerContext::operator()).unwrap().refused.as_deref(), Some("`w` is starting: stop it first (oa stop website w)"));
+        let w = eng.db.get_agent("website", "w").expect("its record went");
+        assert_eq!((w.state.clone(), eng.view_of(&w).start_waits), (AgentState::Starting, Some(wait)), "the waiting start was touched");
+
+        let stopped = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "website".into(), handle: "w".into(), tree_subtree: false });
+        assert!(stopped.ok, "{:?}", stopped.error);
+        assert!(!eng.start_waits.lock().unwrap().contains_key(&key), "a Stop left the start waiting");
+        let pruned = prune();
+        assert!(pruned.ok, "{:?}", pruned.error);
+        assert!(eng.db.get_agent("website", "w").is_err());
+    }
+
+    /// A prune holds its agent's run from its look to the removal, as a start, a stop and a
+    /// restart do: asked while a stop of it holds the run, it waits, then removes it. (Before:
+    /// it held nothing, and a start between its look and the removal ran on with no record.)
+    #[test]
+    fn a_prune_holds_its_agents_run_while_it_removes_it() {
+        let (eng, dir) = test_engine();
+        two(&eng, &dir);
+        let stopping = eng.hold_run("website", "w", RunWork::Stop);
+        let pruning = {
+            let eng = eng.clone();
+            std::thread::spawn(move || ask(&eng, &CallerContext::operator(), Request::AgentPrune { tree_id: "website".into(), handle: "w".into() }))
+        };
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(eng.db.get_agent("website", "w").is_ok(), "pruned while a stop of it held its run");
+        drop(stopping);
+        let pruned = pruning.join().unwrap();
+        assert!(pruned.ok, "{:?}", pruned.error);
+        assert!(eng.db.get_agent("website", "w").is_err(), "its record is still there");
+        super::super::tests::ended(eng);
+    }
+
+    /// A prune and a job asked for its agent at once are put in an order by the database: a
+    /// job saved before the removal is read again under its lock and refuses it, nothing
+    /// removed; one asked after finds no agent, and is neither saved nor run. (Before: the
+    /// record went in one transaction and its ended jobs in a second, whose failure left its
+    /// folders with nothing to prune them by; and a job asked as it went ran for an agent
+    /// gone, its log in a folder made again.)
+    #[test]
+    fn a_prune_and_a_job_of_its_agent_are_put_in_an_order() {
+        let (eng, dir) = test_engine();
+        let id = two(&eng, &dir);
+        let logs = eng.state_dir.join(AGENTS).join(&id).join("jobs");
+        job(&eng, "j-old", "w", "succeeded", &logs.join("j-old.log"));
+        // (Saved after the prune looked: what its transaction reads again.)
+        record(&eng, "j-late", "w", "queued", &logs.join("j-late.log"));
+        let Ok(Err(open)) = eng.db.prune_agent_and_ended_jobs("website", "w") else { panic!("pruned with a job of its waiting") };
+        assert_eq!(open.iter().map(|j| j.job_id.as_str()).collect::<Vec<_>>(), ["j-late"]);
+        assert!(eng.db.get_agent("website", "w").is_ok() && eng.db.jobs_of("website", "w").unwrap().len() == 2, "a refused prune removed something");
+
+        record(&eng, "j-late", "w", "cancelled", &logs.join("j-late.log"));
+        let pruned = ask(&eng, &CallerContext::operator(), Request::AgentPrune { tree_id: "website".into(), handle: "w".into() });
+        assert!(pruned.ok, "{:?}", pruned.error);
+        assert!(eng.db.get_agent("website", "w").is_err() && eng.db.jobs_of("website", "w").unwrap().is_empty());
+        // (Asked by a process of its run as it was pruned: its log's folder made first, as the
+        // engine makes it.)
+        let ran = dir.join("ran");
+        let late = eng.jobs.submit(
+            "website".into(),
+            Some("w".into()),
+            "late".into(),
+            vec!["/bin/sh".into(), "-c".into(), format!("echo > {}", ran.display())],
+            dir.to_string_lossy().into_owned(),
+            None,
+            None,
+            None,
+            false,
+            Some(crate::jobs::AgentsJob { init: None, env: Default::default() }),
+            Some(eng.agent_dir(&id, "jobs").unwrap()),
+            true,
+        );
+        assert!(late.as_ref().is_err_and(|e| e.contains("`w` is gone")), "{late:?}");
+        assert!(eng.db.jobs_of("website", "w").unwrap().is_empty(), "a job was saved for an agent gone");
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!ran.exists(), "a job ran for an agent gone");
     }
 }
