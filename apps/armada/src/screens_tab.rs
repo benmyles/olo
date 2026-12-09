@@ -815,7 +815,7 @@ impl ArmadaApp {
                     theme::palette().failure,
                     format!("{host}’s Screens Can’t Be Reached"),
                     vec![StringView::new(why.clone()).small(true).dim(true).wrap(true).into_element()],
-                    button_row().child(Button::new("Try Again").default(true).on_click(cx.msg(Msg::Screens(ScreensMsg::TryAgain)))).into_element(),
+                    button_row().child(Button::new("Try Again").default(self.page_default()).on_click(cx.msg(Msg::Screens(ScreensMsg::TryAgain)))).into_element(),
                 );
                 return page(head, placed(alert, 520.0)).into_element();
             }
@@ -864,7 +864,7 @@ impl ArmadaApp {
                 if let Some(why) = &failed {
                     more.push(failed_line(why));
                 }
-                more.push(Button::new("Set Up Agent Screens").default(true).on_click(cx.msg(Msg::Screens(ScreensMsg::SetUp))).into_element());
+                more.push(Button::new("Set Up Agent Screens").default(self.page_default()).on_click(cx.msg(Msg::Screens(ScreensMsg::SetUp))).into_element());
                 let well = armada_empty_well_with(
                     "agent-screens",
                     olo_kit::tr!("Agent Screens Aren’t Set Up on {}", host),
@@ -902,7 +902,7 @@ impl ArmadaApp {
             // tried again, and the host says how it stands.)
             let actions = button_row()
                 .child(Button::new("Check Again").on_click(cx.msg(Msg::Screens(ScreensMsg::SetUp))))
-                .child(Button::new("Set Up Host Again…").default(true).on_click(cx.msg(Msg::UpdateHost)));
+                .child(Button::new("Set Up Host Again…").default(self.page_default()).on_click(cx.msg(Msg::UpdateHost)));
             let alert = beos_alert_card("screens-not-set-up", "warning", WARNING_AMBER, format!("{host} Can’t Draw a Screen Yet"), body, actions.into_element());
             return page(head, placed(alert, 560.0)).into_element();
         }

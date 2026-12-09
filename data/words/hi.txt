@@ -1533,6 +1533,33 @@ Archived Conversations
 Armada
 Armada
 
+Armada Can’t Read Its Settings
+Armada अपनी सेटिंग नहीं पढ़ पा रहा
+
+Armada Couldn’t Save Its Settings
+Armada अपनी सेटिंग नहीं सहेज सका
+
+Armada Started Fresh
+Armada ने नए सिरे से शुरू किया
+
+Armada can’t save its settings: this host is kept until it quits, or for good once you start fresh.
+Armada अपनी सेटिंग नहीं सहेज सकता: यह होस्ट Armada के बंद होने तक रखा जाता है, या नए सिरे से शुरू करने पर हमेशा के लिए।
+
+Armada couldn’t put the file aside: it may not write in its folder.
+Armada फ़ाइल को अलग नहीं रख सका: उसे अपने फ़ोल्डर में लिखने की अनुमति नहीं है।
+
+Armada couldn’t put the file aside: the system wouldn’t move it.
+Armada फ़ाइल को अलग नहीं रख सका: सिस्टम ने उसे नहीं हटाया।
+
+Armada may not write in its folder.
+Armada को अपने फ़ोल्डर में लिखने की अनुमति नहीं है।
+
+Armada put the settings it couldn’t read aside as {}, and saves its settings from now on.
+Armada ने जो सेटिंग नहीं पढ़ पाया, उन्हें {} के रूप में अलग रख दिया है और अब से अपनी सेटिंग सहेजता है।
+
+Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
+Armada जिस फ़ाइल को नहीं पढ़ पाता, उसका नाम उसी जगह {} कर देता है और अब से अपनी सेटिंग सहेजता है: यह कंप्यूटर और शुरू होने के बाद आपने जो बदला। फ़ाइल को फिर से इस्तेमाल करने के लिए उसका पुराना नाम वापस रखें।
+
 Arranging
 व्यवस्थित करना
 
@@ -9394,6 +9421,15 @@ Nothing is changed until you choose something to do.
 Nothing is pasted into {}.
 {} में कुछ भी चिपकाया नहीं गया है।
 
+Nothing is saved until the file reads again, mended by hand or by the version that wrote it, or until you start fresh.
+जब तक फ़ाइल फिर से पढ़ी न जा सके (हाथ से ठीक करके या उसे लिखने वाले संस्करण से), या आप नए सिरे से शुरू न करें, तब तक कुछ भी सहेजा नहीं जाता।
+
+Nothing is saved until then.
+तब तक कुछ भी सहेजा नहीं जाता।
+
+Nothing is saved while Armada can’t read its settings.
+जब तक Armada अपनी सेटिंग नहीं पढ़ पाता, कुछ भी सहेजा नहीं जाता।
+
 Nothing more today
 आज और कुछ नहीं
 
@@ -9594,6 +9630,9 @@ Olo
 
 Olo Agent Armada
 Olo Agent Armada
+
+Olo Agent Armada installed and verified this host. Your main window is connecting now.
+Olo Agent Armada ने यह होस्ट इंस्टॉल और जाँच लिया है। आपकी मुख्य विंडो अब कनेक्ट हो रही है।
 
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 {} पर Olo Agent Armada बॉक्स देखने के 2.5 सेकंड बाद जवाब देता है, बिना उलटी गिनती के: एक चुनने के लिए उसे अपडेट करें।
@@ -13296,6 +13335,15 @@ Start / Resume
 Start Afresh
 नए सिरे से शुरू करें
 
+Start Fresh
+नए सिरे से शुरू करें
+
+Start Fresh?
+नए सिरे से शुरू करें?
+
+Start Fresh…
+नए सिरे से शुरू करें…
+
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Olo फिर शुरू करें (बचाव मोड चालू रहेगा), लॉगआउट करें या कंप्यूटर रीस्टार्ट करें।
 
@@ -14634,6 +14682,9 @@ The store is over its {} limit
 The system power profiles service is unavailable.
 सिस्टम की पावर प्रोफ़ाइल सेवा उपलब्ध नहीं है।
 
+The system wouldn’t write it.
+सिस्टम ने इसे नहीं लिखा।
+
 The system’s reason: {}.
 सिस्टम का बताया कारण: {}।
 
@@ -15193,6 +15244,9 @@ To the next display
 
 To the previous display
 पिछले डिस्प्ले पर
+
+To use it again, quit Armada and rename it back to {}.
+फ़ाइल को फिर से इस्तेमाल करने के लिए Armada बंद करें और उसका नाम वापस {} कर दें।
 
 To use it, turn on Olo’s typing helper in Preferences ▸ Olo Rex Client.
 इसे इस्तेमाल करने के लिए वरीयताएँ ▸ Olo Rex Client में Olo का टाइपिंग सहायक चालू करें।
@@ -16456,6 +16510,9 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 
 What you change applies when you leave Rescue.
 बचाव मोड से निकलने पर बदलाव लागू होंगे।
+
+What you change is kept until Armada quits.
+आप जो बदलते हैं, वह Armada के बंद होने तक रखा जाता है।
 
 What you put here, every agent of this project can read and use.
 आप यहाँ जो रखते हैं, उसे इस प्रोजेक्ट का हर एजेंट पढ़ और इस्तेमाल कर सकता है।
@@ -19159,6 +19216,12 @@ other: {n} पहले से वहाँ थे।
 {} h {} min
 {} घंटे {} मिनट
 
+{} has changed since Armada read it. Open Armada again to read it.
+Armada के पढ़ने के बाद {} बदल गई है। इसे पढ़ने के लिए Armada फिर से खोलें।
+
+{} has changed · open Armada again
+{} बदल गई है · Armada फिर से खोलें
+
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} के पास अभी अपना Token Pool नहीं है। इंस्टॉल करने पर वहाँ एक रखा जाता है; उसके खाते उसके अपने होते हैं।
 
@@ -19293,6 +19356,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} is removed, but not all of it.
 {} हटाया गया, पर पूरा नहीं।
+
+{} is renamed {}
+{} का नाम {} किया जाएगा
 
 {} is root’s: Set Up gives back only ~/.local itself, and leaves this as it is.
 {} root का है: सेट अप केवल ~/.local को ही लौटाता है, और इसे वैसा ही छोड़ता है।
@@ -19819,6 +19885,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} · limiting sustained power
 {} · लंबे समय की पावर सीमित
 
+{} · nothing is saved
+{} · कुछ भी सहेजा नहीं जाता
+
 {} · set up {}{}
 {} · सेटअप {}{}
 
@@ -19906,6 +19975,21 @@ RAM का {}%
 {}, in “{}”
 {}, “{}” में
 
+{}, line {}, column {} · nothing is saved
+{}, पंक्ति {}, कॉलम {} · कुछ भी सहेजा नहीं जाता
+
+{}, line {}, column {}: a setting this version of Armada doesn’t know. A newer version may have written it.
+{}, पंक्ति {}, कॉलम {}: एक सेटिंग जिसे Armada का यह संस्करण नहीं जानता। शायद किसी नए संस्करण ने इसे लिखा है।
+
+{}, line {}, column {}: the bytes there aren’t text.
+{}, पंक्ति {}, कॉलम {}: वहाँ के बाइट टेक्स्ट नहीं हैं।
+
+{}, line {}, column {}: the file ends there, cut off.
+{}, पंक्ति {}, कॉलम {}: फ़ाइल वहीं कटकर खत्म हो जाती है।
+
+{}, line {}, column {}: the text there isn’t JSON.
+{}, पंक्ति {}, कॉलम {}: वहाँ का टेक्स्ट JSON नहीं है।
+
 {}, no limit
 {}, कोई सीमा नहीं
 
@@ -19975,6 +20059,9 @@ Tailscale पर, {}
 {}: 1 application. Click to show it.
 {}: 1 ऐप। दिखाने के लिए क्लिक करें।
 
+{}: Armada isn’t allowed to read it.
+{}: Armada को इसे पढ़ने की अनुमति नहीं है।
+
 {}: Auto-Tiling, every window takes a tile. Click to choose a windowing mode.
 {}: स्वचालित टाइल व्यवस्था। हर विंडो एक टाइल पर है। विंडो मोड चुनने के लिए क्लिक करें।
 
@@ -20002,6 +20089,9 @@ Tailscale पर, {}
 {}: it can’t keep a secret for Olo (no hmac-secret)
 {}: Olo के लिए गोपनीय मान नहीं रख सकता (hmac-secret उपलब्ध नहीं)
 
+{}: it’s a folder, not a file.
+{}: यह फ़ोल्डर है, फ़ाइल नहीं।
+
 {}: left as it is here, as this computer's couldn't be saved first.
 {}: पहले इस कंप्यूटर की मौजूदा सेटिंग सहेज नहीं सके, इसलिए इसे जैसा था वैसा रखा गया।
 
@@ -20022,6 +20112,9 @@ Tailscale पर, {}
 
 {}: the login keyring didn't take it ({}). Import the backup again once it does.
 {}: लॉगिन कीरिंग ने स्वीकार नहीं किया ({})। जब यह उपलब्ध हो तब बैकअप फिर आयात करें।
+
+{}: the system couldn’t read it.
+{}: सिस्टम इसे नहीं पढ़ सका।
 
 {}: what's set below. Power Modes says what each mode puts it on.
 {}: नीचे की सेटिंग लागू है। हर मोड की सेटिंग “पावर मोड” में देखें।

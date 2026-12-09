@@ -61,6 +61,9 @@ mod blocks;
 /// controls, by pin and by the control's id, and each table's list.
 #[derive(Default)]
 pub struct PinsPane {
+    /// No pin's button is the window's default: the window asks something across it (the
+    /// settings notice's Start Fresh?), whose answer is.
+    pub(crate) defaults_held: bool,
     fields: HashMap<(String, String), Child<TextField>>,
     checks: HashMap<(String, String), bool>,
     choices: HashMap<(String, String), usize>,
@@ -997,6 +1000,7 @@ impl ArmadaApp {
     pub(crate) fn build_pins_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
         // (Drawn for this person: a pause of theirs is "by you".)
         self.pins_pane.me = Some(self.config.user.handle.clone());
+        self.pins_pane.defaults_held = !self.page_default();
         self.pin_files_known();
         let mut head = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
         if self.back_in_page() {
@@ -1727,7 +1731,7 @@ impl PinsPane {
                 };
                 // (Never the default in a grid's row: Return anywhere in the window would
                 // answer one row's question for the person.)
-                let default = prop_flag(block, "default") && row.is_none();
+                let default = prop_flag(block, "default") && row.is_none() && !self.defaults_held;
                 // (A press on its way: every button of the pin off, the one pressed saying so.)
                 let sending = self.sending.get(&pin.name);
                 let shown = if sending == Some(&id) { olo_kit::tr!("Sending…").to_owned() } else { label.clone() };

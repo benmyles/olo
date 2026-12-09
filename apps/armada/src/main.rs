@@ -41,6 +41,7 @@ mod remove_agent;
 mod saving;
 mod screens_host;
 mod screens_tab;
+mod settings_notice;
 mod term_sync;
 mod terminal_copies;
 mod terminal_view;
@@ -71,13 +72,14 @@ use olo_kit::{
 use olo_theme::{Rgba, ThemeMode};
 use serde::{Deserialize, Serialize};
 
-use crate::config::{AppFiles, ClientConfig, HostEntry, LocalUserConfig, load_config, load_config_at, save_config_at};
+use crate::config::{AppFiles, ClientConfig, HostEntry, LocalUserConfig, Settings, load_config, load_settings_at, save_config_at};
 use crate::host_dialog::ManageHostsDialog;
 use crate::host_wizard::{HostDeprovisionWizard, HostSetupWizard};
 use crate::launch_lead_dialog::LaunchLeadDialog;
 use crate::provider_login_dialog::ProviderLoginDialog;
 use crate::providers::{PoolPane, ProvidersMsg};
 use crate::remote_folder_dialog::RemoteFolderDialog;
+use crate::settings_notice::SettingsNotice;
 use crate::terminal_view::{Lock, LockSay, Redirect, TerminalEvent, TerminalView};
 use crate::transport::ArmadaConn;
 use crate::vault_import_dialog::VaultImportDialog;
@@ -284,6 +286,19 @@ enum Msg {
     HostsUpdated(Vec<HostEntry>, Option<String>, LocalUserConfig, bool),
     HostSaved(HostEntry, LocalUserConfig),
     HostDeprovisioned(String),
+    /// Start Fresh… on the notice that the settings file didn't read: its question.
+    StartFresh,
+    /// The question's Cancel: the file kept, nothing saved.
+    KeepUnread,
+    /// The question's Start Fresh: the file put aside, and the settings saved from now on.
+    PutAside,
+    /// Close on the notice that says where the file was put.
+    CloseFreshNotice,
+    /// The notice's title in the menu bar's line, clicked: its whole shown below the bar, or
+    /// put away.
+    ShowSettingsNotice,
+    /// Close on the notice's whole, shown from the menu bar's line.
+    HideSettingsNotice,
     OpenProviderLoginDialog(CliKind),
     ProviderAuthUpdated(CliKind, AgyAuthStatus),
     SetProviderPool(CliKind, bool),
@@ -507,6 +522,18 @@ struct ArmadaApp {
     config: ClientConfig,
     /// Where it keeps its settings and Activity's places: the account's (a test's own).
     files: AppFiles,
+    /// The settings file as the window found it, where it didn't read: nothing is saved over
+    /// it until the person starts fresh (found-7).
+    settings_unread: Option<crate::config::Unread>,
+    /// What the notice says of it, as the person has gone on.
+    settings_notice: SettingsNotice,
+    /// Where Start Fresh put the file it couldn't read: said in the notice's place till the
+    /// person closes it.
+    settings_aside: Option<std::path::PathBuf>,
+    /// The notice's whole shown below the menu bar, from its line there (a short window's).
+    settings_notice_shown: bool,
+    /// A save that failed, said once in the notice's place until one works.
+    save_failed: Option<std::io::ErrorKind>,
     conn: Option<Arc<ArmadaConn>>,
     /// The connected host's daemon is another build than this app's own: Update… offered.
     daemon_behind: bool,
@@ -756,19 +783,20 @@ struct ArmadaApp {
 impl ArmadaApp {
     fn new(saved: Option<SavedWindowState>, cx: &mut Cx<Self>) -> Self {
         let files = AppFiles::the_accounts();
-        let config = load_config_at(&files.hosts);
-        Self::with_files(saved, config, files, cx)
+        let settings = load_settings_at(&files.hosts);
+        Self::with_files(saved, settings, files, cx)
     }
 
     /// The window with `config`'s hosts, keeping its files in a folder of its own (a test's).
     #[cfg(test)]
     fn with_config(saved: Option<SavedWindowState>, config: ClientConfig, cx: &mut Cx<Self>) -> Self {
-        Self::with_files(saved, config, AppFiles::of_a_test(), cx)
+        Self::with_files(saved, Settings { config, unread: None }, AppFiles::of_a_test(), cx)
     }
 
-    /// The window with `config`'s hosts (a test's: none, so nothing is dialled), keeping its
-    /// settings and Activity's places in `files`.
-    fn with_files(saved: Option<SavedWindowState>, config: ClientConfig, files: AppFiles, cx: &mut Cx<Self>) -> Self {
+    /// The window with the `settings`' hosts (a test's: none, so nothing is dialled), keeping
+    /// its settings and Activity's places in `files`.
+    fn with_files(saved: Option<SavedWindowState>, settings: Settings, files: AppFiles, cx: &mut Cx<Self>) -> Self {
+        let Settings { config, unread: settings_unread } = settings;
         let typing_conn: TypingConn = Arc::new((olo_sync::Mutex::new(None), olo_sync::Condvar::new()));
         let typing_lost = cx.messenger();
         let pty_tx = pty_writer(typing_conn.clone(), move |told| {
@@ -924,6 +952,11 @@ impl ArmadaApp {
             pin_drawing: Default::default(),
             activity: crate::activity_tab::ActivityPane::new(files.activity_saved.clone()),
             files,
+            settings_unread,
+            settings_notice: SettingsNotice::Unread,
+            settings_aside: None,
+            settings_notice_shown: false,
+            save_failed: None,
             arrivals: Default::default(),
             selected_vault_item: None,
             fill_choice: None,
@@ -1291,6 +1324,20 @@ impl ArmadaApp {
         self.conn.is_none() && !self.connecting
     }
 
+    /// The settings saved as the window has them now: held while the file it found didn't
+    /// read (nothing reaches the disk until the person starts fresh); a save that fails is
+    /// said once, in the notice's place, until one works.
+    fn keep_settings(&mut self, cx: &mut Cx<Self>) {
+        if self.settings_unread.is_some() {
+            return;
+        }
+        let failed = save_config_at(&self.files.hosts, &self.config).err().map(|e| e.kind());
+        if failed != self.save_failed {
+            self.save_failed = failed;
+            cx.invalidate();
+        }
+    }
+
     /// A connection to `host_id` the person asked for (or the window's first).
     fn connect_host(&mut self, host_id: &str, cx: &mut Cx<Self>) {
         self.connect_gives_keyboard = true;
@@ -1312,7 +1359,7 @@ impl ArmadaApp {
             self.board_pane.fleet.tree_changed();
         }
         self.config.active_host_id = Some(host.id.clone());
-        let _ = save_config_at(&self.files.hosts, &self.config);
+        self.keep_settings(cx);
         self.connecting = true;
         self.connection_error = None;
         self.call_trouble = None;
@@ -2829,7 +2876,7 @@ impl ArmadaApp {
             Some(tool) => olo_kit::tr!("{} asks to use {}", agent.handle, tool),
             None => olo_kit::tr!("{} asks for an approval", agent.handle),
         };
-        let mut button = Button::new(olo_kit::tr!("Answer in Terminal")).id("answer-in-terminal").default(true).on_click(cx.msg(Msg::AnswerInTerminal));
+        let mut button = Button::new(olo_kit::tr!("Answer in Terminal")).id("answer-in-terminal").default(self.page_default()).on_click(cx.msg(Msg::AnswerInTerminal));
         if compact {
             button = button.small();
             // (The title as wide as it is, to two fifths of the row, cut past that, never less
@@ -2890,7 +2937,7 @@ impl ArmadaApp {
                     olo_kit::words::tr("Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there."),
                     compact,
                 );
-                let footer = footer.child(Button::new("New Project…").default(true).on_click(cx.msg(Msg::OpenNewProject)));
+                let footer = footer.child(Button::new("New Project…").default(self.page_default()).on_click(cx.msg(Msg::OpenNewProject)));
                 return div().flex().flex_col().gap(px(m::STACK)).size_full().child(empty_well).child(footer).into_element();
             }
             let empty_well = armada_empty_well(
@@ -2901,8 +2948,8 @@ impl ArmadaApp {
             );
             // (One lead a project: where it has one, the way to it, never a second.)
             let lead = match self.project_lead() {
-                Some(lead) => Button::new("Show Lead").default(true).on_click(cx.msg(Msg::ShowAgent(lead.handle.clone()))),
-                None => Button::new("Launch Lead Agent…").default(true).on_click(cx.msg(Msg::OpenLaunchLeadDialog(None))),
+                Some(lead) => Button::new("Show Lead").default(self.page_default()).on_click(cx.msg(Msg::ShowAgent(lead.handle.clone()))),
+                None => Button::new("Launch Lead Agent…").default(self.page_default()).on_click(cx.msg(Msg::OpenLaunchLeadDialog(None))),
             };
             let footer = footer.child(Button::new("New Terminal").on_click(cx.msg(Msg::NewTerminal(None)))).child(lead);
             return div().flex().flex_col().gap(px(m::STACK)).size_full().child(empty_well).child(footer).into_element();
@@ -3158,7 +3205,7 @@ impl ArmadaApp {
                                 .child(status_mark_el(StatusMark::Warning, p.panel_background))
                                 .child(StringView::new(format!("Read-only fork of {parent_id} · writes stay routed to {parent_owner}")).small(true).cut_words(true).height(m::LABEL_ROW)),
                         )
-                        .child(Button::new("Make It the Lead").small().default(true).on_click(cx.msg(Msg::AdoptFork))),
+                        .child(Button::new("Make It the Lead").small().default(self.page_default()).on_click(cx.msg(Msg::AdoptFork))),
                 )
             } else {
                 beos_alert_card(
@@ -3173,7 +3220,7 @@ impl ArmadaApp {
                             .wrap(true)
                             .into_element(),
                     ],
-                    button_row().child(Button::new("Make It the Lead").default(true).on_click(cx.msg(Msg::AdoptFork))),
+                    button_row().child(Button::new("Make It the Lead").default(self.page_default()).on_click(cx.msg(Msg::AdoptFork))),
                 )
             };
             col = col.child(fork_alert);
@@ -3237,7 +3284,7 @@ impl ArmadaApp {
                     btn = btn.small();
                 }
                 if ch.safe_once {
-                    btn = btn.default(true);
+                    btn = btn.default(self.page_default());
                 }
                 actions = actions.child(btn);
             }
@@ -3587,7 +3634,7 @@ impl ArmadaApp {
                     .gap(px(m::TIGHT))
                     .w_full()
                     .child(Button::new("Cancel").on_click(cx.msg(Msg::CloseSheet)))
-                    .child(Button::new("Type It").default(true).enabled(ready).on_click(cx.msg(Msg::SubmitSheet))),
+                    .child(Button::new("Type It").default(self.page_default()).enabled(ready).on_click(cx.msg(Msg::SubmitSheet))),
             );
         olo_card("screen-fill-vault-sheet", Some(p.keyboard_navigation), Some(p.keyboard_navigation), inner)
     }
@@ -3786,6 +3833,17 @@ impl View for ArmadaApp {
         // (Its keys as a terminal's window gets them: Olo Agent Armada is one of Olo's
         // terminals to the keyboard, `app_keys::OLO_TERMINALS`.)
         let menus = self.menus(cx);
+        // (The notice that the settings didn't read or save: across the window under its menu
+        // bar, what is laid out under it having the window less its height; or, in a short
+        // window, in the menu bar's line right of its titles, and its whole, where shown,
+        // over the page.)
+        let notice = self.settings_notice(win_w, f32::from(cx.viewport_size().height), crate::settings_notice::titles_end(&menus), cx);
+        let (notice_under, notice_line, notice_whole) = match notice {
+            Some(crate::settings_notice::Notice::Under(under, h)) => (Some((under, h)), None, None),
+            Some(crate::settings_notice::Notice::Line { line, x, width, whole }) => (None, Some((line, x, width)), whole.map(|whole| *whole)),
+            None => (None, None, None),
+        };
+        let win_h = win_h - notice_under.as_ref().map_or(0.0, |(_, h)| *h);
         let tool_menus = menus.clone();
         let menu_bar = MenuBar::said(cx, menus, Self::menus, olo_kit::menu::on_command, true);
 
@@ -3901,7 +3959,13 @@ impl View for ArmadaApp {
         if self.standalone_csd {
             root = root.child(build_standalone_csd_bar_titled("Olo Agent Armada", cx));
         }
-        root = root.child(menu_bar).child(main_row).children(status_bar);
+        let bar_line = div()
+            .relative()
+            .w_full()
+            .flex_shrink_0()
+            .child(menu_bar)
+            .children(notice_line.map(|(line, x, width)| div().absolute().top(px(0.0)).left(px(x)).w(px(width)).h(px(olo_kit::menu::BAR_HEIGHT)).child(line)));
+        root = root.child(bar_line).children(notice_under.map(|(notice, _)| notice)).child(main_row).children(status_bar);
         if self.standalone_csd {
             root = root.child(
                 canvas(|g, b| {
@@ -3914,6 +3978,14 @@ impl View for ArmadaApp {
                 .inset_0(),
             );
         }
+        // (Last, so over the page: the notice's whole, shown from its line in the menu bar,
+        // hung from the bar's edge as a menu is, with the shadow of a panel floating over
+        // everything: apart from the bar, the tabs' tops showed above it.)
+        let below_bar = if self.standalone_csd { CSD_BAR_HEIGHT } else { 0.0 } + olo_kit::menu::BAR_HEIGHT;
+        root = root.children(notice_whole.map(|whole| {
+            let shadow = canvas(|g, b| style::soft_shadow(g, b, &theme::palette())).paint_key(style::key("settings-notice-shadow")).absolute().inset_0();
+            div().absolute().top(px(below_bar)).left(px(m::SPACING)).right(px(m::SPACING)).child(shadow).child(whole)
+        }));
         root.into_element()
     }
 
@@ -3936,6 +4008,7 @@ impl ArmadaApp {
             // (Agents there can't run containers: the account's podman service isn't on, as
             // its daemon says; a daemon from before says nothing.)
             containers_off: self.conn.is_some() && self.status.as_ref().and_then(|st| st.containers.as_ref()).is_some_and(|c| !c.on),
+            settings_held: self.settings_unread.is_some(),
         }
     }
 
@@ -4087,6 +4160,45 @@ impl ArmadaApp {
                 self.side_pane.show_pane();
                 cx.invalidate();
             }
+            Msg::StartFresh => {
+                // (The question takes the keyboard while it asks: its Return and Escape are
+                // heard only where nothing has it, and an agent's terminal takes every key,
+                // Return too. Answered, the tab's control has it again, `keyboard_after`.)
+                cx.blur();
+                self.settings_notice = SettingsNotice::Asking;
+                cx.invalidate();
+            }
+            Msg::KeepUnread => {
+                self.settings_notice = SettingsNotice::Unread;
+                cx.invalidate();
+            }
+            Msg::PutAside => {
+                let Some(unread) = self.settings_unread.clone() else { return };
+                match crate::config::put_aside(&self.files.hosts, &unread) {
+                    crate::config::Fresh::Aside(aside) => {
+                        self.settings_unread = None;
+                        self.settings_notice = SettingsNotice::Unread;
+                        self.settings_aside = Some(aside);
+                        self.keep_settings(cx);
+                    }
+                    crate::config::Fresh::Changed => self.settings_notice = SettingsNotice::Changed,
+                    crate::config::Fresh::NotMoved(kind) => self.settings_notice = SettingsNotice::NotMoved(kind),
+                }
+                cx.invalidate();
+            }
+            Msg::CloseFreshNotice => {
+                self.settings_aside = None;
+                self.settings_notice_shown = false;
+                cx.invalidate();
+            }
+            Msg::ShowSettingsNotice => {
+                self.settings_notice_shown = !self.settings_notice_shown;
+                cx.invalidate();
+            }
+            Msg::HideSettingsNotice => {
+                self.settings_notice_shown = false;
+                cx.invalidate();
+            }
             Msg::OpenManageHosts => {
                 let hosts = self.config.hosts.clone();
                 let user = self.config.user.clone();
@@ -4107,6 +4219,7 @@ impl ArmadaApp {
                 HostSetupWizard::open(
                     user,
                     default_local,
+                    self.settings_unread.is_some(),
                     Arc::new(move |h, u| {
                         messenger.send(Msg::HostSaved(h, u));
                     }),
@@ -4116,7 +4229,7 @@ impl ArmadaApp {
             Msg::KeepAgentsSudo => {
                 if let Some(host) = self.config.active_host_id.clone().and_then(|id| self.config.hosts.iter_mut().find(|h| h.id == id)) {
                     host.agents_sudo_kept = true;
-                    let _ = save_config_at(&self.files.hosts, &self.config);
+                    self.keep_settings(cx);
                 }
                 cx.invalidate();
             }
@@ -4126,6 +4239,7 @@ impl ArmadaApp {
                 HostSetupWizard::open_to_take_back(
                     host,
                     self.config.user.clone(),
+                    self.settings_unread.is_some(),
                     Arc::new(move |h, u| {
                         messenger.send(Msg::HostSaved(h, u));
                     }),
@@ -4137,6 +4251,7 @@ impl ArmadaApp {
                 HostSetupWizard::open_for(
                     host,
                     self.config.user.clone(),
+                    self.settings_unread.is_some(),
                     Arc::new(move |h, u| {
                         messenger.send(Msg::HostSaved(h, u));
                     }),
@@ -4160,7 +4275,7 @@ impl ArmadaApp {
                 self.config.hosts = hosts;
                 self.config.active_host_id = active_id.clone();
                 self.config.user = user;
-                let _ = save_config_at(&self.files.hosts, &self.config);
+                self.keep_settings(cx);
                 // (Its keys off, or its address changed, from now: not at the reconnection.)
                 self.keys_channel_still_allowed();
                 if reconnect {
@@ -4183,7 +4298,7 @@ impl ArmadaApp {
                     self.config.hosts.push(host.clone());
                 }
                 self.config.active_host_id = Some(host.id.clone());
-                let _ = save_config_at(&self.files.hosts, &self.config);
+                self.keep_settings(cx);
                 // (As Manage Hosts does: its keys off, or its address changed, from now.)
                 self.keys_channel_still_allowed();
                 self.connect_host(&host.id, cx);
@@ -4207,7 +4322,7 @@ impl ArmadaApp {
                 if self.config.active_host_id.as_deref() == Some(host_id.as_str()) && !is_local {
                     self.config.active_host_id = self.config.hosts.first().map(|h| h.id.clone());
                 }
-                let _ = save_config_at(&self.files.hosts, &self.config);
+                self.keep_settings(cx);
                 if !is_local && let Some(hid) = self.config.active_host_id.clone() {
                     self.connect_host(&hid, cx);
                 }
@@ -4517,7 +4632,7 @@ impl ArmadaApp {
             Msg::CloseVaultNotice => {
                 if let Some(key) = self.vault_notice_key().filter(|key| !self.config.vault_notices_closed.contains(key)) {
                     self.config.vault_notices_closed.push(key);
-                    let _ = save_config_at(&self.files.hosts, &self.config);
+                    self.keep_settings(cx);
                 }
                 cx.invalidate();
             }
@@ -4817,7 +4932,7 @@ impl ArmadaApp {
                     }
                 }
                 let look = look.clone();
-                let _ = save_config_at(&self.files.hosts, &self.config);
+                self.keep_settings(cx);
                 self.terminal.update(cx, |t, cx| t.set_look(look.clone(), cx));
                 self.jobs_pane.output.update(cx, |t, cx| t.set_look(look, cx));
                 cx.invalidate();
@@ -5404,7 +5519,7 @@ impl ArmadaApp {
                 if self.standalone {
                     theme::set_standalone_mode(mode);
                     self.config.standalone_theme = Some(if mode == ThemeMode::Dark { "dark".into() } else { "light".into() });
-                    let _ = save_config_at(&self.files.hosts, &self.config);
+                    self.keep_settings(cx);
                     cx.invalidate();
                 }
             }
@@ -5467,8 +5582,9 @@ impl ArmadaApp {
 
         let active_is_local = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).is_some_and(HostEntry::is_local);
         let manage = Button::new("Manage Hosts…").on_click(cx.msg(Msg::OpenManageHosts));
-        let main =
-            button_row().child(Button::new("Try Again").on_click(cx.msg(Msg::RetryConnect))).child(Button::new("Set Up Host…").default(true).on_click(cx.msg(Msg::OpenSetupWizard(active_is_local))));
+        let main = button_row()
+            .child(Button::new("Try Again").on_click(cx.msg(Msg::RetryConnect)))
+            .child(Button::new("Set Up Host…").default(self.page_default()).on_click(cx.msg(Msg::OpenSetupWizard(active_is_local))));
         // (Manage Hosts… apart at the left, a section from the others at least; where the
         // card's column hasn't that, on a row of its own over them.)
         let actions = if card.stacked {
@@ -5663,6 +5779,9 @@ pub(crate) fn trouble_said(host: Option<&str>, words: &str) -> String {
 
 /// Sleek 32pt standalone CSD titlebar rendered ONLY on CSD-only Linux Wayland
 /// desktops (GNOME / Mutter) where no compositor window decoration exists.
+/// How tall the title bar of a window drawn standalone is.
+const CSD_BAR_HEIGHT: f32 = 32.0;
+
 fn build_standalone_csd_bar_titled<V: View>(title: &str, cx: &mut Cx<V>) -> Element {
     let title_str = title.to_owned();
     let bg = canvas(|g, b| {
@@ -5701,7 +5820,21 @@ fn build_standalone_csd_bar_titled<V: View>(title: &str, cx: &mut Cx<V>) -> Elem
 
     let close_btn = Button::new("×").id("csd-close-btn").small().tip("Close Window").on_click(cx.listener(|_, _, wcx| wcx.close_window()));
 
-    div().relative().w_full().h(px(32.0)).px(px(10.0)).flex().flex_row().items_center().justify_between().gap(px(8.0)).flex_shrink_0().child(bg).child(drag_region).child(close_btn).into_element()
+    div()
+        .relative()
+        .w_full()
+        .h(px(CSD_BAR_HEIGHT))
+        .px(px(10.0))
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap(px(8.0))
+        .flex_shrink_0()
+        .child(bg)
+        .child(drag_region)
+        .child(close_btn)
+        .into_element()
 }
 
 pub(crate) fn is_standalone_csd_env() -> bool {
@@ -6417,6 +6550,14 @@ pub(crate) fn keep_or_go<V: View>(cx: &Cx<V>, go: Button, keep: &'static str, ke
 where
     V::Message: Clone,
 {
+    keep_or_go_sized(cx, go, keep, keep_msg, false)
+}
+
+/// [`keep_or_go`], its keeping button small where `small` (a row's).
+pub(crate) fn keep_or_go_sized<V: View>(cx: &Cx<V>, go: Button, keep: &'static str, keep_msg: V::Message, small: bool) -> Element
+where
+    V::Message: Clone,
+{
     let escape = cx.msg::<olo_kit::KeyDownEvent>(keep_msg.clone());
     button_row()
         .on_window_key_down(move |e: &olo_kit::KeyDownEvent, wcx: &mut olo_kit::WindowCx| {
@@ -6426,7 +6567,10 @@ where
             }
         })
         .child(go)
-        .child(Button::new(keep).default(true).on_click(cx.msg(keep_msg)))
+        .child({
+            let keep = Button::new(keep).default(true).on_click(cx.msg(keep_msg));
+            if small { keep.small() } else { keep }
+        })
 }
 
 /// Native Olo lifted card surface with uniform left inset (so text NEVER shifts horizontally
@@ -7177,6 +7321,184 @@ mod tree_rows {
         assert!(!folder.exists(), "{} left after its window", folder.display());
     }
 
+    /// A window over a settings file it can't read saves nothing over it, from its start's
+    /// connection on, and says so across the window, in its whole and in its row (a short
+    /// window), never by a value from the file; Start Fresh… asks, its keeping answer on the
+    /// right, Return's and Escape's; its Start Fresh puts the file aside, bytes and mode as
+    /// they were, says where in the notice's place, and the window saves from then on.
+    /// (Fault: the start's connection saved This Computer alone over a newer build's file,
+    /// every host lost: found-7.)
+    #[test]
+    fn a_window_over_settings_it_cant_read_saves_nothing_until_started_fresh() {
+        use crate::projects::test_host::{alert_buttons, alert_says, press_key};
+        use std::os::unix::fs::PermissionsExt as _;
+        let _lint = olo_kit::lint::Lint::new();
+        let files = AppFiles::of_a_test();
+        let hosts = files.hosts.clone();
+        std::fs::create_dir_all(hosts.parent().unwrap()).unwrap();
+        let bytes = "{\"hosts\": [{\"id\": \"lab\", \"label\": \"Lab\", \"address\": \"dana@lab.example\", \"ssh_auth\": {\"kind\": \"passkey\", \"reference\": \"op://dana-vault/lab/key\"}}], \"active_host_id\": \"lab\"}";
+        std::fs::write(&hosts, bytes).unwrap();
+        std::fs::set_permissions(&hosts, std::fs::Permissions::from_mode(0o640)).unwrap();
+        let mut settings = crate::config::load_settings_at(&hosts);
+        // (This Computer's daemon: a socket of the test's own, never there.)
+        settings.config.hosts[0].socket_path = Some(hosts.with_file_name("d.sock").to_string_lossy().into_owned());
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_files(None, settings, files, cx));
+        let title = "Armada Can’t Read Its Settings";
+        let said = |window: &WindowHandle<ArmadaApp>| {
+            ask(window, |_, _| ());
+            olo_kit::lint::nodes(window).into_iter().find(|n| n.role == "Alert" && n.name.as_deref() == Some(title))
+        };
+        let values = ["dana@", "lab.example", "passkey", "op://", "\"Lab\""];
+        let at = |width: f32, height: f32, scale: f32| {
+            let until = std::time::Instant::now() + WAIT;
+            while !ask(&window, move |_, cx| {
+                cx.set_headless_scale(scale);
+                cx.resize_window(olo_kit::size(px(width), px(height)));
+                cx.scale_factor() == scale && (f32::from(cx.viewport_size().width) - width).abs() < 0.5 && (f32::from(cx.viewport_size().height) - height).abs() < 0.5
+            }) {
+                assert!(std::time::Instant::now() < until, "the window never came to {width}×{height} at {scale}×");
+            }
+        };
+        let click = |x: f32, y: f32| {
+            let at = point(px(x), px(y));
+            ask(&window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
+            ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, true)).recv_timeout(WAIT).expect("the display thread takes the press");
+            ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
+            ask(&window, |_, _| ());
+        };
+        // (Its buttons, left to right, in the alert at `y` or below: the title in the menu
+        // bar's line, a button that shows the whole, left out.)
+        let buttons_of = |window: &WindowHandle<ArmadaApp>, name: &str, below: f32| {
+            ask(window, |_, _| ());
+            let nodes = olo_kit::lint::nodes(window);
+            let alert = nodes.iter().find(|n| n.role == "Alert" && n.name.as_deref() == Some(name) && n.y >= below).unwrap_or_else(|| panic!("no alert {name} below {below}"));
+            let mut buttons: Vec<_> = nodes
+                .iter()
+                .filter(|n| {
+                    n.role == "Button"
+                        && n.name.as_deref() != Some(name)
+                        && n.x >= alert.x
+                        && n.x + n.width <= alert.x + alert.width + 0.5
+                        && n.y >= alert.y
+                        && n.y + n.height <= alert.y + alert.height + 0.5
+                })
+                .cloned()
+                .collect();
+            buttons.sort_by(|a, b| a.x.total_cmp(&b.x));
+            buttons
+        };
+        let names = |buttons: Vec<olo_kit_base::commands::UiNode>| buttons.into_iter().filter_map(|n| n.name).collect::<Vec<_>>();
+        // (Whole under the menu bar in a tall window, wide and a vertical third; in a short one,
+        // in the menu bar's line right of its titles, the pages' room their own: a horizontal
+        // half and a quarter; in one so narrow too that its bar folds its titles, the row
+        // under the bar.)
+        let form = |window: &WindowHandle<ArmadaApp>, width: f32, height: f32| {
+            ask(window, move |app, cx| {
+                let titles_end = crate::settings_notice::titles_end(&app.menus(cx));
+                match app.settings_notice(width, height, titles_end, cx) {
+                    Some(crate::settings_notice::Notice::Line { .. }) => (true, 0.0),
+                    Some(crate::settings_notice::Notice::Under(_, h)) => (false, h),
+                    None => panic!("no notice at {width}×{height}"),
+                }
+            })
+        };
+        for (width, height) in [(1060.0, 680.0), (420.0, 680.0), (1060.0, 400.0), (640.0, 400.0), (360.0, 300.0)] {
+            for scale in [1.0f32, 1.5, 2.0] {
+                at(width, height, scale);
+                let alert = said(&window).unwrap_or_else(|| panic!("no notice at {width}×{height}, {scale}×"));
+                let nodes = olo_kit::lint::nodes(&window);
+                let (in_line, kept) = form(&window, width, height);
+                if height < crate::settings_notice::ROW_UNDER && width >= 560.0 {
+                    // (In the bar's line, right of its last title: where the kit's bar puts its
+                    // titles, as `settings_notice::titles_end` has them. Fault: a row under the
+                    // bar left a horizontal third's pages less room than they fit in.)
+                    let titles_end = nodes.iter().filter(|n| n.role == "MenuBarItem").map(|n| n.x + n.width).fold(0.0f32, f32::max);
+                    assert!(titles_end > 0.0, "no menu bar's titles");
+                    let placed = alert.y >= 0.0 && alert.y + alert.height <= olo_kit::menu::BAR_HEIGHT + 0.5 && alert.x > titles_end && alert.x + alert.width <= width + 0.5;
+                    assert!(placed, "{width}×{height}, {scale}×: at {},{} {}×{}, not in the bar's line right of its titles (to {titles_end})", alert.x, alert.y, alert.width, alert.height);
+                    assert!(in_line, "{width}×{height}: room taken from the pages");
+                } else {
+                    // (Under the bar, its card filling the room kept for it, to the device pixel:
+                    // what is under it is laid out in the window less that room, neither
+                    // overlapped nor apart.)
+                    assert!(!in_line && alert.y >= olo_kit::menu::BAR_HEIGHT - 0.5, "{width}×{height}, {scale}×: not under the bar");
+                    let pad = if height < crate::settings_notice::ROW_UNDER { m::TIGHT } else { m::SPACING };
+                    assert!((alert.height + pad - kept).abs() * scale < 1.0, "{width}×{height}, {scale}×: its card is {} tall in {kept} kept", alert.height + pad);
+                }
+                let words = nodes.into_iter().filter(|n| n.y < alert.y + alert.height).flat_map(|n| [n.name, n.value]).flatten().collect::<Vec<_>>().join(" ");
+                assert!(words.contains("hosts.json") && words.contains("line 1"), "{width}×{height}: where isn't said: {words}");
+                assert!(values.iter().all(|value| !words.contains(value)), "{width}×{height}: a value from the file said: {words}");
+                assert_eq!(names(buttons_of(&window, title, 0.0)), ["Start Fresh…"], "{width}×{height}, {scale}×");
+            }
+        }
+        // (A line without the width for its button: the mark and the title, which shows the
+        // whole below the bar, Start Fresh… there; its Close puts it away.)
+        at(560.0, 400.0, 1.0);
+        assert!(buttons_of(&window, title, 0.0).is_empty(), "a button in a line without room for it");
+        let show = olo_kit::lint::nodes(&window).into_iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(title)).expect("the title shows the whole");
+        click(show.x + show.width / 2.0, show.y + show.height / 2.0);
+        let below = olo_kit::menu::BAR_HEIGHT - 0.5;
+        assert_eq!(names(buttons_of(&window, title, below)), ["Close", "Start Fresh…"]);
+        let close = buttons_of(&window, title, below).into_iter().next().unwrap();
+        click(close.x + close.width / 2.0, close.y + close.height / 2.0);
+        // (Its own whole: the absent daemon's alert is in the page too.)
+        let wholes = olo_kit::lint::nodes(&window).into_iter().filter(|n| n.role == "Alert" && n.name.as_deref() == Some(title) && n.y >= below).count();
+        assert_eq!(wholes, 0, "the whole not put away");
+        at(1060.0, 680.0, 1.0);
+        // (The start's connection, and a change the person makes: neither saved.)
+        ask(&window, |app, cx| app.message(Msg::TerminalLook(TerminalLook::Bigger), cx));
+        assert_eq!(std::fs::read_to_string(&hosts).unwrap(), bytes, "saved over while unread");
+
+        // (Something has the keyboard when it asks, as an agent's terminal does (this window
+        // has no host: Tab gives it to a control): asking takes it. Fault: the question's
+        // Return and Escape went to the agent's program.)
+        let focused = |window: &WindowHandle<ArmadaApp>| {
+            ask(window, |_, _| ());
+            olo_kit::lint::nodes(window).into_iter().filter(|n| n.focused).map(|n| (n.role, n.name)).collect::<Vec<_>>()
+        };
+        let tab = |window: &WindowHandle<ArmadaApp>| {
+            ask(window, |_, cx| cx.headless_key("tab")).recv_timeout(WAIT).expect("the display thread takes the key");
+            assert!(!focused(window).is_empty(), "Tab gave nothing the keyboard");
+        };
+        tab(&window);
+        let fresh = alert_buttons(&window, title).into_iter().next().unwrap();
+        click(fresh.x + fresh.width / 2.0, fresh.y + fresh.height / 2.0);
+        let question = "Start Fresh?";
+        for key in ["enter", "escape"] {
+            assert_eq!(alert_says(&window, question), ["Start Fresh", "Cancel"], "the keeping answer isn't on the right");
+            let has = focused(&window);
+            assert!(has.is_empty(), "{key}: {has:?} has the keyboard while it asks");
+            press_key(&window, key);
+            assert!(said(&window).is_some(), "{key}: not kept");
+            assert_eq!(std::fs::read_to_string(&hosts).unwrap(), bytes, "{key}: moved");
+            tab(&window);
+            ask(&window, |app, cx| app.message(Msg::StartFresh, cx));
+        }
+        let go = alert_buttons(&window, question).into_iter().next().unwrap();
+        click(go.x + go.width / 2.0, go.y + go.height / 2.0);
+        let aside = hosts.with_file_name("hosts.json.unread-1");
+        assert_eq!(std::fs::read_to_string(&aside).unwrap(), bytes);
+        assert_eq!(std::fs::metadata(&aside).unwrap().permissions().mode() & 0o7777, 0o640);
+        assert!(said(&window).is_none() && !olo_kit::lint::nodes(&window).iter().any(|n| n.role == "Alert" && n.name.as_deref() == Some(question)), "still said");
+        // (Where it went, said whole, till it is closed. Fault: said in the status line, the
+        // new name cut off.)
+        let started = "Armada Started Fresh";
+        let notice = olo_kit::lint::nodes(&window).into_iter().find(|n| n.role == "Alert" && n.name.as_deref() == Some(started)).expect("where it went isn't said");
+        let words = olo_kit::lint::nodes(&window).into_iter().filter(|n| n.y >= notice.y && n.y < notice.y + notice.height && n.role != "Alert").filter_map(|n| n.name).collect::<Vec<_>>().join(" ");
+        assert!(words.contains("hosts.json.unread-1") && words.contains("quit Armada"), "{words}");
+        let close = alert_buttons(&window, started).into_iter().next().unwrap();
+        assert_eq!(alert_says(&window, started), ["Close"]);
+        click(close.x + close.width / 2.0, close.y + close.height / 2.0);
+        let alerts = olo_kit::lint::nodes(&window).into_iter().filter(|n| n.role == "Alert").filter_map(|n| n.name).collect::<Vec<_>>();
+        assert!(!alerts.iter().any(|name| name == started), "not closed: {alerts:?}");
+        // (Saved from now on: This Computer, and the text size changed since it started.)
+        let saved: ClientConfig = serde_json::from_slice(&std::fs::read(&hosts).expect("saved once started fresh")).unwrap();
+        assert_eq!(saved.hosts.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), ["local"]);
+        assert_eq!(saved.terminal.font_size, ask(&window, |app, _| app.config.terminal.font_size));
+        assert_eq!(std::fs::metadata(&hosts).unwrap().permissions().mode() & 0o7777, 0o600);
+        window.close();
+    }
+
     /// A question in a page that removes or stops something (Vault's Remove Item, Activity's
     /// Remove File, Status ▸ Jobs' Cancel Job, Status's Dismiss of several board items) keeps
     /// at a Return and at an Escape: its keeping button on the right, nothing asked of the
@@ -7708,7 +8030,14 @@ mod tree_rows {
         for (id, field) in [("here", "Dieser Computer"), ("far", "This Computer")] {
             let (tx, rx) = mpsc::channel::<Vec<HostEntry>>();
             let tx = std::sync::Mutex::new(tx);
-            let connection = crate::host_dialog::HostsConnection { active_host_id: Some(id.into()), connected_host_id: None, connecting: false, connection_error: None, containers_off: false };
+            let connection = crate::host_dialog::HostsConnection {
+                active_host_id: Some(id.into()),
+                connected_host_id: None,
+                connecting: false,
+                connection_error: None,
+                containers_off: false,
+                settings_held: false,
+            };
             let user = LocalUserConfig { handle: "dana".into(), email: String::new(), display_name: "dana".into() };
             let dialog = crate::host_dialog::ManageHostsDialog::open(hosts.clone(), connection, user, Arc::new(move |hosts, _, _, _| {
                 let _ = tx.lock().unwrap().send(hosts);
@@ -8052,7 +8381,7 @@ mod tree_rows {
         let host = HostEntry {
             id: "box".into(),
             label: "build-box".into(),
-            address: "ben@build-box".into(),
+            address: "dana@build-box".into(),
             ssh_key_op_ref: None,
             ssh_auth: crate::config::SshAuth::Auto,
             socket_path: None,
@@ -10227,10 +10556,10 @@ mod heard_while_listed {
         serde_json::from_value(serde_json::json!({ "id": id, "label": id, "address": "local", "socket_path": sock })).unwrap()
     }
 
-    /// A window of person ben's on `hosts`, connecting to the first.
+    /// A window of person dana's on `hosts`, connecting to the first.
     fn window_of(hosts: Vec<HostEntry>) -> WindowHandle<ArmadaApp> {
         let mut config = ClientConfig { active_host_id: hosts.first().map(|h| h.id.clone()), hosts, ..Default::default() };
-        config.user.handle = "ben".into();
+        config.user.handle = "dana".into();
         olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx))
     }
 

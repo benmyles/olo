@@ -1525,6 +1525,33 @@ Archived Conversations
 Armada
 Armada
 
+Armada Can’t Read Its Settings
+Armada 無法讀取其設定
+
+Armada Couldn’t Save Its Settings
+Armada 無法儲存其設定
+
+Armada Started Fresh
+Armada 已重新開始
+
+Armada can’t save its settings: this host is kept until it quits, or for good once you start fresh.
+Armada 無法儲存其設定：此主機會保留到 Armada 結束；重新開始後會一直保留。
+
+Armada couldn’t put the file aside: it may not write in its folder.
+Armada 無法將檔案移到一旁：它無權寫入其資料夾。
+
+Armada couldn’t put the file aside: the system wouldn’t move it.
+Armada 無法將檔案移到一旁：系統未移動它。
+
+Armada may not write in its folder.
+Armada 無權寫入其資料夾。
+
+Armada put the settings it couldn’t read aside as {}, and saves its settings from now on.
+Armada 已將無法讀取的設定另存為 {}，並從現在起儲存其設定。
+
+Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
+Armada 會將無法讀取的檔案在原位置重新命名為 {}，並從現在起儲存其設定：這台電腦以及啟動後你所做的變更。若要再次使用該檔案，請將它改回原名。
+
 Arranging
 排列
 
@@ -9355,6 +9382,15 @@ Nothing is changed until you choose something to do.
 Nothing is pasted into {}.
 {} 中沒有貼上任何內容。
 
+Nothing is saved until the file reads again, mended by hand or by the version that wrote it, or until you start fresh.
+在檔案能再次讀取（手動修復，或由寫入它的版本修復）或你重新開始之前，不會儲存任何內容。
+
+Nothing is saved until then.
+在此之前不會儲存任何內容。
+
+Nothing is saved while Armada can’t read its settings.
+在 Armada 無法讀取其設定期間，不會儲存任何內容。
+
 Nothing more today
 今天沒有其他行程
 
@@ -9555,6 +9591,9 @@ Olo
 
 Olo Agent Armada
 Olo Agent Armada
+
+Olo Agent Armada installed and verified this host. Your main window is connecting now.
+Olo Agent Armada 已安裝並驗證此主機。你的主視窗正在連線。
 
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 {} 上的 Olo Agent Armada 會在看到方塊 2.5 秒後回答，沒有倒數計時：更新它即可選擇倒數計時。
@@ -13249,6 +13288,15 @@ Start / Resume
 Start Afresh
 重新開始
 
+Start Fresh
+重新開始
+
+Start Fresh?
+要重新開始嗎？
+
+Start Fresh…
+重新開始…
+
 Start Olo over (Rescue stays on), log out, or restart the computer.
 重新啟動 Olo（保持救援模式）、登出或重新啟動電腦。
 
@@ -14581,6 +14629,9 @@ The store is over its {} limit
 The system power profiles service is unavailable.
 系統電源設定服務不可用。
 
+The system wouldn’t write it.
+系統未寫入它。
+
 The system’s reason: {}.
 系統提供的原因：{}。
 
@@ -15129,6 +15180,9 @@ To the next display
 
 To the previous display
 移到上一個顯示器
+
+To use it again, quit Armada and rename it back to {}.
+要再次使用該檔案，請結束 Armada，再將其改回 {}。
 
 To use it, turn on Olo’s typing helper in Preferences ▸ Olo Rex Client.
 若要使用，請在偏好設定 ▸ Olo Rex Client中開啟 Olo 輸入輔助程式。
@@ -16392,6 +16446,9 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 
 What you change applies when you leave Rescue.
 所做更改在離開救援模式時生效。
+
+What you change is kept until Armada quits.
+你所做的變更會保留到 Armada 結束。
 
 What you put here, every agent of this project can read and use.
 您放在這裡的內容，此專案的每個代理都能讀取和使用。
@@ -18976,6 +19033,12 @@ other: {n} 個已在那裡。
 {} h {} min
 {} 小時 {} 分鐘
 
+{} has changed since Armada read it. Open Armada again to read it.
+自 Armada 讀取後，{} 已變更。請再次打開 Armada 以讀取它。
+
+{} has changed · open Armada again
+{} 已變更 · 請再次打開 Armada
+
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} 還沒有自己的 Token Pool。「安裝」會在那裡放一個；它的帳號歸它自己所有。
 
@@ -19110,6 +19173,9 @@ other: {n} 個已在那裡。
 
 {} is removed, but not all of it.
 已移除 {}，但未完全移除。
+
+{} is renamed {}
+{} 將重新命名為 {}
 
 {} is root’s: Set Up gives back only ~/.local itself, and leaves this as it is.
 {} 屬於 root：設定只交還 ~/.local 本身，這個保持原樣。
@@ -19636,6 +19702,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} · limiting sustained power
 {} · 正在限制持續耗電量
 
+{} · nothing is saved
+{} · 不會儲存任何內容
+
 {} · set up {}{}
 {} · 已設定 {}{}
 
@@ -19723,6 +19792,21 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {}, in “{}”
 {}，在「{}」中
 
+{}, line {}, column {} · nothing is saved
+{}，第 {} 行第 {} 欄 · 不會儲存任何內容
+
+{}, line {}, column {}: a setting this version of Armada doesn’t know. A newer version may have written it.
+{}，第 {} 行第 {} 欄：此版本的 Armada 不認得的設定。可能是較新的版本寫入的。
+
+{}, line {}, column {}: the bytes there aren’t text.
+{}，第 {} 行第 {} 欄：此處的位元組不是文字。
+
+{}, line {}, column {}: the file ends there, cut off.
+{}，第 {} 行第 {} 欄：檔案在此處截斷。
+
+{}, line {}, column {}: the text there isn’t JSON.
+{}，第 {} 行第 {} 欄：此處的文字不是 JSON。
+
 {}, no limit
 {}，不限
 
@@ -19792,6 +19876,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {}: 1 application. Click to show it.
 {}：1 個應用程式。點按顯示。
 
+{}: Armada isn’t allowed to read it.
+{}：Armada 無權讀取它。
+
 {}: Auto-Tiling, every window takes a tile. Click to choose a windowing mode.
 {}：自動平鋪，每個視窗佔一格。點按選擇視窗模式。
 
@@ -19819,6 +19906,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {}: it can’t keep a secret for Olo (no hmac-secret)
 {}：無法為 Olo 儲存機密值（不支援 hmac-secret）
 
+{}: it’s a folder, not a file.
+{}：這是資料夾，不是檔案。
+
 {}: left as it is here, as this computer's couldn't be saved first.
 {}：未能預先儲存本機的設定，因此保留原狀。
 
@@ -19839,6 +19929,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {}: the login keyring didn't take it ({}). Import the backup again once it does.
 {}：登入鑰匙圈未接受（{}）。待它恢復可用後，請重新匯入備份。
+
+{}: the system couldn’t read it.
+{}：系統無法讀取它。
 
 {}: what's set below. Power Modes says what each mode puts it on.
 {}：使用下方設定。各模式的具體設定見「電源模式」。

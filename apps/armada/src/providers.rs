@@ -622,7 +622,7 @@ impl ArmadaApp {
             pool_head = pool_head.child(div().flex_1().min_w_0().child(line_view.cut_words(true).beside(style::PLAIN_SIZE).height(m::LABEL_ROW)));
         }
         if let Some(label) = mend {
-            pool_head = pool_head.child(Button::new(label).default(true).on_click(cx.msg(Msg::Providers(if label == "Try Again" && self.pool_pane.failed.is_none() {
+            pool_head = pool_head.child(Button::new(label).default(self.page_default()).on_click(cx.msg(Msg::Providers(if label == "Try Again" && self.pool_pane.failed.is_none() {
                 ProvidersMsg::Retry
             } else {
                 ProvidersMsg::Install

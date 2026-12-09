@@ -1525,6 +1525,33 @@ Archived Conversations
 Armada
 Armada
 
+Armada Can’t Read Its Settings
+Armadaが設定を読み込めません
+
+Armada Couldn’t Save Its Settings
+Armadaが設定を保存できませんでした
+
+Armada Started Fresh
+Armadaは最初からやり直しました
+
+Armada can’t save its settings: this host is kept until it quits, or for good once you start fresh.
+Armadaは設定を保存できません：このホストはArmadaを終了するまで保持され、最初からやり直すとずっと保持されます。
+
+Armada couldn’t put the file aside: it may not write in its folder.
+Armadaはファイルを別名にできませんでした：そのフォルダに書き込む権限がありません。
+
+Armada couldn’t put the file aside: the system wouldn’t move it.
+Armadaはファイルを別名にできませんでした：システムが移動しませんでした。
+
+Armada may not write in its folder.
+Armadaにはそのフォルダに書き込む権限がありません。
+
+Armada put the settings it couldn’t read aside as {}, and saves its settings from now on.
+Armadaは読み込めなかった設定を{}として別にし、これから設定を保存します。
+
+Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
+Armadaは読み込めないファイルの名前を同じ場所で{}に変え、これから設定を保存します：このコンピューターと、起動してから変更した内容です。もう一度使うには、ファイルの名前を元に戻してください。
+
 Arranging
 配置
 
@@ -9355,6 +9382,15 @@ Nothing is changed until you choose something to do.
 Nothing is pasted into {}.
 {} には何も貼り付けられていません。
 
+Nothing is saved until the file reads again, mended by hand or by the version that wrote it, or until you start fresh.
+ファイルが再び読み込めるようになるまで（手で直すか、書き込んだバージョンで直す）、または最初からやり直すまで、何も保存されません。
+
+Nothing is saved until then.
+それまで何も保存されません。
+
+Nothing is saved while Armada can’t read its settings.
+Armadaが設定を読み込めない間は何も保存されません。
+
 Nothing more today
 今日の予定は以上です
 
@@ -9555,6 +9591,9 @@ Olo
 
 Olo Agent Armada
 Olo Agent Armada
+
+Olo Agent Armada installed and verified this host. Your main window is connecting now.
+Olo Agent Armadaがこのホストをインストールして確認しました。メインウィンドウが接続しています。
 
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 {}の Olo Agent Armada は、ボックスを見つけてから2.5秒後にカウントダウンなしで答えます。選べるようにするには更新してください。
@@ -13249,6 +13288,15 @@ Start / Resume
 Start Afresh
 新しく始める
 
+Start Fresh
+最初からやり直す
+
+Start Fresh?
+最初からやり直しますか？
+
+Start Fresh…
+最初からやり直す…
+
 Start Olo over (Rescue stays on), log out, or restart the computer.
 復旧モードのままOloを起動し直すか、ログアウトまたはコンピューターの再起動を選べます。
 
@@ -14581,6 +14629,9 @@ The store is over its {} limit
 The system power profiles service is unavailable.
 システムの電源プロファイルサービスを利用できません。
 
+The system wouldn’t write it.
+システムが書き込みませんでした。
+
 The system’s reason: {}.
 システムによる理由: {}。
 
@@ -15129,6 +15180,9 @@ To the next display
 
 To the previous display
 前のディスプレイへ
+
+To use it again, quit Armada and rename it back to {}.
+もう一度使うには、Armadaを終了してから名前を{}に戻してください。
 
 To use it, turn on Olo’s typing helper in Preferences ▸ Olo Rex Client.
 使うには、環境設定 ▸ Olo Rex ClientでOlo入力ヘルパーをオンにしてください。
@@ -16392,6 +16446,9 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 
 What you change applies when you leave Rescue.
 変更は復旧モードの終了時に反映されます。
+
+What you change is kept until Armada quits.
+変更した内容はArmadaを終了するまで保持されます。
 
 What you put here, every agent of this project can read and use.
 ここに入れたものは、このプロジェクトのどのエージェントも読み取って使えます。
@@ -18976,6 +19033,12 @@ other: {n}個はすでにありました。
 {} h {} min
 {}時間{}分
 
+{} has changed since Armada read it. Open Armada again to read it.
+Armadaが読み込んだ後に{}が変更されました。読み込むにはArmadaをもう一度開いてください。
+
+{} has changed · open Armada again
+{}が変更されました · Armadaをもう一度開く
+
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {}にはまだ専用のToken Poolがありません。「インストール」でそこに配置します。アカウントはそのホスト自身のものです。
 
@@ -19110,6 +19173,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} is removed, but not all of it.
 {} は削除されましたが、一部が残っています。
+
+{} is renamed {}
+{}の名前を{}に変更
 
 {} is root’s: Set Up gives back only ~/.local itself, and leaves this as it is.
 {} は root のものです。設定が戻すのは ~/.local そのものだけで、これはそのままにします。
@@ -19636,6 +19702,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} · limiting sustained power
 {} · 持続電力を制限しています
 
+{} · nothing is saved
+{} · 何も保存されません
+
 {} · set up {}{}
 {} · 設定済み {}{}
 
@@ -19723,6 +19792,21 @@ RAMの{}%
 {}, in “{}”
 {}、「{}」内
 
+{}, line {}, column {} · nothing is saved
+{}、{}行目、{}列目 · 何も保存されません
+
+{}, line {}, column {}: a setting this version of Armada doesn’t know. A newer version may have written it.
+{}、{}行目、{}列目：このバージョンのArmadaが知らない設定です。新しいバージョンが書き込んだ可能性があります。
+
+{}, line {}, column {}: the bytes there aren’t text.
+{}、{}行目、{}列目：そこのバイトはテキストではありません。
+
+{}, line {}, column {}: the file ends there, cut off.
+{}、{}行目、{}列目：ファイルがそこで途切れています。
+
+{}, line {}, column {}: the text there isn’t JSON.
+{}、{}行目、{}列目：そこのテキストはJSONではありません。
+
 {}, no limit
 {}、無制限
 
@@ -19792,6 +19876,9 @@ Tailscale経由で{}
 {}: 1 application. Click to show it.
 {}：アプリ1個。クリックして表示。
 
+{}: Armada isn’t allowed to read it.
+{}：Armadaには読み込む権限がありません。
+
 {}: Auto-Tiling, every window takes a tile. Click to choose a windowing mode.
 {}：自動タイル表示。各ウィンドウを別々のタイルに配置します。クリックしてモードを選択。
 
@@ -19819,6 +19906,9 @@ Tailscale経由で{}
 {}: it can’t keep a secret for Olo (no hmac-secret)
 {}：Olo用の秘密情報を保管できません（hmac-secret非対応）
 
+{}: it’s a folder, not a file.
+{}：ファイルではなくフォルダです。
+
 {}: left as it is here, as this computer's couldn't be saved first.
 {}：このコンピューターの現状を先に保存できなかったため、変更しませんでした。
 
@@ -19839,6 +19929,9 @@ Tailscale経由で{}
 
 {}: the login keyring didn't take it ({}). Import the backup again once it does.
 {}：ログインキーリングが受け付けませんでした（{}）。キーリングを利用できる状態で再度インポートしてください。
+
+{}: the system couldn’t read it.
+{}：システムが読み込めませんでした。
 
 {}: what's set below. Power Modes says what each mode puts it on.
 {}：以下の設定を使います。各モードの値は「電源モード」で確認できます。

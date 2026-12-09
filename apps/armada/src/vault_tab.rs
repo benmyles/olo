@@ -393,7 +393,7 @@ impl ArmadaApp {
             .gap(px(m::TIGHT))
             .w_full()
             .flex_shrink_0()
-            .child(tip(Button::new("Add Item…").default(has_project && self.vault.items.is_empty()).enabled(can_add).on_click(cx.msg(Msg::OpenVaultAddDialog))));
+            .child(tip(Button::new("Add Item…").default(has_project && self.vault.items.is_empty() && self.page_default()).enabled(can_add).on_click(cx.msg(Msg::OpenVaultAddDialog))));
         if avail_w >= 380.0 {
             footer = footer.child(tip(Button::new("Import from Passwords…").enabled(can_add).on_click(cx.msg(Msg::OpenVaultImportDialog))));
         }

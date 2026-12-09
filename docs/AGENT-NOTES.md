@@ -848,8 +848,10 @@ a good start and a stuck one up to the `Hello` read and never answered.
 
 A build kept somewhere else (`cp --reflink` into `/var/tmp`, for a
 before and after) finds no `data/` beside it: it draws with the
-system's fonts and no icons, and every pixel of text differs from the
-tree's build for that alone. Give both `OLO_DATA=…/olo/data`
+system's fonts and only the few icons built into it (an alert's
+warning, never its "info": found-7's pictures showed a card with an
+empty place for its mark, the build's fault and not the code's), and
+every pixel of text differs from the tree's build for that alone. Give both `OLO_DATA=…/olo/data`
 (`tsession run NAME OLO_DATA=… PROGRAM`); the first comparison of the
 layout fix was all font (2026-11-26). And take the noise out first: the
 build before against itself (clocks, a chart by the hour: Token Pool,
@@ -4330,6 +4332,20 @@ Learned on the second pass (2026-11-20):
   status line under armada-lint's made-up person (2026-12-09). A tool
   names its desktop by its run and removes `/var/tmp/olo-dev/NAME` as
   it ends (`armada-turn-check`).
+- **Armada's tests wrote the account's own files until found-7.** Every
+  test window saved its made-up hosts over
+  `~/.config/olo-agent-armada/hosts.json` as it connected, and tests
+  reading a host's probe kept the daemon carried for set-up in
+  `~/.cache/olo-agent-armada/daemon`, taking every other build's copy out
+  of it. A tree from before e7948ce76 still does, whoever runs its
+  tests: on this host, that file and that folder aren't the person's
+  own as they left them. Since then, a test that reaches one of the
+  account's files panics (`config::account_file`), and a test's window
+  keeps its files in a `TestDir` of its own. To prove a change keeps off
+  the account, run the suite with `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`,
+  `XDG_DATA_HOME` and `XDG_STATE_HOME` each an empty scratch folder
+  (`JATO_CACHE_DIR` set, or jato keeps its own cache there) and list
+  what they hold after.
 - **kache can hand a build script another worktree's path.** It keys a
   workspace's paths as `<WORKSPACE>`, so worktrees share its cache, but a
   build script's `env!("CARGO_MANIFEST_DIR")` is compiled into the

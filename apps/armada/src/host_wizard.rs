@@ -170,37 +170,41 @@ pub struct HostSetupWizard {
     phase: f32,
     tick: Option<TimerId>,
     on_complete: OnWizardComplete,
+    /// The main window can't read its settings and saves nothing (found-7): the host set up
+    /// is kept until it quits, which Done says.
+    held: bool,
 }
 
 impl HostSetupWizard {
-    pub fn open(user: LocalUserConfig, default_local: bool, on_complete: OnWizardComplete) {
+    pub fn open(user: LocalUserConfig, default_local: bool, held: bool, on_complete: OnWizardComplete) {
         // (Fixed: it follows what it shows down as well as up. One the person can size is
         // never made shorter, and a short page stood in the tall one's window.)
         let opts = WindowOptions { fixed: true, ..WindowOptions::new("Set Up Olo Agent Armada Host", WIZARD_WIDTH, 120.0).dialog().child() };
-        open_window(opts, move |cx| Self::new(user, default_local, on_complete, cx));
+        open_window(opts, move |cx| Self { held, ..Self::new(user, default_local, on_complete, cx) });
     }
 
     /// The wizard for a host already listed: to bring it up to date (a newer daemon,
     /// what a newer Armada asks of a host), to mend it, or to set it up anew. What is
     /// known of it is filled in, and it goes straight to looking at the host: set-up
     /// does only what the host lacks, so running it again is safe.
-    pub fn open_for(host: HostEntry, user: LocalUserConfig, on_complete: OnWizardComplete) {
-        Self::open_for_host(host, user, false, on_complete);
+    pub fn open_for(host: HostEntry, user: LocalUserConfig, held: bool, on_complete: OnWizardComplete) {
+        Self::open_for_host(host, user, false, held, on_complete);
     }
 
     /// [`Self::open_for`], with Take Back ticked: the host's notice's and Manage Hosts'
     /// Take Back…. The person still sees the plan, and its step, before anything is run.
-    pub fn open_to_take_back(host: HostEntry, user: LocalUserConfig, on_complete: OnWizardComplete) {
-        Self::open_for_host(host, user, true, on_complete);
+    pub fn open_to_take_back(host: HostEntry, user: LocalUserConfig, held: bool, on_complete: OnWizardComplete) {
+        Self::open_for_host(host, user, true, held, on_complete);
     }
 
-    fn open_for_host(host: HostEntry, user: LocalUserConfig, take_back_sudo: bool, on_complete: OnWizardComplete) {
+    fn open_for_host(host: HostEntry, user: LocalUserConfig, take_back_sudo: bool, held: bool, on_complete: OnWizardComplete) {
         // (Fixed: it follows what it shows down as well as up. One the person can size is
         // never made shorter, and a short page stood in the tall one's window.)
         let opts = WindowOptions { fixed: true, ..WindowOptions::new("Set Up Olo Agent Armada Host", WIZARD_WIDTH, 120.0).dialog().child() };
         open_window(opts, move |cx| {
             let mut this = Self::new(user, host.is_local(), on_complete, cx);
             this.host_id = Some(host.id.clone());
+            this.held = held;
             this.ssh_keys = host.ssh_keys;
             this.sudo_kept = host.agents_sudo_kept;
             this.take_back_sudo = take_back_sudo;
@@ -299,6 +303,7 @@ impl HostSetupWizard {
             phase: 0.0,
             tick: None,
             on_complete,
+            held: false,
         }
     }
 
@@ -765,7 +770,17 @@ impl HostSetupWizard {
         AlertFrame::new("info")
             .child(alert_title(format!("{} Is Ready", success.host_entry.label)))
             .child(div().h(px(m::TIGHT)).flex_shrink_0())
-            .child(StringView::new("Olo Agent Armada installed, verified, and saved this host. Your main window is connecting now.").wrap(true))
+            .child(
+                StringView::new(if self.held {
+                    "Olo Agent Armada installed and verified this host. Your main window is connecting now."
+                } else {
+                    "Olo Agent Armada installed, verified, and saved this host. Your main window is connecting now."
+                })
+                .wrap(true),
+            )
+            .children(self.held.then(|| {
+                div().pt(px(m::TIGHT)).child(StringView::new("Armada can’t save its settings: this host is kept until it quits, or for good once you start fresh.").small(true).dim(true).wrap(true))
+            }))
             .child(div().h(px(m::SPACING)).flex_shrink_0())
             .child(key_value_well("wizard-done-well", &rows))
             .child(div().h(px(m::SPACING)).flex_shrink_0())

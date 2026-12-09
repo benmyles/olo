@@ -259,6 +259,232 @@ pub fn load_config() -> ClientConfig {
     load_config_at(&config_path())
 }
 
+/// The settings a window found in its file: read, or none (no file, an empty one, or one of
+/// only whitespace, as a first start finds); or a file there that didn't read, which nothing
+/// writes over until the person starts fresh ([`put_aside`]). This Computer is among their
+/// hosts either way. (A file that didn't read was taken for none, and the start's connection
+/// saved This Computer alone over it: a newer build's file, read by an older one, lost every
+/// host, found-7.)
+pub(crate) struct Settings {
+    pub(crate) config: ClientConfig,
+    pub(crate) unread: Option<Unread>,
+}
+
+/// A settings file there that didn't read: why, and which file it was.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Unread {
+    pub(crate) why: Unreadable,
+    /// The file as it was found (none where even that couldn't be asked): one put in its
+    /// place since, by another window started fresh or the person mending it, is never moved.
+    found: Option<Found>,
+}
+
+/// Why a settings file there didn't read, as the window says it: in the app's own words,
+/// never a value from the file (serde's messages quote what they met, and the file holds
+/// addresses, key paths and `op://` references). Lines and columns count from 1, a column in
+/// characters.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Unreadable {
+    /// JSON with a value this build doesn't know (a newer build's kind of sign-in), or one
+    /// not of the kind the setting takes.
+    Unknown { line: usize, column: usize },
+    /// It ends before its JSON does.
+    CutOff { line: usize, column: usize },
+    /// Text that isn't JSON.
+    NotJson { line: usize, column: usize },
+    /// Bytes that aren't text (UTF-8).
+    NotText { line: usize, column: usize },
+    /// The account may not read it.
+    NotAllowed,
+    /// A folder, not a file.
+    AFolder,
+    /// The system wouldn't read it.
+    NotRead,
+}
+
+/// A file as it was found: one with another of these is another file, or changed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Found {
+    device: u64,
+    inode: u64,
+    len: u64,
+    modified: (i64, i64),
+}
+
+impl Found {
+    fn of(meta: &std::fs::Metadata) -> Found {
+        use std::os::unix::fs::MetadataExt as _;
+        Found { device: meta.dev(), inode: meta.ino(), len: meta.len(), modified: (meta.mtime(), meta.mtime_nsec()) }
+    }
+}
+
+/// `path` as the person knows it: under their home, `~/…`.
+pub(crate) fn shown_path(path: &Path) -> String {
+    let home = std::env::var_os("HOME").map(PathBuf::from).filter(|home| !home.as_os_str().is_empty());
+    match home.and_then(|home| path.strip_prefix(home).ok().map(|rest| format!("~/{}", rest.display()))) {
+        Some(short) => short,
+        None => path.display().to_string(),
+    }
+}
+
+impl Unread {
+    /// What the window says of it, `path` its file: where in it, and why.
+    pub(crate) fn said(&self, path: &Path) -> String {
+        let file = shown_path(path);
+        match self.why {
+            Unreadable::Unknown { line, column } => olo_kit::tr!("{}, line {}, column {}: a setting this version of Armada doesn’t know. A newer version may have written it.", file, line, column),
+            Unreadable::CutOff { line, column } => olo_kit::tr!("{}, line {}, column {}: the file ends there, cut off.", file, line, column),
+            Unreadable::NotJson { line, column } => olo_kit::tr!("{}, line {}, column {}: the text there isn’t JSON.", file, line, column),
+            Unreadable::NotText { line, column } => olo_kit::tr!("{}, line {}, column {}: the bytes there aren’t text.", file, line, column),
+            Unreadable::NotAllowed => olo_kit::tr!("{}: Armada isn’t allowed to read it.", file),
+            Unreadable::AFolder => olo_kit::tr!("{}: it’s a folder, not a file.", file),
+            Unreadable::NotRead => olo_kit::tr!("{}: the system couldn’t read it.", file),
+        }
+    }
+
+    /// Its one row's words (a short window's): the file's name and where in it.
+    pub(crate) fn short(&self, path: &Path) -> String {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        match self.why {
+            Unreadable::Unknown { line, column } | Unreadable::CutOff { line, column } | Unreadable::NotJson { line, column } | Unreadable::NotText { line, column } => {
+                olo_kit::tr!("{}, line {}, column {} · nothing is saved", name, line, column)
+            }
+            Unreadable::NotAllowed | Unreadable::AFolder | Unreadable::NotRead => olo_kit::tr!("{} · nothing is saved", name),
+        }
+    }
+}
+
+/// The settings in the file `p` ([`Settings`]).
+pub(crate) fn load_settings_at(p: &Path) -> Settings {
+    let (config, unread) = match read_settings(p) {
+        Ok(config) => (config, None),
+        Err(unread) => (ClientConfig::default(), Some(*unread)),
+    };
+    Settings { config: with_this_computer(config), unread }
+}
+
+/// The settings `p` holds: none where there is no file, or it is empty or only whitespace.
+fn read_settings(p: &Path) -> Result<ClientConfig, Box<Unread>> {
+    use std::io::{ErrorKind, Read as _};
+    let unread = |why, found| Err(Box::new(Unread { why, found }));
+    let why_not = |e: &std::io::Error| match e.kind() {
+        ErrorKind::PermissionDenied => Unreadable::NotAllowed,
+        ErrorKind::IsADirectory => Unreadable::AFolder,
+        _ => Unreadable::NotRead,
+    };
+    let file = match std::fs::File::open(p) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(ClientConfig::default()),
+        Err(e) => return unread(why_not(&e), std::fs::metadata(p).ok().map(|meta| Found::of(&meta))),
+    };
+    // (What was read is what was found: the open file's own.)
+    let meta = file.metadata().ok();
+    let found = meta.as_ref().map(Found::of);
+    if meta.is_some_and(|meta| meta.is_dir()) {
+        return unread(Unreadable::AFolder, found);
+    }
+    let mut bytes = Vec::new();
+    if let Err(e) = (&file).read_to_end(&mut bytes) {
+        return unread(why_not(&e), found);
+    }
+    let text = match std::str::from_utf8(&bytes) {
+        Ok(text) => text,
+        Err(e) => {
+            // (Where the first byte that isn't text is: the text before it is.)
+            let before = std::str::from_utf8(&bytes[..e.valid_up_to()]).unwrap_or_default();
+            let line = 1 + before.matches('\n').count();
+            let column = 1 + before.rsplit('\n').next().unwrap_or_default().chars().count();
+            return unread(Unreadable::NotText { line, column }, found);
+        }
+    };
+    if text.trim_matches([' ', '\t', '\n', '\r']).is_empty() {
+        return Ok(ClientConfig::default());
+    }
+    serde_json::from_str(text).or_else(|e| {
+        use serde_json::error::Category;
+        let line = e.line();
+        // (serde's column is in bytes, of the line: the characters to it, the one it ends in
+        // counted.)
+        let row = text.split('\n').nth(line.saturating_sub(1)).unwrap_or_default();
+        let mut end = e.column().min(row.len());
+        while !row.is_char_boundary(end) {
+            end += 1;
+        }
+        let column = row[..end].chars().count().max(1);
+        unread(
+            match e.classify() {
+                Category::Data => Unreadable::Unknown { line, column },
+                Category::Eof => Unreadable::CutOff { line, column },
+                Category::Syntax => Unreadable::NotJson { line, column },
+                Category::Io => Unreadable::NotRead,
+            },
+            found,
+        )
+    })
+}
+
+/// What became of Start Fresh: the file put aside, by the name given.
+pub(crate) enum Fresh {
+    Aside(PathBuf),
+    /// The file there isn't the one read any more (another window started fresh, or it was
+    /// mended): nothing was moved.
+    Changed,
+    /// It couldn't be moved.
+    NotMoved(std::io::ErrorKind),
+}
+
+/// The settings file `path` that didn't read (`unread`) renamed beside itself, as
+/// `hosts.json.unread-N` (the first `N` free from 1): the same file, its bytes, its mode, its
+/// owner and its times as they were, never a copy, and never over another; and only while it
+/// is still the file that was read.
+pub(crate) fn put_aside(path: &Path, unread: &Unread) -> Fresh {
+    let now = std::fs::metadata(path).ok().map(|meta| Found::of(&meta));
+    if now.is_none() || now != unread.found {
+        return Fresh::Changed;
+    }
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    for n in 1..=9999 {
+        let aside = path.with_file_name(format!("{name}.unread-{n}"));
+        match rename_new(path, &aside) {
+            Ok(()) => return Fresh::Aside(aside),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Fresh::NotMoved(e.kind()),
+        }
+    }
+    Fresh::NotMoved(std::io::ErrorKind::AlreadyExists)
+}
+
+/// The name [`put_aside`] would give `path` now: the first `.unread-N` free.
+pub(crate) fn aside_name(path: &Path) -> PathBuf {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    (1..=9999).map(|n| path.with_file_name(format!("{name}.unread-{n}"))).find(|aside| std::fs::symlink_metadata(aside).is_err()).unwrap_or_else(|| path.with_file_name(format!("{name}.unread")))
+}
+
+/// `from` renamed `to`, never over what is there (`AlreadyExists` then): `renameat2`'s
+/// `RENAME_NOREPLACE`; where the file system hasn't that, a second name linked to it (which a
+/// name taken refuses) and the first taken away while both are the same file.
+fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::unix::{ffi::OsStrExt as _, fs::MetadataExt as _};
+    let (f, t) = (std::ffi::CString::new(from.as_os_str().as_bytes())?, std::ffi::CString::new(to.as_os_str().as_bytes())?);
+    // SAFETY: two NUL-ended paths, alive for the call.
+    if unsafe { libc::renameat2(libc::AT_FDCWD, f.as_ptr(), libc::AT_FDCWD, t.as_ptr(), libc::RENAME_NOREPLACE) } == 0 {
+        return Ok(());
+    }
+    let e = std::io::Error::last_os_error();
+    if !matches!(e.raw_os_error(), Some(libc::EINVAL | libc::ENOSYS | libc::EOPNOTSUPP)) {
+        return Err(e);
+    }
+    std::fs::hard_link(from, to)?;
+    let (a, b) = (std::fs::symlink_metadata(from)?, std::fs::symlink_metadata(to)?);
+    if (a.dev(), a.ino()) == (b.dev(), b.ino()) {
+        std::fs::remove_file(from)
+    } else {
+        // (`from` replaced between the two: the file there is left where it is.)
+        let _ = std::fs::remove_file(to);
+        Err(std::io::Error::other("the file changed as it was moved"))
+    }
+}
+
 /// `path`, one of the account's own files (its settings, where Activity saved each item, its
 /// Downloads, its known hosts, the cache it opens a host's files from), as the app reaches it.
 /// Under test, only where it is in a test's own folder (a test given a home of its own, as
@@ -305,9 +531,13 @@ impl AppFiles {
     }
 }
 
-/// [`load_config`] of the hosts file `p`.
+/// [`load_config`] of the hosts file `p`: its settings, or none where it didn't read.
 pub(crate) fn load_config_at(p: &std::path::Path) -> ClientConfig {
-    let mut cfg: ClientConfig = std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    load_settings_at(p).config
+}
+
+/// `cfg` with This Computer among its hosts (the one host where it has none).
+fn with_this_computer(mut cfg: ClientConfig) -> ClientConfig {
     for h in &mut cfg.hosts {
         if h.is_local() && (h.label == "This Computer (local)" || h.label == "This Host (local)") {
             h.label = THIS_COMPUTER.into();
@@ -333,19 +563,14 @@ pub(crate) fn load_config_at(p: &std::path::Path) -> ClientConfig {
     cfg
 }
 
-/// `cfg` in place of the settings file `path` (the window's, [`AppFiles`]).
+/// `cfg` in place of the settings file `path` (the window's, [`AppFiles`]), whole: written
+/// beside it under a name of this write's own, the person's alone from its first byte (or
+/// with the mode the file has), and renamed over it. (Every window wrote one `hosts.tmp`,
+/// made with the account's default mode: two saving at once could rename the other's bytes
+/// in, or find none, and the hosts' addresses and key paths were readable by others for a
+/// moment, found-7.)
 pub fn save_config_at(path: &Path, cfg: &ClientConfig) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(cfg).map_err(std::io::Error::other)?)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
-    }
-    std::fs::rename(tmp, path)
+    olo_kit_base::store::write(path, &serde_json::to_vec_pretty(cfg).map_err(std::io::Error::other)?)
 }
 
 #[cfg(test)]
@@ -362,6 +587,83 @@ mod tests {
         let dir = crate::test_dir::TestDir::new("guard-test");
         assert_eq!(account_file(dir.join("hosts.json")), dir.join("hosts.json"));
         account_file(PathBuf::from("/home/sam/.config/olo-agent-armada/hosts.json"));
+    }
+
+    /// A settings file that doesn't read is said where and why, in the app's own words and
+    /// never by a value from it, and isn't taken for none: a newer build's kind of sign-in, a
+    /// file cut off, bytes that aren't text, text that isn't JSON. None (no file, an empty one,
+    /// one of only whitespace) is a first start's: This Computer, nothing held. (Fault: each
+    /// read as none, and the start's connection saved This Computer alone over it, every host
+    /// lost: found-7.)
+    #[test]
+    fn a_settings_file_that_doesnt_read_is_said_where_and_why_never_by_its_values() {
+        let dir = crate::test_dir::TestDir::new("config-test");
+        let path = dir.join("hosts.json");
+        // (The place is the end of the kind it doesn't know; line 4 has "ä", two bytes,
+        // before it: a column counts characters.)
+        let newer = "{\n  \"hosts\": [\n    {\"id\": \"h1\", \"address\": \"sam@lab.example\",\n     \"label\": \"Läb\", \"ssh_auth\": {\"kind\": \"passkey\", \"reference\": \"op://sam-vault/lab/key\"}}\n  ]\n}\n";
+        let line4 = newer.lines().nth(3).unwrap();
+        let newer_at = line4[..line4.find("passkey").unwrap() + "passkey\"".len()].chars().count();
+        // (Cut off: the place is its last character.)
+        let cut = "{\"hosts\": [{\"id\": \"h1\", \"address\": \"sam@lab.example\"";
+        let cases: [(&[u8], Option<Unreadable>); 8] = [
+            (newer.as_bytes(), Some(Unreadable::Unknown { line: 4, column: newer_at })),
+            (cut.as_bytes(), Some(Unreadable::CutOff { line: 1, column: cut.chars().count() })),
+            (b"{\"hosts\": [],\n \"user\": {\"handle\": \"d\xffna\"}}", Some(Unreadable::NotText { line: 2, column: 23 })),
+            (b"hosts = sam@lab.example\n", Some(Unreadable::NotJson { line: 1, column: 1 })),
+            (b"", None),
+            (b" \n\t\r\n", None),
+            (b"{}", None),
+            (b"{\"hosts\": [{\"id\": \"h1\", \"label\": \"Lab\", \"address\": \"sam@lab.example\"}]}", None),
+        ];
+        for (bytes, why) in cases {
+            std::fs::write(&path, bytes).unwrap();
+            let settings = load_settings_at(&path);
+            assert_eq!(settings.unread.as_ref().map(|u| u.why), why, "{:?}", String::from_utf8_lossy(bytes));
+            if let Some(unread) = &settings.unread {
+                assert_eq!(settings.config.hosts.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), ["local"], "This Computer, while it doesn't read");
+                for said in [unread.said(&path), unread.short(&path)] {
+                    assert!(["sam@", "lab.example", "passkey", "op://", "Läb", "d\u{fffd}na"].iter().all(|value| !said.contains(value)), "a value from the file said: {said}");
+                }
+            }
+        }
+        std::fs::remove_file(&path).unwrap();
+        let none = load_settings_at(&path);
+        assert!(none.unread.is_none());
+        assert_eq!(none.config.hosts.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), ["local"]);
+    }
+
+    /// Start Fresh puts the file that didn't read aside as the first `hosts.json.unread-N`
+    /// free, renamed, its bytes and mode as they were, never over another's; and moves nothing
+    /// where the file there isn't the one read any more (another window started fresh, or
+    /// it was mended). (Fault: none of it was there: found-7.)
+    #[test]
+    fn start_fresh_renames_the_file_read_beside_itself_never_over_another() {
+        use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+        let dir = crate::test_dir::TestDir::new("config-test");
+        let path = dir.join("hosts.json");
+        let bytes = b"{\"hosts\": [{\"id\": \"h1\", \"ssh_auth\": {\"kind\": \"passkey\"}}]}";
+        std::fs::write(&path, bytes).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+        std::fs::write(dir.join("hosts.json.unread-1"), "kept").unwrap();
+        let unread = load_settings_at(&path).unread.expect("it doesn't read");
+        let file = std::fs::metadata(&path).unwrap().ino();
+        assert_eq!(aside_name(&path), dir.join("hosts.json.unread-2"));
+        let Fresh::Aside(aside) = put_aside(&path, &unread) else { panic!("not put aside") };
+        assert_eq!(aside, dir.join("hosts.json.unread-2"));
+        assert!(!path.exists());
+        assert_eq!(std::fs::read(&aside).unwrap(), bytes);
+        assert_eq!(std::fs::metadata(&aside).unwrap().ino(), file, "a copy, not the file renamed");
+        assert_eq!(std::fs::metadata(&aside).unwrap().permissions().mode() & 0o7777, 0o640);
+        assert_eq!(std::fs::read_to_string(dir.join("hosts.json.unread-1")).unwrap(), "kept");
+
+        // (Another file there since: mended by hand, or the other window's fresh start.)
+        std::fs::write(&path, bytes).unwrap();
+        let unread = load_settings_at(&path).unread.expect("it doesn't read");
+        std::fs::write(&path, b"{\"hosts\": []}").unwrap();
+        assert!(matches!(put_aside(&path, &unread), Fresh::Changed));
+        assert_eq!(std::fs::read(&path).unwrap(), b"{\"hosts\": []}");
+        assert!(!dir.join("hosts.json.unread-3").exists());
     }
 
     #[test]

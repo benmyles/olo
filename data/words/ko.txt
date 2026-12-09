@@ -1525,6 +1525,33 @@ Archived Conversations
 Armada
 Armada
 
+Armada Can’t Read Its Settings
+Armada가 설정을 읽을 수 없음
+
+Armada Couldn’t Save Its Settings
+Armada가 설정을 저장하지 못함
+
+Armada Started Fresh
+Armada가 처음부터 다시 시작했습니다
+
+Armada can’t save its settings: this host is kept until it quits, or for good once you start fresh.
+Armada가 설정을 저장할 수 없습니다: 이 호스트는 Armada를 종료할 때까지 유지되고, 처음부터 다시 시작하면 계속 유지됩니다.
+
+Armada couldn’t put the file aside: it may not write in its folder.
+Armada가 파일을 따로 둘 수 없었습니다: 그 폴더에 쓸 권한이 없습니다.
+
+Armada couldn’t put the file aside: the system wouldn’t move it.
+Armada가 파일을 따로 둘 수 없었습니다: 시스템이 옮기지 않았습니다.
+
+Armada may not write in its folder.
+Armada에게 그 폴더에 쓸 권한이 없습니다.
+
+Armada put the settings it couldn’t read aside as {}, and saves its settings from now on.
+Armada가 읽지 못한 설정을 {}(으)로 따로 두었고 지금부터 설정을 저장합니다.
+
+Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
+Armada는 읽을 수 없는 파일의 이름을 같은 위치에서 {}(으)로 바꾸고 지금부터 설정을 저장합니다: 이 컴퓨터와 시작한 뒤 바꾼 내용입니다. 파일을 다시 쓰려면 이름을 원래대로 바꾸세요.
+
 Arranging
 배치
 
@@ -9355,6 +9382,15 @@ Nothing is changed until you choose something to do.
 Nothing is pasted into {}.
 {}에 붙여넣은 것이 없습니다.
 
+Nothing is saved until the file reads again, mended by hand or by the version that wrote it, or until you start fresh.
+파일을 다시 읽을 수 있을 때까지(직접 고치거나 그 파일을 쓴 버전으로 고치기) 또는 처음부터 다시 시작할 때까지 아무것도 저장되지 않습니다.
+
+Nothing is saved until then.
+그때까지 아무것도 저장되지 않습니다.
+
+Nothing is saved while Armada can’t read its settings.
+Armada가 설정을 읽을 수 없는 동안에는 아무것도 저장되지 않습니다.
+
 Nothing more today
 오늘 남은 일정 없음
 
@@ -9555,6 +9591,9 @@ Olo
 
 Olo Agent Armada
 Olo Agent Armada
+
+Olo Agent Armada installed and verified this host. Your main window is connecting now.
+Olo Agent Armada가 이 호스트를 설치하고 확인했습니다. 기본 창이 지금 연결하는 중입니다.
 
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 {}의 Olo Agent Armada는 상자를 본 지 2.5초 후 카운트다운 없이 답합니다. 선택하려면 업데이트하세요.
@@ -13249,6 +13288,15 @@ Start / Resume
 Start Afresh
 새로 시작
 
+Start Fresh
+처음부터 다시 시작
+
+Start Fresh?
+처음부터 다시 시작할까요?
+
+Start Fresh…
+처음부터 다시 시작…
+
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Olo를 다시 시작하거나(복구 모드 유지), 로그아웃하거나, 컴퓨터를 재시작하세요.
 
@@ -14581,6 +14629,9 @@ The store is over its {} limit
 The system power profiles service is unavailable.
 시스템 전원 프로필 서비스를 사용할 수 없습니다.
 
+The system wouldn’t write it.
+시스템이 쓰지 않았습니다.
+
 The system’s reason: {}.
 시스템이 밝힌 이유: {}.
 
@@ -15129,6 +15180,9 @@ To the next display
 
 To the previous display
 이전 디스플레이로
+
+To use it again, quit Armada and rename it back to {}.
+다시 사용하려면 Armada를 종료한 다음 이름을 {}(으)로 되돌리세요.
 
 To use it, turn on Olo’s typing helper in Preferences ▸ Olo Rex Client.
 사용하려면 환경설정 ▸ Olo Rex Client에서 Olo 입력 도우미를 켜세요.
@@ -16392,6 +16446,9 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 
 What you change applies when you leave Rescue.
 변경 사항은 복구 모드에서 나갈 때 적용됩니다.
+
+What you change is kept until Armada quits.
+바꾼 내용은 Armada를 종료할 때까지 유지됩니다.
 
 What you put here, every agent of this project can read and use.
 여기에 넣은 것은 이 프로젝트의 모든 에이전트가 읽고 쓸 수 있습니다.
@@ -18976,6 +19033,12 @@ other: {n}개는 이미 있었습니다.
 {} h {} min
 {}시간 {}분
 
+{} has changed since Armada read it. Open Armada again to read it.
+Armada가 읽은 뒤 {}이(가) 바뀌었습니다. 읽으려면 Armada를 다시 여세요.
+
+{} has changed · open Armada again
+{}이(가) 바뀜 · Armada를 다시 여세요
+
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {}에는 아직 자체 Token Pool이 없습니다. 설치하면 그곳에 하나를 둡니다. 계정은 그 호스트 자체의 것입니다.
 
@@ -19110,6 +19173,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} is removed, but not all of it.
 {}을(를) 제거했지만 일부가 남았습니다.
+
+{} is renamed {}
+{}의 이름이 {}(으)로 바뀜
 
 {} is root’s: Set Up gives back only ~/.local itself, and leaves this as it is.
 {}은(는) root의 것입니다. 설정은 ~/.local 자체만 돌려주고, 이것은 그대로 둡니다.
@@ -19636,6 +19702,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} · limiting sustained power
 {} · 지속 전력 제한
 
+{} · nothing is saved
+{} · 아무것도 저장되지 않음
+
 {} · set up {}{}
 {} · 설정 완료 {}{}
 
@@ -19723,6 +19792,21 @@ RAM의 {}%
 {}, in “{}”
 {}, ‘{}’ 안
 
+{}, line {}, column {} · nothing is saved
+{}, {}행 {}열 · 아무것도 저장되지 않음
+
+{}, line {}, column {}: a setting this version of Armada doesn’t know. A newer version may have written it.
+{}, {}행 {}열: 이 버전의 Armada가 알지 못하는 설정입니다. 더 새로운 버전이 썼을 수 있습니다.
+
+{}, line {}, column {}: the bytes there aren’t text.
+{}, {}행 {}열: 그 부분의 바이트는 텍스트가 아닙니다.
+
+{}, line {}, column {}: the file ends there, cut off.
+{}, {}행 {}열: 파일이 거기서 잘려 끝납니다.
+
+{}, line {}, column {}: the text there isn’t JSON.
+{}, {}행 {}열: 그 부분의 텍스트는 JSON이 아닙니다.
+
 {}, no limit
 {}, 제한 없음
 
@@ -19792,6 +19876,9 @@ RAM의 {}%
 {}: 1 application. Click to show it.
 {}: 앱 1개. 클릭해 표시하세요.
 
+{}: Armada isn’t allowed to read it.
+{}: Armada에게 읽을 권한이 없습니다.
+
 {}: Auto-Tiling, every window takes a tile. Click to choose a windowing mode.
 {}: 자동 타일 배치. 창마다 타일 하나를 차지합니다. 클릭해 창 모드를 선택하세요.
 
@@ -19819,6 +19906,9 @@ RAM의 {}%
 {}: it can’t keep a secret for Olo (no hmac-secret)
 {}: Olo에 필요한 비밀 값을 보관할 수 없습니다(hmac-secret 미지원)
 
+{}: it’s a folder, not a file.
+{}: 파일이 아니라 폴더입니다.
+
 {}: left as it is here, as this computer's couldn't be saved first.
 {}: 이 컴퓨터의 기존 설정을 먼저 저장할 수 없어 그대로 두었습니다.
 
@@ -19839,6 +19929,9 @@ RAM의 {}%
 
 {}: the login keyring didn't take it ({}). Import the backup again once it does.
 {}: 로그인 키 모음이 거부했습니다({}). 키 모음을 사용할 수 있게 되면 백업을 다시 가져오세요.
+
+{}: the system couldn’t read it.
+{}: 시스템이 읽지 못했습니다.
 
 {}: what's set below. Power Modes says what each mode puts it on.
 {}: 아래 설정을 따릅니다. 각 모드의 설정은 ‘전원 모드’에서 확인하세요.

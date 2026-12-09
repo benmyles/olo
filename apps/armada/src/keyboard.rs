@@ -45,9 +45,17 @@ impl ArmadaApp {
         }
     }
 
-    /// Whether a sheet or a confirmation is open in the page.
+    /// Whether a sheet or a confirmation is open in the page, or the notice that the
+    /// settings didn't read asks whether to start fresh.
     pub(crate) fn asking_in_page(&self) -> bool {
-        self.sheet != InlineSheet::None || self.pending_confirm.is_some()
+        self.sheet != InlineSheet::None || self.pending_confirm.is_some() || !self.page_default()
+    }
+
+    /// Whether a page's own default button is the window's: not while the notice across
+    /// the window asks whether to start fresh (one default to a window, the question's
+    /// Cancel: Return goes to the first one made, and a page's was made before it).
+    pub(crate) fn page_default(&self) -> bool {
+        self.settings_notice != crate::settings_notice::SettingsNotice::Asking
     }
 
     /// After each message: one that put a sheet or a confirmation away (by any of the

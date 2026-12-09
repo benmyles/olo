@@ -1031,7 +1031,7 @@ impl ArmadaApp {
         let save_label = if unsaved_files > 1 { olo_kit::words::count(unsaved_files as u64, "Save {n} File", "Save {n} Files") } else { olo_kit::tr!("Save").to_owned() };
         footer = footer.child(
             Button::new(save_label)
-                .default(unsaved_files > 0 && idle)
+                .default(unsaved_files > 0 && idle && self.page_default())
                 .enabled(unsaved_files > 0 && idle)
                 .tip("Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.")
                 .on_click(cx.msg(Msg::Activity(ActivityMsg::Save))),

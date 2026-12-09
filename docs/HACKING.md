@@ -41253,6 +41253,82 @@ Pins tab in front of them, and the pin's data is what it printed
   nothing of the menu. A daemon older than sources gives no pin one, so
   no menu shows the section.
 
+### Its settings file, read or held (found-7, 2026-12-09)
+
+The app keeps its hosts, the person's name and its looks in
+`$XDG_CONFIG_HOME/olo-agent-armada/hosts.json` (`config.rs`). A window
+finds one of three there (`load_settings_at`): settings it reads; none
+(no file, an empty one, one of only whitespace: a first start, This
+Computer alone); or a file that doesn't read: a value this build
+doesn't know (a newer build's kind of sign-in), a file cut off, bytes
+that aren't text, text that isn't JSON, one it may not read. That last
+is never taken for none. Every save is held (`keep_settings`: nothing
+reaches the disk; what the person changes is kept in the window until
+it quits), and a notice across the window, under its menu bar, says so
+whatever page is shown (`settings_notice.rs`): where the file is, the
+line and the column (in characters), why, in the app's own words. Never
+a value from the file: it holds addresses, key paths and `op://`
+references, and serde's own messages quote what they met. Whole (a BeOS
+alert in the page) in a window 560 points tall or more, its room taken
+from what is laid out under it (`body`), its card filling that room to
+the device pixel (a window test checks it at 1×, 1.5× and 2×). In a
+shorter window it is in the menu bar's own line, right of its titles,
+and takes no height: a row under the bar left a horizontal third's
+Status, Providers and Agent Screens pages less than they fit in (the
+tiles lint). There: its mark and title, its words cut (whole in their
+tip and as the alert's value to agents), and its buttons where they
+fit whole, never cut; its words give way first, then its buttons. Its
+title, clicked, shows the whole hung from the bar's edge over the page,
+with the shadow of a panel floating over everything, and a Close;
+Start Fresh… is never the default. Asking takes the keyboard from what
+has it (`blur`): the question's Return and Escape are heard only where
+nothing has it, and an agent's terminal takes every key. Where its titles end is the
+kit's bar's own sum (`settings_notice::titles_end`, its 8-point pad
+repeated from `menu.rs`), which the window test holds to the bar's
+titles as drawn. Manage Hosts' Save
+and Save Changes are off and say why; the set-up wizard's Done says
+the host it made is kept until Armada quits.
+
+Start Fresh… asks first (its Cancel the default, Return's and
+Escape's; every page's own default yields while it asks,
+`page_default`: one default to a window, and Return goes to the first
+made). Its Start Fresh renames the file beside itself as
+`hosts.json.unread-N`, the first `N` free: a rename, never a copy and
+never over another name (`renameat2`'s `RENAME_NOREPLACE`; where a file
+system hasn't that, a hard link, which a name taken refuses, and the
+first name removed while both are one file), its bytes, mode, owner and
+times as they were; and only while the file there is the one read (its
+device, inode, size and time). A file put there since, by another
+window's fresh start or by a hand mending it, is left where it is, and
+the notice says to open Armada again. From then on the window saves,
+and the notice's place says where the file went, whole (the status line
+cut its name), and to quit Armada before renaming it back (its next
+save would replace it), till the person closes it: the Vault's notice's
+"info" mark and accent, its Close never the default. A file mended by
+hand is read at the next start. The app builds for
+Linux only (`renameat2` is libc's on Linux alone).
+
+A save writes the whole file beside it under a name of its own write
+and renames it over (`olo_kit_base::store::write`), the person's alone
+(0600) from its first byte, or with the mode the file has. (Every
+window wrote one `hosts.tmp`, with the account's default mode, chmodded
+after: two windows saving at once could rename each other's bytes in.)
+A save that fails is said once, in the notice's place, until one works.
+
+Tests never reach the account's files. A test's window keeps its
+settings and Activity's places in a folder of its own
+(`AppFiles::of_a_test`: made as it first saves, removed with the
+window). Under test, every file of the account's the app reaches (its
+settings, Activity's places, the Downloads folder things are saved to,
+`known_hosts`, the cache a host's files open from, the local daemon's
+socket where a host names none) goes through `config::account_file`,
+which panics outside a `TestDir`'s own folder (`test_dir::is_a_tests`:
+`/var/tmp/olo-armada-KIND-` and its 12 hex digits). The daemon carried
+for set-up is kept beside the test's build. (Every test window had
+saved its made-up hosts over the account's settings as it connected,
+and tests reading a host's probe kept the daemon in the account's cache
+and took the other builds' out of it: found-7.)
+
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 
 Ben, 2026-12-08: "make sure that all the work gets tested for real,

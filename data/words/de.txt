@@ -1533,6 +1533,33 @@ Archivierte Unterhaltungen
 Armada
 Armada
 
+Armada Can’t Read Its Settings
+Armada kann seine Einstellungen nicht lesen
+
+Armada Couldn’t Save Its Settings
+Armada konnte seine Einstellungen nicht sichern
+
+Armada Started Fresh
+Armada hat neu angefangen
+
+Armada can’t save its settings: this host is kept until it quits, or for good once you start fresh.
+Armada kann seine Einstellungen nicht sichern: Dieser Host bleibt erhalten, bis es beendet wird, oder für immer, sobald Sie neu anfangen.
+
+Armada couldn’t put the file aside: it may not write in its folder.
+Armada konnte die Datei nicht beiseitelegen: Es darf nicht in ihren Ordner schreiben.
+
+Armada couldn’t put the file aside: the system wouldn’t move it.
+Armada konnte die Datei nicht beiseitelegen: Das System hat sie nicht verschoben.
+
+Armada may not write in its folder.
+Armada darf nicht in seinen Ordner schreiben.
+
+Armada put the settings it couldn’t read aside as {}, and saves its settings from now on.
+Armada hat die Einstellungen, die es nicht lesen konnte, als {} beiseitegelegt und sichert seine Einstellungen von jetzt an.
+
+Armada renames the file it can’t read to {}, beside it, and saves its settings from now on: This Computer and what you’ve changed since it started. Rename the file back to use it again.
+Armada benennt die Datei, die es nicht lesen kann, in {} daneben um und sichert seine Einstellungen von jetzt an: Dieser Computer und was Sie seit dem Start geändert haben. Benennen Sie die Datei zurück, um sie wieder zu verwenden.
+
 Arranging
 Anordnen
 
@@ -9394,6 +9421,15 @@ Es wird nichts geändert, bis Sie eine Aktion wählen.
 Nothing is pasted into {}.
 In {} ist nichts eingefügt.
 
+Nothing is saved until the file reads again, mended by hand or by the version that wrote it, or until you start fresh.
+Nichts wird gesichert, bis sich die Datei wieder lesen lässt, von Hand repariert oder von der Version, die sie geschrieben hat, oder bis Sie neu anfangen.
+
+Nothing is saved until then.
+Bis dahin wird nichts gesichert.
+
+Nothing is saved while Armada can’t read its settings.
+Nichts wird gesichert, solange Armada seine Einstellungen nicht lesen kann.
+
 Nothing more today
 Heute nichts mehr
 
@@ -9594,6 +9630,9 @@ Olo
 
 Olo Agent Armada
 Olo Agent Armada
+
+Olo Agent Armada installed and verified this host. Your main window is connecting now.
+Olo Agent Armada hat diesen Host installiert und geprüft. Ihr Hauptfenster verbindet sich jetzt.
 
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 Olo Agent Armada auf {} antwortet 2,5 Sekunden, nachdem es ein Feld sieht, ohne Countdown: Aktualisieren Sie es, um einen zu wählen.
@@ -13296,6 +13335,15 @@ Starten / Fortsetzen
 Start Afresh
 Neu beginnen
 
+Start Fresh
+Neu anfangen
+
+Start Fresh?
+Neu anfangen?
+
+Start Fresh…
+Neu anfangen …
+
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Olo neu starten (Rescue bleibt an), abmelden oder den Computer neu starten.
 
@@ -14634,6 +14682,9 @@ Der Speicher liegt über seinem Limit von {}
 The system power profiles service is unavailable.
 Der Systemdienst für Energieprofile ist nicht verfügbar.
 
+The system wouldn’t write it.
+Das System hat sie nicht geschrieben.
+
 The system’s reason: {}.
 Begründung des Systems: {}.
 
@@ -15193,6 +15244,9 @@ Auf den nächsten Bildschirm
 
 To the previous display
 Auf den vorherigen Bildschirm
+
+To use it again, quit Armada and rename it back to {}.
+Um die Datei wieder zu verwenden, beenden Sie Armada und benennen Sie sie wieder in {} um.
 
 To use it, turn on Olo’s typing helper in Preferences ▸ Olo Rex Client.
 Um sie zu verwenden, schalten Sie Olos Tipphilfe unter Einstellungen ▸ Olo Rex Client ein.
@@ -16456,6 +16510,9 @@ Worin Fenster zeichnen, wird nicht ausgelagert, sodass der Schreibtisch nie dara
 
 What you change applies when you leave Rescue.
 Ihre Änderungen gelten, wenn Sie Rescue verlassen.
+
+What you change is kept until Armada quits.
+Was Sie ändern, bleibt erhalten, bis Armada beendet wird.
 
 What you put here, every agent of this project can read and use.
 Was Sie hier ablegen, kann jeder Agent dieses Projekts lesen und nutzen.
@@ -19159,6 +19216,12 @@ vor {} h
 {} h {} min
 {} Std. {} Min.
 
+{} has changed since Armada read it. Open Armada again to read it.
+{} hat sich geändert, seit Armada sie gelesen hat. Öffnen Sie Armada erneut, um sie zu lesen.
+
+{} has changed · open Armada again
+{} hat sich geändert · Armada erneut öffnen
+
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} hat noch keinen eigenen Token Pool. „Installieren“ legt dort einen an; seine Konten sind seine eigenen.
 
@@ -19293,6 +19356,9 @@ vor {} Stunden
 
 {} is removed, but not all of it.
 {} ist entfernt, aber nicht vollständig.
+
+{} is renamed {}
+{} wird in {} umbenannt
 
 {} is root’s: Set Up gives back only ~/.local itself, and leaves this as it is.
 {} gehört root: Die Einrichtung gibt nur ~/.local selbst zurück und lässt dies, wie es ist.
@@ -19819,6 +19885,9 @@ Im Papierkorb geblieben: {}.
 {} · limiting sustained power
 {} · Dauerleistung wird begrenzt
 
+{} · nothing is saved
+{} · nichts wird gesichert
+
 {} · set up {}{}
 {} · eingerichtet {}{}
 
@@ -19906,6 +19975,21 @@ Kontingent von {}
 {}, in “{}”
 {}, in „{}“
 
+{}, line {}, column {} · nothing is saved
+{}, Zeile {}, Spalte {} · nichts wird gesichert
+
+{}, line {}, column {}: a setting this version of Armada doesn’t know. A newer version may have written it.
+{}, Zeile {}, Spalte {}: eine Einstellung, die diese Version von Armada nicht kennt. Eine neuere Version hat sie vielleicht geschrieben.
+
+{}, line {}, column {}: the bytes there aren’t text.
+{}, Zeile {}, Spalte {}: Die Bytes dort sind kein Text.
+
+{}, line {}, column {}: the file ends there, cut off.
+{}, Zeile {}, Spalte {}: Die Datei endet dort, abgeschnitten.
+
+{}, line {}, column {}: the text there isn’t JSON.
+{}, Zeile {}, Spalte {}: Der Text dort ist kein JSON.
+
 {}, no limit
 {}, kein Limit
 
@@ -19975,6 +20059,9 @@ Kontingent von {}
 {}: 1 application. Click to show it.
 {}: 1 Anwendung. Klicken, um sie zu zeigen.
 
+{}: Armada isn’t allowed to read it.
+{}: Armada darf sie nicht lesen.
+
 {}: Auto-Tiling, every window takes a tile. Click to choose a windowing mode.
 {}: Automatisches Kacheln, jedes Fenster bekommt eine Kachel. Klicken, um einen Fenstermodus zu wählen.
 
@@ -20002,6 +20089,9 @@ Kontingent von {}
 {}: it can’t keep a secret for Olo (no hmac-secret)
 {}: Er kann für Olo kein Geheimnis bewahren (kein hmac-secret)
 
+{}: it’s a folder, not a file.
+{}: Das ist ein Ordner, keine Datei.
+
 {}: left as it is here, as this computer's couldn't be saved first.
 {}: Blieb hier, wie es ist, da das dieses Computers nicht vorher gesichert werden konnte.
 
@@ -20022,6 +20112,9 @@ Kontingent von {}
 
 {}: the login keyring didn't take it ({}). Import the backup again once it does.
 {}: Der Anmelde-Schlüsselbund hat es nicht angenommen ({}). Importieren Sie das Backup erneut, sobald er es tut.
+
+{}: the system couldn’t read it.
+{}: Das System konnte sie nicht lesen.
 
 {}: what's set below. Power Modes says what each mode puts it on.
 {}: Was unten eingestellt ist. „Energiemodi“ sagt, worauf jeder Modus sie setzt.

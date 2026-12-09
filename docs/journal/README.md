@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Armada: a settings file it can't read, said in the menu bar's line
+
+*18:47* — In a short window (a horizontal third here) the notice that Armada can't read its settings file is in the menu bar's own line, right of its titles, taking no room from the pages: its mark, its title, where the fault is and that nothing is saved, and Start Fresh... where it fits whole. The title, clicked, shows the whole notice hung from the bar. Taller windows keep it whole under the bar (found-7).
+
+![Armada: a settings file it can't read, said in the menu bar's line](2026-12-09/184723-armada-a-settings-file-it-can-t-read-said-in-the.png)
+
 ### Token Pool: a record of the clients' settings it can't read
 
 *18:42* — When pool-clients.json is there but doesn't read, the window says so above its tabs (where it is and its fault by line and column, never a value from it): until it can be read the pool changes and puts back no client's settings, and serves every client. Set Aside… asks first (Keep It the default and Escape's) and renames the record beside itself, kept as it is.

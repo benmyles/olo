@@ -170,7 +170,10 @@ impl ArmadaApp {
             return armada_empty_well("folder", "Not Connected", "Connect to this host to see its files.", compact);
         }
         if !self.status.as_ref().is_some_and(|s| s.home_files) {
-            let update = Button::new("Update…").default(true).tip("Runs set-up again for this host: its daemon is updated in place and its agents keep running.").on_click(cx.msg(Msg::UpdateHost));
+            let update = Button::new("Update…")
+                .default(self.page_default())
+                .tip("Runs set-up again for this host: its daemon is updated in place and its agents keep running.")
+                .on_click(cx.msg(Msg::UpdateHost));
             return armada_empty_well_with("folder", "This host’s Olo Agent Armada is older", "Update it to see its files.", compact, 340.0, vec![update.into_element()]);
         }
         div().size_full().child(&fm.view).into_element()

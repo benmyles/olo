@@ -110,6 +110,10 @@ pub struct ManageHostsDialog {
     /// The connected host's daemon says agents there can't run containers: the account's
     /// podman service isn't on (Set Up Again offers it, and only what is missing).
     containers_off: bool,
+    /// The window's settings file didn't read, and nothing is saved over it until the person
+    /// starts fresh (found-7): Save and Save Changes are off, and not the default, and say
+    /// why.
+    settings_held: bool,
     list: ListModel,
     mode: DialogMode,
     pending_remove: Option<String>,
@@ -139,6 +143,7 @@ pub struct HostsConnection {
     pub connecting: bool,
     pub connection_error: Option<String>,
     pub containers_off: bool,
+    pub settings_held: bool,
 }
 
 struct ManageHostsInit {
@@ -163,8 +168,9 @@ impl ManageHostsDialog {
     /// open dialog (the list said what was so when it was opened: "Connecting…" for good
     /// when opened a moment early, "Connected" after the host was gone).
     pub fn connection_changed(&mut self, connection: HostsConnection, cx: &mut Cx<Self>) {
-        let HostsConnection { active_host_id, connected_host_id, connecting, connection_error, containers_off } = connection;
+        let HostsConnection { active_host_id, connected_host_id, connecting, connection_error, containers_off, settings_held } = connection;
         self.containers_off = containers_off;
+        self.settings_held = settings_held;
         self.active_host_id = active_host_id;
         self.connected_host_id = connected_host_id;
         self.connecting = connecting;
@@ -173,7 +179,7 @@ impl ManageHostsDialog {
     }
 
     fn new(init: ManageHostsInit, on_updated: OnHostsUpdated, cx: &mut Cx<Self>) -> Self {
-        let ManageHostsInit { width, hosts, connection: HostsConnection { active_host_id, connected_host_id, connecting, connection_error, containers_off }, user } = init;
+        let ManageHostsInit { width, hosts, connection: HostsConnection { active_host_id, connected_host_id, connecting, connection_error, containers_off, settings_held }, user } = init;
         let list = ListModel::new(false);
         let sel_idx = active_host_id.as_deref().and_then(|id| hosts.iter().position(|h| h.id == id)).unwrap_or(0);
         if !hosts.is_empty() {
@@ -207,6 +213,7 @@ impl ManageHostsDialog {
             connecting,
             connection_error,
             containers_off,
+            settings_held,
             list,
             mode: DialogMode::List,
             pending_remove: None,
@@ -411,7 +418,12 @@ impl ManageHostsDialog {
         }
 
         // (Not the default while Remove Host asks: one default to a window, the question's.)
-        let footer = button_row().child(Button::new("Close").on_click(cx.msg(ManageHostsMsg::Close))).child(Button::new("Save").default(self.pending_remove.is_none()).on_click(cx.msg(ManageHostsMsg::SaveIdentityAndClose)));
+        let footer = held_beside(
+            self.settings_held,
+            button_row()
+                .child(Button::new("Close").on_click(cx.msg(ManageHostsMsg::Close)))
+                .child(Button::new("Save").default(self.pending_remove.is_none() && !self.settings_held).enabled(!self.settings_held).on_click(cx.msg(ManageHostsMsg::SaveIdentityAndClose))),
+        );
 
         col.child(footer).into_element()
     }
@@ -485,10 +497,31 @@ impl ManageHostsDialog {
         if let Some(err) = &self.error {
             col = col.child(inline_error(err.clone()));
         }
-        let buttons = button_row().child(Button::new("Back").on_click(cx.msg(ManageHostsMsg::CancelEdit))).child(Button::new("Save Changes").default(true).on_click(cx.msg(ManageHostsMsg::SaveEdit)));
+        let buttons = held_beside(
+            self.settings_held,
+            button_row()
+                .child(Button::new("Back").on_click(cx.msg(ManageHostsMsg::CancelEdit)))
+                .child(Button::new("Save Changes").default(!self.settings_held).enabled(!self.settings_held).on_click(cx.msg(ManageHostsMsg::SaveEdit))),
+        );
 
         col.child(buttons).into_element()
     }
+}
+
+/// A footer's `buttons`, with why they don't save at their left where the settings are
+/// held.
+fn held_beside(held: bool, buttons: Element) -> Element {
+    if !held {
+        return buttons;
+    }
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(m::SPACING))
+        .child(div().flex_1().min_w_0().child(StringView::new("Nothing is saved while Armada can’t read its settings.").small(true).dim(true).wrap(true)))
+        .child(div().flex_shrink_0().child(buttons))
+        .into_element()
 }
 
 impl View for ManageHostsDialog {
@@ -506,6 +539,7 @@ impl View for ManageHostsDialog {
                 HostSetupWizard::open(
                     user,
                     false,
+                    self.settings_held,
                     Arc::new(move |entry, updated_user| {
                         messenger.send(ManageHostsMsg::WizardSaved(Box::new(entry), updated_user));
                     }),
@@ -519,9 +553,9 @@ impl View for ManageHostsDialog {
                     messenger.send(ManageHostsMsg::WizardSaved(Box::new(entry), updated_user));
                 });
                 if matches!(msg, ManageHostsMsg::TakeBackSudo) {
-                    HostSetupWizard::open_to_take_back(host, user, saved);
+                    HostSetupWizard::open_to_take_back(host, user, self.settings_held, saved);
                 } else {
-                    HostSetupWizard::open_for(host, user, saved);
+                    HostSetupWizard::open_for(host, user, self.settings_held, saved);
                 }
             }
             ManageHostsMsg::WizardSaved(entry, updated_user) => {
@@ -617,6 +651,8 @@ impl View for ManageHostsDialog {
                     cx.invalidate();
                 }
             }
+            // (Return in a field too: nothing is saved while the settings are held.)
+            ManageHostsMsg::SaveEdit | ManageHostsMsg::SaveIdentityAndClose if self.settings_held => {}
             ManageHostsMsg::SaveEdit => {
                 let DialogMode::Edit { host_id, auth_kind, ssh_keys } = self.mode.clone() else { return };
                 let label = self.edit_label.read(cx).text().trim().to_owned();
