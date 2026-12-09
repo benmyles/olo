@@ -1227,7 +1227,19 @@ fn seams(p: &Parts, ppp: f32, out: &mut Vec<Finding>) {
                 let first = if k == 0 { (px(a) + 0.5) / ppp } else { (px(b) - 0.5) / ppp };
                 let probe = if horizontal { Pos2::new(mid_along, first) } else { Pos2::new(first, mid_along) };
                 let covered = p.covers.iter().any(|c| *c != l && *c != f && c.contains(probe));
-                if gap > 0.01 && gap < 1.0 && device >= 1.0 && !covered {
+                // (One in what a scroll view shows, ending short of the view's
+                // edge, the other outside the view: the one ends where the
+                // scroll left it, never meant to touch the other (Armada's
+                // Agent Pins in a quarter at 2×: a decision's box a device
+                // pixel over the list's frame). One to the view's edge, its
+                // background, is the view's own: a crack there is a seam.)
+                let (before, after) = if k == 0 { (l, f) } else { (f, l) };
+                let scrolled = p.scrolls.iter().any(|s| {
+                    let inside = |r: &Rect| s.expand(SAME).contains_rect(*r);
+                    let (start, end) = if horizontal { (s.min.y, s.max.y) } else { (s.min.x, s.max.x) };
+                    (inside(&before) && !inside(&after) && (end - a).abs() > 0.01) || (inside(&after) && !inside(&before) && (b - start).abs() > 0.01)
+                });
+                if gap > 0.01 && gap < 1.0 && device >= 1.0 && !covered && !scrolled {
                     let at = |r: Rect| format!("{:.2},{:.2}–{:.2},{:.2}", r.min.x, r.min.y, r.max.x, r.max.y);
                     let text =
                         format!("a line ({}) and what it borders ({}) are {device:.0} device px apart at {ppp}× (meant to touch): inset from a rect on device pixels (style::inset)", at(l), at(f));
@@ -1811,6 +1823,24 @@ mod tests {
         assert_eq!(found(&p), 0, "a row scrolled wholly out under the list");
         let p = Parts { controls: vec![mark], containers: vec![column], ..Parts::default() };
         assert_eq!(found(&p), 1, "no scroll view: cut off");
+    }
+
+    /// A line in what a scroll view shows, ending a device pixel over the
+    /// view's frame, is no seam: where it ends is where the scroll left it
+    /// (Armada's Agent Pins in a quarter at 2×, a decision's box over the
+    /// list's frame). The view's own background a device pixel short of
+    /// its frame is.
+    #[test]
+    fn a_line_the_scroll_left_by_its_frame_is_no_seam() {
+        let found = |p: &Parts| review(p, 400.0, 300.0, 2.0).into_iter().filter(|f| f.kind == "seam").count();
+        let fill = |x0: f32, y0: f32, x1: f32, y1: f32| Fill { rect: Rect::from_min_max(pos2(x0, y0), pos2(x1, y1)), cut: [false; 4] };
+        let frame = fill(98.0, 200.0, 302.0, 201.0);
+        let view = Rect::from_min_max(pos2(100.0, 100.0), pos2(300.0, 200.0));
+        let p = Parts { fills: vec![fill(120.0, 198.5, 280.0, 199.5), frame], scrolls: vec![view], ..Parts::default() };
+        assert_eq!(found(&p), 0, "a line the scroll left over the frame");
+        let short = Rect::from_min_max(pos2(100.0, 100.0), pos2(300.0, 199.5));
+        let p = Parts { fills: vec![fill(100.0, 100.0, 300.0, 199.5), frame], scrolls: vec![short], ..Parts::default() };
+        assert_eq!(found(&p), 1, "the view's background short of its frame");
     }
 
     /// Text a few points under a button is crowded; with a rule drawn

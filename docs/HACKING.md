@@ -7963,7 +7963,10 @@ Preferences ▸ Rex's caution, isn't empty space at the foot).
     0.01 pt was an icon 0.02 px off that no frame drew).
   - `line-weights`: one-point lines of different weights.
   - `blurry-outline`: a stroke not a whole number of device pixels.
-  - `seam`: a line and what it borders a device pixel apart.
+  - `seam`: a line and what it borders a device pixel apart; not a
+    line in what a scroll view shows, short of the view's edge, by what
+    is outside the view (its frame): it ends where the scroll left it
+    (Armada's Agent Pins in a quarter at 2×, 2026-12-09).
   - `off-pixel`: a fill with an edge between device pixels: snapped,
     it comes out a pixel off what it lines up with (rows of two heights,
     or a bar a pixel off the band beside it), and not snapped it blurs. A line
