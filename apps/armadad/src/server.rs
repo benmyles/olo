@@ -322,6 +322,8 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     // now that this one answers: a holder's 30 s to ask again counted from here, not from a
     // start that may be slow.)
     engine.jobs.take_up();
+    // (The pins' sources: each runs when its time comes.)
+    engine.take_up_sources();
     // (An older database's history read for Activity, once after an update: begun now that
     // the daemon answers, a step at a time.)
     engine.start_activity_read();

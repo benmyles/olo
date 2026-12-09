@@ -115,6 +115,7 @@ impl ArmadaEngine {
                 within: false,
             });
         }
+        goes.extend(self.sources_in_prune(tree_id, handle));
         let mut stays = vec![
             format!("its working folder, {}, and all in it", agent.manifest.cwd),
             "the project's events of it (its history in Activity), for the project's retention to take".into(),
@@ -151,6 +152,8 @@ impl ArmadaEngine {
         if let Some((code, why)) = self.prune_refused(tree_id, handle, &jobs) {
             return Err((code.to_owned(), why));
         }
+        // (Its pins' sources start no run from here; a prune refused below lets them go on.)
+        let _sources = self.sources_hold_owner(tree_id, handle);
         // (Who removed it, for Activity's People: a terminal's removal is no one's news.
         // Known before anything goes, so a failure to know it removes nothing.)
         let by = self.acting(caller)?;
@@ -167,6 +170,8 @@ impl ArmadaEngine {
             }
         };
         self.endpoints.retire(tree_id, handle);
+        // (Its pins' runs under way ended, and their sources taken off its pins, which stay.)
+        let sources = self.sources_end_owner(tree_id, handle);
         let mut left = Vec::new();
         // (Their logs: those in its folder go with it; one an older build kept in the
         // daemon's own jobs folder goes where it is a file directly in it. A record naming
@@ -190,7 +195,7 @@ impl ArmadaEngine {
         if let Some(agent_id) = agent_id {
             left.extend(self.forget_kept(&agent_id));
         }
-        let said = serde_json::json!({ "jobs": jobs.len(), "left": left });
+        let said = serde_json::json!({ "jobs": jobs.len(), "pin_sources": sources, "left": left });
         let _ = self.db.record_audit(caller.user.as_ref(), "agent_prune", &format!("{tree_id}/{handle}"), said);
         if !is_terminal {
             self.person_acted(tree_id, handle, &by, None, &format!("removed {handle}"), serde_json::json!({ "did": "removed" }));

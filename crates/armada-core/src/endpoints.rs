@@ -1176,6 +1176,9 @@ pub enum Whose {
     Run { tree_id: String, handle: String, run: u64, personal: bool },
     /// Below a job the daemon runs for agent `tree_id`/`handle`.
     Job { tree_id: String, handle: String },
+    /// Below a run of the source of pin `pin`, which is agent `tree_id`/`handle`'s: its
+    /// own as its jobs are, but it takes no slot and starts no job.
+    Source { tree_id: String, handle: String, pin: String },
     /// Below nothing the daemon started for an agent: a person's own (a shell of the
     /// account's, the app's helper).
     Other,
@@ -1190,11 +1193,12 @@ pub enum Whose {
 }
 
 impl Whose {
-    /// Whether it is run `spawn` of agent `tree_id`/`handle`, or a job of that agent's.
+    /// Whether it is run `spawn` of agent `tree_id`/`handle`, or a job of that agent's, or a
+    /// run of one of its pins' sources.
     pub fn is_of(&self, tree_id: &str, handle: &str, spawn: u64) -> bool {
         match self {
             Whose::Run { tree_id: t, handle: h, run, .. } => t == tree_id && h == handle && olo_armada_pty::pty::same_run(*run, spawn),
-            Whose::Job { tree_id: t, handle: h } => t == tree_id && h == handle,
+            Whose::Job { tree_id: t, handle: h } | Whose::Source { tree_id: t, handle: h, .. } => t == tree_id && h == handle,
             Whose::Other | Whose::Gone | Whose::Ending { .. } => false,
         }
     }
@@ -1218,6 +1222,7 @@ impl Whose {
             Whose::Run { tree_id, handle, personal: false, .. } => format!("`{tree_id}/{handle}`’s"),
             Whose::Run { tree_id, handle, personal: true, .. } => format!("a person’s terminal’s (`{tree_id}/{handle}`)"),
             Whose::Job { tree_id, handle } => format!("a job’s of `{tree_id}/{handle}`"),
+            Whose::Source { tree_id, handle, pin } => format!("the source’s of `{tree_id}/{handle}`’s pin `{pin}`"),
             Whose::Other => "no agent’s".into(),
             Whose::Gone => "nobody’s: gone, of a run that has ended, or where the daemon can’t see it (another PID namespace)".into(),
             Whose::Ending { tree_id, handle, .. } => format!("`{tree_id}/{handle}`’s, of a run of it being ended"),

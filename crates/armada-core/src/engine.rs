@@ -42,6 +42,9 @@ mod pin_draw;
 mod presence;
 #[path = "projects.rs"]
 mod projects;
+#[path = "pin_source.rs"]
+mod pin_source;
+pub(crate) use pin_source::source_refusal as pin_source_refusal;
 #[path = "prune.rs"]
 mod prune;
 #[path = "runs.rs"]
@@ -188,6 +191,12 @@ pub struct ArmadaEngine {
     pin_changes: Arc<activity::PinChanges>,
     /// Pins being drawn for their agents by a person's app (`pin_draw`).
     pin_draws: pin_draw::PinDraws,
+    /// The pins' sources: their runs, and who has what in front of them (`pin_source`).
+    sources: Arc<pin_source::Sources>,
+    /// Held while a pin is read and written again (its request's, or its source's run's
+    /// end): one changing it never puts back what another changed meanwhile, a source taken
+    /// off or set among it. Before the sources' own lock, never after it.
+    pin_writes: Mutex<()>,
     /// The handles of this computer's apps whose Activity marks have been looked at since
     /// the daemon started ([`Self::person_of`]): the account's carried over to each once.
     marks_carried: Mutex<HashSet<String>>,
@@ -834,6 +843,8 @@ impl ArmadaEngine {
             runs: Mutex::new(HashMap::new()),
             pin_changes: Arc::default(),
             pin_draws: pin_draw::PinDraws::default(),
+            sources: Arc::default(),
+            pin_writes: Mutex::new(()),
             marks_carried: Mutex::new(HashSet::new()),
         });
         *engine.self_weak.lock().unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&engine);
@@ -2453,6 +2464,8 @@ impl ArmadaEngine {
         let dbe = |e: crate::db::DbError| e.refusal();
         match req {
             Request::JobRun { tree_id, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, quiet } => {
+                // (A pin's source's run starts no job: `pin_source`.)
+                self.asked_by_a_source(caller)?;
                 // (In a project, as every agent is: a daemon from before ran one in any name, a
                 // mistyped one too, seen in no window. One it left there runs out, listed and
                 // cancelled as before.)
@@ -2542,6 +2555,8 @@ impl ArmadaEngine {
             Request::LockList => Ok(ResponseData::Locks(self.jobs.list_locks())),
 
             Request::SlotAcquire { name, holder, timeout_secs } => {
+                // (Nor does it take a slot's place.)
+                self.asked_by_a_source(caller)?;
                 self.jobs.slot_known(None, &name).map_err(|e| ("no_slot".to_owned(), e))?;
                 self.jobs.acquire_external_slot(&name, &holder, timeout_secs, caller.asker.as_ref().map(|a| a.0.clone())).map_err(|e| ("slot_timeout".into(), e))?;
                 Ok(ResponseData::SlotHeld { name, holder })
@@ -3467,6 +3482,7 @@ impl ArmadaEngine {
             | Request::PinFold { .. }
             | Request::PinLook { .. }
             | Request::PinDrawn { .. }) => self.pins_request(caller, req),
+            Request::PinSource { tree_id, name, ask } => self.pin_source_request(caller, tree_id, name, ask),
 
             // --- Tree Status Board ---
             Request::BoardGet { tree_id } => Ok(ResponseData::Board(self.db.list_board(&tree_id).map_err(dbe)?)),
@@ -3723,8 +3739,11 @@ impl ArmadaEngine {
     #[inline(never)]
     fn pins_request(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
         let dbe = |e: crate::db::DbError| e.refusal();
+        // (A pin read and written again under one hold: `pin_writes`, let go before anything
+        // waits: a set's look.)
+        let _writing = matches!(req, Request::PinSet { .. } | Request::PinPlace { .. } | Request::PinData { .. } | Request::PinRemove { .. } | Request::PinFold { .. }).then(|| self.pin_writes.lock().unwrap_or_else(|e| e.into_inner()));
         match req {
-            Request::PinList { tree_id } => Ok(ResponseData::Pins(self.db.list_pins(&tree_id).map_err(dbe)?)),
+            Request::PinList { tree_id } => Ok(ResponseData::Pins(self.sources_as_they_are(self.db.list_pins(&tree_id).map_err(dbe)?))),
 
             Request::PinSet { tree_id, name, title, view, data, owner, wide, pictures, look } => {
                 let name = name.trim().to_owned();
@@ -3752,6 +3771,9 @@ impl ArmadaEngine {
                 let existed = self.db.get_pin(&tree_id, &name).map_err(dbe)?;
                 let was = existed.clone();
                 let view_given = view.is_some();
+                // (The pin given to another owner: its source, the former owner's command, as
+                // it was: (from, to).)
+                let mut source_off: Option<(String, String)> = None;
                 let mut pin = match existed {
                     Some(mut pin) => {
                         // (An agent sets its own pins; the lead and the person, anyone's.)
@@ -3774,6 +3796,13 @@ impl ArmadaEngine {
                             pin.data_updated_at = now;
                         }
                         if let Some(owner) = owner.filter(|_| asking.is_none()) {
+                            // (A source is its pin's owner's command: the pin given to another,
+                            // its source goes, a run of it let go, and Activity and the answer
+                            // say so. Its new owner sets one of its own.)
+                            if owner != pin.owner && pin.source.take().is_some() {
+                                pin.source_state = None;
+                                source_off = Some((pin.owner.clone(), owner.clone()));
+                            }
                             pin.owner = owner;
                         }
                         pin
@@ -3806,6 +3835,8 @@ impl ArmadaEngine {
                             wide_by_person: None,
                             pictures: Vec::new(),
                             folds: Default::default(),
+                            source: None,
+                            source_state: None,
                         }
                     }
                 };
@@ -3845,6 +3876,10 @@ impl ArmadaEngine {
                 let gone: Vec<String> = before.into_iter().filter(|id| !named.contains(id)).collect();
                 files::forget_pin_pictures(self, &tree_id, &name, &named, &gone, false);
                 let by = self.actor_of(caller, asking.as_ref());
+                if let Some((from, to)) = &source_off {
+                    self.source_pin_gone(&tree_id, &name);
+                    self.source_taken_off(&tree_id, &name, &pin.title, &by, Some((from, to)));
+                }
                 match was {
                     None => self.pin_told(&tree_id, &name, &pin.title, EventKind::PinAdded, &by),
                     // (A change is what a person sees change: its view, title, data or
@@ -3861,12 +3896,24 @@ impl ArmadaEngine {
                     }
                     Some(_) => {}
                 }
-                let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
+                let mut pins = self.db.list_pins(&tree_id).map_err(dbe)?;
                 self.pins_pushed(&tree_id, &pins);
+                // (The pin given to another owner, its source taken off: said in the answer,
+                // whichever is asked.)
+                let taken_off = source_off.map(|(from, to)| format!("its source, {from}'s command, was taken off: a source is its pin's owner's command, and {to} sets one of its own (oa pin source {tree_id} {name} --every SECONDS -- COMMAND…)"));
                 // (Asked, what it looks like to the person: waited for after it is saved
                 // and told, so nothing waits on it.)
                 if look {
-                    return Ok(ResponseData::PinLooked(self.pin_look(&pin, asking.as_ref(), false, pin_draw::Asked::Set)));
+                    // (Saved: the look's wait holds no project's pin writes.)
+                    drop(_writing);
+                    let mut looked = self.pin_look(&pin, asking.as_ref(), false, pin_draw::Asked::Set);
+                    looked.source_taken_off = taken_off;
+                    return Ok(ResponseData::PinLooked(looked));
+                }
+                if let Some(taken_off) = taken_off {
+                    for pin in pins.iter_mut().filter(|p| p.name == name) {
+                        pin.source_state = Some(olo_armada_proto::pin_source::PinSourceState { taken_off: Some(taken_off.clone()), ..Default::default() });
+                    }
                 }
                 Ok(ResponseData::Pins(pins))
             }
@@ -3983,6 +4030,8 @@ impl ArmadaEngine {
                 let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
                 self.pins_pushed(&tree_id, &pins);
                 if look {
+                    // (Saved: the look's wait holds no project's pin writes.)
+                    drop(_writing);
                     return Ok(ResponseData::PinLooked(self.pin_look(&pin, asking.as_ref(), false, pin_draw::Asked::Set)));
                 }
                 Ok(ResponseData::Pins(pins))
@@ -4001,11 +4050,12 @@ impl ArmadaEngine {
                 if let Some(pin) = &there {
                     self.pin_told(&tree_id, &name, &pin.title, EventKind::PinRemoved, &self.actor_of(caller, asking.as_ref()));
                 }
-                // (Its pictures go with it, and those drawn of it for its agents.)
+                // (Its pictures go with it, and those drawn of it for its agents, and its source.)
                 files::forget_pin_pictures(self, &tree_id, &name, &[], &[], true);
                 if there.is_some() {
                     self.pin_pictures_gone(&tree_id, &name);
                 }
+                self.source_pin_gone(&tree_id, &name);
                 let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
                 self.pins_pushed(&tree_id, &pins);
                 Ok(ResponseData::Pins(pins))
@@ -5695,6 +5745,7 @@ impl ArmadaEngine {
             cut_off,
             presence_channel: true,
             pins: olo_armada_proto::PINS_LEVEL,
+            pin_sources: 1,
             home_files: true,
         }
     }
@@ -7132,7 +7183,7 @@ for i in range(0, len(args), 2):
     /// A person's app's presence channel on the person's own socket, as its header says
     /// (`user`: a bridge's word over QUIC and SSH), replacing `replaces`: what it reads, with
     /// a deadline on every read, and the daemon's number for it.
-    struct Present {
+    pub(super) struct Present {
         stream: std::os::unix::net::UnixStream,
         reader: std::io::BufReader<std::os::unix::net::UnixStream>,
         conn: u64,
@@ -7169,7 +7220,7 @@ for i in range(0, len(args), 2):
     }
 
     impl Present {
-        fn open(eng: &Arc<ArmadaEngine>, user: &UserIdentity, via: Option<olo_armada_proto::presence::PresenceVia>, replaces: Option<u64>) -> Present {
+        pub(super) fn open(eng: &Arc<ArmadaEngine>, user: &UserIdentity, via: Option<olo_armada_proto::presence::PresenceVia>, replaces: Option<u64>) -> Present {
             Present::open_with(eng, user, via, replaces, Vec::new())
         }
 
@@ -7189,7 +7240,7 @@ for i in range(0, len(args), 2):
             Present { stream, reader, conn, served }
         }
 
-        fn says(&mut self, place: olo_armada_proto::presence::Place) {
+        pub(super) fn says(&mut self, place: olo_armada_proto::presence::Place) {
             use std::io::Write as _;
             let line = serde_json::to_string(&olo_armada_proto::presence::PresenceSays::Place { place }).unwrap();
             self.stream.write_all(format!("{line}\n").as_bytes()).unwrap();
@@ -7207,7 +7258,7 @@ for i in range(0, len(args), 2):
         }
 
         /// Its app gone: closed, and its serving ended.
-        fn close(self) {
+        pub(super) fn close(self) {
             drop(self.reader);
             drop(self.stream);
             self.served.ended("a presence channel, its app closed");
@@ -7222,7 +7273,7 @@ for i in range(0, len(args), 2):
         }
     }
 
-    fn at(tree: &str, tab: olo_armada_proto::presence::PlaceTab, agent: Option<&str>) -> olo_armada_proto::presence::Place {
+    pub(super) fn at(tree: &str, tab: olo_armada_proto::presence::PlaceTab, agent: Option<&str>) -> olo_armada_proto::presence::Place {
         olo_armada_proto::presence::Place { tree_id: Some(tree.into()), tab: Some(tab), agent: agent.map(str::to_owned), ..Default::default() }
     }
 

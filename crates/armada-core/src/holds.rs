@@ -31,6 +31,11 @@ pub fn serve_hold(engine: &ArmadaEngine, said: &str, conn: UnixStream, principal
         say(HoldSaid::Refused { why: "the process asking isn't known".into() });
         return;
     };
+    // (A pin's source's run takes no slot and holds no lock: `pin_source`.)
+    if let Some(pin) = engine.pin_source_of(pid) {
+        say(HoldSaid::Refused { why: crate::engine::pin_source_refusal(&pin) });
+        return;
+    }
     // (Its pid and user the kernel's, as the listener sets them for every request.)
     let caller = CallerContext { principal: principal.clone(), peer_pid: Some(pid), peer_uid: Some(uid), verified_from_socket: true, ..Default::default() };
     // (An agent's holder named with its tree, `TREE/HANDLE:PID`: the host's slots and locks

@@ -253,6 +253,14 @@ AGENT PINS (small windows of an agent's own making, pinned in the app; the skill
   oa pin press TREE NAME ACTION [--fields JSON]  Press a pin's button, as the person does in the app:
                                                  a person's alone (an agent is refused)
   oa pin list TREE | oa pin rm TREE NAME
+  oa pin source TREE NAME --every SECONDS [--cwd DIR] [--merge] [--always] -- COMMAND…
+                                                 Your pin updates itself: COMMAND, run as you every
+                                                 SECONDS while someone has the project's pins in
+                                                 front of them (--always: whoever looks), prints its
+                                                 data as JSON (--merge: only the keys it prints)
+  oa pin source TREE NAME [--pause|--resume|--run|--off]
+                                                 Its source, said; paused, resumed, run now or taken
+                                                 off (its owner, the project's lead or a person)
 
 ACTIVITY (what concerns the people of a tree: files sent, pins, what an agent asks of them,
 an agent stopped or out of quota, a failed job, and what each person did; the app's Activity tab):
@@ -359,6 +367,10 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         return run_hook(args.get(1).map(String::as_str).unwrap_or_default(), &crate::server::default_socket_path());
     }
 
+    // (A pin's source: the words after its `--` are its command's own, a `--json` among them.)
+    if args[0] == "pin" && args.get(1).map(String::as_str) == Some("source") {
+        return crate::pin_cmd::source(&args[2..]);
+    }
     let json_out = args.iter().any(|a| a == "--json");
     let clean: Vec<String> = args.into_iter().filter(|a| a != "--json").collect();
     if clean.is_empty() {
@@ -1635,7 +1647,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                     action: a(4).ok_or("missing ACTION (what the button says it does)")?.to_owned(),
                     values: json("fields", flag_val(args, "--fields"))?.unwrap_or_default(),
                 }),
-                _ => Err("usage: oa pin list TREE | set TREE NAME [--title T] [--view JSON|FILE|-] [--data JSON|FILE|-] [--owner H] [--wide on|off] [--picture KEY=PATH]… [--no-look] | data TREE NAME JSON|FILE|- [--merge] [--no-look] | look TREE NAME [--out FILE] | collapse|expand|unfold TREE NAME…|--all | press TREE NAME ACTION [--fields JSON] | rm TREE NAME".into()),
+                _ => Err("usage: oa pin list TREE | set TREE NAME [--title T] [--view JSON|FILE|-] [--data JSON|FILE|-] [--owner H] [--wide on|off] [--picture KEY=PATH]… [--no-look] | data TREE NAME JSON|FILE|- [--merge] [--no-look] | look TREE NAME [--out FILE] | collapse|expand|unfold TREE NAME…|--all | press TREE NAME ACTION [--fields JSON] | rm TREE NAME | source TREE NAME [--every S [--cwd DIR] [--merge] [--always] -- COMMAND… | --pause | --resume | --run | --off]".into()),
             }
         }
         Some("board") => match a(1) {
@@ -1801,7 +1813,7 @@ fn showing_said(s: &olo_armada_proto::presence::Showing) -> String {
     }
 }
 
-fn ago(at_ms: i64) -> String {
+pub(crate) fn ago(at_ms: i64) -> String {
     match now_ms().saturating_sub(at_ms).max(0) / 1000 {
         s if s < 60 => "just now".to_owned(),
         s if s < 3600 => format!("{} min ago", s / 60),

@@ -40474,6 +40474,82 @@ ones in the rex terminal do".
   in a test desktop of the run's own, its row's words and its ring's
   pictures.
 
+### A pin that updates itself (host-3-source, 2026-12-09)
+
+Ben's request 46 (ARMADA-HOST-3 point 14): a pin fed by a script. Its
+owner sets a command (`oa pin source TREE NAME --every S -- CMD…`); the
+daemon runs it every S seconds while someone has the project's Agent
+Pins tab in front of them, and the pin's data is what it printed
+(`crates/armada-core/src/pin_source.rs`; the proto's own file,
+`armada-proto/src/pin_source.rs`; two fields of `PinInfo`, `source` and
+`source_state`; `Request::PinSource`; `DaemonStatus.pin_sources`, which
+`oa` asks before it sends one).
+
+- **Its owner's job in every respect but the record.** A run is started
+  by the job road's `jobs::job_command` (so its init, environment,
+  folder and identity are its agent's, and a sandbox set on that agent
+  is on it too), at nice 10, its output read into memory: no log, no
+  `JobRecord`, no event of a run, no row in the Jobs view. Its processes
+  are `Whose::Source`, its owner's on its owner's socket as a job's are;
+  `oa job run`, `oa slot exec` and a slot's wait asked from one are
+  refused in words that say to make it a job (`asked_by_a_source`, and
+  the hold channel's own check). Only its owner sets it; its lead and a
+  person pause, resume, run it now and take it off; a person's
+  terminal's pin has none. A pause ranks by who made it, a person above
+  the lead above the owner: it is lifted (and a paused source run or
+  taken off) only by whoever made it or one above, and a new command
+  keeps it. A pin a person gives to another owner loses its source, its
+  run let go: a source is its pin's owner's command (Activity and `oa
+  pin set`'s answer say so). Its command is the project's to read, as
+  its pin is (one account, no sandbox: no boundary to keep): put no
+  secret on it. The command's words are kept once, as set: the
+  `PinSourceSet` event (Activity's line says them), `oa pin source` and
+  the pin say them, so what runs as the account is always readable.
+- **Idle costs nothing.** The thread that starts runs
+  (`armada-pin-sources`) is there only while a source can run, and
+  waits on a condition woken by what changes that (a person's place, a
+  source set, paused or let go, a run's end; a count of the wakes keeps
+  one made between its look and its wait); nobody looking, it ends. A
+  project come in front runs its sources at once. A source whose output
+  hasn't changed for 10 minutes, while nobody's place in the project
+  has, rests: once a minute until either changes (`oa pin source` says
+  its period now and why). Output that didn't change saves and pushes
+  nothing; a run that changed it is not counted in Activity (setting,
+  pausing, stopping and the first failure are).
+- **Bounded.** Within 10 s (its period where longer, 30 s at most) a run
+  is ended with all it started (`SIGTERM` to its group, then all of it
+  killed); more than 256 KiB of output fails it. No overlap: a run still
+  going when its time comes again skips the turns it covered. 2 s at
+  least, a day at most; 8 sources a project, 2 of them `--always` (60 s
+  at least). A failed run changes no data: the pin says its source is
+  failing (`source_state`), and its owner is told once, in the daemon's
+  own words, until a run goes well again: an entry of its own kind
+  (`InboxKind::PinSourceFailed`, headed "a pin of yours has stopped
+  updating itself"; a build before it keeps one unhanded, as a kind it
+  doesn't know, the agent's later entries waiting behind it).
+- **One order of locks.** The engine's `pin_writes` (held by every pin
+  request that reads and writes a pin again, folds too, and let go
+  before a set's look waits on the app; and by a run's end), then
+  the sources' own. Nothing holding the sources' lock asks for
+  `pin_writes`, a pin's write, a push or a delivery. A pin removed, or
+  its source set again or taken off, while a run goes throws what it
+  printed away (each setting is numbered). A `--merge` source sets the
+  keys it prints in the data as `oa pin data --merge` does (onto data
+  that is no object, what it printed is the data), compared with what
+  was: the same, nothing is saved and it may rest. The data is never
+  taken out of the pin to merge: a failure leaves it as it was.
+- **What ends it.** Its pin removed; its owner pruned (under the run's
+  hold, its sources start nothing from its refusals on, a refused prune
+  lets them go on; after the removal, a run under way is ended and
+  waited for, bounded, and the sources are taken off its pins, which
+  stay; the prune's list says "N of its pins stop updating
+  themselves"). An agent stopped, not removed: its sources go on, as its
+  jobs do; the pin's menu and `oa pin source … --pause` stop one.
+- **Across a hand-over.** A run ends with the daemon's exec (its init's
+  parent-death signal is its thread's); the next daemon reads the pins
+  with sources as it starts (`take_up_sources`) and runs each when its
+  project is in front again, at once.
+
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 
 Ben, 2026-12-08: "make sure that all the work gets tested for real,

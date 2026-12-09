@@ -1561,6 +1561,14 @@ impl Db {
         Ok(rows.iter().filter_map(|json| serde_json::from_str(json).ok()).collect())
     }
 
+    /// Every project's pins that have a source (`pin_source`), read as the daemon starts.
+    pub fn pins_with_sources(&self) -> Result<Vec<olo_armada_proto::PinInfo>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare("SELECT pin_json FROM pins WHERE pin_json LIKE '%\"source\":{%' ORDER BY tree_id, created_at, name")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
+        Ok(rows.iter().filter_map(|json| serde_json::from_str::<olo_armada_proto::PinInfo>(json).ok()).filter(|p| p.source.is_some()).collect())
+    }
+
     pub fn get_pin(&self, tree_id: &str, name: &str) -> Result<Option<olo_armada_proto::PinInfo>, DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let mut stmt = c.prepare("SELECT pin_json FROM pins WHERE tree_id = ?1 AND name = ?2")?;
@@ -2210,6 +2218,7 @@ fn inbox_kind_str(kind: InboxKind) -> &'static str {
         InboxKind::Reminder => "reminder",
         InboxKind::KeepGoing => "keep_going",
         InboxKind::JobEnded => "job_ended",
+        InboxKind::PinSourceFailed => "pin_source_failed",
     }
 }
 

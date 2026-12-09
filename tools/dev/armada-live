@@ -5683,6 +5683,84 @@ def people_here(c):
     return f"each told the other on {h}, an older app's stream too; sam by SSH as sam (the app's “mallory” not taken), typing in its bar; {'approved through the daemon, ' if what == 'asked' else ''}the agent's own `oa who` read who and what, nothing of how; sam's message and stop in the account's Activity as sam's, by a shared key, counted for no one; sam gone in {gone:.2f} s"
 
 
+@case("claude", "codex", "agy")
+def pin_source(c):
+    """A pin fed by a script (Ben's request 46): the agent, from its own shell, makes a pin
+    and gives it a source (`oa pin source … --every 2 -- sh feed.sh --json`, whose `--json`
+    is the command's own: `oa` leaves it to it, and the script prints only when it has it).
+    Nobody looking, it doesn't run; sam's app at the project's Agent Pins (a presence channel
+    the case holds, as an app holds one), it runs as the agent (its environment says so)
+    and its output is the pin's data, and what changes in it is the data at its next turn;
+    sam gone, it rests: no run. Activity says the command that runs as the account. (No
+    model for Codex: on the mock, which has it run the script in its own shell.)"""
+    folder = c.folder("own")
+    h = c.start("own", script={"turns": [{"run": "sh set.sh", "reason": "Pin a feed", "then": "Pinned."}, {"say": "ok"}]})
+    name = f"feed-{h}"
+    oa = c.run.bin / "oa"
+    (folder / "count").write_text("1")
+    (folder / "feed.sh").write_text('[ "$1" = --json ] || { echo "feed.sh: asked without --json: $*" >&2; exit 2; }\nprintf \'{"n":%s,"who":"%s"}\' "$(cat count)" "$OLO_ARMADA_AGENT"\n')
+    view = json.dumps({"type": "stat", "label": "N", "value": "{{n}}"})
+    (folder / "set.sh").write_text(
+        f"(\"{oa}\" pin set {TREE} {name} --title Fed --view '{view}' --data '{{\"n\":0}}' && \"{oa}\" pin source {TREE} {name} --every 2 -- sh feed.sh --json) > set.part 2>&1\n"
+        "echo \"exit $?\" >> set.part; mv set.part set.txt\n"
+    )
+    c.run.oa("send", TREE, h, "Use your shell tool to run exactly this command, and nothing else: sh set.sh")
+    written = folder / "set.txt"
+
+    def asked_or_done(a):
+        if kind(a) == "waiting_approval" and a["state"].get("tool") != "folder_trust":
+            return ("asked", a["state"])
+        return ("done", None) if written.exists() else None
+
+    what, box = c.run.until(h, asked_or_done, TURN, "an approval or the agent's `oa pin source`")
+    if what == "asked":
+        c.run.oa("approve", TREE, h, box["approval_id"], c.choice(box, "Yes", "Allow once", "Allow"))
+        c.run.until(h, lambda _a: written.exists() or None, TURN, "the agent's `oa pin source` once approved")
+    said = written.read_text(errors="replace")
+    (c.dir / "set.txt").write_text(said)
+    if not said.rstrip().endswith("exit 0"):
+        raise Failed(f"the agent's `oa pin set` and `oa pin source` said: {said.strip()[-400:]!r}")
+
+    def pin():
+        return next((p for p in c.run.oa_json("pin", "source", TREE, name) if p["name"] == name), {})
+
+    def until_pin(test, within, what):
+        end = time.time() + within
+        while time.time() < end:
+            got = pin()
+            if test(got):
+                return got
+            time.sleep(0.3)
+        raise Failed(f"{what} within {within} s: {json.dumps(got)[:500]}")
+
+    time.sleep(4)
+    idle = pin()
+    if (idle.get("source_state") or {}).get("last_run_at") or idle.get("data") != {"n": 0}:
+        raise Failed(f"it ran with nobody looking: {json.dumps(idle)[:400]}")
+    sam = PresenceChannel(c.run, "sam")
+    try:
+        sam.at({"tree_id": TREE, "tab": "pins"})
+        began = time.time()
+        until_pin(lambda p: p.get("data") == {"n": 1, "who": h}, 10, "its first run, as the agent, with its own --json")
+        first = time.time() - began
+        (folder / "count").write_text("2")
+        until_pin(lambda p: (p.get("data") or {}).get("n") == 2, 10, "its changed output")
+    finally:
+        sam.end()
+    time.sleep(1)
+    rested = (pin().get("source_state") or {}).get("last_run_at")
+    time.sleep(6)
+    after = pin()
+    if (after.get("source_state") or {}).get("last_run_at") != rested:
+        raise Failed(f"it ran with sam gone: {json.dumps(after.get('source_state'))}")
+    told = c.run.oa_json("activity", TREE, "--kind", "pin")
+    lines = [i.get("line", "") for i in told.get("items") or []]
+    if not any(line.startswith(f"{h} set the pin “Fed” to update itself: sh feed.sh --json, every 2 s, in {folder}") for line in lines):
+        raise Failed(f"Activity didn't say the command that runs: {lines[:6]}")
+    c.run.oa("pin", "rm", TREE, name)
+    return f"{'approved through the daemon, ' if what == 'asked' else ''}the agent set its pin's source, its own --json left to it; nobody looking, no run; sam at Agent Pins, it ran as {h} in {first:.1f} s and its change was the data at its next turn; sam gone, no run in 6 s; Activity said the command"
+
+
 @case("claude")
 def lead_in_a_project(c):
     """Every agent is in a project (ARMADA-HOST-12): a lead for a project that isn't there is

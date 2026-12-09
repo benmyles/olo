@@ -456,6 +456,43 @@ it; the view names it by `KEY` (or the data does, where the view reads its pictu
 Pictures given replace the pin's set; a new view alone keeps those it or the data still names;
 data alone keeps them all. Send a picture again only when it changed.
 
+**A pin that updates itself** (a source): instead of setting its data each time, give your pin a
+command of yours that prints its data as JSON; the daemon runs it every so many seconds while
+someone has the project's Agent Pins tab in front of them, and the pin shows what it printed.
+```bash
+oa pin source <TREE_ID> ci --every 30 -- ./tools/ci-summary --json      # what it prints is the data
+oa pin source <TREE_ID> ci --every 10 --merge -- ./tools/queue-depth     # only the keys it prints (an object)
+oa pin source <TREE_ID> ci                    # its command, how often (now, and why), its last run
+oa pin source <TREE_ID> ci --run              # run it now, and wait for it
+oa pin source <TREE_ID> ci --pause | --resume | --off
+```
+- It runs as **you**, exactly as your `oa job run` would (your environment, `--cwd` or your
+  folder, nice 10, no input): an `oa` it runs is yours. Only you set it; you, the project's
+  lead or the person pause, resume, run or take it off. A pause is lifted (and a paused source
+  run or taken off) only by whoever paused it or one above them: the person, then the lead,
+  then you; setting your command again keeps it paused. A person's terminal's pin has none; a
+  pin the person gives to another owner loses its source (a source is its pin's owner's
+  command).
+- **Its command is the project's to read**, as its pin is: every agent of the project and the
+  person see it (on the pin, in its event, in Activity), where a job's command is not. Put no
+  secret on it: let the command read one from where it is kept.
+- It reads, it doesn't build: within 10 s (its `--every` where that is longer, at most 30 s) it
+  is ended with all it started, and failed. **It takes no slot and starts no job** (`oa slot`,
+  `oa job run` from it are refused): make the heavy part a job, and let the source read what
+  the job leaves. A run still going when its time comes again skips that turn.
+- Nobody looking, it doesn't run (no timer, no process); `--always` runs it whoever looks
+  (60 s at least, 2 such a project). Its output unchanged for 10 minutes, and nobody moving in
+  the project, it runs once a minute until either changes: `oa pin source` says so.
+- 2 s at least, a day at most; 8 sources a project; the data capped as `oa pin data`'s
+  (256 KiB). Output that didn't change saves and shows nothing new.
+- A failed run (exit not 0, not JSON, too much, past its deadline) leaves the data as it was;
+  the pin says its source is failing, and you are told once, with the command and how to take
+  it off, until a run goes well again.
+- It ends with its pin (`oa pin rm`) and with you (`oa prune`, whose list says so); stopped,
+  not removed, your sources go on, as your jobs do (the person pauses one at the pin's menu or
+  with `oa pin source … --pause`). The command you set is shown to the person in Activity and
+  at the pin, as you wrote it.
+
 | Block (`"type"`) | What it takes |
 | --- | --- |
 | `column`, `row` | `children`: blocks. A row shares its width; `"align": "end"` puts buttons at the right |

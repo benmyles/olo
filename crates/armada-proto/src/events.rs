@@ -355,6 +355,11 @@ pub enum InboxKind {
     /// A job the agent asked for has ended (`oa job run`, unless `--quiet`): the daemon's own
     /// words, how it ended, its last lines and its log.
     JobEnded,
+    /// A pin's source of the agent's has begun to fail (`oa pin source`): the daemon's own
+    /// words, why, its command and how to take it off. Once a streak of failures. (A build
+    /// before it keeps one as a kind it doesn't know: never handed over, and its agent's
+    /// later entries wait behind it until a build that knows it.)
+    PinSourceFailed,
     /// A kind this build doesn't know, from a newer daemon.
     #[serde(other)]
     Unknown,
@@ -550,6 +555,13 @@ pub enum EventKind {
     PinChanged,
     /// A pin removed.
     PinRemoved,
+    /// A pin's source set by its owner (`oa pin source … -- COMMAND`): the command, its
+    /// folder and how often, in its payload, so that what runs as the account is always
+    /// read where people look.
+    PinSourceSet,
+    /// A pin's source taken off (`oa pin source … --off`), or the pin given to another owner,
+    /// whose command it isn't (`from`, `to` in its payload).
+    PinSourceOff,
     /// An entry put under the Status Board's Decisions for Owner: asked of the person.
     DecisionAsked,
     /// A kept message given to its agent: by which road, and its first words (one quiet
@@ -748,6 +760,13 @@ pub struct PinInfo {
     /// true` at its top). (An older app shows every pin open.)
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub folds: std::collections::BTreeMap<String, bool>,
+    /// Its source, where its owner set one: the command the daemon runs for its data
+    /// (`crate::pin_source`). An older app shows the pin and not its source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::pin_source::PinSource>,
+    /// How its source has gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_state: Option<crate::pin_source::PinSourceState>,
 }
 
 impl PinInfo {

@@ -13,6 +13,7 @@ use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
 use olo_armada_proto::files::{FileAsk, size_said};
+use olo_armada_proto::pin_source::SourceAsk;
 use olo_armada_proto::{PIN_PICTURE_MAX_BYTES, PIN_PICTURE_MAX_PIXELS, PIN_PICTURE_MAX_SIDE, PIN_PICTURES_MOST, PictureKind, PinInfo, PinPictureSet, Request, ResponseData, RpcEnvelope, RpcReply};
 
 /// Whether this is `oa pin set`, `data` or `look`: what a daemon older passes over without a
@@ -136,6 +137,9 @@ fn looked_out(looked: &olo_armada_proto::PinLooked, out: Option<&str>) -> i32 {
     use base64::Engine as _;
     let mut code = 0;
     println!("pin {} of {}", looked.name, looked.tree_id);
+    if let Some(taken_off) = &looked.source_taken_off {
+        println!("  {taken_off}");
+    }
     for (i, picture) in looked.pictures.iter().enumerate() {
         let size = format!("{:.0} × {:.0} points at {}×{}", picture.width, picture.height, picture.scale, if picture.dark { ", dark" } else { "" });
         let at = match (out, &picture.png) {
@@ -186,6 +190,16 @@ pub fn print(pins: &[PinInfo]) {
             (false, _) => "",
         };
         println!("{:<20} {:<28} owner={}{place}", pin.name, pin.title, pin.owner);
+        // (Its source, in a line: `oa pin source` says it whole. Or, in an answer alone, why
+        // the source it had was taken off as it was asked.)
+        match (&pin.source, pin.source_state.as_ref().and_then(|s| s.taken_off.as_deref())) {
+            (Some(source), _) => {
+                let paused = source.paused_by.as_deref().map(|by| format!(", paused by {by}")).unwrap_or_default();
+                println!("    updates itself every {} s{paused}: {}", source.every_secs, command_said(&source.command));
+            }
+            (None, Some(why)) => println!("    {why}"),
+            (None, None) => {}
+        }
         for p in &pin.pictures {
             println!("    picture {}: {}, {} × {} pixels, {}, SHA-256 {}… (item {})", p.key, p.name, p.width, p.height, size_said(p.size), p.sha256.get(..12).unwrap_or(&p.sha256), p.item_id);
         }
@@ -268,6 +282,158 @@ pub fn picture_at(path: &Path) -> Result<Picture, String> {
         return Err(format!("its header says {width} × {height} pixels, and its picture is {} × {}", decoded.width(), decoded.height()));
     }
     Ok(Picture { name, bytes, width, height })
+}
+
+/// `oa pin source TREE NAME …` (the words after `source`), run: the exit code. With
+/// `--every S … -- COMMAND…`, the pin's source set (its owner alone); with `--pause`,
+/// `--resume`, `--run` or `--off`, that done; with none, its source said. The words after
+/// `--` are the command's own, a `--json` among them; before it, `--json` asks for JSON.
+pub fn source(args: &[String]) -> i32 {
+    let (asked, json) = match source_asked(args) {
+        Ok(asked) => asked,
+        Err(why) => {
+            eprintln!("error: {why}");
+            eprintln!("usage: oa pin source TREE NAME --every SECONDS [--cwd DIR] [--merge] [--always] -- COMMAND… | oa pin source TREE NAME [--pause|--resume|--run|--off]");
+            return 2;
+        }
+    };
+    match crate::server::client_socket_path() {
+        Ok(sock) => source_at(&sock, asked, json),
+        Err(why) => {
+            eprintln!("error: {why}");
+            2
+        }
+    }
+}
+
+/// What `oa pin source` was asked: the pin (project and name), and what of its source (none:
+/// to be said); and whether as JSON.
+type SourceAsked = ((String, String, Option<SourceAsk>), bool);
+
+fn source_asked(args: &[String]) -> Result<SourceAsked, String> {
+    let (opts, command) = match args.iter().position(|a| a == "--") {
+        Some(at) => (&args[..at], Some(args[at + 1..].to_vec())),
+        None => (args, None),
+    };
+    let mut words = Vec::new();
+    let (mut every, mut cwd, mut merge, mut always, mut json, mut did) = (None, None, false, false, false, Vec::new());
+    let mut it = opts.iter();
+    while let Some(word) = it.next() {
+        match word.as_str() {
+            "--every" => {
+                let said = it.next().ok_or("--every wants a number of seconds after it")?;
+                every = Some(said.parse::<u32>().map_err(|_| format!("--every {said}: a whole number of seconds"))?);
+            }
+            "--cwd" => cwd = Some(it.next().ok_or("--cwd wants a folder after it")?.clone()),
+            "--merge" => merge = true,
+            "--always" => always = true,
+            "--json" => json = true,
+            "--pause" => did.push(SourceAsk::Pause),
+            "--resume" => did.push(SourceAsk::Resume),
+            "--run" => did.push(SourceAsk::Run),
+            "--off" => did.push(SourceAsk::Off),
+            flag if flag.starts_with("--") => return Err(format!("{flag}: not a word of `oa pin source`")),
+            _ => words.push(word.clone()),
+        }
+    }
+    let [tree, name] = <[String; 2]>::try_from(words).map_err(|words| format!("a pin is said by its project and its name (TREE NAME), not {}", words.len()))?;
+    let setting = every.is_some() || cwd.is_some() || merge || always;
+    let ask = match (command, did.len()) {
+        (Some(command), 0) => {
+            if command.is_empty() {
+                return Err("the command goes after `--`: its program and its arguments".into());
+            }
+            let every_secs = every.ok_or("a source runs every so many seconds: --every SECONDS")?;
+            Some(SourceAsk::Set { command, cwd, every_secs, merge, always })
+        }
+        (None, 0) if setting => return Err("a source's command goes after `--` (… -- COMMAND ARGS…)".into()),
+        (None, 0) => None,
+        (None, 1) if !setting => did.pop(),
+        _ => return Err("one at a time: set a source (--every … -- COMMAND), or --pause, --resume, --run or --off".into()),
+    };
+    Ok(((tree, name, ask), json))
+}
+
+/// [`source`], of the daemon at `sock`.
+fn source_at(sock: &Path, (tree_id, name, ask): (String, String, Option<SourceAsk>), json: bool) -> i32 {
+    // (A daemon older than sources would refuse the request without saying why: asked first.)
+    match call(sock, Request::DaemonStatus).map(|r| r.data) {
+        Ok(Some(ResponseData::DaemonStatus(status))) if status.pin_sources >= 1 => {}
+        Ok(_) => {
+            eprintln!("error: olo-armadad here is older than pins that update themselves (`oa status` says its version): update Olo on this host");
+            return 1;
+        }
+        Err(why) => {
+            eprintln!("error: {why}");
+            return 1;
+        }
+    }
+    let req = match ask {
+        Some(ask) => Request::PinSource { tree_id: tree_id.clone(), name: name.clone(), ask },
+        None => Request::PinList { tree_id: tree_id.clone() },
+    };
+    match call(sock, req) {
+        Ok(reply) if !reply.ok && !json => {
+            eprintln!("error ({}): {}", reply.error_code.as_deref().unwrap_or("error"), reply.error.as_deref().unwrap_or("unknown error"));
+            1
+        }
+        Ok(reply) => {
+            let pin = match &reply.data {
+                Some(ResponseData::Pins(pins)) => pins.iter().find(|p| p.name == name).cloned(),
+                _ => None,
+            };
+            // (As JSON, the reply whole, as every `oa … --json` gives it: the project's pins.)
+            match (json, pin) {
+                (true, _) => println!("{}", serde_json::to_string_pretty(&reply).unwrap_or_default()),
+                (false, Some(pin)) => print!("{}", source_said(&pin)),
+                (false, None) => {
+                    eprintln!("error (no_such_pin): project `{tree_id}` has no pin `{name}`");
+                    return 1;
+                }
+            }
+            i32::from(!reply.ok)
+        }
+        Err(why) => {
+            eprintln!("error: {why}");
+            1
+        }
+    }
+}
+
+/// A command as words a person reads: each word, quoted where it would not read as one.
+fn command_said(command: &[String]) -> String {
+    command.iter().map(|w| if !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_./=:,@%+".contains(c)) { w.clone() } else { format!("'{}'", w.replace('\'', "'\\''")) }).collect::<Vec<_>>().join(" ")
+}
+
+/// A pin's source in lines a person reads: the command that runs as its owner, in full,
+/// where, how often and how often now, and how its runs have gone.
+pub fn source_said(pin: &PinInfo) -> String {
+    let mut out = format!("{} “{}”, {}'s\n", pin.name, pin.title, pin.owner);
+    let Some(source) = &pin.source else {
+        out.push_str(&format!("  no source: its owner sets one (oa pin source {} {} --every SECONDS -- COMMAND…)\n", pin.tree_id, pin.name));
+        return out;
+    };
+    out.push_str(&format!("  runs as {}: {}\n", source.set_by, command_said(&source.command)));
+    out.push_str(&format!("  in {}\n", source.cwd));
+    let when = if source.always { "whether or not anyone has the project's pins in front of them" } else { "while someone has the project's pins in front of them" };
+    let what = if source.merge { "the keys it prints set in its data" } else { "what it prints its data" };
+    out.push_str(&format!("  every {} s {when}, {what}\n", source.every_secs));
+    out.push_str(&format!("  set by {}, {}\n", source.set_by, crate::cli::ago(source.set_at)));
+    let state = pin.source_state.clone().unwrap_or_default();
+    match (&source.paused_by, state.every_now_secs, &state.why_now) {
+        (Some(by), ..) => out.push_str(&format!("  paused by {by}: it doesn't run until it is resumed, by them or one above them (a person, then the project's lead, then its owner)\n")),
+        (None, Some(0), why) => out.push_str(&format!("  not running now: {}\n", why.as_deref().unwrap_or("nobody has the project's pins in front of them"))),
+        (None, Some(every), why) => out.push_str(&format!("  every {every} s now: {}\n", why.as_deref().unwrap_or("for now"))),
+        (None, None, _) => {}
+    }
+    match state.last_run_at {
+        Some(at) => out.push_str(&format!("  last run {}\n", crate::cli::ago(at))),
+        None => out.push_str("  not run yet\n"),
+    }
+    if let (Some(since), Some(why)) = (state.failing_since, &state.failed) {
+        out.push_str(&format!("  failing since {}: {why} (its data is as its last good run left it)\n", crate::cli::ago(since)));
+    }
+    out
 }
 
 /// `req` asked of the daemon at `sock` as this `oa`'s caller.
@@ -362,6 +528,7 @@ mod tests {
                     presence_channel: false,
                     projects: false,
                     pins: 0,
+                    pin_sources: 0,
                     home_files: false,
                 };
                 let reply = RpcReply::ok(env.id, ResponseData::DaemonStatus(status));

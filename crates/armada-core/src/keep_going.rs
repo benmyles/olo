@@ -151,9 +151,9 @@ impl Count {
 /// How often a pause on the engine's clock reads it again ([`ArmadaEngine::pause_on_clock`]):
 /// in a test, which may hold the clock and turn it; on a host, never (one sleep).
 #[cfg(test)]
-const CLOCK_STEP: Duration = Duration::from_millis(20);
+pub(super) const CLOCK_STEP: Duration = Duration::from_millis(20);
 #[cfg(not(test))]
-const CLOCK_STEP: Duration = Duration::MAX;
+pub(super) const CLOCK_STEP: Duration = Duration::MAX;
 
 /// Its session, as the record names it.
 fn session_of(ag: &StoredAgent) -> Option<&str> {

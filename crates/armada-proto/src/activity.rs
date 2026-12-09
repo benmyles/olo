@@ -197,7 +197,7 @@ pub const NEWS_MAX: usize = 20;
 pub mod act {
     /// A file an agent sent: its item's id.
     pub const FILE: &str = "file";
-    /// A pin made or removed: its name.
+    /// A pin made or removed, or its source set or taken off: its name.
     pub const PIN: &str = "pin";
     /// A pin's changes (counted a minute at a time): its name. A run of them is one item.
     pub const PIN_CHANGED: &str = "pin_changed";
@@ -223,7 +223,7 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
     let text = |key: &str| payload.get(key).and_then(|v| v.as_str()).filter(|v| !v.is_empty()).map(str::to_owned);
     match kind {
         K::FileSent => Some((act::FILE, text("item_id")?)),
-        K::PinAdded | K::PinRemoved => Some((act::PIN, text("name")?)),
+        K::PinAdded | K::PinRemoved | K::PinSourceSet | K::PinSourceOff => Some((act::PIN, text("name")?)),
         K::PinChanged => Some((act::PIN_CHANGED, text("name")?)),
         K::DecisionAsked => Some((act::WANTS, text("entry_id")?)),
         K::ApprovalNeeded | K::QuestionNeeded => match text("kind")?.as_str() {

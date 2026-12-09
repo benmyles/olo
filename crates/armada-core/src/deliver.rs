@@ -171,6 +171,7 @@ pub fn sender_line(item: &InboxItem) -> String {
         }
         // (The daemon's own words: whoever asked for the job, no one sent them.)
         InboxKind::JobEnded => format!("{}: a job you asked for has ended; id {id}]", olo_armada_proto::OPENS_ARMADA),
+        InboxKind::PinSourceFailed => format!("{}: a pin of yours has stopped updating itself; id {id}]", olo_armada_proto::OPENS_ARMADA),
         InboxKind::Message | InboxKind::Unknown => format!("{OPENS_PERSON}{from}{place}, through Olo Agent Armada; id {id}]"),
     }
 }
@@ -550,12 +551,23 @@ impl ArmadaEngine {
     /// would run). On the job's thread, after its record is saved.
     pub(crate) fn tell_job_end(&self, job: &olo_armada_proto::JobRecord) {
         let Some(handle) = job.requested_by.as_deref().filter(|by| !by.starts_with('@')) else { return };
-        if job.quiet || self.is_persons_terminal(&job.tree_id, handle) {
+        if !job.quiet {
+            self.tell_in_own_words(&job.tree_id, handle, &crate::jobs::end_words(job), InboxKind::JobEnded);
+        }
+    }
+
+    /// Agent `handle` of `tree` told `words`, the daemon's own, of what ran for it: an entry
+    /// of `kind` in its queue (a job's end, [`InboxKind::JobEnded`]; a pin's source failing,
+    /// [`InboxKind::PinSourceFailed`]), given now where a road is open, else at its next, as
+    /// any message. Not an agent there is no more, nor a person's terminal (typed into, its
+    /// words would run).
+    pub(crate) fn tell_in_own_words(&self, tree: &str, handle: &str, words: &str, kind: InboxKind) {
+        if self.is_persons_terminal(tree, handle) {
             return;
         }
-        let Ok(ag) = self.db.get_agent(&job.tree_id, handle) else { return };
-        let behind = self.db.list_undelivered_inbox(&job.tree_id, handle).is_ok_and(|kept| !kept.is_empty());
-        let Some(item) = self.keep_entry(&job.tree_id, handle, &crate::jobs::end_words(job), &self.own_person(), InboxKind::JobEnded, &crate::db::EntryOf::default()) else { return };
+        let Ok(ag) = self.db.get_agent(tree, handle) else { return };
+        let behind = self.db.list_undelivered_inbox(tree, handle).is_ok_and(|kept| !kept.is_empty());
+        let Some(item) = self.keep_entry(tree, handle, words, &self.own_person(), kind, &crate::db::EntryOf::default()) else { return };
         if let Ok(giving) = self.give_entry_now(&ag, &item, behind) {
             let _ = self.deliver_finish(vec![giving]);
         }
@@ -730,7 +742,7 @@ impl ArmadaEngine {
         let agent_id = stored.map(|a| a.agent_id);
         let from = match first.kind {
             InboxKind::KeepGoing => "Keep It Going".to_owned(),
-            InboxKind::JobEnded => "Olo Agent Armada".to_owned(),
+            InboxKind::JobEnded | InboxKind::PinSourceFailed => "Olo Agent Armada".to_owned(),
             _ => sender_words(&first.envelope),
         };
         let what = match first.kind {
@@ -739,6 +751,7 @@ impl ArmadaEngine {
             InboxKind::Reminder => "a reminder",
             InboxKind::KeepGoing => "Keep It Going's nudge",
             InboxKind::JobEnded => "a job's end",
+            InboxKind::PinSourceFailed => "a pin's source failing",
             InboxKind::Message | InboxKind::Unknown => "a message",
         };
         let more = if items.len() > 1 { format!(" (and {} more)", items.len() - 1) } else { String::new() };

@@ -220,6 +220,10 @@ pub struct DaemonStatus {
     /// neither.
     #[serde(default)]
     pub pins: u32,
+    /// Whether its pins can have a source (`Request::PinSource`): 0 from a daemon older, to
+    /// which `oa pin source` sends nothing.
+    #[serde(default)]
+    pub pin_sources: u32,
 }
 
 /// The line that turns lingering on for the account that runs it, from a login or from a
@@ -365,6 +369,10 @@ pub struct PinLooked {
     /// older, or it is still being drawn (ask again: `oa pin look`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_picture: Option<String>,
+    /// Of a `PinSet` that gave the pin to another owner: its source, the former owner's
+    /// command, taken off, in words (as `PinSourceState::taken_off` says it in the pins).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_taken_off: Option<String>,
 }
 
 /// One picture of a pin, as [`PinLooked`] gives it.
@@ -1207,6 +1215,14 @@ pub enum Request {
     PinRemove {
         tree_id: String,
         name: String,
+    },
+    /// A pin's source set, paused, resumed, run now or taken off
+    /// (`crate::pin_source::SourceAsk`): set by its owner alone; the rest by its owner, the
+    /// project's lead or a person.
+    PinSource {
+        tree_id: String,
+        name: String,
+        ask: crate::pin_source::SourceAsk,
     },
 
     // --- What agents sent the people of their tree (the bytes: `files`) ---

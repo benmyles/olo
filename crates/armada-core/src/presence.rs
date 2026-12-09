@@ -158,6 +158,19 @@ impl People {
         people.into_values().collect()
     }
 
+    /// Each project's places now: its apps' places in it, by their channels, in their order
+    /// (what decides whether a pin's source runs: `pin_source`).
+    pub(crate) fn places_by_project(&self) -> BTreeMap<String, Vec<(u64, Place)>> {
+        let reg = self.shared.reg.lock().unwrap_or_else(|e| e.into_inner());
+        let mut by: BTreeMap<String, Vec<(u64, Place)>> = BTreeMap::new();
+        for (id, conn) in &reg.conns {
+            if let Some(tree) = &conn.place.tree_id {
+                by.entry(tree.clone()).or_default().push((*id, conn.place.clone()));
+            }
+        }
+        by
+    }
+
     /// A channel of `user`'s opened (by `via`), replacing `replaces` where that is one of
     /// theirs: its number, told it first on `tx`; who is here pushed at once.
     fn join(&self, user: UserIdentity, via: PresenceVia, replaces: Option<u64>, draws_pins: bool, tx: mpsc::SyncSender<ServerPush>) -> u64 {
@@ -337,6 +350,7 @@ impl ArmadaEngine {
                     Ok(PresenceSays::Place { place }) => {
                         let place = self.known_place(place);
                         self.people.moved(conn, place);
+                        self.sources_places_changed();
                     }
                     // (A newer app's word, or none: nothing.)
                     Ok(PresenceSays::Unknown) | Err(_) => {}
@@ -346,6 +360,7 @@ impl ArmadaEngine {
         // (Closed first: its writer, woken by the push of who is here now, ends at once.)
         let _ = out.shutdown(std::net::Shutdown::Both);
         self.people.left(conn);
+        self.sources_places_changed();
     }
 
     /// `place` as kept: a tree the daemon doesn't have, or an agent not in it, as none; an

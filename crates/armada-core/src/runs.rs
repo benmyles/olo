@@ -407,6 +407,9 @@ impl ArmadaEngine {
             if let Some((tree_id, handle)) = self.jobs.agents_job(top) {
                 return Whose::Job { tree_id, handle };
             }
+            if let Some((tree_id, handle, pin)) = self.source_run_of(top) {
+                return Whose::Source { tree_id, handle, pin };
+            }
             // (A run taken out and being ended, its init not yet reaped: said at once, not
             // waited on as one not yet known.)
             if let Some(run) = self.ending.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|run| run.pid as i32 == top && run.is_alive()) {

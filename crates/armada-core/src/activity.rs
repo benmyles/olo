@@ -1011,10 +1011,25 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             let line = format!("{who} sent {} ({}){note}", text(ev, "name"), olo_armada_proto::files::size_said(size));
             Some(ActivityItem { line, target: ActivityTarget::File { item_id }, state, file, ..base(ev, ActivityKind::File) })
         }
-        EventKind::PinAdded | EventKind::PinRemoved => {
+        EventKind::PinAdded | EventKind::PinRemoved | EventKind::PinSourceSet | EventKind::PinSourceOff => {
             let (name, title) = (text(ev, "name"), text(ev, "title"));
             let state = if now.pins.contains(&name) { ActivityState::Open } else { ActivityState::Removed };
-            let line = if ev.kind == EventKind::PinAdded { format!("{who} pinned “{title}”") } else { format!("{who} removed the pin “{title}”") };
+            let line = match ev.kind {
+                EventKind::PinAdded => format!("{who} pinned “{title}”"),
+                EventKind::PinRemoved => format!("{who} removed the pin “{title}”"),
+                EventKind::PinSourceOff => match (text(ev, "from"), text(ev, "to")) {
+                    (from, to) if !to.is_empty() => format!("{who} gave the pin “{title}” to {to}: its source, {from}'s command, was taken off"),
+                    _ => format!("{who} took off the source of the pin “{title}”"),
+                },
+                // (The command that runs as the account, read where people look: its words,
+                // made one line, as an agent wrote them.)
+                _ => {
+                    let words: Vec<String> = ev.payload.get("command").and_then(|c| c.as_array()).map(|c| c.iter().filter_map(|w| w.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+                    let every = ev.payload.get("every_secs").and_then(|v| v.as_u64()).unwrap_or(0);
+                    let command = crate::engine::hooks::one_line(&words.join(" "), 160);
+                    format!("{who} set the pin “{title}” to update itself: {command}, every {every} s, in {}", text(ev, "cwd"))
+                }
+            };
             Some(ActivityItem { line, target: ActivityTarget::Pin { name }, state, ..base(ev, ActivityKind::Pin) })
         }
         EventKind::ApprovalNeeded | EventKind::QuestionNeeded => {
