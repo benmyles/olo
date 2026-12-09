@@ -5558,8 +5558,10 @@ impl ArmadaApp {
     fn build_disconnected_alert(&self, cx: &mut Cx<Self>, page_w: f32, page_h: f32) -> Element {
         let p = theme::palette();
         // (A host whose key this computer has never seen: its fingerprint, to check and trust.)
+        // (Laid out for the page's own size, as the card below is: `KeyCard::fitted`.)
         if let Some(key) = self.connection_error.as_deref().and_then(crate::transport::HostKey::in_error) {
-            let alert = crate::host_wizard::unknown_host_alert(&key, cx.msg(Msg::OpenManageHosts), cx.msg(Msg::TrustHost(Box::new(key.clone()))));
+            let (width, fit) = crate::host_wizard::KeyCard::fitted(&key, page_w, page_h);
+            let alert = crate::host_wizard::unknown_host_alert(&key, cx.msg(Msg::OpenManageHosts), cx.msg(Msg::TrustHost(Box::new(key.clone()))), fit);
             return div()
                 .size_full()
                 .flex()
@@ -5567,7 +5569,7 @@ impl ArmadaApp {
                 .items_center()
                 .px(px(m::SECTION))
                 .child(div().flex_1())
-                .child(div().w_full().max_w(px(560.0)).flex_shrink_0().child(alert))
+                .child(div().w_full().max_w(px(width)).flex_shrink_0().child(alert))
                 .child(div().flex_1())
                 .child(div().flex_1())
                 .into_element();
@@ -11192,6 +11194,71 @@ mod cant_reach {
             }
         }
         olo_kit::lint::assert_clean("the card saying the host can’t be reached", &found);
+    }
+
+    /// The card for a host whose key this computer has never seen fits its page in every
+    /// tile, on the smallest screen and on the layout lint's own, in every look at every
+    /// scale, in English and in German (its words longer: "Dieser Computer war noch nie mit
+    /// … verbunden", "Diesem Host vertrauen"), for a host on SSH's port and for a long one
+    /// on another: over the page's foot,
+    /// its buttons inside it, and its fingerprint whole, wrapped where its line is too short
+    /// (it is what is checked: cut, it can't be). (Faults: held at 560 points, in a
+    /// horizontal third its buttons stood 41 points past the page's foot, 21 past the
+    /// window's; in a vertical third its title ran past the window and its fingerprint was
+    /// cut short: found-9.)
+    #[test]
+    fn the_card_for_a_host_never_met_fits_every_tile_its_fingerprint_whole() {
+        use crate::projects::test_host::{alone_in, comes_to_show};
+        // (In German, run alone in a process of its own, the language being the whole
+        // process's; then here, in English.)
+        let german = alone_in("de", "cant_reach::the_card_for_a_host_never_met_fits_every_tile_its_fingerprint_whole");
+        let mut lint = olo_kit::lint::Lint::new();
+        let tiles: &[(f32, f32)] = &[(1254.0, 226.0), (1486.0, 286.0), (618.0, 356.0), (734.0, 448.0), (406.0, 752.0), (484.0, 934.0)];
+        let key = |host: &str, port: u16, kind: &str, fingerprint: &str| crate::transport::HostKey {
+            host: host.into(),
+            port,
+            kind: kind.into(),
+            fingerprint: fingerprint.into(),
+            openssh: format!("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI{}", &fingerprint[7..]),
+        };
+        let keys = [
+            key("build-02.example.net", 22, "ED25519", "SHA256:q3Vb7c1Ny0mXo8tKfW2pLr5dZgHs4aJe9uTiCvBnQkE"),
+            key("ci-runner-west-17.lab.example.org", 2222, "ECDSA", "SHA256:Zx8mP2kR7vN4qL9sT1wY6bH3cJ5fD0gA8eU2iO4rK7m"),
+        ];
+        let (mut found, mut cut) = (Vec::new(), Vec::new());
+        for key in &keys {
+            for &(w, h) in tiles {
+                let options = WindowOptions::new("Olo Agent Armada", w, h);
+                let error = key.to_error();
+                // (No host in its config: with one, the window dials it as it opens.)
+                let build = move |cx: &mut Cx<ArmadaApp>| {
+                    let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+                    let mut app = ArmadaApp::with_config(None, config, cx);
+                    app.connection_error = Some(error.clone());
+                    app
+                };
+                // (The window is the person's size, not its content's: its room at the foot
+                // is its own.)
+                let shown = lint.window(&options, build.clone());
+                let shown = shown.into_iter().filter(|f| !(f.kind == "fit" && (f.text.contains("above its bottom") || f.text.contains("empty at the bottom"))));
+                found.extend(shown.map(|f| olo_kit::lint::Found { text: format!("{w} × {h}, {}: {}", key.host, f.text), ..f }));
+                // (Its fingerprint as drawn: as many lines as its width needs.)
+                let window = open_window(options, build);
+                assert!(comes_to_show(&window, &key.fingerprint), "{w} × {h}: the card shows no fingerprint");
+                // (The language is taken as the headless program starts, with the lint.)
+                assert!(!german || olo_kit::words::tr("Trust This Host") != "Trust This Host", "not in German: no German catalog in Olo's data?");
+                let nodes = olo_kit::lint::nodes(&window);
+                let shown = nodes.iter().find(|n| n.name.as_deref() == Some(key.fingerprint.as_str())).expect("the fingerprint, by its words");
+                let lines = (shown.height / (style::SMALL_SIZE * style::LINE_HEIGHT)).round().max(1.0);
+                let needs = f32::from(style::text_width(SharedString::new(key.fingerprint.clone()), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)));
+                if shown.width * lines < needs - 0.5 {
+                    cut.push(format!("{w} × {h}, {}: {lines} line(s) {:.1} wide for {needs:.1}", key.host, shown.width));
+                }
+                window.close();
+            }
+        }
+        olo_kit::lint::assert_clean("the card for a host never met", &found);
+        assert!(cut.is_empty(), "the fingerprint is cut: {cut:#?}");
     }
 }
 

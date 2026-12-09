@@ -45247,6 +45247,19 @@ for it, least needed first to go:
   two: in one row, a vertical third's ran Set Up Host… past the
   window, and a quarter's gaps of 20 and 17 points read as a row
   spaced unevenly.
+  The card for a host whose key this computer has never seen is laid
+  out for the page's own size too (`host_wizard::KeyCard::fitted`):
+  the narrowest width from 560 points that holds its words whole, as
+  it always is where that fits; else its key and fingerprint on one
+  line, then Back and Trust This Host beside them; and where no width
+  to the page's sides is enough, its advice has the lines that are
+  left, whole in its tip. Its fingerprint wraps where its line is too
+  short, and is never cut: it is what is checked. A long host name
+  wraps its title. Held at 560 and never shorter, its buttons stood
+  41 points past a horizontal third's page, 21 past the window's, and
+  in a vertical third its title ran past the window and its
+  fingerprint was cut (found-9). The wizards show it as before
+  (`KeyCard::default`).
 - *Short* (a tile half the screen high, `tab_h` about 250): tables keep
   their place and lose rows; Status ▸ Jobs' filter bar and its slots and
   locks give way (the search offers the same filters); Providers has its two boxes side by side, its foot gone

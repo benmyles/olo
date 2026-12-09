@@ -18,6 +18,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: Auto Approve greyed for a Pi agent, saying why](2026-12-09/191902-armada-auto-approve-greyed-for-a-pi-agent-saying.png)
 
+### Armada: the card for a host never met fits every tile, its fingerprint whole
+
+*19:08* — Before and after (light, 1×), a horizontal third (1254 × 226) over its after, and a vertical third (406 × 752) beside its after. Held at 560 points, the card for a host whose key this computer hasn't seen stood its Back and Trust This Host 41 points past a horizontal third's page and 21 past the window, and a vertical third cut its title and its fingerprint, the words a person checks. Now it is laid out for the page's own size, as the card for a host that can't be reached is: as narrow as holds its words whole, its key and fingerprint on one line and the buttons beside them where the page is short, its title and fingerprint wrapped where a line is too narrow (found-9).
+
+![Armada: the card for a host never met fits every tile, its fingerprint whole](2026-12-09/190817-armada-the-card-for-a-host-never-met-fits-every-.png)
+
 ### Armada: a pin's press takes the files attached to it
 
 *18:56* — A pin's press takes what the person attached to its blocks to the pin's agent: put in the agent's own folder, then named to it under the press's words, by block. The pin's line counts them (left: Crash Logs pressed with three files, waiting in b-tests' inbox). A file gone by the press sends none of it and is said on its block in words, the files kept for another try (right). Files held for an owner the pin no longer has go to nobody.

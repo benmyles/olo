@@ -799,7 +799,7 @@ impl HostSetupWizard {
     fn render_failed(&self, failure: &SetupFailure, cx: &mut Cx<Self>) -> Element {
         // A host whose key this computer has never seen: its fingerprint, to check and trust.
         if let Some(key) = HostKey::in_error(&failure.output) {
-            return unknown_host_alert(&key, cx.msg(WizardMsg::Back), cx.msg(WizardMsg::TrustHost(Box::new(key.clone()))));
+            return unknown_host_alert(&key, cx.msg(WizardMsg::Back), cx.msg(WizardMsg::TrustHost(Box::new(key.clone()))), KeyCard::default());
         }
         let icon = if failure.is_cant { "warning" } else { "stop" };
         let mut frame = AlertFrame::new(icon).child(alert_title(failure.title.clone())).child(div().h(px(m::TIGHT)).flex_shrink_0()).child(StringView::new(failure.detail.clone()).wrap(true));
@@ -827,25 +827,183 @@ impl HostSetupWizard {
 }
 
 /// The alert for a host whose key this computer has never seen (as `ssh` asks on a first
-/// connection): what it is, the fingerprint to check, and Trust.
+/// connection): what it is, the fingerprint to check, and Trust; laid out as `fit` says
+/// (a wizard's: [`KeyCard::default`]).
 pub(crate) fn unknown_host_alert(
     key: &HostKey,
     back: impl Fn(&olo_kit::ClickEvent, &mut olo_kit::WindowCx) + 'static,
     trust: impl Fn(&olo_kit::ClickEvent, &mut olo_kit::WindowCx) + 'static,
+    fit: KeyCard,
 ) -> Element {
+    let said = StringView::new(key_card_advice(key));
+    let said = match fit.said_lines {
+        Some(lines) => said.lines(lines),
+        None => said.wrap(true),
+    };
+    let well = if fit.key_across || fit.wrap_values { key_well(key, fit.key_across) } else { key_value_well("wizard-host-key", &key_card_rows(key)) };
+    let buttons = button_row().child(Button::new("Back").default(true).on_click(back)).child(Button::new("Trust This Host").on_click(trust));
+    let title = alert_title(key_card_title(key));
+    let title = if fit.title_wraps { title.wrap(true) } else { title };
+    let frame = AlertFrame::new("warning").child(title).child(div().h(px(m::TIGHT)).flex_shrink_0()).child(said).child(div().h(px(m::TIGHT)).flex_shrink_0());
+    if fit.buttons_beside {
+        frame.child(div().w_full().flex().flex_row().items_center().gap(px(m::SECTION)).child(div().flex_1().min_w_0().child(well)).child(buttons)).into_element()
+    } else {
+        frame.child(well).child(div().h(px(m::SPACING)).flex_shrink_0()).child(buttons).into_element()
+    }
+}
+
+/// The card's title in the person's language: as it is drawn, and as it is measured
+/// ([`KeyCard::words`]).
+fn key_card_title(key: &HostKey) -> String {
+    olo_kit::tr!("This Computer Hasn’t Connected to {} Before", key.host)
+}
+
+/// The card's advice in the person's language, drawn and measured alike.
+fn key_card_advice(key: &HostKey) -> String {
     let place = if key.port == 22 { key.host.clone() } else { olo_kit::tr!("{}, port {}", key.host, key.port) };
-    AlertFrame::new("warning")
-        .child(alert_title(olo_kit::tr!("This Computer Hasn’t Connected to {} Before", key.host)))
-        .child(div().h(px(m::TIGHT)).flex_shrink_0())
-        .child(
-            StringView::new(olo_kit::tr!("Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.", place))
-            .wrap(true),
-        )
-        .child(div().h(px(m::TIGHT)).flex_shrink_0())
-        .child(key_value_well("wizard-host-key", &[("Key:", key.kind.clone()), ("Fingerprint:", key.fingerprint.clone())]))
-        .child(div().h(px(m::SPACING)).flex_shrink_0())
-        .child(button_row().child(Button::new("Back").default(true).on_click(back)).child(Button::new("Trust This Host").on_click(trust)))
-        .into_element()
+    olo_kit::tr!("Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.", place)
+}
+
+fn key_card_rows(key: &HostKey) -> [(&'static str, String); 2] {
+    [("Key:", key.kind.clone()), ("Fingerprint:", key.fingerprint.clone())]
+}
+
+/// The key and its fingerprint in a well, in a page laid out for its size: `across`, both on
+/// one line; else each under the other, its value wrapped where it is too long for its line
+/// (the fingerprint is what is checked: cut, it can't be), its label level with its first.
+fn key_well(key: &HostKey, across: bool) -> Element {
+    let rows = key_card_rows(key);
+    let mut col = div().w_full().flex().flex_col().gap(px(2.0)).px(px(10.0)).py(px(8.0));
+    if across {
+        let mut line = div().w_full().flex().flex_row().items_center().gap(px(m::SECTION)).h(px(m::LABEL_ROW));
+        for (k, v) in rows {
+            line = line.child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .flex_shrink_0()
+                    .gap(px(m::LABEL_GAP))
+                    .child(StringView::new(k).small(true).dim(true).height(m::LABEL_ROW))
+                    .child(StringView::new(v).small(true).height(m::LABEL_ROW)),
+            );
+        }
+        col = col.child(line);
+    } else {
+        let key_w = divider_for(&rows.iter().map(|(k, _)| *k).collect::<Vec<_>>());
+        for (k, v) in rows {
+            col = col.child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .child(div().w(px(key_w)).flex_shrink_0().child(StringView::new(k).small(true).dim(true).line(style::SMALL_SIZE * style::LINE_HEIGHT)))
+                    .child(div().flex_1().min_w_0().child(StringView::new(v).small(true).wrap(true))),
+            );
+        }
+    }
+    sunken_box("wizard-host-key", col.into_element())
+}
+
+/// How the card for a host whose key this computer has never seen is laid out in a page of
+/// its own size ([`KeyCard::fitted`]: Armada's, where the host can't be reached). A wizard
+/// shows it as it always has: [`KeyCard::default`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct KeyCard {
+    /// Its title wrapped: too long for its line (a long host name).
+    title_wraps: bool,
+    /// The key and its fingerprint on one line.
+    key_across: bool,
+    /// Each under the other, a value too long for its line wrapped, not cut.
+    wrap_values: bool,
+    /// Back and Trust This Host beside the key, not under it.
+    buttons_beside: bool,
+    /// The lines its advice has, where it is cut (its whole in its tip).
+    said_lines: Option<usize>,
+}
+
+/// What the card's words take at a width: its title's lines and its advice's; each value's,
+/// under its label; whether both stand on one line, and the buttons beside them.
+struct KeyCardWords {
+    title_rows: usize,
+    said_rows: usize,
+    value_rows: [usize; 2],
+    across: bool,
+    beside: bool,
+}
+
+impl KeyCard {
+    /// The card for `key` in a page `page_w` × `page_h` (the page's own size), and its width:
+    /// the narrowest from 560 (or the page's, less its sides) that holds its words whole, as
+    /// it always is where that fits; else with the key and its fingerprint on one line where
+    /// both fit whole, else with Back and Trust This Host beside them too. Where no width to
+    /// the page's sides holds them, its advice is cut to the lines left, whole in its tip. A
+    /// fingerprint too long for its line wraps; so does its title. (Held at 560 and never
+    /// shorter, in a horizontal third its buttons stood 41 points past the page's foot, 21
+    /// past the window's; in a vertical third its title ran past the window and its
+    /// fingerprint was cut: found-9.)
+    pub(crate) fn fitted(key: &HostKey, page_w: f32, page_h: f32) -> (f32, KeyCard) {
+        let widest = (page_w - 2.0 * m::SECTION).max(1.0);
+        let mut width = widest.min(560.0);
+        loop {
+            let words = KeyCard::words(key, width);
+            let plain = KeyCard { title_wraps: words.title_rows > 1, ..KeyCard::default() };
+            let stacked = KeyCard { wrap_values: words.value_rows.iter().any(|&rows| rows > 1), ..plain };
+            let across = KeyCard { key_across: true, ..plain };
+            let beside = KeyCard { buttons_beside: true, ..across };
+            let ways = [Some(stacked), words.across.then_some(across), words.beside.then_some(beside)];
+            if let Some(card) = ways.iter().flatten().find(|card| card.height(&words) <= page_h) {
+                return (width, *card);
+            }
+            if width >= widest {
+                // (No width holds it whole: the least its advice can lose, at the most
+                // compact it can be.)
+                let card = ways.iter().flatten().last().copied().unwrap_or(stacked);
+                let lines = (1..words.said_rows).rev().find(|&lines| KeyCard { said_lines: Some(lines), ..card }.height(&words) <= page_h).unwrap_or(1);
+                return (width, KeyCard { said_lines: Some(lines), ..card });
+            }
+            width = (width + 20.0).min(widest);
+        }
+    }
+
+    /// `key`'s words in a card `width` wide, as shown (in the person's language), as
+    /// [`AlertFrame`] and [`unknown_host_alert`] lay them out.
+    fn words(key: &HostKey, width: f32) -> KeyCardWords {
+        use olo_kit::{FontWeight, LineFragment, SharedString, text_system};
+        // (The words' column: the card less the stripe and the icon over it, and its margin.)
+        let column = (width - olo_kit::widgets::ALERT_TEXT_X - m::WINDOW_INSET).max(1.0);
+        let rows = |text: &str, size: f32, weight: FontWeight, room: f32| -> usize {
+            let mut wrapper = text_system().line_wrapper(style::ui_font(weight), px(size));
+            text.split('\n').map(|line| 1 + wrapper.wrap_line(&[LineFragment::text(line)], px(room.max(1.0))).count()).sum()
+        };
+        // (Its labels looked up in the person's language, as `StringView` shows them.)
+        let small = |text: SharedString| f32::from(style::text_width(olo_kit::words::of(text), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
+        let pairs = key_card_rows(key);
+        let key_w = divider_for(&pairs.iter().map(|(k, _)| *k).collect::<Vec<_>>());
+        let in_well = column - 2.0 * 10.0;
+        let across_w = pairs.iter().map(|(k, v)| small(SharedString::new_static(k)) + m::LABEL_GAP + small(SharedString::new(v.clone()))).sum::<f32>() + m::SECTION;
+        let buttons = ["Back", "Trust This Host"].map(|label| olo_kit::widgets::button_width(label, false)).iter().sum::<f32>() + m::SPACING + 2.0 + 2.0 * olo_kit::widgets::DEFAULT_RING;
+        KeyCardWords {
+            title_rows: rows(&key_card_title(key), style::PLAIN_SIZE, FontWeight::BOLD, column),
+            said_rows: rows(&key_card_advice(key), style::PLAIN_SIZE, FontWeight::NORMAL, column),
+            value_rows: pairs.each_ref().map(|(_, v)| rows(v, style::SMALL_SIZE, FontWeight::NORMAL, in_well - key_w)),
+            across: across_w <= in_well,
+            beside: across_w + 2.0 * 10.0 + m::SECTION + buttons <= column,
+        }
+    }
+
+    /// Its height with `words`: the frame's margins, the title, the advice, the well and
+    /// the buttons, under it or beside it.
+    fn height(&self, words: &KeyCardWords) -> f32 {
+        let lines = |size: f32, n: usize| (n as f32 * size * style::LINE_HEIGHT).ceil();
+        let title = if self.title_wraps { lines(style::PLAIN_SIZE, words.title_rows) } else { m::LABEL_ROW };
+        let said = lines(style::PLAIN_SIZE, self.said_lines.map_or(words.said_rows, |n| n.min(words.said_rows)));
+        let row = |n: usize| if self.wrap_values { lines(style::SMALL_SIZE, n) } else { m::LABEL_ROW };
+        let well = 2.0 * 8.0 + if self.key_across { m::LABEL_ROW } else { row(words.value_rows[0]) + 2.0 + row(words.value_rows[1]) };
+        let foot = if self.buttons_beside { well.max(m::CONTROL_HEIGHT) } else { well + m::SPACING + m::CONTROL_HEIGHT };
+        2.0 * m::WINDOW_INSET + title + m::TIGHT + said + m::TIGHT + foot
+    }
 }
 
 fn sunken_box(key: &'static str, child: Element) -> Element {
@@ -1817,7 +1975,7 @@ impl HostDeprovisionWizard {
 
     fn render_failed(&self, failure: &SetupFailure, cx: &mut Cx<Self>) -> Element {
         if let Some(key) = HostKey::in_error(&failure.output) {
-            return unknown_host_alert(&key, cx.msg(DeprovMsg::Back), cx.msg(DeprovMsg::TrustHost(Box::new(key.clone()))));
+            return unknown_host_alert(&key, cx.msg(DeprovMsg::Back), cx.msg(DeprovMsg::TrustHost(Box::new(key.clone()))), KeyCard::default());
         }
         let icon = if failure.is_cant { "warning" } else { "stop" };
         let mut frame = AlertFrame::new(icon).child(alert_title(failure.title.clone())).child(div().h(px(m::TIGHT)).flex_shrink_0()).child(StringView::new(failure.detail.clone()).wrap(true));

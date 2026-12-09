@@ -1012,7 +1012,7 @@ pub struct HostKey {
 const HOST_KEY_MARK: &str = "\u{1}unknown-host-key\t";
 
 impl HostKey {
-    fn to_error(&self) -> String {
+    pub(crate) fn to_error(&self) -> String {
         format!("{HOST_KEY_MARK}{}\t{}\t{}\t{}\t{}", self.host, self.port, self.kind, self.fingerprint, self.openssh)
     }
 
