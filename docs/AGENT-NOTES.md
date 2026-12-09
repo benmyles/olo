@@ -409,7 +409,11 @@ Each note: what to do, then why (what happened), then how to apply it.
 - **cargo test can wait behind kache.** Build with `cargo test -p CRATE
   --no-run --message-format=json` and run the test binaries it names
   directly. Never pick a binary with `ls -t deps/`: that once ran the
-  Coder app.
+  Coder app. A binary looped over in rounds is gone once another build
+  of the same tree runs (jato's next build of the crate takes the file
+  away): 30 of 36 suites of a loop said "No such file or directory"
+  after a second script of the same tree built (2026-12-09). Loop over a
+  copy (`cp --reflink=always`), or build nothing in the tree meanwhile.
 - **Test scratch folders need names of their own.** Two tests in one
   binary that both used `/var/tmp/olo-doctor-kept-PID` removed each
   other's files as they ran in parallel (16 of 20 runs failed). Put the
@@ -1690,7 +1694,7 @@ real clock with a bound under 5 s, and what became of each (bounds of
 
 | Test | Bound | What it judged | Now |
 |---|---|---|---|
-| engine `a_message_to_eight_agents_is_typed_to_all_before_any_is_waited_for` | 3 s | a send answered as they took it, not at `TAKEN_WITHIN` | the engine's clock held: failed 3 of 18 runs of the suite (3.10 s, 3.25 s: right answers, late) |
+| engine `a_message_to_eight_agents_is_typed_to_all_before_any_is_waited_for` | 3 s | a send answered as they took it, not at `TAKEN_WITHIN` | the engine's clock held: failed 3 of 18 runs of the suite (3.10 s, 3.25 s: right answers, late); then 1 suite in 40 at a load of 153, a fake that read its words and its Return together never seen holding them: each draws its line at its Return and takes it once the test opens a gate, all eight given theirs first; then, each field seen emptied, the clock turned to `TAKEN_WITHIN` (the engine looks every 100 ms, and the last of the eight took its line between two looks, never seen holding it: 8 in 8) |
 | engine `a_codex_resume_waits_out_the_shared_servers_hold_by_the_clock` | 0.5, 1.4–2.1, 1.8, 3.5 s | the hold's times | the engine's clock held and turned |
 | engine `a_copy_is_kept_once_a_terminal_offered_without_its_text_and_taken_by_a_person` | 2.5 s quiet | the newest copy offered at rest | waits for the newest's own offer (gives up at 20 s), pushes read on their own thread, the program's copies in 30 writes, not 1,000 |
 | engine `a_presence_channel_is_bounded_and_a_persons_alone` | 1 s quiet | the last of twenty moves told | read till the last move is told (5 s a push) |

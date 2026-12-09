@@ -14463,17 +14463,23 @@ done"#;
     }
 
     /// A message sent to several agents is typed to each first, and then all are looked at
-    /// together: eight whose harness takes a line a second after its Return are each given
-    /// it, by the typed road, in about that second. Each was waited for in turn, up to
-    /// 3.5 s, on the request's thread: eight seconds and more for these, half a minute for
-    /// eight that are slow (the lead's review of D, 2026-12-08).
+    /// together: eight whose harness takes a line only when the test lets it are each given
+    /// their Return before any has taken its line, and are each told given, by the typed
+    /// road, once they have taken them. Each was waited for in turn, up to 3.5 s, on the
+    /// request's thread: eight seconds and more for eight that take a line in a second, half
+    /// a minute for eight that are slow (the lead's review of D, 2026-12-08).
     #[test]
     fn a_message_to_eight_agents_is_typed_to_all_before_any_is_waited_for() {
         let (eng, dir) = test_engine();
         project(&eng, "site");
-        let slow = ROADS_FAKE.replace(r#"then echo "typed: $line" >> "$at.log"; line=; draw"#, r#"then sleep 1; echo "typed: $line" >> "$at.log"; line=; draw"#);
-        assert_ne!(slow, ROADS_FAKE);
-        let work = with_fake_claude(&eng, &dir, &slow, Default::default(), Vec::new());
+        // (Each, given its Return, draws its field holding the line, says so, and takes the
+        // line only once the test opens `open`.)
+        let gated = ROADS_FAKE.replace(
+            r#"then echo "typed: $line" >> "$at.log"; line=; draw"#,
+            r#"then draw; : > "$at.returned"; while [ ! -f "$PWD/open" ]; do sleep 0.05; done; echo "typed: $line" >> "$at.log"; line=; draw"#,
+        );
+        assert_ne!(gated, ROADS_FAKE);
+        let work = with_fake_claude(&eng, &dir, &gated, Default::default(), Vec::new());
         let handles: Vec<String> = (1..=8).map(|n| format!("w-{n}")).collect();
         for handle in &handles {
             let mut agent = AgentManifest::minimal("site", handle, CliKind::Claude, work.to_string_lossy());
@@ -14483,10 +14489,8 @@ done"#;
             assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: agent, start_now: true } }).ok);
         }
         until("not at their prompts", 30, &|| handles.iter().all(|h| matches!(eng.db.get_agent("site", h).unwrap().state, AgentState::Idle)));
-        // (The engine's clock held: `TAKEN_WITHIN` never passes, so a send answered at all
-        // was answered as its eight took their lines. Given at that bound instead, it is
-        // never answered. It had judged by the real clock, 1.7 s against 3 s, and the
-        // suite beside it made the right answer 3.1 s, 2026-12-09.)
+        // (The engine's clock held: nothing is given at `TAKEN_WITHIN`, or cleared as left in
+        // its field, till the test turns it, once every line is taken.)
         eng.hold_clock();
         let (tx, rx) = std::sync::mpsc::channel();
         let sending = {
@@ -14507,9 +14511,30 @@ done"#;
                 }));
             })
         };
-        // (Each given as its harness empties its field: the eight typed one after another,
-        // 80 ms each, then the fake's own second, then a look: 1.7 s on a quiet computer.)
-        let sent = rx.recv_timeout(Duration::from_secs(30)).expect("a send to eight not answered as they took it: answered at its bound, which a held clock never reaches");
+        // (All eight given their Return while none has taken its line: typed to all before
+        // any is waited for. Waited for in turn, the second is never typed: the first takes
+        // its line only once all eight have been given theirs.)
+        until("all eight not typed to before any was waited for", 30, &|| handles.iter().all(|h| work.join(format!("{h}.returned")).exists()));
+        assert!(rx.try_recv().is_err(), "answered before any had taken its line");
+        std::fs::write(work.join("open"), "").unwrap();
+        // (A line is given at once where its field is seen empty again after it was seen
+        // holding it, else at `TAKEN_WITHIN` on a field drawn empty since its Return. The
+        // engine looks every 100 ms, and a field emptied between two looks was never seen
+        // holding: the last of the eight, the gate opened as it wrote that it had its Return
+        // (8 runs in 8 where each read its words and its Return together). Held at none of
+        // the eight's draws, the test waits till each field shows emptied, then turns the
+        // clock to that bound: given either way. Its clock held and never turned, the send
+        // went unanswered: one suite in 40 at a load of 153, a fake that read its words and
+        // Return together never drawing them.)
+        let claude = crate::harness::screen_agent(CliKind::Claude).unwrap();
+        until("a line not taken", 30, &|| {
+            handles.iter().all(|h| {
+                let (plain, unfaint, since) = eng.ptys.get("site", h).unwrap().screen_since_typed(u16::MAX);
+                since && olo_agent_screen::field_empty_drawn(claude, &plain, &unfaint)
+            })
+        });
+        eng.turn_clock(deliver::TAKEN_WITHIN.as_millis() as i64);
+        let sent = rx.recv_timeout(Duration::from_secs(30)).expect("a send to eight not answered once they took their lines");
         sending.join().unwrap();
         let Some(ResponseData::Receipts(receipts)) = sent.data else { panic!("{:?}", sent.error) };
         assert!(receipts.len() == 8 && receipts.iter().all(|r| r.status == DeliveryStatus::Delivered && r.via == Some(olo_armada_proto::DeliveryRoad::Typed)), "{receipts:?}");
