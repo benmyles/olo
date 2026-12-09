@@ -161,7 +161,12 @@ pub struct PtySession {
     /// Where a hand-over to the build that takes over stands: while it is under way nothing
     /// is typed, and the reader reads nothing (or, its screen in the middle of a sequence,
     /// on to that sequence's end): what the program writes waits in the kernel for that build.
+    /// Its reader waits for its program's end, and says it ended, under its lock; and its
+    /// end is claimed to be told under it ([`Self::claim_end`]).
     handing_over: Arc<(Mutex<Hand>, Condvar)>,
+    /// Its program's end claimed by this build to tell ([`Self::claim_end`]): an end not
+    /// claimed is handed to the next build with the terminal ([`Self::hold_for_handoff`]).
+    end_claimed: AtomicBool,
     /// The number of the last change of its screen: what its program wrote, a resize.
     /// Changed only under the screen's lock, where each change is made and passed on, so
     /// the numbers' order is the screen's and every listener's.
@@ -205,7 +210,7 @@ impl PtySession {
     /// Spawn a new PTY session and start its reader + ordered writer threads.
     pub fn spawn(tree_id: String, handle: String, cfg: &PtySpawnConfig, on_event: Option<mpsc::Sender<PtyEvent>>) -> Result<Arc<Self>, PtyError> {
         let pty = Arc::new(SpawnedPty::spawn(cfg)?);
-        Self::from_spawned(new_id(), cfg.run, cfg.personal, tree_id, handle, pty, cfg.cols, cfg.rows, (None, 0), on_event)
+        Self::from_spawned(new_id(), cfg.run, cfg.personal, tree_id, handle, pty, cfg.cols, cfg.rows, (None, 0), on_event, None)
     }
 
     /// Adopt an inherited PTY across a `SIGURG` hot-upgrade.
@@ -220,7 +225,7 @@ impl PtySession {
             let _ = std::fs::remove_file(file);
             olo_rex_vt::snapshot::SnapshotDecoder::decode_all(bytes?, false, None).ok().map(|(term, _)| term)
         });
-        let sess = Self::from_spawned(entry.pty_id.clone(), entry.run, entry.personal, entry.tree_id.clone(), entry.handle.clone(), pty, entry.cols, entry.rows, (screen, entry.seq), on_event)?;
+        let sess = Self::from_spawned(entry.pty_id.clone(), entry.run, entry.personal, entry.tree_id.clone(), entry.handle.clone(), pty, entry.cols, entry.rows, (screen, entry.seq), on_event, entry.ended)?;
         *sess.input_seen.lock().unwrap_or_else(|e| e.into_inner()) = entry.input_seen.clone();
         Ok(sess)
     }
@@ -240,6 +245,7 @@ impl PtySession {
         // build tells them.)
         (screen, first_seq): (Option<GhosttyTerminal>, u64),
         on_event: Option<mpsc::Sender<PtyEvent>>,
+        ended: Option<crate::pty::HandedEnd>,
     ) -> Result<Arc<Self>, PtyError> {
         // (From its fork, on the forking thread, or its start as the build before said it:
         // taken before a start waited its turn there, a shell that failed at once after a
@@ -261,9 +267,11 @@ impl PtySession {
         let wishing = Arc::new(AtomicBool::new(false));
         let drawn = Arc::new(AtomicU64::new(0));
         let typed_drawn = Arc::new(AtomicU64::new(0));
-        let alive = Arc::new(AtomicBool::new(true));
-        let exit_code = Arc::new(Mutex::new(None));
-        let lived = Arc::new(Mutex::new(None));
+        // (One handed over as it had ended, untold: ended here from the first, with its own
+        // code, and nothing read of it, its program gone and waited for.)
+        let alive = Arc::new(AtomicBool::new(ended.is_none()));
+        let exit_code = Arc::new(Mutex::new(ended.map(|e| e.code)));
+        let lived = Arc::new(Mutex::new(ended.and_then(|e| e.lived_ns).map(Duration::from_nanos)));
         let subscribers: Arc<Mutex<Vec<mpsc::Sender<PtyEvent>>>> = Arc::new(Mutex::new(on_event.into_iter().collect()));
         let (input_tx, input_rx) = mpsc::channel::<Input>();
 
@@ -328,9 +336,14 @@ impl PtySession {
         let reader_drawn = drawn.clone();
         let (reader_seq, reader_wishes, reader_wishing) = (seq.clone(), wishes.clone(), wishing.clone());
         let (r_id, r_tree, r_handle) = (pty_id.clone(), tree_id.clone(), handle.clone());
+        let handed_ended = ended.is_some();
         std::thread::Builder::new()
             .name(format!("pty-rd-{}", &pty_id[..8.min(pty_id.len())]))
             .spawn(move || {
+                // (Handed over ended: nothing to read, and its end is known.)
+                if handed_ended {
+                    return;
+                }
                 // SAFETY: dup fd so File owns a distinct handle while SpawnedPty retains master.
                 let dup_fd = unsafe { libc::fcntl(read_fd, libc::F_DUPFD_CLOEXEC, 0) };
                 if dup_fd < 0 {
@@ -432,16 +445,38 @@ impl PtySession {
                         Err(_) => break,
                     }
                 }
-                // Reap child exit code cleanly.
-                let mut code = reader_pty.try_wait();
+                #[cfg(test)]
+                tests::reader_at_end(&r_handle);
+                // (Its end, seen without waiting for its program: waited for below.)
+                let mut code = reader_pty.ended();
                 if code.is_none() {
                     for _ in 0..20 {
                         std::thread::sleep(Duration::from_millis(25));
-                        code = reader_pty.try_wait();
+                        code = reader_pty.ended();
                         if code.is_some() {
                             break;
                         }
                     }
+                }
+                // (Waited for, and said to have ended, only while the terminal isn't being
+                // handed to the daemon's next build: one handed over running is that build's to
+                // wait for, with its own code. Waited for here meanwhile, it had none there. The
+                // exec ends this thread; a hand-over undone lets it go on. A hand-over reading
+                // on to the end of a sequence is let go at once: there is no more to read, and
+                // it would wait out its bound for a sequence that can't end.)
+                let (held, let_go) = &*reader_handing_over;
+                let mut handing = held.lock().unwrap_or_else(|e| e.into_inner());
+                while *handing != Hand::Reading {
+                    if *handing == Hand::ReadOn {
+                        *handing = Hand::Held;
+                        let_go.notify_all();
+                    }
+                    #[cfg(test)]
+                    tests::reader_waits_at_end(&r_handle);
+                    handing = let_go.wait(handing).unwrap_or_else(|e| e.into_inner());
+                }
+                if code.is_some() {
+                    code = reader_pty.try_wait().or(code);
                 }
                 let final_code = code.unwrap_or(-1);
                 // (Before its code: whoever sees the code sees how long it ran.)
@@ -452,6 +487,7 @@ impl PtySession {
                     *ec = Some(final_code);
                 }
                 reader_alive.store(false, Ordering::Relaxed);
+                drop(handing);
                 // (What it copied goes with it.)
                 *reader_copy.lock().unwrap_or_else(|e| e.into_inner()) = None;
                 broadcast(&reader_subs, PtyEvent::Exited { pty_id: r_id, tree_id: r_tree, handle: r_handle, code: final_code });
@@ -473,6 +509,7 @@ impl PtySession {
             last_proc: Mutex::new(None),
             subscribers,
             handing_over,
+            end_claimed: AtomicBool::new(false),
             seq,
             wishes,
             wishing,
@@ -852,22 +889,37 @@ impl PtySession {
 
     /// Prepare a `HandoffEntry` for `SIGURG` hot-upgrade `exec`: reading stops here (what
     /// the program writes from now on waits in the kernel for the build that takes over),
-    /// and the screen as it stands is saved in `dir` for that build to start from. (One
-    /// terminal's [`PtyManager::prepare_all_handoffs`].)
-    pub fn prepare_handoff(&self, dir: &std::path::Path) -> HandoffEntry {
-        prepare_handoffs(&[self], dir).pop().expect("one terminal's entry")
+    /// and the screen as it stands is saved in `dir` for that build to start from. A
+    /// terminal whose program has ended is handed over only where its end isn't told here
+    /// ([`Self::claim_end`]), with its code, for that build to tell; none where it is.
+    /// (One terminal's [`PtyManager::prepare_all_handoffs`].)
+    pub fn prepare_handoff(&self, dir: &std::path::Path) -> Option<HandoffEntry> {
+        prepare_handoffs(&[self], dir).pop()
     }
 
     /// A hand-over's first step: nothing more is taken to be typed, and nothing more read
-    /// (a message being typed is typed to its Enter first). What tells when what was taken
-    /// has been written to the program: a write the next build doesn't know of would be
-    /// asked again and written twice, one never written lost.
-    fn hold_for_handoff(&self) -> Option<mpsc::Receiver<()>> {
+    /// (a message being typed is typed to its Enter first). None where its program has
+    /// ended and its end is told here: nothing to hand over.
+    fn hold_for_handoff(&self) -> Option<Held> {
         let typing = self.typing.lock().unwrap_or_else(|e| e.into_inner());
-        *self.handing_over.0.lock().unwrap_or_else(|e| e.into_inner()) = Hand::Held;
+        {
+            // (Running, or ended, read under the lock its reader says it ended under, and an
+            // end is claimed under: told here or by the next build, never by both or neither.
+            // An end told here leaves nothing to hand over; one the watch hadn't looked at yet
+            // was lost to the next build's "lost its terminal", its code -1.)
+            let mut hand = self.handing_over.0.lock().unwrap_or_else(|e| e.into_inner());
+            if !self.is_alive() && self.end_claimed.load(Ordering::SeqCst) {
+                return None;
+            }
+            *hand = Hand::Held;
+        }
         drop(typing);
-        let (told, written) = mpsc::channel();
-        self.input_tx.send(Input::Written(told)).ok().map(|()| written)
+        let ended = (!self.is_alive()).then(|| crate::pty::HandedEnd { code: self.exit_code().unwrap_or(-1), lived_ns: self.lived().map(|d| d.as_nanos() as u64) });
+        let written = ended.is_none().then(|| {
+            let (told, written) = mpsc::channel();
+            self.input_tx.send(Input::Written(told)).ok().map(|()| written)
+        });
+        Some(Held { ended, written: written.flatten() })
     }
 
     /// Its second: a screen in the middle of a sequence reads on to the sequence's end
@@ -902,8 +954,8 @@ impl PtySession {
     /// Its last: its entry, with its screen saved in `dir`. Still in the middle of a
     /// sequence at the hand-over's bound, the sequence is cut ([`CANCEL`]): the next build
     /// starts from everything drawn before it, and what is left of it, read there, is drawn
-    /// as text till the program draws over it.
-    fn handoff_entry(&self, dir: &std::path::Path) -> HandoffEntry {
+    /// as text till the program draws over it. `ended`: its program's end, untold here.
+    fn handoff_entry(&self, dir: &std::path::Path, ended: Option<crate::pty::HandedEnd>) -> HandoffEntry {
         let shot = self.snapshot(Duration::ZERO).or_else(|_| self.cut_snapshot()).ok();
         let (cols, rows) = shot.as_ref().map_or_else(|| self.term.lock().map(|t| t.size()).unwrap_or((120, 40)), |s| (s.cols, s.rows));
         let seq = shot.as_ref().map_or_else(|| self.seq.load(Ordering::Acquire), |s| s.seq);
@@ -931,7 +983,25 @@ impl PtySession {
             personal: self.personal,
             started_ns: self.pty.started_ns.unwrap_or(0),
             seq,
+            ended,
         }
+    }
+
+    /// Whether a look at its program's end may go on: never while the terminal is being
+    /// handed to the daemon's next build, which tells the end instead (handed over as ended:
+    /// [`Self::hold_for_handoff`]). A look that `tells` it claims it: the terminal isn't
+    /// handed over after that. One that tells nothing (its run's record not yet saved by
+    /// its start) leaves it to the next look, or to the next build where a hand-over comes
+    /// first.
+    pub fn claim_end(&self, tells: bool) -> bool {
+        let handing = self.handing_over.0.lock().unwrap_or_else(|e| e.into_inner());
+        if *handing != Hand::Reading {
+            return false;
+        }
+        if tells {
+            self.end_claimed.store(true, Ordering::SeqCst);
+        }
+        true
     }
 
     /// The hand-over didn't happen (the next build couldn't be run): reading goes on here,
@@ -943,25 +1013,35 @@ impl PtySession {
     }
 }
 
+/// A terminal held for a hand-over ([`PtySession::hold_for_handoff`]): its program's end,
+/// where it has ended untold here (told by the next build, with its code), and what tells
+/// when what was taken to be typed has been written to its program (a write the next build
+/// doesn't know of would be asked again and written twice, one never written lost): none
+/// where it has ended.
+struct Held {
+    ended: Option<crate::pty::HandedEnd>,
+    written: Option<mpsc::Receiver<()>>,
+}
+
 /// The hand-over of `sessions`, all at once: each step for every terminal before the
 /// next, each wait one for all of them, so an update is held [`HANDOFF_WRITTEN`] and
 /// [`HANDOFF_READ_ON`] at most however many terminals there are. (Each terminal waited
 /// its own 500 ms for what was typed to be written, one after another: forty whose
 /// programs read nothing held an update 20 s.)
 fn prepare_handoffs(sessions: &[&PtySession], dir: &std::path::Path) -> Vec<HandoffEntry> {
-    let written: Vec<_> = sessions.iter().map(|s| s.hold_for_handoff()).collect();
+    let held: Vec<_> = sessions.iter().filter_map(|s| s.hold_for_handoff().map(|h| (*s, h))).collect();
     // (A program that reads nothing leaves the terminal's input full: not waited on past
     // the bound.)
     let by = Instant::now() + HANDOFF_WRITTEN;
-    for told in written.iter().flatten() {
+    for told in held.iter().filter_map(|(_, h)| h.written.as_ref()) {
         let _ = told.recv_timeout(by.saturating_duration_since(Instant::now()));
     }
-    let reading_on: Vec<_> = sessions.iter().filter(|s| s.read_on_for_handoff()).collect();
+    let reading_on: Vec<_> = held.iter().filter(|(s, _)| s.read_on_for_handoff()).collect();
     let by = Instant::now() + HANDOFF_READ_ON;
-    for s in reading_on {
+    for (s, _) in reading_on {
         s.held_by(by);
     }
-    sessions.iter().map(|s| s.handoff_entry(dir)).collect()
+    held.into_iter().map(|(s, h)| s.handoff_entry(dir, h.ended)).collect()
 }
 
 fn broadcast(subs: &Mutex<Vec<mpsc::Sender<PtyEvent>>>, ev: PtyEvent) {
@@ -1054,7 +1134,7 @@ impl PtyManager {
             }
             _ => SpawnedPty::spawn(cfg)?,
         };
-        let sess = PtySession::from_spawned(new_id(), cfg.run, cfg.personal, tree_id.clone(), handle.clone(), Arc::new(pty), cfg.cols, cfg.rows, (None, 0), on_event)?;
+        let sess = PtySession::from_spawned(new_id(), cfg.run, cfg.personal, tree_id.clone(), handle.clone(), Arc::new(pty), cfg.cols, cfg.rows, (None, 0), on_event, None)?;
         let mut sessions = self.sessions.lock().unwrap();
         // (One started meanwhile: this one ended whole, its group with it, not kept.)
         if let Some(running) = sessions.get(&(tree_id.clone(), handle.clone())).filter(|s| s.is_alive()) {
@@ -1147,7 +1227,9 @@ impl PtyManager {
     }
 
     pub fn prepare_all_handoffs(&self, dir: &std::path::Path) -> Vec<HandoffEntry> {
-        let sessions: Vec<Arc<PtySession>> = self.sessions.lock().unwrap().values().filter(|s| s.is_alive()).cloned().collect();
+        // (Every terminal: one whose program has ended and whose end isn't told here is
+        // handed over with its code, for the next build to tell.)
+        let sessions: Vec<Arc<PtySession>> = self.sessions.lock().unwrap().values().cloned().collect();
         prepare_handoffs(&sessions.iter().map(|s| &**s).collect::<Vec<_>>(), dir)
     }
 
@@ -1495,6 +1577,125 @@ mod tests {
         }
         for sess in stuck.iter().chain([&ends]) {
             sess.terminate(Duration::from_millis(300));
+        }
+    }
+
+    /// Where a test holds a terminal's reader as it has read its program's end
+    /// ([`reader_at_end`]): the terminal's handle, whether its reader came there, whether it
+    /// was let go, and whether it then waited for the hand-over to end.
+    struct AtEnd {
+        handle: Option<String>,
+        reached: bool,
+        let_go: bool,
+        waits: bool,
+    }
+
+    // (The standard library's: a static's lock, made at compile time.)
+    static AT_END: std::sync::Mutex<AtEnd> = std::sync::Mutex::new(AtEnd { handle: None, reached: false, let_go: false, waits: false });
+    static AT_END_MOVED: std::sync::Condvar = std::sync::Condvar::new();
+
+    /// The first reader of the terminal a test names in [`AT_END`] held there till let go.
+    pub(super) fn reader_at_end(handle: &str) {
+        let mut st = AT_END.lock().unwrap_or_else(|e| e.into_inner());
+        if st.handle.as_deref() != Some(handle) || st.reached {
+            return;
+        }
+        st.reached = true;
+        AT_END_MOVED.notify_all();
+        while !st.let_go {
+            st = AT_END_MOVED.wait(st).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+
+    /// The reader of that terminal waiting, at its end, for the hand-over to end.
+    pub(super) fn reader_waits_at_end(handle: &str) {
+        let mut st = AT_END.lock().unwrap_or_else(|e| e.into_inner());
+        if st.handle.as_deref() == Some(handle) {
+            st.waits = true;
+            AT_END_MOVED.notify_all();
+        }
+    }
+
+    /// A run's end is told once, by the build that has it, with its program's own code: one
+    /// handed over running that ends before the exec is the next build's to wait for (the
+    /// build handing over waits for none of it), and so is one whose end its reader read just
+    /// before the hand-over, while it looked for its program's end; one that had ended before,
+    /// its end not yet told, is handed over ended, with its code; one whose end was told
+    /// isn't handed over, and one looked at that told nothing is. (Before: the second was
+    /// waited for by the build handing over, and the next build had no code for it, -1; the
+    /// third wasn't handed over, and the next build said it "lost its terminal across daemon
+    /// restart", -1.)
+    #[test]
+    fn a_runs_end_across_a_hand_over_is_told_once_with_its_own_code() {
+        let dir = PathBuf::from(format!("/var/tmp/olo-armada-pty-ends-{}-{:x}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() & 0xffff_ffff_ffff));
+        std::fs::create_dir_all(&dir).unwrap();
+        struct Gone(PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _gone = Gone(dir.clone());
+        let cfg = |script: String| PtySpawnConfig {
+            argv: vec!["/bin/sh".into(), "-c".into(), script],
+            cwd: PathBuf::from("/var/tmp"),
+            cols: 80,
+            rows: 24,
+            env: BTreeMap::new(),
+            env_strip: Vec::new(),
+            allow_token_pool: false,
+            init: None,
+            supervise: None,
+            run: 0,
+            personal: false,
+        };
+        let within = |what: &dyn Fn() -> bool| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !what() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            what()
+        };
+        let mgr = PtyManager::new();
+        let go = dir.join("go");
+        let running = mgr.spawn("t1".into(), "running".into(), &cfg(format!("while [ ! -e {} ]; do sleep 0.02; done; exit 5", go.display())), None).expect("spawn pty");
+        let ended = mgr.spawn("t1".into(), "ended".into(), &cfg("exit 6".into()), None).expect("spawn pty");
+        let told = mgr.spawn("t1".into(), "told".into(), &cfg("exit 7".into()), None).expect("spawn pty");
+        let looked = mgr.spawn("t1".into(), "looked".into(), &cfg("exit 9".into()), None).expect("spawn pty");
+        // (Its reader held as it has read its program's end, before it looks for it.)
+        *AT_END.lock().unwrap() = AtEnd { handle: Some("window".into()), reached: false, let_go: false, waits: false };
+        let window = mgr.spawn("t1".into(), "window".into(), &cfg("exit 8".into()), None).expect("spawn pty");
+        assert!(within(&|| !ended.is_alive() && !told.is_alive() && !looked.is_alive() && AT_END.lock().unwrap().reached), "the four didn't end");
+        assert!(told.claim_end(false) && told.claim_end(true), "an end not told yet couldn't be looked at, or claimed");
+        assert!(looked.claim_end(false), "an end not told yet couldn't be looked at");
+        let mut entries = mgr.prepare_all_handoffs(&dir);
+        entries.sort_by(|a, b| a.handle.cmp(&b.handle));
+        assert_eq!(entries.iter().map(|e| (e.handle.as_str(), e.ended.map(|end| end.code))).collect::<Vec<_>>(), [("ended", Some(6)), ("looked", Some(9)), ("running", None), ("window", None)]);
+        // (The one running ends now, as the exec is about to come; the reader held at its end
+        // goes on, and finds its program's end.)
+        std::fs::write(&go, "").unwrap();
+        AT_END.lock().unwrap().let_go = true;
+        AT_END_MOVED.notify_all();
+        let pid = running.pid as libc::pid_t;
+        assert!(within(&|| crate::pty::ended_unwaited(pid, false).is_some()), "the build handing over waited for a run it handed over running, or it didn't end");
+        let window_pid = window.pid as libc::pid_t;
+        assert!(within(&|| AT_END.lock().unwrap().waits || crate::pty::ended_unwaited(window_pid, false).is_none()), "its reader neither waited nor went on");
+        assert!(crate::pty::ended_unwaited(window_pid, false).is_some(), "the build handing over waited for a run whose end its reader had read just before the hand-over");
+
+        // The next build's side, in this process: the descriptors as it would inherit them.
+        for entry in &mut entries {
+            // SAFETY: a copy of a descriptor this test holds, given to the session that takes it.
+            entry.master_fd = unsafe { libc::dup(entry.master_fd) };
+        }
+        let next = PtyManager::new();
+        // SAFETY: the copies made above, owned by nothing else.
+        assert_eq!(unsafe { next.adopt_all(&entries, None) }, 4);
+        let of = |handle: &str| next.get("t1", handle).unwrap();
+        assert_eq!((of("ended").is_alive(), of("ended").exit_code()), (false, Some(6)));
+        assert!(within(&|| !of("running").is_alive() && !of("window").is_alive()), "the next build didn't see their end");
+        assert_eq!((of("running").exit_code(), of("window").exit_code()), (Some(5), Some(8)));
+        for pid in [pid, window_pid] {
+            assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists(), "{pid} was left a zombie");
         }
     }
 

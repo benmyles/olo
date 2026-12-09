@@ -208,6 +208,14 @@ impl ArmadaEngine {
         self.sources.lock()
     }
 
+    /// The processes of the pins' sources' runs under way, which the daemon's update in place
+    /// names to its next build to wait for ([`crate::jobs::UpdateHold::hand_over_children`]):
+    /// the exec ends them (their init's parent-death signal), and the next build runs each
+    /// source again at once.
+    pub fn source_runs(&self) -> Vec<libc::pid_t> {
+        self.sources_lock().runs.keys().copied().collect()
+    }
+
     /// The pins' sources there are, known as the daemon starts (or takes over from the one
     /// before it, whose runs ended with it): each runs when its time comes, as anything
     /// else does. (`run_daemon`, once the socket is bound.)

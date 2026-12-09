@@ -1389,7 +1389,7 @@ mod tests {
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None, rerun_by: None, rerun_of: None,
+            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false,
         };
         event(&eng, "b-1", EventKind::JobFinished, "failed", serde_json::to_value(job("j-1", JobStatus::Failed)).unwrap());
         event(&eng, "b-1", EventKind::JobFinished, "succeeded", serde_json::to_value(job("j-2", JobStatus::Succeeded)).unwrap());
@@ -1571,6 +1571,7 @@ mod tests {
             end_unknown: None,
             rerun_by: rerun_by.map(Into::into),
             rerun_of: rerun_by.map(|_| "j-0".into()),
+            cancel_asked: false,
         };
         for (id, status, by, again, quiet) in [
             ("j-1", JobStatus::Failed, "b-1", None, false),

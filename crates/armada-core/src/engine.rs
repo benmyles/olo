@@ -78,6 +78,50 @@ const PUSH_QUEUE_CAP: usize = 128;
 /// its stream then ends, and its app connects again.
 pub(crate) type PushSubs = Arc<Mutex<Vec<(u64, mpsc::SyncSender<ServerPush>)>>>;
 
+/// The watch's tells of agents' ends under way, and whether an update holds them
+/// ([`ArmadaEngine::hold_end_tells`]). (An end being told as the exec came was neither told by
+/// the build that went nor handed over to the next, which said its run "lost its terminal",
+/// -1.)
+#[derive(Default)]
+pub(crate) struct EndTells {
+    /// How many are under way; whether an update holds them.
+    state: std::sync::Mutex<(usize, bool)>,
+}
+
+/// One tell of an agent's end under way, begun by the watch ([`ArmadaEngine::end_telling`]):
+/// ended as it drops, waking an update that waits for it.
+pub(crate) struct EndTelling<'a>(&'a ArmadaEngine);
+
+impl Drop for EndTelling<'_> {
+    fn drop(&mut self) {
+        let mut state = self.0.end_tells.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.0 -= 1;
+        if state.1 && state.0 == 0 {
+            drop(state);
+            self.0.ptys.wake_forker();
+        }
+    }
+}
+
+/// The watch's tells of agents' ends held for an update ([`ArmadaEngine::hold_end_tells`]),
+/// till it drops: where the update doesn't happen, they go on, the watch woken to tell what
+/// ended meanwhile.
+pub struct EndTellsHold<'a>(&'a ArmadaEngine);
+
+impl EndTellsHold<'_> {
+    /// How many tells begun before the hold are still under way.
+    pub fn under_way(&self) -> usize {
+        self.0.end_tells.state.lock().unwrap_or_else(|e| e.into_inner()).0
+    }
+}
+
+impl Drop for EndTellsHold<'_> {
+    fn drop(&mut self) {
+        self.0.end_tells.state.lock().unwrap_or_else(|e| e.into_inner()).1 = false;
+        self.0.ptys.wake_watchers();
+    }
+}
+
 /// A number for a push subscription, the daemon's only one.
 pub(crate) fn push_sub_id() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -223,6 +267,11 @@ pub struct ArmadaEngine {
     /// Where a test holds an agent's start between its run begun and its record saved.
     #[cfg(test)]
     start_hold: deliver::AgentHold,
+    /// The watch's tells of agents' ends under way ([`Self::hold_end_tells`]).
+    end_tells: EndTells,
+    /// Where a test holds the watch's tell of an agent's end, once it is the watch's to tell.
+    #[cfg(test)]
+    tell_hold: deliver::AgentHold,
 }
 
 /// What the daemon keeps of an agent's run. Made at its start; a run taken up from an
@@ -859,6 +908,9 @@ impl ArmadaEngine {
             typing_hold: deliver::AgentHold::default(),
             #[cfg(test)]
             start_hold: deliver::AgentHold::default(),
+            end_tells: EndTells::default(),
+            #[cfg(test)]
+            tell_hold: deliver::AgentHold::default(),
             runs: Mutex::new(HashMap::new()),
             pin_changes: Arc::default(),
             dismissals: Arc::default(),
@@ -873,13 +925,21 @@ impl ArmadaEngine {
         let waits = Arc::clone(&engine.waits);
         engine.db.on_appended(move |tree, agent| waits.wake(tree, agent));
         {
-            // (Each job's end told to the agent that asked for it: the runner holds the
-            // engine weakly, as the engine holds the runner.)
+            // (Each job's end told to the agent that asked for it: kept as its end is saved,
+            // given once its step has ended. The runner holds the engine weakly, as the engine
+            // holds the runner.)
             let weak = Arc::downgrade(&engine);
             engine.jobs.on_job_end(Arc::new(move |job| {
-                if let Some(engine) = weak.upgrade() {
-                    engine.tell_job_end(job);
-                }
+                let engine = weak.upgrade()?;
+                let kept = engine.keep_job_end(job)?;
+                Some(Box::new(move || engine.give_own_words(kept)) as crate::jobs::Give)
+            }));
+            // (An agent's job a build before this one asked and didn't start, started here
+            // with its agent's init and environment, as `oa job run` starts one.)
+            let weak = Arc::downgrade(&engine);
+            engine.jobs.on_agents_job(Arc::new(move |job| {
+                let engine = weak.upgrade()?;
+                engine.agents_job_of(job)
             }));
         }
         engine.vault_became_shared_once();
@@ -1208,6 +1268,19 @@ impl ArmadaEngine {
                             if !eng.ptys.get(&sess.tree_id, &sess.handle).is_some_and(|now| now.pty_id == sess.pty_id) {
                                 continue;
                             }
+                            // (Told once, by this build, or by the next where the terminal is
+                            // being handed to it as it ended: never by both or neither. Not
+                            // while an update holds the tells, which waits for those under
+                            // way: one being told as the exec came was neither told nor
+                            // handed over. Claimed only by a look that tells it: one made
+                            // before its start saved its record tells nothing, and the
+                            // terminal is still handed over with its end.)
+                            let Some(_telling) = eng.end_telling() else { continue };
+                            if !sess.claim_end(!matches!(stored.state, AgentState::Exited { .. } | AgentState::Stopped | AgentState::Done)) {
+                                continue;
+                            }
+                            #[cfg(test)]
+                            eng.tell_hold.here(&key);
                             let code = sess.exit_code().unwrap_or(-1);
                             eng.run_ended(&sess.tree_id, &sess.handle);
                             // (Its run has ended: so have its sockets, its run's alone. A turn's
@@ -5225,6 +5298,26 @@ impl ArmadaEngine {
         self.ending.lock().unwrap_or_else(|e| e.into_inner()).retain(|s| !Arc::ptr_eq(s, sess));
     }
 
+    /// A tell of an agent's end begun by the watch: none while an update holds them, its
+    /// terminal then handed over with its end, for the next build to tell.
+    fn end_telling(&self) -> Option<EndTelling<'_>> {
+        let mut state = self.end_tells.state.lock().unwrap_or_else(|e| e.into_inner());
+        if state.1 {
+            return None;
+        }
+        state.0 += 1;
+        Some(EndTelling(self))
+    }
+
+    /// The watch's tells of agents' ends held for an update in place: none begins from now (a
+    /// terminal whose end isn't told is handed over with it, and the next build tells it), and
+    /// those under way are waited for ([`EndTellsHold::under_way`]), the forker woken as the
+    /// last ends, as the jobs' steps wake it.
+    pub fn hold_end_tells(&self) -> EndTellsHold<'_> {
+        self.end_tells.state.lock().unwrap_or_else(|e| e.into_inner()).1 = true;
+        EndTellsHold(self)
+    }
+
     /// That an agent's run ended now, as the daemon saw it ([`Self::runs_ended`]).
     fn run_ended(&self, tree_id: &str, handle: &str) {
         self.runs_ended.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), self.clock_at());
@@ -8566,7 +8659,7 @@ for i in range(0, len(args), 2):
         let started = before.spawn("website".into(), "lead".into(), &cfg, None).unwrap();
         // (Handed over as that build wrote it: no `run`. Its terminal, the next build's own
         // copy of it.)
-        let entry = started.prepare_handoff(&dir);
+        let entry = started.prepare_handoff(&dir).expect("a running terminal is handed over");
         let mut written = serde_json::to_value(&entry).unwrap();
         written.as_object_mut().unwrap().remove("run");
         let mut older: olo_armada_pty::HandoffEntry = serde_json::from_value(written).unwrap();
@@ -8706,7 +8799,7 @@ for i in range(0, len(args), 2):
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None, rerun_by: None, rerun_of: None,
+            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false,
         };
         eng.db.save_job(&left).unwrap();
         let started = std::time::Instant::now();
@@ -8763,7 +8856,7 @@ for i in range(0, len(args), 2):
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None, rerun_by: None, rerun_of: None,
+            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false,
         };
         eng.db.save_job(&job).unwrap();
         let shown = |who: &str| {
@@ -9519,7 +9612,7 @@ for i in range(0, len(args), 2):
         let kept = again.output_path.clone().unwrap_or_default();
         assert!(kept.contains(&format!("{agent_id}/jobs/")) && Some(&kept) != first.output_path.as_ref(), "{kept}");
         // (Its end is the person's: as the runner tells it, nothing is told to b-1.)
-        eng.tell_job_end(&again);
+        assert!(eng.keep_job_end(&again).is_none(), "a run of a person's kept to tell the agent");
         assert_eq!(told(), 1, "a run of a person's told to the agent");
 
         let persons = run(&sam);
@@ -9730,6 +9823,53 @@ for i in range(0, len(args), 2):
         });
         assert_eq!(projects(&eng), [("terminals".to_owned(), "Terminals".to_owned())], "a tree holding a Vault item was taken away");
         drop(eng);
+    }
+
+    /// An agent's end is told once across an update in place, with its own code: one being told
+    /// as the update comes is waited for, and told by the build that goes (its terminal not
+    /// handed over); one that ends while the update holds the tells is handed over with its
+    /// end, for the next build to tell (here the hand-over undone, and told by this build as it
+    /// lets go). (Before: the update waited for no tell, and one under way as the exec came was
+    /// neither told nor handed over: the next build said its run "lost its terminal", -1.)
+    #[test]
+    fn an_agents_end_as_the_daemon_is_updated_is_told_once_with_its_own_code() {
+        let (eng, dir) = test_engine();
+        project(&eng, "site");
+        let go = |handle: &str| dir.join(format!("go-{handle}"));
+        for (handle, code) in [("a", 3), ("b", 4)] {
+            let mut agent = AgentManifest::minimal("site", handle, CliKind::Command, dir.to_string_lossy());
+            agent.flags = vec!["/bin/sh".into(), "-c".into(), format!("while [ ! -e {} ]; do sleep 0.01; done; exit {code}", go(handle).display())];
+            let made = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: agent, start_now: true } });
+            assert!(made.ok, "{:?}", made.error);
+        }
+        let state = |handle: &str| eng.db.get_agent("site", handle).unwrap().state;
+        until("their runs", 20, &|| ["a", "b"].iter().all(|h| matches!(state(h), AgentState::Starting | AgentState::Working)));
+        // (a's end held as the watch tells it, the update coming meanwhile.)
+        eng.tell_hold.hold(("site".to_owned(), "a".to_owned()));
+        std::fs::write(go("a"), "").unwrap();
+        assert!(eng.tell_hold.reached(30), "a's end never came to be told");
+        let hold = eng.hold_end_tells();
+        assert_eq!(hold.under_way(), 1, "the update doesn't wait for a's end being told");
+        // (b ends while the update holds the tells.)
+        std::fs::write(go("b"), "").unwrap();
+        until("b's end", 20, &|| eng.ptys.get("site", "b").is_some_and(|s| !s.is_alive()));
+        eng.monitor_at_rest.store(false, Ordering::Relaxed);
+        eng.tell_hold.let_go();
+        until("a's end told", 20, &|| hold.under_way() == 0);
+        // (The look that told a has looked at b too: b ended before it went on.)
+        until("the watch at rest", 20, &|| eng.monitor_at_rest.load(Ordering::Relaxed));
+        assert_eq!(state("a"), AgentState::Exited { code: 3 });
+        assert!(matches!(state("b"), AgentState::Starting | AgentState::Working), "b's end told by the build that goes: {:?}", state("b"));
+        let entries = eng.ptys.prepare_all_handoffs(&dir.join("state"));
+        assert_eq!(entries.iter().map(|e| (e.handle.as_str(), e.ended.map(|end| end.code))).collect::<Vec<_>>(), [("b", Some(4))], "handed over: a's end, told here, or not b's with its code");
+        // (Not handed over after all: b's end told here once the tells are let go.)
+        eng.ptys.resume_after_handoff(&entries);
+        drop(hold);
+        until("b's end told", 20, &|| state("b") == AgentState::Exited { code: 4 });
+        let exited = events_of(&eng, EventKind::AgentExited);
+        let mut told = exited.iter().map(|e| e.handle.clone().unwrap_or_default()).collect::<Vec<_>>();
+        told.sort();
+        assert_eq!(told, ["a", "b"], "each end told once");
     }
 
     /// A terminal of that tree, on a host updated from a release whose runs this build can't
@@ -14861,6 +15001,7 @@ done"#;
             end_unknown: None,
             rerun_by: None,
             rerun_of: None,
+            cancel_asked: false,
         };
         eng.db.save_job(&job("job-own", "website", "b-1", &["cargo", "test", "-p", "olo x"])).unwrap();
         eng.db.save_job(&job("job-sibling", "website", "b-2", &["deploy", "--token-file", "secret.txt"])).unwrap();

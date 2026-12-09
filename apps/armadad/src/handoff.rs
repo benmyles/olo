@@ -638,6 +638,7 @@ mod tests {
             personal: false,
             started_ns: 0,
             seq: 0,
+            ended: None,
         };
         let taken = take(&dir.join("state"), vec![entry], None, None);
         assert!(taken.terminals.is_empty() && !taken.ours, "a terminal was taken up from a file no build handed over");

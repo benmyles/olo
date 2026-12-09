@@ -573,6 +573,15 @@ impl ArmadaEngine {
         olo_armada_proto::Containers { host: format!("unix://{}", socket.display()), on }
     }
 
+    /// Agent's job `job`'s init and environment, made again for a build that starts it after
+    /// the build that took it: none where its agent is no more.
+    pub(crate) fn agents_job_of(&self, job: &olo_armada_proto::JobRecord) -> Option<crate::jobs::AgentsJob> {
+        let handle = job.requested_by.as_deref().filter(|by| !by.starts_with('@'))?;
+        let agent = self.db.get_agent(&job.tree_id, handle).ok()?;
+        let init = self.agent_init.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        Some(crate::jobs::AgentsJob { init, env: self.job_env(&agent) })
+    }
+
     /// What an agent's job is run with: its agent's own variables, its programs' folders,
     /// its home and state folder, its temporary folder; none of its sockets.
     pub(crate) fn job_env(&self, agent: &StoredAgent) -> std::collections::BTreeMap<String, String> {

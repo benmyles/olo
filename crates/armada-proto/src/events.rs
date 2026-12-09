@@ -1161,6 +1161,12 @@ pub struct JobRecord {
     /// The job it runs again, by id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rerun_of: Option<String>,
+    /// A cancel asked of it while it waited or ran, saved as it was asked (with its asker,
+    /// `cancelled_by`, where one was said): one whose process ends under the daemon's next
+    /// build is `Cancelled` there too, and one still to start isn't started. False from a
+    /// build that didn't say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cancel_asked: bool,
 }
 
 /// Live state of a counted resource slot (`build`, say): how many places it has

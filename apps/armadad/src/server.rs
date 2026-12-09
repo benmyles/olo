@@ -150,6 +150,14 @@ static TAKES_PEOPLES_SOCKET: [u8; olo_armada_proto::handover::TAKES_PEOPLES_SOCK
 /// by then is cut, as all of it was before.
 const ANSWERED_WITHIN: Duration = Duration::from_secs(2);
 
+/// The most the daemon waits, before it hands itself to its next build, for the jobs' steps
+/// under way to end ([`olo_armada_core::jobs::UpdateHold`]): a start's two saves, or an end's
+/// save and its process waited for, each a write or two to the database; and for the watch's
+/// tells of agents' ends under way ([`ArmadaEngine::hold_end_tells`]). The people's socket
+/// answers meanwhile. A job's step not done by then is said in its project's events, and left
+/// as its record says: nothing of it lost, nor run twice.
+const STEPS_WITHIN: Duration = Duration::from_secs(10);
+
 /// The people's socket, and the thread that takes its connections, which can stop and go
 /// on again: stopped as the daemon hands itself to a build that takes the socket open, what
 /// comes meanwhile waits on the socket for that build.
@@ -274,6 +282,21 @@ impl People {
         self.asks.stop_waking();
         self.asks.none()
     }
+}
+
+/// Waits for the jobs' steps under way to end ([`olo_armada_core::jobs::UpdateHold`]), and
+/// the watch's tells of agents' ends, starting what is asked to be started meanwhile: within
+/// [`STEPS_WITHIN`], asleep while it waits. Whether all did.
+fn steps_ended(engine: &Arc<ArmadaEngine>, jobs: &olo_armada_core::jobs::UpdateHold, ends: &olo_armada_core::engine::EndTellsHold) -> bool {
+    let by = Instant::now() + STEPS_WITHIN;
+    while jobs.under_way() > 0 || ends.under_way() > 0 {
+        let left = by.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        engine.ptys.serve_spawns_within(left);
+    }
+    jobs.under_way() == 0 && ends.under_way() == 0
 }
 
 /// Where this executable is installed, for re-executing the build that replaced it: once the
@@ -494,6 +517,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
             if held {
                 tracing::warn!("SIGURG ignored: daemon upgrade hold is active");
             } else if let Ok(exe) = std::env::current_exe().map(installed_path) {
+                let asked = Instant::now();
                 // (The next build, read once: one that says it takes the people's socket is
                 // handed it listening, what it has in service answered first and nothing
                 // taken meanwhile; any other binds its own, as every build did, and asks
@@ -503,6 +527,34 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                 // another program, the next build binds its own, and asks whether another
                 // daemon answers there first.)
                 let own = people.file.is_some_and(|file| crate::handoff::file_id(&sock_path) == Some(file));
+                // (The jobs held: no job's step begins from now, and those under way are
+                // waited for while the people's socket still answers (a job asked meanwhile is
+                // answered and saved, still to start, and the next build starts it). Each
+                // job's record says where its process is as the exec comes: an exec between a
+                // start's two saves left a job running with no process the next build could
+                // wait for, and its process nobody's.)
+                // (And the watch's tells of agents' ends: none begins from now, and one whose
+                // end isn't told is handed over with it. One being told as the exec came was
+                // neither, and the next build said its run "lost its terminal".)
+                let ends = engine.hold_end_tells();
+                let jobs = engine.jobs.hold_for_update({
+                    let waking = Arc::downgrade(&engine);
+                    Arc::new(move || {
+                        if let Some(engine) = waking.upgrade() {
+                            engine.ptys.wake_forker();
+                        }
+                    })
+                });
+                if !steps_ended(&engine, &jobs, &ends) {
+                    tracing::warn!(
+                        "the jobs' steps under way ({}) and the agents' ends being told ({}) didn't end within {} s: the update goes on without them, each job's said in its project",
+                        jobs.under_way(),
+                        ends.under_way(),
+                        STEPS_WITHIN.as_secs()
+                    );
+                    jobs.went_on_without(STEPS_WITHIN);
+                }
+                let stepped = asked.elapsed();
                 let handing = next.as_ref().is_some_and(|n| n.takes_peoples_socket) && own && people.stop();
                 if handing && !people.answer_what_is_taken(&engine) {
                     tracing::warn!("what the people's socket had in service wasn't all answered within {} s: what wasn't is cut", ANSWERED_WITHIN.as_secs());
@@ -520,6 +572,11 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                     // (Agents' board items taken off and held a moment, put in their queues:
                     // the next build gives them.)
                     engine.tell_dismissals_held();
+                    // (A job's process that ended while the steps were held, its end saved as
+                    // its own (an agent's is its own code, not the exec's); and what the next
+                    // build is to wait for named to it, so nothing is left a zombie of it.)
+                    jobs.last_look();
+                    jobs.hand_over_children(engine.source_runs());
                     // (The socket stays where it is, listening: handed over, or found
                     // answering nobody by the build that takes over, which binds its own;
                     // and if there is no taking over, this daemon is still the one answering.
@@ -535,6 +592,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                     if handing {
                         olo_armada_pty::set_cloexec(people.listener.as_raw_fd(), false);
                     }
+                    tracing::info!("handing itself to its next build {} ms after it was asked to, {} ms of them waiting for the jobs' steps under way", asked.elapsed().as_millis(), stepped.as_millis());
                     let err = match &next {
                         Some(next) => next.exec(handing, &env),
                         None => crate::handoff::exec_by_path(&exe, &env),
@@ -552,6 +610,9 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                 if handing {
                     people.go_on();
                 }
+                // (The jobs' steps go on, and the watch's tells.)
+                drop(jobs);
+                drop(ends);
             }
         }
     }

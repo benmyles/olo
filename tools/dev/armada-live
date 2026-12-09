@@ -6996,6 +6996,41 @@ def process_start(pid):
     return None if fields[0] in ("Z", "X") else fields[19]
 
 
+def zombie_children(pid):
+    """Process `pid`'s children that have ended and that nothing has waited for (zombies),
+    each by its number and its name."""
+    found = []
+    try:
+        tasks = list((pathlib.Path("/proc") / str(pid) / "task").iterdir())
+    except OSError:
+        return found
+    for task in tasks:
+        try:
+            kids = (task / "children").read_text().split()
+        except OSError:
+            continue
+        for kid in kids:
+            try:
+                stat = (pathlib.Path("/proc") / kid / "stat").read_text()
+            except OSError:
+                continue
+            if stat.rsplit(")", 1)[1].split()[0] == "Z":
+                found.append(f"{kid} ({stat[stat.index('(') + 1:stat.rindex(')')]})")
+    return found
+
+
+def no_zombie_left(daemon, within, what):
+    """Waits (`within` s at most) till the daemon has no child that ended unwaited for: its
+    update names each child of its own to its next image, which waits for those it doesn't
+    take up. (Before: every pin's source's run an update ended was a zombie of the daemon
+    till it ended.)"""
+    end = time.time() + within
+    while (left := zombie_children(daemon)) and time.time() < end:
+        time.sleep(0.1)
+    if left:
+        raise Failed(f"{what}: the daemon's {', '.join(left)} ended and wasn't waited for, {within} s on: a zombie of it till it ends")
+
+
 @case("codex")
 def pin_source_across_update(c):
     """A pin's source's run under way when the daemon updates in place (SIGURG: the same
@@ -7003,7 +7038,8 @@ def pin_source_across_update(c):
     deadline (10 s): never left running with no daemon to end it or take what it prints.
     (Its run is a child of a thread of the daemon's, under agent-init, which the end of
     that thread ends, and an exec ends every thread but the one that makes it.) The next
-    image runs it again once someone is at the project's pins, and the pin's data is that
+    image waits for it, so nothing of it is left a zombie of the daemon (its children read),
+    and runs it again once someone is at the project's pins, and the pin's data is that
     run's. (No model: Codex on the mock, which has the agent run the script in its own
     shell.)"""
     folder = c.folder("own")
@@ -7030,6 +7066,7 @@ def pin_source_across_update(c):
         sam.end()
     if program_of(daemon) != exe:
         raise Failed(f"the daemon's process {daemon} isn't the run's olo-armadad after its update")
+    no_zombie_left(daemon, 10, "its run ended by the update")
     ran.unlink()
     (folder / "hold").unlink()
     (folder / "count").write_text("2")
@@ -7044,7 +7081,74 @@ def pin_source_across_update(c):
     if not ran.exists():
         raise Failed("the pin's data changed with no run of its source")
     c.run.oa("pin", "rm", TREE, name)
-    return f"{'approved through the daemon, ' if asked else ''}its run (process {pid}) under way, the daemon updated in place; the run was gone {took:.2f} s on, its deadline 10 s; sam at the pins again, the next image ran it and its output was the pin's data in {again:.1f} s"
+    return f"{'approved through the daemon, ' if asked else ''}its run (process {pid}) under way, the daemon updated in place; the run was gone {took:.2f} s on, its deadline 10 s, and no child of the daemon was left a zombie; sam at the pins again, the next image ran it and its output was the pin's data in {again:.1f} s"
+
+
+@case("codex", asks_model=False)
+def job_ends_across_update(c):
+    """A person's jobs across the daemon's update in place (SIGURG: the same process, its
+    next image), each brought into it by a hold of the case's own: one whose command ends as
+    the update comes keeps its own exit code; one let into its slot as the update comes (a
+    start there was cut before: its record said running and named no process, the next image
+    said it "ended while the daemon was away", and its command ran on, nobody's) and one asked
+    while the daemon updates each run once, under one record, with their own exit code.
+    Nothing of them is left a zombie of the daemon (its children read). (No agent: the real
+    `oa`, as a person runs it.)"""
+    folder = c.folder("own")
+    slot = f"live-{c.name}"
+    c.run.oa("slot", "set", slot, "1")
+    for hold in ("hold-end", "hold-slot"):
+        (folder / hold).write_text("")
+    oa = str(c.run.bin / "oa")
+
+    def job(name, *args):
+        return c.run.oa("job", "run", TREE, name, "--cwd", folder, *args).split()[1]
+
+    def slot_has(which, what):
+        end = time.time() + 15
+        while not slot_seen(c, slot)[which]:
+            if time.time() > end:
+                raise Failed(f"{what}: not within 15 s")
+            time.sleep(0.2)
+
+    ends = job("ends", "--", "sh", "-c", "while [ -e hold-end ]; do sleep 0.02; done; exit 7")
+    holder = subprocess.Popen([oa, "slot", "exec", slot, "--", "sh", "-c", "while [ -e hold-slot ]; do sleep 0.02; done"], cwd=folder, env=c.run.env(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=open(c.dir / "holder.txt", "w"))
+    try:
+        slot_has(0, "the case's hold of the slot")
+        let_in = job("let-in", "--slot", slot, "--", "sh", "-c", "echo >> let-in.ran; exit 9")
+        slot_has(1, "job `let-in` waiting its turn")
+        daemon = c.run.daemon
+        exe = os.path.realpath(c.run.bin / "olo-armadad")
+        os.kill(daemon, signal.SIGURG)
+        updated = time.time()
+        (folder / "hold-end").unlink()
+        (folder / "hold-slot").unlink()
+        r = subprocess.run([oa, "job", "run", TREE, "asked", "--cwd", str(folder), "--", "sh", "-c", "echo >> asked.ran; exit 11"], env=c.run.env(), capture_output=True, text=True, timeout=60)
+        if r.returncode != 0:
+            raise Failed(f"a job asked as the daemon updated was refused: {(r.stderr or r.stdout).strip()[:300]!r}")
+        asked = r.stdout.split()[1]
+        answered = time.time() - updated
+        holder.wait(timeout=60)
+    finally:
+        if holder.poll() is None:
+            holder.kill()
+            holder.wait(timeout=10)
+    for name, jid, code in (("ends", ends, 7), ("let-in", let_in, 9), ("asked", asked, 11)):
+        r = subprocess.run([oa, "job", "wait", jid, "--timeout", "60"], env=c.run.env(), capture_output=True, text=True, timeout=90)
+        if r.returncode != code:
+            raise Failed(f"job `{name}` said exit {r.returncode}, its command's {code}: {(r.stdout + r.stderr).strip()[-300:]!r}")
+    for name in ("let-in", "asked"):
+        ran = folder / f"{name}.ran"
+        times = ran.read_text().count("\n") if ran.exists() else 0
+        if times != 1:
+            raise Failed(f"job `{name}` ran {times} times")
+    listed = sorted(j.get("name") for j in c.run.oa_json("job", "list", TREE) if j.get("name") in ("ends", "let-in", "asked"))
+    if listed != ["asked", "ends", "let-in"]:
+        raise Failed(f"the jobs' records: {listed}")
+    if program_of(daemon) != exe:
+        raise Failed(f"the daemon's process {daemon} isn't the run's olo-armadad after its update")
+    no_zombie_left(daemon, 10, "the jobs across the update")
+    return f"the daemon updated in place as one job's command ended (exit 7, kept) and another was let into its slot (ran once, exit 9 kept); a third asked then was answered {answered:.2f} s on and ran once (exit 11 kept); one record each, and no child of the daemon left a zombie"
 
 
 @case("claude", makes_lead=True)

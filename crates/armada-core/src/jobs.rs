@@ -59,10 +59,55 @@ struct CoordState {
     told: Option<JobEnd>,
     /// Where a change to the slots or the locks is said ([`ServerPush::SlotsChanged`]).
     push: Option<crate::engine::PushSubs>,
+    /// Jobs' steps under way, by job, one at a time each ([`Step`]): a start, from its
+    /// record said running till its process's number is saved (or, where it made none, its
+    /// end saved); an end, from its process seen to have ended till how is saved and told
+    /// and its process waited for. The daemon's update in place waits for them, and begins
+    /// none meanwhile ([`JobRunner::hold_for_update`]): its exec came between a start's two
+    /// saves, and the next build found a job running with no process it could wait for, said
+    /// it "ended while the daemon was away", and its process ran on as nobody's.
+    steps: HashMap<String, StepKind>,
+    /// The daemon's update holds the jobs' steps: none begins till it lets go, which it never
+    /// does where its exec comes (and with it goes each thread that waits to begin one).
+    held_for_update: bool,
+    /// Called as the last step under way ends while the update holds them.
+    steps_done: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Jobs whose end the update saved itself ([`UpdateHold::last_look`]), their process
+    /// having ended while it held the steps: their thread, let go where the exec failed,
+    /// leaves them as they are.
+    swept: HashSet<String>,
+    /// Jobs whose start the update went on without ([`UpdateHold::went_on_without`]), their
+    /// process not let through its gate: never let through by this build, so the record the
+    /// next build reads (still to start) is true. Started again here where the update was
+    /// let go without its exec.
+    abandoned: HashSet<String>,
+    /// Makes an agent's job's init and environment, for a job a build before this one asked
+    /// and didn't start: the engine's ([`JobRunner::on_agents_job`]).
+    agents_job: Option<AgentsJobMaker>,
+    /// Where a test holds a job's thread, and whether one came there and was let go.
+    #[cfg(test)]
+    holds: HashMap<(String, Point), (bool, bool)>,
 }
 
-/// What is told of a job's end ([`JobRunner::on_job_end`]).
-pub type JobEnd = Arc<dyn Fn(&JobRecord) + Send + Sync>;
+/// What is told of a job's end ([`JobRunner::on_job_end`]): kept for whoever is told, as its
+/// end is saved; what it returns is given after (an agent's typed road can take a while,
+/// which the job's step, and an update waiting for it, wait for none of).
+pub type JobEnd = Arc<dyn Fn(&JobRecord) -> Option<Give> + Send + Sync>;
+
+/// Words kept, given as this is called.
+pub type Give = Box<dyn FnOnce() + Send>;
+
+/// An agent's job's init and environment, made from its record: none where its agent is
+/// gone ([`JobRunner::on_agents_job`]).
+pub type AgentsJobMaker = Arc<dyn Fn(&JobRecord) -> Option<AgentsJob> + Send + Sync>;
+
+/// The meta key the processes an update leaves for the next build to wait for are kept
+/// under, by number and start ([`JobRunner::hand_over_children`]).
+const CHILDREN_LEFT: &str = "children_left";
+
+/// How long the next build waits for those, at most: a pin's source's run, ended by its
+/// init's parent-death signal as the exec came, ends within its init's grace.
+const CHILDREN_LEFT_WITHIN: Duration = Duration::from_secs(30);
 
 /// How an agent's job is run: under the daemon's own program as its init (None: tests', run
 /// as it is), with its agent's environment ([`crate::engine::ArmadaEngine::job_env`]).
@@ -128,8 +173,86 @@ impl JobRunner {
                 *at = until;
             }
         }
-        self.take_up_jobs();
+        let taken = self.take_up_jobs();
+        self.take_up_children(&taken);
         self.give_back_unclaimed(until);
+    }
+
+    /// `make` makes an agent's job's init and environment from its record, for one a build
+    /// before this one asked and didn't start ([`Self::take_up`]).
+    pub fn on_agents_job(&self, make: AgentsJobMaker) {
+        self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).agents_job = Some(make);
+    }
+
+    /// The jobs held for the daemon's update in place, from before its people's socket stops
+    /// till its exec ([`UpdateHold`]): no job's step begins meanwhile, so each job's record
+    /// says where its process is when the exec comes. A job asked meanwhile is answered and
+    /// saved, still to start, and the next build starts it; one whose process ends meanwhile
+    /// is left as it is, not waited for (the next build waits for it, or the update saves
+    /// its end: [`UpdateHold::last_look`]). The steps under way are the caller's to wait for
+    /// ([`UpdateHold::under_way`]); `wake` is called as the last ends.
+    pub fn hold_for_update(&self, wake: Arc<dyn Fn() + Send + Sync>) -> UpdateHold {
+        {
+            let mut st = self.coord.0.lock().unwrap_or_else(|e| e.into_inner());
+            st.held_for_update = true;
+            st.steps_done = Some(wake);
+        }
+        UpdateHold { coord: self.coord.clone(), db: self.db.clone(), push_tx: self.push_tx.clone(), named: Default::default() }
+    }
+
+    /// The processes the build before this one named for this one to wait for
+    /// ([`UpdateHold::hand_over_children`]) that nothing here waits for already (a job taken up
+    /// does): each still this process's child, by its number and its start, waited for on a
+    /// thread, [`CHILDREN_LEFT_WITHIN`] at most, so none is left a zombie. Only these: never a
+    /// wait for any child, which would take one from under what waits for it.
+    fn take_up_children(&self, taken: &HashSet<libc::pid_t>) {
+        let Ok(Some(saved)) = self.db.get_meta(CHILDREN_LEFT) else { return };
+        let _ = self.db.set_meta(CHILDREN_LEFT, None);
+        let left: Vec<(libc::pid_t, u64)> = serde_json::from_str(&saved).unwrap_or_default();
+        let ours: Vec<(libc::pid_t, OwnedFd)> = left.into_iter().filter(|(pid, at)| !taken.contains(pid) && own_child(*pid, *at)).filter_map(|(pid, at)| pidfd_of(pid, at).map(|fd| (pid, fd))).collect();
+        if ours.is_empty() {
+            return;
+        }
+        let waiting = std::thread::Builder::new().name("armadad-left".into()).spawn(move || {
+            let by = Instant::now() + CHILDREN_LEFT_WITHIN;
+            for (pid, pidfd) in ours {
+                if wait_pidfd_within(&pidfd, by.saturating_duration_since(Instant::now())) {
+                    let _ = wait_pid(pid);
+                } else {
+                    tracing::warn!(pid, "a process the daemon before this one left hadn't ended within {} s: not waited for", CHILDREN_LEFT_WITHIN.as_secs());
+                }
+            }
+        });
+        if waiting.is_err() {
+            tracing::warn!("the processes the daemon before this one left have no thread to wait for them");
+        }
+    }
+
+    /// A test's hold of job `name`'s thread at `point` ([`hold_here`]).
+    #[cfg(test)]
+    pub(crate) fn hold_at(&self, name: &str, point: Point) {
+        self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).holds.insert((name.to_owned(), point), (false, false));
+    }
+
+    /// Whether job `name`'s thread came to `point` within `secs`.
+    #[cfg(test)]
+    pub(crate) fn reached(&self, name: &str, point: Point, secs: u64) -> bool {
+        let (mu, cv) = &*self.coord;
+        let end = Instant::now() + Duration::from_secs(secs);
+        let key = (name.to_owned(), point);
+        let mut st = mu.lock().unwrap_or_else(|e| e.into_inner());
+        while !st.holds.get(&key).is_some_and(|(reached, _)| *reached) {
+            let Some(left) = end.checked_duration_since(Instant::now()).filter(|d| !d.is_zero()) else { return false };
+            st = cv.wait_timeout(st, left).unwrap_or_else(|e| e.into_inner()).0;
+        }
+        true
+    }
+
+    /// Job `name`'s thread, held at `point`, let go.
+    #[cfg(test)]
+    pub(crate) fn let_go(&self, name: &str, point: Point) {
+        self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).holds.insert((name.to_owned(), point), (true, true));
+        self.coord.1.notify_all();
     }
 
     /// `told` is told of each job's end, once, after its record is saved (on the job's thread).
@@ -234,6 +357,16 @@ impl JobRunner {
                 return;
             }
             st.cancelled.insert(job_id.to_owned());
+            // (Saved as it is asked, under the lock a job's own saves are made under: one
+            // whose process ends under the daemon's next build is cancelled there too, and
+            // one still to start isn't started.)
+            if let Ok(Some(mut rec)) = self.db.get_job(job_id)
+                && matches!(rec.status, JobStatus::Queued | JobStatus::Running)
+            {
+                rec.cancel_asked = true;
+                rec.cancelled_by = st.cancelled_by.get(job_id).cloned().or(rec.cancelled_by);
+                let _ = self.db.save_job(&rec);
+            }
             st.running_pgids.get(job_id).copied()
         };
         if let Some(pgid) = pgid {
@@ -369,6 +502,7 @@ impl JobRunner {
             end_unknown: None,
             rerun_by: rerun.as_ref().map(|(by, _)| by.clone()),
             rerun_of: rerun.map(|(_, of)| of),
+            cancel_asked: false,
         };
         // (An agent's job saved only while the agent is: one asked as its agent was pruned
         // either is there when the prune reads its jobs, which refuses it, or finds the agent
@@ -385,155 +519,227 @@ impl JobRunner {
         }
         self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).active.insert(job_id.clone());
 
-        let db = self.db.clone();
-        let coord = self.coord.clone();
-        let push_tx = self.push_tx.clone();
-        let mut job = rec.clone();
+        self.run(rec.clone(), agents).map_err(|e| {
+            self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).active.remove(&job_id);
+            self.coord.1.notify_all();
+            e.to_string()
+        })?;
 
-        std::thread::Builder::new()
-            .name(format!("job-{}", &job.job_id[..8.min(job.job_id.len())]))
-            .spawn(move || {
-                // Acquire optional exclusive lock & counted resource slot in deterministic order.
-                if let Some(ref lk) = job.lock_name
-                    && !acquire_lock(&coord, &db, lk, &job.job_id)
-                {
+        Ok(rec)
+    }
+
+    /// Job `job`, saved and on the runner's list, run on a thread of its own: its lock and its
+    /// slot waited for in turn; then its start, each try's end and its own end each a step
+    /// ([`Step`]), and its process held at a gate till its number is saved ([`Gate`]).
+    /// Whenever the daemon's update executes its next build, or the daemon ends, the record
+    /// says where the job's process is: still to start (none of it run), running as the
+    /// daemon's child (waited for by the next build, its own code told), or ended and saved.
+    fn run(&self, job: JobRecord, agents: Option<AgentsJob>) -> std::io::Result<()> {
+        let (db, coord, push_tx) = (self.db.clone(), self.coord.clone(), self.push_tx.clone());
+        let mut job = job;
+        std::thread::Builder::new().name(format!("job-{}", &job.job_id[..8.min(job.job_id.len())])).spawn(move || {
+            let log_path = PathBuf::from(job.output_path.clone().unwrap_or_default());
+            // Acquire optional exclusive lock & counted resource slot in deterministic order.
+            if let Some(ref lk) = job.lock_name
+                && !acquire_lock(&coord, &db, lk, &job.job_id)
+            {
+                mark_cancelled(&coord, &db, &push_tx, &mut job);
+                return;
+            }
+            if let Some(ref sl) = job.slot_name {
+                if !acquire_slot(&coord, &db, &job.tree_id, sl, &job.job_id) {
+                    if let Some(ref lk) = job.lock_name {
+                        release_lock(&coord, &db, lk, &job.job_id);
+                    }
                     mark_cancelled(&coord, &db, &push_tx, &mut job);
                     return;
                 }
-                if let Some(ref sl) = job.slot_name {
-                    if !acquire_slot(&coord, &db, &job.tree_id, sl, &job.job_id) {
-                        if let Some(ref lk) = job.lock_name {
-                            release_lock(&coord, &db, lk, &job.job_id);
-                        }
-                        mark_cancelled(&coord, &db, &push_tx, &mut job);
-                        return;
-                    }
-                    emit_event(
-                        &db,
-                        &push_tx,
-                        &job.tree_id,
-                        job.requested_by.as_deref(),
-                        EventKind::SlotAcquired,
-                        format!("slot `{sl}` acquired by job `{}`", job.name),
-                        serde_json::json!({"slot": sl, "job_id": job.job_id}),
-                    );
-                }
-
-                job.status = JobStatus::Running;
-                job.started_at = Some(now_ms());
-                let _ = db.save_job(&job);
                 emit_event(
                     &db,
                     &push_tx,
                     &job.tree_id,
                     job.requested_by.as_deref(),
-                    EventKind::JobStarted,
-                    format!("job `{}` started (log: {})", job.name, log_path.display()),
-                    serde_json::to_value(&job).unwrap_or_default(),
+                    EventKind::SlotAcquired,
+                    format!("slot `{sl}` acquired by job `{}`", job.name),
+                    serde_json::json!({"slot": sl, "job_id": job.job_id}),
                 );
+            }
 
-                let mut attempts = 0u32;
-                // (The signal that ended it, where one did.)
-                let mut signal = None;
-                let (code, cancelled_flag) = loop {
-                    if coord.0.lock().unwrap_or_else(|e| e.into_inner()).cancelled.contains(&job.job_id) {
-                        break (-1, true);
-                    }
-                    attempts += 1;
-                    let log_file = match open_log(&log_path, attempts == 1) {
-                        Ok(f) => f,
-                        Err(e) => {
-                            write_log(&log_path, &format!("cannot open job log: {e}\n"));
-                            break (-1, false);
-                        }
-                    };
-                    let err_file = match log_file.try_clone() {
-                        Ok(f) => f,
-                        Err(e) => {
-                            write_log(&log_path, &format!("clone log fd failed: {e}\n"));
-                            break (-1, false);
-                        }
-                    };
-                    let mut cmd = job_command(&job.command, &job.cwd, agents.as_ref());
-                    cmd.stdout(Stdio::from(log_file)).stderr(Stdio::from(err_file));
-                    match cmd.spawn() {
-                        Ok(mut child) => {
-                            let pid = child.id() as libc::pid_t;
-                            // (Its process, by number and start: a daemon updated while it runs
-                            // waits for it again, as `JobRunner::take_up_jobs` does.)
-                            job.pid = Some(pid);
-                            job.pid_started = proc_start(pid).map(|(at, _)| at);
-                            let _ = db.save_job(&job);
-                            // (Cancelled between the look above and now, while its process
-                            // was being started: `cancel` found no process to end, so it is
-                            // ended here. Left to run, a job cancelled as it started ran to
-                            // its own end and was only then called cancelled.)
-                            // (Whose, where it is an agent's: a person's is "@NAME".)
-                            let agents_handle = agents.as_ref().and(job.requested_by.clone().filter(|by| !by.starts_with('@')));
-                            let cancelled_meanwhile = {
-                                let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
-                                st.running_pgids.insert(job.job_id.clone(), pid);
-                                if let Some(handle) = agents_handle {
-                                    st.agents_jobs.insert(pid, (job.tree_id.clone(), handle));
-                                }
-                                st.cancelled.contains(&job.job_id)
-                            };
-                            if cancelled_meanwhile {
-                                end_group(&coord, &job.job_id, pid);
-                            }
-                            let exit_code = match child.wait() {
-                                Ok(st) => {
-                                    let (code, sig) = exit_of(st);
-                                    signal = sig;
-                                    code
-                                }
-                                Err(_) => -1,
-                            };
-                            {
-                                let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
-                                st.running_pgids.remove(&job.job_id);
-                                st.agents_jobs.remove(&pid);
-                            }
-                            let was_cancelled = coord.0.lock().unwrap_or_else(|e| e.into_inner()).cancelled.contains(&job.job_id);
-                            if was_cancelled {
-                                break (exit_code, true);
-                            }
-                            if exit_code != 0 && job.retry_on_capacity && attempts < 3 {
-                                let tail_text = read_file_tail(&log_path, 4096);
-                                let lower = tail_text.to_ascii_lowercase();
-                                let is_capacity = lower.contains("503 service unavailable")
-                                    || lower.contains("overloaded_error")
-                                    || lower.contains("no capacity available for model")
-                                    || lower.contains("capacity_exhausted");
-                                let is_content_filter = lower.contains("content_filter") || lower.contains("blocked by safety");
-                                if is_capacity && !is_content_filter {
-                                    job.retries = attempts;
-                                    let _ = db.save_job(&job);
-                                    std::thread::sleep(Duration::from_secs(2));
-                                    continue;
-                                }
-                            }
-                            break (exit_code, false);
-                        }
-                        Err(e) => {
-                            write_log(&log_path, &format!("spawn error: {e}\n"));
-                            job.start_error = Some(start_failed(&job, &e));
-                            break (-1, false);
-                        }
+            // (Its start a step, from its record said running till its process's number is
+            // saved: an update's exec between them left a job running with no process the
+            // next build could wait for, and its process nobody's.)
+            let mut step = Step::begin(&coord, &job.job_id, StepKind::Start);
+            job.status = JobStatus::Running;
+            job.started_at = Some(now_ms());
+            save_running(&coord, &db, &mut job);
+            emit_event(&db, &push_tx, &job.tree_id, job.requested_by.as_deref(), EventKind::JobStarted, format!("job `{}` started (log: {})", job.name, log_path.display()), serde_json::to_value(&job).unwrap_or_default());
+
+            // (Counted from its tries before, where a build before this one started it.)
+            let mut attempts = job.retries;
+            // (The signal that ended it, where one did.)
+            let mut signal = None;
+            let (code, cancelled_flag) = loop {
+                if coord.0.lock().unwrap_or_else(|e| e.into_inner()).cancelled.contains(&job.job_id) {
+                    break (-1, true);
+                }
+                attempts += 1;
+                let log_file = match open_log(&log_path, attempts == 1) {
+                    Ok(f) => f,
+                    Err(e) => {
+                        write_log(&log_path, &format!("cannot open job log: {e}\n"));
+                        break (-1, false);
                     }
                 };
+                let err_file = match log_file.try_clone() {
+                    Ok(f) => f,
+                    Err(e) => {
+                        write_log(&log_path, &format!("clone log fd failed: {e}\n"));
+                        break (-1, false);
+                    }
+                };
+                let mut cmd = job_command(&job.command, &job.cwd, agents.as_ref());
+                cmd.stdout(Stdio::from(log_file)).stderr(Stdio::from(err_file));
+                // (Its process, by number and start, saved before it runs anything of its own:
+                // a daemon updated while it runs waits for it again, as `take_up_jobs` does.
+                // Saved, and its gate opened, under the runner's lock, and not where the update
+                // went on without its start: its record is still to start then, and the next
+                // build starts it.)
+                let (db_s, coord_s, mut saving) = (db.clone(), coord.clone(), job.clone());
+                let (spawned, made) = Gate::start(&mut cmd, move |pid, open| {
+                    coord_s.0.lock().unwrap_or_else(|e| e.into_inner()).steps.insert(saving.job_id.clone(), StepKind::Made(pid));
+                    #[cfg(test)]
+                    hold_here(&coord_s, &saving.name, Point::Made);
+                    saving.pid = Some(pid);
+                    saving.pid_started = proc_start(pid).map(|(at, _)| at);
+                    let mut st = coord_s.0.lock().unwrap_or_else(|e| e.into_inner());
+                    if st.abandoned.contains(&saving.job_id) {
+                        return None;
+                    }
+                    save_with(&st, &db_s, &mut saving);
+                    open();
+                    st.steps.insert(saving.job_id.clone(), StepKind::Opened(pid));
+                    Some(saving.pid_started)
+                });
+                match spawned {
+                    Ok(child) => {
+                        // (Waited for by its number, below: the `Child` waits for nothing.)
+                        let pid = child.id() as libc::pid_t;
+                        drop(child);
+                        job.pid = Some(pid);
+                        job.pid_started = made.and_then(|(_, at)| at).flatten();
+                        // (Cancelled between the look above and now, while its process
+                        // was being started: `cancel` found no process to end, so it is
+                        // ended here. Left to run, a job cancelled as it started ran to
+                        // its own end and was only then called cancelled.)
+                        // (Whose, where it is an agent's: a person's is "@NAME".)
+                        let agents_handle = agents.as_ref().and(job.requested_by.clone().filter(|by| !by.starts_with('@')));
+                        let cancelled_meanwhile = {
+                            let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
+                            st.running_pgids.insert(job.job_id.clone(), pid);
+                            if let Some(handle) = agents_handle {
+                                st.agents_jobs.insert(pid, (job.tree_id.clone(), handle));
+                            }
+                            st.cancelled.contains(&job.job_id)
+                        };
+                        // (Started: the step ends with its process running as the daemon's.)
+                        drop(step);
+                        if cancelled_meanwhile {
+                            end_group(&coord, &job.job_id, pid);
+                        }
+                        // (Its end, read without waiting for it: an update that comes now
+                        // leaves it for the next build to wait for, with its own code.)
+                        let (exit_code, sig) = olo_armada_pty::ended_unwaited(pid, true).unwrap_or((-1, None));
+                        #[cfg(test)]
+                        hold_here(&coord, &job.name, Point::Ended);
+                        step = Step::begin(&coord, &job.job_id, StepKind::End(pid));
+                        // (Its end saved by the update while it held the steps, and the update
+                        // not made: nothing of it is left to do.)
+                        if coord.0.lock().unwrap_or_else(|e| e.into_inner()).swept.remove(&job.job_id) {
+                            return;
+                        }
+                        signal = sig;
+                        {
+                            let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
+                            st.running_pgids.remove(&job.job_id);
+                            st.agents_jobs.remove(&pid);
+                        }
+                        let was_cancelled = coord.0.lock().unwrap_or_else(|e| e.into_inner()).cancelled.contains(&job.job_id);
+                        if was_cancelled {
+                            break (exit_code, true);
+                        }
+                        if exit_code != 0 && job.retry_on_capacity && attempts < 3 {
+                            let tail_text = read_file_tail(&log_path, 4096);
+                            let lower = tail_text.to_ascii_lowercase();
+                            let is_capacity = lower.contains("503 service unavailable")
+                                || lower.contains("overloaded_error")
+                                || lower.contains("no capacity available for model")
+                                || lower.contains("capacity_exhausted");
+                            let is_content_filter = lower.contains("content_filter") || lower.contains("blocked by safety");
+                            if is_capacity && !is_content_filter {
+                                job.retries = attempts;
+                                // (No process of it till its next try: where the daemon goes
+                                // meanwhile, its record is still to start, and the next build
+                                // starts it, its tries counted on. Its 2 s wait is in no step:
+                                // an update waits for none of it.)
+                                job.pid = None;
+                                job.pid_started = None;
+                                save_running(&coord, &db, &mut job);
+                                let _ = wait_pid(pid);
+                                drop(step);
+                                #[cfg(test)]
+                                hold_here(&coord, &job.name, Point::Retrying);
+                                std::thread::sleep(Duration::from_secs(2));
+                                step = Step::begin(&coord, &job.job_id, StepKind::Start);
+                                continue;
+                            }
+                        }
+                        break (exit_code, false);
+                    }
+                    Err(e) => {
+                        {
+                            // (Its start one the update went on without: its process ended at
+                            // its gate, and its record, still to start, is left for the next
+                            // build. Started again here where the update was let go instead.)
+                            #[cfg(test)]
+                            if coord.0.lock().unwrap_or_else(|e| e.into_inner()).abandoned.contains(&job.job_id) {
+                                hold_here(&coord, &job.name, Point::LeftAtGate);
+                            }
+                            let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
+                            if st.abandoned.contains(&job.job_id) {
+                                while st.held_for_update {
+                                    st = coord.1.wait(st).unwrap_or_else(|e| e.into_inner());
+                                }
+                                st.steps.insert(job.job_id.clone(), StepKind::Start);
+                                attempts -= 1;
+                                continue;
+                            }
+                        }
+                        // (Made, its number saved, and its program not run: no process of it.)
+                        if made.is_some_and(|(_, saved)| saved.is_some()) {
+                            job.pid = None;
+                            job.pid_started = None;
+                        }
+                        write_log(&log_path, &format!("spawn error: {e}\n"));
+                        job.start_error = Some(start_failed(&job, &e));
+                        break (-1, false);
+                    }
+                }
+            };
 
-                // (No exit code where it never ran.)
-                let code = (job.start_error.is_none() || code != -1).then_some(code);
-                finish(&coord, &db, &push_tx, &mut job, &log_path, code, signal, cancelled_flag);
-            })
-            .map_err(|e| {
-                self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).active.remove(&job_id);
-                self.coord.1.notify_all();
-                e.to_string()
-            })?;
-
-        Ok(rec)
+            // (No exit code where it never ran.)
+            let code = (job.start_error.is_none() || code != -1).then_some(code);
+            let given = finish(&coord, &db, &push_tx, &mut job, &log_path, code, signal, cancelled_flag);
+            // (Its process waited for once how it ended is saved: an update's exec before then
+            // leaves it to the next build, which waits for it.)
+            if let StepKind::End(pid) = step.kind() {
+                let _ = wait_pid(pid);
+            }
+            drop(step);
+            if let Some(give) = given {
+                give();
+            }
+        })?;
+        Ok(())
     }
 
     /// What each tree keeps for its own retention (`retention_days`; 0 keeps everything),
@@ -851,9 +1057,11 @@ impl JobRunner {
     ///
     /// - Still this daemon's child (it was updated in place: the same process, the next
     ///   build): a person's is waited for again, its places and lock its own still, its end
-    ///   its own. An agent's is ended, its group and all below it (its init's parent-death
-    ///   signal was meant to end it with the thread that started it), and said to have ended
-    ///   "as the daemon was updated".
+    ///   its own (or `Cancelled`, where a cancel was asked of it: [`JobRecord::cancel_asked`]).
+    ///   An agent's is ended, its group and all below it (its init's parent-death signal was
+    ///   meant to end it with the thread that started it), and said to have ended "as the
+    ///   daemon was updated". (One that had ended of itself before the exec was told so by
+    ///   the build before: [`UpdateHold::last_look`].)
     /// - Still running, but no child of this daemon (the daemon was stopped or crashed, and
     ///   started again: the unit's `KillMode=process` ends the daemon alone, and a person's job
     ///   has no parent-death signal): its places and lock stay its own till it ends, waited
@@ -861,9 +1069,16 @@ impl JobRunner {
     ///   before, and this daemon never ends it (its number may be another's by then). How it
     ///   ended isn't known.
     /// - Not running any more: ended "while the daemon was away", how isn't known.
-    /// - Waiting its turn: it never started.
-    fn take_up_jobs(&self) {
-        let Ok(left) = self.db.list_unfinished_jobs() else { return };
+    /// - Still to start (waiting its turn, asked while an update held the steps, or its start
+    ///   cut: no process of it saved, and none of it ran, held at its gate till its number
+    ///   was saved): started here, once, under its own record, its places and lock asked for
+    ///   again in turn. Not where a cancel was asked of it: `Cancelled`. An agent's, not where
+    ///   its agent is gone.
+    ///
+    /// The processes it took up to wait for, by number.
+    fn take_up_jobs(&self) -> HashSet<libc::pid_t> {
+        let mut taken = HashSet::new();
+        let Ok(left) = self.db.list_unfinished_jobs() else { return taken };
         for mut job in left {
             let running = job.status == JobStatus::Running;
             let started = job.pid.zip(job.pid_started).filter(|_| running);
@@ -882,12 +1097,27 @@ impl JobRunner {
                 st.active.insert(job.job_id.clone());
                 st.running_pgids.insert(job.job_id.clone(), pid);
                 drop(st);
+                taken.insert(pid);
                 let (db, coord, push_tx) = (self.db.clone(), self.coord.clone(), self.push_tx.clone());
                 let started = std::thread::Builder::new().name(format!("job-{}", &job.job_id[..8.min(job.job_id.len())])).spawn(move || {
-                    let (code, signal) = wait_pid(pid);
-                    coord.0.lock().unwrap_or_else(|e| e.into_inner()).running_pgids.remove(&job.job_id);
-                    let cancelled = coord.0.lock().unwrap_or_else(|e| e.into_inner()).cancelled.contains(&job.job_id);
-                    finish(&coord, &db, &push_tx, &mut job, &log_path, code, signal, cancelled);
+                    // (As a job's own thread waits for its end: read, then saved as a step,
+                    // then waited for.)
+                    let (code, signal) = olo_armada_pty::ended_unwaited(pid, true).map_or((None, None), |(code, signal)| (Some(code), signal));
+                    let step = Step::begin(&coord, &job.job_id, StepKind::End(pid));
+                    if coord.0.lock().unwrap_or_else(|e| e.into_inner()).swept.remove(&job.job_id) {
+                        return;
+                    }
+                    let cancelled = {
+                        let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
+                        st.running_pgids.remove(&job.job_id);
+                        st.cancelled.contains(&job.job_id) || job.cancel_asked
+                    };
+                    let given = finish(&coord, &db, &push_tx, &mut job, &log_path, code, signal, cancelled);
+                    let _ = wait_pid(pid);
+                    drop(step);
+                    if let Some(give) = given {
+                        give();
+                    }
                 });
                 if started.is_err() {
                     tracing::warn!("a job taken up has no thread to wait for it");
@@ -901,13 +1131,48 @@ impl JobRunner {
                 let (db, coord, push_tx) = (self.db.clone(), self.coord.clone(), self.push_tx.clone());
                 let started = std::thread::Builder::new().name(format!("job-{}", &job.job_id[..8.min(job.job_id.len())])).spawn(move || {
                     wait_pidfd(&pidfd);
+                    let step = Step::begin(&coord, &job.job_id, StepKind::Watched);
                     coord.0.lock().unwrap_or_else(|e| e.into_inner()).watched.remove(&job.job_id);
                     job.end_unknown = Some("after the daemon that started it was stopped or started again: how isn't known (its process was no child of this daemon)".into());
-                    finish(&coord, &db, &push_tx, &mut job, &log_path, None, None, false);
+                    let given = finish(&coord, &db, &push_tx, &mut job, &log_path, None, None, false);
+                    drop(step);
+                    if let Some(give) = given {
+                        give();
+                    }
                 });
                 if started.is_err() {
                     tracing::warn!("a job taken up has no thread to wait for it");
                 }
+                continue;
+            }
+            // (Still to start: no process of it was saved, and none of it ran.)
+            let to_start = !running || job.pid.is_none();
+            if to_start && !job.cancel_asked {
+                st.active.insert(job.job_id.clone());
+                drop(st);
+                // (Its places and lock, kept for it, given back: asked for again in turn.)
+                for (kind, name, holder) in theirs {
+                    match kind {
+                        HoldKind::Slot => release_slot(&self.coord, &self.db, &name, &holder),
+                        HoldKind::Lock => release_lock(&self.coord, &self.db, &name, &holder),
+                    }
+                }
+                let maker = self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).agents_job.clone();
+                let agents_job = if agents { maker.and_then(|make| make(&job)) } else { None };
+                job.status = JobStatus::Queued;
+                if agents && agents_job.is_none() {
+                    job.start_error = Some(format!("its agent, {}, is gone", job.requested_by.as_deref().unwrap_or_default()));
+                } else {
+                    tracing::info!(job = %job.job_id, "a job the daemon before this one hadn't started is started");
+                    let job_id = job.job_id.clone();
+                    if let Err(e) = self.run(job.clone(), agents_job) {
+                        tracing::warn!(job = %job_id, "a job taken up to start has no thread: {e}");
+                        job.start_error = Some(format!("the daemon couldn't start a thread for it: {e}"));
+                    } else {
+                        continue;
+                    }
+                }
+                given(finish(&self.coord, &self.db, &self.push_tx, &mut job, &log_path, None, None, false));
                 continue;
             }
             drop(st);
@@ -929,14 +1194,16 @@ impl JobRunner {
                     }
                 }
                 let _ = wait_pid(pid);
-                job.end_unknown = Some("as the daemon was updated: an agent's job doesn't outlive an update yet, so run it again".into());
-            } else if running {
+                if !job.cancel_asked {
+                    job.end_unknown = Some("as the daemon was updated: an agent's job doesn't outlive an update yet, so run it again".into());
+                }
+            } else if running && !job.cancel_asked {
                 job.end_unknown = Some("while the daemon was away (stopped, or started again): how isn't known".into());
-            } else {
-                job.start_error = Some("the daemon went while it waited its turn (updated, stopped or started again): run it again".into());
             }
-            finish(&self.coord, &self.db, &self.push_tx, &mut job, &log_path, None, None, false);
+            let cancelled = job.cancel_asked;
+            given(finish(&self.coord, &self.db, &self.push_tx, &mut job, &log_path, None, None, cancelled));
         }
+        taken
     }
 
     /// What was kept for the holders before this start, given back: at once where its
@@ -1086,6 +1353,23 @@ fn wait_pidfd(pidfd: &OwnedFd) {
     }
 }
 
+/// Whether the process of `pidfd` ended within `within`.
+fn wait_pidfd_within(pidfd: &OwnedFd, within: Duration) -> bool {
+    let by = Instant::now() + within;
+    loop {
+        let left = by.saturating_duration_since(Instant::now());
+        let mut fd = libc::pollfd { fd: pidfd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: one pollfd of ours, waited on for at most what is left.
+        let n = unsafe { libc::poll(&mut fd, 1, left.as_millis().min(i32::MAX as u128) as i32) };
+        if n > 0 {
+            return true;
+        }
+        if n == 0 || std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+            return false;
+        }
+    }
+}
+
 /// Waits for child `pid` to end: its exit code (128 and the signal, where one ended it), and
 /// the signal; none where it can't be waited for.
 fn wait_pid(pid: i32) -> (Option<i32>, Option<i32>) {
@@ -1110,12 +1394,337 @@ fn wait_pid(pid: i32) -> (Option<i32>, Option<i32>) {
 }
 
 /// A child's exit code (128 and the signal, where one ended it), and the signal.
-fn exit_of(st: std::process::ExitStatus) -> (i32, Option<i32>) {
-    use std::os::unix::process::ExitStatusExt as _;
-    match (st.code(), st.signal()) {
-        (Some(code), _) => (code, None),
-        (None, Some(sig)) => (128 + sig, Some(sig)),
-        (None, None) => (-1, None),
+/// What a job's step under way is ([`CoordState::steps`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum StepKind {
+    /// Its start (or a try's again): its record says it runs, and no process of it is saved.
+    Start,
+    /// Its process (this one) made and held at its gate, its number not saved: it has run
+    /// nothing.
+    Made(libc::pid_t),
+    /// Its process's number saved and its gate opened: it runs, as the record says.
+    Opened(libc::pid_t),
+    /// Its end: its process (this one) has ended, and how isn't saved, or it isn't waited
+    /// for yet.
+    End(libc::pid_t),
+    /// The end of a process that was no child of this daemon, being saved.
+    Watched,
+}
+
+/// A job's step under way ([`CoordState::steps`]), ended as it is dropped.
+struct Step {
+    coord: Arc<(StdMutex<CoordState>, Condvar)>,
+    job_id: String,
+}
+
+impl Step {
+    /// Begun once the daemon's update doesn't hold the steps; till then it waits (for good,
+    /// where the update's exec comes: this thread goes with the process, and the job is left
+    /// as its record says, for the next build).
+    fn begin(coord: &Arc<(StdMutex<CoordState>, Condvar)>, job_id: &str, kind: StepKind) -> Step {
+        let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
+        while st.held_for_update {
+            st = coord.1.wait(st).unwrap_or_else(|e| e.into_inner());
+        }
+        st.steps.insert(job_id.to_owned(), kind);
+        Step { coord: coord.clone(), job_id: job_id.to_owned() }
+    }
+
+    fn kind(&self) -> StepKind {
+        self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).steps.get(&self.job_id).copied().unwrap_or(StepKind::Start)
+    }
+}
+
+impl Drop for Step {
+    fn drop(&mut self) {
+        let done = {
+            let mut st = self.coord.0.lock().unwrap_or_else(|e| e.into_inner());
+            st.steps.remove(&self.job_id);
+            st.steps.is_empty().then(|| st.steps_done.clone()).flatten()
+        };
+        self.coord.1.notify_all();
+        if let Some(done) = done {
+            done();
+        }
+    }
+}
+
+/// A job's process held at its start, before it runs anything of its own, till its number
+/// is saved and the runner gives the word ([`Gate::start`]). One whose daemon executes its
+/// next build, or ends, before the word runs nothing: the word's end of the pipe was the
+/// daemon's alone (close-on-exec), so its gate closes with it, and the job's record is still
+/// to start, for the next build to start once.
+struct Gate;
+
+impl Gate {
+    /// `cmd` started, its process held at the gate till `save` (on a thread of its own, given
+    /// the process's number as it is made, and what opens the gate) opens it: what `spawn`
+    /// gave (which returns once its program runs, so past the gate; or the process's end at
+    /// it, where `save` didn't open it), and the number and what `save` returned, where one
+    /// was made.
+    fn start<T: Send + 'static>(cmd: &mut Command, save: impl FnOnce(libc::pid_t, &dyn Fn()) -> T + Send + 'static) -> (std::io::Result<std::process::Child>, Option<(libc::pid_t, T)>) {
+        let (number, word) = match (pipe(), pipe()) {
+            (Ok(number), Ok(word)) => (number, word),
+            (Err(e), _) | (_, Err(e)) => return (Err(e), None),
+        };
+        let ((number_r, number_w), (word_r, word_w)) = (number, word);
+        let (theirs_number, theirs_word) = (number_w.as_raw_fd(), word_r.as_raw_fd());
+        let (ours_number, ours_word) = (number_r.as_raw_fd(), word_w.as_raw_fd());
+        // SAFETY: between fork and exec, system calls alone on integers, nothing allocated:
+        // the descriptors are this process's till `spawn` returns, so the child's copies.
+        unsafe {
+            cmd.pre_exec(move || {
+                // (Ended where the thread that made it ends while it waits: the daemon's exec
+                // ends every thread but one, and the daemon's death all. A gate's other end,
+                // copied into a child another start made meanwhile, can outlive the daemon's
+                // own; this can't. What it was set to before, set again past the gate: none
+                // for a person's job, the init's for an agent's.)
+                let mut was: libc::c_int = 0;
+                libc::prctl(libc::PR_GET_PDEATHSIG, &raw mut was);
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL as libc::c_ulong, 0 as libc::c_ulong, 0 as libc::c_ulong, 0 as libc::c_ulong);
+                // (The daemon's ends closed in it: the gate closes once the daemon's does.)
+                libc::close(ours_number);
+                libc::close(ours_word);
+                let me = libc::getpid().to_ne_bytes();
+                if libc::write(theirs_number, me.as_ptr().cast(), me.len()) != me.len() as isize {
+                    return Err(std::io::Error::last_os_error());
+                }
+                libc::close(theirs_number);
+                let mut given = 0u8;
+                loop {
+                    match libc::read(theirs_word, (&raw mut given).cast(), 1) {
+                        1 => break,
+                        // (The daemon went first: nothing of it runs.)
+                        0 => return Err(std::io::Error::from_raw_os_error(libc::ECANCELED)),
+                        _ if std::io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) => continue,
+                        _ => return Err(std::io::Error::last_os_error()),
+                    }
+                }
+                libc::close(theirs_word);
+                libc::prctl(libc::PR_SET_PDEATHSIG, was as libc::c_ulong, 0 as libc::c_ulong, 0 as libc::c_ulong, 0 as libc::c_ulong);
+                Ok(())
+            });
+        }
+        let opener = std::thread::Builder::new().name("job-gate".into()).spawn(move || {
+            let mut said = [0u8; 4];
+            let mut got = 0;
+            while got < said.len() {
+                // SAFETY: a read of a pipe of ours into a buffer of ours.
+                let n = unsafe { libc::read(number_r.as_raw_fd(), said[got..].as_mut_ptr().cast(), said.len() - got) };
+                if n > 0 {
+                    got += n as usize;
+                } else if n == 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
+                    // (None made: `spawn` failed before, and closed its end.)
+                    return None;
+                }
+            }
+            let pid = libc::pid_t::from_ne_bytes(said);
+            // (One byte to an empty pipe: never waits.)
+            // SAFETY: a write of one byte of ours to a pipe of ours.
+            let open = || unsafe {
+                libc::write(word_w.as_raw_fd(), b"g".as_ptr().cast(), 1);
+            };
+            let saved = save(pid, &open);
+            Some((pid, saved))
+        });
+        let opener = match opener {
+            Ok(opener) => opener,
+            Err(e) => return (Err(e), None),
+        };
+        let spawned = cmd.spawn();
+        // (Its ends, the child's own copies made: closed here, so the opener reads the end
+        // where no process was made.)
+        drop((number_w, word_r));
+        let made = opener.join().ok().flatten();
+        (spawned, made)
+    }
+}
+
+/// A pipe: its reading end and its writing end, each close-on-exec.
+fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
+    use std::os::fd::FromRawFd as _;
+    let mut fds = [0; 2];
+    // SAFETY: pipe2 fills two descriptors of ours, or fails and fills none.
+    if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: the two descriptors pipe2 just made, each owned once.
+    Ok(unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) })
+}
+
+/// The jobs held for the daemon's update in place ([`JobRunner::hold_for_update`]), from
+/// before its people's socket stops till its exec: no job's step begins meanwhile. Let go
+/// as it is dropped, where the exec didn't happen.
+pub struct UpdateHold {
+    coord: Arc<(StdMutex<CoordState>, Condvar)>,
+    db: Arc<Db>,
+    push_tx: crate::engine::PushSubs,
+    /// Whether it named children to the next build ([`Self::hand_over_children`]).
+    named: std::sync::atomic::AtomicBool,
+}
+
+impl UpdateHold {
+    /// How many jobs' steps are under way, each to be waited for (the hold's `wake` is
+    /// called as the last ends).
+    pub fn under_way(&self) -> usize {
+        self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).steps.len()
+    }
+
+    /// The update goes on without the steps still under way: each said, in its job's
+    /// project's events and in the log. Nothing of them is lost: a start's process is held
+    /// at its gate and runs nothing, its record still to start, which the next build starts;
+    /// an end's process is left for the next build to wait for, or named to it
+    /// ([`Self::children`]).
+    pub fn went_on_without(&self, waited: Duration) {
+        let left: Vec<(String, StepKind)> = {
+            let mut st = self.coord.0.lock().unwrap_or_else(|e| e.into_inner());
+            let left: Vec<(String, StepKind)> = st.steps.iter().map(|(id, kind)| (id.clone(), *kind)).collect();
+            // (A start whose process isn't through its gate is never let through by this
+            // build: its record, still to start, is the next build's to start.)
+            for (id, kind) in &left {
+                if matches!(kind, StepKind::Start | StepKind::Made(_)) {
+                    st.abandoned.insert(id.clone());
+                }
+            }
+            left
+        };
+        for (job_id, kind) in left {
+            let Ok(Some(job)) = self.db.get_job(&job_id) else { continue };
+            let secs = waited.as_secs();
+            let words = match kind {
+                StepKind::Start | StepKind::Made(_) => format!(
+                    "job `{}` was starting as the daemon was updated, and the update went on after waiting {secs} s for it: nothing of this start of it ran, and the daemon's next build starts it",
+                    job.name
+                ),
+                StepKind::Opened(_) => format!(
+                    "job `{}` was starting as the daemon was updated, and the update went on after waiting {secs} s for it: it runs, and the daemon's next build takes it up as it does any job running",
+                    job.name
+                ),
+                StepKind::End(_) => format!(
+                    "job `{}` had ended as the daemon was updated, and the update went on after waiting {secs} s for its end to be saved: the daemon's next build waits for its process and says how it ended",
+                    job.name
+                ),
+                StepKind::Watched => format!(
+                    "job `{}`, started by a daemon before, had ended as the daemon was updated, and the update went on after waiting {secs} s for its end to be saved: the daemon's next build says it ended while the daemon was away",
+                    job.name
+                ),
+            };
+            tracing::warn!("{words}");
+            emit_event(&self.db, &self.push_tx, &job.tree_id, job.requested_by.as_deref(), EventKind::DaemonNotice, words, serde_json::json!({ "job_id": job_id, "update_waited_secs": secs }));
+        }
+    }
+
+    /// Just before the exec: each job whose process ended while the update held the steps
+    /// (its thread waits to begin its end), its end saved here and its process waited for,
+    /// as its thread would have. An agent's job ended of itself is told so, with its own
+    /// code, and not as one the exec ended (its init's parent-death signal, which the next
+    /// build can't tell from it). What is told its agent is kept, given at its next road.
+    pub fn last_look(&self) {
+        let ended: Vec<(String, libc::pid_t, (i32, Option<i32>))> = {
+            let st = self.coord.0.lock().unwrap_or_else(|e| e.into_inner());
+            st.running_pgids.iter().filter(|(id, _)| !st.steps.contains_key(*id)).filter_map(|(id, &pid)| olo_armada_pty::ended_unwaited(pid, false).map(|end| (id.clone(), pid, end))).collect()
+        };
+        for (job_id, pid, (code, signal)) in ended {
+            let cancelled = {
+                let mut st = self.coord.0.lock().unwrap_or_else(|e| e.into_inner());
+                st.swept.insert(job_id.clone());
+                st.running_pgids.remove(&job_id);
+                st.agents_jobs.remove(&pid);
+                st.cancelled.contains(&job_id)
+            };
+            let Ok(Some(mut job)) = self.db.get_job(&job_id) else { continue };
+            let log_path = PathBuf::from(job.output_path.clone().unwrap_or_default());
+            let cancelled = cancelled || job.cancel_asked;
+            drop(finish(&self.coord, &self.db, &self.push_tx, &mut job, &log_path, Some(code), signal, cancelled));
+            let _ = wait_pid(pid);
+        }
+    }
+
+    /// Just before the exec, what the next build is to wait for, saved by number and start
+    /// ([`JobRunner::take_up_children`]): each process of a job's this build started and
+    /// hasn't waited for (running, held at its gate, or ended with its end saved or not), and
+    /// `more` (the pins' sources' runs, which the exec ends). Those it takes up as jobs it
+    /// waits for as jobs; the rest, left by every update before, were zombies of the daemon
+    /// till it ended.
+    pub fn hand_over_children(&self, more: impl IntoIterator<Item = libc::pid_t>) {
+        let left: Vec<(libc::pid_t, u64)> = {
+            let st = self.coord.0.lock().unwrap_or_else(|e| e.into_inner());
+            let stepping = st.steps.values().filter_map(|kind| match kind {
+                StepKind::Made(pid) | StepKind::Opened(pid) | StepKind::End(pid) => Some(*pid),
+                StepKind::Start | StepKind::Watched => None,
+            });
+            st.running_pgids.values().copied().chain(stepping).chain(more).collect::<HashSet<_>>().into_iter().filter_map(|pid| proc_start(pid).map(|(at, _)| (pid, at))).collect()
+        };
+        if !left.is_empty() {
+            self.named.store(true, std::sync::atomic::Ordering::SeqCst);
+            let _ = self.db.set_meta(CHILDREN_LEFT, Some(&serde_json::to_string(&left).unwrap_or_default()));
+        }
+    }
+}
+
+impl Drop for UpdateHold {
+    fn drop(&mut self) {
+        // (No exec: what it named is this build's still.)
+        if self.named.load(std::sync::atomic::Ordering::SeqCst) {
+            let _ = self.db.set_meta(CHILDREN_LEFT, None);
+        }
+        {
+            let mut st = self.coord.0.lock().unwrap_or_else(|e| e.into_inner());
+            st.held_for_update = false;
+            st.steps_done = None;
+            st.abandoned.clear();
+        }
+        self.coord.1.notify_all();
+    }
+}
+
+/// Job `job`'s record saved as it runs, with a cancel asked of it meanwhile
+/// ([`JobRecord::cancel_asked`]), under the runner's lock that a cancel saves under: no save
+/// of the job's own undoes one.
+fn save_running(coord: &(StdMutex<CoordState>, Condvar), db: &Db, job: &mut JobRecord) {
+    save_with(&coord.0.lock().unwrap_or_else(|e| e.into_inner()), db, job);
+}
+
+/// [`save_running`], the runner's lock held.
+fn save_with(st: &CoordState, db: &Db, job: &mut JobRecord) {
+    if st.cancelled.contains(&job.job_id) {
+        job.cancel_asked = true;
+        if let Some(by) = st.cancelled_by.get(&job.job_id) {
+            job.cancelled_by = Some(by.clone());
+        }
+    }
+    let _ = db.save_job(job);
+}
+
+/// Where a test holds a job's thread ([`hold_here`]).
+#[cfg(test)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum Point {
+    /// Its process made, held at its gate, its number not yet saved.
+    Made,
+    /// Its process ended, how not yet saved, and not waited for.
+    Ended,
+    /// A try of it ended, to be tried again (`--retry-on-capacity`): no process of it, and
+    /// no step under way, before its 2 s wait.
+    Retrying,
+    /// Its start one the update went on without: its process ended at its gate, having run
+    /// nothing.
+    LeftAtGate,
+}
+
+/// A test's hold of job `name` at `point` ([`JobRunner::hold_at`]): the first to come there
+/// waits till the test lets it go.
+#[cfg(test)]
+fn hold_here(coord: &(StdMutex<CoordState>, Condvar), name: &str, point: Point) {
+    let key = (name.to_owned(), point);
+    let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
+    if !st.holds.get(&key).is_some_and(|(reached, _)| !reached) {
+        return;
+    }
+    st.holds.insert(key.clone(), (true, false));
+    coord.1.notify_all();
+    while !st.holds.get(&key).is_some_and(|(_, let_go)| *let_go) {
+        st = coord.1.wait(st).unwrap_or_else(|e| e.into_inner());
     }
 }
 
@@ -1234,7 +1843,7 @@ fn finish(
     code: Option<i32>,
     signal: Option<i32>,
     cancelled: bool,
-) {
+) -> Option<Give> {
     job.exit_code = code;
     job.signal = signal;
     job.cancelled_by = coord.0.lock().unwrap_or_else(|e| e.into_inner()).cancelled_by.remove(&job.job_id).or(job.cancelled_by.take());
@@ -1269,12 +1878,12 @@ fn finish(
         release_lock(coord, db, lk, &job.job_id);
     }
     emit_event(db, push_tx, &job.tree_id, job.requested_by.as_deref(), EventKind::JobFinished, format!("job `{}` {}", job.name, how_it_ended(job)), serde_json::to_value(&*job).unwrap_or_default());
-    ended(coord, job);
+    ended(coord, job)
 }
 
 /// Job `job` ended, its record saved: off the runner's list, its waiters woken, its followers
-/// told, and the engine told ([`JobRunner::on_job_end`]).
-fn ended(coord: &(StdMutex<CoordState>, Condvar), job: &JobRecord) {
+/// told, and the engine told ([`JobRunner::on_job_end`]): what it kept, to give.
+fn ended(coord: &(StdMutex<CoordState>, Condvar), job: &JobRecord) -> Option<Give> {
     let told = {
         let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
         st.active.remove(&job.job_id);
@@ -1283,8 +1892,13 @@ fn ended(coord: &(StdMutex<CoordState>, Condvar), job: &JobRecord) {
         st.told.clone()
     };
     coord.1.notify_all();
-    if let Some(told) = told {
-        told(job);
+    told.and_then(|told| told(job))
+}
+
+/// What was kept for whoever is told of a job's end, given.
+fn given(kept: Option<Give>) {
+    if let Some(give) = kept {
+        give();
     }
 }
 
@@ -1629,7 +2243,7 @@ fn mark_cancelled(coord: &(StdMutex<CoordState>, Condvar), db: &Db, push_tx: &ol
     job.finished_at = Some(now_ms());
     let _ = db.save_job(job);
     emit_event(db, push_tx, &job.tree_id, job.requested_by.as_deref(), EventKind::JobFinished, format!("job `{}` {}", job.name, how_it_ended(job)), serde_json::to_value(&*job).unwrap_or_default());
-    ended(coord, job);
+    given(ended(coord, job));
 }
 
 fn emit_event(db: &Db, push_tx: &olo_sync::Mutex<Vec<(u64, SyncSender<ServerPush>)>>, tree_id: &str, handle: Option<&str>, kind: EventKind, summary: String, payload: serde_json::Value) {
@@ -1771,7 +2385,7 @@ mod tests {
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None, rerun_by: None, rerun_of: None,
+            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false,
         }
     }
 
@@ -1807,8 +2421,8 @@ mod tests {
     /// A daemon started in place of one that went (an update: the same process) waits again
     /// for a person's job still running, and gives its own end; an agent's, which can't
     /// outlive the update yet, is ended, nothing of it left running, and said to have ended
-    /// as the daemon was updated; one still waiting its turn is said not to have started.
-    /// (Before: each forgotten, `Running` for good, and its places with it.)
+    /// as the daemon was updated; one still waiting its turn is started, once. (Before: each
+    /// forgotten, `Running` for good, and its places with it.)
     #[test]
     fn jobs_running_as_the_daemon_went_are_taken_up_or_said_to_have_ended() {
         let dir = PathBuf::from("/var/tmp").join(format!("olo-jobs-test-{}", new_id()));
@@ -1826,7 +2440,8 @@ mod tests {
         };
         running("persons", "@olo-test", "sleep 0.5; exit 7");
         let agents = running("agents", "builder-1", "sleep 60");
-        db.save_job(&a_job("waiting", "builder-1", JobStatus::Queued)).unwrap();
+        let waited = dir.join("waited");
+        db.save_job(&JobRecord { command: vec!["/bin/sh".into(), "-c".into(), format!("echo >> {}", waited.display())], output_path: Some(dir.join("waiting.log").to_string_lossy().into_owned()), ..a_job("waiting", "@olo-test", JobStatus::Queued) }).unwrap();
         // (A person's job a daemon stopped left running: no child of this process, its
         // shell gone and it handed on; holding a place of the build slot.)
         let out = Command::new("sh").args(["-c", "sleep 1.5 </dev/null >/dev/null 2>&1 & echo $!"]).output().unwrap();
@@ -1862,9 +2477,181 @@ mod tests {
         assert_eq!(ended.status, JobStatus::Failed);
         assert!(how_it_ended(&ended).starts_with("ended as the daemon was updated"), "{}", how_it_ended(&ended));
         assert!(!std::path::Path::new(&format!("/proc/{agents}")).exists(), "the agent's job was left running");
-        let waiting = db.get_job("waiting").unwrap().unwrap();
-        assert!(how_it_ended(&waiting).starts_with("couldn't start: the daemon went while it waited its turn"), "{}", how_it_ended(&waiting));
+        let waiting = runner.wait_job("waiting", 10).unwrap();
+        assert_eq!(waiting.status, JobStatus::Succeeded, "{}", how_it_ended(&waiting));
+        assert_eq!(lines(&waited), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A runner of the daemon's jobs on `db`, as a build of it has.
+    fn runner_on(db: &Arc<Db>, dir: &Path) -> JobRunner {
+        JobRunner::new(db.clone(), dir.to_path_buf(), Arc::new(olo_sync::Mutex::new(Vec::new())))
+    }
+
+    /// The daemon's exec, as its next build sees it: its jobs held for good, and what the
+    /// first build's threads do from where they are never done.
+    fn exec(hold: UpdateHold) {
+        std::mem::forget(hold);
+    }
+
+    /// Job `name` asked of `runner` by `by` (an agent's where `agents` says so): `script`, by
+    /// the shell.
+    fn ask(runner: &JobRunner, name: &str, by: &str, script: &str, retry: bool, agents: Option<AgentsJob>) -> JobRecord {
+        runner.submit("t1".into(), Some(by.into()), name.into(), vec!["/bin/sh".into(), "-c".into(), script.into()], "/var/tmp".into(), None, None, None, retry, agents, None, false).unwrap()
+    }
+
+    /// The agents a test's jobs are asked by, each its record in `db`: the runner saves an
+    /// agent's job only while its agent is there.
+    fn agents_in(db: &Db, handles: &[&str]) {
+        for &handle in handles {
+            db.insert_agent(&olo_armada_proto::AgentManifest::minimal("t1", handle, olo_armada_proto::CliKind::Command, "/var/tmp")).unwrap();
+        }
+    }
+
+    /// An agent's job's init and environment, as a test has them (no init).
+    fn agents_job() -> AgentsJob {
+        AgentsJob { init: None, env: [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into() }
+    }
+
+    /// How many lines file `path` has: how many times a job ran, where each run writes one.
+    fn lines(path: &Path) -> usize {
+        std::fs::read_to_string(path).map_or(0, |s| s.lines().count())
+    }
+
+    /// Waits till `pid` has ended and isn't waited for (a zombie), `secs` at most.
+    fn ended_unwaited_within(pid: libc::pid_t, secs: u64) -> bool {
+        let end = Instant::now() + Duration::from_secs(secs);
+        while Instant::now() < end {
+            if olo_armada_pty::ended_unwaited(pid, false).is_some() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        false
+    }
+
+    /// Job `id`'s record once `what` says of it, `secs` at most.
+    fn record_when(db: &Db, id: &str, secs: u64, what: impl Fn(&JobRecord) -> bool) -> JobRecord {
+        let end = Instant::now() + Duration::from_secs(secs);
+        loop {
+            let job = db.get_job(id).unwrap().unwrap();
+            if what(&job) || Instant::now() > end {
+                return job;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// A job asked as the daemon is updated (its jobs held), and one whose start was under
+    /// way as the update went on without it (its process made and held at its gate, its
+    /// number not saved), are each started by the next build, once, under their own record;
+    /// nothing of the cut start ran, and the update said what it went on without, in the
+    /// job's project. An agent's is started with its agent's init and environment, made
+    /// again; one whose agent is gone is said so; one cancelled while it waited isn't
+    /// started. (Before: one asked then "couldn't start: the daemon went while it waited its
+    /// turn", and one cut in its start "ended while the daemon was away" while its process
+    /// ran on, nobody's.)
+    #[test]
+    fn jobs_asked_or_starting_as_the_daemon_is_updated_are_started_once_by_its_next_build() {
+        let dir = crate::engine::tests::short_test_dir("jobs-test");
+        let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
+        let ran = |name: &str| dir.join(format!("ran-{name}"));
+        let once = |name: &str| format!("echo >> {}", ran(name).display());
+        agents_in(&db, &["builder-1", "builder-2"]);
+        let old = runner_on(&db, &dir);
+        old.hold_at("starting", Point::Made);
+        old.hold_at("starting", Point::LeftAtGate);
+        let starting = ask(&old, "starting", "@olo-test", &once("starting"), false, None);
+        assert!(old.reached("starting", Point::Made, 10), "its process wasn't made");
+        let hold = old.hold_for_update(Arc::new(|| {}));
+        assert_eq!(hold.under_way(), 1, "the start under way wasn't counted");
+        // (Asked while held: answered, and saved still to start.)
+        let asked = ask(&old, "asked", "@olo-test", &once("asked"), false, None);
+        let agents = ask(&old, "agents", "builder-1", &once("agents"), false, Some(agents_job()));
+        let gone = ask(&old, "gone", "builder-2", &once("gone"), false, Some(agents_job()));
+        let cancelled = ask(&old, "cancelled", "@olo-test", &once("cancelled"), false, None);
+        old.cancel(&cancelled.job_id);
+        hold.went_on_without(Duration::from_secs(10));
+        // (Let go now, its process ends at its gate: the update went on without its start.)
+        old.let_go("starting", Point::Made);
+        assert!(old.reached("starting", Point::LeftAtGate, 10), "a start the update went on without was let through its gate");
+        exec(hold);
+
+        let next = runner_on(&db, &dir);
+        next.on_agents_job(Arc::new(|job: &JobRecord| (job.requested_by.as_deref() == Some("builder-1")).then(agents_job)));
+        next.take_up();
+        for job in [&starting, &asked, &agents] {
+            let ended = next.wait_job(&job.job_id, 10).unwrap();
+            assert_eq!(ended.status, JobStatus::Succeeded, "{}: {}", job.name, how_it_ended(&ended));
+            assert_eq!(lines(&ran(&job.name)), 1, "{} ran other than once", job.name);
+        }
+        let gone = db.get_job(&gone.job_id).unwrap().unwrap();
+        assert_eq!(how_it_ended(&gone), "couldn't start: its agent, builder-2, is gone");
+        let cancelled = db.get_job(&cancelled.job_id).unwrap().unwrap();
+        assert_eq!(cancelled.status, JobStatus::Cancelled);
+        assert_eq!((lines(&ran("gone")), lines(&ran("cancelled"))), (0, 0), "a job that wasn't to start ran");
+        assert_eq!(db.list_jobs("t1").unwrap().len(), 5, "a job was saved again");
+        let said = db.list_events_since("t1", 0, &[EventKind::DaemonNotice], 10).unwrap();
+        assert!(said.iter().any(|e| e.summary.starts_with("job `starting` was starting as the daemon was updated") && e.summary.contains("nothing of this start of it ran")), "{said:?}");
+    }
+
+    /// A job whose process ends as the daemon is updated keeps its own end. One that ended
+    /// while the update held the jobs has it saved by the update just before its exec: an
+    /// agent's among them, which the exec's parent-death signal would end, so the next build
+    /// can't tell its end from the exec's. A person's that ends after that, its process not
+    /// waited for till its end is saved, is waited for by the next build, which says its own
+    /// code. A cancel asked just before the exec is kept across, and a try still to come of
+    /// one retried on capacity is made by the next build. (Before: a person's whose process
+    /// was waited for as the exec came "ended while the daemon was away", how unknown; an
+    /// agent's "as the daemon was updated"; the cancelled one Failed; the one between its
+    /// tries "ended while the daemon was away", its tries cut.)
+    #[test]
+    fn jobs_ending_as_the_daemon_is_updated_keep_their_own_end() {
+        let dir = crate::engine::tests::short_test_dir("jobs-test");
+        let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
+        agents_in(&db, &["builder-1"]);
+        let old = runner_on(&db, &dir);
+        for name in ["ended", "agents", "late", "cancelled"] {
+            old.hold_at(name, Point::Ended);
+        }
+        old.hold_at("retried", Point::Retrying);
+        let go = dir.join("go");
+        let ended = ask(&old, "ended", "@olo-test", "exit 3", false, None);
+        let agents = ask(&old, "agents", "builder-1", "exit 4", false, Some(agents_job()));
+        let late = ask(&old, "late", "@olo-test", &format!("while [ ! -e {} ]; do sleep 0.02; done; exit 5", go.display()), false, None);
+        let cancelled = ask(&old, "cancelled", "@olo-test", "sleep 30", false, None);
+        let tries = dir.join("tries");
+        let script = format!("echo >> {t}; if [ $(wc -l < {t}) -lt 2 ]; then echo '503 Service Unavailable'; exit 1; fi", t = tries.display());
+        let retried = ask(&old, "retried", "@olo-test", &script, true, None);
+        for name in ["ended", "agents"] {
+            assert!(old.reached(name, Point::Ended, 10), "{name} didn't end");
+        }
+        assert!(old.reached("retried", Point::Retrying, 10), "its first try didn't end");
+        let running = |id: &str| record_when(&db, id, 10, |job| job.pid.is_some()).pid.unwrap();
+        let (late_pid, cancelled_pid) = (running(&late.job_id), running(&cancelled.job_id));
+
+        let hold = old.hold_for_update(Arc::new(|| {}));
+        assert_eq!(hold.under_way(), 0);
+        hold.last_look();
+        // (After the update's last look, before its exec: one ends, one is cancelled.)
+        std::fs::write(&go, "").unwrap();
+        old.cancel(&cancelled.job_id);
+        assert!(ended_unwaited_within(late_pid, 10) && ended_unwaited_within(cancelled_pid, 10), "the two didn't end");
+        exec(hold);
+
+        let next = runner_on(&db, &dir);
+        next.take_up();
+        let mine = |id: &str| next.wait_job(id, 10).unwrap();
+        for (job, code) in [(db.get_job(&ended.job_id).unwrap().unwrap(), 3), (db.get_job(&agents.job_id).unwrap().unwrap(), 4), (mine(&late.job_id), 5)] {
+            assert_eq!((job.status, job.exit_code, job.end_unknown.as_deref()), (JobStatus::Failed, Some(code), None), "{}: {}", job.name, how_it_ended(&job));
+        }
+        assert_eq!(mine(&cancelled.job_id).status, JobStatus::Cancelled);
+        let retried = mine(&retried.job_id);
+        assert_eq!((retried.status, retried.retries), (JobStatus::Succeeded, 1), "{}", how_it_ended(&retried));
+        assert_eq!(lines(&tries), 2, "its tries weren't two");
+        for pid in [late_pid, cancelled_pid] {
+            assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists(), "{pid} was left a zombie");
+        }
     }
 
     #[test]

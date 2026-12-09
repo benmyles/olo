@@ -89,6 +89,48 @@ pub struct HandoffEntry {
     /// say (its clients attach again after the update all the same).
     #[serde(default)]
     pub seq: u64,
+    /// Its program's end, where it had ended and the build handing it over hadn't told it
+    /// (`PtySession::claim_end`): told by the build that takes it, with this code. None from
+    /// a build that didn't say, which handed over only terminals still running; a build from
+    /// before this field reads such a one as running, finds it ended and gives it no code
+    /// (as it gave none to an end it wasn't handed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<HandedEnd>,
+}
+
+/// A terminal's program's end, handed to the daemon's next build untold ([`HandoffEntry::ended`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HandedEnd {
+    /// Its exit code: 128 and the signal, where one ended it.
+    pub code: i32,
+    /// How long it ran, in nanoseconds, where known.
+    #[serde(default)]
+    pub lived_ns: Option<u64>,
+}
+
+/// How child `pid` of this process ended, read without waiting for it (`waitid`'s
+/// `WNOWAIT`): it stays as it is, its number its own, till it is waited for. Its exit code
+/// (128 and the signal, where one ended it) and that signal; none where it hasn't ended, or
+/// isn't a child of this process. `block`: waits till it has ended.
+pub fn ended_unwaited(pid: libc::pid_t, block: bool) -> Option<(i32, Option<i32>)> {
+    loop {
+        // SAFETY: a zeroed siginfo of ours, for waitid to fill.
+        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+        let flags = libc::WEXITED | libc::WNOWAIT | if block { 0 } else { libc::WNOHANG };
+        // SAFETY: a wait for one child of this process, into a siginfo of ours.
+        if unsafe { libc::waitid(libc::P_PID, pid as libc::id_t, &mut info, flags) } != 0 {
+            if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            return None;
+        }
+        // SAFETY: as waitid filled it: a child's end, or (WNOHANG, none yet) zeroes.
+        let (who, status) = unsafe { (info.si_pid(), info.si_status()) };
+        if who != pid {
+            return None;
+        }
+        return Some(if info.si_code == libc::CLD_EXITED { (status, None) } else { (128 + status, Some(status)) });
+    }
 }
 
 /// Whether a terminal of run `run` is the one of an agent's sockets of run `spawn`: the same
@@ -367,6 +409,12 @@ impl SpawnedPty {
                 let _ = libc::kill(self.pid, sig);
             }
         }
+    }
+
+    /// Its program's end, where it has ended, read without waiting for it
+    /// ([`ended_unwaited`]): its exit code.
+    pub fn ended(&self) -> Option<i32> {
+        ended_unwaited(self.pid, false).map(|(code, _)| code)
     }
 
     /// Non-blocking check whether the child has exited.

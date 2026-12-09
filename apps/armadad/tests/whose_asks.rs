@@ -309,8 +309,9 @@ fn a_persons_asks_across_updates_in_place_are_each_answered() {
 /// No program the daemon starts holds what it has open across exec as it hands itself to its
 /// next build. Ten updates in place, each made while the daemon starts a person's jobs one
 /// after another, four at a time (200 in turn for a slot whose places are let go just
-/// before), agents running beside them: none of those jobs has a socket (the people's, an
-/// agent's) or a terminal (an agent's) open. (Each is made by `fds::command`, which closes in
+/// before), agents running beside them: every job runs (those still waiting their turn
+/// started by the next build), and none has a socket (the people's, an agent's) or a
+/// terminal (an agent's) open. (Each is made by `fds::command`, which closes in
 /// the child what it isn't given; without that, a job started between the marks taken off
 /// the terminals and sockets and the exec kept them: a terminal untold of its end, and a
 /// socket answering after the daemon had gone.)
@@ -345,6 +346,8 @@ fn no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_termi
         }
     };
     let mut jobs = Vec::new();
+    // (When each update was signalled.)
+    let mut signalled = Vec::new();
     for round in 0..10 {
         let go = d.join(format!("go-{round}"));
         for k in 0..4 {
@@ -369,14 +372,17 @@ fn no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_termi
         daemon.hand_over_after(|| {
             std::fs::write(&go, "").unwrap();
             within("the jobs in turn starting", started);
+            signalled.push(olo_armada_proto::now_ms());
         });
     }
-    // (Each ended: done, or ended by the next build where it still waited its turn.)
+    // (Each ran: started as the update came, or by the next build where it still waited its
+    // turn.)
     let mut left = std::collections::BTreeSet::new();
     for (round, id) in &jobs {
         let ended = daemon.ask(Request::JobWait { job_id: id.clone(), timeout_secs: 60 }).expect("the daemon answers");
         let Some(olo_armada_proto::ResponseData::Job(job)) = ended.data else { panic!("job {id} wasn't waited for: {:?}", ended.error) };
-        if job.start_error.as_deref().is_some_and(|e| e.contains("waited its turn")) {
+        assert_eq!(job.status, olo_armada_proto::JobStatus::Succeeded, "{}: {:?}", job.name, job.start_error);
+        if job.started_at.is_some_and(|at| at >= signalled[*round]) {
             left.insert(*round);
         }
     }

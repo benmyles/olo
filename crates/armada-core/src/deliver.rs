@@ -687,31 +687,23 @@ impl ArmadaEngine {
     }
 
     /// The agent that asked for `job` told of its end, once (`oa job run`, unless `--quiet`):
-    /// an entry in its queue in the daemon's own words ([`InboxKind::JobEnded`]), given now
-    /// where a road is open, else at its next, as any message. Not for a person's job
-    /// (`@NAME`), an agent there is no more, nor a person's terminal (typed into, its words
-    /// would run), nor a job a person ran again (`rerun_by`): its end is theirs, in Activity.
-    /// On the job's thread, after its record is saved.
-    pub(crate) fn tell_job_end(&self, job: &olo_armada_proto::JobRecord) {
-        let Some(handle) = job.requested_by.as_deref().filter(|by| !by.starts_with('@')) else { return };
-        if !job.quiet && job.rerun_by.is_none() {
-            self.tell_in_own_words(&job.tree_id, handle, &crate::jobs::end_words(job), InboxKind::JobEnded);
-        }
+    /// an entry in its queue in the daemon's own words ([`InboxKind::JobEnded`]), kept on the
+    /// job's thread as its record is saved and given by [`Self::give_own_words`] once the
+    /// job's step has ended (an update that waits for the step waits for no typed road), or
+    /// at its next road, as any message. Not for a person's job (`@NAME`), an agent there is
+    /// no more, nor a person's terminal (typed into, its words would run), nor a job a person
+    /// ran again (`rerun_by`): its end is theirs, in Activity.
+    pub(crate) fn keep_job_end(&self, job: &olo_armada_proto::JobRecord) -> Option<OwnWords> {
+        let handle = job.requested_by.as_deref().filter(|by| !by.starts_with('@'))?;
+        (!job.quiet && job.rerun_by.is_none()).then(|| self.keep_own_words(&job.tree_id, handle, &crate::jobs::end_words(job), InboxKind::JobEnded)).flatten()
     }
 
     /// Agent `handle` of `tree` told `words`, the daemon's own, of what ran for it: an entry
     /// of `kind` in its queue (a job's end, [`InboxKind::JobEnded`]; a pin's source failing,
-    /// [`InboxKind::PinSourceFailed`]), given now where a road is open, else at its next, as
-    /// any message. Not an agent there is no more, nor a person's terminal (typed into, its
-    /// words would run).
-    pub(crate) fn tell_in_own_words(&self, tree: &str, handle: &str, words: &str, kind: InboxKind) {
-        if let Some(kept) = self.keep_own_words(tree, handle, words, kind) {
-            self.give_own_words(kept);
-        }
-    }
-
-    /// [`Self::tell_in_own_words`]'s entry kept, and nothing given yet: for what must be kept
-    /// before something else is written, and given after ([`Self::give_own_words`]).
+    /// [`InboxKind::PinSourceFailed`]), given at its next road as any message, or now by
+    /// [`Self::give_own_words`]. Not an agent there is no more, nor a person's terminal (typed
+    /// into, its words would run). Kept, and nothing given yet: for what must be kept before
+    /// something else is written, and given after.
     pub(crate) fn keep_own_words(&self, tree: &str, handle: &str, words: &str, kind: InboxKind) -> Option<OwnWords> {
         if self.is_persons_terminal(tree, handle) {
             return None;

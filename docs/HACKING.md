@@ -41999,6 +41999,56 @@ in it is a fixture, a demo or a painted stand-in):
   refused. The agents' sockets are handed over as before: an agent's ask
   the build before had taken as it executed is cut ("invalid reply from
   daemon").
+  **The jobs are held across an update** (2026-12-09): before the
+  people's socket stops, the update holds the jobs' steps
+  (`JobRunner::hold_for_update`, `jobs::Step`): a start, from its record
+  said running till its process's number is saved and its gate opened;
+  an end, from its process seen to have ended till how is saved, told
+  (kept for its agent, given after the step) and the process waited for.
+  None begins while held; those under way are waited for,
+  `STEPS_WITHIN` (10 s) at most, each a write or two to the database,
+  the people's socket answering meanwhile: a job asked then is
+  answered, saved still to start, and started by the next build. Just
+  before the exec, the update saves the end of each job whose process
+  ended while it held them (`UpdateHold::last_look`), and names to the
+  next build every child of its own it hasn't waited for, by number and
+  start (`children_left` in meta: jobs' processes, pins' sources' runs,
+  which the exec ends); that build waits for those it doesn't take up
+  as jobs, on a thread, 30 s at most (`take_up_children`), and never
+  waits for any child (-1), which would take one from under what waits
+  for it. A step still under way at the bound is said in its job's
+  project (`daemon_notice`, `UpdateHold::went_on_without`, in words:
+  which job, and what of it is known) and left as its record says: a
+  start whose gate isn't open is never let through by this build (its
+  record, still to start, is true, and the next build starts it); one
+  open runs, as its record says. A terminal whose program has ended is
+  handed over with its end (`HandoffEntry::ended`) where this build
+  hasn't told it (`PtySession::claim_end`: told once, by one build, and
+  claimed only by a look that tells it: one made before its start saved
+  its record tells nothing), and the reader of one handed over running
+  doesn't wait for its program, so the next build has its own code (one
+  that reads its program's end as the hand-over reads on to a
+  sequence's end lets it go at once: nothing more will come). The
+  watch's tells of agents' ends are held with the jobs' steps
+  (`ArmadaEngine::hold_end_tells`): none begins while held (its terminal
+  is handed over with its end, for the next build to tell), and those
+  under way are waited for within the same bound. (Before: an exec
+  between a start's two saves left a job "ended while the daemon was
+  away" and its command running on, nobody's, 5 runs in 5 with the
+  start held; a run's end the watch hadn't told yet, or was telling as
+  the exec came, was "lost its terminal", -1; a pin's source's run the
+  exec ended stayed a zombie of the daemon till it ended.) An update,
+  from its signal to its exec, takes under a millisecond where nothing
+  is under way (20 updates of a dev build, the computer at a load of 8:
+  0 to 1 ms, the next build answering 105 to 134 ms after the signal;
+  at a load of 66, 0 to 766 ms and 22 to 951 ms); at most, 10 s for the
+  jobs' steps and the ends being told, the 2 s for what the people's
+  socket has in service, 0.5 s for what was typed to every terminal to
+  be written and 0.5 s for those in the middle of a sequence to read on
+  to its end (`prepare_handoffs`: each one bound for all of them), and
+  the plan's writes (its log says, at each: "handing itself to its next
+  build N ms after it was asked to, M ms of them waiting for the jobs'
+  steps under way").
   **Every program the daemon starts is made by `fds::command`**
   (`olo_armada_proto::fds`), which marks every descriptor from 3 up
   close-on-exec in its child: while the daemon hands itself over, its
@@ -42714,17 +42764,33 @@ in it is a fixture, a demo or a painted stand-in):
   `oa`
   passes on SIGTERM, and SIGINT, SIGQUIT and SIGHUP only where a process
   sent them (`SA_SIGINFO`, `si_code <= 0`), never the terminal's. A
-  job's PID and its start time (`/proc/PID/stat`) are saved: a person's
-  job still the daemon's child is waited for again (`take_up_jobs`). An
-  agent's ended with the old image (its init's parent-death signal, bound
-  to the thread that started it): what is left of it, its group and all
-  below it, is ended and waited for, and it is said to have ended as the
-  daemon was updated (`end_unknown`). The unit's `KillMode=process` ends
+  job's PID and its start time (`/proc/PID/stat`) are saved before it
+  runs anything of its own: its process waits at a gate (`jobs::Gate`:
+  two close-on-exec pipes, and a parent-death SIGKILL while it waits)
+  till its runner has saved them and, under the runner's lock, opened
+  it. Its end is read without waiting for its process (`waitid`,
+  `WNOWAIT`), saved, and only then is the process waited for. A person's
+  job still the daemon's child is waited for again (`take_up_jobs`),
+  with its own code wherever the exec fell after its start; one
+  cancelled is `Cancelled` there too (the cancel saved as it is asked,
+  `cancel_asked`). An agent's ended with the old image (its init's
+  parent-death signal, bound to the thread that started it): what is
+  left of it, its group and all below it, is ended and waited for, and
+  it is said to have ended as the daemon was updated (`end_unknown`);
+  one that ended of itself before the exec has its own end saved by the
+  update (`UpdateHold::last_look`). A job still to start (waiting its
+  turn, asked while an update held the jobs, or its start cut: no
+  process saved, and none of it ran) is started by the next build, once,
+  under its own record, its places and lock asked for again in turn; an
+  agent's with its agent's init and environment made again
+  (`JobRunner::on_agents_job`), not where its agent is gone (said so)
+  nor where a cancel was asked of it (`Cancelled`); one retried on
+  capacity goes on counting its tries. The unit's `KillMode=process` ends
   the daemon alone, so a person's job outlives a stop or a crash: still
   running and no child of the new daemon, it keeps its places and lock
   till it ends, waited for by a pidfd opened and then checked against its
-  start, never ended by its number, and its end said as not known; taking it up, and queuing again one still
-  waiting its turn (`start_error` now), is part B of ARMADA-HOST-8. **A
+  start, never ended by its number, and its end said as not known; taking it up is part B of
+  ARMADA-HOST-8. **A
   job's log** is read on its own road (`OLO-JOBLOG`,
   `olo_armada_proto::job_log`), on the daemon's socket and through both
   of a host's bridges (QUIC's `OLO-JOBLOG` mode, `stdio-bridge --mode
@@ -42741,7 +42807,8 @@ in it is a fixture, a demo or a painted stand-in):
   (`job_as_seen`), in `job_started` and `job_finished` too
   (`access::narrow`, its line without the log). Its end is told to the
   agent that asked for it, once (`JobRunner::on_job_end`, the engine's
-  `tell_job_end`): an entry of its queue, `InboxKind::JobEnded`, under the
+  `keep_job_end`, kept as its end is saved and given once its step has
+  ended): an entry of its queue, `InboxKind::JobEnded`, under the
   daemon's own line, given by D's roads; not `--quiet`, not a person's,
   not one a person ran again. **Run Again** (`Request::JobRerun`, the
   app's button, `oa job rerun JOB_ID`) is a person's alone (`access`
