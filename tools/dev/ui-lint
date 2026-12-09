@@ -170,6 +170,10 @@ def apps(home):
         # (And with an agent cut off from the daemon: its row, the sidebar's line over the
         # agents' list, which gives way to it in a short window, and its item in Activity.)
         ("Armada's Agent Cut Off", ["olo-armada"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "cut-off"}, False),
+        # (And over a settings file it can't read, a newer Armada's: the notice that nothing
+        # is saved, whole under the menu bar, and in the menu bar's line where the window is
+        # short (found-7). The file is the seed's, in the made-up home's .config.)
+        ("Armada's Settings Unread", ["olo-armada"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "XDG_CONFIG_HOME": os.path.join(home, ".config"), "@armada": "settings-unread"}, False),
         # (And opened on Status's fleet, which no tab leads to: the lint steps through
         # tabs, and the fleet is the one view the app draws itself.)
         ("Armada's Fleet", ["olo-armada", "--tab", "board", "--board", "fleet"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
@@ -1564,10 +1568,11 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             # (What armada-lint seeds: "1" its full host; "cut-off" that host, one of its agents
             # cut off from the daemon (ARMADA_LINT_CUT_OFF); "refused" that host, two of its
             # agents refused by auto mode (ARMADA_LINT_REFUSED); "skills-refused" that host, Claude
-            # Code's skills older so its Update Skills is on (ARMADA_SKILLS); any other its
-            # ARMADA_LINT_SEED.)
+            # Code's skills older so its Update Skills is on (ARMADA_SKILLS); "settings-unread"
+            # that host, the app's settings a file it can't read (ARMADA_LINT_SETTINGS); any
+            # other its ARMADA_LINT_SEED.)
             seed = env["@armada"]
-            switched = {"cut-off": {"ARMADA_LINT_CUT_OFF": "1"}, "refused": {"ARMADA_LINT_REFUSED": "1"}, "skills-refused": {"ARMADA_SKILLS": "claude=older agents=older"}}.get(seed, {})
+            switched = {"cut-off": {"ARMADA_LINT_CUT_OFF": "1"}, "refused": {"ARMADA_LINT_REFUSED": "1"}, "skills-refused": {"ARMADA_SKILLS": "claude=older agents=older"}, "settings-unread": {"ARMADA_LINT_SETTINGS": "unread"}}.get(seed, {})
             env = {**{k: v for k, v in env.items() if k != "@armada"}, "USER": ARMADA_USER, "LOGNAME": ARMADA_USER}
             # (Its daemon, seeded, before the app asks for it: ended with the app.)
             # (ARMADA_LINT_FOLLOW: it ends with this lint, killed too.)
@@ -1575,7 +1580,7 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             # daemon it started.)
             seeding = subprocess.Popen(
                 [os.path.join(ROOT, "tools/dev/armada-lint"), "seed"],
-                env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE), "ARMADA_LINT_FOLLOW": str(os.getpid()), **switched, **({"ARMADA_LINT_SEED": seed} if seed not in ("1", "cut-off", "refused", "skills-refused") else {})},
+                env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE), "ARMADA_LINT_FOLLOW": str(os.getpid()), **switched, **({"ARMADA_LINT_SEED": seed} if seed not in ("1", "cut-off", "refused", "skills-refused", "settings-unread") else {})},
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,

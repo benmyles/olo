@@ -623,6 +623,20 @@ if [ -n "${ARMADA_LINT_CUT_OFF:-}" ]; then
     fi
   fi
 fi
+# (ARMADA_LINT_SETTINGS=unread: the app's settings a file it can't read, for the lint's
+# "Armada's Settings Unread" (found-7): a newer Armada's, with a kind of sign-in this one
+# doesn't know, made up, in the made-up home's .config, where that entry gives the app its
+# XDG_CONFIG_HOME. Only ever in the made-up home: HOME was found to be one above.)
+if [ "${ARMADA_LINT_SETTINGS:-}" = unread ]; then
+  if ! mkdir -p "$HOME/.config/olo-agent-armada" || ! printf '%s\n' '{' \
+    '  "hosts": [' \
+    '    {"id": "lab", "label": "Lab", "address": "sam@lab.example",' \
+    '     "ssh_auth": {"kind": "passkey", "reference": "op://sam-vault/lab/key"}}' \
+    '  ]' '}' >"$HOME/.config/olo-agent-armada/hosts.json"; then
+    unmet=$((unmet + 1))
+    echo "armada-lint: the settings file it can't read wasn't written in the made-up home" >&2
+  fi
+fi
 if [ "$failed" -gt 0 ] || [ "$unmet" -gt 0 ]; then
   said=""
   [ "$failed" -gt 0 ] && said="$failed of the seed's oa calls failed"
