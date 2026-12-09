@@ -2107,12 +2107,17 @@ pub fn parse_probe_output(stdout: &str, is_local: bool, authenticated_pubkey: Op
     }
 }
 
+/// How long Set Up and Deprovision wait for their probe of a host to end, every part of it
+/// (the agents' `~/.ssh` looked in, their temporary folder counted, cut at 10 s, …): past it,
+/// "Couldn’t Inspect" and the connection's "remote command timed out".
+const PROBE_WAIT: Duration = Duration::from_secs(20);
+
 /// Step 1 of the wizard: read-only host inspection + setup plan generation.
 pub fn inspect_host(req: &SetupRequest, key_passphrase: Option<&str>) -> Result<(HostProbe, Vec<SetupStep>), SetupFailure> {
     let (runner, auth_pubkey) = connect_runner(&req.target, key_passphrase)?;
     let blob = extract_key_blob(auth_pubkey.as_deref());
     let script = probe_script(req.mode, blob.as_deref());
-    let out = runner.exec(&script, None, Duration::from_secs(20), |_| {}).map_err(|e| SetupFailure {
+    let out = runner.exec(&script, None, PROBE_WAIT, |_| {}).map_err(|e| SetupFailure {
         title: olo_kit::tr!("Couldn’t Inspect {}", req.target.display_host()),
         detail: olo_kit::tr!("Connected to the host, but reading system information failed. Nothing on {} was changed.", req.target.display_host()),
         output: olo_kit::words::of_said(&e),
@@ -3698,7 +3703,7 @@ pub fn inspect_for_deprovision(req: &DeprovisionRequest, key_passphrase: Option<
 }
 
 fn inspect_for_deprovision_by(runner: &Runner, req: &DeprovisionRequest) -> Result<(DeprovisionProbe, Vec<DeprovisionStep>), SetupFailure> {
-    let out = runner.exec(&deprovision_probe_script(), None, Duration::from_secs(20), |_| {}).map_err(|e| SetupFailure {
+    let out = runner.exec(&deprovision_probe_script(), None, PROBE_WAIT, |_| {}).map_err(|e| SetupFailure {
         title: olo_kit::tr!("Couldn’t Inspect {}", req.target.display_host()),
         detail: olo_kit::tr!("Connected to the host, but checking Olo Agent Armada installation failed. Nothing on {} was changed.", req.target.display_host()),
         output: olo_kit::words::of_said(&e),
@@ -4913,10 +4918,11 @@ mod tests {
     }
 
     /// `script` run here by `/bin/sh -c` with `args`, its PATH `path` and its HOME `home`, as
-    /// a probe's piece runs on a host: the first 1 MiB it wrote, how much it wrote in all, and
-    /// how long it took. None where it hadn't ended in 10 s: it, and all it started, are then
-    /// ended (a reader held by a FIFO too).
-    fn ended_within(script: &str, args: &[&str], path: &str, home: &Path) -> Option<(String, usize, Duration)> {
+    /// a probe's piece runs on a host: the first 1 MiB it wrote, and how much it wrote in all.
+    /// None where it hadn't ended within [`PROBE_WAIT`], Set Up's own wait for the probe on a
+    /// host (a test fails where Set Up would, never on a clock of its own): it, and all it
+    /// started, are then ended (a reader held by a FIFO too).
+    fn ended_within(script: &str, args: &[&str], path: &str, home: &Path) -> Option<(String, usize)> {
         use std::io::Read as _;
         use std::os::unix::process::CommandExt as _;
         let started = std::time::Instant::now();
@@ -4936,7 +4942,7 @@ mod tests {
             (kept, all)
         });
         while child.try_wait().unwrap().is_none() {
-            if started.elapsed() > Duration::from_secs(10) {
+            if started.elapsed() > PROBE_WAIT {
                 // SAFETY: the group the test started for it, and nothing else.
                 unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
                 let _ = child.wait();
@@ -4945,9 +4951,8 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        let taken = started.elapsed();
         let (kept, all) = reader.join().unwrap();
-        Some((String::from_utf8_lossy(&kept).into_owned(), all, taken))
+        Some((String::from_utf8_lossy(&kept).into_owned(), all))
     }
 
     /// A FIFO at `at`, of the test's own.
@@ -4959,11 +4964,11 @@ mod tests {
 
     /// Both probes read Set Up's records bounded (ARMADA-HOST-9 S-3): each only where it is a
     /// regular file with something in it, and 16 KiB and a byte of it at most, so one too long
-    /// is known as such and never read in part as if it were whole. Whatever else is there (8
-    /// GiB, a record padded past the bound, a FIFO, a device, a garbled one, an empty file) is
-    /// unread, a state of its own, said at once in a line; none there is none; a real one is
-    /// read. The piece runs as on a host, its own shell here, in a home of the test's, root's
-    /// record at a path of the test's too.
+    /// is known as such and never read in part as if it were whole. Whatever else is there (4
+    /// TiB, a record padded past the bound, a FIFO, a device, a garbled one, an empty file) is
+    /// unread, a state of its own, said in a line within the probe's wait; none there is none;
+    /// a real one is read. The piece runs as on a host, its own shell here, in a home of the
+    /// test's, root's record at a path of the test's too. (No clock: a whole read is a hold.)
     #[test]
     fn a_record_of_set_ups_that_cant_be_read_is_known_unread_at_once() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -4975,8 +4980,8 @@ mod tests {
         let piece = records_read_sh().replace(SYSTEM_RECEIPT_PATH, &sys.display().to_string());
         let path = std::env::var("PATH").unwrap_or_default();
         let found = |what: &str| {
-            let (said, all, taken) = ended_within(&piece, &[], &path, &home).unwrap_or_else(|| panic!("{what}: the probe held 10 s"));
-            assert!(all < 32 << 10 && taken < Duration::from_secs(5), "{what}: {all} bytes said, in {taken:?}");
+            let (said, all) = ended_within(&piece, &[], &path, &home).unwrap_or_else(|| panic!("{what}: the probe held past its wait"));
+            assert!(all < 32 << 10, "{what}: {all} bytes said");
             let probe = parse_deprovision_probe(&said, false);
             (probe.receipt, probe.receipt_unread)
         };
@@ -4988,8 +4993,11 @@ mod tests {
         assert_eq!(found("a real one"), (Some(record.clone()), RecordsUnread::default()));
         std::fs::write(&user, format!("{}{json}", " ".repeat(RECEIPT_MOST))).unwrap();
         assert_eq!(found("a real one padded past the bound"), (None, user_unread));
-        std::fs::File::create(&user).unwrap().set_len(8 << 30).unwrap();
-        assert_eq!(found("8 GiB"), (None, user_unread));
+        // (Its 16 KiB and a byte read at once; read whole, its holes come as zeros at memory's
+        // speed, minutes at the least: a read past the bound is held past the probe's wait,
+        // and found so with no clock.)
+        std::fs::File::create(&user).unwrap().set_len(4 << 40).unwrap();
+        assert_eq!(found("4 TiB"), (None, user_unread));
         std::fs::write(&user, &json[..json.len() / 2]).unwrap();
         assert_eq!(found("a garbled one"), (None, user_unread));
         std::fs::write(&user, "").unwrap();
@@ -5142,8 +5150,8 @@ mod tests {
         std::fs::set_permissions(base.join("bin/getent"), std::fs::Permissions::from_mode(0o755)).unwrap();
         let path = format!("{}:{}", base.join("bin").display(), std::env::var("PATH").unwrap_or_default());
         let daemon = base.join("home/.local/bin/olo-armadad");
-        // Whether the look saw Set Up's wrapper; None where it hadn't ended in 10 s.
-        let look = || ended_within(reads, &[&me, ""], &path, &base.join("home")).map(|(said, _, _)| said.lines().any(|l| l == "QUIC_WRAP=1"));
+        // Whether the look saw Set Up's wrapper; None where it hadn't ended within the probe's wait.
+        let look = || ended_within(reads, &[&me, ""], &path, &base.join("home")).map(|(said, _)| said.lines().any(|l| l == "QUIC_WRAP=1"));
         make_fifo(&daemon, 0o755);
         assert_eq!(look(), Some(false), "a FIFO in the home held Set Up's look");
         std::fs::remove_file(&daemon).unwrap();
@@ -5280,8 +5288,7 @@ mod tests {
         let (blob, pubkey) = ("AAAAC3NzaC1lZDI1NTE5AAAAITestKey", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation");
         let part = the_accounts_part(Some(blob));
         let probe = |what: &str| {
-            let (said, _, taken) = ended_within(&part, &[], &path, &home).unwrap_or_else(|| panic!("{what}: the probe held 10 s"));
-            assert!(taken < Duration::from_secs(5), "{what}: {taken:?}");
+            let (said, _) = ended_within(&part, &[], &path, &home).unwrap_or_else(|| panic!("{what}: the probe held past its wait"));
             let p = parse_probe_output(&said, false, Some(pubkey.into()));
             (p.dedicated_key_authorized, p.dedicated_keys_unread)
         };
@@ -5350,24 +5357,31 @@ mod tests {
 
     /// Of the agents' `~/.ssh`, the probe looks in [`SSH_FILES_MOST`] files for private keys
     /// and counts the rest (ARMADA-HOST-9 S-4): 10,000 files there held it a file at a time,
-    /// past its wait. Those not looked in are said with what every agent can use.
+    /// past its wait. Every one of them a private key here, the probe's own count says how many
+    /// it looked in, with no clock: [`SSH_FILES_MOST`], never all 10,001 (a 5 s clock failed on
+    /// a release's machine slow to start processes, found-11, the probe well within its bound).
+    /// Those not looked in are said with what every agent can use.
     #[test]
     fn ten_thousand_files_in_the_agents_ssh_hold_no_probe() {
+        const KEY: &str = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaA==\n";
         let base = crate::test_dir::TestDir::new("ssh-files");
         let home = base.join("home");
         let ssh = home.join(".ssh");
         std::fs::create_dir_all(&ssh).unwrap();
-        std::fs::write(ssh.join("a_key"), "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaA==\n").unwrap();
+        std::fs::write(ssh.join("a_key"), KEY).unwrap();
         for i in 0..10_000 {
-            std::fs::write(ssh.join(format!("f{i:05}")), "").unwrap();
+            std::fs::write(ssh.join(format!("f{i:05}")), KEY).unwrap();
         }
         let path = probe_bin(&base, &home).display().to_string();
-        let (said, all, taken) = ended_within(&the_accounts_part(None), &[], &path, &home).expect("the probe held 10 s");
-        assert!(taken < Duration::from_secs(5) && all < 64 << 10, "{all} bytes said, in {taken:?}");
+        let (said, all) = ended_within(&the_accounts_part(None), &[], &path, &home).expect("the probe held past its wait");
+        assert!(all < 64 << 10, "{all} bytes said");
         let p = parse_probe_output(&said, false, None);
-        assert_eq!((p.account_secrets.clone(), p.account_keys_unnamed, p.account_ssh_unlooked), (vec!["~/.ssh/a_key".to_owned()], 0, 10_001 - SSH_FILES_MOST));
+        let looked_in = p.account_secrets.len() + p.account_keys_unnamed;
+        assert_eq!((looked_in, p.account_ssh_unlooked), (SSH_FILES_MOST, 10_001 - SSH_FILES_MOST), "keys found: {:?} and {} more", p.account_secrets, p.account_keys_unnamed);
+        assert_eq!(p.account_secrets.first().map(String::as_str), Some("~/.ssh/a_key"));
         let line = p.no_sandbox_line(SetupMode::DedicatedUser);
-        assert!(line.ends_with(": ~/.ssh/a_key, more than 999 files in ~/.ssh Set Up didn\u{2019}t look in."), "{line}");
+        let ends = format!(", {} other private keys in ~/.ssh, more than 999 files in ~/.ssh Set Up didn\u{2019}t look in.", SSH_FILES_MOST - SHOWN_KEYS);
+        assert!(line.ends_with(&ends), "{line}");
     }
 
     /// The probe runs no `olo-armadad` it finds to ask its version (ARMADA-HOST-9 S-4): the one
@@ -5388,8 +5402,8 @@ mod tests {
         let from = script.find(&format!("if [ -x \"{INSTALL_BIN_PATH}\" ]; then")).unwrap();
         let piece = script[from..from + script[from..].find("\nfi\n").unwrap() + 4].replace(INSTALL_BIN_PATH, &base.join("none/olo-armadad").display().to_string());
         let path = format!("{}:{}", probe_bin(&base, &home).display(), found.display());
-        let (said, all, taken) = ended_within(&piece, &[], &path, &home).expect("the probe held 10 s");
-        assert!(!home.join("ran").exists() && all < 4096 && taken < Duration::from_secs(5), "{all} bytes said, in {taken:?}");
+        let (said, all) = ended_within(&piece, &[], &path, &home).expect("the probe held past its wait");
+        assert!(!home.join("ran").exists() && all < 4096, "{all} bytes said");
         assert_eq!(said.trim(), format!("ARMADAD_PATH={}", daemon.display()));
     }
 
