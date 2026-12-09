@@ -5139,6 +5139,26 @@ it.
   Hide). Calendar's calendars and assistant; Phone's and Telegram's
   lists (a conversation opened comes in front; its header's back arrow,
   12 points before its picture, goes back).
+- `widgets::Split` and `split_divider(&split, y, name, on_change)` (a
+  pane under the rest the person sizes and puts away: what is selected
+  above, read whole below; Ben, 2026-12-08, of the Status Board: "there
+  needs to be a split pane thing here so that the bottom part is the
+  full view of the selected item"). `SidePane` is the same beside the
+  rest. The view keeps a `Split` (`Split::new(height,
+  min).restored(height, collapsed)`, its `height()` and `collapsed()`
+  kept in `save_state`), lays the pane out `split.shown(total, rest)`
+  tall under the rest (0 put away), and gives the divider, in the
+  `relative` column the two are in, the pane's top as `y`: across the
+  column, its grip the 6 points over the pane, nothing drawn (the two
+  wells' edges are the divider). Dragged, it sizes the pane (down to
+  `min`), puts it away dragged on past half that, brings it back
+  dragged up from the column's foot (a grip stays there), and a double
+  click does either (as does `toggle()`, for a menu's Show and Hide);
+  `on_change` is told when what shows changed. It gives way first:
+  where the column is too short for `rest` and `min` both (a
+  horizontal third: "Tiling layouts"), `shown` is 0 and `gave_way()`
+  true, and the view leaves the divider out; taller again, it is back
+  as it was. Agents read a Splitter (its height, or "hidden").
 - `widgets::light(Light)`, `light_of(light, across)`, `busy_of(across)`
   (`widgets/light.rs`): a status light before a line of words that
   says how a thing stands, 8 points across (`LIGHT`), in the look's

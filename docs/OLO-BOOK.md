@@ -858,7 +858,8 @@ vanished.
 | `BColorControl` | `ColorControl::new(id, rgb).on_change(..).build(cx)` | |
 | | `MonthGrid::new(name, year, month, today).chosen(a, b).marked(days).on_pick(..).on_turn(..)` | a month to pick a day from; it keeps nothing, you show what it says |
 | | `ArrowButton::back("Previous Week")`, `ArrowButton::on("Next Week")` | a pair, flush, to step through what a window shows |
-| | `Sidebar`, `SidePane`, `ToolBar`, `Banner`, `KeyHint`, `Graph`, `Timeline`, `Spectrum`, `CellGrid`, `ThumbnailPicker`, `find_bar` | what BeOS didn't have |
+| | `Split::new(height, min)`, `split_divider(&split, y, name, on_change)` | a pane under the rest (what is selected, read whole), sized by its divider and kept by the app, giving way first where the window is short; `SidePane` is the same beside |
+| | `Sidebar`, `SidePane`, `Split`, `ToolBar`, `Banner`, `KeyHint`, `Graph`, `Timeline`, `Spectrum`, `CellGrid`, `ThumbnailPicker`, `find_bar` | what BeOS didn't have |
 
 **If an app needs a widget or behaviour another could use, it goes in
 the kit** (`crates/kit`), documented in HACKING.md, with an example in
