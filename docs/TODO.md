@@ -13,6 +13,590 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 23:32 to 00:27 UTC, 2026-12-09: `77f92f34e` on GitHub after its checks and machine run; projects (HOST-12), a turn's end told twice and the limit's two gaps on main (`a6fbc4343`); 8 A and skills back for tests that need a project; the file manager's window joined onto projects
+
+- **The batch on `77f92f34e`: its pre-push checks alone passed at
+  23:41:33** (both "ui-lint: 0 errors", 230 entries with 0 errors, none
+  "not linted", "checks exit 0"; written down as passed for
+  `77f92f34e`). Its machine run started straight after
+  (`push/vm2/go-77f92f34e.log`).
+- **`MAIN 77f92f34e` to all ten at 23:31** (people part 2 `e7b9f6d75`,
+  full-permissions-asked `1912923ef`, the TODO commit; rebase notes:
+  `acting`/`said_in`/`person_acted`, `PushSubs` numbered,
+  `start_held(.., by)`, `WIRE_LEVEL` 3). builder-10 cleared part 2's
+  scratch and its pre-rebase branch (keeps its worktree's `target`, 45
+  GiB, for its next item).
+- **Requests 42 and 74 marked done on the work pin (47 of 79).** 42:
+  avatars and the tip were part 1 (GitHub, 22:43); who did what is part
+  2 (main, 23:30). 74: the Full Permissions proof ran in my own run on
+  each daemon.
+- **ARMADA-HOST-3 (pins and the Status Board's message row; requests 12,
+  13, 18, 20, 23, 26 to 30, 39, 40, 46, 47, 51) moved from builder-2's
+  queue to builder-10 at 23:33** (`items/ITEM-b10-host-3.md`, on the
+  699-line item of 12-07): `PLAN ARMADA-HOST-3` first, for parts A, B,
+  C. What the PLAN must take in since the item was written: W is on main
+  (grid, pictures, `command`, wide); a press stays a person's alone, and
+  the PLAN lists each thing a person can do to a pin and says which an
+  agent may through `oa pin` (my lean: all but a press); no sandbox, so
+  a pin fed by a script runs as the agent's jobs do, bounded, and not
+  while nobody has the pin in front of them; what a person does to a pin
+  is theirs in Activity; `TestDir`; live cases named for each part,
+  Antigravity's written unrun. builder-2 told (it keeps B4 and 4 C).
+- **ARMADA-HOST-3 (builder-10): `PLAN` at 23:42
+  (`/var/tmp/olo-builder-10/plan-host3.md`, 246 lines), `GO` 23:44**
+  (`items/GO-b10-host-3.md`). The plan: `PinInfo` gains optional
+  `folds`, `attention`, `presses`, `kind`, files and `source`,
+  `DaemonStatus::pins` 2, 3, 4; a table of what each block does with too
+  much; the picture drawn by a connected app through a new
+  `olo_kit::offscreen` (the window's own Blade renderer into a texture
+  read back), asked by the daemon over the presence channel, `oa pin
+  set` waiting 2 s at most and `oa pin look` 5 s; `PinFold` for the
+  owner, the lead or a person; a press kept by the daemon with its
+  receipt's words and the owner's `oa pin answer`; `--attention` bounded
+  (one a pin each 10 minutes, 3 asking pins an agent); `Send` gains
+  `about` (the Pins tab's pins, the board's selected entries, jobs and
+  slots by id, the daemon writing the line); the kit gains `Split`; ten
+  kinds whose views ship with the daemon and travel with the pin; pin
+  files by W's road; a source by the job road (2 s least in front, 60 s
+  `--always`, never the build slot, 8 a tree). **My answers:** (1)
+  app-drawn alone, no host-side drawer here; (2) a press stays a
+  person's alone, `oa pin press` is a person's `PinAction`; (3) dragging
+  a card and Refresh stay, only the entry row goes, Complete Item
+  becomes Dismiss; (4) no `team` kind; (5) the amber badge for Decisions
+  that wait. **My conditions:** the window's drawing path added to and
+  never changed, an offscreen failure is "no picture" in words, every
+  app's lint at A's landing; its cost measured on the ordinary build; a
+  bound on draws across an agent's pins; the picture's bytes never
+  decoded by the daemon, bounded, written as a plain file directly in
+  the agent's files folder (`pin-NAME.png`: `its_own_files` is not
+  widened to a subfolder), new name and rename, no link followed; only
+  the pin's box as set (a test holds that what a person typed isn't
+  drawn); the daemon's own caps said with or without an app; `oa pin
+  answer`'s words an agent's, capped, under its name; a source run only
+  for its owner, the lead or a person (another agent's `oa pin get`
+  starts none); the app in a live case in a home, runtime folder and
+  socket of the run's own. Told to Ben on the work pin as rulings 6 to
+  8.
+- **ARMADA-HOST-9 R (rootless containers by Set Up; request 48) moved
+  from builder-3's queue to builder-4 at 23:45**
+  (`items/ITEM-b4-9R.md`): after its `READY refused-card`, from
+  builder-3's plan agreed at 06:25 and my GO's six points, `PLAN
+  ARMADA-HOST-9 R` first. What changed since: the sandbox is gone (an
+  agent has no `NO_NEW_PRIVS`, so the proof in an agent's shape can
+  run); an agent's runtime folder moved (HOST-19); E5 (Set Up's
+  passwordless-sudo option goes, Take Back… stays); machines only,
+  nothing changes this host. builder-3 asked to name any code or probe
+  of its own for it. Its order now: 8 A's rebase, activity-corrects'
+  rebase, D4, the lint's folder, 8 B. All fifteen pins requests marked
+  in flight on the work pin (builder-10).
+- **8 A `43d664773` (builder-3): every line new since my 12:50 read is
+  now read** (`review-8a2/new-ctx.txt`, 2,957 lines: `deliver.rs`'s
+  job-end entry, `endpoints.rs`'s refusals in a hold's and a log's own
+  words, `engine.rs`'s `jobs_and_slots`, `holds.rs`, `jobs.rs`'s
+  `take_up`/`take_up_jobs`/`pidfd_of`/`cancel_by`/`end_words`/`plain`/`slots_changed`,
+  `slot_size.rs`'s tree slot, the proto, AGENT-NOTES, HACKING, the four
+  live cases). Nothing found to send back. Checked on the way: a job's
+  end (`InboxKind::JobEnded`) is no person's message, so at an
+  out-of-quota line it waits like the rest (agy-quota's rule holds);
+  `slots_changed` drops a subscriber whose queue is full exactly as
+  main's other pushes do (`subs.retain(try_send)`); on its rebase
+  `JobRunner`'s push list must become People part 2's numbered
+  `PushSubs`. It still conflicts on main in `apps/armadad/src/cli.rs`;
+  lands after `REBASED 8 A` and my run (Codex mock `slot-set-by-agent
+  slot-held-across-update slot-holder-killed slot-shared-by-two`; Claude
+  Code `slot-holder-killed job-end-told` once on each daemon).
+- **quota-hook-exact (builder-9): `PLAN` at 23:35, `GO` 23:36, a note at
+  23:37.** Part 1 as planned: the typed road records which of a person's
+  messages its fixed line was typed for at an out-of-quota agent, and
+  the prompt hook hands exactly those whatever the state has become (the
+  race shown failing first; one more test line: a message arriving
+  between Return and the ask goes with the next line). Part 2 changed by
+  what Claude Code's public hooks reference says (looked up for me by a
+  documentation agent, the public question alone; a document's words, to
+  be checked against the installed 2.1.340's text): `StopFailure` "runs
+  instead of Stop when the turn ends due to an API error", is given
+  `error` (`rate_limit`, `billing_error`, `server_error`, … eleven
+  kinds), optional `error_details` and `last_assistant_message`, takes a
+  matcher on `error`, and its output is ignored; the transcript "may lag
+  … may not yet include the current turn's most recent messages when a
+  hook fires"; Notification has
+  `quota_auto_resume_fired`/`_stale`/`_disabled` for a usage-limit
+  pause; which of Stop or StopFailure fires at the account's usage limit
+  is not said. So: the transcript's last record is not the road (dropped
+  unless shown needed); the daemon registers `StopFailure` for the
+  Claude Code agents it starts, `rate_limit` sets the mark (persons' own
+  messages alone by every road, till the reader's first state other than
+  working or the run's end) with an event, any other kind writes the
+  event alone; it hands nothing and types nothing; READY says what an
+  older Claude Code does with the unknown event, whether the
+  Notification kinds are seen today (a follow-up, not built here), and
+  what the reader says of a Claude Code whose turn ended on a limit's
+  error with no menu up (if idle: a gap said, not mended here). One of
+  its own live cases once through the pool shows the settings are still
+  taken; no case drives a real Claude Code to a limit.
+- **Skills, ARMADA-HOST-1 part A (builder-5; requests 1, 2): read whole
+  as `fe22f7a74` (its rebase of `0fac69ec7` onto `76083f2ca`; applies
+  cleanly on `77f92f34e`), pictures looked at (default, Codex selected
+  dark, failed, own, installing, German, the layouts sheet). `FIX` sent
+  23:40, seven points, three musts:** (1) a manifest's `HOME` is never
+  the agent's: the start sets `HOME` to the daemon's home after
+  `skills_for_start` has read the manifest's (engine.rs 4659 against
+  4721), so such an agent's skills went where its harness never reads
+  and not where it does; (2) the tab's `skills_pane` outlives its host:
+  `doing` is never cleared when the answer is another host's and nothing
+  resets it where `pool_pane` is reset, so Install Skills stays grey on
+  every host till the app restarts, and one host's failure shows under
+  another's program; (3) `tools/dev/armada-lint` guards its `rm -rf` of
+  the two skills by comparing HOME with the account's home as words: a
+  trailing slash or a link passes it (compare with `-ef`); (4) a
+  manifest's `CLAUDE_CONFIG_DIR`/`CODEX_HOME` not a whole path is
+  skipped, said; (5) words: "them" and "a marker line" name nothing (the
+  skills and the "Kept up to date by Olo" line, in all 13 catalogs); (6)
+  Install Skills grey with no reason in the folded row: a tip in every
+  layout; (7) the tests' pid-named folders through `TestDir`. Kept: one
+  `account_own_daemon` for the pool, the temp folder and the skills; the
+  marker deciding whose; no switch; a Codex agent with a home of its own
+  gets both folders. Checked by me, read only: this account's
+  `~/.claude/skills/olo-agent-armada/SKILL.md` (12-07 22:34, 18 KB)
+  carries the marker, so the first agent's start after this host is
+  updated replaces it, and `~/.agents` doesn't exist and would be made:
+  in the release notes' draft for Ben.
+- **ARMADA-HOST-10 stage 2 (builder-7): `COMMIT ARMADA-HOST-10-stage-2
+  f9bab8ef3` at 23:48, one commit on `77f92f34e`** (60 files, +5,118
+  −163; its report `/var/tmp/olo-builder-7/fix-stage2.md`). Compared
+  with `603e7ff22` (read whole at 22:52): 634 lines new in 266 hunks,
+  231 of the hunks the eleven other catalogs' one new sentence; every
+  new line of code, HACKING, English and German read
+  (`review-10s2/new-code.txt`). My eight points, each met: (1)
+  `agent_in_front()` (none while a file manager is shown) for
+  `place_now`, `typed`, `notified` and `arrivals::looked_at`, and
+  `choose_agent()` for the seven routes that show an agent (a note
+  pressed, the Fleet, a person followed, a launch, a terminal opened,
+  `--agent`, the row); (2) `FolderWin::drags_out()` = `may_change()`: no
+  drag from the list, icon or column view of a pane that changes
+  nothing; (3) the copies opened are bounded (`room_for`: refused where
+  it would leave under 512 MB free, asked before a byte is asked for and
+  again at the size the host answers; `prune_opened` on
+  `~/.cache/armada-open` alone: a week old goes, then the oldest over
+  512 MB, never the one just opened nor one written in the last minute,
+  links neither followed nor removed, emptied folders go); (4) the row's
+  folder in `style::secondary_text`, no colour literal left in the app
+  (pictures `two-light-1x`, `two-dark-1.5x` looked at: secondary grey
+  unselected, the row's text colour selected); (5) `readdir`'s null with
+  errno set (cleared before each read) is refused "partway through", the
+  app drops the pages that came (no test: it needs a file system that
+  fails on purpose); (6) its eleven tests on `TestDir`; (7) the test
+  `a_file_managers_keys_are_a_terminals_program_while_it_is_in_front`
+  (⌘1, Ctrl+Shift+1, Alt+1 bound to `files:view-icons` only while a file
+  manager is shown); (8) ⌘N is New File Manager until HOST-12 lands and
+  says otherwise. Its round 9: clippy clean in its lines, nine packages'
+  fast tests passed, journal redone (1,074 entries), both Armada lints 0
+  errors, `home-follows-agent` Codex mock PASS on each daemon. **My run
+  of it started 23:49 in tree-3** (`review-10s2/r2`: tests, build, both
+  lints, `home-follows-agent` with Codex on the mock and the real Claude
+  Code once on each daemon). Antigravity's case owed.
+- **ARMADA-HOST-12 (builder-8): `COMMIT ARMADA-HOST-12 2b33cde83` at
+  23:52, on `77f92f34e`** (58 files, +5,375 −217). Compared with
+  `cb29edb56`: 39 lines new in 8 hunks, all read
+  (`review-12c/new-ctx.txt`). **The terminals test's race was the test's
+  alone:** the first engine, only dropped, lived on up to 0.7 s (its
+  monitor holds it through a look and the 600 ms sleep after one while a
+  terminal lives) and saved its first look at the terminal just started;
+  the second engine's settle of the old tree of terminals, a read then a
+  write in one deferred transaction, was refused at once by that commit
+  (SQLite never waits to make a read transaction a write one:
+  `SQLITE_BUSY`/`SQLITE_BUSY_SNAPSHOT`, the busy timeout not applying),
+  which `settle_old_terminals` only logs. Shown: the dropped engine
+  alive after the drop in 40 of 40 runs, committing after it in 29 of 40
+  at load 97 and 39 of 40 beside two copies of the core suite; a scratch
+  copy holding the write lock failed with my run's exact assertion. A
+  daemon can't meet it (an update execs in its own process; a second
+  start gives up at the socket before opening the state; one connection
+  behind a mutex). The mend: the tests' `ended(eng)` (drops the last
+  handle, waits till neither the engine nor its database is left), used
+  by its test and by
+  `a_run_taken_up_from_an_earlier_daemon_still_has_its_conversation_found`;
+  AGENT-NOTES says what was measured. Its round: clippy 0, 673 fast
+  tests passed, both Armada lints 0 errors, its test 20 of 20 and the
+  Codex conversation test 10 of 10 under load. **My run of it started
+  23:53 in tree-11** (`review-12c/r3`: tests, build, both lints,
+  `lead-in-a-project` with the real Claude Code once on each daemon).
+  **It and the file manager's `f9bab8ef3` conflict with each other**
+  (`apps/armada/src/main.rs`, `crates/protocol/src/app_keys.rs`, the 13
+  catalogs): the first to pass my run lands, the other rebases, and ⌘N
+  is settled then. Found by builder-8, not mended: (a) the database's
+  read-then-write transactions (the settle, `prune_agent`,
+  `forget_marked_pruned` and three more) are deferred, so with a second
+  connection they fail at once instead of waiting;
+  `TransactionBehavior::Immediate` would make them wait (a small item
+  after the landing); (b) making, renaming or moving a project is in the
+  audit log alone, not in Activity's People (a follow-up to People part
+  2).
+- **My run of `f9bab8ef3` (tree-3, 23:49–): two tests failed in it,
+  neither the commit's.** (1)
+  `tree_rows::keep_it_going_is_one_setting_in_its_pane_and_above_the_terminal`
+  ("the window's looper answers: Disconnected", at its last step: the
+  Advanced window gone). Run alone from the built test programs, turn
+  about, at load 85–120: **on main's own build (`77f92f34e`, tree-2a's)
+  1 failure in 290, on `f9bab8ef3` 3 in 300, each at the same step.** A
+  race of the test, on main already. Likely cause (read, not yet shown):
+  the head's box is a `run_daemon_action`, after which the app reads the
+  host's state again; the test's stand-in host (`one_agent_host`,
+  `listed` unset) answers its list of agents with none, `apply_snapshot`
+  takes that (views not ordered), and `close_gone_advanced` closes the
+  agent's Advanced window; the test's last step usually gets there
+  first. The mend is the test's (its host lists agent a), with the cause
+  shown by a run that fails on purpose: a rider for builder-7's rebase.
+  (2) folder-view's
+  `watch::tests::a_folder_swapped_for_another_is_still_followed` ("no
+  matching change" within its 3 s, by the real clock, at load 125;
+  `watch.rs` not changed by the commit; alone 10 of 10): one more test
+  by the real clock, on the list of flaky tests. The rest of the run:
+  build 0, both Armada lints 0 errors; live cases going.
+- **The order of the three that arrived together on `77f92f34e` (mine,
+  23:56; told to builder-7, builder-8, builder-3):** ARMADA-HOST-12
+  `2b33cde83` first if my run passes, then 8 A `1c91fdea5` cherry-picked
+  on it (no conflict), then HOST-10 stage 2 rebased onto both by
+  builder-7 (it conflicts with HOST-12 in `main.rs`, `app_keys.rs` and
+  the 13 catalogs, and with 8 A in `armada-proto/src/lib.rs`). Why
+  builder-7 rebases: `choose_agent()` is its own, and every place
+  HOST-12 shows an agent must go through it. If HOST-12's run fails,
+  `f9bab8ef3` lands as it is. **The keys (my ruling):** New File Manager
+  keeps ⌘N, Ctrl+Shift+N, Alt+N; New Project keeps ⌥⌘N and takes
+  Ctrl+Alt+N on Windows' keys and Alt+Cmd+N on BeOS' (builder-8 checked
+  both are free in every app and on the desktop, and agrees); a test
+  that no two commands of an app answer one key on any key set, if there
+  is none.
+- **8 A `REBASED 1c91fdea5` (builder-3, 23:53) on `77f92f34e`:** the ten
+  lines the rebase changed are read (`PushSubs` in `CoordState`,
+  `retain(|(_, tx)| …)`, `tests/holds.rs` on `TestDir`): with my read of
+  `43d664773`, read whole, nothing to send back. Its round: clippy 0,
+  322 fast tests, both Armada lints 0 errors, the four slot cases with
+  Codex on the mock PASS on each daemon. My run of it follows HOST-12's
+  landing. **activity-corrects `c0fa045dc`** (on `77f92f34e`; its gate
+  running, `REBASED` to come): read whole. A turn's end told again
+  (`corrects`) keeps each person's marks of the earlier
+  (`Db::write_event` copies them where the earlier is the same agent's
+  turn's end; `mark_activity` puts a later mark on the one that corrects
+  it, by the key's index, in one statement over the marked), and is no
+  news to an app that had heard of the earlier; ui-lint says each tab it
+  didn't look at and counts them on the entry's line and the run's last
+  ("0 errors, 6 tabs not looked at"), a clean entry kept with its count;
+  2 B's pin test holds its writer off; the fourth value on
+  scratch-tidy's "not linted" return (three would have read "not enough
+  values to unpack"). Nothing found. **D4** `a76c659b5` on `armada-d4`,
+  its gate after. Nothing of 9 R exists with builder-3 but the plan, my
+  GO, passt's help and two checked cloud images.
+- **quota-hook-exact `READY bb4adefff` (builder-9, 23:55) on
+  `77f92f34e`** (5 files, +304 −20): read whole
+  (`review-qhe/code.diff`), nothing found. Part 1: the fixed line typed
+  at an agent out of quota carries the ids of the person's own messages
+  kept then (`Typed::only`), and its prompt hook hands exactly those
+  whatever the state has become (shown failing on main first: the hook
+  handed the agent's message and a person's that came after the Return).
+  Part 2: `StopFailure` registered for every Claude Code the daemon
+  starts; `error` a word of `[a-z0-9_]` or "unknown", `error_details`
+  one line of 120 (`one_line` drops control and hidden characters); any
+  kind an event; at `rate_limit` with the screen still read working the
+  run is marked (`limit_met`): every road hands a person's own messages
+  alone till the first look that isn't working (an idle look only with
+  its prompt seen); nothing handed or typed; no transcript read. A
+  report is bounded whole (4 MiB) by `oa hook`. Live: `turn-end` once on
+  the real Claude Code 2.1.340 through the pool, no settings notice. No
+  conflict with any of the other four waiting. My run of it (tests,
+  build, `turn-end` once on each daemon) when a tree is free.
+- **B4 (builder-2):** coded on `host-4`, its round running; items 1–8 as
+  its note of 23:59 says; no READY yet.
+- **ARMADA-HOST-12 LANDED on local main at 00:04 as `2b33cde83`**
+  (fast-forward; request 57 done, 48 of 79). My run (`review-12c/r3`,
+  tree-11): 678 tests passed, the 10 failures the host container tests
+  podman can't make here and nothing else; build 0; both Armada lints 0
+  errors (22 entries each); `lead-in-a-project` PASS with the real
+  Claude Code on each daemon; `armada-live self-test` 40 of 40, `ui-lint
+  --self-test` 2 of 2; journal 1,072 entries. `MAIN 2b33cde83` to all
+  ten at 00:05. The seven dead test folders builder-8 found in
+  `/var/tmp` (`olo-armada-advanced-test-*`,
+  `olo-armada-countdown-test-*`, each one dead socket, its process gone)
+  removed by me. builder-8's next three, `ITEM-b8-after-12.md` (00:07):
+  projects-in-people (a project made, renamed or moved in Activity's
+  People), settle-waits (the read-then-write transactions made
+  immediate; PLAN first), test-host-scratch
+  (`projects::test_host::scratch` onto `TestDir`).
+- **The stacked run (00:05–, tree-11, `review-stack3/r1`):** `2b33cde83`
+  + 8 A (`25de8dd07`, from `1c91fdea5`; the one line that differs is
+  `pub(crate) mod access`, already so on HOST-12) + activity-corrects
+  (`3d8a8892e`, same change as `c0fa045dc`) + quota-hook-exact
+  (`ad42b3cf2`, same change as `bb4adefff`): tests, build, both Armada
+  lints, the four slot cases with Codex on the mock, `slot-holder-killed
+  job-end-told turn-end` with the real Claude Code, once on each daemon.
+- **`home-follows-agent` on the dev daemon: FAIL "hi.txt said 3.7 s
+  after it was written" (run 1209-000042): the case's measure, not the
+  product.** Claude Code 2.1.340's Write makes
+  `notes/hi.txt.tmp.PID.RAND`, writes it, and renames it later (the
+  run's `cases.trace`: the temporary file made at line 9791, the rename
+  at 11186, six of the daemon's looks and six short processes between,
+  at load 100); the file's mtime is the temporary file's writing, and
+  the name `hi.txt` exists only from the rename, which the daemon said
+  at once (approval 00:01:06.41, the file manager closed by the failing
+  case at 00:01:10.24). The case is to time from the file's ctime and
+  name each change it was told: builder-7's, in its rebase
+  (`NOTE-b7-run-riders.md`, 00:07, with the `keep_it_going` test's race
+  as a rider). The same case passed on the static daemon (0.03 s) and
+  with Codex on the mock on each.
+- **builder-7's trial rebase onto HOST-12 (`977bfc180`, branch
+  `host-10-on-12`):** the keys as ruled; every place that shows an agent
+  through `choose_agent` (HOST-12's Show Lead too); a file manager is
+  the host's, listed after the agents of whichever project is shown, put
+  away when a project is chosen; `SavedWindowState` keeps both; bar
+  order Armada, Edit, Files, Project, Agent, View; new tests
+  `one_key_presses_one_command_on_each_key_set` (olo-protocol) and
+  `a_file_manager_is_the_hosts_and_a_project_chosen_is_shown_in_its_place`.
+  COMMIT after the next MAIN.
+- **D4 `READY a76c659b5` (builder-3, 00:08) on `77f92f34e`** (15 files,
+  +851 −79): read whole (`review-d4/code.diff`). `oa prune` asks the
+  daemon what goes (`AgentPruneWhat`, who may prune and nobody else),
+  prints it with what stays, asks at a terminal (`--yes` answers; no
+  terminal goes on, the list its record; an older daemon only with
+  `--yes`), refuses while the agent or a job of its runs or waits;
+  `forget_kept` removes `STATE/agents/ID` and the agent's temporary
+  folder through main's `remove_tree` (no link followed, a mount left
+  and said); the start's sweep takes only the pasted files of an agent
+  with no record (its own fault found and mended: it had removed an
+  older build's `~/.ssh`). **Back with three small points
+  (`FIX-b3-d4.md`, 00:09):** a job's log elsewhere removed only as a
+  regular file directly in `STATE/jobs` (`remove_from` takes a tree: a
+  record naming a folder would take the folder); `--json` at a terminal
+  asked blind (with `--json` nothing is asked: without `--yes` the list
+  and stop); what the list prints made plain (the working folder and
+  jobs' names are not the daemon's words). Then its rebase (conflicts
+  with the stack in `cli.rs`, `db.rs`, `engine.rs`) and `COMMIT D4`.
+- **builder-3's lint item grows (`NOTE-b3-corrects-tabs.md`, 00:02):**
+  activity-corrects' own lints said "42 tabs not looked at" and 56
+  tiled, 51 before main's last changes (Agent in dark 2×, zoomed and
+  four layouts; Board and Pins in a vertical half and a quarter; Status
+  Board in dark, each with another window over it). To sort into by
+  design (a dialog's entry) and a loss, find what is over them, and make
+  a tab nobody looked at in a look an error of the run.
+- **builder-9's next: flaky-tests (`ITEM-b9-flaky.md`, 00:07):** each
+  test that fails now and then root-caused as builder-8 did the
+  terminals test (`claude_starts_with_its_hooks…`,
+  `a_start_that_ends_at_once…`, `a_codex_resume_waits_out…`, the QUIC
+  copy test, kit-base `written_whole_and_private`, folder-view
+  `a_folder_swapped_for_another_is_still_followed`, and any other judged
+  by the real clock under 5 s). PLAN first.
+- **PUSHED at 00:14:33: GitHub `main` = `77f92f34e`** (from `90230d3e1`,
+  eight commits, a fast-forward; no release, Ben's word of 20:10). On
+  exactly that commit: every app's layout check (230 entries at 0
+  errors, "checks exit 0" 23:41:33, written as passed) and the test
+  machine's run (`push/vm2/run.log`): the 14 host tests in Fedora 44
+  (00:02:54), the update from v2026.12.05.5, v2026.12.07, v2026.12.08.2
+  and v2026.12.08, and `an_update_finds_its_agents_login_folder_gone…`
+  and `lingering_turned_off_under_the_daemon…` from v2026.12.07 and
+  v2026.12.08, every one exit 0 (the last at 00:14:09). Local main is
+  one ahead (`2b33cde83`, projects).
+- **The stacked run found 8 A broken on HOST-12 (00:10):** 329 tests
+  passed, 4 failed, all four 8 A's own new engine tests at their first
+  `AgentUpsert`
+  (`a_hold_or_a_log_asked_by_a_process_not_of_the_run_is_refused_in_words`,
+  `a_jobs_command_and_log_are_read_by_its_own_alone`,
+  `an_agent_is_listed_the_hosts_slots_and_its_own_trees`,
+  `the_agent_that_asked_for_a_job_is_told_of_its_end_once`): they put
+  agents into `website` with no project made, which HOST-12 refuses
+  (`no_project`). Back with builder-3 (`FIX-b3-8a-on-12.md`, 00:11):
+  make each test's project with HOST-12's helper, look through 8 A for
+  the same assumption outside tests, and check the tree's own slot for a
+  project with no agent yet. The rest of that run, for its rebase: build
+  0; the tiled lint 0 errors (22 entries); `slot-set-by-agent`,
+  `slot-held-across-update`, `slot-holder-killed`, `slot-shared-by-two`
+  PASS with Codex on the mock and `slot-holder-killed`, `job-end-told`,
+  `turn-end` PASS with the real Claude Code, on the dev daemon.
+- **Three seeds never came up in that run's first lint (00:11:23):**
+  Armada's Hosts, Host Wizard and Deprovision "not linted: its daemon
+  wasn't seeded", each daemon alive with its log ended at "the Token
+  Pool it asks" (inside `ArmadaEngine::open` or just after), no socket
+  in 10 s, none of the time waited for a processor; all three began
+  within a quarter second, as I was putting tree-3 at its commits and
+  the test machine was installing; the tiled run two minutes later, and
+  the same lint on the two commits without 8 A, seeded all three. My
+  reading, not shown: held on the disk, which the seed's wait (schedstat
+  alone) doesn't count. In builder-5's lint item as point d.
+- **The two commits without 8 A passed my run (00:11–00:18, tree-3,
+  `review-stack2/r1`):** `2617fb040` (activity-corrects) + `a6fbc4343`
+  (quota-hook-exact), each the same change its builder sent: 194 tests
+  passed, 0 failed; build 0; both Armada lints 0 errors (22 entries
+  each; "42 tabs not looked at", 52 tiled: builder-5's item); `turn-end`
+  PASS with the real Claude Code through the Token Pool on each daemon
+  (runs 1209-001825, 1209-001836); `armada-live self-test` 40 of 40,
+  `ui-lint --self-test` 2 of 2. They land with skills as one MAIN if
+  skills' run passes, so that builder-7 joins the catalogs once.
+- **8 A's stacked run ended (00:19):** on the static daemon too, the
+  four slot cases PASS with Codex on the mock (1209-001627) and
+  `turn-end`, `slot-holder-killed`, `job-end-told` PASS with the real
+  Claude Code (1209-001826). So what stands between 8 A and main is its
+  four tests' projects.
+- **builder-2 (00:19), B4's first round:** build, clippy, words, the
+  plain lint and `armada-live self-test` pass; four core tests failed
+  and are mended (two new ones expected PostToolUse's hook to answer;
+  two existing ones broke on a rule too broad for "a box that can't be
+  read", now narrowed to a box with no call found or only its choices
+  left, nothing said of a blank screen). **Its tiled lint failed, 28
+  errors, one finding: the window's status line 0–1 pt under the
+  Activity tab's footer Save in a horizontal half and third.** Main's
+  own tiled lints are clean in my runs (77f92f34e at 23:41, 2b33cde83,
+  and the stack at 00:18), but the same place was seen once before on
+  main (the first builder's find, line 603 here: "once in ten entries of
+  one run"). `NOTE-b2-save-gap.md` (00:19): chase what the gap depends
+  on (the agent in front, its status line's words) and mend it where it
+  is, a commit of its own if it is main's.
+- **Scratch cleared (77):** 23 of my own private runtime folders under
+  HOME (`~/.olx-*`, each of an ended run, nothing listening in any; the
+  seven that weren't empty held podman's empty folders and a scratch
+  daemon's `owner` file); `.olx-push` (the batch checks') and the
+  running run's are kept.
+- **`COMMIT ARMADA-HOST-1-A 6b9d87201` (builder-5, 00:14) on
+  `77f92f34e`** (36 files, +1502 −68): the 325 lines new since
+  `fe22f7a74` read (`review-skills/new2-ctx.txt`), all seven points
+  answered: an agent's skills go in the home it is started with, the
+  daemon's, never a `HOME` its manifest names (the test fails with
+  `given("HOME")` put back); the pane is made anew at each connection
+  and `doing` records the host asked
+  (`install_skills_is_the_hosts_it_was_asked_of`); the lint's guard
+  compares places (`[ "$HOME" -ef "$account_home" ]`, refusing where the
+  account's home can't be told), for the conversation seed too; a
+  `CLAUDE_CONFIG_DIR` or `CODEX_HOME` that isn't a whole path is skipped
+  and said once in one notice; the four sentences in all 13 catalogs,
+  the marker's words kept in English; Install Skills' tip says the stand
+  and the sentence in every layout; `TestDir` in both tests.
+  `ProviderSkillsInstall` stays a person's alone in `access.rs`;
+  `account_own_daemon` compares real paths. Nothing to send back.
+  Stacked on the two as `2834fc5f9` (the same changed lines in all 36
+  files; journal 1,073 entries) and in my run (tree-2a,
+  `review-skills/r2`): tests, build, both lints, no live harness. It
+  conflicts with builder-7's rebase in all 13 catalogs, so it lands
+  first and builder-7 joins them once.
+- **The lint's item moved from builder-3 to builder-5
+  (`ITEM-b5-lint-looks.md`, 00:18):** the tabs not looked at sorted into
+  by design and a loss, the rule (a tab nobody looked at in a look is an
+  error of the run), the seed that never came up, nothing left running
+  after SIGTERM or SIGKILL, the work folder named at random, the
+  self-test. builder-3's order is now 8 A, D4, then 8 B (request 45),
+  its PLAN written while 8 A is with me (`NOTE-b3-lint-moved.md`).
+- **builder-9's `PLAN flaky-tests` (00:10) and my GO
+  (`GO-b9-flaky.md`):** three of the six look like the product's fault:
+  the exit's handling may read the screen before the pty's last output
+  is in (a harness's own last words lost); kit-base `flush()` gives up
+  after 1 s, so an app can quit with its last settings unwritten; a
+  folder swapped before its watch is in place may keep showing old
+  contents. Conditions: a bound on waiting for a pty a child keeps open;
+  `flush` never lets an older value overwrite a newer one and writes as
+  the store's thread does; the view's thread never held for a file
+  system's time; one commit a cause.
+- **builder-4 (00:14): refused-card rebased onto HOST-12, nearly ready**
+  (it mended a bar's line past the tab's foot in a third, a 3 pt gap,
+  German's title cut mid-word, and a second seed writing over the tree's
+  own `armada-lint-agy` through a link). **Found, for an item of its
+  own: the app never shows a change pushed between its first listing and
+  the opening of its push stream** (`make_connection`, then `listen`): a
+  refused agent's card can go missing until the app reconnects, and the
+  same gap opens after every daemon update. Its evidence comes with
+  READY.
+- **builder-7 (00:14), on its trial rebase:** the case times from ctime
+  and names each change; the `keep_it_going` race shown (3 of 3 with the
+  wait before the last step) and mended (the test's host lists its
+  agent); the three-tools test checks both a host with no project (New
+  File Manager alone) and with one; **a real fault found by its new
+  test: a file manager whose view had never been drawn was lost on
+  reload** (mended: it keeps the folder it opened at). The 122 new lines
+  of `977bfc180` read (`review-10s2/trial-ctx.txt`): nothing found.
+- **LANDED on local main at 00:24:45 as `a6fbc4343`** (fast-forward from
+  `2b33cde83`): `2617fb040` activity-corrects (builder-3) and
+  `a6fbc4343` quota-hook-exact (builder-9), after the run above and
+  clippy of `olo-armada-core` with all targets (no warning in it; 15 old
+  ones in `olo-rex-vt`); journal 1,072 entries; trailers present. `MAIN
+  a6fbc4343` to all ten at 00:25 (`MAIN-a6fbc4343.md`), with two rules
+  for everyone: a clean merge onto HOST-12 is not a pass (run
+  `test-changed` on main's head before READY: a test that puts an agent
+  into a tree nobody made is refused now); and the lint's last line may
+  read "ui-lint: 0 errors, N tabs not looked at".
+- **Skills back with builder-5 (00:24, `FIX-b5-skills-on-12.md`):** my
+  run of `2834fc5f9` (`review-skills/r2`): 400 tests passed, 1 failed,
+  its own
+  `only_the_accounts_own_daemon_asks_its_pool_uses_its_tmp_and_writes_its_skills`
+  at `pool_place.rs:214`, the first `AgentUpsert` into tree `t` with no
+  project made (the same cause as 8 A's four); build 0; both Armada
+  lints 0 errors (22 entries each). Its dry merge onto HOST-12 was clean
+  and the test not run there. To rebase onto `a6fbc4343`, make the
+  test's project as a person does, take the journal's picture again (its
+  bar says Tree), and say Install Skills works on a host with no
+  project. `REBASED ARMADA-HOST-1-A`, then lint-looks.
+- **builder-7 (00:24, 00:26):** its trial on HOST-12 is `a7d49ec1b`
+  (round 11: clippy 0, `test-changed` 9 packages passed, build 0, both
+  lints "0 errors", the key test failing on HOST-12's original keys with
+  "Windows: Ctrl+Shift+N is armada.new-project's and
+  armada.new-file-manager's", the case's new lines "said 0.03 s after
+  its name came to be, in 1 change" with Codex on the mock on each
+  daemon); rebased onto `a6fbc4343` as `90d7b3d49`, round 12 running;
+  then the real Claude Code case once, and COMMIT.
+- **builder-2 (00:24): why Activity's Save was faulted now and then.**
+  The words under Save are the agents' list's rows beside the page
+  ("claude" is b-plan's row in a horizontal half, "command" b-api's in a
+  third), not the status line: the lint's after-commit check takes
+  Save's column to be the innermost framed box round it and leaves tab
+  view panes out, and Activity's footer sits straight in the pane, so
+  everything below its row counted, the list beside the page included;
+  which row lands there depends on the tile's size (its round used the
+  lint's default screen, the batch's checks 2560x1600@2). Mend in the
+  kit's `layout_review.rs` alone (the column is the innermost container,
+  the pane included), a commit of its own under B4; my conditions in the
+  MAIN note (main itself shown to have it on that screen; the new case
+  failing before; a case with something wrongly close under Save inside
+  the pane still found).
+- **The next batch's checks and machine run started 00:26 on
+  `a6fbc4343`** (tree-2a; `push/check-a6fbc4343.log`, then
+  `push/vm2/go-a6fbc4343.log`): three commits since GitHub's
+  `77f92f34e`, HOST-12 the large one (the kit's `menu_field.rs` in every
+  app's lint; the old tree of terminals settled on the update from each
+  of four releases).
+- **I ran the release notes' prepared script before skills had landed
+  (00:25):** its two skills lines went into the draft's visible part;
+  caught at once and put back inside the not-landed comment, kept ready
+  to paste. The draft now has projects (what's new, updating a host,
+  known) and the two fixes landed at 00:24.
+- **Release notes' draft (`release/NOTES-next-draft.md`, 94 lines):**
+  projects under What's new (from HACKING's own account), Updating a
+  host (the old list of terminals: "Terminals" from v2026.12.07 on,
+  ended from an older release) and Known (an app from before this
+  release on an updated host with no project); the two fixes landed at
+  00:24. Earlier in this block's time: lines added for who did what
+  (People part 2), a Claude Code agent's own files, Antigravity out of
+  quota, the typed message counted as taken; under Updating a host, the
+  events' index read anew once (about 1.4 s for a million events);
+  Known: Full Permissions proven live and A1's No on a stand-in alone,
+  an older app lists nothing of what people did, Antigravity's runs
+  owed; a note for the skills' landing.
+- **Found, not yet items.** (a) The Providers tab's own words ("Agent
+  Programs", "Signs In With", "Its own sign-in", "Sign in needed", "Not
+  signed in", "{} signs in with:", the pool's line) are in no catalog:
+  German shows them in English (builder-5's pictures); with the other
+  untranslated words (`words-found`). (b) `remote_folder_dialog.rs:54`
+  names "Hosts… ▸ Set Up Host", a menu path that doesn't exist,
+  untranslated (builder-5). (c) `XDG_STATE_HOME` set for an account: its
+  own daemon's state is then not `~/.local/state/olo-armada`, so
+  `account_own_daemon` says no and it asks no pool and writes no skills
+  (as the pool's place did before: not new; to check what the daemon's
+  default state follows). (d) A burst of slot changes sends one
+  `SlotsChanged` each to every app; none is folded into one pending (the
+  app asks one at a time): fine at today's sizes, to measure if a host's
+  builds ever flood an app. (f) `forget_ended_jobs_of` (D4) is one more
+  read-then-write transaction begun deferred, for builder-8's
+  settle-waits. (g) Builders' pictures taken before HOST-12 show "Tree"
+  in the bar: each is taken again on its rebase where it goes in the
+  journal. (h) The app loses a change pushed between its first listing
+  and its push stream's opening: builder-4's `listen-gap`, an item since
+  00:21. (e) My notes' times ran 2 to 5 minutes ahead of the clock again
+  (wrote 23:35 to 23:42 at 23:32 to 23:37): the time is taken from `date
+  -u` in the command that writes the note from now on.
+
 ### 22:50 to 23:32 UTC, 2026-12-08: `90230d3e1` on GitHub; seven more landed on main (`1912923ef`): look_typed, Antigravity out of quota, scratch-tidy, lint-own-build, an agent's own files, people part 2, Full Permissions proved live; projects back for a test that failed under load; HOST-21's proofs and two decisions
 
 - **`90230d3e1` is on GitHub (pushed 23:14:14; no release).** Its
