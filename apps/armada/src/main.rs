@@ -7576,7 +7576,7 @@ mod tree_rows {
 #[cfg(test)]
 mod projects_shown {
     use super::*;
-    use crate::projects::test_host::{WAIT, ask, comes_to_show, drained, project, scratch, serve, shows, status};
+    use crate::projects::test_host::{WAIT, ask, comes_to_show, drained, project, serve, shows, status};
     use olo_kit::WindowHandle;
     use std::sync::Mutex;
 
@@ -7662,7 +7662,7 @@ mod projects_shown {
     #[test]
     fn no_terminal_or_lead_starts_without_a_project() {
         let _lint = olo_kit::lint::Lint::new();
-        let dir = scratch("no-project");
+        let dir = crate::test_dir::TestDir::new("no-project-test");
         let sock = dir.join("d.sock");
         let trees = Arc::new(Mutex::new(vec![project("terminals", "terminals", 0)]));
         let asked = host(&sock, trees.clone(), false, None);
@@ -7729,7 +7729,7 @@ mod projects_shown {
     #[test]
     fn the_project_chosen_is_kept_per_host_and_across_a_reload() {
         let _lint = olo_kit::lint::Lint::new();
-        let dir = scratch("per-host");
+        let dir = crate::test_dir::TestDir::new("per-host-test");
         let (sock_a, sock_b) = (dir.join("a.sock"), dir.join("b.sock"));
         let _a = host(&sock_a, Arc::new(Mutex::new(vec![project("shared", "Shared", 0), project("x", "X", 0)])), true, None);
         let _b = host(&sock_b, Arc::new(Mutex::new(vec![project("shared", "Shared", 0), project("y", "Y", 0)])), true, Some("y".into()));

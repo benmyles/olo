@@ -76,7 +76,7 @@ pub(crate) fn tip(tree: &TreeSummary) -> String {
 #[cfg(test)]
 pub(crate) mod test_host {
     use std::io::{BufRead, Write};
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::sync::{Arc, mpsc};
     use std::time::Duration;
 
@@ -115,32 +115,6 @@ pub(crate) mod test_host {
             }
         });
         asked
-    }
-
-    /// A folder of the test's own under /var/tmp, empty.
-    pub(crate) fn scratch(name: &str) -> Scratch {
-        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-{name}-test-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Scratch(dir)
-    }
-
-    /// A test's own folder, removed as the test ends, however it ends (a panic too: a
-    /// failing test's folder was left in `/var/tmp` for good).
-    pub(crate) struct Scratch(PathBuf);
-
-    impl std::ops::Deref for Scratch {
-        type Target = std::path::Path;
-        fn deref(&self) -> &std::path::Path {
-            &self.0
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
     }
 
     /// The daemon's status, as one that makes projects says it (`projects`) or one from before.

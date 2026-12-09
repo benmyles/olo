@@ -346,7 +346,7 @@ impl View for ProjectDialog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::projects::test_host::{ask, comes_to_show, drained, project, scratch, serve};
+    use crate::projects::test_host::{ask, comes_to_show, drained, project, serve};
     use olo_armada_proto::{AuthLevel, DirListing, TreeManifest, UserIdentity};
     use std::sync::mpsc;
 
@@ -380,7 +380,7 @@ mod tests {
     #[test]
     fn a_project_is_made_as_its_host_makes_one() {
         let _lint = olo_kit::lint::Lint::new();
-        let dir = scratch("new-project");
+        let dir = crate::test_dir::TestDir::new("new-project-test");
 
         // A daemon that makes projects; ~/src/x isn't there till it's made.
         let sock = dir.join("new.sock");
