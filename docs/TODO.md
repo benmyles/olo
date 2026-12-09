@@ -13,6 +13,466 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 03:05 to 05:34 UTC, 2026-12-09: `0a0a30246` (03:33) and `737131e03` (04:06) on GitHub, each after its checks and machine run; five landed 03:29 (the Status Board's message host side, Remove Agent…, the kit's Split, must-use, the turn check's mend); pins part A held back for the tiled lint meeting a pin's offscreen drawing window; then A3 mended it and **the whole stack landed 05:32:44 as `60a33c40b`, 14 commits above GitHub's**: pins part A, A2 and A3, the Providers tab in every tiling, flaky-tests 2, the inbox of a wrong name, a pin fed by a script (host side), terminals opened close-on-exec, Notifications' flush, containers without sudo (9 R), B4, an agent pruned leaves every window
+
+- **Main is `60a33c40b`** (landed 05:32:44; not on GitHub yet: the
+  batch's checks and machine run on its top commit are next). **GitHub
+  is `737131e03`** (pushed 04:06:20 by its full hash after
+  `push/check2.sh` wrote "checks exit 0 … for" that hash and the machine
+  run on it gave 14 passed, "all exit 0", four "update exit 0 from"
+  (v2026.12.05.5, 12.07, 12.08.2, 12.08) and the four hand-over tests;
+  `0a0a30246` the same at 03:33). No release (Ben, 20:10).
+- **Landed 03:29, one stack by fast-forward after the lead's run of all
+  of it together** (`review-stk`: 659 tests, Armada's lints and Rex's,
+  Tracker's and Viewer's, live cases on each daemon, clippy, the turning
+  mark's measuring check): `8e28fc200` must-use (`listen` and
+  `spawn_push_listener`), `40759a710` the kit's Split and `f904fd810`
+  the Status Board's message, the wire and the host's side (builder-7:
+  where a Send has `about`, the daemon writes the place line from its
+  own records; ruling 15 met as read), `ed8955b50` Agent ▸ Remove Agent…
+  (builder-8; ruling 10), `737131e03` armada-turn-check's "8 at work,
+  scrolled out of sight" (builder-6: the check began to measure while a
+  row in sight was still at work).
+- **Pins part A (`59655ece3`, builder-10) is HELD BACK by the lead since
+  03:57**, and with it everything stacked on it. Its own run passed. In
+  the lead's runs of the stack the tiled lint (2560x1600@2) failed in 2
+  of 4 full runs: `Button "Send Note" runs 3.0 pt past the right of what
+  it's in` in a window with no title, through light 2×, dark 2× and
+  zoomed ("Armada's File Manager: 11 errors" in
+  `review-p3/r1/lint-tiles.log`; "Armada's Auto Mode Refused: 12 errors"
+  in `review-b7m/r1`). The window is the kit's offscreen one
+  (`crates/interface/src/window.rs` `draw_offscreen`,
+  `WindowKind::Offscreen`) in which `apps/armada/src/pin_draw.rs` draws
+  a pin for its agent; the app's `{"review":true}` reviews every window
+  it has; every `oa pin set`/`data` asks a look (`cli.rs` `look:
+  !args.iter().any(|x| x == "--no-look")`), the lint seed's too; and the
+  row is really 3 pt too wide at the narrowest column. Asked of
+  builder-10 as A3, one commit on `7a40ca287`: who keeps asking for the
+  drawing through a whole lint entry; the review leaves
+  `WindowKind::Offscreen` out (a kit test); the row mended with a test
+  at the narrowest width, light and dark; the chance shown gone with
+  counts (`items/FIX-b10-a-lint-sees-look.md`,
+  `NOTE-b10-second-sighting.md`). The lead first wrote "once in about 36
+  tries" on the pin from single-entry reruns: wrong, corrected there to
+  2 of 4 full tiled runs.
+- **The stack, read whole, waiting behind A3** (commits in the shared
+  store, no branch): `59655ece3` pins part A ← `481284836` A2 (the
+  picture's file no longer synced to disk) ← `f42d8e364` Providers in a
+  third (builder: `chrome_h` from the bars' real heights, a page told
+  about 18 pt less; `table_heading`'s count cut and right-aligned) ←
+  `88f32233d`, `7a40ca287` flaky tests 2 (builder-9: a message typed
+  once; engine.rs's descriptor test counts only its own socket's by
+  `/proc/net/unix`; the Auto Approve test waits for the press look's own
+  `-> working`; armada-live no longer fails a run for Claude Code's own
+  `~/.claude/plugins/marketplaces` refresh, named in its last line) ←
+  `836c33904` (builder-7: `oa inbox` of a project or agent not there
+  refused `no_project`/`no_such_agent`; live cases
+  `board-selected-message`, `pins-tab-message`; passed the lead's run
+  04:08 on each daemon, Codex mock and real Claude Code, but for the
+  tiled lint's Send Note finding) ← `6cc66f903` (builder-6's pins fed by
+  a script, host's side, `9d5213473` placed: passed 04:14, `pin-source`
+  on each daemon with both, both lints 0 errors) ← `c23c3b9b1`
+  (builder-5's lint-looks `9bc57043e` placed: self-test 14 of 14; NOT in
+  the stack: back with builder-5, see below).
+- **Pins fed by a script, as read** (builder-6; rulings 14 and 16):
+  merge into a copy; `InboxKind::PinSourceFailed`; a pause's rank
+  (person 3, lead 2, owner 1), Run and Off refused under a higher pause,
+  a pause asked below a standing one changes nothing, a new command
+  keeps any pause; a pin given to another owner by a person loses its
+  source; `pin_writes` let go before a look (found in its rebase over
+  part A: every project's pin writes were held through a look's 2 s);
+  `Request::PinFold` under `pin_writes`. Owed in its next commit: the
+  live hand-over case `pin_source_across_update` (that a run ends at the
+  daemon's exec is by reading alone: `PR_SET_PDEATHSIG`). Its app part
+  has GO with the lead's words for the pin's foot and menu.
+- **lint-looks as read** (builder-5): windows taken by `list_windows`
+  id; `covered` returns whose window covers; `judged` at the run's end
+  ("error: nobody looked at W ▸ TAB", "by design, not counted", "not
+  applied, as N of its M entries were run"); records kept in the cache;
+  `stop_ours` by pidfd and start time; armada-lint cancels its seed's
+  jobs by `oa job list website --running`. The lead's first run linted
+  every app in a tree with only Armada built (93 "isn't built": the
+  lead's setup, `LINT=all` needs the whole workspace in dev:
+  `runs/build-all.sh`). Found there: where everything left to do is
+  unbuilt the run returns before `judged` (no "by design" lines, no
+  "nobody looked at" for what came from the cache): to builder-5 with
+  lint-rules. GO on lint-rules (five points; a load only of its own
+  processes at nice 19).
+- **builder-9's next two, read whole, passed the lead's run 04:27**
+  (`review-b9n/r1`: 8 and 56 tests, both Armada lints 0 errors,
+  `files-typed` on the Codex mock and `resume` with the real Claude Code
+  on each daemon, clippy exit 0, self-tests 41 of 41 and 5 of 5; then
+  re-committed with words alone changed as `2baa86c13` and `04fb4bdb5`):
+  pty-open (`posix_openpt` with O_CLOEXEC, `TIOCGPTPEER`: Linux 4.13,
+  under what the daemon already needs, pidfd_open 5.3 and openat2 5.6),
+  notif-store (one ordered writer, the flush runs what is queued on the
+  asking thread under a pen). **The hand-over** reproduced by it: 3 of
+  1,790 asks "Connection refused" across five updates in place (the
+  people's listener is close-on-exec; the next build binds about 127 ms
+  later on an empty state). GO 04:16 with conditions
+  (`items/GO-b9-handover.md`): (A, a gate every start of a program
+  passes while a descriptor is un-marked: withdrawn 04:31. It stood on
+  builder-9's sentence that a program another thread starts meanwhile
+  keeps the terminals, which builder-9 took back unasked and the lead
+  then checked: `job_command`'s `pre_exec`, `screens.rs`'s `tool`,
+  `op_command` and the terminal's raw fork each mark every descriptor
+  from 3 (or 4) close-on-exec in the child; nothing else the daemon
+  links starts a program. The lead had written the false risk on the
+  work pin at 04:28 and corrected it there at 04:32. In its place: one
+  helper that adds the close, the four starts through it, held by a test
+  test-changed runs, since no check here runs clippy); asks in service
+  answered first, bounded; the ELF marker read bounded from the file
+  that is then executed, shown on the installed daemon; the next build's
+  checks on the descriptor; this build handed to v2026.12.08.2 leaves a
+  daemon up, in a machine; `uptime_secs` can tie.
+- **9 R** (builder-4): FIX 1's four fixes read in `6fe59a635`
+  (Deprovision's `as_u rm -f` of the podman link;
+  `agents_sudoers_read_sh` shared by both probes, a sudoers file written
+  by hand left and named where the account stays,
+  `deprovision_leaves_sudoers`; the sidebar's line measured as shown;
+  the sentence): sound. Back for one rebase onto `6cc66f903` (wire.rs:
+  `DaemonStatus.pin_sources` and `.containers`). **9 S (request 80), GO
+  04:17** (`items/GO-b4-9s.md`), wider by its read: `oa daemon
+  setup-host` reads `~/.ssh/authorized_keys` of the agents' account as
+  root and installs the merge as the account's (a link there to a
+  root-only file makes it the account's to read); the binary's upload
+  goes through `/var/tmp/olo-armadad-upload-<ms>`, checked and then
+  installed by root by that path. Conditions: root's part names the home
+  not at all (tested as that, not by a list of verbs); reads count; what
+  decides a root step; the upload through a `mktemp -d` of the person's
+  and root's own copy; proofs in machines only.
+- **lint-looks back with builder-5, FIX 1 (04:28)**
+  (`items/FIX-b5-lint-looks-1.md`, `-1b.md`): run on every app in a tree
+  with the whole workspace built (`review-ll/r2`), plain "36 errors" and
+  tiled "31 errors": 30 are "nobody looked at Olo Rex Client Preferences
+  ▸ TAB" under five `prefs:rex:host:*` entries that are each 0 errors
+  (`judged` takes an entry's app from a "'s " in its name: `group =
+  lambda entry: entry.split("'s ", 1)[0]`, so a `prefs:` entry is an app
+  of its own), 1 is Telegram ▸ More ("clicked twice, another tab still
+  shown", an old gap the new rule makes an error), 5 are part A's Send
+  Note. From the cache the lines are the fresh run's. Landed so it would
+  have failed every push's check. Wanted: whose entry is whose app by
+  something that holds for every entry; Telegram's cause found; `judged`
+  before the early return; every app in its gate; the last line not
+  "clean" beside errors. It lands after B-1 (both mend the seed's
+  uncancelled jobs in armada-lint).
+- **The Jobs view B-1** (builder-3), read ahead on `06bd0a2d3`
+  (`review-8b1/notes-ahead.md`): told to rebase onto `6cc66f903`
+  (conflicts in board.rs and deliver.rs; first told `c23c3b9b1`, changed
+  when lint-looks went back) and eight points (a followed log faster
+  than the view has no bound on the app's queue; `list_jobs` runs
+  `json_extract` over every job at each listing; a `--quiet` job that
+  passed is not Activity's news; "held things"; a doc comment moved; a
+  read error taken as "all read"; Run Again while it runs; pictures).
+- **04:35 to 04:41, three READYs at once.** **B4** (builder-2,
+  `eb4597387` the lint's after-commit rule and `076e8fbb3`, on
+  `7a40ca287`): read against what was read ahead
+  (`review-4b4/cmp-ready.txt`, 338 lines new: the short Agent tab's rule
+  in `build_agent_tab` with `FOOT_ROOM` 68, `BOX_ROOM` 68, `HEAD_ROOM`
+  26, `REFUSAL_ROOM` 38, `FORK_ROOM` 42, the head giving way first, then
+  the fork's line, then the refusal to a standing box; the sweep
+  `the_agent_tab_fits_every_height_from_the_windows_least_with_a_box_standing`,
+  4,428 heights; `MIN_HEIGHT` 220 to 230; `oa wait` says an unread box
+  isn't `oa approve`'s; `oa screen start` reads its flags before `--`
+  alone; the probe `tall-box-read-from-screen`: Codex as Armada starts
+  it draws no box and runs the command unasked), its sheets and journal
+  picture looked at (as dana). Placed over the stack as `de7b4a9b5`,
+  `41dcbb60f` (the second by hand: same lines, the journal's index hunk
+  has a neighbour as context; `journal.py check` passes); the lead's run
+  started 04:40 in tree-11 (every app's lint, `tall-box` and
+  `tall-box-auto-approve` with the real Claude Code on each daemon).
+  Small, to builder-2: a sliver of a third line shows at the foot of the
+  unread strip's words at 1.5× and 2×. **9 R** rebased as `f6537ca06` on
+  `6cc66f903`: line for line what was read (`review-9r/cmp2.txt`);
+  placed as `e3c5e4fa8`; the lead's run started 04:37 in tree-2a with
+  the proof in the lead's own Fedora 44 and Debian 13 machines
+  (`review-9r/proof-mine.sh`). **removed-told** (builder-8, `53c496902`
+  on main): read whole with its pictures, sound (the listed id checked
+  under the run's hold before anything is recorded, `another_agent`;
+  `ServerPush::AgentRemoved` by `broadcast` once the record is gone;
+  `Pushed::heard` counts it; `named()` sets a marked name in quotation
+  marks only where every mark pairs; `HEAD_ROW`); one conflict with the
+  stack (`prune.rs`, beside builder-6's `sources_end_owner`): back for
+  the rebase onto `4b9923222`.
+- **Moved 04:37:** point 12 of the pins, files on a pin (request 39),
+  from builder-10 to builder-8 (`items/ITEM-b8-pin-files.md`, eleven
+  conditions; a capability field of its own, `DaemonStatus.pin_files`),
+  so the pins run four abreast. builder-2 started 4 C (the terminal's
+  redraw, 56) on its B4 head.
+- **A3 read ahead** in builder-10's tree (`review-a3/notes-ahead.md`):
+  the cause (the lint seed's agent b-api asks a look of its pin three
+  times; under load it lands while the lint reviews; each review
+  committed every window, so the drawing settled only between two
+  reviews or at its deadline), `window::each(looper, shown, …)` with
+  `ask_windows` leaving a drawing out, a person's own set drawn for
+  nobody, and the 3 points a fault of vendored taffy
+  (`determine_content_based_container_width` counted a child of set
+  width without its side margins). Told to commit it on `4b9923222` (it
+  meets builder-6's lines in engine.rs).
+- **04:44 to 04:50, five more at once; each builder given its next work
+  before the lead read.** **HOST-21 handover 1 FIXED** (builder,
+  snapshot `7ffe7f1b1`, 38 files): read whole against the first read
+  (`review-h21/fixed.diff`, `cmp-fixed.txt`, `cmp-words.txt`):
+  `codex_flag.rs` (the probe: `--dangerously-bypass-hook-trust
+  --version` with nothing of any environment but the agent's `PATH` and
+  an empty home of its own, a pidfd, 10 bytes read, the group killed
+  while its leader is unreaped, `Unrun` said and not kept), the start
+  again (`start_without_flag`: held by its terminal's id, under the
+  run's hold, only where the record is still `Starting`, the daemon's
+  own act), `tell_brings` kept by Codex home and project,
+  `StartedWith.codex_unhooked`, the app's head (`brings_said::head`, the
+  pill "Without Hooks" where the head is compact, three lines ending "…"
+  otherwise), the kit's `StringView::lines`. Pictures (crops and zoomed)
+  and en/de words looked at. **FIX 2 sent 04:55**
+  (`items/FIX-builder-h21-2.md`): the probe's start has no `pre_exec`
+  closing what it wasn't given (every other start has: jobs.rs:1395,
+  screens.rs:258), with a test; a kit test for `StringView::lines`. It
+  commits as two commits on `41dcbb60f` plus the fix as a third;
+  conflicts with the stack only in the skill and OLO-BOOK. Then
+  **found-1** (`items/ITEM-builder-found-1.md`, request 34): (a) PLAN
+  first: the app starts a host's bridge with `--user --email --name` on
+  its command line (`apps/armada/src/transport.rs:1233`), readable by
+  every account and agent there; (b) the two flaky engine tests; (c)
+  three refusals with a possessive after a code mark; (d) armada-live's
+  "the build failed" where it took no slot; (e) live cases that each add
+  a lead collide in project "live". **The Status Board's pane READY**
+  (builder-7, `1afaab93d` on `836c33904` + its copy of B-1's part 1):
+  read whole (`review-b7b/code.diff`, 1,616 lines; en/de words; six
+  pictures, all as dana): `selected_board_entries`, `status_addressed`,
+  `build_status_reader` (a kit `Split`),
+  `ConfirmAction::DismissBoardEntries` (Cancel the default),
+  `MessageFrom::Status`, the bar giving way under 280 pt. No FIX; two
+  small points (`items/READ-b7-board.md`). The lead's run waits for B-1
+  on the stack. Next for builder-7
+  (`items/NEXT-b7-dismiss-told-blocks.md`): **Dismiss tells the owner**
+  (`Request::BoardRemove` at engine.rs:3548 emits no event today; ruling
+  18), then PLAN for the pins' blocks that need nothing of B1 and the
+  gallery, moved from builder-10 (`items/NOTE-b10-blocks-moved.md`).
+  **lint-looks FIX 1** (builder-5, `0aadc1dc5` on `737131e03`):
+  `review-ll/fix1.diff` read whole, sound: apps told apart by the
+  program they run, `menus_open` and a tab that opens a menu said as
+  such and never "nobody looked at", the early return judges first,
+  self-test 17 of 17. Lands after B-1 (rebase, then the lead's every-app
+  run). Telegram's More chip stays as it is in this item (the app's to
+  mend). **removed-told COMMIT** (builder-8, `33dd522e7` on
+  `4b9923222`): differs from what was read only in a doc comment, a
+  test's `agent_id: None` and the comment at the broadcast. Placed by
+  hand as `8bc527b3a` over `41dcbb60f`: no code conflict, **but the
+  journal's README auto-merged out of order (a blank line lost, the
+  04:24 entries after B4's 03:47) and `journal.py check` refuses it**;
+  the lead's run went on it for the code (426 tests, both Armada lints 0
+  errors; test-changed exit 1 for the journal alone) and builder-8
+  rebases with `journal.py redo` (`items/GO-b8-pin-files.md`, which is
+  also the **GO for files on a pin**, ARMADA-HOST-3 F, with conditions
+  a–k; ruling 17).
+- **Passed the lead's run 04:55–04:57.** **B4** (`de7b4a9b5`,
+  `41dcbb60f`; `review-4b4/r1`): 508 tests, every app built, every app's
+  lint plain ("0 errors, 73 tabs not looked at") and tiled ("0 errors,
+  84"), nothing not linted, no Send Note; `tall-box` and
+  `tall-box-auto-approve` PASS with the real Claude Code on the dev and
+  the static daemon (`oa approve` refused `box_unread`, nothing typed or
+  run; allowed by its hook 5.0–5.1 s after its call); clippy of six
+  packages with nothing in its 14 files; self-tests. **9 R**
+  (`e3c5e4fa8`; `review-9r/r2`): fast tests pass, the 11 `host_setup`
+  container tests fail here only at podman's `newuidmap` (owed outside
+  this host); both Armada lints 0 errors; clippy of five packages;
+  self-tests; **the lead's own machine proof:
+  `agents_run_containers_on_a_host_set_up_to_let_them` passed in Fedora
+  44 (64 s) and Debian 13 (119 s), no machine left up, lingering
+  unchanged** (the first try ran nothing: `proof-mine.sh` looked for the
+  test program under `target/debug/deps`, jato keeps it under
+  `target/debug/build/PKG/HASH/out`; mended). `tools/publish-release.sh
+  --choose-only` at `e3c5e4fa8`: plain, nothing chosen (docker here is
+  podman and fails at `newuidmap`; `sudo -n` refused; no QEMU named),
+  exit 1; **with the `OLO_QEMU` the release run gives: "chosen: a
+  machine of its own (QEMU …, passt, KVM)"**, as v2026.12.08.2 ran.
+- **removed-told passed and rebased, 05:02.** Its code passed as
+  `8bc527b3a`; builder-8's rebase `9e76dba56` differs only in
+  `docs/journal/README.md`, the journal's check passes. HOST-21's
+  builder told to commit its two commits and FIX 2 on it
+  (`items/NOTE-builder-base-rt.md`).
+- **Read ahead in builders' trees 05:04–05:17 (read only; diffs in the
+  lead's review folders), points sent before READY.** **A3** a second
+  time (`review-a3/ahead-2.diff`): the counting probe out of taffy, the
+  test moved to the interface's own (`offscreen_tests.rs`), a vendored
+  crate's change mapped by `test-changed` to the packages that name it.
+  **B-1's mends** (`review-8b1/wip-1.diff`): a quiet job's pass is no
+  news, `list_jobs` by two indexes (210 ms → 1.2 ms), `job_not_ended`,
+  Cancel Job's confirmation, backpressure on a job's log; points 10
+  (German “Zug”) and 11 (`person("ben")`) sent 05:06. **The hand-over**
+  (`review-ho/ahead-1.diff`, 1,754 lines, whole): the lead's conditions
+  met as read; five more sent 05:10 (`items/NOTE-b9-handover-ahead.md`):
+  the socket's path is still that file (its `FileId` in the plan), the
+  daemon's name after `fexecve`, nobody told an ask failed that is then
+  carried out, every crate linked into the daemon under the starts'
+  test, a machine test not tried is no pass. **The pin source's app
+  part** (`review-src4/ahead-code.diff` and `ahead-words.diff`, whole:
+  the foot, the menu, Stop Updating's alert, pushes carrying each
+  source's state, `pin_source_across_update`, 26 words in 13 catalogs):
+  sound against rulings 14, 16, 20; one fault sent 05:11: Update Now's
+  answer can take the run's 30 s and its grace while the local app waits
+  30 s for any answer (`transport.rs:265`), so a hung script is told as
+  a connection's trouble; and its base (`60a33c40b`) and the overlap
+  with B-1 (`board::said_when`) sent 05:17.
+- **A3 READY** (builder-10, `fbd809edb` on `4b9923222`; 21 files, +355
+  −39): a pin drawn for its agent is no window of the app's to a review,
+  an agent's tree, focus or the windows kept over an upgrade
+  (`ask_windows`; `all_windows` still reaches it); a person's own `oa
+  pin set`/`data` is drawn for nobody; taffy's block layout counts a
+  fixed-width child's side margins in a content-sized container (the
+  fifth patch in `vendor/README.md`, a layout test: 86 where 80 was);
+  the Standup pin's test at 1×, 1.5×, 2×. Its count: one place in Armada
+  (the pin row's button holder), none in any other app the lint opens
+  (121 entries). Its forced runs: the finding 5 of 5 before, 0 of 5
+  after. Final diff equals the second look ahead but the pins test (its
+  DEBUG line gone, the ring against the field's well), two AGENT-NOTES
+  and the journal entry; pictures viewed (the ring ends at the field's
+  edge, the kit's `DEFAULT_RING` rule: kept, no face rule). Placed over
+  `9e76dba56` the code is the same but the journal's README merged a
+  blank line short: builder-10 rebased (`60a33c40b`: its tree is the
+  run's `4c0895081` but that page; journal check passes; trailer 1).
+  **The lead's run on `4c0895081` in tree-11 from 05:12**
+  (`review-a3/go.sh`: every app built, test-changed, every app's lint
+  plain and tiled, `pin-look` on the Codex mock and `pin-mended` with
+  the real Claude Code on each daemon, Armada's tiled lint three more
+  times, clippy of six packages, self-tests): **passed, 05:32**
+  (`review-a3/r1`, on the placed `4c0895081`, whose tree is the final's
+  but for the journal's page): every app built; 532 tests passed, 0
+  failed, 25 ignored in five packages, the three new ones among them
+  (test-changed's one failure was the journal's check of the lead's
+  placed commit, as expected; builder-10's rebase `60a33c40b` passes it,
+  1087 entries); every app's lint plain "0 errors, 73 tabs not looked
+  at" and tiled "0 errors, 84", 121 entries each with 0 errors, no "Send
+  Note", nothing not linted; `pin-look` on the Codex mock and
+  `pin-mended` with the real Claude Code PASS on the dev and on the
+  static daemon; Armada's 24 entries tiled three more times, each 0
+  errors, no "Send Note"; clippy of six packages exit 0, nothing on a
+  line A3 wrote (two old warnings in the interface's files it touched,
+  from `9aff84112` and `0f51a7e09`; that crate has 62 of old);
+  self-tests 41 of 41 and 5 of 5. **Landed 05:32:44 with the 13 before
+  it, by fast-forward** (main's head and a clean tree checked first,
+  each commit's trailer, the journal's check); `MAIN 60a33c40b` to all
+  ten at 05:33 (`items/MAIN-60a33c40b.md`: what it touches and who
+  rebases).
+- **Read ahead 05:17–05:31, read only.** **The pin source's app part
+  committed** (builder-6, `8c0c4f0ed` on `60a33c40b`,
+  `review-src4/c-code.diff` whole): the lead's one fault mended as
+  `Request::held_before_answer()` (a pin's run asked for now: its
+  deadline and three graces, 36 s at most) added to every road's wait
+  for an answer (`ArmadaConn::LocalUnix.wait`, SSH's 35 s,
+  `answered_within`), a test with a stand-in host answering after 2 s;
+  then amended as `8c25f7307` for three test lines its gate found (the
+  new `wait` field in `main.rs`'s tests): read. **HOST-21 handover 1's
+  three commits** (builder, on `9e76dba56`): the first two equal what
+  was read line for line; FIX 2 (`630b3113d`) read whole: the Codex
+  probe closes every descriptor but its three (`pre_exec` with
+  `fds::cloexec_from(3)`, a test holding a pipe open), the kit's
+  `ui_lint_a_paragraph_of_at_most_three_lines_ends_at_a_word`. Told to
+  rebase onto builder-6's commit; **the lead's slip: it named
+  `8c0c4f0ed` as a base before that commit had its READY**, and the
+  amend made a second rebase (05:31, `items/NOTE-builder-h21-base3.md`):
+  a base is named only once its commit is READY, or the lead places the
+  commits for its run itself. **Dismiss** (builder-7, `799766e18`,
+  `review-b7d/code.diff` whole): every removal an event; an owner not
+  the remover told in one inbox entry of a kind of its own (held 2 s, at
+  most 10 s, five items named); `amend_kept`; the bar's two lines for a
+  command lead. Two points sent 05:22
+  (`items/READ-b7-dismiss-ahead.md`): an owner that is a plain command
+  is told nothing (its typed entry is its words alone, with no line of
+  whose they are), and an item's words can't speak for the daemon
+  (brackets made parentheses, curly marks plain). **4 C** (builder-2,
+  uncommitted, `review-4c/`): the host numbers each change of a
+  terminal's screen under the screen's lock and an attach answers with
+  the number its snapshot holds; a snapshot asked in the middle of a
+  sequence waits up to 1 s; `term_sync` in the app applies pushes in
+  order from the snapshot's number and asks again on a gap; the copy
+  keeps the host's size and asks its own one at a time; rows lent to an
+  alert; the fleet's hand-over in one bound. Sound as read (session.rs,
+  the wire, the engine's attach and its test of twenty attaches
+  mid-stream, term_sync.rs, main.rs, terminal_view.rs); three things
+  asked for its READY's text, 05:27 (`items/NOTE-b2-4c-ahead.md`): the
+  overlap with builder-9's hand-over, rows hidden above while rows are
+  lent, two windows on one agent. Not yet read: its window tests, the
+  kit's `clear_foot`, its tool and live case, the words.
+- **GO for the pins' new blocks and the gallery** (builder-7, 05:13,
+  `items/GO-b7-blocks.md`): section, steps, callout, time, facts; the
+  kit's `Banner` gains Note and Warning; a section's fold on the wire
+  (`PinFold ids`); seven conditions (who folds and what wins; bounded;
+  an older host never folds the whole pin; an older app; idle costs
+  nothing; 1×, 1.5×, 2×; pictures as dana). **The pins' level** (ruling
+  22, `items/NOTE-pins-level.md`): B1 takes 3, the blocks 4 by a name of
+  their own, files on a pin their own field.
+- **Found, to be placed:** **new, 05:01–05:33:** at 3024x1964@2 tiled (a
+  horizontal third 327 points high) builder-5's screen runs on
+  `737131e03` found Providers' label "Claude Code isn’t signed in, and
+  it’s used by…" 10 pt past the foot of what holds it, and Activity's
+  Save "ends its group" with the next line 1 pt under it, in every
+  Armada entry (46 errors), and at no other of six screens: the lead
+  runs that screen on main to see what the Providers mend left, then
+  gives it out; Armada's Fleet in a vertical third at 1920x1200@1.5 ("·
+  1 blocked" 11.8 pt from the window's right edge, under the inset: a
+  rounding fault at 1.5×); a job's end (8 A, on GitHub) is typed into a
+  command agent that asked for the job as its words alone
+  (`tell_job_end` passes over a person's terminal only): tell a command
+  nothing, or only where it asked with a flag; Remove Agent's
+  confirmation opens only after the daemon answers while the lint starts
+  at the first drawn frame, so its three middle tabs are looked at by
+  timing (builder-5, the lint's rules); the app's words for a daemon
+  that doesn't answer in its bound are the raw "Resource temporarily
+  unavailable (os error 11)"; AGENT-NOTES says the Send Note finding
+  showed "in 2 of 4 of the lead's full runs" where the lead's count was
+  3 of 15; B-1 and the pin source's app part both translate
+  `board::said_when` and add "{} d ago" (the second to land drops its
+  copy); the journal's README merges out of order with no conflict when
+  a commit with an entry is placed over neighbours' entries (three times
+  this night: a builder is told its base before it commits, and a placed
+  commit's README is checked before a run); ui-lint's `reach` asks the
+  app's whole tree before every tab click (builder-5: 166 s with it, 161
+  s without); Telegram's More chip is recorded as a Tab but opens a menu
+  (`apps/telegram/src/list.rs:397`), so its folders are unreachable to
+  the lint; the app starts a host's bridge with the person's handle,
+  email and name on its command line (`transport.rs:1233`–`1235`:
+  found-1 (a), builder, PLAN first); the kit's TextView never gives
+  agents its empty note, a TextField never its hint, and a list at its
+  least height doesn't scroll its selected row into view; the "Status
+  tab" engine test and B-1's Activity test name their person `ben`;
+  `publish-release.sh`'s "passed over" words for sudo are sudo's last
+  line, not its reason; Set Up and Deprovision say "Agent Armada"
+  without "Olo" in about a dozen sentences and a window title
+  (builder-4, with 9 S where it touches them); Manage Hosts at 2× in the
+  test desktop scrolls both ways (the desktop's size, not the dialog);
+  the release chooser run plain names no QEMU on this host
+  (`release/run.sh` gives `OLO_QEMU`); a Jobs view worker's message is
+  told apart by id alone; the interface crate has 62 clippy warnings and
+  no check runs clippy (there is no `clippy.toml`). **Mended in work now
+  waiting to land:** the Codex probe's descriptors and
+  `StringView::lines`' test (HOST-21 FIX 2); `BoardRemove` emitting no
+  event and "No lead to message" for a command lead (builder-7's Dismiss
+  commit); Update Now's 30 s wait (builder-6). **Standing from before,
+  not yet in this file:** three refusals with a possessive after a code
+  mark (found-1 c); the two flaky tests
+  `runs_cut_off_at_once_are_told_once` and
+  `a_kept_message_is_typed_only_on_a_look_that_reads_its_prompt`
+  (found-1 b, builder looking); `armada-live` says "the build failed"
+  when it could not take a slot (found-1 d); German "Zug" for a job's
+  run; what a real `Busy` past 5 s does to a request; what an agent's
+  `oa` gets when its request is cut by the daemon's exec (builder-9's
+  hand-over answers asks already taken); `as_root_in_home`'s verbs,
+  setup-host reading `authorized_keys` as root and the upload's
+  guessable name (all 9 S's); Notifications has no lint entry; a
+  residual race in `view_order`; the sidebar's wrapped-height estimate
+  at 1.5×; the 9 R proof pulls `alpine:latest` unpinned;
+  `PinSourceFailed` read by an older build; `jato diag` crashed once;
+  Activity's lines are the daemon's English in every language; 11
+  `host_setup` container tests can't run on this host (podman fails at
+  `newuidmap`) and are owed outside it; `du` of the live daemon's
+  `backups` before this host is updated.
+- **Owed with the real Antigravity (quota out till about Dec 15),
+  unchanged**, plus `pin-source` and its hand-over case,
+  `board-selected-message` and `pins-tab-message`.
+- **Release notes' draft:**
+  `/var/tmp/olo-armada-lead/release/NOTES-next-draft.md`.
+
 ### 01:27 to 03:05 UTC, 2026-12-09: `abb02f373` (02:06) and `cb01aaaac` (02:40) on GitHub, each after its checks and machine run; twelve more landed on main (`0b78c8190`): the lint's made-up person, the refused card (73), listen-gap, the flaky tests, jobs in projects, the prune's order, re-list-gap, left-host, the turning mark (58); Codex hooks handover 1, pins part A and Remove Agent… read whole and back with their builders; the pins work split three ways
 
 - **Main is `0b78c8190`** (and this commit); GitHub `cb01aaaac`. The
