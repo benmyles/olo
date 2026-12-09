@@ -1083,6 +1083,7 @@ Copied from {0}’s terminal: {1} characters
 Copied the reference to “{}”’s {}.
 Copied the {}.
 Copied {}. It leaves the clipboard in {} seconds.
+Copies the olo-armadad this app carries into a new folder of root’s, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 Copr project
 Copy
 Copy Address
@@ -5210,6 +5211,7 @@ Uploading {} of {}: {}…
 Uploading {}…
 Uploading: {}
 Uploading…
+Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 Uptime:
 Urgent at
 Use

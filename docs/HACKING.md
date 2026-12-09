@@ -41184,7 +41184,17 @@ in it is a fixture, a demo or a painted stand-in):
   account's); a machine test plants the links
   (`a_link_an_agent_plants_in_its_home_leads_set_up_nowhere`). An older
   app's Set Up Again, Update or `oa daemon setup-host` still follows
-  them: run this one's.
+  them: run this one's. **The daemon a host is given is root's own
+  copy, checked** (the same item): the person uploads it into a folder
+  made new, theirs alone (`remote_upload_script`: `mktemp -d` in their
+  `~/tmp`, else `~/.cache`, else the system's temporary folder), which
+  they remove after root's step, done or not; root reads it once, as
+  who asked sudo (`runuser -u "$SUDO_USER" -- cat`), no more than a byte
+  past its length and within two minutes, into a folder made new of its
+  own, checks that copy's SHA-256 and installs from it. On this computer
+  too, where nothing was checked. (The upload went to
+  `/var/tmp/olo-armadad-upload-MS`, a name another account could make
+  first and change between root's check of it and root's copy.)
   **A terminal's SSH keys are its typist's** (Ben, 2026-12-06: "when
   ssh needs a key, ask the Olo Passwords or 1Password of the Armada
   person using that terminal"). Every terminal is the one account's,

@@ -3256,6 +3256,9 @@ Copied the {}.
 Copied {}. It leaves the clipboard in {} seconds.
 {} 복사 완료. {}초 후 클립보드에서 지웁니다.
 
+Copies the olo-armadad this app carries into a new folder of root’s, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
+이 앱이 가지고 있는 olo-armadad를 root의 새 폴더에 복사하고, 그 복사본을 SHA-256 체크섬으로 확인한 뒤, 그것으로 /usr/local/bin/olo-armadad를 설치하고 /usr/local/bin/oa를 연결합니다.
+
 Copr project
 Copr 프로젝트
 
@@ -15636,6 +15639,9 @@ Uploading: {}
 
 Uploading…
 업로드 중…
+
+Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
+이 앱이 호스트의 머신용으로 가지고 있는 olo-armadad를 나만의 새 폴더에 올립니다. 그다음 root가 그것을 자기의 새 폴더에 복사하고, 그 복사본을 SHA-256 체크섬으로 확인한 뒤, 그것으로 /usr/local/bin/olo-armadad를 설치하고 /usr/local/bin/oa를 연결합니다.
 
 Uptime:
 가동 시간:

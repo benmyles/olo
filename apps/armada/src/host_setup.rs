@@ -488,7 +488,8 @@ pub enum StepAction {
     InstallBinaryFromLocal {
         local_path: PathBuf,
         sha256_hex: String,
-        staging_path: String,
+        /// Its length as it was looked at: root reads no more than one byte past it.
+        len: u64,
     },
     InstallBinaryFromRelease {
         arch: String,
@@ -662,15 +663,15 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
     if need_binary {
         if let Some(local_path) = &probe.local_binary_path {
             let sha = local_sha.clone().unwrap_or_default();
-            let staging_path = if probe.is_local { String::new() } else { format!("/var/tmp/olo-armadad-upload-{}", olo_armada_proto::now_ms()) };
-            let action = StepAction::InstallBinaryFromLocal { local_path: local_path.clone(), sha256_hex: sha, staging_path };
+            let len = std::fs::metadata(local_path).map_or(0, |m| m.len());
+            let action = StepAction::InstallBinaryFromLocal { local_path: local_path.clone(), sha256_hex: sha, len };
             steps.push(SetupStep {
                 id: "install-binary",
                 title: if another_build { "Update olo-armadad and the \u{201c}oa\u{201d} command".into() } else { "Install olo-armadad and the \u{201c}oa\u{201d} command".into() },
                 detail: if probe.is_local {
-                    "Copies the olo-armadad this app carries to /usr/local/bin and links /usr/local/bin/oa.".into()
+                    olo_kit::words::tr("Copies the olo-armadad this app carries into a new folder of root\u{2019}s, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.").to_owned()
                 } else {
-                    "Uploads the olo-armadad this app carries for the host’s machine, verifies its SHA-256 checksum, installs /usr/local/bin/olo-armadad, and links /usr/local/bin/oa.".into()
+                    olo_kit::words::tr("Uploads the olo-armadad this app carries for the host\u{2019}s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.").to_owned()
                 },
                 needs_root: true,
                 preview_cmd: render_step_script(&action, probe.is_local, true),
@@ -2013,9 +2014,27 @@ fn connect_runner(target: &SetupTarget, key_passphrase: Option<&str>) -> Result<
 
 /// Exact SSH stdin upload command used by both Confirm preview and execution when
 /// uploading a matching-architecture local `olo-armadad` binary to a remote host.
-pub fn remote_upload_script(staging_path: &str) -> String {
-    let st = sh_escape(staging_path);
-    format!("cat > '{st}' \\\n  && chmod 0755 '{st}'")
+/// What the person who signed in runs to upload the daemon (ARMADA-HOST-9 S): into a folder
+/// made new for it, theirs alone (`mktemp -d`, 0700), in their `~/tmp` where there is one,
+/// else their `~/.cache`, else the system's temporary folder; its path printed last, for
+/// root's step ([`install_from_upload_script`]), and the folder removed if the upload fails.
+/// (A name known before in `/var/tmp`, as it was, let another account make the file first and
+/// change it between root's check and root's copy.)
+pub fn remote_upload_script() -> String {
+    format!(
+        "d=$(mktemp -d \"$HOME/tmp/{UPLOAD_FOLDER}.XXXXXX\" 2>/dev/null \\\n  || mktemp -d \"$HOME/.cache/{UPLOAD_FOLDER}.XXXXXX\" 2>/dev/null \\\n  || mktemp -d \"${{TMPDIR:-/tmp}}/{UPLOAD_FOLDER}.XXXXXX\")\ncat > \"$d/olo-armadad\" || {{ rm -rf \"$d\"; exit 1; }}\nprintf '%s\\n' \"$d\""
+    )
+}
+
+/// The upload's folder's name, before `mktemp`'s letters.
+const UPLOAD_FOLDER: &str = "olo-armadad-upload";
+
+/// Root's step's first line on a remote host: the folder the upload made (`d`), as
+/// [`remote_upload_script`] printed it, where it is one of its making.
+fn install_from_upload_script(printed: &str, root_script: &str) -> Option<String> {
+    let dir = printed.lines().map(str::trim).rfind(|l| !l.is_empty())?;
+    let made = dir.starts_with('/') && Path::new(dir).file_name().is_some_and(|n| n.to_string_lossy().starts_with(&format!("{UPLOAD_FOLDER}.")));
+    made.then(|| format!("d='{}'\n{root_script}", sh_escape(dir)))
 }
 
 /// The delimiter of what a step run as root does as an account, in that account's home
@@ -2213,37 +2232,41 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
             cmds.join("\n")
         }
         StepAction::TakeBackSudo { user } => take_back_sudo_script(user, SUDOERS_DIR, preview),
-        StepAction::InstallBinaryFromLocal { local_path, sha256_hex, staging_path } => {
-            if is_local {
-                let src = sh_escape(&local_path.to_string_lossy());
-                let mut cmds = Vec::new();
-                if !preview {
-                    cmds.push("set -eu".into());
-                }
-                cmds.push(format!("install -m 0755 '{src}' \\\n  '{INSTALL_BIN_PATH}.tmp' \\\n  && mv -f '{INSTALL_BIN_PATH}.tmp' \\\n  '{INSTALL_BIN_PATH}'"));
-                cmds.push(format!("ln -sf '{INSTALL_BIN_PATH}' '{INSTALL_CLI_PATH}'"));
-                cmds.push(format!("'{INSTALL_BIN_PATH}' --version"));
-                cmds.join("\n")
-            } else {
-                let st = sh_escape(staging_path);
-                let sha = sh_escape(sha256_hex);
-                let mut cmds = Vec::new();
-                if preview {
-                    cmds.push(format!("# Upload {}", upload_said(local_path)));
-                    cmds.push(remote_upload_script(staging_path));
-                } else {
-                    cmds.push("set -eu".into());
-                    cmds.push(format!("trap 'rm -f \"{st}\"' EXIT"));
-                }
-                cmds.push(format!("printf '%s  %s\\n' \\\n  '{sha}' \\\n  '{st}' | sha256sum -c -"));
-                cmds.push(format!("install -m 0755 '{st}' \\\n  '{INSTALL_BIN_PATH}.tmp' \\\n  && mv -f '{INSTALL_BIN_PATH}.tmp' \\\n  '{INSTALL_BIN_PATH}'"));
-                cmds.push(format!("ln -sf '{INSTALL_BIN_PATH}' '{INSTALL_CLI_PATH}'"));
-                cmds.push(format!("'{INSTALL_BIN_PATH}' --version"));
-                if preview {
-                    cmds.push(format!("rm -f '{st}'"));
-                }
-                cmds.join("\n")
+        StepAction::InstallBinaryFromLocal { local_path, sha256_hex, len } => {
+            // (Root copies it once into a folder of its own, made new, and checks and installs
+            // that copy: what it was given to read, another account (an agent, where it is the
+            // person's) can't change between the check and the copy. The file is read by who
+            // asked sudo, as them, so a link there leads only where they could read; no more
+            // than one byte past its length, within two minutes, so neither an endless file
+            // nor a pipe nobody writes holds root.)
+            let sha = sh_escape(sha256_hex);
+            let cap = len + 1;
+            let mut cmds = Vec::new();
+            if !is_local && preview {
+                cmds.push(format!("# Upload {}, as you, into a new folder of yours alone", upload_said(local_path)));
+                cmds.push(remote_upload_script());
+                cmds.push("# As root".to_owned());
             }
+            if !preview {
+                cmds.push("set -eu".into());
+            }
+            cmds.push(if is_local { format!("src='{}'", sh_escape(&local_path.to_string_lossy())) } else { "src=\"$d/olo-armadad\"".to_owned() });
+            cmds.push("r=$(mktemp -d /var/tmp/olo-armadad-install.XXXXXX)".into());
+            if !preview {
+                cmds.push("trap 'rm -rf \"$r\"' EXIT".into());
+            }
+            cmds.push(format!(
+                "if [ -n \"${{SUDO_USER:-}}\" ]; then\n  timeout 120 runuser -u \"$SUDO_USER\" -- cat -- \"$src\" \\\n    | head -c {cap} > \"$r/olo-armadad\"\nelse\n  timeout 120 head -c {cap} -- \"$src\" > \"$r/olo-armadad\"\nfi"
+            ));
+            cmds.push(format!("printf '%s  %s\\n' \\\n  '{sha}' \\\n  \"$r/olo-armadad\" | sha256sum -c -"));
+            cmds.push(format!("install -m 0755 \"$r/olo-armadad\" \\\n  '{INSTALL_BIN_PATH}.tmp' \\\n  && mv -f '{INSTALL_BIN_PATH}.tmp' \\\n  '{INSTALL_BIN_PATH}'"));
+            cmds.push(format!("ln -sf '{INSTALL_BIN_PATH}' '{INSTALL_CLI_PATH}'"));
+            cmds.push(format!("'{INSTALL_BIN_PATH}' --version"));
+            if !is_local && preview {
+                cmds.push("# As you, after".to_owned());
+                cmds.push("rm -rf \"$d\"".to_owned());
+            }
+            cmds.join("\n")
         }
         StepAction::InstallBinaryFromRelease { arch, fetcher } => {
             let asset = format!("olo-armadad-linux-{arch}");
@@ -2522,18 +2545,21 @@ fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Op
     };
     // When uploading a local binary to a remote host, stream bytes via the exact shared upload command
     // first, then execute the exact shared root-install script from `render_step_script`.
-    if let StepAction::InstallBinaryFromLocal { local_path, staging_path, .. } = action
+    let mut script = render_step_script(action, probe.is_local, false);
+    let mut uploaded = None;
+    if let StepAction::InstallBinaryFromLocal { local_path, .. } = action
         && !probe.is_local
     {
         emit(&format!("Uploading {} over SSH…", local_path.display()));
         let bytes = std::fs::read(local_path).map_err(|e| ("Could not read local olo-armadad binary.".into(), e.to_string()))?;
-        let upload_cmd = remote_upload_script(staging_path);
-        let up = runner.exec(&upload_cmd, Some(&bytes), Duration::from_secs(120), &mut emit).map_err(|e| ("Uploading binary over SSH failed.".into(), e))?;
+        let up = runner.exec(&remote_upload_script(), Some(&bytes), Duration::from_secs(120), |_| {}).map_err(|e| ("Uploading binary over SSH failed.".into(), e))?;
+        let printed = up.stdout.clone();
         check_ok(up)?;
+        script = install_from_upload_script(&printed, &script).ok_or_else(|| ("The upload said no folder of its own.".to_owned(), printed.clone()))?;
+        uploaded = printed.lines().map(str::trim).rfind(|l| !l.is_empty()).map(str::to_owned);
         emit("Verifying SHA-256 and installing to /usr/local/bin…");
     }
 
-    let script = render_step_script(action, probe.is_local, false);
     let needs_root = step_runs_as_root(action);
     let timeout = match action {
         // (Mesa and its renderer: some 150 MB, over whatever link the host has.)
@@ -2546,8 +2572,12 @@ fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Op
         _ => Duration::from_secs(30),
     };
     let out = if needs_root { runner.exec_as_root(probe, &script, sudo_pw, timeout, &mut emit) } else { runner.exec(&script, None, timeout, &mut emit) }
-        .map_err(|e| ("Command execution failed.".into(), e))?;
-    check_ok(out)
+        .map_err(|e| ("Command execution failed.".into(), e));
+    // (The upload's folder, removed by whoever made it, the step done or not.)
+    if let Some(dir) = uploaded {
+        let _ = runner.exec(&format!("rm -rf -- '{}'", sh_escape(&dir)), None, Duration::from_secs(30), |_| {});
+    }
+    check_ok(out?)
 }
 
 /// Whether root runs `action`'s script (by sudo, or as who signed in where that is root).
@@ -3840,7 +3870,9 @@ mod tests {
     /// test allows whole: `useradd`, making the home, and the one mend of `~/.local`, whose
     /// `stat` and `chown -h` follow no link. Every step that can be planned is rendered, each
     /// kind of it, in both modes, and Deprovision's; first, the test shows it finds a write, a
-    /// read, a path through a variable and a heredoc not the account's.
+    /// read, a path through a variable and a heredoc not the account's. (Named whole too: the
+    /// daemon this computer carries, where it is in the person's home, which root's install
+    /// names and only who asked sudo reads.)
     #[test]
     fn root_names_no_home_but_as_the_account() {
         let u = DEFAULT_HOST_USER;
@@ -3866,7 +3898,7 @@ mod tests {
             StepAction::CreateDedicatedUser { user: u.into(), pubkey: key.clone() },
             StepAction::CreateDedicatedUser { user: u.into(), pubkey: None },
             StepAction::TakeBackSudo { user: u.into() },
-            StepAction::InstallBinaryFromLocal { local_path: PathBuf::from("/usr/local/bin/olo-armadad"), sha256_hex: "0".repeat(64), staging_path: "/var/tmp/olo-armadad-upload-1234".into() },
+            StepAction::InstallBinaryFromLocal { local_path: PathBuf::from("/usr/local/bin/olo-armadad"), sha256_hex: "0".repeat(64), len: 1234 },
             StepAction::InstallBinaryFromRelease { arch: "x86_64".into(), fetcher: Fetcher::Curl },
             StepAction::InstallShell { user: u.into(), install: true },
             StepAction::InstallScreenLibraries { manager: "apt-get".into() },
@@ -3883,16 +3915,24 @@ mod tests {
         let login = [
             StepAction::LetRunContainers { user: "sam".into(), manager: "dnf".into(), lacks: vec!["podman".into()], subids: true, as_root: true },
             StepAction::EnableUserLinger { user: "sam".into() },
-            StepAction::InstallBinaryFromLocal { local_path: PathBuf::from("/home/sam/.local/olo/olo-armadad"), sha256_hex: "0".repeat(64), staging_path: String::new() },
+            StepAction::InstallBinaryFromLocal { local_path: PathBuf::from("/home/sam/.local/olo/olo-armadad"), sha256_hex: "0".repeat(64), len: 1234 },
         ];
         for (action, home) in setup.iter().map(|a| (a, home.as_str())).chain(login.iter().map(|a| (a, "/home/sam"))) {
             if !step_runs_as_root(action) {
                 continue;
             }
             let tokens = home_tokens(home);
-            for (preview, is_local) in [(false, false), (false, true), (true, false)] {
-                let script = render_step_script(action, is_local, preview);
-                assert_eq!(root_names_home(&script, &tokens, &whole), Vec::<String>::new(), "{action:?}, preview {preview}:\n{script}");
+            // (What root runs: its preview has the person's part of a step too, the upload's.
+            // The daemon this computer carries, where it is in the person's home, is named by
+            // root's install, and read only by who asked sudo, as them:
+            // `the_daemon_is_checked_and_installed_from_roots_own_copy`.)
+            let mut whole = whole.clone();
+            if let StepAction::InstallBinaryFromLocal { local_path, .. } = action {
+                whole.push(format!("src='{}'", local_path.display()));
+            }
+            for is_local in [false, true] {
+                let script = render_step_script(action, is_local, false);
+                assert_eq!(root_names_home(&script, &tokens, &whole), Vec::<String>::new(), "{action:?}, here {is_local}:\n{script}");
             }
         }
 
@@ -4028,6 +4068,37 @@ mod tests {
         assert_eq!(deprovision_leaves(&probe(Some(ProvisionReceipt::default()), true), false), None);
     }
 
+    /// The daemon a host is given is checked and installed from root's own copy (ARMADA-HOST-9
+    /// S): the person uploads it into a folder made new, theirs alone (it was a name known
+    /// before in `/var/tmp`, which another account could make first, and change between
+    /// root's check of the file and root's copy of it: root installed what it had checked
+    /// nothing of, the `/usr/local/bin/olo-armadad` every `oa` runs); root reads it once, as
+    /// who asked sudo, no more than a byte past its length, into a folder made new of its own,
+    /// and checks and installs that. The same on this computer, where nothing was checked.
+    /// Root's step takes a folder the upload printed only where it is one of its making.
+    #[test]
+    fn the_daemon_is_checked_and_installed_from_roots_own_copy() {
+        let upload = remote_upload_script();
+        assert!(!upload.contains("/var/tmp/olo-armadad-upload") && upload.contains("mktemp -d \"$HOME/tmp/olo-armadad-upload.XXXXXX\""), "{upload}");
+        let action = StepAction::InstallBinaryFromLocal { local_path: PathBuf::from("/home/sam/.local/olo/olo-armadad"), sha256_hex: "ab".repeat(32), len: 1000 };
+        for is_local in [false, true] {
+            let script = render_step_script(&action, is_local, false);
+            let script = if is_local { script } else { install_from_upload_script("/home/sam/tmp/olo-armadad-upload.Ab12Cd\n", &script).unwrap() };
+            let lines: Vec<&str> = script.lines().map(str::trim).collect();
+            let read: Vec<&&str> = lines.iter().filter(|l| l.contains("\"$src\"")).collect();
+            assert_eq!(read, [&"timeout 120 runuser -u \"$SUDO_USER\" -- cat -- \"$src\" \\", &"timeout 120 head -c 1001 -- \"$src\" > \"$r/olo-armadad\""], "{script}");
+            let copy = lines.iter().position(|l| l.ends_with("| head -c 1001 > \"$r/olo-armadad\"")).expect("root's copy");
+            let made = lines.iter().position(|l| *l == "r=$(mktemp -d /var/tmp/olo-armadad-install.XXXXXX)").expect("root's own folder");
+            let checked = lines.iter().position(|l| l.contains("\"$r/olo-armadad\" | sha256sum -c -")).expect("its copy checked");
+            let installed = lines.iter().position(|l| l.starts_with("install -m 0755 \"$r/olo-armadad\"")).expect("its copy installed");
+            assert!(made < copy && copy < checked && checked < installed, "{script}");
+            assert!(!script.contains("install -m 0755 '/home") && !script.contains("install -m 0755 \"$src\""), "{script}");
+        }
+        for printed in ["/etc\n", "olo-armadad-upload.Ab12Cd\n", "/var/tmp/olo-armadad-upload-1234\n", ""] {
+            assert_eq!(install_from_upload_script(printed, "true"), None, "{printed:?}");
+        }
+    }
+
     #[test]
     fn every_preview_command_appears_in_executed_script() {
         let setup_cases: Vec<(bool, StepAction)> = vec![
@@ -4039,7 +4110,7 @@ mod tests {
                 StepAction::InstallBinaryFromLocal {
                     local_path: PathBuf::from("/usr/local/bin/olo-armadad"),
                     sha256_hex: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".into(),
-                    staging_path: "/var/tmp/olo-armadad-upload-1234".into(),
+                    len: 1234,
                 },
             ),
             (
@@ -4047,7 +4118,7 @@ mod tests {
                 StepAction::InstallBinaryFromLocal {
                     local_path: PathBuf::from("/usr/local/bin/olo-armadad"),
                     sha256_hex: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".into(),
-                    staging_path: String::new(),
+                    len: 1234,
                 },
             ),
             (false, StepAction::InstallBinaryFromRelease { arch: "x86_64".into(), fetcher: Fetcher::Curl }),
@@ -4064,15 +4135,15 @@ mod tests {
         for (is_local, action) in &setup_cases {
             let preview = render_step_script(action, *is_local, true);
             let mut executed = render_step_script(action, *is_local, false);
-            if let StepAction::InstallBinaryFromLocal { staging_path, .. } = action
+            if let StepAction::InstallBinaryFromLocal { .. } = action
                 && !*is_local
             {
-                executed = format!("{}\n{executed}", remote_upload_script(staging_path));
+                executed = format!("{}\n{}", remote_upload_script(), install_from_upload_script("/home/sam/tmp/olo-armadad-upload.Ab12Cd\n", &executed).unwrap());
             }
             assert!(!executed.trim().is_empty(), "executed script empty for {action:?}");
             for line in preview.lines() {
                 let t = line.trim();
-                if t.is_empty() || t.starts_with('#') || t.contains("<your SSH") || t.contains("<a text Set Up wrote>") || t.starts_with("rm -f '/var/tmp/olo-armadad-upload-") {
+                if t.is_empty() || t.starts_with('#') || t.contains("<your SSH") || t.contains("<a text Set Up wrote>") || t == "rm -rf \"$d\"" {
                     continue;
                 }
                 assert!(executed.contains(t), "preview line {t:?} missing from executed script for {action:?}:\n{executed}");

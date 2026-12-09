@@ -3256,6 +3256,9 @@ Copied the {}.
 Copied {}. It leaves the clipboard in {} seconds.
 {}をコピーしました。{}秒後にクリップボードから消去します。
 
+Copies the olo-armadad this app carries into a new folder of root’s, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
+このアプリが持つ olo-armadad を root の新しいフォルダーにコピーし、そのコピーを SHA-256 チェックサムで確かめ、そこから /usr/local/bin/olo-armadad をインストールし、/usr/local/bin/oa をリンクします。
+
 Copr project
 Coprプロジェクト
 
@@ -15636,6 +15639,9 @@ Uploading: {}
 
 Uploading…
 アップロード中…
+
+Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
+このアプリがホストのマシン用に持つ olo-armadad を、あなただけの新しいフォルダーにアップロードします。次に root がそれを自分の新しいフォルダーにコピーし、そのコピーを SHA-256 チェックサムで確かめ、そこから /usr/local/bin/olo-armadad をインストールし、/usr/local/bin/oa をリンクします。
 
 Uptime:
 稼働時間:

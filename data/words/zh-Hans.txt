@@ -3256,6 +3256,9 @@ Copied the {}.
 Copied {}. It leaves the clipboard in {} seconds.
 已复制{}。{} 秒后会从剪贴板清除。
 
+Copies the olo-armadad this app carries into a new folder of root’s, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
+把此应用自带的 olo-armadad 复制到 root 的一个新文件夹，用其 SHA-256 校验和核对副本，从副本安装 /usr/local/bin/olo-armadad，并链接 /usr/local/bin/oa。
+
 Copr project
 Copr 项目
 
@@ -15636,6 +15639,9 @@ Uploading: {}
 
 Uploading…
 正在上传…
+
+Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
+把此应用为主机的机器自带的 olo-armadad 上传到只属于你的一个新文件夹；然后 root 把它复制到自己的一个新文件夹，用其 SHA-256 校验和核对副本，从副本安装 /usr/local/bin/olo-armadad，并链接 /usr/local/bin/oa。
 
 Uptime:
 运行时长：

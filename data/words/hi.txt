@@ -3278,6 +3278,9 @@ Copied the {}.
 Copied {}. It leaves the clipboard in {} seconds.
 {} कॉपी किया गया। {} सेकंड में क्लिपबोर्ड से हट जाएगा।
 
+Copies the olo-armadad this app carries into a new folder of root’s, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
+यह ऐप जो olo-armadad साथ लाता है, उसे root के एक नए फ़ोल्डर में कॉपी करता है, कॉपी को उसके SHA-256 चेकसम से जाँचता है, उसी से /usr/local/bin/olo-armadad इंस्टॉल करता है, और /usr/local/bin/oa लिंक करता है।
+
 Copr project
 Copr प्रोजेक्ट
 
@@ -15700,6 +15703,9 @@ Uploading: {}
 
 Uploading…
 अपलोड हो रहा है…
+
+Uploads the olo-armadad this app carries for the host’s machine into a new folder of yours alone; then root copies it into a new folder of its own, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
+यह ऐप होस्ट की मशीन के लिए जो olo-armadad साथ लाता है, उसे सिर्फ़ आपके एक नए फ़ोल्डर में अपलोड करता है; फिर root उसे अपने एक नए फ़ोल्डर में कॉपी करता है, कॉपी को उसके SHA-256 चेकसम से जाँचता है, उसी से /usr/local/bin/olo-armadad इंस्टॉल करता है, और /usr/local/bin/oa लिंक करता है।
 
 Uptime:
 चालू अवधि:
