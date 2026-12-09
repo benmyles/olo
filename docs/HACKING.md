@@ -8032,7 +8032,10 @@ Preferences ▸ Rex's caution, isn't empty space at the foot).
     box of its middle did, 1.7 points apart; both in what one scroll
     view shows, or both outside any: what scrolls lines up with nothing
     outside it, Armada's Decisions triangle in its list 4 points left of
-    the pop-up of its pages over it, in a vertical third), `uneven-gaps` (a row of controls spaced unevenly by a
+    the pop-up of its pages over it, in a vertical third; and each with
+    the control directly over it, none between: Activity Monitor's
+    filters, set in to put their words over its list's, under its search
+    field under the pop-up of its pages), `uneven-gaps` (a row of controls spaced unevenly by a
     point or few), `after-commit` (a commit row, push buttons Apply,
     Revert, Save or Done, not a toolbar's icons, with anything under it
     in its own column (the innermost box it's in, as wide, or where no

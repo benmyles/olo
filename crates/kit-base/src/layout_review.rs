@@ -931,7 +931,20 @@ fn control_edges(p: &Parts, ppp: f32, out: &mut Vec<Finding>) {
     // vertical third, a box's triangle in its list 4 points off the
     // pop-up of the window's pages over the list.)
     let scroll_of = |r: &Rect| p.scrolls.iter().position(|s| s.expand(SAME).contains_rect(*r));
-    let column = |a: &Control, b: &Control| scroll_of(&a.shown()) == scroll_of(&b.shown());
+    // (And directly: with a control between them, each is judged by that
+    // one. Activity Monitor in a vertical third: its filters, set in two
+    // points to put their words over its list's, under its search field,
+    // under the pop-up of its pages.)
+    let between = |a: &Control, b: &Control| {
+        let (ra, rb) = (a.shown(), b.shown());
+        let (from, to) = (ra.min.x.max(rb.min.x), ra.max.x.min(rb.max.x));
+        (-2.0..=48.0).contains(&(rb.min.y - ra.max.y))
+            && shown.iter().any(|m| {
+                let rm = m.shown();
+                !std::ptr::eq(*m, a) && !std::ptr::eq(*m, b) && rm.min.y >= ra.max.y - SAME && rm.max.y <= rb.min.y + SAME && rm.max.x > from && rm.min.x < to
+            })
+    };
+    let column = |a: &Control, b: &Control| scroll_of(&a.shown()) == scroll_of(&b.shown()) && !between(a, b);
     for a in &shown {
         for b in shown.iter().filter(|b| column(a, b)) {
             let (ra, rb) = (a.shown(), b.shown());
@@ -1938,5 +1951,28 @@ mod tests {
         assert_eq!(found(&p), 1);
         p.controls[1].element = Some("[face-remove]".into());
         assert_eq!(found(&p), 0);
+    }
+
+    /// A control is judged by the one directly over it: two a couple of
+    /// points apart with a control between them (Activity Monitor in a
+    /// vertical third: its search field between the pop-up of its pages
+    /// and its filters, set in two points to put their words over its
+    /// list's) aren't "almost lined up"; with nothing between, they are.
+    #[test]
+    fn a_control_between_two_parts_their_column() {
+        let found = |p: &Parts| review(p, 400.0, 300.0, 2.0).into_iter().filter(|f| f.kind == "control-edges").count();
+        let menu = |name: &str, x: f32, y: f32| {
+            let mut c = button(name, x, &format!("[{name}]"));
+            c.role = "ComboBox".into();
+            c.rect = Rect::from_min_max(pos2(x, y), pos2(x + 96.0, y + 24.0));
+            c
+        };
+        let mut search = button("Search", 40.0, "[search]");
+        search.role = "TextInput".into();
+        search.rect = Rect::from_min_max(pos2(40.0, 56.0), pos2(330.0, 72.0));
+        let p = Parts { controls: vec![menu("Section", 16.0, 20.0), search, menu("User", 18.0, 84.0)], ..Parts::default() };
+        assert_eq!(found(&p), 0, "the search field between");
+        let p = Parts { controls: vec![menu("Section", 16.0, 20.0), menu("User", 18.0, 84.0)], ..Parts::default() };
+        assert_eq!(found(&p), 1, "nothing between");
     }
 }
