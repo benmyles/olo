@@ -1288,13 +1288,14 @@ impl Db {
             after_compaction: of.after_compaction,
             words_by: of.words_by.clone(),
             files: of.files.clone(),
+            about: of.about.clone(),
         };
         let c = self.conn.lock().unwrap();
         // (Its place in the queue is its row's: entries made in one millisecond keep the
         // order they were made in, `ORDER BY created_at, rowid`.)
         c.execute(
-            "INSERT INTO inbox(id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, kind, via, reminder_of, after_compaction, words_by, files)
-             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12, ?13, ?14)",
+            "INSERT INTO inbox(id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, kind, via, reminder_of, after_compaction, words_by, files, about)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 item.id,
                 item.tree_id,
@@ -1309,7 +1310,8 @@ impl Db {
                 item.reminder_of,
                 if item.after_compaction { 1 } else { 0 },
                 item.words_by.as_ref().map(serde_json::to_string).transpose()?,
-                (!item.files.is_empty()).then(|| serde_json::to_string(&item.files)).transpose()?
+                (!item.files.is_empty()).then(|| serde_json::to_string(&item.files)).transpose()?,
+                item.about
             ],
         )?;
         Ok(item)
@@ -2193,10 +2195,14 @@ pub struct EntryOf {
     pub kept_only: bool,
     /// A person's files sent with it.
     pub files: Vec<olo_armada_proto::EntryFile>,
+    /// A person's message: the daemon's line of what was selected where they sent it from
+    /// (`InboxItem::about`).
+    pub about: Option<String>,
 }
 
 /// The inbox's columns as [`inbox_row`] reads them.
-const INBOX_COLUMNS: &str = "id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at, kind, via, reminder_of, after_compaction, words_by, files";
+const INBOX_COLUMNS: &str =
+    "id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at, kind, via, reminder_of, after_compaction, words_by, files, about";
 
 fn inbox_kind_str(kind: InboxKind) -> &'static str {
     match kind {
@@ -2240,6 +2246,11 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
     // (A person's files sent with a message, as JSON: ARMADA-HOST-2 B.)
     if !has("files")? {
         c.execute_batch("ALTER TABLE inbox ADD COLUMN files TEXT")?;
+    }
+    // (What was selected where a person sent a message from, as the daemon said it then:
+    // ARMADA-HOST-3 B2. A daemon from before reads none and writes none.)
+    if !has("about")? {
+        c.execute_batch("ALTER TABLE inbox ADD COLUMN about TEXT")?;
     }
     // (What each event is to a tree's Activity, written with it: ARMADA-HOST-2 B. An older
     // database's events are read for it once, after the daemon has started answering, a step
@@ -2681,6 +2692,7 @@ fn inbox_row(r: &rusqlite::Row<'_>, unreadable: impl FnOnce() -> MessageEnvelope
         after_compaction: r.get::<_, i64>(14)? != 0,
         words_by: words_by.and_then(|w| serde_json::from_str(&w).ok()),
         files: files.and_then(|f| serde_json::from_str(&f).ok()).unwrap_or_default(),
+        about: r.get(17)?,
     })
 }
 

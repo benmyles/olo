@@ -413,7 +413,7 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     // them: the message names them as the host answered. An agent's are named as given,
     // and the daemon refuses them in its words.)
     let (req, put) = match req {
-        Request::Send { selector, text, envelope, pin, place, files } if !files.is_empty() => {
+        Request::Send { selector, text, envelope, pin, place, about, files } if !files.is_empty() => {
             let as_agent = std::env::var(ENV_AGENT).is_ok_and(|a| !a.is_empty());
             let handle = selector.handles.first().cloned().unwrap_or_default();
             let names = if as_agent {
@@ -428,7 +428,7 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
                 }
             };
             let put = if as_agent { Vec::new() } else { names.clone() };
-            ((Request::Send { selector, text, envelope, pin, place, files: names }), put)
+            ((Request::Send { selector, text, envelope, pin, place, about, files: names }), put)
         }
         req => (req, Vec::new()),
     };
@@ -1368,7 +1368,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                 let user_h = std::env::var("USER").unwrap_or_else(|_| "operator".into());
                 let envelope = MessageEnvelope::Human { user: UserIdentity { handle: user_h.clone(), email: String::new(), display_name: user_h, auth_level: AuthLevel::LocalPeer { uid } }, place: None };
                 let selector = TargetSelector { tree_id, handles: vec![positionals[0].clone()], ..Default::default() };
-                return Ok(Request::Send { selector, text, envelope, pin: false, place: Some(OA_PLACE.into()), files: attach });
+                return Ok(Request::Send { selector, text, envelope, pin: false, place: Some(OA_PLACE.into()), about: None, files: attach });
             }
             let text = match file {
                 Some(path) => words_of_file(&path)?,
@@ -1379,7 +1379,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             let user_h = std::env::var("USER").unwrap_or_else(|_| "operator".into());
             let envelope = MessageEnvelope::Human { user: UserIdentity { handle: user_h.clone(), email: String::new(), display_name: user_h, auth_level: AuthLevel::LocalPeer { uid } }, place: None };
             // (A person's said to the agent as sent from here; an agent's is its own.)
-            Ok(Request::Send { selector: TargetSelector { tree_id, handles, tag, ..Default::default() }, text, envelope, pin, place: Some(OA_PLACE.into()), files: Vec::new() })
+            Ok(Request::Send { selector: TargetSelector { tree_id, handles, tag, ..Default::default() }, text, envelope, pin, place: Some(OA_PLACE.into()), about: None, files: Vec::new() })
         }
         Some("tell") => {
             let target = a(1).ok_or("usage: oa tell TREE/HANDLE TEXT")?;
@@ -2069,6 +2069,10 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
         ResponseData::Inbox(items) => {
             for it in items {
                 println!("{} {} {}", if it.pinned { "[REMINDER]" } else { "          " }, it.id, it.body);
+                // (What was selected where a person sent it from, as the agent was told it.)
+                if let Some(about) = &it.about {
+                    println!("           {about}");
+                }
                 // (The files a person sent with it, by their names: some messages are files alone.)
                 if !it.files.is_empty() {
                     let each: Vec<String> = it.files.iter().map(|f| format!("{} ({})", f.path.rsplit('/').next().unwrap_or(&f.path), olo_armada_proto::files::size_said(f.size))).collect();
@@ -2087,6 +2091,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                 (None, _) => "not given yet".to_owned(),
             };
             println!("{} · from {} · kept {} · {given}", it.id, olo_armada_proto::said_by(&it.envelope), ago(it.created_at));
+            if let Some(about) = &it.about {
+                println!("{about}");
+            }
             println!();
             println!("{}", it.body);
         }
@@ -2578,6 +2585,7 @@ mod tests {
                 envelope: olo_armada_proto::MessageEnvelope::Human { user: ben, place: None },
                 pin: false,
                 place: None,
+                about: None,
                 files: vec!["plan.txt".into()],
             },
         };

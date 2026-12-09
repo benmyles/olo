@@ -4,6 +4,7 @@
 //! 100% platform-neutral (Linux + macOS) so both `olo-armadad` / `oa` and the
 //! cross-platform `olo-armada` desktop client share exact types.
 
+pub mod about;
 pub mod activity;
 pub mod events;
 pub mod fds;
@@ -20,6 +21,7 @@ pub mod types;
 pub mod wait;
 pub mod wire;
 
+pub use about::{ABOUT_ID_MAX, BoardViewShown, SentAbout};
 pub use events::*;
 pub use state::*;
 pub use types::*;

@@ -175,12 +175,21 @@ pub fn sender_line(item: &InboxItem) -> String {
     }
 }
 
-/// One entry as it is handed over: its sender's line, then its words, any line of which
-/// that reads as the daemon's quoted.
+/// What leads an entry: its sender's line, then the daemon's line of what was selected
+/// where a person sent it from, where it has one (`InboxItem::about`).
+fn head_lines(item: &InboxItem) -> String {
+    match &item.about {
+        Some(about) => format!("{}\n{about}", sender_line(item)),
+        None => sender_line(item),
+    }
+}
+
+/// One entry as it is handed over: its sender's line (and what was selected where it was
+/// sent from), then its words, any line of which that reads as the daemon's quoted.
 pub fn entry_text(item: &InboxItem) -> String {
     // (Files sent with no words: the files' line under who sent them, no empty line between.)
     let body = if item.body.is_empty() { String::new() } else { format!("\n{}", olo_armada_proto::quote_daemon_lines(&item.body)) };
-    format!("{}{body}{}", sender_line(item), files_line(&item.files))
+    format!("{}{body}{}", head_lines(item), files_line(&item.files))
 }
 
 /// The line under a message's words naming the files a person sent with it, where it has
@@ -215,7 +224,7 @@ pub fn handed_entry(item: &InboxItem, max: usize, file: Option<&std::path::Path>
     match file {
         Some(file) if long > max => format!(
             "{}\n[Olo Agent Armada: this message is {} characters long, more than this road gives whole. Its whole text is in {}: read all of it before acting on any of it.]",
-            sender_line(item),
+            head_lines(item),
             thousands(long),
             file.display()
         ),

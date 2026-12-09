@@ -190,6 +190,11 @@ pub struct DaemonStatus {
     /// the app attaches nothing to a message for one.
     #[serde(default)]
     pub message_files: bool,
+    /// Its `Send` reads `about` ([`crate::SentAbout`]): what was selected as a person sent
+    /// a message is said to the agent. (None from a daemon older, which would give the words
+    /// alone: the app's hint names no selection for one.)
+    #[serde(default)]
+    pub sent_about: bool,
     /// How many waits it holds now (`oa wait`); none from a daemon before them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_held: Option<u32>,
@@ -760,6 +765,11 @@ pub enum Request {
         /// nothing of this; an older client sends none ("Olo Agent Armada").
         #[serde(default, skip_serializing_if = "Option::is_none")]
         place: Option<String>,
+        /// Where a person sent it from and what was selected there, by ids
+        /// ([`crate::SentAbout`]): said by the daemon from its own records, which then uses
+        /// nothing of `place`. An agent's is ignored. (An older daemon ignores it.)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        about: Option<crate::SentAbout>,
         /// A person's files sent with the words: each the bare name its upload into the
         /// agent's own folder answered ([`crate::files`]), never a path. Named to the agent
         /// under the words; an agent's `Send` with any is refused.

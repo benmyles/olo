@@ -1909,7 +1909,7 @@ mod tests {
 
     fn send(eng: &Arc<ArmadaEngine>, caller: &CallerContext, to: &str, text: &str, envelope: MessageEnvelope) {
         let selector = TargetSelector { tree_id: "site".into(), handles: vec![to.into()], ..Default::default() };
-        ask(eng, caller, Request::Send { selector, text: text.into(), envelope, pin: false, place: None, files: Vec::new() }).unwrap();
+        ask(eng, caller, Request::Send { selector, text: text.into(), envelope, pin: false, place: None, about: None, files: Vec::new() }).unwrap();
     }
 
     /// What a person did is an item of People, theirs whichever agent it was done to, with

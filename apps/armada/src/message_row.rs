@@ -457,6 +457,7 @@ impl ArmadaApp {
             envelope: MessageEnvelope::Human { user, place: None },
             pin: false,
             place: Some(from.place().to_owned()),
+            about: None,
             files: Vec::new(),
         };
         let (cli, tree) = (to.cli, self.active_tree.clone());

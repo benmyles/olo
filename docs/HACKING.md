@@ -41832,7 +41832,37 @@ in it is a fixture, a demo or a painted stand-in):
   above); a pin's press says the Agent Pins tab, `oa` "the oa command",
   an older app's message names no place (the line's "through Olo Agent
   Armada" says it), and a tree's pause, drain or resume notice says who
-  asked for it. **It is the place
+  asked for it. Sent from the Status Board or the Agent Pins tab, the
+  app sends a place and ids, never words (`Request::Send`'s `about`,
+  `olo_armada_proto::SentAbout`; ARMADA-HOST-3 B2, Ben's request 47:
+  "if i select an item in a column/table and then type something in the
+  bottom message bar it should provide the context of what i had selected
+  to the agent"): the daemon then says the place itself ("sent from Olo
+  Agent Armada's Status Board (its List)") and uses nothing of `place`,
+  and writes a line of its own under the sender's (`sent_about.rs`) from
+  its records as the message is sent, kept with the entry
+  (`InboxItem::about`, the inbox's `about` column) and given with it on
+  every road (`deliver::entry_text`; a long message's file and its
+  pointer too) and shown by `oa inbox`: "[Olo Agent Armada: selected
+  there as this was sent: “Push to origin?” (in Decisions for Owner;
+  b-api's; last changed by ben, Tue 9 Dec 14:02 CET)]", or the pins the
+  tab showed. Each id names only what is in the receiving agent's own
+  project (its board's entries, its jobs, the host's slots and its
+  own); one not there (removed meanwhile, another project's, an id past
+  200 characters) is "an item since removed", never looked up
+  elsewhere. A job is said as far as the agent may read it: its id and
+  state, and its command only where it may read the job's log (its
+  asker, one above it, the lead). Five are looked up and named, then
+  "and N more"; an item's words in 300 characters on one line
+  (`said_in_line`: nothing in them ends the line or closes its
+  bracket); the line whole in 2 KiB, cut at a word with "…". A newer
+  app's place or view this daemon doesn't know is the Status Board,
+  never refused; nothing selected, the place alone. Only a person's
+  message carries it: an agent's `about` is ignored, as its `place` is
+  (an agent can't dress its message as sent from a person's tab); a
+  reminder (`pin`) is words alone, its place said. An older daemon
+  ignores `about` and the app's `place` words stand; a daemon that reads
+  it says `DaemonStatus::sent_about`. **It is the place
   to write that nothing arriving can disturb** ("when you get messages
   coming in they mess with what i have partially typed in the tui
   message area"): its text is the app's own, never changed or sent by

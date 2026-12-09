@@ -286,6 +286,7 @@ mod tests {
                     temp_clean_days: None,
                     activity: false,
                     message_files: false,
+                    sent_about: false,
                     waits_held: None,
                     sockets_in_logins: 0,
                     lingers: None,

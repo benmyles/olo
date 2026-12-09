@@ -323,6 +323,11 @@ pub struct InboxItem {
     /// by a line of the daemon's own, on every road.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<EntryFile>,
+    /// A person's message: what was selected where they sent it from, as the daemon said it
+    /// when it was sent ([`crate::SentAbout`]), a line of its own under who sent it, on
+    /// every road. None where nothing was, or from an older daemon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
 }
 
 /// A file sent with a message: where it is, and how big.
