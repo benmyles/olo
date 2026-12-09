@@ -5997,10 +5997,21 @@ class PersonsApp:
             s.close()
 
     def click(self, node):
-        """`node`'s middle clicked, as the person clicks it."""
+        """`node`'s middle clicked, as the person clicks it. Only a node that shows: one out
+        of view ([`in_view`] brings it) is laid out under whatever is there instead, which
+        the click would take."""
+        if node.get("offscreen"):
+            raise Failed(f"{node.get('role')} {node.get('name')!r} is out of view (laid out at {node['x']:.0f}, {node['y']:.0f}): a click at its middle would land on whatever is there")
         w = self.window()
         x, y = w["content"]["x"] + node["x"] + node["width"] / 2, w["content"]["y"] + node["y"] + node["height"] / 2
         self.ts("click", self.name, f"{x:.1f}", f"{y:.1f}")
+
+    def wheel(self, x, y, notches):
+        """The wheel turned `notches` (down where more than 0) with the pointer at (`x`,
+        `y`) in the window, as the person turns it."""
+        w = self.window()
+        self.ts("move", self.name, f"{w['content']['x'] + x:.1f}", f"{w['content']['y'] + y:.1f}")
+        self.ts("wheel", self.name, str(notches))
 
     def downloads(self):
         """Where the app's Downloads is, as it finds it (`olo_xdg::user_dir`): its
@@ -6303,21 +6314,56 @@ def pin_mended(c):
     return f"set {len(answers)} times; its first answer: {'; '.join(cut)}; its last: nothing of it is cut, and the daemon says so to the run's person after ({len(widths)} pictures, {' and '.join(widths)} points wide); {'its picture read; ' if c.harness == 'claude' else ''}its view still holds {', '.join(k for k in kinds if k != 'column')}"
 
 
+def in_view(app, find, what, notches=60):
+    """The node `find` picks from what `app` shows, brought into view as the person brings
+    it before a click: one out of view (`offscreen`, scrolled out of its scroll view) has
+    the wheel turned over the scroller beside it, a notch at a time, towards it, until it
+    shows. Failed, saying so, where nothing beside it scrolls up and down, or a notch
+    brings it no nearer: a click at its laid-out middle would land on whatever is there."""
+    node = find(app.nodes())
+    if node is None:
+        raise Failed(f"{what} isn't in the app")
+    turned = 0
+    while node.get("offscreen"):
+        # (Its scroller's bar: the nearest on its right that scrolls up and down.)
+        bars = [n for n in app.nodes() if n.get("role") == "ScrollBar" and n.get("enabled", True) and n["height"] > n["width"] and n["x"] >= node["x"] + node["width"]]
+        if not bars:
+            raise Failed(f"{what} is out of view (laid out at {node['x']:.0f}, {node['y']:.0f}), and nothing beside it scrolls: a click there would land on whatever is there")
+        bar = min(bars, key=lambda n: n["x"])
+        # (How far past its scroller's foot it lies, or, less than 0, above its top.)
+        past = node["y"] - (bar["y"] + bar["height"]) if node["y"] >= bar["y"] + bar["height"] else min(0, node["y"] + node["height"] - bar["y"])
+        if past == 0:
+            raise Failed(f"{what} is out of view beside its scroller (laid out at {node['x']:.0f}, {node['y']:.0f}; the scroller from {bar['y']:.0f} to {bar['y'] + bar['height']:.0f}): turning it up or down won't show it")
+        if turned >= notches:
+            raise Failed(f"{what} is still out of view after {turned} notches of the wheel over its scroller ({past:.0f} past it)")
+        app.wheel(bar["x"] - 8, bar["y"] + bar["height"] / 2, 1 if past > 0 else -1)
+        turned += 1
+        was, node = node, find(app.nodes())
+        if node is None:
+            raise Failed(f"{what} went from the app as its scroller was turned")
+        if node.get("offscreen") and abs(node["y"] - was["y"]) < 0.5:
+            raise Failed(f"{what} is out of view, and a notch of the wheel over its scroller doesn't move it ({past:.0f} past it, after {turned} notches)")
+    return node
+
+
 def saved_by_person(c, app, pin, name):
     """File `name` of pin `pin` saved by the run's person, as dana presses its Save in the
     app: where the app put it. Not tried where the app's Downloads isn't the run's own."""
     downloads = app.downloads()
     if not downloads.resolve().is_relative_to(c.dir.resolve()):
         raise NotTried(f"the app's Downloads is {downloads}, outside the run's folder: nothing is pressed")
-    end, save = time.time() + 60, None
-    while save is None:
-        nodes = app.nodes()
+    def find(nodes):
         label = next((n for n in nodes if n.get("role") == "Label" and n.get("name") == name), None)
-        save = label and next((n for n in nodes if n.get("role") == "Button" and n.get("name") == "Save" and n.get("enabled", True) and n["y"] < label["y"] + label["height"] and label["y"] < n["y"] + n["height"]), None)
-        if save is None:
-            if time.time() > end:
-                raise Failed(f"pin {pin}'s {name} and its Save never showed in the app: {[n.get('name') for n in nodes if n.get('role') in ('Label', 'Button')][:60]}")
-            time.sleep(0.5)
+        return label and next((n for n in nodes if n.get("role") == "Button" and n.get("name") == "Save" and n.get("enabled", True) and n["y"] < label["y"] + label["height"] and label["y"] < n["y"] + n["height"]), None)
+
+    end = time.time() + 60
+    while find(nodes := app.nodes()) is None:
+        if time.time() > end:
+            raise Failed(f"pin {pin}'s {name} and its Save never showed in the app: {[n.get('name') for n in nodes if n.get('role') in ('Label', 'Button')][:60]}")
+        time.sleep(0.5)
+    # (Where it is out of view, the pane is scrolled to it first: a click at its laid-out
+    # middle pressed what was there instead, and nothing was saved.)
+    save = in_view(app, find, f"pin {pin}'s Save for {name}")
     app.click(save)
     end = time.time() + 60
     while not (got := list((downloads / "Olo Agent Armada").glob(f"*/{name}"))):
@@ -7947,6 +7993,58 @@ def self_test_tidy(scratch):
     return checks
 
 
+def self_test_in_view():
+    """[`in_view`] and the person's click, given a pane of their own (a scroller from y 100
+    to 400, its bar at x 600, a notch of the wheel 40 points): a Save laid out below it and
+    one above it are each brought into view, the wheel turned over the scroller towards
+    them, and clicked where they show; one out of view with nothing beside it that scrolls,
+    and one in a scroller the wheel doesn't move, fail saying so; and a click at a node out
+    of view is refused, never made (pin-file's Save, pressed out of view, saved nothing)."""
+
+    class Pane:
+        def __init__(self, at, bar=True, scrolls=True):
+            self.at, self.bar, self.scrolls, self.offset, self.turned = at, bar, scrolls, 0, []
+
+        def nodes(self):
+            y = self.at - self.offset
+            out = y + 24 <= 100 or y >= 400
+            shown = (y, 24) if out else (max(y, 100), min(y + 24, 400) - max(y, 100))
+            nodes = [{"role": "Label", "name": "report.md", "x": 100, "y": shown[0], "width": 80, "height": shown[1], "offscreen": out},
+                     {"role": "Button", "name": "Save", "x": 500, "y": shown[0], "width": 60, "height": shown[1], "offscreen": out, "enabled": True}]
+            return nodes + ([{"role": "ScrollBar", "name": "Scroll Bar", "x": 600, "y": 100, "width": 14, "height": 300, "enabled": True}] if self.bar else [])
+
+        def wheel(self, x, y, notches):
+            self.turned.append((x, y, notches))
+            self.offset += 40 * notches if self.scrolls else 0
+
+    def save(nodes):
+        return next((n for n in nodes if n["name"] == "Save"), None)
+
+    def fails(pane):
+        try:
+            in_view(pane, save, "pin p's Save for report.md")
+            return None
+        except Failed as why:
+            return str(why)
+
+    below, above = Pane(900), Pane(-300)
+    got = [(in_view(p, save, "pin p's Save for report.md"), p) for p in (below, above)]
+    brought = all(not n["offscreen"] and 100 <= n["y"] and n["y"] + n["height"] <= 400 and p.turned and all(x < 600 and 100 < y < 400 for x, y, _ in p.turned) for n, p in got)
+    ways = [{w for _, _, w in p.turned} for _, p in got]
+    shown = Pane(200)
+    at_once = in_view(shown, save, "a Save in view") == save(shown.nodes()) and not shown.turned
+    unscrolled, stuck = fails(Pane(900, bar=False)), fails(Pane(900, scrolls=False))
+    try:
+        PersonsApp.click(Pane(900), save(Pane(900).nodes()))
+        clicked = None
+    except Failed as why:
+        clicked = str(why)
+    return [
+        (f"a node out of view is brought into view before it is clicked: below its scroller, the wheel down {len(below.turned)} notches ({ways[0]}), above it, up {len(above.turned)} ({ways[1]}); one in view at once", brought and ways == [{1}, {-1}] and at_once),
+        (f"one that can't be brought fails saying so, and a click at it is refused: {unscrolled}; {stuck}; {clicked}", bool(unscrolled) and "nothing beside it scrolls" in unscrolled and bool(stuck) and "doesn't move it" in stuck and bool(clicked) and "out of view" in clicked),
+    ]
+
+
 def self_test():
     """The judge of HOME, given traces of its own: a database of the account's that a
     harness opens as it starts, changed by the run's agents' processes alone (working in
@@ -8214,7 +8312,7 @@ def self_test():
             say(f"{'ok  ' if ok else 'FAIL'} {what}")
             failed += not ok
             checks += 1
-        for what, ok in self_test_tidy(scratch):
+        for what, ok in [*self_test_tidy(scratch), *self_test_in_view()]:
             say(f"{'ok  ' if ok else 'FAIL'} {what}")
             failed += not ok
             checks += 1
