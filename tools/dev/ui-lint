@@ -63,11 +63,15 @@ lint and what the lint runs beside them, `cargo build -p app_server -p
 olo-preview -p olo-fakesound -p PACKAGE` (and `-p olo-dnf-fake` for OS
 Updates' fake package service), not the whole workspace in release.
 """
-import hashlib, json, os, socket, subprocess, sys, threading, time
+import hashlib, json, os, secrets, signal, socket, subprocess, sys, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TSESSION = os.path.join(ROOT, "tools/dev/tsession")
 BASE = "/var/tmp/olo-dev"
+# This run's own name, at random: its work folder's and its sessions'. (By its pid, two
+# lints in PID namespaces of their own had the same name, and one removed the other's
+# folder.)
+RUN = secrets.token_hex(4)
 RUNTIME = f"/run/user/{os.getuid()}"
 # Which builds it runs: release (the pre-push hook's, and what's ready),
 # or with --dev the dev profile's (target/debug), as it's being worked on.
@@ -360,48 +364,86 @@ def review(pid, layers):
     return found
 
 
-def window_tabs(name, pid, title):
-    """Window `title`'s tabs: (tab name, x, y, shown), x and y its middle
-    in global logical coordinates, to click."""
-    w = next((w for w in windows_of(name, pid) if w["title"] == title), None)
-    for tree in (ask_app(pid, {"tree": True}) or []) if w else []:
-        nodes = tree.get("nodes", [])
-        if nodes and nodes[0].get("name") == title:
-            return [(n.get("name"), w["content"]["x"] + n["x"] + n["width"] / 2, w["content"]["y"] + n["y"] + n["height"] / 2, bool(n.get("selected")))
-                    for n in nodes if n.get("role") == "Tab" and (n.get("selected") or n.get("clickable"))]
-    return []
+def window_tabs(name, pid, wid):
+    """Window `wid`'s tabs (its id in list_windows): (tab name, x, y,
+    shown), x and y its middle in global logical coordinates, to click.
+    None where its tree can't be told from another window's of the app.
+
+    (A window's tree is the app's one of its title; of two (a kit alert is
+    titled with its app's name, as its window is), the one of its content's
+    size. Taken by title alone, Remove Agent's alert, first in the app's
+    list, was taken for Olo Agent Armada's window: its entry looked at no
+    tab and said none, and the tiled lint clicked the window's tabs at the
+    alert's place, 2026-12-09.)"""
+    w = next((w for w in windows_of(name, pid) if w["id"] == wid), None)
+    if w is None:
+        return []
+    trees = [t for t in ask_app(pid, {"tree": True}) or [] if not t.get("layer") and t.get("nodes") and t["nodes"][0].get("name") == w["title"]]
+    if len(trees) > 1:
+        c = w.get("content") or w["frame"]
+        trees = [t for t in trees if abs(t.get("width", 0) - c["width"]) <= 1 and abs(t.get("height", 0) - c["height"]) <= 1]
+        if len(trees) != 1:
+            return None
+    return [(n.get("name"), w["content"]["x"] + n["x"] + n["width"] / 2, w["content"]["y"] + n["y"] + n["height"] / 2, bool(n.get("selected")))
+            for n in (trees[0]["nodes"] if trees else []) if n.get("role") == "Tab" and (n.get("selected") or n.get("clickable"))]
 
 
-def covered(name, pid, title, x, y):
-    """Whether another window is over (x, y) of window `title`: a click
-    there is that window's (a dialog over its parent's tabs)."""
+def same_named_tabs(pid, title):
+    """The tabs in any of the app's windows titled `title`: what a window
+    not told from another of its title may hold."""
+    trees = [t for t in ask_app(pid, {"tree": True}) or [] if not t.get("layer") and t.get("nodes") and t["nodes"][0].get("name") == title]
+    return sorted({n.get("name") for t in trees for n in t["nodes"] if n.get("role") == "Tab"})
+
+
+def covered(name, pid, wid, x, y):
+    """The window over (x, y) of window `wid`, if another is: a click
+    there is that window's (a dialog over its parent's tabs). None if not."""
     wins = ipc(name, {"type": "list_windows"}).get("windows", [])
-    me = next((w for w in wins if w.get("pid") == pid and w.get("title") == title), None)
+    me = next((w for w in wins if w.get("id") == wid), None)
     if me is None or me.get("stack") is None:
-        return False
+        return None
     for w in wins:
         f = w.get("frame")
         if w is me or not f or w.get("minimized") or w.get("stack") is None or w["stack"] >= me["stack"]:
             continue
         if f["x"] <= x < f["x"] + f["width"] and f["y"] <= y < f["y"] + f["height"]:
-            return True
-    return False
+            return w
+    return None
 
 
-def reach(name, pid, title, tab, x, y):
-    """Tab `tab` of window `title` clicked, and again where it is now if
-    that didn't choose it: whether it is the one shown."""
+def menus_open(pid):
+    """How many of the app's windows are menus (the kit's MenuPopup: its items are
+    "MenuItem"s)."""
+    return sum(1 for t in ask_app(pid, {"tree": True}) or [] if any(n.get("role") == "MenuItem" for n in t.get("nodes", [])))
+
+
+def reach(name, pid, wid, tab, x, y):
+    """Tab `tab` of window `wid` clicked, and again where it is now if
+    that didn't choose it: whether it is the one shown; "menu" where the
+    click opened a menu in place of a page, shut again (Escape) before
+    the next. (Telegram's More, the folders that don't fit, is a Tab in
+    its tree whose click opens a menu of them: it was clicked twice and
+    said "another tab still shown", and at the run's end "nobody looked
+    at" it, 2026-12-09.)"""
+    menus = menus_open(pid)
     click(name, x, y)
     if chosen(pid, tab):
         return True
-    fresh = next(((nx, ny) for t, nx, ny, _ in window_tabs(name, pid, title) if t == tab), (x, y))
+    if menus_open(pid) > menus:
+        escape(name)
+        end = time.time() + 2
+        while menus_open(pid) > menus and time.time() < end:
+            time.sleep(0.05)
+        return "menu"
+    fresh = next(((nx, ny) for t, nx, ny, _ in window_tabs(name, pid, wid) or [] if t == tab), (x, y))
     click(name, *fresh)
     return chosen(pid, tab)
 
 
-def each_tab(name, pid, title, look):
-    """Window `title`'s other tabs chosen in turn, `look(tab)` at each,
-    then the tab it was on chosen again: so each look at a window starts on
+def each_tab(name, pid, window, look):
+    """Window `window`'s (as list_windows gives it) other tabs chosen in
+    turn, `look(tab)` at each, then the tab it was on chosen again: so
+    each look at a window starts on
     the tab it opened on, the one a layout that folds its tabs into a
     pop-up shows alone (Olo Agent Armada's in a vertical third). Before,
     the last tab clicked stayed, and which page such a layout showed was an
@@ -410,30 +452,116 @@ def each_tab(name, pid, title, look):
     the page still shown, under the tab's name); a window whose own tab
     has one over it, none of them, as it couldn't be put back.
 
-    What it didn't look at, each tab with why ("covered": another window
-    over it; "not reached": clicked twice, and another still shown; "not
-    chosen again": its own tab, after the others), is returned, for the
-    lint to say: a page never looked at must not read as "0 errors"."""
-    tabs = window_tabs(name, pid, title)
+    Returned: the tabs it looked at (the one shown first among them: the
+    look before this was of it), and what it didn't, each tab with why
+    ("covered": another window over it; "not reached": clicked twice, and
+    another still shown; "opens a menu": its click opened a menu, no page
+    (reach); "not chosen again": its own tab, after the
+    others; "not told apart": another window of the app has its title
+    and its size, and which of them has the tab can't be told) and, for a
+    covered one, whose window was over it ("own": a window of the app's
+    own, the dialog or sheet its entry is of; "other": another program's):
+    for the lint to say, and to judge at the run's end whether another
+    entry looked at it (a page never looked at must not read as "0
+    errors")."""
+    wid = window["id"]
+    tabs = window_tabs(name, pid, wid)
+    if tabs is None:
+        return [], [(tab, "not told apart", None) for tab in same_named_tabs(pid, window["title"])]
     first = next((t for t in tabs if t[3]), None)
     if first is None:
-        return []
-    if covered(name, pid, title, first[1], first[2]):
-        return [(tab, "covered") for tab, _, _, shown in tabs if not shown]
-    missed, moved = [], False
+        return [], []
+    whose = lambda w: "own" if w.get("pid") == pid else "other"
+    over = covered(name, pid, wid, first[1], first[2])
+    if over:
+        return [first[0]], [(tab, "covered", whose(over)) for tab, _, _, shown in tabs if not shown]
+    looked, missed, moved = [first[0]], [], False
     for tab, x, y, shown in tabs:
         if shown:
             continue
-        if covered(name, pid, title, x, y):
-            missed.append((tab, "covered"))
-        elif reach(name, pid, title, tab, x, y):
-            moved = True
-            look(tab)
+        over = covered(name, pid, wid, x, y)
+        if over:
+            missed.append((tab, "covered", whose(over)))
         else:
-            missed.append((tab, "not reached"))
-    if moved and not reach(name, pid, title, first[0], first[1], first[2]):
-        missed.append((first[0], "not chosen again"))
-    return missed
+            got = reach(name, pid, wid, tab, x, y)
+            if got == "menu":
+                missed.append((tab, "opens a menu", None))
+            elif got:
+                moved = True
+                looked.append(tab)
+                look(tab)
+            else:
+                missed.append((tab, "not reached", None))
+    if moved and not reach(name, pid, wid, first[0], first[1], first[2]):
+        missed.append((first[0], "not chosen again", None))
+    return looked, missed
+
+
+def stand(name, pid, server, within=20):
+    """Once an app's first window is drawn, its windows (which, their frames, whether one
+    is settling) unchanged for a second of the app's and app_server's own time (a
+    Deadline's: what they waited for a processor meanwhile isn't counted) before the first
+    look. What an entry opens comes a moment after its first window (Armada's Vault Add:
+    its window drawn and still at 0.26 s, its dialog at 0.36 s, 2026-12-09), and a look
+    before it was of the window without it: which tabs a dialog's entry missed changed
+    between runs and between light and dark (builder-3). None once they stood; else what
+    was still changing at the bound (20 s of their own time, two minutes of waits at
+    most; `within`, the self-test's shorter), for the entry's "not linted"."""
+    def now():
+        return tuple((w.get("id"), w.get("title"), tuple(sorted((w.get("frame") or {}).items())), bool(w.get("settling"))) for w in windows_of(name, pid))
+    began = time.monotonic()
+    bound = Deadline(within, 120, pid, server)
+    last, still = now(), Deadline(1.0, 30, pid, server)
+    while True:
+        time.sleep(0.05)
+        seen = now()
+        if seen != last:
+            last, still = seen, Deadline(1.0, 30, pid, server)
+        elif not any(settling for *_, settling in seen) and still.reached():
+            return None
+        if bound.reached(pid):
+            settling = [title for _, title, _, s in seen if s]
+            return f"its windows never stood still for a second in {time.monotonic() - began:.0f} s" + (f": {', '.join(settling)} still settling" if settling else ": they kept changing")
+
+
+# What each reason a tab wasn't looked at is called, as the lint says it.
+WHY_SAID = {
+    ("covered", "own"): "its own window over it, and the entry that looks there wasn't run",
+    ("covered", "other"): "another program's window over it",
+    ("covered", None): "another window over it",
+    ("not reached", None): "clicked twice, another tab still shown",
+    ("opens a menu", None): "a tab whose click opens a menu, not a page: what the menu offers isn't looked at",
+    ("not chosen again", None): "its own tab, not chosen again after the others: the next looks were of another",
+    ("not told apart", None): "another window of the app has its title and its size, and which of them has the tab can't be told",
+}
+
+
+def at_order(at):
+    """Where a look was, in the order a run makes them: the looks (light, dark, night, each
+    scale up), then the layouts in LAYOUTS' order."""
+    names = [layout for layout, _ in LAYOUTS]
+    if at in names:
+        return (1, names.index(at), 0.0, "")
+    theme, _, scale = at.rpartition(" ")
+    mode = theme.split()[-1] if theme else ""
+    return (0, ("light", "dark", "night").index(mode) if mode in ("light", "dark", "night") else 3, float(scale.rstrip("×") or 0), theme)
+
+
+def missed_lines(record, own_too):
+    """An entry's "not looked at" lines from its record: each tab, with why and where;
+    those under its own window too where `own_too` (the run held only part of its app,
+    so nothing says another entry looked there)."""
+    lines = []
+    for window, tab, why, over, ats in (record or {}).get("missed", []):
+        if over == "own" and not own_too:
+            continue
+        lines.append(f"  - not looked at: {window} ▸ {tab}: {WHY_SAID[(why, over)]} ({', '.join(sorted(ats, key=at_order))})")
+    return lines
+
+
+def not_looked_of(record, own_too):
+    """How many of an entry's tabs it didn't look at, as missed_lines says them."""
+    return len({(window, tab) for window, tab, _, over, _ in (record or {}).get("missed", []) if over != "own" or own_too})
 
 
 # (One for each place builds are: another's results neither taken nor
@@ -922,10 +1050,12 @@ def slug(text):
 def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=False, tiles=False, shots=None, where=""):
     """One app, in a headless session of its own (a copy of the made-up
     home, its own sound server): what it found, as (errors, reviews, lines
-    to print). `where`: the screen it's on, said after its name."""
+    to print, tabs not looked at, its record: what it looked at and what it
+    didn't, None where it looked at nothing). `where`: the screen it's on,
+    said after its name."""
     app, _, env, layers = spec
     home = os.path.join(work, f"home{slot}")
-    name = f"uilint{os.getpid() % 100000}s{slot}"
+    name = f"uilint{RUN}s{slot}"
     subprocess.run(["cp", "-a", "--reflink=auto", master, home], check=True)
     # (The made-up home's paths in the app's arguments, this copy's.)
     argv = [a.replace(master, home) for a in spec[1]]
@@ -933,6 +1063,7 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
     pulse = os.path.join(work, f"pulse{slot}.sock")
     fakesound = subprocess.Popen([os.path.join(TARGET, PROFILE, "olo-fakesound"), pulse], env=dict(os.environ, FAKESOUND_AIRPODS="AA:BB:CC:DD:EE:FF"),
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    helper_started(work, fakesound)
     lines = []
     fake = None
     armada = None
@@ -952,6 +1083,7 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             bus = f"unix:path={BASE}/{name}/bus"
             env = {k: (bus if v == "@session-bus" else v) for k, v in env.items()}
             fake = subprocess.Popen([os.path.join(TARGET, PROFILE, "dnf-fake"), "--address", bus], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            helper_started(work, fake)
             # (On the bus before the app asks for it.)
             try:
                 import dbus
@@ -970,20 +1102,44 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             env = {**{k: v for k, v in env.items() if k != "@armada"}, "USER": ARMADA_USER, "LOGNAME": ARMADA_USER}
             # (Its daemon, seeded, before the app asks for it: ended with the app.)
             # (ARMADA_LINT_FOLLOW: it ends with this lint, killed too.)
-            seeded = subprocess.run(
+            # (Known by its pid while it seeds: stopped, this run stops it, and it ends the
+            # daemon it started.)
+            seeding = subprocess.Popen(
                 [os.path.join(ROOT, "tools/dev/armada-lint"), "seed"],
                 env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE), "ARMADA_LINT_FOLLOW": str(os.getpid()), **switched, **({"ARMADA_LINT_SEED": seed} if seed not in ("1", "cut-off", "refused") else {})},
-                capture_output=True,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
-                timeout=300,
             )
+            kept(work, "seeding", seeding)
+            try:
+                out, err = seeding.communicate(timeout=300)
+            except subprocess.TimeoutExpired:
+                # (Stopped, it ends the daemon it started: its trap.)
+                seeding.terminate()
+                seeding.communicate()
+                forgotten(work, "seeding", seeding.pid)
+                raise
+            seeded = subprocess.CompletedProcess(seeding.args, seeding.returncode, out, err)
             try:
                 armada = int(seeded.stdout.strip().splitlines()[-1])
             except (ValueError, IndexError):
+                armada = None
+            # (Its daemon kept before the seed is forgotten: a stop between the two still
+            # ends it.)
+            with STARTED_LOCK:
+                if armada:
+                    STARTED["seeds"][armada] = home
+            forgotten(work, "seeding", seeding.pid)
+            if not armada:
                 # (Never the app with no daemon, linted under this entry's name: the page
                 # that can't reach one was, and passed, 2026-12-08.)
                 said = [l for l in seeded.stderr.splitlines() if l.strip()][-3:]
-                return 1, 0, [f"{app}{where}: not linted: its daemon wasn't seeded (tools/dev/armada-lint seed, exit {seeded.returncode})"] + [f"    {l[:300]}" for l in said], 0
+                # (What its start waited on, as armada-lint's own line says it: the
+                # processor, the kernel and where, or neither.)
+                why = next((l[len("armada-lint: "):].split("; its log:")[0] for l in reversed(said) if l.startswith("armada-lint: the daemon")), None)
+                return 1, 0, [f"{app}{where}: not linted: its daemon wasn't seeded (tools/dev/armada-lint seed, exit {seeded.returncode})" + (f": {why}" if why else "")] + [f"    {l[:300]}" for l in said], 0, None
         sh("run", name, f"HOME={home}", f"PULSE_SERVER=unix:{pulse}", "OLO_NO_FINGERPRINT=1", "OLO_ACTIVITY_HELPER=off", "OLO_DOCTOR_HELPER=off", *[f"{k}={v}" for k, v in env.items()], *argv)
         exe = argv[0]
         pid = None
@@ -1019,7 +1175,11 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                 said = []
             lines.append(f"{app}{where}: no window came up ({'running: ' + ', '.join(map(str, alive)) if alive else 'not running'})")
             lines += [f"    {l[:200]}" for l in said]
-            return 1, 0, lines, 0
+            return 1, 0, lines, 0, None
+        # (What it opens with its first window, all of it, before the first look: stand.)
+        unsettled = None if layers else stand(name, pid, server)
+        if unsettled:
+            return 1, 0, [f"{app}{where}: not linted: {unsettled}"], 0, None
         # (Armada's windows, at each look, also for the account's name: naming_account.)
         def reviewed(*a, **k):
             found = drawn(*a, **k)
@@ -1028,9 +1188,12 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
         # not looked at, with why and in which looks.
         seen = {}
         unseen = {}
+        looked_at = set()
         def missed(window, found, at):
-            for tab, why in found:
-                unseen.setdefault((window, tab, why), []).append(at)
+            looked, misses = found
+            looked_at.update((window, tab, at) for tab in looked)
+            for tab, why, over in misses:
+                unseen.setdefault((window, tab, why, over), []).append(at)
         theme_ids = [None]
         if all_themes:
             theme_ids = [item["id"] for item in ipc(name, {"type": "looks"})["themes"]]
@@ -1039,7 +1202,7 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                 set_look(name, theme, scale, look)
                 looks = [(None, reviewed(pid, layers, scale, theme != "light", server=server))]
                 for w in windows_of(name, pid):
-                    found = each_tab(name, pid, w["title"], lambda tab: looks.append((tab, reviewed(pid, layers, scale, theme != "light", server=server))))
+                    found = each_tab(name, pid, w, lambda tab: looks.append((tab, reviewed(pid, layers, scale, theme != "light", server=server))))
                     missed(w["title"], found, f"{look + ' ' if look else ''}{theme} {scale:g}×")
                 for tab, found in looks:
                     if found is None:
@@ -1089,24 +1252,25 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                         shot(tab, wait_change=True)
                         if not keys_in_terminal(pid, title):
                             escape(name)
-                    missed(w["title"], each_tab(name, pid, w["title"], look), layout)
+                    missed(w["title"], each_tab(name, pid, w, look), layout)
                     for tab, found in looks:
                         for window, f in found or []:
                             key = (f["level"], window, tab, f["kind"], f["text"])
                             seen.setdefault(key, []).append(f"{layout}")
         app_errors = [k for k in seen if k[0].lower() == "error"]
         app_reviews = [k for k in seen if k[0].lower() != "error"]
-        not_looked = len({(window, tab) for window, tab, _ in unseen})
+        # (What it looked at, and what it didn't, for the run's end to judge: a tab under the
+        # entry's own window is another entry's to look at, said there.)
+        record = {"looked": sorted(looked_at), "missed": [[window, tab, why, over, ats] for (window, tab, why, over), ats in unseen.items()]}
+        not_looked = not_looked_of(record, False)
         lines.append(f"{app}{where}: {len(app_errors)} errors" + (f", {len(app_reviews)} to look at" if show_review else "")
                      + (f", {not_looked} tabs not looked at" if not_looked else "")
                      + (f" (tiled in each layout: {', '.join(tiled_windows) or 'none, as its windows float'})" if tiles and not layers else ""))
         for key in app_errors + (app_reviews if show_review else []):
             level, window, tab, kind, text = key
             lines.append(f"  - {level.lower()} {kind} in {window}{' ▸ ' + tab if tab else ''}: {text} ({', '.join(seen[key])})")
-        why_said = {"covered": "another window over it", "not reached": "clicked twice, another tab still shown", "not chosen again": "its own tab, not chosen again after the others: the next looks were of another"}
-        for (window, tab, why), at in unseen.items():
-            lines.append(f"  - not looked at: {window} ▸ {tab}: {why_said[why]} ({', '.join(at)})")
-        return len(app_errors), len(app_reviews), lines, not_looked
+        lines += missed_lines(record, False)
+        return len(app_errors), len(app_reviews), lines, not_looked, record
     except Exception as x:
         # (What it left is kept, and said: the session is gone after this.)
         x.add_note(f"what its session left is kept in {keep_failed(name, home)}")
@@ -1115,11 +1279,13 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
         try:
             sh("stop", name, check=True)
         finally:
-            fakesound.terminate()
+            helper_ended(work, fakesound)
             if fake:
-                fake.terminate()
+                helper_ended(work, fake)
             if armada:
                 subprocess.run([os.path.join(ROOT, "tools/dev/armada-lint"), "end", str(armada)], env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE)}, capture_output=True, timeout=60)
+                with STARTED_LOCK:
+                    STARTED["seeds"].pop(armada, None)
         # (Its session folder too: /tmp is memory.)
         subprocess.run(["rm", "-rf", home, os.path.join(BASE, name)])
 
@@ -1176,13 +1342,207 @@ def wait_for_room(what, short=processors_short, sleep=time.sleep):
 OPTIONS = {"--dev", "--review", "--keep", "--no-cache", "--jobs", "--scales", "--screen", "--screens", "--tiles", "--shots", "--all-themes", "--person-screens", "--list", "--self-test"}
 
 
-def watch(lint, work):
+def judged(jobs, records, programs, where):
+    """The run's end. For each app the run held whole on a screen (every entry of it, run
+    or taken from the cache): each tab of its windows that some entry saw, in a look or a
+    layout, and nobody looked at there, is an error of the run ("nobody looked at …"); a
+    tab under an entry's own window (its dialog's or its sheet's) that another entry looked
+    at there is that entry's by design, said once, naming who looked. For an app held in
+    part, said once that the rule isn't applied, and the tabs under its entries' own
+    windows counted and named as not looked at. (Who looked is named once: the app's own
+    entry where it looked there, else the first by name.) Returned: (lines, errors, tabs
+    not looked at). `records`: each (entry, run)'s, as lint_one gives it; `programs`: every
+    entry's name, with the program it runs.
+
+    An entry's app is the program it runs, its spec's own (every entry has one), and a tab
+    is its window's, by title: any entry of the program that looked at W ▸ TAB there
+    counts. (By the name before "'s " it was, and "prefs:rex:host:carry", no "'s " in it,
+    was an app of its own, held whole by itself: the tabs under its own sheet, looked at
+    by prefs:rex:host:files and its siblings, were "nobody looked at", 30 errors of five
+    entries in the lead's run of every app, 2026-12-09.) The app is named by what its
+    entries' names share before "'s " ("Armada"), else by its program
+    ("olo-preferences")."""
+    group = programs.get
+    def named(program):
+        heads = {e.split("'s ", 1)[0] for e, p in programs.items() if p == program}
+        return next(iter(heads)) if len(heads) == 1 else program
+    lines, errors, unlooked = [], 0, 0
+    for run in dict.fromkeys(r for _, r in jobs):
+        held, failed = {}, {}
+        for s, r in jobs:
+            if r == run:
+                # (An entry not linted looked at nothing: it isn't held, and said so.)
+                (held if records.get((s[0], r)) is not None else failed).setdefault(group(s[0]), []).append(s[0])
+        for program in dict.fromkeys([*held, *failed]):
+            app = named(program)
+            entries = held.get(program, [])
+            if not entries:
+                continue
+            whole = [e for e, p in programs.items() if p == program]
+            if len(set(entries)) < len(whole):
+                not_linted = len(set(failed.get(program, [])))
+                lines.append(f"{app}{where(run)}: each tab looked at by one entry or another: not applied, as {len(set(entries))} of its {len(whole)} entries were "
+                             + (f"looked at ({not_linted} not linted, above)" if not_linted else "run"))
+                for e in sorted(entries):
+                    rec = records.get((e, run)) or {}
+                    own = {"missed": [m for m in rec.get("missed", []) if m[3] == "own"]}
+                    if own["missed"]:
+                        lines.append(f"{e}{where(run)}:")
+                        lines += missed_lines(own, True)
+                        unlooked += not_looked_of(own, True)
+                continue
+            looked, seen = {}, set()
+            for e in entries:
+                rec = records.get((e, run)) or {}
+                for window, tab, at in rec.get("looked", []):
+                    looked.setdefault((window, tab, at), set()).add(e)
+                    seen.add((window, tab, at))
+                for window, tab, why, _, ats in rec.get("missed", []):
+                    # (A tab that opens a menu is no page: said and counted, never this error.)
+                    if why != "opens a menu":
+                        seen.update((window, tab, at) for at in ats)
+            every_at = {at for _, _, at in seen}
+            layouts = {layout for layout, _ in LAYOUTS}
+            said_at = lambda ats: ("each look and layout" if every_at & layouts else "each look") if set(ats) == every_at else ", ".join(sorted(set(ats), key=at_order))
+            nobody = {}
+            for window, tab, at in seen - looked.keys():
+                nobody.setdefault((window, tab), []).append(at)
+            for (window, tab), ats in sorted(nobody.items()):
+                lines.append(f"{app}{where(run)}: error: nobody looked at {window} ▸ {tab} in {said_at(ats)}")
+                errors += 1
+            # (One who looked, named: the app's own entry where it did, else the first.)
+            pick = lambda by: app if app in by else min(by)
+            for e in sorted(set(entries)):
+                # (Each tab under its own window, with where it was and who looked at it
+                # there: only where someone did; where nobody did, it is the error above.)
+                over = {}
+                for window, tab, why, whose, ats in (records.get((e, run)) or {}).get("missed", []):
+                    for at in ats:
+                        if whose == "own" and (window, tab, at) in looked:
+                            by, where_at = over.setdefault(window, {}).setdefault(tab, (set(), set()))
+                            by.add(pick(looked[(window, tab, at)]))
+                            where_at.add(at)
+                for window, tabs in sorted(over.items()):
+                    # (Tabs looked at in the same looks by the same entries said together.)
+                    alike = {}
+                    for tab, (by, ats) in sorted(tabs.items()):
+                        alike.setdefault((frozenset(ats), frozenset(by)), []).append(tab)
+                    parts = [(f"{', '.join(names)} in {said_at(ats)}", by, len(names)) for (ats, by), names in alike.items()]
+                    lookers = {by for _, by, _ in parts}
+                    who = lambda by: " and ".join(sorted(by))
+                    if len(lookers) == 1:
+                        said = f"{window} ▸ {'; '.join(part for part, _, _ in parts)}: {who(next(iter(lookers)))} looked at {'it' if sum(n for *_, n in parts) == 1 else 'each'} there"
+                    else:
+                        said = f"{window} ▸ " + "; ".join(f"{part}, looked at by {who(by)}" for part, by, _ in parts)
+                    lines.append(f"{e}{where(run)}: by design, not counted: its own window was over {said}")
+    return lines, errors, unlooked
+
+
+# What this run started that doesn't end with it by itself, by pid: the Armada seeds (their
+# daemon's pid and home, ended by armada-lint's `end`; while one seeds, armada-lint's pid and
+# start time, stopped, which ends the daemon it started), and the fake sound and update
+# servers (each with the time it started, read from /proc, so a pid used again is never
+# taken for theirs; and in a file of the work folder for the watcher, should the lint be
+# killed outright). Sessions end with the lint by tsession's --owner, and the seeds'
+# daemons by armada-lint's follow, however it ends.
+STARTED = {"seeds": {}, "seeding": {}, "helpers": {}}
+STARTED_LOCK = threading.Lock()
+
+
+def started_at(pid):
+    """When process `pid` started (its stat's 22nd field), or None: with its pid, which
+    process it is."""
+    try:
+        return int(open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[19])
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def stop_ours(pid, at):
+    """SIGTERM to process `pid` where it is still the one that started at `at`, through a
+    pidfd taken before that is read: a pid used again in between is never signalled. Its
+    pidfd, or None where it is gone or another."""
+    try:
+        handle = os.pidfd_open(pid)
+    except OSError:
+        return None
+    try:
+        fields = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()
+        if at is None or int(fields[19]) != at or fields[0] == "Z":
+            os.close(handle)
+            return None
+        signal.pidfd_send_signal(handle, signal.SIGTERM)
+        return handle
+    except (OSError, IndexError, ValueError):
+        os.close(handle)
+        return None
+
+
+def kept(work, kind, proc):
+    """Process `proc`, started by this run, kept by its pid and start time to be ended with
+    it: in STARTED[kind], and in a file of the work folder (`kind-PID`) for the watcher."""
+    at = started_at(proc.pid)
+    with STARTED_LOCK:
+        STARTED[kind][proc.pid] = at
+    with open(os.path.join(work, f"{kind}-{proc.pid}"), "w") as f:
+        f.write(str(at))
+
+
+def forgotten(work, kind, pid):
+    """Process `pid` no longer kept: it has ended, or is ended by its own."""
+    with STARTED_LOCK:
+        STARTED[kind].pop(pid, None)
+    try:
+        os.remove(os.path.join(work, f"{kind}-{pid}"))
+    except FileNotFoundError:
+        pass
+
+
+def helper_started(work, proc):
+    """The fake server `proc`, started by this run: kept to be ended with it."""
+    kept(work, "helpers", proc)
+
+
+def helper_ended(work, proc):
+    """The fake server `proc` ended, and forgotten."""
+    proc.terminate()
+    forgotten(work, "helpers", proc.pid)
+
+
+def end_started(signum, _frame):
+    """SIGTERM, SIGINT or SIGHUP: what this run started is ended before it exits (each seed
+    by armada-lint's `end`, a minute at most for all; each fake server by its pid, where it
+    is still the one started), then it exits at once. Its sessions end with it (--owner),
+    and the watcher removes its folder once its seeds' daemons are gone."""
+    with STARTED_LOCK:
+        seeds, seeding, helpers = dict(STARTED["seeds"]), dict(STARTED["seeding"]), dict(STARTED["helpers"])
+    stopping = {pid: stop_ours(pid, at) for pid, at in {**helpers, **seeding}.items()}
+    end = lambda pid, home: subprocess.run([os.path.join(ROOT, "tools/dev/armada-lint"), "end", str(pid)], env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE)},
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+    ending = [threading.Thread(target=end, args=item, daemon=True) for item in seeds.items()]
+    for t in ending:
+        t.start()
+    by = time.monotonic() + 60
+    for t in ending:
+        t.join(max(0.0, by - time.monotonic()))
+    # (And each seed that was seeding, till it has ended its daemon: its trap's.)
+    import select
+    waits = [stopping[pid] for pid in seeding if stopping.get(pid) is not None]
+    while waits and time.monotonic() < by:
+        ended, _, _ = select.select(waits, [], [], by - time.monotonic())
+        waits = [w for w in waits if w not in ended]
+    os._exit(128 + signum)
+
+
+def watch(lint, work, keep=False):
     """`main`'s watcher, waiting with no timer: once lint `lint` has ended, however it
-    ended, its folder `work` removed. The Armada daemons it seeded there end first (each by
-    its seed's own follow, armada-lint's ARMADA_LINT_FOLLOW), and their state goes after
-    them, never from under them: removed first, a daemon's `end` found no socket to cancel
-    its jobs by, and the seed's `sleep 600` ran on (2026-12-08). Two minutes and a half for
-    them at most."""
+    ended, the fake servers it started that are still there ended (each by the pid and
+    start time in its file there), each seed still seeding stopped (and waited for), and its
+    folder `work` removed (kept with --keep). The Armada daemons it seeded there end first
+    (each by its seed's own follow, armada-lint's ARMADA_LINT_FOLLOW), and their state goes
+    after them, never from under them: removed first, a daemon's `end` found no socket to
+    cancel its jobs by, and the seed's `sleep 600` ran on (2026-12-08). Two minutes and a
+    half for them at most."""
     import glob
     import select
     import shutil
@@ -1190,7 +1550,18 @@ def watch(lint, work):
         select.select([os.pidfd_open(lint)], [], [])
     except ProcessLookupError:
         pass
+    # (The fake servers ended, and each seed still seeding stopped, which ends the daemon it
+    # started (its trap), and waited for: orphaned, it would run on, and could write into the
+    # folder after it was removed.)
     daemons = []
+    for kind in ("helpers", "seeding"):
+        for f in glob.glob(os.path.join(work, f"{kind}-*")):
+            try:
+                handle = stop_ours(int(os.path.basename(f)[len(kind) + 1:]), int(open(f).read()))
+            except (OSError, ValueError):
+                continue
+            if handle is not None and kind == "seeding":
+                daemons.append(handle)
     for f in glob.glob(os.path.join(work, "home*", ".armada-lint", "daemon.pid")):
         try:
             pid = int(open(f).read())
@@ -1203,7 +1574,8 @@ def watch(lint, work):
     while daemons and time.monotonic() < by:
         ended, _, _ = select.select(daemons, [], [], by - time.monotonic())
         daemons = [d for d in daemons if d not in ended]
-    shutil.rmtree(work, ignore_errors=True)
+    if not keep:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def self_test():
@@ -1221,7 +1593,9 @@ def self_test():
     isn't, that case fails in words, with the line that builds it."""
     import tempfile
 
-    scratch = tempfile.mkdtemp(prefix="ui-lint-self-test-", dir="/var/tmp")
+    # (Short: a seed's agents' sockets are made under the home it is given, and a socket's
+    # path has 107 bytes. In "ui-lint-self-test-…" no agent of the stopped lints' started.)
+    scratch = tempfile.mkdtemp(prefix="uilt-", dir="/var/tmp")
     try:
         home, target, path = (os.path.join(scratch, d) for d in ("home", "target", "bin"))
         for d in (home, os.path.join(target, PROFILE), path):
@@ -1277,8 +1651,13 @@ def self_test():
             checks.append((f"{case}: not run, as {', '.join(missing)} {'isn’t' if len(missing) == 1 else 'aren’t'} built in {folder}: {build_line(missing)}, then tools/dev/ui-lint{' --dev' if PROFILE == 'debug' else ''} --self-test", False))
         else:
             os.makedirs(os.path.join(scratch, "home-named"))
+            # (Its folder in one of its own, so what is left in it is found: a run's folder is
+            # named by the run, not its process. One letter: its agents' sockets' paths are
+            # under it, 107 bytes at most, armada-lint.)
+            named_in = os.path.join(scratch, "n")
+            os.makedirs(named_in)
             run = subprocess.Popen(["/usr/bin/python3", os.path.abspath(__file__), *(["--dev"] if PROFILE == "debug" else []), "--no-cache", "--scales", "1", "Armada"],
-                                   env={**{k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "OLO_SOCKET")}, "HOME": os.path.join(scratch, "home-named"), "ARMADA_PEOPLE": f"{account}@lead:terminal {account}#board"},
+                                   env={**{k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "OLO_SOCKET")}, "HOME": os.path.join(scratch, "home-named"), "UI_LINT_WORK_IN": named_in, "ARMADA_PEOPLE": f"{account}@lead:terminal {account}#board"},
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
                 out, err = run.communicate(timeout=900)
@@ -1289,7 +1668,7 @@ def self_test():
             # (Nothing of its own runs on once it has ended: no process in its folder, its
             # seed's jobs, which outlive a daemon, cancelled as it ended. A second for a
             # cancelled job's process to go, ten at most.)
-            work = f"/var/tmp/olo-live-lint-{run.pid}"
+            work = named_in
             deadline, left = time.monotonic() + 10, []
             while True:
                 left = []
@@ -1312,6 +1691,7 @@ def self_test():
             else:
                 said = [l for l in named.stdout.splitlines() if l.startswith("ui-lint: Armada's windows aren't read for this computer's account's name: ")]
                 checks.append((f"{case}, a word of the seed's: {said or named.stdout.splitlines()[-3:]}, exit {named.returncode}", len(said) == 1 and not found and named.returncode == 0))
+        checks += looks_self_test(scratch, missing)
         failed = 0
         for what, ok in checks:
             print(f"{'ok  ' if ok else 'FAIL'} {what}")
@@ -1324,10 +1704,298 @@ def self_test():
         shutil.rmtree(scratch, ignore_errors=True)
 
 
+def looks_self_test(scratch, missing):
+    """lint-looks' cases: what each tab not looked at is said to be, a tab that opens a
+    menu, the stand before the first look, whose entry is whose app at the run's end (a
+    family of entries with no "'s " in their names, and names with and without it), the
+    run's rule through the cache (a whole app, a part of one, and the whole app beside an
+    entry not built), and, on Armada as the tree built it, a dialog over its window's tabs,
+    a seed whose daemon is held in the kernel at its start, and a lint stopped by SIGTERM
+    and by SIGKILL. Each a (what, ok)."""
+    import glob
+    import re
+
+    checks = []
+    # (each_tab as a session answers it, faked at its three questions: which tabs, whose
+    # window is over a point, and whether a click there showed the tab. Board clicked twice
+    # and not shown; Pins under the app's own window; Vault under another program's.)
+    g = globals()
+    saved = {k: g[k] for k in ("window_tabs", "covered", "reach", "windows_of", "ask_app", "click", "escape", "chosen")}
+    try:
+        g["window_tabs"] = lambda name, pid, wid: [("Agents", 10, 5, True), ("Board", 60, 5, False), ("Pins", 110, 5, False), ("Vault", 160, 5, False)]
+        g["covered"] = lambda name, pid, wid, x, y: {"pid": 7} if x == 110 else {"pid": 8} if x == 160 else None
+        g["reach"] = lambda name, pid, wid, tab, x, y: tab != "Board"
+        looked, missed = each_tab("s", 7, {"id": 1, "title": "W"}, lambda tab: None)
+        record = {"looked": [["W", t, "light 1×"] for t in looked], "missed": [["W", tab, why, over, ["light 1×"]] for tab, why, over in missed]}
+        said = missed_lines(record, False)
+        checks.append((f"tabs not looked at, each with why: looked at {looked}, said {said}",
+                       looked == ["Agents"] and said == ["  - not looked at: W ▸ Board: clicked twice, another tab still shown (light 1×)", "  - not looked at: W ▸ Vault: another program's window over it (light 1×)"]
+                       and missed_lines(record, True)[1] == "  - not looked at: W ▸ Pins: its own window over it, and the entry that looks there wasn't run (light 1×)"))
+        # (An alert titled as its app's window is, a kit alert's way, its tree first in the
+        # app's answer, as Remove Agent's was: each window's tabs its own, clicked where
+        # that window has them. And two of one title and one size: not guessed, said.)
+        g["window_tabs"], g["covered"] = saved["window_tabs"], lambda *a: None
+        clicked = []
+        g["reach"] = lambda name, pid, wid, tab, x, y: clicked.append((tab, x, y)) or True
+        main = {"id": 1, "title": "W", "frame": {"x": 0, "y": 0, "width": 1000, "height": 630}, "content": {"x": 0, "y": 30, "width": 1000, "height": 600}}
+        alert = {"id": 2, "title": "W", "frame": {"x": 350, "y": 0, "width": 300, "height": 150}, "content": {"x": 350, "y": 30, "width": 300, "height": 120}}
+        tree = lambda w, h, *nodes: {"title": "W", "width": w, "height": h, "nodes": [{"name": "W", "role": "Window"}, *nodes]}
+        tab = lambda name, x, shown: {"name": name, "role": "Tab", "x": x, "y": 0, "width": 80, "height": 20, "selected": shown, "clickable": not shown}
+        trees = [tree(300, 120, {"name": "OK", "role": "Button", "x": 200, "y": 80, "width": 80, "height": 24, "clickable": True}),
+                 tree(1000, 600, tab("Agents", 0, True), tab("Board", 100, False), tab("Vault", 200, False))]
+        g["windows_of"], g["ask_app"] = (lambda name, pid: [alert, main]), (lambda pid, req, timeout=6: trees)
+        of_main, of_alert = each_tab("s", 7, main, lambda tab: None), each_tab("s", 7, alert, lambda tab: None)
+        trees[1] = tree(300, 120, tab("Agents", 0, True), tab("Board", 100, False))
+        g["windows_of"] = lambda name, pid: [alert, {**main, "content": alert["content"]}]
+        apart = each_tab("s", 7, main, lambda tab: None)
+        checks.append((f"two windows of one title, an alert's tree first: the window's {of_main}, clicked at {clicked}; the alert's {of_alert}; of one size too, {apart}",
+                       of_main == (["Agents", "Board", "Vault"], []) and of_alert == ([], [])
+                       and clicked == [("Board", 140, 40), ("Vault", 240, 40), ("Agents", 40, 40)]
+                       and apart == ([], [("Agents", "not told apart", None), ("Board", "not told apart", None)])))
+        # (The stand: windows still settling, and windows that keep moving, at its bound
+        # (2 s here, 20 in a run) said and not gone on from; windows standing, gone on from
+        # after a second.)
+        me = os.getpid()
+        settling = lambda name, pid: [{"id": 1, "title": "W", "frame": {"x": 0, "y": 0, "width": 10, "height": 10}, "settling": True}]
+        moves = iter(range(10**6))
+        moving = lambda name, pid: [{"id": 1, "title": "W", "frame": {"x": next(moves), "y": 0, "width": 10, "height": 10}}]
+        still = lambda name, pid: [{"id": 1, "title": "W", "frame": {"x": 0, "y": 0, "width": 10, "height": 10}}]
+        got = []
+        for windows in (settling, moving, still):
+            g["windows_of"] = windows
+            began = time.monotonic()
+            got.append((stand("s", me, me, within=2), round(time.monotonic() - began, 1)))
+        checks.append((f"the stand before the first look: {got}",
+                       bool(re.fullmatch(r"its windows never stood still for a second in \d+ s: W still settling", got[0][0] or ""))
+                       and bool(re.fullmatch(r"its windows never stood still for a second in \d+ s: they kept changing", got[1][0] or ""))
+                       and got[2][0] is None and 1.0 <= got[2][1] < 2.0))
+        # (A tab whose click opens a menu in place of a page, Telegram's More: said so, its
+        # menu shut, never clicked again; at the run's end counted as not looked at, never
+        # "nobody looked at".)
+        g.update(saved)
+        shown = [[{"title": "T", "nodes": [{"name": "T", "role": "Window"}]}]]
+        pressed = []
+        g["click"] = lambda name, x, y: shown.append(shown[-1] + [{"title": "", "nodes": [{"name": "Archive", "role": "MenuItem"}]}])
+        g["escape"] = lambda name: pressed.append(name) or shown.append(shown[0])
+        g["ask_app"] = lambda pid, req, timeout=6: shown[-1]
+        g["chosen"] = lambda pid, tab, within=3.0: False
+        menu = reach("s", 7, 1, "More", 10, 10)
+        clicks = len(shown) - 2
+        g["reach"] = lambda name, pid, wid, tab, x, y: "menu" if tab == "More" else True
+        g["window_tabs"] = lambda name, pid, wid: [("Chats", 10, 5, True), ("More", 60, 5, False)]
+        g["covered"] = lambda *a: None
+        looked, missed = each_tab("s", 7, {"id": 1, "title": "Telegram"}, lambda tab: None)
+        run = ("3024x1964", (1.0,))
+        record = {"looked": [["Telegram", t, "light 1×"] for t in looked], "missed": [["Telegram", tab, why, over, ["light 1×"]] for tab, why, over in missed]}
+        end = judged([(("Telegram", ["olo-telegram"], {}, False), run)], {("Telegram", run): record}, {"Telegram": "olo-telegram"}, lambda r: "")
+        checks.append((f"a tab that opens a menu: {menu}, clicked {clicks} times, Escape {len(pressed)}; {missed_lines(record, False)}, {not_looked_of(record, False)} not looked at; the run's end {end}",
+                       menu == "menu" and clicks == 1 and pressed == ["s"] and looked == ["Chats"]
+                       and missed_lines(record, False) == ["  - not looked at: Telegram ▸ More: a tab whose click opens a menu, not a page: what the menu offers isn't looked at (light 1×)"]
+                       and not_looked_of(record, False) == 1 and end == ([], 0, 0)))
+    finally:
+        g.update(saved)
+    # (Whose entry is whose app at the run's end: the program each runs. A family with no
+    # "'s " in its names, Preferences' Rex host pages: one's sheet over a tab its sibling
+    # looks at, by design and said once; that one alone, not applied and counted. And one
+    # program's names with and without "'s ": named by the program, the tab nobody looked
+    # at its error.)
+    run = ("3024x1964", (1.0,))
+    rex = "Olo Rex Client Preferences"
+    programs = {"prefs:rex:host:carry": "olo-preferences", "prefs:rex:host:files": "olo-preferences",
+                "Token Pool": "olo-pool", "Token Pool on a host": "olo-pool", "Pool's Sheet": "olo-pool"}
+    job = lambda e: ((e, [programs[e]], {}, False), run)
+    each = ["light 1×", "dark 1×"]
+    records = {("prefs:rex:host:carry", run): {"looked": [], "missed": [[rex, "Files", "covered", "own", each]]},
+               ("prefs:rex:host:files", run): {"looked": [[rex, "Files", at] for at in each], "missed": []},
+               ("Token Pool", run): {"looked": [["Token Pool", "Settings", at] for at in each], "missed": []},
+               ("Token Pool on a host", run): {"looked": [], "missed": [["Token Pool", "Settings", "covered", "own", each]]},
+               ("Pool's Sheet", run): {"looked": [], "missed": [["Token Pool", "Settings", "covered", "own", each], ["Token Pool", "Usage", "not reached", None, each]]}}
+    family = judged([job("prefs:rex:host:carry"), job("prefs:rex:host:files")], records, programs, lambda r: "")
+    alone = judged([job("prefs:rex:host:carry")], records, programs, lambda r: "")
+    pool = judged([job("Token Pool"), job("Token Pool on a host"), job("Pool's Sheet")], records, programs, lambda r: "")
+    checks.append((f"whose entry is whose app, by its program: a family {family}; one of it alone {alone}; names with and without \"'s \" {pool}",
+                   family == (["prefs:rex:host:carry: by design, not counted: its own window was over Olo Rex Client Preferences ▸ Files in each look: prefs:rex:host:files looked at it there"], 0, 0)
+                   and alone == (["olo-preferences: each tab looked at by one entry or another: not applied, as 1 of its 2 entries were run", "prefs:rex:host:carry:",
+                                  "  - not looked at: Olo Rex Client Preferences ▸ Files: its own window over it, and the entry that looks there wasn't run (light 1×, dark 1×)"], 0, 1)
+                   and pool == (["olo-pool: error: nobody looked at Token Pool ▸ Usage in each look",
+                                 "Pool's Sheet: by design, not counted: its own window was over Token Pool ▸ Settings in each look: Token Pool looked at it there",
+                                 "Token Pool on a host: by design, not counted: its own window was over Token Pool ▸ Settings in each look: Token Pool looked at it there"], 1, 0)))
+    if missing:
+        return checks + [(f"lint-looks' cases on Armada: not run, as {', '.join(missing)} {'isn’t' if len(missing) == 1 else 'aren’t'} built: {build_line(missing)}, then tools/dev/ui-lint{' --dev' if PROFILE == 'debug' else ''} --self-test", False)]
+    me = [sys.executable, os.path.abspath(__file__), *(["--dev"] if PROFILE == "debug" else [])]
+    base = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "OLO_SOCKET", "UI_LINT_WORK_IN", "CARGO_TARGET_DIR", "ARMADA_LINT_SOCKET_WAIT")}
+
+    def left(work_in):
+        """This account's processes a run in `work_in` started (its folder in their
+        environment, UI_LINT_WORK_IN, or their arguments), and what's still in it."""
+        mark, procs = work_in.encode(), []
+        for d in os.listdir("/proc"):
+            if not d.isdigit() or int(d) == os.getpid():
+                continue
+            try:
+                if os.stat(f"/proc/{d}").st_uid != os.getuid():
+                    continue
+                cmd = open(f"/proc/{d}/cmdline", "rb").read()
+                if mark in cmd or mark in open(f"/proc/{d}/environ", "rb").read():
+                    procs.append((int(d), cmd.replace(b"\0", b" ").decode(errors="replace").strip()[:100]))
+            except OSError:
+                pass
+        return procs, sorted(os.listdir(work_in)) if os.path.isdir(work_in) else []
+
+    def gone_within(work_in, seconds):
+        """`left` after it is empty or `seconds` have gone by; what's still there is ended
+        (each process found by its pid, a run of this self-test's own)."""
+        by = time.monotonic() + seconds
+        while (found := left(work_in)) != ([], []) and time.monotonic() < by:
+            time.sleep(0.5)
+        for pid, _ in found[0]:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        return found
+
+    def lint_in(tag, args, extra=None):
+        """A lint of Armada in a home and a work folder of its own, started. (Their names
+        short: its seeds' agents' sockets are made under them.)"""
+        work_in, home = os.path.join(scratch, f"w{tag}"), os.path.join(scratch, f"h{tag}")
+        os.makedirs(work_in)
+        os.makedirs(home)
+        env = {**base, "HOME": home, "UI_LINT_WORK_IN": work_in, **(extra or {})}
+        return work_in, subprocess.Popen([*me, "--no-cache", "--scales", "1", *args], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    # (A dialog over its window's tabs (Hosts', in every look), the run holding that dialog's
+    # entry alone: the tabs under it said, as the entry that looks there wasn't run; no
+    # error for it.)
+    work_in, run = lint_in("d", ["Armada's Hosts"])
+    out = run.communicate(timeout=600)[0].splitlines()
+    under = [l for l in out if l.endswith(")") and ": its own window over it, and the entry that looks there wasn't run (" in l]
+    told = [l for l in out if re.fullmatch(r"Armada: each tab looked at by one entry or another: not applied, as 1 of its \d+ entries were run", l)]
+    checks.append((f"a dialog over its window's tabs, its entry alone: {told + under[:2] or out[-4:]}, exit {run.returncode}", run.returncode == 0 and len(told) == 1 and bool(under) and out[-1].startswith("ui-lint: 0 errors, ")))
+    gone_within(work_in, 60)
+    # (Its daemon held in the kernel at its start, as a disk would hold it: a stand-in whose
+    # vfork waits in D for a child that waits on a pipe nobody writes. Its own 2 s, and as
+    # long again as it was held, 3 s of that at most: the line says where it was held.)
+    stand_in = os.path.join(scratch, "target-held")
+    held_bin = os.path.join(stand_in, PROFILE)
+    os.makedirs(held_bin)
+    for f in os.listdir(os.path.join(TARGET, PROFILE)):
+        if f != "olo-armadad":
+            os.symlink(os.path.join(TARGET, PROFILE, f), os.path.join(held_bin, f))
+    os.mkfifo(os.path.join(held_bin, "hold"))
+    with open(os.path.join(held_bin, "olo-armadad"), "w") as f:
+        f.write("#!/usr/bin/python3 -I\n# A daemon held in the kernel at its start (ui-lint's self-test).\nimport os, sys\n"
+                "os.posix_spawn('/bin/true', ['true'], dict(os.environ), file_actions=[(os.POSIX_SPAWN_OPEN, 3, os.path.join(os.path.dirname(sys.argv[0]), 'hold'), os.O_RDONLY, 0)])\n")
+    os.chmod(os.path.join(held_bin, "olo-armadad"), 0o755)
+    work_in, run = lint_in("h", ["Armada's Hosts"], {"CARGO_TARGET_DIR": stand_in, "ARMADA_LINT_SOCKET_WAIT": "2 3"})
+    out = run.communicate(timeout=300)[0].splitlines()
+    # (Its child let go: the pipe opened by a writer.)
+    try:
+        os.close(os.open(os.path.join(held_bin, "hold"), os.O_WRONLY | os.O_NONBLOCK))
+    except OSError:
+        pass
+    line = next((l for l in out if l.startswith("Armada's Hosts: not linted: its daemon wasn't seeded (tools/dev/armada-lint seed, exit 1): the daemon's socket wasn't there in ")), None)
+    held = re.search(r"wasn't there in ([\d.]+) s: ([\d.]+) s its threads waited for a processor, ([\d.]+) s held in the kernel \(most in ([^;)]+); (\d+) pages read in from the disk meanwhile\), ([\d.]+) s neither .*; its state folder then: ", line or "")
+    after = gone_within(work_in, 60)
+    checks.append((f"a seed whose daemon is held in the kernel at its start: {line or out[-4:]}, exit {run.returncode}, left {after}",
+                   run.returncode == 1 and held is not None and 4.5 <= float(held[1]) < 30 and float(held[3]) >= 2.0 and after == ([], [])))
+    # (Stopped by SIGTERM once its daemon is up, and killed once the seed has made its
+    # people, its agents' runs up (their scripts, each harness's stand-in) and its jobs
+    # being made: after a bound, nothing it started is running, its seed's `sleep 600` job
+    # among them, and its folder is gone.)
+    for sig, when in ((signal.SIGTERM, "armadad.sock"), (signal.SIGKILL, "people.log")):
+        work_in, run = lint_in("t" if sig == signal.SIGTERM else "k", ["Armada's Hosts"])
+        by, ready, running = time.monotonic() + 180, False, []
+        while not ready and run.poll() is None and time.monotonic() < by:
+            ready = bool(glob.glob(os.path.join(work_in, "olo-live-lint-*", "home*", ".armada-lint", when)))
+            if ready and sig == signal.SIGKILL:
+                # (Its agents' runs and its people, there to be ended: a second for them.)
+                for _ in range(10):
+                    running = [cmd for _, cmd in left(work_in)[0] if "/src/website/.armada-lint/" in cmd or "armada-people" in cmd]
+                    if any("armada-people" in c for c in running) and any("/src/website/.armada-lint/" in c for c in running):
+                        break
+                    time.sleep(0.1)
+            time.sleep(0.1)
+        run.send_signal(sig)
+        try:
+            run.communicate(timeout=90)
+        except subprocess.TimeoutExpired:
+            run.kill()
+            run.communicate()
+        after = gone_within(work_in, 90)
+        runs = sum("/src/website/.armada-lint/" in c for c in running)
+        checks.append((f"a lint stopped by {sig.name} while it seeds ({'its daemon up' if sig == signal.SIGTERM else f'its people made, {runs} agents running'}): {'reached' if ready else 'never reached that'}, exit {run.returncode}, left {after}",
+                       ready and run.returncode in (128 + sig, -sig) and after == ([], []) and (sig == signal.SIGTERM or (runs > 0 and any("armada-people" in c for c in running)))))
+    # (The run's rule through the cache, each of Armada's entries clean in it with its
+    # record: Armada's own window's Pins looked at in light by Armada and in dark by
+    # nobody, Board under Vault Add's dialog in each look and looked at by Armada. The whole
+    # app: an error, counted in the exit, and Vault Add's by design, naming Armada. A part:
+    # said, and no error. The whole app beside an entry not built (Weather, its program
+    # left out here): judged as the whole app is, the entry not built an error of its own.)
+    target = os.path.join(scratch, "target-cached")
+    os.makedirs(os.path.join(target, PROFILE))
+    for f in os.listdir(os.path.join(TARGET, PROFILE)):
+        if not f.startswith("olo-weather"):
+            os.symlink(os.path.join(TARGET, PROFILE, f), os.path.join(target, PROFILE, f))
+    home = os.path.join(scratch, "home-cached")
+    os.makedirs(os.path.join(home, ".cache/olo-dev"))
+    env = {**base, "HOME": home, "CARGO_TARGET_DIR": target, "UI_LINT_WORK_IN": scratch}
+    # (Each entry's key and signature as a lint in that environment makes them, asked of
+    # this script loaded there: what it stamps is fixed as it loads, its builds' folder.)
+    probe = subprocess.run([sys.executable, "-I", "-c", """
+import importlib.machinery, importlib.util, json, sys
+path, home = sys.argv[1], sys.argv[2]
+sys.argv = [path, *sys.argv[3:]]
+loader = importlib.machinery.SourceFileLoader("ui_lint", path)
+m = importlib.util.module_from_spec(importlib.util.spec_from_loader("ui_lint", loader))
+loader.exec_module(m)
+run = ("3024x1964", "1,1.5,2")
+print(json.dumps({s[0]: [m.cache_key(s[0], *run, False, False), m.signature(s[1][0], *run, False, False)] for s in m.apps(home) if s[0].split("'s ", 1)[0] == "Armada"}))
+""", os.path.abspath(__file__), home, *(["--dev"] if PROFILE == "debug" else [])], env=env, capture_output=True, text=True, timeout=60)
+    made = json.loads(probe.stdout or "{}")
+    entries = list(made)
+    window = "Olo Agent Armada"
+    records = {e: {"looked": [], "missed": []} for e in entries}
+    records["Armada"] = {"looked": [[window, "Agents", "light 1×"], [window, "Agents", "dark 1×"], [window, "Board", "light 1×"], [window, "Board", "dark 1×"], [window, "Pins", "light 1×"]],
+                         "missed": [[window, "Pins", "not reached", None, ["dark 1×"]]]}
+    records["Armada's Vault Add"] = {"looked": [[window, "Agents", "light 1×"], [window, "Agents", "dark 1×"]], "missed": [[window, "Board", "covered", "own", ["light 1×", "dark 1×"]]]}
+    cache = {key: {"sig": sig, "errors": 0, "not_looked": 0, **records[e]} for e, (key, sig) in made.items()}
+    with open(os.path.join(home, ".cache/olo-dev", f"ui-lint-{hashlib.sha1(target.encode()).hexdigest()[:12]}.json"), "w") as f:
+        json.dump(cache, f)
+    def ran(args):
+        """A lint that should take nothing from the cache but its words: two minutes at
+        most, its words so far where it took longer (and then, its exit None)."""
+        try:
+            return subprocess.run([*me, *args], env=env, capture_output=True, text=True, timeout=120)
+        except subprocess.TimeoutExpired as x:
+            out = x.stdout.decode(errors="replace") if isinstance(x.stdout, bytes) else (x.stdout or "")
+            return subprocess.CompletedProcess(x.cmd, None, out + "\n(still running after two minutes: ended)", "")
+
+    whole = ran(["Armada"])
+    lines = whole.stdout.splitlines()
+    want = ["Armada: error: nobody looked at Olo Agent Armada ▸ Pins in dark 1×",
+            "Armada's Vault Add: by design, not counted: its own window was over Olo Agent Armada ▸ Board in each look: Armada looked at it there"]
+    checks.append((f"the run's rule, the whole app from the cache: {[l for l in lines if not l.endswith('(unchanged since it was clean)')] or probe.stderr[-300:]}, exit {whole.returncode}",
+                   len(entries) > 1 and whole.returncode == 1 and all(l in lines for l in want)
+                   and lines[-1] == "ui-lint: 1 errors, 1 tabs not looked at (each named above) (every entry unchanged since it was clean where it looked; the errors are the run's, above)"))
+    beside = ran(["Armada", "Weather"])
+    lines = beside.stdout.splitlines()
+    unbuilt_line = [l for l in lines if l.startswith("Weather: not linted: olo-weather isn’t built in ")]
+    checks.append((f"the whole app from the cache beside an entry not built: {[l for l in lines if not l.endswith('(unchanged since it was clean)')]}, exit {beside.returncode}",
+                   beside.returncode == 1 and all(l in lines for l in want) and len(unbuilt_line) == 1 and lines[-1] == "ui-lint: 2 errors, 1 tabs not looked at (each named above)"))
+    part = ran(["Armada's Vault Add"])
+    lines = part.stdout.splitlines()
+    want = [f"Armada: each tab looked at by one entry or another: not applied, as 1 of its {len(entries)} entries were run",
+            "  - not looked at: Olo Agent Armada ▸ Board: its own window over it, and the entry that looks there wasn't run (light 1×, dark 1×)"]
+    checks.append((f"and a part of it: {[l for l in lines if not l.endswith('(unchanged since it was clean)')]}, exit {part.returncode}",
+                   part.returncode == 0 and all(l in lines for l in want) and lines[-1] == "ui-lint: 0 errors, 1 tabs not looked at (each named above) (every app unchanged since it was clean)"))
+    return checks
+
+
 def main():
     a = sys.argv[1:]
     if a[:1] == ["_watch"]:
-        watch(int(a[1]), a[2])
+        watch(int(a[1]), a[2], a[3:4] == ["keep"])
         return 0
     if "--self-test" in a:
         return self_test()
@@ -1377,9 +2045,13 @@ def main():
     except (OSError, AttributeError):
         pass
     picked = [x for i, x in enumerate(a) if not x.startswith("--") and (i == 0 or a[i - 1] not in ("--scales", "--screen", "--screens", "--jobs", "--shots"))]
-    work = f"/var/tmp/olo-live-lint-{os.getpid()}"
+    # (Its folder by the run's own name, at random; in UI_LINT_WORK_IN where it is given,
+    # as the self-test gives one of its own.)
+    work = os.path.join(os.environ.get("UI_LINT_WORK_IN") or "/var/tmp", f"olo-live-lint-{RUN}")
     master = os.path.join(work, "home")
     specs = apps(master)
+    # (Each entry's app, for the run's end: the program it runs.)
+    programs = {s[0]: os.path.basename(s[1][0]) for s in specs}
     if "--list" in a:
         print("\n".join(s[0] for s in specs))
         return 0
@@ -1403,19 +2075,30 @@ def main():
     sigs = {(s[0], run): signature(s[1][0], run[0], ",".join(f"{x:g}" for x in run[1]), show_review, tiles) for s, run in jobs_all}
     # (Never an entry the tree hasn't built: its "clean" could be a program from the PATH,
     # kept from before the lint refused one.)
-    fresh = [(s, run) for s, run in jobs_all if cache.get(keys[(s[0], run)], {}).get("sig") == sigs[(s[0], run)] and cache[keys[(s[0], run)]].get("errors") == 0 and not unbuilt(s)]
+    # (An entry kept from before the records of what it looked at: linted again.)
+    fresh = [(s, run) for s, run in jobs_all if cache.get(keys[(s[0], run)], {}).get("sig") == sigs[(s[0], run)] and cache[keys[(s[0], run)]].get("errors") == 0 and "looked" in cache[keys[(s[0], run)]] and not unbuilt(s)]
     # (Tabs it didn't look at, said again: an entry kept for being clean
     # was clean only where it looked.)
     unlooked = 0
+    records = {}
     for s, run in fresh:
-        n = cache[keys[(s[0], run)]].get("not_looked", 0)
+        records[(s[0], run)] = cache[keys[(s[0], run)]]
+        n = not_looked_of(records[(s[0], run)], False)
         unlooked += n
         print(f"{s[0]}{where(run)}: 0 errors" + (f", {n} tabs not looked at" if n else "") + " (unchanged since it was clean)", flush=True)
+        for line in missed_lines(records[(s[0], run)], False):
+            print(line, flush=True)
     not_looked_said = lambda: f", {unlooked} tabs not looked at (each named above)" if unlooked else ""
     todo = [j for j in jobs_all if j not in fresh]
     if not todo:
-        print(f"ui-lint: 0 errors{not_looked_said()} (every app unchanged since it was clean)")
-        return 0
+        ends, run_errors, n = judged(jobs_all, records, programs, where)
+        unlooked += n
+        for line in ends:
+            print(line)
+        # (Never "clean" beside the run's own errors: each entry was, where it looked.)
+        print(f"ui-lint: {run_errors} errors{not_looked_said()} ("
+              + ("every app unchanged since it was clean" if not run_errors else "every entry unchanged since it was clean where it looked; the errors are the run's, above") + ")")
+        return 1 if run_errors else 0
     # (What the tree hasn't built: an error each, said at once, nothing started for it.)
     unbuilt_jobs = [(s, run) for s, run in todo if unbuilt(s)]
     for s, run in unbuilt_jobs:
@@ -1423,7 +2106,13 @@ def main():
         print(f"{s[0]}{where(run)}: not linted: {', '.join(missing)} {'isn’t' if len(missing) == 1 else 'aren’t'} built in {os.path.join(TARGET, PROFILE)} ({build_line(missing)}), and never run from the PATH", flush=True)
     todo = [j for j in todo if j not in unbuilt_jobs]
     if not todo:
-        print(f"ui-lint: {len(unbuilt_jobs)} errors")
+        # (What came from the cache judged too: it lost its "by design" lines and its
+        # "nobody looked at" where everything else was unbuilt, 2026-12-09.)
+        ends, run_errors, n = judged(jobs_all, records, programs, where)
+        unlooked += n
+        for line in ends:
+            print(line)
+        print(f"ui-lint: {len(unbuilt_jobs) + run_errors} errors{not_looked_said()}")
         return 1
     # (This computer's account, judged once: where Armada's windows can't be read for its
     # name, said once, in words that don't say it, and no error.)
@@ -1436,13 +2125,16 @@ def main():
     # (Made only now: --list and an empty pick leave nothing behind.
     # fixture-home's pictures need the system's Python, which has PIL. Made
     # once; each app's session gets a copy, reflinked.)
-    os.makedirs(work, exist_ok=True)
-    if not keep:
-        # (Its folder goes with it however it ends: killed, it stayed, 42 MB a run,
-        # 2026-12-08. Its sessions end with it by tsession's --owner, its Armada daemons
-        # by armada-lint's follow, and its folder by this watcher.)
-        subprocess.Popen([sys.executable, os.path.abspath(__file__), "_watch", str(os.getpid()), work],
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    os.makedirs(work, mode=0o700)
+    # (Its folder goes with it however it ends: killed, it stayed, 42 MB a run,
+    # 2026-12-08. Its sessions end with it by tsession's --owner, its Armada daemons
+    # by armada-lint's follow, its fake servers and its folder by this watcher; with
+    # --keep, the folder stays.)
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), "_watch", str(os.getpid()), work, *(["keep"] if keep else [])],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    # (Stopped, it ends what it started before it goes: end_started.)
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, end_started)
     env = dict(os.environ, PATH="/usr/bin:" + os.environ.get("PATH", ""))
     made = subprocess.run([os.path.join(ROOT, "tools/dev/fixture-home"), master], capture_output=True, text=True, env=env)
     if made.returncode:
@@ -1468,9 +2160,9 @@ def main():
                        for slot, (spec, run) in enumerate(todo)}
             for done in concurrent.futures.as_completed(futures):
                 spec, run = futures[done]
-                n = 0
+                n, record = 0, None
                 try:
-                    e, r, lines, n = done.result()
+                    e, r, lines, n, record = done.result()
                 except Exception as x:
                     # (Where in the lint, and what the session left: "the
                     # lint failed: [Errno 2]" told nobody anything.)
@@ -1483,10 +2175,17 @@ def main():
                     unlooked += n
                     for line in lines:
                         print(line, flush=True)
-                    save_cache({keys[(spec[0], run)]: {"sig": sigs[(spec[0], run)], "errors": e, "not_looked": n}})
+                    records[(spec[0], run)] = record
+                    # (Its record with it: a run that takes it from here judges as one that ran it.)
+                    save_cache({keys[(spec[0], run)]: {"sig": sigs[(spec[0], run)], "errors": e, "not_looked": n, **(record or {"looked": [], "missed": []})}})
     finally:
         if not keep:
             subprocess.run(["rm", "-rf", work])
+    ends, run_errors, n = judged(jobs_all, records, programs, where)
+    errors += run_errors
+    unlooked += n
+    for line in ends:
+        print(line)
     print(f"ui-lint: {errors} errors" + (f", {reviews} to look at" if show_review else "") + not_looked_said())
     return 1 if errors else 0
 

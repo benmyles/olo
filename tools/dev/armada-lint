@@ -99,6 +99,15 @@ fi
 # own `olo-screen` lists them; its agents' in `olo-armada` within it. Every scratch daemon
 # is given one. Short, under HOME: a socket's path has 107 bytes.)
 runtime="$HOME/.al-run"
+# (Its agents' sockets are made in RUNTIME/olo-armada/e/RUN/d.sock, the run's name 16
+# bytes: 37 past the runtime folder. Deeper than 107 in all, the daemon starts no agent,
+# and the seed went on with none, saying so only in lines nobody read: a lint in
+# /var/tmp/olo-builder-5/looks/work-in looked at hosts whose agents had never started,
+# 2026-12-09. Refused first, in words.)
+if [ $((${#runtime} + 37)) -gt 107 ]; then
+  echo "armada-lint: its agents' sockets would be $((${#runtime} + 37)) bytes long under $runtime/olo-armada, and a socket's path has at most 107: give it a HOME $((${#runtime} + 37 - 107)) bytes shorter" >&2
+  exit 1
+fi
 rm -rf "$state" "$runtime"
 mkdir -p "$state" "$HOME/src/website/.armada-lint/bin"
 mkdir -m 700 "$runtime"
@@ -140,8 +149,13 @@ daemon=$!
 printf '%s\n' "$daemon" >"$state/daemon.pid"
 if [ "${1:-}" != seed ]; then
   trap 'ended "$daemon"' EXIT
-  trap 'exit 0' INT TERM
-elif [ -n "${ARMADA_LINT_FOLLOW:-}" ]; then
+  trap 'exit 0' INT TERM HUP
+else
+  # (Stopped while seeding, before it has said its daemon, that daemon is ended: nothing
+  # else would know it.)
+  trap 'ended "$daemon"; exit 1' INT TERM HUP
+fi
+if [ "${1:-}" = seed ] && [ -n "${ARMADA_LINT_FOLLOW:-}" ]; then
   # (Seeded for a lint: its daemon and agents end with the lint, however the lint ends;
   # killed, they ran on, and its folder with them, 2026-12-08. A watcher of its own waits
   # on both processes, with no timer, and goes with the daemon where that goes first.)
@@ -162,25 +176,109 @@ if f is not None and d in select.select([f, d], [], [])[0]:
 subprocess.run([lint, "end", str(daemon)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
 ' "$ARMADA_LINT_FOLLOW" "$daemon" "$(realpath "$0")" >/dev/null 2>&1 </dev/null &
 fi
-# (Its socket within 10 s, and as long again as its threads waited for a processor
-# meanwhile, two minutes of that at most: a lint runs it at the idle priority, so on a
-# loaded host most of its start is that wait. A flat 10 s gave up, and the lint went on to
-# review the page that can't reach a daemon under the seeded entry's name, 2026-12-08.)
-began=$(date +%s)
-delay=0
-while [ ! -S "$OLO_ARMADA_SOCK" ] && kill -0 "$daemon" 2>/dev/null; do
-  if [ $(($(date +%s) - began)) -ge $((10 + delay)) ]; then
-    waited=$(cat /proc/"$daemon"/task/*/schedstat 2>/dev/null | awk '$2 > m {m = $2} END {print int(m / 1000000000)}')
-    [ "${waited:-0}" -gt 120 ] && waited=120
-    [ "${waited:-0}" -le "$delay" ] && break
-    delay=$waited
-  fi
-  sleep 0.1
-done
-if [ ! -S "$OLO_ARMADA_SOCK" ]; then
+# (Its socket within 10 s of its own, and as long again as it was held meanwhile, two
+# minutes of that at most: the longest any of its threads waited for a processor (a lint
+# runs it at the idle priority, so on a loaded host most of its start is that wait; a flat
+# 10 s gave up, and the lint went on to review the page that can't reach a daemon under the
+# seeded entry's name, 2026-12-08), and the time one of its threads sat in the kernel (D:
+# the disk, mostly), read every tenth of a second. Where it sat (its wchan) is said where
+# the kernel shows it; the daemon makes itself undumpable at its start (the vault's secrets
+# are in its memory), and from then the kernel shows no other process where it sits, so
+# the line says what it can: the pages it read in from the disk meanwhile (its program's
+# own, being loaded), what its state folder held when it was given up on (how far its
+# database got), and the computer's io pressure meanwhile (/proc/pressure/io: whether the
+# disk held everyone). Sampled at 503 seeds' starts on 2026-12-09, every socket came; of
+# the 308 whose page faults were read, 15 sat in D 0.2 to 3.9 s before it, none with a page
+# read in meanwhile (so not their program loading; where, the kernel didn't show). Seeds' daemons on the lead's tree that day sat
+# 10 s with no processor wait, their socket not there; what held them wasn't shown, and
+# this line is what will say it next time. ARMADA_LINT_SOCKET_WAIT="OWN MOST": those two
+# bounds, 10 and 120 s; ui-lint's self-test's are shorter.)
+read -r own_wait most_wait <<EOF
+${ARMADA_LINT_SOCKET_WAIT:-10 120}
+EOF
+waited=$(/usr/bin/python3 -I - "$daemon" "$OLO_ARMADA_SOCK" "$state" "$own_wait" "$most_wait" <<'PY'
+import collections, os, stat, sys, time
+daemon, sock, state, own, most = int(sys.argv[1]), sys.argv[2], sys.argv[3], float(sys.argv[4]), float(sys.argv[5])
+def threads():
+    try:
+        return os.listdir(f"/proc/{daemon}/task")
+    except OSError:
+        return []
+def read(path):
+    try:
+        return open(path).read()
+    except OSError:
+        return ""
+def processor():
+    # (The longest any thread waited on a run queue: schedstat's second field, in ns.)
+    return max((int(w[1]) for w in (read(f"/proc/{daemon}/task/{t}/schedstat").split() for t in threads()) if len(w) > 1), default=0) / 1e9
+def kernel():
+    # (Where each thread in D sits, "" where the kernel doesn't say: uninterruptible, the
+    # disk's waits among them.)
+    held = []
+    for t in threads():
+        fields = read(f"/proc/{daemon}/task/{t}/stat").rsplit(")", 1)
+        if len(fields) == 2 and fields[1].split()[:1] == ["D"]:
+            w = read(f"/proc/{daemon}/task/{t}/wchan").strip()
+            held.append("" if w in ("", "0") else w)
+    return held
+def paged_in():
+    # (Pages read in from the disk to run it: the process's major faults, shown however
+    # undumpable it is.)
+    fields = read(f"/proc/{daemon}/stat").rsplit(")", 1)
+    return int(fields[1].split()[9]) if len(fields) == 2 else 0
+def stalled():
+    # (The computer's io pressure: how long, in µs, some process, and every one, waited on
+    # io; read by anyone, however undumpable the daemon is.)
+    totals = {}
+    for line in read("/proc/pressure/io").splitlines():
+        kind, *fields = line.split()
+        totals[kind] = int(dict(f.split("=") for f in fields).get("total", 0))
+    return totals.get("some"), totals.get("full")
+def up():
+    try:
+        return stat.S_ISSOCK(os.stat(sock).st_mode)
+    except OSError:
+        return False
+began = last = time.monotonic()
+before, faults, pressure = processor(), paged_in(), stalled()
+cpu, held, where = 0.0, 0.0, collections.Counter()
+while not up() and os.path.exists(f"/proc/{daemon}"):
+    now = time.monotonic()
+    sat = kernel()
+    if sat:
+        held += now - last
+        where.update(sat)
+    last = now
+    cpu = max(cpu, processor() - before)
+    if now - began >= own + min(most, cpu + held):
+        break
+    time.sleep(0.1)
+if up():
+    print("up")
+    sys.exit()
+spent = time.monotonic() - began
+pages = paged_in() - faults
+known = [w for w, _ in where.most_common() if w]
+place = f"most in {known[0]}" if known else "where, the kernel doesn't show another process: the daemon is undumpable" if where else ""
+def size(f):
+    try:
+        return f"{f} {os.path.getsize(os.path.join(state, f))} B"
+    except OSError:
+        return None
+kept = ", ".join(filter(None, (size(f) for f in sorted(os.listdir(state)) if f.endswith((".db", ".db-wal", ".db-shm", ".db-journal")))))
+now = stalled()
+disk = (f"; the computer's io meanwhile: some process waited on it {(now[0] - pressure[0]) / 1e4 / spent:.0f}% of the time, every one {(now[1] - pressure[1]) / 1e4 / spent:.0f}%"
+        if None not in (*now, *pressure) and spent > 0 else "")
+print(f"down {spent:.1f} s: {cpu:.1f} s its threads waited for a processor, {held:.1f} s held in the kernel ({place + '; ' if place else ''}{pages} pages read in from the disk meanwhile), "
+      f"{max(0.0, spent - cpu - held):.1f} s neither ({own:g} s of its own, and as long again as it was held, {most:g} s of that at most); its state folder then: {kept or 'no database yet'}{disk}")
+PY
+)
+if [ "${waited%% *}" != up ]; then
+  [ -n "$waited" ] || waited="down ? s (the wait's own reading failed)"
   log=$(tail -2 "$state/daemon.log" 2>/dev/null)
   if kill -0 "$daemon" 2>/dev/null; then
-    echo "armada-lint: the daemon's socket wasn't there in $(($(date +%s) - began)) s (10, and $delay its threads waited for a processor; two minutes of that at most), so it was ended; its log: ${log:-nothing}" >&2
+    echo "armada-lint: the daemon's socket wasn't there in ${waited#down }, so it was ended; its log: ${log:-nothing}" >&2
     kill "$daemon" 2>/dev/null
   else
     echo "armada-lint: the daemon ended before its socket was there; its log: ${log:-nothing}" >&2
@@ -193,7 +291,7 @@ oa() { (cd "$cwd" && "$host/oa" "$@") >/dev/null 2>&1 || echo "armada-lint: fail
 cwd="$HOME/src/website"
 holds=${ARMADA_LINT_SEED:-full}
 if [ "$holds" = empty ]; then
-  [ "${1:-}" = seed ] && { echo "$daemon"; exit 0; }
+  [ "${1:-}" = seed ] && { trap - INT TERM HUP; echo "$daemon"; exit 0; }
   "$bin/olo-armada" "$@"
   exit $?
 fi
@@ -436,6 +534,7 @@ if [ -n "${ARMADA_LINT_CUT_OFF:-}" ]; then
   fi
 fi
 if [ "${1:-}" = seed ]; then
+  trap - INT TERM HUP
   echo "$daemon"
   exit 0
 fi

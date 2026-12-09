@@ -8224,13 +8224,65 @@ of its own (`--tab`, as "Armada's Activity" is Olo Agent Armada's in a
 vertical third). Before, the last tab clicked stayed in front, and
 which page a folded layout showed was an accident of the clicks before
 it. A tab with another window over it (a dialog over its parent's
-tabs) isn't clicked, as the click would be the dialog's. What it didn't
-look at is said: the entry's line counts the tabs ("0 errors, 6 tabs
-not looked at"), a line under it names each with why (another window
-over it; clicked twice and another still shown; its own tab not chosen
-again after the others) and in which looks, and the run's last line
-adds them up, a clean entry's kept with it: a page never looked at
-doesn't read as "0 errors".
+tabs) isn't clicked, as the click would be the dialog's. Before its
+first look the lint waits for the app's windows to stand: unchanged
+(which, their frames, none settling) for a second of the app's and
+app_server's own time, 20 s of it at most (two minutes of their waits
+for a processor besides), past which the entry is "not linted: its
+windows never stood still for a second in N s" and says what was still
+settling. What an entry opens comes a moment after its first window
+(Armada's Vault Add: the window drawn and still at 0.26 s, its dialog
+at 0.36 s), and a look between was of the window without it: which of
+Armada's tabs its dialogs' entries missed changed from run to run and
+between light and dark, 30 to 42 of them (builder-3, 2026-12-08).
+
+What it didn't look at is said. **Every tab of an app's windows is
+looked at by one entry or another, in every look and layout the run
+holds**: each entry keeps what it looked at and what it didn't (each tab,
+in each look or layout), and at the run's end, for each app whose every
+entry the run held (run, or taken from the cache), a tab that some
+entry saw in a look and nobody looked at there is an error of the run,
+"Armada: error: nobody looked at Olo Agent Armada ▸ Vault in dark 1×".
+An entry's app is the program it runs (its spec's own: every entry has
+one), and a tab is its window's, by title, so any entry of the program
+that looked at W ▸ TAB there counts; the app is named by what its
+entries' names share before "'s " ("Armada"), else by its program
+("olo-preferences"). (By the name alone it was, and
+"prefs:rex:host:carry", no "'s " in it, was an app of its own: the tabs
+under its own sheet, looked at by its siblings, were 30 errors of five
+entries in the run of every app, 2026-12-09.)
+A tab under the entry's own window (its dialog, its sheet) is not the
+entry's to look at: it says once, by design, which entry did ("Armada's
+Hosts: by design, not counted: its own window was over Olo Agent Armada
+▸ Activity, Agent Pins, … in each look: Armada looked at each there"),
+the app's own entry named where it looked there, else the first. What
+is left is still counted and named under its entry (another program's
+window over it; clicked twice and another still shown; a tab whose click
+opens a menu, not a page, whose offer isn't looked at (Telegram's More,
+the folders that don't fit: never "nobody looked at", as it is no page);
+its own tab not chosen again after the others), in which looks, and the
+run's last line adds them up: a page never looked at doesn't read as "0
+errors". A run
+of part of an app (`ui-lint "Armada's Vault Add"`) can't say who looked
+elsewhere: it says once that the rule isn't applied ("not applied, as
+1 of its 24 entries were run"), names the tabs under its entries' own
+windows as not looked at, and fails nothing for them; an entry not
+linted is not held either. A clean entry kept in the cache keeps its
+record of what it looked at, so a run that takes it from there ends as
+one that ran it, with the same lines and the same exit (one kept from
+before the records is linted again), and is judged so where everything
+else is unbuilt too; its last line calls no run clean beside the run's
+own errors.
+
+A window is the lint's by its id in `list_windows`, never by its title:
+a kit alert is titled with its app's name, as the app's window is, and
+the app's tree of a window is the one of that title and, of two, of
+its content's size. Taken by title, Remove Agent's alert, first in
+Armada's answer, was taken for its window: the entry looked at no tab
+and said none, and the tiled lint clicked the window's tabs at the
+alert's place (2026-12-09). Two windows of one title and one size
+can't be told apart, and their tabs are said not looked at, never
+guessed.
 
 A list's Choose links go over its row where they don't fit beside its
 button (`chosen::bar_within`); Doctor's summary wraps in a narrow
@@ -8260,11 +8312,13 @@ apps the push changed. `--shots DIR` keeps a picture of each window in
 each layout and tab (DIR/APP-LAYOUT[-TAB].png, in a folder for each
 screen with `--screens`): look at them, as a designer would, since the
 review finds what overlaps or is cut, not what's crowded or gone (Disk
-Usage's rings were a dot in a third, and nothing said so). A tab that
-opens a menu (Telegram's More) has it closed (Escape) before the
-next, unless the window's keyboard is in a terminal (a focused
-"Terminal" node), where a key is the program's: Olo Agent Armada's
-Agent tab gave an agent's harness ^[^[^[.
+Usage's rings were a dot in a third, and nothing said so). A tab whose
+click opens a menu and no page (Telegram's More: a window of the app's
+own whose items are "MenuItem"s comes) is clicked once and has it closed
+(Escape) before the next, as has a menu a look leaves open, unless the
+window's keyboard is in a terminal (a focused "Terminal" node), where a
+key is the program's: Olo Agent Armada's Agent tab gave an agent's
+harness ^[^[^[.
 
 ### The layout lint (`olo_kit::lint`, `tools/hooks/ui-lint`)
 
@@ -44027,17 +44081,72 @@ folder). Its daemon has a runtime folder of its own
 `olo-armada` there), are never in the account's `/run/user/UID`, where
 the account's own `olo-screen` lists screens. Every scratch daemon is
 given an `XDG_RUNTIME_DIR` of its own beside its `OLO_ARMADA_STATE_DIR`
-and `OLO_ARMADA_SOCK`.
-The seed waits for its daemon's socket 10 s, and as long again as the
-daemon's threads waited for a processor meanwhile, two minutes of that
-at most: the lint runs it at the idle priority, and on a loaded host
-most of its start is that wait. Past that it says so, ends the daemon
-and fails, and the lint's entry is "not linted" in those words, never
-the page that can't reach a daemon under its name. Given
-`ARMADA_LINT_FOLLOW=PID` (the lint gives its own), the seed's daemon,
-its agents and its jobs end with that process however it ends (a
-watcher waits on both pidfds, with no timer), and a killed lint's
-folder goes once they have.
+and `OLO_ARMADA_SOCK`. Its agents' sockets are made 37 bytes past that
+folder (`olo-armada/e/RUN/d.sock`), and a socket's path has at most 107:
+in a deeper HOME the seed refuses before it starts anything, saying how
+many bytes shorter it must be. (Deeper, the daemon started no agent and
+the seed went on without them, saying so in lines nobody read: lints in
+a deep folder looked at hosts none of whose agents had started,
+2026-12-09.)
+The seed waits for its daemon's socket 10 s of its own, and as long
+again as the daemon was held meanwhile, two minutes of that at most:
+the longest any of its threads waited for a processor (the lint runs it
+at the idle priority, and on a loaded host most of its start is that
+wait), and the time one of its threads sat in the kernel in D (the
+disk's waits among them), read every tenth of a second. Past that it
+ends the daemon and fails, saying each part ("the daemon's socket
+wasn't there in 12.1 s: 0.0 s its threads waited for a processor,
+11.9 s held in the kernel (…; 0 pages read in from the disk
+meanwhile), 0.2 s neither (…); its state folder then: armada.db 4096 B,
+…"), and the lint's entry is "not linted" with that line, never the
+page that can't reach a daemon under its name. Where a thread sat is
+named where the kernel shows it (a stand-in's vfork: "most in
+kernel_clone"); the daemon makes itself undumpable at its start (the
+vault's secrets are in its memory), and from then the kernel shows no
+other process of the account its wchan, stack, syscall or io, so the
+line says what can be read: the pages it read in from the disk (its
+program being loaded; none means it waited on something else, a write
+or the file system, say), what of its database its state folder held,
+and the computer's io pressure meanwhile (`/proc/pressure/io`: the
+share of the wait some process, and every one, waited on io), which
+says whether the disk held everyone or the daemon alone. (Three seeds'
+daemons on 2026-12-09, and two more an hour later, sat 10 s with no
+processor wait, their logs' last line "the Token Pool it asks", which
+`ArmadaEngine::open` and the steps to the socket follow. What held them
+was NOT shown. Sampled under 23 of Armada's runs here (503 seeds'
+daemons, /proc alone), every socket came, the slowest in 5.3 s; the
+main thread sat in D before it, up to 3.9 s, with no page read in from
+the disk meanwhile in any of the 308 where that was read (so not its
+program loading; where, the kernel didn't show), and was never asleep
+(S) before its socket, where SQLite's wait for its lock would sleep.
+The line above is what will say it the next time.)
+`ARMADA_LINT_SOCKET_WAIT="OWN MOST"` sets the two bounds (the
+self-test's are 2 and 3 s). Given `ARMADA_LINT_FOLLOW=PID` (the lint
+gives its own), the seed's daemon, its agents and its jobs end with
+that process however it ends (a watcher waits on both pidfds, with no
+timer), and a killed lint's folder goes once they have; stopped while
+it seeds (SIGTERM, SIGINT, SIGHUP), the seed ends the daemon it
+started before it goes.
+
+`tools/dev/ui-lint` leaves nothing running. Its work folder is named
+at random, `/var/tmp/olo-live-lint-RUN` (by its pid, two lints in PID
+namespaces of their own had the same name and removed each other's),
+and so are its sessions (`uilintRUNsN`); `UI_LINT_WORK_IN` puts the
+folder elsewhere (short: Armada's seeds' agents' sockets are made
+under it). Stopped by SIGTERM, SIGINT or SIGHUP, it ends what
+it started before it goes (each seed by `armada-lint end`, a seed
+still seeding by its own stop, the fake sound and update servers),
+each process signalled through a pidfd once it is seen to be the one
+started (its pid and the time it started), never by name; its
+sessions end with it (`tsession --owner`). Killed outright, a watcher
+it started blocked on its pidfd does the same once it has gone (the
+seeds' daemons by the pids they wrote; the fake servers, and a seed
+still seeding, by their files in the folder, each checked to be the one
+started; the seed waited for, as orphaned it would run on and could
+write into the folder after it was removed) and removes the folder
+(kept with `--keep`). A seed's jobs are cancelled with its daemon
+(`oa job list --running`: read by the list's words, none was once they
+changed, and every lint left its seed's `sleep 600` for ten minutes).
 With `ARMADA_LINT_CUT_OFF` set the seed cuts
 b-docs off from the daemon (its sockets' folder removed four times, in
 its own daemon's root alone): the lint's "Armada's Agent Cut Off" holds
@@ -44119,6 +44228,23 @@ olo-armada -p app_server -p olo-fakesound -p olo-armadad`, then
 `tools/dev/ui-lint --dev --self-test` (where Armada isn't built in the
 profile asked, that case fails in words, with the line that builds it).
 That run, ended, leaves no process in its folder: a case of its own.
+It also holds what the lint says of the tabs it didn't look at (each
+with why, a session's answers faked), a tab whose click opens a menu
+(said, shut, counted, never "nobody looked at"), whose entry is whose
+app (a `prefs:` family whole and in part, one program's names with and
+without "'s "), each of two windows of one title
+taking its own tabs (an alert's tree first in the app's answer; of one
+size too, said and not guessed), the stand before the first look
+(windows settling and windows moving, given up on and said), the run's
+rule through the cache (a whole Armada with a tab nobody looked at: an
+error in the exit, and its dialog's by design naming Armada; a part of
+it: said, no error; the whole beside an entry not built: judged the
+same), and on Armada as built: a dialog over its window's
+tabs with its entry alone, a seed whose daemon is held in the kernel at
+its start (a stand-in whose vfork waits on a pipe nobody writes: the
+entry not linted, its line saying where), and a lint stopped by SIGTERM
+while it seeds and killed once its people and its agents' runs are up,
+with nothing it started running and its folder gone 90 s after.
 
 The macOS client (`.github/workflows/agent-armada-release.yml`) has not
 been built since the app took on the shared screen pane, which is
