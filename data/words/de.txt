@@ -14097,6 +14097,9 @@ Der Schlüssel wartet nicht mehr auf eine Berührung und blinkt wieder: Berühre
 The key stopped waiting with no touch, and is blinking again: touch {} now.
 Der Schlüssel wartet nicht mehr auf eine Berührung und blinkt wieder: Berühren Sie jetzt {}.
 
+The key this app signs in to the host with isn’t one OpenSSH public key (ed25519, RSA, ECDSA or a security key’s) on one line, so Set Up writes nothing of it. Choose such a key for this host, then try again.
+Der Schlüssel, mit dem sich diese App beim Host anmeldet, ist nicht ein einzelner öffentlicher OpenSSH-Schlüssel (ed25519, RSA, ECDSA oder der eines Sicherheitsschlüssels) in einer Zeile, daher schreibt die Einrichtung nichts davon. Wählen Sie einen solchen Schlüssel für diesen Host und versuchen Sie es dann erneut.
+
 The key to DiskBackup's backups: without it they can't be read. DiskBackup keeps a copy in this computer's keyring; on another computer, it reads it from here.
 Der Schlüssel zu den Sicherungen von DiskBackup: Ohne ihn können sie nicht gelesen werden. DiskBackup bewahrt eine Kopie im Schlüsselbund dieses Computers auf; auf einem anderen Computer liest es ihn von hier.
 
@@ -14591,6 +14594,9 @@ Dieses PDF hat keine Seiten.
 
 This PDF is protected by a password.
 Dieses PDF ist durch ein Passwort geschützt.
+
+This SSH key can’t be authorized on olo-agent-armada
+Dieser SSH-Schlüssel kann für olo-agent-armada nicht autorisiert werden
 
 This Touchpad
 Dieses Touchpad

@@ -14044,6 +14044,9 @@ The key stopped waiting with no touch, and is blinking again: touch it once more
 The key stopped waiting with no touch, and is blinking again: touch {} now.
 터치 대기 시간이 끝나 표시등이 다시 깜박입니다. 지금 {} 부분을 터치하세요.
 
+The key this app signs in to the host with isn’t one OpenSSH public key (ed25519, RSA, ECDSA or a security key’s) on one line, so Set Up writes nothing of it. Choose such a key for this host, then try again.
+이 앱이 호스트에 로그인할 때 쓰는 키가 한 줄에 하나인 OpenSSH 공개 키(ed25519, RSA, ECDSA 또는 보안 키의 것)가 아니어서 설정은 그 무엇도 쓰지 않습니다. 이 호스트에 그런 키를 고른 다음 다시 시도하세요.
+
 The key to DiskBackup's backups: without it they can't be read. DiskBackup keeps a copy in this computer's keyring; on another computer, it reads it from here.
 DiskBackup의 백업을 읽는 데 필요한 키입니다. 이 컴퓨터의 키 모음에도 사본이 있으며 다른 컴퓨터에서는 여기서 키를 읽습니다.
 
@@ -14538,6 +14541,9 @@ This PDF has no pages.
 
 This PDF is protected by a password.
 암호로 보호된 PDF입니다.
+
+This SSH key can’t be authorized on olo-agent-armada
+이 SSH 키는 olo-agent-armada에서 승인할 수 없습니다
 
 This Touchpad
 이 터치패드

@@ -14044,6 +14044,9 @@ The key stopped waiting with no touch, and is blinking again: touch it once more
 The key stopped waiting with no touch, and is blinking again: touch {} now.
 未偵測到觸碰，等待已逾時。指示燈再次閃爍，請現在觸碰{}。
 
+The key this app signs in to the host with isn’t one OpenSSH public key (ed25519, RSA, ECDSA or a security key’s) on one line, so Set Up writes nothing of it. Choose such a key for this host, then try again.
+此 App 登入主機所用的金鑰不是一行中的一個 OpenSSH 公開金鑰（ed25519、RSA、ECDSA 或安全金鑰的公開金鑰），因此設定不會寫入它的任何內容。請為此主機選擇這樣的金鑰，然後再試一次。
+
 The key to DiskBackup's backups: without it they can't be read. DiskBackup keeps a copy in this computer's keyring; on another computer, it reads it from here.
 這是讀取 DiskBackup 備份所需的金鑰。DiskBackup 會在本機鑰匙圈中保留一份副本；在其他電腦上則從這裡讀取。
 
@@ -14538,6 +14541,9 @@ This PDF has no pages.
 
 This PDF is protected by a password.
 此 PDF 受密碼保護。
+
+This SSH key can’t be authorized on olo-agent-armada
+無法在 olo-agent-armada 上授權此 SSH 金鑰
 
 This Touchpad
 此觸控板

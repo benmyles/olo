@@ -14097,6 +14097,9 @@ The key stopped waiting with no touch, and is blinking again: touch it once more
 The key stopped waiting with no touch, and is blinking again: touch {} now.
 बिना स्पर्श के समय निकल गया। बत्ती फिर झपक रही है। अब {} छुएँ।
 
+The key this app signs in to the host with isn’t one OpenSSH public key (ed25519, RSA, ECDSA or a security key’s) on one line, so Set Up writes nothing of it. Choose such a key for this host, then try again.
+यह ऐप जिस कुंजी से होस्ट में साइन इन करता है, वह एक पंक्ति में एक OpenSSH सार्वजनिक कुंजी (ed25519, RSA, ECDSA या किसी सुरक्षा कुंजी की) नहीं है, इसलिए सेट अप उसका कुछ भी नहीं लिखता। इस होस्ट के लिए ऐसी कुंजी चुनें, फिर दोबारा कोशिश करें।
+
 The key to DiskBackup's backups: without it they can't be read. DiskBackup keeps a copy in this computer's keyring; on another computer, it reads it from here.
 यह DiskBackup के बैकअप की कुंजी है। इसके बिना उन्हें पढ़ नहीं सकते। DiskBackup इस कंप्यूटर की कीरिंग में इसकी प्रति रखता है; दूसरे कंप्यूटर पर इसे यहाँ से पढ़ता है।
 
@@ -14591,6 +14594,9 @@ This PDF has no pages.
 
 This PDF is protected by a password.
 यह PDF पासवर्ड से सुरक्षित है।
+
+This SSH key can’t be authorized on olo-agent-armada
+यह SSH कुंजी olo-agent-armada पर अधिकृत नहीं की जा सकती
 
 This Touchpad
 यह टचपैड

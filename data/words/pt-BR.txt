@@ -14097,6 +14097,9 @@ O tempo para tocar na chave terminou. A luz voltou a piscar. Toque nela mais uma
 The key stopped waiting with no touch, and is blinking again: touch {} now.
 O tempo para tocar na chave terminou. A luz voltou a piscar. Toque em {} agora.
 
+The key this app signs in to the host with isn’t one OpenSSH public key (ed25519, RSA, ECDSA or a security key’s) on one line, so Set Up writes nothing of it. Choose such a key for this host, then try again.
+A chave com que este app entra no host não é uma só chave pública do OpenSSH (ed25519, RSA, ECDSA ou a de uma chave de segurança) em uma linha, então a configuração não escreve nada dela. Escolha uma chave assim para este host e tente de novo.
+
 The key to DiskBackup's backups: without it they can't be read. DiskBackup keeps a copy in this computer's keyring; on another computer, it reads it from here.
 Esta chave permite ler os backups do DiskBackup. O DiskBackup guarda uma cópia no chaveiro deste computador. Em outro computador, ele lê a chave daqui.
 
@@ -14591,6 +14594,9 @@ Este PDF não tem páginas.
 
 This PDF is protected by a password.
 Este PDF está protegido por senha.
+
+This SSH key can’t be authorized on olo-agent-armada
+Esta chave SSH não pode ser autorizada em olo-agent-armada
 
 This Touchpad
 Este touchpad

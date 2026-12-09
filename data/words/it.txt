@@ -14097,6 +14097,9 @@ Il tempo per toccare la chiave è scaduto. La luce ha ripreso a lampeggiare: toc
 The key stopped waiting with no touch, and is blinking again: touch {} now.
 Il tempo per toccare la chiave è scaduto. La luce ha ripreso a lampeggiare: tocca {} ora.
 
+The key this app signs in to the host with isn’t one OpenSSH public key (ed25519, RSA, ECDSA or a security key’s) on one line, so Set Up writes nothing of it. Choose such a key for this host, then try again.
+La chiave con cui questa app accede all’host non è una sola chiave pubblica OpenSSH (ed25519, RSA, ECDSA o quella di una chiave di sicurezza) su una riga, quindi la configurazione non ne scrive nulla. Scegli una chiave così per questo host, poi riprova.
+
 The key to DiskBackup's backups: without it they can't be read. DiskBackup keeps a copy in this computer's keyring; on another computer, it reads it from here.
 Questa chiave serve per leggere i backup di DiskBackup. DiskBackup ne conserva una copia nel portachiavi del computer. Su un altro computer la recupera da qui.
 
@@ -14591,6 +14594,9 @@ Il PDF non contiene pagine.
 
 This PDF is protected by a password.
 Il PDF è protetto da password.
+
+This SSH key can’t be authorized on olo-agent-armada
+Questa chiave SSH non può essere autorizzata su olo-agent-armada
 
 This Touchpad
 Questo touchpad

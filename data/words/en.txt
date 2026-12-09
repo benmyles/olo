@@ -4679,6 +4679,7 @@ The key is only on this computer: keep it in Passwords, to restore anywhere else
 The key is set up: from now on, a touch of it does what typing your password does.
 The key stopped waiting with no touch, and is blinking again: touch it once more now.
 The key stopped waiting with no touch, and is blinking again: touch {} now.
+The key this app signs in to the host with isn’t one OpenSSH public key (ed25519, RSA, ECDSA or a security key’s) on one line, so Set Up writes nothing of it. Choose such a key for this host, then try again.
 The key to DiskBackup's backups: without it they can't be read. DiskBackup keeps a copy in this computer's keyring; on another computer, it reads it from here.
 The key was removed: a touch of it no longer stands for your password.
 The keyring couldn’t be read ({}).
@@ -4844,6 +4845,7 @@ This PDF can't be edited.
 This PDF can't be read.
 This PDF has no pages.
 This PDF is protected by a password.
+This SSH key can’t be authorized on olo-agent-armada
 This Touchpad
 This account has a two-step password.
 This backup was made by a newer Olo.

@@ -14044,6 +14044,9 @@ The key stopped waiting with no touch, and is blinking again: touch it once more
 The key stopped waiting with no touch, and is blinking again: touch {} now.
 タッチの待ち時間が過ぎ、ランプが再び点滅しています。今すぐ{}に触れてください。
 
+The key this app signs in to the host with isn’t one OpenSSH public key (ed25519, RSA, ECDSA or a security key’s) on one line, so Set Up writes nothing of it. Choose such a key for this host, then try again.
+このアプリがホストへのサインインに使うキーは、1 行に 1 つの OpenSSH 公開鍵（ed25519、RSA、ECDSA、またはセキュリティキーのもの）ではないため、設定はその何も書き込みません。このホストにそのようなキーを選んでから、もう一度お試しください。
+
 The key to DiskBackup's backups: without it they can't be read. DiskBackup keeps a copy in this computer's keyring; on another computer, it reads it from here.
 DiskBackupのバックアップを読み取るための鍵です。このコンピューターのキーリングにはコピーがあります。別のコンピューターではここから鍵を取得します。
 
@@ -14538,6 +14541,9 @@ This PDF has no pages.
 
 This PDF is protected by a password.
 このPDFはパスワードで保護されています。
+
+This SSH key can’t be authorized on olo-agent-armada
+この SSH キーは olo-agent-armada で承認できません
 
 This Touchpad
 このタッチパッド

@@ -14097,6 +14097,9 @@ De wachttijd is verstreken. Het lampje knippert weer. Raak de sleutel nu nogmaal
 The key stopped waiting with no touch, and is blinking again: touch {} now.
 De wachttijd is verstreken. Het lampje knippert weer. Raak {} nu aan.
 
+The key this app signs in to the host with isn’t one OpenSSH public key (ed25519, RSA, ECDSA or a security key’s) on one line, so Set Up writes nothing of it. Choose such a key for this host, then try again.
+De sleutel waarmee deze app zich bij de host aanmeldt, is niet één openbare OpenSSH-sleutel (ed25519, RSA, ECDSA of die van een beveiligingssleutel) op één regel, dus Instellen schrijft er niets van. Kies zo’n sleutel voor deze host en probeer het dan opnieuw.
+
 The key to DiskBackup's backups: without it they can't be read. DiskBackup keeps a copy in this computer's keyring; on another computer, it reads it from here.
 Met deze sleutel kunnen de back-ups van DiskBackup worden gelezen. DiskBackup bewaart een kopie in de sleutelbos van deze computer. Op een andere computer haalt het de sleutel hier op.
 
@@ -14591,6 +14594,9 @@ Deze PDF bevat geen pagina’s.
 
 This PDF is protected by a password.
 Deze PDF is met een wachtwoord beveiligd.
+
+This SSH key can’t be authorized on olo-agent-armada
+Deze SSH-sleutel kan niet worden geautoriseerd op olo-agent-armada
 
 This Touchpad
 Dit touchpad

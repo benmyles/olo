@@ -41195,6 +41195,18 @@ in it is a fixture, a demo or a painted stand-in):
   too, where nothing was checked. (The upload went to
   `/var/tmp/olo-armadad-upload-MS`, a name another account could make
   first and change between root's check of it and root's copy.)
+  **The key Set Up authorizes for the account is the key alone** (the
+  same item, the lead's ruling): its kind (one OpenSSH names) and its
+  blob (base64, a key of that kind), with a comment of ours,
+  `olo-agent-armada` and the person's handle where it is plain
+  (`[A-Za-z0-9._-]`, 64 at most), never the person's own comment, which
+  every agent of the account would read there (`KeyLine::of`); anything
+  more than one key on one line is refused before any step runs, and a
+  line already there with the key is left as it is. It reaches the host
+  on the step's input where nothing else uses it (root signed in, or
+  sudo asking for nothing); where sudo reads a password there, in the
+  step's words, which every account on the host sees in `ps`: only the
+  kind, the blob and our comment.
   **A terminal's SSH keys are its typist's** (Ben, 2026-12-06: "when
   ssh needs a key, ask the Olo Passwords or 1Password of the Armada
   person using that terminal"). Every terminal is the one account's,

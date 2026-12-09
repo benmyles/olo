@@ -14203,6 +14203,9 @@ The key stopped waiting with no touch, and is blinking again: touch it once more
 The key stopped waiting with no touch, and is blinking again: touch {} now.
 Время ожидания касания истекло. Индикатор снова мигает. Сейчас коснитесь {}.
 
+The key this app signs in to the host with isn’t one OpenSSH public key (ed25519, RSA, ECDSA or a security key’s) on one line, so Set Up writes nothing of it. Choose such a key for this host, then try again.
+Ключ, с которым это приложение входит на хост, — не один открытый ключ OpenSSH (ed25519, RSA, ECDSA или ключ безопасности) в одной строке, поэтому настройка ничего из него не записывает. Выберите такой ключ для этого хоста и попробуйте снова.
+
 The key to DiskBackup's backups: without it they can't be read. DiskBackup keeps a copy in this computer's keyring; on another computer, it reads it from here.
 Ключ для чтения резервных копий DiskBackup. Без него данные недоступны. Копия ключа хранится в связке ключей этого компьютера, а на другом компьютере DiskBackup возьмёт ключ отсюда.
 
@@ -14697,6 +14700,9 @@ This PDF has no pages.
 
 This PDF is protected by a password.
 Этот PDF защищён паролем.
+
+This SSH key can’t be authorized on olo-agent-armada
+Этот ключ SSH нельзя авторизовать для olo-agent-armada
 
 This Touchpad
 Эта сенсорная панель

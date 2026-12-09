@@ -478,7 +478,13 @@ pub struct CantReason {
 pub enum StepAction {
     CreateDedicatedUser {
         user: String,
-        pubkey: Option<String>,
+        /// The key authorized for the account, where it isn't yet: its line as Set Up writes it.
+        key: Option<KeyLine>,
+        /// The line reaches the host on the step's input, not among its words, where nothing
+        /// else uses that input (root signed in, or sudo asking for nothing). Where sudo reads
+        /// its password there (and where it has no need to, the password would reach the
+        /// step), the line is in the words: the key's kind and blob, public, and our comment.
+        key_on_input: bool,
     },
     /// The account's passwordless sudo an earlier Set Up gave it, taken back: its file
     /// removed where its text is one a Set Up wrote, and one written by hand left and named.
@@ -635,7 +641,18 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         let need_user = !probe.dedicated_user_exists;
         let need_key = probe.authenticated_pubkey.is_some() && !probe.dedicated_key_authorized;
         if need_user || need_key || !probe.dedicated_linger {
-            let action = StepAction::CreateDedicatedUser { user: DEFAULT_HOST_USER.to_owned(), pubkey: if need_key { probe.authenticated_pubkey.clone() } else { None } };
+            // (Nothing but one key becomes a line, refused in words before any step runs.)
+            let key = match probe.authenticated_pubkey.as_deref() {
+                Some(pk) if need_key => Some(KeyLine::of(pk, &req.user.handle).ok_or_else(|| CantReason {
+                    title: olo_kit::words::tr("This SSH key can\u{2019}t be authorized on olo-agent-armada").to_owned(),
+                    detail: olo_kit::words::tr(
+                        "The key this app signs in to the host with isn\u{2019}t one OpenSSH public key (ed25519, RSA, ECDSA or a security key\u{2019}s) on one line, so Set Up writes nothing of it. Choose such a key for this host, then try again.",
+                    )
+                    .to_owned(),
+                })?),
+                _ => None,
+            };
+            let action = StepAction::CreateDedicatedUser { user: DEFAULT_HOST_USER.to_owned(), key, key_on_input: probe.is_root || probe.passwordless_sudo };
             steps.push(SetupStep {
                 id: "dedicated-user",
                 title: if need_user {
@@ -1312,13 +1329,17 @@ impl Runner {
         Ok(())
     }
 
-    fn exec_as_root(&self, probe: &HostProbe, cmd: &str, sudo_password: Option<&str>, timeout: Duration, on_line: impl FnMut(&str)) -> Result<ExecOutput, String> {
+    /// `cmd` as root; `input` its input, where root is who signed in or sudo asks for nothing
+    /// (where sudo asks for a password, the input is sudo's).
+    fn exec_as_root(&self, probe: &HostProbe, cmd: &str, sudo_password: Option<&str>, input: Option<&[u8]>, timeout: Duration, on_line: impl FnMut(&str)) -> Result<ExecOutput, String> {
         if probe.is_root {
-            return self.exec(cmd, None, timeout, on_line);
+            return self.exec(cmd, input, timeout, on_line);
         }
         let wrapped = format!("sh -c '{}'", sh_escape(cmd));
         if probe.passwordless_sudo {
-            self.exec(&format!("sudo -n {wrapped}"), None, timeout, on_line)
+            self.exec(&format!("sudo -n {wrapped}"), input, timeout, on_line)
+        } else if input.is_some() {
+            Err("This step\u{2019}s input would be sudo\u{2019}s, which asks for a password here.".into())
         } else if let Some(pw) = sudo_password {
             let stdin = Zeroizing::new(format!("{pw}\n"));
             let out = self.exec(&format!("sudo -S -p '' {wrapped}"), Some(stdin.as_bytes()), timeout, on_line)?;
@@ -1581,6 +1602,62 @@ else
 fi
 "#
     )
+}
+
+/// The kinds of public key OpenSSH names (`ssh -Q key-plain`, less DSA, which it no longer
+/// takes): what may begin a line Set Up writes in `authorized_keys`.
+const KEY_KINDS: [&str; 7] = [
+    "ssh-ed25519",
+    "ssh-rsa",
+    "ecdsa-sha2-nistp256",
+    "ecdsa-sha2-nistp384",
+    "ecdsa-sha2-nistp521",
+    "sk-ssh-ed25519@openssh.com",
+    "sk-ecdsa-sha2-nistp256@openssh.com",
+];
+
+/// A public key as Set Up writes it in the agents' account's `authorized_keys` (the lead's
+/// ruling, 2026-12-09): its kind and blob, and a comment of ours, never the person's own (often
+/// user@host, or an address), which every agent of the account would read there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyLine {
+    /// `kind blob`: what a line already there is found by, and then left as it is.
+    pub key: String,
+    /// `olo-agent-armada`, and a space and the person's handle where it is plain
+    /// (`[A-Za-z0-9._-]`, 64 at most), so a host's owner can tell the keys apart.
+    pub comment: String,
+}
+
+impl KeyLine {
+    /// The key in `openssh` (a line as OpenSSH writes one: `kind blob comment`), with our
+    /// comment for `handle`'s; none where it is anything more than a key: an option before
+    /// the kind, a second line, a kind OpenSSH doesn't name, a blob that isn't base64 or isn't
+    /// a key of the kind it says.
+    pub fn of(openssh: &str, handle: &str) -> Option<KeyLine> {
+        let text = openssh.trim();
+        // (One line of printing characters and spaces: a second line would be a second key.)
+        if text.chars().any(char::is_control) {
+            return None;
+        }
+        let mut parts = text.split(' ').filter(|p| !p.is_empty());
+        let (kind, blob) = (parts.next()?, parts.next()?);
+        if !KEY_KINDS.contains(&kind) {
+            return None;
+        }
+        // (A key's blob begins with its kind's name, after its length.)
+        let bytes = base64::engine::general_purpose::STANDARD.decode(blob).ok()?;
+        let n = u32::from_be_bytes(bytes.get(..4)?.try_into().ok()?) as usize;
+        if bytes.get(4..4usize.checked_add(n)?)? != kind.as_bytes() {
+            return None;
+        }
+        let plain = !handle.is_empty() && handle.len() <= 64 && handle.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+        Some(KeyLine { key: format!("{kind} {blob}"), comment: if plain { format!("olo-agent-armada {handle}") } else { "olo-agent-armada".to_owned() } })
+    }
+
+    /// The line written.
+    pub fn line(&self) -> String {
+        format!("{} {}", self.key, self.comment)
+    }
 }
 
 fn extract_key_blob(openssh_pubkey: Option<&str>) -> Option<String> {
@@ -2200,7 +2277,7 @@ fn linger_on_script(user: &str, booted: &str, linger_dir: &str) -> String {
 /// indent) so continuations never soft-wrap into looking like new commands.
 pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) -> String {
     match action {
-        StepAction::CreateDedicatedUser { user, pubkey } => {
+        StepAction::CreateDedicatedUser { user, key, key_on_input } => {
             let u = sh_escape(user);
             let mut cmds = Vec::new();
             if !preview {
@@ -2211,21 +2288,25 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
             // nobody signed in to it; checked, since the daemon's agents live by it.)
             cmds.push(if preview { format!("loginctl enable-linger '{u}'") } else { linger_on_script(user, SYSTEMD_BOOTED, LINGER_DIR) });
             cmds.push(mend_local_sh(user));
+            // (The key's line: on the step's input where it can be, so no account on the host
+            // reads it among a command's words; else in them, its kind and blob public and its
+            // comment ours. Given to the account's part as KEY_LINE.)
+            if let Some(key) = key {
+                cmds.push(match (preview, key_on_input) {
+                    (true, true) => "IFS= read -r KEY_LINE  # <your SSH public key>, on this step\u{2019}s input".to_owned(),
+                    (true, false) => "KEY_LINE=\"<your SSH public key>\"".to_owned(),
+                    (false, true) => "IFS= read -r KEY_LINE".to_owned(),
+                    (false, false) => format!("KEY_LINE='{}'", sh_escape(&key.line())),
+                });
+                cmds.push("export KEY_LINE".to_owned());
+            }
             // (What is made in its home is made by the account: `~/.local/bin`, and its
-            // `~/.ssh` with the key, each mode its own.)
+            // `~/.ssh` with the key, each mode its own. A line already there with the key is
+            // left as it is, its comment too.)
             let mut body = vec![refuse_links_sh(&[".local", ".local/bin", ".ssh", ".ssh/authorized_keys"]), roots_in_local_sh(), "mkdir -p .local/bin".to_owned()];
-            if let Some(pk) = pubkey {
-                let blob = extract_key_blob(Some(pk)).unwrap_or_else(|| pk.clone());
+            if key.is_some() {
                 body.push("umask 077\nmkdir -p .ssh\nchmod 0700 .ssh\ntouch .ssh/authorized_keys".to_owned());
-                if preview {
-                    body.push("grep -Fq \"<your SSH key>\" .ssh/authorized_keys \\\n  || printf '%s\\n' \"<your SSH public key>\" \\\n  >> .ssh/authorized_keys".to_owned());
-                } else {
-                    body.push(format!(
-                        "grep -Fq '{blob}' .ssh/authorized_keys \\\n  || printf '%s\\n' '{pk}' \\\n  >> .ssh/authorized_keys",
-                        blob = sh_escape(&blob),
-                        pk = sh_escape(pk.trim()),
-                    ));
-                }
+                body.push("set -f\nset -- $KEY_LINE\ngrep -Fq \"$1 $2\" .ssh/authorized_keys \\\n  || printf '%s\\n' \"$KEY_LINE\" \\\n  >> .ssh/authorized_keys".to_owned());
                 body.push("chmod 0600 .ssh/authorized_keys".to_owned());
             }
             cmds.push(as_the_account(user, &body.join("\n")));
@@ -2571,7 +2652,13 @@ fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Op
         StepAction::CleanTempByAge { .. } => Duration::from_secs(90),
         _ => Duration::from_secs(30),
     };
-    let out = if needs_root { runner.exec_as_root(probe, &script, sudo_pw, timeout, &mut emit) } else { runner.exec(&script, None, timeout, &mut emit) }
+    // (The key's line, where it goes on the step's input: StepAction::CreateDedicatedUser.)
+    let input = match action {
+        StepAction::CreateDedicatedUser { key: Some(key), key_on_input: true, .. } => Some(format!("{}\n", key.line())),
+        _ => None,
+    };
+    let input = input.as_deref().map(str::as_bytes);
+    let out = if needs_root { runner.exec_as_root(probe, &script, sudo_pw, input, timeout, &mut emit) } else { runner.exec(&script, input, timeout, &mut emit) }
         .map_err(|e| ("Command execution failed.".into(), e));
     // (The upload's folder, removed by whoever made it, the step done or not.)
     if let Some(dir) = uploaded {
@@ -2619,7 +2706,7 @@ fn write_provision_receipt(runner: &Runner, probe: &HostProbe, mode: SetupMode, 
     let out = match mode {
         SetupMode::DedicatedUser => {
             let cmd = format!("set -eu\ninstall -d -m 0755 /etc/olo-agent-armada\nprintf '%s' '{b64}' | base64 -d > '{SYSTEM_RECEIPT_PATH}'\nchmod 0644 '{SYSTEM_RECEIPT_PATH}'");
-            runner.exec_as_root(probe, &cmd, sudo_pw, Duration::from_secs(15), |_| {})?
+            runner.exec_as_root(probe, &cmd, sudo_pw, None, Duration::from_secs(15), |_| {})?
         }
         SetupMode::LoginUser => {
             let cmd =
@@ -3417,7 +3504,7 @@ fn deprovision_runs_as_root(action: &DeprovisionAction) -> bool {
 fn run_deprovision_step(runner: &Runner, probe: &HostProbe, action: &DeprovisionAction, sudo_pw: Option<&str>, mut emit: impl FnMut(&str)) -> Result<(), (String, String)> {
     let script = render_deprovision_script(action, false);
     let needs_root = deprovision_runs_as_root(action);
-    let out = if needs_root { runner.exec_as_root(probe, &script, sudo_pw, Duration::from_secs(30), &mut emit) } else { runner.exec(&script, None, Duration::from_secs(30), &mut emit) }
+    let out = if needs_root { runner.exec_as_root(probe, &script, sudo_pw, None, Duration::from_secs(30), &mut emit) } else { runner.exec(&script, None, Duration::from_secs(30), &mut emit) }
         .map_err(|e| ("Command execution failed.".into(), e))?;
     check_ok(out)
 }
@@ -3893,10 +3980,11 @@ mod tests {
         }
         assert_eq!(root_names_home(&as_the_account(u, "touch .ssh/authorized_keys"), &tokens, &whole), Vec::<String>::new());
 
-        let key = Some("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation".to_owned());
+        let key = KeyLine::of("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation", "sam");
         let setup = [
-            StepAction::CreateDedicatedUser { user: u.into(), pubkey: key.clone() },
-            StepAction::CreateDedicatedUser { user: u.into(), pubkey: None },
+            StepAction::CreateDedicatedUser { user: u.into(), key: key.clone(), key_on_input: true },
+            StepAction::CreateDedicatedUser { user: u.into(), key: key.clone(), key_on_input: false },
+            StepAction::CreateDedicatedUser { user: u.into(), key: None, key_on_input: false },
             StepAction::TakeBackSudo { user: u.into() },
             StepAction::InstallBinaryFromLocal { local_path: PathBuf::from("/usr/local/bin/olo-armadad"), sha256_hex: "0".repeat(64), len: 1234 },
             StepAction::InstallBinaryFromRelease { arch: "x86_64".into(), fetcher: Fetcher::Curl },
@@ -4099,10 +4187,103 @@ mod tests {
         }
     }
 
+    /// The key Set Up authorizes for the agents' account is the key alone, with a comment of
+    /// ours (the lead's ruling of 2026-12-09): the person's own comment (often user@host, or an
+    /// address) is in no command's words and in no line of the account's `authorized_keys`,
+    /// which every agent of it reads; nothing but one key on one line is written (a second line
+    /// passed `trim()`, all it was checked by), anything else refused before any step runs; a
+    /// line already there with the key is left as it is.
+    #[test]
+    fn the_key_set_up_authorizes_is_the_key_alone_with_a_comment_of_ours() {
+        use std::os::unix::fs::PermissionsExt as _;
+        // (An ed25519 key's blob: its kind's name, then 32 bytes, each after its length.)
+        let blob = {
+            let mut b = Vec::new();
+            for part in [&b"ssh-ed25519"[..], &[7u8; 32][..]] {
+                b.extend((part.len() as u32).to_be_bytes());
+                b.extend(part);
+            }
+            base64::engine::general_purpose::STANDARD.encode(b)
+        };
+        let pk = format!("ssh-ed25519 {blob} sam@workstation.example");
+        let planned = |pk: &str, handle: &str, authorized: bool, passwordless: bool| {
+            let mut probe = sample_probe(false);
+            probe.authenticated_pubkey = Some(pk.to_owned());
+            probe.dedicated_key_authorized = authorized;
+            probe.passwordless_sudo = passwordless;
+            let mut req = sample_req(SetupTarget::Remote { address: "sam@build".into(), auth: SshAuth::Auto }, SetupMode::DedicatedUser);
+            req.user.handle = handle.to_owned();
+            plan_setup(&probe, &req).map(|steps| steps.into_iter().find(|s| s.id == "dedicated-user").expect("no step for the account"))
+        };
+        let key_of = |step: &SetupStep| match &step.action {
+            StepAction::CreateDedicatedUser { key, key_on_input, .. } => (key.as_ref().map(|k| (k.key.clone(), k.comment.clone())), *key_on_input),
+            other => panic!("{other:?}"),
+        };
+
+        let step = planned(&pk, "sam", false, true).unwrap();
+        assert_eq!(key_of(&step), (Some((format!("ssh-ed25519 {blob}"), "olo-agent-armada sam".to_owned())), true));
+        for (handle, comment) in [("sam.o-k_1", "olo-agent-armada sam.o-k_1"), ("Sam Smith", "olo-agent-armada"), ("sam@example.com", "olo-agent-armada"), (&"s".repeat(65), "olo-agent-armada"), ("", "olo-agent-armada")] {
+            assert_eq!(key_of(&planned(&pk, handle, false, true).unwrap()).0.map(|k| k.1), Some(comment.to_owned()), "{handle:?}");
+        }
+        for bad in [
+            format!("command=\"true\" {pk}"),
+            format!("ssh-ed25519 {blob} a\nssh-ed25519 {blob} b"),
+            format!("ssh-ed25519 {blob} a\rb"),
+            "ssh-ed25519 AAAA!!!! x".to_owned(),
+            format!("ssh-rsa {blob} x"),
+            format!("ssh-dss {blob}"),
+            format!("ssh-ed25519-cert-v01@openssh.com {blob}"),
+            "ssh-ed25519".to_owned(),
+        ] {
+            let refused = planned(&bad, "sam", false, true).err().unwrap_or_else(|| panic!("written: {bad:?}"));
+            assert_eq!(refused.title, "This SSH key can\u{2019}t be authorized on olo-agent-armada", "{bad:?}");
+            assert!(planned(&bad, "sam", true, true).is_ok(), "refused where nothing of it is written: {bad:?}");
+        }
+
+        // (In the words: on the step's input where sudo asks for nothing; where it asks for a
+        // password, the key and our comment. The person's comment in neither.)
+        let on_input = render_step_script(&step.action, false, false);
+        let by_password = planned(&pk, "sam", false, false).unwrap();
+        assert!(!key_of(&by_password).1);
+        let in_words = render_step_script(&by_password.action, false, false);
+        assert!(!on_input.contains(&blob) && on_input.contains("IFS= read -r KEY_LINE"), "{on_input}");
+        assert!(in_words.contains(&format!("KEY_LINE='ssh-ed25519 {blob} olo-agent-armada sam'")), "{in_words}");
+        for said in [&on_input, &in_words, &step.preview_cmd, &by_password.preview_cmd] {
+            assert!(!said.contains("workstation"), "the person's comment in a step's words:\n{said}");
+        }
+        assert!(step.preview_cmd.contains("<your SSH public key>") && !step.preview_cmd.contains(&blob), "{}", step.preview_cmd);
+
+        // (The account's part, run on a home of the test's, its tools alone on its PATH.)
+        let base = crate::test_dir::TestDir::new("setup-key");
+        std::fs::create_dir_all(base.join("bin")).unwrap();
+        for tool in ["mkdir", "chmod", "touch", "grep", "find", "readlink"] {
+            std::os::unix::fs::symlink(Path::new("/usr/bin").join(tool), base.join("bin").join(tool)).unwrap();
+        }
+        let opened = format!("<<'{AS_THE_ACCOUNT}'\n");
+        let start = on_input.find(&opened).unwrap() + opened.len();
+        let part = &on_input[start..start + on_input[start..].find(&format!("\n{AS_THE_ACCOUNT}")).unwrap()];
+        let written = |home: &Path| {
+            let out = Command::new("/bin/sh").args(["-c", part]).env_clear().env("PATH", base.join("bin")).env("HOME", home).env("KEY_LINE", format!("ssh-ed25519 {blob} olo-agent-armada sam")).output().unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            std::fs::read_to_string(home.join(".ssh/authorized_keys")).unwrap()
+        };
+        let home = base.join("new");
+        std::fs::create_dir_all(&home).unwrap();
+        assert_eq!(written(&home), format!("ssh-ed25519 {blob} olo-agent-armada sam\n"));
+        assert_eq!(std::fs::metadata(home.join(".ssh/authorized_keys")).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::metadata(home.join(".ssh")).unwrap().permissions().mode() & 0o777, 0o700);
+        let home = base.join("older");
+        std::fs::create_dir_all(home.join(".ssh")).unwrap();
+        let older = format!("ssh-rsa AAAAB3NzaC1yc2E= other@desk\nssh-ed25519 {blob} sam@workstation.example\n");
+        std::fs::write(home.join(".ssh/authorized_keys"), &older).unwrap();
+        assert_eq!(written(&home), older, "a line already there with the key isn't left as it is");
+    }
+
     #[test]
     fn every_preview_command_appears_in_executed_script() {
         let setup_cases: Vec<(bool, StepAction)> = vec![
-            (false, StepAction::CreateDedicatedUser { user: DEFAULT_HOST_USER.into(), pubkey: Some("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation".into()) }),
+            (false, StepAction::CreateDedicatedUser { user: DEFAULT_HOST_USER.into(), key: KeyLine::of("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation", "sam"), key_on_input: false }),
+            (false, StepAction::CreateDedicatedUser { user: DEFAULT_HOST_USER.into(), key: KeyLine::of("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation", "sam"), key_on_input: true }),
             (false, StepAction::TakeBackSudo { user: DEFAULT_HOST_USER.into() }),
             (false, StepAction::LetRunContainers { user: DEFAULT_HOST_USER.into(), manager: "apt-get".into(), lacks: vec!["podman".into(), "userbus".into()], subids: true, as_root: true }),
             (
@@ -5868,6 +6049,12 @@ esac
         for (path, kind) in [(".local", "directory"), (".local/bin", "directory"), (".local/state", "directory"), (".local/bin/olo-armadad", "regular file"), (".local/bin/oa", "symbolic link"), (".ssh", "directory"), (".ssh/authorized_keys", "regular file")] {
             assert!(made.lines().any(|l| l == format!("{path} {u} {kind}")), "{path} isn't the account's {kind}:\n{made}");
         }
+        // (The key's line as written: the key and our comment, once, the account's, 0600.)
+        let public = std::fs::read_to_string(host.key.with_extension("pub")).unwrap();
+        let key: Vec<&str> = public.split_whitespace().take(2).collect();
+        let (_, keys) = host.sh(&format!("cd /home/{u} && stat -c '%U %a' .ssh/authorized_keys && grep -F '{}' .ssh/authorized_keys", key.join(" ")));
+        eprintln!("authorized_keys, as written: {keys}");
+        assert_eq!(keys.trim(), format!("{u} 600\n{} olo-agent-armada tester", key.join(" ")), "the key's line isn't the key and our comment, once");
         host.answering("after Set Up Again");
 
         // (setup-host, by who signed in, as a person would: `sudo` asked for each of root's.)
