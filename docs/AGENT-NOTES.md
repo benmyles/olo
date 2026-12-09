@@ -1196,6 +1196,16 @@ against the daemon's writer, whose 5 s wait is its bound; at the suite's highest
 74 and 1 of 72 runs; held 5.5 s, 5 of 5). A connection a test opens beside the daemon's
 commits with `PRAGMA synchronous = OFF` unless its sync is what is tested.
 
+### After `SIGURG`, wait for the build before to have gone, not a while (2026-12-09)
+
+A scratch daemon told to update in place answers on as the build before till it executes
+the next; a test that slept 500 ms and then asked was answered by the build before, under
+load, and its "after the update" round ran before it. The build before is gone once a
+connection it was serving ends: a push stream (`SUBSCRIBE_PUSH`) opened, then an ask
+answered (so the stream is the build before's), then the signal, then the stream's end
+(`whose_asks.rs`, `Daemon::hand_over`). Nothing else ends a push stream, so it can't tie,
+as `uptime_secs` can (0 before and after).
+
 ### A feature one app turns on is on in every app, and a crate moved out of an app (2026-12-08, ARMADA-HOST-10)
 
 - **A feature doesn't keep a crate's optional dependencies out of the

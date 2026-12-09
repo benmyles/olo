@@ -1391,10 +1391,122 @@ pub const SCREEN_HEADER: &str = "SCREEN";
 /// its output and on its errors), as a command run on the host itself tells them.
 pub const SCREEN_ONCE_HEADER: &str = "SCREEN-ONCE";
 
+/// What the people's socket has in service, counted so that the daemon, handing itself to
+/// its next build, first answers what it has taken ([`Asks::none`]): a connection from its
+/// taking till it waits for its next ask, its last one answered, and each ask as it is
+/// answered. Not counted: a connection once it is something that lasts (a push stream, a
+/// presence or keys channel, a screen watched, a hold, a job's log followed, a file's bytes,
+/// the home's files), and an ask that waits ([`waits`]): both are cut as the daemon
+/// executes its next build, their clients told the connection ended.
+#[derive(Default)]
+pub struct Asks {
+    open: Mutex<usize>,
+    /// Called each time none is left in service, while it is set ([`Asks::wake_when_none`]).
+    when_none: Mutex<Option<Box<dyn Fn() + Send>>>,
+}
+
+impl Asks {
+    /// A connection just taken, counted from now till its [`Ask`] is dropped or idle.
+    pub fn ask(self: &Arc<Self>) -> Ask {
+        *self.open.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+        Ask { asks: self.clone(), held: true }
+    }
+
+    /// Whether none is in service now.
+    pub fn none(&self) -> bool {
+        *self.open.lock().unwrap_or_else(|e| e.into_inner()) == 0
+    }
+
+    /// `wake` is called each time none is left in service, till [`Asks::stop_waking`]: what
+    /// a hand-over waits on, asleep meanwhile.
+    pub fn wake_when_none(&self, wake: Box<dyn Fn() + Send>) {
+        *self.when_none.lock().unwrap_or_else(|e| e.into_inner()) = Some(wake);
+    }
+
+    pub fn stop_waking(&self) {
+        self.when_none.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
+
+    fn up(&self) {
+        *self.open.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+    }
+
+    fn down(&self) {
+        let none = {
+            let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
+            *open = open.saturating_sub(1);
+            *open == 0
+        };
+        if none && let Some(wake) = &*self.when_none.lock().unwrap_or_else(|e| e.into_inner()) {
+            wake();
+        }
+    }
+}
+
+/// One connection's place in [`Asks`]: counted while it holds one.
+pub struct Ask {
+    asks: Arc<Asks>,
+    held: bool,
+}
+
+impl Ask {
+    fn busy(&mut self) {
+        if !self.held {
+            self.held = true;
+            self.asks.up();
+        }
+    }
+
+    fn idle(&mut self) {
+        if self.held {
+            self.held = false;
+            self.asks.down();
+        }
+    }
+}
+
+impl Drop for Ask {
+    fn drop(&mut self) {
+        self.idle();
+    }
+}
+
+/// Whether `request` is held by the daemon till something happens, however long that is: a
+/// wait (`oa wait`), a watch with time to wait, a job waited for, a slot asked for, a hook's
+/// answer. Not waited for as the daemon hands itself over ([`Asks`]).
+fn waits(request: &olo_armada_proto::Request) -> bool {
+    use olo_armada_proto::Request;
+    match request {
+        Request::Wait { peek, .. } => !peek,
+        Request::Watch { timeout_secs, .. } => *timeout_secs > 0,
+        Request::JobWait { .. } | Request::SlotAcquire { .. } | Request::AgentHook { .. } => true,
+        _ => false,
+    }
+}
+
+/// Whether whoever is at the other end of `stream` has closed it whole (`POLLHUP`): gone. One
+/// that has only stopped saying (a half-close, as the stdio and QUIC bridges make as their
+/// input ends: `POLLRDHUP` alone) still reads the answer.
+fn gone(stream: &UnixStream) -> bool {
+    let mut end = libc::pollfd { fd: stream.as_raw_fd(), events: 0, revents: 0 };
+    // SAFETY: one pollfd of a descriptor `stream` holds open, not waited on.
+    unsafe { libc::poll(&mut end, 1, 0) == 1 && end.revents & libc::POLLHUP != 0 }
+}
+
 /// Serves one connection of JSON-lines requests, each `principal`'s whatever it says;
 /// `people`: the daemon's own socket, where a push stream or a keys channel may be opened
 /// instead.
 pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Principal, people: bool) {
+    serve_counted(engine, stream, principal, people, None);
+}
+
+/// [`serve_rpc`] of a connection to the people's socket, its asks counted in service by
+/// `ask` ([`Asks`]), taken as the connection was.
+pub fn serve_peoples(engine: &Arc<ArmadaEngine>, stream: UnixStream, ask: Ask) {
+    serve_counted(engine, stream, Principal::Operator, true, Some(ask));
+}
+
+fn serve_counted(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Principal, people: bool, mut ask: Option<Ask>) {
     let Ok(read) = stream.try_clone() else { return };
     let mut reader = BufReader::new(read);
     let mut out = stream;
@@ -1403,6 +1515,21 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
         let trimmed = text.trim();
         if trimmed.is_empty() {
             continue;
+        }
+        // (An ask whose asker has gone before it was read is not acted on. One made as the
+        // daemon handed itself over waits on the people's socket for the next build, which
+        // reads it once its state is taken up; where that took longer than its asker waits
+        // (the app 30 s), the asker was told it failed, and it isn't done after all.)
+        if people && gone(&out) {
+            tracing::info!("an ask on the people's socket whose asker had gone before it was read: not acted on");
+            break;
+        }
+        if let Some(ask) = ask.as_mut() {
+            ask.busy();
+        }
+        // (Anything but a request is something that lasts, or nothing: not counted from now.)
+        if !trimmed.starts_with('{') {
+            drop(ask.take());
         }
         if people && trimmed == "SUBSCRIBE_PUSH" {
             engine.serve_push_stream(out);
@@ -1458,6 +1585,11 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
         let wire = olo_armada_proto::wire_of(trimmed);
         let reply = match serde_json::from_str::<RpcEnvelope>(trimmed) {
             Ok(mut env) => {
+                if waits(&env.request)
+                    && let Some(ask) = ask.as_mut()
+                {
+                    ask.idle();
+                }
                 // (The process asking for a slot, known by its pidfd: its place given back
                 // once it has ended, whether it was waiting or holding. And the process a
                 // hook's report came from: whose it is, its harness's own or another
@@ -1482,15 +1614,61 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
         };
         let Ok(json) = serde_json::to_string(&reply) else {
             engine.request_answered(false);
+            if let Some(ask) = ask.as_mut() {
+                ask.idle();
+            }
             continue;
         };
         let written = out.write_all(format!("{json}\n").as_bytes()).is_ok();
         // (What a hook's answer handed over is given once it is written, and put back where
         // it wasn't: a hook past its time has gone, its words never read.)
         engine.request_answered(written);
+        if let Some(ask) = ask.as_mut() {
+            ask.idle();
+        }
         if !written {
             break;
         }
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use olo_armada_proto::Request;
+
+    /// An ask made as the daemon handed itself over waits on the people's socket for the
+    /// next build: one whose asker gave up on it meanwhile, and was told it failed, isn't
+    /// carried out when it is read. One whose asker has only stopped saying (a bridge's
+    /// half-close as its input ends) is, and answered.
+    #[test]
+    fn an_ask_whose_asker_has_gone_before_it_is_read_is_not_acted_on() {
+        let dir = crate::engine::tests::short_test_dir("eg");
+        let run = dir.join("run");
+        std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&run).unwrap();
+        let eng = ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), run).unwrap();
+        let asks = Arc::new(Asks::default());
+        let sized = |name: &str| {
+            let env = RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::SlotConfigure { name: name.into(), capacity: 2 } };
+            format!("{}\n", serde_json::to_string(&env).unwrap())
+        };
+        let made = |name: &str| eng.jobs.list_slots().iter().any(|slot| slot.name == name);
+
+        let (asker, daemon) = UnixStream::pair().unwrap();
+        (&asker).write_all(sized("gone").as_bytes()).unwrap();
+        drop(asker);
+        serve_peoples(&eng, daemon, asks.ask());
+        assert!(!made("gone"), "an ask carried out whose asker had gone before it was read");
+        assert!(asks.none());
+
+        let (asker, daemon) = UnixStream::pair().unwrap();
+        (&asker).write_all(sized("said").as_bytes()).unwrap();
+        asker.shutdown(std::net::Shutdown::Write).unwrap();
+        serve_peoples(&eng, daemon, asks.ask());
+        let mut answer = String::new();
+        BufReader::new(&asker).read_line(&mut answer).unwrap();
+        assert!(serde_json::from_str::<RpcReply>(&answer).unwrap().ok, "{answer}");
+        assert!(made("said"), "an ask not carried out whose asker had only stopped saying");
+        assert!(asks.none());
+    }
+}

@@ -17,7 +17,8 @@ use olo_armada_proto::{AgentManifest, AuthLevel, CallerContext, CliKind, Request
 
 struct Daemon {
     child: Child,
-    dir: PathBuf,
+    /// Its folder, removed after it has ended (a field's drop follows the daemon's own).
+    dir: test_dir::TestDir,
     home: PathBuf,
     sock: PathBuf,
 }
@@ -26,7 +27,6 @@ impl Drop for Daemon {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -52,8 +52,7 @@ impl Daemon {
     fn start_in(name: &str, open_state: bool, state: Option<PathBuf>, runtime: Option<PathBuf>) -> Daemon {
         use std::os::unix::fs::PermissionsExt as _;
         use std::os::unix::fs::DirBuilderExt as _;
-        let dir = PathBuf::from(format!("/var/tmp/olo-armadad-whose-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = test_dir::TestDir::new(&format!("whose-{name}"));
         let home = dir.join("home");
         let state = state.unwrap_or_else(|| home.join(".local/state/olo-armada"));
         let runtime = runtime.unwrap_or_else(|| dir.join("rt"));
@@ -94,10 +93,40 @@ impl Daemon {
         }
     }
 
+    /// Hands itself to its next build in place (`SIGURG`, as an update does), and waits till
+    /// that build answers. (The build before is gone once a push stream it was serving ends:
+    /// the stream's connection is cut as it executes, and nothing else ends one. Taken
+    /// before the ask that follows it, it is that build's. A wait of so long after the signal
+    /// met the build before, still answering, under load.)
+    fn hand_over(&mut self) {
+        self.hand_over_after(|| {});
+    }
+
+    /// [`Self::hand_over`], `just_before` done just before the signal.
+    fn hand_over_after(&mut self, just_before: impl FnOnce()) {
+        use std::io::Read as _;
+        let mut stream = std::os::unix::net::UnixStream::connect(&self.sock).expect("the people's socket");
+        std::io::Write::write_all(&mut stream, b"SUBSCRIBE_PUSH\n").unwrap();
+        assert!(self.ask(Request::DaemonStatus).is_some_and(|r| r.ok), "the daemon didn't answer before its update");
+        just_before();
+        // SAFETY: a signal to the daemon this test started.
+        unsafe { libc::kill(self.child.id() as i32, libc::SIGURG) };
+        stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+        let mut sink = [0u8; 4096];
+        loop {
+            match stream.read(&mut sink) {
+                Ok(0) => break,
+                Ok(_) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => panic!("the build before never went: its push stream {e}"),
+            }
+        }
+        self.answers();
+    }
+
     /// `request` asked on the people's socket, as `oa` asks it.
     fn ask(&self, request: Request) -> Option<RpcReply> {
-        let user = UserIdentity { handle: "olo-test".into(), email: String::new(), display_name: "olo-test".into(), auth_level: AuthLevel::LocalPeer { uid: unsafe { libc::getuid() } } };
-        olo_armadad::server::unix_rpc(&self.sock, &RpcEnvelope { id: 1, caller: CallerContext { user: Some(user), ..Default::default() }, request }).ok()
+        olo_armadad::server::unix_rpc(&self.sock, &RpcEnvelope { id: 1, caller: person(), request }).ok()
     }
 
     /// Project `t`, where this daemon's agents are: every agent is in a project. (Asked
@@ -134,6 +163,13 @@ impl Daemon {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
+}
+
+/// Who asks on the people's socket, as `oa` says it: the account's person.
+fn person() -> CallerContext {
+    // SAFETY: getuid can't fail.
+    let user = UserIdentity { handle: "olo-test".into(), email: String::new(), display_name: "olo-test".into(), auth_level: AuthLevel::LocalPeer { uid: unsafe { libc::getuid() } } };
+    CallerContext { user: Some(user), ..Default::default() }
 }
 
 /// `oa ARGS` as a run's script asks it, what it said and its exit put in `DIR/NAME`.
@@ -209,11 +245,153 @@ fn each_socket_answers_only_its_own() {
     };
     check(&daemon, 1);
     // Handed to its next build (as an update in place does), the same.
-    // SAFETY: a signal to the daemon this test started.
-    unsafe { libc::kill(daemon.child.id() as i32, libc::SIGURG) };
-    std::thread::sleep(Duration::from_millis(500));
-    daemon.answers();
+    daemon.hand_over();
     check(&daemon, 2);
+}
+
+/// A person's asks made as the daemon hands itself to its next build, again and again (an
+/// update in place), are each answered: what the build before had taken, by it, and what
+/// came after, by the next, the people's socket listening across. One asker asks as `oa`
+/// does; another as an `oa` slow to write its ask once connected (on a computer under
+/// load), so that one of its asks is taken and not yet answered at every update. (Before,
+/// the next build bound a socket of its own after taking up its state: an ask made between
+/// was refused, "Connection refused", 3 of 1,790 in 5 updates; and one the build before had
+/// taken was cut as it executed.)
+#[test]
+fn a_persons_asks_across_updates_in_place_are_each_answered() {
+    use std::io::{BufRead as _, Write as _};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let mut daemon = Daemon::start("asks", false);
+    let (stop, asked) = (std::sync::Arc::new(AtomicBool::new(false)), std::sync::Arc::new(AtomicUsize::new(0)));
+    let askers: Vec<_> = [false, true]
+        .into_iter()
+        .map(|slow| {
+            let (sock, stop, asked) = (daemon.sock.clone(), stop.clone(), asked.clone());
+            std::thread::spawn(move || {
+                let status = RpcEnvelope { id: 1, caller: person(), request: Request::DaemonStatus };
+                let ask = || -> Result<RpcReply, String> {
+                    if !slow {
+                        return olo_armadad::server::unix_rpc(&sock, &status);
+                    }
+                    let mut stream = std::os::unix::net::UnixStream::connect(&sock).map_err(|e| e.to_string())?;
+                    std::thread::sleep(Duration::from_millis(50));
+                    let line = status.line_at(olo_armada_proto::WIRE_LEVEL).map_err(|e| e.to_string())?;
+                    stream.write_all(format!("{line}\n").as_bytes()).map_err(|e| format!("its ask unwritten: {e}"))?;
+                    stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+                    let mut reply = String::new();
+                    std::io::BufReader::new(stream).read_line(&mut reply).map_err(|e| e.to_string())?;
+                    serde_json::from_str(&reply).map_err(|e| format!("invalid reply from daemon: {e}"))
+                };
+                let mut failed = Vec::new();
+                while !stop.load(Ordering::SeqCst) {
+                    match ask() {
+                        Ok(reply) if reply.ok => {}
+                        Ok(reply) => failed.push(format!("{:?}", reply.error)),
+                        Err(e) => failed.push(format!("{}: {e}", if slow { "slow" } else { "as oa" })),
+                    }
+                    asked.fetch_add(1, Ordering::SeqCst);
+                }
+                failed
+            })
+        })
+        .collect();
+    for _ in 0..10 {
+        let before = asked.load(Ordering::SeqCst);
+        daemon.hand_over();
+        // (Asks made in each: the askers are running.)
+        within("an ask after the update", || asked.load(Ordering::SeqCst) > before + 3);
+    }
+    stop.store(true, Ordering::SeqCst);
+    let failed: Vec<String> = askers.into_iter().flat_map(|a| a.join().unwrap()).collect();
+    assert!(failed.is_empty(), "{} of {} asks across 10 updates weren't answered: {failed:?}", failed.len(), asked.load(Ordering::SeqCst));
+}
+
+/// No program the daemon starts holds what it has open across exec as it hands itself to its
+/// next build. Ten updates in place, each made while the daemon starts a person's jobs one
+/// after another, four at a time (200 in turn for a slot whose places are let go just
+/// before), agents running beside them: none of those jobs has a socket (the people's, an
+/// agent's) or a terminal (an agent's) open. (Each is made by `fds::command`, which closes in
+/// the child what it isn't given; without that, a job started between the marks taken off
+/// the terminals and sockets and the exec kept them: a terminal untold of its end, and a
+/// socket answering after the daemon had gone.)
+#[test]
+fn no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_terminals() {
+    let mut daemon = Daemon::start("starts", false);
+    let d = daemon.dir.clone();
+    std::fs::create_dir_all(d.join("fds")).unwrap();
+    // (Agents with terminals and sockets of their own, handed over at each update.)
+    for a in ["a", "b", "c"] {
+        daemon.run(a, "sleep 600", false);
+    }
+    let sized = daemon.ask(Request::SlotConfigure { name: "starts".into(), capacity: 4 }).expect("the daemon answers");
+    assert!(sized.ok, "{:?}", sized.error);
+    let job = |daemon: &Daemon, name: String, script: String| -> String {
+        let asked = daemon
+            .ask(Request::JobRun {
+                tree_id: "t".into(),
+                name: name.clone(),
+                command: vec!["/bin/sh".into(), "-c".into(), script],
+                cwd: d.display().to_string(),
+                lock_name: None,
+                slot_name: Some("starts".into()),
+                output_path: None,
+                retry_on_capacity: false,
+                quiet: true,
+            })
+            .expect("the daemon answers");
+        match asked.data {
+            Some(olo_armada_proto::ResponseData::Job(job)) if asked.ok => job.job_id,
+            _ => panic!("job {name} wasn't run: {:?}", asked.error),
+        }
+    };
+    let mut jobs = Vec::new();
+    for round in 0..10 {
+        let go = d.join(format!("go-{round}"));
+        for k in 0..4 {
+            jobs.push((round, job(&daemon, format!("hold-{round}-{k}"), format!("while [ ! -e {} ]; do sleep 0.01; done", go.display()))));
+        }
+        for k in 0..200 {
+            let file = d.join(format!("fds/{round}-{k}"));
+            jobs.push((round, job(&daemon, format!("list-{round}-{k}"), format!("ls -l /proc/$$/fd/ > {f}.tmp && mv {f}.tmp {f}", f = file.display()))));
+        }
+        // (Its places let go, and its jobs starting in all four as the update comes: eight
+        // of them done, two a place, whichever they are, each taking its turn on a thread of
+        // its own in the order those threads ran. Signalled at the first instead, one place
+        // may have turned and three not, and fewer start as the daemon hands itself over.)
+        let prefix = format!("{round}-");
+        let started = || {
+            let done = std::fs::read_dir(d.join("fds")).unwrap().flatten().filter(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                name.starts_with(&prefix) && !name.ends_with(".tmp")
+            });
+            done.count() >= 8
+        };
+        daemon.hand_over_after(|| {
+            std::fs::write(&go, "").unwrap();
+            within("the jobs in turn starting", started);
+        });
+    }
+    // (Each ended: done, or ended by the next build where it still waited its turn.)
+    let mut left = std::collections::BTreeSet::new();
+    for (round, id) in &jobs {
+        let ended = daemon.ask(Request::JobWait { job_id: id.clone(), timeout_secs: 60 }).expect("the daemon answers");
+        let Some(olo_armada_proto::ResponseData::Job(job)) = ended.data else { panic!("job {id} wasn't waited for: {:?}", ended.error) };
+        if job.start_error.as_deref().is_some_and(|e| e.contains("waited its turn")) {
+            left.insert(*round);
+        }
+    }
+    // (Else the updates came after the jobs had all started: nothing was tried as they did.)
+    assert!(left.len() >= 5, "only {} of 10 updates came while jobs were still starting", left.len());
+    let mut held = Vec::new();
+    let mut seen = 0;
+    for entry in std::fs::read_dir(d.join("fds")).unwrap().flatten() {
+        let Ok(said) = std::fs::read_to_string(entry.path()) else { continue };
+        seen += 1;
+        for line in said.lines().filter(|l| l.contains("socket:") || l.contains("/dev/ptmx") || l.contains("/dev/pts/")) {
+            held.push(format!("{}: {line}", entry.file_name().to_string_lossy()));
+        }
+    }
+    assert!(held.is_empty(), "jobs started across 10 updates held the daemon's sockets or terminals ({} of {seen} jobs' lines):\n{}", held.len(), held.join("\n"));
 }
 
 /// Choosing the conversation an agent resumes, reading the first words of each, and importing

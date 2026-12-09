@@ -248,15 +248,9 @@ impl ScreenManager {
         }
         let path = std::env::var_os("PATH").unwrap_or_default();
         let path = std::env::join_paths(std::iter::once(self.prefix.join("bin")).chain(std::env::split_paths(&path))).unwrap_or(path);
-        let mut tool = Command::new(program);
+        // (Nothing of the daemon's goes with it, a screen it starts living on: `fds::command`.)
+        let mut tool = olo_armada_proto::fds::command(program);
         tool.args(args).env("PATH", path).env("XDG_RUNTIME_DIR", &self.runtime).stdin(Stdio::null());
-        // (Nothing of the daemon's goes with it, a screen it starts living on: while the
-        // daemon hands itself to its next build, every terminal's and socket's is open across
-        // exec, as jobs' and terminals' starts close.)
-        // SAFETY: only close_range between fork and exec.
-        unsafe {
-            std::os::unix::process::CommandExt::pre_exec(&mut tool, || olo_armada_proto::fds::cloexec_from(3));
-        }
         Ok(tool)
     }
 

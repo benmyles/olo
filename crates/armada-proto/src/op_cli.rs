@@ -91,15 +91,9 @@ pub fn read_secret(raw_ref: &str) -> Result<String, OpError> {
     read_with(&op, &parsed)
 }
 
-/// `op`, to be run with nothing of the daemon's: while it hands itself to its next build,
-/// every terminal's and socket's descriptor of its is open across exec.
+/// `op`, to be run with nothing of the daemon's ([`crate::fds::command`]).
 fn op_command(op: impl AsRef<std::path::Path>) -> Command {
-    let mut cmd = Command::new(op.as_ref());
-    // SAFETY: only system calls between fork and exec.
-    unsafe {
-        std::os::unix::process::CommandExt::pre_exec(&mut cmd, || crate::fds::cloexec_from(3));
-    }
-    cmd
+    crate::fds::command(op.as_ref())
 }
 
 fn read_with(op: &std::path::Path, parsed: &OpRef) -> Result<String, OpError> {

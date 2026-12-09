@@ -5309,6 +5309,85 @@ esac
         assert!(started, "no agent could be started in a confined container:\n{out}");
     }
 
+    /// A host's daemon updated in place (`systemctl reload`, as Set Up updates it) answers a
+    /// person's every ask made meanwhile, five updates over: each next build takes the people's
+    /// socket open from the one before, and says so in the journal. (Before, each bound a socket
+    /// of its own after taking up its state, and an ask made between was refused; on a host
+    /// set up in a dedicated account, Set Up's wrapper in `~/.local/bin` only executes
+    /// `/usr/local/bin/olo-armadad`, the file each build reads and executes.)
+    #[test]
+    #[ignore = "live: a host set up over SSH, its daemon updated in place"]
+    fn a_hosts_daemon_updated_in_place_answers_every_ask_made_meanwhile() {
+        let host = TestHost::start("handover");
+        host.set_up().unwrap_or_else(|f| panic!("the host wasn't set up:\n{}", said(&f)));
+        // (The person's asks counted in a folder of the account's own: they ask as it.)
+        let script = "cd /home/olo-agent-armada\n\
+            d=$(runuser -u olo-agent-armada -- mktemp -d -p /var/tmp olo-asks.XXXXXX)\n\
+            runuser -u olo-agent-armada -- sh -c 'n=0; bad=0; while [ ! -e \"$0/stop\" ]; do n=$((n+1)); /usr/local/bin/oa list > /dev/null 2>> \"$0/err\" || bad=$((bad+1)); done; echo \"$n $bad\" > \"$0/done\"' \"$d\" &\n\
+            for i in 1 2 3 4 5; do sleep 2; systemctl reload olo-armadad.service; done\n\
+            sleep 3; touch \"$d/stop\"; wait\n\
+            echo \"asks: $(cat \"$d/done\")\"; echo \"refused: $(sort \"$d/err\" 2>/dev/null | uniq -c)\"\n\
+            echo \"took: $(journalctl -u olo-armadad.service --no-pager | grep -c \"took the people.s socket open from the build before\")\"\n\
+            echo \"daemon: $(readlink /proc/$(systemctl show -p MainPID --value olo-armadad.service)/exe)\"\n\
+            echo \"named: $(cat /proc/$(systemctl show -p MainPID --value olo-armadad.service)/comm)\"; uname -r\n";
+        let (ok, out) = host.sh_in("sh -s", Some(script.as_bytes()));
+        eprintln!("{out}");
+        assert!(ok, "{out}");
+        let field = |name: &str| out.lines().find_map(|l| l.strip_prefix(name)).unwrap_or_default().trim().to_owned();
+        let asks: Vec<u64> = field("asks:").split_whitespace().filter_map(|n| n.parse().ok()).collect();
+        assert!(asks.len() == 2 && asks[0] > 50, "the person's asks didn't run: {out}");
+        assert_eq!(asks[1], 0, "{} of {} asks across 5 updates weren't answered:\n{}", asks[1], asks[0], field("refused:"));
+        assert_eq!(field("took:"), "5", "not every next build took the people's socket open: {out}");
+        assert_eq!(field("daemon:"), "/usr/local/bin/olo-armadad", "{out}");
+        // (Executed from its descriptor, a kernel before 6.14 named it by the number: "9".)
+        assert_eq!(field("named:"), "olo-armadad", "the daemon updated in place isn't named so for `ps` and `pgrep`: {out}");
+    }
+
+    /// A host on this build updated in place to a release (the daemon
+    /// `OLO_ARMADA_RELEASED_DAEMON` names, put where Set Up puts a daemon, and the daemon
+    /// told to reload, as an update tells it): a daemon is up after and answers, the release's.
+    /// No release says it takes the people's socket open, so none is handed it: each binds its
+    /// own, as every build did. (Handed it, a build that doesn't take it finds its socket
+    /// answering, its own, and ends: no daemon on the host.)
+    #[test]
+    #[ignore = "live: a host set up over SSH, handed over to the daemon OLO_ARMADA_RELEASED_DAEMON names"]
+    fn a_host_on_this_build_updated_to_a_release_is_answered_by_it() {
+        // (Not tried, said on a line of its own that test-changed counts as not tried, never
+        // as passed.)
+        let Some(released) = std::env::var_os("OLO_ARMADA_RELEASED_DAEMON").filter(|v| !v.is_empty()).map(PathBuf::from) else {
+            eprintln!("not tried: OLO_ARMADA_RELEASED_DAEMON names no released daemon");
+            return;
+        };
+        let bytes = std::fs::read(&released).unwrap_or_else(|e| panic!("{}: {e}", released.display()));
+        let host = TestHost::start("to-release");
+        host.set_up().unwrap_or_else(|f| panic!("the host wasn't set up:\n{}", said(&f)));
+        host.project("scratch");
+        let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
+        assert!(started, "{out}");
+        let (ok, out) = host.sh_in(
+            "cat > /usr/local/bin/olo-armadad.new && chmod 0755 /usr/local/bin/olo-armadad.new && mv -f /usr/local/bin/olo-armadad.new /usr/local/bin/olo-armadad \
+             && systemctl reload olo-armadad.service",
+            Some(&bytes),
+        );
+        assert!(ok, "the release couldn't be put in this build's place:\n{out}");
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        let running = "sha256sum /proc/$(systemctl show -p MainPID --value olo-armadad.service)/exe /usr/local/bin/olo-armadad | cut -d' ' -f1 | uniq | wc -l";
+        // (Up, and answering, as the release: what it runs is the file now installed.)
+        loop {
+            let answers = host.oa("status --json").0;
+            let (_, sums) = host.sh(running);
+            if answers && sums.trim() == "1" {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "no daemon answered as the release within 60 s after the update to it: {}", host.sh("systemctl status olo-armadad.service --no-pager; journalctl -u olo-armadad.service --no-pager | tail -20").1);
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        let (_, which) = host.sh("/usr/local/bin/olo-armadad --version; sha256sum /usr/local/bin/olo-armadad | cut -d' ' -f1");
+        let (listed, agents) = host.oa("list --tree scratch");
+        eprintln!("updated to {}: {}; its agents after: {}", released.display(), which.split_whitespace().collect::<Vec<_>>().join(" "), if listed { agents.trim().to_owned() } else { format!("not listed: {agents}") });
+        assert!(listed, "the release's daemon didn't list its agents: {agents}");
+    }
+
     /// A host on a release updated to this build, from what that release left (the daemon
     /// `OLO_ARMADA_RELEASED_DAEMON` names: a release's static build, any of them), which
     /// differs from one release to another:

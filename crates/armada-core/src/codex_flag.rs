@@ -18,7 +18,7 @@ use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -118,7 +118,9 @@ fn ask(program: &Path, path: &str, scratch: &Path) -> Answer {
 }
 
 fn ask_in(program: &Path, path: &str, home: &Path) -> Answer {
-    let mut command = Command::new(program);
+    // (Made as every start of the daemon's is, with nothing of its own but what it is given:
+    // one that came by a hand-over holds the people's listener and agents' terminals.)
+    let mut command = olo_armada_proto::fds::command(program);
     command
         .args([BYPASS_HOOK_TRUST, "--version"])
         .env_clear()
@@ -130,15 +132,6 @@ fn ask_in(program: &Path, path: &str, home: &Path) -> Answer {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .process_group(0);
-    // (Nothing of the daemon's but what it is given, as every start of the daemon's: one that
-    // came by a hand-over holds the people's listener and agents' terminals without the
-    // flag, and neither the program asked nor what it leaves outside its group may have
-    // them.)
-    // SAFETY: between fork and exec only system calls on the descriptor table, which
-    // allocate nothing.
-    unsafe {
-        command.pre_exec(|| olo_armada_proto::fds::cloexec_from(3));
-    }
     let spawned = command.spawn();
     let mut child = match spawned {
         Ok(child) => child,

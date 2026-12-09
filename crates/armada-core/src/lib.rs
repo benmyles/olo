@@ -47,3 +47,20 @@ pub(crate) fn same_place(a: &std::path::Path, b: &std::path::Path) -> bool {
     let real = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.components().collect());
     real(a) == real(b)
 }
+
+#[cfg(test)]
+#[path = "../../armada-proto/tests/starts/read.rs"]
+mod starts_read;
+
+#[cfg(test)]
+mod tests {
+    /// Every program the daemon starts is made by `fds::command`, which closes in the child
+    /// what the daemon has open (its doc says why), read in this crate's own sources: a
+    /// program started otherwise fails here, not as a terminal held open or the people's
+    /// socket kept by a job after an update.
+    #[test]
+    fn every_program_the_daemon_starts_is_made_by_fds_command() {
+        let found = crate::starts_read::starts_otherwise(std::path::Path::new(env!("CARGO_MANIFEST_DIR")));
+        assert_eq!(found, [] as [&str; 0], "a program started other than by `olo_armada_proto::fds::command`");
+    }
+}

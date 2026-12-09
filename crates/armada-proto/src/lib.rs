@@ -9,6 +9,7 @@ pub mod activity;
 pub mod brings;
 pub mod events;
 pub mod fds;
+pub mod handover;
 pub mod files;
 pub mod folders;
 pub mod holds;
@@ -73,4 +74,24 @@ pub fn short_id(prefix: &str) -> String {
 /// Current Unix timestamp in milliseconds.
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+#[cfg(test)]
+#[path = "../tests/starts/read.rs"]
+mod starts_read;
+
+#[cfg(test)]
+mod tests {
+    /// Every program the daemon starts is made by `fds::command`, which closes in the child
+    /// what the daemon has open (its doc says why), read in this crate's own sources: a
+    /// program started otherwise fails here, not as a terminal held open or the people's
+    /// socket kept by a job after an update.
+    /// (The one here is that function's own.)
+    #[test]
+    fn every_program_the_daemon_starts_is_made_by_fds_command() {
+        let found = crate::starts_read::starts_otherwise(std::path::Path::new(env!("CARGO_MANIFEST_DIR")));
+        assert_eq!(found, [
+            "src/fds.rs: let mut cmd = std::process::Command::new(program);",
+        ], "a program started other than by `olo_armada_proto::fds::command`");
+    }
 }

@@ -2,15 +2,16 @@
 //! plus `SIGURG` hot-upgrade FD handoff handling.
 
 use std::io::{BufRead, BufReader, Write};
+use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use olo_armada_core::ArmadaEngine;
-use olo_armada_proto::{CallerContext, ENV_SOCK, Principal, RpcEnvelope, RpcReply, SOCKET_NAME, ServerPush};
+use olo_armada_proto::{CallerContext, ENV_SOCK, RpcEnvelope, RpcReply, SOCKET_NAME, ServerPush};
 use olo_armada_pty::pty::write_handoff_file;
 
 static RELOAD_REQUESTED: AtomicBool = AtomicBool::new(false);
@@ -136,6 +137,145 @@ pub fn unix_rpc_within(sock_path: &Path, env: &RpcEnvelope, level: u32, wait: Du
     serde_json::from_str(&reply_line).map_err(|e| format!("invalid reply from daemon: {e}"))
 }
 
+/// This build's word that it takes the people's socket open from the build before it
+/// ([`olo_armada_proto::handover`]): in a section of its executable of its own, where that
+/// build reads it before it executes this one. (Kept by the linker as the daemon names it
+/// at its start; the build script of the daemon the app carries fails where it isn't there.)
+#[used]
+#[unsafe(link_section = ".olo.handover")]
+static TAKES_PEOPLES_SOCKET: [u8; olo_armada_proto::handover::TAKES_PEOPLES_SOCKET.len()] = *olo_armada_proto::handover::TAKES_PEOPLES_SOCKET;
+
+/// The most the daemon waits, handing itself to its next build, for what the people's socket
+/// has in service to be answered ([`olo_armada_core::endpoints::Asks`]). What isn't answered
+/// by then is cut, as all of it was before.
+const ANSWERED_WITHIN: Duration = Duration::from_secs(2);
+
+/// The people's socket, and the thread that takes its connections, which can stop and go
+/// on again: stopped as the daemon hands itself to a build that takes the socket open, what
+/// comes meanwhile waits on the socket for that build.
+struct People {
+    listener: UnixListener,
+    /// The file at the socket's path that is this listener's, as it was bound or taken: the
+    /// socket is handed over only while the path is that file still.
+    file: Option<crate::handoff::FileId>,
+    /// What wakes the taking thread (an `eventfd`).
+    wake: OwnedFd,
+    taking: Mutex<Taking>,
+    changed: Condvar,
+    /// What it has in service.
+    asks: Arc<olo_armada_core::endpoints::Asks>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Taking {
+    Yes,
+    /// Asked to stop: it stops at its next wake.
+    Stop,
+    Stopped,
+}
+
+impl People {
+    fn new(listener: UnixListener, file: Option<crate::handoff::FileId>) -> std::io::Result<Arc<People>> {
+        // (Never waited in on a connection that went before it was taken: the stop is heard.)
+        listener.set_nonblocking(true)?;
+        // SAFETY: a new eventfd; the descriptor is ours.
+        let wake = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
+        if wake < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        // SAFETY: just made, and no one else's.
+        let wake = unsafe { OwnedFd::from_raw_fd(wake) };
+        Ok(Arc::new(People { listener, file, wake, taking: Mutex::new(Taking::Yes), changed: Condvar::new(), asks: Arc::default() }))
+    }
+
+    /// Takes connections, each served on a thread of its own and counted in service from
+    /// now; asleep in between, and while stopped.
+    fn take(&self, engine: &Arc<ArmadaEngine>) {
+        loop {
+            let mut fds = [libc::pollfd { fd: self.listener.as_raw_fd(), events: libc::POLLIN, revents: 0 }, libc::pollfd { fd: self.wake.as_raw_fd(), events: libc::POLLIN, revents: 0 }];
+            // SAFETY: two pollfds of ours, for descriptors that live as long as `self`.
+            if unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) } < 0 {
+                let e = std::io::Error::last_os_error();
+                if e.kind() != std::io::ErrorKind::Interrupted {
+                    tracing::warn!("the people's socket: {e}");
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                continue;
+            }
+            if fds[1].revents != 0 {
+                let mut count = [0u8; 8];
+                // SAFETY: an eventfd's count read into 8 bytes of ours.
+                unsafe { libc::read(self.wake.as_raw_fd(), count.as_mut_ptr().cast(), count.len()) };
+                let mut taking = self.taking.lock().unwrap_or_else(|e| e.into_inner());
+                if *taking == Taking::Stop {
+                    *taking = Taking::Stopped;
+                    self.changed.notify_all();
+                    while *taking == Taking::Stopped {
+                        taking = self.changed.wait(taking).unwrap_or_else(|e| e.into_inner());
+                    }
+                }
+                continue;
+            }
+            match self.listener.accept() {
+                Ok((stream, _)) => {
+                    let ask = self.asks.ask();
+                    let engine = engine.clone();
+                    std::thread::Builder::new().name("armadad-conn".into()).spawn(move || handle_unix_client(engine, stream, ask)).ok();
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(e) => {
+                    tracing::warn!("accept error: {e}");
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+        }
+    }
+
+    /// Stops taking connections: whether it has (within a second; else it goes on as it was).
+    fn stop(&self) -> bool {
+        let mut taking = self.taking.lock().unwrap_or_else(|e| e.into_inner());
+        *taking = Taking::Stop;
+        let one = 1u64.to_ne_bytes();
+        // SAFETY: 8 bytes of ours added to an eventfd's count.
+        unsafe { libc::write(self.wake.as_raw_fd(), one.as_ptr().cast(), one.len()) };
+        let (mut taking, _) = self.changed.wait_timeout_while(taking, Duration::from_secs(1), |t| *t == Taking::Stop).unwrap_or_else(|e| e.into_inner());
+        if *taking == Taking::Stopped {
+            return true;
+        }
+        // (Its wake left counted: read at its next wake, where it finds itself asked to take,
+        // and goes on.)
+        *taking = Taking::Yes;
+        false
+    }
+
+    /// Takes connections again (the hand-over didn't happen).
+    fn go_on(&self) {
+        *self.taking.lock().unwrap_or_else(|e| e.into_inner()) = Taking::Yes;
+        self.changed.notify_all();
+    }
+
+    /// Waits for what it has in service to be answered, starting what that asks to be
+    /// started meanwhile: within [`ANSWERED_WITHIN`], asleep while it waits. Whether all was.
+    fn answer_what_is_taken(&self, engine: &Arc<ArmadaEngine>) -> bool {
+        let by = Instant::now() + ANSWERED_WITHIN;
+        let waking = Arc::downgrade(engine);
+        self.asks.wake_when_none(Box::new(move || {
+            if let Some(engine) = waking.upgrade() {
+                engine.ptys.wake_forker();
+            }
+        }));
+        while !self.asks.none() {
+            let left = by.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            engine.ptys.serve_spawns_within(left);
+        }
+        self.asks.stop_waking();
+        self.asks.none()
+    }
+}
+
 /// Where this executable is installed, for re-executing the build that replaced it: once the
 /// file a process runs from is renamed over, the kernel calls it "… (deleted)", and executing
 /// that name fails, so an upgraded daemon never took its new build up.
@@ -159,18 +299,39 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     // SAFETY: a plain prctl of this process.
     unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
 
-    // (Another daemon of this account's running: nothing here is touched, its agents'
-    // folders and what a build handed it least of all. A build updating in place finds no
-    // listener: its own closed as it executed.)
-    if UnixStream::connect(&sock_path).is_ok() {
-        return Err(format!("olo-armadad is already listening at {}", sock_path.display()));
-    }
+    // This build's word, named where the linker keeps it ([`TAKES_PEOPLES_SOCKET`]).
+    std::hint::black_box(&TAKES_PEOPLES_SOCKET);
+    // Named as it is however it was started. (Executed from its descriptor, as a build
+    // handing itself over executes the next, a kernel without "exec: fix up /proc/pid/comm
+    // in the execveat(AT_EMPTY_PATH) case" (6.14; 6.12 has it from 6.12.14, so every Debian
+    // 13) names a program by that descriptor's number: `ps` would show "9" for the daemon,
+    // and `pgrep olo-armadad` find none.)
+    // SAFETY: a name of fewer than 16 bytes, ended by a zero, for this thread, the process's
+    // first (run_daemon is called on it), whose name is the process's.
+    unsafe { libc::prctl(libc::PR_SET_NAME, c"olo-armadad".as_ptr(), 0, 0, 0) };
     // What the build before handed over (an update in place), and what it said in this
     // process's environment, read and taken out of it before any thread runs (the engine
     // starts some): the folder its agents' sockets are in believed only where its plan is
     // this start's. (Believed first, a folder named by a service's environment at a cold
     // start had its folders taken for runs, and those not running removed.)
     let token = crate::handoff::given_token();
+    // (The people's socket, where the build before kept it listening for this one: its
+    // asks made meanwhile wait on it.)
+    let handed = match crate::handoff::peoples_socket(&state_dir, token.as_deref(), &sock_path) {
+        Some(Ok(listener)) => Some(listener),
+        Some(Err(why)) => {
+            tracing::warn!(socket = %sock_path.display(), "the people's socket the build before handed over isn't taken ({why}): bound again here");
+            None
+        }
+        None => None,
+    };
+    // (Another daemon of this account's running: nothing here is touched, its agents'
+    // folders and what a build handed it least of all. A build updating in place finds no
+    // listener but the one it was handed: one of a build that kept its own closed as it
+    // executed.)
+    if handed.is_none() && UnixStream::connect(&sock_path).is_ok() {
+        return Err(format!("olo-armadad is already listening at {}", sock_path.display()));
+    }
     let handed_root = std::env::var_os(olo_armada_core::screens::AGENTS_ROOT_ENV).filter(|v| !v.is_empty()).map(PathBuf::from);
     // SAFETY: at the daemon's start, before any thread reads the environment.
     unsafe { std::env::remove_var(olo_armada_core::screens::AGENTS_ROOT_ENV) };
@@ -257,17 +418,27 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     // again as agents end, at most once an hour.)
     engine.clean_temp_if_due();
 
-    if let Some(parent) = sock_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
-    }
-    if sock_path.exists() {
-        // (Nothing listens on it: asked above.)
-        let _ = std::fs::remove_file(&sock_path);
-    }
-
-    let listener = UnixListener::bind(&sock_path).map_err(|e| format!("bind {}: {e}", sock_path.display()))?;
-    let _ = std::fs::set_permissions(&sock_path, std::fs::Permissions::from_mode(0o600));
+    let listener = match handed {
+        Some(listener) => {
+            tracing::info!(socket = %sock_path.display(), "took the people's socket open from the build before: asks made as it handed over waited for this one");
+            UnixListener::from(listener)
+        }
+        None => {
+            if let Some(parent) = sock_path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
+            }
+            if sock_path.exists() {
+                // (Nothing listens on it: asked above.)
+                let _ = std::fs::remove_file(&sock_path);
+            }
+            let listener = UnixListener::bind(&sock_path).map_err(|e| format!("bind {}: {e}", sock_path.display()))?;
+            let _ = std::fs::set_permissions(&sock_path, std::fs::Permissions::from_mode(0o600));
+            listener
+        }
+    };
+    // (Which file the path is now: this listener's, bound or taken just now.)
+    let people = People::new(listener, crate::handoff::file_id(&sock_path)).map_err(|e| format!("the people's socket {}: {e}", sock_path.display()))?;
 
     // This thread, the daemon's first, forks every agent's process and is the one that
     // re-executes for an update (`PtyManager::fork_on_this_thread` has why: forked by the
@@ -298,24 +469,8 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
         libc::signal(libc::SIGURG, handle_sigurg as *const () as libc::sighandler_t);
     }
 
-    let accepting = engine.clone();
-    std::thread::Builder::new()
-        .name("armadad-accept".into())
-        .spawn(move || {
-            loop {
-                match listener.accept() {
-                    Ok((stream, _)) => {
-                        let eng = accepting.clone();
-                        std::thread::Builder::new().name("armadad-conn".into()).spawn(move || handle_unix_client(eng, stream)).ok();
-                    }
-                    Err(e) => {
-                        tracing::warn!("accept error: {e}");
-                        std::thread::sleep(Duration::from_millis(50));
-                    }
-                }
-            }
-        })
-        .map_err(|e| format!("cannot start a thread: {e}"))?;
+    let (taking, accepting) = (people.clone(), engine.clone());
+    std::thread::Builder::new().name("armadad-accept".into()).spawn(move || taking.take(&accepting)).map_err(|e| format!("cannot start a thread: {e}"))?;
 
     tracing::info!(socket = %sock_path.display(), state = %state_dir.display(), "olo-armadad listening");
     // (What the daemon before this one left, its jobs and what was held as it went, taken up
@@ -339,29 +494,51 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
             if held {
                 tracing::warn!("SIGURG ignored: daemon upgrade hold is active");
             } else if let Ok(exe) = std::env::current_exe().map(installed_path) {
+                // (The next build, read once: one that says it takes the people's socket is
+                // handed it listening, what it has in service answered first and nothing
+                // taken meanwhile; any other binds its own, as every build did, and asks
+                // made till it has are refused.)
+                let next = crate::handoff::Next::open(&exe);
+                // (Only while its path is the socket's file still: one bound there since by
+                // another program, the next build binds its own, and asks whether another
+                // daemon answers there first.)
+                let own = people.file.is_some_and(|file| crate::handoff::file_id(&sock_path) == Some(file));
+                let handing = next.as_ref().is_some_and(|n| n.takes_peoples_socket) && own && people.stop();
+                if handing && !people.answer_what_is_taken(&engine) {
+                    tracing::warn!("what the people's socket had in service wasn't all answered within {} s: what wasn't is cut", ANSWERED_WITHIN.as_secs());
+                }
                 let entries = engine.ptys.prepare_all_handoffs(&state_dir);
                 // (The terminals file first: the plan names it.)
-                let token = write_handoff_file(&handoff_path, &entries).and_then(|()| crate::handoff::write(&state_dir, &engine, &handoff_path));
+                let token = write_handoff_file(&handoff_path, &entries)
+                    .and_then(|()| crate::handoff::write(&state_dir, &engine, &handoff_path, people.file.filter(|_| handing).map(|file| (people.listener.as_raw_fd(), file))));
                 if let Ok(token) = token {
                     // (The people's keys channels are opened again to the next build.)
                     engine.keys.close_all();
                     // (Pins' changes counted and not yet written, written now: nothing of
                     // them is held across.)
                     engine.write_counted_pin_changes();
-                    // (The socket stays where it is: the build that takes over finds nobody
-                    // answering on it and binds its own, and if there is no taking over, this
-                    // daemon is still the one answering. Removed first, as it was, a failed
-                    // exec left a daemon nobody could reach.)
-                    let args: Vec<String> = std::env::args().skip(1).collect();
+                    // (The socket stays where it is, listening: handed over, or found
+                    // answering nobody by the build that takes over, which binds its own;
+                    // and if there is no taking over, this daemon is still the one answering.
+                    // Removed first, as it was, a failed exec left a daemon nobody could
+                    // reach.)
+                    let mut env = vec![(crate::handoff::token_env(), std::ffi::OsString::from(token))];
                     // (And the folder this one chose for its agents' sockets: chosen again, an
                     // account's linger turned on since moved it, and the next build took up
                     // none of them.)
-                    let mut next = std::process::Command::new(&exe);
-                    next.args(args).env(crate::handoff::token_env(), token);
                     if let Ok(root) = engine.endpoints.root() {
-                        next.env(olo_armada_core::screens::AGENTS_ROOT_ENV, root);
+                        env.push((olo_armada_core::screens::AGENTS_ROOT_ENV, root.as_os_str().to_owned()));
                     }
-                    let err = std::os::unix::process::CommandExt::exec(&mut next);
+                    if handing {
+                        olo_armada_pty::set_cloexec(people.listener.as_raw_fd(), false);
+                    }
+                    let err = match &next {
+                        Some(next) => next.exec(handing, &env),
+                        None => crate::handoff::exec_by_path(&exe, &env),
+                    };
+                    if handing {
+                        olo_armada_pty::set_cloexec(people.listener.as_raw_fd(), true);
+                    }
                     tracing::error!("could not re-execute {} for the upgrade: {err}; carrying on as the build that was running", exe.display());
                 }
                 // (Not handed over after all: the terminals and sockets are this one's again,
@@ -369,6 +546,9 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                 let _ = std::fs::remove_file(&handoff_path);
                 crate::handoff::undo(&state_dir, &engine);
                 engine.ptys.resume_after_handoff(&entries);
+                if handing {
+                    people.go_on();
+                }
             }
         }
     }
@@ -379,7 +559,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
 /// agent's process is refused, in words (a person's terminal is a person's): an agent's
 /// `oa` uses its own socket, and one that lost it (a script that cleared its environment)
 /// would otherwise act as a person without a word. A check against mistakes, not a wall.
-fn handle_unix_client(engine: Arc<ArmadaEngine>, stream: UnixStream) {
+fn handle_unix_client(engine: Arc<ArmadaEngine>, stream: UnixStream, ask: olo_armada_core::endpoints::Ask) {
     let Some(pid) = olo_armada_core::endpoints::peer_of_mine(&stream) else { return };
     let whose = engine.whose(pid);
     if !whose.is_a_persons() {
@@ -395,7 +575,7 @@ fn handle_unix_client(engine: Arc<ArmadaEngine>, stream: UnixStream) {
         olo_armada_core::endpoints::serve_refused(stream, &why);
         return;
     }
-    olo_armada_core::endpoints::serve_rpc(&engine, stream, Principal::Operator, true);
+    olo_armada_core::endpoints::serve_peoples(&engine, stream, ask);
 }
 
 /// Helper to subscribe to push events from a running local `olo-armadad`.

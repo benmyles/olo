@@ -6,7 +6,12 @@
 //! terminals file written with it. A build before v2026.12.07 leaves no such plan, nor says
 //! each terminal's run and whether it is a person's: what it started is ended, by the sweep
 //! ([`sweep_legacy`]).
+//!
+//! And the people's socket, to a build that says it takes it ([`Next`]): kept listening
+//! across the exec, so that a person's ask made meanwhile waits for the next build instead
+//! of being refused ([`peoples_socket`]).
 
+use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
@@ -37,6 +42,18 @@ struct Plan {
     /// terminals were taken with the plan's sockets, whose numbers were its things now.)
     #[serde(default)]
     terminals_file: Option<FileId>,
+    /// The people's socket, listening, open across the exec: for a build that says it takes
+    /// it ([`Next::takes_peoples_socket`]), none for any other. (A build that doesn't read
+    /// it would find its socket answering, its own, and end, saying another daemon was.)
+    #[serde(default)]
+    people_fd: Option<i32>,
+    /// The file at the daemon's socket's path as it was handed over (the socket's own): taken
+    /// only where the path is that file still. (Removed and bound again by another program
+    /// since, a second daemon, the path leads to it: the socket handed over would be served
+    /// where nobody finds it, and the next build would never ask whether another daemon
+    /// answers there.)
+    #[serde(default)]
+    people_file: Option<FileId>,
 }
 
 /// Which file it is: its device, inode and change time (a file put in its place by rename,
@@ -94,11 +111,12 @@ fn token() -> String {
 }
 
 /// Writes what the next build takes up, with the terminals file written for it just before
-/// (`terminals`); the token it is to be given.
-pub fn write(state_dir: &Path, engine: &ArmadaEngine, terminals: &Path) -> std::io::Result<String> {
+/// (`terminals`), and the people's socket where it is handed over (`people`, its
+/// descriptor); the token it is to be given.
+pub fn write(state_dir: &Path, engine: &ArmadaEngine, terminals: &Path, people: Option<(RawFd, FileId)>) -> std::io::Result<String> {
     let token = token();
     let terminals_file = Some(file_id(terminals).ok_or_else(|| std::io::Error::other("the terminals file isn't there"))?);
-    let plan = Plan { version: 2, token: token.clone(), endpoints: engine.endpoints.handoff(), terminals_file };
+    let plan = Plan { version: 2, token: token.clone(), endpoints: engine.endpoints.handoff(), terminals_file, people_fd: people.map(|(fd, _)| fd), people_file: people.map(|(_, file)| file) };
     let path = state_dir.join(PLAN_FILE);
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, serde_json::to_vec(&plan).map_err(std::io::Error::other)?)?;
@@ -124,6 +142,157 @@ pub struct TakenUp {
     pub terminals: Vec<HandoffEntry>,
     pub endpoints: Vec<EndpointHandoff>,
     pub ours: bool,
+}
+
+/// The people's socket the build before handed over, where this start is its update and
+/// its plan names one: taken, and marked close-on-exec at once, where it is what that
+/// plan says, a Unix stream socket listening, bound at `sock` itself, which is a socket on
+/// disk still; else closed (a descriptor of this process's, as only the plan whose token
+/// this start was given names it), and why said. None: none named (a cold start, an update
+/// from a build that kept its socket, a plan this start wasn't given the token of). Read
+/// before anything else of the plan is taken ([`take`], which leaves this alone), and
+/// before any thread runs.
+pub fn peoples_socket(state_dir: &Path, given: Option<&str>, sock: &Path) -> Option<Result<OwnedFd, String>> {
+    let given = given?;
+    let plan: Plan = std::fs::read(state_dir.join(PLAN_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok())?;
+    if plan.version != 2 || plan.token != given {
+        return None;
+    }
+    let fd = plan.people_fd?;
+    // (Standard input, output and errors are never one, nor is a number open to nothing.)
+    // SAFETY: a look at a descriptor number of this process's; changes nothing.
+    if fd <= 2 || unsafe { libc::fcntl(fd, libc::F_GETFD) } < 0 {
+        return Some(Err(format!("the descriptor it names, {fd}, isn't one handed over")));
+    }
+    // SAFETY: open, and named by the plan of this very start (its token): the descriptor
+    // the build before left open across its exec for this one, and nothing else's.
+    let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+    olo_armada_pty::set_cloexec(fd.as_raw_fd(), true);
+    Some(listening_at(&fd, sock, plan.people_file).map(|()| fd))
+}
+
+/// Whether `fd` is a Unix stream socket listening, bound at `path` itself, which is `file`
+/// still (the socket's own file as it was handed over); else why not.
+fn listening_at(fd: &OwnedFd, path: &Path, file: Option<FileId>) -> Result<(), String> {
+    use std::os::unix::ffi::OsStrExt as _;
+    use std::os::unix::fs::FileTypeExt as _;
+    let raw = fd.as_raw_fd();
+    let option = |name: libc::c_int| {
+        let mut value: libc::c_int = 0;
+        let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+        // SAFETY: an integer option of a descriptor of ours, into an integer of ours.
+        (unsafe { libc::getsockopt(raw, libc::SOL_SOCKET, name, (&raw mut value).cast(), &mut len) } == 0).then_some(value)
+    };
+    if option(libc::SO_DOMAIN) != Some(libc::AF_UNIX) || option(libc::SO_TYPE) != Some(libc::SOCK_STREAM) {
+        return Err("it isn't a Unix stream socket".into());
+    }
+    if option(libc::SO_ACCEPTCONN) != Some(1) {
+        return Err("it isn't listening".into());
+    }
+    // SAFETY: zeroes are a valid sockaddr_un.
+    let mut addr: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+    let mut len = std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t;
+    // SAFETY: the address of a descriptor of ours, into a sockaddr_un of ours, `len` its size.
+    if unsafe { libc::getsockname(raw, (&raw mut addr).cast(), &mut len) } != 0 {
+        return Err("its address can't be read".into());
+    }
+    let named = (len as usize).saturating_sub(std::mem::size_of::<libc::sa_family_t>()).min(addr.sun_path.len());
+    let mut bound: Vec<u8> = addr.sun_path[..named].iter().map(|&c| c as u8).collect();
+    while bound.last() == Some(&0) {
+        bound.pop();
+    }
+    if bound != path.as_os_str().as_bytes() {
+        return Err(format!("it is bound at {}", String::from_utf8_lossy(&bound)));
+    }
+    let Some(file) = file else { return Err("the plan names no file for it".into()) };
+    match file_id(path) {
+        None => Err(format!("{} is gone", path.display())),
+        Some(now) if now != file || !std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_socket()) => {
+            Err(format!("{} is another file now than the one handed over", path.display()))
+        }
+        Some(_) => Ok(()),
+    }
+}
+
+/// The next build, as the file installed at the daemon's path is when it hands itself
+/// over: opened once, its word read from that descriptor
+/// ([`olo_armada_proto::handover`]), and, where it takes the people's socket, executed
+/// from that same descriptor, so that the build handed the socket is the very file that
+/// said it takes it (one put at the path between the look and the exec isn't run).
+pub struct Next {
+    file: std::fs::File,
+    path: PathBuf,
+    /// It says it takes the people's socket open.
+    pub takes_peoples_socket: bool,
+}
+
+impl Next {
+    /// The file at `path` (no pipe or device waited on: anything but a file says nothing).
+    pub fn open(path: &Path) -> Option<Next> {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY).open(path).ok()?;
+        let takes_peoples_socket = olo_armada_proto::handover::takes_peoples_socket(&file);
+        Some(Next { file, path: path.to_owned(), takes_peoples_socket })
+    }
+
+    /// Executes it in place of this process, with this process's arguments and environment
+    /// and `env` set: by its descriptor (`fexecve`) where `handing` (it takes the people's
+    /// socket, open across the exec for it), else by its path, as every build was executed.
+    /// Returns only where it couldn't be.
+    pub fn exec(&self, handing: bool, env: &[(&str, std::ffi::OsString)]) -> std::io::Error {
+        if handing { exec_by_descriptor(&self.file, &self.path, env) } else { exec_by_path(&self.path, env) }
+    }
+}
+
+/// The program at `path` executed in place of this process, with this process's arguments
+/// and environment and `env` set, as every build executed its next. Returns only where it
+/// couldn't be.
+pub fn exec_by_path(path: &Path, env: &[(&str, std::ffi::OsString)]) -> std::io::Error {
+    let mut next = std::process::Command::new(path);
+    next.args(std::env::args_os().skip(1)).envs(env.iter().map(|(k, v)| (k, v)));
+    std::os::unix::process::CommandExt::exec(&mut next)
+}
+
+/// `file` executed in place of this process, as `Command::exec` executes a program by its
+/// path: `argv[0]` its path, this process's arguments after it, its environment with `env`
+/// set, no signal blocked and `SIGPIPE` as the system leaves it (Rust's runtime ignores it).
+/// What went wrong where it couldn't be, everything as it was.
+fn exec_by_descriptor(file: &std::fs::File, path: &Path, env: &[(&str, std::ffi::OsString)]) -> std::io::Error {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt as _;
+    let c = |bytes: &[u8]| CString::new(bytes).map_err(|_| std::io::Error::other("an argument or a variable of the environment holds a NUL"));
+    let built = (|| -> std::io::Result<(Vec<CString>, Vec<CString>)> {
+        let mut argv = vec![c(path.as_os_str().as_bytes())?];
+        for arg in std::env::args_os().skip(1) {
+            argv.push(c(arg.as_bytes())?);
+        }
+        let mut envp = Vec::new();
+        let set = std::env::vars_os().filter(|(k, _)| !env.iter().any(|(name, _)| k.as_bytes() == name.as_bytes()));
+        for (k, v) in set.chain(env.iter().map(|(k, v)| (std::ffi::OsString::from(k), v.clone()))) {
+            envp.push(c(&[k.as_bytes(), b"=", v.as_bytes()].concat())?);
+        }
+        Ok((argv, envp))
+    })();
+    let (argv, envp) = match built {
+        Ok(built) => built,
+        Err(e) => return e,
+    };
+    let argv_ptrs: Vec<*const libc::c_char> = argv.iter().map(|a| a.as_ptr()).chain(std::iter::once(std::ptr::null())).collect();
+    let envp_ptrs: Vec<*const libc::c_char> = envp.iter().map(|e| e.as_ptr()).chain(std::iter::once(std::ptr::null())).collect();
+    // SAFETY: the signal mask and one disposition of this thread and process, put back where
+    // the exec fails; the arrays are NUL-terminated strings ending in a null, alive here.
+    unsafe {
+        let mut none: libc::sigset_t = std::mem::zeroed();
+        let mut was: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut none);
+        libc::pthread_sigmask(libc::SIG_SETMASK, &none, &mut was);
+        let pipe = libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+        libc::fexecve(file.as_raw_fd(), argv_ptrs.as_ptr(), envp_ptrs.as_ptr());
+        let err = std::io::Error::last_os_error();
+        libc::signal(libc::SIGPIPE, pipe);
+        libc::pthread_sigmask(libc::SIG_SETMASK, &was, std::ptr::null_mut());
+        err
+    }
 }
 
 /// The token this start was given ([`token_env`]), taken out of its environment: read once.
@@ -354,6 +523,96 @@ pub fn remove_old_keys_link(home: &Path) {
 mod tests {
     use super::*;
 
+    /// The next build takes the people's socket only from a plan of its own start's token,
+    /// and only where it is what the plan says: a Unix stream socket, listening, bound at the
+    /// daemon's socket's path, which is still the file it was as it was handed over; marked
+    /// close-on-exec at once. Anything else is closed, and the start binds its own: served, a
+    /// socket bound elsewhere (another program's) had its asks taken for a person's, and one
+    /// whose path another program had bound again since would be served where nobody finds it.
+    #[test]
+    fn the_peoples_socket_is_taken_only_where_it_listens_at_the_sockets_path() {
+        use std::os::fd::IntoRawFd as _;
+        use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
+        let dir = crate::test_dir::TestDir::new("people");
+        let sock = dir.join("armadad.sock");
+        // (As the build before leaves it: open across the exec, its number in the plan, and
+        // the file its path was then.)
+        let handed = |fd: RawFd, file: Option<FileId>| {
+            olo_armada_pty::set_cloexec(fd, false);
+            let plan = Plan { version: 2, token: "t0k".into(), endpoints: Vec::new(), terminals_file: None, people_fd: Some(fd), people_file: file };
+            std::fs::write(dir.join(PLAN_FILE), serde_json::to_vec(&plan).unwrap()).unwrap();
+            fd
+        };
+        let refused = |fd: RawFd, why: &str| match peoples_socket(&dir, Some("t0k"), &sock) {
+            Some(Err(said)) => assert!(said.contains(why), "{said}"),
+            Some(Ok(_)) => panic!("descriptor {fd} taken, which {why}"),
+            None => panic!("descriptor {fd}: not looked at"),
+        };
+        // (A connection waiting on a socket refused ends: the socket was closed.)
+        let ends = |waiting: &UnixStream| {
+            waiting.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+            match std::io::Read::read(&mut &*waiting, &mut [0u8; 1]) {
+                Ok(0) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {}
+                other => panic!("a socket refused was kept open: {other:?}"),
+            }
+        };
+
+        let fd = handed(UnixListener::bind(&sock).unwrap().into_raw_fd(), file_id(&sock));
+        assert!(peoples_socket(&dir, Some("another"), &sock).is_none(), "taken from a plan of another start's");
+        assert!(peoples_socket(&dir, None, &sock).is_none(), "taken at a cold start");
+        let taken = peoples_socket(&dir, Some("t0k"), &sock).expect("named in the plan").expect("taken");
+        assert_eq!(taken.as_raw_fd(), fd);
+        // SAFETY: a look at a descriptor of ours.
+        assert_ne!(unsafe { libc::fcntl(fd, libc::F_GETFD) } & libc::FD_CLOEXEC, 0, "taken, it would go to every program started");
+        // (Its path removed, and bound again since by another program, a second daemon: the
+        // path is that one's. Closed, and the start asks whether that daemon answers.)
+        let waiting = UnixStream::connect(&sock).unwrap();
+        let file = file_id(&sock);
+        std::fs::remove_file(&sock).unwrap();
+        let second = UnixListener::bind(&sock).unwrap();
+        refused(handed(taken.into_raw_fd(), file), "is another file now than the one handed over");
+        ends(&waiting);
+        drop(second);
+        // (Its path gone: closed.)
+        std::fs::remove_file(&sock).unwrap();
+        let listener = UnixListener::bind(&sock).unwrap();
+        let waiting = UnixStream::connect(&sock).unwrap();
+        let file = file_id(&sock);
+        std::fs::remove_file(&sock).unwrap();
+        refused(handed(listener.into_raw_fd(), file), "is gone");
+        ends(&waiting);
+        // (A plan that names no file for it: closed.)
+        let fd = handed(UnixListener::bind(&sock).unwrap().into_raw_fd(), None);
+        refused(fd, "names no file for it");
+        std::fs::remove_file(&sock).unwrap();
+
+        let elsewhere = dir.join("another.sock");
+        let _ours = UnixListener::bind(&sock).unwrap();
+        let fd = handed(UnixListener::bind(&elsewhere).unwrap().into_raw_fd(), file_id(&sock));
+        refused(fd, "it is bound at");
+        assert!(UnixStream::connect(&elsewhere).is_err(), "a socket refused was kept open");
+
+        let (theirs, other_end) = UnixStream::pair().unwrap();
+        refused(handed(theirs.into_raw_fd(), file_id(&sock)), "it isn't listening");
+        ends(&other_end);
+
+        std::fs::remove_file(&sock).unwrap();
+        refused(handed(UnixDatagram::bind(&sock).unwrap().into_raw_fd(), file_id(&sock)), "it isn't a Unix stream socket");
+        let mut pipe = [0 as libc::c_int; 2];
+        // SAFETY: a pipe of the test's own.
+        assert_eq!(unsafe { libc::pipe2(pipe.as_mut_ptr(), libc::O_CLOEXEC) }, 0);
+        refused(handed(pipe[0], file_id(&sock)), "it isn't a Unix stream socket");
+        // (Standard output is never taken, nor closed.)
+        let plan = Plan { version: 2, token: "t0k".into(), endpoints: Vec::new(), terminals_file: None, people_fd: Some(1), people_file: file_id(&sock) };
+        std::fs::write(dir.join(PLAN_FILE), serde_json::to_vec(&plan).unwrap()).unwrap();
+        refused(1, "isn't one handed over");
+        // SAFETY: a look at standard output.
+        assert!(unsafe { libc::fcntl(1, libc::F_GETFD) } >= 0, "standard output was closed");
+        // SAFETY: the pipe's other end, the test's.
+        unsafe { libc::close(pipe[1]) };
+    }
+
     /// A build from before's hand-over file read at a cold start (nothing was handed over)
     /// takes up nothing: its descriptor numbers are other things of this process's now,
     /// and a file it names outside the state folder is left alone.
@@ -398,7 +657,7 @@ mod tests {
             std::fs::rename(dir.join("handoff.tmp"), &terminals).unwrap();
         };
         let plan =
-            |file: Option<FileId>| std::fs::write(dir.join(PLAN_FILE), serde_json::to_vec(&Plan { version: 2, token: "t0k".into(), endpoints: Vec::new(), terminals_file: file }).unwrap()).unwrap();
+            |file: Option<FileId>| std::fs::write(dir.join(PLAN_FILE), serde_json::to_vec(&Plan { version: 2, token: "t0k".into(), endpoints: Vec::new(), terminals_file: file, people_fd: None, people_file: None }).unwrap()).unwrap();
         write_terminals();
         let mine = file_id(&terminals);
         // (Held open, its inode isn't the next file's: the second case is a file of its own.)

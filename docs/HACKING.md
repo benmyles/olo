@@ -41580,6 +41580,61 @@ in it is a fixture, a demo or a painted stand-in):
   `sandbox_version`, its name then): its terminals said neither their
   run nor whether they were a person's, and its agents had no sockets of
   their own.
+  **The people's socket stays listening across an update** (2026-12-09),
+  handed to the next build where that build says it takes it: a word in
+  a section of its executable of its own (`.olo.handover`,
+  `olo_armada_proto::handover`), which the build handing over reads, with
+  bounds, in the file it is about to execute (opened once, and executed
+  from that descriptor, `fexecve`: `handoff::Next`). It stops taking
+  connections, waits up to 2 s for what it has in service to be answered
+  (`endpoints::Asks`: a connection from its taking till its answer;
+  what lasts and what waits apart, cut as before: push streams, presence
+  and keys channels, screens watched, holds and slots, followed logs,
+  files' bytes, `oa wait`, a job waited for, a hook's answer), starting
+  what those ask to start meanwhile, and names the socket in the plan,
+  with the file its path is (`FileId`, device and inode, as for the
+  terminals' file): handed over only while the path is still the file it
+  bound. An ask made meanwhile waits on it for the next build: from the
+  signal to the answer of the longest ask made meanwhile, 48 to 127 ms
+  on a state of 1,350,000 events (the static build and the dev one), and
+  2.4 s (dev) to 7.0 s (static) at a start that makes Activity's two
+  indexes over them again, as a start that adds an index does (this
+  host, 2026-12-09: 63,158 asks across eight updates, every one
+  answered). The app waits 30 s for an answer (`transport.rs`, as its
+  bridges do) and `oa` 130 s, which a slower host or one under load at
+  such a start could pass: so an ask whose asker has gone before it is
+  read (closed whole, `POLLHUP`) is not acted on (`endpoints::gone`),
+  and nobody told an ask failed finds it done. A bridge's half-close as
+  its input ends (`POLLRDHUP` alone) isn't gone: it still reads the
+  answer. That build takes it only from a plan of its own token, and only
+  where it is a Unix stream socket listening at the daemon's socket's own
+  path, which is still that file, a socket (`handoff::peoples_socket`);
+  anything else is closed, and it goes on as a build handed none (asks
+  whether another daemon answers there, then binds its own), saying so. It
+  names itself `olo-armadad` at its start (`PR_SET_NAME`), however it was
+  executed: a kernel without "exec: fix up /proc/pid/comm in the execveat
+  (AT_EMPTY_PATH) case" (in 6.14; 6.12 has it from 6.12.14, so Debian 13
+  does: seen in its machine, 2026-12-09) names a program executed from its
+  descriptor by the descriptor's number. A build that doesn't say it takes
+  it (every release before 2026-12-09) is handed nothing new and binds its
+  own, as every build did: an ask made in that one update's gap is
+  refused. The agents' sockets are handed over as before: an agent's ask
+  the build before had taken as it executed is cut ("invalid reply from
+  daemon").
+  **Every program the daemon starts is made by `fds::command`**
+  (`olo_armada_proto::fds`), which marks every descriptor from 3 up
+  close-on-exec in its child: while the daemon hands itself over, its
+  terminals, agents' sockets and the people's socket are open across
+  exec, and a program started then would keep them. Each of the
+  daemon's four crates reads its own sources for a program started
+  otherwise (`every_program_the_daemon_starts_is_made_by_fds_command`,
+  `crates/armada-proto/tests/starts/read.rs`); the few that aren't made
+  there (an agent's run, its init's, the update's own exec, `oa`'s) are
+  named in it with why. Every other workspace crate the daemon links
+  (from `apps/armadad/Cargo.toml`'s path dependencies, followed) is read
+  the same way and starts none
+  (`no_other_crate_the_daemon_links_starts_a_program`); one that comes to
+  start a program goes through `fds::command` like the rest.
   **The rules the reviews of it left** (Codex Astra 6.2, 2026-12-07):
   an agent's request is refused once its run has ended (`who` needs the
   run's open endpoint, not only a record), and whoever it is is found
@@ -42222,7 +42277,10 @@ in it is a fixture, a demo or a painted stand-in):
   22.04, and no arm64 host at all.) Its build script builds both at
   once into `target/armadad/TRIPLE`, with `oa` for the release to
   publish, and names no path of this computer in them; `OLO_ARMADAD_SKIP=1`
-  builds the app without them (it then sends this computer's own). The
+  builds the app without them (it then sends this computer's own). It
+  fails where a daemon it built doesn't say it takes the people's socket
+  (its `.olo.handover` section, read as the daemon reads it: kept through
+  the release profile's `strip = "symbols"`, which strips no section). The
   app writes the one for a host's machine once under
   `$XDG_CACHE_HOME/olo-agent-armada/daemon` and sends that
   (`find_local_armadad_binary`). **Its terminal library is built for

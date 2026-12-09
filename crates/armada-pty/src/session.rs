@@ -829,6 +829,16 @@ impl PtyManager {
         }
     }
 
+    /// [`PtyManager::serve_spawns`] for `within` at most: while the daemon waits to hand
+    /// itself over, what it has in service may start an agent.
+    pub fn serve_spawns_within(&self, within: std::time::Duration) {
+        let by = std::time::Instant::now() + within;
+        let asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
+        while let Ok(Some((cfg, answer))) = asked.recv_timeout(by.saturating_duration_since(std::time::Instant::now())) {
+            let _ = answer.send(SpawnedPty::spawn(&cfg));
+        }
+    }
+
     /// Has [`PtyManager::serve_spawns`] return, once it has forked what was asked before.
     pub fn wake_forker(&self) {
         let _ = self.asks.send(None);

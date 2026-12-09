@@ -22,6 +22,12 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// The daemon's word of what it takes across an update, read by the daemon itself in the
+/// build it hands over to: the same reading, of the daemon built here.
+#[allow(dead_code)]
+#[path = "../armada-proto/src/handover.rs"]
+mod handover;
+
 /// The hosts the daemon is built for: the target, and the name its build
 /// is carried under (`src/lib.rs`).
 const HOSTS: [(&str, &str); 2] = [("x86_64-unknown-linux-musl", "x86_64"), ("aarch64-unknown-linux-musl", "aarch64")];
@@ -85,7 +91,15 @@ fn main() {
     let mut id = 0xcbf29ce484222325u64;
     for ((triple, name), built) in HOSTS.iter().zip(builds) {
         let ok = built.join().unwrap_or(false);
-        let bytes = if ok { std::fs::read(target.join(triple).join(triple).join("release/olo-armadad")).unwrap_or_default() } else { Vec::new() };
+        let daemon = target.join(triple).join(triple).join("release/olo-armadad");
+        let bytes = if ok { std::fs::read(&daemon).unwrap_or_default() } else { Vec::new() };
+        // (Built without its word, stripped of it or its section gone at the link, a host's
+        // daemon updated to this one would never be handed the people's socket, and one
+        // updated from it, if the word were read elsewhere, would be handed it by mistake:
+        // no app carries one.)
+        if !bytes.is_empty() && !std::fs::File::open(&daemon).is_ok_and(|file| handover::takes_peoples_socket(&file)) {
+            panic!("the daemon built for {name} hosts ({}) doesn't say it takes the people's socket: its section {} isn't in it whole", daemon.display(), handover::SECTION);
+        }
         if bytes.is_empty() && !skip && zig {
             println!("cargo:warning=Olo Agent Armada's daemon for {name} hosts wasn't built ({triple}: is the target installed? `rustup target add {triple}`); the app is built without it");
         }
