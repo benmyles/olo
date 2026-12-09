@@ -8024,7 +8024,10 @@ Preferences ▸ Rex's caution, isn't empty space at the foot).
     right, in the same section: check boxes' right edges are their
     labels'; a point an app marks for agents in what it draws, under 10
     points each way, lines up with nothing: a Disk Usage slice's and the
-    box of its middle did, 1.7 points apart), `uneven-gaps` (a row of controls spaced unevenly by a
+    box of its middle did, 1.7 points apart; both in what one scroll
+    view shows, or both outside any: what scrolls lines up with nothing
+    outside it, Armada's Decisions triangle in its list 4 points left of
+    the pop-up of its pages over it, in a vertical third), `uneven-gaps` (a row of controls spaced unevenly by a
     point or few), `after-commit` (a commit row, push buttons Apply,
     Revert, Save or Done, not a toolbar's icons, with anything under it
     in its own column (the innermost box it's in, as wide, or where no

@@ -921,8 +921,15 @@ fn control_edges(p: &Parts, ppp: f32, out: &mut Vec<Finding>) {
     // (A check box or radio button ends where its label does: its right
     // edge lines up with nothing.)
     let sized = |c: &Control| !matches!(c.role.as_str(), "CheckBox" | "RadioButton" | "DisclosureTriangle" | "Label" | "Link" | "Clickable");
+    // (One under the other as a column has them: both in what a scroll
+    // view shows or both outside it. Across its edge they are one under
+    // the other only where the scroll left them: Armada's Agent Pins in a
+    // vertical third, a box's triangle in its list 4 points off the
+    // pop-up of the window's pages over the list.)
+    let scroll_of = |r: &Rect| p.scrolls.iter().position(|s| s.expand(SAME).contains_rect(*r));
+    let column = |a: &Control, b: &Control| scroll_of(&a.shown()) == scroll_of(&b.shown());
     for a in &shown {
-        for b in &shown {
+        for b in shown.iter().filter(|b| column(a, b)) {
             let (ra, rb) = (a.shown(), b.shown());
             let below = rb.min.y - ra.max.y;
             if !(-2.0..=48.0).contains(&below) || grid_of(p, &ra) != grid_of(p, &rb) || section_of(p, &ra) != section_of(p, &rb) {
@@ -1736,6 +1743,27 @@ mod tests {
         assert_eq!(found(&p), 0, "a row scrolled to the bar");
         let p = Parts { controls: vec![check, arrow], ..Parts::default() };
         assert_eq!(found(&p), 1, "laid out against it");
+    }
+
+    /// A control in what a scroll view shows, a few points off one over
+    /// the view, isn't "almost lined up" with it: one is under the other
+    /// only where the scroll left them (Armada's Agent Pins in a vertical
+    /// third, a box's triangle under the pop-up of the window's pages).
+    /// Both outside the view, they are.
+    #[test]
+    fn what_scrolls_lines_up_with_nothing_outside_it() {
+        let found = |p: &Parts| review(p, 400.0, 300.0, 2.0).into_iter().filter(|f| f.kind == "control-edges").count();
+        let mut pages = button("Section", 42.0, "[section]");
+        pages.role = "ComboBox".into();
+        pages.rect = Rect::from_min_max(pos2(42.0, 20.0), pos2(158.0, 44.0));
+        let mut triangle = button("Decisions", 38.0, "[decisions]");
+        triangle.role = "DisclosureTriangle".into();
+        triangle.rect = Rect::from_min_max(pos2(38.0, 80.0), pos2(118.0, 96.0));
+        let list = Rect::from_min_max(pos2(19.0, 62.0), pos2(380.0, 280.0));
+        let p = Parts { controls: vec![pages.clone(), triangle.clone()], scrolls: vec![list], ..Parts::default() };
+        assert_eq!(found(&p), 0, "in a scroll view");
+        let p = Parts { controls: vec![pages, triangle], ..Parts::default() };
+        assert_eq!(found(&p), 1, "both outside one");
     }
 
     /// A mark in a list's row half scrolled out of its bottom isn't an
