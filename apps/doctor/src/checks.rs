@@ -2036,23 +2036,176 @@ fn rtkit(roots: &Roots, r: &mut Report) {
 /// threads realtime (the login's limits, pam_limits).
 pub const REALTIME_LIMITS_CONF: &str = "etc/security/limits.d/80-olo-realtime.conf";
 
-/// Where an account's hard limit on open files is raised, when it's
-/// under what Olo needs: the login's (PAM) and systemd's own, for the
-/// system's services and each account's.
-pub const OPEN_FILES_LIMITS_CONF: &str = "etc/security/limits.d/80-olo-open-files.conf";
-pub const OPEN_FILES_SYSTEMD_CONFS: [&str; 2] = ["etc/systemd/system.conf.d/80-olo-open-files.conf", "etc/systemd/user.conf.d/80-olo-open-files.conf"];
-/// The hard limit given (what systemd and Fedora give: a program asks
-/// for it, none starts with it).
-pub const OPEN_FILES_HARD: u64 = 524_288;
+/// Where Olo says how many files every program may keep open: the
+/// login's (PAM's limits, read at each login) and systemd's own, for
+/// the system's services and each account's (read as the manager starts
+/// or is reloaded, given to each service as it starts). Read after Rex's
+/// Tweaks' own in each folder (`90-olo.conf`), so that where both are
+/// there Olo Doctor's is what everyone, root and systemd end with: for
+/// the account its own lines would win anyway (pam_limits puts a line
+/// for an account, by its name or its id, before every line for `*`),
+/// and the account's own services (Olo's Token Pool among them) have
+/// systemd's.
+pub const OPEN_FILES_LIMITS_CONF: &str = "etc/security/limits.d/95-olo-open-files.conf";
+pub const OPEN_FILES_SYSTEMD_CONFS: [&str; 2] = ["etc/systemd/system.conf.d/95-olo-open-files.conf", "etc/systemd/user.conf.d/95-olo-open-files.conf"];
+/// An older Olo Doctor's, read before Tweaks' (and 1,024 to start with,
+/// 524,288 at most, until 2026-12-09): taken away as Olo's are written.
+const OLD_OPEN_FILES_CONFS: [&str; 3] = ["etc/security/limits.d/80-olo-open-files.conf", "etc/systemd/system.conf.d/80-olo-open-files.conf", "etc/systemd/user.conf.d/80-olo-open-files.conf"];
+/// The kernel's own ceiling on any program's open files.
+const NR_OPEN_PATH: &str = "proc/sys/fs/nr_open";
 
-fn open_files_limits_conf(uid: u32) -> String {
+/// Every login's limits on open files, to start with (`soft`) and at
+/// most (`hard`): everyone's (`*`), root's (which `*` may not be read
+/// as) and the account's own by its id.
+fn open_files_limits_conf(uid: u32, soft: u64, hard: u64) -> String {
     format!(
-        "# Olo: account {uid}'s programs may keep this many files open, when they ask (Olo's do as they start: a window\n# server's every window, buffer and connection is one).\n{uid}:{uid} hard nofile {OPEN_FILES_HARD}\n"
+        "# Olo: every program starts with this many files it may keep open, and may raise itself to the most (Olo Doctor, Raise the Limit;\n\
+         # read at each login, after Rex's Tweaks' own; never more than the kernel's own ceiling, fs.nr_open, past which a login can't be given them).\n\
+         * soft nofile {soft}\n* hard nofile {hard}\nroot soft nofile {soft}\nroot hard nofile {hard}\n{uid}:{uid} soft nofile {soft}\n{uid}:{uid} hard nofile {hard}\n"
     )
 }
 
-fn open_files_systemd_conf() -> String {
-    format!("# Olo: programs may keep this many files open, when they ask (they start with 1024).\n[Manager]\nDefaultLimitNOFILE=1024:{OPEN_FILES_HARD}\n")
+fn open_files_systemd_conf(soft: u64, hard: u64) -> String {
+    format!("# Olo: every program starts with this many files it may keep open, and may raise itself to the most (Olo Doctor, Raise the Limit).\n[Manager]\nDefaultLimitNOFILE={soft}:{hard}\n")
+}
+
+/// How many files every program here is to start with, and the most it
+/// may raise itself to (soft, hard). To start with, Olo's number
+/// (`olo_crash::OPEN_FILES_LIMIT`), never taken from what something
+/// has: a program that closes or sizes by every descriptor up to its
+/// soft limit takes minutes or gigabytes at a billion. At most, that,
+/// or more where this computer's own settings give more
+/// ([`open_files_set`]: never lowered). Neither past the kernel's own
+/// ceiling (`fs.nr_open`: a login whose limits can't be set is refused on
+/// Fedora, "Permission denied", and given fewer on Debian).
+fn open_files_wanted(fs: &Path, uid: u32) -> (u64, u64) {
+    let most = read(&fs.join(NR_OPEN_PATH)).and_then(|n| n.parse::<u64>().ok()).unwrap_or(u64::MAX);
+    let n = olo_crash::OPEN_FILES_LIMIT;
+    (n.min(most), n.max(open_files_set(fs, uid, most)).min(most))
+}
+
+/// The most this computer's own settings let a program raise itself
+/// to: the hard limits on open files its PAM files give a sign-in
+/// (`limits.conf` and `limits.d`, the lines for everyone, root, and the
+/// account by its name, a range of ids it is in or a group it is in, as
+/// `/etc/passwd` and `/etc/group` say), and what systemd gives services
+/// (`DefaultLimitNOFILE`'s second number, in `system.conf`, `user.conf`
+/// and their folders), Olo's own files among them (so never lowered);
+/// no limit is the kernel's ceiling (`most`, passed over where it isn't
+/// known); 0 where none says. From the files alone, never from what a
+/// process has: a container's processes run under the account's id
+/// with what their runtime gives them (Docker's 1,073,741,816), and one
+/// service with what its own unit does, which says nothing of what this
+/// computer gives a sign-in or a service, and no file of this
+/// computer's says it.
+///
+/// Not read: a group by a range of ids (`@A:B`); `%` and `%G`, which
+/// limits.conf(5) gives logins' counts alone; accounts and groups that
+/// aren't in `/etc/passwd` and `/etc/group` (a directory's, through
+/// NSS). And it is the most any of these files says, not the one a
+/// sign-in would end with (pam_limits keeps the line of the highest
+/// rank, the last of those alike): hard limits only, so all it risks is
+/// a most higher than a sign-in had, never lowering one.
+fn open_files_set(fs: &Path, uid: u32, most: u64) -> u64 {
+    let (name, gid) = std::fs::read_to_string(fs.join("etc/passwd"))
+        .unwrap_or_default()
+        .lines()
+        .find_map(|l| {
+            let f: Vec<&str> = l.split(':').collect();
+            (f.len() > 3 && f[2] == uid.to_string()).then(|| (f[0].to_owned(), f[3].to_owned()))
+        })
+        .unzip();
+    let groups: Vec<String> = std::fs::read_to_string(fs.join("etc/group"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split(':').collect();
+            (f.len() > 3 && (Some(f[2]) == gid.as_deref() || name.as_deref().is_some_and(|n| f[3].split(',').any(|m| m == n)))).then(|| f[0].to_owned())
+        })
+        .collect();
+    // (pam_limits' domains: a name, `*`, a group `@G`, or ids `A:B`,
+    // `:B` (B alone), `A:`.)
+    let ours = |domain: &str| {
+        domain == "*"
+            || domain == "root"
+            || Some(domain) == name.as_deref()
+            || domain.strip_prefix('@').is_some_and(|g| groups.iter().any(|ours| ours == g))
+            || domain.split_once(':').is_some_and(|(a, b)| {
+                let id = |v: &str| v.parse::<u32>().ok();
+                match (a, b) {
+                    ("", b) => id(b) == Some(uid),
+                    (a, "") => id(a).is_some_and(|a| uid >= a),
+                    (a, b) => id(a).zip(id(b)).is_some_and(|(a, b)| (a..=b).contains(&uid)),
+                }
+            })
+    };
+    let files = |dir: &str| -> Vec<PathBuf> {
+        let mut found: Vec<PathBuf> = std::fs::read_dir(fs.join(dir)).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "conf")).collect();
+        found.sort();
+        found
+    };
+    let lines_of = |paths: Vec<PathBuf>| paths.into_iter().filter_map(|p| std::fs::read_to_string(p).ok()).collect::<Vec<String>>();
+    let value = |v: &str| match v.trim() {
+        "unlimited" | "infinity" | "-1" => (most != u64::MAX).then_some(most),
+        v => v.parse::<u64>().ok(),
+    };
+    let pam = lines_of(std::iter::once(fs.join("etc/security/limits.conf")).chain(files("etc/security/limits.d")).collect());
+    let signing_in = pam.iter().flat_map(|text| text.lines()).filter_map(|l| {
+        let w: Vec<&str> = l.split_whitespace().collect();
+        (w.len() == 4 && !w[0].starts_with('#') && ours(w[0]) && matches!(w[1], "hard" | "-") && w[2] == "nofile").then(|| value(w[3])).flatten()
+    });
+    let mut managers = Vec::new();
+    for manager in ["system", "user"] {
+        managers.push(fs.join(format!("etc/systemd/{manager}.conf")));
+        for dir in ["etc", "run", "usr/lib", "usr/local/lib"] {
+            managers.extend(files(&format!("{dir}/systemd/{manager}.conf.d")));
+        }
+    }
+    let services = lines_of(managers)
+        .into_iter()
+        .flat_map(|text| text.lines().filter_map(|l| l.trim().strip_prefix("DefaultLimitNOFILE=").and_then(|v| v.rsplit(':').next()).and_then(value)).collect::<Vec<_>>());
+    signing_in.chain(services).max().unwrap_or(0)
+}
+
+/// Olo's files of open-files limits written as they would be now, for
+/// `soft` and `hard` ([`open_files_wanted`]), an older Olo Doctor's taken
+/// away, and systemd told to read its again; and whether Olo's are an
+/// older Olo's (one of them saying fewer, or an older Doctor's there).
+fn open_files_confs(fs: &Path, uid: u32, soft: u64, hard: u64) -> (Vec<Step>, bool) {
+    let confs: Vec<(&str, String)> =
+        std::iter::once((OPEN_FILES_LIMITS_CONF, open_files_limits_conf(uid, soft, hard))).chain(OPEN_FILES_SYSTEMD_CONFS.iter().map(|p| (*p, open_files_systemd_conf(soft, hard)))).collect();
+    let fewer = confs.iter().any(|(path, _)| std::fs::read_to_string(fs.join(path)).is_ok_and(|had| says_fewer_open_files(&had, soft, hard)));
+    let old: Vec<&str> = OLD_OPEN_FILES_CONFS.into_iter().filter(|path| std::fs::read_to_string(fs.join(path)).is_ok_and(|text| text.starts_with("# Olo:"))).collect();
+    let older = fewer || !old.is_empty();
+    let mut steps: Vec<Step> = confs.into_iter().map(|(path, content)| Step::WriteFile { path: PathBuf::from("/").join(path), content, mode: 0o644 }).collect();
+    steps.extend(old.into_iter().map(|path| Step::RemoveFile { path: PathBuf::from("/").join(path) }));
+    steps.push(Step::Unit { name: "its limits".into(), action: UnitAction::Reload });
+    (steps, older)
+}
+
+/// Whether a file of limits on open files (PAM's or systemd's) gives
+/// fewer than `soft` to start with or `hard` at most, anywhere it gives
+/// a number. (By its numbers, not its words: the account's id is in
+/// them, and another account's Olo Doctor wrote it as well as this
+/// one's.)
+fn says_fewer_open_files(text: &str, soft: u64, hard: u64) -> bool {
+    let under = |v: &str, n: u64| v.trim().parse::<u64>().is_ok_and(|v| v < n);
+    text.lines().map(str::trim).filter(|l| !l.starts_with('#')).any(|l| match l.strip_prefix("DefaultLimitNOFILE=") {
+        Some(v) => match v.split_once(':') {
+            Some((s, h)) => under(s, soft) || under(h, hard),
+            None => under(v, soft) || under(v, hard),
+        },
+        None => {
+            let w: Vec<&str> = l.split_whitespace().collect();
+            w.len() == 4
+                && w[2] == "nofile"
+                && match w[1] {
+                    "soft" => under(w[3], soft),
+                    "hard" => under(w[3], hard),
+                    _ => under(w[3], soft) || under(w[3], hard),
+                }
+        }
+    })
 }
 
 /// The session's programs know the system's language (Ben, 2026-11-18:
@@ -2151,9 +2304,8 @@ fn language(roots: &Roots, procs: &[Proc], r: &mut Report) {
     r.findings.push(Finding { id: "language".into(), severity: Severity::Advice, title: title.into(), detail, fix });
 }
 
-/// A program's limits on open files (soft, hard) and how many it has
-/// open (None: not ours to count), from `/proc/PID`.
-fn open_files_of(fs: &Path, pid: i32) -> Option<(u64, u64, Option<usize>)> {
+/// A program's limits on open files (soft, hard), from `/proc/PID`.
+fn open_files_limits_of(fs: &Path, pid: i32) -> Option<(u64, u64)> {
     let limits = read(&fs.join(format!("proc/{pid}/limits")))?;
     let line = limits.lines().find(|l| l.starts_with("Max open files"))?;
     let mut words = line["Max open files".len()..].split_whitespace();
@@ -2161,7 +2313,13 @@ fn open_files_of(fs: &Path, pid: i32) -> Option<(u64, u64, Option<usize>)> {
         "unlimited" => Some(u64::MAX),
         n => n.parse::<u64>().ok(),
     };
-    let (soft, hard) = (number(words.next())?, number(words.next())?);
+    Some((number(words.next())?, number(words.next())?))
+}
+
+/// A program's limits on open files (soft, hard) and how many it has
+/// open (None: not ours to count), from `/proc/PID`.
+fn open_files_of(fs: &Path, pid: i32) -> Option<(u64, u64, Option<usize>)> {
+    let (soft, hard) = open_files_limits_of(fs, pid)?;
     let open = std::fs::read_dir(fs.join(format!("proc/{pid}/fd"))).ok().map(|d| d.count());
     Some((soft, hard, open))
 }
@@ -2169,50 +2327,110 @@ fn open_files_of(fs: &Path, pid: i32) -> Option<(u64, u64, Option<usize>)> {
 /// Olo's programs may keep the files they need open (Ben, 2026-11-18:
 /// "why is there a 1024 soft limit? the file limits should be huuuuge or
 /// even unlimited … if that's something olo doctor needs to be able to
-/// fix for me then add that to olo doctor"). A program starts with the
-/// login's soft limit, 1,024, and may raise it to the hard one
-/// (524,288 on Fedora); every Olo program does as it starts
-/// (`olo_crash::raise_open_files`), since app_server ran out with
-/// three displays' windows (696 open of 1,024, and Deskbar's folding
-/// making every window draw anew: Terminal and Tracker lost their
-/// windows). This finds those that haven't: started by a build from
-/// before, or on a system whose hard limit is itself low. The fix
-/// raises the running ones in place (`Step::LetOloOpenFiles`, no
-/// password where the hard limit allows it), and, for a low hard
-/// limit, writes the login's and systemd's limits for the next login
-/// and raises the running programs' as root.
+/// fix for me then add that to olo doctor"; 2026-12-09: "make the file
+/// limits unlimited everywhere", 1,048,576 his number). A program starts
+/// with the login's soft limit, 1,024, and may raise it to the hard one
+/// (524,288 on Fedora as it comes); every Olo program does as it starts
+/// (`olo_crash::raise_open_files`), since app_server ran out with three
+/// displays' windows (696 open of 1,024, and Deskbar's folding making
+/// every window draw anew: Terminal and Tracker lost their windows).
+/// This finds Olo's programs held under Olo's number
+/// ([`open_files_wanted`]): started by a build from before, or on a
+/// system whose own limit is lower; and Olo's files of it saying fewer
+/// (an older Olo's). The fix raises the running ones in place
+/// (`Step::LetOloOpenFiles`, no password where their hard limit allows
+/// it), and, where the system's own is lower, as root: writes the
+/// login's and systemd's limits, to start with and at most (an older
+/// Doctor's taken away), has systemd read them
+/// (the system's services have them from their next start), raises
+/// the account's own service manager's hard limit in place and has it
+/// read them as the person ([`after_fix`]: its services have them from
+/// their next start too), and every login has them from the next.
 fn open_files(roots: &Roots, procs: &[Proc], r: &mut Report) {
     let fs = &roots.fs;
-    let enough = olo_crash::OPEN_FILES_ENOUGH;
-    let ours: Vec<(&Proc, (u64, u64, Option<usize>))> = procs.iter().filter(|p| p.uid == roots.uid && p.name.starts_with("olo-")).filter_map(|p| Some((p, open_files_of(fs, p.pid)?))).collect();
-    let low: Vec<&(&Proc, (u64, u64, Option<usize>))> = ours.iter().filter(|(_, (soft, _, _))| *soft < enough).collect();
-    if low.is_empty() {
-        if let Some((_, (soft, _, _))) = ours.iter().find(|(p, _)| p.name == "olo-app-server") {
+    let (soft, hard) = open_files_wanted(fs, roots.uid);
+    let ours: Vec<Held> = procs
+        .iter()
+        .filter(|p| p.uid == roots.uid && p.name.starts_with("olo-"))
+        .filter_map(|p| {
+            let (soft, hard, open) = open_files_of(fs, p.pid)?;
+            Some(Held { name: p.name.clone(), this_session: roots.scope.is_some() && p.scope == roots.scope, soft, hard, open })
+        })
+        .collect();
+    if ours.is_empty() {
+        return;
+    }
+    let (confs, older) = open_files_confs(fs, roots.uid, soft, hard);
+    open_files_said(roots.uid, (soft, hard), &ours, confs, older, r);
+}
+
+/// One of Olo's programs, by its limits on open files.
+struct Held {
+    name: String,
+    /// It is of this login session (a window server of another login's
+    /// comes after this one's).
+    this_session: bool,
+    soft: u64,
+    hard: u64,
+    /// How many it has open (None: not ours to count).
+    open: Option<usize>,
+}
+
+/// What [`open_files`] says of Olo's programs (`ours`, some), against
+/// the files Olo would have every program start with and raise itself
+/// to at most (`wanted`, [`open_files_wanted`]), with Olo's files of it
+/// as written now (`confs`) and whether those there are an `older`
+/// Olo's.
+fn open_files_said(uid: u32, wanted: (u64, u64), ours: &[Held], confs: Vec<Step>, older: bool, r: &mut Report) {
+    let (n, most) = wanted;
+    let low: Vec<&Held> = ours.iter().filter(|p| p.soft < n).collect();
+    // The hard limit, what a program may raise itself to, lower than
+    // Olo's number; or Olo's own files an older Olo's, which every login
+    // would have again.
+    let hard_low = low.iter().any(|p| p.hard < n);
+    let root = hard_low || older;
+    if low.is_empty() && !older {
+        if let Some(server) = ours.iter().find(|p| p.name == "olo-app-server") {
             r.fine.push(Fine {
                 title: "Olo's programs may keep the files they need open".into(),
-                detail: format!("The window server may keep {} open, and has {}.", if *soft == u64::MAX { "any number".to_owned() } else { thousands(*soft) }, open_now(&ours)),
+                detail: format!("The window server may keep {} open, and has {}.", if server.soft == u64::MAX { "any number".to_owned() } else { thousands(server.soft) }, open_now(ours)),
             });
         }
         return;
     }
-    // The hard limit: what a program may raise itself to.
-    let hard_low = low.iter().any(|(_, (_, hard, _))| *hard < enough);
+    let mut steps = if root { confs } else { Vec::new() };
+    steps.push(Step::LetOloOpenFiles { uid, hard: most });
+    // When each has it: said where it isn't at once.
+    let when = if root {
+        format!(
+            " Raise the Limit makes it {} for every program: at once for Olo's programs and what they start from now on; for the account's services and the system's as each next starts; and for every login from the next.",
+            thousands(n)
+        )
+    } else {
+        " Raise the Limit raises it now for those already running, and for what they start from now on.".to_owned()
+    };
     // The one that matters most, and how near it is: the window server
     // (this session's first), else whichever is nearest its limit.
-    let server = low.iter().filter(|(p, _)| p.name == "olo-app-server").max_by_key(|(p, (_, _, open))| (p.scope == roots.scope && roots.scope.is_some(), open.unwrap_or(0)));
-    let nearest = server.or_else(|| low.iter().max_by_key(|(_, (soft, _, open))| open.unwrap_or(0) as u64 * 1000 / (*soft).max(1)));
-    let Some((who, (soft, _, open))) = nearest.map(|x| **x) else { return };
+    let server = low.iter().filter(|p| p.name == "olo-app-server").max_by_key(|p| (p.this_session, p.open.unwrap_or(0)));
+    let nearest = server.or_else(|| low.iter().max_by_key(|p| p.open.unwrap_or(0) as u64 * 1000 / p.soft.max(1)));
+    let Some(who) = nearest else {
+        // (Every program as Olo would have it, and Olo's own files an
+        // older Olo's: what the next login would have again.)
+        r.findings.push(Finding {
+            id: "open-files".into(),
+            severity: Severity::Advice,
+            title: "Olo's limits on open files are an older Olo's".into(),
+            detail: format!(
+                "Olo keeps how many files every program may keep open in /{OPEN_FILES_LIMITS_CONF} and in systemd's settings, which are read at each login and as services start. Those here give fewer than Olo gives now, so the next login would have fewer again.{when}"
+            ),
+            fix: Some(Fix { label: "Raise the Limit".into(), root, steps }),
+        });
+        return;
+    };
     let name = if who.name == "olo-app-server" { "Olo's window server".to_owned() } else { who.name.clone() };
-    let near = open.is_some_and(|n| n as u64 * 2 >= soft);
-    let mut steps = Vec::new();
-    if hard_low {
-        steps.push(Step::WriteFile { path: PathBuf::from("/").join(OPEN_FILES_LIMITS_CONF), content: open_files_limits_conf(roots.uid), mode: 0o644 });
-        steps.extend(OPEN_FILES_SYSTEMD_CONFS.iter().map(|p| Step::WriteFile { path: PathBuf::from("/").join(p), content: open_files_systemd_conf(), mode: 0o644 }));
-    }
-    steps.push(Step::LetOloOpenFiles { uid: roots.uid, hard: OPEN_FILES_HARD });
-    let has = open.map_or(String::new(), |n| format!(" It has {} open now.", thousands(n as u64)));
-    let others = low.len() - 1;
-    let more = match others {
+    let near = who.open.is_some_and(|n| n as u64 * 2 >= who.soft);
+    let has = who.open.map_or(String::new(), |n| format!(" It has {} open now.", thousands(n as u64)));
+    let more = match low.len() - 1 {
         0 => String::new(),
         1 => " One other Olo program is held the same.".to_owned(),
         n => format!(" {n} other Olo programs are held the same."),
@@ -2220,21 +2438,101 @@ fn open_files(roots: &Roots, procs: &[Proc], r: &mut Report) {
     r.findings.push(Finding {
         id: "open-files".into(),
         severity: if near { Severity::Problem } else { Severity::Advice },
-        title: format!("{name} may keep only {} files open", thousands(soft)),
+        title: format!("{name} may keep only {} files open", thousands(who.soft)),
         detail: format!(
-            "Every window's pictures, every program's connection and every buffer shared with the screen is an open file to the window server, and a terminal's shells and a folder's files are to their programs.{has} Past the limit, programs lose their windows (what they send is dropped on the way), or can't open what they're asked to.{more} Olo's programs raise this limit themselves as they start, from the build that does; the fix raises it now for those already running{}.",
-            if hard_low { ", and for the account from its next login (this system's own limit is low)" } else { "" }
+            "Every window's pictures, every program's connection and every buffer shared with the screen is an open file to the window server, and a terminal's shells and a folder's files are to their programs.{has} Past the limit, programs lose their windows (what they send is dropped on the way), or can't open what they're asked to.{more} Olo's programs raise this limit themselves as they start, as far as this computer lets them.{when}"
         ),
-        fix: Some(Fix { label: "Raise the Limit".into(), root: hard_low, steps }),
+        fix: Some(Fix { label: "Raise the Limit".into(), root, steps }),
     });
 }
 
-/// Where the kernel keeps how many inotify instances one account may
-/// hold, Olo's setting of it, and enough.
-const INOTIFY_INSTANCES_PATH: &str = "proc/sys/fs/inotify/max_user_instances";
-pub const INOTIFY_SYSCTL_PATH: &str = "etc/sysctl.d/90-olo-inotify.conf";
-pub const INOTIFY_SYSCTL: &str = "# Olo: room for every program that follows files as they change (Olo Doctor, Raise the Limit;\n# the kernel's default, 128, ran out with a few agent screens open).\nfs.inotify.max_user_instances = 8192\n";
-const INOTIFY_ENOUGH: u64 = 8192;
+/// The two findings of file limits on a computer as Fedora comes, for
+/// Olo Doctor's made-up report (`OLO_DOCTOR_DEMO`): Olo's programs at
+/// 524,288 (an older Olo's files there), and inotify's 128 instances,
+/// most of them taken; and the two as they should be, which say they
+/// are fine. Said as the checks say them (no steps: the demo's fixes
+/// are its own).
+pub(crate) fn file_limits_demo(r: &mut Report) {
+    let n = olo_crash::OPEN_FILES_LIMIT;
+    let held = |name: &str, limit: u64, open: usize| Held { name: name.into(), this_session: true, soft: limit, hard: limit, open: Some(open) };
+    let ours = [held("olo-app-server", 524_288, 212), held("olo-tracker", 524_288, 61), held("olo-deskbar", 524_288, 38)];
+    open_files_said(1000, (n, n), &ours, Vec::new(), true, r);
+    let now = FILE_SYSCTLS.iter().map(|(name, _, wanted)| (*name, if *name == "fs.inotify.max_user_instances" { 128 } else { *wanted }, *wanted)).collect::<Vec<_>>();
+    inotify_said(&now, 101, Vec::new(), false, r);
+    let (mut fine, all) = (Report::default(), FILE_SYSCTLS.map(|(name, _, wanted)| (name, wanted, wanted)));
+    open_files_said(1000, (n, n), &[held("olo-app-server", n, 212)], Vec::new(), false, &mut fine);
+    inotify_said(&all, 0, Vec::new(), false, &mut fine);
+    r.fine.extend(fine.fine);
+    for f in r.findings.iter_mut().filter(|f| f.id == "open-files" || f.id == "inotify-instances") {
+        if let Some(fix) = &mut f.fix {
+            fix.steps.clear();
+        }
+    }
+}
+
+/// The kernel's limits on following files as they change, and on the
+/// files open on the whole computer: each setting's name, where /proc
+/// has it, and what Olo gives it (`olo_crash`'s numbers).
+const FILE_SYSCTLS: [(&str, &str, u64); 4] = [
+    ("fs.inotify.max_user_instances", "proc/sys/fs/inotify/max_user_instances", olo_crash::INOTIFY_MOST),
+    ("fs.inotify.max_user_watches", "proc/sys/fs/inotify/max_user_watches", olo_crash::INOTIFY_MOST),
+    ("fs.inotify.max_queued_events", "proc/sys/fs/inotify/max_queued_events", olo_crash::INOTIFY_QUEUED),
+    ("fs.file-max", "proc/sys/fs/file-max", olo_crash::FILE_MAX_MOST),
+];
+/// Olo's setting of them, read at every start. After Rex's Tweaks' own
+/// (`90-olo-kernel.conf`), so that an older one of those, lower, isn't
+/// what each start ends with; before the system's own `99-sysctl.conf`.
+pub const FILE_SYSCTL_PATH: &str = "etc/sysctl.d/99-olo-files.conf";
+/// An older Olo Doctor's, of the instances alone (8,192): taken away as
+/// Olo's is written.
+const OLD_INOTIFY_SYSCTL_PATH: &str = "etc/sysctl.d/90-olo-inotify.conf";
+
+/// How [`FILE_SYSCTLS`] stand on a computer, and what gives them.
+struct FileSysctls {
+    /// Each the kernel says: its name, what it is now, what Olo gives it.
+    now: Vec<(&'static str, u64, u64)>,
+    /// Olo's file written (each setting at Olo's number, or at what it is
+    /// where that's more: never lowered), those short set at once, and an
+    /// older Olo's file taken away.
+    steps: Vec<Step>,
+    /// Olo's files of them are an older Olo's (one saying fewer, or the
+    /// older one there), which the next start would have again.
+    older: bool,
+}
+
+fn file_sysctls(fs: &Path) -> FileSysctls {
+    let now: Vec<(&'static str, &'static str, u64, u64)> = FILE_SYSCTLS.iter().filter_map(|(name, path, wanted)| Some((*name, *path, read(&fs.join(path))?.parse::<u64>().ok()?, *wanted))).collect();
+    let content = format!(
+        "# Olo: programs may follow as many files as they need as they change, and open as many (Olo Doctor, Raise the Limit;\n\
+         # Olo's numbers, or more where this computer had more). A file followed holds a little of the kernel's memory while it's followed.\n{}",
+        now.iter().map(|(name, _, is, wanted)| format!("{name} = {}\n", (*is).max(*wanted))).collect::<String>()
+    );
+    let says_fewer =
+        |text: &str| text.lines().filter_map(|l| l.split_once('=')).any(|(name, v)| now.iter().any(|(n, _, _, wanted)| *n == name.trim() && v.trim().parse::<u64>().is_ok_and(|v| v < *wanted)));
+    let old = read(&fs.join(OLD_INOTIFY_SYSCTL_PATH)).filter(|text| text.starts_with("# Olo:"));
+    let older = old.is_some() || read(&fs.join(FILE_SYSCTL_PATH)).is_some_and(|text| says_fewer(&text));
+    let mut steps = vec![Step::WriteFile { path: PathBuf::from("/").join(FILE_SYSCTL_PATH), content, mode: 0o644 }];
+    steps.extend(now.iter().filter(|(_, _, is, wanted)| is < wanted).map(|(_, path, _, wanted)| Step::WriteSysfs { path: PathBuf::from("/").join(path), value: wanted.to_string() }));
+    if old.is_some() {
+        steps.push(Step::RemoveFile { path: PathBuf::from("/").join(OLD_INOTIFY_SYSCTL_PATH) });
+    }
+    FileSysctls { now: now.into_iter().map(|(name, _, is, wanted)| (name, is, wanted)).collect(), steps, older }
+}
+
+/// What gives every program of this computer the files Olo would have
+/// it keep open and follow, as root: Olo Doctor's two fixes
+/// ([`open_files`], [`inotify`]) as the installer runs them, as Olo is
+/// installed, for account `uid`. Olo's files of them written, systemd
+/// told to read its, and the kernel's settings that are short set at
+/// once. (Logins have them from the next, the system's services from
+/// their next start; the programs of the session the installer runs in
+/// keep theirs, which Olo's are not.)
+pub fn file_limits_steps(fs: &Path, uid: u32) -> Vec<Step> {
+    let (soft, hard) = open_files_wanted(fs, uid);
+    let (mut steps, _) = open_files_confs(fs, uid, soft, hard);
+    steps.extend(file_sysctls(fs).steps);
+    steps
+}
 
 /// How many inotify instances process `pid` holds (its open files that
 /// are one).
@@ -2245,48 +2543,95 @@ fn inotify_of(fs: &Path, pid: i32) -> u64 {
 
 /// Programs may follow the files they need as they change (Ben,
 /// 2026-11-18: "why am i limited to 128 instances??? shouldn't that be
-/// thousands?? can olo doctor fix that for us?"). Every program that
-/// follows files holds one or more of the account's inotify instances
-/// (an Olo program one, for all its watches: `olo_kit::watch`), which
-/// the kernel caps at 128 unless told otherwise, and Fedora doesn't;
-/// each agent screen runs its own Deskbar, Tracker, Notifications,
-/// Weather and portal, and each Chrome two, so with ten screens open
-/// 125 were in use, and a program starting then couldn't follow its
-/// files. The fix keeps 8,192 in /etc/sysctl.d and sets it at once
-/// (an instance costs a little kernel memory, and only while it's
-/// used). The programs' open files are read only while it's low.
+/// thousands?? can olo doctor fix that for us?"; 2026-12-09: "make the
+/// file limits unlimited everywhere"). Every program that follows files
+/// holds one or more of the account's inotify instances (an Olo program
+/// one, for all its watches: `olo_kit::watch`), which the kernel caps
+/// at 128 unless told otherwise, and Fedora doesn't; each agent screen
+/// runs its own Deskbar, Tracker, Notifications, Weather and portal,
+/// and each Chrome two, so with ten screens open 125 were in use, and a
+/// program starting then couldn't follow its files. Each folder it
+/// follows is a watch (Fedora gives an account 524,288 of them), and
+/// what changes waits for it in a queue (16,384). The fix gives the
+/// instances and the watches the kernel's most (no limit, in effect:
+/// each costs a little of the kernel's memory, only while it is used),
+/// the queue 1,048,576, and the files open on the whole computer the
+/// kernel's most (as systemd does), in /etc/sysctl.d and at once
+/// ([`file_sysctls`]). The programs' open files are read only while the
+/// instances are short.
 fn inotify(roots: &Roots, procs: &[Proc], r: &mut Report) {
     let fs = &roots.fs;
-    let Some(limit) = read(&fs.join(INOTIFY_INSTANCES_PATH)).and_then(|v| v.trim().parse::<u64>().ok()) else { return };
-    if limit >= INOTIFY_ENOUGH {
-        r.fine.push(Fine { title: "Programs may follow the files they need".into(), detail: format!("Up to {} programs at once may follow files as they change.", thousands(limit)) });
+    let FileSysctls { now, steps, older } = file_sysctls(fs);
+    // (Not said where the kernel doesn't say how many instances, as
+    // before: a container's.)
+    let Some(&(_, instances, wanted)) = now.iter().find(|(name, ..)| *name == "fs.inotify.max_user_instances") else { return };
+    // (The programs' open files read only while the instances are short.)
+    let used = if instances < wanted { procs.iter().filter(|p| p.uid == roots.uid).map(|p| inotify_of(fs, p.pid)).sum() } else { 0 };
+    inotify_said(&now, used, steps, older, r);
+}
+
+/// What [`inotify`] says of [`FILE_SYSCTLS`] as they stand (`now`), with
+/// `used` of the account's instances taken, the steps that give them,
+/// and whether Olo's files of them are an `older` Olo's.
+fn inotify_said(now: &[(&'static str, u64, u64)], used: u64, steps: Vec<Step>, older: bool, r: &mut Report) {
+    let short: Vec<&(&str, u64, u64)> = now.iter().filter(|(_, is, wanted)| is < wanted).collect();
+    let of = |name: &str| now.iter().find(|(n, ..)| *n == name).map(|(_, is, _)| *is);
+    if short.is_empty() && !older {
+        let queued = of("fs.inotify.max_queued_events").map_or(String::new(), |q| format!(", with up to {} changes waiting for each", thousands(q)));
+        r.fine.push(Fine { title: "Programs may follow the files they need".into(), detail: format!("Programs may follow as many files as they need as they change{queued}.") });
         return;
     }
-    let used: u64 = procs.iter().filter(|p| p.uid == roots.uid).map(|p| inotify_of(fs, p.pid)).sum();
-    let near = used * 4 >= limit * 3;
+    let (severity, title, why) = match short.first().map(|(name, is, _)| (*name, *is)) {
+        Some(("fs.inotify.max_user_instances", limit)) => (
+            if used * 4 >= limit * 3 { Severity::Problem } else { Severity::Advice },
+            format!("Only {} programs may follow files at once", thousands(limit)),
+            format!(
+                "Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) takes one of this account's {}, and {} are taken. With none left, a program that starts can't follow its files and doesn't see them change.",
+                thousands(limit),
+                thousands(used)
+            ),
+        ),
+        Some(("fs.inotify.max_user_watches", limit)) => (
+            Severity::Advice,
+            format!("Programs may follow only {} files and folders at once", thousands(limit)),
+            format!(
+                "Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) follows each file and folder with one of this account's {}. With none left, a program doesn't see what changes in those it couldn't follow.",
+                thousands(limit)
+            ),
+        ),
+        Some(("fs.inotify.max_queued_events", limit)) => (
+            Severity::Advice,
+            format!("Only {} changes may wait for a program that follows files", thousands(limit)),
+            format!("A program that follows files as they change is told of each, and up to {} may wait for it to read them. Past that, it has to look at every file again.", thousands(limit)),
+        ),
+        Some((_, limit)) => (
+            Severity::Advice,
+            format!("Only {} files may be open at once on this computer", thousands(limit)),
+            format!("Every program's open files count towards this computer's {}. With none left, no program can open a file.", thousands(limit)),
+        ),
+        None => (
+            Severity::Advice,
+            "Olo's limits on following files are an older Olo's".into(),
+            format!(
+                "Olo keeps how many programs may follow files as they change, and how many files, in /{FILE_SYSCTL_PATH}, which is read as the computer starts. What is there gives fewer than Olo gives now, so the next start would have fewer again."
+            ),
+        ),
+    };
     r.findings.push(Finding {
         id: "inotify-instances".into(),
-        severity: if near { Severity::Problem } else { Severity::Advice },
-        title: format!("Only {} programs may follow files at once", thousands(limit)),
+        severity,
+        title,
         detail: format!(
-            "Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) takes one of this account's {}, and {} are taken. With none left, a program that starts can't follow its files and doesn't see them change. Raise the Limit makes it 8,192, now and at every start.",
-            thousands(limit),
-            thousands(used)
+            "{why} Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed).",
+            thousands(of("fs.inotify.max_queued_events").unwrap_or(0).max(olo_crash::INOTIFY_QUEUED))
         ),
-        fix: Some(Fix {
-            label: "Raise the Limit".into(),
-            root: true,
-            steps: vec![
-                Step::WriteFile { path: PathBuf::from("/").join(INOTIFY_SYSCTL_PATH), content: INOTIFY_SYSCTL.into(), mode: 0o644 },
-                Step::WriteSysfs { path: PathBuf::from("/").join(INOTIFY_INSTANCES_PATH), value: INOTIFY_ENOUGH.to_string() },
-            ],
-        }),
+        fix: Some(Fix { label: "Raise the Limit".into(), root: true, steps }),
     });
 }
 
 /// How many files the window server has open, in words.
-fn open_now(ours: &[(&Proc, (u64, u64, Option<usize>))]) -> String {
-    ours.iter().find(|(p, _)| p.name == "olo-app-server").and_then(|(_, (_, _, open))| *open).map_or("some".to_owned(), |n| thousands(n as u64))
+fn open_now(ours: &[Held]) -> String {
+    ours.iter().find(|p| p.name == "olo-app-server").and_then(|p| p.open).map_or("some".to_owned(), |n| thousands(n as u64))
 }
 
 /// 1024 → "1,024".
@@ -2915,6 +3260,14 @@ fn audio_threads(roots: &Roots, procs: &[Proc]) -> Vec<AudioThread> {
 pub fn after_fix(id: &str) -> Option<fn()> {
     match id {
         "voice-realtime" => Some(ask_realtime_again as fn()),
+        // (Olo's limits on open files written for every account's
+        // manager too: the person's own reads them now, so what it
+        // starts from now on has them, its hard limit raised by the fix.)
+        "open-files" => Some(|| {
+            if let Err(e) = olo_system::systemd::user_reload() {
+                tracing::warn!("the account's services have the new limits on open files from the next login: {e}");
+            }
+        }),
         // (The sound server's drop-ins, written for every account: the
         // person's own manager reads them now, and its running services
         // take the setting without starting again.)
@@ -5966,10 +6319,16 @@ mod tests {
         assert!(r.findings.is_empty() && r.fine.iter().any(|f| f.title == "The desktop's core stays in memory"));
     }
 
-    /// Open files: an Olo program held to a login's 1,024 is found, the
-    /// window server first, a Problem once it's half way there; the fix
-    /// raises the running ones (no password), and where the account's
-    /// own limit is low writes the limits too (with one). Raised: fine.
+    /// Open files: an Olo program held under Olo's number (1,048,576) is
+    /// found, the window server first, a Problem once it's half way there.
+    /// The fix raises the running ones (no password where their hard
+    /// limit allows it), and where the system's own limit is lower, or
+    /// Olo's files of it are an older Olo's, writes them too (with one),
+    /// an older Doctor's taken away: for everyone, root and the account,
+    /// Olo's number to start with, and at most that or more where this
+    /// computer's own settings give more (never what a process has, as a
+    /// container's does); never more than the kernel's own ceiling (past
+    /// it no login can be given them). Raised: fine.
     #[test]
     fn olos_programs_may_keep_their_files_open() {
         let (fs, roots) = machine("open-files");
@@ -5996,48 +6355,163 @@ mod tests {
             open_files(roots, &procs, &mut r);
             r
         };
+        let written = |fix: &Fix, at: usize| match &fix.steps[at] {
+            Step::WriteFile { content, .. } => content.clone(),
+            step => panic!("not a file: {step:?}"),
+        };
         // No Olo program to be seen: nothing said.
         assert!(look(&roots).findings.is_empty() && look(&roots).fine.is_empty());
+        // As Fedora comes (1,024 to start with, 524,288 at most), and an
+        // older Olo Doctor's files there, which gave the same.
         program(950, "olo-app-server", "1024", "524288", 40);
         program(951, "olo-tracker", "1024", "524288", 30);
         // (Someone else's program, held the same: not Olo's to raise.)
         program(952, "bash", "1024", "524288", 4);
         // (The test's files are the test's user's: the account's.)
         let roots = Roots { uid: std::fs::metadata(fs.join("proc/950")).map(|m| std::os::unix::fs::MetadataExt::uid(&m)).unwrap(), ..roots };
-        let r = look(&roots);
-        let f = r.find("open-files").unwrap();
+        let u = roots.uid;
+        let older = |w: &dyn Fn(&str, &str)| {
+            w(OLD_OPEN_FILES_CONFS[0], &format!("# Olo: account {u}'s programs may keep this many files open, when they ask.\n{u}:{u} hard nofile 524288\n"));
+            for path in &OLD_OPEN_FILES_CONFS[1..] {
+                w(path, "# Olo: programs may keep this many files open, when they ask (they start with 1024).\n[Manager]\nDefaultLimitNOFILE=1024:524288\n");
+            }
+        };
+        older(&w);
+        let f = look(&roots).find("open-files").cloned().unwrap();
         assert_eq!((f.severity, f.title.as_str()), (Severity::Advice, "Olo's window server may keep only 1,024 files open"));
         assert!(f.detail.contains("It has 40 open now.") && f.detail.contains("One other Olo program is held the same."), "{}", f.detail);
+        assert!(
+            f.detail.ends_with(
+                "Raise the Limit makes it 1,048,576 for every program: at once for Olo's programs and what they start from now on; for the account's services and the system's as each next starts; and for every login from the next."
+            ),
+            "{}",
+            f.detail
+        );
         let fix = f.fix.as_ref().unwrap();
-        assert!(!fix.root && fix.label == "Raise the Limit");
-        assert_eq!(fix.steps, [Step::LetOloOpenFiles { uid: roots.uid, hard: 524_288 }]);
+        assert!(fix.root && fix.label == "Raise the Limit");
+        assert_eq!(
+            fix.steps.iter().map(Step::describe).collect::<Vec<_>>(),
+            [
+                "Writing /etc/security/limits.d/95-olo-open-files.conf",
+                "Writing /etc/systemd/system.conf.d/95-olo-open-files.conf",
+                "Writing /etc/systemd/user.conf.d/95-olo-open-files.conf",
+                "Removing /etc/security/limits.d/80-olo-open-files.conf",
+                "Removing /etc/systemd/system.conf.d/80-olo-open-files.conf",
+                "Removing /etc/systemd/user.conf.d/80-olo-open-files.conf",
+                "Reloading systemd for its limits",
+                "Letting Olo's programs running now keep more files open",
+            ]
+        );
+        assert_eq!(fix.steps.last(), Some(&Step::LetOloOpenFiles { uid: u, hard: 1_048_576 }));
+        assert!(
+            written(fix, 0)
+                .ends_with(&format!("\n* soft nofile 1048576\n* hard nofile 1048576\nroot soft nofile 1048576\nroot hard nofile 1048576\n{u}:{u} soft nofile 1048576\n{u}:{u} hard nofile 1048576\n")),
+            "{}",
+            written(fix, 0)
+        );
+        assert!(written(fix, 1).ends_with("\n[Manager]\nDefaultLimitNOFILE=1048576:1048576\n") && written(fix, 2) == written(fix, 1));
+        let ours = fix.clone();
         // Half way to the limit (three displays' windows): a problem.
         program(950, "olo-app-server", "1024", "524288", 696);
         let f = look(&roots).find("open-files").cloned().unwrap();
         assert!(f.severity == Severity::Problem && f.detail.contains("It has 696 open now."), "{f:?}");
-        // The account's own limit low: its limits written too, as root.
-        program(950, "olo-app-server", "1024", "4096", 40);
-        let f = look(&roots).find("open-files").cloned().unwrap();
-        let fix = f.fix.as_ref().unwrap();
-        assert!(fix.root && f.detail.contains("this system's own limit is low"));
-        assert_eq!(
-            fix.steps.iter().map(Step::describe).collect::<Vec<_>>(),
-            [
-                "Writing /etc/security/limits.d/80-olo-open-files.conf",
-                "Writing /etc/systemd/system.conf.d/80-olo-open-files.conf",
-                "Writing /etc/systemd/user.conf.d/80-olo-open-files.conf",
-                "Letting Olo's programs running now keep more files open",
-            ]
-        );
-        let Step::WriteFile { content, .. } = &fix.steps[0] else { panic!("not a file") };
-        assert!(content.ends_with(&format!("{u}:{u} hard nofile 524288\n", u = roots.uid)), "{content}");
-        assert!(open_files_systemd_conf().ends_with("[Manager]\nDefaultLimitNOFILE=1024:524288\n"));
-        // Raised (what each does as it starts, and what the fix does): fine.
-        program(950, "olo-app-server", "524288", "524288", 696);
-        program(951, "olo-tracker", "524288", "524288", 30);
+        // Fixed: Olo's files as the fix writes them (for another account
+        // too: its id in them changes nothing), the older ones gone,
+        // every Olo program raised.
+        for step in &ours.steps[..3] {
+            let Step::WriteFile { path, content, .. } = step else { unreachable!() };
+            w(path.strip_prefix("/").unwrap().to_str().unwrap(), &content.replace(&format!("{u}:{u}"), "1234:1234"));
+        }
+        for path in OLD_OPEN_FILES_CONFS {
+            std::fs::remove_file(fs.join(path)).unwrap();
+        }
+        program(950, "olo-app-server", "1048576", "1048576", 696);
+        program(951, "olo-tracker", "1048576", "1048576", 30);
         let r = look(&roots);
         assert!(r.findings.is_empty(), "{:?}", r.findings);
-        assert!(r.fine.iter().any(|f| f.title == "Olo's programs may keep the files they need open" && f.detail == "The window server may keep 524,288 open, and has 696."), "{:?}", r.fine);
+        assert!(r.fine.iter().any(|f| f.title == "Olo's programs may keep the files they need open" && f.detail == "The window server may keep 1,048,576 open, and has 696."), "{:?}", r.fine);
+        // One started before the fix, where the system's limit is enough:
+        // raised in place, with no password and no file written.
+        program(951, "olo-tracker", "1024", "1048576", 30);
+        let f = look(&roots).find("open-files").cloned().unwrap();
+        let fix = f.fix.as_ref().unwrap();
+        assert!(!fix.root && fix.steps == [Step::LetOloOpenFiles { uid: u, hard: 1_048_576 }], "{fix:?}");
+        assert!(f.detail.ends_with("Raise the Limit raises it now for those already running, and for what they start from now on."), "{}", f.detail);
+        // Every program raised, but an older Olo Doctor's files there, or
+        // Olo's saying fewer: what the next login would have again, so
+        // they're written anew.
+        program(951, "olo-tracker", "1048576", "1048576", 30);
+        older(&w);
+        let f = look(&roots).find("open-files").cloned().unwrap();
+        assert_eq!(f.title, "Olo's limits on open files are an older Olo's");
+        assert!(f.fix.as_ref().is_some_and(|fix| fix.root && fix.steps.len() == 8), "{f:?}");
+        for path in OLD_OPEN_FILES_CONFS {
+            std::fs::remove_file(fs.join(path)).unwrap();
+        }
+        w(OPEN_FILES_SYSTEMD_CONFS[1], "# Olo: …\n[Manager]\nDefaultLimitNOFILE=1024:1048576\n");
+        let f = look(&roots).find("open-files").cloned().unwrap();
+        assert!(f.title == "Olo's limits on open files are an older Olo's" && f.fix.as_ref().is_some_and(|fix| fix.root && fix.steps.len() == 5), "{f:?}");
+        // The kernel's own ceiling lower than Olo's number (fs.nr_open):
+        // never more than it, or no login can be given them.
+        w("proc/sys/fs/nr_open", "524288\n");
+        program(950, "olo-app-server", "1024", "524288", 40);
+        program(951, "olo-tracker", "1024", "524288", 30);
+        let f = look(&roots).find("open-files").cloned().unwrap();
+        let fix = f.fix.as_ref().unwrap();
+        assert!(fix.root && written(fix, 0).contains("\n* soft nofile 524288\n* hard nofile 524288\n") && !written(fix, 0).contains("1048576"), "{}", written(fix, 0));
+        assert_eq!(fix.steps.last(), Some(&Step::LetOloOpenFiles { uid: u, hard: 524_288 }));
+        // A process of the account's with a billion at most (a
+        // container's, as its runtime gave it; another account's line in
+        // the login's files; a group's it isn't in): neither number taken
+        // from it.
+        w("proc/sys/fs/nr_open", "1073741816\n");
+        program(953, "node", "1073741816", "1073741816", 3);
+        w("etc/security/limits.d/60-others.conf", "someone hard nofile 8388608\n@builders hard nofile 8388608\n");
+        let f = look(&roots).find("open-files").cloned().unwrap();
+        let fix = f.fix.as_ref().unwrap();
+        assert!(
+            written(fix, 0)
+                .ends_with(&format!("\n* soft nofile 1048576\n* hard nofile 1048576\nroot soft nofile 1048576\nroot hard nofile 1048576\n{u}:{u} soft nofile 1048576\n{u}:{u} hard nofile 1048576\n")),
+            "{}",
+            written(fix, 0)
+        );
+        assert!(written(fix, 1).ends_with("DefaultLimitNOFILE=1048576:1048576\n"), "{}", written(fix, 1));
+        // More at most where this computer's own settings give more, a
+        // login's or systemd's: never written fewer; to start with, still
+        // Olo's number.
+        w("etc/security/limits.d/50-site.conf", "*    hard    nofile    4194304\n");
+        for (at, path) in [(0, "etc/security/limits.d/50-site.conf"), (1, "etc/systemd/system.conf.d/50-site.conf")] {
+            if at == 1 {
+                std::fs::remove_file(fs.join("etc/security/limits.d/50-site.conf")).unwrap();
+                w(path, "[Manager]\nDefaultLimitNOFILE=1024:4194304\n");
+            }
+            let f = look(&roots).find("open-files").cloned().unwrap();
+            let fix = f.fix.as_ref().unwrap();
+            assert!(
+                fix.root
+                    && written(fix, 0).ends_with(&format!(
+                        "\n* soft nofile 1048576\n* hard nofile 4194304\nroot soft nofile 1048576\nroot hard nofile 4194304\n{u}:{u} soft nofile 1048576\n{u}:{u} hard nofile 4194304\n"
+                    ))
+                    && written(fix, 1).ends_with("DefaultLimitNOFILE=1048576:4194304\n"),
+                "{path}: {}",
+                written(fix, 0)
+            );
+            assert_eq!(fix.steps.last(), Some(&Step::LetOloOpenFiles { uid: u, hard: 4_194_304 }));
+        }
+        // A group the account is in given more (its own line would
+        // outrank the group's), or no limit (the kernel's ceiling): the
+        // same.
+        let most = |files: &[(&str, &str)]| {
+            for (path, text) in files {
+                w(path, text);
+            }
+            let f = look(&roots).find("open-files").cloned().unwrap();
+            let text = written(f.fix.as_ref().unwrap(), 0);
+            assert!(text.contains("\n* soft nofile 1048576\n"), "{text}");
+            text.lines().find_map(|l| l.strip_prefix("* hard nofile ")).unwrap().to_owned()
+        };
+        assert_eq!(most(&[("etc/passwd", &format!("dana:x:{u}:{u}::/home/dana:/bin/bash\n")), ("etc/group", &format!("dana:x:{u}:\nbuilders:x:1500:sam,dana\n"))]), "8388608");
+        assert_eq!(most(&[("etc/security/limits.d/60-others.conf", "@dana hard nofile unlimited\n")]), "1073741816");
         assert_eq!((thousands(7), thousands(1024), thousands(1_048_576)), ("7".into(), "1,024".into(), "1,048,576".into()));
     }
 
@@ -6112,9 +6586,13 @@ mod tests {
         assert!(fine(&look(&at(with_session(Some(&[("LANG", "nl_NL.UTF-8")])))), "nl_NL.UTF-8"));
     }
 
-    /// The inotify limit: low with most of it taken, a problem; with
-    /// few taken, advice; raised to 8,192 now and at every start; fine
-    /// at 8,192.
+    /// Following files: the instances low with most of them taken, a
+    /// problem; with few taken, advice; the watches, the queue and the
+    /// files open on the whole computer each found low too, and an older
+    /// Olo's file of them. The fix gives each Olo's number (or keeps more
+    /// where there is more), now and at every start, and takes the older
+    /// file away. All of it so: fine. The installer's steps are the
+    /// same fix's.
     #[test]
     fn programs_may_follow_their_files() {
         let (fs, roots) = machine("inotify");
@@ -6139,26 +6617,63 @@ mod tests {
             inotify(roots, &procs, &mut r);
             r
         };
-        w("proc/sys/fs/inotify/max_user_instances", "4\n");
+        let sysctl = |instances: &str, watches: &str, queued: &str, files: &str| {
+            w("proc/sys/fs/inotify/max_user_instances", &format!("{instances}\n"));
+            w("proc/sys/fs/inotify/max_user_watches", &format!("{watches}\n"));
+            w("proc/sys/fs/inotify/max_queued_events", &format!("{queued}\n"));
+            w("proc/sys/fs/file-max", &format!("{files}\n"));
+        };
+        // Fedora as it comes but for the instances, and an older Olo
+        // Doctor's file of them.
+        sysctl("4", "524288", "16384", "9223372036854775807");
+        w("etc/sysctl.d/90-olo-inotify.conf", "# Olo: room for every program that follows files as they change.\nfs.inotify.max_user_instances = 8192\n");
         let r = look(&roots);
         let f = r.find("inotify-instances").unwrap();
         assert_eq!((f.severity, f.title.as_str()), (Severity::Problem, "Only 4 programs may follow files at once"));
-        assert!(f.detail.contains("this account's 4, and 3 are taken"), "{}", f.detail);
+        assert!(f.detail.contains("this account's 4, and 3 are taken") && f.detail.contains("with up to 1,048,576 changes waiting for each, now and at every start"), "{}", f.detail);
         let fix = f.fix.as_ref().unwrap();
         assert!(fix.root && fix.label == "Raise the Limit");
+        let content = "# Olo: programs may follow as many files as they need as they change, and open as many (Olo Doctor, Raise the Limit;\n\
+                       # Olo's numbers, or more where this computer had more). A file followed holds a little of the kernel's memory while it's followed.\n\
+                       fs.inotify.max_user_instances = 2147483647\nfs.inotify.max_user_watches = 2147483647\nfs.inotify.max_queued_events = 1048576\nfs.file-max = 9223372036854775807\n";
         assert_eq!(
             fix.steps,
             [
-                Step::WriteFile { path: "/etc/sysctl.d/90-olo-inotify.conf".into(), content: INOTIFY_SYSCTL.into(), mode: 0o644 },
-                Step::WriteSysfs { path: "/proc/sys/fs/inotify/max_user_instances".into(), value: "8192".into() }
+                Step::WriteFile { path: "/etc/sysctl.d/99-olo-files.conf".into(), content: content.into(), mode: 0o644 },
+                Step::WriteSysfs { path: "/proc/sys/fs/inotify/max_user_instances".into(), value: "2147483647".into() },
+                Step::WriteSysfs { path: "/proc/sys/fs/inotify/max_user_watches".into(), value: "2147483647".into() },
+                Step::WriteSysfs { path: "/proc/sys/fs/inotify/max_queued_events".into(), value: "1048576".into() },
+                Step::RemoveFile { path: "/etc/sysctl.d/90-olo-inotify.conf".into() },
             ]
         );
-        assert!(INOTIFY_SYSCTL.lines().any(|l| l == "fs.inotify.max_user_instances = 8192"));
-        w("proc/sys/fs/inotify/max_user_instances", "128\n");
+        // The installer runs the same, with the open files' before it.
+        let installs = file_limits_steps(&roots.fs, roots.uid);
+        assert!(installs.ends_with(&fix.steps) && installs.len() == fix.steps.len() + 4, "{installs:?}");
+        sysctl("128", "524288", "16384", "9223372036854775807");
         assert_eq!(look(&roots).find("inotify-instances").unwrap().severity, Severity::Advice, "few taken: advice");
-        w("proc/sys/fs/inotify/max_user_instances", "8192\n");
+        // An older Rex's Tweaks' numbers: each that's short is said.
+        let _ = std::fs::remove_file(fs.join("etc/sysctl.d/90-olo-inotify.conf"));
+        sysctl("2147483647", "1048576", "65536", "2097152");
+        assert_eq!(look(&roots).find("inotify-instances").unwrap().title, "Programs may follow only 1,048,576 files and folders at once");
+        sysctl("2147483647", "2147483647", "65536", "2097152");
+        assert_eq!(look(&roots).find("inotify-instances").unwrap().title, "Only 65,536 changes may wait for a program that follows files");
+        sysctl("2147483647", "2147483647", "1048576", "2097152");
+        let f = look(&roots).find("inotify-instances").cloned().unwrap();
+        assert_eq!(f.title, "Only 2,097,152 files may be open at once on this computer");
+        assert_eq!(f.fix.as_ref().unwrap().steps[1..], [Step::WriteSysfs { path: "/proc/sys/fs/file-max".into(), value: "9223372036854775807".into() }]);
+        // More than Olo's number where the computer has more: kept so.
+        sysctl("2147483647", "2147483647", "4194304", "2097152");
         let r = look(&roots);
-        assert!(r.findings.is_empty() && r.fine[0].detail.starts_with("Up to 8,192 programs"), "{:?}", r.fine);
+        let Step::WriteFile { content: more, .. } = &r.find("inotify-instances").unwrap().fix.as_ref().unwrap().steps[0] else { panic!("not a file") };
+        assert!(more.contains("\nfs.inotify.max_queued_events = 4194304\n"), "{more}");
+        // All of it so, but Olo's own file saying fewer: written anew.
+        sysctl("2147483647", "2147483647", "1048576", "9223372036854775807");
+        w("etc/sysctl.d/99-olo-files.conf", "# Olo: …\nfs.inotify.max_user_instances = 8192\n");
+        let f = look(&roots).find("inotify-instances").cloned().unwrap();
+        assert_eq!((f.title.as_str(), f.fix.as_ref().unwrap().steps.len()), ("Olo's limits on following files are an older Olo's", 1));
+        w("etc/sysctl.d/99-olo-files.conf", content);
+        let r = look(&roots);
+        assert!(r.findings.is_empty() && r.fine[0].detail == "Programs may follow as many files as they need as they change, with up to 1,048,576 changes waiting for each.", "{:?}", r.fine);
     }
 
     /// Swappiness: with swap on and the kernel's 60, set to 1 now and at

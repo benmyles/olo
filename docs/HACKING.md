@@ -1045,39 +1045,120 @@ needed not just app_server"). A program starts with a login's soft
 limit on open files, 1,024 (kept low by systemd for programs that
 still use `select`), and may raise itself to the hard one (524,288 on
 Fedora; "unlimited" isn't given for files). Every Olo program does, as
-the first thing it does: `olo_crash::install()` calls
-`olo_crash::raise_open_files()` (the same test that holds every
-`main` to `install` holds it to this), and what a program starts
-inherits it: olo-session first, so its whole session. Why it matters
-most to app_server: every client's connection, every window's buffer
-(a dmabuf each) and every sync object is a file to it. On three
-displays it had 696 open of its 1,024 (295 dmabufs, 166 sync objects,
-131 sockets); Deskbar's folding made every tiled window draw anew,
-each new swapchain bringing more, and past the limit the kernel drops
-the descriptors a program sends: app_server logged "file descriptor
-expected … import_timeline" and the program was gone (Terminal and
-Tracker, the desktop's icons with it). Reproduced in a test session
-(`prlimit --pid APP_SERVER --nofile=N:524288`, N a few over what it
-has, then more apps opened). With none left at all, three things
-happened and two are mended: a listening socket with a connection it
-couldn't take woke the loop for ever (171,619 "accept failed" in a
-second and a half; `olo_system::fds::Reserve` now takes the connection
-with a descriptor held back and closes it: app_server's three
-listeners, its IPC socket and the proxy's), and the GPU driver aborts
-when it can't make a descriptor (`DRM_IOCTL_SYNCOBJ_HANDLE_TO_FD ioctl
-failed (24)`, SIGABRT), which is the driver's and why the limit is to
-be never reached. A session started from a shell held to 1,024 now has
-olo-session, the proxy, app_server and what they start at 524,288
-(app_server's log: "the most files this may keep open"). Olo Doctor
-(`open_files`, finding `open-files`) finds Olo's programs still held
-under 65,536 (`olo_crash::OPEN_FILES_ENOUGH`: started by a build from
-before, or on a system whose hard limit is low; a Problem when the
-window server is half way to its limit), and "Raise the Limit" raises
-the running ones in place (`Step::LetOloOpenFiles`, `prlimit` on each
-`olo-…` of the account, no password), writing the login's and
-systemd's limits first where the hard limit itself is low
-(`/etc/security/limits.d/80-olo-open-files.conf`,
-`/etc/systemd/{system,user}.conf.d/80-olo-open-files.conf`, with one).
+far as Olo's number (below), as the first thing it does:
+`olo_crash::install()` calls `olo_crash::raise_open_files()` (the same
+test that holds every `main` to `install` holds it to this), and what
+a program starts inherits it: olo-session first, so its whole session.
+Why it matters most to app_server: every client's connection, every
+window's buffer (a dmabuf each) and every sync object is a file to it.
+On three displays it had 696 open of its 1,024 (295 dmabufs, 166 sync
+objects, 131 sockets); Deskbar's folding made every tiled window draw
+anew, each new swapchain bringing more, and past the limit the kernel
+drops the descriptors a program sends: app_server logged "file
+descriptor expected … import_timeline" and the program was gone
+(Terminal and Tracker, the desktop's icons with it). Reproduced in a
+test session (`prlimit --pid APP_SERVER --nofile=N:524288`, N a few
+over what it has, then more apps opened). With none left at all, three
+things happened and two are mended: a listening socket with a
+connection it couldn't take woke the loop for ever (171,619 "accept
+failed" in a second and a half; `olo_system::fds::Reserve` now takes
+the connection with a descriptor held back and closes it: app_server's
+three listeners, its IPC socket and the proxy's), and the GPU driver
+aborts when it can't make a descriptor
+(`DRM_IOCTL_SYNCOBJ_HANDLE_TO_FD ioctl failed (24)`, SIGABRT), which
+is the driver's and why the limit is to be never reached. A session
+started from a shell held to 1,024 now has olo-session, the proxy,
+app_server and what they start at 524,288 (app_server's log: "the most
+files this may keep open").
+
+**1,048,576 everywhere, to start with** (Ben, 2026-12-09: "make the
+file limits unlimited everywhere", and 1,048,576 for open files as his
+answer): every program starts with that many files it may keep open
+(the soft limit) on an Olo computer (Olo Doctor and the installer), a
+Rex server (its Tweaks) and an Armada host, and may raise itself to
+that at most (the hard limit), or more where the computer's own
+settings for a sign-in or a service already give more. The most is
+never lowered; the start is never taken from what something has: a
+container's runtime gives its processes a billion (Docker's
+1,073,741,816), and a program that closes or sizes by every descriptor
+up to its soft limit takes minutes or gigabytes there. One number,
+`olo_crash::OPEN_FILES_LIMIT`, beside inotify's (`INOTIFY_MOST`,
+`INOTIFY_QUEUED`) and the whole computer's (`FILE_MAX_MOST`), each
+with what it costs in its comment. Neither is written above the
+kernel's own ceiling (`fs.nr_open`: past it pam_limits can't set a
+login's limits; Fedora then refuses the login, Debian lets it in with
+fewer and says so only in its journal). Olo's programs give themselves
+the same as they start (`olo_crash::raise_open_files`: the soft limit
+raised towards the hard one as far as Olo's number, never lowered),
+and what they start has it; Olo Doctor's fix gives those running the
+same. What it changes for a program that still keeps its descriptors
+in `select`'s fixed set of 1,024, which logins and systemd started at
+1,024 for: nothing until it holds 1,024 files; past that, where it was
+refused the next one (an error it can report) it is given number 1,024
+or above, which the set has no room for, and it stops ("buffer
+overflow detected", built with Fedora's checks) or writes over its own
+memory. Nothing of Olo's uses `select`, and what Olo's programs start
+has had their raised limit all along. A loop over every descriptor up
+to the soft limit (armada-proto's `fds::close_from_but` and
+`cloexec_from`, only where the kernel refuses `close_range`) is held
+at 1 << 20, which is the same number.
+
+Olo Doctor (`open_files`, finding `open-files`) finds Olo's programs
+held under it (started by a build from before, or on a system whose
+own limit is lower: Fedora's 524,288; a Problem when the window server
+is half way to its limit), and Olo's own files of it saying fewer (an
+older Olo's: 524,288, 1,024 to start with), and "Raise the Limit"
+raises the running ones in place (`Step::LetOloOpenFiles`, `prlimit`
+on each `olo-…` of the account, as they would give themselves, no
+password where their hard limit allows). Where the system's limit is
+lower or the files are older, as root it also writes them for everyone
+(`*`), root and the account
+(`/etc/security/limits.d/95-olo-open-files.conf`, read at each login;
+`/etc/systemd/{system,user}.conf.d/95-olo-open-files.conf`,
+`DefaultLimitNOFILE=START:MOST`): Olo's number to start with, and at
+most that or more where this computer's own settings give more
+(`open_files_set`: the hard limits PAM's files give everyone, root,
+the account or a group it is in by name (`@G`; `%G` counts logins
+alone), and systemd's `DefaultLimitNOFILE` for services, Olo's own
+among them, "no limit" read as the kernel's ceiling; read from the
+files alone, since a container's process, or one service's, has what
+its runtime or its unit gave it, which no file of the computer's
+says); takes an older Doctor's `80-olo-open-files.conf` away; has
+systemd read them (the system's services have them from their next
+start), raises the account's own service manager's hard limit in place
+and has it read them as the person (`after_fix`: its services have
+them from their next start), and every login has them from the next;
+the finding says which holds when. The installer gives the same as Olo
+is installed (`checks::file_limits_steps`, with the files followed,
+below).
+
+**Doctor's files beside Rex's Tweaks'.** A computer that is a Rex
+server too may have Tweaks' `90-olo.conf` in the same three folders,
+read before Doctor's `95-olo-open-files.conf` (an older Doctor's were
+`80-…`, read before Tweaks'; its fix takes them away). pam_limits
+reads `limits.conf`, then `limits.d`'s files in name order, and keeps
+for each limit the line of the highest rank that applies, the later of
+two alike: a line for one account, by its name (`root`) or its id
+(`1000:1000`), outranks every line for `*`, whichever file it is in.
+So the account and root sign in with Doctor's own lines whatever any
+other file says for `*`; other accounts with the last `*` line read,
+Doctor's unless a file named after it says otherwise. systemd reads
+the files of `system.conf.d` and of `user.conf.d` in name order, the
+later saying last: Doctor's, for the system's services and every
+account's. Doctor writes the most no lower than Tweaks' or any other
+file of the computer's gives (it reads them all as the computer's own
+settings), and both start every program at Olo's number, so neither
+lowers the other; and Doctor's finding can't come back for ever where
+Tweaks' file says fewer, since Doctor's is read after it everywhere a
+login or a service takes its limits. Seen on a Fedora 44 machine
+(2026-12-10): with Tweaks' files of an older Olo saying 524,288, every
+sign-in and service had Doctor's 1,048,576; with a `99-…` file after
+Doctor's saying 4,096 and 65,536 for `*`, the account and root kept
+1,048,576 and another account had 4,096; saying 2,097,152 and
+4,194,304, the other account had those, and Doctor's next fix wrote
+4,194,304 as the most for all (a file of `system.conf.d` named after
+Doctor's would hold the services the same; Doctor doesn't look for
+one).
 
 **Following files, the same way.** Every program that follows files as
 they change holds one of the account's inotify instances (an Olo
@@ -1088,9 +1169,19 @@ screen runs its own Deskbar, Tracker, Notifications, Weather and
 portal, and each Chrome takes two: with ten screens open 125 were
 taken (2026-11-18), and a program starting then got none. Olo Doctor
 (`inotify`, finding `inotify-instances`; a Problem from three quarters
-taken) keeps 8,192 in `/etc/sysctl.d/90-olo-inotify.conf` and sets it
-at once (`Step::WriteSysfs`); an instance costs a little kernel memory,
-and only while it's used. And a refusal isn't kept: `watch` tries again
+of the instances taken) gives the instances and the watches the
+kernel's most (2,147,483,647: no limit, in effect), the events waiting
+for a program 1,048,576 (not the most: that limit is what keeps a
+program that stops reading from filling the kernel's memory; past it
+the program is told it missed some and looks again), and the files
+open on the whole computer the kernel's most (as systemd does), in
+`/etc/sysctl.d/99-olo-files.conf` (after Rex's Tweaks' own, so that an
+older one of those isn't what each start ends with) and at once
+(`Step::WriteSysfs`), and takes the older `90-olo-inotify.conf` (8,192)
+away; it finds an older Olo's file saying fewer too. What no limit on
+watches costs: each holds about a kilobyte of the kernel's memory,
+never swapped, while it lasts, and a program that adds watches without
+end is no longer stopped before memory is. And a refusal isn't kept: `watch` tries again
 at the next call (it kept the refusal for the program's life, so a
 program started then never followed a file), and says in the log what
 was refused and that Doctor raises the limit
@@ -18242,7 +18333,10 @@ are open, and what's checked, come back after an upgrade. `OLO_DOCTOR_DEMO=1`
 (`demo.rs`) shows a made-up report, one of every kind, a fine list with
 an undo, an ignored finding, without looking at the computer it runs on
 or telling its Deskbar; its fixes change nothing (one fails, to show a
-failure), so the window can be tried headless.
+failure), so the window can be tried headless. Its file limits are
+the checks' own words on a made-up computer (`checks::file_limits_demo`);
+`OLO_DOCTOR_DEMO=limits` shows them alone, short and as they should
+be, to look at their words at every scale.
 
 `checks.rs` finds; each `Finding` carries its `Fix` as
 `Step`s (`fix.rs`: write a file, set a sysfs knob, remove a file, start,
@@ -34541,18 +34635,29 @@ each a few settings:
   the server is told to read its settings again, and taken out if it
   refuses; a host whose `sshd_config` reads no such folder is told
   so).
-- *Open files and tasks*: 1,048,576 open files for sign-ins
-  (`limits.d/90-olo.conf`) and for services (systemd's
-  `system.conf.d` and `user.conf.d`: `DefaultLimitNOFILE`), no limit
-  on tasks (`DefaultTasksMax`, logind's `UserTasksMax`). Never more
-  than can be set (the kernel's `fs.nr_open`; what root's own shell
-  can give itself, which in a container is what it has): a sign-in
-  that can't set its limits is refused ("su: cannot open session:
-  Permission denied", met in a container the first time this ran), so
-  a sign-in is tried after, and the file taken out if it fails.
-- *Kernel limits* (`sysctl.d/90-olo-kernel.conf`): `fs.file-max`,
-  inotify's watches, instances and queue, `fs.aio-max-nr`,
-  `kernel.pid_max`, `vm.max_map_count`.
+- *Open files and tasks*: every program starts with 1,048,576 open
+  files (`olo_crash::OPEN_FILES_LIMIT`; never what the host has: a
+  container's root may have a billion), and may raise itself to that,
+  or more where root's own sign-in (`ulimit -Hn`) or systemd's
+  `DefaultLimitNOFILE` already gives more (never lowered). Read as
+  `ulimit -Sn` and `-Hn`, systemd's `DefaultLimitNOFILESoft` and
+  `DefaultLimitNOFILE`; written for sign-ins (`limits.d/90-olo.conf`)
+  and for services (systemd's `system.conf.d` and `user.conf.d`:
+  `DefaultLimitNOFILE=START:MOST`), with no limit on tasks
+  (`DefaultTasksMax`, logind's `UserTasksMax`). Neither more than can
+  be set (the kernel's `fs.nr_open`; what root's own shell can give
+  itself, which in a container is what it has): that is what keeps the
+  host's sign-ins working. A sign-in whose limits can't be set is
+  refused on Fedora ("su: cannot open session: Permission denied", met
+  in a container the first time this ran) and let in with fewer on
+  Debian, said only in its journal; the sign-in tried after, the file
+  taken out if it's refused, catches it only where it is.
+- *Kernel limits* (`sysctl.d/90-olo-kernel.conf`): `fs.file-max` and
+  inotify's watches and instances at the kernel's most (shown as no
+  limit), inotify's queue 1,048,576, `fs.aio-max-nr`,
+  `kernel.pid_max`, `vm.max_map_count`. Applied again, what Olo's file
+  had is kept (LOOK reads it): its other settings, and what each noted
+  the host had before Olo, which Put Back… restores.
 - *Writing to disk* (`90-olo-writeback.conf`): as Ben gave them,
   `vm.dirty_background_bytes` 8 GB, `vm.dirty_bytes` 32 GB,
   `vm.dirty_expire_centisecs` 6000, on a machine with the memory for

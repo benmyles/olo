@@ -1057,8 +1057,8 @@ mod tests {
     #[test]
     fn a_change_of_limits_shows_every_setting_and_what_it_costs() {
         use crate::tune::{Tune, Tuning};
-        let comes = "vm.dirty_background_ratio 10\nvm.dirty_ratio 20\nram 67108864\nMaxSessions 10\nopen files 1048576\nDefaultLimitNOFILE 1048576\nDefaultTasksMax infinity\nfs.file-max 9223372036854775807\n\
-            fs.inotify.max_user_watches 524288\nfs.inotify.max_user_instances 8192\nfs.inotify.max_queued_events 65536\nfs.aio-max-nr 1048576\nkernel.pid_max 4194304\nvm.max_map_count 1048576\n\
+        let comes = "vm.dirty_background_ratio 10\nvm.dirty_ratio 20\nram 67108864\nMaxSessions 10\nopen files 1048576\nopen files at start 1048576\nDefaultLimitNOFILE 1048576\nDefaultLimitNOFILESoft 1048576\nDefaultTasksMax infinity\nfs.file-max 9223372036854775807\n\
+            fs.inotify.max_user_watches 524288\nfs.inotify.max_user_instances 2147483647\nfs.inotify.max_queued_events 1048576\nfs.aio-max-nr 1048576\nkernel.pid_max 4194304\nvm.max_map_count 1048576\n\
             vm.dirty_background_bytes 0\nvm.dirty_bytes 0\nvm.dirty_expire_centisecs 3000\nvm.swappiness 10\nvm.vfs_cache_pressure 50\ntemporary files 1\n\
             rex.v1.mode=shared\nrex.v1.kept.system=0\nrex.v1.kept.user=0\nrex.v1.status.system=ok\nrex.v1.unit.system=/usr/bin/rex server run --log-format text\nrex.v1.loaded.system=/usr/bin/rex server run --log-format text --max-windows 512 --max-panes 128 --max-sessions 128 --max-blocks 4096\nrex.v1.stale.system=0\n\
             default shell /usr/local/bin/brush\nbrush there\nbrush 1\n";
@@ -1071,7 +1071,7 @@ mod tests {
             shown.lines().all(|l| l.chars().count() == wide || !l.contains("  "))
         };
         let one = Action::Tune(vec![Tune::Kernel]);
-        assert_eq!(words(&one.shown(&server)), ["now new", "fs.inotify.max_user_watches 524,288 1,048,576"]);
+        assert_eq!(words(&one.shown(&server)), ["now new", "fs.inotify.max_user_watches 524,288 no limit"]);
         assert!(in_columns(&one.shown(&server)), "{}", one.shown(&server));
         assert_eq!((one.title().as_str(), one.verb(), one.warning(&server)), ("Apply “Kernel limits”", "Apply", None));
         let all = Action::Tune(server.tuning.as_ref().unwrap().short());
@@ -1082,7 +1082,7 @@ mod tests {
                 // (A kind that is one setting: one line, by its own name.)
                 "SSH sessions 10 1,024",
                 "Kernel limits",
-                "fs.inotify.max_user_watches 524,288 1,048,576",
+                "fs.inotify.max_user_watches 524,288 no limit",
                 "Writing to disk",
                 "vm.dirty_background_bytes not set 8 GB",
                 "vm.dirty_bytes not set 32 GB",

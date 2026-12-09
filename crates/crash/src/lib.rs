@@ -120,10 +120,6 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
-/// How many files a program may keep open below which it is held too
-/// tight (Olo Doctor says so): a login's 1,024 is, 65,536 isn't.
-pub const OPEN_FILES_ENOUGH: u64 = 65_536;
-
 /// How many files every program may keep open as it starts
 /// (RLIMIT_NOFILE's soft limit), wherever Olo sets it: an Olo computer
 /// (Olo Doctor and the installer), a Rex server (its Tweaks) and an

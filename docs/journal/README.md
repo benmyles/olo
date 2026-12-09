@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Olo Doctor: file limits raised for every program
+
+*23:39* — Olo Doctor now starts every program with 1,048,576 open files, and lets it raise that further where the computer already allows more: Olo's programs at once, the account's and the system's services as each next starts, and every login. Programs may also follow as many files as they need, with up to 1,048,576 changes waiting for each. Shown on a made-up report: inotify's 128 programs nearly taken, and an older Olo's 524,288. Rex's Tweaks asks the same of a host's open files and kernel limits.
+
+![Olo Doctor: file limits raised for every program](2026-12-09/233925-olo-doctor-file-limits-raised-for-every-program.png)
+
 ### Armada: Activity's rows say what, who and when in German
 
 *21:23* — German's Activity (2×, light, as dana), before over after. Before, every row showed its kind's icon alone: the painter knew a column by its title read back as shown, and Was, Wer and Wann were no column it knew, so nothing was drawn under them and each row was named nothing to an agent reading the window (in every language but English). Now each column is made with a key of its own, and the rows say what passed, who (a person's mark, then their name) and when, as in English; in a vertical third Who gives way and What is cut, as there.

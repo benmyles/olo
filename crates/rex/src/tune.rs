@@ -23,9 +23,15 @@
 
 use crate::provision::shell_word;
 
-/// The most open files a process is given: the kernel's own ceiling as
-/// it comes (`fs.nr_open`).
-pub const FILES: u64 = 1_048_576;
+/// The open files every process starts with: Olo's number everywhere
+/// ([`olo_crash::OPEN_FILES_LIMIT`]); and the most it may raise itself
+/// to, that or more where the host's own settings give more. Neither
+/// past the kernel's own ceiling (`fs.nr_open`).
+pub const FILES: u64 = olo_crash::OPEN_FILES_LIMIT;
+/// The open files a sign-in's programs start with (`ulimit -Sn`), as
+/// [`LOOK`] says it: "open files" is the most they may raise it to
+/// (`-Hn`).
+pub const OPEN_FILES_AT_START: &str = "open files at start";
 /// Sessions on one SSH connection (OpenSSH's default is ten: Rex opens
 /// a session for each pane, and a further connection when one is full).
 pub const SESSIONS: u64 = 1024;
@@ -187,12 +193,20 @@ impl Tune {
     pub fn wanted(self, ram: u64) -> Vec<(&'static str, u64, bool)> {
         match self {
             Tune::Sessions => vec![("MaxSessions", SESSIONS, false)],
-            Tune::Files => vec![("open files", FILES, false), ("DefaultLimitNOFILE", FILES, false), ("DefaultTasksMax", u64::MAX, false)],
+            // (Each as a sign-in starts and at most: `ulimit -Sn` and
+            // `-Hn`, and systemd's soft and hard for its services.)
+            Tune::Files => vec![
+                ("open files", FILES, false),
+                (OPEN_FILES_AT_START, FILES, false),
+                ("DefaultLimitNOFILE", FILES, false),
+                ("DefaultLimitNOFILESoft", FILES, false),
+                ("DefaultTasksMax", u64::MAX, false),
+            ],
             Tune::Kernel => vec![
-                ("fs.file-max", 2 * FILES, false),
-                ("fs.inotify.max_user_watches", FILES, false),
-                ("fs.inotify.max_user_instances", 8192, false),
-                ("fs.inotify.max_queued_events", 65_536, false),
+                ("fs.file-max", olo_crash::FILE_MAX_MOST, false),
+                ("fs.inotify.max_user_watches", olo_crash::INOTIFY_MOST, false),
+                ("fs.inotify.max_user_instances", olo_crash::INOTIFY_MOST, false),
+                ("fs.inotify.max_queued_events", olo_crash::INOTIFY_QUEUED, false),
                 ("fs.aio-max-nr", FILES, false),
                 ("kernel.pid_max", 4_194_304, false),
                 ("vm.max_map_count", FILES, false),
@@ -247,21 +261,34 @@ impl Tune {
                 shell_word(head),
                 ssh_keep = SSH_KEEP.replace("@HEAD@", &shell_word(head))
             ),
-            // (No more than can be set: a limit above the kernel's
-            // `fs.nr_open` can't be, nor one above its own where root
-            // here may not raise limits, as in a container; and a
-            // sign-in that can't set its limits is refused, "su:
-            // cannot open session: Permission denied": met in a
-            // container, 2026-11-23. So the most that this shell can
-            // give itself is what is written, and a sign-in is tried
-            // after: if it fails, the file is taken out again.)
+            // (To start with (`s`), Olo's number alone, never what
+            // something has: a container's root has a billion (Docker's
+            // 1,073,741,816), and a program that closes or sizes by
+            // every descriptor up to its soft limit takes minutes or
+            // gigabytes there. At most (`h`), that, or more where this
+            // host's own settings give more: root's sign-in's most
+            // (`ulimit -Hn`), or systemd's for its services; never
+            // lowered. Neither more than can be set: a limit above the
+            // kernel's `fs.nr_open` can't be, nor one above root's own
+            // where root here may not raise limits, as in a container.
+            // That is what keeps the host's sign-ins working: Fedora
+            // refuses a sign-in whose limits can't be set ("su: cannot
+            // open session: Permission denied", met in a container,
+            // 2026-11-23), Debian lets it in with fewer and says so only
+            // in its journal. The sign-in tried after, the file taken
+            // out again if it's refused, catches it only where a sign-in
+            // is refused.)
             Tune::Files => format!(
-                "set -e\nn={FILES}; most=$(sysctl -n fs.nr_open 2> /dev/null || echo $n); [ \"$most\" -lt \"$n\" ] && n=$most\n\
-                 (ulimit -Hn \"$n\") 2> /dev/null || n=$(ulimit -Hn)\n\
+                "set -e\ns={FILES}; h=$s\n\
+                 x=$(ulimit -Hn); if [ \"$x\" -eq \"$x\" ] 2> /dev/null && [ \"$x\" -gt \"$h\" ]; then h=$x; fi\n\
+                 d=$(systemctl show --property DefaultLimitNOFILE --value 2> /dev/null || true); if [ \"$d\" -eq \"$d\" ] 2> /dev/null && [ \"$d\" -gt \"$h\" ]; then h=$d; fi\n\
+                 most=$(sysctl -n fs.nr_open 2> /dev/null || echo $h); [ \"$most\" -lt \"$h\" ] && h=$most\n\
+                 (ulimit -Hn \"$h\") 2> /dev/null || h=$(ulimit -Hn)\n\
+                 [ \"$s\" -gt \"$h\" ] && s=$h\n\
                  mkdir -p /etc/security/limits.d /etc/systemd/system.conf.d /etc/systemd/user.conf.d /etc/systemd/logind.conf.d\n\
-                 printf '%s\\n' {head} \"* soft nofile $n\" \"* hard nofile $n\" \"root soft nofile $n\" \"root hard nofile $n\" > /etc/security/limits.d/90-olo.conf\n\
-                 printf '%s\\n' {head} '[Manager]' \"DefaultLimitNOFILE=$n:$n\" 'DefaultTasksMax=infinity' > /etc/systemd/system.conf.d/90-olo.conf\n\
-                 printf '%s\\n' {head} '[Manager]' \"DefaultLimitNOFILE=$n:$n\" > /etc/systemd/user.conf.d/90-olo.conf\n\
+                 printf '%s\\n' {head} \"* soft nofile $s\" \"* hard nofile $h\" \"root soft nofile $s\" \"root hard nofile $h\" > /etc/security/limits.d/90-olo.conf\n\
+                 printf '%s\\n' {head} '[Manager]' \"DefaultLimitNOFILE=$s:$h\" 'DefaultTasksMax=infinity' > /etc/systemd/system.conf.d/90-olo.conf\n\
+                 printf '%s\\n' {head} '[Manager]' \"DefaultLimitNOFILE=$s:$h\" > /etc/systemd/user.conf.d/90-olo.conf\n\
                  printf '%s\\n' {head} '[Login]' 'UserTasksMax=infinity' > /etc/systemd/logind.conf.d/90-olo.conf\n\
                  systemctl daemon-reexec\n\
                  if command -v su > /dev/null 2>&1 && ! su - root -c true > /dev/null 2>&1; then rm -f /etc/security/limits.d/90-olo.conf; echo 'Rex: A sign-in was refused with the new limits; they were taken out again.'; exit 1; fi\n",
@@ -316,7 +343,33 @@ impl Tune {
                     ("vm.dirty_bytes", Some(0)) => format!("# was: vm.dirty_ratio = {}", tuning.ratios.1.unwrap_or(20)),
                     (name, now) => format!("# was: {name} = {}", now.map_or("?".to_owned(), |n| n.to_string())),
                 };
-                let lines: Vec<String> = short.iter().flat_map(|v| [was(v), format!("{} = {}", v.name, v.wanted)]).map(|l| shell_word(&l)).collect();
+                // (What Olo's file holds already, setting by setting, each
+                // with what it noted was: kept for the settings not written
+                // now, which a file of the short ones alone lost at the
+                // next start; and for those that are, the first note, so
+                // that Put Back… gives the host what it had before Olo.)
+                let mut kept: Vec<(&str, Option<&str>, &str)> = Vec::new();
+                let mut noted = None;
+                for line in tuning.kept_lines.iter().filter(|(tune, _)| *tune == self).map(|(_, line)| line.as_str()) {
+                    if line.starts_with("# was: ") {
+                        noted = Some(line);
+                    } else if let Some((name, _)) = line.split_once(" = ").filter(|(name, _)| !name.starts_with('#')) {
+                        kept.push((name, noted.take(), line));
+                    }
+                }
+                let mut lines: Vec<String> = Vec::new();
+                for (name, noted, line) in &kept {
+                    if !short.iter().any(|v| v.name == *name) {
+                        lines.extend(noted.map(str::to_owned));
+                        lines.push((*line).to_owned());
+                    }
+                }
+                for v in &short {
+                    let noted = kept.iter().find(|(name, ..)| *name == v.name).and_then(|(_, noted, _)| *noted);
+                    lines.push(noted.map_or_else(|| was(v), str::to_owned));
+                    lines.push(format!("{} = {}", v.name, v.wanted));
+                }
+                let lines: Vec<String> = lines.iter().map(|l| shell_word(l)).collect();
                 format!("set -e\nmkdir -p /etc/sysctl.d\nprintf '%s\\n' {} {} > {file}\nsysctl -q -p {file}\n", shell_word(head), lines.join(" "))
             }
         })
@@ -1586,7 +1639,13 @@ impl Value {
 /// setting is one of bytes, "no limit", else the number with its
 /// thousands apart.
 pub fn said(name: &str, value: u64) -> String {
-    if value == u64::MAX {
+    // (Or the most the kernel allows of it: no limit, in effect.)
+    let most = match name {
+        "fs.inotify.max_user_watches" | "fs.inotify.max_user_instances" => olo_crash::INOTIFY_MOST,
+        "fs.file-max" => olo_crash::FILE_MAX_MOST,
+        _ => u64::MAX,
+    };
+    if value == u64::MAX || value == most {
         return "no limit".to_owned();
     }
     if name == TEMP_ON_DISK {
@@ -1890,6 +1949,11 @@ pub struct Tuning {
     /// Extra state for [`Tune::RexLimits`]: running server limits,
     /// stale drop-in after a Rex upgrade, or a shadowing drop-in.
     pub rex_limits: RexLimits,
+    /// The lines of Olo's own file of kernel settings for each kind that
+    /// has one ([`Tune::Kernel`], [`Tune::Writeback`], [`Tune::Memory`]),
+    /// as the host has it: what applying it again keeps of it.
+    #[serde(default)]
+    pub kept_lines: Vec<(Tune, String)>,
 }
 
 impl Tuning {
@@ -2140,6 +2204,12 @@ impl Tuning {
                 .collect(),
             brush_users: output.lines().filter_map(|line| line.strip_prefix("brush user ")).map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()).collect(),
             rex_limits: RexLimits { scope, user: rex_user, blocked, running: rex_running, without_olo: rex_without_olo, kept_sys, kept_usr, file_usr, stale, stale_was, stale_now },
+            kept_lines: output
+                .lines()
+                .filter_map(|line| line.strip_prefix("kept "))
+                .filter_map(|rest| rest.split_once(": "))
+                .filter_map(|(id, line)| Some((Tune::ALL.into_iter().find(|tune| tune.id() == id)?, line.to_owned())))
+                .collect(),
         }
     }
 }
@@ -2152,7 +2222,9 @@ pub const LOOK: &str = concat!(
     r##"echo "ram $(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
 echo "MaxSessions $(sshd -T 2> /dev/null | awk 'tolower($1) == "maxsessions" {print $2}')"
 echo "open files $(ulimit -Hn)"
+echo "open files at start $(ulimit -Sn)"
 echo "DefaultLimitNOFILE $(systemctl show --property DefaultLimitNOFILE --value 2> /dev/null)"
+echo "DefaultLimitNOFILESoft $(systemctl show --property DefaultLimitNOFILESoft --value 2> /dev/null)"
 echo "DefaultTasksMax $(systemctl show --property DefaultTasksMax --value 2> /dev/null)"
 for k in vm.dirty_background_ratio vm.dirty_ratio fs.file-max fs.inotify.max_user_watches fs.inotify.max_user_instances fs.inotify.max_queued_events fs.aio-max-nr kernel.pid_max vm.max_map_count vm.dirty_background_bytes vm.dirty_bytes vm.dirty_expire_centisecs vm.swappiness vm.vfs_cache_pressure; do
   echo "$k $(sysctl -n $k 2> /dev/null)"
@@ -2170,7 +2242,7 @@ awk -F: -v b="$b" '$7 == b {print "brush user " $1}' /etc/passwd 2> /dev/null
 [ -f /etc/olo-brush.was ] && { echo "kept shell"; sed -n 's/^default /was default /p; s/^user /was user /p' /etc/olo-brush.was; }
 [ -f /etc/ssh/sshd_config.d/00-olo.conf ] && echo "kept sessions"
 [ -f /etc/security/limits.d/90-olo.conf ] && echo "kept files"
-for g in kernel writeback memory; do [ -f /etc/sysctl.d/90-olo-$g.conf ] && echo "kept $g"; done
+for g in kernel writeback memory; do [ -f /etc/sysctl.d/90-olo-$g.conf ] && { echo "kept $g"; sed "s/^/kept $g: /" /etc/sysctl.d/90-olo-$g.conf; }; done
 OLO_HEAD="# Olo's Rex put this here (the Host window, Tweaks). Put it back there, or delete this file."
 SYS_DROPIN="/etc/systemd/system/rex.service.d/90-olo-limits.conf"
 rex_tm() {
@@ -2389,7 +2461,7 @@ mod tests {
     }
 
     /// A machine as it comes (Fedora's own numbers, 64 GB of memory).
-    const AS_IT_COMES: &str = "vm.dirty_background_ratio 10\nvm.dirty_ratio 20\nram 65536000\nMaxSessions 10\nopen files 524288\nDefaultLimitNOFILE 524288\nDefaultTasksMax 76000\nfs.file-max 9223372036854775807\nfs.inotify.max_user_watches 524288\n\
+    const AS_IT_COMES: &str = "vm.dirty_background_ratio 10\nvm.dirty_ratio 20\nram 65536000\nMaxSessions 10\nopen files 524288\nopen files at start 1024\nDefaultLimitNOFILE 524288\nDefaultLimitNOFILESoft 1024\nDefaultTasksMax 76000\nfs.file-max 9223372036854775807\nfs.inotify.max_user_watches 524288\n\
         fs.inotify.max_user_instances 128\nfs.inotify.max_queued_events 16384\nfs.aio-max-nr 65536\nkernel.pid_max 4194304\nvm.max_map_count 1048576\nvm.dirty_background_bytes 0\nvm.dirty_bytes 0\n\
         vm.dirty_expire_centisecs 3000\nvm.swappiness 60\nvm.vfs_cache_pressure 100\n\
         rex.v1.mode=user\nrex.v1.user=alice\nrex.v1.kept.system=0\nrex.v1.kept.user=0\nrex.v1.status.user=ok\nrex.v1.unit.user=/usr/bin/rex server run --log-format text\nrex.v1.loaded.user=/usr/bin/rex server run --log-format text\nrex.v1.stale.user=0\nrex.v1.running.user=none\n";
@@ -2407,7 +2479,12 @@ mod tests {
         let met: Vec<&str> = kernel.values.iter().filter(|v| v.met()).map(|v| v.name).collect();
         assert_eq!(met, ["fs.file-max", "kernel.pid_max", "vm.max_map_count"]);
         let script = Tune::Kernel.apply(&t).unwrap();
-        assert!(script.contains("'fs.inotify.max_user_watches = 1048576'") && script.contains("'# was: fs.inotify.max_user_instances = 128'"), "{script}");
+        assert!(
+            script.contains("'fs.inotify.max_user_watches = 2147483647'")
+                && script.contains("'fs.inotify.max_queued_events = 1048576'")
+                && script.contains("'# was: fs.inotify.max_user_instances = 128'"),
+            "{script}"
+        );
         assert!(!script.contains("fs.file-max") && !script.contains("kernel.pid_max"), "never lowered, never rewritten: {script}");
         // Ben's numbers where the machine has the memory for them.
         let w: Vec<(&str, u64)> = t.of(Tune::Writeback).values.iter().map(|v| (v.name, v.wanted)).collect();
@@ -2444,8 +2521,8 @@ mod tests {
 
     #[test]
     fn a_host_made_ready_has_nothing_to_apply_and_says_what_is_kept() {
-        let ready = "ram 65536000\nMaxSessions 1024\nopen files 1048576\nDefaultLimitNOFILE 1048576\nDefaultTasksMax infinity\nfs.file-max 9223372036854775807\nfs.inotify.max_user_watches 1048576\n\
-            fs.inotify.max_user_instances 8192\nfs.inotify.max_queued_events 65536\nfs.aio-max-nr 1048576\nkernel.pid_max 4194304\nvm.max_map_count 1048576\nvm.dirty_background_bytes 8589934592\n\
+        let ready = "ram 65536000\nMaxSessions 1024\nopen files 1048576\nopen files at start 1048576\nDefaultLimitNOFILE 1048576\nDefaultLimitNOFILESoft 1048576\nDefaultTasksMax infinity\nfs.file-max 9223372036854775807\nfs.inotify.max_user_watches 2147483647\n\
+            fs.inotify.max_user_instances 2147483647\nfs.inotify.max_queued_events 1048576\nfs.aio-max-nr 1048576\nkernel.pid_max 4194304\nvm.max_map_count 1048576\nvm.dirty_background_bytes 8589934592\n\
             vm.dirty_bytes 33554432000\nvm.dirty_expire_centisecs 6000\nvm.swappiness 10\nvm.vfs_cache_pressure 50\ntemporary files 1\n\
             rex.v1.mode=user\nrex.v1.user=alice\nrex.v1.kept.system=0\nrex.v1.kept.user=1\nrex.v1.status.user=ok\nrex.v1.unit.user=/usr/bin/rex server run --log-format text\nrex.v1.loaded.user=/usr/bin/rex server run --log-format text --max-windows 512 --max-panes 128 --max-sessions 128 --max-blocks 4096\nrex.v1.stale.user=0\nrex.v1.running.user=none\n\
             default shell /usr/local/bin/brush\nbrush there\nbrush 1\nkept sessions\nkept files\nkept kernel\nkept writeback\nkept memory\nkept tmpdir\nkept shell\n";
@@ -2456,6 +2533,81 @@ mod tests {
         let silent = Tuning::read("ram 1000\nMaxSessions \n");
         assert_eq!((silent.of(Tune::Sessions).values[0].now, silent.of(Tune::Sessions).met()), (None, false));
         assert_eq!((silent.of(Tune::RexLimits).values[0].now, silent.of(Tune::RexLimits).met()), (None, false));
+    }
+
+    /// Applied again over an older Olo's file (Rex's Tweaks of before
+    /// 2026-12-09, as LOOK says it): what the host had before Olo is
+    /// still what Put Back… gives back, and what that file set that isn't
+    /// short now is kept, not lost at the next start.
+    #[test]
+    fn kernel_limits_applied_again_keep_what_olos_file_had() {
+        let tuned = AS_IT_COMES
+            .replace("fs.inotify.max_user_watches 524288", "fs.inotify.max_user_watches 1048576")
+            .replace("fs.inotify.max_user_instances 128", "fs.inotify.max_user_instances 8192")
+            .replace("fs.inotify.max_queued_events 16384", "fs.inotify.max_queued_events 65536")
+            .replace("fs.aio-max-nr 65536", "fs.aio-max-nr 1048576")
+            + "kept kernel\nkept kernel: # Olo's Rex put this here (the Host window, Tweaks). Put it back there, or delete this file.\n\
+               kept kernel: # was: fs.inotify.max_user_watches = 524288\nkept kernel: fs.inotify.max_user_watches = 1048576\n\
+               kept kernel: # was: fs.inotify.max_user_instances = 128\nkept kernel: fs.inotify.max_user_instances = 8192\n\
+               kept kernel: # was: fs.inotify.max_queued_events = 16384\nkept kernel: fs.inotify.max_queued_events = 65536\n\
+               kept kernel: # was: fs.aio-max-nr = 65536\nkept kernel: fs.aio-max-nr = 1048576\n";
+        let t = Tuning::read(&tuned);
+        assert!(t.of(Tune::Kernel).kept && !t.of(Tune::Kernel).met());
+        let script = Tune::Kernel.apply(&t).unwrap();
+        assert!(
+            script.contains(&format!(
+                "{} '# was: fs.aio-max-nr = 65536' 'fs.aio-max-nr = 1048576' '# was: fs.inotify.max_user_watches = 524288' 'fs.inotify.max_user_watches = 2147483647' \
+                 '# was: fs.inotify.max_user_instances = 128' 'fs.inotify.max_user_instances = 2147483647' '# was: fs.inotify.max_queued_events = 16384' 'fs.inotify.max_queued_events = 1048576' > /etc/sysctl.d/90-olo-kernel.conf",
+                shell_word(OLO_HEAD)
+            )),
+            "{script}"
+        );
+    }
+
+    /// Open files: to start with, Olo's number alone, never what the host
+    /// has (a container's root may raise itself to a billion); at most,
+    /// never fewer than the host's own settings give (systemd's most,
+    /// 4,194,304 here); neither more than the kernel's ceiling. And a
+    /// host whose sign-ins may have all of Olo's number but start with
+    /// 1,024 is short of it. Run by a shell on files of the test's own,
+    /// the commands it asks stood in for.
+    #[test]
+    fn open_files_are_never_written_fewer_than_the_host_has() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let short = Tuning::read("ram 1000\nopen files 1048576\nopen files at start 1024\nDefaultLimitNOFILE 1048576\nDefaultLimitNOFILESoft 1048576\nDefaultTasksMax infinity\n");
+        assert_eq!(short.of(Tune::Files).values.iter().filter(|v| !v.met()).map(|v| v.name).collect::<Vec<_>>(), [OPEN_FILES_AT_START]);
+        let root = std::path::PathBuf::from(format!("/var/tmp/olo-rex-tune-files-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("bin")).unwrap();
+        let write_bin = |name: &str, body: &str| {
+            let p = root.join("bin").join(name);
+            std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        write_bin("systemctl", "[ \"$1\" = show ] && echo \"$DEFAULT\"; exit 0");
+        write_bin("sysctl", "echo \"$NR_OPEN\"");
+        write_bin("su", "exit 0");
+        // (Root's sign-in's own most as `ulimit` says it, and as much as
+        // asked may be set: root's.)
+        let script = format!("ulimit() {{ [ \"$#\" = 1 ] && echo \"$HARD\"; true; }}\n{}", Tune::Files.apply(&short).unwrap().replace("/etc/", &format!("{}/etc/", root.display())));
+        let path = format!("{}/bin:{}", root.display(), std::env::var("PATH").unwrap_or_default());
+        let written = |nr_open: &str, hard: &str, default: &str| {
+            let out = std::process::Command::new("sh").args(["-c", &script]).env("PATH", &path).env("NR_OPEN", nr_open).env("HARD", hard).env("DEFAULT", default).output().unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            (std::fs::read_to_string(root.join("etc/security/limits.d/90-olo.conf")).unwrap(), std::fs::read_to_string(root.join("etc/systemd/system.conf.d/90-olo.conf")).unwrap())
+        };
+        let (limits, systemd) = written("1073741816", "524288", "4194304");
+        assert!(
+            limits.contains("\n* soft nofile 1048576\n* hard nofile 4194304\nroot soft nofile 1048576\nroot hard nofile 4194304\n") && systemd.contains("\nDefaultLimitNOFILE=1048576:4194304\n"),
+            "{limits}{systemd}"
+        );
+        let (limits, _) = written("2097152", "524288", "4194304");
+        assert!(limits.contains("\nroot soft nofile 1048576\nroot hard nofile 2097152\n"), "the kernel's ceiling, no more: {limits}");
+        // A container's root, given a billion by its runtime: it may keep
+        // that at most, and starts with Olo's number.
+        let (limits, systemd) = written("1073741816", "1073741816", "524288");
+        assert!(limits.contains("\n* soft nofile 1048576\n* hard nofile 1073741816\n") && systemd.contains("\nDefaultLimitNOFILE=1048576:1073741816\n"), "{limits}{systemd}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// What is asked and what is applied are scripts a shell takes
@@ -2495,6 +2647,9 @@ mod tests {
         assert_eq!(said("MaxSessions", 1024), "1,024");
         assert_eq!(said("open files", 1_048_576), "1,048,576");
         assert_eq!(said("DefaultTasksMax", u64::MAX), "no limit");
+        // The kernel's most of a setting is no limit too; a number short of it isn't.
+        assert_eq!((said("fs.inotify.max_user_watches", 2_147_483_647), said("fs.file-max", i64::MAX as u64)), ("no limit".to_owned(), "no limit".to_owned()));
+        assert_eq!(said("fs.inotify.max_queued_events", 1_048_576), "1,048,576");
         assert_eq!(said("vm.swappiness", 60), "60");
         assert_eq!((said(TEMP_ON_DISK, 0), said(TEMP_ON_DISK, 1)), ("in memory".to_owned(), "on disk".to_owned()));
     }

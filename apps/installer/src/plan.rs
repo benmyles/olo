@@ -414,6 +414,14 @@ pub fn install(choices: Choices, given: Option<String>, stop: Arc<AtomicBool>, t
             return say(fail("Adding Olo to the login screen", e, "Try again."));
         }
     }
+    // Every program may keep as many files open, and follow as many, as
+    // Olo gives (Olo Doctor's fixes of them, shared): from the next
+    // login, and the system's services from their next start. (Not the
+    // install's failure where it can't be: Olo Doctor offers it again.)
+    // SAFETY: getuid has no preconditions.
+    if let Err(e) = root.run(olo_doctor::checks::file_limits_steps(Path::new("/"), unsafe { libc::getuid() }), &say) {
+        say(Event::Note(format!("The limits on open files couldn't be raised ({e}): Olo Doctor offers to raise them.")));
+    }
 
     let mut restart = false;
     if choices.login_screen {

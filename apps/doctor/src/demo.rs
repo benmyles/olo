@@ -65,6 +65,14 @@ pub fn report() -> Report {
         r.sort();
         return r;
     }
+    // `OLO_DOCTOR_DEMO=limits`: the file limits alone, short and as they
+    // should be (to look at their words at every scale).
+    if std::env::var("OLO_DOCTOR_DEMO").as_deref() == Ok("limits") {
+        let mut r = Report::default();
+        crate::checks::file_limits_demo(&mut r);
+        r.sort();
+        return r;
+    }
     let fixed = FIXED.lock().unwrap_or_else(PoisonError::into_inner).clone();
     let mut r = Report::default();
     r.findings = vec![
@@ -155,6 +163,8 @@ pub fn report() -> Report {
             Some(("Stop Them", false)),
         ),
     ];
+    // (The file limits as Fedora comes, said by the checks' own words.)
+    crate::checks::file_limits_demo(&mut r);
     if fixed.contains(UNDONE_WORKTRUNK) {
         r.findings.push(finding(
             WORKTRUNK,

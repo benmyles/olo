@@ -119,10 +119,19 @@ impl Index {
     }
 }
 
-/// How many folders the index may follow: a share of the kernel's watches.
+/// The most folders the index follows however many watches the kernel
+/// allows: what Fedora's 524,288 gave it. Each holds a little of the
+/// kernel's memory, never swapped, for as long as it is followed, and
+/// where Olo sets the watches there is no limit on them in effect
+/// (`olo_crash::INOTIFY_MOST`): a larger home is walked again when
+/// asked, as before.
+const FOLLOWED_AT_MOST: usize = 65_536;
+
+/// How many folders the index may follow: a share of the kernel's
+/// watches, and no more than [`FOLLOWED_AT_MOST`].
 pub fn watch_budget() -> usize {
     let max = std::fs::read_to_string("/proc/sys/fs/inotify/max_user_watches").ok().and_then(|s| s.trim().parse::<usize>().ok()).unwrap_or(8192);
-    max / 8
+    (max / 8).min(FOLLOWED_AT_MOST)
 }
 
 /// An index kept by a thread of its own ([`keep`]).

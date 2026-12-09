@@ -868,7 +868,7 @@ pub fn demo(named: &str) -> Option<Managed> {
 /// the rest as a machine comes.
 fn limits(applied: usize) -> olo_rex_client::tune::Tuning {
     use olo_rex_client::tune::{Tune, Tuning};
-    let comes = "ram 67108864\nMaxSessions 10\nopen files 524288\nDefaultLimitNOFILE 524288\nDefaultTasksMax 76000\nfs.file-max 9223372036854775807\nfs.inotify.max_user_watches 524288\n\
+    let comes = "ram 67108864\nMaxSessions 10\nopen files 524288\nopen files at start 1024\nDefaultLimitNOFILE 524288\nDefaultLimitNOFILESoft 1024\nDefaultTasksMax 76000\nfs.file-max 9223372036854775807\nfs.inotify.max_user_watches 524288\n\
         fs.inotify.max_user_instances 128\nfs.inotify.max_queued_events 16384\nfs.aio-max-nr 65536\nkernel.pid_max 4194304\nvm.max_map_count 1048576\nvm.dirty_background_bytes 0\nvm.dirty_bytes 0\n\
         vm.dirty_expire_centisecs 3000\nvm.swappiness 60\nvm.vfs_cache_pressure 100\ntemporary files 0\n\
         rex.v1.mode=shared\nrex.v1.kept.system=0\nrex.v1.kept.user=0\nrex.v1.status.system=ok\nrex.v1.unit.system=/usr/bin/rex server run --log-format text\nrex.v1.loaded.system=/usr/bin/rex server run --log-format text\nrex.v1.stale.system=0\nrex.v1.running.system=b64:L3Vzci9iaW4vcmV4AHNlcnZlcgBydW4ALS1sb2ctZm9ybWF0AHRleHQA\n\

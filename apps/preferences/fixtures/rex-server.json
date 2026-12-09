@@ -121,8 +121,20 @@
        "at_most": false
       },
       {
+       "name": "open files at start",
+       "now": 1024,
+       "wanted": 1048576,
+       "at_most": false
+      },
+      {
        "name": "DefaultLimitNOFILE",
        "now": 524288,
+       "wanted": 1048576,
+       "at_most": false
+      },
+      {
+       "name": "DefaultLimitNOFILESoft",
+       "now": 1024,
        "wanted": 1048576,
        "at_most": false
       },
@@ -141,25 +153,25 @@
       {
        "name": "fs.file-max",
        "now": 9223372036854775807,
-       "wanted": 2097152,
+       "wanted": 9223372036854775807,
        "at_most": false
       },
       {
        "name": "fs.inotify.max_user_watches",
        "now": 524288,
-       "wanted": 1048576,
+       "wanted": 2147483647,
        "at_most": false
       },
       {
        "name": "fs.inotify.max_user_instances",
        "now": 128,
-       "wanted": 8192,
+       "wanted": 2147483647,
        "at_most": false
       },
       {
        "name": "fs.inotify.max_queued_events",
        "now": 16384,
-       "wanted": 65536,
+       "wanted": 1048576,
        "at_most": false
       },
       {
@@ -348,7 +360,8 @@
     "stale": false,
     "stale_was": null,
     "stale_now": null
-   }
+   },
+   "kept_lines": []
   }
  },
  "read": 1790000000000,

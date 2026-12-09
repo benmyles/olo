@@ -512,9 +512,10 @@ Each note: what to do, then why (what happened), then how to apply it.
   kernel allows an account 128, and each agent screen's Deskbar,
   Tracker, Notifications, Weather and portal take one each (Tracker
   two), each Chrome two: with ten screens open 125 were taken, and
-  kit-base's watch tests failed with `watch(…).unwrap()` on None. This
-  computer has 8,192 now (`/etc/sysctl.d/90-olo-inotify.conf`, which
-  Olo Doctor's `inotify-instances` writes). If watches fail again, count
+  kit-base's watch tests failed with `watch(…).unwrap()` on None. Olo
+  Doctor's `inotify-instances` gives the kernel's most now
+  (`/etc/sysctl.d/99-olo-files.conf`; an older Doctor wrote 8,192 in
+  `90-olo-inotify.conf`). If watches fail again, count
   them: `ls -l /proc/PID/fd | grep -c anon_inode:inotify` per process.
 - **A release's machine has the kernel's 128 inotify instances**
   (a stock Fedora 44 under armada-vm; this computer has 8,192), shared
@@ -7417,6 +7418,23 @@ above is of the days before). What met:
   images differ in what podman needs: Fedora 44's cloud image has podman,
   passt, uidmap and dbus-broker; Debian 13's none of them (so Debian
   shows the containers step's packages, Fedora its service alone).
+- **A system service's limits, seen on an armada-vm machine (2026-12-10,
+  limits-desktop).** `systemd-run --pipe` as root over `armada-vm ssh`
+  (or `sudo` from it) fails on Fedora 44 with "Failed to start transient
+  service unit: Connection reset by peer", whatever it runs: SELinux
+  denies dbus-broker the pipe a non-interactive SSH gives as stdin
+  (`AVC … denied { read } … comm="dbus-broker" … tcontext=…sshd_session_t
+  … tclass=fifo_file`), and PID 1 never sees the request. It isn't the
+  limits: without `--pipe` it runs. Give the service's output a file
+  (`systemd-run --wait -p StandardOutput=truncate:/run/x.txt sh -c '…'`,
+  then `cat`); the account's own `systemd-run --user --pipe` works. A
+  new SSH sign-in as root is `ssh $(armada-vm ssh-options NAME)
+  root@127.0.0.1` once sam's `authorized_keys` is copied to root's
+  inside the machine (`sudo`); a second account the same way. sam's
+  user manager comes and goes with sam's SSH sign-ins: `sudo loginctl
+  enable-linger sam` inside the machine keeps it, as a person's is while
+  they're signed in. pam_limits on Fedora 44 (pam 1.7.2) wrote nothing
+  to the journal for any of these sign-ins.
 - **A test asks an agent's own sockets from a process of its run, never
   its own (2026-12-08, ARMADA-HOST-15 B).** An agent's `d.sock` and
   `k.sock` answer only the processes of that run (`endpoints.rs`,

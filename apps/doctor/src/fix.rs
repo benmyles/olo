@@ -281,11 +281,14 @@ pub enum Step {
         uid: u32,
     },
     /// Let every running Olo program of account `uid` keep as many files
-    /// open as it may (RLIMIT_NOFILE's soft limit raised to its hard one,
-    /// `prlimit(2)` on each; run as root, a hard limit under `hard` is
-    /// raised to it first): what each does by itself as it starts, from
-    /// the build that does (`olo_crash::raise_open_files`), given now to
-    /// those started before. Until each ends.
+    /// open as Olo gives (RLIMIT_NOFILE's soft limit raised towards its
+    /// hard one as far as Olo's number, `prlimit(2)` on each; run as
+    /// root, a hard limit under `hard` is raised to it first): what each
+    /// does by itself as it starts, from the build that does
+    /// (`olo_crash::raise_open_files`), given now to those started
+    /// before. Until each ends. Run as root, the account's own service
+    /// manager's hard limit is raised too, the most it may give what it
+    /// starts (what it starts with is systemd's `DefaultLimitNOFILE`).
     LetOloOpenFiles {
         uid: u32,
         hard: u64,
@@ -1218,17 +1221,22 @@ fn let_lock_memory(proc: &Path, uid: u32) -> Result<(), String> {
 }
 
 /// Every running Olo program of `uid` (by its name: "olo-…") let keep
-/// as many files open as it may: its soft limit raised to its hard one,
-/// and, where this runs as root, a hard limit under `hard` raised to it
-/// first. Those that have ended meanwhile are passed over; the error is
-/// the first other refusal, when none could be changed.
+/// as many files open as Olo gives every program: its soft limit raised
+/// towards its hard one as far as Olo's number, never lowered
+/// (`olo_crash::open_files_to_start`, what each gives itself as it
+/// starts), and, where this runs as root, a hard limit under `hard`
+/// raised to it first; and, as root, the account's service manager's
+/// hard limit alone (its name, "systemd"). Those that have ended
+/// meanwhile are passed over; the error is the first other refusal,
+/// when none could be changed.
 fn let_open_files(proc: &Path, uid: u32, hard: u64) -> Result<(), String> {
     // SAFETY: geteuid(2) only reads.
     let root = unsafe { libc::geteuid() } == 0;
     let (mut changed, mut refused) = (0, None);
     for pid in processes_of(proc, uid) {
         let name = std::fs::read_to_string(proc.join(format!("{pid}/comm"))).unwrap_or_default();
-        if !name.starts_with("olo-") {
+        let manager = root && name.trim_end() == "systemd";
+        if !name.starts_with("olo-") && !manager {
             continue;
         }
         let mut limit = libc::rlimit64 { rlim_cur: 0, rlim_max: 0 };
@@ -1236,13 +1244,16 @@ fn let_open_files(proc: &Path, uid: u32, hard: u64) -> Result<(), String> {
         if unsafe { libc::prlimit64(pid, libc::RLIMIT_NOFILE, std::ptr::null(), &mut limit) } != 0 {
             continue;
         }
+        let was = (limit.rlim_cur, limit.rlim_max);
         if root && limit.rlim_max != libc::RLIM64_INFINITY && limit.rlim_max < hard {
             limit.rlim_max = hard;
         }
-        if limit.rlim_cur >= limit.rlim_max {
+        if !manager {
+            limit.rlim_cur = olo_crash::open_files_to_start(limit.rlim_cur, limit.rlim_max);
+        }
+        if (limit.rlim_cur, limit.rlim_max) == was {
             continue;
         }
-        limit.rlim_cur = limit.rlim_max;
         // SAFETY: prlimit64(2) reads `limit`; no old limit is asked for.
         if unsafe { libc::prlimit64(pid, libc::RLIMIT_NOFILE, &limit, std::ptr::null_mut()) } == 0 {
             changed += 1;
