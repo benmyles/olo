@@ -8020,7 +8020,9 @@ Preferences ▸ Rex's caution, isn't empty space at the foot).
     This Host’s Account…", where the gap a push button needs read as a
     hole, Opus's look, 2026-11-24),
     `window-edge` (content nearer the window's edge than its inset, less
-    4, unless in a bar or a view along that edge), `crowded-lines` (two
+    4, unless in a bar or a view along that edge; a hundredth of a point
+    nearer is the hair a shaped width adds to right-aligned text, Armada's
+    "0 items"), `crowded-lines` (two
     long lines a point or three apart: a box's edge almost on its
     container's; a scroll view's frame and bars are the kit's),
     `control-edges` (controls down a column almost lined up, left or

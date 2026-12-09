@@ -841,7 +841,11 @@ fn window_edges(p: &Parts, screen: Rect, out: &mut Vec<Finding>) {
             if bars.iter().any(|b| on_edge(b) && b.expand(SAME).contains_rect(r)) || grid_of(p, &r).is_some() || r.width() >= 0.8 * screen.width() || in_scroll {
                 continue;
             }
-            if d > SAME && d < EDGE_ROOM {
+            // (Less a hundredth of a point: the hair a shaped width adds to
+            // text set at a whole point, right-aligned at the inset (Armada's
+            // Status, "0 items" 11.9955 points from the edge, its page's
+            // Refresh 12).)
+            if d > SAME && d < EDGE_ROOM - 0.01 {
                 push(out, finding(Level::Error, "window-edge", format!("{name} is {d:.1} pt from the window's {side} edge: inset it (`metrics::WINDOW_INSET`)"), r));
             }
         }
@@ -1547,6 +1551,20 @@ mod tests {
         let parts = Parts { cut_texts: vec![CutText { rect: save.rect, clip, label: name.into(), named: false }], ..Parts::default() };
         let findings = review(&parts, 400.0, 300.0, 2.0);
         assert!(findings.iter().any(|f| f.kind == "text-cut" && f.text.starts_with("\"सहेजें\" is cut off")), "{findings:?}");
+    }
+
+    /// Text right-aligned at the window's inset is no "window-edge" for
+    /// the hair of a point its shaped width adds (Armada's Status: "0
+    /// items" 36.0045 points wide set at a whole point, 11.9955 from the
+    /// edge, where its page's Refresh is 12); a quarter of a point nearer,
+    /// it is.
+    #[test]
+    fn a_hair_past_the_inset_is_no_window_edge() {
+        let found = |p: &Parts| review(p, 734.0, 300.0, 2.0).into_iter().filter(|f| f.kind == "window-edge").count();
+        let p = Parts { texts: vec![text("0 items", 686.0, 36.004517)], ..Parts::default() };
+        assert_eq!(found(&p), 0, "a hair");
+        let p = Parts { texts: vec![text("0 items", 686.25, 36.004517)], ..Parts::default() };
+        assert_eq!(found(&p), 1, "a quarter of a point");
     }
 
     /// A name with two points of its plate over and under its capitals
