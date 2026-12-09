@@ -5726,6 +5726,77 @@ def lead_in_a_project(c):
     return f"no project: refused, nothing made; {h} at its prompt, the project's lead; a second lead refused"
 
 
+# --- what a person had selected (ARMADA-HOST-3 B2) -----------------------------------------
+
+
+def sent_about(c, h, text, about):
+    """`text` sent to `h` by the run's person through the protocol, as the app's Status Board
+    or Agent Pins tab sends it: the place and the ids (`about`), and words of a place of the
+    app's own that the daemon is to use nothing of. Its receipt."""
+    envelope = {"envelope": "human", "user": {"handle": PERSON, "email": "", "display_name": PERSON, "auth_level": {"kind": "local_peer", "uid": os.getuid()}}}
+    params = {"selector": {"tree_id": TREE, "handles": [h]}, "text": text, "envelope": envelope, "pin": False, "place": "the app's own words for a place", "about": about}
+    return c.run.rpc("send", params, PERSON)["data"]["data"][0]
+
+
+def told_about(c, h, before, sent, words, not_words, line):
+    """What `h` was told and answered of a message sent at `before` (`sent`, its receipt):
+    on the mock, the message Codex was typed, whole (the daemon's line `line` under who sent
+    it, nothing of the app's place); a model, its answer since, holding every one of `words`
+    and none of `not_words`."""
+    if c.harness == "codex":
+        said = c.run.look(h, lambda _a: next((t for t in mock_said(c) if sent["msg_id"] in t), None), TURN, "the message typed to Codex", every=0.5)
+        (c.dir / "typed.txt").write_text(said)
+        if line not in said or "the app's own words" in said:
+            raise Failed(f"Codex was typed {said[:700]!r}")
+        return f"Codex (mock OpenAI server) was typed {said[:400]!r}"
+    answer = said_back(c, h, before, words)
+    (c.dir / "answer.txt").write_text(answer)
+    if any(w not in answer for w in words) or any(w in answer for w in not_words):
+        raise Failed(f"it answered {answer[:300]!r}: not {words} alone")
+    return f"it answered {answer[:160]!r}"
+
+
+def mock_said(c):
+    """Each message typed to the case's Codex, as its mock was first sent it."""
+    said = c.dir / "mock" / "said"
+    return [json.loads(line) for line in said.read_text().splitlines()] if said.exists() else []
+
+
+@case("claude", "codex", "agy")
+def board_selected_message(c):
+    """A person's message sent from the Status Board with one of two cards selected (Ben,
+    2026-12-08: "if i select an item … and then type something in the bottom message bar it
+    should provide the context of what i had selected to the agent"): the daemon tells the
+    agent the place and that card in its own line under who sent it, nothing of the app's
+    place words; asked which card is selected, a model answers with that card's word and not
+    the other's (Codex, on the mock: typed the line whole)."""
+    word, other = f"olo-sel-{c.name[-4:]}-kept", f"olo-sel-{c.name[-4:]}-other"
+    h = c.start(script={"turns": [{"say": "Noted."}]})
+    board = c.run.rpc("board_add", {"tree_id": TREE, "section": "decisions_for_owner", "text": f"Rename the release to {word}?", "owner": h}, PERSON)
+    picked = next(e for e in board["data"]["data"] if word in e["text"])
+    c.run.rpc("board_add", {"tree_id": TREE, "section": "next", "text": f"Rename the release to {other}?", "owner": h}, PERSON)
+    before = c.run.cursor()
+    sent = sent_about(c, h, "Which card have I selected? Reply with only the one word in it that begins with olo-sel-, nothing else.", {"from": "board", "view": "board", "entries": [picked["id"]]})
+    line = f"[Olo Agent Armada: selected there as this was sent: “Rename the release to {word}?” (in Decisions for Owner; {h}'s; last changed by {PERSON}, "
+    return told_about(c, h, before, sent, [word], [other], line)
+
+
+@case("claude", "codex", "agy")
+def pins_tab_message(c):
+    """A person's message sent from the Agent Pins tab: the daemon tells the agent the place
+    and the pins the tab showed, in its own line under who sent it; asked which pin the tab
+    shows, a model answers with its title's word (Codex, on the mock: typed the line whole)."""
+    word = f"olo-pin-{c.name[-4:]}"
+    h = c.start(script={"turns": [{"say": "Noted."}]})
+    view = {"type": "text", "text": "A pin of the live run's."}
+    c.run.rpc("pin_set", {"tree_id": TREE, "name": "live-pin", "title": f"Pin {word}", "view": view, "data": None, "owner": h}, PERSON)
+    before = c.run.cursor()
+    sent = sent_about(c, h, "Which pin does that tab show? Reply with only the one word in its title that begins with olo-pin-, nothing else.", {"from": "pins"})
+    line = f"[Olo Agent Armada: that tab showed these pins as this was sent: “Pin {word}” ({h}'s)]"
+    return told_about(c, h, before, sent, [word], [], line)
+
+
+
 # --- the command ------------------------------------------------------------------------
 
 

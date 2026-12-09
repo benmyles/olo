@@ -41956,7 +41956,14 @@ in it is a fixture, a demo or a painted stand-in):
   (an agent can't dress its message as sent from a person's tab); a
   reminder (`pin`) is words alone, its place said. An older daemon
   ignores `about` and the app's `place` words stand; a daemon that reads
-  it says `DaemonStatus::sent_about`. **It is the place
+  it says `DaemonStatus::sent_about`. Its live cases
+  (`tools/dev/armada-live`: `board-selected-message`, `pins-tab-message`,
+  for Claude Code, Codex's mock and Antigravity) send as the app does,
+  as a person's connection with the place, the ids and words of a place
+  of the app's own: a model passes only where it answers with the word
+  that only the selected card (or the pin's title) holds, never the
+  other card's; Codex, where it was typed the daemon's line whole and
+  nothing of the app's words. **It is the place
   to write that nothing arriving can disturb** ("when you get messages
   coming in they mess with what i have partially typed in the tui
   message area"): its text is the app's own, never changed or sent by

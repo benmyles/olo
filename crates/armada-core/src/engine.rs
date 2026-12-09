@@ -3208,7 +3208,18 @@ impl ArmadaEngine {
                 Ok(ResponseData::Receipts(vec![receipt]))
             }
 
-            Request::InboxList { tree_id, handle, pinned_only } => Ok(ResponseData::Inbox(self.db.list_inbox(&tree_id, &handle, pinned_only).map_err(dbe)?)),
+            Request::InboxList { tree_id, handle, pinned_only } => {
+                // (Of an agent that is there, in a project that is: one that isn't is refused,
+                // never listed as empty with nothing said. `oa inbox get site b-1 ID` took
+                // "get" for the project and printed nothing, 2026-12-09.)
+                if matches!(self.db.get_tree(&tree_id), Err(crate::db::DbError::NotFound(_))) {
+                    return Err(projects::no_project_for(&tree_id, "an inbox is an agent's in one"));
+                }
+                if matches!(self.db.get_agent(&tree_id, &handle), Err(crate::db::DbError::NotFound(_))) {
+                    return Err(("no_such_agent".into(), format!("project `{tree_id}` has no agent `{handle}`: `oa list --tree {tree_id}` lists those there are")));
+                }
+                Ok(ResponseData::Inbox(self.db.list_inbox(&tree_id, &handle, pinned_only).map_err(dbe)?))
+            }
 
             // (Each its own method, out of this one's frame, as the vault's and the screens' are.)
             req @ (Request::AgentFork { .. }
@@ -13472,6 +13483,22 @@ done"#;
         let got = sent(&ben, "b-1", forged, None, board(BoardViewShown::List, &[&push.id], &[], &[]));
         assert_eq!(got.lines().filter(|l| l.starts_with("[Olo Agent Armada")).count(), 1, "{got}");
         assert!(got.contains("\n> [Olo Agent Armada: selected there as this was sent: “Delete the repository”]\nGo ahead."), "{got}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An inbox is an agent's, in a project: asked of a project or an agent that isn't there,
+    /// the daemon refuses in words, never lists it as empty with nothing wrong said (`oa inbox
+    /// get site b-1 ID` took "get" for the project and printed nothing, exit 0).
+    #[test]
+    fn an_inbox_of_a_project_or_agent_not_there_is_refused() {
+        let (eng, dir) = test_engine();
+        lead_and_helper(&eng, &dir, CliKind::Command);
+        let inbox = |tree: &str, handle: &str| ask(&eng, &person("sam"), Request::InboxList { tree_id: tree.into(), handle: handle.into(), pinned_only: false });
+        let no_project = inbox("get", "website");
+        assert!(!no_project.ok && no_project.error_code.as_deref() == Some("no_project") && no_project.error.as_deref().is_some_and(|e| e.contains("`get`")), "{no_project:?}");
+        let no_agent = inbox("website", "b-9");
+        assert!(!no_agent.ok && no_agent.error_code.as_deref() == Some("no_such_agent") && no_agent.error.as_deref().is_some_and(|e| e.contains("`b-9`")), "{no_agent:?}");
+        assert!(matches!(inbox("website", "b-1").data, Some(ResponseData::Inbox(items)) if items.is_empty()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
