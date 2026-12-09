@@ -42961,7 +42961,14 @@ in it is a fixture, a demo or a painted stand-in):
   `keep_job_end`, kept as its end is saved and given once its step has
   ended): an entry of its queue, `InboxKind::JobEnded`, under the
   daemon's own line, given by D's roads; not `--quiet`, not a person's,
-  not one a person ran again. **Run Again** (`Request::JobRerun`, the
+  not one a person ran again, and not to a command (a person's terminal,
+  a shell, a program: `told_unasked`, the board's own check). On a
+  command's typed road an entry is its words alone, and a shell at its
+  prompt ran each line: `oa job log ID` in its backquotes, and the job's
+  own last lines (job-told-command,
+  `a_job_a_command_asked_for_types_none_of_its_words_into_it`). Its end is
+  the project's all the same: its event, Activity where it failed, the
+  Jobs view, `oa job wait` and `oa job show`. **Run Again** (`Request::JobRerun`, the
   app's button, `oa job rerun JOB_ID`) is a person's alone (`access`
   refuses an agent in words that name `oa job run`): the job asked again
   as it was, by the same checks as `JobRun` (`start_check`, its slot
@@ -43057,7 +43064,8 @@ in it is a fixture, a demo or a painted stand-in):
     says `asking`, a `job_asking` event is written, Activity has an
     item ("job X may be waiting at its terminal for an answer"), its
     asker is told once a spell (`InboxKind::JobAsking`, how to answer,
-    interrupt or cancel it, and its last lines), and `oa job wait`
+    interrupt or cancel it, and its last lines; a command asker never,
+    as of its end, above), and `oa job wait`
     answers at once, exit 123 (`EXIT_ASKING`), with how to answer it:
     an agent's loop never waits for good without a word. Output clears
     it ("writing again"), and so does an answer, at once (Enter typed

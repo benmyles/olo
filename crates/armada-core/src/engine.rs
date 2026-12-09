@@ -9249,7 +9249,8 @@ for i in range(0, len(args), 2):
         project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let cwd = dir.join("home").to_str().unwrap().to_owned();
-        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: AgentManifest::minimal("website", "b-1", CliKind::Command, &cwd), start_now: false } }).ok);
+        // (An agent's harness, not running: a command is told nothing of its jobs.)
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: AgentManifest::minimal("website", "b-1", CliKind::Claude, &cwd), start_now: false } }).ok);
         let run = |caller: CallerContext, name: &str, quiet: bool| {
             let request = Request::JobRun {
                 tree_id: "website".into(),
@@ -9523,8 +9524,9 @@ for i in range(0, len(args), 2):
         eng.jobs.limits_for_tests(Duration::from_millis(300), olo_armada_pty::job::KEPT_MOST, olo_armada_pty::job::HELD_MOST);
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let cwd = dir.join("home").to_str().unwrap().to_owned();
+        // (Agents' harnesses, not running: a command is told nothing of its jobs.)
         for handle in ["b-1", "b-2"] {
-            assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: AgentManifest::minimal("t", handle, CliKind::Command, &cwd), start_now: false }).ok);
+            assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: AgentManifest::minimal("t", handle, CliKind::Claude, &cwd), start_now: false }).ok);
         }
         let (b1, b2) = (agent_caller(&eng, "t", "b-1"), agent_caller(&eng, "t", "b-2"));
         let run = |name: &str, script: &str, no_tty: bool| {
@@ -10198,6 +10200,69 @@ for i in range(0, len(args), 2):
         ended(eng);
     }
 
+    /// A job a command asked for (a shell, a program reading its input: no agent's harness)
+    /// is typed into it in no words of the daemon's: neither that it may be waiting for an
+    /// answer nor that it ended. On a command's typed road an entry is its words alone, and a
+    /// shell runs each line, the job's own last lines among them (as the board's ruling 23
+    /// found of an item taken off). Its asking and its end are the project's events, in
+    /// Activity as any agent's job's (its asking, its end where it failed), and `oa job`
+    /// reads them; it is answered as before, and a person's message still reaches the
+    /// command. (The fault: a job's words, and what it wrote, typed at a shell's
+    /// prompt and run there.)
+    #[test]
+    fn a_job_a_command_asked_for_types_none_of_its_words_into_it() {
+        let (eng, dir) = test_engine();
+        eng.jobs.limits_for_tests(Duration::from_millis(300), olo_armada_pty::job::KEPT_MOST, olo_armada_pty::job::HELD_MOST);
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        // (A shell as a program reading its input reads it: each line it is typed, said.)
+        let mut shell = AgentManifest::minimal("t", "sh-1", CliKind::Command, &cwd);
+        shell.flags = vec!["/bin/sh".into(), "-c".into(), "while IFS= read -r line; do echo \"got<$line>\"; done".into()];
+        let started = ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: shell, start_now: true });
+        assert!(started.ok, "{:?}", started.error);
+        let sh = agent_caller(&eng, "t", "sh-1");
+        // (It writes a line a shell would run, asks, and fails: a failed job's end is a
+        // person's to hear in Activity, whoever asked for it.)
+        let script = r#"echo 'echo ran-by-a-shell'; printf 'Name? '; read x; echo "hi $x"; exit 3"#;
+        let run = ask(&eng, &sh, Request::JobRun { tree_id: "t".into(), name: "ask".into(), command: vec!["sh".into(), "-c".into(), script.into()], cwd: cwd.clone(), lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: false, no_tty: false });
+        let Some(ResponseData::Job(job)) = run.data else { panic!("{:?}", run.error) };
+        let waited = ask(&eng, &sh, Request::JobWait { job_id: job.job_id.clone(), timeout_secs: 20 });
+        assert!(matches!(waited.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Running && j.asking), "{waited:?}");
+        let job_line = |line: &str| activity_of_tree(&eng, "t").iter().any(|(kind, said, _)| *kind == olo_armada_proto::activity::ActivityKind::Job && said == line);
+        until("its asking in Activity", 10, &|| job_line("job ask may be waiting at its terminal for an answer"));
+        assert!(ask(&eng, &sh, Request::JobInput { job_id: job.job_id.clone(), bytes: b"ana".to_vec(), keys: vec!["enter".into()] }).ok, "its asker's answer was refused");
+        // (`oa job wait` answers at once while it still reads as asking: its record waited for.)
+        let status = || eng.db.get_job(&job.job_id).ok().flatten().map(|j| j.status);
+        until("its end", 20, &|| status().is_some_and(|s| s != olo_armada_proto::JobStatus::Running));
+        assert_eq!(status(), Some(olo_armada_proto::JobStatus::Failed));
+        // (A person's message after its end: typed by the one writer after anything told of
+        // the job, which is told on its job's thread as it ends.)
+        let sent = ask(
+            &eng,
+            &CallerContext::operator(),
+            Request::Send { selector: TargetSelector { tree_id: "t".into(), handles: vec!["sh-1".into()], ..Default::default() }, text: "after-the-job".into(), envelope: sam(), pin: false, place: None, about: None, files: Vec::new() },
+        );
+        assert!(sent.ok, "{:?}", sent.error);
+        let sess = eng.ptys.get("t", "sh-1").expect("the shell runs");
+        until("the person's message read", 10, &|| sess.plain_text(200).contains("got<after-the-job>"));
+        std::thread::sleep(Duration::from_millis(500));
+        let read: Vec<String> = sess.plain_text(200).lines().filter(|l| l.starts_with("got<")).map(str::to_owned).collect();
+        assert_eq!(read, ["got<after-the-job>"], "the shell was typed the daemon's words of its job");
+        let kept: Vec<_> = eng.db.list_inbox("t", "sh-1", false).unwrap().into_iter().filter(|i| matches!(i.kind, olo_armada_proto::InboxKind::JobEnded | olo_armada_proto::InboxKind::JobAsking)).collect();
+        assert!(kept.is_empty(), "words for the shell were kept: {kept:?}");
+        // (Its end the project's, as any job's (in Activity where it failed, in the Jobs view
+        // however it ended), and read by its asker.)
+        let ends = eng.db.list_events_since("t", 0, &[EventKind::JobFinished], 100).unwrap();
+        assert!(ends.iter().any(|e| e.summary == "job `ask` failed (exit 3)"), "{ends:?}");
+        until("its end in Activity", 10, &|| job_line("job ask failed (exit 3)"));
+        let shown = ask(&eng, &sh, Request::JobShow { job_id: job.job_id.clone() });
+        let Some(ResponseData::Job(shown)) = shown.data else { panic!("its asker couldn't read it: {:?}", shown.error) };
+        let log = std::fs::read(shown.output_path.as_deref().unwrap_or_default()).unwrap_or_default();
+        assert!(olo_armada_proto::job_log::plain_text(&log).contains("hi ana"), "{:?}", String::from_utf8_lossy(&log));
+        sess.terminate(Duration::from_millis(300));
+        ended(eng);
+    }
+
     /// Run Again is a person's: an agent's job runs again as that agent's, in its environment
     /// as it is now and its own folder, a new log, the person who ran it again and the job it
     /// repeats on its record, its end told to no agent; a person's job run again is the
@@ -10211,7 +10276,8 @@ for i in range(0, len(args), 2):
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let cwd = dir.join("home").to_str().unwrap().to_owned();
         let b1 = |mark: &str| {
-            let mut manifest = AgentManifest::minimal("website", "b-1", CliKind::Command, &cwd);
+            // (An agent's harness, not running: a command is told nothing of its jobs.)
+            let mut manifest = AgentManifest::minimal("website", "b-1", CliKind::Claude, &cwd);
             manifest.env.insert("MARK".into(), mark.into());
             assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest, start_now: false } }).ok);
         };

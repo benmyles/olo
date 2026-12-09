@@ -693,20 +693,24 @@ impl ArmadaEngine {
     /// job's thread as its record is saved and given by [`Self::give_own_words`] once the
     /// job's step has ended (an update that waits for the step waits for no typed road), or
     /// at its next road, as any message. Not for a person's job (`@NAME`), an agent there is
-    /// no more, nor a person's terminal (typed into, its words would run), nor a job a person
-    /// ran again (`rerun_by`): its end is theirs, in Activity.
+    /// no more, nor a command (a person's terminal, a shell, a program: typed into, its words
+    /// would run, the job's own last lines among them, [`Self::told_unasked`]), nor a job a
+    /// person ran again (`rerun_by`): its end is the project's (Activity's where it failed,
+    /// or is a person's to hear), and `oa job`'s to read.
     pub(crate) fn keep_job_end(&self, job: &olo_armada_proto::JobRecord) -> Option<OwnWords> {
         let handle = job.requested_by.as_deref().filter(|by| !by.starts_with('@'))?;
-        (!job.quiet && job.rerun_by.is_none()).then(|| self.keep_own_words(&job.tree_id, handle, &crate::jobs::end_words(job), InboxKind::JobEnded)).flatten()
+        (!job.quiet && job.rerun_by.is_none() && self.told_unasked(&job.tree_id, handle)).then(|| self.keep_own_words(&job.tree_id, handle, &crate::jobs::end_words(job), InboxKind::JobEnded)).flatten()
     }
 
     /// The agent that asked for `job`, on a terminal, told that it may be waiting there for
     /// an answer, once a quiet spell (`crate::jobs`): `--quiet` or not, for its end is
     /// still to come and nothing else would say why it doesn't. Not for a person's job,
-    /// nor one a person ran again: theirs, in Activity.
+    /// one a person ran again, nor one a command asked for ([`Self::keep_job_end`]'s): theirs,
+    /// in Activity, the Jobs view and `oa job wait` (which answers that it asks).
     pub(crate) fn tell_job_asking(&self, job: &olo_armada_proto::JobRecord) {
         let Some(handle) = job.requested_by.as_deref().filter(|by| !by.starts_with('@')) else { return };
         if job.rerun_by.is_none()
+            && self.told_unasked(&job.tree_id, handle)
             && let Some(kept) = self.keep_own_words(&job.tree_id, handle, &crate::jobs::asking_words(job), InboxKind::JobAsking)
         {
             self.give_own_words(kept);
@@ -749,7 +753,7 @@ impl ArmadaEngine {
     /// and isn't told puts the item back at its next update.)
     pub(crate) fn board_item_removed(&self, entry: &olo_armada_proto::BoardEntry, by: &super::activity::Actor) {
         let Some(owner) = entry.owner.as_deref().filter(|o| !o.trim().is_empty()) else { return };
-        if by.handle.as_deref() == Some(owner) || !self.told_of_dismissals(&entry.tree_id, owner) {
+        if by.handle.as_deref() == Some(owner) || !self.told_unasked(&entry.tree_id, owner) {
             return;
         }
         // (Who, as a message's line says its sender: a person by the name their connection
@@ -787,7 +791,7 @@ impl ArmadaEngine {
     /// as any message.
     fn tell_dismissed(&self, tree: &str, handle: &str, lines: Vec<String>, give: bool) {
         // (Asked again: its record may have changed while they were held.)
-        if !self.told_of_dismissals(tree, handle) {
+        if !self.told_unasked(tree, handle) {
             return;
         }
         let Ok(ag) = self.db.get_agent(tree, handle) else { return };
@@ -821,9 +825,11 @@ impl ArmadaEngine {
         }
     }
 
-    /// Whether `tree`/`handle` is told of its board items taken off: an agent's harness whose
-    /// record stands, and no person's terminal (whatever its record says now) nor any command.
-    fn told_of_dismissals(&self, tree: &str, handle: &str) -> bool {
+    /// Whether `tree`/`handle` is told, unasked, of its board items taken off, and of the
+    /// jobs it asked for (that one asks, that one ended): an agent's harness whose record
+    /// stands, and no person's terminal (whatever its record says now) nor any command. (On a
+    /// command's typed road an entry is its words alone, and a shell runs each line.)
+    fn told_unasked(&self, tree: &str, handle: &str) -> bool {
         !self.is_persons_terminal(tree, handle) && self.db.get_agent(tree, handle).is_ok_and(|a| a.manifest.cli != CliKind::Command)
     }
 
