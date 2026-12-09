@@ -347,8 +347,13 @@ impl ArmadaEngine {
         self.follow_report(me, report, own);
     }
 
-    /// Its start has saved its record: what its hooks said before is taken now, in order.
+    /// Its start has saved its record: what its hooks said before is taken now, in order, and
+    /// the watch looks at its run again. (A run that ended before its record was saved, a
+    /// harness that ends as it starts, was looked at with the record not yet of it and left,
+    /// and with nothing else running the watch slept until another terminal joined: its end
+    /// was never told, and the agent stood "Starting", 1 suite in 36 at a load of 90.)
     pub(super) fn start_saved(&self, tree_id: &str, handle: &str) {
+        self.ptys.wake_watchers();
         let key = (tree_id.to_owned(), handle.to_owned());
         let early = self.with_run(&key, |m| {
             m.saved = true;

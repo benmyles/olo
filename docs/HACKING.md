@@ -42318,7 +42318,10 @@ in it is a fixture, a demo or a painted stand-in):
 - **The daemon at rest wakes for nothing.** What watches the agents
   (`start_pty_monitor_thread`) looks at them every 600 ms while one
   lives, and sleeps while none does, until a terminal joins
-  (`PtyManager::wait_for_another`; `oa status` says "monitor at rest").
+  (`PtyManager::wait_for_another`; `oa status` says "monitor at rest")
+  or a start saves its record (`start_saved`): a run that ended before
+  its record was saved, a harness that ends as it starts, is looked at
+  again then, its end told.
 - **Slots, locks and jobs** (`crates/armada-core/src/jobs.rs`,
   `holds.rs`; `oa slot|lock|job`, `apps/armadad/src/job_cmd.rs`; the
   skill says when to use which). **A hold is a connection**: `oa slot

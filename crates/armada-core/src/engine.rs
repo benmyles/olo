@@ -219,7 +219,10 @@ pub struct ArmadaEngine {
     clock_waits: Mutex<HashMap<&'static str, u32>>,
     /// Where a test holds an agent's typed road between its read and its take.
     #[cfg(test)]
-    typing_hold: deliver::TypingHold,
+    typing_hold: deliver::AgentHold,
+    /// Where a test holds an agent's start between its run begun and its record saved.
+    #[cfg(test)]
+    start_hold: deliver::AgentHold,
 }
 
 /// What the daemon keeps of an agent's run. Made at its start; a run taken up from an
@@ -853,7 +856,9 @@ impl ArmadaEngine {
             #[cfg(test)]
             clock_waits: Mutex::new(HashMap::new()),
             #[cfg(test)]
-            typing_hold: deliver::TypingHold::default(),
+            typing_hold: deliver::AgentHold::default(),
+            #[cfg(test)]
+            start_hold: deliver::AgentHold::default(),
             runs: Mutex::new(HashMap::new()),
             pin_changes: Arc::default(),
             dismissals: Arc::default(),
@@ -5516,6 +5521,8 @@ impl ArmadaEngine {
             }
         };
         drop(cfg);
+        #[cfg(test)]
+        self.start_hold.here(&(tree_id.to_owned(), handle.to_owned()));
         // (When its run began, for its conversation to be told from those made before:
         // `conversations::find`.)
         if let Some(marks) = self.runs.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&(tree_id.to_owned(), handle.to_owned())) {
@@ -11986,19 +11993,36 @@ done
     fn claude_starts_with_its_hooks_in_one_settings_and_a_conversation_that_never_began_starts_afresh() {
         let (eng, dir) = test_engine();
         let flags = vec!["--settings".to_owned(), r#"{"autoMemoryEnabled":false}"#.to_owned()];
-        let work = with_fake_claude(&eng, &dir, r#"for a in "$@"; do printf '%s\n' "$a"; done >> argv; echo -- >> argv"#, Default::default(), flags);
-        let start = || {
+        let work = with_fake_claude(&eng, &dir, r#"for a in "$@"; do printf '%s\n' "$a"; done >> argv; echo -- >> argv; while [ -e stay ]; do sleep 0.05; done"#, Default::default(), flags);
+        let begin = || {
             let r = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() } });
             assert!(r.ok, "{:?}", r.error);
+        };
+        let ended = || {
             let deadline = Instant::now() + Duration::from_secs(20);
             while eng.ptys.get("site", "b-1").is_some_and(|s| s.is_alive()) {
                 assert!(Instant::now() < deadline, "the fake harness didn't end");
                 std::thread::sleep(Duration::from_millis(50));
             }
+        };
+        let argv = || {
             let argv = std::fs::read_to_string(work.join("argv")).unwrap();
             argv.trim_end().rsplit("--\n").next().unwrap().lines().map(str::to_owned).collect::<Vec<_>>()
         };
-        let first = start();
+        let start = || {
+            begin();
+            ended();
+            argv()
+        };
+        // (Its first run kept going till its SessionStart is sent, as Claude Code's comes while
+        // it runs. Sent once the run had ended, it was asked on that run's sockets, which the
+        // watch retires as it tells the end, now as the start saves its record: retired between
+        // the test taking them and the daemon reading them, it was refused as a run's that has
+        // ended, 2 suites in 36 at a load of 154 and 161.)
+        std::fs::write(work.join("stay"), "").unwrap();
+        begin();
+        until("its first run's words", 20, &|| std::fs::read_to_string(work.join("argv")).is_ok_and(|a| a.ends_with("--\n")));
+        let first = argv();
         let settings: Vec<&String> = first.iter().enumerate().filter(|(i, _)| *i > 0 && first[i - 1] == "--settings").map(|(_, a)| a).collect();
         assert_eq!(settings.len(), 1, "{first:?}");
         let settings: serde_json::Value = serde_json::from_str(settings[0]).unwrap();
@@ -12014,6 +12038,8 @@ done
         let key = crate::harness::claude_project_key(&work.to_string_lossy());
         let transcript = dir.join("home/.claude/projects").join(&key).join(format!("{named}.jsonl"));
         hook(&eng, serde_json::json!({ "hook_event_name": "SessionStart", "source": "startup", "session_id": named, "transcript_path": transcript }));
+        std::fs::remove_file(work.join("stay")).unwrap();
+        ended();
         assert!(eng.db.get_agent("site", "b-1").unwrap().lineage.fresh_unconfirmed, "begun by its SessionStart alone");
 
         let second = start();
@@ -14854,7 +14880,8 @@ done"#;
     /// A harness that ends as it starts, a setting its loader refuses among it (Codex 0.174 of
     /// `approval_policy="untrusted"`: that one line, exit 1, seen), is told in its own words:
     /// the agent exited, never left `starting`; its last message and its exit's event are that
-    /// line; and Activity's line says it with its code.
+    /// line; and Activity's line says it with its code. Told too where its run ended before its
+    /// start had saved its record, and the watch, having seen it, was at rest.
     #[test]
     fn a_start_that_ends_at_once_is_told_in_its_harnesss_own_words() {
         use std::os::unix::fs::PermissionsExt;
@@ -14868,7 +14895,20 @@ done"#;
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
         eng.agy_auth.override_cli(CliKind::Codex, fake);
         let m = AgentManifest::minimal("site", "cx", CliKind::Codex, home.to_string_lossy());
-        let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: true } });
+        // (Its start held between its run begun and its record saved till the watch has seen
+        // the run end and is at rest: on a busy computer a harness that ends at once ends
+        // there, and the watch slept through the save, the end never told (1 suite in 36).)
+        let key = ("site".to_owned(), "cx".to_owned());
+        eng.start_hold.hold(key.clone());
+        let starting = {
+            let eng = eng.clone();
+            std::thread::spawn(move || eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: true } }))
+        };
+        assert!(eng.start_hold.reached(30), "its start never came to its run");
+        until("its run's end, seen by the watch", 30, &|| eng.runs_ended.lock().unwrap().contains_key(&key));
+        until("the watch at rest", 30, &|| eng.monitor_at_rest.load(Ordering::Relaxed));
+        eng.start_hold.let_go();
+        let started = starting.join().unwrap();
         assert!(started.ok, "{:?}", started.error);
         // (Its exit's event, told after its state is saved: waited for, then the rest read.)
         until("its exit, told", 30, &|| !events_of(&eng, EventKind::AgentExited).is_empty());

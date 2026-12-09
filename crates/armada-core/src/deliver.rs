@@ -412,27 +412,28 @@ pub fn files_named(files: &[olo_armada_proto::EntryFile]) -> String {
     files.iter().map(|f| f.path.rsplit('/').next().unwrap_or(&f.path)).collect::<Vec<_>>().join(", ")
 }
 
-/// Where a test holds one agent's typed road ([`ArmadaEngine::type_kept`]) between what it
-/// read as kept and what it takes: the first to come there for that agent waits till the test
-/// lets it go, and any other passes (`ArmadaEngine::typing_hold`).
+/// Where a test holds one agent's work at a point of the code's (its typed road between what
+/// it read as kept and what it takes, `ArmadaEngine::typing_hold`; its start between its run
+/// begun and its record saved, `ArmadaEngine::start_hold`): the first to come there for that
+/// agent waits till the test lets it go, and any other passes.
 #[cfg(test)]
 #[derive(Default)]
-pub(crate) struct TypingHold {
-    held: olo_sync::Mutex<TypingHeld>,
+pub(crate) struct AgentHold {
+    held: olo_sync::Mutex<AgentHeld>,
     moved: olo_sync::Condvar,
 }
 
 #[cfg(test)]
 #[derive(Default)]
-struct TypingHeld {
+struct AgentHeld {
     of: Option<(String, String)>,
     reached: bool,
     let_go: bool,
 }
 
 #[cfg(test)]
-impl TypingHold {
-    fn here(&self, key: &(String, String)) {
+impl AgentHold {
+    pub(crate) fn here(&self, key: &(String, String)) {
         let mut h = self.held.lock().unwrap_or_else(|e| e.into_inner());
         if h.of.as_ref() != Some(key) || h.reached {
             return;
@@ -445,7 +446,7 @@ impl TypingHold {
     }
 
     pub(crate) fn hold(&self, key: (String, String)) {
-        *self.held.lock().unwrap_or_else(|e| e.into_inner()) = TypingHeld { of: Some(key), reached: false, let_go: false };
+        *self.held.lock().unwrap_or_else(|e| e.into_inner()) = AgentHeld { of: Some(key), reached: false, let_go: false };
     }
 
     /// Whether one has come to it within `secs`.
