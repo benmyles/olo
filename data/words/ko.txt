@@ -970,9 +970,6 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 여기 에이전트는 컨테이너를 실행할 수 없습니다. 이 호스트에는 podman에 필요한 것 중 일부가 없고, 설정은 이 호스트에서 그것을 설치할 패키지 관리자를 알지 못합니다.
 
-Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
-에이전트는 하고 있는 일, 다음 할 일, 기다리는 것을 여기에 적습니다. 직접 적을 수도 있습니다: 아래에 항목을 입력하세요.
-
 Agents put what they are doing, what is next and what they wait on here.
 에이전트는 하고 있는 일, 다음 할 일, 기다리는 일을 여기에 적습니다.
 

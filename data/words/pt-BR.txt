@@ -976,9 +976,6 @@ Os agentes daqui não podem executar contêineres: o serviço podman da conta n�
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 Os agentes daqui não podem executar contêineres: falta a este host parte do que o podman precisa, e a configuração não conhece neste host um gerenciador de pacotes para instalá-lo.
 
-Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
-Os agentes colocam aqui o que estão fazendo, o que vem a seguir e o que esperam, e você também pode: digite um item abaixo.
-
 Agents put what they are doing, what is next and what they wait on here.
 Os agentes põem aqui o que estão fazendo, o que vem a seguir e o que esperam.
 

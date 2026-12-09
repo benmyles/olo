@@ -976,9 +976,6 @@ Agents hier kunnen geen containers draaien: de podman-dienst van het account sta
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 Agents hier kunnen geen containers draaien: deze host mist een deel van wat podman nodig heeft, en Instellen kent op deze host geen pakketbeheerder om het mee te installeren.
 
-Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
-Agents zetten hier wat ze doen, wat er nu komt en waarop ze wachten, en u kunt dat ook: typ hieronder een item.
-
 Agents put what they are doing, what is next and what they wait on here.
 Agenten zetten hier wat ze doen, wat er komt en waarop ze wachten.
 

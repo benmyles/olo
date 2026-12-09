@@ -970,9 +970,6 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 ここのエージェントはコンテナを実行できません。このホストには podman に必要なものの一部がなく、このホストでそれをインストールするパッケージマネージャーを設定は知りません。
 
-Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
-エージェントは、取り組んでいること、次にやること、待っていることをここに書きます。あなたも書けます：下に項目を入力してください。
-
 Agents put what they are doing, what is next and what they wait on here.
 エージェントは、していること、次にすること、待っていることをここに書きます。
 

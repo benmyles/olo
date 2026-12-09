@@ -988,9 +988,6 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 Агенты здесь не могут запускать контейнеры: на этом хосте нет части того, что нужно podman, а настройка не знает на этом хосте менеджера пакетов, чтобы это установить.
 
-Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
-Агенты пишут здесь, чем заняты, что дальше и чего ждут, и вы тоже можете: введите пункт ниже.
-
 Agents put what they are doing, what is next and what they wait on here.
 Агенты пишут здесь, что делают, что дальше и чего ждут.
 

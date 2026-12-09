@@ -976,9 +976,6 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 यहाँ के एजेंट कंटेनर नहीं चला सकते: इस होस्ट में podman की ज़रूरत की कुछ चीज़ें नहीं हैं, और सेट अप इस होस्ट पर कोई पैकेज मैनेजर नहीं जानता जिससे उन्हें इंस्टॉल करे।
 
-Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
-एजेंट यहाँ लिखते हैं कि वे क्या कर रहे हैं, आगे क्या है और वे किसकी प्रतीक्षा में हैं, और आप भी लिख सकते हैं: नीचे एक आइटम टाइप करें।
-
 Agents put what they are doing, what is next and what they wait on here.
 एजेंट यहाँ लिखते हैं कि वे क्या कर रहे हैं, आगे क्या है और किसका इंतज़ार है।
 

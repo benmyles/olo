@@ -976,9 +976,6 @@ Agenten hier können keine Container ausführen: Der podman-Dienst des Kontos l�
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 Agenten hier können keine Container ausführen: Diesem Host fehlt etwas von dem, was podman braucht, und die Einrichtung kennt auf diesem Host keinen Paketmanager, um es zu installieren.
 
-Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
-Agenten tragen hier ein, woran sie arbeiten, was als Nächstes kommt und worauf sie warten, und Sie können es auch: Geben Sie unten einen Eintrag ein.
-
 Agents put what they are doing, what is next and what they wait on here.
 Agenten tragen hier ein, was sie tun, was als Nächstes kommt und worauf sie warten.
 
@@ -12604,7 +12601,7 @@ Setting
 Einstellung
 
 Setting Up Agent Screens on {}…
-Agenten-Bildschirme werden auf {} eingerichtet…
+Agenten-Bildschirme werden auf {} eingerichtet …
 
 Setting it: an administrator’s password is asked…
 Wird eingestellt: Das Passwort eines Administrators wird abgefragt …

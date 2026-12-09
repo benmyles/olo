@@ -970,9 +970,6 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 這裡的代理程式無法執行容器：這台主機缺少 podman 所需的部分元件，而設定在這台主機上不知道有哪個套件管理員可以安裝它們。
 
-Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.
-代理會在這裡寫下正在做的事、接下來的事和在等待的事，您也可以：在下方輸入一項。
-
 Agents put what they are doing, what is next and what they wait on here.
 代理在這裡寫下正在做的事、接下來的事和在等待的事。
 

@@ -7374,10 +7374,10 @@ mod tree_rows {
             updated_by_known: None,
         };
         let mut config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
-        config.user.handle = "ben".into();
+        config.user.handle = "dana".into();
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
             let mut app = ArmadaApp::with_config(None, config, cx);
-            let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+            let user = UserIdentity { handle: "dana".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
             app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT }));
             app.status = Some(ordered_status());
             app.active_tree = Some("t".into());
@@ -7462,7 +7462,7 @@ mod tree_rows {
             let (tx, rx) = mpsc::channel::<Vec<HostEntry>>();
             let tx = std::sync::Mutex::new(tx);
             let connection = crate::host_dialog::HostsConnection { active_host_id: Some(id.into()), connected_host_id: None, connecting: false, connection_error: None, containers_off: false };
-            let user = LocalUserConfig { handle: "ben".into(), email: String::new(), display_name: "ben".into() };
+            let user = LocalUserConfig { handle: "dana".into(), email: String::new(), display_name: "dana".into() };
             let dialog = crate::host_dialog::ManageHostsDialog::open(hosts.clone(), connection, user, Arc::new(move |hosts, _, _, _| {
                 let _ = tx.lock().unwrap().send(hosts);
             }));
