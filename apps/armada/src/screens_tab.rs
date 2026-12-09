@@ -57,11 +57,12 @@ impl Install {
         };
         if let Some(doing) = said.get("doing").and_then(|v| v.as_str()) {
             let step = match doing {
-                "downloading" => "Fetching Olo’s release",
-                "unpacking" => "Unpacking it",
-                "installing" => "Putting it under the account",
-                "chrome" => "Fetching Chrome",
-                "emoji font" => "Fetching a font with emoji",
+                "downloading" => olo_kit::words::tr("Fetching Olo’s release"),
+                "unpacking" => olo_kit::words::tr("Unpacking it"),
+                "installing" => olo_kit::words::tr("Putting it under the account"),
+                "chrome" => olo_kit::words::tr("Fetching Chrome"),
+                "emoji font" => olo_kit::words::tr("Fetching a font with emoji"),
+                // (A newer helper's own step, in its words.)
                 other => other,
             };
             if self.doing != step {
@@ -72,7 +73,7 @@ impl Install {
         } else if let Some(error) = said.get("error").and_then(|v| v.as_str()) {
             self.errors.push(error.to_owned());
         } else if let Some(version) = said.get("installed").and_then(|v| v.as_str()) {
-            self.doing = format!("Olo {version} is on the host");
+            self.doing = olo_kit::tr!("Olo {} is on the host", version);
             self.fraction = Some(1.0);
             self.detail.clear();
         }
@@ -273,7 +274,7 @@ impl ArmadaApp {
         });
         if let Err(e) = spawned {
             self.screens_pane.following = None;
-            self.screens_pane.helper = Helper::Failed(format!("No thread to follow the host’s screens: {e}"));
+            self.screens_pane.helper = Helper::Failed(olo_kit::tr!("No thread to follow the host’s screens: {}", e));
         }
     }
 
@@ -360,7 +361,7 @@ impl ArmadaApp {
             host_disconnected: self.conn.is_none(),
             show_location: true,
             passwords: PasswordsMode::Elsewhere {
-                title: "Passwords Come from the Vault".into(),
+                title: olo_kit::words::tr("Passwords Come from the Vault").into(),
                 detail: crate::vault_tab::VaultReach::of(&self.vault).screens().into(),
             },
         }
@@ -610,7 +611,7 @@ impl ArmadaApp {
                 // again; or the helper there ended, which is said, with Try Again: never
                 // asked again by itself, which would be asking for as long as it fails.)
                 if of_this_host(&self.screens_pane, &host) && matches!(self.screens_pane.helper, Helper::Ready(_)) {
-                    self.screens_pane.helper = if self.conn.is_some() { Helper::Failed("The host stopped telling of its screens.".into()) } else { Helper::NotAsked };
+                    self.screens_pane.helper = if self.conn.is_some() { Helper::Failed(olo_kit::words::tr("The host stopped telling of its screens.").into()) } else { Helper::NotAsked };
                     cx.invalidate();
                 }
             }
@@ -633,7 +634,7 @@ impl ArmadaApp {
                 // long as the setting up goes on and no longer.)
                 let tick = cx.every(std::time::Duration::from_millis(250), || Msg::Screens(ScreensMsg::SetUpTick));
                 self.screens_pane.install =
-                    Some(Install { doing: "Asking for Olo’s latest release".into(), fraction: None, detail: String::new(), errors: Vec::new(), stop: stop.clone(), tick: Some(tick), phase: 0.0 });
+                    Some(Install { doing: olo_kit::words::tr("Asking for Olo’s latest release").into(), fraction: None, detail: String::new(), errors: Vec::new(), stop: stop.clone(), tick: Some(tick), phase: 0.0 });
                 self.screens_pane.failed = None;
                 let shell = conn.shell();
                 let messenger = cx.messenger();
@@ -756,7 +757,7 @@ impl ArmadaApp {
             ScreensMsg::Ran(doing, ran) => {
                 self.screens_pane.busy = None;
                 if let Err(why) = ran {
-                    self.screens_pane.failed = Some(format!("{doing} the screen didn’t work: {}", why.trim()));
+                    self.screens_pane.failed = Some(run_failed(&doing, why.trim()));
                 }
                 cx.invalidate();
             }
@@ -771,12 +772,12 @@ impl ArmadaApp {
         if self.back_in_page() {
             head = head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
         }
-        head = head.child(StringView::new(format!("Screens on {host}")).bold(true).cut(true).height(m::LABEL_ROW)).child(div().flex_1().min_w_0());
+        head = head.child(StringView::new(olo_kit::tr!("Screens on {}", host)).bold(true).cut(true).height(m::LABEL_ROW)).child(div().flex_1().min_w_0());
         // (Counted once the host can draw them: a host that isn't set up may still tell
         // of screens another Olo left, and "5 running" over "aren't set up" was both.)
         let ready = matches!(self.screens_pane.helper, Helper::Ready(_)) && self.screens_pane.status.as_ref().is_some_and(|s| s.installed.is_some() && s.not_set_up_reason.is_none());
         if ready && !self.screens_pane.screens.is_empty() {
-            let count = format!("{running} running · {}", olo_kit::words::count(self.screens_pane.screens.len() as u64, "1 screen", "{n} screens"));
+            let count = format!("{} · {}", olo_kit::words::count(running as u64, "1 running", "{n} running"), olo_kit::words::count(self.screens_pane.screens.len() as u64, "1 screen", "{n} screens"));
             head = head.child(div().flex_shrink_0().child(StringView::new(count).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW)));
         }
         // (A third of the screen high: what stands in the screens' place has the page to
@@ -813,7 +814,7 @@ impl ArmadaApp {
                     "screens-helper-failed",
                     "stop",
                     theme::palette().failure,
-                    format!("{host}’s Screens Can’t Be Reached"),
+                    olo_kit::tr!("{}’s Screens Can’t Be Reached", host),
                     vec![StringView::new(why.clone()).small(true).dim(true).wrap(true).into_element()],
                     button_row().child(Button::new("Try Again").default(self.page_default()).on_click(cx.msg(Msg::Screens(ScreensMsg::TryAgain)))).into_element(),
                 );
@@ -888,7 +889,7 @@ impl ArmadaApp {
             let why: String = letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default();
             let why = if why.ends_with('.') || why.is_empty() { why } else { format!("{why}.") };
             let mut body: Vec<Element> = vec![
-                StringView::new(format!("Olo {version} is there. {}", failure_said(&why))).small(true).dim(true).wrap(true).into_element(),
+                StringView::new(olo_kit::tr!("Olo {} is there. {}", version, failure_said(&why))).small(true).dim(true).wrap(true).into_element(),
                 StringView::new("Setting the host up again installs what is missing (it asks for an administrator’s sign-in there). If you install it yourself, choose Check Again.")
                     .small(true)
                     .dim(true)
@@ -903,7 +904,7 @@ impl ArmadaApp {
             let actions = button_row()
                 .child(Button::new("Check Again").on_click(cx.msg(Msg::Screens(ScreensMsg::SetUp))))
                 .child(Button::new("Set Up Host Again…").default(self.page_default()).on_click(cx.msg(Msg::UpdateHost)));
-            let alert = beos_alert_card("screens-not-set-up", "warning", WARNING_AMBER, format!("{host} Can’t Draw a Screen Yet"), body, actions.into_element());
+            let alert = beos_alert_card("screens-not-set-up", "warning", WARNING_AMBER, olo_kit::tr!("{} Can’t Draw a Screen Yet", host), body, actions.into_element());
             return page(head, placed(alert, 560.0)).into_element();
         }
 
@@ -944,9 +945,9 @@ impl ArmadaApp {
             if let Some(agent) = whose {
                 under.push(agent);
             }
-            under.push(if screen.state == HostScreenState::Running { format!("{} × {}", screen.width, screen.height) } else { "stopped".to_owned() });
+            under.push(if screen.state == HostScreenState::Running { format!("{} × {}", screen.width, screen.height) } else { olo_kit::words::tr("stopped").to_owned() });
             if screen.controlled {
-                under.push("you control it".into());
+                under.push(olo_kit::words::tr("you control it").into());
             }
             let under = under.join(" · ");
             style::label_fit(g, left + px(14.0), cell.bounds.top() + line * 1.5 - px(2.0), style::Align::Left, under.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), quiet, width);
@@ -1090,7 +1091,7 @@ impl ArmadaApp {
         }
         footer = footer.child(div().flex_1().min_w_0());
         let said = match (&self.screens_pane.busy, &self.screens_pane.failed) {
-            (Some(doing), _) => Some((format!("{doing}…"), false)),
+            (Some(doing), _) => Some((doing_said(doing).to_owned(), false)),
             (None, Some(why)) => Some((failure_said(why), true)),
             _ => None,
         };
@@ -1125,6 +1126,16 @@ impl ArmadaApp {
 /// The width of Fill Password…'s sheet in the list's place, beside the screen.
 const FILL_SHEET_W: f32 = 260.0;
 
+/// What the footer says while a screen's command runs (`Starting`, `Deleting`: the
+/// command's own name for it), and when it failed: whole sentences, each language's own.
+fn doing_said(doing: &str) -> &'static str {
+    if doing == "Deleting" { olo_kit::words::tr("Deleting…") } else { olo_kit::words::tr("Starting…") }
+}
+
+fn run_failed(doing: &str, why: &str) -> String {
+    if doing == "Deleting" { olo_kit::tr!("Deleting the screen didn’t work: {}", why) } else { olo_kit::tr!("Starting the screen didn’t work: {}", why) }
+}
+
 /// What the host's helper said went wrong, in a window's words: its marks for a
 /// terminal taken out (backticks, a typewriter's apostrophe), and what it says of
 /// Chrome said for someone who never ran its command ("Chrome wasn't put here
@@ -1137,12 +1148,12 @@ fn failure_said(why: &str) -> String {
         return match status {
             // (The loader's status: Olo's launcher for Chrome couldn't start there, for
             // want of a library. An older helper says it so.)
-            Some("127") => "Chrome couldn’t be put on the host yet: its installer can’t start there until the host has the libraries Olo’s programs need. Check Again puts it.".to_owned(),
-            Some(n) => format!("Chrome couldn’t be put on the host (its installer ended with status {n}). Screens work without it."),
+            Some("127") => olo_kit::words::tr("Chrome couldn’t be put on the host yet: its installer can’t start there until the host has the libraries Olo’s programs need. Check Again puts it.").to_owned(),
+            Some(n) => olo_kit::tr!("Chrome couldn’t be put on the host (its installer ended with status {}). Screens work without it.", n),
             None if plain.contains("couldn’t start") => {
-                "Chrome couldn’t be put on the host yet: its installer can’t start there until the host has the libraries Olo’s programs need. Check Again puts it.".to_owned()
+                olo_kit::words::tr("Chrome couldn’t be put on the host yet: its installer can’t start there until the host has the libraries Olo’s programs need. Check Again puts it.").to_owned()
             }
-            None => "Chrome couldn’t be put on the host. Screens work without it.".to_owned(),
+            None => olo_kit::words::tr("Chrome couldn’t be put on the host. Screens work without it.").to_owned(),
         };
     }
     plain

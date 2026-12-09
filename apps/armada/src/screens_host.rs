@@ -52,15 +52,15 @@ pub fn put_helper(shell: &HostShell) -> Result<(), String> {
     let uname = said.lines().next().unwrap_or("").trim().to_owned();
     let Some(build) = olo_rex_client::helper::build_for(&uname, &olo_rex_link_carried::BUILDS).filter(|b| !b.bytes.is_empty()) else {
         return Err(if uname.is_empty() {
-            "The host didn’t say what kind of computer it is.".to_owned()
+            olo_kit::words::tr("The host didn’t say what kind of computer it is.").to_owned()
         } else {
-            format!("This build of Olo Agent Armada carries no helper for a host of this kind ({uname}).")
+            olo_kit::tr!("This build of Olo Agent Armada carries no helper for a host of this kind ({}).", uname)
         });
     };
     let dir = format!("\"$HOME\"/{}", olo_rex_client::helper::DIR);
     let put = format!("set -e; mkdir -p {dir}; t={dir}/.put-$$; trap 'rm -f \"$t\"' EXIT; cat > \"$t\"; chmod 0755 \"$t\"; mv -f \"$t\" {file}; test -x {file} && echo olo-helper-there");
     let (ok, said) = rt.block_on(shell.command(&put, Some(build.bytes)))?;
-    if ok && said.lines().any(|l| l.trim() == "olo-helper-there") { Ok(()) } else { Err(format!("Olo’s helper couldn’t be put on the host: {}", said.trim())) }
+    if ok && said.lines().any(|l| l.trim() == "olo-helper-there") { Ok(()) } else { Err(olo_kit::tr!("Olo’s helper couldn’t be put on the host: {}", said.trim())) }
 }
 
 /// An agent's screen, as the daemon names it (`NAME@RUN`: its name in the agent's
@@ -233,8 +233,8 @@ pub fn run_saying(shell: &HostShell, args: &[&str], mut said: impl FnMut(&str) +
         _ if stop.load(Ordering::Acquire) => Err("Stopped.".into()),
         // (3: Olo is put, and the host lacks something it needs: said by its status.)
         Some(3) => Ok(()),
-        Some(_) => Err(if last.is_empty() { "The host’s helper failed.".to_owned() } else { last }),
-        None => Err("The connection to the host ended first.".into()),
+        Some(_) => Err(if last.is_empty() { olo_kit::words::tr("The host’s helper failed.").to_owned() } else { last }),
+        None => Err(olo_kit::words::tr("The connection to the host ended first.").into()),
     }
 }
 

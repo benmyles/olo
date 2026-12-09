@@ -283,7 +283,7 @@ impl ArmadaConn {
     pub fn call(&self, request: Request) -> Result<ResponseData, String> {
         let reply = self.call_reply(request)?;
         if !reply.ok {
-            return Err(reply.error.unwrap_or_else(|| "daemon error".into()));
+            return Err(reply.error.unwrap_or_else(|| olo_kit::words::tr("daemon error").into()));
         }
         Ok(reply.data.unwrap_or(ResponseData::Ok))
     }
@@ -688,12 +688,12 @@ impl Heard {
         loop {
             match &*state {
                 HeardState::Kept { pushes, .. } if !pushes.is_empty() => return Ok(()),
-                HeardState::Kept { .. } | HeardState::LetGo => return Err("The host closed the line it tells this app what happens on.".into()),
+                HeardState::Kept { .. } | HeardState::LetGo => return Err(olo_kit::words::tr("The host closed the line it tells this app what happens on.").into()),
                 HeardState::Keeping | HeardState::Passing { .. } => {}
             }
             let left = until.saturating_duration_since(std::time::Instant::now());
             if left.is_zero() {
-                return Err("The host didn’t open the line it tells this app what happens on.".into());
+                return Err(olo_kit::words::tr("The host didn’t open the line it tells this app what happens on.").into());
             }
             state = self.came.wait_timeout(state, left).unwrap_or_else(|e| e.into_inner()).0;
         }
@@ -1026,13 +1026,13 @@ impl HostKey {
     /// The key remembered for its host, in the person's own `~/.ssh/known_hosts` (what
     /// `ssh` and Olo Rex Client go by too): the next connection finds it known.
     pub fn trust(&self) -> Result<(), String> {
-        let key = russh::keys::PublicKey::from_openssh(&self.openssh).map_err(|e| format!("the host’s key couldn’t be read: {e}"))?;
+        let key = russh::keys::PublicKey::from_openssh(&self.openssh).map_err(|e| olo_kit::tr!("the host’s key couldn’t be read: {}", e))?;
         let file = known_hosts_file();
         if let Some(dir) = file.parent() {
             use std::os::unix::fs::DirBuilderExt as _;
             let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir);
         }
-        russh::keys::known_hosts::learn_known_hosts_path(&self.host, self.port, &key, &file).map_err(|e| format!("{} couldn’t be written: {e}", file.display()))
+        russh::keys::known_hosts::learn_known_hosts_path(&self.host, self.port, &key, &file).map_err(|e| olo_kit::tr!("{} couldn’t be written: {}", file.display(), e))
     }
 }
 
@@ -1085,7 +1085,7 @@ impl russh::client::Handler for SshClientHandler {
                 Some(openssh) => {
                     Unverified::Unknown(HostKey { host: self.host.clone(), port: self.port, kind: key.algorithm().to_string().trim_start_matches("ssh-").to_uppercase(), fingerprint, openssh })
                 }
-                None => Unverified::Unreadable("its key couldn’t be read".into()),
+                None => Unverified::Unreadable(olo_kit::words::tr("its key couldn’t be read").into()),
             },
             Err(russh::keys::Error::KeyChanged { line }) => Unverified::Changed(fingerprint, line),
             Err(e) => Unverified::Unreadable(e.to_string()),
@@ -1111,12 +1111,15 @@ pub async fn connect_and_auth_ssh(
         .map_err(|_| format!("timed out connecting to SSH at {ssh_host}:{ssh_port}"))?
         .map_err(|e| match unverified.lock().unwrap_or_else(|e| e.into_inner()).take() {
             Some(Unverified::Unknown(key)) => key.to_error(),
-            Some(Unverified::Changed(fingerprint, line)) => format!(
-                "{ssh_host} answered with another key than the one this computer knows for it (now {fingerprint}; the one known is on line {line} of {}). Someone may be between you and the host, or the host was reinstalled. Nothing was sent to it. If it was reinstalled, forget the old key with: ssh-keygen -R {}",
+            Some(Unverified::Changed(fingerprint, line)) => olo_kit::tr!(
+                "{} answered with another key than the one this computer knows for it (now {}; the one known is on line {} of {}). Someone may be between you and the host, or the host was reinstalled. Nothing was sent to it. If it was reinstalled, forget the old key with: ssh-keygen -R {}",
+                ssh_host,
+                fingerprint,
+                line,
                 known_hosts_file().display(),
                 if ssh_port == 22 { ssh_host.to_owned() } else { format!("'[{ssh_host}]:{ssh_port}'") }
             ),
-            Some(Unverified::Unreadable(why)) => format!("{ssh_host}’s identity couldn’t be checked ({why}). Nothing was sent to it."),
+            Some(Unverified::Unreadable(why)) => olo_kit::tr!("{}’s identity couldn’t be checked ({}). Nothing was sent to it.", ssh_host, why),
             None => format!("SSH connect {ssh_host}:{ssh_port}: {e}"),
         })?;
 

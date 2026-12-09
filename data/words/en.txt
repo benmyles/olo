@@ -1,10 +1,19 @@
 ! needs a whole number
 %
 % CPU
+(A block with no "type".)
+(A chart needs "series": [{"name": …, "values": …}].)
+(A grid needs "columns".)
+(A select needs "options".)
+(A table needs "columns".)
 (No file “{}” on this pin.)
 (No title)
+(Pictures need "items": [{"picture": KEY}].)
 (The desktop is {} now: these show when it's {}.)
 (The last try didn't go through: {}.)
+(The rest of this pin is too deep or too long to draw.)
+(This app doesn’t know the block “{}”.)
+(This pin has no picture “{}”.)
 (not in force: {})
 (oa temp clean --days N there changes the days; 0 keeps everything.)
 ({n} more were refused too.)
@@ -40,6 +49,7 @@
 1 session
 1 session with {} is back on {}.
 1 time
+1. Authenticate with {}
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. Type your account password and the key’s PIN, and choose Set Up. Olo keeps the password locked so that only this key can unlock it; the PIN is asked for this once, not kept.
 10 Minutes
@@ -70,6 +80,8 @@
 2 items
 2 minutes
 2 seconds
+2. Enter Device Code in Browser
+2. Paste Authorization Code
 2. When the key’s light starts blinking, touch {}. A touch before it blinks does nothing.
 2.5 seconds
 24 hours
@@ -124,6 +136,7 @@ A GPU's encoder takes a 4K screen in about 15 ms a frame, the processor about 11
 A Rex host can have a Token Pool of its own, with these accounts: Claude Code and Codex there go on when this computer is off.
 A Token Pool of the host’s own: agents there use its accounts, with this computer off.
 A Vault is a project’s. Launch a lead agent to make this host’s first project.
+A Vault is a project’s: launch a lead agent to make this host’s first project.
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 A backup reads one file at a time, and leaves what it read out of memory: it never takes much of either.
 A battery kept full wears faster: for a computer that's mostly plugged in.
@@ -140,6 +153,7 @@ A disk of its own, or a folder on one: your backups kept apart from this compute
 A dotted line
 A finger ({} so far)
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
+A folder on the host
 A folder on the host, e.g. ~/src/website
 A frame dropped in the last minute
 A host isn’t reached
@@ -251,6 +265,8 @@ Add Fingerprint
 Add Graph
 Add Host
 Add Host…
+Add Item
+Add Item…
 Add Kind
 Add Mark
 Add Place…
@@ -275,14 +291,23 @@ Add a place
 Add a repository: its packages and updates come with Fedora’s. Add only ones you trust: whoever makes it can put anything on this computer.
 Add an App…
 Add an account in Preferences
+Add an account to the pool
 Add lunch tomorrow at noon
 Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
 Add the host you want to move to and connect to it, then come back.
 Add the one-time code this page shows to your login {}?
 Add to Collector
+Add to the Vault
+Add to the Vault…
 Add “{}” to Favorites
+Added
+Added By
 Added by a busy line
 Added turned off.
+Added “{}” to the Vault.
+Added “{}” to the Vault: every agent of this project can use it.
+Added “{}” to the Vault: only this project’s lead can use it until this host is set up again.
+Adding…
 Address
 Address, port, program or state
 Address:
@@ -309,6 +334,7 @@ Against Cloudflare’s speed test servers: four connections each way, eight seco
 Agenda
 Agent
 Agent Pins
+Agent Programs
 Agent Screen
 Agent Screen Logs
 Agent Screen “{}” is waiting for a code
@@ -320,6 +346,8 @@ Agent Settings…
 Agent Tab Titles
 Agent sessions
 Agent settings
+Agent started.
+Agent stopped.
 Agents
 Agents & Jobs
 Agents Sidebar
@@ -328,6 +356,8 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 Agents put what they are doing, what is next and what they wait on here.
 Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
+Agents stop being able to read it from the Vault, and an SSH key in it stops signing. An agent that has already read a password may still have it: change it where it is used.
+Agents stop being able to read it from the Vault, and an SSH key in it stops signing. An agent that has already read a password may still have it: change it where it is used. It stays in the password store it was imported from.
 Agree
 AirPlay
 AirPlay Preferences…
@@ -351,6 +381,7 @@ All Items
 All Metric
 All Preferences
 All Set
+All Vaults
 All accounts together
 All agents and shells are quiet.
 All day
@@ -398,6 +429,8 @@ Also remove state, logs, and olo-agent-armada user
 Also used by
 Also when running on battery
 Alt
+Always Allow
+Always Allow {}
 Always Bottom Half
 Always Bottom Left Quarter
 Always Bottom Right Quarter
@@ -436,6 +469,7 @@ An agent is at rest here
 An agent is working here
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
+An agent’s screens are filled from its project’s Vault.
 An app
 An application is keeping the display awake.
 An earlier Set Up gave olo-agent-armada passwordless sudo here, as its record on the host says: while it has it, every agent on this host can be root, with no sandbox.
@@ -463,6 +497,8 @@ Answer in Terminal
 Answer questions about the forecast
 Answer questions about your calendars
 Answer questions in the command palette
+Answer sent.
+Answered “{}”.
 Answering now
 Answering now · {}
 Answers each box Claude Code shows that Auto Approve may answer, after a countdown, through Claude Code’s own hook. Advanced… sets the countdown.
@@ -575,9 +611,11 @@ Asking GitHub for Olo's releases…
 Asking Olo Rex Client…
 Asking Passwords…
 Asking Telegram…
+Asking for Olo’s latest release
 Asking how Rex is set up there
 Asking it…
 Asking the host what screens it has.
+Asking the host…
 Asking whether {} can use sudo
 Asking…
 Asks a question
@@ -614,9 +652,11 @@ Attach what's on the clipboard
 Attaching terminal stream…
 Attachments
 Attach…
+Auth Code:
 Authenticate
 Authentication
 Authentication:
+Authorization Code
 Authorize your SSH key on olo-agent-armada
 Auto
 Auto (SSH Agent or ~/.ssh)
@@ -624,6 +664,8 @@ Auto Approve
 Auto Approve answers No in {} s
 Auto Approve answers Yes in {} s
 Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.
+Auto Approve disabled.
+Auto Approve enabled.
 Auto Approve in “{}”
 Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
@@ -925,7 +967,10 @@ Choose Another Folder…
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Choose None
 Choose None of These {n}
+Choose Selected
 Choose These {n}
+Choose This Folder
+Choose a Folder
 Choose a Folder…
 Choose a Private Key
 Choose a backup to see how it was last checked.
@@ -953,6 +998,9 @@ Chosen outside dnf
 Chosen: {} takes it up at its next start.
 Chrome and Slack
 Chrome blocked it.
+Chrome couldn’t be put on the host (its installer ended with status {}). Screens work without it.
+Chrome couldn’t be put on the host yet: its installer can’t start there until the host has the libraries Olo’s programs need. Check Again puts it.
+Chrome couldn’t be put on the host. Screens work without it.
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 Chrome: Bookmarks and History
 Chrome: Developer
@@ -1073,10 +1121,13 @@ Command palette
 Comment
 Comment:
 Compact Context
+Compact sent.
 Compiles
 Compiling
+Complete Sign-In
 Completed before failure:
 Completed before stopping:
+Completing…
 Compress
 Compress As…
 Compress {} into a new archive beside it:
@@ -1101,7 +1152,11 @@ Connect GitHub for Pull Requests…
 Connect Google Drive…
 Connect Remote Host…
 Connect automatically when you put them in near this computer
+Connect to a host before adding to its Vault.
+Connect to a host before launching a lead agent.
 Connect to a host before making a project.
+Connect to a host before opening a terminal.
+Connect to a host before signing in to a provider.
 Connect to this host to see its files.
 Connect when Olo Rex Client starts
 Connect with a Token…
@@ -1119,6 +1174,7 @@ Connected, {}%
 Connected.
 Connecting again…
 Connecting to Telegram…
+Connecting to host…
 Connecting to {} again…
 Connecting to {}…
 Connecting to “{}”…
@@ -1152,6 +1208,7 @@ Copied from {0}’s terminal: {1} characters
 Copied the reference to “{}”’s {}.
 Copied the {}.
 Copied {}. It leaves the clipboard in {} seconds.
+Copied!
 Copies the olo-armadad this app carries into a new folder of root’s, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 Copr project
 Copy
@@ -1175,6 +1232,7 @@ Copy Screen as HTML
 Copy Screen as Text
 Copy Sign-In Link
 Copy Text
+Copy URL
 Copy Username
 Copy Value
 Copy Version Info
@@ -1252,6 +1310,7 @@ Couldn’t reach {}
 Couldn’t read 1Password’s copy to compare, so yours wasn’t sent. {}
 Couldn’t read the files pasted into {}: {}.
 Couldn’t read the key: {}
+Couldn’t read your password store: {}
 Couldn’t remove
 Couldn’t remove the account: {}
 Couldn’t remove the files pasted into {}: {}.
@@ -1303,8 +1362,11 @@ Crop
 Cropped to {} × {}
 Crop…
 Current hardware state
+Current host account: Not signed in
+Current host account: {}
 Custom
 Custom Message…
+Custom Model
 Custom {} once applied (on {} until then)
 Customized.
 Customize…
@@ -1335,6 +1397,7 @@ Dates, times and numbers follow this computer’s region for now (its LANG). Dat
 Day
 Days:
 Decided
+Decisions
 Decline
 Decode With
 Decode on:
@@ -1363,12 +1426,15 @@ Delete Item
 Delete List
 Delete Mark
 Delete Row
+Delete Screen
+Delete Screen…
 Delete Section
 Delete Signature
 Delete Table
 Delete Vault
 Delete Vault…
 Delete a word
+Delete the Screen “{}”?
 Delete the event
 Delete the unfinished backup? What it sent ({}) is freed, and the next backup reads and sends again what it had done. It can’t be undone.
 Delete the vault “{}”{}{}? This can’t be undone.
@@ -1397,13 +1463,16 @@ Delete…
 Deleting a backup
 Deleting backups
 Deleting the backups’ folder in Google Drive
+Deleting the screen didn’t work: {}
 Deleting the unfinished backup
 Deleting {}
 Deleting {} of {}
 Deleting {}: {} of {}
+Deleting…
 Deny
 Deprovision Access
 Deprovision Host
+Deprovision Host…
 Deprovision Stopped
 Deprovision {}
 Deprovisioning system binaries and services requires a user with sudo access (for example your admin SSH user, not olo-agent-armada).
@@ -1440,6 +1509,8 @@ Diff
 Differs from this computer
 Dim the built-in display when idle
 Dim the display while you look away
+Direct host sign-in ({})
+Direct · auto-resumes agents
 Disable Copy-on-Write on index.db
 Disable copy-on-write
 Disagree
@@ -1515,6 +1586,7 @@ Done: {}
 Don’t Cancel
 Don’t Make It
 Don’t Trust
+Don’t Trust Folder
 Double-press speed
 Down
 Down (received)
@@ -1558,6 +1630,7 @@ Drizzle and freezing rain
 Drizzle and ice pellets
 Drizzle and light snow
 Drizzle and snow
+Drop here
 Drop on lift
 Dropped
 Dry for the next {} hours
@@ -1619,6 +1692,8 @@ Edit the event
 Editors’ swap and backup files
 Edit…
 Effort
+Effort updated.
+Effort:
 Eighth folder
 Either AirPod
 Eject
@@ -1654,6 +1729,7 @@ Enhancements
 Enrolling didn’t finish.
 Enrolling your {}
 Enter Full Screen
+Enter a username, a password, or both.
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 Enter an SSH address such as user@host or user@host:2222.
 Enter an op://VAULT/ITEM/private key reference.
@@ -1668,6 +1744,7 @@ Enter your sudo password to continue.
 Enter “local” or an SSH address such as olo-agent-armada@host.
 Entire disk
 Entries
+Entry
 Erase All Backups…
 Erase every backup in {}? Every version of every file kept there goes (another computer’s backups there too), and the space is freed. {} It can’t be undone.
 Erasing every backup
@@ -1686,6 +1763,7 @@ Even out the voice's level
 Events:
 Every 2 Weeks
 Every 2 weeks
+Every Agent of This Project Can Use Its Vault
 Every Application
 Every Counter
 Every Day
@@ -1695,6 +1773,10 @@ Every Weekday
 Every Year
 Every account on this host can read your name, email and key fingerprint on its command line.
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
+Every agent of this project can read and use what is here.
+Every agent of this project can read and use what you add here.
+Every agent of this project can read and use what you import here. It stays in your password store as it is.
+Every agent’s screens have every item in its project’s Vault.
 Every backup from the last hour, then {} and {}.
 Every backup from the last hour, then {}.
 Every backup from the last hour; older ones go.
@@ -1798,10 +1880,14 @@ Fedora’s list of releases couldn’t be read: {}
 Feels like
 Feels like {}
 Feet
+Fetching Chrome
+Fetching Olo’s release
+Fetching a font with emoji
 Fetching the forecast…
 Fetching…
 Fewer main windows
 Field
+Field:
 Fifth folder
 File
 File manager: {}, {}
@@ -1816,6 +1902,7 @@ Files with these extensions are this kind wherever Olo looks at them, and open i
 Files your agents send, pins they make, and what they need from you appear here.
 File…
 Fill It In
+Fill Password…
 Filter
 Find
 Find Again
@@ -1831,6 +1918,7 @@ Find the selection
 Find your phone
 Find:
 Finding the server…
+Finding what its agent may type…
 Find…
 Fine-tuned on your newest commands a minute after you type them
 Finger
@@ -1882,12 +1970,15 @@ Focus the window to the right
 Fog
 Fog likely · spread {}
 Folder
+Folder limits no longer kept: {}
+Folder limits taken out.
 Folder taken
 Folder:
 Folders and files, separated by commas: ~/ is your home folder, **/ anywhere, * any name.
 Folders are kept in step only from a host reached over SSH, which {} isn’t.
 Folders by Name, Files by Date
 Folders kept in step
+Follow the Look
 Follows Other Mice below. Recommended for it: {}.
 Font
 For
@@ -1913,6 +2004,7 @@ Forget My Model
 Forget Saved Group
 Forget…
 Forgot {}: pair with it again to use it.
+Fork created in new read-only pane.
 Fork into New Pane
 Form
 Format:
@@ -1939,20 +2031,28 @@ French
 French (Canada)
 Frequencies
 From
+From Your Password Store
+From an older Olo. Update it to manage it here: its accounts stay, and nothing it’s answering is cut.
 From its next start, {}’s requests go through {}’s Token Pool and its accounts.
 From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 From now on, files unused for {} days are removed from ~/tmp, whoever’s they are.
 From now on, files unused for {} days are removed from ~/tmp.
 From the network
+From this project’s Vault as this older host gives it: every item to its lead’s screens, and to another agent’s only what the lead shares with it.
+From this project’s Vault, which every agent of it can use.
+From this project’s Vault.
 From your next login, Passwords can be ssh’s agent here too.
 From {}
 From {} and {}
 From {} to {}
 From:
+Full Permissions
 Full Permissions (Skip Prompts)
+Full Permissions — skip all approval prompts
 Full Screen
 Full Width
 Full access couldn't be asked for. {}
+Full permissions updated; restarting agent seamlessly with verified resume.
 Full speed
 GPU
 GPU:
@@ -1982,6 +2082,7 @@ Give a Rex host a Token Pool of its own, with the same accounts, so Claude Code
 Give a new key
 Give compilers and linkers only spare memory
 Give it a name.
+Give the item a title.
 Give your SSH keys and clipboard only to\na host you trust as much as this computer.
 Give your SSH keys only to a host you trust as much as this computer.
 Give your SSH keys only to a host\nyou trust as much as this computer.
@@ -2096,6 +2197,7 @@ Hide Chat List
 Hide Deskbar
 Hide List
 Hide Others
+Hide Sidebar
 Hide Tab When Tiled
 Hide or show Deskbar
 Hide or show the details
@@ -2124,6 +2226,8 @@ Host Label
 Host Label:
 Host List:
 Host Status:
+Host deprovisioned and restored cleanly.
+Host {} Account
 Host “{}”
 Hosts
 Hosts and Ports
@@ -2174,8 +2278,15 @@ Immediately needs a small helper that only the administrator can install. Until 
 Import
 Import Key File
 Import WireGuard…
+Import from Passwords…
+Import into the Vault
+Import {n} Items
 Imported the key.
 Imported {}{}{}. Apps that are open take some settings when they next start.{}
+Imported “{}” into the Vault.
+Imported “{}” into the Vault: every agent of this project can use it.
+Imported “{}” into the Vault: only this project’s lead can use it until this host is set up again.
+Importing {} of {}…
 Import…
 In Downloads ▸ Rex ▸ {}.
 In Google Cloud, signed in as the account, make its app, “Olo (its address)”:
@@ -2252,6 +2363,7 @@ Install from:
 Install just
 Install olo-armadad and the “oa” command
 Install the Helper…
+Install the program on the host first.
 Install what Agent Screens draw with
 Install {}?\n\nOlo downloads it (about {} MB), installs it and restarts in place.
 Install {}?\n\nOlo will download it (about {} MB), install it and reload in place.
@@ -2259,6 +2371,7 @@ Installed
 Installed in your home folder there, as you, by each maker’s own installer. Nothing runs as root.
 Installed in your home folder there, as you; git alone needs root.
 Installed in your home folder there, as you; nothing runs as root.
+Installed, but its service isn’t running.
 Installing
 Installing {}: {} ({}%)…
 Installing {}…
@@ -2327,9 +2440,12 @@ It's in use now, in place of Olo's own.
 Italian
 Italic
 Item
+Item:
+Items
 Its Conversations Couldn’t Be Listed
 Its Group to Another Window
 Its Output Isn’t Shown
+Its accounts are paused
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 Its app password isn’t in the keyring: remove it and add it again.
 Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
@@ -2341,12 +2457,14 @@ Its contacts haven’t come (Sync Contacts, on the phone)
 Its conversation may have changed
 Its conversation to choose
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
+Its endpoint settings
 Its file, {}, is removed
 Its folder becomes {}, and its branch, {}, takes the new name too.
 Its folder becomes {}; its branch stays as it is.
 Its folder’s MCP servers (.mcp.json): held off, with the account’s
 Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
 Its harness says it is in this one
+Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
 Its id, for oa, is made from its name.
 Its id, for oa, stays {}.
 Its id, for oa: {}
@@ -2362,6 +2480,7 @@ Its output couldn’t be read: {}
 Its output couldn’t be shown.
 Its own
 Its own sensor
+Its own sign-in
 Its packager wrote nothing.
 Its packages’ signatures aren’t checked.
 Its password isn’t in the keyring: remove it and add it again.
@@ -2400,6 +2519,11 @@ JavaScript Console
 JavaScript packages and build output
 Jitter:
 Job
+Job {} failed
+Job {} failed (exit {})
+Job {} passed
+Job {} started
+Job {} was cancelled
 Jobs
 Jobs List
 Join
@@ -2413,6 +2537,8 @@ Kache: Build Cache
 Keep HDR on for {}?
 Keep It
 Keep It Going
+Keep It Going disabled.
+Keep It Going enabled.
 Keep It Going in “{}”
 Keep It Going says
 Keep It Going says:
@@ -2515,9 +2641,18 @@ Last: {}, {} new or changed, {} new, took {}.
 Lately
 Latency
 Later: until more is waiting
+Launch Lead Agent
 Launch Lead Agent…
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
+Launched lead agent {} (full permissions).
+Launched lead agent {}.
+Launches with --approve (trusts project tools without prompts).
+Launches with --dangerously-bypass-approvals-and-sandbox.
+Launches with --dangerously-skip-permissions.
+Launching…
 Layout:
+Lead Agent Configuration
+Lead Handle
 Lead Handle and Working Directory are required.
 Lead Handle:
 Leaking memory
@@ -2614,6 +2749,7 @@ Load
 Load average
 Local
 Local Unix socket
+Local or SSH+QUIC via op://
 Local socket
 Location
 Lock
@@ -2735,8 +2871,10 @@ Making it again, empty
 Making it…
 Making your sessions again on {}
 Manage Hosts
+Manage Hosts…
 Manage Host…
 Manage Rex Server…
+Manage Token Pool…
 Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
 Manage…
 Manually
@@ -2784,6 +2922,7 @@ Messages
 Messages ({})
 Messages are coming. Contacts follow once Sync Contacts is on.
 Messages: each as it comes, answered in place
+Message…
 Meter
 Metres
 Metres a Second
@@ -2890,8 +3029,12 @@ Move the tile's edge right
 Move the tile's edge up
 Move to Another Host…
 Move to Archive
+Move to Blocked
+Move to Decisions
+Move to Doing
 Move to New Window
 Move to Trash
+Move to Up Next
 Move to Workspace
 Move to the scratchpad
 Move to {}
@@ -2925,6 +3068,7 @@ NW
 Name
 Name looked up in
 Name or text
+Name, vault, username or address
 Name:
 Named, it's a heading: its name at the left, the line going on from it.
 Names
@@ -2975,14 +3119,17 @@ New Project…
 New Reminder
 New Screen
 New Screenshot
+New Screen’s Name
 New Section
 New Sections
 New Section…
 New Session
+New Sign-In Link
 New Signature…
 New Tab
 New Tab in Group
 New Terminal
+New Terminal in Folder…
 New To-Do
 New To-Do in {}
 New Vault…
@@ -3075,8 +3222,13 @@ No Section
 No Ships at Sea
 No To-Do Chosen
 No VPNs. Import a WireGuard configuration, or add one with its maker's app.
+No account
 No account is listed: nobody can sign in through the login server.
+No accounts in the pool. Choose Manage Token Pool… to sign in to one.
+No accounts in the pool. Open Token Pool to add one.
+No accounts yet.
 No active SSH authentication request.
+No agent selected.
 No agents
 No agents in this project.
 No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
@@ -3099,6 +3251,7 @@ No due date
 No entries.
 No environment.
 No event from a year back to two years on has “{}” in its title, its place or its notes.
+No folders in here.
 No folders on {} are kept in step here. An agent there keeps one with:
 No git there
 No host with a session
@@ -3133,17 +3286,20 @@ No programs in the panes are listening on ports, and none is forwarded here.
 No projects yet.
 No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
+No screens yet.
 No sessions
 No sessions running
 No space around an auto-tiled window alone
 No systemctl was found on this host, so olo-armadad cannot be installed as a persistent service automatically.
 No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
+No thread to follow the host’s screens: {}
 No to-dos
 No touches in the last minute
 No touchpad found. These settings are used when one is connected.
 No update matches the search.
 No widgets: add one below.
 No {} for this account.
+No, Exit
 No: it did no better ({}), so the weights before stay
 Nobody is in the rex group.
 Noise
@@ -3184,6 +3340,7 @@ Not answered
 Not applied yet.
 Not applied.
 Not applied: an administrator's password is needed.
+Not asked yet
 Not at their prompts in time, so the move’s message isn’t typed in: {}.
 Not backed up yet
 Not boosted
@@ -3212,6 +3369,7 @@ Not in a vault
 Not in force: {}
 Not in the last minute; {} since this window opened
 Not installed
+Not installed. Agents on this host use each program’s own sign-in.
 Not known
 Not on the path
 Not on this host
@@ -3233,6 +3391,7 @@ Not set up.
 Not set up: Telegram needs an API ID to sign in with.
 Not set up: {}.
 Not shaped: as fast as it goes.
+Not signed in
 Not signed in. (API ID {}.)
 Not since this window opened
 Not synced: changes not applied{}
@@ -3265,6 +3424,8 @@ Nothing found
 Nothing found by that name or address.
 Nothing has changed yet.
 Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
+Nothing has passed yet.
+Nothing here
 Nothing in the history yet.
 Nothing is backed up or sent until you resume. {}. {}.
 Nothing is changed until you choose something to do.
@@ -3272,6 +3433,7 @@ Nothing is pasted into {}.
 Nothing is saved until the file reads again, mended by hand or by the version that wrote it, or until you start fresh.
 Nothing is saved until then.
 Nothing is saved while Armada can’t read its settings.
+Nothing matches.
 Nothing more today
 Nothing new
 Nothing new to learn
@@ -3323,6 +3485,7 @@ Now:
 Now: kept in Passwords as “{}”.
 Now: {}
 Now: {}, in Passwords.
+Nudge the agent to continue working whenever its turn ends while unfinished.
 Num Lock on when Olo starts
 Number
 Number of Main Windows
@@ -3347,7 +3510,9 @@ Olo
 Olo Agent Armada
 Olo Agent Armada binaries and systemd units have been removed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested.
 Olo Agent Armada binaries and systemd units have been removed. ~/.local/state/olo-armada was kept as requested.
+Olo Agent Armada couldn’t connect to the host daemon. Click Set Up Host… to launch the guided setup wizard, or open Manage Hosts… to connect to another machine.
 Olo Agent Armada doesn’t sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents: use it.
+Olo Agent Armada doesn’t sandbox agents: these folder limits (path_acl) aren’t kept. Takes them out of these manifests and kinds; nothing is restarted.
 Olo Agent Armada has been removed from this host.
 Olo Agent Armada has been removed from this host. The olo-agent-armada account existed before setup and was left untouched.
 Olo Agent Armada installed and started olo-armadad, but the client could not complete the final handshake.
@@ -3412,6 +3577,8 @@ Olo looks for a newer release two minutes after it starts, then every hour.
 Olo runs on this computer: there is nothing to install on it.
 Olo saying its name
 Olo updates its skills for agents at each agent’s start, or now.
+Olo {} is on the host
+Olo {} is there. {}
 Olo's Choice
 Olo's boot splash
 Olo's login screen
@@ -3423,6 +3590,7 @@ Olo Rex detected (untouched)
 Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
 Olo’s bridge is on “{}”.
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
+Olo’s helper couldn’t be put on the host: {}
 Olo’s helper for hosts is being put there, under the account the daemon runs as.
 Olo’s keyring isn’t running here; it starts with your session.
 Olo’s language:
@@ -3463,6 +3631,7 @@ On the path
 On the phone, open Settings ▸ Bluetooth and keep it open there. It appears here in a moment.
 On the tailnet as {}.
 On this computer
+On this host a lead’s screens have every item in its project’s Vault, and another agent’s only what its lead shares with it, until the host is set up again.
 On your phone, open Telegram ▸ Settings ▸ Devices ▸ Link Desktop Device, and point it at this code.
 On {}
 On {} now: {}. Moving a setting makes it Custom {}; Power Modes says what each mode puts it on.
@@ -3484,11 +3653,14 @@ One of the colours things are told apart by: tags, graphs, a tab group's colour,
 One of {}'s quotas
 One-Time Codes
 Only Zip and 7-Zip archives can have a password.
+Only an agent’s own screens are filled from the Vault: this one is the account’s.
 Only an https:// address: one that can be listened in on could be changed on its way.
 Only on battery power
 Only the active window shows, zoomed, with its dialogs over it.
 Only the latest of the same notification
 Only this computer can reach these sessions.
+Only this project’s lead can use what you add here, until this host is set up again.
+Only this project’s lead can use what you import here, until this host is set up again. It stays in your password store as it is.
 Only when I choose Sync Now
 Only when I click Back Up Now
 Only when connected to Ethernet
@@ -3517,6 +3689,7 @@ Open Screenshot
 Open Sign-In Page
 Open Telegram
 Open There
+Open Token Pool
 Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Open Weather to set up its data provider
 Open Website
@@ -3526,6 +3699,7 @@ Open a host’s Account window to see how each stands there, and to clone.
 Open and save panels, and screen sharing, for other apps.
 Open files
 Open files and tasks
+Open in Browser
 Open in Google Drive
 Open in New Window
 Open in Olo Rex Client
@@ -3570,10 +3744,15 @@ Other Mice
 Other Updates
 Other releases:
 Other workspaces’ applications start collapsed
+Otherwise Pi asks as it always does: it has no auto mode.
+Otherwise it starts in Codex’s auto mode, with no sandbox: its commands and edits run unasked, as the host’s account. Codex’s reviewer, a second model at the same provider, is asked only about what Codex sends it, such as a forced rm. What it refuses isn’t run and isn’t put to you: the agent stops and asks, and your message saying to run it is its permission.
+Otherwise it starts in auto mode (--mode auto): Antigravity runs edits and the commands it judges safe in a sandbox of its own. A command it doesn’t clear, such as one outside that sandbox, waits for you as an approval.
+Otherwise it starts in auto mode (--permission-mode auto): what Claude Code’s check blocks is refused. The agent stops and asks, and your message naming the action is its permission.
 Other…
 Out of date
 Out of date on {}
 Out of memory:
+Out of quota
 Out of quota ({})
 Out of quota till {}
 Out of reach
@@ -3583,6 +3762,7 @@ Overdue
 Overview
 Overview of every window
 Overwrite the old data with zeros (slow)
+Owner
 PDF…
 PHP
 Pacing
@@ -3647,6 +3827,7 @@ Password:
 Passwordless sudo is off for {}. Used once and never saved.
 Passwordless sudo is off for {}. Used once for setup and never saved.
 Passwords
+Passwords Come from the Vault
 Passwords and SSH keys you put here are kept for this project.
 Passwords and sign-ins: there's no login keyring here to keep them in, so they didn't come along.
 Passwords answered something else
@@ -3681,6 +3862,8 @@ Paste
 Paste Password…
 Paste as Attachment
 Paste into Folder
+Paste the authorization code from your browser before continuing.
+Paste the authorization code returned by the browser…
 Paste the key
 Paste the key first.
 Pasted Picture
@@ -3701,12 +3884,14 @@ Performance supervisor: on, nothing found
 Performance supervisor: {n} findings
 Performance supervisor: {n} urgent findings
 Permission
+Permissions & Autonomous Assist
 Permissions…
 Personalized Volume
 Phone
 Phone Preferences…
 Phone Settings…
 Phone number:
+Pi uses the endpoints its own settings name.
 Pick a day
 Pick from a Month
 Picture
@@ -3839,6 +4024,7 @@ Projects
 Protect it with a password
 Protocol
 Protocol Buffers
+Provider
 Provider busy · retry {}s
 Provider:
 Providers
@@ -3850,6 +4036,7 @@ Put the computer to sleep after:
 Puts what you choose from a backup in place of what's here; the rest stays as it is. What you have now is saved first.
 Putting Olo’s helper on both hosts
 Putting it in place
+Putting it under the account
 Putting {} back
 Putting {} back…
 Putting {} in the agent’s folder…
@@ -3869,6 +4056,7 @@ Quit Now
 Quit {}
 Quit {} Processes
 Quit, dropping the touches
+Quota Left
 Quotas:
 Quote
 R
@@ -3894,6 +4082,8 @@ Read ones fade, then move to Cleared; unread ones stay.
 Read only
 Read {} h ago
 Read {} min ago
+Read-Only Fork of Session {}
+Read-only fork of {} · writes stay routed to {}
 Reading /etc/hosts…
 Reading Activity…
 Reading Your Password Store
@@ -3904,6 +4094,7 @@ Reading the Google accounts connected to Olo…
 Reading the backups…
 Reading the changelog…
 Reading the clock…
+Reading the folder…
 Reading the index again
 Reading the journal…
 Reading the log…
@@ -3995,6 +4186,9 @@ Remove Files
 Remove File…
 Remove Graph
 Remove Host
+Remove Item
+Remove Item…
+Remove Limits
 Remove Olo Agent Armada provisioning receipt
 Remove Olo Agent Armada state and logs
 Remove Pasted Files…
@@ -4028,10 +4222,13 @@ Remove {} for good?
 Remove {} from the Collector
 Remove ~/.local/bin Olo Agent Armada wrappers
 Remove “{}” from Favorites
+Remove “{}” from the Vault?
 Remove “{}” from the host?
 Remove “{}”?
 Removed from this computer
 Removed {}.
+Removed “{}” from the Vault.
+Removed “{}”. Its agent can pin it again.
 Removed.
 Removes /etc/olo-agent-armada now that all Olo Agent Armada components are gone.
 Removes /etc/sudoers.d/olo-agent-armada where a Set Up wrote it, and nothing else: one written by hand is left, and named. Agents here then run nothing as root; what they started as root runs on till it ends.
@@ -4073,6 +4270,9 @@ Reply to {}
 Reports
 Repositories
 Repository
+Req/hr
+Requesting {} sign-in URL from host {}…
+Requesting {} sign-in URL from this host…
 Requests per Minute
 Rescan
 Reset
@@ -4198,6 +4398,7 @@ Runs a lingering user daemon as your account: every agent can do whatever you ca
 Runs again:
 Runs as your user account without root privileges.
 Runs as {}: {}
+Runs command directly.
 Runs on
 Runs set-up again for this host: its daemon is updated in place and its agents keep running.
 Runs with sudo as {} using the password entered below.
@@ -4295,6 +4496,7 @@ Screen
 Screen Recordings
 Screen Saver
 Screens
+Screens on {}
 Screenshot
 Screenshot app
 Screenshot of an area
@@ -4336,6 +4538,7 @@ Select All Screens
 Select Last Output
 Select None
 Select a line to read it whole.
+Select a program.
 Select a repository to see everything about it.
 Select a saved file to open it.
 Select a transaction to see what it did to each package.
@@ -4398,11 +4601,14 @@ Set Time Zone
 Set Up
 Set Up Again
 Set Up Again…
+Set Up Agent Screens
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
 Set Up Agent Screens on “{}” again to delete a screen from here.
 Set Up Agent Screens on “{}” again to stop a screen from here.
 Set Up Agent Screens on “{}” again to take control.
 Set Up Host
+Set Up Host Again…
+Set Up Host…
 Set Up New Host…
 Set Up Olo Agent Armada Host
 Set Up This Host Again…
@@ -4440,6 +4646,7 @@ Setting
 Setting Up Agent Screens on {}…
 Setting Up {}…
 Setting it: an administrator’s password is asked…
+Setting the host up again installs what is missing (it asks for an administrator’s sign-in there). If you install it yourself, choose Check Again.
 Setting up backups to {}…
 Setting up needs root. Nothing on {} is changed yet.
 Setting up the backups in {}’s Google Drive…
@@ -4472,6 +4679,7 @@ Shift+Tab
 Shirt touches
 Short
 Short, in the middle
+Shortcut: choice {} ({})
 Shortcuts
 Shorter
 Shortest
@@ -4512,6 +4720,7 @@ Show Source
 Show Toolbars
 Show a window from its tab's menu (right-click its title) or its row in Deskbar: Show on AirPlay. Play a film from Viewer or Tracker: Play On.
 Show banners for:
+Show hidden folders
 Show icons in the Deskbar menu
 Show in Activity Monitor
 Show in Context
@@ -4548,12 +4757,14 @@ Sign In Again in Terminal…
 Sign In Again…
 Sign In to Tailscale
 Sign In to Tailscale…
+Sign In to {}
 Sign In to {} Separately…
 Sign In with Google
 Sign In…
 Sign Out
 Sign Out…
 Sign in as an account with sudo access (e.g. sam@host, not olo-agent-armada).
+Sign in needed
 Sign in to connect this server to Tailscale.
 Sign in to other hosts with your SSH keys
 Sign in to {} as “{}” with your passkey?
@@ -4562,17 +4773,29 @@ Sign in to {} on {} as this account first: this takes that sign-in.
 Sign in to {} with which passkey?
 Sign in to “{}”
 Sign-In Needed
+Sign-In URL
+Sign-In URL:
+Sign-in session is not ready yet.
 Signal
 Signed in
 Signed in as {} ({}).
 Signed in as {}.
 Signed in directly as root on {}.
+Signed out
 Signed out ({})
 Signed out here
 Signing in as {} with a key from Olo Passwords
 Signing in as {}…
 Signing in to Fastmail…
+Signs In With
+Signs in directly on host {} without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
+Signs in directly on this host without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
+Signs in with:
 Sign…
+Since this host was updated {}, every agent of this project can use what is here.
+Since this host was updated {}, every agent of this project can use what is here: 1 item only its lead could use before, an SSH key every agent can now sign in with.
+Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before, {} every agent can now sign in with.
+Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before.
 Site Settings
 Sixth folder
 Size
@@ -4580,6 +4803,7 @@ Size:
 Skill for agents
 Skills
 Skills: {}
+Skip all harness approval prompts. Restarts gracefully when idle and resumes.
 Skip syncing the index to disk
 Skip this step
 Skipped
@@ -4678,6 +4902,7 @@ Starting Up
 Starting over…
 Starting the agents on {}
 Starting the agent…
+Starting the screen didn’t work: {}
 Starting {} again and putting {} back
 Starting…
 Starts flushing
@@ -4798,6 +5023,7 @@ Switch the running daemon to the new build
 Switch to Battery Saver:
 Switch to a woken program at once
 Switch windows of the application
+Switch {} Account
 Switching
 Sync
 Sync Again
@@ -4924,10 +5150,12 @@ The API ID is a number.
 The API hash is 32 letters and digits (0–9, a–f).
 The AirPods service isn't running.
 The Bluetooth service (bluetoothd) isn't running.
+The CLI’s default
 The CPU doesn't offer “{}”.
 The DiskBackup service isn’t running
 The GPU
 The Host’s Key Couldn’t Be Remembered
+The Look’s Own
 The MTU is a number of bytes.
 The New Build
 The Rex server isn’t connected.
@@ -4935,10 +5163,12 @@ The SSH keys that sign in to {} will sign in to {} too.
 The Theme’s Own
 The Token Pool couldn’t be put there: {}
 The Token Pool doesn’t serve {}: {} starts with its own sign-in.
+The Token Pool has no account to serve it with yet.
 The Token Pool no longer supports Antigravity
 The Token Pool on {} is off for {} (Providers): {} starts with its own sign-in.
 The Token Pool on {} isn’t running: {} starts with its own sign-in.
 The Token Pool running on this computer is older: upgrade it first.
+The Token Pool serves Claude Code and Codex.
 The Token Pool there answered more than an answer is.
 The Token Pool there answered something else.
 The Token Pool there didn’t answer.
@@ -4982,8 +5212,10 @@ The code from {}, at {}.
 The coming days, each its sky, low and high.
 The command runs once, in the new clone. Leave it empty for none.
 The computer couldn't be restarted: {}
+The connection to the host ended first.
 The connection to this host ended.
 The copy is whole. What stayed is in “{}”.
+The daemon refused.
 The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 The default words, under a line that names no one.
@@ -5001,20 +5233,30 @@ The first backup reads everything; later ones read only what changed, in a fract
 The first backup starts in a moment.
 The first fine-tune failed: {}
 The first look is two minutes after it starts.
+The first {} folders of more. Type a path to go further in.
 The folder can’t be written to.
 The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
+The host answered something else than a folder’s listing.
+The host answered something else than the item.
 The host answered something else than the project.
+The host answered something else than the terminal.
 The host closed the job’s log before saying anything.
+The host closed the line it tells this app what happens on.
+The host couldn’t be asked: {}
 The host didn’t answer
+The host didn’t open the line it tells this app what happens on.
 The host didn’t run it again.
 The host didn’t say the job.
 The host didn’t say what it has.
+The host didn’t say what kind of computer it is.
 The host didn’t show its terminal.
 The host ran it again but didn’t say as what.
 The host reads its history once after an update, to list it here: {}% read.
 The host said nothing for {} seconds.
+The host stopped telling of its screens.
 The host’s answer wasn’t understood.
+The host’s helper failed.
 The icons on the desktop (Tracker).
 The icons {} is drawn with, everywhere.
 The infrared camera couldn’t be opened (its shutter, or another program).
@@ -5080,6 +5322,7 @@ The packages can’t be read
 The pad clicks at {}/{} (all contacts together); with a palm on it, Olo counts the click only if the fingers press that hard alone.
 The pairing with {} couldn't be forgotten: {}.
 The password couldn’t be kept in the keyring ({}).
+The password is typed into the field that has the keyboard on the screen, and goes through no agent’s terminal.
 The password of “{}” couldn’t be kept: {}
 The passwords file is damaged: {}
 The patch
@@ -5134,6 +5377,8 @@ The system’s reason: {}.
 The system’s services (updates, indexing) can still run there.
 The system’s services are kept off it too.
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+The terminal didn’t open: {}
+The terminal you typed in had ended, so what you typed wasn’t sent to it.
 The test didn't finish: {}.
 The time zone lookup answered {}.
 The time zone lookup’s answer can’t be read: {}
@@ -5195,6 +5440,7 @@ This Computer Hasn’t Connected to {} Before
 This Computer's Microphones
 This Computer’s
 This Host’s Permissions…
+This Host’s Vault Is Its Lead’s
 This Olo upgrades from the build it came from, not from releases.
 This Olo was built from source: it upgrades from its build, not from releases.
 This Olo was built without the Token Pool for hosts, so none can be installed.
@@ -5207,6 +5453,7 @@ This SSH key can’t be authorized on olo-agent-armada
 This Touchpad
 This account has a two-step password.
 This backup was made by a newer Olo.
+This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 This computer
 This computer has no Bluetooth.
 This computer has no battery.
@@ -5214,6 +5461,7 @@ This computer is “{}” to AirPlay receivers.
 This computer is “{}”.
 This computer runs Fedora {}.
 This computer's sensor sees when someone is in front of it.
+This computer’s Token Pool
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 This computer’s account: the name is their own word
 This computer’s git doesn’t say who you are.
@@ -5244,6 +5492,7 @@ This host isn’t connected.
 This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
+This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
 This host’s Olo Agent Armada is older
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
@@ -5251,6 +5500,7 @@ This host’s Olo Agent Armada is older: update it to see its files.
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 This host’s daemon is older than Run Again: update Olo there.
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
+This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 This is the recommended profile for this touchpad.
@@ -5266,6 +5516,9 @@ This keyboard has no backlight.
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 This page shows a one-time code for {}. Add it to which login?
 This picture can’t be shown: {}.
+This project’s Vault has no password to type yet.
+This project’s Vault has no password to type yet. On this host only its lead’s screens are filled from what you add, until the host is set up again.
+This project’s Vault has no password to type yet: add one in the Vault tab.
 This removes all this host keeps of {}:
 This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
 This removes the saved host from your list. The local daemon and its projects’ agents keep running.
@@ -5340,6 +5593,7 @@ Token Pool Service
 Token Pool answered something else.
 Token Pool asks {} to wait until one resets.
 Token Pool can’t read its record of your clients’ settings
+Token Pool couldn’t be opened: {}
 Token Pool couldn’t start again just now; it is still running.
 Token Pool gave nothing to sync.
 Token Pool has this sign-in now. You can close this tab.
@@ -5397,6 +5651,8 @@ Train for Your Palm
 Train for Your Palm…
 Trained on {} of your touches ({} palms, {} fingers). It's kept with your settings (and in backups); Preferences ▸ Touchpad & Mouse ▸ Touch shows it, and can turn it off or forget it.
 Trained on {} of your touches, it did worse than Olo's untrained model on the {} kept back to test it, so it wasn't saved and nothing changed. Train again, resting your hands as you really do.
+Transient {} capacity (retrying in {}s) — {}
+Transient {} capacity (retrying) — {}
 Transparency
 Transport:
 Trash
@@ -5407,6 +5663,8 @@ Trim to Selection
 Trim…
 Trust
 Trust & Connect
+Trust Folder
+Trust Folder and Repository
 Trust This Host
 Trust this repository’s key?
 Trusting the key…
@@ -5441,6 +5699,7 @@ Turn the touchpad off while a mouse is plugged in
 Turned off
 Turned off by the hardware switch.
 Turned off on this host
+Turned off. Every program uses its own sign-in.
 Turned on
 Turns on {}’s own podman service (podman.socket), which agents’ podman talks to.
 Turns on {}’s own podman service (podman.socket, where it isn’t on already), which agents’ podman talks to.
@@ -5449,6 +5708,8 @@ Two fingers
 Two fingers:
 Two upgrades are ready: a new build of Olo ({}{}), and {} from GitHub, made {} ({} to download). Which do you want? Your windows stay open either way.
 Type
+Type It
+Type a Password into “{}”
 Type a time like 13:05 or 1:05 PM.
 Type a to-do above, and press Return.
 Type here to try the settings
@@ -5472,12 +5733,15 @@ Typed into {}’s prompt; the daemon couldn’t see it go from there: its termin
 Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
 Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
+Typed “{}” ({}) into the screen.
 Typed, not run:
 Typically
 Typing
 Typing helper
 Typing on Hosts
 Typing test:
+URL
+URL:
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 USB receiver
 UV index
@@ -5499,6 +5763,9 @@ Undo {}
 Undoing the move…
 Undo…
 Unexpected input
+Unexpected reply launching lead agent.
+Unexpected reply starting {} sign-in.
+Unexpected reply submitting authorization code.
 Unfinished: {} ({}) done and {} sent; the next backup goes on from there.
 Unfinished: {} sent before it stopped; the next backup goes on from there.
 Unfloat
@@ -5519,6 +5786,7 @@ Unmount
 Unmute
 Unmute All
 Unpacking
+Unpacking it
 Unreachable
 Unread Dots
 Unread notifications put a blue dot beside their app.
@@ -5533,6 +5801,7 @@ Unwritten at most
 Up
 Up (sent)
 Up Arrow
+Up Next
 Up a level
 Up for
 Up to date
@@ -5564,6 +5833,7 @@ Update it to see its files.
 Update olo-armadad and the “oa” command
 Update the power service in Olo Doctor to use these policies.
 Updated
+Updated {}
 Updated {} · {}
 Updates
 Updates are downloaded and wait for the computer to restart: they’re installed then.
@@ -5620,6 +5890,7 @@ Use this account
 Use:
 User
 User {}, over SSH
+Username
 Username or Site
 Username:
 Uses
@@ -5711,6 +5982,7 @@ Waiting for your key agent…
 Waiting for {}
 Waiting for {} and {}
 Waiting for {} and {} more
+Waiting for {} sign-in URL from host…
 Waiting for {}…
 Waiting for “{}” to allow it (its switches for this computer, in its Bluetooth settings).
 Waiting now
@@ -5757,9 +6029,12 @@ What it draws
 What it draws from the battery; on power, it says so.
 What it writes shows here once it starts.
 What it’s for (optional)
+What may be typed into the screen couldn’t be found: {}
 What should I wear today?
 What should I wear tomorrow?
 What should change?
+What to call it
+What was chosen is no longer in the Vault: nothing was typed.
 What was done stays done. Setting it up again carries on from there.
 What windows draw into stays out of swap, so the desktop never waits for it (Olo’s live patch of Intel’s driver).
 What you attached to “{}” was taken off and sent to nobody: it is {}’s now.
@@ -5767,10 +6042,12 @@ What you attached to “{}” was taken off and sent to nobody: it no longer ask
 What you attached to “{}” was taken off and sent to nobody: the pin was removed.
 What you change applies when you leave Rescue.
 What you change is kept until Armada quits.
+What you import here stays in your password store as it is.
 What you put here, every agent of this project can read and use.
 What you put here, only this project’s lead can use until this host is set up again.
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
+What you typed didn’t reach {}.
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 What's checked off shows here, the newest first.
 What's due after today, the soonest first, each by its day.
@@ -5809,6 +6086,7 @@ When {} stops with work left, it is sent this after 20 seconds.
 When {} stops with work left, it is sent this after {}, at most {} in a row.
 When:
 Where Backups Go
+Where it signs in (optional)
 Where the cores' time goes: the deeper a state, the less power and the slower to wake
 Where:
 Whether a newer release is out can’t be told: {}
@@ -5878,6 +6156,7 @@ Without Hooks
 Word Document…
 Working
 Working Dir:
+Working Directory
 Working on the key…
 Working out what it comes to: every package it needs, and what it replaces…
 Working…
@@ -5920,6 +6199,7 @@ You don’t have permission to read it in 1Password.
 You signed in as {}, not as {}.
 You stopped it {}. {}. {}
 You stopped the backup {}
+You → {}: message
 You: {}
 Your AirPods’ battery, modes and ear detection.
 Your Display
@@ -5958,6 +6238,7 @@ Your palm model, trained {} on {} touches
 Your palm over the left edge
 Your palm over the right edge
 Your password couldn’t be checked ({}).
+Your password store has no items, or isn’t unlocked.
 Your phone’s calls, messages and one-time codes.
 Your repositories
 Your services, timers, crontab and the Rex server on {} are running again.
@@ -5996,6 +6277,7 @@ a backup and the unfinished one
 a crate's misses together, the last 24 hours
 a day ago
 a folder
+a job
 a kernel thread
 a minute ago
 a program on a host isn’t run from here
@@ -6013,6 +6295,7 @@ after a tick
 agent {}
 all day
 an hour ago
+an update came with this Olo
 and frees {}.
 and needs no more disk space.
 and takes {} more disk space.
@@ -6065,7 +6348,10 @@ couldn't save the boost: {}
 couldn't save the setting: {}
 couldn’t be opened
 couldn’t start: {}
+daemon error
 day
+default
+default effort
 deleting
 desktop commands
 done
@@ -6150,6 +6436,7 @@ its clock as the driver has it, up to {} MHz
 its clock up to {} MHz
 its disk has {}
 its host answered something else
+its key couldn’t be read
 its ports: {}
 its record isn’t there
 its session has ended.
@@ -6193,6 +6480,7 @@ more than {} other private keys in ~/.ssh
 more than {} packages
 more than {} private keys in ~/.ssh
 ms
+new session
 no
 no SSH keys
 no agents
@@ -6215,6 +6503,7 @@ not given again yet
 not in the running kernel
 not limited
 not parts of it: {}; its parts are {}
+not running
 not set up yet
 not understood: {}
 not yet ({})
@@ -6299,6 +6588,8 @@ root, with sudo as {}
 running again
 sav, sv2
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
+serving on {}
+session {}
 signed in
 signed in, 1 calendar
 signed in, {} calendars
@@ -6311,6 +6602,7 @@ something else is called “{}” there now
 ssh, git and other programs sign in with the SSH keys in Passwords, each one allowed the first time it asks.
 ssh://you@host or host.ts.net
 starting
+starts at {}
 stopped
 sudo needs your password to run this{}:
 sudo rejected the password. Check your sudo password and try again.
@@ -6332,8 +6624,11 @@ the built-in display
 the connection ended
 the connection ended ({})
 the connection failed
+the daemon answered something else
+the daemon didn’t say why
 the desktop stays with its display
 the fans {}{}
+the host answered something else than the item
 the host couldn’t be reached
 the host ended it
 the host ended the connection
@@ -6345,6 +6640,7 @@ the host took nothing for {} seconds
 the host’s answer wasn’t understood
 the host’s answer wasn’t understood ({})
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
+the host’s key couldn’t be read: {}
 the key in the keyring is damaged
 the key isn't in this computer's keyring: set DiskBackup up again, or put its key back from Passwords
 the keyring can't be read: {}
@@ -6377,6 +6673,7 @@ these {n} backups need
 this computer
 this connection still uses it
 this event
+this host
 this site
 through QUIC
 through SSH
@@ -6399,6 +6696,7 @@ turned off
 turned off for every host
 typing in {}’s message bar
 typing in {}’s terminal
+unassigned
 under a minute
 under a second
 unknown
@@ -6444,6 +6742,7 @@ yes ({})
 yesterday
 yesterday at {}
 you
+you control it
 you don’t have permission
 your cloud storage
 your home folder
@@ -6455,6 +6754,7 @@ your own picture
 {n} SSH keys
 {n} Token Pool accounts can’t serve
 {n} account programs
+{n} accounts
 {n} accounts added.
 {n} accounts updated.
 {n} agent screens are running. Click to watch them.
@@ -6487,6 +6787,7 @@ your own picture
 {n} files to copy
 {n} films playing on AirPlay receivers. Click to pause or stop them.
 {n} folder programs
+{n} folders
 {n} folders couldn’t be read
 {n} folders taken
 {n} forwarded ports are waiting.
@@ -6513,12 +6814,14 @@ your own picture
 {n} not installed
 {n} notifications cleared
 {n} of Fedora {} updates are waiting: install them first, in Updates.
+{n} of them SSH keys
 {n} other private keys in ~/.ssh
 {n} overdue
 {n} packages
 {n} packs as sent, by their checksums
 {n} panes
 {n} pinned
+{n} pins
 {n} pins ask you to look at them
 {n} pins you haven’t seen
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
@@ -6529,8 +6832,10 @@ your own picture
 {n} programs aren’t installed
 {n} programs brought
 {n} programs can’t sign in
+{n} running
 {n} samples
 {n} screen shares. Click to stop them.
+{n} screens
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 {n} seconds
 {n} secrets
@@ -6573,6 +6878,7 @@ your own picture
 {} About a microsecond each, on the {}.
 {} Activity Monitor can do it once you give it full access, with an administrator's password.
 {} Auto Approve answers Yes in {} s.
+{} Can’t Draw a Screen Yet
 {} Choose Set Up… to try again.
 {} Choose a workspace's own from Deskbar's tray.
 {} Click Try Again to re-inspect the host and retry.
@@ -6606,6 +6912,7 @@ your own picture
 {} and {} more couldn’t be put back in the Trash. Look in “{}”.
 {} and {} more stayed in the Trash.
 {} and {} others
+{} answered with another key than the one this computer knows for it (now {}; the one known is on line {} of {}). Someone may be between you and the host, or the host was reinstalled. Nothing was sent to it. If it was reinstalled, forget the old key with: ssh-keygen -R {}
 {} answered {} (not a speed test server?)
 {} answering now
 {} applications are keeping the display awake.
@@ -6616,6 +6923,7 @@ your own picture
 {} asks to run a command
 {} asks to use {}
 {} asks you to look
+{} asks: {}
 {} at {}
 {} backups
 {} backups and the unfinished one
@@ -6664,7 +6972,9 @@ your own picture
 {} does not have sudo on this host
 {} doesn’t hold a JSON object.
 {} dpi as it comes
+{} effort
 {} extents
+{} failed as it started (exit {}).
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 {} for each
 {} for the next hour
@@ -6686,6 +6996,7 @@ your own picture
 {} hasn’t answered for over a minute
 {} hasn’t answered for over {} minutes
 {} hasn’t answered for {} seconds
+{} host account updated ({}) — live agents restarting with verified resume.
 {} hosts are not supported yet
 {} hosts cannot be deprovisioned automatically
 {} hours ago
@@ -6714,6 +7025,7 @@ your own picture
 {} is a read-only fork: nothing is pasted into it.
 {} is available.
 {} is back
+{} is back on its own sign-in from its next request.
 {} is back to its own sign-in from its next request.
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 {} is busy: it gets this once it’s free.
@@ -6755,6 +7067,7 @@ your own picture
 {} is working: it gets this after its current turn.
 {} is {}, {} is {}: programs built for one don’t run on the other.
 {} isn't paired with.
+{} isn't running. Start it to see its terminal.
 {} isn't shaped.
 {} isn't there (a disk not plugged in?)
 {} isn’t JSON (line {}, column {}).
@@ -6853,14 +7166,17 @@ your own picture
 {} selected
 {} selected, {}
 {} sent to {}.
+{} sent {} ({})
 {} sent “{}”
 {} sessions with {} are back on {}.
 {} shared with this screen
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
 {} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
+{} signs in with:
 {} since the computer started{}
 {} since {}
 {} starting in about {} minutes
+{} starts at {}: {}.
 {} starts with its own sign-in.
 {} starts with these the next time it starts: it isn’t restarted for them.
 {} stayed in the Trash.
@@ -6882,6 +7198,7 @@ your own picture
 {} until about {}
 {} updated this pin at {}.
 {} updates selected
+{} uses the Token Pool from its next request.
 {} uses the pool from its next request.
 {} waiting in {}
 {} waits on an approval: it gets this once that’s answered.
@@ -6896,6 +7213,7 @@ your own picture
 {} was taken from “{}”.
 {} was turned off.
 {} was turned on.
+{} were not imported. “{}”: {}
 {} whole{}, and {} a word at a time
 {} will hold:
 {} will stop keeping “{}” in step. Both copies stay where they are.
@@ -6910,6 +7228,7 @@ your own picture
 {} · nothing is saved
 {} · set up {}{}
 {} · {}
+{} · {} live · v{}
 {} · {} · call quality while the microphone is used
 {} · {} · music quality
 {} × {}
@@ -6917,8 +7236,10 @@ your own picture
 {} — Couldn’t connect to host daemon
 {} — Customized
 {} — {} ({}% of this folder){}{}
+{} → {}: message
 {}%  ·  {}
 {}%  ·  {}  ·  {}
+{}% CPU
 {}% chance this hour
 {}% cover
 {}% ctx
@@ -7003,13 +7324,16 @@ your own picture
 {}{} · {} so far
 {}{}, plugged in: {}.
 {}–{}% performance range
+{}’s Screens Can’t Be Reached
 {}’s Token Pool is from an older Olo. Update it to see and manage it here.
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {}’s command is taken off:
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 {}’s data centre
+{}’s identity couldn’t be checked ({}). Nothing was sent to it.
 {}’s package manager checked Rex’s repository when this window opened.
 {}’s quota was reset.
+{}’s screen
 {}’s screen is shown when its program next writes.
 {}’s terminal
 {}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
@@ -7078,6 +7402,8 @@ your own picture
 “{}” is connected, but its messages aren’t answering. Olo keeps trying.
 “{}” is disconnected.
 “{}” is imported.
+“{}” is no longer in the Vault, and there is nothing else to type.
+“{}” is no longer in the Vault: choose another.
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 “{}” is out of reach or its Bluetooth is off. It’s tried again by itself.
 “{}” is out of reach. It’s tried again by itself.
@@ -7113,6 +7439,7 @@ your own picture
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 “{}” isn’t taking this computer’s connection. On the phone, open its Bluetooth settings and tap this computer’s name there; if it isn’t listed, pair the two again.
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
+“{}” no longer has a “{}” field: choose another field.
 “{}” no longer updates itself, until its updates are resumed.
 “{}” no longer updates itself.
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
@@ -7121,11 +7448,13 @@ your own picture
 “{}” wants to pair with this computer.
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.
 “{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
+“{}” was not imported: {}
 “{}” wasn’t closed: the list changed since you opened the menu. Try again.
 “{}” wasn’t closed: {}.
 “{}”, made {}{}. What's checked comes back:
 “{}”’s folder is now {}. Agents already running stay where they are.
 … ({} earlier lines omitted)
+… and {n} more lines
 ↑↓ choose an app.
 ⌘ Command (the Super key)
 ✓ {}: told {}

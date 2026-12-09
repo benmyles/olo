@@ -10,17 +10,44 @@
 % CPU
 % CPU
 
+(A block with no "type".)
+("type"이 없는 블록입니다.)
+
+(A chart needs "series": [{"name": …, "values": …}].)
+(차트에는 "series": [{"name": …, "values": …}]가 필요합니다.)
+
+(A grid needs "columns".)
+(그리드에는 "columns"가 필요합니다.)
+
+(A select needs "options".)
+(선택 목록에는 "options"가 필요합니다.)
+
+(A table needs "columns".)
+(표에는 "columns"가 필요합니다.)
+
 (No file “{}” on this pin.)
 (이 핀에 파일 “{}”이(가) 없습니다.)
 
 (No title)
 (제목 없음)
 
+(Pictures need "items": [{"picture": KEY}].)
+(그림에는 "items": [{"picture": KEY}]가 필요합니다.)
+
 (The desktop is {} now: these show when it's {}.)
 (현재 데스크톱은 {0}입니다. 이 설정은 {1}일 때 적용됩니다.)
 
 (The last try didn't go through: {}.)
 (지난번 시도에 실패했습니다. {})
+
+(The rest of this pin is too deep or too long to draw.)
+(이 핀의 나머지는 너무 깊거나 길어서 그릴 수 없습니다.)
+
+(This app doesn’t know the block “{}”.)
+(이 앱은 블록 “{}”을(를) 모릅니다.)
+
+(This pin has no picture “{}”.)
+(이 핀에는 그림 “{}”이(가) 없습니다.)
 
 (not in force: {})
 (적용되지 않음: {})
@@ -127,6 +154,9 @@ SSH 키 1개
 1 time
 1회
 
+1. Authenticate with {}
+1. {}(으)로 인증
+
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. 계정 암호를 입력하고 ‘설정’을 선택하세요. Olo는 이 키로만 풀 수 있도록 암호를 잠가 보관합니다.
 
@@ -216,6 +246,12 @@ SSH 키 1개
 
 2 seconds
 2초
+
+2. Enter Device Code in Browser
+2. 브라우저에 기기 코드 입력
+
+2. Paste Authorization Code
+2. 인증 코드 붙여넣기
 
 2. When the key’s light starts blinking, touch {}. A touch before it blinks does nothing.
 2. 키의 표시등이 깜박이기 시작하면 {} 부분을 터치하세요. 깜박이기 전에 터치하면 반응하지 않습니다.
@@ -379,6 +415,9 @@ A Token Pool of the host’s own: agents there use its accounts, with this compu
 A Vault is a project’s. Launch a lead agent to make this host’s first project.
 금고는 프로젝트에 속합니다. 리드 에이전트를 실행해 이 호스트의 첫 프로젝트를 만드세요.
 
+A Vault is a project’s: launch a lead agent to make this host’s first project.
+금고는 프로젝트에 속합니다. 리드 에이전트를 시작해 이 호스트의 첫 프로젝트를 만드세요.
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 서버나 wg-quick에서 받은 WireGuard 파일은 키와 함께 저장합니다. 연결 중에는 그 파일에 지정된 DNS 서버만 사용합니다.
 
@@ -426,6 +465,9 @@ A finger ({} so far)
 
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 암호 대신 지문 센서에 손가락을 대세요. {} 계정에 등록된 손가락:
+
+A folder on the host
+호스트의 폴더
 
 A folder on the host, e.g. ~/src/website
 호스트의 폴더(예: ~/src/website)
@@ -760,6 +802,12 @@ Add Host
 Add Host…
 호스트 추가…
 
+Add Item
+항목 추가
+
+Add Item…
+항목 추가…
+
 Add Kind
 종류 추가
 
@@ -832,6 +880,9 @@ Add an App…
 Add an account in Preferences
 환경설정에서 계정 추가
 
+Add an account to the pool
+풀에 계정을 추가하세요
+
 Add lunch tomorrow at noon
 내일 정오에 점심 일정 추가
 
@@ -847,14 +898,38 @@ Add the one-time code this page shows to your login {}?
 Add to Collector
 수집기에 추가
 
+Add to the Vault
+금고에 추가
+
+Add to the Vault…
+금고에 추가…
+
 Add “{}” to Favorites
 즐겨찾기에 ‘{}’ 추가
+
+Added
+추가한 날짜
+
+Added By
+추가한 사람
 
 Added by a busy line
 회선 혼잡으로 늘어난 시간
 
 Added turned off.
 꺼진 상태로 추가했습니다.
+
+Added “{}” to the Vault.
+“{}”을(를) 금고에 추가했습니다.
+
+Added “{}” to the Vault: every agent of this project can use it.
+“{}”을(를) 금고에 추가했습니다. 이 프로젝트의 모든 에이전트가 사용할 수 있습니다.
+
+Added “{}” to the Vault: only this project’s lead can use it until this host is set up again.
+“{}”을(를) 금고에 추가했습니다. 이 호스트를 다시 설정할 때까지 이 프로젝트의 리드만 사용할 수 있습니다.
+
+Adding…
+추가하는 중…
 
 Address
 주소
@@ -934,6 +1009,9 @@ Agent
 Agent Pins
 에이전트 핀
 
+Agent Programs
+에이전트 프로그램
+
 Agent Screen
 에이전트 화면
 
@@ -967,6 +1045,12 @@ Agent sessions
 Agent settings
 에이전트 설정
 
+Agent started.
+에이전트를 시작했습니다.
+
+Agent stopped.
+에이전트를 중지했습니다.
+
 Agents
 에이전트
 
@@ -990,6 +1074,12 @@ Agents put what they are doing, what is next and what they wait on here.
 
 Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
 이 호스트에서 에이전트는 사용자 계정으로 실행됩니다: 그곳에서 사용자 계정으로 실행되는 것은 에이전트를 포함해 무엇이든 sudo에 입력하는 내용을 읽을 수 있습니다.
+
+Agents stop being able to read it from the Vault, and an SSH key in it stops signing. An agent that has already read a password may still have it: change it where it is used.
+에이전트는 더 이상 금고에서 이것을 읽을 수 없고, 그 안의 SSH 키는 서명을 멈춥니다. 이미 암호를 읽은 에이전트는 아직 그것을 가지고 있을 수 있으니 사용하는 곳에서 바꾸세요.
+
+Agents stop being able to read it from the Vault, and an SSH key in it stops signing. An agent that has already read a password may still have it: change it where it is used. It stays in the password store it was imported from.
+에이전트는 더 이상 금고에서 이것을 읽을 수 없고, 그 안의 SSH 키는 서명을 멈춥니다. 이미 암호를 읽은 에이전트는 아직 그것을 가지고 있을 수 있으니 사용하는 곳에서 바꾸세요. 이 항목은 가져온 암호 저장소에 그대로 남습니다.
 
 Agree
 동의
@@ -1059,6 +1149,9 @@ All Preferences
 
 All Set
 설정 완료
+
+All Vaults
+모든 금고
 
 All accounts together
 모든 계정을 한곳에
@@ -1201,6 +1294,12 @@ Also when running on battery
 Alt
 Alt
 
+Always Allow
+항상 허용
+
+Always Allow {}
+항상 허용 {}
+
 Always Bottom Half
 항상 아래 절반
 
@@ -1315,6 +1414,9 @@ An agent starts a screen when it needs a graphical app or a browser (olo-screen 
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
 에이전트는 그래픽 앱이나 브라우저가 필요할 때 화면을 시작하며(olo-screen start), 여기서 실시간으로 지켜보고 조작을 넘겨받을 수 있습니다. 직접 시작하려면 아래에 이름을 입력하세요.
 
+An agent’s screens are filled from its project’s Vault.
+에이전트의 화면은 그 프로젝트의 금고로 채워집니다.
+
 An app
 앱
 
@@ -1395,6 +1497,12 @@ Answer questions about your calendars
 
 Answer questions in the command palette
 명령 팔레트에서 질문에 답하기
+
+Answer sent.
+답을 보냈습니다.
+
+Answered “{}”.
+“{}”(으)로 답했습니다.
 
 Answering now
 지금 응답 중
@@ -1732,6 +1840,9 @@ Passwords에 요청 중…
 Asking Telegram…
 Telegram에 요청 중…
 
+Asking for Olo’s latest release
+Olo의 최신 릴리스를 확인하는 중
+
 Asking how Rex is set up there
 호스트의 Rex 설정 확인 중
 
@@ -1740,6 +1851,9 @@ Asking it…
 
 Asking the host what screens it has.
 호스트에 어떤 화면이 있는지 묻는 중입니다.
+
+Asking the host…
+호스트에 묻는 중…
 
 Asking whether {} can use sudo
 {}이(가) sudo를 쓸 수 있는지 확인 중
@@ -1849,6 +1963,9 @@ Attachments
 Attach…
 첨부…
 
+Auth Code:
+인증 코드:
+
 Authenticate
 인증
 
@@ -1857,6 +1974,9 @@ Authentication
 
 Authentication:
 인증:
+
+Authorization Code
+인증 코드
 
 Authorize your SSH key on olo-agent-armada
 olo-agent-armada에 내 SSH 키 등록
@@ -1878,6 +1998,12 @@ Auto Approve answers Yes in {} s
 
 Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.
 자동 승인은 해당 프로그램 자체의 훅이 알리는 상자에만 응답하며, Pi에는 그런 훅이 없습니다.
+
+Auto Approve disabled.
+자동 승인을 껐습니다.
+
+Auto Approve enabled.
+자동 승인을 켰습니다.
 
 Auto Approve in “{}”
 “{}”에서 자동 승인
@@ -2774,7 +2900,7 @@ Choose Another Folder…
 다른 폴더 선택…
 
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
-Manage Token Pool…을 선택해 Claude 또는 ChatGPT 계정에 로그인하세요. 풀을 쓰도록 설정한 프로그램들이 함께 사용합니다.
+Token Pool 관리…을 선택해 Claude 또는 ChatGPT 계정에 로그인하세요. 풀을 쓰도록 설정한 프로그램들이 함께 사용합니다.
 
 Choose None
 선택 해제
@@ -2782,8 +2908,17 @@ Choose None
 Choose None of These {n}
 other: {n}개 모두 선택 해제
 
+Choose Selected
+선택한 항목 선택
+
 Choose These {n}
 other: 이 {n}개 선택
+
+Choose This Folder
+이 폴더 선택
+
+Choose a Folder
+폴더 선택
 
 Choose a Folder…
 폴더 선택…
@@ -2865,6 +3000,15 @@ Chrome 및 Slack
 
 Chrome blocked it.
 Chrome이 차단했습니다.
+
+Chrome couldn’t be put on the host (its installer ended with status {}). Screens work without it.
+Chrome을 호스트에 설치하지 못했습니다(설치 프로그램이 상태 {}(으)로 끝났습니다). 화면은 Chrome 없이도 작동합니다.
+
+Chrome couldn’t be put on the host yet: its installer can’t start there until the host has the libraries Olo’s programs need. Check Again puts it.
+아직 Chrome을 호스트에 설치할 수 없습니다. Olo 프로그램에 필요한 라이브러리가 호스트에 생길 때까지 설치 프로그램이 거기서 시작되지 않습니다. 다시 확인을 누르면 설치합니다.
+
+Chrome couldn’t be put on the host. Screens work without it.
+Chrome을 호스트에 설치하지 못했습니다. 화면은 Chrome 없이도 작동합니다.
 
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 유해할 수 있어 Chrome이 보류했습니다. Chrome의 다운로드에서 보관하거나 삭제하세요.
@@ -3226,17 +3370,26 @@ Comment:
 Compact Context
 컨텍스트 압축
 
+Compact sent.
+압축 요청을 보냈습니다.
+
 Compiles
 컴파일 횟수
 
 Compiling
 컴파일 중
 
+Complete Sign-In
+로그인 완료
+
 Completed before failure:
 실패 전에 완료됨:
 
 Completed before stopping:
 중지 전에 완료됨:
+
+Completing…
+완료하는 중…
 
 Compress
 압축
@@ -3310,8 +3463,20 @@ Connect Remote Host…
 Connect automatically when you put them in near this computer
 이 컴퓨터 근처에서 착용하면 자동 연결
 
+Connect to a host before adding to its Vault.
+금고에 추가하기 전에 호스트에 연결하세요.
+
+Connect to a host before launching a lead agent.
+리드 에이전트를 시작하기 전에 호스트에 연결하세요.
+
 Connect to a host before making a project.
 프로젝트를 만들기 전에 호스트에 연결하세요.
+
+Connect to a host before opening a terminal.
+터미널을 열기 전에 호스트에 연결하세요.
+
+Connect to a host before signing in to a provider.
+제공자에 로그인하기 전에 호스트에 연결하세요.
 
 Connect to this host to see its files.
 파일을 보려면 이 호스트에 연결하세요.
@@ -3363,6 +3528,9 @@ Connecting again…
 
 Connecting to Telegram…
 Telegram에 연결 중…
+
+Connecting to host…
+호스트에 연결하는 중…
 
 Connecting to {} again…
 {}에 다시 연결 중…
@@ -3463,6 +3631,9 @@ Copied the {}.
 Copied {}. It leaves the clipboard in {} seconds.
 {} 복사 완료. {}초 후 클립보드에서 지웁니다.
 
+Copied!
+복사했습니다!
+
 Copies the olo-armadad this app carries into a new folder of root’s, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 이 앱이 가지고 있는 olo-armadad를 root의 새 폴더에 복사하고, 그 복사본을 SHA-256 체크섬으로 확인한 뒤, 그것으로 /usr/local/bin/olo-armadad를 설치하고 /usr/local/bin/oa를 연결합니다.
 
@@ -3531,6 +3702,9 @@ Copy Sign-In Link
 
 Copy Text
 텍스트 복사
+
+Copy URL
+URL 복사
 
 Copy Username
 사용자 이름 복사
@@ -3763,6 +3937,9 @@ Couldn’t read the files pasted into {}: {}.
 Couldn’t read the key: {}
 키를 읽을 수 없습니다: {}
 
+Couldn’t read your password store: {}
+암호 저장소를 읽을 수 없습니다: {}
+
 Couldn’t remove
 제거할 수 없음
 
@@ -3916,11 +4093,20 @@ Crop…
 Current hardware state
 현재 하드웨어 상태
 
+Current host account: Not signed in
+현재 호스트 계정: 로그인 안 됨
+
+Current host account: {}
+현재 호스트 계정: {}
+
 Custom
 사용자 지정
 
 Custom Message…
 사용자 지정 메시지…
+
+Custom Model
+사용자 지정 모델
 
 Custom {} once applied (on {} until then)
 적용 후 사용자 설정 {0} (그전까지 {1})
@@ -4012,6 +4198,9 @@ Days:
 Decided
 결정됨
 
+Decisions
+결정
+
 Decline
 거부
 
@@ -4096,6 +4285,12 @@ Delete Mark
 Delete Row
 행 삭제
 
+Delete Screen
+화면 삭제
+
+Delete Screen…
+화면 삭제…
+
 Delete Section
 섹션 삭제
 
@@ -4113,6 +4308,9 @@ Delete Vault…
 
 Delete a word
 한 단어 삭제
+
+Delete the Screen “{}”?
+화면 “{}”을(를) 삭제할까요?
 
 Delete the event
 이벤트 삭제
@@ -4198,6 +4396,9 @@ Deleting backups
 Deleting the backups’ folder in Google Drive
 Google Drive의 백업 폴더 삭제 중
 
+Deleting the screen didn’t work: {}
+화면을 삭제하지 못했습니다: {}
+
 Deleting the unfinished backup
 미완료 백업 삭제 중
 
@@ -4210,6 +4411,9 @@ Deleting {} of {}
 Deleting {}: {} of {}
 {0} 삭제 중: {2}개 중 {1}개
 
+Deleting…
+삭제하는 중…
+
 Deny
 거부
 
@@ -4218,6 +4422,9 @@ Deprovision Access
 
 Deprovision Host
 호스트 프로비저닝 해제
+
+Deprovision Host…
+호스트 프로비저닝 해제…
 
 Deprovision Stopped
 프로비저닝 해제 중지됨
@@ -4326,6 +4533,12 @@ Dim the built-in display when idle
 
 Dim the display while you look away
 시선을 돌리면 화면 어둡게
+
+Direct host sign-in ({})
+호스트에 직접 로그인({})
+
+Direct · auto-resumes agents
+직접 · 에이전트를 자동으로 재개
 
 Disable Copy-on-Write on index.db
 index.db의 쓰기 시 복사 끄기
@@ -4552,6 +4765,9 @@ Don’t Make It
 Don’t Trust
 신뢰하지 않음
 
+Don’t Trust Folder
+폴더 신뢰 안 함
+
 Double-press speed
 두 번 누르기 속도
 
@@ -4680,6 +4896,9 @@ Drizzle and light snow
 
 Drizzle and snow
 이슬비, 눈
+
+Drop here
+여기에 놓기
 
 Drop on lift
 손을 떼면 놓기
@@ -4864,6 +5083,12 @@ Edit…
 Effort
 노력 수준
 
+Effort updated.
+노력 수준을 바꿨습니다.
+
+Effort:
+노력 수준:
+
 Eighth folder
 여덟 번째 폴더
 
@@ -4969,6 +5194,9 @@ Enrolling your {}
 Enter Full Screen
 전체 화면 시작
 
+Enter a username, a password, or both.
+사용자 이름이나 암호, 또는 둘 다 입력하세요.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 sudo 권한이 있는 사용자의 SSH 주소를 입력하세요(예: admin@build-server).
 
@@ -5009,6 +5237,9 @@ Entire disk
 디스크 전체
 
 Entries
+항목
+
+Entry
 항목
 
 Erase All Backups…
@@ -5065,6 +5296,9 @@ Every 2 Weeks
 Every 2 weeks
 2주마다
 
+Every Agent of This Project Can Use Its Vault
+이 프로젝트의 모든 에이전트가 금고를 사용할 수 있습니다
+
 Every Application
 모든 응용 프로그램
 
@@ -5091,6 +5325,18 @@ Every account on this host can read your name, email and key fingerprint on its 
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 모든 에이전트와 터미널은 프로젝트 안에 있습니다. 호스트의 폴더를 지정해 프로젝트를 만들면 그곳에서 리드를 실행하거나 터미널을 열 수 있습니다.
+
+Every agent of this project can read and use what is here.
+여기 있는 것은 이 프로젝트의 모든 에이전트가 읽고 사용할 수 있습니다.
+
+Every agent of this project can read and use what you add here.
+여기에 추가하는 것은 이 프로젝트의 모든 에이전트가 읽고 사용할 수 있습니다.
+
+Every agent of this project can read and use what you import here. It stays in your password store as it is.
+여기로 가져오는 것은 이 프로젝트의 모든 에이전트가 읽고 사용할 수 있습니다. 암호 저장소에는 그대로 남습니다.
+
+Every agent’s screens have every item in its project’s Vault.
+모든 에이전트의 화면에는 그 프로젝트 금고의 모든 항목이 있습니다.
 
 Every backup from the last hour, then {} and {}.
 지난 1시간의 백업을 모두 보관하고, 그 이전에는 {} 및 {} 백업을 보관합니다.
@@ -5401,6 +5647,15 @@ Feels like {}
 Feet
 피트
 
+Fetching Chrome
+Chrome 가져오는 중
+
+Fetching Olo’s release
+Olo 릴리스 가져오는 중
+
+Fetching a font with emoji
+이모지가 있는 글꼴 가져오는 중
+
 Fetching the forecast…
 예보 가져오는 중…
 
@@ -5412,6 +5667,9 @@ Fewer main windows
 
 Field
 필드
+
+Field:
+필드:
 
 Fifth folder
 다섯 번째 폴더
@@ -5454,6 +5712,9 @@ File…
 
 Fill It In
 채우기
+
+Fill Password…
+암호 입력…
 
 Filter
 필터
@@ -5499,6 +5760,9 @@ Find:
 
 Finding the server…
 서버 찾는 중…
+
+Finding what its agent may type…
+에이전트가 입력할 수 있는 것을 찾는 중…
 
 Find…
 찾기…
@@ -5653,6 +5917,12 @@ Fog likely · spread {}
 Folder
 폴더
 
+Folder limits no longer kept: {}
+폴더 제한이 더 이상 지켜지지 않습니다: {}
+
+Folder limits taken out.
+폴더 제한을 없앴습니다.
+
 Folder taken
 폴더 사용 중
 
@@ -5670,6 +5940,9 @@ Folders by Name, Files by Date
 
 Folders kept in step
 동기화하는 폴더
+
+Follow the Look
+모양 따르기
 
 Follows Other Mice below. Recommended for it: {}.
 아래 ‘다른 마우스’ 설정을 따릅니다. 이 기기 권장값: {}.
@@ -5745,6 +6018,9 @@ Forget…
 
 Forgot {}: pair with it again to use it.
 {} 등록을 해제했습니다. 다시 사용하려면 페어링하세요.
+
+Fork created in new read-only pane.
+새 읽기 전용 창에 포크를 만들었습니다.
 
 Fork into New Pane
 새 창으로 포크
@@ -5824,6 +6100,12 @@ Frequencies
 From
 시작
 
+From Your Password Store
+내 암호 저장소에서
+
+From an older Olo. Update it to manage it here: its accounts stay, and nothing it’s answering is cut.
+이전 버전의 Olo입니다. 여기서 관리하려면 업데이트하세요. 계정은 그대로 남고, 응답 중인 것도 끊기지 않습니다.
+
 From its next start, {}’s requests go through {}’s Token Pool and its accounts.
 다음 시작부터 {}의 요청은 {}의 Token Pool과 그 계정을 거칩니다.
 
@@ -5838,6 +6120,15 @@ From now on, files unused for {} days are removed from ~/tmp.
 
 From the network
 네트워크에서
+
+From this project’s Vault as this older host gives it: every item to its lead’s screens, and to another agent’s only what the lead shares with it.
+이 이전 호스트가 주는 대로, 이 프로젝트의 금고에서: 모든 항목은 리드의 화면에, 다른 에이전트의 화면에는 리드가 공유한 것만.
+
+From this project’s Vault, which every agent of it can use.
+이 프로젝트의 금고에서. 이 프로젝트의 모든 에이전트가 사용할 수 있습니다.
+
+From this project’s Vault.
+이 프로젝트의 금고에서.
 
 From your next login, Passwords can be ssh’s agent here too.
 다음 로그인부터 여기서도 Passwords를 SSH 에이전트로 사용할 수 있습니다.
@@ -5854,8 +6145,14 @@ From {} to {}
 From:
 시작:
 
+Full Permissions
+전체 권한
+
 Full Permissions (Skip Prompts)
 전체 권한(확인 건너뛰기)
+
+Full Permissions — skip all approval prompts
+전체 권한 — 모든 승인 확인 건너뛰기
 
 Full Screen
 전체 화면
@@ -5865,6 +6162,9 @@ Full Width
 
 Full access couldn't be asked for. {}
 전체 접근 권한을 요청할 수 없습니다. {}
+
+Full permissions updated; restarting agent seamlessly with verified resume.
+전체 권한을 바꿨습니다. 에이전트가 끊김 없이 다시 시작하고 확인된 상태로 재개합니다.
 
 Full speed
 최고 속도
@@ -5952,6 +6252,9 @@ Give compilers and linkers only spare memory
 
 Give it a name.
 이름을 입력하세요.
+
+Give the item a title.
+항목에 제목을 붙이세요.
 
 Give your SSH keys and clipboard only to\na host you trust as much as this computer.
 이 컴퓨터만큼 신뢰하는 호스트에만\nSSH 키와 클립보드를 허용하세요.
@@ -6295,6 +6598,9 @@ Hide List
 Hide Others
 나머지 가리기
 
+Hide Sidebar
+사이드바 숨기기
+
 Hide Tab When Tiled
 타일 배치 시 제목 탭 가리기
 
@@ -6378,6 +6684,12 @@ Host List:
 
 Host Status:
 호스트 상태:
+
+Host deprovisioned and restored cleanly.
+호스트 프로비저닝을 해제하고 깨끗하게 되돌렸습니다.
+
+Host {} Account
+호스트 {} 계정
 
 Host “{}”
 호스트 ‘{}’
@@ -6529,11 +6841,32 @@ Import Key File
 Import WireGuard…
 WireGuard 가져오기…
 
+Import from Passwords…
+Passwords에서 가져오기…
+
+Import into the Vault
+금고로 가져오기
+
+Import {n} Items
+other: 항목 {n}개 가져오기
+
 Imported the key.
 키를 가져왔습니다.
 
 Imported {}{}{}. Apps that are open take some settings when they next start.{}
 {}{}{} 가져오기 완료. 열려 있는 앱의 일부 설정은 다음 실행 때 적용됩니다.{}
+
+Imported “{}” into the Vault.
+“{}”을(를) 금고로 가져왔습니다.
+
+Imported “{}” into the Vault: every agent of this project can use it.
+“{}”을(를) 금고로 가져왔습니다. 이 프로젝트의 모든 에이전트가 사용할 수 있습니다.
+
+Imported “{}” into the Vault: only this project’s lead can use it until this host is set up again.
+“{}”을(를) 금고로 가져왔습니다. 이 호스트를 다시 설정할 때까지 이 프로젝트의 리드만 사용할 수 있습니다.
+
+Importing {} of {}…
+{}/{} 가져오는 중…
 
 Import…
 가져오기…
@@ -6763,6 +7096,9 @@ olo-armadad와 “oa” 명령 설치
 Install the Helper…
 보조 프로그램 설치…
 
+Install the program on the host first.
+먼저 호스트에 프로그램을 설치하세요.
+
 Install what Agent Screens draw with
 에이전트 화면을 그리는 데 쓰는 것 설치
 
@@ -6783,6 +7119,9 @@ Installed in your home folder there, as you; git alone needs root.
 
 Installed in your home folder there, as you; nothing runs as root.
 호스트의 홈 폴더에 사용자 권한으로 설치합니다. root 권한은 사용하지 않습니다.
+
+Installed, but its service isn’t running.
+설치되었지만 서비스가 실행 중이 아닙니다.
 
 Installing
 설치 중
@@ -6988,6 +7327,12 @@ Italic
 Item
 항목
 
+Item:
+항목:
+
+Items
+항목
+
 Its Conversations Couldn’t Be Listed
 대화 목록을 가져올 수 없음
 
@@ -6996,6 +7341,9 @@ Its Group to Another Window
 
 Its Output Isn’t Shown
 출력이 표시되지 않음
+
+Its accounts are paused
+계정이 일시 정지되었습니다
 
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 계정의 로그인도 함께 제거됩니다. 그 계정을 다시 쓰려면 다시 로그인하세요.
@@ -7030,6 +7378,9 @@ Its conversation to choose
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 전원 모드의 배터리용 설정에서는 이 디코더가 CPU보다 전력을 적게 씁니다. 끄면 배터리 사용 중 CPU로 디코딩합니다.
 
+Its endpoint settings
+자체 엔드포인트 설정
+
 Its file, {}, is removed
 파일 {} 삭제
 
@@ -7047,6 +7398,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 프로그램이 이 대화에 있다고 합니다
+
+Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
+기록, Chrome 프로필, 보관한 것은 호스트에 있는 계정의 휴지통으로 갑니다.
 
 Its id, for oa, is made from its name.
 oa에서 쓰는 ID는 이름으로 만들어집니다.
@@ -7092,6 +7446,9 @@ Its own
 
 Its own sensor
 자체 센서
+
+Its own sign-in
+자체 로그인
 
 Its packager wrote nothing.
 패키지 작성자가 설명을 남기지 않았습니다.
@@ -7207,6 +7564,21 @@ Jitter:
 Job
 작업
 
+Job {} failed
+작업 {} 실패
+
+Job {} failed (exit {})
+작업 {} 실패(종료 코드 {})
+
+Job {} passed
+작업 {} 통과
+
+Job {} started
+작업 {} 시작됨
+
+Job {} was cancelled
+작업 {} 취소됨
+
 Jobs
 작업
 
@@ -7245,6 +7617,12 @@ Keep It
 
 Keep It Going
 계속 진행
+
+Keep It Going disabled.
+계속 진행을 껐습니다.
+
+Keep It Going enabled.
+계속 진행을 켰습니다.
 
 Keep It Going in “{}”
 “{}”에서 계속 진행
@@ -7552,14 +7930,41 @@ Latency
 Later: until more is waiting
 나중에: 대기 항목이 더 생길 때까지
 
+Launch Lead Agent
+리드 에이전트 시작
+
 Launch Lead Agent…
 리드 에이전트 시작…
 
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 프로젝트의 리드를 실행하거나 터미널을 열면 여기에 함대가 표시됩니다. 누가 무엇을 하고 있고 서로 무엇을 주고받는지 볼 수 있습니다.
 
+Launched lead agent {} (full permissions).
+리드 에이전트 {}을(를) 시작했습니다(전체 권한).
+
+Launched lead agent {}.
+리드 에이전트 {}을(를) 시작했습니다.
+
+Launches with --approve (trusts project tools without prompts).
+--approve로 실행합니다(프로젝트 도구를 묻지 않고 신뢰합니다).
+
+Launches with --dangerously-bypass-approvals-and-sandbox.
+--dangerously-bypass-approvals-and-sandbox로 실행합니다.
+
+Launches with --dangerously-skip-permissions.
+--dangerously-skip-permissions로 실행합니다.
+
+Launching…
+시작하는 중…
+
 Layout:
 배치:
+
+Lead Agent Configuration
+리드 에이전트 설정
+
+Lead Handle
+리드 핸들
 
 Lead Handle and Working Directory are required.
 리드 핸들과 작업 디렉터리가 필요합니다.
@@ -7848,6 +8253,9 @@ Local
 
 Local Unix socket
 로컬 Unix 소켓
+
+Local or SSH+QUIC via op://
+로컬 또는 op://를 통한 SSH+QUIC
 
 Local socket
 로컬 소켓
@@ -8212,11 +8620,17 @@ Making your sessions again on {}
 Manage Hosts
 호스트 관리
 
+Manage Hosts…
+호스트 관리…
+
 Manage Host…
 호스트 관리…
 
 Manage Rex Server…
 Rex 서버 관리…
+
+Manage Token Pool…
+Token Pool 관리…
 
 Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
 계정과 서비스는 해당 창에서 관리하세요. 그곳의 데스크톱에서 동기화…로 내 계정을 옮길 수 있습니다.
@@ -8358,6 +8772,9 @@ Messages are coming. Contacts follow once Sync Contacts is on.
 
 Messages: each as it comes, answered in place
 메시지: 도착할 때마다 표시하고 바로 답장
+
+Message…
+메시지…
 
 Meter
 계기
@@ -8677,11 +9094,23 @@ Move to Another Host…
 Move to Archive
 보관함으로 이동
 
+Move to Blocked
+“막힘”으로 이동
+
+Move to Decisions
+“결정”으로 이동
+
+Move to Doing
+“진행 중”으로 이동
+
 Move to New Window
 새 창으로 이동
 
 Move to Trash
 휴지통으로 옮기기
+
+Move to Up Next
+“다음 할 일”로 이동
 
 Move to Workspace
 작업 공간으로 이동
@@ -8781,6 +9210,9 @@ Name looked up in
 
 Name or text
 이름 또는 내용
+
+Name, vault, username or address
+이름, 보관함, 사용자 이름 또는 주소
 
 Name:
 이름:
@@ -8932,6 +9364,9 @@ New Screen
 New Screenshot
 새 스크린샷
 
+New Screen’s Name
+새 화면 이름
+
 New Section
 새 섹션
 
@@ -8944,6 +9379,9 @@ New Section…
 New Session
 새 세션
 
+New Sign-In Link
+새 로그인 링크
+
 New Signature…
 새 서명…
 
@@ -8955,6 +9393,9 @@ New Tab in Group
 
 New Terminal
 새 터미널
+
+New Terminal in Folder…
+폴더에서 새 터미널…
 
 New To-Do
 새 할 일
@@ -9232,11 +9673,26 @@ No To-Do Chosen
 No VPNs. Import a WireGuard configuration, or add one with its maker's app.
 VPN이 없습니다. WireGuard 설정을 가져오거나 제공업체 앱에서 추가하세요.
 
+No account
+계정 없음
+
 No account is listed: nobody can sign in through the login server.
 등록된 계정이 없어 로그인 서버로 로그인할 수 있는 사용자가 없습니다.
 
+No accounts in the pool. Choose Manage Token Pool… to sign in to one.
+풀에 계정이 없습니다. “Token Pool 관리…”를 선택해 로그인하세요.
+
+No accounts in the pool. Open Token Pool to add one.
+풀에 계정이 없습니다. 추가하려면 Token Pool을 여세요.
+
+No accounts yet.
+아직 계정이 없습니다.
+
 No active SSH authentication request.
 진행 중인 SSH 인증 요청이 없습니다.
+
+No agent selected.
+선택한 에이전트가 없습니다.
 
 No agents
 에이전트 없음
@@ -9303,6 +9759,9 @@ No environment.
 
 No event from a year back to two years on has “{}” in its title, its place or its notes.
 지난 1년부터 앞으로 2년 사이의 일정 중 제목, 장소 또는 메모에 ‘{}’ 문구가 들어간 일정이 없습니다.
+
+No folders in here.
+여기에 폴더가 없습니다.
 
 No folders on {} are kept in step here. An agent there keeps one with:
 {}의 폴더 중 여기로 동기화되는 것이 없습니다. 그 호스트의 에이전트는 다음으로 동기화합니다:
@@ -9406,6 +9865,9 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 아직 화면 녹화가 없습니다. ⌘⇧6으로 녹화하세요.
 
+No screens yet.
+아직 화면이 없습니다.
+
 No sessions
 세션 없음
 
@@ -9420,6 +9882,9 @@ No systemctl was found on this host, so olo-armadad cannot be installed as a per
 
 No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
 터미널을 열지 않았습니다. 폴더를 고르는 동안 연결이나 프로젝트가 바뀌었습니다. 다시 선택하세요.
+
+No thread to follow the host’s screens: {}
+호스트의 화면을 따라갈 스레드가 없습니다: {}
 
 No to-dos
 할 일 없음
@@ -9438,6 +9903,9 @@ No widgets: add one below.
 
 No {} for this account.
 이 계정에 {} 항목이 없습니다.
+
+No, Exit
+아니요, 종료
 
 No: it did no better ({}), so the weights before stay
 아니요. 성능이 나아지지 않아({}) 이전 가중치를 유지합니다
@@ -9559,6 +10027,9 @@ Not applied.
 Not applied: an administrator's password is needed.
 적용하지 않았습니다. 관리자 암호가 필요합니다.
 
+Not asked yet
+아직 묻지 않음
+
 Not at their prompts in time, so the move’s message isn’t typed in: {}.
 제때 프롬프트로 돌아오지 않아 이동 메시지를 입력하지 않았습니다: {}.
 
@@ -9643,6 +10114,9 @@ Not in the last minute; {} since this window opened
 Not installed
 설치되지 않음
 
+Not installed. Agents on this host use each program’s own sign-in.
+설치되지 않았습니다. 이 호스트의 에이전트는 각 프로그램의 자체 로그인을 사용합니다.
+
 Not known
 알 수 없음
 
@@ -9705,6 +10179,9 @@ Not set up: {}.
 
 Not shaped: as fast as it goes.
 속도 제한 없이 전송합니다.
+
+Not signed in
+로그인 안 됨
 
 Not signed in. (API ID {}.)
 로그인하지 않았습니다(API ID {}).
@@ -9802,6 +10279,12 @@ Nothing has changed yet.
 Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
 이 프로젝트를 표시한 뒤로 아무 일도 없었습니다. 메시지, 작업, 질문이 생기는 대로 여기에 표시됩니다.
 
+Nothing has passed yet.
+아직 아무 일도 없었습니다.
+
+Nothing here
+비어 있음
+
 Nothing in the history yet.
 아직 기록이 없습니다.
 
@@ -9822,6 +10305,9 @@ Nothing is saved until then.
 
 Nothing is saved while Armada can’t read its settings.
 Armada가 설정을 읽을 수 없는 동안에는 아무것도 저장되지 않습니다.
+
+Nothing matches.
+일치하는 항목이 없습니다.
 
 Nothing more today
 오늘 남은 일정 없음
@@ -9976,6 +10462,9 @@ Now: {}
 Now: {}, in Passwords.
 현재: {}, Passwords에 보관.
 
+Nudge the agent to continue working whenever its turn ends while unfinished.
+차례가 끝났는데 일이 끝나지 않았으면 에이전트가 계속 작업하도록 재촉합니다.
+
 Num Lock on when Olo starts
 Olo 시작 시 Num Lock 켜기
 
@@ -10048,8 +10537,14 @@ Olo Agent Armada 바이너리와 systemd 유닛을 제거했습니다. olo-agent
 Olo Agent Armada binaries and systemd units have been removed. ~/.local/state/olo-armada was kept as requested.
 Olo Agent Armada 바이너리와 systemd 유닛을 제거했습니다. ~/.local/state/olo-armada는 요청대로 보관했습니다.
 
+Olo Agent Armada couldn’t connect to the host daemon. Click Set Up Host… to launch the guided setup wizard, or open Manage Hosts… to connect to another machine.
+Olo Agent Armada가 호스트 데몬에 연결하지 못했습니다. 호스트 설정…을 클릭해 설정 도우미를 시작하거나, 호스트 관리…를 열어 다른 컴퓨터에 연결하세요.
+
 Olo Agent Armada doesn’t sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents: use it.
 Olo Agent Armada는 에이전트를 샌드박스에 가두지 않습니다. 에이전트는 호스트 계정이 할 수 있는 일을 무엇이든 할 수 있으므로, 내 계정에서는 내가 할 수 있는 모든 일을 할 수 있습니다. 설정은 에이전트용 별도 계정을 만듭니다. 그 계정을 쓰세요.
+
+Olo Agent Armada doesn’t sandbox agents: these folder limits (path_acl) aren’t kept. Takes them out of these manifests and kinds; nothing is restarted.
+Olo Agent Armada는 에이전트를 샌드박스에 넣지 않습니다. 이 폴더 제한(path_acl)은 지켜지지 않습니다. 이 매니페스트와 종류에서 제한을 없애며, 아무것도 다시 시작하지 않습니다.
 
 Olo Agent Armada has been removed from this host.
 이 호스트에서 Olo Agent Armada를 제거했습니다.
@@ -10243,6 +10738,12 @@ Olo가 자기 이름을 말하는 소리
 Olo updates its skills for agents at each agent’s start, or now.
 Olo가 에이전트를 시작할 때마다 에이전트용 스킬을 업데이트합니다. 지금 업데이트할 수도 있습니다.
 
+Olo {} is on the host
+Olo {}이(가) 호스트에 있습니다
+
+Olo {} is there. {}
+Olo {}이(가) 거기 있습니다. {}
+
 Olo's Choice
 Olo 권장
 
@@ -10275,6 +10776,9 @@ Olo’s bridge is on “{}”.
 
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 ‘{}’에 Olo 브리지가 설치되어 있지 않습니다. 설치하려면 에이전트 ▸ Olo 브리지 설치를 선택하세요.
+
+Olo’s helper couldn’t be put on the host: {}
+Olo의 도우미를 호스트에 설치하지 못했습니다: {}
 
 Olo’s helper for hosts is being put there, under the account the daemon runs as.
 호스트용 Olo 도우미를 데몬이 실행되는 계정 아래에 두는 중입니다.
@@ -10396,6 +10900,9 @@ tailnet에 {} 이름으로 연결됨.
 On this computer
 이 컴퓨터에서
 
+On this host a lead’s screens have every item in its project’s Vault, and another agent’s only what its lead shares with it, until the host is set up again.
+이 호스트에서는 호스트를 다시 설정할 때까지 리드의 화면에는 프로젝트 금고의 모든 항목이, 다른 에이전트의 화면에는 리드가 공유한 것만 있습니다.
+
 On your phone, open Telegram ▸ Settings ▸ Devices ▸ Link Desktop Device, and point it at this code.
 휴대전화에서 Telegram ▸ 설정 ▸ 기기 ▸ 데스크톱 기기 연결을 열고 이 코드를 비추세요.
 
@@ -10459,6 +10966,9 @@ One-Time Codes
 Only Zip and 7-Zip archives can have a password.
 ZIP과 7-Zip 압축 파일만 암호를 설정할 수 있습니다.
 
+Only an agent’s own screens are filled from the Vault: this one is the account’s.
+금고에서 채워지는 것은 에이전트 자신의 화면뿐입니다. 이 화면은 계정의 것입니다.
+
 Only an https:// address: one that can be listened in on could be changed on its way.
 https:// 주소만 가능합니다. 암호화되지 않은 연결은 전송 중에 내용이 바뀔 수 있습니다.
 
@@ -10473,6 +10983,12 @@ Only the latest of the same notification
 
 Only this computer can reach these sessions.
 이 컴퓨터에서만 이 세션에 접속할 수 있습니다.
+
+Only this project’s lead can use what you add here, until this host is set up again.
+여기에 추가하는 것은 이 호스트를 다시 설정할 때까지 이 프로젝트의 리드만 사용할 수 있습니다.
+
+Only this project’s lead can use what you import here, until this host is set up again. It stays in your password store as it is.
+여기로 가져오는 것은 이 호스트를 다시 설정할 때까지 이 프로젝트의 리드만 사용할 수 있습니다. 암호 저장소에는 그대로 남습니다.
 
 Only when I choose Sync Now
 ‘지금 동기화’를 선택할 때만
@@ -10558,6 +11074,9 @@ Telegram 열기
 Open There
 그곳에서 열기
 
+Open Token Pool
+Token Pool 열기
+
 Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Token Pool을 열어 Claude 또는 ChatGPT 계정에 로그인하세요. 풀을 쓰도록 설정한 프로그램들이 함께 사용합니다.
 
@@ -10584,6 +11103,9 @@ Open files
 
 Open files and tasks
 열린 파일 및 작업 수
+
+Open in Browser
+브라우저에서 열기
 
 Open in Google Drive
 Google Drive에서 열기
@@ -10717,6 +11239,18 @@ Other releases:
 Other workspaces’ applications start collapsed
 다른 작업 공간의 앱 목록은 접어서 시작
 
+Otherwise Pi asks as it always does: it has no auto mode.
+그렇지 않으면 Pi는 늘 그렇듯 묻습니다. 자동 모드가 없습니다.
+
+Otherwise it starts in Codex’s auto mode, with no sandbox: its commands and edits run unasked, as the host’s account. Codex’s reviewer, a second model at the same provider, is asked only about what Codex sends it, such as a forced rm. What it refuses isn’t run and isn’t put to you: the agent stops and asks, and your message saying to run it is its permission.
+그렇지 않으면 샌드박스 없이 Codex의 자동 모드로 시작하며, 명령과 편집은 묻지 않고 호스트의 계정으로 실행됩니다. Codex의 검토자(같은 제공자의 두 번째 모델)는 강제 rm처럼 Codex가 보낸 것에 대해서만 판단합니다. 검토자가 거부한 것은 실행되지도 사용자에게 넘어가지도 않습니다. 에이전트는 멈추고 물으며, 실행하라는 메시지가 허락이 됩니다.
+
+Otherwise it starts in auto mode (--mode auto): Antigravity runs edits and the commands it judges safe in a sandbox of its own. A command it doesn’t clear, such as one outside that sandbox, waits for you as an approval.
+그렇지 않으면 자동 모드(--mode auto)로 시작하며, Antigravity는 편집과 안전하다고 판단한 명령을 자체 샌드박스에서 실행합니다. 그 샌드박스 밖의 명령처럼 통과시키지 않은 명령은 승인 요청으로 사용자를 기다립니다.
+
+Otherwise it starts in auto mode (--permission-mode auto): what Claude Code’s check blocks is refused. The agent stops and asks, and your message naming the action is its permission.
+그렇지 않으면 자동 모드(--permission-mode auto)로 시작하며, Claude Code의 검사가 막은 것은 거부됩니다. 에이전트는 멈추고 물으며, 그 동작을 지목한 메시지가 허락이 됩니다.
+
 Other…
 기타…
 
@@ -10728,6 +11262,9 @@ Out of date on {}
 
 Out of memory:
 메모리 부족 시:
+
+Out of quota
+할당량 소진
 
 Out of quota ({})
 할당량 소진({})
@@ -10755,6 +11292,9 @@ Overview of every window
 
 Overwrite the old data with zeros (slow)
 이전 데이터를 0으로 덮어쓰기 (느림)
+
+Owner
+담당자
 
 PDF…
 PDF…
@@ -10948,6 +11488,9 @@ Passwordless sudo is off for {}. Used once for setup and never saved.
 Passwords
 Passwords
 
+Passwords Come from the Vault
+암호는 금고에서 옵니다
+
 Passwords and SSH keys you put here are kept for this project.
 여기에 넣은 암호와 SSH 키는 이 프로젝트용으로 보관됩니다.
 
@@ -11050,6 +11593,12 @@ Paste as Attachment
 Paste into Folder
 폴더에 붙여넣기
 
+Paste the authorization code from your browser before continuing.
+계속하기 전에 브라우저의 인증 코드를 붙여넣으세요.
+
+Paste the authorization code returned by the browser…
+브라우저가 돌려준 인증 코드를 붙여넣으세요…
+
 Paste the key
 키 붙여넣기
 
@@ -11110,6 +11659,9 @@ other: 성능 감시: 긴급 {n}건
 Permission
 권한
 
+Permissions & Autonomous Assist
+권한 및 자율 지원
+
 Permissions…
 권한…
 
@@ -11127,6 +11679,9 @@ Phone Settings…
 
 Phone number:
 전화번호:
+
+Pi uses the endpoints its own settings name.
+Pi는 자체 설정에 적힌 엔드포인트를 사용합니다.
 
 Pick a day
 날짜 선택
@@ -11524,6 +12079,9 @@ Protocol
 Protocol Buffers
 Protocol Buffers
 
+Provider
+제공자
+
 Provider busy · retry {}s
 공급자 혼잡 · {}초 후 재시도
 
@@ -11556,6 +12114,9 @@ Putting Olo’s helper on both hosts
 
 Putting it in place
 설치 적용 중
+
+Putting it under the account
+계정 아래에 두는 중
 
 Putting {} back
 {} 원래 위치로 복원 중
@@ -11613,6 +12174,9 @@ Quit {} Processes
 
 Quit, dropping the touches
 터치 기록을 버리고 종료
+
+Quota Left
+남은 할당량
 
 Quotas:
 사용 한도:
@@ -11689,6 +12253,12 @@ Read {} h ago
 Read {} min ago
 {}분 전 읽음
 
+Read-Only Fork of Session {}
+세션 {}의 읽기 전용 포크
+
+Read-only fork of {} · writes stay routed to {}
+{}의 읽기 전용 포크 · 쓰기는 계속 {}(으)로 갑니다
+
 Reading /etc/hosts…
 /etc/hosts 읽는 중…
 
@@ -11718,6 +12288,9 @@ Reading the changelog…
 
 Reading the clock…
 시계 읽는 중…
+
+Reading the folder…
+폴더를 읽는 중…
 
 Reading the index again
 색인 다시 읽는 중
@@ -11992,6 +12565,15 @@ Remove Graph
 Remove Host
 호스트 제거
 
+Remove Item
+항목 제거
+
+Remove Item…
+항목 제거…
+
+Remove Limits
+제한 없애기
+
 Remove Olo Agent Armada provisioning receipt
 Olo Agent Armada 프로비저닝 기록 제거
 
@@ -12091,6 +12673,9 @@ Remove ~/.local/bin Olo Agent Armada wrappers
 Remove “{}” from Favorites
 즐겨찾기에서 ‘{}’ 제거
 
+Remove “{}” from the Vault?
+“{}”을(를) 금고에서 제거할까요?
+
 Remove “{}” from the host?
 호스트에서 ‘{}’을(를) 제거할까요?
 
@@ -12102,6 +12687,12 @@ Removed from this computer
 
 Removed {}.
 {}을(를) 제거했습니다.
+
+Removed “{}” from the Vault.
+“{}”을(를) 금고에서 제거했습니다.
+
+Removed “{}”. Its agent can pin it again.
+“{}”을(를) 제거했습니다. 에이전트가 다시 고정할 수 있습니다.
 
 Removed.
 제거했습니다.
@@ -12225,6 +12816,15 @@ Repositories
 
 Repository
 저장소
+
+Req/hr
+요청/시간
+
+Requesting {} sign-in URL from host {}…
+호스트 {1}에 {0} 로그인 URL을 요청하는 중…
+
+Requesting {} sign-in URL from this host…
+이 호스트에 {} 로그인 URL을 요청하는 중…
 
 Requests per Minute
 분당 요청
@@ -12601,6 +13201,9 @@ root 권한 없이 내 사용자 계정으로 실행합니다.
 Runs as {}: {}
 {}(으)로 실행: {}
 
+Runs command directly.
+명령을 바로 실행합니다.
+
 Runs on
 실행 장치
 
@@ -12892,6 +13495,9 @@ Screen Saver
 Screens
 화면
 
+Screens on {}
+{}의 화면
+
 Screenshot
 스크린샷
 
@@ -13014,6 +13620,9 @@ Select None
 
 Select a line to read it whole.
 줄을 선택해 전체 내용을 읽으세요.
+
+Select a program.
+프로그램을 선택하세요.
 
 Select a repository to see everything about it.
 저장소를 선택해 자세한 내용을 보세요.
@@ -13201,20 +13810,29 @@ Set Up Again
 Set Up Again…
 다시 설정…
 
+Set Up Agent Screens
+에이전트 화면 설정
+
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
-여기서 화면 기록을 지우려면 “{}”에서 “Set Up Agent Screens”를 다시 선택하세요.
+여기서 화면 기록을 지우려면 “{}”에서 “에이전트 화면 설정”를 다시 선택하세요.
 
 Set Up Agent Screens on “{}” again to delete a screen from here.
-여기서 화면을 삭제하려면 “{}”에서 “Set Up Agent Screens”를 다시 선택하세요.
+여기서 화면을 삭제하려면 “{}”에서 “에이전트 화면 설정”를 다시 선택하세요.
 
 Set Up Agent Screens on “{}” again to stop a screen from here.
-여기서 화면을 중지하려면 “{}”에서 “Set Up Agent Screens”를 다시 선택하세요.
+여기서 화면을 중지하려면 “{}”에서 “에이전트 화면 설정”를 다시 선택하세요.
 
 Set Up Agent Screens on “{}” again to take control.
-제어하려면 “{}”에서 “Set Up Agent Screens”를 다시 선택하세요.
+제어하려면 “{}”에서 “에이전트 화면 설정”를 다시 선택하세요.
 
 Set Up Host
 호스트 설정
+
+Set Up Host Again…
+호스트 다시 설정…
+
+Set Up Host…
+호스트 설정…
 
 Set Up New Host…
 새 호스트 설정…
@@ -13327,6 +13945,9 @@ Setting Up {}…
 Setting it: an administrator’s password is asked…
 설정 중: 관리자 암호를 묻습니다…
 
+Setting the host up again installs what is missing (it asks for an administrator’s sign-in there). If you install it yourself, choose Check Again.
+호스트를 다시 설정하면 빠진 것이 설치됩니다(거기서 관리자 로그인을 요청합니다). 직접 설치했다면 다시 확인을 선택하세요.
+
 Setting up backups to {}…
 {}에 백업 설정 중…
 
@@ -13422,6 +14043,9 @@ Short
 
 Short, in the middle
 가운데에 짧게
+
+Shortcut: choice {} ({})
+단축키: 선택지 {}({})
 
 Shortcuts
 단축키
@@ -13543,6 +14167,9 @@ Show a window from its tab's menu (right-click its title) or its row in Deskbar:
 Show banners for:
 배너 표시 시간:
 
+Show hidden folders
+숨긴 폴더 보기
+
 Show icons in the Deskbar menu
 Deskbar 메뉴에 아이콘 표시
 
@@ -13651,6 +14278,9 @@ Tailscale 로그인
 Sign In to Tailscale…
 Tailscale 로그인…
 
+Sign In to {}
+{}에 로그인
+
 Sign In to {} Separately…
 {}에 별도로 로그인…
 
@@ -13668,6 +14298,9 @@ Sign Out…
 
 Sign in as an account with sudo access (e.g. sam@host, not olo-agent-armada).
 sudo 권한이 있는 계정으로 로그인하세요(예: olo-agent-armada가 아닌 sam@host).
+
+Sign in needed
+로그인 필요
 
 Sign in to connect this server to Tailscale.
 이 서버를 Tailscale에 연결하려면 로그인하세요.
@@ -13693,6 +14326,15 @@ Sign in to “{}”
 Sign-In Needed
 로그인 필요
 
+Sign-In URL
+로그인 URL
+
+Sign-In URL:
+로그인 URL:
+
+Sign-in session is not ready yet.
+로그인 세션이 아직 준비되지 않았습니다.
+
 Signal
 시그널
 
@@ -13707,6 +14349,9 @@ Signed in as {}.
 
 Signed in directly as root on {}.
 {}에 root로 직접 로그인했습니다.
+
+Signed out
+로그아웃됨
 
 Signed out ({})
 로그아웃됨({})
@@ -13723,8 +14368,32 @@ Signing in as {}…
 Signing in to Fastmail…
 Fastmail에 로그인 중…
 
+Signs In With
+로그인 방법
+
+Signs in directly on host {} without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
+완료될 때까지 활성 계정을 건드리지 않고 호스트 {}에 직접 로그인합니다. 실행 중인 {} 에이전트는 유휴 상태일 때 다시 시작해 대화를 재개합니다.
+
+Signs in directly on this host without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
+완료될 때까지 활성 계정을 건드리지 않고 이 호스트에 직접 로그인합니다. 실행 중인 {} 에이전트는 유휴 상태일 때 다시 시작해 대화를 재개합니다.
+
+Signs in with:
+로그인 방법:
+
 Sign…
 서명…
+
+Since this host was updated {}, every agent of this project can use what is here.
+이 호스트가 {} 업데이트된 뒤로 이 프로젝트의 모든 에이전트가 여기 있는 것을 사용할 수 있습니다.
+
+Since this host was updated {}, every agent of this project can use what is here: 1 item only its lead could use before, an SSH key every agent can now sign in with.
+이 호스트가 {} 업데이트된 뒤로 이 프로젝트의 모든 에이전트가 여기 있는 것을 사용할 수 있습니다. 전에는 리드만 쓸 수 있던 항목 1개로, 이제 모든 에이전트가 로그인에 쓸 수 있는 SSH 키입니다.
+
+Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before, {} every agent can now sign in with.
+이 호스트가 {} 업데이트된 뒤로 이 프로젝트의 모든 에이전트가 여기 있는 것을 사용할 수 있습니다. 전에는 리드만 쓸 수 있던 {}, 그중 이제 모든 에이전트가 로그인에 쓸 수 있는 {}.
+
+Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before.
+이 호스트가 {} 업데이트된 뒤로 이 프로젝트의 모든 에이전트가 여기 있는 것을 사용할 수 있습니다. 전에는 리드만 쓸 수 있던 {}입니다.
 
 Site Settings
 사이트 설정
@@ -13746,6 +14415,9 @@ Skills
 
 Skills: {}
 스킬: {}
+
+Skip all harness approval prompts. Restarts gracefully when idle and resumes.
+하네스의 모든 승인 확인을 건너뜁니다. 유휴 상태일 때 부드럽게 다시 시작하고 재개합니다.
 
 Skip syncing the index to disk
 인덱스 디스크 동기화 건너뛰기
@@ -14040,6 +14712,9 @@ Starting the agents on {}
 
 Starting the agent…
 에이전트 시작 중…
+
+Starting the screen didn’t work: {}
+화면을 시작하지 못했습니다: {}
 
 Starting {} again and putting {} back
 {}을(를) 다시 시작하고 {}을(를) 되돌리는 중
@@ -14400,6 +15075,9 @@ Switch to a woken program at once
 
 Switch windows of the application
 응용 프로그램의 창 전환
+
+Switch {} Account
+{} 계정 전환
 
 Switching
 전환
@@ -14779,6 +15457,9 @@ AirPods 서비스가 실행 중이지 않습니다.
 The Bluetooth service (bluetoothd) isn't running.
 Bluetooth 서비스(bluetoothd)가 실행되고 있지 않습니다.
 
+The CLI’s default
+CLI 기본값
+
 The CPU doesn't offer “{}”.
 CPU가 ‘{}’ 옵션을 제공하지 않습니다.
 
@@ -14790,6 +15471,9 @@ GPU
 
 The Host’s Key Couldn’t Be Remembered
 호스트 키를 기억할 수 없음
+
+The Look’s Own
+모양 그대로
 
 The MTU is a number of bytes.
 MTU는 바이트 단위의 숫자입니다.
@@ -14812,6 +15496,9 @@ Token Pool을 그곳에 둘 수 없습니다: {}
 The Token Pool doesn’t serve {}: {} starts with its own sign-in.
 Token Pool은 {}을(를) 지원하지 않습니다. {}은(는) 자체 로그인으로 시작합니다.
 
+The Token Pool has no account to serve it with yet.
+Token Pool에 아직 지원할 계정이 없습니다.
+
 The Token Pool no longer supports Antigravity
 Token Pool은 더 이상 Antigravity를 지원하지 않습니다
 
@@ -14823,6 +15510,9 @@ The Token Pool on {} isn’t running: {} starts with its own sign-in.
 
 The Token Pool running on this computer is older: upgrade it first.
 이 컴퓨터에서 실행 중인 Token Pool이 이전 버전입니다. 먼저 업그레이드하세요.
+
+The Token Pool serves Claude Code and Codex.
+Token Pool은 Claude Code와 Codex를 지원합니다.
 
 The Token Pool there answered more than an answer is.
 그곳의 Token Pool 응답이 너무 깁니다.
@@ -14953,11 +15643,17 @@ The command runs once, in the new clone. Leave it empty for none.
 The computer couldn't be restarted: {}
 컴퓨터를 다시 시작할 수 없습니다: {}
 
+The connection to the host ended first.
+호스트 연결이 먼저 끊겼습니다.
+
 The connection to this host ended.
 이 호스트와의 연결이 끊겼습니다.
 
 The copy is whole. What stayed is in “{}”.
 복사본은 온전합니다. 남은 항목은 ‘{}’에 있습니다.
+
+The daemon refused.
+데몬이 거부했습니다.
 
 The day before, at 9 AM
 하루 전 오전 9시
@@ -15010,6 +15706,9 @@ The first fine-tune failed: {}
 The first look is two minutes after it starts.
 첫 확인은 시작 2분 후입니다.
 
+The first {} folders of more. Type a path to go further in.
+더 많은 폴더 중 처음 {}개입니다. 더 들어가려면 경로를 입력하세요.
+
 The folder can’t be written to.
 폴더에 쓸 수 없습니다.
 
@@ -15019,14 +15718,32 @@ The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
 수작업 규칙: 아직 추가 학습 전
 
+The host answered something else than a folder’s listing.
+호스트가 폴더 목록이 아닌 다른 것을 응답했습니다.
+
+The host answered something else than the item.
+호스트가 항목이 아닌 다른 것을 응답했습니다.
+
 The host answered something else than the project.
 호스트가 프로젝트가 아닌 다른 응답을 보냈습니다.
+
+The host answered something else than the terminal.
+호스트가 터미널이 아닌 다른 것을 응답했습니다.
 
 The host closed the job’s log before saying anything.
 호스트가 아무 말 없이 작업 로그를 닫았습니다.
 
+The host closed the line it tells this app what happens on.
+호스트가 이 앱에 일어나는 일을 알려 주는 회선을 닫았습니다.
+
+The host couldn’t be asked: {}
+호스트에 물어볼 수 없습니다: {}
+
 The host didn’t answer
 호스트가 응답하지 않았습니다
+
+The host didn’t open the line it tells this app what happens on.
+호스트가 이 앱에 일어나는 일을 알려 주는 회선을 열지 않았습니다.
 
 The host didn’t run it again.
 호스트가 다시 실행하지 않았습니다.
@@ -15036,6 +15753,9 @@ The host didn’t say the job.
 
 The host didn’t say what it has.
 호스트가 설치 상태를 응답하지 않았습니다.
+
+The host didn’t say what kind of computer it is.
+호스트가 어떤 컴퓨터인지 알려 주지 않았습니다.
 
 The host didn’t show its terminal.
 호스트가 터미널을 표시하지 않았습니다.
@@ -15049,8 +15769,14 @@ The host reads its history once after an update, to list it here: {}% read.
 The host said nothing for {} seconds.
 호스트가 {}초 동안 응답하지 않았습니다.
 
+The host stopped telling of its screens.
+호스트가 화면에 대해 알려 주기를 멈췄습니다.
+
 The host’s answer wasn’t understood.
 호스트의 응답을 이해하지 못했습니다.
+
+The host’s helper failed.
+호스트의 도우미가 실패했습니다.
 
 The icons on the desktop (Tracker).
 데스크톱 아이콘을 표시합니다(Tracker).
@@ -15247,6 +15973,9 @@ The pairing with {} couldn't be forgotten: {}.
 The password couldn’t be kept in the keyring ({}).
 키 모음에 암호를 보관할 수 없습니다({}).
 
+The password is typed into the field that has the keyboard on the screen, and goes through no agent’s terminal.
+암호는 화면에서 키보드가 있는 필드에 입력되며, 어떤 에이전트의 터미널도 거치지 않습니다.
+
 The password of “{}” couldn’t be kept: {}
 ‘{}’의 암호를 보관할 수 없습니다: {}
 
@@ -15408,6 +16137,12 @@ The system’s services are kept off it too.
 
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 터미널이 {}를 복사했습니다. 터미널 복사의 한도({})를 넘어 클립보드는 그대로입니다.
+
+The terminal didn’t open: {}
+터미널이 열리지 않았습니다: {}
+
+The terminal you typed in had ended, so what you typed wasn’t sent to it.
+입력하던 터미널이 끝나서, 입력한 내용은 보내지 않았습니다.
 
 The test didn't finish: {}.
 테스트를 마치지 못했습니다: {}.
@@ -15592,6 +16327,9 @@ This Computer’s
 This Host’s Permissions…
 이 호스트의 권한…
 
+This Host’s Vault Is Its Lead’s
+이 호스트의 금고는 리드의 것입니다
+
 This Olo upgrades from the build it came from, not from releases.
 이 Olo는 릴리스가 아니라 빌드된 소스에서 업그레이드합니다.
 
@@ -15628,6 +16366,9 @@ This account has a two-step password.
 This backup was made by a newer Olo.
 더 최신 Olo에서 만든 백업입니다.
 
+This build of Olo Agent Armada carries no helper for a host of this kind ({}).
+이 Olo Agent Armada 빌드에는 이런 종류의 호스트({})를 위한 도우미가 없습니다.
+
 This computer
 이 컴퓨터
 
@@ -15648,6 +16389,9 @@ This computer runs Fedora {}.
 
 This computer's sensor sees when someone is in front of it.
 이 컴퓨터의 센서는 앞에 사람이 있는지 감지합니다.
+
+This computer’s Token Pool
+이 컴퓨터의 Token Pool
 
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 이 컴퓨터의 Token Pool에 동기화할 계정이 없습니다. 먼저 Token Pool에서 추가하세요.
@@ -15739,6 +16483,9 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 이 호스트는 연속된 범위의 작업만 내보낼 수 있습니다. 인접한 작업을 선택하거나, 필터링된 일부를 내보내려면 호스트의 Olo를 업데이트하세요.
 
+This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
+이 호스트에서는 이전 버전의 Olo Agent Armada가 실행 중입니다. 그곳에서는 프로젝트의 다른 에이전트가 리드 에이전트가 공유한 것만 사용합니다. 호스트를 다시 설정해 업데이트하고 금고를 모든 에이전트와 공유하세요.
+
 This host’s Olo Agent Armada is older
 이 호스트의 Olo Agent Armada가 이전 버전입니다
 
@@ -15759,6 +16506,9 @@ This host’s daemon is older than Run Again: update Olo there.
 
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 이 호스트의 데몬은 작업 보기보다 오래된 버전입니다. 여기서 작업 출력을 보려면 그 호스트에서 Olo를 업데이트하세요.
+
+This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
+이 호스트의 데몬은 이 앱보다 오래되어 폴더 목록을 보여 줄 수 없습니다. 호스트… ▸ 호스트 설정으로 업데이트하거나, 폴더 경로를 입력하세요.
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 이 호스트의 olo-armadad는 이전 버전이라 {}을(를) 제거하면 무엇이 사라지는지 알려 줄 수 없습니다. 여기서 에이전트를 제거하려면 업데이트하세요(Hosts…, Update…).
@@ -15804,6 +16554,15 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 이 그림을 표시할 수 없습니다: {}.
+
+This project’s Vault has no password to type yet.
+이 프로젝트의 금고에는 아직 입력할 암호가 없습니다.
+
+This project’s Vault has no password to type yet. On this host only its lead’s screens are filled from what you add, until the host is set up again.
+이 프로젝트의 금고에는 아직 입력할 암호가 없습니다. 이 호스트에서는 호스트를 다시 설정할 때까지 추가한 것이 리드의 화면에만 채워집니다.
+
+This project’s Vault has no password to type yet: add one in the Vault tab.
+이 프로젝트의 금고에는 아직 입력할 암호가 없습니다. 금고 탭에서 추가하세요.
 
 This removes all this host keeps of {}:
 이 호스트가 보관하는 {}의 모든 것을 제거합니다:
@@ -16027,6 +16786,9 @@ Token Pool asks {} to wait until one resets.
 Token Pool can’t read its record of your clients’ settings
 Token Pool이 클라이언트 설정 기록을 읽을 수 없습니다
 
+Token Pool couldn’t be opened: {}
+Token Pool을 열 수 없습니다: {}
+
 Token Pool couldn’t start again just now; it is still running.
 지금은 Token Pool을 재시작할 수 없습니다. 계속 실행 중입니다.
 
@@ -16198,6 +16960,12 @@ Trained on {} of your touches ({} palms, {} fingers). It's kept with your settin
 Trained on {} of your touches, it did worse than Olo's untrained model on the {} kept back to test it, so it wasn't saved and nothing changed. Train again, resting your hands as you really do.
 터치 {0}회로 학습했지만 검증용 터치 {1}회에서 추가 학습 전의 Olo 기본 모델보다 성능이 낮아 저장하지 않았습니다. 평소처럼 손을 얹고 다시 학습하세요.
 
+Transient {} capacity (retrying in {}s) — {}
+{} 용량이 일시적으로 부족합니다({}초 뒤 다시 시도) — {}
+
+Transient {} capacity (retrying) — {}
+{} 용량이 일시적으로 부족합니다(다시 시도 중) — {}
+
 Transparency
 투명도
 
@@ -16227,6 +16995,12 @@ Trust
 
 Trust & Connect
 신뢰 및 연결
+
+Trust Folder
+폴더 신뢰
+
+Trust Folder and Repository
+폴더와 저장소 신뢰
 
 Trust This Host
 이 호스트 신뢰
@@ -16330,6 +17104,9 @@ Turned off by the hardware switch.
 Turned off on this host
 이 호스트에서 꺼짐
 
+Turned off. Every program uses its own sign-in.
+꺼짐. 모든 프로그램이 자체 로그인을 사용합니다.
+
 Turned on
 켜짐
 
@@ -16353,6 +17130,12 @@ Two upgrades are ready: a new build of Olo ({}{}), and {} from GitHub, made {} (
 
 Type
 종류
+
+Type It
+입력
+
+Type a Password into “{}”
+“{}”에 암호 입력
 
 Type a time like 13:05 or 1:05 PM.
 13:05 또는 1:05 PM 형식으로 입력하세요.
@@ -16423,6 +17206,9 @@ Typed to a coding agent once its turn is over and its pane has been quiet that l
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 에이전트의 차례가 끝나고 패널이 2분 동안 조용하면 패널의 코딩 에이전트에 입력됩니다(최대 한 시간에 한 번). 에이전트 메뉴나 패널 또는 탭의 메뉴에서 켭니다.
 
+Typed “{}” ({}) into the screen.
+“{}”({})을(를) 화면에 입력했습니다.
+
 Typed, not run:
 입력됨, 실행 안 됨:
 
@@ -16440,6 +17226,12 @@ Typing on Hosts
 
 Typing test:
 입력 테스트:
+
+URL
+URL
+
+URL:
+URL:
 
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 USB 절전 기능이 기기를 재우면 손을 다시 움직일 때 첫 움직임을 놓칠 수 있습니다.
@@ -16504,6 +17296,15 @@ Undo…
 Unexpected input
 예기치 않은 입력
 
+Unexpected reply launching lead agent.
+리드 에이전트를 시작하는 중 예상치 못한 응답을 받았습니다.
+
+Unexpected reply starting {} sign-in.
+{} 로그인을 시작하는 중 예상치 못한 응답을 받았습니다.
+
+Unexpected reply submitting authorization code.
+인증 코드를 보내는 중 예상치 못한 응답을 받았습니다.
+
 Unfinished: {} ({}) done and {} sent; the next backup goes on from there.
 미완료: {}({}) 완료, {} 전송. 다음 백업이 이어서 진행합니다.
 
@@ -16564,6 +17365,9 @@ Unmute All
 Unpacking
 압축 해제 중
 
+Unpacking it
+압축 푸는 중
+
 Unreachable
 연결할 수 없음
 
@@ -16605,6 +17409,9 @@ Up (sent)
 
 Up Arrow
 위쪽 화살표
+
+Up Next
+다음 할 일
 
 Up a level
 한 단계 위로
@@ -16698,6 +17505,9 @@ Update the power service in Olo Doctor to use these policies.
 
 Updated
 업데이트됨
+
+Updated {}
+{} 업데이트됨
 
 Updated {} · {}
 {} 업데이트됨 · {}
@@ -16866,6 +17676,9 @@ User
 
 User {}, over SSH
 SSH를 통해 {} 사용자로 연결
+
+Username
+사용자 이름
 
 Username or Site
 사용자 이름 또는 사이트
@@ -17140,6 +17953,9 @@ Waiting for {} and {}
 Waiting for {} and {} more
 {} 외 {}개 기다리는 중
 
+Waiting for {} sign-in URL from host…
+호스트에서 {} 로그인 URL을 기다리는 중…
+
 Waiting for {}…
 {} 기다리는 중…
 
@@ -17278,6 +18094,9 @@ What it writes shows here once it starts.
 What it’s for (optional)
 용도 (선택 사항)
 
+What may be typed into the screen couldn’t be found: {}
+화면에 입력해도 되는 것을 찾을 수 없습니다: {}
+
 What should I wear today?
 오늘은 무엇을 입으면 좋을까요?
 
@@ -17286,6 +18105,12 @@ What should I wear tomorrow?
 
 What should change?
 무엇을 바꿔야 하나요?
+
+What to call it
+부를 이름
+
+What was chosen is no longer in the Vault: nothing was typed.
+선택한 것이 더 이상 금고에 없습니다. 아무것도 입력하지 않았습니다.
 
 What was done stays done. Setting it up again carries on from there.
 이미 완료된 단계는 유지됩니다. 다시 설정하면 그다음부터 이어서 진행합니다.
@@ -17308,6 +18133,9 @@ What you change applies when you leave Rescue.
 What you change is kept until Armada quits.
 바꾼 내용은 Armada를 종료할 때까지 유지됩니다.
 
+What you import here stays in your password store as it is.
+여기로 가져오는 것은 암호 저장소에 그대로 남습니다.
+
 What you put here, every agent of this project can read and use.
 여기에 넣은 것은 이 프로젝트의 모든 에이전트가 읽고 쓸 수 있습니다.
 
@@ -17319,6 +18147,9 @@ What you type goes into {}’s own input as it stands, and a message arriving as
 
 What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
 입력한 내용은 {}의 프로그램에 그 터미널에서 입력한 것처럼 전달됩니다: 묻는 것에 답하거나 Ctrl+C로 멈추세요.
+
+What you typed didn’t reach {}.
+입력한 내용이 {}에 닿지 않았습니다.
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 {}이(가) 잊으면 안 되는 것: 컨텍스트를 압축할 때마다 다시 전달되어 계속 기억합니다.
@@ -17433,6 +18264,9 @@ When:
 
 Where Backups Go
 백업 위치
+
+Where it signs in (optional)
+로그인하는 곳(선택 사항)
 
 Where the cores' time goes: the deeper a state, the less power and the slower to wake
 코어가 상태별로 보낸 시간입니다. 깊은 상태일수록 전력 소비는 적고 깨어나는 데 오래 걸립니다
@@ -17641,6 +18475,9 @@ Working
 Working Dir:
 작업 디렉터리:
 
+Working Directory
+작업 디렉터리
+
 Working on the key…
 키를 준비하는 중…
 
@@ -17767,6 +18604,9 @@ You stopped it {}. {}. {}
 You stopped the backup {}
 {}에 백업을 중지했습니다
 
+You → {}: message
+나 → {}: 메시지
+
 You: {}
 나: {}
 
@@ -17880,6 +18720,9 @@ Your palm over the right edge
 
 Your password couldn’t be checked ({}).
 암호를 확인할 수 없습니다({}).
+
+Your password store has no items, or isn’t unlocked.
+암호 저장소에 항목이 없거나 잠금이 해제되지 않았습니다.
 
 Your phone’s calls, messages and one-time codes.
 휴대전화의 통화, 메시지, 일회용 코드를 연동합니다.
@@ -17995,6 +18838,9 @@ a day ago
 a folder
 폴더
 
+a job
+작업
+
 a kernel thread
 커널 스레드
 
@@ -18045,6 +18891,9 @@ all day
 
 an hour ago
 1시간 전
+
+an update came with this Olo
+이 Olo와 함께 업데이트가 왔습니다
 
 and frees {}.
 {}의 공간을 확보합니다.
@@ -18202,8 +19051,17 @@ couldn’t be opened
 couldn’t start: {}
 시작할 수 없음: {}
 
+daemon error
+데몬 오류
+
 day
 일
+
+default
+기본값
+
+default effort
+기본 노력 수준
 
 deleting
 삭제 중
@@ -18457,6 +19315,9 @@ its disk has {}
 its host answered something else
 호스트가 다른 응답을 보냈습니다
 
+its key couldn’t be read
+키를 읽을 수 없습니다
+
 its ports: {}
 포트: {}
 
@@ -18586,6 +19447,9 @@ more than {} private keys in ~/.ssh
 ms
 ms
 
+new session
+새 세션
+
 no
 아니요
 
@@ -18651,6 +19515,9 @@ not limited
 
 not parts of it: {}; its parts are {}
 구성 요소가 아닙니다: {}. 구성 요소는 {}입니다
+
+not running
+실행 중 아님
 
 not set up yet
 아직 설정하지 않음
@@ -18904,6 +19771,12 @@ sav, sv2
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 scx_lavd는 사람이 직접 쓰는 컴퓨터를 위한 스케줄러입니다. 누군가 기다린다고 판단한 작업을 먼저 실행하고 빌드 등 긴 작업은 그 사이에 배치합니다. 프로그램 우선순위의 비중이 작아 부하가 클 때 창 서버의 CPU 대기 시간이 커널 기본값의 세 배였습니다. 기본 스케줄러 위에 로드되며 LAVD가 멈추면 자동으로 기본값으로 돌아갑니다.
 
+serving on {}
+{}에서 제공 중
+
+session {}
+세션 {}
+
 signed in
 로그인됨
 
@@ -18939,6 +19812,9 @@ ssh://you@host 또는 host.ts.net
 
 starting
 시작 중
+
+starts at {}
+{}에 시작
 
 stopped
 중지됨
@@ -19003,11 +19879,20 @@ the connection ended ({})
 the connection failed
 연결 실패
 
+the daemon answered something else
+데몬이 다른 것을 응답했습니다
+
+the daemon didn’t say why
+데몬이 이유를 말하지 않았습니다
+
 the desktop stays with its display
 데스크톱은 해당 디스플레이에 유지
 
 the fans {}{}
 팬 {}{}
+
+the host answered something else than the item
+호스트가 항목이 아닌 다른 것을 응답했습니다
 
 the host couldn’t be reached
 호스트에 연결할 수 없습니다
@@ -19041,6 +19926,9 @@ the host’s answer wasn’t understood ({})
 
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 호스트의 사본이 보낸 것과 다릅니다(크기 또는 SHA-256이 다름)
+
+the host’s key couldn’t be read: {}
+호스트의 키를 읽을 수 없습니다: {}
 
 the key in the keyring is damaged
 키 모음에 있는 키가 손상됨
@@ -19138,6 +20026,9 @@ this connection still uses it
 this event
 이 일정
 
+this host
+이 호스트
+
 this site
 이 사이트
 
@@ -19203,6 +20094,9 @@ typing in {}’s message bar
 
 typing in {}’s terminal
 {}의 터미널에 입력 중
+
+unassigned
+할당되지 않음
 
 under a minute
 1분 미만
@@ -19339,6 +20233,9 @@ yesterday at {}
 you
 나
 
+you control it
+내가 제어 중
+
 you don’t have permission
 권한이 없습니다
 
@@ -19371,6 +20268,9 @@ other: Token Pool 계정 {n}개를 쓸 수 없습니다
 
 {n} account programs
 other: 계정 프로그램 {n}개
+
+{n} accounts
+other: 계정 {n}개
 
 {n} accounts added.
 other: 계정 {n}개를 추가했습니다.
@@ -19468,6 +20368,9 @@ other: AirPlay 수신기에서 동영상 {n}개를 재생 중입니다. 클릭�
 {n} folder programs
 other: 폴더 프로그램 {n}개
 
+{n} folders
+other: 폴더 {n}개
+
 {n} folders couldn’t be read
 other: 폴더 {n}개를 읽을 수 없음
 
@@ -19546,6 +20449,9 @@ other: 알림 {n}개 지움
 {n} of Fedora {} updates are waiting: install them first, in Updates.
 other: Fedora {} 업데이트 {n}개가 대기 중입니다. ‘업데이트’에서 먼저 설치하세요.
 
+{n} of them SSH keys
+other: 그중 SSH 키 {n}개
+
 {n} other private keys in ~/.ssh
 other: ~/.ssh의 다른 개인 키 {n}개
 
@@ -19563,6 +20469,9 @@ other: 패널 {n}개
 
 {n} pinned
 other: {n}개 고정됨
+
+{n} pins
+other: 핀 {n}개
 
 {n} pins ask you to look at them
 other: 핀 {n}개가 확인을 요청합니다
@@ -19594,11 +20503,17 @@ other: 가져온 프로그램 {n}개
 {n} programs can’t sign in
 other: 프로그램 {n}개가 로그인할 수 없습니다
 
+{n} running
+other: {n}개 실행 중
+
 {n} samples
 other: 표본 {n}개
 
 {n} screen shares. Click to stop them.
 other: 화면 공유 {n}건. 클릭해 중지하세요.
+
+{n} screens
+other: 화면 {n}개
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 수신기에 화면 {n}개를 표시 중입니다. 클릭해 일시 정지하거나 중지하세요.
@@ -19726,6 +20641,9 @@ other: {n}개는 이미 있었습니다.
 {} Auto Approve answers Yes in {} s.
 {} 자동 승인이 {}초 후 허용합니다.
 
+{} Can’t Draw a Screen Yet
+{}은(는) 아직 화면을 그릴 수 없습니다
+
 {} Choose Set Up… to try again.
 {} 다시 시도하려면 ‘설정…’을 선택하세요.
 
@@ -19825,6 +20743,9 @@ other: {n}개는 이미 있었습니다.
 {} and {} others
 {} 외 {}개
 
+{} answered with another key than the one this computer knows for it (now {}; the one known is on line {} of {}). Someone may be between you and the host, or the host was reinstalled. Nothing was sent to it. If it was reinstalled, forget the old key with: ssh-keygen -R {}
+{}이(가) 이 컴퓨터가 알고 있는 키와 다른 키로 응답했습니다(현재 {}; 알려진 키는 {}번째 줄, {}). 누군가 나와 호스트 사이에 있거나, 호스트가 다시 설치되었을 수 있습니다. 아무것도 보내지 않았습니다. 다시 설치되었다면 다음 명령으로 이전 키를 지우세요: ssh-keygen -R {}
+
 {} answered {} (not a speed test server?)
 {} 응답: {} (속도 측정 서버인지 확인하세요)
 
@@ -19854,6 +20775,9 @@ other: {n}개는 이미 있었습니다.
 
 {} asks you to look
 {}이(가) 확인을 요청합니다
+
+{} asks: {}
+{}의 질문: {}
 
 {} at {}
 {} {}
@@ -19999,8 +20923,14 @@ other: {n}개는 이미 있었습니다.
 {} dpi as it comes
 기본 해상도 {}dpi
 
+{} effort
+노력 수준 {}
+
 {} extents
 {} 익스텐트
+
+{} failed as it started (exit {}).
+{}이(가) 시작하면서 실패했습니다(종료 코드 {}).
 
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 한 번에 {}개 파일은 Olo Agent Armada가 붙여넣는 수(최대 {}개)보다 많습니다.
@@ -20064,6 +20994,9 @@ Armada가 읽은 뒤 {}이(가) 바뀌었습니다. 읽으려면 Armada를 다�
 
 {} hasn’t answered for {} seconds
 {}이(가) {}초 동안 응답하지 않습니다
+
+{} host account updated ({}) — live agents restarting with verified resume.
+호스트의 {} 계정을 업데이트했습니다({}) — 실행 중인 에이전트가 다시 시작하고 확인된 상태로 재개합니다.
 
 {} hosts are not supported yet
 {} 호스트는 아직 지원하지 않습니다
@@ -20148,6 +21081,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} is back
 {} 다시 사용 가능
+
+{} is back on its own sign-in from its next request.
+{}은(는) 다음 요청부터 자체 로그인으로 돌아갑니다.
 
 {} is back to its own sign-in from its next request.
 {}은(는) 다음 요청부터 다시 자체 로그인을 사용합니다.
@@ -20271,6 +21207,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} isn't paired with.
 {} 기기가 페어링되어 있지 않습니다.
+
+{} isn't running. Start it to see its terminal.
+{}이(가) 실행 중이 아닙니다. 터미널을 보려면 시작하세요.
 
 {} isn't shaped.
 {}에 속도 제한이 없습니다.
@@ -20566,6 +21505,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} sent to {}.
 {}을(를) {}에게 보냈습니다.
 
+{} sent {} ({})
+{}이(가) {}을(를) 보냈습니다({})
+
 {} sent “{}”
 {}이(가) “{}”을(를) 보냈습니다
 
@@ -20576,10 +21518,13 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 이 화면과 {} 공유 중
 
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
-{}은(는) Token Pool로 로그인하지만 {} 계정이 없습니다: 계정을 추가하거나(“{}”) “Its own sign-in”을 선택하세요.
+{}은(는) Token Pool로 로그인하지만 {} 계정이 없습니다: 계정을 추가하거나(“{}”) “자체 로그인”을 선택하세요.
 
 {} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
-{}은(는) Token Pool로 로그인하지만 {} 계정이 모두 일시 중지되어 있습니다: 하나를 켜거나(“{}”) “Its own sign-in”을 선택하세요.
+{}은(는) Token Pool로 로그인하지만 {} 계정이 모두 일시 중지되어 있습니다: 하나를 켜거나(“{}”) “자체 로그인”을 선택하세요.
+
+{} signs in with:
+{}의 로그인 방법:
 
 {} since the computer started{}
 컴퓨터 시작 후 {}{}
@@ -20589,6 +21534,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} starting in about {} minutes
 약 {1}분 뒤 {0} 시작
+
+{} starts at {}: {}.
+{}은(는) {}에 시작합니다: {}.
 
 {} starts with its own sign-in.
 {}은(는) 자체 로그인으로 시작합니다.
@@ -20653,6 +21601,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} updates selected
 업데이트 {}개 선택됨
 
+{} uses the Token Pool from its next request.
+{}은(는) 다음 요청부터 Token Pool을 사용합니다.
+
 {} uses the pool from its next request.
 {}은(는) 다음 요청부터 풀을 사용합니다.
 
@@ -20694,6 +21645,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} was turned on.
 {} 켜짐.
+
+{} were not imported. “{}”: {}
+{}을(를) 가져오지 못했습니다. “{}”: {}
 
 {} whole{}, and {} a word at a time
 전체 채택 {}회{}, 단어 단위 채택 {}회
@@ -20737,6 +21691,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} · {}
 {} · {}
 
+{} · {} live · v{}
+{} · {} 실행 중 · v{}
+
 {} · {} · call quality while the microphone is used
 {} · {} · 마이크 사용 중 통화 음질
 
@@ -20758,11 +21715,17 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} — {} ({}% of this folder){}{}
 {} — {} (이 폴더의 {}%){}{}
 
+{} → {}: message
+{} → {}: 메시지
+
 {}%  ·  {}
 {}%  ·  {}
 
 {}%  ·  {}  ·  {}
 {}%  ·  {}  ·  {}
+
+{}% CPU
+{}% CPU
 
 {}% chance this hour
 이번 시간대 강수 확률 {}%
@@ -21016,6 +21979,9 @@ RAM의 {}%
 {}–{}% performance range
 성능 범위 {}~{}%
 
+{}’s Screens Can’t Be Reached
+{}의 화면에 연결할 수 없습니다
+
 {}’s Token Pool is from an older Olo. Update it to see and manage it here.
 {}의 Token Pool은 이전 Olo의 것입니다. 여기서 보고 관리하려면 업데이트하세요.
 
@@ -21031,11 +21997,17 @@ RAM의 {}%
 {}’s data centre
 {} 데이터 센터
 
+{}’s identity couldn’t be checked ({}). Nothing was sent to it.
+{}의 신원을 확인할 수 없습니다({}). 아무것도 보내지 않았습니다.
+
 {}’s package manager checked Rex’s repository when this window opened.
 이 창을 열 때 {}의 패키지 관리자가 Rex 저장소를 확인했습니다.
 
 {}’s quota was reset.
 {}의 할당량을 재설정했습니다.
+
+{}’s screen
+{}의 화면
 
 {}’s screen is shown when its program next writes.
 {}의 화면은 해당 프로그램이 다음에 출력할 때 표시됩니다.
@@ -21241,6 +22213,12 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 “{}” is imported.
 ‘{}’ 항목을 가져왔습니다.
 
+“{}” is no longer in the Vault, and there is nothing else to type.
+“{}”은(는) 더 이상 금고에 없고, 달리 입력할 것도 없습니다.
+
+“{}” is no longer in the Vault: choose another.
+“{}”은(는) 더 이상 금고에 없습니다. 다른 것을 선택하세요.
+
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 ‘{}’은(는) 에이전트 화면 ‘{}’에 있습니다.\n\n지금 여는 창은 그곳에 열립니다. ‘여기로 가져오기’는 에이전트가 쓰는 창까지 모든 창을 내 화면으로 옮깁니다.
 
@@ -21346,6 +22324,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 ‘{}’이(가) 닫혔을 수 있습니다: Olo Rex Client가 확인하지 못했습니다.
 
+“{}” no longer has a “{}” field: choose another field.
+“{}”에 더 이상 “{}” 필드가 없습니다. 다른 필드를 선택하세요.
+
 “{}” no longer updates itself, until its updates are resumed.
 “{}”은(는) 이제 스스로 업데이트하지 않습니다. 업데이트를 재개할 때까지입니다.
 
@@ -21353,7 +22334,7 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 “{}”은(는) 이제 스스로 업데이트하지 않습니다.
 
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
-“{}”은(는) 연속된 범위의 작업만 내보냅니다. 인접한 작업을 선택하거나, 필터링된 일부를 내보내려면 그곳에서 “Set Up Agent Screens”를 다시 선택하세요.
+“{}”은(는) 연속된 범위의 작업만 내보냅니다. 인접한 작업을 선택하거나, 필터링된 일부를 내보내려면 그곳에서 “에이전트 화면 설정”를 다시 선택하세요.
 
 “{}” repeats. Delete only this one, or every one of them?
 ‘{}’ 일정이 반복됩니다. 이번 일정만 삭제할까요, 모두 삭제할까요?
@@ -21370,6 +22351,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 “{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
 ‘{}’을(를) ‘{}’에 복사했지만, 원본인 ‘{}’을(를) 모두 제거할 수 없습니다: {}
 
+“{}” was not imported: {}
+“{}”을(를) 가져오지 못했습니다: {}
+
 “{}” wasn’t closed: the list changed since you opened the menu. Try again.
 ‘{}’이(가) 닫히지 않았습니다: 메뉴를 연 뒤 목록이 바뀌었습니다. 다시 시도하세요.
 
@@ -21384,6 +22368,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 … ({} earlier lines omitted)
 …(이전 {}줄 생략)
+
+… and {n} more lines
+other: … 외 {n}줄
 
 ↑↓ choose an app.
 ↑↓ 키로 앱을 선택하세요.

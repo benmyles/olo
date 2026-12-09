@@ -67,13 +67,26 @@ pub(crate) fn dismiss_label(n: usize) -> String {
 /// what is blocked, what is being done, what comes next.
 pub(crate) const SECTIONS: [BoardSection; 4] = [BoardSection::DecisionsForOwner, BoardSection::BlockedOn, BoardSection::Doing, BoardSection::Next];
 
-/// A section's name where there is little room (a column's heading, a table's cell).
+/// A section's name where there is little room (a column's heading, a table's cell), in the
+/// person's language. (What comes next is "Up Next": "Next" alone is the catalogs' button,
+/// "Weiter" in German, and the column read so.)
 fn short_label(section: BoardSection) -> &'static str {
     match section {
-        BoardSection::DecisionsForOwner => "Decisions",
-        BoardSection::BlockedOn => "Blocked",
-        BoardSection::Doing => "Doing",
-        BoardSection::Next => "Next",
+        BoardSection::DecisionsForOwner => olo_kit::words::tr("Decisions"),
+        BoardSection::BlockedOn => olo_kit::words::tr("Blocked"),
+        BoardSection::Doing => olo_kit::words::tr("Doing"),
+        BoardSection::Next => olo_kit::words::tr("Up Next"),
+    }
+}
+
+/// The item's menu's words for moving it to `section`: a whole sentence for each, as a
+/// section's name in another language may not follow "Move to" unchanged.
+fn move_label(section: BoardSection) -> &'static str {
+    match section {
+        BoardSection::DecisionsForOwner => olo_kit::words::tr("Move to Decisions"),
+        BoardSection::BlockedOn => olo_kit::words::tr("Move to Blocked"),
+        BoardSection::Doing => olo_kit::words::tr("Move to Doing"),
+        BoardSection::Next => olo_kit::words::tr("Move to Up Next"),
     }
 }
 
@@ -320,7 +333,7 @@ impl ArmadaApp {
                 }
                 let mut menu = Menu::new("Entry");
                 for to in SECTIONS.iter().filter(|s| **s != section) {
-                    menu = menu.item(format!("Move to {}", short_label(*to)), format!("move:{}", to.as_str()));
+                    menu = menu.item(move_label(*to), format!("move:{}", to.as_str()));
                 }
                 menu = menu.separator().item(dismiss_label(self.selected_board_entries.len()), "dismiss");
                 let view = cx.view_ref();
@@ -526,7 +539,7 @@ impl ArmadaApp {
             .child(div().flex_1().min_w_0());
         // (When it was heard gives way before Refresh, and both before Dismiss.)
         if width >= 364.0 {
-            row = row.child(StringView::new(format!("Updated {}", self.last_updated)).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
+            row = row.child(StringView::new(olo_kit::tr!("Updated {}", self.last_updated)).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
         }
         if width >= 244.0 {
             row = row.child(Button::new("Refresh").on_click(cx.listener(|this, _, cx| this.refresh_live(cx))));
@@ -1198,7 +1211,9 @@ mod tests {
         let middle =
             |nodes: &[olo_kit_base::commands::UiNode], role: &str, name: &str| nodes.iter().find(|n| n.role == role && n.name.as_deref() == Some(name)).map(|n| (n.y + n.height / 2.0).round());
         let heard = |nodes: &[olo_kit_base::commands::UiNode]| {
-            middle(nodes, "Label", "Updated 16:36").is_some() && middle(nodes, "Label", "Updated 16:36") == middle(nodes, "Button", olo_kit::words::tr("Refresh"))
+            // (When it was heard, in the test's language: "Обновлено 16:36".)
+            let updated = olo_kit::tr!("Updated {}", "16:36");
+            middle(nodes, "Label", &updated).is_some() && middle(nodes, "Label", &updated) == middle(nodes, "Button", olo_kit::words::tr("Refresh"))
         };
         folded_shows(&window, 680.0, &[(368.0, "when the board was heard", &heard)]);
         // (The footer in the head: Refresh level with the views.)

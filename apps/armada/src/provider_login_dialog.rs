@@ -65,7 +65,7 @@ fn provider_name(cli: CliKind) -> &'static str {
 impl ProviderLoginDialog {
     pub fn open_for_provider(cli: CliKind, host_label: String, is_local: bool, conn: Arc<ArmadaConn>, current_status: AgyAuthStatus, on_complete: OnProviderSignedIn) {
         let name = provider_name(cli);
-        let title = if current_status.signed_in { format!("Switch {name} Account") } else { format!("Sign In to {name}") };
+        let title = if current_status.signed_in { olo_kit::tr!("Switch {} Account", name) } else { olo_kit::tr!("Sign In to {}", name) };
         // (Fixed: it follows what each stage shows down as well as up.)
         let opts = WindowOptions { fixed: true, ..WindowOptions::new(title, 550.0, 320.0).dialog().child() };
         open_window(opts, move |cx| Self::new(cli, host_label, is_local, conn, current_status, on_complete, cx));
@@ -73,7 +73,7 @@ impl ProviderLoginDialog {
 
     fn new(cli: CliKind, host_label: String, is_local: bool, conn: Arc<ArmadaConn>, current_status: AgyAuthStatus, on_complete: OnProviderSignedIn, cx: &mut Cx<Self>) -> Self {
         let name = provider_name(cli);
-        let url_field = cx.new_view(|_| TextField::new().name("Sign-In URL").hint(format!("Waiting for {name} sign-in URL from host…")));
+        let url_field = cx.new_view(|_| TextField::new().name("Sign-In URL").hint(olo_kit::tr!("Waiting for {} sign-in URL from host…", name)));
         let code_field = cx.new_view(|_| TextField::new().name("Authorization Code").hint("Paste the authorization code returned by the browser…"));
 
         cx.subscribe(&code_field, |this, ev: &TextFieldEvent, cx| match ev {
@@ -100,7 +100,7 @@ impl ProviderLoginDialog {
             let res = (|| -> Result<AgyLoginSession, String> {
                 let mut sess = match conn.call(Request::ProviderLoginStart { cli })? {
                     ResponseData::AgyLoginSession(s) => s,
-                    _ => return Err(format!("Unexpected reply starting {} sign-in.", provider_name(cli))),
+                    _ => return Err(olo_kit::tr!("Unexpected reply starting {} sign-in.", provider_name(cli))),
                 };
                 for _ in 0..45 {
                     if sess.auth_url.is_some() || matches!(sess.state, AgyLoginState::Completed | AgyLoginState::Failed | AgyLoginState::Cancelled) {
@@ -165,7 +165,7 @@ impl ProviderLoginDialog {
                 email: sess.email.clone(),
                 auth_method: Some("oauth".into()),
                 expires_at: None,
-                detail: Some(format!("Direct host sign-in ({})", provider_name(self.cli))),
+                detail: Some(olo_kit::tr!("Direct host sign-in ({})", provider_name(self.cli))),
             };
             let cli = self.cli;
             self.session = Some(sess);
@@ -182,12 +182,12 @@ impl ProviderLoginDialog {
         let is_device = self.session.as_ref().and_then(|s| s.device_code.as_ref()).is_some();
         let code = self.code_field.read(cx).text().trim().to_owned();
         if !is_device && code.is_empty() {
-            self.error = Some("Paste the authorization code from your browser before continuing.".into());
+            self.error = Some(olo_kit::words::tr("Paste the authorization code from your browser before continuing.").into());
             cx.invalidate();
             return;
         }
         let Some(login_id) = self.session.as_ref().map(|s| s.login_id.clone()) else {
-            self.error = Some("Sign-in session is not ready yet.".into());
+            self.error = Some(olo_kit::words::tr("Sign-in session is not ready yet.").into());
             cx.invalidate();
             return;
         };
@@ -202,7 +202,7 @@ impl ProviderLoginDialog {
             let res = (|| -> Result<AgyLoginSession, String> {
                 let mut sess = match conn.call(Request::AgyLoginSubmitCode { login_id: login_id.clone(), code })? {
                     ResponseData::AgyLoginSession(s) => s,
-                    _ => return Err("Unexpected reply submitting authorization code.".into()),
+                    _ => return Err(olo_kit::words::tr("Unexpected reply submitting authorization code.").into()),
                 };
                 for _ in 0..60 {
                     if matches!(sess.state, AgyLoginState::Completed | AgyLoginState::Failed | AgyLoginState::Cancelled) || sess.error.is_some() {
@@ -285,9 +285,7 @@ impl View for ProviderLoginDialog {
         let code_ready = has_url && !self.busy && (device_code.is_some() || !self.code_field.read(cx).text().trim().is_empty());
 
         let current_line =
-            if self.current_status.signed_in { format!("Current host account: {}", self.current_status.email.as_deref().unwrap_or("Signed in")) } else { "Current host account: Not signed in".into() };
-
-        let host_phrase = if self.is_local { "this host".to_owned() } else { format!("host {}", self.host_label) };
+            if self.current_status.signed_in { olo_kit::tr!("Current host account: {}", self.current_status.email.as_deref().unwrap_or(olo_kit::words::tr("Signed in"))) } else { olo_kit::words::tr("Current host account: Not signed in").into() };
 
         let status_header = div()
             .flex()
@@ -307,8 +305,14 @@ impl View for ProviderLoginDialog {
             )
             .child(StringView::new("Direct · auto-resumes agents").small(true).dim(true).height(m::LABEL_ROW));
 
-        let account_box = BBox::new(format!("Host {name} Account")).child(status_header).child(
-            StringView::new(format!("Signs in directly on {host_phrase} without touching your active account until complete. Running {name} agents restart when idle and resume their conversations."))
+        // (This host, or one by its name: each its own sentence.)
+        let directly = if self.is_local {
+            olo_kit::tr!("Signs in directly on this host without touching your active account until complete. Running {} agents restart when idle and resume their conversations.", name)
+        } else {
+            olo_kit::tr!("Signs in directly on host {} without touching your active account until complete. Running {} agents restart when idle and resume their conversations.", self.host_label, name)
+        };
+        let account_box = BBox::new(olo_kit::tr!("Host {} Account", name)).child(status_header).child(
+            StringView::new(directly)
                 .size(style::SMALL_SIZE)
                 .dim(true)
                 .wrap(true),
@@ -324,9 +328,11 @@ impl View for ProviderLoginDialog {
             .child(Button::new(if self.copied_hint { "Copied!" } else { "Copy URL" }).enabled(has_url).on_click(cx.msg(ProviderLoginMsg::CopyUrl)))
             .child(Button::new("New Sign-In Link").enabled(!self.busy).on_click(cx.msg(ProviderLoginMsg::Restart)));
 
-        let step1_box = BBox::new(format!("1. Authenticate with {name}")).child(TextControl::new(cx, &self.url_field).label("Sign-In URL:").divider(div_x)).child(url_actions);
+        let step1_box = BBox::new(olo_kit::tr!("1. Authenticate with {}", name)).child(TextControl::new(cx, &self.url_field).label("Sign-In URL:").divider(div_x)).child(url_actions);
 
-        let step2_status = self.session.as_ref().and_then(|s| s.detail.clone()).unwrap_or_else(|| format!("Requesting {name} sign-in URL from {host_phrase}…"));
+        let step2_status = self.session.as_ref().and_then(|s| s.detail.clone()).unwrap_or_else(|| {
+            if self.is_local { olo_kit::tr!("Requesting {} sign-in URL from this host…", name) } else { olo_kit::tr!("Requesting {} sign-in URL from host {}…", name, self.host_label) }
+        });
 
         let step2_box = if let Some(dc) = device_code {
             BBox::new("2. Enter Device Code in Browser")
@@ -359,7 +365,7 @@ impl View for ProviderLoginDialog {
             .child(Button::new("Cancel").on_click(cx.msg(ProviderLoginMsg::Cancel)))
             .child(Button::new(submit_label).default(true).enabled(code_ready).on_click(cx.msg(ProviderLoginMsg::SubmitCode)));
 
-        let title = if self.current_status.signed_in { format!("Switch {} Account", provider_name(self.cli)) } else { format!("Sign In to {}", provider_name(self.cli)) };
+        let title = if self.current_status.signed_in { olo_kit::tr!("Switch {} Account", provider_name(self.cli)) } else { olo_kit::tr!("Sign In to {}", provider_name(self.cli)) };
         crate::dialog_csd_wrap(&title, "agy-login-border", col.child(buttons).into_element(), cx)
     }
 }

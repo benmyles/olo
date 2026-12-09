@@ -10,17 +10,44 @@ Voor ! is een geheel getal nodig
 % CPU
 % CPU
 
+(A block with no "type".)
+(Een blok zonder "type".)
+
+(A chart needs "series": [{"name": …, "values": …}].)
+(Een grafiek heeft "series": [{"name": …, "values": …}] nodig.)
+
+(A grid needs "columns".)
+(Een raster heeft "columns" nodig.)
+
+(A select needs "options".)
+(Een keuzelijst heeft "options" nodig.)
+
+(A table needs "columns".)
+(Een tabel heeft "columns" nodig.)
+
 (No file “{}” on this pin.)
 (Geen bestand ‘{}’ op deze pin.)
 
 (No title)
 (Geen titel)
 
+(Pictures need "items": [{"picture": KEY}].)
+(Afbeeldingen hebben "items": [{"picture": KEY}] nodig.)
+
 (The desktop is {} now: these show when it's {}.)
 (Het bureaublad staat nu op {}. Deze onderdelen verschijnen in de stand {}.)
 
 (The last try didn't go through: {}.)
 (De vorige poging is mislukt: {}.)
+
+(The rest of this pin is too deep or too long to draw.)
+(De rest van deze pin is te diep genest of te lang om te tekenen.)
+
+(This app doesn’t know the block “{}”.)
+(Deze app kent het blok ‘{}’ niet.)
+
+(This pin has no picture “{}”.)
+(Deze pin heeft geen afbeelding ‘{}’.)
 
 (not in force: {})
 (niet actief: {})
@@ -129,6 +156,9 @@ other: +{n}
 1 time
 1 keer
 
+1. Authenticate with {}
+1. Verifiëren bij {}
+
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. Typ uw accountwachtwoord en kies Instellen. Olo beveiligt het wachtwoord zodat alleen deze sleutel het kan ontgrendelen.
 
@@ -218,6 +248,12 @@ Open 1Password, schakel Instellingen ▸ Ontwikkelaar ▸ Integratie met andere 
 
 2 seconds
 2 seconden
+
+2. Enter Device Code in Browser
+2. Apparaatcode invoeren in de browser
+
+2. Paste Authorization Code
+2. Autorisatiecode plakken
 
 2. When the key’s light starts blinking, touch {}. A touch before it blinks does nothing.
 2. Raak {} aan zodra het lampje op de sleutel knippert. Eerder aanraken heeft geen effect.
@@ -381,6 +417,9 @@ Een eigen Token Pool van de host: agents daar gebruiken zijn accounts, ook als d
 A Vault is a project’s. Launch a lead agent to make this host’s first project.
 Een kluis hoort bij een project. Start een hoofdagent om het eerste project van deze host te maken.
 
+A Vault is a project’s: launch a lead agent to make this host’s first project.
+Een kluis hoort bij een project: start een hoofdagent om het eerste project van deze host te maken.
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 Het WireGuard-bestand van de server of van wg-quick wordt met de sleutels bewaard. Zolang de verbinding actief is, worden alleen de bijbehorende DNS-servers gebruikt.
 
@@ -428,6 +467,9 @@ Een vinger ({} tot nu toe)
 
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 Met een vinger op de sensor kunt u uw wachtwoord vervangen. Geregistreerde vingerafdrukken voor {}:
+
+A folder on the host
+Een map op de host
 
 A folder on the host, e.g. ~/src/website
 Een map op de host, bijv. ~/src/website
@@ -764,6 +806,12 @@ Host toevoegen
 Add Host…
 Host toevoegen…
 
+Add Item
+Item toevoegen
+
+Add Item…
+Onderdeel toevoegen…
+
 Add Kind
 Type toevoegen
 
@@ -836,6 +884,9 @@ App toevoegen…
 Add an account in Preferences
 Voeg een account toe in Voorkeuren
 
+Add an account to the pool
+Voeg een account toe aan de pool
+
 Add lunch tomorrow at noon
 Plan morgen om twaalf uur een lunch
 
@@ -851,14 +902,38 @@ De eenmalige code op deze pagina toevoegen aan uw login {}?
 Add to Collector
 Aan verzamelvak toevoegen
 
+Add to the Vault
+Aan de Kluis toevoegen
+
+Add to the Vault…
+Aan de kluis toevoegen…
+
 Add “{}” to Favorites
 ‘{}’ aan favorieten toevoegen
+
+Added
+Toegevoegd
+
+Added By
+Toegevoegd door
 
 Added by a busy line
 Extra vertraging bij een drukke verbinding
 
 Added turned off.
 Toegevoegd en uitgeschakeld.
+
+Added “{}” to the Vault.
+‘{}’ aan de kluis toegevoegd.
+
+Added “{}” to the Vault: every agent of this project can use it.
+‘{}’ aan de kluis toegevoegd: elke agent van dit project kan het gebruiken.
+
+Added “{}” to the Vault: only this project’s lead can use it until this host is set up again.
+‘{}’ aan de kluis toegevoegd: alleen de hoofdagent van dit project kan het gebruiken totdat deze host opnieuw is ingesteld.
+
+Adding…
+Toevoegen…
 
 Address
 Adres
@@ -940,6 +1015,9 @@ Agent
 Agent Pins
 Agentpins
 
+Agent Programs
+Agentprogramma’s
+
 Agent Screen
 Agentscherm
 
@@ -973,6 +1051,12 @@ Agentsessies
 Agent settings
 Agentinstellingen
 
+Agent started.
+Agent gestart.
+
+Agent stopped.
+Agent gestopt.
+
 Agents
 Agents
 
@@ -996,6 +1080,12 @@ Agenten zetten hier wat ze doen, wat er komt en waarop ze wachten.
 
 Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
 Agents draaien op deze host als u: alles wat daar als u draait, ook een agent, kan lezen wat u in sudo typt.
+
+Agents stop being able to read it from the Vault, and an SSH key in it stops signing. An agent that has already read a password may still have it: change it where it is used.
+Agenten kunnen het niet meer uit de kluis lezen, en een SSH-sleutel erin ondertekent niet meer. Een agent die een wachtwoord al heeft gelezen, kan het nog hebben: wijzig het waar het wordt gebruikt.
+
+Agents stop being able to read it from the Vault, and an SSH key in it stops signing. An agent that has already read a password may still have it: change it where it is used. It stays in the password store it was imported from.
+Agenten kunnen het niet meer uit de kluis lezen, en een SSH-sleutel erin ondertekent niet meer. Een agent die een wachtwoord al heeft gelezen, kan het nog hebben: wijzig het waar het wordt gebruikt. Het blijft in de wachtwoordopslag waaruit het is geïmporteerd.
 
 Agree
 Akkoord
@@ -1065,6 +1155,9 @@ Alle voorkeuren
 
 All Set
 Alles klaar
+
+All Vaults
+Alle kluizen
 
 All accounts together
 Alle accounts samen
@@ -1207,6 +1300,12 @@ Ook op accuvoeding
 Alt
 Alt
 
+Always Allow
+Altijd toestaan
+
+Always Allow {}
+Altijd toestaan {}
+
 Always Bottom Half
 Altijd in de onderste helft
 
@@ -1321,6 +1420,9 @@ Een agent start een scherm als hij een grafische app of een browser nodig heeft 
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
 Een agent start een scherm als hij een grafische app of een browser nodig heeft (olo-screen start), en u kijkt hier live mee en kunt het overnemen. Geef hieronder een naam op om er zelf een te starten.
 
+An agent’s screens are filled from its project’s Vault.
+De schermen van een agent worden gevuld uit de kluis van zijn project.
+
 An app
 Een app
 
@@ -1402,6 +1504,12 @@ Vragen over uw agenda’s beantwoorden
 
 Answer questions in the command palette
 Vragen in het opdrachtenpalet beantwoorden
+
+Answer sent.
+Antwoord verzonden.
+
+Answered “{}”.
+‘{}’ geantwoord.
 
 Answering now
 Antwoordt nu
@@ -1740,6 +1848,9 @@ Passwords raadplegen…
 Asking Telegram…
 Telegram raadplegen…
 
+Asking for Olo’s latest release
+Olo’s nieuwste release opvragen
+
 Asking how Rex is set up there
 Controleren hoe Rex daar is ingesteld
 
@@ -1748,6 +1859,9 @@ Opvragen…
 
 Asking the host what screens it has.
 De host wordt gevraagd welke schermen hij heeft.
+
+Asking the host…
+De host wordt gevraagd…
 
 Asking whether {} can use sudo
 Nagaan of {} sudo kan gebruiken
@@ -1857,6 +1971,9 @@ Bijlagen
 Attach…
 Bijvoegen…
 
+Auth Code:
+Auth-code:
+
 Authenticate
 Authenticeren
 
@@ -1865,6 +1982,9 @@ Authenticatie
 
 Authentication:
 Authenticatie:
+
+Authorization Code
+Autorisatiecode
 
 Authorize your SSH key on olo-agent-armada
 Uw SSH-sleutel autoriseren op olo-agent-armada
@@ -1886,6 +2006,12 @@ Automatisch goedkeuren antwoordt Ja over {} s
 
 Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.
 Automatisch goedkeuren beantwoordt alleen een venster dat de eigen hook van zijn programma meldt, en Pi heeft zo’n hook niet.
+
+Auto Approve disabled.
+Automatisch goedkeuren uitgeschakeld.
+
+Auto Approve enabled.
+Automatisch goedkeuren ingeschakeld.
 
 Auto Approve in “{}”
 Automatisch goedkeuren in ‘{}’
@@ -2787,7 +2913,7 @@ Choose Another Folder…
 Andere map kiezen…
 
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
-Kies Manage Token Pool… om u aan te melden bij een Claude- of ChatGPT-account. De programma’s die de pool gebruiken, delen het.
+Kies Token Pool beheren… om u aan te melden bij een Claude- of ChatGPT-account. De programma’s die de pool gebruiken, delen het.
 
 Choose None
 Niets kiezen
@@ -2796,9 +2922,18 @@ Choose None of These {n}
 one: Selectie van {n} onderdeel opheffen
 other: Selectie van deze {n} onderdelen opheffen
 
+Choose Selected
+Selectie kiezen
+
 Choose These {n}
 one: {n} onderdeel kiezen
 other: Deze {n} onderdelen kiezen
+
+Choose This Folder
+Deze map kiezen
+
+Choose a Folder
+Een map kiezen
 
 Choose a Folder…
 Map kiezen…
@@ -2880,6 +3015,15 @@ Chrome en Slack
 
 Chrome blocked it.
 Chrome heeft het geblokkeerd.
+
+Chrome couldn’t be put on the host (its installer ended with status {}). Screens work without it.
+Chrome kon niet op de host worden gezet (het installatieprogramma eindigde met status {}). Schermen werken zonder.
+
+Chrome couldn’t be put on the host yet: its installer can’t start there until the host has the libraries Olo’s programs need. Check Again puts it.
+Chrome kon nog niet op de host worden gezet: het installatieprogramma kan daar pas starten als de host de bibliotheken heeft die de programma’s van Olo nodig hebben. Opnieuw controleren zet het erop.
+
+Chrome couldn’t be put on the host. Screens work without it.
+Chrome kon niet op de host worden gezet. Schermen werken zonder.
 
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 Chrome houdt het bestand tegen omdat het mogelijk schadelijk is. Via Downloads in Chrome kunt u het bewaren of verwijderen.
@@ -3244,17 +3388,26 @@ Opmerking:
 Compact Context
 Context comprimeren
 
+Compact sent.
+Compacteren verzonden.
+
 Compiles
 Compilaties
 
 Compiling
 Compileren
 
+Complete Sign-In
+Aanmelden voltooien
+
 Completed before failure:
 Voltooid vóór de fout:
 
 Completed before stopping:
 Voltooid vóór het stoppen:
+
+Completing…
+Voltooien…
 
 Compress
 Inpakken
@@ -3328,8 +3481,20 @@ Externe host verbinden…
 Connect automatically when you put them in near this computer
 Verbinden bij indoen in de buurt van deze computer
 
+Connect to a host before adding to its Vault.
+Maak verbinding met een host voordat je iets aan zijn Kluis toevoegt.
+
+Connect to a host before launching a lead agent.
+Maak verbinding met een host voordat je een hoofdagent start.
+
 Connect to a host before making a project.
 Maak verbinding met een host voordat u een project maakt.
+
+Connect to a host before opening a terminal.
+Maak verbinding met een host voordat je een terminal opent.
+
+Connect to a host before signing in to a provider.
+Maak verbinding met een host voordat je je bij een provider aanmeldt.
 
 Connect to this host to see its files.
 Maak verbinding met deze host om de bestanden te zien.
@@ -3381,6 +3546,9 @@ Opnieuw verbinden…
 
 Connecting to Telegram…
 Verbinden met Telegram…
+
+Connecting to host…
+Verbinden met host…
 
 Connecting to {} again…
 Opnieuw verbinden met {}…
@@ -3485,6 +3653,9 @@ Copied the {}.
 Copied {}. It leaves the clipboard in {} seconds.
 {} gekopieerd. Wordt over {} seconden van het klembord gewist.
 
+Copied!
+Gekopieerd!
+
 Copies the olo-armadad this app carries into a new folder of root’s, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 Kopieert de olo-armadad die deze app meebrengt naar een nieuwe map van root, controleert de kopie met de SHA-256-controlesom, installeert er /usr/local/bin/olo-armadad uit en koppelt /usr/local/bin/oa.
 
@@ -3553,6 +3724,9 @@ Aanmeldlink kopiëren
 
 Copy Text
 Tekst kopiëren
+
+Copy URL
+URL kopiëren
 
 Copy Username
 Gebruikersnaam kopiëren
@@ -3785,6 +3959,9 @@ De in {} geplakte bestanden konden niet worden gelezen: {}.
 Couldn’t read the key: {}
 Sleutel lezen mislukt: {}
 
+Couldn’t read your password store: {}
+Je wachtwoordopslag kon niet worden gelezen: {}
+
 Couldn’t remove
 Verwijderen mislukt
 
@@ -3938,11 +4115,20 @@ Bijsnijden…
 Current hardware state
 Huidige hardwarestatus
 
+Current host account: Not signed in
+Huidig hostaccount: niet aangemeld
+
+Current host account: {}
+Huidig hostaccount: {}
+
 Custom
 Aangepast
 
 Custom Message…
 Eigen bericht…
+
+Custom Model
+Eigen model
 
 Custom {} once applied (on {} until then)
 Na toepassen: aangepast {} (tot dan {})
@@ -4034,6 +4220,9 @@ Dagen:
 Decided
 Besloten
 
+Decisions
+Beslissingen
+
 Decline
 Weigeren
 
@@ -4118,6 +4307,12 @@ Markering verwijderen
 Delete Row
 Rij verwijderen
 
+Delete Screen
+Scherm verwijderen
+
+Delete Screen…
+Scherm verwijderen…
+
 Delete Section
 Onderdeel verwijderen
 
@@ -4135,6 +4330,9 @@ Kluis verwijderen…
 
 Delete a word
 Een woord wissen
+
+Delete the Screen “{}”?
+Het scherm ‘{}’ verwijderen?
 
 Delete the event
 Verwijder de activiteit
@@ -4220,6 +4418,9 @@ Back-ups verwijderen
 Deleting the backups’ folder in Google Drive
 Back-upmap in Google Drive verwijderen
 
+Deleting the screen didn’t work: {}
+Het scherm verwijderen is mislukt: {}
+
 Deleting the unfinished backup
 Onvoltooide back-up wissen
 
@@ -4232,6 +4433,9 @@ Deleting {} of {}
 Deleting {}: {} of {}
 {} verwijderen: {} van {}
 
+Deleting…
+Verwijderen…
+
 Deny
 Weigeren
 
@@ -4240,6 +4444,9 @@ Toegang voor deprovisioneren
 
 Deprovision Host
 Host deprovisioneren
+
+Deprovision Host…
+Host deprovisioneren…
 
 Deprovision Stopped
 Deprovisioneren gestopt
@@ -4348,6 +4555,12 @@ Ingebouwd scherm dimmen bij inactiviteit
 
 Dim the display while you look away
 Scherm dimmen als u wegkijkt
+
+Direct host sign-in ({})
+Directe aanmelding op de host ({})
+
+Direct · auto-resumes agents
+Direct · hervat agents zelf
 
 Disable Copy-on-Write on index.db
 Copy-on-write voor index.db uitschakelen
@@ -4579,6 +4792,9 @@ Niet maken
 Don’t Trust
 Niet vertrouwen
 
+Don’t Trust Folder
+Map niet vertrouwen
+
 Double-press speed
 Snelheid van dubbel indrukken
 
@@ -4707,6 +4923,9 @@ Motregen en lichte sneeuw
 
 Drizzle and snow
 Motregen en sneeuw
+
+Drop here
+Hier neerzetten
 
 Drop on lift
 Loslaten bij optillen
@@ -4891,6 +5110,12 @@ Bewerken…
 Effort
 Inspanning
 
+Effort updated.
+Inspanning bijgewerkt.
+
+Effort:
+Inspanning:
+
 Eighth folder
 Achtste map
 
@@ -4996,6 +5221,9 @@ Enrolling your {}
 Enter Full Screen
 Volledig scherm
 
+Enter a username, a password, or both.
+Voer een gebruikersnaam, een wachtwoord of allebei in.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 Voer het SSH-adres in van een gebruiker met sudo-toegang (bijv. admin@build-server).
 
@@ -5037,6 +5265,9 @@ Hele schijf
 
 Entries
 Vermeldingen
+
+Entry
+Item
 
 Erase All Backups…
 Alles wissen…
@@ -5092,6 +5323,9 @@ Om de 2 weken
 Every 2 weeks
 Om de 2 weken
 
+Every Agent of This Project Can Use Its Vault
+Elke agent van dit project kan zijn kluis gebruiken
+
 Every Application
 Alle programma’s
 
@@ -5118,6 +5352,18 @@ Elk account op deze host kan je naam, e-mailadres en sleutelvingerafdruk op zijn
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 Elke agent en elke terminal hoort bij een project. Maak er een, met een map op de host, om daar de hoofdagent te starten of een terminal te openen.
+
+Every agent of this project can read and use what is here.
+Elke agent van dit project kan lezen en gebruiken wat hier staat.
+
+Every agent of this project can read and use what you add here.
+Elke agent van dit project kan lezen en gebruiken wat u hier toevoegt.
+
+Every agent of this project can read and use what you import here. It stays in your password store as it is.
+Elke agent van dit project kan lezen en gebruiken wat u hier importeert. In uw wachtwoordopslag blijft het zoals het is.
+
+Every agent’s screens have every item in its project’s Vault.
+De schermen van elke agent hebben elk onderdeel uit de kluis van zijn project.
 
 Every backup from the last hour, then {} and {}.
 Alle back-ups van het afgelopen uur, daarna {} en {}.
@@ -5435,6 +5681,15 @@ Voelt als {}
 Feet
 Voet
 
+Fetching Chrome
+Chrome ophalen
+
+Fetching Olo’s release
+Olo’s release ophalen
+
+Fetching a font with emoji
+Een lettertype met emoji ophalen
+
 Fetching the forecast…
 Weersverwachting ophalen…
 
@@ -5446,6 +5701,9 @@ Minder hoofdvensters
 
 Field
 Veld
+
+Field:
+Veld:
 
 Fifth folder
 Vijfde map
@@ -5488,6 +5746,9 @@ Bestand…
 
 Fill It In
 Invullen
+
+Fill Password…
+Wachtwoord invullen…
 
 Filter
 Filteren
@@ -5533,6 +5794,9 @@ Zoeken:
 
 Finding the server…
 Server zoeken…
+
+Finding what its agent may type…
+Zoeken wat zijn agent mag typen…
 
 Find…
 Zoeken…
@@ -5687,6 +5951,12 @@ Mist waarschijnlijk · verschil {}
 Folder
 Map
 
+Folder limits no longer kept: {}
+Mapgrenzen worden niet meer gehandhaafd: {}
+
+Folder limits taken out.
+Mapgrenzen verwijderd.
+
 Folder taken
 Map bezet
 
@@ -5704,6 +5974,9 @@ Mappen op naam, bestanden op datum
 
 Folders kept in step
 Mappen die gelijk blijven
+
+Follow the Look
+Het uiterlijk volgen
 
 Follows Other Mice below. Recommended for it: {}.
 Volgt Andere muizen hieronder. Aanbevolen: {}.
@@ -5779,6 +6052,9 @@ Vergeten…
 
 Forgot {}: pair with it again to use it.
 {} is vergeten. Koppel het apparaat opnieuw om het te gebruiken.
+
+Fork created in new read-only pane.
+Afsplitsing gemaakt in een nieuw alleen-lezenpaneel.
 
 Fork into New Pane
 Afsplitsen naar nieuw paneel
@@ -5858,6 +6134,12 @@ Frequenties
 From
 Van
 
+From Your Password Store
+Uit je wachtwoordopslag
+
+From an older Olo. Update it to manage it here: its accounts stay, and nothing it’s answering is cut.
+Van een oudere Olo. Werk het bij om het hier te beheren: de accounts blijven, en niets waarop het antwoordt wordt afgebroken.
+
 From its next start, {}’s requests go through {}’s Token Pool and its accounts.
 Vanaf de volgende start lopen de verzoeken van {} via de Token Pool van {} en de accounts daarvan.
 
@@ -5872,6 +6154,15 @@ Voortaan worden bestanden die {} dagen niet zijn gebruikt uit ~/tmp verwijderd.
 
 From the network
 Van het netwerk
+
+From this project’s Vault as this older host gives it: every item to its lead’s screens, and to another agent’s only what the lead shares with it.
+Uit de kluis van dit project, zoals deze oudere host die geeft: elk onderdeel aan de schermen van de hoofdagent, en aan die van een andere agent alleen wat de hoofdagent ermee deelt.
+
+From this project’s Vault, which every agent of it can use.
+Uit de kluis van dit project, die elke agent ervan kan gebruiken.
+
+From this project’s Vault.
+Uit de kluis van dit project.
 
 From your next login, Passwords can be ssh’s agent here too.
 Vanaf de volgende aanmelding kan Passwords hier ook als SSH-agent dienen.
@@ -5888,8 +6179,14 @@ Van {} tot {}
 From:
 Van:
 
+Full Permissions
+Volledige rechten
+
 Full Permissions (Skip Prompts)
 Volledige rechten (vragen overslaan)
+
+Full Permissions — skip all approval prompts
+Volledige rechten — alle goedkeuringsvragen overslaan
 
 Full Screen
 Volledig scherm
@@ -5899,6 +6196,9 @@ Volledige breedte
 
 Full access couldn't be asked for. {}
 Volledige toegang aanvragen is mislukt. {}
+
+Full permissions updated; restarting agent seamlessly with verified resume.
+Volledige rechten bijgewerkt; de agent start naadloos opnieuw en hervat geverifieerd.
 
 Full speed
 Volle snelheid
@@ -5986,6 +6286,9 @@ Compilers en linkers alleen vrij geheugen geven
 
 Give it a name.
 Geef het een naam.
+
+Give the item a title.
+Geef het item een titel.
 
 Give your SSH keys and clipboard only to\na host you trust as much as this computer.
 Geef uw SSH-sleutels en klembord alleen aan\neen host die u net zo vertrouwt als deze computer.
@@ -6329,6 +6632,9 @@ Lijst verbergen
 Hide Others
 Anderen verbergen
 
+Hide Sidebar
+Zijbalk verbergen
+
 Hide Tab When Tiled
 Titelrand verbergen in tegelindeling
 
@@ -6412,6 +6718,12 @@ Hostlijst:
 
 Host Status:
 Hoststatus:
+
+Host deprovisioned and restored cleanly.
+Host gedeprovisioneerd en netjes hersteld.
+
+Host {} Account
+{}-account van de host
 
 Host “{}”
 Host ‘{}’
@@ -6563,11 +6875,33 @@ Sleutelbestand importeren
 Import WireGuard…
 WireGuard importeren…
 
+Import from Passwords…
+Importeren uit Passwords…
+
+Import into the Vault
+Importeren in de Kluis
+
+Import {n} Items
+one: {n} item importeren
+other: {n} items importeren
+
 Imported the key.
 Sleutel geïmporteerd.
 
 Imported {}{}{}. Apps that are open take some settings when they next start.{}
 Geïmporteerd: {}{}{}. Sommige instellingen worden pas bij de volgende start van geopende apps toegepast.{}
+
+Imported “{}” into the Vault.
+‘{}’ in de kluis geïmporteerd.
+
+Imported “{}” into the Vault: every agent of this project can use it.
+‘{}’ in de kluis geïmporteerd: elke agent van dit project kan het gebruiken.
+
+Imported “{}” into the Vault: only this project’s lead can use it until this host is set up again.
+‘{}’ in de kluis geïmporteerd: alleen de hoofdagent van dit project kan het gebruiken totdat deze host opnieuw is ingesteld.
+
+Importing {} of {}…
+{} van {} importeren…
 
 Import…
 Importeren…
@@ -6800,6 +7134,9 @@ olo-armadad en de opdracht ‘oa’ installeren
 Install the Helper…
 Hulpprogramma installeren…
 
+Install the program on the host first.
+Installeer het programma eerst op de host.
+
 Install what Agent Screens draw with
 Installeren wat Agentschermen nodig hebben om te tekenen
 
@@ -6820,6 +7157,9 @@ Geïnstalleerd in uw persoonlijke map daar, onder uw account; alleen git heeft r
 
 Installed in your home folder there, as you; nothing runs as root.
 Geïnstalleerd in uw persoonlijke map daar, onder uw account; niets draait als root.
+
+Installed, but its service isn’t running.
+Geïnstalleerd, maar de dienst draait niet.
 
 Installing
 Installeren
@@ -7025,6 +7365,12 @@ Cursief
 Item
 Onderdeel
 
+Item:
+Onderdeel:
+
+Items
+Items
+
 Its Conversations Couldn’t Be Listed
 De gesprekken konden niet worden weergegeven
 
@@ -7033,6 +7379,9 @@ Zijn groep naar een ander venster
 
 Its Output Isn’t Shown
 Uitvoer wordt niet getoond
+
+Its accounts are paused
+De accounts zijn gepauzeerd
 
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 De aanmeldingen van zijn accounts worden mee verwijderd: meld u opnieuw aan om die accounts weer te gebruiken.
@@ -7067,6 +7416,9 @@ Gesprek te kiezen
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 In de accustand (Energiemodi) verbruikt de decoder minder dan de processorkernen. Schakelt u dit uit, dan decodeert de processor op accuvoeding.
 
+Its endpoint settings
+Eigen endpoint-instellingen
+
 Its file, {}, is removed
 Het bestand {} wordt verwijderd
 
@@ -7084,6 +7436,9 @@ De ontwikkelaarsinstructies van zijn map blijven gelden; de regels van Olo Agent
 
 Its harness says it is in this one
 Het programma zegt dat het in dit gesprek is
+
+Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
+De geschiedenis, het Chrome-profiel en wat het bewaarde gaan naar de prullenbak van het account op de host.
 
 Its id, for oa, is made from its name.
 De id voor oa wordt uit de naam gemaakt.
@@ -7129,6 +7484,9 @@ Eigen instelling
 
 Its own sensor
 Eigen sensor
+
+Its own sign-in
+Eigen aanmelding
 
 Its packager wrote nothing.
 De pakketbeheerder heeft geen beschrijving gegeven.
@@ -7246,6 +7604,21 @@ Jitter:
 Job
 Job
 
+Job {} failed
+Job {} mislukt
+
+Job {} failed (exit {})
+Job {} mislukt (exit {})
+
+Job {} passed
+Job {} geslaagd
+
+Job {} started
+Job {} gestart
+
+Job {} was cancelled
+Job {} geannuleerd
+
 Jobs
 Jobs
 
@@ -7284,6 +7657,12 @@ Houden
 
 Keep It Going
 Door laten gaan
+
+Keep It Going disabled.
+Door laten gaan uitgeschakeld.
+
+Keep It Going enabled.
+Door laten gaan ingeschakeld.
 
 Keep It Going in “{}”
 Door laten gaan in ‘{}’
@@ -7591,14 +7970,41 @@ Latentie
 Later: until more is waiting
 Later, zodra er meer wacht
 
+Launch Lead Agent
+Hoofdagent starten
+
 Launch Lead Agent…
 Hoofdagent starten…
 
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 Start de hoofdagent van het project of open een terminal, dan wordt de vloot hier getoond: wie waaraan werkt en wat er tussen hen heen en weer gaat.
 
+Launched lead agent {} (full permissions).
+Hoofdagent {} gestart (volledige rechten).
+
+Launched lead agent {}.
+Hoofdagent {} gestart.
+
+Launches with --approve (trusts project tools without prompts).
+Start met --approve (vertrouwt de tools van het project zonder te vragen).
+
+Launches with --dangerously-bypass-approvals-and-sandbox.
+Start met --dangerously-bypass-approvals-and-sandbox.
+
+Launches with --dangerously-skip-permissions.
+Start met --dangerously-skip-permissions.
+
+Launching…
+Starten…
+
 Layout:
 Indeling:
+
+Lead Agent Configuration
+Instellingen van de hoofdagent
+
+Lead Handle
+Handle van de hoofdagent
 
 Lead Handle and Working Directory are required.
 Handle van de hoofdagent en werkmap zijn verplicht.
@@ -7887,6 +8293,9 @@ Lokaal
 
 Local Unix socket
 Lokale Unix-socket
+
+Local or SSH+QUIC via op://
+Lokaal of SSH+QUIC via op://
 
 Local socket
 Lokale socket
@@ -8251,11 +8660,17 @@ Uw sessies opnieuw maken op {}
 Manage Hosts
 Hosts beheren
 
+Manage Hosts…
+Hosts beheren…
+
 Manage Host…
 Host beheren…
 
 Manage Rex Server…
 Rex-server beheren…
+
+Manage Token Pool…
+Token Pool beheren…
 
 Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
 Beheer zijn accounts en dienst in zijn venster. Synchroniseren vanaf desktop… daar brengt de jouwe over.
@@ -8397,6 +8812,9 @@ Berichten komen binnen. Schakel Contacten synchroniseren in om ook contacten te 
 
 Messages: each as it comes, answered in place
 Berichten: direct ontvangen en ter plekke beantwoorden
+
+Message…
+Bericht…
 
 Meter
 Meter
@@ -8716,11 +9134,23 @@ Naar andere host verplaatsen…
 Move to Archive
 Naar archief verplaatsen
 
+Move to Blocked
+Naar ‘Geblokkeerd’ verplaatsen
+
+Move to Decisions
+Naar ‘Beslissingen’ verplaatsen
+
+Move to Doing
+Naar ‘Bezig’ verplaatsen
+
 Move to New Window
 Naar een nieuw venster verplaatsen
 
 Move to Trash
 Verplaatsen naar prullenbak
+
+Move to Up Next
+Naar ‘Hierna’ verplaatsen
 
 Move to Workspace
 Naar werkblad verplaatsen
@@ -8820,6 +9250,9 @@ Naam opgezocht in
 
 Name or text
 Naam of tekst
+
+Name, vault, username or address
+Naam, kluis, gebruikersnaam of adres
 
 Name:
 Naam:
@@ -8971,6 +9404,9 @@ Nieuw scherm
 New Screenshot
 Nieuwe schermafdruk
 
+New Screen’s Name
+Naam van het nieuwe scherm
+
 New Section
 Nieuw onderdeel
 
@@ -8983,6 +9419,9 @@ Nieuw onderdeel…
 New Session
 Nieuwe sessie
 
+New Sign-In Link
+Nieuwe aanmeldlink
+
 New Signature…
 Nieuwe handtekening…
 
@@ -8994,6 +9433,9 @@ Nieuw tabblad in groep
 
 New Terminal
 Nieuwe terminal
+
+New Terminal in Folder…
+Nieuwe terminal in map…
 
 New To-Do
 Nieuwe taak
@@ -9271,11 +9713,26 @@ Geen taak geselecteerd
 No VPNs. Import a WireGuard configuration, or add one with its maker's app.
 Geen VPN’s. Importeer een WireGuard-configuratie of voeg een VPN toe via de app van de aanbieder.
 
+No account
+Geen account
+
 No account is listed: nobody can sign in through the login server.
 Er staat geen account op de lijst: niemand kan zich via de aanmeldserver aanmelden.
 
+No accounts in the pool. Choose Manage Token Pool… to sign in to one.
+Geen accounts in de pool. Kies ‘Token Pool beheren…’ om je bij een ervan aan te melden.
+
+No accounts in the pool. Open Token Pool to add one.
+Geen accounts in de pool. Open Token Pool om er een toe te voegen.
+
+No accounts yet.
+Nog geen accounts.
+
 No active SSH authentication request.
 Geen actief SSH-authenticatieverzoek.
+
+No agent selected.
+Geen agent geselecteerd.
 
 No agents
 Geen agents
@@ -9342,6 +9799,9 @@ Geen omgeving.
 
 No event from a year back to two years on has “{}” in its title, its place or its notes.
 Van een jaar geleden tot twee jaar vooruit is er geen afspraak met ‘{}’ in de titel, locatie of notities.
+
+No folders in here.
+Geen mappen hierin.
 
 No folders on {} are kept in step here. An agent there keeps one with:
 Er worden hier geen mappen van {} gelijk gehouden. Een agent daar houdt er een gelijk met:
@@ -9445,6 +9905,9 @@ Nog geen repositories.
 No screen recordings yet. Record one with ⌘⇧6.
 Nog geen schermopnamen. Maak er een met ⌘⇧6.
 
+No screens yet.
+Nog geen schermen.
+
 No sessions
 Geen sessies
 
@@ -9459,6 +9922,9 @@ Er is op deze host geen systemctl gevonden, dus olo-armadad kan niet automatisch
 
 No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
 Er is geen terminal geopend: de verbinding of het project veranderde terwijl de map werd gekozen. Kies hem opnieuw.
+
+No thread to follow the host’s screens: {}
+Geen thread om de schermen van de host te volgen: {}
 
 No to-dos
 Geen taken
@@ -9477,6 +9943,9 @@ Geen widgets. Voeg er hieronder een toe.
 
 No {} for this account.
 Geen {} voor dit account.
+
+No, Exit
+Nee, afsluiten
 
 No: it did no better ({}), so the weights before stay
 Geen verbetering ({}). De oude gewichten blijven in gebruik
@@ -9598,6 +10067,9 @@ Niet toegepast.
 Not applied: an administrator's password is needed.
 Niet toegepast: een beheerderswachtwoord is nodig.
 
+Not asked yet
+Nog niet gevraagd
+
 Not at their prompts in time, so the move’s message isn’t typed in: {}.
 Niet op tijd bij hun prompt, dus het bericht over de verhuizing wordt niet ingetypt: {}.
 
@@ -9682,6 +10154,9 @@ Geen in de afgelopen minuut, {} sinds dit venster open is
 Not installed
 Niet geïnstalleerd
 
+Not installed. Agents on this host use each program’s own sign-in.
+Niet geïnstalleerd. Agents op deze host gebruiken de eigen aanmelding van elk programma.
+
 Not known
 Onbekend
 
@@ -9744,6 +10219,9 @@ Niet ingesteld: {}.
 
 Not shaped: as fast as it goes.
 Onbegrensd: de verbinding werkt op volle snelheid.
+
+Not signed in
+Niet aangemeld
 
 Not signed in. (API ID {}.)
 Niet aangemeld. (API-ID {}.)
@@ -9841,6 +10319,12 @@ Er is nog niets veranderd.
 Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
 Er is niets gebeurd sinds dit project wordt getoond. Berichten, jobs en vragen verschijnen hier zodra ze gebeuren.
 
+Nothing has passed yet.
+Er is nog niets gebeurd.
+
+Nothing here
+Hier staat niets
+
 Nothing in the history yet.
 De geschiedenis is nog leeg.
 
@@ -9861,6 +10345,9 @@ Tot dan wordt er niets bewaard.
 
 Nothing is saved while Armada can’t read its settings.
 Er wordt niets bewaard zolang Armada zijn instellingen niet kan lezen.
+
+Nothing matches.
+Niets komt overeen.
 
 Nothing more today
 Verder niets vandaag
@@ -10015,6 +10502,9 @@ Nu: {}
 Now: {}, in Passwords.
 Nu: {} in Passwords.
 
+Nudge the agent to continue working whenever its turn ends while unfinished.
+De agent aansporen door te werken wanneer zijn beurt eindigt voordat hij klaar is.
+
 Num Lock on when Olo starts
 Num Lock aan bij het starten van Olo
 
@@ -10087,8 +10577,14 @@ De binaire bestanden en systemd-units van Olo Agent Armada zijn verwijderd. Het 
 Olo Agent Armada binaries and systemd units have been removed. ~/.local/state/olo-armada was kept as requested.
 De binaire bestanden en systemd-units van Olo Agent Armada zijn verwijderd. ~/.local/state/olo-armada is op verzoek bewaard.
 
+Olo Agent Armada couldn’t connect to the host daemon. Click Set Up Host… to launch the guided setup wizard, or open Manage Hosts… to connect to another machine.
+Olo Agent Armada kon geen verbinding maken met de daemon van de host. Klik op Host instellen… om de begeleide installatie te starten, of open Hosts beheren… om met een andere machine te verbinden.
+
 Olo Agent Armada doesn’t sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents: use it.
 Olo Agent Armada zet agents niet in een sandbox: een agent kan alles wat het hostaccount kan, dus in uw eigen account alles wat u kunt. Instellen maakt een apart account voor de agents: gebruik dat.
+
+Olo Agent Armada doesn’t sandbox agents: these folder limits (path_acl) aren’t kept. Takes them out of these manifests and kinds; nothing is restarted.
+Olo Agent Armada sluit agents niet op in een sandbox: deze mapgrenzen (path_acl) worden niet nageleefd. Haalt ze uit deze manifesten en soorten; niets wordt herstart.
 
 Olo Agent Armada has been removed from this host.
 Olo Agent Armada is van deze host verwijderd.
@@ -10282,6 +10778,12 @@ Olo spreekt zijn naam uit
 Olo updates its skills for agents at each agent’s start, or now.
 Olo werkt bij elke start van een agent zijn skills voor agents bij, of nu.
 
+Olo {} is on the host
+Olo {} staat op de host
+
+Olo {} is there. {}
+Olo {} staat er. {}
+
 Olo's Choice
 Keuze van Olo
 
@@ -10314,6 +10816,9 @@ Olo’s bridge staat op ‘{}’.
 
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 Olo’s bridge staat niet op ‘{}’. Kies Agents ▸ Olo’s bridge installeren om deze te installeren.
+
+Olo’s helper couldn’t be put on the host: {}
+Olo’s hulpprogramma kon niet op de host worden gezet: {}
 
 Olo’s helper for hosts is being put there, under the account the daemon runs as.
 Olo’s helper voor hosts wordt daar neergezet, onder het account waaronder de daemon draait.
@@ -10435,6 +10940,9 @@ Op het tailnet als {}.
 On this computer
 Op deze computer
 
+On this host a lead’s screens have every item in its project’s Vault, and another agent’s only what its lead shares with it, until the host is set up again.
+Op deze host hebben de schermen van een hoofdagent elk onderdeel uit de kluis van zijn project, en die van een andere agent alleen wat zijn hoofdagent ermee deelt, totdat de host opnieuw is ingesteld.
+
 On your phone, open Telegram ▸ Settings ▸ Devices ▸ Link Desktop Device, and point it at this code.
 Open op uw telefoon Telegram ▸ Instellingen ▸ Apparaten ▸ Desktopapparaat koppelen en richt de camera op deze code.
 
@@ -10498,6 +11006,9 @@ Eenmalige codes
 Only Zip and 7-Zip archives can have a password.
 Alleen ZIP- en 7-Zip-archieven kunnen een wachtwoord hebben.
 
+Only an agent’s own screens are filled from the Vault: this one is the account’s.
+Alleen de eigen schermen van een agent worden vanuit de kluis ingevuld: dit is dat van het account.
+
 Only an https:// address: one that can be listened in on could be changed on its way.
 Gebruik een https://-adres. Bij een onbeveiligde verbinding kunnen gegevens onderweg worden gewijzigd.
 
@@ -10512,6 +11023,12 @@ Alleen de laatste identieke melding bewaren
 
 Only this computer can reach these sessions.
 Alleen deze computer heeft toegang tot deze sessies.
+
+Only this project’s lead can use what you add here, until this host is set up again.
+Alleen de hoofdagent van dit project kan gebruiken wat u hier toevoegt, totdat deze host opnieuw is ingesteld.
+
+Only this project’s lead can use what you import here, until this host is set up again. It stays in your password store as it is.
+Alleen de hoofdagent van dit project kan gebruiken wat u hier importeert, totdat deze host opnieuw is ingesteld. In uw wachtwoordopslag blijft het zoals het is.
 
 Only when I choose Sync Now
 Alleen bij Nu synchroniseren
@@ -10597,6 +11114,9 @@ Telegram openen
 Open There
 Daar openen
 
+Open Token Pool
+Token Pool openen
+
 Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Open Token Pool om u aan te melden bij een Claude- of ChatGPT-account. De programma’s die de pool gebruiken, delen het.
 
@@ -10623,6 +11143,9 @@ Geopende bestanden
 
 Open files and tasks
 Geopende bestanden en taken
+
+Open in Browser
+Openen in browser
 
 Open in Google Drive
 In Google Drive openen
@@ -10756,6 +11279,18 @@ Andere versies:
 Other workspaces’ applications start collapsed
 Apps van andere werkbladen ingeklapt tonen
 
+Otherwise Pi asks as it always does: it has no auto mode.
+Anders vraagt Pi zoals altijd: het heeft geen automodus.
+
+Otherwise it starts in Codex’s auto mode, with no sandbox: its commands and edits run unasked, as the host’s account. Codex’s reviewer, a second model at the same provider, is asked only about what Codex sends it, such as a forced rm. What it refuses isn’t run and isn’t put to you: the agent stops and asks, and your message saying to run it is its permission.
+Anders start het in de automodus van Codex, zonder sandbox: zijn opdrachten en bewerkingen draaien zonder te vragen, als het account van de host. De beoordelaar van Codex, een tweede model bij dezelfde aanbieder, wordt alleen gevraagd naar wat Codex hem stuurt, zoals een geforceerde rm. Wat hij weigert, wordt niet uitgevoerd en niet aan je voorgelegd: de agent stopt en vraagt het, en je bericht dat zegt het uit te voeren, is zijn toestemming.
+
+Otherwise it starts in auto mode (--mode auto): Antigravity runs edits and the commands it judges safe in a sandbox of its own. A command it doesn’t clear, such as one outside that sandbox, waits for you as an approval.
+Anders start het in de automodus (--mode auto): Antigravity voert bewerkingen en de opdrachten die het veilig acht uit in een eigen sandbox. Een opdracht die het niet goedkeurt, zoals een buiten die sandbox, wacht op je als goedkeuring.
+
+Otherwise it starts in auto mode (--permission-mode auto): what Claude Code’s check blocks is refused. The agent stops and asks, and your message naming the action is its permission.
+Anders start het in de automodus (--permission-mode auto): wat de controle van Claude Code blokkeert, wordt geweigerd. De agent stopt en vraagt het, en je bericht dat de actie noemt, is zijn toestemming.
+
 Other…
 Anders…
 
@@ -10767,6 +11302,9 @@ Verouderd op {}
 
 Out of memory:
 Bij geheugentekort:
+
+Out of quota
+Geen quota meer
 
 Out of quota ({})
 Geen quotum meer ({})
@@ -10794,6 +11332,9 @@ Overzicht van alle vensters
 
 Overwrite the old data with zeros (slow)
 Oude gegevens met nullen overschrijven (langzaam)
+
+Owner
+Eigenaar
 
 PDF…
 PDF…
@@ -10987,6 +11528,9 @@ Voor {} staat sudo zonder wachtwoord uit. Eén keer gebruikt voor het instellen 
 Passwords
 Passwords
 
+Passwords Come from the Vault
+Wachtwoorden komen uit de Kluis
+
 Passwords and SSH keys you put here are kept for this project.
 Wachtwoorden en SSH-sleutels die u hier zet, worden voor dit project bewaard.
 
@@ -11089,6 +11633,12 @@ Plakken als bijlage
 Paste into Folder
 In map plakken
 
+Paste the authorization code from your browser before continuing.
+Plak de autorisatiecode uit je browser voordat je verdergaat.
+
+Paste the authorization code returned by the browser…
+Plak de autorisatiecode die de browser teruggaf…
+
 Paste the key
 Plak de sleutel
 
@@ -11151,6 +11701,9 @@ other: Prestatiebewaking: {n} dringende problemen
 Permission
 Toestemming
 
+Permissions & Autonomous Assist
+Rechten en zelfstandige hulp
+
 Permissions…
 Rechten…
 
@@ -11168,6 +11721,9 @@ Telefoon instellen…
 
 Phone number:
 Telefoonnummer:
+
+Pi uses the endpoints its own settings name.
+Pi gebruikt de endpoints die zijn eigen instellingen noemen.
 
 Pick a day
 Dag kiezen
@@ -11565,6 +12121,9 @@ Protocol
 Protocol Buffers
 Protocol Buffers
 
+Provider
+Aanbieder
+
 Provider busy · retry {}s
 Provider bezet · opnieuw over {} s
 
@@ -11597,6 +12156,9 @@ Het hulpprogramma van Olo op beide hosts zetten
 
 Putting it in place
 Op zijn plaats zetten
+
+Putting it under the account
+Het onder het account zetten
 
 Putting {} back
 {} terugzetten
@@ -11654,6 +12216,9 @@ Quit {} Processes
 
 Quit, dropping the touches
 Afsluiten en aanrakingen verwerpen
+
+Quota Left
+Resterend quotum
 
 Quotas:
 Quota:
@@ -11730,6 +12295,12 @@ Read {} h ago
 Read {} min ago
 {} min geleden gelezen
 
+Read-Only Fork of Session {}
+Alleen-lezenafsplitsing van sessie {}
+
+Read-only fork of {} · writes stay routed to {}
+Alleen-lezenafsplitsing van {} · schrijfacties gaan nog naar {}
+
 Reading /etc/hosts…
 /etc/hosts lezen…
 
@@ -11759,6 +12330,9 @@ Wijzigingslogboek lezen…
 
 Reading the clock…
 Klok uitlezen…
+
+Reading the folder…
+De map lezen…
 
 Reading the index again
 Index opnieuw lezen
@@ -12033,6 +12607,15 @@ Grafiek verwijderen
 Remove Host
 Host verwijderen
 
+Remove Item
+Item verwijderen
+
+Remove Item…
+Onderdeel verwijderen…
+
+Remove Limits
+Grenzen verwijderen
+
 Remove Olo Agent Armada provisioning receipt
 Provisioningbewijs van Olo Agent Armada verwijderen
 
@@ -12133,6 +12716,9 @@ Wrappers van Olo Agent Armada uit ~/.local/bin verwijderen
 Remove “{}” from Favorites
 ‘{}’ uit favorieten verwijderen
 
+Remove “{}” from the Vault?
+‘{}’ uit de kluis verwijderen?
+
 Remove “{}” from the host?
 ‘{}’ van de host verwijderen?
 
@@ -12144,6 +12730,12 @@ Van deze computer verwijderd
 
 Removed {}.
 {} verwijderd.
+
+Removed “{}” from the Vault.
+‘{}’ uit de kluis verwijderd.
+
+Removed “{}”. Its agent can pin it again.
+‘{}’ verwijderd. De agent kan hem opnieuw vastpinnen.
 
 Removed.
 Verwijderd.
@@ -12267,6 +12859,15 @@ Pakketbronnen
 
 Repository
 Repository
+
+Req/hr
+Verz./u
+
+Requesting {} sign-in URL from host {}…
+Aanmeld-URL voor {} opvragen bij host {}…
+
+Requesting {} sign-in URL from this host…
+Aanmeld-URL voor {} opvragen bij deze host…
 
 Requests per Minute
 Verzoeken per minuut
@@ -12644,6 +13245,9 @@ Draait als uw gebruikersaccount zonder rootrechten.
 Runs as {}: {}
 Draait als {}: {}
 
+Runs command directly.
+Voert de opdracht direct uit.
+
 Runs on
 Draait op
 
@@ -12938,6 +13542,9 @@ Schermbeveiliging
 Screens
 Schermen
 
+Screens on {}
+Schermen op {}
+
 Screenshot
 Schermafdruk
 
@@ -13060,6 +13667,9 @@ Selectie opheffen
 
 Select a line to read it whole.
 Selecteer een regel om die volledig te lezen.
+
+Select a program.
+Selecteer een programma.
 
 Select a repository to see everything about it.
 Selecteer een pakketbron om de details te bekijken.
@@ -13248,20 +13858,29 @@ Opnieuw instellen
 Set Up Again…
 Opnieuw instellen…
 
+Set Up Agent Screens
+Agentschermen instellen
+
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
-Kies opnieuw ‘Set Up Agent Screens’ voor ‘{}’ om de geschiedenis van een scherm van hieruit te wissen.
+Kies opnieuw ‘Agentschermen instellen’ voor ‘{}’ om de geschiedenis van een scherm van hieruit te wissen.
 
 Set Up Agent Screens on “{}” again to delete a screen from here.
-Kies opnieuw ‘Set Up Agent Screens’ voor ‘{}’ om een scherm van hieruit te verwijderen.
+Kies opnieuw ‘Agentschermen instellen’ voor ‘{}’ om een scherm van hieruit te verwijderen.
 
 Set Up Agent Screens on “{}” again to stop a screen from here.
-Kies opnieuw ‘Set Up Agent Screens’ voor ‘{}’ om een scherm van hieruit te stoppen.
+Kies opnieuw ‘Agentschermen instellen’ voor ‘{}’ om een scherm van hieruit te stoppen.
 
 Set Up Agent Screens on “{}” again to take control.
-Kies opnieuw ‘Set Up Agent Screens’ voor ‘{}’ om de besturing over te nemen.
+Kies opnieuw ‘Agentschermen instellen’ voor ‘{}’ om de besturing over te nemen.
 
 Set Up Host
 Host instellen
+
+Set Up Host Again…
+Host opnieuw instellen…
+
+Set Up Host…
+Host instellen…
 
 Set Up New Host…
 Nieuwe host instellen…
@@ -13374,6 +13993,9 @@ Setting Up {}…
 Setting it: an administrator’s password is asked…
 Instellen: een beheerderswachtwoord is nodig…
 
+Setting the host up again installs what is missing (it asks for an administrator’s sign-in there). If you install it yourself, choose Check Again.
+De host opnieuw instellen installeert wat ontbreekt (daar wordt om de aanmelding van een beheerder gevraagd). Installeert u het zelf, kies dan Opnieuw controleren.
+
 Setting up backups to {}…
 Back-ups naar {} instellen…
 
@@ -13469,6 +14091,9 @@ Kort
 
 Short, in the middle
 Kort, in het midden
+
+Shortcut: choice {} ({})
+Sneltoets: keuze {} ({})
 
 Shortcuts
 Sneltoetsen
@@ -13590,6 +14215,9 @@ Klik met rechts op de venstertitel of open de vermelding in de Deskbar en kies T
 Show banners for:
 Banners tonen gedurende:
 
+Show hidden folders
+Verborgen mappen tonen
+
 Show icons in the Deskbar menu
 Pictogrammen tonen in het Deskbar-menu
 
@@ -13698,6 +14326,9 @@ Aanmelden bij Tailscale
 Sign In to Tailscale…
 Aanmelden bij Tailscale…
 
+Sign In to {}
+Aanmelden bij {}
+
 Sign In to {} Separately…
 Apart aanmelden bij {}…
 
@@ -13715,6 +14346,9 @@ Afmelden…
 
 Sign in as an account with sudo access (e.g. sam@host, not olo-agent-armada).
 Meld u aan als een account met sudo-toegang (bijv. sam@host, niet olo-agent-armada).
+
+Sign in needed
+Aanmelding nodig
 
 Sign in to connect this server to Tailscale.
 Meld u aan om deze server met Tailscale te verbinden.
@@ -13740,6 +14374,15 @@ Aanmelden bij ‘{}’
 Sign-In Needed
 Aanmelden vereist
 
+Sign-In URL
+Aanmeld-URL
+
+Sign-In URL:
+Aanmeld-URL:
+
+Sign-in session is not ready yet.
+De aanmeldsessie is nog niet klaar.
+
 Signal
 Signaal
 
@@ -13754,6 +14397,9 @@ Aangemeld als {}.
 
 Signed in directly as root on {}.
 Direct aangemeld als root op {}.
+
+Signed out
+Afgemeld
 
 Signed out ({})
 Afgemeld ({})
@@ -13770,8 +14416,32 @@ Aanmelden als {}…
 Signing in to Fastmail…
 Aanmelden bij Fastmail…
 
+Signs In With
+Meldt aan met
+
+Signs in directly on host {} without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
+Meldt zich rechtstreeks aan op host {} zonder je actieve account aan te raken tot het klaar is. Lopende {}-agents starten opnieuw als ze niets doen en hervatten hun gesprekken.
+
+Signs in directly on this host without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
+Meldt zich rechtstreeks aan op deze host zonder je actieve account aan te raken tot het klaar is. Lopende {}-agents starten opnieuw als ze niets doen en hervatten hun gesprekken.
+
+Signs in with:
+Meldt zich aan met:
+
 Sign…
 Ondertekenen…
+
+Since this host was updated {}, every agent of this project can use what is here.
+Sinds deze host {} is bijgewerkt, kan elke agent van dit project gebruiken wat hier staat.
+
+Since this host was updated {}, every agent of this project can use what is here: 1 item only its lead could use before, an SSH key every agent can now sign in with.
+Sinds deze host {} is bijgewerkt, kan elke agent van dit project gebruiken wat hier staat: 1 onderdeel dat eerst alleen de hoofdagent kon gebruiken, een SSH-sleutel waarmee elke agent zich nu kan aanmelden.
+
+Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before, {} every agent can now sign in with.
+Sinds deze host {} is bijgewerkt, kan elke agent van dit project gebruiken wat hier staat: {} die eerst alleen de hoofdagent kon gebruiken, {} waarmee elke agent zich nu kan aanmelden.
+
+Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before.
+Sinds deze host {} is bijgewerkt, kan elke agent van dit project gebruiken wat hier staat: {} die eerst alleen de hoofdagent kon gebruiken.
 
 Site Settings
 Site-instellingen
@@ -13793,6 +14463,9 @@ Skills
 
 Skills: {}
 Skills: {}
+
+Skip all harness approval prompts. Restarts gracefully when idle and resumes.
+Alle goedkeuringsvragen van de harness overslaan. Herstart rustig wanneer inactief en gaat verder.
 
 Skip syncing the index to disk
 Synchroniseren van de index naar schijf overslaan
@@ -14089,6 +14762,9 @@ De agents op {} starten
 
 Starting the agent…
 Agent starten…
+
+Starting the screen didn’t work: {}
+Het scherm starten is mislukt: {}
 
 Starting {} again and putting {} back
 {} opnieuw starten en {} terugzetten
@@ -14449,6 +15125,9 @@ Gewekt programma meteen laten draaien
 
 Switch windows of the application
 Wisselen tussen vensters van het programma
+
+Switch {} Account
+Ander {}-account
 
 Switching
 Wisselen
@@ -14828,6 +15507,9 @@ De AirPods-dienst is niet actief.
 The Bluetooth service (bluetoothd) isn't running.
 De Bluetooth-service (bluetoothd) is niet actief.
 
+The CLI’s default
+Standaard van de CLI
+
 The CPU doesn't offer “{}”.
 De CPU ondersteunt ‘{}’ niet.
 
@@ -14839,6 +15521,9 @@ De GPU
 
 The Host’s Key Couldn’t Be Remembered
 De sleutel van de host kon niet worden onthouden
+
+The Look’s Own
+Die van het uiterlijk
 
 The MTU is a number of bytes.
 Geef de MTU op als een aantal bytes.
@@ -14861,6 +15546,9 @@ De Token Pool kon daar niet worden geplaatst: {}
 The Token Pool doesn’t serve {}: {} starts with its own sign-in.
 De Token Pool bedient {} niet: {} start met zijn eigen aanmelding.
 
+The Token Pool has no account to serve it with yet.
+De Token Pool heeft nog geen account om het mee te bedienen.
+
 The Token Pool no longer supports Antigravity
 De Token Pool ondersteunt Antigravity niet meer
 
@@ -14872,6 +15560,9 @@ De Token Pool op {} draait niet: {} start met zijn eigen aanmelding.
 
 The Token Pool running on this computer is older: upgrade it first.
 De Token Pool op deze computer is ouder: upgrade deze eerst.
+
+The Token Pool serves Claude Code and Codex.
+De Token Pool bedient Claude Code en Codex.
 
 The Token Pool there answered more than an answer is.
 De Token Pool daar antwoordde meer dan een antwoord bevat.
@@ -15006,11 +15697,17 @@ De opdracht wordt eenmaal uitgevoerd in de nieuwe kloon. Laat leeg om niets uit 
 The computer couldn't be restarted: {}
 De computer herstarten is mislukt: {}
 
+The connection to the host ended first.
+De verbinding met de host eindigde eerst.
+
 The connection to this host ended.
 De verbinding met deze host is beëindigd.
 
 The copy is whole. What stayed is in “{}”.
 De kopie is volledig. Wat achterbleef, staat in ‘{}’.
+
+The daemon refused.
+De daemon weigerde.
 
 The day before, at 9 AM
 De dag ervoor om 9.00 uur
@@ -15063,6 +15760,9 @@ De eerste bijtraining is mislukt: {}
 The first look is two minutes after it starts.
 De eerste controle gebeurt twee minuten na het starten.
 
+The first {} folders of more. Type a path to go further in.
+De eerste {} mappen van meer. Typ een pad om verder te gaan.
+
 The folder can’t be written to.
 Er kan niet naar de map worden geschreven.
 
@@ -15072,14 +15772,32 @@ De map is een locatie in uw persoonlijke map daar (src/naam).
 The hand-written ones: not fine-tuned yet
 Handgeschreven regels, nog niet bijgetraind
 
+The host answered something else than a folder’s listing.
+De host antwoordde iets anders dan de inhoud van een map.
+
+The host answered something else than the item.
+De host antwoordde iets anders dan het item.
+
 The host answered something else than the project.
 De host antwoordde met iets anders dan het project.
+
+The host answered something else than the terminal.
+De host antwoordde iets anders dan de terminal.
 
 The host closed the job’s log before saying anything.
 De host sloot het log van de job voordat hij iets zei.
 
+The host closed the line it tells this app what happens on.
+De host sloot de lijn waarover hij deze app vertelt wat er gebeurt.
+
+The host couldn’t be asked: {}
+De host kon niet worden gevraagd: {}
+
 The host didn’t answer
 De host antwoordde niet
+
+The host didn’t open the line it tells this app what happens on.
+De host opende de lijn niet waarover hij deze app vertelt wat er gebeurt.
 
 The host didn’t run it again.
 De host heeft hem niet opnieuw uitgevoerd.
@@ -15089,6 +15807,9 @@ De host gaf de job niet door.
 
 The host didn’t say what it has.
 De host heeft niet doorgegeven wat er aanwezig is.
+
+The host didn’t say what kind of computer it is.
+De host zei niet wat voor computer hij is.
 
 The host didn’t show its terminal.
 De host liet zijn terminal niet zien.
@@ -15102,8 +15823,14 @@ De host leest zijn geschiedenis één keer na een update, om die hier te tonen: 
 The host said nothing for {} seconds.
 De host zei {} seconden niets.
 
+The host stopped telling of its screens.
+De host vertelt niet meer over zijn schermen.
+
 The host’s answer wasn’t understood.
 Het antwoord van de host werd niet begrepen.
+
+The host’s helper failed.
+Het hulpprogramma van de host is mislukt.
 
 The icons on the desktop (Tracker).
 De pictogrammen op het bureaublad (Tracker).
@@ -15301,6 +16028,9 @@ Koppeling met {} vergeten mislukt: {}.
 The password couldn’t be kept in the keyring ({}).
 Wachtwoord in de sleutelbos bewaren is mislukt ({}).
 
+The password is typed into the field that has the keyboard on the screen, and goes through no agent’s terminal.
+Het wachtwoord wordt getypt in het veld dat op het scherm het toetsenbord heeft, en gaat door de terminal van geen enkele agent.
+
 The password of “{}” couldn’t be kept: {}
 Het wachtwoord van ‘{}’ bewaren mislukt: {}
 
@@ -15462,6 +16192,12 @@ Ook systeemdiensten blijven van die kern af.
 
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 De terminal kopieerde {}: meer dan een kopie uit een terminal kan zijn ({}), dus uw klembord is ongewijzigd.
+
+The terminal didn’t open: {}
+De terminal ging niet open: {}
+
+The terminal you typed in had ended, so what you typed wasn’t sent to it.
+De terminal waarin je typte was al gestopt, dus wat je typte is er niet naartoe gestuurd.
 
 The test didn't finish: {}.
 De test is niet voltooid: {}.
@@ -15646,6 +16382,9 @@ Van deze computer
 This Host’s Permissions…
 Rechten van deze host…
 
+This Host’s Vault Is Its Lead’s
+De Kluis van deze host is van zijn hoofdagent
+
 This Olo upgrades from the build it came from, not from releases.
 Deze Olo werkt bij vanuit de eigen build, niet via releases.
 
@@ -15682,6 +16421,9 @@ Dit account heeft een wachtwoord voor tweestapsverificatie.
 This backup was made by a newer Olo.
 Deze back-up is gemaakt met een nieuwere versie van Olo.
 
+This build of Olo Agent Armada carries no helper for a host of this kind ({}).
+Deze build van Olo Agent Armada heeft geen hulpprogramma voor een host van dit soort ({}).
+
 This computer
 Deze computer
 
@@ -15702,6 +16444,9 @@ Deze computer draait Fedora {}.
 
 This computer's sensor sees when someone is in front of it.
 De sensor van deze computer detecteert of er iemand voor het scherm zit.
+
+This computer’s Token Pool
+Token Pool van deze computer
 
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 De Token Pool van deze computer heeft geen accounts om te synchroniseren. Voeg ze eerst toe in Token Pool.
@@ -15804,6 +16549,9 @@ Deze host is niet via SSH bereikbaar: de accountstatus kan vanaf hier niet worde
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Deze host kan alleen een aaneengesloten reeks acties exporteren. Selecteer aangrenzende acties, of werk Olo op de host bij om een gefilterde selectie te exporteren.
 
+This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
+Deze host draait een ouder Olo Agent Armada: daar gebruiken andere agenten van een project alleen wat de hoofdagent met hen deelt. Stel de host opnieuw in om hem bij te werken en zijn kluis met elke agent te delen.
+
 This host’s Olo Agent Armada is older
 Olo Agent Armada op deze host is ouder
 
@@ -15824,6 +16572,9 @@ De daemon van deze host is ouder dan ‘Opnieuw uitvoeren’: werk Olo daar bij.
 
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 De daemon van deze host is ouder dan de jobweergave: werk Olo daar bij om hier de uitvoer van een job te zien.
+
+This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
+De daemon van deze host is ouder dan deze app en kan geen mappen tonen. Werk hem bij met Hosts… ▸ Host instellen, of typ het pad van de map.
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 De olo-armadad van deze host is ouder en kan niet zeggen wat het verwijderen van {} meeneemt: werk hem bij (Hosts…, Update…) om hier agents te verwijderen.
@@ -15869,6 +16620,15 @@ Deze pagina toont een eenmalige code voor {}. Aan welke login wilt u die toevoeg
 
 This picture can’t be shown: {}.
 Deze afbeelding kan niet worden getoond: {}.
+
+This project’s Vault has no password to type yet.
+De kluis van dit project heeft nog geen wachtwoord om te typen.
+
+This project’s Vault has no password to type yet. On this host only its lead’s screens are filled from what you add, until the host is set up again.
+De kluis van dit project heeft nog geen wachtwoord om te typen. Op deze host worden alleen de schermen van de hoofdagent gevuld met wat u toevoegt, totdat de host opnieuw is ingesteld.
+
+This project’s Vault has no password to type yet: add one in the Vault tab.
+De kluis van dit project heeft nog geen wachtwoord om te typen: voeg er een toe op het tabblad Kluis.
 
 This removes all this host keeps of {}:
 Dit verwijdert alles wat deze host van {} bewaart:
@@ -16092,6 +16852,9 @@ Token Pool vraagt {} te wachten totdat er een quotum wordt vernieuwd.
 Token Pool can’t read its record of your clients’ settings
 Token Pool kan zijn overzicht van de instellingen van je clients niet lezen
 
+Token Pool couldn’t be opened: {}
+Token Pool kon niet worden geopend: {}
+
 Token Pool couldn’t start again just now; it is still running.
 Token Pool kon zojuist niet herstarten; het draait nog.
 
@@ -16263,6 +17026,12 @@ Getraind met {} van uw aanrakingen ({} handpalmen, {} vingers). Het model wordt 
 Trained on {} of your touches, it did worse than Olo's untrained model on the {} kept back to test it, so it wasn't saved and nothing changed. Train again, resting your hands as you really do.
 Na training met {} aanrakingen presteerde dit model op de {} aparte testaanrakingen slechter dan het oorspronkelijke model van Olo. Het is daarom niet opgeslagen. Train opnieuw en laat uw handen rusten zoals u gewend bent.
 
+Transient {} capacity (retrying in {}s) — {}
+Tijdelijk geen {}-capaciteit (nieuwe poging over {} s) — {}
+
+Transient {} capacity (retrying) — {}
+Tijdelijk geen {}-capaciteit (nieuwe poging) — {}
+
 Transparency
 Transparantie
 
@@ -16292,6 +17061,12 @@ Vertrouwen
 
 Trust & Connect
 Vertrouwen en verbinden
+
+Trust Folder
+Map vertrouwen
+
+Trust Folder and Repository
+Map en repository vertrouwen
 
 Trust This Host
 Deze host vertrouwen
@@ -16395,6 +17170,9 @@ Uitgeschakeld met de fysieke schakelaar.
 Turned off on this host
 Uitgeschakeld op deze host
 
+Turned off. Every program uses its own sign-in.
+Uitgeschakeld. Elk programma gebruikt zijn eigen aanmelding.
+
 Turned on
 Ingeschakeld
 
@@ -16418,6 +17196,12 @@ Er staan twee upgrades klaar: een nieuwe Olo-build ({}{}) en {} van GitHub, gema
 
 Type
 Type
+
+Type It
+Typen
+
+Type a Password into “{}”
+Een wachtwoord typen in ‘{}’
 
 Type a time like 13:05 or 1:05 PM.
 Typ een tijd zoals 13:05 of 1:05 PM.
@@ -16488,6 +17272,9 @@ Wordt bij een codeeragent getypt zodra zijn beurt voorbij is en zijn paneel zo l
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 Getypt naar de codeeragent in een paneel zodra zijn beurt voorbij is en het paneel twee minuten stil is geweest, hooguit eens per uur. Aan te zetten in het menu Agents, of het menu van een paneel of tab.
 
+Typed “{}” ({}) into the screen.
+‘{}’ ({}) in het scherm getypt.
+
 Typed, not run:
 Ingetypt, niet uitgevoerd:
 
@@ -16505,6 +17292,12 @@ Typen op hosts
 
 Typing test:
 Typtest:
+
+URL
+URL
+
+URL:
+URL:
 
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 USB-energiebeheer kan het apparaat in slaapstand zetten. De eerste beweging van uw hand gaat dan verloren.
@@ -16569,6 +17362,15 @@ Ongedaan maken…
 Unexpected input
 Onverwachte invoer
 
+Unexpected reply launching lead agent.
+Onverwacht antwoord bij het starten van de hoofdagent.
+
+Unexpected reply starting {} sign-in.
+Onverwacht antwoord bij het starten van de aanmelding bij {}.
+
+Unexpected reply submitting authorization code.
+Onverwacht antwoord bij het verzenden van de autorisatiecode.
+
 Unfinished: {} ({}) done and {} sent; the next backup goes on from there.
 Onvoltooid: {} ({}) verwerkt en {} verzonden. De volgende back-up gaat daar verder.
 
@@ -16629,6 +17431,9 @@ Dempen voor alles opheffen
 Unpacking
 Uitpakken
 
+Unpacking it
+Uitpakken
+
 Unreachable
 Onbereikbaar
 
@@ -16670,6 +17475,9 @@ Upload (verzonden)
 
 Up Arrow
 Pijl omhoog
+
+Up Next
+Hierna
 
 Up a level
 Eén niveau omhoog
@@ -16763,6 +17571,9 @@ Werk de energiedienst bij in Olo Doctor om deze regels te gebruiken.
 
 Updated
 Bijgewerkt
+
+Updated {}
+Bijgewerkt {}
 
 Updated {} · {}
 Bijgewerkt {} · {}
@@ -16931,6 +17742,9 @@ Gebruiker
 
 User {}, over SSH
 Gebruiker {}, via SSH
+
+Username
+Gebruikersnaam
 
 Username or Site
 Gebruikersnaam of website
@@ -17205,6 +18019,9 @@ Wacht op {} en {}
 Waiting for {} and {} more
 Wacht op {} en {} andere
 
+Waiting for {} sign-in URL from host…
+Wachten op de aanmeld-URL voor {} van de host…
+
 Waiting for {}…
 Wacht op {}…
 
@@ -17343,6 +18160,9 @@ Wat hij schrijft, verschijnt hier zodra hij start.
 What it’s for (optional)
 Waarvoor het dient (optioneel)
 
+What may be typed into the screen couldn’t be found: {}
+Wat in het scherm getypt mag worden, is niet gevonden: {}
+
 What should I wear today?
 Wat kan ik vandaag het beste aantrekken?
 
@@ -17351,6 +18171,12 @@ Wat kan ik morgen het beste aantrekken?
 
 What should change?
 Wat moet er veranderen?
+
+What to call it
+Hoe het moet heten
+
+What was chosen is no longer in the Vault: nothing was typed.
+Wat gekozen was, staat niet meer in de Kluis: er is niets getypt.
 
 What was done stays done. Setting it up again carries on from there.
 Wat al klaar is, blijft staan. Opnieuw instellen gaat vanaf daar verder.
@@ -17373,6 +18199,9 @@ Wijzigingen gaan in zodra u de herstelmodus verlaat.
 What you change is kept until Armada quits.
 Wat je wijzigt, blijft bewaard tot Armada stopt.
 
+What you import here stays in your password store as it is.
+Wat u hier importeert, blijft zoals het is in uw wachtwoordopslag.
+
 What you put here, every agent of this project can read and use.
 Wat u hier zet, kan elke agent van dit project lezen en gebruiken.
 
@@ -17384,6 +18213,9 @@ Wat je typt gaat zoals het is naar de invoer van {}, en een bericht dat binnenko
 
 What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
 Wat je typt gaat naar het programma van {} alsof het in zijn terminal getypt werd: beantwoord wat het vraagt, of stop het met Ctrl+C.
+
+What you typed didn’t reach {}.
+Wat je typte heeft {} niet bereikt.
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 Wat {} niet mag vergeten: wordt opnieuw gegeven telkens als het zijn context comprimeert, zodat het blijft.
@@ -17498,6 +18330,9 @@ Wanneer:
 
 Where Backups Go
 Back-upbestemming
+
+Where it signs in (optional)
+Waar het zich aanmeldt (optioneel)
 
 Where the cores' time goes: the deeper a state, the less power and the slower to wake
 Tijd per ruststand van de kernen: hoe dieper de rust, hoe lager het verbruik en hoe trager het ontwaken
@@ -17706,6 +18541,9 @@ Bezig
 Working Dir:
 Werkmap:
 
+Working Directory
+Werkmap
+
 Working on the key…
 Sleutel wordt voorbereid…
 
@@ -17832,6 +18670,9 @@ U hebt de back-up {} gestopt. {}. {}
 You stopped the backup {}
 U hebt de back-up {} gestopt
 
+You → {}: message
+Jij → {}: bericht
+
 You: {}
 U: {}
 
@@ -17945,6 +18786,9 @@ Uw handpalm over de rechterrand
 
 Your password couldn’t be checked ({}).
 Uw wachtwoord controleren is mislukt ({}).
+
+Your password store has no items, or isn’t unlocked.
+Je wachtwoordopslag heeft geen items of is niet ontgrendeld.
 
 Your phone’s calls, messages and one-time codes.
 Oproepen, berichten en eenmalige codes van uw telefoon.
@@ -18060,6 +18904,9 @@ een dag geleden
 a folder
 een map
 
+a job
+een job
+
 a kernel thread
 een kernelthread
 
@@ -18112,6 +18959,9 @@ hele dag
 
 an hour ago
 1 uur geleden
+
+an update came with this Olo
+er kwam een update mee met deze Olo
 
 and frees {}.
 en maakt {} vrij.
@@ -18272,8 +19122,17 @@ kon niet worden geopend
 couldn’t start: {}
 kon niet starten: {}
 
+daemon error
+daemonfout
+
 day
 dag
+
+default
+standaard
+
+default effort
+standaardinspanning
 
 deleting
 verwijderen
@@ -18532,6 +19391,9 @@ de schijf heeft {}
 its host answered something else
 de host antwoordde iets anders
 
+its key couldn’t be read
+de sleutel kon niet worden gelezen
+
 its ports: {}
 poorten: {}
 
@@ -18661,6 +19523,9 @@ meer dan {} privésleutels in ~/.ssh
 ms
 ms
 
+new session
+nieuwe sessie
+
 no
 nee
 
@@ -18726,6 +19591,9 @@ niet begrensd
 
 not parts of it: {}; its parts are {}
 horen er niet bij: {}. De onderdelen zijn {}
+
+not running
+draait niet
 
 not set up yet
 nog niet ingesteld
@@ -18986,6 +19854,12 @@ sav, sv2
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 scx_lavd is bedoeld voor interactief gebruik. Taken waarop iemand wacht krijgen voorrang. Builds en ander langdurig werk draaien eromheen. De ingestelde procesprioriteit weegt weinig mee. Bij zware belasting wachtte de vensterserver drie keer zo lang op de processor als met de kernelscheduler. Als LAVD stopt, neemt de kernelscheduler het automatisch weer over.
 
+serving on {}
+bedient op {}
+
+session {}
+sessie {}
+
 signed in
 aangemeld
 
@@ -19021,6 +19895,9 @@ ssh://naam@host of host.ts.net
 
 starting
 start
+
+starts at {}
+start om {}
 
 stopped
 gestopt
@@ -19085,11 +19962,20 @@ de verbinding is verbroken ({})
 the connection failed
 verbinden is mislukt
 
+the daemon answered something else
+de daemon antwoordde iets anders
+
+the daemon didn’t say why
+de daemon zei niet waarom
+
 the desktop stays with its display
 het bureaublad blijft bij het eigen scherm
 
 the fans {}{}
 de ventilatoren {}{}
+
+the host answered something else than the item
+de host antwoordde iets anders dan het item
 
 the host couldn’t be reached
 de host was niet bereikbaar
@@ -19123,6 +20009,9 @@ het antwoord van de host werd niet begrepen ({})
 
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 de kopie van de host is niet wat werd gestuurd (de grootte of de SHA-256 verschilt)
+
+the host’s key couldn’t be read: {}
+de sleutel van de host kon niet worden gelezen: {}
 
 the key in the keyring is damaged
 de sleutel in de sleutelbos is beschadigd
@@ -19224,6 +20113,9 @@ deze verbinding gebruikt hem nog
 this event
 deze afspraak
 
+this host
+deze host
+
 this site
 deze site
 
@@ -19289,6 +20181,9 @@ typt in de berichtenbalk van {}
 
 typing in {}’s terminal
 typt in de terminal van {}
+
+unassigned
+niet toegewezen
 
 under a minute
 minder dan een minuut
@@ -19427,6 +20322,9 @@ gisteren om {}
 you
 u
 
+you control it
+jij bestuurt het
+
 you don’t have permission
 u hebt geen toestemming
 
@@ -19466,6 +20364,10 @@ other: {n} accounts in de Token Pool zijn niet bruikbaar
 {n} account programs
 one: {n} accountprogramma
 other: {n} accountprogramma’s
+
+{n} accounts
+one: {n} account
+other: {n} accounts
 
 {n} accounts added.
 one: {n} account toegevoegd.
@@ -19595,6 +20497,10 @@ other: {n} films op AirPlay. Klik om te pauzeren of te stoppen.
 one: {n} mapprogramma
 other: {n} mapprogramma’s
 
+{n} folders
+one: {n} map
+other: {n} mappen
+
 {n} folders couldn’t be read
 one: {n} map kon niet worden gelezen
 other: {n} mappen konden niet worden gelezen
@@ -19699,6 +20605,10 @@ other: {n} meldingen gewist
 one: Er staat {n} update voor Fedora {} klaar. Installeer die eerst in Updates.
 other: Er staan {n} updates voor Fedora {} klaar. Installeer die eerst in Updates.
 
+{n} of them SSH keys
+one: waarvan {n} SSH-sleutel
+other: waarvan {n} SSH-sleutels
+
 {n} other private keys in ~/.ssh
 one: {n} andere privésleutel in ~/.ssh
 other: {n} andere privésleutels in ~/.ssh
@@ -19722,6 +20632,10 @@ other: {n} panelen
 {n} pinned
 one: {n} vastgemaakt
 other: {n} vastgemaakt
+
+{n} pins
+one: {n} pin
+other: {n} pins
 
 {n} pins ask you to look at them
 one: {n} pin vraagt u ernaar te kijken
@@ -19763,6 +20677,10 @@ other: {n} meegebrachte programma’s
 one: {n} programma kan zich niet aanmelden
 other: {n} programma’s kunnen zich niet aanmelden
 
+{n} running
+one: {n} actief
+other: {n} actief
+
 {n} samples
 one: {n} steekproef
 other: {n} steekproeven
@@ -19770,6 +20688,10 @@ other: {n} steekproeven
 {n} screen shares. Click to stop them.
 one: {n} gedeeld scherm. Klik om het delen te stoppen.
 other: {n} gedeelde schermen. Klik om het delen te stoppen.
+
+{n} screens
+one: {n} scherm
+other: {n} schermen
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: {n} scherm op AirPlay. Klik om te pauzeren of te stoppen.
@@ -19916,6 +20838,9 @@ other: {n} stonden er al.
 {} Auto Approve answers Yes in {} s.
 {} Automatisch goedkeuren antwoordt over {} s met Ja.
 
+{} Can’t Draw a Screen Yet
+{} kan nog geen scherm tekenen
+
 {} Choose Set Up… to try again.
 {} Kies Instellen… om het opnieuw te proberen.
 
@@ -20015,6 +20940,9 @@ In de prullenbak gebleven: {} en {} meer.
 {} and {} others
 {} en {} anderen
 
+{} answered with another key than the one this computer knows for it (now {}; the one known is on line {} of {}). Someone may be between you and the host, or the host was reinstalled. Nothing was sent to it. If it was reinstalled, forget the old key with: ssh-keygen -R {}
+{} antwoordde met een andere sleutel dan deze computer van hem kent (nu {}; de bekende staat op regel {} van {}). Misschien zit iemand tussen jou en de host, of is de host opnieuw geïnstalleerd. Er is niets naar hem gestuurd. Als hij opnieuw is geïnstalleerd, vergeet dan de oude sleutel met: ssh-keygen -R {}
+
 {} answered {} (not a speed test server?)
 {} antwoordde {} (geen snelheidstestserver?)
 
@@ -20044,6 +20972,9 @@ In de prullenbak gebleven: {} en {} meer.
 
 {} asks you to look
 {} vraagt u te kijken
+
+{} asks: {}
+{} vraagt: {}
 
 {} at {}
 {} om {}
@@ -20189,8 +21120,14 @@ Niet in de prullenbak teruggezet: {}. Kijk in ‘{}’.
 {} dpi as it comes
 standaard {} dpi
 
+{} effort
+inspanning {}
+
 {} extents
 {} extents
+
+{} failed as it started (exit {}).
+{} mislukte bij het starten (exit {}).
 
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 {} bestanden tegelijk is meer dan Olo Agent Armada plakt (hooguit {}).
@@ -20254,6 +21191,9 @@ standaard {} dpi
 
 {} hasn’t answered for {} seconds
 {} antwoordt al {} seconden niet
+
+{} host account updated ({}) — live agents restarting with verified resume.
+{}-hostaccount bijgewerkt ({}) — lopende agents starten opnieuw en hervatten geverifieerd.
 
 {} hosts are not supported yet
 {}-hosts worden nog niet ondersteund
@@ -20338,6 +21278,9 @@ standaard {} dpi
 
 {} is back
 {} is weer beschikbaar
+
+{} is back on its own sign-in from its next request.
+{} gebruikt vanaf zijn volgende verzoek weer zijn eigen aanmelding.
 
 {} is back to its own sign-in from its next request.
 {} gebruikt vanaf het volgende verzoek weer de eigen aanmelding.
@@ -20461,6 +21404,9 @@ Het quotum voor {} is bij alle accounts op
 
 {} isn't paired with.
 {} is niet gekoppeld.
+
+{} isn't running. Start it to see its terminal.
+{} draait niet. Start hem om zijn terminal te zien.
 
 {} isn't shaped.
 {} heeft geen verkeersbeperking.
@@ -20756,6 +21702,9 @@ Profiel {} · niet actief: {}
 {} sent to {}.
 {} naar {} gestuurd.
 
+{} sent {} ({})
+{} heeft {} gestuurd ({})
+
 {} sent “{}”
 {} heeft ‘{}’ gestuurd
 
@@ -20766,10 +21715,13 @@ Profiel {} · niet actief: {}
 {} gedeeld met dit scherm
 
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
-{} meldt zich aan via de Token Pool, die geen {}-account heeft: voeg er een toe (‘{}’) of kies ‘Its own sign-in’.
+{} meldt zich aan via de Token Pool, die geen {}-account heeft: voeg er een toe (‘{}’) of kies ‘Eigen aanmelding’.
 
 {} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
-{} meldt zich aan via de Token Pool, waarvan alle {}-accounts gepauzeerd zijn: zet er een aan (‘{}’) of kies ‘Its own sign-in’.
+{} meldt zich aan via de Token Pool, waarvan alle {}-accounts gepauzeerd zijn: zet er een aan (‘{}’) of kies ‘Eigen aanmelding’.
+
+{} signs in with:
+{} meldt zich aan met:
 
 {} since the computer started{}
 {} sinds het opstarten{}
@@ -20779,6 +21731,9 @@ Profiel {} · niet actief: {}
 
 {} starting in about {} minutes
 {} begint over ongeveer {} minuten
+
+{} starts at {}: {}.
+{} start om {}: {}.
 
 {} starts with its own sign-in.
 {} start met zijn eigen aanmelding.
@@ -20843,6 +21798,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 {} updates selected
 {} updates geselecteerd
 
+{} uses the Token Pool from its next request.
+{} gebruikt de Token Pool vanaf zijn volgende verzoek.
+
 {} uses the pool from its next request.
 {} gebruikt de pool vanaf het volgende verzoek.
 
@@ -20884,6 +21842,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} was turned on.
 {} is ingeschakeld.
+
+{} were not imported. “{}”: {}
+{} zijn niet geïmporteerd. ‘{}’: {}
 
 {} whole{}, and {} a word at a time
 {} in hun geheel{} en {} woord voor woord
@@ -20927,6 +21888,9 @@ doorgaans {} µs per meting, langste {} µs
 {} · {}
 {} · {}
 
+{} · {} live · v{}
+{} · {} actief · v{}
+
 {} · {} · call quality while the microphone is used
 {} · {} · gesprekskwaliteit bij gebruik van de microfoon
 
@@ -20948,11 +21912,17 @@ doorgaans {} µs per meting, langste {} µs
 {} — {} ({}% of this folder){}{}
 {} — {} ({}% van deze map){}{}
 
+{} → {}: message
+{} → {}: bericht
+
 {}%  ·  {}
 {}%  ·  {}
 
 {}%  ·  {}  ·  {}
 {}%  ·  {}  ·  {}
+
+{}% CPU
+{}% CPU
 
 {}% chance this hour
 {}% kans dit uur
@@ -21206,6 +22176,9 @@ quotum {1} van {0}
 {}–{}% performance range
 Prestatiebereik {}–{}%
 
+{}’s Screens Can’t Be Reached
+De schermen van {} zijn onbereikbaar
+
 {}’s Token Pool is from an older Olo. Update it to see and manage it here.
 De Token Pool van {} is van een oudere Olo. Werk hem bij om hem hier te zien en te beheren.
 
@@ -21221,11 +22194,17 @@ Het gesprek van {} wordt hier gekozen zodra de host deze versie van Olo Agent Ar
 {}’s data centre
 datacentrum van {}
 
+{}’s identity couldn’t be checked ({}). Nothing was sent to it.
+De identiteit van {} kon niet worden gecontroleerd ({}). Er is niets naar hem gestuurd.
+
 {}’s package manager checked Rex’s repository when this window opened.
 De pakketbeheerder van {} controleerde de pakketbron van Rex toen dit venster opende.
 
 {}’s quota was reset.
 Het quotum van {} is opnieuw ingesteld.
+
+{}’s screen
+Scherm van {}
 
 {}’s screen is shown when its program next writes.
 Het scherm van {} wordt getoond zodra het programma weer iets schrijft.
@@ -21435,6 +22414,12 @@ Verbinding met ‘{}’ is verbroken.
 “{}” is imported.
 ‘{}’ is geïmporteerd.
 
+“{}” is no longer in the Vault, and there is nothing else to type.
+‘{}’ staat niet meer in de kluis en er is niets anders te typen.
+
+“{}” is no longer in the Vault: choose another.
+‘{}’ staat niet meer in de kluis: kies een ander.
+
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 ‘{}’ staat op het agentscherm ‘{}’.\n\nEen venster dat het nu opent, opent daar. Hierheen halen zet al zijn vensters op uw scherm, ook die de agent gebruikt.
 
@@ -21540,6 +22525,9 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 ‘{}’ is misschien gesloten: Olo Rex Client kon het niet bevestigen.
 
+“{}” no longer has a “{}” field: choose another field.
+‘{}’ heeft geen veld ‘{}’ meer: kies een ander veld.
+
 “{}” no longer updates itself, until its updates are resumed.
 ‘{}’ werkt zichzelf niet meer bij, tot de updates worden hervat.
 
@@ -21547,7 +22535,7 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 ‘{}’ werkt zichzelf niet meer bij.
 
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
-‘{}’ exporteert alleen een aaneengesloten reeks acties. Selecteer aangrenzende acties, of kies daar opnieuw ‘Set Up Agent Screens’ om een gefilterde selectie te exporteren.
+‘{}’ exporteert alleen een aaneengesloten reeks acties. Selecteer aangrenzende acties, of kies daar opnieuw ‘Agentschermen instellen’ om een gefilterde selectie te exporteren.
 
 “{}” repeats. Delete only this one, or every one of them?
 ‘{}’ wordt herhaald. Alleen deze afspraak verwijderen of de hele reeks?
@@ -21564,6 +22552,9 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 “{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
 ‘{}’ is gekopieerd naar ‘{}’, maar waar het vandaan kwam, ‘{}’, kon niet helemaal worden verwijderd: {}
 
+“{}” was not imported: {}
+‘{}’ is niet geïmporteerd: {}
+
 “{}” wasn’t closed: the list changed since you opened the menu. Try again.
 ‘{}’ werd niet gesloten: de lijst is veranderd sinds u het menu opende. Probeer het opnieuw.
 
@@ -21578,6 +22569,10 @@ De map van ‘{}’ is nu {}. Agents die al actief zijn, blijven waar ze zijn.
 
 … ({} earlier lines omitted)
 … ({} eerdere regels weggelaten)
+
+… and {n} more lines
+one: … en nog {n} regel
+other: … en nog {n} regels
 
 ↑↓ choose an app.
 Kies een app met ↑↓.

@@ -10,17 +10,44 @@
 % CPU
 % CPU
 
+(A block with no "type".)
+(Блок без "type".)
+
+(A chart needs "series": [{"name": …, "values": …}].)
+(Диаграмме нужны "series": [{"name": …, "values": …}].)
+
+(A grid needs "columns".)
+(Сетке нужны "columns".)
+
+(A select needs "options".)
+(Списку выбора нужны "options".)
+
+(A table needs "columns".)
+(Таблице нужны "columns".)
+
 (No file “{}” on this pin.)
 (На этом закрепе нет файла «{}».)
 
 (No title)
 (Без названия)
 
+(Pictures need "items": [{"picture": KEY}].)
+(Картинкам нужны "items": [{"picture": KEY}].)
+
 (The desktop is {} now: these show when it's {}.)
 (Сейчас оформление рабочего стола: {0}. Эти настройки видны при выборе {1}.)
 
 (The last try didn't go through: {}.)
 (Предыдущая попытка не удалась: {}.)
+
+(The rest of this pin is too deep or too long to draw.)
+(Остальная часть этого закрепа слишком глубокая или длинная, чтобы её нарисовать.)
+
+(This app doesn’t know the block “{}”.)
+(Это приложение не знает блок «{}».)
+
+(This pin has no picture “{}”.)
+(На этом закрепе нет картинки «{}».)
 
 (not in force: {})
 (не действует: {})
@@ -133,6 +160,9 @@ other: Ещё {n}
 1 time
 1 раз
 
+1. Authenticate with {}
+1. Войдите через {}
+
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. Введите пароль учётной записи и нажмите «Настроить». Olo сохранит пароль в зашифрованном виде. Расшифровать его можно будет только этим ключом.
 
@@ -222,6 +252,12 @@ other: Ещё {n}
 
 2 seconds
 2 секунды
+
+2. Enter Device Code in Browser
+2. Введите код устройства в браузере
+
+2. Paste Authorization Code
+2. Вставьте код авторизации
 
 2. When the key’s light starts blinking, touch {}. A touch before it blinks does nothing.
 2. Когда индикатор ключа начнёт мигать, коснитесь {}. Пока он не мигает, касание не сработает.
@@ -385,6 +421,9 @@ A Token Pool of the host’s own: agents there use its accounts, with this compu
 A Vault is a project’s. Launch a lead agent to make this host’s first project.
 Сейф принадлежит проекту. Запустите ведущего агента, чтобы создать первый проект этого хоста.
 
+A Vault is a project’s: launch a lead agent to make this host’s first project.
+Сейф принадлежит проекту: запустите ведущего агента, чтобы создать первый проект этого хоста.
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 Файл WireGuard с сервера или из wg-quick сохраняется вместе с ключами. Пока соединение активно, запросы идут только на указанные в нём DNS-серверы.
 
@@ -432,6 +471,9 @@ A finger ({} so far)
 
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 Вместо ввода пароля можно приложить палец к сканеру. Зарегистрированные отпечатки для {}:
+
+A folder on the host
+Папка на хосте
 
 A folder on the host, e.g. ~/src/website
 Папка на хосте, например ~/src/website
@@ -772,6 +814,12 @@ Add Host
 Add Host…
 Добавить узел…
 
+Add Item
+Добавить элемент
+
+Add Item…
+Добавить элемент…
+
 Add Kind
 Добавить тип
 
@@ -844,6 +892,9 @@ Add an App…
 Add an account in Preferences
 Добавить учётную запись в настройках
 
+Add an account to the pool
+Добавьте учётную запись в пул
+
 Add lunch tomorrow at noon
 Добавить обед завтра в полдень
 
@@ -859,14 +910,38 @@ Add the one-time code this page shows to your login {}?
 Add to Collector
 Добавить в подборку
 
+Add to the Vault
+Добавить в Сейф
+
+Add to the Vault…
+Добавить в Сейф…
+
 Add “{}” to Favorites
 Добавить «{}» в избранное
+
+Added
+Добавлено
+
+Added By
+Кем добавлено
 
 Added by a busy line
 Дополнительная задержка под нагрузкой
 
 Added turned off.
 Добавлено в выключенном состоянии.
+
+Added “{}” to the Vault.
+«{}» добавлен в Сейф.
+
+Added “{}” to the Vault: every agent of this project can use it.
+«{}» добавлен в Сейф: им может пользоваться любой агент этого проекта.
+
+Added “{}” to the Vault: only this project’s lead can use it until this host is set up again.
+«{}» добавлен в Сейф: пользоваться им может только ведущий этого проекта, пока хост не настроят заново.
+
+Adding…
+Добавление…
 
 Address
 Адрес
@@ -952,6 +1027,9 @@ Agent
 Agent Pins
 Закрепы агентов
 
+Agent Programs
+Программы агентов
+
 Agent Screen
 Экран агента
 
@@ -985,6 +1063,12 @@ Agent sessions
 Agent settings
 Настройки агентов
 
+Agent started.
+Агент запущен.
+
+Agent stopped.
+Агент остановлен.
+
 Agents
 Агенты
 
@@ -1008,6 +1092,12 @@ Agents put what they are doing, what is next and what they wait on here.
 
 Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
 Агенты работают на этом хосте от вашего имени: всё, что там работает от вашего имени, включая агента, может прочитать то, что вы вводите в sudo.
+
+Agents stop being able to read it from the Vault, and an SSH key in it stops signing. An agent that has already read a password may still have it: change it where it is used.
+Агенты больше не могут прочитать его из сейфа, а SSH-ключ в нём перестаёт подписывать. Агент, который уже прочитал пароль, может всё ещё его знать: смените пароль там, где он используется.
+
+Agents stop being able to read it from the Vault, and an SSH key in it stops signing. An agent that has already read a password may still have it: change it where it is used. It stays in the password store it was imported from.
+Агенты больше не могут прочитать его из сейфа, а SSH-ключ в нём перестаёт подписывать. Агент, который уже прочитал пароль, может всё ещё его знать: смените пароль там, где он используется. Он остаётся в хранилище паролей, из которого был импортирован.
 
 Agree
 Согласиться
@@ -1077,6 +1167,9 @@ All Preferences
 
 All Set
 Всё готово
+
+All Vaults
+Все сейфы
 
 All accounts together
 Все учётные записи вместе
@@ -1219,6 +1312,12 @@ Also when running on battery
 Alt
 Alt
 
+Always Allow
+Всегда разрешать
+
+Always Allow {}
+Всегда разрешать {}
+
 Always Bottom Half
 Всегда в нижней половине
 
@@ -1333,6 +1432,9 @@ An agent starts a screen when it needs a graphical app or a browser (olo-screen 
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
 Агент запускает экран, когда ему нужно графическое приложение или браузер (olo-screen start), и вы смотрите на него здесь вживую и можете взять управление. Введите имя ниже, чтобы запустить экран самому.
 
+An agent’s screens are filled from its project’s Vault.
+Экраны агента заполняются из Сейфа его проекта.
+
 An app
 Приложение
 
@@ -1416,6 +1518,12 @@ Answer questions about your calendars
 
 Answer questions in the command palette
 Отвечать на вопросы в палитре команд
+
+Answer sent.
+Ответ отправлен.
+
+Answered “{}”.
+Ответ: «{}».
 
 Answering now
 Сейчас отвечает
@@ -1756,6 +1864,9 @@ Asking Passwords…
 Asking Telegram…
 Запрос к Telegram…
 
+Asking for Olo’s latest release
+Запрос последнего выпуска Olo
+
 Asking how Rex is set up there
 Проверка настройки Rex на узле
 
@@ -1764,6 +1875,9 @@ Asking it…
 
 Asking the host what screens it has.
 Запрашиваем у хоста список его экранов.
+
+Asking the host…
+Запрос к хосту…
 
 Asking whether {} can use sudo
 Проверка, может ли {} использовать sudo
@@ -1873,6 +1987,9 @@ Attachments
 Attach…
 Прикрепить…
 
+Auth Code:
+Код авторизации:
+
 Authenticate
 Подтвердить личность
 
@@ -1881,6 +1998,9 @@ Authentication
 
 Authentication:
 Аутентификация:
+
+Authorization Code
+Код авторизации
 
 Authorize your SSH key on olo-agent-armada
 Авторизовать ваш SSH-ключ для olo-agent-armada
@@ -1902,6 +2022,12 @@ Auto Approve answers Yes in {} s
 
 Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.
 Автоодобрение отвечает только на окно, о котором сообщает собственный хук его программы, а у Pi такого хука нет.
+
+Auto Approve disabled.
+Автоодобрение выключено.
+
+Auto Approve enabled.
+Автоодобрение включено.
 
 Auto Approve in “{}”
 Автоодобрение в «{}»
@@ -2813,7 +2939,7 @@ Choose Another Folder…
 Выбрать другую папку…
 
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
-Выберите Manage Token Pool…, чтобы войти в учётную запись Claude или ChatGPT. Программы, настроенные на пул, используют её вместе.
+Выберите Управлять Token Pool…, чтобы войти в учётную запись Claude или ChatGPT. Программы, настроенные на пул, используют её вместе.
 
 Choose None
 Снять выделение
@@ -2824,11 +2950,20 @@ few: Снять выделение ({n})
 many: Снять выделение ({n})
 other: Снять выделение ({n})
 
+Choose Selected
+Выбрать выделенную
+
 Choose These {n}
 one: Выбрать отмеченные ({n})
 few: Выбрать отмеченные ({n})
 many: Выбрать отмеченные ({n})
 other: Выбрать отмеченные ({n})
+
+Choose This Folder
+Выбрать эту папку
+
+Choose a Folder
+Выбор папки
 
 Choose a Folder…
 Выбрать папку…
@@ -2910,6 +3045,15 @@ Chrome и Slack
 
 Chrome blocked it.
 Chrome заблокировал файл.
+
+Chrome couldn’t be put on the host (its installer ended with status {}). Screens work without it.
+Не удалось поставить Chrome на хост (его установщик завершился с кодом {}). Экраны работают и без него.
+
+Chrome couldn’t be put on the host yet: its installer can’t start there until the host has the libraries Olo’s programs need. Check Again puts it.
+Пока не удалось поставить Chrome на хост: его установщик не запустится там, пока на хосте нет библиотек, нужных программам Olo. «Проверить снова» поставит его.
+
+Chrome couldn’t be put on the host. Screens work without it.
+Не удалось поставить Chrome на хост. Экраны работают и без него.
 
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 Chrome приостановил загрузку потенциально опасного файла. Сохранить или удалить его можно в списке загрузок Chrome.
@@ -3280,17 +3424,26 @@ Comment:
 Compact Context
 Сжать контекст
 
+Compact sent.
+Сжатие отправлено.
+
 Compiles
 Компиляции
 
 Compiling
 Компиляция
 
+Complete Sign-In
+Завершить вход
+
 Completed before failure:
 Выполнено до ошибки:
 
 Completed before stopping:
 Выполнено до остановки:
+
+Completing…
+Завершение…
 
 Compress
 Сжать
@@ -3364,8 +3517,20 @@ Connect Remote Host…
 Connect automatically when you put them in near this computer
 Подключать при надевании рядом с компьютером
 
+Connect to a host before adding to its Vault.
+Подключитесь к хосту, прежде чем добавлять в его Сейф.
+
+Connect to a host before launching a lead agent.
+Подключитесь к хосту, прежде чем запускать ведущего агента.
+
 Connect to a host before making a project.
 Подключитесь к хосту, прежде чем создавать проект.
+
+Connect to a host before opening a terminal.
+Подключитесь к хосту, прежде чем открывать терминал.
+
+Connect to a host before signing in to a provider.
+Подключитесь к хосту, прежде чем входить к поставщику.
 
 Connect to this host to see its files.
 Подключитесь к этому хосту, чтобы увидеть его файлы.
@@ -3417,6 +3582,9 @@ Connecting again…
 
 Connecting to Telegram…
 Подключение к Telegram…
+
+Connecting to host…
+Подключение к хосту…
 
 Connecting to {} again…
 Повторное подключение к {}…
@@ -3529,6 +3697,9 @@ Copied the {}.
 Copied {}. It leaves the clipboard in {} seconds.
 Скопировано: {}. Буфер обмена очистится через {} с.
 
+Copied!
+Скопировано!
+
 Copies the olo-armadad this app carries into a new folder of root’s, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 Копирует olo-armadad, который несёт это приложение, в новую папку root, сверяет копию с её контрольной суммой SHA-256, устанавливает из неё /usr/local/bin/olo-armadad и связывает /usr/local/bin/oa.
 
@@ -3597,6 +3768,9 @@ Copy Sign-In Link
 
 Copy Text
 Копировать текст
+
+Copy URL
+Копировать URL
 
 Copy Username
 Скопировать имя пользователя
@@ -3829,6 +4003,9 @@ Couldn’t read the files pasted into {}: {}.
 Couldn’t read the key: {}
 Не удалось прочитать ключ: {}
 
+Couldn’t read your password store: {}
+Не удалось прочитать ваше хранилище паролей: {}
+
 Couldn’t remove
 Не удалось удалить
 
@@ -3982,11 +4159,20 @@ Crop…
 Current hardware state
 Текущее состояние оборудования
 
+Current host account: Not signed in
+Текущая учётная запись хоста: вход не выполнен
+
+Current host account: {}
+Текущая учётная запись хоста: {}
+
 Custom
 Пользовательский
 
 Custom Message…
 Свой текст…
+
+Custom Model
+Своя модель
 
 Custom {} once applied (on {} until then)
 После применения — свой режим {0} (пока {1})
@@ -4078,6 +4264,9 @@ Days:
 Decided
 Решено
 
+Decisions
+Решения
+
 Decline
 Отклонить
 
@@ -4162,6 +4351,12 @@ Delete Mark
 Delete Row
 Удалить строку
 
+Delete Screen
+Удалить экран
+
+Delete Screen…
+Удалить экран…
+
 Delete Section
 Удалить раздел
 
@@ -4179,6 +4374,9 @@ Delete Vault…
 
 Delete a word
 Удалить слово
+
+Delete the Screen “{}”?
+Удалить экран «{}»?
 
 Delete the event
 Удалить событие
@@ -4264,6 +4462,9 @@ Deleting backups
 Deleting the backups’ folder in Google Drive
 Удаление папки с резервными копиями на Google Drive
 
+Deleting the screen didn’t work: {}
+Не удалось удалить экран: {}
+
 Deleting the unfinished backup
 Удаление неполной копии
 
@@ -4276,6 +4477,9 @@ Deleting {} of {}
 Deleting {}: {} of {}
 Удаление {}: {} из {}
 
+Deleting…
+Удаление…
+
 Deny
 Отклонить
 
@@ -4284,6 +4488,9 @@ Deprovision Access
 
 Deprovision Host
 Удалить Armada
+
+Deprovision Host…
+Снять настройку хоста…
 
 Deprovision Stopped
 Удаление остановлено
@@ -4392,6 +4599,12 @@ Dim the built-in display when idle
 
 Dim the display while you look away
 Затемнять экран, когда вы отворачиваетесь
+
+Direct host sign-in ({})
+Прямой вход на хосте ({})
+
+Direct · auto-resumes agents
+Напрямую · сам возобновляет агентов
 
 Disable Copy-on-Write on index.db
 Отключить copy-on-write для index.db
@@ -4633,6 +4846,9 @@ Don’t Make It
 Don’t Trust
 Не доверять
 
+Don’t Trust Folder
+Не доверять папке
+
 Double-press speed
 Скорость двойного нажатия
 
@@ -4761,6 +4977,9 @@ Drizzle and light snow
 
 Drizzle and snow
 Морось, снег
+
+Drop here
+Перетащите сюда
 
 Drop on lift
 Отпускать при отрыве пальца
@@ -4945,6 +5164,12 @@ Edit…
 Effort
 Усилие
 
+Effort updated.
+Усилие изменено.
+
+Effort:
+Усилие:
+
 Eighth folder
 Восьмая папка
 
@@ -5050,6 +5275,9 @@ Enrolling your {}
 Enter Full Screen
 На весь экран
 
+Enter a username, a password, or both.
+Введите имя пользователя, пароль или и то и другое.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 Введите SSH-адрес пользователя с доступом к sudo (например, admin@build-server).
 
@@ -5091,6 +5319,9 @@ Entire disk
 
 Entries
 Записи
+
+Entry
+Запись
 
 Erase All Backups…
 Стереть всё…
@@ -5146,6 +5377,9 @@ Every 2 Weeks
 Every 2 weeks
 Каждые две недели
 
+Every Agent of This Project Can Use Its Vault
+Сейф проекта доступен каждому его агенту
+
 Every Application
 Все приложения
 
@@ -5172,6 +5406,18 @@ Every account on this host can read your name, email and key fingerprint on its 
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 Каждый агент и каждый терминал находятся в проекте. Создайте проект с папкой на хосте, чтобы запустить в нём ведущего агента или открыть терминал.
+
+Every agent of this project can read and use what is here.
+Любой агент этого проекта может читать и использовать то, что здесь лежит.
+
+Every agent of this project can read and use what you add here.
+Любой агент этого проекта может читать и использовать то, что вы сюда добавите.
+
+Every agent of this project can read and use what you import here. It stays in your password store as it is.
+Любой агент этого проекта может читать и использовать то, что вы сюда импортируете. В вашем хранилище паролей всё остаётся как есть.
+
+Every agent’s screens have every item in its project’s Vault.
+На экранах каждого агента есть все элементы из Сейфа его проекта.
 
 Every backup from the last hour, then {} and {}.
 Все копии за последний час, более ранние — {} и {}.
@@ -5503,6 +5749,15 @@ Feels like {}
 Feet
 Футы
 
+Fetching Chrome
+Загрузка Chrome
+
+Fetching Olo’s release
+Загрузка выпуска Olo
+
+Fetching a font with emoji
+Загрузка шрифта с эмодзи
+
 Fetching the forecast…
 Получение прогноза…
 
@@ -5514,6 +5769,9 @@ Fewer main windows
 
 Field
 Поле
+
+Field:
+Поле:
 
 Fifth folder
 Пятая папка
@@ -5556,6 +5814,9 @@ File…
 
 Fill It In
 Заполнить
+
+Fill Password…
+Ввести пароль…
 
 Filter
 Фильтр
@@ -5601,6 +5862,9 @@ Find:
 
 Finding the server…
 Поиск сервера…
+
+Finding what its agent may type…
+Поиск того, что может ввести его агент…
 
 Find…
 Найти…
@@ -5755,6 +6019,12 @@ Fog likely · spread {}
 Folder
 Папка
 
+Folder limits no longer kept: {}
+Ограничения папок больше не соблюдаются: {}
+
+Folder limits taken out.
+Ограничения папок сняты.
+
 Folder taken
 Папка занята
 
@@ -5772,6 +6042,9 @@ Folders by Name, Files by Date
 
 Folders kept in step
 Синхронизируемые папки
+
+Follow the Look
+Следовать оформлению
 
 Follows Other Mice below. Recommended for it: {}.
 Использует настройки «Другие мыши» ниже. Рекомендуется: {}.
@@ -5847,6 +6120,9 @@ Forget…
 
 Forgot {}: pair with it again to use it.
 Сопряжение с {} удалено. Для использования выполните его заново.
+
+Fork created in new read-only pane.
+Ответвление создано в новой панели только для чтения.
 
 Fork into New Pane
 Ответвить в новую панель
@@ -5926,6 +6202,12 @@ Frequencies
 From
 От
 
+From Your Password Store
+Из вашего хранилища паролей
+
+From an older Olo. Update it to manage it here: its accounts stay, and nothing it’s answering is cut.
+От более старой версии Olo. Обновите её, чтобы управлять ею здесь: её учётные записи останутся, и ничто из того, на что она отвечает, не прервётся.
+
 From its next start, {}’s requests go through {}’s Token Pool and its accounts.
 Со следующего запуска запросы {} идут через Token Pool {} и его учётные записи.
 
@@ -5940,6 +6222,15 @@ From now on, files unused for {} days are removed from ~/tmp.
 
 From the network
 Из сети
+
+From this project’s Vault as this older host gives it: every item to its lead’s screens, and to another agent’s only what the lead shares with it.
+Из Сейфа этого проекта, как его даёт этот более старый хост: все элементы — на экраны ведущего, а на экраны другого агента — только то, чем ведущий с ним делится.
+
+From this project’s Vault, which every agent of it can use.
+Из Сейфа этого проекта, которым может пользоваться любой его агент.
+
+From this project’s Vault.
+Из Сейфа этого проекта.
 
 From your next login, Passwords can be ssh’s agent here too.
 После следующего входа Passwords сможет и здесь служить агентом SSH.
@@ -5956,8 +6247,14 @@ From {} to {}
 From:
 От:
 
+Full Permissions
+Полные права
+
 Full Permissions (Skip Prompts)
 Полные права (без запросов)
+
+Full Permissions — skip all approval prompts
+Полные права — пропускать все запросы на одобрение
 
 Full Screen
 Во весь экран
@@ -5967,6 +6264,9 @@ Full Width
 
 Full access couldn't be asked for. {}
 Не удалось запросить полный доступ. {}
+
+Full permissions updated; restarting agent seamlessly with verified resume.
+Полные права изменены; агент плавно перезапускается и проверенно возобновляет работу.
 
 Full speed
 Полная скорость
@@ -6054,6 +6354,9 @@ Give compilers and linkers only spare memory
 
 Give it a name.
 Введите название.
+
+Give the item a title.
+Дайте элементу название.
 
 Give your SSH keys and clipboard only to\na host you trust as much as this computer.
 Предоставляйте ключи SSH и буфер обмена только\nузлу, которому доверяете так же, как этому компьютеру.
@@ -6397,6 +6700,9 @@ Hide List
 Hide Others
 Скрыть остальные
 
+Hide Sidebar
+Скрыть боковую панель
+
 Hide Tab When Tiled
 Скрывать заголовок в мозаике
 
@@ -6480,6 +6786,12 @@ Host List:
 
 Host Status:
 Состояние хоста:
+
+Host deprovisioned and restored cleanly.
+Настройка хоста снята, всё чисто восстановлено.
+
+Host {} Account
+Учётная запись {} на хосте
 
 Host “{}”
 Узел «{}»
@@ -6631,11 +6943,35 @@ Import Key File
 Import WireGuard…
 Импортировать WireGuard…
 
+Import from Passwords…
+Импорт из Passwords…
+
+Import into the Vault
+Импорт в Сейф
+
+Import {n} Items
+one: Импортировать {n} элемент
+few: Импортировать {n} элемента
+many: Импортировать {n} элементов
+other: Импортировать {n} элемента
+
 Imported the key.
 Ключ импортирован.
 
 Imported {}{}{}. Apps that are open take some settings when they next start.{}
 Импортировано: {}{}{}. Некоторые настройки открытых приложений вступят в силу при следующем запуске.{}
+
+Imported “{}” into the Vault.
+«{}» импортирован в Сейф.
+
+Imported “{}” into the Vault: every agent of this project can use it.
+«{}» импортирован в Сейф: им может пользоваться любой агент этого проекта.
+
+Imported “{}” into the Vault: only this project’s lead can use it until this host is set up again.
+«{}» импортирован в Сейф: пользоваться им может только ведущий этого проекта, пока хост не настроят заново.
+
+Importing {} of {}…
+Импорт {} из {}…
 
 Import…
 Импортировать…
@@ -6874,6 +7210,9 @@ Install olo-armadad and the “oa” command
 Install the Helper…
 Установить помощник…
 
+Install the program on the host first.
+Сначала установите программу на хосте.
+
 Install what Agent Screens draw with
 Установить то, чем рисуют экраны агентов
 
@@ -6894,6 +7233,9 @@ Installed in your home folder there, as you; git alone needs root.
 
 Installed in your home folder there, as you; nothing runs as root.
 Устанавливаются в вашу домашнюю папку на узле от вашего имени; от root ничего не запускается.
+
+Installed, but its service isn’t running.
+Установлен, но его служба не запущена.
 
 Installing
 Установка
@@ -7099,6 +7441,12 @@ Italic
 Item
 Элемент
 
+Item:
+Элемент:
+
+Items
+Элементы
+
 Its Conversations Couldn’t Be Listed
 Не удалось получить список бесед
 
@@ -7107,6 +7455,9 @@ Its Group to Another Window
 
 Its Output Isn’t Shown
 Вывод не показан
+
+Its accounts are paused
+Его учётные записи приостановлены
 
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 Входы его учётных записей удаляются вместе с ним: чтобы снова пользоваться этими учётными записями, войдите заново.
@@ -7141,6 +7492,9 @@ Its conversation to choose
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 При питании от батареи её декодер с профилем из «Режимов питания» экономичнее процессора. Если отключить, на батарее будет декодировать процессор.
 
+Its endpoint settings
+Свои настройки конечных точек
+
 Its file, {}, is removed
 Файл {} будет удалён
 
@@ -7158,6 +7512,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 Его программа сообщает, что находится в этой
+
+Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
+Его история, профиль Chrome и всё, что он хранил, отправятся в Корзину учётной записи на хосте.
 
 Its id, for oa, is made from its name.
 Его id для oa образуется из названия.
@@ -7203,6 +7560,9 @@ Its own
 
 Its own sensor
 Встроенный датчик
+
+Its own sign-in
+Свой вход
 
 Its packager wrote nothing.
 Автор пакета не оставил описания.
@@ -7324,6 +7684,21 @@ Jitter:
 Job
 Задание
 
+Job {} failed
+Задание {} не выполнено
+
+Job {} failed (exit {})
+Задание {} не выполнено (код {})
+
+Job {} passed
+Задание {} выполнено
+
+Job {} started
+Задание {} запущено
+
+Job {} was cancelled
+Задание {} отменено
+
 Jobs
 Задания
 
@@ -7362,6 +7737,12 @@ Keep It
 
 Keep It Going
 Продолжать работу
+
+Keep It Going disabled.
+«Продолжать работу» выключено.
+
+Keep It Going enabled.
+«Продолжать работу» включено.
 
 Keep It Going in “{}”
 Продолжать работу в «{}»
@@ -7669,14 +8050,41 @@ Latency
 Later: until more is waiting
 Позже, когда появятся новые
 
+Launch Lead Agent
+Запустить ведущего агента
+
 Launch Lead Agent…
 Запустить ведущего агента…
 
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 Запустите ведущего агента проекта или откройте терминал, и здесь появится его флот: кто над чем работает и что передаётся между ними.
 
+Launched lead agent {} (full permissions).
+Ведущий агент {} запущен (полные права).
+
+Launched lead agent {}.
+Ведущий агент {} запущен.
+
+Launches with --approve (trusts project tools without prompts).
+Запускается с --approve (доверяет инструментам проекта без вопросов).
+
+Launches with --dangerously-bypass-approvals-and-sandbox.
+Запускается с --dangerously-bypass-approvals-and-sandbox.
+
+Launches with --dangerously-skip-permissions.
+Запускается с --dangerously-skip-permissions.
+
+Launching…
+Запуск…
+
 Layout:
 Раскладка:
+
+Lead Agent Configuration
+Настройка ведущего агента
+
+Lead Handle
+Идентификатор ведущего
 
 Lead Handle and Working Directory are required.
 Нужны имя ведущего агента и рабочая папка.
@@ -7965,6 +8373,9 @@ Local
 
 Local Unix socket
 Локальный сокет Unix
+
+Local or SSH+QUIC via op://
+Локально или SSH+QUIC через op://
 
 Local socket
 Локальный сокет
@@ -8329,11 +8740,17 @@ Making your sessions again on {}
 Manage Hosts
 Управление хостами
 
+Manage Hosts…
+Управление хостами…
+
 Manage Host…
 Управление узлом…
 
 Manage Rex Server…
 Управление сервером Rex…
+
+Manage Token Pool…
+Управлять Token Pool…
 
 Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
 Управляйте его учётными записями и службой в его окне. «Синхронизировать с рабочего стола…» там переносит ваши.
@@ -8475,6 +8892,9 @@ Messages are coming. Contacts follow once Sync Contacts is on.
 
 Messages: each as it comes, answered in place
 Сообщения: сразу получать и отвечать здесь
+
+Message…
+Сообщение…
 
 Meter
 Индикатор
@@ -8794,11 +9214,23 @@ Move to Another Host…
 Move to Archive
 Переместить в архив
 
+Move to Blocked
+Переместить в «Заблокировано»
+
+Move to Decisions
+Переместить в «Решения»
+
+Move to Doing
+Переместить в «В работе»
+
 Move to New Window
 Переместить в новое окно
 
 Move to Trash
 Отправить в корзину
+
+Move to Up Next
+Переместить в «На очереди»
 
 Move to Workspace
 Переместить в рабочее пространство
@@ -8898,6 +9330,9 @@ Name looked up in
 
 Name or text
 Имя или текст
+
+Name, vault, username or address
+Имя, хранилище, имя пользователя или адрес
 
 Name:
 Имя:
@@ -9049,6 +9484,9 @@ New Screen
 New Screenshot
 Новый снимок экрана
 
+New Screen’s Name
+Имя нового экрана
+
 New Section
 Новый раздел
 
@@ -9061,6 +9499,9 @@ New Section…
 New Session
 Новый сеанс
 
+New Sign-In Link
+Новая ссылка для входа
+
 New Signature…
 Новая подпись…
 
@@ -9072,6 +9513,9 @@ New Tab in Group
 
 New Terminal
 Новый терминал
+
+New Terminal in Folder…
+Новый терминал в папке…
 
 New To-Do
 Новая задача
@@ -9349,11 +9793,26 @@ No To-Do Chosen
 No VPNs. Import a WireGuard configuration, or add one with its maker's app.
 Нет VPN. Импортируйте конфигурацию WireGuard или добавьте VPN через приложение поставщика.
 
+No account
+Нет учётной записи
+
 No account is listed: nobody can sign in through the login server.
 Ни одной учётной записи не указано: никто не сможет войти через сервер входа.
 
+No accounts in the pool. Choose Manage Token Pool… to sign in to one.
+В пуле нет учётных записей. Выберите «Управлять Token Pool…», чтобы войти в одну из них.
+
+No accounts in the pool. Open Token Pool to add one.
+В пуле нет учётных записей. Откройте Token Pool, чтобы добавить.
+
+No accounts yet.
+Учётных записей пока нет.
+
 No active SSH authentication request.
 Нет активных запросов аутентификации SSH.
+
+No agent selected.
+Агент не выбран.
 
 No agents
 Нет агентов
@@ -9420,6 +9879,9 @@ No environment.
 
 No event from a year back to two years on has “{}” in its title, its place or its notes.
 От прошлого года до двух лет вперёд не найдено событий со словами «{}» в названии, месте или заметках.
+
+No folders in here.
+Здесь нет папок.
 
 No folders on {} are kept in step here. An agent there keeps one with:
 Ни одна папка {} здесь не синхронизируется. Агент на узле синхронизирует папку командой:
@@ -9523,6 +9985,9 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 Записей экрана пока нет. Начните запись с помощью ⌘⇧6.
 
+No screens yet.
+Экранов пока нет.
+
 No sessions
 Нет сеансов
 
@@ -9537,6 +10002,9 @@ No systemctl was found on this host, so olo-armadad cannot be installed as a per
 
 No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
 Терминал не открыт: соединение или проект изменились, пока выбиралась папка. Выберите её снова.
+
+No thread to follow the host’s screens: {}
+Нет потока, чтобы следить за экранами хоста: {}
 
 No to-dos
 Нет задач
@@ -9555,6 +10023,9 @@ No widgets: add one below.
 
 No {} for this account.
 Для этой учётной записи нет {}.
+
+No, Exit
+Нет, выйти
 
 No: it did no better ({}), so the weights before stay
 Нет: результат не улучшился ({}), сохранены прежние веса
@@ -9676,6 +10147,9 @@ Not applied.
 Not applied: an administrator's password is needed.
 Не применено: нужен пароль администратора.
 
+Not asked yet
+Ещё не спрашивали
+
 Not at their prompts in time, so the move’s message isn’t typed in: {}.
 Не вернулись к приглашению вовремя, поэтому сообщение о переносе не введено: {}.
 
@@ -9760,6 +10234,9 @@ Not in the last minute; {} since this window opened
 Not installed
 Не установлено
 
+Not installed. Agents on this host use each program’s own sign-in.
+Не установлено. Агенты на этом хосте используют собственный вход каждой программы.
+
 Not known
 Неизвестно
 
@@ -9822,6 +10299,9 @@ Not set up: {}.
 
 Not shaped: as fast as it goes.
 Без ограничений скорости.
+
+Not signed in
+Вход не выполнен
 
 Not signed in. (API ID {}.)
 Вход не выполнен (API ID {}).
@@ -9919,6 +10399,12 @@ Nothing has changed yet.
 Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
 С тех пор как показан этот проект, ничего не произошло. Сообщения, задания и вопросы появляются здесь по мере поступления.
 
+Nothing has passed yet.
+Пока ничего не произошло.
+
+Nothing here
+Здесь пусто
+
 Nothing in the history yet.
 История пока пуста.
 
@@ -9939,6 +10425,9 @@ Nothing is saved until then.
 
 Nothing is saved while Armada can’t read its settings.
 Ничего не сохраняется, пока Armada не может прочитать свои настройки.
+
+Nothing matches.
+Ничего не найдено.
 
 Nothing more today
 На сегодня больше ничего
@@ -10093,6 +10582,9 @@ Now: {}
 Now: {}, in Passwords.
 Сейчас: {}, в Passwords.
 
+Nudge the agent to continue working whenever its turn ends while unfinished.
+Подталкивать агента продолжать работу, когда его ход заканчивается незавершённым.
+
 Num Lock on when Olo starts
 Включать Num Lock при запуске Olo
 
@@ -10165,8 +10657,14 @@ Olo Agent Armada binaries and systemd units have been removed. The olo-agent-arm
 Olo Agent Armada binaries and systemd units have been removed. ~/.local/state/olo-armada was kept as requested.
 Программы и unit-файлы systemd Olo Agent Armada удалены. ~/.local/state/olo-armada сохранён, как вы просили.
 
+Olo Agent Armada couldn’t connect to the host daemon. Click Set Up Host… to launch the guided setup wizard, or open Manage Hosts… to connect to another machine.
+Olo Agent Armada не удалось подключиться к демону хоста. Нажмите «Настроить хост…», чтобы запустить мастер настройки, или откройте «Управление хостами…», чтобы подключиться к другой машине.
+
 Olo Agent Armada doesn’t sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents: use it.
 Olo Agent Armada не помещает агентов в песочницу: агент может всё, что может учётная запись на хосте, а значит в вашей собственной учётной записи — всё, что можете вы. Настройка создаёт для агентов отдельную учётную запись: используйте её.
+
+Olo Agent Armada doesn’t sandbox agents: these folder limits (path_acl) aren’t kept. Takes them out of these manifests and kinds; nothing is restarted.
+Olo Agent Armada не помещает агентов в песочницу: эти ограничения папок (path_acl) не соблюдаются. Убирает их из этих манифестов и видов; ничего не перезапускается.
 
 Olo Agent Armada has been removed from this host.
 Olo Agent Armada удалён с этого хоста.
@@ -10360,6 +10858,12 @@ Olo saying its name
 Olo updates its skills for agents at each agent’s start, or now.
 Olo обновляет свои навыки для агентов при каждом запуске агента — или сейчас.
 
+Olo {} is on the host
+Olo {} на хосте
+
+Olo {} is there. {}
+Olo {} там. {}
+
 Olo's Choice
 Выбор Olo
 
@@ -10392,6 +10896,9 @@ Olo’s bridge is on “{}”.
 
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 Мост Olo не установлен на «{}». Чтобы установить его, выберите «Агенты ▸ Установить мост Olo».
+
+Olo’s helper couldn’t be put on the host: {}
+Не удалось поставить помощника Olo на хост: {}
 
 Olo’s helper for hosts is being put there, under the account the daemon runs as.
 Помощник Olo для хостов устанавливается туда, в учётную запись, от имени которой работает демон.
@@ -10513,6 +11020,9 @@ On the tailnet as {}.
 On this computer
 На этом компьютере
 
+On this host a lead’s screens have every item in its project’s Vault, and another agent’s only what its lead shares with it, until the host is set up again.
+На этом хосте на экранах ведущего есть все элементы из Сейфа его проекта, а на экранах другого агента — только то, чем с ним делится ведущий, пока хост не настроят заново.
+
 On your phone, open Telegram ▸ Settings ▸ Devices ▸ Link Desktop Device, and point it at this code.
 На телефоне откройте «Telegram ▸ Настройки ▸ Устройства ▸ Подключить устройство» и отсканируйте этот код.
 
@@ -10576,6 +11086,9 @@ One-Time Codes
 Only Zip and 7-Zip archives can have a password.
 Пароль можно установить только для архивов ZIP и 7-Zip.
 
+Only an agent’s own screens are filled from the Vault: this one is the account’s.
+Из сейфа заполняются только собственные экраны агента: этот принадлежит учётной записи.
+
 Only an https:// address: one that can be listened in on could be changed on its way.
 Нужен адрес с https://. При передаче по незащищённому соединению содержимое могут подменить.
 
@@ -10590,6 +11103,12 @@ Only the latest of the same notification
 
 Only this computer can reach these sessions.
 Эти сеансы доступны только с этого компьютера.
+
+Only this project’s lead can use what you add here, until this host is set up again.
+Пользоваться тем, что вы сюда добавите, может только ведущий этого проекта, пока хост не настроят заново.
+
+Only this project’s lead can use what you import here, until this host is set up again. It stays in your password store as it is.
+Пользоваться тем, что вы сюда импортируете, может только ведущий этого проекта, пока хост не настроят заново. В вашем хранилище паролей всё остаётся как есть.
 
 Only when I choose Sync Now
 Только по команде «Синхронизировать сейчас»
@@ -10675,6 +11194,9 @@ Open Telegram
 Open There
 Открыть там
 
+Open Token Pool
+Открыть Token Pool
+
 Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Откройте Token Pool, чтобы войти в учётную запись Claude или ChatGPT. Программы, настроенные на пул, используют её вместе.
 
@@ -10701,6 +11223,9 @@ Open files
 
 Open files and tasks
 Открытые файлы и задачи
+
+Open in Browser
+Открыть в браузере
 
 Open in Google Drive
 Открыть в Google Drive
@@ -10834,6 +11359,18 @@ Other releases:
 Other workspaces’ applications start collapsed
 Сворачивать списки в других пространствах
 
+Otherwise Pi asks as it always does: it has no auto mode.
+Иначе Pi спрашивает, как всегда: автоматического режима у него нет.
+
+Otherwise it starts in Codex’s auto mode, with no sandbox: its commands and edits run unasked, as the host’s account. Codex’s reviewer, a second model at the same provider, is asked only about what Codex sends it, such as a forced rm. What it refuses isn’t run and isn’t put to you: the agent stops and asks, and your message saying to run it is its permission.
+Иначе он запускается в автоматическом режиме Codex, без песочницы: его команды и правки выполняются без вопросов, от учётной записи хоста. Проверяющего Codex, вторую модель того же провайдера, спрашивают только о том, что Codex ему отправляет, например о принудительном rm. То, что он отклоняет, не выполняется и не выносится к вам: агент останавливается и спрашивает, и ваше сообщение с указанием выполнить служит ему разрешением.
+
+Otherwise it starts in auto mode (--mode auto): Antigravity runs edits and the commands it judges safe in a sandbox of its own. A command it doesn’t clear, such as one outside that sandbox, waits for you as an approval.
+Иначе он запускается в автоматическом режиме (--mode auto): Antigravity выполняет правки и команды, которые считает безопасными, в собственной песочнице. Команда, которую он не одобряет, например вне этой песочницы, ждёт вас как запрос на одобрение.
+
+Otherwise it starts in auto mode (--permission-mode auto): what Claude Code’s check blocks is refused. The agent stops and asks, and your message naming the action is its permission.
+Иначе он запускается в автоматическом режиме (--permission-mode auto): то, что блокирует проверка Claude Code, отклоняется. Агент останавливается и спрашивает, и ваше сообщение с названием действия служит ему разрешением.
+
 Other…
 Другой…
 
@@ -10845,6 +11382,9 @@ Out of date on {}
 
 Out of memory:
 При нехватке памяти:
+
+Out of quota
+Квота исчерпана
 
 Out of quota ({})
 Квота исчерпана ({})
@@ -10872,6 +11412,9 @@ Overview of every window
 
 Overwrite the old data with zeros (slow)
 Перезаписать старые данные нулями (медленно)
+
+Owner
+Владелец
 
 PDF…
 PDF…
@@ -11065,6 +11608,9 @@ sudo без пароля для {} выключено. Пароль исполь
 Passwords
 Passwords
 
+Passwords Come from the Vault
+Пароли берутся из Сейфа
+
 Passwords and SSH keys you put here are kept for this project.
 Пароли и ключи SSH, которые вы кладёте сюда, хранятся для этого проекта.
 
@@ -11167,6 +11713,12 @@ Paste as Attachment
 Paste into Folder
 Вставить в папку
 
+Paste the authorization code from your browser before continuing.
+Вставьте код авторизации из браузера, прежде чем продолжить.
+
+Paste the authorization code returned by the browser…
+Вставьте код авторизации, который вернул браузер…
+
 Paste the key
 Вставить ключ
 
@@ -11233,6 +11785,9 @@ other: Мониторинг: {n} срочные проблемы
 Permission
 Разрешение
 
+Permissions & Autonomous Assist
+Права и самостоятельная помощь
+
 Permissions…
 Разрешения…
 
@@ -11250,6 +11805,9 @@ Phone Settings…
 
 Phone number:
 Номер телефона:
+
+Pi uses the endpoints its own settings name.
+Pi использует конечные точки, указанные в его собственных настройках.
 
 Pick a day
 Выбрать день
@@ -11647,6 +12205,9 @@ Protocol
 Protocol Buffers
 Protocol Buffers
 
+Provider
+Поставщик
+
 Provider busy · retry {}s
 Провайдер занят · повтор через {} с
 
@@ -11679,6 +12240,9 @@ Putting Olo’s helper on both hosts
 
 Putting it in place
 Установка на место
+
+Putting it under the account
+Размещение в учётной записи
 
 Putting {} back
 Возврат {} на место
@@ -11736,6 +12300,9 @@ Quit {} Processes
 
 Quit, dropping the touches
 Выйти и сбросить касания
+
+Quota Left
+Остаток квоты
 
 Quotas:
 Квоты:
@@ -11812,6 +12379,12 @@ Read {} h ago
 Read {} min ago
 Прочитано {} мин назад
 
+Read-Only Fork of Session {}
+Ответвление сессии {} только для чтения
+
+Read-only fork of {} · writes stay routed to {}
+Ответвление {} только для чтения · запись по-прежнему идёт к {}
+
 Reading /etc/hosts…
 Чтение /etc/hosts…
 
@@ -11841,6 +12414,9 @@ Reading the changelog…
 
 Reading the clock…
 Чтение часов…
+
+Reading the folder…
+Чтение папки…
 
 Reading the index again
 Повторное чтение индекса
@@ -12115,6 +12691,15 @@ Remove Graph
 Remove Host
 Удалить узел
 
+Remove Item
+Удалить элемент
+
+Remove Item…
+Удалить элемент…
+
+Remove Limits
+Снять ограничения
+
 Remove Olo Agent Armada provisioning receipt
 Удалить запись о настройке Olo Agent Armada
 
@@ -12217,6 +12802,9 @@ Remove ~/.local/bin Olo Agent Armada wrappers
 Remove “{}” from Favorites
 Убрать «{}» из избранного
 
+Remove “{}” from the Vault?
+Удалить «{}» из Сейфа?
+
 Remove “{}” from the host?
 Удалить «{}» с хоста?
 
@@ -12228,6 +12816,12 @@ Removed from this computer
 
 Removed {}.
 {} удалён.
+
+Removed “{}” from the Vault.
+«{}» удалён из Сейфа.
+
+Removed “{}”. Its agent can pin it again.
+«{}» удалён. Его агент может закрепить его снова.
 
 Removed.
 Удалено.
@@ -12351,6 +12945,15 @@ Repositories
 
 Repository
 Репозиторий
+
+Req/hr
+Запр./ч
+
+Requesting {} sign-in URL from host {}…
+Запрос URL для входа в {} у хоста {}…
+
+Requesting {} sign-in URL from this host…
+Запрос URL для входа в {} у этого хоста…
 
 Requests per Minute
 Запросов в минуту
@@ -12730,6 +13333,9 @@ Runs as your user account without root privileges.
 Runs as {}: {}
 Выполняется от имени {}: {}
 
+Runs command directly.
+Выполняет команду напрямую.
+
 Runs on
 Выполняется на
 
@@ -13030,6 +13636,9 @@ Screen Saver
 Screens
 Экраны
 
+Screens on {}
+Экраны на {}
+
 Screenshot
 Снимок экрана
 
@@ -13152,6 +13761,9 @@ Select None
 
 Select a line to read it whole.
 Выберите строку, чтобы прочитать её целиком.
+
+Select a program.
+Выберите программу.
 
 Select a repository to see everything about it.
 Выберите репозиторий для просмотра сведений.
@@ -13342,20 +13954,29 @@ Set Up Again
 Set Up Again…
 Настроить заново…
 
+Set Up Agent Screens
+Настроить экраны агентов
+
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
-Чтобы очищать историю экрана отсюда, снова выберите «Set Up Agent Screens» для «{}».
+Чтобы очищать историю экрана отсюда, снова выберите «Настроить экраны агентов» для «{}».
 
 Set Up Agent Screens on “{}” again to delete a screen from here.
-Чтобы удалять экраны отсюда, снова выберите «Set Up Agent Screens» для «{}».
+Чтобы удалять экраны отсюда, снова выберите «Настроить экраны агентов» для «{}».
 
 Set Up Agent Screens on “{}” again to stop a screen from here.
-Чтобы останавливать экран отсюда, снова выберите «Set Up Agent Screens» для «{}».
+Чтобы останавливать экран отсюда, снова выберите «Настроить экраны агентов» для «{}».
 
 Set Up Agent Screens on “{}” again to take control.
-Чтобы взять управление, снова выберите «Set Up Agent Screens» для «{}».
+Чтобы взять управление, снова выберите «Настроить экраны агентов» для «{}».
 
 Set Up Host
 Настроить хост
+
+Set Up Host Again…
+Настроить хост заново…
+
+Set Up Host…
+Настроить хост…
 
 Set Up New Host…
 Настроить новый хост…
@@ -13468,6 +14089,9 @@ Setting Up {}…
 Setting it: an administrator’s password is asked…
 Настройка: введите пароль администратора…
 
+Setting the host up again installs what is missing (it asks for an administrator’s sign-in there). If you install it yourself, choose Check Again.
+Повторная настройка хоста установит недостающее (там она попросит вход администратора). Если установите сами, выберите «Проверить снова».
+
 Setting up backups to {}…
 Настройка копирования в {}…
 
@@ -13563,6 +14187,9 @@ Short
 
 Short, in the middle
 Короткая, по центру
+
+Shortcut: choice {} ({})
+Сочетание клавиш: вариант {} ({})
 
 Shortcuts
 Сочетания
@@ -13684,6 +14311,9 @@ Show a window from its tab's menu (right-click its title) or its row in Deskbar:
 Show banners for:
 Показывать баннеры:
 
+Show hidden folders
+Показывать скрытые папки
+
 Show icons in the Deskbar menu
 Показывать значки в меню Deskbar
 
@@ -13792,6 +14422,9 @@ Sign In to Tailscale
 Sign In to Tailscale…
 Войти в Tailscale…
 
+Sign In to {}
+Вход в {}
+
 Sign In to {} Separately…
 Войти в {} отдельно…
 
@@ -13809,6 +14442,9 @@ Sign Out…
 
 Sign in as an account with sudo access (e.g. sam@host, not olo-agent-armada).
 Войдите под учётной записью с доступом к sudo (например, sam@host, а не olo-agent-armada).
+
+Sign in needed
+Нужен вход
 
 Sign in to connect this server to Tailscale.
 Войдите, чтобы подключить этот сервер к Tailscale.
@@ -13834,6 +14470,15 @@ Sign in to “{}”
 Sign-In Needed
 Требуется вход
 
+Sign-In URL
+URL для входа
+
+Sign-In URL:
+URL для входа:
+
+Sign-in session is not ready yet.
+Сессия входа ещё не готова.
+
 Signal
 Сигнал
 
@@ -13848,6 +14493,9 @@ Signed in as {}.
 
 Signed in directly as root on {}.
 Вход выполнен напрямую от root на {}.
+
+Signed out
+Выход выполнен
 
 Signed out ({})
 Выполнен выход ({})
@@ -13864,8 +14512,32 @@ Signing in as {}…
 Signing in to Fastmail…
 Вход в Fastmail…
 
+Signs In With
+Вход через
+
+Signs in directly on host {} without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
+Входит напрямую на хосте {}, не трогая вашу активную учётную запись до завершения. Работающие агенты {} перезапускаются в простое и возобновляют свои беседы.
+
+Signs in directly on this host without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
+Входит напрямую на этом хосте, не трогая вашу активную учётную запись до завершения. Работающие агенты {} перезапускаются в простое и возобновляют свои беседы.
+
+Signs in with:
+Вход через:
+
 Sign…
 Подписать…
+
+Since this host was updated {}, every agent of this project can use what is here.
+С тех пор как этот хост обновили {}, любой агент этого проекта может пользоваться тем, что здесь лежит.
+
+Since this host was updated {}, every agent of this project can use what is here: 1 item only its lead could use before, an SSH key every agent can now sign in with.
+С тех пор как этот хост обновили {}, любой агент этого проекта может пользоваться тем, что здесь лежит: 1 элементом, которым раньше мог пользоваться только ведущий, — SSH-ключом, с которым теперь может входить любой агент.
+
+Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before, {} every agent can now sign in with.
+С тех пор как этот хост обновили {}, любой агент этого проекта может пользоваться тем, что здесь лежит: {}, которыми раньше мог пользоваться только ведущий; {} — с ними теперь может входить любой агент.
+
+Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before.
+С тех пор как этот хост обновили {}, любой агент этого проекта может пользоваться тем, что здесь лежит: {}, которыми раньше мог пользоваться только ведущий.
 
 Site Settings
 Настройки сайта
@@ -13887,6 +14559,9 @@ Skills
 
 Skills: {}
 Навыки: {}
+
+Skip all harness approval prompts. Restarts gracefully when idle and resumes.
+Пропускать все запросы на одобрение в оболочке агента. Аккуратно перезапускается в простое и продолжает работу.
 
 Skip syncing the index to disk
 Не синхронизировать индекс с диском
@@ -14187,6 +14862,9 @@ Starting the agents on {}
 
 Starting the agent…
 Запуск агента…
+
+Starting the screen didn’t work: {}
+Не удалось запустить экран: {}
 
 Starting {} again and putting {} back
 Повторный запуск {} и возврат {} в прежнее состояние
@@ -14547,6 +15225,9 @@ Switch to a woken program at once
 
 Switch windows of the application
 Переключение окон приложения
+
+Switch {} Account
+Сменить учётную запись {}
 
 Switching
 Переключение
@@ -14926,6 +15607,9 @@ The AirPods service isn't running.
 The Bluetooth service (bluetoothd) isn't running.
 Служба Bluetooth (bluetoothd) не запущена.
 
+The CLI’s default
+По умолчанию в CLI
+
 The CPU doesn't offer “{}”.
 ЦП не поддерживает «{}».
 
@@ -14937,6 +15621,9 @@ The GPU
 
 The Host’s Key Couldn’t Be Remembered
 Не удалось запомнить ключ хоста
+
+The Look’s Own
+По оформлению
 
 The MTU is a number of bytes.
 MTU — это число байтов.
@@ -14959,6 +15646,9 @@ The Token Pool couldn’t be put there: {}
 The Token Pool doesn’t serve {}: {} starts with its own sign-in.
 Token Pool не обслуживает {}: {} запускается со своим собственным входом.
 
+The Token Pool has no account to serve it with yet.
+В Token Pool пока нет учётной записи, чтобы его обслуживать.
+
 The Token Pool no longer supports Antigravity
 Token Pool больше не поддерживает Antigravity
 
@@ -14970,6 +15660,9 @@ Token Pool на {} не запущен: {} запускается со свои�
 
 The Token Pool running on this computer is older: upgrade it first.
 Запущенный на этом компьютере Token Pool устарел: сначала обновите его.
+
+The Token Pool serves Claude Code and Codex.
+Token Pool обслуживает Claude Code и Codex.
 
 The Token Pool there answered more than an answer is.
 Token Pool там ответил больше, чем вмещает ответ.
@@ -15112,11 +15805,17 @@ The command runs once, in the new clone. Leave it empty for none.
 The computer couldn't be restarted: {}
 Не удалось перезапустить компьютер: {}
 
+The connection to the host ended first.
+Подключение к хосту прервалось раньше.
+
 The connection to this host ended.
 Соединение с этим хостом прервано.
 
 The copy is whole. What stayed is in “{}”.
 Копия полная. То, что осталось, находится в «{}».
+
+The daemon refused.
+Демон отказал.
 
 The day before, at 9 AM
 Накануне, в 9:00
@@ -15169,6 +15868,9 @@ The first fine-tune failed: {}
 The first look is two minutes after it starts.
 Первая проверка — через две минуты после запуска.
 
+The first {} folders of more. Type a path to go further in.
+Первые {} папок из большего числа. Введите путь, чтобы пройти дальше.
+
 The folder can’t be written to.
 В папку нельзя записать.
 
@@ -15178,14 +15880,32 @@ The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
 Ручные правила, без дообучения
 
+The host answered something else than a folder’s listing.
+Хост ответил не списком папки, а чем-то другим.
+
+The host answered something else than the item.
+Хост ответил не элементом, а чем-то другим.
+
 The host answered something else than the project.
 Хост ответил не проектом, а чем-то другим.
+
+The host answered something else than the terminal.
+Хост ответил не терминалом, а чем-то другим.
 
 The host closed the job’s log before saying anything.
 Хост закрыл журнал задания, ничего не сообщив.
 
+The host closed the line it tells this app what happens on.
+Хост закрыл линию, по которой сообщает этому приложению о происходящем.
+
+The host couldn’t be asked: {}
+Не удалось спросить хост: {}
+
 The host didn’t answer
 Хост не ответил
+
+The host didn’t open the line it tells this app what happens on.
+Хост не открыл линию, по которой сообщает этому приложению о происходящем.
 
 The host didn’t run it again.
 Хост не запустил его снова.
@@ -15195,6 +15915,9 @@ The host didn’t say the job.
 
 The host didn’t say what it has.
 Узел не сообщил, что на нём установлено.
+
+The host didn’t say what kind of computer it is.
+Хост не сообщил, что он за компьютер.
 
 The host didn’t show its terminal.
 Хост не показал его терминал.
@@ -15208,8 +15931,14 @@ The host reads its history once after an update, to list it here: {}% read.
 The host said nothing for {} seconds.
 Хост не отвечал {} с.
 
+The host stopped telling of its screens.
+Хост перестал сообщать о своих экранах.
+
 The host’s answer wasn’t understood.
 Ответ хоста не удалось понять.
+
+The host’s helper failed.
+Помощник хоста завершился с ошибкой.
 
 The icons on the desktop (Tracker).
 Значки на рабочем столе (Tracker).
@@ -15409,6 +16138,9 @@ The pairing with {} couldn't be forgotten: {}.
 The password couldn’t be kept in the keyring ({}).
 Не удалось сохранить пароль в связке ключей ({}).
 
+The password is typed into the field that has the keyboard on the screen, and goes through no agent’s terminal.
+Пароль вводится в поле, у которого на экране клавиатура, и не проходит через терминал ни одного агента.
+
 The password of “{}” couldn’t be kept: {}
 Не удалось сохранить пароль «{}»: {}
 
@@ -15570,6 +16302,12 @@ The system’s services are kept off it too.
 
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 Терминал скопировал {}: больше, чем может быть копия из терминала ({}), поэтому буфер обмена не изменился.
+
+The terminal didn’t open: {}
+Терминал не открылся: {}
+
+The terminal you typed in had ended, so what you typed wasn’t sent to it.
+Терминал, в котором вы печатали, уже закрылся, поэтому напечатанное ему не отправлено.
 
 The test didn't finish: {}.
 Тест не завершён: {}.
@@ -15754,6 +16492,9 @@ This Computer’s
 This Host’s Permissions…
 Разрешения этого узла…
 
+This Host’s Vault Is Its Lead’s
+Сейф этого хоста принадлежит его ведущему
+
 This Olo upgrades from the build it came from, not from releases.
 Эта версия Olo обновляется из своей сборки, а не из выпусков.
 
@@ -15790,6 +16531,9 @@ This account has a two-step password.
 This backup was made by a newer Olo.
 Копия создана в более новой версии Olo.
 
+This build of Olo Agent Armada carries no helper for a host of this kind ({}).
+В этой сборке Olo Agent Armada нет помощника для такого хоста ({}).
+
 This computer
 Этот компьютер
 
@@ -15810,6 +16554,9 @@ This computer runs Fedora {}.
 
 This computer's sensor sees when someone is in front of it.
 Датчик компьютера определяет, есть ли перед ним человек.
+
+This computer’s Token Pool
+Token Pool этого компьютера
 
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 В Token Pool этого компьютера нет учётных записей для синхронизации. Сначала добавьте их в Token Pool.
@@ -15934,6 +16681,9 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Этот хост умеет экспортировать только непрерывный диапазон действий. Выберите соседние действия или обновите Olo на хосте, чтобы экспортировать отфильтрованную часть.
 
+This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
+На этом хосте более старый Olo Agent Armada: там другие агенты проекта используют только то, чем с ними делится ведущий агент. Настройте хост заново, чтобы обновить его и открыть его сейф каждому агенту.
+
 This host’s Olo Agent Armada is older
 Olo Agent Armada на этом хосте устарел
 
@@ -15954,6 +16704,9 @@ This host’s daemon is older than Run Again: update Olo there.
 
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 Демон этого хоста старше вида заданий: обновите Olo на нём, чтобы видеть здесь вывод заданий.
+
+This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
+Демон этого хоста старше этого приложения и не умеет показывать папки. Обновите его через «Хосты… ▸ Настроить хост» или введите путь к папке.
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 olo-armadad на этом хосте старее и не может сказать, что уйдёт при удалении {}: обновите его (Hosts…, Update…), чтобы удалять агентов здесь.
@@ -15999,6 +16752,15 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 Это изображение нельзя показать: {}.
+
+This project’s Vault has no password to type yet.
+В Сейфе этого проекта пока нет пароля для ввода.
+
+This project’s Vault has no password to type yet. On this host only its lead’s screens are filled from what you add, until the host is set up again.
+В Сейфе этого проекта пока нет пароля для ввода. На этом хосте из того, что вы добавите, заполняются только экраны ведущего, пока хост не настроят заново.
+
+This project’s Vault has no password to type yet: add one in the Vault tab.
+В Сейфе этого проекта пока нет пароля для ввода: добавьте его на вкладке «Сейф».
 
 This removes all this host keeps of {}:
 Это удалит всё, что этот хост хранит для {}:
@@ -16222,6 +16984,9 @@ Token Pool просит {} подождать, пока не обновится 
 Token Pool can’t read its record of your clients’ settings
 Token Pool не может прочитать свою запись настроек ваших клиентов
 
+Token Pool couldn’t be opened: {}
+Не удалось открыть Token Pool: {}
+
 Token Pool couldn’t start again just now; it is still running.
 Token Pool не удалось перезапустить прямо сейчас; он по-прежнему работает.
 
@@ -16393,6 +17158,12 @@ Trained on {} of your touches ({} palms, {} fingers). It's kept with your settin
 Trained on {} of your touches, it did worse than Olo's untrained model on the {} kept back to test it, so it wasn't saved and nothing changed. Train again, resting your hands as you really do.
 Обучение выполнено на ваших касаниях ({0}). На отложенных примерах ({1}) результат хуже, чем у исходной модели Olo. Модель не сохранена, настройки прежние. Повторите обучение, положив руки как обычно.
 
+Transient {} capacity (retrying in {}s) — {}
+Мощности {} временно нет (повтор через {} с) — {}
+
+Transient {} capacity (retrying) — {}
+Мощности {} временно нет (повтор) — {}
+
 Transparency
 Прозрачность
 
@@ -16422,6 +17193,12 @@ Trust
 
 Trust & Connect
 Доверять и подключиться
+
+Trust Folder
+Доверять папке
+
+Trust Folder and Repository
+Доверять папке и репозиторию
 
 Trust This Host
 Доверять этому хосту
@@ -16525,6 +17302,9 @@ Turned off by the hardware switch.
 Turned off on this host
 Отключено на этом узле
 
+Turned off. Every program uses its own sign-in.
+Выключен. Каждая программа использует собственный вход.
+
 Turned on
 Включено
 
@@ -16548,6 +17328,12 @@ Two upgrades are ready: a new build of Olo ({}{}), and {} from GitHub, made {} (
 
 Type
 Тип
+
+Type It
+Ввести
+
+Type a Password into “{}”
+Ввести пароль в «{}»
 
 Type a time like 13:05 or 1:05 PM.
 Введите время в формате 13:05 или 1:05 PM.
@@ -16618,6 +17404,9 @@ Typed to a coding agent once its turn is over and its pane has been quiet that l
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 Вводится агенту в панели, когда его ход закончен и панель молчит две минуты, не чаще раза в час. Включается в меню «Агенты» или в меню панели либо вкладки.
 
+Typed “{}” ({}) into the screen.
+«{}» ({}) введено на экране.
+
 Typed, not run:
 Введено, но не запущено:
 
@@ -16635,6 +17424,12 @@ Typing on Hosts
 
 Typing test:
 Проверка набора:
+
+URL
+URL
+
+URL:
+URL:
 
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 Энергосбережение USB может усыпить устройство. Тогда первое движение после перерыва теряется.
@@ -16699,6 +17494,15 @@ Undo…
 Unexpected input
 Неожиданный ввод
 
+Unexpected reply launching lead agent.
+Неожиданный ответ при запуске ведущего агента.
+
+Unexpected reply starting {} sign-in.
+Неожиданный ответ при начале входа в {}.
+
+Unexpected reply submitting authorization code.
+Неожиданный ответ при отправке кода авторизации.
+
 Unfinished: {} ({}) done and {} sent; the next backup goes on from there.
 Не завершено: готово {} ({}), отправлено {}. Следующее копирование продолжится с этого места.
 
@@ -16759,6 +17563,9 @@ Unmute All
 Unpacking
 Распаковка
 
+Unpacking it
+Распаковка
+
 Unreachable
 Недоступен
 
@@ -16800,6 +17607,9 @@ Up (sent)
 
 Up Arrow
 Стрелка вверх
+
+Up Next
+На очереди
 
 Up a level
 На уровень выше
@@ -16893,6 +17703,9 @@ Update the power service in Olo Doctor to use these policies.
 
 Updated
 Обновлено
+
+Updated {}
+Обновлено {}
 
 Updated {} · {}
 Обновлено {} · {}
@@ -17061,6 +17874,9 @@ User
 
 User {}, over SSH
 Пользователь {}, по SSH
+
+Username
+Имя пользователя
 
 Username or Site
 Имя пользователя или сайт
@@ -17335,6 +18151,9 @@ Waiting for {} and {}
 Waiting for {} and {} more
 Ожидание: {} и ещё {}
 
+Waiting for {} sign-in URL from host…
+Ожидание URL для входа в {} от хоста…
+
 Waiting for {}…
 Ожидание ответа: {}…
 
@@ -17473,6 +18292,9 @@ What it writes shows here once it starts.
 What it’s for (optional)
 Назначение (необязательно)
 
+What may be typed into the screen couldn’t be found: {}
+Не удалось найти, что можно ввести на экране: {}
+
 What should I wear today?
 Что лучше надеть сегодня?
 
@@ -17481,6 +18303,12 @@ What should I wear tomorrow?
 
 What should change?
 Что нужно изменить?
+
+What to call it
+Как его назвать
+
+What was chosen is no longer in the Vault: nothing was typed.
+Выбранного больше нет в Сейфе: ничего не введено.
 
 What was done stays done. Setting it up again carries on from there.
 Выполненные шаги сохранятся. Повторная настройка продолжится с места остановки.
@@ -17503,6 +18331,9 @@ What you change applies when you leave Rescue.
 What you change is kept until Armada quits.
 Ваши изменения сохраняются до выхода из Armada.
 
+What you import here stays in your password store as it is.
+То, что вы сюда импортируете, остаётся в вашем хранилище паролей как есть.
+
 What you put here, every agent of this project can read and use.
 То, что вы кладёте сюда, может читать и использовать любой агент этого проекта.
 
@@ -17514,6 +18345,9 @@ What you type goes into {}’s own input as it stands, and a message arriving as
 
 What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
 Набранное уходит программе {}, как если бы его набрали в её терминале: ответьте на её вопрос или остановите её клавишами Ctrl+C.
+
+What you typed didn’t reach {}.
+Напечатанное не дошло до {}.
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 То, что {} не должен забыть: даётся снова при каждом сжатии контекста, чтобы оставалось с ним.
@@ -17628,6 +18462,9 @@ When:
 
 Where Backups Go
 Место хранения копий
+
+Where it signs in (optional)
+Где он входит (необязательно)
 
 Where the cores' time goes: the deeper a state, the less power and the slower to wake
 Как распределяется время ядер. Чем глубже состояние сна, тем меньше расход энергии и дольше пробуждение
@@ -17836,6 +18673,9 @@ Working
 Working Dir:
 Рабочая папка:
 
+Working Directory
+Рабочая папка
+
 Working on the key…
 Готовим ключ…
 
@@ -17962,6 +18802,9 @@ You stopped it {}. {}. {}
 You stopped the backup {}
 Вы остановили копирование {}
 
+You → {}: message
+Вы → {}: сообщение
+
 You: {}
 Вы: {}
 
@@ -18075,6 +18918,9 @@ Your palm over the right edge
 
 Your password couldn’t be checked ({}).
 Не удалось проверить пароль ({}).
+
+Your password store has no items, or isn’t unlocked.
+В вашем хранилище паролей нет элементов, или оно не разблокировано.
 
 Your phone’s calls, messages and one-time codes.
 Звонки, сообщения и одноразовые коды с вашего телефона.
@@ -18190,6 +19036,9 @@ a day ago
 a folder
 папка
 
+a job
+задание
+
 a kernel thread
 поток ядра
 
@@ -18246,6 +19095,9 @@ all day
 
 an hour ago
 час назад
+
+an update came with this Olo
+с этим Olo пришло обновление
 
 and frees {}.
 и освободит {}.
@@ -18412,8 +19264,17 @@ couldn’t be opened
 couldn’t start: {}
 не удалось запустить: {}
 
+daemon error
+ошибка демона
+
 day
 день
+
+default
+по умолчанию
+
+default effort
+усилие по умолчанию
 
 deleting
 удаление
@@ -18682,6 +19543,9 @@ its disk has {}
 its host answered something else
 хост ответил что-то другое
 
+its key couldn’t be read
+не удалось прочитать его ключ
+
 its ports: {}
 порты: {}
 
@@ -18811,6 +19675,9 @@ more than {} private keys in ~/.ssh
 ms
 ms
 
+new session
+новая сессия
+
 no
 нет
 
@@ -18876,6 +19743,9 @@ not limited
 
 not parts of it: {}; its parts are {}
 не входят в состав: {}; состав: {}
+
+not running
+не запущен
 
 not set up yet
 ещё не настроено
@@ -19150,6 +20020,12 @@ sav, sv2
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 scx_lavd рассчитан на интерактивную работу: сначала запускает задачи, результатов которых, по его оценке, кто-то ждёт. Между ними выполняются сборки и другие долгие задачи. Приоритет программ влияет мало. Под большой нагрузкой оконный сервер ждал процессор втрое дольше, чем со штатным планировщиком. Если LAVD остановится, штатный планировщик ядра автоматически продолжит работу.
 
+serving on {}
+обслуживает на {}
+
+session {}
+сессия {}
+
 signed in
 вход выполнен
 
@@ -19185,6 +20061,9 @@ ssh://you@host или host.ts.net
 
 starting
 запускается
+
+starts at {}
+запуск в {}
 
 stopped
 остановлен
@@ -19249,11 +20128,20 @@ the connection ended ({})
 the connection failed
 сбой соединения
 
+the daemon answered something else
+демон ответил что-то другое
+
+the daemon didn’t say why
+демон не сказал почему
+
 the desktop stays with its display
 рабочий стол остаётся на своём экране
 
 the fans {}{}
 вентиляторы {}{}
+
+the host answered something else than the item
+хост ответил не элементом, а чем-то другим
 
 the host couldn’t be reached
 не удалось связаться с хостом
@@ -19287,6 +20175,9 @@ the host’s answer wasn’t understood ({})
 
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 копия на хосте не совпадает с отправленной (отличается размер или SHA-256)
+
+the host’s key couldn’t be read: {}
+не удалось прочитать ключ хоста: {}
 
 the key in the keyring is damaged
 ключ в связке повреждён
@@ -19396,6 +20287,9 @@ this connection still uses it
 this event
 это событие
 
+this host
+этот хост
+
 this site
 этот сайт
 
@@ -19461,6 +20355,9 @@ typing in {}’s message bar
 
 typing in {}’s terminal
 печатает в терминале {}
+
+unassigned
+не назначен
 
 under a minute
 меньше минуты
@@ -19603,6 +20500,9 @@ yesterday at {}
 you
 вы
 
+you control it
+вы им управляете
+
 you don’t have permission
 у вас нет прав доступа
 
@@ -19656,6 +20556,12 @@ one: {n} программа аккаунта
 few: {n} программы аккаунта
 many: {n} программ аккаунта
 other: {n} программы аккаунта
+
+{n} accounts
+one: {n} учётная запись
+few: {n} учётные записи
+many: {n} учётных записей
+other: {n} учётной записи
 
 {n} accounts added.
 one: Добавлена {n} учётная запись.
@@ -19849,6 +20755,12 @@ few: {n} программы папки
 many: {n} программ папки
 other: {n} программы папки
 
+{n} folders
+one: {n} папка
+few: {n} папки
+many: {n} папок
+other: {n} папки
+
 {n} folders couldn’t be read
 one: Не удалось прочитать {n} папку
 few: Не удалось прочитать {n} папки
@@ -20005,6 +20917,12 @@ few: Ожидают установки обновления Fedora {} ({n}). С�
 many: Ожидают установки обновления Fedora {} ({n}). Сначала установите их в «Обновлениях».
 other: Ожидают установки обновления Fedora {} ({n}). Сначала установите их в «Обновлениях».
 
+{n} of them SSH keys
+one: из них {n} SSH-ключ
+few: из них {n} SSH-ключа
+many: из них {n} SSH-ключей
+other: из них {n} SSH-ключа
+
 {n} other private keys in ~/.ssh
 one: {n} другой закрытый ключ в ~/.ssh
 few: {n} других закрытых ключа в ~/.ssh
@@ -20040,6 +20958,12 @@ one: Закреплено {n}
 few: Закреплено {n}
 many: Закреплено {n}
 other: Закреплено {n}
+
+{n} pins
+one: {n} закреп
+few: {n} закрепа
+many: {n} закрепов
+other: {n} закрепа
 
 {n} pins ask you to look at them
 one: {n} закреп просит вас взглянуть на него
@@ -20101,6 +21025,12 @@ few: {n} программы не могут войти
 many: {n} программ не могут войти
 other: {n} программы не могут войти
 
+{n} running
+one: {n} работает
+few: {n} работают
+many: {n} работают
+other: {n} работают
+
 {n} samples
 one: {n} замер
 few: {n} замера
@@ -20112,6 +21042,12 @@ one: Сеансов показа экрана: {n}. Нажмите, чтобы �
 few: Сеансов показа экрана: {n}. Нажмите, чтобы завершить их.
 many: Сеансов показа экрана: {n}. Нажмите, чтобы завершить их.
 other: Сеансов показа экрана: {n}. Нажмите, чтобы завершить их.
+
+{n} screens
+one: {n} экран
+few: {n} экрана
+many: {n} экранов
+other: {n} экрана
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: На приёмниках AirPlay виден {n} экран. Нажмите, чтобы приостановить или остановить показ.
@@ -20296,6 +21232,9 @@ other: {n} уже были там.
 {} Auto Approve answers Yes in {} s.
 {} При автоодобрении ответ «Да» будет дан через {} с.
 
+{} Can’t Draw a Screen Yet
+{} пока не может рисовать экран
+
 {} Choose Set Up… to try again.
 {} Для новой попытки нажмите «Настроить…».
 
@@ -20395,6 +21334,9 @@ Armada удалён: {}
 {} and {} others
 {} и ещё {}
 
+{} answered with another key than the one this computer knows for it (now {}; the one known is on line {} of {}). Someone may be between you and the host, or the host was reinstalled. Nothing was sent to it. If it was reinstalled, forget the old key with: ssh-keygen -R {}
+{} ответил другим ключом, не тем, что этот компьютер знает для него (сейчас {}; известный записан в строке {} файла {}). Возможно, кто-то стоит между вами и хостом, или хост переустановили. Ему ничего не отправлено. Если его переустановили, забудьте старый ключ командой: ssh-keygen -R {}
+
 {} answered {} (not a speed test server?)
 {} отвечает {} (возможно, это не сервер проверки скорости)
 
@@ -20424,6 +21366,9 @@ Armada удалён: {}
 
 {} asks you to look
 {} просит вас взглянуть
+
+{} asks: {}
+{} спрашивает: {}
 
 {} at {}
 {} в {}
@@ -20569,8 +21514,14 @@ Armada удалён: {}
 {} dpi as it comes
 Заводское значение: {} dpi
 
+{} effort
+усилие: {}
+
 {} extents
 {} экстентов
+
+{} failed as it started (exit {}).
+{} не запустился (код {}).
 
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 {} файлов за раз — больше, чем вставляет Olo Agent Armada (не больше {}).
@@ -20634,6 +21585,9 @@ Armada удалён: {}
 
 {} hasn’t answered for {} seconds
 {} не отвечает {} с
+
+{} host account updated ({}) — live agents restarting with verified resume.
+Учётная запись {} на хосте изменена ({}) — работающие агенты перезапускаются и проверенно возобновляют работу.
 
 {} hosts are not supported yet
 Хосты {} пока не поддерживаются
@@ -20718,6 +21672,9 @@ Armada удалён: {}
 
 {} is back
 {} снова на связи
+
+{} is back on its own sign-in from its next request.
+{} со следующего запроса снова использует собственный вход.
 
 {} is back to its own sign-in from its next request.
 {} со следующего запроса снова использует собственный вход.
@@ -20841,6 +21798,9 @@ Armada удалён: {}
 
 {} isn't paired with.
 Сопряжения с {} нет.
+
+{} isn't running. Start it to see its terminal.
+{} не запущен. Запустите его, чтобы увидеть его терминал.
 
 {} isn't shaped.
 Для {} нет ограничений трафика.
@@ -21136,6 +22096,9 @@ Armada удалён: {}
 {} sent to {}.
 {} отправлено {}.
 
+{} sent {} ({})
+{} отправил {} ({})
+
 {} sent “{}”
 {} отправил «{}»
 
@@ -21146,10 +22109,13 @@ Armada удалён: {}
 Этому экрану доступно: {}
 
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
-{} входит через Token Pool, в котором нет учётной записи {}: добавьте её («{}») или выберите «Its own sign-in».
+{} входит через Token Pool, в котором нет учётной записи {}: добавьте её («{}») или выберите «Свой вход».
 
 {} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
-{} входит через Token Pool, а все его учётные записи {} приостановлены: включите одну («{}») или выберите «Its own sign-in».
+{} входит через Token Pool, а все его учётные записи {} приостановлены: включите одну («{}») или выберите «Свой вход».
+
+{} signs in with:
+{} входит через:
 
 {} since the computer started{}
 {} с запуска компьютера{}
@@ -21159,6 +22125,9 @@ Armada удалён: {}
 
 {} starting in about {} minutes
 {} начнётся примерно через {} мин
+
+{} starts at {}: {}.
+{} запустится в {}: {}.
 
 {} starts with its own sign-in.
 {} запускается со своим собственным входом.
@@ -21223,6 +22192,9 @@ Armada удалён: {}
 {} updates selected
 Выбрано обновлений: {}
 
+{} uses the Token Pool from its next request.
+{} использует Token Pool со следующего запроса.
+
 {} uses the pool from its next request.
 {} со следующего запроса использует пул.
 
@@ -21264,6 +22236,9 @@ Armada удалён: {}
 
 {} was turned on.
 Включено: {}.
+
+{} were not imported. “{}”: {}
+Не импортированы: {}. «{}»: {}
 
 {} whole{}, and {} a word at a time
 Целиком: {}{}, по одному слову: {}
@@ -21307,6 +22282,9 @@ Armada удалён: {}
 {} · {}
 {} · {}
 
+{} · {} live · v{}
+{} · активных: {} · v{}
+
 {} · {} · call quality while the microphone is used
 {} · {} · при работе микрофона — качество связи
 
@@ -21328,11 +22306,17 @@ Armada удалён: {}
 {} — {} ({}% of this folder){}{}
 {} — {} ({}% этой папки){}{}
 
+{} → {}: message
+{} → {}: сообщение
+
 {}%  ·  {}
 {}%  ·  {}
 
 {}%  ·  {}  ·  {}
 {}%  ·  {}  ·  {}
+
+{}% CPU
+{}% CPU
 
 {}% chance this hour
 Вероятность осадков в этот час: {}%
@@ -21586,6 +22570,9 @@ Armada удалён: {}
 {}–{}% performance range
 Диапазон производительности {}–{}%
 
+{}’s Screens Can’t Be Reached
+Экраны {} недоступны
+
 {}’s Token Pool is from an older Olo. Update it to see and manage it here.
 Token Pool на {} — от более старого Olo. Обновите его, чтобы видеть его и управлять им здесь.
 
@@ -21601,11 +22588,17 @@ Token Pool на {} — от более старого Olo. Обновите ег
 {}’s data centre
 Центр обработки данных {}
 
+{}’s identity couldn’t be checked ({}). Nothing was sent to it.
+Не удалось проверить подлинность {} ({}). Ему ничего не отправлено.
+
 {}’s package manager checked Rex’s repository when this window opened.
 Менеджер пакетов {} проверил репозиторий Rex при открытии этого окна.
 
 {}’s quota was reset.
 Квота {} сброшена.
+
+{}’s screen
+Экран {}
 
 {}’s screen is shown when its program next writes.
 Экран {} появится, когда его программа снова что-нибудь выведет.
@@ -21823,6 +22816,12 @@ other: В этом окне работают «{}» и ещё {n} програм
 “{}” is imported.
 Импортировано: «{}».
 
+“{}” is no longer in the Vault, and there is nothing else to type.
+«{}» больше нет в Сейфе, и вводить больше нечего.
+
+“{}” is no longer in the Vault: choose another.
+«{}» больше нет в Сейфе: выберите другой.
+
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 «{}» находится на экране агента «{}».\n\nОкно, которое оно откроет сейчас, откроется там. «Перенести сюда» переносит все его окна на ваш экран, в том числе те, с которыми работает агент.
 
@@ -21928,6 +22927,9 @@ StyledEdit не может прочитать изображение «{}».
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 «{}», возможно, закрыто: Olo Rex Client не смог это подтвердить.
 
+“{}” no longer has a “{}” field: choose another field.
+У «{}» больше нет поля «{}»: выберите другое поле.
+
 “{}” no longer updates itself, until its updates are resumed.
 «{}» больше не обновляется сам, пока обновления не возобновят.
 
@@ -21935,7 +22937,7 @@ StyledEdit не может прочитать изображение «{}».
 «{}» больше не обновляется сам.
 
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
-«{}» экспортирует только непрерывный диапазон действий. Выберите соседние действия или, чтобы экспортировать отфильтрованную часть, снова выберите для него «Set Up Agent Screens».
+«{}» экспортирует только непрерывный диапазон действий. Выберите соседние действия или, чтобы экспортировать отфильтрованную часть, снова выберите для него «Настроить экраны агентов».
 
 “{}” repeats. Delete only this one, or every one of them?
 «{}» повторяется. Удалить только это событие или все повторы?
@@ -21952,6 +22954,9 @@ StyledEdit не может прочитать изображение «{}».
 “{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
 «{}» скопировано в «{}», но откуда оно пришло, «{}», удалить полностью не удалось: {}
 
+“{}” was not imported: {}
+«{}» не импортирован: {}
+
 “{}” wasn’t closed: the list changed since you opened the menu. Try again.
 «{}» не закрыто: список изменился с тех пор, как вы открыли меню. Попробуйте снова.
 
@@ -21966,6 +22971,12 @@ StyledEdit не может прочитать изображение «{}».
 
 … ({} earlier lines omitted)
 … (пропущено предыдущих строк: {})
+
+… and {n} more lines
+one: … и ещё {n} строка
+few: … и ещё {n} строки
+many: … и ещё {n} строк
+other: … и ещё {n} строки
 
 ↑↓ choose an app.
 ↑↓ выбрать приложение.

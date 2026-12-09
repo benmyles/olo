@@ -10,17 +10,44 @@
 % CPU
 % CPU
 
+(A block with no "type".)
+(Um bloco sem "type".)
+
+(A chart needs "series": [{"name": …, "values": …}].)
+(Um gráfico precisa de "series": [{"name": …, "values": …}].)
+
+(A grid needs "columns".)
+(Uma grade precisa de "columns".)
+
+(A select needs "options".)
+(Uma lista de opções precisa de "options".)
+
+(A table needs "columns".)
+(Uma tabela precisa de "columns".)
+
 (No file “{}” on this pin.)
 (Nenhum arquivo “{}” neste pin.)
 
 (No title)
 (Sem título)
 
+(Pictures need "items": [{"picture": KEY}].)
+(Imagens precisam de "items": [{"picture": KEY}].)
+
 (The desktop is {} now: these show when it's {}.)
 (A área de trabalho está em {}. Estes itens aparecem no modo {}.)
 
 (The last try didn't go through: {}.)
 (A última tentativa falhou: {}.)
+
+(The rest of this pin is too deep or too long to draw.)
+(O resto deste pin é profundo ou longo demais para desenhar.)
+
+(This app doesn’t know the block “{}”.)
+(Este app não conhece o bloco “{}”.)
+
+(This pin has no picture “{}”.)
+(Este pin não tem a imagem “{}”.)
 
 (not in force: {})
 (sem efeito: {})
@@ -129,6 +156,9 @@ Não foi possível ler /etc/hosts: {}
 1 time
 1 vez
 
+1. Authenticate with {}
+1. Autentique-se com {}
+
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. Digite a senha da sua conta e escolha Configurar. O Olo protege a senha para que só esta chave possa desbloqueá-la.
 
@@ -218,6 +248,12 @@ O 1Password não aceitou o item, por isso ele não foi enviado. {} Edite-o aqui 
 
 2 seconds
 2 segundos
+
+2. Enter Device Code in Browser
+2. Digite o código do dispositivo no navegador
+
+2. Paste Authorization Code
+2. Cole o código de autorização
 
 2. When the key’s light starts blinking, touch {}. A touch before it blinks does nothing.
 2. Quando a luz da chave começar a piscar, toque em {}. A chave só aceita o toque depois que começa a piscar.
@@ -381,6 +417,9 @@ Um Token Pool próprio do host: os agentes lá usam as contas dele, mesmo com es
 A Vault is a project’s. Launch a lead agent to make this host’s first project.
 Um cofre é de um projeto. Inicie um agente líder para criar o primeiro projeto deste host.
 
+A Vault is a project’s: launch a lead agent to make this host’s first project.
+Um Cofre é de um projeto: inicie um agente líder para criar o primeiro projeto deste host.
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 O arquivo do WireGuard (do servidor ou do wg-quick) fica salvo com suas chaves. Enquanto a conexão estiver ativa, só os servidores DNS dela serão consultados.
 
@@ -428,6 +467,9 @@ Um dedo ({} até agora)
 
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 Você pode usar a impressão digital no lugar da senha. Digitais cadastradas para {}:
+
+A folder on the host
+Uma pasta no host
 
 A folder on the host, e.g. ~/src/website
 Uma pasta no host, ex.: ~/src/website
@@ -764,6 +806,12 @@ Adicionar host
 Add Host…
 Adicionar host…
 
+Add Item
+Adicionar item
+
+Add Item…
+Adicionar item…
+
 Add Kind
 Adicionar tipo
 
@@ -836,6 +884,9 @@ Adicionar app…
 Add an account in Preferences
 Adicione uma conta nas Preferências
 
+Add an account to the pool
+Adicione uma conta ao pool
+
 Add lunch tomorrow at noon
 Marcar almoço amanhã ao meio-dia
 
@@ -851,14 +902,38 @@ Adicionar o código de uso único desta página ao seu login {}?
 Add to Collector
 Adicionar ao coletor
 
+Add to the Vault
+Adicionar ao Cofre
+
+Add to the Vault…
+Adicionar ao Cofre…
+
 Add “{}” to Favorites
 Adicionar “{}” aos favoritos
+
+Added
+Adicionado
+
+Added By
+Adicionado por
 
 Added by a busy line
 Atraso com a conexão ocupada
 
 Added turned off.
 Adicionado e desativado.
+
+Added “{}” to the Vault.
+“{}” adicionado ao Cofre.
+
+Added “{}” to the Vault: every agent of this project can use it.
+“{}” adicionado ao Cofre: todo agente deste projeto pode usá-lo.
+
+Added “{}” to the Vault: only this project’s lead can use it until this host is set up again.
+“{}” adicionado ao Cofre: só o líder deste projeto pode usá-lo até este host ser configurado de novo.
+
+Adding…
+Adicionando…
 
 Address
 Endereço
@@ -940,6 +1015,9 @@ Agente
 Agent Pins
 Pins dos agentes
 
+Agent Programs
+Programas de agentes
+
 Agent Screen
 Tela de agente
 
@@ -973,6 +1051,12 @@ Sessões de agentes
 Agent settings
 Configurações de agentes
 
+Agent started.
+Agente iniciado.
+
+Agent stopped.
+Agente parado.
+
 Agents
 Agentes
 
@@ -996,6 +1080,12 @@ Os agentes põem aqui o que estão fazendo, o que vem a seguir e o que esperam.
 
 Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
 Os agentes são executados como você neste host: tudo o que é executado como você ali, inclusive um agente, pode ler o que você digita no sudo.
+
+Agents stop being able to read it from the Vault, and an SSH key in it stops signing. An agent that has already read a password may still have it: change it where it is used.
+Os agentes deixam de poder lê-lo no cofre, e uma chave SSH nele deixa de assinar. Um agente que já leu uma senha ainda pode tê-la: troque-a onde ela é usada.
+
+Agents stop being able to read it from the Vault, and an SSH key in it stops signing. An agent that has already read a password may still have it: change it where it is used. It stays in the password store it was imported from.
+Os agentes deixam de poder lê-lo no cofre, e uma chave SSH nele deixa de assinar. Um agente que já leu uma senha ainda pode tê-la: troque-a onde ela é usada. Ele continua no cofre de senhas de onde foi importado.
 
 Agree
 Concordar
@@ -1065,6 +1155,9 @@ Todas as preferências
 
 All Set
 Tudo pronto
+
+All Vaults
+Todos os cofres
 
 All accounts together
 Todas as contas juntas
@@ -1207,6 +1300,12 @@ Também ao usar a bateria
 Alt
 Alt
 
+Always Allow
+Sempre permitir
+
+Always Allow {}
+Sempre permitir {}
+
 Always Bottom Half
 Sempre na metade inferior
 
@@ -1321,6 +1420,9 @@ Um agente inicia uma tela quando precisa de um app gráfico ou de um navegador (
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
 Um agente inicia uma tela quando precisa de um app gráfico ou de um navegador (olo-screen start), e você a acompanha aqui, ao vivo, e pode assumir o controle. Dê um nome abaixo para iniciar uma você mesmo.
 
+An agent’s screens are filled from its project’s Vault.
+As telas de um agente são preenchidas pelo Cofre do seu projeto.
+
 An app
 Um app
 
@@ -1402,6 +1504,12 @@ Responder a perguntas sobre seus calendários
 
 Answer questions in the command palette
 Responder a perguntas na paleta de comandos
+
+Answer sent.
+Resposta enviada.
+
+Answered “{}”.
+Respondido “{}”.
 
 Answering now
 Respondendo agora
@@ -1740,6 +1848,9 @@ Consultando o Passwords…
 Asking Telegram…
 Consultando o Telegram…
 
+Asking for Olo’s latest release
+Consultando a versão mais recente do Olo
+
 Asking how Rex is set up there
 Verificando como o Rex está configurado lá
 
@@ -1748,6 +1859,9 @@ Consultando…
 
 Asking the host what screens it has.
 Perguntando ao host quais telas ele tem.
+
+Asking the host…
+Consultando o host…
 
 Asking whether {} can use sudo
 Verificando se {} pode usar sudo
@@ -1857,6 +1971,9 @@ Anexos
 Attach…
 Anexar…
 
+Auth Code:
+Código de auth.:
+
 Authenticate
 Autenticar
 
@@ -1865,6 +1982,9 @@ Autenticação
 
 Authentication:
 Autenticação:
+
+Authorization Code
+Código de autorização
 
 Authorize your SSH key on olo-agent-armada
 Autorizar sua chave SSH em olo-agent-armada
@@ -1886,6 +2006,12 @@ Aprovação automática responde sim em {} s
 
 Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.
 A Aprovação automática responde só a uma caixa que o próprio hook do programa informa, e o Pi não tem esse hook.
+
+Auto Approve disabled.
+Aprovação automática desativada.
+
+Auto Approve enabled.
+Aprovação automática ativada.
 
 Auto Approve in “{}”
 Aprovação automática em “{}”
@@ -2787,7 +2913,7 @@ Choose Another Folder…
 Escolher outra pasta…
 
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
-Escolha Manage Token Pool… para entrar numa conta do Claude ou do ChatGPT. Os programas configurados para usar o pool a compartilham.
+Escolha Gerenciar Token Pool… para entrar numa conta do Claude ou do ChatGPT. Os programas configurados para usar o pool a compartilham.
 
 Choose None
 Desmarcar tudo
@@ -2796,9 +2922,18 @@ Choose None of These {n}
 one: Desmarcar {n} item
 other: Desmarcar estes {n} itens
 
+Choose Selected
+Escolher a selecionada
+
 Choose These {n}
 one: Selecionar {n} item
 other: Selecionar estes {n} itens
+
+Choose This Folder
+Escolher esta pasta
+
+Choose a Folder
+Escolher uma pasta
 
 Choose a Folder…
 Escolher pasta…
@@ -2880,6 +3015,15 @@ Chrome e Slack
 
 Chrome blocked it.
 O Chrome o bloqueou.
+
+Chrome couldn’t be put on the host (its installer ended with status {}). Screens work without it.
+Não foi possível colocar o Chrome no host (o instalador terminou com o status {}). As telas funcionam sem ele.
+
+Chrome couldn’t be put on the host yet: its installer can’t start there until the host has the libraries Olo’s programs need. Check Again puts it.
+Ainda não foi possível colocar o Chrome no host: o instalador não consegue iniciar lá até o host ter as bibliotecas de que os programas do Olo precisam. Verificar novamente o coloca.
+
+Chrome couldn’t be put on the host. Screens work without it.
+Não foi possível colocar o Chrome no host. As telas funcionam sem ele.
 
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 O Chrome reteve o arquivo por considerá-lo perigoso. Em Downloads do Chrome, você pode mantê-lo ou excluí-lo.
@@ -3244,17 +3388,26 @@ Comentário:
 Compact Context
 Compactar contexto
 
+Compact sent.
+Compactação enviada.
+
 Compiles
 Compilações
 
 Compiling
 Compilando
 
+Complete Sign-In
+Concluir login
+
 Completed before failure:
 Concluído antes da falha:
 
 Completed before stopping:
 Concluído antes de parar:
+
+Completing…
+Concluindo…
 
 Compress
 Compactar
@@ -3328,8 +3481,20 @@ Conectar host remoto…
 Connect automatically when you put them in near this computer
 Conectar ao pôr os AirPods nos ouvidos perto deste computador
 
+Connect to a host before adding to its Vault.
+Conecte-se a um host antes de adicionar ao Cofre dele.
+
+Connect to a host before launching a lead agent.
+Conecte-se a um host antes de iniciar um agente líder.
+
 Connect to a host before making a project.
 Conecte-se a um host antes de criar um projeto.
+
+Connect to a host before opening a terminal.
+Conecte-se a um host antes de abrir um terminal.
+
+Connect to a host before signing in to a provider.
+Conecte-se a um host antes de entrar em um provedor.
 
 Connect to this host to see its files.
 Conecte-se a este host para ver os arquivos dele.
@@ -3381,6 +3546,9 @@ Conectando de novo…
 
 Connecting to Telegram…
 Conectando ao Telegram…
+
+Connecting to host…
+Conectando ao host…
 
 Connecting to {} again…
 Conectando a {} de novo…
@@ -3485,6 +3653,9 @@ Cópia de {} concluída.
 Copied {}. It leaves the clipboard in {} seconds.
 {} copiado. Será apagado da área de transferência em {} segundos.
 
+Copied!
+Copiado!
+
 Copies the olo-armadad this app carries into a new folder of root’s, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 Copia o olo-armadad que este app traz para uma pasta nova do root, confere a cópia com sua soma SHA-256, instala /usr/local/bin/olo-armadad a partir dela e liga /usr/local/bin/oa.
 
@@ -3553,6 +3724,9 @@ Copiar link de entrada
 
 Copy Text
 Copiar texto
+
+Copy URL
+Copiar URL
 
 Copy Username
 Copiar nome de usuário
@@ -3785,6 +3959,9 @@ Não foi possível ler os arquivos colados em {}: {}.
 Couldn’t read the key: {}
 Não foi possível ler a chave: {}
 
+Couldn’t read your password store: {}
+Não foi possível ler seu cofre de senhas: {}
+
 Couldn’t remove
 Não foi possível remover
 
@@ -3938,11 +4115,20 @@ Recortar…
 Current hardware state
 Estado atual do hardware
 
+Current host account: Not signed in
+Conta atual do host: sem login
+
+Current host account: {}
+Conta atual do host: {}
+
 Custom
 Personalizado
 
 Custom Message…
 Mensagem personalizada…
+
+Custom Model
+Modelo personalizado
 
 Custom {} once applied (on {} until then)
 Personalizado: {} após aplicar (até lá, {})
@@ -4034,6 +4220,9 @@ Dias:
 Decided
 Decidido
 
+Decisions
+Decisões
+
 Decline
 Recusar
 
@@ -4118,6 +4307,12 @@ Excluir marca
 Delete Row
 Excluir linha
 
+Delete Screen
+Excluir tela
+
+Delete Screen…
+Excluir tela…
+
 Delete Section
 Excluir seção
 
@@ -4135,6 +4330,9 @@ Excluir cofre…
 
 Delete a word
 Apagar uma palavra
+
+Delete the Screen “{}”?
+Excluir a tela “{}”?
 
 Delete the event
 Apagar o evento
@@ -4220,6 +4418,9 @@ Excluindo backups
 Deleting the backups’ folder in Google Drive
 Excluindo a pasta de backups no Google Drive
 
+Deleting the screen didn’t work: {}
+Não foi possível excluir a tela: {}
+
 Deleting the unfinished backup
 Excluindo o backup incompleto
 
@@ -4232,6 +4433,9 @@ Excluindo {} de {}
 Deleting {}: {} of {}
 Excluindo {}: {} de {}
 
+Deleting…
+Excluindo…
+
 Deny
 Negar
 
@@ -4240,6 +4444,9 @@ Acesso para desinstalar
 
 Deprovision Host
 Desinstalar do host
+
+Deprovision Host…
+Desprovisionar host…
 
 Deprovision Stopped
 Desinstalação interrompida
@@ -4348,6 +4555,12 @@ Escurecer a tela integrada em repouso
 
 Dim the display while you look away
 Escurecer a tela quando você desviar o olhar
+
+Direct host sign-in ({})
+Login direto no host ({})
+
+Direct · auto-resumes agents
+Direto · retoma os agentes sozinho
 
 Disable Copy-on-Write on index.db
 Desativar copy-on-write em index.db
@@ -4579,6 +4792,9 @@ Não criar
 Don’t Trust
 Não confiar
 
+Don’t Trust Folder
+Não confiar na pasta
+
 Double-press speed
 Intervalo entre dois toques
 
@@ -4707,6 +4923,9 @@ Garoa e neve fraca
 
 Drizzle and snow
 Garoa e neve
+
+Drop here
+Soltar aqui
 
 Drop on lift
 Soltar ao levantar o dedo
@@ -4891,6 +5110,12 @@ Editar…
 Effort
 Esforço
 
+Effort updated.
+Esforço atualizado.
+
+Effort:
+Esforço:
+
 Eighth folder
 Oitava pasta
 
@@ -4996,6 +5221,9 @@ Cadastrando {}
 Enter Full Screen
 Entrar em tela cheia
 
+Enter a username, a password, or both.
+Digite um nome de usuário, uma senha ou ambos.
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 Digite o endereço SSH de um usuário com acesso sudo (ex.: admin@build-server).
 
@@ -5037,6 +5265,9 @@ Disco inteiro
 
 Entries
 Entradas
+
+Entry
+Entrada
 
 Erase All Backups…
 Apagar todos…
@@ -5092,6 +5323,9 @@ A cada 2 semanas
 Every 2 weeks
 A cada 2 semanas
 
+Every Agent of This Project Can Use Its Vault
+Todos os agentes deste projeto podem usar o cofre dele
+
 Every Application
 Todos os aplicativos
 
@@ -5118,6 +5352,18 @@ Qualquer conta deste host pode ler seu nome, e-mail e impressão digital da chav
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 Todo agente e todo terminal fica em um projeto. Crie um, com sua pasta no host, para iniciar o agente líder ou abrir um terminal ali.
+
+Every agent of this project can read and use what is here.
+Todo agente deste projeto pode ler e usar o que está aqui.
+
+Every agent of this project can read and use what you add here.
+Todo agente deste projeto pode ler e usar o que você adicionar aqui.
+
+Every agent of this project can read and use what you import here. It stays in your password store as it is.
+Todo agente deste projeto pode ler e usar o que você importar aqui. Continua no seu cofre de senhas como está.
+
+Every agent’s screens have every item in its project’s Vault.
+As telas de cada agente têm todos os itens do Cofre do seu projeto.
 
 Every backup from the last hour, then {} and {}.
 Todos os backups da última hora, depois {} e {}.
@@ -5435,6 +5681,15 @@ Sensação térmica de {}
 Feet
 Pés
 
+Fetching Chrome
+Baixando o Chrome
+
+Fetching Olo’s release
+Baixando a versão do Olo
+
+Fetching a font with emoji
+Baixando uma fonte com emoji
+
 Fetching the forecast…
 Buscando a previsão…
 
@@ -5446,6 +5701,9 @@ Menos janelas principais
 
 Field
 Campo
+
+Field:
+Campo:
 
 Fifth folder
 Quinta pasta
@@ -5488,6 +5746,9 @@ Arquivo…
 
 Fill It In
 Preencher
+
+Fill Password…
+Preencher senha…
 
 Filter
 Filtrar
@@ -5533,6 +5794,9 @@ Buscar:
 
 Finding the server…
 Procurando o servidor…
+
+Finding what its agent may type…
+Procurando o que o agente pode digitar…
 
 Find…
 Buscar…
@@ -5687,6 +5951,12 @@ Nevoeiro provável · diferença {}
 Folder
 Pasta
 
+Folder limits no longer kept: {}
+Limites de pasta não são mais respeitados: {}
+
+Folder limits taken out.
+Limites de pasta removidos.
+
 Folder taken
 Pasta ocupada
 
@@ -5704,6 +5974,9 @@ Pastas por nome, arquivos por data
 
 Folders kept in step
 Pastas sincronizadas
+
+Follow the Look
+Seguir a aparência
 
 Follows Other Mice below. Recommended for it: {}.
 Segue Outros mouses, abaixo. Ajuste recomendado: {}.
@@ -5779,6 +6052,9 @@ Esquecer…
 
 Forgot {}: pair with it again to use it.
 {} foi esquecido. Emparelhe-o novamente para usá-lo.
+
+Fork created in new read-only pane.
+Bifurcação criada em um novo painel somente leitura.
 
 Fork into New Pane
 Bifurcar em novo painel
@@ -5858,6 +6134,12 @@ Frequências
 From
 De
 
+From Your Password Store
+Do seu cofre de senhas
+
+From an older Olo. Update it to manage it here: its accounts stay, and nothing it’s answering is cut.
+De um Olo mais antigo. Atualize-o para gerenciá-lo aqui: as contas dele ficam, e nada que ele esteja atendendo é cortado.
+
 From its next start, {}’s requests go through {}’s Token Pool and its accounts.
 A partir do próximo início, as solicitações de {} passam pelo Token Pool de {} e suas contas.
 
@@ -5872,6 +6154,15 @@ De agora em diante, arquivos sem uso há {} dias são removidos de ~/tmp.
 
 From the network
 Da rede
+
+From this project’s Vault as this older host gives it: every item to its lead’s screens, and to another agent’s only what the lead shares with it.
+Do Cofre deste projeto, como este host mais antigo o fornece: todos os itens às telas do líder, e às de outro agente só o que o líder compartilha com ele.
+
+From this project’s Vault, which every agent of it can use.
+Do Cofre deste projeto, que todo agente dele pode usar.
+
+From this project’s Vault.
+Do Cofre deste projeto.
 
 From your next login, Passwords can be ssh’s agent here too.
 A partir da próxima sessão, o Passwords também poderá atuar como agente SSH aqui.
@@ -5888,8 +6179,14 @@ De {} a {}
 From:
 De:
 
+Full Permissions
+Permissões totais
+
 Full Permissions (Skip Prompts)
 Permissões totais (pular confirmações)
+
+Full Permissions — skip all approval prompts
+Permissões totais — pular todas as confirmações de aprovação
 
 Full Screen
 Tela cheia
@@ -5899,6 +6196,9 @@ Largura total
 
 Full access couldn't be asked for. {}
 Não foi possível solicitar acesso total. {}
+
+Full permissions updated; restarting agent seamlessly with verified resume.
+Permissões totais atualizadas; o agente reinicia sem interrupção e retoma de forma verificada.
 
 Full speed
 Velocidade máxima
@@ -5986,6 +6286,9 @@ Dar a compiladores e linkers só a memória livre
 
 Give it a name.
 Dê um nome.
+
+Give the item a title.
+Dê um título ao item.
 
 Give your SSH keys and clipboard only to\na host you trust as much as this computer.
 Compartilhe suas chaves SSH e a área de transferência\napenas com um host em que você confia tanto quanto neste computador.
@@ -6329,6 +6632,9 @@ Ocultar lista
 Hide Others
 Ocultar outras
 
+Hide Sidebar
+Ocultar barra lateral
+
 Hide Tab When Tiled
 Ocultar aba em mosaico
 
@@ -6412,6 +6718,12 @@ Lista de hosts:
 
 Host Status:
 Status do host:
+
+Host deprovisioned and restored cleanly.
+Host desprovisionado e restaurado sem pendências.
+
+Host {} Account
+Conta {} do host
 
 Host “{}”
 Host “{}”
@@ -6563,11 +6875,33 @@ Importar arquivo de chave
 Import WireGuard…
 Importar WireGuard…
 
+Import from Passwords…
+Importar do Passwords…
+
+Import into the Vault
+Importar para o Cofre
+
+Import {n} Items
+one: Importar {n} item
+other: Importar {n} itens
+
 Imported the key.
 A chave foi importada.
 
 Imported {}{}{}. Apps that are open take some settings when they next start.{}
 Importado {}{}{}. Alguns ajustes só entram em vigor quando os apps abertos forem reiniciados.{}
+
+Imported “{}” into the Vault.
+“{}” importado para o Cofre.
+
+Imported “{}” into the Vault: every agent of this project can use it.
+“{}” importado para o Cofre: todo agente deste projeto pode usá-lo.
+
+Imported “{}” into the Vault: only this project’s lead can use it until this host is set up again.
+“{}” importado para o Cofre: só o líder deste projeto pode usá-lo até este host ser configurado de novo.
+
+Importing {} of {}…
+Importando {} de {}…
 
 Import…
 Importar…
@@ -6800,6 +7134,9 @@ Instalar o olo-armadad e o comando “oa”
 Install the Helper…
 Instalar componente auxiliar…
 
+Install the program on the host first.
+Instale o programa no host primeiro.
+
 Install what Agent Screens draw with
 Instalar o que as telas de agente usam para desenhar
 
@@ -6820,6 +7157,9 @@ Instalados na sua pasta pessoal lá, na sua conta; só o git precisa de root.
 
 Installed in your home folder there, as you; nothing runs as root.
 Instalados na sua pasta pessoal lá, na sua conta; nada roda como root.
+
+Installed, but its service isn’t running.
+Instalado, mas o serviço dele não está rodando.
 
 Installing
 Instalando
@@ -7025,6 +7365,12 @@ Itálico
 Item
 Item
 
+Item:
+Item:
+
+Items
+Itens
+
 Its Conversations Couldn’t Be Listed
 Não foi possível listar as conversas
 
@@ -7033,6 +7379,9 @@ Seu grupo para outra janela
 
 Its Output Isn’t Shown
 A saída não é mostrada
+
+Its accounts are paused
+As contas dele estão pausadas
 
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 Os logins das contas dele são removidos junto: para usar essas contas de novo, entre novamente.
@@ -7067,6 +7416,9 @@ Conversa a escolher
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 No perfil de bateria (Modos de energia), o decodificador usa menos energia que a CPU. Com a opção desativada, a CPU decodifica ao usar a bateria.
 
+Its endpoint settings
+Configurações do próprio endpoint
+
 Its file, {}, is removed
 O arquivo {} será removido
 
@@ -7084,6 +7436,9 @@ As instruções de desenvolvedor da pasta dele continuam valendo; as regras do O
 
 Its harness says it is in this one
 O programa diz que está nesta
+
+Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
+O histórico, o perfil do Chrome e o que ela guardou vão para a Lixeira da conta no host.
 
 Its id, for oa, is made from its name.
 O id para o oa é formado a partir do nome.
@@ -7129,6 +7484,9 @@ Próprio
 
 Its own sensor
 Sensor próprio
+
+Its own sign-in
+Login próprio
 
 Its packager wrote nothing.
 O mantenedor do pacote não deixou uma descrição.
@@ -7246,6 +7604,21 @@ Variação da latência:
 Job
 Job
 
+Job {} failed
+Job {} falhou
+
+Job {} failed (exit {})
+Job {} falhou (saída {})
+
+Job {} passed
+Job {} passou
+
+Job {} started
+Job {} iniciado
+
+Job {} was cancelled
+Job {} cancelado
+
 Jobs
 Jobs
 
@@ -7284,6 +7657,12 @@ Manter
 
 Keep It Going
 Continuar tarefa
+
+Keep It Going disabled.
+Continuar tarefa desativado.
+
+Keep It Going enabled.
+Continuar tarefa ativado.
 
 Keep It Going in “{}”
 Continuar tarefa em “{}”
@@ -7591,14 +7970,41 @@ Latência
 Later: until more is waiting
 Adiar até haver mais itens pendentes
 
+Launch Lead Agent
+Iniciar agente líder
+
 Launch Lead Agent…
 Iniciar agente líder…
 
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 Inicie o agente líder do projeto ou abra um terminal, e a frota aparece aqui: quem trabalha em quê e o que passa entre eles.
 
+Launched lead agent {} (full permissions).
+Agente líder {} iniciado (permissões totais).
+
+Launched lead agent {}.
+Agente líder {} iniciado.
+
+Launches with --approve (trusts project tools without prompts).
+Inicia com --approve (confia nas ferramentas do projeto sem perguntar).
+
+Launches with --dangerously-bypass-approvals-and-sandbox.
+Inicia com --dangerously-bypass-approvals-and-sandbox.
+
+Launches with --dangerously-skip-permissions.
+Inicia com --dangerously-skip-permissions.
+
+Launching…
+Iniciando…
+
 Layout:
 Disposição:
+
+Lead Agent Configuration
+Configuração do agente líder
+
+Lead Handle
+Identificador do líder
 
 Lead Handle and Working Directory are required.
 O identificador do líder e o diretório de trabalho são obrigatórios.
@@ -7887,6 +8293,9 @@ Local
 
 Local Unix socket
 Socket Unix local
+
+Local or SSH+QUIC via op://
+Local ou SSH+QUIC via op://
 
 Local socket
 Socket local
@@ -8251,11 +8660,17 @@ Recriando suas sessões em {}
 Manage Hosts
 Gerenciar hosts
 
+Manage Hosts…
+Gerenciar hosts…
+
 Manage Host…
 Gerenciar host…
 
 Manage Rex Server…
 Gerenciar servidor Rex…
+
+Manage Token Pool…
+Gerenciar Token Pool…
 
 Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
 Gerencie as contas e o serviço dele na janela dele. Sincronizar do desktop… lá leva as suas.
@@ -8397,6 +8812,9 @@ As mensagens estão chegando. Ative Sincronizar contatos para receber os contato
 
 Messages: each as it comes, answered in place
 Mensagens: receba e responda no mesmo lugar
+
+Message…
+Mensagem…
 
 Meter
 Medidor
@@ -8716,11 +9134,23 @@ Mover para outro host…
 Move to Archive
 Mover para o arquivo
 
+Move to Blocked
+Mover para “Bloqueado”
+
+Move to Decisions
+Mover para “Decisões”
+
+Move to Doing
+Mover para “Em andamento”
+
 Move to New Window
 Mover para nova janela
 
 Move to Trash
 Mover para a lixeira
+
+Move to Up Next
+Mover para “A seguir”
 
 Move to Workspace
 Mover para o espaço de trabalho
@@ -8820,6 +9250,9 @@ Tempo de consulta do nome
 
 Name or text
 Nome ou texto
+
+Name, vault, username or address
+Nome, cofre, usuário ou endereço
 
 Name:
 Nome:
@@ -8971,6 +9404,9 @@ Nova tela
 New Screenshot
 Nova captura de tela
 
+New Screen’s Name
+Nome da nova tela
+
 New Section
 Nova seção
 
@@ -8983,6 +9419,9 @@ Nova seção…
 New Session
 Nova sessão
 
+New Sign-In Link
+Novo link de login
+
 New Signature…
 Nova assinatura…
 
@@ -8994,6 +9433,9 @@ Nova aba no grupo
 
 New Terminal
 Novo terminal
+
+New Terminal in Folder…
+Novo terminal na pasta…
 
 New To-Do
 Nova tarefa
@@ -9271,11 +9713,26 @@ Nenhuma tarefa selecionada
 No VPNs. Import a WireGuard configuration, or add one with its maker's app.
 Nenhuma VPN. Importe uma configuração do WireGuard ou adicione uma pelo app do provedor.
 
+No account
+Nenhuma conta
+
 No account is listed: nobody can sign in through the login server.
 Nenhuma conta listada: ninguém pode entrar pelo servidor de login.
 
+No accounts in the pool. Choose Manage Token Pool… to sign in to one.
+Nenhuma conta no pool. Escolha “Gerenciar Token Pool…” para entrar em uma.
+
+No accounts in the pool. Open Token Pool to add one.
+Nenhuma conta no pool. Abra o Token Pool para adicionar uma.
+
+No accounts yet.
+Nenhuma conta ainda.
+
 No active SSH authentication request.
 Nenhuma solicitação ativa de autenticação SSH.
+
+No agent selected.
+Nenhum agente selecionado.
 
 No agents
 Nenhum agente
@@ -9342,6 +9799,9 @@ Nenhum ambiente.
 
 No event from a year back to two years on has “{}” in its title, its place or its notes.
 Não há eventos com “{}” no título, local ou notas entre o ano passado e os próximos dois anos.
+
+No folders in here.
+Nenhuma pasta aqui.
 
 No folders on {} are kept in step here. An agent there keeps one with:
 Nenhuma pasta de {} fica sincronizada aqui. Um agente de lá sincroniza uma com:
@@ -9445,6 +9905,9 @@ Nenhum repositório ainda.
 No screen recordings yet. Record one with ⌘⇧6.
 Ainda não há gravações de tela. Grave uma com ⌘⇧6.
 
+No screens yet.
+Nenhuma tela ainda.
+
 No sessions
 Nenhuma sessão
 
@@ -9459,6 +9922,9 @@ O systemctl não foi encontrado neste host, então o olo-armadad não pode ser i
 
 No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
 Nenhum terminal foi aberto: a conexão ou o projeto mudou enquanto a pasta era escolhida. Escolha-a de novo.
+
+No thread to follow the host’s screens: {}
+Nenhuma thread para acompanhar as telas do host: {}
 
 No to-dos
 Nenhuma tarefa
@@ -9477,6 +9943,9 @@ Nenhum widget. Adicione um abaixo.
 
 No {} for this account.
 Esta conta não tem {}.
+
+No, Exit
+Não, sair
 
 No: it did no better ({}), so the weights before stay
 Não houve melhora ({}). Os pesos anteriores foram mantidos
@@ -9598,6 +10067,9 @@ Não aplicado.
 Not applied: an administrator's password is needed.
 Não aplicado. É preciso informar a senha de administrador.
 
+Not asked yet
+Ainda não perguntado
+
 Not at their prompts in time, so the move’s message isn’t typed in: {}.
 Não estavam no prompt a tempo, então a mensagem da mudança não é digitada: {}.
 
@@ -9682,6 +10154,9 @@ Nenhum no último minuto. {} desde que a janela foi aberta
 Not installed
 Não instalado
 
+Not installed. Agents on this host use each program’s own sign-in.
+Não instalado. Os agentes deste host usam o login próprio de cada programa.
+
 Not known
 Desconhecido
 
@@ -9744,6 +10219,9 @@ Não configurado: {}.
 
 Not shaped: as fast as it goes.
 Sem limitação de velocidade.
+
+Not signed in
+Sem login
 
 Not signed in. (API ID {}.)
 Conta desconectada. (ID da API {}.)
@@ -9841,6 +10319,12 @@ Nada mudou ainda.
 Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
 Nada aconteceu desde que este projeto foi exibido. Mensagens, jobs e perguntas aparecem aqui conforme acontecem.
 
+Nothing has passed yet.
+Nada aconteceu ainda.
+
+Nothing here
+Nada aqui
+
 Nothing in the history yet.
 O histórico ainda está vazio.
 
@@ -9861,6 +10345,9 @@ Até lá, nada é salvo.
 
 Nothing is saved while Armada can’t read its settings.
 Nada é salvo enquanto o Armada não conseguir ler suas configurações.
+
+Nothing matches.
+Nada corresponde.
 
 Nothing more today
 Nada mais hoje
@@ -10015,6 +10502,9 @@ Agora: {}
 Now: {}, in Passwords.
 Agora: {}, no Passwords.
 
+Nudge the agent to continue working whenever its turn ends while unfinished.
+Incentiva o agente a continuar trabalhando sempre que o turno dele terminar sem concluir.
+
 Num Lock on when Olo starts
 Ativar Num Lock ao iniciar o Olo
 
@@ -10087,8 +10577,14 @@ Os binários e as unidades systemd do Olo Agent Armada foram removidos. A conta 
 Olo Agent Armada binaries and systemd units have been removed. ~/.local/state/olo-armada was kept as requested.
 Os binários e as unidades systemd do Olo Agent Armada foram removidos. ~/.local/state/olo-armada foi mantido, como pedido.
 
+Olo Agent Armada couldn’t connect to the host daemon. Click Set Up Host… to launch the guided setup wizard, or open Manage Hosts… to connect to another machine.
+O Olo Agent Armada não conseguiu se conectar ao daemon do host. Clique em Configurar host… para abrir o assistente de configuração, ou abra Gerenciar hosts… para se conectar a outra máquina.
+
 Olo Agent Armada doesn’t sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents: use it.
 O Olo Agent Armada não isola os agentes: um agente pode fazer tudo o que a conta do host pode, ou seja, na sua própria conta, tudo o que você pode. A configuração cria uma conta separada para os agentes: use-a.
+
+Olo Agent Armada doesn’t sandbox agents: these folder limits (path_acl) aren’t kept. Takes them out of these manifests and kinds; nothing is restarted.
+O Olo Agent Armada não coloca agentes em sandbox: estes limites de pasta (path_acl) não são respeitados. Remove-os destes manifestos e tipos; nada é reiniciado.
 
 Olo Agent Armada has been removed from this host.
 O Olo Agent Armada foi removido deste host.
@@ -10282,6 +10778,12 @@ O Olo dizendo seu nome
 Olo updates its skills for agents at each agent’s start, or now.
 O Olo atualiza suas habilidades para agentes a cada início de um agente, ou agora.
 
+Olo {} is on the host
+Olo {} está no host
+
+Olo {} is there. {}
+Olo {} está lá. {}
+
 Olo's Choice
 Escolha do Olo
 
@@ -10314,6 +10816,9 @@ A ponte do Olo está em “{}”.
 
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 A ponte do Olo não está em “{}”. Para instalá-la, escolha Agentes ▸ Instalar ponte do Olo.
+
+Olo’s helper couldn’t be put on the host: {}
+Não foi possível colocar o auxiliar do Olo no host: {}
 
 Olo’s helper for hosts is being put there, under the account the daemon runs as.
 O auxiliar do Olo para hosts está sendo colocado lá, na conta com que o daemon roda.
@@ -10435,6 +10940,9 @@ Na tailnet como {}.
 On this computer
 Neste computador
 
+On this host a lead’s screens have every item in its project’s Vault, and another agent’s only what its lead shares with it, until the host is set up again.
+Neste host, as telas de um líder têm todos os itens do Cofre do projeto, e as de outro agente só o que o líder compartilha com ele, até o host ser configurado de novo.
+
 On your phone, open Telegram ▸ Settings ▸ Devices ▸ Link Desktop Device, and point it at this code.
 No celular, abra Telegram ▸ Configurações ▸ Dispositivos ▸ Conectar desktop e aponte a câmera para este código.
 
@@ -10498,6 +11006,9 @@ Códigos de uso único
 Only Zip and 7-Zip archives can have a password.
 Só arquivos ZIP e 7-Zip aceitam senha.
 
+Only an agent’s own screens are filled from the Vault: this one is the account’s.
+Só as telas próprias de um agente são preenchidas pelo cofre: esta é da conta.
+
 Only an https:// address: one that can be listened in on could be changed on its way.
 Use um endereço https://. Em uma conexão desprotegida, o conteúdo pode ser alterado no caminho.
 
@@ -10512,6 +11023,12 @@ Manter só a cópia mais recente de cada notificação
 
 Only this computer can reach these sessions.
 Apenas este computador pode acessar estas sessões.
+
+Only this project’s lead can use what you add here, until this host is set up again.
+Só o líder deste projeto pode usar o que você adicionar aqui, até este host ser configurado de novo.
+
+Only this project’s lead can use what you import here, until this host is set up again. It stays in your password store as it is.
+Só o líder deste projeto pode usar o que você importar aqui, até este host ser configurado de novo. Continua no seu cofre de senhas como está.
 
 Only when I choose Sync Now
 Somente ao escolher Sincronizar agora
@@ -10597,6 +11114,9 @@ Abrir Telegram
 Open There
 Abrir lá
 
+Open Token Pool
+Abrir Token Pool
+
 Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Abra o Token Pool para entrar numa conta do Claude ou do ChatGPT. Os programas configurados para usar o pool a compartilham.
 
@@ -10623,6 +11143,9 @@ Arquivos abertos
 
 Open files and tasks
 Arquivos abertos e tarefas
+
+Open in Browser
+Abrir no navegador
 
 Open in Google Drive
 Abrir no Google Drive
@@ -10756,6 +11279,18 @@ Outras versões:
 Other workspaces’ applications start collapsed
 Iniciar com os apps dos outros espaços recolhidos
 
+Otherwise Pi asks as it always does: it has no auto mode.
+Senão, o Pi pergunta como sempre: ele não tem modo automático.
+
+Otherwise it starts in Codex’s auto mode, with no sandbox: its commands and edits run unasked, as the host’s account. Codex’s reviewer, a second model at the same provider, is asked only about what Codex sends it, such as a forced rm. What it refuses isn’t run and isn’t put to you: the agent stops and asks, and your message saying to run it is its permission.
+Senão, ele inicia no modo automático do Codex, sem sandbox: os comandos e edições dele rodam sem perguntar, como a conta do host. O revisor do Codex, um segundo modelo no mesmo provedor, só é consultado sobre o que o Codex envia a ele, como um rm forçado. O que ele recusa não é executado nem levado a você: o agente para e pergunta, e sua mensagem dizendo para executar é a permissão dele.
+
+Otherwise it starts in auto mode (--mode auto): Antigravity runs edits and the commands it judges safe in a sandbox of its own. A command it doesn’t clear, such as one outside that sandbox, waits for you as an approval.
+Senão, ele inicia no modo automático (--mode auto): o Antigravity executa edições e os comandos que julga seguros em um sandbox próprio. Um comando que ele não libera, como um fora desse sandbox, espera por você como uma aprovação.
+
+Otherwise it starts in auto mode (--permission-mode auto): what Claude Code’s check blocks is refused. The agent stops and asks, and your message naming the action is its permission.
+Senão, ele inicia no modo automático (--permission-mode auto): o que a verificação do Claude Code bloqueia é recusado. O agente para e pergunta, e sua mensagem nomeando a ação é a permissão dele.
+
 Other…
 Outro…
 
@@ -10767,6 +11302,9 @@ Desatualizada em {}
 
 Out of memory:
 Sem memória:
+
+Out of quota
+Sem cota
 
 Out of quota ({})
 Sem cota ({})
@@ -10794,6 +11332,9 @@ Visão geral de todas as janelas
 
 Overwrite the old data with zeros (slow)
 Sobrescrever os dados antigos com zeros (lento)
+
+Owner
+Responsável
 
 PDF…
 PDF…
@@ -10987,6 +11528,9 @@ O sudo sem senha está desativado para {}. A senha é usada uma vez, na configur
 Passwords
 Passwords
 
+Passwords Come from the Vault
+As senhas vêm do Cofre
+
 Passwords and SSH keys you put here are kept for this project.
 As senhas e chaves SSH que você colocar aqui ficam guardadas para este projeto.
 
@@ -11089,6 +11633,12 @@ Colar como anexo
 Paste into Folder
 Colar na pasta
 
+Paste the authorization code from your browser before continuing.
+Cole o código de autorização do seu navegador antes de continuar.
+
+Paste the authorization code returned by the browser…
+Cole o código de autorização devolvido pelo navegador…
+
 Paste the key
 Cole a chave
 
@@ -11151,6 +11701,9 @@ other: Supervisor de desempenho: {n} ocorrências urgentes
 Permission
 Permissão
 
+Permissions & Autonomous Assist
+Permissões e ajuda autônoma
+
 Permissions…
 Permissões…
 
@@ -11168,6 +11721,9 @@ Configurações do telefone…
 
 Phone number:
 Número de telefone:
+
+Pi uses the endpoints its own settings name.
+O Pi usa os endpoints que suas próprias configurações indicam.
 
 Pick a day
 Escolher um dia
@@ -11565,6 +12121,9 @@ Protocolo
 Protocol Buffers
 Protocol Buffers
 
+Provider
+Provedor
+
 Provider busy · retry {}s
 Provedor ocupado · nova tentativa em {} s
 
@@ -11597,6 +12156,9 @@ Colocando o programa auxiliar do Olo nos dois hosts
 
 Putting it in place
 Colocando no lugar
+
+Putting it under the account
+Colocando sob a conta
 
 Putting {} back
 Restaurando {}
@@ -11654,6 +12216,9 @@ Encerrar {} processos
 
 Quit, dropping the touches
 Sair e descartar os toques
+
+Quota Left
+Cota restante
 
 Quotas:
 Cotas:
@@ -11730,6 +12295,12 @@ Lido há {} h
 Read {} min ago
 Lido há {} min
 
+Read-Only Fork of Session {}
+Bifurcação somente leitura da sessão {}
+
+Read-only fork of {} · writes stay routed to {}
+Bifurcação somente leitura de {} · as gravações continuam indo para {}
+
 Reading /etc/hosts…
 Lendo /etc/hosts…
 
@@ -11759,6 +12330,9 @@ Lendo o histórico de alterações…
 
 Reading the clock…
 Lendo o relógio…
+
+Reading the folder…
+Lendo a pasta…
 
 Reading the index again
 Relendo o índice
@@ -12033,6 +12607,15 @@ Remover gráfico
 Remove Host
 Remover host
 
+Remove Item
+Remover item
+
+Remove Item…
+Remover item…
+
+Remove Limits
+Remover limites
+
 Remove Olo Agent Armada provisioning receipt
 Remover o registro de provisionamento do Olo Agent Armada
 
@@ -12133,6 +12716,9 @@ Remover os wrappers do Olo Agent Armada em ~/.local/bin
 Remove “{}” from Favorites
 Remover “{}” dos favoritos
 
+Remove “{}” from the Vault?
+Remover “{}” do Cofre?
+
 Remove “{}” from the host?
 Remover “{}” do host?
 
@@ -12144,6 +12730,12 @@ Removido deste computador
 
 Removed {}.
 {} removido.
+
+Removed “{}” from the Vault.
+“{}” removido do Cofre.
+
+Removed “{}”. Its agent can pin it again.
+“{}” removido. O agente dele pode fixá-lo de novo.
 
 Removed.
 Removido.
@@ -12267,6 +12859,15 @@ Repositórios
 
 Repository
 Repositório
+
+Req/hr
+Req./h
+
+Requesting {} sign-in URL from host {}…
+Pedindo a URL de login de {} ao host {}…
+
+Requesting {} sign-in URL from this host…
+Pedindo a URL de login de {} a este host…
 
 Requests per Minute
 Solicitações por minuto
@@ -12644,6 +13245,9 @@ Roda como sua conta de usuário, sem privilégios de root.
 Runs as {}: {}
 Executa como {}: {}
 
+Runs command directly.
+Executa o comando diretamente.
+
 Runs on
 Executa em
 
@@ -12938,6 +13542,9 @@ Protetor de tela
 Screens
 Telas
 
+Screens on {}
+Telas em {}
+
 Screenshot
 Captura de tela
 
@@ -13060,6 +13667,9 @@ Desmarcar tudo
 
 Select a line to read it whole.
 Selecione uma linha para lê-la por inteiro.
+
+Select a program.
+Selecione um programa.
 
 Select a repository to see everything about it.
 Selecione um repositório para ver os detalhes.
@@ -13248,20 +13858,29 @@ Configurar de novo
 Set Up Again…
 Configurar de novo…
 
+Set Up Agent Screens
+Configurar telas de agentes
+
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
-Para limpar o histórico de uma tela daqui, escolha “Set Up Agent Screens” de novo para “{}”.
+Para limpar o histórico de uma tela daqui, escolha “Configurar telas de agentes” de novo para “{}”.
 
 Set Up Agent Screens on “{}” again to delete a screen from here.
-Para excluir uma tela daqui, escolha “Set Up Agent Screens” de novo para “{}”.
+Para excluir uma tela daqui, escolha “Configurar telas de agentes” de novo para “{}”.
 
 Set Up Agent Screens on “{}” again to stop a screen from here.
-Para parar uma tela daqui, escolha “Set Up Agent Screens” de novo para “{}”.
+Para parar uma tela daqui, escolha “Configurar telas de agentes” de novo para “{}”.
 
 Set Up Agent Screens on “{}” again to take control.
-Para assumir o controle, escolha “Set Up Agent Screens” de novo para “{}”.
+Para assumir o controle, escolha “Configurar telas de agentes” de novo para “{}”.
 
 Set Up Host
 Configurar host
+
+Set Up Host Again…
+Configurar host de novo…
+
+Set Up Host…
+Configurar host…
 
 Set Up New Host…
 Configurar novo host…
@@ -13374,6 +13993,9 @@ Configurando {}…
 Setting it: an administrator’s password is asked…
 Aplicando ajuste. Informe a senha de administrador…
 
+Setting the host up again installs what is missing (it asks for an administrator’s sign-in there). If you install it yourself, choose Check Again.
+Configurar o host de novo instala o que falta (lá ele pede o login de um administrador). Se você mesmo instalar, escolha Verificar novamente.
+
 Setting up backups to {}…
 Configurando backups em {}…
 
@@ -13469,6 +14091,9 @@ Curto
 
 Short, in the middle
 Curto, no centro
+
+Shortcut: choice {} ({})
+Atalho: opção {} ({})
 
 Shortcuts
 Atalhos
@@ -13590,6 +14215,9 @@ Para exibir uma janela, clique com o botão direito no título ou use sua linha 
 Show banners for:
 Mostrar banners por:
 
+Show hidden folders
+Mostrar pastas ocultas
+
 Show icons in the Deskbar menu
 Mostrar ícones no menu da Deskbar
 
@@ -13698,6 +14326,9 @@ Entrar no Tailscale
 Sign In to Tailscale…
 Entrar no Tailscale…
 
+Sign In to {}
+Entrar em {}
+
 Sign In to {} Separately…
 Entrar em {} separadamente…
 
@@ -13715,6 +14346,9 @@ Sair da conta…
 
 Sign in as an account with sudo access (e.g. sam@host, not olo-agent-armada).
 Entre como uma conta com acesso sudo (ex.: sam@host, não olo-agent-armada).
+
+Sign in needed
+Login necessário
 
 Sign in to connect this server to Tailscale.
 Entre para conectar este servidor ao Tailscale.
@@ -13740,6 +14374,15 @@ Entrar em “{}”
 Sign-In Needed
 É preciso entrar
 
+Sign-In URL
+URL de login
+
+Sign-In URL:
+URL de login:
+
+Sign-in session is not ready yet.
+A sessão de login ainda não está pronta.
+
 Signal
 Sinal
 
@@ -13754,6 +14397,9 @@ Conectado como {}.
 
 Signed in directly as root on {}.
 Conectado diretamente como root no host ({}).
+
+Signed out
+Desconectado
 
 Signed out ({})
 Desconectado ({})
@@ -13770,8 +14416,32 @@ Entrando como {}…
 Signing in to Fastmail…
 Entrando no Fastmail…
 
+Signs In With
+Entra com
+
+Signs in directly on host {} without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
+Entra diretamente no host {} sem mexer na sua conta ativa até terminar. Os agentes do {} em execução reiniciam quando ociosos e retomam suas conversas.
+
+Signs in directly on this host without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
+Entra diretamente neste host sem mexer na sua conta ativa até terminar. Os agentes do {} em execução reiniciam quando ociosos e retomam suas conversas.
+
+Signs in with:
+Entra com:
+
 Sign…
 Assinar…
+
+Since this host was updated {}, every agent of this project can use what is here.
+Desde que este host foi atualizado {}, todo agente deste projeto pode usar o que está aqui.
+
+Since this host was updated {}, every agent of this project can use what is here: 1 item only its lead could use before, an SSH key every agent can now sign in with.
+Desde que este host foi atualizado {}, todo agente deste projeto pode usar o que está aqui: 1 item que só o líder podia usar antes, uma chave SSH com que todo agente agora pode entrar.
+
+Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before, {} every agent can now sign in with.
+Desde que este host foi atualizado {}, todo agente deste projeto pode usar o que está aqui: {} que só o líder podia usar antes, {} com que todo agente agora pode entrar.
+
+Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before.
+Desde que este host foi atualizado {}, todo agente deste projeto pode usar o que está aqui: {} que só o líder podia usar antes.
 
 Site Settings
 Configurações do site
@@ -13793,6 +14463,9 @@ Habilidades
 
 Skills: {}
 Habilidades: {}
+
+Skip all harness approval prompts. Restarts gracefully when idle and resumes.
+Pula todas as confirmações de aprovação do harness. Reinicia com cuidado quando ocioso e retoma.
 
 Skip syncing the index to disk
 Ignorar sincronização do índice no disco
@@ -14089,6 +14762,9 @@ Iniciando os agentes em {}
 
 Starting the agent…
 Iniciando o agente…
+
+Starting the screen didn’t work: {}
+Não foi possível iniciar a tela: {}
 
 Starting {} again and putting {} back
 Reiniciando {} e deixando {} como estava
@@ -14449,6 +15125,9 @@ Executar de imediato um programa que desperta
 
 Switch windows of the application
 Alternar janelas do aplicativo
+
+Switch {} Account
+Trocar conta do {}
 
 Switching
 Alternância
@@ -14828,6 +15507,9 @@ O serviço dos AirPods está parado.
 The Bluetooth service (bluetoothd) isn't running.
 O serviço Bluetooth (bluetoothd) não está em execução.
 
+The CLI’s default
+Padrão da CLI
+
 The CPU doesn't offer “{}”.
 A CPU não oferece “{}”.
 
@@ -14839,6 +15521,9 @@ A GPU
 
 The Host’s Key Couldn’t Be Remembered
 Não foi possível guardar a chave do host
+
+The Look’s Own
+Da aparência
 
 The MTU is a number of bytes.
 A MTU é um número de bytes.
@@ -14861,6 +15546,9 @@ Não foi possível colocar o Token Pool lá: {}
 The Token Pool doesn’t serve {}: {} starts with its own sign-in.
 O Token Pool não atende o {}: {} inicia com o próprio login.
 
+The Token Pool has no account to serve it with yet.
+O Token Pool ainda não tem nenhuma conta para atendê-lo.
+
 The Token Pool no longer supports Antigravity
 O Token Pool não oferece mais suporte ao Antigravity
 
@@ -14872,6 +15560,9 @@ O Token Pool em {} não está em execução: {} inicia com o próprio login.
 
 The Token Pool running on this computer is older: upgrade it first.
 O Token Pool em execução neste computador é mais antigo: atualize-o primeiro.
+
+The Token Pool serves Claude Code and Codex.
+O Token Pool atende o Claude Code e o Codex.
 
 The Token Pool there answered more than an answer is.
 O Token Pool de lá respondeu mais do que cabe em uma resposta.
@@ -15006,11 +15697,17 @@ O comando roda uma vez no novo clone. Deixe vazio para não executar nenhum.
 The computer couldn't be restarted: {}
 Não foi possível reiniciar o computador: {}
 
+The connection to the host ended first.
+A conexão com o host terminou antes.
+
 The connection to this host ended.
 A conexão com este host terminou.
 
 The copy is whole. What stayed is in “{}”.
 A cópia está completa. O que ficou está em “{}”.
+
+The daemon refused.
+O daemon recusou.
 
 The day before, at 9 AM
 No dia anterior, às 9h
@@ -15063,6 +15760,9 @@ Falha no primeiro ajuste fino: {}
 The first look is two minutes after it starts.
 A primeira verificação ocorre dois minutos após iniciar.
 
+The first {} folders of more. Type a path to go further in.
+As primeiras {} pastas de mais. Digite um caminho para ir mais fundo.
+
 The folder can’t be written to.
 Não é possível gravar na pasta.
 
@@ -15072,14 +15772,32 @@ A pasta fica dentro da sua pasta pessoal lá (src/name).
 The hand-written ones: not fine-tuned yet
 Os definidos à mão, ainda sem ajuste fino
 
+The host answered something else than a folder’s listing.
+O host respondeu algo diferente da lista de uma pasta.
+
+The host answered something else than the item.
+O host respondeu algo diferente do item.
+
 The host answered something else than the project.
 O host respondeu algo diferente do projeto.
+
+The host answered something else than the terminal.
+O host respondeu algo diferente do terminal.
 
 The host closed the job’s log before saying anything.
 O host fechou o log do job antes de dizer qualquer coisa.
 
+The host closed the line it tells this app what happens on.
+O host fechou a linha pela qual conta a este app o que acontece.
+
+The host couldn’t be asked: {}
+Não foi possível consultar o host: {}
+
 The host didn’t answer
 O host não respondeu
+
+The host didn’t open the line it tells this app what happens on.
+O host não abriu a linha pela qual conta a este app o que acontece.
 
 The host didn’t run it again.
 O host não o executou de novo.
@@ -15089,6 +15807,9 @@ O host não informou o job.
 
 The host didn’t say what it has.
 O host não informou o que tem.
+
+The host didn’t say what kind of computer it is.
+O host não disse que tipo de computador é.
 
 The host didn’t show its terminal.
 O host não mostrou o terminal dele.
@@ -15102,8 +15823,14 @@ O host lê seu histórico uma vez após uma atualização, para listá-lo aqui: 
 The host said nothing for {} seconds.
 O host não respondeu por {} segundos.
 
+The host stopped telling of its screens.
+O host parou de contar sobre suas telas.
+
 The host’s answer wasn’t understood.
 A resposta do host não foi entendida.
+
+The host’s helper failed.
+O auxiliar do host falhou.
 
 The icons on the desktop (Tracker).
 Os ícones na área de trabalho (Tracker).
@@ -15301,6 +16028,9 @@ Não foi possível esquecer o emparelhamento com {}: {}.
 The password couldn’t be kept in the keyring ({}).
 Não foi possível guardar a senha no chaveiro ({}).
 
+The password is typed into the field that has the keyboard on the screen, and goes through no agent’s terminal.
+A senha é digitada no campo que tem o teclado na tela e não passa pelo terminal de nenhum agente.
+
 The password of “{}” couldn’t be kept: {}
 Não foi possível guardar a senha de “{}”: {}
 
@@ -15462,6 +16192,12 @@ Os serviços do sistema também ficam fora desse núcleo.
 
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 O terminal copiou {}: mais do que uma cópia de terminal pode ter ({}), então sua área de transferência ficou como estava.
+
+The terminal didn’t open: {}
+O terminal não abriu: {}
+
+The terminal you typed in had ended, so what you typed wasn’t sent to it.
+O terminal em que você digitou tinha terminado, então o que você digitou não foi enviado a ele.
 
 The test didn't finish: {}.
 O teste não foi concluído: {}.
@@ -15646,6 +16382,9 @@ Deste computador
 This Host’s Permissions…
 Permissões deste host…
 
+This Host’s Vault Is Its Lead’s
+O Cofre deste host é do seu líder
+
 This Olo upgrades from the build it came from, not from releases.
 Este Olo atualiza a partir da compilação de origem, não por versões publicadas.
 
@@ -15682,6 +16421,9 @@ Esta conta usa uma senha de verificação em duas etapas.
 This backup was made by a newer Olo.
 Este backup foi feito em uma versão mais recente do Olo.
 
+This build of Olo Agent Armada carries no helper for a host of this kind ({}).
+Esta versão do Olo Agent Armada não traz auxiliar para um host deste tipo ({}).
+
 This computer
 Este computador
 
@@ -15702,6 +16444,9 @@ Este computador usa o Fedora {}.
 
 This computer's sensor sees when someone is in front of it.
 O sensor deste computador detecta quando há alguém à sua frente.
+
+This computer’s Token Pool
+Token Pool deste computador
 
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 O Token Pool deste computador não tem contas para sincronizar. Adicione-as primeiro no Token Pool.
@@ -15804,6 +16549,9 @@ Este host não é acessado via SSH: não é possível consultar nem alterar sua 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Este host só exporta um intervalo contínuo de ações. Selecione ações adjacentes ou atualize o Olo no host para exportar um subconjunto filtrado.
 
+This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
+Este host executa um Olo Agent Armada mais antigo: lá, os outros agentes de um projeto usam só o que o agente líder compartilha com eles. Configure o host de novo para atualizá-lo e compartilhar o cofre dele com todos os agentes.
+
 This host’s Olo Agent Armada is older
 O Olo Agent Armada deste host é mais antigo
 
@@ -15824,6 +16572,9 @@ O daemon deste host é anterior a “Executar de novo”: atualize o Olo lá.
 
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 O daemon deste host é anterior à visualização de jobs: atualize o Olo lá para ver aqui a saída de um job.
+
+This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
+O daemon deste host é mais antigo que este app e não consegue listar pastas. Atualize-o em Hosts… ▸ Configurar host, ou digite o caminho da pasta.
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 O olo-armadad deste host é mais antigo e não sabe dizer o que remover {} leva embora: atualize-o (Hosts…, Update…) para remover agentes aqui.
@@ -15869,6 +16620,15 @@ Esta página mostra um código de uso único para {}. A qual login quer adicion�
 
 This picture can’t be shown: {}.
 Esta imagem não pode ser exibida: {}.
+
+This project’s Vault has no password to type yet.
+O Cofre deste projeto ainda não tem senha para digitar.
+
+This project’s Vault has no password to type yet. On this host only its lead’s screens are filled from what you add, until the host is set up again.
+O Cofre deste projeto ainda não tem senha para digitar. Neste host, só as telas do líder são preenchidas com o que você adicionar, até o host ser configurado de novo.
+
+This project’s Vault has no password to type yet: add one in the Vault tab.
+O Cofre deste projeto ainda não tem senha para digitar: adicione uma na aba Cofre.
 
 This removes all this host keeps of {}:
 Isto remove tudo o que este host guarda de {}:
@@ -16092,6 +16852,9 @@ O Token Pool pede a {} que aguarde até uma das cotas ser renovada.
 Token Pool can’t read its record of your clients’ settings
 O Token Pool não consegue ler o registro dos ajustes dos seus clientes
 
+Token Pool couldn’t be opened: {}
+Não foi possível abrir o Token Pool: {}
+
 Token Pool couldn’t start again just now; it is still running.
 O Token Pool não conseguiu reiniciar agora; ele continua em execução.
 
@@ -16263,6 +17026,12 @@ Modelo treinado com {} toques seus ({} palmas e {} dedos). Ele fica salvo com os
 Trained on {} of your touches, it did worse than Olo's untrained model on the {} kept back to test it, so it wasn't saved and nothing changed. Train again, resting your hands as you really do.
 O modelo treinado com {} toques teve desempenho pior que o modelo original do Olo nos {} toques de teste. Ele foi descartado e seus ajustes foram mantidos. Treine de novo, apoiando as mãos como de costume.
 
+Transient {} capacity (retrying in {}s) — {}
+Capacidade de {} temporariamente indisponível (nova tentativa em {} s) — {}
+
+Transient {} capacity (retrying) — {}
+Capacidade de {} temporariamente indisponível (nova tentativa) — {}
+
 Transparency
 Transparência
 
@@ -16292,6 +17061,12 @@ Confiar
 
 Trust & Connect
 Confiar e conectar
+
+Trust Folder
+Confiar na pasta
+
+Trust Folder and Repository
+Confiar na pasta e no repositório
 
 Trust This Host
 Confiar neste host
@@ -16395,6 +17170,9 @@ Desligado pelo interruptor físico.
 Turned off on this host
 Desativada neste host
 
+Turned off. Every program uses its own sign-in.
+Desativado. Todo programa usa o próprio login.
+
 Turned on
 Ativado
 
@@ -16418,6 +17196,12 @@ Há duas atualizações: uma nova compilação do Olo ({}{}) e {} do GitHub, cri
 
 Type
 Tipo
+
+Type It
+Digitar
+
+Type a Password into “{}”
+Digitar uma senha em “{}”
 
 Type a time like 13:05 or 1:05 PM.
 Digite um horário como 13:05 ou 1:05 PM.
@@ -16488,6 +17272,9 @@ Typed to a coding agent once its turn is over and its pane has been quiet that l
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 Digitado para o agente de programação de um painel quando a vez dele termina e o painel fica quieto por dois minutos, no máximo uma vez por hora. Ativado no menu Agentes ou no menu de um painel ou de uma aba.
 
+Typed “{}” ({}) into the screen.
+“{}” ({}) digitado na tela.
+
 Typed, not run:
 Digitado, não executado:
 
@@ -16505,6 +17292,12 @@ Digitação nos hosts
 
 Typing test:
 Teste de digitação:
+
+URL
+URL
+
+URL:
+URL:
 
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 A economia de energia USB pode suspender o dispositivo. Ao voltar a mover a mão, o primeiro movimento se perde.
@@ -16569,6 +17362,15 @@ Desfazer…
 Unexpected input
 Entrada inesperada
 
+Unexpected reply launching lead agent.
+Resposta inesperada ao iniciar o agente líder.
+
+Unexpected reply starting {} sign-in.
+Resposta inesperada ao começar o login do {}.
+
+Unexpected reply submitting authorization code.
+Resposta inesperada ao enviar o código de autorização.
+
 Unfinished: {} ({}) done and {} sent; the next backup goes on from there.
 Incompleto: {} ({}) concluídos e {} enviados. O próximo backup continuará de onde parou.
 
@@ -16629,6 +17431,9 @@ Reativar todo o som
 Unpacking
 Descompactando
 
+Unpacking it
+Descompactando
+
 Unreachable
 Inacessível
 
@@ -16670,6 +17475,9 @@ Upload (enviado)
 
 Up Arrow
 Seta para cima
+
+Up Next
+A seguir
 
 Up a level
 Subir um nível
@@ -16763,6 +17571,9 @@ Atualize o serviço de energia no Olo Doctor para usar estas políticas.
 
 Updated
 Atualizado
+
+Updated {}
+Atualizado {}
 
 Updated {} · {}
 Atualizado {} · {}
@@ -16931,6 +17742,9 @@ Usuário
 
 User {}, over SSH
 Usuário {}, via SSH
+
+Username
+Nome de usuário
 
 Username or Site
 Nome de usuário ou site
@@ -17205,6 +18019,9 @@ Aguardando {} e {}
 Waiting for {} and {} more
 Aguardando {} e mais {}
 
+Waiting for {} sign-in URL from host…
+Aguardando a URL de login do {} vinda do host…
+
 Waiting for {}…
 Aguardando {}…
 
@@ -17343,6 +18160,9 @@ O que ele escrever aparece aqui assim que iniciar.
 What it’s for (optional)
 Finalidade (opcional)
 
+What may be typed into the screen couldn’t be found: {}
+Não foi encontrado o que pode ser digitado na tela: {}
+
 What should I wear today?
 Que roupa devo usar hoje?
 
@@ -17351,6 +18171,12 @@ Que roupa devo usar amanhã?
 
 What should change?
 O que deve mudar?
+
+What to call it
+Como chamá-lo
+
+What was chosen is no longer in the Vault: nothing was typed.
+O que foi escolhido não está mais no Cofre: nada foi digitado.
 
 What was done stays done. Setting it up again carries on from there.
 O que já foi feito continua pronto. Configurar de novo continua daí.
@@ -17373,6 +18199,9 @@ As alterações entram em vigor ao sair do modo de recuperação.
 What you change is kept until Armada quits.
 O que você muda é mantido até o Armada fechar.
 
+What you import here stays in your password store as it is.
+O que você importar aqui continua no seu cofre de senhas como está.
+
 What you put here, every agent of this project can read and use.
 O que você colocar aqui, qualquer agente deste projeto pode ler e usar.
 
@@ -17384,6 +18213,9 @@ O que você digita vai como está para a entrada de {}, e uma mensagem que chegu
 
 What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
 O que você digita vai para o programa de {} como se fosse digitado no terminal dele: responda o que ele pergunta ou interrompa-o com Ctrl+C.
+
+What you typed didn’t reach {}.
+O que você digitou não chegou a {}.
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 O que {} não pode esquecer: dado de novo sempre que compacta seu contexto, para que continue com ele.
@@ -17498,6 +18330,9 @@ Quando:
 
 Where Backups Go
 Destino dos backups
+
+Where it signs in (optional)
+Onde ele entra (opcional)
 
 Where the cores' time goes: the deeper a state, the less power and the slower to wake
 Tempo dos núcleos em cada estado. Quanto mais profundo o repouso, menor o consumo e maior o tempo para despertar
@@ -17706,6 +18541,9 @@ Trabalhando
 Working Dir:
 Diretório de trabalho:
 
+Working Directory
+Diretório de trabalho
+
 Working on the key…
 Preparando a chave…
 
@@ -17832,6 +18670,9 @@ Você interrompeu {}. {}. {}
 You stopped the backup {}
 Você interrompeu o backup {}
 
+You → {}: message
+Você → {}: mensagem
+
 You: {}
 Você: {}
 
@@ -17945,6 +18786,9 @@ Apoie a palma sobre a borda direita
 
 Your password couldn’t be checked ({}).
 Não foi possível verificar sua senha ({}).
+
+Your password store has no items, or isn’t unlocked.
+Seu cofre de senhas não tem itens ou não está desbloqueado.
 
 Your phone’s calls, messages and one-time codes.
 Chamadas, mensagens e códigos de uso único do seu telefone.
@@ -18060,6 +18904,9 @@ há um dia
 a folder
 uma pasta
 
+a job
+um job
+
 a kernel thread
 uma thread do kernel
 
@@ -18112,6 +18959,9 @@ dia inteiro
 
 an hour ago
 há uma hora
+
+an update came with this Olo
+uma atualização veio com este Olo
 
 and frees {}.
 e libera {}.
@@ -18272,8 +19122,17 @@ não pôde ser aberto
 couldn’t start: {}
 não pôde iniciar: {}
 
+daemon error
+erro do daemon
+
 day
 dia
+
+default
+padrão
+
+default effort
+esforço padrão
 
 deleting
 excluindo
@@ -18532,6 +19391,9 @@ o disco tem {}
 its host answered something else
 o host respondeu outra coisa
 
+its key couldn’t be read
+não foi possível ler a chave dele
+
 its ports: {}
 portas: {}
 
@@ -18661,6 +19523,9 @@ mais de {} chaves privadas em ~/.ssh
 ms
 ms
 
+new session
+nova sessão
+
 no
 não
 
@@ -18726,6 +19591,9 @@ sem limite
 
 not parts of it: {}; its parts are {}
 não fazem parte: {}. As partes são {}
+
+not running
+não está rodando
 
 not set up yet
 ainda não configurado
@@ -18986,6 +19854,12 @@ sav, sv2
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 O scx_lavd foi feito para uso interativo. Executa primeiro as tarefas pelas quais alguém parece estar esperando e encaixa as compilações e outras tarefas longas ao redor delas. Dá pouco peso à prioridade dos programas. Sob carga intensa, o servidor de janelas esperou pela CPU três vezes mais que com o escalonador do kernel. Se o LAVD parar, o escalonador do kernel reassume automaticamente.
 
+serving on {}
+servindo em {}
+
+session {}
+sessão {}
+
 signed in
 conta conectada
 
@@ -19021,6 +19895,9 @@ ssh://you@host ou host.ts.net
 
 starting
 iniciando
+
+starts at {}
+começa às {}
 
 stopped
 parado
@@ -19085,11 +19962,20 @@ a conexão terminou ({})
 the connection failed
 a conexão falhou
 
+the daemon answered something else
+o daemon respondeu outra coisa
+
+the daemon didn’t say why
+o daemon não disse por quê
+
 the desktop stays with its display
 a área de trabalho permanece na sua tela
 
 the fans {}{}
 as ventoinhas {}{}
+
+the host answered something else than the item
+o host respondeu algo diferente do item
 
 the host couldn’t be reached
 não foi possível alcançar o host
@@ -19123,6 +20009,9 @@ a resposta do host não foi entendida ({})
 
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 a cópia do host não é o que foi enviado (o tamanho ou o SHA-256 diferem)
+
+the host’s key couldn’t be read: {}
+não foi possível ler a chave do host: {}
 
 the key in the keyring is damaged
 a chave no chaveiro está danificada
@@ -19224,6 +20113,9 @@ esta conexão ainda o usa
 this event
 este evento
 
+this host
+este host
+
 this site
 este site
 
@@ -19289,6 +20181,9 @@ digitando na barra de mensagens de {}
 
 typing in {}’s terminal
 digitando no terminal de {}
+
+unassigned
+não atribuída
 
 under a minute
 menos de um minuto
@@ -19427,6 +20322,9 @@ ontem às {}
 you
 você
 
+you control it
+você a controla
+
 you don’t have permission
 você não tem permissão
 
@@ -19466,6 +20364,10 @@ other: {n} contas do Token Pool não podem ser usadas
 {n} account programs
 one: {n} programa da conta
 other: {n} programas da conta
+
+{n} accounts
+one: {n} conta
+other: {n} contas
 
 {n} accounts added.
 one: {n} conta adicionada.
@@ -19595,6 +20497,10 @@ other: {n} filmes em reprodução no AirPlay. Clique para pausar ou parar.
 one: {n} programa da pasta
 other: {n} programas da pasta
 
+{n} folders
+one: {n} pasta
+other: {n} pastas
+
 {n} folders couldn’t be read
 one: não foi possível ler {n} pasta
 other: não foi possível ler {n} pastas
@@ -19699,6 +20605,10 @@ other: {n} notificações limpas
 one: Há {n} atualização do Fedora {} pendente. Instale-a primeiro em Atualizações.
 other: Há {n} atualizações do Fedora {} pendentes. Instale-as primeiro em Atualizações.
 
+{n} of them SSH keys
+one: {n} delas chave SSH
+other: {n} delas chaves SSH
+
 {n} other private keys in ~/.ssh
 one: {n} outra chave privada em ~/.ssh
 other: {n} outras chaves privadas em ~/.ssh
@@ -19722,6 +20632,10 @@ other: {n} painéis
 {n} pinned
 one: {n} fixada
 other: {n} fixadas
+
+{n} pins
+one: {n} pin
+other: {n} pins
 
 {n} pins ask you to look at them
 one: {n} pin pede que você olhe para ele
@@ -19763,6 +20677,10 @@ other: {n} programas trazidos
 one: {n} programa não consegue entrar
 other: {n} programas não conseguem entrar
 
+{n} running
+one: {n} em execução
+other: {n} em execução
+
 {n} samples
 one: {n} amostra
 other: {n} amostras
@@ -19770,6 +20688,10 @@ other: {n} amostras
 {n} screen shares. Click to stop them.
 one: {n} compartilhamento de tela. Clique para parar.
 other: {n} compartilhamentos de tela. Clique para parar.
+
+{n} screens
+one: {n} tela
+other: {n} telas
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: {n} tela exibida no AirPlay. Clique para pausar ou parar.
@@ -19916,6 +20838,9 @@ other: {n} já estavam lá.
 {} Auto Approve answers Yes in {} s.
 {} A aprovação automática responde Sim em {} s.
 
+{} Can’t Draw a Screen Yet
+{} ainda não consegue desenhar uma tela
+
 {} Choose Set Up… to try again.
 {} Escolha Configurar… para tentar de novo.
 
@@ -20015,6 +20940,9 @@ Ficaram na lixeira: {} e mais {}.
 {} and {} others
 {} e mais {}
 
+{} answered with another key than the one this computer knows for it (now {}; the one known is on line {} of {}). Someone may be between you and the host, or the host was reinstalled. Nothing was sent to it. If it was reinstalled, forget the old key with: ssh-keygen -R {}
+{} respondeu com uma chave diferente da que este computador conhece para ele (agora {}; a conhecida está na linha {} de {}). Alguém pode estar entre você e o host, ou o host foi reinstalado. Nada foi enviado a ele. Se foi reinstalado, esqueça a chave antiga com: ssh-keygen -R {}
+
 {} answered {} (not a speed test server?)
 {} respondeu {} (não é um servidor de teste de velocidade?)
 
@@ -20044,6 +20972,9 @@ Ficaram na lixeira: {} e mais {}.
 
 {} asks you to look
 {} pede que você dê uma olhada
+
+{} asks: {}
+{} pergunta: {}
 
 {} at {}
 {} às {}
@@ -20189,8 +21120,14 @@ Falha ao baixar {}: {}
 {} dpi as it comes
 {} dpi de fábrica
 
+{} effort
+esforço {}
+
 {} extents
 {} extensões
+
+{} failed as it started (exit {}).
+{} falhou ao iniciar (saída {}).
 
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 {} arquivos de uma vez é mais do que o Olo Agent Armada cola ({} no máximo).
@@ -20254,6 +21191,9 @@ há {} h
 
 {} hasn’t answered for {} seconds
 {} não responde há {} segundos
+
+{} host account updated ({}) — live agents restarting with verified resume.
+Conta {} do host atualizada ({}) — os agentes em execução reiniciam e retomam de forma verificada.
 
 {} hosts are not supported yet
 Hosts {} ainda não são suportados
@@ -20338,6 +21278,9 @@ há {} horas
 
 {} is back
 {} voltou
+
+{} is back on its own sign-in from its next request.
+{} volta ao próprio login a partir da próxima solicitação.
 
 {} is back to its own sign-in from its next request.
 {} volta ao próprio login a partir da próxima solicitação.
@@ -20461,6 +21404,9 @@ A cota de {} se esgotou em todas as contas
 
 {} isn't paired with.
 {} não está emparelhado.
+
+{} isn't running. Start it to see its terminal.
+{} não está rodando. Inicie-o para ver o terminal dele.
 
 {} isn't shaped.
 {} não tem limite de tráfego.
@@ -20756,6 +21702,9 @@ Seleção: {}, {}
 {} sent to {}.
 {} enviado para {}.
 
+{} sent {} ({})
+{} enviou {} ({})
+
 {} sent “{}”
 {} enviou “{}”
 
@@ -20766,10 +21715,13 @@ Seleção: {}, {}
 {} compartilhados com esta tela
 
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
-{} entra com o Token Pool, que não tem nenhuma conta {}: adicione uma (“{}”) ou escolha “Its own sign-in”.
+{} entra com o Token Pool, que não tem nenhuma conta {}: adicione uma (“{}”) ou escolha “Login próprio”.
 
 {} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
-{} entra com o Token Pool, cujas contas {} estão todas pausadas: ative uma (“{}”) ou escolha “Its own sign-in”.
+{} entra com o Token Pool, cujas contas {} estão todas pausadas: ative uma (“{}”) ou escolha “Login próprio”.
+
+{} signs in with:
+{} entra com:
 
 {} since the computer started{}
 {} desde a inicialização{}
@@ -20779,6 +21731,9 @@ Seleção: {}, {}
 
 {} starting in about {} minutes
 {} começa em cerca de {} minutos
+
+{} starts at {}: {}.
+{} começa às {}: {}.
 
 {} starts with its own sign-in.
 {} inicia com o próprio login.
@@ -20843,6 +21798,9 @@ Ficou na lixeira: {}.
 {} updates selected
 {} atualizações selecionadas
 
+{} uses the Token Pool from its next request.
+{} usa o Token Pool a partir da próxima solicitação.
+
 {} uses the pool from its next request.
 {} usa o pool a partir da próxima solicitação.
 
@@ -20884,6 +21842,9 @@ Ficou na lixeira: {}.
 
 {} was turned on.
 {} ativado.
+
+{} were not imported. “{}”: {}
+{} não foram importados. “{}”: {}
 
 {} whole{}, and {} a word at a time
 {} por inteiro{} e {} palavra por palavra
@@ -20927,6 +21888,9 @@ normalmente {} µs por leitura, máximo de {} µs
 {} · {}
 {} · {}
 
+{} · {} live · v{}
+{} · {} ativos · v{}
+
 {} · {} · call quality while the microphone is used
 {} · {} · qualidade de chamada ao usar o microfone
 
@@ -20948,11 +21912,17 @@ normalmente {} µs por leitura, máximo de {} µs
 {} — {} ({}% of this folder){}{}
 {} — {} ({}% desta pasta){}{}
 
+{} → {}: message
+{} → {}: mensagem
+
 {}%  ·  {}
 {}%  ·  {}
 
 {}%  ·  {}  ·  {}
 {}%  ·  {}  ·  {}
+
+{}% CPU
+{}% CPU
 
 {}% chance this hour
 {}% de chance nesta hora
@@ -21206,6 +22176,9 @@ cota de {1} de {0}
 {}–{}% performance range
 Faixa de desempenho de {} a {}%
 
+{}’s Screens Can’t Be Reached
+Não é possível alcançar as telas de {}
+
 {}’s Token Pool is from an older Olo. Update it to see and manage it here.
 O Token Pool de {} é de um Olo mais antigo. Atualize-o para vê-lo e gerenciá-lo aqui.
 
@@ -21221,11 +22194,17 @@ A conversa de {} é escolhida aqui quando o host tiver esta versão do Olo Agent
 {}’s data centre
 centro de dados de {}
 
+{}’s identity couldn’t be checked ({}). Nothing was sent to it.
+Não foi possível verificar a identidade de {} ({}). Nada foi enviado a ele.
+
 {}’s package manager checked Rex’s repository when this window opened.
 O gerenciador de pacotes de {} consultou o repositório do Rex quando esta janela foi aberta.
 
 {}’s quota was reset.
 A cota de {} foi redefinida.
+
+{}’s screen
+Tela de {}
 
 {}’s screen is shown when its program next writes.
 A tela de {} aparece quando o programa dele escrever de novo.
@@ -21435,6 +22414,12 @@ Não foi possível colocar “{}” no lugar: {} A cópia está em “{}” e n�
 “{}” is imported.
 “{}” foi importado.
 
+“{}” is no longer in the Vault, and there is nothing else to type.
+“{}” não está mais no Cofre, e não há mais nada para digitar.
+
+“{}” is no longer in the Vault: choose another.
+“{}” não está mais no Cofre: escolha outro.
+
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 “{}” está na tela de agente “{}”.\n\nUma janela que ele abrir agora abre lá. Trazer para cá move todas as janelas dele para a sua tela, inclusive as que o agente está usando.
 
@@ -21540,6 +22525,9 @@ Endereço de convidado “{}” inválido. Use nome@example.org e separe vários
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 “{}” pode ter fechado: o Olo Rex Client não conseguiu confirmar.
 
+“{}” no longer has a “{}” field: choose another field.
+“{}” não tem mais um campo “{}”: escolha outro campo.
+
 “{}” no longer updates itself, until its updates are resumed.
 “{}” não se atualiza mais sozinho, até que as atualizações sejam retomadas.
 
@@ -21547,7 +22535,7 @@ Endereço de convidado “{}” inválido. Use nome@example.org e separe vários
 “{}” não se atualiza mais sozinho.
 
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
-“{}” só exporta um intervalo contínuo de ações. Selecione ações adjacentes ou, para exportar um subconjunto filtrado, escolha “Set Up Agent Screens” de novo para esse host.
+“{}” só exporta um intervalo contínuo de ações. Selecione ações adjacentes ou, para exportar um subconjunto filtrado, escolha “Configurar telas de agentes” de novo para esse host.
 
 “{}” repeats. Delete only this one, or every one of them?
 “{}” se repete. Excluir só esta ocorrência ou todas?
@@ -21564,6 +22552,9 @@ Entre em “{}” para poder navegar. Clique para abrir a página de login da re
 “{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
 “{}” foi copiado para “{}”, mas de onde veio, “{}”, não pôde ser todo removido: {}
 
+“{}” was not imported: {}
+“{}” não foi importado: {}
+
 “{}” wasn’t closed: the list changed since you opened the menu. Try again.
 “{}” não foi fechado: a lista mudou desde que você abriu o menu. Tente de novo.
 
@@ -21578,6 +22569,10 @@ A pasta de “{}” agora é {}. Os agentes já em execução continuam onde est
 
 … ({} earlier lines omitted)
 … ({} linhas anteriores omitidas)
+
+… and {n} more lines
+one: … e mais {n} linha
+other: … e mais {n} linhas
 
 ↑↓ choose an app.
 ↑↓ para escolher um app.

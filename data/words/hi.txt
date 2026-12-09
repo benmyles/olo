@@ -10,17 +10,44 @@
 % CPU
 % CPU
 
+(A block with no "type".)
+(बिना "type" का ब्लॉक।)
+
+(A chart needs "series": [{"name": …, "values": …}].)
+(चार्ट को "series": [{"name": …, "values": …}] चाहिए।)
+
+(A grid needs "columns".)
+(ग्रिड को "columns" चाहिए।)
+
+(A select needs "options".)
+(चुनाव सूची को "options" चाहिए।)
+
+(A table needs "columns".)
+(तालिका को "columns" चाहिए।)
+
 (No file “{}” on this pin.)
 (इस पिन पर कोई फ़ाइल “{}” नहीं है।)
 
 (No title)
 (बिना शीर्षक)
 
+(Pictures need "items": [{"picture": KEY}].)
+(तस्वीरों को "items": [{"picture": KEY}] चाहिए।)
+
 (The desktop is {} now: these show when it's {}.)
 (डेस्कटॉप अभी {0} है। ये सेटिंग तब दिखेंगी जब वह {1} होगा।)
 
 (The last try didn't go through: {}.)
 (पिछली कोशिश विफल रही: {}।)
+
+(The rest of this pin is too deep or too long to draw.)
+(इस पिन का बाक़ी हिस्सा बनाने के लिए बहुत गहरा या बहुत लंबा है।)
+
+(This app doesn’t know the block “{}”.)
+(यह ऐप “{}” ब्लॉक को नहीं जानता।)
+
+(This pin has no picture “{}”.)
+(इस पिन में “{}” तस्वीर नहीं है।)
 
 (not in force: {})
 (लागू नहीं: {})
@@ -129,6 +156,9 @@ other: +{n} और
 1 time
 1 बार
 
+1. Authenticate with {}
+1. {} से प्रमाणित करें
+
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. अपने खाते का पासवर्ड लिखें और “सेट अप करें” चुनें। Olo पासवर्ड को इस तरह सुरक्षित रखता है कि सिर्फ़ यही कुंजी उसे खोल सके।
 
@@ -218,6 +248,12 @@ other: +{n} और
 
 2 seconds
 2 सेकंड
+
+2. Enter Device Code in Browser
+2. ब्राउज़र में डिवाइस कोड डालें
+
+2. Paste Authorization Code
+2. अधिकृति कोड चिपकाएँ
 
 2. When the key’s light starts blinking, touch {}. A touch before it blinks does nothing.
 2. कुंजी की बत्ती झपकने लगे तब {} को छुएँ। पहले छूने से कुछ नहीं होगा।
@@ -381,6 +417,9 @@ A Token Pool of the host’s own: agents there use its accounts, with this compu
 A Vault is a project’s. Launch a lead agent to make this host’s first project.
 तिजोरी किसी प्रोजेक्ट की होती है। इस होस्ट का पहला प्रोजेक्ट बनाने के लिए लीड एजेंट शुरू करें।
 
+A Vault is a project’s: launch a lead agent to make this host’s first project.
+तिजोरी किसी प्रोजेक्ट की होती है: इस होस्ट का पहला प्रोजेक्ट बनाने के लिए लीड एजेंट शुरू करें।
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 सर्वर या wg-quick की WireGuard फ़ाइल उसकी कुंजियों के साथ सहेजी जाती है। कनेक्ट होने पर सिर्फ़ उसी के DNS सर्वर इस्तेमाल होते हैं।
 
@@ -428,6 +467,9 @@ A finger ({} so far)
 
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 पासवर्ड की जगह फ़िंगरप्रिंट सेंसर पर उँगली रख सकते हैं। {} के लिए दर्ज उँगलियाँ:
+
+A folder on the host
+होस्ट पर एक फ़ोल्डर
 
 A folder on the host, e.g. ~/src/website
 होस्ट पर एक फ़ोल्डर, जैसे ~/src/website
@@ -764,6 +806,12 @@ Add Host
 Add Host…
 होस्ट जोड़ें…
 
+Add Item
+आइटम जोड़ें
+
+Add Item…
+आइटम जोड़ें…
+
 Add Kind
 प्रकार जोड़ें
 
@@ -836,6 +884,9 @@ Add an App…
 Add an account in Preferences
 वरीयताओं में खाता जोड़ें
 
+Add an account to the pool
+पूल में एक खाता जोड़ें
+
 Add lunch tomorrow at noon
 कल दोपहर 12 बजे भोजन का कार्यक्रम जोड़ें
 
@@ -851,14 +902,38 @@ Add the one-time code this page shows to your login {}?
 Add to Collector
 संग्रह-पटल में जोड़ें
 
+Add to the Vault
+तिजोरी में जोड़ें
+
+Add to the Vault…
+तिजोरी में जोड़ें…
+
 Add “{}” to Favorites
 “{}” को पसंदीदा में जोड़ें
+
+Added
+जोड़ा गया
+
+Added By
+किसने जोड़ा
 
 Added by a busy line
 व्यस्त लाइन से बढ़ी देरी
 
 Added turned off.
 जोड़ा गया, अभी बंद है।
+
+Added “{}” to the Vault.
+“{}” तिजोरी में जोड़ा गया।
+
+Added “{}” to the Vault: every agent of this project can use it.
+“{}” तिजोरी में जोड़ा गया: इस प्रोजेक्ट का हर एजेंट इसे इस्तेमाल कर सकता है।
+
+Added “{}” to the Vault: only this project’s lead can use it until this host is set up again.
+“{}” तिजोरी में जोड़ा गया: जब तक यह होस्ट फिर से सेट अप नहीं होता, सिर्फ़ इस प्रोजेक्ट का लीड इसे इस्तेमाल कर सकता है।
+
+Adding…
+जोड़ा जा रहा है…
 
 Address
 पता
@@ -940,6 +1015,9 @@ Agent
 Agent Pins
 एजेंट पिन
 
+Agent Programs
+एजेंट प्रोग्राम
+
 Agent Screen
 एजेंट स्क्रीन
 
@@ -973,6 +1051,12 @@ Agent sessions
 Agent settings
 एजेंट सेटिंग
 
+Agent started.
+एजेंट शुरू हुआ।
+
+Agent stopped.
+एजेंट रुका।
+
 Agents
 एजेंट
 
@@ -996,6 +1080,12 @@ Agents put what they are doing, what is next and what they wait on here.
 
 Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
 इस होस्ट पर एजेंट आपके रूप में चलते हैं: वहाँ आपके रूप में चलने वाली कोई भी चीज़, एजेंट भी, वह पढ़ सकती है जो आप sudo में टाइप करते हैं।
+
+Agents stop being able to read it from the Vault, and an SSH key in it stops signing. An agent that has already read a password may still have it: change it where it is used.
+एजेंट इसे अब तिजोरी से नहीं पढ़ पाते, और इसमें रखी SSH कुंजी साइन करना बंद कर देती है। जिस एजेंट ने पासवर्ड पहले ही पढ़ लिया है, उसके पास वह अब भी हो सकता है: जहाँ वह इस्तेमाल होता है वहाँ उसे बदलें।
+
+Agents stop being able to read it from the Vault, and an SSH key in it stops signing. An agent that has already read a password may still have it: change it where it is used. It stays in the password store it was imported from.
+एजेंट इसे अब तिजोरी से नहीं पढ़ पाते, और इसमें रखी SSH कुंजी साइन करना बंद कर देती है। जिस एजेंट ने पासवर्ड पहले ही पढ़ लिया है, उसके पास वह अब भी हो सकता है: जहाँ वह इस्तेमाल होता है वहाँ उसे बदलें। यह उस पासवर्ड भंडार में बना रहता है जिससे इसे आयात किया गया था।
 
 Agree
 सहमत
@@ -1065,6 +1155,9 @@ All Preferences
 
 All Set
 सब तैयार
+
+All Vaults
+सभी तिजोरियाँ
 
 All accounts together
 सभी खाते एक साथ
@@ -1207,6 +1300,12 @@ Also when running on battery
 Alt
 Alt
 
+Always Allow
+हमेशा अनुमति दें
+
+Always Allow {}
+हमेशा अनुमति दें {}
+
 Always Bottom Half
 हमेशा निचले आधे में
 
@@ -1321,6 +1420,9 @@ An agent starts a screen when it needs a graphical app or a browser (olo-screen 
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
 जब किसी एजेंट को ग्राफ़िकल ऐप या ब्राउज़र चाहिए, तो वह एक स्क्रीन शुरू करता है (olo-screen start), और आप उसे यहाँ लाइव देखते हैं और अपने हाथ में ले सकते हैं। खुद शुरू करने के लिए नीचे एक नाम दें।
 
+An agent’s screens are filled from its project’s Vault.
+एजेंट की स्क्रीन उसके प्रोजेक्ट की तिजोरी से भरी जाती हैं।
+
 An app
 एक ऐप
 
@@ -1402,6 +1504,12 @@ Answer questions about your calendars
 
 Answer questions in the command palette
 कमांड पैलेट में सवालों के जवाब दें
+
+Answer sent.
+जवाब भेजा गया।
+
+Answered “{}”.
+“{}” जवाब दिया गया।
 
 Answering now
 अभी जवाब दे रहा है
@@ -1740,6 +1848,9 @@ Passwords से पूछ रहे हैं…
 Asking Telegram…
 Telegram से पूछ रहे हैं…
 
+Asking for Olo’s latest release
+Olo की नई रिलीज़ पूछी जा रही है
+
 Asking how Rex is set up there
 वहाँ Rex के सेटअप की जानकारी ली जा रही है
 
@@ -1748,6 +1859,9 @@ Asking it…
 
 Asking the host what screens it has.
 होस्ट से पूछा जा रहा है कि उसके पास कौन-सी स्क्रीन हैं।
+
+Asking the host…
+होस्ट से पूछा जा रहा है…
 
 Asking whether {} can use sudo
 जाँच रहे हैं कि {} sudo इस्तेमाल कर सकता है या नहीं
@@ -1857,6 +1971,9 @@ Attachments
 Attach…
 संलग्न करें…
 
+Auth Code:
+अधिकृति कोड:
+
 Authenticate
 प्रमाणित करें
 
@@ -1865,6 +1982,9 @@ Authentication
 
 Authentication:
 प्रमाणीकरण:
+
+Authorization Code
+अधिकृति कोड
 
 Authorize your SSH key on olo-agent-armada
 olo-agent-armada पर अपनी SSH कुंजी अधिकृत करें
@@ -1886,6 +2006,12 @@ Auto Approve answers Yes in {} s
 
 Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.
 अपने आप मंज़ूरी सिर्फ़ उसी बॉक्स का जवाब देती है जिसकी ख़बर उसके प्रोग्राम का अपना हुक देता है, और Pi में ऐसा कोई हुक नहीं है।
+
+Auto Approve disabled.
+अपने आप मंज़ूरी बंद की गई।
+
+Auto Approve enabled.
+अपने आप मंज़ूरी चालू की गई।
 
 Auto Approve in “{}”
 “{}” में अपने आप मंज़ूर करें
@@ -2787,7 +2913,7 @@ Choose Another Folder…
 दूसरा फ़ोल्डर चुनें…
 
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
-Claude या ChatGPT खाते में साइन इन करने के लिए Manage Token Pool… चुनें। पूल इस्तेमाल करने के लिए सेट प्रोग्राम उसे साझा करते हैं।
+Claude या ChatGPT खाते में साइन इन करने के लिए Token Pool सँभालें… चुनें। पूल इस्तेमाल करने के लिए सेट प्रोग्राम उसे साझा करते हैं।
 
 Choose None
 चयन हटाएँ
@@ -2796,9 +2922,18 @@ Choose None of These {n}
 one: इन {n} का चयन हटाएँ
 other: इन {n} का चयन हटाएँ
 
+Choose Selected
+चुना हुआ लें
+
 Choose These {n}
 one: ये {n} चुनें
 other: ये {n} चुनें
+
+Choose This Folder
+यह फ़ोल्डर लें
+
+Choose a Folder
+फ़ोल्डर चुनें
 
 Choose a Folder…
 फ़ोल्डर चुनें…
@@ -2880,6 +3015,15 @@ Chrome और Slack
 
 Chrome blocked it.
 Chrome ने इसे रोक दिया।
+
+Chrome couldn’t be put on the host (its installer ended with status {}). Screens work without it.
+Chrome होस्ट पर नहीं रखा जा सका (उसका इंस्टॉलर स्थिति {} के साथ ख़त्म हुआ)। स्क्रीन उसके बिना भी काम करती हैं।
+
+Chrome couldn’t be put on the host yet: its installer can’t start there until the host has the libraries Olo’s programs need. Check Again puts it.
+Chrome अभी होस्ट पर नहीं रखा जा सका: जब तक होस्ट पर Olo के प्रोग्रामों को चाहिए लाइब्रेरी नहीं होतीं, उसका इंस्टॉलर वहाँ शुरू नहीं हो सकता। फिर जाँचें उसे रख देता है।
+
+Chrome couldn’t be put on the host. Screens work without it.
+Chrome होस्ट पर नहीं रखा जा सका। स्क्रीन उसके बिना भी काम करती हैं।
 
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 नुकसानदेह होने की आशंका से Chrome ने इसे रोका है। Chrome के डाउनलोड में जाकर इसे रखें या मिटाएँ।
@@ -3244,17 +3388,26 @@ Comment:
 Compact Context
 संदर्भ संक्षिप्त करें
 
+Compact sent.
+कॉम्पैक्ट भेजा गया।
+
 Compiles
 कम्पाइल की संख्या
 
 Compiling
 कम्पाइल हो रहा है
 
+Complete Sign-In
+लॉगिन पूरा करें
+
 Completed before failure:
 विफलता से पहले पूरे हुए:
 
 Completed before stopping:
 रुकने से पहले पूरे हुए:
+
+Completing…
+पूरा हो रहा है…
 
 Compress
 संपीड़ित करें
@@ -3328,8 +3481,20 @@ Connect Remote Host…
 Connect automatically when you put them in near this computer
 इस कंप्यूटर के पास कान में लगाने पर अपने आप जोड़ें
 
+Connect to a host before adding to its Vault.
+तिजोरी में जोड़ने से पहले किसी होस्ट से जुड़ें।
+
+Connect to a host before launching a lead agent.
+लीड एजेंट शुरू करने से पहले किसी होस्ट से जुड़ें।
+
 Connect to a host before making a project.
 प्रोजेक्ट बनाने से पहले किसी होस्ट से कनेक्ट करें।
+
+Connect to a host before opening a terminal.
+टर्मिनल खोलने से पहले किसी होस्ट से जुड़ें।
+
+Connect to a host before signing in to a provider.
+किसी प्रदाता में लॉगिन करने से पहले किसी होस्ट से जुड़ें।
 
 Connect to this host to see its files.
 इसकी फ़ाइलें देखने के लिए इस होस्ट से कनेक्ट करें।
@@ -3381,6 +3546,9 @@ Connecting again…
 
 Connecting to Telegram…
 Telegram से जुड़ रहे हैं…
+
+Connecting to host…
+होस्ट से जुड़ रहा है…
 
 Connecting to {} again…
 {} से फिर से जुड़ रहे हैं…
@@ -3485,6 +3653,9 @@ Copied the {}.
 Copied {}. It leaves the clipboard in {} seconds.
 {} कॉपी किया गया। {} सेकंड में क्लिपबोर्ड से हट जाएगा।
 
+Copied!
+कॉपी हुआ!
+
 Copies the olo-armadad this app carries into a new folder of root’s, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 यह ऐप जो olo-armadad साथ लाता है, उसे root के एक नए फ़ोल्डर में कॉपी करता है, कॉपी को उसके SHA-256 चेकसम से जाँचता है, उसी से /usr/local/bin/olo-armadad इंस्टॉल करता है, और /usr/local/bin/oa लिंक करता है।
 
@@ -3553,6 +3724,9 @@ Copy Sign-In Link
 
 Copy Text
 टेक्स्ट कॉपी करें
+
+Copy URL
+URL कॉपी करें
 
 Copy Username
 उपयोगकर्ता नाम कॉपी करें
@@ -3785,6 +3959,9 @@ Couldn’t read the files pasted into {}: {}.
 Couldn’t read the key: {}
 कुंजी नहीं पढ़ सके: {}
 
+Couldn’t read your password store: {}
+आपका पासवर्ड भंडार पढ़ा नहीं जा सका: {}
+
 Couldn’t remove
 हटा नहीं सके
 
@@ -3938,11 +4115,20 @@ Crop…
 Current hardware state
 हार्डवेयर की मौजूदा स्थिति
 
+Current host account: Not signed in
+होस्ट का मौजूदा खाता: लॉगिन नहीं
+
+Current host account: {}
+होस्ट का मौजूदा खाता: {}
+
 Custom
 कस्टम
 
 Custom Message…
 अपना संदेश…
+
+Custom Model
+अपना मॉडल
 
 Custom {} once applied (on {} until then)
 लागू होने पर कस्टम {0} (तब तक {1})
@@ -4034,6 +4220,9 @@ Days:
 Decided
 तय हुआ
 
+Decisions
+फ़ैसले
+
 Decline
 अस्वीकार करें
 
@@ -4118,6 +4307,12 @@ Delete Mark
 Delete Row
 पंक्ति मिटाएँ
 
+Delete Screen
+स्क्रीन मिटाएँ
+
+Delete Screen…
+स्क्रीन मिटाएँ…
+
 Delete Section
 खंड मिटाएँ
 
@@ -4135,6 +4330,9 @@ Delete Vault…
 
 Delete a word
 एक शब्द मिटाएँ
+
+Delete the Screen “{}”?
+स्क्रीन “{}” मिटाएँ?
 
 Delete the event
 इवेंट हटाएँ
@@ -4220,6 +4418,9 @@ Deleting backups
 Deleting the backups’ folder in Google Drive
 Google Drive का बैकअप फ़ोल्डर मिटा रहे हैं
 
+Deleting the screen didn’t work: {}
+स्क्रीन मिटाना काम नहीं आया: {}
+
 Deleting the unfinished backup
 अधूरा बैकअप मिटा रहे हैं
 
@@ -4232,6 +4433,9 @@ Deleting {} of {}
 Deleting {}: {} of {}
 {} मिटा रहे हैं: {} / {}
 
+Deleting…
+मिटाया जा रहा है…
+
 Deny
 मना करें
 
@@ -4240,6 +4444,9 @@ Deprovision Access
 
 Deprovision Host
 होस्ट डीप्रोविज़न करें
+
+Deprovision Host…
+होस्ट का प्रावधान हटाएँ…
 
 Deprovision Stopped
 डीप्रोविज़न रुका
@@ -4348,6 +4555,12 @@ Dim the built-in display when idle
 
 Dim the display while you look away
 नज़र हटाने पर डिस्प्ले मंद करें
+
+Direct host sign-in ({})
+होस्ट पर सीधा लॉगिन ({})
+
+Direct · auto-resumes agents
+सीधा · एजेंटों को अपने आप फिर शुरू करता है
 
 Disable Copy-on-Write on index.db
 index.db पर कॉपी-ऑन-राइट बंद करें
@@ -4579,6 +4792,9 @@ Don’t Make It
 Don’t Trust
 भरोसा न करें
 
+Don’t Trust Folder
+फ़ोल्डर पर भरोसा न करें
+
 Double-press speed
 दो बार दबाने की गति
 
@@ -4707,6 +4923,9 @@ Drizzle and light snow
 
 Drizzle and snow
 बूंदाबांदी और बर्फ़बारी
+
+Drop here
+यहाँ छोड़ें
 
 Drop on lift
 उठाते ही छोड़ें
@@ -4891,6 +5110,12 @@ Edit…
 Effort
 प्रयास
 
+Effort updated.
+प्रयास बदला गया।
+
+Effort:
+प्रयास:
+
 Eighth folder
 आठवाँ फ़ोल्डर
 
@@ -4996,6 +5221,9 @@ Enrolling your {}
 Enter Full Screen
 पूरी स्क्रीन में जाएँ
 
+Enter a username, a password, or both.
+उपयोगकर्ता नाम, पासवर्ड या दोनों डालें।
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 sudo वाले उपयोगकर्ता का SSH पता लिखें (जैसे admin@build-server)।
 
@@ -5037,6 +5265,9 @@ Entire disk
 
 Entries
 प्रविष्टियाँ
+
+Entry
+प्रविष्टि
 
 Erase All Backups…
 सभी बैकअप मिटाएँ…
@@ -5092,6 +5323,9 @@ Every 2 Weeks
 Every 2 weeks
 हर 2 हफ़्ते
 
+Every Agent of This Project Can Use Its Vault
+इस प्रोजेक्ट का हर एजेंट इसकी तिजोरी इस्तेमाल कर सकता है
+
 Every Application
 सभी ऐप्लिकेशन
 
@@ -5118,6 +5352,18 @@ Every account on this host can read your name, email and key fingerprint on its 
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 हर एजेंट और टर्मिनल किसी प्रोजेक्ट में होता है। होस्ट पर उसके फ़ोल्डर के साथ एक प्रोजेक्ट बनाएँ, फिर उसका लीड एजेंट चलाएँ या वहाँ टर्मिनल खोलें।
+
+Every agent of this project can read and use what is here.
+इस प्रोजेक्ट का हर एजेंट यहाँ रखी चीज़ें पढ़ और इस्तेमाल कर सकता है।
+
+Every agent of this project can read and use what you add here.
+इस प्रोजेक्ट का हर एजेंट वह पढ़ और इस्तेमाल कर सकता है जो आप यहाँ जोड़ते हैं।
+
+Every agent of this project can read and use what you import here. It stays in your password store as it is.
+इस प्रोजेक्ट का हर एजेंट वह पढ़ और इस्तेमाल कर सकता है जो आप यहाँ आयात करते हैं। वह आपके पासवर्ड भंडार में जैसा है वैसा रहता है।
+
+Every agent’s screens have every item in its project’s Vault.
+हर एजेंट की स्क्रीन पर उसके प्रोजेक्ट की तिजोरी का हर आइटम होता है।
 
 Every backup from the last hour, then {} and {}.
 पिछले घंटे के सभी बैकअप, फिर {} और {}।
@@ -5435,6 +5681,15 @@ Feels like {}
 Feet
 फ़ुट
 
+Fetching Chrome
+Chrome लाया जा रहा है
+
+Fetching Olo’s release
+Olo की रिलीज़ लाई जा रही है
+
+Fetching a font with emoji
+इमोजी वाला फ़ॉन्ट लाया जा रहा है
+
 Fetching the forecast…
 पूर्वानुमान लाया जा रहा है…
 
@@ -5446,6 +5701,9 @@ Fewer main windows
 
 Field
 फ़ील्ड
+
+Field:
+फ़ील्ड:
 
 Fifth folder
 पाँचवाँ फ़ोल्डर
@@ -5488,6 +5746,9 @@ File…
 
 Fill It In
 भरें
+
+Fill Password…
+पासवर्ड भरें…
 
 Filter
 फ़िल्टर
@@ -5533,6 +5794,9 @@ Find:
 
 Finding the server…
 सर्वर खोज रहे हैं…
+
+Finding what its agent may type…
+उसका एजेंट क्या टाइप कर सकता है, यह खोजा जा रहा है…
 
 Find…
 ढूँढ़ें…
@@ -5687,6 +5951,12 @@ Fog likely · spread {}
 Folder
 फ़ोल्डर
 
+Folder limits no longer kept: {}
+फ़ोल्डर सीमाएँ अब नहीं मानी जातीं: {}
+
+Folder limits taken out.
+फ़ोल्डर सीमाएँ हटाई गईं।
+
 Folder taken
 फ़ोल्डर भरा है
 
@@ -5704,6 +5974,9 @@ Folders by Name, Files by Date
 
 Folders kept in step
 सिंक में रखे फ़ोल्डर
+
+Follow the Look
+रूप के हिसाब से
 
 Follows Other Mice below. Recommended for it: {}.
 नीचे “दूसरे माउस” की सेटिंग लागू होगी। इसके लिए सुझाव: {}।
@@ -5779,6 +6052,9 @@ Forget…
 
 Forgot {}: pair with it again to use it.
 {} की पेयरिंग हट गई। इस्तेमाल के लिए फिर पेयर करें।
+
+Fork created in new read-only pane.
+नए केवल-पढ़ने वाले पैन में फ़ोर्क बनाया गया।
 
 Fork into New Pane
 नए पेन में फ़ोर्क करें
@@ -5858,6 +6134,12 @@ Frequencies
 From
 शुरुआत
 
+From Your Password Store
+आपके पासवर्ड भंडार से
+
+From an older Olo. Update it to manage it here: its accounts stay, and nothing it’s answering is cut.
+पुराने Olo से। इसे यहाँ सँभालने के लिए अपडेट करें: इसके खाते बने रहेंगे, और जिसका यह जवाब दे रहा है वह नहीं कटेगा।
+
 From its next start, {}’s requests go through {}’s Token Pool and its accounts.
 अगली शुरुआत से, {} के अनुरोध {} के Token Pool और उसके खातों से होकर जाएँगे।
 
@@ -5872,6 +6154,15 @@ From now on, files unused for {} days are removed from ~/tmp.
 
 From the network
 नेटवर्क से
+
+From this project’s Vault as this older host gives it: every item to its lead’s screens, and to another agent’s only what the lead shares with it.
+इस प्रोजेक्ट की तिजोरी से, जैसे यह पुराना होस्ट देता है: हर आइटम लीड की स्क्रीन को, और किसी दूसरे एजेंट की स्क्रीन को सिर्फ़ वह जो लीड उससे साझा करता है।
+
+From this project’s Vault, which every agent of it can use.
+इस प्रोजेक्ट की तिजोरी से, जिसे इसका हर एजेंट इस्तेमाल कर सकता है।
+
+From this project’s Vault.
+इस प्रोजेक्ट की तिजोरी से।
 
 From your next login, Passwords can be ssh’s agent here too.
 अगले लॉगिन से Passwords यहाँ भी SSH एजेंट का काम कर सकता है।
@@ -5888,8 +6179,14 @@ From {} to {}
 From:
 से:
 
+Full Permissions
+पूर्ण अनुमतियाँ
+
 Full Permissions (Skip Prompts)
 पूर्ण अनुमतियाँ (संकेत छोड़ें)
+
+Full Permissions — skip all approval prompts
+पूर्ण अनुमतियाँ — मंज़ूरी के सारे सवाल छोड़ें
 
 Full Screen
 पूर्ण स्क्रीन
@@ -5899,6 +6196,9 @@ Full Width
 
 Full access couldn't be asked for. {}
 पूरी पहुँच नहीं माँग सके। {}
+
+Full permissions updated; restarting agent seamlessly with verified resume.
+पूर्ण अनुमतियाँ बदली गईं; एजेंट बिना रुकावट फिर शुरू होकर जाँचे हुए तरीक़े से आगे बढ़ेगा।
 
 Full speed
 पूरी गति
@@ -5986,6 +6286,9 @@ Give compilers and linkers only spare memory
 
 Give it a name.
 इसे नाम दें।
+
+Give the item a title.
+आइटम को शीर्षक दें।
 
 Give your SSH keys and clipboard only to\na host you trust as much as this computer.
 अपनी SSH कुंजियाँ और क्लिपबोर्ड केवल उसी होस्ट को दें\nजिस पर आपको इस कंप्यूटर जितना भरोसा हो।
@@ -6329,6 +6632,9 @@ Hide List
 Hide Others
 बाकी छिपाएँ
 
+Hide Sidebar
+साइडबार छिपाएँ
+
 Hide Tab When Tiled
 टाइल होने पर शीर्षक टैब छिपाएँ
 
@@ -6412,6 +6718,12 @@ Host List:
 
 Host Status:
 होस्ट स्थिति:
+
+Host deprovisioned and restored cleanly.
+होस्ट का प्रावधान हटाया गया और साफ़-सुथरे ढंग से लौटाया गया।
+
+Host {} Account
+होस्ट का {} खाता
 
 Host “{}”
 होस्ट “{}”
@@ -6563,11 +6875,33 @@ Import Key File
 Import WireGuard…
 WireGuard आयात करें…
 
+Import from Passwords…
+Passwords से आयात करें…
+
+Import into the Vault
+तिजोरी में आयात करें
+
+Import {n} Items
+one: {n} आइटम आयात करें
+other: {n} आइटम आयात करें
+
 Imported the key.
 कुंजी आयात की गई।
 
 Imported {}{}{}. Apps that are open take some settings when they next start.{}
 {}{}{} आयात हुआ। खुले ऐप की कुछ सेटिंग अगली शुरुआत पर लागू होंगी।{}
+
+Imported “{}” into the Vault.
+“{}” तिजोरी में आयात किया गया।
+
+Imported “{}” into the Vault: every agent of this project can use it.
+“{}” तिजोरी में आयात किया गया: इस प्रोजेक्ट का हर एजेंट इसे इस्तेमाल कर सकता है।
+
+Imported “{}” into the Vault: only this project’s lead can use it until this host is set up again.
+“{}” तिजोरी में आयात किया गया: जब तक यह होस्ट फिर से सेट अप नहीं होता, सिर्फ़ इस प्रोजेक्ट का लीड इसे इस्तेमाल कर सकता है।
+
+Importing {} of {}…
+{1} में से {0} आयात हो रहा है…
 
 Import…
 आयात करें…
@@ -6800,6 +7134,9 @@ olo-armadad और “oa” कमांड इंस्टॉल करें
 Install the Helper…
 सहायक इंस्टॉल करें…
 
+Install the program on the host first.
+पहले होस्ट पर प्रोग्राम इंस्टॉल करें।
+
 Install what Agent Screens draw with
 एजेंट स्क्रीन जिनसे बनती हैं वह इंस्टॉल करें
 
@@ -6820,6 +7157,9 @@ Installed in your home folder there, as you; git alone needs root.
 
 Installed in your home folder there, as you; nothing runs as root.
 वहाँ आपके होम फ़ोल्डर में आपके खाते से इंस्टॉल होता है; कुछ भी root के रूप में नहीं चलता।
+
+Installed, but its service isn’t running.
+इंस्टॉल है, पर इसकी सेवा नहीं चल रही।
 
 Installing
 इंस्टॉल हो रहा है
@@ -7025,6 +7365,12 @@ Italic
 Item
 आइटम
 
+Item:
+आइटम:
+
+Items
+आइटम
+
 Its Conversations Couldn’t Be Listed
 इसकी बातचीत की सूची नहीं बन सकी
 
@@ -7033,6 +7379,9 @@ Its Group to Another Window
 
 Its Output Isn’t Shown
 इसका आउटपुट नहीं दिखाया गया
+
+Its accounts are paused
+इसके खाते रुके हुए हैं
 
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 उसके खातों के लॉगिन भी साथ हट जाते हैं: उन खातों को फिर इस्तेमाल करने के लिए फिर लॉगिन करें।
@@ -7067,6 +7416,9 @@ Its conversation to choose
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 पावर मोड में बैटरी की सेटिंग पर इसका डिकोडर CPU से कम बिजली लेता है। इसे बंद करने पर बैटरी के दौरान CPU डिकोड करेगा।
 
+Its endpoint settings
+इसकी अपनी एंडपॉइंट सेटिंग
+
 Its file, {}, is removed
 इसकी फ़ाइल {} हट जाएगी
 
@@ -7084,6 +7436,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 इसका प्रोग्राम कहता है कि यह इसी में है
+
+Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
+इसका इतिहास, इसकी Chrome प्रोफ़ाइल और जो इसने रखा, वह होस्ट पर खाते की रद्दी में जाता है।
 
 Its id, for oa, is made from its name.
 oa के लिए इसकी id इसके नाम से बनती है।
@@ -7129,6 +7484,9 @@ Its own
 
 Its own sensor
 इसका अपना सेंसर
+
+Its own sign-in
+इसका अपना लॉगिन
 
 Its packager wrote nothing.
 पैकेज बनाने वाले ने कोई विवरण नहीं दिया।
@@ -7246,6 +7604,21 @@ Jitter:
 Job
 जॉब
 
+Job {} failed
+जॉब {} विफल
+
+Job {} failed (exit {})
+जॉब {} विफल (एग्ज़िट {})
+
+Job {} passed
+जॉब {} सफल
+
+Job {} started
+जॉब {} शुरू हुआ
+
+Job {} was cancelled
+जॉब {} रद्द हुआ
+
 Jobs
 जॉब
 
@@ -7284,6 +7657,12 @@ Keep It
 
 Keep It Going
 काम जारी रखें
+
+Keep It Going disabled.
+काम जारी रखें बंद किया गया।
+
+Keep It Going enabled.
+काम जारी रखें चालू किया गया।
 
 Keep It Going in “{}”
 “{}” में काम जारी रखें
@@ -7591,14 +7970,41 @@ Latency
 Later: until more is waiting
 बाद में: और आइटम आने तक
 
+Launch Lead Agent
+लीड एजेंट शुरू करें
+
 Launch Lead Agent…
 लीड एजेंट शुरू करें…
 
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 प्रोजेक्ट का लीड एजेंट चलाएँ या टर्मिनल खोलें, फिर उसका बेड़ा यहाँ दिखेगा: कौन किस पर काम कर रहा है, और उनके बीच क्या आ-जा रहा है।
 
+Launched lead agent {} (full permissions).
+लीड एजेंट {} शुरू हुआ (पूर्ण अनुमतियाँ)।
+
+Launched lead agent {}.
+लीड एजेंट {} शुरू हुआ।
+
+Launches with --approve (trusts project tools without prompts).
+--approve के साथ शुरू होता है (प्रोजेक्ट के टूल पर बिना पूछे भरोसा करता है)।
+
+Launches with --dangerously-bypass-approvals-and-sandbox.
+--dangerously-bypass-approvals-and-sandbox के साथ शुरू होता है।
+
+Launches with --dangerously-skip-permissions.
+--dangerously-skip-permissions के साथ शुरू होता है।
+
+Launching…
+शुरू हो रहा है…
+
 Layout:
 व्यवस्था:
+
+Lead Agent Configuration
+लीड एजेंट की सेटिंग
+
+Lead Handle
+लीड का हैंडल
 
 Lead Handle and Working Directory are required.
 लीड हैंडल और वर्किंग डायरेक्टरी दोनों ज़रूरी हैं।
@@ -7887,6 +8293,9 @@ Local
 
 Local Unix socket
 लोकल Unix सॉकेट
+
+Local or SSH+QUIC via op://
+लोकल या op:// से SSH+QUIC
 
 Local socket
 स्थानीय सॉकेट
@@ -8251,11 +8660,17 @@ Making your sessions again on {}
 Manage Hosts
 होस्ट प्रबंधित करें
 
+Manage Hosts…
+होस्ट सँभालें…
+
 Manage Host…
 होस्ट प्रबंधित करें…
 
 Manage Rex Server…
 Rex सर्वर प्रबंधित करें…
+
+Manage Token Pool…
+Token Pool सँभालें…
 
 Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
 उसके खाते और सेवा उसकी विंडो में प्रबंधित करें। वहाँ डेस्कटॉप से सिंक करें… आपके खाते ले जाता है।
@@ -8397,6 +8812,9 @@ Messages are coming. Contacts follow once Sync Contacts is on.
 
 Messages: each as it comes, answered in place
 संदेश: आते ही देखें और वहीं जवाब दें
+
+Message…
+संदेश…
 
 Meter
 मीटर
@@ -8716,11 +9134,23 @@ Move to Another Host…
 Move to Archive
 संग्रह में भेजें
 
+Move to Blocked
+“रुका हुआ” में ले जाएँ
+
+Move to Decisions
+“फ़ैसले” में ले जाएँ
+
+Move to Doing
+“जारी” में ले जाएँ
+
 Move to New Window
 नई विंडो में ले जाएँ
 
 Move to Trash
 रद्दी में डालें
+
+Move to Up Next
+“आगे” में ले जाएँ
 
 Move to Workspace
 कार्यक्षेत्र में ले जाएँ
@@ -8820,6 +9250,9 @@ Name looked up in
 
 Name or text
 नाम या टेक्स्ट
+
+Name, vault, username or address
+नाम, वॉल्ट, उपयोगकर्ता नाम या पता
 
 Name:
 नाम:
@@ -8971,6 +9404,9 @@ New Screen
 New Screenshot
 नया स्क्रीनशॉट
 
+New Screen’s Name
+नई स्क्रीन का नाम
+
 New Section
 नया खंड
 
@@ -8983,6 +9419,9 @@ New Section…
 New Session
 नया सत्र
 
+New Sign-In Link
+नया लॉगिन लिंक
+
 New Signature…
 नया हस्ताक्षर…
 
@@ -8994,6 +9433,9 @@ New Tab in Group
 
 New Terminal
 नया टर्मिनल
+
+New Terminal in Folder…
+फ़ोल्डर में नया टर्मिनल…
 
 New To-Do
 नया कार्य
@@ -9271,11 +9713,26 @@ No To-Do Chosen
 No VPNs. Import a WireGuard configuration, or add one with its maker's app.
 कोई VPN नहीं है। WireGuard कॉन्फ़िगरेशन आयात करें या प्रदाता के ऐप से जोड़ें।
 
+No account
+कोई खाता नहीं
+
 No account is listed: nobody can sign in through the login server.
 कोई खाता सूची में नहीं है: लॉगिन सर्वर से कोई लॉगिन नहीं कर सकता।
 
+No accounts in the pool. Choose Manage Token Pool… to sign in to one.
+पूल में कोई खाता नहीं। किसी एक में लॉगिन करने के लिए “Token Pool सँभालें…” चुनें।
+
+No accounts in the pool. Open Token Pool to add one.
+पूल में कोई खाता नहीं। एक जोड़ने के लिए Token Pool खोलें।
+
+No accounts yet.
+अभी कोई खाता नहीं।
+
 No active SSH authentication request.
 कोई सक्रिय SSH प्रमाणीकरण अनुरोध नहीं।
+
+No agent selected.
+कोई एजेंट नहीं चुना गया।
 
 No agents
 कोई एजेंट नहीं
@@ -9342,6 +9799,9 @@ No environment.
 
 No event from a year back to two years on has “{}” in its title, its place or its notes.
 पिछले एक साल से अगले दो साल तक किसी कार्यक्रम के शीर्षक, स्थान या नोट में “{}” नहीं मिला।
+
+No folders in here.
+यहाँ कोई फ़ोल्डर नहीं।
 
 No folders on {} are kept in step here. An agent there keeps one with:
 {} का कोई फ़ोल्डर यहाँ सिंक में नहीं रखा जाता। वहाँ का एजेंट इससे एक रखता है:
@@ -9445,6 +9905,9 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 अभी कोई स्क्रीन रिकॉर्डिंग नहीं है। ⌘⇧6 से रिकॉर्ड करें।
 
+No screens yet.
+अभी कोई स्क्रीन नहीं।
+
 No sessions
 कोई सत्र नहीं
 
@@ -9459,6 +9922,9 @@ No systemctl was found on this host, so olo-armadad cannot be installed as a per
 
 No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
 कोई टर्मिनल नहीं खुला: फ़ोल्डर चुनते समय कनेक्शन या प्रोजेक्ट बदल गया। उसे फिर से चुनें।
+
+No thread to follow the host’s screens: {}
+होस्ट की स्क्रीन देखने के लिए कोई थ्रेड नहीं: {}
 
 No to-dos
 कोई कार्य नहीं
@@ -9477,6 +9943,9 @@ No widgets: add one below.
 
 No {} for this account.
 इस खाते के लिए {} नहीं है।
+
+No, Exit
+नहीं, बाहर निकलें
 
 No: it did no better ({}), so the weights before stay
 नहीं: सुधार नहीं हुआ ({}), इसलिए पुराने वज़न रखे गए
@@ -9598,6 +10067,9 @@ Not applied.
 Not applied: an administrator's password is needed.
 लागू नहीं हुआ: प्रशासक का पासवर्ड चाहिए।
 
+Not asked yet
+अभी पूछा नहीं गया
+
 Not at their prompts in time, so the move’s message isn’t typed in: {}.
 समय पर अपने प्रॉम्प्ट पर नहीं थे, इसलिए ले जाने का संदेश टाइप नहीं किया गया: {}।
 
@@ -9682,6 +10154,9 @@ Not in the last minute; {} since this window opened
 Not installed
 इंस्टॉल नहीं है
 
+Not installed. Agents on this host use each program’s own sign-in.
+इंस्टॉल नहीं है। इस होस्ट के एजेंट हर प्रोग्राम का अपना लॉगिन इस्तेमाल करते हैं।
+
 Not known
 अज्ञात
 
@@ -9744,6 +10219,9 @@ Not set up: {}.
 
 Not shaped: as fast as it goes.
 गति पर पाबंदी नहीं, पूरी रफ़्तार।
+
+Not signed in
+लॉगिन नहीं
 
 Not signed in. (API ID {}.)
 लॉगिन नहीं है। (API ID {}।)
@@ -9841,6 +10319,12 @@ Nothing has changed yet.
 Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
 यह प्रोजेक्ट दिखाए जाने के बाद से कुछ नहीं हुआ। संदेश, जॉब और सवाल होते ही यहाँ दिखेंगे।
 
+Nothing has passed yet.
+अभी कुछ नहीं हुआ।
+
+Nothing here
+यहाँ कुछ नहीं
+
 Nothing in the history yet.
 अभी कोई इतिहास नहीं है।
 
@@ -9861,6 +10345,9 @@ Nothing is saved until then.
 
 Nothing is saved while Armada can’t read its settings.
 जब तक Armada अपनी सेटिंग नहीं पढ़ पाता, कुछ भी सहेजा नहीं जाता।
+
+Nothing matches.
+कुछ मेल नहीं खाता।
 
 Nothing more today
 आज और कुछ नहीं
@@ -10015,6 +10502,9 @@ Now: {}
 Now: {}, in Passwords.
 अभी: {}, Passwords में।
 
+Nudge the agent to continue working whenever its turn ends while unfinished.
+जब भी एजेंट की बारी अधूरे काम के साथ ख़त्म हो, उसे काम जारी रखने को कहें।
+
 Num Lock on when Olo starts
 Olo शुरू होने पर Num Lock चालू करें
 
@@ -10087,8 +10577,14 @@ Olo Agent Armada की बाइनरी और systemd यूनिट हट
 Olo Agent Armada binaries and systemd units have been removed. ~/.local/state/olo-armada was kept as requested.
 Olo Agent Armada की बाइनरी और systemd यूनिट हटा दी गई हैं। ~/.local/state/olo-armada आपके कहे अनुसार रखा गया।
 
+Olo Agent Armada couldn’t connect to the host daemon. Click Set Up Host… to launch the guided setup wizard, or open Manage Hosts… to connect to another machine.
+Olo Agent Armada होस्ट डेमन से नहीं जुड़ सका। सेटअप विज़ार्ड शुरू करने के लिए होस्ट सेट अप करें… पर क्लिक करें, या किसी दूसरी मशीन से जुड़ने के लिए होस्ट सँभालें… खोलें।
+
 Olo Agent Armada doesn’t sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents: use it.
 Olo Agent Armada एजेंटों को सैंडबॉक्स में नहीं रखता: एजेंट वह सब कर सकता है जो होस्ट खाता कर सकता है, तो आपके अपने खाते में, वह सब जो आप कर सकते हैं। सेट अप एजेंटों के लिए एक अलग खाता बनाता है: उसी का इस्तेमाल करें।
+
+Olo Agent Armada doesn’t sandbox agents: these folder limits (path_acl) aren’t kept. Takes them out of these manifests and kinds; nothing is restarted.
+Olo Agent Armada एजेंटों को सैंडबॉक्स में नहीं रखता: ये फ़ोल्डर सीमाएँ (path_acl) नहीं मानी जातीं। इन्हें इन मैनिफ़ेस्ट और प्रकारों से हटाता है; कुछ भी फिर से शुरू नहीं होता।
 
 Olo Agent Armada has been removed from this host.
 Olo Agent Armada इस होस्ट से हटा दिया गया है।
@@ -10282,6 +10778,12 @@ Olo के नाम की आवाज़
 Olo updates its skills for agents at each agent’s start, or now.
 Olo अपने एजेंट कौशल हर एजेंट की शुरुआत पर अपडेट करता है, या अभी।
 
+Olo {} is on the host
+Olo {} होस्ट पर है
+
+Olo {} is there. {}
+Olo {} वहाँ है। {}
+
 Olo's Choice
 Olo की पसंद
 
@@ -10314,6 +10816,9 @@ Olo का ब्रिज “{}” पर है।
 
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 Olo का ब्रिज “{}” पर नहीं है। इसे इंस्टॉल करने के लिए एजेंट ▸ Olo का ब्रिज इंस्टॉल करें चुनें।
+
+Olo’s helper couldn’t be put on the host: {}
+Olo का सहायक होस्ट पर नहीं रखा जा सका: {}
 
 Olo’s helper for hosts is being put there, under the account the daemon runs as.
 होस्ट के लिए Olo का सहायक वहाँ रखा जा रहा है, उस खाते में जिससे डेमन चलता है।
@@ -10435,6 +10940,9 @@ On the tailnet as {}.
 On this computer
 इस कंप्यूटर पर
 
+On this host a lead’s screens have every item in its project’s Vault, and another agent’s only what its lead shares with it, until the host is set up again.
+इस होस्ट पर, जब तक होस्ट फिर से सेट अप नहीं होता, लीड की स्क्रीन पर उसके प्रोजेक्ट की तिजोरी का हर आइटम होता है, और दूसरे एजेंट की स्क्रीन पर सिर्फ़ वह जो लीड उससे साझा करता है।
+
 On your phone, open Telegram ▸ Settings ▸ Devices ▸ Link Desktop Device, and point it at this code.
 फ़ोन पर Telegram ▸ सेटिंग ▸ डिवाइस ▸ डेस्कटॉप डिवाइस जोड़ें खोलें और इस कोड को स्कैन करें।
 
@@ -10498,6 +11006,9 @@ One-Time Codes
 Only Zip and 7-Zip archives can have a password.
 सिर्फ़ Zip और 7-Zip संग्रह पर पासवर्ड लगाया जा सकता है।
 
+Only an agent’s own screens are filled from the Vault: this one is the account’s.
+तिजोरी से सिर्फ़ एजेंट की अपनी स्क्रीन भरी जाती हैं: यह खाते की है।
+
 Only an https:// address: one that can be listened in on could be changed on its way.
 केवल https:// पता दें। असुरक्षित कनेक्शन पर रास्ते में सामग्री बदली जा सकती है।
 
@@ -10512,6 +11023,12 @@ Only the latest of the same notification
 
 Only this computer can reach these sessions.
 इन सत्रों तक सिर्फ़ यही कंप्यूटर पहुँच सकता है।
+
+Only this project’s lead can use what you add here, until this host is set up again.
+जो आप यहाँ जोड़ते हैं, उसे जब तक यह होस्ट फिर से सेट अप नहीं होता, सिर्फ़ इस प्रोजेक्ट का लीड इस्तेमाल कर सकता है।
+
+Only this project’s lead can use what you import here, until this host is set up again. It stays in your password store as it is.
+जो आप यहाँ आयात करते हैं, उसे जब तक यह होस्ट फिर से सेट अप नहीं होता, सिर्फ़ इस प्रोजेक्ट का लीड इस्तेमाल कर सकता है। वह आपके पासवर्ड भंडार में जैसा है वैसा रहता है।
 
 Only when I choose Sync Now
 सिर्फ़ “अभी सिंक करें” चुनने पर
@@ -10597,6 +11114,9 @@ Telegram खोलें
 Open There
 वहीं खोलें
 
+Open Token Pool
+Token Pool खोलें
+
 Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Claude या ChatGPT खाते में साइन इन करने के लिए Token Pool खोलें। पूल इस्तेमाल करने के लिए सेट प्रोग्राम उसे साझा करते हैं।
 
@@ -10623,6 +11143,9 @@ Open files
 
 Open files and tasks
 खुली फ़ाइलें और कार्य
+
+Open in Browser
+ब्राउज़र में खोलें
 
 Open in Google Drive
 Google Drive में खोलें
@@ -10756,6 +11279,18 @@ Other releases:
 Other workspaces’ applications start collapsed
 दूसरे कार्यक्षेत्रों की ऐप सूची शुरू में बंद रखें
 
+Otherwise Pi asks as it always does: it has no auto mode.
+वरना Pi हमेशा की तरह पूछता है: उसमें अपने आप वाला मोड नहीं है।
+
+Otherwise it starts in Codex’s auto mode, with no sandbox: its commands and edits run unasked, as the host’s account. Codex’s reviewer, a second model at the same provider, is asked only about what Codex sends it, such as a forced rm. What it refuses isn’t run and isn’t put to you: the agent stops and asks, and your message saying to run it is its permission.
+वरना यह Codex के अपने आप वाले मोड में, बिना सैंडबॉक्स के शुरू होता है: इसके कमांड और बदलाव बिना पूछे, होस्ट के खाते के रूप में चलते हैं। Codex का समीक्षक, उसी प्रदाता का दूसरा मॉडल, सिर्फ़ उसी के बारे में पूछा जाता है जो Codex उसे भेजता है, जैसे ज़बरदस्ती वाला rm। जिसे वह मना करता है, वह न चलता है न आपके पास आता है: एजेंट रुककर पूछता है, और उसे चलाने को कहने वाला आपका संदेश उसकी अनुमति है।
+
+Otherwise it starts in auto mode (--mode auto): Antigravity runs edits and the commands it judges safe in a sandbox of its own. A command it doesn’t clear, such as one outside that sandbox, waits for you as an approval.
+वरना यह अपने आप वाले मोड (--mode auto) में शुरू होता है: Antigravity बदलाव और वे कमांड जिन्हें वह सुरक्षित मानता है, अपने सैंडबॉक्स में चलाता है। जिस कमांड को वह पास नहीं करता, जैसे उस सैंडबॉक्स के बाहर वाला, वह मंज़ूरी के रूप में आपका इंतज़ार करता है।
+
+Otherwise it starts in auto mode (--permission-mode auto): what Claude Code’s check blocks is refused. The agent stops and asks, and your message naming the action is its permission.
+वरना यह अपने आप वाले मोड (--permission-mode auto) में शुरू होता है: Claude Code की जाँच जिसे रोकती है, वह मना हो जाता है। एजेंट रुककर पूछता है, और उस कार्रवाई का नाम लेने वाला आपका संदेश उसकी अनुमति है।
+
 Other…
 अन्य…
 
@@ -10767,6 +11302,9 @@ Out of date on {}
 
 Out of memory:
 मेमोरी खत्म होने पर:
+
+Out of quota
+कोटा ख़त्म
 
 Out of quota ({})
 कोटा खत्म ({})
@@ -10794,6 +11332,9 @@ Overview of every window
 
 Overwrite the old data with zeros (slow)
 पुराने डेटा पर शून्य लिखें (धीमा)
+
+Owner
+मालिक
 
 PDF…
 PDF…
@@ -10987,6 +11528,9 @@ Passwordless sudo is off for {}. Used once for setup and never saved.
 Passwords
 Passwords
 
+Passwords Come from the Vault
+पासवर्ड तिजोरी से आते हैं
+
 Passwords and SSH keys you put here are kept for this project.
 आप यहाँ जो पासवर्ड और SSH कुंजियाँ रखते हैं, वे इस प्रोजेक्ट के लिए रखी जाती हैं।
 
@@ -11089,6 +11633,12 @@ Paste as Attachment
 Paste into Folder
 फ़ोल्डर में पेस्ट करें
 
+Paste the authorization code from your browser before continuing.
+जारी रखने से पहले अपने ब्राउज़र से अधिकृति कोड चिपकाएँ।
+
+Paste the authorization code returned by the browser…
+ब्राउज़र से लौटा अधिकृति कोड चिपकाएँ…
+
 Paste the key
 कुंजी पेस्ट करें
 
@@ -11151,6 +11701,9 @@ other: प्रदर्शन निगरानी: {n} गंभीर स�
 Permission
 अनुमति
 
+Permissions & Autonomous Assist
+अनुमतियाँ और स्वायत्त सहायता
+
 Permissions…
 अनुमतियाँ…
 
@@ -11168,6 +11721,9 @@ Phone Settings…
 
 Phone number:
 फ़ोन नंबर:
+
+Pi uses the endpoints its own settings name.
+Pi वे एंडपॉइंट इस्तेमाल करता है जो उसकी अपनी सेटिंग में लिखे हैं।
 
 Pick a day
 दिन चुनें
@@ -11565,6 +12121,9 @@ Protocol
 Protocol Buffers
 Protocol Buffers
 
+Provider
+प्रदाता
+
 Provider busy · retry {}s
 प्रदाता व्यस्त · {} से. में फिर कोशिश
 
@@ -11597,6 +12156,9 @@ Putting Olo’s helper on both hosts
 
 Putting it in place
 जगह पर रखा जा रहा है
+
+Putting it under the account
+खाते के नीचे रखा जा रहा है
 
 Putting {} back
 {} को वापस रख रहे हैं
@@ -11654,6 +12216,9 @@ Quit {} Processes
 
 Quit, dropping the touches
 स्पर्श त्यागकर बंद करें
+
+Quota Left
+बचा कोटा
 
 Quotas:
 कोटा:
@@ -11730,6 +12295,12 @@ Read {} h ago
 Read {} min ago
 {} मिनट पहले पढ़ा गया
 
+Read-Only Fork of Session {}
+सत्र {} का केवल-पढ़ने वाला फ़ोर्क
+
+Read-only fork of {} · writes stay routed to {}
+{} का केवल-पढ़ने वाला फ़ोर्क · लिखना अब भी {} को जाता है
+
 Reading /etc/hosts…
 /etc/hosts पढ़ रहे हैं…
 
@@ -11759,6 +12330,9 @@ Reading the changelog…
 
 Reading the clock…
 घड़ी पढ़ रहे हैं…
+
+Reading the folder…
+फ़ोल्डर पढ़ा जा रहा है…
 
 Reading the index again
 सूचकांक फिर पढ़ा जा रहा है
@@ -12033,6 +12607,15 @@ Remove Graph
 Remove Host
 होस्ट हटाएँ
 
+Remove Item
+आइटम हटाएँ
+
+Remove Item…
+आइटम हटाएँ…
+
+Remove Limits
+सीमाएँ हटाएँ
+
 Remove Olo Agent Armada provisioning receipt
 Olo Agent Armada का प्रोविज़निंग रिकॉर्ड हटाएँ
 
@@ -12133,6 +12716,9 @@ Remove ~/.local/bin Olo Agent Armada wrappers
 Remove “{}” from Favorites
 पसंदीदा से “{}” हटाएँ
 
+Remove “{}” from the Vault?
+“{}” को तिजोरी से हटाएँ?
+
 Remove “{}” from the host?
 होस्ट से “{}” हटाएँ?
 
@@ -12144,6 +12730,12 @@ Removed from this computer
 
 Removed {}.
 {} हटाया गया।
+
+Removed “{}” from the Vault.
+“{}” तिजोरी से हटाया गया।
+
+Removed “{}”. Its agent can pin it again.
+“{}” हटाया गया। इसका एजेंट इसे फिर से पिन कर सकता है।
 
 Removed.
 हटाया गया।
@@ -12267,6 +12859,15 @@ Repositories
 
 Repository
 सॉफ़्टवेयर स्रोत
+
+Req/hr
+अनुरोध/घंटा
+
+Requesting {} sign-in URL from host {}…
+होस्ट {1} से {0} का लॉगिन URL माँगा जा रहा है…
+
+Requesting {} sign-in URL from this host…
+इस होस्ट से {} का लॉगिन URL माँगा जा रहा है…
 
 Requests per Minute
 प्रति मिनट अनुरोध
@@ -12644,6 +13245,9 @@ root अधिकारों के बिना आपके उपयोग�
 Runs as {}: {}
 {} के रूप में चलता है: {}
 
+Runs command directly.
+कमांड सीधे चलाता है।
+
 Runs on
 इस पर चलता है
 
@@ -12938,6 +13542,9 @@ Screen Saver
 Screens
 स्क्रीन
 
+Screens on {}
+{} पर स्क्रीन
+
 Screenshot
 स्क्रीनशॉट
 
@@ -13060,6 +13667,9 @@ Select None
 
 Select a line to read it whole.
 पूरी पंक्ति पढ़ने के लिए उसे चुनें।
+
+Select a program.
+कोई प्रोग्राम चुनें।
 
 Select a repository to see everything about it.
 पूरा विवरण देखने के लिए सॉफ़्टवेयर स्रोत चुनें।
@@ -13248,20 +13858,29 @@ Set Up Again
 Set Up Again…
 फिर सेट अप करें…
 
+Set Up Agent Screens
+एजेंट स्क्रीन सेट अप करें
+
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
-यहाँ से किसी स्क्रीन का इतिहास साफ़ करने के लिए “{}” पर फिर से “Set Up Agent Screens” चुनें।
+यहाँ से किसी स्क्रीन का इतिहास साफ़ करने के लिए “{}” पर फिर से “एजेंट स्क्रीन सेट अप करें” चुनें।
 
 Set Up Agent Screens on “{}” again to delete a screen from here.
-यहाँ से कोई स्क्रीन मिटाने के लिए “{}” पर फिर से “Set Up Agent Screens” चुनें।
+यहाँ से कोई स्क्रीन मिटाने के लिए “{}” पर फिर से “एजेंट स्क्रीन सेट अप करें” चुनें।
 
 Set Up Agent Screens on “{}” again to stop a screen from here.
-यहाँ से कोई स्क्रीन रोकने के लिए “{}” पर फिर से “Set Up Agent Screens” चुनें।
+यहाँ से कोई स्क्रीन रोकने के लिए “{}” पर फिर से “एजेंट स्क्रीन सेट अप करें” चुनें।
 
 Set Up Agent Screens on “{}” again to take control.
-नियंत्रण लेने के लिए “{}” पर फिर से “Set Up Agent Screens” चुनें।
+नियंत्रण लेने के लिए “{}” पर फिर से “एजेंट स्क्रीन सेट अप करें” चुनें।
 
 Set Up Host
 होस्ट सेट अप करें
+
+Set Up Host Again…
+होस्ट फिर से सेट अप करें…
+
+Set Up Host…
+होस्ट सेट अप करें…
 
 Set Up New Host…
 नया होस्ट सेट अप करें…
@@ -13374,6 +13993,9 @@ Setting Up {}…
 Setting it: an administrator’s password is asked…
 सेट हो रहा है: प्रशासक का पासवर्ड चाहिए…
 
+Setting the host up again installs what is missing (it asks for an administrator’s sign-in there). If you install it yourself, choose Check Again.
+होस्ट को फिर से सेट अप करने से जो कमी है वह इंस्टॉल हो जाता है (वहाँ यह किसी व्यवस्थापक का लॉगिन माँगता है)। अगर आप ख़ुद इंस्टॉल करें, तो फिर जाँचें चुनें।
+
 Setting up backups to {}…
 {} पर बैकअप सेट हो रहा है…
 
@@ -13469,6 +14091,9 @@ Short
 
 Short, in the middle
 बीच में छोटी रेखा
+
+Shortcut: choice {} ({})
+शॉर्टकट: विकल्प {} ({})
 
 Shortcuts
 शॉर्टकट
@@ -13590,6 +14215,9 @@ Show a window from its tab's menu (right-click its title) or its row in Deskbar:
 Show banners for:
 बैनर दिखाने की अवधि:
 
+Show hidden folders
+छिपे फ़ोल्डर दिखाएँ
+
 Show icons in the Deskbar menu
 Deskbar मेनू में आइकन दिखाएँ
 
@@ -13698,6 +14326,9 @@ Tailscale में लॉगिन करें
 Sign In to Tailscale…
 Tailscale में लॉगिन करें…
 
+Sign In to {}
+{} में लॉगिन करें
+
 Sign In to {} Separately…
 {} में अलग से लॉगिन करें…
 
@@ -13715,6 +14346,9 @@ Sign Out…
 
 Sign in as an account with sudo access (e.g. sam@host, not olo-agent-armada).
 sudo वाले खाते से लॉगिन करें (जैसे sam@host, olo-agent-armada नहीं)।
+
+Sign in needed
+लॉगिन ज़रूरी
 
 Sign in to connect this server to Tailscale.
 इस सर्वर को Tailscale से जोड़ने के लिए लॉगिन करें।
@@ -13740,6 +14374,15 @@ Sign in to “{}”
 Sign-In Needed
 लॉगिन चाहिए
 
+Sign-In URL
+लॉगिन URL
+
+Sign-In URL:
+लॉगिन URL:
+
+Sign-in session is not ready yet.
+लॉगिन सत्र अभी तैयार नहीं है।
+
 Signal
 संकेत
 
@@ -13754,6 +14397,9 @@ Signed in as {}.
 
 Signed in directly as root on {}.
 {} पर सीधे root के रूप में लॉगिन है।
+
+Signed out
+लॉगआउट
 
 Signed out ({})
 साइन आउट ({})
@@ -13770,8 +14416,32 @@ Signing in as {}…
 Signing in to Fastmail…
 Fastmail में लॉगिन हो रहा है…
 
+Signs In With
+लॉगिन का तरीक़ा
+
+Signs in directly on host {} without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
+पूरा होने तक आपके सक्रिय खाते को छुए बिना सीधे होस्ट {} पर लॉगिन करता है। चल रहे {} एजेंट ख़ाली होने पर फिर शुरू होकर अपनी बातचीत आगे बढ़ाते हैं।
+
+Signs in directly on this host without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
+पूरा होने तक आपके सक्रिय खाते को छुए बिना सीधे इस होस्ट पर लॉगिन करता है। चल रहे {} एजेंट ख़ाली होने पर फिर शुरू होकर अपनी बातचीत आगे बढ़ाते हैं।
+
+Signs in with:
+लॉगिन का तरीक़ा:
+
 Sign…
 हस्ताक्षर करें…
+
+Since this host was updated {}, every agent of this project can use what is here.
+जब से यह होस्ट {} अपडेट हुआ, इस प्रोजेक्ट का हर एजेंट यहाँ रखी चीज़ें इस्तेमाल कर सकता है।
+
+Since this host was updated {}, every agent of this project can use what is here: 1 item only its lead could use before, an SSH key every agent can now sign in with.
+जब से यह होस्ट {} अपडेट हुआ, इस प्रोजेक्ट का हर एजेंट यहाँ रखी चीज़ें इस्तेमाल कर सकता है: 1 आइटम जिसे पहले सिर्फ़ लीड इस्तेमाल कर सकता था, एक SSH कुंजी जिससे अब हर एजेंट लॉगिन कर सकता है।
+
+Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before, {} every agent can now sign in with.
+जब से यह होस्ट {} अपडेट हुआ, इस प्रोजेक्ट का हर एजेंट यहाँ रखी चीज़ें इस्तेमाल कर सकता है: {} जिन्हें पहले सिर्फ़ लीड इस्तेमाल कर सकता था, {} जिनसे अब हर एजेंट लॉगिन कर सकता है।
+
+Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before.
+जब से यह होस्ट {} अपडेट हुआ, इस प्रोजेक्ट का हर एजेंट यहाँ रखी चीज़ें इस्तेमाल कर सकता है: {} जिन्हें पहले सिर्फ़ लीड इस्तेमाल कर सकता था।
 
 Site Settings
 साइट सेटिंग
@@ -13793,6 +14463,9 @@ Skills
 
 Skills: {}
 कौशल: {}
+
+Skip all harness approval prompts. Restarts gracefully when idle and resumes.
+harness के मंज़ूरी के सारे सवाल छोड़ें। ख़ाली होने पर आराम से फिर शुरू होकर आगे बढ़ता है।
 
 Skip syncing the index to disk
 इंडेक्स को डिस्क पर सिंक करना छोड़ें
@@ -14089,6 +14762,9 @@ Starting the agents on {}
 
 Starting the agent…
 एजेंट शुरू हो रहा है…
+
+Starting the screen didn’t work: {}
+स्क्रीन शुरू करना काम नहीं आया: {}
 
 Starting {} again and putting {} back
 {} फिर से शुरू हो रहा है और {} पहले जैसा किया जा रहा है
@@ -14449,6 +15125,9 @@ Switch to a woken program at once
 
 Switch windows of the application
 ऐप्लिकेशन की विंडो बदलें
+
+Switch {} Account
+{} खाता बदलें
 
 Switching
 बदलना
@@ -14828,6 +15507,9 @@ AirPods सेवा नहीं चल रही।
 The Bluetooth service (bluetoothd) isn't running.
 Bluetooth सेवा (bluetoothd) नहीं चल रही है।
 
+The CLI’s default
+CLI का डिफ़ॉल्ट
+
 The CPU doesn't offer “{}”.
 CPU में “{}” विकल्प नहीं है।
 
@@ -14839,6 +15521,9 @@ GPU
 
 The Host’s Key Couldn’t Be Remembered
 होस्ट की कुंजी याद नहीं रखी जा सकी
+
+The Look’s Own
+रूप का अपना
 
 The MTU is a number of bytes.
 MTU बाइट की संख्या है।
@@ -14861,6 +15546,9 @@ Token Pool वहाँ नहीं रखा जा सका: {}
 The Token Pool doesn’t serve {}: {} starts with its own sign-in.
 Token Pool {} को सेवा नहीं देता: {} अपने ही साइन-इन से शुरू होता है।
 
+The Token Pool has no account to serve it with yet.
+Token Pool के पास अभी इसे सेवा देने के लिए कोई खाता नहीं है।
+
 The Token Pool no longer supports Antigravity
 Token Pool अब Antigravity का समर्थन नहीं करता
 
@@ -14872,6 +15560,9 @@ The Token Pool on {} isn’t running: {} starts with its own sign-in.
 
 The Token Pool running on this computer is older: upgrade it first.
 इस कंप्यूटर पर चल रहा Token Pool पुराना है: पहले उसे अपग्रेड करें।
+
+The Token Pool serves Claude Code and Codex.
+Token Pool, Claude Code और Codex को सेवा देता है।
 
 The Token Pool there answered more than an answer is.
 वहाँ के Token Pool ने जवाब की सीमा से ज़्यादा भेजा।
@@ -15006,11 +15697,17 @@ The command runs once, in the new clone. Leave it empty for none.
 The computer couldn't be restarted: {}
 कंप्यूटर रीस्टार्ट नहीं हो सका: {}
 
+The connection to the host ended first.
+होस्ट से कनेक्शन पहले ही ख़त्म हो गया।
+
 The connection to this host ended.
 इस होस्ट से कनेक्शन समाप्त हो गया।
 
 The copy is whole. What stayed is in “{}”.
 प्रति पूरी है। जो रह गया वह “{}” में है।
+
+The daemon refused.
+डेमन ने मना कर दिया।
 
 The day before, at 9 AM
 एक दिन पहले, सुबह 9 बजे
@@ -15063,6 +15760,9 @@ The first fine-tune failed: {}
 The first look is two minutes after it starts.
 पहली जाँच शुरू होने के दो मिनट बाद होती है।
 
+The first {} folders of more. Type a path to go further in.
+और भी फ़ोल्डरों में से पहले {}। आगे जाने के लिए पाथ टाइप करें।
+
 The folder can’t be written to.
 फ़ोल्डर में लिखा नहीं जा सकता।
 
@@ -15072,14 +15772,32 @@ The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
 हाथ से लिखे नियम: अभी अतिरिक्त प्रशिक्षण नहीं हुआ
 
+The host answered something else than a folder’s listing.
+होस्ट ने फ़ोल्डर की सूची के बजाय कुछ और जवाब दिया।
+
+The host answered something else than the item.
+होस्ट ने आइटम के बजाय कुछ और जवाब दिया।
+
 The host answered something else than the project.
 होस्ट ने प्रोजेक्ट के बजाय कुछ और लौटाया।
+
+The host answered something else than the terminal.
+होस्ट ने टर्मिनल के बजाय कुछ और जवाब दिया।
 
 The host closed the job’s log before saying anything.
 होस्ट ने कुछ कहने से पहले ही जॉब का लॉग बंद कर दिया।
 
+The host closed the line it tells this app what happens on.
+होस्ट ने वह लाइन बंद कर दी जिस पर वह इस ऐप को बताता है कि क्या हो रहा है।
+
+The host couldn’t be asked: {}
+होस्ट से पूछा नहीं जा सका: {}
+
 The host didn’t answer
 होस्ट ने जवाब नहीं दिया
+
+The host didn’t open the line it tells this app what happens on.
+होस्ट ने वह लाइन नहीं खोली जिस पर वह इस ऐप को बताता है कि क्या हो रहा है।
 
 The host didn’t run it again.
 होस्ट ने इसे फिर से नहीं चलाया।
@@ -15089,6 +15807,9 @@ The host didn’t say the job.
 
 The host didn’t say what it has.
 होस्ट ने नहीं बताया कि उस पर क्या है।
+
+The host didn’t say what kind of computer it is.
+होस्ट ने नहीं बताया कि वह किस तरह का कंप्यूटर है।
 
 The host didn’t show its terminal.
 होस्ट ने इसका टर्मिनल नहीं दिखाया।
@@ -15102,8 +15823,14 @@ The host reads its history once after an update, to list it here: {}% read.
 The host said nothing for {} seconds.
 होस्ट ने {} सेकंड तक कोई जवाब नहीं दिया।
 
+The host stopped telling of its screens.
+होस्ट ने अपनी स्क्रीन के बारे में बताना बंद कर दिया।
+
 The host’s answer wasn’t understood.
 होस्ट का जवाब समझ नहीं आया।
+
+The host’s helper failed.
+होस्ट का सहायक विफल रहा।
 
 The icons on the desktop (Tracker).
 डेस्कटॉप के आइकन (Tracker)।
@@ -15301,6 +16028,9 @@ The pairing with {} couldn't be forgotten: {}.
 The password couldn’t be kept in the keyring ({}).
 पासवर्ड कीरिंग में नहीं रख सके ({})।
 
+The password is typed into the field that has the keyboard on the screen, and goes through no agent’s terminal.
+पासवर्ड स्क्रीन के उस फ़ील्ड में टाइप होता है जिसके पास कीबोर्ड है, और किसी एजेंट के टर्मिनल से नहीं गुज़रता।
+
 The password of “{}” couldn’t be kept: {}
 “{}” का पासवर्ड नहीं रख सके: {}
 
@@ -15462,6 +16192,12 @@ The system’s services are kept off it too.
 
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 टर्मिनल ने {} कॉपी किया: यह टर्मिनल की कॉपी की सीमा ({}) से अधिक है, इसलिए आपका क्लिपबोर्ड पहले जैसा है।
+
+The terminal didn’t open: {}
+टर्मिनल नहीं खुला: {}
+
+The terminal you typed in had ended, so what you typed wasn’t sent to it.
+जिस टर्मिनल में आपने टाइप किया वह ख़त्म हो चुका था, इसलिए आपका टाइप किया उसे नहीं भेजा गया।
 
 The test didn't finish: {}.
 परीक्षण पूरा नहीं हुआ: {}।
@@ -15646,6 +16382,9 @@ This Computer’s
 This Host’s Permissions…
 इस होस्ट की अनुमतियाँ…
 
+This Host’s Vault Is Its Lead’s
+इस होस्ट की तिजोरी उसके लीड की है
+
 This Olo upgrades from the build it came from, not from releases.
 यह Olo अपने स्रोत बिल्ड से अपग्रेड होता है, जारी संस्करणों से नहीं।
 
@@ -15682,6 +16421,9 @@ This account has a two-step password.
 This backup was made by a newer Olo.
 यह बैकअप Olo के नए संस्करण में बनाया गया था।
 
+This build of Olo Agent Armada carries no helper for a host of this kind ({}).
+Olo Agent Armada के इस बिल्ड में इस तरह के होस्ट ({}) के लिए कोई सहायक नहीं है।
+
 This computer
 यह कंप्यूटर
 
@@ -15702,6 +16444,9 @@ This computer runs Fedora {}.
 
 This computer's sensor sees when someone is in front of it.
 कंप्यूटर का सेंसर पहचानता है कि कोई इसके सामने है या नहीं।
+
+This computer’s Token Pool
+इस कंप्यूटर का Token Pool
 
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 इस कंप्यूटर के Token Pool में सिंक करने के लिए कोई खाता नहीं है। पहले उन्हें Token Pool में जोड़ें।
@@ -15804,6 +16549,9 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 यह होस्ट केवल क्रियाओं की एक लगातार श्रेणी निर्यात कर सकता है। पास-पास की क्रियाएँ चुनें, या फ़िल्टर किया गया हिस्सा निर्यात करने के लिए होस्ट पर Olo अपडेट करें।
 
+This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
+यह होस्ट Olo Agent Armada का पुराना संस्करण चलाता है: वहाँ किसी प्रोजेक्ट के दूसरे एजेंट सिर्फ़ वही इस्तेमाल करते हैं जो उसका लीड एजेंट उनसे साझा करता है। होस्ट को अपडेट करने और उसकी तिजोरी हर एजेंट से साझा करने के लिए उसे फिर से सेट अप करें।
+
 This host’s Olo Agent Armada is older
 इस होस्ट का Olo Agent Armada पुराना है
 
@@ -15824,6 +16572,9 @@ This host’s daemon is older than Run Again: update Olo there.
 
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 इस होस्ट का डेमन जॉब दृश्य से पुराना है: यहाँ जॉब का आउटपुट देखने के लिए वहाँ Olo अपडेट करें।
+
+This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
+इस होस्ट का डेमन इस ऐप से पुराना है और फ़ोल्डर नहीं दिखा सकता। इसे होस्ट… ▸ होस्ट सेट अप करें से अपडेट करें, या फ़ोल्डर का पाथ टाइप करें।
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 इस होस्ट का olo-armadad पुराना है और यह नहीं बता सकता कि {} को हटाने से क्या-क्या हटेगा: यहाँ एजेंट हटाने के लिए इसे अपडेट करें (Hosts…, Update…)।
@@ -15869,6 +16620,15 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 यह चित्र दिखाया नहीं जा सकता: {}।
+
+This project’s Vault has no password to type yet.
+इस प्रोजेक्ट की तिजोरी में अभी टाइप करने के लिए कोई पासवर्ड नहीं है।
+
+This project’s Vault has no password to type yet. On this host only its lead’s screens are filled from what you add, until the host is set up again.
+इस प्रोजेक्ट की तिजोरी में अभी टाइप करने के लिए कोई पासवर्ड नहीं है। इस होस्ट पर, जब तक होस्ट फिर से सेट अप नहीं होता, आप जो जोड़ते हैं उससे सिर्फ़ लीड की स्क्रीन भरती हैं।
+
+This project’s Vault has no password to type yet: add one in the Vault tab.
+इस प्रोजेक्ट की तिजोरी में अभी टाइप करने के लिए कोई पासवर्ड नहीं है: तिजोरी टैब में एक जोड़ें।
 
 This removes all this host keeps of {}:
 यह होस्ट {} का जो कुछ रखता है, वह सब हटाता है:
@@ -16092,6 +16852,9 @@ Token Pool asks {} to wait until one resets.
 Token Pool can’t read its record of your clients’ settings
 Token Pool आपके क्लाइंट की सेटिंग का अपना रिकॉर्ड नहीं पढ़ सकता
 
+Token Pool couldn’t be opened: {}
+Token Pool नहीं खुल सका: {}
+
 Token Pool couldn’t start again just now; it is still running.
 Token Pool अभी रीस्टार्ट नहीं हो सका; यह अब भी चल रहा है।
 
@@ -16263,6 +17026,12 @@ Trained on {} of your touches ({} palms, {} fingers). It's kept with your settin
 Trained on {} of your touches, it did worse than Olo's untrained model on the {} kept back to test it, so it wasn't saved and nothing changed. Train again, resting your hands as you really do.
 आपके {0} स्पर्श से प्रशिक्षण हुआ, लेकिन परीक्षण के लिए रखे {1} स्पर्श पर यह Olo के मूल मॉडल से कम सटीक था। इसलिए इसे सहेजा नहीं गया और कुछ नहीं बदला। हाथ रोज़ की तरह टिकाकर फिर प्रशिक्षण दें।
 
+Transient {} capacity (retrying in {}s) — {}
+{} की क्षमता अभी उपलब्ध नहीं ({} सेकंड में फिर कोशिश) — {}
+
+Transient {} capacity (retrying) — {}
+{} की क्षमता अभी उपलब्ध नहीं (फिर कोशिश) — {}
+
 Transparency
 पारदर्शिता
 
@@ -16292,6 +17061,12 @@ Trust
 
 Trust & Connect
 भरोसा करें और जुड़ें
+
+Trust Folder
+फ़ोल्डर पर भरोसा करें
+
+Trust Folder and Repository
+फ़ोल्डर और रिपॉज़िटरी पर भरोसा करें
 
 Trust This Host
 इस होस्ट पर भरोसा करें
@@ -16395,6 +17170,9 @@ Turned off by the hardware switch.
 Turned off on this host
 इस होस्ट पर बंद है
 
+Turned off. Every program uses its own sign-in.
+बंद। हर प्रोग्राम अपना लॉगिन इस्तेमाल करता है।
+
 Turned on
 चालू है
 
@@ -16418,6 +17196,12 @@ Two upgrades are ready: a new build of Olo ({}{}), and {} from GitHub, made {} (
 
 Type
 प्रकार
+
+Type It
+टाइप करें
+
+Type a Password into “{}”
+“{}” में पासवर्ड टाइप करें
 
 Type a time like 13:05 or 1:05 PM.
 13:05 या 1:05 PM की तरह समय लिखें।
@@ -16488,6 +17272,9 @@ Typed to a coding agent once its turn is over and its pane has been quiet that l
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 पैनल के कोडिंग एजेंट को तब टाइप किया जाता है जब उसकी बारी पूरी हो जाए और पैनल दो मिनट शांत रहे, ज़्यादा से ज़्यादा घंटे में एक बार। एजेंट मेनू, या पैनल या टैब के मेनू में चालू करें।
 
+Typed “{}” ({}) into the screen.
+स्क्रीन में “{}” ({}) टाइप किया गया।
+
 Typed, not run:
 टाइप किया गया, चलाया नहीं गया:
 
@@ -16505,6 +17292,12 @@ Typing on Hosts
 
 Typing test:
 टाइपिंग परीक्षण:
+
+URL
+URL
+
+URL:
+URL:
 
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 USB का पावर प्रबंधन इसे सुला सकता है। फिर हाथ हिलाने पर उसकी पहली हरकत छूट जाती है।
@@ -16569,6 +17362,15 @@ Undo…
 Unexpected input
 अनपेक्षित इनपुट
 
+Unexpected reply launching lead agent.
+लीड एजेंट शुरू करते समय अनपेक्षित जवाब मिला।
+
+Unexpected reply starting {} sign-in.
+{} लॉगिन शुरू करते समय अनपेक्षित जवाब मिला।
+
+Unexpected reply submitting authorization code.
+अधिकृति कोड भेजते समय अनपेक्षित जवाब मिला।
+
 Unfinished: {} ({}) done and {} sent; the next backup goes on from there.
 अधूरा: {} ({}) पूरा, {} भेजा गया। अगला बैकअप वहीं से जारी होगा।
 
@@ -16629,6 +17431,9 @@ Unmute All
 Unpacking
 अनपैक हो रहा है
 
+Unpacking it
+खोला जा रहा है
+
 Unreachable
 पहुँच से बाहर
 
@@ -16670,6 +17475,9 @@ Up (sent)
 
 Up Arrow
 ऊपर तीर
+
+Up Next
+आगे
 
 Up a level
 एक स्तर ऊपर
@@ -16763,6 +17571,9 @@ Update the power service in Olo Doctor to use these policies.
 
 Updated
 अपडेट हुआ
+
+Updated {}
+अपडेट {}
 
 Updated {} · {}
 {} अपडेट हुआ · {}
@@ -16931,6 +17742,9 @@ User
 
 User {}, over SSH
 SSH पर, उपयोगकर्ता {}
+
+Username
+उपयोगकर्ता नाम
 
 Username or Site
 उपयोगकर्ता नाम या साइट
@@ -17205,6 +18019,9 @@ Waiting for {} and {}
 Waiting for {} and {} more
 {} और {} अन्य की प्रतीक्षा में
 
+Waiting for {} sign-in URL from host…
+होस्ट से {} लॉगिन URL का इंतज़ार…
+
 Waiting for {}…
 {} की प्रतीक्षा…
 
@@ -17343,6 +18160,9 @@ What it writes shows here once it starts.
 What it’s for (optional)
 किस काम के लिए (वैकल्पिक)
 
+What may be typed into the screen couldn’t be found: {}
+स्क्रीन में क्या टाइप किया जा सकता है, यह नहीं मिला: {}
+
 What should I wear today?
 आज क्या पहनना ठीक रहेगा?
 
@@ -17351,6 +18171,12 @@ What should I wear tomorrow?
 
 What should change?
 क्या बदलना चाहिए?
+
+What to call it
+इसे क्या कहें
+
+What was chosen is no longer in the Vault: nothing was typed.
+जो चुना गया था वह अब तिजोरी में नहीं है: कुछ टाइप नहीं हुआ।
 
 What was done stays done. Setting it up again carries on from there.
 जो हो चुका है वह बना रहता है। फिर सेट अप करने पर वहीं से आगे बढ़ेगा।
@@ -17373,6 +18199,9 @@ What you change applies when you leave Rescue.
 What you change is kept until Armada quits.
 आप जो बदलते हैं, वह Armada के बंद होने तक रखा जाता है।
 
+What you import here stays in your password store as it is.
+जो आप यहाँ आयात करते हैं वह आपके पासवर्ड भंडार में जैसा है वैसा रहता है।
+
 What you put here, every agent of this project can read and use.
 आप यहाँ जो रखते हैं, उसे इस प्रोजेक्ट का हर एजेंट पढ़ और इस्तेमाल कर सकता है।
 
@@ -17384,6 +18213,9 @@ What you type goes into {}’s own input as it stands, and a message arriving as
 
 What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
 आप जो टाइप करते हैं वह {} के प्रोग्राम को ऐसे जाता है जैसे उसके टर्मिनल पर टाइप किया गया हो: वह जो पूछे उसका उत्तर दें, या Ctrl+C से उसे रोकें।
+
+What you typed didn’t reach {}.
+आपका टाइप किया {} तक नहीं पहुँचा।
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 जो {} को नहीं भूलना चाहिए: हर बार अपना संदर्भ संक्षिप्त करने पर उसे फिर से दिया जाता है, ताकि वह उसके पास बना रहे।
@@ -17498,6 +18330,9 @@ When:
 
 Where Backups Go
 बैकअप का स्थान
+
+Where it signs in (optional)
+यह कहाँ लॉगिन करता है (वैकल्पिक)
 
 Where the cores' time goes: the deeper a state, the less power and the slower to wake
 कोर की अलग-अलग अवस्थाओं में बीता समय। गहरी अवस्था कम बिजली लेती है लेकिन जागने में ज़्यादा समय लेती है
@@ -17706,6 +18541,9 @@ Working
 Working Dir:
 वर्किंग डायरेक्टरी:
 
+Working Directory
+काम की डायरेक्टरी
+
 Working on the key…
 कुंजी तैयार हो रही है…
 
@@ -17832,6 +18670,9 @@ You stopped it {}. {}. {}
 You stopped the backup {}
 आपने {} बैकअप रोका
 
+You → {}: message
+आप → {}: संदेश
+
 You: {}
 आप: {}
 
@@ -17945,6 +18786,9 @@ Your palm over the right edge
 
 Your password couldn’t be checked ({}).
 आपका पासवर्ड जाँच नहीं सके ({})।
+
+Your password store has no items, or isn’t unlocked.
+आपके पासवर्ड भंडार में कोई आइटम नहीं है, या वह अनलॉक नहीं है।
 
 Your phone’s calls, messages and one-time codes.
 आपके फ़ोन के कॉल, संदेश और एकबारगी कोड।
@@ -18060,6 +18904,9 @@ a day ago
 a folder
 एक फ़ोल्डर
 
+a job
+एक जॉब
+
 a kernel thread
 एक कर्नेल थ्रेड
 
@@ -18112,6 +18959,9 @@ all day
 
 an hour ago
 एक घंटा पहले
+
+an update came with this Olo
+इस Olo के साथ एक अपडेट आया
 
 and frees {}.
 और {} जगह खाली होगी।
@@ -18272,8 +19122,17 @@ couldn’t be opened
 couldn’t start: {}
 शुरू नहीं हो सका: {}
 
+daemon error
+डेमन त्रुटि
+
 day
 दिन
+
+default
+डिफ़ॉल्ट
+
+default effort
+डिफ़ॉल्ट प्रयास
 
 deleting
 मिटा रहे हैं
@@ -18532,6 +19391,9 @@ its disk has {}
 its host answered something else
 इसके होस्ट ने कुछ और उत्तर दिया
 
+its key couldn’t be read
+उसकी कुंजी पढ़ी नहीं जा सकी
+
 its ports: {}
 इसके पोर्ट: {}
 
@@ -18661,6 +19523,9 @@ more than {} private keys in ~/.ssh
 ms
 ms
 
+new session
+नया सत्र
+
 no
 नहीं
 
@@ -18726,6 +19591,9 @@ not limited
 
 not parts of it: {}; its parts are {}
 इसके भाग नहीं हैं: {}। इसके भाग हैं {}
+
+not running
+नहीं चल रहा
 
 not set up yet
 अभी सेटअप नहीं हुआ
@@ -18986,6 +19854,12 @@ sav, sv2
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 scx_lavd सामने बैठकर इस्तेमाल किए जाने वाले कंप्यूटर के लिए बना है। यह जिस काम का इंतज़ार हो रहा हो उसे पहले चलाता है और बिल्ड जैसे लंबे काम बीच में रखता है। यह प्रोग्राम की प्राथमिकता को कम महत्व देता है। भारी काम में विंडो सर्वर ने CPU के लिए कर्नेल के अपने शेड्यूलर से तीन गुना इंतज़ार किया। यह कर्नेल के शेड्यूलर पर लोड होता है। LAVD रुके तो कर्नेल अपने आप सँभाल लेता है।
 
+serving on {}
+{} पर सेवा दे रहा है
+
+session {}
+सत्र {}
+
 signed in
 लॉगिन है
 
@@ -19021,6 +19895,9 @@ ssh://you@host या host.ts.net
 
 starting
 शुरू हो रहा है
+
+starts at {}
+{} पर शुरू
 
 stopped
 बंद
@@ -19085,11 +19962,20 @@ the connection ended ({})
 the connection failed
 कनेक्शन विफल
 
+the daemon answered something else
+डेमन ने कुछ और जवाब दिया
+
+the daemon didn’t say why
+डेमन ने वजह नहीं बताई
+
 the desktop stays with its display
 डेस्कटॉप अपने डिस्प्ले पर रहता है
 
 the fans {}{}
 पंखे {}{}
+
+the host answered something else than the item
+होस्ट ने आइटम के बजाय कुछ और जवाब दिया
 
 the host couldn’t be reached
 होस्ट तक नहीं पहुँचा जा सका
@@ -19123,6 +20009,9 @@ the host’s answer wasn’t understood ({})
 
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 होस्ट की प्रति वह नहीं है जो भेजी गई थी (उसका आकार या SHA-256 अलग है)
+
+the host’s key couldn’t be read: {}
+होस्ट की कुंजी पढ़ी नहीं जा सकी: {}
 
 the key in the keyring is damaged
 कीरिंग में रखी कुंजी क्षतिग्रस्त है
@@ -19224,6 +20113,9 @@ this connection still uses it
 this event
 यह कार्यक्रम
 
+this host
+यह होस्ट
+
 this site
 यह साइट
 
@@ -19289,6 +20181,9 @@ typing in {}’s message bar
 
 typing in {}’s terminal
 {} के टर्मिनल में टाइप कर रहे हैं
+
+unassigned
+किसी को नहीं सौंपा
 
 under a minute
 एक मिनट से कम
@@ -19427,6 +20322,9 @@ yesterday at {}
 you
 आप
 
+you control it
+आप इसे चला रहे हैं
+
 you don’t have permission
 आपको अनुमति नहीं है
 
@@ -19466,6 +20364,10 @@ other: Token Pool के {n} खाते काम नहीं कर सक�
 {n} account programs
 one: खाते के {n} प्रोग्राम
 other: खाते के {n} प्रोग्राम
+
+{n} accounts
+one: {n} खाता
+other: {n} खाते
 
 {n} accounts added.
 one: {n} खाता जोड़ा गया।
@@ -19595,6 +20497,10 @@ other: AirPlay रिसीवर पर {n} फ़िल्में चल र
 one: फ़ोल्डर के {n} प्रोग्राम
 other: फ़ोल्डर के {n} प्रोग्राम
 
+{n} folders
+one: {n} फ़ोल्डर
+other: {n} फ़ोल्डर
+
 {n} folders couldn’t be read
 one: {n} फ़ोल्डर नहीं पढ़ सके
 other: {n} फ़ोल्डर नहीं पढ़ सके
@@ -19699,6 +20605,10 @@ other: {n} सूचनाएँ साफ़ की गईं
 one: Fedora {} का {n} अपडेट लंबित है। पहले “अपडेट” में इसे इंस्टॉल करें।
 other: Fedora {} के {n} अपडेट लंबित हैं। पहले “अपडेट” में इन्हें इंस्टॉल करें।
 
+{n} of them SSH keys
+one: इनमें से {n} SSH कुंजी
+other: इनमें से {n} SSH कुंजियाँ
+
 {n} other private keys in ~/.ssh
 one: ~/.ssh में {n} दूसरी निजी कुंजी
 other: ~/.ssh में {n} दूसरी निजी कुंजियाँ
@@ -19722,6 +20632,10 @@ other: {n} पैनल
 {n} pinned
 one: {n} पिन की गई
 other: {n} पिन की गईं
+
+{n} pins
+one: {n} पिन
+other: {n} पिन
 
 {n} pins ask you to look at them
 one: {n} पिन आपसे उसे देखने को कह रहा है
@@ -19763,6 +20677,10 @@ other: {n} लाए गए प्रोग्राम
 one: {n} प्रोग्राम साइन इन नहीं कर सकता
 other: {n} प्रोग्राम साइन इन नहीं कर सकते
 
+{n} running
+one: {n} चल रहा है
+other: {n} चल रहे हैं
+
 {n} samples
 one: {n} नमूना
 other: {n} नमूने
@@ -19770,6 +20688,10 @@ other: {n} नमूने
 {n} screen shares. Click to stop them.
 one: {n} स्क्रीन साझा हो रही है। रोकने के लिए क्लिक करें।
 other: {n} स्क्रीन साझा हो रही हैं। रोकने के लिए क्लिक करें।
+
+{n} screens
+one: {n} स्क्रीन
+other: {n} स्क्रीन
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: AirPlay रिसीवर पर {n} स्क्रीन दिख रही है। थामने या बंद करने के लिए क्लिक करें।
@@ -19916,6 +20838,9 @@ other: {n} पहले से वहाँ थे।
 {} Auto Approve answers Yes in {} s.
 {} अपने आप मंज़ूरी चालू है। {} सेकंड बाद “हाँ” चुना जाएगा।
 
+{} Can’t Draw a Screen Yet
+{} अभी स्क्रीन नहीं बना सकता
+
 {} Choose Set Up… to try again.
 {} फिर कोशिश करने के लिए “सेट अप करें…” चुनें।
 
@@ -20015,6 +20940,9 @@ other: {n} पहले से वहाँ थे।
 {} and {} others
 {} और {} अन्य
 
+{} answered with another key than the one this computer knows for it (now {}; the one known is on line {} of {}). Someone may be between you and the host, or the host was reinstalled. Nothing was sent to it. If it was reinstalled, forget the old key with: ssh-keygen -R {}
+{0} ने उस कुंजी से अलग कुंजी से जवाब दिया जो यह कंप्यूटर उसके लिए जानता है (अब {1}; जानी हुई कुंजी {3} की पंक्ति {2} पर है)। हो सकता है कोई आपके और होस्ट के बीच हो, या होस्ट फिर से इंस्टॉल हुआ हो। उसे कुछ नहीं भेजा गया। अगर वह फिर से इंस्टॉल हुआ है, तो पुरानी कुंजी इससे भूलें: ssh-keygen -R {4}
+
 {} answered {} (not a speed test server?)
 {} का जवाब {} था (शायद यह गति परीक्षण सर्वर नहीं है?)
 
@@ -20044,6 +20972,9 @@ other: {n} पहले से वहाँ थे।
 
 {} asks you to look
 {} आपसे देखने को कह रहा है
+
+{} asks: {}
+{} पूछता है: {}
 
 {} at {}
 {} को {}
@@ -20189,8 +21120,14 @@ other: {n} पहले से वहाँ थे।
 {} dpi as it comes
 मूल रूप में {} dpi
 
+{} effort
+प्रयास {}
+
 {} extents
 {} एक्सटेंट
+
+{} failed as it started (exit {}).
+{} शुरू होते ही विफल रहा (एग्ज़िट {})।
 
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 एक साथ {} फ़ाइलें Olo Agent Armada की सीमा से ज़्यादा हैं (अधिकतम {})।
@@ -20254,6 +21191,9 @@ Armada के पढ़ने के बाद {} बदल गई है। इ
 
 {} hasn’t answered for {} seconds
 {} ने {} सेकंड से जवाब नहीं दिया
+
+{} host account updated ({}) — live agents restarting with verified resume.
+होस्ट का {} खाता बदला गया ({}) — चल रहे एजेंट फिर शुरू होकर जाँचे हुए तरीक़े से आगे बढ़ेंगे।
 
 {} hosts are not supported yet
 {} होस्ट अभी समर्थित नहीं हैं
@@ -20338,6 +21278,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} is back
 {} फिर उपलब्ध है
+
+{} is back on its own sign-in from its next request.
+{} अपने अगले अनुरोध से फिर अपना लॉगिन इस्तेमाल करता है।
 
 {} is back to its own sign-in from its next request.
 {} अगले अनुरोध से फिर अपना लॉगिन इस्तेमाल करता है।
@@ -20461,6 +21404,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} isn't paired with.
 {} से पेयरिंग नहीं है।
+
+{} isn't running. Start it to see its terminal.
+{} नहीं चल रहा। इसका टर्मिनल देखने के लिए इसे शुरू करें।
 
 {} isn't shaped.
 {} पर ट्रैफ़िक सीमा नहीं है।
@@ -20756,6 +21702,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} sent to {}.
 {} {} को भेजा गया।
 
+{} sent {} ({})
+{} ने {} भेजा ({})
+
 {} sent “{}”
 {} ने “{}” भेजा
 
@@ -20766,10 +21715,13 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 इस स्क्रीन से {} साझा
 
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
-{} Token Pool से साइन इन करता है, जिसमें कोई {} खाता नहीं है: एक जोड़ें (“{}”) या “Its own sign-in” चुनें।
+{} Token Pool से साइन इन करता है, जिसमें कोई {} खाता नहीं है: एक जोड़ें (“{}”) या “इसका अपना लॉगिन” चुनें।
 
 {} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
-{} Token Pool से साइन इन करता है, जिसके सभी {} खाते रुके हुए हैं: एक चालू करें (“{}”) या “Its own sign-in” चुनें।
+{} Token Pool से साइन इन करता है, जिसके सभी {} खाते रुके हुए हैं: एक चालू करें (“{}”) या “इसका अपना लॉगिन” चुनें।
+
+{} signs in with:
+{} इससे लॉगिन करता है:
 
 {} since the computer started{}
 कंप्यूटर शुरू होने के बाद {}{}
@@ -20779,6 +21731,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} starting in about {} minutes
 लगभग {1} मिनट बाद {0} शुरू
+
+{} starts at {}: {}.
+{} {} पर शुरू होगा: {}।
 
 {} starts with its own sign-in.
 {} अपने ही साइन-इन से शुरू होता है।
@@ -20843,6 +21798,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} updates selected
 {} अपडेट चुने गए
 
+{} uses the Token Pool from its next request.
+{} अपने अगले अनुरोध से Token Pool इस्तेमाल करता है।
+
 {} uses the pool from its next request.
 {} अगले अनुरोध से पूल इस्तेमाल करता है।
 
@@ -20884,6 +21842,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} was turned on.
 {} चालू किया गया।
+
+{} were not imported. “{}”: {}
+{} आयात नहीं हुए। “{}”: {}
 
 {} whole{}, and {} a word at a time
 {} पूरे सुझाव स्वीकार{}, और {} शब्द-दर-शब्द
@@ -20927,6 +21888,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} · {}
 {} · {}
 
+{} · {} live · v{}
+{} · {} सक्रिय · v{}
+
 {} · {} · call quality while the microphone is used
 {} · {} · माइक्रोफ़ोन इस्तेमाल करते समय कॉल की गुणवत्ता
 
@@ -20948,11 +21912,17 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} — {} ({}% of this folder){}{}
 {} — {} (इस फ़ोल्डर का {}%){}{}
 
+{} → {}: message
+{} → {}: संदेश
+
 {}%  ·  {}
 {}%  ·  {}
 
 {}%  ·  {}  ·  {}
 {}%  ·  {}  ·  {}
+
+{}% CPU
+{}% CPU
 
 {}% chance this hour
 इस घंटे वर्षण की {}% संभावना
@@ -21206,6 +22176,9 @@ Tailscale पर, {}
 {}–{}% performance range
 {}–{}% प्रदर्शन सीमा
 
+{}’s Screens Can’t Be Reached
+{} की स्क्रीन तक नहीं पहुँचा जा सकता
+
 {}’s Token Pool is from an older Olo. Update it to see and manage it here.
 {} का Token Pool पुराने Olo का है। उसे यहाँ देखने और प्रबंधित करने के लिए अपडेट करें।
 
@@ -21221,11 +22194,17 @@ Tailscale पर, {}
 {}’s data centre
 {} का डेटा सेंटर
 
+{}’s identity couldn’t be checked ({}). Nothing was sent to it.
+{} की पहचान जाँची नहीं जा सकी ({})। उसे कुछ नहीं भेजा गया।
+
 {}’s package manager checked Rex’s repository when this window opened.
 यह विंडो खुलते समय {} के पैकेज प्रबंधक ने Rex की रिपॉज़िटरी जाँची।
 
 {}’s quota was reset.
 {} का कोटा रीसेट हुआ।
+
+{}’s screen
+{} की स्क्रीन
 
 {}’s screen is shown when its program next writes.
 {} की स्क्रीन तब दिखेगी जब उसका प्रोग्राम अगली बार लिखेगा।
@@ -21435,6 +22414,12 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 “{}” is imported.
 “{}” आयात हो गया।
 
+“{}” is no longer in the Vault, and there is nothing else to type.
+“{}” अब तिजोरी में नहीं है, और टाइप करने को और कुछ नहीं है।
+
+“{}” is no longer in the Vault: choose another.
+“{}” अब तिजोरी में नहीं है: कोई और चुनें।
+
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 “{}” एजेंट स्क्रीन “{}” पर है।\n\nअब जो विंडो यह खोलेगा, वह वहीं खुलेगी। “यहाँ लाएँ” इसकी सारी विंडो आपकी स्क्रीन पर ले आता है, एजेंट जिनका इस्तेमाल कर रहा है वे भी।
 
@@ -21540,6 +22525,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 “{}” शायद बंद हो गया: Olo Rex Client इसे पुष्ट नहीं कर सका।
 
+“{}” no longer has a “{}” field: choose another field.
+“{}” में अब “{}” फ़ील्ड नहीं है: कोई और फ़ील्ड चुनें।
+
 “{}” no longer updates itself, until its updates are resumed.
 “{}” अब खुद अपडेट नहीं होता, जब तक इसके अपडेट फिर से शुरू न हों।
 
@@ -21547,7 +22535,7 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 “{}” अब खुद अपडेट नहीं होता।
 
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
-“{}” केवल क्रियाओं की एक लगातार श्रेणी निर्यात करता है। पास-पास की क्रियाएँ चुनें, या फ़िल्टर किया गया हिस्सा निर्यात करने के लिए वहाँ फिर से “Set Up Agent Screens” चुनें।
+“{}” केवल क्रियाओं की एक लगातार श्रेणी निर्यात करता है। पास-पास की क्रियाएँ चुनें, या फ़िल्टर किया गया हिस्सा निर्यात करने के लिए वहाँ फिर से “एजेंट स्क्रीन सेट अप करें” चुनें।
 
 “{}” repeats. Delete only this one, or every one of them?
 “{}” दोहराया जाता है। सिर्फ़ इस बार का कार्यक्रम मिटाएँ या सभी?
@@ -21564,6 +22552,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 “{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
 “{}” को “{}” में कॉपी किया गया, लेकिन जहाँ से यह आया, “{}”, वह पूरा नहीं हटाया जा सका: {}
 
+“{}” was not imported: {}
+“{}” आयात नहीं हुआ: {}
+
 “{}” wasn’t closed: the list changed since you opened the menu. Try again.
 “{}” बंद नहीं हुआ: मेन्यू खोलने के बाद सूची बदल गई है। फिर से कोशिश करें।
 
@@ -21578,6 +22569,10 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 … ({} earlier lines omitted)
 … (पिछली {} पंक्तियाँ छोड़ी गईं)
+
+… and {n} more lines
+one: … और {n} पंक्ति
+other: … और {n} पंक्तियाँ
 
 ↑↓ choose an app.
 ↑↓ से ऐप चुनें।

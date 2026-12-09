@@ -183,7 +183,7 @@ fn asked(conn: &ArmadaConn, request: Request) -> Result<(String, Vec<TreeSummary
     match reply.data {
         Some(ResponseData::Project { tree_id, trees }) if reply.ok => Ok((tree_id, trees)),
         _ if reply.ok => Err(Refused::said(olo_kit::words::tr("The host answered something else than the project."))),
-        _ => Err(Refused { code: reply.error_code, words: reply.error.unwrap_or_else(|| "daemon error".into()) }),
+        _ => Err(Refused { code: reply.error_code, words: reply.error.unwrap_or_else(|| olo_kit::words::tr("daemon error").into()) }),
     }
 }
 
@@ -337,7 +337,7 @@ impl View for ProjectDialog {
                 .enabled(!self.busy && self.make_asked.is_none())
                 .on_click(cx.msg(ProjectMsg::Submit)),
         );
-        let title = if new { "New Project" } else { "Rename Project" };
+        let title = if new { olo_kit::words::tr("New Project") } else { olo_kit::words::tr("Rename Project") };
         crate::dialog_csd_wrap(title, "project-dialog-border", col.child(buttons).into_element(), cx)
     }
 }

@@ -645,8 +645,8 @@ impl ArmadaApp {
                 let to = ev.handle.clone().unwrap_or_default();
                 let sender = ev.payload.get("envelope").and_then(|e| e.get("sender_agent")).and_then(|s| s.as_str()).map(str::to_owned);
                 let said = match &sender {
-                    Some(from) => format!("{from} → {to}: message"),
-                    None => format!("You → {to}: message"),
+                    Some(from) => olo_kit::tr!("{} → {}: message", from, to),
+                    None => olo_kit::tr!("You → {}: message", to),
                 };
                 let from = sender.map_or(End::Shore, |h| End::Spot(Spot::Agent(h)));
                 (Some((from, End::Spot(Spot::Agent(to)), false)), said)
@@ -654,20 +654,21 @@ impl ArmadaApp {
             EventKind::JobStarted | EventKind::JobFinished => {
                 // (The jobs and the slots they hold are not told of as they change: asked for.)
                 self.reload_jobs(cx);
-                let name = ev.payload.get("name").and_then(|n| n.as_str()).unwrap_or("a job");
+                let name = ev.payload.get("name").and_then(|n| n.as_str()).unwrap_or(olo_kit::words::tr("a job"));
                 let by = ev.handle.as_deref().map(|h| format!(" ({h})")).unwrap_or_default();
                 if ev.kind == EventKind::JobStarted {
-                    (agent(&ev.handle).map(|from| (from, End::Spot(Spot::Quay), false)), format!("Job {name} started{by}"))
+                    (agent(&ev.handle).map(|from| (from, End::Spot(Spot::Quay), false)), format!("{}{by}", olo_kit::tr!("Job {} started", name)))
                 } else {
+                    // (Each end its own sentence, in the person's language.)
                     let how = match ev.payload.get("status").and_then(|s| s.as_str()) {
-                        Some("succeeded") => "passed".to_owned(),
-                        Some("cancelled") => "was cancelled".to_owned(),
+                        Some("succeeded") => olo_kit::tr!("Job {} passed", name),
+                        Some("cancelled") => olo_kit::tr!("Job {} was cancelled", name),
                         _ => match ev.payload.get("exit_code").and_then(|c| c.as_i64()) {
-                            Some(code) => format!("failed (exit {code})"),
-                            None => "failed".to_owned(),
+                            Some(code) => olo_kit::tr!("Job {} failed (exit {})", name, code),
+                            None => olo_kit::tr!("Job {} failed", name),
                         },
                     };
-                    (agent(&ev.handle).map(|to| (End::Spot(Spot::Quay), to, false)), format!("Job {name} {how}{by}"))
+                    (agent(&ev.handle).map(|to| (End::Spot(Spot::Quay), to, false)), format!("{how}{by}"))
                 }
             }
             // (A job asking at its terminal, or writing again: its record changed, its row's
@@ -949,8 +950,8 @@ impl ArmadaApp {
             faded: !screen.running,
             name: screen.name.clone().into(),
             under: match &screen.assigned_agent {
-                Some(agent) => format!("{agent}’s screen").into(),
-                None => "unassigned".into(),
+                Some(agent) => olo_kit::tr!("{}’s screen", agent).into(),
+                None => olo_kit::words::tr("unassigned").into(),
             },
             mark: None,
             labelled: towed_by.is_none(),
@@ -969,13 +970,13 @@ impl ArmadaApp {
         let buildings = |bz: f32, ats: [Point<Pixels>; 3], quay: f32, named: bool| -> Vec<Placed> {
             let waiting = self.jobs.iter().filter(|j| j.status == JobStatus::Queued).count();
             let jobs_said = match (running, waiting) {
-                (0, 0) => "idle".to_owned(),
+                (0, 0) => olo_kit::words::tr("idle").to_owned(),
                 (r, 0) => olo_kit::words::count(r as u64, "1 running", "{n} running"),
                 // (None running yet: "0 running" said nothing.)
                 (0, w) => olo_kit::words::count(w as u64, "1 waiting", "{n} waiting"),
-                (r, w) => format!("{r} running · {w} waiting"),
+                (r, w) => format!("{} · {}", olo_kit::words::count(r as u64, "1 running", "{n} running"), olo_kit::words::count(w as u64, "1 waiting", "{n} waiting")),
             };
-            let pool_said = if !self.pool.running { "not running".to_owned() } else { olo_kit::words::count(self.pool.accounts.len() as u64, "1 account", "{n} accounts") };
+            let pool_said = if !self.pool.running { olo_kit::words::tr("not running").to_owned() } else { olo_kit::words::count(self.pool.accounts.len() as u64, "1 account", "{n} accounts") };
             let one = |spot: Spot, look: Look, at: Point<Pixels>, beam: f32, faded: bool, name: &str, under: String, mark: Option<StatusMark>| Placed {
                 spot,
                 look,
@@ -998,10 +999,10 @@ impl ArmadaApp {
             };
             let crane = Look::Crane { busy: running > 0, jib: quay + 0.3 * bz - f32::from(ats[2].x) };
             vec![
-                one(Spot::Vault, Look::Vault, ats[0], bz, false, "Vault", olo_kit::words::count(self.vault.items.len() as u64, "1 item", "{n} items"), None),
+                one(Spot::Vault, Look::Vault, ats[0], bz, false, olo_kit::words::tr("Vault"), olo_kit::words::count(self.vault.items.len() as u64, "1 item", "{n} items"), None),
                 // (Down, it has the grey mark a stopped ship has.)
-                one(Spot::Pool, Look::Pool, ats[1], bz, !self.pool.running, "Token Pool", pool_said, (!self.pool.running).then_some(StatusMark::Off)),
-                one(Spot::Quay, crane, ats[2], CRANE_DEEP * bz, false, "Jobs", jobs_said, (running > 0).then_some(StatusMark::Busy)),
+                one(Spot::Pool, Look::Pool, ats[1], bz, !self.pool.running, olo_kit::words::tr("Token Pool"), pool_said, (!self.pool.running).then_some(StatusMark::Off)),
+                one(Spot::Quay, crane, ats[2], CRANE_DEEP * bz, false, olo_kit::words::tr("Jobs"), jobs_said, (running > 0).then_some(StatusMark::Busy)),
             ]
         };
         // (A ship's place in rows is by its generation and then its lane.)
@@ -1309,7 +1310,7 @@ impl ArmadaApp {
                 let (fx, fy) = (f32::from(flag.x), f32::from(flag.y));
                 stroke_line(g, pt(fx, fy - 9.0), pt(fx, fy + 7.0), ink.rope, px(1.25));
                 shape(g, |p| p.add_polygon(&[pt(fx, fy - 9.0), pt(fx + 10.0, fy - 6.0), pt(fx, fy - 3.0)], true), Some(ink.slate), None);
-                style::label(g, px(fx + 14.0), px(fy + 2.0), style::Align::Left, "You", style::SMALL_SIZE, style::ui_font(FontWeight::BOLD), text);
+                style::label(g, px(fx + 14.0), px(fy + 2.0), style::Align::Left, olo_kit::words::tr("You"), style::SMALL_SIZE, style::ui_font(FontWeight::BOLD), text);
             }
 
             // Wakes behind the ships under way (short of the well's or the quay's edge, and

@@ -70,7 +70,7 @@ impl VaultAddDialog {
     pub(crate) fn request(&self, cx: &mut Cx<Self>) -> Result<Request, &'static str> {
         let title = self.title.read(cx).text().trim().to_owned();
         if title.is_empty() {
-            return Err("Give the item a title.");
+            return Err(olo_kit::words::tr("Give the item a title."));
         }
         let username = self.username.read(cx).text().trim().to_owned();
         let password = self.password.read(cx).text().to_owned();
@@ -114,7 +114,7 @@ impl VaultAddDialog {
         olo_kit::app_kit::pool::run(move || {
             let added = match call(request) {
                 Ok(ResponseData::VaultItem(summary)) => Ok(Box::new(summary)),
-                Ok(_) => Err("The host answered something else than the item.".to_owned()),
+                Ok(_) => Err(olo_kit::words::tr("The host answered something else than the item.").to_owned()),
                 Err(why) => Err(why),
             };
             messenger.send(VaultAddMsg::Added(added));
@@ -182,7 +182,7 @@ impl View for VaultAddDialog {
         let buttons = button_row()
             .child(Button::new("Cancel").on_click(cx.msg(VaultAddMsg::Cancel)))
             .child(Button::new(if self.adding { "Adding…" } else { "Add Item" }).default(true).enabled(titled && !self.adding).on_click(cx.msg(VaultAddMsg::Add)));
-        crate::dialog_csd_wrap("Add to the Vault", "vault-add-border", col.child(buttons).into_element(), cx)
+        crate::dialog_csd_wrap(olo_kit::words::tr("Add to the Vault"), "vault-add-border", col.child(buttons).into_element(), cx)
     }
 }
 

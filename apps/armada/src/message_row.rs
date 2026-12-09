@@ -611,7 +611,7 @@ impl ArmadaApp {
                 if !reply.ok {
                     // (Refused: its files, put for it alone, taken away again.)
                     let _ = crate::transfers::take_away(&conn, &put_tree, &put_handle, put, crate::transfers::TAKE_AWAY_WITHIN);
-                    return Outcome::Refused(reply.error.unwrap_or_else(|| "daemon error".into()));
+                    return Outcome::Refused(reply.error.unwrap_or_else(|| olo_kit::words::tr("daemon error").into()));
                 }
                 if let Ok(snap) = fetch_snapshot(&conn, tree, asked) {
                     messenger.send(Msg::Refreshed(of, Ok(Box::new(snap))));

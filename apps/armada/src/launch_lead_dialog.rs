@@ -193,7 +193,7 @@ impl LaunchLeadDialog {
             olo_kit::app_kit::pool::run(move || {
                 let res = match conn.call(Request::AgentUpsert { manifest, start_now: true }) {
                     Ok(ResponseData::Agent(view)) => Ok(Box::new(view)),
-                    Ok(_) => Err("Unexpected reply launching lead agent.".into()),
+                    Ok(_) => Err(olo_kit::words::tr("Unexpected reply launching lead agent.").into()),
                     Err(e) => Err(e),
                 };
                 messenger.send(LaunchLeadMsg::Launched(res));
@@ -370,7 +370,7 @@ impl View for LaunchLeadDialog {
             .child(Button::new("Cancel").on_click(cx.msg(LaunchLeadMsg::Cancel)))
             .child(Button::new(if self.busy { "Launching…" } else { "Launch Lead Agent" }).default(true).enabled(!self.busy).on_click(cx.msg(LaunchLeadMsg::Launch)));
 
-        crate::dialog_csd_wrap("Launch Lead Agent", "launch-lead-border", col.child(buttons).into_element(), cx)
+        crate::dialog_csd_wrap(olo_kit::words::tr("Launch Lead Agent"), "launch-lead-border", col.child(buttons).into_element(), cx)
     }
 }
 

@@ -10,17 +10,44 @@
 % CPU
 % CPU
 
+(A block with no "type".)
+（沒有 "type" 的區塊。）
+
+(A chart needs "series": [{"name": …, "values": …}].)
+（圖表需要 "series": [{"name": …, "values": …}]。）
+
+(A grid needs "columns".)
+（格線需要 "columns"。）
+
+(A select needs "options".)
+（選擇清單需要 "options"。）
+
+(A table needs "columns".)
+（表格需要 "columns"。）
+
 (No file “{}” on this pin.)
 （此釘選上沒有檔案「{}」。）
 
 (No title)
 （無標題）
 
+(Pictures need "items": [{"picture": KEY}].)
+（圖片需要 "items": [{"picture": KEY}]。）
+
 (The desktop is {} now: these show when it's {}.)
 （桌面目前為{0}，以下設定在{1}時生效。）
 
 (The last try didn't go through: {}.)
 （上次嘗試失敗：{}。）
+
+(The rest of this pin is too deep or too long to draw.)
+（此釘選的其餘部分層級太深或太長，無法繪製。）
+
+(This app doesn’t know the block “{}”.)
+（此 App 不認得區塊「{}」。）
+
+(This pin has no picture “{}”.)
+（此釘選沒有圖片「{}」。）
 
 (not in force: {})
 （未生效：{}）
@@ -127,6 +154,9 @@ other: 另有 {n} 項
 1 time
 1 次
 
+1. Authenticate with {}
+1. 透過 {} 驗證
+
 1. Type your account password and choose Set Up. Olo keeps it locked so that only this key can unlock it.
 1. 輸入帳號密碼，然後選擇「設定」。Olo 會加密儲存密碼，只有這把金鑰才能解鎖。
 
@@ -216,6 +246,12 @@ other: 另有 {n} 項
 
 2 seconds
 2 秒
+
+2. Enter Device Code in Browser
+2. 在瀏覽器中輸入裝置代碼
+
+2. Paste Authorization Code
+2. 貼上授權代碼
 
 2. When the key’s light starts blinking, touch {}. A touch before it blinks does nothing.
 2. 金鑰指示燈開始閃爍後，觸碰{}。提前觸碰不會生效。
@@ -379,6 +415,9 @@ A Token Pool of the host’s own: agents there use its accounts, with this compu
 A Vault is a project’s. Launch a lead agent to make this host’s first project.
 保險庫屬於某個專案。啟動一個主導代理，為此主機建立第一個專案。
 
+A Vault is a project’s: launch a lead agent to make this host’s first project.
+保險庫屬於專案：啟動一個主導代理，建立此主機的第一個專案。
+
 A WireGuard file (from the server, or wg-quick's) is kept with its keys; its DNS servers are asked alone while it's connected.
 WireGuard 設定檔（來自伺服器或 wg-quick）會與金鑰一起儲存。連線期間只使用其中指定的 DNS 伺服器。
 
@@ -426,6 +465,9 @@ A finger ({} so far)
 
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 將手指放在指紋感測器上即可代替輸入密碼。{} 已登錄的手指：
+
+A folder on the host
+主機上的資料夾
 
 A folder on the host, e.g. ~/src/website
 主機上的資料夾，例如 ~/src/website
@@ -760,6 +802,12 @@ Add Host
 Add Host…
 新增主機…
 
+Add Item
+加入項目
+
+Add Item…
+加入項目…
+
 Add Kind
 新增類型
 
@@ -832,6 +880,9 @@ Add an App…
 Add an account in Preferences
 在偏好設定中新增帳號
 
+Add an account to the pool
+請在池中加入一個帳號
+
 Add lunch tomorrow at noon
 新增明天中午的午餐行程
 
@@ -847,14 +898,38 @@ Add the one-time code this page shows to your login {}?
 Add to Collector
 新增到收集器
 
+Add to the Vault
+加入保險庫
+
+Add to the Vault…
+加入保險庫…
+
 Add “{}” to Favorites
 將「{}」加入喜好項目
+
+Added
+加入時間
+
+Added By
+加入者
 
 Added by a busy line
 線路繁忙增加的延遲
 
 Added turned off.
 已新增，尚未啟用。
+
+Added “{}” to the Vault.
+已將「{}」加入保險庫。
+
+Added “{}” to the Vault: every agent of this project can use it.
+已將「{}」加入保險庫：此專案的每個代理都能使用。
+
+Added “{}” to the Vault: only this project’s lead can use it until this host is set up again.
+已將「{}」加入保險庫：在此主機重新設定之前，只有此專案的主導代理能使用。
+
+Adding…
+正在加入…
 
 Address
 位址
@@ -934,6 +1009,9 @@ Agent
 Agent Pins
 代理程式釘選
 
+Agent Programs
+代理程式
+
 Agent Screen
 代理螢幕
 
@@ -967,6 +1045,12 @@ Agent sessions
 Agent settings
 代理程式設定
 
+Agent started.
+代理已啟動。
+
+Agent stopped.
+代理已停止。
+
 Agents
 代理程式
 
@@ -990,6 +1074,12 @@ Agents put what they are doing, what is next and what they wait on here.
 
 Agents run as you on this host: anything that runs as you there, an agent included, can read what you type into sudo.
 在此主機上，代理程式以您的身分執行：在那裡以您的身分執行的任何程式（包括代理程式）都能讀取您在 sudo 中輸入的內容。
+
+Agents stop being able to read it from the Vault, and an SSH key in it stops signing. An agent that has already read a password may still have it: change it where it is used.
+代理將無法再從保險庫讀取它，其中的 SSH 金鑰也將停止簽署。已經讀過密碼的代理可能仍保有它：請在使用它的地方變更。
+
+Agents stop being able to read it from the Vault, and an SSH key in it stops signing. An agent that has already read a password may still have it: change it where it is used. It stays in the password store it was imported from.
+代理將無法再從保險庫讀取它，其中的 SSH 金鑰也將停止簽署。已經讀過密碼的代理可能仍保有它：請在使用它的地方變更。它仍留在匯入它的密碼庫中。
 
 Agree
 同意
@@ -1059,6 +1149,9 @@ All Preferences
 
 All Set
 全部就緒
+
+All Vaults
+所有保險庫
 
 All accounts together
 合併顯示所有帳號
@@ -1201,6 +1294,12 @@ Also when running on battery
 Alt
 Alt
 
+Always Allow
+永遠允許
+
+Always Allow {}
+永遠允許 {}
+
 Always Bottom Half
 始終在下半部分
 
@@ -1315,6 +1414,9 @@ An agent starts a screen when it needs a graphical app or a browser (olo-screen 
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
 代理需要圖形 App 或瀏覽器時會啟動一個螢幕（olo-screen start），您可以在這裡即時觀看並接手。在下方取個名字即可自己啟動一個。
 
+An agent’s screens are filled from its project’s Vault.
+代理的螢幕由其專案的保險庫填入。
+
 An app
 應用程式
 
@@ -1395,6 +1497,12 @@ Answer questions about your calendars
 
 Answer questions in the command palette
 在指令面板中回答問題
+
+Answer sent.
+已送出回答。
+
+Answered “{}”.
+已回答「{}」。
 
 Answering now
 正在回應
@@ -1732,6 +1840,9 @@ Asking Passwords…
 Asking Telegram…
 正在詢問 Telegram…
 
+Asking for Olo’s latest release
+正在查詢 Olo 的最新版本
+
 Asking how Rex is set up there
 正在查詢該主機的 Rex 設定
 
@@ -1740,6 +1851,9 @@ Asking it…
 
 Asking the host what screens it has.
 正在詢問主機有哪些螢幕。
+
+Asking the host…
+正在詢問主機…
 
 Asking whether {} can use sudo
 正在確認 {} 能否使用 sudo
@@ -1849,6 +1963,9 @@ Attachments
 Attach…
 附加…
 
+Auth Code:
+授權碼：
+
 Authenticate
 驗證
 
@@ -1857,6 +1974,9 @@ Authentication
 
 Authentication:
 身分驗證：
+
+Authorization Code
+授權代碼
 
 Authorize your SSH key on olo-agent-armada
 在 olo-agent-armada 上授權您的 SSH 金鑰
@@ -1878,6 +1998,12 @@ Auto Approve answers Yes in {} s
 
 Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook.
 自動核准只回應其程式自己的掛鉤回報的方塊，而 Pi 沒有這樣的掛鉤。
+
+Auto Approve disabled.
+已關閉自動核准。
+
+Auto Approve enabled.
+已開啟自動核准。
 
 Auto Approve in “{}”
 在「{}」中自動核准
@@ -2774,7 +2900,7 @@ Choose Another Folder…
 選擇其他資料夾…
 
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
-選擇 Manage Token Pool… 登入 Claude 或 ChatGPT 帳號。設為使用該池的程式會共用它。
+選擇 管理 Token Pool… 登入 Claude 或 ChatGPT 帳號。設為使用該池的程式會共用它。
 
 Choose None
 取消全選
@@ -2782,8 +2908,17 @@ Choose None
 Choose None of These {n}
 other: 取消選擇這 {n} 項
 
+Choose Selected
+選擇所選項目
+
 Choose These {n}
 other: 選擇這 {n} 項
+
+Choose This Folder
+選擇此資料夾
+
+Choose a Folder
+選擇資料夾
 
 Choose a Folder…
 選擇資料夾…
@@ -2865,6 +3000,15 @@ Chrome 和 Slack
 
 Chrome blocked it.
 Chrome 已將其攔截。
+
+Chrome couldn’t be put on the host (its installer ended with status {}). Screens work without it.
+無法把 Chrome 放到主機上（其安裝程式以狀態 {} 結束）。螢幕沒有它也能運作。
+
+Chrome couldn’t be put on the host yet: its installer can’t start there until the host has the libraries Olo’s programs need. Check Again puts it.
+暫時無法把 Chrome 放到主機上：在主機具備 Olo 程式所需的程式庫之前，其安裝程式無法在那裡啟動。「重新檢查」會安裝它。
+
+Chrome couldn’t be put on the host. Screens work without it.
+無法把 Chrome 放到主機上。螢幕沒有它也能運作。
 
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
 Chrome 已暫扣此檔案，因為它可能有害。可在 Chrome 的「下載內容」中選擇保留或刪除。
@@ -3226,17 +3370,26 @@ Comment:
 Compact Context
 壓縮上下文
 
+Compact sent.
+已送出壓縮要求。
+
 Compiles
 編譯次數
 
 Compiling
 正在編譯
 
+Complete Sign-In
+完成登入
+
 Completed before failure:
 失敗前已完成：
 
 Completed before stopping:
 停止前已完成：
+
+Completing…
+正在完成…
 
 Compress
 壓縮
@@ -3310,8 +3463,20 @@ Connect Remote Host…
 Connect automatically when you put them in near this computer
 在此電腦附近戴上時自動連線
 
+Connect to a host before adding to its Vault.
+請先連線到主機，再加入其保險庫。
+
+Connect to a host before launching a lead agent.
+請先連線到主機，再啟動主導代理。
+
 Connect to a host before making a project.
 請先連線到主機，再建立專案。
+
+Connect to a host before opening a terminal.
+請先連線到主機，再開啟終端機。
+
+Connect to a host before signing in to a provider.
+請先連線到主機，再登入供應商。
 
 Connect to this host to see its files.
 連線到此主機以查看其檔案。
@@ -3363,6 +3528,9 @@ Connecting again…
 
 Connecting to Telegram…
 正在連線 Telegram…
+
+Connecting to host…
+正在連線主機…
 
 Connecting to {} again…
 正在重新連線到 {}…
@@ -3463,6 +3631,9 @@ Copied the {}.
 Copied {}. It leaves the clipboard in {} seconds.
 已複製{}。{} 秒後會從剪貼簿清除。
 
+Copied!
+已複製！
+
 Copies the olo-armadad this app carries into a new folder of root’s, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.
 把此應用程式自帶的 olo-armadad 複製到 root 的一個新資料夾，用其 SHA-256 校驗和核對副本，從副本安裝 /usr/local/bin/olo-armadad，並連結 /usr/local/bin/oa。
 
@@ -3531,6 +3702,9 @@ Copy Sign-In Link
 
 Copy Text
 複製文字
+
+Copy URL
+複製 URL
 
 Copy Username
 複製使用者名稱
@@ -3763,6 +3937,9 @@ Couldn’t read the files pasted into {}: {}.
 Couldn’t read the key: {}
 無法讀取金鑰：{}
 
+Couldn’t read your password store: {}
+無法讀取你的密碼庫：{}
+
 Couldn’t remove
 無法移除
 
@@ -3916,11 +4093,20 @@ Crop…
 Current hardware state
 目前硬體狀態
 
+Current host account: Not signed in
+目前的主機帳號：未登入
+
+Current host account: {}
+目前的主機帳號：{}
+
 Custom
 自訂
 
 Custom Message…
 自訂訊息…
+
+Custom Model
+自訂模型
 
 Custom {} once applied (on {} until then)
 套用後使用自訂{0}（目前為{1}）
@@ -4012,6 +4198,9 @@ Days:
 Decided
 已決定
 
+Decisions
+待決定
+
 Decline
 拒絕
 
@@ -4096,6 +4285,12 @@ Delete Mark
 Delete Row
 刪除列
 
+Delete Screen
+刪除螢幕
+
+Delete Screen…
+刪除螢幕…
+
 Delete Section
 刪除區段
 
@@ -4113,6 +4308,9 @@ Delete Vault…
 
 Delete a word
 刪除一個字詞
+
+Delete the Screen “{}”?
+要刪除螢幕「{}」嗎？
 
 Delete the event
 刪除行程
@@ -4198,6 +4396,9 @@ Deleting backups
 Deleting the backups’ folder in Google Drive
 正在刪除 Google Drive 中的備份資料夾
 
+Deleting the screen didn’t work: {}
+刪除螢幕失敗：{}
+
 Deleting the unfinished backup
 正在刪除未完成的備份
 
@@ -4210,6 +4411,9 @@ Deleting {} of {}
 Deleting {}: {} of {}
 正在刪除 {}：{} / {}
 
+Deleting…
+正在刪除…
+
 Deny
 拒絕
 
@@ -4218,6 +4422,9 @@ Deprovision Access
 
 Deprovision Host
 從主機解除安裝
+
+Deprovision Host…
+取消主機配置…
 
 Deprovision Stopped
 解除安裝已停止
@@ -4326,6 +4533,12 @@ Dim the built-in display when idle
 
 Dim the display while you look away
 移開視線時調暗顯示器
+
+Direct host sign-in ({})
+直接登入主機（{}）
+
+Direct · auto-resumes agents
+直接 · 自動恢復代理
 
 Disable Copy-on-Write on index.db
 關閉 index.db 的寫入時複製
@@ -4552,6 +4765,9 @@ Don’t Make It
 Don’t Trust
 不信任
 
+Don’t Trust Folder
+不信任資料夾
+
 Double-press speed
 連按兩下的速度
 
@@ -4680,6 +4896,9 @@ Drizzle and light snow
 
 Drizzle and snow
 毛毛雨，伴有雪
+
+Drop here
+拖放到這裡
 
 Drop on lift
 抬起時放下
@@ -4864,6 +5083,12 @@ Edit…
 Effort
 推理強度
 
+Effort updated.
+已更新推理強度。
+
+Effort:
+推理強度：
+
 Eighth folder
 第 8 個資料夾
 
@@ -4969,6 +5194,9 @@ Enrolling your {}
 Enter Full Screen
 進入全螢幕
 
+Enter a username, a password, or both.
+請輸入使用者名稱、密碼，或兩者都輸入。
+
 Enter an SSH address for a user with sudo access (e.g. admin@build-server).
 輸入一個有 sudo 權限的使用者的 SSH 位址（例如 admin@build-server）。
 
@@ -5009,6 +5237,9 @@ Entire disk
 整個磁碟
 
 Entries
+項目
+
+Entry
 項目
 
 Erase All Backups…
@@ -5065,6 +5296,9 @@ Every 2 Weeks
 Every 2 weeks
 每兩週
 
+Every Agent of This Project Can Use Its Vault
+此專案的每個代理都能使用其保險庫
+
 Every Application
 所有應用程式
 
@@ -5091,6 +5325,18 @@ Every account on this host can read your name, email and key fingerprint on its 
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 每個代理和終端機都屬於一個專案。建立一個專案並指定其在主機上的資料夾，即可在那裡啟動主導代理或開啟終端機。
+
+Every agent of this project can read and use what is here.
+此專案的每個代理都能讀取並使用這裡的內容。
+
+Every agent of this project can read and use what you add here.
+此專案的每個代理都能讀取並使用你在這裡加入的內容。
+
+Every agent of this project can read and use what you import here. It stays in your password store as it is.
+此專案的每個代理都能讀取並使用你在這裡匯入的內容。它會原樣留在你的密碼庫中。
+
+Every agent’s screens have every item in its project’s Vault.
+每個代理的螢幕都有其專案保險庫中的每個項目。
 
 Every backup from the last hour, then {} and {}.
 保留過去一小時的每份備份，更早的按以下方式保留：{}、{}。
@@ -5401,6 +5647,15 @@ Feels like {}
 Feet
 英呎
 
+Fetching Chrome
+正在取得 Chrome
+
+Fetching Olo’s release
+正在取得 Olo 的版本
+
+Fetching a font with emoji
+正在取得含表情符號的字型
+
 Fetching the forecast…
 正在取得天氣預報…
 
@@ -5412,6 +5667,9 @@ Fewer main windows
 
 Field
 欄位
+
+Field:
+欄位：
 
 Fifth folder
 第 5 個資料夾
@@ -5454,6 +5712,9 @@ File…
 
 Fill It In
 填入
+
+Fill Password…
+填入密碼…
 
 Filter
 篩選
@@ -5499,6 +5760,9 @@ Find:
 
 Finding the server…
 正在尋找伺服器…
+
+Finding what its agent may type…
+正在尋找其代理可以輸入的內容…
 
 Find…
 尋找…
@@ -5653,6 +5917,12 @@ Fog likely · spread {}
 Folder
 資料夾
 
+Folder limits no longer kept: {}
+資料夾限制已不再生效：{}
+
+Folder limits taken out.
+已移除資料夾限制。
+
 Folder taken
 資料夾已被佔用
 
@@ -5670,6 +5940,9 @@ Folders by Name, Files by Date
 
 Folders kept in step
 同步的資料夾
+
+Follow the Look
+跟隨外觀
 
 Follows Other Mice below. Recommended for it: {}.
 跟隨下方「其他滑鼠」設定。此裝置的建議值為{}。
@@ -5745,6 +6018,9 @@ Forget…
 
 Forgot {}: pair with it again to use it.
 已忘記 {}。要再次使用，請重新配對。
+
+Fork created in new read-only pane.
+已在新的唯讀窗格中建立分支。
 
 Fork into New Pane
 分岔到新窗格
@@ -5824,6 +6100,12 @@ Frequencies
 From
 從
 
+From Your Password Store
+從你的密碼庫
+
+From an older Olo. Update it to manage it here: its accounts stay, and nothing it’s answering is cut.
+來自較舊的 Olo。請更新它，才能在這裡管理：它的帳號會保留，正在回應的內容也不會中斷。
+
 From its next start, {}’s requests go through {}’s Token Pool and its accounts.
 從下次啟動起，{} 的請求會經過 {} 的 Token Pool 及其帳號。
 
@@ -5838,6 +6120,15 @@ From now on, files unused for {} days are removed from ~/tmp.
 
 From the network
 來自網路
+
+From this project’s Vault as this older host gives it: every item to its lead’s screens, and to another agent’s only what the lead shares with it.
+依此較舊主機提供的方式，來自此專案的保險庫：每個項目都給主導代理的螢幕，給其他代理的螢幕只有主導代理與其分享的內容。
+
+From this project’s Vault, which every agent of it can use.
+來自此專案的保險庫，其每個代理都能使用。
+
+From this project’s Vault.
+來自此專案的保險庫。
 
 From your next login, Passwords can be ssh’s agent here too.
 從下次登入起，Passwords 也可在這裡充當 SSH 代理。
@@ -5854,8 +6145,14 @@ From {} to {}
 From:
 從：
 
+Full Permissions
+完整權限
+
 Full Permissions (Skip Prompts)
 完整權限（略過確認）
+
+Full Permissions — skip all approval prompts
+完整權限 — 略過所有核准確認
 
 Full Screen
 全螢幕
@@ -5865,6 +6162,9 @@ Full Width
 
 Full access couldn't be asked for. {}
 無法要求完全存取權限。{}
+
+Full permissions updated; restarting agent seamlessly with verified resume.
+已更新完整權限；代理將無縫重新啟動，並在驗證後恢復。
 
 Full speed
 全速
@@ -5952,6 +6252,9 @@ Give compilers and linkers only spare memory
 
 Give it a name.
 請為其命名。
+
+Give the item a title.
+請為項目取個標題。
 
 Give your SSH keys and clipboard only to\na host you trust as much as this computer.
 只將您的 SSH 金鑰與剪貼簿權限授予\n與這台電腦同等信任的主機。
@@ -6295,6 +6598,9 @@ Hide List
 Hide Others
 隱藏其他
 
+Hide Sidebar
+隱藏側邊欄
+
 Hide Tab When Tiled
 平鋪時隱藏標題標籤
 
@@ -6378,6 +6684,12 @@ Host List:
 
 Host Status:
 主機狀態：
+
+Host deprovisioned and restored cleanly.
+主機已取消配置，並已乾淨地還原。
+
+Host {} Account
+主機的 {} 帳號
 
 Host “{}”
 主機「{}」
@@ -6529,11 +6841,32 @@ Import Key File
 Import WireGuard…
 匯入 WireGuard…
 
+Import from Passwords…
+從 Passwords 匯入…
+
+Import into the Vault
+匯入保險庫
+
+Import {n} Items
+other: 匯入 {n} 個項目
+
 Imported the key.
 已匯入金鑰。
 
 Imported {}{}{}. Apps that are open take some settings when they next start.{}
 已匯入{}{}{}。已開啟的應用程式會在下次啟動時套用部分設定。{}
+
+Imported “{}” into the Vault.
+已將「{}」匯入保險庫。
+
+Imported “{}” into the Vault: every agent of this project can use it.
+已將「{}」匯入保險庫：此專案的每個代理都能使用。
+
+Imported “{}” into the Vault: only this project’s lead can use it until this host is set up again.
+已將「{}」匯入保險庫：在此主機重新設定之前，只有此專案的主導代理能使用。
+
+Importing {} of {}…
+正在匯入第 {} 個，共 {} 個…
 
 Import…
 匯入…
@@ -6763,6 +7096,9 @@ Install olo-armadad and the “oa” command
 Install the Helper…
 安裝輔助程式…
 
+Install the program on the host first.
+請先在主機上安裝該程式。
+
 Install what Agent Screens draw with
 安裝代理螢幕繪製所需的元件
 
@@ -6783,6 +7119,9 @@ Installed in your home folder there, as you; git alone needs root.
 
 Installed in your home folder there, as you; nothing runs as root.
 以您的身分安裝在該主機的家目錄中；不會以 root 執行任何內容。
+
+Installed, but its service isn’t running.
+已安裝，但其服務沒有在執行。
 
 Installing
 正在安裝
@@ -6988,6 +7327,12 @@ Italic
 Item
 項目
 
+Item:
+項目：
+
+Items
+項目
+
 Its Conversations Couldn’t Be Listed
 無法列出它的對話
 
@@ -6996,6 +7341,9 @@ Its Group to Another Window
 
 Its Output Isn’t Shown
 不顯示其輸出
+
+Its accounts are paused
+其帳號已暫停
 
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 它的帳號的登入會一併移除：若要再次使用這些帳號，請重新登入。
@@ -7030,6 +7378,9 @@ Its conversation to choose
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 使用電池預設（見「電源模式」）時，其解碼器比 CPU 核心更省電。關閉此項後，電池供電時將使用 CPU 解碼。
 
+Its endpoint settings
+其自己的端點設定
+
 Its file, {}, is removed
 將移除其檔案 {}
 
@@ -7047,6 +7398,9 @@ Its folder’s developer instructions stand; Olo Agent Armada’s rules go with 
 
 Its harness says it is in this one
 它的程式說它在這個對話中
+
+Its history, its Chrome profile and what it kept go to the Trash of the account on the host.
+它的歷史記錄、Chrome 設定檔和它保存的內容會移到主機上該帳號的垃圾桶。
 
 Its id, for oa, is made from its name.
 其在 oa 中的 ID 由名稱產生。
@@ -7092,6 +7446,9 @@ Its own
 
 Its own sensor
 內建感測器
+
+Its own sign-in
+其自己的登入
 
 Its packager wrote nothing.
 套件製作者未提供說明。
@@ -7207,6 +7564,21 @@ Jitter:
 Job
 工作
 
+Job {} failed
+工作 {} 失敗
+
+Job {} failed (exit {})
+工作 {} 失敗（結束代碼 {}）
+
+Job {} passed
+工作 {} 通過
+
+Job {} started
+工作 {} 已開始
+
+Job {} was cancelled
+工作 {} 已取消
+
 Jobs
 工作
 
@@ -7245,6 +7617,12 @@ Keep It
 
 Keep It Going
 繼續工作
+
+Keep It Going disabled.
+已關閉繼續工作。
+
+Keep It Going enabled.
+已開啟繼續工作。
 
 Keep It Going in “{}”
 在「{}」中繼續工作
@@ -7552,14 +7930,41 @@ Latency
 Later: until more is waiting
 稍後：等待更多項目
 
+Launch Lead Agent
+啟動主導代理
+
 Launch Lead Agent…
 啟動主導代理…
 
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 啟動專案的主導代理或開啟一個終端機，這裡就會繪出它的艦隊：誰在做什麼，以及它們之間傳遞了什麼。
 
+Launched lead agent {} (full permissions).
+已啟動主導代理 {}（完整權限）。
+
+Launched lead agent {}.
+已啟動主導代理 {}。
+
+Launches with --approve (trusts project tools without prompts).
+以 --approve 啟動（無需詢問即信任專案工具）。
+
+Launches with --dangerously-bypass-approvals-and-sandbox.
+以 --dangerously-bypass-approvals-and-sandbox 啟動。
+
+Launches with --dangerously-skip-permissions.
+以 --dangerously-skip-permissions 啟動。
+
+Launching…
+正在啟動…
+
 Layout:
 配置：
+
+Lead Agent Configuration
+主導代理設定
+
+Lead Handle
+主導代理代號
 
 Lead Handle and Working Directory are required.
 需要填寫主導代理名稱和工作目錄。
@@ -7848,6 +8253,9 @@ Local
 
 Local Unix socket
 本機 Unix 通訊端
+
+Local or SSH+QUIC via op://
+本機或透過 op:// 的 SSH+QUIC
 
 Local socket
 本機通訊端
@@ -8212,11 +8620,17 @@ Making your sessions again on {}
 Manage Hosts
 管理主機
 
+Manage Hosts…
+管理主機…
+
 Manage Host…
 管理主機…
 
 Manage Rex Server…
 管理 Rex 伺服器…
+
+Manage Token Pool…
+管理 Token Pool…
 
 Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
 在它的視窗中管理帳號和服務。那裡的「從桌面同步…」可把您的帳號移過去。
@@ -8358,6 +8772,9 @@ Messages are coming. Contacts follow once Sync Contacts is on.
 
 Messages: each as it comes, answered in place
 訊息：收到即顯示，可直接回復
+
+Message…
+訊息…
 
 Meter
 儀表
@@ -8677,11 +9094,23 @@ Move to Another Host…
 Move to Archive
 移至封存
 
+Move to Blocked
+移到「受阻」
+
+Move to Decisions
+移到「待決定」
+
+Move to Doing
+移到「進行中」
+
 Move to New Window
 移動到新視窗
 
 Move to Trash
 移到垃圾桶
+
+Move to Up Next
+移到「接下來」
 
 Move to Workspace
 移到工作區
@@ -8781,6 +9210,9 @@ Name looked up in
 
 Name or text
 名稱或文字
+
+Name, vault, username or address
+名稱、密碼庫、使用者名稱或位址
 
 Name:
 名稱：
@@ -8932,6 +9364,9 @@ New Screen
 New Screenshot
 新螢幕截圖
 
+New Screen’s Name
+新螢幕的名稱
+
 New Section
 新增區段
 
@@ -8944,6 +9379,9 @@ New Section…
 New Session
 新增工作階段
 
+New Sign-In Link
+新的登入連結
+
 New Signature…
 新增簽名…
 
@@ -8955,6 +9393,9 @@ New Tab in Group
 
 New Terminal
 新增終端
+
+New Terminal in Folder…
+在資料夾中開新終端機…
 
 New To-Do
 新增待辦事項
@@ -9232,11 +9673,26 @@ No To-Do Chosen
 No VPNs. Import a WireGuard configuration, or add one with its maker's app.
 沒有 VPN。請匯入 WireGuard 設定，或使用提供方的應用程式新增 VPN。
 
+No account
+沒有帳號
+
 No account is listed: nobody can sign in through the login server.
 清單中沒有帳號：沒有人能透過登入伺服器登入。
 
+No accounts in the pool. Choose Manage Token Pool… to sign in to one.
+池中沒有帳號。選擇「管理 Token Pool…」登入一個帳號。
+
+No accounts in the pool. Open Token Pool to add one.
+池中沒有帳號。打開 Token Pool 加入一個。
+
+No accounts yet.
+還沒有帳號。
+
 No active SSH authentication request.
 目前沒有作用中的 SSH 驗證要求。
+
+No agent selected.
+未選擇代理。
 
 No agents
 沒有代理
@@ -9303,6 +9759,9 @@ No environment.
 
 No event from a year back to two years on has “{}” in its title, its place or its notes.
 從一年前到未來兩年的行程中，標題、地點和備注均找不到「{}」。
+
+No folders in here.
+這裡沒有資料夾。
 
 No folders on {} are kept in step here. An agent there keeps one with:
 {} 上沒有資料夾同步到這裡。那裡的代理可以用以下指令同步：
@@ -9406,6 +9865,9 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 尚無螢幕錄影。按 ⌘⇧6 開始錄製。
 
+No screens yet.
+還沒有螢幕。
+
 No sessions
 沒有工作階段
 
@@ -9420,6 +9882,9 @@ No systemctl was found on this host, so olo-armadad cannot be installed as a per
 
 No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
 未開啟終端機：選擇資料夾期間連線或專案發生了變化。請重新選擇。
+
+No thread to follow the host’s screens: {}
+沒有執行緒可追蹤主機的螢幕：{}
 
 No to-dos
 沒有待辦事項
@@ -9438,6 +9903,9 @@ No widgets: add one below.
 
 No {} for this account.
 此帳號沒有 {}。
+
+No, Exit
+否，結束
 
 No: it did no better ({}), so the weights before stay
 否：效果未改善（{}），保留原權重
@@ -9559,6 +10027,9 @@ Not applied.
 Not applied: an administrator's password is needed.
 未套用：需要管理員密碼。
 
+Not asked yet
+尚未詢問
+
 Not at their prompts in time, so the move’s message isn’t typed in: {}.
 未及時回到提示字元，因此未輸入遷移訊息：{}。
 
@@ -9643,6 +10114,9 @@ Not in the last minute; {} since this window opened
 Not installed
 未安裝
 
+Not installed. Agents on this host use each program’s own sign-in.
+未安裝。此主機上的代理使用每個程式自己的登入。
+
 Not known
 未知
 
@@ -9705,6 +10179,9 @@ Not set up: {}.
 
 Not shaped: as fast as it goes.
 不限速，全速傳輸。
+
+Not signed in
+未登入
 
 Not signed in. (API ID {}.)
 未登入（API ID：{}）。
@@ -9802,6 +10279,12 @@ Nothing has changed yet.
 Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
 自顯示此專案以來沒有任何動靜。訊息、工作和問題一發生就會顯示在這裡。
 
+Nothing has passed yet.
+還沒有發生任何事。
+
+Nothing here
+這裡什麼都沒有
+
 Nothing in the history yet.
 目前沒有歷史記錄。
 
@@ -9822,6 +10305,9 @@ Nothing is saved until then.
 
 Nothing is saved while Armada can’t read its settings.
 在 Armada 無法讀取其設定期間，不會儲存任何內容。
+
+Nothing matches.
+沒有相符項目。
 
 Nothing more today
 今天沒有其他行程
@@ -9976,6 +10462,9 @@ Now: {}
 Now: {}, in Passwords.
 目前：{}，存放在 Passwords 中。
 
+Nudge the agent to continue working whenever its turn ends while unfinished.
+每當代理的回合在未完成時結束，就促使它繼續工作。
+
 Num Lock on when Olo starts
 Olo 啟動時開啟數字鎖定
 
@@ -10048,8 +10537,14 @@ Olo Agent Armada 的二進位檔和 systemd 單元已被移除。已依要求保
 Olo Agent Armada binaries and systemd units have been removed. ~/.local/state/olo-armada was kept as requested.
 Olo Agent Armada 的二進位檔和 systemd 單元已被移除。已依要求保留 ~/.local/state/olo-armada。
 
+Olo Agent Armada couldn’t connect to the host daemon. Click Set Up Host… to launch the guided setup wizard, or open Manage Hosts… to connect to another machine.
+Olo Agent Armada 無法連線到主機常駐程式。按一下「設定主機…」啟動設定輔助程式，或開啟「管理主機…」連線到另一台機器。
+
 Olo Agent Armada doesn’t sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents: use it.
 Olo Agent Armada 不會把代理程式放進沙箱：代理程式能做主機帳號能做的任何事，所以在您自己的帳號中，就是您能做的任何事。設定會為代理程式建立一個獨立的帳號：請使用它。
+
+Olo Agent Armada doesn’t sandbox agents: these folder limits (path_acl) aren’t kept. Takes them out of these manifests and kinds; nothing is restarted.
+Olo Agent Armada 不會把代理放進沙盒：這些資料夾限制（path_acl）不會生效。將它們從這些資訊清單和種類中移除；不會重新啟動任何東西。
 
 Olo Agent Armada has been removed from this host.
 Olo Agent Armada 已從此主機移除。
@@ -10243,6 +10738,12 @@ Olo 讀出自己的名字
 Olo updates its skills for agents at each agent’s start, or now.
 Olo 會在每個代理程式啟動時更新其代理程式技能，也可以現在更新。
 
+Olo {} is on the host
+Olo {} 已在主機上
+
+Olo {} is there. {}
+Olo {} 已在那裡。{}
+
 Olo's Choice
 Olo 建議
 
@@ -10275,6 +10776,9 @@ Olo’s bridge is on “{}”.
 
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
 「{}」尚未安裝 Olo 橋接工具。若要安裝，請選擇「代理程式 ▸ 安裝 Olo 橋接工具」。
+
+Olo’s helper couldn’t be put on the host: {}
+無法把 Olo 的輔助程式放到主機上：{}
 
 Olo’s helper for hosts is being put there, under the account the daemon runs as.
 正在把 Olo 的主機助手放到那裡，放在常駐程式執行所用的帳號下。
@@ -10396,6 +10900,9 @@ On the tailnet as {}.
 On this computer
 在這台電腦上
 
+On this host a lead’s screens have every item in its project’s Vault, and another agent’s only what its lead shares with it, until the host is set up again.
+在此主機上，主導代理的螢幕有其專案保險庫中的每個項目，其他代理的螢幕只有主導代理與其分享的內容，直到主機重新設定。
+
 On your phone, open Telegram ▸ Settings ▸ Devices ▸ Link Desktop Device, and point it at this code.
 在手機的 Telegram 中開啟「設定 ▸ 裝置 ▸ 連線桌面裝置」，然後掃描此碼。
 
@@ -10459,6 +10966,9 @@ One-Time Codes
 Only Zip and 7-Zip archives can have a password.
 只有 ZIP 和 7-Zip 壓縮檔支援設定密碼。
 
+Only an agent’s own screens are filled from the Vault: this one is the account’s.
+只有代理自己的螢幕會從保險庫填入：這個螢幕屬於帳號。
+
 Only an https:// address: one that can be listened in on could be changed on its way.
 只接受 https:// 位址，明文連線的內容可能在傳輸中被篡改。
 
@@ -10473,6 +10983,12 @@ Only the latest of the same notification
 
 Only this computer can reach these sessions.
 只有這台電腦能存取這些工作階段。
+
+Only this project’s lead can use what you add here, until this host is set up again.
+你在這裡加入的內容，在此主機重新設定之前，只有此專案的主導代理能使用。
+
+Only this project’s lead can use what you import here, until this host is set up again. It stays in your password store as it is.
+你在這裡匯入的內容，在此主機重新設定之前，只有此專案的主導代理能使用。它會原樣留在你的密碼庫中。
 
 Only when I choose Sync Now
 僅在選擇「立即同步」時
@@ -10558,6 +11074,9 @@ Open Telegram
 Open There
 在那裡開啟
 
+Open Token Pool
+打開 Token Pool
+
 Open Token Pool to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 開啟 Token Pool 登入 Claude 或 ChatGPT 帳號。設為使用該池的程式會共用它。
 
@@ -10584,6 +11103,9 @@ Open files
 
 Open files and tasks
 開啟檔案與工作數
+
+Open in Browser
+在瀏覽器中開啟
 
 Open in Google Drive
 在 Google Drive 中開啟
@@ -10717,6 +11239,18 @@ Other releases:
 Other workspaces’ applications start collapsed
 預設收合其他工作區的應用程式
 
+Otherwise Pi asks as it always does: it has no auto mode.
+否則 Pi 照常詢問：它沒有自動模式。
+
+Otherwise it starts in Codex’s auto mode, with no sandbox: its commands and edits run unasked, as the host’s account. Codex’s reviewer, a second model at the same provider, is asked only about what Codex sends it, such as a forced rm. What it refuses isn’t run and isn’t put to you: the agent stops and asks, and your message saying to run it is its permission.
+否則以 Codex 的自動模式啟動，不使用沙盒：它的命令和編輯無需詢問即以主機帳號執行。Codex 的審核者（同一供應商的第二個模型）只會就 Codex 傳給它的內容作出判斷，例如強制 rm。它拒絕的內容既不會執行，也不會交給你：代理會停下詢問，你要它執行的訊息即為它的許可。
+
+Otherwise it starts in auto mode (--mode auto): Antigravity runs edits and the commands it judges safe in a sandbox of its own. A command it doesn’t clear, such as one outside that sandbox, waits for you as an approval.
+否則以自動模式（--mode auto）啟動：Antigravity 會在自己的沙盒中執行編輯及其認為安全的命令。它未放行的命令（例如在該沙盒之外的命令）會作為待核准項目等你處理。
+
+Otherwise it starts in auto mode (--permission-mode auto): what Claude Code’s check blocks is refused. The agent stops and asks, and your message naming the action is its permission.
+否則以自動模式（--permission-mode auto）啟動：Claude Code 的檢查攔截的操作會被拒絕。代理會停下詢問，你點名該操作的訊息即為它的許可。
+
 Other…
 其他…
 
@@ -10728,6 +11262,9 @@ Out of date on {}
 
 Out of memory:
 記憶體耗盡時：
+
+Out of quota
+配額已用完
 
 Out of quota ({})
 配額已用完（{}）
@@ -10755,6 +11292,9 @@ Overview of every window
 
 Overwrite the old data with zeros (slow)
 用零覆蓋舊資料（較慢）
+
+Owner
+負責人
 
 PDF…
 PDF…
@@ -10948,6 +11488,9 @@ Passwordless sudo is off for {}. Used once for setup and never saved.
 Passwords
 Passwords
 
+Passwords Come from the Vault
+密碼來自保險庫
+
 Passwords and SSH keys you put here are kept for this project.
 您放在這裡的密碼和 SSH 金鑰會為此專案保存。
 
@@ -11050,6 +11593,12 @@ Paste as Attachment
 Paste into Folder
 貼入資料夾
 
+Paste the authorization code from your browser before continuing.
+繼續之前，請貼上瀏覽器中的授權代碼。
+
+Paste the authorization code returned by the browser…
+貼上瀏覽器傳回的授權代碼…
+
 Paste the key
 貼上金鑰
 
@@ -11110,6 +11659,9 @@ other: 性能監控：發現 {n} 項緊急問題
 Permission
 權限
 
+Permissions & Autonomous Assist
+權限與自主協助
+
 Permissions…
 權限…
 
@@ -11127,6 +11679,9 @@ Phone Settings…
 
 Phone number:
 電話號碼：
+
+Pi uses the endpoints its own settings name.
+Pi 使用其自身設定中指定的端點。
 
 Pick a day
 選擇日期
@@ -11524,6 +12079,9 @@ Protocol
 Protocol Buffers
 Protocol Buffers
 
+Provider
+供應商
+
 Provider busy · retry {}s
 提供者忙碌 · {} 秒後重試
 
@@ -11556,6 +12114,9 @@ Putting Olo’s helper on both hosts
 
 Putting it in place
 正在部署安裝
+
+Putting it under the account
+正在放到帳號下
 
 Putting {} back
 正在將 {} 放回原處
@@ -11613,6 +12174,9 @@ Quit {} Processes
 
 Quit, dropping the touches
 結束並捨棄觸碰記錄
+
+Quota Left
+剩餘配額
 
 Quotas:
 額度：
@@ -11689,6 +12253,12 @@ Read {} h ago
 Read {} min ago
 {} 分鐘前讀取
 
+Read-Only Fork of Session {}
+工作階段 {} 的唯讀分支
+
+Read-only fork of {} · writes stay routed to {}
+{} 的唯讀分支 · 寫入仍送往 {}
+
 Reading /etc/hosts…
 正在讀取 /etc/hosts…
 
@@ -11718,6 +12288,9 @@ Reading the changelog…
 
 Reading the clock…
 正在讀取時鐘…
+
+Reading the folder…
+正在讀取資料夾…
 
 Reading the index again
 正在重新讀取索引
@@ -11992,6 +12565,15 @@ Remove Graph
 Remove Host
 移除主機
 
+Remove Item
+移除項目
+
+Remove Item…
+移除項目…
+
+Remove Limits
+移除限制
+
 Remove Olo Agent Armada provisioning receipt
 移除 Olo Agent Armada 的佈建記錄
 
@@ -12091,6 +12673,9 @@ Remove ~/.local/bin Olo Agent Armada wrappers
 Remove “{}” from Favorites
 從喜好項目中移除「{}」
 
+Remove “{}” from the Vault?
+要從保險庫移除「{}」嗎？
+
 Remove “{}” from the host?
 要從主機移除「{}」嗎？
 
@@ -12102,6 +12687,12 @@ Removed from this computer
 
 Removed {}.
 已移除 {}。
+
+Removed “{}” from the Vault.
+已從保險庫移除「{}」。
+
+Removed “{}”. Its agent can pin it again.
+已移除「{}」。它的代理可以再次釘選它。
 
 Removed.
 已移除。
@@ -12225,6 +12816,15 @@ Repositories
 
 Repository
 版本庫
+
+Req/hr
+要求/小時
+
+Requesting {} sign-in URL from host {}…
+正在向主機 {1} 要求 {0} 的登入 URL…
+
+Requesting {} sign-in URL from this host…
+正在向此主機要求 {} 的登入 URL…
 
 Requests per Minute
 每分鐘要求數
@@ -12601,6 +13201,9 @@ Runs as your user account without root privileges.
 Runs as {}: {}
 以 {} 身分執行：{}
 
+Runs command directly.
+直接執行命令。
+
 Runs on
 執行裝置
 
@@ -12892,6 +13495,9 @@ Screen Saver
 Screens
 螢幕
 
+Screens on {}
+{} 上的螢幕
+
 Screenshot
 螢幕截圖
 
@@ -13014,6 +13620,9 @@ Select None
 
 Select a line to read it whole.
 選擇一行查看完整內容。
+
+Select a program.
+請選擇一個程式。
 
 Select a repository to see everything about it.
 選擇套件來源可查看詳細資訊。
@@ -13201,20 +13810,29 @@ Set Up Again
 Set Up Again…
 重新設定…
 
+Set Up Agent Screens
+設定代理螢幕
+
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
-要從這裡清除螢幕的歷史記錄，請為「{}」再次選擇「Set Up Agent Screens」。
+要從這裡清除螢幕的歷史記錄，請為「{}」再次選擇「設定代理螢幕」。
 
 Set Up Agent Screens on “{}” again to delete a screen from here.
-要從這裡刪除螢幕，請為「{}」再次選擇「Set Up Agent Screens」。
+要從這裡刪除螢幕，請為「{}」再次選擇「設定代理螢幕」。
 
 Set Up Agent Screens on “{}” again to stop a screen from here.
-要從這裡停止螢幕，請為「{}」再次選擇「Set Up Agent Screens」。
+要從這裡停止螢幕，請為「{}」再次選擇「設定代理螢幕」。
 
 Set Up Agent Screens on “{}” again to take control.
-要接管控制，請為「{}」再次選擇「Set Up Agent Screens」。
+要接管控制，請為「{}」再次選擇「設定代理螢幕」。
 
 Set Up Host
 設定主機
+
+Set Up Host Again…
+重新設定主機…
+
+Set Up Host…
+設定主機…
 
 Set Up New Host…
 設定新主機…
@@ -13327,6 +13945,9 @@ Setting Up {}…
 Setting it: an administrator’s password is asked…
 正在設定：需要輸入管理員密碼…
 
+Setting the host up again installs what is missing (it asks for an administrator’s sign-in there). If you install it yourself, choose Check Again.
+重新設定主機會安裝缺少的內容（它會在那裡要求管理員登入）。如果你自己安裝，請選擇「重新檢查」。
+
 Setting up backups to {}…
 正在設定到 {} 的備份…
 
@@ -13422,6 +14043,9 @@ Short
 
 Short, in the middle
 短線居中
+
+Shortcut: choice {} ({})
+快速鍵：選項 {}（{}）
 
 Shortcuts
 快速鍵
@@ -13543,6 +14167,9 @@ Show a window from its tab's menu (right-click its title) or its row in Deskbar:
 Show banners for:
 橫幅顯示時間長度：
 
+Show hidden folders
+顯示隱藏的資料夾
+
 Show icons in the Deskbar menu
 在 Deskbar 選單中顯示圖示
 
@@ -13651,6 +14278,9 @@ Sign In to Tailscale
 Sign In to Tailscale…
 登入 Tailscale…
 
+Sign In to {}
+登入 {}
+
 Sign In to {} Separately…
 另外登入 {}…
 
@@ -13668,6 +14298,9 @@ Sign Out…
 
 Sign in as an account with sudo access (e.g. sam@host, not olo-agent-armada).
 請以有 sudo 權限的帳號登入（例如 sam@host，而不是 olo-agent-armada）。
+
+Sign in needed
+需要登入
 
 Sign in to connect this server to Tailscale.
 登入以將此伺服器連線到 Tailscale。
@@ -13693,6 +14326,15 @@ Sign in to “{}”
 Sign-In Needed
 需要登入
 
+Sign-In URL
+登入 URL
+
+Sign-In URL:
+登入 URL：
+
+Sign-in session is not ready yet.
+登入工作階段尚未就緒。
+
 Signal
 訊號
 
@@ -13707,6 +14349,9 @@ Signed in as {}.
 
 Signed in directly as root on {}.
 已直接以 root 身分登入 {}。
+
+Signed out
+已登出
 
 Signed out ({})
 已登出（{}）
@@ -13723,8 +14368,32 @@ Signing in as {}…
 Signing in to Fastmail…
 正在登入 Fastmail…
 
+Signs In With
+登入方式
+
+Signs in directly on host {} without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
+在完成前不動到你目前的帳號，直接在主機 {} 上登入。執行中的 {} 代理會在閒置時重新啟動並恢復其對話。
+
+Signs in directly on this host without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
+在完成前不動到你目前的帳號，直接在此主機上登入。執行中的 {} 代理會在閒置時重新啟動並恢復其對話。
+
+Signs in with:
+登入方式：
+
 Sign…
 簽名…
+
+Since this host was updated {}, every agent of this project can use what is here.
+自從此主機於 {} 更新以來，此專案的每個代理都能使用這裡的內容。
+
+Since this host was updated {}, every agent of this project can use what is here: 1 item only its lead could use before, an SSH key every agent can now sign in with.
+自從此主機於 {} 更新以來，此專案的每個代理都能使用這裡的內容：以前只有主導代理能用的 1 個項目，是一把現在每個代理都能用來登入的 SSH 金鑰。
+
+Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before, {} every agent can now sign in with.
+自從此主機於 {} 更新以來，此專案的每個代理都能使用這裡的內容：以前只有主導代理能用的 {}，其中 {} 現在每個代理都能用來登入。
+
+Since this host was updated {}, every agent of this project can use what is here: {} only its lead could use before.
+自從此主機於 {} 更新以來，此專案的每個代理都能使用這裡的內容：以前只有主導代理能用的 {}。
 
 Site Settings
 網站設定
@@ -13746,6 +14415,9 @@ Skills
 
 Skills: {}
 技能：{}
+
+Skip all harness approval prompts. Restarts gracefully when idle and resumes.
+略過 harness 的所有核准確認。閒置時平順地重新啟動並恢復。
 
 Skip syncing the index to disk
 略過將索引同步到磁碟
@@ -14040,6 +14712,9 @@ Starting the agents on {}
 
 Starting the agent…
 正在啟動代理程式…
+
+Starting the screen didn’t work: {}
+啟動螢幕失敗：{}
 
 Starting {} again and putting {} back
 正在重新啟動 {} 並將 {} 恢復原狀
@@ -14400,6 +15075,9 @@ Switch to a woken program at once
 
 Switch windows of the application
 切換應用程式的視窗
+
+Switch {} Account
+切換 {} 帳號
 
 Switching
 切換
@@ -14779,6 +15457,9 @@ AirPods 服務未執行。
 The Bluetooth service (bluetoothd) isn't running.
 藍牙服務（bluetoothd）未執行。
 
+The CLI’s default
+CLI 的預設值
+
 The CPU doesn't offer “{}”.
 CPU 不支援「{}」。
 
@@ -14790,6 +15471,9 @@ GPU
 
 The Host’s Key Couldn’t Be Remembered
 無法記住主機的金鑰
+
+The Look’s Own
+外觀本身的
 
 The MTU is a number of bytes.
 MTU 必須是以位元組為單位的數值。
@@ -14812,6 +15496,9 @@ The Token Pool couldn’t be put there: {}
 The Token Pool doesn’t serve {}: {} starts with its own sign-in.
 Token Pool 不支援 {}：{} 使用它自己的登入啟動。
 
+The Token Pool has no account to serve it with yet.
+Token Pool 還沒有可以為它提供服務的帳號。
+
 The Token Pool no longer supports Antigravity
 Token Pool 不再支援 Antigravity
 
@@ -14823,6 +15510,9 @@ The Token Pool on {} isn’t running: {} starts with its own sign-in.
 
 The Token Pool running on this computer is older: upgrade it first.
 這台電腦上執行的 Token Pool 版本較舊：請先升級。
+
+The Token Pool serves Claude Code and Codex.
+Token Pool 為 Claude Code 和 Codex 提供服務。
 
 The Token Pool there answered more than an answer is.
 那裡的 Token Pool 回應超出了回應的長度。
@@ -14953,11 +15643,17 @@ The command runs once, in the new clone. Leave it empty for none.
 The computer couldn't be restarted: {}
 無法重新啟動電腦：{}
 
+The connection to the host ended first.
+與主機的連線先結束了。
+
 The connection to this host ended.
 與此主機的連線已結束。
 
 The copy is whole. What stayed is in “{}”.
 副本是完整的。留下的內容在「{}」中。
+
+The daemon refused.
+常駐程式拒絕了。
 
 The day before, at 9 AM
 前一天上午 9 點
@@ -15010,6 +15706,9 @@ The first fine-tune failed: {}
 The first look is two minutes after it starts.
 啟動兩分鐘後會進行首次檢查。
 
+The first {} folders of more. Type a path to go further in.
+更多資料夾中的前 {} 個。輸入路徑以繼續深入。
+
 The folder can’t be written to.
 無法寫入該資料夾。
 
@@ -15019,14 +15718,32 @@ The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
 手寫規則：尚未微調
 
+The host answered something else than a folder’s listing.
+主機回答的不是資料夾列表。
+
+The host answered something else than the item.
+主機回答的不是該項目。
+
 The host answered something else than the project.
 主機傳回的不是專案。
+
+The host answered something else than the terminal.
+主機回答的不是終端機。
 
 The host closed the job’s log before saying anything.
 主機在回傳任何內容之前就關閉了工作記錄檔。
 
+The host closed the line it tells this app what happens on.
+主機關閉了向此 App 告知發生情況的線路。
+
+The host couldn’t be asked: {}
+無法詢問主機：{}
+
 The host didn’t answer
 主機沒有回應
+
+The host didn’t open the line it tells this app what happens on.
+主機沒有開啟向此 App 告知發生情況的線路。
 
 The host didn’t run it again.
 主機沒有再次執行它。
@@ -15036,6 +15753,9 @@ The host didn’t say the job.
 
 The host didn’t say what it has.
 該主機未回報其已安裝項目。
+
+The host didn’t say what kind of computer it is.
+主機沒有說明它是哪種電腦。
 
 The host didn’t show its terminal.
 主機沒有顯示它的終端機。
@@ -15049,8 +15769,14 @@ The host reads its history once after an update, to list it here: {}% read.
 The host said nothing for {} seconds.
 主機已 {} 秒沒有回應。
 
+The host stopped telling of its screens.
+主機不再告知其螢幕的情況。
+
 The host’s answer wasn’t understood.
 無法理解主機的回應。
+
+The host’s helper failed.
+主機的輔助程式失敗了。
 
 The icons on the desktop (Tracker).
 桌面上的圖示（Tracker）。
@@ -15247,6 +15973,9 @@ The pairing with {} couldn't be forgotten: {}.
 The password couldn’t be kept in the keyring ({}).
 無法將密碼存入鑰匙圈（{}）。
 
+The password is typed into the field that has the keyboard on the screen, and goes through no agent’s terminal.
+密碼會輸入到螢幕上擁有鍵盤焦點的欄位中，不經過任何代理的終端機。
+
 The password of “{}” couldn’t be kept: {}
 無法儲存「{}」的密碼：{}
 
@@ -15408,6 +16137,12 @@ The system’s services are kept off it too.
 
 The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 終端機複製了 {}：超過終端機複製的上限（{}），因此剪貼簿維持不變。
+
+The terminal didn’t open: {}
+終端機沒有開啟：{}
+
+The terminal you typed in had ended, so what you typed wasn’t sent to it.
+你輸入的終端機已經結束，所以你輸入的內容沒有送給它。
 
 The test didn't finish: {}.
 測試未完成：{}。
@@ -15592,6 +16327,9 @@ This Computer’s
 This Host’s Permissions…
 此主機的權限…
 
+This Host’s Vault Is Its Lead’s
+此主機的保險庫屬於其主導代理
+
 This Olo upgrades from the build it came from, not from releases.
 此 Olo 從原建置來源升級，而非從發行版本升級。
 
@@ -15628,6 +16366,9 @@ This account has a two-step password.
 This backup was made by a newer Olo.
 此備份由更新版本的 Olo 建立。
 
+This build of Olo Agent Armada carries no helper for a host of this kind ({}).
+此版本的 Olo Agent Armada 沒有適用於這類主機（{}）的輔助程式。
+
 This computer
 這台電腦
 
@@ -15648,6 +16389,9 @@ This computer runs Fedora {}.
 
 This computer's sensor sees when someone is in front of it.
 本機的感測器可以偵測電腦前是否有人。
+
+This computer’s Token Pool
+此電腦的 Token Pool
 
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 這台電腦的 Token Pool 沒有可同步的帳號。請先在 Token Pool 中加入。
@@ -15739,6 +16483,9 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 此主機只能匯出連續範圍的操作。請選擇相鄰的操作，或更新主機上的 Olo 以匯出篩選後的部分。
 
+This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
+此主機執行的是較舊的 Olo Agent Armada：在那裡，專案的其他代理只能使用其主導代理與它們分享的內容。重新設定該主機即可更新它，並將其保險庫分享給每個代理。
+
 This host’s Olo Agent Armada is older
 此主機的 Olo Agent Armada 版本較舊
 
@@ -15759,6 +16506,9 @@ This host’s daemon is older than Run Again: update Olo there.
 
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 此主機的常駐程式版本早於工作檢視：請在該主機上更新 Olo，以便在這裡查看工作輸出。
+
+This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
+此主機的常駐程式比此 App 舊，無法列出資料夾。請透過「主機… ▸ 設定主機」更新它，或輸入資料夾的路徑。
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 此主機的 olo-armadad 版本較舊，無法說明移除 {} 會帶走什麼：請更新它（Hosts…，Update…）以在此移除代理程式。
@@ -15804,6 +16554,15 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 無法顯示此圖片：{}。
+
+This project’s Vault has no password to type yet.
+此專案的保險庫還沒有可輸入的密碼。
+
+This project’s Vault has no password to type yet. On this host only its lead’s screens are filled from what you add, until the host is set up again.
+此專案的保險庫還沒有可輸入的密碼。在此主機上，直到主機重新設定之前，你加入的內容只會填入主導代理的螢幕。
+
+This project’s Vault has no password to type yet: add one in the Vault tab.
+此專案的保險庫還沒有可輸入的密碼：請在「保險庫」標籤頁中加入一個。
 
 This removes all this host keeps of {}:
 這將移除此主機為 {} 保存的全部內容：
@@ -16027,6 +16786,9 @@ Token Pool 已請 {} 等待，直至有額度重設。
 Token Pool can’t read its record of your clients’ settings
 Token Pool 無法讀取它記錄的用戶端設定
 
+Token Pool couldn’t be opened: {}
+無法開啟 Token Pool：{}
+
 Token Pool couldn’t start again just now; it is still running.
 Token Pool 目前無法重新啟動；它仍在執行。
 
@@ -16198,6 +16960,12 @@ Trained on {} of your touches ({} palms, {} fingers). It's kept with your settin
 Trained on {} of your touches, it did worse than Olo's untrained model on the {} kept back to test it, so it wasn't saved and nothing changed. Train again, resting your hands as you really do.
 已使用您的 {0} 次觸碰訓練，但在留作測試的 {1} 次觸碰中，效果不如 Olo 未經調整的模型，因此沒有儲存或更改設定。請按平時的習慣放置雙手後重新訓練。
 
+Transient {} capacity (retrying in {}s) — {}
+{} 容量暫時不足（{} 秒後重試）— {}
+
+Transient {} capacity (retrying) — {}
+{} 容量暫時不足（正在重試）— {}
+
 Transparency
 透明度
 
@@ -16227,6 +16995,12 @@ Trust
 
 Trust & Connect
 信任並連線
+
+Trust Folder
+信任資料夾
+
+Trust Folder and Repository
+信任資料夾和儲存庫
 
 Trust This Host
 信任此主機
@@ -16330,6 +17104,9 @@ Turned off by the hardware switch.
 Turned off on this host
 已在此主機上關閉
 
+Turned off. Every program uses its own sign-in.
+已關閉。每個程式都使用自己的登入。
+
 Turned on
 已開啟
 
@@ -16353,6 +17130,12 @@ Two upgrades are ready: a new build of Olo ({}{}), and {} from GitHub, made {} (
 
 Type
 類型
+
+Type It
+輸入
+
+Type a Password into “{}”
+在「{}」中輸入密碼
 
 Type a time like 13:05 or 1:05 PM.
 請輸入 13:05 或 1:05 PM 這樣的時間。
@@ -16423,6 +17206,9 @@ Typed to a coding agent once its turn is over and its pane has been quiet that l
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 在代理程式的回合結束且窗格安靜兩分鐘後，向窗格中的代理程式輸入這段話，每小時最多一次。可在「代理程式」選單或窗格、標籤頁的選單中開啟。
 
+Typed “{}” ({}) into the screen.
+已將「{}」（{}）輸入到螢幕中。
+
 Typed, not run:
 已輸入，未執行：
 
@@ -16440,6 +17226,12 @@ Typing on Hosts
 
 Typing test:
 打字測試：
+
+URL
+URL
+
+URL:
+URL：
 
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 USB 電源管理可能會讓它休眠，手再次移動時的第一個動作便會遺失。
@@ -16504,6 +17296,15 @@ Undo…
 Unexpected input
 意外的輸入
 
+Unexpected reply launching lead agent.
+啟動主導代理時收到非預期的回覆。
+
+Unexpected reply starting {} sign-in.
+開始 {} 登入時收到非預期的回覆。
+
+Unexpected reply submitting authorization code.
+送出授權代碼時收到非預期的回覆。
+
 Unfinished: {} ({}) done and {} sent; the next backup goes on from there.
 未完成：已處理 {}（{}），已傳送 {}；下次備份將從這裡繼續。
 
@@ -16564,6 +17365,9 @@ Unmute All
 Unpacking
 正在解壓縮
 
+Unpacking it
+正在解壓縮
+
 Unreachable
 無法連線
 
@@ -16605,6 +17409,9 @@ Up (sent)
 
 Up Arrow
 上箭頭
+
+Up Next
+接下來
 
 Up a level
 往上一層
@@ -16698,6 +17505,9 @@ Update the power service in Olo Doctor to use these policies.
 
 Updated
 已更新
+
+Updated {}
+已於 {} 更新
 
 Updated {} · {}
 更新於 {} · {}
@@ -16866,6 +17676,9 @@ User
 
 User {}, over SSH
 使用者 {}，透過 SSH
+
+Username
+使用者名稱
 
 Username or Site
 使用者名稱或網站
@@ -17140,6 +17953,9 @@ Waiting for {} and {}
 Waiting for {} and {} more
 正在等待 {} 及另外 {} 個
 
+Waiting for {} sign-in URL from host…
+正在等待主機傳來 {} 的登入 URL…
+
 Waiting for {}…
 正在等待 {}…
 
@@ -17278,6 +18094,9 @@ What it writes shows here once it starts.
 What it’s for (optional)
 用途（可選）
 
+What may be typed into the screen couldn’t be found: {}
+找不到可以輸入到螢幕中的內容：{}
+
 What should I wear today?
 今天穿什麼合適？
 
@@ -17286,6 +18105,12 @@ What should I wear tomorrow?
 
 What should change?
 需要改什麼？
+
+What to call it
+名稱
+
+What was chosen is no longer in the Vault: nothing was typed.
+所選內容已不在保險庫中：沒有輸入任何內容。
 
 What was done stays done. Setting it up again carries on from there.
 已完成的步驟會保留，再次設定會從該處繼續。
@@ -17308,6 +18133,9 @@ What you change applies when you leave Rescue.
 What you change is kept until Armada quits.
 你所做的變更會保留到 Armada 結束。
 
+What you import here stays in your password store as it is.
+你在這裡匯入的內容會原樣留在你的密碼庫中。
+
 What you put here, every agent of this project can read and use.
 您放在這裡的內容，此專案的每個代理都能讀取和使用。
 
@@ -17319,6 +18147,9 @@ What you type goes into {}’s own input as it stands, and a message arriving as
 
 What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
 你輸入的內容會像在其終端機中輸入一樣傳給 {} 的程式：回答它的提問，或按 Ctrl+C 停止它。
+
+What you typed didn’t reach {}.
+你輸入的內容沒有到達 {}。
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 {} 不能忘記的事：每次壓縮上下文時都會再次提供，讓它一直記得。
@@ -17433,6 +18264,9 @@ When:
 
 Where Backups Go
 備份位置
+
+Where it signs in (optional)
+登入到哪裡（選填）
 
 Where the cores' time goes: the deeper a state, the less power and the slower to wake
 核心在各狀態花費的時間。狀態越深，耗電越少，喚醒越慢
@@ -17641,6 +18475,9 @@ Working
 Working Dir:
 工作目錄：
 
+Working Directory
+工作目錄
+
 Working on the key…
 正在準備金鑰…
 
@@ -17767,6 +18604,9 @@ You stopped it {}. {}. {}
 You stopped the backup {}
 您已於 {} 停止備份
 
+You → {}: message
+你 → {}：訊息
+
 You: {}
 您：{}
 
@@ -17880,6 +18720,9 @@ Your palm over the right edge
 
 Your password couldn’t be checked ({}).
 無法驗證您的密碼（{}）。
+
+Your password store has no items, or isn’t unlocked.
+你的密碼庫中沒有項目，或尚未解鎖。
 
 Your phone’s calls, messages and one-time codes.
 手機的通話、訊息與一次性驗證碼。
@@ -17995,6 +18838,9 @@ a day ago
 a folder
 檔案夾
 
+a job
+一項工作
+
 a kernel thread
 核心執行緒
 
@@ -18045,6 +18891,9 @@ all day
 
 an hour ago
 一小時前
+
+an update came with this Olo
+此 Olo 附帶了一項更新
 
 and frees {}.
 並釋放 {}。
@@ -18202,8 +19051,17 @@ couldn’t be opened
 couldn’t start: {}
 無法啟動：{}
 
+daemon error
+常駐程式錯誤
+
 day
 日
+
+default
+預設
+
+default effort
+預設推理強度
 
 deleting
 正在刪除
@@ -18457,6 +19315,9 @@ its disk has {}
 its host answered something else
 它的主機給出了其他回答
 
+its key couldn’t be read
+無法讀取其金鑰
+
 its ports: {}
 其連接埠：{}
 
@@ -18586,6 +19447,9 @@ more than {} private keys in ~/.ssh
 ms
 ms
 
+new session
+新工作階段
+
 no
 否
 
@@ -18651,6 +19515,9 @@ not limited
 
 not parts of it: {}; its parts are {}
 以下不是其組成部分：{}；其組成部分為 {}
+
+not running
+未執行
 
 not set up yet
 尚未設定
@@ -18904,6 +19771,12 @@ sav, sv2
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 scx_lavd 面向有人直接操作的電腦。它優先執行自己判斷為有人等待的工作，在其餘時間安排建置等長工作。它不太看重程式優先順序：在重負載下，視窗伺服器等待 CPU 的時間是核心內建排程器的三倍。它載入在核心內建排程器之上，若 LAVD 停止，核心會自動接管。
 
+serving on {}
+在 {} 上提供服務
+
+session {}
+工作階段 {}
+
 signed in
 已登入
 
@@ -18939,6 +19812,9 @@ ssh://you@host 或 host.ts.net
 
 starting
 啟動中
+
+starts at {}
+{} 開始
 
 stopped
 已停止
@@ -19003,11 +19879,20 @@ the connection ended ({})
 the connection failed
 連線失敗
 
+the daemon answered something else
+常駐程式回答了別的內容
+
+the daemon didn’t say why
+常駐程式沒有說明原因
+
 the desktop stays with its display
 桌面保留在所屬顯示器上
 
 the fans {}{}
 風扇{}{}
+
+the host answered something else than the item
+主機回答的不是該項目
 
 the host couldn’t be reached
 無法連線到主機
@@ -19041,6 +19926,9 @@ the host’s answer wasn’t understood ({})
 
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 主機上的副本與傳送的內容不符（大小或 SHA-256 不同）
+
+the host’s key couldn’t be read: {}
+無法讀取主機的金鑰：{}
 
 the key in the keyring is damaged
 鑰匙圈中的金鑰已損壞
@@ -19138,6 +20026,9 @@ this connection still uses it
 this event
 此行程
 
+this host
+此主機
+
 this site
 此網站
 
@@ -19203,6 +20094,9 @@ typing in {}’s message bar
 
 typing in {}’s terminal
 正在 {} 的終端機中輸入
+
+unassigned
+未指派
 
 under a minute
 不到一分鐘
@@ -19339,6 +20233,9 @@ yesterday at {}
 you
 您
 
+you control it
+由你控制
+
 you don’t have permission
 您沒有權限
 
@@ -19371,6 +20268,9 @@ other: Token Pool 中有 {n} 個帳號無法使用
 
 {n} account programs
 other: {n} 個帳號程式
+
+{n} accounts
+other: {n} 個帳號
 
 {n} accounts added.
 other: 已加入 {n} 個帳號。
@@ -19468,6 +20368,9 @@ other: AirPlay 接收器正在播放 {n} 部影片。點按暫停或停止。
 {n} folder programs
 other: {n} 個資料夾程式
 
+{n} folders
+other: {n} 個資料夾
+
 {n} folders couldn’t be read
 other: 有 {n} 個資料夾無法讀取
 
@@ -19546,6 +20449,9 @@ other: 已清除 {n} 則通知
 {n} of Fedora {} updates are waiting: install them first, in Updates.
 other: Fedora {} 有 {n} 項待安裝的更新，請先在「更新」中安裝。
 
+{n} of them SSH keys
+other: 其中 {n} 個是 SSH 金鑰
+
 {n} other private keys in ~/.ssh
 other: ~/.ssh 中的 {n} 個其他私密金鑰
 
@@ -19563,6 +20469,9 @@ other: {n} 個窗格
 
 {n} pinned
 other: 已固定 {n} 則
+
+{n} pins
+other: {n} 個釘選
 
 {n} pins ask you to look at them
 other: {n} 個釘選項目請您查看
@@ -19594,11 +20503,17 @@ other: {n} 個帶入的程式
 {n} programs can’t sign in
 other: {n} 個程式無法登入
 
+{n} running
+other: {n} 個正在執行
+
 {n} samples
 other: {n} 個樣本
 
 {n} screen shares. Click to stop them.
 other: 正在共享 {n} 個螢幕。點按停止。
+
+{n} screens
+other: {n} 個螢幕
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 接收器上正在顯示 {n} 個螢幕。點按暫停或停止。
@@ -19726,6 +20641,9 @@ other: {n} 個已在那裡。
 {} Auto Approve answers Yes in {} s.
 {} 將在 {} 秒後自動核准。
 
+{} Can’t Draw a Screen Yet
+{} 還無法繪製螢幕
+
 {} Choose Set Up… to try again.
 {} 選擇「設定…」再試一次。
 
@@ -19825,6 +20743,9 @@ other: {n} 個已在那裡。
 {} and {} others
 {}，另有 {} 項
 
+{} answered with another key than the one this computer knows for it (now {}; the one known is on line {} of {}). Someone may be between you and the host, or the host was reinstalled. Nothing was sent to it. If it was reinstalled, forget the old key with: ssh-keygen -R {}
+{0} 用一把與此電腦所知不同的金鑰作了回答（現在是 {1}；已知的那把在 {3} 的第 {2} 行）。可能有人在你和主機之間，或者主機已重新安裝。沒有向它傳送任何內容。如果它已重新安裝，請用以下指令忘掉舊金鑰：ssh-keygen -R {4}
+
 {} answered {} (not a speed test server?)
 {} 回應：{}（可能不是測速伺服器）
 
@@ -19854,6 +20775,9 @@ other: {n} 個已在那裡。
 
 {} asks you to look
 {} 請您查看
+
+{} asks: {}
+{} 問：{}
 
 {} at {}
 {} {}
@@ -19999,8 +20923,14 @@ other: {n} 個已在那裡。
 {} dpi as it comes
 預設 {} dpi
 
+{} effort
+推理強度 {}
+
 {} extents
 {} 個分段
+
+{} failed as it started (exit {}).
+{} 啟動時失敗（結束代碼 {}）。
 
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 一次 {} 個檔案超過了 Olo Agent Armada 可貼上的數量（最多 {} 個）。
@@ -20064,6 +20994,9 @@ other: {n} 個已在那裡。
 
 {} hasn’t answered for {} seconds
 {} 已 {} 秒未回應
+
+{} host account updated ({}) — live agents restarting with verified resume.
+主機的 {} 帳號已更新（{}）— 執行中的代理將重新啟動，並在驗證後恢復。
 
 {} hosts are not supported yet
 尚不支援 {} 主機
@@ -20148,6 +21081,9 @@ other: {n} 個已在那裡。
 
 {} is back
 {} 已恢復可用
+
+{} is back on its own sign-in from its next request.
+{} 從下一次要求起恢復使用自己的登入。
 
 {} is back to its own sign-in from its next request.
 {} 從下一個要求起恢復使用自己的登入。
@@ -20271,6 +21207,9 @@ other: {n} 個已在那裡。
 
 {} isn't paired with.
 尚未與 {} 配對。
+
+{} isn't running. Start it to see its terminal.
+{} 沒有在執行。啟動它以查看其終端機。
 
 {} isn't shaped.
 {} 未限速。
@@ -20566,6 +21505,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} sent to {}.
 {} 已傳送給 {}。
 
+{} sent {} ({})
+{} 傳送了 {}（{}）
+
 {} sent “{}”
 {} 傳送了「{}」
 
@@ -20576,10 +21518,13 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 與此螢幕共享的有 {}
 
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
-{} 透過 Token Pool 登入，但其中沒有 {} 帳號：請新增一個（「{}」），或選擇「Its own sign-in」。
+{} 透過 Token Pool 登入，但其中沒有 {} 帳號：請新增一個（「{}」），或選擇「其自己的登入」。
 
 {} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
-{} 透過 Token Pool 登入，但它的 {} 帳號都已暫停：請啟用一個（「{}」），或選擇「Its own sign-in」。
+{} 透過 Token Pool 登入，但它的 {} 帳號都已暫停：請啟用一個（「{}」），或選擇「其自己的登入」。
+
+{} signs in with:
+{} 的登入方式：
 
 {} since the computer started{}
 開機以來 {}{}
@@ -20589,6 +21534,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} starting in about {} minutes
 約 {1} 分鐘後開始{0}
+
+{} starts at {}: {}.
+{} 將於 {} 開始：{}。
 
 {} starts with its own sign-in.
 {} 使用它自己的登入啟動。
@@ -20653,6 +21601,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} updates selected
 已選擇 {} 項更新
 
+{} uses the Token Pool from its next request.
+{} 從下一次要求起使用 Token Pool。
+
 {} uses the pool from its next request.
 {} 從下一個要求起使用池。
 
@@ -20694,6 +21645,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} was turned on.
 已開啟 {}。
+
+{} were not imported. “{}”: {}
+{} 未匯入。「{}」：{}
 
 {} whole{}, and {} a word at a time
 整條採納 {} 次{}，逐詞採納 {} 次
@@ -20737,6 +21691,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} · {}
 {} · {}
 
+{} · {} live · v{}
+{} · {} 個執行中 · v{}
+
 {} · {} · call quality while the microphone is used
 {} · {} · 使用麥克風時為通話音質
 
@@ -20758,11 +21715,17 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} — {} ({}% of this folder){}{}
 {} — {}（佔此資料夾的 {}%）{}{}
 
+{} → {}: message
+{} → {}：訊息
+
 {}%  ·  {}
 {}%  ·  {}
 
 {}%  ·  {}  ·  {}
 {}%  ·  {}  ·  {}
+
+{}% CPU
+{}% CPU
 
 {}% chance this hour
 本小時降水機率 {}%
@@ -21016,6 +21979,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {}–{}% performance range
 性能範圍 {}–{}%
 
+{}’s Screens Can’t Be Reached
+無法連到 {} 的螢幕
+
 {}’s Token Pool is from an older Olo. Update it to see and manage it here.
 {} 的 Token Pool 來自較舊的 Olo。請更新它，以便在這裡查看和管理。
 
@@ -21031,11 +21997,17 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {}’s data centre
 {} 的資料中心
 
+{}’s identity couldn’t be checked ({}). Nothing was sent to it.
+無法驗證 {} 的身分（{}）。沒有向它傳送任何內容。
+
 {}’s package manager checked Rex’s repository when this window opened.
 此視窗開啟時，{} 的套件管理員已檢查 Rex 套件來源。
 
 {}’s quota was reset.
 已重設 {} 的配額。
+
+{}’s screen
+{} 的螢幕
 
 {}’s screen is shown when its program next writes.
 {} 的螢幕將在其程式下次輸出時顯示。
@@ -21241,6 +22213,12 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 “{}” is imported.
 已匯入「{}」。
 
+“{}” is no longer in the Vault, and there is nothing else to type.
+「{}」已不在保險庫中，也沒有其他可輸入的內容。
+
+“{}” is no longer in the Vault: choose another.
+「{}」已不在保險庫中：請選擇另一個。
+
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 「{}」在代理螢幕「{}」上。\n\n它現在開啟的視窗會開在那裡。「帶到這裡」會把它所有的視窗移到您的螢幕上，包括代理正在用的那些。
 
@@ -21346,6 +22324,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 「{}」可能已關閉：Olo Rex Client 無法確認。
 
+“{}” no longer has a “{}” field: choose another field.
+「{}」已不再有「{}」欄位：請選擇另一個欄位。
+
 “{}” no longer updates itself, until its updates are resumed.
 「{}」不再自動更新，直到恢復更新為止。
 
@@ -21353,7 +22334,7 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 「{}」不再自動更新。
 
 “{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
-「{}」只能匯出連續範圍的操作。請選擇相鄰的操作，或為它再次選擇「Set Up Agent Screens」以匯出篩選後的部分。
+「{}」只能匯出連續範圍的操作。請選擇相鄰的操作，或為它再次選擇「設定代理螢幕」以匯出篩選後的部分。
 
 “{}” repeats. Delete only this one, or every one of them?
 「{}」是重復行程。只刪除本次，還是刪除全部？
@@ -21370,6 +22351,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 “{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
 「{}」已複製到「{}」，但無法完全刪除它的來源「{}」：{}
 
+“{}” was not imported: {}
+「{}」未匯入：{}
+
 “{}” wasn’t closed: the list changed since you opened the menu. Try again.
 「{}」未能關閉：開啟選單後清單已變更。請重試。
 
@@ -21384,6 +22368,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 … ({} earlier lines omitted)
 …（已省略前面 {} 行）
+
+… and {n} more lines
+other: … 以及另外 {n} 行
 
 ↑↓ choose an app.
 按 ↑↓ 選擇應用程式。

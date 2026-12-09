@@ -785,7 +785,7 @@ impl View for ManageHostsDialog {
             DialogMode::List => self.render_list_mode(cx),
             DialogMode::Edit { auth_kind, ssh_keys, .. } => self.render_edit_mode(auth_kind, ssh_keys, cx),
         };
-        crate::dialog_csd_wrap("Manage Hosts", "manage-hosts-border", content, cx)
+        crate::dialog_csd_wrap(olo_kit::words::tr("Manage Hosts"), "manage-hosts-border", content, cx)
     }
 }
 

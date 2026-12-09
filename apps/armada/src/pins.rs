@@ -610,7 +610,7 @@ impl ArmadaApp {
                 cx.work(
                     move || match conn.call_reply(request) {
                         Ok(reply) if reply.ok => Ok(()),
-                        Ok(reply) => Err(Some(reply.error.unwrap_or_else(|| "daemon error".into()))),
+                        Ok(reply) => Err(Some(reply.error.unwrap_or_else(|| olo_kit::words::tr("daemon error").into()))),
                         Err(trouble) => {
                             messenger.send(Msg::CallTrouble(from, trouble));
                             Err(None)
@@ -730,7 +730,7 @@ impl ArmadaApp {
                 cx.work(
                     move || match conn.call_reply(Request::PinFold { tree_id, names, fold, ids: Vec::new() }) {
                         Ok(reply) if reply.ok => None,
-                        Ok(reply) => Some(reply.error.unwrap_or_else(|| "daemon error".into())),
+                        Ok(reply) => Some(reply.error.unwrap_or_else(|| olo_kit::words::tr("daemon error").into())),
                         Err(trouble) => {
                             messenger.send(Msg::CallTrouble(from, trouble));
                             None
@@ -759,7 +759,7 @@ impl ArmadaApp {
                 cx.work(
                     move || match conn.call_reply(request) {
                         Ok(reply) if reply.ok => None,
-                        Ok(reply) => Some(reply.error.unwrap_or_else(|| "daemon error".into())),
+                        Ok(reply) => Some(reply.error.unwrap_or_else(|| olo_kit::words::tr("daemon error").into())),
                         Err(trouble) => {
                             messenger.send(Msg::CallTrouble(from, trouble));
                             None
@@ -844,7 +844,7 @@ impl ArmadaApp {
                 self.pins_pane.commands.retain(|(of, _), _| *of != pin);
                 self.pins_pane.times.retain(|(of, _, _), _| *of != pin);
                 self.pins_pane.sections_here.retain(|(of, _), _| *of != pin);
-                self.run_daemon_action(Request::PinRemove { tree_id, name: pin }, format!("Removed “{title}”. Its agent can pin it again."), cx);
+                self.run_daemon_action(Request::PinRemove { tree_id, name: pin }, olo_kit::tr!("Removed “{}”. Its agent can pin it again.", title), cx);
             }
             PinsMsg::Source(pin, ask) => self.ask_source(pin, ask, cx),
             PinsMsg::StopUpdating(pin) => self.stop_updating_alert(pin, cx),
@@ -919,7 +919,7 @@ impl ArmadaApp {
                     Some(ResponseData::Pins(pins)) => pins,
                     _ => Vec::new(),
                 }),
-                Ok(reply) => Err(Some(reply.error.unwrap_or_else(|| "daemon error".into()))),
+                Ok(reply) => Err(Some(reply.error.unwrap_or_else(|| olo_kit::words::tr("daemon error").into()))),
                 Err(trouble) => {
                     messenger.send(Msg::CallTrouble(from, trouble));
                     Err(None)
@@ -1341,7 +1341,7 @@ impl PinsPane {
         let kind = block.get("type").and_then(Value::as_str).unwrap_or("");
         let note = |what: String| StringView::new(what).small(true).dim(true).wrap(true).into_element();
         if depth > DEEPEST || *count > MOST_BLOCKS {
-            return note("(The rest of this pin is too deep or too long to draw.)".into());
+            return note(olo_kit::words::tr("(The rest of this pin is too deep or too long to draw.)").into());
         }
         let p = theme::palette();
         match kind {
@@ -1516,7 +1516,7 @@ impl PinsPane {
                 let mut lines: Vec<Element> = Vec::new();
                 if items.is_empty() {
                     let empty = clean(&prop_text(block, data, "empty"), MOST_LABEL);
-                    lines.push(StringView::new(if empty.is_empty() { "Nothing yet.".to_owned() } else { empty }).small(true).dim(true).height(m::LABEL_ROW).into_element());
+                    lines.push(StringView::new(if empty.is_empty() { olo_kit::words::tr("Nothing yet.").to_owned() } else { empty }).small(true).dim(true).height(m::LABEL_ROW).into_element());
                 }
                 // (An item of more than a line, its words wrapped or its detail under them, and
                 // the list's items stand apart as steps do: two points apart, the plan's long
@@ -1620,7 +1620,7 @@ impl PinsPane {
                     _ => Vec::new(),
                 });
                 if columns.is_empty() {
-                    return note("(A table needs \"columns\".)".into());
+                    return note(olo_kit::words::tr("(A table needs \"columns\".)").into());
                 }
                 let table_w = width - 4.0 - olo_kit::widgets::SCROLL_BAR;
                 // (Columns that don't fit at their least are dropped from the right, and
@@ -1692,7 +1692,7 @@ impl PinsPane {
                     series.push(Series::new(prop_text(one, data, "name"), style::c(p.hue(hue)), Rc::new(values)).fill(false).format(|v| said(&serde_json::json!(v))));
                 }
                 if series.is_empty() {
-                    return note("(A chart needs \"series\": [{\"name\": …, \"values\": …}].)".into());
+                    return note(olo_kit::words::tr("(A chart needs \"series\": [{\"name\": …, \"values\": …}].)").into());
                 }
                 let span = (most.max(2) - 1) as f64;
                 let height = prop_number(block, data, "height").map_or(130.0, |h| (h as f32).clamp(60.0, 320.0));
@@ -1746,7 +1746,7 @@ impl PinsPane {
                     _ => Vec::new(),
                 };
                 if options.is_empty() {
-                    return note("(A select needs \"options\".)".into());
+                    return note(olo_kit::words::tr("(A select needs \"options\".)").into());
                 }
                 let starts = prop_text(block, data, "value");
                 let chosen = (*self.choices.entry((pin.name.clone(), id.clone())).or_insert_with(|| options.iter().position(|o| o.as_ref() == starts).unwrap_or(0))).min(options.len() - 1);
@@ -1814,8 +1814,8 @@ impl PinsPane {
             "facts" => self.pin_facts(pin, block, width, at),
             "tick" => self.pin_tick(cx, pin, block),
             "attach" => self.pin_attach_block(cx, pin, block, width, at),
-            "" => note("(A block with no \"type\".)".into()),
-            other => note(format!("(This app doesn’t know the block “{other}”.)")),
+            "" => note(olo_kit::words::tr("(A block with no \"type\".)").into()),
+            other => note(olo_kit::tr!("(This app doesn’t know the block “{}”.)", other)),
         }
     }
 
@@ -1853,7 +1853,7 @@ impl PinsPane {
         };
         if rows.is_empty() {
             let empty = prop_text(block, data, "empty");
-            return StringView::new(if empty.is_empty() { "Nothing yet.".to_owned() } else { empty }).small(true).dim(true).height(m::LABEL_ROW).into_element();
+            return StringView::new(if empty.is_empty() { olo_kit::words::tr("Nothing yet.").to_owned() } else { empty }).small(true).dim(true).height(m::LABEL_ROW).into_element();
         }
         // (Rows read from the data are its words as they are: a decision that quotes
         // "{{x}}" keeps it.)
@@ -2019,7 +2019,7 @@ impl PinsPane {
     /// until it comes, or saying why it can't be shown. Clicked, it opens whole.
     fn pin_picture<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, key: &str, caption: String, mark: Option<&'static str>, width: f32) -> Element {
         let Some(pic) = pin.pictures.iter().find(|p| p.key == key).cloned() else {
-            return StringView::new(format!("(This pin has no picture “{key}”.)")).small(true).dim(true).wrap(true).into_element();
+            return StringView::new(olo_kit::tr!("(This pin has no picture “{}”.)", key)).small(true).dim(true).wrap(true).into_element();
         };
         let ((w, h), device) = pin_pictures::fitted((pic.width, pic.height), width, olo_kit::scale_factor());
         let shown = match (self.conn.clone(), self.tree.clone()) {

@@ -143,7 +143,7 @@ impl AdvancedWindow {
                     _ => Ok(Vec::new()),
                 },
                 Ok(reply) if is_older(&reply) => Err(Failure::Older),
-                Ok(reply) => Err(Failure::Said(reply.error.unwrap_or_else(|| "The daemon refused.".into()))),
+                Ok(reply) => Err(Failure::Said(reply.error.unwrap_or_else(|| olo_kit::words::tr("The daemon refused.").into()))),
                 Err(e) => Err(Failure::Unanswered(e)),
             };
             messenger.send(AdvancedMsg::Conversation(ConversationMsg::Listed(got)));
@@ -185,7 +185,7 @@ impl AdvancedWindow {
             let got = match conn.call_reply(request) {
                 Ok(reply) if reply.ok => Ok(()),
                 Ok(reply) if is_older(&reply) => Err(Failure::Older),
-                Ok(reply) => Err(Failure::Said(reply.error.unwrap_or_else(|| "The daemon refused.".into()))),
+                Ok(reply) => Err(Failure::Said(reply.error.unwrap_or_else(|| olo_kit::words::tr("The daemon refused.").into()))),
                 Err(e) => Err(Failure::Unanswered(e)),
             };
             messenger.send(AdvancedMsg::Conversation(ConversationMsg::Used(got, afresh)));

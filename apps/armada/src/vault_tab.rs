@@ -301,18 +301,21 @@ impl ArmadaApp {
         // first, then when it was added, then who added it, then its username).
         let table_w = avail_w - self.page_insets() - 4.0 - olo_kit::widgets::SCROLL_BAR;
         let pane = &self.vault_pane;
-        // (Kept in the order they are shown; dropped in the order named.)
-        let mut short: Vec<(&'static str, f32)> = vec![("Username", pane.user_w), ("For", pane.place_w), ("Added By", pane.by_w), ("Added", pane.added_w)];
+        // (Kept in the order they are shown; dropped in the order named. Each as wide as its
+        // title in the person's language too before the title's room is worked out: German's
+        // "Hinzugefügt von" and "Hinzugefügt" grew after, and the last went out of the well.)
+        let mut short: Vec<(&'static str, Column)> =
+            [("Username", pane.user_w), ("For", pane.place_w), ("Added By", pane.by_w), ("Added", pane.added_w)].into_iter().map(|(name, w)| (name, Column::new(name, w).fits_title())).collect();
         for drop in ["For", "Added", "Added By", "Username"] {
-            if TITLE_ROOM + short.iter().map(|c| c.1).sum::<f32>() <= table_w {
+            if TITLE_ROOM + short.iter().map(|c| c.1.width).sum::<f32>() <= table_w {
                 break;
             }
             short.retain(|c| c.0 != drop);
         }
         let shown: Vec<&'static str> = short.iter().map(|c| c.0).collect();
-        let title_w = (table_w - short.iter().map(|c| c.1).sum::<f32>()).max(90.0);
+        let title_w = (table_w - short.iter().map(|c| c.1.width).sum::<f32>()).max(90.0);
         let mut cols = vec![Column::new("Title", title_w)];
-        cols.extend(short.iter().map(|(name, w)| Column::new(*name, *w).fits_title()));
+        cols.extend(short.into_iter().map(|(_, column)| column));
         let table = ColumnListView::new(cx, "vault-items", &self.vault_pane.items, cols, self.vault.items.len(), move |this: &Self, cell: &mut Cell, g: &mut Painter| {
             let Some(item) = this.vault.items.get(cell.row) else { return };
             let p = theme::palette();
@@ -402,7 +405,7 @@ impl ArmadaApp {
         }
         footer = footer.child(div().flex_1().min_w_0());
         if avail_w >= 820.0 {
-            footer = footer.child(StringView::new(format!("Updated {}", self.last_updated)).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
+            footer = footer.child(StringView::new(olo_kit::tr!("Updated {}", self.last_updated)).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
         }
         if avail_w >= 700.0 {
             footer = footer.child(Button::new("Refresh").on_click(cx.listener(|this, _, cx| this.refresh_live(cx))));

@@ -51,7 +51,7 @@ fn join(dir: &str, name: &str) -> String {
 /// What a host's refusal to list means to the person, where the daemon's words don't say.
 fn listing_error(e: String) -> String {
     if e.contains("unknown variant") || e.contains("fs_list") && e.contains("invalid") {
-        "This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.".into()
+        olo_kit::words::tr("This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.").into()
     } else {
         e
     }
@@ -86,7 +86,7 @@ impl RemoteFolderDialog {
         olo_kit::app_kit::pool::run(move || {
             let res = match conn.call(Request::FsList { path, show_hidden, with_files: false }) {
                 Ok(ResponseData::DirListing(listing)) => Ok(listing),
-                Ok(_) => Err("The host answered something else than a folder’s listing.".into()),
+                Ok(_) => Err(olo_kit::words::tr("The host answered something else than a folder’s listing.").into()),
                 Err(e) => Err(listing_error(e)),
             };
             messenger.send(RemoteFolderMsg::Listed(turn, res));
@@ -186,10 +186,9 @@ impl View for RemoteFolderDialog {
         .on_open(cx.msg_with(|row: &usize| RemoteFolderMsg::Open(*row)));
 
         let said = match &self.listing {
-            _ if self.loading => "Reading the folder…".to_owned(),
-            Some(l) if l.truncated => format!("The first {} folders of more. Type a path to go further in.", l.entries.len()),
-            Some(l) if l.entries.len() == 1 => "1 folder".to_owned(),
-            Some(l) => format!("{} folders", l.entries.len()),
+            _ if self.loading => olo_kit::words::tr("Reading the folder…").to_owned(),
+            Some(l) if l.truncated => olo_kit::tr!("The first {} folders of more. Type a path to go further in.", l.entries.len()),
+            Some(l) => olo_kit::words::count(l.entries.len() as u64, "1 folder", "{n} folders"),
             None => String::new(),
         };
 
@@ -236,6 +235,6 @@ impl View for RemoteFolderDialog {
             .child(Button::new("Cancel").on_click(cx.msg(RemoteFolderMsg::Cancel)))
             .child(Button::new(choose).default(true).enabled(!self.loading).on_click(cx.msg(RemoteFolderMsg::Choose)));
 
-        crate::dialog_csd_wrap("Choose a Folder", "armada-host-folders-border", col.child(buttons).into_element(), cx)
+        crate::dialog_csd_wrap(olo_kit::words::tr("Choose a Folder"), "armada-host-folders-border", col.child(buttons).into_element(), cx)
     }
 }

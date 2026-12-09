@@ -1202,7 +1202,7 @@ fn files_alone(files: Vec<Delivery>, filter: Filter) -> ActivityPage {
                 person: None,
                 known_by: None,
                 answered_by: None,
-                line: format!("{} sent {} ({}){note}", f.from_handle, f.name, size_said(f.size)),
+                line: format!("{}{note}", olo_kit::tr!("{} sent {} ({})", f.from_handle, f.name, size_said(f.size))),
                 target: ActivityTarget::File { item_id: f.item_id.clone() },
                 state: ActivityState::Open,
                 count: 1,

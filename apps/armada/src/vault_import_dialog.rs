@@ -211,7 +211,7 @@ impl VaultImportDialog {
                         fields: got.fields,
                     })? {
                         ResponseData::VaultItem(summary) => Ok(Box::new(summary)),
-                        _ => Err("the host answered something else than the item".into()),
+                        _ => Err(olo_kit::words::tr("the host answered something else than the item").into()),
                     }
                 });
                 match res {
@@ -278,7 +278,7 @@ impl View for VaultImportDialog {
             }
             VaultImportMsg::Loaded(Err(e)) => {
                 self.read(cx);
-                self.error = Some(format!("Couldn’t read your password store: {e}"));
+                self.error = Some(olo_kit::tr!("Couldn’t read your password store: {}", e));
                 cx.invalidate();
             }
             VaultImportMsg::Narrowed => self.renarrow(cx),
@@ -306,8 +306,8 @@ impl View for VaultImportDialog {
                 if !failed.is_empty() {
                     let (first, why) = &failed[0];
                     self.error = Some(match failed.len() {
-                        1 => format!("“{first}” was not imported: {why}"),
-                        n => format!("{n} items were not imported. “{first}”: {why}"),
+                        1 => olo_kit::tr!("“{}” was not imported: {}", first, why),
+                        n => olo_kit::tr!("{} were not imported. “{}”: {}", olo_kit::words::count(n as u64, "1 item", "{n} items"), first, why),
                     });
                 }
                 cx.invalidate();
@@ -363,15 +363,15 @@ impl View for VaultImportDialog {
         // how many are chosen is the button's to say, "Import 4 Items".)
         let all = olo_kit::words::count(self.items.len() as u64, "1 item", "{n} items");
         let said = match (&self.importing, !shows_list, self.shown.len(), self.items.len()) {
-            (Some((done, of, _)), ..) => format!("Importing {} of {of}…", (done + 1).min(*of)),
+            (Some((done, of, _)), ..) => olo_kit::tr!("Importing {} of {}…", (done + 1).min(*of), of),
             (None, true, ..) | (None, _, _, 0) => String::new(),
             (None, _, shown, n) if shown == n => all,
-            (None, _, shown, _) => format!("{shown} of {all}"),
+            (None, _, shown, _) => olo_kit::tr!("{} of {}", shown, all),
         };
 
         let import_label = match chosen {
-            0 | 1 => "Import".to_owned(),
-            n => format!("Import {n} Items"),
+            0 | 1 => olo_kit::words::tr("Import").to_owned(),
+            n => olo_kit::words::count(n as u64, "Import 1 Item", "Import {n} Items"),
         };
         let mut actions = div().flex().flex_row().items_center().justify_between().gap(px(m::SPACING)).w_full().child(StringView::new(said).small(true).dim(true).cut(true).height(m::LABEL_ROW));
         actions = actions.child(if self.importing.is_some() {
@@ -424,7 +424,7 @@ impl View for VaultImportDialog {
         let buttons =
             button_row().child(Button::new("Reload").enabled(!self.loading && !busy).on_click(cx.msg(VaultImportMsg::Reload))).child(Button::new("Close").on_click(cx.msg(VaultImportMsg::Cancel)));
 
-        crate::dialog_csd_wrap("Import into the Vault", "vault-import-border", col.child(buttons).into_element(), cx)
+        crate::dialog_csd_wrap(olo_kit::words::tr("Import into the Vault"), "vault-import-border", col.child(buttons).into_element(), cx)
     }
 }
 

@@ -143,7 +143,7 @@ impl ArmadaApp {
                                 Some(ResponseData::Providers(list)) => list,
                                 _ => Vec::new(),
                             }),
-                            Ok(reply) => Err(skills_refusal(reply.error.unwrap_or_else(|| "the daemon didn’t say why".into()))),
+                            Ok(reply) => Err(skills_refusal(reply.error.unwrap_or_else(|| olo_kit::words::tr("the daemon didn’t say why").into()))),
                             Err(trouble) => Err(skills_refusal(trouble)),
                         };
                         (host_id, cli, done)
@@ -158,7 +158,7 @@ impl ArmadaApp {
                     if let Some(app) = olo_xdg::find_program("olo-pool")
                         && let Err(e) = std::process::Command::new(app).stdin(std::process::Stdio::null()).spawn()
                     {
-                        self.toast = Some((format!("Token Pool couldn’t be opened: {e}"), true));
+                        self.toast = Some((olo_kit::tr!("Token Pool couldn’t be opened: {}", e), true));
                         cx.invalidate();
                     }
                     return;
@@ -265,36 +265,36 @@ impl ArmadaApp {
 
     /// What a program's row says: what it signs in with, as whom, and how that stands.
     fn program_row(&self, cli: CliKind) -> (String, String, StatusMark, String) {
-        let Some(p) = self.program(cli) else { return ("—".into(), String::new(), StatusMark::Off, "Not asked yet".into()) };
+        let Some(p) = self.program(cli) else { return ("—".into(), String::new(), StatusMark::Off, olo_kit::words::tr("Not asked yet").into()) };
         // (A fault is said on its row, as the tab's badge counts it: `badges`.)
         let at_fault = self.provider_faults().iter().any(|f| f.of == crate::badges::FaultOf::Program(cli));
         if !p.cli_available {
             let mark = if at_fault { StatusMark::Warning } else { StatusMark::Off };
-            return ("—".into(), String::new(), mark, "Not installed".into());
+            return ("—".into(), String::new(), mark, olo_kit::words::tr("Not installed").into());
         }
         if p.use_token_pool {
             let n = self.pool_accounts_for(cli);
             let accounts = match n {
-                0 => "No account".into(),
-                1 => "1 account".into(),
-                n => format!("{n} accounts"),
+                0 => olo_kit::words::tr("No account").into(),
+                n => olo_kit::words::count(n as u64, "1 account", "{n} accounts"),
             };
+            let pool = olo_kit::words::tr("Token Pool").into();
             return match (at_fault, n) {
-                (true, 0) => ("Token Pool".into(), accounts, StatusMark::Warning, "Add an account to the pool".into()),
-                (true, _) => ("Token Pool".into(), accounts, StatusMark::Warning, "Its accounts are paused".into()),
-                _ => ("Token Pool".into(), accounts, StatusMark::Healthy, "Ready".into()),
+                (true, 0) => (pool, accounts, StatusMark::Warning, olo_kit::words::tr("Add an account to the pool").into()),
+                (true, _) => (pool, accounts, StatusMark::Warning, olo_kit::words::tr("Its accounts are paused").into()),
+                _ => (pool, accounts, StatusMark::Healthy, olo_kit::words::tr("Ready").into()),
             };
         }
         if cli == CliKind::Pi {
             // (Pi has no sign-in of its own: it uses the endpoints its settings name.)
-            return ("Its endpoint settings".into(), String::new(), StatusMark::Healthy, "Ready".into());
+            return (olo_kit::words::tr("Its endpoint settings").into(), String::new(), StatusMark::Healthy, olo_kit::words::tr("Ready").into());
         }
         match (p.direct_signed_in, &p.direct_email) {
-            (true, Some(email)) => ("Its own sign-in".into(), email.clone(), StatusMark::Healthy, "Ready".into()),
-            (true, None) => ("Its own sign-in".into(), "Signed in".into(), StatusMark::Healthy, "Ready".into()),
+            (true, Some(email)) => (olo_kit::words::tr("Its own sign-in").into(), email.clone(), StatusMark::Healthy, olo_kit::words::tr("Ready").into()),
+            (true, None) => (olo_kit::words::tr("Its own sign-in").into(), olo_kit::words::tr("Signed in").into(), StatusMark::Healthy, olo_kit::words::tr("Ready").into()),
             // (Not signed in and run by no agent: so, plainly, and no fault.)
-            (false, _) if at_fault => ("Its own sign-in".into(), "Not signed in".into(), StatusMark::Warning, "Sign in needed".into()),
-            (false, _) => ("Its own sign-in".into(), String::new(), StatusMark::Off, "Not signed in".into()),
+            (false, _) if at_fault => (olo_kit::words::tr("Its own sign-in").into(), olo_kit::words::tr("Not signed in").into(), StatusMark::Warning, olo_kit::words::tr("Sign in needed").into()),
+            (false, _) => (olo_kit::words::tr("Its own sign-in").into(), String::new(), StatusMark::Off, olo_kit::words::tr("Not signed in").into()),
         }
     }
 
@@ -313,19 +313,19 @@ impl ArmadaApp {
         }
         // (Its accounts are counted on its heading, and said under it where there are
         // none: said here too, "no accounts yet" stood three times in the tab.)
-        let serving = if self.pool.listen_addr.is_empty() { String::new() } else { format!(" · serving on {}", self.pool.listen_addr) };
+        let serving = if self.pool.listen_addr.is_empty() { String::new() } else { format!(" · {}", olo_kit::tr!("serving on {}", self.pool.listen_addr)) };
         if self.pool_is_the_desktops() {
-            return (format!("This computer’s Token Pool{serving}"), false, None);
+            return (format!("{}{serving}", olo_kit::words::tr("This computer’s Token Pool")), false, None);
         }
         match &self.pool_pane.stands {
-            None => ("Asking the host…".into(), false, None),
-            Some(Err(why)) => (format!("The host couldn’t be asked: {why}"), true, Some("Try Again")),
-            Some(Ok(s)) if !s.installed => ("Not installed. Agents on this host use each program’s own sign-in.".into(), false, remote::carried().then_some("Install")),
-            Some(Ok(s)) if !s.speaks => ("From an older Olo. Update it to manage it here: its accounts stay, and nothing it’s answering is cut.".into(), false, remote::carried().then_some("Update")),
-            Some(Ok(s)) if !s.running => ("Installed, but its service isn’t running.".into(), true, Some("Start")),
-            Some(Ok(s)) if s.behind(remote::carried()) => (format!("Running{serving} · an update came with this Olo"), false, Some("Update")),
-            Some(Ok(s)) if s.off => ("Turned off. Every program uses its own sign-in.".into(), false, None),
-            Some(Ok(_)) => (format!("Running{serving}"), false, None),
+            None => (olo_kit::words::tr("Asking the host…").into(), false, None),
+            Some(Err(why)) => (olo_kit::tr!("The host couldn’t be asked: {}", why), true, Some("Try Again")),
+            Some(Ok(s)) if !s.installed => (olo_kit::words::tr("Not installed. Agents on this host use each program’s own sign-in.").into(), false, remote::carried().then_some("Install")),
+            Some(Ok(s)) if !s.speaks => (olo_kit::words::tr("From an older Olo. Update it to manage it here: its accounts stay, and nothing it’s answering is cut.").into(), false, remote::carried().then_some("Update")),
+            Some(Ok(s)) if !s.running => (olo_kit::words::tr("Installed, but its service isn’t running.").into(), true, Some("Start")),
+            Some(Ok(s)) if s.behind(remote::carried()) => (format!("{}{serving} · {}", olo_kit::words::tr("Running"), olo_kit::words::tr("an update came with this Olo")), false, Some("Update")),
+            Some(Ok(s)) if s.off => (olo_kit::words::tr("Turned off. Every program uses its own sign-in.").into(), false, None),
+            Some(Ok(_)) => (format!("{}{serving}", olo_kit::words::tr("Running")), false, None),
         }
     }
 
@@ -437,18 +437,27 @@ impl ArmadaApp {
         // ---- Agent Programs ----
         // (Skills, the column given up first, whole, as the table narrows: the row's own line
         // under the controls says them for the program selected.)
-        let cols: Vec<Column> = if table_w >= 680.0 {
+        // (Signs In With as wide as the longest it says in the person's language, from the
+        // Account column's room: at 150 points German's "Seine Endpunkt-Einstellungen" was
+        // cut beside an Account column half empty.)
+        let said_w = ["Its own sign-in", "Its endpoint settings", "Token Pool"]
+            .iter()
+            .map(|w| f32::from(style::text_width(SharedString::from(olo_kit::words::tr(w)), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))) + 2.0 * m::CELL_INSET + 1.0)
+            .fold(0.0, f32::max)
+            .ceil();
+        let (sign_w, sign_narrow_w) = (said_w.max(150.0), said_w.max(130.0));
+        let cols: Vec<Column> = if table_w >= 530.0 + sign_w {
             vec![
                 Column::new("Program", 140.0),
-                Column::new("Signs In With", 150.0),
-                Column::new("Account", (table_w - 580.0).max(90.0)),
+                Column::new("Signs In With", sign_w),
+                Column::new("Account", (table_w - 430.0 - sign_w).max(90.0)),
                 Column::new("Skills", 110.0),
                 Column::new("Status", 180.0),
             ]
-        } else if table_w >= 560.0 {
-            vec![Column::new("Program", 140.0), Column::new("Signs In With", 150.0), Column::new("Account", (table_w - 470.0).max(90.0)), Column::new("Status", 180.0)]
-        } else if table_w >= 400.0 {
-            vec![Column::new("Program", 130.0), Column::new("Signs In With", 130.0), Column::new("Status", (table_w - 260.0).max(120.0))]
+        } else if table_w >= 410.0 + sign_w {
+            vec![Column::new("Program", 140.0), Column::new("Signs In With", sign_w), Column::new("Account", (table_w - 320.0 - sign_w).max(90.0)), Column::new("Status", 180.0)]
+        } else if table_w >= 270.0 + sign_narrow_w {
+            vec![Column::new("Program", 130.0), Column::new("Signs In With", sign_narrow_w), Column::new("Status", (table_w - 130.0 - sign_narrow_w).max(120.0))]
         } else {
             vec![Column::new("Program", 120.0), Column::new("Status", (table_w - 120.0).max(120.0))]
         };
@@ -506,7 +515,7 @@ impl ArmadaApp {
         let can_choose = chosen.as_ref().is_some_and(|c| c.cli_available && c.supports_pool);
         let can_sign_in = chosen.as_ref().is_some_and(|c| c.cli_available && matches!(c.cli, CliKind::Claude | CliKind::Codex | CliKind::Antigravity));
         let with_idx = usize::from(!chosen.as_ref().is_some_and(|c| c.use_token_pool));
-        let with_label = chosen.as_ref().map_or_else(|| "Signs in with:".to_owned(), |c| format!("{} signs in with:", c.display_name));
+        let with_label = chosen.as_ref().map_or_else(|| olo_kit::words::tr("Signs in with:").to_owned(), |c| olo_kit::tr!("{} signs in with:", c.display_name));
         let mut with_field = MenuField::new("armada-program-signs-in-with", vec![SharedString::from("Token Pool"), SharedString::from("Its own sign-in")], with_idx).enabled(can_choose);
         // (Its words before it where there is room for them and its longest choice whole:
         // "Its own sign…" in a third of the screen's width. Named for agents either way.)
@@ -630,7 +639,7 @@ impl ArmadaApp {
         }
         pool_head = pool_head.child(Button::new(self.pool_button()).enabled(self.conn.is_some() && self.pool_pane.doing.is_none()).on_click(cx.msg(Msg::Providers(ProvidersMsg::Manage))));
 
-        let pool_title = if self.pool_is_the_desktops() { "Token Pool".to_owned() } else { format!("Token Pool on {}", self.active_host_label()) };
+        let pool_title = if self.pool_is_the_desktops() { olo_kit::words::tr("Token Pool").to_owned() } else { olo_kit::tr!("Token Pool on {}", self.active_host_label()) };
         let pool_count = olo_kit::words::count(self.pool.accounts.len() as u64, "1 account", "{n} accounts");
         let mut pool_box = div().flex().flex_col().gap(px(m::TIGHT)).w_full().min_w_0().child(Self::table_heading(pool_title, pool_count)).children(pool_said).child(pool_head);
         if !short {
@@ -659,10 +668,10 @@ impl ArmadaApp {
                     },
                     c if c == status_col => {
                         let (mark, said) = match acc.status.as_str() {
-                            "healthy" => (StatusMark::Healthy, "Ready"),
-                            "paused" => (StatusMark::Off, "Paused"),
-                            "limited" => (StatusMark::Warning, "Out of quota"),
-                            "signed out" => (StatusMark::Error, "Signed out"),
+                            "healthy" => (StatusMark::Healthy, olo_kit::words::tr("Ready")),
+                            "paused" => (StatusMark::Off, olo_kit::words::tr("Paused")),
+                            "limited" => (StatusMark::Warning, olo_kit::words::tr("Out of quota")),
+                            "signed out" => (StatusMark::Error, olo_kit::words::tr("Signed out")),
                             _ => (StatusMark::Off, "—"),
                         };
                         let dot_x = cell.bounds.left() + px(m::CELL_INSET + 4.0);
@@ -756,7 +765,7 @@ impl ArmadaApp {
             }
         }
 
-        let checked = (!self.last_updated.is_empty()).then(|| format!("Updated {}", self.last_updated));
+        let checked = (!self.last_updated.is_empty()).then(|| olo_kit::tr!("Updated {}", self.last_updated));
         let mut footer = div().flex().flex_row().items_center().justify_end().gap(px(m::SPACING)).w_full().flex_shrink_0();
         if let Some(checked) = checked {
             footer = footer.child(StringView::new(checked).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
