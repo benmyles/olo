@@ -2,6 +2,7 @@
 //! for good (`AgentPrune`), once a person has read what goes, as its daemon lists it
 //! (`AgentPruneWhat`, which `oa prune` prints), and said so. Its People line is the daemon's,
 //! as for `oa prune`. A daemon that can't list it (one from before D4) is asked for nothing.
+//! An agent pruned anywhere leaves the list as its host says so ([`ServerPush::AgentRemoved`]).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -21,7 +22,11 @@ pub(crate) struct Removing {
     host: String,
     tree_id: String,
     handle: String,
+    /// Its id, as the window has it.
     agent_id: String,
+    /// The id its host's list named: the one pruned, its host refusing another
+    /// (`another_agent`). None from a daemon from before it, where the window's is checked.
+    listed: Option<String>,
     /// Asked anew: the agent of its name was another by the time Remove was pressed.
     again: bool,
 }
@@ -73,7 +78,7 @@ impl ArmadaApp {
                 if agent.state.is_live() {
                     return;
                 }
-                let about = Removing { host: self.host_key(), tree_id: agent.tree_id, handle: agent.handle, agent_id: agent.agent_id, again: false };
+                let about = Removing { host: self.host_key(), tree_id: agent.tree_id, handle: agent.handle, agent_id: agent.agent_id, listed: None, again: false };
                 self.ask_what_goes(about, cx);
             }
             // (Asked on a host no longer the one connected: about another agent now.)
@@ -89,13 +94,16 @@ impl ArmadaApp {
                 let why = olo_kit::tr!("Couldn’t ask the host what removing {} takes away: {}.", about.handle, of_said(why.trim_end_matches('.')));
                 self.not_removed(about, why, cx);
             }
-            RemoveMsg::Listed(about, Ok(list)) => match &list.refused {
-                Some(why) => self.not_removed(about, sentence(&shown(&of_said(why))), cx),
-                None => {
-                    let said = confirmation(&about, &list);
-                    self.remove_alert(about, said, true, "warning", cx);
+            RemoveMsg::Listed(about, Ok(list)) => {
+                let about = Removing { listed: list.agent_id.clone(), ..about };
+                match &list.refused {
+                    Some(why) => self.not_removed(about, sentence(&shown(&of_said(why))), cx),
+                    None => {
+                        let said = confirmation(&about, &list);
+                        self.remove_alert(about, said, true, "warning", cx);
+                    }
                 }
-            },
+            }
             RemoveMsg::Answered(serial, remove) => {
                 let Some(open) = self.removing.take_if(|open| open.serial == serial) else { return };
                 if let Some(window) = open.window.filter(|window| window.is_open(cx)) {
@@ -111,14 +119,15 @@ impl ArmadaApp {
                     self.say(olo_kit::tr!("Nothing was removed: another host is connected now.").to_owned(), true, cx);
                     return;
                 };
-                // (The host prunes by name. Where the window's agent of that name is another
-                // now, one made again while the confirmation stood open, a push bringing it,
-                // nothing is pruned: what removing that one takes is asked and shown anew.
-                // Where it is gone from the list, a listing read since has none: it was
-                // removed. A change no push has brought yet, the window can't see. Another
-                // tree's agents it doesn't list, but the alert is modal: no other tree is
-                // shown while it is open.)
-                if self.active_tree.as_deref() == Some(about.tree_id.as_str()) {
+                // (A host whose list named its agent prunes that one alone, refusing another
+                // made since in its name (`another_agent`). One from before it prunes by name:
+                // where the window's agent of that name is another now, one made again while
+                // the confirmation stood open, a push bringing it, nothing is pruned, and
+                // what removing that one takes is asked and shown anew; where it is gone from
+                // the list, a listing read since has none: it was removed. A change no push
+                // has brought yet, the window can't see. Another tree's agents it doesn't
+                // list, but the alert is modal: no other tree is shown while it is open.)
+                if about.listed.is_none() && self.active_tree.as_deref() == Some(about.tree_id.as_str()) {
                     let (mut ours, mut another) = (false, None);
                     for agent in self.agents.iter().filter(|a| a.tree_id == about.tree_id && a.handle == about.handle) {
                         if agent.agent_id == about.agent_id {
@@ -140,7 +149,8 @@ impl ArmadaApp {
                 }
                 cx.work(
                     move || {
-                        let pruned = match conn.call_reply(Request::AgentPrune { tree_id: about.tree_id.clone(), handle: about.handle.clone() }) {
+                        let asked = Request::AgentPrune { tree_id: about.tree_id.clone(), handle: about.handle.clone(), agent_id: about.listed.clone() };
+                        let pruned = match conn.call_reply(asked) {
                             Ok(reply) if reply.ok => Ok(()),
                             Ok(reply) => Err((reply.error_code.unwrap_or_default(), reply.error.unwrap_or_default())),
                             Err(e) => Err((String::new(), e)),
@@ -162,6 +172,9 @@ impl ArmadaApp {
                 self.remove_alert(about, said, false, "warning", cx);
             }
             RemoveMsg::Pruned(about, Err((code, _))) if code == "no_agent" => self.already_removed(&about, cx),
+            // (Another agent of its name now, its list unread: asked and shown anew. The one
+            // listed is gone from the host, and from the list here as its host says so.)
+            RemoveMsg::Pruned(about, Err((code, _))) if code == "another_agent" => self.ask_what_goes(Removing { listed: None, again: true, ..about }, cx),
             RemoveMsg::Pruned(about, Err((_, why))) => self.not_removed(about, sentence(&shown(&of_said(&why))), cx),
         }
     }
@@ -244,20 +257,43 @@ impl ArmadaApp {
         }
     }
 
-    /// `about`'s agent gone from the list, as from its host; where it was shown, the row
-    /// that takes its place is shown: the next in the list as drawn, else the one before.
+    /// `about`'s agent removed: gone from the list, as from its host (the one its list named
+    /// and the one the window had, where they differ: its name was another's by then).
     fn agent_removed(&mut self, about: &Removing, cx: &mut Cx<Self>) {
         if about.host != self.host_key() {
             return;
         }
-        let rows: Vec<String> = self.ordered_agents().into_iter().filter(|(a, _)| a.tree_id == about.tree_id).map(|(a, _)| a.handle).collect();
-        let at = rows.iter().position(|handle| *handle == about.handle);
-        self.agents.retain(|a| a.agent_id != about.agent_id);
-        let shown = self.selected_agent.as_deref() == Some(about.handle.as_str()) && self.active_tree.as_deref() == Some(about.tree_id.as_str());
-        if shown {
+        let gone = [Some(about.agent_id.as_str()), about.listed.as_deref()];
+        self.agents_gone(&about.tree_id, &about.handle, &gone, cx);
+    }
+
+    /// What the host said was pruned (by anyone, this window too): agent `agent_id`, `handle`
+    /// of `tree_id`, gone from the list. A confirmation open about it is put away, the person
+    /// told: there is nothing left to remove.
+    pub(crate) fn told_removed(&mut self, tree_id: &str, agent_id: &str, handle: &str, cx: &mut Cx<Self>) {
+        let asked = self.removing.as_ref().is_some_and(|open| open.asks && open.about.tree_id == tree_id && (open.about.agent_id == agent_id || open.about.listed.as_deref() == Some(agent_id)));
+        if asked {
+            self.close_remove_alert(cx);
+            self.say(olo_kit::tr!("{} was already removed.", handle), false, cx);
+        }
+        self.agents_gone(tree_id, handle, &[Some(agent_id)], cx);
+        // (One fewer in its project: the counts the projects' menu says are asked again.)
+        self.ask_status(cx);
+    }
+
+    /// The agents of `gone` (ids), `handle` of `tree_id`, off the list. Where that name was
+    /// shown and is no longer listed, the row that takes its place is shown: the next in the
+    /// list as drawn, else the one before.
+    fn agents_gone(&mut self, tree_id: &str, handle: &str, gone: &[Option<&str>], cx: &mut Cx<Self>) {
+        let rows: Vec<String> = self.ordered_agents().into_iter().filter(|(a, _)| a.tree_id == tree_id).map(|(a, _)| a.handle).collect();
+        let at = rows.iter().position(|row| row == handle);
+        self.agents.retain(|a| !gone.contains(&Some(a.agent_id.as_str())));
+        self.other_live.retain(|id, _| !gone.contains(&Some(id.as_str())));
+        let shown = self.selected_agent.as_deref() == Some(handle) && self.active_tree.as_deref() == Some(tree_id);
+        if shown && !self.agents.iter().any(|a| a.tree_id == tree_id && a.handle == handle) {
             // (Not a choice of the person's: a file manager in front stays there.)
             let next = at.and_then(|at| rows.get(at + 1).or_else(|| rows.get(at.checked_sub(1)?)));
-            self.selected_agent = next.cloned().or_else(|| self.agents.iter().find(|a| a.tree_id == about.tree_id).map(|a| a.handle.clone()));
+            self.selected_agent = next.cloned().or_else(|| self.agents.iter().find(|a| a.tree_id == tree_id).map(|a| a.handle.clone()));
             self.sync_terminal_for_selected(cx);
         }
         cx.invalidate();
@@ -303,9 +339,39 @@ fn size(part: &PrunePart) -> Option<String> {
 }
 
 /// The host's words, as one line of the alert (some are not its own: a working folder's
-/// path, a job's name): a line's end or a tab a space, other control characters gone.
+/// path, a job's name): a line's end or a tab a space, other control characters gone, and a
+/// name it marked as code shown as a person's alert shows a name ([`named`]).
 fn one_line(text: &str) -> String {
-    text.chars().filter_map(|c| if c == '\n' || c == '\t' { Some(' ') } else { (!c.is_control()).then_some(c) }).collect()
+    named(&text.chars().filter_map(|c| if c == '\n' || c == '\t' { Some(' ') } else { (!c.is_control()).then_some(c) }).collect::<String>())
+}
+
+/// `text` with each name the host marked as code (`` `cache` ``, for a terminal) in
+/// quotation marks (“cache”), as Olo's alerts show a name. Only where every mark in it is
+/// one of such a pair, set apart from the words around it, with a name between that neither
+/// begins nor ends with a space. Otherwise (a lone mark, a name with a mark inside it: a
+/// file's name is whatever an agent made it) it is shown as it came.
+fn named(text: &str) -> String {
+    // (The even parts are outside the pairs, the odd ones a name.)
+    let parts: Vec<&str> = text.split('`').collect();
+    let last = parts.len() - 1;
+    let (word, space) = (|c: Option<char>| c.is_some_and(char::is_alphanumeric), |c: Option<char>| c.is_some_and(char::is_whitespace));
+    let paired = last > 0
+        && last % 2 == 0
+        && (1..last).step_by(2).all(|at| {
+            let (before, name, after) = (parts[at - 1], parts[at], parts[at + 1]);
+            // (A word, or another mark, right against one: a mark inside a name.)
+            !name.is_empty()
+                && !space(name.chars().next())
+                && !space(name.chars().next_back())
+                && (at == 1 || !before.is_empty())
+                && !word(before.chars().next_back())
+                && (at + 1 == last || !after.is_empty())
+                && !word(after.chars().next())
+        });
+    if !paired {
+        return text.to_owned();
+    }
+    parts.iter().enumerate().map(|(at, part)| if at % 2 == 1 { format!("“{part}”") } else { (*part).to_owned() }).collect()
 }
 
 /// The host's words as lines of the alert, each with its control characters gone.
@@ -354,21 +420,26 @@ mod tests {
         serde_json::from_value(serde_json::json!({ "agent_id": format!("id-{handle}"), "handle": handle, "tree_id": "site", "cli": CliKind::Claude, "cwd": "/home/ben/src/site", "state": AgentState::Stopped, "updated_at": 0 })).unwrap()
     }
 
-    /// What the host lists for a prune: the record, an ended job, its folder and two parts of
-    /// it (one walked only in part), its temporary folder (empty); and what stays.
+    /// What the host lists for a prune: the record, an ended job, its folder and four parts of
+    /// it (one walked only in part; two files whose names it marks, one of them with a mark
+    /// inside it), its temporary folder (empty); and what stays. Of a daemon whose list names
+    /// no agent (one from before that), where the window's own check is all.
     fn listed() -> PruneList {
         let part = |what: &str, bytes: Option<u64>, at_least: bool, within: bool| PrunePart { what: what.into(), path: Some("/home/ben/.local/state/olo-armada/agents/x".into()), bytes, at_least, within };
         PruneList {
             goes: vec![
                 PrunePart { what: "its record: its settings, the messages waiting for it, and what was shared with it".into(), ..Default::default() },
                 PrunePart { what: "1 ended job it asked for: its record and its log".into(), ..Default::default() },
-                part("its folder of the daemon's", Some(3_000_000), true, false),
+                part("its folder of the daemon’s", Some(3_000_000), true, false),
+                part("`a-link`", Some(4096), false, true),
                 part("the files put for it to read (files)", Some(2_000_000), false, true),
-                part("its screens' state: their browsers' profiles, sign-ins among them (xdg-state)", Some(1_000_000), true, true),
+                part("its screens’ state: their browsers’ profiles, sign-ins among them (xdg-state)", Some(1_000_000), true, true),
+                part("`it`s`", Some(4096), false, true),
                 part("its temporary folder", Some(0), false, false),
             ],
-            stays: vec!["its working folder, /home/ben/src/site, and all in it".into(), "what Claude Code keeps of its own in the account's home (its conversations among it)".into()],
+            stays: vec!["its working folder, /home/ben/src/site, and all in it".into(), "what Claude Code keeps of its own in the account’s home (its conversations among it)".into()],
             refused: None,
+            agent_id: None,
         }
     }
 
@@ -432,27 +503,36 @@ mod tests {
         comes(window, move |app| app.toast.clone().filter(|(now, _)| *now == said))
     }
 
-    /// Agents asked about: each one's tree and name.
-    type Named = Vec<(String, String)>;
+    /// Agents asked about: each one's tree and name, and the id a prune names.
+    type Named = Vec<(String, String, Option<String>)>;
 
     /// The prunes the host was asked for, and the lists.
     fn prunes(asked: &[Request]) -> (Named, Named) {
         let (mut pruned, mut listed) = (Vec::new(), Vec::new());
         for request in asked {
             match request {
-                Request::AgentPrune { tree_id, handle } => pruned.push((tree_id.clone(), handle.clone())),
-                Request::AgentPruneWhat { tree_id, handle } => listed.push((tree_id.clone(), handle.clone())),
+                Request::AgentPrune { tree_id, handle, agent_id } => pruned.push((tree_id.clone(), handle.clone(), agent_id.clone())),
+                Request::AgentPruneWhat { tree_id, handle } => listed.push((tree_id.clone(), handle.clone(), None)),
                 _ => {}
             }
         }
         (pruned, listed)
     }
 
+    /// Agents of project `site` as [`prunes`] gives them: each name, and the id it names.
+    fn of_site(named: &[(&str, Option<&str>)]) -> Named {
+        named.iter().map(|(handle, id)| ("site".to_owned(), (*handle).to_owned(), id.map(str::to_owned))).collect()
+    }
+
     /// An agent goes only once a person has read what goes, as its host lists it, and said
     /// Remove: Cancel removes nothing; Remove removes the agent the confirmation is about, the
     /// one the list was asked for, whatever is chosen by then, and never another made in its
-    /// name meanwhile (its list is shown first); it leaves the list, and where it was shown,
-    /// the row that takes its place is.
+    /// name meanwhile (its list is shown first: of a host whose list names no agent, by the
+    /// window's own check); it leaves the list, and where it was shown, the row that takes
+    /// its place is. One its host says was pruned while its confirmation is open, by another
+    /// app, leaves the list, its confirmation put away and that said. The names the host
+    /// marks are in quotation marks, as a person's alert sets a name, but for one with a
+    /// mark inside it.
     #[test]
     fn an_agent_goes_only_once_a_person_says_so_with_what_goes_said() {
         let answer = |request: &Request| match request {
@@ -470,20 +550,22 @@ mod tests {
              This removes all this host keeps of b-2:\n\
              • its record: its settings, the messages waiting for it, and what was shared with it\n\
              • 1 ended job it asked for: its record and its log\n\
-             • its folder of the daemon's, at least 3.0\u{a0}MB\n    \
+             • its folder of the daemon’s, at least 3.0\u{a0}MB\n    \
+             – “a-link”, 5\u{a0}KB\n    \
              – the files put for it to read (files), 2.0\u{a0}MB\n    \
-             – its screens' state: their browsers' profiles, sign-ins among them (xdg-state), at least 1.0\u{a0}MB\n\
+             – its screens’ state: their browsers’ profiles, sign-ins among them (xdg-state), at least 1.0\u{a0}MB\n    \
+             – `it`s`, 5\u{a0}KB\n\
              • its temporary folder, empty\n\
              \n\
              It leaves:\n\
              • its working folder, /home/ben/src/site, and all in it\n\
-             • what Claude Code keeps of its own in the account's home (its conversations among it)"
+             • what Claude Code keeps of its own in the account’s home (its conversations among it)"
         );
         press(&window, CANCEL);
         assert!(comes(&window, |app| app.removing.is_none().then_some(())).is_some(), "Cancel left the confirmation open");
         let (pruned, listed) = prunes(&drained(&asked));
         assert!(pruned.is_empty(), "Cancel removed {pruned:?}");
-        assert_eq!(listed, [("site".to_owned(), "b-2".to_owned())]);
+        assert_eq!(listed, of_site(&[("b-2", None)]));
         assert_eq!(ask(&window, |app, _| app.agents.len()), 3, "Cancel took an agent off the list");
 
         // (b-2 removed elsewhere and made again while its confirmation is open, a push saying
@@ -498,7 +580,7 @@ mod tests {
         let (pruned, listed) = prunes(&drained(&asked));
         assert!(pruned.is_empty(), "the b-2 made again was removed with nobody asked: {pruned:?}");
         // (Asked for the confirmation, and again for the new b-2.)
-        assert_eq!(listed, [("site", "b-2"), ("site", "b-2")].map(|(t, h)| (t.to_owned(), h.to_owned())), "the new b-2's list wasn't asked");
+        assert_eq!(listed, of_site(&[("b-2", None), ("b-2", None)]), "the new b-2's list wasn't asked");
         let ids = ask(&window, |app, _| app.agents.iter().map(|a| a.agent_id.clone()).collect::<Vec<_>>());
         assert_eq!(ids, ["id-b-1", "id-b-3", "id-b-2-new"], "the b-2 gone from its host is still listed");
 
@@ -510,7 +592,7 @@ mod tests {
         assert_eq!((left, shown.as_deref()), (vec!["b-1".to_owned(), "b-3".to_owned()], Some("b-3")));
         // (Once: the Cancel and the Remove before it asked for none.)
         let (pruned, _) = prunes(&drained(&asked));
-        assert_eq!(pruned, [("site".to_owned(), anew.handle)]);
+        assert_eq!(pruned, of_site(&[(&anew.handle, None)]));
 
         // (b-1 chosen while b-3's confirmation is open: its Remove removes b-3, the one listed.)
         remove(&window);
@@ -523,21 +605,43 @@ mod tests {
         press(&window, REMOVE);
         assert!(toast(&window, "Removed b-3.").is_some(), "b-3's removal isn't said");
         let (pruned, listed) = prunes(&drained(&asked));
-        assert_eq!(listed, [("site".to_owned(), "b-3".to_owned())]);
-        assert_eq!(pruned, listed, "the agent removed isn't the one the confirmation listed");
+        assert_eq!((pruned, listed), (of_site(&[("b-3", None)]), of_site(&[("b-3", None)])), "the agent removed isn't the one the confirmation listed");
         let (left, shown) = ask(&window, |app, _| (app.agents.iter().map(|a| a.handle.clone()).collect::<Vec<_>>(), app.selected_agent.clone()));
         assert_eq!((left, shown.as_deref()), (vec!["b-1".to_owned()], Some("b-1")));
+
+        // (b-1 pruned by another app while its confirmation is open, its host saying so.)
+        remove(&window);
+        alert(&window).expect("no confirmation for b-1");
+        let pruned = ServerPush::AgentRemoved { tree_id: "site".into(), agent_id: "id-b-1".into(), handle: "b-1".into() };
+        ask(&window, move |app, cx| app.message(Msg::Push(Box::new(pruned)), cx));
+        assert!(toast(&window, "b-1 was already removed.").is_some_and(|(_, failed)| !failed), "an agent pruned elsewhere while its confirmation was open isn't said");
+        assert!(ask(&window, |app, _| app.removing.is_none() && app.agents.is_empty()), "an agent pruned elsewhere is still listed, or asked about");
+        let (pruned, listed) = prunes(&drained(&asked));
+        assert_eq!((pruned, listed), (Vec::new(), of_site(&[("b-1", None)])), "a prune was asked of an agent its host said was gone");
     }
 
     /// Where the host refuses, or can't list what goes (one from before the list), nothing is
     /// removed and an alert says why, whole; where the agent is gone from the host already, it
     /// leaves the list here too; where a removal leaves something in its folders, the agent is
-    /// gone and an alert says what was left.
+    /// gone and an alert says what was left. Where the agent listed was pruned and made again
+    /// before Remove was pressed (the window not yet told), the host prunes nothing, and what
+    /// removing the new one takes is asked and shown.
     #[test]
     fn a_refused_or_older_host_removes_nothing_and_says_why() {
-        const JOB: &str = "a job of `busy`'s hasn't ended: build (j-1, running): cancel it (oa job cancel j-1) or wait for its end";
+        const JOB: &str = "one of its jobs hasn’t ended: build (j-1, running): cancel it (oa job cancel j-1) or wait for its end";
         const LEFT: &str = "its record is gone; left: /home/ben/.local/state/olo-armada/agents/id-left/files/disk is left: another file system is mounted there";
-        let answer = |request: &Request| match request {
+        // (remade's list is read, then it is pruned and made again: its host lists the new one
+        // from then on, and prunes no other.)
+        let remade = std::sync::atomic::AtomicBool::new(false);
+        let answer = move |request: &Request| match request {
+            Request::AgentPruneWhat { handle, .. } if handle == "remade" => {
+                let id = if remade.swap(true, Ordering::SeqCst) { "id-remade-new" } else { "id-remade" };
+                Ok(ResponseData::PruneWhat(PruneList { agent_id: Some(id.into()), ..listed() }))
+            }
+            Request::AgentPrune { handle, agent_id, .. } if handle == "remade" && agent_id.as_deref() != Some("id-remade-new") => {
+                Err(("another_agent".into(), "`remade` is another agent now, made again since it was listed: nothing was removed".into()))
+            }
+            Request::AgentPrune { handle, .. } if handle == "remade" => Ok(ResponseData::Ok),
             Request::AgentPruneWhat { handle, .. } if handle == "busy" => Ok(ResponseData::PruneWhat(PruneList { refused: Some(JOB.into()), ..listed() })),
             Request::AgentPruneWhat { handle, .. } if handle == "old" => Err(("invalid_json".into(), "unknown variant `AgentPruneWhat`, expected one of `Hello`, `AgentPrune`".into())),
             Request::AgentPruneWhat { handle, .. } if handle == "gone" => Err(("no_agent".into(), "there is no agent `gone` in `site`".into())),
@@ -545,7 +649,7 @@ mod tests {
             Request::AgentPrune { .. } => Err(("pruned_leaving".into(), LEFT.into())),
             _ => Ok(ResponseData::Ok),
         };
-        let (window, asked, _dir) = app_on(answer, vec![stopped("busy"), stopped("gone"), stopped("left"), stopped("old")], "busy");
+        let (window, asked, _dir) = app_on(answer, vec![stopped("busy"), stopped("gone"), stopped("left"), stopped("old"), stopped("remade")], "busy");
         // (An alert that only tells, once open: what it says; its OK pressed.)
         let told = |window: &WindowHandle<ArmadaApp>| {
             let said = comes(window, |app| app.removing.as_ref().filter(|open| !open.asks).map(|open| open.said.clone()));
@@ -558,7 +662,7 @@ mod tests {
 
         remove(&window);
         // (The host's words, under the bold line, as a sentence.)
-        assert_eq!(told(&window).expect("a refusal isn't said"), format!("busy isn’t removed.\n\nA{}.", &JOB[1..]));
+        assert_eq!(told(&window).expect("a refusal isn't said"), format!("busy isn’t removed.\n\nO{}.", &JOB[1..]));
         ask(&window, |app, _| app.choose_agent("old".into()));
         remove(&window);
         let older = "old isn’t removed.\n\nThis host’s olo-armadad is older, and can’t say what removing old takes away: update it (Hosts…, Update…) to remove agents here.";
@@ -570,7 +674,7 @@ mod tests {
         assert!(ask(&window, |app, _| app.removing.is_none() && !app.agents.iter().any(|a| a.handle == "gone")), "an agent gone from its host is still listed, or asked about");
         let (pruned, listed) = prunes(&drained(&asked));
         assert!(pruned.is_empty(), "removed with no list, or refused: {pruned:?}");
-        assert_eq!(listed, [("site", "busy"), ("site", "old"), ("site", "gone")].map(|(t, h)| (t.to_owned(), h.to_owned())));
+        assert_eq!(listed, of_site(&[("busy", None), ("old", None), ("gone", None)]));
 
         ask(&window, |app, _| app.choose_agent("left".into()));
         remove(&window);
@@ -579,6 +683,21 @@ mod tests {
         assert_eq!(told(&window).expect("what was left isn't said"), format!("left is removed, but not all of it.\n\nI{}.", &LEFT[1..]));
         assert!(ask(&window, |app, _| !app.agents.iter().any(|a| a.handle == "left")), "an agent whose record is gone is still listed");
         let (pruned, _) = prunes(&drained(&asked));
-        assert_eq!(pruned, [("site".to_owned(), "left".to_owned())], "OK asked for more");
+        assert_eq!(pruned, of_site(&[("left", None)]), "OK asked for more");
+
+        ask(&window, |app, _| app.choose_agent("remade".into()));
+        remove(&window);
+        alert(&window).expect("no confirmation for remade");
+        press(&window, REMOVE);
+        let anew = comes(&window, |app| app.removing.as_ref().filter(|open| open.asks && open.about.listed.as_deref() == Some("id-remade-new")).map(|open| open.said.clone()));
+        let anew = anew.expect("the agent made again in the listed one's name isn't asked about");
+        assert!(anew.starts_with("Remove remade for good?\n\nremade was made again since you were asked.\n\nThis removes all"), "{anew}");
+        press(&window, REMOVE);
+        assert!(toast(&window, "Removed remade.").is_some(), "the new remade's removal isn't said");
+        assert!(ask(&window, |app, _| !app.agents.iter().any(|a| a.handle == "remade")), "a removed agent is still listed");
+        // (Each with the id its list named: the one listed first refused.)
+        let (pruned, listed) = prunes(&drained(&asked));
+        assert_eq!(pruned, of_site(&[("remade", Some("id-remade")), ("remade", Some("id-remade-new"))]));
+        assert_eq!(listed, of_site(&[("remade", None), ("remade", None)]));
     }
 }

@@ -3158,7 +3158,7 @@ impl ArmadaEngine {
                 Ok(ResponseData::Verb(VerbResult { supported: true, applied: !said.is_empty(), message, effective_effort: None, context_before: None, context_after: None }))
             }
 
-            Request::AgentPrune { tree_id, handle } => self.prune_agent(caller, &tree_id, &handle),
+            Request::AgentPrune { tree_id, handle, agent_id } => self.prune_agent(caller, &tree_id, &handle, agent_id.as_deref()),
             Request::AgentPruneWhat { tree_id, handle } => self.prune_what(caller, &tree_id, &handle),
 
             Request::AgentRead { tree_id, handle, lines, raw } => {
@@ -7337,7 +7337,7 @@ for i in range(0, len(args), 2):
         // (The `~/.ssh` of its own an older build gave it goes with it too, and only then.)
         let old_ssh = eng.agent_dir(&eng.db.get_agent("website", "w").unwrap().agent_id, "ssh").unwrap();
         std::fs::write(old_ssh.join("config"), "Host build\n").unwrap();
-        assert!(eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentPrune { tree_id: "website".into(), handle: "w".into() } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentPrune { tree_id: "website".into(), handle: "w".into(), agent_id: None } }).ok);
         assert!(!old_ssh.exists(), "a pruned agent's old ~/.ssh was kept");
         let mut shell = AgentManifest::minimal("website", "w", CliKind::Command, &cwd);
         shell.parent_handle = Some("lead".into());
@@ -8896,7 +8896,7 @@ for i in range(0, len(args), 2):
         let forked = ask(Request::AgentFork { tree_id: "shop".into(), handle: "lead".into(), new_handle: Some("lead-fork".into()) });
         assert!(forked.ok, "{:?}", forked.error);
         assert!(ask(Request::TreeAdopt { tree_id: "shop".into(), new_owner_handle: "lead-fork".into(), from_fork: true }).ok);
-        let pruned = ask(Request::AgentPrune { tree_id: "shop".into(), handle: "lead".into() });
+        let pruned = ask(Request::AgentPrune { tree_id: "shop".into(), handle: "lead".into(), agent_id: None });
         assert!(pruned.ok, "{:?}", pruned.error);
         let next = ask(Request::AgentUpsert { manifest: in_shop("lead-3"), start_now: false });
         assert_eq!(next.error_code.as_deref(), Some("one_lead"), "a second lead came in under a fork made the lead");
@@ -10315,7 +10315,7 @@ for i in range(0, len(args), 2):
         let refused = remove(&b2);
         assert_eq!(refused.error.as_deref(), Some("`b-2` may remove only what it added: “Staging admin” was added by qa."));
         // (Pruned and made again under its name: another agent.)
-        assert!(eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentPrune { tree_id: "website".into(), handle: "qa".into() } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentPrune { tree_id: "website".into(), handle: "qa".into(), agent_id: None } }).ok);
         let mut again = AgentManifest::minimal("website", "qa", CliKind::Codex, "/var/tmp");
         again.parent_handle = Some("lead".into());
         assert!(eng.handle(RpcEnvelope { id: 6, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: again, start_now: false } }).ok);
@@ -11300,7 +11300,7 @@ done
         assert!(std::fs::symlink_metadata(folder.join("AGENTS.md")).unwrap().is_file(), "a link put for its rules was left");
         assert_eq!((std::fs::read_to_string(folder.join("AGENTS.md")).unwrap(), std::fs::read_to_string(&elsewhere).unwrap()), (rules.clone(), "mine\n".to_owned()));
         stop("ag");
-        assert!(eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentPrune { tree_id: "site".into(), handle: "ag".into() } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentPrune { tree_id: "site".into(), handle: "ag".into(), agent_id: None } }).ok);
         assert!(!folder.exists(), "a pruned agent's rules folder was kept");
 
         // Pi and a Claude Code with no hooks: with the first prompt of each run.

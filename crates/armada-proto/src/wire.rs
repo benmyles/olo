@@ -294,6 +294,10 @@ pub struct PruneList {
     /// Why a prune now is refused (it runs; a job of its runs or waits), where it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<String>,
+    /// The agent listed: what a prune of what was read names ([`Request::AgentPrune`]'s
+    /// `agent_id`). None from a daemon from before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<String>,
 }
 
 /// One part of what a prune removes.
@@ -764,10 +768,16 @@ pub enum Request {
     /// [`Self::AgentPruneWhat`] lists. Refused while it runs or a job of its runs or waits
     /// (the error `still_running` or `jobs_not_ended`, saying which). Where something mounted
     /// in its folders is left (never walked into nor unmounted), the error `pruned_leaving`,
-    /// "its record is gone; left: …", names each with why.
+    /// "its record is gone; left: …", names each with why. With `agent_id` (the one its
+    /// list named, [`PruneList::agent_id`]), refused, changing nothing, where the agent of
+    /// that name is another now (`another_agent`): made again since it was listed. (A daemon
+    /// from before it doesn't read the field, and prunes by the name; asked with none, a
+    /// daemon does so too.)
     AgentPrune {
         tree_id: String,
         handle: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent_id: Option<String>,
     },
     /// What a prune of the agent ([`Self::AgentPrune`]) would remove, each part with its
     /// folder and size, and what it leaves; and why a prune now would be refused, where it
@@ -1903,6 +1913,15 @@ pub enum ServerPush {
     /// again (`InboxList { pinned_only: true }`), as its access lets it.
     RemindersChanged {
         tree_id: String,
+        handle: String,
+    },
+    /// Agent `agent_id` (`handle` of `tree_id`) is gone from the host, pruned
+    /// ([`Request::AgentPrune`]): an app showing it takes it off its list, and a listing it
+    /// read before this keeps it off. Told where its `AgentUpdated` is. (An app older than it
+    /// skips it, and drops the agent at its next listing.)
+    AgentRemoved {
+        tree_id: String,
+        agent_id: String,
         handle: String,
     },
 }

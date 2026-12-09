@@ -51,8 +51,8 @@ fn stand_in(dir: &Path, daemon: Daemon) -> (PathBuf, Arc<Mutex<Vec<String>>>) {
                 (Request::AgentPruneWhat { .. }, _) => {
                     kept.lock().unwrap().push("what".to_owned());
                     let refused = match daemon {
-                        Daemon::Refusing => Some("a job of `w`'s hasn't ended: build (j-1, running)".to_owned()),
-                        Daemon::Escaped => Some("a job of `w`'s hasn't ended: \u{1b}[2J\u{1b}[31mbuild\u{1b}[0m (j-1, running)".to_owned()),
+                        Daemon::Refusing => Some("one of its jobs hasn’t ended: build (j-1, running)".to_owned()),
+                        Daemon::Escaped => Some("one of its jobs hasn’t ended: \u{1b}[2J\u{1b}[31mbuild\u{1b}[0m (j-1, running)".to_owned()),
                         _ => None,
                     };
                     let work = if matches!(daemon, Daemon::Escaped) { "/src/\u{1b}]0;owned\u{7}site\nnext" } else { "/src/site" };
@@ -68,16 +68,18 @@ fn stand_in(dir: &Path, daemon: Daemon) -> (PathBuf, Arc<Mutex<Vec<String>>>) {
                         ResponseData::PruneWhat(PruneList {
                             goes: vec![
                                 part("its record", None, None, false),
-                                part("its folder of the daemon's", Some("/state/agents/0193"), Some(2_400_000), false),
-                                part("its screens' state (xdg-state)", Some("/state/agents/0193/xdg-state"), Some(2_000_000), true),
+                                part("its folder of the daemon’s", Some("/state/agents/0193"), Some(2_400_000), false),
+                                part("its screens’ state (xdg-state)", Some("/state/agents/0193/xdg-state"), Some(2_000_000), true),
                             ],
                             stays: vec![format!("its working folder, {work}, and all in it")],
                             refused,
+                            agent_id: Some("0193".into()),
                         }),
                     )
                 }
-                (Request::AgentPrune { tree_id, handle }, _) => {
-                    kept.lock().unwrap().push(format!("prune {tree_id}/{handle}"));
+                (Request::AgentPrune { tree_id, handle, agent_id }, _) => {
+                    // (With the id the list named, where it named one.)
+                    kept.lock().unwrap().push(format!("prune {tree_id}/{handle}{}", agent_id.map(|id| format!(" as {id}")).unwrap_or_default()));
                     RpcReply::ok(env.id, ResponseData::Ok)
                 }
                 (other, _) => panic!("the stand-in was asked {other:?}"),
@@ -158,13 +160,14 @@ fn what_goes_is_said_before_a_prune_and_an_older_daemon_prunes_only_with_yes() {
                 assert_eq!(code, 0, "{out}{err}");
                 assert_eq!(
                     out,
-                    "Pruning site/w removes, for good:\n  its record\n  its folder of the daemon's, 2.4\u{a0}MB: /state/agents/0193\n    its screens' state (xdg-state), 2.0\u{a0}MB\nIt leaves:\n  its working folder, /src/site, and all in it\nPruned site/w.\n"
+                    "Pruning site/w removes, for good:\n  its record\n  its folder of the daemon’s, 2.4\u{a0}MB: /state/agents/0193\n    its screens’ state (xdg-state), 2.0\u{a0}MB\nIt leaves:\n  its working folder, /src/site, and all in it\nPruned site/w.\n"
                 );
-                assert_eq!(*asked.lock().unwrap(), ["what", "prune site/w"]);
+                // (The agent its list named, so one made since in its name isn't pruned.)
+                assert_eq!(*asked.lock().unwrap(), ["what", "prune site/w as 0193"]);
             }
             Daemon::Refusing => {
                 assert_eq!(code, 1);
-                assert!(err.contains("not pruned: a job of `w`'s hasn't ended: build (j-1, running)"), "{err}");
+                assert!(err.contains("not pruned: one of its jobs hasn’t ended: build (j-1, running)"), "{err}");
                 assert_eq!(*asked.lock().unwrap(), ["what"], "a prune the list refused was asked");
             }
             Daemon::Older => {
@@ -199,7 +202,7 @@ fn with_json_nothing_is_asked_and_only_yes_prunes() {
     assert_eq!(code, 0, "{out}{err}");
     let said: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(said["pruned"]["ok"], true, "{said}");
-    assert_eq!(*asked.lock().unwrap(), ["what", "what", "what", "prune site/w"]);
+    assert_eq!(*asked.lock().unwrap(), ["what", "what", "what", "prune site/w as 0193"]);
 }
 
 /// What the list prints is plain: a working folder's path and a job's name with a terminal's
@@ -215,5 +218,5 @@ fn what_the_list_prints_holds_no_terminals_escapes() {
     let shown = format!("{out}{err}");
     assert!(!shown.contains(['\u{1b}', '\u{7}']) && !shown.contains("owned"), "{shown:?}");
     assert!(out.contains("  its working folder, /src/site next, and all in it\n"), "{out:?}");
-    assert!(err.contains("not pruned: a job of `w`'s hasn't ended: build (j-1, running)\n"), "{err:?}");
+    assert!(err.contains("not pruned: one of its jobs hasn’t ended: build (j-1, running)\n"), "{err:?}");
 }

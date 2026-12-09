@@ -1317,7 +1317,7 @@ mod tests {
 
         let Some(ResponseData::PruneWhat(what)) = ask(&eng, &ana, Request::AgentPruneWhat { tree_id: "site".into(), handle: "b-1".into() }).data else { panic!("no list") };
         assert!(what.goes.iter().any(|g| g.what.starts_with("1 of its pins stops updating itself")), "{:?}", what.goes);
-        let pruned = ask(&eng, &ana, Request::AgentPrune { tree_id: "site".into(), handle: "b-1".into() });
+        let pruned = ask(&eng, &ana, Request::AgentPrune { tree_id: "site".into(), handle: "b-1".into(), agent_id: None });
         assert!(pruned.ok, "{:?}", pruned.error);
         assert!(ended(b), "b's run outlived its owner's prune");
         let pin = kept(&eng, "b");

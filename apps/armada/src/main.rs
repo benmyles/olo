@@ -2639,7 +2639,7 @@ impl ArmadaApp {
         if self.back_in_page() {
             title_left = title_left.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
         }
-        title_left = title_left.child(status_mark_el(state_mark(&agent.state), p.panel_background)).child(StringView::new(agent.handle.clone()).bold(true).height(m::LABEL_ROW)).child(armada_pill(
+        title_left = title_left.child(status_mark_el(state_mark(&agent.state), p.panel_background)).child(StringView::new(agent.handle.clone()).bold(true).height(HEAD_ROW)).child(armada_pill(
             program_word(&agent),
             true,
             false,
@@ -2663,7 +2663,7 @@ impl ArmadaApp {
         let typing_said = if compact_h { people::typing_here(self.people.typing(&agent.tree_id, &agent.handle)) } else { None };
         let on_line = if avail_w >= 540.0 { typing_said.or_else(|| Some(meta.clone())) } else { typing_said };
         if let Some(said) = on_line.filter(|_| compact_h) {
-            title_left = title_left.child(div().flex_1().min_w_0().pl(px(4.0)).child(StringView::new(said).small(true).beside(style::PLAIN_SIZE).dim(true).cut_words(true).height(m::LABEL_ROW)));
+            title_left = title_left.child(div().flex_1().min_w_0().pl(px(4.0)).child(StringView::new(said).small(true).beside(style::PLAIN_SIZE).dim(true).cut_words(true).height(HEAD_ROW)));
             if !here.is_empty() {
                 let w = olo_kit::person::stack_width(olo_kit::person::stack_fit(here.len(), head, f32::MAX), head);
                 title_left = title_left.child(people_marks(here, head, style::Align::Right, Some(w)));
@@ -2673,14 +2673,15 @@ impl ArmadaApp {
         }
 
         let toggle_btn = if is_running { Button::new("Stop").small().on_click(cx.msg(Msg::StopAgent)) } else { Button::new("Start").small().on_click(cx.msg(Msg::StartAgent)) };
-        // (In one line, its words on the line of the agent's facts beside it: the card has
-        // the room under it.)
-        let toggle_btn = if compact_h { toggle_btn.beside(style::PLAIN_SIZE) } else { toggle_btn };
+        // (Its words on the baseline of the agent's name, and of the facts beside it in one
+        // line, each centred in a box as tall ([`HEAD_ROW`]): small and centred, they stood a
+        // device pixel above it, three at 2×. The line has the room under it, then the facts'
+        // line's gap, or in one line the card's.)
+        let toggle_btn = toggle_btn.beside(style::PLAIN_SIZE);
         // (The terminal's lock beside it where the line has room; Agent ▸ Unlock Terminal…
         // and the terminal's own menu always.)
         let lock_btn = if avail_w >= 480.0 { self.terminal.read(cx).lock_button() } else { None }
-            .map(|b| b.on_click(cx.msg(Msg::ToggleTerminalLock)))
-            .map(|b| if compact_h { b.beside(style::PLAIN_SIZE) } else { b });
+            .map(|b| b.on_click(cx.msg(Msg::ToggleTerminalLock)).beside(style::PLAIN_SIZE));
 
         let line1 = div()
             .flex()
@@ -4654,6 +4655,8 @@ impl ArmadaApp {
                     }
                 }
                 ServerPush::RemindersChanged { tree_id, handle } => self.tell_advanced(&tree_id, &handle, advanced::AdvancedMsg::RemindersChanged),
+                // (Pruned, by whoever did it: gone from the list here as from the host.)
+                ServerPush::AgentRemoved { tree_id, agent_id, handle } => self.told_removed(&tree_id, &agent_id, &handle, cx),
                 ServerPush::PtyExited { .. } => {}
                 // (A project made, renamed, given another folder or a lead, or taken away:
                 // by whoever did it, on any computer.)
@@ -5618,11 +5621,17 @@ fn status_mark_el(mark: StatusMark, bg: Rgba) -> Element {
 /// panel takes, its insets less what the window's sum left out of it.
 pub(crate) const PAGE_INSETS: f32 = 16.0;
 
-/// Unified pill component across the entire app: single height (`m::LABEL_ROW`),
-/// regular weight, secondary ink (monospace ONLY for IDs/harnesses), adapting cleanly on selected rows!
-/// A quiet word beside a name saying what kind a thing is (an agent's program, who a
-/// password is shared with): in the secondary ink, or the selection's own. (It was a grey
-/// lozenge, a web chip: nothing else in Olo's lists has one.)
+/// How tall each part of the agent heading's first line is: a small button's. The name,
+/// its pills and the words beside them are centred in the same box as its buttons, whose
+/// words `Button::beside` sets on the baseline of plain text centred in that box, so all
+/// stand on one baseline. (In boxes of another height, each put on the device pixels apart,
+/// a box's middle fell on a pixel and a button's on a half one at 1.75×, where its words
+/// stood a pixel off the name's.)
+const HEAD_ROW: f32 = olo_kit::widgets::SMALL_BUTTON_HEIGHT;
+
+/// The agent heading's pill: a quiet word beside its name ("Full Permissions"), in regular
+/// weight and the secondary ink, or the selection's own; [`HEAD_ROW`] tall, so it shares the
+/// line's middle. (It was a grey lozenge, a web chip: nothing else in Olo's lists has one.)
 fn armada_pill(text: impl Into<SharedString>, _mono: bool, selected: bool) -> Element {
     let text: SharedString = text.into();
     let font = style::ui_font(FontWeight::NORMAL);
@@ -5637,7 +5646,7 @@ fn armada_pill(text: impl Into<SharedString>, _mono: bool, selected: bool) -> El
     })
     .paint_key(style::key(("armada-kind", &text, selected)))
     .w(px(w))
-    .h(px(m::LABEL_ROW))
+    .h(px(HEAD_ROW))
     .flex_shrink_0()
     .into_element()
 }
@@ -5663,7 +5672,7 @@ fn caution_state(text: impl Into<SharedString>) -> Element {
     })
     .paint_key(style::key(("armada-caution-state", &text)))
     .w(px(w))
-    .h(px(m::LABEL_ROW))
+    .h(px(HEAD_ROW))
     .flex_shrink_0()
     .into_element()
 }
@@ -8777,6 +8786,38 @@ mod heard_while_listed {
             assert!(comes_to_show(&window, "Told while listed again"), "{name}: the board told as its host was listed again was put back as it was");
             window.close();
         }
+    }
+
+    /// An agent pruned (from this window, another app, or `oa prune`) leaves the window as
+    /// its host says so, the row that takes its place shown where it was; and a listing of
+    /// the agents read before it was pruned, back after, doesn't bring it back. (Before: it
+    /// stayed in every other window till its host was listed again, and Remove Agent… of it
+    /// there said, once Remove was pressed, that it was already removed.)
+    #[test]
+    fn an_agent_pruned_elsewhere_leaves_the_window_for_good() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("pruned-elsewhere-test");
+        let sock = dir.join("d.sock");
+        let removed = |handle: &str| ServerPush::AgentRemoved { tree_id: "t".into(), agent_id: handle.into(), handle: handle.into() };
+        // (Once its agents, a and c, were read: b made, and c pruned.)
+        let push = host(&sock, true, Vec::new(), vec![ServerPush::AgentUpdated(working("b", "made while listed", 3)), removed("c")], Vec::new());
+        let window = window_of(vec![local("box", &sock)]);
+        assert!(comes_saying(&window, "a", "as listed", || ()), "the host wasn't listed");
+        assert!(comes_saying(&window, "b", "made while listed", || ()), "an agent made as its host was listed was lost");
+        assert_eq!(row(&window, "c"), None, "an agent pruned after its host's agents were read was brought back by the listing");
+
+        ask(&window, |app, cx| {
+            app.choose_agent("a".into());
+            cx.invalidate();
+        });
+        push(removed("a"));
+        let until = std::time::Instant::now() + WAIT;
+        while row(&window, "a").is_some() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(row(&window, "a"), None, "an agent its host said was pruned is still listed");
+        assert_eq!(ask(&window, |app, _| app.selected_agent.clone()).as_deref(), Some("b"), "the row in the place of the agent shown and pruned isn't shown");
+        window.close();
     }
 
     /// A host the window left for another tells it nothing more: an agent it pushes after

@@ -1945,7 +1945,7 @@ def prune_removes_all(c):
     c.handles.remove(h)
     (c.dir / "prune.txt").write_text(said)
     listed = said.split("Pruned ")[0]
-    wanted = [f"Pruning {TREE}/{h} removes, for good:", f"its folder of the daemon's", str(folder), "its screens' state", "`a-link`", "It leaves:", str(work)]
+    wanted = [f"Pruning {TREE}/{h} removes, for good:", "its folder of the daemon\u2019s", str(folder), "its screens\u2019 state", "`a-link`", "It leaves:", str(work)]
     if own.is_dir() or own.exists():
         wanted.append("its temporary folder")
     missing = [w for w in wanted if w not in listed]

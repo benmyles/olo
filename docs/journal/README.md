@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Armada: Remove Agent… shows the names its host marks in quotation marks
+
+*04:24* — A file in the agent's folder, “notes.md”, in quotation marks, as Olo's alerts set a name; a file whose name has a mark inside it (`it`s`) shown as it came. The host's list in typographic apostrophes. An agent pruned from elsewhere while this stands open (another app, oa prune) puts it away, the status line saying “b-old was already removed.”, the row gone from every window.
+
+![Armada: Remove Agent… shows the names its host marks in quotation marks](2026-12-09/042405-armada-remove-agent-shows-the-names-its-host-mar.png)
+
+### Armada: the agent heading's buttons on the name's baseline
+
+*04:24* — The agent heading's first line at 2×, before over after, light then dark. Start's and Unlock Terminal…'s words stood 3 device pixels above the agent's name and its pill (one at 1× to 1.75×); now one baseline at every scale, in the heading of two lines and of one: the buttons set beside the name's text (Button::beside), and every part of the line as tall as a small button, so all are centred alike on the pixels.
+
+![Armada: the agent heading's buttons on the name's baseline](2026-12-09/042405-armada-the-agent-heading-s-buttons-on-the-name-s.png)
+
 ### Armada: a box taller than its terminal, in its hook's words
 
 *03:47* — A tab tiled to a third: Claude Code's box no longer fits its terminal, so its call is shown whole as its hook gave it, scrolled, with one button, Answer in Terminal: nothing types into it, and a person answers it there.

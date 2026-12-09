@@ -3363,7 +3363,14 @@ it.
   `beside(size)`: its label on the baseline of text of `size` beside it
   in its row, its box moved there by whole device pixels (a small
   button in a line of plain text, where its raised, smaller words stood
-  a pixel or two above the text's: Armada's one-line agent heading);
+  a pixel or two above the text's: Armada's agent heading, its Start,
+  Stop and Unlock Terminal… on the agent's name's baseline, one line or
+  two, where they stood one device pixel above it, three at 2×). The
+  text must be centred in a box as tall as the button: each box is put
+  on the device pixels apart, and a 20-point button is 35 pixels at
+  1.75×, its middle on a half pixel where a 16-point label's is on a
+  whole one, a pixel apart once rounded (the heading's name and pills
+  are `SMALL_BUTTON_HEIGHT` tall for it);
   `menu()`: it opens a menu, a triangle pointing down after its label,
   the filter bar's own, the button `MENU_MARK_ROOM` (14 points) wider,
   so it isn't taken for doing what it says at once (Opus's look at
@@ -41602,9 +41609,20 @@ in it is a fixture, a demo or a painted stand-in):
   and a job's name are not the daemon's words, and the list ends in a
   question. A daemon from before the list can't say
   what goes and removes less: `oa` says so and prunes only with
-  `--yes`. A prune is refused while the agent runs (`still_running`)
+  `--yes`. The list names the agent it is of (`PruneList::agent_id`),
+  and `oa prune` prunes that one (`AgentPrune`'s `agent_id`): checked
+  under the run's hold, a name that is another agent's by then (pruned
+  and made again since) is refused (`another_agent`), nothing removed
+  nor recorded; asked with none (an older `oa` or app) the name is
+  enough, as before, and a daemon from before it reads none and prunes
+  by name. Once the record is gone every app is told
+  (`ServerPush::AgentRemoved`: its tree, id and name, by `broadcast`,
+  where its `AgentUpdated` goes). The daemon's words mark a name as
+  code (`` `w` ``) and are set with typographic apostrophes (“its jobs’
+  logs”). A prune is refused while the agent runs (`still_running`)
   or a job it asked for runs or waits its turn (`jobs_not_ended`, each
-  named), and nothing is removed; so is one of an agent a start of
+  named: "one of its jobs hasn’t ended: …", "2 of its jobs haven’t
+  ended: …"), and nothing is removed; so is one of an agent a start of
   which waits (for Codex's shared server: "`w` is starting: stop it
   first", `still_running`), the start going on waiting, untouched (a
   Stop withdraws it, and then the prune goes), and one of a name that is
@@ -41645,14 +41663,17 @@ in it is a fixture, a demo or a painted stand-in):
   Cancel is the default and Escape's, Remove never. Its Remove prunes
   the agent the alert is about, the one the list was asked for,
   whatever is chosen by then, and only while its name is still that
-  agent's (the alert holds its id; the host prunes by name): where the
-  window's agent of that tree and name is another by then, made again
-  while the alert stood open and brought by a push, nothing is pruned,
-  the one gone leaves the list, and what removing the new one takes is
-  asked and shown anew ("b-1 was made again since you were asked.");
-  where none of that name is listed any more, it was already removed.
-  A change no push has brought yet the window can't see (the daemon's
-  own check is removed-told's). The agent removed leaves the list, and
+  agent's: the alert holds the id its list named, and the host prunes
+  that one alone; where its name is another's by then (`another_agent`),
+  nothing is pruned, and what removing the new one takes is asked and
+  shown anew ("b-1 was made again since you were asked."). Of a host
+  from before that, whose list names none and which prunes by name, the
+  window's own check is all: where the window's agent of that tree and
+  name is another by then, made again while the alert stood open and
+  brought by a push, nothing is pruned, the one gone leaves the list,
+  and the new one is asked about anew; where none of that name is
+  listed any more, it was already removed; a change no push has
+  brought yet it can't see. The agent removed leaves the list, and
   where it was shown, the row that takes its place is (the next as
   drawn, else the one before: not a choice, so a file manager in front
   stays). Where nothing is removed an alert says why, whole, with the
@@ -41672,10 +41693,19 @@ in it is a fixture, a demo or a painted stand-in):
   alerts close when another host, or none, is connected, and an answer
   is heard only from the one open (each is numbered). What stays names
   the harness's own records only for an agent with one: a command's
-  list leaves that line out, in `oa prune` too.
-  Its People line is the daemon's, as for `oa prune`. Another app open
-  on the host keeps showing the agent until it lists its agents again
-  (removed-told).
+  list leaves that line out, in `oa prune` too. A name the daemon's
+  words mark as code (`` `w` ``, for a terminal) is shown in quotation
+  marks (“w”), as Olo's alerts set a name; only where every mark is one
+  of a pair set apart from the words around it: a lone mark, or a name
+  with a mark inside it (a file's name is whatever an agent made it),
+  is shown as it came. Its People line is the daemon's, as for `oa
+  prune`. An agent pruned anywhere (another app, `oa prune`) leaves
+  every window as its host says so (`AgentRemoved`, counted among the
+  pushes, so a listing read before it doesn't bring it back), the row
+  that takes its place shown where it was, a confirmation of its
+  removal open there put away ("b-1 was already removed."), and the
+  projects' counts asked again. A host from before that tells nothing:
+  there it stays until its agents are listed again.
 - **A slot's size is any agent's to set** (Ben, 2026-12-08, request 69:
   "make it so that agents can change the slots we're not trying to "lock
   it down" we trust agents for stuff like that"; ARMADA-HOST-18,

@@ -57,6 +57,10 @@ impl Pushed {
             ServerPush::AgentUpdated(view) if ours(&view.tree_id) => {
                 self.agents.insert(view.agent_id.clone(), n);
             }
+            // (Gone since: a listing read before it is applied without it.)
+            ServerPush::AgentRemoved { tree_id, agent_id, .. } if ours(tree_id) => {
+                self.agents.insert(agent_id.clone(), n);
+            }
             _ => {}
         }
     }
@@ -79,7 +83,7 @@ impl ArmadaApp {
     /// host pushed since as the window has it: the window's is the push's, or newer, and
     /// what changes after it is pushed again. Of the project the window shows alone (what
     /// it has is of no other). The agents': each pushed since, as the window has it, there
-    /// or gone (a terminal ended); where the daemon's views are ordered, one listed newer
+    /// or gone (a terminal ended, an agent pruned); where the daemon's views are ordered, one listed newer
     /// than the window's is kept (`newest_views`, as the listing is applied). False where
     /// the listing's project was taken away since: told, the window chose another and asked
     /// a listing of that.

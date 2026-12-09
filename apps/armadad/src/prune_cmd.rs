@@ -92,7 +92,10 @@ pub fn run_at(sock: &Path, args: &[String], json: bool, ask: bool) -> i32 {
         eprintln!("Nothing was removed.");
         return 1;
     }
-    let reply = match call(Request::AgentPrune { tree_id: tree.into(), handle: handle.into() }) {
+    // (The agent its list named: one made since in its name, whose list nobody read, is
+    // refused, `another_agent`. An older daemon's list names none, and it prunes by name.)
+    let agent_id = list.as_ref().and_then(|list| list.agent_id.clone());
+    let reply = match call(Request::AgentPrune { tree_id: tree.into(), handle: handle.into(), agent_id }) {
         Ok(reply) => reply,
         Err(e) => {
             eprintln!("error: {e}");
