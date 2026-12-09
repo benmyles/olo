@@ -357,16 +357,15 @@ impl JobRunner {
                 return;
             }
             st.cancelled.insert(job_id.to_owned());
-            // (Saved as it is asked, under the lock a job's own saves are made under: one
-            // whose process ends under the daemon's next build is cancelled there too, and
-            // one still to start isn't started.)
-            if let Ok(Some(mut rec)) = self.db.get_job(job_id)
-                && matches!(rec.status, JobStatus::Queued | JobStatus::Running)
-            {
-                rec.cancel_asked = true;
-                rec.cancelled_by = st.cancelled_by.get(job_id).cloned().or(rec.cancelled_by);
-                let _ = self.db.save_job(&rec);
-            }
+            #[cfg(test)]
+            let st = hold_held(&self.coord, st, job_id, Point::Cancelling);
+            // (Saved as it is asked: one whose process ends under the daemon's next build is
+            // cancelled there too, and one still to start isn't started. Kept in its record
+            // only while that says it waits or runs, in one statement of the database's
+            // (`Db::ask_cancel`): a job's end is saved with no lock of the runner's held, and
+            // one saved as this is asked stands. Under the runner's lock, as its own saves as
+            // it runs are (`save_with`), which keep the cancel too.)
+            let _ = self.db.ask_cancel(job_id, st.cancelled_by.get(job_id).map(String::as_str));
             st.running_pgids.get(job_id).copied()
         };
         if let Some(pgid) = pgid {
@@ -696,23 +695,22 @@ impl JobRunner {
                         break (exit_code, false);
                     }
                     Err(e) => {
-                        {
-                            // (Its start one the update went on without: its process ended at
-                            // its gate, and its record, still to start, is left for the next
-                            // build. Started again here where the update was let go instead.)
+                        // (Its start one the update went on without: its process ended at its
+                        // gate, and its record, still to start, is left for the next build.
+                        // Started again here where the update was let go instead. Known by
+                        // what its opener found, which left the gate shut: looked at again
+                        // here, an update let go between the two had cleared the mark, and the
+                        // job failed "spawn error: Operation canceled".)
+                        if made.as_ref().is_some_and(|(_, saved)| saved.is_none()) {
                             #[cfg(test)]
-                            if coord.0.lock().unwrap_or_else(|e| e.into_inner()).abandoned.contains(&job.job_id) {
-                                hold_here(&coord, &job.name, Point::LeftAtGate);
-                            }
+                            hold_here(&coord, &job.name, Point::LeftAtGate);
                             let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
-                            if st.abandoned.contains(&job.job_id) {
-                                while st.held_for_update {
-                                    st = coord.1.wait(st).unwrap_or_else(|e| e.into_inner());
-                                }
-                                st.steps.insert(job.job_id.clone(), StepKind::Start);
-                                attempts -= 1;
-                                continue;
+                            while st.held_for_update {
+                                st = coord.1.wait(st).unwrap_or_else(|e| e.into_inner());
                             }
+                            st.steps.insert(job.job_id.clone(), StepKind::Start);
+                            attempts -= 1;
+                            continue;
                         }
                         // (Made, its number saved, and its program not run: no process of it.)
                         if made.is_some_and(|(_, saved)| saved.is_some()) {
@@ -1710,22 +1708,33 @@ pub(crate) enum Point {
     /// Its start one the update went on without: its process ended at its gate, having run
     /// nothing.
     LeftAtGate,
+    /// How it ended known, its record not yet saved so.
+    Finishing,
+    /// A cancel asked of it, by its id, not yet kept in its record: the runner's lock let go
+    /// while it is held.
+    Cancelling,
 }
 
 /// A test's hold of job `name` at `point` ([`JobRunner::hold_at`]): the first to come there
 /// waits till the test lets it go.
 #[cfg(test)]
 fn hold_here(coord: &(StdMutex<CoordState>, Condvar), name: &str, point: Point) {
+    drop(hold_held(coord, coord.0.lock().unwrap_or_else(|e| e.into_inner()), name, point));
+}
+
+/// [`hold_here`] by one that holds the runner's lock (`st`), which it lets go while held.
+#[cfg(test)]
+fn hold_held<'a>(coord: &'a (StdMutex<CoordState>, Condvar), mut st: std::sync::MutexGuard<'a, CoordState>, name: &str, point: Point) -> std::sync::MutexGuard<'a, CoordState> {
     let key = (name.to_owned(), point);
-    let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
     if !st.holds.get(&key).is_some_and(|(reached, _)| !reached) {
-        return;
+        return st;
     }
     st.holds.insert(key.clone(), (true, false));
     coord.1.notify_all();
     while !st.holds.get(&key).is_some_and(|(_, let_go)| *let_go) {
         st = coord.1.wait(st).unwrap_or_else(|e| e.into_inner());
     }
+    st
 }
 
 /// Takes `places` of slot `name` for `holder` once it is its turn and there is room for all
@@ -1858,6 +1867,8 @@ fn finish(
     let tail_raw = read_file_tail(log_path, 2048);
     let tail: Vec<&str> = tail_raw.lines().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
     job.summary = Some(tail.join(" | "));
+    #[cfg(test)]
+    hold_here(coord, &job.name, Point::Finishing);
     let _ = db.save_job(job);
 
     if let Some(ref sl) = job.slot_name {
@@ -2593,6 +2604,58 @@ mod tests {
         assert_eq!(db.list_jobs("t1").unwrap().len(), 5, "a job was saved again");
         let said = db.list_events_since("t1", 0, &[EventKind::DaemonNotice], 10).unwrap();
         assert!(said.iter().any(|e| e.summary.starts_with("job `starting` was starting as the daemon was updated") && e.summary.contains("nothing of this start of it ran")), "{said:?}");
+    }
+
+    /// A start the update went on without is started again by this build, once, where the
+    /// update is let go (its exec failed) as its process ends at its gate. (Told by a second
+    /// look at the update's mark, which letting it go clears, it failed "spawn error:
+    /// Operation canceled".)
+    #[test]
+    fn a_start_left_at_its_gate_is_started_again_where_the_update_is_let_go() {
+        let dir = crate::engine::tests::short_test_dir("jobs-test");
+        let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
+        let ran = dir.join("ran");
+        let runner = runner_on(&db, &dir);
+        runner.hold_at("starting", Point::Made);
+        runner.hold_at("starting", Point::LeftAtGate);
+        let starting = ask(&runner, "starting", "@olo-test", &format!("echo >> {}", ran.display()), false, None);
+        assert!(runner.reached("starting", Point::Made, 10), "its process wasn't made");
+        let hold = runner.hold_for_update(Arc::new(|| {}));
+        hold.went_on_without(Duration::from_secs(10));
+        runner.let_go("starting", Point::Made);
+        assert!(runner.reached("starting", Point::LeftAtGate, 10), "a start the update went on without was let through its gate");
+        drop(hold);
+        runner.let_go("starting", Point::LeftAtGate);
+        let ended = runner.wait_job(&starting.job_id, 10).unwrap();
+        assert_eq!(ended.status, JobStatus::Succeeded, "{}", how_it_ended(&ended));
+        assert_eq!(lines(&ran), 1, "it ran other than once");
+    }
+
+    /// A cancel asked as a job ends never undoes its end: the end saved while the cancel is
+    /// held before its write, the record stays ended, with its own code, and its waiter is
+    /// answered. (Read and written back whole, the cancel put back "running" for good: no
+    /// code, `oa job wait` waiting out its time, and the next build calling a job that had
+    /// succeeded cancelled.)
+    #[test]
+    fn a_cancel_asked_as_a_job_ends_keeps_its_end() {
+        let dir = crate::engine::tests::short_test_dir("jobs-test");
+        let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
+        let runner = runner_on(&db, &dir);
+        runner.hold_at("ending", Point::Finishing);
+        let job = ask(&runner, "ending", "@olo-test", "exit 0", false, None);
+        assert!(runner.reached("ending", Point::Finishing, 10), "its end never came");
+        runner.hold_at(&job.job_id, Point::Cancelling);
+        std::thread::scope(|s| {
+            let cancelling = s.spawn(|| runner.cancel(&job.job_id));
+            assert!(runner.reached(&job.job_id, Point::Cancelling, 10), "the cancel never came to its write");
+            runner.let_go("ending", Point::Finishing);
+            assert_eq!(record_when(&db, &job.job_id, 10, |j| j.status != JobStatus::Running).status, JobStatus::Succeeded, "its end wasn't saved");
+            runner.let_go(&job.job_id, Point::Cancelling);
+            cancelling.join().unwrap();
+        });
+        let kept = db.get_job(&job.job_id).unwrap().unwrap();
+        assert_eq!((kept.status, kept.exit_code, kept.finished_at.is_some()), (JobStatus::Succeeded, Some(0), true), "{kept:?}");
+        assert_eq!(runner.wait_job(&job.job_id, 10).map(|j| j.status), Ok(JobStatus::Succeeded));
     }
 
     /// A job whose process ends as the daemon is updated keeps its own end. One that ended

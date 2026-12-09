@@ -1689,6 +1689,23 @@ impl Db {
         Ok(())
     }
 
+    /// A cancel asked of job `job_id` kept in its record (`cancel_asked`, and who asked, `by`,
+    /// where said), only while the record says it waits or runs: one statement, so a job's
+    /// end saved as the cancel is asked stands, whichever of the two comes first. (Read and
+    /// written back whole, a cancel saved its copy over the end saved between: "running"
+    /// for good, no code, its waiters waiting out their time.) Whether it was kept.
+    pub fn ask_cancel(&self, job_id: &str, by: Option<&str>) -> Result<bool, DbError> {
+        let c = self.conn.lock().unwrap();
+        let kept = c.execute(
+            "UPDATE jobs SET record_json = CASE WHEN ?2 IS NULL THEN json_set(record_json, '$.cancel_asked', json('true'))
+                                               ELSE json_set(record_json, '$.cancel_asked', json('true'), '$.cancelled_by', ?2) END,
+                             updated_at = ?3
+              WHERE job_id = ?1 AND json_extract(record_json, '$.status') IN ('queued', 'running')",
+            params![job_id, by, now_ms()],
+        )?;
+        Ok(kept > 0)
+    }
+
     /// Tree `tree_id`'s jobs, newest first: every one not ended, and the newest 200 besides.
     /// (Its newest 200 alone left out a long build under 200 quick ones: running, it was in
     /// neither the app's Jobs view nor `oa job list --running`.) Each part by an index of

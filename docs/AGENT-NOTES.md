@@ -1279,8 +1279,11 @@ the next; a test that slept 500 ms and then asked was answered by the build befo
 load, and its "after the update" round ran before it. The build before is gone once a
 connection it was serving ends: a push stream (`SUBSCRIBE_PUSH`) opened, then an ask
 answered (so the stream is the build before's), then the signal, then the stream's end
-(`whose_asks.rs`, `Daemon::hand_over`). Nothing else ends a push stream, so it can't tie,
-as `uptime_secs` can (0 before and after).
+(`whose_asks.rs`, `Daemon::hand_over`). It can't tie, as `uptime_secs` can (0 before and
+after); but a stream not read is let go as too slow (`PUSH_QUEUE_CAP`, below). Opened
+before ten seconds of a test's own work and unread through them, one was: its end was
+taken for the exec, and an `oa job wait` asked of the build before was cut as it executed
+(job-end FIX). Open it just before the signal, and read it from the signal on.
 
 ### A test that stands in for the world more slowly, or more gradually, than the world (2026-12-09, found-1)
 

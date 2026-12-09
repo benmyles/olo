@@ -95,20 +95,24 @@ impl Daemon {
 
     /// Hands itself to its next build in place (`SIGURG`, as an update does), and waits till
     /// that build answers. (The build before is gone once a push stream it was serving ends:
-    /// the stream's connection is cut as it executes, and nothing else ends one. Taken
-    /// before the ask that follows it, it is that build's. A wait of so long after the signal
-    /// met the build before, still answering, under load.)
+    /// the stream's connection is cut as it executes. Taken before the ask that follows it,
+    /// it is that build's. A wait of so long after the signal met the build before, still
+    /// answering, under load. Opened just before the signal and read from it on: a stream
+    /// not read is let go as too slow once more pushes than its queue holds wait for it,
+    /// and that end, taken for the exec, sent a test on with the build before still
+    /// answering: an `oa job wait` asked of it was cut as it executed.)
     fn hand_over(&mut self) {
         self.hand_over_after(|| {});
     }
 
-    /// [`Self::hand_over`], `just_before` done just before the signal.
+    /// [`Self::hand_over`], `just_before` done just before the signal (before its push
+    /// stream is opened: what it does isn't pushed to that stream).
     fn hand_over_after(&mut self, just_before: impl FnOnce()) {
         use std::io::Read as _;
+        just_before();
         let mut stream = std::os::unix::net::UnixStream::connect(&self.sock).expect("the people's socket");
         std::io::Write::write_all(&mut stream, b"SUBSCRIBE_PUSH\n").unwrap();
         assert!(self.ask(Request::DaemonStatus).is_some_and(|r| r.ok), "the daemon didn't answer before its update");
-        just_before();
         // SAFETY: a signal to the daemon this test started.
         unsafe { libc::kill(self.child.id() as i32, libc::SIGURG) };
         stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
@@ -348,7 +352,27 @@ fn no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_termi
     let mut jobs = Vec::new();
     // (When each update was signalled.)
     let mut signalled = Vec::new();
+    // (Each job of `jobs` waited for till it has ended: run, started as its update came or by
+    // the next build where it still waited its turn; the rounds whose update came while jobs
+    // of theirs were still to start, in `left`.)
+    let mut left = std::collections::BTreeSet::new();
+    let ran = |daemon: &Daemon, jobs: &[(usize, String)], signalled: &[i64], left: &mut std::collections::BTreeSet<usize>| {
+        for (round, id) in jobs {
+            let ended = daemon.ask(Request::JobWait { job_id: id.clone(), timeout_secs: 60 }).expect("the daemon answers");
+            let Some(olo_armada_proto::ResponseData::Job(job)) = ended.data else { panic!("job {id} wasn't waited for: {:?}", ended.error) };
+            assert_eq!(job.status, olo_armada_proto::JobStatus::Succeeded, "{}: {:?}", job.name, job.start_error);
+            if job.started_at.is_some_and(|at| at >= signalled[*round]) {
+                left.insert(*round);
+            }
+        }
+    };
     for round in 0..10 {
+        // (The round before's jobs all ended before this round's are asked: what an update
+        // leaves waiting its turn is the next build's to start, and carried from round to
+        // round, this round's eight waited behind every one of them (340 at the sixth
+        // update) and weren't done within their 10 s.)
+        ran(&daemon, &jobs, &signalled, &mut left);
+        jobs.clear();
         let go = d.join(format!("go-{round}"));
         for k in 0..4 {
             jobs.push((round, job(&daemon, format!("hold-{round}-{k}"), format!("while [ ! -e {} ]; do sleep 0.01; done", go.display()))));
@@ -375,17 +399,7 @@ fn no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_termi
             signalled.push(olo_armada_proto::now_ms());
         });
     }
-    // (Each ran: started as the update came, or by the next build where it still waited its
-    // turn.)
-    let mut left = std::collections::BTreeSet::new();
-    for (round, id) in &jobs {
-        let ended = daemon.ask(Request::JobWait { job_id: id.clone(), timeout_secs: 60 }).expect("the daemon answers");
-        let Some(olo_armada_proto::ResponseData::Job(job)) = ended.data else { panic!("job {id} wasn't waited for: {:?}", ended.error) };
-        assert_eq!(job.status, olo_armada_proto::JobStatus::Succeeded, "{}: {:?}", job.name, job.start_error);
-        if job.started_at.is_some_and(|at| at >= signalled[*round]) {
-            left.insert(*round);
-        }
-    }
+    ran(&daemon, &jobs, &signalled, &mut left);
     // (Else the updates came after the jobs had all started: nothing was tried as they did.)
     assert!(left.len() >= 5, "only {} of 10 updates came while jobs were still starting", left.len());
     let mut held = Vec::new();
