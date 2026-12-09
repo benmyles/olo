@@ -23,6 +23,9 @@
 # Olo's skills stand in the made-up home as ARMADA_SKILLS says ("claude=S agents=S", S each
 # current, older, own or none; by default "claude=current agents=older"): Claude Code's
 # folder and the one Codex, Antigravity and Pi share, as the Providers tab shows them.
+# Its daemon, a state folder of its own, writes none and refuses a person's Install Skills,
+# as any such daemon does: `olo-armada --open install-skills-claude` shows that refusal
+# (tools/dev/ui-lint's "Armada's Skills Refused", with "claude=older agents=older").
 # ARMADA_PROGRAMS names the harnesses given a stand-in (by default all four: one left out is
 # "Not installed" on the host).
 #

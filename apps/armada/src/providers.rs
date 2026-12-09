@@ -130,7 +130,11 @@ impl ArmadaApp {
                 cx.invalidate();
             }
             ProvidersMsg::InstallSkills(cli) => {
-                let (Some(conn), Some(host_id)) = (self.conn.clone(), self.connected_host_id.clone()) else { return };
+                // (As its button: the program on the host, its skills missing or older, none
+                // being put. `--open install-skills-…` presses it as the app starts, and writes
+                // nothing where the button would be grey.)
+                let pressable = self.skills_pane.doing.is_none() && self.program(cli).is_some_and(|c| c.cli_available && matches!(c.skills, Some(SkillsStand::NotInstalled | SkillsStand::Older)));
+                let (true, Some(conn), Some(host_id)) = (pressable, self.conn.clone(), self.connected_host_id.clone()) else { return };
                 self.skills_pane = SkillsPane { doing: Some((host_id.clone(), cli)), failed: None };
                 cx.work(
                     move || {
@@ -328,8 +332,11 @@ impl ArmadaApp {
     pub(crate) fn build_providers_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
         let p = theme::palette();
         // (`avail_w` is the tab view's own width less the window's insets; its panel's
-        // inset is narrower than that by 16 points, measured.)
-        let inner_w = avail_w - 16.0;
+        // inset is narrower than that by 16 points, measured. Folded, no panel is round the
+        // page, which has the whole of it, as the Pins tab counts: taken off there too, the
+        // page counted 16 points less than it had at 346 × 230, wrapped its faults too
+        // narrow and judged it must scroll where it fitted, 2026-12-09.)
+        let inner_w = avail_w - if self.tabs_folded { 0.0 } else { crate::PAGE_INSETS };
         // (The selected program's fault, and the selected account's, said on the tab with
         // what mends each, under its table: in the badge's tip alone, a person on a touch
         // screen or who never rests on a tab was told nothing, and the row said "Not
@@ -396,6 +403,30 @@ impl ArmadaApp {
         let programs_only = !beside && (avail_h < 200.0 || (squat && inner_w >= 760.0));
         let pool_w = if beside { ((inner_w - GUTTER) * 0.4).floor() } else { inner_w };
         let programs_w = if beside { inner_w - GUTTER - pool_w } else { inner_w };
+        // (Lower still, at Armada's least height with two faults at once, its heading goes
+        // too, the back arrow's row apart: the faults' sentences say what its count says.)
+        let one_row = olo_kit::widgets::list_height(2, m::LIST_ROW, true) - olo_kit::widgets::list_height(1, m::LIST_ROW, true);
+        let headed = self.back_in_page() || page_h - faults_under(programs_w) >= least_programs - one_row;
+        // (Lower still, its column titles go: one program's row says its name and how it
+        // stands, and the controls under it its sign-in. And where even that, its faults
+        // with it, is more than the page, the page scrolls, its list a row tall: the faults'
+        // sentences stay whole, and nothing runs under the foot. At 614 × 230, the back
+        // arrow's row kept over one row, nothing was left to give way and the skills'
+        // refusal ran 3 points under the foot, 2026-12-09. Decided before the columns: in
+        // the scroll view the page has its bar's width less, and the room the Pins page keeps
+        // before its bar (its words and buttons stood a point from it); a table sized for
+        // the page's had a bar across its one row, in German at that size, the same day.)
+        let head_room = if !headed {
+            0.0
+        } else if self.back_in_page() {
+            m::CONTROL_HEIGHT + m::TIGHT
+        } else {
+            m::LABEL_ROW + m::TIGHT
+        };
+        let least_one = |titled: bool| head_room + olo_kit::widgets::list_height(1, m::LIST_ROW, titled) + m::TIGHT + 2.0 + m::CONTROL_HEIGHT + faults_under(programs_w);
+        let titled = !squat || page_h >= least_one(true);
+        let scrolls = squat && !beside && page_h < least_one(false);
+        let programs_w = if scrolls { programs_w - olo_kit::widgets::SCROLL_BAR - m::STACK } else { programs_w };
         // (What a table has across for its columns: the well's own edges, and its scroll
         // bar's place.)
         let in_box = 4.0 + olo_kit::widgets::SCROLL_BAR;
@@ -503,16 +534,14 @@ impl ArmadaApp {
         // leave the programs' list less than its two rows, folded into this one beside Sign
         // In…, its words given way as the Skills column has. Its tip says how they stand and
         // what Olo does with them in every layout: where the row is folded or narrow, the grey
-        // button's reason is said whole nowhere else.)
-        let fold = squat && (!beside || page_h - faults_under(programs_w) - skills_room(programs_w) < least_programs);
+        // button's reason is said whole nowhere else. Never in a page that scrolls: there the
+        // fold saves no room, and the sign-in pop-up beside it was cut to "It…" at 346 points
+        // in German, 2026-12-09.)
+        let fold = squat && !scrolls && (!beside || page_h - faults_under(programs_w) - skills_room(programs_w) < least_programs);
         // (Where even the programs alone can't hold their list's two rows over their faults,
         // in a page as short as Armada's least, the list keeps the row chosen, one: it
         // scrolls, and nothing else gives way.)
         let least_rows = if page_h - faults_under(programs_w) >= least_programs { 2 } else { 1 };
-        // (Lower still, at Armada's least height with two faults at once, its heading goes
-        // too, the back arrow's row apart: the faults' sentences say what its count says.)
-        let one_row = olo_kit::widgets::list_height(2, m::LIST_ROW, true) - olo_kit::widgets::list_height(1, m::LIST_ROW, true);
-        let headed = self.back_in_page() || page_h - faults_under(programs_w) >= least_programs - one_row;
         let can_install = doing.is_none() && on_host && matches!(stand, Some(SkillsStand::NotInstalled | SkillsStand::Older));
         let install_tip = [skills_short.clone(), skills_hint.clone()].into_iter().flatten().collect::<Vec<_>>().join("\n");
         let install = Button::new(skills_label).enabled(can_install);
@@ -560,8 +589,11 @@ impl ArmadaApp {
         }
         programs_head = programs_head.child(div().flex_1().min_w_0().child(Self::table_heading("Agent Programs", programs_said)));
         let mut programs_box = div().flex().flex_col().gap(px(m::TIGHT)).w_full().min_w_0().children(headed.then_some(programs_head));
-        programs_box = if squat {
-            programs_box.flex_1().min_h_0().child(div().flex_1().min_h(px(olo_kit::widgets::list_height(least_rows, m::LIST_ROW, true))).w_full().child(programs))
+        let programs = if titled { programs } else { programs.no_header() };
+        programs_box = if scrolls {
+            programs_box.flex_shrink_0().child(div().h(px(olo_kit::widgets::list_height(1, m::LIST_ROW, false))).w_full().flex_shrink_0().child(programs))
+        } else if squat {
+            programs_box.flex_1().min_h_0().child(div().flex_1().min_h(px(olo_kit::widgets::list_height(least_rows, m::LIST_ROW, titled))).w_full().child(programs))
         } else {
             programs_box.flex_shrink_0().child(div().h(px(olo_kit::widgets::list_height(PROGRAMS.len(), m::LIST_ROW, true))).w_full().flex_shrink_0().child(programs))
         };
@@ -741,6 +773,11 @@ impl ArmadaApp {
             let right = div().w(px(pool_w)).flex_shrink_0().h_full().flex().flex_col().gap(px(m::SPACING)).child(pool_box.flex_shrink_0()).child(div().flex_1().min_h_0()).child(footer);
             return div().flex().flex_row().gap(px(GUTTER)).size_full().child(div().flex_1().min_w_0().h_full().flex().flex_col().child(programs_box)).child(right).into_element();
         }
+        if scrolls {
+            // (The programs alone, and no foot: as in any page this short.)
+            let scrolled = olo_kit::widgets::ScrollView::new(&self.providers_scroll).border(false).auto_hide(true).child(div().w_full().flex().flex_col().pr(px(m::STACK)).child(programs_box));
+            return div().size_full().child(scrolled).into_element();
+        }
         let mut page = div().flex().flex_col().gap(px(if squat { m::SPACING } else { m::SECTION })).size_full();
         page = page.child(programs_box);
         if !programs_only {
@@ -775,13 +812,16 @@ pub(crate) enum ProvidersMsg {
     InstallSkills(CliKind),
 }
 
-/// The Providers tab in the tiles where its page is shortest or narrowest, in the states
-/// that take its height: a program at fault (its sentence under the list, the skills'
-/// words beside Install Skills), that and Install Skills refused and an account at fault,
-/// and nothing at fault with a long account name. (Tiled on the layout lint's default
-/// screen, a third of its height, the fault's sentence ran 10 points under the tab's foot,
-/// 2026-12-09: its height and the skills' were counted at the page's width, and drawn in
-/// the programs' column, and the window told the page 18 points more than it had.)
+/// The Providers tab in the tiles where its page is shortest or narrowest, and at the
+/// window's least size, in the states that take its height: a program at fault (its
+/// sentence under the list, the skills' words beside Install Skills), each program at its
+/// worst (not signed in, its Install Skills refused in a daemon's longest words, an account
+/// at fault), and nothing at fault with a long account name. (Tiled on the layout lint's
+/// default screen, a third of its height, the fault's sentence ran 10 points under the
+/// tab's foot, 2026-12-09: its height and the skills' were counted at the page's width,
+/// and drawn in the programs' column, and the window told the page 18 points more than it
+/// had. At 614 × 230, the window's least height, the skills' refusal ran 3 points under
+/// it the same day: nothing was left to give way.)
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -793,7 +833,8 @@ mod tests {
         providers: Vec<ProviderConfigInfo>,
         agents: Vec<AgentView>,
         pool: PoolStatus,
-        skills_refused: bool,
+        /// The program whose Install Skills was refused, chosen, and the daemon's words.
+        skills_refused: Option<(CliKind, &'static str)>,
     }
 
     fn program(cli: CliKind, signed_in: bool, email: Option<&str>, skills: SkillsStand) -> ProviderConfigInfo {
@@ -821,10 +862,14 @@ mod tests {
         app.providers = shown.providers;
         app.agents = shown.agents;
         app.pool = shown.pool;
-        if shown.skills_refused {
-            app.skills_pane.failed = Some((CliKind::Claude, skills_refusal("the host’s home folder is not writable".into())));
+        if let Some((cli, why)) = shown.skills_refused {
+            app.skills_pane.failed = Some((cli, skills_refusal(why.into())));
         }
         app.show_first_fault(cx);
+        // (The program whose Install Skills was pressed is the one chosen.)
+        if let Some(row) = shown.skills_refused.and_then(|(cli, _)| PROGRAMS.iter().position(|c| *c == cli)) {
+            app.program_list.state_mut().select(row);
+        }
         if app.program_list.state().single().is_none() && app.pool_account_list.state().single().is_none() {
             app.program_list.state_mut().select(0);
         }
@@ -832,25 +877,49 @@ mod tests {
     }
 
     /// What of the Providers page, as the window drew it `h` tall, ends under the page's
-    /// foot: its words and controls (its lists' rows scroll in their wells). The lint
+    /// foot: its words and controls (its lists' rows scroll in their wells, and what a
+    /// scroll view has out of view is said where it shows, or not at all). The lint
     /// measures a thing against the box it starts in, so a line that starts under the page
     /// is seen by neither of its checks: this one is the page's own. The foot as `body`
     /// lays it: over the status line (none under 270 points), the room under the tabs, and
-    /// the tab view's inset, or, folded, the foot it keeps over the status line.
+    /// the tab view's inset, or, folded, the foot it keeps over the status line or, with
+    /// none, the window's inset.
     fn under_the_foot(nodes: &[olo_kit_base::commands::UiNode], h: f32) -> Vec<String> {
         let folded = nodes.iter().any(|n| n.role == "ComboBox" && n.name.as_deref() == Some("Section"));
         let status = if h >= 270.0 { 22.0 } else { 0.0 };
         let edge = if h < TIGHT_WINDOW_H { 4.0 } else { m::SPACING };
-        let inset = if !folded { m::WINDOW_INSET } else if status > 0.0 { m::SECTION - m::SPACING } else { 0.0 };
+        let inset = if !folded { m::WINDOW_INSET } else if status > 0.0 { m::SECTION - m::SPACING } else { m::WINDOW_INSET - edge };
         let foot = h - status - edge - inset;
         // (The page: right of the agents' column where it is shown, over the status line.)
         let left = nodes.iter().find(|n| n.role == "Splitter").map_or(0.0, |s| s.x + s.width);
         nodes
             .iter()
-            .filter(|n| n.x >= left && n.y < h - status && !matches!(n.role.as_str(), "Window" | "Row" | "ColumnHeader" | "ScrollBar") && !n.name.as_deref().is_some_and(|s| s.starts_with("Scroll ")))
+            .filter(|n| !n.offscreen && n.x >= left && n.y < h - status && !matches!(n.role.as_str(), "Window" | "Row" | "ColumnHeader" | "ScrollBar") && !n.name.as_deref().is_some_and(|s| s.starts_with("Scroll ")))
             .filter(|n| n.y + n.height > foot + 0.5)
             .map(|n| format!("{} {:?} ends at {:.1}, under the page's foot at {foot:.1}", n.role, n.name.as_deref().unwrap_or(""), n.y + n.height))
             .collect()
+    }
+
+    /// The narrowest width, to the even point, at which Armada's tabs are tabs (not the
+    /// pop-up over the page) at its least height with `shown`, where the agents' list is
+    /// away (narrower than its least and the rest's, `SIDEBAR_MIN` and `REST_MIN`), where a
+    /// wider window never folds them again.
+    fn tabs_unfold_at(lint: &mut olo_kit::lint::Lint, shown: &Shown) -> f32 {
+        let mut tabs = |w: f32| {
+            let one = shown.clone();
+            lint.trees(&WindowOptions::new("Olo Agent Armada", w, crate::MIN_HEIGHT), move |cx| on_providers(one.clone(), cx))[0].1.iter().any(|n| n.role == "Tab")
+        };
+        let (mut folded, mut unfolded) = (crate::MIN_WIDTH, crate::SIDEBAR_MIN + crate::REST_MIN - 2.0);
+        assert!(!tabs(folded) && tabs(unfolded), "Armada's tabs no longer unfold between {folded} and {unfolded} points at its least height: look again at its tile where they do");
+        while unfolded - folded > 2.0 {
+            let mid = ((folded + unfolded) / 4.0).round() * 2.0;
+            if tabs(mid) {
+                unfolded = mid;
+            } else {
+                folded = mid;
+            }
+        }
+        unfolded
     }
 
     #[test]
@@ -864,6 +933,22 @@ mod tests {
                 program(CliKind::Pi, false, None, skills),
             ]
         };
+        // (Every program used and none signed in, Codex set to the pool, which has no ChatGPT
+        // account (its longest sentence: two lines at 614 points, and with the refusal's two
+        // the page scrolls), every one's skills older, an account of the pool signed out;
+        // `cli`'s Install Skills refused in the words a daemon with a state folder of its own
+        // says, the longest a daemon has.)
+        let worst = |cli: CliKind| Shown {
+            providers: [CliKind::Claude, CliKind::Codex, CliKind::Antigravity, CliKind::Pi]
+                .map(|c| ProviderConfigInfo { use_token_pool: c == CliKind::Codex, ..program(c, false, None, SkillsStand::Older) })
+                .to_vec(),
+            agents: [users.clone(), vec![agent("ag", CliKind::Antigravity), agent("pi-1", CliKind::Pi)]].concat(),
+            pool: PoolStatus { running: true, accounts: vec![account("a1", "Work", "signed out"), account("a2", "Weekend", "healthy")], ..Default::default() },
+            skills_refused: Some((
+                cli,
+                "this daemon keeps a state folder of its own (a test’s, a live case’s or a developer’s), so it writes no skills into the home it runs in: the account’s own daemon does",
+            )),
+        };
         let states = [
             // (The lint's seed: Claude Code used and not signed in, its skills up to date, whose
             // words are the longest beside Install Skills. Counted at the page's width and drawn
@@ -872,23 +957,22 @@ mod tests {
                 providers: [vec![program(CliKind::Claude, false, None, SkillsStand::Current)], others(SkillsStand::Older)].concat(),
                 agents: users.clone(),
                 pool: PoolStatus::default(),
-                skills_refused: false,
+                skills_refused: None,
             }),
-            // (The most sentences at once: the skills' refusal ran under the page's foot in a
-            // third of the smallest screen, seen by the foot's check alone.)
-            ("a fault, its skills refused and an account at fault", Shown {
-                providers: [vec![program(CliKind::Claude, false, None, SkillsStand::Older)], others(SkillsStand::Older)].concat(),
-                agents: users.clone(),
-                pool: PoolStatus { running: true, accounts: vec![account("a1", "Work", "signed out"), account("a2", "Weekend", "healthy")], ..Default::default() },
-                skills_refused: true,
-            }),
+            // (Each program at its worst: the most sentences at once. The skills' refusal ran
+            // under the page's foot in a third of the smallest screen, seen by the foot's check
+            // alone, and at the window's least height.)
+            ("Claude Code at its worst", worst(CliKind::Claude)),
+            ("Codex at its worst", worst(CliKind::Codex)),
+            ("Antigravity at its worst", worst(CliKind::Antigravity)),
+            ("Pi at its worst", worst(CliKind::Pi)),
             // (Nothing at fault: the programs' count, "4 programs", at the heading's right, and a
             // long name in the list.)
             ("a long account name", Shown {
                 providers: [vec![program(CliKind::Claude, true, Some("dana.longname-of-the-billing-team@subsidiary.example-holdings.com"), SkillsStand::Own)], others(SkillsStand::Current)].concat(),
                 agents: users.clone(),
                 pool: PoolStatus::default(),
-                skills_refused: false,
+                skills_refused: None,
             }),
         ];
         // (The window's content in each tile, as app_server's tiling gives it at 2× on the
@@ -896,11 +980,18 @@ mod tests {
         // the even point under it, so it is whole device pixels at 1.5× as a real window is:
         // a third of the height, a quarter and a third of the width, where the page is
         // shortest or narrowest. The halves have more of both.)
-        let tiles: &[(f32, f32)] = &[(1254.0, 226.0), (1486.0, 286.0), (618.0, 356.0), (734.0, 448.0), (406.0, 752.0), (484.0, 934.0)];
+        // And the window's least size, and its least height where the tabs aren't folded and
+        // the page has its back arrow's row: the narrowest width they unfold at there with the
+        // state's counts, as the app decides it (548 points in most of these states). It was
+        // 614: since found-3 the tabs are measured with their counts, so a fixed width could
+        // be a folded page, or wider than the narrowest, unseen (with the lint's counts they
+        // fold at 614 and unfold at 632, 2026-12-09).
+        let tiles: &[(f32, f32)] = &[(1254.0, 226.0), (1486.0, 286.0), (618.0, 356.0), (734.0, 448.0), (406.0, 752.0), (484.0, 934.0), (crate::MIN_WIDTH, crate::MIN_HEIGHT)];
         let mut found = Vec::new();
         let mut under = Vec::new();
         for (what, shown) in states {
-            for &(w, h) in tiles {
+            let unfolded = (tabs_unfold_at(&mut lint, &shown), crate::MIN_HEIGHT);
+            for &(w, h) in tiles.iter().chain([&unfolded]) {
                 let options = WindowOptions::new("Olo Agent Armada", w, h);
                 let (one, two) = (shown.clone(), shown.clone());
                 // (The Providers tab's own, as it opens: the window's other tabs, clicked by
@@ -915,13 +1006,29 @@ mod tests {
                 );
                 let trees = lint.trees(&options, move |cx| on_providers(two.clone(), cx));
                 under.extend(under_the_foot(&trees[0].1, h).into_iter().map(|said| format!("{what}, {w} × {h}: {said}")));
+                // (The tables' columns are sized to the width they have: a bar across one hides
+                // its rows, and the list a row tall, its one.)
+                let nodes = &trees[0].1;
+                let left = nodes.iter().find(|n| n.role == "Splitter").map_or(0.0, |s| s.x + s.width);
+                if nodes.iter().any(|n| !n.offscreen && n.x >= left && n.role == "Button" && n.name.as_deref() == Some("Scroll Left")) {
+                    under.push(format!("{what}, {w} × {h}: a table with a bar across its rows"));
+                }
+                // (And the page scrolls only where it must: at the window's least size, Claude
+                // Code at its worst, the lint's own state there, is whole without it. Counting
+                // the folded page 16 points narrower than it is, its faults' sentences were
+                // wrapped too narrow and it scrolled there for nothing, its Update Skills in a
+                // row of its own.)
+                let page_bar = nodes.iter().any(|n| n.role == "ScrollBar" && (n.x + n.width - (w - m::SPACING)).abs() < 1.0);
+                if (w, h) == (crate::MIN_WIDTH, crate::MIN_HEIGHT) && what == "Claude Code at its worst" && page_bar {
+                    under.push(format!("{what}, {w} × {h}: the page scrolls, though it fits"));
+                }
             }
         }
-        // (Both said, whichever fails: the lint's findings and what ends under the foot.)
+        // (Both said, whichever fails: the lint's findings and the page's own.)
         if !under.is_empty() {
-            eprintln!("the Providers tab, under its foot:\n{}", under.join("\n"));
+            eprintln!("the Providers tab, its page:\n{}", under.join("\n"));
         }
         olo_kit::lint::assert_clean("the Providers tab", &found);
-        assert!(under.is_empty(), "the Providers tab: {} under its foot (above)", under.len());
+        assert!(under.is_empty(), "the Providers tab: {} found in its page (above)", under.len());
     }
 }

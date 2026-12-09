@@ -201,6 +201,11 @@ def apps(home):
         # (And a file manager over the made-up home, shown in the agent's place, its Files
         # menu with it: only a file manager shown has that menu, and none is open at start.)
         ("Armada's File Manager", ["olo-armada", "--open", "files"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
+        # (And the Providers tab with Claude Code's Update Skills refused, as a daemon with a
+        # state folder of its own refuses it (armada-lint's: its skills are put by its own `oa`,
+        # in the made-up home), under the list with its sign-in's fault: the page's most
+        # sentences at once, which ran under its foot at its least height.)
+        ("Armada's Skills Refused", ["olo-armada", "--tab", "providers", "--open", "install-skills-claude"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "skills-refused"}, False),
         # (And on an agent auto mode refused, by Claude Code's own hook from its stand-in,
         # with a draft in its bar: its card, its lead's line, and the bar's line over it.)
         ("Armada's Auto Mode Refused", ["olo-armada", "--agent", "b-check", "--draft", "Go ahead and push it."], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "refused"}, False),
@@ -1555,9 +1560,11 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
         if env.get("@armada"):
             # (What armada-lint seeds: "1" its full host; "cut-off" that host, one of its agents
             # cut off from the daemon (ARMADA_LINT_CUT_OFF); "refused" that host, two of its
-            # agents refused by auto mode (ARMADA_LINT_REFUSED); any other its ARMADA_LINT_SEED.)
+            # agents refused by auto mode (ARMADA_LINT_REFUSED); "skills-refused" that host, Claude
+            # Code's skills older so its Update Skills is on (ARMADA_SKILLS); any other its
+            # ARMADA_LINT_SEED.)
             seed = env["@armada"]
-            switched = {"cut-off": {"ARMADA_LINT_CUT_OFF": "1"}, "refused": {"ARMADA_LINT_REFUSED": "1"}}.get(seed, {})
+            switched = {"cut-off": {"ARMADA_LINT_CUT_OFF": "1"}, "refused": {"ARMADA_LINT_REFUSED": "1"}, "skills-refused": {"ARMADA_SKILLS": "claude=older agents=older"}}.get(seed, {})
             env = {**{k: v for k, v in env.items() if k != "@armada"}, "USER": ARMADA_USER, "LOGNAME": ARMADA_USER}
             # (Its daemon, seeded, before the app asks for it: ended with the app.)
             # (ARMADA_LINT_FOLLOW: it ends with this lint, killed too.)
@@ -1565,7 +1572,7 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             # daemon it started.)
             seeding = subprocess.Popen(
                 [os.path.join(ROOT, "tools/dev/armada-lint"), "seed"],
-                env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE), "ARMADA_LINT_FOLLOW": str(os.getpid()), **switched, **({"ARMADA_LINT_SEED": seed} if seed not in ("1", "cut-off", "refused") else {})},
+                env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE), "ARMADA_LINT_FOLLOW": str(os.getpid()), **switched, **({"ARMADA_LINT_SEED": seed} if seed not in ("1", "cut-off", "refused", "skills-refused") else {})},
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,

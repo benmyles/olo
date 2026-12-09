@@ -18,6 +18,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: Auto Approve's countdown lies on the terminal's rows in the frame after its text changes size](2026-12-09/152800-armada-auto-approve-s-countdown-lies-on-the-term.png)
 
+### Armada: the Providers tab at the window's least height
+
+*09:33* — Armada at its least height with its tabs unfolded (632 × 230), Claude Code not signed in and its Update Skills refused: the list's column titles give way, and its sign-in's fault and the refusal fit whole under the controls (left). Where even that is more than the page (German at the window's least size, 346 × 230, right, scrolled to its end) the page scrolls, with room before its bar, and nothing runs under its foot. Folded, the page now counts the width it has.
+
+![Armada: the Providers tab at the window's least height](2026-12-09/093359-armada-the-providers-tab-at-the-window-s-least-h.png)
+
 ### Armada: its tabs' names whole at every width
 
 *08:44* — The tabs take their long names, their short ones or a pop-up over the page from what their view measures (the kit's TabView::whole_width, counts included), never a guess: in a vertical third at 1.5× with counts the short names were cut, “Provi…”, “Activ…”; there they fold into the pop-up now.

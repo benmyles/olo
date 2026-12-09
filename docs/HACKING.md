@@ -44427,7 +44427,15 @@ for it, least needed first to go:
   page keeps a section's room under it (`foot`, `metrics::SECTION` to the
   status line's top, the agents' column beside it too), as the panel's
   foot gave it: Activity's footer, its Save first, was 19 pt over the
-  status line. `--tiles` clicks tabs, so it sees only the page an entry
+  status line; with no status line (under 270 points high) the window's
+  inset under it, less the window's edge (at 346 × 230 the Providers
+  tab's controls stood 4 pt over the window's foot). Its width is the
+  panel's too (`rest_w` with `PAGE_INSETS` added): a page takes the
+  panel's insets off what it is told only where the tabs aren't folded
+  (`if self.tabs_folded { 0.0 } else { PAGE_INSETS }`, as Pins, Jobs and
+  Providers do; Providers, taking them off folded too, wrapped its
+  faults 16 pt too narrow and scrolled a page that fitted).
+  `--tiles` clicks tabs, so it sees only the page an entry
   opens on there ("Armada", the Agent tab; "Armada's Activity"): picture
   the others by their commands (`{"invoke": "tab.board"}` … on the app's
   socket).
@@ -44437,7 +44445,15 @@ for it, least needed first to go:
   (Refresh is in the Armada menu).
 - *Squat* (a third of the screen high, about 148): Status's
   foot (the item's field and buttons) is in its head's row, after the
-  views; Providers keeps the programs; Agent Screens gives the screen
+  views; Providers keeps the programs, and lower still (the window's
+  least height, its faults' sentences under them) its list gives way to
+  one row, its heading (never the back arrow's), then its column titles;
+  where even that and the sentences are more than the page, the page
+  scrolls, nothing cut and nothing under its foot (614 × 230: the
+  skills' refusal ran 3 points under it), `m::STACK` kept before its
+  bar as on the Pins page, its table's columns sized for the width
+  they leave and Update Skills in a row of its own
+  (folded beside Sign In… it saves no room there); Agent Screens gives the screen
   the page (no heading, no foot); an empty well says its title alone
   (`armada_empty_well_for`).
 - *The Fleet* lays out its formation beside the harbour at the largest
@@ -44659,6 +44675,13 @@ auto mode a second after its start, as Claude Code's own hook reports
 it (`PermissionDenied`, through `oa hook claude` from inside its run):
 its card over its terminal, its row and the message bar say so (the
 lint's "Armada's Auto Mode Refused": b-check, with a draft in its bar).
+"Armada's Skills Refused" seeds Claude Code's skills older
+(`ARMADA_SKILLS="claude=older agents=older"`) and starts the app with
+`--open install-skills-claude`, which presses its Update Skills once the
+host has said its projects: the seed's daemon, a state folder of its
+own, refuses it as any such daemon does, and writes nothing, so the
+Providers tab is linted in every tile with its most sentences (Claude
+Code not signed in, and the refusal) and nothing reaches a home.
 The lint steps through tabs, not through Status's four views: "Armada's
 Fleet" and "Armada's Jobs" (on the seed's `lint-build`, its slots and
 locks) open on theirs; picture Board yourself, in every layout. The seed holds made-up

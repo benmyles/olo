@@ -659,6 +659,8 @@ struct ArmadaApp {
     pool_account_list: ListModel,
     pool_pane: PoolPane,
     skills_pane: crate::providers::SkillsPane,
+    /// Where the Providers tab is scrolled to, at a height it scrolls in.
+    providers_scroll: olo_kit::ScrollHandle,
     /// The host's real screens, as the Agent Screens tab shows them.
     screens_pane: crate::screens_tab::ScreensPane,
     screen_name_field: Child<TextField>,
@@ -900,6 +902,7 @@ impl ArmadaApp {
             pool_account_list: ListModel::new(false),
             pool_pane: PoolPane::default(),
             skills_pane: crate::providers::SkillsPane::default(),
+            providers_scroll: Default::default(),
             screens_pane: Default::default(),
             screen_name_field,
             board_pane: Default::default(),
@@ -992,7 +995,8 @@ impl ArmadaApp {
             app.agent_message.field.update(cx, |f, cx| f.set_text(draft, cx));
         }
         // (A dialog opened as the app starts: `--open hosts`, `setup`, `deprovision`,
-        // `vault-add` or `launch-lead-HARNESS`. For
+        // `vault-add` or `launch-lead-HARNESS`; or Install Skills pressed,
+        // `install-skills-HARNESS`. For
         // the layout lint, which looks at the windows an app starts with and can't press its
         // way to one: Manage Hosts' row of buttons ran out of its window for a release,
         // unseen.)
@@ -1018,6 +1022,20 @@ impl ArmadaApp {
                         "rename-project" => Msg::OpenRenameProject,
                         _ => Msg::OpenLaunchLeadDialog(Some(d.strip_prefix("launch-lead-").and_then(CliKind::parse).unwrap_or(CliKind::Claude))),
                     });
+                    None
+                }
+                // (Install Skills pressed for a program (`install-skills-claude`), its row chosen
+                // on the Providers tab, once the host has said its projects: for the layout lint,
+                // whose daemon, keeping a state folder of its own, refuses it, so the tab is
+                // seen with the refusal under its list. A name of none of its programs presses
+                // nothing, and the press keeps its button's rule: nothing where it is grey.)
+                d if d.starts_with("install-skills-") => {
+                    let program = d.strip_prefix("install-skills-").and_then(CliKind::parse).and_then(|cli| crate::providers::PROGRAMS.iter().position(|c| *c == cli).map(|row| (row, cli)));
+                    if let Some((row, cli)) = program {
+                        app.tab = MainTab::TokenPool;
+                        app.program_list.state_mut().select(row);
+                        app.open_after = Some(Msg::Providers(ProvidersMsg::InstallSkills(cli)));
+                    }
                     None
                 }
                 // (An agent's Advanced… at Conversation (`--agent HANDLE`), which no tab leads
@@ -3790,7 +3808,14 @@ impl View for ArmadaApp {
         // agent tree beside it too, their feet level. Without it Activity's footer was
         // 19 pt over the status line in a vertical third, where the layout lint asks a
         // section under a Save.)
-        let foot = if folded && show_status_bar { m::SECTION - m::SPACING } else { 0.0 };
+        // (And folded with no status line, at the window's least heights, the window's inset
+        // under it: its room round the tabs alone left the Providers tab's controls 4 points
+        // over the window's foot at 346 × 230, 2026-12-09.)
+        let foot = match (folded, show_status_bar) {
+            (true, true) => m::SECTION - m::SPACING,
+            (true, false) => m::WINDOW_INSET - 4.0,
+            (false, _) => 0.0,
+        };
         // (Over the page: the menu bar, the status line, the room round the tabs, and the
         // tabs' strip with their panel's insets; folded, the pop-up's row in their place.)
         let chrome_h = olo_kit::menu::BAR_HEIGHT + if show_status_bar { 22.0 } else { 0.0 } + 2.0 * if tight_v { 4.0 } else { m::SPACING } + if folded { m::CONTROL_HEIGHT + m::STACK } else { olo_kit::widgets::TAB_HEIGHT + 2.0 * m::WINDOW_INSET } + foot;
