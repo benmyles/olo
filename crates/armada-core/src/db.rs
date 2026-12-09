@@ -169,6 +169,14 @@ type Appended = Box<dyn Fn(&str, Option<&str>) + Send + Sync>;
 /// carried over to that person of this computer ([`Db::carry_marks`]).
 const MARKS_CARRIED: &str = "activity_marks_carried:";
 
+/// Where agent `handle` of `tree_id` keeps its asks for the person with a pin
+/// (`daemon_meta`): the times of its latest, on the engine's clock, apart from its pins, so
+/// that a pin removed and set again doesn't begin its count again (`pin_asks_often`). They
+/// go with the agent ([`forget_agent`]).
+pub(crate) fn pin_asks_key(tree_id: &str, handle: &str) -> String {
+    format!("pin-asks/{tree_id}/{handle}")
+}
+
 /// `daemon_meta`'s keys for an older database's reading for Activity ([`Db::fill_activity_step`]):
 /// a database whose `FILL_NEXT` is there is not yet read whole, never listed as if it were.
 const FILL_FIRST: &str = "activity_fill_first";
@@ -2164,6 +2172,9 @@ fn forget_agent(tx: &rusqlite::Transaction<'_>, tree_id: &str, handle: &str) -> 
     // (Its mail goes with it: kept by the name, a message queued while it was stopped was
     // the next one's of that name, a person's terminal's too, and typed into its shell.)
     tx.execute("DELETE FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2", params![tree_id, handle])?;
+    // (Its asks for the person with a pin go with it: kept by the name, a new agent of
+    // that name was refused its first asks for the old one's.)
+    tx.execute("DELETE FROM daemon_meta WHERE key = ?1", params![pin_asks_key(tree_id, handle)])?;
     let manifest: Option<String> = tx.query_row("SELECT manifest_json FROM trees WHERE tree_id = ?1", params![tree_id], |r| r.get(0)).optional()?;
     if let Some(json) = manifest
         && let Ok(mut tree) = serde_json::from_str::<TreeManifest>(&json)

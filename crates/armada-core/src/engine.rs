@@ -87,11 +87,6 @@ pub(crate) fn push_sub_id() -> u64 {
 /// The least time between two offers of a terminal's copies ([`ServerPush::PtyCopied`]).
 const OFFER_EVERY: Duration = Duration::from_secs(1);
 
-/// Where an agent's asks for the person with a pin are kept (`daemon_meta`, then
-/// `TREE/HANDLE`): the times of its latest, on the engine's clock, apart from its pins, so
-/// that a pin removed and set again doesn't begin its count again (`pin_asks_often`).
-const PIN_ASKS_META: &str = "pin-asks/";
-
 /// Live runtime engine behind `olo-armadad`.
 pub struct ArmadaEngine {
     pub db: Arc<Db>,
@@ -4521,7 +4516,7 @@ impl ArmadaEngine {
                                 // when each was kept apart from its pins (`daemon_meta`, one row an
                                 // agent), which a pin removed and set again doesn't empty as it
                                 // empties the pin's.)
-                                let kept_as = format!("{PIN_ASKS_META}{tree_id}/{handle}");
+                                let kept_as = crate::db::pin_asks_key(&tree_id, &handle);
                                 let mut lately: Vec<i64> = self.db.get_meta(&kept_as).map_err(dbe)?.and_then(|kept| serde_json::from_str(&kept).ok()).unwrap_or_default();
                                 lately.retain(|at| now - at < olo_armada_proto::PIN_ASK_EVERY_MS);
                                 if lately.len() >= olo_armada_proto::PIN_ASKS_MOST {
@@ -10072,6 +10067,52 @@ for i in range(0, len(args), 2):
         eng.turn_clock(olo_armada_proto::PIN_ASK_EVERY_MS);
         let later = ask(5);
         assert!(later.ok, "ten minutes on: {:?}", later.error);
+    }
+
+    /// An agent's asks go with it: pruned when it has asked for the person as often as it
+    /// may, a new agent of its name asks at once. (Fault: kept by the name in
+    /// `daemon_meta`, they outlived the prune, and the new one was refused `pin_asks_often`
+    /// for the old one's asks.)
+    #[test]
+    fn an_agents_asks_go_with_it_when_it_is_pruned() {
+        let (eng, dir) = test_engine();
+        pin_tree(&eng, &dir);
+        eng.hold_clock();
+        // (Set, asked with and removed, as the bounds' test above: no pin is left asking.)
+        let ask = |n: usize| {
+            let view = serde_json::json!({ "type": "text", "text": "Release v2 is built." });
+            let set = Request::PinSet {
+                tree_id: "website".into(),
+                name: "release".into(),
+                title: Some("Release".into()),
+                view: Some(view),
+                data: None,
+                owner: None,
+                wide: None,
+                pictures: None,
+                look: false,
+            };
+            let made = eng.handle(RpcEnvelope { id: 1, caller: agent_caller(&eng, "website", "b-1"), request: set });
+            assert!(made.ok, "{:?}", made.error);
+            let request = Request::PinAttention { tree_id: "website".into(), name: "release".into(), why: Some(format!("Release v2 waits for your Go ({n})")) };
+            let asked = eng.handle(RpcEnvelope { id: 2, caller: agent_caller(&eng, "website", "b-1"), request });
+            let removed = eng.handle(RpcEnvelope { id: 3, caller: agent_caller(&eng, "website", "b-1"), request: Request::PinRemove { tree_id: "website".into(), name: "release".into() } });
+            assert!(removed.ok, "{:?}", removed.error);
+            asked
+        };
+        for n in 1..=olo_armada_proto::PIN_ASKS_MOST {
+            let asked = ask(n);
+            assert!(asked.ok, "ask {n}: {:?}", asked.error);
+        }
+        assert_eq!(ask(4).error_code.as_deref(), Some("pin_asks_often"), "it has asked as often as it may");
+        let pruned = eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentPrune { tree_id: "website".into(), handle: "b-1".into(), agent_id: None } });
+        assert!(pruned.ok, "{:?}", pruned.error);
+        let mut again = AgentManifest::minimal("website", "b-1", CliKind::Command, dir.join("home").to_str().unwrap());
+        again.parent_handle = Some("lead".into());
+        let made = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: again, start_now: false } });
+        assert!(made.ok, "{:?}", made.error);
+        let first = ask(5);
+        assert!(first.ok, "a new b-1, with the clock where it was: {:?}", first.error);
     }
 
     /// A press is on its pin before its agent is given it: an agent that answers the moment
