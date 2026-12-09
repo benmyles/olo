@@ -15191,13 +15191,23 @@ done"#;
         // its Return empties the field. Where it took the line and its Return at once, never
         // drawing it held, given past `TAKEN_WITHIN`, turned once its line is taken.)
         let answer = sent("first words");
+        // (Its field drawn empty since its Return was typed: what the daemon takes as taken.)
+        let claude = crate::harness::screen_agent(CliKind::Claude).unwrap();
+        let emptied = || {
+            eng.ptys.get("site", "late").is_some_and(|s| {
+                let (plain, unfaint, since) = s.screen_since_typed(u16::MAX);
+                since && olo_agent_screen::field_empty_drawn(claude, &plain, &unfaint)
+            })
+        };
         let (taken_by, mut early) = (Instant::now() + Duration::from_secs(30), None);
-        while early.is_none() && !log().contains("first words") {
+        while early.is_none() && !(log().contains("first words") && emptied()) {
             early = answer.try_recv().ok();
             assert!(Instant::now() < taken_by, "the first line never taken: {}; its screen: {}", log(), screen());
             std::thread::sleep(Duration::from_millis(20));
         }
-        // (Its line is in its log before its drawing that tells the daemon so.)
+        // (Its line is in its log just before its drawing that tells the daemon so: the clock
+        // turned at the log alone met its field still holding the line, cleared then as not
+        // taken.)
         assert!(log().contains("first words"), "told delivered before it was taken: {early:?}; {}; its screen: {}", log(), screen());
         eng.turn_clock(i64::try_from(deliver::TAKEN_WITHIN.as_millis()).unwrap());
         let r = early.unwrap_or_else(|| answer.recv_timeout(Duration::from_secs(30)).expect("the first send answered"));

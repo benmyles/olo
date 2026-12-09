@@ -1876,7 +1876,13 @@ under 5 s of the real clock:
 - engine `what_was_typed_is_taken_only_on_a_screen_drawn_after_it` ("told delivered
   before it was taken"): once in those 12. Its fake's late drawing, past `TAKEN_WITHIN`
   by the real clock, was the cause; its clock is held and turned now ("A test that
-  stands in for the world more slowly", above, found-1's).
+  stands in for the world more slowly", above, found-1's), and turned only once the fake
+  has drawn its field empty after the Return, not at the line in its log, which comes
+  just before that drawing: planted, the fake held 2 s between the two, the turn at the
+  log failed 3 of 3, the turn at the drawing passed 3 of 3 (flaky-four).
+
+Two of the four were 3 s bounds of the daemon's own (`PROBE_TIME`, `TAKEN_WITHIN`) that
+these tests counted by the instant; no bound of the daemon's changed.
 
 ### A helper for hosts, tried by hand
 
