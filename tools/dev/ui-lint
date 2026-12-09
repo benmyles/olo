@@ -616,8 +616,12 @@ def reach_page(name, pid, wid, page, pages):
     """Page `page` of window `wid`'s `pages` (its pop-up's, in its order) chosen as the
     window offers it now: in its pop-up (its field clicked, its menu waited for, the page's
     row clicked), or, its tabs unfolded on the page it shows, by the tab in the page's place.
-    True once it is shown (page_shown); else why not, in words, a menu left open shut: a
-    page tried and lost, an error of the entry's."""
+    True once it is shown (page_shown); ("covered", the window over it) where that tab has
+    another window over it, not clicked (walk_tabs' rule: the click is that window's); else
+    why not, in words, a menu left open shut: a page tried and lost, an error of the
+    entry's. (In a vertical half Armada's own dialogs stood over the tabs Agent Pins
+    unfolds, and Vault's, Providers' and Agent Screens' clicks were the dialog's, each "not
+    shown", in six entries of the lead's run 15, 2026-12-09.)"""
     server = server_of(name)
     form = page_form(name, pid, wid)
     if form and form[0] == "pop-up":
@@ -638,9 +642,12 @@ def reach_page(name, pid, wid, page, pages):
         tabs = (form or (None, []))[1][:len(pages)]
         if len(tabs) != len(pages):
             return f"its pop-up ({SECTION}) gone, and no tabs of its {len(pages)} pages in its place ({len(tabs)} tabs)"
-        _, x, y, _ = tabs[pages.index(page)]
+        tab, x, y, _ = tabs[pages.index(page)]
+        over = covered(name, pid, wid, x, y)
+        if over:
+            return ("covered", over)
         click(name, x, y)
-        how = f"its tab ({tabs[pages.index(page)][0]}) clicked, its tabs unfolded"
+        how = f"its tab ({tab}) clicked, its tabs unfolded"
     got = section_chosen(name, pid, wid, page, pages, server)
     if got is True:
         return True
@@ -858,9 +865,15 @@ def each_tab(name, pid, window, look, look_menu=None):
         # (Its form once it stands: its tabs may unfold a moment after a tile.)
         form = standing_form(name, pid, wid, server_of(name))
         if form and form[0] == "pop-up":
-            folded = each_page(name, pid, wid, form, look, whose)
-            # (Tabs of the page shown, besides (a page's own tab view): looked at as before.)
+            folded, strip = each_page(name, pid, wid, form, look, whose)
+            # (Tabs of the page shown, besides (a page's own tab view): looked at as before;
+            # never the pages' own `strip` of tabs, where the window shows them unfolded at
+            # the end (Armada's in a vertical half, once Activity's count has gone): walked
+            # again, its pages were looked at twice and those under a dialog said twice, under
+            # the strip's shorter names, 2026-12-09.)
             tabs = window_tabs(name, pid, wid) or []
+            if window_section(name, pid, wid) is None:
+                tabs = tabs[strip:]
             if not any(shown for *_, shown in tabs):
                 return folded
             more = walk_tabs(name, pid, wid, tabs, look, look_menu, whose)
@@ -877,20 +890,23 @@ def each_page(name, pid, wid, form, look, whose):
     the page it showed chosen again. Returned as each_tab's: the pages looked at, the page
     shown first among them; those not, with why (its field under another window: none of
     them chosen, and which they are is the pop-up's to say, so it is opened only where it
-    can be: `(ALL_PAGES, "covered", whose)` else, each page another entry saw there); and
-    those tried and lost, with why. Each page is reached as the window offers it then
-    (reach_page: where a page unfolds its tabs, by the tab in its place). (Folded, the tiled
+    can be: `(ALL_PAGES, "covered", whose)` else, each page another entry saw there; a page
+    whose tab, its tabs unfolded, has another window over it, not clicked: `(page,
+    "covered", whose)`); and those tried and lost, with why. Each page is reached as the
+    window offers it then (reach_page: where a page unfolds its tabs, by the tab in its
+    place). With them, how many pages the pop-up has (the tabs of its strip, where the window
+    unfolds them; 0 where they weren't read). (Folded, the tiled
     check looked at the page shown alone: in a vertical third Olo Agent Armada's Status,
     Agent Pins, Vault, Providers and Agent Screens were never looked at, and nothing said
     so, builder-8, 2026-12-09.)"""
     _, first, (x, y) = form
     over = covered(name, pid, wid, x, y)
     if over:
-        return [first], [(ALL_PAGES, "covered", whose(over))], []
+        return ([first], [(ALL_PAGES, "covered", whose(over))], []), 0
     pages, why = section_pages(name, pid, wid, (x, y))
     if why:
-        return [first], [], [(ALL_PAGES, f"{why}, so which pages it has isn't known")]
-    looked, lost, moved = [first], [], False
+        return ([first], [], [(ALL_PAGES, f"{why}, so which pages it has isn't known")]), 0
+    looked, missed, lost, moved = [first], [], [], False
     for page in pages:
         if page == first:
             continue
@@ -899,13 +915,16 @@ def each_page(name, pid, wid, form, look, whose):
             moved = True
             looked.append(page)
             look(page)
+        elif isinstance(got, tuple):
+            missed.append((page, "covered", whose(got[1])))
         else:
             lost.append((page, got))
     if moved:
         got = reach_page(name, pid, wid, first, pages)
         if got is not True:
-            lost.append((first, f"its own page, not chosen again after the others, so the next looks were of another: {got}"))
-    return looked, [], lost
+            why = f"its tab under {got[1].get('title') or 'another window'}" if isinstance(got, tuple) else got
+            lost.append((first, f"its own page, not chosen again after the others, so the next looks were of another: {why}"))
+    return (looked, missed, lost), len(pages)
 
 
 # A pop-up of folded tabs whose pages couldn't be read, as a page of the records (the run's
@@ -2794,7 +2813,7 @@ def folded_cases(saved):
 
     short = {"Agent Pins": "Pins"}
 
-    def case(refused=(), over=None, unfolds=(), language=None):
+    def case(refused=(), over=None, unfolds=(), language=None, over_tabs=None, stays=False):
         g.update(saved)
         g["LANGUAGE"] = language
         state = {"shown": 0, "menu": False}
@@ -2804,7 +2823,7 @@ def folded_cases(saved):
 
         def trees():
             # (A page in `unfolds` shows the tabs unfolded, named shorter, in place of the pop-up.)
-            if choices[state["shown"]] in unfolds:
+            if choices[state["shown"]] in unfolds or state.get("unfolded"):
                 heads = [{"name": short.get(c, c).split(" (")[0], "role": "Tab", "clickable": True, "selected": i == state["shown"], "x": 200 + 60 * i, "y": 10, "width": 50, "height": 20} for i, c in enumerate(choices)]
             else:
                 heads = [{"name": said_in(SECTION), "role": "ComboBox", "value": choices[state["shown"]], "enabled": True, **field}]
@@ -2815,13 +2834,18 @@ def folded_cases(saved):
 
         def click(name, x, y):
             clicks.append(("row" if state["menu"] else "click", x, y))
+            # (`stays`: once a page has unfolded the tabs, they stay unfolded, as Armada's do
+            # once Activity's count has gone.)
+            if stays and choices[state["shown"]] in unfolds:
+                state["unfolded"] = True
             if state["menu"]:
                 state["menu"] = False
                 i = int((y - popup["y"]) // 20)
                 if popup["x"] <= x < popup["x"] + popup["width"] and 0 <= i < len(choices) and choices[i] not in refused:
                     state["shown"] = i
-            elif choices[state["shown"]] in unfolds:
-                if 10 <= y < 30 and 0 <= (x - 200) // 60 < len(choices) and (x - 200) % 60 < 50:
+            elif choices[state["shown"]] in unfolds or state.get("unfolded"):
+                # (A click under `over_tabs`' window is that window's.)
+                if 10 <= y < 30 and 0 <= (x - 200) // 60 < len(choices) and (x - 200) % 60 < 50 and not (over_tabs and x >= 380):
                     state["shown"] = int((x - 200) // 60)
             elif field["x"] <= x < field["x"] + field["width"] and field["y"] <= y < field["y"] + field["height"]:
                 state["menu"] = True
@@ -2832,7 +2856,8 @@ def folded_cases(saved):
         g["click"] = click
         g["hover"] = lambda name, x, y: clicks.append(("over", x, y))
         g["escape"] = lambda name: state.update(menu=False)
-        g["covered"] = lambda name, pid, wid, x, y: over
+        # (`over_tabs`: a window over the tabs from Providers' on, the pop-up's field clear.)
+        g["covered"] = lambda name, pid, wid, x, y: over_tabs if over_tabs and 10 <= y < 30 and x >= 380 else over
         g["server_of"] = lambda name: None
         got = each_tab("s", me, {"id": 1, "title": "A"}, lambda tab: looks.append((tab, choices[state["shown"]])))
         g["LANGUAGE"] = language_was
@@ -2856,6 +2881,11 @@ def folded_cases(saved):
     checks.append((f"a page whose window unfolds its tabs (Armada's Agent Pins in a vertical half): looked at {looked}, lost {lost}; each look {looks}; shown at the end {last}",
                    looked == ["Agent", "Status", "Agent Pins", "Providers", "Vault"] and missed == [] and lost == [] and last == "Agent" and not menu
                    and looks == [("Status", "Status"), ("Agent Pins", "Agent Pins"), ("Providers", "Providers (3)"), ("Vault", "Vault")]))
+    (looked, missed, lost), looks, last, menu, clicks = case(unfolds=("Agent Pins",), over_tabs={"pid": me, "title": "Conversation"}, stays=True)
+    under = [c for c in clicks if c[0] == "click" and c[2] == 20 and c[1] >= 380]
+    checks.append((f"a page whose window unfolds its tabs under the entry's own dialog, and keeps them unfolded (Armada's Conversation in a vertical half): looked at {looked}, not {missed}, lost {lost}; each look {looks}; clicked under it {under}; shown at the end {last}",
+                   looked == ["Agent", "Status", "Agent Pins"] and missed == [("Providers", "covered", "own"), ("Vault", "covered", "own")] and lost == []
+                   and looks == [("Status", "Status"), ("Agent Pins", "Agent Pins")] and under == [] and last == "Agent" and not menu))
     (looked, missed, lost), looks, last, menu, _ = case(refused=("Agent Pins",))
     checks.append((f"a page of the pop-up the app doesn't show: looked at {looked}, lost {lost}; shown at the end {last}",
                    looked == ["Agent", "Status", "Providers", "Vault"] and missed == [] and last == "Agent" and not menu

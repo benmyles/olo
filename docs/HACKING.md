@@ -8484,7 +8484,16 @@ page alone and its tabs unfolded ("Pins"). So the walk starts once the
 form has stood still for half a second of the app's own time, and
 reaches each page as the window offers it then: by its row in the
 pop-up, or, the tabs unfolded, by the tab in the page's place in the
-pop-up's list (a tab's name may be shorter than its page's). A page it tries and loses is the entry's
+pop-up's list (a tab's name may be shorter than its page's). A tab
+with another window over it isn't clicked, as the walk of unfolded tabs
+clicks none: its page is under that window, by design where it is the
+entry's own dialog (in a vertical half of a 2560 × 1600 screen Armada's
+dialogs stood over the tabs Agent Pins unfolds, and Vault's,
+Providers' and Agent Screens' clicks had been the dialog's, each "not
+shown", 2026-12-09). Once every page is chosen, only a page's own tabs
+are walked as tabs, never the pages' strip where the window shows it
+unfolded again (Armada's, once Activity's count has gone): walked again,
+each page was looked at twice. A page it tries and loses is the entry's
 error, with why ("chosen in its pop-up, and not shown in 3 s of the
 app's own time"). Where the field is under another window, its pages
 aren't chosen and can't be read: the entry records "each page in its
