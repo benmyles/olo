@@ -25,8 +25,26 @@ struct Daemon {
 
 impl Drop for Daemon {
     fn drop(&mut self) {
+        // (A failing test says whether its daemon had ended by itself, and how: its log is
+        // `daemon.log` in its folder, kept with OLO_KEEP_TEST_DIRS=1.)
+        if std::thread::panicking() {
+            match self.child.try_wait() {
+                Ok(Some(status)) => eprintln!("the daemon had ended by itself: {}", ended_how(status)),
+                _ => eprintln!("the daemon was still running as the test failed"),
+            }
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+/// How a process ended: its exit code, or the signal that ended it.
+fn ended_how(status: std::process::ExitStatus) -> String {
+    use std::os::unix::process::ExitStatusExt as _;
+    match (status.code(), status.signal()) {
+        (_, Some(signal)) => format!("by signal {signal}{}", if status.core_dumped() { ", its core dumped" } else { "" }),
+        (Some(code), None) => format!("with exit code {code}"),
+        (None, None) => format!("{status:?}"),
     }
 }
 
@@ -75,7 +93,7 @@ impl Daemon {
             .env("XDG_RUNTIME_DIR", &runtime)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(std::fs::File::create(dir.join("daemon.log")).unwrap())
             .spawn()
             .unwrap();
         let mut daemon = Daemon { child, dir, home, sock };
@@ -88,7 +106,9 @@ impl Daemon {
         let by = Instant::now() + Duration::from_secs(30);
         while self.ask(Request::DaemonStatus).is_none_or(|r| !r.ok) {
             assert!(Instant::now() < by, "the daemon never answered");
-            assert!(self.child.try_wait().unwrap().is_none(), "the daemon ended");
+            if let Some(status) = self.child.try_wait().unwrap() {
+                panic!("the daemon ended {}", ended_how(status));
+            }
             std::thread::sleep(Duration::from_millis(50));
         }
     }
