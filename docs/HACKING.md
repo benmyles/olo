@@ -43409,7 +43409,25 @@ in it is a fixture, a demo or a painted stand-in):
   grids, the row's key and its place in it; or its place in the pin),
   so the keyboard reaches each, and two grids with the same row keys
   are told apart (their pressed marks too); none in a row is a
-  default.
+  default. At the tab's foot, **a message bar** (`MessageFrom::Pins`,
+  `message_row.rs`; Ben's request 28: "in case i want to send something
+  about the pins that isn't specific to one pin but when i send a
+  message from there it should give you context that i sent from the
+  pins tab"), as Status's, a draft a project kept with the window: to
+  the project's lead, about the pins as a whole (no pin is chosen for it:
+  `about` is `SentAbout::Pins`, and the daemon says the place and names
+  the pins the tab shows from its own records; an older daemon, the
+  place "Olo Agent Armada's Agent Pins tab"). Its hint says the lead is
+  told which pins the tab shows where the daemon says so
+  (`DaemonStatus::sent_about`). With no lead, Send is off and the hint
+  says how to start one; a lead that is a command takes no messages, in
+  the Status bar's words. It is laid out under the tab's page
+  (`build_pins_page`; nothing of it is in `pins.rs`), a fifth of the tab
+  at most, and gives way before a pin's box does: in a tab under 180
+  points (`PINS_BAR_LEAST`: the head, 120 points of pins, the bar a line
+  and the gaps; a horizontal third of the smallest screen has less) the
+  pins have the tab, and Edit's commands aren't its field's. The picture
+  drawn for a pin's agent is the pin's box alone and has none of it.
   Rows read from the data are drawn as they are, never read against
   the data again (`PinsPane::literal`). A pin's pictures
   (`PinInfo::pictures`, `pin_pictures.rs`) are items of the pin's

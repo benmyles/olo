@@ -174,6 +174,9 @@ struct SavedWindowState {
     /// What was written in Status's message bar, a draft a project, and not yet sent.
     #[serde(default)]
     status_drafts: std::collections::HashMap<String, String>,
+    /// And in the Agent Pins tab's, a draft a project.
+    #[serde(default)]
+    pins_drafts: std::collections::HashMap<String, String>,
     /// Status's pane of the selected item: its height and whether it was put away (none
     /// in what an older build saved).
     #[serde(default)]
@@ -682,6 +685,10 @@ struct ArmadaApp {
     /// it was drawn when the tab last was (it gives way to Fleet and Jobs in a short tab).
     status_message: message_row::MessageRow,
     status_bar_drawn: bool,
+    /// The Agent Pins tab's message bar, to the project's lead about its pins; and whether
+    /// it was drawn when the tab last was (it gives way to the pins in a short tab).
+    pub(crate) pins_message: message_row::MessageRow,
+    pub(crate) pins_bar_drawn: bool,
     /// Status's pane of the selected items, read whole, under the List or the Board.
     status_split: olo_kit::widgets::Split,
     status_reader: Child<olo_kit::widgets::TextView>,
@@ -767,6 +774,7 @@ impl ArmadaApp {
         let agent_message = message_row::MessageRow::new(message_row::MessageFrom::Agent, saved.as_ref().map(|s| s.message_drafts.clone()).unwrap_or_default(), cx);
 
         let status_message = message_row::MessageRow::new(message_row::MessageFrom::Status, saved.as_ref().map(|s| s.status_drafts.clone()).unwrap_or_default(), cx);
+        let pins_message = message_row::MessageRow::new(message_row::MessageFrom::Pins, saved.as_ref().map(|s| s.pins_drafts.clone()).unwrap_or_default(), cx);
         let kept_split = saved.as_ref().and_then(|s| s.status_split);
         let status_split = olo_kit::widgets::Split::new(crate::board::READER_HEIGHT, crate::board::READER_LEAST).restored(kept_split.map(|(h, _)| h), kept_split.is_some_and(|(_, away)| away));
         let status_reader = olo_kit::widgets::text_view(cx, |v| v.wrap(true).empty_text(olo_kit::words::tr("Select an item to read it whole.")));
@@ -883,6 +891,8 @@ impl ArmadaApp {
             advanced_windows: HashMap::new(),
             status_message,
             status_bar_drawn: true,
+            pins_message,
+            pins_bar_drawn: true,
             status_split,
             status_reader,
             status_read: None,
@@ -1176,7 +1186,7 @@ impl ArmadaApp {
             _ if self.is_disconnected() => Vec::new(),
             MainTab::Agent if self.current_agent().is_some_and(|agent| agent.cli != CliKind::Command) => vec![&self.agent_message.field],
             MainTab::Board if self.status_bar_drawn => vec![&self.status_message.field],
-            MainTab::Pins => self.pins_pane.fields().collect(),
+            MainTab::Pins => self.pins_pane.fields().chain(self.pins_bar_drawn.then_some(&self.pins_message.field)).collect(),
             MainTab::Screens => vec![&self.screen_name_field],
             _ => Vec::new(),
         };
@@ -3347,6 +3357,7 @@ impl View for ArmadaApp {
             jobs: Some(self.jobs_pane.kept()),
             message_drafts: self.agent_message.drafts(cx),
             status_drafts: self.status_message.drafts(cx),
+            pins_drafts: self.pins_message.drafts(cx),
             status_split: Some((self.status_split.height(), self.status_split.collapsed())),
             unlocked_terminals: self.unlocked_terminals.iter().cloned().collect(),
             file_managers: self.file_managers.iter().filter_map(crate::file_manager::FileManager::kept).collect(),
@@ -3555,7 +3566,7 @@ impl View for ArmadaApp {
             match self.tab {
                 MainTab::Agent => self.build_agent_tab(cx, rest_w, tab_h),
                 MainTab::Board => self.build_board_tab(cx, rest_w, tab_h),
-                MainTab::Pins => self.build_pins_tab(cx, rest_w, tab_h),
+                MainTab::Pins => self.build_pins_page(cx, rest_w, tab_h),
                 MainTab::Vault => self.build_vault_tab(cx, rest_w, tab_h),
                 MainTab::TokenPool => self.build_providers_tab(cx, rest_w, tab_h),
                 MainTab::Screens => self.build_screens_tab(cx, rest_w, tab_h),
@@ -5217,6 +5228,7 @@ impl ArmadaApp {
         let hint = match self.tab {
             MainTab::Agent => self.command_hint(message_row::MessageFrom::Agent, cx),
             MainTab::Board => self.command_hint(message_row::MessageFrom::Status, cx),
+            MainTab::Pins if self.pins_bar_drawn => self.command_hint(message_row::MessageFrom::Pins, cx),
             _ => None,
         };
         // (`now`: said for now, the hint, the connection's trouble unless it is being

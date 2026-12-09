@@ -2547,7 +2547,7 @@ mod tests {
         let pinned = pin("note", "Note", false, view, Value::Null, 1);
         let shown = vec![pinned.clone()];
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 760.0), move |cx| on_pins(shown.clone(), None, cx));
-        let typed = until_nodes(&window, "the field", |nodes| nodes.iter().any(|n| n.role == "TextInput"));
+        let typed = until_nodes(&window, "the field", |nodes| !named(nodes, "TextInput", "note").is_empty());
         assert!(typed.iter().any(|n| n.role == "TextInput" && n.value.as_deref() == Some("as the view starts it")));
         ask(&window, |app, cx| {
             let field = app.pins_pane.fields.get(&("note".to_owned(), "note".to_owned())).expect("the field");
@@ -2604,7 +2604,7 @@ mod tests {
             }
             let nodes = until_nodes(&window, "the Standup pin's row", |nodes| !named(nodes, "Button", "Send Note").is_empty());
             let send = named(&nodes, "Button", "Send Note")[0];
-            let field = nodes.iter().find(|n| n.role == "TextInput").expect("the note field");
+            let field = named(&nodes, "TextInput", "note")[0];
             let pinned = named(&nodes, "Group", "Standup: b-api")[0];
             // (The field a person sees is its well, `TEXT_INSET` past its words' node each side.)
             let well = field.x + field.width + m::TEXT_INSET;
@@ -3060,7 +3060,7 @@ mod tests {
             }
             got
         };
-        until_nodes(&window, "the pin's fields", |nodes| nodes.iter().filter(|n| n.role == "TextInput").count() == 2);
+        until_nodes(&window, "the pin's fields", |nodes| ["note", "topic"].iter().all(|id| !named(nodes, "TextInput", id).is_empty()));
         type_in(&window, "ship it", "Release");
         let nodes = until_nodes(&window, "the pin's buttons", |nodes| !named(nodes, "Button", "Send Note").is_empty());
         let send = named(&nodes, "Button", "Send Note")[0].clone();

@@ -233,7 +233,8 @@ oa tell <TREE_ID>/<HANDLE> "Review findings attached" [--file PATH] [--reply-to 
 # person's as that person, with where they sent it from: "[Message from ben, a person, sent
 # from Olo Agent Armada's Agent tab, through Olo Agent Armada; id …]" (or "… the oa
 # command", "… the Agent Pins tab", "… the Status tab (its List)"). A person claiming
-# --relayed-from is refused. Sent from the Status tab or the Agent Pins tab, the daemon's
+# --relayed-from is refused. Sent from the Status tab or the Agent Pins tab (whose bar writes
+# to the project's lead, about its pins as a whole, no one pin), the daemon's
 # next line says what was selected there (or the pins the tab showed) as it was sent, from
 # its records then: "[Olo Agent Armada: selected there as this was sent: “Push to origin?”
 # (in Decisions for Owner; b-api's; last changed by ben, Tue 9 Dec 14:02 CET)]" (five, then

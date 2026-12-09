@@ -32,6 +32,16 @@
 //! records, under who sent it; an owner that isn't an agent of the project is said, and
 //! the message goes to the lead. With no lead either, Send is off and the hint says why.
 //!
+//! **And the Agent Pins tab** (Ben, 2026-12-08: "in case i want to send something about the
+//! pins that isn't specific to one pin but when i send a message from there it should give
+//! you context that i sent from the pins tab"): at the tab's foot, to the project's lead,
+//! about the pins as a whole (no pin is chosen for it: `SentAbout::Pins`, and the daemon
+//! names the pins the tab shows, from its own records, in its own words for the place); a
+//! draft a project. With no lead, or one that is a command, Send is off and the hint says
+//! so, in Status's words. Where the tab is short it gives way before a pin's box does
+//! ([`PINS_BAR_LEAST`]); the picture drawn for a pin's agent is the pin's box alone, and
+//! has none of it.
+//!
 //! **A harness's own command goes as typed.** One line beginning with "/" ("/compact",
 //! "/model sonnet") is given to a harness as its own command, with no line before it (it
 //! is one only as the first thing in its input): the daemon decides it, for a person's
@@ -51,6 +61,15 @@ use crate::attachments::{AttachFor, Attachments};
 /// The most lines the bar grows to before it scrolls.
 const MOST_LINES: usize = 5;
 
+/// The least the pins keep over the Agent Pins tab's bar: a pin's title, two lines of it and
+/// its foot, in their well.
+const PINS_KEEP: f32 = 120.0;
+
+/// The least height of the Agent Pins tab with its bar: under it, the bar gives way and the
+/// pins have the tab (its head, [`PINS_KEEP`], the bar a line and the gaps: 180 points; a
+/// horizontal third of the smallest screen has less).
+pub(crate) const PINS_BAR_LEAST: f32 = m::LABEL_ROW + m::STACK + PINS_KEEP + m::STACK + m::CONTROL_HEIGHT;
+
 /// Which bar: each place that has one keeps its own field and drafts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MessageFrom {
@@ -58,6 +77,8 @@ pub enum MessageFrom {
     Agent,
     /// At Status's foot, to the owner of what is selected there, else the lead.
     Status,
+    /// At the Agent Pins tab's foot, to the project's lead, about the pins as a whole.
+    Pins,
 }
 
 impl MessageFrom {
@@ -67,6 +88,7 @@ impl MessageFrom {
         match self {
             MessageFrom::Agent => "Olo Agent Armada's Agent tab",
             MessageFrom::Status => "Olo Agent Armada's Status tab",
+            MessageFrom::Pins => "Olo Agent Armada's Agent Pins tab",
         }
     }
 }
@@ -169,6 +191,7 @@ impl ArmadaApp {
         match from {
             MessageFrom::Agent => &self.agent_message,
             MessageFrom::Status => &self.status_message,
+            MessageFrom::Pins => &self.pins_message,
         }
     }
 
@@ -176,15 +199,17 @@ impl ArmadaApp {
         match from {
             MessageFrom::Agent => &mut self.agent_message,
             MessageFrom::Status => &mut self.status_message,
+            MessageFrom::Pins => &mut self.pins_message,
         }
     }
 
-    /// The draft the bar holds now, by its key: the agent shown's; Status's, the project's.
+    /// The draft the bar holds now, by its key: the agent shown's; Status's and the Pins
+    /// tab's, the project's.
     fn draft_key(&self, from: MessageFrom) -> Option<String> {
         let host = self.connected_host_id.clone().unwrap_or_default();
         match from {
             MessageFrom::Agent => self.current_agent().map(|agent| MessageTo { host, tree_id: agent.tree_id, handle: agent.handle, cli: agent.cli, about: None }.key()),
-            MessageFrom::Status => self.active_tree.as_ref().map(|tree| format!("{host}\u{1f}{tree}\u{1f}")),
+            MessageFrom::Status | MessageFrom::Pins => self.active_tree.as_ref().map(|tree| format!("{host}\u{1f}{tree}\u{1f}")),
         }
     }
 
@@ -300,6 +325,12 @@ impl ArmadaApp {
                 let crate::board::StatusTo { to, not_here, command, selected } = self.status_addressed();
                 (to, not_here, command, selected)
             }
+            // (The lead: it is about the pins as a whole, which the daemon names.)
+            MessageFrom::Pins => {
+                let host = self.connected_host_id.clone().unwrap_or_default();
+                let lead = self.project_lead().map(|a| MessageTo { host, tree_id: a.tree_id.clone(), handle: a.handle.clone(), cli: a.cli, about: Some(olo_armada_proto::SentAbout::Pins) });
+                (lead, None, false, 0)
+            }
         };
         self.message_row_mut(from).named = to.clone();
         let handle = to.as_ref().map_or("", |to| to.handle.as_str());
@@ -319,6 +350,7 @@ impl ArmadaApp {
         // (Status's names what is selected only where the daemon tells the agent what it
         // is; with nobody to write to, why.)
         let about_said = selected > 0 && self.status.as_ref().is_some_and(|s| s.sent_about);
+        let pins_said = from == MessageFrom::Pins && self.status.as_ref().is_some_and(|s| s.sent_about);
         let hints = if to.is_none() {
             // (A lead that is a command is there, and takes no messages: no lead to start.)
             match self.project_command_lead() {
@@ -331,6 +363,8 @@ impl ArmadaApp {
                     vec![olo_kit::tr!("No lead to message in this project: {} starts one.", launch).to_owned(), olo_kit::tr!("No lead to message in this project").to_owned()]
                 }
             }
+        } else if pins_said {
+            vec![olo_kit::tr!("Message {} about the pins: it’s told which this tab shows…", handle), olo_kit::tr!("Message {} about the pins…", handle), olo_kit::tr!("Message {}…", handle)]
         } else if about_said {
             vec![olo_kit::tr!("Message {} about what’s selected: it’s told what that is…", handle), olo_kit::tr!("Message {} about what’s selected…", handle), olo_kit::tr!("Message {}…", handle)]
         } else if me.is_empty() {
@@ -444,6 +478,20 @@ impl ArmadaApp {
         let attached_h = if attachments.is_some() { m::LABEL_ROW + m::TIGHT } else { 0.0 };
         let line = div().flex().flex_row().items_end().gap(px(m::TIGHT)).w_full().children(attach.map(|(button, _)| button)).child(div().flex_1().min_w_0().h(px(field_h)).child(well)).child(send);
         (div().flex().flex_col().gap(px(m::TIGHT)).w_full().flex_shrink_0().children(stopped).children(attachments).child(line).into_element(), field_h + over_h + attached_h)
+    }
+
+    /// The Agent Pins tab: its pins over the bar at its foot, to the project's lead (a
+    /// fifth of the tab at most, the pins keeping [`PINS_KEEP`]); where the tab is shorter
+    /// than [`PINS_BAR_LEAST`], the pins alone.
+    pub(crate) fn build_pins_page(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
+        self.pins_bar_drawn = avail_h >= PINS_BAR_LEAST;
+        if !self.pins_bar_drawn {
+            return self.build_pins_tab(cx, avail_w, avail_h);
+        }
+        let most_h = (avail_h * 0.2).min(avail_h - PINS_BAR_LEAST + m::CONTROL_HEIGHT).max(m::CONTROL_HEIGHT);
+        let (bar, bar_h) = self.build_message_row(cx, MessageFrom::Pins, avail_w, most_h, avail_h < 280.0);
+        let pins = self.build_pins_tab(cx, avail_w, (avail_h - bar_h - m::STACK).max(0.0));
+        div().size_full().flex().flex_col().gap(px(m::STACK)).child(div().flex_1().min_h_0().w_full().child(pins)).child(bar).into_element()
     }
 
     pub(crate) fn message_msg(&mut self, msg: MessageMsg, cx: &mut Cx<Self>) {
@@ -656,7 +704,126 @@ pub(crate) fn receipt_said_unlisted(receipt: &SendReceipt) -> (String, bool) {
 
 #[cfg(test)]
 mod tests {
+    use olo_armada_proto::{AgentState, AuthLevel, SentAbout, UserIdentity};
+    use olo_kit::{WindowHandle, WindowOptions};
+
     use super::*;
+    use crate::config::ClientConfig;
+    use crate::projects::test_host::{WAIT, ask, project, serve, status};
+    use crate::test_dir::TestDir;
+    use crate::transport::ArmadaConn;
+
+    fn agent(handle: &str) -> AgentView {
+        serde_json::from_value(serde_json::json!({ "agent_id": format!("id-{handle}"), "handle": handle, "tree_id": "site", "cli": CliKind::Claude, "cwd": "/home/sam/src/site", "state": AgentState::Idle, "updated_at": 0 })).unwrap()
+    }
+
+    /// The Agent Pins tab's bar writes to the project's lead about the pins as a whole: to
+    /// whom, the place for the daemon to say (`SentAbout::Pins`, and the place's words for an
+    /// older one), no pin chosen; with no lead, or a lead that is a command, Send is off and
+    /// the hint's words say why as the person writes; its draft comes back with the window; in
+    /// a tab too short for both it gives way and the pins have the tab; and the picture drawn
+    /// for a pin's agent is the pin alone. (Faults: a message from the Pins tab the agent
+    /// can't tell from one typed in its terminal; Send on to nobody; a draft a reload
+    /// loses; the bar over the pins in a horizontal third.)
+    #[test]
+    fn the_pins_tabs_bar_writes_to_the_lead_about_the_pins() {
+        let mut lint = olo_kit::lint::Lint::new();
+        let dir = TestDir::new("pins-bar-test");
+        let sock = dir.join("d.sock");
+        let asked = serve(&sock, |req| match req {
+            Request::Send { selector, .. } => Ok(ResponseData::Receipts(vec![SendReceipt::new(&selector.handles[0], DeliveryStatus::Delivered, "m-1")])),
+            _ => Err(("not_here".into(), "not in this test".into())),
+        });
+        let user = UserIdentity { handle: "sam".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
+        let pinned: olo_armada_proto::PinInfo = serde_json::from_value(serde_json::json!({ "tree_id": "site", "name": "standup", "title": "Standup", "owner": "a", "view": { "type": "text", "text": "Billing endpoints: 14 of 22 done" }, "created_at": 1, "updated_at": 1, "data_updated_at": 1 })).unwrap();
+        let open = move |saved: Option<SavedWindowState>, conn: Arc<ArmadaConn>, height: f32, pins: Vec<olo_armada_proto::PinInfo>| {
+            let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+            let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, height), move |cx| ArmadaApp::with_config(saved, config, cx));
+            ask(&window, move |app, cx| {
+                app.conn = Some(conn);
+                app.active_tree = Some("site".into());
+                let mut project = project("site", "Site", 2);
+                project.owner_role_handle = Some("lead".into());
+                app.trees = vec![project];
+                app.agents = vec![agent("a"), agent("lead")];
+                app.status = Some(olo_armada_proto::DaemonStatus { sent_about: true, ..status(true) });
+                app.pins_came(pins);
+                app.tab = MainTab::Pins;
+                cx.invalidate();
+            });
+            window
+        };
+        let window = open(None, conn.clone(), 680.0, vec![pinned.clone()]);
+        let nodes = |window: &WindowHandle<ArmadaApp>| {
+            ask(window, |_, _| ());
+            olo_kit::lint::nodes(window)
+        };
+        let shows = |window: &WindowHandle<ArmadaApp>, words: &str| nodes(window).iter().any(|n| n.name.as_deref() == Some(words) || n.value.as_deref() == Some(words));
+        let write = |window: &WindowHandle<ArmadaApp>, words: &'static str| {
+            ask(window, move |app, cx| {
+                app.pins_message.field.update(cx, |f, cx| f.set_text(words, cx));
+                app.pins_message.field.focus(cx);
+                app.message(Msg::Message(MessageMsg::Typed(MessageFrom::Pins)), cx);
+            });
+        };
+        let send = |window: &WindowHandle<ArmadaApp>| ask(window, |app, cx| app.message(Msg::Message(MessageMsg::Send(MessageFrom::Pins)), cx));
+        let send_off = |window: &WindowHandle<ArmadaApp>| nodes(window).iter().any(|n| n.role == "Button" && n.name.as_deref() == Some("Send") && !n.enabled);
+
+        // To the lead, about the pins: the daemon says the place and the pins it shows.
+        assert!(shows(&window, "Standup"), "the pin isn't shown over the bar");
+        write(&window, "Can the billing pin say what blocks it?");
+        send(&window);
+        let sent = loop {
+            if let Request::Send { selector, text, about, place, .. } = asked.recv_timeout(WAIT).expect("a Send asked of the host") {
+                break (selector.handles, text, about, place);
+            }
+        };
+        assert_eq!(sent, (vec!["lead".to_owned()], "Can the billing pin say what blocks it?".to_owned(), Some(SentAbout::Pins), Some("Olo Agent Armada's Agent Pins tab".to_owned())));
+
+        // No lead: Send is off, and why is said as the person writes; a lead that is a
+        // command, in the Status bar's words.
+        ask(&window, |app, cx| {
+            app.agents = vec![agent("a")];
+            app.trees[0].owner_role_handle = None;
+            cx.invalidate();
+        });
+        write(&window, "Anyone?");
+        assert!(send_off(&window), "Send is on with nobody to write to");
+        let launch = olo_kit::words::menu_path(&["Project", "Launch Lead Agent…"]);
+        assert!(shows(&window, &format!("No lead to message in this project: {launch} starts one.")), "why Send is off isn't said");
+        ask(&window, |app, cx| {
+            app.agents = vec![agent("a"), AgentView { cli: CliKind::Command, ..agent("lead") }];
+            app.trees[0].owner_role_handle = Some("lead".into());
+            cx.invalidate();
+        });
+        write(&window, "Anyone now?");
+        assert!(send_off(&window), "Send is on to a command");
+        assert!(shows(&window, "lead, the project’s lead, is a command, not an agent: it takes no messages."), "a command lead isn't said to take no messages");
+
+        // Its draft comes back with the window.
+        ask(&window, |app, cx| {
+            app.agents = vec![agent("a"), agent("lead")];
+            cx.invalidate();
+        });
+        write(&window, "Kept for later");
+        let saved = ask(&window, |app, cx| app.save_state(cx)).expect("the window's state");
+        window.close();
+        let saved: SavedWindowState = serde_json::from_str(&saved).unwrap();
+        let window = open(Some(saved), conn.clone(), 680.0, vec![pinned.clone()]);
+        assert_eq!(ask(&window, |app, cx| app.pins_message.field.read(cx).text().to_owned()), "Kept for later");
+        window.close();
+
+        // Too short for both (a horizontal third's room): the bar gives way, the pin stays.
+        let window = open(None, conn, 250.0, vec![pinned.clone()]);
+        assert!(shows(&window, "Standup") && !ask(&window, |app, _| app.pins_bar_drawn), "the bar stood in a tab too short for it and the pins");
+        assert!(!nodes(&window).iter().any(|n| n.name.as_deref() == Some("Message")), "the bar's field is in a tab too short for it");
+        window.close();
+
+        // The pin as its agent is shown it: its box alone.
+        let trees = lint.trees(&WindowOptions::new("Drawn", 320.0, 200.0), move |_| crate::pin_draw::PinDrawing::fresh(pinned.clone(), 290.0, Vec::new(), None, Default::default()));
+        assert!(trees.iter().flat_map(|(_, nodes)| nodes).all(|n| n.name.as_deref() != Some("Message") && n.name.as_deref() != Some("Send")), "the bar is in the picture drawn for the pin's agent");
+    }
 
     /// What the bar says of a receipt: a message the daemon typed in and couldn't see go
     /// (which it says of messages that went: the lead's live run, twice with Claude Code)
