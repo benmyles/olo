@@ -10,7 +10,12 @@
 //!     message, where, the thread, and the backtrace (release builds keep
 //!     line tables, so it names files and lines);
 //!   - a fatal signal (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT): which,
-//!     its code and address, the thread. Written by the handler with
+//!     its code and address (a sent one's sender instead), the thread, and
+//!     where it was: the instruction and stack pointers, and where the
+//!     executable was loaded (`base`), so `ip` less `base` is the place in
+//!     the file, for `addr2line -e` of an unstripped build of the same
+//!     sources (a stripped one has no names, and no core is made of a
+//!     program that is undumpable). Written by the handler with
 //!     system calls alone (async-signal-safe: nothing allocated, no lock
 //!     taken), which then hands the signal on to what had it before
 //!     (std's stack-overflow check, else the default action), so a core
@@ -56,6 +61,9 @@ struct Setup {
     exe: String,
     /// The executable's time (seconds): which build it was.
     build: u64,
+    /// Where the executable is loaded (its load bias): an address in it
+    /// less this is the address in the file.
+    base: u64,
     started_ms: u64,
 }
 
@@ -232,7 +240,7 @@ pub fn install() {
     let dir = dir();
     let Ok(dir_c) = CString::new(dir.as_os_str().as_bytes()) else { return };
     journal_stderr(&program);
-    if SETUP.set(Setup { program, dir, dir_c, exe, build, started_ms: now_ms() }).is_err() {
+    if SETUP.set(Setup { program, dir, dir_c, exe, build, base: load_base(), started_ms: now_ms() }).is_err() {
         return;
     }
     let before = std::panic::take_hook();
@@ -267,6 +275,38 @@ pub fn install() {
             libc::sigaction(s, &sa, std::ptr::null_mut());
         }
     }
+}
+
+/// Where the executable is loaded: the first object the C library
+/// lists is the program itself (a static one's too). Taken here, as the
+/// handler may not ask (glibc's walk takes a lock).
+fn load_base() -> u64 {
+    unsafe extern "C" fn first(info: *mut libc::dl_phdr_info, _: libc::size_t, base: *mut libc::c_void) -> libc::c_int {
+        // SAFETY: `info` is the C library's for this call; `base` is ours, below.
+        unsafe { *base.cast::<u64>() = (*info).dlpi_addr };
+        1
+    }
+    let mut base = 0u64;
+    // SAFETY: the callback writes `base`, and its 1 ends the walk at the first.
+    unsafe { libc::dl_iterate_phdr(Some(first), (&raw mut base).cast()) };
+    base
+}
+
+/// The instruction and stack pointers in a signal's context, as the
+/// thread stood when it came.
+#[cfg(target_arch = "x86_64")]
+fn pointers(c: &libc::ucontext_t) -> Option<(u64, u64)> {
+    Some((c.uc_mcontext.gregs[libc::REG_RIP as usize] as u64, c.uc_mcontext.gregs[libc::REG_RSP as usize] as u64))
+}
+
+#[cfg(target_arch = "aarch64")]
+fn pointers(c: &libc::ucontext_t) -> Option<(u64, u64)> {
+    Some((c.uc_mcontext.pc, c.uc_mcontext.sp))
+}
+
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+fn pointers(_: &libc::ucontext_t) -> Option<(u64, u64)> {
+    None
 }
 
 /// stderr to the journal, if it goes nowhere: /dev/null, or closed.
@@ -457,7 +497,7 @@ fn signal_name(sig: libc::c_int) -> &'static [u8] {
     }
 }
 
-extern "C" fn on_signal(sig: libc::c_int, info: *mut libc::siginfo_t, _: *mut libc::c_void) {
+extern "C" fn on_signal(sig: libc::c_int, info: *mut libc::siginfo_t, context: *mut libc::c_void) {
     let first = !SIGNALLED.swap(true, Ordering::SeqCst);
     // An abort after a panic (one while unwinding) is that panic's crash.
     if first
@@ -465,8 +505,8 @@ extern "C" fn on_signal(sig: libc::c_int, info: *mut libc::siginfo_t, _: *mut li
         && REPORTED.fetch_add(1, Ordering::SeqCst) < MOST
         && let Some(setup) = SETUP.get()
     {
-        // SAFETY: `info` is the kernel's, for this signal.
-        unsafe { signal_report(setup, sig, &*info) };
+        // SAFETY: `info` and `context` are the kernel's, for this signal.
+        unsafe { signal_report(setup, sig, &*info, context.cast::<libc::ucontext_t>().as_ref()) };
     }
     // SAFETY: sigaction, signal and raise are async-signal-safe.
     unsafe {
@@ -500,7 +540,7 @@ extern "C" fn on_signal(sig: libc::c_int, info: *mut libc::siginfo_t, _: *mut li
 /// # Safety
 /// In a signal handler, `setup` made before it was installed.
 #[inline(never)]
-unsafe fn signal_report(setup: &Setup, sig: libc::c_int, info: &libc::siginfo_t) {
+unsafe fn signal_report(setup: &Setup, sig: libc::c_int, info: &libc::siginfo_t, context: Option<&libc::ucontext_t>) {
     // SAFETY: each a system call on buffers of ours (async-signal-safe).
     unsafe {
         let mut ts: libc::timespec = std::mem::zeroed();
@@ -539,6 +579,10 @@ unsafe fn signal_report(setup: &Setup, sig: libc::c_int, info: &libc::siginfo_t)
         } else {
             j.put(b",\"address\":\"").hex(address).put(b"\"");
         }
+        if let Some((ip, sp)) = context.and_then(pointers) {
+            j.put(b",\"ip\":\"").hex(ip).put(b"\",\"sp\":\"").hex(sp).put(b"\"");
+        }
+        j.put(b",\"base\":\"").hex(setup.base).put(b"\"");
         j.put(b",\"core\":\"coredumpctl info ").num(pid).put(b"\"}\n");
         // Each folder of the path, as create_dir_all would.
         let path = setup.dir_c.as_bytes();

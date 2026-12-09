@@ -30,9 +30,15 @@ fn child() {
     eprintln!("said before crashing");
     match how.as_str() {
         "panic" => panic!("the child's \"panic\""),
+        // Its own executable's mappings said first (each "START-END PERMS
+        // OFFSET …"), then a write near null.
         // SAFETY: not safe at all: the point is the fault.
         "segv" => unsafe {
-            std::ptr::read_volatile(std::ptr::null::<u8>().wrapping_add(16));
+            let exe = std::fs::read_link("/proc/self/exe").unwrap();
+            for line in std::fs::read_to_string("/proc/self/maps").unwrap().lines().filter(|l| l.ends_with(exe.to_str().unwrap())) {
+                println!("mapped {line}");
+            }
+            std::ptr::write_volatile(std::ptr::null_mut::<u8>().wrapping_add(16), 1);
         },
         "abort" => std::process::abort(),
         "wait" => {
@@ -178,16 +184,50 @@ fn a_worker_panic_is_reported_and_the_program_goes_on() {
     assert!(r[0].contains("\"thread\":\"worker\"") && r[0].contains("in the worker"), "{}", r[0]);
 }
 
+/// A fault's report says where it was: its instruction pointer in the
+/// child's own code, and where the child's executable was loaded, so the
+/// one less the other is the place in the file (a seed's daemon died of
+/// SIGSEGV, 2026-12-09, and its report said no more than the thread).
 #[test]
-fn a_segfault_is_reported_and_still_ends_the_program_as_one() {
+fn a_segfault_is_reported_with_where_and_still_ends_the_program_as_one() {
     let state = scratch("segv");
-    let status = run("segv", &state, Stdio::null(), None);
-    assert_eq!(status.signal(), Some(libc::SIGSEGV), "{status:?}");
+    let out = {
+        let mut c = Command::new(std::env::current_exe().unwrap());
+        c.args(["--exact", "child", "--nocapture", "--test-threads", "1"]).env("OLO_CRASH_CHILD", "segv").env("XDG_STATE_HOME", &state).stderr(Stdio::null());
+        // SAFETY: setrlimit is async-signal-safe.
+        unsafe {
+            c.pre_exec(|| {
+                libc::setrlimit(libc::RLIMIT_CORE, &libc::rlimit { rlim_cur: 0, rlim_max: 0 });
+                Ok(())
+            });
+        }
+        c.output().unwrap()
+    };
+    assert_eq!(out.status.signal(), Some(libc::SIGSEGV), "{:?}", out.status);
     let r = reports(&state);
     assert_eq!(r.len(), 1, "{r:?}");
     for want in ["\"kind\":\"signal\"", "\"signal\":\"SIGSEGV\"", "\"address\":\"0x10\"", "\"code\":1", "\"core\":\"coredumpctl info "] {
         assert!(r[0].contains(want), "{want} in {}", r[0]);
     }
+    let hex = |field: &str| {
+        let at = r[0].find(&format!("\"{field}\":\"0x")).unwrap_or_else(|| panic!("no {field} in {}", r[0])) + field.len() + 6;
+        u64::from_str_radix(&r[0][at..at + r[0][at..].find('"').unwrap()], 16).unwrap()
+    };
+    let (ip, sp, base) = (hex("ip"), hex("sp"), hex("base"));
+    // (START, END, PERMS, OFFSET) of each of the child's own mappings.
+    let mapped: Vec<(u64, u64, String, u64)> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.split_once("mapped ")?.1.split_whitespace();
+            let (start, end) = f.next()?.split_once('-')?;
+            let perms = f.next()?.to_owned();
+            Some((u64::from_str_radix(start, 16).ok()?, u64::from_str_radix(end, 16).ok()?, perms, u64::from_str_radix(f.next()?, 16).ok()?))
+        })
+        .collect();
+    assert!(mapped.iter().any(|(start, end, perms, _)| perms.starts_with("r-x") && (*start..*end).contains(&ip)), "ip {ip:#x} in its code: {mapped:?}");
+    // (Its first part, the file from its start, is where it was loaded.)
+    assert!(mapped.iter().any(|(start, _, _, offset)| *offset == 0 && *start == base), "base {base:#x}: {mapped:?}");
+    assert!(sp != 0 && !mapped.iter().any(|(start, end, ..)| (*start..*end).contains(&sp)), "sp {sp:#x}");
 }
 
 #[test]

@@ -1123,7 +1123,16 @@ brush and the root Wi-Fi healer carry it as lightly as the kit's apps.
     agent's `olo-screen --help | head` read as Agent Screens crashing);
   - a fatal signal (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT): `signal`,
     `code`, and the fault's `address` or, for one sent (kill), `sent_by`;
-    `core` names `coredumpctl info PID`. The handler is
+    where the thread was, from the signal's context: `ip` and `sp` (the
+    instruction and stack pointers; x86-64 and ARM64), and `base`,
+    where the executable was loaded (taken at `install`: the first
+    object `dl_iterate_phdr` lists, a static one's too), so `ip` less
+    `base` is the place in the file: `addr2line -f -e EXE 0xOFFSET` of an
+    unstripped build of the same sources names the function (the
+    carried daemon is stripped, and undumpable, so no core is made of
+    it: a seed's daemon died of SIGSEGV on 2026-12-09 and its report
+    said no more than the thread). Registers and addresses only: no
+    memory's contents. `core` names `coredumpctl info PID`. The handler is
     async-signal-safe (system calls into buffers on its stack, the
     folders made one by one with mkdir, nothing allocated or locked),
     kept out of line so the handler's own frame is small (a signal can
