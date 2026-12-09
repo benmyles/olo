@@ -13,6 +13,119 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 21:30 to 23:48 UTC, 2026-12-09: **`0c62262b4` on GitHub (21:54:52);** the one release tried twice and not out: two tests fail in its machine alone, one mended, one without a cause yet; the watch of the runs' folders mended; requests 84 (file limits everywhere) and 85 (a faster release)
+
+- **PUSHED 21:54:52: `0c62262b4`** (8 commits on `a102a7de0`; landed
+  21:47:46 after run 19 was whole; checks exit 0 at 21:36:18 on exactly
+  that commit; all 32 host tests ok). The ten tests that name a release
+  ran at once, each in a machine folder, home and runtime folder of its
+  own (`push/lanes.sh`): 1 m 43 s where one after another took about 12
+  minutes. Ben, 21:49: "one machine at a time?"; 21:50: "the whole
+  machine is just for you right now so make use of it". The serial batch
+  also ended whole at 22:03:46. Everything of requests 1 to 83 is on
+  GitHub.
+- **THE ONE RELEASE IS NOT OUT: two tries failed their suite.**
+  Try 1 (21:56:19, 64 processors: the lead's choice on reasoning alone,
+  which gained 2 minutes of build, 16.5 against 18.6) failed at 22:24 on
+  three tests; try 2 (22:26:49, 24 processors as the last release that
+  passed) failed at 22:54 on two. All new since `v2026.12.08.2`; none
+  ever failed on this host. Records: `release/try1/`, `release/try2/`
+  in the lead's folder.
+  -
+    `engine::tests::an_agents_end_as_the_daemon_is_updated_is_told_once_with_its_own_code`
+    (both tries): its record read "Starting" after its end was told,
+    0.85 s into the program. **ITS CAUSE IS NOT KNOWN (found-10,
+    builder 9).** Ruled out by reading: a busy database (`BUSY_WAIT` is
+    5 s), a lost update inside `update_agent` (one connection, one
+    mutex), the start's own save landing late (the start is on the
+    caller's thread). Builder 9's work so far closes a real gap (an end
+    told though its save failed) that is not shown to be what failed.
+  -
+    `host_setup::tests::ten_thousand_files_in_the_agents_ssh_hold_no_probe`
+    (both tries: 5.87 s and 6.81 s against 5): the 5 s was the test's
+    own; Set Up waits 20 s for the probe. **Mended, landed 23:47:
+    `3df6cd0d9`** (found-11 A, builder 4): the probe's tests wait what
+    Set Up waits (`PROBE_WAIT`, named, its value unchanged) and say
+    their bounds by what the probe counts.
+  - `engine::tests::runs_cut_off_at_once_are_told_once` (try 1 alone):
+    the machine is a stock Fedora 44 with 128 inotify instances a user
+    (this host: 8,192), the suite held up to 197, and a watch the
+    daemon could not make was kept as failed for the engine's life,
+    silently. **Mended, landed 23:47: `f1300f2de`, `dec2e4e5f`,
+    `63bf44410`** (found-11 B, builder 5): a watch that couldn't be made
+    is tried again at the next run's start and then watches every run
+    open, the log saying why once; the watch's thread and its two
+    descriptors go with their engine (an eventfd in its poll, no timer);
+    the tests that wait on the watch say "no watch" and why.
+- **Why there and never here.** The release's suite is `jato test
+  --workspace`: 24 test programs at once with 4 tests each in that
+  machine (its jato log: "concurrency: binaries=24, test_threads=4"),
+  96 tests on 24 processors, where this host runs 32 x 4 on 64. And
+  jato runs each test program under its own watch of the program's file
+  calls (a seccomp filter, inherited by what a test starts): a process
+  start costs about 12 ms there. A machine of the lead's that ran every
+  test program WITHOUT jato showed neither failure, so it is no gate
+  for them. What is: the suite under jato held to 24 processors of this
+  host (`runs/host24.sh` in the lead's folder, 4 to 6 minutes a try):
+  the 10,000-file test took 11.5 s and 21.5 s whole there and passed
+  with its mend; and, for the agent's end, builder 5's rig: 24 copies
+  of armada-core's test program at once, 4 tests each, with a stock
+  machine's 1,024 open files and 128 inotify instances (1, 6 and 3 of
+  24 copies failed it; with this host's own limits, 0 of 24).
+- **Changed by hand in try 2's machine, before its tests** (the lead's
+  ruling of 22:38; from 22:40 on Ben's word): the three inotify limits
+  raised, and every process of the suite's account given 1,048,576 open
+  files (the machine gave them 1,024 soft). The lasting change is
+  request 84's.
+- **Request 84 (Ben, 22:40): "make the file limits unlimited
+  everywhere".** U1, his press at 22:46: open files 1,048,576 soft and
+  hard everywhere; inotify at the kernel's most. The lead's one
+  exception, his to overrule: `fs.inotify.max_queued_events` 1,048,576,
+  so a program that stops reading its events cannot fill the kernel's
+  memory. Never above the machine's `fs.nr_open` (a limits.d value
+  above it refuses every sign-in); nothing higher is lowered. The named
+  numbers in `crates/crash`: **landed 23:47, `9f79b72bd`** (builder 2).
+  Builder 2: Olo computers (Doctor, the installer) and Rex servers (the
+  tune): READY 23:43, to be read. Builder 4: Armada hosts, a root step
+  of Set Up's, shown in Confirm, recorded, taken back by Deprovision,
+  restarting nothing: its machine cases run. Builder 6: the release's
+  machine, with request 85.
+- **Request 85 (Ben, 22:47: "do all 3"): a faster release.** Builder
+  6's chain (three commits, read but for its docs): the build cache
+  kept between releases on a disk of its own beside the release's
+  machines (256 GB at most, sparse; `--from-nothing` empties it); the
+  suite's build and the release build side by side, then the timed
+  tests alone, building nothing; a prepared machine image keyed by what
+  it is made from, checked at each start, made again when 7 days old
+  (the lead's number). Proven by dry runs alone; nothing published by
+  them. Its first started 23:46 on `0c62262b4`.
+- **jato `9317d15`** (pushed 23:11, on its origin's `690d9d9`): a
+  rechecked test build says on stderr why Cargo runs twice. No version
+  bump. Not installed here yet.
+- **For later, found and not built:**
+  - A watch made late watches the runs open then, but nothing looks at
+    them: a socket removed or a folder gone while there was no watch is
+    never seen. Asked of builder 5 as a commit of its own (every open
+    run looked at once, as after a queue that overflowed).
+  - `jobs::tests::a_cancel_asked_as_a_job_ends_keeps_its_end` hangs
+    where it should fail (builder 5's find: its asserts run inside a
+    thread scope while a thread is held, so a failed assert waits for a
+    thread nobody lets go).
+  - Set Up's look in `~/.ssh` starts two programs a file, 512 for its
+    256 files (builder 4's count; one `find … | xargs grep` would start
+    four or five): under a squeeze of three times the release's the
+    probe comes near its own 20 s.
+  - One step's hold in the host-setup tests is still a 10 s clock of
+    the test's own where Set Up waits 30 s.
+  - jato sets its Ctrl-C handler once a process, so in a run where it
+    starts Cargo twice a SIGTERM goes to the first Cargo's pid (builder
+    6's reading of `session.rs`; to be checked in `~/src/jato`).
+  - A table's column order and widths are kept by its columns' titles
+    as shown (`crates/kit/src/widgets/list.rs`), so they are lost when
+    the language changes; Set Up knows a wrong sudo password only by
+    sudo's English words (`apps/armada/src/host_setup.rs`); the tests'
+    output shows nothing of the watch's thread when a look ends early.
+
 ### 20:55 to 21:30 UTC, 2026-12-09: **`a102a7de0` on GitHub (21:11:40); main `68aad65f4` (21:25:33);** Activity's rows empty outside English, found in a picture and mended; run 18 started twice
 
 - **PUSHED 21:11:40: `a102a7de0`** (38 commits on `38b33946a`; its
