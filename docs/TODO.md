@@ -13,6 +13,116 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 20:17 to 20:55 UTC, 2026-12-09: **`38b33946a` on GitHub (20:31:49); main `a102a7de0` (20:47:21), 38 ahead;** run 17 whole and landed; the file-asking pin proved with the real Claude Code; the last stack
+- **Run 17 (20:18; tree-11; head `a102a7de0`, the 29 unlanded commits on
+  `a7c72d540`) and its machine pass (tree-3, `vm-s2`):** everything read
+  and placed but builder 8's chain; every app's layout check plain and
+  tiled, twelve Codex cases, Auto Approve with the real Claude Code once
+  on each daemon (box-mends changed the branch it goes through). It
+  lands in one step when whole; builder 8's chain (found-6 c and d,
+  found-9) and builder 7's told-race follow as a second landing.
+- **Run 16 (early warning, on run 15's head): the file-asking pin's case
+  PASSED with the real Claude Code on each daemon (20:16, 20:18, through
+  the pool):** request 40's proof, and the last case owed for request
+  79. Its tests failed only where expected (the cores test before its
+  mend; 16 host tests that need a machine); its tiled check gave the
+  same 11 tab errors as its base (before lint-tabs).
+  `tests/whose_asks.rs` (the hand-over test) passed 10 of 10 with the
+  daemon's mend at load 35 to 60: one sighting, not yet proof.
+- **A live case read too soon (run 16, Codex mock, dev daemon; once in
+  six runs today):** `job-asks-answered` counted the daemon's
+  `message_given` at the job's end; the daemon records it once it has
+  seen its words taken, 35 ms after the mock had answered and the job
+  had finished. The daemon did right. builder 7 mends the case to wait
+  for what it counts, and reads the cases beside it for the same fault
+  (told-race).
+- **Pictures viewed for the file-asking pin:** both journal pictures and
+  9 of `attach/s10/pictures`' 99 with the gallery's whole window (as
+  dana, made-up agents; a block's Attach… greys at its most files).
+  Fine.
+- **Run 16 ended 20:27 and is judged (early warning; nothing of it lands
+  by itself):** build; every app's layout check plain 0; tiled 11, the
+  base's tab errors (before lint-tabs); twelve Codex cases PASS on the
+  static daemon and 11 of 12 on the dev one (the told-race);
+  `pin-attach` with the real Claude Code PASS on each; clippy 0 findings
+  on its 18,215 added lines; live self-test 51 of 51 (kinds-2 c took its
+  one failing line); lint self-test 40 of 40; German plain 0, tiled 27,
+  every one the known "Geprüft um" edge line; the terminal check whole.
+  **Run 15's machine pass (20:27): 22 of 22 host tests on Fedora with
+  v2026.12.08.2 named, both Debian tests.** Run 17's tests (20:24):
+  1,362 passed; failed only the 16 host tests that need a machine; the
+  cores test passes with its mend; the hand-over test program 10 of 10
+  again.
+- **`38b33946a` on GitHub at 20:31:49** (19 commits on `adb56d24d`): the
+  pre-push checks on exactly that commit (19:57) and the machine run
+  whole (32 ok, 0 failed: 22 host tests, the update from each of four
+  releases, the two tests with v2026.12.08.2 named, the four of the
+  login-folder releases). Main is 9 ahead (the nine of 19:54). **No
+  batch for the nine alone:** they go up with run 17's head in one
+  batch, so a second release build does not load the machine under the
+  landing run (my choice; a second machine lane would need a second
+  release checkout for the checks).
+- **told-race (`e2e5606ba`, builder 7; 82 lines, `tools/dev/armada-live`
+  alone; read whole, sound, accepted):** `job_asks_answered` waits (5 s
+  at most) until the daemon has recorded both the question given and the
+  answer typed before it counts them, and a new `gave_typed` does the
+  same for `typed_at_empty_field` and `files_typed`. Proved by a scratch
+  daemon that records the given 1.5 s late: the old case failed 2 of 2
+  in run 16's words, the new one passed. The cases it read and left are
+  listed in its READY.
+- **Run 17's layout checks (20:29, 20:32): plain 0 and TILED 0** with
+  lint-tabs in the tool: run 15's eleven tab errors are gone. **The push
+  batch for run 17's head was started at 20:33, ahead of its landing**
+  (the checks and the machine run are on exactly `a102a7de0`, so they
+  hold for it whether it is landed yet or not; nothing is pushed unless
+  run 17 and its machine pass are whole and it is landed). The machine
+  was at load 9 with the builders idle.
+- **LANDED 20:47:21: `a102a7de0`, 29 commits on `a7c72d540` by
+  fast-forward.** Run 17 whole: tests 1,362 passed, failed only the 16
+  host tests that need a machine; build; every app's layout check plain
+  0 and tiled 0; twelve Codex cases PASS on each daemon; Auto Approve
+  with the real Claude Code PASS on each; clippy 0 findings on its
+  36,653 added lines; live self-test 51 of 51, lint self-test 42 of 42;
+  German plain 0, tiled 27, every one the known edge line; the terminal
+  check. Its machine pass: 22 of 22 host tests on Fedora with
+  v2026.12.08.2 named, both Debian tests. **Request 40 done.** Known at
+  landing: the German edge line (found-6 c, in the last stack). All ten
+  told (`MAIN-a102a7de0.md`; builder 3 still held).
+- **builder 8's chain on `a102a7de0` (`286b70c94` found-6 c, `4ad4b240f`
+  found-6 d, `e306bec46` and `a26669c47` found-9), compared with what I
+  had read and its new lines read:** found-6 c adds
+  `widgets::button_width_of` to the kit (a label already in the language
+  shown is measured as it is, never looked up twice; `button_width`
+  unchanged), past "activity_tab.rs alone" and rightly so; found-6 d
+  (read whole, 106 lines): a pin file's note stands `TIGHT` under its
+  buttons where they go under its name (2 points before; 33 Russian
+  findings to 0), its test in English and alone in Russian; found-9: the
+  card measures words-setup's own `tr!` sentences and its test runs
+  alone in German too; the guard stands before the local connect, and
+  three more test sockets go to `test_dir::nowhere()`. Its gate ran on
+  the chain less two rustfmt lines and the journal entries.
+- **THE TAB STRIP, for Ben (builder 8's account; not built):** in
+  Russian at the window's own size, with counts on Pins and Activity,
+  the strip shows short names; clicking Pins hides its count, the long
+  names then fit, and every tab is renamed and moves (the one clicked 22
+  points under the pointer). Pins' count comes back on leaving it,
+  Activity's goes for good. The layout check meets it as "clicked twice,
+  another tab still shown" and, on the chain, "nobody looked at Закрепы
+  in dark 2×" (unproven the same). Three ways: (1) the ratchet (written,
+  unbuilt: branch `tabs-ratchet`, `0cf91e55a`, `main.rs` alone): at one
+  width the strip only shortens, and lengthens again when the room
+  changes; it leaves the strip's form depending on what happened before.
+  (2) The check judges a click by the tab's place, not its name: only
+  the false finding goes. (3) A badge's room counted whether shown or
+  not, so hiding a count frees no room: long names give way a little
+  sooner.
+- **Scratch after the landing:** the builders cleared what their landed
+  items kept (builder 1 14 GB, builder 4 11 GB, builder 10 9 GB, builder
+  6 1.2 GB, and their landed branches); I cleared the build folders of
+  my trees 12, 13 and 14 (96 GB; `/var` 79% used, 756 GB free). Kept:
+  builder 5's twins and `l8/fails` until the release; builder 7's
+  `host-3-b2-board` (two draft commits not shown landed: kept, my word).
+
 ### 19:40 to 20:17 UTC, 2026-12-09: run 14 landed; run 15 held by the tiled check; run 16 started; three changes meet in the connection code; the stack for run 17
 
 - **Landed 19:54 `a7c72d540`** (run 14, nine commits: the Jobs view's
