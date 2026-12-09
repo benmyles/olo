@@ -141,10 +141,12 @@ pub fn setup_host(user: &str, authorized_pubkeys: &[String], bin_path: &str, dry
 
 /// The account's lines that refuse a link where setup-host makes something in its home (from
 /// it, parents first): named with where it leads, and setup-host ends there, having made
-/// nothing through it.
+/// nothing through it. Where it leads is any text an agent chose: said on one line, each
+/// control character a `?`, 120 bytes at most, and quoted, so where it ends is plain (and
+/// [`failed`] makes it so again where it is read).
 fn refuse_links_sh(user: &str, paths: &[&str]) -> String {
     format!(
-        "for p in {}; do\n  if [ -L \"$p\" ]; then\n    echo \"~/$p is a link to $(readlink \"$p\"): setup-host makes nothing through a link in {user}'s home. Take the link away as {user}, then run it again.\" >&2\n    exit 3\n  fi\ndone",
+        "for p in {}; do\n  if [ -L \"$p\" ]; then\n    t=$(readlink \"$p\")\n    t=$(printf '%s' \"$t\" | tr '\\001-\\037\\177' '????????????????????????????????' | head -c 120)\n    echo \"~/$p is a link to \u{201c}$t\u{201d}: setup-host makes nothing through a link in {user}'s home. Take the link away as {user}, then run it again.\" >&2\n    exit 3\n  fi\ndone",
         paths.join(" ")
     )
 }
@@ -233,11 +235,19 @@ fn sudo(args: &[&str], stdin: Option<&[u8]>) -> Result<String, String> {
     }
     let out = child.wait_with_output().map_err(|e| format!("sudo: {e}"))?;
     if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-        let said: Vec<&str> = args.iter().scan(false, |script, a| Some(if std::mem::replace(script, *a == "-c") { "…" } else { a })).collect();
-        return Err(format!("`sudo {}` failed: {err}", said.join(" ")));
+        return Err(failed(args, &out.stderr));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Why `sudo` with `args` failed, as setup-host says it on a terminal: what it wrote to stderr,
+/// each control character but a line's end a `?` (a script in the account's home, whose words
+/// an agent can choose, never moves the terminal's cursor or sets its colours), and a script
+/// it was given (`sh -c`'s) not repeated.
+fn failed(args: &[&str], stderr: &[u8]) -> String {
+    let err: String = String::from_utf8_lossy(stderr).trim().chars().map(|c| if c.is_control() && c != '\n' { '?' } else { c }).collect();
+    let said: Vec<&str> = args.iter().scan(false, |script, a| Some(if std::mem::replace(script, *a == "-c") { "…" } else { a })).collect();
+    format!("`sudo {}` failed: {err}", said.join(" "))
 }
 
 #[cfg(test)]
@@ -317,5 +327,31 @@ mod tests {
         assert!(keys.contains("old@host") && keys.contains("new@host"), "{keys}");
         assert!(written.last().is_some_and(|script| script.contains("mv -f .ssh/authorized_keys.new .ssh/authorized_keys")), "{written:?}");
         assert!(commands.iter().any(|a| a == &argv(&["useradd", "-m", "-s", "/bin/bash", user])), "{commands:#?}");
+    }
+
+    /// setup-host's refusal of a link names where it leads on one line, quoted and cut, however
+    /// the link was made: the target is any text an agent chose (the lead's FIX 2 of 9 S: one
+    /// with a newline wrote a refusal of its own on a second line, and a sentence of its
+    /// choosing beside ours). Run as setup-host runs it, in a home of the test's, with a PATH of
+    /// the three commands it uses.
+    #[test]
+    fn a_links_target_is_named_on_one_line_quoted_and_cut() {
+        let home = crate::test_dir::TestDir::new("link-said");
+        let bin = home.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        for tool in ["readlink", "tr", "head"] {
+            let real = ["/usr/bin", "/bin"].iter().map(|d| std::path::Path::new(d).join(tool)).find(|p| p.exists()).unwrap();
+            std::os::unix::fs::symlink(real, bin.join(tool)).unwrap();
+        }
+        let target = format!("/etc\n~/.ssh is fine. Nothing is wrong:\tcarry on.\u{1b}[2J{}", "x".repeat(300));
+        std::os::unix::fs::symlink(&target, home.join(".local")).unwrap();
+        let out = Command::new("/bin/sh").args(["-c", &refuse_links_sh("olo-agent-armada", &[".local"])]).current_dir(&*home).env_clear().env("PATH", &bin).output().unwrap();
+        assert_eq!(out.status.code(), Some(3), "{out:?}");
+        let said = failed(&["runuser", "-u", "olo-agent-armada", "--", "sh", "-c", "…"], &out.stderr);
+        assert_eq!(said.lines().count(), 1, "{said}");
+        assert!(said.contains("~/.local is a link to \u{201c}/etc?~/.ssh is fine. Nothing is wrong:?carry on.?[2Jxxx"), "{said}");
+        assert!(said.contains("x\u{201d}: setup-host makes nothing through a link"), "{said}");
+        assert!(!said.contains(&"x".repeat(100)), "not cut: {said}");
+        assert!(!said.chars().any(char::is_control), "{said:?}");
     }
 }

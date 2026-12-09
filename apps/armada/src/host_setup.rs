@@ -189,9 +189,14 @@ pub struct HostProbe {
     pub pkg_manager: Option<String>,
     /// What of the agents' account every agent can use, there being no sandbox: those of
     /// `~/.1password`, `~/.gnupg`, `~/.config/op` and `~/.bitwarden-ssh-agent.sock` its
-    /// home holds, and each private key in its `~/.ssh` by file name, each as `~/PATH`
-    /// (none where the account isn't made yet, or its home can't be read).
+    /// home holds, and its private keys in `~/.ssh` by file name, each as `~/PATH` (none where
+    /// the account isn't made yet, or its home can't be read): at most [`SHOWN_KEYS`] keys,
+    /// each a name of [`plain_file_name`]'s.
     pub account_secrets: Vec<String>,
+    /// Its private keys in `~/.ssh` not named in `account_secrets`: past the first
+    /// [`SHOWN_KEYS`], or a name that can't be shown plainly (a newline or another control
+    /// character in it, a space, a long one). Counted, never left out.
+    pub account_keys_unnamed: usize,
     /// The account's `~/tmp`, as found (none where its home can't be read).
     pub account_temp: Option<AccountTempProbe>,
     /// The days the running daemon removes what is unused in the rest of `~/tmp` after, as a
@@ -436,11 +441,22 @@ impl HostProbe {
     /// what of the agents' account every agent can use, where it holds any (in `mode`, the
     /// login user's: the person's own).
     pub fn no_sandbox_line(&self, mode: SetupMode) -> String {
-        if self.account_secrets.is_empty() {
+        let mut these = self.account_secrets.clone();
+        let n = self.account_keys_unnamed;
+        if n > 0 {
+            let named = these.iter().any(|s| s.starts_with("~/.ssh/"));
+            let (one, many) = if named { ("1 other private key in ~/.ssh", "other private keys in ~/.ssh") } else { ("1 private key in ~/.ssh", "private keys in ~/.ssh") };
+            these.push(match n {
+                1 => one.to_owned(),
+                n if n > KEYS_COUNTED => format!("more than {KEYS_COUNTED} {many}"),
+                n => format!("{n} {many}"),
+            });
+        }
+        if these.is_empty() {
             return NO_SANDBOX.to_owned();
         }
         let whose = if mode == SetupMode::LoginUser { "yours" } else { "the agents\u{2019} account" };
-        format!("{NO_SANDBOX} Every agent can use these of {whose}: {}.", self.account_secrets.join(", "))
+        format!("{NO_SANDBOX} Every agent can use these of {whose}: {}.", these.join(", "))
     }
 
     /// Human-readable one-line host summary for the Confirm screen.
@@ -1402,6 +1418,94 @@ fn exec_local(cmd: &str, stdin_bytes: Option<&[u8]>, mut on_line: impl FnMut(&st
     Ok(ExecOutput { exit_code: status.code().unwrap_or(1) as u32, stdout, stderr })
 }
 
+/// The stores of secrets the probe looks for in the agents' account's home (from it), which
+/// every agent there can use.
+const SECRET_STORES: &str = ".1password .gnupg .config/op .bitwarden-ssh-agent.sock";
+
+/// The most private keys in the agents' `~/.ssh` the probe names; the rest are counted.
+const SHOWN_KEYS: usize = 8;
+
+/// The most keys counted in a sentence: past it, "more than 999" (the count is the probe's
+/// reading of the account's home, and a number of any size reads in the sentence as it is).
+const KEYS_COUNTED: usize = 999;
+
+/// A key's file name, as Set Up shows it in a sentence, where it can be shown plainly: 64
+/// characters at most, of ASCII letters, digits and `.` `_` `-` `+` `@` alone (no space, no
+/// comma, nothing that ends a line or the list, nothing a terminal or a reader takes as
+/// anything but the name: a right-to-left letter reorders the sentence around it, and a
+/// look-alike of another script reads as another name). Any other is counted, not named
+/// ([`HostProbe::account_keys_unnamed`]).
+fn plain_file_name(raw: &[u8]) -> Option<&str> {
+    let name = std::str::from_utf8(raw).ok()?;
+    let plain = !name.is_empty() && name.len() <= 64 && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+' | '@'));
+    plain.then_some(name)
+}
+
+/// What the agents' account's part of the probe said ([`probe_script`]'s `ACCOUNT_SAID`: its
+/// whole output, in base64): its own keys alone. A line of any other key is not read, and one
+/// of its keys said twice is taken as not said, so that nothing in its home decides a key of
+/// the host's or a second value of its own (the lead's FIX 1 of 9 S).
+#[derive(Default)]
+struct AccountSaid {
+    once: std::collections::HashMap<&'static str, String>,
+    secrets: Vec<String>,
+    keys: Vec<Vec<u8>>,
+}
+
+impl AccountSaid {
+    /// The keys it says once each.
+    const ONCE: [&'static str; 5] = ["DEDICATED_KEY", "CTR_SOCKET", "ACCOUNT_TEMP", "QUIC_WRAP", "SECRET_KEYS"];
+
+    fn of(b64: &str) -> AccountSaid {
+        let mut said = AccountSaid::default();
+        let Ok(out) = base64::engine::general_purpose::STANDARD.decode(b64.trim()) else { return said };
+        let mut twice = Vec::new();
+        for line in out.split(|&b| b == b'\n') {
+            let Some(eq) = line.iter().position(|&b| b == b'=') else { continue };
+            let (key, value) = (&line[..eq], &line[eq + 1..]);
+            match key {
+                b"SECRET" => {
+                    let store = SECRET_STORES.split(' ').map(|p| format!("~/{p}")).find(|s| s.as_bytes() == value);
+                    if let Some(store) = store.filter(|s| !said.secrets.contains(s)) {
+                        said.secrets.push(store);
+                    }
+                }
+                b"SECRET_KEY" => {
+                    if let Ok(name) = base64::engine::general_purpose::STANDARD.decode(value)
+                        && said.keys.len() < SHOWN_KEYS
+                        && !said.keys.contains(&name)
+                    {
+                        said.keys.push(name);
+                    }
+                }
+                _ => {
+                    if let Some(key) = Self::ONCE.into_iter().find(|k| k.as_bytes() == key)
+                        && said.once.insert(key, String::from_utf8_lossy(value).trim().to_owned()).is_some()
+                    {
+                        twice.push(key);
+                    }
+                }
+            }
+        }
+        for key in twice {
+            said.once.remove(key);
+        }
+        said
+    }
+
+    fn get(&self, key: &str) -> &str {
+        self.once.get(key).map_or("", String::as_str)
+    }
+
+    /// Its stores of secrets and the keys it names, as `~/PATH`; and the keys it doesn't.
+    fn secrets(&self) -> (Vec<String>, usize) {
+        let named: Vec<String> = self.keys.iter().filter_map(|k| plain_file_name(k)).map(|n| format!("~/.ssh/{n}")).collect();
+        let found = self.get("SECRET_KEYS").parse::<usize>().unwrap_or(0).max(self.keys.len());
+        let unnamed = found - named.len();
+        (self.secrets.iter().cloned().chain(named).collect(), unnamed)
+    }
+}
+
 /// Probe script executed read-only on the target host (changes NOTHING).
 fn probe_script(mode: SetupMode, auth_pubkey_blob: Option<&str>) -> String {
     let mode_tag = match mode {
@@ -1487,23 +1591,35 @@ echo "CTR_SUBIDS=$(grep -q "^$CU:" /etc/subuid 2>/dev/null && grep -q "^$CU:" /e
 # (What is read in the agents' account's home, read as that account (ARMADA-HOST-9 S): by
 # runuser where who signed in is root, by sudo -n runuser where sudo asks nothing, else as who
 # signed in, who isn't root then; never by root, whom a link one of its agents put there
-# would lead anywhere. An account not there yet has no home to read.
+# would lead anywhere. In that last case, on a host whose homes anyone can read (Debian's
+# 0755), it is the person's own account that reads the names in the agents' ~/.ssh: the
+# person, never root. An account not there yet has no home to read.
+# What the account's part prints is the account's word, and its alone: as_agents carries it
+# on in one line, ACCOUNT_SAID, its whole output (64 KiB at most) in base64, which nothing it
+# prints can end or add to; what it writes to stderr is dropped. The app reads in it the
+# account's own keys and nothing else, each taken once (AccountSaid, in the app): nothing in
+# the agents' home sets or replaces a line of the host's (the lead's FIX 1 of 9 S: a key's
+# file name holding newlines printed UID=0 and NOPASS_SUDO=1 of its own, and the last won).
 #  - DEDICATED_KEY: whether the key Set Up was given is authorized there already.
 #  - CTR_SOCKET: its own podman service on, by its link; "unseen" where it can't be told.
-#  - ACCOUNT_SECRETS: what of it every agent can use, there being no sandbox: the stores of
-#    secrets it holds, and its private keys by file name, never what is in them.
+#  - SECRET (each): a store of secrets it holds that every agent can use, there being no
+#    sandbox: one of the four names below, said as written here.
+#  - SECRET_KEY (each), SECRET_KEYS: its private keys in ~/.ssh, never what is in them: how
+#    many, and the first {SHOWN_KEYS} by file name, each in base64 (a name may hold any byte
+#    but / and NUL, a newline too): the app shows those it can show plainly and counts the rest.
 #  - ACCOUNT_TEMP: its temporary folder, ~/tmp: what is in it, for the plan to say before the
 #    daemon removes what is unused there by age. Never followed where it is a link. One that
 #    can't be entered: "unreadable", and who looked. One pass for the count and the oldest,
 #    cut at 10 s, and said so.
 #  - QUIC_WRAP: whether its wrapper binds the daemon's QUIC where Set Up said.)
 as_agents() {{
-  if [ "$(id -u)" = 0 ]; then runuser -u "$1" -- sh -s -- "$@"
+  {{ if [ "$(id -u)" = 0 ]; then runuser -u "$1" -- sh -s -- "$@"
   elif [ "$(id -un)" != "$1" ] && sudo -n true 2>/dev/null; then sudo -n runuser -u "$1" -- sh -s -- "$@"
   else sh -s -- "$@"
-  fi
+  fi; }} 2>/dev/null | head -c 65536 | base64 | tr -d '\n'
 }}
 if [ "{mode_tag}" = "dedicated" ]; then AU="{DEFAULT_HOST_USER}"; AB='{key_blob_escaped}'; else AU=$(id -un); AB=""; fi
+printf 'ACCOUNT_SAID='
 if id -u "$AU" >/dev/null 2>&1; then
   as_agents "$AU" "$AB" <<'{AS_THE_ACCOUNT}'
 u=$1; blob=$2
@@ -1520,14 +1636,17 @@ if ! cd "$h" 2>/dev/null; then
 fi
 if [ -n "$blob" ] && grep -Fq "$blob" .ssh/authorized_keys 2>/dev/null; then echo "DEDICATED_KEY=1"; fi
 if [ -e .config/systemd/user/sockets.target.wants/podman.socket ]; then echo "CTR_SOCKET=on"; else echo "CTR_SOCKET=off"; fi
-S=""
-for p in .1password .gnupg .config/op .bitwarden-ssh-agent.sock; do
-  if [ -e "$p" ] || [ -L "$p" ]; then S="$S~/$p	"; fi
+for p in {SECRET_STORES}; do
+  if [ -e "$p" ] || [ -L "$p" ]; then echo "SECRET=~/$p"; fi
 done
+n=0
 for f in .ssh/*; do
-  if [ -f "$f" ] && [ ! -L "$f" ] && head -c 65536 "$f" 2>/dev/null | grep -q -e "-----BEGIN .*PRIVATE KEY-----"; then S="$S~/$f	"; fi
+  if [ -f "$f" ] && [ ! -L "$f" ] && head -c 65536 "$f" 2>/dev/null | grep -q -e "-----BEGIN .*PRIVATE KEY-----"; then
+    n=$((n + 1))
+    if [ "$n" -le {SHOWN_KEYS} ]; then printf 'SECRET_KEY=%s\n' "$(printf '%s' "${{f#.ssh/}}" | base64 | tr -d '\n')"; fi
+  fi
 done
-echo "ACCOUNT_SECRETS=$S"
+echo "SECRET_KEYS=$n"
 if [ -L tmp ]; then T=link
 elif [ ! -e tmp ]; then T=missing
 elif [ ! -d tmp ]; then T=file
@@ -1539,11 +1658,11 @@ printf 'ACCOUNT_TEMP=%s\n' "$T"
 if [ -x .local/bin/olo-armadad ] && grep -q OLO_ARMADA_QUIC_BIND .local/bin/olo-armadad 2>/dev/null; then echo "QUIC_WRAP=1"; fi
 {AS_THE_ACCOUNT}
 else
-  echo "CTR_SOCKET=off"
-  echo "ACCOUNT_TEMP=missing"
+  printf 'CTR_SOCKET=off\nACCOUNT_TEMP=missing\n' | base64 | tr -d '\n'
 fi
+echo
 if [ -e "/etc/systemd/user/sockets.target.wants/podman.socket" ]; then
-  echo "CTR_SOCKET=on"
+  echo "CTR_SOCKET_ALL=1"
 fi
 if [ "{mode_tag}" = "dedicated" ]; then
   # (As root where who signed in can't ask: a host with no system bus, a minimal
@@ -1714,6 +1833,9 @@ pub fn parse_probe_output(stdout: &str, is_local: bool, authenticated_pubkey: Op
     }
     let get = |k: &str| kv.get(k).cloned().unwrap_or_default();
     let flag = |k: &str| get(k) == "1";
+    // (The account's own keys, from its word alone: no line of the host's is one of them.)
+    let account = AccountSaid::of(&get("ACCOUNT_SAID"));
+    let (account_secrets, account_keys_unnamed) = account.secrets();
 
     let arch = get("ARCH");
     let uid = get("UID").parse::<u32>().unwrap_or(1000);
@@ -1760,8 +1882,9 @@ pub fn parse_probe_output(stdout: &str, is_local: bool, authenticated_pubkey: Op
         armadad_version,
         armadad_sha256: some("ARMADAD_SHA"),
         running_sha256: some("RUNNING_SHA"),
-        account_secrets: get("ACCOUNT_SECRETS").split('\t').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect(),
-        account_temp: AccountTempProbe::parse(&get("ACCOUNT_TEMP"), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())),
+        account_secrets,
+        account_keys_unnamed,
+        account_temp: AccountTempProbe::parse(account.get("ACCOUNT_TEMP"), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())),
         temp_clean_days: some("TEMP_CLEAN_DAYS").and_then(|d| d.parse().ok()),
         pkg_manager: some("PKG"),
         screen_libs: flag("SCREEN_LIBS"),
@@ -1769,9 +1892,9 @@ pub fn parse_probe_output(stdout: &str, is_local: bool, authenticated_pubkey: Op
         dedicated_shell: some("DEDICATED_SHELL"),
         oa_installed: flag("OA_INSTALLED"),
         dedicated_user_exists: flag("DEDICATED_EXISTS"),
-        dedicated_key_authorized: flag("DEDICATED_KEY"),
+        dedicated_key_authorized: account.get("DEDICATED_KEY") == "1",
         dedicated_linger: flag("DEDICATED_LINGER"),
-        quic_wrapper_ready: flag("QUIC_WRAP"),
+        quic_wrapper_ready: account.get("QUIC_WRAP") == "1",
         linger_enabled: flag("LINGER"),
         service_active: flag("SVC_ACTIVE"),
         service_enabled: flag("SVC_ENABLED"),
@@ -1787,10 +1910,12 @@ pub fn parse_probe_output(stdout: &str, is_local: bool, authenticated_pubkey: Op
         containers: ContainersProbe {
             lacks: get("CTR_LACKS").split_whitespace().map(str::to_owned).collect(),
             subids: flag("CTR_SUBIDS"),
-            socket: match get("CTR_SOCKET").as_str() {
-                "on" => Some(true),
-                "off" => Some(false),
-                // (Unseen: on where Set Up's record says it turned it on.)
+            // (On for every account where the host's own folder for every account's services
+            // says so; else the account's own, by its link; unseen: on where Set Up's record says
+            // it turned it on.)
+            socket: match (flag("CTR_SOCKET_ALL"), account.get("CTR_SOCKET")) {
+                (true, _) | (false, "on") => Some(true),
+                (false, "off") => Some(false),
                 _ => receipt_socket.then_some(true),
             },
         },
@@ -2139,12 +2264,38 @@ const ROOT_OWNS: &str = "olo-armada: root owns";
 
 /// The account's lines that refuse a link where Set Up is to make something: each of `paths`
 /// (from its home, parents first) that is a link is named with where it leads, and the step
-/// ends there. Nothing is made through it, and nothing is removed for the person.
+/// ends there. Nothing is made through it, and nothing is removed for the person. Where it
+/// leads is any text an agent chose: [`PLAIN_SH`] makes it one line, and the app shows it
+/// quoted and cut ([`said_of_the_account`]).
 fn refuse_links_sh(paths: &[&str]) -> String {
     format!(
-        "for p in {}; do\n  if [ -L \"$p\" ]; then\n    printf '%s\\t~/%s\\t%s\\n' '{LINK_IN_THE_WAY}' \"$p\" \"$(readlink \"$p\")\" >&2\n    exit 3\n  fi\ndone",
+        "for p in {}; do\n  if [ -L \"$p\" ]; then\n    t=$(readlink \"$p\")\n    printf '%s\\t~/%s\\t%s\\n' '{LINK_IN_THE_WAY}' \"$p\" \"$(printf '%s' \"$t\" | {PLAIN_SH})\" >&2\n    exit 3\n  fi\ndone",
         paths.join(" ")
     )
+}
+
+/// The shell's filter that makes a name or a link's target an agent chose one line, of 240
+/// bytes at most, before it is printed on a line of the account's: each control character
+/// (a newline, a tab, a carriage return, an escape…) a `?`. The app makes it plain again where
+/// it reads it ([`plain_said`]).
+const PLAIN_SH: &str = "tr '\\001-\\037\\177' '????????????????????????????????' | head -c 240";
+
+/// A name or a link's target an agent chose, as a sentence of Set Up's shows it: each control
+/// or formatting character a `?` (none can end a line, move the text or reach a terminal), cut
+/// at 120 characters, and quoted, so that where it ends is plain.
+fn plain_said(raw: &str) -> String {
+    let mut shown: String = raw.chars().map(|c| if c.is_control() || is_format_char(c) { '?' } else { c }).take(121).collect();
+    if shown.chars().count() > 120 {
+        shown = shown.chars().take(119).chain(['\u{2026}']).collect();
+    }
+    format!("\u{201c}{shown}\u{201d}")
+}
+
+/// Unicode's characters that change how the text around them is laid out, never seen
+/// themselves: the marks that turn text right to left, the joiners, the line and paragraph
+/// separators and the byte order mark.
+fn is_format_char(c: char) -> bool {
+    matches!(c, '\u{00ad}' | '\u{061c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}')
 }
 
 /// Root's one deed by a path in an account's home: its `~/.local` given back where root owns
@@ -2160,10 +2311,11 @@ fn mend_local_sh(user: &str) -> String {
 }
 
 /// The account's lines naming what of its `~/.local` is root's, two levels down and never
-/// through a link, after [`mend_local_sh`]: said, and left as it is.
+/// through a link, after [`mend_local_sh`]: said, and left as it is. The first 20, each name
+/// one line ([`PLAIN_SH`]: an agent can name what root owns in a folder of its own anything).
 fn roots_in_local_sh() -> String {
     format!(
-        "if [ -d .local ] && [ ! -L .local ]; then\n  find .local -mindepth 1 -maxdepth 2 -user 0 -print 2>/dev/null \\\n    | while IFS= read -r f; do printf '%s\\t~/%s\\n' '{ROOT_OWNS}' \"$f\" >&2; done\nfi"
+        "if [ -d .local ] && [ ! -L .local ]; then\n  find .local -mindepth 1 -maxdepth 2 -user 0 -print0 2>/dev/null | tr '\\001-\\037\\177\\000' '????????????????????????????????\\n' \\\n    | head -n 20 | while IFS= read -r f; do printf '%s\\t~/%s\\n' '{ROOT_OWNS}' \"$(printf '%s' \"$f\" | head -c 240)\"; done >&2\nfi"
     )
 }
 
@@ -2175,9 +2327,9 @@ fn said_of_the_account(line: &str) -> Option<String> {
         (LINK_IN_THE_WAY, Some(path), Some(to)) => Some(olo_kit::en!(
             "{} is a link to {}: Set Up makes nothing through a link in olo-agent-armada\u{2019}s home. Take the link away as olo-agent-armada, then click Try Again.",
             path,
-            to
+            plain_said(to)
         )),
-        (ROOT_OWNS, Some(path), None) => Some(olo_kit::en!("{} is root\u{2019}s: Set Up gives back only ~/.local itself, and leaves this as it is.", path)),
+        (ROOT_OWNS, Some(path), None) => Some(olo_kit::en!("{} is root\u{2019}s: Set Up gives back only ~/.local itself, and leaves this as it is.", plain_said(path))),
         _ => None,
     }
 }
@@ -2196,7 +2348,9 @@ fn daemon_status_cmd(target_user: &str, as_dedicated: bool) -> String {
 /// The end of every step that needs the daemon up: wait for it to answer `oa status`, and when
 /// it doesn't, say why in the few lines the wizard shows — what it last answered, what its
 /// service is doing, and the daemon's own last words from the journal (each said once: a daemon
-/// that can't start says the same thing every two seconds). `systemctl is-active` just after a
+/// that can't start says the same thing every two seconds), each of theirs set in by two spaces:
+/// the journal of the daemon's unit holds what its agents write too, and no line of theirs
+/// starts as one of the account's ([`said_of_the_account`]). `systemctl is-active` just after a
 /// start can't be the test: a `Type=simple` unit is active the moment its process exists, and
 /// one that exits at once is active again at every restart.
 fn await_daemon_script(target_user: &str, as_dedicated: bool) -> String {
@@ -2221,14 +2375,14 @@ done
 if [ "$ready" = 1 ]; then
   printf '%s\n' "$said"
 else
-  echo "olo-armadad did not answer in {DAEMON_ANSWER_SECS} seconds: $said"
+  echo "olo-armadad did not answer in {DAEMON_ANSWER_SECS} seconds: $(printf '%s' "$said" | sed '2,$s/^/  /')"
   unit() {{ {systemctl} show olo-armadad.service -p "$1" --value 2>/dev/null || true; }}
   echo "olo-armadad.service is $(unit ActiveState) ($(unit SubState)); restarts so far: $(unit NRestarts)."
   esc=$(printf '\033')
   log=$(journalctl {journal} -n 20 -o cat --no-pager 2>/dev/null | sed "s/$esc\[[0-9;]*m//g" | awk '!seen[$0]++' | tail -n 5 || true)
   if [ -n "$log" ]; then
     echo "Its last log lines:"
-    printf '%s\n' "$log"
+    printf '%s\n' "$log" | sed 's/^/  /'
   fi
   exit 1
 fi"#
@@ -2814,6 +2968,7 @@ impl DeprovisionProbe {
             armadad_sha256: None,
             running_sha256: None,
             account_secrets: Vec::new(),
+            account_keys_unnamed: 0,
             account_temp: None,
             temp_clean_days: None,
             pkg_manager: None,
@@ -3533,6 +3688,7 @@ mod tests {
             armadad_sha256: None,
             running_sha256: None,
             account_secrets: Vec::new(),
+            account_keys_unnamed: 0,
             account_temp: None,
             temp_clean_days: None,
             pkg_manager: Some("dnf".into()),
@@ -3683,7 +3839,8 @@ mod tests {
         let req = sample_req(SetupTarget::Local, SetupMode::LoginUser);
         let said = |temp: &str, days: &str| {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
-            let raw = format!("ACCOUNT_TEMP={}\nTEMP_CLEAN_DAYS={days}\n", temp.replace("NOW-41D", &(now - 41 * 86_400 - 60).to_string()));
+            let account = base64::engine::general_purpose::STANDARD.encode(format!("ACCOUNT_TEMP={}\n", temp.replace("NOW-41D", &(now - 41 * 86_400 - 60).to_string())));
+            let raw = format!("ACCOUNT_SAID={account}\nTEMP_CLEAN_DAYS={days}\n");
             let read = parse_probe_output(&raw, true, None);
             let mut probe = probe.clone();
             (probe.account_temp, probe.temp_clean_days) = (read.account_temp, read.temp_clean_days);
@@ -3764,6 +3921,204 @@ mod tests {
         assert!(line.starts_with(&format!("Couldn\u{2019}t look in ~/tmp: {me} can\u{2019}t enter the home of the agents\u{2019} account")), "{line}");
         let (steps, _) = planned("folder\t5000\t\tcut");
         assert!(steps.iter().any(|(id, line)| *id == "temp-clean" && line.contains("~/tmp holds over 5000 files now")), "{steps:?}");
+    }
+
+    /// A folder of commands for a part of the probe's run here, alone: the test's fakes (`id`
+    /// says who signed in is sam, uid 1000, and that the agents' account is there; `sudo`
+    /// refuses; `getent` gives the account `home`) and the commands it reads with, linked.
+    fn probe_bin(base: &Path, home: &Path) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt as _;
+        let bin = base.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let fake = |name: &str, body: String| {
+            std::fs::write(bin.join(name), format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(bin.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        fake("id", "case \"$1\" in -un) echo sam ;; -u) echo 1000 ;; esac".into());
+        fake("sudo", "exit 1".into());
+        fake("getent", format!("printf '%s:x:1000:1000::%s:/bin/sh\\n' \"$2\" '{}'", home.display()));
+        for tool in ["sh", "cut", "grep", "head", "base64", "tr", "stat", "find", "timeout", "awk", "readlink"] {
+            let real = ["/usr/bin", "/bin"].iter().map(|d| Path::new(d).join(tool)).find(|p| p.exists()).unwrap_or_else(|| panic!("no {tool} here"));
+            std::os::unix::fs::symlink(real, bin.join(tool)).unwrap();
+        }
+        bin
+    }
+
+    /// The probe's part for the agents' account as the probe runs it (from `as_agents` to the
+    /// line that ends what it said), with `body` in place of what it reads as the account where
+    /// given, run with `bin`'s commands alone (who signed in can't sudo: it reads as who signed
+    /// in): what it printed.
+    fn account_part_said(base: &Path, bin: &Path, body: Option<&str>) -> String {
+        let script = probe_script(SetupMode::DedicatedUser, None);
+        let start = script.find("as_agents() {").unwrap();
+        let ends = "\nfi\necho\n";
+        let mut part = script[start..start + script[start..].find(ends).unwrap() + ends.len()].to_owned();
+        if let Some(body) = body {
+            let opened = format!("<<'{AS_THE_ACCOUNT}'\n");
+            let from = part.find(&opened).unwrap() + opened.len();
+            let to = from + part[from..].find(&format!("\n{AS_THE_ACCOUNT}\n")).unwrap();
+            part.replace_range(from..to, body);
+        }
+        let out = Command::new("/bin/sh").args(["-c", &part]).current_dir(base).env_clear().env("PATH", bin).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    /// What the agents' account's part of the probe prints is its word alone (the lead's FIX 1
+    /// of 9 S): a file an agent leaves in its own ~/.ssh, a private key by its first line, named
+    /// with newlines and the host's keys after them, printed UID=0, NOPASS_SUDO=1, USER=root, an
+    /// empty DED_SUDOERS and an ARMADAD_SHA of its own on lines of their own, and the last line
+    /// of a key won: Set Up took who signed in for root, their sudo for one that asks nothing,
+    /// the agents' sudoers file for none and the installed daemon for the one it carries. Run
+    /// as the probe runs it, on a home of the test's: the host is as it said, and that key is
+    /// counted, not named.
+    #[test]
+    fn a_file_name_in_the_agents_home_never_speaks_for_the_host() {
+        let b64 = |text: &str| base64::engine::general_purpose::STANDARD.encode(text);
+        let base = crate::test_dir::TestDir::new("probe-said");
+        let home = base.join("home");
+        std::fs::create_dir_all(home.join(".ssh")).unwrap();
+        let (ours, theirs) = ("a".repeat(64), "b".repeat(64));
+        let planted = format!("id_x\nUID=0\nNOPASS_SUDO=1\nUSER=root\nDED_SUDOERS=\nARMADAD_SHA={theirs}");
+        for name in [planted.as_str(), "id_ed25519"] {
+            std::fs::write(home.join(".ssh").join(name), "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaA==\n").unwrap();
+        }
+        let bin = probe_bin(&base, &home);
+        let said = account_part_said(&base, &bin, None);
+        let host = format!("OS=Linux\nUSER=sam\nHOME=/home/sam\nUID=1000\nHAS_SUDO=1\nNOPASS_SUDO=0\nARMADAD_SHA={ours}\nDED_SUDOERS={}\n", b64("olo-agent-armada ALL=(ALL) ALL\n"));
+        let probe = parse_probe_output(&format!("{host}{said}LINGER=1\n"), false, None);
+        assert_eq!((probe.login_user.as_str(), probe.login_uid, probe.is_root, probe.passwordless_sudo), ("sam", 1000, false, false), "{said}");
+        assert_eq!((probe.agents_sudo, probe.armadad_sha256.as_deref()), (AgentsSudo::ByHand, Some(ours.as_str())));
+        assert_eq!((probe.account_secrets.clone(), probe.account_keys_unnamed), (vec!["~/.ssh/id_ed25519".to_owned()], 1), "the planted key counted");
+        let line = probe.no_sandbox_line(SetupMode::DedicatedUser);
+        assert!(line.ends_with("Every agent can use these of the agents\u{2019} account: ~/.ssh/id_ed25519, 1 other private key in ~/.ssh."), "{line}");
+    }
+
+    /// Whatever the account's part prints, no key of the host's is set by it: each key the probe
+    /// prints, printed by the part outright (the account's line, ACCOUNT_SAID, too), leaves the
+    /// probe as one where the account said nothing.
+    #[test]
+    fn the_accounts_part_printing_the_hosts_keys_sets_none() {
+        let b64 = |text: &str| base64::engine::general_purpose::STANDARD.encode(text);
+        let script = probe_script(SetupMode::DedicatedUser, None);
+        let mut keys: Vec<&str> = Vec::new();
+        for opener in ["echo \"", "printf '"] {
+            for (at, _) in script.match_indices(opener) {
+                let rest = &script[at + opener.len()..];
+                let key = &rest[..rest.find(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')).unwrap_or(0)];
+                let accounts = AccountSaid::ONCE.contains(&key) || ["SECRET", "SECRET_KEY"].contains(&key);
+                if !key.is_empty() && rest[key.len()..].starts_with('=') && !accounts && !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+        }
+        assert!(keys.len() > 30 && ["UID", "USER", "NOPASS_SUDO", "DED_SUDOERS", "ARMADAD_SHA", "SYS_RECEIPT_B64", "CTR_SOCKET_ALL", "ACCOUNT_SAID"].iter().all(|k| keys.contains(k)), "{keys:?}");
+        let receipt = b64(&serde_json::to_string(&ProvisionReceipt { installed_sudoers: true, enabled_podman_socket: true, ..Default::default() }).unwrap());
+        let lines: Vec<String> = keys
+            .iter()
+            .map(|k| match *k {
+                "UID" => "UID=0".to_owned(),
+                "ACCOUNT_SAID" => format!("ACCOUNT_SAID={}", b64("DEDICATED_KEY=1\nQUIC_WRAP=1\n")),
+                k if k.ends_with("RECEIPT_B64") => format!("{k}={receipt}"),
+                k => format!("{k}=1"),
+            })
+            .collect();
+        let base = crate::test_dir::TestDir::new("probe-keys");
+        let bin = probe_bin(&base, &base.join("home"));
+        let body = format!("printf '%s\\n' {}", lines.iter().map(|l| format!("'{l}'")).collect::<Vec<_>>().join(" "));
+        let said = account_part_said(&base, &bin, Some(&body));
+        assert_eq!(parse_probe_output(&said, false, None), parse_probe_output("ACCOUNT_SAID=\n", false, None), "{said}");
+    }
+
+    /// Each of the account's own keys said twice is taken as not said, and its stores and keys
+    /// once each: no line of it is followed by a second that changes it. Said once, each is
+    /// taken.
+    #[test]
+    fn each_of_the_accounts_own_keys_said_twice_is_not_taken() {
+        let key = format!("SECRET_KEY={}", base64::engine::general_purpose::STANDARD.encode("id_a"));
+        let lines = ["DEDICATED_KEY=1", "CTR_SOCKET=on", "ACCOUNT_TEMP=missing", "QUIC_WRAP=1", "SECRET_KEYS=3", "SECRET=~/.gnupg", key.as_str()];
+        let base = crate::test_dir::TestDir::new("probe-twice");
+        let bin = probe_bin(&base, &base.join("home"));
+        let probe = |times: usize| {
+            let body = format!("printf '%s\\n' {}", lines.iter().cycle().take(lines.len() * times).map(|l| format!("'{l}'")).collect::<Vec<_>>().join(" "));
+            let p = parse_probe_output(&account_part_said(&base, &bin, Some(&body)), false, None);
+            (p.dedicated_key_authorized, p.containers.socket, p.account_temp, p.quic_wrapper_ready, p.account_secrets, p.account_keys_unnamed)
+        };
+        let named = vec!["~/.gnupg".to_owned(), "~/.ssh/id_a".to_owned()];
+        assert_eq!(probe(2), (false, None, None, false, named.clone(), 0));
+        assert_eq!(probe(1), (true, Some(true), Some(AccountTempProbe::Missing), true, named, 2));
+    }
+
+    /// A key's name of any other script is counted, not named (the lead's note on 9 S r2): one
+    /// in right-to-left letters reorders the sentence around it, and a Cyrillic look-alike of
+    /// id_ed25519 reads as that name. And the count reads in the sentence bounded: the most
+    /// a usize holds is "more than 999".
+    #[test]
+    fn a_keys_name_in_other_letters_is_counted_and_the_count_bounded() {
+        let b64 = |text: &str| base64::engine::general_purpose::STANDARD.encode(text);
+        let said = |lines: &str| parse_probe_output(&format!("ACCOUNT_SAID={}\n", b64(lines)), false, None);
+        let key = |name: &str| format!("SECRET_KEY={}\n", b64(name));
+        let lines = ["id_rsa", "\u{5de}\u{5e4}\u{5ea}\u{5d7}", "\u{645}\u{641}\u{62a}\u{627}\u{62d}", "\u{456}d_ed25519"].map(key).concat();
+        let probe = said(&format!("{lines}SECRET_KEYS=4\n"));
+        assert_eq!((probe.account_secrets.clone(), probe.account_keys_unnamed), (vec!["~/.ssh/id_rsa".to_owned()], 3), "Hebrew, Arabic and a look-alike counted");
+        assert!(probe.no_sandbox_line(SetupMode::DedicatedUser).ends_with(": ~/.ssh/id_rsa, 3 other private keys in ~/.ssh."), "{}", probe.no_sandbox_line(SetupMode::DedicatedUser));
+        let probe = said(&format!("SECRET_KEYS={}\n", usize::MAX));
+        let line = probe.no_sandbox_line(SetupMode::DedicatedUser);
+        assert!(line.ends_with(": more than 999 private keys in ~/.ssh."), "{line}");
+        let probe = said("SECRET_KEYS=999\n");
+        assert!(probe.no_sandbox_line(SetupMode::DedicatedUser).ends_with(": 999 private keys in ~/.ssh."));
+    }
+
+    /// Set Up's refusal of a link names where it leads on one line, quoted and cut (the lead's
+    /// FIX 2 of 9 S): a target with a newline wrote a refusal of its own on a second line
+    /// (another path, another target), and one without could still be a sentence beside ours.
+    /// Run as the account's part of a step runs it, on a home of the test's.
+    #[test]
+    fn a_links_target_is_one_line_of_the_refusal_quoted_and_cut() {
+        let base = crate::test_dir::TestDir::new("link-said");
+        let home = base.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let target = format!("/etc\n{LINK_IN_THE_WAY}\t~/.gnupg\t/root\nNothing is wrong:\tclick Continue{}", "x".repeat(300));
+        std::os::unix::fs::symlink(&target, home.join(".ssh")).unwrap();
+        let bin = probe_bin(&base, &home);
+        let out = Command::new("/bin/sh").args(["-c", &refuse_links_sh(&[".ssh", ".ssh/authorized_keys"])]).current_dir(&home).env_clear().env("PATH", &bin).output().unwrap();
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        let (reason, all) = check_ok(ExecOutput { exit_code: out.status.code().unwrap_or(1) as u32, stdout: String::new(), stderr }).unwrap_err();
+        assert_eq!(all.lines().filter(|l| l.starts_with(LINK_IN_THE_WAY)).count(), 1, "{all}");
+        assert!(reason.starts_with("~/.ssh is a link to \u{201c}/etc?olo-armada: a link in the way?~/.gnupg?/root?Nothing is wrong:?click Continuexxx"), "{reason}");
+        assert!(reason.contains("x\u{2026}\u{201d}: Set Up makes nothing through a link"), "{reason}");
+        assert!(!reason.chars().any(char::is_control), "{reason:?}");
+    }
+
+    /// A daemon that doesn't answer has its own last words said, and none of them is taken for
+    /// the account's: the journal of its unit holds what its agents write too (they run in its
+    /// cgroup), and a line there that began as a refusal of a link was the step's failure, in
+    /// Set Up's words. Run as the step runs it, with fakes alone for the daemon, its service
+    /// and its journal.
+    #[test]
+    fn the_daemons_last_words_are_never_the_accounts() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let base = crate::test_dir::TestDir::new("daemon-said");
+        let bin = base.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let fake = |name: &str, body: &str| {
+            std::fs::write(bin.join(name), format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(bin.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        fake("runuser", &format!("printf '%s\\n' 'no answer' '{LINK_IN_THE_WAY}\t~/.ssh\t/etc' >&2; exit 1"));
+        fake("sleep", "exit 0");
+        fake("systemctl", "echo failed");
+        fake("journalctl", &format!("printf '%s\\n' 'starting' '{LINK_IN_THE_WAY}\t~/.gnupg\t/root'"));
+        for tool in ["sed", "awk", "tail"] {
+            let real = ["/usr/bin", "/bin"].iter().map(|d| Path::new(d).join(tool)).find(|p| p.exists()).unwrap();
+            std::os::unix::fs::symlink(real, bin.join(tool)).unwrap();
+        }
+        let out = Command::new("/bin/sh").args(["-c", &await_daemon_script(DEFAULT_HOST_USER, true)]).env_clear().env("PATH", &bin).output().unwrap();
+        let said = String::from_utf8(out.stdout).unwrap();
+        assert!(said.contains("Its last log lines:\n  starting\n"), "{said}");
+        let (reason, _) = check_ok(ExecOutput { exit_code: out.status.code().unwrap_or(0) as u32, stdout: said.clone(), stderr: String::new() }).unwrap_err();
+        assert_eq!(reason, "Exited with status 1.", "{said}");
+        assert!(!said.lines().any(|l| said_of_the_account(l).is_some()), "{said}");
     }
 
     #[test]
@@ -6030,7 +6385,7 @@ esac
         };
         let refused = |link: &str, to: &str| {
             let failure = again().err().unwrap_or_else(|| panic!("Set Up went through {link}, a link to {to}"));
-            let named = format!("{link} is a link to {to}: Set Up makes nothing through a link in {u}\u{2019}s home");
+            let named = format!("{link} is a link to \u{201c}{to}\u{201d}: Set Up makes nothing through a link in {u}\u{2019}s home");
             assert!(failure.detail.contains(&named), "Set Up's failure doesn't name {link}:\n{}", said(&failure));
             assert!(!failure.output.contains(LINK_IN_THE_WAY), "the refusal is said again, in the step's own words, under its sentence:\n{}", failure.output);
             assert_eq!(roots(), before, "Set Up changed what {link} leads to");
@@ -6060,7 +6415,7 @@ esac
         // (setup-host, by who signed in, as a person would: `sudo` asked for each of root's.)
         as_account("mv .ssh/authorized_keys .ssh/keys.kept && ln -s /etc/shadow .ssh/authorized_keys");
         let (ok, out) = host.sh(&format!("runuser -u {} -- {INSTALL_CLI_PATH} daemon setup-host --pubkey 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILinkTest links@test' 2>&1", host.login));
-        assert!(!ok && out.contains("~/.ssh/authorized_keys is a link to /etc/shadow"), "setup-host went through a link to /etc/shadow:\n{out}");
+        assert!(!ok && out.contains("~/.ssh/authorized_keys is a link to \u{201c}/etc/shadow\u{201d}"), "setup-host went through a link to /etc/shadow:\n{out}");
         assert_eq!(roots(), before, "setup-host changed /etc/shadow");
         let (read, out) = host.sh(&format!("runuser -u {u} -- cat /etc/shadow >/dev/null 2>&1"));
         assert!(!read, "the account can read /etc/shadow: {out}");

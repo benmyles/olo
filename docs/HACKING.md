@@ -41168,13 +41168,34 @@ in it is a fixture, a demo or a painted stand-in):
   Each first refuses a link where it makes something: named with where
   it leads, in words on the step (`refuse_links_sh`,
   `said_of_the_account`), and the step ends there; nothing is removed for
-  the person. Root's one deed by a path in the home is `~/.local` given
-  back where an older Set Up left it root's (`mend_local_sh`: `stat` and
-  `chown -h`, which follow no link); what else of `~/.local` is root's
+  the person. Where a link leads, and a name of what root owns in
+  `~/.local`, is any text an agent chose: the shell makes it one line
+  (each control character a `?`, 240 bytes at most: `PLAIN_SH`), and the
+  app shows it quoted and cut at 120 characters (`plain_said`), so it
+  never makes a line of its own or reads as our sentence;
+  setup-host's refusal on stderr likewise, cut at 120 bytes. Root's one
+  deed by a path in the home is `~/.local` given back where an older Set
+  Up left it root's (`mend_local_sh`: `stat` and `chown -h`, which
+  follow no link); what else of `~/.local` is root's
   the account names, and nothing mends. The probes read the home as the
   account too (`as_agents`: `runuser` where who signed in is root, `sudo
   -n runuser` where sudo asks nothing, else as who signed in, never as
-  root). `oa daemon setup-host` keeps the rule: every command it gives
+  root; in that last case, on a host whose homes anyone can read,
+  Debian's 0755, it is the person's own account that reads the names in
+  the agents' `~/.ssh`, the person and never root). What the account's
+  part prints is taken as the account's word alone: `as_agents` carries
+  its whole output on in one line, `ACCOUNT_SAID`, in base64 (64 KiB at
+  most, its stderr dropped), which nothing it prints can end or add to,
+  and the app reads in it the account's own keys and nothing else, each
+  said once (`AccountSaid`: one said twice is taken as not said). A
+  key's file name is sent in base64 too, and shown only where it is
+  plain (`plain_file_name`: ASCII letters, digits and `._-+@`, 64 at
+  most, so no right-to-left letter reorders the sentence and no
+  look-alike reads as another name; the first 8 at most): any other is
+  counted, "1 other private key in ~/.ssh", and past 999 "more than
+  999". (FIX 1 of 9 S: a key named with newlines printed `UID=0` and
+  `NOPASS_SUDO=1` on lines of their own, and the last line of a key
+  won.) `oa daemon setup-host` keeps the rule: every command it gives
   root goes through one function (`provision`), and the account makes,
   reads and writes its folders and keys itself. A test renders every
   root script of both wizards, and the probes, and finds the home named
