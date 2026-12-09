@@ -43839,9 +43839,16 @@ in it is a fixture, a demo or a painted stand-in):
   the clock never moves a step from beside to under (by a third of the
   line, "Run the upgrade on the test desktop" wrapped beside "qa · 4 min
   ago", and a step moved beside its words as "59 min ago" became "1 h
-  ago"); the agent is told how many stand under and why. Under its
-  words they take the column's width, and who is cut short with "…"
-  (whole in its tip and to agents), never when. A pin's foot ("b-x · 4
+  ago"); the agent is told how many stand under and why. Beside, they
+  end where the line ends, as a step's word alone does ("Failed"): set
+  right in their box, its step's word in the box with them, so the room
+  its words don't take as they turn is at the box's left, never between
+  the word and who. Under its words they take the column's width, and
+  who is cut short with "…" (whole in its tip and to agents), never
+  when. A step's detail is under its words and who and when, the step's
+  whole line wide: never narrowed by who and when beside the words
+  (beside "Short", a long handle left its detail the width of one word,
+  four lines deep). A pin's foot ("b-x · 4
   min ago"; with a source, "changed …" after how it updates) is such a
   view too (`blocks::FootLine`, place (0, 0) in `PinsPane::times`): its
   words and their order as they were, its age following the clock. A
