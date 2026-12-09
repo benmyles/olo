@@ -1657,6 +1657,13 @@ mod tests {
         let (asker, daemon) = UnixStream::pair().unwrap();
         (&asker).write_all(sized("gone").as_bytes()).unwrap();
         drop(asker);
+        // (Gone once every copy of it is closed: a program another test starts holds one from
+        // its fork to its exec. Read before then, its asker was there still and its ask was
+        // carried out: 1 suite in 180 at a load of 140.)
+        let mut end = libc::pollfd { fd: daemon.as_raw_fd(), events: 0, revents: 0 };
+        // SAFETY: one pollfd of a descriptor `daemon` holds open.
+        let hung_up = unsafe { libc::poll(&mut end, 1, 10_000) } == 1 && end.revents & libc::POLLHUP != 0;
+        assert!(hung_up, "its asker's close never came");
         serve_peoples(&eng, daemon, asks.ask());
         assert!(!made("gone"), "an ask carried out whose asker had gone before it was read");
         assert!(asks.none());

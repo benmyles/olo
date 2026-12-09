@@ -1699,14 +1699,16 @@ real clock with a bound under 5 s, and what became of each (bounds of
 | engine `a_copy_is_kept_once_a_terminal_offered_without_its_text_and_taken_by_a_person` | 2.5 s quiet | the newest copy offered at rest | waits for the newest's own offer (gives up at 20 s), pushes read on their own thread, the program's copies in 30 writes, not 1,000 |
 | engine `a_presence_channel_is_bounded_and_a_persons_alone` | 1 s quiet | the last of twenty moves told | read till the last move is told (5 s a push) |
 | engine `the_waiting_hook_is_held_until_its_run_is_at_rest_then_given_what_is_kept` | 3 s | a waiter given what a lost answer held | gives up at 30 s (never given, it waits for good) |
-| the same | 0.5 s | a waiter given at once | left: the wrong case is a second; no room |
+| the same | 0.5 s | a waiter given at once | left: the wrong case is a second; no room. Seen: 0.54 s, 1 suite in 72 at a load of 152 (engine.rs:13596) |
 | engine `a_wait_on_a_job_no_one_follows_answers_at_once` | 2 s | two waits answered at once | 10 s (held, each waits its 30 s) |
 | keys `a_desktop_that_stops_reading_holds_nothing` | 2 s | closing lets an ask go at once | 10 s (held, it waits the ask's 30 s) |
 | engine `a_terminal_an_update_ends_takes_the_old_tree_of_terminals_with_it` | (no clock) | its going said | waited for: the tree goes and its audit is written after (1 of 18) |
-| engine `one_run_of_an_agent_through_a_restart` | 0.4 s | a run alive by a beat every 50 ms | left: a run starved 0.4 s reads as ended; not seen in 18 runs |
+| engine `one_run_of_an_agent_through_a_restart` | 0.4 s | a run alive by a beat every 50 ms | judged once it settles, 10 s at most (one going and the newest begun, or none): one look 0.6 s after the answers read a run not yet begun as none, 3 suites in 36 at a load of 107 to 115, and none in 72 with the wake at a start's save or without it |
+| engine `without_an_app_to_draw_it_the_agent_is_told_why_and_what_was_cut` | 1 s | a set answered at once with no app to draw it | the engine's clock held (a set that waited for an app waits for good), and 30 s to give up: 1.13 s, 1 suite in 36 at a load of 161 |
+| activity `a_pin_changed_every_100_ms_for_3_s_is_one_event_one_item_and_a_push_a_second` | `PINS_PUSHED_EVERY` + 0.3 s | the last push the newest (activity.rs:1461) | left: its 30 changes are 100 ms apart by the real clock. Seen: the last push 26 and 28 of 30, 4 suites in 84 at a load of 104 to 189 |
 | engine `people_see_each_other_on_the_agents_in_front_of_them` | 4 s | an app's closing pushed at once | left: each push waited 5 s at most already; not seen |
 | engine `the_typed_road_types_only_into_an_empty_field_and_never_a_second_line_unanswered` | 2 s (`PERSON_TYPING`) | which answer to expect | can't fail so: a slow run changes the answer expected, not the verdict |
-| activity `a_list_costs_what_it_lists_not_what_the_tree_has_done` | 200 ms, 50 ms | a list's cost (the wrong one 0.9 s) | left: a cost; not seen |
+| activity `a_list_costs_what_it_lists_not_what_the_tree_has_done` | 200 ms, 50 ms | a list's cost (the wrong one 0.9 s) | left: a cost. Seen: 207 ms to 1.18 s, 5 suites in 84 at a load of 152 to 189 (activity.rs:1845) |
 | kit-base store `written_whole_and_private` | 1 s (`flush`) | flush wrote what was saved | the code's: `flush` writes on its own thread |
 | kit-base `clock::due_at_its_time_or_woken` | 0.2, 4, 2 s | at once, at its time, woken | left: the bound tells a poll's second from at once; not seen |
 | kit-base `instance::a_launch_is_taken_or_refused`, `the_running_copy_is_waited_for` | 1 s, 0.1 s | at once | left; the 150 ms is a lower bound (a slow run passes it) |
@@ -1714,6 +1716,40 @@ real clock with a bound under 5 s, and what became of each (bounds of
 | kit-base `commands::a_served_socket_stops_when_told` | 2 s | stopped | gives up at 30 s (not stopped, it is answered for good) |
 | kit-base `files::…::sniff_text_and_kind_for_never_block_on_extensionless_fifo`, folder-view `fs::…_roundtrip` | 3 s | a FIFO never blocks | gives up at 30 s (blocked, it never answers) |
 | folder-view `watch::tests` (`wait`) | 3 s, and 50 ms after `set` | a change told | the watch's word that it is in place (`Change::Watched`, the watcher's mend) waited for in place of the 50 ms, and 30 s to give up |
+
+Seen failing in the same 108 suites of armada-core (2026-12-09, at a load of 70 to 185:
+36 with the start's wake, then 72 taken in turns with it and without), with no bound
+under 5 s of the real clock:
+
+- engine `runs_cut_off_at_once_are_told_once`: "Directory not empty" at
+  its `remove_dir_all` of the run folder, 4 suites in 72 at a load of
+  132 to 152 (none in the 36 without the wake, though it starts no
+  agent). Removed file by file, the daemon made an agent's sockets again
+  inside the folder before it went. Now renamed away first, gone at
+  once, as a login's is unmounted.
+- endpoints `an_ask_whose_asker_has_gone_before_it_is_read_is_not_acted_on`: its ask
+  carried out, 1 suite in 180. A socket is closed once every copy of it is: a program
+  another test starts holds one from its fork to its exec. Now it waits (10 s at most)
+  for the asker's close to reach the daemon's end before that is served.
+- engine `claude_starts_with_its_hooks_in_one_settings_and_a_conversation_that_never_began_starts_afresh`:
+  a hook sent on its run's sockets once the run had ended was refused as a run's that
+  has ended where the watch retired them, as it tells the end, between the test taking
+  them and the daemon reading them: 2 in 36 with the wake, which tells this end as the
+  start saves its record, none without. Its first run now keeps going till the hook is
+  sent.
+- engine `codex_without_the_flag_starts_without_it` (engine.rs:15142, "started again
+  without it: not within 20 s"): 1 suite in 108. It waits for the watch to see a run
+  refuse the flag a kept yes gave it and start it again without; why it didn't is not
+  known.
+- engine `auto_approve_types_nothing_into_a_box_taller_than_its_terminal`
+  (engine.rs:15745, "left for a person, said: not within 30 s"): 3 suites in 108 (2 of
+  them without the wake). It waits for the watch to read a tall box a 5 s hook can't
+  hold and say it is left for a person; why it didn't is not known.
+- engine `a_look_of_the_watch_does_not_undo_a_pause_made_while_it_looked`
+  (engine.rs:10339, "what the look found wasn't saved"), and engine
+  `what_was_typed_is_taken_only_on_a_screen_drawn_after_it` (engine.rs:14251, "told
+  delivered before it was taken"): once each in 12 more suites at a load of 170 to 189;
+  not looked into.
 
 ### A helper for hosts, tried by hand
 

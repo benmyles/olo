@@ -7534,7 +7534,12 @@ for i in range(0, len(args), 2):
             let id = eng.db.get_agent("t", handle).unwrap().agent_id;
             eps.push(eng.endpoints.open(&eng, "t", handle, &id, false).unwrap());
         }
-        std::fs::remove_dir_all(dir.join("run")).unwrap();
+        // (Gone at once, as a login's is unmounted. Removed file by file, the daemon made an
+        // agent's sockets again inside it before it went, and its removal failed, "Directory
+        // not empty": 4 suites in 72 at a load of 132 to 152.)
+        let gone = dir.join("run-gone");
+        std::fs::rename(dir.join("run"), &gone).unwrap();
+        std::fs::remove_dir_all(&gone).unwrap();
         until("both cut off", 10, &|| eps.iter().all(|ep| ep.cut_off().is_some()));
         for ep in &eps {
             let why = ep.cut_off().unwrap();
@@ -9947,9 +9952,18 @@ for i in range(0, len(args), 2):
         pin_tree(&eng, &dir);
         let view = serde_json::json!({ "type": "column", "children": [{ "type": "heading", "text": "{{title}}" }, { "type": "list", "items": "{{done}}" }] });
         let data = serde_json::json!({ "title": "Sprint \u{202e}12", "done": (0..74).map(|n| format!("item {n}")).collect::<Vec<_>>() });
-        let started = Instant::now();
-        let alone = looked(set_pin(&eng, agent_caller(&eng, "website", "b-1"), view.clone(), data.clone(), true));
-        assert!(started.elapsed() < Duration::from_secs(1), "it waited {:?} for no app", started.elapsed());
+        // (Its clock held: a set that waited for an app waits for good, its bound never
+        // reached, and this gives up at 30 s. Judged by the real clock it had a second, which
+        // a set answered at once passed on a busy computer: 1.13 s, 1 suite in 36 at 161.)
+        eng.hold_clock();
+        let (tx, rx) = std::sync::mpsc::channel();
+        {
+            let (eng, view, data) = (eng.clone(), view.clone(), data.clone());
+            std::thread::spawn(move || {
+                let _ = tx.send(set_pin(&eng, agent_caller(&eng, "website", "b-1"), view, data, true));
+            });
+        }
+        let alone = looked(rx.recv_timeout(Duration::from_secs(30)).expect("it waited for an app with none connected"));
         assert!(alone.pictures.is_empty() && alone.no_picture.as_deref().is_some_and(|w| w.contains("no app is connected")), "{alone:?}");
         assert_eq!(alone.caps.len(), 2, "{:?}", alone.caps);
         assert!(alone.caps.iter().any(|c| c.contains("74 items, the first 60 shown")) && alone.caps.iter().any(|c| c.contains("1 character that doesn’t show as itself")), "{:?}", alone.caps);
@@ -11393,15 +11407,30 @@ for i in range(0, len(args), 2):
             });
             let (stopped, start) = if stop_first { (said_first, said_second) } else { (said_second, said_first) };
             assert!(matches!(&stopped.data, Some(ResponseData::Verb(v)) if v.message == "`b-1` stopped, after its restart finished"), "{:?}", stopped.data);
-            let known = eng.ptys.get("site", "b-1").is_some_and(|s| s.is_alive());
-            let alive = beating();
+            // (Judged once it settles, 10 s at most: where the Stop came first, one run going
+            // and the newest begun; where it came last, none. One look 0.6 s after the answers
+            // read a run that hadn't yet begun as none, 3 suites in 36 at a load of 107 to 115.
+            // Two going never settle to one, and one left going never to none.)
+            let settled = |going: usize, begun: usize| {
+                let by = Instant::now() + Duration::from_secs(10);
+                loop {
+                    let (alive, n) = (beating(), started());
+                    if (alive == going && n >= begun) || Instant::now() > by {
+                        return (alive, n);
+                    }
+                }
+            };
             if stop_first {
                 assert!(start.ok, "{:?}", start.error);
-                assert!(known && alive == 1, "{alive} runs going of {} started, the daemon's going: {known}", started());
+                let (alive, n) = settled(1, 3);
+                let known = eng.ptys.get("site", "b-1").is_some_and(|s| s.is_alive());
+                assert!(known && alive == 1, "{alive} runs going of {n} started, the daemon's going: {known}");
             } else {
                 assert_eq!(start.error_code.as_deref(), Some("already_running"), "{:?}", start.error);
                 assert!(start.error.as_deref().is_some_and(|e| e.contains("started again by its restart")), "{:?}", start.error);
-                assert!(!known && alive == 0, "{alive} runs going of {} started, the daemon's going: {known}", started());
+                let (alive, n) = settled(0, 0);
+                let known = eng.ptys.get("site", "b-1").is_some_and(|s| s.is_alive());
+                assert!(!known && alive == 0, "{alive} runs going of {n} started, the daemon's going: {known}");
             }
             std::fs::write(&quit, "").unwrap();
             until("its runs' end", 10, &|| beating() == 0);
