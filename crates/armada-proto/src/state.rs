@@ -89,8 +89,11 @@ pub struct ApprovalBox {
     /// its rows read as no request, a question or nothing: known from its hook's report of
     /// the request alone (`words_from` "hook", the call whole in `command`). It has no
     /// choices, and nothing is typed into it, by the daemon, Auto Approve or anyone's answer:
-    /// a person answers it in its terminal (ARMADA-HOST-4 B4). False on every box a daemon
-    /// before it raised.
+    /// a person answers it in its terminal (ARMADA-HOST-4 B4). And Pi's box whose numbers,
+    /// as its reader reads them, don't run 1, 2, 3 … from 1 (its top above the rows read, a
+    /// numbered list over it taken in): its words as read (`words_from` "screen"), no
+    /// choices, answered there the same (box-mends). False on every box a daemon before it
+    /// raised.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unread: bool,
 }

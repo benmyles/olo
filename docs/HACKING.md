@@ -39036,7 +39036,13 @@ first, and from its screen where it says nothing:
   screen's never allows a command it shows only part of: the reader's
   own word for that travels with the box (`ApprovalBox::shown_whole`,
   false in an older daemon's box), Pi's read by the line rule of its
-  own (`harness::command_shows_whole`). A choice the reader can't name
+  own (`harness::command_shows_whole`). Pi's choices are the numbers
+  its rows show; where the numbers its reader reads (its last 28 rows)
+  don't run 1, 2, 3 … from 1, with none missed or twice (the box's top
+  above them, a numbered list over it taken in), its box is
+  `ApprovalBox::unread` in its screen's words: no choices, nothing
+  typed, `box_unread`, never guessed (box-mends: a tall terminal's box
+  had its 2 read as choice 1 and its No as choice 2). A choice the reader can't name
   (`ChoiceKind::Other`) is pressed only with `--allow-mode-change`.
 - **Auto Approve's countdown** (ARMADA-HOST-4 B3; `auto_answer.rs`).
   Each box Auto Approve may answer is answered after the agent's own

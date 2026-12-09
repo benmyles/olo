@@ -2064,18 +2064,27 @@ fn extract_approval_box(screen_text: &str) -> Option<ApprovalBox> {
         return None;
     }
 
-    let raw_opts = extract_numbered_options(&tail);
-    let mut choices = Vec::new();
-    for (idx, label) in raw_opts.into_iter().enumerate() {
-        let ll = label.to_ascii_lowercase().replace('’', "'");
-        let changes_mode = ll.contains("don't ask again") || ll.contains("always allow") || ll.contains("allow for this session") || ll.contains("auto-accept") || ll.contains("switch mode");
-        let is_reject = ll.starts_with("no") || ll.contains("cancel") || ll.contains("reject") || ll.contains("deny") || ll.contains("exit");
-        let safe_once = !changes_mode && !is_reject && (ll.starts_with("yes") || ll.contains("allow once") || ll.contains("run") || ll.contains("continue"));
-        choices.push(ApprovalChoice { index: idx + 1, label, changes_mode, safe_once, is_reject });
-    }
+    let rows = numbered_rows(&tail);
     // (No choices it shows: no box. Never "Yes (once)" / "No" made up for it.)
-    if choices.is_empty() {
+    if rows.is_empty() {
         return None;
+    }
+    // (Each choice is the number its row shows, the key that picks it. Numbers read that
+    // don't run 1, 2, 3 … from 1, with none missed or twice, are no box read whole: its top
+    // cut off above the rows read (a tall terminal: its 2 read as choice 1, its 3, "No", as
+    // choice 2, and `oa approve … 2` meant as No typed "2", don't ask again), or a numbered
+    // list over it taken in. Such a box is unread: shown to a person, nothing typed at it
+    // by anything (`ApprovalBox::unread`), its choices never guessed.)
+    let unread = !rows.iter().enumerate().all(|(i, (number, _))| *number == i + 1);
+    let mut choices = Vec::new();
+    if !unread {
+        for (index, label) in rows {
+            let ll = label.to_ascii_lowercase().replace('’', "'");
+            let changes_mode = ll.contains("don't ask again") || ll.contains("always allow") || ll.contains("allow for this session") || ll.contains("auto-accept") || ll.contains("switch mode");
+            let is_reject = ll.starts_with("no") || ll.contains("cancel") || ll.contains("reject") || ll.contains("deny") || ll.contains("exit");
+            let safe_once = !changes_mode && !is_reject && (ll.starts_with("yes") || ll.contains("allow once") || ll.contains("run") || ll.contains("continue"));
+            choices.push(ApprovalChoice { index, label, changes_mode, safe_once, is_reject });
+        }
     }
 
     let command = lines
@@ -2095,7 +2104,7 @@ fn extract_approval_box(screen_text: &str) -> Option<ApprovalBox> {
         approval_id: new_id(),
         tool,
         shown_whole: command_shows_whole(command.as_deref()),
-        unread: false,
+        unread,
         command,
         summary: tail_summary(&tail, 4),
         choices,
@@ -2389,7 +2398,13 @@ pub fn set_effort_command(cli: CliKind, effort: Effort) -> Option<String> {
 }
 
 fn extract_numbered_options(text: &str) -> Vec<String> {
-    let mut opts = Vec::new();
+    numbered_rows(text).into_iter().map(|(_, option)| option).collect()
+}
+
+/// Each numbered row of `text`, top first: the number it shows (0 for one too long to be a
+/// choice's) and its words.
+fn numbered_rows(text: &str) -> Vec<(usize, String)> {
+    let mut rows = Vec::new();
     for line in text.lines() {
         let t = line.trim().trim_start_matches(['❯', '›', '>', '*', '•', ' ']);
         if let Some((num, rest)) = t.split_once('.')
@@ -2397,10 +2412,10 @@ fn extract_numbered_options(text: &str) -> Vec<String> {
             && !num.trim().is_empty()
             && !rest.trim().is_empty()
         {
-            opts.push(rest.trim().to_owned());
+            rows.push((num.trim().parse().unwrap_or(0), rest.trim().to_owned()));
         }
     }
-    opts
+    rows
 }
 
 /// What a screen says of an account signed out, of words the provider's filter held, of a
@@ -2694,6 +2709,46 @@ mod tests {
             }
         }
 
+    }
+
+    /// Pi's box, read by Pi's own reader from its last 28 rows (the shared reader doesn't know
+    /// Pi's screens): each choice is the number its row shows, the key `oa approve` types. A
+    /// box whose numbers don't run 1, 2, 3 … from 1 is unread, its choices never guessed: one
+    /// whose first choice is above the rows read (a tall terminal's rows under it), where its
+    /// 2 was read as choice 1 and its 3, No, as choice 2, so `oa approve … 2` meant as No
+    /// typed "2", don't ask again; and one under a numbered list taken in with it.
+    /// (box-mends, found by builder-3 in aa-rules.)
+    #[test]
+    fn pis_box_choices_are_the_numbers_it_shows_and_one_read_short_or_under_a_list_is_unread() {
+        let codex_box = |command: &str| {
+            format!("  Would you like to run the following command?\n\n  $ {command}\n\n› 1. Yes, proceed (y)\n  2. Yes, and don't ask again for commands that start with `{command}` (p)\n  3. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel")
+        };
+        let read = |screen: &str| match classify_screen(CliKind::Pi, screen, &AgentState::Working).0 {
+            AgentState::WaitingApproval(b) => b,
+            other => panic!("no box read: {other:?}\n{screen}"),
+        };
+        let choices = |b: &ApprovalBox| b.choices.iter().map(|c| (c.index, c.safe_once, c.changes_mode, c.is_reject)).collect::<Vec<_>>();
+
+        // The plain box, as before: its three choices by their numbers.
+        let plain = read(&codex_box("make deploy"));
+        assert!(!plain.unread);
+        assert_eq!(plain.command.as_deref(), Some("make deploy"));
+        assert_eq!(choices(&plain), [(1, true, false, false), (2, false, true, false), (3, false, false, true)]);
+        assert_eq!(plain.choices[2].label, "No, and tell Codex what to do differently (esc)");
+
+        // Its first choice above the 28 rows read: the rows of a tall terminal under it, its
+        // own footer at the foot.
+        let mut rows: Vec<String> = codex_box("make deploy").lines().map(str::to_owned).collect();
+        rows.extend(std::iter::repeat_n(String::new(), 23));
+        rows.push("  ~/src/site (main)".into());
+        let tall = read(&rows.join("\n"));
+        assert!(!tall.raw_box.contains("1. Yes, proceed") && tall.raw_box.contains("2. Yes, and don't ask again"), "{}", tall.raw_box);
+        assert!(tall.unread && tall.choices.is_empty(), "{:?}", choices(&tall));
+
+        // A numbered list over it, in what the agent said, taken in with it.
+        let listed = read(&format!("● Here is the plan:\n  1. Build the site\n  2. Deploy it\n\n{}", codex_box("make deploy")));
+        assert!(listed.unread && listed.choices.is_empty(), "{:?}", choices(&listed));
+        assert_eq!(listed.command.as_deref(), Some("make deploy"));
     }
 
     #[test]
