@@ -9,11 +9,14 @@ pin is drawn at across, light then dark, a sheet a scale.
 
 The fixtures (`BLOCK/CASE.json`: `{"title", "view", "data", "wide", "folds"}`; a string
 "@ago 5m", s, m, h or d, is the time that long before now) are made-up work by made-up
-people. Its run is as `dana`, never this account: the daemon's state, socket and runtime
+people. A kind's (`kind-KIND/CASE.json`) has `"kind": KIND` in place of a view, set as
+`oa pin set --kind KIND --data`: the daemon checks its data and makes its view; and
+`"files": {NAME: TEXT}`, the files its data names, each NAME made its key. Its run is as `dana`, never this account: the daemon's state, socket and runtime
 folder are in a folder of its own under /var/tmp (0700), and the daemon, the app and the
 headless session end with the tool however it ends (the daemon by PR_SET_PDEATHSIG, the
 session by `tsession start --owner`). The project `gallery`'s pins are each owned by
-`gallery-pins`, a command that is never started.
+`gallery-pins`, a command started only where a fixture has files: it puts them on their
+pins (`oa pin file`), as a pin's files come only from its own agent, and ends.
 
 The programs are ARMADA_BIN's (a build's folder), else the tree's target/debug:
 `jato build -p olo-armada -p olo-armadad` first. Sheets go to DIR (by default
@@ -23,12 +26,14 @@ of each picture (what it cut or moved to fit, what its layout check found).
 --only BLOCK… draws those blocks' alone; --keep leaves the scratch folder (its path said)
 once the run ends. A `picture` or `pictures` block shows no picture: a pin's pictures come
 only from its agent's own run, and gallery-pins never runs. `self-test` checks every fixture against its block's shape (naming the
-fixture and the key that is wrong), then draws the callout's at 1× and checks its sheet:
-PASS or FAIL."""
+fixture and the key that is wrong; a kind's data is the daemon's to check, and the cargo
+lint's: `ui_lint_every_pin_of_the_gallery_fits_in_one_two_and_three_columns`), then draws
+the callout's at 1× and checks its sheet: PASS or FAIL."""
 import ctypes, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 FIXTURES = os.path.join(ROOT, "apps/armada/pin-gallery")
+KINDS = os.path.join(ROOT, "crates/armada-proto/kinds")
 BIN = os.environ.get("ARMADA_BIN", os.path.join(ROOT, "target/debug"))
 TS = ["/usr/bin/python3", os.path.join(ROOT, "tools/dev/tsession")]
 TREE = "gallery"
@@ -42,12 +47,12 @@ ANY = {"type", "id", "collapsed"}
 KEYS = {
     "column": {"children", "align"}, "row": {"children", "align"}, "heading": {"text"},
     "text": {"text", "small", "dim", "bold", "mono", "tone"}, "stat": {"label", "value", "unit"},
-    "progress": {"value", "max", "label"}, "list": {"items", "empty"}, "table": {"columns", "rows", "show"},
+    "progress": {"value", "max", "label", "done", "skipped"}, "list": {"items", "empty"}, "table": {"columns", "rows", "show"},
     "chart": {"series", "labels", "height", "max"}, "divider": set(), "field": {"label", "placeholder", "value"},
     "checkbox": {"label", "value"}, "select": {"label", "options", "value"}, "button": {"label", "action", "default"},
-    "grid": {"columns", "rows"}, "picture": {"picture", "caption"}, "pictures": {"items"}, "command": {"command", "label"},
-    "section": {"title", "count", "children"}, "steps": {"items", "label", "bar", "empty"},
-    "callout": {"level", "title", "text"}, "time": {"at", "label"}, "facts": {"rows", "empty"},
+    "grid": {"columns", "rows", "words"}, "picture": {"picture", "caption"}, "pictures": {"items"}, "command": {"command", "label"},
+    "section": {"title", "count", "children", "words"}, "steps": {"items", "label", "bar", "empty"},
+    "callout": {"level", "title", "text"}, "time": {"at", "label"}, "facts": {"rows", "empty", "words"},
 }
 STATES = {"todo", "doing", "done", "blocked", "skipped", "failed"}
 LEVELS = {"note", "warning", "failure", "done"}
@@ -89,10 +94,24 @@ def fixtures(only=()):
 def shape_faults(where, fixture):
     """What is wrong with a fixture's shape, each with the fixture and the key."""
     faults = []
-    for key in set(fixture) - {"title", "view", "data", "wide", "folds"}:
-        faults.append(f"{where}: “{key}” isn’t a fixture’s (title, view, data, wide, folds)")
+    for key in set(fixture) - {"title", "view", "kind", "data", "files", "wide", "folds"}:
+        faults.append(f"{where}: “{key}” isn’t a fixture’s (title, view or kind, data, files, wide, folds)")
     if not isinstance(fixture.get("title"), str):
         faults.append(f"{where}: “title” is no words")
+    if "kind" in fixture:
+        # (Its data and its folds are checked by the daemon as it is set, and by the cargo lint.)
+        if "view" in fixture:
+            faults.append(f"{where}: a kind’s fixture has its kind’s view: “kind” or “view”, not both")
+        if not (isinstance(fixture["kind"], str) and os.path.isfile(os.path.join(KINDS, fixture["kind"], "view.json"))):
+            faults.append(f"{where}: “kind” {fixture['kind']!r} is no kind of {KINDS}")
+        if not isinstance(fixture.get("data"), dict):
+            faults.append(f"{where}: a kind’s fixture has its data, an object")
+        files = fixture.get("files", {})
+        if not (isinstance(files, dict) and all(isinstance(t, str) for t in files.values())):
+            faults.append(f"{where}: “files” is {{NAME: TEXT}}")
+        return faults
+    if "files" in fixture:
+        faults.append(f"{where}: “files” is a kind’s fixture’s")
     sections = set()
 
     def walk(block, at):
@@ -182,7 +201,7 @@ class Run:
             if self.daemon.poll() is not None or time.time() > until:
                 raise SystemExit(f"armada-pin-gallery: the daemon's socket never came; its log: {open(log.name).read()[-400:]}")
             time.sleep(0.1)
-        folder = os.path.join(self.home, "src", TREE)
+        folder = self.folder = os.path.join(self.home, "src", TREE)
         os.makedirs(folder)
         self.oa("project", "create", "Gallery", "--folder", folder)
         self.oa("agent", "add", TREE, OWNER, "--cli", "command", "--cwd", folder, "--", "/bin/sh", "-c", "sleep 3600")
@@ -221,9 +240,9 @@ class Run:
     def pin(self, block, case, fixture):
         name = f"{block}-{case}"
         now_ms = int(time.time() * 1000)
-        view = json.dumps(made_now(fixture["view"], now_ms))
         data = json.dumps(made_now(fixture.get("data", {}), now_ms))
-        args = ["pin", "set", TREE, name, "--title", fixture.get("title", name), "--view", view, "--data", data, "--owner", OWNER]
+        made = ["--kind", fixture["kind"]] if "kind" in fixture else ["--view", json.dumps(made_now(fixture["view"], now_ms))]
+        args = ["pin", "set", TREE, name, "--title", fixture.get("title", name), *made, "--data", data, "--owner", OWNER]
         if fixture.get("wide"):
             args += ["--wide", "on"]
         # (No pictures: they come only from an agent's own run, and gallery-pins never runs. A
@@ -232,7 +251,36 @@ class Run:
         self.oa(*args)
         for section, folded in fixture.get("folds", {}).items():
             self.oa("pin", "collapse" if folded else "expand", TREE, name, "--section", section)
+        for file, text in fixture.get("files", {}).items():
+            folder = os.path.join(self.scratch, "files", name)
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, file), "w") as f:
+                f.write(text)
         return name
+
+    def put_files(self, names):
+        """The fixtures' files put on their pins by their owner, as an agent puts them: its
+        command (`oa pin file`, the pins in turn) started, and waited for (30 s at most)."""
+        folder = os.path.join(self.scratch, "files")
+        pins = [n for n in names if os.path.isdir(os.path.join(folder, n))]
+        if not pins:
+            return
+        done = os.path.join(folder, "put")
+        script = os.path.join(folder, "put.sh")
+        with open(script, "w") as f:
+            f.write("set -e\n")
+            for name in pins:
+                paths = " ".join(f"'{os.path.join(folder, name, file)}'" for file in sorted(os.listdir(os.path.join(folder, name))))
+                f.write(f"'{os.path.join(BIN, 'oa')}' pin file {TREE} {name} {paths} >> '{folder}/put.log' 2>&1\n")
+            f.write(f"touch '{done}'\n")
+        self.oa("agent", "add", TREE, OWNER, "--cli", "command", "--cwd", self.folder, "--", "/bin/sh", script)
+        self.oa("start", TREE, OWNER)
+        until = time.time() + 30
+        while not os.path.exists(done):
+            if time.time() > until:
+                log = open(os.path.join(folder, "put.log")).read()[-400:] if os.path.exists(os.path.join(folder, "put.log")) else "nothing"
+                raise SystemExit(f"armada-pin-gallery: the fixtures' files were never put on their pins; its log: {log}")
+            time.sleep(0.2)
 
     def looked(self, name, out):
         """Each picture `oa pin look` drew of pin `name` (path, width in points), and what it said."""
@@ -304,6 +352,7 @@ def gallery(only, scales, out, keep):
     try:
         run.start()
         names = [(block, case, run.pin(block, case, fixture)) for block, case, fixture in chosen]
+        run.put_files([name for _, _, name in names])
         drawn = {}  # block -> scale -> {(case, (theme, width)): path}
         notes = {}
         looks = os.path.join(run.scratch, "looks")

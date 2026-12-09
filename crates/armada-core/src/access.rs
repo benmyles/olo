@@ -211,7 +211,7 @@ impl ArmadaEngine {
             if self.may_act_on(me, h) { Ok(()) } else { Err(refuse(format!("`{handle}` may set a reminder only on itself or an agent below it: send `{h}` a message instead"))) }
         };
         match req {
-            Request::DaemonStatus | Request::TempUsage | Request::WhoAmI { .. } | Request::SlotList | Request::LockList | Request::TreeList | Request::ScreenList => Ok(()),
+            Request::DaemonStatus | Request::TempUsage | Request::WhoAmI { .. } | Request::SlotList | Request::LockList | Request::TreeList | Request::ScreenList | Request::PinKinds => Ok(()),
             // (Of itself alone: it names no agent, and is taken as the asker's.)
             Request::AgentHook { .. } | Request::AgentHookWait { .. } => Ok(()),
             Request::DaemonHold { .. } => lead_only("hold the daemon’s updates"),

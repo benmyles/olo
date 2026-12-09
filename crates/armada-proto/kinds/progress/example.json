@@ -1,0 +1,9 @@
+{
+  "steps": [
+    { "text": "Build the release in a container", "state": "done" },
+    { "text": "Run the upgrade on the test desktop", "state": "doing", "who": "qa", "since": "2026-12-09T08:10:00Z" },
+    { "text": "Sign the packages", "state": "blocked", "detail": "Waits for the signing key's holder" },
+    { "text": "Publish the notes" }
+  ],
+  "note": "The release goes out once every step is done."
+}

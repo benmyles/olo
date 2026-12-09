@@ -3811,6 +3811,9 @@ Day
 Days:
 天数：
 
+Decided
+已决定
+
 Decline
 拒绝
 

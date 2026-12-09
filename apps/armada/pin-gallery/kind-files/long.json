@@ -1,0 +1,20 @@
+{
+  "title": "Every region's rounding table, compared against its ledger, as files",
+  "kind": "files",
+  "data": {
+    "note": "The comparison, one file a region: Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway",
+    "files": [
+      {
+        "key": "invoicing-currency-rounding-every-region-reference-table.csv",
+        "note": "Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway"
+      },
+      {
+        "key": "na.csv"
+      }
+    ]
+  },
+  "files": {
+    "invoicing-currency-rounding-every-region-reference-table.csv": "ledger,region,mode\nEMEA-1,EMEA,half-even\n",
+    "na.csv": "ledger,region,mode\nNA-2,NA,half-up\n"
+  }
+}

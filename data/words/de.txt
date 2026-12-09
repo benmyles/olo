@@ -3833,6 +3833,9 @@ Tag
 Days:
 Tage:
 
+Decided
+Entschieden
+
 Decline
 Ablehnen
 

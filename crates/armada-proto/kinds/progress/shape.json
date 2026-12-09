@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "about": "One piece of work's steps, each with its state: its bar and count follow from them.",
+  "data": {
+    "steps": [{ "text": "text", "state?": ["todo", "doing", "done", "blocked", "skipped", "failed"], "who?": "text", "since?": "time", "detail?": "text" }],
+    "note?": "text"
+  }
+}

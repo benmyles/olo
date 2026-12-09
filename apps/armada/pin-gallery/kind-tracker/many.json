@@ -1,0 +1,275 @@
+{
+  "title": "Platform",
+  "kind": "tracker",
+  "data": {
+    "groups": [
+      {
+        "title": "API",
+        "id": "api",
+        "items": [
+          {
+            "text": "API 1",
+            "state": "blocked",
+            "who": "b-api"
+          },
+          {
+            "text": "API 2",
+            "state": "todo"
+          },
+          {
+            "text": "API 3",
+            "state": "skipped",
+            "who": "qa"
+          },
+          {
+            "text": "API 4",
+            "state": "failed"
+          },
+          {
+            "text": "API 5",
+            "state": "todo",
+            "who": "sam"
+          },
+          {
+            "text": "API 6",
+            "state": "done"
+          }
+        ]
+      },
+      {
+        "title": "Web",
+        "id": "web",
+        "items": [
+          {
+            "text": "Web 1",
+            "state": "blocked",
+            "who": "b-api"
+          },
+          {
+            "text": "Web 2",
+            "state": "todo"
+          },
+          {
+            "text": "Web 3",
+            "state": "skipped",
+            "who": "qa"
+          },
+          {
+            "text": "Web 4",
+            "state": "failed"
+          },
+          {
+            "text": "Web 5",
+            "state": "todo",
+            "who": "sam"
+          },
+          {
+            "text": "Web 6",
+            "state": "done"
+          }
+        ]
+      },
+      {
+        "title": "Mobile",
+        "id": "mobile",
+        "folded": true,
+        "items": [
+          {
+            "text": "Mobile 1",
+            "state": "failed",
+            "who": "b-api"
+          },
+          {
+            "text": "Mobile 2",
+            "state": "todo"
+          },
+          {
+            "text": "Mobile 3",
+            "state": "done",
+            "who": "qa"
+          },
+          {
+            "text": "Mobile 4",
+            "state": "done"
+          },
+          {
+            "text": "Mobile 5",
+            "state": "doing",
+            "who": "sam"
+          },
+          {
+            "text": "Mobile 6",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "Docs",
+        "id": "docs",
+        "items": [
+          {
+            "text": "Docs 1",
+            "state": "todo",
+            "who": "b-api"
+          },
+          {
+            "text": "Docs 2",
+            "state": "skipped"
+          },
+          {
+            "text": "Docs 3",
+            "state": "failed",
+            "who": "qa"
+          },
+          {
+            "text": "Docs 4",
+            "state": "todo"
+          },
+          {
+            "text": "Docs 5",
+            "state": "done",
+            "who": "sam"
+          },
+          {
+            "text": "Docs 6",
+            "state": "done"
+          }
+        ]
+      },
+      {
+        "title": "Billing",
+        "id": "billing",
+        "items": [
+          {
+            "text": "Billing 1",
+            "state": "todo",
+            "who": "b-api"
+          },
+          {
+            "text": "Billing 2",
+            "state": "done"
+          },
+          {
+            "text": "Billing 3",
+            "state": "done",
+            "who": "qa"
+          },
+          {
+            "text": "Billing 4",
+            "state": "doing"
+          },
+          {
+            "text": "Billing 5",
+            "state": "blocked",
+            "who": "sam"
+          },
+          {
+            "text": "Billing 6",
+            "state": "todo"
+          }
+        ]
+      },
+      {
+        "title": "Search",
+        "id": "search",
+        "folded": true,
+        "items": [
+          {
+            "text": "Search 1",
+            "state": "failed",
+            "who": "b-api"
+          },
+          {
+            "text": "Search 2",
+            "state": "todo"
+          },
+          {
+            "text": "Search 3",
+            "state": "done",
+            "who": "qa"
+          },
+          {
+            "text": "Search 4",
+            "state": "done"
+          },
+          {
+            "text": "Search 5",
+            "state": "doing",
+            "who": "sam"
+          },
+          {
+            "text": "Search 6",
+            "state": "blocked"
+          }
+        ]
+      },
+      {
+        "title": "Mail",
+        "id": "mail",
+        "items": [
+          {
+            "text": "Mail 1",
+            "state": "todo",
+            "who": "b-api"
+          },
+          {
+            "text": "Mail 2",
+            "state": "skipped"
+          },
+          {
+            "text": "Mail 3",
+            "state": "failed",
+            "who": "qa"
+          },
+          {
+            "text": "Mail 4",
+            "state": "todo"
+          },
+          {
+            "text": "Mail 5",
+            "state": "done",
+            "who": "sam"
+          },
+          {
+            "text": "Mail 6",
+            "state": "done"
+          }
+        ]
+      },
+      {
+        "title": "Ops",
+        "id": "ops",
+        "items": [
+          {
+            "text": "Ops 1",
+            "state": "blocked",
+            "who": "b-api"
+          },
+          {
+            "text": "Ops 2",
+            "state": "todo"
+          },
+          {
+            "text": "Ops 3",
+            "state": "skipped",
+            "who": "qa"
+          },
+          {
+            "text": "Ops 4",
+            "state": "failed"
+          },
+          {
+            "text": "Ops 5",
+            "state": "todo",
+            "who": "sam"
+          },
+          {
+            "text": "Ops 6",
+            "state": "done"
+          }
+        ]
+      }
+    ],
+    "note": "Eight teams, six items each."
+  }
+}

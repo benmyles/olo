@@ -7,6 +7,9 @@
 //! ([`ResponseData::PinLooked`]: a PNG in the agent's folder of pins' pictures, and in
 //! words what was cut), where the daemon draws pins for their agents
 //! (`DaemonStatus::pins` 2); a daemon older is asked for the pins alone, and that is said.
+//! And the kinds of pin (`oa pin kinds`, `oa pin kind KIND`, `oa pin set … --kind KIND
+//! --data FILE`), of a daemon that makes them (`DaemonStatus::pin_kinds`): one older is sent
+//! no kind, and that is said.
 
 use std::io::Read as _;
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -22,10 +25,59 @@ use olo_armada_proto::{PIN_PICTURE_MAX_BYTES, PIN_PICTURE_MAX_PIXELS, PIN_PICTUR
 pub fn asks_more(args: &[String]) -> bool {
     args.first().is_some_and(|a| a == "pin")
         && match args.get(1).map(String::as_str) {
-            Some("set" | "data" | "look") => true,
+            Some("set" | "data" | "look" | "kinds" | "kind") => true,
             Some("collapse" | "expand" | "unfold") => args.iter().any(|a| a == "--section"),
             _ => false,
         }
+}
+
+/// `oa pin kinds` (every kind of the daemon at `sock`, a line each), or `oa pin kind KIND`
+/// (`one`: its shape and an example that sets as it stands): the exit code.
+fn kinds_out(sock: &Path, one: Option<String>, json: bool) -> i32 {
+    let kinds = match call(sock, Request::PinKinds) {
+        Ok(RpcReply { data: Some(ResponseData::PinKinds(kinds)), .. }) => kinds,
+        Ok(reply) => {
+            eprintln!("error ({}): {}", reply.error_code.as_deref().unwrap_or("error"), reply.error.as_deref().unwrap_or("unknown error"));
+            return 1;
+        }
+        Err(why) => {
+            eprintln!("error: {why}");
+            return 1;
+        }
+    };
+    let Some(one) = one else {
+        if json {
+            println!("{}", serde_json::to_string_pretty(&kinds).unwrap_or_default());
+            return 0;
+        }
+        for k in &kinds {
+            println!("{} (version {}): {}", k.name, k.version, k.about);
+        }
+        println!("Its shape and an example: oa pin kind KIND. Set one: oa pin set TREE NAME --kind KIND --data FILE");
+        return 0;
+    };
+    let names: Vec<&str> = kinds.iter().map(|k| k.name.as_str()).collect();
+    if one.is_empty() || one.starts_with("--") {
+        eprintln!("error: oa pin kind KIND, one of: {}", names.join(", "));
+        return 2;
+    }
+    let Some(k) = kinds.iter().find(|k| k.name == one) else {
+        eprintln!("error: there is no kind of pin `{one}` here: this host makes {}", names.join(", "));
+        return 1;
+    };
+    if json {
+        println!("{}", serde_json::to_string_pretty(k).unwrap_or_default());
+        return 0;
+    }
+    let pretty = |v: &serde_json::Value| serde_json::to_string_pretty(v).unwrap_or_default();
+    println!("{}, version {}: {}", k.name, k.version, k.about);
+    println!();
+    println!("Its data's shape (\"key?\" may be left out; a list of words: one of them; [X]: a list of X; \"id\": letters, digits, '-', '_' and '.', none twice in a pin):");
+    println!("{}", pretty(&k.shape));
+    println!();
+    println!("An example, which sets as it stands (oa pin set TREE NAME --kind {} --data FILE):", k.name);
+    println!("{}", pretty(&k.example));
+    0
 }
 
 /// `oa pin set` with pictures or a place, run: the exit code.
@@ -49,7 +101,7 @@ fn set_at(sock: &Path, args: &[String], json: bool) -> i32 {
         }
     };
     let mut req = match crate::cli::parse_request(&rest) {
-        Ok(req @ (Request::PinSet { .. } | Request::PinData { .. } | Request::PinLook { .. } | Request::PinFold { .. })) => req,
+        Ok(req @ (Request::PinSet { .. } | Request::PinData { .. } | Request::PinLook { .. } | Request::PinFold { .. } | Request::PinKinds)) => req,
         Ok(_) => return 2,
         Err(e) => {
             eprintln!("error: {e}");
@@ -71,14 +123,23 @@ fn set_at(sock: &Path, args: &[String], json: bool) -> i32 {
             }
         }
     }
-    let level = match call(sock, Request::DaemonStatus).map(|r| r.data) {
-        Ok(Some(ResponseData::DaemonStatus(status))) => status.pins,
-        Ok(_) => 0,
+    let (level, kinds) = match call(sock, Request::DaemonStatus).map(|r| r.data) {
+        Ok(Some(ResponseData::DaemonStatus(status))) => (status.pins, status.pin_kinds),
+        Ok(_) => (0, 0),
         Err(why) => {
             eprintln!("error: {why}");
             return 1;
         }
     };
+    // (A kind, to a daemon that makes none: it would set the pin with no view, or refuse
+    // a new one for want of one.)
+    if kinds == 0 && matches!(&req, Request::PinKinds | Request::PinSet { kind: Some(_), .. }) {
+        eprintln!("error: olo-armadad here is older than kinds of pin (`oa status` says its version): update Olo on this host, or set the pin with --view and --data. Nothing was set.");
+        return 1;
+    }
+    if matches!(req, Request::PinKinds) {
+        return kinds_out(sock, (args.get(1).map(String::as_str) == Some("kind")).then(|| args.get(2).cloned().unwrap_or_default()), json);
+    }
     // (A section's fold, to a daemon older than it: it would read it as the whole pin's.)
     if matches!(&req, Request::PinFold { ids, .. } if !ids.is_empty()) && level < olo_armada_proto::PINS_SECTION_FOLDS {
         eprintln!("error: olo-armadad here is older than a section’s fold (`oa status` says its version): update Olo on this host. Nothing was folded (asked, it would have folded the whole pin).");
@@ -580,6 +641,24 @@ mod tests {
         assert!(asked[0].contains("daemon_status"), "{asked:?}");
     }
 
+    /// A daemon older than kinds of pin (`DaemonStatus::pin_kinds` 0, as v2026.12.08.2) is
+    /// never sent a kind: it would take the pin's data with no view made of it, or refuse a
+    /// new one for want of a view. `oa pin set --kind` and `oa pin kinds` ask its status
+    /// first and refuse in words. (Fault: a kind's pin set half on an older host.)
+    #[test]
+    fn an_older_daemon_is_sent_no_kind() {
+        let dir = crate::test_dir::TestDir::new("pin-older-kind");
+        let sock = dir.join("d.sock");
+        let heard = older_daemon(&sock, olo_armada_proto::PINS_SECTION_FOLDS);
+        for asked in [&["pin", "set", "t", "release", "--kind", "progress", "--data", r#"{"steps":[]}"#][..], &["pin", "kinds"][..], &["pin", "kind", "progress"][..]] {
+            let args: Vec<String> = asked.iter().map(|a| a.to_string()).collect();
+            assert!(asks_more(&args), "{asked:?} went straight to the daemon");
+            assert_eq!(set_at(&sock, &args, false), 1, "{asked:?} not refused");
+            let told: Vec<String> = heard.try_iter().collect();
+            assert!(told.len() == 1 && told[0].contains("daemon_status"), "{asked:?}: more than its status asked: {told:?}");
+        }
+    }
+
     /// A daemon at `sock` of before `pins` (its `DaemonStatus::pins`), that answers its
     /// status to everything and tells each request it is asked.
     fn older_daemon(sock: &Path, pins: u32) -> std::sync::mpsc::Receiver<String> {
@@ -637,6 +716,7 @@ mod tests {
                     home_files: false,
                     containers: None,
                     pin_files: 0,
+                    pin_kinds: 0,
                 };
                 let reply = RpcReply::ok(env.id, ResponseData::DaemonStatus(status));
                 // (Told before it is answered: `oa` goes on once it is.)

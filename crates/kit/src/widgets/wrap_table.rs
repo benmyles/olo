@@ -5,7 +5,8 @@
 //! with a hairline between rows. Its columns are a width of their own in points or a share
 //! of what is left; narrower than they need (a shared one [`SHARE_LEAST`]), it folds:
 //! each row its cells one under another, each under its column's title, across the whole
-//! width.
+//! width; a cell with nothing in it ([`WrapTable::row_of`]'s `None`) is left out there,
+//! title and all, as it is empty in the table.
 //!
 //! Its cells are made by the app for the width each is given ([`WrapTable::cell_width`]),
 //! as everything in a kit window is laid out for a width it knows: words wrap to it, and a
@@ -66,7 +67,7 @@ impl WrapColumn {
 pub struct WrapTable {
     name: SharedString,
     columns: Vec<WrapColumn>,
-    rows: Vec<(SharedString, Vec<Element>)>,
+    rows: Vec<(SharedString, Vec<Option<Element>>)>,
     width: f32,
 }
 
@@ -117,7 +118,13 @@ impl WrapTable {
 
     /// A row, named `name` to agents: its cells, one a column in order, each made for its
     /// [`WrapTable::cell_width`] (a row short of cells leaves the rest empty).
-    pub fn row(mut self, name: impl Into<SharedString>, cells: Vec<Element>) -> Self {
+    pub fn row(self, name: impl Into<SharedString>, cells: Vec<Element>) -> Self {
+        self.row_of(name, cells.into_iter().map(Some).collect())
+    }
+
+    /// [`WrapTable::row`], `None` a cell with nothing in it: empty in the table and, folded,
+    /// left out with its column's title (a title over nothing read as a cell lost).
+    pub fn row_of(mut self, name: impl Into<SharedString>, cells: Vec<Option<Element>>) -> Self {
         self.rows.push((name.into(), cells));
         self
     }
@@ -150,7 +157,7 @@ impl IntoElement for WrapTable {
                         if column.end {
                             cell = cell.items_end();
                         }
-                        row = row.child(cell.children(cells.next()));
+                        row = row.child(cell.children(cells.next().flatten()));
                     }
                     body = body.child(row);
                 }
@@ -158,7 +165,7 @@ impl IntoElement for WrapTable {
             None => {
                 for (at, (row_name, cells)) in self.rows.into_iter().enumerate() {
                     let mut row = div().relative().flex().flex_col().gap(px(m::TIGHT)).w_full().px(px(m::CELL_INSET)).py(px(ROW_PAD)).child(row_mark(row_name, at > 0));
-                    for (column, cell) in self.columns.iter().zip(cells) {
+                    for (column, cell) in self.columns.iter().zip(cells).filter_map(|(column, cell)| Some((column, cell?))) {
                         let mut pair = div().flex().flex_col().w_full();
                         if !column.title.is_empty() {
                             pair = pair.child(StringView::new(column.title.clone()).small(true).dim(true).cut(true).height(m::LABEL_ROW));

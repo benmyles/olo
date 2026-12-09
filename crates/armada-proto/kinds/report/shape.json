@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "about": "What came of a piece of work: a summary, its figures, a table or a chart, and what is next.",
+  "data": {
+    "summary?": "text",
+    "figures?": [{ "label": "text", "value": "value", "unit?": "text" }],
+    "table?": { "columns": ["text"], "rows": [["value"]] },
+    "chart?": { "series": [{ "name": "text", "values": ["number"], "hue?": ["gray", "red", "green", "blue", "orange", "purple"] }], "labels?": ["text"], "max?": "number", "height?": "number" },
+    "next?": ["text"],
+    "note?": "text"
+  }
+}

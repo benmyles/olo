@@ -810,6 +810,14 @@ pub struct PinInfo {
     /// [`PIN_PRESSES_KEPT`]): every app of every person shows the same, after a restart too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub presses: Vec<PinPress>,
+    /// Its kind and the kind's version its view was made with ([`crate::pin_kinds`]): its
+    /// view is that kind's of its data, made again as its data is set. None where its view
+    /// was set by hand (a `--view` clears it). (An older app reads neither, and draws the
+    /// view as any.)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind_version: Option<u32>,
 }
 
 /// A pin's ask for the person's attention: why, in its owner's words (one line, at most

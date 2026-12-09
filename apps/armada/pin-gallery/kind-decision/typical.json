@@ -1,0 +1,38 @@
+{
+  "title": "Decisions",
+  "kind": "decision",
+  "data": {
+    "questions": [
+      {
+        "id": "eu-cards",
+        "question": "Stripe or Adyen for EU cards?",
+        "why": "b-api's EU card payments wait on it; its Stripe client is half written.",
+        "choices": [
+          "Stripe",
+          "Adyen"
+        ],
+        "recommended": "Stripe"
+      },
+      {
+        "id": "load-test",
+        "question": "Load test at 2k rps before the launch?",
+        "why": "The checkout page's p99 is unknown above 400 rps.",
+        "choices": [
+          "Approve",
+          "Decline"
+        ],
+        "recommended": "Approve",
+        "answer": "Approve"
+      },
+      {
+        "question": "What should the new plan be called?",
+        "choices": [
+          "Team",
+          "Business",
+          "Pro",
+          "Studio"
+        ]
+      }
+    ]
+  }
+}

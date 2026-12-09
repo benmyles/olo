@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "about": "Many items in groups, each with its state: a bar of how many are done over all, each group a section that folds.",
+  "data": {
+    "groups": [{ "title": "text", "id?": "id", "count?": "text", "folded?": "bool", "items": [{ "text": "text", "state?": ["todo", "doing", "done", "blocked", "skipped", "failed"], "who?": "text", "since?": "time", "detail?": "text" }] }],
+    "note?": "text"
+  }
+}

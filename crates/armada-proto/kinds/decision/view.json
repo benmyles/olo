@@ -1,0 +1,40 @@
+{
+  "type": "column",
+  "children": [
+    { "unless": "questions.1", "type": "column", "children": [
+      { "each": "questions", "block": { "type": "column", "children": [
+        { "type": "column", "children": [
+          { "type": "text", "text": "{{@.question}}", "bold": true },
+          { "if": "@.id", "type": "text", "text": "{{@.id}}", "small": true, "dim": true, "mono": true }
+        ] },
+        { "if": "@.why", "type": "text", "text": "{{@.why}}", "dim": true },
+        { "if": ["@.recommended", "@.answer"], "type": "facts", "words": "app", "rows": [
+          { "if": "@.recommended", "key": "Recommended", "value": "{{=@.recommended}}" },
+          { "if": "@.answer", "key": "Decided", "value": "{{=@.answer}}" }
+        ] },
+        { "unless": "@.answer", "type": "row", "children": [
+          { "each": "@.choices", "block": { "type": "button", "label": "{{@}}", "action": "choose:{{=@@.id|@@index}}:{{=@index}}" } }
+        ] }
+      ] } }
+    ] },
+    { "if": "questions.1", "type": "grid", "words": "app",
+      "columns": [{ "title": "Question", "share": 3 }, { "title": "Why", "share": 3 }, { "title": "Recommended", "share": 2 }, { "title": "", "share": 3 }],
+      "rows": [{ "each": "questions", "block": {
+        "key": "{{=@.id|@index}}",
+        "cells": [
+          { "type": "column", "children": [
+            { "type": "text", "text": "{{@.question}}" },
+            { "if": "@.id", "type": "text", "text": "{{@.id}}", "small": true, "dim": true, "mono": true }
+          ] },
+          { "text": "{{=@.why}}", "dim": true },
+          "{{=@.recommended}}",
+          [
+            { "if": "@.answer", "type": "facts", "words": "app", "rows": [{ "key": "Decided", "value": "{{=@.answer}}" }] },
+            { "each": "@.choices", "block": { "unless": "@@.answer", "type": "button", "label": "{{@}}", "action": "choose:{{=@@.id|@@index}}:{{=@index}}" } }
+          ]
+        ]
+      } }]
+    },
+    { "unless": "questions", "type": "steps", "items": [], "bar": false }
+  ]
+}

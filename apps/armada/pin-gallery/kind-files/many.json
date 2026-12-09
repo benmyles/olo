@@ -1,0 +1,62 @@
+{
+  "title": "Book",
+  "kind": "files",
+  "data": {
+    "note": "Every chapter of the guide, each ready for review.",
+    "files": [
+      {
+        "key": "chapter-01.md"
+      },
+      {
+        "key": "chapter-02.md",
+        "note": "Changed since you read it."
+      },
+      {
+        "key": "chapter-03.md"
+      },
+      {
+        "key": "chapter-04.md"
+      },
+      {
+        "key": "chapter-05.md"
+      },
+      {
+        "key": "chapter-06.md",
+        "note": "Changed since you read it."
+      },
+      {
+        "key": "chapter-07.md"
+      },
+      {
+        "key": "chapter-08.md"
+      },
+      {
+        "key": "chapter-09.md"
+      },
+      {
+        "key": "chapter-10.md",
+        "note": "Changed since you read it."
+      },
+      {
+        "key": "chapter-11.md"
+      },
+      {
+        "key": "chapter-12.md"
+      }
+    ]
+  },
+  "files": {
+    "chapter-01.md": "# Chapter 1\n\nWords.\n",
+    "chapter-02.md": "# Chapter 2\n\nWords.\n",
+    "chapter-03.md": "# Chapter 3\n\nWords.\n",
+    "chapter-04.md": "# Chapter 4\n\nWords.\n",
+    "chapter-05.md": "# Chapter 5\n\nWords.\n",
+    "chapter-06.md": "# Chapter 6\n\nWords.\n",
+    "chapter-07.md": "# Chapter 7\n\nWords.\n",
+    "chapter-08.md": "# Chapter 8\n\nWords.\n",
+    "chapter-09.md": "# Chapter 9\n\nWords.\n",
+    "chapter-10.md": "# Chapter 10\n\nWords.\n",
+    "chapter-11.md": "# Chapter 11\n\nWords.\n",
+    "chapter-12.md": "# Chapter 12\n\nWords.\n"
+  }
+}

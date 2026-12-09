@@ -233,6 +233,24 @@ pub struct DaemonStatus {
     /// older, to which `oa pin file` sends nothing.
     #[serde(default)]
     pub pin_files: u32,
+    /// Whether it makes pins of kinds (`PinSet`'s `kind`, `Request::PinKinds`,
+    /// [`crate::pin_kinds`]): 0 from a daemon older, to which `oa` sends no `--kind` and says
+    /// why in words.
+    #[serde(default)]
+    pub pin_kinds: u32,
+}
+
+/// A kind of pin as a daemon makes it ([`Request::PinKinds`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PinKindInfo {
+    pub name: String,
+    pub version: u32,
+    /// What it is for, in a line.
+    pub about: String,
+    /// The shape its data must have ([`crate::pin_kinds`]' language).
+    pub shape: serde_json::Value,
+    /// Data that sets as it stands.
+    pub example: serde_json::Value,
 }
 
 /// The variable an agent's run, its jobs and terminals are given the account's own podman
@@ -1223,7 +1241,15 @@ pub enum Request {
         /// the pins, as an older `oa` reads them.)
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         look: bool,
+        /// Its kind ([`crate::pin_kinds`]): its view made of its `data` by that kind,
+        /// checked first and refused whole, naming the key, where the data hasn't the kind's
+        /// shape. Not with `view`. Sent only to a daemon whose `pin_kinds` says it makes them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
     },
+    /// The kinds of pin this daemon makes, each with its version, what it is for, its
+    /// shape and an example ([`ResponseData::PinKinds`]).
+    PinKinds,
     /// Folds a tree's pins to their titles or opens them (`names`; none: every pin of the
     /// tree): `fold` true, false, or none (as each view suggests). By a person, a pin's
     /// own agent, or the tree's lead; the last to choose wins, and is kept.
@@ -1837,6 +1863,7 @@ pub enum ResponseData {
     VaultSnapshot(VaultSnapshot),
     VaultItem(VaultItemSummary),
     Pins(Vec<PinInfo>),
+    PinKinds(Vec<PinKindInfo>),
     /// What a pin looks like (`PinLook`, or `look` on `PinSet` and `PinData`).
     PinLooked(PinLooked),
     Activity(crate::activity::ActivityPage),

@@ -3477,7 +3477,10 @@ it.
   `line(height)` a label beside a paragraph, on its first line's
   baseline as `LinkButton::line` is: About Olo's labels beside values
   that may wrap, which centred stood a point low at 1× and 2×),
-  `BBox` (etched frame, bold label in its top line, `content_width`,
+  `BBox` (etched frame, bold label in its top line, cut with "…" where
+  the line hasn't room for it beside its latch, mark and action (whole
+  in a tip and in its `Group`'s name: an agent's long pin title ran
+  into the next pin's), `content_width`,
   `action` for a `LinkButton` at the top line's end, `grow` for a box
   with a list in it: it takes the height the window's designed size
   leaves and its `flex_1().min_h_0()` scroll view scrolls the rest;
@@ -3989,7 +3992,10 @@ it.
   what is left, so the header's lines fall on whole points at every
   scale. The app makes each cell for the
   width it gets (`cell_width(column)`, the folded width too: words wrap
-  to it) and gives a row with `row(name, cells)`. To agents a `Table`,
+  to it) and gives a row with `row(name, cells)`, or `row_of(name,
+  cells)` where a cell may be `None`, nothing in it: empty in the table,
+  and folded left out with its title (a title over nothing read as a
+  cell lost). To agents a `Table`,
   its `ColumnHeader`s and a `Row` each, by name. A button in a cell is
   held to it with `Button::max_width(w)`: a label longer than its room
   is cut with "…" and said whole in its tip and to agents (an app's own
@@ -44008,6 +44014,39 @@ in it is a fixture, a demo or a painted stand-in):
   tree's own and draws sheets of them (a block's cases down, three
   widths across, light and dark, at 1×, 1.5× and 2×): a new block's
   fixtures are its pictures for review, with no code.
+  *Kinds* (`olo_armada_proto::pin_kinds`, each three files in
+  `crates/armada-proto/kinds/KIND/`: `shape.json`, `view.json`,
+  `example.json`; `oa pin kinds`, `oa pin kind KIND`, `oa pin set …
+  --kind KIND --data`): a pin an agent fills with data alone. The daemon
+  checks the data against the kind's shape (refused whole, naming the
+  path) and keeps the view `Kind::expand` makes of it: plain blocks,
+  drawn as any view by every app, so a kind can do nothing a view set by
+  hand can't. One road (`pin_kind::made`, on `PinInfo::kind` and
+  `kind_version`) for a set with data, `oa pin data` and a source's run
+  (output that doesn't fit is the run's failure, told its owner once); a
+  `--view` makes it a pin of no kind (`pin_kind::view_set`, which drops
+  the folds of sections gone at any set of a view). A version changes
+  only when data that fitted may no longer fit: a pin of an older one is
+  made again with today's at its next data, or refused naming the key and
+  both versions. `oa` asks `DaemonStatus::pin_kinds` first, and on an
+  older host says it set nothing. The expansion counts blocks, depth and
+  bytes as it goes and stops at the view's bounds; only an `id` leaf is
+  copied into ids and actions (none twice in a pin's data), every other
+  value is a binding to the pin's own data, but where a block reads only
+  what its view holds (a table's columns and rows, a chart's series:
+  `{"copy": …}`, the data as it is). `"words": "app"` on a facts,
+  grid or section block: its literal keys and titles said through the
+  app's catalog (`blocks::in_app_words`), never a text bound to data;
+  each kind's view is checked to mark only literals. A `progress` block's
+  count is said in the app's words ("3 of 8"; `"done": true`, "3 of 8
+  done"; with `skipped`, "3 of 8 done, 1 skipped", as a steps block's
+  bar: the tracker's counts so, its groups' figures adding up to its
+  own). A grid folded leaves out a cell with nothing in it, title and
+  all (`WrapTable::row_of`), and a facts block in one of its cells puts
+  each key over its value, as its cells are. A kind's fixtures are `apps/armada/pin-gallery/kind-KIND/`
+  (`"kind"` in place of `"view"`; `"files": {NAME: TEXT}`, put on the
+  pin by its owner's command, as only a pin's agent puts files); the
+  cargo lint lays each kind's out in a window of its own.
   *What is new* (`ActivityPage::pins_new`, from Activity's own marks, a
   person's, on the daemon): the pins they haven't seen pinned or changed,
   the newest `PINS_NEW_MOST` (500), each with two events at most (its

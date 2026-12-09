@@ -1,0 +1,62 @@
+{
+  "title": "Checkout",
+  "kind": "tracker",
+  "data": {
+    "groups": [
+      {
+        "title": "API",
+        "id": "api",
+        "items": [
+          {
+            "text": "Billing endpoints",
+            "state": "done",
+            "who": "b-api"
+          },
+          {
+            "text": "Subscriptions: upgrade and downgrade",
+            "state": "doing",
+            "who": "b-api",
+            "since": "@ago 40m"
+          },
+          {
+            "text": "Tax lines on invoices"
+          }
+        ]
+      },
+      {
+        "title": "Web",
+        "id": "web",
+        "count": "2 open",
+        "items": [
+          {
+            "text": "Checkout page",
+            "state": "doing",
+            "who": "ana"
+          },
+          {
+            "text": "Receipts",
+            "state": "blocked",
+            "detail": "Waits on the API's tax lines."
+          }
+        ]
+      },
+      {
+        "title": "Docs",
+        "id": "docs",
+        "folded": true,
+        "items": [
+          {
+            "text": "Getting started",
+            "state": "done",
+            "who": "kim"
+          },
+          {
+            "text": "API reference",
+            "state": "skipped"
+          }
+        ]
+      }
+    ],
+    "note": "Docs starts once the API's endpoints are merged."
+  }
+}

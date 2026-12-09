@@ -1410,6 +1410,7 @@ mod tests {
                 wide: None,
                 pictures: None,
                 look: false,
+                kind: None,
             },
         )
         .unwrap();
@@ -1492,6 +1493,7 @@ mod tests {
                 wide: None,
                 pictures: None,
                 look: false,
+                kind: None,
             },
         )
         .unwrap();
@@ -1712,6 +1714,7 @@ mod tests {
                 wide: None,
                 pictures: None,
                 look: false,
+                kind: None,
             },
         )
         .unwrap();

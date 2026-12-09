@@ -1,0 +1,14 @@
+{
+  "type": "column",
+  "children": [
+    { "if": "summary", "type": "text", "text": "{{summary}}" },
+    { "if": "figures", "type": "row", "children": [
+      { "each": "figures", "block": { "type": "stat", "label": "{{@.label}}", "value": "{{@.value}}", "unit": "{{@.unit}}" } }
+    ] },
+    { "if": "table", "type": "table", "columns": { "copy": "table.columns" }, "rows": { "copy": "table.rows" } },
+    { "if": "chart", "type": "chart", "series": { "copy": "chart.series" }, "labels": { "copy": "chart.labels" }, "max": { "copy": "chart.max" }, "height": { "copy": "chart.height" } },
+    { "if": "next", "type": "steps", "bar": false, "items": "{{next}}" },
+    { "unless": ["summary", "figures", "table", "chart", "next"], "type": "steps", "items": [], "bar": false },
+    { "if": "note", "type": "text", "text": "{{note}}", "small": true, "dim": true }
+  ]
+}

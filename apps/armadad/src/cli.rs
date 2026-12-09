@@ -244,7 +244,14 @@ AGENT PINS (small windows of an agent's own making, pinned in the app; the skill
        [--picture KEY=PATH]…                     Its pictures (PNG or JPEG), named KEY in its view:
                                                  those given become all it has
        [--no-look]                               Answer the pins, not the picture (below)
-  oa pin data TREE NAME JSON|FILE|- [--merge]    Set what a pin shows (--merge: only the keys given)
+       --kind KIND --data JSON|FILE|-            A pin of a kind, ready-made: its data alone, its
+                                                 view made of it (refused whole, naming the key,
+                                                 where the data hasn't the kind's shape); a --view
+                                                 set later makes it a pin of no kind
+  oa pin kinds                                   The kinds of pin this host makes, a line each
+  oa pin kind KIND                               A kind's shape, and an example that sets as it stands
+  oa pin data TREE NAME JSON|FILE|- [--merge]    Set what a pin shows (--merge: only the keys given;
+                                                 a kind's pin, its view made again of it)
        [--no-look]
        [--attention WHY|off]                     (set and data) Ask the person to look now, in a
                                                  line; off: take it back (as oa pin attention)
@@ -1703,6 +1710,10 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             let name = || a(3).map(str::to_owned).ok_or("missing NAME");
             match a(1) {
                 Some("list") => Ok(Request::PinList { tree_id: tree_id()?.to_owned() }),
+                Some("set") if args.iter().any(|x| x == "--kind") && args.iter().any(|x| x == "--view") => {
+                    Err("a pin of a kind is given its data (--data), and its kind makes its view: --kind or --view, not both".into())
+                }
+                Some("kinds" | "kind") => Ok(Request::PinKinds),
                 Some("set") => Ok(Request::PinSet {
                     tree_id: tree_id()?,
                     name: name()?,
@@ -1722,6 +1733,9 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                     // (Its picture and what was cut, unless not wanted; `pin_cmd` asks
                     // for neither of a daemon older than them.)
                     look: !args.iter().any(|x| x == "--no-look"),
+                    // (Made of its data by the daemon: `pin_cmd` sends it only to one that
+                    // makes kinds.)
+                    kind: flag_val(args, "--kind"),
                 }),
                 Some("data") => Ok(Request::PinData {
                     tree_id: tree_id()?,

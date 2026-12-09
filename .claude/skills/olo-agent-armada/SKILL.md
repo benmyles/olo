@@ -418,6 +418,38 @@ oa pin rm <TREE_ID> standup                   # its pictures and files go with i
 A pin is its owner's (the agent that set it; `--owner HANDLE` for the lead or the person to set
 one for another). Only its owner, the tree's lead and the person change it.
 
+**Kinds: a pin made of its data alone.** For the usual shapes, give a kind and its data; the host
+makes the view, as one you could have written:
+```bash
+oa pin kinds                                  # the kinds this host makes, a line each
+oa pin kind decision                          # its data's shape, and an example that sets as it stands
+oa pin set <TREE_ID> release --title "Release 0.9" --kind progress --data data.json   # {"steps":[{"text":"Build","state":"done","who":"b-api"}]}
+oa pin data <TREE_ID> release data.json       # its view made again of the new data
+```
+- `progress` (one piece of work's steps; its bar and count follow from them), `tracker` (items in
+  groups, each a section that folds, by the group's `id`; over them a bar of how many are done,
+  counted as each group's own: a skipped item counts, and is said), `report` (a summary, figures, a table or
+  a chart, what is next), `decision` (questions with their choices as buttons: `recommended` is said
+  in words and is never the default; an `answer` is said in place of its buttons; a press reaches
+  you as `choose:ID:N`, the question's `id` or place and the choice's place) and `files` (files you
+  put with `oa pin file`, each by its key, with a note).
+- **A kind is not a block.** `--kind progress` is a whole pin of steps; `{"type": "progress"}` is
+  one bar in a view of your own.
+- Its data is checked against the kind's shape, and refused whole where it doesn't fit, naming the
+  key (`steps[1].state: one of todo, doing, done, blocked, skipped, failed`): the pin stays as it
+  was. A source's run is checked the same way: output that doesn't fit is the run's failure, told
+  to you once. An `id` is copied into the view (a section's id, an action); no other value is, and
+  no two ids in one pin's data may be the same.
+- `--view` makes it a pin of no kind again (its data and view yours); `--kind` with `--view` is
+  refused. A kind has a version, changed only when data that fitted may no longer fit: a pin made
+  with an older one is made again with today's at its next data, and data that no longer fits is
+  refused, naming the key and both versions.
+- On a host older than kinds, `oa` says so and sets nothing: there, `--view` and `--data`. An older
+  app draws a kind's pin as any view (below: a note for a block it doesn't know).
+- What a kind writes as the app's own words ("Recommended", "Decided", a table's titles) the app
+  says in the person's language: a `facts`, `grid` or `section` block marked `"words": "app"`, its
+  literal keys and titles only. Your data never is; mark your own view's literals the same way.
+
 **See what the person sees.** `oa pin set` and `oa pin data` answer what the pin looks like,
 drawn by the person's own app as its Agent Pins tab draws it (their theme and scale): a PNG in your
 folder of pins' pictures (`STATE/agents/ID/pins`, beside your own folder; `pin-NAME.png`, the pin at
@@ -577,10 +609,10 @@ oa pin source <TREE_ID> ci --pause | --resume | --off
 | `column`, `row` | `children`: blocks. A row shares its width; `"align": "end"` puts buttons at the right |
 | `heading`, `text` | `text`; a text also `small`, `dim`, `bold`, `mono` (true) and `"tone": "warning"` or `"error"` |
 | `stat` | `label`, `value`, `unit`: a figure under its label |
-| `progress` | `value`, `max` (100 without it: shown as a percentage), `label` |
+| `progress` | `value`, `max` (100 without it: shown as a percentage; with it, "3 of 8"), `label`; `"done": true` says "3 of 8 done", and with `skipped` (a number, more than 0) "3 of 8 done, 1 skipped", as a `steps` block's bar |
 | `list` | `items`: strings, or `{"text", "mark", "detail"}`; `mark` is `done`, `doing`, `blocked`, `failed` or `todo`; `empty`: what to say of none |
 | `table` | `columns`: names, or `{"title", "key", "width", "align": "right"}`; `rows`: lists, or objects read by each column's key; `show`: rows visible (6). One line a row, scrolled: for many short rows |
-| `grid` | `columns`: `[{"title", "share"}]` (a share of the width) or `{"title", "width"}` (points), 8 at most; `rows`: `[{"key", "cells"}]`, 50 shown. A cell is words (a string, or `{"text", "bold", "dim", "small", "mono", "tone"}`), a block, or a list of blocks (buttons side by side). Words wrap and each row is as tall as its tallest cell; in a narrow pin each row's cells go one under another. Rows read from the data (`"rows": "{{decisions}}"`) are shown as they are: their words aren't read against the data again. For a few rows a person reads and acts on |
+| `grid` | `columns`: `[{"title", "share"}]` (a share of the width) or `{"title", "width"}` (points), 8 at most; `rows`: `[{"key", "cells"}]`, 50 shown. A cell is words (a string, or `{"text", "bold", "dim", "small", "mono", "tone"}`), a block, or a list of blocks (buttons side by side). Words wrap and each row is as tall as its tallest cell; in a narrow pin each row's cells go one under another, each under its column's title, and a cell with nothing in it (null, empty words) is left out there, title and all. Rows read from the data (`"rows": "{{decisions}}"`) are shown as they are: their words aren't read against the data again. For a few rows a person reads and acts on |
 | `picture` | `picture`: a key of the pin's pictures; `caption`. Fitted to the pin, never enlarged; a click opens it whole |
 | `pictures` | `items`: `[{"picture", "caption", "mark"}]`, 12 at most: a grid in a wide pin, one under another in a narrow one. An item marked `"before"` followed by one marked `"after"` stand side by side |
 | `file` | `file`: a key of the pin's files; `note`: words in place of the file's own. Its name, size, when and note, with Save. A key the pin hasn't is said |

@@ -38,6 +38,8 @@ pub mod deliver;
 mod keep_going;
 #[path = "pin_draw.rs"]
 mod pin_draw;
+#[path = "pin_kind.rs"]
+pub(crate) mod pin_kind;
 #[path = "presence.rs"]
 mod presence;
 #[path = "projects.rs"]
@@ -2511,6 +2513,7 @@ impl ArmadaEngine {
             req,
             Request::Hello { .. }
                 | Request::DaemonStatus
+                | Request::PinKinds
                 | Request::WhoAmI { .. }
                 | Request::FsList { .. }
                 | Request::TreeList
@@ -2943,6 +2946,13 @@ impl ArmadaEngine {
             }
 
             Request::DaemonStatus => Ok(ResponseData::DaemonStatus(self.daemon_status_for(caller))),
+            // (The kinds of pin this build makes: the same for everyone, and nothing of theirs.)
+            Request::PinKinds => Ok(ResponseData::PinKinds(
+                olo_armada_proto::pin_kinds::KINDS
+                    .iter()
+                    .map(|k| olo_armada_proto::PinKindInfo { name: k.name.to_owned(), version: k.version(), about: k.about(), shape: k.shape(), example: k.example() })
+                    .collect(),
+            )),
 
             req @ (Request::TempUsage | Request::TempClean { .. } | Request::PathLimitsRemove) => self.upkeep(caller, req),
 
@@ -4028,7 +4038,7 @@ impl ArmadaEngine {
         match req {
             Request::PinList { tree_id } => Ok(ResponseData::Pins(self.sources_as_they_are(self.db.list_pins(&tree_id).map_err(dbe)?))),
 
-            Request::PinSet { tree_id, name, title, view, data, owner, wide, pictures, look } => {
+            Request::PinSet { tree_id, name, title, view, data, owner, wide, pictures, look, kind } => {
                 let name = name.trim().to_owned();
                 if name.is_empty() || name.len() > 64 || !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')) {
                     return Err(("invalid_request".into(), "a pin's name is letters, digits, '-', '_' and '.', at most 64 of them".into()));
@@ -4049,6 +4059,16 @@ impl ArmadaEngine {
                 if let Some(data) = &data {
                     too_big("data", data)?;
                 }
+                // (A kind makes its pin's view of its data: never given one with it.)
+                if let Some(kind) = &kind {
+                    if view.is_some() {
+                        return Err(("invalid_request".into(), "a pin of a kind is given its data, and its kind makes its view: --kind or --view, not both".into()));
+                    }
+                    if olo_armada_proto::pin_kinds::kind(kind).is_none() {
+                        return Err(("no_such_kind".into(), format!("there is no kind of pin `{kind}` here: this host makes {} (oa pin kinds)", olo_armada_proto::pin_kinds::names())));
+                    }
+                }
+                let (data_given, kind_given) = (data.is_some(), kind.is_some());
                 let asking = self.resolve_caller_agent(caller)?;
                 let now = now_ms();
                 let existed = self.db.get_pin(&tree_id, &name).map_err(dbe)?;
@@ -4071,12 +4091,12 @@ impl ArmadaEngine {
                             pin.updated_at = now;
                         }
                         if let Some(view) = view {
-                            pin.view = view;
-                            pin.updated_at = now;
                             // (A section's fold whose section the view no longer has goes
                             // with it: a section of that id set later starts as it says.)
-                            let ids = olo_armada_proto::pin_view::section_ids(&pin.view);
-                            pin.folds.retain(|id, _| id.is_empty() || ids.contains(id));
+                            pin_kind::view_set(&mut pin, view);
+                            pin.updated_at = now;
+                            // (Its view set by hand: no kind's now.)
+                            (pin.kind, pin.kind_version) = (None, None);
                         }
                         if let Some(data) = data {
                             pin.data = data;
@@ -4092,6 +4112,12 @@ impl ArmadaEngine {
                             }
                             pin.owner = owner;
                         }
+                        if let Some(kind) = kind {
+                            if pin.kind.as_deref() != Some(kind.as_str()) {
+                                pin.updated_at = now;
+                            }
+                            pin.kind = Some(kind);
+                        }
                         pin
                     }
                     None => {
@@ -4105,8 +4131,16 @@ impl ArmadaEngine {
                         if self.db.get_agent(&tree_id, &owner).is_err() {
                             return Err(("no_such_agent".into(), format!("project `{tree_id}` has no agent `{owner}` to own the pin")));
                         }
-                        let Some(view) = view else {
-                            return Err(("invalid_request".into(), format!("pin `{name}` is new: it needs a view (see the skill's Agent Pins)")));
+                        // (A kind's: its view made of its data, below.)
+                        let view = match (view, &kind) {
+                            (Some(view), _) => view,
+                            (None, Some(kind)) if data_given => serde_json::json!({ "type": "column", "of": kind }),
+                            (None, Some(kind)) => {
+                                return Err(("invalid_request".into(), format!("pin `{name}` is new: a {kind} is made of its data (--data FILE; its shape: oa pin kind {kind})")));
+                            }
+                            (None, None) => {
+                                return Err(("invalid_request".into(), format!("pin `{name}` is new: it needs a view (see the skill's Agent Pins)")));
+                            }
                         };
                         olo_armada_proto::PinInfo {
                             tree_id: tree_id.clone(),
@@ -4128,9 +4162,16 @@ impl ArmadaEngine {
                             attention: None,
                             asked_at: None,
                             presses: Vec::new(),
+                            kind,
+                            kind_version: None,
                         }
                     }
                 };
+                // (A kind's pin, its data or its kind given: its view made again, the data
+                // refused whole where it hasn't the kind's shape, the pin as it was.)
+                if pin.kind.is_some() && (data_given || kind_given) {
+                    pin_kind::made(&mut pin).map_err(|why| ("pin_kind_data".to_owned(), why))?;
+                }
                 if let Some(wide) = wide {
                     pin.wide = wide;
                     pin.updated_at = now;
@@ -4370,6 +4411,9 @@ impl ArmadaEngine {
                 if serde_json::to_vec(&pin.data).map(|v| v.len()).unwrap_or(usize::MAX) > olo_armada_proto::PIN_MAX_BYTES {
                     return Err(("pin_too_big".into(), format!("a pin's data can be at most {} KiB as JSON", olo_armada_proto::PIN_MAX_BYTES / 1024)));
                 }
+                // (A kind's pin: its view made again of its data, today's kind's; refused
+                // whole where the data hasn't its shape, the pin as it was.)
+                pin_kind::made(&mut pin).map_err(|why| ("pin_kind_data".to_owned(), why))?;
                 pin.data_updated_at = now_ms();
                 self.db.save_pin(&pin).map_err(dbe)?;
                 self.pin_changed(&tree_id, &name, &pin.title, self.actor_of(caller, asking.as_ref()));
@@ -6505,6 +6549,7 @@ impl ArmadaEngine {
             home_files: true,
             containers: Some(self.containers()),
             pin_files: 1,
+            pin_kinds: 1,
         }
     }
 
@@ -10000,6 +10045,7 @@ for i in range(0, len(args), 2):
                 wide: None,
                 pictures: None,
                 look: false,
+                kind: None,
             },
         }))
         .unwrap();
@@ -10074,7 +10120,7 @@ for i in range(0, len(args), 2):
         let view = serde_json::json!({ "type": "column", "children": [{ "type": "field", "id": "note" }, { "type": "button", "label": "Send Note", "action": "note" }] });
         for name in ["standup", "p2", "p3", "p4", "p5"] {
             let request =
-                Request::PinSet { tree_id: "website".into(), name: name.into(), title: Some(name.into()), view: Some(view.clone()), data: None, owner: None, wide: None, pictures: None, look: false };
+                Request::PinSet { tree_id: "website".into(), name: name.into(), title: Some(name.into()), view: Some(view.clone()), data: None, owner: None, wide: None, pictures: None, look: false, kind: None };
             let made = eng.handle(RpcEnvelope { id: 1, caller: as_agent("b-1"), request });
             assert!(made.ok, "{:?}", made.error);
         }
@@ -10188,6 +10234,7 @@ for i in range(0, len(args), 2):
                 wide: None,
                 pictures: None,
                 look: false,
+                kind: None,
             };
             let made = eng.handle(RpcEnvelope { id: 1, caller: agent_caller(&eng, "website", "b-1"), request: set });
             assert!(made.ok, "{:?}", made.error);
@@ -10270,7 +10317,7 @@ for i in range(0, len(args), 2):
         let sess = eng.ptys.get("website", "b-run").expect("the agent runs");
         let view = serde_json::json!({ "type": "button", "label": "Ship", "action": "ship" });
         let set =
-            Request::PinSet { tree_id: "website".into(), name: "release".into(), title: Some("Release".into()), view: Some(view), data: None, owner: None, wide: None, pictures: None, look: false };
+            Request::PinSet { tree_id: "website".into(), name: "release".into(), title: Some("Release".into()), view: Some(view), data: None, owner: None, wide: None, pictures: None, look: false, kind: None };
         let made = eng.handle(RpcEnvelope { id: 2, caller: agent_caller(&eng, "website", "b-run"), request: set });
         assert!(made.ok, "{:?}", made.error);
         let person = CallerContext {
@@ -10323,7 +10370,7 @@ for i in range(0, len(args), 2):
     /// Pin "standup" of "website" set by `caller` with `view` and `data`, its look asked.
     fn set_pin(eng: &Arc<ArmadaEngine>, caller: CallerContext, view: serde_json::Value, data: serde_json::Value, look: bool) -> RpcReply {
         let request =
-            Request::PinSet { tree_id: "website".into(), name: "standup".into(), title: Some("Standup".into()), view: Some(view), data: Some(data), owner: None, wide: None, pictures: None, look };
+            Request::PinSet { tree_id: "website".into(), name: "standup".into(), title: Some("Standup".into()), view: Some(view), data: Some(data), owner: None, wide: None, pictures: None, look, kind: None };
         eng.handle(RpcEnvelope { id: 10, caller, request })
     }
 
@@ -10465,6 +10512,7 @@ for i in range(0, len(args), 2):
                 wide: None,
                 pictures: None,
                 look: true,
+                kind: None,
             },
         });
         assert!(persons.ok && matches!(persons.data, Some(ResponseData::Pins(_))), "a person's set: {:?} {:?}", persons.data, persons.error);
@@ -10510,6 +10558,7 @@ for i in range(0, len(args), 2):
             wide: None,
             pictures: None,
             look: true,
+            kind: None,
         };
         for n in 0..6 {
             // (The app is asked once a second at most: a second on, each time.)
@@ -15047,6 +15096,7 @@ done"#;
             wide: None,
             pictures: None,
             look: false,
+            kind: None,
         };
         assert!(ask(&eng, &agent_caller(&eng, "website", "b-1"), pin).ok);
         let got = sent(&ben, "b-1", "Update it.", None, SentAbout::Pins);

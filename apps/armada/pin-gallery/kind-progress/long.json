@@ -1,0 +1,26 @@
+{
+  "title": "Invoicing: every region's currency rounded the same way, end to end",
+  "kind": "progress",
+  "data": {
+    "steps": [
+      {
+        "text": "Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway",
+        "state": "doing",
+        "who": "b-api-invoicing-currency-rounding",
+        "since": "@ago 50m",
+        "detail": "The rounding mode is set by each region's ledger, and three of them disagree on half-cent cases: Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway"
+      },
+      {
+        "text": "Compare every region's ledger against the reference rounding table, one currency at a time, and write down where they disagree",
+        "state": "failed",
+        "who": "qa",
+        "detail": "Two ledgers time out after 30 s: Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway"
+      },
+      {
+        "text": "Short",
+        "state": "todo"
+      }
+    ],
+    "note": "Long words: Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway"
+  }
+}

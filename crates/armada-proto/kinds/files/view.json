@@ -1,0 +1,8 @@
+{
+  "type": "column",
+  "children": [
+    { "if": "note", "type": "text", "text": "{{note}}" },
+    { "each": "files", "block": { "type": "file", "file": "{{@.key}}", "note": { "copy": "@.note" } } },
+    { "unless": "files", "type": "steps", "items": [], "bar": false }
+  ]
+}

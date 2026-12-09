@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "about": "Files for the person, each with a note: the files themselves put on the pin by oa pin file, each by its key.",
+  "data": {
+    "note?": "text",
+    "files": [{ "key": "text", "note?": "text" }]
+  }
+}

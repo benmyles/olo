@@ -1,0 +1,14 @@
+{
+  "groups": [
+    { "title": "API", "id": "api", "items": [
+      { "text": "Billing endpoints", "state": "doing", "who": "b-api" },
+      { "text": "Rate limits", "state": "done" },
+      { "text": "Webhooks retry", "state": "todo" }
+    ] },
+    { "title": "Web", "id": "web", "items": [
+      { "text": "Checkout page", "state": "done" },
+      { "text": "Receipts in the account page", "state": "blocked", "detail": "Waits for the billing endpoints" }
+    ] },
+    { "title": "Later", "folded": true, "items": [{ "text": "Refunds" }, { "text": "Invoices in PDF" }] }
+  ]
+}

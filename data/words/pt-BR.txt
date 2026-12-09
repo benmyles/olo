@@ -3833,6 +3833,9 @@ Dia
 Days:
 Dias:
 
+Decided
+Decidido
+
 Decline
 Recusar
 

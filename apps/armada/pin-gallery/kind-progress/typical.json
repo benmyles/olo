@@ -1,0 +1,30 @@
+{
+  "title": "Release 0.9",
+  "kind": "progress",
+  "data": {
+    "steps": [
+      {
+        "text": "Build the release in a container",
+        "state": "done",
+        "who": "b-api",
+        "since": "@ago 2h"
+      },
+      {
+        "text": "Run the upgrade on the test desktop",
+        "state": "doing",
+        "who": "qa",
+        "since": "@ago 25m"
+      },
+      {
+        "text": "Publish the notes",
+        "state": "blocked",
+        "who": "ana",
+        "detail": "Waits on the upgrade's run."
+      },
+      {
+        "text": "Tell the team"
+      }
+    ],
+    "note": "The notes are drafted in docs/release-0.9.md."
+  }
+}

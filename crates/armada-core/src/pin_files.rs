@@ -335,7 +335,7 @@ mod tests {
 
     /// A pin `name` of agent `by`'s (a person's set where none, given to `owner`).
     fn set(eng: &Arc<ArmadaEngine>, by: Option<&str>, name: &str, owner: Option<&str>) -> Result<Vec<PinInfo>, String> {
-        pin_request(eng, by, Request::PinSet { tree_id: "t".into(), name: name.into(), title: Some(name.into()), view: view(name), data: None, owner: owner.map(str::to_owned), wide: None, pictures: None, look: false })
+        pin_request(eng, by, Request::PinSet { tree_id: "t".into(), name: name.into(), title: Some(name.into()), view: view(name), data: None, owner: owner.map(str::to_owned), wide: None, pictures: None, look: false, kind: None })
     }
 
     /// Files on a pin are its owner's (and its project lead's) to put, take off and get, and
@@ -402,7 +402,7 @@ mod tests {
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } }).ok);
         let y_id = eng.db.get_agent("u", "y").unwrap().agent_id;
         let y = eng.endpoints.open(&eng, "u", "y", &y_id, false).unwrap().principal();
-        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext { principal: y.clone(), ..CallerContext::default() }, request: Request::PinSet { tree_id: "u".into(), name: "u-pin".into(), title: None, view: view("u"), data: None, owner: None, wide: None, pictures: None, look: false } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext { principal: y.clone(), ..CallerContext::default() }, request: Request::PinSet { tree_id: "u".into(), name: "u-pin".into(), title: None, view: view("u"), data: None, owner: None, wide: None, pictures: None, look: false, kind: None } }).ok);
         let other_project = pin_file(&eng, y.clone(), "u-pin", "u.txt", b"theirs", "").item.unwrap().item_id;
 
         // (What an agent is refused, before a byte: an item sent to the people, its own
@@ -455,7 +455,7 @@ mod tests {
         let mut stray = aged.clone();
         (stray.item_id, stray.owner) = ("never-named".into(), olo_armada_proto::files::DeliveryOwner::Pin { name: "docs".into(), file: Some("stray".into()) });
         eng.db.save_delivery(&stray).unwrap();
-        let pins = pin_request(&eng, Some("w"), Request::PinSet { tree_id: "t".into(), name: "docs".into(), title: None, view: Some(serde_json::json!({ "type": "picture", "picture": "s" })), data: None, owner: None, wide: None, pictures: Some(vec![olo_armada_proto::PinPictureSet { key: "s".into(), item_id: picture_of_its_own.clone() }]), look: false }).unwrap();
+        let pins = pin_request(&eng, Some("w"), Request::PinSet { tree_id: "t".into(), name: "docs".into(), title: None, view: Some(serde_json::json!({ "type": "picture", "picture": "s" })), data: None, owner: None, wide: None, pictures: Some(vec![olo_armada_proto::PinPictureSet { key: "s".into(), item_id: picture_of_its_own.clone() }]), look: false, kind: None }).unwrap();
         let docs = pins.iter().find(|p| p.name == "docs").unwrap();
         assert_eq!(docs.files.iter().map(|f| f.key.as_str()).collect::<Vec<_>>(), ["env-x", "from-lead.txt"], "a set took a file");
         assert!(eng.db.get_delivery("t", &item.item_id).unwrap().is_some() && eng.db.get_delivery("t", "never-named").unwrap().is_none(), "the sweep took a named file, or left one never named");

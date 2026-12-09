@@ -18,6 +18,7 @@ pub mod job_log;
 pub mod keys;
 pub mod op_cli;
 pub mod pin_source;
+pub mod pin_kinds;
 pub mod pin_view;
 pub mod presence;
 pub mod project;

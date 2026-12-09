@@ -1,0 +1,106 @@
+{
+  "title": "Decisions",
+  "kind": "decision",
+  "data": {
+    "questions": [
+      {
+        "id": "q1",
+        "question": "Stripe or Adyen for EU cards?",
+        "why": "b-api's EU card payments wait on it.",
+        "choices": [
+          "Stripe",
+          "Adyen"
+        ],
+        "recommended": "Stripe"
+      },
+      {
+        "id": "q2",
+        "question": "Load test at 2k rps before the launch?",
+        "why": "The p99 is unknown above 400 rps.",
+        "choices": [
+          "Approve",
+          "Decline"
+        ]
+      },
+      {
+        "id": "q3",
+        "question": "Which region launches first?",
+        "choices": [
+          "Europe",
+          "North America",
+          "Asia"
+        ],
+        "recommended": "Europe"
+      },
+      {
+        "id": "q4",
+        "question": "Keep the old checkout for a week?",
+        "why": "Some people have it open in tabs.",
+        "choices": [
+          "Keep",
+          "Retire"
+        ],
+        "answer": "Retire"
+      },
+      {
+        "id": "q5",
+        "question": "Send the launch mail on Monday or Tuesday?",
+        "choices": [
+          "Monday",
+          "Tuesday"
+        ],
+        "recommended": "Monday"
+      },
+      {
+        "id": "q6",
+        "question": "Who reviews the release notes?",
+        "why": "ana wrote most of them.",
+        "choices": [
+          "kim",
+          "sam",
+          "dana"
+        ]
+      },
+      {
+        "id": "q7",
+        "question": "Turn on the new search for everyone?",
+        "why": "It is on for 10 % now.",
+        "choices": [
+          "Everyone",
+          "Half",
+          "Wait"
+        ],
+        "recommended": "Everyone"
+      },
+      {
+        "id": "q8",
+        "question": "Archive the 0.8 branch?",
+        "choices": [
+          "Archive",
+          "Keep"
+        ],
+        "answer": "Keep"
+      },
+      {
+        "id": "q9",
+        "question": "Raise the free plan's limit?",
+        "why": "Three people asked this week.",
+        "choices": [
+          "Raise",
+          "Keep"
+        ],
+        "recommended": "Raise"
+      },
+      {
+        "id": "q10",
+        "question": "Run the migration tonight?",
+        "why": "It takes about an hour.",
+        "choices": [
+          "Tonight",
+          "Tomorrow",
+          "Next week"
+        ]
+      }
+    ]
+  }
+}

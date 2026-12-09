@@ -1,0 +1,41 @@
+{
+  "title": "What came of rounding every region's invoices the same way, in figures",
+  "kind": "report",
+  "data": {
+    "summary": "Every region's ledger was compared against the reference table: Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway. Three disagree on half-cent cases.",
+    "figures": [
+      {
+        "label": "Ledgers compared against the reference rounding table",
+        "value": 2481,
+        "unit": "ledgers"
+      },
+      {
+        "label": "Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway",
+        "value": "3"
+      }
+    ],
+    "table": {
+      "columns": [
+        "Ledger",
+        "Region",
+        "Disagrees on"
+      ],
+      "rows": [
+        [
+          "Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway",
+          "Europe, the Middle East and Africa",
+          "Half-cent cases rounded away from zero"
+        ],
+        [
+          "NA-2",
+          "North America",
+          "None"
+        ]
+      ]
+    },
+    "next": [
+      "Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway",
+      "Ask the processor which rounding mode its settlement files use for every currency"
+    ]
+  }
+}

@@ -1268,6 +1268,7 @@ Date & Time Preferences…
 Dates, times and numbers follow this computer’s region for now (its LANG). Date & Time sets the clock’s 12 or 24 hours.
 Day
 Days:
+Decided
 Decline
 Decode With
 Decode on:

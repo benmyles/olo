@@ -468,13 +468,30 @@ impl ArmadaEngine {
                 bytes if bytes > PIN_MAX_BYTES => Err(format!("what it printed makes the pin's data {} KiB, more than the {} KiB a pin's data may be", bytes / 1024, PIN_MAX_BYTES / 1024)),
                 _ => Ok(data),
             });
+            // (A kind's pin: its view made again of what it printed, with today's kind, as
+            // `oa pin data` makes it; data that hasn't the kind's shape is the run's failure,
+            // naming the key (and both versions where the pin's was made with another), the
+            // pin as it was. Its data the same, made again only where its view was made with
+            // another version of its kind.)
+            let data = data.and_then(|data| {
+                let today = pin.kind.as_deref().and_then(olo_armada_proto::pin_kinds::kind).map(|k| k.version());
+                if pin.kind.is_none() || (data == pin.data && pin.kind_version == today) {
+                    return Ok((data, None));
+                }
+                let mut made = pin.clone();
+                made.data = data.clone();
+                super::pin_kind::made(&mut made).map(|()| (data, Some(made)))
+            });
             match data {
-                Ok(data) => {
+                Ok((data, made)) => {
                     // (Output that didn't change saves and pushes nothing, and lets it rest.)
-                    let changed = data != pin.data;
+                    let changed = data != pin.data || made.as_ref().is_some_and(|m| (&m.view, m.kind_version) != (&pin.view, pin.kind_version));
                     let was_failing = k.state.failing_since.take().is_some();
                     k.state.failed = None;
                     if changed {
+                        if let Some(made) = made {
+                            (pin.view, pin.folds, pin.kind_version) = (made.view, made.folds, made.kind_version);
+                        }
                         pin.data = data;
                         pin.data_updated_at = now_ms();
                         k.changed_ms = now;
@@ -1125,7 +1142,7 @@ mod tests {
     /// Pin `name` of `site` made by `caller` (its owner), its data `data`.
     fn pin_made(eng: &Arc<ArmadaEngine>, caller: &CallerContext, name: &str, data: serde_json::Value) {
         let view = serde_json::json!({ "type": "column", "children": [{ "type": "stat", "label": "N", "value": "{{n}}" }] });
-        let made = ask(eng, caller, Request::PinSet { tree_id: "site".into(), name: name.into(), title: Some(format!("Pin {name}")), view: Some(view), data: Some(data), owner: None, wide: None, pictures: None, look: false });
+        let made = ask(eng, caller, Request::PinSet { tree_id: "site".into(), name: name.into(), title: Some(format!("Pin {name}")), view: Some(view), data: Some(data), owner: None, wide: None, pictures: None, look: false, kind: None });
         assert!(made.ok, "{name}: {:?}", made.error);
     }
 
@@ -1364,7 +1381,7 @@ mod tests {
         let ana = person("ana");
         // (As `oa pin set` asks it: with its look, which a person's own set doesn't draw; the
         // pins it answers say it, on the pin given.)
-        let given = ask(&eng, &ana, Request::PinSet { tree_id: "site".into(), name: "c".into(), title: None, view: None, data: None, owner: Some("b-2".into()), wide: None, pictures: None, look: true });
+        let given = ask(&eng, &ana, Request::PinSet { tree_id: "site".into(), name: "c".into(), title: None, view: None, data: None, owner: Some("b-2".into()), wide: None, pictures: None, look: true, kind: None });
         let Some(ResponseData::Pins(pins)) = given.data else { panic!("{:?}", given.error) };
         let said = pins.iter().find(|p| p.name == "c").and_then(|p| p.source_state.as_ref()).and_then(|s| s.taken_off.clone()).unwrap_or_default();
         assert!(said.contains("b-1's command") && said.contains("b-2 sets one"), "{said:?}");

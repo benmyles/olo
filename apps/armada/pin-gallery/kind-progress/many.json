@@ -1,0 +1,169 @@
+{
+  "title": "Migration",
+  "kind": "progress",
+  "data": {
+    "steps": [
+      {
+        "text": "Move table 1 of the billing schema",
+        "state": "done",
+        "who": "b-api",
+        "since": "@ago 3m"
+      },
+      {
+        "text": "Move table 2 of the billing schema",
+        "state": "done",
+        "who": "ana"
+      },
+      {
+        "text": "Move table 3 of the billing schema",
+        "state": "doing",
+        "who": "qa"
+      },
+      {
+        "text": "Move table 4 of the billing schema",
+        "state": "blocked",
+        "who": "kim",
+        "since": "@ago 24m"
+      },
+      {
+        "text": "Move table 5 of the billing schema",
+        "state": "todo",
+        "who": "sam"
+      },
+      {
+        "text": "Move table 6 of the billing schema",
+        "state": "skipped",
+        "who": "b-web"
+      },
+      {
+        "text": "Move table 7 of the billing schema",
+        "state": "failed",
+        "who": "dana",
+        "since": "@ago 45m"
+      },
+      {
+        "text": "Move table 8 of the billing schema",
+        "state": "todo",
+        "who": "b-api"
+      },
+      {
+        "text": "Move table 9 of the billing schema",
+        "state": "done",
+        "who": "b-api"
+      },
+      {
+        "text": "Move table 10 of the billing schema",
+        "state": "done",
+        "who": "ana",
+        "since": "@ago 66m"
+      },
+      {
+        "text": "Move table 11 of the billing schema",
+        "state": "doing",
+        "who": "qa"
+      },
+      {
+        "text": "Move table 12 of the billing schema",
+        "state": "blocked",
+        "who": "kim"
+      },
+      {
+        "text": "Move table 13 of the billing schema",
+        "state": "todo",
+        "who": "sam",
+        "since": "@ago 87m"
+      },
+      {
+        "text": "Move table 14 of the billing schema",
+        "state": "skipped",
+        "who": "b-web"
+      },
+      {
+        "text": "Move table 15 of the billing schema",
+        "state": "failed",
+        "who": "dana"
+      },
+      {
+        "text": "Move table 16 of the billing schema",
+        "state": "todo",
+        "who": "b-api",
+        "since": "@ago 108m"
+      },
+      {
+        "text": "Move table 17 of the billing schema",
+        "state": "done",
+        "who": "b-api"
+      },
+      {
+        "text": "Move table 18 of the billing schema",
+        "state": "done",
+        "who": "ana"
+      },
+      {
+        "text": "Move table 19 of the billing schema",
+        "state": "doing",
+        "who": "qa",
+        "since": "@ago 129m"
+      },
+      {
+        "text": "Move table 20 of the billing schema",
+        "state": "blocked",
+        "who": "kim"
+      },
+      {
+        "text": "Move table 21 of the billing schema",
+        "state": "todo",
+        "who": "sam"
+      },
+      {
+        "text": "Move table 22 of the billing schema",
+        "state": "skipped",
+        "who": "b-web",
+        "since": "@ago 150m"
+      },
+      {
+        "text": "Move table 23 of the billing schema",
+        "state": "failed",
+        "who": "dana"
+      },
+      {
+        "text": "Move table 24 of the billing schema",
+        "state": "todo",
+        "who": "b-api"
+      },
+      {
+        "text": "Move table 25 of the billing schema",
+        "state": "done",
+        "who": "b-api",
+        "since": "@ago 171m"
+      },
+      {
+        "text": "Move table 26 of the billing schema",
+        "state": "done",
+        "who": "ana"
+      },
+      {
+        "text": "Move table 27 of the billing schema",
+        "state": "doing",
+        "who": "qa"
+      },
+      {
+        "text": "Move table 28 of the billing schema",
+        "state": "blocked",
+        "who": "kim",
+        "since": "@ago 192m"
+      },
+      {
+        "text": "Move table 29 of the billing schema",
+        "state": "todo",
+        "who": "sam"
+      },
+      {
+        "text": "Move table 30 of the billing schema",
+        "state": "skipped",
+        "who": "b-web"
+      }
+    ],
+    "note": "Each table is moved and checked before the next."
+  }
+}

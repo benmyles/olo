@@ -1,0 +1,10 @@
+{
+  "summary": "The load test ran for an hour at 2,000 requests a second against staging.",
+  "figures": [
+    { "label": "p95", "value": 182, "unit": "ms" },
+    { "label": "Errors", "value": "0.02", "unit": "%" },
+    { "label": "Peak CPU", "value": 71, "unit": "%" }
+  ],
+  "chart": { "series": [{ "name": "p95 (ms)", "values": [160, 171, 168, 190, 182, 175] }], "labels": ["0", "10", "20", "30", "40", "50"] },
+  "next": ["Run it again with the new cache", "Raise the database's pool to 40"]
+}

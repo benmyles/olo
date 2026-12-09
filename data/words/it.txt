@@ -3833,6 +3833,9 @@ Giorno
 Days:
 Giorni:
 
+Decided
+Deciso
+
 Decline
 Rifiuta
 

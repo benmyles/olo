@@ -1,0 +1,11 @@
+{
+  "questions": [
+    {
+      "id": "suite-machine",
+      "question": "Run the release's suite in a machine of its own?",
+      "why": "An agent's session can't run 38 of its tests, and the release waits on them.",
+      "choices": ["Approve", "Decline"],
+      "recommended": "Approve"
+    }
+  ]
+}

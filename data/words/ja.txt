@@ -3811,6 +3811,9 @@ Day
 Days:
 曜日:
 
+Decided
+決定済み
+
 Decline
 拒否
 

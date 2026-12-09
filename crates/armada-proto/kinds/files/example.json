@@ -1,0 +1,7 @@
+{
+  "note": "The load test's results, for the review.",
+  "files": [
+    { "key": "results", "note": "Every request's time, one a line" },
+    { "key": "flamegraph" }
+  ]
+}

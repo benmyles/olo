@@ -703,14 +703,17 @@ impl IntoElement for BBox {
         // (A latch before a label that folds the box: the gap in the
         // top line is for both, and the latch draws the label.)
         let latch_w = if self.fold.is_some() { BOX_LATCH + m::MARK_GAP } else { 0.0 };
-        let words_w = self.label.as_ref().map(|l| f32::from(style::text_width(l.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + latch_w);
         // (A mark after the label, in the same gap of the top line.)
-        let mark = self.mark.clone().filter(|_| words_w.is_some());
-        let label_w = words_w.map(|w| w + if mark.is_some() { m::MARK_GAP + BOX_MARK } else { 0.0 });
+        let mark = self.mark.clone().filter(|_| self.label.is_some());
+        let mark_w = if mark.is_some() { m::MARK_GAP + BOX_MARK } else { 0.0 };
         let action_w = self.action.as_ref().map(|(l, _)| super::link_button_width(l));
+        // (What the action takes of the top line: it, the gap round it, and a gap's worth of
+        // line between it and the label's.)
+        let action_room = action_w.map_or(0.0, |w| w + 8.0 + m::MARK_GAP);
         let label = self.label.clone().filter(|_| self.fold.is_none());
+        let latched = self.label.clone().filter(|_| self.fold.is_some());
         let group = self.label.clone();
-        let key = style::key((&self.label, label.is_some(), label_w.map(f32::to_bits), action_w.map(f32::to_bits), &mark));
+        let key = style::key((&self.label, self.fold.is_some(), action_w.map(f32::to_bits), &mark));
         let frame = canvas(move |g, b| {
             let p = theme::palette();
             // The frame's top line runs through the middle of the
@@ -728,13 +731,21 @@ impl IntoElement for BBox {
             let s = g.scale_factor();
             let out = |v: Pixels, outward: f32| px((f32::from(v) * s + outward * 0.01).round() / s);
             crate::review::holding_box(g, Bounds::from_corners(point(out(frame.left() + px(pad), -1.0), frame.top()), point(out(frame.right() - px(pad), 1.0), out(frame.bottom() - px(pad), 1.0))));
+            // (Its words cut with "…", whole in a tip and in its group's name, where the top
+            // line hasn't room for them beside its latch, its mark and its action: a label
+            // never runs past its box into what is beside it. The latch cuts its own to the
+            // same room: the line its control is given, below.)
+            let room = px((f32::from(b.size.width) - 2.0 * pad - latch_w - mark_w - action_room).max(0.0));
+            let bold = style::ui_font(FontWeight::BOLD);
+            let words_w = match (&label, &latched) {
+                (Some(l), _) => Some(f32::from(style::label_fit(g, b.left() + px(pad), b.top() + px(label_h / 2.0), style::Align::Left, l.clone(), style::PLAIN_SIZE, bold, style::c(p.panel_text), room).size.width).ceil()),
+                (None, Some(l)) => Some(f32::from(style::text_width(style::fit(g, l.clone(), style::PLAIN_SIZE, &bold, room), style::PLAIN_SIZE, bold)).ceil() + latch_w),
+                (None, None) => None,
+            };
             // (Gaps in the top line for the label and the action, as
             // far from them as from the frame's inset.)
-            let gaps = [label_w.map(|w| (frame.left() + px(pad - 4.0), frame.left() + px(pad + w + 4.0))), action_w.map(|w| (frame.right() - px(pad + w + 4.0), frame.right() - px(pad - 4.0)))];
+            let gaps = [words_w.map(|w| (frame.left() + px(pad - 4.0), frame.left() + px(pad + w + mark_w + 4.0))), action_w.map(|w| (frame.right() - px(pad + w + 4.0), frame.right() - px(pad - 4.0)))];
             etched(g, frame, &p, &gaps);
-            if let Some(l) = &label {
-                style::label(g, b.left() + px(pad), b.top() + px(label_h / 2.0), style::Align::Left, l.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), style::c(p.panel_text));
-            }
             if let (Some((said, ink)), Some(w)) = (&mark, words_w) {
                 let centre = point(b.left() + px(pad + w + m::MARK_GAP + BOX_MARK / 2.0), b.top() + px(label_h / 2.0));
                 style::dot(g, centre, BOX_MARK, style::c(*ink));
@@ -759,13 +770,15 @@ impl IntoElement for BBox {
         }
         let latch = match (self.fold, &self.label) {
             (Some((id, open, on_toggle)), Some(l)) => {
-                let (l, w) = (l.clone(), words_w.unwrap_or(0.0));
+                let whole = f32::from(style::text_width(l.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil();
+                let (l, w) = (l.clone(), whole + latch_w);
                 let named = l.clone();
                 let mut c = super::control(id, w, label_h, move |g, r, s| {
                     let p = theme::palette();
                     let ink = if s.pressed { style::c(p.keyboard_navigation) } else { style::c(p.panel_text) };
                     style::latch(g, Bounds::centered_at(point(r.left() + px(BOX_LATCH / 2.0), r.center().y), olo_interface::size(px(BOX_LATCH), px(BOX_LATCH))), open, ink);
-                    let text = style::label(
+                    let room = px((f32::from(r.size.width) - BOX_LATCH - m::MARK_GAP).max(0.0));
+                    let text = style::label_fit(
                         g,
                         r.left() + px(BOX_LATCH + m::MARK_GAP),
                         r.center().y,
@@ -774,17 +787,20 @@ impl IntoElement for BBox {
                         style::PLAIN_SIZE,
                         style::ui_font(FontWeight::BOLD),
                         style::c(p.panel_text),
+                        room,
                     );
                     if s.focused {
                         super::buttons::focus_underline(g, text, &p);
                     }
                 })
                 .look((&self.label, open))
+                .shrinks()
                 .focusable()
                 .agent("DisclosureTriangle", named, Some(open));
                 let next = !open;
                 c = c.on_click(move |_, cx| on_toggle(&next, cx));
-                Some(div().absolute().top_0().left(px(pad)).child(c.into_element()))
+                // (As wide as its words, or the top line's room for them where that is less.)
+                Some(div().absolute().top_0().left(px(pad)).right(px(pad + mark_w + action_room)).child(c.into_element()))
             }
             _ => None,
         };

@@ -1,0 +1,7 @@
+{
+  "type": "column",
+  "children": [
+    { "type": "steps", "items": "{{steps}}" },
+    { "if": "note", "type": "text", "text": "{{note}}", "small": true, "dim": true }
+  ]
+}

@@ -1,0 +1,220 @@
+{
+  "title": "Nightly",
+  "kind": "report",
+  "data": {
+    "summary": "Every suite ran; two were slower than last night.",
+    "figures": [
+      {
+        "label": "Suites",
+        "value": 48,
+        "unit": ""
+      },
+      {
+        "label": "Passed",
+        "value": 46,
+        "unit": ""
+      },
+      {
+        "label": "Failed",
+        "value": 2,
+        "unit": ""
+      },
+      {
+        "label": "Slowest",
+        "value": "14",
+        "unit": "min"
+      },
+      {
+        "label": "Cache hits",
+        "value": 91,
+        "unit": "%"
+      },
+      {
+        "label": "Workers",
+        "value": 12,
+        "unit": ""
+      },
+      {
+        "label": "Retries",
+        "value": 3,
+        "unit": ""
+      },
+      {
+        "label": "Flaky",
+        "value": 1,
+        "unit": ""
+      }
+    ],
+    "table": {
+      "columns": [
+        "Suite",
+        "Time (min)",
+        "Result"
+      ],
+      "rows": [
+        [
+          "suite-01",
+          1,
+          "passed"
+        ],
+        [
+          "suite-02",
+          8,
+          "passed"
+        ],
+        [
+          "suite-03",
+          15,
+          "passed"
+        ],
+        [
+          "suite-04",
+          7,
+          "passed"
+        ],
+        [
+          "suite-05",
+          14,
+          "failed"
+        ],
+        [
+          "suite-06",
+          6,
+          "passed"
+        ],
+        [
+          "suite-07",
+          13,
+          "passed"
+        ],
+        [
+          "suite-08",
+          5,
+          "passed"
+        ],
+        [
+          "suite-09",
+          12,
+          "passed"
+        ],
+        [
+          "suite-10",
+          4,
+          "passed"
+        ],
+        [
+          "suite-11",
+          11,
+          "passed"
+        ],
+        [
+          "suite-12",
+          3,
+          "passed"
+        ],
+        [
+          "suite-13",
+          10,
+          "passed"
+        ],
+        [
+          "suite-14",
+          2,
+          "passed"
+        ],
+        [
+          "suite-15",
+          9,
+          "passed"
+        ],
+        [
+          "suite-16",
+          1,
+          "passed"
+        ],
+        [
+          "suite-17",
+          8,
+          "passed"
+        ],
+        [
+          "suite-18",
+          15,
+          "failed"
+        ],
+        [
+          "suite-19",
+          7,
+          "passed"
+        ],
+        [
+          "suite-20",
+          14,
+          "passed"
+        ]
+      ]
+    },
+    "chart": {
+      "series": [
+        {
+          "name": "Last night",
+          "values": [
+            12,
+            14,
+            11,
+            15,
+            13,
+            16,
+            12,
+            14,
+            13,
+            15,
+            17,
+            14
+          ],
+          "hue": "gray"
+        },
+        {
+          "name": "Tonight",
+          "values": [
+            13,
+            15,
+            12,
+            18,
+            14,
+            17,
+            13,
+            15,
+            16,
+            15,
+            19,
+            14
+          ],
+          "hue": "blue"
+        }
+      ],
+      "labels": [
+        "00:00",
+        "02:00",
+        "04:00",
+        "06:00",
+        "08:00",
+        "10:00",
+        "12:00",
+        "14:00",
+        "16:00",
+        "18:00",
+        "20:00",
+        "22:00"
+      ]
+    },
+    "next": [
+      "Look at suite-05's failure",
+      "Look at suite-18's failure",
+      "Split the slowest suite",
+      "Warm the cache before the run",
+      "Pin the flaky test",
+      "Add two workers"
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "title": "Decision",
+  "kind": "decision",
+  "data": {
+    "questions": [
+      {
+        "id": "eu-cards",
+        "question": "Stripe or Adyen for EU cards?",
+        "why": "b-api's EU card payments wait on it; its Stripe client is half written.",
+        "choices": [
+          "Stripe",
+          "Adyen"
+        ],
+        "recommended": "Stripe"
+      }
+    ]
+  }
+}

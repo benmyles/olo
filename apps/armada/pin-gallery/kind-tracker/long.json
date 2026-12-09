@@ -1,0 +1,36 @@
+{
+  "title": "Every region's invoicing, rounded the same way, tracked by team and by ledger",
+  "kind": "tracker",
+  "data": {
+    "groups": [
+      {
+        "title": "The ledgers of every region in Europe, the Middle East and Africa",
+        "id": "emea",
+        "count": "12 open, 3 waiting on the processor",
+        "items": [
+          {
+            "text": "Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway",
+            "state": "blocked",
+            "who": "b-api-invoicing-currency-rounding",
+            "detail": "Waits on the processor's answer: Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway"
+          },
+          {
+            "text": "Short",
+            "state": "todo"
+          }
+        ]
+      },
+      {
+        "title": "Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway",
+        "items": [
+          {
+            "text": "Compare every ledger against the reference rounding table",
+            "state": "doing",
+            "who": "qa",
+            "since": "@ago 3h"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -268,6 +268,8 @@ pub(crate) struct RowDrawn {
     key: String,
     held: bool,
     buttons: usize,
+    /// Its grid folded: each cell under its column's title.
+    folded: bool,
 }
 
 /// A command block's: its scroller, and its longest line's width with the words it was
@@ -1356,10 +1358,20 @@ impl PinsPane {
             }
             "progress" => {
                 let value = prop_number(block, data, "value").unwrap_or(0.0);
-                let max = prop_number(block, data, "max").filter(|m| *m > 0.0).unwrap_or(100.0);
+                let given = prop_number(block, data, "max");
+                let max = given.filter(|m| *m > 0.0).unwrap_or(100.0);
                 let label = clean(&prop_text(block, data, "label"), MOST_LABEL);
                 let figure = if block.get("max").is_some() {
-                    format!("{} of {}", said(&serde_json::json!(value)), said(&serde_json::json!(max)))
+                    // (Its count in the app's words, of the max as given (none of none: "0 of
+                    // 0"); "done" said where the block counts what is, and its `skipped`
+                    // among them as a steps block says its own.)
+                    let skipped = prop_number(block, data, "skipped").filter(|n| *n > 0.0).map(|n| said(&serde_json::json!(n)));
+                    let (value, max) = (said(&serde_json::json!(value)), said(&serde_json::json!(given.unwrap_or(max))));
+                    match (prop_flag(block, "done"), skipped) {
+                        (true, Some(skipped)) => olo_kit::tr!("{} of {} done, {} skipped", value, max, skipped),
+                        (true, None) => olo_kit::tr!("{} of {} done", value, max),
+                        (false, _) => olo_kit::tr!("{} of {}", value, max),
+                    }
                 } else {
                     format!("{:.0}%", (value / max * 100.0).clamp(0.0, 100.0))
                 };
@@ -1677,7 +1689,7 @@ impl PinsPane {
                     .take(GRID_COLUMNS)
                     .map(|c| match c {
                         Value::Object(map) => {
-                            let title = map.get("title").map(said).unwrap_or_default();
+                            let title = blocks::in_app_words(block, map.get("title")).unwrap_or_else(|| map.get("title").map(said).unwrap_or_default());
                             let column = match map.get("width").and_then(Value::as_f64) {
                                 Some(w) => WrapColumn::points(title, (w as f32).clamp(24.0, 640.0)),
                                 None => WrapColumn::share(title, map.get("share").and_then(Value::as_f64).map_or(1.0, |s| (s as f32).clamp(0.1, 100.0))),
@@ -1725,7 +1737,7 @@ impl PinsPane {
             };
             // (Its buttons off from the press; ticked once the daemon says its agent was told.)
             let pressed = self.pressed.get(&(pin.name.clone(), grid, key.clone())).filter(|p| p.stamps == stamps).map(|p| (p.label.clone(), p.owner.clone(), p.told));
-            self.row = Some(RowDrawn { grid, key: key.clone(), held: pressed.is_some(), buttons: 0 });
+            self.row = Some(RowDrawn { grid, key: key.clone(), held: pressed.is_some(), buttons: 0, folded: folds });
             // (In a row with buttons, words stand on their labels' line, not 3.5 points above
             // it: cells are set at their tops, and a button is taller than a line. Each cell's
             // words are dropped by whole device pixels, `Button::words_drop`, in their own size
@@ -1734,6 +1746,12 @@ impl PinsPane {
             let mut drawn = Vec::with_capacity(across);
             for (c, w) in widths.iter().enumerate() {
                 let given = cells.get(c).unwrap_or(&Value::Null);
+                // (Folded, a cell with nothing in it is left out, title and all: not the
+                // last, where a press is said.)
+                if folds && blocks::blank_cell(cells_data, given) && !(c + 1 == across && pressed.as_ref().is_some_and(|p| p.2)) {
+                    drawn.push(None);
+                    continue;
+                }
                 let mut cell = self.grid_cell(cx, pin, given, *w, count, depth + 1);
                 if buttons && let Some((size, mono)) = first_words(given) {
                     let font = if mono { style::mono_font(FontWeight::NORMAL) } else { style::ui_font(FontWeight::NORMAL) };
@@ -1748,7 +1766,7 @@ impl PinsPane {
                     let told = olo_kit::tr!("✓ {}: told {}", label, owner);
                     cell = div().flex().flex_col().gap(px(4.0)).w_full().child(cell).child(StringView::new(told).small(true).dim(true).wrap(true)).into_element();
                 }
-                drawn.push(cell);
+                drawn.push(Some(cell));
             }
             // (To agents a row is its first cell's words, else its key.)
             let named = cells.first().map(|c| match c {
@@ -1756,7 +1774,7 @@ impl PinsPane {
                 Value::Array(_) => String::new(),
                 other => said(&bound_value(cells_data, other)),
             });
-            table = table.row(named.filter(|n| !n.is_empty()).unwrap_or(key), drawn);
+            table = table.row_of(named.filter(|n| !n.is_empty()).unwrap_or(key), drawn);
         }
         self.row = outer_row;
         self.literal = outer_literal;

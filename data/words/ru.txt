@@ -3877,6 +3877,9 @@ Day
 Days:
 Дней:
 
+Decided
+Решено
+
 Decline
 Отклонить
 

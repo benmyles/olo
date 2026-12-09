@@ -3833,6 +3833,9 @@ Jour
 Days:
 Jours :
 
+Decided
+Décidé
+
 Decline
 Refuser
 

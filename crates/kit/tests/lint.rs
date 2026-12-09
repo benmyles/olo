@@ -128,6 +128,48 @@ fn ui_lint_text_is_read_whole() {
     }
 }
 
+/// A box's label longer than its box, side by side with the next: a plain box, one that
+/// folds with a mark after its label, one with an action at the other end of its top line.
+struct LongLabels;
+
+/// A pin's title as an agent may give it (Armada's tabs put their pins' boxes side by side).
+const LONG_LABEL: &str = "Every region's rounding table, compared against its ledger, as files";
+const ITS_MARK: &str = "New since you last looked";
+const ITS_ACTION: &str = "Edit…";
+
+impl View for LongLabels {
+    type Message = ();
+
+    fn body(&mut self, _: &mut Cx<Self>) -> Element {
+        use olo_kit::widgets::StringView;
+        let ink = olo_kit::theme::palette().keyboard_navigation;
+        let column = |b: BBox| div().flex_1().min_w_0().child(b.child(StringView::new("Inside")));
+        div()
+            .size_full()
+            .flex()
+            .flex_row()
+            .gap(px(m::SPACING))
+            .p(px(m::SPACING))
+            .child(column(BBox::new(LONG_LABEL)))
+            .child(column(BBox::new(LONG_LABEL).folds("long folds", true, |_, _| {}).marked(ITS_MARK, ink)))
+            .child(column(BBox::new(LONG_LABEL).action(ITS_ACTION, |_, _| {})))
+    }
+}
+
+/// A box's label is cut with "…" inside its box, beside its latch, its mark and its action,
+/// and is read whole by agents. (Fault: a box drew its label whole, past its box into the
+/// next: an agent's long pin title over the next pin's in Armada's Agent Pins tab, found by
+/// the pin gallery's lint, 2026-12-09.)
+#[test]
+fn ui_lint_a_boxs_label_longer_than_its_box_is_cut_inside_it() {
+    let mut lint = Lint::new();
+    let options = WindowOptions::new("Long labels", 900.0, 92.0);
+    assert_clean("boxes whose labels are longer than they are", &lint.window(&options, |_| LongLabels));
+    let trees = lint.trees(&options, |_| LongLabels);
+    let whole = |role: &str| trees[0].1.iter().filter(|n| n.role == role && n.name.as_deref() == Some(LONG_LABEL)).count();
+    assert_eq!((whole("Group"), whole("DisclosureTriangle")), (3, 1), "a label cut for agents: {:#?}", trees[0].1);
+}
+
 /// A view with one timer for what it has due.
 #[derive(Default)]
 struct Waits {

@@ -1,0 +1,53 @@
+{
+  "title": "Load test",
+  "kind": "report",
+  "data": {
+    "summary": "2k rps for an hour on staging: the API held, the cache missed more than expected.",
+    "figures": [
+      {
+        "label": "p95",
+        "value": 182,
+        "unit": "ms"
+      },
+      {
+        "label": "Errors",
+        "value": "0.02",
+        "unit": "%"
+      },
+      {
+        "label": "Throughput",
+        "value": "2k",
+        "unit": "rps"
+      }
+    ],
+    "table": {
+      "columns": [
+        "Endpoint",
+        "p95 (ms)",
+        "Errors"
+      ],
+      "rows": [
+        [
+          "/checkout",
+          182,
+          "0.02 %"
+        ],
+        [
+          "/invoices",
+          140,
+          "0"
+        ],
+        [
+          "/search",
+          95,
+          "0"
+        ]
+      ]
+    },
+    "next": [
+      "Run it at 4k rps",
+      "Watch the cache's hit rate"
+    ],
+    "note": "Staging, 4 nodes, the cache cold at the start."
+  }
+}

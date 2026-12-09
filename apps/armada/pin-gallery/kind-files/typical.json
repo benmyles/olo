@@ -1,0 +1,20 @@
+{
+  "title": "Docs Handoff",
+  "kind": "files",
+  "data": {
+    "note": "The first pages of the billing API docs, ready for you to read.",
+    "files": [
+      {
+        "key": "getting-started.md",
+        "note": "Drafts for review: the reference is generated from the OpenAPI file."
+      },
+      {
+        "key": "api-reference.md"
+      }
+    ]
+  },
+  "files": {
+    "getting-started.md": "# Getting started\n\nCreate an account, then a key, then make your first call.\n",
+    "api-reference.md": "# API reference\n\nGET /invoices lists the invoices, newest first.\n"
+  }
+}

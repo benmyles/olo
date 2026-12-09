@@ -1,0 +1,16 @@
+{
+  "type": "column",
+  "children": [
+    { "if": "groups", "type": "progress", "done": true, "value": { "count": "groups.*.items", "where": { "state": ["done", "skipped"] } }, "max": { "count": "groups.*.items" }, "skipped": { "count": "groups.*.items", "where": { "state": ["skipped"] } } },
+    { "each": "groups", "block": {
+      "type": "section",
+      "id": { "copy": "@.id", "or": "g{{=@index}}" },
+      "title": "{{@.title}}",
+      "count": "{{@.count}}",
+      "collapsed": { "copy": "@.folded" },
+      "children": [{ "type": "steps", "items": "{{@.items}}" }]
+    } },
+    { "unless": "groups", "type": "steps", "items": [], "bar": false },
+    { "if": "note", "type": "text", "text": "{{note}}", "small": true, "dim": true }
+  ]
+}

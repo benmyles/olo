@@ -1,0 +1,26 @@
+{
+  "title": "Decisions for the invoicing work, before the processor's answer",
+  "kind": "decision",
+  "data": {
+    "questions": [
+      {
+        "id": "rounding-mode-for-every-region",
+        "question": "Should every region round half-cent cases away from zero, as the reference table does, even where its own ledger rounds them to even? Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway",
+        "why": "Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway",
+        "choices": [
+          "Round away from zero everywhere",
+          "Keep each region's own rounding",
+          "Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway"
+        ],
+        "recommended": "Round away from zero everywhere"
+      },
+      {
+        "question": "Ship it?",
+        "choices": [
+          "Yes",
+          "No"
+        ]
+      }
+    ]
+  }
+}

@@ -3833,6 +3833,9 @@ Day
 Days:
 दिन:
 
+Decided
+तय हुआ
+
 Decline
 अस्वीकार करें
 

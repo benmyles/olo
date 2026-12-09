@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "about": "Questions for the person, each with its choices as buttons: one a card, several a table; a choice recommended in words, never as the default; an answer, once taken, said in place of its buttons.",
+  "data": {
+    "questions": [{
+      "id?": "id",
+      "question": "text",
+      "why?": "text",
+      "choices": { "list": "text", "least": 1, "most": 8 },
+      "recommended?": { "of": "choices" },
+      "answer?": { "of": "choices" }
+    }]
+  }
+}

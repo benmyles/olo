@@ -1553,6 +1553,7 @@ mod tests {
                 wide: None,
                 pictures: None,
                 look: false,
+                kind: None,
             },
         )
         .unwrap();
@@ -1622,7 +1623,7 @@ mod tests {
         };
         let set_with = |view: Option<serde_json::Value>, data: Option<serde_json::Value>, pictures: Option<Vec<(&str, &str)>>, wide: Option<bool>| {
             let pictures = pictures.map(|p| p.into_iter().map(|(key, item_id)| olo_armada_proto::PinPictureSet { key: key.into(), item_id: item_id.into() }).collect());
-            pin_request(&eng, Some("lead"), Request::PinSet { tree_id: "t".into(), name: "shots".into(), title: Some("Shots".into()), view, data, owner: None, wide, pictures, look: false })
+            pin_request(&eng, Some("lead"), Request::PinSet { tree_id: "t".into(), name: "shots".into(), title: Some("Shots".into()), view, data, owner: None, wide, pictures, look: false, kind: None })
         };
         let set = |view, pictures, wide| set_with(view, None, pictures, wide);
         let both = serde_json::json!({ "type": "pictures", "items": [{ "picture": "before" }, { "picture": "after" }] });

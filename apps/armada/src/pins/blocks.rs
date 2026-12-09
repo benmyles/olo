@@ -118,6 +118,37 @@ fn time_of(value: &Value) -> Option<i64> {
     }
 }
 
+/// Whether a block's words are the app's (`"words": "app"`, as a kind writes it): its
+/// literal keys and titles said in the person's language.
+pub(crate) fn app_words(block: &Value) -> bool {
+    block.get("words").and_then(Value::as_str) == Some("app")
+}
+
+/// A key or title of `block`, as its view writes it (`raw`), in the person's language:
+/// only where the block's words are the app's ([`app_words`]) and `raw` is a literal (no
+/// binding, no `{}`) the app's catalog has whole. Else None: it is said as it is (a text
+/// bound to data never is, and agents read the literal).
+pub(crate) fn in_app_words(block: &Value, raw: Option<&Value>) -> Option<String> {
+    let raw = raw?.as_str()?;
+    if !app_words(block) || raw.trim().is_empty() || raw.contains("{{") || raw.contains("{}") {
+        return None;
+    }
+    olo_kit::words::lookup(raw).map(str::to_owned)
+}
+
+/// Whether a grid's cell has nothing in it, bound to `data`: null, words that come to
+/// nothing, a cell of words (`{"text": …}`, no `type`) without them, or a list of such.
+/// Folded, the grid leaves it out with its column's title ([`olo_kit::widgets::WrapTable::row_of`]).
+pub(crate) fn blank_cell(data: Option<&Value>, cell: &Value) -> bool {
+    match cell {
+        Value::Null => true,
+        Value::String(_) => said(&olo_armada_proto::pin_view::bound_value(data, cell)).trim().is_empty(),
+        Value::Array(cells) => cells.iter().all(|c| blank_cell(data, c)),
+        Value::Object(map) if !map.contains_key("type") => map.get("text").is_none_or(|text| blank_cell(data, text)),
+        _ => false,
+    }
+}
+
 /// A step's word's ink where it is said beside it: a failure's and a block's in their own
 /// readable inks, the rest secondary.
 fn step_word_ink(step: Step, p: &olo_theme::Palette) -> Hsla {
@@ -321,7 +352,7 @@ impl PinsPane {
         let at = *count;
         let data = self.binding(pin);
         let id = block.get("id").and_then(Value::as_str).filter(|id| is_id(id)).map(str::to_owned);
-        let mut title = clean(&prop_text(block, data, "title"), MOST_LABEL);
+        let mut title = clean(&in_app_words(block, block.get("title")).unwrap_or_else(|| prop_text(block, data, "title")), MOST_LABEL);
         if title.trim().is_empty() {
             title = id.clone().unwrap_or_default();
         }
@@ -333,12 +364,23 @@ impl PinsPane {
             None => false,
         };
         let tally_w = if tally.is_empty() { 0.0 } else { f32::from(style::text_width(SharedString::from(tally.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 1.0 };
-        let most = (width - if tally_w > 0.0 { tally_w + m::SPACING } else { 0.0 }).max(40.0);
         let indent = LATCH_ROOM;
         let title_w = f32::from(style::text_width(SharedString::from(title.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + indent;
-        if title_w > most {
-            self.decide(format!("{}: its title cut (whole in its tip)", olo_armada_proto::pin_view::named(block, data, at)));
+        // (Its count beside its title while the title keeps half the line, cut or whole;
+        // else on a line of its own under it, flush with what is in it: beside, a long
+        // count left a long title "Th…".)
+        let beside = tally_w == 0.0 || title_w + m::SPACING + tally_w <= width || width - tally_w - m::SPACING >= width / 2.0;
+        let most = if beside { (width - if tally_w > 0.0 { tally_w + m::SPACING } else { 0.0 }).max(40.0) } else { width };
+        let name = olo_armada_proto::pin_view::named(block, data, at);
+        if !beside {
+            self.decide(format!("{name}: its count under its title (beside it, the title would have less than half the line)"));
         }
+        if title_w > most {
+            self.decide(format!("{name}: its title cut (whole in its tip)"));
+        }
+        // (What is in it, flush with its title's words, past the latch; with no latch, with
+        // the heading.)
+        let inset = if id.is_some() { indent } else { 0.0 };
         let heading = match &id {
             Some(id) => {
                 let (name, id) = (pin.name.clone(), id.clone());
@@ -352,16 +394,19 @@ impl PinsPane {
             None => StringView::new(title).bold(true).cut(true).height(m::MARK_ROW).into_element(),
         };
         let mut row = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().child(div().flex_1().min_w_0().child(heading));
-        if tally_w > 0.0 {
+        let mut head = div().flex().flex_col().gap(px(m::TIGHT)).w_full();
+        if tally_w > 0.0 && beside {
             row = row.child(div().flex_shrink_0().child(StringView::new(tally).height(m::MARK_ROW)));
+            head = head.child(row);
+        } else if tally_w > 0.0 {
+            head = head.child(row).child(div().w_full().pl(px(inset)).child(StringView::new(tally).wrap(true)));
+        } else {
+            head = head.child(row);
         }
-        let col = div().flex().flex_col().gap(px(m::STACK)).w_full().child(row);
+        let col = div().flex().flex_col().gap(px(m::STACK)).w_full().child(head);
         if folded {
             return col.into_element();
         }
-        // (Its children flush with its title's words, past the latch; with no latch, with
-        // the heading.)
-        let inset = if id.is_some() { indent } else { 0.0 };
         let inner = width - inset;
         let mut under = div().flex().flex_col().gap(px(m::STACK)).w_full().pl(px(inset));
         let children = block.get("children").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
@@ -540,6 +585,12 @@ impl PinsPane {
     pub(super) fn pin_facts(&mut self, pin: &PinInfo, block: &Value, width: f32, at: usize) -> Element {
         let data = self.binding(pin);
         let rows = facts_of(block, data);
+        // (A kind's keys, written as the app's words: in the person's language. Rows
+        // bound whole are data, never looked up.)
+        let rows: Vec<(String, String)> = match block.get("rows") {
+            Some(Value::Array(raw)) if app_words(block) => rows.into_iter().zip(raw).map(|((key, value), row)| (in_app_words(block, row.get("key").or_else(|| row.get(0))).unwrap_or(key), value)).collect(),
+            _ => rows,
+        };
         // (A value may wrap: rows a line's gap apart, never closer.)
         let mut col = div().flex().flex_col().gap(px(m::TIGHT)).w_full();
         if rows.is_empty() {
@@ -549,9 +600,13 @@ impl PinsPane {
         let shown_rows: Vec<(String, String)> = rows.iter().take(MOST_FACTS).map(|(k, v)| (clean(k, MOST_LABEL), clean(v, MOST_ITEM))).collect();
         let widest = shown_rows.iter().map(|(k, _)| f32::from(style::text_width(SharedString::from(k.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 1.0).fold(0.0, f32::max);
         let key_w = widest.min((width / 3.0).floor());
-        let stacked = width - key_w - m::SPACING < FACT_VALUE_LEAST;
+        // (In a folded grid's cell, as its cells are: each under its title.)
+        let in_folded = self.row.as_ref().is_some_and(|row| row.folded);
+        let stacked = in_folded || width - key_w - m::SPACING < FACT_VALUE_LEAST;
         let name = olo_armada_proto::pin_view::named(block, data, at);
-        if stacked {
+        if in_folded {
+            self.decide(format!("{name}: each key over its value, as the cells of the grid it is in"));
+        } else if stacked {
             self.decide(format!("{name}: each key over its value (beside it, a value would have less than {FACT_VALUE_LEAST:.0} points)"));
         } else if widest > key_w {
             self.decide(format!("{name}: keys wider than a third of the line ({key_w:.0} points) cut (whole in their tips)"));
@@ -613,7 +668,9 @@ mod tests {
     }
 
     /// The gallery's fixtures (`apps/armada/pin-gallery/BLOCK/CASE.json`), each a pin named
-    /// `BLOCK-CASE`, by block; their pictures said as a host says them (none fetched).
+    /// `BLOCK-CASE`, by block; their pictures and files said as a host says them (none
+    /// fetched). A kind's (`kind-KIND/`) is its kind's view of its data, as the daemon makes
+    /// it: data its kind refuses, or folds of no section of its view, fail here, named.
     fn gallery() -> Vec<(String, Vec<PinInfo>)> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("pin-gallery");
         let now_ms = olo_kit::when::now() * 1000;
@@ -634,10 +691,35 @@ mod tests {
                         let name = format!("{block}-{}", case.file_stem().unwrap().to_string_lossy());
                         stamp += 1;
                         let title = fixture["title"].as_str().unwrap_or(&name).to_owned();
-                        let mut pinned = pin(&name, &title, fixture["wide"].as_bool().unwrap_or(false), fixture["view"].clone(), fixture.get("data").cloned().unwrap_or(Value::Null), stamp);
+                        let data = fixture.get("data").cloned().unwrap_or(Value::Null);
+                        let kind = fixture.get("kind").and_then(Value::as_str).map(|kind| olo_armada_proto::pin_kinds::kind(kind).unwrap_or_else(|| panic!("{}: no kind “{kind}”", case.display())));
+                        let view = match kind {
+                            Some(kind) => kind.expand(&data).unwrap_or_else(|why| panic!("{}: its kind refuses its data: {why}", case.display())),
+                            None => fixture["view"].clone(),
+                        };
+                        let mut pinned = pin(&name, &title, fixture["wide"].as_bool().unwrap_or(false), view, data, stamp);
+                        (pinned.kind, pinned.kind_version) = (kind.map(|k| k.name.to_owned()), kind.map(|k| k.version()));
                         if let Some(folds) = fixture.get("folds").and_then(Value::as_object) {
+                            let ids = olo_armada_proto::pin_view::section_ids(&pinned.view);
                             pinned.folds = folds.iter().filter_map(|(id, f)| Some((id.clone(), f.as_bool()?))).collect();
+                            assert!(pinned.folds.keys().all(|id| ids.contains(id)), "{}: folds of no section of its view: {:?}", case.display(), pinned.folds);
                         }
+                        pinned.files = fixture
+                            .get("files")
+                            .and_then(Value::as_object)
+                            .into_iter()
+                            .flatten()
+                            .map(|(file, text)| olo_armada_proto::PinFile {
+                                key: olo_armada_proto::pin_file_key(file),
+                                item_id: format!("f-{file}"),
+                                name: file.clone(),
+                                size: text.as_str().map_or(0, |t| t.len() as u64),
+                                sha256: format!("{:0>64}", file.len()),
+                                note: String::new(),
+                                at_ms: now_ms - 60_000,
+                                by: "gallery-pins".into(),
+                            })
+                            .collect();
                         pinned.pictures = [("wide", 1600, 1000), ("wide2", 1600, 1000), ("tall", 640, 2400)]
                             .iter()
                             .map(|(key, w, h)| olo_armada_proto::PinPicture {
@@ -660,9 +742,11 @@ mod tests {
 
     /// Every fixture of the gallery is clean in every look and scale in one, two and three
     /// columns: the new blocks' each in a window of their own (a typical case, none, long
-    /// words, too many), the blocks there were together. A fixture added is tested with no
-    /// code. (Faults: a block run out of its pin, words crushed or drawn over each other, a
-    /// cut not said, in a shape or at a width nobody tried by hand.)
+    /// words, too many), the blocks there were together; and a kind's draws no block's
+    /// complaint. A fixture added is tested with no code. (Faults: a block run out of its
+    /// pin, words crushed or drawn over each other, a cut not said, in a shape or at a width
+    /// nobody tried by hand; a report's table and chart said as missing, bound where their
+    /// blocks read only what the view holds.)
     #[test]
     fn ui_lint_every_pin_of_the_gallery_fits_in_one_two_and_three_columns() {
         let mut lint = olo_kit::lint::Lint::new();
@@ -671,16 +755,28 @@ mod tests {
         for (block, pins) in gallery() {
             match block.as_str() {
                 "section" | "steps" | "callout" | "time" | "facts" => groups.push((block, pins)),
+                kind if kind.starts_with("kind-") => groups.push((block, pins)),
                 _ => before.extend(pins),
             }
         }
-        assert_eq!(groups.len(), 5, "each new block has its fixtures");
+        // (The new blocks' and each kind's: a kind with no fixtures is no kind drawn.)
+        let mut want: Vec<String> = ["section", "steps", "callout", "time", "facts"].map(String::from).into_iter().chain(olo_armada_proto::pin_kinds::KINDS.iter().map(|k| format!("kind-{}", k.name))).collect();
+        want.sort();
+        assert_eq!(groups.iter().map(|(b, _)| b.clone()).collect::<Vec<_>>(), want, "each new block and kind has its fixtures");
         groups.push(("the blocks there were".into(), before));
         // (And where a column is narrowest: the window at its least, and two columns at
         // their least, which `oa pin look` draws first. At 760 a column was 47 points wider,
         // and a step's long who ran past its line only below that.)
         let two = narrowest_two_columns();
         for (what, pins) in groups {
+            // (A kind's pin draws none of a block's complaints, "(A table needs …)": its view
+            // is the kind's, made right of every fixture's data.)
+            if what.starts_with("kind-") {
+                let shown = pins.clone();
+                let trees = lint.trees(&WindowOptions::new("Olo Agent Armada", 1500.0, 1400.0), move |cx| on_pins(shown.clone(), None, cx));
+                let complaints: Vec<&str> = trees.iter().flat_map(|(_, nodes)| nodes).filter_map(|n| n.name.as_deref()).filter(|n| n.starts_with("(A ") && n.contains(" needs ")).collect();
+                assert!(complaints.is_empty(), "the gallery's {what}: {complaints:?}");
+            }
             for width in [crate::MIN_WIDTH, two, 760.0, 1060.0, 1500.0] {
                 let options = WindowOptions::new("Olo Agent Armada", width, 760.0);
                 let shown = pins.clone();
@@ -715,6 +811,123 @@ mod tests {
             width += 1.0;
         }
         width
+    }
+
+    /// A kind's own words, marked as the app's (`"words": "app"`), are said in the person's
+    /// language: in German a decision's "Recommended" and "Decided" and its table's titles,
+    /// and the tracker's count ("N of M done"); words that are data never are, though the
+    /// catalog has them (a question "Recommended", a why "Decided", facts bound whole), nor a
+    /// grid's titles that aren't marked. An answered question has its answer in place of its
+    /// buttons. Run again alone, in a process of its own: the language is the process's.
+    /// (Faults: a kind's words in English in German; an agent's data "translated".)
+    #[test]
+    fn a_kinds_own_words_are_the_persons_language_and_its_data_never_is() {
+        const CASE: &str = "OLO_ARMADA_TEST_KIND_WORDS_IN_GERMAN";
+        if std::env::var_os(CASE).is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "pins::blocks::tests::a_kinds_own_words_are_the_persons_language_and_its_data_never_is", "--nocapture", "--test-threads", "1"])
+                .env(CASE, "1")
+                .env("OLO_LANGUAGE", "de")
+                .output()
+                .unwrap();
+            let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            assert!(out.status.success() && said.contains("1 passed"), "in German: {said}");
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        let de = |en: &'static str| {
+            let de = olo_kit::words::tr(en);
+            assert_ne!(de, en, "no German for “{en}”: no German catalog in Olo's data?");
+            de
+        };
+        let made = |title: &str, kind: &str, data: Value| {
+            let k = olo_armada_proto::pin_kinds::kind(kind).unwrap();
+            let mut pinned = pin(title, title, true, k.expand(&data).unwrap(), data, 1);
+            pinned.kind = Some(kind.into());
+            pinned
+        };
+        let pins = vec![
+            made("One", "decision", serde_json::json!({ "questions": [{ "question": "Recommended", "choices": ["Stripe", "Adyen"], "recommended": "Stripe" }] })),
+            made("Several", "decision", serde_json::json!({ "questions": [
+                { "id": "eu-cards", "question": "Stripe or Adyen?", "choices": ["Stripe", "Adyen"], "answer": "Adyen" },
+                { "question": "Ship it?", "why": "Decided", "choices": ["Yes", "No"] },
+            ] })),
+            made("Plan", "tracker", serde_json::json!({ "groups": [{ "title": "Week", "items": [{ "text": "A", "state": "done" }, { "text": "B" }, { "text": "C", "state": "skipped" }] }] })),
+            pin(
+                "Hand",
+                "Hand",
+                true,
+                serde_json::json!({ "type": "column", "children": [
+                    { "type": "facts", "words": "app", "rows": "{{rows}}" },
+                    { "type": "grid", "columns": [{ "title": "Question" }], "rows": [{ "cells": ["x"] }] },
+                ] }),
+                serde_json::json!({ "rows": [{ "key": "Recommended", "value": "data" }] }),
+                1,
+            ),
+        ];
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1500.0, 2400.0), move |cx| on_pins(pins.clone(), None, cx));
+        let nodes = until_nodes(&window, "the pins drawn", |nodes| ["One", "Several", "Plan", "Hand"].iter().all(|t| !named(nodes, "Group", t).is_empty()));
+        let has = |role: &str, name: &str| !named(&nodes, role, name).is_empty();
+        let said = |name: &str| nodes.iter().any(|n| n.name.as_deref() == Some(name));
+        // (The kinds' own words, in German.)
+        let (recommended, decided) = (de("Recommended"), de("Decided"));
+        assert!(has("Row", &format!("{recommended}: Stripe")), "one question's recommendation");
+        assert!(has("Row", &format!("{decided}: Adyen")), "an answered question's answer");
+        for title in [de("Question"), de("Why"), recommended] {
+            assert!(has("ColumnHeader", title), "the table's title “{title}”");
+        }
+        // (Done and skipped of all, and the skipped said, as its steps' own bar counts.)
+        let count = olo_kit::tr!("{} of {} done, {} skipped", 2, 3, 1);
+        let bars: Vec<_> = nodes.iter().filter(|n| n.role == "ProgressBar").filter_map(|n| n.value.clone()).collect();
+        assert!(count != "2 of 3 done, 1 skipped" && bars.iter().filter(|b| **b == count).count() == 2, "the tracker's bar and its steps', alike in German: {bars:?}");
+        // (Data, never: though the catalog has it.)
+        assert!(said("Recommended") && said("Decided"), "a question or a why the catalog has, said as the agent wrote it");
+        assert!(has("Row", "Recommended: data"), "facts bound whole");
+        assert!(has("ColumnHeader", "Question"), "an unmarked grid's title");
+        // (Answered: its buttons gone; the other's there.)
+        assert_eq!((named(&nodes, "Button", "Adyen").len(), named(&nodes, "Button", "Yes").len()), (1, 1), "the answered question's buttons");
+        window.close();
+    }
+
+    /// A narrow pin says only what it has under its titles, and keeps its titles read: a
+    /// decision's table, folded, titles a question's why and recommendation only where it
+    /// has them and says its answer key over value, as its cells are; a section's long
+    /// count goes under its long title, a short one stays beside. (Faults: "Why" and
+    /// "Recommended" over nothing; "Decided" beside its value, set off from the cells'
+    /// titles; a long count leaving a long title "Th…".)
+    #[test]
+    fn a_narrow_pin_titles_only_what_it_has_and_keeps_its_titles_read() {
+        let _lint = olo_kit::lint::Lint::new();
+        let made = |title: &str, kind: &str, data: Value| {
+            let k = olo_armada_proto::pin_kinds::kind(kind).unwrap();
+            let mut pinned = pin(title, title, true, k.expand(&data).unwrap(), data, 1);
+            pinned.kind = Some(kind.into());
+            pinned
+        };
+        const LONG: &str = "The ledgers of every region in Europe, the Middle East and Africa";
+        let pins = vec![
+            made("Choices", "decision", serde_json::json!({ "questions": [
+                { "question": "Stripe or Adyen?", "why": "b-api waits on it.", "choices": ["Stripe", "Adyen"], "recommended": "Stripe" },
+                { "question": "What should the plan be called?", "choices": ["Team", "Pro"], "answer": "Team" },
+            ] })),
+            made("Ledgers", "tracker", serde_json::json!({ "groups": [
+                { "id": "emea", "title": LONG, "count": "12 open, 3 waiting on the processor", "items": [{ "text": "Compare" }] },
+                { "id": "us", "title": "US", "count": "2 open", "items": [{ "text": "Reconcile" }] },
+            ] })),
+        ];
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", crate::MIN_WIDTH, 1200.0), move |cx| on_pins(pins.clone(), None, cx));
+        let nodes = until_nodes(&window, "the pins", |nodes| !named(nodes, "Row", "Decided: Team").is_empty() && !named(nodes, "Label", "2 open").is_empty());
+        assert!(named(&nodes, "ColumnHeader", "Why").is_empty(), "the decisions' table isn't folded at {}", crate::MIN_WIDTH);
+        assert_eq!((named(&nodes, "Label", "Why").len(), named(&nodes, "Label", "Recommended").len()), (1, 1), "a title over nothing");
+        let (decided, team) = (named(&nodes, "Label", "Decided")[0], named(&nodes, "Label", "Team")[0]);
+        assert!(decided.y + decided.height <= team.y + 0.5 && (decided.x - team.x).abs() < 0.5, "the answer beside “Decided”: {decided:?} {team:?}");
+        let under = |title: &str, count: &str| {
+            let (heading, count) = (named(&nodes, "DisclosureTriangle", title)[0], named(&nodes, "Label", count)[0]);
+            count.y >= heading.y + heading.height - 0.5
+        };
+        assert!(under(LONG, "12 open, 3 waiting on the processor"), "a long count beside a long title");
+        assert!(!under("US", "2 open"), "a short count under its title");
+        window.close();
     }
 
     /// What an agent reads of the new blocks, as `olo ui` gives it: a step's state by its
