@@ -46,7 +46,7 @@ impl EditAuthKind {
     const ALL: [EditAuthKind; 4] = [EditAuthKind::Auto, EditAuthKind::Agent, EditAuthKind::OpRef, EditAuthKind::KeyFile];
 
     fn labels() -> Vec<SharedString> {
-        vec!["Auto (SSH Agent or ~/.ssh)".into(), "SSH Agent (Olo Passwords / 1Password)".into(), "1Password / Olo Passwords (op://)".into(), "Private Key File".into()]
+        vec![olo_kit::words::tr("Auto (SSH Agent or ~/.ssh)").into(), olo_kit::words::tr("SSH Agent (Olo Passwords / 1Password)").into(), olo_kit::words::tr("1Password / Olo Passwords (op://)").into(), olo_kit::words::tr("Private Key File").into()]
     }
 
     fn from_auth(auth: &SshAuth) -> Self {
@@ -237,7 +237,7 @@ impl ManageHostsDialog {
     fn read_identity(&self, cx: &Cx<Self>) -> Result<LocalUserConfig, String> {
         let handle = self.handle.read(cx).text().trim().to_owned();
         if handle.is_empty() {
-            return Err("Enter your handle so hosts can identify your operator session.".into());
+            return Err(olo_kit::words::tr("Enter your handle so hosts can identify your operator session.").into());
         }
         let email = self.email.read(cx).text().trim().to_owned();
         let display_name = self.display_name.read(cx).text().trim().to_owned();
@@ -293,14 +293,15 @@ impl ManageHostsDialog {
 
             // Colour role purity: green belongs to the health dot only; Connected uses primary ink,
             // Connecting / Saved use secondary ink, and Unreachable keeps error ink regardless of selection.
+            // (Painted here, so asked for here: in the person's language.)
             let (tag, tag_col) = if is_connected {
-                ("Connected", text_col)
+                (olo_kit::words::tr("Connected"), text_col)
             } else if is_connecting {
-                ("Connecting…", sub_col)
+                (olo_kit::words::tr("Connecting…"), sub_col)
             } else if is_unreachable {
-                ("Unreachable", style::c(p.failure))
+                (olo_kit::words::tr("Unreachable"), style::c(p.failure))
             } else {
-                ("Not connected", sub_col)
+                (olo_kit::words::tr("Not connected"), sub_col)
             };
             style::label(g, b.right() - px(10.0), dot_y, style::Align::Right, tag, style::SMALL_SIZE, style::ui_font(FontWeight::MEDIUM), tag_col);
             // (What an agent reads of the row, which is drawn by hand: the host, its state,
@@ -314,7 +315,7 @@ impl ManageHostsDialog {
                 if let Some(reason) = this.connection_error.as_deref().filter(|s| !s.trim().is_empty()) {
                     format!("{} — {reason}", host.address)
                 } else {
-                    format!("{} — Couldn’t connect to host daemon", host.address)
+                    olo_kit::tr!("{} — Couldn’t connect to host daemon", host.address)
                 }
             } else {
                 format!("{} · {}", host.address, host.auth_summary())
@@ -397,7 +398,7 @@ impl ManageHostsDialog {
                 "manage-hosts-rm-confirm",
                 "warning",
                 p.warning,
-                format!("Remove “{}”?", target.label),
+                olo_kit::tr!("Remove “{}”?", target.shown_label()),
                 vec![StringView::new(keep_msg).small(true).dim(true).wrap(true).into_element()],
                 confirm_actions,
             );
@@ -658,7 +659,7 @@ impl View for ManageHostsDialog {
                 let label = self.edit_label.read(cx).text().trim().to_owned();
                 let address = self.edit_address.read(cx).text().trim().to_owned();
                 if address.is_empty() {
-                    self.error = Some("Enter “local” or an SSH address such as olo-agent-armada@host.".into());
+                    self.error = Some(olo_kit::words::tr("Enter “local” or an SSH address such as olo-agent-armada@host.").into());
                     // (The field the error is about takes the keyboard: after Save, none had it.)
                     self.edit_address.focus(cx);
                     cx.invalidate();
@@ -674,7 +675,7 @@ impl View for ManageHostsDialog {
                         EditAuthKind::OpRef => {
                             let r = self.edit_op_ref.read(cx).text().trim().to_owned();
                             if !r.starts_with("op://") {
-                                self.error = Some("SSH key reference must start with op://.".into());
+                                self.error = Some(olo_kit::words::tr("SSH key reference must start with op://.").into());
                                 self.edit_op_ref.focus(cx);
                                 cx.invalidate();
                                 return;
@@ -684,7 +685,7 @@ impl View for ManageHostsDialog {
                         EditAuthKind::KeyFile => {
                             let p = self.edit_key_file.read(cx).text().trim().to_owned();
                             if p.is_empty() {
-                                self.error = Some("Enter the path to your SSH private key file.".into());
+                                self.error = Some(olo_kit::words::tr("Enter the path to your SSH private key file.").into());
                                 self.edit_key_file.focus(cx);
                                 cx.invalidate();
                                 return;

@@ -35,9 +35,9 @@ pub enum SshAuth {
 impl SshAuth {
     pub fn summary(&self) -> String {
         match self {
-            SshAuth::Auto => "Auto (SSH Agent or ~/.ssh)".into(),
-            SshAuth::Agent { key_fingerprint: Some(fp) } => format!("SSH Agent ({})", short_fp(fp)),
-            SshAuth::Agent { key_fingerprint: None } => "SSH Agent".into(),
+            SshAuth::Auto => olo_kit::words::tr("Auto (SSH Agent or ~/.ssh)").into(),
+            SshAuth::Agent { key_fingerprint: Some(fp) } => olo_kit::tr!("SSH Agent ({})", short_fp(fp)),
+            SshAuth::Agent { key_fingerprint: None } => olo_kit::words::tr("SSH Agent").into(),
             SshAuth::OpRef { reference } => reference.clone(),
             SshAuth::KeyFile { path } => path.clone(),
         }
@@ -170,7 +170,7 @@ impl HostEntry {
     }
 
     pub fn auth_summary(&self) -> String {
-        if self.is_local() { "Local Unix socket".into() } else { self.effective_ssh_auth().summary() }
+        if self.is_local() { olo_kit::words::tr("Local Unix socket").into() } else { self.effective_ssh_auth().summary() }
     }
 }
 

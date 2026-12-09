@@ -6,12 +6,14 @@
 (The desktop is {} now: these show when it's {}.)
 (The last try didn't go through: {}.)
 (not in force: {})
+(oa temp clean --days N there changes the days; 0 keeps everything.)
 ({n} more were refused too.)
 ({} by their size)
 *.qcow2, *.vdi, *.vmdk (large, changing while in use)
 *.swp, *~, .#*
 +{n} more
 /etc/hosts can't be read: {}
+/etc/sudoers.d/olo-agent-armada removed
 /etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.
 /etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Set Up leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can do.
 0.3 seconds
@@ -55,6 +57,7 @@
 15 Minutes Before
 15 minutes
 15 minutes before
+1Password / Olo Passwords (op://)
 1Password Accounts…
 1Password closed the connection. If it asked whether to allow Passwords, choose Allow, then try again.
 1Password is open but isn’t letting other apps in. In 1Password, turn on Settings ▸ Developer ▸ Integrate with other apps, then try again.
@@ -129,6 +132,7 @@ A build of Olo is running: Olo upgrades as soon as it has finished.
 A build of Olo is still running. Olo upgrades as soon as it has finished: your windows stay open.
 A classic token with the repo scope, or a fine-grained one that can read pull requests and checks. Olo keeps it in your login keyring.
 A code that is surely an agent’s tab’s is put in there, and you’re told; one that isn’t sure is asked about.
+A container an agent starts outlives the agent’s stop.
 A conversation
 A copy to a stick or a card goes at the disk’s own pace, so its progress is true and ejecting is quick.
 A day
@@ -180,6 +184,7 @@ A resting palm can't click (its pressure doesn't count)
 A rising swell
 A row of dots
 A screen is a whole Olo desktop of an agent’s own on the host, with Chrome ready: what it uses a browser or a graphical app on, and what you watch it do. Setting it up fetches Olo (about 600 MB) under the account the daemon runs as, and touches nothing else.
+A screen is a whole Olo desktop of an agent’s own, drawn in software on the host. This installs Mesa’s software renderer and the system libraries it needs (about 150 MB); Olo itself is put under the account later, from the Agent Screens tab.
 A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB).
 A script of {} failed (code {}).
 A setting comes before any [repository].
@@ -378,6 +383,7 @@ Allow “{}” to use {}{}? Always lets it have it whenever it asks, until you t
 Allowed with {}
 Along the Top
 Along the top of the window
+Already clean
 Already saved as “{}”.
 Also copy your folder in /var/tmp ({})
 Also copy your folders in /var/tmp (you have none)
@@ -387,6 +393,8 @@ Also for subagents watched by a minder
 Also from the Deskbar: click the cup.
 Also here: {}
 Also leave out:
+Also remove Olo Agent Armada state and logs
+Also remove state, logs, and olo-agent-armada user
 Also used by
 Also when running on battery
 Alt
@@ -528,6 +536,7 @@ As in Themes ({})
 As it goes
 As its harness names it
 As on this computer
+As root
 As root, over SSH
 As root, with an SSH key
 As root, with sudo
@@ -535,6 +544,7 @@ As set now
 As the Mode
 As the other mice
 As wide as the widgets
+As {}
 As {}, over SSH
 As {}: nice {} → {}, {} scheduling, {} I/O priority{}, so the active window’s app and Olo stay quick.
 As {}’s package manager last heard from Rex’s repository.
@@ -607,7 +617,9 @@ Attach…
 Authenticate
 Authentication
 Authentication:
+Authorize your SSH key on olo-agent-armada
 Auto
+Auto (SSH Agent or ~/.ssh)
 Auto Approve
 Auto Approve answers No in {} s
 Auto Approve answers Yes in {} s
@@ -629,6 +641,9 @@ Auto-tiling layout:
 Auto-tiling on or off
 Automatic
 Automatic Ear Detection: pause when you take an AirPod out
+Automatic host deprovisioning supports Linux hosts with systemd.
+Automatic host setup currently supports Linux x86_64 and aarch64.
+Automatic setup requires a user with sudo access (or root). Connect as a user in the sudo or wheel group.
 Automatic wakes NVIDIA's GPU on battery too
 Automatic: {} for AV1 and VP9 (Fedora's driver has no H.264 or HEVC: Olo Doctor installs the full one){}. {}
 Automatic: {} for every video (H.264, HEVC, VP9, AV1), 4K at 60 frames a second with a quarter of a core. {}
@@ -751,6 +766,7 @@ Bright
 Brightness
 Bring Here
 Bring It Into Olo…
+Bring the olo-agent-armada account up to date
 Brown
 Browse Folders…
 Bug Fixes
@@ -778,6 +794,7 @@ C#
 C++
 C, C++, Zig, Haskell, Elixir and Dart build output
 CA certificate:
+CLIs: {}
 CMake
 CMakeFiles, .zig-cache, .stack-work, _build, .dart_tool
 CPU
@@ -823,6 +840,7 @@ Cancel echo from the speakers
 Cancel the job {}?
 Cancelled
 Cancelled the job {}.
+Cannot download olo-armadad on this host
 Can’t Reach {}
 Can’t come back as it was: {} and {} more.
 Can’t come back as it was: {}.
@@ -852,6 +870,7 @@ Chance
 Chance of rain
 Change API ID…
 Change Background…
+Change Identity…
 Change Mode
 Change Port…
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
@@ -883,11 +902,14 @@ Check Now
 Check Spelling While Typing
 Check everything
 Check for Updates
+Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
 Check the account name, and that one of your keys is in ~{}/.ssh/authorized_keys there.
 Check the backups chosen are whole, quickly: everything they need there, the store’s checksums compared with what was sent, and a few samples read back (as after each backup). What’s damaged is repaired as far as it can be.
 Checked
 Checked {}
 Checked {}.
+Checking Linux, systemd, sudo, Olo Rex, and existing binaries
+Checking Olo Agent Armada services, binaries, user account, and Olo Rex
 Checking for updates…
 Checking out {} of {} files
 Checking sudo on {}…
@@ -896,6 +918,7 @@ Checking the connection…
 Checking the packages…
 Checking your password…
 Checking…
+Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 Choose
 Choose All
 Choose Another Folder…
@@ -904,6 +927,7 @@ Choose None
 Choose None of These {n}
 Choose These {n}
 Choose a Folder…
+Choose a Private Key
 Choose a backup to see how it was last checked.
 Choose a backup to see what it holds before importing it.
 Choose a chat from the list to start messaging.
@@ -956,6 +980,7 @@ Clean up the microphone's sound
 Cleaned up (made up).
 Cleaned up: nothing to remove
 Cleaned up: {n} entries removed, {} freed
+Cleaning up
 Cleaning up the microphone's sound: {} ms behind{}.
 Clear
 Clear All
@@ -1041,6 +1066,7 @@ Command
 Command Center: unlock terminal
 Command Palette
 Command Suggestions
+Command execution failed.
 Command key:
 Command or Comment
 Command palette
@@ -1049,6 +1075,8 @@ Comment:
 Compact Context
 Compiles
 Compiling
+Completed before failure:
+Completed before stopping:
 Compress
 Compress As…
 Compress {} into a new archive beside it:
@@ -1057,12 +1085,16 @@ Compressed Swap
 Compressed to
 Computer
 Computes with
+Configure CNSA 2.0 QUIC wrapper on {}
 Configure IPv4:
 Configure IPv6:
+Configured Hosts
 Confirm
 Confirm the Code
 Confirm the code
 Confirm:
+Confirms olo-armadad is inactive and /usr/local/bin/olo-armadad is gone.
+Confirms olo-armadad is inactive, /usr/local/bin/olo-armadad is gone, and olo-agent-armada was removed.
 Connect
 Connect Another Account…
 Connect GitHub for Pull Requests…
@@ -1077,6 +1109,8 @@ Connect your phone
 Connected
 Connected as {}, through {}.
 Connected to Tailscale.
+Connected to the host, but checking Olo Agent Armada installation failed. Nothing on {} was changed.
+Connected to the host, but reading system information failed. Nothing on {} was changed.
 Connected to “{}”
 Connected to “{}”: {}
 Connected {}
@@ -1097,6 +1131,7 @@ Connection lost {n} hours ago.
 Connection lost {n} minutes ago.
 Connection:
 Connections
+Connects over post-quantum CNSA 2.0 QUIC with automatic SSH tunnel fallback if UDP is blocked.
 Contacts
 Container images and Flatpak runtimes
 Contents
@@ -1155,6 +1190,8 @@ Copying your files to {}…
 Copying…
 Core
 Cores
+Could not read local olo-armadad binary.
+Could not start background SSH runtime.
 Couldn't be cached
 Couldn't check for a newer release.
 Couldn't create a folder: {}
@@ -1167,6 +1204,9 @@ Couldn't save the setting: {}
 Couldn't save what was dropped: {}
 Couldn't save: {}
 Couldn't search for devices.
+Couldn’t Inspect {}
+Couldn’t Sign In to {}@{}
+Couldn’t Verify Sudo Password
 Couldn’t add the host
 Couldn’t archive it. {}
 Couldn’t ask
@@ -1195,6 +1235,8 @@ Couldn’t keep the repositories
 Couldn’t list its items. {}
 Couldn’t look at {}
 Couldn’t look at {} again
+Couldn’t look in ~/tmp: {} can’t enter its own home. Nothing there is removed by age until someone chooses: oa temp clean --days {}, run as that account, starts it.
+Couldn’t look in ~/tmp: {} can’t enter the home of the agents’ account, olo-agent-armada, without sudo. Nothing there is removed by age until someone chooses: oa temp clean --days {}, run as that account, starts it.
 Couldn’t make the key: {}
 Couldn’t make this vault in 1Password, so its items weren’t sent either. {}
 Couldn’t move that account
@@ -1248,6 +1290,10 @@ Create Link Here
 Create Partition…
 Create Project
 Create a project first: Project ▸ New Project…
+Create isolated olo-agent-armada user and authorize SSH key
+Creates a dedicated account for Olo Agent Armada so your own Linux user and Olo Rex stay untouched.
+Creates an olo-agent-armada account for the agents and a system daemon on this computer: every agent can do whatever that account can.
+Creates an olo-agent-armada account for the agents and a system daemon: every agent can do whatever that account can. Your account and Olo Rex stay untouched.
 Create…
 Creating…
 Credit Card
@@ -1269,8 +1315,12 @@ Czech
 DNS
 DNS servers:
 DSL
+Daemon & CLI:
+Daemon Mode:
+Daemon Started, but Connecting Failed
 Daemon out of date
 Daemon update ready
+Daemon:
 Danish
 Dark
 Dart
@@ -1287,6 +1337,7 @@ Decline
 Decode With
 Decode on:
 Decoding on {}
+Dedicated olo-agent-armada user
 DeepFilterNet3
 DeepFilterNet3 Low Delay
 Default
@@ -1336,7 +1387,10 @@ Deleted the vault “{}” and its item.
 Deleted the vault “{}” and its {} items.
 Deleted the vault “{}”.
 Deleted:
+Deletes /home/olo-agent-armada and Olo Agent Armada state. Olo Rex, repos, and your SSH keys stay untouched.
 Deletes the selected files from the host, for everyone.
+Deletes ~/.local/state/olo-armada (database, socket, job logs). Leaves ~/.local/state/olo and repos untouched.
+Deletes ~/.local/state/olo-armada. Olo Rex, repos, and your SSH keys stay untouched.
 Delete…
 Deleting a backup
 Deleting backups
@@ -1346,6 +1400,13 @@ Deleting {}
 Deleting {} of {}
 Deleting {}: {} of {}
 Deny
+Deprovision Access
+Deprovision Host
+Deprovision Stopped
+Deprovision {}
+Deprovisioning system binaries and services requires a user with sudo access (for example your admin SSH user, not olo-agent-armada).
+Deprovisioning {}…
+Deprovision…
 Description
 Description removed
 Description:
@@ -1422,6 +1483,8 @@ Dismiss {n} Items…
 Dismiss {n} items?
 Dismissed {n} items.
 Display
+Display Name
+Display Name:
 Display {}: {}. Click to go to another display.
 Displays
 Divider
@@ -1457,6 +1520,7 @@ Down Arrow
 Down its side
 Down the Side
 Download
+Download and install olo-armadad and the “oa” command
 Download at most:
 Download, Then Restart to Install
 Downloaded
@@ -1468,6 +1532,7 @@ Downloading {}…
 Downloading: {}
 Downloading…
 Downloads
+Downloads the release binary and SHA-256 file into a temporary directory, verifies the checksum, installs /usr/local/bin/olo-armadad, and links /usr/local/bin/oa.
 Downloads ▸ Rex ▸ {}
 Downloads ▸ Rex ▸ {} ▸ {}
 Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.
@@ -1539,6 +1604,8 @@ Edge to edge
 Edit
 Edit Account…
 Edit Event…
+Edit Host Connection
+Edit Host…
 Edit Location
 Edit Message
 Edit Name
@@ -1554,8 +1621,10 @@ Eighth folder
 Either AirPod
 Eject
 Elixir
+Email
 Email Account
 Email Accounts
+Email:
 Emoji
 Emoji & symbols
 Empty
@@ -1563,6 +1632,7 @@ Empty Trash
 Empty the Collector
 Emptying the Trash
 Enable Screen Saver
+Enable systemd lingering for {}
 Enclosing Folder
 Encode With
 Encode on:
@@ -1582,8 +1652,18 @@ Enhancements
 Enrolling didn’t finish.
 Enrolling your {}
 Enter Full Screen
+Enter an SSH address for a user with sudo access (e.g. admin@build-server).
+Enter an SSH address such as user@host or user@host:2222.
+Enter an op://VAULT/ITEM/private key reference.
 Enter secret…
+Enter sudo password
 Enter the password for “{}” to unlock it.
+Enter the path to your SSH private key file (e.g. ~/.ssh/id_ed25519).
+Enter the path to your SSH private key file.
+Enter your handle so hosts can identify your operator session.
+Enter your handle so the host can identify your operator session.
+Enter your sudo password to continue.
+Enter “local” or an SSH address such as olo-agent-armada@host.
 Entire disk
 Entries
 Erase All Backups…
@@ -1625,6 +1705,7 @@ Every interface
 Every key press and every frame go through the window server’s loop and its input thread. With this on they have processor {}, one of the fastest, to themselves: builds, browsers and every other program of yours run on the others, so nothing can keep them waiting.
 Every list's to-dos show here.
 Every month
+Every program Olo Agent Armada starts has ~/tmp as its temporary folder (TMPDIR), each agent a folder of its own in it.
 Every regular account
 Every step ran, and it still needs: {}.
 Every step ran.
@@ -1646,8 +1727,9 @@ Everything
 Everything Else
 Everything else's brightness
 Everything it needs looked for, in {}.
-Exited ({})
 Exit code
+Exited ({})
+Exited with status {}.
 Expand
 Expand All
 Expand All Pins
@@ -1686,6 +1768,7 @@ Fahrenheit (°F)
 Failed
 Failed as it started (exit {})
 Failed just now
+Failed to run sudo validation on the host. Nothing was changed.
 Failed {n} days ago
 Failed {n} hours ago
 Failed {n} minutes ago
@@ -1748,6 +1831,7 @@ Finding the server…
 Find…
 Fine-tuned on your newest commands a minute after you type them
 Finger
+Fingerprint:
 Fingerprints can only be changed from a session logged in at this computer.
 Fingers moving
 Fingers scrolling
@@ -1853,6 +1937,8 @@ Frequencies
 From
 From its next start, {}’s requests go through {}’s Token Pool and its accounts.
 From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+From now on, files unused for {} days are removed from ~/tmp, whoever’s they are.
+From now on, files unused for {} days are removed from ~/tmp.
 From the network
 From your next login, Passwords can be ssh’s agent here too.
 From {}
@@ -1893,6 +1979,7 @@ Give a new key
 Give compilers and linkers only spare memory
 Give it a name.
 Give your SSH keys and clipboard only to\na host you trust as much as this computer.
+Give your SSH keys only to a host you trust as much as this computer.
 Give your SSH keys only to a host\nyou trust as much as this computer.
 Give your clipboard only to a host\nyou trust as much as this computer.
 Give your passwords and SSH keys only to\na host you trust as much as this computer.
@@ -1903,6 +1990,7 @@ Given to {} again each time it compacts its context.
 Given to {} as its own command.
 Given to {}.
 Gives Claude Code and Codex there your accounts, this computer on or off.
+Gives {} subordinate ids (65,536, in /etc/subuid and /etc/subgid), which podman maps a container’s users to.
 Giving the sign-in to {}…
 Glide
 Glow new windows for
@@ -1959,6 +2047,8 @@ HEVC (about half the size)
 HTML
 Haiku 5.5
 Halves
+Handle
+Handle:
 Hang Up
 Hard
 Hardware
@@ -2024,6 +2114,12 @@ Home
 Home Page
 Home folder
 Host
+Host & Access
+Host Account:
+Host Label
+Host Label:
+Host List:
+Host Status:
 Host “{}”
 Hosts
 Hosts and Ports
@@ -2133,17 +2229,26 @@ Insert
 Insert Picture…
 Insert Table
 Inspect
+Inspect Host…
 Inspect Parent
 Inspect Process
+Inspects the host first and shows every removal command before changing anything.
+Inspects the host first and shows every step before changing anything. Olo Rex stays untouched.
+Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and state while leaving Olo Rex and your files untouched.
 Install
 Install Now
 Install Olo’s Bridge
 Install Olo’s Skill for Agents
 Install Skills
 Install When Restarting
+Install and start olo-armadad.service
+Install and start user olo-armadad.service for {}
+Install brush and make it olo-agent-armada’s shell
 Install from:
 Install just
+Install olo-armadad and the “oa” command
 Install the Helper…
+Install what Agent Screens draw with
 Install {}?\n\nOlo downloads it (about {} MB), installs it and restarts in place.
 Install {}?\n\nOlo will download it (about {} MB), install it and reload in place.
 Installed
@@ -2154,6 +2259,8 @@ Installing
 Installing {}: {} ({}%)…
 Installing {}…
 Installing…
+Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
+Installs {}, which this host lacks.
 Install…
 Instance:
 Integrated GPU (VA-API)
@@ -2161,6 +2268,7 @@ Integrations
 Intel
 Intel GPU (VA-API)
 Interface:
+Internal Runtime Error
 Interrupt
 Interrupts
 Invalid one-time password secret
@@ -2353,6 +2461,10 @@ Kernel
 Kernel limits
 Kernel:
 Key
+Key File
+Key File:
+Key Reference
+Key Reference:
 Key Repeat
 Key password:
 Key {} trusted.
@@ -2427,6 +2539,7 @@ Left at /resume {}
 Left for a branch {}
 Left for an imported one {}
 Left half
+Left on the host: {}. Deprovision removes no package and no subordinate id; remove them by hand where nothing else uses them.
 Left out, as dnf wouldn’t take it: {}. ({})
 Left out, as dnf wouldn’t take them: {}. ({})
 Left third
@@ -2439,7 +2552,9 @@ Less noise
 Less space between windows
 Let agents here run containers (podman)
 Let coding agents keep their tab’s title current
+Let this host sign in to other hosts with your SSH keys
 Let your other devices reach this computer’s sessions over Tailscale
+Let {} run containers
 Let {} use the Token Pool?
 Lets a build’s many small writes reach the disk together.
 Lets agents there use your accounts, even with this computer off.
@@ -2472,6 +2587,7 @@ Limits a Linux machine comes with, raised for long builds and many sessions.
 Line
 Line Numbers
 Line:
+Lingering was disabled before Olo Agent Armada was set up; turning it back off restores the original state.
 Link
 Link to {}
 Link-Local Only
@@ -2492,6 +2608,7 @@ Live blocked, error, and working coding agents and open sessions across Olo Rex 
 Load
 Load average
 Local
+Local Unix socket
 Local socket
 Location
 Lock
@@ -2599,6 +2716,7 @@ Make Unlimited
 Make a Token…
 Make an App Password…
 Make an app password for Olo in Fastmail (Settings ▸ Privacy & Security ▸ Manage app passwords and access) with access to mail and calendars. It’s kept in your login keyring.
+Make brush olo-agent-armada’s shell
 Make it the main window
 Make one at my.telegram.org ▸ API development tools (sign in there with your phone number), then copy its App api_id and api_hash here.
 Make the folder {}?
@@ -2611,6 +2729,7 @@ Making a hotspot (below)
 Making it again, empty
 Making it…
 Making your sessions again on {}
+Manage Hosts
 Manage Host…
 Manage Rex Server…
 Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
@@ -2673,6 +2792,7 @@ Millimetres
 Mini Icon View
 Mirror of {}
 Misses
+Missing SSH Host
 Mode
 Model
 Model ID
@@ -2816,6 +2936,7 @@ Needs updating
 Needs {} with room to spare · {} free on {}
 Needs {} with room to spare; only {} free on {}.
 Needs {} with room to spare; {} free. Without /var/tmp it fits.
+Neither curl nor wget was found on the target host, and no matching-architecture local olo-armadad binary is available to upload.
 Neither kind of Rex server is in use on {}. Start one of them:
 Network
 Network name
@@ -2917,6 +3038,22 @@ No Guesses Found
 No Job Chosen
 No Jobs Yet
 No Keypad
+No Olo Agent Armada binaries or systemd services are installed. Existing state was kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete it.
+No Olo Agent Armada binaries or systemd services are installed. Existing state was kept as requested. Go Back and check the removal box if you want to delete it.
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete them.
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested. Go Back and check the removal box if you want to delete them.
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and ~/.local/state/olo-armada were kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete them.
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and ~/.local/state/olo-armada were kept as requested. Go Back and check the removal box if you want to delete them.
+No Olo Agent Armada binaries or systemd services are installed. ~/.local/state/olo-armada was kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete it.
+No Olo Agent Armada binaries or systemd services are installed. ~/.local/state/olo-armada was kept as requested. Go Back and check the removal box if you want to delete it.
+No Olo Agent Armada binaries or systemd services remain on this host.
+No Olo Agent Armada binaries or systemd services remain on this host. Click Remove Host to remove it from this computer.
+No Olo Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched.
+No Olo Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched. Click Remove Host to remove it from this computer.
+No Olo Agent Armada binaries, services, or state were found on this computer. Nothing needs to be removed.
+No Olo Agent Armada binaries, services, state, or dedicated account were found on this host. Click Remove Host to remove it from this computer.
+No Olo Agent Armada binaries, services, state, or dedicated account were found on this host. Nothing needs to be removed.
+No Olo Agent Armada installation was found on this host.
 No Other Windows
 No Project
 No Project Yet
@@ -2994,6 +3131,7 @@ No screen recordings yet. Record one with ⌘⇧6.
 No sessions
 No sessions running
 No space around an auto-tiled window alone
+No systemctl was found on this host, so olo-armadad cannot be installed as a persistent service automatically.
 No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
 No to-dos
 No touches in the last minute
@@ -3136,6 +3274,7 @@ Nothing of this kind has happened in this tree yet.
 Nothing of yours on {} was deleted.
 Nothing on the Board
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
+Nothing on {} has been changed yet.
 Nothing on {} is changed yet.
 Nothing on {} is known until it connects.
 Nothing on {} is known until it’s connected.
@@ -3143,6 +3282,7 @@ Nothing on {} was stopped. Try Again goes on with the copy.
 Nothing on {} was stopped; it keeps working. Close leaves the part already copied on {}; nothing else there changes.
 Nothing read yet
 Nothing recorded yet. Press Record and talk for a few seconds.
+Nothing to Remove on {}
 Nothing to calculate
 Nothing to do
 Nothing to do here
@@ -3196,9 +3336,17 @@ Older ones go, and the space only they took is freed, once a day. Delete any you
 Oldest first
 Olo
 Olo Agent Armada
+Olo Agent Armada binaries and systemd units have been removed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested.
+Olo Agent Armada binaries and systemd units have been removed. ~/.local/state/olo-armada was kept as requested.
+Olo Agent Armada doesn’t sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents: use it.
+Olo Agent Armada has been removed from this host.
+Olo Agent Armada has been removed from this host. The olo-agent-armada account existed before setup and was left untouched.
+Olo Agent Armada installed and started olo-armadad, but the client could not complete the final handshake.
 Olo Agent Armada installed and verified this host. Your main window is connecting now.
+Olo Agent Armada installed, verified, and saved this host. Your main window is connecting now.
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 Olo Agent Armada on {} waits 20 seconds and has no limit: update it to choose these.
+Olo Agent Armada's host daemon (olo-armadad) runs on Linux with systemd. Choose a Linux host over SSH or run on a Linux machine.
 Olo Desktop
 Olo Desktop, version {}
 Olo Doctor
@@ -3235,6 +3383,7 @@ Olo Rex Client sets these as {}:
 Olo Rex Client signs in as {} with an SSH key from Olo Passwords, and changes nothing until that works.
 Olo Rex Client signs in as {}@{}, as it will to connect.
 Olo Rex Client: Agents & Sessions
+Olo Rex:
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 Olo has no Token Pool for that host.
 Olo has no Token Pool for {}.
@@ -3261,6 +3410,7 @@ Olo's own
 Olo's own model is still in use.
 Olo's own palm model, made from {} touches of real hands (Preferences ▸ Touchpad & Mouse ▸ Touch trains one of yours)
 Olo's releases couldn't be listed: {}
+Olo Rex detected (untouched)
 Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
 Olo’s bridge is on “{}”.
 Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install Olo’s Bridge.
@@ -3395,7 +3545,10 @@ Opens with this computer’s app for its kind; a program is never opened.
 Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
 Opens {}’s sign-in page in your browser. The sign-in is this Token Pool’s own.
 Open…
+Operator: {}
+Operator: {} ({})
 Optional
+Optional — defaults to hostname
 Opus 5.5
 Or stalls over
 Orange
@@ -3482,6 +3635,8 @@ Password
 Password Generator
 Password lock
 Password:
+Passwordless sudo is off for {}. Used once and never saved.
+Passwordless sudo is off for {}. Used once for setup and never saved.
 Passwords
 Passwords and SSH keys you put here are kept for this project.
 Passwords and sign-ins: there's no login keyring here to keep them in, so they didn't come along.
@@ -3636,6 +3791,7 @@ Print…
 Priorities
 Priorities off: background work put back
 Priority
+Private Key File
 Problem
 Problems
 Process
@@ -3760,6 +3916,7 @@ Recent Requests
 Recommended
 Recommended by another package
 Recommended for it
+Reconnect
 Reconnect Local Clients
 Reconnecting (try {})…
 Reconnecting. {}
@@ -3805,6 +3962,7 @@ Reload
 Reload Olo
 Reload Server Configuration
 Reload Without the Cache
+Reloads olo-armadad.service: the daemon re-executes itself and keeps every agent and terminal running. (A daemon from before in-place updates is restarted instead; its agents can be resumed.)
 Remind:
 Reminder
 Reminder:
@@ -3814,8 +3972,11 @@ Reminds you of your to-dos.
 Remote
 Remote Access
 Remote Access…
+Remote Linux Host (SSH)
 Removable Disks
 Remove
+Remove /etc/sudoers.d/olo-agent-armada
+Remove /usr/local/bin/olo-armadad and the “oa” command
 Remove Account
 Remove Agent…
 Remove All
@@ -3825,6 +3986,8 @@ Remove Files
 Remove File…
 Remove Graph
 Remove Host
+Remove Olo Agent Armada provisioning receipt
+Remove Olo Agent Armada state and logs
 Remove Pasted Files…
 Remove Pin
 Remove Place
@@ -3836,6 +3999,9 @@ Remove Tab
 Remove Tab from Group
 Remove Token Pool from {}? Its service stops, and Claude Code and Codex there go back to their own sign-ins.
 Remove Worktree…
+Remove brush
+Remove dedicated olo-agent-armada user and home directory
+Remove files unused for {} days from ~/tmp
 Remove from Group
 Remove from Pool…
 Remove from {}…
@@ -3851,10 +4017,18 @@ Remove {n} files from the host?
 Remove {}
 Remove {} for good?
 Remove {} from the Collector
+Remove ~/.local/bin Olo Agent Armada wrappers
 Remove “{}” from Favorites
 Remove “{}” from the host?
+Remove “{}”?
+Removed from this computer
 Removed {}.
 Removed.
+Removes /etc/olo-agent-armada now that all Olo Agent Armada components are gone.
+Removes /etc/sudoers.d/olo-agent-armada where a Set Up wrote it, and nothing else: one written by hand is left, and named. Agents here then run nothing as root; what they started as root runs on till it ends.
+Removes the QUIC bridge wrapper and “oa” symlink while leaving ~/.local/bin/olo untouched.
+Removes the dedicated Olo Agent Armada sudoers drop-in.
+Removes the installed Olo Agent Armada binaries from /usr/local/bin.
 Remove…
 Removing
 Removing…
@@ -3934,7 +4108,10 @@ Restore Files…
 Restore Project
 Restore To…
 Restore copy-on-write
+Restore systemd lingering to off for olo-agent-armada
+Restore systemd lingering to off for {}
 Restored as {}.
+Restored to off
 Restore…
 Restoring
 Restoring: {} so far…
@@ -4007,10 +4184,14 @@ Running sudo as {}
 Running systemctl as {}
 Running, started again once
 Running, started again {n} times
+Runs a lingering user daemon as your SSH account: every agent can do whatever it can, with its repos, CLIs, and SSH keys. Olo Rex stays untouched.
+Runs a lingering user daemon as your account: every agent can do whatever you can, with your repos, CLIs, SSH keys, and local Unix socket. Olo Rex stays untouched.
 Runs again:
+Runs as your user account without root privileges.
 Runs as {}: {}
 Runs on
 Runs set-up again for this host: its daemon is updated in place and its agents keep running.
+Runs with sudo as {} using the password entered below.
 Russian
 Rust
 Rust build output and downloaded crates
@@ -4020,11 +4201,20 @@ SQL
 SQLite's random 4 KB writes fragment a copy-on-write file on Btrfs and slow clean-ups. Only index.db is changed; the store stays copy-on-write for reflinks. Briefly restarts kache.
 SSD temperature
 SSE
+SSH Address
+SSH Address:
 SSH Agent
+SSH Agent (Olo Passwords / 1Password)
+SSH Agent ({})
 SSH Authentication
 SSH Key
+SSH Key Reference
+SSH Key:
+SSH address must include a host name or IP address (e.g. user@host).
+SSH address must include a host name or IP address.
 SSH agent:
 SSH allows ten sessions on a connection by default; each pane uses one.
+SSH key reference must start with op://.
 SSH keys
 SSH keys offered: {}.
 SSH keys used without asking
@@ -4033,9 +4223,11 @@ SSW
 SW
 Saturday
 Save
+Save & Connect
 Save All
 Save As
 Save As…
+Save Changes
 Save File
 Save Group
 Save Log
@@ -4200,10 +4392,23 @@ Set Up Agent Screens on “{}” again to clear a screen’s history from here.
 Set Up Agent Screens on “{}” again to delete a screen from here.
 Set Up Agent Screens on “{}” again to stop a screen from here.
 Set Up Agent Screens on “{}” again to take control.
+Set Up Host
+Set Up New Host…
+Set Up Olo Agent Armada Host
 Set Up This Host Again…
 Set Up This Host’s Account…
 Set Up by Hand…
+Set Up turned it on for agents’ containers; turning it off stops the containers it runs.
 Set Up {}
+Set Up’s record on the host names {} it never installs. Deprovision removes no package.
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and the folder /etc/olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove them.
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove it.
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the folder /etc/olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove it.
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision undoes nothing on its word; remove the record and deprovision again to undo what Set Up did.
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and the folder /etc/olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove them.
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove it.
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the folder /etc/olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove it.
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision undoes nothing on their word; remove the records and deprovision again to undo what Set Up did.
 Set Up…
 Set aside as {}, beside it: the pool keeps a new record from now.
 Set aside the Token Pool’s record and start a new one?
@@ -4219,8 +4424,11 @@ Set up with:
 Set up your own Rex server on {}
 Set up {} as a Rex login server
 Set up {} as a shared Rex server
+Set-up installed brush as the dedicated account’s shell. It is taken off again unless an account still signs in to it.
+Set-up turned lingering on for the agents’ account, which is kept; turning it back off restores the original state, unless Olo Rex or the Token Pool runs as that account.
 Setting
 Setting Up Agent Screens on {}…
+Setting Up {}…
 Setting it: an administrator’s password is asked…
 Setting up backups to {}…
 Setting up needs root. Nothing on {} is changed yet.
@@ -4236,10 +4444,12 @@ Settings, instructions, skills and commands. Never a sign-in or a key.
 Settings:
 Settings…
 Setting…
+Setup Stopped
 Seventh folder
 Shaping
 Share
 Shared
+Shared across hosts for audit logs and live operator presence.
 Shared with this screen: change it in your own Passwords.
 Shares the coding agents’ accounts between them.
 Shares this computer's connection as a Wi-Fi network of its own; the adapter leaves the network it's on while it does.
@@ -4333,6 +4543,7 @@ Sign In with Google
 Sign In…
 Sign Out
 Sign Out…
+Sign in as an account with sudo access (e.g. sam@host, not olo-agent-armada).
 Sign in to connect this server to Tailscale.
 Sign in to other hosts with your SSH keys
 Sign in to {} as “{}” with your passkey?
@@ -4345,6 +4556,7 @@ Signal
 Signed in
 Signed in as {} ({}).
 Signed in as {}.
+Signed in directly as root on {}.
 Signed out ({})
 Signed out here
 Signing in as {} with a key from Olo Passwords
@@ -4462,6 +4674,7 @@ Starts flushing
 Starts flushing writes at 256 MB and caps them at 1 GB, instead of letting gigabytes pile up and stall reads or Btrfs commits (vm.dirty_bytes).
 Starts:
 State
+State & Logs:
 Stats
 Status
 Status Board
@@ -4476,6 +4689,7 @@ Steady rain
 Steady sleet
 Steady snow
 Step 1 is done. Try Again carries on from step 2.
+Step {} Failed: {}
 Step {} of 4
 Step {} of {}
 Step {} of {} · {} of {} changed files copied
@@ -4483,6 +4697,7 @@ Steps
 Steps 1 to {} are done. Try Again carries on from step {}.
 Still going after {}. Other fixes wait until it's done; if it never finishes, restarting the computer stops it.
 Stop
+Stop After This Step
 Stop All
 Stop Ignoring
 Stop Process
@@ -4495,6 +4710,8 @@ Stop Sharing
 Stop Updating
 Stop Updating…
 Stop Upload
+Stop and remove system olo-armadad.service
+Stop and remove user olo-armadad.service for {}
 Stop charging at {}% (and start again below {}%)
 Stop saving: what was saved is kept, the file being saved isn’t.
 Stop syncing with {}? Its items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
@@ -4504,7 +4721,10 @@ Stop {} to choose its conversation.
 Stop “{}” updating itself?
 Stopped
 Stopped after ending too often
+Stopped and removed
+Stopped before step 1 of {} ({}). Nothing on the host was changed.
 Stopped before step {} of {}
+Stopped before step {} of {} ({}). No further changes were made.
 Stopped part way, {}
 Stopped · {}
 Stopped.
@@ -4513,6 +4733,14 @@ Stopping after this step…
 Stopping everything on {}
 Stopping the backup
 Stopping…
+Stops olo-armadad and all running agents, and deletes ~/.local/state/olo-armada. Olo Rex, your repos, and your SSH keys are not touched.
+Stops olo-armadad and all running agents, and permanently deletes the olo-agent-armada account, /home/olo-agent-armada, state, and logs. Olo Rex and your own account are not touched.
+Stops olo-armadad and removes Olo Agent Armada binaries and systemd units. Existing state directories and Olo Rex are left intact.
+Stops olo-armadad and removes Olo Agent Armada binaries and systemd units. The olo-agent-armada account existed before setup and will be left untouched. Olo Rex is not touched.
+Stops running agents and deletes Olo Agent Armada data
+Stops running agents and removes Olo Agent Armada
+Stops the dedicated Olo Agent Armada daemon and removes its systemd unit files.
+Stops your user-level Olo Agent Armada daemon without touching rex.service or olo-pool.service.
 Store
 Stretch the charge and keep everyday work responsive.
 Stretch the remaining charge while keeping everyday work responsive.
@@ -4525,6 +4753,12 @@ StyledEdit
 Subpixel, BGR order
 Subpixel, RGB order
 Succeeded
+Sudo Authentication
+Sudo Password
+Sudo Password Rejected
+Sudo Password Required
+Sudo Password:
+Sudoers Drop-In:
 Suggest commands from a model of your own
 Suggest emoji for a description
 Suggestion
@@ -4550,6 +4784,7 @@ Swiss
 Switch applications (Twitcher)
 Switch applications on the workspaces showing
 Switch automatically between this computer and your iPhone
+Switch the running daemon to the new build
 Switch to Battery Saver:
 Switch to a woken program at once
 Switch windows of the application
@@ -4570,6 +4805,7 @@ Syncing with {} makes {}. Nothing changes on either side until you apply them.
 Syncing…
 System
 System Font
+Systemd Linger:
 TCP opened in
 TCP/IP
 TCP’s own, idle
@@ -4610,6 +4846,7 @@ Tap the Windows key on its own for the command palette
 Tap to click
 Tap ⌘ (the Super key) on its own for the command palette
 Taps
+Target:
 Task List
 Teal
 Telegram
@@ -4637,6 +4874,7 @@ Terminal Unlocked
 Terminal leaves a settings file it can’t read as it is: what’s turned on for coding agents in Preferences ▸ Terminal isn’t in it until it’s mended or moved aside, and the setting turned off and on again.
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
+Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
 Terra 6.1
 Test
 Tested
@@ -4679,6 +4917,7 @@ The Bluetooth service (bluetoothd) isn't running.
 The CPU doesn't offer “{}”.
 The DiskBackup service isn’t running
 The GPU
+The Host’s Key Couldn’t Be Remembered
 The MTU is a number of bytes.
 The New Build
 The Rex server isn’t connected.
@@ -4820,6 +5059,8 @@ The next 6 hours
 The next backup sends again what it can.
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 The old host stopped answering
+The oldest was changed today.
+The oldest was last changed {n} days ago.
 The one it started on
 The ones you choose, cloned in your home folder there and set up once.
 The open files hold from the next sign-in (for the panes you have open, after Disconnect and Connect), and for services from their next start.
@@ -4864,6 +5105,8 @@ The server doesn’t have it.
 The server failed.
 The server refused it.
 The server’s CalDAV address, and the name and password it signs you in with. The password is kept in your login keyring.
+The service runs while {} lingers, as it does.
+The service runs while {} lingers, which a step above turns on.
 The session didn’t answer: {}
 The shared server isn’t running.
 The shell has ended.
@@ -4888,6 +5131,7 @@ The token couldn’t be taken out of the keyring ({}).
 The touchpad says which touches are palms, but lets a resting palm go back to being a finger; Olo keeps it a palm until it lifts.
 The two passwords aren’t the same.
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
+The upload said no folder of its own.
 The user session's systemd didn't answer.
 The voice message couldn’t be recorded ({}).
 The voice service isn't running.
@@ -4935,6 +5179,8 @@ Thinking:
 Thinking…
 Third folder
 This Computer
+This Computer (local)
+This Computer Hasn’t Connected to {} Before
 This Computer's Microphones
 This Computer’s
 This Host’s Permissions…
@@ -4997,6 +5243,7 @@ This host’s daemon is older than the Jobs view: update Olo there to see a job�
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 This is the recommended profile for this touchpad.
+This is your own account: systemd writes one link in it, {}/.config/systemd/user/sockets.target.wants/podman.socket.
 This isn't an Olo backup.
 This isn't the session at the computer, so the computer isn't restarted.
 This isn’t a repository’s address (git@host:owner/name.git, or https://…).
@@ -5013,6 +5260,7 @@ This removes the saved host from this computer. The remote daemon and its projec
 This removes the saved host from your list. The local daemon and its projects’ agents keep running.
 This screen’s own bus, for the programs on it.
 This step is done
+This step’s input would be sudo’s, which asks for a password here.
 This touchpad doesn't report pressure, so it is left to libinput.
 This will {} and {}.
 This will {}.
@@ -5139,6 +5387,7 @@ Train for Your Palm…
 Trained on {} of your touches ({} palms, {} fingers). It's kept with your settings (and in backups); Preferences ▸ Touchpad & Mouse ▸ Touch shows it, and can turn it off or forget it.
 Trained on {} of your touches, it did worse than Olo's untrained model on the {} kept back to test it, so it wasn't saved and nothing changed. Train again, resting your hands as you really do.
 Transparency
+Transport:
 Trash
 Tree
 Tried with this kernel
@@ -5147,6 +5396,7 @@ Trim to Selection
 Trim…
 Trust
 Trust & Connect
+Trust This Host
 Trust this repository’s key?
 Trusting the key…
 Try Again
@@ -5169,6 +5419,7 @@ Turn now
 Turn off after
 Turn off displays
 Turn off screen
+Turn off {}’s podman service
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this tab asks to go on (“Do you want to proceed?”), Terminal will answer Yes after {} seconds, unless you type in the tab or press Stop.
 Turn on for a laptop usually plugged in.
@@ -5180,6 +5431,8 @@ Turned off
 Turned off by the hardware switch.
 Turned off on this host
 Turned on
+Turns on {}’s own podman service (podman.socket), which agents’ podman talks to.
+Turns on {}’s own podman service (podman.socket, where it isn’t on already), which agents’ podman talks to.
 Twelve exercises, then a try
 Two fingers
 Two fingers:
@@ -5255,13 +5508,16 @@ Unmount
 Unmute
 Unmute All
 Unpacking
+Unreachable
 Unread Dots
 Unread notifications put a blue dot beside their app.
 Unreaped for
 Unsafe shutdowns
+Unsupported CPU architecture ({})
 Until Turned Off
 Until this finishes, {} stays stopped.
 Until:
+Untouched
 Unwritten at most
 Up
 Up (sent)
@@ -5292,6 +5548,7 @@ Update every:
 Update hands over to the new one: nothing it’s answering is cut.
 Update installs it, with Rex’s installer.
 Update it to see its files.
+Update olo-armadad and the “oa” command
 Update the power service in Olo Doctor to use these policies.
 Updated
 Updated {} · {}
@@ -5311,8 +5568,10 @@ Upload at most:
 Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
 Upload stopped: nothing of it is left on the host.
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
+Uploading binary over SSH failed.
 Uploading is backing up; downloading is restoring, and tidying. A limit holds at once, for a backup under way too.
 Uploading {} of {}: {}…
+Uploading {} over SSH…
 Uploading {}…
 Uploading: {}
 Uploading…
@@ -5339,6 +5598,8 @@ Use a Phone Number
 Use a QR Code
 Use a Reset Credit…
 Use a key already in Passwords
+Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
+Use login user in place
 Use the Usual Order
 Use the kyber I/O scheduler on NVMe drives
 Use the pool
@@ -5381,6 +5642,13 @@ Vault 9
 Vault Info…
 Vault:
 Vaults
+Verify Olo Agent Armada is completely removed
+Verify olo-armadad is healthy
+Verify the SSH address and that your SSH key (agent, op://, or key file) is authorized for this user. Nothing on {} was changed.
+Verifying SHA-256 and installing to /usr/local/bin…
+Verifying connection
+Verifying live connection
+Verifying live connection…
 Version
 Versions of {}
 Very Bad Network
@@ -5460,6 +5728,7 @@ Welcome to Olo Rex Client
 What
 What Each Mode Sets
 What You Did
+What agents and others on the host know you by
 What belongs to another user can’t be removed.
 What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
 What does my week look like?
@@ -5516,6 +5785,7 @@ When am I free tomorrow?
 When does the sun rise tomorrow?
 When held for:
 When no large piece is free, Intel’s driver takes smaller ones and windows keep drawing (Olo’s module, olo_gpu_pages).
+When on, programs on this host, its agents included, can sign in with your keys through the terminals you type in, while you’re connected. Passwords on this computer asks you first; once you allow it, they can use your keys until Passwords locks, or for 10 minutes after their last use. Off for a new host.
 When pressed:
 When to Back Up
 When will the rain stop?
@@ -5612,6 +5882,8 @@ Wrap Lines
 Write Disk Image…
 Writeback
 Writes
+Writes {}/.config/systemd/user/olo-armadad.service alongside (never touching) Olo Rex.
+Writes {}/.local/bin/olo-armadad setting OLO_ARMADA_QUIC_BIND="{}:0" (never 0.0.0.0; a bind the host’s own environment sets is kept) and execing {}.
 Writing the backup’s lists…
 Writing to disk
 Written
@@ -5637,8 +5909,10 @@ Your AirPods’ battery, modes and ear detection.
 Your Display
 Your Google Drive keeps them anywhere: sign in once, or let an agent set it up.
 Your Kinds
+Your Operator Identity
 Your Own
 Your Own Kinds
+Your SSH key can’t be added to olo-agent-armada
 Your SSH keys from Passwords, for ssh and git.
 Your agents and repositories:
 Your backups are encrypted before they leave this computer, with a key only this computer has. Keep it in Passwords too, or they can’t be read anywhere else.
@@ -5652,6 +5926,7 @@ Your home moves from {} to {}: the paths your agents and tools keep are made the
 Your home, your agents’ settings, sign-ins and Rex sessions go straight from {} to the host you choose, not through this computer.
 Your key agent is asking you about this sign-in.
 Your messages, your contacts and the one-time codes texted to you, on this computer: over Bluetooth, with nothing between and nothing else to install.
+Your name
 Your name and address on commits made there, as on this computer.
 Your notes, files and forwarded messages
 Your other devices on Tailscale can reach these sessions.
@@ -5746,6 +6021,7 @@ awake: its driver doesn’t power it down when idle
 backing up
 behind
 bell rang
+brush {} is downloaded from its project on GitHub, checked against the build Olo knows, and tried before the account is given it. Your own account’s shell is not changed.
 brush’s grey hint after what you type, from a tiny model of your own commands on this computer. Your shell is {}: Olo Doctor makes it brush (a suggestion).
 brush’s grey hint after what you type, from a tiny model of your own commands on this computer: it weighs what’s typed, the folder, the commands before, the hour and the day, and learns as you go.
 brush’s grey hints, from a tiny model of your own commands
@@ -5782,6 +6058,7 @@ drained
 draining
 driving {}
 due {}
+e.g. Build Server
 e.g. Website
 earlier lines not shown
 empty
@@ -5820,6 +6097,7 @@ has notifications ({}, the dot {}% full)
 here now and in 1Password at the next sync (after you review it)
 hidden when tiled
 high
+host
 hour
 iPhone
 idle
@@ -5887,11 +6165,16 @@ level {} of 7
 libinput's default
 libinput's own: Olo's touch filter is off
 limited
+local or olo-agent-armada@host:22
 lock {}
 low
 medium
 minimum and maximum both {}%
 misses, the last 24 hours
+more than {} files in ~/.ssh Set Up didn’t look in
+more than {} other private keys in ~/.ssh
+more than {} packages
+more than {} private keys in ~/.ssh
 ms
 no
 no SSH keys
@@ -5933,7 +6216,13 @@ of {} and {} more
 of {} it may use
 of {} · {} swap used
 offline: sent when back
+olo-agent-armada and /home/olo-agent-armada kept as requested
+olo-agent-armada and home directory removed
+olo-agent-armada existed before setup (left untouched)
 olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
+olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
+olo-armadad running
+olo-armadad v{} active
 olo-complete didn't answer while learning.
 olo-complete didn’t start: Deskbar’s Upgrade installs it.
 olo-termd is running (process {}, up {}).
@@ -5963,6 +6252,7 @@ op deleted “{}”.
 op moved “{}” to the Archive.
 op moved “{}” to {}.
 op on {}
+op://VAULT/ITEM/private key
 optional
 op’s Changes to “{}”
 op’s Deletion of “{}”
@@ -6005,13 +6295,17 @@ ssh://you@host or host.ts.net
 starting
 stopped
 sudo needs your password to run this{}:
+sudo rejected the password. Check your sudo password and try again.
+sudo requires a password on this host
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
+systemd is required on the target host
 tags
 taken as at least {}% busy
 tan is undefined there
 target/debug, target/release, ~/.cargo/registry, ~/.rustup
 that test no longer holds slots
 the DiskBackup service isn’t running
+the account signed in
 the account’s
 the agent didn’t start: {}
 the backup isn't open
@@ -6055,12 +6349,14 @@ the server couldn’t complete the request
 the service answered {}
 the service is busy
 the session
+the subordinate ids Set Up gave {}
 the system's power profiles daemon
 the unfinished backup
 the window server
 the {} didn't get going: {}
 there isn’t one for {}
 these {n} backups need
+this computer
 this connection still uses it
 this event
 this site
@@ -6106,6 +6402,8 @@ updates paused by {}
 updating now…
 use . for decimals
 used the next time you connect
+user olo-agent-armada present
+user@host or user@host:2222
 validating
 visibility down to {}
 waiting for checks
@@ -6160,9 +6458,12 @@ your own picture
 {n} days ago
 {n} decisions for you
 {n} due today
+{n} earlier steps completed — click Try Again to re-inspect the host and remove what remains.
+{n} earlier steps completed — click Try Again to re-inspect the host and resume from what remains.
 {n} events
 {n} files
 {n} files couldn’t be read.
+{n} files in ~/.ssh Set Up didn’t look in
 {n} files removed from the host.
 {n} files removed from {}’s folder.
 {n} files to copy
@@ -6194,7 +6495,9 @@ your own picture
 {n} not installed
 {n} notifications cleared
 {n} of Fedora {} updates are waiting: install them first, in Updates.
+{n} other private keys in ~/.ssh
 {n} overdue
+{n} packages
 {n} packs as sent, by their checksums
 {n} panes
 {n} pinned
@@ -6202,6 +6505,7 @@ your own picture
 {n} pins you haven’t seen
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 {n} ports forwarded here.
+{n} private keys in ~/.ssh
 {n} problems reading 1Password…
 {n} programs
 {n} programs aren’t installed
@@ -6253,13 +6557,24 @@ your own picture
 {} Auto Approve answers Yes in {} s.
 {} Choose Set Up… to try again.
 {} Choose a workspace's own from Deskbar's tray.
+{} Click Try Again to re-inspect the host and retry.
+{} Deprovisioned
+{} Every agent can use these of the agents’ account: {}.
+{} Every agent can use these of yours: {}.
 {} Hz, {} ms a frame
+{} Is Already Clean
+{} Is Already Set Up
+{} Is Ready
+{} Its saved entry has been removed from this computer.
 {} MB
 {} Preferences
 {} Preferences…
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} SSH keys for {} now sign in to {} too.
+{} Set Up’s record on the host also names {} it never installs.
 {} Settings…
+{} Then click Try Again.
+{} Then try again.
 {} Type your password.
 {} Wh of {} Wh new ({}%)
 {} What’s looked in for codes, and where they go: Security ▸ Passwords.
@@ -6267,6 +6582,7 @@ your own picture
 {} a second
 {} accounts
 {} ago · click a graph for another moment
+{} and {}
 {} and {} are typing…
 {} and {} more
 {} and {} more couldn’t be put back in the Trash. Look in “{}”.
@@ -6289,6 +6605,7 @@ your own picture
 {} begins a new conversation at its next start. Choose one of these to resume it instead, while it is stopped.
 {} begun in the last minute (swipes, pinches, holds)
 {} bytes
+{} can use passwordless sudo on {}.
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
 {} can’t be read.
 {} can’t be read: permission denied.
@@ -6326,6 +6643,7 @@ your own picture
 {} didn’t download: {}
 {} didn’t say how its limits stand.
 {} different commands, of {} run
+{} does not have sudo on this host
 {} doesn’t hold a JSON object.
 {} dpi as it comes
 {} extents
@@ -6350,6 +6668,8 @@ your own picture
 {} hasn’t answered for over a minute
 {} hasn’t answered for over {} minutes
 {} hasn’t answered for {} seconds
+{} hosts are not supported yet
+{} hosts cannot be deprovisioned automatically
 {} hours ago
 {} in
 {} in Passwords brings it back until Passwords locks.
@@ -6573,6 +6893,7 @@ your own picture
 {} · {} · music quality
 {} × {}
 {} — Advanced
+{} — Couldn’t connect to host daemon
 {} — Customized
 {} — {} ({}% of this folder){}{}
 {}%  ·  {}
@@ -6605,11 +6926,14 @@ your own picture
 {}, on set days
 {}, over SSH
 {}, over Tailscale
+{}, port {}
 {}, resumed
 {}, resumed (a guess at which conversation)
 {}, started again
 {}, the project’s lead, is a command, not an agent: it takes no messages.
 {}, until {}
+{}, which Set Up installed for containers
+{}, which Set Up installed for containers, and the subordinate ids it gave {}
 {}, {}
 {}, {} in all, in {}’s folder on the host. Once they’re gone, {} can’t read them; nothing else of the agent’s is touched.
 {}, {} new to the backup, {} sent so far.
@@ -6641,6 +6965,7 @@ your own picture
 {}: off
 {}: on
 {}: sign in again on this computer (each computer signs in as itself).
+{}: the daemon keeps its temporary files in its state folder instead, and nothing is removed from ~/tmp.
 {}: the login keyring didn't take it ({}). Import the backup again once it does.
 {}: the system couldn’t read it.
 {}: what's set below. Power Modes says what each mode puts it on.
@@ -6674,8 +6999,18 @@ your own picture
 ~/.local/bin: where the agents and Rex are put, so your shells there find them.
 ~/.local/share/Trash
 ~/.local/share/containers, ~/.local/share/flatpak
+~/.local/state/olo-armada kept as requested
+~/.local/state/olo-armada removed
+~/.ssh/authorized_keys of olo-agent-armada is longer than {} MiB, or not a file, so Set Up neither reads it nor adds your key to it. Make it a file of keys as olo-agent-armada, or take it away.
 ~/Videos/raw, **/*.iso
 ~/go/pkg/mod, ~/.cache/go-build
+~/tmp belongs to another account
+~/tmp holds over {n} files now, a person’s perhaps.
+~/tmp holds {n} files now, a person’s perhaps.
+~/tmp is a link, which isn’t followed
+~/tmp is there, and empty.
+~/tmp isn’t a folder
+~/tmp isn’t there yet: the daemon makes it.
 ~/worktrees
 ~/{} already holds another repository on {}: {}
 ~/{} already holds something else on {}. Move it away, or Edit… the folder.
@@ -6766,6 +7101,7 @@ your own picture
 “{}” wasn’t closed: {}.
 “{}”, made {}{}. What's checked comes back:
 “{}”’s folder is now {}. Agents already running stay where they are.
+… ({} earlier lines omitted)
 ↑↓ choose an app.
 ⌘ Command (the Super key)
 ✓ {}: told {}

@@ -494,6 +494,10 @@ def convert_format(fmt, args):
                 expr = positional[nxt]
                 nxt += 1
             elif name.isdigit():
+                # (A place by its number past the arguments read: a call this can't
+                # read whole. The format! is left as it is, as for an unnamed one.)
+                if int(name) >= len(positional):
+                    return None
                 expr = positional[int(name)]
             elif name in named:
                 expr = named[name]

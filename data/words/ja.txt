@@ -25,6 +25,9 @@
 (not in force: {})
 （未適用：{}）
 
+(oa temp clean --days N there changes the days; 0 keeps everything.)
+（そこで oa temp clean --days N を実行すると日数を変更できます。0 にするとすべて残します。）
+
 ({n} more were refused too.)
 other: （ほかにも{n}件拒否されました。）
 
@@ -42,6 +45,9 @@ other: ほか{n}件
 
 /etc/hosts can't be read: {}
 /etc/hostsを読み込めません：{}
+
+/etc/sudoers.d/olo-agent-armada removed
+/etc/sudoers.d/olo-agent-armada を削除済み
 
 /etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.
 /etc/sudoers.d/olo-agent-armada は設定が書いたものではないので、削除はそのままにします。これが olo-agent-armada に root として許すことは、このホストのどのエージェントにも引き続きできます。
@@ -171,6 +177,9 @@ SSH鍵 1個
 
 15 minutes before
 15分前
+
+1Password / Olo Passwords (op://)
+1Password / Olo Passwords（op://）
 
 1Password Accounts…
 1Passwordアカウント…
@@ -394,6 +403,9 @@ repoスコープの従来型トークンか、プルリクエストとチェッ�
 A code that is surely an agent’s tab’s is put in there, and you’re told; one that isn’t sure is asked about.
 どのエージェントのタブ宛てか確認できたコードは、そのタブに入力してお知らせします。不明な場合は入力前に確認します。
 
+A container an agent starts outlives the agent’s stop.
+エージェントが起動したコンテナは、そのエージェントが停止しても動き続けます。
+
 A conversation
 会話
 
@@ -546,6 +558,9 @@ A row of dots
 
 A screen is a whole Olo desktop of an agent’s own on the host, with Chrome ready: what it uses a browser or a graphical app on, and what you watch it do. Setting it up fetches Olo (about 600 MB) under the account the daemon runs as, and touches nothing else.
 画面とは、ホスト上にあるエージェント専用の完全な Olo デスクトップで、Chrome も用意されています。エージェントはそこでブラウザーやグラフィカルなアプリを使い、あなたはその様子を見られます。設定すると、デーモンが動くアカウントの下に Olo（約 600 MB）を取得し、ほかには何も触れません。
+
+A screen is a whole Olo desktop of an agent’s own, drawn in software on the host. This installs Mesa’s software renderer and the system libraries it needs (about 150 MB); Olo itself is put under the account later, from the Agent Screens tab.
+画面とは、ホスト上でソフトウェア描画される、エージェント専用の完全な Olo デスクトップです。ここでは Mesa のソフトウェアレンダラーと、それに必要なシステムライブラリ（約 150 MB）をインストールします。Olo 本体は、あとでエージェント画面タブからアカウントの下に置かれます。
 
 A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB).
 画面とは、ホスト上にあるエージェント専用の Olo デスクトップ（Chrome 付き）です。設定すると Olo がそこに取得されます（約 600 MB）。
@@ -1141,6 +1156,9 @@ Along the Top
 Along the top of the window
 ウィンドウの上端に横置き
 
+Already clean
+すでにクリーン
+
 Already saved as “{}”.
 「{}」として保存済みです。
 
@@ -1167,6 +1185,12 @@ Also here: {}
 
 Also leave out:
 追加の除外項目:
+
+Also remove Olo Agent Armada state and logs
+Olo Agent Armada の状態データとログも削除
+
+Also remove state, logs, and olo-agent-armada user
+状態データ、ログ、olo-agent-armada ユーザーも削除
 
 Also used by
 他の利用先
@@ -1591,6 +1615,9 @@ As its harness names it
 As on this computer
 このコンピューターと同じ
 
+As root
+root として
+
 As root, over SSH
 SSH経由でrootとして
 
@@ -1611,6 +1638,9 @@ As the other mice
 
 As wide as the widgets
 ウィジェットの幅に合わせる
+
+As {}
+{} として
 
 As {}, over SSH
 SSH経由で{}として
@@ -1828,8 +1858,14 @@ Authentication
 Authentication:
 認証:
 
+Authorize your SSH key on olo-agent-armada
+olo-agent-armada にあなたの SSH鍵を登録
+
 Auto
 自動
+
+Auto (SSH Agent or ~/.ssh)
+自動（SSH エージェントまたは ~/.ssh）
 
 Auto Approve
 自動承認
@@ -1893,6 +1929,15 @@ Automatic
 
 Automatic Ear Detection: pause when you take an AirPod out
 自動耳検出：AirPodを耳から外すと一時停止
+
+Automatic host deprovisioning supports Linux hosts with systemd.
+ホストの自動プロビジョニング解除は、systemd を使う Linux ホストに対応しています。
+
+Automatic host setup currently supports Linux x86_64 and aarch64.
+ホストの自動設定は、現在 Linux の x86_64 と aarch64 に対応しています。
+
+Automatic setup requires a user with sudo access (or root). Connect as a user in the sudo or wheel group.
+自動設定には sudo 権限のあるユーザー（または root）が必要です。sudo または wheel グループのユーザーとして接続してください。
 
 Automatic wakes NVIDIA's GPU on battery too
 自動設定ではバッテリー駆動時もNVIDIAのGPUを起動
@@ -2260,6 +2305,9 @@ Bring Here
 Bring It Into Olo…
 Oloに取り込む…
 
+Bring the olo-agent-armada account up to date
+olo-agent-armada アカウントを最新の状態にする
+
 Brown
 茶色
 
@@ -2340,6 +2388,9 @@ C/C++/Zig/Haskell/Elixir/Dartのビルド生成物
 
 CA certificate:
 CA 証明書:
+
+CLIs: {}
+CLI：{}
 
 CMake
 CMake
@@ -2476,6 +2527,9 @@ Cancelled
 Cancelled the job {}.
 ジョブ{}をキャンセルしました。
 
+Cannot download olo-armadad on this host
+このホストでは olo-armadad をダウンロードできません
+
 Can’t Reach {}
 {} に接続できません
 
@@ -2562,6 +2616,9 @@ API IDを変更…
 
 Change Background…
 背景を変更…
+
+Change Identity…
+ID を変更…
 
 Change Mode
 モードを切り替える
@@ -2656,6 +2713,9 @@ Check everything
 Check for Updates
 アップデートを確認
 
+Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
+信頼する前に、これが目的のホスト（{}）の鍵であることを確認してください。ホストを設置した人に読み上げてもらうか、ホストのコンソールで確認できます。ホストにはまだ何も送信していません。
+
 Check the account name, and that one of your keys is in ~{}/.ssh/authorized_keys there.
 アカウント名と、いずれかの公開鍵がリモートの~{}/.ssh/authorized_keysに登録されていることを確認してください。
 
@@ -2670,6 +2730,12 @@ Checked {}
 
 Checked {}.
 {}に確認しました。
+
+Checking Linux, systemd, sudo, Olo Rex, and existing binaries
+Linux、systemd、sudo、Olo Rex、既存のバイナリを確認中
+
+Checking Olo Agent Armada services, binaries, user account, and Olo Rex
+Olo Agent Armada のサービス、バイナリ、ユーザーアカウント、Olo Rex を確認中
 
 Checking for updates…
 アップデートを確認中…
@@ -2695,6 +2761,9 @@ Checking your password…
 Checking…
 確認中…
 
+Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
+デーモンのソケットが “oa status --json” に応答し、接続を受け付けられる状態かを確認します。
+
 Choose
 選択
 
@@ -2718,6 +2787,9 @@ other: この{n}件を選択
 
 Choose a Folder…
 フォルダーを選択…
+
+Choose a Private Key
+秘密鍵を選択
 
 Choose a backup to see how it was last checked.
 前回の検証結果を見るにはバックアップを選んでください。
@@ -2874,6 +2946,9 @@ Cleaned up: nothing to remove
 
 Cleaned up: {n} entries removed, {} freed
 other: 整理完了：{n}件削除、{}解放
+
+Cleaning up
+後片付け中
 
 Cleaning up the microphone's sound: {} ms behind{}.
 マイクの音を処理中：遅延{} ms{}。
@@ -3130,6 +3205,9 @@ Command Palette
 Command Suggestions
 コマンドの候補
 
+Command execution failed.
+コマンドの実行に失敗しました。
+
 Command key:
 Commandキー:
 
@@ -3153,6 +3231,12 @@ Compiles
 
 Compiling
 コンパイル中
+
+Completed before failure:
+失敗の前に完了した手順:
+
+Completed before stopping:
+停止の前に完了した手順:
 
 Compress
 圧縮
@@ -3178,11 +3262,17 @@ Computer
 Computes with
 計算に使用
 
+Configure CNSA 2.0 QUIC wrapper on {}
+{} で CNSA 2.0 QUIC ラッパーを構成
+
 Configure IPv4:
 IPv4の設定:
 
 Configure IPv6:
 IPv6の設定:
+
+Configured Hosts
+設定済みのホスト
 
 Confirm
 確認
@@ -3195,6 +3285,12 @@ Confirm the code
 
 Confirm:
 確認:
+
+Confirms olo-armadad is inactive and /usr/local/bin/olo-armadad is gone.
+olo-armadad が停止していて、/usr/local/bin/olo-armadad がなくなったことを確認します。
+
+Confirms olo-armadad is inactive, /usr/local/bin/olo-armadad is gone, and olo-agent-armada was removed.
+olo-armadad が停止していて、/usr/local/bin/olo-armadad がなくなり、olo-agent-armada が削除されたことを確認します。
 
 Connect
 接続
@@ -3237,6 +3333,12 @@ Connected as {}, through {}.
 
 Connected to Tailscale.
 Tailscaleに接続しました。
+
+Connected to the host, but checking Olo Agent Armada installation failed. Nothing on {} was changed.
+ホストに接続しましたが、Olo Agent Armada のインストール状況を確認できませんでした。{} では何も変更していません。
+
+Connected to the host, but reading system information failed. Nothing on {} was changed.
+ホストに接続しましたが、システム情報を読み取れませんでした。{} では何も変更していません。
 
 Connected to “{}”
 「{}」に接続済み
@@ -3297,6 +3399,9 @@ Connection:
 
 Connections
 接続
+
+Connects over post-quantum CNSA 2.0 QUIC with automatic SSH tunnel fallback if UDP is blocked.
+耐量子暗号の CNSA 2.0 QUIC で接続し、UDP がブロックされている場合は自動的に SSH トンネルに切り替えます。
 
 Contacts
 連絡先
@@ -3472,6 +3577,12 @@ Core
 Cores
 コア
 
+Could not read local olo-armadad binary.
+ローカルの olo-armadad バイナリを読み取れませんでした。
+
+Could not start background SSH runtime.
+バックグラウンドの SSH ランタイムを開始できませんでした。
+
 Couldn't be cached
 キャッシュ不可
 
@@ -3507,6 +3618,15 @@ Couldn't save: {}
 
 Couldn't search for devices.
 デバイスを検索できませんでした。
+
+Couldn’t Inspect {}
+{} を調べられませんでした
+
+Couldn’t Sign In to {}@{}
+{}@{} にサインインできませんでした
+
+Couldn’t Verify Sudo Password
+sudo パスワードを確認できませんでした
 
 Couldn’t add the host
 ホストを追加できませんでした
@@ -3591,6 +3711,12 @@ Couldn’t look at {}
 
 Couldn’t look at {} again
 {}を再確認できませんでした
+
+Couldn’t look in ~/tmp: {} can’t enter its own home. Nothing there is removed by age until someone chooses: oa temp clean --days {}, run as that account, starts it.
+~/tmp を確認できませんでした。{} が自分のホームに入れません。誰かが選ぶまで、そこにあるものは古さを理由に削除されません。そのアカウントとして oa temp clean --days {} を実行すると始まります。
+
+Couldn’t look in ~/tmp: {} can’t enter the home of the agents’ account, olo-agent-armada, without sudo. Nothing there is removed by age until someone chooses: oa temp clean --days {}, run as that account, starts it.
+~/tmp を確認できませんでした。{} は sudo なしではエージェント用アカウント olo-agent-armada のホームに入れません。誰かが選ぶまで、そこにあるものは古さを理由に削除されません。そのアカウントとして oa temp clean --days {} を実行すると始まります。
 
 Couldn’t make the key: {}
 鍵を作成できませんでした: {}
@@ -3751,6 +3877,18 @@ Create Project
 Create a project first: Project ▸ New Project…
 先にプロジェクトを作成してください：プロジェクト ▸ 新規プロジェクト…
 
+Create isolated olo-agent-armada user and authorize SSH key
+独立した olo-agent-armada ユーザーを作成し、SSH鍵を登録
+
+Creates a dedicated account for Olo Agent Armada so your own Linux user and Olo Rex stay untouched.
+Olo Agent Armada 専用のアカウントを作成するので、あなた自身の Linux ユーザーと Olo Rex には手を加えません。
+
+Creates an olo-agent-armada account for the agents and a system daemon on this computer: every agent can do whatever that account can.
+このコンピューターに、エージェント用の olo-agent-armada アカウントとシステムデーモンを作成します。各エージェントは、そのアカウントにできることなら何でもできます。
+
+Creates an olo-agent-armada account for the agents and a system daemon: every agent can do whatever that account can. Your account and Olo Rex stay untouched.
+エージェント用の olo-agent-armada アカウントとシステムデーモンを作成します。各エージェントは、そのアカウントにできることなら何でもできます。あなたのアカウントと Olo Rex には手を加えません。
+
 Create…
 作成…
 
@@ -3814,11 +3952,23 @@ DNSサーバー:
 DSL
 DSL
 
+Daemon & CLI:
+デーモンと CLI:
+
+Daemon Mode:
+デーモンのモード:
+
+Daemon Started, but Connecting Failed
+デーモンは起動しましたが、接続に失敗しました
+
 Daemon out of date
 デーモンが古い
 
 Daemon update ready
 デーモンの更新を利用可能
+
+Daemon:
+デーモン:
 
 Danish
 デンマーク語
@@ -3867,6 +4017,9 @@ Decode on:
 
 Decoding on {}
 {}でデコード中
+
+Dedicated olo-agent-armada user
+専用の olo-agent-armada ユーザー
 
 DeepFilterNet3
 DeepFilterNet3
@@ -4015,8 +4168,17 @@ Deleted the vault “{}”.
 Deleted:
 削除日時:
 
+Deletes /home/olo-agent-armada and Olo Agent Armada state. Olo Rex, repos, and your SSH keys stay untouched.
+/home/olo-agent-armada と Olo Agent Armada の状態データを削除します。Olo Rex、リポジトリ、あなたの SSH鍵には手を加えません。
+
 Deletes the selected files from the host, for everyone.
 選択したファイルをホストから削除します（全員に対して）。
+
+Deletes ~/.local/state/olo-armada (database, socket, job logs). Leaves ~/.local/state/olo and repos untouched.
+~/.local/state/olo-armada（データベース、ソケット、ジョブのログ）を削除します。~/.local/state/olo とリポジトリには手を加えません。
+
+Deletes ~/.local/state/olo-armada. Olo Rex, repos, and your SSH keys stay untouched.
+~/.local/state/olo-armada を削除します。Olo Rex、リポジトリ、あなたの SSH鍵には手を加えません。
 
 Delete…
 削除…
@@ -4044,6 +4206,27 @@ Deleting {}: {} of {}
 
 Deny
 拒否
+
+Deprovision Access
+プロビジョニング解除のためのアクセス
+
+Deprovision Host
+ホストのプロビジョニング解除
+
+Deprovision Stopped
+プロビジョニング解除を中止しました
+
+Deprovision {}
+{} のプロビジョニング解除
+
+Deprovisioning system binaries and services requires a user with sudo access (for example your admin SSH user, not olo-agent-armada).
+システムのバイナリとサービスのプロビジョニング解除には、sudo 権限のあるユーザー（たとえば olo-agent-armada ではなく、管理用の SSH ユーザー）が必要です。
+
+Deprovisioning {}…
+{} のプロビジョニングを解除中…
+
+Deprovision…
+プロビジョニング解除…
 
 Description
 説明
@@ -4273,6 +4456,12 @@ other: {n}件を却下しました。
 Display
 ディスプレイ
 
+Display Name
+表示名
+
+Display Name:
+表示名:
+
 Display {}: {}. Click to go to another display.
 ディスプレイ{}：{}。クリックすると別のディスプレイに移動します。
 
@@ -4378,6 +4567,9 @@ Down the Side
 Download
 ダウンロード
 
+Download and install olo-armadad and the “oa” command
+olo-armadad と “oa” コマンドをダウンロードしてインストール
+
 Download at most:
 ダウンロード上限:
 
@@ -4410,6 +4602,9 @@ Downloading…
 
 Downloads
 ダウンロード
+
+Downloads the release binary and SHA-256 file into a temporary directory, verifies the checksum, installs /usr/local/bin/olo-armadad, and links /usr/local/bin/oa.
+リリースのバイナリと SHA-256 ファイルを一時ディレクトリにダウンロードし、チェックサムを検証して /usr/local/bin/olo-armadad をインストールし、/usr/local/bin/oa をリンクします。
 
 Downloads ▸ Rex ▸ {}
 ダウンロード ▸ Rex ▸ {}
@@ -4624,6 +4819,12 @@ Edit Account…
 Edit Event…
 予定を編集…
 
+Edit Host Connection
+ホストの接続を編集
+
+Edit Host…
+ホストを編集…
+
 Edit Location
 場所を編集
 
@@ -4669,11 +4870,17 @@ Eject
 Elixir
 Elixir
 
+Email
+メールアドレス
+
 Email Account
 メールアカウント
 
 Email Accounts
 メールアカウント
+
+Email:
+メールアドレス:
 
 Emoji
 絵文字
@@ -4695,6 +4902,9 @@ Emptying the Trash
 
 Enable Screen Saver
 スクリーンセーバーを有効にする
+
+Enable systemd lingering for {}
+{} の systemd lingering を有効にする
 
 Enclosing Folder
 親フォルダー
@@ -4753,11 +4963,41 @@ Enrolling your {}
 Enter Full Screen
 全画面表示
 
+Enter an SSH address for a user with sudo access (e.g. admin@build-server).
+sudo 権限のあるユーザーの SSH アドレスを入力してください（例：admin@build-server）。
+
+Enter an SSH address such as user@host or user@host:2222.
+user@host や user@host:2222 のような SSH アドレスを入力してください。
+
+Enter an op://VAULT/ITEM/private key reference.
+op://VAULT/ITEM/private key 形式の参照を入力してください。
+
 Enter secret…
 シークレットを入力…
 
+Enter sudo password
+sudo パスワードを入力
+
 Enter the password for “{}” to unlock it.
 「{}」のパスワードを入力してロックを解除してください。
+
+Enter the path to your SSH private key file (e.g. ~/.ssh/id_ed25519).
+SSH 秘密鍵ファイルのパスを入力してください（例：~/.ssh/id_ed25519）。
+
+Enter the path to your SSH private key file.
+SSH 秘密鍵ファイルのパスを入力してください。
+
+Enter your handle so hosts can identify your operator session.
+各ホストがあなたのオペレーターセッションを識別できるよう、ハンドルを入力してください。
+
+Enter your handle so the host can identify your operator session.
+ホストがあなたのオペレーターセッションを識別できるよう、ハンドルを入力してください。
+
+Enter your sudo password to continue.
+続けるには sudo パスワードを入力してください。
+
+Enter “local” or an SSH address such as olo-agent-armada@host.
+“local” または olo-agent-armada@host のような SSH アドレスを入力してください。
 
 Entire disk
 ディスク全体
@@ -4882,6 +5122,9 @@ Every list's to-dos show here.
 Every month
 毎月
 
+Every program Olo Agent Armada starts has ~/tmp as its temporary folder (TMPDIR), each agent a folder of its own in it.
+Olo Agent Armada が起動するすべてのプログラムは ~/tmp を一時フォルダー（TMPDIR）として使い、エージェントごとにその中に専用のフォルダーがあります。
+
 Every regular account
 すべての通常アカウント
 
@@ -4945,11 +5188,14 @@ Everything else's brightness
 Everything it needs looked for, in {}.
 {}で必要なデータがすべて揃っているか確認しました。
 
+Exit code
+終了コード
+
 Exited ({})
 終了（{}）
 
-Exit code
-終了コード
+Exited with status {}.
+終了ステータス {} で終了しました。
 
 Expand
 展開
@@ -5064,6 +5310,9 @@ Failed as it started (exit {})
 
 Failed just now
 たった今失敗
+
+Failed to run sudo validation on the host. Nothing was changed.
+ホストで sudo の検証を実行できませんでした。何も変更していません。
 
 Failed {n} days ago
 other: {n}日前に失敗
@@ -5250,6 +5499,9 @@ Fine-tuned on your newest commands a minute after you type them
 
 Finger
 指
+
+Fingerprint:
+フィンガープリント:
 
 Fingerprints can only be changed from a session logged in at this computer.
 指紋の変更は、このコンピューターに直接ログインしたセッションで行ってください。
@@ -5566,6 +5818,12 @@ From its next start, {}’s requests go through {}’s Token Pool and its accoun
 From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 次回の起動から、{}のリクエストは{}の Token Pool に送られますが、有効な{}アカウントがありません。アカウントが有効になるまで失敗します。
 
+From now on, files unused for {} days are removed from ~/tmp, whoever’s they are.
+今後、{} 日間使われていないファイルは、誰のものであっても ~/tmp から削除されます。
+
+From now on, files unused for {} days are removed from ~/tmp.
+今後、{} 日間使われていないファイルは ~/tmp から削除されます。
+
 From the network
 ネットワークから取得
 
@@ -5686,6 +5944,9 @@ Give it a name.
 Give your SSH keys and clipboard only to\na host you trust as much as this computer.
 SSH鍵とクリップボードは、このコンピューターと\n同じくらい信頼できるホストにのみ許可してください。
 
+Give your SSH keys only to a host you trust as much as this computer.
+SSH鍵は、このコンピューターと同じくらい信頼できるホストにだけ使わせてください。
+
 Give your SSH keys only to a host\nyou trust as much as this computer.
 SSH鍵は、このコンピューターと\n同じくらい信頼できるホストにのみ許可してください。
 
@@ -5715,6 +5976,9 @@ Given to {}.
 
 Gives Claude Code and Codex there your accounts, this computer on or off.
 このコンピューターの電源にかかわらず、リモートのClaude CodeとCodexにアカウントを提供します。
+
+Gives {} subordinate ids (65,536, in /etc/subuid and /etc/subgid), which podman maps a container’s users to.
+{} にサブID（65,536 個、/etc/subuid と /etc/subgid に記載）を割り当てます。podman はコンテナのユーザーをこれに対応付けます。
 
 Giving the sign-in to {}…
 サインインを{}に渡しています…
@@ -5883,6 +6147,12 @@ Haiku 5.5
 
 Halves
 2分割
+
+Handle
+ハンドル
+
+Handle:
+ハンドル:
 
 Hang Up
 通話を終了
@@ -6078,6 +6348,24 @@ Home folder
 
 Host
 ホスト
+
+Host & Access
+ホストとアクセス
+
+Host Account:
+ホストのアカウント:
+
+Host Label
+ホストのラベル
+
+Host Label:
+ホストのラベル:
+
+Host List:
+ホスト一覧:
+
+Host Status:
+ホストの状態:
 
 Host “{}”
 ホスト「{}」
@@ -6406,11 +6694,23 @@ Insert Table
 Inspect
 詳しく見る
 
+Inspect Host…
+ホストを調べる…
+
 Inspect Parent
 親要素を調べる
 
 Inspect Process
 プロセスを詳しく見る
+
+Inspects the host first and shows every removal command before changing anything.
+まずホストを調べ、何かを変更する前に、削除のコマンドをすべて表示します。
+
+Inspects the host first and shows every step before changing anything. Olo Rex stays untouched.
+まずホストを調べ、何かを変更する前に、すべての手順を表示します。Olo Rex には手を加えません。
+
+Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and state while leaving Olo Rex and your files untouched.
+このコンピューターを調べ、Olo Agent Armada のバイナリ、systemd ユニット、状態データを削除します。Olo Rex とあなたのファイルには手を加えません。
 
 Install
 インストール
@@ -6430,14 +6730,29 @@ Install Skills
 Install When Restarting
 再起動時にインストール
 
+Install and start olo-armadad.service
+olo-armadad.service をインストールして起動
+
+Install and start user olo-armadad.service for {}
+{} のユーザー olo-armadad.service をインストールして起動
+
+Install brush and make it olo-agent-armada’s shell
+brush をインストールして olo-agent-armada のシェルにする
+
 Install from:
 インストール元:
 
 Install just
 これだけをインストール
 
+Install olo-armadad and the “oa” command
+olo-armadad と “oa” コマンドをインストール
+
 Install the Helper…
 補助プログラムをインストール…
+
+Install what Agent Screens draw with
+エージェント画面の描画に使うものをインストール
 
 Install {}?\n\nOlo downloads it (about {} MB), installs it and restarts in place.
 {}をインストールしますか？\n\nOloがダウンロード（約{} MB）してインストールし、その場で再起動します。
@@ -6469,6 +6784,12 @@ Installing {}…
 Installing…
 インストール中…
 
+Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
+systemd サービス（KillMode=process、SIGURG によるホットアップグレード）をインストールして起動し、デーモンが応答するのを待ちます。
+
+Installs {}, which this host lacks.
+このホストにない {} をインストールします。
+
 Install…
 インストール…
 
@@ -6489,6 +6810,9 @@ Intel GPU（VA-API）
 
 Interface:
 インターフェース:
+
+Internal Runtime Error
+内部ランタイムエラー
 
 Interrupt
 中断
@@ -7066,6 +7390,18 @@ Kernel:
 Key
 キー
 
+Key File
+鍵ファイル
+
+Key File:
+鍵ファイル:
+
+Key Reference
+鍵の参照
+
+Key Reference:
+鍵の参照:
+
 Key Repeat
 キーリピート
 
@@ -7288,6 +7624,9 @@ Left for an imported one {}
 Left half
 左半分
 
+Left on the host: {}. Deprovision removes no package and no subordinate id; remove them by hand where nothing else uses them.
+ホストに残るもの：{}。プロビジョニング解除では、パッケージもサブIDも削除しません。ほかに使うものがなければ、手動で削除してください。
+
 Left out, as dnf wouldn’t take it: {}. ({})
 dnfに拒否されたため除外しました：{}（{}）
 
@@ -7324,8 +7663,14 @@ Let agents here run containers (podman)
 Let coding agents keep their tab’s title current
 エージェントがタブ名を更新できるようにする
 
+Let this host sign in to other hosts with your SSH keys
+このホストから、あなたの SSH鍵でほかのホストにサインインできるようにする
+
 Let your other devices reach this computer’s sessions over Tailscale
 Tailscale経由で他のデバイスからこのコンピューターのセッションに接続できるようにする
+
+Let {} run containers
+{} がコンテナを実行できるようにする
 
 Let {} use the Token Pool?
 {}に Token Pool を使わせますか？
@@ -7423,6 +7768,9 @@ Line Numbers
 Line:
 行:
 
+Lingering was disabled before Olo Agent Armada was set up; turning it back off restores the original state.
+Olo Agent Armada の設定前は lingering が無効でした。無効に戻すと元の状態になります。
+
 Link
 リンク
 
@@ -7482,6 +7830,9 @@ Load average
 
 Local
 ローカル
+
+Local Unix socket
+ローカルの Unix ソケット
 
 Local socket
 ローカルソケット
@@ -7804,6 +8155,9 @@ Make an App Password…
 Make an app password for Olo in Fastmail (Settings ▸ Privacy & Security ▸ Manage app passwords and access) with access to mail and calendars. It’s kept in your login keyring.
 Fastmailの「設定」▸「プライバシーとセキュリティ」▸「アプリ用パスワードとアクセスの管理」で、メールとカレンダーにアクセスできるOlo用のパスワードを作成します。ログインキーリングに保存されます。
 
+Make brush olo-agent-armada’s shell
+brush を olo-agent-armada のシェルにする
+
 Make it the main window
 メインウィンドウにする
 
@@ -7839,6 +8193,9 @@ Making it…
 
 Making your sessions again on {}
 {}でセッションを作り直しています
+
+Manage Hosts
+ホストの管理
 
 Manage Host…
 ホストを管理…
@@ -8025,6 +8382,9 @@ Mirror of {}
 
 Misses
 キャッシュミス
+
+Missing SSH Host
+SSH ホストがありません
 
 Mode
 モード
@@ -8455,6 +8815,9 @@ Needs {} with room to spare; only {} free on {}.
 Needs {} with room to spare; {} free. Without /var/tmp it fits.
 余裕を含めて{}必要で、空きは{}です。/var/tmpを除けば収まります。
 
+Neither curl nor wget was found on the target host, and no matching-architecture local olo-armadad binary is available to upload.
+対象のホストには curl も wget もなく、アップロードできる同じアーキテクチャのローカル olo-armadad バイナリもありません。
+
 Neither kind of Rex server is in use on {}. Start one of them:
 {}ではどちらのRexサーバーも動いていません。いずれかを起動してください：
 
@@ -8758,6 +9121,54 @@ No Jobs Yet
 No Keypad
 キーパッドなし
 
+No Olo Agent Armada binaries or systemd services are installed. Existing state was kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete it.
+Olo Agent Armada のバイナリも systemd サービスもインストールされていません。既存の状態データは指定どおり残しました。このコンピューターからこの項目を削除するには「ホストを削除」をクリックし、状態データも削除するには「戻る」で削除のチェックボックスをオンにしてください。
+
+No Olo Agent Armada binaries or systemd services are installed. Existing state was kept as requested. Go Back and check the removal box if you want to delete it.
+Olo Agent Armada のバイナリも systemd サービスもインストールされていません。既存の状態データは指定どおり残しました。削除する場合は「戻る」で削除のチェックボックスをオンにしてください。
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete them.
+Olo Agent Armada のバイナリも systemd サービスもインストールされていません。olo-agent-armada アカウントと /home/olo-agent-armada は指定どおり残しました。このコンピューターからこの項目を削除するには「ホストを削除」をクリックし、それらも削除するには「戻る」で削除のチェックボックスをオンにしてください。
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested. Go Back and check the removal box if you want to delete them.
+Olo Agent Armada のバイナリも systemd サービスもインストールされていません。olo-agent-armada アカウントと /home/olo-agent-armada は指定どおり残しました。それらを削除する場合は「戻る」で削除のチェックボックスをオンにしてください。
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and ~/.local/state/olo-armada were kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete them.
+Olo Agent Armada のバイナリも systemd サービスもインストールされていません。olo-agent-armada アカウントと ~/.local/state/olo-armada は指定どおり残しました。このコンピューターからこの項目を削除するには「ホストを削除」をクリックし、それらも削除するには「戻る」で削除のチェックボックスをオンにしてください。
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and ~/.local/state/olo-armada were kept as requested. Go Back and check the removal box if you want to delete them.
+Olo Agent Armada のバイナリも systemd サービスもインストールされていません。olo-agent-armada アカウントと ~/.local/state/olo-armada は指定どおり残しました。それらを削除する場合は「戻る」で削除のチェックボックスをオンにしてください。
+
+No Olo Agent Armada binaries or systemd services are installed. ~/.local/state/olo-armada was kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete it.
+Olo Agent Armada のバイナリも systemd サービスもインストールされていません。~/.local/state/olo-armada は指定どおり残しました。このコンピューターからこの項目を削除するには「ホストを削除」をクリックし、それも削除するには「戻る」で削除のチェックボックスをオンにしてください。
+
+No Olo Agent Armada binaries or systemd services are installed. ~/.local/state/olo-armada was kept as requested. Go Back and check the removal box if you want to delete it.
+Olo Agent Armada のバイナリも systemd サービスもインストールされていません。~/.local/state/olo-armada は指定どおり残しました。削除する場合は「戻る」で削除のチェックボックスをオンにしてください。
+
+No Olo Agent Armada binaries or systemd services remain on this host.
+このホストには Olo Agent Armada のバイナリも systemd サービスも残っていません。
+
+No Olo Agent Armada binaries or systemd services remain on this host. Click Remove Host to remove it from this computer.
+このホストには Olo Agent Armada のバイナリも systemd サービスも残っていません。このコンピューターから削除するには「ホストを削除」をクリックしてください。
+
+No Olo Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched.
+このホストには Olo Agent Armada のバイナリも systemd サービスも残っていません。olo-agent-armada アカウントは設定前からあったので、手を加えていません。
+
+No Olo Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched. Click Remove Host to remove it from this computer.
+このホストには Olo Agent Armada のバイナリも systemd サービスも残っていません。olo-agent-armada アカウントは設定前からあったので、手を加えていません。このコンピューターから削除するには「ホストを削除」をクリックしてください。
+
+No Olo Agent Armada binaries, services, or state were found on this computer. Nothing needs to be removed.
+このコンピューターには Olo Agent Armada のバイナリ、サービス、状態データが見つかりませんでした。削除するものはありません。
+
+No Olo Agent Armada binaries, services, state, or dedicated account were found on this host. Click Remove Host to remove it from this computer.
+このホストには Olo Agent Armada のバイナリ、サービス、状態データ、専用アカウントが見つかりませんでした。このコンピューターから削除するには「ホストを削除」をクリックしてください。
+
+No Olo Agent Armada binaries, services, state, or dedicated account were found on this host. Nothing needs to be removed.
+このホストには Olo Agent Armada のバイナリ、サービス、状態データ、専用アカウントが見つかりませんでした。削除するものはありません。
+
+No Olo Agent Armada installation was found on this host.
+このホストには Olo Agent Armada のインストールが見つかりませんでした。
+
 No Other Windows
 ほかのウィンドウはありません
 
@@ -8988,6 +9399,9 @@ No sessions running
 
 No space around an auto-tiled window alone
 タイルが1枚のときは余白なし
+
+No systemctl was found on this host, so olo-armadad cannot be installed as a persistent service automatically.
+このホストには systemctl がないため、olo-armadad を常駐サービスとして自動でインストールできません。
 
 No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
 ターミナルは開かれませんでした。フォルダーを選んでいる間に接続またはプロジェクトが変わりました。もう一度選んでください。
@@ -9415,6 +9829,9 @@ Nothing on the Board
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 「{}」にはこのコンピューターへの権限が付与されていません。許可するには「環境設定 ▸ Olo Rex Client」を開いてください。
 
+Nothing on {} has been changed yet.
+{} ではまだ何も変更していません。
+
 Nothing on {} is changed yet.
 {}上ではまだ何も変更していません。
 
@@ -9435,6 +9852,9 @@ Nothing read yet
 
 Nothing recorded yet. Press Record and talk for a few seconds.
 まだ録音がありません。「録音」を押して数秒間話してください。
+
+Nothing to Remove on {}
+{} には削除するものがありません
 
 Nothing to calculate
 計算する式がありません
@@ -9595,14 +10015,38 @@ Olo
 Olo Agent Armada
 Olo Agent Armada
 
+Olo Agent Armada binaries and systemd units have been removed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested.
+Olo Agent Armada のバイナリと systemd ユニットを削除しました。olo-agent-armada アカウントと /home/olo-agent-armada は指定どおり残しました。
+
+Olo Agent Armada binaries and systemd units have been removed. ~/.local/state/olo-armada was kept as requested.
+Olo Agent Armada のバイナリと systemd ユニットを削除しました。~/.local/state/olo-armada は指定どおり残しました。
+
+Olo Agent Armada doesn’t sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents: use it.
+Olo Agent Armada はエージェントをサンドボックスに入れません。エージェントはホストのアカウントにできることなら何でもできるので、あなた自身のアカウントなら、あなたにできることは何でもできます。設定ではエージェント用に別のアカウントを作成します。そちらを使ってください。
+
+Olo Agent Armada has been removed from this host.
+このホストから Olo Agent Armada を削除しました。
+
+Olo Agent Armada has been removed from this host. The olo-agent-armada account existed before setup and was left untouched.
+このホストから Olo Agent Armada を削除しました。olo-agent-armada アカウントは設定前からあったので、手を加えていません。
+
+Olo Agent Armada installed and started olo-armadad, but the client could not complete the final handshake.
+Olo Agent Armada は olo-armadad をインストールして起動しましたが、クライアントが最後のハンドシェイクを完了できませんでした。
+
 Olo Agent Armada installed and verified this host. Your main window is connecting now.
 Olo Agent Armadaがこのホストをインストールして確認しました。メインウィンドウが接続しています。
+
+Olo Agent Armada installed, verified, and saved this host. Your main window is connecting now.
+Olo Agent Armada はこのホストへのインストール、検証、保存を完了しました。メインウィンドウが接続中です。
 
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 {}の Olo Agent Armada は、ボックスを見つけてから2.5秒後にカウントダウンなしで答えます。選べるようにするには更新してください。
 
 Olo Agent Armada on {} waits 20 seconds and has no limit: update it to choose these.
 {}の Olo Agent Armada は20秒待ち、上限はありません。選べるようにするには更新してください。
+
+Olo Agent Armada's host daemon (olo-armadad) runs on Linux with systemd. Choose a Linux host over SSH or run on a Linux machine.
+Olo Agent Armada のホストデーモン（olo-armadad）は、systemd を使う Linux で動作します。SSH 経由の Linux ホストを選ぶか、Linux マシンで実行してください。
 
 Olo Desktop
 Olo Desktop
@@ -9712,6 +10156,9 @@ Olo Rex Client signs in as {}@{}, as it will to connect.
 Olo Rex Client: Agents & Sessions
 Olo Rex Client：エージェントとセッション
 
+Olo Rex:
+Olo Rex:
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 このコンピューターには{}用のアプリがありません。Google Cloud ▸ Oloのプロジェクト ▸ クライアントでIDとシークレットを確認して入力してください。エージェントに任せるには「キャンセル」の後に「Googleアカウントを追加…」を選びます。
 
@@ -9789,6 +10236,9 @@ Olo's own palm model, made from {} touches of real hands (Preferences ▸ Touchp
 
 Olo's releases couldn't be listed: {}
 Oloのリリース一覧を取得できませんでした：{}
+
+Olo Rex detected (untouched)
+Olo Rex を検出しました（変更しません）
 
 Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
 「{}」にOloブリッジはありますが、権限が付与されていません。許可するには「環境設定 ▸ Olo Rex Client」を開いてください。
@@ -10192,8 +10642,17 @@ Opens {}’s sign-in page in your browser. The sign-in is this Token Pool’s ow
 Open…
 開く…
 
+Operator: {}
+オペレーター: {}
+
+Operator: {} ({})
+オペレーター: {}（{}）
+
 Optional
 任意
+
+Optional — defaults to hostname
+任意 — 省略するとホスト名
 
 Opus 5.5
 Opus 5.5
@@ -10452,6 +10911,12 @@ Password lock
 
 Password:
 パスワード:
+
+Passwordless sudo is off for {}. Used once and never saved.
+{} ではパスワードなしの sudo がオフです。パスワードは一度だけ使われ、保存されません。
+
+Passwordless sudo is off for {}. Used once for setup and never saved.
+{} ではパスワードなしの sudo がオフです。パスワードは設定に一度だけ使われ、保存されません。
 
 Passwords
 Passwords
@@ -10915,6 +11380,9 @@ Priorities off: background work put back
 Priority
 優先度
 
+Private Key File
+秘密鍵ファイル
+
 Problem
 問題
 
@@ -11287,6 +11755,9 @@ Recommended by another package
 Recommended for it
 この機器の推奨値
 
+Reconnect
+再接続
+
 Reconnect Local Clients
 ローカルクライアントを再接続
 
@@ -11422,6 +11893,9 @@ Reload Server Configuration
 Reload Without the Cache
 キャッシュを使わずに再読み込み
 
+Reloads olo-armadad.service: the daemon re-executes itself and keeps every agent and terminal running. (A daemon from before in-place updates is restarted instead; its agents can be resumed.)
+olo-armadad.service を再読み込みします。デーモンは自身を再実行し、すべてのエージェントとターミナルを動かしたままにします。（その場での更新に対応する前のデーモンは、代わりに再起動されます。そのエージェントは再開できます。）
+
 Remind:
 通知：
 
@@ -11449,11 +11923,20 @@ Remote Access
 Remote Access…
 リモートアクセス…
 
+Remote Linux Host (SSH)
+リモートの Linux ホスト（SSH）
+
 Removable Disks
 リムーバブルディスク
 
 Remove
 削除
+
+Remove /etc/sudoers.d/olo-agent-armada
+/etc/sudoers.d/olo-agent-armada を削除
+
+Remove /usr/local/bin/olo-armadad and the “oa” command
+/usr/local/bin/olo-armadad と “oa” コマンドを削除
 
 Remove Account
 アカウントを削除
@@ -11481,6 +11964,12 @@ Remove Graph
 
 Remove Host
 ホストを削除
+
+Remove Olo Agent Armada provisioning receipt
+Olo Agent Armada のプロビジョニング記録を削除
+
+Remove Olo Agent Armada state and logs
+Olo Agent Armada の状態データとログを削除
 
 Remove Pasted Files…
 貼り付けたファイルを削除…
@@ -11514,6 +12003,15 @@ Remove Token Pool from {}? Its service stops, and Claude Code and Codex there g
 
 Remove Worktree…
 ワークツリーを削除…
+
+Remove brush
+brush を削除
+
+Remove dedicated olo-agent-armada user and home directory
+専用の olo-agent-armada ユーザーとホームディレクトリを削除
+
+Remove files unused for {} days from ~/tmp
+{} 日間使われていないファイルを ~/tmp から削除
 
 Remove from Group
 グループから外す
@@ -11560,17 +12058,41 @@ Remove {} for good?
 Remove {} from the Collector
 {}をコレクターから外す
 
+Remove ~/.local/bin Olo Agent Armada wrappers
+~/.local/bin の Olo Agent Armada ラッパーを削除
+
 Remove “{}” from Favorites
 「{}」をお気に入りから削除
 
 Remove “{}” from the host?
 ホストから「{}」を削除しますか？
 
+Remove “{}”?
+「{}」を削除しますか？
+
+Removed from this computer
+このコンピューターから削除済み
+
 Removed {}.
 {} を削除しました。
 
 Removed.
 削除しました。
+
+Removes /etc/olo-agent-armada now that all Olo Agent Armada components are gone.
+Olo Agent Armada のコンポーネントがすべてなくなったので、/etc/olo-agent-armada を削除します。
+
+Removes /etc/sudoers.d/olo-agent-armada where a Set Up wrote it, and nothing else: one written by hand is left, and named. Agents here then run nothing as root; what they started as root runs on till it ends.
+設定が書いた /etc/sudoers.d/olo-agent-armada を削除し、それ以外には触れません。手で書かれたものは残し、そのことを示します。以後、ここのエージェントは root として何も実行しません。root として開始済みのものは、終わるまで動き続けます。
+
+Removes the QUIC bridge wrapper and “oa” symlink while leaving ~/.local/bin/olo untouched.
+QUIC ブリッジのラッパーと “oa” のシンボリックリンクを削除します。~/.local/bin/olo には手を加えません。
+
+Removes the dedicated Olo Agent Armada sudoers drop-in.
+Olo Agent Armada 専用の sudoers ドロップインファイルを削除します。
+
+Removes the installed Olo Agent Armada binaries from /usr/local/bin.
+/usr/local/bin からインストール済みの Olo Agent Armada バイナリを削除します。
 
 Remove…
 削除…
@@ -11809,8 +12331,17 @@ Restore To…
 Restore copy-on-write
 コピーオンライトを元に戻す
 
+Restore systemd lingering to off for olo-agent-armada
+olo-agent-armada の systemd lingering をオフに戻す
+
+Restore systemd lingering to off for {}
+{} の systemd lingering をオフに戻す
+
 Restored as {}.
 {}として復元しました。
+
+Restored to off
+オフに戻しました
 
 Restore…
 復元…
@@ -12028,8 +12559,17 @@ Running, started again once
 Running, started again {n} times
 other: 実行中（{n}回再起動）
 
+Runs a lingering user daemon as your SSH account: every agent can do whatever it can, with its repos, CLIs, and SSH keys. Olo Rex stays untouched.
+SSH アカウントとして lingering のユーザーデーモンを実行します。各エージェントは、そのアカウントのリポジトリ、CLI、SSH鍵を使って、そのアカウントにできることなら何でもできます。Olo Rex には手を加えません。
+
+Runs a lingering user daemon as your account: every agent can do whatever you can, with your repos, CLIs, SSH keys, and local Unix socket. Olo Rex stays untouched.
+あなたのアカウントとして lingering のユーザーデーモンを実行します。各エージェントは、あなたのリポジトリ、CLI、SSH鍵、ローカルの Unix ソケットを使って、あなたにできることなら何でもできます。Olo Rex には手を加えません。
+
 Runs again:
 再実行：
+
+Runs as your user account without root privileges.
+root 権限なしで、あなたのユーザーアカウントとして実行します。
 
 Runs as {}: {}
 {}として実行：{}
@@ -12039,6 +12579,9 @@ Runs on
 
 Runs set-up again for this host: its daemon is updated in place and its agents keep running.
 このホストを再設定します。デーモンはその場でアップデートされ、エージェントは動き続けます。
+
+Runs with sudo as {} using the password entered below.
+下に入力したパスワードを使い、{} として sudo で実行します。
 
 Russian
 ロシア語
@@ -12067,8 +12610,20 @@ SSD温度
 SSE
 南南東
 
+SSH Address
+SSH アドレス
+
+SSH Address:
+SSH アドレス:
+
 SSH Agent
 SSHエージェント
+
+SSH Agent (Olo Passwords / 1Password)
+SSH エージェント（Olo Passwords / 1Password）
+
+SSH Agent ({})
+SSH エージェント（{}）
 
 SSH Authentication
 SSH認証
@@ -12076,11 +12631,26 @@ SSH認証
 SSH Key
 SSH 鍵
 
+SSH Key Reference
+SSH鍵の参照
+
+SSH Key:
+SSH鍵:
+
+SSH address must include a host name or IP address (e.g. user@host).
+SSH アドレスにはホスト名または IP アドレスが必要です（例：user@host）。
+
+SSH address must include a host name or IP address.
+SSH アドレスにはホスト名または IP アドレスが必要です。
+
 SSH agent:
 SSHエージェント:
 
 SSH allows ten sessions on a connection by default; each pane uses one.
 SSHは既定で1接続あたり10セッションまで許可し、各ペインが1つ使います。
+
+SSH key reference must start with op://.
+SSH鍵の参照は op:// で始まる必要があります。
 
 SSH keys
 SSH鍵
@@ -12106,6 +12676,9 @@ Saturday
 Save
 保存
 
+Save & Connect
+保存して接続
+
 Save All
 すべて保存
 
@@ -12114,6 +12687,9 @@ Save As
 
 Save As…
 名前を付けて保存…
+
+Save Changes
+変更を保存
 
 Save File
 ファイルを保存
@@ -12607,6 +13183,15 @@ Set Up Agent Screens on “{}” again to stop a screen from here.
 Set Up Agent Screens on “{}” again to take control.
 操作を引き継ぐには、「{}」でもう一度「Set Up Agent Screens」を選んでください。
 
+Set Up Host
+ホストを設定
+
+Set Up New Host…
+新しいホストを設定…
+
+Set Up Olo Agent Armada Host
+Olo Agent Armada ホストの設定
+
 Set Up This Host Again…
 このホストを再設定…
 
@@ -12616,8 +13201,38 @@ Set Up This Host’s Account…
 Set Up by Hand…
 手動で設定…
 
+Set Up turned it on for agents’ containers; turning it off stops the containers it runs.
+エージェントのコンテナのために設定がオンにしました。オフにすると、それが動かしているコンテナが停止します。
+
 Set Up {}
 {}件を設定
+
+Set Up’s record on the host names {} it never installs. Deprovision removes no package.
+ホストにある設定の記録には、設定がインストールしない {} が記載されています。プロビジョニング解除ではパッケージを削除しません。
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and the folder /etc/olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove them.
+このホストにある設定の記録（{}）を読み取れなかったため、プロビジョニング解除ではエージェント用アカウント olo-agent-armada とフォルダー /etc/olo-agent-armada を残し、記録に基づく取り消しは何も行いません。それらを削除するには、記録を削除してからもう一度プロビジョニング解除を行ってください。
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove it.
+このホストにある設定の記録（{}）を読み取れなかったため、プロビジョニング解除ではエージェント用アカウント olo-agent-armada を残し、記録に基づく取り消しは何も行いません。それを削除するには、記録を削除してからもう一度プロビジョニング解除を行ってください。
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the folder /etc/olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove it.
+このホストにある設定の記録（{}）を読み取れなかったため、プロビジョニング解除ではフォルダー /etc/olo-agent-armada を残し、記録に基づく取り消しは何も行いません。それを削除するには、記録を削除してからもう一度プロビジョニング解除を行ってください。
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision undoes nothing on its word; remove the record and deprovision again to undo what Set Up did.
+このホストにある設定の記録（{}）を読み取れなかったため、プロビジョニング解除は記録に基づく取り消しを何も行いません。設定が行ったことを元に戻すには、記録を削除してからもう一度プロビジョニング解除を行ってください。
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and the folder /etc/olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove them.
+このホストにある設定の記録（{}）を読み取れなかったため、プロビジョニング解除ではエージェント用アカウント olo-agent-armada とフォルダー /etc/olo-agent-armada を残し、記録に基づく取り消しは何も行いません。それらを削除するには、記録を削除してからもう一度プロビジョニング解除を行ってください。
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove it.
+このホストにある設定の記録（{}）を読み取れなかったため、プロビジョニング解除ではエージェント用アカウント olo-agent-armada を残し、記録に基づく取り消しは何も行いません。それを削除するには、記録を削除してからもう一度プロビジョニング解除を行ってください。
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the folder /etc/olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove it.
+このホストにある設定の記録（{}）を読み取れなかったため、プロビジョニング解除ではフォルダー /etc/olo-agent-armada を残し、記録に基づく取り消しは何も行いません。それを削除するには、記録を削除してからもう一度プロビジョニング解除を行ってください。
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision undoes nothing on their word; remove the records and deprovision again to undo what Set Up did.
+このホストにある設定の記録（{}）を読み取れなかったため、プロビジョニング解除は記録に基づく取り消しを何も行いません。設定が行ったことを元に戻すには、記録を削除してからもう一度プロビジョニング解除を行ってください。
 
 Set Up…
 設定する…
@@ -12664,11 +13279,20 @@ Set up {} as a Rex login server
 Set up {} as a shared Rex server
 {}を共有Rexサーバーとして設定する
 
+Set-up installed brush as the dedicated account’s shell. It is taken off again unless an account still signs in to it.
+設定で brush を専用アカウントのシェルとしてインストールしました。brush をシェルとして使うアカウントが残っていなければ、再び取り除かれます。
+
+Set-up turned lingering on for the agents’ account, which is kept; turning it back off restores the original state, unless Olo Rex or the Token Pool runs as that account.
+設定で、残しておくエージェント用アカウントの lingering をオンにしました。オフに戻すと元の状態になります。ただし、Olo Rex または Token Pool がそのアカウントで動いている場合は除きます。
+
 Setting
 設定
 
 Setting Up Agent Screens on {}…
 {} にエージェント画面を設定中…
+
+Setting Up {}…
+{} を設定中…
 
 Setting it: an administrator’s password is asked…
 管理者のパスワードを確認して設定中…
@@ -12715,6 +13339,9 @@ Settings…
 Setting…
 設定中…
 
+Setup Stopped
+設定を中止しました
+
 Seventh folder
 7番目のフォルダー
 
@@ -12726,6 +13353,9 @@ Share
 
 Shared
 共有
+
+Shared across hosts for audit logs and live operator presence.
+監査ログとオペレーターの在席表示のために、すべてのホストで共有されます。
 
 Shared with this screen: change it in your own Passwords.
 この画面と共有しています。変更するには自分のPasswordsを開いてください。
@@ -13006,6 +13636,9 @@ Sign Out
 Sign Out…
 サインアウト…
 
+Sign in as an account with sudo access (e.g. sam@host, not olo-agent-armada).
+sudo 権限のあるアカウントでサインインしてください（例：olo-agent-armada ではなく sam@host）。
+
 Sign in to connect this server to Tailscale.
 このサーバーをTailscaleに接続するにはサインインしてください。
 
@@ -13041,6 +13674,9 @@ Signed in as {} ({}).
 
 Signed in as {}.
 {}としてサインイン済み。
+
+Signed in directly as root on {}.
+{} に root として直接サインインしています。
 
 Signed out ({})
 サインアウト済み（{}）
@@ -13393,6 +14029,9 @@ Starts:
 State
 状態
 
+State & Logs:
+状態データとログ:
+
 Stats
 統計
 
@@ -13435,6 +14074,9 @@ Steady snow
 Step 1 is done. Try Again carries on from step 2.
 ステップ1は完了しています。「再試行」でステップ2から続行します。
 
+Step {} Failed: {}
+手順 {} が失敗しました：{}
+
 Step {} of 4
 手順 {} / 4
 
@@ -13455,6 +14097,9 @@ Still going after {}. Other fixes wait until it's done; if it never finishes, re
 
 Stop
 停止
+
+Stop After This Step
+この手順のあとで停止
 
 Stop All
 すべて停止
@@ -13492,6 +14137,12 @@ Stop Updating…
 Stop Upload
 アップロードを停止
 
+Stop and remove system olo-armadad.service
+システムの olo-armadad.service を停止して削除
+
+Stop and remove user olo-armadad.service for {}
+{} のユーザー olo-armadad.service を停止して削除
+
 Stop charging at {}% (and start again below {}%)
 {}%で充電を止める（{}%未満で再開）
 
@@ -13519,8 +14170,17 @@ Stopped
 Stopped after ending too often
 頻繁に終了したため停止
 
+Stopped and removed
+停止して削除済み
+
+Stopped before step 1 of {} ({}). Nothing on the host was changed.
+手順 1 / {}（{}）の前で停止しました。ホストでは何も変更していません。
+
 Stopped before step {} of {}
 ステップ{}/{}の前で停止しました
+
+Stopped before step {} of {} ({}). No further changes were made.
+手順 {} / {}（{}）の前で停止しました。それ以上の変更は行っていません。
 
 Stopped part way, {}
 途中で停止（{}）
@@ -13545,6 +14205,30 @@ Stopping the backup
 
 Stopping…
 停止しています…
+
+Stops olo-armadad and all running agents, and deletes ~/.local/state/olo-armada. Olo Rex, your repos, and your SSH keys are not touched.
+olo-armadad と実行中のすべてのエージェントを停止し、~/.local/state/olo-armada を削除します。Olo Rex、あなたのリポジトリ、SSH鍵には触れません。
+
+Stops olo-armadad and all running agents, and permanently deletes the olo-agent-armada account, /home/olo-agent-armada, state, and logs. Olo Rex and your own account are not touched.
+olo-armadad と実行中のすべてのエージェントを停止し、olo-agent-armada アカウント、/home/olo-agent-armada、状態データ、ログを完全に削除します。Olo Rex とあなた自身のアカウントには触れません。
+
+Stops olo-armadad and removes Olo Agent Armada binaries and systemd units. Existing state directories and Olo Rex are left intact.
+olo-armadad を停止し、Olo Agent Armada のバイナリと systemd ユニットを削除します。既存の状態データのディレクトリと Olo Rex はそのまま残します。
+
+Stops olo-armadad and removes Olo Agent Armada binaries and systemd units. The olo-agent-armada account existed before setup and will be left untouched. Olo Rex is not touched.
+olo-armadad を停止し、Olo Agent Armada のバイナリと systemd ユニットを削除します。olo-agent-armada アカウントは設定前からあったので、手を加えません。Olo Rex には触れません。
+
+Stops running agents and deletes Olo Agent Armada data
+実行中のエージェントを停止し、Olo Agent Armada のデータを削除します
+
+Stops running agents and removes Olo Agent Armada
+実行中のエージェントを停止し、Olo Agent Armada を削除します
+
+Stops the dedicated Olo Agent Armada daemon and removes its systemd unit files.
+Olo Agent Armada 専用のデーモンを停止し、その systemd ユニットファイルを削除します。
+
+Stops your user-level Olo Agent Armada daemon without touching rex.service or olo-pool.service.
+rex.service と olo-pool.service には触れずに、ユーザーレベルの Olo Agent Armada デーモンを停止します。
 
 Store
 保存領域
@@ -13581,6 +14265,24 @@ Subpixel, RGB order
 
 Succeeded
 成功
+
+Sudo Authentication
+sudo の認証
+
+Sudo Password
+sudo パスワード
+
+Sudo Password Rejected
+sudo パスワードが拒否されました
+
+Sudo Password Required
+sudo パスワードが必要です
+
+Sudo Password:
+sudo パスワード:
+
+Sudoers Drop-In:
+sudoers ドロップイン:
 
 Suggest commands from a model of your own
 自分のモデルでコマンドを提案
@@ -13657,6 +14359,9 @@ Switch applications on the workspaces showing
 Switch automatically between this computer and your iPhone
 このコンピューターとiPhoneを自動で切り替える
 
+Switch the running daemon to the new build
+実行中のデーモンを新しいビルドに切り替える
+
 Switch to Battery Saver:
 バッテリー節約に切り替え:
 
@@ -13716,6 +14421,9 @@ System
 
 System Font
 システムフォント
+
+Systemd Linger:
+systemd lingering:
 
 TCP opened in
 TCP接続時間
@@ -13837,6 +14545,9 @@ Tap ⌘ (the Super key) on its own for the command palette
 Taps
 タップ回数
 
+Target:
+対象:
+
 Task List
 タスクリスト
 
@@ -13917,6 +14628,9 @@ Terminalは各タブに対応するGitHubのプルリクエストとチェック
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 この画面のTerminalで開いたシェルは画面とともに終了します。作業を残すには、自分のセッションでTerminalを開いてください
+
+Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
+olo-agent-armada の残りのプロセスをすべて終了し、専用アカウントと /home/olo-agent-armada を削除します。
 
 Terra 6.1
 Terra 6.1
@@ -14043,6 +14757,9 @@ DiskBackupサービスは停止中
 
 The GPU
 GPU
+
+The Host’s Key Couldn’t Be Remembered
+ホストの鍵を記憶できませんでした
 
 The MTU is a number of bytes.
 MTUはバイト数で指定します。
@@ -14467,6 +15184,12 @@ The next hours, each its sky and temperature, with the chance of rain or the clo
 The old host stopped answering
 移動元のホストが応答しなくなりました
 
+The oldest was changed today.
+最も古いものは今日変更されました。
+
+The oldest was last changed {n} days ago.
+other: 最も古いものは {n} 日前に最後に変更されました。
+
 The one it started on
 起動時のもの
 
@@ -14599,6 +15322,12 @@ The server refused it.
 The server’s CalDAV address, and the name and password it signs you in with. The password is kept in your login keyring.
 サーバーのCalDAVアドレスと、サインイン用の名前とパスワードを指定します。パスワードはログインキーリングに保存します。
 
+The service runs while {} lingers, as it does.
+このサービスは {} が lingering である間動きます。現在そうなっています。
+
+The service runs while {} lingers, which a step above turns on.
+このサービスは {} が lingering である間動きます。lingering は上の手順でオンにします。
+
 The session didn’t answer: {}
 セッションから応答がありませんでした：{}
 
@@ -14670,6 +15399,9 @@ The two passwords aren’t the same.
 
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
 Fedora {}へのアップグレードはダウンロード済みです。コンピューターの再起動を待っています。
+
+The upload said no folder of its own.
+アップロードで作られたはずのフォルダーが示されませんでした。
 
 The user session's systemd didn't answer.
 ユーザーセッションのsystemdが応答しませんでした。
@@ -14811,6 +15543,12 @@ Third folder
 
 This Computer
 このコンピューター
+
+This Computer (local)
+このコンピューター（ローカル）
+
+This Computer Hasn’t Connected to {} Before
+このコンピューターは {} に接続したことがありません
 
 This Computer's Microphones
 このコンピューターのマイク
@@ -14998,6 +15736,9 @@ This host’s olo-armadad is older, and takes no files: update it (Hosts…, Upd
 This is the recommended profile for this touchpad.
 このタッチパッドに推奨されるプロファイルです。
 
+This is your own account: systemd writes one link in it, {}/.config/systemd/user/sockets.target.wants/podman.socket.
+これはあなた自身のアカウントです。systemd はその中にリンクを 1 つ書き込みます：{}/.config/systemd/user/sockets.target.wants/podman.socket
+
 This isn't an Olo backup.
 Oloのバックアップではありません。
 
@@ -15045,6 +15786,9 @@ This screen’s own bus, for the programs on it.
 
 This step is done
 この手順は完了しました
+
+This step’s input would be sudo’s, which asks for a password here.
+この手順の入力は sudo のものになり、sudo はここでパスワードを求めます。
 
 This touchpad doesn't report pressure, so it is left to libinput.
 このタッチパッドは圧力を通知しないため、処理をlibinputに任せます。
@@ -15424,6 +16168,9 @@ Trained on {} of your touches, it did worse than Olo's untrained model on the {}
 Transparency
 透明度
 
+Transport:
+通信方式:
+
 Trash
 ゴミ箱
 
@@ -15447,6 +16194,9 @@ Trust
 
 Trust & Connect
 信頼して接続
+
+Trust This Host
+このホストを信頼
 
 Trust this repository’s key?
 このリポジトリの鍵を信頼しますか？
@@ -15514,6 +16264,9 @@ Turn off displays
 Turn off screen
 画面を消灯
 
+Turn off {}’s podman service
+{} の podman サービスをオフにする
+
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
 「{}」の自動承認をオンにしますか？\n\nこれはあなたではなく、別のプログラムからの依頼です。このペインのコーディングエージェントが続行の許可を求めると（「Do you want to proceed?」）、ペインに入力するか停止を押さない限り、Olo Rex Client が{}秒後に「はい」と答えます。
 
@@ -15546,6 +16299,12 @@ Turned off on this host
 
 Turned on
 オンにしました
+
+Turns on {}’s own podman service (podman.socket), which agents’ podman talks to.
+{} 自身の podman サービス（podman.socket）をオンにします。エージェントの podman はこれと通信します。
+
+Turns on {}’s own podman service (podman.socket, where it isn’t on already), which agents’ podman talks to.
+{} 自身の podman サービス（podman.socket、まだオンでない場合）をオンにします。エージェントの podman はこれと通信します。
 
 Twelve exercises, then a try
 12種類の練習後にテストします
@@ -15772,6 +16531,9 @@ Unmute All
 Unpacking
 展開中
 
+Unreachable
+到達不能
+
 Unread Dots
 未読ドット
 
@@ -15784,6 +16546,9 @@ Unreaped for
 Unsafe shutdowns
 正常に終了しなかった回数
 
+Unsupported CPU architecture ({})
+対応していない CPU アーキテクチャ（{}）
+
 Until Turned Off
 オフにするまで
 
@@ -15792,6 +16557,9 @@ Until this finishes, {} stays stopped.
 
 Until:
 終了:
+
+Untouched
+変更なし
 
 Unwritten at most
 未書き込み上限
@@ -15883,6 +16651,9 @@ Update installs it, with Rex’s installer.
 Update it to see its files.
 ファイルを見るにはアップデートしてください。
 
+Update olo-armadad and the “oa” command
+olo-armadad と “oa” コマンドを更新
+
 Update the power service in Olo Doctor to use these policies.
 この制御を使うには、Olo Doctorで電源サービスを更新してください。
 
@@ -15940,11 +16711,17 @@ Upload stopped: nothing of it is left on the host.
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 {} のフォルダーにアップロードしました（いまは別のエージェントが表示されているため、何も入力していません）：{}
 
+Uploading binary over SSH failed.
+SSH 経由でのバイナリのアップロードに失敗しました。
+
 Uploading is backing up; downloading is restoring, and tidying. A limit holds at once, for a backup under way too.
 バックアップではアップロード、復元と整理ではダウンロードを使います。速度制限は実行中のバックアップにもすぐに適用されます。
 
 Uploading {} of {}: {}…
 {1} 件中 {0} 件目をアップロード中：{2}…
+
+Uploading {} over SSH…
+SSH 経由で {} をアップロード中…
 
 Uploading {}…
 {}をアップロード中…
@@ -16023,6 +16800,12 @@ Use a Reset Credit…
 
 Use a key already in Passwords
 Passwordsに保存済みのキーを使う
+
+Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
+sudo 権限のある任意のアカウントを使ってください（例：admin@build-server、ubuntu@203.0.113.7）。
+
+Use login user in place
+ログインユーザーをそのまま使う
 
 Use the Usual Order
 通常の順序に戻す
@@ -16149,6 +16932,27 @@ Vault:
 
 Vaults
 保管庫
+
+Verify Olo Agent Armada is completely removed
+Olo Agent Armada が完全に削除されたことを確認
+
+Verify olo-armadad is healthy
+olo-armadad が正常か確認
+
+Verify the SSH address and that your SSH key (agent, op://, or key file) is authorized for this user. Nothing on {} was changed.
+SSH アドレスと、あなたの SSH鍵（エージェント、op://、鍵ファイル）がこのユーザーに登録されていることを確認してください。{} では何も変更していません。
+
+Verifying SHA-256 and installing to /usr/local/bin…
+SHA-256 を検証して /usr/local/bin にインストール中…
+
+Verifying connection
+接続を確認中
+
+Verifying live connection
+実際の接続を確認中
+
+Verifying live connection…
+実際の接続を確認中…
 
 Version
 バージョン
@@ -16387,6 +17191,9 @@ What Each Mode Sets
 What You Did
 操作履歴
 
+What agents and others on the host know you by
+ホスト上のエージェントやほかの人があなたを識別する名前
+
 What belongs to another user can’t be removed.
 ほかのユーザーのものは削除できません。
 
@@ -16554,6 +17361,9 @@ When held for:
 
 When no large piece is free, Intel’s driver takes smaller ones and windows keep drawing (Olo’s module, olo_gpu_pages).
 大きな空き領域がないときは、Intelドライバーが小さな領域を使うので、ウィンドウの描画は止まりません（Oloのolo_gpu_pagesモジュール）。
+
+When on, programs on this host, its agents included, can sign in with your keys through the terminals you type in, while you’re connected. Passwords on this computer asks you first; once you allow it, they can use your keys until Passwords locks, or for 10 minutes after their last use. Off for a new host.
+オンにすると、接続中は、このホスト上のプログラム（エージェントを含む）が、あなたが入力しているターミナルを通じてあなたの鍵でサインインできます。このコンピューターの Passwords が最初に確認します。許可すると、Passwords がロックされるまで、または最後に使ってから 10 分間、鍵を使えます。新しいホストではオフです。
 
 When pressed:
 押したとき:
@@ -16843,6 +17653,12 @@ Writeback
 Writes
 書き込み
 
+Writes {}/.config/systemd/user/olo-armadad.service alongside (never touching) Olo Rex.
+{}/.config/systemd/user/olo-armadad.service を書き込みます。Olo Rex と並べて置き、Olo Rex には触れません。
+
+Writes {}/.local/bin/olo-armadad setting OLO_ARMADA_QUIC_BIND="{}:0" (never 0.0.0.0; a bind the host’s own environment sets is kept) and execing {}.
+{}/.local/bin/olo-armadad を書き込みます。これは OLO_ARMADA_QUIC_BIND="{}:0" を設定し（0.0.0.0 にはしません。ホスト自身の環境が設定したバインドはそのまま使います）、{} を exec します。
+
 Writing the backup’s lists…
 バックアップの一覧を書き込み中…
 
@@ -16918,11 +17734,17 @@ Google Driveならどこからでも利用できます。一度サインイン�
 Your Kinds
 自分のファイル形式
 
+Your Operator Identity
+あなたのオペレーター ID
+
 Your Own
 カスタム
 
 Your Own Kinds
 独自のファイル形式
+
+Your SSH key can’t be added to olo-agent-armada
+SSH鍵を olo-agent-armada に追加できません
 
 Your SSH keys from Passwords, for ssh and git.
 PasswordsのSSH鍵（ssh、git用）。
@@ -16962,6 +17784,9 @@ Your key agent is asking you about this sign-in.
 
 Your messages, your contacts and the one-time codes texted to you, on this computer: over Bluetooth, with nothing between and nothing else to install.
 電話のメッセージ、連絡先、SMSで届くワンタイムコードをこのコンピューターで使えます。Bluetoothで直接接続し、追加のインストールは不要です。
+
+Your name
+あなたの名前
 
 Your name and address on commits made there, as on this computer.
 リモートのコミットに使う名前とメールアドレスを、このコンピューターと同じにします。
@@ -17245,6 +18070,9 @@ behind
 bell rang
 ベルが鳴りました
 
+brush {} is downloaded from its project on GitHub, checked against the build Olo knows, and tried before the account is given it. Your own account’s shell is not changed.
+brush {} を GitHub のプロジェクトからダウンロードし、Olo が把握しているビルドと照合して、アカウントに割り当てる前に試します。あなた自身のアカウントのシェルは変更しません。
+
 brush’s grey hint after what you type, from a tiny model of your own commands on this computer. Your shell is {}: Olo Doctor makes it brush (a suggestion).
 brushは入力したコマンドの後に灰色で候補を表示します。このコンピューターで使ったコマンドから学ぶ小さなモデルを使います。現在のシェルは{}です。Olo Doctorでbrushに変更できます。
 
@@ -17352,6 +18180,9 @@ driving {}
 
 due {}
 期限：{}
+
+e.g. Build Server
+例：ビルドサーバー
 
 e.g. Website
 例：ウェブサイト
@@ -17466,6 +18297,9 @@ hidden when tiled
 
 high
 高
+
+host
+ホスト
 
 hour
 時間
@@ -17668,6 +18502,9 @@ libinputに任せる：Oloのタッチフィルターはオフ
 limited
 制限あり
 
+local or olo-agent-armada@host:22
+local または olo-agent-armada@host:22
+
 lock {}
 ロック{}
 
@@ -17682,6 +18519,18 @@ minimum and maximum both {}%
 
 misses, the last 24 hours
 過去24時間のキャッシュミス
+
+more than {} files in ~/.ssh Set Up didn’t look in
+設定が確認しなかった ~/.ssh 内の {} 個を超えるファイル
+
+more than {} other private keys in ~/.ssh
+~/.ssh 内の {} 個を超えるほかの秘密鍵
+
+more than {} packages
+{} 個を超えるパッケージ
+
+more than {} private keys in ~/.ssh
+~/.ssh 内の {} 個を超える秘密鍵
 
 ms
 ms
@@ -17806,8 +18655,26 @@ of {} · {} swap used
 offline: sent when back
 オフライン：再接続時に送信
 
+olo-agent-armada and /home/olo-agent-armada kept as requested
+olo-agent-armada と /home/olo-agent-armada を指定どおり保持
+
+olo-agent-armada and home directory removed
+olo-agent-armada とホームディレクトリを削除済み
+
+olo-agent-armada existed before setup (left untouched)
+olo-agent-armada は設定前からありました（変更なし）
+
 olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
 olo-agent-armada には、以前の設定でここでパスワードなしの sudo が与えられています。サンドボックスがないので、このホストのどのエージェントも root になれます。
+
+olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
+このホストには olo-armadad と “oa” コマンドがすでにインストールされ、動作していて、正常です。変更は不要です — 接続を保存すれば、すぐに使い始められます。
+
+olo-armadad running
+olo-armadad 実行中
+
+olo-armadad v{} active
+olo-armadad v{} 稼働中
 
 olo-complete didn't answer while learning.
 学習中にolo-completeが応答しませんでした。
@@ -17895,6 +18762,9 @@ opが「{}」を{}に移動しました。
 
 op on {}
 {}上のop
+
+op://VAULT/ITEM/private key
+op://VAULT/ITEM/private key
 
 optional
 任意
@@ -18022,8 +18892,17 @@ stopped
 sudo needs your password to run this{}:
 sudoが次の操作{}を実行するにはパスワードが必要です：
 
+sudo rejected the password. Check your sudo password and try again.
+sudo がパスワードを拒否しました。sudo パスワードを確認して、もう一度お試しください。
+
+sudo requires a password on this host
+このホストの sudo にはパスワードが必要です
+
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 シェルでsudoを入力すると、Oloのウィンドウでパスワードを尋ねます。Touch IDやセキュリティキーでも応答できます。エージェントのコマンドなど、端末のないコマンドは常にそこで尋ねます。
+
+systemd is required on the target host
+対象のホストには systemd が必要です
 
 tags
 タグ
@@ -18042,6 +18921,9 @@ that test no longer holds slots
 
 the DiskBackup service isn’t running
 DiskBackupサービスは停止中です
+
+the account signed in
+サインイン中のアカウント
 
 the account’s
 このアカウントのもの
@@ -18172,6 +19054,9 @@ the service is busy
 the session
 セッション
 
+the subordinate ids Set Up gave {}
+設定が {} に割り当てたサブID
+
 the system's power profiles daemon
 システムの電源プロファイルサービス
 
@@ -18189,6 +19074,9 @@ there isn’t one for {}
 
 these {n} backups need
 other: 選択した{n}件のバックアップ
+
+this computer
+このコンピューター
 
 this connection still uses it
 この接続でまだ使用中
@@ -18324,6 +19212,12 @@ use . for decimals
 
 used the next time you connect
 次回の接続時に使用
+
+user olo-agent-armada present
+ユーザー olo-agent-armada あり
+
+user@host or user@host:2222
+user@host または user@host:2222
 
 validating
 検証中
@@ -18487,6 +19381,12 @@ other: あなたの判断待ち {n} 件
 {n} due today
 other: 今日が期限 {n} 件
 
+{n} earlier steps completed — click Try Again to re-inspect the host and remove what remains.
+other: 前の手順が {n} 件完了しました — 「再試行」をクリックすると、ホストを調べ直して残っているものを削除します。
+
+{n} earlier steps completed — click Try Again to re-inspect the host and resume from what remains.
+other: 前の手順が {n} 件完了しました — 「再試行」をクリックすると、ホストを調べ直して残りから再開します。
+
 {n} events
 other: {n}件の予定
 
@@ -18495,6 +19395,9 @@ other: {n}個のファイル
 
 {n} files couldn’t be read.
 other: {n}個のファイルを読み取れませんでした。
+
+{n} files in ~/.ssh Set Up didn’t look in
+other: 設定が確認しなかった ~/.ssh 内のファイル {n} 個
 
 {n} files removed from the host.
 other: ホストから {n} 個のファイルを削除しました。
@@ -18589,8 +19492,14 @@ other: {n}件の通知を消去しました
 {n} of Fedora {} updates are waiting: install them first, in Updates.
 other: Fedora {}の更新が{n}件あります。先に「更新」でインストールしてください。
 
+{n} other private keys in ~/.ssh
+other: ~/.ssh 内のほかの秘密鍵 {n} 個
+
 {n} overdue
 other: 期限超過 {n} 件
+
+{n} packages
+other: パッケージ {n} 個
 
 {n} packs as sent, by their checksums
 other: {n}個のパックが送信時のチェックサムと一致
@@ -18612,6 +19521,9 @@ other: AirPlayで{n}件再生・表示中です。クリックで一時停止ま
 
 {n} ports forwarded here.
 other: {n}個のポートをここに転送中。
+
+{n} private keys in ~/.ssh
+other: ~/.ssh 内の秘密鍵 {n} 個
 
 {n} problems reading 1Password…
 other: 1Passwordの読み込み時に{n}件の問題…
@@ -18766,8 +19678,32 @@ other: {n}個はすでにありました。
 {} Choose a workspace's own from Deskbar's tray.
 {} 各ワークスペースの設定はDeskbarのトレイで選べます。
 
+{} Click Try Again to re-inspect the host and retry.
+{} 「再試行」をクリックすると、ホストを調べ直してもう一度試します。
+
+{} Deprovisioned
+{} のプロビジョニングを解除しました
+
+{} Every agent can use these of the agents’ account: {}.
+{} エージェント用アカウントの次のものを、すべてのエージェントが使えます：{}。
+
+{} Every agent can use these of yours: {}.
+{} あなたの次のものを、すべてのエージェントが使えます：{}。
+
 {} Hz, {} ms a frame
 {} Hz、1フレーム{} ms
+
+{} Is Already Clean
+{} はすでにクリーンです
+
+{} Is Already Set Up
+{} はすでに設定済みです
+
+{} Is Ready
+{} の準備ができました
+
+{} Its saved entry has been removed from this computer.
+{} 保存されていた項目は、このコンピューターから削除しました。
 
 {} MB
 {} MB
@@ -18784,8 +19720,17 @@ other: {n}個はすでにありました。
 {} SSH keys for {} now sign in to {} too.
 {1}用のSSH鍵{0}個で{2}にもサインインできるようになりました。
 
+{} Set Up’s record on the host also names {} it never installs.
+{} ホストにある設定の記録には、設定がインストールしない {} も記載されています。
+
 {} Settings…
 {}の設定…
+
+{} Then click Try Again.
+{} その後「再試行」をクリックしてください。
+
+{} Then try again.
+{} その後、もう一度試してください。
 
 {} Type your password.
 {} パスワードを入力してください。
@@ -18807,6 +19752,9 @@ other: {n}個はすでにありました。
 
 {} ago · click a graph for another moment
 {}前 · グラフをクリックして時点を選択
+
+{} and {}
+{}と{}
 
 {} and {} are typing…
 {}と{}が入力中…
@@ -18873,6 +19821,9 @@ other: {n}個はすでにありました。
 
 {} bytes
 {}バイト
+
+{} can use passwordless sudo on {}.
+{} は {} でパスワードなしの sudo を使えます。
 
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
 {} はパスワードなしでsudoを使えるため、Olo Rex Clientは{}@{}としてサインインし、これらをsudoで実行します。sudoが使えるまで何も変更しません。
@@ -18985,6 +19936,9 @@ other: {n}個はすでにありました。
 {} different commands, of {} run
 {1}回実行したうち、異なるコマンドは{0}個
 
+{} does not have sudo on this host
+{} はこのホストで sudo を使えません
+
 {} doesn’t hold a JSON object.
 {} に JSON オブジェクトがありません。
 
@@ -19056,6 +20010,12 @@ Armadaが読み込んだ後に{}が変更されました。読み込むにはArm
 
 {} hasn’t answered for {} seconds
 {}が{}秒間応答していません
+
+{} hosts are not supported yet
+{} のホストにはまだ対応していません
+
+{} hosts cannot be deprovisioned automatically
+{} のホストは自動でプロビジョニング解除できません
 
 {} hours ago
 {}時間前
@@ -19726,6 +20686,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} — Advanced
 {} — 詳細設定
 
+{} — Couldn’t connect to host daemon
+{} — ホストのデーモンに接続できませんでした
+
 {} — Customized
 {} — カスタマイズ済み
 
@@ -19822,6 +20785,9 @@ SSH経由で{}
 {}, over Tailscale
 Tailscale経由で{}
 
+{}, port {}
+{}、ポート {}
+
 {}, resumed
 {}、再開
 
@@ -19836,6 +20802,12 @@ Tailscale経由で{}
 
 {}, until {}
 {}、{}まで
+
+{}, which Set Up installed for containers
+設定がコンテナ用にインストールした {}
+
+{}, which Set Up installed for containers, and the subordinate ids it gave {}
+設定がコンテナ用にインストールした {}、および設定が {} に割り当てたサブID
 
 {}, {}
 {} {}
@@ -19929,6 +20901,9 @@ Tailscale経由で{}
 
 {}: sign in again on this computer (each computer signs in as itself).
 {}：このコンピューターで再サインインしてください。認証はコンピューターごとに行います。
+
+{}: the daemon keeps its temporary files in its state folder instead, and nothing is removed from ~/tmp.
+{}：デーモンは代わりに状態フォルダーに一時ファイルを置き、~/tmp からは何も削除しません。
 
 {}: the login keyring didn't take it ({}). Import the backup again once it does.
 {}：ログインキーリングが受け付けませんでした（{}）。キーリングを利用できる状態で再度インポートしてください。
@@ -20029,11 +21004,41 @@ Tailscale経由で{}
 ~/.local/share/containers, ~/.local/share/flatpak
 ~/.local/share/containers, ~/.local/share/flatpak
 
+~/.local/state/olo-armada kept as requested
+~/.local/state/olo-armada を指定どおり保持
+
+~/.local/state/olo-armada removed
+~/.local/state/olo-armada を削除済み
+
+~/.ssh/authorized_keys of olo-agent-armada is longer than {} MiB, or not a file, so Set Up neither reads it nor adds your key to it. Make it a file of keys as olo-agent-armada, or take it away.
+olo-agent-armada の ~/.ssh/authorized_keys が {} MiB を超えているか、ファイルではないため、設定はこれを読み取らず、あなたの鍵も追加しません。olo-agent-armada として鍵のファイルにするか、取り除いてください。
+
 ~/Videos/raw, **/*.iso
 ~/Videos/raw, **/*.iso
 
 ~/go/pkg/mod, ~/.cache/go-build
 ~/go/pkg/mod, ~/.cache/go-build
+
+~/tmp belongs to another account
+~/tmp は別のアカウントのものです
+
+~/tmp holds over {n} files now, a person’s perhaps.
+other: ~/tmp には現在 {n} 個を超えるファイルがあります。人のものかもしれません。
+
+~/tmp holds {n} files now, a person’s perhaps.
+other: ~/tmp には現在 {n} 個のファイルがあります。人のものかもしれません。
+
+~/tmp is a link, which isn’t followed
+~/tmp はリンクなので、たどりません
+
+~/tmp is there, and empty.
+~/tmp はあり、空です。
+
+~/tmp isn’t a folder
+~/tmp はフォルダーではありません
+
+~/tmp isn’t there yet: the daemon makes it.
+~/tmp はまだありません。デーモンが作成します。
 
 ~/worktrees
 ~/worktrees
@@ -20304,6 +21309,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 “{}”’s folder is now {}. Agents already running stay where they are.
 「{}」のフォルダーは {} になりました。すでに実行中のエージェントは今の場所のままです。
+
+… ({} earlier lines omitted)
+…（前の {} 行は省略）
 
 ↑↓ choose an app.
 ↑↓でアプリを選択します。

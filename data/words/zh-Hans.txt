@@ -25,6 +25,9 @@
 (not in force: {})
 （未生效：{}）
 
+(oa temp clean --days N there changes the days; 0 keeps everything.)
+（在那里运行 oa temp clean --days N 可更改天数；0 表示全部保留。）
+
 ({n} more were refused too.)
 other: （另有 {n} 项也被拒绝。）
 
@@ -42,6 +45,9 @@ other: 另有 {n} 项
 
 /etc/hosts can't be read: {}
 无法读取 /etc/hosts：{}
+
+/etc/sudoers.d/olo-agent-armada removed
+已移除 /etc/sudoers.d/olo-agent-armada
 
 /etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.
 /etc/sudoers.d/olo-agent-armada 不是设置写的，移除不会动它：它允许 olo-agent-armada 以 root 做的任何事，这台主机上的每个智能体仍然都能做。
@@ -171,6 +177,9 @@ other: 另有 {n} 项
 
 15 minutes before
 15 分钟前
+
+1Password / Olo Passwords (op://)
+1Password / Olo Passwords (op://)
 
 1Password Accounts…
 1Password 账户…
@@ -394,6 +403,9 @@ A classic token with the repo scope, or a fine-grained one that can read pull re
 A code that is surely an agent’s tab’s is put in there, and you’re told; one that isn’t sure is asked about.
 如果能确定验证码属于哪个智能体标签页，Olo 会自动填入并通知您；不确定时会先询问。
 
+A container an agent starts outlives the agent’s stop.
+智能体启动的容器在智能体停止后仍会继续运行。
+
 A conversation
 一个对话
 
@@ -546,6 +558,9 @@ A row of dots
 
 A screen is a whole Olo desktop of an agent’s own on the host, with Chrome ready: what it uses a browser or a graphical app on, and what you watch it do. Setting it up fetches Olo (about 600 MB) under the account the daemon runs as, and touches nothing else.
 屏幕是主机上属于某个代理自己的完整 Olo 桌面，已备好 Chrome：代理在上面使用浏览器或图形应用，您可以在这里看它操作。设置时会把 Olo（约 600 MB）下载到守护进程运行所用的账户下，不碰其他任何东西。
+
+A screen is a whole Olo desktop of an agent’s own, drawn in software on the host. This installs Mesa’s software renderer and the system libraries it needs (about 150 MB); Olo itself is put under the account later, from the Agent Screens tab.
+屏幕是主机上属于某个智能体自己的完整 Olo 桌面，在主机上用软件绘制。此步骤会安装 Mesa 的软件渲染器及其所需的系统库（约 150 MB）；Olo 本身稍后会从“智能体屏幕”标签页放到该账户下。
 
 A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB).
 屏幕是主机上属于某个代理自己的 Olo 桌面，带有 Chrome。设置时会把 Olo 下载到那里（约 600 MB）。
@@ -1141,6 +1156,9 @@ Along the Top
 Along the top of the window
 沿窗口顶部排列
 
+Already clean
+已经干净
+
 Already saved as “{}”.
 已保存为“{}”。
 
@@ -1167,6 +1185,12 @@ Also here: {}
 
 Also leave out:
 同时排除：
+
+Also remove Olo Agent Armada state and logs
+同时移除 Olo Agent Armada 的状态数据和日志
+
+Also remove state, logs, and olo-agent-armada user
+同时移除状态数据、日志和 olo-agent-armada 用户
 
 Also used by
 共同使用者
@@ -1591,6 +1615,9 @@ As its harness names it
 As on this computer
 与本机一致
 
+As root
+以 root 身份
+
 As root, over SSH
 通过 SSH 以 root 身份
 
@@ -1611,6 +1638,9 @@ As the other mice
 
 As wide as the widgets
 与小组件等宽
+
+As {}
+以 {} 身份
 
 As {}, over SSH
 通过 SSH 以 {} 身份
@@ -1828,8 +1858,14 @@ Authentication
 Authentication:
 身份验证：
 
+Authorize your SSH key on olo-agent-armada
+在 olo-agent-armada 上授权您的 SSH 密钥
+
 Auto
 自动
+
+Auto (SSH Agent or ~/.ssh)
+自动（SSH 代理或 ~/.ssh）
 
 Auto Approve
 自动批准
@@ -1893,6 +1929,15 @@ Automatic
 
 Automatic Ear Detection: pause when you take an AirPod out
 自动入耳检测：摘下一只 AirPod 时暂停播放
+
+Automatic host deprovisioning supports Linux hosts with systemd.
+自动卸载支持带 systemd 的 Linux 主机。
+
+Automatic host setup currently supports Linux x86_64 and aarch64.
+自动设置主机目前支持 Linux x86_64 和 aarch64。
+
+Automatic setup requires a user with sudo access (or root). Connect as a user in the sudo or wheel group.
+自动设置需要一个有 sudo 权限的用户（或 root）。请以 sudo 或 wheel 组中的用户身份连接。
 
 Automatic wakes NVIDIA's GPU on battery too
 自动模式在使用电池时也会唤醒 NVIDIA GPU
@@ -2260,6 +2305,9 @@ Bring Here
 Bring It Into Olo…
 导入 Olo…
 
+Bring the olo-agent-armada account up to date
+将 olo-agent-armada 账户更新到最新
+
 Brown
 棕色
 
@@ -2340,6 +2388,9 @@ C/C++/Zig/Haskell/Elixir/Dart 构建产物
 
 CA certificate:
 CA 证书：
+
+CLIs: {}
+CLI：{}
 
 CMake
 CMake
@@ -2476,6 +2527,9 @@ Cancelled
 Cancelled the job {}.
 已取消作业 {}。
 
+Cannot download olo-armadad on this host
+无法在此主机上下载 olo-armadad
+
 Can’t Reach {}
 无法连接 {}
 
@@ -2562,6 +2616,9 @@ Change API ID…
 
 Change Background…
 更换桌面背景…
+
+Change Identity…
+更改身份…
 
 Change Mode
 切换模式
@@ -2656,6 +2713,9 @@ Check everything
 Check for Updates
 检查更新
 
+Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
+信任此密钥之前，请确认它是您要连接的主机（{}）的密钥：设置该主机的人可以把它读给您，或者在主机的控制台上可以看到它。尚未向该主机发送任何内容。
+
 Check the account name, and that one of your keys is in ~{}/.ssh/authorized_keys there.
 请检查账户名称，并确认您的某个密钥已添加到远程主机的 ~{}/.ssh/authorized_keys 中。
 
@@ -2670,6 +2730,12 @@ Checked {}
 
 Checked {}.
 上次检查：{}。
+
+Checking Linux, systemd, sudo, Olo Rex, and existing binaries
+正在检查 Linux、systemd、sudo、Olo Rex 和现有的二进制文件
+
+Checking Olo Agent Armada services, binaries, user account, and Olo Rex
+正在检查 Olo Agent Armada 的服务、二进制文件、用户账户和 Olo Rex
 
 Checking for updates…
 正在检查更新…
@@ -2695,6 +2761,9 @@ Checking your password…
 Checking…
 正在检查…
 
+Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
+检查守护进程的套接字是否响应“oa status --json”并已准备好接受连接。
+
 Choose
 选择
 
@@ -2718,6 +2787,9 @@ other: 选择这 {n} 项
 
 Choose a Folder…
 选择文件夹…
+
+Choose a Private Key
+选择私钥
 
 Choose a backup to see how it was last checked.
 选择一个备份，查看上次检查结果。
@@ -2874,6 +2946,9 @@ Cleaned up: nothing to remove
 
 Cleaned up: {n} entries removed, {} freed
 other: 清理完成：已移除 {n} 项，释放 {}
+
+Cleaning up
+正在清理
 
 Cleaning up the microphone's sound: {} ms behind{}.
 正在净化麦克风声音：延迟 {} 毫秒{}。
@@ -3130,6 +3205,9 @@ Command Palette
 Command Suggestions
 命令建议
 
+Command execution failed.
+命令执行失败。
+
 Command key:
 命令键：
 
@@ -3153,6 +3231,12 @@ Compiles
 
 Compiling
 正在编译
+
+Completed before failure:
+失败前已完成：
+
+Completed before stopping:
+停止前已完成：
 
 Compress
 压缩
@@ -3178,11 +3262,17 @@ Computer
 Computes with
 计算设备
 
+Configure CNSA 2.0 QUIC wrapper on {}
+在 {} 上配置 CNSA 2.0 QUIC 包装程序
+
 Configure IPv4:
 配置 IPv4：
 
 Configure IPv6:
 配置 IPv6：
+
+Configured Hosts
+已配置的主机
 
 Confirm
 确认
@@ -3195,6 +3285,12 @@ Confirm the code
 
 Confirm:
 确认：
+
+Confirms olo-armadad is inactive and /usr/local/bin/olo-armadad is gone.
+确认 olo-armadad 处于非活动状态，且 /usr/local/bin/olo-armadad 已不存在。
+
+Confirms olo-armadad is inactive, /usr/local/bin/olo-armadad is gone, and olo-agent-armada was removed.
+确认 olo-armadad 处于非活动状态、/usr/local/bin/olo-armadad 已不存在，且 olo-agent-armada 已被移除。
 
 Connect
 连接
@@ -3237,6 +3333,12 @@ Connected as {}, through {}.
 
 Connected to Tailscale.
 已连接到 Tailscale。
+
+Connected to the host, but checking Olo Agent Armada installation failed. Nothing on {} was changed.
+已连接到主机，但检查 Olo Agent Armada 的安装失败。{} 上没有任何更改。
+
+Connected to the host, but reading system information failed. Nothing on {} was changed.
+已连接到主机，但读取系统信息失败。{} 上没有任何更改。
 
 Connected to “{}”
 已连接到“{}”
@@ -3297,6 +3399,9 @@ Connection:
 
 Connections
 连接
+
+Connects over post-quantum CNSA 2.0 QUIC with automatic SSH tunnel fallback if UDP is blocked.
+通过后量子 CNSA 2.0 QUIC 连接；如果 UDP 被阻止，会自动改用 SSH 隧道。
 
 Contacts
 联系人
@@ -3472,6 +3577,12 @@ Core
 Cores
 核心
 
+Could not read local olo-armadad binary.
+无法读取本地的 olo-armadad 二进制文件。
+
+Could not start background SSH runtime.
+无法启动后台 SSH 运行时。
+
 Couldn't be cached
 无法缓存
 
@@ -3507,6 +3618,15 @@ Couldn't save: {}
 
 Couldn't search for devices.
 无法搜索设备。
+
+Couldn’t Inspect {}
+无法检查 {}
+
+Couldn’t Sign In to {}@{}
+无法登录 {}@{}
+
+Couldn’t Verify Sudo Password
+无法验证 sudo 密码
 
 Couldn’t add the host
 无法添加主机
@@ -3591,6 +3711,12 @@ Couldn’t look at {}
 
 Couldn’t look at {} again
 无法重新检查 {}
+
+Couldn’t look in ~/tmp: {} can’t enter its own home. Nothing there is removed by age until someone chooses: oa temp clean --days {}, run as that account, starts it.
+无法查看 ~/tmp：{} 无法进入自己的主目录。在有人做出选择之前，那里的文件不会因过期而被移除：以该账户运行 oa temp clean --days {} 即可开始。
+
+Couldn’t look in ~/tmp: {} can’t enter the home of the agents’ account, olo-agent-armada, without sudo. Nothing there is removed by age until someone chooses: oa temp clean --days {}, run as that account, starts it.
+无法查看 ~/tmp：没有 sudo，{} 无法进入智能体账户 olo-agent-armada 的主目录。在有人做出选择之前，那里的文件不会因过期而被移除：以该账户运行 oa temp clean --days {} 即可开始。
 
 Couldn’t make the key: {}
 无法创建密钥：{}
@@ -3751,6 +3877,18 @@ Create Project
 Create a project first: Project ▸ New Project…
 请先创建项目：项目 ▸ 新建项目…
 
+Create isolated olo-agent-armada user and authorize SSH key
+创建隔离的 olo-agent-armada 用户并授权 SSH 密钥
+
+Creates a dedicated account for Olo Agent Armada so your own Linux user and Olo Rex stay untouched.
+为 Olo Agent Armada 创建一个专用账户，让您自己的 Linux 用户和 Olo Rex 保持不变。
+
+Creates an olo-agent-armada account for the agents and a system daemon on this computer: every agent can do whatever that account can.
+在这台电脑上为智能体创建 olo-agent-armada 账户和一个系统守护进程：每个智能体都能做该账户能做的任何事。
+
+Creates an olo-agent-armada account for the agents and a system daemon: every agent can do whatever that account can. Your account and Olo Rex stay untouched.
+为智能体创建 olo-agent-armada 账户和一个系统守护进程：每个智能体都能做该账户能做的任何事。您的账户和 Olo Rex 保持不变。
+
 Create…
 创建…
 
@@ -3814,11 +3952,23 @@ DNS 服务器：
 DSL
 DSL
 
+Daemon & CLI:
+守护进程和 CLI：
+
+Daemon Mode:
+守护进程模式：
+
+Daemon Started, but Connecting Failed
+守护进程已启动，但连接失败
+
 Daemon out of date
 守护进程已过时
 
 Daemon update ready
 守护进程更新已就绪
+
+Daemon:
+守护进程：
 
 Danish
 丹麦语
@@ -3867,6 +4017,9 @@ Decode on:
 
 Decoding on {}
 正在使用 {} 解码
+
+Dedicated olo-agent-armada user
+专用的 olo-agent-armada 用户
 
 DeepFilterNet3
 DeepFilterNet3
@@ -4015,8 +4168,17 @@ Deleted the vault “{}”.
 Deleted:
 删除时间：
 
+Deletes /home/olo-agent-armada and Olo Agent Armada state. Olo Rex, repos, and your SSH keys stay untouched.
+删除 /home/olo-agent-armada 和 Olo Agent Armada 的状态数据。Olo Rex、代码仓库和您的 SSH 密钥保持不变。
+
 Deletes the selected files from the host, for everyone.
 从主机删除所选文件，对所有人生效。
+
+Deletes ~/.local/state/olo-armada (database, socket, job logs). Leaves ~/.local/state/olo and repos untouched.
+删除 ~/.local/state/olo-armada（数据库、套接字、作业日志）。~/.local/state/olo 和代码仓库保持不变。
+
+Deletes ~/.local/state/olo-armada. Olo Rex, repos, and your SSH keys stay untouched.
+删除 ~/.local/state/olo-armada。Olo Rex、代码仓库和您的 SSH 密钥保持不变。
 
 Delete…
 删除…
@@ -4044,6 +4206,27 @@ Deleting {}: {} of {}
 
 Deny
 拒绝
+
+Deprovision Access
+卸载所用的访问权限
+
+Deprovision Host
+从主机卸载
+
+Deprovision Stopped
+卸载已停止
+
+Deprovision {}
+从 {} 卸载
+
+Deprovisioning system binaries and services requires a user with sudo access (for example your admin SSH user, not olo-agent-armada).
+卸载系统二进制文件和服务需要一个有 sudo 权限的用户（例如您的管理员 SSH 用户，而不是 olo-agent-armada）。
+
+Deprovisioning {}…
+正在从 {} 卸载…
+
+Deprovision…
+卸载…
 
 Description
 描述
@@ -4273,6 +4456,12 @@ other: 已移除 {n} 项。
 Display
 显示器
 
+Display Name
+显示名称
+
+Display Name:
+显示名称：
+
 Display {}: {}. Click to go to another display.
 显示器 {}：{}。点击切换到其他显示器。
 
@@ -4378,6 +4567,9 @@ Down the Side
 Download
 下载
 
+Download and install olo-armadad and the “oa” command
+下载并安装 olo-armadad 和“oa”命令
+
 Download at most:
 最高下载速度：
 
@@ -4410,6 +4602,9 @@ Downloading…
 
 Downloads
 下载内容
+
+Downloads the release binary and SHA-256 file into a temporary directory, verifies the checksum, installs /usr/local/bin/olo-armadad, and links /usr/local/bin/oa.
+将发布版二进制文件和 SHA-256 文件下载到临时目录，核对校验和，安装 /usr/local/bin/olo-armadad，并链接 /usr/local/bin/oa。
 
 Downloads ▸ Rex ▸ {}
 下载 ▸ Rex ▸ {}
@@ -4624,6 +4819,12 @@ Edit Account…
 Edit Event…
 编辑日程…
 
+Edit Host Connection
+编辑主机连接
+
+Edit Host…
+编辑主机…
+
 Edit Location
 编辑位置
 
@@ -4669,11 +4870,17 @@ Eject
 Elixir
 Elixir
 
+Email
+电子邮件
+
 Email Account
 电子邮件账户
 
 Email Accounts
 电子邮件账户
+
+Email:
+电子邮件：
 
 Emoji
 表情符号
@@ -4695,6 +4902,9 @@ Emptying the Trash
 
 Enable Screen Saver
 启用屏幕保护程序
+
+Enable systemd lingering for {}
+为 {} 启用 systemd lingering
 
 Enclosing Folder
 上级文件夹
@@ -4753,11 +4963,41 @@ Enrolling your {}
 Enter Full Screen
 进入全屏
 
+Enter an SSH address for a user with sudo access (e.g. admin@build-server).
+输入一个有 sudo 权限的用户的 SSH 地址（例如 admin@build-server）。
+
+Enter an SSH address such as user@host or user@host:2222.
+输入 SSH 地址，例如 user@host 或 user@host:2222。
+
+Enter an op://VAULT/ITEM/private key reference.
+输入 op://VAULT/ITEM/private key 引用。
+
 Enter secret…
 输入密钥…
 
+Enter sudo password
+输入 sudo 密码
+
 Enter the password for “{}” to unlock it.
 输入“{}”的密码以解锁。
+
+Enter the path to your SSH private key file (e.g. ~/.ssh/id_ed25519).
+输入 SSH 私钥文件的路径（例如 ~/.ssh/id_ed25519）。
+
+Enter the path to your SSH private key file.
+输入 SSH 私钥文件的路径。
+
+Enter your handle so hosts can identify your operator session.
+输入您的用户名，以便各主机识别您的操作员会话。
+
+Enter your handle so the host can identify your operator session.
+输入您的用户名，以便该主机识别您的操作员会话。
+
+Enter your sudo password to continue.
+输入 sudo 密码以继续。
+
+Enter “local” or an SSH address such as olo-agent-armada@host.
+输入“local”或 SSH 地址，例如 olo-agent-armada@host。
 
 Entire disk
 整个磁盘
@@ -4882,6 +5122,9 @@ Every list's to-dos show here.
 Every month
 每月
 
+Every program Olo Agent Armada starts has ~/tmp as its temporary folder (TMPDIR), each agent a folder of its own in it.
+Olo Agent Armada 启动的每个程序都以 ~/tmp 作为临时文件夹（TMPDIR），每个智能体在其中有自己的文件夹。
+
 Every regular account
 所有普通账户
 
@@ -4945,11 +5188,14 @@ Everything else's brightness
 Everything it needs looked for, in {}.
 已在 {} 中检查所有必需数据。
 
+Exit code
+退出代码
+
 Exited ({})
 已退出（{}）
 
-Exit code
-退出代码
+Exited with status {}.
+已退出，状态为 {}。
 
 Expand
 展开
@@ -5064,6 +5310,9 @@ Failed as it started (exit {})
 
 Failed just now
 刚刚失败
+
+Failed to run sudo validation on the host. Nothing was changed.
+无法在主机上验证 sudo。没有任何更改。
 
 Failed {n} days ago
 other: {n} 天前失败
@@ -5250,6 +5499,9 @@ Fine-tuned on your newest commands a minute after you type them
 
 Finger
 手指
+
+Fingerprint:
+指纹：
 
 Fingerprints can only be changed from a session logged in at this computer.
 只能在这台电脑上直接登录的会话中更改指纹。
@@ -5566,6 +5818,12 @@ From its next start, {}’s requests go through {}’s Token Pool and its accoun
 From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 从下次启动起，{} 的请求会发往 {} 的 Token Pool，但那里没有启用的 {} 账户：在有一个之前，这些请求都会失败。
 
+From now on, files unused for {} days are removed from ~/tmp, whoever’s they are.
+从现在起，~/tmp 中超过 {} 天未使用的文件都会被移除，无论属于谁。
+
+From now on, files unused for {} days are removed from ~/tmp.
+从现在起，~/tmp 中超过 {} 天未使用的文件都会被移除。
+
 From the network
 来自网络
 
@@ -5686,6 +5944,9 @@ Give it a name.
 Give your SSH keys and clipboard only to\na host you trust as much as this computer.
 仅将 SSH 密钥和剪贴板交给\n您与本机同等信任的主机。
 
+Give your SSH keys only to a host you trust as much as this computer.
+只把您的 SSH 密钥交给您像信任这台电脑一样信任的主机。
+
 Give your SSH keys only to a host\nyou trust as much as this computer.
 仅将 SSH 密钥交给\n您与本机同等信任的主机。
 
@@ -5715,6 +5976,9 @@ Given to {}.
 
 Gives Claude Code and Codex there your accounts, this computer on or off.
 让远程的 Claude Code 和 Codex 随时使用您的账户，无论本机是否开机。
+
+Gives {} subordinate ids (65,536, in /etc/subuid and /etc/subgid), which podman maps a container’s users to.
+为 {} 分配从属 ID（65,536 个，记录在 /etc/subuid 和 /etc/subgid 中），podman 会把容器的用户映射到这些 ID。
 
 Giving the sign-in to {}…
 正在把登录交给 {}…
@@ -5883,6 +6147,12 @@ Haiku 5.5
 
 Halves
 二等分
+
+Handle
+用户名
+
+Handle:
+用户名：
 
 Hang Up
 挂断
@@ -6078,6 +6348,24 @@ Home folder
 
 Host
 主机
+
+Host & Access
+主机和访问
+
+Host Account:
+主机账户：
+
+Host Label
+主机标签
+
+Host Label:
+主机标签：
+
+Host List:
+主机列表：
+
+Host Status:
+主机状态：
 
 Host “{}”
 主机“{}”
@@ -6406,11 +6694,23 @@ Insert Table
 Inspect
 检查
 
+Inspect Host…
+检查主机…
+
 Inspect Parent
 检查父进程
 
 Inspect Process
 检查进程
+
+Inspects the host first and shows every removal command before changing anything.
+先检查主机，并在做任何更改之前显示每条移除命令。
+
+Inspects the host first and shows every step before changing anything. Olo Rex stays untouched.
+先检查主机，并在做任何更改之前显示每个步骤。Olo Rex 保持不变。
+
+Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and state while leaving Olo Rex and your files untouched.
+检查这台电脑并移除 Olo Agent Armada 的二进制文件、systemd 单元和状态数据，同时保留 Olo Rex 和您的文件不变。
 
 Install
 安装
@@ -6430,14 +6730,29 @@ Install Skills
 Install When Restarting
 重启时安装
 
+Install and start olo-armadad.service
+安装并启动 olo-armadad.service
+
+Install and start user olo-armadad.service for {}
+为 {} 安装并启动用户级 olo-armadad.service
+
+Install brush and make it olo-agent-armada’s shell
+安装 brush 并将其设为 olo-agent-armada 的 shell
+
 Install from:
 安装来源：
 
 Install just
 仅安装
 
+Install olo-armadad and the “oa” command
+安装 olo-armadad 和“oa”命令
+
 Install the Helper…
 安装辅助程序…
+
+Install what Agent Screens draw with
+安装智能体屏幕绘制所需的组件
 
 Install {}?\n\nOlo downloads it (about {} MB), installs it and restarts in place.
 要安装 {} 吗？\n\nOlo 会下载该版本（约 {} MB）、安装并就地重启。
@@ -6469,6 +6784,12 @@ Installing {}…
 Installing…
 正在安装…
 
+Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
+安装 systemd 服务（KillMode=process，SIGURG 热升级），启动它，并等待守护进程响应。
+
+Installs {}, which this host lacks.
+安装此主机缺少的 {}。
+
 Install…
 安装…
 
@@ -6489,6 +6810,9 @@ Intel GPU (VA-API)
 
 Interface:
 接口：
+
+Internal Runtime Error
+内部运行时错误
 
 Interrupt
 中断
@@ -7066,6 +7390,18 @@ Kernel:
 Key
 密钥
 
+Key File
+密钥文件
+
+Key File:
+密钥文件：
+
+Key Reference
+密钥引用
+
+Key Reference:
+密钥引用：
+
 Key Repeat
 按键重复
 
@@ -7288,6 +7624,9 @@ Left for an imported one {}
 Left half
 左半部分
 
+Left on the host: {}. Deprovision removes no package and no subordinate id; remove them by hand where nothing else uses them.
+留在主机上的：{}。卸载不会移除任何软件包或从属 ID；在没有其他程序使用它们的地方，请手动移除。
+
 Left out, as dnf wouldn’t take it: {}. ({})
 dnf 不接受，已略过：{}。（{}）
 
@@ -7324,8 +7663,14 @@ Let agents here run containers (podman)
 Let coding agents keep their tab’s title current
 允许编程智能体更新标签页标题
 
+Let this host sign in to other hosts with your SSH keys
+允许此主机使用您的 SSH 密钥登录其他主机
+
 Let your other devices reach this computer’s sessions over Tailscale
 允许其他设备通过 Tailscale 访问本机上的会话
+
+Let {} run containers
+允许 {} 运行容器
 
 Let {} use the Token Pool?
 允许 {} 使用 Token Pool？
@@ -7423,6 +7768,9 @@ Line Numbers
 Line:
 行：
 
+Lingering was disabled before Olo Agent Armada was set up; turning it back off restores the original state.
+设置 Olo Agent Armada 之前 lingering 是关闭的；把它重新关闭即可恢复原状。
+
 Link
 链接
 
@@ -7482,6 +7830,9 @@ Load average
 
 Local
 本地
+
+Local Unix socket
+本地 Unix 套接字
 
 Local socket
 本地套接字
@@ -7804,6 +8155,9 @@ Make an App Password…
 Make an app password for Olo in Fastmail (Settings ▸ Privacy & Security ▸ Manage app passwords and access) with access to mail and calendars. It’s kept in your login keyring.
 在 Fastmail 的“设置 ▸ 隐私与安全 ▸ 管理应用密码和访问权限”中为 Olo 创建应用密码，允许访问邮件和日历。密码将保存在登录密钥环中。
 
+Make brush olo-agent-armada’s shell
+将 brush 设为 olo-agent-armada 的 shell
+
 Make it the main window
 设为主窗口
 
@@ -7839,6 +8193,9 @@ Making it…
 
 Making your sessions again on {}
 正在 {} 上重建您的会话
+
+Manage Hosts
+管理主机
 
 Manage Host…
 管理主机…
@@ -8025,6 +8382,9 @@ Mirror of {}
 
 Misses
 未命中次数
+
+Missing SSH Host
+缺少 SSH 主机
 
 Mode
 模式
@@ -8455,6 +8815,9 @@ Needs {} with room to spare; only {} free on {}.
 Needs {} with room to spare; {} free. Without /var/tmp it fits.
 需要 {}（含余量）；可用 {}。不含 /var/tmp 时足够。
 
+Neither curl nor wget was found on the target host, and no matching-architecture local olo-armadad binary is available to upload.
+目标主机上既没有 curl 也没有 wget，而且没有可上传的、架构匹配的本地 olo-armadad 二进制文件。
+
 Neither kind of Rex server is in use on {}. Start one of them:
 {} 上未启用任何 Rex 服务器，请启动其中一种：
 
@@ -8758,6 +9121,54 @@ No Jobs Yet
 No Keypad
 隐藏键盘区
 
+No Olo Agent Armada binaries or systemd services are installed. Existing state was kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete it.
+未安装任何 Olo Agent Armada 二进制文件或 systemd 服务。已按要求保留现有的状态数据。点击“移除主机”可从这台电脑移除此条目，或点击“后退”并勾选移除框来删除它。
+
+No Olo Agent Armada binaries or systemd services are installed. Existing state was kept as requested. Go Back and check the removal box if you want to delete it.
+未安装任何 Olo Agent Armada 二进制文件或 systemd 服务。已按要求保留现有的状态数据。如果要删除它，请点击“后退”并勾选移除框。
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete them.
+未安装任何 Olo Agent Armada 二进制文件或 systemd 服务。已按要求保留 olo-agent-armada 账户和 /home/olo-agent-armada。点击“移除主机”可从这台电脑移除此条目，或点击“后退”并勾选移除框来删除它们。
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested. Go Back and check the removal box if you want to delete them.
+未安装任何 Olo Agent Armada 二进制文件或 systemd 服务。已按要求保留 olo-agent-armada 账户和 /home/olo-agent-armada。如果要删除它们，请点击“后退”并勾选移除框。
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and ~/.local/state/olo-armada were kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete them.
+未安装任何 Olo Agent Armada 二进制文件或 systemd 服务。已按要求保留 olo-agent-armada 账户和 ~/.local/state/olo-armada。点击“移除主机”可从这台电脑移除此条目，或点击“后退”并勾选移除框来删除它们。
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and ~/.local/state/olo-armada were kept as requested. Go Back and check the removal box if you want to delete them.
+未安装任何 Olo Agent Armada 二进制文件或 systemd 服务。已按要求保留 olo-agent-armada 账户和 ~/.local/state/olo-armada。如果要删除它们，请点击“后退”并勾选移除框。
+
+No Olo Agent Armada binaries or systemd services are installed. ~/.local/state/olo-armada was kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete it.
+未安装任何 Olo Agent Armada 二进制文件或 systemd 服务。已按要求保留 ~/.local/state/olo-armada。点击“移除主机”可从这台电脑移除此条目，或点击“后退”并勾选移除框来删除它。
+
+No Olo Agent Armada binaries or systemd services are installed. ~/.local/state/olo-armada was kept as requested. Go Back and check the removal box if you want to delete it.
+未安装任何 Olo Agent Armada 二进制文件或 systemd 服务。已按要求保留 ~/.local/state/olo-armada。如果要删除它，请点击“后退”并勾选移除框。
+
+No Olo Agent Armada binaries or systemd services remain on this host.
+此主机上已没有任何 Olo Agent Armada 二进制文件或 systemd 服务。
+
+No Olo Agent Armada binaries or systemd services remain on this host. Click Remove Host to remove it from this computer.
+此主机上已没有任何 Olo Agent Armada 二进制文件或 systemd 服务。点击“移除主机”可将其从这台电脑移除。
+
+No Olo Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched.
+此主机上已没有任何 Olo Agent Armada 二进制文件或 systemd 服务。olo-agent-armada 账户在设置之前就已存在，未作改动。
+
+No Olo Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched. Click Remove Host to remove it from this computer.
+此主机上已没有任何 Olo Agent Armada 二进制文件或 systemd 服务。olo-agent-armada 账户在设置之前就已存在，未作改动。点击“移除主机”可将其从这台电脑移除。
+
+No Olo Agent Armada binaries, services, or state were found on this computer. Nothing needs to be removed.
+在这台电脑上没有找到任何 Olo Agent Armada 二进制文件、服务或状态数据。无需移除任何东西。
+
+No Olo Agent Armada binaries, services, state, or dedicated account were found on this host. Click Remove Host to remove it from this computer.
+在此主机上没有找到任何 Olo Agent Armada 二进制文件、服务、状态数据或专用账户。点击“移除主机”可将其从这台电脑移除。
+
+No Olo Agent Armada binaries, services, state, or dedicated account were found on this host. Nothing needs to be removed.
+在此主机上没有找到任何 Olo Agent Armada 二进制文件、服务、状态数据或专用账户。无需移除任何东西。
+
+No Olo Agent Armada installation was found on this host.
+在此主机上没有找到 Olo Agent Armada 的安装。
+
 No Other Windows
 没有其他窗口
 
@@ -8988,6 +9399,9 @@ No sessions running
 
 No space around an auto-tiled window alone
 只有一个自动平铺窗口时不留边距
+
+No systemctl was found on this host, so olo-armadad cannot be installed as a persistent service automatically.
+此主机上没有找到 systemctl，因此无法自动将 olo-armadad 安装为持久服务。
 
 No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
 未打开终端：选择文件夹期间连接或项目发生了变化。请重新选择。
@@ -9415,6 +9829,9 @@ Nothing on the Board
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 本机未向“{}”授予任何权限。如需授权，请前往“偏好设置 ▸ Olo Rex Client”。
 
+Nothing on {} has been changed yet.
+{} 上尚未做任何更改。
+
 Nothing on {} is changed yet.
 {} 上尚未做出任何更改。
 
@@ -9435,6 +9852,9 @@ Nothing read yet
 
 Nothing recorded yet. Press Record and talk for a few seconds.
 尚无录音。点击“录制”，然后说几秒钟的话。
+
+Nothing to Remove on {}
+{} 上没有需要移除的内容
 
 Nothing to calculate
 没有可计算的内容
@@ -9595,14 +10015,38 @@ Olo
 Olo Agent Armada
 Olo Agent Armada
 
+Olo Agent Armada binaries and systemd units have been removed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested.
+Olo Agent Armada 的二进制文件和 systemd 单元已被移除。已按要求保留 olo-agent-armada 账户和 /home/olo-agent-armada。
+
+Olo Agent Armada binaries and systemd units have been removed. ~/.local/state/olo-armada was kept as requested.
+Olo Agent Armada 的二进制文件和 systemd 单元已被移除。已按要求保留 ~/.local/state/olo-armada。
+
+Olo Agent Armada doesn’t sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents: use it.
+Olo Agent Armada 不会把智能体放进沙箱：智能体能做主机账户能做的任何事，所以在您自己的账户中，就是您能做的任何事。设置会为智能体创建一个单独的账户：请使用它。
+
+Olo Agent Armada has been removed from this host.
+Olo Agent Armada 已从此主机移除。
+
+Olo Agent Armada has been removed from this host. The olo-agent-armada account existed before setup and was left untouched.
+Olo Agent Armada 已从此主机移除。olo-agent-armada 账户在设置之前就已存在，未作改动。
+
+Olo Agent Armada installed and started olo-armadad, but the client could not complete the final handshake.
+Olo Agent Armada 已安装并启动 olo-armadad，但客户端未能完成最后的握手。
+
 Olo Agent Armada installed and verified this host. Your main window is connecting now.
 Olo Agent Armada 已安装并验证此主机。你的主窗口正在连接。
+
+Olo Agent Armada installed, verified, and saved this host. Your main window is connecting now.
+Olo Agent Armada 已安装、验证并保存此主机。您的主窗口正在连接。
 
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 {} 上的 Olo Agent Armada 会在看到框 2.5 秒后回答，没有倒计时：更新它即可选择倒计时。
 
 Olo Agent Armada on {} waits 20 seconds and has no limit: update it to choose these.
 {} 上的 Olo Agent Armada 等待 20 秒且没有限制：更新它即可选择这些。
+
+Olo Agent Armada's host daemon (olo-armadad) runs on Linux with systemd. Choose a Linux host over SSH or run on a Linux machine.
+Olo Agent Armada 的主机守护进程（olo-armadad）运行在带 systemd 的 Linux 上。请通过 SSH 选择一台 Linux 主机，或在 Linux 机器上运行。
 
 Olo Desktop
 Olo Desktop
@@ -9712,6 +10156,9 @@ Olo Rex Client 将以 {}@{} 身份登录，与连接时相同。
 Olo Rex Client: Agents & Sessions
 Olo Rex Client：智能体与会话
 
+Olo Rex:
+Olo Rex:
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 这台电脑上没有 {} 的专属应用。请填入客户端 ID 和密钥（Google Cloud ▸ 对应的 Olo 项目 ▸ 客户端），或取消并选择“添加 Google 账户…”，让智能体代为设置。
 
@@ -9789,6 +10236,9 @@ Olo 自带的手掌模型，由 {} 次真实手部触摸训练而成。可在“
 
 Olo's releases couldn't be listed: {}
 无法列出 Olo 的发布版本：{}
+
+Olo Rex detected (untouched)
+检测到 Olo Rex（未改动）
 
 Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
 “{}”已安装 Olo 桥接，但尚未授予任何权限。如需授权，请前往“偏好设置 ▸ Olo Rex Client”。
@@ -10192,8 +10642,17 @@ Opens {}’s sign-in page in your browser. The sign-in is this Token Pool’s ow
 Open…
 打开…
 
+Operator: {}
+操作员：{}
+
+Operator: {} ({})
+操作员：{}（{}）
+
 Optional
 可选
+
+Optional — defaults to hostname
+可选 — 默认为主机名
 
 Opus 5.5
 Opus 5.5
@@ -10452,6 +10911,12 @@ Password lock
 
 Password:
 密码：
+
+Passwordless sudo is off for {}. Used once and never saved.
+{} 未启用免密码 sudo。密码只用一次，不会保存。
+
+Passwordless sudo is off for {}. Used once for setup and never saved.
+{} 未启用免密码 sudo。密码只在设置时用一次，不会保存。
 
 Passwords
 Passwords
@@ -10915,6 +11380,9 @@ Priorities off: background work put back
 Priority
 优先级
 
+Private Key File
+私钥文件
+
 Problem
 问题
 
@@ -11287,6 +11755,9 @@ Recommended by another package
 Recommended for it
 此设备的建议值
 
+Reconnect
+重新连接
+
 Reconnect Local Clients
 重新连接本地客户端
 
@@ -11422,6 +11893,9 @@ Reload Server Configuration
 Reload Without the Cache
 忽略缓存重新加载
 
+Reloads olo-armadad.service: the daemon re-executes itself and keeps every agent and terminal running. (A daemon from before in-place updates is restarted instead; its agents can be resumed.)
+重新加载 olo-armadad.service：守护进程会重新执行自身，所有智能体和终端都保持运行。（不支持就地更新的旧守护进程则会被重启；其智能体可以恢复。）
+
 Remind:
 提醒：
 
@@ -11449,11 +11923,20 @@ Remote Access
 Remote Access…
 远程访问…
 
+Remote Linux Host (SSH)
+远程 Linux 主机（SSH）
+
 Removable Disks
 可移动磁盘
 
 Remove
 移除
+
+Remove /etc/sudoers.d/olo-agent-armada
+移除 /etc/sudoers.d/olo-agent-armada
+
+Remove /usr/local/bin/olo-armadad and the “oa” command
+移除 /usr/local/bin/olo-armadad 和“oa”命令
 
 Remove Account
 移除账户
@@ -11481,6 +11964,12 @@ Remove Graph
 
 Remove Host
 移除主机
+
+Remove Olo Agent Armada provisioning receipt
+移除 Olo Agent Armada 的配置记录
+
+Remove Olo Agent Armada state and logs
+移除 Olo Agent Armada 的状态数据和日志
 
 Remove Pasted Files…
 移除粘贴的文件…
@@ -11514,6 +12003,15 @@ Remove Token Pool from {}? Its service stops, and Claude Code and Codex there g
 
 Remove Worktree…
 移除工作树…
+
+Remove brush
+移除 brush
+
+Remove dedicated olo-agent-armada user and home directory
+移除专用的 olo-agent-armada 用户及其主目录
+
+Remove files unused for {} days from ~/tmp
+移除 ~/tmp 中超过 {} 天未使用的文件
 
 Remove from Group
 从组中移除
@@ -11560,17 +12058,41 @@ Remove {} for good?
 Remove {} from the Collector
 从收集器中移除{}
 
+Remove ~/.local/bin Olo Agent Armada wrappers
+移除 ~/.local/bin 中的 Olo Agent Armada 包装程序
+
 Remove “{}” from Favorites
 从收藏中移除“{}”
 
 Remove “{}” from the host?
 要从主机移除“{}”吗？
 
+Remove “{}”?
+移除“{}”？
+
+Removed from this computer
+已从这台电脑移除
+
 Removed {}.
 已移除 {}。
 
 Removed.
 已移除。
+
+Removes /etc/olo-agent-armada now that all Olo Agent Armada components are gone.
+所有 Olo Agent Armada 组件都已移除，因此移除 /etc/olo-agent-armada。
+
+Removes /etc/sudoers.d/olo-agent-armada where a Set Up wrote it, and nothing else: one written by hand is left, and named. Agents here then run nothing as root; what they started as root runs on till it ends.
+仅当 /etc/sudoers.d/olo-agent-armada 是设置写入的时才移除它，其他一概不动：手动写入的会被保留，并列出名称。之后这里的智能体不再以 root 运行任何东西；它们已以 root 启动的程序会一直运行到结束。
+
+Removes the QUIC bridge wrapper and “oa” symlink while leaving ~/.local/bin/olo untouched.
+移除 QUIC 桥接包装程序和“oa”符号链接，~/.local/bin/olo 保持不变。
+
+Removes the dedicated Olo Agent Armada sudoers drop-in.
+移除 Olo Agent Armada 专用的 sudoers 附加文件。
+
+Removes the installed Olo Agent Armada binaries from /usr/local/bin.
+从 /usr/local/bin 移除已安装的 Olo Agent Armada 二进制文件。
 
 Remove…
 移除…
@@ -11809,8 +12331,17 @@ Restore To…
 Restore copy-on-write
 恢复写时复制
 
+Restore systemd lingering to off for olo-agent-armada
+将 olo-agent-armada 的 systemd lingering 恢复为关闭
+
+Restore systemd lingering to off for {}
+将 {} 的 systemd lingering 恢复为关闭
+
 Restored as {}.
 已恢复为 {}。
+
+Restored to off
+已恢复为关闭
 
 Restore…
 恢复…
@@ -12028,8 +12559,17 @@ Running, started again once
 Running, started again {n} times
 other: 运行中，已重启 {n} 次
 
+Runs a lingering user daemon as your SSH account: every agent can do whatever it can, with its repos, CLIs, and SSH keys. Olo Rex stays untouched.
+以您的 SSH 账户运行一个启用 lingering 的用户守护进程：每个智能体都能做该账户能做的任何事，并可使用它的代码仓库、CLI 和 SSH 密钥。Olo Rex 保持不变。
+
+Runs a lingering user daemon as your account: every agent can do whatever you can, with your repos, CLIs, SSH keys, and local Unix socket. Olo Rex stays untouched.
+以您的账户运行一个启用 lingering 的用户守护进程：每个智能体都能做您能做的任何事，并可使用您的代码仓库、CLI、SSH 密钥和本地 Unix 套接字。Olo Rex 保持不变。
+
 Runs again:
 重新运行：
+
+Runs as your user account without root privileges.
+以您的用户账户运行，不需要 root 权限。
 
 Runs as {}: {}
 以 {} 身份运行：{}
@@ -12039,6 +12579,9 @@ Runs on
 
 Runs set-up again for this host: its daemon is updated in place and its agents keep running.
 重新设置此主机：其守护进程就地更新，其智能体继续运行。
+
+Runs with sudo as {} using the password entered below.
+使用下面输入的密码，以 {} 身份通过 sudo 运行。
 
 Russian
 俄语
@@ -12067,8 +12610,20 @@ SSD 温度
 SSE
 东南偏南
 
+SSH Address
+SSH 地址
+
+SSH Address:
+SSH 地址：
+
 SSH Agent
 SSH 代理
+
+SSH Agent (Olo Passwords / 1Password)
+SSH 代理（Olo Passwords / 1Password）
+
+SSH Agent ({})
+SSH 代理（{}）
 
 SSH Authentication
 SSH 身份验证
@@ -12076,11 +12631,26 @@ SSH 身份验证
 SSH Key
 SSH 密钥
 
+SSH Key Reference
+SSH 密钥引用
+
+SSH Key:
+SSH 密钥：
+
+SSH address must include a host name or IP address (e.g. user@host).
+SSH 地址必须包含主机名或 IP 地址（例如 user@host）。
+
+SSH address must include a host name or IP address.
+SSH 地址必须包含主机名或 IP 地址。
+
 SSH agent:
 SSH 代理：
 
 SSH allows ten sessions on a connection by default; each pane uses one.
 SSH 默认允许单条连接开启 10 个会话，每个窗格占用 1 个。
+
+SSH key reference must start with op://.
+SSH 密钥引用必须以 op:// 开头。
 
 SSH keys
 SSH 密钥
@@ -12106,6 +12676,9 @@ Saturday
 Save
 保存
 
+Save & Connect
+保存并连接
+
 Save All
 全部保存
 
@@ -12114,6 +12687,9 @@ Save As
 
 Save As…
 另存为…
+
+Save Changes
+保存更改
 
 Save File
 保存文件
@@ -12607,6 +13183,15 @@ Set Up Agent Screens on “{}” again to stop a screen from here.
 Set Up Agent Screens on “{}” again to take control.
 要接管控制，请为“{}”再次选择“Set Up Agent Screens”。
 
+Set Up Host
+设置主机
+
+Set Up New Host…
+设置新主机…
+
+Set Up Olo Agent Armada Host
+设置 Olo Agent Armada 主机
+
 Set Up This Host Again…
 重新设置此主机…
 
@@ -12616,8 +13201,38 @@ Set Up This Host’s Account…
 Set Up by Hand…
 手动设置…
 
+Set Up turned it on for agents’ containers; turning it off stops the containers it runs.
+设置为智能体的容器开启了它；关闭它会停止它所运行的容器。
+
 Set Up {}
 设置 {}
+
+Set Up’s record on the host names {} it never installs. Deprovision removes no package.
+主机上的设置记录列出了设置从不安装的 {}。卸载不会移除任何软件包。
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and the folder /etc/olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove them.
+无法读取此主机上的设置记录（{}），因此卸载会保留智能体账户 olo-agent-armada 和文件夹 /etc/olo-agent-armada，也不会依据该记录撤销任何操作；请移除该记录后再次卸载，以移除它们。
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove it.
+无法读取此主机上的设置记录（{}），因此卸载会保留智能体账户 olo-agent-armada，也不会依据该记录撤销任何操作；请移除该记录后再次卸载，以移除它。
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the folder /etc/olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove it.
+无法读取此主机上的设置记录（{}），因此卸载会保留文件夹 /etc/olo-agent-armada，也不会依据该记录撤销任何操作；请移除该记录后再次卸载，以移除它。
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision undoes nothing on its word; remove the record and deprovision again to undo what Set Up did.
+无法读取此主机上的设置记录（{}），因此卸载不会依据该记录撤销任何操作；请移除该记录后再次卸载，以撤销设置所做的更改。
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and the folder /etc/olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove them.
+无法读取此主机上的设置记录（{}），因此卸载会保留智能体账户 olo-agent-armada 和文件夹 /etc/olo-agent-armada，也不会依据这些记录撤销任何操作；请移除这些记录后再次卸载，以移除它们。
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove it.
+无法读取此主机上的设置记录（{}），因此卸载会保留智能体账户 olo-agent-armada，也不会依据这些记录撤销任何操作；请移除这些记录后再次卸载，以移除它。
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the folder /etc/olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove it.
+无法读取此主机上的设置记录（{}），因此卸载会保留文件夹 /etc/olo-agent-armada，也不会依据这些记录撤销任何操作；请移除这些记录后再次卸载，以移除它。
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision undoes nothing on their word; remove the records and deprovision again to undo what Set Up did.
+无法读取此主机上的设置记录（{}），因此卸载不会依据这些记录撤销任何操作；请移除这些记录后再次卸载，以撤销设置所做的更改。
 
 Set Up…
 设置…
@@ -12664,11 +13279,20 @@ Set up {} as a Rex login server
 Set up {} as a shared Rex server
 将 {} 设置为共享 Rex 服务器
 
+Set-up installed brush as the dedicated account’s shell. It is taken off again unless an account still signs in to it.
+设置时把 brush 安装为专用账户的 shell。除非仍有账户使用它登录，否则会再将其移除。
+
+Set-up turned lingering on for the agents’ account, which is kept; turning it back off restores the original state, unless Olo Rex or the Token Pool runs as that account.
+设置时为智能体账户开启了 lingering，该账户会被保留；把它重新关闭即可恢复原状，除非 Olo Rex 或 Token Pool 以该账户运行。
+
 Setting
 设置
 
 Setting Up Agent Screens on {}…
 正在 {} 上设置智能体屏幕…
+
+Setting Up {}…
+正在设置 {}…
 
 Setting it: an administrator’s password is asked…
 正在设置：需要输入管理员密码…
@@ -12715,6 +13339,9 @@ Settings…
 Setting…
 正在设置…
 
+Setup Stopped
+设置已停止
+
 Seventh folder
 第 7 个文件夹
 
@@ -12726,6 +13353,9 @@ Share
 
 Shared
 共享
+
+Shared across hosts for audit logs and live operator presence.
+在各主机之间共享，用于审计日志和实时显示操作员在线状态。
 
 Shared with this screen: change it in your own Passwords.
 已与此屏幕共享。请在您自己的 Passwords 中更改。
@@ -13006,6 +13636,9 @@ Sign Out
 Sign Out…
 退出登录…
 
+Sign in as an account with sudo access (e.g. sam@host, not olo-agent-armada).
+请以有 sudo 权限的账户登录（例如 sam@host，而不是 olo-agent-armada）。
+
 Sign in to connect this server to Tailscale.
 请登录以将此服务器连接到 Tailscale。
 
@@ -13041,6 +13674,9 @@ Signed in as {} ({}).
 
 Signed in as {}.
 已以 {} 的身份登录。
+
+Signed in directly as root on {}.
+已直接以 root 身份登录 {}。
 
 Signed out ({})
 已退出登录（{}）
@@ -13393,6 +14029,9 @@ Starts:
 State
 状态
 
+State & Logs:
+状态数据和日志：
+
 Stats
 统计
 
@@ -13435,6 +14074,9 @@ Steady snow
 Step 1 is done. Try Again carries on from step 2.
 第 1 步已完成。点击“重试”将从第 2 步继续。
 
+Step {} Failed: {}
+第 {} 步失败：{}
+
 Step {} of 4
 第 {} 步，共 4 步
 
@@ -13455,6 +14097,9 @@ Still going after {}. Other fixes wait until it's done; if it never finishes, re
 
 Stop
 停止
+
+Stop After This Step
+完成此步骤后停止
 
 Stop All
 全部停止
@@ -13492,6 +14137,12 @@ Stop Updating…
 Stop Upload
 停止上传
 
+Stop and remove system olo-armadad.service
+停止并移除系统级 olo-armadad.service
+
+Stop and remove user olo-armadad.service for {}
+停止并移除 {} 的用户级 olo-armadad.service
+
 Stop charging at {}% (and start again below {}%)
 充到 {}% 时停止，低于 {}% 时恢复充电
 
@@ -13519,8 +14170,17 @@ Stopped
 Stopped after ending too often
 因频繁退出而停止
 
+Stopped and removed
+已停止并移除
+
+Stopped before step 1 of {} ({}). Nothing on the host was changed.
+在第 1 步（共 {} 步）之前停止（{}）。主机上没有任何更改。
+
 Stopped before step {} of {}
 已在第 {} 步（共 {} 步）前停止
+
+Stopped before step {} of {} ({}). No further changes were made.
+在第 {} 步（共 {} 步）之前停止（{}）。没有再做任何更改。
 
 Stopped part way, {}
 中途停止，{}
@@ -13545,6 +14205,30 @@ Stopping the backup
 
 Stopping…
 正在停止…
+
+Stops olo-armadad and all running agents, and deletes ~/.local/state/olo-armada. Olo Rex, your repos, and your SSH keys are not touched.
+停止 olo-armadad 和所有正在运行的智能体，并删除 ~/.local/state/olo-armada。Olo Rex、您的代码仓库和 SSH 密钥都不会被改动。
+
+Stops olo-armadad and all running agents, and permanently deletes the olo-agent-armada account, /home/olo-agent-armada, state, and logs. Olo Rex and your own account are not touched.
+停止 olo-armadad 和所有正在运行的智能体，并永久删除 olo-agent-armada 账户、/home/olo-agent-armada、状态数据和日志。Olo Rex 和您自己的账户都不会被改动。
+
+Stops olo-armadad and removes Olo Agent Armada binaries and systemd units. Existing state directories and Olo Rex are left intact.
+停止 olo-armadad 并移除 Olo Agent Armada 的二进制文件和 systemd 单元。现有的状态目录和 Olo Rex 保持不变。
+
+Stops olo-armadad and removes Olo Agent Armada binaries and systemd units. The olo-agent-armada account existed before setup and will be left untouched. Olo Rex is not touched.
+停止 olo-armadad 并移除 Olo Agent Armada 的二进制文件和 systemd 单元。olo-agent-armada 账户在设置之前就已存在，将保持不变。Olo Rex 不会被改动。
+
+Stops running agents and deletes Olo Agent Armada data
+停止正在运行的智能体并删除 Olo Agent Armada 的数据
+
+Stops running agents and removes Olo Agent Armada
+停止正在运行的智能体并移除 Olo Agent Armada
+
+Stops the dedicated Olo Agent Armada daemon and removes its systemd unit files.
+停止 Olo Agent Armada 的专用守护进程并移除其 systemd 单元文件。
+
+Stops your user-level Olo Agent Armada daemon without touching rex.service or olo-pool.service.
+停止您的用户级 Olo Agent Armada 守护进程，不改动 rex.service 或 olo-pool.service。
 
 Store
 存储区
@@ -13581,6 +14265,24 @@ Subpixel, RGB order
 
 Succeeded
 成功
+
+Sudo Authentication
+sudo 认证
+
+Sudo Password
+sudo 密码
+
+Sudo Password Rejected
+sudo 密码被拒绝
+
+Sudo Password Required
+需要 sudo 密码
+
+Sudo Password:
+sudo 密码：
+
+Sudoers Drop-In:
+sudoers 附加文件：
 
 Suggest commands from a model of your own
 用自己的模型推荐命令
@@ -13657,6 +14359,9 @@ Switch applications on the workspaces showing
 Switch automatically between this computer and your iPhone
 在本机和 iPhone 之间自动切换
 
+Switch the running daemon to the new build
+将正在运行的守护进程切换到新版本
+
 Switch to Battery Saver:
 切换到省电模式：
 
@@ -13716,6 +14421,9 @@ System
 
 System Font
 系统字体
+
+Systemd Linger:
+systemd lingering：
 
 TCP opened in
 TCP 建连用时
@@ -13837,6 +14545,9 @@ Tap ⌘ (the Super key) on its own for the command palette
 Taps
 轻点次数
 
+Target:
+目标：
+
 Task List
 任务列表
 
@@ -13917,6 +14628,9 @@ Terminal 会显示各标签页对应的 GitHub 拉取请求及其检查结果。
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 此屏幕中的 Terminal shell 会随屏幕关闭而结束。需要保留的工作请在您自己的 Terminal 中进行
+
+Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
+终止 olo-agent-armada 剩余的所有进程，并删除专用账户和 /home/olo-agent-armada。
 
 Terra 6.1
 Terra 6.1
@@ -14043,6 +14757,9 @@ DiskBackup 服务未运行
 
 The GPU
 GPU
+
+The Host’s Key Couldn’t Be Remembered
+无法记住主机的密钥
 
 The MTU is a number of bytes.
 MTU 必须是以字节为单位的数值。
@@ -14467,6 +15184,12 @@ The next hours, each its sky and temperature, with the chance of rain or the clo
 The old host stopped answering
 原主机已停止响应
 
+The oldest was changed today.
+最旧的一个今天有更改。
+
+The oldest was last changed {n} days ago.
+other: 最旧的一个上次更改是在 {n} 天前。
+
 The one it started on
 最初所在的位置
 
@@ -14599,6 +15322,12 @@ The server refused it.
 The server’s CalDAV address, and the name and password it signs you in with. The password is kept in your login keyring.
 输入服务器的 CalDAV 地址、登录名和密码。密码将保存在登录密钥环中。
 
+The service runs while {} lingers, as it does.
+只要 {} 启用了 lingering（目前已启用），服务就会运行。
+
+The service runs while {} lingers, which a step above turns on.
+只要 {} 启用了 lingering（上面的某个步骤会开启它），服务就会运行。
+
 The session didn’t answer: {}
 会话未响应：{}
 
@@ -14670,6 +15399,9 @@ The two passwords aren’t the same.
 
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
 Fedora {} 升级已下载，重启电脑后即可安装。
+
+The upload said no folder of its own.
+上传没有给出它所用的文件夹。
 
 The user session's systemd didn't answer.
 用户会话的 systemd 未响应。
@@ -14811,6 +15543,12 @@ Third folder
 
 This Computer
 这台电脑
+
+This Computer (local)
+这台电脑（本地）
+
+This Computer Hasn’t Connected to {} Before
+这台电脑之前从未连接过 {}
 
 This Computer's Microphones
 本机麦克风
@@ -14998,6 +15736,9 @@ This host’s olo-armadad is older, and takes no files: update it (Hosts…, Upd
 This is the recommended profile for this touchpad.
 这是此触控板的推荐配置。
 
+This is your own account: systemd writes one link in it, {}/.config/systemd/user/sockets.target.wants/podman.socket.
+这是您自己的账户：systemd 会在其中写入一个链接，{}/.config/systemd/user/sockets.target.wants/podman.socket。
+
 This isn't an Olo backup.
 这不是 Olo 备份。
 
@@ -15045,6 +15786,9 @@ This screen’s own bus, for the programs on it.
 
 This step is done
 此步骤已完成
+
+This step’s input would be sudo’s, which asks for a password here.
+此步骤的输入会交给 sudo，而 sudo 在这里会要求输入密码。
 
 This touchpad doesn't report pressure, so it is left to libinput.
 此触控板不报告压力，因此交由 libinput 处理。
@@ -15424,6 +16168,9 @@ Trained on {} of your touches, it did worse than Olo's untrained model on the {}
 Transparency
 透明度
 
+Transport:
+传输：
+
 Trash
 废纸篓
 
@@ -15447,6 +16194,9 @@ Trust
 
 Trust & Connect
 信任并连接
+
+Trust This Host
+信任此主机
 
 Trust this repository’s key?
 信任此软件源的密钥吗？
@@ -15514,6 +16264,9 @@ Turn off displays
 Turn off screen
 关闭屏幕
 
+Turn off {}’s podman service
+关闭 {} 的 podman 服务
+
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
 要为“{}”打开自动批准吗？\n\n这是另一个程序请求的，不是您。当此窗格中的编程智能体请求继续（“Do you want to proceed?”）时，除非您在窗格中输入或按下停止，Olo Rex Client 会在 {} 秒后回答“是”。
 
@@ -15546,6 +16299,12 @@ Turned off on this host
 
 Turned on
 已开启
+
+Turns on {}’s own podman service (podman.socket), which agents’ podman talks to.
+开启 {} 自己的 podman 服务（podman.socket），智能体的 podman 会与它通信。
+
+Turns on {}’s own podman service (podman.socket, where it isn’t on already), which agents’ podman talks to.
+开启 {} 自己的 podman 服务（podman.socket，如果尚未开启），智能体的 podman 会与它通信。
 
 Twelve exercises, then a try
 先做十二项练习，再测试
@@ -15772,6 +16531,9 @@ Unmute All
 Unpacking
 正在解压
 
+Unreachable
+无法访问
+
 Unread Dots
 未读圆点
 
@@ -15784,6 +16546,9 @@ Unreaped for
 Unsafe shutdowns
 非正常关机次数
 
+Unsupported CPU architecture ({})
+不支持的 CPU 架构（{}）
+
 Until Turned Off
 直到手动关闭
 
@@ -15792,6 +16557,9 @@ Until this finishes, {} stays stopped.
 
 Until:
 截止：
+
+Untouched
+未改动
 
 Unwritten at most
 未写数据上限
@@ -15883,6 +16651,9 @@ Update installs it, with Rex’s installer.
 Update it to see its files.
 更新它以查看其文件。
 
+Update olo-armadad and the “oa” command
+更新 olo-armadad 和“oa”命令
+
 Update the power service in Olo Doctor to use these policies.
 请在 Olo Doctor 中更新电源服务以使用这些策略。
 
@@ -15940,11 +16711,17 @@ Upload stopped: nothing of it is left on the host.
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 已上传到 {} 的文件夹（现在显示的是另一个智能体，因此没有输入任何内容）：{}
 
+Uploading binary over SSH failed.
+通过 SSH 上传二进制文件失败。
+
 Uploading is backing up; downloading is restoring, and tidying. A limit holds at once, for a backup under way too.
 备份时上传，恢复和清理时下载。限速立即生效，正在进行的备份也会受到限制。
 
 Uploading {} of {}: {}…
 正在上传第 {0} 个，共 {1} 个：{2}…
+
+Uploading {} over SSH…
+正在通过 SSH 上传 {}…
 
 Uploading {}…
 正在上传 {}…
@@ -16023,6 +16800,12 @@ Use a Reset Credit…
 
 Use a key already in Passwords
 使用已存入 Passwords 的密钥
+
+Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
+使用任何有 sudo 权限的账户（例如 admin@build-server 或 ubuntu@203.0.113.7）。
+
+Use login user in place
+直接使用登录用户
 
 Use the Usual Order
 恢复常用顺序
@@ -16149,6 +16932,27 @@ Vault:
 
 Vaults
 保险库
+
+Verify Olo Agent Armada is completely removed
+确认 Olo Agent Armada 已完全移除
+
+Verify olo-armadad is healthy
+确认 olo-armadad 运行正常
+
+Verify the SSH address and that your SSH key (agent, op://, or key file) is authorized for this user. Nothing on {} was changed.
+请检查 SSH 地址，并确认您的 SSH 密钥（代理、op:// 或密钥文件）已为此用户授权。{} 上没有任何更改。
+
+Verifying SHA-256 and installing to /usr/local/bin…
+正在校验 SHA-256 并安装到 /usr/local/bin…
+
+Verifying connection
+正在验证连接
+
+Verifying live connection
+正在验证实时连接
+
+Verifying live connection…
+正在验证实时连接…
 
 Version
 版本
@@ -16387,6 +17191,9 @@ What Each Mode Sets
 What You Did
 操作记录
 
+What agents and others on the host know you by
+主机上的智能体和其他人用来称呼您的名字
+
 What belongs to another user can’t be removed.
 属于其他用户的内容无法移除。
 
@@ -16554,6 +17361,9 @@ When held for:
 
 When no large piece is free, Intel’s driver takes smaller ones and windows keep drawing (Olo’s module, olo_gpu_pages).
 没有空闲的大块时，Intel 驱动改用较小的块，窗口照常绘制（Olo 的模块 olo_gpu_pages）。
+
+When on, programs on this host, its agents included, can sign in with your keys through the terminals you type in, while you’re connected. Passwords on this computer asks you first; once you allow it, they can use your keys until Passwords locks, or for 10 minutes after their last use. Off for a new host.
+开启后，在您连接期间，此主机上的程序（包括其智能体）可以通过您输入的终端使用您的密钥登录。这台电脑上的 Passwords 会先询问您；您允许后，它们可以一直使用您的密钥，直到 Passwords 锁定，或直到最后一次使用后 10 分钟。新主机默认关闭。
 
 When pressed:
 按下时：
@@ -16843,6 +17653,12 @@ Writeback
 Writes
 写入次数
 
+Writes {}/.config/systemd/user/olo-armadad.service alongside (never touching) Olo Rex.
+在 Olo Rex 旁边写入 {}/.config/systemd/user/olo-armadad.service（绝不改动 Olo Rex）。
+
+Writes {}/.local/bin/olo-armadad setting OLO_ARMADA_QUIC_BIND="{}:0" (never 0.0.0.0; a bind the host’s own environment sets is kept) and execing {}.
+写入 {}/.local/bin/olo-armadad，它设置 OLO_ARMADA_QUIC_BIND="{}:0"（绝不是 0.0.0.0；主机自身环境设置的绑定地址会被保留）并执行 {}。
+
 Writing the backup’s lists…
 正在写入备份清单…
 
@@ -16918,11 +17734,17 @@ Your Google Drive keeps them anywhere: sign in once, or let an agent set it up.
 Your Kinds
 您的文件类型
 
+Your Operator Identity
+您的操作员身份
+
 Your Own
 自定义
 
 Your Own Kinds
 自定义文件类型
+
+Your SSH key can’t be added to olo-agent-armada
+无法将您的 SSH 密钥添加到 olo-agent-armada
 
 Your SSH keys from Passwords, for ssh and git.
 来自 Passwords 的 SSH 密钥，供 ssh 和 git 使用。
@@ -16962,6 +17784,9 @@ Your key agent is asking you about this sign-in.
 
 Your messages, your contacts and the one-time codes texted to you, on this computer: over Bluetooth, with nothing between and nothing else to install.
 在这台电脑上查看手机信息、联系人和短信验证码。通过蓝牙直接连接，无需中转或另装软件。
+
+Your name
+您的名字
 
 Your name and address on commits made there, as on this computer.
 远程提交使用的姓名和邮箱，与本机一致。
@@ -17245,6 +18070,9 @@ behind
 bell rang
 铃声已响
 
+brush {} is downloaded from its project on GitHub, checked against the build Olo knows, and tried before the account is given it. Your own account’s shell is not changed.
+brush {} 从它在 GitHub 上的项目下载，与 Olo 已知的版本核对，并在交给该账户之前先试运行。您自己账户的 shell 不会被更改。
+
 brush’s grey hint after what you type, from a tiny model of your own commands on this computer. Your shell is {}: Olo Doctor makes it brush (a suggestion).
 brush 会在输入内容后显示灰色提示，来自用您本机命令训练的小模型。您当前使用的 shell 是 {}。可在 Olo Doctor 中按建议改用 brush。
 
@@ -17352,6 +18180,9 @@ driving {}
 
 due {}
 {}到期
+
+e.g. Build Server
+例如：构建服务器
 
 e.g. Website
 例如：网站
@@ -17466,6 +18297,9 @@ hidden when tiled
 
 high
 高
+
+host
+主机
 
 hour
 时
@@ -17668,6 +18502,9 @@ libinput's own: Olo's touch filter is off
 limited
 已限制
 
+local or olo-agent-armada@host:22
+local or olo-agent-armada@host:22
+
 lock {}
 锁 {}
 
@@ -17682,6 +18519,18 @@ minimum and maximum both {}%
 
 misses, the last 24 hours
 过去 24 小时的未命中次数
+
+more than {} files in ~/.ssh Set Up didn’t look in
+~/.ssh 中设置未查看的超过 {} 个文件
+
+more than {} other private keys in ~/.ssh
+~/.ssh 中超过 {} 个其他私钥
+
+more than {} packages
+超过 {} 个软件包
+
+more than {} private keys in ~/.ssh
+~/.ssh 中超过 {} 个私钥
 
 ms
 ms
@@ -17806,8 +18655,26 @@ of {} · {} swap used
 offline: sent when back
 离线：重新连接后发送
 
+olo-agent-armada and /home/olo-agent-armada kept as requested
+已按要求保留 olo-agent-armada 和 /home/olo-agent-armada
+
+olo-agent-armada and home directory removed
+已移除 olo-agent-armada 及其主目录
+
+olo-agent-armada existed before setup (left untouched)
+olo-agent-armada 在设置之前就已存在（未作改动）
+
 olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
 olo-agent-armada 在这里有免密码的 sudo，来自之前的设置：没有沙盒，这台主机上的每个智能体都能成为 root。
+
+olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
+olo-armadad 和“oa”命令已在此主机上安装、处于活动状态且运行正常。无需任何更改 — 保存连接即可立即开始使用。
+
+olo-armadad running
+olo-armadad 正在运行
+
+olo-armadad v{} active
+olo-armadad v{} 处于活动状态
 
 olo-complete didn't answer while learning.
 学习期间 olo-complete 未响应。
@@ -17895,6 +18762,9 @@ op 已将“{}”移至{}。
 
 op on {}
 {} 上的 op
+
+op://VAULT/ITEM/private key
+op://VAULT/ITEM/private key
 
 optional
 可选
@@ -18022,8 +18892,17 @@ stopped
 sudo needs your password to run this{}:
 sudo 需要您的密码以运行以下命令{}：
 
+sudo rejected the password. Check your sudo password and try again.
+sudo 拒绝了密码。请检查 sudo 密码，然后重试。
+
+sudo requires a password on this host
+此主机上的 sudo 需要密码
+
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 在 shell 中输入 sudo 时，会在 Olo 的窗口中询问，Touch ID 和安全密钥也可在那里应答。没有终端的命令（例如智能体的命令）始终在那里询问。
+
+systemd is required on the target host
+目标主机上需要 systemd
 
 tags
 标签
@@ -18042,6 +18921,9 @@ that test no longer holds slots
 
 the DiskBackup service isn’t running
 DiskBackup 服务未运行
+
+the account signed in
+已登录的账户
 
 the account’s
 此账户的
@@ -18172,6 +19054,9 @@ the service is busy
 the session
 会话
 
+the subordinate ids Set Up gave {}
+设置分配给 {} 的从属 ID
+
 the system's power profiles daemon
 系统的电源配置服务
 
@@ -18189,6 +19074,9 @@ there isn’t one for {}
 
 these {n} backups need
 other: 这 {n} 个备份所需的
+
+this computer
+这台电脑
 
 this connection still uses it
 此连接仍在使用
@@ -18324,6 +19212,12 @@ use . for decimals
 
 used the next time you connect
 下次连接时使用
+
+user olo-agent-armada present
+用户 olo-agent-armada 已存在
+
+user@host or user@host:2222
+user@host 或 user@host:2222
 
 validating
 正在验证
@@ -18487,6 +19381,12 @@ other: {n} 项待您决定
 {n} due today
 other: {n} 项今天到期
 
+{n} earlier steps completed — click Try Again to re-inspect the host and remove what remains.
+other: 之前的 {n} 个步骤已完成 — 点击“重试”重新检查主机，并移除剩余的部分。
+
+{n} earlier steps completed — click Try Again to re-inspect the host and resume from what remains.
+other: 之前的 {n} 个步骤已完成 — 点击“重试”重新检查主机，并从剩余的部分继续。
+
 {n} events
 other: {n} 个日程
 
@@ -18495,6 +19395,9 @@ other: {n} 个文件
 
 {n} files couldn’t be read.
 other: 有 {n} 个文件无法读取。
+
+{n} files in ~/.ssh Set Up didn’t look in
+other: ~/.ssh 中设置未查看的 {n} 个文件
 
 {n} files removed from the host.
 other: 已从主机移除 {n} 个文件。
@@ -18589,8 +19492,14 @@ other: 已清除 {n} 条通知
 {n} of Fedora {} updates are waiting: install them first, in Updates.
 other: Fedora {} 有 {n} 项待安装的更新，请先在“更新”中安装。
 
+{n} other private keys in ~/.ssh
+other: ~/.ssh 中的 {n} 个其他私钥
+
 {n} overdue
 other: {n} 项已逾期
+
+{n} packages
+other: {n} 个软件包
 
 {n} packs as sent, by their checksums
 other: {n} 个数据包的校验和与发送时一致
@@ -18612,6 +19521,9 @@ other: AirPlay 接收器上有 {n} 项正在播放或显示。点击暂停或停
 
 {n} ports forwarded here.
 other: 已转发 {n} 个端口到此电脑。
+
+{n} private keys in ~/.ssh
+other: ~/.ssh 中的 {n} 个私钥
 
 {n} problems reading 1Password…
 other: 读取 1Password 时遇到 {n} 个问题…
@@ -18766,8 +19678,32 @@ other: {n} 个已在那里。
 {} Choose a workspace's own from Deskbar's tray.
 {} 可在 Deskbar 托盘中为各工作区单独选择。
 
+{} Click Try Again to re-inspect the host and retry.
+{} 点击“重试”重新检查主机并再试一次。
+
+{} Deprovisioned
+已从 {} 卸载
+
+{} Every agent can use these of the agents’ account: {}.
+{} 每个智能体都能使用智能体账户的这些内容：{}。
+
+{} Every agent can use these of yours: {}.
+{} 每个智能体都能使用您的这些内容：{}。
+
 {} Hz, {} ms a frame
 {} Hz，每帧 {} 毫秒
+
+{} Is Already Clean
+{} 已经干净
+
+{} Is Already Set Up
+{} 已经设置好
+
+{} Is Ready
+{} 已就绪
+
+{} Its saved entry has been removed from this computer.
+{} 它保存的条目已从这台电脑移除。
 
 {} MB
 {} MB
@@ -18784,8 +19720,17 @@ other: {n} 个已在那里。
 {} SSH keys for {} now sign in to {} too.
 {1} 的 {0} 个 SSH 密钥现在也能登录 {2}。
 
+{} Set Up’s record on the host also names {} it never installs.
+{} 主机上的设置记录还列出了设置从不安装的 {}。
+
 {} Settings…
 {}设置…
+
+{} Then click Try Again.
+{} 然后点击“重试”。
+
+{} Then try again.
+{} 然后再试一次。
 
 {} Type your password.
 {} 请输入密码。
@@ -18807,6 +19752,9 @@ other: {n} 个已在那里。
 
 {} ago · click a graph for another moment
 {}前 · 点击图表查看其他时刻
+
+{} and {}
+{} 和 {}
 
 {} and {} are typing…
 {} 和 {} 正在输入…
@@ -18873,6 +19821,9 @@ other: {n} 个已在那里。
 
 {} bytes
 {} 字节
+
+{} can use passwordless sudo on {}.
+{} 可以在 {} 上使用免密码 sudo。
 
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
 {} 在那里可以免密码使用 sudo，因此 Olo Rex Client 以 {}@{} 身份登录，并用 sudo 运行这些步骤。sudo 可用之前不会做任何更改。
@@ -18985,6 +19936,9 @@ other: {n} 个已在那里。
 {} different commands, of {} run
 共运行 {1} 次，涉及 {0} 条不同的命令
 
+{} does not have sudo on this host
+{} 在此主机上没有 sudo 权限
+
 {} doesn’t hold a JSON object.
 {} 不包含 JSON 对象。
 
@@ -19056,6 +20010,12 @@ other: {n} 个已在那里。
 
 {} hasn’t answered for {} seconds
 {} 已 {} 秒未响应
+
+{} hosts are not supported yet
+尚不支持 {} 主机
+
+{} hosts cannot be deprovisioned automatically
+无法自动从 {} 主机卸载
 
 {} hours ago
 {} 小时前
@@ -19726,6 +20686,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {} — Advanced
 {} — 高级
 
+{} — Couldn’t connect to host daemon
+{} — 无法连接到主机守护进程
+
 {} — Customized
 {} — 已自定义
 
@@ -19822,6 +20785,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {}, over Tailscale
 {}，通过 Tailscale
 
+{}, port {}
+{}，端口 {}
+
 {}, resumed
 {}，已恢复
 
@@ -19836,6 +20802,12 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {}, until {}
 {}，直至 {}
+
+{}, which Set Up installed for containers
+{}，由设置为容器安装
+
+{}, which Set Up installed for containers, and the subordinate ids it gave {}
+{}，由设置为容器安装，以及设置分配给 {} 的从属 ID
 
 {}, {}
 {} {}
@@ -19929,6 +20901,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {}: sign in again on this computer (each computer signs in as itself).
 {}：请在此电脑上重新登录（每台电脑均须单独登录）。
+
+{}: the daemon keeps its temporary files in its state folder instead, and nothing is removed from ~/tmp.
+{}：守护进程改为把临时文件保存在它的状态文件夹中，~/tmp 中的文件不会被移除。
 
 {}: the login keyring didn't take it ({}). Import the backup again once it does.
 {}：登录密钥环未接受（{}）。待它恢复可用后，请重新导入备份。
@@ -20029,11 +21004,41 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 ~/.local/share/containers, ~/.local/share/flatpak
 ~/.local/share/containers, ~/.local/share/flatpak
 
+~/.local/state/olo-armada kept as requested
+已按要求保留 ~/.local/state/olo-armada
+
+~/.local/state/olo-armada removed
+已移除 ~/.local/state/olo-armada
+
+~/.ssh/authorized_keys of olo-agent-armada is longer than {} MiB, or not a file, so Set Up neither reads it nor adds your key to it. Make it a file of keys as olo-agent-armada, or take it away.
+olo-agent-armada 的 ~/.ssh/authorized_keys 大于 {} MiB 或不是文件，因此设置既不会读取它，也不会把您的密钥加入其中。请以 olo-agent-armada 身份把它改成一个密钥文件，或者将其移走。
+
 ~/Videos/raw, **/*.iso
 ~/Videos/raw, **/*.iso
 
 ~/go/pkg/mod, ~/.cache/go-build
 ~/go/pkg/mod, ~/.cache/go-build
+
+~/tmp belongs to another account
+~/tmp 属于另一个账户
+
+~/tmp holds over {n} files now, a person’s perhaps.
+other: ~/tmp 现在有超过 {n} 个文件，可能是某个人的。
+
+~/tmp holds {n} files now, a person’s perhaps.
+other: ~/tmp 现在有 {n} 个文件，可能是某个人的。
+
+~/tmp is a link, which isn’t followed
+~/tmp 是一个链接，不会跟随它
+
+~/tmp is there, and empty.
+~/tmp 已存在，且为空。
+
+~/tmp isn’t a folder
+~/tmp 不是文件夹
+
+~/tmp isn’t there yet: the daemon makes it.
+~/tmp 尚不存在：守护进程会创建它。
 
 ~/worktrees
 ~/worktrees
@@ -20304,6 +21309,9 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 
 “{}”’s folder is now {}. Agents already running stay where they are.
 “{}”的文件夹现在是 {}。已在运行的代理保持原位。
+
+… ({} earlier lines omitted)
+…（已省略前面 {} 行）
 
 ↑↓ choose an app.
 按 ↑↓ 选择应用。

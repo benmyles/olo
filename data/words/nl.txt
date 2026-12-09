@@ -25,6 +25,9 @@ Voor ! is een geheel getal nodig
 (not in force: {})
 (niet actief: {})
 
+(oa temp clean --days N there changes the days; 0 keeps everything.)
+(Daar wijzigt oa temp clean --days N het aantal dagen; 0 bewaart alles.)
+
 ({n} more were refused too.)
 one: (Er is nog {n} verzoek geweigerd.)
 other: (Er zijn nog {n} verzoeken geweigerd.)
@@ -44,6 +47,9 @@ other: +{n}
 
 /etc/hosts can't be read: {}
 /etc/hosts kan niet worden gelezen: {}
+
+/etc/sudoers.d/olo-agent-armada removed
+/etc/sudoers.d/olo-agent-armada verwijderd
 
 /etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.
 /etc/sudoers.d/olo-agent-armada is niet door Instellen geschreven, en Verwijderen laat het staan: wat het olo-agent-armada als root laat doen, kan elke agent op deze host nog steeds.
@@ -173,6 +179,9 @@ other: +{n}
 
 15 minutes before
 15 minuten van tevoren
+
+1Password / Olo Passwords (op://)
+1Password / Olo Passwords (op://)
 
 1Password Accounts…
 1Password-accounts…
@@ -396,6 +405,9 @@ Gebruik een klassiek token met het bereik repo, of een fijnmazig token dat pull 
 A code that is surely an agent’s tab’s is put in there, and you’re told; one that isn’t sure is asked about.
 Als duidelijk is voor welk tabblad van een agent de code bedoeld is, vult Olo hem daar in en krijgt u bericht. Bij twijfel vraagt Olo het u eerst.
 
+A container an agent starts outlives the agent’s stop.
+Een container die een agent start, blijft draaien nadat de agent is gestopt.
+
 A conversation
 Een gesprek
 
@@ -548,6 +560,9 @@ Een rij stippen
 
 A screen is a whole Olo desktop of an agent’s own on the host, with Chrome ready: what it uses a browser or a graphical app on, and what you watch it do. Setting it up fetches Olo (about 600 MB) under the account the daemon runs as, and touches nothing else.
 Een scherm is een volledig eigen Olo-bureaublad van een agent op de host, met Chrome klaar: daarop gebruikt hij een browser of een grafische app, en daar kijkt u mee. Instellen haalt Olo (ongeveer 600 MB) op onder het account waaronder de daemon draait, en raakt verder niets aan.
+
+A screen is a whole Olo desktop of an agent’s own, drawn in software on the host. This installs Mesa’s software renderer and the system libraries it needs (about 150 MB); Olo itself is put under the account later, from the Agent Screens tab.
+Een scherm is een volledig eigen Olo-bureaublad van een agent, in software getekend op de host. Hiermee worden de softwarerenderer van Mesa en de systeembibliotheken die hij nodig heeft geïnstalleerd (ongeveer 150 MB); Olo zelf wordt later onder het account gezet, vanuit het tabblad Agentschermen.
 
 A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB).
 Een scherm is een eigen Olo-bureaublad van een agent op de host, met Chrome. Instellen haalt Olo daarheen (ongeveer 600 MB).
@@ -1147,6 +1162,9 @@ Langs de bovenkant
 Along the top of the window
 Langs de bovenkant van het venster
 
+Already clean
+Al schoon
+
 Already saved as “{}”.
 Al bewaard als ‘{}’.
 
@@ -1173,6 +1191,12 @@ Ook hier: {}
 
 Also leave out:
 Ook uitsluiten:
+
+Also remove Olo Agent Armada state and logs
+Ook de statusgegevens en logs van Olo Agent Armada verwijderen
+
+Also remove state, logs, and olo-agent-armada user
+Ook statusgegevens, logs en de gebruiker olo-agent-armada verwijderen
 
 Also used by
 Ook gebruikt door
@@ -1599,6 +1623,9 @@ Zoals zijn programma het noemt
 As on this computer
 Zoals op deze computer
 
+As root
+Als root
+
 As root, over SSH
 Als root, via SSH
 
@@ -1619,6 +1646,9 @@ Zoals de andere muizen
 
 As wide as the widgets
 Even breed als de widgets
+
+As {}
+Als {}
 
 As {}, over SSH
 Als {}, via SSH
@@ -1836,8 +1866,14 @@ Authenticatie
 Authentication:
 Authenticatie:
 
+Authorize your SSH key on olo-agent-armada
+Uw SSH-sleutel autoriseren op olo-agent-armada
+
 Auto
 Automatisch
+
+Auto (SSH Agent or ~/.ssh)
+Automatisch (SSH-agent of ~/.ssh)
 
 Auto Approve
 Automatisch goedkeuren
@@ -1905,6 +1941,15 @@ Automatisch
 
 Automatic Ear Detection: pause when you take an AirPod out
 Automatische oordetectie: pauzeren als u een AirPod uitdoet
+
+Automatic host deprovisioning supports Linux hosts with systemd.
+Automatisch deprovisioneren werkt op Linux-hosts met systemd.
+
+Automatic host setup currently supports Linux x86_64 and aarch64.
+Automatisch instellen van hosts ondersteunt momenteel Linux x86_64 en aarch64.
+
+Automatic setup requires a user with sudo access (or root). Connect as a user in the sudo or wheel group.
+Automatisch instellen vereist een gebruiker met sudo-toegang (of root). Maak verbinding als een gebruiker in de groep sudo of wheel.
 
 Automatic wakes NVIDIA's GPU on battery too
 Automatisch activeert de NVIDIA-GPU ook op accuvoeding
@@ -2273,6 +2318,9 @@ Hierheen halen
 Bring It Into Olo…
 In Olo importeren…
 
+Bring the olo-agent-armada account up to date
+Het account olo-agent-armada bijwerken
+
 Brown
 Bruin
 
@@ -2353,6 +2401,9 @@ Builds van C, C++, Zig, Haskell, Elixir en Dart
 
 CA certificate:
 CA-certificaat:
+
+CLIs: {}
+CLI’s: {}
 
 CMake
 CMake
@@ -2489,6 +2540,9 @@ Geannuleerd
 Cancelled the job {}.
 Job {} geannuleerd.
 
+Cannot download olo-armadad on this host
+olo-armadad kan niet worden gedownload op deze host
+
 Can’t Reach {}
 Kan {} niet bereiken
 
@@ -2575,6 +2629,9 @@ API-ID wijzigen…
 
 Change Background…
 Achtergrond aanpassen…
+
+Change Identity…
+Identiteit wijzigen…
 
 Change Mode
 Modus wisselen
@@ -2669,6 +2726,9 @@ Alles controleren
 Check for Updates
 Controleren op updates
 
+Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
+Controleer of dit de sleutel is van de host die u bedoelt ({}) voordat u die vertrouwt: wie de host heeft ingesteld kan hem voorlezen, of de console van de host toont hem. Er is niets naar de host verzonden.
+
 Check the account name, and that one of your keys is in ~{}/.ssh/authorized_keys there.
 Controleer de accountnaam en of een van uw sleutels daar in ~{}/.ssh/authorized_keys staat.
 
@@ -2683,6 +2743,12 @@ Gecontroleerd om {}
 
 Checked {}.
 {} gecontroleerd.
+
+Checking Linux, systemd, sudo, Olo Rex, and existing binaries
+Linux, systemd, sudo, Olo Rex en bestaande binaire bestanden controleren
+
+Checking Olo Agent Armada services, binaries, user account, and Olo Rex
+Diensten, binaire bestanden en gebruikersaccount van Olo Agent Armada en Olo Rex controleren
 
 Checking for updates…
 Updates zoeken…
@@ -2707,6 +2773,9 @@ Wachtwoord controleren…
 
 Checking…
 Controleren…
+
+Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
+Controleert of de daemonsocket reageert op ‘oa status --json’ en klaar is om verbindingen te accepteren.
 
 Choose
 Kiezen
@@ -2733,6 +2802,9 @@ other: Deze {n} onderdelen kiezen
 
 Choose a Folder…
 Map kiezen…
+
+Choose a Private Key
+Privésleutel kiezen
 
 Choose a backup to see how it was last checked.
 Kies een back-up om te zien hoe die voor het laatst is gecontroleerd.
@@ -2890,6 +2962,9 @@ Opgeruimd: niets te verwijderen
 Cleaned up: {n} entries removed, {} freed
 one: Opgeruimd: {n} vermelding verwijderd, {} vrijgemaakt
 other: Opgeruimd: {n} vermeldingen verwijderd, {} vrijgemaakt
+
+Cleaning up
+Opruimen
 
 Cleaning up the microphone's sound: {} ms behind{}.
 Microfoongeluid opschonen: {} ms vertraging{}.
@@ -3148,6 +3223,9 @@ Opdrachtenpalet
 Command Suggestions
 Opdrachtsuggesties
 
+Command execution failed.
+Het uitvoeren van de opdracht is mislukt.
+
 Command key:
 Command-toets:
 
@@ -3171,6 +3249,12 @@ Compilaties
 
 Compiling
 Compileren
+
+Completed before failure:
+Voltooid vóór de fout:
+
+Completed before stopping:
+Voltooid vóór het stoppen:
 
 Compress
 Inpakken
@@ -3196,11 +3280,17 @@ Computer
 Computes with
 Rekent met
 
+Configure CNSA 2.0 QUIC wrapper on {}
+CNSA 2.0 QUIC-wrapper configureren op {}
+
 Configure IPv4:
 IPv4 instellen:
 
 Configure IPv6:
 IPv6 instellen:
+
+Configured Hosts
+Ingestelde hosts
 
 Confirm
 Bevestigen
@@ -3213,6 +3303,12 @@ Bevestig de code
 
 Confirm:
 Bevestigen:
+
+Confirms olo-armadad is inactive and /usr/local/bin/olo-armadad is gone.
+Bevestigt dat olo-armadad inactief is en dat /usr/local/bin/olo-armadad weg is.
+
+Confirms olo-armadad is inactive, /usr/local/bin/olo-armadad is gone, and olo-agent-armada was removed.
+Bevestigt dat olo-armadad inactief is, dat /usr/local/bin/olo-armadad weg is en dat olo-agent-armada is verwijderd.
 
 Connect
 Verbinden
@@ -3255,6 +3351,12 @@ Aangemeld als {} via {}.
 
 Connected to Tailscale.
 Verbonden met Tailscale.
+
+Connected to the host, but checking Olo Agent Armada installation failed. Nothing on {} was changed.
+Verbonden met de host, maar het controleren van de installatie van Olo Agent Armada is mislukt. Er is niets gewijzigd op {}.
+
+Connected to the host, but reading system information failed. Nothing on {} was changed.
+Verbonden met de host, maar het lezen van de systeeminformatie is mislukt. Er is niets gewijzigd op {}.
 
 Connected to “{}”
 Verbonden met ‘{}’
@@ -3318,6 +3420,9 @@ Verbinding:
 
 Connections
 Verbindingen
+
+Connects over post-quantum CNSA 2.0 QUIC with automatic SSH tunnel fallback if UDP is blocked.
+Verbindt via post-kwantum-QUIC volgens CNSA 2.0, met automatisch een SSH-tunnel als UDP geblokkeerd is.
 
 Contacts
 Contacten
@@ -3494,6 +3599,12 @@ Kern
 Cores
 Kernen
 
+Could not read local olo-armadad binary.
+Kon het lokale binaire bestand van olo-armadad niet lezen.
+
+Could not start background SSH runtime.
+Kon de SSH-omgeving op de achtergrond niet starten.
+
 Couldn't be cached
 Niet in cache op te slaan
 
@@ -3529,6 +3640,15 @@ Opslaan mislukt: {}
 
 Couldn't search for devices.
 Er kon niet naar apparaten worden gezocht.
+
+Couldn’t Inspect {}
+Kan {} niet inspecteren
+
+Couldn’t Sign In to {}@{}
+Kan niet aanmelden bij {}@{}
+
+Couldn’t Verify Sudo Password
+Kan het sudo-wachtwoord niet verifiëren
 
 Couldn’t add the host
 De host kon niet worden toegevoegd
@@ -3613,6 +3733,12 @@ Couldn’t look at {}
 
 Couldn’t look at {} again
 {} opnieuw controleren mislukt
+
+Couldn’t look in ~/tmp: {} can’t enter its own home. Nothing there is removed by age until someone chooses: oa temp clean --days {}, run as that account, starts it.
+Kon niet in ~/tmp kijken: {} kan zijn eigen thuismap niet in. Daar wordt niets op leeftijd verwijderd totdat iemand ervoor kiest: oa temp clean --days {}, uitgevoerd als dat account, zet het in gang.
+
+Couldn’t look in ~/tmp: {} can’t enter the home of the agents’ account, olo-agent-armada, without sudo. Nothing there is removed by age until someone chooses: oa temp clean --days {}, run as that account, starts it.
+Kon niet in ~/tmp kijken: {} kan zonder sudo de thuismap van het account van de agents, olo-agent-armada, niet in. Daar wordt niets op leeftijd verwijderd totdat iemand ervoor kiest: oa temp clean --days {}, uitgevoerd als dat account, zet het in gang.
 
 Couldn’t make the key: {}
 Kan de sleutel niet maken: {}
@@ -3773,6 +3899,18 @@ Project maken
 Create a project first: Project ▸ New Project…
 Maak eerst een project: Project ▸ Nieuw project…
 
+Create isolated olo-agent-armada user and authorize SSH key
+Geïsoleerde gebruiker olo-agent-armada aanmaken en SSH-sleutel autoriseren
+
+Creates a dedicated account for Olo Agent Armada so your own Linux user and Olo Rex stay untouched.
+Maakt een apart account voor Olo Agent Armada, zodat uw eigen Linux-gebruiker en Olo Rex onaangeroerd blijven.
+
+Creates an olo-agent-armada account for the agents and a system daemon on this computer: every agent can do whatever that account can.
+Maakt op deze computer een account olo-agent-armada voor de agents en een systeemdaemon: elke agent kan alles wat dat account kan.
+
+Creates an olo-agent-armada account for the agents and a system daemon: every agent can do whatever that account can. Your account and Olo Rex stay untouched.
+Maakt een account olo-agent-armada voor de agents en een systeemdaemon: elke agent kan alles wat dat account kan. Uw account en Olo Rex blijven onaangeroerd.
+
 Create…
 Maken…
 
@@ -3836,11 +3974,23 @@ DNS-servers:
 DSL
 DSL
 
+Daemon & CLI:
+Daemon en CLI:
+
+Daemon Mode:
+Daemonmodus:
+
+Daemon Started, but Connecting Failed
+Daemon gestart, maar verbinden mislukt
+
 Daemon out of date
 Daemon verouderd
 
 Daemon update ready
 Daemon-update klaar
+
+Daemon:
+Daemon:
 
 Danish
 Deens
@@ -3889,6 +4039,9 @@ Decoderen op:
 
 Decoding on {}
 Decoderen op {}
+
+Dedicated olo-agent-armada user
+Aparte gebruiker olo-agent-armada
 
 DeepFilterNet3
 DeepFilterNet3
@@ -4037,8 +4190,17 @@ Kluis ‘{}’ verwijderd.
 Deleted:
 Verwijderd:
 
+Deletes /home/olo-agent-armada and Olo Agent Armada state. Olo Rex, repos, and your SSH keys stay untouched.
+Verwijdert /home/olo-agent-armada en de statusgegevens van Olo Agent Armada. Olo Rex, repository’s en uw SSH-sleutels blijven onaangeroerd.
+
 Deletes the selected files from the host, for everyone.
 Verwijdert de geselecteerde bestanden van de host, voor iedereen.
+
+Deletes ~/.local/state/olo-armada (database, socket, job logs). Leaves ~/.local/state/olo and repos untouched.
+Verwijdert ~/.local/state/olo-armada (database, socket, joblogs). Laat ~/.local/state/olo en repository’s onaangeroerd.
+
+Deletes ~/.local/state/olo-armada. Olo Rex, repos, and your SSH keys stay untouched.
+Verwijdert ~/.local/state/olo-armada. Olo Rex, repository’s en uw SSH-sleutels blijven onaangeroerd.
 
 Delete…
 Verwijderen…
@@ -4066,6 +4228,27 @@ Deleting {}: {} of {}
 
 Deny
 Weigeren
+
+Deprovision Access
+Toegang voor deprovisioneren
+
+Deprovision Host
+Host deprovisioneren
+
+Deprovision Stopped
+Deprovisioneren gestopt
+
+Deprovision {}
+{} deprovisioneren
+
+Deprovisioning system binaries and services requires a user with sudo access (for example your admin SSH user, not olo-agent-armada).
+Het deprovisioneren van binaire systeembestanden en systeemdiensten vereist een gebruiker met sudo-toegang (bijvoorbeeld uw SSH-beheerdersgebruiker, niet olo-agent-armada).
+
+Deprovisioning {}…
+{} deprovisioneren…
+
+Deprovision…
+Deprovisioneren…
 
 Description
 Beschrijving
@@ -4299,6 +4482,12 @@ other: {n} items afgehandeld.
 Display
 Scherm
 
+Display Name
+Weergavenaam
+
+Display Name:
+Weergavenaam:
+
 Display {}: {}. Click to go to another display.
 Scherm {}: {}. Klik om naar een ander scherm te gaan.
 
@@ -4405,6 +4594,9 @@ Langs de zijkant
 Download
 Download
 
+Download and install olo-armadad and the “oa” command
+olo-armadad en de opdracht ‘oa’ downloaden en installeren
+
 Download at most:
 Downloadlimiet:
 
@@ -4437,6 +4629,9 @@ Downloaden…
 
 Downloads
 Downloads
+
+Downloads the release binary and SHA-256 file into a temporary directory, verifies the checksum, installs /usr/local/bin/olo-armadad, and links /usr/local/bin/oa.
+Downloadt het binaire bestand van de release en het SHA-256-bestand naar een tijdelijke map, controleert de checksum, installeert /usr/local/bin/olo-armadad en koppelt /usr/local/bin/oa.
 
 Downloads ▸ Rex ▸ {}
 Downloads ▸ Rex ▸ {}
@@ -4651,6 +4846,12 @@ Account bewerken…
 Edit Event…
 Afspraak bewerken…
 
+Edit Host Connection
+Hostverbinding bewerken
+
+Edit Host…
+Host bewerken…
+
 Edit Location
 Locatie bewerken
 
@@ -4696,11 +4897,17 @@ Uitwerpen
 Elixir
 Elixir
 
+Email
+E-mail
+
 Email Account
 E-mailaccount
 
 Email Accounts
 E-mailaccounts
+
+Email:
+E-mail:
 
 Emoji
 Emoji
@@ -4722,6 +4929,9 @@ Prullenbak legen
 
 Enable Screen Saver
 Schermbeveiliging inschakelen
+
+Enable systemd lingering for {}
+Lingering van systemd inschakelen voor {}
 
 Enclosing Folder
 Bovenliggende map
@@ -4780,11 +4990,41 @@ Enrolling your {}
 Enter Full Screen
 Volledig scherm
 
+Enter an SSH address for a user with sudo access (e.g. admin@build-server).
+Voer het SSH-adres in van een gebruiker met sudo-toegang (bijv. admin@build-server).
+
+Enter an SSH address such as user@host or user@host:2222.
+Voer een SSH-adres in, zoals user@host of user@host:2222.
+
+Enter an op://VAULT/ITEM/private key reference.
+Voer een verwijzing op://VAULT/ITEM/private key in.
+
 Enter secret…
 Geheim invoeren…
 
+Enter sudo password
+Voer het sudo-wachtwoord in
+
 Enter the password for “{}” to unlock it.
 Typ het wachtwoord voor ‘{}’ om te ontgrendelen.
+
+Enter the path to your SSH private key file (e.g. ~/.ssh/id_ed25519).
+Voer het pad naar je privé-SSH-sleutelbestand in (bijv. ~/.ssh/id_ed25519).
+
+Enter the path to your SSH private key file.
+Voer het pad naar je privé-SSH-sleutelbestand in.
+
+Enter your handle so hosts can identify your operator session.
+Voer je handle in zodat hosts je operatorsessie herkennen.
+
+Enter your handle so the host can identify your operator session.
+Voer je handle in zodat de host je operatorsessie herkent.
+
+Enter your sudo password to continue.
+Voer uw sudo-wachtwoord in om door te gaan.
+
+Enter “local” or an SSH address such as olo-agent-armada@host.
+Voer ‘local’ of een SSH-adres in, zoals olo-agent-armada@host.
 
 Entire disk
 Hele schijf
@@ -4909,6 +5149,9 @@ Hier staan de taken van alle lijsten.
 Every month
 Elke maand
 
+Every program Olo Agent Armada starts has ~/tmp as its temporary folder (TMPDIR), each agent a folder of its own in it.
+Elk programma dat Olo Agent Armada start, heeft ~/tmp als tijdelijke map (TMPDIR), en elke agent heeft daarin een eigen map.
+
 Every regular account
 Elk regulier account
 
@@ -4976,11 +5219,14 @@ Helderheid van de rest van het scherm
 Everything it needs looked for, in {}.
 In {} is nagegaan of alle benodigde gegevens aanwezig zijn.
 
+Exit code
+Afsluitcode
+
 Exited ({})
 Afgesloten ({})
 
-Exit code
-Afsluitcode
+Exited with status {}.
+Afgesloten met status {}.
 
 Expand
 Uitvouwen
@@ -5095,6 +5341,9 @@ Mislukt bij het starten (exit {})
 
 Failed just now
 Zojuist mislukt
+
+Failed to run sudo validation on the host. Nothing was changed.
+Kon de sudo-validatie op de host niet uitvoeren. Er is niets gewijzigd.
 
 Failed {n} days ago
 one: {n} dag geleden mislukt
@@ -5284,6 +5533,9 @@ Leert van nieuwe opdrachten een minuut nadat u ze hebt getypt
 
 Finger
 Vinger
+
+Fingerprint:
+Vingerafdruk:
 
 Fingerprints can only be changed from a session logged in at this computer.
 Vingerafdrukken kunnen alleen worden gewijzigd in een lokale sessie op deze computer.
@@ -5600,6 +5852,12 @@ Vanaf de volgende start lopen de verzoeken van {} via de Token Pool van {} en de
 From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 Vanaf de volgende start gaan de verzoeken van {} naar de Token Pool van {}, die geen ingeschakeld {}-account heeft: ze mislukken tot hij er een heeft.
 
+From now on, files unused for {} days are removed from ~/tmp, whoever’s they are.
+Voortaan worden bestanden die {} dagen niet zijn gebruikt uit ~/tmp verwijderd, van wie ze ook zijn.
+
+From now on, files unused for {} days are removed from ~/tmp.
+Voortaan worden bestanden die {} dagen niet zijn gebruikt uit ~/tmp verwijderd.
+
 From the network
 Van het netwerk
 
@@ -5720,6 +5978,9 @@ Geef het een naam.
 Give your SSH keys and clipboard only to\na host you trust as much as this computer.
 Geef uw SSH-sleutels en klembord alleen aan\neen host die u net zo vertrouwt als deze computer.
 
+Give your SSH keys only to a host you trust as much as this computer.
+Geef uw SSH-sleutels alleen aan een host die u net zo vertrouwt als deze computer.
+
 Give your SSH keys only to a host\nyou trust as much as this computer.
 Geef uw SSH-sleutels alleen aan een host\ndie u net zo vertrouwt als deze computer.
 
@@ -5749,6 +6010,9 @@ Aan {} gegeven.
 
 Gives Claude Code and Codex there your accounts, this computer on or off.
 Geeft Claude Code en Codex daar toegang tot uw accounts, of deze computer nu aan of uit staat.
+
+Gives {} subordinate ids (65,536, in /etc/subuid and /etc/subgid), which podman maps a container’s users to.
+Geeft {} ondergeschikte id’s (65.536, in /etc/subuid en /etc/subgid), waarop podman de gebruikers van een container afbeeldt.
 
 Giving the sign-in to {}…
 Aanmelding wordt aan {} gegeven…
@@ -5917,6 +6181,12 @@ Haiku 5.5
 
 Halves
 Helften
+
+Handle
+Handle
+
+Handle:
+Handle:
 
 Hang Up
 Ophangen
@@ -6112,6 +6382,24 @@ Persoonlijke map
 
 Host
 Host
+
+Host & Access
+Host en toegang
+
+Host Account:
+Account op de host:
+
+Host Label
+Hostnaam
+
+Host Label:
+Hostnaam:
+
+Host List:
+Hostlijst:
+
+Host Status:
+Hoststatus:
 
 Host “{}”
 Host ‘{}’
@@ -6443,11 +6731,23 @@ Tabel invoegen
 Inspect
 Inspecteren
 
+Inspect Host…
+Host inspecteren…
+
 Inspect Parent
 Bovenliggend onderdeel inspecteren
 
 Inspect Process
 Proces inspecteren
+
+Inspects the host first and shows every removal command before changing anything.
+Inspecteert eerst de host en toont elke verwijderopdracht voordat er iets wordt gewijzigd.
+
+Inspects the host first and shows every step before changing anything. Olo Rex stays untouched.
+Inspecteert eerst de host en toont elke stap voordat er iets wordt gewijzigd. Olo Rex blijft onaangeroerd.
+
+Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and state while leaving Olo Rex and your files untouched.
+Inspecteert deze computer en verwijdert de binaire bestanden, de systemd-unit en de statusgegevens van Olo Agent Armada, zonder Olo Rex en uw bestanden aan te raken.
 
 Install
 Installeren
@@ -6467,14 +6767,29 @@ Skills installeren
 Install When Restarting
 Bij herstart installeren
 
+Install and start olo-armadad.service
+olo-armadad.service installeren en starten
+
+Install and start user olo-armadad.service for {}
+Gebruikersdienst olo-armadad.service installeren en starten voor {}
+
+Install brush and make it olo-agent-armada’s shell
+brush installeren en de shell van olo-agent-armada maken
+
 Install from:
 Installeren uit:
 
 Install just
 Alleen installeren
 
+Install olo-armadad and the “oa” command
+olo-armadad en de opdracht ‘oa’ installeren
+
 Install the Helper…
 Hulpprogramma installeren…
+
+Install what Agent Screens draw with
+Installeren wat Agentschermen nodig hebben om te tekenen
 
 Install {}?\n\nOlo downloads it (about {} MB), installs it and restarts in place.
 {} installeren?\n\nOlo downloadt de versie (ongeveer {} MB), installeert deze en herstart ter plekke.
@@ -6506,6 +6821,12 @@ Installing {}…
 Installing…
 Installeren…
 
+Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
+Installeert de systemd-dienst (KillMode=process, hot-upgrade via SIGURG), start hem en wacht tot de daemon antwoordt.
+
+Installs {}, which this host lacks.
+Installeert {}, dat op deze host ontbreekt.
+
 Install…
 Installeren…
 
@@ -6526,6 +6847,9 @@ Intel-GPU (VA-API)
 
 Interface:
 Interface:
+
+Internal Runtime Error
+Interne uitvoeringsfout
 
 Interrupt
 Onderbreken
@@ -7105,6 +7429,18 @@ Kernel:
 Key
 Sleutel
 
+Key File
+Sleutelbestand
+
+Key File:
+Sleutelbestand:
+
+Key Reference
+Sleutelverwijzing
+
+Key Reference:
+Sleutelverwijzing:
+
 Key Repeat
 Toetsherhaling
 
@@ -7327,6 +7663,9 @@ Verlaten voor een geïmporteerd gesprek {}
 Left half
 Linkerhelft
 
+Left on the host: {}. Deprovision removes no package and no subordinate id; remove them by hand where nothing else uses them.
+Op de host blijft: {}. Deprovisioneren verwijdert geen pakket en geen ondergeschikte id; verwijder ze met de hand waar niets anders ze gebruikt.
+
 Left out, as dnf wouldn’t take it: {}. ({})
 Overgeslagen omdat dnf het weigerde: {}. ({})
 
@@ -7363,8 +7702,14 @@ Agents hier containers laten draaien (podman)
 Let coding agents keep their tab’s title current
 Programmeeragenten de titel van hun tabblad laten bijwerken
 
+Let this host sign in to other hosts with your SSH keys
+Deze host bij andere hosts laten aanmelden met uw SSH-sleutels
+
 Let your other devices reach this computer’s sessions over Tailscale
 Laat uw andere apparaten via Tailscale toegang krijgen tot de sessies op deze computer
+
+Let {} run containers
+{} containers laten draaien
 
 Let {} use the Token Pool?
 {} de Token Pool laten gebruiken?
@@ -7462,6 +7807,9 @@ Regelnummers
 Line:
 Regel:
 
+Lingering was disabled before Olo Agent Armada was set up; turning it back off restores the original state.
+Lingering stond uit voordat Olo Agent Armada werd ingesteld; het weer uitzetten herstelt de oorspronkelijke toestand.
+
 Link
 Koppeling
 
@@ -7521,6 +7869,9 @@ Gemiddelde belasting
 
 Local
 Lokaal
+
+Local Unix socket
+Lokale Unix-socket
 
 Local socket
 Lokale socket
@@ -7843,6 +8194,9 @@ Appwachtwoord maken…
 Make an app password for Olo in Fastmail (Settings ▸ Privacy & Security ▸ Manage app passwords and access) with access to mail and calendars. It’s kept in your login keyring.
 Maak in Fastmail onder Instellingen ▸ Privacy en beveiliging ▸ Appwachtwoorden en toegang beheren een appwachtwoord voor Olo met toegang tot e-mail en agenda’s. Het wordt in uw aanmeldsleutelbos bewaard.
 
+Make brush olo-agent-armada’s shell
+brush de shell van olo-agent-armada maken
+
 Make it the main window
 Tot hoofdvenster maken
 
@@ -7878,6 +8232,9 @@ Aanmaken…
 
 Making your sessions again on {}
 Uw sessies opnieuw maken op {}
+
+Manage Hosts
+Hosts beheren
 
 Manage Host…
 Host beheren…
@@ -8064,6 +8421,9 @@ Spiegelbeeld van {}
 
 Misses
 Cachemissers
+
+Missing SSH Host
+SSH-host ontbreekt
 
 Mode
 Modus
@@ -8494,6 +8854,9 @@ Heeft {} met ruimte over nodig; slechts {} vrij op {}.
 Needs {} with room to spare; {} free. Without /var/tmp it fits.
 Heeft {} met ruimte over nodig; {} vrij. Zonder /var/tmp past het.
 
+Neither curl nor wget was found on the target host, and no matching-architecture local olo-armadad binary is available to upload.
+Op de doelhost is curl noch wget gevonden, en er is geen lokaal binair bestand van olo-armadad met dezelfde architectuur om te uploaden.
+
 Neither kind of Rex server is in use on {}. Start one of them:
 Op {} is nog geen Rex-server actief. Start er een:
 
@@ -8797,6 +9160,54 @@ Nog geen jobs
 No Keypad
 Geen toetsenblok
 
+No Olo Agent Armada binaries or systemd services are installed. Existing state was kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete it.
+Er zijn geen binaire bestanden of systemd-diensten van Olo Agent Armada geïnstalleerd. De bestaande statusgegevens zijn op verzoek bewaard. Klik op Host verwijderen om dit item van deze computer te verwijderen, of klik op Terug en vink het verwijdervakje aan om ze te wissen.
+
+No Olo Agent Armada binaries or systemd services are installed. Existing state was kept as requested. Go Back and check the removal box if you want to delete it.
+Er zijn geen binaire bestanden of systemd-diensten van Olo Agent Armada geïnstalleerd. De bestaande statusgegevens zijn op verzoek bewaard. Klik op Terug en vink het verwijdervakje aan als u ze wilt wissen.
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete them.
+Er zijn geen binaire bestanden of systemd-diensten van Olo Agent Armada geïnstalleerd. Het account olo-agent-armada en /home/olo-agent-armada zijn op verzoek bewaard. Klik op Host verwijderen om dit item van deze computer te verwijderen, of klik op Terug en vink het verwijdervakje aan om ze te wissen.
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested. Go Back and check the removal box if you want to delete them.
+Er zijn geen binaire bestanden of systemd-diensten van Olo Agent Armada geïnstalleerd. Het account olo-agent-armada en /home/olo-agent-armada zijn op verzoek bewaard. Klik op Terug en vink het verwijdervakje aan als u ze wilt wissen.
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and ~/.local/state/olo-armada were kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete them.
+Er zijn geen binaire bestanden of systemd-diensten van Olo Agent Armada geïnstalleerd. Het account olo-agent-armada en ~/.local/state/olo-armada zijn op verzoek bewaard. Klik op Host verwijderen om dit item van deze computer te verwijderen, of klik op Terug en vink het verwijdervakje aan om ze te wissen.
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and ~/.local/state/olo-armada were kept as requested. Go Back and check the removal box if you want to delete them.
+Er zijn geen binaire bestanden of systemd-diensten van Olo Agent Armada geïnstalleerd. Het account olo-agent-armada en ~/.local/state/olo-armada zijn op verzoek bewaard. Klik op Terug en vink het verwijdervakje aan als u ze wilt wissen.
+
+No Olo Agent Armada binaries or systemd services are installed. ~/.local/state/olo-armada was kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete it.
+Er zijn geen binaire bestanden of systemd-diensten van Olo Agent Armada geïnstalleerd. ~/.local/state/olo-armada is op verzoek bewaard. Klik op Host verwijderen om dit item van deze computer te verwijderen, of klik op Terug en vink het verwijdervakje aan om het te wissen.
+
+No Olo Agent Armada binaries or systemd services are installed. ~/.local/state/olo-armada was kept as requested. Go Back and check the removal box if you want to delete it.
+Er zijn geen binaire bestanden of systemd-diensten van Olo Agent Armada geïnstalleerd. ~/.local/state/olo-armada is op verzoek bewaard. Klik op Terug en vink het verwijdervakje aan als u het wilt wissen.
+
+No Olo Agent Armada binaries or systemd services remain on this host.
+Er staan geen binaire bestanden of systemd-diensten van Olo Agent Armada meer op deze host.
+
+No Olo Agent Armada binaries or systemd services remain on this host. Click Remove Host to remove it from this computer.
+Er staan geen binaire bestanden of systemd-diensten van Olo Agent Armada meer op deze host. Klik op Host verwijderen om hem van deze computer te verwijderen.
+
+No Olo Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched.
+Er staan geen binaire bestanden of systemd-diensten van Olo Agent Armada meer op deze host. Het account olo-agent-armada bestond al vóór het instellen en is onaangeroerd gelaten.
+
+No Olo Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched. Click Remove Host to remove it from this computer.
+Er staan geen binaire bestanden of systemd-diensten van Olo Agent Armada meer op deze host. Het account olo-agent-armada bestond al vóór het instellen en is onaangeroerd gelaten. Klik op Host verwijderen om de host van deze computer te verwijderen.
+
+No Olo Agent Armada binaries, services, or state were found on this computer. Nothing needs to be removed.
+Er zijn op deze computer geen binaire bestanden, diensten of statusgegevens van Olo Agent Armada gevonden. Er hoeft niets te worden verwijderd.
+
+No Olo Agent Armada binaries, services, state, or dedicated account were found on this host. Click Remove Host to remove it from this computer.
+Er zijn op deze host geen binaire bestanden, diensten, statusgegevens of een apart account van Olo Agent Armada gevonden. Klik op Host verwijderen om hem van deze computer te verwijderen.
+
+No Olo Agent Armada binaries, services, state, or dedicated account were found on this host. Nothing needs to be removed.
+Er zijn op deze host geen binaire bestanden, diensten, statusgegevens of een apart account van Olo Agent Armada gevonden. Er hoeft niets te worden verwijderd.
+
+No Olo Agent Armada installation was found on this host.
+Er is op deze host geen installatie van Olo Agent Armada gevonden.
+
 No Other Windows
 Geen andere vensters
 
@@ -9027,6 +9438,9 @@ Geen sessies actief
 
 No space around an auto-tiled window alone
 Geen marge rond een enkele tegel
+
+No systemctl was found on this host, so olo-armadad cannot be installed as a persistent service automatically.
+Er is op deze host geen systemctl gevonden, dus olo-armadad kan niet automatisch als blijvende dienst worden geïnstalleerd.
 
 No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
 Er is geen terminal geopend: de verbinding of het project veranderde terwijl de map werd gekozen. Kies hem opnieuw.
@@ -9454,6 +9868,9 @@ Niets op het bord
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 ‘{}’ heeft geen rechten op deze computer. Stel rechten in via Voorkeuren ▸ Olo Rex Client.
 
+Nothing on {} has been changed yet.
+Er is nog niets gewijzigd op {}.
+
 Nothing on {} is changed yet.
 Op {} is nog niets gewijzigd.
 
@@ -9474,6 +9891,9 @@ Nog niets gelezen
 
 Nothing recorded yet. Press Record and talk for a few seconds.
 Nog geen opname. Klik op Opnemen en spreek een paar seconden.
+
+Nothing to Remove on {}
+Niets te verwijderen op {}
 
 Nothing to calculate
 Niets te berekenen
@@ -9634,14 +10054,38 @@ Olo
 Olo Agent Armada
 Olo Agent Armada
 
+Olo Agent Armada binaries and systemd units have been removed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested.
+De binaire bestanden en systemd-units van Olo Agent Armada zijn verwijderd. Het account olo-agent-armada en /home/olo-agent-armada zijn op verzoek bewaard.
+
+Olo Agent Armada binaries and systemd units have been removed. ~/.local/state/olo-armada was kept as requested.
+De binaire bestanden en systemd-units van Olo Agent Armada zijn verwijderd. ~/.local/state/olo-armada is op verzoek bewaard.
+
+Olo Agent Armada doesn’t sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents: use it.
+Olo Agent Armada zet agents niet in een sandbox: een agent kan alles wat het hostaccount kan, dus in uw eigen account alles wat u kunt. Instellen maakt een apart account voor de agents: gebruik dat.
+
+Olo Agent Armada has been removed from this host.
+Olo Agent Armada is van deze host verwijderd.
+
+Olo Agent Armada has been removed from this host. The olo-agent-armada account existed before setup and was left untouched.
+Olo Agent Armada is van deze host verwijderd. Het account olo-agent-armada bestond vóór het instellen en is onaangeroerd gelaten.
+
+Olo Agent Armada installed and started olo-armadad, but the client could not complete the final handshake.
+Olo Agent Armada heeft olo-armadad geïnstalleerd en gestart, maar de client kon de laatste handshake niet voltooien.
+
 Olo Agent Armada installed and verified this host. Your main window is connecting now.
 Olo Agent Armada heeft deze host geïnstalleerd en gecontroleerd. Je hoofdvenster maakt nu verbinding.
+
+Olo Agent Armada installed, verified, and saved this host. Your main window is connecting now.
+Olo Agent Armada heeft deze host geïnstalleerd, geverifieerd en opgeslagen. Uw hoofdvenster maakt nu verbinding.
 
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 Olo Agent Armada op {} antwoordt 2,5 seconden nadat het een venster ziet, zonder aftellen: werk het bij om er een te kiezen.
 
 Olo Agent Armada on {} waits 20 seconds and has no limit: update it to choose these.
 Olo Agent Armada op {} wacht 20 seconden en heeft geen limiet: werk het bij om deze te kiezen.
+
+Olo Agent Armada's host daemon (olo-armadad) runs on Linux with systemd. Choose a Linux host over SSH or run on a Linux machine.
+De hostdaemon van Olo Agent Armada (olo-armadad) draait op Linux met systemd. Kies een Linux-host via SSH of draai hem op een Linux-machine.
 
 Olo Desktop
 Olo Desktop
@@ -9751,6 +10195,9 @@ Olo Rex Client meldt zich aan als {}@{}, net als bij het verbinden.
 Olo Rex Client: Agents & Sessions
 Olo Rex Client: Agents en sessies
 
+Olo Rex:
+Olo Rex:
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 Olo heeft de app voor {} niet op deze computer. Vul de client-ID en het geheim in (Google Cloud ▸ Olo-project ▸ Clients), of kies Annuleren en daarna Google-account toevoegen… om het aan de agent over te laten.
 
@@ -9828,6 +10275,9 @@ Het handpalmmodel van Olo is getraind op {} echte aanrakingen. Train een eigen m
 
 Olo's releases couldn't be listed: {}
 Versies van Olo ophalen is mislukt: {}
+
+Olo Rex detected (untouched)
+Olo Rex gedetecteerd (onaangeroerd)
 
 Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
 Olo’s bridge staat op ‘{}’, zonder rechten. Stel rechten in via Voorkeuren ▸ Olo Rex Client.
@@ -10231,8 +10681,17 @@ Opent de aanmeldpagina van {} in uw browser. De aanmelding is alleen van deze To
 Open…
 Openen…
 
+Operator: {}
+Operator: {}
+
+Operator: {} ({})
+Operator: {} ({})
+
 Optional
 Optioneel
+
+Optional — defaults to hostname
+Optioneel — standaard de hostnaam
 
 Opus 5.5
 Opus 5.5
@@ -10491,6 +10950,12 @@ Wachtwoordvergrendeling
 
 Password:
 Wachtwoord:
+
+Passwordless sudo is off for {}. Used once and never saved.
+Voor {} staat sudo zonder wachtwoord uit. Eén keer gebruikt en nooit opgeslagen.
+
+Passwordless sudo is off for {}. Used once for setup and never saved.
+Voor {} staat sudo zonder wachtwoord uit. Eén keer gebruikt voor het instellen en nooit opgeslagen.
 
 Passwords
 Passwords
@@ -10956,6 +11421,9 @@ Prioriteiten uit: achtergrondtaken weer op oorspronkelijke prioriteit
 Priority
 Prioriteit
 
+Private Key File
+Privésleutelbestand
+
 Problem
 Probleem
 
@@ -11328,6 +11796,9 @@ Aanbevolen door een ander pakket
 Recommended for it
 Aanbevolen voor dit apparaat
 
+Reconnect
+Opnieuw verbinden
+
 Reconnect Local Clients
 Lokale clients opnieuw verbinden
 
@@ -11463,6 +11934,9 @@ Serverconfiguratie herladen
 Reload Without the Cache
 Opnieuw laden zonder cache
 
+Reloads olo-armadad.service: the daemon re-executes itself and keeps every agent and terminal running. (A daemon from before in-place updates is restarted instead; its agents can be resumed.)
+Herlaadt olo-armadad.service: de daemon voert zichzelf opnieuw uit en houdt elke agent en terminal actief. (Een daemon van vóór updates ter plekke wordt in plaats daarvan herstart; zijn agents kunnen worden hervat.)
+
 Remind:
 Herinneren:
 
@@ -11490,11 +11964,20 @@ Toegang op afstand
 Remote Access…
 Toegang op afstand…
 
+Remote Linux Host (SSH)
+Externe Linux-host (SSH)
+
 Removable Disks
 Verwijderbare schijven
 
 Remove
 Verwijderen
+
+Remove /etc/sudoers.d/olo-agent-armada
+/etc/sudoers.d/olo-agent-armada verwijderen
+
+Remove /usr/local/bin/olo-armadad and the “oa” command
+/usr/local/bin/olo-armadad en de opdracht ‘oa’ verwijderen
 
 Remove Account
 Account verwijderen
@@ -11522,6 +12005,12 @@ Grafiek verwijderen
 
 Remove Host
 Host verwijderen
+
+Remove Olo Agent Armada provisioning receipt
+Provisioningbewijs van Olo Agent Armada verwijderen
+
+Remove Olo Agent Armada state and logs
+Statusgegevens en logs van Olo Agent Armada verwijderen
 
 Remove Pasted Files…
 Geplakte bestanden verwijderen…
@@ -11555,6 +12044,15 @@ Token Pool van {} verwijderen? Zijn dienst stopt, en Claude Code en Codex daar g
 
 Remove Worktree…
 Werkboom verwijderen…
+
+Remove brush
+brush verwijderen
+
+Remove dedicated olo-agent-armada user and home directory
+Aparte gebruiker olo-agent-armada en zijn thuismap verwijderen
+
+Remove files unused for {} days from ~/tmp
+Bestanden die {} dagen niet zijn gebruikt uit ~/tmp verwijderen
 
 Remove from Group
 Uit groep verwijderen
@@ -11602,17 +12100,41 @@ Remove {} for good?
 Remove {} from the Collector
 {} uit het verzamelvak verwijderen
 
+Remove ~/.local/bin Olo Agent Armada wrappers
+Wrappers van Olo Agent Armada uit ~/.local/bin verwijderen
+
 Remove “{}” from Favorites
 ‘{}’ uit favorieten verwijderen
 
 Remove “{}” from the host?
 ‘{}’ van de host verwijderen?
 
+Remove “{}”?
+‘{}’ verwijderen?
+
+Removed from this computer
+Van deze computer verwijderd
+
 Removed {}.
 {} verwijderd.
 
 Removed.
 Verwijderd.
+
+Removes /etc/olo-agent-armada now that all Olo Agent Armada components are gone.
+Verwijdert /etc/olo-agent-armada nu alle onderdelen van Olo Agent Armada weg zijn.
+
+Removes /etc/sudoers.d/olo-agent-armada where a Set Up wrote it, and nothing else: one written by hand is left, and named. Agents here then run nothing as root; what they started as root runs on till it ends.
+Verwijdert /etc/sudoers.d/olo-agent-armada waar een instelling het heeft geschreven, en niets anders: een met de hand geschreven bestand blijft staan en wordt genoemd. Agents hier voeren daarna niets meer als root uit; wat ze als root hebben gestart, loopt door tot het eindigt.
+
+Removes the QUIC bridge wrapper and “oa” symlink while leaving ~/.local/bin/olo untouched.
+Verwijdert de QUIC-bridgewrapper en de symbolische koppeling ‘oa’ en laat ~/.local/bin/olo onaangeroerd.
+
+Removes the dedicated Olo Agent Armada sudoers drop-in.
+Verwijdert de aparte sudoers-drop-in van Olo Agent Armada.
+
+Removes the installed Olo Agent Armada binaries from /usr/local/bin.
+Verwijdert de geïnstalleerde binaire bestanden van Olo Agent Armada uit /usr/local/bin.
 
 Remove…
 Verwijderen…
@@ -11851,8 +12373,17 @@ Herstellen naar…
 Restore copy-on-write
 Copy-on-write herstellen
 
+Restore systemd lingering to off for olo-agent-armada
+Lingering van systemd weer uitzetten voor olo-agent-armada
+
+Restore systemd lingering to off for {}
+Lingering van systemd weer uitzetten voor {}
+
 Restored as {}.
 Hersteld als {}.
+
+Restored to off
+Weer uitgezet
 
 Restore…
 Herstellen…
@@ -12071,8 +12602,17 @@ Running, started again {n} times
 one: Actief, {n} keer herstart
 other: Actief, {n} keer herstart
 
+Runs a lingering user daemon as your SSH account: every agent can do whatever it can, with its repos, CLIs, and SSH keys. Olo Rex stays untouched.
+Draait een gebruikersdaemon met lingering als uw SSH-account: elke agent kan alles wat dat account kan, met zijn repository’s, CLI’s en SSH-sleutels. Olo Rex blijft onaangeroerd.
+
+Runs a lingering user daemon as your account: every agent can do whatever you can, with your repos, CLIs, SSH keys, and local Unix socket. Olo Rex stays untouched.
+Draait een gebruikersdaemon met lingering als uw account: elke agent kan alles wat u kunt, met uw repository’s, CLI’s, SSH-sleutels en lokale Unix-socket. Olo Rex blijft onaangeroerd.
+
 Runs again:
 Wordt opnieuw uitgevoerd:
+
+Runs as your user account without root privileges.
+Draait als uw gebruikersaccount zonder rootrechten.
 
 Runs as {}: {}
 Draait als {}: {}
@@ -12082,6 +12622,9 @@ Draait op
 
 Runs set-up again for this host: its daemon is updated in place and its agents keep running.
 Stelt deze host opnieuw in: de daemon wordt ter plekke bijgewerkt en de agenten blijven draaien.
+
+Runs with sudo as {} using the password entered below.
+Draait met sudo als {} met het wachtwoord dat hieronder is ingevoerd.
 
 Russian
 Russisch
@@ -12110,8 +12653,20 @@ SSD-temperatuur
 SSE
 ZZO
 
+SSH Address
+SSH-adres
+
+SSH Address:
+SSH-adres:
+
 SSH Agent
 SSH-agent
+
+SSH Agent (Olo Passwords / 1Password)
+SSH-agent (Olo Passwords / 1Password)
+
+SSH Agent ({})
+SSH-agent ({})
 
 SSH Authentication
 SSH-authenticatie
@@ -12119,11 +12674,26 @@ SSH-authenticatie
 SSH Key
 SSH-sleutel
 
+SSH Key Reference
+SSH-sleutelverwijzing
+
+SSH Key:
+SSH-sleutel:
+
+SSH address must include a host name or IP address (e.g. user@host).
+Het SSH-adres moet een hostnaam of IP-adres bevatten (bijv. user@host).
+
+SSH address must include a host name or IP address.
+Het SSH-adres moet een hostnaam of IP-adres bevatten.
+
 SSH agent:
 SSH-agent:
 
 SSH allows ten sessions on a connection by default; each pane uses one.
 SSH staat standaard tien sessies per verbinding toe; elk paneel gebruikt er één.
+
+SSH key reference must start with op://.
+Een SSH-sleutelverwijzing moet met op:// beginnen.
 
 SSH keys
 SSH-sleutels
@@ -12149,6 +12719,9 @@ Zaterdag
 Save
 Opslaan
 
+Save & Connect
+Opslaan en verbinden
+
 Save All
 Alles opslaan
 
@@ -12157,6 +12730,9 @@ Opslaan als
 
 Save As…
 Opslaan als…
+
+Save Changes
+Wijzigingen opslaan
 
 Save File
 Bestand opslaan
@@ -12654,6 +13230,15 @@ Kies opnieuw ‘Set Up Agent Screens’ voor ‘{}’ om een scherm van hieruit 
 Set Up Agent Screens on “{}” again to take control.
 Kies opnieuw ‘Set Up Agent Screens’ voor ‘{}’ om de besturing over te nemen.
 
+Set Up Host
+Host instellen
+
+Set Up New Host…
+Nieuwe host instellen…
+
+Set Up Olo Agent Armada Host
+Olo Agent Armada-host instellen
+
 Set Up This Host Again…
 Deze host opnieuw instellen…
 
@@ -12663,8 +13248,38 @@ Account van deze host instellen…
 Set Up by Hand…
 Handmatig instellen…
 
+Set Up turned it on for agents’ containers; turning it off stops the containers it runs.
+Instellen heeft het aangezet voor de containers van de agents; uitzetten stopt de containers die het draait.
+
 Set Up {}
 {} instellen
+
+Set Up’s record on the host names {} it never installs. Deprovision removes no package.
+Het verslag van Instellen op de host noemt pakketten die het nooit installeert ({}). Deprovisioneren verwijdert geen pakket.
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and the folder /etc/olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove them.
+Het verslag van Instellen op deze host ({}) kon niet worden gelezen, dus Deprovisioneren houdt het account van de agents, olo-agent-armada, en de map /etc/olo-agent-armada, en draait niets terug op grond ervan; verwijder het verslag en deprovisioneer opnieuw om ze te verwijderen.
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove it.
+Het verslag van Instellen op deze host ({}) kon niet worden gelezen, dus Deprovisioneren houdt het account van de agents, olo-agent-armada, en draait niets terug op grond ervan; verwijder het verslag en deprovisioneer opnieuw om het te verwijderen.
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the folder /etc/olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove it.
+Het verslag van Instellen op deze host ({}) kon niet worden gelezen, dus Deprovisioneren houdt de map /etc/olo-agent-armada, en draait niets terug op grond ervan; verwijder het verslag en deprovisioneer opnieuw om hem te verwijderen.
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision undoes nothing on its word; remove the record and deprovision again to undo what Set Up did.
+Het verslag van Instellen op deze host ({}) kon niet worden gelezen, dus Deprovisioneren draait niets terug op grond ervan; verwijder het verslag en deprovisioneer opnieuw om ongedaan te maken wat Instellen deed.
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and the folder /etc/olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove them.
+De verslagen van Instellen op deze host ({}) konden niet worden gelezen, dus Deprovisioneren houdt het account van de agents, olo-agent-armada, en de map /etc/olo-agent-armada, en draait niets terug op grond daarvan; verwijder de verslagen en deprovisioneer opnieuw om ze te verwijderen.
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove it.
+De verslagen van Instellen op deze host ({}) konden niet worden gelezen, dus Deprovisioneren houdt het account van de agents, olo-agent-armada, en draait niets terug op grond daarvan; verwijder de verslagen en deprovisioneer opnieuw om het te verwijderen.
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the folder /etc/olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove it.
+De verslagen van Instellen op deze host ({}) konden niet worden gelezen, dus Deprovisioneren houdt de map /etc/olo-agent-armada, en draait niets terug op grond daarvan; verwijder de verslagen en deprovisioneer opnieuw om hem te verwijderen.
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision undoes nothing on their word; remove the records and deprovision again to undo what Set Up did.
+De verslagen van Instellen op deze host ({}) konden niet worden gelezen, dus Deprovisioneren draait niets terug op grond daarvan; verwijder de verslagen en deprovisioneer opnieuw om ongedaan te maken wat Instellen deed.
 
 Set Up…
 Instellen…
@@ -12711,11 +13326,20 @@ Set up {} as a Rex login server
 Set up {} as a shared Rex server
 {} instellen als gedeelde Rex-server
 
+Set-up installed brush as the dedicated account’s shell. It is taken off again unless an account still signs in to it.
+Instellen heeft brush geïnstalleerd als shell van het aparte account. Het wordt weer verwijderd, tenzij een account zich er nog mee aanmeldt.
+
+Set-up turned lingering on for the agents’ account, which is kept; turning it back off restores the original state, unless Olo Rex or the Token Pool runs as that account.
+Instellen heeft lingering aangezet voor het account van de agents, dat wordt bewaard; het weer uitzetten herstelt de oorspronkelijke toestand, tenzij Olo Rex of de Token Pool als dat account draait.
+
 Setting
 Instelling
 
 Setting Up Agent Screens on {}…
 Agentschermen instellen op {}…
+
+Setting Up {}…
+{} instellen…
 
 Setting it: an administrator’s password is asked…
 Instellen: een beheerderswachtwoord is nodig…
@@ -12762,6 +13386,9 @@ Instellingen…
 Setting…
 Instellen…
 
+Setup Stopped
+Instellen gestopt
+
 Seventh folder
 Zevende map
 
@@ -12773,6 +13400,9 @@ Delen
 
 Shared
 Gedeeld
+
+Shared across hosts for audit logs and live operator presence.
+Gedeeld tussen hosts voor auditlogs en de live aanwezigheid van de operator.
 
 Shared with this screen: change it in your own Passwords.
 Gedeeld met dit scherm. Wijzig dit in uw eigen Passwords.
@@ -13053,6 +13683,9 @@ Afmelden
 Sign Out…
 Afmelden…
 
+Sign in as an account with sudo access (e.g. sam@host, not olo-agent-armada).
+Meld u aan als een account met sudo-toegang (bijv. sam@host, niet olo-agent-armada).
+
 Sign in to connect this server to Tailscale.
 Meld u aan om deze server met Tailscale te verbinden.
 
@@ -13088,6 +13721,9 @@ Aangemeld als {} ({}).
 
 Signed in as {}.
 Aangemeld als {}.
+
+Signed in directly as root on {}.
+Direct aangemeld als root op {}.
 
 Signed out ({})
 Afgemeld ({})
@@ -13442,6 +14078,9 @@ Begin:
 State
 Status
 
+State & Logs:
+Statusgegevens en logs:
+
 Stats
 Statistieken
 
@@ -13484,6 +14123,9 @@ Aanhoudende sneeuw
 Step 1 is done. Try Again carries on from step 2.
 Stap 1 is voltooid. Opnieuw proberen gaat verder vanaf stap 2.
 
+Step {} Failed: {}
+Stap {} mislukt: {}
+
 Step {} of 4
 Stap {} van 4
 
@@ -13504,6 +14146,9 @@ Nog bezig na {}. Andere herstelacties wachten tot deze klaar is; als ze nooit kl
 
 Stop
 Stoppen
+
+Stop After This Step
+Stoppen na deze stap
 
 Stop All
 Alles stoppen
@@ -13541,6 +14186,12 @@ Stoppen met bijwerken…
 Stop Upload
 Uploaden stoppen
 
+Stop and remove system olo-armadad.service
+Systeemdienst olo-armadad.service stoppen en verwijderen
+
+Stop and remove user olo-armadad.service for {}
+Gebruikersdienst olo-armadad.service van {} stoppen en verwijderen
+
 Stop charging at {}% (and start again below {}%)
 Opladen stoppen bij {}% (hervatten onder {}%)
 
@@ -13568,8 +14219,17 @@ Gestopt
 Stopped after ending too often
 Gestopt: te vaak afgesloten
 
+Stopped and removed
+Gestopt en verwijderd
+
+Stopped before step 1 of {} ({}). Nothing on the host was changed.
+Gestopt vóór stap 1 van {} ({}). Er is niets gewijzigd op de host.
+
 Stopped before step {} of {}
 Gestopt vóór stap {} van {}
+
+Stopped before step {} of {} ({}). No further changes were made.
+Gestopt vóór stap {} van {} ({}). Er zijn geen verdere wijzigingen gemaakt.
 
 Stopped part way, {}
 Voortijdig gestopt, {}
@@ -13594,6 +14254,30 @@ Back-up stoppen
 
 Stopping…
 Stoppen…
+
+Stops olo-armadad and all running agents, and deletes ~/.local/state/olo-armada. Olo Rex, your repos, and your SSH keys are not touched.
+Stopt olo-armadad en alle actieve agents, en verwijdert ~/.local/state/olo-armada. Olo Rex, uw repository’s en uw SSH-sleutels worden niet aangeraakt.
+
+Stops olo-armadad and all running agents, and permanently deletes the olo-agent-armada account, /home/olo-agent-armada, state, and logs. Olo Rex and your own account are not touched.
+Stopt olo-armadad en alle actieve agents, en verwijdert het account olo-agent-armada, /home/olo-agent-armada, statusgegevens en logs voorgoed. Olo Rex en uw eigen account worden niet aangeraakt.
+
+Stops olo-armadad and removes Olo Agent Armada binaries and systemd units. Existing state directories and Olo Rex are left intact.
+Stopt olo-armadad en verwijdert de binaire bestanden en systemd-units van Olo Agent Armada. Bestaande statusmappen en Olo Rex blijven intact.
+
+Stops olo-armadad and removes Olo Agent Armada binaries and systemd units. The olo-agent-armada account existed before setup and will be left untouched. Olo Rex is not touched.
+Stopt olo-armadad en verwijdert de binaire bestanden en systemd-units van Olo Agent Armada. Het account olo-agent-armada bestond vóór het instellen en blijft onaangeroerd. Olo Rex wordt niet aangeraakt.
+
+Stops running agents and deletes Olo Agent Armada data
+Stopt actieve agents en verwijdert de gegevens van Olo Agent Armada
+
+Stops running agents and removes Olo Agent Armada
+Stopt actieve agents en verwijdert Olo Agent Armada
+
+Stops the dedicated Olo Agent Armada daemon and removes its systemd unit files.
+Stopt de aparte daemon van Olo Agent Armada en verwijdert zijn systemd-unitbestanden.
+
+Stops your user-level Olo Agent Armada daemon without touching rex.service or olo-pool.service.
+Stopt uw gebruikersdaemon van Olo Agent Armada zonder rex.service of olo-pool.service aan te raken.
 
 Store
 Opslag
@@ -13630,6 +14314,24 @@ Subpixel, RGB-volgorde
 
 Succeeded
 Geslaagd
+
+Sudo Authentication
+Sudo-authenticatie
+
+Sudo Password
+Sudo-wachtwoord
+
+Sudo Password Rejected
+Sudo-wachtwoord geweigerd
+
+Sudo Password Required
+Sudo-wachtwoord vereist
+
+Sudo Password:
+Sudo-wachtwoord:
+
+Sudoers Drop-In:
+Sudoers-drop-in:
 
 Suggest commands from a model of your own
 Opdrachten voorstellen met een eigen model
@@ -13706,6 +14408,9 @@ Wisselen tussen programma’s op de zichtbare werkbladen
 Switch automatically between this computer and your iPhone
 Automatisch wisselen tussen deze computer en uw iPhone
 
+Switch the running daemon to the new build
+De actieve daemon overzetten op de nieuwe build
+
 Switch to Battery Saver:
 Overschakelen op Accubesparing:
 
@@ -13765,6 +14470,9 @@ Systeem
 
 System Font
 Systeemlettertype
+
+Systemd Linger:
+Lingering van systemd:
 
 TCP opened in
 TCP-verbinding geopend in
@@ -13886,6 +14594,9 @@ Alleen ⌘ (de Super-toets) indrukken voor het opdrachtenpalet
 Taps
 Tikken
 
+Target:
+Doel:
+
 Task List
 Takenlijst
 
@@ -13966,6 +14677,9 @@ Terminal toont voor elk tabblad de pull request op GitHub en de uitslag van de c
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 De shells in Terminal horen bij dit scherm en stoppen tegelijk met het scherm. Gebruik Terminal in uw eigen sessie om door te kunnen werken
+
+Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
+Beëindigt resterende processen van olo-agent-armada en verwijdert het aparte account en /home/olo-agent-armada.
 
 Terra 6.1
 Terra 6.1
@@ -14092,6 +14806,9 @@ De DiskBackup-dienst is niet actief
 
 The GPU
 De GPU
+
+The Host’s Key Couldn’t Be Remembered
+De sleutel van de host kon niet worden onthouden
 
 The MTU is a number of bytes.
 Geef de MTU op als een aantal bytes.
@@ -14520,6 +15237,13 @@ De komende uren met bewolking, temperatuur en regenkans of wolkendekking.
 The old host stopped answering
 De oude host antwoordt niet meer
 
+The oldest was changed today.
+Het oudste is vandaag gewijzigd.
+
+The oldest was last changed {n} days ago.
+one: Het oudste is {n} dag geleden voor het laatst gewijzigd.
+other: Het oudste is {n} dagen geleden voor het laatst gewijzigd.
+
 The one it started on
 Die bij de start
 
@@ -14652,6 +15376,12 @@ De server heeft het geweigerd.
 The server’s CalDAV address, and the name and password it signs you in with. The password is kept in your login keyring.
 Het CalDAV-adres van de server en de naam en het wachtwoord voor aanmelding. Het wachtwoord wordt in de aanmeldsleutelbos bewaard.
 
+The service runs while {} lingers, as it does.
+De dienst draait zolang {} lingering heeft, wat zo is.
+
+The service runs while {} lingers, which a step above turns on.
+De dienst draait zolang {} lingering heeft, wat een stap hierboven aanzet.
+
 The session didn’t answer: {}
 De sessie reageerde niet: {}
 
@@ -14723,6 +15453,9 @@ De twee wachtwoorden komen niet overeen.
 
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
 De upgrade naar Fedora {} is gedownload en wacht op een herstart van de computer.
+
+The upload said no folder of its own.
+De upload gaf geen eigen map op.
 
 The user session's systemd didn't answer.
 Systemd van de gebruikerssessie heeft niet geantwoord.
@@ -14864,6 +15597,12 @@ Derde map
 
 This Computer
 Deze computer
+
+This Computer (local)
+Deze computer (lokaal)
+
+This Computer Hasn’t Connected to {} Before
+Deze computer heeft nog nooit verbinding gemaakt met {}
 
 This Computer's Microphones
 Microfoons van deze computer
@@ -15062,6 +15801,9 @@ De olo-armadad van deze host is ouder en neemt geen bestanden aan: werk hem bij 
 This is the recommended profile for this touchpad.
 Dit is het aanbevolen profiel voor dit touchpad.
 
+This is your own account: systemd writes one link in it, {}/.config/systemd/user/sockets.target.wants/podman.socket.
+Dit is uw eigen account: systemd schrijft er één koppeling in, {}/.config/systemd/user/sockets.target.wants/podman.socket.
+
 This isn't an Olo backup.
 Dit is geen back-up van Olo.
 
@@ -15109,6 +15851,9 @@ De eigen bus van dit scherm, voor de programma’s erop.
 
 This step is done
 Deze stap is voltooid
+
+This step’s input would be sudo’s, which asks for a password here.
+De invoer van deze stap zou die van sudo zijn, en sudo vraagt hier om een wachtwoord.
 
 This touchpad doesn't report pressure, so it is left to libinput.
 Dit touchpad geeft geen druk door. Daarom verzorgt libinput de afhandeling.
@@ -15488,6 +16233,9 @@ Na training met {} aanrakingen presteerde dit model op de {} aparte testaanrakin
 Transparency
 Transparantie
 
+Transport:
+Transport:
+
 Trash
 Prullenbak
 
@@ -15511,6 +16259,9 @@ Vertrouwen
 
 Trust & Connect
 Vertrouwen en verbinden
+
+Trust This Host
+Deze host vertrouwen
 
 Trust this repository’s key?
 De sleutel van deze pakketbron vertrouwen?
@@ -15578,6 +16329,9 @@ Schermen uitschakelen
 Turn off screen
 Scherm uitschakelen
 
+Turn off {}’s podman service
+De podman-dienst van {} uitzetten
+
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
 Automatisch goedkeuren aanzetten voor ‘{}’?\n\nEen ander programma vroeg erom, niet u. Als de codeeragent in dit paneel vraagt of hij verder mag (‘Do you want to proceed?’), antwoordt Olo Rex Client na {} seconden Ja, tenzij u in het paneel typt of op Stoppen drukt.
 
@@ -15610,6 +16364,12 @@ Uitgeschakeld op deze host
 
 Turned on
 Ingeschakeld
+
+Turns on {}’s own podman service (podman.socket), which agents’ podman talks to.
+Zet de eigen podman-dienst van {} aan (podman.socket), waarmee de podman van de agents praat.
+
+Turns on {}’s own podman service (podman.socket, where it isn’t on already), which agents’ podman talks to.
+Zet de eigen podman-dienst van {} aan (podman.socket, waar die nog niet aan staat), waarmee de podman van de agents praat.
 
 Twelve exercises, then a try
 Twaalf oefeningen en daarna een proef
@@ -15836,6 +16596,9 @@ Dempen voor alles opheffen
 Unpacking
 Uitpakken
 
+Unreachable
+Onbereikbaar
+
 Unread Dots
 Ongelezen-stippen
 
@@ -15848,6 +16611,9 @@ Niet opgeruimd sinds
 Unsafe shutdowns
 Onveilige uitschakelingen
 
+Unsupported CPU architecture ({})
+Niet-ondersteunde CPU-architectuur ({})
+
 Until Turned Off
 Tot uitschakelen
 
@@ -15856,6 +16622,9 @@ Tot dit klaar is, blijft {} gestopt.
 
 Until:
 Tot:
+
+Untouched
+Onaangeroerd
 
 Unwritten at most
 Maximaal ongeschreven
@@ -15947,6 +16716,9 @@ Bijwerken installeert deze met het installatieprogramma van Rex.
 Update it to see its files.
 Werk het bij om de bestanden te zien.
 
+Update olo-armadad and the “oa” command
+olo-armadad en de opdracht ‘oa’ bijwerken
+
 Update the power service in Olo Doctor to use these policies.
 Werk de energiedienst bij in Olo Doctor om deze regels te gebruiken.
 
@@ -16004,11 +16776,17 @@ Upload gestopt: er blijft niets van over op de host.
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 Geüpload naar de map van {} (er wordt nu een andere agent getoond, dus er is niets getypt): {}
 
+Uploading binary over SSH failed.
+Het uploaden van het binaire bestand via SSH is mislukt.
+
 Uploading is backing up; downloading is restoring, and tidying. A limit holds at once, for a backup under way too.
 Een back-up maken gebruikt uploadverkeer. Herstellen en opruimen gebruiken downloadverkeer. Limieten gelden meteen, ook tijdens een back-up.
 
 Uploading {} of {}: {}…
 {} van {} uploaden: {}…
+
+Uploading {} over SSH…
+{} uploaden via SSH…
 
 Uploading {}…
 {} uploaden…
@@ -16087,6 +16865,12 @@ Vernieuwingstegoed gebruiken…
 
 Use a key already in Passwords
 Een al in Passwords bewaarde sleutel gebruiken
+
+Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
+Gebruik een willekeurig account met sudo-toegang (bijv. admin@build-server of ubuntu@203.0.113.7).
+
+Use login user in place
+De aanmeldgebruiker zelf gebruiken
 
 Use the Usual Order
 Gebruikelijke volgorde gebruiken
@@ -16213,6 +16997,27 @@ Kluis:
 
 Vaults
 Kluizen
+
+Verify Olo Agent Armada is completely removed
+Controleren of Olo Agent Armada volledig is verwijderd
+
+Verify olo-armadad is healthy
+Controleren of olo-armadad gezond is
+
+Verify the SSH address and that your SSH key (agent, op://, or key file) is authorized for this user. Nothing on {} was changed.
+Controleer het SSH-adres en of uw SSH-sleutel (agent, op:// of sleutelbestand) voor deze gebruiker is geautoriseerd. Er is niets gewijzigd op {}.
+
+Verifying SHA-256 and installing to /usr/local/bin…
+SHA-256 controleren en installeren in /usr/local/bin…
+
+Verifying connection
+Verbinding controleren
+
+Verifying live connection
+Live verbinding controleren
+
+Verifying live connection…
+Live verbinding controleren…
 
 Version
 Versie
@@ -16451,6 +17256,9 @@ Instellingen per modus
 What You Did
 Uw handelingen
 
+What agents and others on the host know you by
+Hoe agents en anderen op de host u kennen
+
 What belongs to another user can’t be removed.
 Wat van een andere gebruiker is, kan niet worden verwijderd.
 
@@ -16618,6 +17426,9 @@ Bij ingedrukt houden gedurende:
 
 When no large piece is free, Intel’s driver takes smaller ones and windows keep drawing (Olo’s module, olo_gpu_pages).
 Zonder vrij groot stuk neemt Intels stuurprogramma kleinere en blijven vensters tekenen (Olo’s module, olo_gpu_pages).
+
+When on, programs on this host, its agents included, can sign in with your keys through the terminals you type in, while you’re connected. Passwords on this computer asks you first; once you allow it, they can use your keys until Passwords locks, or for 10 minutes after their last use. Off for a new host.
+Indien aan kunnen programma’s op deze host, ook de agents, zich met uw sleutels aanmelden via de terminals waarin u typt, zolang u verbonden bent. Passwords op deze computer vraagt het u eerst; als u het toestaat, kunnen ze uw sleutels gebruiken totdat Passwords vergrendelt, of tot 10 minuten na hun laatste gebruik. Uit voor een nieuwe host.
 
 When pressed:
 Bij indrukken:
@@ -16907,6 +17718,12 @@ Terugschrijven
 Writes
 Schrijfbewerkingen
 
+Writes {}/.config/systemd/user/olo-armadad.service alongside (never touching) Olo Rex.
+Schrijft {}/.config/systemd/user/olo-armadad.service naast Olo Rex (zonder het ooit aan te raken).
+
+Writes {}/.local/bin/olo-armadad setting OLO_ARMADA_QUIC_BIND="{}:0" (never 0.0.0.0; a bind the host’s own environment sets is kept) and execing {}.
+Schrijft {}/.local/bin/olo-armadad, dat OLO_ARMADA_QUIC_BIND="{}:0" instelt (nooit 0.0.0.0; een bind die de eigen omgeving van de host instelt, blijft behouden) en {} met exec start.
+
 Writing the backup’s lists…
 Back-uplijsten schrijven…
 
@@ -16982,11 +17799,17 @@ Met Google Drive hebt u overal toegang tot uw back-ups. Meld u eenmaal aan of la
 Your Kinds
 Uw typen
 
+Your Operator Identity
+Je operatoridentiteit
+
 Your Own
 Eigen
 
 Your Own Kinds
 Uw eigen typen
+
+Your SSH key can’t be added to olo-agent-armada
+Uw SSH-sleutel kan niet aan olo-agent-armada worden toegevoegd
 
 Your SSH keys from Passwords, for ssh and git.
 Uw SSH-sleutels uit Passwords, voor ssh en git.
@@ -17026,6 +17849,9 @@ Uw sleutelagent vraagt om bevestiging voor deze aanmelding.
 
 Your messages, your contacts and the one-time codes texted to you, on this computer: over Bluetooth, with nothing between and nothing else to install.
 Uw berichten, contacten en eenmalige sms-codes komen via Bluetooth rechtstreeks van uw telefoon op deze computer. U hoeft niets extra te installeren.
+
+Your name
+Uw naam
 
 Your name and address on commits made there, as on this computer.
 Uw naam en e-mailadres bij commits die daar worden gemaakt, zoals op deze computer.
@@ -17314,6 +18140,9 @@ loopt achter
 bell rang
 bel ging
 
+brush {} is downloaded from its project on GitHub, checked against the build Olo knows, and tried before the account is given it. Your own account’s shell is not changed.
+brush {} wordt gedownload van zijn project op GitHub, gecontroleerd tegen de build die Olo kent en geprobeerd voordat het account het krijgt. De shell van uw eigen account wordt niet gewijzigd.
+
 brush’s grey hint after what you type, from a tiny model of your own commands on this computer. Your shell is {}: Olo Doctor makes it brush (a suggestion).
 brush toont in grijs een aanvulling op wat u typt. Die komt van een klein model van uw eigen opdrachten op deze computer. Uw shell is {}. Olo Doctor kan die op brush instellen.
 
@@ -17422,6 +18251,9 @@ stuurt {} aan
 
 due {}
 uiterlijk: {}
+
+e.g. Build Server
+bijv. Buildserver
 
 e.g. Website
 bijv. Website
@@ -17537,6 +18369,9 @@ verborgen in tegelindeling
 
 high
 hoog
+
+host
+host
 
 hour
 uur
@@ -17742,6 +18577,9 @@ afhandeling door libinput: het aanraakfilter van Olo staat uit
 limited
 begrensd
 
+local or olo-agent-armada@host:22
+local of olo-agent-armada@host:22
+
 lock {}
 vergrendeling {}
 
@@ -17756,6 +18594,18 @@ minimum en maximum beide {}%
 
 misses, the last 24 hours
 cachemissers in de afgelopen 24 uur
+
+more than {} files in ~/.ssh Set Up didn’t look in
+meer dan {} bestanden in ~/.ssh waarin Instellen niet heeft gekeken
+
+more than {} other private keys in ~/.ssh
+meer dan {} andere privésleutels in ~/.ssh
+
+more than {} packages
+meer dan {} pakketten
+
+more than {} private keys in ~/.ssh
+meer dan {} privésleutels in ~/.ssh
 
 ms
 ms
@@ -17881,8 +18731,26 @@ van {} · {} wisselgeheugen gebruikt
 offline: sent when back
 offline: wordt verzonden zodra de verbinding terug is
 
+olo-agent-armada and /home/olo-agent-armada kept as requested
+olo-agent-armada en /home/olo-agent-armada op verzoek bewaard
+
+olo-agent-armada and home directory removed
+olo-agent-armada en thuismap verwijderd
+
+olo-agent-armada existed before setup (left untouched)
+olo-agent-armada bestond vóór het instellen (onaangeroerd gelaten)
+
 olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
 olo-agent-armada heeft hier sudo zonder wachtwoord, van een eerdere instelling: zonder sandbox kan elke agent op deze host root zijn.
+
+olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
+olo-armadad en de opdracht ‘oa’ zijn al geïnstalleerd, actief en gezond op deze host. Er zijn geen wijzigingen nodig — sla de verbinding op om hem nu te gaan gebruiken.
+
+olo-armadad running
+olo-armadad actief
+
+olo-armadad v{} active
+olo-armadad v{} actief
 
 olo-complete didn't answer while learning.
 olo-complete reageerde niet tijdens het leren.
@@ -17974,6 +18842,9 @@ op heeft ‘{}’ naar {} verplaatst.
 
 op on {}
 op op {}
+
+op://VAULT/ITEM/private key
+op://VAULT/ITEM/private key
 
 optional
 optioneel
@@ -18103,8 +18974,17 @@ gestopt
 sudo needs your password to run this{}:
 sudo heeft uw wachtwoord nodig voor deze opdracht{}:
 
+sudo rejected the password. Check your sudo password and try again.
+sudo heeft het wachtwoord geweigerd. Controleer uw sudo-wachtwoord en probeer het opnieuw.
+
+sudo requires a password on this host
+sudo vraagt op deze host om een wachtwoord
+
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 Als u sudo in een shell typt, vraagt een venster van Olo erom; daar antwoorden Touch ID en een beveiligingssleutel ook. Een opdracht zonder terminal, zoals die van een agent, vraagt altijd daar.
+
+systemd is required on the target host
+systemd is vereist op de doelhost
 
 tags
 tags
@@ -18123,6 +19003,9 @@ die test houdt geen plaatsen meer bezet
 
 the DiskBackup service isn’t running
 de DiskBackup-dienst is niet actief
+
+the account signed in
+het aangemelde account
 
 the account’s
 van het account
@@ -18256,6 +19139,9 @@ de dienst is bezet
 the session
 de sessie
 
+the subordinate ids Set Up gave {}
+de ondergeschikte id’s die Instellen aan {} gaf
+
 the system's power profiles daemon
 de systeemdienst voor energieprofielen
 
@@ -18274,6 +19160,9 @@ niet beschikbaar voor {}
 these {n} backups need
 one: {n} geselecteerde back-up
 other: de {n} geselecteerde back-ups
+
+this computer
+deze computer
 
 this connection still uses it
 deze verbinding gebruikt hem nog
@@ -18410,6 +19299,12 @@ gebruik een punt als decimaalteken
 
 used the next time you connect
 gebruikt bij de volgende verbinding
+
+user olo-agent-armada present
+gebruiker olo-agent-armada aanwezig
+
+user@host or user@host:2222
+user@host of user@host:2222
 
 validating
 controleren
@@ -18602,6 +19497,14 @@ other: {n} beslissingen voor u
 one: {n} voor vandaag
 other: {n} voor vandaag
 
+{n} earlier steps completed — click Try Again to re-inspect the host and remove what remains.
+one: {n} eerdere stap voltooid — klik op Opnieuw proberen om de host opnieuw te inspecteren en te verwijderen wat er nog is.
+other: {n} eerdere stappen voltooid — klik op Opnieuw proberen om de host opnieuw te inspecteren en te verwijderen wat er nog is.
+
+{n} earlier steps completed — click Try Again to re-inspect the host and resume from what remains.
+one: {n} eerdere stap voltooid — klik op Opnieuw proberen om de host opnieuw te inspecteren en verder te gaan met wat er nog is.
+other: {n} eerdere stappen voltooid — klik op Opnieuw proberen om de host opnieuw te inspecteren en verder te gaan met wat er nog is.
+
 {n} events
 one: {n} afspraak
 other: {n} afspraken
@@ -18613,6 +19516,10 @@ other: {n} bestanden
 {n} files couldn’t be read.
 one: {n} bestand kon niet worden gelezen.
 other: {n} bestanden konden niet worden gelezen.
+
+{n} files in ~/.ssh Set Up didn’t look in
+one: {n} bestand in ~/.ssh waarin Instellen niet heeft gekeken
+other: {n} bestanden in ~/.ssh waarin Instellen niet heeft gekeken
 
 {n} files removed from the host.
 one: {n} bestand van de host verwijderd.
@@ -18738,9 +19645,17 @@ other: {n} meldingen gewist
 one: Er staat {n} update voor Fedora {} klaar. Installeer die eerst in Updates.
 other: Er staan {n} updates voor Fedora {} klaar. Installeer die eerst in Updates.
 
+{n} other private keys in ~/.ssh
+one: {n} andere privésleutel in ~/.ssh
+other: {n} andere privésleutels in ~/.ssh
+
 {n} overdue
 one: {n} te laat
 other: {n} te laat
+
+{n} packages
+one: {n} pakket
+other: {n} pakketten
 
 {n} packs as sent, by their checksums
 one: {n} pakket komt volgens de controlesom overeen met het verzonden pakket
@@ -18769,6 +19684,10 @@ other: {n} uitzendingen via AirPlay. Klik om te pauzeren of te stoppen.
 {n} ports forwarded here.
 one: {n} poort hierheen doorgestuurd.
 other: {n} poorten hierheen doorgestuurd.
+
+{n} private keys in ~/.ssh
+one: {n} privésleutel in ~/.ssh
+other: {n} privésleutels in ~/.ssh
 
 {n} problems reading 1Password…
 one: {n} probleem bij het lezen van 1Password…
@@ -18949,8 +19868,32 @@ other: {n} stonden er al.
 {} Choose a workspace's own from Deskbar's tray.
 {} Kies per werkblad een eigen instelling via het systeemvak van de Deskbar.
 
+{} Click Try Again to re-inspect the host and retry.
+{} Klik op Opnieuw proberen om de host opnieuw te inspecteren en het nog eens te proberen.
+
+{} Deprovisioned
+{} gedeprovisioneerd
+
+{} Every agent can use these of the agents’ account: {}.
+{} Elke agent kan deze onderdelen van het account van de agents gebruiken: {}.
+
+{} Every agent can use these of yours: {}.
+{} Elke agent kan deze onderdelen van u gebruiken: {}.
+
 {} Hz, {} ms a frame
 {} Hz, {} ms per frame
+
+{} Is Already Clean
+{} is al schoon
+
+{} Is Already Set Up
+{} is al ingesteld
+
+{} Is Ready
+{} is klaar
+
+{} Its saved entry has been removed from this computer.
+{} Het opgeslagen item is van deze computer verwijderd.
 
 {} MB
 {} MB
@@ -18967,8 +19910,17 @@ Voorkeuren voor {}…
 {} SSH keys for {} now sign in to {} too.
 {} SSH-sleutels voor {} melden zich nu ook aan op {}.
 
+{} Set Up’s record on the host also names {} it never installs.
+{} Het verslag van Instellen op de host noemt ook pakketten die het nooit installeert ({}).
+
 {} Settings…
 Instellingen voor {}…
+
+{} Then click Try Again.
+{} Klik daarna op Opnieuw proberen.
+
+{} Then try again.
+{} Probeer het daarna opnieuw.
 
 {} Type your password.
 {} Typ uw wachtwoord.
@@ -18990,6 +19942,9 @@ Instellingen voor {}…
 
 {} ago · click a graph for another moment
 {} geleden · klik op een grafiek voor een ander tijdstip
+
+{} and {}
+{} en {}
 
 {} and {} are typing…
 {} en {} zijn aan het typen…
@@ -19056,6 +20011,9 @@ In de prullenbak gebleven: {} en {} meer.
 
 {} bytes
 {} bytes
+
+{} can use passwordless sudo on {}.
+{} kan sudo zonder wachtwoord gebruiken op {}.
 
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
 {} kan daar sudo gebruiken zonder wachtwoord, dus meldt Olo Rex Client zich aan als {}@{} en voert dit uit met sudo. Er verandert niets totdat sudo werkt.
@@ -19168,6 +20126,9 @@ Niet in de prullenbak teruggezet: {}. Kijk in ‘{}’.
 {} different commands, of {} run
 {} verschillende opdrachten van {} uitgevoerde opdrachten
 
+{} does not have sudo on this host
+{} heeft geen sudo op deze host
+
 {} doesn’t hold a JSON object.
 {} bevat geen JSON-object.
 
@@ -19239,6 +20200,12 @@ standaard {} dpi
 
 {} hasn’t answered for {} seconds
 {} antwoordt al {} seconden niet
+
+{} hosts are not supported yet
+{}-hosts worden nog niet ondersteund
+
+{} hosts cannot be deprovisioned automatically
+{}-hosts kunnen niet automatisch worden gedeprovisioneerd
 
 {} hours ago
 {} uur geleden
@@ -19909,6 +20876,9 @@ doorgaans {} µs per meting, langste {} µs
 {} — Advanced
 {} — Geavanceerd
 
+{} — Couldn’t connect to host daemon
+{} — Kan geen verbinding maken met de hostdaemon
+
 {} — Customized
 {} — Aangepast
 
@@ -20005,6 +20975,9 @@ quotum {1} van {0}
 {}, over Tailscale
 {}, via Tailscale
 
+{}, port {}
+{}, poort {}
+
 {}, resumed
 {}, hervat
 
@@ -20019,6 +20992,12 @@ quotum {1} van {0}
 
 {}, until {}
 {}, tot {}
+
+{}, which Set Up installed for containers
+{}, dat Instellen voor containers heeft geïnstalleerd
+
+{}, which Set Up installed for containers, and the subordinate ids it gave {}
+{}, dat Instellen voor containers heeft geïnstalleerd, en de ondergeschikte id’s die het aan {} gaf
 
 {}, {}
 {}, {}
@@ -20112,6 +21091,9 @@ quotum {1} van {0}
 
 {}: sign in again on this computer (each computer signs in as itself).
 {}: meld u op deze computer opnieuw aan. Elke computer gebruikt een eigen aanmelding.
+
+{}: the daemon keeps its temporary files in its state folder instead, and nothing is removed from ~/tmp.
+{}: de daemon bewaart zijn tijdelijke bestanden in plaats daarvan in zijn statusmap, en er wordt niets uit ~/tmp verwijderd.
 
 {}: the login keyring didn't take it ({}). Import the backup again once it does.
 {}: de aanmeldsleutelbos heeft de gegevens geweigerd ({}). Importeer de back-up opnieuw zodra de sleutelbos beschikbaar is.
@@ -20212,11 +21194,43 @@ Terminal van {}, ontgrendeld
 ~/.local/share/containers, ~/.local/share/flatpak
 ~/.local/share/containers, ~/.local/share/flatpak
 
+~/.local/state/olo-armada kept as requested
+~/.local/state/olo-armada op verzoek bewaard
+
+~/.local/state/olo-armada removed
+~/.local/state/olo-armada verwijderd
+
+~/.ssh/authorized_keys of olo-agent-armada is longer than {} MiB, or not a file, so Set Up neither reads it nor adds your key to it. Make it a file of keys as olo-agent-armada, or take it away.
+~/.ssh/authorized_keys van olo-agent-armada is groter dan {} MiB, of geen bestand, dus Instellen leest het niet en voegt uw sleutel er niet aan toe. Maak er als olo-agent-armada een bestand met sleutels van, of haal het weg.
+
 ~/Videos/raw, **/*.iso
 ~/Videos/raw, **/*.iso
 
 ~/go/pkg/mod, ~/.cache/go-build
 ~/go/pkg/mod, ~/.cache/go-build
+
+~/tmp belongs to another account
+~/tmp is van een ander account
+
+~/tmp holds over {n} files now, a person’s perhaps.
+one: ~/tmp bevat nu meer dan {n} bestand, misschien van een persoon.
+other: ~/tmp bevat nu meer dan {n} bestanden, misschien van een persoon.
+
+~/tmp holds {n} files now, a person’s perhaps.
+one: ~/tmp bevat nu {n} bestand, misschien van een persoon.
+other: ~/tmp bevat nu {n} bestanden, misschien van een persoon.
+
+~/tmp is a link, which isn’t followed
+~/tmp is een koppeling, die niet wordt gevolgd
+
+~/tmp is there, and empty.
+~/tmp bestaat en is leeg.
+
+~/tmp isn’t a folder
+~/tmp is geen map
+
+~/tmp isn’t there yet: the daemon makes it.
+~/tmp bestaat nog niet: de daemon maakt hem aan.
 
 ~/worktrees
 ~/worktrees
@@ -20489,6 +21503,9 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 
 “{}”’s folder is now {}. Agents already running stay where they are.
 De map van ‘{}’ is nu {}. Agents die al actief zijn, blijven waar ze zijn.
+
+… ({} earlier lines omitted)
+… ({} eerdere regels weggelaten)
 
 ↑↓ choose an app.
 Kies een app met ↑↓.

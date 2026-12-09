@@ -146,7 +146,7 @@ impl SetupTarget {
 
     pub fn display_host(&self) -> String {
         match self {
-            Self::Local => "this computer".into(),
+            Self::Local => olo_kit::words::tr("this computer").into(),
             Self::Remote { address, .. } => {
                 let (_, host, _) = parse_ssh_address(address);
                 if host.is_empty() { address.clone() } else { host }
@@ -345,13 +345,18 @@ fn container_packages(manager: &str, lacks: &[String]) -> Vec<(&'static str, &'s
     found
 }
 
-/// "a, b and c".
+/// "a, b and c", in the person's language.
 fn and_list(items: &[&str]) -> String {
     match items {
         [] => String::new(),
         [one] => (*one).to_owned(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [first, between @ .., last] => olo_kit::tr!("{} and {}", list(&[*first].into_iter().chain(between.iter().copied()).collect::<Vec<_>>()), last),
     }
+}
+
+/// "a, b, c", in the person's language.
+fn list(items: &[&str]) -> String {
+    items.iter().skip(1).fold(items.first().map(|f| (*f).to_owned()).unwrap_or_default(), |all, item| olo_kit::tr!("{}, {}", all, item))
 }
 
 /// What Set Up's "Let ACCOUNT run containers" did as it ran, from its own lines: written to
@@ -426,10 +431,10 @@ impl AccountTempProbe {
                 let cut_short = parts.next().is_some_and(|c| c.trim() == "cut");
                 AccountTempProbe::Folder { files, oldest_days: oldest_days.filter(|_| files > 0), cut_short }
             }
-            "unreadable" => AccountTempProbe::Unreadable { who: parts.next().map(str::trim).filter(|w| !w.is_empty()).unwrap_or("the account signed in").to_owned() },
-            "link" => AccountTempProbe::Refused("~/tmp is a link, which isn\u{2019}t followed".into()),
-            "file" => AccountTempProbe::Refused("~/tmp isn\u{2019}t a folder".into()),
-            "other" => AccountTempProbe::Refused("~/tmp belongs to another account".into()),
+            "unreadable" => AccountTempProbe::Unreadable { who: parts.next().map(str::trim).filter(|w| !w.is_empty()).unwrap_or(olo_kit::words::tr("the account signed in")).to_owned() },
+            "link" => AccountTempProbe::Refused(olo_kit::words::tr("~/tmp is a link, which isn\u{2019}t followed").into()),
+            "file" => AccountTempProbe::Refused(olo_kit::words::tr("~/tmp isn\u{2019}t a folder").into()),
+            "other" => AccountTempProbe::Refused(olo_kit::words::tr("~/tmp belongs to another account").into()),
             _ => return None,
         })
     }
@@ -437,24 +442,31 @@ impl AccountTempProbe {
     /// Set Up's line for the step that has what is unused in it removed: what is there now,
     /// read before anything is written.
     pub fn plan_line(&self) -> String {
-        let what = "Every program Olo Agent Armada starts has ~/tmp as its temporary folder (TMPDIR), each agent a folder of its own in it.";
-        let then = format!("From now on, files unused for {TEMP_DAYS} days are removed from ~/tmp");
-        let change = "(oa temp clean --days N there changes the days; 0 keeps everything.)";
+        // (Whole sentences, apart by a space: each language orders its own.)
+        let what = olo_kit::words::tr("Every program Olo Agent Armada starts has ~/tmp as its temporary folder (TMPDIR), each agent a folder of its own in it.");
+        let change = olo_kit::words::tr("(oa temp clean --days N there changes the days; 0 keeps everything.)");
+        let said = |these: &[&str]| these.iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join(" ");
         match self {
-            AccountTempProbe::Missing => format!("{what} ~/tmp isn\u{2019}t there yet: the daemon makes it. {then}. {change}"),
-            AccountTempProbe::Folder { files: 0, cut_short: false, .. } => format!("{what} ~/tmp is there, and empty. {then}. {change}"),
+            AccountTempProbe::Missing => {
+                said(&[what, olo_kit::words::tr("~/tmp isn\u{2019}t there yet: the daemon makes it."), &olo_kit::tr!("From now on, files unused for {} days are removed from ~/tmp.", TEMP_DAYS), change])
+            }
+            AccountTempProbe::Folder { files: 0, cut_short: false, .. } => {
+                said(&[what, olo_kit::words::tr("~/tmp is there, and empty."), &olo_kit::tr!("From now on, files unused for {} days are removed from ~/tmp.", TEMP_DAYS), change])
+            }
             AccountTempProbe::Folder { files, oldest_days, cut_short } => {
-                let s = if *files == 1 { "" } else { "s" };
-                let over = if *cut_short { "over " } else { "" };
+                let holds = if *cut_short {
+                    olo_kit::words::count(*files, "~/tmp holds over 1 file now, a person\u{2019}s perhaps.", "~/tmp holds over {n} files now, a person\u{2019}s perhaps.")
+                } else {
+                    olo_kit::words::count(*files, "~/tmp holds 1 file now, a person\u{2019}s perhaps.", "~/tmp holds {n} files now, a person\u{2019}s perhaps.")
+                };
                 let oldest = match oldest_days {
-                    Some(0) => ", the oldest changed today".to_owned(),
-                    Some(1) => ", the oldest last changed a day ago".to_owned(),
-                    Some(d) => format!(", the oldest last changed {d} days ago"),
+                    Some(0) => olo_kit::words::tr("The oldest was changed today.").to_owned(),
+                    Some(d) => olo_kit::words::count(*d, "The oldest was last changed 1 day ago.", "The oldest was last changed {n} days ago."),
                     None => String::new(),
                 };
-                format!("{what} ~/tmp holds {over}{files} file{s} now{oldest}, a person\u{2019}s perhaps. {then}, whoever\u{2019}s they are. {change}")
+                said(&[what, &holds, &oldest, &olo_kit::tr!("From now on, files unused for {} days are removed from ~/tmp, whoever\u{2019}s they are.", TEMP_DAYS), change])
             }
-            AccountTempProbe::Refused(why) => format!("{why}: the daemon keeps its temporary files in its state folder instead, and nothing is removed from ~/tmp."),
+            AccountTempProbe::Refused(why) => olo_kit::tr!("{}: the daemon keeps its temporary files in its state folder instead, and nothing is removed from ~/tmp.", why),
             // (Never planned: said on its own, [`Self::unread_line`].)
             AccountTempProbe::Unreadable { .. } => String::new(),
         }
@@ -466,13 +478,18 @@ impl AccountTempProbe {
     /// `mode`'s account's home (the agents' own account's, or the one signed in).
     pub fn unread_line(&self, mode: SetupMode) -> Option<String> {
         let AccountTempProbe::Unreadable { who } = self else { return None };
-        let whose = match mode {
-            SetupMode::DedicatedUser => format!("the home of the agents\u{2019} account, {DEFAULT_HOST_USER}, without sudo"),
-            SetupMode::LoginUser => "its own home".to_owned(),
-        };
-        Some(format!(
-            "Couldn\u{2019}t look in ~/tmp: {who} can\u{2019}t enter {whose}. Nothing there is removed by age until someone chooses: oa temp clean --days {TEMP_DAYS}, run as that account, starts it."
-        ))
+        Some(match mode {
+            SetupMode::DedicatedUser => olo_kit::tr!(
+                "Couldn\u{2019}t look in ~/tmp: {} can\u{2019}t enter the home of the agents\u{2019} account, olo-agent-armada, without sudo. Nothing there is removed by age until someone chooses: oa temp clean --days {}, run as that account, starts it.",
+                who,
+                TEMP_DAYS
+            ),
+            SetupMode::LoginUser => olo_kit::tr!(
+                "Couldn\u{2019}t look in ~/tmp: {} can\u{2019}t enter its own home. Nothing there is removed by age until someone chooses: oa temp clean --days {}, run as that account, starts it.",
+                who,
+                TEMP_DAYS
+            ),
+        })
     }
 }
 
@@ -485,26 +502,29 @@ impl HostProbe {
         let n = self.account_keys_unnamed;
         if n > 0 {
             let named = these.iter().any(|s| s.starts_with("~/.ssh/"));
-            let (one, many) = if named { ("1 other private key in ~/.ssh", "other private keys in ~/.ssh") } else { ("1 private key in ~/.ssh", "private keys in ~/.ssh") };
-            these.push(match n {
-                1 => one.to_owned(),
-                n if n > MOST_COUNTED => format!("more than {MOST_COUNTED} {many}"),
-                n => format!("{n} {many}"),
+            these.push(match (n, named) {
+                (n, true) if n > MOST_COUNTED => olo_kit::tr!("more than {} other private keys in ~/.ssh", MOST_COUNTED),
+                (n, false) if n > MOST_COUNTED => olo_kit::tr!("more than {} private keys in ~/.ssh", MOST_COUNTED),
+                (n, true) => olo_kit::words::count(n as u64, "1 other private key in ~/.ssh", "{n} other private keys in ~/.ssh"),
+                (n, false) => olo_kit::words::count(n as u64, "1 private key in ~/.ssh", "{n} private keys in ~/.ssh"),
             });
         }
         let m = self.account_ssh_unlooked;
         if m > 0 {
             these.push(match m {
-                1 => "1 file in ~/.ssh Set Up didn\u{2019}t look in".to_owned(),
-                m if m > MOST_COUNTED => format!("more than {MOST_COUNTED} files in ~/.ssh Set Up didn\u{2019}t look in"),
-                m => format!("{m} files in ~/.ssh Set Up didn\u{2019}t look in"),
+                m if m > MOST_COUNTED => olo_kit::tr!("more than {} files in ~/.ssh Set Up didn\u{2019}t look in", MOST_COUNTED),
+                m => olo_kit::words::count(m as u64, "1 file in ~/.ssh Set Up didn\u{2019}t look in", "{n} files in ~/.ssh Set Up didn\u{2019}t look in"),
             });
         }
+        let no_sandbox = olo_kit::words::tr(NO_SANDBOX);
         if these.is_empty() {
-            return NO_SANDBOX.to_owned();
+            return no_sandbox.to_owned();
         }
-        let whose = if mode == SetupMode::LoginUser { "yours" } else { "the agents\u{2019} account" };
-        format!("{NO_SANDBOX} Every agent can use these of {whose}: {}.", these.join(", "))
+        let these: Vec<&str> = these.iter().map(String::as_str).collect();
+        match mode {
+            SetupMode::LoginUser => olo_kit::tr!("{} Every agent can use these of yours: {}.", no_sandbox, list(&these)),
+            SetupMode::DedicatedUser => olo_kit::tr!("{} Every agent can use these of the agents\u{2019} account: {}.", no_sandbox, list(&these)),
+        }
     }
 
     /// Human-readable one-line host summary for the Confirm screen.
@@ -518,10 +538,10 @@ impl HostProbe {
         }
         parts.push(format!("{} ({})", if self.distro.is_empty() { &self.os } else { &self.distro }, self.arch));
         if !self.installed_clis.is_empty() {
-            parts.push(format!("CLIs: {}", self.installed_clis.join(", ")));
+            parts.push(olo_kit::tr!("CLIs: {}", self.installed_clis.join(", ")));
         }
         if self.rex_detected {
-            parts.push("Olo\u{00a0}Rex detected (untouched)".into());
+            parts.push(olo_kit::words::tr("Olo\u{00a0}Rex detected (untouched)").into());
         }
         parts.join(" · ")
     }
@@ -672,21 +692,21 @@ pub struct SetupFailure {
 pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep>, CantReason> {
     if probe.os != "Linux" {
         return Err(CantReason {
-            title: format!("{} hosts are not supported yet", probe.os),
-            detail: "Olo Agent Armada's host daemon (olo-armadad) runs on Linux with systemd. Choose a Linux host over SSH or run on a Linux machine.".into(),
+            title: olo_kit::tr!("{} hosts are not supported yet", probe.os),
+            detail: olo_kit::words::tr("Olo Agent Armada's host daemon (olo-armadad) runs on Linux with systemd. Choose a Linux host over SSH or run on a Linux machine.").into(),
         });
     }
     let release_arch = match probe.arch.as_str() {
         "x86_64" | "amd64" => "x86_64",
         "aarch64" | "arm64" => "aarch64",
         other => {
-            return Err(CantReason { title: format!("Unsupported CPU architecture ({other})"), detail: "Automatic host setup currently supports Linux x86_64 and aarch64.".into() });
+            return Err(CantReason { title: olo_kit::tr!("Unsupported CPU architecture ({})", other), detail: olo_kit::words::tr("Automatic host setup currently supports Linux x86_64 and aarch64.").into() });
         }
     };
     if !probe.has_systemd {
         return Err(CantReason {
-            title: "systemd is required on the target host".into(),
-            detail: "No systemctl was found on this host, so olo-armadad cannot be installed as a persistent service automatically.".into(),
+            title: olo_kit::words::tr("systemd is required on the target host").into(),
+            detail: olo_kit::words::tr("No systemctl was found on this host, so olo-armadad cannot be installed as a persistent service automatically.").into(),
         });
     }
 
@@ -707,7 +727,7 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         // (A file of keys there that Set Up doesn't read can't take the key: said before any
         // step runs, as the step would say it.)
         if need_key && probe.dedicated_keys_unread {
-            return Err(CantReason { title: format!("Your SSH key can\u{2019}t be added to {DEFAULT_HOST_USER}"), detail: format!("{} Then try again.", keys_unread_said()) });
+            return Err(CantReason { title: olo_kit::words::tr("Your SSH key can\u{2019}t be added to olo-agent-armada").into(), detail: olo_kit::tr!("{} Then try again.", keys_unread_said()) });
         }
         if need_user || need_key || !probe.dedicated_linger {
             // (Nothing but one key becomes a line, refused in words before any step runs.)
@@ -725,13 +745,13 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
             steps.push(SetupStep {
                 id: "dedicated-user",
                 title: if need_user {
-                    format!("Create isolated {DEFAULT_HOST_USER} user and authorize SSH key")
+                    olo_kit::words::tr("Create isolated olo-agent-armada user and authorize SSH key").into()
                 } else if need_key {
-                    format!("Authorize your SSH key on {DEFAULT_HOST_USER}")
+                    olo_kit::words::tr("Authorize your SSH key on olo-agent-armada").into()
                 } else {
-                    format!("Bring the {DEFAULT_HOST_USER} account up to date")
+                    olo_kit::words::tr("Bring the olo-agent-armada account up to date").into()
                 },
-                detail: "Creates a dedicated account for Olo Agent Armada so your own Linux user and Olo\u{00a0}Rex stay untouched.".into(),
+                detail: olo_kit::words::tr("Creates a dedicated account for Olo Agent Armada so your own Linux user and Olo\u{00a0}Rex stay untouched.").into(),
                 needs_root: true,
                 preview_cmd: render_step_script(&action, probe.is_local, true),
                 action,
@@ -753,7 +773,7 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
             let action = StepAction::InstallBinaryFromLocal { local_path: local_path.clone(), sha256_hex: sha, len };
             steps.push(SetupStep {
                 id: "install-binary",
-                title: if another_build { "Update olo-armadad and the \u{201c}oa\u{201d} command".into() } else { "Install olo-armadad and the \u{201c}oa\u{201d} command".into() },
+                title: if another_build { olo_kit::words::tr("Update olo-armadad and the \u{201c}oa\u{201d} command").into() } else { olo_kit::words::tr("Install olo-armadad and the \u{201c}oa\u{201d} command").into() },
                 detail: if probe.is_local {
                     olo_kit::words::tr("Copies the olo-armadad this app carries into a new folder of root\u{2019}s, checks the copy against its SHA-256 checksum, installs /usr/local/bin/olo-armadad from it, and links /usr/local/bin/oa.").to_owned()
                 } else {
@@ -766,15 +786,15 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         } else {
             let Some(fetcher) = probe.fetcher else {
                 return Err(CantReason {
-                    title: "Cannot download olo-armadad on this host".into(),
-                    detail: "Neither curl nor wget was found on the target host, and no matching-architecture local olo-armadad binary is available to upload.".into(),
+                    title: olo_kit::words::tr("Cannot download olo-armadad on this host").into(),
+                    detail: olo_kit::words::tr("Neither curl nor wget was found on the target host, and no matching-architecture local olo-armadad binary is available to upload.").into(),
                 });
             };
             let action = StepAction::InstallBinaryFromRelease { arch: release_arch.to_owned(), fetcher };
             steps.push(SetupStep {
                 id: "install-binary",
-                title: "Download and install olo-armadad and the \u{201c}oa\u{201d} command".into(),
-                detail: "Downloads the release binary and SHA-256 file into a temporary directory, verifies the checksum, installs /usr/local/bin/olo-armadad, and links /usr/local/bin/oa.".into(),
+                title: olo_kit::words::tr("Download and install olo-armadad and the \u{201c}oa\u{201d} command").into(),
+                detail: olo_kit::words::tr("Downloads the release binary and SHA-256 file into a temporary directory, verifies the checksum, installs /usr/local/bin/olo-armadad, and links /usr/local/bin/oa.").into(),
                 needs_root: true,
                 preview_cmd: render_step_script(&action, probe.is_local, true),
                 action,
@@ -796,8 +816,8 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         let action = StepAction::InstallScreenLibraries { manager };
         steps.push(SetupStep {
             id: "install-screen-libraries",
-            title: "Install what Agent Screens draw with".into(),
-            detail: "A screen is a whole Olo desktop of an agent\u{2019}s own, drawn in software on the host. This installs Mesa\u{2019}s software renderer and the system libraries it needs (about 150 MB); Olo itself is put under the account later, from the Agent Screens tab.".into(),
+            title: olo_kit::words::tr("Install what Agent Screens draw with").into(),
+            detail: olo_kit::words::tr("A screen is a whole Olo desktop of an agent\u{2019}s own, drawn in software on the host. This installs Mesa\u{2019}s software renderer and the system libraries it needs (about 150 MB); Olo itself is put under the account later, from the Agent Screens tab.").into(),
             needs_root: true,
             preview_cmd: render_step_script(&action, probe.is_local, true),
             action,
@@ -812,8 +832,12 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         let action = StepAction::InstallShell { user: DEFAULT_HOST_USER.to_owned(), install: !probe.brush_installed };
         steps.push(SetupStep {
             id: "install-shell",
-            title: if probe.brush_installed { format!("Make brush {DEFAULT_HOST_USER}\u{2019}s shell") } else { format!("Install brush and make it {DEFAULT_HOST_USER}\u{2019}s shell") },
-            detail: format!(
+            title: if probe.brush_installed {
+                olo_kit::words::tr("Make brush olo-agent-armada\u{2019}s shell").into()
+            } else {
+                olo_kit::words::tr("Install brush and make it olo-agent-armada\u{2019}s shell").into()
+            },
+            detail: olo_kit::tr!(
                 "brush {} is downloaded from its project on GitHub, checked against the build Olo knows, and tried before the account is given it. Your own account\u{2019}s shell is not changed.",
                 olo_host_setup::BRUSH_VERSION
             ),
@@ -835,8 +859,13 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         let action = StepAction::InstallQuicWrapper { target_user: target_user.clone(), target_home: target_home.clone(), bind_ip: bind_ip.clone(), needs_root };
         steps.push(SetupStep {
             id: "quic-wrapper",
-            title: format!("Configure CNSA 2.0 QUIC wrapper on {bind_ip}"),
-            detail: format!("Writes {target_home}/.local/bin/olo-armadad setting OLO_ARMADA_QUIC_BIND=\"{bind_ip}:0\" (never 0.0.0.0; a bind the host\u{2019}s own environment sets is kept) and execing {INSTALL_BIN_PATH}."),
+            title: olo_kit::tr!("Configure CNSA 2.0 QUIC wrapper on {}", bind_ip),
+            detail: olo_kit::tr!(
+                "Writes {}/.local/bin/olo-armadad setting OLO_ARMADA_QUIC_BIND=\"{}:0\" (never 0.0.0.0; a bind the host\u{2019}s own environment sets is kept) and execing {}.",
+                target_home,
+                bind_ip,
+                INSTALL_BIN_PATH
+            ),
             needs_root,
             preview_cmd: render_step_script(&action, probe.is_local, true),
             action,
@@ -850,8 +879,8 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
                 let action = StepAction::InstallDedicatedService { user: target_user.clone() };
                 steps.push(SetupStep {
                     id: "systemd-system",
-                    title: "Install and start olo-armadad.service".into(),
-                    detail: "Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.".into(),
+                    title: olo_kit::words::tr("Install and start olo-armadad.service").into(),
+                    detail: olo_kit::words::tr("Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.").into(),
                     needs_root: true,
                     preview_cmd: render_step_script(&action, probe.is_local, true),
                     action,
@@ -863,7 +892,7 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
                 let action = StepAction::EnableUserLinger { user: target_user.clone() };
                 steps.push(SetupStep {
                     id: "enable-linger",
-                    title: format!("Enable systemd lingering for {target_user}"),
+                    title: olo_kit::tr!("Enable systemd lingering for {}", target_user),
                     detail: olo_kit::words::tr("Keeps your olo-armadad user daemon and its projects’ agents running across SSH disconnects and reboots.").to_owned(),
                     needs_root: true,
                     preview_cmd: render_step_script(&action, probe.is_local, true),
@@ -874,8 +903,8 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
                 let action = StepAction::InstallLoginUserService { target_home: target_home.clone() };
                 steps.push(SetupStep {
                     id: "systemd-user",
-                    title: format!("Install and start user olo-armadad.service for {target_user}"),
-                    detail: format!("Writes {target_home}/.config/systemd/user/olo-armadad.service alongside (never touching) Olo\u{00a0}Rex."),
+                    title: olo_kit::tr!("Install and start user olo-armadad.service for {}", target_user),
+                    detail: olo_kit::tr!("Writes {}/.config/systemd/user/olo-armadad.service alongside (never touching) Olo\u{00a0}Rex.", target_home),
                     needs_root: false,
                     preview_cmd: render_step_script(&action, probe.is_local, true),
                     action,
@@ -898,8 +927,8 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         let action = StepAction::ReloadDaemon { target_user: target_user.clone(), as_dedicated, sha256_hex: sha };
         steps.push(SetupStep {
             id: "reload-daemon",
-            title: "Switch the running daemon to the new build".into(),
-            detail: "Reloads olo-armadad.service: the daemon re-executes itself and keeps every agent and terminal running. (A daemon from before in-place updates is restarted instead; its agents can be resumed.)".into(),
+            title: olo_kit::words::tr("Switch the running daemon to the new build").into(),
+            detail: olo_kit::words::tr("Reloads olo-armadad.service: the daemon re-executes itself and keeps every agent and terminal running. (A daemon from before in-place updates is restarted instead; its agents can be resumed.)").into(),
             needs_root: as_dedicated,
             preview_cmd: render_step_script(&action, probe.is_local, true),
             action,
@@ -918,8 +947,8 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         let action = StepAction::VerifyDaemon { target_user: target_user.clone(), as_dedicated };
         steps.push(SetupStep {
             id: "verify-daemon",
-            title: "Verify olo-armadad is healthy".into(),
-            detail: "Checks that the daemon socket responds to \u{201c}oa status --json\u{201d} and is ready to accept connections.".into(),
+            title: olo_kit::words::tr("Verify olo-armadad is healthy").into(),
+            detail: olo_kit::words::tr("Checks that the daemon socket responds to \u{201c}oa status --json\u{201d} and is ready to accept connections.").into(),
             needs_root: as_dedicated,
             preview_cmd: render_step_script(&action, probe.is_local, true),
             action,
@@ -935,7 +964,7 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         let action = StepAction::CleanTempByAge { target_user, as_dedicated, days: TEMP_DAYS };
         steps.push(SetupStep {
             id: "temp-clean",
-            title: format!("Remove files unused for {TEMP_DAYS} days from ~/tmp"),
+            title: olo_kit::tr!("Remove files unused for {} days from ~/tmp", TEMP_DAYS),
             detail: temp.plan_line(),
             needs_root: as_dedicated,
             preview_cmd: render_step_script(&action, probe.is_local, true),
@@ -950,8 +979,8 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
     // Check sudo requirement only if at least one step actually needs root.
     if steps.iter().any(|s| s.needs_root) && !probe.is_root && !probe.has_sudo {
         return Err(CantReason {
-            title: format!("{} does not have sudo on this host", probe.login_user),
-            detail: "Automatic setup requires a user with sudo access (or root). Connect as a user in the sudo or wheel group.".into(),
+            title: olo_kit::tr!("{} does not have sudo on this host", probe.login_user),
+            detail: olo_kit::words::tr("Automatic setup requires a user with sudo access (or root). Connect as a user in the sudo or wheel group.").into(),
         });
     }
 
@@ -1062,26 +1091,27 @@ fn containers_step(probe: &HostProbe, req: &SetupRequest, user: &str, home: &str
     let lingers = if login { probe.linger_enabled } else { probe.dedicated_user_exists && probe.dedicated_linger };
     let mut said = Vec::new();
     if !packages.is_empty() {
-        said.push(format!("Installs {}, which this host lacks.", and_list(&packages)));
+        said.push(olo_kit::tr!("Installs {}, which this host lacks.", and_list(&packages)));
     }
     if !found.subids {
-        said.push(format!("Gives {user} subordinate ids (65,536, in /etc/subuid and /etc/subgid), which podman maps a container\u{2019}s users to."));
+        said.push(olo_kit::tr!("Gives {} subordinate ids (65,536, in /etc/subuid and /etc/subgid), which podman maps a container\u{2019}s users to.", user));
     }
     if found.socket != Some(true) {
-        said.push(format!(
-            "Turns on {user}\u{2019}s own podman service (podman.socket{}), which agents\u{2019} podman talks to.",
-            if found.socket.is_none() { ", where it isn\u{2019}t on already" } else { "" }
-        ));
+        said.push(if found.socket.is_none() {
+            olo_kit::tr!("Turns on {}\u{2019}s own podman service (podman.socket, where it isn\u{2019}t on already), which agents\u{2019} podman talks to.", user)
+        } else {
+            olo_kit::tr!("Turns on {}\u{2019}s own podman service (podman.socket), which agents\u{2019} podman talks to.", user)
+        });
         if login {
-            said.push(format!("This is your own account: systemd writes one link in it, {home}/.config/systemd/user/sockets.target.wants/podman.socket."));
+            said.push(olo_kit::tr!("This is your own account: systemd writes one link in it, {}/.config/systemd/user/sockets.target.wants/podman.socket.", home));
         }
     }
-    said.push(format!("The service runs while {user} lingers{}.", if lingers { ", as it does" } else { ", which a step above turns on" }));
-    said.push("A container an agent starts outlives the agent\u{2019}s stop.".to_owned());
+    said.push(if lingers { olo_kit::tr!("The service runs while {} lingers, as it does.", user) } else { olo_kit::tr!("The service runs while {} lingers, which a step above turns on.", user) });
+    said.push(olo_kit::words::tr("A container an agent starts outlives the agent\u{2019}s stop.").to_owned());
     let action = StepAction::LetRunContainers { user: user.to_owned(), manager, lacks: found.lacks.clone(), subids: !found.subids, as_root };
     Some(SetupStep {
         id: "containers",
-        title: format!("Let {user} run containers"),
+        title: olo_kit::tr!("Let {} run containers", user),
         detail: said.join(" "),
         needs_root: as_root,
         preview_cmd: render_step_script(&action, probe.is_local, true),
@@ -1176,10 +1206,8 @@ fn take_back_step(probe: &HostProbe, req: &SetupRequest) -> Option<SetupStep> {
     let action = StepAction::TakeBackSudo { user: DEFAULT_HOST_USER.to_owned() };
     Some(SetupStep {
         id: "take-back-sudo",
-        title: format!("Take back {DEFAULT_HOST_USER}\u{2019}s passwordless sudo"),
-        detail: format!(
-            "Removes {SUDOERS_DIR}/{DEFAULT_HOST_USER} where a Set Up wrote it, and nothing else: one written by hand is left, and named. Agents here then run nothing as root; what they started as root runs on till it ends."
-        ),
+        title: olo_kit::words::tr("Take back olo-agent-armada\u{2019}s passwordless sudo").into(),
+        detail: olo_kit::words::tr("Removes /etc/sudoers.d/olo-agent-armada where a Set Up wrote it, and nothing else: one written by hand is left, and named. Agents here then run nothing as root; what they started as root runs on till it ends.").into(),
         needs_root: true,
         preview_cmd: render_step_script(&action, probe.is_local, true),
         action,
@@ -1403,8 +1431,8 @@ impl Runner {
         }
         let Some(pw) = sudo_password else {
             return Err(SetupFailure {
-                title: "Sudo Password Required".into(),
-                detail: "Enter your sudo password to continue.".into(),
+                title: olo_kit::words::tr("Sudo Password Required").into(),
+                detail: olo_kit::words::tr("Enter your sudo password to continue.").into(),
                 output: String::new(),
                 is_cant: false,
                 changed_host: false,
@@ -1414,8 +1442,8 @@ impl Runner {
         };
         let stdin = Zeroizing::new(format!("{pw}\n"));
         let out = self.exec("sudo -k -S -p '' -v", Some(stdin.as_bytes()), Duration::from_secs(15), |_| {}).map_err(|e| SetupFailure {
-            title: "Couldn’t Verify Sudo Password".into(),
-            detail: "Failed to run sudo validation on the host. Nothing was changed.".into(),
+            title: olo_kit::words::tr("Couldn’t Verify Sudo Password").into(),
+            detail: olo_kit::words::tr("Failed to run sudo validation on the host. Nothing was changed.").into(),
             output: e,
             is_cant: false,
             changed_host: false,
@@ -1424,8 +1452,8 @@ impl Runner {
         })?;
         if out.exit_code != 0 {
             return Err(SetupFailure {
-                title: "Sudo Password Rejected".into(),
-                detail: "sudo rejected the password. Check your sudo password and try again.".into(),
+                title: olo_kit::words::tr("Sudo Password Rejected").into(),
+                detail: olo_kit::words::tr("sudo rejected the password. Check your sudo password and try again.").into(),
                 output: out.stderr.trim().to_owned(),
                 is_cant: false,
                 changed_host: false,
@@ -1448,16 +1476,16 @@ impl Runner {
         if probe.passwordless_sudo {
             self.exec(&format!("sudo -n {wrapped}"), input, timeout, on_line)
         } else if input.is_some() {
-            Err("This step\u{2019}s input would be sudo\u{2019}s, which asks for a password here.".into())
+            Err(olo_kit::words::tr("This step\u{2019}s input would be sudo\u{2019}s, which asks for a password here.").into())
         } else if let Some(pw) = sudo_password {
             let stdin = Zeroizing::new(format!("{pw}\n"));
             let out = self.exec(&format!("sudo -S -p '' {wrapped}"), Some(stdin.as_bytes()), timeout, on_line)?;
             if out.exit_code != 0 && (out.stderr.contains("Sorry, try again") || out.stderr.contains("incorrect password") || out.stderr.contains("authentication failure")) {
-                return Err("sudo rejected the password. Check your sudo password and try again.".into());
+                return Err(olo_kit::words::tr("sudo rejected the password. Check your sudo password and try again.").into());
             }
             Ok(out)
         } else {
-            Err("sudo requires a password on this host".into())
+            Err(olo_kit::words::tr("sudo requires a password on this host").into())
         }
     }
 }
@@ -2085,8 +2113,8 @@ pub fn inspect_host(req: &SetupRequest, key_passphrase: Option<&str>) -> Result<
     let blob = extract_key_blob(auth_pubkey.as_deref());
     let script = probe_script(req.mode, blob.as_deref());
     let out = runner.exec(&script, None, Duration::from_secs(20), |_| {}).map_err(|e| SetupFailure {
-        title: format!("Couldn’t Inspect {}", req.target.display_host()),
-        detail: format!("Connected to the host, but reading system information failed. Nothing on {} was changed.", req.target.display_host()),
+        title: olo_kit::tr!("Couldn’t Inspect {}", req.target.display_host()),
+        detail: olo_kit::tr!("Connected to the host, but reading system information failed. Nothing on {} was changed.", req.target.display_host()),
         output: e,
         is_cant: false,
         changed_host: false,
@@ -2168,8 +2196,8 @@ pub fn execute_setup(
     // leaves the host completely untouched (`changed_host: false`).
     if !steps.is_empty() && stop_flag.load(Ordering::SeqCst) {
         return Err(SetupFailure {
-            title: "Setup Stopped".into(),
-            detail: format!("Stopped before step 1 of {} ({}). Nothing on the host was changed.", total, steps[0].title),
+            title: olo_kit::words::tr("Setup Stopped").into(),
+            detail: olo_kit::tr!("Stopped before step 1 of {} ({}). Nothing on the host was changed.", total, steps[0].title),
             output: String::new(),
             is_cant: false,
             changed_host: false,
@@ -2198,8 +2226,8 @@ pub fn execute_setup(
     for (idx, step) in steps.iter().enumerate() {
         if stop_flag.load(Ordering::SeqCst) {
             return Err(SetupFailure {
-                title: "Setup Stopped".into(),
-                detail: format!("Stopped before step {} of {} ({}). No further changes were made.", idx + 1, total, step.title),
+                title: olo_kit::words::tr("Setup Stopped").into(),
+                detail: olo_kit::tr!("Stopped before step {} of {} ({}). No further changes were made.", idx + 1, total, step.title),
                 output: String::new(),
                 is_cant: false,
                 changed_host: !completed.is_empty(),
@@ -2237,13 +2265,12 @@ pub fn execute_setup(
             let detail = if refused {
                 reason
             } else if completed.is_empty() {
-                format!("{reason} Click Try Again to re-inspect the host and retry.")
+                olo_kit::tr!("{} Click Try Again to re-inspect the host and retry.", reason)
             } else {
                 let n = completed.len();
-                let s = if n == 1 { "" } else { "s" };
-                format!("{reason} {n} earlier step{s} completed — click Try Again to re-inspect the host and resume from what remains.")
+                format!("{reason} {}", olo_kit::words::count(n as u64, "1 earlier step completed — click Try Again to re-inspect the host and resume from what remains.", "{n} earlier steps completed — click Try Again to re-inspect the host and resume from what remains."))
             };
-            SetupFailure { title: format!("Step {} Failed: {}", idx + 1, step.title), detail, output, is_cant: false, changed_host: true, sudo_rejected: false, completed_steps: completed.clone() }
+            SetupFailure { title: olo_kit::tr!("Step {} Failed: {}", idx + 1, step.title), detail, output, is_cant: false, changed_host: true, sudo_rejected: false, completed_steps: completed.clone() }
         })?;
         completed.push(step.title.clone());
         on_progress(SetupProgress::StepDone { index: idx });
@@ -2303,8 +2330,8 @@ pub fn execute_setup(
 
     // Final end-to-end connection verification (Local socket, CNSA 2.0 QUIC, or SSH Tunnel fallback).
     let (conn, hello) = ArmadaConn::connect(&host_entry, &req.user).map_err(|e| SetupFailure {
-        title: "Daemon Started, but Connecting Failed".into(),
-        detail: "Olo Agent Armada installed and started olo-armadad, but the client could not complete the final handshake.".into(),
+        title: olo_kit::words::tr("Daemon Started, but Connecting Failed").into(),
+        detail: olo_kit::words::tr("Olo Agent Armada installed and started olo-armadad, but the client could not complete the final handshake.").into(),
         output: e,
         is_cant: false,
         changed_host: true,
@@ -2326,8 +2353,8 @@ fn connect_runner(target: &SetupTarget, key_passphrase: Option<&str>) -> Result<
             let (user, host, port) = parse_ssh_address(address);
             if host.is_empty() {
                 return Err(SetupFailure {
-                    title: "Missing SSH Host".into(),
-                    detail: "Enter an SSH address such as user@host or user@host:2222.".into(),
+                    title: olo_kit::words::tr("Missing SSH Host").into(),
+                    detail: olo_kit::words::tr("Enter an SSH address such as user@host or user@host:2222.").into(),
                     output: String::new(),
                     is_cant: false,
                     changed_host: false,
@@ -2336,8 +2363,8 @@ fn connect_runner(target: &SetupTarget, key_passphrase: Option<&str>) -> Result<
                 });
             }
             let rt = tokio::runtime::Builder::new_multi_thread().enable_all().worker_threads(2).build().map_err(|e| SetupFailure {
-                title: "Internal Runtime Error".into(),
-                detail: "Could not start background SSH runtime.".into(),
+                title: olo_kit::words::tr("Internal Runtime Error").into(),
+                detail: olo_kit::words::tr("Could not start background SSH runtime.").into(),
                 output: e.to_string(),
                 is_cant: false,
                 changed_host: false,
@@ -2345,8 +2372,8 @@ fn connect_runner(target: &SetupTarget, key_passphrase: Option<&str>) -> Result<
                 completed_steps: Vec::new(),
             })?;
             let (ssh, info) = rt.block_on(connect_and_auth_ssh(&user, &host, port, auth, key_passphrase)).map_err(|e| SetupFailure {
-                title: format!("Couldn’t Sign In to {user}@{host}"),
-                detail: format!("Verify the SSH address and that your SSH key (agent, op://, or key file) is authorized for this user. Nothing on {host} was changed."),
+                title: olo_kit::tr!("Couldn’t Sign In to {}@{}", user, host),
+                detail: olo_kit::tr!("Verify the SSH address and that your SSH key (agent, op://, or key file) is authorized for this user. Nothing on {} was changed.", host),
                 output: e,
                 is_cant: false,
                 changed_host: false,
@@ -2515,8 +2542,8 @@ fn roots_in_local_sh() -> String {
 /// Why the agents' account's `~/.ssh/authorized_keys` takes no key, in the same words where
 /// the probe finds it and where the step does ([`KEYS_MOST`]).
 fn keys_unread_said() -> String {
-    format!(
-        "~/.ssh/authorized_keys of {DEFAULT_HOST_USER} is longer than {} MiB, or not a file, so Set Up neither reads it nor adds your key to it. Make it a file of keys as {DEFAULT_HOST_USER}, or take it away.",
+    olo_kit::tr!(
+        "~/.ssh/authorized_keys of olo-agent-armada is longer than {} MiB, or not a file, so Set Up neither reads it nor adds your key to it. Make it a file of keys as olo-agent-armada, or take it away.",
         KEYS_MOST >> 20
     )
 }
@@ -2526,13 +2553,13 @@ fn keys_unread_said() -> String {
 fn said_of_the_account(line: &str) -> Option<String> {
     let mut parts = line.trim_end().split('\t');
     match (parts.next()?, parts.next(), parts.next()) {
-        (LINK_IN_THE_WAY, Some(path), Some(to)) => Some(olo_kit::en!(
+        (LINK_IN_THE_WAY, Some(path), Some(to)) => Some(olo_kit::tr!(
             "{} is a link to {}: Set Up makes nothing through a link in olo-agent-armada\u{2019}s home. Take the link away as olo-agent-armada, then click Try Again.",
             path,
             plain_said(to)
         )),
-        (ROOT_OWNS, Some(path), None) => Some(olo_kit::en!("{} is root\u{2019}s: Set Up gives back only ~/.local itself, and leaves this as it is.", plain_said(path))),
-        (KEYS_IN_THE_WAY, Some(_), None) => Some(format!("{} Then click Try Again.", keys_unread_said())),
+        (ROOT_OWNS, Some(path), None) => Some(olo_kit::tr!("{} is root\u{2019}s: Set Up gives back only ~/.local itself, and leaves this as it is.", plain_said(path))),
+        (KEYS_IN_THE_WAY, Some(_), None) => Some(olo_kit::tr!("{} Then click Try Again.", keys_unread_said())),
         _ => None,
     }
 }
@@ -2991,14 +3018,14 @@ fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Op
     if let StepAction::InstallBinaryFromLocal { local_path, .. } = action
         && !probe.is_local
     {
-        emit(&format!("Uploading {} over SSH…", local_path.display()));
-        let bytes = std::fs::read(local_path).map_err(|e| ("Could not read local olo-armadad binary.".into(), e.to_string()))?;
-        let up = runner.exec(&remote_upload_script(), Some(&bytes), Duration::from_secs(120), |_| {}).map_err(|e| ("Uploading binary over SSH failed.".into(), e))?;
+        emit(&olo_kit::tr!("Uploading {} over SSH…", local_path.display()));
+        let bytes = std::fs::read(local_path).map_err(|e| (olo_kit::words::tr("Could not read local olo-armadad binary.").into(), e.to_string()))?;
+        let up = runner.exec(&remote_upload_script(), Some(&bytes), Duration::from_secs(120), |_| {}).map_err(|e| (olo_kit::words::tr("Uploading binary over SSH failed.").into(), e))?;
         let printed = up.stdout.clone();
         check_ok(up)?;
-        script = install_from_upload_script(&printed, &script).ok_or_else(|| ("The upload said no folder of its own.".to_owned(), printed.clone()))?;
+        script = install_from_upload_script(&printed, &script).ok_or_else(|| (olo_kit::words::tr("The upload said no folder of its own.").to_owned(), printed.clone()))?;
         uploaded = printed.lines().map(str::trim).rfind(|l| !l.is_empty()).map(str::to_owned);
-        emit("Verifying SHA-256 and installing to /usr/local/bin…");
+        emit(olo_kit::words::tr("Verifying SHA-256 and installing to /usr/local/bin…"));
     }
 
     let needs_root = step_runs_as_root(action);
@@ -3019,7 +3046,7 @@ fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Op
     };
     let input = input.as_deref().map(str::as_bytes);
     let out = if needs_root { runner.exec_as_root(probe, &script, sudo_pw, input, timeout, &mut emit) } else { runner.exec(&script, input, timeout, &mut emit) }
-        .map_err(|e| ("Command execution failed.".into(), e));
+        .map_err(|e| (olo_kit::words::tr("Command execution failed.").into(), e));
     // (The upload's folder, removed by whoever made it, the step done or not.)
     if let Some(dir) = uploaded {
         let _ = runner.exec(&format!("rm -rf -- '{}'", sh_escape(&dir)), None, Duration::from_secs(30), |_| {});
@@ -3056,7 +3083,7 @@ fn check_ok(out: ExecOutput) -> Result<(), (String, String)> {
     }
     let combined = format!("{}\n{}", out.stdout.trim(), out.stderr.trim()).trim().to_owned();
     let refused = combined.lines().filter(|l| refused_by_the_account(l)).find_map(said_of_the_account);
-    Err((refused.unwrap_or_else(|| format!("Exited with status {}.", out.exit_code)), combined))
+    Err((refused.unwrap_or_else(|| olo_kit::tr!("Exited with status {}.", out.exit_code)), combined))
 }
 
 fn write_provision_receipt(runner: &Runner, probe: &HostProbe, mode: SetupMode, receipt: &ProvisionReceipt, sudo_pw: Option<&str>) -> Result<(), String> {
@@ -3150,13 +3177,13 @@ impl DeprovisionProbe {
         }
         parts.push(format!("{} ({})", if self.distro.is_empty() { &self.os } else { &self.distro }, self.arch));
         if self.dedicated_user_exists {
-            parts.push(format!("user {DEFAULT_HOST_USER} present"));
+            parts.push(olo_kit::words::tr("user olo-agent-armada present").into());
         }
         if self.system_unit_active || self.user_unit_active {
-            parts.push("olo-armadad running".into());
+            parts.push(olo_kit::words::tr("olo-armadad running").into());
         }
         if self.rex_detected {
-            parts.push("Olo\u{00a0}Rex detected (untouched)".into());
+            parts.push(olo_kit::words::tr("Olo\u{00a0}Rex detected (untouched)").into());
         }
         parts.join(" · ")
     }
@@ -3299,27 +3326,24 @@ pub struct DeprovisionSuccess {
 pub fn deprovision_unread(probe: &DeprovisionProbe, remove_data_and_user: bool) -> Option<String> {
     let unread = probe.receipt_unread;
     let user = format!("~/{USER_RECEIPT}");
-    let (records, its, paths) = match (unread.system, unread.user) {
+    let (two, paths) = match (unread.system, unread.user) {
         (false, false) => return None,
-        (true, false) => ("record", "its", SYSTEM_RECEIPT_PATH.to_owned()),
-        (false, true) => ("record", "its", user),
-        (true, true) => ("records", "their", format!("{SYSTEM_RECEIPT_PATH} and {user}")),
+        (true, false) => (false, SYSTEM_RECEIPT_PATH.to_owned()),
+        (false, true) => (false, user),
+        (true, true) => (true, and_list(&[SYSTEM_RECEIPT_PATH, &user])),
     };
-    let mut kept = Vec::new();
-    if probe.dedicated_user_exists && remove_data_and_user {
-        kept.push(format!("the agents\u{2019} account {DEFAULT_HOST_USER}"));
-    }
-    if probe.has_system_receipt_dir {
-        kept.push("the folder /etc/olo-agent-armada".to_owned());
-    }
-    let kept: Vec<&str> = kept.iter().map(String::as_str).collect();
-    Some(match kept.len() {
-        0 => format!("Set Up\u{2019}s {records} on this host ({paths}) couldn\u{2019}t be read, so Deprovision undoes nothing on {its} word; remove the {records} and deprovision again to undo what Set Up did."),
-        n => format!(
-            "Set Up\u{2019}s {records} on this host ({paths}) couldn\u{2019}t be read, so Deprovision keeps {} and undoes nothing on {its} word; remove the {records} and deprovision again to remove {}.",
-            and_list(&kept),
-            if n == 1 { "it" } else { "them" },
-        ),
+    let account = probe.dedicated_user_exists && remove_data_and_user;
+    let folder = probe.has_system_receipt_dir;
+    // (Whole sentences: what is kept is said in its place in each, as each language has it.)
+    Some(match (two, account, folder) {
+        (false, false, false) => olo_kit::tr!("Set Up\u{2019}s record on this host ({}) couldn\u{2019}t be read, so Deprovision undoes nothing on its word; remove the record and deprovision again to undo what Set Up did.", paths),
+        (true, false, false) => olo_kit::tr!("Set Up\u{2019}s records on this host ({}) couldn\u{2019}t be read, so Deprovision undoes nothing on their word; remove the records and deprovision again to undo what Set Up did.", paths),
+        (false, true, false) => olo_kit::tr!("Set Up\u{2019}s record on this host ({}) couldn\u{2019}t be read, so Deprovision keeps the agents\u{2019} account olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove it.", paths),
+        (true, true, false) => olo_kit::tr!("Set Up\u{2019}s records on this host ({}) couldn\u{2019}t be read, so Deprovision keeps the agents\u{2019} account olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove it.", paths),
+        (false, false, true) => olo_kit::tr!("Set Up\u{2019}s record on this host ({}) couldn\u{2019}t be read, so Deprovision keeps the folder /etc/olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove it.", paths),
+        (true, false, true) => olo_kit::tr!("Set Up\u{2019}s records on this host ({}) couldn\u{2019}t be read, so Deprovision keeps the folder /etc/olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove it.", paths),
+        (false, true, true) => olo_kit::tr!("Set Up\u{2019}s record on this host ({}) couldn\u{2019}t be read, so Deprovision keeps the agents\u{2019} account olo-agent-armada and the folder /etc/olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove them.", paths),
+        (true, true, true) => olo_kit::tr!("Set Up\u{2019}s records on this host ({}) couldn\u{2019}t be read, so Deprovision keeps the agents\u{2019} account olo-agent-armada and the folder /etc/olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove them.", paths),
     })
 }
 
@@ -3334,22 +3358,21 @@ pub fn deprovision_leaves(probe: &DeprovisionProbe, removes_user: bool) -> Optio
     let packages: Vec<&str> = r.installed_container_packages.iter().map(String::as_str).collect();
     let left = match (packages.is_empty(), ids) {
         (true, false) => None,
-        (false, false) => Some(format!("{}, which Set Up installed for containers", and_list(&packages))),
-        (true, true) => Some(format!("the subordinate ids Set Up gave {user}")),
-        (false, true) => Some(format!("{}, which Set Up installed for containers, and the subordinate ids it gave {user}", and_list(&packages))),
+        (false, false) => Some(olo_kit::tr!("{}, which Set Up installed for containers", and_list(&packages))),
+        (true, true) => Some(olo_kit::tr!("the subordinate ids Set Up gave {}", user)),
+        (false, true) => Some(olo_kit::tr!("{}, which Set Up installed for containers, and the subordinate ids it gave {}", and_list(&packages), user)),
     };
-    let left = left.map(|left| format!("Left on the host: {left}. Deprovision removes no package and no subordinate id; remove them by hand where nothing else uses them."));
+    let left = left.map(|left| olo_kit::tr!("Left on the host: {}. Deprovision removes no package and no subordinate id; remove them by hand where nothing else uses them.", left));
     // (Names of packages Set Up never installs, which the record on the host has all the same:
     // counted, never named, and never said to be Set Up's.)
     let never = match r.other_packages {
         0 => return left,
-        1 => "1 package".to_owned(),
-        n if n > MOST_COUNTED => format!("more than {MOST_COUNTED} packages"),
-        n => format!("{n} packages"),
+        n if n > MOST_COUNTED => olo_kit::tr!("more than {} packages", MOST_COUNTED),
+        n => olo_kit::words::count(n as u64, "1 package", "{n} packages"),
     };
     Some(match left {
-        Some(left) => format!("{left} Set Up\u{2019}s record on the host also names {never} it never installs."),
-        None => format!("Set Up\u{2019}s record on the host names {never} it never installs. Deprovision removes no package."),
+        Some(left) => olo_kit::tr!("{} Set Up\u{2019}s record on the host also names {} it never installs.", left, never),
+        None => olo_kit::tr!("Set Up\u{2019}s record on the host names {} it never installs. Deprovision removes no package.", never),
     })
 }
 
@@ -3357,9 +3380,9 @@ pub fn deprovision_leaves(probe: &DeprovisionProbe, removes_user: bool) -> Optio
 /// account stays: left, and named (Ben's E5: "a file written by hand is left and named"), as
 /// Set Up's Confirm page says it ([`AgentsSudo::said`](crate::config::AgentsSudo::said)).
 pub fn deprovision_leaves_sudoers(probe: &DeprovisionProbe, removes_user: bool) -> Option<&'static str> {
-    (probe.dedicated_sudoers_by_hand && probe.dedicated_user_exists && !removes_user).then_some(
-        "/etc/sudoers.d/olo-agent-armada wasn\u{2019}t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.",
-    )
+    (probe.dedicated_sudoers_by_hand && probe.dedicated_user_exists && !removes_user).then(|| {
+        olo_kit::words::tr("/etc/sudoers.d/olo-agent-armada wasn\u{2019}t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.")
+    })
 }
 
 /// Pure deprovision planner: computes the exact minimal set of inverse steps
@@ -3367,7 +3390,7 @@ pub fn deprovision_leaves_sudoers(probe: &DeprovisionProbe, removes_user: bool) 
 /// Olo Rex and pre-existing user settings (such as pre-existing linger) are never disturbed.
 pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> Result<Vec<DeprovisionStep>, CantReason> {
     if probe.os != "Linux" {
-        return Err(CantReason { title: format!("{} hosts cannot be deprovisioned automatically", probe.os), detail: "Automatic host deprovisioning supports Linux hosts with systemd.".into() });
+        return Err(CantReason { title: olo_kit::tr!("{} hosts cannot be deprovisioned automatically", probe.os), detail: olo_kit::words::tr("Automatic host deprovisioning supports Linux hosts with systemd.").into() });
     }
 
     let mut steps = Vec::new();
@@ -3377,8 +3400,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::RemoveSystemService;
         steps.push(DeprovisionStep {
             id: "rm-system-service",
-            title: "Stop and remove system olo-armadad.service".into(),
-            detail: "Stops the dedicated Olo Agent Armada daemon and removes its systemd unit files.".into(),
+            title: olo_kit::words::tr("Stop and remove system olo-armadad.service").into(),
+            detail: olo_kit::words::tr("Stops the dedicated Olo Agent Armada daemon and removes its systemd unit files.").into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -3390,8 +3413,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::RemoveUserService { target_home: probe.login_home.clone() };
         steps.push(DeprovisionStep {
             id: "rm-user-service",
-            title: format!("Stop and remove user olo-armadad.service for {}", probe.login_user),
-            detail: "Stops your user-level Olo Agent Armada daemon without touching rex.service or olo-pool.service.".into(),
+            title: olo_kit::tr!("Stop and remove user olo-armadad.service for {}", probe.login_user),
+            detail: olo_kit::words::tr("Stops your user-level Olo Agent Armada daemon without touching rex.service or olo-pool.service.").into(),
             needs_root: false,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -3409,8 +3432,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
             let action = DeprovisionAction::DisablePodmanSocket { user: user.clone(), as_root: dedicated };
             steps.push(DeprovisionStep {
                 id: "disable-podman-socket",
-                title: format!("Turn off {user}\u{2019}s podman service"),
-                detail: "Set Up turned it on for agents\u{2019} containers; turning it off stops the containers it runs.".into(),
+                title: olo_kit::tr!("Turn off {}\u{2019}s podman service", user),
+                detail: olo_kit::words::tr("Set Up turned it on for agents\u{2019} containers; turning it off stops the containers it runs.").into(),
                 needs_root: dedicated,
                 preview_cmd: render_deprovision_script(&action, true),
                 action,
@@ -3424,8 +3447,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::DisableUserLinger { user: probe.login_user.clone() };
         steps.push(DeprovisionStep {
             id: "disable-linger",
-            title: format!("Restore systemd lingering to off for {}", probe.login_user),
-            detail: "Lingering was disabled before Olo Agent Armada was set up; turning it back off restores the original state.".into(),
+            title: olo_kit::tr!("Restore systemd lingering to off for {}", probe.login_user),
+            detail: olo_kit::words::tr("Lingering was disabled before Olo Agent Armada was set up; turning it back off restores the original state.").into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -3437,8 +3460,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::RemoveUserWrappers { target_home: probe.login_home.clone(), remove_wrapper: probe.has_user_quic_wrapper, remove_oa_link: probe.has_user_oa_link };
         steps.push(DeprovisionStep {
             id: "rm-user-wrappers",
-            title: "Remove ~/.local/bin Olo Agent Armada wrappers".into(),
-            detail: "Removes the QUIC bridge wrapper and \u{201c}oa\u{201d} symlink while leaving ~/.local/bin/olo untouched.".into(),
+            title: olo_kit::words::tr("Remove ~/.local/bin Olo Agent Armada wrappers").into(),
+            detail: olo_kit::words::tr("Removes the QUIC bridge wrapper and \u{201c}oa\u{201d} symlink while leaving ~/.local/bin/olo untouched.").into(),
             needs_root: false,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -3451,8 +3474,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::RemoveSystemBinaries;
         steps.push(DeprovisionStep {
             id: "rm-system-binaries",
-            title: "Remove /usr/local/bin/olo-armadad and the \u{201c}oa\u{201d} command".into(),
-            detail: "Removes the installed Olo Agent Armada binaries from /usr/local/bin.".into(),
+            title: olo_kit::words::tr("Remove /usr/local/bin/olo-armadad and the \u{201c}oa\u{201d} command").into(),
+            detail: olo_kit::words::tr("Removes the installed Olo Agent Armada binaries from /usr/local/bin.").into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -3472,8 +3495,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::RemoveDedicatedSudoers { user: DEFAULT_HOST_USER.into() };
         steps.push(DeprovisionStep {
             id: "rm-sudoers",
-            title: format!("Remove /etc/sudoers.d/{DEFAULT_HOST_USER}"),
-            detail: "Removes the dedicated Olo Agent Armada sudoers drop-in.".into(),
+            title: olo_kit::words::tr("Remove /etc/sudoers.d/olo-agent-armada").into(),
+            detail: olo_kit::words::tr("Removes the dedicated Olo Agent Armada sudoers drop-in.").into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -3488,8 +3511,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::DisableUserLinger { user: DEFAULT_HOST_USER.into() };
         steps.push(DeprovisionStep {
             id: "disable-dedicated-linger",
-            title: format!("Restore systemd lingering to off for {DEFAULT_HOST_USER}"),
-            detail: "Set-up turned lingering on for the agents\u{2019} account, which is kept; turning it back off restores the original state, unless Olo\u{00a0}Rex or the Token Pool runs as that account.".into(),
+            title: olo_kit::words::tr("Restore systemd lingering to off for olo-agent-armada").into(),
+            detail: olo_kit::words::tr("Set-up turned lingering on for the agents\u{2019} account, which is kept; turning it back off restores the original state, unless Olo\u{00a0}Rex or the Token Pool runs as that account.").into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -3499,8 +3522,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::RemoveDedicatedUser { user: DEFAULT_HOST_USER.into(), delete_home: true };
         steps.push(DeprovisionStep {
             id: "rm-dedicated-user",
-            title: format!("Remove dedicated {DEFAULT_HOST_USER} user and home directory"),
-            detail: "Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.".into(),
+            title: olo_kit::words::tr("Remove dedicated olo-agent-armada user and home directory").into(),
+            detail: olo_kit::words::tr("Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.").into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -3513,8 +3536,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::RemoveBrush;
         steps.push(DeprovisionStep {
             id: "rm-brush",
-            title: "Remove brush".into(),
-            detail: "Set-up installed brush as the dedicated account\u{2019}s shell. It is taken off again unless an account still signs in to it.".into(),
+            title: olo_kit::words::tr("Remove brush").into(),
+            detail: olo_kit::words::tr("Set-up installed brush as the dedicated account\u{2019}s shell. It is taken off again unless an account still signs in to it.").into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -3526,8 +3549,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::RemoveUserStateDir { target_home: probe.login_home.clone() };
         steps.push(DeprovisionStep {
             id: "rm-user-state",
-            title: "Remove Olo Agent Armada state and logs".into(),
-            detail: "Deletes ~/.local/state/olo-armada (database, socket, job logs). Leaves ~/.local/state/olo and repos untouched.".into(),
+            title: olo_kit::words::tr("Remove Olo Agent Armada state and logs").into(),
+            detail: olo_kit::words::tr("Deletes ~/.local/state/olo-armada (database, socket, job logs). Leaves ~/.local/state/olo and repos untouched.").into(),
             needs_root: false,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -3546,8 +3569,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::RemoveSystemReceipt;
         steps.push(DeprovisionStep {
             id: "rm-system-receipt",
-            title: "Remove Olo Agent Armada provisioning receipt".into(),
-            detail: "Removes /etc/olo-agent-armada now that all Olo Agent Armada components are gone.".into(),
+            title: olo_kit::words::tr("Remove Olo Agent Armada provisioning receipt").into(),
+            detail: olo_kit::words::tr("Removes /etc/olo-agent-armada now that all Olo Agent Armada components are gone.").into(),
             needs_root: true,
             preview_cmd: render_deprovision_script(&action, true),
             action,
@@ -3560,11 +3583,11 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         let action = DeprovisionAction::VerifyClean { expect_user_removed, dedicated_user: DEFAULT_HOST_USER.into(), binary: INSTALL_BIN_PATH.into() };
         steps.push(DeprovisionStep {
             id: "verify-clean",
-            title: "Verify Olo Agent Armada is completely removed".into(),
+            title: olo_kit::words::tr("Verify Olo Agent Armada is completely removed").into(),
             detail: if expect_user_removed {
-                "Confirms olo-armadad is inactive, /usr/local/bin/olo-armadad is gone, and olo-agent-armada was removed.".into()
+                olo_kit::words::tr("Confirms olo-armadad is inactive, /usr/local/bin/olo-armadad is gone, and olo-agent-armada was removed.").into()
             } else {
-                "Confirms olo-armadad is inactive and /usr/local/bin/olo-armadad is gone.".into()
+                olo_kit::words::tr("Confirms olo-armadad is inactive and /usr/local/bin/olo-armadad is gone.").into()
             },
             needs_root: false,
             preview_cmd: render_deprovision_script(&action, true),
@@ -3574,8 +3597,8 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
 
     if steps.iter().any(|s| s.needs_root) && !probe.is_root && !probe.has_sudo {
         return Err(CantReason {
-            title: format!("{} does not have sudo on this host", probe.login_user),
-            detail: "Deprovisioning system binaries and services requires a user with sudo access (for example your admin SSH user, not olo-agent-armada).".into(),
+            title: olo_kit::tr!("{} does not have sudo on this host", probe.login_user),
+            detail: olo_kit::words::tr("Deprovisioning system binaries and services requires a user with sudo access (for example your admin SSH user, not olo-agent-armada).").into(),
         });
     }
 
@@ -3676,8 +3699,8 @@ pub fn inspect_for_deprovision(req: &DeprovisionRequest, key_passphrase: Option<
 
 fn inspect_for_deprovision_by(runner: &Runner, req: &DeprovisionRequest) -> Result<(DeprovisionProbe, Vec<DeprovisionStep>), SetupFailure> {
     let out = runner.exec(&deprovision_probe_script(), None, Duration::from_secs(20), |_| {}).map_err(|e| SetupFailure {
-        title: format!("Couldn’t Inspect {}", req.target.display_host()),
-        detail: format!("Connected to the host, but checking Olo Agent Armada installation failed. Nothing on {} was changed.", req.target.display_host()),
+        title: olo_kit::tr!("Couldn’t Inspect {}", req.target.display_host()),
+        detail: olo_kit::tr!("Connected to the host, but checking Olo Agent Armada installation failed. Nothing on {} was changed.", req.target.display_host()),
         output: e,
         is_cant: false,
         changed_host: false,
@@ -3741,8 +3764,8 @@ fn execute_deprovision_by(
     for (idx, step) in steps.iter().enumerate() {
         if stop_flag.load(Ordering::SeqCst) {
             return Err(SetupFailure {
-                title: "Deprovision Stopped".into(),
-                detail: format!("Stopped before step {} of {} ({}). No further changes were made.", idx + 1, total, step.title),
+                title: olo_kit::words::tr("Deprovision Stopped").into(),
+                detail: olo_kit::tr!("Stopped before step {} of {} ({}). No further changes were made.", idx + 1, total, step.title),
                 output: String::new(),
                 is_cant: false,
                 changed_host: !completed.is_empty(),
@@ -3756,13 +3779,12 @@ fn execute_deprovision_by(
         };
         run_deprovision_step(runner, &auth_probe, &step.action, pw_ref, emit).map_err(|(reason, output)| {
             let detail = if completed.is_empty() {
-                format!("{reason} Click Try Again to re-inspect the host and retry.")
+                olo_kit::tr!("{} Click Try Again to re-inspect the host and retry.", reason)
             } else {
                 let n = completed.len();
-                let s = if n == 1 { "" } else { "s" };
-                format!("{reason} {n} earlier step{s} completed — click Try Again to re-inspect the host and remove what remains.")
+                format!("{reason} {}", olo_kit::words::count(n as u64, "1 earlier step completed — click Try Again to re-inspect the host and remove what remains.", "{n} earlier steps completed — click Try Again to re-inspect the host and remove what remains."))
             };
-            SetupFailure { title: format!("Step {} Failed: {}", idx + 1, step.title), detail, output, is_cant: false, changed_host: true, sudo_rejected: false, completed_steps: completed.clone() }
+            SetupFailure { title: olo_kit::tr!("Step {} Failed: {}", idx + 1, step.title), detail, output, is_cant: false, changed_host: true, sudo_rejected: false, completed_steps: completed.clone() }
         })?;
         completed.push(step.title.clone());
         on_progress(SetupProgress::StepDone { index: idx });
@@ -3937,7 +3959,7 @@ fn run_deprovision_step(runner: &Runner, probe: &HostProbe, action: &Deprovision
     let script = render_deprovision_script(action, false);
     let needs_root = deprovision_runs_as_root(action);
     let out = if needs_root { runner.exec_as_root(probe, &script, sudo_pw, None, Duration::from_secs(30), &mut emit) } else { runner.exec(&script, None, Duration::from_secs(30), &mut emit) }
-        .map_err(|e| ("Command execution failed.".into(), e))?;
+        .map_err(|e| (olo_kit::words::tr("Command execution failed.").into(), e))?;
     check_ok(out)
 }
 
@@ -4128,7 +4150,7 @@ mod tests {
         assert_eq!(steps.len(), 1, "{steps:?}");
         let (id, line, cmd) = &steps[0];
         assert_eq!(*id, "temp-clean");
-        assert!(line.contains("~/tmp holds 3 files now, the oldest last changed 41 days ago") && line.contains("files unused for 30 days are removed from ~/tmp, whoever\u{2019}s they are"), "{line}");
+        assert!(line.contains("~/tmp holds 3 files now, a person\u{2019}s perhaps. The oldest was last changed 41 days ago.") && line.contains("files unused for 30 days are removed from ~/tmp, whoever\u{2019}s they are"), "{line}");
         assert!(cmd.ends_with("temp clean --days 30"), "{cmd}");
         assert!(said("missing", "")[0].1.contains("isn\u{2019}t there yet"));
         assert!(said("folder\t3\tNOW-41D", "30").is_empty(), "days chosen: nothing planned");
@@ -4693,13 +4715,14 @@ mod tests {
     /// step grown past it fails here, by its name, and not on a host. Each kind of step once, as
     /// the runner is given it (root's by the longest form, sudo asking a password), and the
     /// probes and the upload; the longest today is Set Up's probe, 16,835 bytes carried.
-    #[test]
-    fn every_line_set_up_and_deprovision_give_a_host_fits_in_one_argument() {
+    /// A step of each kind Set Up has, and one of each Deprovision has (a kind added fails to
+    /// build here till it has its place, and its tests till it has a step in the list).
+    fn a_step_of_every_kind() -> (Vec<StepAction>, Vec<DeprovisionAction>) {
         let u = DEFAULT_HOST_USER;
         let home = format!("/home/{u}");
         let key = KeyLine::of("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation", "sam");
         let lacks = || vec!["podman".to_owned(), "pasta".to_owned(), "newuidmap".to_owned(), "userbus".to_owned()];
-        let setup = [
+        let setup = vec![
             StepAction::CreateDedicatedUser { user: u.into(), key: key.clone(), key_on_input: true },
             StepAction::CreateDedicatedUser { user: u.into(), key: key.clone(), key_on_input: false },
             StepAction::TakeBackSudo { user: u.into() },
@@ -4740,7 +4763,7 @@ mod tests {
         let mut seen = [false; 14];
         setup.iter().for_each(|a| seen[kind(a)] = true);
         assert!(seen.iter().all(|s| *s), "a kind of Set Up's step has none in the list: {seen:?}");
-        let deprovision = [
+        let deprovision = vec![
             DeprovisionAction::RemoveSystemService,
             DeprovisionAction::RemoveUserService { target_home: "/home/sam".into() },
             DeprovisionAction::DisableUserLinger { user: u.into() },
@@ -4773,6 +4796,12 @@ mod tests {
         deprovision.iter().for_each(|a| seen[undo(a)] = true);
         assert!(seen.iter().all(|s| *s), "a kind of Deprovision's step has none in the list: {seen:?}");
 
+        (setup, deprovision)
+    }
+
+    #[test]
+    fn every_line_set_up_and_deprovision_give_a_host_fits_in_one_argument() {
+        let (setup, deprovision) = a_step_of_every_kind();
         let runner = Runner::Recorded { given: std::sync::Mutex::new(Vec::new()), answer: Box::new(|_| String::new()) };
         let asks = parse_probe_output("USER=sam\nUID=1000\nHAS_SUDO=1\nNOPASS_SUDO=0\n", true, None);
         let mut names = Vec::new();
@@ -4808,6 +4837,79 @@ mod tests {
         }
         let over: Vec<String> = carried.iter().filter(|(len, _)| *len > crate::transport::LINE_MOST).map(|(len, name)| format!("{name}: {len} bytes")).collect();
         assert!(over.is_empty(), "these would be refused on every host, more than a shell takes in one piece ({} bytes):\n{}", crate::transport::LINE_MOST + 1, over.join("\n"));
+    }
+
+    /// Everything Set Up and Deprovision send a host, and the commands Confirm shows, for a
+    /// step of every kind (run and shown), the probes, the upload and the plans themselves:
+    /// by a name, each as it is made in the language the words layer is in.
+    fn everything_sent_a_host() -> Vec<(String, String)> {
+        let (setup, deprovision) = a_step_of_every_kind();
+        let mut sent = Vec::new();
+        for a in &setup {
+            for (is_local, preview) in [(false, false), (true, false), (false, true), (true, true)] {
+                sent.push((format!("Set Up's {a:?}, local {is_local}, preview {preview}"), render_step_script(a, is_local, preview)));
+            }
+        }
+        for a in &deprovision {
+            for preview in [false, true] {
+                sent.push((format!("Deprovision's {a:?}, preview {preview}"), render_deprovision_script(a, preview)));
+            }
+        }
+        for mode in [SetupMode::DedicatedUser, SetupMode::LoginUser] {
+            sent.push((format!("Set Up's probe, {mode:?}"), probe_script(mode, Some("AAAAC3NzaC1lZDI1NTE5AAAAITestKey"))));
+            for is_local in [false, true] {
+                // (A plan of every step a host can need: each step's action and its command.)
+                let mut probe = sample_probe(is_local);
+                probe.authenticated_pubkey = Some("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation".into());
+                probe.dedicated_user_exists = false;
+                probe.linger_enabled = false;
+                probe.temp_clean_days = None;
+                probe.account_temp = Some(AccountTempProbe::Folder { files: 3, oldest_days: Some(4), cut_short: false });
+                let target = if is_local { SetupTarget::Local } else { SetupTarget::Remote { address: "sam@203.0.113.7".into(), auth: SshAuth::Auto } };
+                for step in plan_setup(&probe, &sample_req(target, mode)).unwrap() {
+                    sent.push((format!("Set Up's plan, {mode:?}, local {is_local}: {}", step.id), format!("{:?}\n{}", step.action, step.preview_cmd)));
+                }
+            }
+        }
+        sent.push(("Deprovision's probe".into(), deprovision_probe_script()));
+        sent.push(("the upload".into(), remote_upload_script()));
+        sent
+    }
+
+    /// Nothing Set Up or Deprovision sends a host is translated (words-setup): every script,
+    /// every command Confirm shows (comments too: the box is the command as it runs) and the
+    /// probes are the same bytes in German as in English, while what the person reads around
+    /// them is German. A word of the app's put through the words layer in a script would be
+    /// German here, and a host would run, or record, words that change with the person's
+    /// language (the words sweep turned 49 such lines, preview comments and echoes among
+    /// them, into translated ones, all put back). Run in German in a process of its own.
+    #[test]
+    fn nothing_sent_a_host_is_in_the_persons_language() {
+        const CASE: &str = "OLO_ARMADA_TEST_SENT_IN_GERMAN";
+        if let Some(out) = std::env::var_os(CASE) {
+            let _lint = olo_kit::lint::Lint::new();
+            assert_eq!(olo_kit::words::tr("Cancel"), "Abbrechen", "not in German: no German catalog in Olo's data?");
+            assert_ne!(olo_kit::words::tr("Verify olo-armadad is healthy"), "Verify olo-armadad is healthy", "a step's title isn't German");
+            let said: Vec<String> = everything_sent_a_host().into_iter().map(|(name, text)| format!("{name}\u{1}{text}")).collect();
+            std::fs::write(out, said.join("\u{0}")).unwrap();
+            return;
+        }
+        let base = crate::test_dir::TestDir::new("sent-in-german");
+        let out = base.join("sent");
+        let run = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "host_setup::tests::nothing_sent_a_host_is_in_the_persons_language", "--nocapture", "--test-threads", "1"])
+            .env(CASE, &out)
+            .env("OLO_LANGUAGE", "de")
+            .output()
+            .unwrap();
+        let said = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+        assert!(run.status.success() && said.contains("1 passed"), "in German: {said}");
+        let german: Vec<(String, String)> = std::fs::read_to_string(&out).unwrap().split('\u{0}').map(|one| one.split_once('\u{1}').map(|(n, t)| (n.to_owned(), t.to_owned())).unwrap()).collect();
+        let english = everything_sent_a_host();
+        assert_eq!(german.len(), english.len());
+        for ((name, de), (_, en)) in german.iter().zip(&english) {
+            assert_eq!(de, en, "{name} is not the same in German");
+        }
     }
 
     /// `script` run here by `/bin/sh -c` with `args`, its PATH `path` and its HOME `home`, as

@@ -25,6 +25,9 @@
 (not in force: {})
 (sem efeito: {})
 
+(oa temp clean --days N there changes the days; 0 keeps everything.)
+(oa temp clean --days N lá muda os dias; 0 mantém tudo.)
+
 ({n} more were refused too.)
 one: (Mais {n} foi recusado.)
 other: (Mais {n} foram recusados.)
@@ -44,6 +47,9 @@ other: +{n}
 
 /etc/hosts can't be read: {}
 Não foi possível ler /etc/hosts: {}
+
+/etc/sudoers.d/olo-agent-armada removed
+/etc/sudoers.d/olo-agent-armada removido
 
 /etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.
 /etc/sudoers.d/olo-agent-armada não foi escrito pela configuração, e a remoção o deixa como está: o que ele permite a olo-agent-armada fazer como root, qualquer agente neste host ainda pode fazer.
@@ -173,6 +179,9 @@ Quadro de 10 ms
 
 15 minutes before
 15 minutos antes
+
+1Password / Olo Passwords (op://)
+1Password / Olo Passwords (op://)
 
 1Password Accounts…
 Contas do 1Password…
@@ -396,6 +405,9 @@ Use um token clássico com o escopo repo ou um de acesso específico que possa l
 A code that is surely an agent’s tab’s is put in there, and you’re told; one that isn’t sure is asked about.
 Quando é possível identificar a aba do agente, o Olo insere o código nela e avisa você. Em caso de dúvida, pede sua confirmação.
 
+A container an agent starts outlives the agent’s stop.
+Um contêiner que um agente inicia continua rodando depois que o agente para.
+
 A conversation
 Uma conversa
 
@@ -548,6 +560,9 @@ Fileira de pontos
 
 A screen is a whole Olo desktop of an agent’s own on the host, with Chrome ready: what it uses a browser or a graphical app on, and what you watch it do. Setting it up fetches Olo (about 600 MB) under the account the daemon runs as, and touches nothing else.
 Uma tela é uma área de trabalho Olo inteira e própria de um agente no host, com o Chrome pronto: nela ele usa um navegador ou um app gráfico, e ali você o vê trabalhar. Configurá-la baixa o Olo (cerca de 600 MB) na conta com que o daemon roda, e não mexe em mais nada.
+
+A screen is a whole Olo desktop of an agent’s own, drawn in software on the host. This installs Mesa’s software renderer and the system libraries it needs (about 150 MB); Olo itself is put under the account later, from the Agent Screens tab.
+Uma tela é uma área de trabalho Olo inteira e própria de um agente, desenhada por software no host. Isto instala o renderizador por software do Mesa e as bibliotecas do sistema de que ele precisa (cerca de 150 MB); o próprio Olo é colocado na conta depois, pela aba “Telas de agente”.
 
 A screen is an Olo desktop of an agent’s own on the host, with Chrome. Setting it up fetches Olo there (about 600 MB).
 Uma tela é uma área de trabalho Olo própria de um agente no host, com Chrome. Configurá-la baixa o Olo lá (cerca de 600 MB).
@@ -1147,6 +1162,9 @@ Ao longo do topo
 Along the top of the window
 Ao longo do topo da janela
 
+Already clean
+Já está limpo
+
 Already saved as “{}”.
 Já salva como “{}”.
 
@@ -1173,6 +1191,12 @@ Também aqui: {}
 
 Also leave out:
 Excluir também:
+
+Also remove Olo Agent Armada state and logs
+Remover também o estado e os logs do Olo Agent Armada
+
+Also remove state, logs, and olo-agent-armada user
+Remover também o estado, os logs e o usuário olo-agent-armada
 
 Also used by
 Também usada por
@@ -1599,6 +1623,9 @@ Como o programa dele o chama
 As on this computer
 Como neste computador
 
+As root
+Como root
+
 As root, over SSH
 Como root, via SSH
 
@@ -1619,6 +1646,9 @@ Como os outros mouses
 
 As wide as the widgets
 Da largura dos widgets
+
+As {}
+Como {}
 
 As {}, over SSH
 Como {}, via SSH
@@ -1836,8 +1866,14 @@ Autenticação
 Authentication:
 Autenticação:
 
+Authorize your SSH key on olo-agent-armada
+Autorizar sua chave SSH em olo-agent-armada
+
 Auto
 Automático
+
+Auto (SSH Agent or ~/.ssh)
+Automático (agente SSH ou ~/.ssh)
 
 Auto Approve
 Aprovação automática
@@ -1905,6 +1941,15 @@ Automático
 
 Automatic Ear Detection: pause when you take an AirPod out
 Detectar o uso dos AirPods e pausar ao tirar um do ouvido
+
+Automatic host deprovisioning supports Linux hosts with systemd.
+A desinstalação automática funciona em hosts Linux com systemd.
+
+Automatic host setup currently supports Linux x86_64 and aarch64.
+A configuração automática do host funciona, por enquanto, em Linux x86_64 e aarch64.
+
+Automatic setup requires a user with sudo access (or root). Connect as a user in the sudo or wheel group.
+A configuração automática exige um usuário com acesso sudo (ou root). Conecte-se como um usuário do grupo sudo ou wheel.
 
 Automatic wakes NVIDIA's GPU on battery too
 O modo automático também ativa a GPU NVIDIA na bateria
@@ -2273,6 +2318,9 @@ Trazer para cá
 Bring It Into Olo…
 Importar para o Olo…
 
+Bring the olo-agent-armada account up to date
+Atualizar a conta olo-agent-armada
+
 Brown
 Marrom
 
@@ -2353,6 +2401,9 @@ Compilados de C, C++, Zig, Haskell, Elixir e Dart
 
 CA certificate:
 Certificado da AC:
+
+CLIs: {}
+CLIs: {}
 
 CMake
 CMake
@@ -2489,6 +2540,9 @@ Cancelado
 Cancelled the job {}.
 Job {} cancelado.
 
+Cannot download olo-armadad on this host
+Não é possível baixar o olo-armadad neste host
+
 Can’t Reach {}
 Não foi possível alcançar {}
 
@@ -2575,6 +2629,9 @@ Alterar ID da API…
 
 Change Background…
 Alterar plano de fundo…
+
+Change Identity…
+Mudar identidade…
 
 Change Mode
 Mudar modo
@@ -2669,6 +2726,9 @@ Verificar tudo
 Check for Updates
 Verificar atualizações
 
+Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
+Confira se esta é a chave do host que você quer ({}) antes de confiar nela: quem configurou o host pode lê-la para você, ou o console dele a mostra. Nada foi enviado ao host.
+
 Check the account name, and that one of your keys is in ~{}/.ssh/authorized_keys there.
 Verifique o nome da conta e se uma das suas chaves está em ~{}/.ssh/authorized_keys lá.
 
@@ -2683,6 +2743,12 @@ Verificado às {}
 
 Checked {}.
 Verificado {}.
+
+Checking Linux, systemd, sudo, Olo Rex, and existing binaries
+Verificando Linux, systemd, sudo, Olo Rex e binários existentes
+
+Checking Olo Agent Armada services, binaries, user account, and Olo Rex
+Verificando serviços, binários e conta de usuário do Olo Agent Armada, e o Olo Rex
 
 Checking for updates…
 Verificando atualizações…
@@ -2707,6 +2773,9 @@ Verificando sua senha…
 
 Checking…
 Verificando…
+
+Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
+Verifica se o socket do daemon responde a “oa status --json” e está pronto para aceitar conexões.
 
 Choose
 Escolher
@@ -2733,6 +2802,9 @@ other: Selecionar estes {n} itens
 
 Choose a Folder…
 Escolher pasta…
+
+Choose a Private Key
+Escolha uma chave privada
 
 Choose a backup to see how it was last checked.
 Selecione um backup para ver os detalhes da última verificação.
@@ -2890,6 +2962,9 @@ Limpeza concluída. Nada a remover
 Cleaned up: {n} entries removed, {} freed
 one: Limpeza: {n} entrada removida, {} liberados
 other: Limpeza: {n} entradas removidas, {} liberados
+
+Cleaning up
+Limpando
 
 Cleaning up the microphone's sound: {} ms behind{}.
 Limpando o áudio do microfone: atraso de {} ms{}.
@@ -3148,6 +3223,9 @@ Paleta de comandos
 Command Suggestions
 Sugestões de comandos
 
+Command execution failed.
+A execução do comando falhou.
+
 Command key:
 Tecla Cmd:
 
@@ -3171,6 +3249,12 @@ Compilações
 
 Compiling
 Compilando
+
+Completed before failure:
+Concluído antes da falha:
+
+Completed before stopping:
+Concluído antes de parar:
 
 Compress
 Compactar
@@ -3196,11 +3280,17 @@ Computador
 Computes with
 Calcula com
 
+Configure CNSA 2.0 QUIC wrapper on {}
+Configurar o wrapper CNSA 2.0 QUIC em {}
+
 Configure IPv4:
 Configurar IPv4:
 
 Configure IPv6:
 Configurar IPv6:
+
+Configured Hosts
+Hosts configurados
 
 Confirm
 Confirmar
@@ -3213,6 +3303,12 @@ Confirme o código
 
 Confirm:
 Confirmar:
+
+Confirms olo-armadad is inactive and /usr/local/bin/olo-armadad is gone.
+Confirma que o olo-armadad está inativo e que /usr/local/bin/olo-armadad não existe mais.
+
+Confirms olo-armadad is inactive, /usr/local/bin/olo-armadad is gone, and olo-agent-armada was removed.
+Confirma que o olo-armadad está inativo, que /usr/local/bin/olo-armadad não existe mais e que olo-agent-armada foi removido.
 
 Connect
 Conectar
@@ -3255,6 +3351,12 @@ Conectado como {}, via {}.
 
 Connected to Tailscale.
 Conectado ao Tailscale.
+
+Connected to the host, but checking Olo Agent Armada installation failed. Nothing on {} was changed.
+Conectado ao host, mas a verificação da instalação do Olo Agent Armada falhou. Nada foi alterado no host ({}).
+
+Connected to the host, but reading system information failed. Nothing on {} was changed.
+Conectado ao host, mas a leitura das informações do sistema falhou. Nada foi alterado no host ({}).
 
 Connected to “{}”
 Conectado a “{}”
@@ -3318,6 +3420,9 @@ Conexão:
 
 Connections
 Conexões
+
+Connects over post-quantum CNSA 2.0 QUIC with automatic SSH tunnel fallback if UDP is blocked.
+Conecta por CNSA 2.0 QUIC pós-quântico e recorre automaticamente a um túnel SSH se o UDP estiver bloqueado.
 
 Contacts
 Contatos
@@ -3494,6 +3599,12 @@ Núcleo
 Cores
 Núcleos
 
+Could not read local olo-armadad binary.
+Não foi possível ler o binário local do olo-armadad.
+
+Could not start background SSH runtime.
+Não foi possível iniciar o runtime SSH em segundo plano.
+
 Couldn't be cached
 Sem cache
 
@@ -3529,6 +3640,15 @@ Não foi possível salvar: {}
 
 Couldn't search for devices.
 Não foi possível buscar dispositivos.
+
+Couldn’t Inspect {}
+Não foi possível inspecionar {}
+
+Couldn’t Sign In to {}@{}
+Não foi possível entrar em {}@{}
+
+Couldn’t Verify Sudo Password
+Não foi possível verificar a senha do sudo
 
 Couldn’t add the host
 Não foi possível adicionar o host
@@ -3613,6 +3733,12 @@ Não foi possível consultar {}
 
 Couldn’t look at {} again
 Não foi possível consultar {} novamente
+
+Couldn’t look in ~/tmp: {} can’t enter its own home. Nothing there is removed by age until someone chooses: oa temp clean --days {}, run as that account, starts it.
+Não foi possível olhar em ~/tmp: {} não consegue entrar na própria pasta pessoal. Nada lá é removido por idade até que alguém escolha: oa temp clean --days {}, executado como essa conta, dá início a isso.
+
+Couldn’t look in ~/tmp: {} can’t enter the home of the agents’ account, olo-agent-armada, without sudo. Nothing there is removed by age until someone chooses: oa temp clean --days {}, run as that account, starts it.
+Não foi possível olhar em ~/tmp: {} não consegue entrar na pasta pessoal da conta dos agentes, olo-agent-armada, sem sudo. Nada lá é removido por idade até que alguém escolha: oa temp clean --days {}, executado como essa conta, dá início a isso.
 
 Couldn’t make the key: {}
 Não foi possível criar a chave: {}
@@ -3773,6 +3899,18 @@ Criar projeto
 Create a project first: Project ▸ New Project…
 Crie um projeto primeiro: Projeto ▸ Novo projeto…
 
+Create isolated olo-agent-armada user and authorize SSH key
+Criar o usuário isolado olo-agent-armada e autorizar a chave SSH
+
+Creates a dedicated account for Olo Agent Armada so your own Linux user and Olo Rex stay untouched.
+Cria uma conta dedicada ao Olo Agent Armada, para que seu próprio usuário Linux e o Olo Rex fiquem intactos.
+
+Creates an olo-agent-armada account for the agents and a system daemon on this computer: every agent can do whatever that account can.
+Cria uma conta olo-agent-armada para os agentes e um daemon de sistema neste computador: cada agente pode fazer tudo o que essa conta pode.
+
+Creates an olo-agent-armada account for the agents and a system daemon: every agent can do whatever that account can. Your account and Olo Rex stay untouched.
+Cria uma conta olo-agent-armada para os agentes e um daemon de sistema: cada agente pode fazer tudo o que essa conta pode. Sua conta e o Olo Rex ficam intactos.
+
 Create…
 Criar…
 
@@ -3836,11 +3974,23 @@ Servidores DNS:
 DSL
 DSL
 
+Daemon & CLI:
+Daemon e CLI:
+
+Daemon Mode:
+Modo do daemon:
+
+Daemon Started, but Connecting Failed
+Daemon iniciado, mas a conexão falhou
+
 Daemon out of date
 Daemon desatualizado
 
 Daemon update ready
 Atualização do daemon pronta
+
+Daemon:
+Daemon:
 
 Danish
 Dinamarquês
@@ -3889,6 +4039,9 @@ Decodificar em:
 
 Decoding on {}
 Decodificando em {}
+
+Dedicated olo-agent-armada user
+Usuário dedicado olo-agent-armada
 
 DeepFilterNet3
 DeepFilterNet3
@@ -4037,8 +4190,17 @@ O cofre “{}” foi excluído.
 Deleted:
 Excluído:
 
+Deletes /home/olo-agent-armada and Olo Agent Armada state. Olo Rex, repos, and your SSH keys stay untouched.
+Apaga /home/olo-agent-armada e o estado do Olo Agent Armada. O Olo Rex, os repositórios e suas chaves SSH ficam intactos.
+
 Deletes the selected files from the host, for everyone.
 Apaga os arquivos selecionados do host, para todos.
+
+Deletes ~/.local/state/olo-armada (database, socket, job logs). Leaves ~/.local/state/olo and repos untouched.
+Apaga ~/.local/state/olo-armada (banco de dados, socket, logs de jobs). Deixa ~/.local/state/olo e os repositórios intactos.
+
+Deletes ~/.local/state/olo-armada. Olo Rex, repos, and your SSH keys stay untouched.
+Apaga ~/.local/state/olo-armada. O Olo Rex, os repositórios e suas chaves SSH ficam intactos.
 
 Delete…
 Excluir…
@@ -4066,6 +4228,27 @@ Excluindo {}: {} de {}
 
 Deny
 Negar
+
+Deprovision Access
+Acesso para desinstalar
+
+Deprovision Host
+Desinstalar do host
+
+Deprovision Stopped
+Desinstalação interrompida
+
+Deprovision {}
+Desinstalar de {}
+
+Deprovisioning system binaries and services requires a user with sudo access (for example your admin SSH user, not olo-agent-armada).
+Desinstalar binários e serviços do sistema exige um usuário com acesso sudo (por exemplo, seu usuário SSH de administrador, não olo-agent-armada).
+
+Deprovisioning {}…
+Desinstalando de {}…
+
+Deprovision…
+Desinstalar…
 
 Description
 Descrição
@@ -4299,6 +4482,12 @@ other: {n} itens descartados.
 Display
 Tela
 
+Display Name
+Nome de exibição
+
+Display Name:
+Nome de exibição:
+
 Display {}: {}. Click to go to another display.
 Tela {}: {}. Clique para ir a outra tela.
 
@@ -4405,6 +4594,9 @@ Na lateral
 Download
 Download
 
+Download and install olo-armadad and the “oa” command
+Baixar e instalar o olo-armadad e o comando “oa”
+
 Download at most:
 Limite de download:
 
@@ -4437,6 +4629,9 @@ Baixando…
 
 Downloads
 Downloads
+
+Downloads the release binary and SHA-256 file into a temporary directory, verifies the checksum, installs /usr/local/bin/olo-armadad, and links /usr/local/bin/oa.
+Baixa o binário da versão e o arquivo SHA-256 para um diretório temporário, confere o checksum, instala /usr/local/bin/olo-armadad e cria o link /usr/local/bin/oa.
 
 Downloads ▸ Rex ▸ {}
 Downloads ▸ Rex ▸ {}
@@ -4651,6 +4846,12 @@ Editar conta…
 Edit Event…
 Editar evento…
 
+Edit Host Connection
+Editar conexão do host
+
+Edit Host…
+Editar host…
+
 Edit Location
 Editar localização
 
@@ -4696,11 +4897,17 @@ Ejetar
 Elixir
 Elixir
 
+Email
+E-mail
+
 Email Account
 Conta de e-mail
 
 Email Accounts
 Contas de e-mail
+
+Email:
+E-mail:
 
 Emoji
 Emoji
@@ -4722,6 +4929,9 @@ Esvaziando a lixeira
 
 Enable Screen Saver
 Ativar protetor de tela
+
+Enable systemd lingering for {}
+Ativar o lingering do systemd para {}
 
 Enclosing Folder
 Pasta que contém o item
@@ -4780,11 +4990,41 @@ Cadastrando {}
 Enter Full Screen
 Entrar em tela cheia
 
+Enter an SSH address for a user with sudo access (e.g. admin@build-server).
+Digite o endereço SSH de um usuário com acesso sudo (ex.: admin@build-server).
+
+Enter an SSH address such as user@host or user@host:2222.
+Digite um endereço SSH como user@host ou user@host:2222.
+
+Enter an op://VAULT/ITEM/private key reference.
+Digite uma referência op://VAULT/ITEM/private key.
+
 Enter secret…
 Digite o segredo…
 
+Enter sudo password
+Digite a senha do sudo
+
 Enter the password for “{}” to unlock it.
 Digite a senha de “{}” para desbloquear.
+
+Enter the path to your SSH private key file (e.g. ~/.ssh/id_ed25519).
+Digite o caminho do arquivo da sua chave privada SSH (ex.: ~/.ssh/id_ed25519).
+
+Enter the path to your SSH private key file.
+Digite o caminho do arquivo da sua chave privada SSH.
+
+Enter your handle so hosts can identify your operator session.
+Digite seu identificador para que os hosts reconheçam sua sessão de operador.
+
+Enter your handle so the host can identify your operator session.
+Digite seu identificador para que o host reconheça sua sessão de operador.
+
+Enter your sudo password to continue.
+Digite sua senha do sudo para continuar.
+
+Enter “local” or an SSH address such as olo-agent-armada@host.
+Digite “local” ou um endereço SSH como olo-agent-armada@host.
 
 Entire disk
 Disco inteiro
@@ -4909,6 +5149,9 @@ As tarefas de todas as listas aparecem aqui.
 Every month
 Todo mês
 
+Every program Olo Agent Armada starts has ~/tmp as its temporary folder (TMPDIR), each agent a folder of its own in it.
+Todo programa que o Olo Agent Armada inicia tem ~/tmp como pasta temporária (TMPDIR), e cada agente tem nela uma pasta própria.
+
 Every regular account
 Todas as contas comuns
 
@@ -4976,11 +5219,14 @@ Brilho do restante da tela
 Everything it needs looked for, in {}.
 Verificada a presença de todos os dados necessários em {}.
 
+Exit code
+Código de saída
+
 Exited ({})
 Encerrado ({})
 
-Exit code
-Código de saída
+Exited with status {}.
+Terminou com status {}.
 
 Expand
 Expandir
@@ -5095,6 +5341,9 @@ Falhou ao iniciar (saída {})
 
 Failed just now
 Falhou agora mesmo
+
+Failed to run sudo validation on the host. Nothing was changed.
+Não foi possível validar o sudo no host. Nada foi alterado.
 
 Failed {n} days ago
 one: Falhou há {n} dia
@@ -5284,6 +5533,9 @@ Ajustado aos seus comandos mais recentes um minuto depois de você digitá-los
 
 Finger
 Dedo
+
+Fingerprint:
+Impressão digital:
 
 Fingerprints can only be changed from a session logged in at this computer.
 Só é possível alterar as impressões digitais em uma sessão iniciada neste computador.
@@ -5600,6 +5852,12 @@ A partir do próximo início, as solicitações de {} passam pelo Token Pool de 
 From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 A partir do próximo início, as solicitações de {} vão para o Token Pool de {}, que não tem nenhuma conta {} ativada: elas falham até que tenha uma.
 
+From now on, files unused for {} days are removed from ~/tmp, whoever’s they are.
+De agora em diante, arquivos sem uso há {} dias são removidos de ~/tmp, sejam de quem forem.
+
+From now on, files unused for {} days are removed from ~/tmp.
+De agora em diante, arquivos sem uso há {} dias são removidos de ~/tmp.
+
 From the network
 Da rede
 
@@ -5720,6 +5978,9 @@ Dê um nome.
 Give your SSH keys and clipboard only to\na host you trust as much as this computer.
 Compartilhe suas chaves SSH e a área de transferência\napenas com um host em que você confia tanto quanto neste computador.
 
+Give your SSH keys only to a host you trust as much as this computer.
+Só dê suas chaves SSH a um host em que você confie tanto quanto neste computador.
+
 Give your SSH keys only to a host\nyou trust as much as this computer.
 Compartilhe suas chaves SSH apenas com um host\nem que você confia tanto quanto neste computador.
 
@@ -5749,6 +6010,9 @@ Entregue a {}.
 
 Gives Claude Code and Codex there your accounts, this computer on or off.
 Disponibiliza suas contas ao Claude Code e ao Codex lá, com este computador ligado ou desligado.
+
+Gives {} subordinate ids (65,536, in /etc/subuid and /etc/subgid), which podman maps a container’s users to.
+Dá a {} IDs subordinados (65.536, em /etc/subuid e /etc/subgid), para os quais o podman mapeia os usuários de um contêiner.
 
 Giving the sign-in to {}…
 Entregando o login a {}…
@@ -5917,6 +6181,12 @@ Haiku 5.5
 
 Halves
 Metades
+
+Handle
+Identificador
+
+Handle:
+Identificador:
 
 Hang Up
 Desligar chamada
@@ -6112,6 +6382,24 @@ Pasta pessoal
 
 Host
 Host
+
+Host & Access
+Host e acesso
+
+Host Account:
+Conta no host:
+
+Host Label
+Rótulo do host
+
+Host Label:
+Rótulo do host:
+
+Host List:
+Lista de hosts:
+
+Host Status:
+Status do host:
 
 Host “{}”
 Host “{}”
@@ -6443,11 +6731,23 @@ Inserir tabela
 Inspect
 Inspecionar
 
+Inspect Host…
+Inspecionar host…
+
 Inspect Parent
 Inspecionar elemento pai
 
 Inspect Process
 Inspecionar processo
+
+Inspects the host first and shows every removal command before changing anything.
+Inspeciona o host primeiro e mostra cada comando de remoção antes de alterar qualquer coisa.
+
+Inspects the host first and shows every step before changing anything. Olo Rex stays untouched.
+Inspeciona o host primeiro e mostra cada etapa antes de alterar qualquer coisa. O Olo Rex fica intacto.
+
+Inspects this computer and removes Olo Agent Armada binaries, systemd unit, and state while leaving Olo Rex and your files untouched.
+Inspeciona este computador e remove os binários, a unidade systemd e o estado do Olo Agent Armada, deixando o Olo Rex e seus arquivos intactos.
 
 Install
 Instalar
@@ -6467,14 +6767,29 @@ Instalar habilidades
 Install When Restarting
 Instalar ao reiniciar
 
+Install and start olo-armadad.service
+Instalar e iniciar o olo-armadad.service
+
+Install and start user olo-armadad.service for {}
+Instalar e iniciar o olo-armadad.service de usuário para {}
+
+Install brush and make it olo-agent-armada’s shell
+Instalar o brush e torná-lo o shell de olo-agent-armada
+
 Install from:
 Instalar de:
 
 Install just
 Instalar só
 
+Install olo-armadad and the “oa” command
+Instalar o olo-armadad e o comando “oa”
+
 Install the Helper…
 Instalar componente auxiliar…
+
+Install what Agent Screens draw with
+Instalar o que as telas de agente usam para desenhar
 
 Install {}?\n\nOlo downloads it (about {} MB), installs it and restarts in place.
 Instalar {}?\n\nO Olo baixa a versão (cerca de {} MB), instala e reinicia no mesmo estado.
@@ -6506,6 +6821,12 @@ Instalando {}…
 Installing…
 Instalando…
 
+Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
+Instala o serviço systemd (KillMode=process, atualização a quente por SIGURG), inicia-o e espera o daemon responder.
+
+Installs {}, which this host lacks.
+Instala {}, que falta neste host.
+
 Install…
 Instalar…
 
@@ -6526,6 +6847,9 @@ GPU Intel (VA-API)
 
 Interface:
 Interface:
+
+Internal Runtime Error
+Erro interno de execução
 
 Interrupt
 Interromper
@@ -7105,6 +7429,18 @@ Kernel:
 Key
 Chave
 
+Key File
+Arquivo de chave
+
+Key File:
+Arquivo de chave:
+
+Key Reference
+Referência da chave
+
+Key Reference:
+Referência da chave:
+
 Key Repeat
 Repetição de teclas
 
@@ -7327,6 +7663,9 @@ Deixada por uma importada {}
 Left half
 Metade esquerda
 
+Left on the host: {}. Deprovision removes no package and no subordinate id; remove them by hand where nothing else uses them.
+Deixado no host: {}. A desinstalação não remove nenhum pacote nem ID subordinado; remova-os manualmente onde nada mais os usar.
+
 Left out, as dnf wouldn’t take it: {}. ({})
 Ignorado porque o dnf recusou: {}. ({})
 
@@ -7363,8 +7702,14 @@ Deixar os agentes daqui executarem contêineres (podman)
 Let coding agents keep their tab’s title current
 Permitir que agentes de programação atualizem o título da aba
 
+Let this host sign in to other hosts with your SSH keys
+Permitir que este host entre em outros hosts com suas chaves SSH
+
 Let your other devices reach this computer’s sessions over Tailscale
 Permitir que seus outros dispositivos acessem as sessões deste computador via Tailscale
+
+Let {} run containers
+Permitir que {} execute contêineres
 
 Let {} use the Token Pool?
 Deixar {} usar o Token Pool?
@@ -7462,6 +7807,9 @@ Números de linha
 Line:
 Linha:
 
+Lingering was disabled before Olo Agent Armada was set up; turning it back off restores the original state.
+O lingering estava desativado antes da configuração do Olo Agent Armada; desativá-lo de novo restaura o estado original.
+
 Link
 Link
 
@@ -7521,6 +7869,9 @@ Carga média
 
 Local
 Local
+
+Local Unix socket
+Socket Unix local
 
 Local socket
 Socket local
@@ -7843,6 +8194,9 @@ Criar senha de app…
 Make an app password for Olo in Fastmail (Settings ▸ Privacy & Security ▸ Manage app passwords and access) with access to mail and calendars. It’s kept in your login keyring.
 No Fastmail, crie uma senha de app para o Olo com acesso ao e-mail e aos calendários (Configurações ▸ Privacidade e segurança ▸ Gerenciar senhas de app e acesso). Ela ficará no chaveiro de sessão.
 
+Make brush olo-agent-armada’s shell
+Tornar o brush o shell de olo-agent-armada
+
 Make it the main window
 Tornar a janela principal
 
@@ -7878,6 +8232,9 @@ Criando…
 
 Making your sessions again on {}
 Recriando suas sessões em {}
+
+Manage Hosts
+Gerenciar hosts
 
 Manage Host…
 Gerenciar host…
@@ -8064,6 +8421,9 @@ Espelho de {}
 
 Misses
 Falhas de cache
+
+Missing SSH Host
+Falta o host SSH
 
 Mode
 Modo
@@ -8494,6 +8854,9 @@ Precisa de {} com folga; só {} livres em {}.
 Needs {} with room to spare; {} free. Without /var/tmp it fits.
 Precisa de {} com folga; {} livres. Sem /var/tmp, cabe.
 
+Neither curl nor wget was found on the target host, and no matching-architecture local olo-armadad binary is available to upload.
+Nem curl nem wget foram encontrados no host de destino, e não há um binário local do olo-armadad da mesma arquitetura para enviar.
+
 Neither kind of Rex server is in use on {}. Start one of them:
 Nenhum tipo de servidor Rex está em uso em {}. Inicie um deles:
 
@@ -8797,6 +9160,54 @@ Nenhum job ainda
 No Keypad
 Sem teclado numérico
 
+No Olo Agent Armada binaries or systemd services are installed. Existing state was kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete it.
+Nenhum binário ou serviço systemd do Olo Agent Armada está instalado. O estado existente foi mantido, como pedido. Clique em “Remover host” para remover esta entrada deste computador, ou clique em “Voltar” e marque a caixa de remoção para apagá-lo.
+
+No Olo Agent Armada binaries or systemd services are installed. Existing state was kept as requested. Go Back and check the removal box if you want to delete it.
+Nenhum binário ou serviço systemd do Olo Agent Armada está instalado. O estado existente foi mantido, como pedido. Clique em “Voltar” e marque a caixa de remoção se quiser apagá-lo.
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete them.
+Nenhum binário ou serviço systemd do Olo Agent Armada está instalado. A conta olo-agent-armada e /home/olo-agent-armada foram mantidas, como pedido. Clique em “Remover host” para remover esta entrada deste computador, ou clique em “Voltar” e marque a caixa de remoção para apagá-las.
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested. Go Back and check the removal box if you want to delete them.
+Nenhum binário ou serviço systemd do Olo Agent Armada está instalado. A conta olo-agent-armada e /home/olo-agent-armada foram mantidas, como pedido. Clique em “Voltar” e marque a caixa de remoção se quiser apagá-las.
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and ~/.local/state/olo-armada were kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete them.
+Nenhum binário ou serviço systemd do Olo Agent Armada está instalado. A conta olo-agent-armada e ~/.local/state/olo-armada foram mantidas, como pedido. Clique em “Remover host” para remover esta entrada deste computador, ou clique em “Voltar” e marque a caixa de remoção para apagá-las.
+
+No Olo Agent Armada binaries or systemd services are installed. The olo-agent-armada account and ~/.local/state/olo-armada were kept as requested. Go Back and check the removal box if you want to delete them.
+Nenhum binário ou serviço systemd do Olo Agent Armada está instalado. A conta olo-agent-armada e ~/.local/state/olo-armada foram mantidas, como pedido. Clique em “Voltar” e marque a caixa de remoção se quiser apagá-las.
+
+No Olo Agent Armada binaries or systemd services are installed. ~/.local/state/olo-armada was kept as requested. Click Remove Host to remove this entry from this computer, or go Back and check the removal box to delete it.
+Nenhum binário ou serviço systemd do Olo Agent Armada está instalado. ~/.local/state/olo-armada foi mantido, como pedido. Clique em “Remover host” para remover esta entrada deste computador, ou clique em “Voltar” e marque a caixa de remoção para apagá-lo.
+
+No Olo Agent Armada binaries or systemd services are installed. ~/.local/state/olo-armada was kept as requested. Go Back and check the removal box if you want to delete it.
+Nenhum binário ou serviço systemd do Olo Agent Armada está instalado. ~/.local/state/olo-armada foi mantido, como pedido. Clique em “Voltar” e marque a caixa de remoção se quiser apagá-lo.
+
+No Olo Agent Armada binaries or systemd services remain on this host.
+Não resta nenhum binário ou serviço systemd do Olo Agent Armada neste host.
+
+No Olo Agent Armada binaries or systemd services remain on this host. Click Remove Host to remove it from this computer.
+Não resta nenhum binário ou serviço systemd do Olo Agent Armada neste host. Clique em “Remover host” para removê-lo deste computador.
+
+No Olo Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched.
+Não resta nenhum binário ou serviço systemd do Olo Agent Armada neste host. A conta olo-agent-armada já existia antes da configuração e foi deixada intacta.
+
+No Olo Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched. Click Remove Host to remove it from this computer.
+Não resta nenhum binário ou serviço systemd do Olo Agent Armada neste host. A conta olo-agent-armada já existia antes da configuração e foi deixada intacta. Clique em “Remover host” para removê-lo deste computador.
+
+No Olo Agent Armada binaries, services, or state were found on this computer. Nothing needs to be removed.
+Nenhum binário, serviço ou estado do Olo Agent Armada foi encontrado neste computador. Não há nada a remover.
+
+No Olo Agent Armada binaries, services, state, or dedicated account were found on this host. Click Remove Host to remove it from this computer.
+Nenhum binário, serviço, estado ou conta dedicada do Olo Agent Armada foi encontrado neste host. Clique em “Remover host” para removê-lo deste computador.
+
+No Olo Agent Armada binaries, services, state, or dedicated account were found on this host. Nothing needs to be removed.
+Nenhum binário, serviço, estado ou conta dedicada do Olo Agent Armada foi encontrado neste host. Não há nada a remover.
+
+No Olo Agent Armada installation was found on this host.
+Nenhuma instalação do Olo Agent Armada foi encontrada neste host.
+
 No Other Windows
 Nenhuma outra janela
 
@@ -9027,6 +9438,9 @@ Nenhuma sessão em execução
 
 No space around an auto-tiled window alone
 Sem margens para janela única no mosaico
+
+No systemctl was found on this host, so olo-armadad cannot be installed as a persistent service automatically.
+O systemctl não foi encontrado neste host, então o olo-armadad não pode ser instalado automaticamente como serviço persistente.
 
 No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
 Nenhum terminal foi aberto: a conexão ou o projeto mudou enquanto a pasta era escolhida. Escolha-a de novo.
@@ -9454,6 +9868,9 @@ Nada no quadro
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 Nada deste computador está autorizado para “{}”. Para conceder permissões, abra Preferências ▸ Olo Rex Client.
 
+Nothing on {} has been changed yet.
+Nada foi alterado ainda no host ({}).
+
 Nothing on {} is changed yet.
 Nada em {} foi alterado ainda.
 
@@ -9474,6 +9891,9 @@ Nenhuma leitura ainda
 
 Nothing recorded yet. Press Record and talk for a few seconds.
 Ainda não há gravação. Clique em Gravar e fale por alguns segundos.
+
+Nothing to Remove on {}
+Nada a remover em {}
 
 Nothing to calculate
 Nada para calcular
@@ -9634,14 +10054,38 @@ Olo
 Olo Agent Armada
 Olo Agent Armada
 
+Olo Agent Armada binaries and systemd units have been removed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested.
+Os binários e as unidades systemd do Olo Agent Armada foram removidos. A conta olo-agent-armada e /home/olo-agent-armada foram mantidas, como pedido.
+
+Olo Agent Armada binaries and systemd units have been removed. ~/.local/state/olo-armada was kept as requested.
+Os binários e as unidades systemd do Olo Agent Armada foram removidos. ~/.local/state/olo-armada foi mantido, como pedido.
+
+Olo Agent Armada doesn’t sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents: use it.
+O Olo Agent Armada não isola os agentes: um agente pode fazer tudo o que a conta do host pode, ou seja, na sua própria conta, tudo o que você pode. A configuração cria uma conta separada para os agentes: use-a.
+
+Olo Agent Armada has been removed from this host.
+O Olo Agent Armada foi removido deste host.
+
+Olo Agent Armada has been removed from this host. The olo-agent-armada account existed before setup and was left untouched.
+O Olo Agent Armada foi removido deste host. A conta olo-agent-armada já existia antes da configuração e foi deixada intacta.
+
+Olo Agent Armada installed and started olo-armadad, but the client could not complete the final handshake.
+O Olo Agent Armada instalou e iniciou o olo-armadad, mas o cliente não conseguiu concluir o handshake final.
+
 Olo Agent Armada installed and verified this host. Your main window is connecting now.
 O Olo Agent Armada instalou e verificou este host. Sua janela principal está se conectando agora.
+
+Olo Agent Armada installed, verified, and saved this host. Your main window is connecting now.
+O Olo Agent Armada instalou, verificou e salvou este host. Sua janela principal está se conectando agora.
 
 Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
 O Olo Agent Armada em {} responde 2,5 segundos depois de ver uma caixa, sem contagem regressiva: atualize-o para escolher uma.
 
 Olo Agent Armada on {} waits 20 seconds and has no limit: update it to choose these.
 O Olo Agent Armada em {} espera 20 segundos e não tem limite: atualize-o para escolher estes valores.
+
+Olo Agent Armada's host daemon (olo-armadad) runs on Linux with systemd. Choose a Linux host over SSH or run on a Linux machine.
+O daemon de host do Olo Agent Armada (olo-armadad) roda em Linux com systemd. Escolha um host Linux via SSH ou rode em uma máquina Linux.
 
 Olo Desktop
 Olo Desktop
@@ -9751,6 +10195,9 @@ O Olo Rex Client entra como {}@{}, do mesmo modo que fará para conectar.
 Olo Rex Client: Agents & Sessions
 Olo Rex Client: Agentes e sessões
 
+Olo Rex:
+Olo Rex:
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 O Olo não tem o app de {} neste computador. Informe o ID e o segredo do cliente (Google Cloud ▸ projeto do Olo ▸ Clientes) ou escolha Cancelar e depois Adicionar conta do Google… para o agente fazer isso.
 
@@ -9828,6 +10275,9 @@ Modelo de palma do Olo, treinado com {} toques reais. Para treinar o seu, abra P
 
 Olo's releases couldn't be listed: {}
 Não foi possível listar as versões do Olo: {}
+
+Olo Rex detected (untouched)
+Olo Rex detectado (intacto)
 
 Olo’s bridge is on “{}”, with nothing granted to it. To grant it something, see Preferences ▸ Olo Rex Client.
 A ponte do Olo está em “{}”, sem permissões concedidas. Para autorizar algo, abra Preferências ▸ Olo Rex Client.
@@ -10231,8 +10681,17 @@ Abre a página de login de {} no seu navegador. O login é só deste Token Pool.
 Open…
 Abrir…
 
+Operator: {}
+Operador: {}
+
+Operator: {} ({})
+Operador: {} ({})
+
 Optional
 Opcional
+
+Optional — defaults to hostname
+Opcional — o padrão é o nome do host
 
 Opus 5.5
 Opus 5.5
@@ -10491,6 +10950,12 @@ Bloqueio por senha
 
 Password:
 Senha:
+
+Passwordless sudo is off for {}. Used once and never saved.
+O sudo sem senha está desativado para {}. A senha é usada uma vez e nunca é salva.
+
+Passwordless sudo is off for {}. Used once for setup and never saved.
+O sudo sem senha está desativado para {}. A senha é usada uma vez, na configuração, e nunca é salva.
 
 Passwords
 Passwords
@@ -10956,6 +11421,9 @@ Prioridades desativadas. Tarefas em segundo plano restauradas
 Priority
 Prioridade
 
+Private Key File
+Arquivo de chave privada
+
 Problem
 Problema
 
@@ -11328,6 +11796,9 @@ Recomendado por outro pacote
 Recommended for it
 Recomendado para este dispositivo
 
+Reconnect
+Reconectar
+
 Reconnect Local Clients
 Reconectar clientes locais
 
@@ -11463,6 +11934,9 @@ Recarregar configuração do servidor
 Reload Without the Cache
 Recarregar sem o cache
 
+Reloads olo-armadad.service: the daemon re-executes itself and keeps every agent and terminal running. (A daemon from before in-place updates is restarted instead; its agents can be resumed.)
+Recarrega o olo-armadad.service: o daemon se reexecuta e mantém todos os agentes e terminais rodando. (Um daemon de antes das atualizações no lugar é reiniciado em vez disso; os agentes dele podem ser retomados.)
+
 Remind:
 Lembrar:
 
@@ -11490,11 +11964,20 @@ Acesso remoto
 Remote Access…
 Acesso remoto…
 
+Remote Linux Host (SSH)
+Host Linux remoto (SSH)
+
 Removable Disks
 Discos removíveis
 
 Remove
 Remover
+
+Remove /etc/sudoers.d/olo-agent-armada
+Remover /etc/sudoers.d/olo-agent-armada
+
+Remove /usr/local/bin/olo-armadad and the “oa” command
+Remover /usr/local/bin/olo-armadad e o comando “oa”
 
 Remove Account
 Remover conta
@@ -11522,6 +12005,12 @@ Remover gráfico
 
 Remove Host
 Remover host
+
+Remove Olo Agent Armada provisioning receipt
+Remover o registro de provisionamento do Olo Agent Armada
+
+Remove Olo Agent Armada state and logs
+Remover o estado e os logs do Olo Agent Armada
 
 Remove Pasted Files…
 Remover arquivos colados…
@@ -11555,6 +12044,15 @@ Remover o Token Pool de {}? O serviço dele para, e o Claude Code e o Codex lá 
 
 Remove Worktree…
 Remover árvore de trabalho…
+
+Remove brush
+Remover o brush
+
+Remove dedicated olo-agent-armada user and home directory
+Remover o usuário dedicado olo-agent-armada e a pasta pessoal dele
+
+Remove files unused for {} days from ~/tmp
+Remover de ~/tmp os arquivos sem uso há {} dias
 
 Remove from Group
 Remover do grupo
@@ -11602,17 +12100,41 @@ Remover {} para sempre?
 Remove {} from the Collector
 Remover {} do coletor
 
+Remove ~/.local/bin Olo Agent Armada wrappers
+Remover os wrappers do Olo Agent Armada em ~/.local/bin
+
 Remove “{}” from Favorites
 Remover “{}” dos favoritos
 
 Remove “{}” from the host?
 Remover “{}” do host?
 
+Remove “{}”?
+Remover “{}”?
+
+Removed from this computer
+Removido deste computador
+
 Removed {}.
 {} removido.
 
 Removed.
 Removido.
+
+Removes /etc/olo-agent-armada now that all Olo Agent Armada components are gone.
+Remove /etc/olo-agent-armada, agora que todos os componentes do Olo Agent Armada foram removidos.
+
+Removes /etc/sudoers.d/olo-agent-armada where a Set Up wrote it, and nothing else: one written by hand is left, and named. Agents here then run nothing as root; what they started as root runs on till it ends.
+Remove /etc/sudoers.d/olo-agent-armada quando foi a configuração que o escreveu, e nada mais: um escrito à mão é deixado, e citado. Os agentes daqui passam a não executar nada como root; o que eles iniciaram como root continua rodando até terminar.
+
+Removes the QUIC bridge wrapper and “oa” symlink while leaving ~/.local/bin/olo untouched.
+Remove o wrapper da ponte QUIC e o link simbólico “oa”, deixando ~/.local/bin/olo intacto.
+
+Removes the dedicated Olo Agent Armada sudoers drop-in.
+Remove o arquivo de sudoers dedicado do Olo Agent Armada.
+
+Removes the installed Olo Agent Armada binaries from /usr/local/bin.
+Remove de /usr/local/bin os binários instalados do Olo Agent Armada.
 
 Remove…
 Remover…
@@ -11851,8 +12373,17 @@ Restaurar em…
 Restore copy-on-write
 Restaurar copy-on-write
 
+Restore systemd lingering to off for olo-agent-armada
+Desativar de novo o lingering do systemd para olo-agent-armada
+
+Restore systemd lingering to off for {}
+Desativar de novo o lingering do systemd para {}
+
 Restored as {}.
 Restaurado como {}.
+
+Restored to off
+Desativado de novo
 
 Restore…
 Restaurar…
@@ -12071,8 +12602,17 @@ Running, started again {n} times
 one: Em execução, reiniciado {n} vez
 other: Em execução, reiniciado {n} vezes
 
+Runs a lingering user daemon as your SSH account: every agent can do whatever it can, with its repos, CLIs, and SSH keys. Olo Rex stays untouched.
+Roda um daemon de usuário com lingering como sua conta SSH: cada agente pode fazer tudo o que ela pode, com os repositórios, as CLIs e as chaves SSH dela. O Olo Rex fica intacto.
+
+Runs a lingering user daemon as your account: every agent can do whatever you can, with your repos, CLIs, SSH keys, and local Unix socket. Olo Rex stays untouched.
+Roda um daemon de usuário com lingering como sua conta: cada agente pode fazer tudo o que você pode, com seus repositórios, CLIs, chaves SSH e socket Unix local. O Olo Rex fica intacto.
+
 Runs again:
 Executa de novo:
+
+Runs as your user account without root privileges.
+Roda como sua conta de usuário, sem privilégios de root.
 
 Runs as {}: {}
 Executa como {}: {}
@@ -12082,6 +12622,9 @@ Executa em
 
 Runs set-up again for this host: its daemon is updated in place and its agents keep running.
 Configura este host novamente: o daemon é atualizado no lugar e os agentes continuam rodando.
+
+Runs with sudo as {} using the password entered below.
+Roda com sudo como {}, usando a senha digitada abaixo.
 
 Russian
 Russo
@@ -12110,8 +12653,20 @@ Temperatura do SSD
 SSE
 SSE
 
+SSH Address
+Endereço SSH
+
+SSH Address:
+Endereço SSH:
+
 SSH Agent
 Agente SSH
+
+SSH Agent (Olo Passwords / 1Password)
+Agente SSH (Olo Passwords / 1Password)
+
+SSH Agent ({})
+Agente SSH ({})
 
 SSH Authentication
 Autenticação SSH
@@ -12119,11 +12674,26 @@ Autenticação SSH
 SSH Key
 Chave SSH
 
+SSH Key Reference
+Referência da chave SSH
+
+SSH Key:
+Chave SSH:
+
+SSH address must include a host name or IP address (e.g. user@host).
+O endereço SSH precisa incluir um nome de host ou endereço IP (ex.: user@host).
+
+SSH address must include a host name or IP address.
+O endereço SSH precisa incluir um nome de host ou endereço IP.
+
 SSH agent:
 Agente SSH:
 
 SSH allows ten sessions on a connection by default; each pane uses one.
 Por padrão, o SSH permite dez sessões por conexão; cada painel usa uma.
+
+SSH key reference must start with op://.
+A referência da chave SSH precisa começar com op://.
 
 SSH keys
 Chaves SSH
@@ -12149,6 +12719,9 @@ Sábado
 Save
 Salvar
 
+Save & Connect
+Salvar e conectar
+
 Save All
 Salvar tudo
 
@@ -12157,6 +12730,9 @@ Salvar como
 
 Save As…
 Salvar como…
+
+Save Changes
+Salvar alterações
 
 Save File
 Salvar arquivo
@@ -12654,6 +13230,15 @@ Para parar uma tela daqui, escolha “Set Up Agent Screens” de novo para “{}
 Set Up Agent Screens on “{}” again to take control.
 Para assumir o controle, escolha “Set Up Agent Screens” de novo para “{}”.
 
+Set Up Host
+Configurar host
+
+Set Up New Host…
+Configurar novo host…
+
+Set Up Olo Agent Armada Host
+Configurar host do Olo Agent Armada
+
 Set Up This Host Again…
 Configurar este host novamente…
 
@@ -12663,8 +13248,38 @@ Configurar conta deste host…
 Set Up by Hand…
 Configurar manualmente…
 
+Set Up turned it on for agents’ containers; turning it off stops the containers it runs.
+A configuração o ativou para os contêineres dos agentes; desativá-lo faz parar os contêineres que ele executa.
+
 Set Up {}
 Configurar {}
+
+Set Up’s record on the host names {} it never installs. Deprovision removes no package.
+O registro da configuração no host cita {}, que ela nunca instala. A desinstalação não remove nenhum pacote.
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and the folder /etc/olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove them.
+Não foi possível ler o registro da configuração neste host ({}), então a desinstalação mantém a conta dos agentes, olo-agent-armada, e a pasta /etc/olo-agent-armada, e não desfaz nada com base nele; remova o registro e desinstale de novo para removê-las.
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove it.
+Não foi possível ler o registro da configuração neste host ({}), então a desinstalação mantém a conta dos agentes, olo-agent-armada, e não desfaz nada com base nele; remova o registro e desinstale de novo para removê-la.
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision keeps the folder /etc/olo-agent-armada and undoes nothing on its word; remove the record and deprovision again to remove it.
+Não foi possível ler o registro da configuração neste host ({}), então a desinstalação mantém a pasta /etc/olo-agent-armada e não desfaz nada com base nele; remova o registro e desinstale de novo para removê-la.
+
+Set Up’s record on this host ({}) couldn’t be read, so Deprovision undoes nothing on its word; remove the record and deprovision again to undo what Set Up did.
+Não foi possível ler o registro da configuração neste host ({}), então a desinstalação não desfaz nada com base nele; remova o registro e desinstale de novo para desfazer o que a configuração fez.
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and the folder /etc/olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove them.
+Não foi possível ler os registros da configuração neste host ({}), então a desinstalação mantém a conta dos agentes, olo-agent-armada, e a pasta /etc/olo-agent-armada, e não desfaz nada com base neles; remova os registros e desinstale de novo para removê-las.
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the agents’ account olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove it.
+Não foi possível ler os registros da configuração neste host ({}), então a desinstalação mantém a conta dos agentes, olo-agent-armada, e não desfaz nada com base neles; remova os registros e desinstale de novo para removê-la.
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision keeps the folder /etc/olo-agent-armada and undoes nothing on their word; remove the records and deprovision again to remove it.
+Não foi possível ler os registros da configuração neste host ({}), então a desinstalação mantém a pasta /etc/olo-agent-armada e não desfaz nada com base neles; remova os registros e desinstale de novo para removê-la.
+
+Set Up’s records on this host ({}) couldn’t be read, so Deprovision undoes nothing on their word; remove the records and deprovision again to undo what Set Up did.
+Não foi possível ler os registros da configuração neste host ({}), então a desinstalação não desfaz nada com base neles; remova os registros e desinstale de novo para desfazer o que a configuração fez.
 
 Set Up…
 Configurar…
@@ -12711,11 +13326,20 @@ Configurar {} como servidor de login do Rex
 Set up {} as a shared Rex server
 Configurar {} como servidor Rex compartilhado
 
+Set-up installed brush as the dedicated account’s shell. It is taken off again unless an account still signs in to it.
+A configuração instalou o brush como shell da conta dedicada. Ele é retirado de novo, a menos que alguma conta ainda entre com ele.
+
+Set-up turned lingering on for the agents’ account, which is kept; turning it back off restores the original state, unless Olo Rex or the Token Pool runs as that account.
+A configuração ativou o lingering para a conta dos agentes, que é mantida; desativá-lo de novo restaura o estado original, a menos que o Olo Rex ou o Token Pool rode como essa conta.
+
 Setting
 Configuração
 
 Setting Up Agent Screens on {}…
 Configurando telas de agente em {}…
+
+Setting Up {}…
+Configurando {}…
 
 Setting it: an administrator’s password is asked…
 Aplicando ajuste. Informe a senha de administrador…
@@ -12762,6 +13386,9 @@ Ajustes…
 Setting…
 Definindo…
 
+Setup Stopped
+Configuração interrompida
+
 Seventh folder
 Sétima pasta
 
@@ -12773,6 +13400,9 @@ Compartilhar
 
 Shared
 Compartilhado
+
+Shared across hosts for audit logs and live operator presence.
+Compartilhado entre os hosts para logs de auditoria e presença do operador ao vivo.
 
 Shared with this screen: change it in your own Passwords.
 Compartilhado com esta tela. Para alterar, abra seu próprio Passwords.
@@ -13053,6 +13683,9 @@ Sair da conta
 Sign Out…
 Sair da conta…
 
+Sign in as an account with sudo access (e.g. sam@host, not olo-agent-armada).
+Entre como uma conta com acesso sudo (ex.: sam@host, não olo-agent-armada).
+
 Sign in to connect this server to Tailscale.
 Entre para conectar este servidor ao Tailscale.
 
@@ -13088,6 +13721,9 @@ Conectado como {} ({}).
 
 Signed in as {}.
 Conectado como {}.
+
+Signed in directly as root on {}.
+Conectado diretamente como root no host ({}).
 
 Signed out ({})
 Desconectado ({})
@@ -13442,6 +14078,9 @@ Início:
 State
 Estado
 
+State & Logs:
+Estado e logs:
+
 Stats
 Estatísticas
 
@@ -13484,6 +14123,9 @@ Neve contínua
 Step 1 is done. Try Again carries on from step 2.
 Etapa 1 concluída. Tentar de novo continua da etapa 2.
 
+Step {} Failed: {}
+A etapa {} falhou: {}
+
 Step {} of 4
 Etapa {} de 4
 
@@ -13504,6 +14146,9 @@ Ainda em andamento após {}. As outras correções esperam ela terminar; se nunc
 
 Stop
 Parar
+
+Stop After This Step
+Parar após esta etapa
 
 Stop All
 Parar tudo
@@ -13541,6 +14186,12 @@ Parar de atualizar…
 Stop Upload
 Parar envio
 
+Stop and remove system olo-armadad.service
+Parar e remover o olo-armadad.service do sistema
+
+Stop and remove user olo-armadad.service for {}
+Parar e remover o olo-armadad.service de usuário de {}
+
 Stop charging at {}% (and start again below {}%)
 Parar de carregar em {}% (retomar abaixo de {}%)
 
@@ -13568,8 +14219,17 @@ Parado
 Stopped after ending too often
 Parado após encerrar muitas vezes
 
+Stopped and removed
+Parado e removido
+
+Stopped before step 1 of {} ({}). Nothing on the host was changed.
+Parado antes da etapa 1 de {} ({}). Nada foi alterado no host.
+
 Stopped before step {} of {}
 Interrompido antes da etapa {} de {}
+
+Stopped before step {} of {} ({}). No further changes were made.
+Parado antes da etapa {} de {} ({}). Nenhuma outra alteração foi feita.
 
 Stopped part way, {}
 Interrompido durante a execução, {}
@@ -13594,6 +14254,30 @@ Interrompendo o backup
 
 Stopping…
 Parando…
+
+Stops olo-armadad and all running agents, and deletes ~/.local/state/olo-armada. Olo Rex, your repos, and your SSH keys are not touched.
+Para o olo-armadad e todos os agentes em execução, e apaga ~/.local/state/olo-armada. O Olo Rex, seus repositórios e suas chaves SSH não são tocados.
+
+Stops olo-armadad and all running agents, and permanently deletes the olo-agent-armada account, /home/olo-agent-armada, state, and logs. Olo Rex and your own account are not touched.
+Para o olo-armadad e todos os agentes em execução, e apaga para sempre a conta olo-agent-armada, /home/olo-agent-armada, o estado e os logs. O Olo Rex e sua própria conta não são tocados.
+
+Stops olo-armadad and removes Olo Agent Armada binaries and systemd units. Existing state directories and Olo Rex are left intact.
+Para o olo-armadad e remove os binários e as unidades systemd do Olo Agent Armada. As pastas de estado existentes e o Olo Rex ficam intactos.
+
+Stops olo-armadad and removes Olo Agent Armada binaries and systemd units. The olo-agent-armada account existed before setup and will be left untouched. Olo Rex is not touched.
+Para o olo-armadad e remove os binários e as unidades systemd do Olo Agent Armada. A conta olo-agent-armada já existia antes da configuração e ficará intacta. O Olo Rex não é tocado.
+
+Stops running agents and deletes Olo Agent Armada data
+Para os agentes em execução e apaga os dados do Olo Agent Armada
+
+Stops running agents and removes Olo Agent Armada
+Para os agentes em execução e remove o Olo Agent Armada
+
+Stops the dedicated Olo Agent Armada daemon and removes its systemd unit files.
+Para o daemon dedicado do Olo Agent Armada e remove os arquivos da unidade systemd dele.
+
+Stops your user-level Olo Agent Armada daemon without touching rex.service or olo-pool.service.
+Para seu daemon de usuário do Olo Agent Armada sem tocar no rex.service nem no olo-pool.service.
 
 Store
 Armazenamento
@@ -13630,6 +14314,24 @@ Subpixel, ordem RGB
 
 Succeeded
 Concluído
+
+Sudo Authentication
+Autenticação do sudo
+
+Sudo Password
+Senha do sudo
+
+Sudo Password Rejected
+Senha do sudo recusada
+
+Sudo Password Required
+Senha do sudo necessária
+
+Sudo Password:
+Senha do sudo:
+
+Sudoers Drop-In:
+Arquivo de sudoers:
 
 Suggest commands from a model of your own
 Sugerir comandos com um modelo próprio
@@ -13706,6 +14408,9 @@ Alternar aplicativos dos espaços de trabalho visíveis
 Switch automatically between this computer and your iPhone
 Alternar automaticamente entre este computador e o iPhone
 
+Switch the running daemon to the new build
+Passar o daemon em execução para a nova versão
+
 Switch to Battery Saver:
 Mudar para Economia de bateria:
 
@@ -13765,6 +14470,9 @@ Sistema
 
 System Font
 Fonte do sistema
+
+Systemd Linger:
+Lingering do systemd:
 
 TCP opened in
 TCP conectado em
@@ -13886,6 +14594,9 @@ Tocar só em ⌘ (a tecla Super) para abrir a paleta de comandos
 Taps
 Toques
 
+Target:
+Destino:
+
 Task List
 Lista de tarefas
 
@@ -13966,6 +14677,9 @@ O Terminal mostra o pull request do GitHub de cada aba e o resultado das verific
 
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 Os shells do Terminal desta tela são encerrados junto com ela. Para manter o trabalho, abra o Terminal da sua sessão
+
+Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.
+Encerra os processos restantes de olo-agent-armada e apaga a conta dedicada e /home/olo-agent-armada.
 
 Terra 6.1
 Terra 6.1
@@ -14092,6 +14806,9 @@ O serviço do DiskBackup está parado
 
 The GPU
 A GPU
+
+The Host’s Key Couldn’t Be Remembered
+Não foi possível guardar a chave do host
 
 The MTU is a number of bytes.
 A MTU é um número de bytes.
@@ -14520,6 +15237,13 @@ Previsão por hora, com o céu, a temperatura e a probabilidade de chuva ou cobe
 The old host stopped answering
 O host antigo parou de responder
 
+The oldest was changed today.
+O mais antigo foi alterado hoje.
+
+The oldest was last changed {n} days ago.
+one: O mais antigo foi alterado pela última vez há {n} dia.
+other: O mais antigo foi alterado pela última vez há {n} dias.
+
 The one it started on
 A que usava ao iniciar
 
@@ -14652,6 +15376,12 @@ O servidor o recusou.
 The server’s CalDAV address, and the name and password it signs you in with. The password is kept in your login keyring.
 Informe o endereço CalDAV do servidor e o nome e a senha da conta. A senha ficará no chaveiro de sessão.
 
+The service runs while {} lingers, as it does.
+O serviço roda enquanto {} tiver lingering, como já tem.
+
+The service runs while {} lingers, which a step above turns on.
+O serviço roda enquanto {} tiver lingering, que uma etapa acima ativa.
+
 The session didn’t answer: {}
 A sessão não respondeu: {}
 
@@ -14723,6 +15453,9 @@ As duas senhas são diferentes.
 
 The upgrade to Fedora {} is downloaded and waits for the computer to restart.
 A atualização para o Fedora {} já foi baixada e aguarda a reinicialização do computador.
+
+The upload said no folder of its own.
+O envio não informou em que pasta ficou.
 
 The user session's systemd didn't answer.
 O systemd da sessão de usuário não respondeu.
@@ -14864,6 +15597,12 @@ Terceira pasta
 
 This Computer
 Este computador
+
+This Computer (local)
+Este computador (local)
+
+This Computer Hasn’t Connected to {} Before
+Este computador nunca se conectou a {}
 
 This Computer's Microphones
 Microfones deste computador
@@ -15062,6 +15801,9 @@ O olo-armadad deste host é mais antigo e não aceita arquivos: atualize-o (Host
 This is the recommended profile for this touchpad.
 Este é o perfil recomendado para este touchpad.
 
+This is your own account: systemd writes one link in it, {}/.config/systemd/user/sockets.target.wants/podman.socket.
+Esta é sua própria conta: o systemd escreve um link nela, {}/.config/systemd/user/sockets.target.wants/podman.socket.
+
 This isn't an Olo backup.
 O arquivo não é um backup do Olo.
 
@@ -15109,6 +15851,9 @@ O barramento próprio desta tela, para os programas nela.
 
 This step is done
 Etapa concluída
+
+This step’s input would be sudo’s, which asks for a password here.
+A entrada desta etapa iria para o sudo, que pede uma senha aqui.
 
 This touchpad doesn't report pressure, so it is left to libinput.
 Este touchpad não informa a pressão. O libinput cuida dos toques.
@@ -15488,6 +16233,9 @@ O modelo treinado com {} toques teve desempenho pior que o modelo original do Ol
 Transparency
 Transparência
 
+Transport:
+Transporte:
+
 Trash
 Lixeira
 
@@ -15511,6 +16259,9 @@ Confiar
 
 Trust & Connect
 Confiar e conectar
+
+Trust This Host
+Confiar neste host
 
 Trust this repository’s key?
 Confiar na chave deste repositório?
@@ -15578,6 +16329,9 @@ Desligar telas
 Turn off screen
 Desligar tela
 
+Turn off {}’s podman service
+Desativar o serviço podman de {}
+
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
 Ativar a aprovação automática para “{}”?\n\nOutro programa pediu isso, não você. Quando o agente de código deste painel pedir para continuar (“Do you want to proceed?”), o Olo Rex Client responderá sim depois de {} segundos, a menos que você digite no painel ou clique em Parar.
 
@@ -15610,6 +16364,12 @@ Desativada neste host
 
 Turned on
 Ativado
+
+Turns on {}’s own podman service (podman.socket), which agents’ podman talks to.
+Ativa o serviço podman próprio de {} (podman.socket), com o qual o podman dos agentes se comunica.
+
+Turns on {}’s own podman service (podman.socket, where it isn’t on already), which agents’ podman talks to.
+Ativa o serviço podman próprio de {} (podman.socket, onde ainda não estiver ativo), com o qual o podman dos agentes se comunica.
 
 Twelve exercises, then a try
 Doze exercícios e um teste
@@ -15836,6 +16596,9 @@ Reativar todo o som
 Unpacking
 Descompactando
 
+Unreachable
+Inacessível
+
 Unread Dots
 Pontos de não lido
 
@@ -15848,6 +16611,9 @@ Aguardando coleta há
 Unsafe shutdowns
 Desligamentos inesperados
 
+Unsupported CPU architecture ({})
+Arquitetura de CPU sem suporte ({})
+
 Until Turned Off
 Até desativar
 
@@ -15856,6 +16622,9 @@ Até isto terminar, {} fica parado.
 
 Until:
 Até:
+
+Untouched
+Intacto
 
 Unwritten at most
 Máximo não gravado
@@ -15947,6 +16716,9 @@ Atualizar faz a instalação com o instalador do Rex.
 Update it to see its files.
 Atualize-o para ver os arquivos dele.
 
+Update olo-armadad and the “oa” command
+Atualizar o olo-armadad e o comando “oa”
+
 Update the power service in Olo Doctor to use these policies.
 Atualize o serviço de energia no Olo Doctor para usar estas políticas.
 
@@ -16004,11 +16776,17 @@ Envio parado: nada dele ficou no host.
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 Enviado para a pasta de {} (outro agente está sendo mostrado agora, então nada foi digitado): {}
 
+Uploading binary over SSH failed.
+O envio do binário por SSH falhou.
+
 Uploading is backing up; downloading is restoring, and tidying. A limit holds at once, for a backup under way too.
 O backup envia dados. A restauração e a limpeza baixam dados. O limite entra em vigor na hora, mesmo em um backup em andamento.
 
 Uploading {} of {}: {}…
 Enviando {} de {}: {}…
+
+Uploading {} over SSH…
+Enviando {} por SSH…
 
 Uploading {}…
 Enviando {}…
@@ -16087,6 +16865,12 @@ Usar crédito de renovação…
 
 Use a key already in Passwords
 Usar uma chave já salva no Passwords
+
+Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
+Use qualquer conta com acesso sudo (ex.: admin@build-server ou ubuntu@203.0.113.7).
+
+Use login user in place
+Usar o próprio usuário de login
 
 Use the Usual Order
 Usar ordem habitual
@@ -16213,6 +16997,27 @@ Cofre:
 
 Vaults
 Cofres
+
+Verify Olo Agent Armada is completely removed
+Verificar se o Olo Agent Armada foi totalmente removido
+
+Verify olo-armadad is healthy
+Verificar se o olo-armadad está saudável
+
+Verify the SSH address and that your SSH key (agent, op://, or key file) is authorized for this user. Nothing on {} was changed.
+Confira o endereço SSH e se sua chave SSH (agente, op:// ou arquivo de chave) está autorizada para este usuário. Nada foi alterado em {}.
+
+Verifying SHA-256 and installing to /usr/local/bin…
+Verificando o SHA-256 e instalando em /usr/local/bin…
+
+Verifying connection
+Verificando a conexão
+
+Verifying live connection
+Verificando a conexão ao vivo
+
+Verifying live connection…
+Verificando a conexão ao vivo…
 
 Version
 Versão
@@ -16451,6 +17256,9 @@ Ajustes de cada modo
 What You Did
 Suas ações
 
+What agents and others on the host know you by
+Como os agentes e outros no host conhecem você
+
 What belongs to another user can’t be removed.
 O que pertence a outro usuário não pode ser removido.
 
@@ -16618,6 +17426,9 @@ Ao manter pressionado por:
 
 When no large piece is free, Intel’s driver takes smaller ones and windows keep drawing (Olo’s module, olo_gpu_pages).
 Quando não há um bloco grande livre, o driver da Intel pega blocos menores e as janelas continuam desenhando (módulo do Olo, olo_gpu_pages).
+
+When on, programs on this host, its agents included, can sign in with your keys through the terminals you type in, while you’re connected. Passwords on this computer asks you first; once you allow it, they can use your keys until Passwords locks, or for 10 minutes after their last use. Off for a new host.
+Quando ativado, programas neste host, incluindo os agentes, podem entrar com suas chaves pelos terminais em que você digita, enquanto você estiver conectado. O Passwords deste computador pergunta a você antes; depois que você permitir, eles podem usar suas chaves até o Passwords bloquear, ou por 10 minutos após o último uso. Desativado para um host novo.
 
 When pressed:
 Ao pressionar:
@@ -16907,6 +17718,12 @@ Gravação diferida
 Writes
 Gravações
 
+Writes {}/.config/systemd/user/olo-armadad.service alongside (never touching) Olo Rex.
+Escreve {}/.config/systemd/user/olo-armadad.service ao lado do Olo Rex (sem nunca tocá-lo).
+
+Writes {}/.local/bin/olo-armadad setting OLO_ARMADA_QUIC_BIND="{}:0" (never 0.0.0.0; a bind the host’s own environment sets is kept) and execing {}.
+Escreve {}/.local/bin/olo-armadad, que define OLO_ARMADA_QUIC_BIND="{}:0" (nunca 0.0.0.0; um bind definido pelo próprio ambiente do host é mantido) e executa {}.
+
 Writing the backup’s lists…
 Gravando as listas do backup…
 
@@ -16982,11 +17799,17 @@ Guarde seus backups no Google Drive para acessá-los de qualquer lugar. Entre um
 Your Kinds
 Seus tipos
 
+Your Operator Identity
+Sua identidade de operador
+
 Your Own
 Personalizado
 
 Your Own Kinds
 Seus próprios tipos
+
+Your SSH key can’t be added to olo-agent-armada
+Não é possível adicionar sua chave SSH a olo-agent-armada
 
 Your SSH keys from Passwords, for ssh and git.
 Suas chaves SSH do Passwords, para ssh e git.
@@ -17026,6 +17849,9 @@ Seu agente de chaves está pedindo confirmação para este acesso.
 
 Your messages, your contacts and the one-time codes texted to you, on this computer: over Bluetooth, with nothing between and nothing else to install.
 Receba neste computador suas mensagens, contatos e códigos de uso único enviados por SMS, diretamente do celular pelo Bluetooth. Não é preciso instalar nada.
+
+Your name
+Seu nome
 
 Your name and address on commits made there, as on this computer.
 Seu nome e endereço nos commits feitos lá, como neste computador.
@@ -17314,6 +18140,9 @@ atrasado
 bell rang
 o sino tocou
 
+brush {} is downloaded from its project on GitHub, checked against the build Olo knows, and tried before the account is given it. Your own account’s shell is not changed.
+O brush {} é baixado do projeto dele no GitHub, conferido com a versão que o Olo conhece e testado antes de ser dado à conta. O shell da sua própria conta não é alterado.
+
 brush’s grey hint after what you type, from a tiny model of your own commands on this computer. Your shell is {}: Olo Doctor makes it brush (a suggestion).
 O brush mostra uma sugestão em cinza após o que você digita, usando um pequeno modelo dos seus comandos neste computador. Seu shell é {}. O Olo Doctor pode trocá-lo pelo brush.
 
@@ -17422,6 +18251,9 @@ controlando {}
 
 due {}
 prazo: {}
+
+e.g. Build Server
+ex.: Servidor de build
 
 e.g. Website
 ex.: Site
@@ -17537,6 +18369,9 @@ oculta no mosaico
 
 high
 alto
+
+host
+host
 
 hour
 hora
@@ -17742,6 +18577,9 @@ do próprio libinput: filtro de toque do Olo desativado
 limited
 limitado
 
+local or olo-agent-armada@host:22
+local or olo-agent-armada@host:22
+
 lock {}
 trava {}
 
@@ -17756,6 +18594,18 @@ mínimo e máximo em {}%
 
 misses, the last 24 hours
 falhas de cache nas últimas 24 horas
+
+more than {} files in ~/.ssh Set Up didn’t look in
+mais de {} arquivos em ~/.ssh que a configuração não examinou
+
+more than {} other private keys in ~/.ssh
+mais de {} outras chaves privadas em ~/.ssh
+
+more than {} packages
+mais de {} pacotes
+
+more than {} private keys in ~/.ssh
+mais de {} chaves privadas em ~/.ssh
 
 ms
 ms
@@ -17881,8 +18731,26 @@ de {} · {} de swap em uso
 offline: sent when back
 sem conexão: envio ao reconectar
 
+olo-agent-armada and /home/olo-agent-armada kept as requested
+olo-agent-armada e /home/olo-agent-armada mantidos, como pedido
+
+olo-agent-armada and home directory removed
+olo-agent-armada e a pasta pessoal removidos
+
+olo-agent-armada existed before setup (left untouched)
+olo-agent-armada já existia antes da configuração (deixado intacto)
+
 olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
 olo-agent-armada tem sudo sem senha aqui, de uma configuração anterior: sem sandbox, qualquer agente neste host pode ser root.
+
+olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
+O olo-armadad e o comando “oa” já estão instalados, ativos e saudáveis neste host. Nenhuma alteração é necessária — salve a conexão para começar a usá-lo agora.
+
+olo-armadad running
+olo-armadad em execução
+
+olo-armadad v{} active
+olo-armadad v{} ativo
 
 olo-complete didn't answer while learning.
 o olo-complete não respondeu durante o treino.
@@ -17974,6 +18842,9 @@ op moveu “{}” para {}.
 
 op on {}
 op em {}
+
+op://VAULT/ITEM/private key
+op://VAULT/ITEM/private key
 
 optional
 opcional
@@ -18103,8 +18974,17 @@ parado
 sudo needs your password to run this{}:
 o sudo precisa da sua senha para executar este comando{}:
 
+sudo rejected the password. Check your sudo password and try again.
+O sudo recusou a senha. Verifique sua senha do sudo e tente de novo.
+
+sudo requires a password on this host
+O sudo exige uma senha neste host
+
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
 Ao digitar sudo em um shell, uma janela do Olo pede a senha, e o Touch ID e uma chave de segurança também respondem ali. Um comando sem terminal, como o de um agente, sempre pede ali.
+
+systemd is required on the target host
+O systemd é necessário no host de destino
 
 tags
 etiquetas
@@ -18123,6 +19003,9 @@ o teste já liberou as vagas
 
 the DiskBackup service isn’t running
 o serviço do DiskBackup está parado
+
+the account signed in
+a conta conectada
 
 the account’s
 da conta
@@ -18256,6 +19139,9 @@ o serviço está ocupado
 the session
 a sessão
 
+the subordinate ids Set Up gave {}
+os IDs subordinados que a configuração deu a {}
+
 the system's power profiles daemon
 o serviço de perfis de energia do sistema
 
@@ -18274,6 +19160,9 @@ não há um para {}
 these {n} backups need
 one: {n} backup selecionado
 other: os {n} backups selecionados
+
+this computer
+este computador
 
 this connection still uses it
 esta conexão ainda o usa
@@ -18410,6 +19299,12 @@ use ponto como separador decimal
 
 used the next time you connect
 usado na próxima conexão
+
+user olo-agent-armada present
+usuário olo-agent-armada presente
+
+user@host or user@host:2222
+user@host ou user@host:2222
 
 validating
 validando
@@ -18602,6 +19497,14 @@ other: {n} decisões para você
 one: {n} para hoje
 other: {n} para hoje
 
+{n} earlier steps completed — click Try Again to re-inspect the host and remove what remains.
+one: {n} etapa anterior concluída — clique em “Tentar de novo” para inspecionar o host outra vez e remover o que resta.
+other: {n} etapas anteriores concluídas — clique em “Tentar de novo” para inspecionar o host outra vez e remover o que resta.
+
+{n} earlier steps completed — click Try Again to re-inspect the host and resume from what remains.
+one: {n} etapa anterior concluída — clique em “Tentar de novo” para inspecionar o host outra vez e continuar a partir do que resta.
+other: {n} etapas anteriores concluídas — clique em “Tentar de novo” para inspecionar o host outra vez e continuar a partir do que resta.
+
 {n} events
 one: {n} evento
 other: {n} eventos
@@ -18613,6 +19516,10 @@ other: {n} arquivos
 {n} files couldn’t be read.
 one: Não foi possível ler {n} arquivo.
 other: Não foi possível ler {n} arquivos.
+
+{n} files in ~/.ssh Set Up didn’t look in
+one: {n} arquivo em ~/.ssh que a configuração não examinou
+other: {n} arquivos em ~/.ssh que a configuração não examinou
 
 {n} files removed from the host.
 one: {n} arquivo removido do host.
@@ -18738,9 +19645,17 @@ other: {n} notificações limpas
 one: Há {n} atualização do Fedora {} pendente. Instale-a primeiro em Atualizações.
 other: Há {n} atualizações do Fedora {} pendentes. Instale-as primeiro em Atualizações.
 
+{n} other private keys in ~/.ssh
+one: {n} outra chave privada em ~/.ssh
+other: {n} outras chaves privadas em ~/.ssh
+
 {n} overdue
 one: {n} em atraso
 other: {n} em atraso
+
+{n} packages
+one: {n} pacote
+other: {n} pacotes
 
 {n} packs as sent, by their checksums
 one: {n} pacote idêntico ao enviado, pela soma de verificação
@@ -18769,6 +19684,10 @@ other: {n} transmissões no AirPlay. Clique para pausar ou parar.
 {n} ports forwarded here.
 one: {n} porta encaminhada aqui.
 other: {n} portas encaminhadas aqui.
+
+{n} private keys in ~/.ssh
+one: {n} chave privada em ~/.ssh
+other: {n} chaves privadas em ~/.ssh
 
 {n} problems reading 1Password…
 one: {n} problema na leitura do 1Password…
@@ -18949,8 +19868,32 @@ other: {n} já estavam lá.
 {} Choose a workspace's own from Deskbar's tray.
 {} Escolha um próprio para cada espaço de trabalho na bandeja da Deskbar.
 
+{} Click Try Again to re-inspect the host and retry.
+{} Clique em “Tentar de novo” para inspecionar o host outra vez e tentar novamente.
+
+{} Deprovisioned
+Desinstalado de {}
+
+{} Every agent can use these of the agents’ account: {}.
+{} Cada agente pode usar estes itens da conta dos agentes: {}.
+
+{} Every agent can use these of yours: {}.
+{} Cada agente pode usar estes itens seus: {}.
+
 {} Hz, {} ms a frame
 {} Hz, {} ms por quadro
+
+{} Is Already Clean
+{} já está limpo
+
+{} Is Already Set Up
+{} já está configurado
+
+{} Is Ready
+{} está pronto
+
+{} Its saved entry has been removed from this computer.
+{} A entrada salva dele foi removida deste computador.
 
 {} MB
 {} MB
@@ -18967,8 +19910,17 @@ Preferências de {}…
 {} SSH keys for {} now sign in to {} too.
 {} chaves SSH de {} agora também entram em {}.
 
+{} Set Up’s record on the host also names {} it never installs.
+{} O registro da configuração no host também cita {}, que ela nunca instala.
+
 {} Settings…
 Configurações de {}…
+
+{} Then click Try Again.
+{} Depois clique em “Tentar de novo”.
+
+{} Then try again.
+{} Depois tente de novo.
 
 {} Type your password.
 {} Digite sua senha.
@@ -18990,6 +19942,9 @@ Configurações de {}…
 
 {} ago · click a graph for another moment
 há {} · clique em um gráfico para ver outro momento
+
+{} and {}
+{} e {}
 
 {} and {} are typing…
 {} e {} estão digitando…
@@ -19056,6 +20011,9 @@ Ficaram na lixeira: {} e mais {}.
 
 {} bytes
 {} bytes
+
+{} can use passwordless sudo on {}.
+{} pode usar sudo sem senha no host ({}).
 
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
 {} pode usar sudo lá sem senha, então o Olo Rex Client entra como {}@{} e executa isto com sudo. Nada é alterado até o sudo funcionar.
@@ -19168,6 +20126,9 @@ Falha ao baixar {}: {}
 {} different commands, of {} run
 {} comandos diferentes entre {} executados
 
+{} does not have sudo on this host
+{} não tem sudo neste host
+
 {} doesn’t hold a JSON object.
 {} não contém um objeto JSON.
 
@@ -19239,6 +20200,12 @@ há {} h
 
 {} hasn’t answered for {} seconds
 {} não responde há {} segundos
+
+{} hosts are not supported yet
+Hosts {} ainda não são suportados
+
+{} hosts cannot be deprovisioned automatically
+Não é possível desinstalar automaticamente de hosts {}
 
 {} hours ago
 há {} horas
@@ -19909,6 +20876,9 @@ normalmente {} µs por leitura, máximo de {} µs
 {} — Advanced
 {} — Avançado
 
+{} — Couldn’t connect to host daemon
+{} — Não foi possível conectar ao daemon do host
+
 {} — Customized
 {} — Personalizado
 
@@ -20005,6 +20975,9 @@ cota de {1} de {0}
 {}, over Tailscale
 {}, via Tailscale
 
+{}, port {}
+{}, porta {}
+
 {}, resumed
 {}, retomado
 
@@ -20019,6 +20992,12 @@ cota de {1} de {0}
 
 {}, until {}
 {}, até {}
+
+{}, which Set Up installed for containers
+{}, que a configuração instalou para os contêineres
+
+{}, which Set Up installed for containers, and the subordinate ids it gave {}
+{}, que a configuração instalou para os contêineres, e os IDs subordinados que ela deu a {}
 
 {}, {}
 {}, {}
@@ -20112,6 +21091,9 @@ cota de {1} de {0}
 
 {}: sign in again on this computer (each computer signs in as itself).
 {}: entre novamente neste computador. Cada computador usa seu próprio login.
+
+{}: the daemon keeps its temporary files in its state folder instead, and nothing is removed from ~/tmp.
+{}: em vez disso, o daemon guarda os arquivos temporários na pasta de estado dele, e nada é removido de ~/tmp.
 
 {}: the login keyring didn't take it ({}). Import the backup again once it does.
 {}: o chaveiro de sessão recusou os dados ({}). Importe o backup novamente quando o chaveiro estiver disponível.
@@ -20212,11 +21194,43 @@ Terminal de {}, desbloqueado
 ~/.local/share/containers, ~/.local/share/flatpak
 ~/.local/share/containers, ~/.local/share/flatpak
 
+~/.local/state/olo-armada kept as requested
+~/.local/state/olo-armada mantido, como pedido
+
+~/.local/state/olo-armada removed
+~/.local/state/olo-armada removido
+
+~/.ssh/authorized_keys of olo-agent-armada is longer than {} MiB, or not a file, so Set Up neither reads it nor adds your key to it. Make it a file of keys as olo-agent-armada, or take it away.
+O ~/.ssh/authorized_keys de olo-agent-armada tem mais de {} MiB ou não é um arquivo, então a configuração não o lê nem adiciona sua chave a ele. Transforme-o em um arquivo de chaves como olo-agent-armada, ou remova-o.
+
 ~/Videos/raw, **/*.iso
 ~/Videos/raw, **/*.iso
 
 ~/go/pkg/mod, ~/.cache/go-build
 ~/go/pkg/mod, ~/.cache/go-build
+
+~/tmp belongs to another account
+~/tmp pertence a outra conta
+
+~/tmp holds over {n} files now, a person’s perhaps.
+one: ~/tmp tem mais de {n} arquivo agora, talvez de uma pessoa.
+other: ~/tmp tem mais de {n} arquivos agora, talvez de uma pessoa.
+
+~/tmp holds {n} files now, a person’s perhaps.
+one: ~/tmp tem {n} arquivo agora, talvez de uma pessoa.
+other: ~/tmp tem {n} arquivos agora, talvez de uma pessoa.
+
+~/tmp is a link, which isn’t followed
+~/tmp é um link, que não é seguido
+
+~/tmp is there, and empty.
+~/tmp existe e está vazio.
+
+~/tmp isn’t a folder
+~/tmp não é uma pasta
+
+~/tmp isn’t there yet: the daemon makes it.
+~/tmp ainda não existe: o daemon o cria.
 
 ~/worktrees
 ~/worktrees
@@ -20489,6 +21503,9 @@ Entre em “{}” para poder navegar. Clique para abrir a página de login da re
 
 “{}”’s folder is now {}. Agents already running stay where they are.
 A pasta de “{}” agora é {}. Os agentes já em execução continuam onde estão.
+
+… ({} earlier lines omitted)
+… ({} linhas anteriores omitidas)
 
 ↑↓ choose an app.
 ↑↓ para escolher um app.
