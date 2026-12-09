@@ -33,6 +33,11 @@ impl ArmadaEngine {
     /// tree or a person (`access`: another tree's agents are refused); 0 takes it away.
     pub(super) fn set_tree_slot_size(&self, caller: &CallerContext, tree: &str, name: &str, places: u32) -> Result<ResponseData, (String, String)> {
         sensible(name, places, true)?;
+        // (A project's alone, as its jobs are. One a daemon from before set in a name that is
+        // no project is listed, and taken away by 0, never set again.)
+        if places > 0 && matches!(self.db.get_tree(tree), Err(crate::db::DbError::NotFound(_))) {
+            return Err(super::projects::no_project_for(tree, "only a project has a slot of its own"));
+        }
         let who = self.who(caller)?;
         let (from, held) = self.jobs.configure_tree_slot(tree, name, places).map_err(|e| ("slot_error".to_owned(), e))?;
         if from != (places > 0).then_some(places) {

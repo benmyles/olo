@@ -2432,6 +2432,12 @@ impl ArmadaEngine {
         let dbe = |e: crate::db::DbError| e.refusal();
         match req {
             Request::JobRun { tree_id, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, quiet } => {
+                // (In a project, as every agent is: a daemon from before ran one in any name, a
+                // mistyped one too, seen in no window. One it left there runs out, listed and
+                // cancelled as before.)
+                if matches!(self.db.get_tree(&tree_id), Err(crate::db::DbError::NotFound(_))) {
+                    return Err(projects::no_project_for(&tree_id, "every job runs in a project"));
+                }
                 let caller_ag = self.resolve_caller_agent(caller)?;
                 // (Refused at once, in words, where it couldn't run: a slot there is none of, its
                 // folder or its program not there.)
@@ -8288,6 +8294,54 @@ for i in range(0, len(args), 2):
         let Some(ResponseData::Trees(trees)) = ask(Request::TreeList).data else { panic!("no projects listed") };
         assert_eq!(trees.iter().map(|t| t.tree_id.as_str()).collect::<Vec<_>>(), ["t"], "a project was made for an agent");
         assert!(eng.db.list_stored_agents(None).unwrap().is_empty(), "an agent was kept with no project");
+    }
+
+    /// A job, and a slot of a project's own, are a project's as its agents are: asked in a
+    /// name that is no project, each is refused in the same words and nothing is made. (A
+    /// daemon from before ran a job in any name, a mistyped one too, and set a slot there,
+    /// seen in no window.) What a host from before left in such a name stays: its job runs
+    /// on, listed and cancelled, and its slot is listed and taken away by 0, never set again.
+    #[test]
+    fn a_job_or_a_slot_of_its_own_is_a_projects() {
+        let (eng, dir) = test_engine();
+        let ask = |request| eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request });
+        let cwd = dir.to_str().unwrap().to_owned();
+        let job = |tree: &str| Request::JobRun {
+            tree_id: tree.into(),
+            name: "j".into(),
+            command: vec!["true".into()],
+            cwd: cwd.clone(),
+            lock_name: None,
+            slot_name: None,
+            output_path: None,
+            retry_on_capacity: false,
+            quiet: true,
+        };
+        let slot = |tree: &str, capacity| Request::SlotConfigureTree { tree_id: tree.into(), name: "build".into(), capacity };
+        for refused in [ask(job("web")), ask(slot("web", 2))] {
+            assert_eq!(refused.error_code.as_deref(), Some("no_project"), "{:?}", refused.error);
+            let words = refused.error.unwrap_or_default();
+            assert!(words.starts_with("There’s no project `web` on this host") && words.contains("`oa project create NAME --folder DIR`"), "{words}");
+        }
+        assert!(eng.db.list_jobs("web").unwrap().is_empty(), "a job was kept with no project");
+        assert!(!eng.jobs.list_slots().iter().any(|s| s.name.starts_with("web/")), "a slot was made with no project");
+
+        // A host from before's, in `old`: a slot of its own and a job running.
+        eng.jobs.configure_tree_slot("old", "build", 2).unwrap();
+        let kept = eng.jobs.submit("old".into(), Some("@olo-test".into()), "kept".into(), vec!["sleep".into(), "30".into()], cwd.clone(), None, None, None, false, None, None, true).unwrap();
+        let Some(ResponseData::Jobs(jobs)) = ask(Request::JobList { tree_id: "old".into() }).data else { panic!("its jobs not listed") };
+        assert_eq!(jobs.iter().map(|j| j.job_id.as_str()).collect::<Vec<_>>(), [kept.job_id.as_str()]);
+        let Some(ResponseData::Slots(slots)) = ask(Request::SlotList).data else { panic!("no slots listed") };
+        assert!(slots.iter().any(|s| s.name == "old/build" && s.capacity == 2), "{slots:?}");
+        assert_eq!(ask(slot("old", 3)).error_code.as_deref(), Some("no_project"), "set again with no project");
+        let away = ask(slot("old", 0));
+        assert!(away.ok, "{:?}", away.error);
+        assert!(!eng.jobs.list_slots().iter().any(|s| s.name == "old/build"), "its slot wasn't taken away");
+        let cancelled = ask(Request::JobCancel { job_id: kept.job_id.clone() });
+        assert!(cancelled.ok, "{:?}", cancelled.error);
+        let Some(ResponseData::Job(ended_as)) = ask(Request::JobWait { job_id: kept.job_id, timeout_secs: 20 }).data else { panic!("not waited for") };
+        assert_eq!(ended_as.status, olo_armada_proto::JobStatus::Cancelled);
+        ended(eng);
     }
 
     /// A project is made as a person makes one: a name in any script (its id the daemon's),

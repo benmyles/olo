@@ -38253,7 +38253,19 @@ skill says it once.
   made with it. The app offers no New Terminal and no Launch Lead Agent…
   with no project: its empty state is "No Projects Yet" with New
   Project…, and a command that gets through says "Create a project
-  first: Project ▸ New Project…".
+  first: Project ▸ New Project…". A job (`JobRun`) and a slot of a
+  project's own (`SlotConfigureTree` above 0) are a project's too: in
+  a name that is no project each is refused the same way
+  (`projects::no_project_for`), a person's or an agent's (an agent asks
+  in its own project alone, `access`). What a host from before
+  (v2026.12.08.x or earlier, which ran a job and set a slot in any
+  name) left in such a name, an updated host keeps, neither removed
+  nor hidden from `oa`: its job runs on, or waits its turn, and ends as
+  before (`oa job list NAME`, `oa job show`, `oa job cancel`); its slot
+  (`NAME/SLOT` in `oa slot list` and the app's list of slots) is held
+  and waited for as before, and `oa slot set SLOT 0 --tree NAME` takes
+  it away, while any other size is refused. Its jobs are in no window:
+  the app lists a project's.
 - **One lead a project** (`refuse_second_lead`, `projects.rs`): a new agent
   with no parent and the role `lead`, in a project with a lead, is
   refused, `one_lead`, saying how to put a new lead in the old one's

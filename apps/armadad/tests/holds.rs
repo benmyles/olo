@@ -44,7 +44,15 @@ impl Daemon {
             .unwrap();
         let daemon = Self { dir, child };
         until(30, "the daemon's socket", || daemon.sock().exists() && std::os::unix::net::UnixStream::connect(daemon.sock()).is_ok());
+        daemon.project("t");
         daemon
+    }
+
+    /// Project `name`, in the work folder, made as a person makes one: every job, and every
+    /// slot of a project's own, is a project's.
+    fn project(&self, name: &str) {
+        let (code, out, err) = self.run(&["project", "create", name, "--folder", self.work().to_str().unwrap()]);
+        assert_eq!(code, 0, "project {name}: {out}{err}");
     }
 
     /// Its socket, in a folder of its own (as the account's is, in its runtime folder).
@@ -379,6 +387,8 @@ fn a_jobs_log_is_followed_till_it_ends() {
 #[test]
 fn a_trees_own_slot_rations_its_own_jobs_alone() {
     let d = Daemon::start("tree");
+    d.project("web");
+    d.project("api");
     assert_eq!(d.run(&["slot", "set", "build", "4"]).0, 0);
     let (code, out, err) = d.run(&["slot", "set", "build", "1", "--tree", "web"]);
     assert_eq!(code, 0, "{out}{err}");

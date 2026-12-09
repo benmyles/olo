@@ -206,16 +206,17 @@ SLOTS, LOCKS AND JOBS (the skill says when to use which, with a worked line for 
                                                  at one place for two processors, and no more than one
                                                  for 4 GiB of memory. NAME: 1 to 64 letters, digits,
                                                  `-`, `_` and `.`
-  oa slot set NAME PLACES --tree TREE            A tree's own, any of its agents', told in that tree
+  oa slot set NAME PLACES --tree TREE            Project TREE's own, any of its agents', told there
                                                  alone: at most PLACES of its agents at once, within
                                                  the host's of that name; 0 takes it away
   oa job run TREE NAME [--slot S] [--lock L] [--cwd DIR] [--out NAME] [--quiet] [--retry-if-provider-busy] -- CMD...
-                                                 A command the daemon runs for you, outliving your
-                                                 turn; its end is told to you (--quiet: not). --out
-                                                 NAME: its log's file name (an agent's: in its own
-                                                 folder). --retry-if-provider-busy: run again, up to
-                                                 3 times, where it failed and its log's last 4 KB say
-                                                 a model provider had no room (503, overloaded)
+                                                 A command the daemon runs for you in project TREE,
+                                                 outliving your turn; its end is told to you
+                                                 (--quiet: not). --out NAME: its log's file name (an
+                                                 agent's: in its own folder).
+                                                 --retry-if-provider-busy: run again, up to 3 times,
+                                                 where it failed and its log's last 4 KB say a model
+                                                 provider had no room (503, overloaded)
   oa job wait JOB_ID... [--timeout S]            Exits with the job's code: 124 still running when the
                                                  time is up, 125 cancelled, 1 couldn't start
   oa job show JOB_ID | oa job cancel JOB_ID

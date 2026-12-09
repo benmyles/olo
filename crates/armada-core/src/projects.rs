@@ -26,10 +26,16 @@ fn dbe(e: DbError) -> Refusal {
 /// whoever asks: `oa`'s person, and an app from before projects, which opened terminals with
 /// no project in a tree it made, and says "The terminal didn’t open: " before it.)
 pub(crate) fn no_project(tree_id: &str) -> Refusal {
+    no_project_for(tree_id, "every agent and terminal is in a project")
+}
+
+/// The refusal of what is a project's (`rule` says what: an agent, a job, a slot of its own)
+/// for project `tree_id`, which isn't there, saying how to make one.
+pub(crate) fn no_project_for(tree_id: &str, rule: &str) -> Refusal {
     (
         "no_project".into(),
         format!(
-            "There’s no project `{tree_id}` on this host, and every agent and terminal is in a project. Make one with Project ▸ New Project… in Olo Agent Armada (a computer with an older Olo makes projects once Olo is updated there), or with `oa project create NAME --folder DIR`; `oa project list` lists those there are."
+            "There’s no project `{tree_id}` on this host, and {rule}. Make one with Project ▸ New Project… in Olo Agent Armada (a computer with an older Olo makes projects once Olo is updated there), or with `oa project create NAME --folder DIR`; `oa project list` lists those there are."
         ),
     )
 }
