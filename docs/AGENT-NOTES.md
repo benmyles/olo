@@ -2601,7 +2601,11 @@ frames a second with nobody at it):
   screen, and a pane that is whole there is cut in a third of the
   person's 1920 × 1080 one: Phone's passed here and the push was
   refused (2026-11-22). And `--no-cache`, or an app the lint remembers
-  as clean isn't run again.
+  as clean isn't run again. And `--dev` builds nothing: it lints the
+  dev builds in `target/debug` as they are, so build what you changed
+  first (`jato build -p olo-armada`), or it judges the build from
+  before your edit and finds the fault you mended (found-6 c's first
+  "after", 2026-12-09).
 - **A test session has two looks, not three**: `tsession theme NAME
   light|dark`. Any other word (`night`) is taken without complaint and
   changes nothing: six pictures named "night" were the light look, and

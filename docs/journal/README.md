@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Armada: Activity's footer and a pin file's note in German and Russian
+
+*20:47* — Left, German's Activity in a vertical half (2×, light), before over after: by widths sized for English its footer set “Geprüft um 7:28 PM” 3.5 points past the page's side; now each part comes only where it fits whole, as wide as it is in the language shown, Im Ordner zeigen giving way first and the time at the page's side. Right, a pin file in Russian in a vertical third, its Сохранить gone under its name: its note now stands a control's room under the button, where it stood 2 points (found-6 c, found-6 d).
+
+![Armada: Activity's footer and a pin file's note in German and Russian](2026-12-09/204739-armada-activity-s-footer-and-a-pin-file-s-note-i.png)
+
 ### Armada: Auto Approve greyed for a Pi agent, saying why
 
 *19:19* — Auto Approve answers only a box its harness's own hook reports, and Pi has no such hook: the daemon refuses it switched on, and the app greys it (the Agent menu, the head's box, Launch Lead and Advanced, which says why). Antigravity's is answered from its screen as before, the one exception.

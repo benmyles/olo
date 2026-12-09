@@ -155,7 +155,11 @@ impl PinsPane {
         let note = note.unwrap_or_else(|| file.note.clone());
         let note = shown(&note, NOTE_MAX, true).0;
         if !note.trim().is_empty() {
-            row = row.child(div().pt(px(2.0)).w_full().child(StringView::new(note).small(true).dim(true).wrap(true)));
+            // (Under the buttons where they are on the line under its name, a control's room
+            // from them; else 2 points under that line's words. At 2 under Save, in Russian,
+            // whose buttons go under a pin's name at wider pins, found-6 d.)
+            let gap = if beside { 2.0 } else { m::TIGHT };
+            row = row.child(div().pt(px(gap)).w_full().child(StringView::new(note).small(true).dim(true).wrap(true)));
         }
         row.into_element()
     }
@@ -357,10 +361,14 @@ mod tests {
     /// (about 290 points, two across) and in one and three: a name of 140 characters cut
     /// on its line, inside its pin, as are its buttons; a note of three lines; a file a
     /// block places, one under the blocks, one saved (Open and Show in Folder), and Save
-    /// All for the two that aren't. (Faults: a name run out of its box, buttons pushed past
-    /// the pin's edge.)
+    /// All for the two that aren't; its note a control's room under its buttons where they
+    /// go under its name. In English, and in Russian, whose buttons are wider and go under
+    /// a name in wider pins, run alone in a process of its own. (Faults: a name run out of
+    /// its box, buttons pushed past the pin's edge; a note 2 points under Save, in Russian,
+    /// found-6 d.)
     #[test]
     fn ui_lint_a_pins_files_fit_its_narrowest_column() {
+        crate::projects::test_host::alone_in("ru", "pins::pin_files::tests::ui_lint_a_pins_files_fit_its_narrowest_column");
         let mut lint = olo_kit::lint::Lint::new();
         let dir = crate::test_dir::TestDir::new("pin-files-lint");
         std::fs::write(dir.join("summary.md"), "saved").unwrap();
@@ -375,7 +383,7 @@ mod tests {
         let others = ["Alpha", "Beta"].map(|t| pin(&t.to_lowercase(), t, false, serde_json::json!({ "type": "text", "text": t }), Value::Null, 1));
         let pins: Vec<PinInfo> = std::iter::once(docs).chain(others).collect();
         let saved: crate::activity_tab::Saved = serde_json::from_value(serde_json::json!({ "hosts": { "": { "t": { "i-summary.md": dir.join("summary.md") } } } })).unwrap();
-        let mut widths = Vec::new();
+        let (mut widths, mut under) = (Vec::new(), false);
         for width in [760.0, 955.0, 1500.0] {
             let options = WindowOptions::new("Olo Agent Armada", width, 760.0);
             let build = {
@@ -394,12 +402,24 @@ mod tests {
             widths.push(boxed.width.round());
             let name = named(nodes, "Label", &long);
             assert!(name.len() == 1 && inside(name[0], boxed), "{width}: the long name inside its pin: {name:?}");
-            for label in ["Save", "Save All", "Open", "Show in Folder"] {
+            for label in ["Save", "Save All", "Open", "Show in Folder"].map(olo_kit::words::tr) {
                 let buttons = named(nodes, "Button", label);
                 assert!(!buttons.is_empty() && buttons.iter().all(|b| inside(b, boxed)), "{width}: {label} inside the pin: {buttons:?}");
             }
-            assert_eq!(named(nodes, "Button", "Save").len(), 2, "{width}: Save for the two not saved");
+            assert_eq!(named(nodes, "Button", olo_kit::words::tr("Save")).len(), 2, "{width}: Save for the two not saved");
+            // (The long file's note, and the nearest button over it: its Save, beside its
+            // name or under it.)
+            let note = nodes.iter().find(|n| n.role == "Label" && n.name.as_deref().is_some_and(|s| s.starts_with("The notes for the release"))).expect("the note is drawn");
+            let over = nodes
+                .iter()
+                .filter(|n| n.role == "Button" && n.y + n.height <= note.y + 0.5 && n.x < note.x + note.width && note.x < n.x + n.width)
+                .max_by(|a, b| (a.y + a.height).total_cmp(&(b.y + b.height)))
+                .expect("its Save");
+            let gap = note.y - (over.y + over.height);
+            assert!(gap >= m::TIGHT - 0.5, "{width}: the note {gap:.1} under {:?}", over.name);
+            under |= named(nodes, "Label", &long).first().is_some_and(|name| over.y >= name.y + name.height - 0.5);
         }
         assert!(widths.iter().any(|w| *w <= 300.0), "the narrowest column wasn't tried: {widths:?}");
+        assert!(under, "a file's buttons never went under its name: {widths:?}");
     }
 }
