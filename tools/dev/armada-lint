@@ -41,7 +41,17 @@
 # up shows), or `terminals` (Website, and the tree an app from before ARMADA-HOST-12 made
 # for terminals opened with no project, holding one: the project "Terminals" of a host
 # updated since).
+#
+# The seed is a made-up person's, "dana", the same every run: its daemon, its `oa`
+# calls and the app it runs are given USER and LOGNAME, so nothing it shows (the status
+# line, who did what in Activity, the message bar's hint) carries this computer's
+# account's name, which the journal, public, mustn't; and pictures don't change between
+# runs. (Armada takes the name from USER alone: the daemon its own, `oa` and the app the
+# person's handle. The password file names only a VM's shared folder, the login shell and
+# whether the account lingers, none of them shown. tools/dev/ui-lint gives the app it runs
+# the same name, and fails an Armada window that shows the account's.)
 set -u
+export USER=dana LOGNAME=dana
 bin=${ARMADA_BIN:-$(dirname "$(command -v olo-armada)")}
 host="$bin"
 carried="$bin/../armadad/$(uname -m)-unknown-linux-musl/$(uname -m)-unknown-linux-musl/release"

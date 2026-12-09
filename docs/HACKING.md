@@ -42614,6 +42614,46 @@ the bridge turned Auto Approve on for rev-sec, kim put a card under
 Next, sam gave b-api a reminder). `ARMADA_PEOPLE` puts others (its
 WHOs, "~" through the bridge: `"sam@b-api:bar jo~@b-api kim#board"`),
 and empty, nobody, and nothing done.
+The seed is a made-up person's too, "dana", the same every run:
+armada-lint gives its daemon, its `oa` calls and the app it runs
+`USER=dana` and `LOGNAME=dana`, and the lint gives its app the same
+(`ARMADA_USER`), so the status line ("dana · 5 live"), who did what in
+Activity's People ("dana started b-research") and the message
+bar's hint name nobody real, and a picture of them can go into the
+journal, which is public. Armada takes the name from `USER` alone: the
+daemon its host's user, `oa` and the app the person's handle (until
+one is set in the app, kept in its config). The password file gives
+only a VM's shared folder, the login shell and whether the account
+lingers, none of them shown, and nothing reads `LOGNAME`. A picture
+you take of the app by `tsession run` with your own seed gives it the
+name too (`tsession run NAME USER=dana LOGNAME=dana olo-armada`), or
+runs it through `armada-lint`, which does. The lint fails an Armada
+window whose text names this computer's account (as a whole word, in
+any case: a handle, a display name, a home's path), "account-name",
+saying where and never the name. Armada's own sentences that hold the
+name are set aside, for a computer whose account is the one Armada's
+setup makes on a host ("Dedicated olo-agent-armada user", as on the
+Armada builders' host): the pieces of its sources' string literals,
+before their tests, that hold the name and a word besides, so its
+status line and its message bar's hint are still read. They are read
+from the app's, the daemon's and its core's sources (`apps/armada`,
+`apps/armadad`, `crates/armada-core`, `crates/armada-proto`): the status
+line and Activity carry their words too. Where the account's name is a
+word the seed shows itself (outside comments, in `armada-lint`,
+`armada-people`, `armada-lint-agy` and the fixture it draws, and
+`fixture-home`: its people, "sam" or "kim"; its agents' words, "lead"
+or "user"; dana), or a whole entry of the words catalog ("Agent", a
+tab's), a window's can't be told from the seed's: the check isn't made,
+and the run says so once, in words that don't say the name
+("ui-lint: Armada's windows aren't read for this computer's account's
+name: …"), and counts no error. Armada's own name for the account it
+sets up and for its skill (olo-agent-armada, whose folder the seed
+writes) is no word of the seed's. The self-test asks as "sam" and as a
+name nothing holds, and runs Armada as the tree built it with a person
+of the account's name on its lead and its board: `jato build -p
+olo-armada -p app_server -p olo-fakesound -p olo-armadad`, then
+`tools/dev/ui-lint --dev --self-test` (where Armada isn't built in the
+profile asked, that case fails in words, with the line that builds it).
 
 The macOS client (`.github/workflows/agent-armada-release.yml`) has not
 been built since the app took on the shared screen pane, which is

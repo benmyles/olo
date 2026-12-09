@@ -447,6 +447,110 @@ def stamp(path):
 # change to its daemon alone was "unchanged since it was clean", 2026-12-08.)
 BESIDE = {"olo-armada": (("olo-armadad", "oa"), ("tools/dev/armada-lint", "tools/dev/armada-people"))}
 
+# The made-up person Armada's seed is (armada-lint's USER and LOGNAME), given to the app
+# linted on it too: nothing either shows names this computer's account, whose name a
+# picture would carry into the public journal. (Armada takes the name from USER alone.)
+ARMADA_USER = "dana"
+
+
+_OWN_PHRASES = {}
+
+
+def own_phrases(word):
+    """Armada's own words that carry the name `word` finds, longest first: on a computer
+    whose account is the one Armada's setup makes on a host (olo-agent-armada, as on a host
+    it set up), its own sentences name it there as anywhere ("Dedicated olo-agent-armada
+    user"), and that is no one's name taken from the computer. Each string literal of its
+    sources, its escapes read, cut at its {…} holes: the pieces holding the name and a
+    word besides (the name's own constant, alone, is never one: a status line's
+    "olo-agent-armada · 5 live" is still found). Read once a run."""
+    import glob
+    import re
+
+    if word.pattern not in _OWN_PHRASES:
+        pieces = set()
+        literal = re.compile(r'"((?:[^"\\]|\\.)*)"')
+        escape = re.compile(r'\\(u\{([0-9a-fA-F]+)\}|n|t|"|\\|\')')
+        read = lambda m: chr(int(m.group(2), 16)) if m.group(2) else {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1))
+        # (The app's, and the daemon's and its core's: the status line and Activity carry theirs.)
+        roots = ("apps/armada/src", "apps/armadad/src", "crates/armada-core/src", "crates/armada-proto/src")
+        for f in (f for root in roots for f in glob.glob(os.path.join(ROOT, root, "**/*.rs"), recursive=True)):
+            # (Up to its tests: theirs aren't the app's words, and one names the status line.)
+            for m in literal.finditer(open(f, errors="replace").read().split("#[cfg(test)]")[0]):
+                for piece in re.split(r"\{[^{}]*\}", escape.sub(read, m.group(1))):
+                    if word.search(piece) and re.search(r"[^\W\d_]", word.sub("", piece)):
+                        pieces.add(piece)
+        _OWN_PHRASES[word.pattern] = sorted(pieces, key=len, reverse=True)
+    return _OWN_PHRASES[word.pattern]
+
+
+# What Armada's seed shows of its own: its script (its agents' words), its people, the
+# Antigravity stand-in's screen and the fixture it draws, and the made-up home's names.
+SEED_SOURCES = ("tools/dev/armada-lint", "tools/dev/armada-people", "tools/dev/armada-lint-agy", "crates/agent-screen/tests/fixtures/agy-1.5.26-quota-reached.txt", "tools/dev/fixture-home")
+# The name Armada gives the account its setup makes on a host, and its own skill: the
+# seed writes that skill (its folder bears the name), and a computer whose account bears
+# it is a host Armada set up, as the Armada builders' is. Armada's sentences that hold it
+# are set aside (own_phrases); it is no word of the seed's for account_check.
+ARMADA_OWN_NAME = "olo-agent-armada"
+
+
+def account_check(account):
+    """Whether Armada's windows can be read for account `account`'s name (naming_account):
+    (the pattern that finds it, None), or (None, why not, in words that never say it). Not
+    where the name is a word Armada's seed shows itself (outside its comments: its people,
+    "sam" or "kim"; its agents' words, "lead", "docs", "work"; its home's names), nor a
+    whole entry of the words catalog (a tab's "Agent"): met on a window, the seed's or the
+    app's can't be told from the account's, and every Armada entry would fail at every run
+    from that computer with nothing wrong in the code."""
+    import re
+
+    if not account:
+        return None, "this computer's account has no name to look for"
+    word = re.compile(rf"(?<![\w-]){re.escape(account)}(?![\w-])", re.IGNORECASE)
+    if account.lower() != ARMADA_OWN_NAME:
+        for path in SEED_SOURCES:
+            try:
+                lines = open(os.path.join(ROOT, path), errors="replace").read().splitlines()
+            except OSError:
+                continue
+            if any(word.search(line) for line in lines if not line.lstrip().startswith("#")):
+                return None, f"its name is a word Armada's seed shows itself ({path}), which can't be told from the account's on a window"
+    try:
+        catalog = open(os.path.join(ROOT, "data/words/en.txt"), errors="replace").read().splitlines()
+    except OSError:
+        catalog = []
+    if any(word.fullmatch(line.strip()) for line in catalog):
+        return None, "its name is a whole entry of the words catalog (data/words/en.txt), which can't be told from the account's on a window"
+    return word, None
+
+
+# This computer's account, as account_check judges it once a run (main).
+ACCOUNT_WORD, ACCOUNT_WHY = None, None
+
+
+def naming_account(pid, word):
+    """Each place in `pid`'s windows whose text carries the account's name `word` finds
+    (account_check), as a whole word in any case (a handle, a display name, a home's
+    path), as findings: Armada is linted as a made-up person (ARMADA_USER), so the
+    account's name on its windows came from somewhere else (the password file, another
+    variable), and would be in every picture of it. Armada's own sentences that hold the
+    name are set aside (own_phrases). The finding says where, never the name."""
+    if word is None:
+        return []
+    found = {}
+    for tree in ask_app(pid, {"tree": True}) or []:
+        nodes = tree.get("nodes", [])
+        title = nodes[0].get("name") if nodes else None
+        for n in nodes:
+            for v in n.values():
+                if isinstance(v, str) and word.search(v):
+                    for piece in own_phrases(word):
+                        v = v.replace(piece, word.sub("", piece))
+                if isinstance(v, str) and word.search(v):
+                    text = word.sub("(the account’s name)", v).replace("\n", " ")
+                    found[(title, f"“{text[:100]}” ({n.get('role')}) names this computer’s account; Armada’s lint is {ARMADA_USER}’s")] = None
+    return [(title, {"level": "Error", "kind": "account-name", "text": text}) for title, text in found]
+
 
 CARRIED = os.path.join(TARGET, "armadad", f"{os.uname().machine}-unknown-linux-musl", f"{os.uname().machine}-unknown-linux-musl", "release")
 
@@ -852,7 +956,7 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             # cut off from the daemon (ARMADA_LINT_CUT_OFF); any other its ARMADA_LINT_SEED.)
             seed = env["@armada"]
             cut_off = {"ARMADA_LINT_CUT_OFF": "1"} if seed == "cut-off" else {}
-            env = {k: v for k, v in env.items() if k != "@armada"}
+            env = {**{k: v for k, v in env.items() if k != "@armada"}, "USER": ARMADA_USER, "LOGNAME": ARMADA_USER}
             # (Its daemon, seeded, before the app asks for it: ended with the app.)
             # (ARMADA_LINT_FOLLOW: it ends with this lint, killed too.)
             seeded = subprocess.run(
@@ -905,6 +1009,10 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             lines.append(f"{app}{where}: no window came up ({'running: ' + ', '.join(map(str, alive)) if alive else 'not running'})")
             lines += [f"    {l[:200]}" for l in said]
             return 1, 0, lines, 0
+        # (Armada's windows, at each look, also for the account's name: naming_account.)
+        def reviewed(*a, **k):
+            found = drawn(*a, **k)
+            return found + naming_account(pid, ACCOUNT_WORD) if found is not None and armada else found
         # Each finding once, with the looks it came up in; and each tab
         # not looked at, with why and in which looks.
         seen = {}
@@ -918,9 +1026,9 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
         for look, theme in ((look, mode) for look in theme_ids for mode in (("light", "dark", "night") if all_themes else ("light", "dark"))):
             for scale in scales:
                 set_look(name, theme, scale, look)
-                looks = [(None, drawn(pid, layers, scale, theme != "light", server=server))]
+                looks = [(None, reviewed(pid, layers, scale, theme != "light", server=server))]
                 for w in windows_of(name, pid):
-                    found = each_tab(name, pid, w["title"], lambda tab: looks.append((tab, drawn(pid, layers, scale, theme != "light", server=server))))
+                    found = each_tab(name, pid, w["title"], lambda tab: looks.append((tab, reviewed(pid, layers, scale, theme != "light", server=server))))
                     missed(w["title"], found, f"{look + ' ' if look else ''}{theme} {scale:g}×")
                 for tab, found in looks:
                     if found is None:
@@ -957,7 +1065,7 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                         what = f"its least size, {least[0]} × {least[1]}," if least else "it"
                         key = ("Error", w["title"], None, "tile-fit", f"{what} is more than {layout}'s tile, {min(frame[2], tile[2]):.0f} × {min(frame[3], tile[3]):.0f}")
                         seen.setdefault(key, []).append(f"{scale:g}×")
-                    looks = [(None, drawn(pid, layers, scale, False, server=server))]
+                    looks = [(None, reviewed(pid, layers, scale, False, server=server))]
                     prev_shot = [None]
                     def shot(tab, wait_change=False):
                         if not shots:
@@ -966,7 +1074,7 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                         prev_shot[0] = picture(name, w["id"], scale, out, wait_change_from=prev_shot[0] if wait_change else None)
                     shot(shots and selected_tab(pid, w["title"]))
                     def look(tab, title=w["title"]):
-                        looks.append((tab, drawn(pid, layers, scale, False, server=server)))
+                        looks.append((tab, reviewed(pid, layers, scale, False, server=server)))
                         shot(tab, wait_change=True)
                         if not keys_in_terminal(pid, title):
                             escape(name)
@@ -1092,7 +1200,14 @@ def self_test():
     built in it, a home of its own (its cache there) and a PATH holding the app's program,
     which leaves a mark if it runs: the entry fails in words that name what isn't built and
     the line to build it, counted, and the lint fails; nothing of the PATH's runs; and a
-    cache saying the entry was clean doesn't answer for it. No session is started."""
+    cache saying the entry was clean doesn't answer for it. Then the account's name as a
+    run judges it (account_check), asked as one of the seed's people and as a name nothing
+    holds; and Armada as the tree built it, seeded with a person of this computer's
+    account's name: an error the lint finds on its windows and says without the name (or,
+    where that name is a word of the seed's, the run's one line saying it isn't looked
+    for). Armada is built in the profile asked first (jato build -p olo-armada -p
+    app_server -p olo-fakesound -p olo-armadad, then ui-lint --dev --self-test); where it
+    isn't, that case fails in words, with the line that builds it."""
     import tempfile
 
     scratch = tempfile.mkdtemp(prefix="ui-lint-self-test-", dir="/var/tmp")
@@ -1126,6 +1241,42 @@ def self_test():
             json.dump(clean, f)
         again = lint()
         checks.append((f"and a cache saying it was clean: {again.stdout.splitlines()}, exit {again.returncode}", again.returncode == 1 and again.stdout.splitlines() == [said, "ui-lint: 1 errors"] and not os.path.exists(mark)))
+        # (The account as the run judges it, asked by name: as "sam", one of the seed's people,
+        # its windows aren't read for it, said in words without the name; as a name nothing
+        # of the seed's or the catalog's holds, they are.)
+        import pwd
+        import re
+
+        word, why = account_check("sam")
+        checks.append((f"an account named as one of the seed's people: {why}", word is None and bool(why) and not re.search(r"(?<![\w-])sam(?![\w-])", why, re.IGNORECASE)))
+        word, why = account_check("quokka-zq")
+        checks.append((f"an account named as nothing of the seed's or the catalog's: {'read for' if word else why}", word is not None))
+        # (Armada as the tree built it, a person of this computer's account's name on its
+        # lead and its board: the name on its windows is an error, and it is said nowhere;
+        # or, where the account's name is a word of the seed's, the run says once that it
+        # isn't looked for, and fails nothing for it.)
+        account = pwd.getpwuid(os.getuid()).pw_name
+        missing = unbuilt(next(s for s in apps(home) if s[0] == "Armada"))
+        case = "Armada with a person of the account's name"
+        if missing:
+            # (The folder as the tree has it: the tree may be in the account's home, whose
+            # name this case's words are not to say.)
+            folder = os.path.join(TARGET, PROFILE)
+            folder = os.path.relpath(folder, ROOT) if folder.startswith(ROOT + os.sep) else folder
+            checks.append((f"{case}: not run, as {', '.join(missing)} {'isn’t' if len(missing) == 1 else 'aren’t'} built in {folder}: {build_line(missing)}, then tools/dev/ui-lint{' --dev' if PROFILE == 'debug' else ''} --self-test", False))
+        else:
+            os.makedirs(os.path.join(scratch, "home-named"))
+            named = subprocess.run(["/usr/bin/python3", os.path.abspath(__file__), *(["--dev"] if PROFILE == "debug" else []), "--no-cache", "--scales", "1", "Armada"],
+                                   env={**{k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "OLO_SOCKET")}, "HOME": os.path.join(scratch, "home-named"), "ARMADA_PEOPLE": f"{account}@lead:terminal {account}#board"},
+                                   capture_output=True, text=True, timeout=900)
+            word, why = account_check(account)
+            told = bool(re.search(rf"(?<![\w-]){re.escape(account)}(?![\w-])", named.stdout + named.stderr, re.IGNORECASE))
+            found = [l for l in named.stdout.splitlines() if " error account-name in " in l]
+            if word:
+                checks.append((f"{case}: {found[:2] or named.stdout.splitlines()[-3:]}, {'the name said' if told else 'the name nowhere'}, exit {named.returncode}", named.returncode == 1 and bool(found) and not told))
+            else:
+                said = [l for l in named.stdout.splitlines() if l.startswith("ui-lint: Armada's windows aren't read for this computer's account's name: ")]
+                checks.append((f"{case}, a word of the seed's: {said or named.stdout.splitlines()[-3:]}, exit {named.returncode}", len(said) == 1 and not found and named.returncode == 0))
         failed = 0
         for what, ok in checks:
             print(f"{'ok  ' if ok else 'FAIL'} {what}")
@@ -1239,6 +1390,14 @@ def main():
     if not todo:
         print(f"ui-lint: {len(unbuilt_jobs)} errors")
         return 1
+    # (This computer's account, judged once: where Armada's windows can't be read for its
+    # name, said once, in words that don't say it, and no error.)
+    import pwd
+
+    global ACCOUNT_WORD, ACCOUNT_WHY
+    ACCOUNT_WORD, ACCOUNT_WHY = account_check(pwd.getpwuid(os.getuid()).pw_name)
+    if ACCOUNT_WHY and any(s[2].get("@armada") for s, _ in todo):
+        print(f"ui-lint: Armada's windows aren't read for this computer's account's name: {ACCOUNT_WHY}", flush=True)
     # (Made only now: --list and an empty pick leave nothing behind.
     # fixture-home's pictures need the system's Python, which has PIL. Made
     # once; each app's session gets a copy, reflinked.)
