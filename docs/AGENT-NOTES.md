@@ -1263,6 +1263,22 @@ what keeps a half one from showing. Found by timing each step with wall-clock li
 sides (the daemon's and the app's logs laid on one timeline), not by guessing from the
 look's total: the app's drawing and the socket each took a few ms of it.
 
+### `/var/tmp` is owned by nobody in an agent's namespace: 34 of Rex's tests fail there (2026-12-09, found-8)
+
+An agent's shell on this host is in a user namespace where root isn't mapped, so `/`, `/var`
+and `/var/tmp` show as owned by `nobody` (65534), not root. Rex's `verify_safe_ancestors`
+(apps/rex/src/screens_sock.rs) trusts an ancestor folder only if root or the caller owns it,
+so the screens_sock tests that make their folders in `/var/tmp` fail there. In found-8's
+runs, 34 of `olo-rex`'s tests failed, whatever the environment: 30 with "unsafe ancestor
+directory /var/tmp", and 4 (`agy_f3`, `agy_f5`, `astra_f18_…`, `astra_f21_…`) on what they
+then read, since owner records under such a folder read as none. In a person's session,
+where root is root, they pass. Read a run of `olo-rex` from an agent with that in mind:
+those 34 failing is the namespace, not the change.
+
+Whether a package's tests write the account's files (its home, XDG folders, runtime folder):
+`tools/dev/stay-home PKG…` runs each test program alone with those folders empty and names
+what is in them after. It found Rex's palette index (found-8).
+
 ### A test's own SQLite connection waits on the disk at every commit (2026-12-09, flaky-tests)
 
 `rusqlite::Connection::open` is SQLite's default, `synchronous = FULL`: its commit syncs the

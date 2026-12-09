@@ -14360,7 +14360,10 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
     /// Rex's own Go to Anything listed these in a window of its own;
     /// Olo's palette is where a person looks for a thing.
     fn write_palette_index(&self) {
-        if std::env::var("OLO_REX_DEMO").ok().as_deref() == Some("1") {
+        // (Kept as the panes' file is: never the demo's made-up sessions,
+        // nor a test's, which wrote this computer's own index until
+        // 2026-12-09: the live Rex's sessions gone from the palette.)
+        if !kept_panes::on() {
             return;
         }
         let entries: Vec<PaletteEntry> = {
@@ -15188,6 +15191,52 @@ mod tests {
         });
         let (ctrl, _ev) = ControlClient::connect(client_io, "mock", olo_rex_client::ClientIdentity::olo_rex(Some("test".into())), None).await.expect("mock control connect");
         (ctrl, srv)
+    }
+
+    /// Rex's tests leave the account's folders alone: the two that let a
+    /// host go (`detach_host`, which writes the palette's index) run again
+    /// in a child of this test, with every folder the account's files are
+    /// in at an empty one of its own, and nothing is in them after. Until
+    /// 2026-12-09 they wrote this computer's own
+    /// `~/.local/state/olo/rex/palette-index.json` (found-8).
+    #[test]
+    fn letting_a_host_go_in_a_test_leaves_the_accounts_folders_alone() {
+        fn files(dir: &std::path::Path, found: &mut Vec<String>) {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                match e.file_type() {
+                    Ok(t) if t.is_dir() => files(&e.path(), found),
+                    _ => found.push(e.path().display().to_string()),
+                }
+            }
+        }
+        // (Its folder goes however the test ends.)
+        struct Gone(std::path::PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+        let root = std::path::PathBuf::from(format!("/var/tmp/olo-rex-stays-home-{}-{nanos}", std::process::id()));
+        let _gone = Gone(root.clone());
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child.args([
+            "--exact",
+            "hub::tests::give_the_agent_revokes_on_remove_replace_and_hands_off_shared_target",
+            "manage::tests::a_pane_is_told_how_the_hosts_stand_and_what_it_asks_is_done",
+            "--test-threads=1",
+        ]);
+        for (var, name) in [("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache"), ("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state"), ("XDG_RUNTIME_DIR", "run")] {
+            let dir = root.join(name);
+            std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&dir).unwrap();
+            child.env(var, dir);
+        }
+        let out = child.env_remove("OLO_REX_DEMO").env_remove("WAYLAND_DISPLAY").env_remove("DISPLAY").output().unwrap();
+        let mut left = Vec::new();
+        files(&root, &mut left);
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("test result: ok. 2 passed"), "the two didn't both run and pass in the child: {said}");
+        assert!(left.is_empty(), "the tests wrote where the account's files are: {left:?}");
     }
 
     /// Hub-level SSH agent lifecycle:

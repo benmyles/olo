@@ -7092,6 +7092,19 @@ deterministic test runs once — a loop of runs chases a flake actually
 seen, and then only that test, never a suite. No timing runs unless
 performance is the item's point.
 
+**A test writes only in a folder of its own**, never where the
+account's files are: its home, XDG folders and runtime folder are the
+person's whenever tests run as people run them. Two of Rex's tests
+replaced this computer's palette index until 2026-12-09 (found-8).
+`tools/dev/stay-home PKG…` checks a package: each test program run
+alone with those folders empty, no display, bus or Armada daemon, and
+the Token Pool's ports 0, and what is in the folders after named, by
+program (live tests never run by it; the 12 packages of the Token Pool,
+Rex and Terminal took 121 s, half of it building them together).
+Something that writes a file of the person's when it runs is kept off
+in a test the way Rex keeps its panes' file (`kept_panes::on`:
+`!cfg!(test)` and not the demo), or is given its folder.
+
 Never open windows on the user's screen. `tools/dev/tsession` runs a
 headless app_server (offscreen, 2560×1600 device pixels at 2× by
 default, i.e. 1280×800 logical; drawn in software, below) and drives

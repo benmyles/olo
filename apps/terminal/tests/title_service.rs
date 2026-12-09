@@ -52,7 +52,12 @@ fn upgrades_without_refusing_anyone() {
         .env("OLO_TERMINAL_MCP_PORT", port.to_string())
         .env("HOME", &dir)
         .env("XDG_RUNTIME_DIR", &dir)
+        // (Every folder of the account's: the program moves an old
+        // `tabula` folder in each to `olo` as it starts, `olo_xdg::legacy`.)
         .env("XDG_STATE_HOME", dir.join("state"))
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("XDG_DATA_HOME", dir.join("data"))
+        .env("XDG_CACHE_HOME", dir.join("cache"))
         .env_remove("WAYLAND_DISPLAY")
         .stdin(Stdio::null())
         .spawn()

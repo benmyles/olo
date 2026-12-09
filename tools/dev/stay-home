@@ -1,0 +1,232 @@
+#!/usr/bin/python3
+"""Whether a package's tests leave the account's folders alone.
+
+  tools/dev/stay-home PKG…       each test program of these packages, each alone
+  tools/dev/stay-home self-test  the runner on made-up programs of its own: PASS or FAIL
+
+A test's files belong in a folder of its own (one it makes under /var/tmp
+and removes). Anything it writes to the account's home, its XDG folders
+(config, cache, data, state) or its runtime folder is the person's: a test
+run as people run them (`jato test -p PKG`) writes there for real. Two of
+Rex's tests replaced the account's palette index with an empty one
+(found-8, 2026-12-09).
+
+So the packages' test programs are built (`jato test --no-run`), and then
+each is run alone, in its package's folder as cargo runs it, with HOME,
+XDG_CONFIG_HOME, XDG_CACHE_HOME, XDG_DATA_HOME, XDG_STATE_HOME and
+XDG_RUNTIME_DIR at empty folders of its own under /var/tmp. Nothing that
+would reach this host's live programs is passed on: no display
+(WAYLAND_DISPLAY, DISPLAY, OLO_SOCKET), no session bus, and no Armada
+daemon (OLO_ARMADA_SOCK, OLO_ARMADA_STATE_DIR: their defaults are in those
+folders). The Token Pool's ports are 0, as `tsession` gives them. Whatever
+is in those folders afterwards (a file or a link: an empty folder isn't
+counted) is named, program by program, as the folder people have
+(`XDG_STATE_HOME/olo/rex/palette-index.json`), and the run fails.
+
+Live tests (`#[ignore = "live: …"]`) never run: nothing here passes
+`--ignored`. A program whose tests fail is named with its log, and doesn't
+fail the run by itself. What it wrote is still listed, but one that
+stopped early may not have got as far as a write.
+
+Exit: 0 nothing written; 1 something written; 2 the build failed, or a
+program couldn't be run or didn't end within its 30 minutes. The logs, and
+the folders of programs that wrote, are kept in a /var/tmp/olo-stay-home-*
+folder it names (removed when there's nothing to show). It builds and runs
+tests like any test run: the 12 packages of the Token Pool, Rex and
+Terminal (41 programs) took 121 s, about a minute of it building them
+together and a minute running them (found-8, 2026-12-09).
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+# The folders people have, each one empty and of the program's own here.
+FOLDERS = [
+    ("HOME", "home"),
+    ("XDG_CONFIG_HOME", "config"),
+    ("XDG_CACHE_HOME", "cache"),
+    ("XDG_DATA_HOME", "data"),
+    ("XDG_STATE_HOME", "state"),
+    ("XDG_RUNTIME_DIR", "run"),
+]
+# What would reach this host's live programs: never passed on.
+UNSET = ["WAYLAND_DISPLAY", "DISPLAY", "OLO_SOCKET", "DBUS_SESSION_BUS_ADDRESS", "OLO_ARMADA_SOCK", "OLO_ARMADA_STATE_DIR"]
+PORTS = {"OLO_POOL_PORT": "0", "OLO_POOL_PROXY_PORT": "0"}
+WITHIN = 30 * 60
+
+
+def programs(packages, repo):
+    """(label, package folder, executable) of each test program of `packages`."""
+    args = ["jato", "test", "--no-run", "--message-format=json"]
+    for p in packages:
+        args += ["-p", p]
+    built = subprocess.run(args, cwd=repo, stdout=subprocess.PIPE, text=True)
+    if built.returncode:
+        print(f"stay-home: the build failed ({' '.join(args)})", file=sys.stderr)
+        sys.exit(2)
+    found = []
+    for line in built.stdout.splitlines():
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
+        if m.get("reason") != "compiler-artifact" or not m.get("executable") or not m.get("profile", {}).get("test"):
+            continue
+        folder = Path(m["manifest_path"]).parent
+        place = os.path.relpath(folder, repo)
+        found.append((f"{place} {m['target']['kind'][0]} {m['target']['name']}", folder, m["executable"]))
+    return found
+
+
+def run(label, folder, exe, root, log):
+    """`exe` run alone with the folders under `root`: what it left there
+    (the folders' names as people have them), its status, its seconds."""
+    env = {k: v for k, v in os.environ.items() if k not in UNSET}
+    for var, name in FOLDERS:
+        (root / name).mkdir(parents=True)
+        env[var] = str(root / name)
+    (root / "run").chmod(0o700)
+    env.update(PORTS)
+    env["CARGO_MANIFEST_DIR"] = str(folder)
+    began = time.monotonic()
+    with open(log, "wb") as out:
+        try:
+            status = subprocess.run([exe], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=WITHIN).returncode
+        except subprocess.TimeoutExpired:
+            status = None
+    return left(root), status, time.monotonic() - began
+
+
+def left(root):
+    """What is in `root`'s folders: files and links, never an empty folder."""
+    found = []
+    for var, name in FOLDERS:
+        base = root / name
+        for at, dirs, files in os.walk(base):
+            for n in files + [d for d in dirs if (Path(at) / d).is_symlink()]:
+                found.append(f"{var}/{os.path.relpath(Path(at) / n, base)}")
+    return sorted(found)
+
+
+def gone(path):
+    """`path` removed, even where a test left a folder it can't be written in."""
+    def unlock(fn, p, _):
+        os.chmod(os.path.dirname(p), 0o700)
+        if os.path.isdir(p) and not os.path.islink(p):
+            os.chmod(p, 0o700)
+        fn(p)
+    shutil.rmtree(path, onexc=unlock) if sys.version_info >= (3, 12) else shutil.rmtree(path, onerror=unlock)
+
+
+def check(found, top):
+    """Each of `found` run in a folder of its own under `top`: what each wrote,
+    which failed, which couldn't run."""
+    wrote, failed, stuck = {}, [], []
+    for n, (label, folder, exe) in enumerate(found):
+        root = top / f"{n:02}"
+        log = top / f"{n:02}.log"
+        try:
+            written, status, took = run(label, folder, exe, root, log)
+        except OSError as e:
+            print(f"  could not run  {label}: {e}")
+            stuck.append(label)
+            continue
+        if written:
+            wrote[label] = written
+            print(f"  WROTE  {label} ({took:.0f} s): {', '.join(written)} (left in {root})")
+        else:
+            gone(root)
+        if status is None:
+            stuck.append(label)
+            print(f"  didn't end in {WITHIN // 60} min  {label}: {log}")
+        elif status:
+            failed.append(label)
+            print(f"  its tests failed  {label} ({took:.0f} s): {log}")
+        elif not written:
+            print(f"  ok     {label} ({took:.0f} s)")
+            log.unlink()
+    return wrote, failed, stuck
+
+
+def main(packages):
+    repo = Path(__file__).resolve().parents[2]
+    # (Named at random: each agent here has a PID namespace of its own.)
+    top = Path(tempfile.mkdtemp(prefix="olo-stay-home-", dir="/var/tmp"))
+    began = time.monotonic()
+    found = programs(packages, repo)
+    print(f"stay-home: {len(found)} test programs of {', '.join(packages)}")
+    wrote, failed, stuck = check(found, top)
+    print(
+        f"stay-home: {len(found)} programs in {time.monotonic() - began:.0f} s: {len(wrote)} wrote outside their own folders,"
+        f" {len(failed)} had failing tests, {len(stuck)} couldn't run or end"
+    )
+    if not wrote and not failed and not stuck:
+        gone(top)
+    else:
+        print(f"stay-home: kept in {top}")
+    sys.exit(2 if stuck else 1 if wrote else 0)
+
+
+# Made-up test programs: what each does, and what stay-home must make of it.
+SELF = {
+    "quiet": ('mkdir -p "$OWN" && echo x > "$OWN/x"', None),
+    "state": ('mkdir -p "$XDG_STATE_HOME/olo" && echo x > "$XDG_STATE_HOME/olo/thing.json"', ["XDG_STATE_HOME/olo/thing.json"]),
+    "home": ('echo x > "$HOME/.thing"', ["HOME/.thing"]),
+    "runtime": ('echo x > "$XDG_RUNTIME_DIR/sock"', ["XDG_RUNTIME_DIR/sock"]),
+    "link": ('ln -s /nowhere "$XDG_CONFIG_HOME/link"', ["XDG_CONFIG_HOME/link"]),
+    "empty-folder": ('mkdir -p "$XDG_CACHE_HOME/olo/empty"', None),
+    "ignored": ('for a in "$@"; do case "$a" in --ignored|--include-ignored) echo x > "$XDG_STATE_HOME/ran-live";; esac; done', None),
+    "display": ('[ -z "$WAYLAND_DISPLAY$DISPLAY$OLO_SOCKET$DBUS_SESSION_BUS_ADDRESS$OLO_ARMADA_SOCK" ] || echo x > "$HOME/reached"', None),
+    "pool": ('[ "$OLO_POOL_PORT$OLO_POOL_PROXY_PORT" = 00 ] || echo x > "$HOME/pool"', None),
+    "cwd": ('[ "$(pwd)" = "$CARGO_MANIFEST_DIR" ] && [ "$(basename "$(pwd)")" = pkg ] || echo x > "$HOME/cwd"', None),
+    "failing": ("exit 101", None),
+}
+
+
+def self_test():
+    with tempfile.TemporaryDirectory(prefix="olo-stay-home-self-", dir="/var/tmp") as t:
+        t = Path(t)
+        (t / "pkg").mkdir()
+        own = t / "own"
+        found = []
+        for name, (body, _) in SELF.items():
+            exe = t / name
+            exe.write_text(f'#!/bin/sh\nOWN="{own}/{name}"\n{body}\n')
+            exe.chmod(0o755)
+            found.append((name, t / "pkg", str(exe)))
+        top = t / "runs"
+        top.mkdir()
+        # (As people run it: with a display, a bus and an Armada daemon of
+        # theirs, none of which a test is given.)
+        os.environ.update(WAYLAND_DISPLAY="wayland-9", DBUS_SESSION_BUS_ADDRESS="unix:path=/nowhere", OLO_ARMADA_SOCK="/nowhere")
+        wrote, failed, stuck = check(found, top)
+        want = {name: w for name, (_, w) in SELF.items() if w}
+        wrong = []
+        if wrote != want:
+            wrong.append(f"wrote {wrote}, not {want}")
+        if failed != ["failing"]:
+            wrong.append(f"failing {failed}, not ['failing']")
+        if stuck:
+            wrong.append(f"couldn't run {stuck}")
+        if not (own / "quiet" / "x").exists():
+            wrong.append("the quiet one's own file isn't where it wrote it")
+        if wrong:
+            sys.exit("stay-home self-test: FAIL: " + "; ".join(wrong))
+    print("stay-home self-test: PASS (the home, an XDG folder, the runtime folder and a link named; a test's own folder,"
+          " an empty folder and a failing run not counted as written; no live test asked for; no display, bus, daemon or pool port"
+          " passed on; run in its package's folder)")
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args == ["self-test"]:
+        self_test()
+    elif args and not any(a.startswith("-") for a in args):
+        main(args)
+    else:
+        sys.exit(__doc__.split("\n\n")[1])
