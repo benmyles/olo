@@ -429,45 +429,8 @@ impl JobRunner {
                             break (-1, false);
                         }
                     };
-                    let init = agents.as_ref().and_then(|a| a.init.as_ref());
-                    let mut cmd = match init {
-                        Some(init) => {
-                            let mut cmd = Command::new(init);
-                            cmd.arg("agent-init").arg("--").args(&job.command);
-                            cmd
-                        }
-                        None => {
-                            let mut cmd = Command::new(&job.command[0]);
-                            cmd.args(&job.command[1..]);
-                            cmd
-                        }
-                    };
-                    cmd.current_dir(&job.cwd);
-                    if let Some(agents) = &agents {
-                        cmd.env_clear().envs(&agents.env);
-                    }
-                    cmd.stdin(Stdio::null()).stdout(Stdio::from(log_file)).stderr(Stdio::from(err_file));
-                    // Isolate job in its own process group.
-                    // (And nothing of the daemon's but its output: a job started while it handed
-                    // itself over took every terminal and socket it had.) An agent's ends, all of
-                    // it, if the daemon does (its init's parent-death signal: the job's thread,
-                    // which waits for it, and ends as the daemon executes its next build).
-                    let under_init = init.is_some();
-                    // SAFETY: getpid has no preconditions.
-                    let parent = unsafe { libc::getpid() };
-                    unsafe {
-                        cmd.pre_exec(move || {
-                            olo_armada_proto::fds::cloexec_from(3)?;
-                            libc::setpgid(0, 0);
-                            if under_init {
-                                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM, 0, 0, 0);
-                                if libc::getppid() != parent {
-                                    return Err(std::io::Error::other("the daemon ended"));
-                                }
-                            }
-                            Ok(())
-                        });
-                    }
+                    let mut cmd = job_command(&job.command, &job.cwd, agents.as_ref());
+                    cmd.stdout(Stdio::from(log_file)).stderr(Stdio::from(err_file));
                     match cmd.spawn() {
                         Ok(mut child) => {
                             let pid = child.id() as libc::pid_t;
@@ -1393,6 +1356,54 @@ pub fn start_check(cwd: &str, command: &[String], path: Option<&str>, whose_path
         return Err(format!("its program `{program}` isn't on {whose_path} PATH"));
     }
     Ok(())
+}
+
+/// `command` made ready to start as a job is: in `cwd`, with no input, in a process group of
+/// its own, and with nothing of the daemon's open but what its caller gives it for its
+/// output (a job started while the daemon handed itself over took every terminal and
+/// socket it had). An agent's (`agents`) is started under the daemon's init with its
+/// agent's environment alone, and ends, all of it, if the thread that starts it does (its
+/// init's parent-death signal): start it on the thread that waits for it, which ends as the
+/// daemon executes its next build. (Every command of an agent's but its run is started
+/// here, so that each is its agent's in the same way.)
+pub(crate) fn job_command(command: &[String], cwd: &str, agents: Option<&AgentsJob>) -> Command {
+    let init = agents.and_then(|a| a.init.as_ref());
+    let mut cmd = match init {
+        Some(init) => {
+            let mut cmd = Command::new(init);
+            cmd.arg("agent-init").arg("--").args(command);
+            cmd
+        }
+        None => {
+            let mut cmd = Command::new(&command[0]);
+            cmd.args(&command[1..]);
+            cmd
+        }
+    };
+    cmd.current_dir(cwd);
+    if let Some(agents) = agents {
+        cmd.env_clear().envs(&agents.env);
+    }
+    cmd.stdin(Stdio::null());
+    let under_init = init.is_some();
+    // SAFETY: getpid has no preconditions.
+    let parent = unsafe { libc::getpid() };
+    // SAFETY: between fork and exec only async-signal-safe calls: closing descriptors by a
+    // syscall, setpgid, prctl and getppid.
+    unsafe {
+        cmd.pre_exec(move || {
+            olo_armada_proto::fds::cloexec_from(3)?;
+            libc::setpgid(0, 0);
+            if under_init {
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM, 0, 0, 0);
+                if libc::getppid() != parent {
+                    return Err(std::io::Error::other("the daemon ended"));
+                }
+            }
+            Ok(())
+        });
+    }
+    cmd
 }
 
 /// Why a job's process couldn't be started, in words: its folder or its program not there,
