@@ -145,6 +145,12 @@ pub fn unix_rpc_within(sock_path: &Path, env: &RpcEnvelope, level: u32, wait: Du
 #[unsafe(link_section = ".olo.handover")]
 static TAKES_PEOPLES_SOCKET: [u8; olo_armada_proto::handover::TAKES_PEOPLES_SOCKET.len()] = *olo_armada_proto::handover::TAKES_PEOPLES_SOCKET;
 
+/// This build's word that it takes the jobs' terminals from the build before it, as
+/// [`TAKES_PEOPLES_SOCKET`] is kept (ARMADA-HOST-8 B-2).
+#[used]
+#[unsafe(link_section = ".olo.handover.jobs")]
+static TAKES_JOB_TERMINALS: [u8; olo_armada_proto::handover::TAKES_JOB_TERMINALS.len()] = *olo_armada_proto::handover::TAKES_JOB_TERMINALS;
+
 /// The most the daemon waits, handing itself to its next build, for what the people's socket
 /// has in service to be answered ([`olo_armada_core::endpoints::Asks`]). What isn't answered
 /// by then is cut, as all of it was before.
@@ -322,8 +328,10 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     // SAFETY: a plain prctl of this process.
     unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
 
-    // This build's word, named where the linker keeps it ([`TAKES_PEOPLES_SOCKET`]).
+    // This build's words, named where the linker keeps them ([`TAKES_PEOPLES_SOCKET`],
+    // [`TAKES_JOB_TERMINALS`]).
     std::hint::black_box(&TAKES_PEOPLES_SOCKET);
+    std::hint::black_box(&TAKES_JOB_TERMINALS);
     // Named as it is however it was started. (Executed from its descriptor, as a build
     // handing itself over executes the next, a kernel without "exec: fix up /proc/pid/comm
     // in the execveat(AT_EMPTY_PATH) case" (6.14; 6.12 has it from 6.12.14, so every Debian
@@ -393,6 +401,13 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
         // SAFETY: entries came from our previous process right before exec.
         let adopted = unsafe { engine.adopt_handoff(&taken.terminals) };
         tracing::info!(adopted, "adopted inherited PTYs after SIGURG hot-upgrade");
+    }
+    // (The jobs' terminals, into the job runner's own table, before it takes up its jobs:
+    // each waited for by its terminal, its log kept on.)
+    if !taken.jobs.is_empty() {
+        // SAFETY: as the terminals above: from our previous process, named by its plan.
+        let adopted = unsafe { engine.jobs.adopt_terminals(taken.jobs) };
+        tracing::info!(adopted, "took up the jobs' terminals handed over");
     }
     let mut adopted = Vec::new();
     for h in &taken.endpoints {
@@ -559,16 +574,46 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                 if handing && !people.answer_what_is_taken(&engine) {
                     tracing::warn!("what the people's socket had in service wasn't all answered within {} s: what wasn't is cut", ANSWERED_WITHIN.as_secs());
                 }
-                let entries = engine.ptys.prepare_all_handoffs(&state_dir);
-                // (The terminals file first: the plan names it.)
-                let token = write_handoff_file(&handoff_path, &entries)
-                    .and_then(|()| crate::handoff::write(&state_dir, &engine, &handoff_path, people.file.filter(|_| handing).map(|file| (people.listener.as_raw_fd(), file))));
+                // (Each terminal started for another thread in its table first: one forked and
+                // answered but not yet put there was left out, closed with the exec, and its
+                // run hung up. Nothing is started meanwhile: this is the thread that starts.)
+                if !engine.ptys.wait_tabled(Duration::from_secs(2)) {
+                    tracing::warn!("a terminal just started wasn't in its table within 2 s: it isn't handed over, and its run is hung up as this build goes");
+                }
+                // (The jobs' terminals to a build that says it takes them, with the agents',
+                // in one bound; to any other (a downgrade), none: each closes as this one
+                // executes it, its job hung up, and that build takes its end up by its pid and
+                // tells it. Handed to it, a job read by nobody stopped once its terminal's
+                // buffer filled, its end never told.)
+                let takes_jobs = next.as_ref().is_some_and(|n| n.takes_job_terminals);
+                let (entries, job_entries) = engine.ptys.prepare_handoffs_with_jobs(&state_dir, takes_jobs);
+                let jobs_path = state_dir.join(crate::handoff::JOBS_FILE);
+                let job_entries = if takes_jobs {
+                    job_entries
+                } else {
+                    let jobs = engine.ptys.job_all();
+                    for sess in &jobs {
+                        if let Some(job) = &sess.job {
+                            job.flush();
+                        }
+                    }
+                    if !jobs.is_empty() {
+                        tracing::warn!(jobs = jobs.len(), "the build to be executed takes up no job's terminal (an older one): each job on a terminal is hung up as it goes");
+                    }
+                    Vec::new()
+                };
+                // (The terminals file, and the jobs' where any, before the plan, which names them.)
+                let jobs_written = if job_entries.is_empty() { Ok(None) } else { crate::handoff::write_jobs_file(&jobs_path, &job_entries).map(|()| Some(jobs_path.as_path())) };
+                let people_handed = people.file.filter(|_| handing).map(|file| (people.listener.as_raw_fd(), file));
+                let token = write_handoff_file(&handoff_path, &entries).and(jobs_written).and_then(|jobs| crate::handoff::write(&state_dir, &engine, &handoff_path, people_handed, jobs));
                 if let Ok(token) = token {
                     // (The people's keys channels are opened again to the next build.)
                     engine.keys.close_all();
                     // (Pins' changes counted and not yet written, written now: nothing of
                     // them is held across.)
                     engine.write_counted_pin_changes();
+                    // (And what people typed at jobs' terminals, recorded a burst at a time.)
+                    engine.record_typing_now();
                     // (Agents' board items taken off and held a moment, put in their queues:
                     // the next build gives them.)
                     engine.tell_dismissals_held();
@@ -593,8 +638,9 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                         olo_armada_pty::set_cloexec(people.listener.as_raw_fd(), false);
                     }
                     tracing::info!("handing itself to its next build {} ms after it was asked to, {} ms of them waiting for the jobs' steps under way", asked.elapsed().as_millis(), stepped.as_millis());
+                    // (From the very file that said it takes what is handed to it.)
                     let err = match &next {
-                        Some(next) => next.exec(handing, &env),
+                        Some(next) => next.exec(handing || !job_entries.is_empty(), &env),
                         None => crate::handoff::exec_by_path(&exe, &env),
                     };
                     if handing {
@@ -607,6 +653,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                 let _ = std::fs::remove_file(&handoff_path);
                 crate::handoff::undo(&state_dir, &engine);
                 engine.ptys.resume_after_handoff(&entries);
+                engine.ptys.resume_jobs_after_handoff(&job_entries);
                 if handing {
                     people.go_on();
                 }

@@ -100,6 +100,11 @@ pub enum Lock {
     Locked(LockSay),
     /// Unlocked by the person: written in as an open one is, until locked again.
     Unlocked(LockSay),
+    /// Nobody: nothing reads what is typed (a job that has ended, or runs with no
+    /// terminal), and why (`why`), said for a key pressed, and on its greyed button where it
+    /// had one (`was_live`: the job's terminal was shown live, and its job ended as it was).
+    /// An agent's terminal never has it.
+    Ended { why: String, was_live: bool },
 }
 
 /// What a locked terminal says, in its place's words.
@@ -129,7 +134,6 @@ pub enum Redirect {
     /// To the place's own field, by [`TerminalEvent::Redirected`].
     Bar,
     /// Nowhere: the notice says so.
-    #[allow(dead_code, reason = "a job's terminal's, in the Jobs pane built beside this (ARMADA-HOST-3)")]
     None,
 }
 
@@ -332,6 +336,12 @@ impl TerminalView {
         self.host_here = here;
     }
 
+    /// Whether an address of its host's own opens here ([`Self::set_host_here`]).
+    #[cfg(test)]
+    pub fn opens_hosts_own(&self) -> bool {
+        self.host_here
+    }
+
     /// What opens a link, in place of the kit's opener (a test's record of what opened).
     #[cfg(test)]
     pub fn set_opener(&mut self, open: Opener) {
@@ -352,7 +362,7 @@ impl TerminalView {
     /// Whether a paste here takes what the clipboard holds now: its text, or files or a
     /// picture where they are taken.
     fn can_paste(&self) -> bool {
-        !matches!(self.lock, Lock::Fork) && (olo_kit::clipboard::has_text() || (self.on_files.is_some() && crate::transfers::offers_files()))
+        !matches!(self.lock, Lock::Fork | Lock::Ended { .. }) && (olo_kit::clipboard::has_text() || (self.on_files.is_some() && crate::transfers::offers_files()))
     }
 
     /// The person's choices for their terminals (the text's size, which of Olo's themes).
@@ -403,7 +413,8 @@ impl TerminalView {
         match &self.lock {
             Lock::Locked(_) => Some(olo_kit::widgets::Button::new("Unlock Terminal…").small()),
             Lock::Unlocked(_) => Some(olo_kit::widgets::Button::new("Lock Terminal").small()),
-            Lock::Open | Lock::Fork => None,
+            Lock::Ended { why, was_live: true } => Some(olo_kit::widgets::Button::new("Unlock Terminal…").small().enabled(false).tip(why.clone())),
+            Lock::Open | Lock::Fork | Lock::Ended { was_live: false, .. } => None,
         }
     }
 
@@ -412,7 +423,8 @@ impl TerminalView {
         match &self.lock {
             Lock::Locked(_) => menu.item("Unlock Terminal…", command),
             Lock::Unlocked(_) => menu.item("Lock Terminal", command),
-            Lock::Open | Lock::Fork => menu,
+            Lock::Ended { was_live: true, .. } => menu.item("Unlock Terminal…", command).enabled(false),
+            Lock::Open | Lock::Fork | Lock::Ended { was_live: false, .. } => menu,
         }
     }
 
@@ -435,7 +447,7 @@ impl TerminalView {
                 cx.emit(TerminalEvent::LockChanged { locked: true });
                 cx.invalidate();
             }
-            Lock::Open | Lock::Fork => {}
+            Lock::Open | Lock::Fork | Lock::Ended { .. } => {}
         }
     }
 
@@ -443,7 +455,7 @@ impl TerminalView {
     fn may_send(&self, sent: Sent) -> bool {
         match self.lock {
             Lock::Open | Lock::Unlocked(_) => true,
-            Lock::Fork => false,
+            Lock::Fork | Lock::Ended { .. } => false,
             Lock::Locked(_) => sent == Sent::Wheel,
         }
     }
@@ -451,6 +463,9 @@ impl TerminalView {
     /// Text typed or pasted that the lock refused: to the place's field where it takes it,
     /// else said.
     fn refused_text(&mut self, text: String, cx: &mut Cx<Self>) {
+        if let Lock::Ended { why, .. } = &self.lock {
+            return self.show_notice(why.clone(), cx);
+        }
         let Lock::Locked(say) = &self.lock else { return };
         cx.emit(TerminalEvent::Refused);
         match say.redirect {
@@ -465,6 +480,9 @@ impl TerminalView {
     /// A key the lock refused that types nothing (an arrow, Return, Escape): said, with the
     /// way to stop the program without unlocking for a key that stops one.
     fn refused_key(&mut self, stops: bool, cx: &mut Cx<Self>) {
+        if let Lock::Ended { why, .. } = &self.lock {
+            return self.show_notice(why.clone(), cx);
+        }
         let Lock::Locked(say) = &self.lock else { return };
         cx.emit(TerminalEvent::Refused);
         let said = match (&say.interrupt, stops) {
@@ -1178,8 +1196,8 @@ impl TerminalView {
         let menu =
             olo_kit::Menu::new("Terminal").item("Copy", "copy").enabled(self.has_selection()).item("Paste", "paste").enabled(pastes && self.can_paste()).separator().item("Select All", "select-all");
         let menu = match self.lock {
-            Lock::Locked(_) | Lock::Unlocked(_) => self.lock_menu_item(menu.separator(), "toggle-lock"),
-            Lock::Open | Lock::Fork => menu,
+            Lock::Locked(_) | Lock::Unlocked(_) | Lock::Ended { was_live: true, .. } => self.lock_menu_item(menu.separator(), "toggle-lock"),
+            Lock::Open | Lock::Fork | Lock::Ended { was_live: false, .. } => menu,
         };
         let view = cx.view_ref();
         olo_kit::menu::context_menu(cx, menu, e.position, move |command, wcx| view.send(wcx, TermMsg::Command(command.to_owned())));
@@ -1528,6 +1546,7 @@ impl View for TerminalView {
                     // (Agents read whether it is locked as people see it: its name says so.)
                     let name = match this.lock {
                         Lock::Locked(_) => "Terminal (locked)",
+                        Lock::Ended { .. } => "Terminal (nothing reads what is typed)",
                         _ => "Terminal",
                     };
                     g.agent(agent::Node { role: "Terminal", name: Some(name.into()), bounds: b, focused, enabled: true, clickable: false, ..Default::default() });

@@ -23,7 +23,21 @@ struct Daemon {
 
 impl Daemon {
     fn start(name: &str) -> Self {
+        Self::start_from(name, None)
+    }
+
+    /// [`Self::start`], its program a copy of the daemon's in its folder (`bin/olo-armadad`)
+    /// where `copied`: one a test may put another build in place of, as an update does.
+    fn start_from(name: &str, copied: Option<()>) -> Self {
         let dir = test_dir::TestDir::new(&format!("holds-{name}"));
+        let exe = match copied {
+            Some(()) => {
+                std::fs::create_dir_all(dir.join("bin")).unwrap();
+                std::fs::copy(env!("CARGO_BIN_EXE_olo-armadad"), dir.join("bin/olo-armadad")).unwrap();
+                dir.join("bin/olo-armadad")
+            }
+            None => PathBuf::from(env!("CARGO_BIN_EXE_olo-armadad")),
+        };
         for sub in ["home", "state", "work"] {
             std::fs::create_dir_all(dir.join(sub)).unwrap();
         }
@@ -31,7 +45,7 @@ impl Daemon {
         let log = std::fs::File::create(dir.join("daemon.log")).unwrap();
         // (Its socket where `env` says, in a folder of its own: `daemon` takes it from
         // `--sock`, not from the environment.)
-        let child = Command::new(env!("CARGO_BIN_EXE_olo-armadad"))
+        let child = Command::new(exe)
             .arg("daemon")
             .arg("--sock")
             .arg(dir.join("state/sock/armadad.sock"))
@@ -364,7 +378,8 @@ fn job_wait_exits_with_how_the_job_ended() {
 
 /// A job's log is read whole, its last lines, or followed as it is written until the job
 /// ends, whose code `oa job log --follow` then exits with: one waiting its turn too, followed
-/// from before its log is made. (Before: followed while it waited, `oa` ended at once, "still
+/// from before its log is made; read as text, its terminal's colours gone and a line it drew
+/// again as it last stood. (Before: followed while it waited, `oa` ended at once, "still
 /// running", 124.)
 #[test]
 fn a_jobs_log_is_followed_till_it_ends() {
@@ -372,14 +387,14 @@ fn a_jobs_log_is_followed_till_it_ends() {
     assert_eq!(d.run(&["slot", "set", "build", "1"]).0, 0);
     let mut holder = d.spawn("holder", &["slot", "exec", "build", "--", "sleep", "3"]);
     until(10, "the holder holding", || d.slot("build").held_by.len() == 1);
-    let id = d.job(&["t", "talk", "--slot", "build", "--", "sh", "-c", "echo one; sleep 1; printf 'two\\033[1m!\\033(B\\033[0m\\n'; exit 4"]);
+    let id = d.job(&["t", "talk", "--slot", "build", "--", "sh", "-c", "echo one; sleep 1; printf 'two\\033[1m!\\033(B\\033[0m\\n'; printf '50%%\\r99%%\\n'; exit 4"]);
     let (code, out, err) = d.run(&["job", "log", &id, "--follow"]);
     assert_eq!(code, 4, "{out}{err}");
-    assert_eq!(out, "one\ntwo!\n");
+    assert_eq!(out, "one\ntwo!\n99%\n");
     assert!(holder.wait().unwrap().success(), "{}", d.said("holder"));
     let (code, out, _) = d.run(&["job", "log", &id, "--tail", "1"]);
     assert_eq!(code, 0);
-    assert_eq!(out, "two!\n");
+    assert_eq!(out, "99%\n");
 }
 
 /// A tree's own slot rations its jobs alone: two of its jobs run one after the other while
@@ -405,11 +420,13 @@ fn a_trees_own_slot_rations_its_own_jobs_alone() {
     assert!(err.contains("there is no slot `biuld` here"), "{err}");
 }
 
-/// A daemon updated in place while a command holds a slot and a job runs: the command goes
+/// A daemon updated in place while a command holds a slot and jobs run: the command goes
 /// on, its `oa` has its place again, said, and one waiting asks again, said, and runs only
-/// after it; the job's own exit code is waited for. (Before: the place forgotten as the
-/// daemon went, the waiter let in beside it or ended, "the daemon closed the connection",
-/// and the job's end not known.)
+/// after it; each job's own exit code is waited for: one on a terminal handed to the next
+/// build with it, what it writes after kept in its log as before, and one with none
+/// (`--no-tty`) by its process. (Before: the place forgotten as the daemon went, the waiter
+/// let in beside it or ended, "the daemon closed the connection", and the job's end not
+/// known; a job's terminal not handed over would have ended it.)
 #[test]
 fn a_hold_and_a_job_outlive_the_daemons_update() {
     let d = Daemon::start("update");
@@ -418,7 +435,9 @@ fn a_hold_and_a_job_outlive_the_daemons_update() {
     until(10, "a holding", || d.slot("build").held_by.len() == 1);
     let b = d.spawn("b", &["slot", "exec", "build", "--", "sh", "-c", "echo b >> order"]);
     until(10, "b waiting", || d.slot("build").queued.len() == 1);
-    let job = d.job(&["t", "seven", "--", "sh", "-c", "sleep 3; exit 7"]);
+    let job = d.job(&["t", "seven", "--", "sh", "-c", "echo before; sleep 3; echo after; exit 7"]);
+    let piped = d.job(&["t", "five", "--no-tty", "--", "sh", "-c", "sleep 3; exit 5"]);
+    until(10, "the job writing", || d.run(&["job", "log", &job]).1 == "before\n");
 
     // SAFETY: a signal to the daemon we started: its update in place.
     unsafe { libc::kill(d.child.id() as i32, libc::SIGURG) };
@@ -432,8 +451,55 @@ fn a_hold_and_a_job_outlive_the_daemons_update() {
     assert_eq!(d.lines("order"), ["a", "b"]);
     let (code, out, err) = d.run(&["job", "wait", &job, "--timeout", "20"]);
     assert_eq!(code, 7, "{out}{err}");
+    assert_eq!(d.run(&["job", "log", &job]).1, "before\nafter\n");
+    let (code, out, err) = d.run(&["job", "wait", &piped, "--timeout", "20"]);
+    assert_eq!(code, 5, "{out}{err}");
 
     let mut log = String::new();
     let _ = std::fs::File::open(d.dir.join("daemon.log")).and_then(|mut f| f.read_to_string(&mut log));
     assert!(!log.contains("panicked"), "{log}");
+}
+
+/// A daemon updated in place to a build that takes up no job's terminal (one from before
+/// jobs had terminals: here this build, the mark that says it does taken out of its program)
+/// hangs each up as it goes, rather than hand that build a terminal it never reads, where
+/// the job would stop once its terminal's buffer filled, its end never told: the job ends,
+/// and the next build takes its end up by its process and tells it; an `oa job wait` that
+/// was waiting as the daemon went asks the next build again and says how it ended. (The
+/// faults: a job left running for good after a downgrade; and that `oa job wait` ended
+/// "the daemon closed the connection", exit 1, at any update in place.)
+#[test]
+fn an_update_to_a_build_that_takes_no_jobs_terminal_hangs_them_up_and_tells_their_end() {
+    let d = Daemon::start_from("downgrade", Some(()));
+    let job = d.job(&["t", "long", "--", "sh", "-c", "echo before; sleep 60"]);
+    until(10, "the job writing", || d.run(&["job", "log", &job]).1 == "before\n");
+    // (Its section's name changed, as one without it: put in place as an update puts one.)
+    let exe = d.dir.join("bin/olo-armadad");
+    let mut bytes = std::fs::read(&exe).unwrap();
+    let name = olo_armada_proto::handover::JOBS_SECTION.as_bytes();
+    let at: Vec<usize> = bytes.windows(name.len()).enumerate().filter(|(_, w)| *w == name).map(|(i, _)| i).collect();
+    assert!(!at.is_empty(), "the build has no mark");
+    for i in at {
+        bytes[i + name.len() - 1] = b'x';
+    }
+    let older = d.dir.join("bin/olo-armadad.older");
+    std::fs::write(&older, &bytes).unwrap();
+    std::fs::set_permissions(&older, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    std::fs::rename(&older, &exe).unwrap();
+
+    // (Waiting, its answer being read, as the daemon goes.)
+    let (out_file, err_file) = (d.work().join("waiter.out"), d.work().join("waiter.err"));
+    let mut waiter = d.oa(&["job", "wait", &job, "--timeout", "40"]).stdout(std::fs::File::create(&out_file).unwrap()).stderr(std::fs::File::create(&err_file).unwrap()).spawn().unwrap();
+    let reading = |pid: u32| std::fs::read_to_string(format!("/proc/{pid}/syscall")).ok().and_then(|s| s.split_whitespace().next()?.parse::<libc::c_long>().ok()).is_some_and(|call| call == libc::SYS_read || call == libc::SYS_recvfrom);
+    until(10, "oa job wait reading its answer", || reading(waiter.id()));
+    // SAFETY: a signal to the daemon we started: its update in place.
+    unsafe { libc::kill(d.child.id() as i32, libc::SIGURG) };
+    until(50, "oa job wait's end", || waiter.try_wait().unwrap().is_some());
+    let code = waiter.wait().unwrap().code();
+    let (out, err) = (std::fs::read_to_string(&out_file).unwrap(), std::fs::read_to_string(&err_file).unwrap());
+    assert_eq!(code, Some(129), "{out}{err}");
+    assert!(out.contains("signal 1 (SIGHUP") && err.contains("asked again as soon as a daemon answers"), "{out}{err}");
+    let mut log = String::new();
+    let _ = std::fs::File::open(d.dir.join("daemon.log")).and_then(|mut f| f.read_to_string(&mut log));
+    assert!(log.contains("takes up no job's terminal"), "{log}");
 }

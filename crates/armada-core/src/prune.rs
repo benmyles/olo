@@ -551,6 +551,7 @@ mod tests {
             Some(crate::jobs::AgentsJob { init: None, env: Default::default() }),
             Some(eng.agent_dir(&id, "jobs").unwrap()),
             true,
+            None,
         );
         assert!(late.as_ref().is_err_and(|e| e.contains("`w` is gone")), "{late:?}");
         assert!(eng.db.jobs_of("website", "w").unwrap().is_empty(), "a job was saved for an agent gone");

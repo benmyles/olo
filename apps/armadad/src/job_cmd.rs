@@ -17,7 +17,7 @@ use olo_armada_proto::holds::{HOLD_HEADER, HoldAsk, HoldKind, HoldSaid, MAX_HOLD
 use olo_armada_proto::job_log::{JOB_LOG_HEADER, JobLogAsk, JobLogSaid};
 use olo_armada_proto::{AuthLevel, CallerContext, ENV_AGENT, ENV_SESSION, ENV_TREE, JobRecord, JobStatus, Request, ResponseData, RpcEnvelope, RpcReply, SlotInfo, UserIdentity, WIRE_LEVEL};
 
-use crate::server::{default_socket_path, unix_rpc_within};
+use crate::server::{connect_failed, default_socket_path, unix_rpc_within};
 
 /// `oa job wait`'s code for a wait that ended with the job still running or waiting (as
 /// `timeout` says it), and `oa slot exec`'s and `oa lock exec`'s for one that waited its
@@ -25,14 +25,36 @@ use crate::server::{default_socket_path, unix_rpc_within};
 pub const EXIT_TIMED_OUT: i32 = 124;
 /// `oa job wait`'s code for a job that was cancelled.
 pub const EXIT_CANCELLED: i32 = 125;
+/// `oa job wait`'s code for a job on a terminal that may be waiting there for an answer
+/// (`JobRecord::asking`): said at once, not waited through.
+pub const EXIT_ASKING: i32 = 123;
 
 const USAGE: &str = "\
 usage: oa slot exec NAME [--places N] [--timeout S] -- CMD...
        oa lock exec NAME [--timeout S] -- CMD...
        oa slot list | oa lock list | oa slot set NAME PLACES [--tree TREE]
-       oa job run TREE NAME [--slot S] [--lock L] [--cwd DIR] [--out NAME] [--quiet] [--retry-if-provider-busy] -- CMD...
+       oa job run TREE NAME [--slot S] [--lock L] [--cwd DIR] [--out NAME] [--quiet] [--retry-if-provider-busy] [--no-tty] -- CMD...
        oa job wait JOB_ID... [--timeout S] | oa job show JOB_ID | oa job cancel JOB_ID | oa job rerun JOB_ID
-       oa job log JOB_ID [--tail N] [--follow] [--raw] | oa job list TREE [--running] [--last N]";
+       oa job input JOB_ID (TEXT | --file F) [--no-enter] | oa job input JOB_ID --key KEY[,KEY...]
+       oa job log JOB_ID [--tail N] [--follow] [--raw] | oa job list TREE [--running] [--last N]
+
+A job runs on a terminal the daemon keeps (TERM=xterm-256color, 120x40 till a person's
+window shows it), as a person's command would: it colours, draws its progress, and a
+program that would ask does ask (a person may watch it and type at it in Olo Agent
+Armada's Status > Jobs). Give a command nobody will answer its no-questions flags
+(GIT_TERMINAL_PROMPT=0, ssh -o BatchMode=yes, sudo -n, apt-get -y), or --no-tty.
+One that has written nothing for 30 s and reads its terminal, or reads a line it doesn't
+show (a password), may be asking: its asker is told, `oa job wait` says so at once (exit
+123), and `oa job input` answers it.
+Its log's file (--out NAME's too) holds its terminal's bytes, as a person's pane shows them:
+lines end CR LF, and colours and lines drawn again are in it. `oa job log` gives its words,
+a line drawn again as it last stood (--raw: the bytes). It keeps 64 MiB as it comes, then
+its last 4 MiB at its end.
+It ends with the daemon where the daemon stops, or is updated to a build from before jobs
+had terminals (an update to a later one hands it over). --no-tty runs it as before, for a
+job that must outlive the daemon or that nobody will answer: no terminal and no input, its
+output a file's (no colour), no ceiling to its log, and a person's outlives a daemon that
+ends.";
 
 /// What a verb takes before its `--` (or in all its words, where it has none): the flags
 /// with a value, the flags alone, and how many words.
@@ -50,7 +72,8 @@ fn takes(noun: &str, verb: &str) -> Option<Takes> {
         ("lock", "exec") => t(&["--timeout"], &[], 1..=1),
         ("slot" | "lock", "list") => t(&[], &[], 0..=0),
         ("slot", "set") => t(&["--tree"], &[], 2..=2),
-        ("job", "run") => t(&["--slot", "--lock", "--cwd", "--out"], &["--quiet", "--retry-if-provider-busy", "--retry-on-capacity"], 2..=2),
+        ("job", "run") => t(&["--slot", "--lock", "--cwd", "--out"], &["--quiet", "--retry-if-provider-busy", "--retry-on-capacity", "--no-tty"], 2..=2),
+        ("job", "input") => t(&["--file", "--key"], &["--no-enter"], 1..=2),
         ("job", "wait") => t(&["--timeout"], &[], 1..=usize::MAX),
         ("job", "show" | "cancel" | "rerun") => t(&[], &[], 1..=1),
         ("job", "log") => t(&["--tail"], &["--follow", "--raw"], 1..=1),
@@ -122,6 +145,7 @@ pub fn run(args: &[String], json: bool) -> i32 {
             None => usage(),
         },
         (Some("job"), Some("log")) => job_log(rest),
+        (Some("job"), Some("input")) => job_input(rest, json),
         (Some("job"), Some("list")) => job_list(rest, json),
         (Some("job"), Some("cancel")) => match words(rest).first() {
             Some(id) => answered(Request::JobCancel { job_id: id.clone() }, json, |d| match d {
@@ -690,19 +714,76 @@ fn job_run(args: &[String], json: bool) -> i32 {
         output_path: flag(head, "--out"),
         retry_on_capacity: has(head, "--retry-if-provider-busy") || has(head, "--retry-on-capacity"),
         quiet: has(head, "--quiet"),
+        no_tty: has(head, "--no-tty"),
     };
     answered(request, json, |d| {
         let ResponseData::Job(job) = d else { return };
         let waits = [job.lock_name.as_ref().map(|l| format!("lock `{l}`")), job.slot_name.as_ref().map(|s| format!("slot `{s}`"))].into_iter().flatten().collect::<Vec<_>>();
         let waits = if waits.is_empty() { String::new() } else { format!(" (in turn for {})", waits.join(" and ")) };
-        println!("job {} [{}] started{waits}; its log: {}", job.job_id, job.name, job.output_path.as_deref().unwrap_or("-"));
+        // (On a terminal, its file holds the terminal's bytes: `oa job log` is how it is read.)
+        match job.output_path.as_deref() {
+            Some(_) if job.tty => println!("job {0} [{1}] started{waits}; its log: oa job log {0}", job.job_id, job.name),
+            log => println!("job {} [{}] started{waits}; its log: {}", job.job_id, job.name, log.unwrap_or("-")),
+        }
         println!("  oa job wait {0}    (or watch it: oa job log {0} --follow)", job.job_id);
+        if job.tty {
+            let file = job.output_path.as_deref().map(|p| format!(" (its file, {p}, holds the terminal's bytes, as a person's pane shows them)")).unwrap_or_default();
+            println!("  on a terminal{file}: if it asks, `oa job wait` says so; answer with oa job input {} TEXT", job.job_id);
+        }
     })
+}
+
+/// `oa job input JOB_ID TEXT | --file F [--no-enter]`, `oa job input JOB_ID --key KEY[,KEY…]`:
+/// typed at a running job's terminal as if typed there: TEXT (or the file's bytes, a last
+/// line end taken off: an answer that shouldn't be on a command line) and then Enter, unless
+/// `--no-enter`; or keys pressed (`enter`, `ctrl-c`, `y`, `up`), after the text where both are
+/// given. Never said back.
+fn job_input(args: &[String], json: bool) -> i32 {
+    let w = words(args);
+    let Some(job_id) = w.first().cloned() else { return usage() };
+    let mut keys: Vec<String> = flag(args, "--key").map(|k| k.split(',').map(|k| k.trim().to_owned()).filter(|k| !k.is_empty()).collect()).unwrap_or_default();
+    let text = match (w.get(1), flag(args, "--file")) {
+        (Some(_), Some(_)) => {
+            eprintln!("error: `oa job input` types TEXT or a file's bytes (--file), not both");
+            return 2;
+        }
+        (Some(text), None) => Some(text.clone().into_bytes()),
+        (None, Some(file)) => match std::fs::read(&file) {
+            Ok(mut bytes) => {
+                if bytes.ends_with(b"\n") {
+                    bytes.pop();
+                    if bytes.ends_with(b"\r") {
+                        bytes.pop();
+                    }
+                }
+                Some(bytes)
+            }
+            Err(e) => {
+                eprintln!("error: {file} couldn't be read: {e}");
+                return 1;
+            }
+        },
+        (None, None) => None,
+    };
+    if text.is_none() && keys.is_empty() {
+        return usage();
+    }
+    if text.is_some() && keys.is_empty() && !has(args, "--no-enter") {
+        keys.push("enter".into());
+    }
+    let (bytes, pressed) = (text.unwrap_or_default(), keys.join(", "));
+    let said = match (bytes.len(), pressed.is_empty()) {
+        (0, _) => format!("pressed {pressed}"),
+        (n, true) => format!("typed {n} byte{}", if n == 1 { "" } else { "s" }),
+        (n, false) => format!("typed {n} byte{} and pressed {pressed}", if n == 1 { "" } else { "s" }),
+    };
+    answered(Request::JobInput { job_id: job_id.clone(), bytes, keys }, json, |_| println!("{said} at job {job_id}'s terminal"))
 }
 
 /// `oa job wait JOB_ID... [--timeout S]`: each job waited for in turn, how each ended said;
 /// the exit code is the first not 0 of theirs (124: still running when the time was up;
-/// 125: cancelled; 1: couldn't start, or how it ended isn't known).
+/// 125: cancelled; 123: it may be waiting at its terminal for an answer, said at once; 1:
+/// couldn't start, or how it ended isn't known).
 fn job_wait(args: &[String], json: bool) -> i32 {
     let ids = words(args);
     if ids.is_empty() {
@@ -715,8 +796,7 @@ fn job_wait(args: &[String], json: bool) -> i32 {
     let until = Instant::now() + Duration::from_secs(timeout);
     let mut code = 0;
     for id in ids {
-        let left = until.saturating_duration_since(Instant::now()).as_secs().max(1);
-        let reply = match call(Request::JobWait { job_id: id.clone(), timeout_secs: left }, Duration::from_secs(left + 30)) {
+        let reply = match ask_job_wait(&id, until) {
             Ok(reply) => reply,
             Err(e) => {
                 eprintln!("error: {e}");
@@ -731,7 +811,11 @@ fn job_wait(args: &[String], json: bool) -> i32 {
             (true, Some(ResponseData::Job(job))) => {
                 let (this, words) = how_it_stands(job, timeout);
                 if !json {
-                    let log = job.output_path.as_deref().map(|p| format!("; its log: {p}")).unwrap_or_default();
+                    let log = match job.output_path.as_deref() {
+                        Some(_) if job.tty => format!("; its log: oa job log {}", job.job_id),
+                        Some(p) => format!("; its log: {p}"),
+                        None => String::new(),
+                    };
                     println!("job {} [{}] {words}{log}", job.job_id, job.name);
                 }
                 this
@@ -750,10 +834,68 @@ fn job_wait(args: &[String], json: bool) -> i32 {
     code
 }
 
+/// Job `id` waited for by the daemon, till `until`. Where the daemon goes as it waits (an
+/// update in place, or a stop and a start: the job goes on), asked again as soon as one
+/// answers at its socket, said once; its socket's folder watched from before each ask, so a
+/// daemon that binds it again wakes it at once, and nothing is asked meanwhile. Where none
+/// answers at the first ask, that at once, as for any `oa` command. (An agent's `oa job wait`
+/// ended "the daemon closed the connection", exit 1, at each update, its job running on.)
+fn ask_job_wait(id: &str, until: Instant) -> Result<RpcReply, String> {
+    let sock = socket();
+    let folder = sock.parent().unwrap_or(Path::new("/")).to_path_buf();
+    let mut went = false;
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        let asked = RpcEnvelope { id: 1, caller: caller(), request: Request::JobWait { job_id: id.to_owned(), timeout_secs: left.as_secs().max(1) } };
+        let watch = FolderWatch::new(&folder);
+        match UnixStream::connect(&sock) {
+            Err(e) if !went => return Err(connect_failed(&sock, &e)),
+            Err(_) => {}
+            Ok(stream) => match job_wait_on(stream, &asked, left + Duration::from_secs(30)) {
+                Ok(reply) => return Ok(reply),
+                Err(Some(e)) => return Err(e),
+                Err(None) => {}
+            },
+        }
+        if !went {
+            went = true;
+            eprintln!("oa: its connection to the daemon closed while it waited for job {id} (the daemon updated, or stopped): asked again as soon as a daemon answers");
+        }
+        if left.is_zero() {
+            return Err(format!("no daemon answered again in its time: how job {id} stands isn't known here (`oa job show {id}` once one does)"));
+        }
+        // (Where the folder can't be watched, every 2 s at most.)
+        if !matches!(watch.map(|w| w.wait(Some(left))), Some(Watched::Changed | Watched::Quiet)) {
+            std::thread::sleep(left.min(Duration::from_secs(2)));
+        }
+    }
+}
+
+/// `asked` on `stream`, its answer read for as long as `wait`: None where the daemon went
+/// before it answered (its connection closed or reset).
+fn job_wait_on(mut stream: UnixStream, asked: &RpcEnvelope, wait: Duration) -> Result<RpcReply, Option<String>> {
+    let _ = stream.set_read_timeout(Some(wait));
+    let line = asked.line_at(WIRE_LEVEL).map_err(|e| Some(e.to_string()))?;
+    if stream.write_all(format!("{line}\n").as_bytes()).is_err() {
+        return Err(None);
+    }
+    let mut reply = String::new();
+    match BufReader::new(stream).read_line(&mut reply) {
+        Ok(0) => Err(None),
+        Ok(_) => serde_json::from_str(&reply).map_err(|e| Some(format!("invalid reply from daemon: {e}"))),
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => Err(Some(e.to_string())),
+        Err(_) => Err(None),
+    }
+}
+
 /// A job's exit code for `oa job wait`, and how it stands in words.
 fn how_it_stands(job: &JobRecord, waited: u64) -> (i32, String) {
     match job.status {
         JobStatus::Queued => (EXIT_TIMED_OUT, format!("is still waiting its turn after {waited} s")),
+        JobStatus::Running if job.asking => (
+            EXIT_ASKING,
+            format!("may be waiting at its terminal for an answer: answer it with `oa job input {0} TEXT` (`--key ctrl-c` to interrupt it), or cancel it: `oa job cancel {0}`", job.job_id),
+        ),
         JobStatus::Running => (EXIT_TIMED_OUT, format!("is still running after {waited} s")),
         JobStatus::Succeeded => (0, olo_armada_core::jobs::how_it_ended(job)),
         JobStatus::Cancelled => (EXIT_CANCELLED, olo_armada_core::jobs::how_it_ended(job)),
@@ -770,7 +912,12 @@ fn how_it_stands(job: &JobRecord, waited: u64) -> (i32, String) {
 fn print_job(data: &ResponseData) {
     let ResponseData::Job(job) = data else { return };
     let (_, words) = how_it_stands(job, 0);
-    let words = if matches!(job.status, JobStatus::Queued) { "is waiting its turn".to_owned() } else if matches!(job.status, JobStatus::Running) { "is running".to_owned() } else { words };
+    let words = match job.status {
+        JobStatus::Queued => "is waiting its turn".to_owned(),
+        JobStatus::Running if job.asking => format!("is running, and may be waiting at its terminal for an answer (oa job input {} TEXT)", job.job_id),
+        JobStatus::Running => "is running".to_owned(),
+        _ => words,
+    };
     println!("job {} [{}] {words}", job.job_id, job.name);
     println!("  tree: {}, asked by {}", job.tree_id, job.requested_by.as_deref().unwrap_or("-"));
     if job.command.is_empty() {
@@ -778,7 +925,10 @@ fn print_job(data: &ResponseData) {
     } else {
         println!("  command: {}", job.command.join(" "));
         println!("  folder: {}", job.cwd);
-        println!("  log: {}", job.output_path.as_deref().unwrap_or("-"));
+        match job.output_path.as_deref() {
+            Some(log) if job.tty => println!("  log: {log} (its terminal's bytes: oa job log {} gives its words)", job.job_id),
+            log => println!("  log: {}", log.unwrap_or("-")),
+        }
     }
     let held = [job.lock_name.as_ref().map(|l| format!("lock `{l}`")), job.slot_name.as_ref().map(|s| format!("slot `{s}`"))].into_iter().flatten().collect::<Vec<_>>();
     if !held.is_empty() {
@@ -936,6 +1086,9 @@ fn job_log(args: &[String]) -> i32 {
         if written.and_then(|()| out.flush()).is_err() {
             return 1;
         }
+    }
+    if !raw && out.write_all(&strip.finish()).and_then(|()| out.flush()).is_err() {
+        return 1;
     }
     if !follow {
         return 0;

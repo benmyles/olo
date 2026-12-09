@@ -13,6 +13,7 @@ use olo_armada_proto::{PTY_COPY_KEPT, PTY_COPY_MOST, PtyKey, ResourceStats, new_
 use olo_rex_vt::{Copied, FormatKind, GhosttyTerminal, KeyEncoder, KeyMods, KeyPress};
 use olo_sync::{Condvar, Mutex};
 
+use crate::job::{JobHandoff, JobTerm};
 use crate::proc_stats::{ProcSnapshot, collect_tree_stats};
 use crate::pty::{HandoffEntry, PtyError, PtySpawnConfig, SpawnedPty};
 
@@ -156,6 +157,13 @@ pub struct PtySession {
     input_tx: mpsc::Sender<Input>,
     alive: Arc<AtomicBool>,
     exit_code: Arc<Mutex<Option<i32>>>,
+    /// The signal that ended its program (its init's, through its init), 0 where none did:
+    /// set before `exit_code`.
+    exit_signal: Arc<std::sync::atomic::AtomicI32>,
+    /// Told as its exit code is set ([`Self::wait_exit`]).
+    exited: Arc<Condvar>,
+    /// A job's terminal's own (`crate::job`): none for an agent's or a person's terminal.
+    pub job: Option<Arc<JobTerm>>,
     last_proc: Mutex<Option<(u64, Instant)>>,
     subscribers: Arc<Mutex<Vec<mpsc::Sender<PtyEvent>>>>,
     /// Where a hand-over to the build that takes over stands: while it is under way nothing
@@ -210,14 +218,14 @@ impl PtySession {
     /// Spawn a new PTY session and start its reader + ordered writer threads.
     pub fn spawn(tree_id: String, handle: String, cfg: &PtySpawnConfig, on_event: Option<mpsc::Sender<PtyEvent>>) -> Result<Arc<Self>, PtyError> {
         let pty = Arc::new(SpawnedPty::spawn(cfg)?);
-        Self::from_spawned(new_id(), cfg.run, cfg.personal, tree_id, handle, pty, cfg.cols, cfg.rows, (None, 0), on_event, None)
+        Self::from_spawned(new_id(), cfg.run, cfg.personal, tree_id, handle, pty, cfg.cols, cfg.rows, (None, 0), on_event, None, cfg.job.clone())
     }
 
     /// Adopt an inherited PTY across a `SIGURG` hot-upgrade.
     ///
     /// # Safety
     /// `entry.master_fd` must be a valid inherited PTY master descriptor.
-    pub unsafe fn adopt(entry: &HandoffEntry, on_event: Option<mpsc::Sender<PtyEvent>>) -> Result<Arc<Self>, PtyError> {
+    pub unsafe fn adopt(entry: &HandoffEntry, on_event: Option<mpsc::Sender<PtyEvent>>, job: Option<Arc<JobTerm>>) -> Result<Arc<Self>, PtyError> {
         let pty = Arc::new(unsafe { SpawnedPty::adopt(entry.master_fd, entry.pid as libc::pid_t, (entry.started_ns > 0).then_some(entry.started_ns)) });
         // (Its screen as the build before left it; a blank one where that can't be read.)
         let screen = entry.screen.as_ref().and_then(|file| {
@@ -225,7 +233,7 @@ impl PtySession {
             let _ = std::fs::remove_file(file);
             olo_rex_vt::snapshot::SnapshotDecoder::decode_all(bytes?, false, None).ok().map(|(term, _)| term)
         });
-        let sess = Self::from_spawned(entry.pty_id.clone(), entry.run, entry.personal, entry.tree_id.clone(), entry.handle.clone(), pty, entry.cols, entry.rows, (screen, entry.seq), on_event, entry.ended)?;
+        let sess = Self::from_spawned(entry.pty_id.clone(), entry.run, entry.personal, entry.tree_id.clone(), entry.handle.clone(), pty, entry.cols, entry.rows, (screen, entry.seq), on_event, entry.ended, job)?;
         *sess.input_seen.lock().unwrap_or_else(|e| e.into_inner()) = entry.input_seen.clone();
         Ok(sess)
     }
@@ -246,6 +254,7 @@ impl PtySession {
         (screen, first_seq): (Option<GhosttyTerminal>, u64),
         on_event: Option<mpsc::Sender<PtyEvent>>,
         ended: Option<crate::pty::HandedEnd>,
+        job: Option<Arc<JobTerm>>,
     ) -> Result<Arc<Self>, PtyError> {
         // (From its fork, on the forking thread, or its start as the build before said it:
         // taken before a start waited its turn there, a shell that failed at once after a
@@ -272,6 +281,8 @@ impl PtySession {
         let alive = Arc::new(AtomicBool::new(ended.is_none()));
         let exit_code = Arc::new(Mutex::new(ended.map(|e| e.code)));
         let lived = Arc::new(Mutex::new(ended.and_then(|e| e.lived_ns).map(Duration::from_nanos)));
+        let exit_signal = Arc::new(std::sync::atomic::AtomicI32::new(0));
+        let exited = Arc::new(Condvar::new());
         let subscribers: Arc<Mutex<Vec<mpsc::Sender<PtyEvent>>>> = Arc::new(Mutex::new(on_event.into_iter().collect()));
         let (input_tx, input_rx) = mpsc::channel::<Input>();
 
@@ -325,7 +336,8 @@ impl PtySession {
         let reader_pty = pty.clone();
         let reader_term = term.clone();
         let reader_alive = alive.clone();
-        let reader_exit = exit_code.clone();
+        let (reader_exit, reader_exited, reader_signal) = (exit_code.clone(), exited.clone(), exit_signal.clone());
+        let reader_job = job.clone();
         let reader_lived = lived.clone();
         let reader_subs = subscribers.clone();
         // (What the terminal answers to the program's own questions goes to the program
@@ -381,6 +393,10 @@ impl PtySession {
                         Ok(0) => break,
                         Ok(n) => {
                             let chunk = buf[..n].to_vec();
+                            // (A job's: kept before anyone is shown it.)
+                            if let Some(job) = &reader_job {
+                                job.output(&chunk);
+                            }
                             // This terminal is the program's: what the program asks of it
                             // (where the cursor is, what it is, a mode, a colour) is
                             // answered here and nowhere else. An app's picture of it is a
@@ -447,12 +463,17 @@ impl PtySession {
                 }
                 #[cfg(test)]
                 tests::reader_at_end(&r_handle);
-                // (Its end, seen without waiting for its program: waited for below.)
-                let mut code = reader_pty.ended();
+                // (What a job's ceiling held, written: its log whole before its end is told.)
+                if let Some(job) = &reader_job {
+                    job.flush();
+                }
+                // (Its end, seen without waiting for its program, with the signal that ended
+                // it where one did: waited for below.)
+                let mut code = reader_pty.ended_signal();
                 if code.is_none() {
                     for _ in 0..20 {
                         std::thread::sleep(Duration::from_millis(25));
-                        code = reader_pty.ended();
+                        code = reader_pty.ended_signal();
                         if code.is_some() {
                             break;
                         }
@@ -475,10 +496,17 @@ impl PtySession {
                     tests::reader_waits_at_end(&r_handle);
                     handing = let_go.wait(handing).unwrap_or_else(|e| e.into_inner());
                 }
-                if code.is_some() {
-                    code = reader_pty.try_wait().or(code);
+                // (A job's is left to its job's thread to wait for, once its end is saved, as a
+                // job's own child's is: waited for here first, an update between the two left
+                // the next build nothing to read its end from, and that thread, reading it
+                // after, nothing but a number another process may have by then.)
+                if code.is_some() && reader_job.is_none() {
+                    code = reader_pty.try_wait_signal().or(code);
                 }
-                let final_code = code.unwrap_or(-1);
+                let (final_code, by_signal) = code.unwrap_or((-1, None));
+                if let Some(sig) = by_signal {
+                    reader_signal.store(sig, Ordering::Relaxed);
+                }
                 // (Before its code: whoever sees the code sees how long it ran.)
                 if let (Some(started), Ok(mut l)) = (started_ns, reader_lived.lock()) {
                     *l = Some(Duration::from_nanos(crate::pty::monotonic_ns().saturating_sub(started)));
@@ -486,6 +514,7 @@ impl PtySession {
                 if let Ok(mut ec) = reader_exit.lock() {
                     *ec = Some(final_code);
                 }
+                reader_exited.notify_all();
                 reader_alive.store(false, Ordering::Relaxed);
                 drop(handing);
                 // (What it copied goes with it.)
@@ -506,6 +535,9 @@ impl PtySession {
             input_tx,
             alive,
             exit_code,
+            exit_signal,
+            exited,
+            job,
             last_proc: Mutex::new(None),
             subscribers,
             handing_over,
@@ -526,6 +558,30 @@ impl PtySession {
 
     pub fn is_alive(&self) -> bool {
         self.alive.load(Ordering::Relaxed)
+    }
+
+    /// Waits for its program to end (its terminal read to its end), and its exit code: the
+    /// workload's, through its init; 128 and the signal where a signal ended it.
+    pub fn wait_exit(&self) -> i32 {
+        let mut code = self.exit_code.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            if let Some(code) = *code {
+                return code;
+            }
+            code = self.exited.wait(code).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+
+    /// Whether its program waits at its terminal (`crate::job::waits_at_its_terminal`):
+    /// looked at once, in `/proc`.
+    pub fn waits_at_its_terminal(&self) -> bool {
+        self.is_alive() && crate::job::waits_at_its_terminal(self.pid as i32, self.pty.master.as_raw_fd(), self.pty.slave_rdev)
+    }
+
+    /// [`Self::wait_exit`], with the signal that ended its program where one did.
+    pub fn wait_end(&self) -> (i32, Option<i32>) {
+        let code = self.wait_exit();
+        (code, Some(self.exit_signal.load(Ordering::Relaxed)).filter(|sig| *sig > 0))
     }
 
     pub fn exit_code(&self) -> Option<i32> {
@@ -956,6 +1012,11 @@ impl PtySession {
     /// starts from everything drawn before it, and what is left of it, read there, is drawn
     /// as text till the program draws over it. `ended`: its program's end, untold here.
     fn handoff_entry(&self, dir: &std::path::Path, ended: Option<crate::pty::HandedEnd>) -> HandoffEntry {
+        // (A job's held output written now, its reader held: the next build keeps on from
+        // the log's end.)
+        if let Some(job) = &self.job {
+            job.flush();
+        }
         let shot = self.snapshot(Duration::ZERO).or_else(|_| self.cut_snapshot()).ok();
         let (cols, rows) = shot.as_ref().map_or_else(|| self.term.lock().map(|t| t.size()).unwrap_or((120, 40)), |s| (s.cols, s.rows));
         let seq = shot.as_ref().map_or_else(|| self.seq.load(Ordering::Acquire), |s| s.seq);
@@ -1057,6 +1118,12 @@ type SpawnAsk = Option<(PtySpawnConfig, mpsc::Sender<Result<SpawnedPty, PtyError
 /// Registry of all live PTY sessions owned by `olo-armadad`, keyed by `(tree_id, handle)`.
 pub struct PtyManager {
     sessions: Mutex<HashMap<(String, String), Arc<PtySession>>>,
+    /// Jobs' terminals, by their job's id: a table of the job runner's own, reached by
+    /// [`Self::job_spawn`], [`Self::job_get`], [`Self::job_remove`] and [`Self::job_all`]
+    /// alone. Nothing that finds an agent's terminal ([`Self::get`], [`Self::all`],
+    /// [`Self::remove`], [`Self::find_owner_for_pid`]) finds one of these: no answer, message,
+    /// stop or read meant for an agent reaches a job.
+    jobs: Mutex<HashMap<String, Arc<PtySession>>>,
     /// The one thread that forks, once a thread has said it is
     /// ([`PtyManager::fork_on_this_thread`]); until then each thread forks what it starts.
     forker: std::sync::OnceLock<std::thread::ThreadId>,
@@ -1067,12 +1134,41 @@ pub struct PtyManager {
     /// sleeps until one does ([`PtyManager::wait_for_another`]): what watches the
     /// terminals has nothing to wake for while none lives.
     joined: (Mutex<u64>, Condvar),
+    /// How many terminals the forking thread has started and answered that their asker
+    /// hasn't put in its table yet, and what wakes whoever waits for none
+    /// ([`PtyManager::wait_tabled`]): a hand-over prepared meanwhile left that terminal out,
+    /// and it closed with the exec, its run hung up.
+    untabled: (Mutex<usize>, Condvar),
 }
 
 impl Default for PtyManager {
     fn default() -> Self {
         let (asks, asked) = mpsc::channel();
-        Self { sessions: Mutex::new(HashMap::new()), forker: std::sync::OnceLock::new(), asks, asked: Mutex::new(asked), joined: (Mutex::new(0), Condvar::new()) }
+        Self {
+            sessions: Mutex::new(HashMap::new()),
+            jobs: Mutex::new(HashMap::new()),
+            forker: std::sync::OnceLock::new(),
+            asks,
+            asked: Mutex::new(asked),
+            joined: (Mutex::new(0), Condvar::new()),
+            untabled: (Mutex::new(0), Condvar::new()),
+        }
+    }
+}
+
+/// A terminal the forking thread started for another, counted in
+/// [`PtyManager::untabled`] till this is dropped: once its asker has put it in its table, or
+/// given it up.
+struct Untabled<'a>(&'a PtyManager);
+
+impl Drop for Untabled<'_> {
+    fn drop(&mut self) {
+        let (count, tabled) = &self.0.untabled;
+        let mut n = count.lock().unwrap_or_else(|e| e.into_inner());
+        *n = n.saturating_sub(1);
+        if *n == 0 {
+            tabled.notify_all();
+        }
     }
 }
 
@@ -1099,8 +1195,31 @@ impl PtyManager {
     pub fn serve_spawns(&self) {
         let asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
         while let Ok(Some((cfg, answer))) = asked.recv() {
-            let _ = answer.send(SpawnedPty::spawn(&cfg));
+            self.answer(&cfg, answer);
         }
+    }
+
+    /// `cfg` forked, and its asker answered: counted as not yet in its table
+    /// ([`Self::untabled`]) from before the answer, as no longer where nobody took it.
+    fn answer(&self, cfg: &PtySpawnConfig, answer: mpsc::Sender<Result<SpawnedPty, PtyError>>) {
+        let spawned = SpawnedPty::spawn(cfg);
+        let forked = spawned.is_ok();
+        if forked {
+            *self.untabled.0.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+        }
+        if answer.send(spawned).is_err() && forked {
+            drop(Untabled(self));
+        }
+    }
+
+    /// Waits, `within` at most, till each terminal the forking thread started is in its
+    /// table (an agent's, or a job's): before a hand-over is prepared, on the forking thread,
+    /// which starts nothing meanwhile. False where one still wasn't.
+    pub fn wait_tabled(&self, within: std::time::Duration) -> bool {
+        let (count, tabled) = &self.untabled;
+        let n = count.lock().unwrap_or_else(|e| e.into_inner());
+        let (n, _) = tabled.wait_timeout_while(n, within, |n| *n > 0).unwrap_or_else(|e| e.into_inner());
+        *n == 0
     }
 
     /// [`PtyManager::serve_spawns`] for `within` at most: while the daemon waits to hand
@@ -1109,7 +1228,7 @@ impl PtyManager {
         let by = std::time::Instant::now() + within;
         let asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
         while let Ok(Some((cfg, answer))) = asked.recv_timeout(by.saturating_duration_since(std::time::Instant::now())) {
-            let _ = answer.send(SpawnedPty::spawn(&cfg));
+            self.answer(&cfg, answer);
         }
     }
 
@@ -1125,16 +1244,9 @@ impl PtyManager {
         if let Some(running) = self.get(&tree_id, &handle).filter(|s| s.is_alive()) {
             return Err(PtyError::Running(running.pid));
         }
-        let pty = match self.forker.get() {
-            Some(forker) if *forker != std::thread::current().id() => {
-                let gone = || PtyError::Io(io::Error::other("the daemon isn't starting processes now"));
-                let (answer, answered) = mpsc::channel();
-                self.asks.send(Some((cfg.clone(), answer))).map_err(|_| gone())?;
-                answered.recv().map_err(|_| gone())??
-            }
-            _ => SpawnedPty::spawn(cfg)?,
-        };
-        let sess = PtySession::from_spawned(new_id(), cfg.run, cfg.personal, tree_id.clone(), handle.clone(), Arc::new(pty), cfg.cols, cfg.rows, (None, 0), on_event, None)?;
+        // (Counted as not in the table till this returns: `wait_tabled`.)
+        let (pty, _untabled) = self.started_by_forker(cfg)?;
+        let sess = PtySession::from_spawned(new_id(), cfg.run, cfg.personal, tree_id.clone(), handle.clone(), Arc::new(pty), cfg.cols, cfg.rows, (None, 0), on_event, None, None)?;
         let mut sessions = self.sessions.lock().unwrap();
         // (One started meanwhile: this one ended whole, its group with it, not kept.)
         if let Some(running) = sessions.get(&(tree_id.clone(), handle.clone())).filter(|s| s.is_alive()) {
@@ -1146,6 +1258,75 @@ impl PtyManager {
         sessions.insert((tree_id, handle), sess.clone());
         drop(sessions);
         self.wake_watchers();
+        Ok(sess)
+    }
+
+    /// `cfg` started, by the forking thread where one has said it is: counted as not in its
+    /// table till what is returned with it is dropped ([`Self::wait_tabled`]).
+    fn started_by_forker(&self, cfg: &PtySpawnConfig) -> Result<(SpawnedPty, Option<Untabled<'_>>), PtyError> {
+        match self.forker.get() {
+            Some(forker) if *forker != std::thread::current().id() => {
+                let gone = || PtyError::Io(io::Error::other("the daemon isn't starting processes now"));
+                let (answer, answered) = mpsc::channel();
+                self.asks.send(Some((cfg.clone(), answer))).map_err(|_| gone())?;
+                let pty = answered.recv().map_err(|_| gone())??;
+                Ok((pty, Some(Untabled(self))))
+            }
+            _ => SpawnedPty::spawn(cfg).map(|pty| (pty, None)),
+        }
+    }
+
+    /// Job `job_id` of `tree_id` started on a terminal of its own (`crate::job`), by the
+    /// forking thread as every run is (its init ends with the daemon's main thread, and
+    /// outlives an update): its terminal, `job:ID` ([`crate::job::job_handle`]), in the
+    /// jobs' table alone. Refused where one of it runs.
+    pub fn job_spawn(&self, job_id: &str, tree_id: String, cfg: &PtySpawnConfig, on_event: Option<mpsc::Sender<PtyEvent>>) -> Result<Arc<PtySession>, PtyError> {
+        if let Some(running) = self.job_get(job_id).filter(|s| s.is_alive()) {
+            return Err(PtyError::Running(running.pid));
+        }
+        // (Counted as not in the table till this returns: `wait_tabled`.)
+        let (pty, _untabled) = self.started_by_forker(cfg)?;
+        let sess = PtySession::from_spawned(new_id(), cfg.run, false, tree_id, crate::job::job_handle(job_id), Arc::new(pty), cfg.cols, cfg.rows, (None, 0), on_event, None, cfg.job.clone())?;
+        self.jobs.lock().unwrap_or_else(|e| e.into_inner()).insert(job_id.to_owned(), sess.clone());
+        Ok(sess)
+    }
+
+    /// Job `job_id`'s terminal, while the job runner has it.
+    pub fn job_get(&self, job_id: &str) -> Option<Arc<PtySession>> {
+        self.jobs.lock().unwrap_or_else(|e| e.into_inner()).get(job_id).cloned()
+    }
+
+    /// Job `job_id`'s terminal `pty_id` taken out of the table (its job has ended).
+    pub fn job_remove(&self, job_id: &str, pty_id: &str) -> Option<Arc<PtySession>> {
+        let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        if jobs.get(job_id).is_some_and(|s| s.pty_id == pty_id) { jobs.remove(job_id) } else { None }
+    }
+
+    /// Every job's terminal.
+    pub fn job_all(&self) -> Vec<Arc<PtySession>> {
+        self.jobs.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect()
+    }
+
+    /// The jobs' hand-over prepared didn't happen: their terminals read on here.
+    pub fn resume_jobs_after_handoff(&self, entries: &[JobHandoff]) {
+        for job in entries {
+            if let Some(file) = &job.entry.screen {
+                let _ = std::fs::remove_file(file);
+            }
+            if let Some(sess) = self.job_get(&job.job_id) {
+                sess.resume_after_handoff();
+            }
+        }
+    }
+
+    /// A job's terminal handed over by the build before (`job`), taken up into the jobs'
+    /// table with its own (`term`).
+    ///
+    /// # Safety
+    /// `job.entry.master_fd` must be a valid PTY master descriptor inherited from that build.
+    pub unsafe fn adopt_job(&self, job: &JobHandoff, term: Arc<JobTerm>, on_event: Option<mpsc::Sender<PtyEvent>>) -> Result<Arc<PtySession>, PtyError> {
+        let sess = unsafe { PtySession::adopt(&job.entry, on_event, Some(term)) }?;
+        self.jobs.lock().unwrap_or_else(|e| e.into_inner()).insert(job.job_id.clone(), sess.clone());
         Ok(sess)
     }
 
@@ -1227,10 +1408,32 @@ impl PtyManager {
     }
 
     pub fn prepare_all_handoffs(&self, dir: &std::path::Path) -> Vec<HandoffEntry> {
-        // (Every terminal: one whose program has ended and whose end isn't told here is
-        // handed over with its code, for the next build to tell.)
-        let sessions: Vec<Arc<PtySession>> = self.sessions.lock().unwrap().values().cloned().collect();
-        prepare_handoffs(&sessions.iter().map(|s| &**s).collect::<Vec<_>>(), dir)
+        self.prepare_handoffs_with_jobs(dir, false).0
+    }
+
+    /// [`Self::prepare_all_handoffs`], and with `jobs` every running job's terminal too, as an
+    /// agent's (its held output written first), all of them within the one bound. (Each
+    /// job's prepared after the agents', on its own, held an update the bound again for each.)
+    pub fn prepare_handoffs_with_jobs(&self, dir: &std::path::Path, jobs: bool) -> (Vec<HandoffEntry>, Vec<JobHandoff>) {
+        // (Every agent's terminal: one whose program has ended and whose end isn't told
+        // here is handed over with its code, for the next build to tell.)
+        let agents: Vec<Arc<PtySession>> = self.sessions.lock().unwrap().values().cloned().collect();
+        let held: Vec<(String, Arc<PtySession>)> = match jobs {
+            true => self.jobs.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(_, s)| s.is_alive()).map(|(id, s)| (id.clone(), s.clone())).collect(),
+            false => Vec::new(),
+        };
+        let all: Vec<&PtySession> = agents.iter().chain(held.iter().map(|(_, s)| s)).map(|s| &**s).collect();
+        // (Each entry its terminal's by its id: a terminal whose end is told here gives none,
+        // so the entries are not one a terminal, in order.)
+        let job_of: HashMap<&str, &str> = held.iter().map(|(job_id, s)| (s.pty_id.as_str(), job_id.as_str())).collect();
+        let (mut entries, mut handed) = (Vec::new(), Vec::new());
+        for entry in prepare_handoffs(&all, dir) {
+            match job_of.get(entry.pty_id.as_str()) {
+                Some(job_id) => handed.push(JobHandoff { job_id: (*job_id).to_owned(), entry }),
+                None => entries.push(entry),
+            }
+        }
+        (entries, handed)
     }
 
     /// The hand-over prepared didn't happen: every terminal reads on here, and the screens
@@ -1253,7 +1456,7 @@ impl PtyManager {
     pub unsafe fn adopt_all(&self, entries: &[HandoffEntry], on_event: Option<mpsc::Sender<PtyEvent>>) -> usize {
         let mut count = 0;
         for e in entries {
-            if let Ok(sess) = unsafe { PtySession::adopt(e, on_event.clone()) } {
+            if let Ok(sess) = unsafe { PtySession::adopt(e, on_event.clone(), None) } {
                 self.sessions.lock().unwrap_or_else(|p| p.into_inner()).insert((e.tree_id.clone(), e.handle.clone()), sess);
                 count += 1;
             }
@@ -1301,6 +1504,9 @@ mod tests {
             supervise: None,
             run: 0,
             personal: false,
+            inherit: Default::default(),
+            job: None,
+            gate: None,
         };
         let sess = mgr.spawn("t1".into(), "w1".into(), &cfg, None).expect("spawn pty");
         // Send 20 sequential chunks back-to-back to verify strict ordering.
@@ -1329,6 +1535,83 @@ mod tests {
         assert!(!sess.is_alive());
     }
 
+    /// A job's terminal is in the job runner's table alone: nothing that finds an agent's
+    /// terminal finds it (by its tree and handle, among them all, or by a process of it), so
+    /// nothing built for an agent (Auto Approve, the typist, a stop of a project's agents, the
+    /// screen's reader) reaches a job.
+    #[test]
+    fn a_jobs_terminal_is_found_by_nothing_that_finds_an_agents() {
+        let mgr = PtyManager::new();
+        let cfg = PtySpawnConfig {
+            argv: vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()],
+            cwd: PathBuf::from("/var/tmp"),
+            cols: 80,
+            rows: 24,
+            env: BTreeMap::new(),
+            env_strip: Vec::new(),
+            allow_token_pool: false,
+            init: None,
+            supervise: None,
+            run: 0,
+            personal: false,
+            inherit: Default::default(),
+            job: None,
+            gate: None,
+        };
+        let sess = mgr.job_spawn("j1", "t1".into(), &cfg, None).expect("the job's terminal starts");
+        let found = (mgr.get("t1", &crate::job::job_handle("j1")).is_some(), mgr.all().len(), mgr.find_owner_for_pid(sess.pid));
+        sess.terminate(Duration::from_millis(300));
+        assert_eq!(found, (false, 0, None), "an agent's lookup found a job's terminal");
+        assert!(mgr.job_get("j1").is_some(), "the job runner's own lookup didn't find it");
+    }
+
+    /// A hand-over waits till each terminal the forking thread started for another thread is
+    /// in that one's table (`wait_tabled`), and no longer. Forked and answered but not yet put
+    /// there, a terminal was left out of the hand-over prepared meanwhile: closed with the
+    /// exec, its run (an agent, a job) hung up.
+    #[test]
+    fn a_hand_over_waits_for_a_terminal_started_for_another_thread_to_be_in_its_table() {
+        let mgr = Arc::new(PtyManager::new());
+        mgr.fork_on_this_thread();
+        let cfg = PtySpawnConfig {
+            argv: vec!["/bin/sh".into(), "-c".into(), "exit 0".into()],
+            cwd: PathBuf::from("/var/tmp"),
+            cols: 80,
+            rows: 24,
+            env: BTreeMap::new(),
+            env_strip: Vec::new(),
+            allow_token_pool: false,
+            init: None,
+            supervise: None,
+            run: 0,
+            personal: false,
+            inherit: Default::default(),
+            job: None,
+            gate: None,
+        };
+        let (got, has) = mpsc::channel();
+        let (go, gone) = mpsc::channel::<()>();
+        let asker = {
+            let mgr = mgr.clone();
+            std::thread::spawn(move || {
+                // (Answered, and not yet tabled till it is told to.)
+                let (_pty, untabled) = mgr.started_by_forker(&cfg).expect("forked by the forking thread");
+                got.send(()).unwrap();
+                let _ = gone.recv();
+                drop(untabled);
+            })
+        };
+        let by = std::time::Instant::now() + Duration::from_secs(10);
+        while has.try_recv().is_err() {
+            assert!(std::time::Instant::now() < by, "the asker was never answered");
+            mgr.serve_spawns_within(Duration::from_millis(50));
+        }
+        assert!(!mgr.wait_tabled(Duration::from_millis(300)), "a terminal not yet in its table was let pass");
+        go.send(()).unwrap();
+        assert!(mgr.wait_tabled(Duration::from_secs(5)), "a terminal tabled was still waited for");
+        asker.join().unwrap();
+    }
+
     /// A terminal handed to the daemon's next build (an update in place) is there as it was:
     /// what was on its screen, what the program wrote while it was being handed over, and
     /// what it writes after, which reaches whoever listens. (Taken up with a blank screen and
@@ -1355,6 +1638,9 @@ mod tests {
             supervise: None,
             run: 0,
             personal: false,
+            inherit: Default::default(),
+            job: None,
+            gate: None,
         };
         let sess = mgr.spawn("t1".into(), "asks".into(), &cfg, None).expect("spawn pty");
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -1399,6 +1685,9 @@ mod tests {
             supervise: None,
             run: 0,
             personal: false,
+            inherit: Default::default(),
+            job: None,
+            gate: None,
         };
         let old = mgr.spawn("t1".into(), "w1".into(), &cfg, None).expect("spawn pty");
         let shows = |sess: &PtySession, text: &str| {
@@ -1431,7 +1720,7 @@ mod tests {
         // The next build's side, in this process: the descriptor as it would be inherited.
         entries[0].master_fd = unsafe { libc::dup(entries[0].master_fd) };
         let (heard, hears) = mpsc::channel();
-        let new = unsafe { PtySession::adopt(&entries[0], Some(heard)) }.expect("adopt");
+        let new = unsafe { PtySession::adopt(&entries[0], Some(heard), None) }.expect("adopt");
         assert!(new.plain_text(100).contains("shown-before"), "its screen was not kept:\n{}", new.plain_text(100));
         assert!(shows(&new, "meanwhile-1"), "what was written during the hand-over was lost:\n{}", new.plain_text(100));
         // (A client's numbered write, taken before the hand-over and sent again after it
@@ -1467,6 +1756,9 @@ mod tests {
             supervise: None,
             run: 0,
             personal: false,
+            inherit: Default::default(),
+            job: None,
+            gate: None,
         }
     }
 
@@ -1528,10 +1820,10 @@ mod tests {
         assert!(text_of(&shot).contains("end"), "{:?}", text_of(&shot));
     }
 
-    /// Every terminal is handed to the daemon's next build with its screen, those in the
-    /// middle of a sequence too: one that ends it is read on to its end, one that never does
-    /// is cut at the bound, and all of them together hold the update that bound, not that
-    /// bound each. (Mid-sequence, its screen was none: the next build started it blank.)
+    /// Every terminal, agents' and jobs', is handed to the daemon's next build with its
+    /// screen, those in the middle of a sequence too: one that ends it is read on to its end,
+    /// one that never does is cut at the bound, and all of them together hold the update
+    /// that bound, not that bound each. (Mid-sequence, its screen was none: the next build started it blank.)
     #[test]
     fn every_terminal_is_handed_over_with_its_screen_within_one_bound() {
         // (As `a_terminal_handed_to_the_next_build_keeps_its_screen`'s.)
@@ -1549,10 +1841,13 @@ mod tests {
         // (Twelve stopped in the middle of a colour for good; one whose colour ends once the
         // hand-over has begun, when a file is there.)
         let stuck: Vec<_> = (0..12).map(|i| mgr.spawn("t1".into(), format!("stuck{i}"), &run_of(&format!("printf 'stuck-{i} \\033[3'; sleep 30")), None).expect("spawn pty")).collect();
+        // (And six jobs' terminals the same, handed over with the agents': prepared after
+        // them, each on its own, they held the update the bound again for each, 3 s.)
+        let jobs: Vec<_> = (0..6).map(|i| mgr.job_spawn(&format!("j{i}"), "t1".into(), &run_of(&format!("printf 'job-{i} \\033[3'; sleep 30")), None).expect("spawn a job's pty")).collect();
         let go = dir.join("go");
         let ends = mgr.spawn("t1".into(), "ends".into(), &run_of(&format!("printf 'ends \\033[3'; while [ ! -e {} ]; do sleep 0.02; done; printf '2mgreen'; sleep 30", go.display())), None).expect("spawn pty");
         let end = Instant::now() + Duration::from_secs(10);
-        while !(stuck.iter().all(|s| s.plain_text(0).contains("stuck-")) && ends.plain_text(0).contains("ends")) {
+        while !(stuck.iter().all(|s| s.plain_text(0).contains("stuck-")) && jobs.iter().all(|s| s.plain_text(0).contains("job-")) && ends.plain_text(0).contains("ends")) {
             assert!(Instant::now() < end, "never all shown");
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -1561,21 +1856,25 @@ mod tests {
             std::fs::write(go, b"").unwrap();
         });
         let began = Instant::now();
-        let entries = mgr.prepare_all_handoffs(&dir);
+        let (entries, job_entries) = mgr.prepare_handoffs_with_jobs(&dir, true);
         let took = began.elapsed();
         going.join().unwrap();
-        assert_eq!(entries.len(), 13);
-        // (The bound once, 0.5 s, and not 0.5 s for each of twelve, 6 s.)
+        assert_eq!((entries.len(), job_entries.len()), (13, 6));
+        // (The bound once, 0.5 s, and not 0.5 s for each of eighteen, 9 s.)
         assert!(took < Duration::from_millis(2500), "the hand-over took {took:?}");
-        for entry in &entries {
+        for entry in entries.iter().chain(job_entries.iter().map(|j| &j.entry)) {
             let file = entry.screen.as_ref().unwrap_or_else(|| panic!("{} handed over with no screen", entry.handle));
             let (term, _) = olo_rex_vt::snapshot::SnapshotDecoder::decode_all(std::fs::read(file).unwrap(), false, None).unwrap();
             let text = term.format(FormatKind::Plain, false, true).unwrap_or_default();
-            let shown = if entry.handle == "ends" { "ends green".to_owned() } else { format!("stuck-{}", &entry.handle[5..]) };
+            let shown = match crate::job::job_of(&entry.handle) {
+                Some(job) => format!("job-{}", &job[1..]),
+                None if entry.handle == "ends" => "ends green".to_owned(),
+                None => format!("stuck-{}", &entry.handle[5..]),
+            };
             assert!(text.contains(&shown), "{}'s screen: {text:?}", entry.handle);
             assert!(entry.seq >= 1, "{} handed over unnumbered", entry.handle);
         }
-        for sess in stuck.iter().chain([&ends]) {
+        for sess in stuck.iter().chain(&jobs).chain([&ends]) {
             sess.terminate(Duration::from_millis(300));
         }
     }
@@ -1648,6 +1947,9 @@ mod tests {
             supervise: None,
             run: 0,
             personal: false,
+            inherit: Default::default(),
+            job: None,
+            gate: None,
         };
         let within = |what: &dyn Fn() -> bool| {
             let deadline = Instant::now() + Duration::from_secs(10);
@@ -1722,6 +2024,9 @@ mod tests {
             supervise: None,
             run: 0,
             personal: false,
+            inherit: Default::default(),
+            job: None,
+            gate: None,
         };
         let sess = PtyManager::new().spawn("t1".into(), "fds".into(), &cfg, None).expect("spawn pty");
         // SAFETY: the copy made above, ours to close (the terminal has started).

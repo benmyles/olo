@@ -22,6 +22,31 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
     cmd
 }
 
+/// Every descriptor from `first` up closed but `keep` (which is above `first`): for a child
+/// held before its exec (a job's at its gate), which holds nothing of its parent's
+/// meanwhile. System calls alone, nothing allocated. Where the kernel can't close them at
+/// once (`close_range` is Linux 5.9's, and a host's seccomp profile may refuse it), each is
+/// closed by itself.
+pub fn close_from_but(first: u32, keep: u32) -> std::io::Result<()> {
+    // SAFETY: system calls on this process's descriptor table, with integers of ours.
+    unsafe {
+        #[cfg(target_os = "linux")]
+        if libc::syscall(libc::SYS_close_range, first as libc::c_uint, keep.saturating_sub(1) as libc::c_uint, 0 as libc::c_uint) == 0
+            && libc::syscall(libc::SYS_close_range, keep.saturating_add(1) as libc::c_uint, libc::c_uint::MAX, 0 as libc::c_uint) == 0
+        {
+            return Ok(());
+        }
+        let mut lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        let top = if libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) == 0 && lim.rlim_max != libc::RLIM_INFINITY { lim.rlim_max.max(lim.rlim_cur).min(1 << 20) } else { 1 << 20 };
+        for fd in first as libc::c_int..top as libc::c_int {
+            if fd as u32 != keep {
+                libc::close(fd);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Every descriptor from `first` up marked to close as the process executes its program. For
 /// between fork and exec: system calls alone, nothing allocated. Where the kernel can't
 /// mark them at once (`close_range`'s flag is Linux 5.11's, and a host's seccomp profile may

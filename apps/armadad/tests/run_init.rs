@@ -33,6 +33,9 @@ fn config(script: &str, supervise: Option<Arc<OwnedFd>>) -> PtySpawnConfig {
         supervise,
         run: 0,
         personal: false,
+        inherit: Default::default(),
+        job: None,
+        gate: None,
     }
 }
 
@@ -153,6 +156,18 @@ fn a_run_that_ends_ends_what_it_left_behind() {
     assert!(!run.is_alive(), "the run didn't end once its workload had");
     assert!(ended, "a process the run left behind outlived it");
     assert_eq!(run.exit_code(), Some(7), "the run's exit code isn't its workload's");
+}
+
+/// A run whose workload a signal ended ends by that signal under its init, its code what
+/// every run's was, 128 + N: an agent's harness killed reads as it did (its state, its event,
+/// its start again), and a job's end says the signal. (The init re-raises its workload's
+/// signal; a code read as anything but 128 + N would change how every agent's end is told.)
+#[test]
+fn a_run_whose_workload_a_signal_ended_ends_by_it_its_code_as_before() {
+    let run: Arc<PtySession> = PtyManager::new().spawn("t1".into(), "killed".into(), &config("kill -TERM $$", None), None).expect("the run starts");
+    let (code, signal) = run.wait_end();
+    assert_eq!((code, signal), (128 + libc::SIGTERM, Some(libc::SIGTERM)), "its end isn't its workload's signal");
+    assert_eq!(run.exit_code(), Some(128 + libc::SIGTERM), "the code every reader of a run's end reads changed");
 }
 
 /// A process started for one client is still running when that client's thread has ended.

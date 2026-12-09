@@ -42993,6 +42993,165 @@ in it is a fixture, a demo or a painted stand-in):
   messages (never one still to give, nor a reminder) go once older than
   its `retention_days` (`keep_by_retention`: one thread,
   asleep a day between), one `daemon_notice` saying what went.
+- **A job on a terminal** (ARMADA-HOST-8 B-2). `oa job run` gives a
+  job a terminal of its own, a person's and an agent's alike;
+  `--no-tty` keeps the way before (its output to its log through a
+  pipe, nothing read from it, no ceiling), and an `oa` from before,
+  which sends no `no_tty`, gets one. An agent's is on one too because
+  what an agent reads of a job is text: `oa job log` (unless `--raw`),
+  the end it is told and the job's summary go through
+  `job_log::plain_text`, a line model (`Stripper`) that keeps a line
+  drawn again as it last stood (a progress bar, `\r` or a cursor
+  move) and no escape; only the first state of a redraw of several
+  lines, written before its first cursor-up, stays as a line of its
+  own. The log's file keeps the bytes as written, for a person's pane
+  (each line ending CR LF, colours and lines drawn again in it), an
+  `--out NAME` of an agent's too: so the end's and the asking's words
+  name `oa job log ID` as the way to read it, the file as what a pane
+  shows (`end_words`, `asking_words`, `oa job show`, `oa job run`'s
+  line), and `oa job run --help` says what the file holds.
+  - **A program that would ask does ask.** Before, a job's stdin was
+    `/dev/null`: git, ssh, sudo and apt asked nothing and failed at
+    once. On a terminal they ask and wait, which is what Asking
+    (below) is for. The skill and `oa job run --help` say it in one
+    place: give a command nobody will answer its no-questions flags
+    (`GIT_TERMINAL_PROMPT=0`, `ssh -o BatchMode=yes`, `sudo -n`,
+    `apt-get -y`), or `--no-tty`.
+  - **How.** `PtyManager::job_spawn`, on the forking thread as every
+    run is, under the daemon's init (`agent-init`) for an agent's job
+    and a person's (a test's engine has none), its handle `job:ID`
+    (`olo_armada_proto::job_handle`; `:` is in no agent's handle) in
+    the manager's own jobs table, which nothing that finds an agent's
+    terminal reads. `setsid` makes its pid its group's, which Cancel
+    ends as before. An agent's job has its agent's environment alone
+    (`Inherit::Nothing`), a person's the daemon's whole
+    (`Inherit::Whole`), each with `TERM=xterm-256color`,
+    `COLORTERM=truecolor`, and `PAGER`, `GIT_PAGER` and `SYSTEMD_PAGER`
+    set to `cat`, so no pager stops it. It is 120 × 40 till a window
+    attaches, then that window's size (`PtyResize`), as an agent's
+    terminal is. Its end is its terminal read to its end: its exit code
+    its init's, which ends by the workload's own signal where one ended
+    it (`init::ended_by`, no core of its own), so the record says
+    "ended by signal N", not a code (`PtySession::wait_end`).
+  - **Its log** is written by the terminal's reader, each read before
+    anyone is shown it (`JobTerm::output`): 64 MiB at most
+    (`KEPT_MOST`), then the newest 4 MiB held in memory (`HELD_MOST`),
+    and at its end, or before an update, a line "[… N of its output
+    not kept here: its last M follow …]" and those bytes. The file only
+    grows, so `--follow` reads it as before; a build taking it up
+    goes on from its length.
+  - **Asking.** A job on a terminal that writes nothing for 30 s
+    (`QUIET_BEFORE_LOOK`) is looked at once, by one thread
+    (`jobs-asking`), asleep unless a look is due and woken by output
+    after a look or by a new job, never a poll
+    (`job::waits_at_its_terminal`), by either of two signs. Its
+    terminal's own modes, read from the master (`tcgetattr`: a
+    pseudo-terminal's master reads its other end's), say it reads a
+    line without showing it, ECHO off and ICANON on: a password asked
+    for, whoever asks (sudo, ssh, su, `read -s`), which needs nothing
+    of the program's. Or, of its terminal's foreground group
+    (`tcgetpgrp`), the job or what it started, of the same word size,
+    is in `/proc/PID/syscall` in a `read` or `readv` (`libc::SYS_read`,
+    `SYS_readv`, never a number) of a descriptor that is its terminal
+    (its device's, or `/dev/tty`). Then its record
+    says `asking`, a `job_asking` event is written, Activity has an
+    item ("job X may be waiting at its terminal for an answer"), its
+    asker is told once a spell (`InboxKind::JobAsking`, how to answer,
+    interrupt or cancel it, and its last lines), and `oa job wait`
+    answers at once, exit 123 (`EXIT_ASKING`), with how to answer it:
+    an agent's loop never waits for good without a word. Output clears
+    it ("writing again"), and so does an answer, at once (Enter typed
+    at its terminal: `oa job input`, a person's keys;
+    `JobRunner::answered`), for the rest of its quiet spell: answered
+    with echo off, or slow to write, it was still said to ask, `oa job
+    wait` answering at once that it asked. The spell answered is the one
+    its terminal was in before the answer was written
+    (`JobRunner::spell_of`): read once it was written, it was the
+    answer's echo's or the next question's, and a job that asked again at
+    once was never said to. A waiter woken by its asking
+    is given a record that says so (`wait_job`: the record is saved
+    just after the runner's word, and read before it said not asking).
+    What neither sign sees is never called asking: a program that isn't this account's to look at reading
+    with echo on (sudo is setuid: its `/proc/PID/syscall` is not
+    readable by the account, nor is what it runs: a question asked
+    there with echo on is never called asking; its password prompt is,
+    by the first sign),
+    one that waits in `epoll`, another word size: the words say "may
+    be". The lines of the job's that the asking's and the end's words
+    quote are indented two spaces, four (asking) or eight (end) of
+    them, 300 characters each, no escape in them: a line of the job's
+    reading "[Olo Agent Armada: …" or "[Message from …" can't begin an
+    entry of its own.
+  - **Who reads and types.** A person attaches, reads and types in the
+    app (`PtyAttach`, `PtyInput`, `PtyResize`, `PtyColors`,
+    `PtyCopyTake` with `job:ID`), through the gates of an agent's
+    terminal (`access`: a person's alone) and where they may read the
+    job's log (`pty_target`, `may_read_job`). Its output and its sizes
+    go to the presence channels attached to it alone (`PtyAttach`'s
+    `present`, the number the app's channel was told in
+    `ServerPush::Present`, the same person's: `no_channel` otherwise),
+    till `PtyDetach` (one's own channel) or the channel's end
+    (`job_viewers`, `to_viewers`); an app from before, which names none,
+    gets none. Its changes are numbered as an agent's terminal's are,
+    and the Jobs view's copy follows them with a `TermSync` of its own
+    (below, "A copy of an agent's terminal is its host's screen"), one
+    resize waiting at a time; an update in place hands its terminal over
+    with the agents', within the one bound
+    (`PtyManager::prepare_handoffs_with_jobs`). An agent types only with
+    `oa job input` (`Request::JobInput`: its asker, one above it, the
+    lead; a read-only fork is refused, as for whatever changes
+    something). What is typed is recorded as who and how many bytes
+    and keys (an audit line, a `job_input` event), never the text: a
+    person's typing once a burst (`job_typing`: summed for that job and
+    person till an Enter is among it or it has been quiet a second,
+    `TYPING_BURST_QUIET`, waited for on a thread of the burst's own;
+    what is left is recorded as the daemon hands over), so a key isn't
+    an event of the project and a password's rhythm isn't told; an
+    agent's `oa job input` once an ask.
+  - **Across an update** the jobs' terminals go to a file of their own
+    (`handoff-jobs.json`, `JOBS_FILE`), named in the plan beside the
+    terminals file, which keeps its format, and the next build takes
+    them into the job runner (`JobRunner::adopt_terminals`) before
+    `take_up`: each waited for by its terminal, its log kept on, typed
+    at as before. So an agent's job on a terminal outlives an update
+    (`--no-tty`: still ended). The build handing over knows cheaply
+    whether the next takes them, as it knows whether it takes the
+    people's socket: a word in a section of its program of its own
+    (`.olo.handover.jobs`, `handover::TAKES_JOB_TERMINALS`), read with
+    bounds from the file it is about to execute (`handoff::Next`), which
+    is then executed from that same descriptor. Where the word isn't
+    there (a build from before jobs had terminals; any doubt), the
+    jobs' terminals aren't handed over: each closes with the exec, the
+    job is hung up (its init's SIGHUP), and that build takes each job's
+    end up by its process and tells it ("ended by signal 1"). Handed to
+    it, a job nothing read would have stopped once its terminal's
+    buffer filled, its end never told. An `oa job wait` waiting as the
+    daemon goes asks the next build again, said once. Its start and its
+    end keep a job's rules across an update (`jobs::Gate`, `jobs::Step`,
+    above): its process waits at its terminal's gate
+    (`PtySpawnConfig::gate`, a pipe it reads one byte of before its
+    program runs, holding nothing else of the daemon's meanwhile) till
+    its number is saved; its terminal's reader sees its end and leaves
+    the process to its job's thread, which waits for it once that end is
+    saved (or the update saves it, `last_look`); and a terminal whose
+    process wasn't saved (a start the update went on without, ended at
+    its gate) is hung up by the next build, which starts the job once.
+  - **What ends a job on a terminal with the daemon.** Its terminal is
+    the daemon's, so a stop of the daemon, a crash, or an update to a
+    build from before jobs had terminals (a downgrade) hangs it up;
+    `--no-tty` is for a job that must outlive the daemon (a person's
+    outlives a stop, as before). An update to this build touches no
+    job started before it: none had a terminal. The release notes'
+    "Updating a host" says the downgrade, the skill's `--no-tty` line
+    the rest.
+  - **Its init's end.** The init re-raises the signal that ended its
+    workload (`init::ended_by`: no core, the default action, unblocked)
+    so its own end says it. Every run has this init, an agent's
+    harness too; the terminal's reader gives 128 + N as the code as
+    before (`try_wait_signal`), so nothing that reads an agent's end
+    changes. Where the init is process 1 of a namespace the kernel
+    doesn't deliver the signal it raises at itself, `ended_by`
+    returns, and the init exits 128 + N, its code before.
 - **Terminals** (`terminal_view.rs`) are Olo Rex Client's own pane, from
   `crates/rex-term` (below): the app's writer of terminal input numbers
   what is typed and tells the view when it went and was taken, which is
@@ -43798,7 +43957,25 @@ in it is a fixture, a demo or a painted stand-in):
   Again (off, its tip saying why, while it runs or waits, where the
   daemon gave no command or its agent is gone) and a pull-down (Copy Command, Copy Log Path, Save Log
   As…; the same in a row's menu). Under them its **output, in a terminal
-  view** (`Lock::Fork`: nothing behind it to write to), read on a worker
+  view**. A running job on a terminal is shown **live**: attached on
+  the window's presence channel (`People::channel`, the one told on the
+  connection there is now), its output coming as `PtyOutput` of `job:ID`
+  to this window alone, attached again as a new connection's channel is
+  told (`channel_changed`) and let go as another job, view or tab is
+  shown (`PtyDetach`). It is locked each time it is shown
+  (`Lock::Locked`, the job's own words, `Redirect::None`): the person
+  unlocks it by their own act (Unlock Terminal… on the Output heading,
+  in the pull-down and the terminal's menu, asked first), and what they
+  type goes the way an agent's terminal's does, in order, written to
+  that terminal or nowhere. An ended job's, one with no terminal, one
+  waiting its turn, or one whose terminal the host wouldn't attach (an
+  older daemon's job never has one) shows its kept output, with no lock
+  to unlock: a key pressed in it says why nothing reads what is typed
+  (`Lock::Ended`, `was_live` false). One shown live whose job ends as it
+  is shown stays as it stood, its lock greyed with that as its tip and
+  its menu item greyed (`was_live` true). A job that may be waiting for an answer is "Asking" in the list
+  and on its head, a warning's mark, and `status:asking` finds it. The
+  kept output is read on a worker
   by the job log's road at its last 10,000 lines (`KEPT_LINES`, within
   the daemon's 4 MiB), written into a terminal there and handed to the
   view whole (`TerminalView::show_built`), so a log tens of megabytes
@@ -43819,7 +43996,8 @@ in it is a fixture, a demo or a painted stand-in):
   (`olo_rex_vt::codepoint_width`) and errs only short; where an escape it
   doesn't count moved the cursor, it moves nothing. What is followed is
   made so on the display thread, at the view's width then. No cursor is
-  drawn (`set_cursor_shown(false)`). In the output's place a job waiting
+  drawn in kept output (`set_cursor_shown(false)`), its program's in a
+  live one. In the output's place a job waiting
   for its turn shows "Not Started Yet", one that ended before it started
   "Never Started", and one that ran and wrote nothing "Nothing Written";
   a cancelled job's Ended says who cancelled it. Where the pane is short

@@ -1652,7 +1652,7 @@ Asked now:
 지금 요청한 값:
 
 Asking
-확인 중
+입력 대기
 
 Asking GitHub for Olo's releases…
 GitHub에서 Olo 릴리스 확인 중…
@@ -6511,11 +6511,17 @@ It ended without writing anything.
 It goes on once there’s one. {}. {}.
 사용할 수 있게 되면 계속합니다. {}. {}.
 
+It has ended: nothing reads what is typed.
+끝났습니다: 입력한 내용을 읽는 것이 없습니다.
+
 It has no [repository] in it.
 [repository] 구역이 없습니다.
 
 It has the active window: never lowered while it does.
 활성 창을 가진 동안은 우선순위를 낮추지 않습니다.
+
+It hasn’t started yet: nothing reads what is typed.
+아직 시작하지 않았습니다: 입력한 내용을 읽는 것이 없습니다.
 
 It holds the connections to your hosts. Open it to connect to them.
 호스트와의 연결을 유지하는 앱입니다. 열면 호스트에 연결할 수 있습니다.
@@ -6552,6 +6558,9 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 이 컴퓨터의 Rex 서버를 실행하는 앱입니다. 열면 다른 기기에서 이 세션에 접속하도록 허용할 수 있습니다.
+
+It runs with no terminal: nothing reads what is typed.
+터미널 없이 실행됩니다: 입력한 내용을 읽는 것이 없습니다.
 
 It sits across the whole tab now.
 이제 탭 전체 너비에 표시됩니다.
@@ -6747,6 +6756,9 @@ Its sign-in isn’t in the keyring: sign in again.
 
 Its skills couldn’t be installed: {}
 스킬을 설치할 수 없습니다: {}
+
+Its terminal shows once this window is connected to the host.
+이 윈도우가 호스트에 연결되면 터미널이 표시됩니다.
 
 Its vault is gone from 1Password
 1Password에서 이 항목의 금고가 사라졌습니다
@@ -7473,6 +7485,12 @@ Lock when you walk away:
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 잠김: 에이전트 ▸ 중단({})으로 {}의 차례를 멈춥니다
+
+Locked: Cancel Job stops it
+잠김: “작업 취소”로 멈춥니다
+
+Locked: Unlock Terminal to type to this job
+잠김: 이 작업에 입력하려면 “터미널 잠금 해제”를 선택하세요
 
 Locked: write in the message bar below, or Unlock Terminal
 잠김: 아래 메시지 바에 쓰거나 “터미널 잠금 해제”를 선택하세요
@@ -14179,6 +14197,9 @@ The host didn’t say the job.
 The host didn’t say what it has.
 호스트가 설치 상태를 응답하지 않았습니다.
 
+The host didn’t show its terminal.
+호스트가 터미널을 표시하지 않았습니다.
+
 The host ran it again but didn’t say as what.
 호스트가 다시 실행했지만 어떤 작업으로 실행했는지 알려 주지 않았습니다.
 
@@ -16332,6 +16353,9 @@ What you put here, only this project’s lead can use until this host is set up 
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 입력한 내용은 그대로 {}의 입력란에 들어가며, 입력 중에 도착한 메시지가 그 중간에 끼어들 수 있습니다. 아래 메시지 바는 그렇게 방해받지 않습니다. 바로 할 수 없는 일에만 터미널 잠금을 해제하세요.
+
+What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
+입력한 내용은 {}의 프로그램에 그 터미널에서 입력한 것처럼 전달됩니다: 묻는 것에 답하거나 Ctrl+C로 멈추세요.
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 {}이(가) 잊으면 안 되는 것: 컨텍스트를 압축할 때마다 다시 전달되어 계속 기억합니다.

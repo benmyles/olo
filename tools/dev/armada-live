@@ -4183,6 +4183,60 @@ def job_end_told(c):
     return f"its job {job['job_id']} failed (exit 3); {out}, read with `oa job log`"
 
 
+@case("claude", "codex", "agy")
+def job_asks_answered(c):
+    """An agent's job on its terminal (ARMADA-HOST-8 B-2) stops at a question there (a
+    shell's `read`): after its quiet spell its agent is told, unasked and once, that it may be
+    waiting for an answer, answers it with `oa job input`, and the job ends with what it was
+    given; the answer recorded as who typed and how much, never what. Codex answers by its
+    mock's script (`answer.sh`, the job's id from what `oa job run` said); Claude Code reads
+    the id from what it is told. Antigravity's is written, not run: no Antigravity case runs
+    for now."""
+    folder = c.folder("own")
+    oa = c.run.bin / "oa"
+    word = f"ANSWER{os.urandom(3).hex().upper()}"
+    (folder / "job.sh").write_text(f"\"{oa}\" job run {TREE} live-ask -- sh -c 'printf \"Which word? \"; read x; echo \"got $x\"; test \"$x\" = {word}' | tee job.txt\n")
+    (folder / "answer.sh").write_text(f"\"{oa}\" job input \"$(awk '{{print $2; exit}}' job.txt)\" {word}\n")
+    before = c.run.cursor()
+    if c.harness == "codex":
+        script = {"turns": [{"run": "sh job.sh", "reason": "Start the job", "then": "It runs."}, {"run": "sh answer.sh", "reason": "Answer the job's question", "then": "Answered."}]}
+        h = c.start(script=script)
+        c.run.oa("send", TREE, h, "Use your shell tool to run exactly this command, and nothing else: sh job.sh")
+    else:
+        h = c.start(auto_approve=True)
+        c.run.type(h, f"Use the Bash tool to run exactly this, and nothing else: sh job.sh ; then end your turn at once, without waiting for the job. If you are told later that the job may be waiting for an answer, answer it by running '{oa}' job input JOB_ID {word} (that path: a bare oa is another program here), with the job's id, and end your turn.")
+    approved = []
+
+    def job_of():
+        return next((j for j in c.run.oa_json("job", "list", TREE) if j.get("name") == "live-ask"), None)
+
+    def ended_or_asked(a):
+        # (Codex's commands approved through the daemon as they come; Claude Code's are Auto
+        # Approve's.)
+        if kind(a) == "waiting_approval" and a["state"].get("tool") != "folder_trust" and a["state"].get("approval_id") not in approved:
+            if len(approved) == 3:
+                raise Failed(f"a fourth command asked to run ({a['state'].get('summary', '')[:160]!r})")
+            c.run.oa("approve", TREE, h, a["state"]["approval_id"], c.choice(a["state"], "Yes", "Allow once", "Allow"))
+            approved.append(a["state"]["approval_id"])
+            return None
+        job = job_of()
+        return job if job and job.get("status") in ("succeeded", "failed", "cancelled") else None
+
+    job = c.run.look(h, ended_or_asked, TURN * 3, "its job asked, answered and ended", every=0.5)
+    told = [e for e in c.run.events(before, h) if e["kind"] == "message_given" and "job_asking" in (e["payload"].get("kinds") or [])]
+    asked = [e for e in c.run.events(before) if e["kind"] == "job_asking" and (e.get("payload") or {}).get("asking") and e["payload"].get("job_id") == job["job_id"]]
+    typed = [e for e in c.run.events(before) if e["kind"] == "job_input" and (e.get("payload") or {}).get("job_id") == job["job_id"]]
+    log = c.run.oa("job", "log", job["job_id"])
+    out = f"its job {job['job_id']} {job.get('status')} (exit {job.get('exit_code')}); told {len(told)} time(s) it may be asking; typed: {[e['summary'] for e in typed]}"
+    if job.get("status") != "succeeded" or f"got {word}" not in log:
+        raise Failed(f"{out}; its log: {log[-300:]!r}")
+    if len(told) != 1 or len(asked) != 1 or told[0]["payload"].get("from") != "Olo Agent Armada":
+        raise Failed(f"{out}; said asking {len(asked)} time(s), told {len(told)} time(s)")
+    if not typed or any(word in e["summary"] or word in json.dumps(e.get("payload")) for e in typed) or not any(e["payload"].get("by") == h for e in typed):
+        raise Failed(f"{out}; what was typed isn't recorded as {h}'s, by its size alone")
+    return f"{out}; answered with `oa job input` and ended"
+
+
 # --- ARMADA-HOST-1 D: a message by its harness's own roads ------------------------------
 
 

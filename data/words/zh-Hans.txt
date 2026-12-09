@@ -1652,7 +1652,7 @@ Asked now:
 当前请求值：
 
 Asking
-正在查询
+等待输入
 
 Asking GitHub for Olo's releases…
 正在向 GitHub 查询 Olo 版本…
@@ -6511,11 +6511,17 @@ It ended without writing anything.
 It goes on once there’s one. {}. {}.
 网络可用后会自动继续。{}。{}。
 
+It has ended: nothing reads what is typed.
+它已结束：输入的内容无人读取。
+
 It has no [repository] in it.
 文件中没有 [repository] 段。
 
 It has the active window: never lowered while it does.
 它拥有当前活动窗口，因此不会降低其优先级。
+
+It hasn’t started yet: nothing reads what is typed.
+它尚未开始：输入的内容无人读取。
 
 It holds the connections to your hosts. Open it to connect to them.
 它保持与各主机的连接。打开它即可连接主机。
@@ -6552,6 +6558,9 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 它运行本机的 Rex 服务器。打开它可让您的其他设备访问这些会话。
+
+It runs with no terminal: nothing reads what is typed.
+它在没有终端的情况下运行：输入的内容无人读取。
 
 It sits across the whole tab now.
 现在横跨整个标签页。
@@ -6747,6 +6756,9 @@ Its sign-in isn’t in the keyring: sign in again.
 
 Its skills couldn’t be installed: {}
 无法安装其技能：{}
+
+Its terminal shows once this window is connected to the host.
+此窗口连接到主机后会显示它的终端。
 
 Its vault is gone from 1Password
 它所属的保险库已不在 1Password 中
@@ -7473,6 +7485,12 @@ Lock when you walk away:
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 已锁定：智能体 ▸ 中断（{}）可停止 {} 的这一轮
+
+Locked: Cancel Job stops it
+已锁定：“取消作业”可停止它
+
+Locked: Unlock Terminal to type to this job
+已锁定：选择“解锁终端”以向此作业输入
 
 Locked: write in the message bar below, or Unlock Terminal
 已锁定：请在下方消息栏中输入，或选择“解锁终端”
@@ -14179,6 +14197,9 @@ The host didn’t say the job.
 The host didn’t say what it has.
 主机未报告已安装内容。
 
+The host didn’t show its terminal.
+主机没有显示它的终端。
+
 The host ran it again but didn’t say as what.
 主机再次运行了它，但没有说明是哪个作业。
 
@@ -16332,6 +16353,9 @@ What you put here, only this project’s lead can use until this host is set up 
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 你输入的内容会原样进入 {} 的输入框，输入时到达的消息可能会插在中间。下方的消息栏不会这样被打乱：只有消息栏做不到的事才解锁终端。
+
+What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
+你输入的内容会像在其终端中输入一样发送给 {} 的程序：回答它的提问，或按 Ctrl+C 停止它。
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 {} 不能忘记的事：每次压缩上下文时都会再次提供，让它一直记得。

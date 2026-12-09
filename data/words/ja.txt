@@ -1652,7 +1652,7 @@ Asked now:
 使用中のサーバー:
 
 Asking
-確認中
+入力待ち
 
 Asking GitHub for Olo's releases…
 GitHubでOloのリリースを確認中…
@@ -6511,11 +6511,17 @@ It ended without writing anything.
 It goes on once there’s one. {}. {}.
 接続できるようになると続行します。{}。{}。
 
+It has ended: nothing reads what is typed.
+終了しています：入力したものを読むものはありません。
+
 It has no [repository] in it.
 [repository]のセクションがありません。
 
 It has the active window: never lowered while it does.
 アクティブウィンドウのプロセスです。この状態では優先度を下げません。
+
+It hasn’t started yet: nothing reads what is typed.
+まだ始まっていません：入力したものを読むものはありません。
 
 It holds the connections to your hosts. Open it to connect to them.
 ホストへの接続を保持するアプリです。開くとホストに接続できます。
@@ -6552,6 +6558,9 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 このコンピューターのRexサーバーを動かすアプリです。開くと、他のデバイスからこれらのセッションに接続できるようにできます。
+
+It runs with no terminal: nothing reads what is typed.
+ターミナルなしで実行しています：入力したものを読むものはありません。
 
 It sits across the whole tab now.
 タブの幅いっぱいに表示されるようになりました。
@@ -6747,6 +6756,9 @@ Its sign-in isn’t in the keyring: sign in again.
 
 Its skills couldn’t be installed: {}
 スキルをインストールできませんでした：{}
+
+Its terminal shows once this window is connected to the host.
+このウインドウがホストに接続されると、そのターミナルが表示されます。
 
 Its vault is gone from 1Password
 保管庫は1Passwordから削除されました
@@ -7473,6 +7485,12 @@ Lock when you walk away:
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 ロック中：エージェント ▸ 中断（{}）で{}のターンを止められます
+
+Locked: Cancel Job stops it
+ロック中：「ジョブをキャンセル」で止められます
+
+Locked: Unlock Terminal to type to this job
+ロック中：このジョブに入力するには「ターミナルのロックを解除」を選んでください
 
 Locked: write in the message bar below, or Unlock Terminal
 ロック中：下のメッセージバーに書くか、「ターミナルのロックを解除」を選んでください
@@ -14179,6 +14197,9 @@ The host didn’t say the job.
 The host didn’t say what it has.
 ホストから構成情報が返されませんでした。
 
+The host didn’t show its terminal.
+ホストがそのターミナルを表示しませんでした。
+
 The host ran it again but didn’t say as what.
 ホストは再実行しましたが、どのジョブとして実行したかを返しませんでした。
 
@@ -16332,6 +16353,9 @@ What you put here, only this project’s lead can use until this host is set up 
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 入力した内容はそのまま{}の入力欄に入り、入力中に届いたメッセージがその途中に入り込むことがあります。下のメッセージバーはそのように乱されません。ターミナルのロックは、バーではできないことのためだけに解除してください。
+
+What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
+入力した内容は、{}のプログラムのターミナルで入力したかのように届きます：尋ねられたことに答えるか、Ctrl+C で止めてください。
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 {}が忘れてはならないこと：コンテキストを圧縮するたびにもう一度渡され、覚えたままになります。

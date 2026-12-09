@@ -27,6 +27,8 @@ pub struct People {
     entries: Vec<PresenceEntry>,
     /// This app's own channel (`ServerPush::Present`).
     mine: Option<u64>,
+    /// Whether `mine` is the connection's there is now (told on it, not on the last).
+    current: bool,
     /// Everyone else, in the daemon's order (by handle).
     others: Vec<Other>,
     /// Their marks, as one list (the status line's).
@@ -48,6 +50,13 @@ impl People {
     /// This app's channel, as the daemon numbered it.
     pub fn present(&mut self, conn: u64) {
         self.mine = Some(conn);
+        self.current = true;
+    }
+
+    /// This app's channel on the connection there is now, once that one told it: what a
+    /// job's terminal is attached to (`PtyAttach`'s `present`).
+    pub fn channel(&self) -> Option<u64> {
+        self.mine.filter(|_| self.current)
     }
 
     /// This app's channel on the connection it has now, if it was told it.
@@ -59,6 +68,7 @@ impl People {
     /// tells this one's number again.
     pub fn gone(&mut self) {
         self.entries.clear();
+        self.current = false;
     }
 
     /// Works out who is where again, from what was told, `me` this app's person's handle and

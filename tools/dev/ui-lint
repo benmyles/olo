@@ -177,6 +177,9 @@ def apps(home):
         # slots and locks open under the list: the list and the job side by side, or one
         # at a time where the window is narrow.)
         ("Armada's Jobs", ["olo-armada", "--tab", "board", "--board", "jobs", "--job", "lint-build"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
+        # (And a running job chosen, on a terminal of its own and stopped at a question:
+        # its terminal shown live, locked, the lock on the Output heading.)
+        ("Armada's Live Job", ["olo-armada", "--tab", "board", "--board", "jobs", "--job", "migrate-staging"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
         # (And on Activity, filled, its footer under it: in a vertical third the tabs fold
         # into a pop-up and only the page in front is seen, so each page that matters
         # there is an entry's own. Its Save was 19 pt over the status line there, seen

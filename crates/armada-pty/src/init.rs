@@ -196,10 +196,11 @@ fn signal_set(signals: &[libc::c_int]) -> libc::sigset_t {
 fn wait_for_run(workload: libc::pid_t, waited: &libc::sigset_t) -> i32 {
     let me = std::process::id() as i32;
     let mut code: Option<i32> = None;
+    let mut killed = false;
     // (By when what is left is killed: set as the workload ends, or the run is asked to.)
     let mut ending: Option<Instant> = None;
     loop {
-        let left = reap(workload, &mut code);
+        let left = reap(workload, &mut code, &mut killed);
         if code.is_some() && !left {
             break;
         }
@@ -218,7 +219,7 @@ fn wait_for_run(workload: libc::pid_t, waited: &libc::sigset_t) -> i32 {
             // ever: one the kernel holds (a read of a file system that is gone) is left.)
             for _ in 0..10 {
                 crate::tree::kill_descendants(me);
-                if !reap(workload, &mut code) {
+                if !reap(workload, &mut code, &mut killed) {
                     break;
                 }
             }
@@ -237,12 +238,34 @@ fn wait_for_run(workload: libc::pid_t, waited: &libc::sigset_t) -> i32 {
             ending = Some(Instant::now() + STOP_GRACE);
         }
     }
+    if let Some(code) = code
+        && code > 128
+        && killed
+    {
+        ended_by(code - 128);
+    }
     code.unwrap_or(128 + libc::SIGTERM)
 }
 
-/// Every process of the run that has ended waited for (`code`: the workload's, once it has);
-/// whether any is left.
-fn reap(workload: libc::pid_t, code: &mut Option<i32>) -> bool {
+/// This run's end as its workload's was: by signal `sig`, so that whoever waits for the run
+/// is told the signal, not a code (a job's "ended by signal 15", where it said "exit 143").
+/// Its default restored and let through; no core of this process for one that dumps. Back
+/// only where it didn't end it.
+fn ended_by(sig: libc::c_int) {
+    let core = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // SAFETY: this process's own limit, disposition and mask, as it ends.
+    unsafe {
+        libc::setrlimit(libc::RLIMIT_CORE, &core);
+        libc::signal(sig, libc::SIG_DFL);
+        let only = signal_set(&[sig]);
+        libc::sigprocmask(libc::SIG_UNBLOCK, &only, std::ptr::null_mut());
+        libc::raise(sig);
+    }
+}
+
+/// Every process of the run that has ended waited for (`code`: the workload's, once it has,
+/// `killed` whether a signal ended it); whether any is left.
+fn reap(workload: libc::pid_t, code: &mut Option<i32>, killed: &mut bool) -> bool {
     loop {
         let mut status = 0;
         // SAFETY: waits for any child of this process, without blocking.
@@ -251,6 +274,7 @@ fn reap(workload: libc::pid_t, code: &mut Option<i32>) -> bool {
             *code = Some(if libc::WIFEXITED(status) {
                 libc::WEXITSTATUS(status)
             } else if libc::WIFSIGNALED(status) {
+                *killed = true;
                 128 + libc::WTERMSIG(status)
             } else {
                 1

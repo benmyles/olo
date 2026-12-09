@@ -1660,7 +1660,7 @@ Asked now:
 Jetzt gefragt:
 
 Asking
-Abfragen
+Fragt
 
 Asking GitHub for Olo's releases…
 GitHub wird nach Olo-Versionen gefragt …
@@ -6548,11 +6548,17 @@ Er endete, ohne etwas auszugeben.
 It goes on once there’s one. {}. {}.
 Es geht weiter, sobald eines da ist. {}. {}.
 
+It has ended: nothing reads what is typed.
+Er ist beendet: Was getippt wird, liest niemand.
+
 It has no [repository] in it.
 Es enthält kein [Repository].
 
 It has the active window: never lowered while it does.
 Es hat das aktive Fenster: Wird nie gedrosselt, solange es das hat.
+
+It hasn’t started yet: nothing reads what is typed.
+Er hat noch nicht begonnen: Was getippt wird, liest niemand.
 
 It holds the connections to your hosts. Open it to connect to them.
 Es hält die Verbindungen zu Ihren Hosts. Öffnen Sie es, um sich mit ihnen zu verbinden.
@@ -6589,6 +6595,9 @@ Er spielt mit einem Viertel der vollen Lautstärke, egal wie Ihre eingestellt is
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 Es betreibt den Rex-Server dieses Computers. Öffnen Sie es, damit Ihre anderen Geräte diese Sitzungen erreichen können.
+
+It runs with no terminal: nothing reads what is typed.
+Er läuft ohne Terminal: Was getippt wird, liest niemand.
 
 It sits across the whole tab now.
 Er steht jetzt über die ganze Breite des Tabs.
@@ -6784,6 +6793,9 @@ Seine Anmeldung ist nicht im Schlüsselbund: Melden Sie sich erneut an.
 
 Its skills couldn’t be installed: {}
 Seine Skills konnten nicht installiert werden: {}
+
+Its terminal shows once this window is connected to the host.
+Sein Terminal erscheint, sobald dieses Fenster mit dem Host verbunden ist.
 
 Its vault is gone from 1Password
 Sein Tresor ist aus 1Password verschwunden
@@ -7512,6 +7524,12 @@ Sperren, wenn Sie weggehen:
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 Gesperrt: Agent ▸ Unterbrechen ({}) beendet den Zug von {}
+
+Locked: Cancel Job stops it
+Gesperrt: „Job abbrechen“ beendet ihn
+
+Locked: Unlock Terminal to type to this job
+Gesperrt: Wählen Sie „Terminal entsperren“, um für diesen Job zu tippen
 
 Locked: write in the message bar below, or Unlock Terminal
 Gesperrt: Schreiben Sie in die Nachrichtenleiste darunter, oder wählen Sie „Terminal entsperren“
@@ -14232,6 +14250,9 @@ Der Host hat den Job nicht genannt.
 The host didn’t say what it has.
 Der Host hat nicht angegeben, was installiert ist.
 
+The host didn’t show its terminal.
+Der Host hat sein Terminal nicht gezeigt.
+
 The host ran it again but didn’t say as what.
 Der Host hat ihn erneut ausgeführt, aber nicht gesagt, als welchen Job.
 
@@ -16396,6 +16417,9 @@ Was Sie hier ablegen, kann nur der Leitagent dieses Projekts nutzen, bis dieser 
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 Was Sie tippen, landet so, wie es ist, in der Eingabe von {}, und eine Nachricht, die beim Tippen eintrifft, kann mitten darin landen. Die Nachrichtenleiste darunter kann so nicht gestört werden: Entsperren Sie das Terminal nur für das, was die Leiste nicht kann.
+
+What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
+Was Sie tippen, geht an das Programm von {}, als würde es an seinem Terminal getippt: Beantworten Sie, was es fragt, oder beenden Sie es mit Strg+C.
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 Was {} nicht vergessen darf: wird ihm jedes Mal erneut gegeben, wenn es seinen Kontext verdichtet, damit es ihm bleibt.

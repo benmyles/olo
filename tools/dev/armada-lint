@@ -562,6 +562,9 @@ oa job run website lint --slot build -- /bin/sh -c "echo clean"
 # (Status ▸ Jobs' own: a build whose output is coloured and long, the job the lint's look at
 # that view chooses; one holding a lock, and one waiting for it.)
 oa job run website lint-build -- /bin/sh -c 'i=1; while [ $i -le 240 ]; do printf "\033[1;32m%12s\033[0m checkout-%03d v0.4.%d\n" Compiling $i $((i % 7)); i=$((i + 1)); done; printf "\033[1;33mwarning\033[0m: unused import: \033[1mstd::fmt\033[0m\n --> src/cart.rs:3:5\n"; printf "\033[1;32m%12s\033[0m dev profile in 41.20s\n" Finished'
+# (And one on a terminal stopped at a question, the Live Job look's: Asking once it has
+# been quiet a while.)
+oa job run website migrate-staging -- /bin/sh -c 'printf "Applying 3 migrations to staging\n  \033[32mok\033[0m 0001_orders\n  \033[32mok\033[0m 0002_refunds\n"; printf "Apply 0003_tax_lines (rewrites 41,208 rows)? [y/N] "; read answer; echo "$answer"'
 oa job run website deploy-staging --lock deploy -- /bin/sh -c "sleep 600"
 oa job run website deploy-eu --lock deploy -- /bin/sh -c "echo deployed"
 printf 'not-a-real-one' | "$host/oa" vault add website "Staging Stripe" --username qa@example.com --password-stdin --url https://staging.example.com --category login >/dev/null 2>&1

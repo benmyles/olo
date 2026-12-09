@@ -367,6 +367,10 @@ pub enum InboxKind {
     /// [`Self::Unknown`] and keeps it: never handed over, and its agent's later entries wait
     /// behind it until a build that knows it.)
     BoardDismissed,
+    /// A job the agent asked for, on a terminal, may be waiting there for an answer
+    /// (`JobRecord::asking`): the daemon's own words, how to answer it or cancel it. Once a
+    /// quiet spell. (A build before it keeps one as a kind it doesn't know, as above.)
+    JobAsking,
     /// A kind this build doesn't know, from a newer daemon.
     #[serde(other)]
     Unknown,
@@ -545,6 +549,12 @@ pub enum EventKind {
     MessageConsumed,
     JobStarted,
     JobFinished,
+    /// A running job may be waiting at its terminal for an answer (`JobRecord::asking`;
+    /// `payload`: the job), or writes again (`asking` false). Its asker is told once a spell.
+    JobAsking,
+    /// Someone typed at a job's terminal (`payload`: `job_id`, `by`, how many `bytes` and
+    /// `keys`): never what.
+    JobInput,
     SlotAcquired,
     SlotReleased,
     /// A slot's size set by anyone (`oa slot set`): told in every tree, a slot being the
@@ -1175,6 +1185,17 @@ pub struct JobRecord {
     /// build that didn't say.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cancel_asked: bool,
+    /// Run on a terminal the daemon keeps (ARMADA-HOST-8 B-2): its output what a terminal
+    /// showed (colour, a redrawn line), its terminal a person may watch and type at
+    /// (`job:ID`), its asker may type at by `oa job input`. False: run as before B-2
+    /// (`oa job run --no-tty`, or by a daemon before), its output a file's, no input.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tty: bool,
+    /// It may be waiting at its terminal for an answer: it has written nothing for a while
+    /// and a process of it is reading its terminal (`olo_armada_pty::job`). Cleared as it
+    /// writes again, and as it ends.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asking: bool,
 }
 
 /// Live state of a counted resource slot (`build`, say): how many places it has

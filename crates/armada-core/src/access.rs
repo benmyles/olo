@@ -403,6 +403,16 @@ impl ArmadaEngine {
             // (A tree's own slot rations its agents alone: any of them sets it, as a host's
             // slot is any agent's, told in that tree alone, `slot_size`; another tree's, not.)
             Request::SlotConfigureTree { tree_id, .. } => own(tree_id),
+            // (Typed at a job's terminal: its asker's, one above it, or the project's lead, as
+            // Cancel is; never a sibling's. A person types at it in the app.)
+            Request::JobInput { job_id, .. } => {
+                let job = self.db.get_job(job_id).ok().flatten().ok_or_else(|| refuse(format!("no job `{job_id}`")))?;
+                own(&job.tree_id)?;
+                if !lead && !job.requested_by.as_deref().is_some_and(|by| by == handle || self.is_below(&tree, by, &handle)) {
+                    return Err(refuse("an agent types at its own jobs’ terminals and those of the agents below it"));
+                }
+                Ok(())
+            }
             Request::JobCancel { job_id } | Request::JobWait { job_id, .. } => {
                 let job = self.db.get_job(job_id).ok().flatten().ok_or_else(|| refuse(format!("no job `{job_id}`")))?;
                 own(&job.tree_id)?;
@@ -507,6 +517,7 @@ impl ArmadaEngine {
             | Request::PtyCopyTake { .. }
             | Request::PtyResize { .. }
             | Request::PtyColors { .. }
+            | Request::PtyDetach { .. }
             | Request::PoolStatus
             | Request::PoolAccountUpsert { .. }
             | Request::PoolAccountSetEnabled { .. }

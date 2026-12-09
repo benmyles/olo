@@ -125,6 +125,11 @@ impl People {
         }
     }
 
+    /// Whose channel `conn` is (its person's handle), while it is open.
+    pub(crate) fn user_of(&self, conn: u64) -> Option<String> {
+        self.shared.reg.lock().unwrap_or_else(|e| e.into_inner()).conns.get(&conn).map(|c| c.user.handle.clone())
+    }
+
     /// Sends `push` to channel `conn` alone: whether it took it.
     pub(crate) fn send_to(&self, conn: u64, push: ServerPush) -> bool {
         let reg = self.shared.reg.lock().unwrap_or_else(|e| e.into_inner());
@@ -173,7 +178,7 @@ impl People {
 
     /// A channel of `user`'s opened (by `via`), replacing `replaces` where that is one of
     /// theirs: its number, told it first on `tx`; who is here pushed at once.
-    fn join(&self, user: UserIdentity, via: PresenceVia, replaces: Option<u64>, draws_pins: bool, tx: mpsc::SyncSender<ServerPush>) -> u64 {
+    pub(crate) fn join(&self, user: UserIdentity, via: PresenceVia, replaces: Option<u64>, draws_pins: bool, tx: mpsc::SyncSender<ServerPush>) -> u64 {
         let mut reg = self.shared.reg.lock().unwrap_or_else(|e| e.into_inner());
         reg.last += 1;
         let conn = reg.last;

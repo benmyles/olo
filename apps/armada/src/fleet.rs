@@ -670,7 +670,9 @@ impl ArmadaApp {
                     (agent(&ev.handle).map(|to| (End::Spot(Spot::Quay), to, false)), format!("Job {name} {how}{by}"))
                 }
             }
-            EventKind::SlotAcquired | EventKind::SlotReleased => {
+            // (A job asking at its terminal, or writing again: its record changed, its row's
+            // "Asking" with it. Activity has the line.)
+            EventKind::SlotAcquired | EventKind::SlotReleased | EventKind::JobAsking => {
                 self.reload_jobs(cx);
                 return;
             }

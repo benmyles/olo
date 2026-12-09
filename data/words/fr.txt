@@ -1660,7 +1660,7 @@ Asked now:
 Demandé maintenant :
 
 Asking
-Interrogation
+Demande
 
 Asking GitHub for Olo's releases…
 Recherche des versions d’Olo sur GitHub…
@@ -6548,11 +6548,17 @@ Elle a pris fin sans rien écrire.
 It goes on once there’s one. {}. {}.
 Il reprend dès qu’il y en a un. {}. {}.
 
+It has ended: nothing reads what is typed.
+Elle est terminée : rien ne lit ce qui est tapé.
+
 It has no [repository] in it.
 Il ne contient aucun [dépôt].
 
 It has the active window: never lowered while it does.
 Elle a la fenêtre active : jamais ralentie tant qu’elle l’a.
+
+It hasn’t started yet: nothing reads what is typed.
+Elle n’a pas encore commencé : rien ne lit ce qui est tapé.
 
 It holds the connections to your hosts. Open it to connect to them.
 Il tient les connexions à vos hôtes. Ouvrez-le pour vous y connecter.
@@ -6589,6 +6595,9 @@ Il sonne au quart du volume maximal, quel que soit le vôtre, et pas quand le so
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 Il fait tourner le serveur Rex de cet ordinateur. Ouvrez-le pour laisser vos autres appareils accéder à ces sessions.
+
+It runs with no terminal: nothing reads what is typed.
+Elle s’exécute sans terminal : rien ne lit ce qui est tapé.
 
 It sits across the whole tab now.
 Elle occupe maintenant toute la largeur de l’onglet.
@@ -6784,6 +6793,9 @@ Sa connexion n’est pas dans le trousseau : reconnectez-vous.
 
 Its skills couldn’t be installed: {}
 Ses compétences n’ont pas pu être installées : {}
+
+Its terminal shows once this window is connected to the host.
+Son terminal s’affiche une fois cette fenêtre connectée à l’hôte.
 
 Its vault is gone from 1Password
 Son coffre a disparu de 1Password
@@ -7512,6 +7524,12 @@ Verrouiller quand vous partez :
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 Verrouillé : Agent ▸ Interrompre ({}) arrête le tour de {}
+
+Locked: Cancel Job stops it
+Verrouillé : « Annuler la tâche » l’arrête
+
+Locked: Unlock Terminal to type to this job
+Verrouillé : choisissez « Déverrouiller le terminal » pour taper dans cette tâche
 
 Locked: write in the message bar below, or Unlock Terminal
 Verrouillé : écrivez dans la barre de message ci-dessous, ou choisissez « Déverrouiller le terminal »
@@ -14232,6 +14250,9 @@ L’hôte n’a pas indiqué la tâche.
 The host didn’t say what it has.
 L’hôte n’a pas indiqué ce qu’il contient.
 
+The host didn’t show its terminal.
+L’hôte n’a pas montré son terminal.
+
 The host ran it again but didn’t say as what.
 L’hôte l’a relancée, mais sans dire sous quelle tâche.
 
@@ -16396,6 +16417,9 @@ Ce que vous mettez ici, seul l’agent principal de ce projet peut l’utiliser,
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 Ce que vous tapez va tel quel dans la saisie de {}, et un message qui arrive pendant que vous tapez peut s’y glisser au milieu. La barre de message ci-dessous ne peut pas être perturbée ainsi : ne déverrouillez le terminal que pour ce que la barre ne peut pas faire.
+
+What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
+Ce que vous tapez va au programme de {} comme s’il était tapé dans son terminal : répondez à ce qu’il demande, ou arrêtez-le avec Ctrl+C.
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 Ce que {} ne doit pas oublier : redonné chaque fois qu’il compacte son contexte, pour qu’il le garde.

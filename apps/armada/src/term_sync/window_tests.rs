@@ -1,5 +1,5 @@
-//! The window's copy of an agent's terminal against a host whose attaches and resizes are
-//! answered when the test says, in any order: what is shown is the host's screen.
+//! The window's copy of an agent's terminal, or a job's, against a host whose attaches and
+//! resizes are answered when the test says, in any order: what is shown is the host's screen.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, mpsc};
@@ -503,5 +503,72 @@ fn a_copy_taller_than_its_pane_shows_what_its_program_wrote() {
     // hold both, and its cursor's row is kept.)
     push(&window, output("a", "p1", 5, b"\x1b[6;1H"));
     assert_eq!(left_out_comes_to(&window, 5), 5, "the row the person types on was left out for what is under it");
+    window.close();
+}
+
+/// Change `seq` of job `j1`'s terminal (`pty`), what its program wrote.
+fn job_output(pty: &str, seq: u64, bytes: &[u8]) -> ServerPush {
+    ServerPush::PtyOutput { tree_id: "t".into(), handle: olo_armada_proto::job_handle("j1"), bytes: bytes.to_vec(), pty_id: Some(pty.into()), seq: Some(seq) }
+}
+
+/// The Jobs view's copy of the terminal shown live: its text and size, as [`copy`]'s.
+fn job_copy(window: &WindowHandle<ArmadaApp>) -> (String, (u16, u16)) {
+    ask(window, |app, cx| {
+        let t = app.jobs_pane.output.read(cx);
+        (t.copy_text().lines().map(str::trim_end).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n"), t.copy_size())
+    })
+}
+
+fn job_copy_comes_to(window: &WindowHandle<ArmadaApp>, text: &str) -> String {
+    let end = Instant::now() + WAIT;
+    loop {
+        let (now, _) = job_copy(window);
+        if now == text || Instant::now() > end {
+            return now;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A job's terminal shown live in the Jobs view is its host's as an agent's is: what its
+/// program wrote after the host's snapshot, come first, and what is already in it, shown
+/// once each in order; a size another window gave the host, the copy's; a number missing,
+/// the snapshot asked again. (Written as it came, the first was lost under the snapshot and
+/// the second written twice, and the copy kept its own size: ARMADA-HOST-8 B-2's found.)
+#[test]
+fn a_jobs_terminal_shown_live_is_its_hosts_whatever_reached_the_window_first() {
+    let _lint = olo_kit::lint::Lint::new();
+    let (window, mut host, _dir) = window("term-sync-job", &[]);
+    let job: olo_armada_proto::JobRecord = serde_json::from_value(serde_json::json!({
+        "job_id": "j1", "tree_id": "t", "requested_by": "@dana", "name": "migrate", "command": ["sh", "migrate"], "cwd": "/var/tmp", "status": "running", "created_at": 1, "tty": true
+    }))
+    .unwrap();
+    ask(&window, move |app, cx| {
+        app.people.present(7);
+        app.jobs = vec![job];
+        app.jobs_pane.chosen = Some("j1".into());
+        app.command("tab.board", cx);
+        app.board_pane.view = crate::board::BoardView::Jobs;
+        cx.invalidate();
+    });
+    assert_eq!(host.attaches(1), 1, "the job's terminal was never asked for");
+    push(&window, job_output("p1", 4, b"hello "));
+    push(&window, job_output("p1", 5, b"world"));
+    assert_eq!(job_copy(&window).0, "", "what was pushed was written before the snapshot came");
+    host.snapshot(0, "p1", "hello ", 4);
+    assert_eq!(job_copy_comes_to(&window, "hello world"), "hello world");
+    // (The snapshot's 140 × 50 made the view's, as the host tells it was.)
+    let ours = host.resizes(1, WAIT);
+    assert_eq!(ours.len(), 1, "the view's size never asked");
+    let ours = ours[0];
+    host.answer(false, 0, Ok(ResponseData::Ok));
+    let resized = |seq, (cols, rows)| ServerPush::PtyResized { tree_id: "t".into(), handle: olo_armada_proto::job_handle("j1"), pty_id: "p1".into(), seq, cols, rows };
+    push(&window, resized(6, ours));
+    assert_eq!(job_copy(&window).1, ours);
+    push(&window, resized(7, (60, 12)));
+    assert_eq!(job_copy(&window).1, (60, 12), "the copy kept a size the host no longer had");
+    // (Change 8 never came: asked again.)
+    push(&window, job_output("p1", 9, b"!"));
+    assert_eq!(host.attaches(2), 2, "a number missing asked nothing");
     window.close();
 }

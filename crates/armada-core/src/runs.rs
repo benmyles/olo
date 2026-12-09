@@ -622,6 +622,7 @@ impl ArmadaEngine {
     /// (`agent-init`): set by the daemon once, before anything is started. Tests leave it
     /// unset, and their workloads are run directly.
     pub fn set_agent_init(&self, exe: PathBuf) {
+        self.jobs.set_terminal_init(exe.clone());
         *self.agent_init.lock().unwrap_or_else(|e| e.into_inner()) = Some(exe);
     }
 }

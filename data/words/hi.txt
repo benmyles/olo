@@ -6548,11 +6548,17 @@ It ended without writing anything.
 It goes on once there’s one. {}. {}.
 नेटवर्क मिलते ही जारी रहेगा। {}। {}।
 
+It has ended: nothing reads what is typed.
+यह समाप्त हो गया है: जो टाइप किया जाता है उसे कुछ नहीं पढ़ता।
+
 It has no [repository] in it.
 इसमें [repository] खंड नहीं है।
 
 It has the active window: never lowered while it does.
 सक्रिय विंडो इसी की है। तब तक इसकी प्राथमिकता नहीं घटेगी।
+
+It hasn’t started yet: nothing reads what is typed.
+यह अभी शुरू नहीं हुआ है: जो टाइप किया जाता है उसे कुछ नहीं पढ़ता।
 
 It holds the connections to your hosts. Open it to connect to them.
 यह आपके होस्ट के कनेक्शन संभालता है। उनसे जुड़ने के लिए इसे खोलें।
@@ -6589,6 +6595,9 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 यह इस कंप्यूटर का Rex सर्वर चलाता है। अपने दूसरे डिवाइस को इन सत्रों तक पहुँचने देने के लिए इसे खोलें।
+
+It runs with no terminal: nothing reads what is typed.
+यह बिना टर्मिनल के चलता है: जो टाइप किया जाता है उसे कुछ नहीं पढ़ता।
 
 It sits across the whole tab now.
 अब यह पूरे टैब की चौड़ाई में है।
@@ -6784,6 +6793,9 @@ Its sign-in isn’t in the keyring: sign in again.
 
 Its skills couldn’t be installed: {}
 इसके कौशल इंस्टॉल नहीं हो सके: {}
+
+Its terminal shows once this window is connected to the host.
+इसका टर्मिनल तब दिखता है जब यह विंडो होस्ट से जुड़ जाती है।
 
 Its vault is gone from 1Password
 इसकी तिजोरी 1Password से हट गई है
@@ -7512,6 +7524,12 @@ Lock when you walk away:
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 लॉक है: एजेंट ▸ बाधित करें ({}) {} की बारी रोकता है
+
+Locked: Cancel Job stops it
+लॉक है: “जॉब रद्द करें” इसे रोकता है
+
+Locked: Unlock Terminal to type to this job
+लॉक है: इस जॉब में टाइप करने के लिए “टर्मिनल अनलॉक करें” चुनें
 
 Locked: write in the message bar below, or Unlock Terminal
 लॉक है: नीचे के संदेश बार में लिखें, या “टर्मिनल अनलॉक करें” चुनें
@@ -14232,6 +14250,9 @@ The host didn’t say the job.
 The host didn’t say what it has.
 होस्ट ने नहीं बताया कि उस पर क्या है।
 
+The host didn’t show its terminal.
+होस्ट ने इसका टर्मिनल नहीं दिखाया।
+
 The host ran it again but didn’t say as what.
 होस्ट ने इसे फिर से चलाया, पर यह नहीं बताया कि किस जॉब के रूप में।
 
@@ -16396,6 +16417,9 @@ What you put here, only this project’s lead can use until this host is set up 
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 आप जो टाइप करते हैं वह जैसा है वैसा ही {} के इनपुट में जाता है, और टाइप करते समय आया संदेश उसके बीच में आ सकता है। नीचे का संदेश बार इस तरह बाधित नहीं होता: टर्मिनल केवल उसी काम के लिए अनलॉक करें जो बार नहीं कर सकता।
+
+What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
+आप जो टाइप करते हैं वह {} के प्रोग्राम को ऐसे जाता है जैसे उसके टर्मिनल पर टाइप किया गया हो: वह जो पूछे उसका उत्तर दें, या Ctrl+C से उसे रोकें।
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 जो {} को नहीं भूलना चाहिए: हर बार अपना संदर्भ संक्षिप्त करने पर उसे फिर से दिया जाता है, ताकि वह उसके पास बना रहे।

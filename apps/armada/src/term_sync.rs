@@ -1,8 +1,8 @@
-//! The window's copy of an agent's terminal, kept the host's: what the host pushes of its
-//! screen is numbered (each write of its program, each change of its size, `seq`), and so
-//! is the snapshot an attach answers with (the number of the last change it holds). The
-//! copy loads the snapshot, applies what was pushed after it in order, and asks for the
-//! snapshot again where a number is missing. (Unnumbered, output pushed between the host's
+//! The window's copy of an agent's terminal (or a job's, in the Jobs view), kept the host's:
+//! what the host pushes of its screen is numbered (each write of its program, each change of
+//! its size, `seq`), and so is the snapshot an attach answers with (the number of the last
+//! change it holds). The copy loads the snapshot, applies what was pushed after it in order,
+//! and asks for the snapshot again where a number is missing. (Unnumbered, output pushed between the host's
 //! snapshot and the app's load of it was lost, output the app had before it was applied
 //! twice, and a size another window set was never the copy's: a program drawing only what
 //! changed left the picture wrong until a resize had it draw everything, request 56.)

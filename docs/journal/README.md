@@ -42,6 +42,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: Auto Approve's countdown lies on the terminal's rows in the frame after its text changes size](2026-12-09/152800-armada-auto-approve-s-countdown-lies-on-the-term.png)
 
+### Armada: a job answered and ended while shown
+
+*09:58* — Answered in its unlocked pane, the job ends while shown: Passed, its lock greyed, the terminal saying nothing reads what is typed, and no cursor waiting for keys.
+
+![Armada: a job answered and ended while shown](2026-12-09/095834-armada-a-job-answered-and-ended-while-shown.png)
+
+### Armada: a job on a terminal, shown live
+
+*09:58* — A job now runs on a terminal of its own, as a person's command would: Status ▸ Jobs shows it live, its colours and its question, locked each time it is shown (Unlock Terminal… asks first, Cancel the default). One that writes nothing for 30 s and reads its terminal, or reads a line it doesn't show (a password), is Asking: its asker is told how to answer it with oa job input.
+
+![Armada: a job on a terminal, shown live](2026-12-09/095834-armada-a-job-on-a-terminal-shown-live.png)
+
 ### Armada: the Providers tab at the window's least height
 
 *09:33* — Armada at its least height with its tabs unfolded (632 × 230), Claude Code not signed in and its Update Skills refused: the list's column titles give way, and its sign-in's fault and the refusal fit whole under the controls (left). Where even that is more than the page (German at the window's least size, 346 × 230, right, scrolled to its end) the page scrolls, with room before its bar, and nothing runs under its foot. Folded, the page now counts the width it has.

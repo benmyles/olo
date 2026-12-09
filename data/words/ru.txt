@@ -1676,7 +1676,7 @@ Asked now:
 Сейчас запрошено:
 
 Asking
-Запрос
+Ждёт ответа
 
 Asking GitHub for Olo's releases…
 Запрос выпусков Olo на GitHub…
@@ -6622,11 +6622,17 @@ It ended without writing anything.
 It goes on once there’s one. {}. {}.
 Работа продолжится, когда появится сеть. {}. {}.
 
+It has ended: nothing reads what is typed.
+Оно завершилось: набранное никто не читает.
+
 It has no [repository] in it.
 В файле нет раздела [repository].
 
 It has the active window: never lowered while it does.
 У процесса сейчас активное окно. Пока оно активно, приоритет не снижается.
+
+It hasn’t started yet: nothing reads what is typed.
+Оно ещё не началось: набранное никто не читает.
 
 It holds the connections to your hosts. Open it to connect to them.
 Он держит подключения к вашим узлам. Откройте его, чтобы подключиться к ним.
@@ -6663,6 +6669,9 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 Он запускает сервер Rex этого компьютера. Откройте его, чтобы другие ваши устройства могли подключаться к этим сеансам.
+
+It runs with no terminal: nothing reads what is typed.
+Оно работает без терминала: набранное никто не читает.
 
 It sits across the whole tab now.
 Теперь он занимает всю ширину вкладки.
@@ -6858,6 +6867,9 @@ Its sign-in isn’t in the keyring: sign in again.
 
 Its skills couldn’t be installed: {}
 Не удалось установить его навыки: {}
+
+Its terminal shows once this window is connected to the host.
+Его терминал появится, когда это окно подключится к хосту.
 
 Its vault is gone from 1Password
 Этого сейфа больше нет в 1Password
@@ -7590,6 +7602,12 @@ Lock when you walk away:
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 Заблокировано: Агент ▸ Прервать ({}) останавливает ход {}
+
+Locked: Cancel Job stops it
+Заблокировано: «Отменить задание» останавливает его
+
+Locked: Unlock Terminal to type to this job
+Заблокировано: выберите «Разблокировать терминал», чтобы печатать в этом задании
 
 Locked: write in the message bar below, or Unlock Terminal
 Заблокировано: пишите в строке сообщений ниже или выберите «Разблокировать терминал»
@@ -14338,6 +14356,9 @@ The host didn’t say the job.
 The host didn’t say what it has.
 Узел не сообщил, что на нём установлено.
 
+The host didn’t show its terminal.
+Хост не показал его терминал.
+
 The host ran it again but didn’t say as what.
 Хост запустил его снова, но не сообщил, как какое задание.
 
@@ -16524,6 +16545,9 @@ What you put here, only this project’s lead can use until this host is set up 
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 Набранное попадает в ввод {} как есть, и сообщение, пришедшее во время набора, может оказаться посреди него. Строке сообщений ниже это не мешает: разблокируйте терминал только для того, чего не может строка.
+
+What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
+Набранное уходит программе {}, как если бы его набрали в её терминале: ответьте на её вопрос или остановите её клавишами Ctrl+C.
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 То, что {} не должен забыть: даётся снова при каждом сжатии контекста, чтобы оставалось с ним.

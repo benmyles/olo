@@ -209,6 +209,9 @@ impl AgyAuthManager {
             supervise: None,
             run: 0,
             personal: false,
+            inherit: Default::default(),
+            job: None,
+            gate: None,
         };
 
         let pty = PtySession::spawn("provider-auth".into(), login_id.clone(), &cfg, None).map_err(|e| format!("spawn {} sign-in: {e}", cli_display_name(cli)))?;

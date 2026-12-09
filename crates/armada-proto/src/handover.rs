@@ -4,6 +4,11 @@
 //! before it hands anything to it. A build that doesn't say it (every one before
 //! 2026-12-09) is handed what it was always handed, and binds the people's socket itself.
 //!
+//! And that it takes the jobs' terminals (ARMADA-HOST-8 B-2), in a section of its own,
+//! [`JOBS_SECTION`]: a build that doesn't say it (one from before jobs had terminals) is
+//! handed none, and the build handing over hangs each up as it goes, so the job ends and
+//! that build takes its end up by its process.
+//!
 //! Read with bounds from a file that may be anything (another program, a script, a file cut
 //! short or made to mislead): no more than [`MAX_READ`] bytes are asked of it in all, and any
 //! doubt is "it doesn't say". (std alone: the daemon's build script reads the daemon it built
@@ -17,9 +22,20 @@ pub const SECTION: &str = ".olo.handover";
 /// waits to be answered instead of being refused.
 pub const TAKES_PEOPLES_SOCKET: &[u8; 38] = b"olo-armadad takes the people's socket\n";
 
+/// The section of a daemon's executable that holds its word for the jobs' terminals.
+pub const JOBS_SECTION: &str = ".olo.handover.jobs";
+
+/// A build's word that it takes the jobs' terminals from the build before: each job on a
+/// terminal goes on across the update, its terminal read and its log kept by this build.
+pub const TAKES_JOB_TERMINALS: &[u8; 38] = b"olo-armadad takes the jobs' terminals\n";
+
 /// The most a look at a file reads of it, all told: its header, its section headers (at
 /// most [`MAX_SECTIONS`]), their names, and the word.
-pub const MAX_READ: u64 = 64 + MAX_SECTIONS * 64 + MAX_NAMES + TAKES_PEOPLES_SOCKET.len() as u64;
+pub const MAX_READ: u64 = 64 + MAX_SECTIONS * 64 + MAX_NAMES + MAX_WORD;
+
+/// The longest word.
+const MAX_WORD: u64 = 64;
+const _: () = assert!(TAKES_PEOPLES_SOCKET.len() as u64 <= MAX_WORD && TAKES_JOB_TERMINALS.len() as u64 <= MAX_WORD);
 
 /// The most section headers read (a daemon has about forty).
 const MAX_SECTIONS: u64 = 4096;
@@ -30,23 +46,34 @@ const MAX_NAMES: u64 = 64 * 1024;
 /// Anything but a regular file, or one that isn't a 64-bit little-endian ELF executable with
 /// the section and the word in it whole, doesn't.
 pub fn takes_peoples_socket(file: &std::fs::File) -> bool {
+    file_says(file, SECTION, TAKES_PEOPLES_SOCKET)
+}
+
+/// Whether the executable `file` says it takes the jobs' terminals ([`TAKES_JOB_TERMINALS`]
+/// in [`JOBS_SECTION`]), read as [`takes_peoples_socket`] reads its word.
+pub fn takes_job_terminals(file: &std::fs::File) -> bool {
+    file_says(file, JOBS_SECTION, TAKES_JOB_TERMINALS)
+}
+
+/// Whether `file`, a regular file, has `word` whole in its section `section`.
+fn file_says(file: &std::fs::File, section: &str, word: &[u8]) -> bool {
     use std::os::unix::fs::FileExt as _;
     let Ok(meta) = file.metadata() else { return false };
     if !meta.is_file() {
         return false;
     }
-    says(meta.len(), |at, into| file.read_exact_at(into, at).is_ok())
+    says(meta.len(), |at, into| file.read_exact_at(into, at).is_ok(), section, word)
 }
 
-/// [`takes_peoples_socket`] of a file `len` bytes long, read by `read` (`read(at, into)`:
-/// whether `into` was filled from offset `at`).
-fn says(len: u64, read: impl Fn(u64, &mut [u8]) -> bool) -> bool {
-    word_in(len, &read, SECTION).is_some_and(|word| word == TAKES_PEOPLES_SOCKET)
+/// Whether a file `len` bytes long, read by `read` (`read(at, into)`: whether `into` was
+/// filled from offset `at`), has `word` whole in its section `section`.
+fn says(len: u64, read: impl Fn(u64, &mut [u8]) -> bool, section: &str, word: &[u8]) -> bool {
+    word_in(len, &read, section, word.len() as u64).is_some_and(|said| said == word)
 }
 
 /// The bytes of section `name`, where the file is an ELF of this machine's kind (64-bit,
-/// little-endian) and the section is whole, and no bigger than the word.
-fn word_in(len: u64, read: &impl Fn(u64, &mut [u8]) -> bool, name: &str) -> Option<Vec<u8>> {
+/// little-endian) and the section is whole, and `size` bytes long (a word's).
+fn word_in(len: u64, read: &impl Fn(u64, &mut [u8]) -> bool, name: &str, size: u64) -> Option<Vec<u8>> {
     let u16_at = |b: &[u8], at: usize| u16::from_le_bytes([b[at], b[at + 1]]);
     let u32_at = |b: &[u8], at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap_or_default());
     let u64_at = |b: &[u8], at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap_or_default());
@@ -87,8 +114,8 @@ fn word_in(len: u64, read: &impl Fn(u64, &mut [u8]) -> bool, name: &str) -> Opti
         rest.iter().position(|&b| b == 0).map(|end| &rest[..end])
     };
     let i = (0..count).find(|&i| named(i) == Some(name.as_bytes()))?;
-    let (kind, at, size) = (u32_at(entry(i), 4), u64_at(entry(i), 24), u64_at(entry(i), 32));
-    if kind != PROGBITS || size != TAKES_PEOPLES_SOCKET.len() as u64 || !within(at, size) {
+    let (kind, at, its) = (u32_at(entry(i), 4), u64_at(entry(i), 24), u64_at(entry(i), 32));
+    if kind != PROGBITS || its != size || size > MAX_WORD || !within(at, size) {
         return None;
     }
     let mut word = vec![0u8; size as usize];
@@ -133,12 +160,13 @@ mod tests {
     /// What [`says`] answers of `file`, and how much it asked to read of it in all.
     fn look(file: &[u8]) -> (bool, u64) {
         let asked = Cell::new(0u64);
-        let said = says(file.len() as u64, |at, into: &mut [u8]| {
+        let read = |at: u64, into: &mut [u8]| {
             asked.set(asked.get() + into.len() as u64);
             let Some(end) = usize::try_from(at).ok().and_then(|at| at.checked_add(into.len())).filter(|&end| end <= file.len()) else { return false };
             into.copy_from_slice(&file[at as usize..end]);
             true
-        });
+        };
+        let said = says(file.len() as u64, read, SECTION, TAKES_PEOPLES_SOCKET);
         (said, asked.get())
     }
 

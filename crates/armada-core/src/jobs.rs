@@ -15,6 +15,7 @@ use std::sync::{Arc, Condvar, Mutex as StdMutex, mpsc::SyncSender};
 use std::time::{Duration, Instant};
 
 use olo_armada_proto::{EventKind, JobRecord, JobStatus, LockInfo, ServerPush, SlotInfo, new_id, now_ms};
+use olo_armada_pty::{JobHandoff, JobTerm, PtyEvent, PtyManager, PtySession};
 use olo_armada_proto::holds::{HOLD_WAIT_DEFAULT_SECS, HOLD_WAIT_MAX_SECS, HoldKind, RECLAIM_SECS};
 
 use crate::db::Db;
@@ -87,6 +88,11 @@ struct CoordState {
     /// Where a test holds a job's thread, and whether one came there and was let go.
     #[cfg(test)]
     holds: HashMap<(String, Point), (bool, bool)>,
+    /// Running jobs on a terminal that may be waiting there for an answer ([`Asking`]).
+    asking: HashSet<String>,
+    /// Told when a job on a terminal may be asking, once a spell: the engine's, which tells
+    /// its asker ([`JobRunner::on_job_asking`]).
+    told_asking: Option<JobAsking>,
 }
 
 /// What is told of a job's end ([`JobRunner::on_job_end`]): kept for whoever is told, as its
@@ -96,6 +102,9 @@ pub type JobEnd = Arc<dyn Fn(&JobRecord) -> Option<Give> + Send + Sync>;
 
 /// Words kept, given as this is called.
 pub type Give = Box<dyn FnOnce() + Send>;
+
+/// What is told when a job on a terminal may be asking ([`JobRunner::on_job_asking`]).
+pub type JobAsking = Arc<dyn Fn(&JobRecord) + Send + Sync>;
 
 /// An agent's job's init and environment, made from its record: none where its agent is
 /// gone ([`JobRunner::on_agents_job`]).
@@ -108,6 +117,53 @@ const CHILDREN_LEFT: &str = "children_left";
 /// How long the next build waits for those, at most: a pin's source's run, ended by its
 /// init's parent-death signal as the exec came, ends within its init's grace.
 const CHILDREN_LEFT_WITHIN: Duration = Duration::from_secs(30);
+
+/// How a job on a terminal (ARMADA-HOST-8 B-2) is run: under the daemon's own program as its
+/// init (none: tests', run as it is). An agent's job's init is its [`AgentsJob`]'s.
+#[derive(Clone)]
+pub struct OnTerminal {
+    pub init: Option<PathBuf>,
+}
+
+/// How long a job on a terminal writes nothing before it is looked at once, whether it is
+/// waiting there for an answer ([`olo_armada_pty::job`]).
+pub const QUIET_BEFORE_LOOK: Duration = Duration::from_secs(30);
+
+/// The jobs on a terminal, watched for a quiet spell (one thread, asleep while none is due
+/// a look: [`JobRunner::watch_asking`]), and the limits of what each keeps.
+struct Asking {
+    jobs: StdMutex<HashMap<String, Watched>>,
+    woken: Condvar,
+    /// How long a job is quiet before the look, and how much of its output is kept as it
+    /// comes and held past that ([`olo_armada_pty::job::KEPT_MOST`]): a test's are smaller.
+    quiet: StdMutex<(Duration, u64, usize)>,
+    started: std::sync::Once,
+    /// Its runner gone ([`JobRunner`]'s drop, under `jobs`' lock): the watch ends, and lets
+    /// go of the database it holds.
+    closed: std::sync::atomic::AtomicBool,
+}
+
+struct Watched {
+    sess: Arc<PtySession>,
+    /// The spell last looked at (when its program last wrote, as it was then).
+    spell: Option<u64>,
+    /// Said to be asking, in that spell.
+    asking: bool,
+    /// The spell an answer was typed in (Enter pressed at its terminal): asking no longer
+    /// in it, whatever a look at it finds.
+    answered: Option<u64>,
+}
+
+impl Drop for JobRunner {
+    /// Its jobs' asking watch ended with it: it holds the database, which closes with the
+    /// engine (a daemon has one runner for its life; a test's engine is let go of whole).
+    fn drop(&mut self) {
+        let jobs = self.asking.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        self.asking.closed.store(true, std::sync::atomic::Ordering::Release);
+        drop(jobs);
+        self.asking.woken.notify_all();
+    }
+}
 
 /// How an agent's job is run: under the daemon's own program as its init (None: tests', run
 /// as it is), with its agent's environment ([`crate::engine::ArmadaEngine::job_env`]).
@@ -131,10 +187,24 @@ pub struct JobRunner {
     state_dir: PathBuf,
     coord: Arc<(StdMutex<CoordState>, Condvar)>,
     push_tx: crate::engine::PushSubs,
+    /// The daemon's terminals, whose table of jobs' terminals is this runner's alone.
+    ptys: Arc<PtyManager>,
+    /// Where a job's terminal's output and end go (the engine's, which sends them to the
+    /// channels attached to it alone: [`JobRunner::terminal_events`]).
+    events: StdMutex<Option<std::sync::mpsc::Sender<PtyEvent>>>,
+    asking: Arc<Asking>,
+    /// The daemon's own program, a person's job's init on a terminal ([`OnTerminal`]), for a
+    /// job on one a build before this one asked and didn't start ([`Self::take_up`]): set by
+    /// the daemon before it takes its jobs up ([`Self::set_terminal_init`]); none in tests.
+    terminal_init: StdMutex<Option<PathBuf>>,
+    /// Where a test holds an answer typed at a job's terminal, between its write and
+    /// [`Self::answered`] (keyed by the job's id).
+    #[cfg(test)]
+    pub(crate) answer_hold: crate::engine::deliver::AgentHold,
 }
 
 impl JobRunner {
-    pub fn new(db: Arc<Db>, state_dir: PathBuf, push_tx: crate::engine::PushSubs) -> Self {
+    pub fn new(db: Arc<Db>, state_dir: PathBuf, push_tx: crate::engine::PushSubs, ptys: Arc<PtyManager>) -> Self {
         let mut state = CoordState { push: Some(push_tx.clone()), ..CoordState::default() };
         // (`build`, sized by the computer till anyone sets it: `oa slot set build N`.)
         state.slots.insert("build".into(), (build_places_here(), Vec::new(), VecDeque::new()));
@@ -157,7 +227,80 @@ impl JobRunner {
             state.reserved.insert((HoldKind::Lock, name.clone(), holder.clone()), until);
             state.locks.insert(name, (Some(holder), VecDeque::new()));
         }
-        Self { db, state_dir, coord: Arc::new((StdMutex::new(state), Condvar::new())), push_tx }
+        let asking = Arc::new(Asking {
+            jobs: StdMutex::new(HashMap::new()),
+            woken: Condvar::new(),
+            quiet: StdMutex::new((QUIET_BEFORE_LOOK, olo_armada_pty::job::KEPT_MOST, olo_armada_pty::job::HELD_MOST)),
+            started: std::sync::Once::new(),
+            closed: std::sync::atomic::AtomicBool::new(false),
+        });
+        Self {
+            db,
+            state_dir,
+            coord: Arc::new((StdMutex::new(state), Condvar::new())),
+            push_tx,
+            ptys,
+            events: StdMutex::new(None),
+            asking,
+            terminal_init: StdMutex::new(None),
+            #[cfg(test)]
+            answer_hold: Default::default(),
+        }
+    }
+
+    /// The init of a person's job on a terminal started at [`Self::take_up`] (`init`).
+    pub fn set_terminal_init(&self, init: PathBuf) {
+        *self.terminal_init.lock().unwrap_or_else(|e| e.into_inner()) = Some(init);
+    }
+
+    /// Where each job's terminal's output and end go, from now on.
+    pub fn terminal_events(&self, tx: std::sync::mpsc::Sender<PtyEvent>) {
+        *self.events.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
+    }
+
+    /// `told` is told when a job on a terminal may be asking, once a quiet spell.
+    pub fn on_job_asking(&self, told: JobAsking) {
+        self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).told_asking = Some(told);
+    }
+
+    /// A test's limits: the quiet before a look, how much is kept as it comes and held past
+    /// that.
+    pub fn limits_for_tests(&self, quiet: Duration, most: u64, hold: usize) {
+        *self.asking.quiet.lock().unwrap_or_else(|e| e.into_inner()) = (quiet, most, hold);
+    }
+
+    /// An answer typed at job `job_id`'s terminal (Enter pressed there: its asker's `oa job
+    /// input`, a person's keys): it asks no longer, now, not once it next writes. `spell` is
+    /// the quiet spell its terminal was in before the answer was written
+    /// ([`Self::spell_of`]): that one is not called asking again, and its next output starts
+    /// the next. (Its program, with echo off or slow to write, was still said to be asking:
+    /// `oa job wait` answered at once that it asked, and an agent's loop of waiting and
+    /// answering answered twice. And the spell read once the answer was written was the
+    /// answer's echo's, or its program's next question's, written at once: that question
+    /// was never called asking, and `oa job wait` waited out its time on it.)
+    pub fn answered(&self, job_id: &str, spell: Option<u64>) {
+        #[cfg(test)]
+        self.answer_hold.here(&(job_id.to_owned(), String::new()));
+        let mut jobs = self.asking.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(w) = jobs.get_mut(job_id) else { return };
+        w.answered = spell;
+        let was = std::mem::replace(&mut w.asking, false);
+        drop(jobs);
+        if was {
+            asking_changed(&self.db, &self.coord, &self.push_tx, job_id, false, true);
+        }
+    }
+
+    /// The quiet spell job `job_id`'s terminal is in (when its program last wrote), while
+    /// it is watched: taken before an answer is written, for [`Self::answered`].
+    pub fn spell_of(&self, job_id: &str) -> Option<u64> {
+        let jobs = self.asking.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        jobs.get(job_id)?.sess.job.as_ref().map(|term| term.quiet_since().0)
+    }
+
+    /// Job `job_id`'s terminal, while it runs.
+    pub fn terminal(&self, job_id: &str) -> Option<Arc<PtySession>> {
+        self.ptys.job_get(job_id).filter(|s| s.is_alive())
     }
 
     /// What the daemon before this one left, taken up once this one answers (`run_daemon`,
@@ -390,7 +533,11 @@ impl JobRunner {
                 if matches!(rec.status, JobStatus::Succeeded | JobStatus::Failed | JobStatus::Cancelled) {
                     return Ok(rec);
                 }
-                let log = rec.output_path.as_deref().map(|p| format!(" (its log: {p})")).unwrap_or_default();
+                let log = match rec.output_path.as_deref() {
+                    Some(_) if rec.tty => format!(" (its log: oa job log {job_id})"),
+                    Some(p) => format!(" (its log: {p})"),
+                    None => String::new(),
+                };
                 return Err(format!("job `{job_id}` ran under the daemon before this one, which was started again meanwhile: how it ended isn't known{log}"));
             }
             let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
@@ -400,7 +547,17 @@ impl JobRunner {
             if !st.active.contains(job_id) {
                 continue;
             }
-            // (Woken as any job of this runner's ends.)
+            // (One that may be waiting at its terminal for an answer is said to be, at once:
+            // waited through, an agent's wait for it ended only with its time.)
+            // (Its record says what woke it: saved just after the runner's word, read before,
+            // it said running and not asking, and `oa job wait` ended as at its time.)
+            if st.asking.contains(job_id) {
+                drop(st);
+                let mut rec = self.db.get_job(job_id).map_err(|e| e.to_string())?.ok_or_else(|| format!("job `{job_id}` not found"))?;
+                rec.asking = rec.status == JobStatus::Running;
+                return Ok(rec);
+            }
+            // (Woken as any job of this runner's ends, or may be asking.)
             let _ = cv.wait_timeout(st, rem);
         }
     }
@@ -446,8 +603,9 @@ impl JobRunner {
         agents: Option<AgentsJob>,
         log_dir: Option<PathBuf>,
         quiet: bool,
+        on_terminal: Option<OnTerminal>,
     ) -> Result<JobRecord, String> {
-        self.submit_job(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, agents, log_dir, quiet, None)
+        self.submit_job(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, agents, log_dir, quiet, None, on_terminal)
     }
 
     /// [`Self::submit`], of a job run again: `rerun`, who ran it again (`@NAME`) and the
@@ -468,6 +626,7 @@ impl JobRunner {
         log_dir: Option<PathBuf>,
         quiet: bool,
         rerun: Option<(String, String)>,
+        on_terminal: Option<OnTerminal>,
     ) -> Result<JobRecord, String> {
         if command.is_empty() {
             return Err("job command cannot be empty".into());
@@ -502,6 +661,8 @@ impl JobRunner {
             rerun_by: rerun.as_ref().map(|(by, _)| by.clone()),
             rerun_of: rerun.map(|(_, of)| of),
             cancel_asked: false,
+            tty: on_terminal.is_some(),
+            asking: false,
         };
         // (An agent's job saved only while the agent is: one asked as its agent was pruned
         // either is there when the prune reads its jobs, which refuses it, or finds the agent
@@ -518,7 +679,7 @@ impl JobRunner {
         }
         self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).active.insert(job_id.clone());
 
-        self.run(rec.clone(), agents).map_err(|e| {
+        self.run(rec.clone(), agents, on_terminal).map_err(|e| {
             self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).active.remove(&job_id);
             self.coord.1.notify_all();
             e.to_string()
@@ -529,13 +690,19 @@ impl JobRunner {
 
     /// Job `job`, saved and on the runner's list, run on a thread of its own: its lock and its
     /// slot waited for in turn; then its start, each try's end and its own end each a step
-    /// ([`Step`]), and its process held at a gate till its number is saved ([`Gate`]).
-    /// Whenever the daemon's update executes its next build, or the daemon ends, the record
-    /// says where the job's process is: still to start (none of it run), running as the
-    /// daemon's child (waited for by the next build, its own code told), or ended and saved.
-    fn run(&self, job: JobRecord, agents: Option<AgentsJob>) -> std::io::Result<()> {
+    /// ([`Step`]), and its process held at a gate till its number is saved ([`Gate`]; on a
+    /// terminal, [`on_a_terminal`]'s). Whenever the daemon's update executes its next build,
+    /// or the daemon ends, the record says where the job's process is: still to start (none
+    /// of it run), running as the daemon's child (waited for by the next build, its own code
+    /// told), or ended and saved. `on_terminal`: on a terminal the daemon keeps
+    /// (ARMADA-HOST-8 B-2); none, writing its log itself, as before.
+    fn run(&self, job: JobRecord, agents: Option<AgentsJob>, on_terminal: Option<OnTerminal>) -> std::io::Result<()> {
         let (db, coord, push_tx) = (self.db.clone(), self.coord.clone(), self.push_tx.clone());
         let mut job = job;
+        let terminals = on_terminal.map(|term| (term, self.ptys.clone(), self.events.lock().unwrap_or_else(|e| e.into_inner()).clone(), self.asking.clone()));
+        if terminals.is_some() {
+            self.watch_asking();
+        }
         std::thread::Builder::new().name(format!("job-{}", &job.job_id[..8.min(job.job_id.len())])).spawn(move || {
             let log_path = PathBuf::from(job.output_path.clone().unwrap_or_default());
             // Acquire optional exclusive lock & counted resource slot in deterministic order.
@@ -589,41 +756,34 @@ impl JobRunner {
                         break (-1, false);
                     }
                 };
-                let err_file = match log_file.try_clone() {
-                    Ok(f) => f,
-                    Err(e) => {
-                        write_log(&log_path, &format!("clone log fd failed: {e}\n"));
-                        break (-1, false);
-                    }
-                };
-                let mut cmd = job_command(&job.command, &job.cwd, agents.as_ref());
-                cmd.stdout(Stdio::from(log_file)).stderr(Stdio::from(err_file));
                 // (Its process, by number and start, saved before it runs anything of its own:
                 // a daemon updated while it runs waits for it again, as `take_up_jobs` does.
                 // Saved, and its gate opened, under the runner's lock, and not where the update
                 // went on without its start: its record is still to start then, and the next
                 // build starts it.)
-                let (db_s, coord_s, mut saving) = (db.clone(), coord.clone(), job.clone());
-                let (spawned, made) = Gate::start(&mut cmd, move |pid, open| {
-                    coord_s.0.lock().unwrap_or_else(|e| e.into_inner()).steps.insert(saving.job_id.clone(), StepKind::Made(pid));
-                    #[cfg(test)]
-                    hold_here(&coord_s, &saving.name, Point::Made);
-                    saving.pid = Some(pid);
-                    saving.pid_started = proc_start(pid).map(|(at, _)| at);
-                    let mut st = coord_s.0.lock().unwrap_or_else(|e| e.into_inner());
-                    if st.abandoned.contains(&saving.job_id) {
-                        return None;
-                    }
-                    save_with(&st, &db_s, &mut saving);
-                    open();
-                    st.steps.insert(saving.job_id.clone(), StepKind::Opened(pid));
-                    Some(saving.pid_started)
-                });
-                match spawned {
-                    Ok(child) => {
+                let save = saver(&coord, &db, &job);
+                // (On a terminal the daemon keeps, its output kept by the terminal's reader;
+                // else written to its log by itself, as before B-2.)
+                let (spawned, made) = match &terminals {
+                    Some((term, ptys, events, asking)) => on_a_terminal(ptys, asking, &job, log_file, agents.as_ref(), term, events.clone(), save),
+                    None => {
+                        let err_file = match log_file.try_clone() {
+                            Ok(f) => f,
+                            Err(e) => {
+                                write_log(&log_path, &format!("clone log fd failed: {e}\n"));
+                                break (-1, false);
+                            }
+                        };
+                        let mut cmd = job_command(&job.command, &job.cwd, agents.as_ref());
+                        cmd.stdout(Stdio::from(log_file)).stderr(Stdio::from(err_file));
+                        let (spawned, made) = Gate::start(&mut cmd, save);
                         // (Waited for by its number, below: the `Child` waits for nothing.)
-                        let pid = child.id() as libc::pid_t;
-                        drop(child);
+                        (spawned.map(|child| Started::Child(child.id() as libc::pid_t)), made)
+                    }
+                };
+                match spawned {
+                    Ok(started) => {
+                        let pid = started.pid();
                         job.pid = Some(pid);
                         job.pid_started = made.and_then(|(_, at)| at).flatten();
                         // (Cancelled between the look above and now, while its process
@@ -647,7 +807,21 @@ impl JobRunner {
                         }
                         // (Its end, read without waiting for it: an update that comes now
                         // leaves it for the next build to wait for, with its own code.)
-                        let (exit_code, sig) = olo_armada_pty::ended_unwaited(pid, true).unwrap_or((-1, None));
+                        let (exit_code, sig) = match started {
+                            Started::Child(pid) => olo_armada_pty::ended_unwaited(pid, true).unwrap_or((-1, None)),
+                            // (As a child's: its terminal's reader leaves its process to this
+                            // thread. Then its terminal read to its end, what its ceiling held
+                            // written: its log is whole as its end is told.)
+                            Started::Terminal(sess) => {
+                                let end = olo_armada_pty::ended_unwaited(pid, true).unwrap_or((-1, None));
+                                sess.wait_end();
+                                if let Some((_, ptys, _, asking)) = &terminals {
+                                    no_longer_watched(asking, &coord, &job.job_id);
+                                    ptys.job_remove(&job.job_id, &sess.pty_id);
+                                }
+                                end
+                            }
+                        };
                         #[cfg(test)]
                         hold_here(&coord, &job.name, Point::Ended);
                         step = Step::begin(&coord, &job.job_id, StepKind::End(pid));
@@ -738,6 +912,127 @@ impl JobRunner {
             }
         })?;
         Ok(())
+    }
+
+    /// The thread that watches the jobs on a terminal for a quiet spell, started with the
+    /// first: asleep while none is due a look, woken by the next one due, by a job's output
+    /// after a look, and by a job started. Each spell is looked at once
+    /// ([`PtySession::waits_at_its_terminal`]); a job found asking is said to be (its record,
+    /// an event, its asker told: [`Self::asking_changed`]), and no longer as it writes again.
+    fn watch_asking(&self) {
+        let asking = self.asking.clone();
+        let (db, coord, push_tx) = (self.db.clone(), self.coord.clone(), self.push_tx.clone());
+        self.asking.started.call_once(move || {
+            let _ = std::thread::Builder::new().name("jobs-asking".into()).spawn(move || {
+                let mut jobs = asking.jobs.lock().unwrap_or_else(|e| e.into_inner());
+                loop {
+                    if asking.closed.load(std::sync::atomic::Ordering::Acquire) {
+                        return;
+                    }
+                    let quiet = asking.quiet.lock().unwrap_or_else(|e| e.into_inner()).0.as_nanos() as u64;
+                    let now = olo_armada_pty::pty::monotonic_ns();
+                    let (mut due, mut look, mut wrote) = (None::<u64>, Vec::new(), Vec::new());
+                    for (id, w) in jobs.iter_mut() {
+                        let Some(term) = &w.sess.job else { continue };
+                        let (since, looked) = term.quiet_since();
+                        if w.asking && w.spell != Some(since) {
+                            w.asking = false;
+                            wrote.push(id.clone());
+                        }
+                        if looked && w.spell == Some(since) {
+                            continue;
+                        }
+                        let at = since.saturating_add(quiet);
+                        if now >= at {
+                            look.push((id.clone(), w.sess.clone(), since));
+                        } else {
+                            due = Some(due.map_or(at, |d| d.min(at)));
+                        }
+                    }
+                    if !look.is_empty() || !wrote.is_empty() {
+                        drop(jobs);
+                        for id in wrote {
+                            asking_changed(&db, &coord, &push_tx, &id, false, false);
+                        }
+                        let mut found = Vec::new();
+                        for (id, sess, since) in look {
+                            let Some(term) = &sess.job else { continue };
+                            if !term.looked_at(since) {
+                                continue;
+                            }
+                            let asks = sess.waits_at_its_terminal();
+                            found.push((id, since, asks));
+                        }
+                        jobs = asking.jobs.lock().unwrap_or_else(|e| e.into_inner());
+                        let mut told = Vec::new();
+                        for (id, since, asks) in found {
+                            if let Some(w) = jobs.get_mut(&id) {
+                                w.spell = Some(since);
+                                if asks && !w.asking && w.answered != Some(since) {
+                                    w.asking = true;
+                                    told.push(id);
+                                }
+                            }
+                        }
+                        drop(jobs);
+                        for id in told {
+                            asking_changed(&db, &coord, &push_tx, &id, true, false);
+                        }
+                        jobs = asking.jobs.lock().unwrap_or_else(|e| e.into_inner());
+                        continue;
+                    }
+                    jobs = match due {
+                        Some(at) => asking.woken.wait_timeout(jobs, Duration::from_nanos(at.saturating_sub(now))).unwrap_or_else(|e| e.into_inner()).0,
+                        None => asking.woken.wait(jobs).unwrap_or_else(|e| e.into_inner()),
+                    };
+                }
+            });
+        });
+    }
+
+    /// The jobs' terminals the build before handed over (an update in place), taken up into
+    /// the table of jobs' terminals, each with its log kept on from its end; [`Self::take_up`]
+    /// waits for each as for one started here. One whose job isn't running on a terminal here
+    /// with that very process (a record that says otherwise) is hung up: its master closed.
+    /// So is one whose process the build before didn't save: a start the update went on
+    /// without ([`UpdateHold::went_on_without`]), held at its gate, which it leaves as the
+    /// gate shuts, having run nothing; its record, still to start, has it started here.
+    ///
+    /// # Safety
+    /// Each entry's `master_fd` must be a valid PTY master descriptor inherited from that build.
+    pub unsafe fn adopt_terminals(&self, entries: Vec<JobHandoff>) -> usize {
+        let events = self.events.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let (_, most, hold) = *self.asking.quiet.lock().unwrap_or_else(|e| e.into_inner());
+        let mut taken = 0;
+        for entry in entries {
+            let pid = entry.entry.pid as i32;
+            let job = self.db.get_job(&entry.job_id).ok().flatten().filter(|j| j.status == JobStatus::Running && j.tty && j.pid == Some(pid));
+            let log = job.as_ref().and_then(|j| open_log(Path::new(j.output_path.as_deref().unwrap_or_default()), false).ok());
+            let (Some(_), Some(log)) = (job, log) else {
+                // SAFETY: inherited from the build before, no one's here.
+                unsafe { libc::close(entry.entry.master_fd) };
+                continue;
+            };
+            let woken = Arc::downgrade(&self.asking);
+            let wake = Box::new(move || {
+                if let Some(asking) = woken.upgrade() {
+                    asking.woken.notify_all();
+                }
+            });
+            let term = Arc::new(JobTerm::new(&entry.job_id, log, most, hold, wake));
+            // SAFETY: as this function's caller vouches.
+            match unsafe { self.ptys.adopt_job(&entry, term, events.clone()) } {
+                Ok(sess) => {
+                    self.asking.jobs.lock().unwrap_or_else(|e| e.into_inner()).insert(entry.job_id.clone(), Watched { sess, spell: None, asking: false, answered: None });
+                    taken += 1;
+                }
+                Err(e) => tracing::warn!(job = %entry.job_id, "a job's terminal handed over couldn't be taken up: {e}"),
+            }
+        }
+        if taken > 0 {
+            self.watch_asking();
+        }
+        taken
     }
 
     /// What each tree keeps for its own retention (`retention_days`; 0 keeps everything),
@@ -1091,6 +1386,47 @@ impl JobRunner {
                 st.reserved.remove(k);
             }
             let log_path = PathBuf::from(job.output_path.clone().unwrap_or_default());
+            // (On a terminal handed over by the build before ([`Self::adopt_terminals`]), an
+            // agent's as a person's: waited for by its terminal as one started here, its
+            // output kept on, and typed at as before; its end read, then saved as a step, then
+            // its process waited for, as a job's own thread does. Nothing else waits for it.)
+            if let Some(sess) = self.ptys.job_get(&job.job_id).filter(|s| job.pid == Some(s.pid as i32)) {
+                let pid = sess.pid as libc::pid_t;
+                st.active.insert(job.job_id.clone());
+                st.running_pgids.insert(job.job_id.clone(), pid);
+                if agents && let Some(by) = job.requested_by.clone() {
+                    st.agents_jobs.insert(pid, (job.tree_id.clone(), by));
+                }
+                drop(st);
+                taken.insert(pid);
+                let (db, coord, push_tx, ptys, asking) = (self.db.clone(), self.coord.clone(), self.push_tx.clone(), self.ptys.clone(), self.asking.clone());
+                let started = std::thread::Builder::new().name(format!("job-{}", &job.job_id[..8.min(job.job_id.len())])).spawn(move || {
+                    let (code, signal) = olo_armada_pty::ended_unwaited(pid, true).map_or((None, None), |(code, signal)| (Some(code), signal));
+                    sess.wait_end();
+                    no_longer_watched(&asking, &coord, &job.job_id);
+                    ptys.job_remove(&job.job_id, &sess.pty_id);
+                    let step = Step::begin(&coord, &job.job_id, StepKind::End(pid));
+                    if coord.0.lock().unwrap_or_else(|e| e.into_inner()).swept.remove(&job.job_id) {
+                        return;
+                    }
+                    let cancelled = {
+                        let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
+                        st.running_pgids.remove(&job.job_id);
+                        st.agents_jobs.remove(&pid);
+                        st.cancelled.contains(&job.job_id) || job.cancel_asked
+                    };
+                    let given = finish(&coord, &db, &push_tx, &mut job, &log_path, code, signal, cancelled);
+                    let _ = wait_pid(pid);
+                    drop(step);
+                    if let Some(give) = given {
+                        give();
+                    }
+                });
+                if started.is_err() {
+                    tracing::warn!("a job's terminal taken up has no thread to wait for it");
+                }
+                continue;
+            }
             if child && !agents && let Some(pid) = job.pid {
                 st.active.insert(job.job_id.clone());
                 st.running_pgids.insert(job.job_id.clone(), pid);
@@ -1163,7 +1499,9 @@ impl JobRunner {
                 } else {
                     tracing::info!(job = %job.job_id, "a job the daemon before this one hadn't started is started");
                     let job_id = job.job_id.clone();
-                    if let Err(e) = self.run(job.clone(), agents_job) {
+                    // (On a terminal where it was asked on one, as it would have been.)
+                    let on_terminal = job.tty.then(|| OnTerminal { init: self.terminal_init.lock().unwrap_or_else(|e| e.into_inner()).clone() });
+                    if let Err(e) = self.run(job.clone(), agents_job, on_terminal) {
                         tracing::warn!(job = %job_id, "a job taken up to start has no thread: {e}");
                         job.start_error = Some(format!("the daemon couldn't start a thread for it: {e}"));
                     } else {
@@ -1232,6 +1570,135 @@ impl JobRunner {
             give_back(&coord, &db, lapsed);
         });
     }
+}
+
+/// A job's process, as it was started: a child writing its own log (by its number: waited
+/// for by it), or on a terminal.
+enum Started {
+    Child(libc::pid_t),
+    Terminal(Arc<PtySession>),
+}
+
+impl Started {
+    fn pid(&self) -> libc::pid_t {
+        match self {
+            Started::Child(pid) => *pid,
+            Started::Terminal(sess) => sess.pid as libc::pid_t,
+        }
+    }
+}
+
+/// What saves job `job`'s process as it is held at its gate, and opens the gate ([`Gate::start`],
+/// [`on_a_terminal`]): its number and its start, saved under the runner's lock, its step said
+/// made and then opened; nothing saved or opened where the update went on without its start
+/// (none returned then).
+fn saver(coord: &Arc<(StdMutex<CoordState>, Condvar)>, db: &Arc<Db>, job: &JobRecord) -> impl FnOnce(libc::pid_t, &dyn Fn()) -> Option<Option<u64>> + Send + 'static {
+    let (db, coord, mut saving) = (db.clone(), coord.clone(), job.clone());
+    move |pid, open| {
+        coord.0.lock().unwrap_or_else(|e| e.into_inner()).steps.insert(saving.job_id.clone(), StepKind::Made(pid));
+        #[cfg(test)]
+        hold_here(&coord, &saving.name, Point::Made);
+        saving.pid = Some(pid);
+        saving.pid_started = proc_start(pid).map(|(at, _)| at);
+        let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
+        if st.abandoned.contains(&saving.job_id) {
+            return None;
+        }
+        save_with(&st, &db, &mut saving);
+        open();
+        st.steps.insert(saving.job_id.clone(), StepKind::Opened(pid));
+        Some(saving.pid_started)
+    }
+}
+
+/// Job `job` started on a terminal of its own (`olo_armada_pty::job`), in the runner's table
+/// of jobs' terminals, its output kept in `log` as its terminal reads it, under the init
+/// (`term`'s, or its agent's): a session of its own, whose group Cancel ends as a job's.
+/// What it is given: as before B-2, an agent's job its agent's environment alone, a person's
+/// the daemon's; a terminal (`TERM` as an agent's, 120 × 40 until someone looks); and no
+/// pager (`PAGER`, `GIT_PAGER`, `SYSTEMD_PAGER` `cat`), which would stop it till a key.
+/// Its process is held at a gate before it runs anything of its own, as a child's is
+/// ([`Gate`]), `save` given its number and what opens it; what is returned is what
+/// [`Gate::start`] returns: its terminal, where `save` opened the gate (a program that can't
+/// be run then ends with 127, as before); `ECANCELED` where it left it shut (its process
+/// ended at the gate, waited for, and its terminal taken out of the table); and its number
+/// with what `save` returned, where one was made.
+#[allow(clippy::too_many_arguments)]
+fn on_a_terminal<T>(
+    ptys: &PtyManager,
+    asking: &Arc<Asking>,
+    job: &JobRecord,
+    log: std::fs::File,
+    agents: Option<&AgentsJob>,
+    term: &OnTerminal,
+    events: Option<std::sync::mpsc::Sender<PtyEvent>>,
+    save: impl FnOnce(libc::pid_t, &dyn Fn()) -> T,
+) -> (std::io::Result<Started>, Option<(libc::pid_t, T)>) {
+    let (word_r, word_w) = match pipe() {
+        Ok(ends) => ends,
+        Err(e) => return (Err(e), None),
+    };
+    let (_, most, hold) = *asking.quiet.lock().unwrap_or_else(|e| e.into_inner());
+    let woken = Arc::downgrade(asking);
+    let wake = Box::new(move || {
+        if let Some(asking) = woken.upgrade() {
+            asking.woken.notify_all();
+        }
+    });
+    let kept = Arc::new(JobTerm::new(&job.job_id, log, most, hold, wake));
+    let mut env = agents.map(|a| a.env.clone()).unwrap_or_default();
+    for pager in ["PAGER", "GIT_PAGER", "SYSTEMD_PAGER"] {
+        env.insert(pager.into(), "cat".into());
+    }
+    let cfg = olo_armada_pty::PtySpawnConfig {
+        argv: job.command.clone(),
+        cwd: PathBuf::from(&job.cwd),
+        cols: 120,
+        rows: 40,
+        env,
+        env_strip: Vec::new(),
+        allow_token_pool: true,
+        init: agents.map_or_else(|| term.init.clone(), |a| a.init.clone()),
+        supervise: None,
+        run: 0,
+        personal: false,
+        inherit: if agents.is_some() { olo_armada_pty::Inherit::Nothing } else { olo_armada_pty::Inherit::Whole },
+        job: Some(kept),
+        gate: Some(Arc::new(word_r)),
+    };
+    let sess = match ptys.job_spawn(&job.job_id, job.tree_id.clone(), &cfg, events) {
+        Ok(sess) => sess,
+        Err(olo_armada_pty::PtyError::Io(e)) => return (Err(e), None),
+        Err(other) => return (Err(std::io::Error::other(other.to_string())), None),
+    };
+    drop(cfg);
+    let pid = sess.pid as libc::pid_t;
+    let opened = std::cell::Cell::new(false);
+    // (One byte to an empty pipe: never waits.)
+    let open = || {
+        // SAFETY: a write of one byte of ours to a pipe of ours.
+        unsafe { libc::write(word_w.as_raw_fd(), b"g".as_ptr().cast(), 1) };
+        opened.set(true);
+    };
+    let saved = save(pid, &open);
+    // (The gate's word closed here: where it wasn't given, its process ends at the gate.)
+    drop(word_w);
+    if !opened.get() {
+        // (Its end seen by its reader, then waited for here: nothing else waits for a job's.)
+        sess.wait_end();
+        ptys.job_remove(&job.job_id, &sess.pty_id);
+        let _ = wait_pid(pid);
+        return (Err(std::io::Error::from_raw_os_error(libc::ECANCELED)), Some((pid, saved)));
+    }
+    asking.jobs.lock().unwrap_or_else(|e| e.into_inner()).insert(job.job_id.clone(), Watched { sess: sess.clone(), spell: None, asking: false, answered: None });
+    asking.woken.notify_all();
+    (Ok(Started::Terminal(sess)), Some((pid, saved)))
+}
+
+/// Job `job_id` ended: no longer watched for a quiet spell, nor asking.
+fn no_longer_watched(asking: &Asking, coord: &(StdMutex<CoordState>, Condvar), job_id: &str) {
+    asking.jobs.lock().unwrap_or_else(|e| e.into_inner()).remove(job_id);
+    coord.0.lock().unwrap_or_else(|e| e.into_inner()).asking.remove(job_id);
 }
 
 /// What waiting for a slot's places or a lock came to.
@@ -1864,7 +2331,9 @@ fn finish(
         JobStatus::Failed
     };
     job.finished_at = Some(now_ms());
-    let tail_raw = read_file_tail(log_path, 2048);
+    // (As its terminal showed them, for one on a terminal: no colour, a redrawn line as it
+    // last stood.)
+    let tail_raw = olo_armada_proto::job_log::plain_text(&read_file_tail_bytes(log_path, 2048));
     let tail: Vec<&str> = tail_raw.lines().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
     job.summary = Some(tail.join(" | "));
     #[cfg(test)]
@@ -1890,6 +2359,59 @@ fn finish(
     }
     emit_event(db, push_tx, &job.tree_id, job.requested_by.as_deref(), EventKind::JobFinished, format!("job `{}` {}", job.name, how_it_ended(job)), serde_json::to_value(&*job).unwrap_or_default());
     ended(coord, job)
+}
+
+/// Running job `job_id` on a terminal may be waiting there for an answer (`asks`), or no
+/// longer (written again, or `answered`): its record (`asking`) and the runner's word for its
+/// waiters, an event ([`EventKind::JobAsking`]: Activity's, and the app's list asked again),
+/// and, asking, the engine told, which tells its asker ([`JobRunner::on_job_asking`]).
+/// Nothing where it has ended meanwhile.
+fn asking_changed(db: &Db, coord: &(StdMutex<CoordState>, Condvar), push_tx: &olo_sync::Mutex<Vec<(u64, SyncSender<ServerPush>)>>, job_id: &str, asks: bool, answered: bool) {
+    let told = {
+        let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
+        if !st.active.contains(job_id) {
+            return;
+        }
+        if asks {
+            st.asking.insert(job_id.to_owned());
+        } else {
+            st.asking.remove(job_id);
+        }
+        st.told_asking.clone()
+    };
+    coord.1.notify_all();
+    let Ok(Some(job)) = db.set_job_asking(job_id, asks) else { return };
+    let summary = match (asks, answered) {
+        (true, _) => format!("job `{}` may be waiting at its terminal for an answer", job.name),
+        (false, true) => format!("job `{}` was answered at its terminal", job.name),
+        (false, false) => format!("job `{}` is writing again", job.name),
+    };
+    emit_event(db, push_tx, &job.tree_id, job.requested_by.as_deref(), EventKind::JobAsking, summary, serde_json::to_value(&job).unwrap_or_default());
+    if asks && let Some(told) = told {
+        told(&job);
+    }
+}
+
+/// What the agent that asked for `job` is told when it may be waiting at its terminal for an
+/// answer ([`JobRunner::on_job_asking`]): its last lines as its terminal shows them, and how
+/// to answer it, interrupt it or cancel it.
+pub fn asking_words(job: &JobRecord) -> String {
+    let log = job.output_path.as_deref().unwrap_or_default();
+    let tail = olo_armada_proto::job_log::plain_text(&read_file_tail_bytes(Path::new(log), 4096));
+    let last: Vec<&str> = tail.lines().filter(|l| !l.trim().is_empty()).collect();
+    let last = &last[last.len().saturating_sub(4)..];
+    let mut out = format!(
+        "Job `{0}` ({1}) may be waiting at its terminal for an answer: it has written nothing for a while and is reading its terminal. Answer it with `oa job input {1} TEXT` (Enter is pressed after it; `--file F` for an answer that shouldn't be on a command line), interrupt it with `oa job input {1} --key ctrl-c`, or cancel it: `oa job cancel {1}`. What it has written: `oa job log {1}`.",
+        job.name, job.job_id
+    );
+    if !last.is_empty() {
+        out.push_str("\nIts last lines:");
+        for line in last {
+            out.push_str("\n  ");
+            out.push_str(&line.chars().take(300).collect::<String>());
+        }
+    }
+    out
 }
 
 /// Job `job` ended, its record saved: off the runner's list, its waiters woken, its followers
@@ -1939,7 +2461,7 @@ pub fn end_words(job: &JobRecord) -> String {
     };
     let mut out = format!("Job `{}` ({}) {}{took}.", job.name, job.job_id, how_it_ended(job));
     let log = job.output_path.as_deref().unwrap_or_default();
-    let tail = plain(&read_file_tail(Path::new(log), 4096));
+    let tail = olo_armada_proto::job_log::plain_text(&read_file_tail_bytes(Path::new(log), 4096));
     let last: Vec<&str> = tail.lines().filter(|l| !l.trim().is_empty()).collect();
     let last = &last[last.len().saturating_sub(8)..];
     if !last.is_empty() {
@@ -1949,7 +2471,11 @@ pub fn end_words(job: &JobRecord) -> String {
             out.push_str(&line.chars().take(300).collect::<String>());
         }
     }
-    if !log.is_empty() {
+    // (Its file, on a terminal, holds what a person's pane shows: its terminal's bytes, each
+    // line ending CR LF, colours and lines drawn again in it. `oa job log` gives its words.)
+    if !log.is_empty() && job.tty {
+        out.push_str(&format!("\nIts whole log: `oa job log {0}` (its file, {log}, holds its terminal's bytes as a person's pane shows them; `oa job show {0}` for the rest).", job.job_id));
+    } else if !log.is_empty() {
         out.push_str(&format!("\nIts whole log: {log} (`oa job log {0}`; `oa job show {0}` for the rest).", job.job_id));
     }
     out
@@ -2134,14 +2660,18 @@ fn write_log(path: &Path, text: &str) {
 }
 
 fn read_file_tail(path: &Path, max_bytes: u64) -> String {
+    String::from_utf8_lossy(&read_file_tail_bytes(path, max_bytes)).into_owned()
+}
+
+fn read_file_tail_bytes(path: &Path, max_bytes: u64) -> Vec<u8> {
     use std::io::{Read, Seek, SeekFrom};
     use std::os::unix::fs::OpenOptionsExt as _;
     // (A regular file, not one a link names: what is read is told in the job's events.)
     let Ok(mut f) = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC).open(path) else {
-        return String::new();
+        return Vec::new();
     };
     if !f.metadata().is_ok_and(|m| m.is_file()) {
-        return String::new();
+        return Vec::new();
     }
     let len = f.metadata().map(|m| m.len()).unwrap_or(0);
     if len > max_bytes {
@@ -2149,7 +2679,7 @@ fn read_file_tail(path: &Path, max_bytes: u64) -> String {
     }
     let mut buf = Vec::new();
     let _ = f.read_to_end(&mut buf);
-    String::from_utf8_lossy(&buf).into_owned()
+    buf
 }
 
 /// A job's lock, taken once it is its turn: false where it was cancelled first.
@@ -2319,7 +2849,7 @@ mod tests {
     fn a_job_cancelled_as_it_starts_is_cancelled() {
         let dir = crate::engine::tests::short_test_dir("jobs-test");
         let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
-        let runner = JobRunner::new(db, dir.clone(), Arc::new(olo_sync::Mutex::new(Vec::new())));
+        let runner = JobRunner::new(db, dir.clone(), Arc::new(olo_sync::Mutex::new(Vec::new())), Arc::new(PtyManager::new()));
         for round in 0..16u64 {
             let job = runner
                 .submit(
@@ -2335,6 +2865,7 @@ mod tests {
                     None,
                     None,
                     false,
+                    None,
                 )
                 .unwrap();
             // (A little later each round: the cancel lands on every side of the start.)
@@ -2353,7 +2884,7 @@ mod tests {
         use std::os::fd::AsRawFd as _;
         let dir = crate::engine::tests::short_test_dir("jobs-test");
         let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
-        let runner = JobRunner::new(db, dir.clone(), Arc::new(olo_sync::Mutex::new(Vec::new())));
+        let runner = JobRunner::new(db, dir.clone(), Arc::new(olo_sync::Mutex::new(Vec::new())), Arc::new(PtyManager::new()));
         // (One of the daemon's, open across exec, at a number nothing else of the tests' has.)
         let held = std::fs::File::open("/dev/null").unwrap();
         // SAFETY: a copy of a descriptor of ours at the first free number from 300.
@@ -2361,7 +2892,7 @@ mod tests {
         assert!(fd >= 300);
         let listed = dir.join("fds");
         let script = format!("for f in /proc/self/fd/*; do echo ${{f##*/}}; done > {}", listed.display());
-        let job = runner.submit("t1".into(), Some("lead".into()), "fds".into(), vec!["/bin/sh".into(), "-c".into(), script], "/var/tmp".into(), None, None, None, false, None, None, false).unwrap();
+        let job = runner.submit("t1".into(), Some("lead".into()), "fds".into(), vec!["/bin/sh".into(), "-c".into(), script], "/var/tmp".into(), None, None, None, false, None, None, false, None).unwrap();
         let ended = runner.wait_job(&job.job_id, 10).unwrap();
         // SAFETY: the copy made above, ours to close.
         unsafe { libc::close(fd) };
@@ -2396,7 +2927,7 @@ mod tests {
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false,
+            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false, tty: false, asking: false,
         }
     }
 
@@ -2407,7 +2938,7 @@ mod tests {
     fn a_tree_keeps_its_jobs_for_its_retention_alone() {
         let dir = PathBuf::from("/var/tmp").join(format!("olo-jobs-test-{}", new_id()));
         let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
-        let runner = JobRunner::new(db.clone(), dir.clone(), Arc::new(olo_sync::Mutex::new(Vec::new())));
+        let runner = JobRunner::new(db.clone(), dir.clone(), Arc::new(olo_sync::Mutex::new(Vec::new())), Arc::new(PtyManager::new()));
         db.upsert_tree(&olo_armada_proto::TreeManifest { tree_id: "t1".into(), name: "T".into(), root_cwd: "/var/tmp".into(), retention_days: 1, ..Default::default() }).unwrap();
         let (now, day) = (now_ms(), 86_400_000);
         for (id, status, ended) in [("old", JobStatus::Succeeded, Some(now - 2 * day)), ("recent", JobStatus::Failed, Some(now - day / 24)), ("running", JobStatus::Running, None)] {
@@ -2469,7 +3000,7 @@ mod tests {
         let _ = gone.wait_with_output();
         db.save_job(&JobRecord { pid: Some(gone_pid), pid_started: Some(1), started_at: Some(now_ms()), ..a_job("gone", "@olo-test", JobStatus::Running) }).unwrap();
 
-        let runner = JobRunner::new(db.clone(), dir.clone(), Arc::new(olo_sync::Mutex::new(Vec::new())));
+        let runner = JobRunner::new(db.clone(), dir.clone(), Arc::new(olo_sync::Mutex::new(Vec::new())), Arc::new(PtyManager::new()));
         runner.take_up();
         // (Its place given back at once, not kept 30 s for a job that won't take it back.)
         assert_eq!(runner.list_slots().iter().find(|s| s.name == "done").map(|s| s.held_by.clone()), Some(Vec::new()), "a place kept for a job that had ended");
@@ -2496,7 +3027,7 @@ mod tests {
 
     /// A runner of the daemon's jobs on `db`, as a build of it has.
     fn runner_on(db: &Arc<Db>, dir: &Path) -> JobRunner {
-        JobRunner::new(db.clone(), dir.to_path_buf(), Arc::new(olo_sync::Mutex::new(Vec::new())))
+        JobRunner::new(db.clone(), dir.to_path_buf(), Arc::new(olo_sync::Mutex::new(Vec::new())), Arc::new(PtyManager::new()))
     }
 
     /// The daemon's exec, as its next build sees it: its jobs held for good, and what the
@@ -2508,7 +3039,13 @@ mod tests {
     /// Job `name` asked of `runner` by `by` (an agent's where `agents` says so): `script`, by
     /// the shell.
     fn ask(runner: &JobRunner, name: &str, by: &str, script: &str, retry: bool, agents: Option<AgentsJob>) -> JobRecord {
-        runner.submit("t1".into(), Some(by.into()), name.into(), vec!["/bin/sh".into(), "-c".into(), script.into()], "/var/tmp".into(), None, None, None, retry, agents, None, false).unwrap()
+        runner.submit("t1".into(), Some(by.into()), name.into(), vec!["/bin/sh".into(), "-c".into(), script.into()], "/var/tmp".into(), None, None, None, retry, agents, None, false, None).unwrap()
+    }
+
+    /// Job `name` asked of `runner` by a person, on a terminal of its own (B-2): `script`, by
+    /// the shell.
+    fn ask_tty(runner: &JobRunner, name: &str, script: &str) -> JobRecord {
+        runner.submit("t1".into(), Some("@olo-test".into()), name.into(), vec!["/bin/sh".into(), "-c".into(), script.into()], "/var/tmp".into(), None, None, None, false, None, None, false, Some(OnTerminal { init: None })).unwrap()
     }
 
     /// The agents a test's jobs are asked by, each its record in `db`: the runner saves an
@@ -2555,7 +3092,9 @@ mod tests {
 
     /// A job asked as the daemon is updated (its jobs held), and one whose start was under
     /// way as the update went on without it (its process made and held at its gate, its
-    /// number not saved), are each started by the next build, once, under their own record;
+    /// number not saved; one on a terminal too, held at its terminal's gate, its terminal not
+    /// kept to be handed over), are each started by the next build, once, under their own
+    /// record, on a terminal where it was asked on one;
     /// nothing of the cut start ran, and the update said what it went on without, in the
     /// job's project. An agent's is started with its agent's init and environment, made
     /// again; one whose agent is gone is said so; one cancelled while it waited isn't
@@ -2570,12 +3109,18 @@ mod tests {
         let once = |name: &str| format!("echo >> {}", ran(name).display());
         agents_in(&db, &["builder-1", "builder-2"]);
         let old = runner_on(&db, &dir);
-        old.hold_at("starting", Point::Made);
-        old.hold_at("starting", Point::LeftAtGate);
+        // (One on a terminal too, its process held at its terminal's gate: B-2's.)
+        for name in ["starting", "starting-tty"] {
+            old.hold_at(name, Point::Made);
+            old.hold_at(name, Point::LeftAtGate);
+        }
         let starting = ask(&old, "starting", "@olo-test", &once("starting"), false, None);
-        assert!(old.reached("starting", Point::Made, 10), "its process wasn't made");
+        let on_terminal = ask_tty(&old, "starting-tty", &format!("test -t 0 && {}", once("starting-tty")));
+        for name in ["starting", "starting-tty"] {
+            assert!(old.reached(name, Point::Made, 10), "{name}: its process wasn't made");
+        }
         let hold = old.hold_for_update(Arc::new(|| {}));
-        assert_eq!(hold.under_way(), 1, "the start under way wasn't counted");
+        assert_eq!(hold.under_way(), 2, "the starts under way weren't counted");
         // (Asked while held: answered, and saved still to start.)
         let asked = ask(&old, "asked", "@olo-test", &once("asked"), false, None);
         let agents = ask(&old, "agents", "builder-1", &once("agents"), false, Some(agents_job()));
@@ -2584,14 +3129,17 @@ mod tests {
         old.cancel(&cancelled.job_id);
         hold.went_on_without(Duration::from_secs(10));
         // (Let go now, its process ends at its gate: the update went on without its start.)
-        old.let_go("starting", Point::Made);
-        assert!(old.reached("starting", Point::LeftAtGate, 10), "a start the update went on without was let through its gate");
+        for name in ["starting", "starting-tty"] {
+            old.let_go(name, Point::Made);
+            assert!(old.reached(name, Point::LeftAtGate, 10), "{name}: a start the update went on without was let through its gate");
+        }
+        assert!(old.ptys.job_get(&on_terminal.job_id).is_none(), "the terminal of a start left at its gate was kept, to be handed over");
         exec(hold);
 
         let next = runner_on(&db, &dir);
         next.on_agents_job(Arc::new(|job: &JobRecord| (job.requested_by.as_deref() == Some("builder-1")).then(agents_job)));
         next.take_up();
-        for job in [&starting, &asked, &agents] {
+        for job in [&starting, &on_terminal, &asked, &agents] {
             let ended = next.wait_job(&job.job_id, 10).unwrap();
             assert_eq!(ended.status, JobStatus::Succeeded, "{}: {}", job.name, how_it_ended(&ended));
             assert_eq!(lines(&ran(&job.name)), 1, "{} ran other than once", job.name);
@@ -2601,7 +3149,7 @@ mod tests {
         let cancelled = db.get_job(&cancelled.job_id).unwrap().unwrap();
         assert_eq!(cancelled.status, JobStatus::Cancelled);
         assert_eq!((lines(&ran("gone")), lines(&ran("cancelled"))), (0, 0), "a job that wasn't to start ran");
-        assert_eq!(db.list_jobs("t1").unwrap().len(), 5, "a job was saved again");
+        assert_eq!(db.list_jobs("t1").unwrap().len(), 6, "a job was saved again");
         let said = db.list_events_since("t1", 0, &[EventKind::DaemonNotice], 10).unwrap();
         assert!(said.iter().any(|e| e.summary.starts_with("job `starting` was starting as the daemon was updated") && e.summary.contains("nothing of this start of it ran")), "{said:?}");
     }
@@ -2661,7 +3209,10 @@ mod tests {
     /// A job whose process ends as the daemon is updated keeps its own end. One that ended
     /// while the update held the jobs has it saved by the update just before its exec: an
     /// agent's among them, which the exec's parent-death signal would end, so the next build
-    /// can't tell its end from the exec's. A person's that ends after that, its process not
+    /// can't tell its end from the exec's; and one on a terminal, whose process its
+    /// terminal's reader leaves for its job's thread to wait for (waited for by the reader,
+    /// the update found no end to read, and the next build said it ended while the daemon was
+    /// away). A person's that ends after that, its process not
     /// waited for till its end is saved, is waited for by the next build, which says its own
     /// code. A cancel asked just before the exec is kept across, and a try still to come of
     /// one retried on capacity is made by the next build. (Before: a person's whose process
@@ -2674,19 +3225,22 @@ mod tests {
         let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
         agents_in(&db, &["builder-1"]);
         let old = runner_on(&db, &dir);
-        for name in ["ended", "agents", "late", "cancelled"] {
+        for name in ["ended", "ended-tty", "agents", "late", "cancelled"] {
             old.hold_at(name, Point::Ended);
         }
         old.hold_at("retried", Point::Retrying);
         let go = dir.join("go");
         let ended = ask(&old, "ended", "@olo-test", "exit 3", false, None);
+        // (One on a terminal: its process left by its terminal's reader for its job's thread
+        // to wait for, so the update can still read its end.)
+        let ended_tty = ask_tty(&old, "ended-tty", "test -t 0 && exit 6");
         let agents = ask(&old, "agents", "builder-1", "exit 4", false, Some(agents_job()));
         let late = ask(&old, "late", "@olo-test", &format!("while [ ! -e {} ]; do sleep 0.02; done; exit 5", go.display()), false, None);
         let cancelled = ask(&old, "cancelled", "@olo-test", "sleep 30", false, None);
         let tries = dir.join("tries");
         let script = format!("echo >> {t}; if [ $(wc -l < {t}) -lt 2 ]; then echo '503 Service Unavailable'; exit 1; fi", t = tries.display());
         let retried = ask(&old, "retried", "@olo-test", &script, true, None);
-        for name in ["ended", "agents"] {
+        for name in ["ended", "ended-tty", "agents"] {
             assert!(old.reached(name, Point::Ended, 10), "{name} didn't end");
         }
         assert!(old.reached("retried", Point::Retrying, 10), "its first try didn't end");
@@ -2705,7 +3259,7 @@ mod tests {
         let next = runner_on(&db, &dir);
         next.take_up();
         let mine = |id: &str| next.wait_job(id, 10).unwrap();
-        for (job, code) in [(db.get_job(&ended.job_id).unwrap().unwrap(), 3), (db.get_job(&agents.job_id).unwrap().unwrap(), 4), (mine(&late.job_id), 5)] {
+        for (job, code) in [(db.get_job(&ended.job_id).unwrap().unwrap(), 3), (db.get_job(&ended_tty.job_id).unwrap().unwrap(), 6), (db.get_job(&agents.job_id).unwrap().unwrap(), 4), (mine(&late.job_id), 5)] {
             assert_eq!((job.status, job.exit_code, job.end_unknown.as_deref()), (JobStatus::Failed, Some(code), None), "{}: {}", job.name, how_it_ended(&job));
         }
         assert_eq!(mine(&cancelled.job_id).status, JobStatus::Cancelled);
@@ -2722,14 +3276,14 @@ mod tests {
         let dir = crate::engine::tests::short_test_dir("jobs-test");
         let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
         let pushes = Arc::new(olo_sync::Mutex::new(Vec::new()));
-        let runner = JobRunner::new(db.clone(), dir.clone(), pushes);
+        let runner = JobRunner::new(db.clone(), dir.clone(), pushes, Arc::new(PtyManager::new()));
         runner.configure_slot("build", 1);
 
         let log_file = dir.join("order.log");
         let cmd1 = vec!["/bin/sh".into(), "-c".into(), format!("echo A-start >> {}; sleep 0.12; echo A-end >> {}", log_file.display(), log_file.display())];
         let cmd2 = vec!["/bin/sh".into(), "-c".into(), format!("echo B-start >> {}; echo B-end >> {}", log_file.display(), log_file.display())];
 
-        let j1 = runner.submit("t1".into(), Some("lead".into()), "j1".into(), cmd1, "/var/tmp".into(), Some("merge-gate".into()), Some("build".into()), None, false, None, None, false).unwrap();
+        let j1 = runner.submit("t1".into(), Some("lead".into()), "j1".into(), cmd1, "/var/tmp".into(), Some("merge-gate".into()), Some("build".into()), None, false, None, None, false, None).unwrap();
         // (The second asked for once the first holds the lock: its first line is written
         // holding it. A 20 ms sleep in its place was not always long enough for the first's
         // thread to take it, and the second ran first, 1 run of the core's suite in 64.)
@@ -2738,7 +3292,7 @@ mod tests {
             assert!(std::time::Instant::now() < end, "the first job never started");
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        let j2 = runner.submit("t1".into(), Some("lead".into()), "j2".into(), cmd2, "/var/tmp".into(), Some("merge-gate".into()), Some("build".into()), None, false, None, None, false).unwrap();
+        let j2 = runner.submit("t1".into(), Some("lead".into()), "j2".into(), cmd2, "/var/tmp".into(), Some("merge-gate".into()), Some("build".into()), None, false, None, None, false, None).unwrap();
 
         let done1 = runner.wait_job(&j1.job_id, 5).unwrap();
         let done2 = runner.wait_job(&j2.job_id, 5).unwrap();
@@ -2750,7 +3304,7 @@ mod tests {
 
         // Verify cancel actually terminates a long-running job process.
         let sleeper = runner
-            .submit("t1".into(), Some("lead".into()), "sleep".into(), vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()], "/var/tmp".into(), None, None, None, false, None, None, false)
+            .submit("t1".into(), Some("lead".into()), "sleep".into(), vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()], "/var/tmp".into(), None, None, None, false, None, None, false, None)
             .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(100));
         runner.cancel(&sleeper.job_id);

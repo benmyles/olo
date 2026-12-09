@@ -1842,7 +1842,7 @@ impl ArmadaApp {
         let (tree, who) = (tree_id.clone(), handle.clone());
         cx.work(
             move || match conn
-                .call_reply(Request::PtyAttach { tree_id: tree_id.clone(), handle: handle.clone(), cols, rows })
+                .call_reply(Request::PtyAttach { tree_id: tree_id.clone(), handle: handle.clone(), cols, rows, present: None })
                 .map(|reply| if reply.ok { Ok(reply.data.unwrap_or(ResponseData::Ok)) } else { Err((reply.error_code.unwrap_or_default(), reply.error.unwrap_or_else(|| "daemon error".into()))) })
             {
                 // (No answer at all: the connection's trouble, on the status line in a
@@ -2066,7 +2066,7 @@ impl ArmadaApp {
         // none, a shell's or a fork's.)
         let menu = match self.terminal.read(cx).lock() {
             Lock::Locked(_) | Lock::Unlocked(_) => self.terminal.read(cx).lock_menu_item(menu, "agent.toggle_lock"),
-            Lock::Open | Lock::Fork => menu.item("Unlock Terminal…", "agent.toggle_lock").enabled(false),
+            Lock::Open | Lock::Fork | Lock::Ended { .. } => menu.item("Unlock Terminal…", "agent.toggle_lock").enabled(false),
         };
         // (Apart, at the foot: what can't be taken back. Off while it runs, as the host
         // refuses it then; asked about each time, Cancel the default.)
@@ -4648,6 +4648,7 @@ impl ArmadaApp {
                         // computer, and nowhere else: `terminal_view::links`.)
                         let here = payload.host.is_local();
                         self.terminal.update(cx, |t, _| t.set_host_here(here));
+                        self.jobs_pane.output.update(cx, |t, _| t.set_host_here(here));
                         self.connected_host = Some(payload.host);
                         self.remove_alert_left_with_host(cx);
                         // (Its snapshot has the counts; an ask of the last connection's
@@ -4735,6 +4736,7 @@ impl ArmadaApp {
                         self.connected_host = None;
                         self.remove_alert_left_with_host(cx);
                         self.terminal.update(cx, |t, _| t.set_host_here(false));
+                        self.jobs_pane.output.update(cx, |t, _| t.set_host_here(false));
                         self.typing_through_conn();
                         // (The connection's trouble is said where it is, "Not connected", and why.)
                         self.call_trouble = None;
@@ -4777,7 +4779,14 @@ impl ArmadaApp {
                     cx.invalidate();
                 }
             }
-            // (Of the terminal shown: one left for another has nothing waiting on it.)
+            // (Of the terminal shown: one left for another has nothing waiting on it. A job's,
+            // the Jobs view's.)
+            Msg::Typing(TypingTold::Went(tree, handle, typed)) if olo_armada_proto::job_of(&handle).is_some() => {
+                self.jobs_pane.job_typing(&tree, olo_armada_proto::job_of(&handle).unwrap_or_default(), true, typed, cx);
+            }
+            Msg::Typing(TypingTold::Answered(tree, handle, typed)) if olo_armada_proto::job_of(&handle).is_some() => {
+                self.jobs_pane.job_typing(&tree, olo_armada_proto::job_of(&handle).unwrap_or_default(), false, typed, cx);
+            }
             Msg::Typing(TypingTold::Went(tree, handle, typed)) => {
                 if self.current_agent().is_some_and(|a| a.tree_id == tree && a.handle == handle) {
                     self.terminal.update(cx, |t, cx| t.typing_went(typed, cx));
@@ -4901,6 +4910,17 @@ impl ArmadaApp {
             Msg::Heard(from, _) if !self.still_connected_by(&from) => {}
             Msg::Heard(_, push) => self.handle(Msg::Push(push), cx),
             Msg::Push(push) => match *push {
+                // (A job's terminal's comes to the window that attached it alone: shown where
+                // it is the job shown.)
+                // (In its order among the host's changes of the screen, as an agent's.)
+                ServerPush::PtyOutput { tree_id, handle, bytes, pty_id, seq } if olo_armada_proto::job_of(&handle).is_some() => {
+                    let job_id = olo_armada_proto::job_of(&handle).unwrap_or_default().to_owned();
+                    self.jobs_pane.job_changed(&tree_id, &job_id, pty_id.as_deref(), seq, term_sync::Change::Out(bytes), cx);
+                }
+                ServerPush::PtyResized { tree_id, handle, pty_id, seq, cols, rows } if olo_armada_proto::job_of(&handle).is_some() => {
+                    let job_id = olo_armada_proto::job_of(&handle).unwrap_or_default().to_owned();
+                    self.jobs_pane.job_changed(&tree_id, &job_id, Some(&pty_id), Some(seq), term_sync::Change::Size(cols, rows), cx);
+                }
                 // (Of the agent shown, by its tree too: two trees may each have a "lead".)
                 // (In its order among the host's changes of the screen, from the one after
                 // the copy's: `term_sync`.)
@@ -5021,6 +5041,8 @@ impl ArmadaApp {
                 }
                 ServerPush::Present { conn } => {
                     self.people.present(conn);
+                    // (A job's terminal shown live is attached again on this channel.)
+                    self.jobs_pane.channel_changed();
                     self.people_changed();
                     cx.invalidate();
                 }
@@ -5105,11 +5127,7 @@ impl ArmadaApp {
                     let _ = self.pty_tx.send(PtyWrite { tree_id: agent.tree_id, handle: agent.handle, bytes, typed, pty_id: agent.pty_id, host: self.host_key(), keys: vec![key] });
                 }
             }
-            Msg::PtyCopied { tree_id, handle, pty_id, text } => {
-                if self.shows_terminal(&tree_id, &handle, &pty_id) {
-                    self.terminal.update(cx, |t, cx| t.program_copied(text, &handle, cx));
-                }
-            }
+            Msg::PtyCopied { tree_id, handle, pty_id, text } => self.program_copied(&tree_id, &handle, &pty_id, text, cx),
             // (One at a time: asked meanwhile, the latest is asked when it is answered.)
             Msg::PtyResized(cols, rows) if self.resizing.is_some() => self.resize_wanted = Some((cols, rows)),
             Msg::PtyResized(cols, rows) => self.ask_resize(cols, rows, cx),
@@ -10109,14 +10127,20 @@ mod heard_while_listed {
     /// "as listed" the first time, "listed again" after. As its projects are first listed it
     /// pushes `first`, and as its board first is (after its agents) `then`, and as it is next
     /// `again`, to whoever hears it then, as a daemon pushes what changes while it is read.
-    /// What it gives back pushes more.
+    /// What it gives back pushes more. Its jobs, `migrate` and `seed`, run on terminals it
+    /// shows to whoever attaches; `migrate` is asking once a `job_asking` event has been
+    /// pushed (its record saved before it is told, as a daemon's).
     fn host(sock: &std::path::Path, today: bool, first: Vec<ServerPush>, then: Vec<ServerPush>, again: Vec<ServerPush>) -> impl Fn(ServerPush) + use<> {
         let streams: Arc<Mutex<Vec<std::os::unix::net::UnixStream>>> = Arc::default();
+        let asking = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let push = {
-            let streams = streams.clone();
+            let (streams, asking) = (streams.clone(), asking.clone());
             Arc::new(move |pushed: Vec<ServerPush>| {
                 let mut streams = streams.lock().unwrap();
                 for p in pushed {
+                    if matches!(&p, ServerPush::Event(ev) if ev.kind == olo_armada_proto::EventKind::JobAsking) {
+                        asking.store(true, std::sync::atomic::Ordering::SeqCst);
+                    }
                     let line = format!("{}\n", serde_json::to_string(&p).unwrap());
                     streams.retain_mut(|s| s.write_all(line.as_bytes()).is_ok());
                 }
@@ -10128,13 +10152,14 @@ mod heard_while_listed {
         }))
         .unwrap();
         let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
+        let taken_at = sock.with_extension("taken");
         let (served, first) = (push.clone(), Arc::new(Mutex::new(Some(first))));
         // (What it pushes as its board is read, each time: the first, the next.)
         let boards = Arc::new(Mutex::new(vec![again, then]));
         let listings = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (streams, push, first, boards, listings, status) = (streams.clone(), served.clone(), first.clone(), boards.clone(), listings.clone(), status.clone());
+                let (streams, push, first, boards, listings, status, asking, taken_at) = (streams.clone(), served.clone(), first.clone(), boards.clone(), listings.clone(), status.clone(), asking.clone(), taken_at.clone());
                 std::thread::spawn(move || {
                     let mut out = stream.try_clone().unwrap();
                     for line in std::io::BufReader::new(stream).lines() {
@@ -10169,6 +10194,21 @@ mod heard_while_listed {
                             Request::BoardGet { .. } => {
                                 push(boards.lock().unwrap().pop().unwrap_or_default());
                                 ResponseData::Board(Vec::new())
+                            }
+                            Request::JobList { .. } => {
+                                let asks = asking.load(std::sync::atomic::Ordering::SeqCst);
+                                let job = |id: &str, name: &str, asks: bool| -> olo_armada_proto::JobRecord {
+                                    serde_json::from_value(serde_json::json!({ "job_id": id, "tree_id": "t", "requested_by": "@dana", "name": name, "command": ["sh", name], "cwd": "/var/tmp", "status": "running", "created_at": 1, "tty": true, "asking": asks }))
+                                        .unwrap()
+                                };
+                                ResponseData::Jobs(vec![job("j1", "migrate", asks), job("j2", "seed", false)])
+                            }
+                            Request::PtyAttach { handle, cols, rows, .. } => ResponseData::PtyAttached { pty_id: format!("pty-{handle}"), snapshot: b"Apply? [y/N] ".to_vec(), cols, rows, seq: None },
+                            // (Each copy taken, by its number, beside the socket: `copy-N`.)
+                            Request::PtyCopyTake { id, .. } => {
+                                let mut taken = std::fs::OpenOptions::new().create(true).append(true).open(taken_at.clone()).unwrap();
+                                taken.write_all(format!("{id}\n").as_bytes()).unwrap();
+                                ResponseData::PtyCopy { text: base64::Engine::encode(&base64::engine::general_purpose::STANDARD, format!("copy-{id}")) }
                             }
                             _ => ResponseData::Ok,
                         };
@@ -10252,6 +10292,127 @@ mod heard_while_listed {
         let window = window_of(vec![local("older", &sock)]);
         assert!(comes_saying(&window, "a", "as listed", || ()), "a daemon from before presence channels wasn't listed");
         assert!(comes_saying(&window, "a", "told after", || push(ServerPush::AgentUpdated(working("a", "told after", 4)))), "a daemon from before presence channels wasn't heard");
+        window.close();
+    }
+
+    /// A job that comes to ask at its terminal is shown asking as its host tells of it: the
+    /// window asks for its jobs again at the `job_asking` event. (Before, its row said
+    /// "Running" till some other job started or ended, its asking never seen in the Jobs
+    /// view.)
+    #[test]
+    fn a_job_that_comes_to_ask_is_shown_asking() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("job-asks-test");
+        let sock = dir.join("d.sock");
+        let push = host(&sock, true, Vec::new(), Vec::new(), Vec::new());
+        let window = window_of(vec![local("box", &sock)]);
+        assert!(comes_saying(&window, "a", "as listed", || ()), "the host wasn't listed");
+        ask(&window, |app, cx| {
+            app.command("tab.board", cx);
+            app.board_pane.view = crate::board::BoardView::Jobs;
+            cx.invalidate();
+        });
+        assert!(comes_to_show(&window, "migrate  Running"), "the job wasn't listed");
+        let told: olo_armada_proto::ArmadaEvent = serde_json::from_value(serde_json::json!({
+            "seq": 9, "ts": 2, "tree_id": "t", "handle": "@dana", "kind": "job_asking", "summary": "job `migrate` may be waiting at its terminal for an answer"
+        }))
+        .unwrap();
+        push(ServerPush::Event(told));
+        assert!(comes_to_show(&window, "migrate  Asking"), "a job asking wasn't shown asking");
+        window.close();
+    }
+
+    /// A running job's terminal is shown locked each time it is shown: unlocked by the
+    /// person's own act (the question's Unlock), and locked again once another job has been
+    /// shown, or it is shown again. (The fault: a pane left unlocked by a person's earlier
+    /// answer, so a key meant for elsewhere, or a paste, reaches a job's prompt unasked.)
+    #[test]
+    fn a_jobs_terminal_is_shown_locked_each_time_and_unlocked_by_the_persons_act_alone() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("job-locked-test");
+        let sock = dir.join("d.sock");
+        let _host = host(&sock, true, Vec::new(), Vec::new(), Vec::new());
+        let window = window_of(vec![local("box", &sock)]);
+        assert!(comes_saying(&window, "a", "as listed", || ()), "the host wasn't listed");
+        ask(&window, |app, cx| {
+            app.command("tab.board", cx);
+            app.board_pane.view = crate::board::BoardView::Jobs;
+            cx.invalidate();
+        });
+        assert!(comes_to_show(&window, "seed  Running"), "the jobs weren't listed");
+        // (Shown: the pane's lock is that job's, whether it is locked.)
+        let shown = |id: &'static str, name: &'static str| {
+            ask(&window, move |app, cx| {
+                app.jobs_pane.chosen = Some(id.to_owned());
+                cx.invalidate();
+            });
+            let until = std::time::Instant::now() + WAIT;
+            while std::time::Instant::now() < until {
+                let lock = ask(&window, |app, cx| app.jobs_pane.output.read(cx).lock().clone());
+                match lock {
+                    Lock::Locked(say) if say.ask.contains(name) => return true,
+                    Lock::Unlocked(say) if say.ask.contains(name) => return false,
+                    _ => std::thread::sleep(Duration::from_millis(20)),
+                }
+            }
+            panic!("job {name}'s terminal wasn't shown");
+        };
+        assert!(shown("j1", "migrate"), "a job's terminal was shown unlocked");
+        // (The question's Unlock: what its alert sends the pane.)
+        ask(&window, |app, cx| app.jobs_pane.output.update(cx, |t, cx| t.message(crate::terminal_view::TermMsg::Command("unlocked".into()), cx)));
+        assert!(matches!(ask(&window, |app, cx| app.jobs_pane.output.read(cx).lock().clone()), Lock::Unlocked(_)), "the person's Unlock didn't unlock it");
+        assert!(shown("j2", "seed"), "another job's terminal was shown unlocked, after the first was unlocked");
+        assert!(shown("j1", "migrate"), "a job's terminal unlocked before was shown unlocked again");
+        window.close();
+    }
+
+    /// A running job's terminal shown live follows an agent's terminal's rules for what its
+    /// program copies and for links (ARMADA-HOST-1 B): a copy offered while it is locked is
+    /// taken by nobody; unlocked, with this app the last to type there, it is taken and put
+    /// on the clipboard; and an address of its host's own opens where the host is this
+    /// computer. (Before: a job's program's copy was never taken, the app considering only
+    /// the Agent tab's terminal, and the pane, never told where its host was, refused
+    /// `localhost` on this computer too.)
+    #[test]
+    fn a_live_jobs_terminal_takes_copies_and_links_by_an_agents_rules() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("job-copies-test");
+        let sock = dir.join("d.sock");
+        let _push = host(&sock, true, Vec::new(), Vec::new(), Vec::new());
+        let window = window_of(vec![local("box", &sock)]);
+        assert!(comes_saying(&window, "a", "as listed", || ()), "the host wasn't listed");
+        ask(&window, |app, cx| {
+            app.command("tab.board", cx);
+            app.board_pane.view = crate::board::BoardView::Jobs;
+            app.jobs_pane.chosen = Some("j1".to_owned());
+            cx.invalidate();
+        });
+        assert!(comes_to_show(&window, "migrate  Running"), "the jobs weren't listed");
+        let until = std::time::Instant::now() + WAIT;
+        while ask(&window, |app, _| app.jobs_pane.live_terminal("t", "j1", "pty-job:j1").is_none()) {
+            assert!(std::time::Instant::now() < until, "the job's terminal wasn't shown live");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(ask(&window, |app, cx| app.jobs_pane.output.read(cx).opens_hosts_own()), "an address of this computer's own wouldn't open from a job's terminal on it");
+        // (Offered as its push is handled, in the test's order: the push's own thread could
+        // bring the first after the unlock.)
+        let offer = |id: u64| ask(&window, move |app, cx| app.copy_offered("t".into(), "job:j1".into(), "pty-job:j1".into(), id, 6, false, Some(crate::keys_channel::writer_id().to_owned()), cx));
+        let clipboard = || {
+            let (tx, rx) = std::sync::mpsc::channel();
+            olo_kit::clipboard::paste_item(move |item| {
+                let _ = tx.send(item.and_then(|i| i.text()));
+            });
+            rx.recv_timeout(WAIT).expect("the clipboard answers")
+        };
+        offer(1);
+        ask(&window, |app, cx| app.jobs_pane.output.update(cx, |t, cx| t.message(crate::terminal_view::TermMsg::Command("unlocked".into()), cx)));
+        offer(2);
+        let until = std::time::Instant::now() + WAIT;
+        while clipboard().as_deref() != Some("copy-2") {
+            assert!(std::time::Instant::now() < until, "an unlocked job's terminal's copy, this app its last typist, didn't reach the clipboard");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(std::fs::read_to_string(sock.with_extension("taken")).unwrap(), "2\n", "a copy offered while the job's terminal was locked was taken");
         window.close();
     }
 

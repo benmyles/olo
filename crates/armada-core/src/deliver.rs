@@ -300,6 +300,7 @@ pub fn sender_line(item: &InboxItem) -> String {
             };
             format!("{}: {taken}, not by you; id {id}]", olo_armada_proto::OPENS_ARMADA)
         }
+        InboxKind::JobAsking => format!("{}: a job you asked for may be waiting for an answer; id {id}]", olo_armada_proto::OPENS_ARMADA),
         InboxKind::Message | InboxKind::Unknown => format!("{OPENS_PERSON}{from}{place}, through Olo Agent Armada; id {id}]"),
     }
 }
@@ -419,8 +420,9 @@ pub fn files_named(files: &[olo_armada_proto::EntryFile]) -> String {
 
 /// Where a test holds one agent's work at a point of the code's (its typed road between what
 /// it read as kept and what it takes, `ArmadaEngine::typing_hold`; its start between its run
-/// begun and its record saved, `ArmadaEngine::start_hold`): the first to come there for that
-/// agent waits till the test lets it go, and any other passes.
+/// begun and its record saved, `ArmadaEngine::start_hold`; an answer at a job's terminal
+/// between its write and its mark, `JobRunner::answer_hold`, keyed by the job's id): the first
+/// to come there for that agent waits till the test lets it go, and any other passes.
 #[cfg(test)]
 #[derive(Default)]
 pub(crate) struct AgentHold {
@@ -696,6 +698,19 @@ impl ArmadaEngine {
     pub(crate) fn keep_job_end(&self, job: &olo_armada_proto::JobRecord) -> Option<OwnWords> {
         let handle = job.requested_by.as_deref().filter(|by| !by.starts_with('@'))?;
         (!job.quiet && job.rerun_by.is_none()).then(|| self.keep_own_words(&job.tree_id, handle, &crate::jobs::end_words(job), InboxKind::JobEnded)).flatten()
+    }
+
+    /// The agent that asked for `job`, on a terminal, told that it may be waiting there for
+    /// an answer, once a quiet spell (`crate::jobs`): `--quiet` or not, for its end is
+    /// still to come and nothing else would say why it doesn't. Not for a person's job,
+    /// nor one a person ran again: theirs, in Activity.
+    pub(crate) fn tell_job_asking(&self, job: &olo_armada_proto::JobRecord) {
+        let Some(handle) = job.requested_by.as_deref().filter(|by| !by.starts_with('@')) else { return };
+        if job.rerun_by.is_none()
+            && let Some(kept) = self.keep_own_words(&job.tree_id, handle, &crate::jobs::asking_words(job), InboxKind::JobAsking)
+        {
+            self.give_own_words(kept);
+        }
     }
 
     /// Agent `handle` of `tree` told `words`, the daemon's own, of what ran for it: an entry
@@ -1000,7 +1015,7 @@ impl ArmadaEngine {
         let agent_id = stored.map(|a| a.agent_id);
         let from = match first.kind {
             InboxKind::KeepGoing => "Keep It Going".to_owned(),
-            InboxKind::JobEnded | InboxKind::PinSourceFailed | InboxKind::BoardDismissed => "Olo Agent Armada".to_owned(),
+            InboxKind::JobEnded | InboxKind::PinSourceFailed | InboxKind::BoardDismissed | InboxKind::JobAsking => "Olo Agent Armada".to_owned(),
             _ => sender_words(&first.envelope),
         };
         let what = match first.kind {
@@ -1011,6 +1026,7 @@ impl ArmadaEngine {
             InboxKind::JobEnded => "a job's end",
             InboxKind::PinSourceFailed => "a pin's source failing",
             InboxKind::BoardDismissed => "word of board items taken off",
+            InboxKind::JobAsking => "a job asking",
             InboxKind::Message | InboxKind::Unknown => "a message",
         };
         let more = if items.len() > 1 { format!(" (and {} more)", items.len() - 1) } else { String::new() };

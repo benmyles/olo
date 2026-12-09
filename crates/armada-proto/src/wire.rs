@@ -591,6 +591,17 @@ impl CallerContext {
     }
 }
 
+/// What a job's terminal is called in the daemon's terminals and on the wire: `job:ID`. No
+/// agent's handle has a `:`, so none is taken for a job's.
+pub fn job_handle(job_id: &str) -> String {
+    format!("job:{job_id}")
+}
+
+/// The job a terminal's handle names (`job:ID`), where it names one.
+pub fn job_of(handle: &str) -> Option<&str> {
+    handle.strip_prefix("job:").filter(|id| !id.is_empty())
+}
+
 fn typed_by_default() -> bool {
     true
 }
@@ -1160,6 +1171,23 @@ pub enum Request {
         /// Its end told to nobody: only its event says it (`--quiet`).
         #[serde(default)]
         quiet: bool,
+        /// Run as before ARMADA-HOST-8 B-2, with no terminal (`--no-tty`): no input, its output
+        /// a file's, no ceiling to what it keeps, and it outlives a daemon that ends without
+        /// handing over. False (an older `oa`'s too): on a terminal the daemon keeps
+        /// ([`crate::JobRecord::tty`]).
+        #[serde(default, skip_serializing_if = "is_false")]
+        no_tty: bool,
+    },
+    /// Typed at a running job's terminal (`oa job input`): by a person, the agent that asked
+    /// for it or one above that agent. `bytes` as they are, then `keys` pressed, named as
+    /// `oa key` names them ("enter", "ctrl-c", "up", "y"), each put as the program asked to
+    /// be told it. Recorded as who typed and how much, never what.
+    JobInput {
+        job_id: String,
+        #[serde(default)]
+        bytes: Vec<u8>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        keys: Vec<String>,
     },
     JobList {
         tree_id: String,
@@ -1462,6 +1490,19 @@ pub enum Request {
         handle: String,
         cols: u16,
         rows: u16,
+        /// The asking app's presence channel (the number its `ServerPush::Present` told it):
+        /// a job's terminal (`job:ID`) sends its output to the channels attached to it alone,
+        /// till [`Request::PtyDetach`] or the channel's end. An agent's terminal's goes to
+        /// every app, and needs none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        present: Option<u64>,
+    },
+    /// A job's terminal (`job:ID`) no longer shown on presence channel `present`: its output
+    /// no longer sent there. (An agent's terminal: nothing to do.)
+    PtyDetach {
+        tree_id: String,
+        handle: String,
+        present: u64,
     },
     PtyInput {
         tree_id: String,

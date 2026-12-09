@@ -315,10 +315,13 @@ fn a_persons_asks_across_updates_in_place_are_each_answered() {
 /// after another, four at a time (200 in turn for a slot whose places are let go just
 /// before), agents running beside them: every job runs (those still waiting their turn
 /// started by the next build), and none has a socket (the people's, an agent's) or a
-/// terminal (an agent's) open. (Each is made by `fds::command`, which closes in
-/// the child what it isn't given; without that, a job started between the marks taken off
-/// the terminals and sockets and the exec kept them: a terminal untold of its end, and a
-/// socket answering after the daemon had gone.)
+/// terminal (an agent's) open: every other one on a terminal of its own (B-2), which it has
+/// on 0, 1 and 2, and nothing else of the daemon's. (Each with none is made by
+/// `fds::command`, which closes in the child what it isn't given; without that, a job
+/// started between the marks taken off the terminals and sockets and the exec kept them: a
+/// terminal untold of its end, and a socket answering after the daemon had gone. One on a
+/// terminal is forked by the daemon's main thread and held at its gate before its program
+/// runs, holding nothing of the daemon's but the gate meanwhile.)
 #[test]
 fn no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_terminals() {
     let mut daemon = Daemon::start("starts", false);
@@ -330,7 +333,7 @@ fn no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_termi
     }
     let sized = daemon.ask(Request::SlotConfigure { name: "starts".into(), capacity: 4 }).expect("the daemon answers");
     assert!(sized.ok, "{:?}", sized.error);
-    let job = |daemon: &Daemon, name: String, script: String| -> String {
+    let job = |daemon: &Daemon, name: String, script: String, terminal: bool| -> String {
         let asked = daemon
             .ask(Request::JobRun {
                 tree_id: "t".into(),
@@ -342,6 +345,7 @@ fn no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_termi
                 output_path: None,
                 retry_on_capacity: false,
                 quiet: true,
+                no_tty: !terminal,
             })
             .expect("the daemon answers");
         match asked.data {
@@ -375,11 +379,13 @@ fn no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_termi
         jobs.clear();
         let go = d.join(format!("go-{round}"));
         for k in 0..4 {
-            jobs.push((round, job(&daemon, format!("hold-{round}-{k}"), format!("while [ ! -e {} ]; do sleep 0.01; done", go.display()))));
+            jobs.push((round, job(&daemon, format!("hold-{round}-{k}"), format!("while [ ! -e {} ]; do sleep 0.01; done", go.display()), false)));
         }
+        // (Every other one on a terminal of its own: its file named so.)
         for k in 0..200 {
-            let file = d.join(format!("fds/{round}-{k}"));
-            jobs.push((round, job(&daemon, format!("list-{round}-{k}"), format!("ls -l /proc/$$/fd/ > {f}.tmp && mv {f}.tmp {f}", f = file.display()))));
+            let terminal = k % 2 == 1;
+            let file = d.join(format!("fds/{round}-{k}{}", if terminal { "-t" } else { "" }));
+            jobs.push((round, job(&daemon, format!("list-{round}-{k}"), format!("ls -l /proc/$$/fd/ > {f}.tmp && mv {f}.tmp {f}", f = file.display()), terminal)));
         }
         // (Its places let go, and its jobs starting in all four as the update comes: eight
         // of them done, two a place, whichever they are, each taking its turn on a thread of
@@ -403,15 +409,21 @@ fn no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_termi
     // (Else the updates came after the jobs had all started: nothing was tried as they did.)
     assert!(left.len() >= 5, "only {} of 10 updates came while jobs were still starting", left.len());
     let mut held = Vec::new();
-    let mut seen = 0;
+    let (mut seen, mut on_terminals) = (0, 0);
     for entry in std::fs::read_dir(d.join("fds")).unwrap().flatten() {
         let Ok(said) = std::fs::read_to_string(entry.path()) else { continue };
         seen += 1;
-        for line in said.lines().filter(|l| l.contains("socket:") || l.contains("/dev/ptmx") || l.contains("/dev/pts/")) {
+        let terminal = entry.file_name().to_string_lossy().ends_with("-t");
+        // (Its own terminal, on 0, 1 and 2, where it was started on one.)
+        let fd = |line: &str| line.split(" -> ").next().and_then(|l| l.split_whitespace().last()).and_then(|n| n.parse::<u32>().ok());
+        let own = |line: &str| terminal && line.contains("/dev/pts/") && fd(line).is_some_and(|fd| fd <= 2);
+        on_terminals += usize::from(said.lines().any(|l| own(l) && fd(l) == Some(0)));
+        for line in said.lines().filter(|l| (l.contains("socket:") || l.contains("/dev/ptmx") || l.contains("/dev/pts/")) && !own(l)) {
             held.push(format!("{}: {line}", entry.file_name().to_string_lossy()));
         }
     }
     assert!(held.is_empty(), "jobs started across 10 updates held the daemon's sockets or terminals ({} of {seen} jobs' lines):\n{}", held.len(), held.join("\n"));
+    assert_eq!(on_terminals, 1000, "the jobs asked on a terminal weren't each on one");
 }
 
 /// Choosing the conversation an agent resumes, reading the first words of each, and importing

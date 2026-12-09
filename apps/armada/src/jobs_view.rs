@@ -17,6 +17,11 @@
 //!   window for no longer than the terminal takes to change hands.
 //! - Who may read what is the daemon's answer alone (`job_as_seen`): a command it doesn't
 //!   give is one this view doesn't show, nor runs again.
+//! - A running job on a terminal (ARMADA-HOST-8 B-2) is shown live: its terminal attached
+//!   on this window's presence channel (its output comes to this window alone, as
+//!   `PtyOutput` of `job:ID`), let go as another job or view is shown. Locked each time it
+//!   is shown: what is typed reaches it only once the person unlocks it, by their own act.
+//!   An ended job's, or one with no terminal, says why nothing reads what is typed.
 
 use std::{
     io::{BufRead as _, BufReader, Read as _, Write as _},
@@ -38,6 +43,7 @@ use olo_kit::{
 use olo_rex_vt::GhosttyTerminal;
 
 use super::*;
+use crate::term_sync::{Change, TermSync};
 
 /// The list's narrowest.
 const LIST_MIN: f32 = 260.0;
@@ -142,19 +148,32 @@ enum Output {
     /// `cut`: why the rest didn't come, where it stopped coming before the log's end.
     Shown { job_id: String, from: u64, following: Option<Stop>, wrote: bool, cut: Option<String> },
     Failed { job_id: String, why: String },
+    /// Its terminal, live: attached on presence channel `present` through `conn`, its
+    /// terminal's id once the host answered (what is typed is written there or nowhere);
+    /// the job's name, for what the pane says.
+    Live { job_id: String, tree_id: String, name: String, present: u64, pty_id: Option<String>, conn: Arc<transport::ArmadaConn> },
 }
 
 impl Output {
     fn job(&self) -> Option<&str> {
         match self {
             Output::None => None,
-            Output::Loading { job_id, .. } | Output::Shown { job_id, .. } | Output::Failed { job_id, .. } => Some(job_id),
+            Output::Loading { job_id, .. } | Output::Shown { job_id, .. } | Output::Failed { job_id, .. } | Output::Live { job_id, .. } => Some(job_id),
         }
     }
 
     fn stop(&self) {
         match self {
             Output::Loading { stop, .. } | Output::Shown { following: Some(stop), .. } => stop.stop(),
+            // (Its output no longer sent to this window. A connection gone took the channel
+            // with it, and its attachment.)
+            Output::Live { job_id, tree_id, present, conn, .. } => {
+                let (conn, tree_id, handle, present) = (conn.clone(), tree_id.clone(), olo_armada_proto::job_handle(job_id), *present);
+                olo_kit::app_kit::pool::run(move || {
+                    let _ = conn.call(Request::PtyDetach { tree_id, handle, present });
+                })
+                .detach();
+            }
             _ => {}
         }
     }
@@ -209,6 +228,31 @@ pub(crate) enum JobsMsg {
     Saved(String, Result<PathBuf, String>),
     StopSaving,
     Output(String, Took),
+    /// Typed in the job's terminal, unlocked: its bytes and their number ([`OnInput`]'s).
+    Typed(Vec<u8>, u64),
+    /// A key pressed in it ([`terminal_view::OnKey`]'s).
+    Key(Vec<u8>, olo_armada_proto::PtyKey, u64),
+    /// Its view's grid, as laid out: the size it asks of the host.
+    Resized(u16, u16),
+    /// Resize ask `.0` answered: whether the host set it.
+    ResizeAnswered(u64, bool),
+    /// Job `.0`'s terminal, attach ask `.1`, answered.
+    Attached(String, u64, Attach),
+    ToggleLock,
+    Term(TerminalEvent),
+}
+
+/// What an attach of a job's terminal was answered with.
+#[derive(Clone)]
+pub(crate) enum Attach {
+    /// Its terminal's id, its snapshot, and the number of the last change of its screen the
+    /// snapshot holds (none from a daemon that doesn't number them).
+    Snapshot { pty_id: String, seq: Option<u64>, bytes: Vec<u8> },
+    /// Its program in the middle of writing a sequence past the host's wait: asked again
+    /// at its next write.
+    Refused,
+    /// Not attached: why (its kept log shown instead).
+    Not(String),
 }
 
 pub(crate) struct JobsPane {
@@ -244,6 +288,17 @@ pub(crate) struct JobsPane {
     /// The job chosen was asked for (`--job`, Activity): its row scrolled to, where the
     /// list is next drawn.
     reveal: bool,
+    /// A job whose terminal the host wouldn't attach, and why: its kept log shown instead,
+    /// and not asked again till another job is chosen or the window's channel changes.
+    refused: Option<(String, String)>,
+    /// Where the copy of the terminal shown live stands with its host, as an agent's
+    /// ([`term_sync`]): what is pushed of it applied in the host's order, after its snapshot.
+    sync: TermSync,
+    /// The size asked of the host and waited for (one at a time, by number), and the one
+    /// the view wants after it.
+    resize_asks: u64,
+    resizing: Option<u64>,
+    resize_wanted: Option<(u16, u16)>,
 }
 
 impl JobsPane {
@@ -257,15 +312,21 @@ impl JobsPane {
                 app.message(Msg::Jobs(JobsMsg::Searched), cx);
             }
         });
-        // (Its kept output, read only: nothing behind it to write to. B-2's live job is
-        // another's lock.)
+        // (Its kept output, which nothing reads what is typed in, or its terminal, live: what
+        // is typed in it, unlocked, goes the way an agent's terminal's does, in order.)
+        let (typed, pressed, sized) = (cx.view_ref(), cx.view_ref(), cx.view_ref());
+        let on_input: terminal_view::OnInput = Rc::new(move |bytes, n, wcx| typed.send(wcx, Msg::Jobs(JobsMsg::Typed(bytes, n))));
+        let on_key: terminal_view::OnKey = Rc::new(move |bytes, key, n, wcx| pressed.send(wcx, Msg::Jobs(JobsMsg::Key(bytes, key, n))));
+        let on_resize: terminal_view::OnResize = Rc::new(move |cols, rows, wcx| sized.send(wcx, Msg::Jobs(JobsMsg::Resized(cols, rows))));
         let output = cx.new_view(move |cx| {
-            let mut view = TerminalView::new(None, None);
+            let mut view = TerminalView::new(Some(on_input), Some(on_resize));
+            view.on_key(on_key);
             view.set_look(look, cx);
             view.set_lock(terminal_view::Lock::Fork, cx);
             view.set_cursor_shown(false);
             view
         });
+        cx.subscribe(&output, |app: &mut ArmadaApp, e: &TerminalEvent, cx| app.message(Msg::Jobs(JobsMsg::Term(e.clone())), cx));
         JobsPane {
             side: None,
             list: ListModel::new(false),
@@ -287,6 +348,11 @@ impl JobsPane {
             held: None,
             lines: Lines::default(),
             reveal: false,
+            refused: None,
+            sync: TermSync::default(),
+            resize_asks: 0,
+            resizing: None,
+            resize_wanted: None,
         }
     }
 
@@ -338,10 +404,134 @@ impl JobsPane {
             self.shown.stop();
             self.shown = Output::None;
         }
+        // (Nothing asked or pushed of the terminal shown before holds for what is shown next.)
+        self.sync.show(None);
+        (self.resizing, self.resize_wanted) = (None, None);
+    }
+
+    /// This window's channel told again (a new connection): a job's terminal refused on the
+    /// last is asked for again, and one shown live attached again on this one.
+    pub(crate) fn channel_changed(&mut self) {
+        self.refused = None;
+        if !matches!(self.shown, Output::Live { .. }) {
+            return;
+        }
+        // (The old channel went with its connection: nothing to let go there.)
+        self.shown = Output::None;
+        self.sync.show(None);
+        (self.resizing, self.resize_wanted) = (None, None);
+    }
+
+    /// A change of job `job_id`'s terminal, of `tree_id`, pushed (what its program wrote, its
+    /// size; `pty_id` and `seq` none from a daemon that doesn't number them): applied in the
+    /// host's order where it is the one shown live. (Written as it came, what came between
+    /// the host's snapshot and its answer was lost under it, and a size another window gave
+    /// the host was never the copy's.)
+    pub(crate) fn job_changed(&mut self, tree_id: &str, job_id: &str, pty_id: Option<&str>, seq: Option<u64>, change: Change, cx: &mut Cx<ArmadaApp>) {
+        if matches!(&self.shown, Output::Live { job_id: id, tree_id: tree, .. } if id == job_id && tree == tree_id) {
+            let dos = self.sync.pushed(pty_id, seq, change);
+            self.apply(dos, cx);
+        }
+    }
+
+    /// Ask `n` for the terminal shown live (attach), on a worker: its answer comes as
+    /// [`JobsMsg::Attached`].
+    fn attach(&mut self, n: u64, cx: &mut Cx<ArmadaApp>) {
+        let Output::Live { job_id, tree_id, present, conn, .. } = &self.shown else {
+            let _ = self.sync.answered(n, term_sync::Answer::Failed);
+            return;
+        };
+        let (conn, tree_id, handle, id, present) = (conn.clone(), tree_id.clone(), olo_armada_proto::job_handle(job_id), job_id.clone(), *present);
+        // (The host's terminal made this view's size; before its first layout, left as it is.)
+        let (cols, rows) = self.output.read(cx).attach_grid();
+        cx.work(
+            move || {
+                let attach = match conn.call_reply(Request::PtyAttach { tree_id, handle, cols, rows, present: Some(present) }) {
+                    Ok(reply) if reply.ok => match reply.data {
+                        Some(ResponseData::PtyAttached { pty_id, snapshot, seq, .. }) => Attach::Snapshot { pty_id, seq, bytes: snapshot },
+                        _ => Attach::Not(olo_kit::words::tr("The host didn’t show its terminal.").to_owned()),
+                    },
+                    // (Its program in the middle of drawing past the host's wait: shown when
+                    // it next writes, said quietly over the pane.)
+                    Ok(reply) if reply.error_code.as_deref() == Some("snapshot_err") => Attach::Refused,
+                    Ok(reply) => Attach::Not(reply.error.unwrap_or_default()),
+                    Err(trouble) => Attach::Not(trouble),
+                };
+                JobsMsg::Attached(id, n, attach)
+            },
+            Msg::Jobs,
+        );
+    }
+
+    /// What the copy of the terminal shown live is to do ([`term_sync`]), done.
+    fn apply(&mut self, dos: Vec<term_sync::Do>, cx: &mut Cx<ArmadaApp>) {
+        for todo in dos {
+            match todo {
+                term_sync::Do::Load { bytes, numbered: true } => self.output.update(cx, |t, cx| t.load_host(&bytes, cx)),
+                term_sync::Do::Load { bytes, numbered: false } => self.output.update(cx, |t, cx| t.load_content(&bytes, cx)),
+                term_sync::Do::Apply(Change::Out(bytes)) => self.output.update(cx, |t, cx| t.write_vt(&bytes, cx)),
+                term_sync::Do::Apply(Change::Size(cols, rows)) => self.output.update(cx, |t, cx| t.resize_copy(cols, rows, cx)),
+                term_sync::Do::Attach(n) => self.attach(n, cx),
+            }
+        }
+        let waiting = match &self.shown {
+            Output::Live { name, .. } if self.sync.refused() => Some(olo_kit::tr!("{}’s screen is shown when its program next writes.", name).to_owned()),
+            _ => None,
+        };
+        self.output.update(cx, |t, cx| t.set_waiting(waiting, cx));
+    }
+
+    /// The size the terminal shown live wants asked of its host, one at a time.
+    fn ask_resize(&mut self, cols: u16, rows: u16, cx: &mut Cx<ArmadaApp>) {
+        let Output::Live { job_id, tree_id, conn, .. } = &self.shown else {
+            self.output.update(cx, |t, cx| t.resize_answered(cx));
+            return;
+        };
+        let (conn, tree_id, handle) = (conn.clone(), tree_id.clone(), olo_armada_proto::job_handle(job_id));
+        self.resize_asks += 1;
+        let n = self.resize_asks;
+        self.resizing = Some(n);
+        let (cell_w, cell_h) = self.output.read(cx).cell_px();
+        cx.work(move || conn.call_reply(Request::PtyResize { tree_id, handle, cols, rows, cell_w, cell_h }).is_ok_and(|reply| reply.ok), move |set| Msg::Jobs(JobsMsg::ResizeAnswered(n, set)));
+    }
+
+    /// The terminal shown live, where it is `tree_id`'s job `job_id`'s terminal `pty_id`:
+    /// the job's name, and the connection it is attached on (`terminal_copies`).
+    pub(crate) fn live_terminal(&self, tree_id: &str, job_id: &str, pty_id: &str) -> Option<(String, Arc<transport::ArmadaConn>)> {
+        match &self.shown {
+            Output::Live { job_id: id, tree_id: tree, name, pty_id: Some(live), conn, .. } if id == job_id && tree == tree_id && live == pty_id => Some((name.clone(), conn.clone())),
+            _ => None,
+        }
+    }
+
+    /// What is typed in the terminal shown, what it says back of it, for job `job_id`'s.
+    pub(crate) fn job_typing(&mut self, tree_id: &str, job_id: &str, went: bool, typed: u64, cx: &mut Cx<ArmadaApp>) {
+        if matches!(&self.shown, Output::Live { job_id: id, tree_id: tree, .. } if id == job_id && tree == tree_id) {
+            self.output.update(cx, |t, cx| if went { t.typing_went(typed, cx) } else { t.typing_answered(typed, cx) });
+        }
     }
 }
 
-/// A job's state in a word, and its mark.
+/// What a job's terminal's lock says (`Lock::Locked` each time it is shown).
+fn job_lock_say(job: &JobRecord) -> terminal_view::LockSay {
+    terminal_view::LockSay {
+        title: olo_kit::tr!("Olo Agent Armada").to_owned(),
+        ask: olo_kit::tr!("Unlock {}’s terminal?", job.name).to_owned(),
+        means: olo_kit::tr!("What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.", job.name).to_owned(),
+        unlock: olo_kit::tr!("Unlock Terminal").to_owned(),
+        notice: olo_kit::tr!("Locked: Unlock Terminal to type to this job").to_owned(),
+        interrupt: Some(olo_kit::tr!("Locked: Cancel Job stops it").to_owned()),
+        redirect: terminal_view::Redirect::None,
+    }
+}
+
+/// A job's state in a word, and its mark: one that may be waiting at its terminal for an
+/// answer "Asking", a warning's mark, till it writes again.
+pub(crate) fn job_said(job: &JobRecord) -> (StatusMark, &'static str) {
+    if job.status == JobStatus::Running && job.asking { (StatusMark::Warning, "Asking") } else { status_said(job.status) }
+}
+
+/// A state in a word, and its mark.
 pub(crate) fn status_said(status: JobStatus) -> (StatusMark, &'static str) {
     match status {
         JobStatus::Running => (StatusMark::Busy, "Running"),
@@ -366,6 +556,10 @@ fn facets(jobs: &[JobRecord], asker: &dyn Fn(&str) -> String) -> Rc<Vec<Facet>> 
     for s in [JobStatus::Running, JobStatus::Queued, JobStatus::Failed, JobStatus::Succeeded, JobStatus::Cancelled] {
         let said = status_said(s).1;
         status = status.value(said.to_lowercase(), tr(said), Some(jobs.iter().filter(|j| j.status == s).count()));
+        // (Those running that may be waiting for an answer, after Running: running too.)
+        if s == JobStatus::Running {
+            status = status.value("asking".to_owned(), tr("Asking"), Some(jobs.iter().filter(|j| job_said(j).1 == "Asking").count()));
+        }
     }
     let count = |key: &dyn Fn(&JobRecord) -> Option<String>| {
         let mut seen: std::collections::BTreeMap<String, usize> = Default::default();
@@ -395,7 +589,7 @@ fn facets(jobs: &[JobRecord], asker: &dyn Fn(&str) -> String) -> Rc<Vec<Facet>> 
 fn matches(q: &Query, job: &JobRecord) -> bool {
     q.matches(|key, n| match key {
         None => n.in_text(&job.name) || job.command.iter().any(|w| n.in_text(w)) || job.requested_by.as_deref().is_some_and(|by| n.in_text(by)),
-        Some("status") => n.is(status_said(job.status).1),
+        Some("status") => n.is(status_said(job.status).1) || n.is(job_said(job).1),
         Some("by") => job.requested_by.as_deref().is_some_and(|by| n.is(by)),
         Some("slot") => job.slot_name.as_deref().is_some_and(|s| n.is(s)),
         Some("lock") => job.lock_name.as_deref().is_some_and(|l| n.is(l)),
@@ -723,6 +917,7 @@ fn save_log(conn: Arc<transport::ArmadaConn>, job_id: String, to: PathBuf, stop:
                 messenger.send(Msg::Jobs(JobsMsg::Saving(job_id.clone(), bytes)));
             }
         }
+        file.write_all(&strip.finish()).map_err(unwritten)?;
         file.sync_all().map_err(unwritten)?;
         std::fs::rename(&part, &to).map_err(unwritten)
     })();
@@ -816,16 +1011,81 @@ impl ArmadaApp {
         }
     }
 
-    /// The chosen job's output, read where it isn't: the one shown before let go.
+    /// Where job `job`'s terminal may be shown live: running on one (an older host's never
+    /// is), not refused, with a connection and this window's channel on it.
+    fn live_terminal(&self, job: &JobRecord) -> Option<(Arc<transport::ArmadaConn>, u64)> {
+        let refused = self.jobs_pane.refused.as_ref().is_some_and(|(id, _)| *id == job.job_id);
+        if job.status != JobStatus::Running || !job.tty || refused {
+            return None;
+        }
+        Some((self.conn.clone()?, self.people.channel()?))
+    }
+
+    /// Why nothing reads what is typed in job `job`'s output, as shown: its lock's words.
+    fn untypable(&self, job: &JobRecord) -> String {
+        if let Some((_, why)) = self.jobs_pane.refused.as_ref().filter(|(id, _)| *id == job.job_id) {
+            return why.clone();
+        }
+        olo_kit::words::tr(match job.status {
+            JobStatus::Queued => "It hasn’t started yet: nothing reads what is typed.",
+            JobStatus::Running if !job.tty => "It runs with no terminal: nothing reads what is typed.",
+            JobStatus::Running => "Its terminal shows once this window is connected to the host.",
+            _ => "It has ended: nothing reads what is typed.",
+        })
+        .to_owned()
+    }
+
+    /// The chosen job's output, read where it isn't: the one shown before let go. A running
+    /// job on a terminal is shown live (locked) as soon as it can be; one that ends as it is
+    /// shown stays as it was, saying nothing reads what is typed.
     fn want_output(&mut self, cx: &mut Cx<Self>) {
         let Some(job) = self.chosen_job().cloned() else {
             self.jobs_pane.let_go();
             return;
         };
+        let live = self.live_terminal(&job);
         if self.jobs_pane.shown.job() == Some(job.job_id.as_str()) {
-            return;
+            let is_live = matches!(self.jobs_pane.shown, Output::Live { .. });
+            if is_live && !active(&job) {
+                let why = self.untypable(&job);
+                // (Nothing reads it now: no cursor waits for what is typed.)
+                self.jobs_pane.output.update(cx, |t, cx| {
+                    t.set_lock(terminal_view::Lock::Ended { why, was_live: true }, cx);
+                    t.set_cursor_shown(false);
+                    t.set_waiting(None, cx);
+                });
+            }
+            if is_live || live.is_none() {
+                return;
+            }
         }
         self.jobs_pane.let_go();
+        if self.jobs_pane.refused.as_ref().is_some_and(|(id, _)| *id != job.job_id) {
+            self.jobs_pane.refused = None;
+        }
+        if let Some((conn, present)) = live {
+            // (Locked each time it is shown: unlocked by the person's own act alone. Empty
+            // while its screen is asked for: never another's output written over it.)
+            let say = job_lock_say(&job);
+            self.jobs_pane.output.update(cx, |t, cx| {
+                t.set_lock(terminal_view::Lock::Locked(say), cx);
+                t.set_cursor_shown(true);
+                t.set_waiting(None, cx);
+                t.empty(cx);
+            });
+            self.jobs_pane.shown = Output::Live { job_id: job.job_id.clone(), tree_id: job.tree_id.clone(), name: job.name.clone(), present, pty_id: None, conn };
+            self.jobs_pane.sync.show(Some((job.tree_id.clone(), olo_armada_proto::job_handle(&job.job_id))));
+            if let Some(n) = self.jobs_pane.sync.ask() {
+                self.jobs_pane.attach(n, cx);
+            }
+            return;
+        }
+        let why = self.untypable(&job);
+        self.jobs_pane.output.update(cx, |t, cx| {
+            t.set_lock(terminal_view::Lock::Ended { why, was_live: false }, cx);
+            t.set_cursor_shown(false);
+            t.set_waiting(None, cx);
+        });
         let Some(conn) = self.conn.clone() else { return };
         let stop = Stop::default();
         let grid = self.jobs_pane.output.read(cx).grid().unwrap_or((100, 30));
@@ -1084,7 +1344,68 @@ impl ArmadaApp {
                 }
                 cx.invalidate();
             }
+            // (The one asked last alone: an older answer, come late, is passed over.)
+            JobsMsg::Attached(job_id, n, attach) => {
+                let asked = self.jobs_pane.sync.asking(n) && matches!(&self.jobs_pane.shown, Output::Live { job_id: shown, .. } if *shown == job_id);
+                let answer = match attach {
+                    Attach::Snapshot { pty_id, seq, bytes } => {
+                        // (The terminal shown is this one: what is typed in it is for it.)
+                        if asked && let Output::Live { pty_id: shown, .. } = &mut self.jobs_pane.shown {
+                            *shown = Some(pty_id.clone());
+                        }
+                        term_sync::Answer::Snapshot { pty_id, seq, bytes }
+                    }
+                    Attach::Refused => term_sync::Answer::Refused,
+                    // (Its kept log instead, saying why on its lock: not asked again for this
+                    // job.)
+                    Attach::Not(why) if asked => {
+                        self.jobs_pane.let_go();
+                        let why = if why.is_empty() { olo_kit::words::tr("The host didn’t show its terminal.").to_owned() } else { why };
+                        self.jobs_pane.refused = Some((job_id, why));
+                        self.want_output(cx);
+                        cx.invalidate();
+                        return;
+                    }
+                    Attach::Not(_) => term_sync::Answer::Failed,
+                };
+                let dos = self.jobs_pane.sync.answered(n, answer);
+                self.jobs_pane.apply(dos, cx);
+                cx.invalidate();
+            }
+            // (In order with what is typed in agents' terminals, by the one writer; written
+            // to the terminal attached or nowhere.)
+            JobsMsg::Typed(bytes, typed) => self.type_to_job(bytes, typed, Vec::new()),
+            JobsMsg::Key(bytes, key, typed) => self.type_to_job(bytes, typed, vec![key]),
+            // (One at a time, the latest wanted after it: asked at once, they could reach the
+            // host in another order, and leave it at a size the view no longer had.)
+            JobsMsg::Resized(cols, rows) if self.jobs_pane.resizing.is_some() => self.jobs_pane.resize_wanted = Some((cols, rows)),
+            JobsMsg::Resized(cols, rows) => {
+                if matches!(self.jobs_pane.shown, Output::Live { .. }) {
+                    self.jobs_pane.ask_resize(cols, rows, cx);
+                }
+            }
+            // (Set, the copy is made that size by the host's push, in its place among what was
+            // written; not set, the size the copy has is the host's from here.)
+            JobsMsg::ResizeAnswered(n, set) if self.jobs_pane.resizing == Some(n) => {
+                self.jobs_pane.resizing = None;
+                match self.jobs_pane.resize_wanted.take() {
+                    Some((cols, rows)) => self.jobs_pane.ask_resize(cols, rows, cx),
+                    None if !set => self.jobs_pane.output.update(cx, |t, cx| t.resize_answered(cx)),
+                    None => {}
+                }
+            }
+            JobsMsg::ResizeAnswered(..) => {}
+            JobsMsg::ToggleLock => self.jobs_pane.output.update(cx, |t, cx| t.toggle_lock(cx)),
+            JobsMsg::Term(TerminalEvent::LockChanged { .. }) => cx.invalidate(),
+            JobsMsg::Term(_) => {}
         }
+    }
+
+    /// What was typed in the job's terminal shown live, to it.
+    fn type_to_job(&mut self, bytes: Vec<u8>, typed: u64, keys: Vec<olo_armada_proto::PtyKey>) {
+        let Output::Live { job_id, tree_id, pty_id: Some(pty_id), .. } = &self.jobs_pane.shown else { return };
+        let write = PtyWrite { tree_id: tree_id.clone(), handle: olo_armada_proto::job_handle(job_id), bytes, typed, pty_id: Some(pty_id.clone()), host: self.host_key(), keys };
+        let _ = self.pty_tx.send(write);
     }
 
     /// The job's menu after `menu`'s first items: what is copied and saved of it.
@@ -1170,7 +1491,9 @@ impl ArmadaApp {
         // mark, as `paint_marked` sets it: German's "Fehlgeschlagen" read "Fehlgeschla…".)
         let widest_status = [JobStatus::Running, JobStatus::Queued, JobStatus::Succeeded, JobStatus::Failed, JobStatus::Cancelled]
             .into_iter()
-            .map(|s| f32::from(style::text_width(olo_kit::words::tr(status_said(s).1).to_owned(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))))
+            .map(|s| status_said(s).1)
+            .chain(["Asking"])
+            .map(|said| f32::from(style::text_width(olo_kit::words::tr(said).to_owned(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))))
             .fold(0.0, f32::max);
         let fixed = |t: &str| match t {
             "Asked By" => 92.0,
@@ -1208,7 +1531,7 @@ impl ArmadaApp {
                 Some("Took") => cell.text_with(g, format_elapsed_ms(job.started_at, job.finished_at, now), style::ui_font(FontWeight::NORMAL), quiet),
                 _ => {
                     // (In the person's words, as the job's heading says it.)
-                    let (mark, said) = status_said(job.status);
+                    let (mark, said) = job_said(job);
                     crate::board::paint_marked(cell, g, mark, olo_kit::words::tr(said), &p);
                 }
             }
@@ -1372,7 +1695,7 @@ impl ArmadaApp {
             let well = armada_empty_well_for("process", olo_kit::words::tr("No Job Chosen"), olo_kit::words::tr("Choose a job in the list to see how it went and what it wrote."), avail_h);
             return if back { div().flex().flex_col().gap(px(m::STACK)).size_full().child(top).child(div().flex_1().min_h_0().child(well)).into_element() } else { well };
         };
-        let (mark, word) = status_said(job.status);
+        let (mark, word) = job_said(&job);
         let p = theme::palette();
 
         // What a person does with it: the buttons as wide as their words, the pull-down
@@ -1385,7 +1708,11 @@ impl ArmadaApp {
         }
         let roomy = w >= 520.0;
         let first = if roomy { Menu::new("More") } else { Menu::new("More").item("Run Again", "job.rerun").enabled(refused.is_none() && self.conn.is_some()).separator() };
-        let more_menu = self.job_menu(&job, first);
+        // (The lock of its terminal, where it is shown: the Output heading's button's.)
+        let more_menu = match self.jobs_pane.output.read(cx).lock() {
+            terminal_view::Lock::Fork | terminal_view::Lock::Open | terminal_view::Lock::Ended { was_live: false, .. } => self.job_menu(&job, first),
+            _ => self.jobs_pane.output.read(cx).lock_menu_item(self.job_menu(&job, first).separator(), "job.toggle_lock"),
+        };
         let view = cx.view_ref();
         let more = Button::new("More").menu().on_click(move |_: &olo_kit::ClickEvent, wcx| {
             let b = wcx.listener_bounds();
@@ -1501,7 +1828,8 @@ impl ArmadaApp {
                 (parts.join(" · "), None)
             }
             Output::Failed { why, .. } => (String::new(), Some(why.clone())),
-            Output::None => (String::new(), None),
+            Output::Live { pty_id: None, .. } => (olo_kit::words::tr("Reading…").to_owned(), None),
+            Output::Live { .. } | Output::None => (String::new(), None),
         };
         let saving = self.jobs_pane.saving.as_ref().filter(|s| s.job_id == job.job_id).map(|s| {
             let name = s.to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1523,6 +1851,7 @@ impl ArmadaApp {
         let never = !active(&job) && job.started_at.is_none() && failed.is_none();
         let silent = !active(&job) && matches!(self.jobs_pane.shown, Output::Shown { wrote: false, following: None, cut: None, .. });
         let said = if waiting || never || silent { String::new() } else { said };
+        let terminal_shown = failed.is_none() && !waiting && !never && !silent;
         let output: Element = match failed {
             Some(why) => armada_empty_well_for("process", olo_kit::words::tr("Its Output Isn’t Shown"), why, avail_h * 0.6),
             None if waiting => armada_empty_well_for("process", olo_kit::words::tr("Not Started Yet"), olo_kit::words::tr("What it writes shows here once it starts."), avail_h * 0.6),
@@ -1530,6 +1859,9 @@ impl ArmadaApp {
             None if silent => armada_empty_well_for("process", olo_kit::words::tr("Nothing Written"), olo_kit::words::tr("It ended without writing anything."), avail_h * 0.6),
             None => div().relative().size_full().child(self.jobs_pane.output.element()).into_element(),
         };
+        // (Its terminal's lock on its heading, where the terminal is shown: unlocked by the
+        // person, each time it is shown; greyed, saying why, where nothing reads it.)
+        let lock_btn = self.jobs_pane.output.read(cx).lock_button().filter(|_| terminal_shown).map(|b| b.on_click(cx.msg(Msg::Jobs(JobsMsg::ToggleLock))).beside(style::PLAIN_SIZE));
         // (What the column has left, however tall: the facts were fitted over four lines
         // of it, but the height a tab is told is the window's less a reckoning of what's
         // round it, some points out in a short tiling, where a least of four lines ran 5
@@ -1546,7 +1878,17 @@ impl ArmadaApp {
                 .flex_1()
                 .min_h_0()
                 .w_full()
-                .child(Self::table_heading("Output", said))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(m::SPACING))
+                        .w_full()
+                        .flex_shrink_0()
+                        .child(div().flex_1().min_w_0().child(Self::table_heading("Output", said)))
+                        .children(lock_btn),
+                )
                 .child(div().flex_1().min_h_0().w_full().child(output)),
         );
         col.into_element()
@@ -1640,6 +1982,7 @@ fn job_command(command: &str) -> Option<JobsMsg> {
         "job.copy_command" => JobsMsg::CopyCommand,
         "job.copy_log_path" => JobsMsg::CopyLogPath,
         "job.save_log" => JobsMsg::SaveLog,
+        "job.toggle_lock" => JobsMsg::ToggleLock,
         _ => return None,
     })
 }

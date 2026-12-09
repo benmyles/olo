@@ -1182,6 +1182,11 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             };
             Some(ActivityItem { line, target: ActivityTarget::Job { job_id: job.job_id.clone() }, ..base(ev, ActivityKind::Job) })
         }
+        EventKind::JobAsking => {
+            let job: olo_armada_proto::JobRecord = serde_json::from_value(ev.payload.clone()).ok().filter(|j: &olo_armada_proto::JobRecord| j.asking)?;
+            let line = format!("job {} may be waiting at its terminal for an answer", job.name);
+            Some(ActivityItem { line, target: ActivityTarget::Job { job_id: job.job_id.clone() }, ..base(ev, ActivityKind::Job) })
+        }
         _ => None,
     }
 }
@@ -1389,7 +1394,7 @@ mod tests {
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false,
+            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false, tty: false, asking: false,
         };
         event(&eng, "b-1", EventKind::JobFinished, "failed", serde_json::to_value(job("j-1", JobStatus::Failed)).unwrap());
         event(&eng, "b-1", EventKind::JobFinished, "succeeded", serde_json::to_value(job("j-2", JobStatus::Succeeded)).unwrap());
@@ -1574,6 +1579,8 @@ mod tests {
             rerun_by: rerun_by.map(Into::into),
             rerun_of: rerun_by.map(|_| "j-0".into()),
             cancel_asked: false,
+            tty: false,
+            asking: false,
         };
         for (id, status, by, again, quiet) in [
             ("j-1", JobStatus::Failed, "b-1", None, false),

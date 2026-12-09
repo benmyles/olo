@@ -1706,6 +1706,23 @@ impl Db {
         Ok(kept > 0)
     }
 
+    /// Running job `job_id` said to be asking (`JobRecord::asking`), or no longer: its record
+    /// as it is now. None where it isn't running (it ended meanwhile, its end saved whole by
+    /// its own thread: never written over by this).
+    pub fn set_job_asking(&self, job_id: &str, asking: bool) -> Result<Option<JobRecord>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let raw: Option<String> = c
+            .query_row(
+                "UPDATE jobs SET record_json = CASE WHEN ?2 THEN json_set(record_json, '$.asking', json('true')) ELSE json_remove(record_json, '$.asking') END
+                  WHERE job_id = ?1 AND json_extract(record_json, '$.status') = 'running'
+                  RETURNING record_json",
+                params![job_id, asking],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(raw.and_then(|s| serde_json::from_str(&s).ok()))
+    }
+
     /// Tree `tree_id`'s jobs, newest first: every one not ended, and the newest 200 besides.
     /// (Its newest 200 alone left out a long build under 200 quick ones: running, it was in
     /// neither the app's Jobs view nor `oa job list --running`.) Each part by an index of
@@ -2284,6 +2301,7 @@ fn inbox_kind_str(kind: InboxKind) -> &'static str {
         InboxKind::JobEnded => "job_ended",
         InboxKind::PinSourceFailed => "pin_source_failed",
         InboxKind::BoardDismissed => "board_dismissed",
+        InboxKind::JobAsking => "job_asking",
     }
 }
 

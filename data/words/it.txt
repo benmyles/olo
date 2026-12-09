@@ -1660,7 +1660,7 @@ Asked now:
 Server in uso:
 
 Asking
-Richiesta in corso
+Chiede
 
 Asking GitHub for Olo's releases…
 Ricerca delle versioni di Olo su GitHub…
@@ -6548,11 +6548,17 @@ It ended without writing anything.
 It goes on once there’s one. {}. {}.
 Riprende quando la rete torna disponibile. {}. {}.
 
+It has ended: nothing reads what is typed.
+È terminato: nulla legge ciò che viene digitato.
+
 It has no [repository] in it.
 Non contiene alcuna sezione [repository].
 
 It has the active window: never lowered while it does.
 Ha la finestra attiva: finché la mantiene, la priorità resta invariata.
+
+It hasn’t started yet: nothing reads what is typed.
+Non è ancora iniziato: nulla legge ciò che viene digitato.
 
 It holds the connections to your hosts. Open it to connect to them.
 Tiene le connessioni ai tuoi host. Aprilo per connetterti.
@@ -6589,6 +6595,9 @@ Suona al 25% del volume massimo, salvo quando l’audio è disattivato.
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 Esegue il server Rex di questo computer. Aprilo per consentire agli altri tuoi dispositivi di raggiungere queste sessioni.
+
+It runs with no terminal: nothing reads what is typed.
+Gira senza terminale: nulla legge ciò che viene digitato.
 
 It sits across the whole tab now.
 Ora occupa tutta la larghezza della scheda.
@@ -6784,6 +6793,9 @@ Le credenziali non sono nel portachiavi. Accedi di nuovo.
 
 Its skills couldn’t be installed: {}
 Non è stato possibile installare le sue skill: {}
+
+Its terminal shows once this window is connected to the host.
+Il suo terminale appare quando questa finestra è collegata all’host.
 
 Its vault is gone from 1Password
 La cassaforte non è più in 1Password
@@ -7512,6 +7524,12 @@ Blocca quando ti allontani:
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 Bloccato: Agente ▸ Interrompi ({}) ferma il turno di {}
+
+Locked: Cancel Job stops it
+Bloccato: «Annulla job» lo ferma
+
+Locked: Unlock Terminal to type to this job
+Bloccato: scegli «Sblocca terminale» per digitare a questo job
 
 Locked: write in the message bar below, or Unlock Terminal
 Bloccato: scrivi nella barra dei messaggi qui sotto, oppure scegli «Sblocca terminale»
@@ -14232,6 +14250,9 @@ L’host non ha indicato il job.
 The host didn’t say what it has.
 L’host non ha comunicato cosa contiene.
 
+The host didn’t show its terminal.
+L’host non ha mostrato il suo terminale.
+
 The host ran it again but didn’t say as what.
 L’host l’ha eseguito di nuovo, ma non ha detto con quale job.
 
@@ -16396,6 +16417,9 @@ Ciò che metti qui, solo l’agente principale di questo progetto può usarlo fi
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 Ciò che digiti finisce così com’è nell’input di {}, e un messaggio che arriva mentre digiti può finirci in mezzo. La barra dei messaggi qui sotto non può essere disturbata così: sblocca il terminale solo per ciò che la barra non può fare.
+
+What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
+Ciò che digiti va al programma di {} come se fosse digitato nel suo terminale: rispondi a ciò che chiede, o fermalo con Ctrl+C.
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 Ciò che {} non deve dimenticare: gli viene ridato ogni volta che compatta il suo contesto, così gli resta.

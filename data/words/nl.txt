@@ -1660,7 +1660,7 @@ Asked now:
 Gebruikte servers:
 
 Asking
-Opvragen
+Vraagt
 
 Asking GitHub for Olo's releases…
 Olo-versies opvragen bij GitHub…
@@ -6548,11 +6548,17 @@ Hij eindigde zonder iets te schrijven.
 It goes on once there’s one. {}. {}.
 Gaat verder zodra er weer een verbinding is. {}. {}.
 
+It has ended: nothing reads what is typed.
+Hij is afgelopen: niets leest wat er getypt wordt.
+
 It has no [repository] in it.
 Er staat geen sectie [repository] in.
 
 It has the active window: never lowered while it does.
 Dit proces heeft het actieve venster. Zolang dat zo is, wordt de prioriteit niet verlaagd.
+
+It hasn’t started yet: nothing reads what is typed.
+Hij is nog niet begonnen: niets leest wat er getypt wordt.
 
 It holds the connections to your hosts. Open it to connect to them.
 Het houdt de verbindingen met uw hosts. Open het om ermee te verbinden.
@@ -6589,6 +6595,9 @@ Speelt op een kwart van het maximale volume, behalve als het geluid is gedempt.
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 Het draait de Rex-server van deze computer. Open het om uw andere apparaten toegang te geven tot deze sessies.
+
+It runs with no terminal: nothing reads what is typed.
+Hij draait zonder terminal: niets leest wat er getypt wordt.
 
 It sits across the whole tab now.
 Hij staat nu over de hele breedte van het tabblad.
@@ -6784,6 +6793,9 @@ De inloggegevens staan niet in de sleutelbos. Meld u opnieuw aan.
 
 Its skills couldn’t be installed: {}
 De skills konden niet worden geïnstalleerd: {}
+
+Its terminal shows once this window is connected to the host.
+Zijn terminal verschijnt zodra dit venster met de host verbonden is.
 
 Its vault is gone from 1Password
 De kluis is uit 1Password verwijderd
@@ -7512,6 +7524,12 @@ Vergrendelen als u wegloopt:
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 Vergrendeld: Agent ▸ Onderbreken ({}) stopt de beurt van {}
+
+Locked: Cancel Job stops it
+Vergrendeld: ‘Job annuleren’ stopt hem
+
+Locked: Unlock Terminal to type to this job
+Vergrendeld: kies ‘Terminal ontgrendelen’ om naar deze job te typen
 
 Locked: write in the message bar below, or Unlock Terminal
 Vergrendeld: schrijf in de berichtenbalk hieronder, of kies ‘Terminal ontgrendelen’
@@ -14232,6 +14250,9 @@ De host gaf de job niet door.
 The host didn’t say what it has.
 De host heeft niet doorgegeven wat er aanwezig is.
 
+The host didn’t show its terminal.
+De host liet zijn terminal niet zien.
+
 The host ran it again but didn’t say as what.
 De host heeft hem opnieuw uitgevoerd, maar zei niet als welke job.
 
@@ -16396,6 +16417,9 @@ Wat u hier zet, kan alleen de hoofdagent van dit project gebruiken totdat deze h
 
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
 Wat je typt gaat zoals het is naar de invoer van {}, en een bericht dat binnenkomt terwijl je typt kan er middenin terechtkomen. De berichtenbalk hieronder kan zo niet verstoord worden: ontgrendel de terminal alleen voor wat de balk niet kan.
+
+What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
+Wat je typt gaat naar het programma van {} alsof het in zijn terminal getypt werd: beantwoord wat het vraagt, of stop het met Ctrl+C.
 
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 Wat {} niet mag vergeten: wordt opnieuw gegeven telkens als het zijn context comprimeert, zodat het blijft.

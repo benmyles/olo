@@ -1414,7 +1414,7 @@ mod tests {
         let sock = eng.endpoints.get("site", "b-1").unwrap().daemon_socket();
         pin_made(&eng, &b1, "asks", serde_json::json!({}));
         let line = |request| serde_json::to_string(&RpcEnvelope { id: 1, caller: CallerContext::default(), request }).unwrap();
-        let job = line(Request::JobRun { tree_id: "site".into(), name: "build".into(), command: vec!["true".into()], cwd: work.to_string_lossy().into(), lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: true });
+        let job = line(Request::JobRun { tree_id: "site".into(), name: "build".into(), command: vec!["true".into()], cwd: work.to_string_lossy().into(), lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: true, no_tty: false });
         let slot = line(Request::SlotAcquire { name: "build".into(), holder: "me".into(), timeout_secs: 1 });
         let script = r#"import json, socket, sys
 def ask(line):

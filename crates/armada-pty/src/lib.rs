@@ -10,6 +10,7 @@
 //! whatever the host account can.)
 
 pub mod init;
+pub mod job;
 pub mod proc_stats;
 pub mod pty;
 pub mod session;
@@ -17,7 +18,8 @@ pub mod tree;
 
 pub use init::{SuperviseAnswer, SuperviseAsk};
 pub use proc_stats::{ProcSnapshot, collect_tree_stats};
-pub use pty::{HandedEnd, HandoffEntry, PtyError, PtySpawnConfig, SpawnedPty, ended_unwaited, set_cloexec};
+pub use job::{JobHandoff, JobTerm};
+pub use pty::{HandedEnd, HandoffEntry, Inherit, PtyError, PtySpawnConfig, SpawnedPty, ended_unwaited, set_cloexec};
 pub use session::{CopySlot, PtyEvent, PtyManager, PtySession, SNAPSHOT_WAIT, ScreenLook, Snapshot};
 
 #[cfg(test)]

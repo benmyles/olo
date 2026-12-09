@@ -1,7 +1,8 @@
 //! The daemon handed to its next build in place (`SIGURG`: an update), and what that
-//! build takes up: each terminal (`handoff.json`, as every build has written it) and each
+//! build takes up: each terminal (`handoff.json`, as every build has written it), each
 //! running agent's sockets (`handoff-v2.json`), which its programs know by their paths and
-//! which must be the same ones after. Both are taken up only by the build this one executes:
+//! which must be the same ones after, and each job's terminal (`handoff-jobs.json`,
+//! ARMADA-HOST-8 B-2), named in that plan. Both are taken up only by the build this one executes:
 //! it is given a token in its environment that the plan names, and the plan names the very
 //! terminals file written with it. A build before v2026.12.07 leaves no such plan, nor says
 //! each terminal's run and whether it is a person's: what it started is ended, by the sweep
@@ -17,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use olo_armada_core::ArmadaEngine;
 use olo_armada_core::endpoints::EndpointHandoff;
-use olo_armada_pty::HandoffEntry;
+use olo_armada_pty::{HandoffEntry, JobHandoff};
 use serde::{Deserialize, Serialize};
 
 /// What the runs a build takes over must be: an older build's are ended at this one's first
@@ -30,6 +31,9 @@ pub const RUNS_VERSION: u32 = 3;
 /// The token the build executed for an update is given.
 const TOKEN_ENV: &str = "OLO_ARMADA_HANDOFF_TOKEN";
 const PLAN_FILE: &str = "handoff-v2.json";
+/// The jobs' terminals handed over: a file of its own, which a build before B-2 never reads
+/// (its terminals file keeps its format).
+pub const JOBS_FILE: &str = "handoff-jobs.json";
 
 #[derive(Serialize, Deserialize)]
 struct Plan {
@@ -54,6 +58,11 @@ struct Plan {
     /// answers there.)
     #[serde(default)]
     people_file: Option<FileId>,
+    /// The jobs' terminals file written with it ([`JOBS_FILE`]), where any job ran on one,
+    /// for a build that says it takes them ([`Next::takes_job_terminals`]); taken up only
+    /// with that very file.
+    #[serde(default)]
+    jobs_file: Option<FileId>,
 }
 
 /// Which file it is: its device, inode and change time (a file put in its place by rename,
@@ -70,7 +79,7 @@ pub struct FileId {
 /// at which it was and the reading of it gave entries the identity didn't vouch for), and
 /// gone: its entries; which file it was, where it was read whole (none: nothing vouches
 /// for them); and whether one was there.
-pub fn take_terminals(path: &Path) -> (Vec<HandoffEntry>, Option<FileId>, bool) {
+pub fn take_terminals<T: serde::de::DeserializeOwned>(path: &Path) -> (Vec<T>, Option<FileId>, bool) {
     use std::io::Read as _;
     use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
     const MAX: u64 = 16 << 20;
@@ -111,12 +120,13 @@ fn token() -> String {
 }
 
 /// Writes what the next build takes up, with the terminals file written for it just before
-/// (`terminals`), and the people's socket where it is handed over (`people`, its
-/// descriptor); the token it is to be given.
-pub fn write(state_dir: &Path, engine: &ArmadaEngine, terminals: &Path, people: Option<(RawFd, FileId)>) -> std::io::Result<String> {
+/// (`terminals`), the people's socket where it is handed over (`people`, its descriptor),
+/// and the jobs' terminals file where one was (`jobs`); the token it is to be given.
+pub fn write(state_dir: &Path, engine: &ArmadaEngine, terminals: &Path, people: Option<(RawFd, FileId)>, jobs: Option<&Path>) -> std::io::Result<String> {
     let token = token();
     let terminals_file = Some(file_id(terminals).ok_or_else(|| std::io::Error::other("the terminals file isn't there"))?);
-    let plan = Plan { version: 2, token: token.clone(), endpoints: engine.endpoints.handoff(), terminals_file, people_fd: people.map(|(fd, _)| fd), people_file: people.map(|(_, file)| file) };
+    let jobs_file = jobs.map(|jobs| file_id(jobs).ok_or_else(|| std::io::Error::other("the jobs' terminals file isn't there"))).transpose()?;
+    let plan = Plan { version: 2, token: token.clone(), endpoints: engine.endpoints.handoff(), terminals_file, people_fd: people.map(|(fd, _)| fd), people_file: people.map(|(_, file)| file), jobs_file };
     let path = state_dir.join(PLAN_FILE);
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, serde_json::to_vec(&plan).map_err(std::io::Error::other)?)?;
@@ -125,9 +135,21 @@ pub fn write(state_dir: &Path, engine: &ArmadaEngine, terminals: &Path, people: 
     Ok(token)
 }
 
+/// The jobs' terminals handed over (`entries`) written for the next build at `path`, the
+/// account's alone, put in place whole.
+/// The jobs' terminals handed over (`entries`), written at `path` ([`JOBS_FILE`]) for a build
+/// that says it takes them ([`Next::takes_job_terminals`]).
+pub fn write_jobs_file(path: &Path, entries: &[JobHandoff]) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, serde_json::to_vec(entries).map_err(std::io::Error::other)?)?;
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+    std::fs::rename(&tmp, path)
+}
+
 /// The hand-over didn't happen: the sockets are this daemon's alone again.
 pub fn undo(state_dir: &Path, engine: &ArmadaEngine) {
     let _ = std::fs::remove_file(state_dir.join(PLAN_FILE));
+    let _ = std::fs::remove_file(state_dir.join(JOBS_FILE));
     engine.endpoints.handoff_undone();
 }
 
@@ -140,6 +162,8 @@ pub fn token_env() -> &'static str {
 /// terminals are a build from before's, to be ended by the sweep).
 pub struct TakenUp {
     pub terminals: Vec<HandoffEntry>,
+    /// The jobs' terminals ([`JOBS_FILE`]).
+    pub jobs: Vec<JobHandoff>,
     pub endpoints: Vec<EndpointHandoff>,
     pub ours: bool,
 }
@@ -224,6 +248,10 @@ pub struct Next {
     path: PathBuf,
     /// It says it takes the people's socket open.
     pub takes_peoples_socket: bool,
+    /// It says it takes the jobs' terminals ([`JOBS_FILE`]). One that doesn't (a build before
+    /// jobs had terminals) would hold each open and never read it: the job would stop once
+    /// its terminal's buffer filled, its end never told.
+    pub takes_job_terminals: bool,
 }
 
 impl Next {
@@ -232,12 +260,14 @@ impl Next {
         use std::os::unix::fs::OpenOptionsExt as _;
         let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY).open(path).ok()?;
         let takes_peoples_socket = olo_armada_proto::handover::takes_peoples_socket(&file);
-        Some(Next { file, path: path.to_owned(), takes_peoples_socket })
+        let takes_job_terminals = olo_armada_proto::handover::takes_job_terminals(&file);
+        Some(Next { file, path: path.to_owned(), takes_peoples_socket, takes_job_terminals })
     }
 
     /// Executes it in place of this process, with this process's arguments and environment
     /// and `env` set: by its descriptor (`fexecve`) where `handing` (it takes the people's
-    /// socket, open across the exec for it), else by its path, as every build was executed.
+    /// socket or the jobs' terminals, open across the exec for it), else by its path, as every
+    /// build was executed.
     /// Returns only where it couldn't be.
     pub fn exec(&self, handing: bool, env: &[(&str, std::ffi::OsString)]) -> std::io::Error {
         if handing { exec_by_descriptor(&self.file, &self.path, env) } else { exec_by_path(&self.path, env) }
@@ -310,9 +340,13 @@ pub fn take(state_dir: &Path, terminals: Vec<HandoffEntry>, terminals_file: Opti
     let path = state_dir.join(PLAN_FILE);
     let plan: Option<Plan> = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok());
     let _ = std::fs::remove_file(&path);
+    let (jobs, jobs_file, _) = take_terminals::<JobHandoff>(&state_dir.join(JOBS_FILE));
     match plan {
         Some(plan) if plan.version == 2 && given.as_deref() == Some(plan.token.as_str()) && terminals_file.is_some() && plan.terminals_file == terminals_file => {
-            TakenUp { terminals: terminals.into_iter().map(|e| confined(e, state_dir)).collect(), endpoints: plan.endpoints, ours: true }
+            // (Its jobs' terminals, from the very file it names: none where it names none.)
+            let jobs = if plan.jobs_file.is_some() && plan.jobs_file == jobs_file { jobs } else { Vec::new() };
+            let jobs = jobs.into_iter().map(|j| JobHandoff { entry: confined(j.entry, state_dir), ..j }).collect();
+            TakenUp { terminals: terminals.into_iter().map(|e| confined(e, state_dir)).collect(), jobs, endpoints: plan.endpoints, ours: true }
         }
         // (Anything else is a build from before's hand-over, or none: a plan this start
         // wasn't given the token of, or of a terminals file not this one's, was left by an
@@ -320,7 +354,12 @@ pub fn take(state_dir: &Path, terminals: Vec<HandoffEntry>, terminals_file: Opti
         // one's. A terminal is taken only where it is shown to have come with this process,
         // and its screen only from the state folder: a file left by one, read at a cold
         // start, named descriptors and files that were no one's of this process.)
-        _ => TakenUp { terminals: terminals.into_iter().filter(inherited).map(|e| confined(e, state_dir)).collect(), endpoints: Vec::new(), ours: false },
+        _ => TakenUp {
+            terminals: terminals.into_iter().filter(inherited).map(|e| confined(e, state_dir)).collect(),
+            jobs: jobs.into_iter().filter(|j| inherited(&j.entry)).map(|j| JobHandoff { entry: confined(j.entry, state_dir), ..j }).collect(),
+            endpoints: Vec::new(),
+            ours: false,
+        },
     }
 }
 
@@ -539,7 +578,7 @@ mod tests {
         // the file its path was then.)
         let handed = |fd: RawFd, file: Option<FileId>| {
             olo_armada_pty::set_cloexec(fd, false);
-            let plan = Plan { version: 2, token: "t0k".into(), endpoints: Vec::new(), terminals_file: None, people_fd: Some(fd), people_file: file };
+            let plan = Plan { version: 2, token: "t0k".into(), endpoints: Vec::new(), terminals_file: None, people_fd: Some(fd), people_file: file, jobs_file: None };
             std::fs::write(dir.join(PLAN_FILE), serde_json::to_vec(&plan).unwrap()).unwrap();
             fd
         };
@@ -604,7 +643,7 @@ mod tests {
         assert_eq!(unsafe { libc::pipe2(pipe.as_mut_ptr(), libc::O_CLOEXEC) }, 0);
         refused(handed(pipe[0], file_id(&sock)), "it isn't a Unix stream socket");
         // (Standard output is never taken, nor closed.)
-        let plan = Plan { version: 2, token: "t0k".into(), endpoints: Vec::new(), terminals_file: None, people_fd: Some(1), people_file: file_id(&sock) };
+        let plan = Plan { version: 2, token: "t0k".into(), endpoints: Vec::new(), terminals_file: None, people_fd: Some(1), people_file: file_id(&sock), jobs_file: None };
         std::fs::write(dir.join(PLAN_FILE), serde_json::to_vec(&plan).unwrap()).unwrap();
         refused(1, "isn't one handed over");
         // SAFETY: a look at standard output.
@@ -659,7 +698,7 @@ mod tests {
             std::fs::rename(dir.join("handoff.tmp"), &terminals).unwrap();
         };
         let plan =
-            |file: Option<FileId>| std::fs::write(dir.join(PLAN_FILE), serde_json::to_vec(&Plan { version: 2, token: "t0k".into(), endpoints: Vec::new(), terminals_file: file, people_fd: None, people_file: None }).unwrap()).unwrap();
+            |file: Option<FileId>| std::fs::write(dir.join(PLAN_FILE), serde_json::to_vec(&Plan { version: 2, token: "t0k".into(), endpoints: Vec::new(), terminals_file: file, people_fd: None, people_file: None, jobs_file: None }).unwrap()).unwrap();
         write_terminals();
         let mine = file_id(&terminals);
         // (Held open, its inode isn't the next file's: the second case is a file of its own.)
@@ -683,11 +722,11 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         plan(mine);
-        let (_, read, there) = take_terminals(&terminals);
+        let (_, read, there) = take_terminals::<HandoffEntry>(&terminals);
         assert!(there && take(&dir, Vec::new(), read, Some("t0k".into())).ours, "the plan written with its terminals file wasn't taken up");
         plan(mine);
         write_terminals();
-        let (_, read, _) = take_terminals(&terminals);
+        let (_, read, _) = take_terminals::<HandoffEntry>(&terminals);
         assert!(!take(&dir, Vec::new(), read, Some("t0k".into())).ours, "a plan was taken up with another build's terminals file");
         plan(mine);
         assert!(!take(&dir, Vec::new(), mine, Some("other".into())).ours, "a plan was taken up with another token");

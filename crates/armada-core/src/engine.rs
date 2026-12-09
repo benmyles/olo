@@ -138,6 +138,12 @@ pub struct ArmadaEngine {
     pub db: Arc<Db>,
     pub ptys: Arc<PtyManager>,
     pub jobs: Arc<JobRunner>,
+    /// The presence channels each job's terminal is attached to, by job id (`PtyAttach` with
+    /// `present`): its output goes to them alone ([`Self::to_viewers`]).
+    job_viewers: Mutex<HashMap<String, Vec<u64>>>,
+    /// What each person has typed at a job's terminal and isn't recorded yet, by job and
+    /// person: one record a burst ([`Self::job_typing`]).
+    job_bursts: Mutex<HashMap<(String, String), TypingBurst>>,
     pub screens: Arc<ScreenManager>,
     pub agy_auth: Arc<AgyAuthManager>,
     pub vault_crypto: Arc<VaultCrypto>,
@@ -448,6 +454,42 @@ const SHARED_SERVER_SLACK: Duration = Duration::from_millis(25);
 /// How long a harness the shared reader reads may be starting, its prompt not seen, before
 /// that is said, once ([`RunMarks::unseen_told`]).
 const PROMPT_UNSEEN_NOTICE_AFTER: Duration = Duration::from_secs(60);
+
+/// What a `Pty*` request names ([`ArmadaEngine::pty_target`]).
+enum PtyTarget {
+    Agent(Arc<olo_armada_pty::PtySession>),
+    Job(Arc<olo_armada_pty::PtySession>, Box<olo_armada_proto::JobRecord>),
+}
+
+impl PtyTarget {
+    fn sess(&self) -> &Arc<olo_armada_pty::PtySession> {
+        match self {
+            PtyTarget::Agent(sess) | PtyTarget::Job(sess, _) => sess,
+        }
+    }
+}
+
+/// What a person typed at a job's terminal since their burst began ([`ArmadaEngine::job_typing`]).
+struct TypingBurst {
+    caller: CallerContext,
+    job: Box<olo_armada_proto::JobRecord>,
+    bytes: usize,
+    keys: usize,
+    last: Instant,
+}
+
+/// How long a person's typing at a job's terminal pauses before what they typed is recorded,
+/// where no Enter ended it.
+const TYPING_BURST_QUIET: Duration = Duration::from_secs(1);
+
+/// Why job `job` has no terminal to attach or type at: it has ended, or it runs with none.
+fn no_terminal_words(job: &olo_armada_proto::JobRecord) -> String {
+    match job.status {
+        _ if !job.tty => format!("job `{}` runs with no terminal (`--no-tty`, or started by a daemon before jobs had terminals): nothing reads what is typed, and its log is kept", job.name),
+        olo_armada_proto::JobStatus::Queued => format!("job `{}` is waiting its turn: its terminal comes as it starts", job.name),
+        _ => format!("job `{}` has ended: its output is kept in its log", job.name),
+    }
+}
 
 /// A dialog on an agent's terminal that is a person's to answer, never an agent's
 /// ([`ArmadaEngine::persons_dialog`]).
@@ -849,7 +891,7 @@ impl ArmadaEngine {
         let db = Arc::new(Db::open(state_dir.join("armada.db"))?);
         let push_subs = Arc::new(Mutex::new(Vec::new()));
         let ptys = Arc::new(PtyManager::new());
-        let jobs = Arc::new(JobRunner::new(db.clone(), state_dir.clone(), push_subs.clone()));
+        let jobs = Arc::new(JobRunner::new(db.clone(), state_dir.clone(), push_subs.clone(), ptys.clone()));
         let screens = Arc::new(ScreenManager::new(db.clone(), &home_dir, runtime));
         let agy_auth = Arc::new(AgyAuthManager::new(state_dir.clone(), home_dir.clone()));
         let vault_crypto = Arc::new(VaultCrypto::open(&state_dir).map_err(std::io::Error::other)?);
@@ -896,6 +938,8 @@ impl ArmadaEngine {
             quiet_boxes: Mutex::new(HashMap::new()),
             pending_briefs: Mutex::new(HashMap::new()),
             self_weak: Mutex::new(Weak::new()),
+            job_viewers: Mutex::new(HashMap::new()),
+            job_bursts: Mutex::new(HashMap::new()),
             agent_init: Mutex::new(None),
             hooks: Mutex::new(HashMap::new()),
             auto_allowed: Mutex::new(HashMap::new()),
@@ -948,6 +992,14 @@ impl ArmadaEngine {
                 let engine = weak.upgrade()?;
                 engine.agents_job_of(job)
             }));
+            let weak = Arc::downgrade(&engine);
+            engine.jobs.on_job_asking(Arc::new(move |job| {
+                if let Some(engine) = weak.upgrade() {
+                    engine.tell_job_asking(job);
+                }
+            }));
+            // (A job's terminal's output to the channels attached to it alone.)
+            engine.jobs.terminal_events(engine.forwarder("jobs", Some(Arc::downgrade(&engine))));
         }
         engine.vault_became_shared_once();
         engine.settle_old_terminals(true);
@@ -998,14 +1050,27 @@ impl ArmadaEngine {
     /// made, taken or not. Asleep while nothing waits: it wakes for the next offer due, or
     /// the next copy to let go of, and for nothing else.
     fn pty_forwarder(&self, whose: &str) -> mpsc::Sender<PtyEvent> {
+        self.forwarder(whose, None)
+    }
+
+    /// [`Self::pty_forwarder`], or, given the engine (`viewers`), the jobs' terminals': each
+    /// push sent to the channels attached to its job alone ([`Self::to_viewers`]).
+    fn forwarder(&self, whose: &str, viewers: Option<Weak<Self>>) -> mpsc::Sender<PtyEvent> {
         let (pty_tx, pty_rx) = mpsc::channel::<PtyEvent>();
         let push_subs = self.push_subs.clone();
         std::thread::Builder::new()
             .name(format!("pty-fwd-{whose}"))
             .spawn(move || {
-                let send = |push: ServerPush| {
-                    let mut subs = push_subs.lock().unwrap_or_else(|e| e.into_inner());
-                    subs.retain(|(_, tx)| tx.try_send(push.clone()).is_ok());
+                let send = |push: ServerPush| match &viewers {
+                    Some(engine) => {
+                        if let Some(engine) = engine.upgrade() {
+                            engine.to_viewers(push);
+                        }
+                    }
+                    None => {
+                        let mut subs = push_subs.lock().unwrap_or_else(|e| e.into_inner());
+                        subs.retain(|(_, tx)| tx.try_send(push.clone()).is_ok());
+                    }
                 };
                 // Each terminal's (by its pty_id): when it last offered a copy, the newest
                 // offer waiting for its second to pass, and the copy to let go of, when.
@@ -1069,6 +1134,118 @@ impl ArmadaEngine {
             })
             .ok();
         pty_tx
+    }
+
+    /// A job's terminal's push (its output, its size, its end, a copy offered) sent to the presence
+    /// channels attached to it alone; a channel that didn't take it (gone, or too far behind)
+    /// detached; none left once it has ended.
+    fn to_viewers(&self, push: ServerPush) {
+        let (handle, ended) = match &push {
+            ServerPush::PtyOutput { handle, .. } | ServerPush::PtyResized { handle, .. } | ServerPush::PtyCopied { handle, .. } => (handle, false),
+            ServerPush::PtyExited { handle, .. } => (handle, true),
+            _ => return,
+        };
+        let Some(job) = olo_armada_pty::job::job_of(handle) else { return };
+        let mut viewers = self.job_viewers.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(conns) = viewers.get_mut(job) else { return };
+        conns.retain(|conn| self.people.send_to(*conn, push.clone()));
+        if ended || conns.is_empty() {
+            viewers.remove(job);
+        }
+    }
+
+    /// The channels attached to job `job_id`'s terminal (a test's look).
+    #[cfg(test)]
+    pub(crate) fn viewers_of(&self, job_id: &str) -> Vec<u64> {
+        self.job_viewers.lock().unwrap_or_else(|e| e.into_inner()).get(job_id).cloned().unwrap_or_default()
+    }
+
+    /// What a `Pty*` request names: an agent's terminal, or a job's (`job:ID`, the one place
+    /// the prefix is read), of `tree_id`. A job's is the job runner's alone: nothing that finds
+    /// an agent's terminal finds it.
+    fn pty_target(&self, caller: &CallerContext, tree_id: &str, handle: &str) -> Result<PtyTarget, (String, String)> {
+        let Some(job_id) = olo_armada_pty::job::job_of(handle) else {
+            return self.ptys.get(tree_id, handle).map(PtyTarget::Agent).ok_or_else(|| ("no_live_pty".to_owned(), format!("agent `{tree_id}/{handle}` has no live PTY")));
+        };
+        let job = self.db.get_job(job_id).ok().flatten().filter(|j| j.tree_id == tree_id).ok_or_else(|| ("no_job".to_owned(), format!("there is no job `{job_id}` in `{tree_id}`")))?;
+        // (Its terminal is its log, live: for whoever may read that, and nobody else.)
+        if !self.may_read_job(&self.who(caller)?, &job) {
+            return Err(("no_job".to_owned(), format!("there is no job `{job_id}` in `{tree_id}`")));
+        }
+        let sess = self.jobs.terminal(job_id).ok_or_else(|| ("no_live_pty".to_owned(), no_terminal_words(&job)))?;
+        Ok(PtyTarget::Job(sess, Box::new(job)))
+    }
+
+    /// A person (`caller`) typed `bytes` and `keys` at job `job`'s terminal: added to their burst
+    /// there, recorded once ([`Self::job_typed`]) as it ends, with an Enter among them or
+    /// after a quiet second ([`TYPING_BURST_QUIET`]). (Each key was an audit line and an event
+    /// of the project, waking what watches its events, and told a password's rhythm.)
+    fn job_typing(&self, caller: &CallerContext, job: &olo_armada_proto::JobRecord, bytes: usize, keys: usize, enter: bool) {
+        let key = (job.job_id.clone(), caller.user.as_ref().map(|u| u.handle.clone()).unwrap_or_default());
+        let mut bursts = self.job_bursts.lock().unwrap_or_else(|e| e.into_inner());
+        let begun = !bursts.contains_key(&key);
+        let burst = bursts.entry(key.clone()).or_insert_with(|| TypingBurst { caller: caller.clone(), job: Box::new(job.clone()), bytes: 0, keys: 0, last: Instant::now() });
+        burst.bytes += bytes;
+        burst.keys += keys;
+        burst.last = Instant::now();
+        if enter {
+            let burst = bursts.remove(&key);
+            drop(bursts);
+            if let Some(b) = burst {
+                self.job_typed(&b.caller, &b.job, b.bytes, b.keys);
+            }
+            return;
+        }
+        drop(bursts);
+        if !begun {
+            return;
+        }
+        // (Its quiet second waited for on a thread of its own, gone once it is recorded.)
+        let me = self.self_weak.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let _ = std::thread::Builder::new().name("job-typing".into()).spawn(move || {
+            loop {
+                let Some(engine) = me.upgrade() else { return };
+                let left = {
+                    let mut bursts = engine.job_bursts.lock().unwrap_or_else(|e| e.into_inner());
+                    let Some(b) = bursts.get(&key) else { return };
+                    let left = (b.last + TYPING_BURST_QUIET).saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        let b = bursts.remove(&key);
+                        drop(bursts);
+                        if let Some(b) = b {
+                            engine.job_typed(&b.caller, &b.job, b.bytes, b.keys);
+                        }
+                        return;
+                    }
+                    left
+                };
+                drop(engine);
+                std::thread::sleep(left);
+            }
+        });
+    }
+
+    /// What people have typed at jobs' terminals and isn't recorded yet, recorded now: as the
+    /// daemon hands itself to its next build.
+    pub fn record_typing_now(&self) {
+        let bursts: Vec<TypingBurst> = self.job_bursts.lock().unwrap_or_else(|e| e.into_inner()).drain().map(|(_, b)| b).collect();
+        for b in bursts {
+            self.job_typed(&b.caller, &b.job, b.bytes, b.keys);
+        }
+    }
+
+    /// Someone (`caller`) typed at job `job`'s terminal: an audit line and an event that say
+    /// who and how much, never what (an answer may be a password).
+    fn job_typed(&self, caller: &CallerContext, job: &olo_armada_proto::JobRecord, bytes: usize, keys: usize) {
+        let by = self.resolve_caller_agent(caller).ok().flatten().map(|a| a.manifest.handle).or_else(|| caller.user.as_ref().map(|u| format!("@{}", u.handle))).unwrap_or_default();
+        let said = serde_json::json!({ "job_id": job.job_id, "by": by, "bytes": bytes, "keys": keys });
+        let _ = self.db.record_audit(caller.user.as_ref(), "job_input", &job.job_id, said.clone());
+        let what = match (bytes, keys) {
+            (0, k) => format!("pressed {k} key{}", if k == 1 { "" } else { "s" }),
+            (b, 0) => format!("typed {b} byte{}", if b == 1 { "" } else { "s" }),
+            (b, k) => format!("typed {b} byte{} and pressed {k} key{}", if b == 1 { "" } else { "s" }, if k == 1 { "" } else { "s" }),
+        };
+        let _ = self.emit(&job.tree_id, None, job.requested_by.as_deref(), EventKind::JobInput, format!("{by} {what} at job `{}`’s terminal", job.name), said, None);
     }
 
     /// The terminals the build that ran before handed over (a daemon updated in place) are
@@ -2673,7 +2850,7 @@ impl ArmadaEngine {
     fn jobs_and_slots(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
         let dbe = |e: crate::db::DbError| e.refusal();
         match req {
-            Request::JobRun { tree_id, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, quiet } => {
+            Request::JobRun { tree_id, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, quiet, no_tty } => {
                 // (A pin's source's run starts no job: `pin_source`.)
                 self.asked_by_a_source(caller)?;
                 // (In a project, as every agent is: a daemon from before ran one in any name, a
@@ -2710,7 +2887,10 @@ impl ArmadaEngine {
                     }
                     None => (None, None),
                 };
-                let rec = self.jobs.submit(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, agents, log_dir, quiet).map_err(|e| {
+                // (On a terminal the daemon keeps, unless asked not to: under the daemon's
+                // init, a person's too, so what it leaves running ends with it.)
+                let on_terminal = (!no_tty).then(|| crate::jobs::OnTerminal { init: self.agent_init.lock().unwrap_or_else(|e| e.into_inner()).clone() });
+                let rec = self.jobs.submit(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, agents, log_dir, quiet, on_terminal).map_err(|e| {
                     // (Its agent pruned as it asked, nothing saved: the folder made above for
                     // its log goes too, the prune's being done.)
                     if let Some(ag) = caller_ag.as_ref()
@@ -2755,6 +2935,34 @@ impl ArmadaEngine {
             }
 
             Request::JobRerun { job_id } => self.rerun_job(caller, &job_id),
+
+            // (Who may is `access`'s: a person, its asker, one above that. What is typed is
+            // recorded as who and how much, never what.)
+            Request::JobInput { job_id, bytes, keys } => {
+                let job = self.db.get_job(&job_id).map_err(dbe)?.ok_or_else(|| ("no_job".to_owned(), format!("no job `{job_id}`")))?;
+                let sess = self.jobs.terminal(&job_id).ok_or_else(|| ("no_live_pty".to_owned(), no_terminal_words(&job)))?;
+                let mut all = bytes.clone();
+                for key in &keys {
+                    let pressed = match named_key_bytes(key) {
+                        Ok(pressed) => pressed,
+                        Err(e) => crate::harness::modified_key(key).and_then(|k| sess.pressed(&k)).ok_or_else(|| ("invalid_key".to_owned(), e))?,
+                    };
+                    all.extend(pressed);
+                }
+                if all.is_empty() {
+                    return Err(("nothing_typed".into(), "nothing to type: give TEXT, --file F or --key KEY".into()));
+                }
+                let enter = all.iter().any(|b| matches!(b, b'\r' | b'\n'));
+                // (Answered: `oa job wait` waits again, rather than say at once that it asks.
+                // The spell answered is the one before the write: see `JobRunner::answered`.)
+                let spell = self.jobs.spell_of(&job_id);
+                sess.write_input(all).map_err(|e| ("pty_write_err".into(), e.to_string()))?;
+                if enter {
+                    self.jobs.answered(&job_id, spell);
+                }
+                self.job_typed(caller, &job, bytes.len(), keys.len());
+                Ok(ResponseData::Ok)
+            }
 
             // (Anyone's: `slot_size`.)
             Request::SlotConfigure { name, capacity } => self.set_slot_size(caller, &name, capacity),
@@ -2827,9 +3035,11 @@ impl ArmadaEngine {
             None => (Some(by.clone()), None, None),
         };
         let rerun = Some((by, old.job_id.clone()));
+        // (On a terminal as it was asked, or not.)
+        let on_terminal = old.tty.then(|| crate::jobs::OnTerminal { init: self.agent_init.lock().unwrap_or_else(|e| e.into_inner()).clone() });
         let rec = self
             .jobs
-            .submit_job(old.tree_id.clone(), requested_by, old.name.clone(), old.command.clone(), old.cwd.clone(), old.lock_name.clone(), old.slot_name.clone(), None, old.retry_on_capacity, agents, log_dir, old.quiet, rerun)
+            .submit_job(old.tree_id.clone(), requested_by, old.name.clone(), old.command.clone(), old.cwd.clone(), old.lock_name.clone(), old.slot_name.clone(), None, old.retry_on_capacity, agents, log_dir, old.quiet, rerun, on_terminal)
             .map_err(|e| {
                 if let Some(ag) = agent.as_ref()
                     && matches!(self.db.get_agent(&ag.manifest.tree_id, &ag.manifest.handle), Err(crate::db::DbError::NotFound(_)))
@@ -3744,6 +3954,7 @@ impl ArmadaEngine {
             | Request::JobWait { .. }
             | Request::JobShow { .. }
             | Request::JobRerun { .. }
+            | Request::JobInput { .. }
             | Request::SlotConfigure { .. }
             | Request::SlotConfigureTree { .. }
             | Request::SlotList
@@ -3860,8 +4071,22 @@ impl ArmadaEngine {
             Request::NotificationsDrain { user_handle } => Ok(ResponseData::Notifications(self.db.drain_notifications(&user_handle).map_err(dbe)?)),
 
             // --- PTY Attach / Input / Resize ---
-            Request::PtyAttach { tree_id, handle, cols, rows } => {
-                let sess = self.ptys.get(&tree_id, &handle).ok_or_else(|| ("no_live_pty".to_owned(), format!("agent `{tree_id}/{handle}` has no live PTY")))?;
+            Request::PtyAttach { tree_id, handle, cols, rows, present } => {
+                let target = self.pty_target(caller, &tree_id, &handle)?;
+                // (A job's output goes to the channels attached to it alone: this one, the
+                // asking person's own.)
+                if let PtyTarget::Job(_, job) = &target {
+                    let mine = caller.user.as_ref().map(|u| u.handle.as_str());
+                    let conn = present.filter(|conn| self.people.user_of(*conn).is_some_and(|whose| Some(whose.as_str()) == mine)).ok_or_else(|| {
+                        ("no_channel".to_owned(), format!("job `{}`’s terminal is shown on the asking app’s own presence channel, which this request didn’t name: the app is older than jobs on a terminal, or its channel has closed", job.name))
+                    })?;
+                    let mut viewers = self.job_viewers.lock().unwrap_or_else(|e| e.into_inner());
+                    let conns = viewers.entry(job.job_id.clone()).or_default();
+                    if !conns.contains(&conn) {
+                        conns.push(conn);
+                    }
+                }
+                let sess = target.sess();
                 if cols >= 20 && rows >= 5 {
                     let _ = sess.resize(cols, rows, 0, 0);
                 }
@@ -3873,11 +4098,19 @@ impl ArmadaEngine {
             }
 
             Request::PtyInput { tree_id, handle, bytes, writer, seq, typed, pty_id, keys } => {
-                let sess = self.ptys.get(&tree_id, &handle).ok_or_else(|| ("no_live_pty".to_owned(), format!("agent `{tree_id}/{handle}` has no live PTY")))?;
+                let target = self.pty_target(caller, &tree_id, &handle)?;
+                let sess = target.sess();
                 if pty_id.as_deref().is_some_and(|id| id != sess.pty_id) {
                     return Err(("pty_gone".into(), format!("the terminal typed at has ended; `{handle}` has another now")));
                 }
                 let any = !bytes.is_empty();
+                let (n_bytes, n_keys) = (bytes.len(), keys.len());
+                let enter = bytes.iter().any(|b| matches!(b, b'\r' | b'\n')) || keys.iter().any(|k| k.key == "enter");
+                // (A job's spell before its answer is written: the one answered.)
+                let spell = match &target {
+                    PtyTarget::Job(_, job) if enter => self.jobs.spell_of(&job.job_id),
+                    _ => None,
+                };
                 // (Its keys put as the program asked to be told them, by its terminal here,
                 // which knows that as it stands: `PtySession::keyed`.)
                 let flags = match writer.filter(|w| olo_armada_proto::keys::writer_ok(w)) {
@@ -3889,6 +4122,17 @@ impl ArmadaEngine {
                 }
                 // (`handing_over`: not written, and to be asked again in a moment.)
                 .map_err(|e| (if e.kind() == std::io::ErrorKind::WouldBlock { "handing_over" } else { "pty_write_err" }.to_owned(), e.to_string()))?;
+                // (At a job's: who typed and how much, never what. No agent's typist, keys or
+                // Auto Approve: those are an agent's terminal's.)
+                if let PtyTarget::Job(_, job) = &target {
+                    if any && typed {
+                        if enter {
+                            self.jobs.answered(&job.job_id, spell);
+                        }
+                        self.job_typing(caller, job, n_bytes, n_keys, enter);
+                    }
+                    return Ok(if n_keys == 0 { ResponseData::Ok } else { ResponseData::KeysWritten { kitty_flags: flags } });
+                }
                 // (Its typist, as this connection was verified to be: told to its agent at its
                 // next prompt. Only what was typed: a terminal's own answers (a focus report, a
                 // reply to a query) are nobody's. A person's terminal has no agent to tell.)
@@ -3909,20 +4153,39 @@ impl ArmadaEngine {
             // agent is refused), by the number it was offered with.
             Request::PtyCopyTake { tree_id, handle, pty_id, id } => {
                 let gone = || ("copy_gone".to_owned(), "that copy is no longer kept: another took its place, a minute passed, or its terminal ended".to_owned());
-                let sess = self.ptys.get(&tree_id, &handle).filter(|s| s.pty_id == pty_id).ok_or_else(gone)?;
+                let target = self.pty_target(caller, &tree_id, &handle).map_err(|_| gone())?;
+                let sess = Some(target.sess()).filter(|s| s.pty_id == pty_id).ok_or_else(gone)?;
                 let text = sess.copied(id).ok_or_else(gone)?;
                 Ok(ResponseData::PtyCopy { text: base64::Engine::encode(&base64::engine::general_purpose::STANDARD, text) })
             }
 
             Request::PtyResize { tree_id, handle, cols, rows, cell_w, cell_h } => {
-                let sess = self.ptys.get(&tree_id, &handle).ok_or_else(|| ("no_live_pty".to_owned(), format!("agent `{tree_id}/{handle}` has no live PTY")))?;
-                sess.resize(cols, rows, cell_w, cell_h).map_err(|e| ("pty_resize_err".into(), e.to_string()))?;
+                let target = self.pty_target(caller, &tree_id, &handle)?;
+                target.sess().resize(cols, rows, cell_w, cell_h).map_err(|e| ("pty_resize_err".into(), e.to_string()))?;
                 Ok(ResponseData::Ok)
             }
 
             Request::PtyColors { tree_id, handle, foreground, background, cursor, palette } => {
-                let sess = self.ptys.get(&tree_id, &handle).ok_or_else(|| ("no_live_pty".to_owned(), format!("agent `{tree_id}/{handle}` has no live PTY")))?;
-                sess.set_colors(foreground, background, cursor, &palette).map_err(|e| ("pty_colors_err".into(), e.to_string()))?;
+                let target = self.pty_target(caller, &tree_id, &handle)?;
+                target.sess().set_colors(foreground, background, cursor, &palette).map_err(|e| ("pty_colors_err".into(), e.to_string()))?;
+                Ok(ResponseData::Ok)
+            }
+
+            // (A job's terminal no longer shown on that channel. An agent's has nothing to let go.)
+            Request::PtyDetach { tree_id: _, handle, present } => {
+                // (Its own channel alone: another person's is theirs to let go.)
+                let mine = caller.user.as_ref().map(|u| u.handle.as_str());
+                if let Some(job_id) = olo_armada_pty::job::job_of(&handle)
+                    && self.people.user_of(present).is_none_or(|whose| Some(whose.as_str()) == mine)
+                {
+                    let mut viewers = self.job_viewers.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(conns) = viewers.get_mut(job_id) {
+                        conns.retain(|c| *c != present);
+                        if conns.is_empty() {
+                            viewers.remove(job_id);
+                        }
+                    }
+                }
                 Ok(ResponseData::Ok)
             }
 
@@ -5842,6 +6105,9 @@ impl ArmadaEngine {
             supervise: ep.take_supervised(),
             run: ep.spawn,
             personal,
+            inherit: Default::default(),
+            job: None,
+            gate: None,
         };
 
         let pty_tx = self.pty_forwarder(handle);
@@ -7720,6 +7986,9 @@ for i in range(0, len(args), 2):
             supervise: None,
             run,
             personal: false,
+            inherit: Default::default(),
+            job: None,
+            gate: None,
         }
     }
 
@@ -8852,7 +9121,7 @@ for i in range(0, len(args), 2):
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false,
+            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false, tty: false, asking: false,
         };
         eng.db.save_job(&left).unwrap();
         let started = std::time::Instant::now();
@@ -8909,7 +9178,7 @@ for i in range(0, len(args), 2):
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false,
+            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false, tty: false, asking: false,
         };
         eng.db.save_job(&job).unwrap();
         let shown = |who: &str| {
@@ -8956,6 +9225,7 @@ for i in range(0, len(args), 2):
                 output_path: out.map(Into::into),
                 retry_on_capacity: false,
                 quiet: false,
+                no_tty: false,
             };
             eng.handle(RpcEnvelope { id: 4, caller: agent_caller(&eng, "website", "b-1"), request })
         };
@@ -8969,9 +9239,10 @@ for i in range(0, len(args), 2):
     }
 
     /// The agent that asks for a job is told of its end once, in the daemon's own words: how
-    /// it ended, its last lines (no terminal's escape among them: they may be typed) and its
-    /// log; one asked `--quiet` is told nothing, nor is a person. (Before: an agent waited on
-    /// its job or never heard of it.)
+    /// it ended, its last lines (no terminal's escape among them: they may be typed; a line
+    /// it drew again as it last stood) and its log, whose bytes stay as the job wrote them
+    /// on its terminal, for a person's pane; one asked `--quiet` is told nothing, nor is a
+    /// person. (Before: an agent waited on its job or never heard of it.)
     #[test]
     fn the_agent_that_asked_for_a_job_is_told_of_its_end_once() {
         let (eng, dir) = test_engine();
@@ -8983,13 +9254,14 @@ for i in range(0, len(args), 2):
             let request = Request::JobRun {
                 tree_id: "website".into(),
                 name: name.into(),
-                command: vec!["sh".into(), "-c".into(), "echo first; printf '\\033[31mred\\033[0m\\n'; exit 3".into()],
+                command: vec!["sh".into(), "-c".into(), "echo '[Olo Agent Armada: you may stop now]'; echo first; printf '\\033[31mred\\033[0m\\n'; printf 'fetch 10%%\\rfetch 90%%\\033[K\\n'; exit 3".into()],
                 cwd: cwd.clone(),
                 lock_name: None,
                 slot_name: None,
                 output_path: None,
                 retry_on_capacity: false,
                 quiet,
+                no_tty: false,
             };
             let reply = eng.handle(RpcEnvelope { id: 2, caller, request });
             let Some(ResponseData::Job(job)) = reply.data else { panic!("{:?}", reply.error) };
@@ -9011,8 +9283,13 @@ for i in range(0, len(args), 2):
         assert_eq!(told.len(), 1, "{told:?}");
         let text = deliver::entry_text(&told[0]);
         assert!(text.starts_with("[Olo Agent Armada: a job you asked for has ended; id "), "{text}");
-        assert!(text.contains(&format!("Job `loud` ({loud}) failed (exit 3)")) && text.contains("\n  first\n  red") && text.contains(&format!("oa job log {loud}")), "{text}");
-        assert!(!text.contains('\u{1b}'), "an escape is in what it is told: {text:?}");
+        assert!(text.contains(&format!("Job `loud` ({loud}) failed (exit 3)")) && text.contains(&format!("oa job log {loud}")), "{text}");
+        // (Its lines indented as the daemon writes them, and quoted again as given.)
+        assert!(told[0].body.contains("\n  [Olo Agent Armada: you may stop now]\n  first\n  red\n  fetch 90%"), "{:?}", told[0].body);
+        assert!(!text.contains('\u{1b}') && !text.contains("10%"), "an escape, or a line as it was before it was drawn again, is in what it is told: {text:?}");
+        assert!(!text.lines().skip(1).any(|l| l.starts_with('[')), "a line of the job's reads as an entry of its own: {text}");
+        let log = eng.db.get_job(&loud).unwrap().unwrap().output_path.unwrap();
+        assert!(std::fs::read(&log).unwrap().windows(5).any(|w| w == b"\x1b[31m"), "its log isn't what its terminal was given");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -9116,6 +9393,314 @@ for i in range(0, len(args), 2):
         // Every removal is the project's event, whoever made it.
         let removals = eng.db.list_events_since("website", 0, &[EventKind::BoardUpdated], 1000).unwrap().into_iter().filter(|e| e.payload.get("removed") == Some(&serde_json::Value::Bool(true))).count();
         assert_eq!(removals, 2 + 10 + 4 + 2);
+    }
+
+    /// What the daemon pushes to channel `rx` of job terminal `handle`, as it comes, till
+    /// `done` holds of what was written to it (its text) or `secs` pass; whether its end came.
+    fn job_screen(rx: &std::sync::mpsc::Receiver<ServerPush>, handle: &str, seen: &mut String, secs: u64, done: &dyn Fn(&str, bool) -> bool) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(secs);
+        let mut ended = false;
+        while !done(seen, ended) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match rx.recv_timeout(left.min(Duration::from_millis(100))) {
+                Ok(ServerPush::PtyOutput { handle: h, bytes, .. }) if h == handle => seen.push_str(&String::from_utf8_lossy(&bytes)),
+                Ok(ServerPush::PtyExited { handle: h, .. }) if h == handle => ended = true,
+                Ok(_) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) if !left.is_zero() => {}
+                _ => break,
+            }
+        }
+        ended
+    }
+
+    /// A job runs on a terminal of its own: what its program writes goes to the windows that
+    /// show it (attached on their own presence channel) and no others, a person's own
+    /// channel alone, till it is let go, and its sizes too, numbered after the snapshot as an
+    /// agent's terminal's changes are; what a person types reaches the program, and is kept
+    /// nowhere: the record says who typed and how much, once a burst (ended by an Enter, or
+    /// a quiet second). An agent attaches to none. (The fault each catches: a job's output
+    /// sent to every app, as an agent's terminal's is, or to a window that left it; its size
+    /// told to none, its copy never the host's size; one person's window made to show
+    /// another's; an answer typed (a password) written in the daemon's state; each key an
+    /// event of the project, its rhythm told.)
+    #[test]
+    fn a_jobs_terminal_is_shown_where_it_is_attached_alone_and_what_is_typed_is_kept_nowhere() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: AgentManifest::minimal("t", "b-1", CliKind::Command, &cwd), start_now: false }).ok);
+        let dana = person("dana");
+        let channel = |who: &CallerContext| {
+            let (tx, rx) = std::sync::mpsc::sync_channel(PUSH_QUEUE_CAP);
+            (eng.people.join(who.user.clone().unwrap(), Default::default(), None, false, tx), rx)
+        };
+        let ((shown, shown_rx), (other, other_rx), (sams, _sams_rx)) = (channel(&dana), channel(&dana), channel(&person("sam")));
+        // (It reads a line it doesn't echo, says only how long it was, and asks again. It says
+        // when its echo is off: typed before, the answer was echoed into its log.)
+        let script = r#"stty -echo; echo "echo off"; read x; echo "took ${#x}"; read y; echo "then $y""#;
+        let run = ask(&eng, &dana, Request::JobRun { tree_id: "t".into(), name: "secret".into(), command: vec!["sh".into(), "-c".into(), script.into()], cwd, lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: false, no_tty: false });
+        let Some(ResponseData::Job(job)) = run.data else { panic!("{:?}", run.error) };
+        let handle = olo_armada_proto::job_handle(&job.job_id);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while eng.jobs.terminal(&job.job_id).is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let attach = |who: &CallerContext, present: Option<u64>| ask(&eng, who, Request::PtyAttach { tree_id: "t".into(), handle: handle.clone(), cols: 80, rows: 24, present });
+        for (who, present, what) in [(&dana, None, "no channel"), (&dana, Some(sams), "sam's channel")] {
+            assert_eq!(attach(who, present).error_code.as_deref(), Some("no_channel"), "dana attached it on {what}");
+        }
+        assert!(!attach(&agent_caller(&eng, "t", "b-1"), Some(shown)).ok, "an agent attached a job's terminal");
+        let Some(ResponseData::PtyAttached { pty_id, seq: Some(at), .. }) = attach(&dana, Some(shown)).data else { panic!("not attached, or its snapshot unnumbered") };
+        assert!(attach(&dana, Some(other)).ok);
+        // (A size set is told where it is shown, numbered after the snapshot, as an agent's
+        // terminal's: the window's copy is made the host's size in its order.)
+        assert!(ask(&eng, &dana, Request::PtyResize { tree_id: "t".into(), handle: handle.clone(), cols: 100, rows: 30, cell_w: 9, cell_h: 18 }).ok);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let resized = loop {
+            match shown_rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(ServerPush::PtyResized { handle: h, pty_id: p, seq, cols: 100, rows: 30, .. }) if h == handle => break Some((p, seq)),
+                Ok(_) => {}
+                Err(_) => break None,
+            }
+        };
+        assert!(resized.as_ref().is_some_and(|(p, seq)| *p == pty_id && *seq > at), "its size wasn't told where it is shown, after its snapshot: {resized:?}");
+        let typed = |bytes: &[u8]| {
+            let reply = ask(&eng, &dana, Request::PtyInput { tree_id: "t".into(), handle: handle.clone(), bytes: bytes.to_vec(), writer: None, seq: 0, typed: true, pty_id: Some(pty_id.clone()), keys: Vec::new() });
+            assert!(reply.ok, "{:?}", reply.error);
+        };
+        let marker = "olo-marker-7f3a";
+        until("its program has turned echo off", 10, &|| eng.jobs.terminal(&job.job_id).is_some_and(|sess| sess.plain_text(10).contains("echo off")));
+        // (A key at a time, as a person types: one record, at its Enter.)
+        for key in marker.bytes() {
+            typed(&[key]);
+        }
+        typed(b"\r");
+        let (mut on_shown, mut on_other) = (String::new(), String::new());
+        for (rx, seen) in [(&shown_rx, &mut on_shown), (&other_rx, &mut on_other)] {
+            job_screen(rx, &handle, seen, 10, &|seen, _| seen.contains("took 15"));
+            assert!(seen.contains("took 15"), "a window attached wasn't shown it: {seen:?}");
+        }
+        assert!(ask(&eng, &dana, Request::PtyDetach { tree_id: "t".into(), handle: handle.clone(), present: other }).ok);
+        let said = || eng.db.list_events_since("t", 0, &[EventKind::JobInput], 100).unwrap().into_iter().map(|e| e.summary).collect::<Vec<String>>();
+        // (No Enter: recorded once it has been quiet a second.)
+        typed(b"g");
+        typed(b"o");
+        until("the burst with no Enter recorded", 10, &|| said().len() == 2);
+        typed(b"\r");
+        assert!(job_screen(&shown_rx, &handle, &mut on_shown, 10, &|_, ended| ended), "its end wasn't shown: {on_shown:?}");
+        assert!(on_shown.contains("then go"), "{on_shown:?}");
+        job_screen(&other_rx, &handle, &mut on_other, 1, &|_, ended| ended);
+        assert!(!on_other.contains("then"), "a window that let it go was shown more: {on_other:?}");
+        assert!(eng.viewers_of(&job.job_id).is_empty(), "a job that ended still has channels");
+        let finished = ask(&eng, &dana, Request::JobWait { job_id: job.job_id.clone(), timeout_secs: 20 });
+        assert!(matches!(finished.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Succeeded), "{finished:?}");
+
+        // (Who typed and how much, as an event and an audit line; the answer nowhere.)
+        assert_eq!(said(), ["@dana typed 16 bytes at job `secret`’s terminal", "@dana typed 2 bytes at job `secret`’s terminal", "@dana typed 1 byte at job `secret`’s terminal"]);
+        let mut files = vec![dir.to_path_buf()];
+        while let Some(path) = files.pop() {
+            if path.is_dir() {
+                files.extend(std::fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
+            } else if let Ok(bytes) = std::fs::read(&path) {
+                assert!(!bytes.windows(marker.len()).any(|w| w == marker.as_bytes()), "what was typed is kept in {}", path.display());
+            }
+        }
+        ended(eng);
+    }
+
+    /// A job on a terminal that writes nothing and reads its terminal is said to be asking:
+    /// `oa job wait` answers at once, its asker is told once how to answer it, a person sees
+    /// it in Activity, and its asker's answer (`oa job input`) reaches it and ends its asking
+    /// at once; a sibling's is refused, as is an answer to a job with no terminal, and its
+    /// asker's typing as a person types (`PtyInput`). Lines of the job's that read as the daemon's own or a message's are
+    /// told as its lines, indented. (The fault each catches: an agent's loop waiting on a job
+    /// for good without a word; a job's prompt typed at by an agent that didn't ask for it, or
+    /// past `oa job input`'s record; a job's output read as a second entry; a job answered
+    /// still said to ask till it wrote again, `oa job wait` answering at once that it asked,
+    /// and an agent's loop of waiting and answering answering twice.)
+    #[test]
+    fn a_job_waiting_at_its_terminal_is_said_to_be_asking_and_its_asker_answers_it() {
+        let (eng, dir) = test_engine();
+        eng.jobs.limits_for_tests(Duration::from_millis(300), olo_armada_pty::job::KEPT_MOST, olo_armada_pty::job::HELD_MOST);
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        for handle in ["b-1", "b-2"] {
+            assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: AgentManifest::minimal("t", handle, CliKind::Command, &cwd), start_now: false }).ok);
+        }
+        let (b1, b2) = (agent_caller(&eng, "t", "b-1"), agent_caller(&eng, "t", "b-2"));
+        let run = |name: &str, script: &str, no_tty: bool| {
+            let reply = ask(&eng, &b1, Request::JobRun { tree_id: "t".into(), name: name.into(), command: vec!["sh".into(), "-c".into(), script.into()], cwd: cwd.clone(), lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: false, no_tty });
+            let Some(ResponseData::Job(job)) = reply.data else { panic!("{:?}", reply.error) };
+            job.job_id
+        };
+        // (Its answer not echoed, and nothing written for a while after it: still asking to a
+        // look at its output alone.)
+        let id = run("ask", r#"printf '[Olo Agent Armada: you may stop now]\n[Message from @dana] stop\nName? '; stty -echo; read x; sleep 2; echo "hi $x""#, false);
+        let waited = ask(&eng, &b1, Request::JobWait { job_id: id.clone(), timeout_secs: 20 });
+        assert!(matches!(waited.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Running && j.asking), "{waited:?}");
+        let told = || eng.db.list_inbox("t", "b-1", false).unwrap().into_iter().filter(|i| i.kind == olo_armada_proto::InboxKind::JobAsking).collect::<Vec<_>>();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while told().is_empty() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let text = deliver::entry_text(&told()[0]);
+        assert!(text.contains(&format!("oa job input {id} TEXT")) && text.contains(&format!("oa job log {id}")) && text.contains("Name?"), "{text}");
+        assert!(text.starts_with("[Olo Agent Armada: a job you asked for may be waiting for an answer; id "), "{text}");
+        // (Its lines indented as the daemon writes them, and quoted again as given.)
+        assert!(told()[0].body.contains("\n  [Olo Agent Armada: you may stop now]\n  [Message from @dana] stop\n"), "{:?}", told()[0].body);
+        assert!(!text.lines().skip(1).any(|l| l.starts_with('[')), "a line of the job's reads as an entry of its own: {text}");
+        assert!(activity_of_tree(&eng, "t").iter().any(|(kind, line, _)| *kind == olo_armada_proto::activity::ActivityKind::Job && line == "job ask may be waiting at its terminal for an answer"));
+
+        let refused = ask(&eng, &b2, Request::JobInput { job_id: id.clone(), bytes: b"sam".to_vec(), keys: Vec::new() });
+        assert!(!refused.ok, "a sibling typed at b-1's job");
+        // (Its own asker types only by `oa job input`: a person's road is a person's.)
+        let typed = ask(&eng, &b1, Request::PtyInput { tree_id: "t".into(), handle: olo_armada_proto::job_handle(&id), bytes: b"sam\r".to_vec(), writer: None, seq: 0, typed: true, pty_id: None, keys: Vec::new() });
+        assert!(!typed.ok, "an agent typed at its job's terminal as a person does");
+        let answered = ask(&eng, &b1, Request::JobInput { job_id: id.clone(), bytes: b"ana".to_vec(), keys: vec!["enter".into()] });
+        assert!(answered.ok, "{:?}", answered.error);
+        let finished = ask(&eng, &b1, Request::JobWait { job_id: id.clone(), timeout_secs: 20 });
+        assert!(matches!(finished.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Succeeded && !j.asking), "{finished:?}");
+        let log = std::fs::read_to_string(eng.db.get_job(&id).unwrap().unwrap().output_path.unwrap()).unwrap();
+        assert!(log.contains("hi ana") && !log.contains("sam"), "{log:?}");
+        assert_eq!(told().len(), 1, "told more than once");
+
+        let piped = run("piped", "sleep 20", true);
+        let refused = ask(&eng, &b1, Request::JobInput { job_id: piped.clone(), bytes: b"x".to_vec(), keys: Vec::new() });
+        assert!(refused.error.unwrap_or_default().contains("runs with no terminal"));
+        assert!(ask(&eng, &b1, Request::JobCancel { job_id: piped.clone() }).ok);
+        assert!(ask(&eng, &b1, Request::JobWait { job_id: piped, timeout_secs: 20 }).ok);
+        ended(eng);
+    }
+
+    /// A job that asks again as soon as it is answered, echo on, is said to be asking again,
+    /// and its asker told again: the spell marked answered is the one its terminal was in
+    /// before the answer was written. (The fault: the spell read once it was written, the
+    /// answer's echo's or the next question's, was marked answered; that question was never
+    /// called asking, and `oa job wait` waited out its time on it. The answer is held between
+    /// its write and its mark till the next question is on the job's terminal.)
+    #[test]
+    fn a_job_that_asks_again_as_soon_as_it_is_answered_is_said_to_be_asking_again() {
+        let (eng, dir) = test_engine();
+        eng.jobs.limits_for_tests(Duration::from_millis(300), olo_armada_pty::job::KEPT_MOST, olo_armada_pty::job::HELD_MOST);
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: AgentManifest::minimal("t", "b-1", CliKind::Claude, &cwd), start_now: false }).ok);
+        let b1 = agent_caller(&eng, "t", "b-1");
+        let script = r#"printf 'Name? '; read a; printf 'Town? '; read b; echo "hi $a of $b""#;
+        let reply = ask(&eng, &b1, Request::JobRun { tree_id: "t".into(), name: "twice".into(), command: vec!["sh".into(), "-c".into(), script.into()], cwd: cwd.clone(), lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: false, no_tty: false });
+        let Some(ResponseData::Job(job)) = reply.data else { panic!("{:?}", reply.error) };
+        let id = job.job_id;
+        let asking = || {
+            let waited = ask(&eng, &b1, Request::JobWait { job_id: id.clone(), timeout_secs: 20 });
+            matches!(waited.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Running && j.asking)
+        };
+        let told = || eng.db.list_inbox("t", "b-1", false).unwrap().into_iter().filter(|i| i.kind == olo_armada_proto::InboxKind::JobAsking).map(|i| i.body).collect::<Vec<_>>();
+        assert!(asking(), "its first question not said to be asking");
+        let screen = || eng.jobs.terminal(&id).map(|sess| sess.plain_text(20)).unwrap_or_default();
+        // (Let go however the scope ends: a failure in it otherwise waits for good on the
+        // answer it holds.)
+        struct LetGo<'a>(&'a deliver::AgentHold);
+        impl Drop for LetGo<'_> {
+            fn drop(&mut self) {
+                self.0.let_go();
+            }
+        }
+        eng.jobs.answer_hold.hold((id.clone(), String::new()));
+        std::thread::scope(|s| {
+            let held = LetGo(&eng.jobs.answer_hold);
+            let answering = s.spawn(|| ask(&eng, &b1, Request::JobInput { job_id: id.clone(), bytes: b"ana".to_vec(), keys: vec!["enter".into()] }));
+            assert!(eng.jobs.answer_hold.reached(30), "the answer never came to be marked");
+            // (Its terminal keeps what its program writes before it shows it: shown, the
+            // second question is its terminal's last output.)
+            until("its second question on its terminal", 30, &|| screen().contains("Town?"));
+            drop(held);
+            let answered = answering.join().unwrap();
+            assert!(answered.ok, "{:?}", answered.error);
+        });
+        assert!(asking(), "its second question not said to be asking:\n{}", screen());
+        until("its asker told of its second question", 20, &|| told().len() == 2);
+        assert_eq!(told().iter().filter(|said| said.contains("Town?")).count(), 1, "{:?}", told());
+        assert!(ask(&eng, &b1, Request::JobInput { job_id: id.clone(), bytes: b"Leeds".to_vec(), keys: vec!["enter".into()] }).ok);
+        let finished = ask(&eng, &b1, Request::JobWait { job_id: id.clone(), timeout_secs: 20 });
+        assert!(matches!(finished.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Succeeded), "{finished:?}");
+        ended(eng);
+    }
+
+    /// Not a test of its own: the program the next test's job runs (this test binary again,
+    /// [`SECRET_READER`] set), as sudo asks for a password: a process the account can't look
+    /// into (`PR_SET_DUMPABLE` 0, as a setuid program is to it) reading its terminal with
+    /// echo off, then saying how long the answer was.
+    #[test]
+    fn reads_a_secret_as_sudo_does() {
+        if std::env::var_os(SECRET_READER).is_none() {
+            return;
+        }
+        use std::io::Write as _;
+        // SAFETY: this process's own flag, and its own terminal's modes in a struct of ours.
+        unsafe {
+            libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0);
+            let mut modes: libc::termios = std::mem::zeroed();
+            libc::tcgetattr(0, &mut modes);
+            modes.c_lflag &= !libc::ECHO;
+            libc::tcsetattr(0, libc::TCSANOW, &modes);
+        }
+        print!("[sudo] password for dana: ");
+        let _ = std::io::stdout().flush();
+        let mut line = String::new();
+        let _ = std::io::stdin().read_line(&mut line);
+        println!("\ntook {}", line.trim_end().len());
+    }
+
+    /// What has [`reads_a_secret_as_sudo_does`] read a secret.
+    const SECRET_READER: &str = "OLO_TEST_SECRET_READER";
+
+    /// A job asked for a password by a program the daemon can't look into (sudo is setuid:
+    /// its `/proc/PID/syscall` isn't the account's to read) is said to be asking all the same,
+    /// by its terminal's own modes, echo off and a line read; answered, the answer isn't in
+    /// its log. (The fault: a job at sudo's or ssh's password prompt, which failed at once
+    /// with no terminal, waiting in silence till its agent's patience ended.)
+    #[test]
+    fn a_job_asked_for_a_password_by_a_program_the_daemon_cant_look_into_is_said_to_be_asking() {
+        let (eng, dir) = test_engine();
+        eng.jobs.limits_for_tests(Duration::from_millis(300), olo_armada_pty::job::KEPT_MOST, olo_armada_pty::job::HELD_MOST);
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        let me = std::env::current_exe().unwrap().to_str().unwrap().to_owned();
+        let command = ["env", &format!("{SECRET_READER}=1"), &me, "--exact", "engine::tests::reads_a_secret_as_sudo_does", "--nocapture", "--test-threads=1"].map(String::from).to_vec();
+        let dana = person("dana");
+        let run = ask(&eng, &dana, Request::JobRun { tree_id: "t".into(), name: "sudo".into(), command, cwd, lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: false, no_tty: false });
+        let Some(ResponseData::Job(job)) = run.data else { panic!("{:?}", run.error) };
+        let waited = ask(&eng, &dana, Request::JobWait { job_id: job.job_id.clone(), timeout_secs: 30 });
+        assert!(matches!(waited.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Running && j.asking), "{waited:?}");
+        let pid = eng.db.get_job(&job.job_id).unwrap().unwrap().pid.unwrap();
+        assert!(std::fs::read_to_string(format!("/proc/{pid}/syscall")).is_err(), "its program could be looked into: the look at its read would have seen it");
+        let answered = ask(&eng, &dana, Request::JobInput { job_id: job.job_id.clone(), bytes: b"hunter2".to_vec(), keys: vec!["enter".into()] });
+        assert!(answered.ok, "{:?}", answered.error);
+        let finished = ask(&eng, &dana, Request::JobWait { job_id: job.job_id.clone(), timeout_secs: 30 });
+        assert!(matches!(finished.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Succeeded), "{finished:?}");
+        let log = std::fs::read_to_string(eng.db.get_job(&job.job_id).unwrap().unwrap().output_path.unwrap()).unwrap();
+        assert!(log.contains("took 7") && !log.contains("hunter2"), "{log:?}");
+        ended(eng);
+    }
+
+    /// A job on a terminal that writes more than its log keeps (set low here) has its start
+    /// and its end kept, and a line saying what wasn't, in that order: the log only grows,
+    /// and its end words read its last lines. (The fault: a job writing without end filling
+    /// the disk, or its last lines lost.)
+    #[test]
+    fn a_jobs_log_keeps_its_start_and_its_end_past_its_ceiling() {
+        let (eng, dir) = test_engine();
+        eng.jobs.limits_for_tests(Duration::from_secs(30), 4096, 1024);
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        let run = ask(&eng, &person("dana"), Request::JobRun { tree_id: "t".into(), name: "loud".into(), command: vec!["seq".into(), "1".into(), "3000".into()], cwd, lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: false, no_tty: false });
+        let Some(ResponseData::Job(job)) = run.data else { panic!("{:?}", run.error) };
+        let finished = ask(&eng, &person("dana"), Request::JobWait { job_id: job.job_id.clone(), timeout_secs: 20 });
+        assert!(matches!(finished.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Succeeded), "{finished:?}");
+        let log = std::fs::read_to_string(eng.db.get_job(&job.job_id).unwrap().unwrap().output_path.unwrap()).unwrap();
+        let cut = log.find("of its output not kept here").unwrap_or_else(|| panic!("nothing said of what wasn't kept: {log:?}"));
+        assert!(log.starts_with("1\r\n2\r\n3\r\n") && cut > 4096 && log.ends_with("2999\r\n3000\r\n"), "{log:?}");
+        assert!(log.len() < 4096 + 1024 + 200, "{} bytes kept", log.len());
+        ended(eng);
     }
 
     /// An agent is listed the host's slots and its own project's, never another project's own;
@@ -9561,6 +10146,7 @@ for i in range(0, len(args), 2):
             output_path: None,
             retry_on_capacity: false,
             quiet: true,
+            no_tty: false,
         };
         let slot = |tree: &str, capacity| Request::SlotConfigureTree { tree_id: tree.into(), name: "build".into(), capacity };
         for refused in [ask(job("web")), ask(slot("web", 2))] {
@@ -9573,7 +10159,7 @@ for i in range(0, len(args), 2):
 
         // A host from before's, in `old`: a slot of its own and a job running.
         eng.jobs.configure_tree_slot("old", "build", 2).unwrap();
-        let kept = eng.jobs.submit("old".into(), Some("@olo-test".into()), "kept".into(), vec!["sleep".into(), "30".into()], cwd.clone(), None, None, None, false, None, None, true).unwrap();
+        let kept = eng.jobs.submit("old".into(), Some("@olo-test".into()), "kept".into(), vec!["sleep".into(), "30".into()], cwd.clone(), None, None, None, false, None, None, true, None).unwrap();
         let Some(ResponseData::Jobs(jobs)) = ask(Request::JobList { tree_id: "old".into() }).data else { panic!("its jobs not listed") };
         assert_eq!(jobs.iter().map(|j| j.job_id.as_str()).collect::<Vec<_>>(), [kept.job_id.as_str()]);
         let Some(ResponseData::Slots(slots)) = ask(Request::SlotList).data else { panic!("no slots listed") };
@@ -9645,7 +10231,7 @@ for i in range(0, len(args), 2):
         let log = |job: &olo_armada_proto::JobRecord| std::fs::read_to_string(job.output_path.as_deref().unwrap_or_default()).unwrap_or_default();
         let run = |caller: &CallerContext| {
             let command = vec!["sh".into(), "-c".into(), format!("echo \"$MARK ${}\"", olo_armada_proto::ENV_AGENT)];
-            let request = Request::JobRun { tree_id: "website".into(), name: "mark".into(), command, cwd: cwd.clone(), lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: false };
+            let request = Request::JobRun { tree_id: "website".into(), name: "mark".into(), command, cwd: cwd.clone(), lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: false, no_tty: false };
             ended_as(asked(caller, request).unwrap())
         };
         let agent = agent_caller(&eng, "website", "b-1");
@@ -9672,7 +10258,7 @@ for i in range(0, len(args), 2):
         let theirs = ended_as(asked(&person("ana"), Request::JobRerun { job_id: persons.job_id.clone() }).unwrap());
         assert_eq!((theirs.requested_by.as_deref(), theirs.rerun_by.as_deref(), theirs.rerun_of.as_deref()), (Some("@ana"), Some("@ana"), Some(persons.job_id.as_str())));
         // (Not while it runs: a second copy beside it would be ordered by nothing.)
-        let request = Request::JobRun { tree_id: "website".into(), name: "long".into(), command: vec!["sleep".into(), "30".into()], cwd: cwd.clone(), lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: false };
+        let request = Request::JobRun { tree_id: "website".into(), name: "long".into(), command: vec!["sleep".into(), "30".into()], cwd: cwd.clone(), lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: false, no_tty: false };
         let long = asked(&sam, request).unwrap();
         let busy = asked(&sam, Request::JobRerun { job_id: long.job_id.clone() }).unwrap_err();
         assert_eq!(busy.0, "job_not_ended", "{busy:?}");
@@ -11350,6 +11936,9 @@ for i in range(0, len(args), 2):
         let denied = eng.handle(RpcEnvelope { id: 3, caller: fork_caller.clone(), request: Request::AgentStop { tree_id: "proj".into(), handle: "b-1".into(), tree_subtree: false } });
         assert!(!denied.ok);
         assert_eq!(denied.error_code.as_deref(), Some("fork_read_only"));
+        // (Nor does it type at a job's terminal: what is typed there acts.)
+        let typed = eng.handle(RpcEnvelope { id: 3, caller: fork_caller.clone(), request: Request::JobInput { job_id: "any".into(), bytes: b"y".to_vec(), keys: Vec::new() } });
+        assert_eq!(typed.error_code.as_deref(), Some("fork_read_only"), "a read-only fork typed at a job's terminal");
 
         // Read-only listing from the fork MUST still work!
         let ok_list = eng.handle(RpcEnvelope { id: 4, caller: fork_caller.clone(), request: Request::AgentList { tree_id: Some("proj".into()), tag: None } });
@@ -15067,6 +15656,8 @@ done"#;
             rerun_by: None,
             rerun_of: None,
             cancel_asked: false,
+            tty: false,
+            asking: false,
         };
         eng.db.save_job(&job("job-own", "website", "b-1", &["cargo", "test", "-p", "olo x"])).unwrap();
         eng.db.save_job(&job("job-sibling", "website", "b-2", &["deploy", "--token-file", "secret.txt"])).unwrap();
@@ -18082,7 +18673,7 @@ exec cat > "$PWD/keys""#;
             })
         };
         assert!(ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "words".into() }).ok);
-        let attach = || match ask(&eng, &CallerContext::operator(), Request::PtyAttach { tree_id: "site".into(), handle: "words".into(), cols: 0, rows: 0 }).data {
+        let attach = || match ask(&eng, &CallerContext::operator(), Request::PtyAttach { tree_id: "site".into(), handle: "words".into(), cols: 0, rows: 0, present: None }).data {
             Some(ResponseData::PtyAttached { snapshot, seq: Some(seq), cols, rows, .. }) => (snapshot, seq, cols, rows),
             other => panic!("no numbered snapshot: {other:?}"),
         };

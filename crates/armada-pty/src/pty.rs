@@ -50,6 +50,31 @@ pub struct PtySpawnConfig {
     /// the desktop of whoever typed in it last. Decided at its start and kept for this run
     /// alone: a record changed since into a harness, started again, is no person's.
     pub personal: bool,
+    /// What of the daemon's environment it begins with, before its own (`env`).
+    pub inherit: Inherit,
+    /// A job's terminal (`crate::job`): its output kept as it is read.
+    pub job: Option<std::sync::Arc<crate::job::JobTerm>>,
+    /// Where a job's process is held before it runs anything of its own, till the daemon has
+    /// saved its number (`olo_armada_core::jobs`' gate): the reading end of a pipe, of which
+    /// it reads one byte and then runs; at the pipe's end, the daemon's end closed without a
+    /// word (its update went on without the start, or it went), it ends with 126, having run
+    /// nothing. While it waits there it holds no other descriptor of the daemon's: another
+    /// job's gate, held open here, would never close for that job, nor this one's for it.
+    pub gate: Option<std::sync::Arc<OwnedFd>>,
+}
+
+/// What of the daemon's environment a program it starts on a terminal begins with, before
+/// its own ([`PtySpawnConfig::env`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Inherit {
+    /// The names a terminal's program is given ([`BASE_ENV_ALLOWLIST`]): an agent's run, a
+    /// person's terminal.
+    #[default]
+    Allowlisted,
+    /// All of it: a person's job, as one not on a terminal has it.
+    Whole,
+    /// None: an agent's job, which has its agent's environment alone.
+    Nothing,
 }
 
 /// Serialized record for `SIGURG` hot-upgrade FD handoff across `exec`.
@@ -159,6 +184,9 @@ pub struct SpawnedPty {
     /// When its program was forked ([`monotonic_ns`]): none for one adopted whose start
     /// wasn't said.
     pub started_ns: Option<u64>,
+    /// Its other end's device number (`crate::job::waits_at_its_terminal`): 0 where it
+    /// couldn't be read.
+    pub slave_rdev: u64,
 }
 
 pub fn set_cloexec(fd: RawFd, on: bool) {
@@ -260,7 +288,11 @@ impl SpawnedPty {
         }
 
         // Construct clean child environment from an explicit allowlist before fork (no heap allocs after fork).
-        let mut merged_env: BTreeMap<String, String> = std::env::vars().filter(|(k, _)| env_key_allowed(k)).collect();
+        let mut merged_env: BTreeMap<String, String> = match cfg.inherit {
+            Inherit::Allowlisted => std::env::vars().filter(|(k, _)| env_key_allowed(k)).collect(),
+            Inherit::Whole => std::env::vars().collect(),
+            Inherit::Nothing => BTreeMap::new(),
+        };
         for k in &cfg.env_strip {
             merged_env.remove(k);
         }
@@ -311,6 +343,8 @@ impl SpawnedPty {
         };
         let supervise_fd = cfg.supervise.as_ref().map(|f| high(f.as_raw_fd())).transpose()?;
         let supervise_raw = supervise_fd.as_ref().map_or(-1, |f| f.as_raw_fd());
+        let gate_fd = cfg.gate.as_ref().map(|f| high(f.as_raw_fd())).transpose()?;
+        let gate_raw = gate_fd.as_ref().map_or(-1, |f| f.as_raw_fd());
         let under_init = cfg.init.is_some();
         // SAFETY: getpid has no preconditions.
         let parent = unsafe { libc::getpid() };
@@ -370,6 +404,21 @@ impl SpawnedPty {
                         libc::_exit(126);
                     }
                 }
+                // (A job's gate, holding nothing else of the daemon's: `gate`'s doc says why.)
+                if gate_raw >= 0 {
+                    if olo_armada_proto::fds::close_from_but(first_closed as u32, gate_raw as u32).is_err() {
+                        libc::_exit(126);
+                    }
+                    let mut word = 0u8;
+                    loop {
+                        match libc::read(gate_raw, (&raw mut word).cast(), 1) {
+                            1 => break,
+                            n if n < 0 && io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) => continue,
+                            _ => libc::_exit(126),
+                        }
+                    }
+                    libc::close(gate_raw);
+                }
             }
 
             unsafe {
@@ -377,9 +426,14 @@ impl SpawnedPty {
                 libc::_exit(127);
             }
         }
-        drop(supervise_fd);
+        drop((supervise_fd, gate_fd));
+        // SAFETY: a stat of a descriptor we hold into a struct of ours.
+        let slave_rdev = unsafe {
+            let mut st: libc::stat = std::mem::zeroed();
+            if libc::fstat(slave.as_raw_fd(), &mut st) == 0 { st.st_rdev } else { 0 }
+        };
         drop(slave);
-        Ok(Self { master, pid, started_ns: Some(monotonic_ns()) })
+        Ok(Self { master, pid, started_ns: Some(monotonic_ns()), slave_rdev })
     }
 
     /// Adopt a master fd + pid inherited across a `SIGURG` hot-upgrade `exec`.
@@ -389,7 +443,8 @@ impl SpawnedPty {
     pub unsafe fn adopt(master_fd: RawFd, pid: libc::pid_t, started_ns: Option<u64>) -> Self {
         set_cloexec(master_fd, true);
         let master = unsafe { OwnedFd::from_raw_fd(master_fd) };
-        Self { master, pid, started_ns }
+        let slave_rdev = crate::job::slave_rdev(master.as_raw_fd()).unwrap_or(0);
+        Self { master, pid, started_ns, slave_rdev }
     }
 
     /// Update the PTY kernel window size (`TIOCSWINSZ`).
@@ -414,21 +469,31 @@ impl SpawnedPty {
     /// Its program's end, where it has ended, read without waiting for it
     /// ([`ended_unwaited`]): its exit code.
     pub fn ended(&self) -> Option<i32> {
-        ended_unwaited(self.pid, false).map(|(code, _)| code)
+        self.ended_signal().map(|(code, _)| code)
+    }
+
+    /// [`Self::ended`], with the signal that ended it, where one did.
+    pub fn ended_signal(&self) -> Option<(i32, Option<i32>)> {
+        ended_unwaited(self.pid, false)
     }
 
     /// Non-blocking check whether the child has exited.
     pub fn try_wait(&self) -> Option<i32> {
+        self.try_wait_signal().map(|(code, _)| code)
+    }
+
+    /// [`Self::try_wait`], with the signal that ended it, where one did (its code 128 and it).
+    pub fn try_wait_signal(&self) -> Option<(i32, Option<i32>)> {
         let mut status: libc::c_int = 0;
         // SAFETY: waitpid WNOHANG on our direct child.
         let r = unsafe { libc::waitpid(self.pid, &mut status, libc::WNOHANG) };
         if r == self.pid {
             if libc::WIFEXITED(status) {
-                Some(libc::WEXITSTATUS(status))
+                Some((libc::WEXITSTATUS(status), None))
             } else if libc::WIFSIGNALED(status) {
-                Some(128 + libc::WTERMSIG(status))
+                Some((128 + libc::WTERMSIG(status), Some(libc::WTERMSIG(status))))
             } else {
-                Some(-1)
+                Some((-1, None))
             }
         } else {
             None

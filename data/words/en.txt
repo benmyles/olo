@@ -2168,8 +2168,10 @@ It didn’t work.
 It downloads {}
 It ended without writing anything.
 It goes on once there’s one. {}. {}.
+It has ended: nothing reads what is typed.
 It has no [repository] in it.
 It has the active window: never lowered while it does.
+It hasn’t started yet: nothing reads what is typed.
 It holds the connections to your hosts. Open it to connect to them.
 It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
 It is deleted from the host for everyone who uses it; what you saved on this computer stays. To keep it and have it out of the way, Archive it instead.
@@ -2182,6 +2184,7 @@ It may be in another conversation than the one recorded, and that couldn’t be 
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 It plays at a quarter of full volume, whatever yours is set to, and not while the sound is muted.
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
+It runs with no terminal: nothing reads what is typed.
 It sits across the whole tab now.
 It sits in the columns now.
 It starts when {} starts.
@@ -2247,6 +2250,7 @@ Its services, accounts and log, managed as root in their own window.
 Its sessions may:
 Its sign-in isn’t in the keyring: sign in again.
 Its skills couldn’t be installed: {}
+Its terminal shows once this window is connected to the host.
 Its vault is gone from 1Password
 Its versions can’t be read: {}.
 Its work starts sooner, but it never sleeps: more power, more warmth.
@@ -2489,6 +2493,8 @@ Lock when the displays turn off
 Lock when the screen locks
 Lock when you walk away:
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
+Locked: Cancel Job stops it
+Locked: Unlock Terminal to type to this job
 Locked: write in the message bar below, or Unlock Terminal
 Locks
 Log Out
@@ -4724,6 +4730,7 @@ The host didn’t answer
 The host didn’t run it again.
 The host didn’t say the job.
 The host didn’t say what it has.
+The host didn’t show its terminal.
 The host ran it again but didn’t say as what.
 The host reads its history once after an update, to list it here: {}% read.
 The host said nothing for {} seconds.
@@ -5442,6 +5449,7 @@ What you change applies when you leave Rescue.
 What you put here, every agent of this project can read and use.
 What you put here, only this project’s lead can use until this host is set up again.
 What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
+What you type goes to {}’s program as if typed at its terminal: answer what it asks, or stop it with Ctrl+C.
 What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 What's checked off shows here, the newest first.
 What's due after today, the soonest first, each by its day.

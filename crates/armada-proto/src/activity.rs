@@ -231,7 +231,8 @@ pub mod act {
     /// An agent stopped on a failure, lost as the daemon restarted, out of quota, or cut off
     /// from the daemon (its sockets gone for good): its handle.
     pub const AGENT: &str = "agent";
-    /// A job that failed, or one a person asked for or ran again, ended: its id.
+    /// A job that failed, or one a person asked for or ran again, ended; or one may be
+    /// waiting at its terminal for an answer: its id.
     pub const JOB: &str = "job";
     /// An agent's turn's end: its handle (a top-level agent's is its "waiting for you").
     pub const IDLE: &str = "idle";
@@ -283,6 +284,9 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
             let persons = !quiet && (text("requested_by").is_some_and(|by| by.starts_with('@')) || text("rerun_by").is_some());
             (text("status").as_deref() == Some("failed") || persons).then(|| text("job_id").map(|id| (act::JOB, id))).flatten()
         }
+        // (A job that may be waiting at its terminal for an answer: anyone's news, as a
+        // failure is, once a spell. Writing again is none.)
+        K::JobAsking => (payload.get("asking").and_then(|v| v.as_bool()) == Some(true)).then(|| text("job_id").map(|id| (act::JOB, id))).flatten(),
         K::AgentIdle => Some((act::IDLE, handle?.to_owned())),
         // (Its sockets gone for good: it runs on, and nothing of the daemon's reaches it till
         // a person starts it again. Its sockets made again, it is mended, and goes on: nothing.
