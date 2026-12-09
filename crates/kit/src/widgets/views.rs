@@ -271,16 +271,19 @@ impl IntoElement for StringView {
             .min_w_0()
             .h(px(self.height));
         }
-        let w = f32::from(style::text_width(self.text.clone(), size, font.clone())).ceil();
+        let whole = style::text_width(self.text.clone(), size, font.clone());
+        let w = f32::from(whole).ceil();
         let (text, dim, color, height, beside, line) = (self.text, self.dim, self.color, self.height, self.beside, self.line);
         let key = style::key((&text, dim, style::ink_key(color), size.to_bits(), self.bold, mono, beside.map(f32::to_bits), line.map(f32::to_bits)));
         canvas(move |g, b| {
             let p = theme::palette();
             let ink = color.unwrap_or_else(|| if dim { style::secondary_text(&p) } else { style::c(p.panel_text) });
+            // (Its words inside its box at every scale: `style::left_in`.)
+            let x = style::left_in(g, b.left(), b.right(), whole);
             let r = match (line, beside) {
-                (Some(h), _) => style::label_on_baseline(g, b.left(), style::paragraph_baseline(g, b.top(), h, size, font.clone()), style::Align::Left, text.clone(), size, font.clone(), ink),
-                (None, Some(of)) => style::label_on_baseline(g, b.left(), style::baseline_at(g, b.center().y, of), style::Align::Left, text.clone(), size, font.clone(), ink),
-                (None, None) => style::label(g, b.left(), b.center().y, style::Align::Left, text.clone(), size, font.clone(), ink),
+                (Some(h), _) => style::label_on_baseline(g, x, style::paragraph_baseline(g, b.top(), h, size, font.clone()), style::Align::Left, text.clone(), size, font.clone(), ink),
+                (None, Some(of)) => style::label_on_baseline(g, x, style::baseline_at(g, b.center().y, of), style::Align::Left, text.clone(), size, font.clone(), ink),
+                (None, None) => style::label(g, x, b.center().y, style::Align::Left, text.clone(), size, font.clone(), ink),
             };
             if said {
                 g.agent(agent::Node::label(text.clone(), r));

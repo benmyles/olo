@@ -16,7 +16,9 @@
 //! wraps in it, the field as tall as it; a sidebar of sections as wide as
 //! `sidebar::width` shows each name whole, and one narrower is found cut;
 //! a paragraph of at most three lines (`StringView::lines`) is three lines
-//! tall at every scale, its last ending at a word with "…", read whole.
+//! tall at every scale, its last ending at a word with "…", read whole; a
+//! line as wide as its words, hung off its row's right edge, ends inside
+//! it at every scale, the in-between ones too.
 
 use olo_kit::{
     Child, Cx, Element, ParentElement as _, Styled as _, View, WindowOptions, div,
@@ -1937,4 +1939,56 @@ fn ui_lint_a_paragraph_of_at_most_three_lines_ends_at_a_word() {
         assert!(read.iter().any(|r| r == TWO_LINES), "{scale}×: {read:?}");
         assert!(cut.is_empty(), "{scale}×: noted as cut: {cut:?}");
     }
+}
+
+/// A row as wide as `width`, a line as wide as its words at its end.
+struct HungOff {
+    width: f32,
+}
+
+impl View for HungOff {
+    type Message = ();
+
+    fn body(&mut self, _: &mut Cx<Self>) -> Element {
+        use olo_kit::widgets::StringView;
+        div().size_full().child(div().w(px(self.width)).flex().flex_row().child(div().flex_1()).child(StringView::new(HUNG_OFF).small(true)))
+    }
+}
+
+/// Words whose box, a whole number of points, is a part of a device pixel wider than they are.
+const HUNG_OFF: &str = "· 1 blocked";
+
+/// A line as wide as its words, hung off the right edge of its row (Armada's board in a line,
+/// at the end of its tab's head): at 1×, 1.25×, 1.5×, 1.75× and 2×, its row's right edge on a
+/// device pixel or not, its words end inside the row, and as near its edge as their box
+/// allows. (At 1.5× their box began on half a pixel, rounded up: they ran a quarter of a pixel
+/// past it, under the window's inset, Armada's “· 1 blocked” in a vertical third of a
+/// 1920 × 1200 screen, 2026-12-09.)
+#[test]
+fn ui_lint_words_hung_off_a_right_edge_end_inside_it_at_every_scale() {
+    let window = olo_kit::open_window(WindowOptions::new("Hung off", 460.0, 80.0), |_| HungOff { width: 400.0 });
+    for scale in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !ask(&window, move |_, cx| {
+            cx.set_headless_scale(scale);
+            cx.scale_factor() == scale
+        }) {
+            assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        // (Four widths: the box's left on every part of a pixel each scale has.)
+        for width in [400.0f32, 401.0, 402.0, 403.0] {
+            ask(&window, move |v, cx| {
+                v.width = width;
+                cx.invalidate();
+            });
+            let nodes = olo_kit::lint::nodes(&window);
+            let words = nodes.iter().find(|n| n.role == "Label" && n.name.as_deref() == Some(olo_kit::words::tr(HUNG_OFF))).unwrap_or_else(|| panic!("{scale}× in {width}: no “{HUNG_OFF}”: {nodes:#?}"));
+            let right = words.x + words.width;
+            assert!(right <= width + 1e-3, "{scale}× in {width}: “{HUNG_OFF}” ends at {right}, past its row's right");
+            // (Its box is under a point wider than it; drawn a device pixel before it at most.)
+            assert!(right >= width - 1.0 - 1.0 / scale - 1e-3, "{scale}× in {width}: “{HUNG_OFF}” ends at {right}, short of where its box does");
+        }
+    }
+    window.close();
 }

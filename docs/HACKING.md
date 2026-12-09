@@ -12422,6 +12422,12 @@ Chrome, GTK 4.16 text), and how Olo does it:
     form's `row` does it).
   - Right-aligned labels: `style::label` rounds their left edge down, so
     they never run past their anchor.
+  - A label in a box as wide as its text (`StringView`, a whole number
+    of points): where its box's left edge rounds up, it starts where it
+    ends inside the box instead (`style::left_in`, for anything that
+    draws text in a box of its own). At 1.5× Armada's “· 1 blocked”, hung
+    off its tab's right edge, ran a quarter of a pixel past it, under the
+    window's inset (2026-12-09).
   - The review measures a text field by its frame.
 - **A node's place is its cumulative place rounded** (2026-11-26; the
   layout engine itself, `vendor/taffy/src/compute/mod.rs`,

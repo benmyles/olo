@@ -533,6 +533,20 @@ fn label_left(g: &Painter, x: Pixels, width: Pixels, align: Align) -> Pixels {
     }
 }
 
+/// Where text `width` wide begins in a box from `left` to `right`, on a device pixel: the one
+/// nearest `left` ([`label`]'s), or, where from there it would run past `right`, the last
+/// from which it ends inside it (a right-aligned label's). (A box as wide as its text, rounded
+/// up to a whole point, hung off a right edge on the device grid: at 1.25× and 1.5× its left
+/// edge was rounded up, and its words ran past its right, under the window's inset: Armada's
+/// “· 1 blocked” in a vertical third of a 1920 × 1200 screen at 1.5×, 2026-12-09.)
+pub fn left_in(g: &Painter, left: Pixels, right: Pixels, width: Pixels) -> Pixels {
+    let nearest = snap_coord(g, left);
+    if nearest + width <= right + px(0.001) {
+        return nearest;
+    }
+    label_left(g, right, width, Align::Right)
+}
+
 /// A line shaped for [`label`], painted.
 #[allow(clippy::too_many_arguments)]
 fn paint_label(g: &mut Painter, x: Pixels, center_y: Pixels, align: Align, text: SharedString, font_size: f32, line: olo_interface::ShapedLine) -> Bounds<Pixels> {
