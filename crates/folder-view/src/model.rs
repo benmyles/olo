@@ -306,7 +306,7 @@ impl FolderWin {
                 None => self.path.clone(),
                 Some(k) => self.panes[k].path.clone(),
             };
-            let mine: Vec<&watch::Change> = changes.iter().filter(|c| matches!(c, watch::Change::Item { dir: d, .. } | watch::Change::Rescan(d) if *d == dir)).collect();
+            let mine: Vec<&watch::Change> = changes.iter().filter(|c| matches!(c, watch::Change::Item { dir: d, .. } | watch::Change::Rescan(d) | watch::Change::Watched(d) if *d == dir)).collect();
             if mine.is_empty() {
                 continue;
             }
@@ -320,8 +320,11 @@ impl FolderWin {
             if loading {
                 *dirty = true;
             }
-            if mine.iter().any(|c| matches!(c, watch::Change::Rescan(_))) {
-                rescan.push(pane);
+            // (Newly watched: listed again, as it was listed before its watch
+            // was in place. A listing under way is begun again: the person sees
+            // the folder once.)
+            if mine.iter().any(|c| matches!(c, watch::Change::Rescan(_) | watch::Change::Watched(_))) {
+                rescan.push((pane, mine.iter().any(|c| matches!(c, watch::Change::Rescan(_)))));
                 continue;
             }
             touched_panes.push(pane);
@@ -339,7 +342,7 @@ impl FolderWin {
         }
         // Deepest first, so dropping a gone column doesn't shift the rest.
         let active_pane = (self.view == ViewMode::Columns && self.active > 0).then(|| self.active - 1);
-        let active_rescanned = rescan.contains(&active_pane);
+        let active_rescanned = rescan.iter().any(|(pane, _)| *pane == active_pane);
         let active_touched = touched_panes.contains(&active_pane);
         for pane in &touched_panes {
             if *pane != active_pane
@@ -349,9 +352,11 @@ impl FolderWin {
                 p.free_dirty = true;
             }
         }
-        for pane in rescan.into_iter().rev() {
+        for (pane, may_be_gone) in rescan.into_iter().rev() {
             match pane {
-                Some(k) if !self.panes[k].path.is_dir() => {
+                // (Only for a Rescan: a folder newly watched is there, and its
+                // disk isn't asked on this thread.)
+                Some(k) if may_be_gone && !self.panes[k].path.is_dir() => {
                     self.panes.truncate(k);
                     self.active = self.active.min(self.panes.len());
                 }

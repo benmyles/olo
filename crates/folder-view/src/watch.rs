@@ -26,6 +26,11 @@ pub enum Change {
     /// Too much happened to say exactly what, or the folder itself was
     /// deleted or moved: list it again.
     Rescan(PathBuf),
+    /// The folder's watch is in place, newly: what changed in it before
+    /// then no watch heard. Said once, for a window that listed it before
+    /// (as a window lists as it opens, and is watched after) to list it
+    /// again on its own thread; nothing else need answer it.
+    Watched(PathBuf),
     /// Something was mounted or unmounted.
     Mounts,
 }
@@ -61,7 +66,8 @@ impl Watcher {
     }
 
     /// Watch exactly `paths` from now on. Cheap when nothing changed, so
-    /// it can be called every frame.
+    /// it can be called every frame. Each folder newly watched is said
+    /// once, as a [`Change::Watched`], once its watch is in place.
     pub fn set(&mut self, paths: BTreeSet<PathBuf>) {
         if paths == self.current {
             return;
@@ -102,6 +108,8 @@ struct State {
     /// Items touched since the batch started, by folder.
     items: BTreeSet<(PathBuf, PathBuf)>,
     rescan: BTreeSet<PathBuf>,
+    /// Folders whose watch was placed since the batch started.
+    watched: BTreeSet<PathBuf>,
     mounts: bool,
     since: Option<Instant>,
 }
@@ -137,6 +145,18 @@ impl State {
         for p in want {
             if !self.by_path.contains_key(p) {
                 self.add(p);
+                // Listed before its watch was in place (a window lists its
+                // folder as it opens, and is watched after): what changed
+                // in between, a file made or the folder swapped for
+                // another, no watch heard, and the window would have shown
+                // the folder as it was. Once watched, it is said so, and
+                // the folder's window lists it again. (Said as its own
+                // word, not a Rescan: Find, Info and the desktop answer a
+                // Rescan on their own threads, from the disk.)
+                if self.by_path.contains_key(p) {
+                    self.watched.insert(p.clone());
+                    self.touch();
+                }
             }
         }
     }
@@ -334,6 +354,7 @@ impl State {
             out.push(Change::Item { entry: fs::entry(&path), dir, path });
         }
         out.extend(rescan.into_iter().map(Change::Rescan));
+        out.extend(std::mem::take(&mut self.watched).into_iter().map(Change::Watched));
         if !out.is_empty() {
             send(out);
         }
@@ -350,6 +371,7 @@ fn run(fd: OwnedFd, wake: OwnedFd, rx: mpsc::Receiver<BTreeSet<PathBuf>>, send: 
         above: HashMap::new(),
         items: BTreeSet::new(),
         rescan: BTreeSet::new(),
+        watched: BTreeSet::new(),
         mounts: false,
         since: None,
     };
@@ -418,8 +440,46 @@ fn run(fd: OwnedFd, wake: OwnedFd, rx: mpsc::Receiver<BTreeSet<PathBuf>>, send: 
 mod tests {
     use super::*;
 
+    /// A test's own folder in `/var/tmp`, made new
+    /// ([`crate::fs::testing::fresh_test_dir`]), and removed as it is
+    /// dropped, a failed test's too.
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new(kind: &str) -> TestDir {
+            TestDir(crate::fs::testing::fresh_test_dir(kind))
+        }
+    }
+
+    impl std::ops::Deref for TestDir {
+        type Target = Path;
+        fn deref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// A watcher of `dir`, its watch in place (as it says).
+    fn watching(dir: &Path) -> (Watcher, mpsc::Receiver<Vec<Change>>) {
+        let (tx, rx) = mpsc::channel();
+        let mut w = Watcher::new(move |b| {
+            let _ = tx.send(b);
+        })
+        .unwrap();
+        w.set(BTreeSet::from([dir.to_owned()]));
+        wait(&rx, |c| matches!(c, Change::Watched(d) if d == dir));
+        (w, rx)
+    }
+
+    /// The first change `pred` takes, given up on at 30 s: each one waited for is certain
+    /// to come, so the bound is only how long a thread may be kept waiting for its turn.
     fn wait(rx: &mpsc::Receiver<Vec<Change>>, pred: impl Fn(&Change) -> bool) -> Change {
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while let Ok(batch) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
             if let Some(c) = batch.into_iter().find(|c| pred(c)) {
                 return c;
@@ -428,21 +488,42 @@ mod tests {
         panic!("no matching change");
     }
 
+    /// A folder changed after a window listed it and before its watch was
+    /// in place (swapped for another, as Empty Trash does, and a file made
+    /// in that) is said to be watched once it is, for its window to list it
+    /// again: no watch heard the change, and the window had shown it as it
+    /// was listed, for good.
     #[test]
-    fn a_folder_swapped_for_another_is_still_followed() {
-        let root = std::env::temp_dir().join(format!("tracker-watch-swap-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+    fn what_changed_before_a_folder_was_watched_is_listed_again() {
+        let root = TestDir::new("fv-watch-late");
         let (dir, empty) = (root.join("files"), root.join("empty"));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::create_dir_all(&empty).unwrap();
         std::fs::write(dir.join("old.txt"), "x").unwrap();
+        // Listed, as a window does as it opens.
+        let listed: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(listed, ["old.txt"]);
+        std::fs::rename(&dir, root.join("gone")).unwrap();
+        std::fs::rename(&empty, &dir).unwrap();
+        std::fs::write(dir.join("new.txt"), "y").unwrap();
+        // Watched only now.
         let (tx, rx) = mpsc::channel();
         let mut w = Watcher::new(move |b| {
             let _ = tx.send(b);
         })
         .unwrap();
         w.set(BTreeSet::from([dir.clone()]));
-        std::thread::sleep(Duration::from_millis(50));
+        wait(&rx, |c| matches!(c, Change::Watched(d) if *d == dir));
+    }
+
+    #[test]
+    fn a_folder_swapped_for_another_is_still_followed() {
+        let root = TestDir::new("fv-watch-swap");
+        let (dir, empty) = (root.join("files"), root.join("empty"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&empty).unwrap();
+        std::fs::write(dir.join("old.txt"), "x").unwrap();
+        let (_w, rx) = watching(&dir);
         // Swapped at once for an empty one, as Empty Trash does.
         std::fs::rename(&dir, root.join("gone")).unwrap();
         std::fs::rename(&empty, &dir).unwrap();
@@ -451,22 +532,14 @@ mod tests {
         let new = dir.join("new.txt");
         std::fs::write(&new, "y").unwrap();
         wait(&rx, |c| matches!(c, Change::Item { path, entry: Some(_), .. } if *path == new));
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_folder_put_back_later_is_followed() {
-        let root = std::env::temp_dir().join(format!("tracker-watch-back-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = TestDir::new("fv-watch-back");
         let dir = root.join("a").join("files");
         std::fs::create_dir_all(&dir).unwrap();
-        let (tx, rx) = mpsc::channel();
-        let mut w = Watcher::new(move |b| {
-            let _ = tx.send(b);
-        })
-        .unwrap();
-        w.set(BTreeSet::from([dir.clone()]));
-        std::thread::sleep(Duration::from_millis(50));
+        let (_w, rx) = watching(&dir);
         // Gone with the folder above it, and made again a while after.
         std::fs::remove_dir_all(root.join("a")).unwrap();
         wait(&rx, |c| matches!(c, Change::Rescan(d) if *d == dir));
@@ -478,22 +551,14 @@ mod tests {
         let new = dir.join("new.txt");
         std::fs::write(&new, "y").unwrap();
         wait(&rx, |c| matches!(c, Change::Item { path, entry: Some(_), .. } if *path == new));
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_folder_whose_parent_is_renamed_is_let_go() {
-        let root = std::env::temp_dir().join(format!("tracker-watch-above-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = TestDir::new("fv-watch-above");
         let dir = root.join("a").join("files");
         std::fs::create_dir_all(&dir).unwrap();
-        let (tx, rx) = mpsc::channel();
-        let mut w = Watcher::new(move |b| {
-            let _ = tx.send(b);
-        })
-        .unwrap();
-        w.set(BTreeSet::from([dir.clone()]));
-        std::thread::sleep(Duration::from_millis(50));
+        let (_w, rx) = watching(&dir);
         // The folder above renamed: nothing is at the path now.
         std::fs::rename(root.join("a"), root.join("b")).unwrap();
         wait(&rx, |c| matches!(c, Change::Rescan(d) if *d == dir));
@@ -506,21 +571,14 @@ mod tests {
         std::fs::write(&new, "y").unwrap();
         let c = wait(&rx, |c| matches!(c, Change::Item { entry: Some(_), .. }));
         assert!(matches!(c, Change::Item { path, .. } if path == new));
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn sees_changes() {
-        let dir = std::env::temp_dir().join(format!("tracker-watch-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let root = TestDir::new("fv-watch");
+        let dir = root.join("files");
         std::fs::create_dir_all(&dir).unwrap();
-        let (tx, rx) = mpsc::channel();
-        let mut w = Watcher::new(move |b| {
-            let _ = tx.send(b);
-        })
-        .unwrap();
-        w.set(BTreeSet::from([dir.clone()]));
-        std::thread::sleep(Duration::from_millis(50));
+        let (_w, rx) = watching(&dir);
 
         let a = dir.join("a.txt");
         std::fs::write(&a, b"hello").unwrap();

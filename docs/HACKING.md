@@ -89,7 +89,20 @@ like pixel alignment is.
    its path, the nearest folder above watched for it to come back if
    nothing is there yet, and the folders above each one watched for
    being moved or deleted, which takes it from its path without a word
-   to its own watch), and the mount table with `POLLPRI` on
+   to its own watch; and each folder newly watched said once its watch
+   is in place, `Change::Watched`, for a folder's window to list it
+   again on its listing thread, since a window lists its folder before
+   it is watched: a file made, or the folder swapped for another as
+   Empty Trash does, in between was never heard, and the window showed
+   the folder as it was, 2026-12-09. Its own word, not a Rescan: Find,
+   Info and the desktop answer a Rescan from the disk on their own
+   threads. Its cost, a dev build: one listing more on a worker, 0.1 s
+   for 10,000 items and 1 s for 100,000. The word comes tens of
+   milliseconds after the window opens (the watcher gathers for 30 ms),
+   so for a large folder as its first listing runs, which it begins
+   again: the folder is shown once, sorted once on the window's thread
+   (8 ms and 75 ms). A folder listed before its watch, a small one, is
+   listed and sorted twice), and the mount table with `POLLPRI` on
    `/proc/self/mountinfo`. No timers that re-read the disk to look for
    changes; keep busy files (frames, caches, logs) out of a folder others
    follow, and a file that's usually not there out of a busy one (it's

@@ -3414,7 +3414,7 @@ impl View for FolderWin {
             }
             FolderMsg::Changed(changes) => {
                 let touched = changes.iter().any(|c| match c {
-                    watch::Change::Item { dir, .. } | watch::Change::Rescan(dir) => self.watched().any(|w| w == dir),
+                    watch::Change::Item { dir, .. } | watch::Change::Rescan(dir) | watch::Change::Watched(dir) => self.watched().any(|w| w == dir),
                     watch::Change::Mounts => false,
                 });
                 if !touched {

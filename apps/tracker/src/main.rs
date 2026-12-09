@@ -1086,7 +1086,8 @@ impl Hub {
             .iter()
             .filter_map(|c| match c {
                 watch::Change::Item { dir, .. } | watch::Change::Rescan(dir) => Some(dir.as_path()),
-                watch::Change::Mounts => None,
+                // (DiskBackup is asked of a folder as it is shown.)
+                watch::Change::Watched(_) | watch::Change::Mounts => None,
             })
             .collect();
         let proxy = olo_kit::proxy();
