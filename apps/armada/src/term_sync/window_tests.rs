@@ -249,7 +249,10 @@ fn a_terminal_shown_is_its_hosts_whatever_reached_the_window_first() {
     let nodes = olo_kit::lint::nodes(&window);
     let term = nodes.iter().find(|n| n.role == "Terminal").expect("the terminal is drawn").clone();
     let said = nodes.iter().find(|n| n.role == "Label" && n.name.as_deref() == Some("At another window’s size: click or type here to fit it")).expect("the notice is read");
-    let (first, _) = ask(&window, |app, cx| app.terminal.read(cx).row_grid()).expect("its rows");
+    let (first, _) = ask(&window, |app, cx| {
+        let scale = cx.scale_factor();
+        app.terminal.read(cx).row_grid(scale)
+    });
     assert!(said.y + said.height <= term.y + first, "the notice stands over the screen's first row: its foot at {}, the row's top at {}", said.y + said.height - term.y, first);
     let at = point(px(term.x + term.width / 2.0), px(term.y + term.height / 2.0));
     ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, true)).recv_timeout(WAIT).expect("the display thread takes the press");
@@ -475,7 +478,10 @@ fn a_copy_taller_than_its_pane_shows_what_its_program_wrote() {
     host.answer(false, 0, Ok(ResponseData::Ok));
     let (cols, rows) = ours[0];
     push(&window, ServerPush::PtyResized { tree_id: "t".into(), handle: "a".into(), pty_id: "p1".into(), seq: 2, cols, rows });
-    let (first, row) = ask(&window, |app, cx| app.terminal.read(cx).row_grid()).expect("its rows");
+    let (first, row) = ask(&window, |app, cx| {
+        let scale = cx.scale_factor();
+        app.terminal.read(cx).row_grid(scale)
+    });
     // (Another window's size, 12 rows taller: drawn once it is said over the pane.)
     push(&window, ServerPush::PtyResized { tree_id: "t".into(), handle: "a".into(), pty_id: "p1".into(), seq: 3, cols, rows: rows + 12 });
     let end = Instant::now() + WAIT;
@@ -485,7 +491,11 @@ fn a_copy_taller_than_its_pane_shows_what_its_program_wrote() {
     }
     assert_eq!(ask(&window, |app, cx| app.terminal.read(cx).rows_left_out()), 0, "its program's first line was left out above the pane");
     // (The rows of the band the words take above the screen: as many fewer shown.)
-    let band = ((ask(&window, |app, cx| app.terminal.read(cx).row_grid()).expect("its rows").0 - first) / row).round() as u16;
+    let (below_band, _) = ask(&window, |app, cx| {
+        let scale = cx.scale_factor();
+        app.terminal.read(cx).row_grid(scale)
+    });
+    let band = ((below_band - first) / row).round() as u16;
     // (Written on its last row: its foot in view.)
     push(&window, output("a", "p1", 4, format!("\x1b[{};1Hinput>", rows + 12).as_bytes()));
     assert_eq!(left_out_comes_to(&window, 12 + band), 12 + band, "its last row, where its input is, was under the pane");

@@ -3188,20 +3188,25 @@ impl ArmadaApp {
         // (Over a request its hook holds that no box is tied to, what it answers under it,
         // in its hook's words: nothing on the screen says it.)
         // (On the screen's rows: set on its first row's top and whole rows tall, so no row
-        // shows cut at its edges; letters' tops showed above it at 1.5× and 2×.)
-        let rows = self.terminal.read(cx).row_grid();
+        // shows cut at its edges; letters' tops showed above it at 1.5× and 2×. Its rows as
+        // this frame draws them, at this scale and the text's size now: the terminal
+        // measures in its own body, after this one, and says its rows moved
+        // (`RowsChanged`) once this frame is drawn, so its rows as last measured cut the
+        // band's first frame and the one after the text's size or the scale changes.)
         let countdown = self.counting(&agent).map(|(left, told)| {
+            let scale = cx.scale_factor();
+            let (top, row) = self.terminal.read(cx).row_grid(scale);
             let about = (told.approval_id.is_empty() && !told.words.is_empty()).then(|| (SharedString::from(told.words.clone()), (avail_w - 2.0 * m::SPACING - COUNTDOWN_BESIDES).clamp(120.0, 320.0)));
             let id = match told.request.filter(|_| told.approval_id.is_empty()) {
                 Some(request) => format!("auto-answer-stop-request-{request}"),
                 None => format!("auto-answer-stop-{}", told.approval_id),
             };
-            div().absolute().right(px(m::SPACING)).top(px(rows.map_or(m::SPACING, |(top, _)| top))).child(olo_kit::widgets::agent_marks::auto_answer_countdown(
+            div().absolute().right(px(m::SPACING)).top(px(top)).child(olo_kit::widgets::agent_marks::auto_answer_countdown(
                 left,
                 told.yes,
                 avail_w < COUNTDOWN_SHORT,
                 about,
-                rows.map(|(_, row)| row),
+                Some(row),
                 id,
                 cx.msg(Msg::StopAutoAnswer(told.approval_id, told.request)),
             ))
@@ -8579,7 +8584,8 @@ mod tree_rows {
     /// with no box standing, shown over the terminal in that request's words (and on no
     /// approval), its Stop naming the request; and once nothing counts, the window's
     /// second's tick is off (idle costs nothing). An agent counted down over needs no one:
-    /// no badge.
+    /// no badge. It lies on the terminal's rows in the very frame it is first shown, its
+    /// terminal never shown before, and in the frame after the terminal's text changes size.
     #[test]
     fn the_countdown_is_shown_from_the_hold_and_its_stop_names_what_it_answers() {
         use olo_kit::TextInput as _;
@@ -8612,15 +8618,72 @@ mod tree_rows {
         let mut done = counting.clone();
         (done.state, done.auto_answer, done.updated_at) = (AgentState::Working, None, 3);
         *listed.lock().unwrap() = Some(vec![counting.clone()]);
-        ask(&window, move |app, cx| {
-            app.conn = Some(conn);
-            app.status = Some(ordered_status());
-            app.agents = vec![agent("a", AgentState::Idle)];
-            // (Selected as a press on its row selects it: its terminal locked.)
-            app.selected_agent = Some("a".into());
-            app.sync_terminal_for_selected(cx);
-            app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(counting))), cx);
-        });
+        // (Where the countdown lies over the terminal, as the one frame laid after `change`
+        // has them: read in that frame, before anything else can lay the window out again.
+        // The terminal's rows, read just after: they change with its text's size, the
+        // window's scale and the band of its standing words, which nothing changes in
+        // between.)
+        type Change = Box<dyn FnOnce(&mut ArmadaApp, &mut Cx<ArmadaApp>) + Send>;
+        // (The band's bounds, the terminal's, and its rows: the first row's top, a row's height.)
+        type Laid = (Option<Bounds<Pixels>>, Option<Bounds<Pixels>>, (f32, f32));
+        let laid = |change: Change| {
+            let (tx, rx) = mpsc::channel();
+            window.update(move |app, cx| {
+                change(app, cx);
+                cx.after_flush(move |cx| {
+                    let nodes = cx.agent_nodes();
+                    let band = nodes.iter().find(|n| n.role == "Status" && n.name.as_ref().is_some_and(|n| n.starts_with("Auto Approve answers"))).map(|n| n.bounds);
+                    let term = nodes.iter().find(|n| n.role == "Terminal").map(|n| n.bounds);
+                    let _ = tx.send((band, term));
+                });
+            });
+            let (band, term) = rx.recv_timeout(WAIT).expect("the window's looper answers");
+            (
+                band,
+                term,
+                ask(&window, |app, cx| {
+                    let scale = cx.scale_factor();
+                    app.terminal.read(cx).row_grid(scale)
+                }),
+            )
+        };
+        // (On the screen's rows: its top a row's top, whole rows tall, so no row shows cut at
+        // its edges; it cut the first row's letters at 1.5× and 2×, 2026-12-08.)
+        let on_rows = |(band, term, (top, row)): Laid, when: &str| {
+            let (Some(band), Some(term)) = (band, term) else { return Err(format!("{when}: no countdown over a terminal: {band:?} over {term:?}")) };
+            let whole = |v: f32| (v / row - (v / row).round()).abs() < 0.01;
+            let (from, tall) = (f32::from(band.origin.y - term.origin.y) - top, f32::from(band.size.height));
+            if whole(from) && whole(tall) { Ok(row) } else { Err(format!("{when}: the countdown cuts the terminal's rows: {tall} tall, {from} below its first row's top, a row every {row}")) }
+        };
+        // Its first frame, the terminal never shown before.
+        let first = on_rows(
+            laid(Box::new(move |app, cx| {
+                app.conn = Some(conn);
+                app.status = Some(ordered_status());
+                app.agents = vec![agent("a", AgentState::Idle)];
+                // (Selected as a press on its row selects it: its terminal locked.)
+                app.selected_agent = Some("a".into());
+                app.sync_terminal_for_selected(cx);
+                app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(counting))), cx);
+            })),
+            "its first frame",
+        );
+        // The terminal's text a size bigger, as Bigger Text makes it (not saved: the test's
+        // home is the person's).
+        let bigger = on_rows(
+            laid(Box::new(|app, cx| {
+                let look = &mut app.config.terminal;
+                look.font_size = (look.font_size + 1.0).min(olo_rex_term::settings::TEXT_SIZES.1);
+                let look = look.clone();
+                app.terminal.update(cx, |t, cx| t.set_look(look, cx));
+                cx.invalidate();
+            })),
+            "its text a size bigger",
+        );
+        match (first, bigger) {
+            (Ok(row), Ok(bigger)) => assert_ne!(row, bigger, "a size bigger, its rows are as tall as they were"),
+            (first, bigger) => panic!("{}", [first.err(), bigger.err()].into_iter().flatten().collect::<Vec<_>>().join("; ")),
+        }
         let shown = || {
             ask(&window, |_, _| ());
             olo_kit::lint::nodes(&window).into_iter().filter(|n| n.name.as_deref().is_some_and(|n| n.starts_with("Auto Approve answers Yes in"))).collect::<Vec<_>>()
@@ -8652,12 +8715,6 @@ mod tree_rows {
         let said = shown();
         let Some(status) = said.iter().find(|n| n.role == "Status").cloned() else { panic!("no countdown over the terminal: {said:?}") };
         assert_eq!(elsewhere(&said, &status), 1, "the approval doesn't say the countdown: {said:?}");
-        // (On the screen's rows: its top a row's top, whole rows tall, so no row shows cut at
-        // its edges; it cut the first row's letters at 1.5× and 2×, 2026-12-08.)
-        let term = olo_kit::lint::nodes(&window).into_iter().find(|n| n.role == "Terminal").expect("the terminal");
-        let (top, row) = ask(&window, |app, cx| app.terminal.read(cx).row_grid()).expect("its rows");
-        let whole = |v: f32| (v / row - (v / row).round()).abs() < 0.01;
-        assert!(whole(status.y - term.y - top) && whole(status.height), "the countdown cuts the terminal's rows: {status:?} over {term:?}, rows from {top} every {row}");
         assert!(ask(&window, |app, _| app.countdown_timer.is_some()), "nothing ticks while it counts");
         assert!(ask(&window, |app, _| app.tab_badges().0[0].is_none()), "an agent counted down over needs someone");
         // (Its own Stop, on its row: the head has one for the agent.)

@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Armada: Auto Approve's countdown lies on the terminal's rows in the frame after its text changes size
+
+*15:28* — Before (left), in the frame after Bigger Text the countdown was still laid out from the old size's rows: 44 points, three rows of 14.67, over rows of 16, cut in its third, till something laid the window out again (at the latest its next second; since the terminal's round 2, which says its rows moved once a frame is drawn, the frame after). After (right), in that very frame: two rows of the new size. The same holds for its first frame over a terminal never shown and after a change of scale. Shown at 1.5× over the box of the Codex stand-in (tools/dev/stand-ins/codex), not Codex's own, on a scratch daemon held for that second, as a host slow to answer holds it.
+
+![Armada: Auto Approve's countdown lies on the terminal's rows in the frame after its text changes size](2026-12-09/152800-armada-auto-approve-s-countdown-lies-on-the-term.png)
+
 ### Armada: its tabs' names whole at every width
 
 *08:44* — The tabs take their long names, their short ones or a pop-up over the page from what their view measures (the kit's TabView::whole_width, counts included), never a guess: in a vertical third at 1.5× with counts the short names were cut, “Provi…”, “Activ…”; there they fold into the pop-up now.

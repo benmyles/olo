@@ -36,6 +36,7 @@
 //! terminal alone ([`copied`]); Super+click opens a link on the person's own computer
 //! ([`links`]); and the kit's slim bar scrolls its history ([`scroll_bar`]).
 
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -808,12 +809,26 @@ impl TerminalView {
         self.view_grid
     }
 
-    /// Where its rows lie, in points from the view's top: the first row's top, and a row's
-    /// height (snapped to the display's pixels, as each is drawn); none before its text's
-    /// size is known. For what is set over its screen to cover whole rows, never part of
-    /// one (Auto Approve's countdown).
-    pub fn row_grid(&self) -> Option<(f32, f32)> {
-        self.metrics.as_ref().map(|m| (BORDER_INSET + self.band(m) + PADDING.1, m.cell.1))
+    /// Where its rows lie in a frame at `scale`, in points from the view's top: the first
+    /// row's top (under the band of its standing words, if any), and a row's height
+    /// (snapped to the display's pixels, as each is drawn), at its text's size as it is
+    /// now. For what is set over its screen to cover whole rows, never part of one (Auto
+    /// Approve's countdown), laid out before this view in the same frame: its first, and
+    /// the one after the text's size or the scale changes.
+    pub fn row_grid(&self, scale: f32) -> (f32, f32) {
+        let m = self.metrics_at(scale);
+        (BORDER_INSET + self.band(&m) + PADDING.1, m.cell.1)
+    }
+
+    /// Its text measured at `scale`, at the size it is now: as measured last while that
+    /// is still both, else measured now. The one measuring its frames and
+    /// [`row_grid`](Self::row_grid) both go through, so what is set over its rows and the
+    /// rows drawn are never measured two ways.
+    fn metrics_at(&self, scale: f32) -> Cow<'_, Metrics> {
+        match &self.metrics {
+            Some(m) if m.scale == scale && m.size == self.look.font_size => Cow::Borrowed(m),
+            _ => Cow::Owned(Metrics::from_settings(scale, &self.look)),
+        }
     }
 
     /// A cell's width and height in pixels, as it is drawn, for the host's terminal (what
@@ -1271,9 +1286,8 @@ impl TerminalView {
             self.theme = Some(theme);
         }
         // The text's size, at this screen's scale; the grid follows it.
-        let scale = cx.scale_factor();
-        if self.metrics.as_ref().is_none_or(|m| m.scale != scale || m.size != self.look.font_size) {
-            self.metrics = Some(Metrics::from_settings(scale, &self.look));
+        if let Cow::Owned(measured) = self.metrics_at(cx.scale_factor()) {
+            self.metrics = Some(measured);
             self.fit(cx);
             cx.emit(TerminalEvent::RowsChanged);
         }
