@@ -642,6 +642,18 @@ pub(crate) fn receipt_said(receipt: &SendReceipt, cli: CliKind, running: bool) -
     }
 }
 
+/// [`receipt_said`] of an agent the app doesn't list (removed, or not listed yet): its
+/// harness and whether its terminal runs aren't known here, so words that say neither.
+pub(crate) fn receipt_said_unlisted(receipt: &SendReceipt) -> (String, bool) {
+    let handle = receipt.handle.as_str();
+    match &receipt.status {
+        DeliveryStatus::QueuedForTurn | DeliveryStatus::QueuedForStep => (olo_kit::tr!("{} is busy: it gets this once it’s free.", handle), false),
+        DeliveryStatus::StoredInInbox => (olo_kit::tr!("{} has this in its inbox: it’s given to it at its prompt.", handle), false),
+        // (The rest name neither its harness nor its terminal's state.)
+        _ => receipt_said(receipt, CliKind::Command, false),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

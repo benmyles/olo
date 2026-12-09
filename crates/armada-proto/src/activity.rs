@@ -172,6 +172,30 @@ pub struct ActivityPage {
     /// is still asked of the person, and count pins' changes wrong).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading: Option<ActivityReading>,
+    /// The tree's pins the asking person hasn't seen as they are: pinned, or changed, since
+    /// they last looked (their items not seen and not archived; pins still there). The Pins
+    /// tab's badge counts those `added`, marks each by its title, and showing them marks
+    /// their `seqs` seen. The newest [`PINS_NEW_MOST`]. None for an agent, nor from an
+    /// older daemon.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pins_new: Vec<PinNew>,
+}
+
+/// The most pins a page says are new to the person ([`ActivityPage::pins_new`]): the
+/// newest. Each carries two events at most (its pinning and its run of changes, which
+/// marked seen marks the run's older changes too), so all of them are marked at once
+/// (`ActivityMark` takes [`ACTIVITY_REACH`]); those past them come on a page after.
+pub const PINS_NEW_MOST: usize = 500;
+
+/// A pin a person hasn't seen as it is ([`ActivityPage::pins_new`]): its name, whether
+/// they haven't seen it pinned (else changed), and the events that, marked seen, say they
+/// have.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinNew {
+    pub name: String,
+    #[serde(default)]
+    pub added: bool,
+    pub seqs: Vec<u64>,
 }
 
 /// How far a host has come reading its older history for Activity: events read, of how many.
@@ -226,6 +250,7 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
         K::PinAdded | K::PinRemoved | K::PinSourceSet | K::PinSourceOff => Some((act::PIN, text("name")?)),
         K::PinChanged => Some((act::PIN_CHANGED, text("name")?)),
         K::DecisionAsked => Some((act::WANTS, text("entry_id")?)),
+        K::PinAsked => Some((act::WANTS, format!("pin-ask:{}", text("ask_id")?))),
         K::ApprovalNeeded | K::QuestionNeeded => match text("kind")?.as_str() {
             "waiting_approval" => Some((act::WANTS, text("approval_id")?)),
             "waiting_question" | "queued_question" => Some((act::WANTS, text("question_id")?)),
@@ -280,6 +305,8 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
         K::ApprovalResolved if text("by_person").is_some() => Some((act::PEOPLE, text("approval_id")?)),
         K::BoardUpdated if text("by_person").is_some() && payload.get("asks_decision").is_none() => Some((act::PEOPLE, text("entry_id")?)),
         K::AgentStarted if payload.get("terminal").and_then(|v| v.as_bool()) == Some(true) => None,
+        // (A press on a pin that asked for the person answers its ask: `about` it.)
+        K::PeerMessage if text("by_person").is_some() && text("about").is_some() => Some((act::PEOPLE, text("about")?)),
         K::PeerMessage | K::AgentStarted | K::DrainRequested if text("by_person").is_some() => Some((act::PEOPLE, handle?.to_owned())),
         // (A person's choice of an agent's conversation: by the key of what asked them to.)
         K::DaemonNotice if text("by_person").is_some() && payload.get("conversation_changed").and_then(|v| v.as_bool()) == Some(true) => {

@@ -43542,6 +43542,51 @@ in it is a fixture, a demo or a painted stand-in):
   tree's own and draws sheets of them (a block's cases down, three
   widths across, light and dark, at 1×, 1.5× and 2×): a new block's
   fixtures are its pictures for review, with no code.
+  *What is new* (`ActivityPage::pins_new`, from Activity's own marks, a
+  person's, on the daemon): the pins they haven't seen pinned or changed,
+  the newest `PINS_NEW_MOST` (500), each with two events at most (its
+  newest pinning, and its run of changes, whose newest marked seen marks
+  the run: `Db::pin_run`), so one mark takes them all and those past them
+  come on the next page. The Pins tab's badge counts those pinned, in
+  slate, while another tab shows; shown in the window in front (`ArmadaApp::pins_looked`; Agent
+  Pins in front, `window_activated`), their events are marked seen on the
+  host and each box is marked by its title (`BBox::marked`, "New since you last looked" or
+  "Changed since you last looked") until the tab is left. Their notes are
+  Activity's (`arrivals.rs`), each of a pin's taking the person to the
+  Pins tab with that pin brought into view (`pin_reveal`: its holder,
+  laid out anew, says where it is, `on_bounds_changed`). *A press's fate*
+  (`PinInfo::presses`, the last `PIN_PRESSES_KEPT`): the daemon keeps each
+  press of a pin's button (not a grid row's alone) with its receipt, or
+  why it wasn't given its agent (the answer's code then
+  `PIN_PRESS_NOT_SENT`, so the app pressed says it once, on the pin), for
+  every app: kept as it is given its agent and its fate put on it once
+  known, as an agent may answer the moment it reads it (kept only after,
+  a quick one's answer was refused). The agent answers with `oa pin
+  answer TREE NAME TEXT [--press ID]` (its own pin's, or the lead's: one
+  line, `pin_words`), and the message it was given says so. In the app, pressed, every button of the
+  pin is off and the one pressed says "Sending…" (a second click sends
+  nothing); sent, its fields' words are emptied but where the view says
+  `"keep": true`; a line under its blocks says the latest press's fate:
+  the agent's answer, "b-api updated this pin at 23:27.", the receipt's
+  words (`message_row::receipt_said`), or why it wasn't sent, in the
+  error's ink. *An ask* (`PinInfo::attention`; `oa pin set|data …
+  --attention WHY|off`, `oa pin attention TREE NAME WHY|off`, sent as
+  `Request::PinAttention` after the set): an agent's alone (its own pin's,
+  or the lead's), an Activity Wants You item (`EventKind::PinAsked`, keyed
+  `pin-ask:ID`) open until the person presses the pin, says Got It, or the
+  agent takes it back, never by being seen; asked again while it stands,
+  only its why changes; a pin asks once in `PIN_ASK_EVERY_MS`, an agent's
+  pins `PIN_ASKS_MOST` at once, and an agent `PIN_ASKS_MOST` times in any
+  `PIN_ASK_EVERY_MS` whichever its pins, its asks' times kept apart from
+  its pins (`daemon_meta`, `pin-asks/TREE/HANDLE`), which a pin removed
+  doesn't take with it (`pin_asks_often`). The box holds an alert (Armada's
+  `beos_alert_card`: the warning icon, amber's line, the why, Got It),
+  folded or open; the tab's badge counts asking pins in amber over the
+  slate. All of it from a daemon at `PINS_ASK` (4), the level `PINS_LEVEL`
+  is; folding from `PINS_FOLD` (2): the app checks each by name. A pin's
+  drawing for its agent at two widths, one not sent, says why with the
+  picture that is, naming the width (`pin_draw`; neither: why each, as the
+  answer's error).
 - **Files both ways** (`olo_armada_proto::files`; the daemon's
   `files.rs`; the app's `transfers.rs`; `oa file`). The bytes go on a
   stream of their own beside the RPC's: a connection to the daemon's

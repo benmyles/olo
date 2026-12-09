@@ -2510,6 +2510,9 @@ Alterado em outro lugar: Reverter para ver.
 Changed here now, and in 1Password at the next sync.
 Alteração salva aqui. O 1Password será atualizado na próxima sincronização.
 
+Changed since you last looked
+Alterado desde a última vez que você olhou
+
 Changes its {}.
 Altera: {}.
 
@@ -8497,6 +8500,9 @@ Novos itens vão para:
 New shells can't start until it's running again.
 Só será possível iniciar novos shells quando o serviço voltar.
 
+New since you last looked
+Novo desde a última vez que você olhou
+
 New windows go:
 Novas janelas:
 
@@ -9111,6 +9117,9 @@ Não salvo neste computador
 
 Not saved: {}
 Não foi possível salvar: {}
+
+Not sent to {} at {}: {}
+Não enviado para {} às {}: {}
 
 Not sent: {}
 Não enviado: {}
@@ -12288,6 +12297,9 @@ other: Enviando {n} alterações ao Telegram…
 Sending {} to process {}
 Enviando {} ao processo {}
 
+Sending…
+Enviando…
+
 Sends with
 Envia com
 
@@ -12305,6 +12317,9 @@ Reenviados
 
 Sent again by the server
 Reenviados pelo servidor
+
+Sent to {} at {}.
+Enviado para {} às {}.
 
 Sent.
 Enviado.
@@ -18311,6 +18326,10 @@ other: mais {n} aguardando
 one: {n} item novo em Atividade
 other: {n} itens novos em Atividade
 
+{n} new items on Agent Pins
+one: {n} item novo em Pins dos agentes
+other: {n} itens novos em Pins dos agentes
+
 {n} new notifications
 one: {n} nova notificação
 other: {n} novas notificações
@@ -18342,6 +18361,14 @@ other: {n} painéis
 {n} pinned
 one: {n} fixada
 other: {n} fixadas
+
+{n} pins ask you to look at them
+one: {n} pin pede que você olhe para ele
+other: {n} pins pedem que você olhe para eles
+
+{n} pins you haven’t seen
+one: {n} pin que você não viu
+other: {n} pins que você não viu
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 one: {n} transmissão no AirPlay. Clique para pausar ou parar.
@@ -18605,11 +18632,17 @@ Ficaram na lixeira: {} e mais {}.
 {} asks for an approval
 {} pede uma aprovação
 
+{} asks the person to look
+{} pede que a pessoa dê uma olhada
+
 {} asks to run a command
 {} pede para executar um comando
 
 {} asks to use {}
 {} pede para usar {}
+
+{} asks you to look
+{} pede que você dê uma olhada
 
 {} at {}
 {} às {}
@@ -18788,6 +18821,9 @@ há {} h
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} ainda não tem um Token Pool próprio. Instalar coloca um lá; as contas dele são dele.
 
+{} has this in its inbox: it’s given to it at its prompt.
+{} tem isto na caixa de entrada: será entregue a ele no prompt.
+
 {} hasn’t answered for over a minute
 {} não responde há mais de um minuto
 
@@ -18871,6 +18907,9 @@ há {} horas
 
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 Instalando {} ({}, {}%). O Olo passa a usá-lo ao terminar. Suas janelas continuarão abertas.
+
+{} is busy: it gets this once it’s free.
+{} está ocupado: recebe isto assim que estiver livre.
 
 {} is connected but plays no sound: {}.
 {} está conectado, mas não reproduz som: {}.
@@ -19342,6 +19381,9 @@ Ficou na lixeira: {}.
 
 {} until about {}
 {} até cerca de {}
+
+{} updated this pin at {}.
+{} atualizou este pin às {}.
 
 {} updates selected
 {} atualizações selecionadas

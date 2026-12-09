@@ -430,6 +430,10 @@ impl ArmadaEngine {
             | Request::PinRemove { tree_id, .. }
             | Request::PinFold { tree_id, .. }
             | Request::PinLook { tree_id, .. }
+            // (Its own pin's or, the lead, any: the engine says which. An agent's ask taken
+            // back is its own; a person's Got It is theirs, never an agent's.)
+            | Request::PinAnswer { tree_id, .. }
+            | Request::PinAttention { tree_id, .. }
             | Request::PinAction { tree_id, .. }
             | Request::PinSource { tree_id, .. }
             | Request::PinFileRemove { tree_id, .. } => own(tree_id),

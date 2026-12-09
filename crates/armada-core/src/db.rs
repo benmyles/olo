@@ -1112,6 +1112,17 @@ impl Db {
         Ok(names)
     }
 
+    /// The asks of `tree_id`'s pins that stand now, each `ask_id` with its why as it is now
+    /// (asked again, the words changed): read from inside each pin, never the pin whole.
+    pub fn pin_asks(&self, tree_id: &str) -> Result<HashMap<String, String>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare_cached(
+            "SELECT json_extract(pin_json, '$.attention.ask_id'), json_extract(pin_json, '$.attention.why') FROM pins WHERE tree_id = ?1 AND json_extract(pin_json, '$.attention.ask_id') IS NOT NULL",
+        )?;
+        let asks = stmt.query_map(params![tree_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?.unwrap_or_default())))?.collect::<Result<_, _>>()?;
+        Ok(asks)
+    }
+
     /// `person`'s marks put on events `seqs` of `tree_id` (any of another tree's left alone):
     /// seen or not, archived or not, where given. How many were marked.
     pub fn mark_activity(&self, tree_id: &str, person: &str, seqs: &[u64], seen: Option<bool>, archived: Option<bool>) -> Result<usize, DbError> {

@@ -3325,9 +3325,11 @@ impl View for ArmadaApp {
     type Message = Msg;
 
     fn window_activated(&mut self, active: bool, cx: &mut Cx<Self>) {
-        // (Activity in front in the window the person comes to: what it lists is seen.)
+        // (Activity or Agent Pins in front in the window the person comes to: what it
+        // shows is seen.)
         if active {
             self.activity_looked(cx);
+            self.pins_looked(cx);
         }
     }
 
@@ -3764,7 +3766,11 @@ impl ArmadaApp {
                 if was == MainTab::Activity && self.tab != MainTab::Activity {
                     self.activity_left();
                 }
+                if was == MainTab::Pins && self.tab != MainTab::Pins {
+                    self.pins_left();
+                }
                 self.activity_looked(cx);
+                self.pins_looked(cx);
                 self.close_fill_sheet();
                 self.sheet = InlineSheet::None;
                 self.pending_confirm = None;

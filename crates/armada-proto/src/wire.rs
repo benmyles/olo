@@ -375,9 +375,9 @@ pub struct OldSshFolder {
     pub private_keys: Vec<String>,
 }
 
-/// [`DaemonStatus::pins`] of this build: [`PINS_SECTION_FOLDS`]. A level says a host has
-/// what every level under it brings too; each is checked by its own name, never by this.
-pub const PINS_LEVEL: u32 = PINS_SECTION_FOLDS;
+/// [`DaemonStatus::pins`] of this build: [`PINS_ASK`]. A level says a host has what every
+/// level under it brings too; each is checked by its own name, never by this.
+pub const PINS_LEVEL: u32 = PINS_ASK;
 
 /// The pins' level that brings folds (`PinFold` of whole pins), a pin's picture for its
 /// agent (`PinLook`, `look` on `PinSet` and `PinData`) and what its caps cut, said.
@@ -388,6 +388,10 @@ pub const PINS_FOLD: u32 = 2;
 /// with `ids` as one of the whole pin: the app and `oa` send `ids` only to a host of this
 /// level.
 pub const PINS_SECTION_FOLDS: u32 = 3;
+
+/// The pins' level that keeps a pin's presses and their answers (`PinAnswer`) and lets a
+/// pin ask for the person (`PinAttention`).
+pub const PINS_ASK: u32 = 4;
 
 /// What a [`Request::PinLook`] (or a `PinSet` or `PinData` asked to `look`) gives: the
 /// pin as the person's app draws it, a picture at each width it was drawn at, and in words
@@ -1356,6 +1360,28 @@ pub enum Request {
         action: String,
         #[serde(default)]
         values: serde_json::Value,
+    },
+    /// A pin's owner (or its tree's lead) answers a press on it, shown under its buttons in
+    /// every app (`oa pin answer`): the press `press` names, else the latest. Its words are
+    /// made one line and capped ([`crate::pin_words`]), under the agent's own name. An
+    /// agent's alone: a person's word to an agent is a message. (A daemon from before
+    /// refuses it as a request it doesn't know.)
+    PinAnswer {
+        tree_id: String,
+        name: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        press: Option<String>,
+    },
+    /// A pin's ask for the person (`--attention`). From its owner or its tree's lead: `why`
+    /// asks (at most one new ask a pin each [`crate::PIN_ASK_EVERY_MS`], and
+    /// [`crate::PIN_ASKS_MOST`] asking pins an agent), none takes it back. From a person,
+    /// with none: they have dealt with it (Got It). (A daemon from before refuses it.)
+    PinAttention {
+        tree_id: String,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        why: Option<String>,
     },
 
     // --- Tree Status Board ---

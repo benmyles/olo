@@ -1170,6 +1170,25 @@ lead's full runs and 0 of 5 of an entry alone. To see such a race, delay the sid
 the seed (a `sleep` at the top of b-api's script) until it lands where it hurts, and log both
 ends with the wall clock; a finding seen only under load is a race until shown otherwise.
 
+### A headless test window is never the one in front (2026-12-09, ARMADA-HOST-3 B1)
+
+`cx.is_window_active()` is false in every window a test opens (`olo_kit::open_window`, the
+lint's): the headless backend has no compositor to say so, so what a view does only for the
+window the person is using (Armada's Activity and Pins marking what they show seen,
+`window_activated`) never runs in a test, and a test of it passes nothing. Say it as a
+compositor would: `cx.headless_active(true)` (`WindowCx::headless_active`), which reaches
+the view's `window_activated` as on a display. A test of what is done in the window in
+front checks it isn't done before that, too.
+
+### `on_bounds_changed` on a wrapper put round something already there says nothing (2026-12-09, ARMADA-HOST-3 B1)
+
+`on_bounds_changed` is told only when layout moves or resizes its node, and children
+without a key are matched to the old ones by their place (`reconcile_children`): a `div()`
+put round an element that was there before, to hear where it is, takes over that element's
+old node, which hasn't moved, and is never told. Give such a holder a key that is new each
+time you want to hear (`.id(format!("… {n}"))`, a count kept by the view): a node of its
+own is laid out anew and told where it is (Armada's `pin_reveal`).
+
 ### `ask_windows` answers nothing in `cargo test` (2026-12-09, ARMADA-HOST-3)
 
 `olo_interface::ask_windows` and `all_windows` find a program's windows through the state

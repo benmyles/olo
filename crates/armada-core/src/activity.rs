@@ -237,6 +237,15 @@ impl ArmadaEngine {
         let _ = self.emit(tree, by.agent_id.as_deref(), by.handle.as_deref(), EventKind::DecisionAsked, summary, payload, None);
     }
 
+    /// Pin `name` of `tree` asks for the person (`EventKind::PinAsked`, by its owner or the
+    /// tree's lead): an item of Activity's Wants You while the ask stands, answered by the
+    /// person who presses the pin or says Got It (a `PersonActed` about `pin-ask:ASK_ID`).
+    pub(crate) fn pin_asked(&self, tree: &str, by: &Actor, name: &str, title: &str, why: &str, ask_id: &str) {
+        let summary = format!("{} asks you to look at the pin “{title}”: {why}", said_by(by));
+        let payload = by.said_in(serde_json::json!({ "name": name, "title": title, "why": why, "ask_id": ask_id }));
+        let _ = self.emit(tree, by.agent_id.as_deref(), by.handle.as_deref(), EventKind::PinAsked, summary, payload, None);
+    }
+
     /// Pin `name` of `tree` made (`EventKind::PinAdded`) or removed (`PinRemoved`), told at
     /// once; a removal first writes what was counted of its changes.
     pub(crate) fn pin_told(&self, tree: &str, name: &str, title: &str, kind: EventKind, by: &Actor) {
@@ -523,6 +532,9 @@ struct Now {
     files: HashMap<String, olo_armada_proto::files::Delivery>,
     file_ids: HashSet<String>,
     pins: HashSet<String>,
+    /// The asks of the tree's pins that stand now (`pin-ask:ID`'s ID), each with its why as
+    /// it is now: an ask's item is open while it stands, in its latest words.
+    pin_asks: HashMap<String, String>,
     decisions: HashSet<String>,
     /// Who answered each approval, question and decision of the page, where a person did.
     answers: HashMap<String, (u64, PersonNamed)>,
@@ -620,6 +632,7 @@ impl ArmadaEngine {
         let file_ids = self.db.delivery_ids_of(tree)?;
         let decisions = self.db.decision_ids(tree)?;
         let pins = self.db.pin_names(tree)?;
+        let pin_asks = self.db.pin_asks(tree)?;
         let reach = self.db.activity_reach(tree, marks_of, ACTIVITY_REACH)?;
         let full = reach.len() == ACTIVITY_REACH;
         let mut rows: Vec<Row> = Vec::with_capacity(reach.len() + pins.len());
@@ -698,7 +711,7 @@ impl ArmadaEngine {
             let since = if person.is_some() { since } else { run.from };
             let by = run.head.handle.clone();
             let last = pending.map(|c| c.last.clone());
-            rows.push(Row { seq: run.head.seq, kind: ActivityKind::Pin, by, key: None, seen, archived: run.head.archived, of: Of::Run { count, since, pending_ms, alone, last } });
+            rows.push(Row { seq: run.head.seq, kind: ActivityKind::Pin, by, key: Some(name.clone()), seen, archived: run.head.archived, of: Of::Run { count, since, pending_ms, alone, last } });
         }
         // (A top-level agent, whose lead is the person, waiting for them: one item while it
         // does, its newest turn's end.)
@@ -726,6 +739,33 @@ impl ArmadaEngine {
         }
         let newest = rows.first().map_or(0, |r| r.seq);
         let marked = person.is_some();
+        // (The pins the person hasn't seen as they are, for the Pins tab: a pin there now
+        // whose newest pinning (the add, as it is there) or run of changes isn't seen.)
+        // (Two events a pin at most, its newest pinning and its run (`pin_run`, one a pin),
+        // and the newest `PINS_NEW_MOST` pins: what one mark takes, the rest after.)
+        let mut pins_new: Vec<olo_armada_proto::activity::PinNew> = Vec::new();
+        if marked {
+            let mut pinned: HashSet<&str> = HashSet::new();
+            let mut listed: HashMap<&str, usize> = HashMap::new();
+            for r in rows.iter().filter(|r| r.kind == ActivityKind::Pin) {
+                let Some(name) = r.key.as_deref().filter(|n| pins.contains(*n)) else { continue };
+                let added = matches!(r.of, Of::Event);
+                if (added && !pinned.insert(name)) || r.seen || r.archived {
+                    continue;
+                }
+                let at = match listed.get(name) {
+                    Some(&at) => at,
+                    None if pins_new.len() >= olo_armada_proto::activity::PINS_NEW_MOST => continue,
+                    None => {
+                        listed.insert(name, pins_new.len());
+                        pins_new.push(olo_armada_proto::activity::PinNew { name: name.to_owned(), ..Default::default() });
+                        pins_new.len() - 1
+                    }
+                };
+                pins_new[at].added |= added;
+                pins_new[at].seqs.push(r.seq);
+            }
+        }
         // (What people did is listed, not counted, nor told as news: the tab's count and its
         // notes are what concerns the person, and a person's doings are said to them as they
         // look.)
@@ -782,7 +822,7 @@ impl ArmadaEngine {
                 Some((key, (ev.seq, person_named(&ev)?)))
             })
             .collect();
-        let now = Now { agents, cut_off, files, file_ids, pins, decisions, answers };
+        let now = Now { agents, cut_off, files, file_ids, pins, pin_asks, decisions, answers };
         let said = |r: &Row| item_of(r, &events, &now);
         Ok(ActivityPage {
             items: page.into_iter().filter_map(said).collect(),
@@ -794,6 +834,7 @@ impl ArmadaEngine {
             news: news.into_iter().filter_map(said).collect(),
             newest,
             reading: None,
+            pins_new,
         })
     }
 }
@@ -814,7 +855,8 @@ fn take(rows: &mut Vec<Row>, keys: &mut HashSet<(String, String)>, r: ActRow) {
         _ => return,
     };
     let by = r.handle.filter(|h| !h.starts_with('@'));
-    let key = (kind == ActivityKind::WantsYou).then_some(r.key);
+    // (What it asks, where it asks; the pin it is of, where it is one's.)
+    let key = matches!(kind, ActivityKind::WantsYou | ActivityKind::Pin).then_some(r.key);
     rows.push(Row { seq: r.seq, kind, by, key, seen: r.seen, archived: r.archived, of: Of::Event });
 }
 
@@ -1056,6 +1098,23 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             let state = if still { ActivityState::Open } else { ActivityState::Answered };
             let answered_by = answered_by(&target, state, ev.seq, now);
             Some(ActivityItem { target, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
+        }
+        // (A pin's ask for the person: open while it stands; answered once they pressed the
+        // pin or said Got It (who, by its key), or its owner took it back; gone with its pin.)
+        EventKind::PinAsked => {
+            let (name, ask_id) = (text(ev, "name"), text(ev, "ask_id"));
+            let standing = now.pin_asks.get(&ask_id);
+            let state = match (standing.is_some(), now.pins.contains(&name)) {
+                (true, _) => ActivityState::Open,
+                (false, true) => ActivityState::Answered,
+                (false, false) => ActivityState::Removed,
+            };
+            let key = format!("pin-ask:{ask_id}");
+            let answered_by = now.answers.get(&key).filter(|(seq, _)| state == ActivityState::Answered && *seq > ev.seq).map(|(_, by)| by.clone());
+            // (Its words as they are while it stands: asked again, they changed, quietly.)
+            let why = standing.filter(|w| !w.is_empty()).cloned().unwrap_or_else(|| text(ev, "why"));
+            let line = format!("{who} asks you to look at the pin “{}”: {why}", text(ev, "title"));
+            Some(ActivityItem { line, target: ActivityTarget::Pin { name }, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
         }
         EventKind::DecisionAsked => {
             let entry_id = text(ev, "entry_id");
@@ -1652,6 +1711,34 @@ mod tests {
             },
         )
         .unwrap();
+    }
+
+    /// A page says the newest `PINS_NEW_MOST` pins new to the person, two events each at
+    /// most, so that one mark (which takes `ACTIVITY_REACH`) marks them all; marked, the
+    /// one past them comes on the next page. (Fault: with more pins new than one mark takes,
+    /// the Pins tab's mark was refused, `too_many`, and its pins stayed new for good.)
+    #[test]
+    fn a_pages_new_pins_are_the_newest_one_mark_takes_and_the_rest_come_after() {
+        let (eng, _dir) = test_engine();
+        site(&eng);
+        pin(&eng, "p0");
+        let made = eng.db.get_pin("site", "p0").unwrap().unwrap();
+        let b1 = Actor { handle: Some("b-1".into()), agent_id: Some(eng.db.get_agent("site", "b-1").unwrap().agent_id), person: None, known: None };
+        let most = olo_armada_proto::activity::PINS_NEW_MOST;
+        for n in 1..=most {
+            let name = format!("p{n}");
+            eng.db.save_pin(&olo_armada_proto::PinInfo { name: name.clone(), title: name.clone(), ..made.clone() }).unwrap();
+            eng.pin_told("site", &name, &name, EventKind::PinAdded, &b1);
+        }
+        pin_written(&eng, &format!("p{most}"), 3);
+        let sam = person("sam");
+        let page = list(&eng, &sam, &[], false);
+        assert_eq!(page.pins_new.len(), most);
+        assert!(page.pins_new.iter().all(|p| p.added && p.name != "p0" && p.seqs.len() <= 2), "the newest, each pinned, two events at most");
+        let seqs: Vec<u64> = page.pins_new.iter().flat_map(|p| p.seqs.clone()).collect();
+        ask(&eng, &sam, Request::ActivityMark { tree_id: "site".into(), seqs, seen: Some(true), archived: None }).expect("one mark takes them");
+        let left = list(&eng, &sam, &[], false).pins_new;
+        assert_eq!(left.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), vec!["p0"], "{left:?}");
     }
 
     /// A pin's changes in a row are one row, seen or not: seen, it says them all; changed

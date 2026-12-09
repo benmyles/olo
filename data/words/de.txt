@@ -2510,6 +2510,9 @@ Anderswo geändert: „Verwerfen“ zeigt es.
 Changed here now, and in 1Password at the next sync.
 Hier sofort geändert, in 1Password bei der nächsten Synchronisierung.
 
+Changed since you last looked
+Geändert seit Ihrem letzten Blick
+
 Changes its {}.
 Ändert: {}.
 
@@ -8497,6 +8500,9 @@ Neue kommen in:
 New shells can't start until it's running again.
 Neue Shells können erst starten, wenn er wieder läuft.
 
+New since you last looked
+Neu seit Ihrem letzten Blick
+
 New windows go:
 Neue Fenster:
 
@@ -9111,6 +9117,9 @@ Nicht auf diesem Computer gesichert
 
 Not saved: {}
 Nicht gesichert: {}
+
+Not sent to {} at {}: {}
+Nicht an {} gesendet (um {}): {}
 
 Not sent: {}
 Nicht gesendet: {}
@@ -12288,6 +12297,9 @@ other: {n} Änderungen werden an Telegram gesendet …
 Sending {} to process {}
 {} wird an Prozess {} gesendet
 
+Sending…
+Wird gesendet…
+
 Sends with
 Sendet mit
 
@@ -12305,6 +12317,9 @@ Erneut gesendet
 
 Sent again by the server
 Vom Server erneut gesendet
+
+Sent to {} at {}.
+An {} gesendet um {}.
 
 Sent.
 Gesendet.
@@ -18311,6 +18326,10 @@ other: {n} weitere warten
 one: {n} neuer Eintrag in der Aktivität
 other: {n} neue Einträge in der Aktivität
 
+{n} new items on Agent Pins
+one: {n} neuer Eintrag in Agenten-Pins
+other: {n} neue Einträge in Agenten-Pins
+
 {n} new notifications
 one: {n} neue Mitteilung
 other: {n} neue Mitteilungen
@@ -18342,6 +18361,14 @@ other: {n} Bereiche
 {n} pinned
 one: {n} angeheftet
 other: {n} angeheftet
+
+{n} pins ask you to look at them
+one: {n} Pin bittet Sie, ihn anzusehen
+other: {n} Pins bitten Sie, sie anzusehen
+
+{n} pins you haven’t seen
+one: {n} Pin, den Sie noch nicht gesehen haben
+other: {n} Pins, die Sie noch nicht gesehen haben
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 one: {n} wird auf einem AirPlay-Empfänger abgespielt oder gezeigt. Klicken, um es zu pausieren oder zu stoppen.
@@ -18605,11 +18632,17 @@ Im Papierkorb geblieben: {} und {} weitere.
 {} asks for an approval
 {} bittet um eine Genehmigung
 
+{} asks the person to look
+{} bittet die Person, nachzusehen
+
 {} asks to run a command
 {} möchte einen Befehl ausführen
 
 {} asks to use {}
 {} möchte {} verwenden
+
+{} asks you to look
+{} bittet Sie, nachzusehen
 
 {} at {}
 {} um {}
@@ -18788,6 +18821,9 @@ vor {} h
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} hat noch keinen eigenen Token Pool. „Installieren“ legt dort einen an; seine Konten sind seine eigenen.
 
+{} has this in its inbox: it’s given to it at its prompt.
+{} hat dies in seinem Eingang: Es wird ihm an seiner Eingabeaufforderung gegeben.
+
 {} hasn’t answered for over a minute
 {} hat seit über einer Minute nicht geantwortet
 
@@ -18871,6 +18907,9 @@ vor {} Stunden
 
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 {} wird installiert ({}, {} %). Olo wechselt dazu, sobald es fertig ist: Ihre Fenster bleiben offen.
+
+{} is busy: it gets this once it’s free.
+{} ist beschäftigt: Es erhält dies, sobald es frei ist.
 
 {} is connected but plays no sound: {}.
 {} ist verbunden, spielt aber keinen Ton: {}.
@@ -19342,6 +19381,9 @@ Im Papierkorb geblieben: {}.
 
 {} until about {}
 {} bis etwa {}
+
+{} updated this pin at {}.
+{} hat diesen Pin um {} aktualisiert.
 
 {} updates selected
 {} Aktualisierungen ausgewählt

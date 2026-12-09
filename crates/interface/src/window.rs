@@ -2490,6 +2490,14 @@ impl<'a> WindowCx<'a> {
         }
     }
 
+    /// A window with no display made the one the person is using (or
+    /// no longer), as a compositor says it: told to it, and to its view
+    /// (`View::window_activated`), as it is on a display.
+    #[doc(hidden)]
+    pub fn headless_active(&self, active: bool) {
+        self.on_display(move |window| window.headless_active(active));
+    }
+
     /// A click at `at` handed to a window with no display, as if the
     /// person made it (the lint clicks each tab).
     #[doc(hidden)]

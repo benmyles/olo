@@ -2497,6 +2497,9 @@ Changed elsewhere: Revert to see it.
 Changed here now, and in 1Password at the next sync.
 更改已儲存在本機，下次同步時會更新到 1Password。
 
+Changed since you last looked
+自您上次查看後有變更
+
 Changes its {}.
 更改：{}。
 
@@ -8458,6 +8461,9 @@ New ones go in:
 New shells can't start until it's running again.
 服務重新執行前無法啟動新 shell。
 
+New since you last looked
+自您上次查看後新增
+
 New windows go:
 新視窗位置：
 
@@ -9072,6 +9078,9 @@ Not saved on this computer
 
 Not saved: {}
 未儲存：{}
+
+Not sent to {} at {}: {}
+未能傳送給 {}（{}）：{}
 
 Not sent: {}
 未傳送：{}
@@ -12241,6 +12250,9 @@ other: 正在向 Telegram 傳送 {n} 項更改…
 Sending {} to process {}
 正在向行程 {1} 傳送 {0}
 
+Sending…
+正在傳送…
+
 Sends with
 傳送方式
 
@@ -12258,6 +12270,9 @@ Sent again
 
 Sent again by the server
 伺服器重傳
+
+Sent to {} at {}.
+已傳送給 {}（{}）。
 
 Sent.
 已傳送。
@@ -18169,6 +18184,9 @@ other: 另有 {n} 項正在等待
 {n} new items in Activity
 other: 「活動」中有 {n} 個新項目
 
+{n} new items on Agent Pins
+other: 「代理程式釘選」中有 {n} 個新項目
+
 {n} new notifications
 other: {n} 則新通知
 
@@ -18192,6 +18210,12 @@ other: {n} 個窗格
 
 {n} pinned
 other: 已固定 {n} 則
+
+{n} pins ask you to look at them
+other: {n} 個釘選項目請您查看
+
+{n} pins you haven’t seen
+other: {n} 個您尚未查看的釘選項目
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 接收器上有 {n} 項正在播放或顯示。點按暫停或停止。
@@ -18427,11 +18451,17 @@ other: {n} 個已在那裡。
 {} asks for an approval
 {} 請求核准
 
+{} asks the person to look
+{} 請此人查看
+
 {} asks to run a command
 {} 請求執行一條命令
 
 {} asks to use {}
 {} 請求使用 {}
+
+{} asks you to look
+{} 請您查看
 
 {} at {}
 {} {}
@@ -18610,6 +18640,9 @@ other: {n} 個已在那裡。
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} 還沒有自己的 Token Pool。「安裝」會在那裡放一個；它的帳號歸它自己所有。
 
+{} has this in its inbox: it’s given to it at its prompt.
+{} 的收件箱中已有此項：將在其提示字元處交給它。
+
 {} hasn’t answered for over a minute
 {} 超過一分鐘未回應
 
@@ -18693,6 +18726,9 @@ other: {n} 個已在那裡。
 
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 正在安裝 {}（{}，{}%）。完成後 Olo 會切換到新版本，開啟的視窗會保留。
+
+{} is busy: it gets this once it’s free.
+{} 正忙：空閒後就會收到。
 
 {} is connected but plays no sound: {}.
 {} 已連線但不播放聲音：{}。
@@ -19164,6 +19200,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} until about {}
 {}將持續到約 {}
+
+{} updated this pin at {}.
+{} 已於 {} 更新此釘選項目。
 
 {} updates selected
 已選擇 {} 項更新

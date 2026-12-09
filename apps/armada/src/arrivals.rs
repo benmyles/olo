@@ -173,6 +173,9 @@ impl ArmadaApp {
             self.message(Msg::SelectTree(i), cx);
         }
         self.message(Msg::SelectTab(shows.tab.index()), cx);
+        if shows.tab == MainTab::Pins {
+            self.pin_reveal(shows.item_id.clone(), cx);
+        }
         if shows.tab == MainTab::Activity
             && let Ok(seq) = shows.item_id.parse::<u64>()
         {

@@ -28,6 +28,7 @@ use crate::{
 #[derive(Default)]
 struct Callbacks {
     input: Option<Box<dyn FnMut(PlatformInput)>>,
+    active: Option<Box<dyn FnMut(bool)>>,
     resize: Option<Box<dyn FnMut(Size<Pixels>, f32)>>,
     close: Option<Box<dyn FnOnce()>>,
 }
@@ -144,7 +145,9 @@ impl PlatformWindow for HeadlessWindow {
         self.state.borrow_mut().callbacks.input = Some(callback);
     }
 
-    fn on_active_status_change(&self, _: Box<dyn FnMut(bool)>) {}
+    fn on_active_status_change(&self, callback: Box<dyn FnMut(bool)>) {
+        self.state.borrow_mut().callbacks.active = Some(callback);
+    }
 
     fn on_hover_status_change(&self, _: Box<dyn FnMut(bool)>) {}
 
@@ -210,6 +213,14 @@ impl PlatformWindow for HeadlessWindow {
         if let Some(mut callback) = callback {
             callback(input);
             self.state.borrow_mut().callbacks.input.get_or_insert(callback);
+        }
+    }
+
+    fn headless_active(&self, active: bool) {
+        let callback = self.state.borrow_mut().callbacks.active.take();
+        if let Some(mut callback) = callback {
+            callback(active);
+            self.state.borrow_mut().callbacks.active.get_or_insert(callback);
         }
     }
 }

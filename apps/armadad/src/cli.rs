@@ -246,6 +246,8 @@ AGENT PINS (small windows of an agent's own making, pinned in the app; the skill
        [--no-look]                               Answer the pins, not the picture (below)
   oa pin data TREE NAME JSON|FILE|- [--merge]    Set what a pin shows (--merge: only the keys given)
        [--no-look]
+       [--attention WHY|off]                     (set and data) Ask the person to look now, in a
+                                                 line; off: take it back (as oa pin attention)
                                                  Each, an agent's, answers what the pin looks like,
                                                  as the person's app draws it: a picture (a PNG in
                                                  your folder of pins' pictures: read it) and in
@@ -261,6 +263,13 @@ AGENT PINS (small windows of an agent's own making, pinned in the app; the skill
   oa pin collapse|expand|unfold TREE NAME --section ID…
                                                  The same of a pin's section blocks, by their ids
                                                  (a host older refuses, rather than fold the pin)
+  oa pin attention TREE NAME WHY|off             Your pin asks for the person: its box marked with
+                                                 WHY, the tab's badge, a notification; a pin asks
+                                                 once in 10 min, you 3 times in any 10 min, with 3
+                                                 asking pins at most; it ends when they press it or
+                                                 say Got It, or you say off
+  oa pin answer TREE NAME TEXT [--press ID]      Answer a press on your pin, shown under its buttons
+                                                 (the latest press, or ID's: oa pin list says them)
   oa pin press TREE NAME ACTION [--fields JSON]  Press a pin's button, as the person does in the app:
                                                  a person's alone (an agent is refused)
   oa pin list TREE | oa pin rm TREE NAME
@@ -1709,7 +1718,21 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                     action: a(4).ok_or("missing ACTION (what the button says it does)")?.to_owned(),
                     values: json("fields", flag_val(args, "--fields"))?.unwrap_or_default(),
                 }),
-                _ => Err("usage: oa pin list TREE | set TREE NAME [--title T] [--view JSON|FILE|-] [--data JSON|FILE|-] [--owner H] [--wide on|off] [--picture KEY=PATH]… [--no-look] | data TREE NAME JSON|FILE|- [--merge] [--no-look] | look TREE NAME [--out FILE] | collapse|expand|unfold TREE NAME…|--all | press TREE NAME ACTION [--fields JSON] | rm TREE NAME | source TREE NAME [--every S [--cwd DIR] [--merge] [--always] -- COMMAND… | --pause | --resume | --run | --off]".into()),
+                Some("answer") => Ok(Request::PinAnswer {
+                    tree_id: tree_id()?,
+                    name: name()?,
+                    text: a(4).ok_or("missing TEXT (your answer, shown on the pin under its buttons)")?.to_owned(),
+                    press: flag_val(args, "--press"),
+                }),
+                Some("attention") => Ok(Request::PinAttention {
+                    tree_id: tree_id()?,
+                    name: name()?,
+                    why: match a(4).ok_or("missing WHY (why the person should look now, in a line), or off")? {
+                        "off" => None,
+                        why => Some(why.to_owned()),
+                    },
+                }),
+                _ => Err("usage: oa pin list TREE | set TREE NAME [--title T] [--view JSON|FILE|-] [--data JSON|FILE|-] [--owner H] [--wide on|off] [--picture KEY=PATH]… [--attention WHY|off] [--no-look] | data TREE NAME JSON|FILE|- [--merge] [--attention WHY|off] [--no-look] | look TREE NAME [--out FILE] | collapse|expand|unfold TREE NAME…|--all | attention TREE NAME WHY|off | answer TREE NAME TEXT [--press ID] | press TREE NAME ACTION [--fields JSON] | rm TREE NAME | source TREE NAME [--every S [--cwd DIR] [--merge] [--always] -- COMMAND… | --pause | --resume | --run | --off]".into()),
             }
         }
         Some("board") => match a(1) {

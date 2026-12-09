@@ -467,6 +467,31 @@ keep out of sections.
 | saves a file on it (Save, Save All; then Open, Show in Folder) | `oa pin file … --get KEY` (its owner, the lead) |
 | (no button: removing the pin is the app's way) | `oa pin file … --rm KEY` (its owner, the lead, a person's own `oa`) |
 | presses a button, with its fields | nothing: a press is the person's (`oa pin press` is for a person's own `oa` at the host) |
+| reads what became of their press | `oa pin answer` (its owner, the lead): your answer, on that line |
+| says Got It to an ask | `--attention off` (its owner, the lead): you take back your own ask |
+
+**A press, answered.** What a person presses is typed to you, with the pin's fields, and kept on
+the pin: their app says under its buttons whether it reached you ("Sent to b-api at 23:20.", "b-api
+is working: it gets this after its current step.") or why not. Answer it there, in a line (300
+characters at most), and they see it under the pin's buttons, in every app of theirs:
+```bash
+oa pin answer <TREE_ID> standup "Got it: shipping the fix now"   # the latest press; --press ID for another
+oa pin list <TREE_ID>                         # each pin's presses, their ids, and what asks
+```
+Set the pin again instead and the line says you updated it; say nothing and it says when it was sent.
+
+**Asking the person to look.** For what can't wait for them to come by (a decision that blocks
+you, a release waiting for their Go), a pin asks for them: an alert in its box with your words and
+Got It, the tab counted in amber, an item of Activity's Wants You, and one desktop note.
+```bash
+oa pin set <TREE_ID> decisions --view view.json --data data.json --attention "Release v2 waits for your Go"
+oa pin data <TREE_ID> decisions '{"v":2}' --merge --attention "Now with the fix"   # still asking: the words change, quietly
+oa pin attention <TREE_ID> decisions off      # take it back once it no longer needs them
+```
+It ends when the person presses one of the pin's buttons, says Got It, or you take it back; their
+seeing it ends nothing. A pin asks once in 10 minutes (asking again meanwhile only changes its
+words), 3 of your pins at most at once, and you 3 times at most in any 10 minutes, whichever pins
+(removing a pin and setting it again doesn't start again): keep it for what needs them now.
 
 **Where it sits.** A pin is in the tab's columns, or with `--wide on` across the whole tab above
 them (for what reads in rows: decisions, a grid of pictures). The person can move it (its menu's
@@ -566,7 +591,7 @@ oa pin source <TREE_ID> ci --pause | --resume | --off
 | `callout` | `level` (`note`, `warning`, `failure` or `done`), `title`, `text`: the app's banner among the blocks, its words wrapped whole. For what the person must not miss; one a pin, not one a line |
 | `time` | `at` (ms or seconds since 1970, or ISO 8601: `2026-12-09T14:02:00Z`), `label`: said as "3 min ago", "yesterday at 2:02 PM", and said again by itself as the clock moves; its exact time in its tip. Set it once: don't set the data each minute to age it |
 | `facts` | `rows`: `[{"key", "value"}]`, or an object (its keys then in the order of their letters): keys set right in a column of their own, a third of the pin at most, a key over its value in a narrow pin; 50 shown; `empty` |
-| `field` | `id`, `label`, `placeholder`, `value`: one line of text |
+| `field` | `id`, `label`, `placeholder`, `value`, `keep`: one line of text, emptied once a press sends its words (`"keep": true` keeps them) |
 | `checkbox` | `id`, `label`, `value` |
 | `select` | `id`, `label`, `options`, `value` |
 | `button` | `label`, `action`, `default` (true for the one Return presses; never in a grid's row, where Return would answer one row for the person: there it is ignored). Held to the width it has: a label longer than that is cut, said whole in its tip |

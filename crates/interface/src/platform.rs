@@ -394,6 +394,10 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// Olo: input handed to a window with no display, as if it came from
     /// the person (the lint clicks each tab).
     fn headless_input(&self, _input: PlatformInput) {}
+    /// Olo: a window with no display made the one the person is using, or
+    /// no longer, as a compositor says it (a test of what follows it: a
+    /// tab's items marked seen only in the window in front).
+    fn headless_active(&self, _active: bool) {}
 
     /// Olo: the wheel's notches still easing in aren't dropped though
     /// the step just handed out drew nothing in its frame: what took it

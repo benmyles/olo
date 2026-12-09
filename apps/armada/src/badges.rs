@@ -155,6 +155,12 @@ fn providers_tip(faults: &[Fault]) -> Option<SharedString> {
     faults_counted(faults, false).map(SharedString::from)
 }
 
+/// The slate of what is new to the person (a tab's count of it, a pin's mark): a neutral,
+/// no status's colour.
+pub(crate) fn slate() -> olo_theme::Rgba {
+    if theme::palette().mode == olo_theme::ThemeMode::Dark { [0x8C, 0x9D, 0xB3, 0xFF] } else { [0x5E, 0x6E, 0x84, 0xFF] }
+}
+
 impl ArmadaApp {
     /// The Providers tab's faults now.
     pub(crate) fn provider_faults(&self) -> Vec<Fault> {
@@ -178,7 +184,8 @@ impl ArmadaApp {
 
     /// Each tab's badge, and its tip: the Agent tab's agents that need the person, Status's
     /// decisions that wait on the person (Decisions for Owner: each stands until it is
-    /// decided, as a fault does), the Providers tab's faults.
+    /// decided, as a fault does), Agent Pins' asks (else its pins not seen), the Providers
+    /// tab's faults.
     pub(crate) fn tab_badges(&self) -> (Vec<Badge>, Vec<Option<SharedString>>) {
         let needing = self.agents.iter().filter(|a| a.needs_someone()).count() as u64;
         let deciding = self.board.iter().filter(|e| e.section == BoardSection::DecisionsForOwner).count() as u64;
@@ -186,13 +193,23 @@ impl ArmadaApp {
         let amber = |n: u64| (n > 0).then(|| (SharedString::from(n.to_string()), AMBER_WARN));
         // (Activity's: what the person hasn't seen, in slate; gone when the tab is shown.)
         let unseen = u64::from(self.activity_unseen());
-        let slate = if theme::palette().mode == olo_theme::ThemeMode::Dark { [0x8C, 0x9D, 0xB3, 0xFF] } else { [0x5E, 0x6E, 0x84, 0xFF] };
-        let new = (unseen > 0 && self.tab != MainTab::Activity).then(|| (SharedString::from(unseen.to_string()), slate));
-        let badges = vec![amber(needing), amber(deciding), None, None, amber(faults.len() as u64), None, new.clone()];
+        let new = (unseen > 0 && self.tab != MainTab::Activity).then(|| (SharedString::from(unseen.to_string()), slate()));
+        // (Agent Pins: in amber, the pins that ask for the person, which stay till each is
+        // dealt with; else in slate, those pinned that they haven't seen, gone once shown.)
+        let asking = self.pins.iter().filter(|p| p.attention.is_some()).count() as u64;
+        let pinned = if self.tab == MainTab::Pins { 0 } else { self.activity.pins_new.iter().filter(|p| p.added).count() as u64 };
+        let (pins, pins_tip) = if asking > 0 {
+            (amber(asking), Some(olo_kit::words::count(asking, "1 pin asks you to look at it", "{n} pins ask you to look at them").into()))
+        } else if pinned > 0 {
+            (Some((SharedString::from(pinned.to_string()), slate())), Some(olo_kit::words::count(pinned, "1 pin you haven’t seen", "{n} pins you haven’t seen").into()))
+        } else {
+            (None, None)
+        };
+        let badges = vec![amber(needing), amber(deciding), pins, None, amber(faults.len() as u64), None, new.clone()];
         let tips = vec![
             (needing > 0).then(|| olo_kit::words::count(needing, "1 agent needs you: an approval, a question or a sign-in", "{n} agents need you: an approval, a question or a sign-in").into()),
             (deciding > 0).then(|| olo_kit::words::count(deciding, "1 decision for you", "{n} decisions for you").into()),
-            None,
+            pins_tip,
             None,
             providers_tip(&faults),
             None,

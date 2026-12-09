@@ -122,6 +122,9 @@ pub struct ActivityPane {
     /// The host is still reading its older history, once after an update: nothing is
     /// listed till it has, and how far it has come is said.
     pub reading: Option<ActivityReading>,
+    /// The tree's pins the person hasn't seen as they are, as the host last said
+    /// (`ActivityPage::pins_new`): the Pins tab's badge and marks.
+    pub pins_new: Vec<olo_armada_proto::activity::PinNew>,
 }
 
 impl ActivityPane {
@@ -150,6 +153,7 @@ impl ActivityPane {
             due: false,
             older: false,
             reading: None,
+            pins_new: Vec::new(),
         }
     }
 }
@@ -247,6 +251,8 @@ impl ArmadaApp {
         self.activity.listed = false;
         self.activity.newest = 0;
         self.activity.unseen = 0;
+        self.activity.pins_new.clear();
+        self.pins_left();
         self.activity.selected.clear();
         self.activity.fresh.clear();
         self.activity.confirm = None;
@@ -411,6 +417,7 @@ impl ArmadaApp {
         }
         pane.more = page.more;
         pane.unseen = page.unseen;
+        pane.pins_new = page.pins_new;
         let was_listed = std::mem::replace(&mut pane.listed, true);
         pane.newest = pane.newest.max(page.newest);
         // (What came since the last list, unseen, of every kind whatever the filter shows:
@@ -434,7 +441,7 @@ impl ArmadaApp {
                 ActivityTarget::Decision { .. } => Some((MainTab::Board, None)),
                 _ => None,
             };
-            let arrival = Arrival {
+            let mut arrival = Arrival {
                 host: host.clone(),
                 tree_id: tree.clone(),
                 tab: MainTab::Activity,
@@ -444,10 +451,18 @@ impl ArmadaApp {
                 title: item.line.clone(),
                 body: tree.clone(),
             };
+            // (A pin's, pressed, shows the pin itself on Agent Pins: Activity in front, it is
+            // no news either.)
+            if let ActivityTarget::Pin { name } = &item.target {
+                (arrival.tab, arrival.also, arrival.item_id) = (MainTab::Pins, Some((MainTab::Activity, None)), name.clone());
+                self.arrived(arrival, many_pins, cx);
+                continue;
+            }
             self.arrived(arrival, many_new, cx);
         }
         self.activity_sync_rows();
         self.activity_looked(cx);
+        self.pins_looked(cx);
     }
 
     /// The tab in front, in the window the person is using: what it lists is seen now,
@@ -474,7 +489,7 @@ impl ArmadaApp {
     }
 
     /// The person's marks put on events `seqs` on a worker; said, where `said`.
-    fn activity_mark(&mut self, seqs: Vec<u64>, seen: Option<bool>, archived: Option<bool>, said: Option<String>, cx: &mut Cx<Self>) {
+    pub(crate) fn activity_mark(&mut self, seqs: Vec<u64>, seen: Option<bool>, archived: Option<bool>, said: Option<String>, cx: &mut Cx<Self>) {
         let (Some(conn), Some(tree)) = (self.conn.clone(), self.activity.tree_id.clone()) else { return };
         cx.work(
             move || match conn.call(Request::ActivityMark { tree_id: tree, seqs, seen, archived }) {
@@ -607,7 +622,10 @@ impl ArmadaApp {
                 (None, Some(file)) => self.activity_save(vec![file], cx),
                 (None, None) => self.toast = Some((olo_kit::tr!("That file has been removed from the host.").to_owned(), false)),
             },
-            ActivityTarget::Pin { .. } => self.message(Msg::SelectTab(MainTab::Pins.index()), cx),
+            ActivityTarget::Pin { name } => {
+                self.message(Msg::SelectTab(MainTab::Pins.index()), cx);
+                self.pin_reveal(name.clone(), cx);
+            }
             ActivityTarget::Approval { handle, .. } | ActivityTarget::Question { handle, .. } | ActivityTarget::Agent { handle } => show_agent(self, handle, cx),
             ActivityTarget::Decision { entry_id } => {
                 self.board_pane.view = crate::board::BoardView::List;
@@ -1209,6 +1227,12 @@ fn older_part(last: u64, page: ActivityPage) -> (Vec<ActivityItem>, bool) {
 }
 
 /// What a note of several new items says.
+/// A note of several of Agent Pins' (pinned, changed, asking): how many, and from whom.
+fn many_pins(arrivals: &[Arrival]) -> (String, String) {
+    let (_, body) = many_new(arrivals);
+    (olo_kit::words::count(arrivals.len() as u64, "1 new item on Agent Pins", "{n} new items on Agent Pins"), body)
+}
+
 fn many_new(arrivals: &[Arrival]) -> (String, String) {
     let mut from: Vec<&str> = Vec::new();
     for a in arrivals {

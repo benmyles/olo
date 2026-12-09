@@ -862,7 +862,7 @@ vanished.
 | `BSlider` | `Slider::new(id, value, range).on_change(..)` | `.step`, `.limits`, `.value_text` |
 | `BStatusBar` | `StatusBar::new(fraction).label(..).trailing(..)` | |
 | `BStringView` | `StringView::new(text)` | `.dim(true)`, `.wrap(true)`, `.lines(n)`, `.cut(true)`; `.name(true)` for a file's name, cut in its middle with its extension whole (`BFont::TruncateString`'s `B_TRUNCATE_MIDDLE`) |
-| `BBox` | `BBox::new("Title").child(..)` | `.action("Reset", ..)`; `.folds(id, open, on_toggle)`: its label a latch that opens and closes it, you keep `open` and give it what it holds closed |
+| `BBox` | `BBox::new("Title").child(..)` | `.action("Reset", ..)`; `.folds(id, open, on_toggle)`: its label a latch that opens and closes it, you keep `open` and give it what it holds closed; `.marked(said, ink)`: a dot after its label for what is news in it (a neutral slate, never a status's colour), read by agents as a Status named `said` |
 | `BScrollView`, `BScrollBar` | `ScrollView::new(&handle).child(..)` | `.horizontal(true)`, `.auto_hide(true)`, `.sticky(item, height, header)` |
 | `BListView`, `BColumnListView` | `ColumnListView::new(cx, id, &model, columns, rows, cell)` | virtual; sort, type-select, drag, context menus |
 | (none: a segmented control) | `SegmentedControl::new(id, [Segment::new("Sessions").mark(Mark::Terminal), Segment::new("Activity").count(n)], chosen).on_choose(..)` | two to four choices in one sunken trough, each a plate, the chosen one pushed in, in a bar or a header; `.width(w)`; tabs own a panel, this doesn't |

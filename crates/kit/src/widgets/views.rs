@@ -600,6 +600,8 @@ pub struct BBox {
     /// Its label is a disclosure latch's (`folds`): its id, whether it's
     /// open, and what hears it turned.
     fold: Option<(SharedString, bool, OnFold)>,
+    /// A dot after its label (`marked`): what it says, and its ink.
+    mark: Option<(SharedString, olo_theme::Rgba)>,
 }
 
 /// What hears a box's latch turned ([`BBox::folds`]).
@@ -608,14 +610,18 @@ type OnFold = std::rc::Rc<dyn Fn(&bool, &mut WindowCx)>;
 /// The room a box's latch takes before its label ([`BBox::folds`]).
 const BOX_LATCH: f32 = 12.0;
 
+/// How far across a box's mark is ([`BBox::marked`]): as a list's new
+/// item's.
+const BOX_MARK: f32 = 6.0;
+
 impl BBox {
     pub fn new(label: impl Into<SharedString>) -> BBox {
-        BBox { label: Some(crate::words::of(label)), width: None, action: None, grow: false, children: SmallVec::new(), fold: None }
+        BBox { label: Some(crate::words::of(label)), width: None, action: None, grow: false, children: SmallVec::new(), fold: None, mark: None }
     }
 
     /// Without a label.
     pub fn plain() -> BBox {
-        BBox { label: None, width: None, action: None, grow: false, children: SmallVec::new(), fold: None }
+        BBox { label: None, width: None, action: None, grow: false, children: SmallVec::new(), fold: None, mark: None }
     }
 
     /// Its label opens and closes it: a disclosure latch before it, in
@@ -627,6 +633,16 @@ impl BBox {
     /// Armada's pins: one closed is its title and a line.)
     pub fn folds(mut self, id: impl Into<SharedString>, open: bool, on_toggle: impl Fn(&bool, &mut WindowCx) + 'static) -> Self {
         self.fold = Some((id.into(), open, std::rc::Rc::new(on_toggle)));
+        self
+    }
+
+    /// A dot after its label, in the gap of the top line, of `ink`: what
+    /// it holds is news to the person ("New since you last looked",
+    /// "Changed since you last looked": Agent Armada's pins, in the slate
+    /// of what is new, as a list's new item). Agents read it as a "Status" node named `said`.
+    /// None where its label is.
+    pub fn marked(mut self, said: impl Into<SharedString>, ink: olo_theme::Rgba) -> Self {
+        self.mark = Some((said.into(), ink));
         self
     }
 
@@ -670,11 +686,14 @@ impl IntoElement for BBox {
         // (A latch before a label that folds the box: the gap in the
         // top line is for both, and the latch draws the label.)
         let latch_w = if self.fold.is_some() { BOX_LATCH + m::MARK_GAP } else { 0.0 };
-        let label_w = self.label.as_ref().map(|l| f32::from(style::text_width(l.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + latch_w);
+        let words_w = self.label.as_ref().map(|l| f32::from(style::text_width(l.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + latch_w);
+        // (A mark after the label, in the same gap of the top line.)
+        let mark = self.mark.clone().filter(|_| words_w.is_some());
+        let label_w = words_w.map(|w| w + if mark.is_some() { m::MARK_GAP + BOX_MARK } else { 0.0 });
         let action_w = self.action.as_ref().map(|(l, _)| super::link_button_width(l));
         let label = self.label.clone().filter(|_| self.fold.is_none());
         let group = self.label.clone();
-        let key = style::key((&self.label, label.is_some(), label_w.map(f32::to_bits), action_w.map(f32::to_bits)));
+        let key = style::key((&self.label, label.is_some(), label_w.map(f32::to_bits), action_w.map(f32::to_bits), &mark));
         let frame = canvas(move |g, b| {
             let p = theme::palette();
             // The frame's top line runs through the middle of the
@@ -699,6 +718,12 @@ impl IntoElement for BBox {
             if let Some(l) = &label {
                 style::label(g, b.left() + px(pad), b.top() + px(label_h / 2.0), style::Align::Left, l.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), style::c(p.panel_text));
             }
+            if let (Some((said, ink)), Some(w)) = (&mark, words_w) {
+                let centre = point(b.left() + px(pad + w + m::MARK_GAP + BOX_MARK / 2.0), b.top() + px(label_h / 2.0));
+                style::dot(g, centre, BOX_MARK, style::c(*ink));
+                let r = Bounds::centered_at(centre, olo_interface::size(px(BOX_MARK), px(BOX_MARK)));
+                g.agent(crate::agent::Node { role: "Status", name: Some(said.clone()), bounds: r, enabled: true, ..Default::default() });
+            }
             // What the controls in it are about, for agents (and the
             // settings the palette finds: Preferences' index).
             if let Some(l) = &group {
@@ -717,7 +742,7 @@ impl IntoElement for BBox {
         }
         let latch = match (self.fold, &self.label) {
             (Some((id, open, on_toggle)), Some(l)) => {
-                let (l, w) = (l.clone(), label_w.unwrap_or(0.0));
+                let (l, w) = (l.clone(), words_w.unwrap_or(0.0));
                 let named = l.clone();
                 let mut c = super::control(id, w, label_h, move |g, r, s| {
                     let p = theme::palette();

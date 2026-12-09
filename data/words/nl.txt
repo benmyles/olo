@@ -2510,6 +2510,9 @@ Elders gewijzigd: Terugdraaien om het te zien.
 Changed here now, and in 1Password at the next sync.
 Hier gewijzigd. 1Password wordt bij de volgende synchronisatie bijgewerkt.
 
+Changed since you last looked
+Gewijzigd sinds u voor het laatst keek
+
 Changes its {}.
 Wijzigt: {}.
 
@@ -8497,6 +8500,9 @@ Nieuwe werkbomen in:
 New shells can't start until it's running again.
 Nieuwe shells kunnen pas worden geopend als de dienst weer actief is.
 
+New since you last looked
+Nieuw sinds u voor het laatst keek
+
 New windows go:
 Nieuwe vensters openen:
 
@@ -9111,6 +9117,9 @@ Niet opgeslagen op deze computer
 
 Not saved: {}
 Niet opgeslagen: {}
+
+Not sent to {} at {}: {}
+Niet verzonden naar {} om {}: {}
 
 Not sent: {}
 Niet verzonden: {}
@@ -12288,6 +12297,9 @@ other: {n} wijzigingen naar Telegram verzenden…
 Sending {} to process {}
 {} naar proces {} verzenden
 
+Sending…
+Verzenden…
+
 Sends with
 Verzendt met
 
@@ -12305,6 +12317,9 @@ Opnieuw verzonden
 
 Sent again by the server
 Opnieuw verzonden door de server
+
+Sent to {} at {}.
+Verzonden naar {} om {}.
 
 Sent.
 Verzonden.
@@ -18311,6 +18326,10 @@ other: nog {n} in afwachting
 one: {n} nieuw item in Activiteit
 other: {n} nieuwe items in Activiteit
 
+{n} new items on Agent Pins
+one: {n} nieuw item in Agentpins
+other: {n} nieuwe items in Agentpins
+
 {n} new notifications
 one: {n} nieuwe melding
 other: {n} nieuwe meldingen
@@ -18342,6 +18361,14 @@ other: {n} panelen
 {n} pinned
 one: {n} vastgemaakt
 other: {n} vastgemaakt
+
+{n} pins ask you to look at them
+one: {n} pin vraagt u ernaar te kijken
+other: {n} pins vragen u ernaar te kijken
+
+{n} pins you haven’t seen
+one: {n} pin die u nog niet hebt gezien
+other: {n} pins die u nog niet hebt gezien
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 one: {n} uitzending via AirPlay. Klik om te pauzeren of te stoppen.
@@ -18605,11 +18632,17 @@ In de prullenbak gebleven: {} en {} meer.
 {} asks for an approval
 {} vraagt om goedkeuring
 
+{} asks the person to look
+{} vraagt de persoon te kijken
+
 {} asks to run a command
 {} vraagt een opdracht uit te voeren
 
 {} asks to use {}
 {} vraagt {} te gebruiken
+
+{} asks you to look
+{} vraagt u te kijken
 
 {} at {}
 {} om {}
@@ -18788,6 +18821,9 @@ standaard {} dpi
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} heeft nog geen eigen Token Pool. Installeren zet er daar een neer; zijn accounts zijn van hemzelf.
 
+{} has this in its inbox: it’s given to it at its prompt.
+{} heeft dit in zijn postvak: het wordt het bij zijn prompt gegeven.
+
 {} hasn’t answered for over a minute
 {} antwoordt al ruim een minuut niet
 
@@ -18871,6 +18907,9 @@ standaard {} dpi
 
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 {} wordt geïnstalleerd ({}, {}%). Olo schakelt na afloop over. Uw vensters blijven open.
+
+{} is busy: it gets this once it’s free.
+{} is bezig: het krijgt dit zodra het vrij is.
 
 {} is connected but plays no sound: {}.
 {} is verbonden maar speelt geen geluid af: {}.
@@ -19342,6 +19381,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} until about {}
 {} tot ongeveer {}
+
+{} updated this pin at {}.
+{} heeft deze pin om {} bijgewerkt.
 
 {} updates selected
 {} updates geselecteerd

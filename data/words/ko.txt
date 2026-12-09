@@ -2497,6 +2497,9 @@ Changed elsewhere: Revert to see it.
 Changed here now, and in 1Password at the next sync.
 여기에 변경했습니다. 1Password에는 다음 동기화 때 반영합니다.
 
+Changed since you last looked
+마지막으로 본 이후 변경됨
+
 Changes its {}.
 변경: {}.
 
@@ -8458,6 +8461,9 @@ New ones go in:
 New shells can't start until it's running again.
 다시 실행되기 전에는 새 셸을 시작할 수 없습니다.
 
+New since you last looked
+마지막으로 본 이후 새로 추가됨
+
 New windows go:
 새 창 위치:
 
@@ -9072,6 +9078,9 @@ Not saved on this computer
 
 Not saved: {}
 저장하지 못했습니다: {}
+
+Not sent to {} at {}: {}
+{}에게 보내지 못함({}): {}
 
 Not sent: {}
 보내지 못했습니다: {}
@@ -12241,6 +12250,9 @@ other: Telegram에 변경 사항 {n}개 보내는 중…
 Sending {} to process {}
 프로세스 {1}에 {0} 보내는 중
 
+Sending…
+보내는 중…
+
 Sends with
 전송 방식
 
@@ -12258,6 +12270,9 @@ Sent again
 
 Sent again by the server
 서버에서 재전송함
+
+Sent to {} at {}.
+{}에게 보냄({}).
 
 Sent.
 보냈습니다.
@@ -18169,6 +18184,9 @@ other: {n}개 더 대기 중
 {n} new items in Activity
 other: 활동에 새 항목 {n}개
 
+{n} new items on Agent Pins
+other: 에이전트 핀의 새 항목 {n}개
+
 {n} new notifications
 other: 새 알림 {n}개
 
@@ -18192,6 +18210,12 @@ other: 패널 {n}개
 
 {n} pinned
 other: {n}개 고정됨
+
+{n} pins ask you to look at them
+other: 핀 {n}개가 확인을 요청합니다
+
+{n} pins you haven’t seen
+other: 아직 보지 않은 핀 {n}개
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 수신기에서 재생·표시 중인 항목 {n}개. 클릭해 일시 정지하거나 중지하세요.
@@ -18427,11 +18451,17 @@ other: {n}개는 이미 있었습니다.
 {} asks for an approval
 {}이(가) 승인을 요청합니다
 
+{} asks the person to look
+{}이(가) 사용자에게 확인을 요청합니다
+
 {} asks to run a command
 {}이(가) 명령 실행을 요청합니다
 
 {} asks to use {}
 {}이(가) {} 사용을 요청합니다
+
+{} asks you to look
+{}이(가) 확인을 요청합니다
 
 {} at {}
 {} {}
@@ -18610,6 +18640,9 @@ other: {n}개는 이미 있었습니다.
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {}에는 아직 자체 Token Pool이 없습니다. 설치하면 그곳에 하나를 둡니다. 계정은 그 호스트 자체의 것입니다.
 
+{} has this in its inbox: it’s given to it at its prompt.
+{}의 받은 알림에 있습니다. 프롬프트에서 전달됩니다.
+
 {} hasn’t answered for over a minute
 {}이(가) 1분 이상 응답하지 않습니다
 
@@ -18693,6 +18726,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 {} 설치 중({}, {}%). 완료되면 Olo가 새 버전으로 전환하며 열린 창은 유지됩니다.
+
+{} is busy: it gets this once it’s free.
+{}이(가) 바쁩니다. 한가해지면 받습니다.
 
 {} is connected but plays no sound: {}.
 {} 연결됨, 소리가 재생되지 않음: {}.
@@ -19164,6 +19200,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} until about {}
 {} 약 {}까지
+
+{} updated this pin at {}.
+{}이(가) {}에 이 핀을 업데이트했습니다.
 
 {} updates selected
 업데이트 {}개 선택됨

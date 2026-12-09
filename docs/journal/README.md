@@ -18,6 +18,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![A file's name cut in its middle keeps its end and its kind](2026-12-09/071310-a-file-s-name-cut-in-its-middle-keeps-its-end-an.png)
 
+### Armada: a pin asks for the person, and says what became of a press
+
+*06:18* — Agent Pins at 2×, light. Release's agent asks the person to look: an alert in its box with its words and Got It, the tab counted in amber (an item of Activity's Wants You too), till they press the pin or say Got It. Under Note's button, its agent's answer to the person's press, with its time; a press its agent wasn't given says so in the error's ink, one kept in its inbox in the receipt's words. Pins the person hadn't seen pinned or changed are marked by their titles (the slate dot) till the tab is left; a pin not seen counted in slate on the tab while another shows. (ARMADA-HOST-3 B1)
+
+![Armada: a pin asks for the person, and says what became of a press](2026-12-09/061828-armada-a-pin-asks-for-the-person-and-says-what-b.png)
+
 ### Armada: files on a pin
 
 *05:30* — An agent puts files on a pin it owns (oa pin file); the person saves each into Downloads, checked against what the agent sent, then opens it or shows it in its folder. A name is text, cut, whole in its tip; the note is a pin's words. Two or more unsaved: Save All.

@@ -2497,6 +2497,9 @@ Changed elsewhere: Revert to see it.
 Changed here now, and in 1Password at the next sync.
 手元の変更を保存しました。次回の同期で1Passwordにも反映します。
 
+Changed since you last looked
+前回確認してから変更あり
+
 Changes its {}.
 変更する項目：{}。
 
@@ -8458,6 +8461,9 @@ New ones go in:
 New shells can't start until it's running again.
 サービスが再開するまで、新しいシェルは起動できません。
 
+New since you last looked
+前回確認してから新しく追加
+
 New windows go:
 新しいウィンドウの位置:
 
@@ -9072,6 +9078,9 @@ Not saved on this computer
 
 Not saved: {}
 保存できません：{}
+
+Not sent to {} at {}: {}
+{} に送信できませんでした（{}）: {}
 
 Not sent: {}
 送信していません：{}
@@ -12241,6 +12250,9 @@ other: {n}件の変更をTelegramに送信中…
 Sending {} to process {}
 {}をプロセス{}に送信中
 
+Sending…
+送信中…
+
 Sends with
 送信方式
 
@@ -12258,6 +12270,9 @@ Sent again
 
 Sent again by the server
 サーバーによる再送
+
+Sent to {} at {}.
+{} に送信しました（{}）。
 
 Sent.
 送信しました。
@@ -18169,6 +18184,9 @@ other: ほか{n}件待機中
 {n} new items in Activity
 other: アクティビティに新しい項目が {n} 件
 
+{n} new items on Agent Pins
+other: エージェントのピンに新しい項目が {n} 件あります
+
 {n} new notifications
 other: 新着通知{n}件
 
@@ -18192,6 +18210,12 @@ other: {n}個のペイン
 
 {n} pinned
 other: 固定{n}件
+
+{n} pins ask you to look at them
+other: {n} 件のピンが確認を求めています
+
+{n} pins you haven’t seen
+other: 未確認のピンが {n} 件あります
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 other: AirPlayで{n}件再生・表示中です。クリックで一時停止または停止。
@@ -18427,11 +18451,17 @@ other: {n}個はすでにありました。
 {} asks for an approval
 {}が承認を求めています
 
+{} asks the person to look
+{} が利用者に確認を求めています
+
 {} asks to run a command
 {}がコマンドの実行を求めています
 
 {} asks to use {}
 {}が{}の使用を求めています
+
+{} asks you to look
+{} が確認を求めています
 
 {} at {}
 {} {}
@@ -18610,6 +18640,9 @@ other: {n}個はすでにありました。
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {}にはまだ専用のToken Poolがありません。「インストール」でそこに配置します。アカウントはそのホスト自身のものです。
 
+{} has this in its inbox: it’s given to it at its prompt.
+{} の受信箱にあります。プロンプトで渡されます。
+
 {} hasn’t answered for over a minute
 {}が1分以上応答していません
 
@@ -18693,6 +18726,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 {}をインストール中です（{}、{}%）。完了するとOloが切り替わります。ウィンドウは開いたままです。
+
+{} is busy: it gets this once it’s free.
+{} は取り込み中です。空き次第受け取ります。
 
 {} is connected but plays no sound: {}.
 {}は接続されていますが、音が出ません：{}。
@@ -19164,6 +19200,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} until about {}
 {}は{}ごろまで
+
+{} updated this pin at {}.
+{} がこのピンを {} に更新しました。
 
 {} updates selected
 {}件の更新を選択

@@ -830,6 +830,7 @@ Changed by {} {}
 Changed elsewhere: Cancel to see it.
 Changed elsewhere: Revert to see it.
 Changed here now, and in 1Password at the next sync.
+Changed since you last looked
 Changes its {}.
 Changes to “{}”
 Change…
@@ -2817,6 +2818,7 @@ New message
 New ones go in
 New ones go in:
 New shells can't start until it's running again.
+New since you last looked
 New windows go:
 Newest first
 News (blue)
@@ -3022,6 +3024,7 @@ Not running under olo-session.
 Not running: Codex starts it with its first window.
 Not saved on this computer
 Not saved: {}
+Not sent to {} at {}: {}
 Not sent: {}
 Not set
 Not set up
@@ -4078,12 +4081,14 @@ Sending what changed  ·  {}
 Sending your changes to Telegram
 Sending {n} changes to Telegram…
 Sending {} to process {}
+Sending…
 Sends with
 Sensor:
 Sensors
 Sent
 Sent again
 Sent again by the server
+Sent to {} at {}.
 Sent.
 Separated by spaces
 Server
@@ -6054,6 +6059,7 @@ your own picture
 {n} more lines aren’t shown: it isn’t offered to copy.
 {n} more waiting
 {n} new items in Activity
+{n} new items on Agent Pins
 {n} new notifications
 {n} not installed
 {n} notifications cleared
@@ -6062,6 +6068,8 @@ your own picture
 {n} packs as sent, by their checksums
 {n} panes
 {n} pinned
+{n} pins ask you to look at them
+{n} pins you haven’t seen
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 {n} ports forwarded here.
 {n} problems reading 1Password…
@@ -6140,8 +6148,10 @@ your own picture
 {} are typing…
 {} asked for, none waited for
 {} asks for an approval
+{} asks the person to look
 {} asks to run a command
 {} asks to use {}
+{} asks you to look
 {} at {}
 {} backups
 {} backups and the unfinished one
@@ -6201,6 +6211,7 @@ your own picture
 {} h ago
 {} h {} min
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
+{} has this in its inbox: it’s given to it at its prompt.
 {} hasn’t answered for over a minute
 {} hasn’t answered for over {} minutes
 {} hasn’t answered for {} seconds
@@ -6229,6 +6240,7 @@ your own picture
 {} is back
 {} is back to its own sign-in from its next request.
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
+{} is busy: it gets this once it’s free.
 {} is connected but plays no sound: {}.
 {} is disconnected from Olo. Its app stays in its Google Cloud project, to connect it again with.
 {} is gone: its job can’t run again.
@@ -6386,6 +6398,7 @@ your own picture
 {} typically, {} at the 95th percentile, {} to {}
 {} typically, {} at the 99th percentile, the longest {} ({} reports in the last minute)
 {} until about {}
+{} updated this pin at {}.
 {} updates selected
 {} uses the pool from its next request.
 {} waiting in {}

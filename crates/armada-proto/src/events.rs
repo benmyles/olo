@@ -574,6 +574,10 @@ pub enum EventKind {
     /// A pin's source taken off (`oa pin source … --off`), or the pin given to another owner,
     /// whose command it isn't (`from`, `to` in its payload).
     PinSourceOff,
+    /// A pin asks for the person (`oa pin set … --attention "why"`): asked of them, an item
+    /// of Activity's Wants You until they press one of its buttons, say Got It, or its
+    /// owner takes the ask back. (`payload`: `name`, `title`, `why`, `ask_id`.)
+    PinAsked,
     /// An entry put under the Status Board's Decisions for Owner: asked of the person.
     DecisionAsked,
     /// A kept message given to its agent: by which road, and its first words (one quiet
@@ -793,6 +797,88 @@ pub struct PinInfo {
     /// foot. (An older app shows none.)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<PinFile>,
+    /// What its owner asks of the person now (`--attention`), until they deal with it: its
+    /// box marked, the tab's badge counts it. (An older app shows nothing of it.)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attention: Option<PinAttention>,
+    /// When it last asked for the person ([`PinAttention`]), kept after the ask ends: an
+    /// agent may raise one a pin each [`PIN_ASK_EVERY_MS`]; one within it changes the why
+    /// quietly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_at: Option<i64>,
+    /// The latest presses of its buttons and what became of each, the newest last (at most
+    /// [`PIN_PRESSES_KEPT`]): every app of every person shows the same, after a restart too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub presses: Vec<PinPress>,
+}
+
+/// A pin's ask for the person's attention: why, in its owner's words (one line, at most
+/// [`PIN_WORDS_MOST`] characters, its control characters taken out), by whom, since when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinAttention {
+    pub why: String,
+    /// The agent that asked: the pin's owner, or the project's lead.
+    pub by: String,
+    pub since: i64,
+    /// What names this ask in Activity (its Wants You item's, `pin-ask:ID`).
+    pub ask_id: String,
+}
+
+/// One press of a pin's button, and what became of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinPress {
+    pub id: String,
+    /// The button's action, as its view names it.
+    pub action: String,
+    /// The key of the grid's row it is in, where it is in one: that row stays pressed in
+    /// every app until the pin is set again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row: Option<String>,
+    /// The person who pressed it, as the daemon knows them.
+    pub by: String,
+    pub at: i64,
+    /// What became of the message it sent the pin's owner, as the message field's receipt
+    /// says it (each app puts it in its person's words); none where it failed, and while it
+    /// is on its way (a press is kept as it is given its agent, which may answer it at once).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt: Option<SendReceipt>,
+    /// Why it wasn't sent, where it wasn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<String>,
+    /// Its owner's answer on the pin (`oa pin answer`), where it gave one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<PinAnswered>,
+}
+
+/// An agent's answer to a press, shown on the pin under its buttons.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinAnswered {
+    pub text: String,
+    pub by: String,
+    pub at: i64,
+}
+
+/// The error code of a press the daemon kept on its pin, failed: not given its agent
+/// (`PinPress::failed` says why).
+pub const PIN_PRESS_NOT_SENT: &str = "pin_press_not_sent";
+/// How many of a pin's presses are kept ([`PinInfo::presses`]).
+pub const PIN_PRESSES_KEPT: usize = 8;
+/// The most characters of an ask's why or a press's answer: a line on a pin.
+pub const PIN_WORDS_MOST: usize = 300;
+/// How often a pin may ask for the person anew: one ask (and one notification) in this.
+pub const PIN_ASK_EVERY_MS: i64 = 10 * 60 * 1000;
+/// How many of an agent's pins may ask for the person at once.
+pub const PIN_ASKS_MOST: usize = 3;
+
+/// Words an agent puts on a pin for a person to read (an ask's why, a press's answer): one
+/// line, control characters out, at most [`PIN_WORDS_MOST`] characters, trimmed.
+pub fn pin_words(text: &str) -> String {
+    let line: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    match line.char_indices().nth(PIN_WORDS_MOST) {
+        Some((cut, _)) => format!("{}…", line[..cut].trim_end()),
+        None => line,
+    }
 }
 
 impl PinInfo {

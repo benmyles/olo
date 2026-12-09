@@ -87,6 +87,11 @@ pub(crate) fn push_sub_id() -> u64 {
 /// The least time between two offers of a terminal's copies ([`ServerPush::PtyCopied`]).
 const OFFER_EVERY: Duration = Duration::from_secs(1);
 
+/// Where an agent's asks for the person with a pin are kept (`daemon_meta`, then
+/// `TREE/HANDLE`): the times of its latest, on the engine's clock, apart from its pins, so
+/// that a pin removed and set again doesn't begin its count again (`pin_asks_often`).
+const PIN_ASKS_META: &str = "pin-asks/";
+
 /// Live runtime engine behind `olo-armadad`.
 pub struct ArmadaEngine {
     pub db: Arc<Db>,
@@ -3669,6 +3674,8 @@ impl ArmadaEngine {
             | Request::PinAction { .. }
             | Request::PinFold { .. }
             | Request::PinLook { .. }
+            | Request::PinAnswer { .. }
+            | Request::PinAttention { .. }
             | Request::PinDrawn { .. }) => self.pins_request(caller, req),
             Request::PinSource { tree_id, name, ask } => self.pin_source_request(caller, tree_id, name, ask),
             Request::PinFileRemove { tree_id, name, keys } => files::pin_files::remove(self, caller, &tree_id, &name, &keys),
@@ -4046,6 +4053,9 @@ impl ArmadaEngine {
                             source: None,
                             source_state: None,
                             files: Vec::new(),
+                            attention: None,
+                            asked_at: None,
+                            presses: Vec::new(),
                         }
                     }
                 };
@@ -4328,21 +4338,15 @@ impl ArmadaEngine {
             }
 
             Request::PinAction { tree_id, name, action, values } => {
-                let Some(pin) = self.db.get_pin(&tree_id, &name).map_err(dbe)? else {
-                    return Err(("no_such_pin".into(), format!("project `{tree_id}` has no pin `{name}`")));
-                };
                 // (Pressed by a person, never by an agent for another: an agent that could
                 // press would be writing to its peer in the person's name.)
                 if self.resolve_caller_agent(caller)?.is_some() {
                     return Err(("pin_forbidden".into(), "a pin is pressed by a person, in the app".into()));
                 }
-                let owner = self.db.get_agent(&tree_id, &pin.owner).map_err(|_| ("no_such_agent".to_owned(), format!("{}, who owns pin `{name}`, is no longer in the project", pin.owner)))?;
+                let Some(pin) = self.db.get_pin(&tree_id, &name).map_err(dbe)? else {
+                    return Err(("no_such_pin".into(), format!("project `{tree_id}` has no pin `{name}`")));
+                };
                 let action: String = action.chars().filter(|c| !c.is_control()).take(120).collect();
-                let mut text = format!("Your pin “{}” ({name}): “{action}” was pressed.", pin.title);
-                if values.as_object().is_some_and(|v| !v.is_empty()) {
-                    text.push_str(&format!(" Its fields: {values}"));
-                }
-                text.push_str(&format!(" (Set what it shows with: oa pin data {tree_id} {name} JSON)"));
                 let envelope = self.verified_envelope(
                     caller,
                     &MessageEnvelope::Human {
@@ -4356,18 +4360,207 @@ impl ArmadaEngine {
                     },
                     Some("Olo Agent Armada's Agent Pins tab"),
                 )?;
-                let receipt = self.deliver_message(&owner, &text, &envelope, false)?;
                 let by = self.acting(caller)?;
-                let _ = self.emit(
-                    &tree_id,
-                    Some(&owner.agent_id),
-                    Some(&owner.manifest.handle),
-                    EventKind::PeerMessage,
-                    format!("pin {name}: {action}"),
-                    by.said_in(serde_json::json!({ "envelope": envelope, "pin": name, "title": pin.title, "action": action })),
-                    None,
-                );
+                // (Where the pin asked for the person, the press answers its ask.)
+                let asked = pin.attention.as_ref().map(|a| a.ask_id.clone());
+                // (Kept on the pin before its agent is given it, for every app of every person
+                // to show: an agent answers on the pin as soon as it reads the press, which must
+                // be there by then. Kept after, a quick agent's answer was refused, "nobody has
+                // pressed", 2026-12-09. What became of it is put on it once it is known.)
+                let pressed = olo_armada_proto::new_id();
+                {
+                    let held = self.pin_writes.lock().unwrap_or_else(|e| e.into_inner());
+                    let Some(mut now) = self.db.get_pin(&tree_id, &name).map_err(dbe)? else {
+                        return Err(("no_such_pin".into(), format!("project `{tree_id}` has no pin `{name}`")));
+                    };
+                    now.presses.push(olo_armada_proto::PinPress {
+                        id: pressed.clone(),
+                        action: action.clone(),
+                        row: values.get("row").and_then(|v| v.as_str()).map(|r| r.chars().filter(|c| !c.is_control()).take(120).collect()),
+                        by: by.person.clone().unwrap_or_default(),
+                        at: now_ms(),
+                        receipt: None,
+                        failed: None,
+                        answer: None,
+                    });
+                    let over = now.presses.len().saturating_sub(olo_armada_proto::PIN_PRESSES_KEPT);
+                    now.presses.drain(..over);
+                    self.db.save_pin(&now).map_err(dbe)?;
+                    drop(held);
+                }
+                let sent = (|| {
+                    let owner = self.db.get_agent(&tree_id, &pin.owner).map_err(|_| ("no_such_agent".to_owned(), format!("{}, who owns pin `{name}`, is no longer in the project", pin.owner)))?;
+                    let mut text = format!("Your pin “{}” ({name}): “{action}” was pressed.", pin.title);
+                    if values.as_object().is_some_and(|v| !v.is_empty()) {
+                        text.push_str(&format!(" Its fields: {values}"));
+                    }
+                    text.push_str(&format!(" (Set what it shows with: oa pin data {tree_id} {name} JSON; answer on the pin, under its buttons, with: oa pin answer {tree_id} {name} \"…\")"));
+                    let receipt = self.deliver_message(&owner, &text, &envelope, false)?;
+                    let mut said = serde_json::json!({ "envelope": envelope, "pin": name, "title": pin.title, "action": action });
+                    if let Some(ask) = &asked {
+                        said["about"] = serde_json::json!(format!("pin-ask:{ask}"));
+                    }
+                    let _ = self.emit(&tree_id, Some(&owner.agent_id), Some(&owner.manifest.handle), EventKind::PeerMessage, format!("pin {name}: {action}"), by.said_in(said), None);
+                    Ok::<_, (String, String)>(receipt)
+                })();
+                // (What became of it, on its press: the pin read again, as its agent may have
+                // answered it meanwhile, or another written the pin.)
+                let held = self.pin_writes.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(mut now) = self.db.get_pin(&tree_id, &name).map_err(dbe)? {
+                    if let Some(press) = now.presses.iter_mut().find(|p| p.id == pressed) {
+                        press.receipt = sent.as_ref().ok().cloned();
+                        press.failed = sent.as_ref().err().map(|(_, why)| why.clone());
+                    }
+                    // (A press that went answers the ask it was made under; one that didn't
+                    // leaves it asking.)
+                    if sent.is_ok() && asked.is_some() && now.attention.as_ref().map(|a| &a.ask_id) == asked.as_ref() {
+                        now.attention = None;
+                    }
+                    self.db.save_pin(&now).map_err(dbe)?;
+                    drop(held);
+                    let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
+                    self.pins_pushed(&tree_id, &pins);
+                }
+                // (Not given its agent: kept so on the pin, which every app says; its own code,
+                // so the app pressed doesn't say it twice.)
+                let receipt = sent.map_err(|(_, why)| (olo_armada_proto::PIN_PRESS_NOT_SENT.to_owned(), why))?;
                 Ok(ResponseData::Receipts(vec![receipt]))
+            }
+
+            Request::PinAnswer { tree_id, name, text, press } => {
+                // (An agent's answer, under its own name: a person's word to an agent is a
+                // message.)
+                let Some(agent) = self.resolve_caller_agent(caller)? else {
+                    return Err(("pin_forbidden".into(), "a press is answered by the pin's agent: a person's word to it is a message".into()));
+                };
+                let text = olo_armada_proto::pin_words(&text);
+                if text.is_empty() {
+                    return Err(("invalid_request".into(), "an answer needs words".into()));
+                }
+                let held = self.pin_writes.lock().unwrap_or_else(|e| e.into_inner());
+                let Some(mut pin) = self.db.get_pin(&tree_id, &name).map_err(dbe)? else {
+                    return Err(("no_such_pin".into(), format!("project `{tree_id}` has no pin `{name}`")));
+                };
+                if agent.manifest.handle != pin.owner && !self.is_tree_lead_or_operator(&tree_id, Some(&agent)) {
+                    return Err(("pin_forbidden".into(), format!("pin `{name}` is {}'s: only it or the project's lead answers on it", pin.owner)));
+                }
+                // (The press named, else the latest that reached the agent.)
+                let pressed = match &press {
+                    Some(id) => pin.presses.iter_mut().find(|p| p.id == *id),
+                    None => pin.presses.iter_mut().rev().find(|p| p.failed.is_none()),
+                };
+                let Some(pressed) = pressed else {
+                    return Err(match press {
+                        Some(id) => ("no_such_press".into(), format!("pin `{name}` has no press `{id}` (oa pin list {tree_id} says each)")),
+                        None => ("no_such_press".into(), format!("nobody has pressed pin `{name}` yet")),
+                    });
+                };
+                pressed.answer = Some(olo_armada_proto::PinAnswered { text, by: agent.manifest.handle.clone(), at: now_ms() });
+                self.db.save_pin(&pin).map_err(dbe)?;
+                drop(held);
+                self.pin_changed(&tree_id, &name, &pin.title, self.actor_of(caller, Some(&agent)));
+                let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
+                self.pins_pushed(&tree_id, &pins);
+                Ok(ResponseData::Pins(pins))
+            }
+
+            Request::PinAttention { tree_id, name, why } => {
+                let asking = self.resolve_caller_agent(caller)?;
+                let by = self.actor_of(caller, asking.as_ref());
+                let held = self.pin_writes.lock().unwrap_or_else(|e| e.into_inner());
+                let Some(mut pin) = self.db.get_pin(&tree_id, &name).map_err(dbe)? else {
+                    return Err(("no_such_pin".into(), format!("project `{tree_id}` has no pin `{name}`")));
+                };
+                let mut asked = None;
+                match (&asking, why) {
+                    // (An ask is the agents'; a person deals with it: Got It.)
+                    (None, Some(_)) => return Err(("pin_forbidden".into(), "a pin asks for the person by its agent: a person says Got It".into())),
+                    (None, None) => {
+                        let Some(ask) = pin.attention.take() else {
+                            return Ok(ResponseData::Pins(self.db.list_pins(&tree_id).map_err(dbe)?));
+                        };
+                        self.db.save_pin(&pin).map_err(dbe)?;
+                        drop(held);
+                        let about = format!("pin-ask:{}", ask.ask_id);
+                        self.person_acted(
+                            &tree_id,
+                            &pin.owner,
+                            &by,
+                            Some(&about),
+                            &format!("said Got It to “{}”", pin.title),
+                            serde_json::json!({ "did": "pin_got_it", "pin": name, "ask_id": ask.ask_id }),
+                        );
+                    }
+                    (Some(agent), why) => {
+                        let handle = agent.manifest.handle.clone();
+                        if handle != pin.owner && !self.is_tree_lead_or_operator(&tree_id, Some(agent)) {
+                            return Err(("pin_forbidden".into(), format!("pin `{name}` is {}'s: only it or the project's lead asks for the person with it", pin.owner)));
+                        }
+                        match (why.map(|w| olo_armada_proto::pin_words(&w)), &mut pin.attention) {
+                            (Some(why), _) if why.is_empty() => return Err(("invalid_request".into(), "say why the person should look now, in a line (or off)".into())),
+                            // (Taken back; nothing to take back is nothing done.)
+                            (None, None) => return Ok(ResponseData::Pins(self.db.list_pins(&tree_id).map_err(dbe)?)),
+                            (None, Some(_)) => pin.attention = None,
+                            // (Asking still: its why changed, quietly.)
+                            (Some(why), Some(ask)) => ask.why = why,
+                            (Some(why), None) => {
+                                let now = self.clock_ms();
+                                if let Some(at) = pin.asked_at.filter(|at| now - at < olo_armada_proto::PIN_ASK_EVERY_MS) {
+                                    let wait = (at + olo_armada_proto::PIN_ASK_EVERY_MS - now + 59_999) / 60_000;
+                                    let every = olo_armada_proto::PIN_ASK_EVERY_MS / 60_000;
+                                    return Err((
+                                        "pin_asked_lately".into(),
+                                        format!("pin `{name}` asked for the person {} min ago: a pin asks once in {every} min (again in {wait} min)", (now - at) / 60_000),
+                                    ));
+                                }
+                                // (And the agent's own: so many new asks in that while, whichever pins,
+                                // when each was kept apart from its pins (`daemon_meta`, one row an
+                                // agent), which a pin removed and set again doesn't empty as it
+                                // empties the pin's.)
+                                let kept_as = format!("{PIN_ASKS_META}{tree_id}/{handle}");
+                                let mut lately: Vec<i64> = self.db.get_meta(&kept_as).map_err(dbe)?.and_then(|kept| serde_json::from_str(&kept).ok()).unwrap_or_default();
+                                lately.retain(|at| now - at < olo_armada_proto::PIN_ASK_EVERY_MS);
+                                if lately.len() >= olo_armada_proto::PIN_ASKS_MOST {
+                                    let first = lately.iter().copied().min().unwrap_or(now);
+                                    let wait = (first + olo_armada_proto::PIN_ASK_EVERY_MS - now + 59_999) / 60_000;
+                                    let every = olo_armada_proto::PIN_ASK_EVERY_MS / 60_000;
+                                    return Err((
+                                        "pin_asks_often".into(),
+                                        format!(
+                                            "you asked for the person {} times in the last {every} min: an agent asks at most {} times in {every} min, whichever its pins (again in {wait} min)",
+                                            lately.len(),
+                                            olo_armada_proto::PIN_ASKS_MOST
+                                        ),
+                                    ));
+                                }
+                                let others: Vec<String> =
+                                    self.db.list_pins(&tree_id).map_err(dbe)?.into_iter().filter(|p| p.name != name && p.attention.as_ref().is_some_and(|a| a.by == handle)).map(|p| p.name).collect();
+                                if others.len() >= olo_armada_proto::PIN_ASKS_MOST {
+                                    return Err((
+                                        "pin_asks_full".into(),
+                                        format!("{} of your pins ask for the person already ({}): take one back first (oa pin attention {tree_id} NAME off)", others.len(), others.join(", ")),
+                                    ));
+                                }
+                                lately.push(now);
+                                self.db.set_meta(&kept_as, serde_json::to_string(&lately).ok().as_deref()).map_err(dbe)?;
+                                let ask = olo_armada_proto::PinAttention { why, by: handle, since: now, ask_id: olo_armada_proto::new_id() };
+                                pin.asked_at = Some(now);
+                                asked = Some(ask.clone());
+                                pin.attention = Some(ask);
+                            }
+                        }
+                        self.db.save_pin(&pin).map_err(dbe)?;
+                        drop(held);
+                    }
+                }
+                // (A new ask, in Activity's Wants You: the apps say it as they say what
+                // arrives there.)
+                if let Some(ask) = asked {
+                    self.pin_asked(&tree_id, &by, &name, &pin.title, &ask.why, &ask.ask_id);
+                }
+                let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
+                self.pins_pushed(&tree_id, &pins);
+                Ok(ResponseData::Pins(pins))
             }
 
             _ => Err(("invalid_request".into(), "not an Agent Pins request".into())),
@@ -9714,6 +9907,215 @@ for i in range(0, len(args), 2):
         assert!(screen.contains("“refresh” was pressed") && screen.contains("ship it"), "{screen}");
         sess.terminate(Duration::from_millis(300));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// What becomes of a pin's press, and what a pin asks of the person (ARMADA-HOST-3 B1).
+    /// A press is kept on its pin with its receipt, for every app of every person, eight at
+    /// most; its agent answers it there, in a line (never a person, nor another agent but the
+    /// lead). An agent's ask is an open item of Activity's Wants You until the person presses
+    /// the pin or says Got It, or its agent takes it back: seen, it still asks. Asked again
+    /// while it stands, only its why changes; a pin asks once in ten minutes, an agent's pins
+    /// three at once; a person can't raise one. (Faults: a press's fate known only to the app
+    /// that pressed, or gone at a restart; an agent's words dressed as a person's; an ask
+    /// ended by a glance, raised in a loop, or raised by a person.)
+    #[test]
+    fn a_pins_press_is_kept_and_answered_and_its_ask_ends_only_as_the_person_or_its_agent_says() {
+        use olo_armada_proto::activity::{ActivityItem, ActivityKind, ActivityState};
+        let (eng, dir) = test_engine();
+        pin_tree(&eng, &dir);
+        eng.hold_clock();
+        let as_agent = |handle: &str| agent_caller(&eng, "website", handle);
+        let user = olo_armada_proto::UserIdentity {
+            handle: "sam".into(),
+            email: String::new(),
+            display_name: "sam".into(),
+            auth_level: olo_armada_proto::AuthLevel::VerifiedKey { fingerprint: "SHA256:sam".into() },
+        };
+        let person = CallerContext { user: Some(user), ..CallerContext::operator() };
+        let view = serde_json::json!({ "type": "column", "children": [{ "type": "field", "id": "note" }, { "type": "button", "label": "Send Note", "action": "note" }] });
+        for name in ["standup", "p2", "p3", "p4", "p5"] {
+            let request =
+                Request::PinSet { tree_id: "website".into(), name: name.into(), title: Some(name.into()), view: Some(view.clone()), data: None, owner: None, wide: None, pictures: None, look: false };
+            let made = eng.handle(RpcEnvelope { id: 1, caller: as_agent("b-1"), request });
+            assert!(made.ok, "{:?}", made.error);
+        }
+        let pin_of = |name: &str| eng.db.get_pin("website", name).unwrap().expect("the pin");
+        let press = |name: &str| {
+            let request = Request::PinAction { tree_id: "website".into(), name: name.into(), action: "note".into(), values: serde_json::json!({ "note": "ship it" }) };
+            eng.handle(RpcEnvelope { id: 2, caller: person.clone(), request })
+        };
+        let answer = |caller: CallerContext, text: &str| {
+            eng.handle(RpcEnvelope { id: 3, caller, request: Request::PinAnswer { tree_id: "website".into(), name: "standup".into(), text: text.into(), press: None } })
+        };
+        let ask = |caller: CallerContext, name: &str, why: Option<&str>| {
+            eng.handle(RpcEnvelope { id: 4, caller, request: Request::PinAttention { tree_id: "website".into(), name: name.into(), why: why.map(str::to_owned) } })
+        };
+        let wants = || -> Vec<ActivityItem> {
+            let request = Request::ActivityList { tree_id: "website".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: None };
+            match eng.handle(RpcEnvelope { id: 5, caller: person.clone(), request }).data {
+                Some(ResponseData::Activity(page)) => page.items.into_iter().filter(|i| i.kind == ActivityKind::WantsYou).collect(),
+                other => panic!("no page: {other:?}"),
+            }
+        };
+
+        // A press, kept with its receipt (b-1 isn't running: kept in its inbox).
+        assert!(press("standup").ok);
+        let kept = pin_of("standup").presses;
+        assert_eq!((kept.len(), kept[0].action.as_str(), kept[0].by.as_str(), kept[0].failed.as_deref()), (1, "note", "sam", None));
+        assert!(matches!(kept[0].receipt.as_ref().map(|r| &r.status), Some(olo_armada_proto::DeliveryStatus::StoredInInbox)), "{:?}", kept[0].receipt);
+        // Answered by its agent, in one line; never by a person or another agent.
+        assert_eq!(answer(person.clone(), "fine").error_code.as_deref(), Some("pin_forbidden"));
+        assert_eq!(answer(as_agent("b-2"), "mine").error_code.as_deref(), Some("pin_forbidden"));
+        assert!(answer(as_agent("b-1"), "on it:\nshipping\u{7} now").ok);
+        let answered = pin_of("standup").presses[0].answer.clone().expect("answered");
+        assert_eq!((answered.text.as_str(), answered.by.as_str()), ("on it: shipping now", "b-1"));
+        // Eight kept, the newest last.
+        for _ in 0..olo_armada_proto::PIN_PRESSES_KEPT {
+            assert!(press("standup").ok);
+        }
+        let kept = pin_of("standup").presses;
+        assert_eq!(kept.len(), olo_armada_proto::PIN_PRESSES_KEPT);
+        assert!(kept.iter().all(|p| p.answer.is_none()), "the oldest, answered, goes first");
+
+        // An ask: never a person's; its agent's, an open item of Wants You.
+        assert_eq!(ask(person.clone(), "standup", Some("look")).error_code.as_deref(), Some("pin_forbidden"));
+        assert!(ask(as_agent("b-1"), "standup", Some("Release v2 waits for your Go")).ok);
+        let items = wants();
+        assert_eq!(items.len(), 1, "{items:?}");
+        assert!(items[0].line.ends_with("asks you to look at the pin “standup”: Release v2 waits for your Go"), "{}", items[0].line);
+        assert_eq!(items[0].state, ActivityState::Open);
+        // Asked again while it stands: its why, quietly (no second item, so no second note),
+        // the item in the words the pin shows.
+        assert!(ask(as_agent("b-1"), "standup", Some("Now, please")).ok);
+        assert_eq!(pin_of("standup").attention.map(|a| a.why).as_deref(), Some("Now, please"));
+        let items = wants();
+        assert_eq!(items.len(), 1);
+        assert!(items[0].line.ends_with("asks you to look at the pin “standup”: Now, please"), "{}", items[0].line);
+        // Seen, it still asks.
+        let seqs: Vec<u64> = wants().iter().flat_map(|i| i.seqs.clone()).collect();
+        assert!(eng.handle(RpcEnvelope { id: 6, caller: person.clone(), request: Request::ActivityMark { tree_id: "website".into(), seqs, seen: Some(true), archived: None } }).ok);
+        assert!(pin_of("standup").attention.is_some(), "seen ended the ask");
+        // Ended by a press: answered, by the person who pressed.
+        assert!(press("standup").ok);
+        assert!(pin_of("standup").attention.is_none());
+        let items = wants();
+        assert_eq!((items[0].state, items[0].answered_by.as_ref().map(|by| by.name.as_str())), (ActivityState::Answered, Some("sam")));
+        // Once in ten minutes a pin: again within them, refused; past them, it asks.
+        assert_eq!(ask(as_agent("b-1"), "standup", Some("again")).error_code.as_deref(), Some("pin_asked_lately"));
+        eng.turn_clock(olo_armada_proto::PIN_ASK_EVERY_MS);
+        assert!(ask(as_agent("b-1"), "standup", Some("Again: v2 waits")).ok);
+        // Got It ends it, the person's.
+        assert!(ask(person.clone(), "standup", None).ok);
+        assert!(pin_of("standup").attention.is_none());
+        let newest = wants().into_iter().next().expect("the second ask");
+        assert_eq!((newest.state, newest.answered_by.map(|by| by.name)), (ActivityState::Answered, Some("sam".to_owned())));
+        // Three of an agent's pins at once (asked over more than ten minutes: an agent asks
+        // three times at most in any ten, its own test below); its own taken back, answered
+        // by nobody.
+        assert!(ask(as_agent("b-1"), "p2", Some("look")).ok);
+        eng.turn_clock(olo_armada_proto::PIN_ASK_EVERY_MS);
+        for name in ["p3", "p4"] {
+            assert!(ask(as_agent("b-1"), name, Some("look")).ok);
+        }
+        let full = ask(as_agent("b-1"), "p5", Some("look"));
+        assert_eq!(full.error_code.as_deref(), Some("pin_asks_full"), "{:?}", full.error);
+        assert!(ask(as_agent("b-1"), "p2", None).ok);
+        let taken = wants().into_iter().find(|i| i.line.contains("“p2”")).expect("p2's ask");
+        assert_eq!((taken.state, taken.answered_by), (ActivityState::Answered, None));
+        assert!(ask(as_agent("b-1"), "p5", Some("look")).ok, "room again for a third");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// An agent's asks are bounded as its pins' are: a pin removed and set again asks anew,
+    /// but no agent asks for the person more than `PIN_ASKS_MOST` times in
+    /// `PIN_ASK_EVERY_MS`, whichever its pins, refused in words that say when it may; once
+    /// that has passed, it may again. (Fault: a pin removed took its bound with it, so an
+    /// agent's `rm` and `set --attention` in a loop raised a Wants You item and a desktop
+    /// note each time.)
+    #[test]
+    fn an_agents_asks_are_bounded_however_it_removes_and_sets_its_pins() {
+        let (eng, dir) = test_engine();
+        pin_tree(&eng, &dir);
+        eng.hold_clock();
+        let ask = |n: usize| {
+            let view = serde_json::json!({ "type": "text", "text": "Release v2 is built." });
+            let set = Request::PinSet {
+                tree_id: "website".into(),
+                name: "release".into(),
+                title: Some("Release".into()),
+                view: Some(view),
+                data: None,
+                owner: None,
+                wide: None,
+                pictures: None,
+                look: false,
+            };
+            let made = eng.handle(RpcEnvelope { id: 1, caller: agent_caller(&eng, "website", "b-1"), request: set });
+            assert!(made.ok, "{:?}", made.error);
+            let request = Request::PinAttention { tree_id: "website".into(), name: "release".into(), why: Some(format!("Release v2 waits for your Go ({n})")) };
+            let asked = eng.handle(RpcEnvelope { id: 2, caller: agent_caller(&eng, "website", "b-1"), request });
+            let removed = eng.handle(RpcEnvelope { id: 3, caller: agent_caller(&eng, "website", "b-1"), request: Request::PinRemove { tree_id: "website".into(), name: "release".into() } });
+            assert!(removed.ok, "{:?}", removed.error);
+            asked
+        };
+        for n in 1..=olo_armada_proto::PIN_ASKS_MOST {
+            let asked = ask(n);
+            assert!(asked.ok, "ask {n}: {:?}", asked.error);
+        }
+        let fourth = ask(4);
+        assert_eq!(fourth.error_code.as_deref(), Some("pin_asks_often"), "{:?}", fourth.error);
+        assert!(fourth.error.as_deref().is_some_and(|e| e.contains("again in 10 min")), "{:?}", fourth.error);
+        eng.turn_clock(olo_armada_proto::PIN_ASK_EVERY_MS);
+        let later = ask(5);
+        assert!(later.ok, "ten minutes on: {:?}", later.error);
+    }
+
+    /// A press is on its pin before its agent is given it: an agent that answers the moment
+    /// it reads the press finds it there, and what became of the press, put on it after,
+    /// keeps that answer. (Fault: kept only once given, a quick agent's answer was refused,
+    /// "nobody has pressed pin `standup` yet", and its person never saw it, 2026-12-09.)
+    #[test]
+    fn a_press_is_on_its_pin_before_its_agent_reads_it_and_an_answer_then_is_kept() {
+        let (eng, dir) = test_engine();
+        project(&eng, "website");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let mut owner = AgentManifest::minimal("website", "b-run", CliKind::Command, dir.join("home").to_str().unwrap());
+        owner.flags = vec!["/bin/sh".into(), "-c".into(), "while IFS= read -r line; do echo \"got<$line>\"; done".into()];
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: owner, start_now: true } }).ok);
+        let sess = eng.ptys.get("website", "b-run").expect("the agent runs");
+        let view = serde_json::json!({ "type": "button", "label": "Ship", "action": "ship" });
+        let set =
+            Request::PinSet { tree_id: "website".into(), name: "release".into(), title: Some("Release".into()), view: Some(view), data: None, owner: None, wide: None, pictures: None, look: false };
+        let made = eng.handle(RpcEnvelope { id: 2, caller: agent_caller(&eng, "website", "b-run"), request: set });
+        assert!(made.ok, "{:?}", made.error);
+        let person = CallerContext {
+            user: Some(olo_armada_proto::UserIdentity {
+                handle: "sam".into(),
+                email: String::new(),
+                display_name: "sam".into(),
+                auth_level: olo_armada_proto::AuthLevel::VerifiedKey { fingerprint: "SHA256:sam".into() },
+            }),
+            ..CallerContext::operator()
+        };
+        // (The press held as it is about to be typed to its agent, which answers then.)
+        eng.typing_hold.hold(("website".into(), "b-run".into()));
+        let press = {
+            let eng = eng.clone();
+            let request = Request::PinAction { tree_id: "website".into(), name: "release".into(), action: "ship".into(), values: serde_json::Value::Null };
+            std::thread::spawn(move || eng.handle(RpcEnvelope { id: 3, caller: person, request }))
+        };
+        assert!(eng.typing_hold.reached(30), "the press never came to be typed");
+        let request = Request::PinAnswer { tree_id: "website".into(), name: "release".into(), text: "Shipping now".into(), press: None };
+        let answered = eng.handle(RpcEnvelope { id: 4, caller: agent_caller(&eng, "website", "b-run"), request });
+        eng.typing_hold.let_go();
+        let pressed = press.join().unwrap();
+        sess.terminate(Duration::from_millis(300));
+        assert!(answered.ok, "its agent's answer: {:?}", answered.error);
+        assert!(pressed.ok, "the press: {:?}", pressed.error);
+        let kept = eng.db.get_pin("website", "release").unwrap().expect("the pin").presses;
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!(kept[0].answer.as_ref().map(|a| a.text.as_str()), Some("Shipping now"));
+        assert!(matches!(kept[0].receipt.as_ref().map(|r| &r.status), Some(olo_armada_proto::DeliveryStatus::Delivered)) && kept[0].failed.is_none(), "{:?}", kept[0]);
     }
 
     /// Project "website" with its lead and agents `b-1` and `b-2` under it, none started.

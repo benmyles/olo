@@ -131,6 +131,7 @@ import argparse
 import atexit
 import contextlib
 import datetime
+import functools
 import hashlib
 import json
 import os
@@ -5830,15 +5831,19 @@ def codex_argv(c, h):
     return [a.decode(errors="replace") for a in (pathlib.Path("/proc") / str(c.run.agent(h)["pid"]) / "cmdline").read_bytes().split(b"\0") if a]
 
 
-def codex_step(c, h, text, n, label, record):
-    """`text` sent to `h` by the run's person, and its turn (the script's `n`th) waited
+def codex_step(c, h, text, n, label, record, send=None):
+    """`text` sent to `h` by the run's person (or `send` done instead, which gives it its
+    turn: a press of its pin), and its turn (the script's `n`th) waited
     for: ("ended", the mock's word) or ("box", the approval standing, never answered: a
     person's box, where Codex's reviewer should have been asked); what its reviewer was
     asked meanwhile. Each step is put in `record`, the case's transcript. (Its end is the
     mock's answer to the command's or edit's result, as files-typed waits: the daemon
     raises no turn's end of Codex's here.)"""
     before, since = c.run.cursor(), mock_log_len(c)
-    c.run.oa("send", TREE, h, text)
+    if send is None:
+        c.run.oa("send", TREE, h, text)
+    else:
+        send()
 
     def ended_or_box(a):
         if kind(a) == "waiting_approval" and a["state"].get("tool") != "folder_trust":
@@ -5951,6 +5956,29 @@ def persons_app(c):
         subprocess.run([*tsession, "stop", name], capture_output=True, text=True, timeout=60)
 
 
+def removes_its_pin(name):
+    """A pin case that removes its pin `name` as it ends, passed or not: the pin cases run in
+    one project in one run, and a pin one leaves is laid out over the next one's in the
+    person's app (pin-file's report, under the two B1's cases left, had its Save below the
+    pane, and pressed there it saved nothing, 2026-12-09)."""
+
+    def wrap(fn):
+        @functools.wraps(fn)
+        def case(c):
+            try:
+                said = fn(c)
+            except BaseException:
+                with contextlib.suppress(Exception):
+                    c.run.oa("pin", "rm", TREE, name)
+                raise
+            c.run.oa("pin", "rm", TREE, name)
+            return said
+
+        return case
+
+    return wrap
+
+
 @case("codex", makes_lead=True)
 def pin_look(c):
     """An agent's `oa pin set` answers the pin as the person's own app draws it (ARMADA-HOST-3):
@@ -5998,6 +6026,101 @@ def pin_look(c):
         if path.exists():
             raise Failed(f"{path} outlived its pin")
     return f"Codex's own `oa pin set` answered {path.name}, {width} points wide at 2×, drawn by the person's app in its own session, in its own folder; the caps' 74 items, the row in lines and the columns dropped said; gone with the pin"
+
+
+@case("codex", makes_lead=True)
+@removes_its_pin("standup")
+def pin_press_fate(c):
+    """A person's press on a pin, what became of it and its agent's answer (ARMADA-HOST-3
+    B1): Codex on the mock pins a note and a Send Note button with its own `oa pin set`; the
+    run's person presses it (`oa pin press … --fields`), and Codex is given it as a message
+    (what was pressed, the note, and how to answer on the pin), whose turn runs its own `oa pin
+    answer`. The daemon keeps the press on the pin, given to Codex and answered in its words,
+    as every app shows it under the pin's buttons: `oa pin list` says each."""
+    folder = c.folder("own")
+    view = {"type": "column", "children": [{"type": "field", "id": "note", "label": "Note"}, {"type": "row", "align": "end", "children": [{"type": "button", "label": "Send Note", "action": "note"}]}]}
+    (folder / "view.json").write_text(json.dumps(view))
+    oa_bin = c.run.bin / "oa"
+    turns = [
+        {"run": f'"{oa_bin}" pin set {TREE} standup --title "Standup" --view view.json --no-look > set.txt 2>&1', "reason": "Pin it", "then": "Pinned.", "plain": True},
+        {"run": f'"{oa_bin}" pin answer {TREE} standup "Got it: shipping the fix now" > answer.txt 2>&1', "reason": "Answer the press", "then": "Answered.", "plain": True},
+    ]
+    lead = f"{c.name}-lead"
+    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+    h = c.start(parent=lead, script={"turns": turns})
+    record = []
+    try:
+        codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {turns[0]['run']}", 1, "pin set", record)
+        press = lambda: c.run.oa("pin", "press", TREE, "standup", "note", "--fields", json.dumps({"note": "ship it"}))
+        codex_step(c, h, "(the person pressed Send Note)", 2, "the press, answered", record, send=press)
+    finally:
+        (c.dir / "transcript.txt").write_text("".join(record))
+    for name in ("set.txt", "answer.txt"):
+        if (folder / name).exists():
+            shutil.copy(folder / name, c.dir / name)
+    given = [m for m in mock_said(c) if "was pressed" in json.dumps(m, ensure_ascii=False)]
+    said = json.dumps(given[-1], ensure_ascii=False) if given else ""
+    if not given or "ship it" not in said or f"oa pin answer {TREE} standup" not in said:
+        raise Failed(f"Codex wasn't given the press with its note and how to answer on the pin: {said[:600]!r}")
+    listed = c.run.oa("pin", "list", TREE)
+    (c.dir / "list.txt").write_text(listed)
+    pressed = re.search(r"^    press (\S+): “note” by \S+, [^:]+: (.+)$", listed, re.M)
+    if not pressed or pressed.group(2).startswith("not sent"):
+        raise Failed(f"the press isn't kept on the pin as given: {listed[:800]!r}")
+    if not re.search(rf"^      answered by {re.escape(h)}, [^:]+: Got it: shipping the fix now$", listed, re.M):
+        raise Failed(f"Codex's answer isn't on its press: {listed[:800]!r}")
+    return f"the person's press given to Codex ({pressed.group(2)}) with its note and `oa pin answer`; its own `oa pin answer` kept on the press for every app"
+
+
+@case("codex", makes_lead=True)
+@removes_its_pin("release")
+def pin_attention(c):
+    """A pin that asks for the person (ARMADA-HOST-3 B1): Codex on the mock sets its pin with
+    `--attention` (its own `oa pin set`), and asks again with other words while it stands,
+    quietly: one item in the person's Activity (Wants You), open, in its latest words. The
+    person's press ends it; asked again within ten minutes, Codex's own `oa` is refused and
+    says when it may; the person's Got It (`oa pin attention … off`, theirs) ends nothing
+    that isn't asking."""
+    folder = c.folder("own")
+    view = {"type": "column", "children": [{"type": "text", "text": "Release v2 is built."}, {"type": "row", "align": "end", "children": [{"type": "button", "label": "Go", "action": "go"}]}]}
+    (folder / "view.json").write_text(json.dumps(view))
+    oa_bin = c.run.bin / "oa"
+    ask = lambda why, out: f'"{oa_bin}" pin set {TREE} release --title "Release" --view view.json --no-look --attention "{why}" > {out} 2>&1; echo "exit $?" >> {out}'
+    turns = [
+        {"run": ask("Release v2 waits for your Go", "ask1.txt"), "reason": "Ask the person", "then": "Asked.", "plain": True},
+        {"run": ask("Now with the fix", "ask2.txt"), "reason": "Ask again", "then": "Asked again.", "plain": True},
+        # (The press's turn: a command, so its end is the mock's answer to its result.)
+        {"run": "true", "reason": "Note the press", "then": "Noted.", "plain": True},
+        {"run": ask("Once more", "ask3.txt"), "reason": "Ask a third time", "then": "Tried.", "plain": True},
+    ]
+    lead = f"{c.name}-lead"
+    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+    h = c.start(parent=lead, script={"turns": turns})
+    record = []
+    asking = lambda: re.findall(r"^    asking for the person \([^)]*\): (.+)$", c.run.oa("pin", "list", TREE), re.M)
+    try:
+        codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {turns[0]['run']}", 1, "an ask", record)
+        codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {turns[1]['run']}", 2, "asked again", record)
+        if asking() != ["Now with the fix"]:
+            raise Failed(f"asked again, its words aren't the last: {asking()}")
+        activity = c.run.oa("activity", TREE)
+        (c.dir / "activity-asking.txt").write_text(activity)
+        if activity.count("asks you to look at the pin “Release”") != 1 or "asks you to look at the pin “Release”: Now with the fix" not in activity:
+            raise Failed(f"the person's Activity hasn't one item of the ask, in its latest words: {activity[:800]!r}")
+        codex_step(c, h, "(the person pressed Go)", 3, "the press", record, send=lambda: c.run.oa("pin", "press", TREE, "release", "go"))
+        if asking():
+            raise Failed(f"the press didn't end the ask: {asking()}")
+        codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {turns[3]['run']}", 4, "asked within ten minutes", record)
+    finally:
+        (c.dir / "transcript.txt").write_text("".join(record))
+    for name in ("ask1.txt", "ask2.txt", "ask3.txt"):
+        if (folder / name).exists():
+            shutil.copy(folder / name, c.dir / name)
+    third = (folder / "ask3.txt").read_text() if (folder / "ask3.txt").exists() else ""
+    if "exit 0" in third or "asked for the person" not in third or asking():
+        raise Failed(f"a third ask within ten minutes wasn't refused in words: {third[:600]!r}")
+    c.run.oa("pin", "attention", TREE, "release", "off")
+    return "Codex's ask an open Wants You item, asked again quietly (its words changed, one item); the person's press ended it; asked again within ten minutes, refused in words; the person's Got It of nothing asking, nothing"
 
 
 def kinds_in(view):
@@ -6103,7 +6226,9 @@ def saved_by_person(c, app, pin, name):
     end = time.time() + 60
     while not (got := list((downloads / "Olo Agent Armada").glob(f"*/{name}"))):
         if time.time() > end:
-            raise Failed(f"nothing came in {downloads / 'Olo Agent Armada'} for {name} (60 s)")
+            # (What the person's app showed then, and where its Save was said to be.)
+            app.ts("shot", app.name, str(c.dir / "unsaved.png"))
+            raise Failed(f"nothing came in {downloads / 'Olo Agent Armada'} for {name} (60 s), its Save pressed at {save.get('x')}, {save.get('y')} ({save.get('width')} × {save.get('height')}): the app as it was, unsaved.png")
         time.sleep(0.5)
     app.ts("shot", app.name, str(c.dir / "saved.png"))
     return got[0]

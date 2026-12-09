@@ -40,6 +40,9 @@ struct Now {
     /// The widths left to draw, the last first.
     widths: Vec<Width>,
     drawn: Vec<PinDrawnPicture>,
+    /// Why each width not sent wasn't, naming the width: said with a picture that is, or
+    /// as the answer's error where none is (one a width: two at most).
+    not_sent: Vec<String>,
 }
 
 /// A width to draw a pin at: a column's (the box and its insets), at a scale.
@@ -76,7 +79,7 @@ impl ArmadaApp {
         }
         let scale = olo_kit::scale_factor();
         let widths = columns.into_iter().rev().map(|column| Width { column, scale, past: None }).collect();
-        self.pin_drawing.now = Some(Now { ask, pin, widths, drawn: Vec::new() });
+        self.pin_drawing.now = Some(Now { ask, pin, widths, drawn: Vec::new(), not_sent: Vec::new() });
         self.pin_draw_one(cx);
     }
 
@@ -84,8 +87,17 @@ impl ArmadaApp {
     fn pin_draw_one(&mut self, cx: &mut Cx<Self>) {
         let Some(now) = self.pin_drawing.now.as_mut() else { return };
         let Some(Width { column, scale, past }) = now.widths.pop() else {
-            let Some(now) = self.pin_drawing.now.take() else { return };
-            self.pin_drawn_send(now.ask, now.drawn, None);
+            let Some(mut now) = self.pin_drawing.now.take() else { return };
+            // (A width not sent: why, in the words of a picture that is; none sent, all of
+            // why as the answer's error.)
+            let error = match now.drawn.first_mut() {
+                Some(first) => {
+                    first.decided.append(&mut now.not_sent);
+                    None
+                }
+                None => (!now.not_sent.is_empty()).then(|| now.not_sent.join("; ")),
+            };
+            self.pin_drawn_send(now.ask, now.drawn, error);
             self.pin_draw_next(cx);
             return;
         };
@@ -99,6 +111,8 @@ impl ArmadaApp {
         let to = cx.messenger();
         let folded = pin.is_folded();
         let most = PIN_DRAWN_MAX_BYTES / 1024;
+        // (Which width, said where it isn't sent.)
+        let width_said = if column == NARROWEST_COLUMN { format!("at the narrowest column, {column} points") } else { format!("at the person’s width, {column} points") };
         let started = olo_kit::offscreen::draw(
             cx,
             column + 2.0 * PAD,
@@ -137,7 +151,7 @@ impl ArmadaApp {
                 let msg = match picture {
                     Ok(picture) => PinsMsg::DrawnForAgent(ask, Ok(picture)),
                     Err(Again(column, at, bytes)) => PinsMsg::DrawnAgain(ask, column, at, bytes),
-                    Err(Said(why)) => PinsMsg::DrawnForAgent(ask, Err(why)),
+                    Err(Said(why)) => PinsMsg::DrawnForAgent(ask, Err(format!("{width_said}: {why}"))),
                 };
                 to.send(Msg::Pins(msg));
             },
@@ -162,14 +176,9 @@ impl ArmadaApp {
         let Some(now) = self.pin_drawing.now.as_mut().filter(|n| n.ask == ask) else { return };
         match picture {
             Ok(picture) => now.drawn.push(picture),
-            // (One width not drawn: the others are still sent; none, and why.)
-            Err(why) if now.drawn.is_empty() && now.widths.is_empty() => {
-                self.pin_drawn_send(ask, Vec::new(), Some(why));
-                self.pin_drawing.now = None;
-                self.pin_draw_next(cx);
-                return;
-            }
-            Err(_) => {}
+            // (One width not drawn: the others are still sent, and why it wasn't said with
+            // them; none, and why, once all are tried.)
+            Err(why) => now.not_sent.push(why),
         }
         self.pin_draw_one(cx);
     }
@@ -275,5 +284,81 @@ impl View for PinDrawing {
         // (Drawn once its pictures have come: at the deadline, if they never do.)
         cx.hold_offscreen(self.pane.pictures.waiting());
         div().w_full().p(px(PAD)).child(div().w(px(self.column)).child(boxed)).into_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead as _, Write as _};
+    use std::sync::{Arc, mpsc};
+    use std::time::Duration;
+
+    use olo_armada_proto::{AuthLevel, ResponseData, RpcEnvelope, RpcReply, UserIdentity};
+    use olo_kit::WindowOptions;
+
+    use super::*;
+
+    /// A pin drawn for its agent at two widths, one of them not sent (its PNG past what is
+    /// sent at every scale): the answer carries the other's picture and, in its words, why
+    /// that width isn't there, naming it. Neither sent: why each wasn't, as the answer's
+    /// error. (Fault: a width silently missing, the agent left to guess whether the person
+    /// sees the pin at it.)
+    #[test]
+    fn a_width_not_sent_says_why_with_the_one_that_is() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("pin-drawn-widths");
+        let sock = dir.join("d.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let (tx, told) = mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    let mut out = stream.try_clone().unwrap();
+                    for line in std::io::BufReader::new(stream).lines() {
+                        let Ok(env) = serde_json::from_str::<RpcEnvelope>(&line.unwrap_or_default()) else { return };
+                        let reply = RpcReply::ok(env.id, ResponseData::Ok);
+                        let _ = tx.send(env.request);
+                        let _ = out.write_all(format!("{}\n", serde_json::to_string(&reply).unwrap()).as_bytes());
+                    }
+                });
+            }
+        });
+        let user = UserIdentity { handle: "sam".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(crate::transport::ArmadaConn::LocalUnix { sock_path: sock.clone(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 900.0, 600.0), move |cx| {
+            let config = crate::ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+            let mut app = ArmadaApp::with_config(None, config, cx);
+            app.conn = Some(conn);
+            app
+        });
+        let pin: PinInfo = serde_json::from_value(serde_json::json!({ "tree_id": "t", "name": "standup", "title": "Standup", "owner": "b-x", "view": { "type": "text", "text": "Shipped" }, "data": {}, "created_at": 1, "updated_at": 1, "data_updated_at": 1 })).unwrap();
+        let picture =
+            PinDrawnPicture { png: String::new(), width: 290.0, height: 80.0, scale: 2.0, dark: false, taller: None, decided: vec!["text 1: its words on two lines".into()], findings: Vec::new() };
+        let too_big = "at the person’s width, 400 points: its PNG is 1500 KiB at 2× and 1100 KiB at 1×, more than 1024 at each: none is sent";
+        let answer = |told: &mpsc::Receiver<Request>| loop {
+            match told.recv_timeout(Duration::from_secs(10)).expect("the answer sent") {
+                Request::PinDrawn { ask, drawn, error } => break (ask, drawn, error),
+                _ => continue,
+            }
+        };
+        // (The narrowest drawn, the person's width not sent.)
+        let (first, second) = (pin.clone(), picture.clone());
+        window.update(move |app, cx| {
+            app.pin_drawing.now = Some(Now { ask: 7, pin: Box::new(first), widths: Vec::new(), drawn: vec![second], not_sent: Vec::new() });
+            app.message(Msg::Pins(PinsMsg::DrawnForAgent(7, Err(too_big.into()))), cx);
+        });
+        let (ask, drawn, error) = answer(&told);
+        assert_eq!((ask, drawn.len(), error), (7, 1, None));
+        assert_eq!(drawn[0].decided, vec!["text 1: its words on two lines".to_owned(), too_big.to_owned()], "why the other width is missing, with the one sent");
+        // (Neither sent: why each, as the error.)
+        let narrowest = "at the narrowest column, 290 points: its PNG is 1200 KiB, more than 1024: none is sent";
+        window.update(move |app, cx| {
+            app.pin_drawing.now = Some(Now { ask: 8, pin: Box::new(pin), widths: Vec::new(), drawn: Vec::new(), not_sent: vec![narrowest.into()] });
+            app.message(Msg::Pins(PinsMsg::DrawnForAgent(8, Err(too_big.into()))), cx);
+        });
+        let (ask, drawn, error) = answer(&told);
+        assert_eq!((ask, drawn.len(), error.as_deref()), (8, 0, Some(format!("{narrowest}; {too_big}").as_str())));
+        window.close();
     }
 }

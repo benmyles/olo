@@ -88,8 +88,19 @@ fn set_at(sock: &Path, args: &[String], json: bool) -> i32 {
         eprintln!("error: olo-armadad here is older than pins’ pictures and Full Width (`oa status` says its version): update Olo on this host");
         return 1;
     }
+    // (An ask for the person (`--attention`), sent once the pin is set: refused before
+    // anything changes by a daemon older than asks.)
+    let attention = crate::cli::flag_val(args, "--attention");
+    if args.iter().any(|a| a == "--attention") && attention.is_none() {
+        eprintln!("error: --attention wants why the person should look now (in a line), or off");
+        return 2;
+    }
+    if attention.is_some() && level < olo_armada_proto::PINS_ASK {
+        eprintln!("error: olo-armadad here is older than a pin’s ask for the person (`oa status` says its version): update Olo on this host");
+        return 1;
+    }
     // (A daemon older than a pin's picture for its agent: the pins it answers, and that said.)
-    let older = level < 2;
+    let older = level < olo_armada_proto::PINS_FOLD;
     match &mut req {
         Request::PinLook { .. } if older => {
             eprintln!("error: olo-armadad here is older than a pin’s picture (`oa status` says its version): update Olo on this host");
@@ -118,7 +129,13 @@ fn set_at(sock: &Path, args: &[String], json: bool) -> i32 {
         }
         *pictures = Some(set);
     }
-    match call(sock, req) {
+    let asked = match &req {
+        Request::PinSet { tree_id, name, .. } | Request::PinData { tree_id, name, .. } => {
+            attention.map(|why| Request::PinAttention { tree_id: tree_id.clone(), name: name.clone(), why: (why != "off").then_some(why) })
+        }
+        _ => None,
+    };
+    let code = match call(sock, req) {
         Ok(reply) if json => {
             println!("{}", serde_json::to_string_pretty(&reply).unwrap_or_default());
             i32::from(!reply.ok)
@@ -135,6 +152,42 @@ fn set_at(sock: &Path, args: &[String], json: bool) -> i32 {
             Some(ResponseData::PinLooked(looked)) => looked_out(looked, out.as_deref()),
             _ => 0,
         },
+        Err(why) => {
+            eprintln!("error: {why}");
+            1
+        }
+    };
+    match asked {
+        Some(ask) if code == 0 => attention_out(sock, ask, json),
+        _ => code,
+    }
+}
+
+/// A pin's ask for the person sent (`--attention`, after its pin was set), and what it
+/// became said: the exit code.
+fn attention_out(sock: &Path, ask: Request, json: bool) -> i32 {
+    let (asking, name) = match &ask {
+        Request::PinAttention { why, name, .. } => (why.is_some(), name.clone()),
+        _ => (false, String::new()),
+    };
+    match call(sock, ask) {
+        Ok(reply) if !reply.ok => {
+            eprintln!("error ({}): {}", reply.error_code.as_deref().unwrap_or("error"), reply.error.as_deref().unwrap_or("unknown error"));
+            1
+        }
+        Ok(_) if json => 0,
+        Ok(reply) => {
+            let attention = match &reply.data {
+                Some(ResponseData::Pins(pins)) => pins.iter().find(|p| p.name == name).and_then(|p| p.attention.clone()).filter(|_| asking),
+                _ => None,
+            };
+            match attention {
+                Some(a) => println!("  asking for the person: {}", a.why),
+                None if asking => println!("  asking for the person"),
+                None => println!("  no longer asking for the person"),
+            }
+            0
+        }
         Err(why) => {
             eprintln!("error: {why}");
             1
@@ -216,6 +269,22 @@ pub fn print(pins: &[PinInfo]) {
         }
         for f in &pin.files {
             println!("    file {}: {}", f.key, crate::pin_file_cmd::file_said(f));
+        }
+        if let Some(a) = &pin.attention {
+            println!("    asking for the person ({}, {}): {}", a.by, crate::cli::ago(a.since), a.why);
+        }
+        // (Each press, the newest first: who, what, when, what became of it, and its answer.)
+        for p in pin.presses.iter().rev() {
+            let fate = match (&p.failed, &p.receipt) {
+                (Some(why), _) => format!("not sent: {why}"),
+                (None, Some(r)) => serde_json::to_value(&r.status).ok().and_then(|v| v.get("status")?.as_str().map(|s| s.replace('_', " "))).unwrap_or_default(),
+                // (Kept as it is given its agent, what became of it put on it once known.)
+                (None, None) => "sending".to_owned(),
+            };
+            println!("    press {}: “{}” by {}, {}: {fate}", p.id, p.action, p.by, crate::cli::ago(p.at));
+            if let Some(answer) = &p.answer {
+                println!("      answered by {}, {}: {}", answer.by, crate::cli::ago(answer.at), answer.text);
+            }
         }
     }
 }

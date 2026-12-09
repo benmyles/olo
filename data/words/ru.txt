@@ -2536,6 +2536,9 @@ Changed elsewhere: Revert to see it.
 Changed here now, and in 1Password at the next sync.
 Здесь изменения уже сохранены, в 1Password они появятся при следующей синхронизации.
 
+Changed since you last looked
+Изменено с вашего последнего просмотра
+
 Changes its {}.
 Изменяет: {}.
 
@@ -8575,6 +8578,9 @@ New ones go in:
 New shells can't start until it's running again.
 Пока служба не перезапустится, открыть новую оболочку не удастся.
 
+New since you last looked
+Новое с вашего последнего просмотра
+
 New windows go:
 Новые окна:
 
@@ -9189,6 +9195,9 @@ Not saved on this computer
 
 Not saved: {}
 Не сохранено: {}
+
+Not sent to {} at {}: {}
+Не отправлено {} в {}: {}
 
 Not sent: {}
 Не отправлено: {}
@@ -12382,6 +12391,9 @@ other: Отправка в Telegram: {n} изменения…
 Sending {} to process {}
 Отправка сигнала {0} процессу {1}
 
+Sending…
+Отправка…
+
 Sends with
 Передача через
 
@@ -12399,6 +12411,9 @@ Sent again
 
 Sent again by the server
 Сервер передал повторно
+
+Sent to {} at {}.
+Отправлено {} в {}.
 
 Sent.
 Отправлено.
@@ -18595,6 +18610,12 @@ few: {n} новых элемента в «Активности»
 many: {n} новых элементов в «Активности»
 other: {n} нового элемента в «Активности»
 
+{n} new items on Agent Pins
+one: {n} новый элемент в «Закрепах агентов»
+few: {n} новых элемента в «Закрепах агентов»
+many: {n} новых элементов в «Закрепах агентов»
+other: {n} нового элемента в «Закрепах агентов»
+
 {n} new notifications
 one: {n} новое уведомление
 few: {n} новых уведомления
@@ -18642,6 +18663,18 @@ one: Закреплено {n}
 few: Закреплено {n}
 many: Закреплено {n}
 other: Закреплено {n}
+
+{n} pins ask you to look at them
+one: {n} закреп просит вас взглянуть на него
+few: {n} закрепа просят вас взглянуть на них
+many: {n} закрепов просят вас взглянуть на них
+other: {n} закрепа просят вас взглянуть на них
+
+{n} pins you haven’t seen
+one: {n} непросмотренный закреп
+few: {n} непросмотренных закрепа
+many: {n} непросмотренных закрепов
+other: {n} непросмотренного закрепа
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 one: Трансляций на приёмники AirPlay: {n}. Нажмите, чтобы приостановить или остановить показ.
@@ -18961,11 +18994,17 @@ other: {n} уже были там.
 {} asks for an approval
 {} просит одобрения
 
+{} asks the person to look
+{} просит человека взглянуть
+
 {} asks to run a command
 {} просит выполнить команду
 
 {} asks to use {}
 {} просит использовать {}
+
+{} asks you to look
+{} просит вас взглянуть
 
 {} at {}
 {} в {}
@@ -19144,6 +19183,9 @@ other: {n} уже были там.
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 У {} пока нет собственного Token Pool. «Установить» размещает его там; его учётные записи принадлежат ему.
 
+{} has this in its inbox: it’s given to it at its prompt.
+Это во входящих у {}: будет передано ему у подсказки ввода.
+
 {} hasn’t answered for over a minute
 {} не отвечает более минуты
 
@@ -19227,6 +19269,9 @@ other: {n} уже были там.
 
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 Идёт установка {} ({}, {}%). Когда всё будет готово, Olo переключится на новую версию. Ваши окна останутся открыты.
+
+{} is busy: it gets this once it’s free.
+{} занят: получит это, как только освободится.
 
 {} is connected but plays no sound: {}.
 Подключено {}, но звука нет: {}.
@@ -19698,6 +19743,9 @@ other: {n} уже были там.
 
 {} until about {}
 {} примерно до {}
+
+{} updated this pin at {}.
+{} обновил этот закреп в {}.
 
 {} updates selected
 Выбрано обновлений: {}

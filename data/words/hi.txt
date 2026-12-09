@@ -2510,6 +2510,9 @@ Changed elsewhere: Revert to see it.
 Changed here now, and in 1Password at the next sync.
 यहाँ बदलाव हो गया। 1Password में अगले सिंक पर होगा।
 
+Changed since you last looked
+पिछली बार देखने के बाद से बदला
+
 Changes its {}.
 बदलता है: {}।
 
@@ -8497,6 +8500,9 @@ New ones go in:
 New shells can't start until it's running again.
 सेवा फिर चालू होने तक नए शेल शुरू नहीं हो सकते।
 
+New since you last looked
+पिछली बार देखने के बाद से नया
+
 New windows go:
 नई विंडो का स्थान:
 
@@ -9111,6 +9117,9 @@ Not saved on this computer
 
 Not saved: {}
 सहेजा नहीं गया: {}
+
+Not sent to {} at {}: {}
+{} को {} पर नहीं भेजा गया: {}
 
 Not sent: {}
 भेजा नहीं गया: {}
@@ -12288,6 +12297,9 @@ other: Telegram को {n} बदलाव भेजे जा रहे है�
 Sending {} to process {}
 प्रक्रिया {1} को {0} भेज रहे हैं
 
+Sending…
+भेजा जा रहा है…
+
 Sends with
 भेजने का तरीका
 
@@ -12305,6 +12317,9 @@ Sent again
 
 Sent again by the server
 सर्वर ने फिर भेजे
+
+Sent to {} at {}.
+{} को {} पर भेजा गया।
 
 Sent.
 भेज दिया गया।
@@ -18311,6 +18326,10 @@ other: {n} और प्रतीक्षा में
 one: गतिविधि में {n} नया आइटम
 other: गतिविधि में {n} नए आइटम
 
+{n} new items on Agent Pins
+one: एजेंट पिन में {n} नया आइटम
+other: एजेंट पिन में {n} नए आइटम
+
 {n} new notifications
 one: {n} नई सूचना
 other: {n} नई सूचनाएँ
@@ -18342,6 +18361,14 @@ other: {n} पैनल
 {n} pinned
 one: {n} पिन की गई
 other: {n} पिन की गईं
+
+{n} pins ask you to look at them
+one: {n} पिन आपसे उसे देखने को कह रहा है
+other: {n} पिन आपसे उन्हें देखने को कह रहे हैं
+
+{n} pins you haven’t seen
+one: {n} पिन जो आपने नहीं देखा
+other: {n} पिन जो आपने नहीं देखे
 
 {n} playing and shown on AirPlay receivers. Click to pause or stop them.
 one: AirPlay रिसीवर पर {n} आइटम चल या दिख रहा है। थामने या बंद करने के लिए क्लिक करें।
@@ -18605,11 +18632,17 @@ other: {n} पहले से वहाँ थे।
 {} asks for an approval
 {} मंज़ूरी माँग रहा है
 
+{} asks the person to look
+{} व्यक्ति से देखने को कह रहा है
+
 {} asks to run a command
 {} एक कमांड चलाने की अनुमति माँग रहा है
 
 {} asks to use {}
 {} {} का उपयोग करने की अनुमति माँग रहा है
+
+{} asks you to look
+{} आपसे देखने को कह रहा है
 
 {} at {}
 {} को {}
@@ -18788,6 +18821,9 @@ other: {n} पहले से वहाँ थे।
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} के पास अभी अपना Token Pool नहीं है। इंस्टॉल करने पर वहाँ एक रखा जाता है; उसके खाते उसके अपने होते हैं।
 
+{} has this in its inbox: it’s given to it at its prompt.
+{} के इनबॉक्स में यह है: यह उसे उसके प्रॉम्प्ट पर दिया जाएगा।
+
 {} hasn’t answered for over a minute
 {} ने एक मिनट से अधिक समय से जवाब नहीं दिया
 
@@ -18871,6 +18907,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} is being installed ({}, {}%). Olo switches to it when it's done: your windows stay open.
 {} इंस्टॉल हो रहा है ({}, {}%)। पूरा होते ही Olo नए संस्करण पर जाएगा। विंडो खुली रहेंगी।
+
+{} is busy: it gets this once it’s free.
+{} व्यस्त है: खाली होते ही उसे यह मिलेगा।
 
 {} is connected but plays no sound: {}.
 {} कनेक्ट है लेकिन आवाज़ नहीं आ रही: {}।
@@ -19342,6 +19381,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} until about {}
 {} लगभग {} तक
+
+{} updated this pin at {}.
+{} ने यह पिन {} पर अपडेट किया।
 
 {} updates selected
 {} अपडेट चुने गए
