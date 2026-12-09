@@ -996,7 +996,11 @@ windows makes one state of them (`on_upgrade(|windows| ..)`: handed
 what each kept); `restored_state()` hands it back as the program
 starts. Windows come
 back where they were by themselves; what they showed (which document,
-which tab, what was typed) is yours to keep. Test it: `tsession start
+which tab, what was typed) is yours to keep. What the app saved
+(`olo_kit_base::store::save`, written off its thread) is on disk before
+it quits or re-execs: the kit calls `store::flush`, which returns only
+once everything saved so far is written, whole and private, however
+busy the computer is. Test it: `tsession start
 NAME --session`, rebuild, `tsession reload NAME`.
 
 **Acting on what's chosen** (`olo_kit::chosen`). A list whose items

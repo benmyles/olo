@@ -2333,9 +2333,17 @@ renamed over it, so neither a reader nor a crash halfway through sees
 half a file; a new file is the person's alone (0600), one there already
 keeps its permissions (AirPods' keys stay private, Claude Code's
 settings stay as they were). The kit writes what's still to be written
-as the app quits (`on_app_quit`) and before an upgrade re-execs it
-(`store::flush`), so a setting changed just before the last window
-closes isn't lost.
+as the app quits and before an upgrade re-execs it (`store::flush`:
+`crates/kit/src/app.rs`, at the end of `run` and in the
+`before_lingering` an app quit with a copy on the clipboard runs, and
+`crates/kit/src/upgrade.rs`, before the re-exec), so a setting changed
+just before the last window closes isn't lost. `flush` writes on the
+thread that asks: what the store's thread is writing is waited for (one
+writer at a time, so a newer value is never written over by an older),
+and what it hasn't taken yet is written there, as it would have written
+it. It waits for the disk alone, never a clock: it had waited a second
+for the store's thread, and on a busy computer an app quit with its last
+settings unwritten (flaky-tests, 2026-12-09).
 
 A window an app keeps one of (its main window, History, a review) is
 shown with `open_or_raise(kept, cx, options, build, keep)`: brought

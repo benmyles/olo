@@ -8,14 +8,14 @@
 //! [`save`] writes off the caller's thread, one file after another in the
 //! order saved (so the last of quick saves to a file is the one kept, and
 //! only it is written); the kit writes what's still to be written as the
-//! app quits or re-execs ([`flush`]).
+//! app quits or re-execs ([`flush`]), on the thread that quits, whether or
+//! not the store's own thread has had its turn.
 
 use std::{
     io::{self, Write as _},
     os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _},
     path::{Path, PathBuf},
-    sync::{OnceLock, mpsc},
-    time::Duration,
+    sync::{Condvar, Mutex, MutexGuard, Once},
 };
 
 use serde::{Serialize, de::DeserializeOwned};
@@ -62,55 +62,271 @@ pub fn save<T: Serialize + ?Sized>(path: impl Into<PathBuf>, value: &T) {
 /// `bytes` in place of `path`, soon, off this thread (JSON an app lays
 /// out itself, or keeps small).
 pub fn save_bytes(path: impl Into<PathBuf>, bytes: Vec<u8>) {
-    let _ = writer().send(Job::Write(path.into(), bytes));
+    STORE.save(path.into(), bytes);
 }
 
-/// Waits (a second at most) until everything saved so far is written.
+/// Everything saved so far written, on this thread, before it returns:
+/// what the store's thread is writing, waited for; what it hasn't taken
+/// yet, written here, as it would have written it. Bounded by the disk
+/// alone: it had waited a second for the store's thread, and an app quit
+/// on a busy computer with its last settings unwritten.
 pub fn flush() {
-    let Some(writer) = WRITER.get() else { return };
-    let (done, wait) = mpsc::channel();
-    if writer.send(Job::Flush(done)).is_ok() {
-        let _ = wait.recv_timeout(Duration::from_secs(1));
+    STORE.write_saved();
+}
+
+/// The app's one store: what is saved and not yet written, and its thread.
+static STORE: Store = Store::new();
+
+/// What is saved and not yet written, and who writes it: the store's own
+/// thread, or [`flush`] on the thread that asks.
+struct Store {
+    /// Saved and not yet written, in the order saved.
+    saved: Mutex<Vec<(PathBuf, Vec<u8>)>>,
+    /// Something saved: its thread woken.
+    more: Condvar,
+    /// Held by whoever writes, while it takes what is saved and writes it:
+    /// the two never cross, so nothing saved later is written over by
+    /// something saved before it.
+    pen: Mutex<()>,
+    /// Its thread, started with the first save.
+    thread: Once,
+    #[cfg(test)]
+    hold: tests::Hold,
+}
+
+impl Store {
+    const fn new() -> Store {
+        Store {
+            saved: Mutex::new(Vec::new()),
+            more: Condvar::new(),
+            pen: Mutex::new(()),
+            thread: Once::new(),
+            #[cfg(test)]
+            hold: tests::Hold::new(),
+        }
+    }
+
+    fn save(&'static self, path: PathBuf, bytes: Vec<u8>) {
+        locked(&self.saved).push((path, bytes));
+        self.more.notify_one();
+        self.thread.call_once(|| {
+            // (Without its thread, what's saved is written by the next flush.)
+            let _ = std::thread::Builder::new().name("store".into()).spawn(move || self.run());
+        });
+    }
+
+    /// The store's thread: asleep till something is saved, then writes it.
+    fn run(&self) {
+        loop {
+            {
+                let mut saved = locked(&self.saved);
+                while saved.is_empty() {
+                    saved = self.more.wait(saved).unwrap_or_else(|e| e.into_inner());
+                }
+            }
+            #[cfg(test)]
+            self.hold.here(None);
+            self.write_saved_by(true);
+        }
+    }
+
+    /// What is saved, taken and written in the order saved (a file saved
+    /// again since, only its last), the pen held throughout.
+    fn write_saved(&self) {
+        self.write_saved_by(false);
+    }
+
+    fn write_saved_by(&self, _thread: bool) {
+        let _pen = locked(&self.pen);
+        let jobs = std::mem::take(&mut *locked(&self.saved));
+        for (i, (path, bytes)) in jobs.iter().enumerate() {
+            // Saved again since: only the last is written.
+            if jobs[i + 1..].iter().any(|(p, _)| p == path) {
+                continue;
+            }
+            #[cfg(test)]
+            if _thread {
+                self.hold.here(Some(path));
+            }
+            if let Err(e) = write(path, bytes) {
+                tracing::warn!("keeping {}: {e}", path.display());
+            }
+        }
+        #[cfg(test)]
+        if _thread {
+            self.hold.batch_done();
+        }
     }
 }
 
-enum Job {
-    Write(PathBuf, Vec<u8>),
-    Flush(mpsc::Sender<()>),
-}
-
-static WRITER: OnceLock<mpsc::Sender<Job>> = OnceLock::new();
-
-/// The thread that writes what's saved, started the first time.
-fn writer() -> &'static mpsc::Sender<Job> {
-    WRITER.get_or_init(|| {
-        let (tx, rx) = mpsc::channel::<Job>();
-        let _ = std::thread::Builder::new().name("store".into()).spawn(move || {
-            while let Ok(first) = rx.recv() {
-                let jobs: Vec<Job> = std::iter::once(first).chain(rx.try_iter()).collect();
-                for (i, job) in jobs.iter().enumerate() {
-                    match job {
-                        // Saved again since: only the last is written.
-                        Job::Write(path, _) if jobs[i + 1..].iter().any(|j| matches!(j, Job::Write(p, _) if p == path)) => {}
-                        Job::Write(path, bytes) => {
-                            if let Err(e) = write(path, bytes) {
-                                tracing::warn!("keeping {}: {e}", path.display());
-                            }
-                        }
-                        Job::Flush(done) => {
-                            let _ = done.send(());
-                        }
-                    }
-                }
-            }
-        });
-        tx
-    })
+/// `m` locked, a panic while it was held passed over (what it guards is
+/// whole between each change).
+fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, Instant};
+
+    /// Where a test holds a store's thread: before it takes what is saved
+    /// (as a busy computer may, giving it no turn), or as it writes one
+    /// file.
+    pub(super) struct Hold {
+        at: Mutex<Holding>,
+        moved: Condvar,
+    }
+
+    struct Holding {
+        before: bool,
+        path: Option<PathBuf>,
+        reached: u32,
+        /// Batches the store's thread has written.
+        batches: u32,
+    }
+
+    impl Hold {
+        pub(super) const fn new() -> Hold {
+            Hold { at: Mutex::new(Holding { before: false, path: None, reached: 0, batches: 0 }), moved: Condvar::new() }
+        }
+
+        /// The store's thread has written a batch.
+        pub(super) fn batch_done(&self) {
+            locked(&self.at).batches += 1;
+            self.moved.notify_all();
+        }
+
+        /// The store's thread, here: held while the test holds it here.
+        pub(super) fn here(&self, path: Option<&Path>) {
+            let held = |h: &Holding| match path {
+                None => h.before,
+                Some(p) => h.path.as_deref() == Some(p),
+            };
+            let mut h = locked(&self.at);
+            if !held(&h) {
+                return;
+            }
+            h.reached += 1;
+            self.moved.notify_all();
+            while held(&h) {
+                h = self.moved.wait(h).unwrap_or_else(|e| e.into_inner());
+            }
+        }
+
+        fn set(&self, before: bool, path: Option<PathBuf>) {
+            let mut h = locked(&self.at);
+            (h.before, h.path) = (before, path);
+            self.moved.notify_all();
+        }
+
+        /// Waits till the store's thread is held (30 s at most: never
+        /// reaching it is a failure, said).
+        fn reached(&self) {
+            self.until("the store's thread never came to its hold", |h| h.reached > 0);
+        }
+
+        /// Waits till the store's thread has written `n` batches.
+        fn batches(&self, n: u32) {
+            self.until("the store's thread never wrote its batch", |h| h.batches >= n);
+        }
+
+        fn until(&self, what: &str, done: impl Fn(&Holding) -> bool) {
+            let end = Instant::now() + Duration::from_secs(30);
+            let mut h = locked(&self.at);
+            while !done(&h) {
+                let left = end.saturating_duration_since(Instant::now());
+                assert!(!left.is_zero(), "{what}");
+                h = self.moved.wait_timeout(h, left).unwrap_or_else(|e| e.into_inner()).0;
+            }
+        }
+    }
+
+    /// A store of a test's own, its thread its own.
+    fn a_store() -> &'static Store {
+        Box::leak(Box::new(Store::new()))
+    }
+
+    /// A test's own folder in `/var/tmp` (`olo-KIND-` and 12 random hex
+    /// digits), made new (never one that was there), and removed as it is
+    /// dropped, a failed test's too.
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new(kind: &str) -> TestDir {
+            use std::hash::BuildHasher as _;
+            loop {
+                let id = std::collections::hash_map::RandomState::new().hash_one(Instant::now()) & 0xffff_ffff_ffff;
+                let dir = Path::new("/var/tmp").join(format!("olo-{kind}-{id:012x}"));
+                match std::fs::create_dir(&dir) {
+                    Ok(()) => return TestDir(dir),
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                    Err(e) => panic!("a test folder: {e}"),
+                }
+            }
+        }
+    }
+
+    impl std::ops::Deref for TestDir {
+        type Target = Path;
+        fn deref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl AsRef<Path> for TestDir {
+        fn as_ref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// [`flush`] writes what is saved though the store's thread has had no
+    /// turn (a busy computer, an app quitting), whole and private as that
+    /// thread writes it: it had waited a second for the thread, and
+    /// returned with nothing written.
+    #[test]
+    fn flush_writes_what_is_saved_though_the_stores_thread_has_had_no_turn() {
+        let dir = TestDir::new("store-held");
+        let path = dir.join("deeper").join("settings.json");
+        let store = a_store();
+        store.hold.set(true, None);
+        store.save(path.clone(), br#"{"size":12}"#.to_vec());
+        store.save(path.clone(), br#"{"size":14}"#.to_vec());
+        store.hold.reached();
+        store.write_saved();
+        assert_eq!(load::<serde_json::Value>(&path), Some(serde_json::json!({"size": 14})));
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::read_dir(path.parent().unwrap()).unwrap().count(), 1, "something left beside it");
+        store.hold.set(false, None);
+    }
+
+    /// What is saved later is never written over by what was saved before
+    /// it: with the store's thread writing a file's older value, a flush
+    /// waits for it, and then writes the newer.
+    #[test]
+    fn a_newer_save_is_never_written_over_by_an_older_one() {
+        let dir = TestDir::new("store-order");
+        let path = dir.join("settings.json");
+        let store = a_store();
+        store.hold.set(false, Some(path.clone()));
+        store.save(path.clone(), b"older".to_vec());
+        store.hold.reached();
+        store.save(path.clone(), b"newer".to_vec());
+        let flushing = std::thread::spawn(move || store.write_saved());
+        // (Its chance to cross the thread's write, were it to.)
+        std::thread::sleep(Duration::from_millis(200));
+        store.hold.set(false, None);
+        flushing.join().unwrap();
+        // (The thread's write of the older one ended too, either way.)
+        store.hold.batches(1);
+        assert_eq!(std::fs::read(&path).unwrap(), b"newer");
+    }
 
     /// Two writers of one file (two programs keeping the same file, as
     /// every agent screen's notification centre did the person's
@@ -118,8 +334,7 @@ mod tests {
     /// and nothing is left beside it.
     #[test]
     fn two_writers_of_one_file_never_mix() {
-        let dir = Path::new("/var/tmp").join(format!("olo-store-two-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestDir::new("store-two");
         let path = dir.join("history.json");
         let (a, b) = (vec![b'a'; 200_000], vec![b'b'; 150_000]);
         let writers: Vec<_> = [a.clone(), b.clone()]
@@ -142,12 +357,11 @@ mod tests {
         assert!(read > 0);
         let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
         assert_eq!(left, [std::ffi::OsString::from("history.json")]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn written_whole_and_private() {
-        let dir = Path::new("/var/tmp").join(format!("olo-store-test-{}", std::process::id()));
+        let dir = TestDir::new("store-test");
         let path = dir.join("deeper").join("settings.json");
         save(&path, &serde_json::json!({"size": 12}));
         save(&path, &serde_json::json!({"size": 14}));
@@ -162,6 +376,5 @@ mod tests {
         // Not there, or not JSON of that shape: none.
         assert_eq!(load::<serde_json::Value>(&dir.join("none.json")), None);
         assert_eq!(load::<Vec<u32>>(&path), None);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
