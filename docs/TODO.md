@@ -13,6 +13,65 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 20:55 to 21:30 UTC, 2026-12-09: **`a102a7de0` on GitHub (21:11:40); main `68aad65f4` (21:25:33);** Activity's rows empty outside English, found in a picture and mended; run 18 started twice
+
+- **PUSHED 21:11:40: `a102a7de0`** (38 commits on `38b33946a`; its
+  batch: checks exit 0 at 20:44:51 on exactly that commit, machine run
+  32 ok 0 failed, ended 21:11:07). The daemon's getpwuid mend is on
+  GitHub.
+- **LANDED 21:25:33: `68aad65f4`** (builder 8's chain, builder 7's
+  told-race, the TODO record). Run 18b whole: the two changed packages'
+  tests (olo-armada 208 passed, the kit 202), failing only the 16 host
+  tests that need a machine; build; every app's layout check plain 0 and
+  tiled 0; twelve Codex cases PASS on each daemon;
+  `typed-at-empty-field` with the real Claude Code PASS on each (its
+  model never asked); clippy 0 findings on its 791 added lines;
+  self-tests 51 of 51 and 42 of 42; German plain 0 and **tiled 0**
+  (found-6 c took the 27 edge lines); the terminal check. Machine stage
+  18: 22 of 22 on Fedora with v2026.12.08.2 named, both Debian tests.
+- **FOUND 20:55 by the lead, viewing builder 8's kept German pictures:
+  Activity's rows show their icons and no words in every language but
+  English.** `activity_tab.rs`' painter chose a cell's drawing by its
+  column's title read back (`column_title` against "What", "Who",
+  "When"), and the kit's `Column::new` looks a title up
+  (`widgets/list.rs:71`). On main since `7c4b69f91` (Dec 8, 15:54), not
+  in v2026.12.08.2: never released. Checked in the code and in a picture
+  of my own on `a102a7de0` (`review-ch/rows`); builder 8's count:
+  English 45 of 45 rows named, German and Russian 0. No test saw
+  Activity in another language, and I had viewed German pictures of this
+  page's footer before (found-6) without looking at its rows. **Mended
+  by builder 8 (`97efcb81e`, rows-words; 103 lines read whole, its
+  journal picture viewed): each column made with its painter's key
+  beside it; a test that reads the rows in English and alone in German
+  (over the old painter: `["", ""]`).** Its lint in Russian keeps the
+  three tab-strip lines (held for Ben).
+- **MY SLIP: run 18 was started at 20:54 with its tree given as
+  `tree-11`, not its whole path.** `item-go.sh`'s slot stage and the
+  terminal check resolve it from another folder: no test ran, and the
+  stages after judged run 17's build. Seen 20:57; let finish (nothing
+  killed mid-stage); started again 21:02 as run 18b. For later (mine):
+  `stack-run2.sh` makes its TREE absolute itself.
+- **For later, found by builder 8 reading (not built):** a table's kept
+  arrangement is keyed by its columns' titles as shown
+  (`crates/kit/src/widgets/list.rs` arrange, order, widths), so a
+  person's moved or widened columns are lost when Olo's language
+  changes, and Activity's two untitled columns share one key;
+  `host_setup.rs:1483` knows "sudo rejected the password" by sudo's
+  English words (a host in another locale: unproven).
+- **The release notes are drafted**
+  (`/var/tmp/olo-armada-lead/release/NOTES-next-draft.md`): builder 10's
+  lines read into them line by line, its six open points settled against
+  the commits (an account move's refused key step stops with the
+  helper's own line; the trust helper named without its caller; a
+  terminal job needs the daemon that holds its terminal; the
+  account-lookup line kept), the Antigravity lines mine (request 79).
+- **jato, for after the release (mine):** builder 6's finding read
+  against `command.rs` `recheck_target_units`: a test build that reads a
+  freshness record no verified start vouches for has Cargo redo the
+  selected units, by design; what is missing is a word on stderr saying
+  so. Olo's side (zig's cache under `~/.cache` keeps jato from storing
+  the Pool's build, `apps/pool/build.rs`): not built.
+
 ### 20:17 to 20:55 UTC, 2026-12-09: **`38b33946a` on GitHub (20:31:49); main `a102a7de0` (20:47:21), 38 ahead;** run 17 whole and landed; the file-asking pin proved with the real Claude Code; the last stack
 - **Run 17 (20:18; tree-11; head `a102a7de0`, the 29 unlanded commits on
   `a7c72d540`) and its machine pass (tree-3, `vm-s2`):** everything read
