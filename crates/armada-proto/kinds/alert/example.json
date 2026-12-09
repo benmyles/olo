@@ -1,0 +1,10 @@
+{
+  "level": "failure",
+  "title": "The EU deploy failed",
+  "text": "Every card the Adyen sandbox was given came back 402: nothing reached production.",
+  "facts": [
+    { "key": "Job", "value": "deploy-eu" },
+    { "key": "Cards tried", "value": 12 }
+  ],
+  "command": "oa job log website 7f3a2c"
+}

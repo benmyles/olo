@@ -3203,8 +3203,7 @@ impl ArmadaEngine {
             Request::DaemonStatus => Ok(ResponseData::DaemonStatus(self.daemon_status_for(caller))),
             // (The kinds of pin this build makes: the same for everyone, and nothing of theirs.)
             Request::PinKinds => Ok(ResponseData::PinKinds(
-                olo_armada_proto::pin_kinds::KINDS
-                    .iter()
+                olo_armada_proto::pin_kinds::all()
                     .map(|k| olo_armada_proto::PinKindInfo { name: k.name.to_owned(), version: k.version(), about: k.about(), shape: k.shape(), example: k.example() })
                     .collect(),
             )),

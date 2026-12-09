@@ -44447,6 +44447,40 @@ in it is a fixture, a demo or a painted stand-in):
   only checked, none twice, so no member stands in two states. The
   view can't tell one value from another (no form compares), which is
   why the state is where a member is listed, not a key of it.
+  *Kinds that ask and are pressed* (`pin_kinds::ASKING`: `plan`, `alert`,
+  `job`, `checklist`; `pin_kinds::all()` is every kind, `KINDS` then
+  `ASKING`): they lean on B1 alone (an ask is the agent's `--attention`,
+  a press a person's `PinAction`, what became of it the pin's press
+  line), so a kind gives nobody a power: a job's Stop is told its agent
+  as `stop:ID`, which stops its own job with its own rights (`oa job
+  cancel`). Their views use the form by words, `"if": {PATH: [WORDS]}`
+  (`"unless"` the same), kept where each PATH's value is one of its
+  words (`true`, `false` or a word): a job's state line and its Stop
+  while queued or running, a plan's buttons until it is approved; it
+  sits under the expander's counts as the other forms do. `"words":
+  "app"` reaches a text's or heading's words, a control's, time's or
+  command's label, a field's placeholder and a list's items
+  (`blocks::app_block`, each drawn block put through it, a row's
+  buttons measured so too): a button with no `action` keeps its label
+  as written for one, so a press reaches the agent as its view writes
+  it, in any language; each kind's view's marked literals are checked
+  to be in `data/words/en.txt` (which `words gather` never fills from a
+  kind: it reads Rust). The `tick` block (`PinsPane::pin_tick`) is a
+  check box that is a press of its own: `PinsMsg::Tick` sends its
+  `action` with `{ID: on}` alone (never the pin's fields, which it
+  leaves as they are), one press at a time a pin as buttons; its mark
+  (`PinsPane::ticked`, keyed by pin and id, the pin's stamps then)
+  shows the person's tick, off, until the pin is set again, and goes
+  where `PinsMsg::Sent` (its `tick`) says the press wasn't given its
+  agent. A pin drawn for its agent (`PinDrawing`, a pane of its own) is
+  as its data says. An app older than `tick` draws a note in its place.
+  A gallery fixture may say what happened to its pin once set: a
+  `"press"` (the person's own `oa pin press`, as dana), an `"answer"`
+  and an `"attention"` (its agent's, from its owner's command), and an
+  `"owner"` (an agent asks with three pins at most); the cargo lint
+  lays them out the same. `tools/dev/armada-live pin-kind` has each
+  harness set a job's pin with `--kind`, drawn by the person's app, and
+  its bad data refused naming the key.
   *What is new* (`ActivityPage::pins_new`, from Activity's own marks, a
   person's, on the daemon): the pins they haven't seen pinned or changed,
   the newest `PINS_NEW_MOST` (500), each with two events at most (its

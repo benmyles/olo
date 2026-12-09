@@ -1482,8 +1482,14 @@ Toepassen…
 Approval: {}
 Goedkeuring: {}
 
+Approve
+Goedkeuren
+
 Approve requests without asking, for a while
 Verzoeken tijdelijk zonder bevestiging goedkeuren
+
+Approved
+Goedgekeurd
 
 Approving without asking: {} left (until {})
 Automatisch goedkeuren: nog {} (tot {})
@@ -1625,6 +1631,9 @@ Vraag een agent om een standup, een burn-down of iets anders dat hij bij kan hou
 
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 Stel hier een vraag over het weer. De assistent beschikt over de volledige verwachting, uur voor uur.
+
+Ask for Changes
+Wijzigingen vragen
 
 Ask for Full Access at Start
 Bij opstarten om volledige toegang vragen
@@ -4939,6 +4948,9 @@ In {} is nagegaan of alle benodigde gegevens aanwezig zijn.
 
 Exited ({})
 Afgesloten ({})
+
+Exit code
+Afsluitcode
 
 Expand
 Uitvouwen
@@ -11076,6 +11088,9 @@ Quad9 (9.9.9.9)
 Question
 Vraag
 
+Queued
+In de wachtrij
+
 Quick Look
 Snelle weergave
 
@@ -11922,6 +11937,9 @@ Rechter derde
 
 Right two thirds
 Rechter twee derde
+
+Risks
+Risico’s
 
 Roll Down
 Afrollen
@@ -13558,6 +13576,9 @@ Subpixel, BGR-volgorde
 
 Subpixel, RGB order
 Subpixel, RGB-volgorde
+
+Succeeded
+Geslaagd
 
 Suggest commands from a model of your own
 Opdrachten voorstellen met een eigen model
@@ -16426,6 +16447,9 @@ Wat kan ik vandaag het beste aantrekken?
 
 What should I wear tomorrow?
 Wat kan ik morgen het beste aantrekken?
+
+What should change?
+Wat moet er veranderen?
 
 What was done stays done. Setting it up again carries on from there.
 Wat al klaar is, blijft staan. Opnieuw instellen gaat vanaf daar verder.

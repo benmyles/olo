@@ -1482,8 +1482,14 @@ Apply…
 Approval: {}
 स्वीकृति: {}
 
+Approve
+स्वीकृत करें
+
 Approve requests without asking, for a while
 कुछ समय के लिए बिना पूछे अनुरोध मंज़ूर करें
+
+Approved
+स्वीकृत
 
 Approving without asking: {} left (until {})
 बिना पूछे मंज़ूरी चालू: {} शेष ({} तक)
@@ -1625,6 +1631,9 @@ Ask an agent for a standup, a burn-down or anything else it can keep up to date,
 
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 यहाँ पूर्वानुमान के बारे में पूछें। सहायक के पास घंटेवार पूरा पूर्वानुमान है।
+
+Ask for Changes
+बदलाव माँगें
 
 Ask for Full Access at Start
 शुरू होते समय पूरी पहुँच माँगें
@@ -4939,6 +4948,9 @@ Everything it needs looked for, in {}.
 
 Exited ({})
 बाहर निकला ({})
+
+Exit code
+निकास कोड
 
 Expand
 फैलाएँ
@@ -11076,6 +11088,9 @@ Quad9 (9.9.9.9)
 Question
 सवाल
 
+Queued
+कतार में
+
 Quick Look
 झटपट देखें
 
@@ -11922,6 +11937,9 @@ Right third
 
 Right two thirds
 दायाँ दो तिहाई
+
+Risks
+जोखिम
 
 Roll Down
 नीचे खोलें
@@ -13558,6 +13576,9 @@ Subpixel, BGR order
 
 Subpixel, RGB order
 सबपिक्सेल, RGB क्रम
+
+Succeeded
+सफल
 
 Suggest commands from a model of your own
 अपने मॉडल से कमांड सुझाएँ
@@ -16426,6 +16447,9 @@ What should I wear today?
 
 What should I wear tomorrow?
 कल क्या पहनना ठीक रहेगा?
+
+What should change?
+क्या बदलना चाहिए?
 
 What was done stays done. Setting it up again carries on from there.
 जो हो चुका है वह बना रहता है। फिर सेट अप करने पर वहीं से आगे बढ़ेगा।

@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Token Pool: a record of the clients' settings it can't read](2026-12-09/184221-token-pool-a-record-of-the-clients-settings-it-c.png)
 
+### Armada: kinds that ask and are pressed
+
+*18:30* — Four new kinds of pin, each made from its data alone: a plan the person approves or asks to change, an alert of its level, a job with Stop while it can be stopped, and a checklist whose ticks are presses of their own. Drawn by the gallery as dana, 2× light.
+
+![Armada: kinds that ask and are pressed](2026-12-09/183020-armada-kinds-that-ask-and-are-pressed.png)
+
 ### Armada: a team pin
 
 *18:15* — A ready-made kind of pin, team: who is in a project and what each is doing, as its lead sets it. Each state's members a section titled in the person's language with its count (Blocked first, Done and Stopped folded), each member's role and since beside their name and what they are on under it.

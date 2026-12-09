@@ -1,0 +1,17 @@
+{
+  "title": "Deploy EU",
+  "kind": "job",
+  "data": {
+    "id": "7f3a2c",
+    "name": "deploy-eu",
+    "state": "succeeded",
+    "command": "./deploy.sh --region eu",
+    "started": "@ago 3h",
+    "ended": "@ago 2h",
+    "progress": {
+      "value": 40,
+      "max": 40
+    },
+    "exit": 0
+  }
+}

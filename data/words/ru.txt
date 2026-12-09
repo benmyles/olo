@@ -1498,8 +1498,14 @@ Apply…
 Approval: {}
 Одобрение: {}
 
+Approve
+Одобрить
+
 Approve requests without asking, for a while
 Временно одобрять запросы без подтверждения
+
+Approved
+Одобрено
 
 Approving without asking: {} left (until {})
 Запросы одобряются автоматически: осталось {} (до {})
@@ -1641,6 +1647,9 @@ Ask an agent for a standup, a burn-down or anything else it can keep up to date,
 
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 Задайте вопрос о прогнозе: помощнику доступны почасовые данные за весь период.
+
+Ask for Changes
+Запросить изменения
 
 Ask for Full Access at Start
 Запрашивать полный доступ при запуске
@@ -5001,6 +5010,9 @@ Everything it needs looked for, in {}.
 
 Exited ({})
 Завершён ({})
+
+Exit code
+Код выхода
 
 Expand
 Развернуть
@@ -11158,6 +11170,9 @@ Quad9 (9.9.9.9)
 Question
 Вопрос
 
+Queued
+В очереди
+
 Quick Look
 Быстрый просмотр
 
@@ -12006,6 +12021,9 @@ Right third
 
 Right two thirds
 Правые две трети
+
+Risks
+Риски
 
 Roll Down
 Развернуть из заголовка
@@ -13656,6 +13674,9 @@ Subpixel, BGR order
 
 Subpixel, RGB order
 Субпиксельное, порядок RGB
+
+Succeeded
+Выполнено
 
 Suggest commands from a model of your own
 Предлагать команды с помощью собственной модели
@@ -16554,6 +16575,9 @@ What should I wear today?
 
 What should I wear tomorrow?
 Что лучше надеть завтра?
+
+What should change?
+Что нужно изменить?
 
 What was done stays done. Setting it up again carries on from there.
 Выполненные шаги сохранятся. Повторная настройка продолжится с места остановки.

@@ -1482,8 +1482,14 @@ Appliquer…
 Approval: {}
 Approbation : {}
 
+Approve
+Approuver
+
 Approve requests without asking, for a while
 Approuver les demandes sans demander, pendant un moment
+
+Approved
+Approuvé
 
 Approving without asking: {} left (until {})
 Approbation sans demander : encore {} (jusqu’à {})
@@ -1625,6 +1631,9 @@ Demandez à un agent un point d’équipe, un burn-down ou tout ce qu’il peut 
 
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 Que voulez-vous savoir sur les prévisions ? L’assistant les connaît en entier, heure par heure.
+
+Ask for Changes
+Demander des modifications
 
 Ask for Full Access at Start
 Demander l’accès complet au démarrage
@@ -4939,6 +4948,9 @@ Tout ce qu’il faut cherché, dans {}.
 
 Exited ({})
 Terminé ({})
+
+Exit code
+Code de sortie
 
 Expand
 Déplier
@@ -11076,6 +11088,9 @@ Quad9 (9.9.9.9)
 Question
 Question
 
+Queued
+En file d’attente
+
 Quick Look
 Coup d’œil
 
@@ -11922,6 +11937,9 @@ Tiers droit
 
 Right two thirds
 Deux tiers droits
+
+Risks
+Risques
 
 Roll Down
 Dérouler
@@ -13558,6 +13576,9 @@ Sous-pixel, ordre BGR
 
 Subpixel, RGB order
 Sous-pixel, ordre RGB
+
+Succeeded
+Réussi
 
 Suggest commands from a model of your own
 Suggérer des commandes avec votre propre modèle
@@ -16426,6 +16447,9 @@ Que porter aujourd’hui ?
 
 What should I wear tomorrow?
 Que porter demain ?
+
+What should change?
+Que faut-il changer ?
 
 What was done stays done. Setting it up again carries on from there.
 Ce qui a été fait reste fait. Relancer la configuration reprend à partir de là.

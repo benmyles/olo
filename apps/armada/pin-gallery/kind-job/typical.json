@@ -1,0 +1,16 @@
+{
+  "title": "Deploy EU",
+  "kind": "job",
+  "data": {
+    "id": "7f3a2c",
+    "name": "deploy-eu",
+    "state": "running",
+    "command": "./deploy.sh --region eu",
+    "started": "@ago 14m",
+    "progress": {
+      "value": 12,
+      "max": 40
+    },
+    "output": "eu-west-1: 12 of 40 hosts updated\neu-west-1: draining host 13"
+  }
+}

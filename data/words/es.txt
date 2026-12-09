@@ -1482,8 +1482,14 @@ Aplicar…
 Approval: {}
 Aprobación: {}
 
+Approve
+Aprobar
+
 Approve requests without asking, for a while
 Aprobar solicitudes sin preguntar, durante un rato
+
+Approved
+Aprobado
 
 Approving without asking: {} left (until {})
 Aprobando sin preguntar: quedan {} (hasta {})
@@ -1625,6 +1631,9 @@ Pide a un agente un standup, un burn-down o cualquier otra cosa que pueda manten
 
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 Pregunta aquí lo que quieras sobre el pronóstico: el asistente lo conoce entero, hora a hora.
+
+Ask for Changes
+Pedir cambios
 
 Ask for Full Access at Start
 Pedir acceso total al empezar
@@ -4939,6 +4948,9 @@ Buscado todo lo necesario, en {}.
 
 Exited ({})
 Terminó ({})
+
+Exit code
+Código de salida
 
 Expand
 Expandir
@@ -11076,6 +11088,9 @@ Quad9 (9.9.9.9)
 Question
 Pregunta
 
+Queued
+En cola
+
 Quick Look
 Vista rápida
 
@@ -11922,6 +11937,9 @@ Tercio derecho
 
 Right two thirds
 Dos tercios derechos
+
+Risks
+Riesgos
 
 Roll Down
 Desenrollar
@@ -13558,6 +13576,9 @@ Subpíxel, orden BGR
 
 Subpixel, RGB order
 Subpíxel, orden RGB
+
+Succeeded
+Completado
 
 Suggest commands from a model of your own
 Sugerir comandos con un modelo propio
@@ -16426,6 +16447,9 @@ What should I wear today?
 
 What should I wear tomorrow?
 ¿Qué me pongo mañana?
+
+What should change?
+¿Qué debería cambiar?
 
 What was done stays done. Setting it up again carries on from there.
 Lo ya hecho queda hecho. Volver a configurarlo continúa desde ahí.

@@ -1474,8 +1474,14 @@ Apply…
 Approval: {}
 批准：{}
 
+Approve
+批准
+
 Approve requests without asking, for a while
 暂时自动批准请求
+
+Approved
+已批准
 
 Approving without asking: {} left (until {})
 正在自动批准：剩余 {}（至 {}）
@@ -1617,6 +1623,9 @@ Ask an agent for a standup, a burn-down or anything else it can keep up to date,
 
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 在这里询问天气。助手可以参考完整的逐小时预报。
+
+Ask for Changes
+请求修改
 
 Ask for Full Access at Start
 启动时请求完全访问权限
@@ -4908,6 +4917,9 @@ Everything it needs looked for, in {}.
 
 Exited ({})
 已退出（{}）
+
+Exit code
+退出代码
 
 Expand
 展开
@@ -11035,6 +11047,9 @@ Quad9 (9.9.9.9)
 Question
 问题
 
+Queued
+排队中
+
 Quick Look
 快速查看
 
@@ -11880,6 +11895,9 @@ Right third
 
 Right two thirds
 右侧三分之二区域
+
+Risks
+风险
 
 Roll Down
 展开
@@ -13509,6 +13527,9 @@ Subpixel, BGR order
 
 Subpixel, RGB order
 次像素，RGB 排列
+
+Succeeded
+成功
 
 Suggest commands from a model of your own
 用自己的模型推荐命令
@@ -16362,6 +16383,9 @@ What should I wear today?
 
 What should I wear tomorrow?
 明天穿什么合适？
+
+What should change?
+需要改什么？
 
 What was done stays done. Setting it up again carries on from there.
 已完成的步骤会保留，再次设置将从断点继续。

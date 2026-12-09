@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "about": "What the person must not miss: a banner of its level, its title and words, the facts that go with it and a command to look further. Its agent asks for them (--attention) where it can't wait; Got It is theirs.",
+  "data": {
+    "level": ["note", "warning", "failure", "done"],
+    "title": "text",
+    "text?": "text",
+    "facts?": [{ "key": "text", "value": "value" }],
+    "command?": "text",
+    "note?": "text"
+  }
+}

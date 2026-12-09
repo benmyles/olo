@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "about": "Items for the person to tick: each tick a press told to its agent (tick:ID, its own true or false alone), which sets the item done or not; a bar of how many are done.",
+  "data": {
+    "items": [{ "id": "id", "text": "text", "done?": "bool", "detail?": "text" }],
+    "note?": "text"
+  }
+}

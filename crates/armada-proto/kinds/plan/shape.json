@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "about": "A plan for the person to approve: its steps and its risks, a field for what should change, and Approve and Ask for Changes until it is approved, said then in their place. Its agent asks for them (--attention) with each new version until it is.",
+  "data": {
+    "summary?": "text",
+    "steps": [{ "text": "text", "state?": ["todo", "doing", "done", "blocked", "skipped", "failed"], "who?": "text", "since?": "time", "detail?": "text" }],
+    "risks?": ["text"],
+    "approved?": "bool",
+    "note?": "text"
+  }
+}

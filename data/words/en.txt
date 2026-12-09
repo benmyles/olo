@@ -489,7 +489,9 @@ Applying…
 Applying… (an administrator's password may be asked for)
 Apply…
 Approval: {}
+Approve
 Approve requests without asking, for a while
+Approved
 Approving without asking: {} left (until {})
 Apps Allowed…
 Apps That Always Float
@@ -537,6 +539,7 @@ Ask about your calendars
 Ask about your calendars here: the assistant is given the events of the ones you show, a month back and four months on. It can draft events; nothing is added until you save it.
 Ask an agent for a standup, a burn-down or anything else it can keep up to date, and it pins it here (oa pin set). What you press on a pin is said to the agent that made it.
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
+Ask for Changes
 Ask for Full Access at Start
 Ask for sudo Passwords in a Window
 Ask for sudo’s password in a window
@@ -1634,6 +1637,7 @@ Everything Else
 Everything else's brightness
 Everything it needs looked for, in {}.
 Exited ({})
+Exit code
 Expand
 Expand All
 Expand All Pins
@@ -3676,6 +3680,7 @@ Python bytecode and virtual environments
 QR code: {}
 Quad9 (9.9.9.9)
 Question
+Queued
 Quick Look
 Quiet Until Morning
 Quiet for 1 Hour
@@ -3958,6 +3963,7 @@ Right first
 Right half
 Right third
 Right two thirds
+Risks
 Roll Down
 Roll Up
 Roll up or down
@@ -4501,6 +4507,7 @@ Styled Text
 StyledEdit
 Subpixel, BGR order
 Subpixel, RGB order
+Succeeded
 Suggest commands from a model of your own
 Suggest emoji for a description
 Suggestion
@@ -5452,6 +5459,7 @@ What it writes shows here once it starts.
 What it’s for (optional)
 What should I wear today?
 What should I wear tomorrow?
+What should change?
 What was done stays done. Setting it up again carries on from there.
 What windows draw into stays out of swap, so the desktop never waits for it (Olo’s live patch of Intel’s driver).
 What you change applies when you leave Rescue.

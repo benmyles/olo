@@ -72,6 +72,10 @@ pub struct PinsPane {
     /// key, until the pin is set again: this app's own, gone at its restart and unseen by
     /// another.
     pressed: HashMap<(String, usize, String), Pressed>,
+    /// `tick` blocks pressed, by pin and the tick's id: the person's value, shown and the
+    /// tick off from its press until the pin is set again (its stamps then); let go where
+    /// the press wasn't given its agent. This app's own, as a grid row's press is.
+    ticked: HashMap<(String, String), Ticked>,
     /// The grids of the pin being drawn so far: each grid's place.
     grids: usize,
     /// The connections this app has taken so far: a failure met on another is tried again.
@@ -251,6 +255,13 @@ impl PinHost for ArmadaApp {
     }
 }
 
+/// A `tick` block pressed: the value the person gave it, and the pin's stamps then (set
+/// again, the tick is as its data says).
+pub(crate) struct Ticked {
+    on: bool,
+    stamps: (i64, i64),
+}
+
 /// A grid row's button pressed: its label, who is told, and the pin's stamps then (set
 /// again, it is another pin's rows); `told` once the daemon has said it was.
 pub(crate) struct Pressed {
@@ -307,12 +318,21 @@ pub enum PinsMsg {
         label: String,
         button: String,
     },
-    /// The daemon's answer to a press not in a grid's row: sent, or refused in its words
-    /// (none: the connection's trouble, said on the status line). What became of it is the
-    /// pin's own line, from the press the daemon keeps.
+    /// A `tick` block ticked or unticked: the pin, the tick's id and action, and the value
+    /// the person gave it. A press of its own, sent with that value alone.
+    Tick {
+        pin: String,
+        id: String,
+        action: String,
+        on: bool,
+    },
+    /// The daemon's answer to a press not in a grid's row (a tick's, its id): sent, or
+    /// refused in its words (none: the connection's trouble, said on the status line). What
+    /// became of it is the pin's own line, from the press the daemon keeps.
     Sent {
         pin: String,
         sent: Result<(), Option<(String, String)>>,
+        tick: Option<String>,
     },
     /// The person's Got It to what a pin asks of them.
     GotIt(String),
@@ -515,7 +535,7 @@ impl ArmadaApp {
                                 Err(None)
                             }
                         },
-                        move |sent| Msg::Pins(PinsMsg::Sent { pin, sent }),
+                        move |sent| Msg::Pins(PinsMsg::Sent { pin, sent, tick: None }),
                     );
                     cx.invalidate();
                     return;
@@ -551,9 +571,51 @@ impl ArmadaApp {
                 );
                 cx.invalidate();
             }
-            PinsMsg::Sent { pin, sent } => {
+            PinsMsg::Tick { pin, id, action, on } => {
+                let Some(tree_id) = self.active_tree.clone() else { return };
+                // (One press at a time a pin, as its buttons' are.)
+                if self.pins_pane.sending.contains_key(&pin) {
+                    return;
+                }
+                let Some(conn) = self.conn.clone() else {
+                    self.say(olo_kit::tr!("Not connected to olo-armadad.").to_owned(), true, cx);
+                    cx.invalidate();
+                    return;
+                };
+                // (Its mark from the press until the pin is set again; the pin's marks of
+                // before it was set again go.)
+                let stamps = self.pins.iter().find(|p| p.name == pin).map(|p| (p.updated_at, p.data_updated_at)).unwrap_or_default();
+                self.pins_pane.ticked.retain(|(of, _), t| *of != pin || t.stamps == stamps);
+                self.pins_pane.ticked.insert((pin.clone(), id.clone()), Ticked { on, stamps });
+                self.pins_pane.sending.insert(pin.clone(), format!("pin {pin} tick {id}"));
+                // (Its own value alone: a tick sends none of the pin's fields, as no form's
+                // submit.)
+                let values = serde_json::json!({ id.clone(): on });
+                let (messenger, from) = (cx.messenger(), Arc::downgrade(&conn));
+                let request = Request::PinAction { tree_id, name: pin.clone(), action, values };
+                cx.work(
+                    move || match conn.call_reply(request) {
+                        Ok(reply) if reply.ok => Ok(()),
+                        Ok(reply) => Err(Some((reply.error_code.unwrap_or_default(), reply.error.unwrap_or_else(|| "daemon error".into())))),
+                        Err(trouble) => {
+                            messenger.send(Msg::CallTrouble(from, trouble));
+                            Err(None)
+                        }
+                    },
+                    move |sent| Msg::Pins(PinsMsg::Sent { pin, sent, tick: Some(id) }),
+                );
+                cx.invalidate();
+            }
+            PinsMsg::Sent { pin, sent, tick } => {
                 self.pins_pane.sending.remove(&pin);
+                // (A tick's press not given its agent, refused or lost: its mark goes, the
+                // tick as its data says; what became of it is said under the pin.)
+                if let (Some(id), Err(_)) = (&tick, &sent) {
+                    self.pins_pane.ticked.remove(&(pin.clone(), id.clone()));
+                }
                 match sent {
+                    // (A tick's press sends no field: none is emptied.)
+                    Ok(()) if tick.is_some() => {}
                     // (Its fields' words went: emptied, but where the view says to keep them.
                     // Check boxes and choices stay as they are.)
                     Ok(()) => {
@@ -1209,6 +1271,9 @@ impl PinsPane {
         *count += 1;
         let at = *count;
         let data = self.binding(pin);
+        // (A block whose words are the app's: its literals said in the person's language.)
+        let own = blocks::app_block(block);
+        let block = own.as_ref();
         let kind = block.get("type").and_then(Value::as_str).unwrap_or("");
         let note = |what: String| StringView::new(what).small(true).dim(true).wrap(true).into_element();
         if depth > DEEPEST || *count > MOST_BLOCKS {
@@ -1243,13 +1308,13 @@ impl PinsPane {
                 let buttons_w: f32 = children
                     .iter()
                     .filter(|c| is_button(c))
-                    .map(|c| (f32::from(style::text_width(SharedString::from(prop_text(c, data, "label")), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))) + 30.0).max(72.0))
+                    .map(|c| (f32::from(style::text_width(SharedString::from(prop_text(&blocks::app_block(c), data, "label")), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))) + 30.0).max(72.0))
                     .sum::<f32>()
                     + gap * (buttons.max(1) - 1) as f32;
                 // (Words beside words are set at their tops: at their feet, a short one
                 // beside a long one stood at the long one's last line. Beside a control,
                 // at their feet, where its label ends and it begins.)
-                let control = |c: &Value| matches!(c.get("type").and_then(Value::as_str), Some("button" | "field" | "checkbox" | "select"));
+                let control = |c: &Value| matches!(c.get("type").and_then(Value::as_str), Some("button" | "field" | "checkbox" | "select" | "tick"));
                 let controls = children.iter().any(control);
                 let aligned = |row: olo_kit::Element| match block.get("align").and_then(Value::as_str) {
                     Some("end") => row.justify_end().items_center(),
@@ -1384,11 +1449,15 @@ impl PinsPane {
                     Value::Null => Vec::new(),
                     other => vec![other],
                 };
-                let mut col = div().flex().flex_col().gap(px(2.0)).w_full();
+                let mut lines: Vec<Element> = Vec::new();
                 if items.is_empty() {
                     let empty = clean(&prop_text(block, data, "empty"), MOST_LABEL);
-                    col = col.child(StringView::new(if empty.is_empty() { "Nothing yet.".to_owned() } else { empty }).small(true).dim(true).height(m::LABEL_ROW));
+                    lines.push(StringView::new(if empty.is_empty() { "Nothing yet.".to_owned() } else { empty }).small(true).dim(true).height(m::LABEL_ROW).into_element());
                 }
+                // (An item of more than a line, its words wrapped or its detail under them, and
+                // the list's items stand apart as steps do: two points apart, the plan's long
+                // risks read as one paragraph, the layout check finding them crowded.)
+                let mut tall = false;
                 // (A detail beside its item's words while it is at most a third of the line;
                 // longer, under them, small and flush with them: the lead's first pin's
                 // details of 40 to 110 characters, kept whole beside, crushed the words to
@@ -1411,7 +1480,11 @@ impl PinsPane {
                         Some("failed") => StatusMark::Error,
                         _ => StatusMark::Off,
                     };
-                    let beside = !detail.is_empty() && f32::from(style::text_width(SharedString::from(detail.clone()), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))) <= third;
+                    let detail_width = f32::from(style::text_width(SharedString::from(detail.clone()), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)));
+                    let beside = !detail.is_empty() && detail_width <= third;
+                    // (Its words' room: the line less its mark, and its detail beside.)
+                    let room = width - 8.0 - m::TIGHT - if beside { detail_width + m::TIGHT } else { 0.0 };
+                    tall |= (!detail.is_empty() && !beside) || f32::from(style::text_width(SharedString::from(text.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))) > room;
                     let words = if !detail.is_empty() && !beside {
                         under += 1;
                         div().flex_1().min_w_0().flex().flex_col().child(StringView::new(text).wrap(true)).child(StringView::new(detail.clone()).small(true).dim(true).wrap(true))
@@ -1431,7 +1504,7 @@ impl PinsPane {
                     if beside {
                         line = line.child(div().flex_shrink_0().child(StringView::new(detail).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW)));
                     }
-                    col = col.child(line);
+                    lines.push(line.into_element());
                 }
                 if under > 0 {
                     self.decide(format!(
@@ -1443,7 +1516,11 @@ impl PinsPane {
                     ));
                 }
                 if items.len() > MOST_LIST_ITEMS {
-                    col = col.child(StringView::new(olo_kit::words::count((items.len() - MOST_LIST_ITEMS) as u64, "and 1 more", "and {n} more")).small(true).dim(true).height(m::LABEL_ROW));
+                    lines.push(StringView::new(olo_kit::words::count((items.len() - MOST_LIST_ITEMS) as u64, "and 1 more", "and {n} more")).small(true).dim(true).height(m::LABEL_ROW).into_element());
+                }
+                let mut col = div().flex().flex_col().gap(px(if tall { m::TIGHT } else { 2.0 })).w_full();
+                for line in lines {
+                    col = col.child(line);
                 }
                 col.into_element()
             }
@@ -1671,6 +1748,7 @@ impl PinsPane {
             "callout" => self.pin_callout(pin, block),
             "time" => self.pin_time(cx, pin, block, width, at),
             "facts" => self.pin_facts(pin, block, width, at),
+            "tick" => self.pin_tick(cx, pin, block),
             "" => note("(A block with no \"type\".)".into()),
             other => note(format!("(This app doesn’t know the block “{other}”.)")),
         }
@@ -3328,6 +3406,140 @@ mod tests {
         assert_eq!(ask(&window, |app, _| (app.pins_pane.pictures.made_count, app.pins_pane.pictures.resting().len())), (2, 0), "made or resting again at the next drawing");
         assert_eq!(ask(&window, made_sizes(sha.clone())), want, "a size let go at the next drawing");
         assert_eq!(fetched.try_iter().collect::<Vec<_>>(), ["i-shot"], "fetched other than once");
+        window.close();
+    }
+
+    /// A tick is a press of its own: ticked, its action goes with its own value alone (none
+    /// of the pin's fields or check boxes, though one is typed in, whose words stay). Refused,
+    /// it is as its data says again, and can be ticked again; sent, it shows the person's
+    /// tick, off, until the pin is set again, and then is as its data says: set as ticked, or
+    /// set back (its agent's no). Drawn meanwhile for the pin's agent (the view `pin_draw`
+    /// draws its picture with, as it makes it), it is as its data says. (Faults: a tick
+    /// sending the pin's fields, or emptying them; a tick held off for good after a press
+    /// that never went; the agent shown a tick its pin doesn't have.)
+    #[test]
+    fn a_tick_is_a_press_of_its_own_value_held_until_its_pin_is_set_again() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = host_dir("pin-tick");
+        let sock = dir.join("d.sock");
+        let (asked, _) = pins_host(&sock, Vec::new(), 1);
+        let conn = conn_to(&sock);
+        let release = |done: bool, stamp: i64| {
+            let view = serde_json::json!({ "type": "column", "children": [
+                { "type": "field", "id": "note", "label": "Note for b-x" },
+                { "type": "checkbox", "id": "urgent", "label": "Urgent", "value": true },
+                { "type": "tick", "id": "staging", "label": "Try a checkout on staging", "value": "{{done}}", "action": "tick:staging", "detail": "Card 4242 4242 4242 4242, any date ahead" },
+                { "type": "row", "align": "end", "children": [{ "type": "button", "label": "Send Note", "action": "note" }] }
+            ] });
+            pin("release", "Release", false, view, serde_json::json!({ "done": done }), stamp)
+        };
+        let first = release(false, 1_000);
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1200.0, 720.0), move |cx| on_pins(vec![first], Some(conn), cx));
+        const TICK: &str = "Try a checkout on staging";
+        let tick = |window: &WindowHandle<ArmadaApp>, what: &str, is: fn(&UiNode) -> bool| until_nodes(window, what, |nodes| named(nodes, "CheckBox", TICK).first().is_some_and(|t| is(t)));
+        let press = |window: &WindowHandle<ArmadaApp>, nodes: &[UiNode]| {
+            let t = named(nodes, "CheckBox", TICK)[0];
+            let at = point(px(t.x + 8.0), px(t.y + t.height / 2.0));
+            ask(window, move |_, cx| cx.headless_click(at));
+        };
+        // (The next press the host is sent.)
+        let next = || loop {
+            match asked.recv_timeout(WAIT).expect("a press sent") {
+                Request::PinAction { action, values, .. } => break (action, values),
+                _ => continue,
+            }
+        };
+        let nodes = tick(&window, "the tick, on", |t| t.enabled && t.checked == Some(false));
+        ask(&window, |app, cx| {
+            for field in app.pins_pane.fields.values() {
+                field.update(cx, |f, cx| f.set_text("ship it", cx));
+            }
+        });
+        // (Refused: as its data says again, on.)
+        press(&window, &nodes);
+        assert_eq!(next(), ("tick:staging".to_owned(), serde_json::json!({ "staging": true })), "a tick's press, its own value alone");
+        let nodes = tick(&window, "the refused tick let go", |t| t.enabled && t.checked == Some(false));
+        // (Sent: the person's tick, off, the pin's buttons on again and its field's words kept.)
+        press(&window, &nodes);
+        assert_eq!(next().1, serde_json::json!({ "staging": true }));
+        let nodes = until_nodes(&window, "the tick held", |nodes| {
+            named(nodes, "CheckBox", TICK).first().is_some_and(|t| !t.enabled && t.checked == Some(true)) && named(nodes, "Button", "Send Note").first().is_some_and(|b| b.enabled)
+        });
+        assert_eq!(named(&nodes, "CheckBox", "Urgent")[0].checked, Some(true));
+        let typed = ask(&window, |app, cx| app.pins_pane.fields.values().map(|f| f.read(cx).text().to_owned()).collect::<Vec<_>>());
+        assert_eq!(typed, ["ship it"], "a tick emptied the pin's field");
+        // (Drawn for its agent while held, as `pin_draw` makes its view: as its data says, and
+        // ticked where its data is.)
+        for done in [false, true] {
+            let shown = release(done, 1_000);
+            let drawn = olo_kit::open_window(WindowOptions::new("Pin for its agent", 400.0, 600.0), move |_| {
+                crate::pin_draw::PinDrawing::fresh(shown.clone(), crate::pin_draw::NARROWEST_COLUMN, Vec::new(), None, Default::default())
+            });
+            let until = std::time::Instant::now() + WAIT;
+            let checked = loop {
+                if let Some(t) = olo_kit::lint::nodes(&drawn).iter().find(|n| n.role == "CheckBox" && n.name.as_deref() == Some(TICK)) {
+                    break t.checked;
+                }
+                assert!(std::time::Instant::now() < until, "the agent's picture never drew its tick");
+                std::thread::sleep(Duration::from_millis(20));
+            };
+            assert_eq!(checked, Some(done), "the agent's picture of data done {done} while the person's tick is held");
+            drawn.close();
+        }
+        // (Set as ticked: as its data says, on; unticked, and set back: ticked again, on.)
+        let set = release(true, 2_000);
+        ask(&window, move |app, cx| {
+            app.pins_came(vec![set]);
+            cx.invalidate();
+        });
+        let nodes = tick(&window, "the tick set, on", |t| t.enabled && t.checked == Some(true));
+        press(&window, &nodes);
+        assert_eq!(next().1, serde_json::json!({ "staging": false }));
+        tick(&window, "the untick held", |t| !t.enabled && t.checked == Some(false));
+        let set = release(true, 3_000);
+        ask(&window, move |app, cx| {
+            app.pins_came(vec![set]);
+            cx.invalidate();
+        });
+        tick(&window, "the tick set back, on", |t| t.enabled && t.checked == Some(true));
+        window.close();
+    }
+
+    /// A plan asks with a field and two buttons, none the default: Return in its field
+    /// presses nothing, and Ask for Changes with the field empty sends its empty words, as
+    /// the skill tells the agent it gets them. (Faults: Return approving a plan the person
+    /// was still writing changes to; an empty ask for changes sent as something else.)
+    #[test]
+    fn a_plans_field_presses_nothing_on_return_and_its_empty_words_are_sent() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = host_dir("pin-plan-return");
+        let sock = dir.join("d.sock");
+        let (asked, _) = pins_host(&sock, Vec::new(), 0);
+        let conn = conn_to(&sock);
+        let plan = olo_armada_proto::pin_kinds::kind("plan").unwrap();
+        let data = plan.example();
+        let mut made = pin("plan", "Plan", false, plan.expand(&data).unwrap(), data, 1);
+        made.kind = Some("plan".into());
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1200.0, 900.0), move |cx| on_pins(vec![made], Some(conn), cx));
+        let nodes = until_nodes(&window, "the plan's field and buttons", |nodes| !named(nodes, "TextInput", "changes").is_empty() && !named(nodes, "Button", "Approve").is_empty());
+        let field = named(&nodes, "TextInput", "changes")[0];
+        let at = point(px(field.x + field.width / 2.0), px(field.y + field.height / 2.0));
+        ask(&window, move |_, cx| cx.headless_click(at));
+        until_nodes(&window, "the field focused", |nodes| named(nodes, "TextInput", "changes").first().is_some_and(|f| f.focused));
+        ask(&window, |_, cx| cx.headless_key("enter")).recv_timeout(WAIT).expect("the display thread takes the key");
+        // (Nothing on its way once the key is taken: a press is marked as it is handled.)
+        assert!(ask(&window, |app, _| app.pins_pane.sending.is_empty()), "Return pressed a plan's button");
+        let changes = named(&nodes, "Button", "Ask for Changes")[0];
+        let at = point(px(changes.x + changes.width / 2.0), px(changes.y + changes.height / 2.0));
+        ask(&window, move |_, cx| cx.headless_click(at));
+        // (The first press the host is sent is the click's: Return sent none before it.)
+        let first = loop {
+            match asked.recv_timeout(WAIT).expect("the press sent") {
+                Request::PinAction { action, values, .. } => break (action, values),
+                _ => continue,
+            }
+        };
+        assert_eq!(first, ("changes".to_owned(), serde_json::json!({ "changes": "" })));
         window.close();
     }
 

@@ -1474,8 +1474,14 @@ Apply…
 Approval: {}
 승인: {}
 
+Approve
+승인
+
 Approve requests without asking, for a while
 일정 시간 요청을 묻지 않고 승인
+
+Approved
+승인됨
 
 Approving without asking: {} left (until {})
 자동 승인 중: {} 남음 ({}까지)
@@ -1617,6 +1623,9 @@ Ask an agent for a standup, a burn-down or anything else it can keep up to date,
 
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 예보에 대해 질문하세요. 도우미가 시간대별 예보 전체를 참고합니다.
+
+Ask for Changes
+변경 요청
 
 Ask for Full Access at Start
 시작할 때 전체 접근 권한 요청
@@ -4908,6 +4917,9 @@ Everything it needs looked for, in {}.
 
 Exited ({})
 종료됨({})
+
+Exit code
+종료 코드
 
 Expand
 펼치기
@@ -11035,6 +11047,9 @@ Quad9 (9.9.9.9)
 Question
 질문
 
+Queued
+대기 중
+
 Quick Look
 훑어보기
 
@@ -11880,6 +11895,9 @@ Right third
 
 Right two thirds
 오른쪽 ⅔
+
+Risks
+위험 요소
 
 Roll Down
 펼치기
@@ -13509,6 +13527,9 @@ Subpixel, BGR order
 
 Subpixel, RGB order
 서브픽셀, RGB 순서
+
+Succeeded
+성공
 
 Suggest commands from a model of your own
 내 모델로 명령 제안
@@ -16362,6 +16383,9 @@ What should I wear today?
 
 What should I wear tomorrow?
 내일은 무엇을 입으면 좋을까요?
+
+What should change?
+무엇을 바꿔야 하나요?
 
 What was done stays done. Setting it up again carries on from there.
 이미 완료된 단계는 유지됩니다. 다시 설정하면 그다음부터 이어서 진행합니다.

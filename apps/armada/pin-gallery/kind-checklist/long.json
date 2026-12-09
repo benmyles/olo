@@ -1,0 +1,42 @@
+{
+  "title": "Moving the Customer Databases to the New Region: Every Step Signed Off",
+  "kind": "checklist",
+  "data": {
+    "items": [
+      {
+        "id": "c0",
+        "text": "Freeze writes to the customer databases for the move's hour, and say so on the status page an hour before",
+        "done": true,
+        "detail": "The status page's notice is written: ops posts it"
+      },
+      {
+        "id": "c1",
+        "text": "Copy every database to the new region and compare their row counts table by table",
+        "done": true
+      },
+      {
+        "id": "c2",
+        "text": "Point the readers at the new region one service at a time, checkout last",
+        "done": false,
+        "detail": "Search, then accounts, then billing, then checkout: each one watched for ten minutes before the next"
+      },
+      {
+        "id": "c3",
+        "text": "Keep the old region answering reads for a whole day after, in case anything still reads it",
+        "done": false
+      },
+      {
+        "id": "c4",
+        "text": "Remove the old region's write credentials, so nothing can write to it by mistake",
+        "done": false,
+        "detail": "ana holds them, and removes them once the day has passed with no read of the old region"
+      },
+      {
+        "id": "c5",
+        "text": "Tell every team the move is done, with the new region's addresses",
+        "done": false
+      }
+    ],
+    "note": "The move's runbook has each step in full, with the commands."
+  }
+}

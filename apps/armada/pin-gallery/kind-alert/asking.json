@@ -1,0 +1,22 @@
+{
+  "title": "Staging Disk",
+  "kind": "alert",
+  "owner": "qa",
+  "attention": "Staging's disk is nearly full: the nightly tests stop at 100%.",
+  "data": {
+    "level": "warning",
+    "title": "Staging's disk is 94% full",
+    "text": "At this rate it is full by 02:00, during the nightly tests. The old builds' folder holds 61 GB.",
+    "facts": [
+      {
+        "key": "Host",
+        "value": "staging-2"
+      },
+      {
+        "key": "Free",
+        "value": "18 GB"
+      }
+    ],
+    "command": "du -sh /srv/builds/*"
+  }
+}

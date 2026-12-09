@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "about": "A job of its agent's: its state, a bar, when it started and ended, its command and its last lines; Stop while it is queued or running, a press told to its agent, which stops its own job (oa job cancel).",
+  "data": {
+    "id": "id",
+    "name": "text",
+    "state": ["queued", "running", "stopping", "succeeded", "failed", "cancelled"],
+    "command?": "text",
+    "started?": "time",
+    "ended?": "time",
+    "progress?": { "value": "number", "max": "number" },
+    "output?": "text",
+    "exit?": "number",
+    "note?": "text"
+  }
+}

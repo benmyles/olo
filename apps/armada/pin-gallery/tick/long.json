@@ -1,0 +1,24 @@
+{
+  "title": "Sign-off",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "tick",
+        "id": "move",
+        "label": "Point the readers at the new region one service at a time, checkout last, each one watched for ten minutes before the next is moved",
+        "value": false,
+        "action": "tick:move",
+        "detail": "Search, then accounts, then billing, then checkout: if any of them errors more than it did the day before, move it back and stop"
+      },
+      {
+        "type": "tick",
+        "id": "keys",
+        "label": "Remove the old region's write credentials",
+        "value": true,
+        "action": "tick:keys",
+        "detail": "ana holds them"
+      }
+    ]
+  }
+}

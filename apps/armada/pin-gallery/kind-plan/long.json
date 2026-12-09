@@ -1,0 +1,56 @@
+{
+  "title": "Search Rewrite Plan: Moving Every Index to the New Cluster",
+  "kind": "plan",
+  "data": {
+    "summary": "Rebuild search on the new cluster, index by index, keeping the old one answering until each new index has matched it for a whole day of real queries, then switch the readers over and retire the old indexes one at a time.",
+    "steps": [
+      {
+        "text": "Move the products index to the new cluster and compare a day of its queries against the old one's answers",
+        "who": "b-search",
+        "state": "done",
+        "detail": "Its mapping changes: the price field becomes a scaled float, and every reader of it is changed in the same release"
+      },
+      {
+        "text": "Move the orders index to the new cluster and compare a day of its queries against the old one's answers",
+        "who": "b-search",
+        "state": "done"
+      },
+      {
+        "text": "Move the customers index to the new cluster and compare a day of its queries against the old one's answers",
+        "who": "b-search",
+        "state": "doing"
+      },
+      {
+        "text": "Move the reviews index to the new cluster and compare a day of its queries against the old one's answers",
+        "who": "qa",
+        "state": "todo"
+      },
+      {
+        "text": "Move the suppliers index to the new cluster and compare a day of its queries against the old one's answers",
+        "who": "b-search",
+        "state": "todo"
+      },
+      {
+        "text": "Move the invoices index to the new cluster and compare a day of its queries against the old one's answers",
+        "who": "b-billing",
+        "state": "blocked"
+      },
+      {
+        "text": "Move the returns index to the new cluster and compare a day of its queries against the old one's answers",
+        "who": "b-search",
+        "state": "todo"
+      },
+      {
+        "text": "Move the audit index to the new cluster and compare a day of its queries against the old one's answers",
+        "who": "b-search",
+        "state": "skipped"
+      }
+    ],
+    "risks": [
+      "A query the new cluster answers differently goes unseen if nobody asks it during the day of comparing",
+      "The invoices index waits on billing's schema change, which has no date yet",
+      "Two clusters at once cost twice as much until the last index moves"
+    ],
+    "note": "Each index's comparison is in the search channel's daily report; ask b-search for one sooner."
+  }
+}

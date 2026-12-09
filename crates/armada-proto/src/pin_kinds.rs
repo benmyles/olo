@@ -8,7 +8,8 @@
 //! actions are copied from it, a view an agent could set by hand with `--view` and
 //! `--data`. So a kind can do nothing such a view can't, and every app draws it as it
 //! draws any view. Adding a kind is a folder of those three files, its fixtures in the
-//! gallery (`apps/armada/pin-gallery/kind-KIND/`) and its line in [`KINDS`].
+//! gallery (`apps/armada/pin-gallery/kind-KIND/`) and its line in [`KINDS`] (or in
+//! [`ASKING`], a kind that asks or is pressed).
 //!
 //! *The shape.* A leaf: `"text"`; `"value"` (a text or a number); `"number"`; `"time"` (ms
 //! or s since 1970, or an RFC 3339 time, as a step's `since`); `"bool"`; `"id"`
@@ -20,8 +21,11 @@
 //! left out, and no other key. Nothing takes any value whatever.
 //!
 //! *The view's forms.* In a list, `{"each": PATH, "block": B}` is B once for each item of
-//! the list at PATH. On a block, `"if": PATH` keeps it only where the data has something at
-//! PATH (not absent, null, "" or []), `"unless": PATH` only where it hasn't. In a string,
+//! the list at PATH. On a block (or a list's item), `"if": PATH` keeps it only where the data
+//! has something at PATH (not absent, null, "" or []), `"unless": PATH` only where it
+//! hasn't; `"if": [PATH, …]` where it has something at one of them; `"if": {PATH: [WORDS]}`
+//! where the value at each PATH is one of its WORDS (a word, or true or false), `"unless"`
+//! where it isn't (a job's Stop while it is queued or running). In a string,
 //! `{{@.x}}` is a binding to the item's `x` (`{{@}}` the item, `{{@@.x}}` the item around
 //! it: written as the item's path in the data), and `{{=REF}}` the value at REF copied in
 //! as text now (`{{=A|B}}`: A's, else B's), `@index` (`@@index`) its place. A value
@@ -54,7 +58,7 @@ macro_rules! kind {
     };
 }
 
-/// Every kind this build has. (`plan`, `alert`, `job`, `checklist` and `request` come with
+/// The kinds that show ([`ASKING`] ask and are pressed; [`all`]: every kind). (`request` comes with
 /// a pin's asks and a press's fate.)
 pub const KINDS: &[Kind] = &[
     kind!("progress"),
@@ -68,12 +72,22 @@ pub const KINDS: &[Kind] = &[
 
 /// The kind named `name`, where this build has it.
 pub fn kind(name: &str) -> Option<&'static Kind> {
-    KINDS.iter().find(|k| k.name == name)
+    all().find(|k| k.name == name)
 }
 
 /// Every kind's name, for words ("progress, tracker, …").
 pub fn names() -> String {
-    KINDS.iter().map(|k| k.name).collect::<Vec<_>>().join(", ")
+    all().map(|k| k.name).collect::<Vec<_>>().join(", ")
+}
+
+/// The kinds that ask the person and are pressed: a plan to approve, an alert, a job to
+/// stop, a checklist ticked. A press is told to the pin's agent as any press is, and the
+/// agent does what it asks with its own rights: a kind gives nobody a power.
+pub const ASKING: &[Kind] = &[kind!("plan"), kind!("alert"), kind!("job"), kind!("checklist")];
+
+/// Every kind this build has, [`KINDS`] then [`ASKING`].
+pub fn all() -> impl Iterator<Item = &'static Kind> {
+    KINDS.iter().chain(ASKING)
 }
 
 impl Kind {
@@ -413,21 +427,35 @@ impl Expander<'_> {
                 Ok(Some(Value::from(self.count(self.data, &parts, filter))))
             }
             Value::Object(form) => {
-                // (Kept where the data has something at one of its places, or at none.)
-                for (key, keep_where_something) in [("if", true), ("unless", false)] {
-                    let references: Vec<&str> = match form.get(key) {
-                        Some(Value::String(one)) => vec![one],
-                        Some(Value::Array(many)) => many.iter().filter_map(Value::as_str).collect(),
+                // (Kept where the data has something at one of its places, or at none; or,
+                // by words, where the value at each place is one of its words, or isn't.)
+                for (key, keep_where_met) in [("if", true), ("unless", false)] {
+                    let met = match form.get(key) {
+                        Some(Value::String(one)) => self.value_of(one, stack)?.is_some(),
+                        Some(Value::Array(many)) => {
+                            let mut any = false;
+                            for reference in many.iter().filter_map(Value::as_str) {
+                                if self.value_of(reference, stack)?.is_some() {
+                                    any = true;
+                                    break;
+                                }
+                            }
+                            any
+                        }
+                        Some(Value::Object(is)) => {
+                            let mut all = true;
+                            for (reference, words) in is {
+                                let value = self.value_of(reference, stack)?;
+                                if !value.is_some_and(|v| words.as_array().is_some_and(|w| w.contains(&v))) {
+                                    all = false;
+                                    break;
+                                }
+                            }
+                            all
+                        }
                         _ => continue,
                     };
-                    let mut any = false;
-                    for reference in references {
-                        if self.value_of(reference, stack)?.is_some() {
-                            any = true;
-                            break;
-                        }
-                    }
-                    if any != keep_where_something {
+                    if met != keep_where_met {
                         return Ok(None);
                     }
                 }
@@ -572,13 +600,71 @@ mod tests {
         assert_eq!(none["children"].as_array().map(|c| c.iter().map(|b| said(&b["type"])).collect::<Vec<_>>()), Some(vec!["steps".to_owned()]), "no member: {none}");
     }
 
+    /// A plan's bad data refused, naming where. (Faults: a step's state drawn as "to do";
+    /// "approved": "yes" taken for an approval the person never gave.)
+    #[test]
+    fn a_plan_with_bad_data_is_refused_naming_its_key() {
+        refused("plan", json!({ "steps": [{ "text": "Add the client", "state": "started" }] }), "steps[0].state: one of todo, doing, done, blocked, skipped, failed");
+        refused("plan", json!({ "steps": [], "approved": "yes" }), "approved: true or false");
+        refused("plan", json!({ "summary": "Move EU cards" }), "the data: needs “steps”");
+    }
+
+    /// An alert's bad data refused, naming where. (Faults: a level the banner doesn't know
+    /// drawn as a note; an alert with nothing to say.)
+    #[test]
+    fn an_alert_with_bad_data_is_refused_naming_its_key() {
+        refused("alert", json!({ "level": "error", "title": "Deploy failed" }), "level: one of note, warning, failure, done");
+        refused("alert", json!({ "level": "failure" }), "the data: needs “title”");
+        refused("alert", json!({ "level": "note", "title": "Deploy", "facts": [{ "key": "Job" }] }), "facts[0]: needs “value”");
+    }
+
+    /// A job's bad data refused, naming where. (Faults: a state Stop is offered for that no
+    /// job has; Stop with no job named to the agent.)
+    #[test]
+    fn a_job_with_bad_data_is_refused_naming_its_key() {
+        refused("job", json!({ "id": "7f3a2c", "name": "deploy-eu", "state": "paused" }), "state: one of queued, running, stopping, succeeded, failed, cancelled");
+        refused("job", json!({ "name": "deploy-eu", "state": "running" }), "the data: needs “id”");
+        refused("job", json!({ "id": "7f3a 2c", "name": "deploy-eu", "state": "running" }), "id: an id: letters, digits, '-', '_' and '.', at most 64 of them");
+    }
+
+    /// A checklist's bad data refused, naming where. (Faults: a tick that presses no item;
+    /// two items one tick.)
+    #[test]
+    fn a_checklist_with_bad_data_is_refused_naming_its_key() {
+        refused("checklist", json!({ "items": [{ "text": "Read the notes" }] }), "items[0]: needs “id”");
+        refused("checklist", json!({ "items": [{ "id": "notes", "text": "A" }, { "id": "notes", "text": "B" }] }), "items[0].id and items[1].id: the same id “notes”");
+        refused("checklist", json!({ "items": [{ "id": "notes", "text": "A", "done": 1 }] }), "items[0].done: true or false");
+    }
+
+    /// A job's view offers Stop, pressing `stop:ID` of the job it shows, only while the job
+    /// is queued or running, and says its state in the app's words, one line of them; a
+    /// plan offers Approve until it is approved, and says so then. (Faults: a finished job
+    /// offering Stop; a stopping one offering it again; an approved plan asking still.)
+    #[test]
+    fn a_job_offers_stop_only_while_it_can_be_stopped() {
+        let job = kind("job").unwrap();
+        for state in ["queued", "running", "stopping", "succeeded", "failed", "cancelled"] {
+            let view = job.expand(&json!({ "id": "7f3a2c", "name": "deploy-eu", "state": state })).unwrap().to_string();
+            let stop = view.contains(r#""action":"stop:7f3a2c""#);
+            assert_eq!(stop, ["queued", "running"].contains(&state), "{state}: Stop {stop} in {view}");
+            let said = ["Queued", "Running", "Stopping…", "Succeeded", "Failed", "Cancelled"].iter().filter(|w| view.contains(&format!(r#""text":"{w}""#))).count();
+            assert_eq!(said, 1, "{state}: its state said {said} times in {view}");
+        }
+        let plan = kind("plan").unwrap();
+        for (approved, asking) in [(json!(null), true), (json!(false), true), (json!(true), false)] {
+            let view = plan.expand(&json!({ "steps": [{ "text": "Add the client" }], "approved": approved })).unwrap().to_string();
+            assert_eq!((view.contains(r#""action":"approve""#), view.contains(r#""text":"Approved""#)), (asking, !asking), "approved {approved}: {view}");
+        }
+    }
+
     /// Each kind's example sets as it stands, and makes plain blocks: no form of the
     /// kind's own left, no binding to an item's place unwritten; no button of it is a
     /// default (a choice is recommended in words, never pressed by Enter); and what it
-    /// marks as the app's words (`"words": "app"`) is written in its view, never data.
-    /// (Faults: an example the skill gives that a host refuses; a view that leaves `each`
-    /// or `{{@` for the app; a decision's choice made the default; an agent's words looked
-    /// up in the app's catalog.)
+    /// marks as the app's words (`"words": "app"`) is written in its view, never data, and is
+    /// in the app's catalog (which `tools/dev/words gather` never fills from a kind: it reads
+    /// Rust). (Faults: an example the skill gives that a host refuses; a view that leaves
+    /// `each` or `{{@` for the app; a decision's choice made the default; an agent's words
+    /// looked up in the app's catalog; a kind's button said in English in every language.)
     #[test]
     fn each_kinds_example_expands_to_plain_blocks() {
         /// The kind's own forms left in `value`: an object with `each`, `if`, `unless` or
@@ -597,8 +683,8 @@ mod tests {
             }
         }
 
-        /// Every marked text of `block` and what it holds that isn't a literal.
-        fn bound_marks(block: &Value, out: &mut Vec<String>) {
+        /// Every marked text of `block` that isn't a literal (`out`), and those that are.
+        fn bound_marks(block: &Value, out: &mut Vec<String>, literals: &mut Vec<String>) {
             match block {
                 Value::Object(map) => {
                     if map.get("words").and_then(Value::as_str) == Some("app") {
@@ -609,19 +695,31 @@ mod tests {
                         if facts && map.get("rows").is_some_and(|r| !r.is_array()) {
                             out.push(format!("rows bound: {}", map["rows"]));
                         }
-                        for text in map.get("title").filter(|_| kind == "section").into_iter().chain(keys.into_iter().flatten()).chain(titles.into_iter().flatten()) {
-                            if !text.as_str().is_some_and(|t| !t.contains("{{")) {
-                                out.push(text.to_string());
+                        // (A text's or heading's words, a control's or time's or command's
+                        // label, a field's placeholder, and a list's items, each its text.)
+                        let own = ["text", "label", "placeholder"].iter().filter_map(|k| map.get(*k));
+                        let items = map.get("items").filter(|_| kind == "list");
+                        if items.is_some_and(|i| !i.is_array()) {
+                            out.push(format!("items bound: {}", map["items"]));
+                        }
+                        let items = items.and_then(Value::as_array).into_iter().flatten().map(|i| i.get("text").unwrap_or(i));
+                        for text in map.get("title").filter(|_| kind == "section").into_iter().chain(keys.into_iter().flatten()).chain(titles.into_iter().flatten()).chain(own).chain(items) {
+                            match text.as_str() {
+                                // (No words, no word: a column with no title.)
+                                Some(t) if t.trim().is_empty() => {}
+                                Some(t) if !t.contains("{{") => literals.push(t.to_owned()),
+                                _ => out.push(text.to_string()),
                             }
                         }
                     }
-                    map.values().for_each(|v| bound_marks(v, out));
+                    map.values().for_each(|v| bound_marks(v, out, literals));
                 }
-                Value::Array(items) => items.iter().for_each(|v| bound_marks(v, out)),
+                Value::Array(items) => items.iter().for_each(|v| bound_marks(v, out, literals)),
                 _ => {}
             }
         }
-        for k in KINDS {
+        let catalog: std::collections::HashSet<&str> = include_str!("../../../data/words/en.txt").lines().collect();
+        for k in all() {
             let view = k.expand(&k.example()).unwrap_or_else(|e| panic!("{}'s example: {e}", k.name));
             let text = view.to_string();
             for form in ["{{@", "{{="] {
@@ -632,9 +730,11 @@ mod tests {
             assert!(forms.is_empty(), "{}: {forms:?} left in {text}", k.name);
             assert!(k.version() >= 1 && !k.about().is_empty(), "{}", k.name);
             assert!(!text.contains("\"default\""), "{}: a default button in {text}", k.name);
-            let mut bound = Vec::new();
-            bound_marks(&k.file(k.view_json, "view.json"), &mut bound);
+            let (mut bound, mut literals) = (Vec::new(), Vec::new());
+            bound_marks(&k.file(k.view_json, "view.json"), &mut bound, &mut literals);
             assert!(bound.is_empty(), "{}: the app's words bound to data: {bound:?}", k.name);
+            let missing: Vec<&String> = literals.iter().filter(|w| !catalog.contains(w.as_str())).collect();
+            assert!(missing.is_empty(), "{}: its own words not in data/words/en.txt: {missing:?}", k.name);
         }
     }
 
@@ -666,5 +766,18 @@ mod tests {
             bytes / 1024,
             got.unwrap_err()
         );
+        // (The form by words, as a job's Stop and state are kept, under the same counts: an
+        // item it drops makes no block, the ones it keeps are counted and refused one past
+        // the most.)
+        let view = json!({ "type": "column", "children": [{ "each": "items", "block": { "if": { "@.state": ["on"] }, "type": "text", "text": "{{@.text}}" } }] });
+        let items = |on: fn(usize) -> bool| json!({ "items": (0..5000).map(|i| json!({ "state": if on(i) { "on" } else { "off" }, "text": format!("Item {i}") })).collect::<Vec<_>>() });
+        let half = items(|i| i % 2 == 0);
+        let mut expander = Expander { data: &half, blocks: 0, bytes: 0, sections: Vec::new() };
+        let got = expander.value(&view, &[], 0);
+        assert!(got.as_ref().is_err_and(|e| e.contains("more than")), "{got:?}");
+        assert!(expander.blocks <= MOST_BLOCKS + 1 && expander.bytes <= crate::PIN_MAX_BYTES, "by words: refused only after {} blocks and {} bytes", expander.blocks, expander.bytes);
+        let none = items(|_| false);
+        let mut expander = Expander { data: &none, blocks: 0, bytes: 0, sections: Vec::new() };
+        assert!(expander.value(&view, &[], 0).is_ok() && expander.blocks == 1, "by words: {} blocks of items it dropped", expander.blocks);
     }
 }

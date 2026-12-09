@@ -1,0 +1,9 @@
+{
+  "summary": "Move EU card payments from Stripe to Adyen, behind a flag, before the launch.",
+  "steps": [
+    { "text": "Add the Adyen client to b-api", "who": "b-api" },
+    { "text": "Run the refund tests on staging", "who": "qa" },
+    { "text": "Turn the flag on for 5% of EU checkouts", "detail": "Then all of them, once a day passes with no failed card" }
+  ],
+  "risks": ["Refunds of payments made before the switch stay with Stripe"]
+}

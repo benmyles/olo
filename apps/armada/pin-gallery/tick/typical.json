@@ -1,0 +1,30 @@
+{
+  "title": "Before the Release",
+  "view": {
+    "type": "column",
+    "children": [
+      {
+        "type": "tick",
+        "id": "notes",
+        "label": "Read the release notes",
+        "value": true,
+        "action": "tick:notes"
+      },
+      {
+        "type": "tick",
+        "id": "staging",
+        "label": "Try a checkout on staging with a test card",
+        "value": false,
+        "action": "tick:staging",
+        "detail": "Card 4242 4242 4242 4242, any date ahead"
+      },
+      {
+        "type": "tick",
+        "id": "rollback",
+        "label": "Know the rollback command",
+        "value": false,
+        "action": "tick:rollback"
+      }
+    ]
+  }
+}

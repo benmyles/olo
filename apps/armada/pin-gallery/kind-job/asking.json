@@ -1,0 +1,20 @@
+{
+  "title": "Deploy EU",
+  "kind": "job",
+  "owner": "b-deploy",
+  "attention": "deploy-eu failed on host 13: shall I retry it, or leave the 12 updated hosts as they are?",
+  "data": {
+    "id": "7f3a2c",
+    "name": "deploy-eu",
+    "state": "failed",
+    "command": "./deploy.sh --region eu",
+    "started": "@ago 31m",
+    "ended": "@ago 9m",
+    "progress": {
+      "value": 12,
+      "max": 40
+    },
+    "exit": 3,
+    "output": "eu-west-1: draining host 13\neu-west-1: host 13 didn't drain in 300 s: stopping"
+  }
+}

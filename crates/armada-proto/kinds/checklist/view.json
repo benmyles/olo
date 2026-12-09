@@ -1,0 +1,9 @@
+{
+  "type": "column",
+  "children": [
+    { "if": "items", "type": "progress", "done": true, "value": { "count": "items", "where": { "done": [true] } }, "max": { "count": "items" } },
+    { "each": "items", "block": { "type": "tick", "id": "{{=@.id}}", "label": "{{@.text}}", "value": { "copy": "@.done" }, "action": "tick:{{=@.id}}", "detail": "{{@.detail}}" } },
+    { "unless": "items", "type": "steps", "items": [], "bar": false },
+    { "if": "note", "type": "text", "text": "{{note}}", "small": true, "dim": true }
+  ]
+}

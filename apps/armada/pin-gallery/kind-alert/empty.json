@@ -1,0 +1,8 @@
+{
+  "title": "Note",
+  "kind": "alert",
+  "data": {
+    "level": "note",
+    "title": "Nothing needs you now"
+  }
+}

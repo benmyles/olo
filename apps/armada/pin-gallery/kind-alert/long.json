@@ -1,0 +1,33 @@
+{
+  "title": "Nightly Backup of Every Customer Database",
+  "kind": "alert",
+  "data": {
+    "level": "failure",
+    "title": "Last night's backup of the customer databases failed half way through and nothing after the orders database was copied",
+    "text": "The copy to the backup bucket stopped at 03:12 when its credentials expired: products, orders and customers were copied; reviews, suppliers, invoices, returns and audit weren't. Tonight's run uses the same credentials and will fail the same way unless they are renewed before 03:00.",
+    "facts": [
+      {
+        "key": "Copied",
+        "value": "3 of 8 databases"
+      },
+      {
+        "key": "Stopped at",
+        "value": "03:12"
+      },
+      {
+        "key": "Credentials",
+        "value": "backup-writer, expired at 03:11"
+      },
+      {
+        "key": "Next run",
+        "value": "03:00 tonight"
+      },
+      {
+        "key": "Last whole backup",
+        "value": "two nights ago, at 03:41"
+      }
+    ],
+    "command": "oa job run ops backup-all --only reviews,suppliers,invoices,returns,audit --credentials backup-writer-2",
+    "note": "ana renews the credentials: ask ana first."
+  }
+}

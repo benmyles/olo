@@ -1,0 +1,19 @@
+{
+  "title": "Rebuild Every Search Index on the New Cluster",
+  "kind": "job",
+  "data": {
+    "id": "search-reindex-2026-12-09.full",
+    "name": "search-reindex-every-index-on-the-new-cluster-with-comparison",
+    "state": "cancelled",
+    "command": "./tools/reindex --cluster search-2 --indexes products,orders,customers,reviews,suppliers,invoices,returns,audit --compare-with search-1 --compare-for 24h",
+    "started": "@ago 2d",
+    "ended": "@ago 1d",
+    "progress": {
+      "value": 3,
+      "max": 8
+    },
+    "exit": 130,
+    "output": "products: 1,204,331 documents, 0 differences in 24 h\norders: 9,871,002 documents, 2 differences in 24 h (both a rounding of the total, fixed)\ncustomers: 412,990 documents copied; comparing\ncancelled by b-search at 11:02: the cluster's disks are being replaced",
+    "note": "It starts again from customers once the disks are in."
+  }
+}

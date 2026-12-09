@@ -176,6 +176,45 @@ pub(crate) fn in_app_words(block: &Value, raw: Option<&Value>) -> Option<String>
     olo_kit::words::lookup(raw).map(str::to_owned)
 }
 
+/// `block` with its own words said in the person's language where they are the app's
+/// ([`app_words`]): a text's or heading's words, a control's, time's or command's label, a
+/// field's placeholder and a list's items' words, each a literal the catalog has whole
+/// ([`in_app_words`]); else `block` as it is. A button pressed is told to the pin's agent
+/// as its view writes it: where it has no action, its label as written is its action.
+pub(crate) fn app_block(block: &Value) -> std::borrow::Cow<'_, Value> {
+    use std::borrow::Cow;
+    if !app_words(block) || !block.is_object() {
+        return Cow::Borrowed(block);
+    }
+    let mut own = block.clone();
+    let map = own.as_object_mut().expect("an object");
+    let kind = map.get("type").and_then(Value::as_str).unwrap_or_default().to_owned();
+    if kind == "button"
+        && !map.contains_key("action")
+        && let Some(label) = map.get("label").cloned()
+    {
+        map.insert("action".into(), label);
+    }
+    for key in ["text", "label", "placeholder"] {
+        if let Some(said) = in_app_words(block, map.get(key)) {
+            map.insert(key.into(), Value::String(said));
+        }
+    }
+    if kind == "list"
+        && let Some(Value::Array(items)) = map.get_mut("items")
+    {
+        for item in items {
+            let said = in_app_words(block, if item.is_string() { Some(&*item) } else { item.get("text") });
+            match (item, said) {
+                (Value::Object(item), Some(said)) => _ = item.insert("text".into(), Value::String(said)),
+                (item, Some(said)) => *item = Value::String(said),
+                _ => {}
+            }
+        }
+    }
+    Cow::Owned(own)
+}
+
 /// Whether a grid's cell has nothing in it, bound to `data`: null, words that come to
 /// nothing, a cell of words (`{"text": …}`, no `type`) without them, or a list of such.
 /// Folded, the grid leaves it out with its column's title ([`olo_kit::widgets::WrapTable::row_of`]).
@@ -625,6 +664,30 @@ impl PinsPane {
     /// A `facts` block: each key right-set in a column of the longest's width (a third of
     /// the line at most), its value beside it; where the line is too narrow for both, each
     /// key over its value. Each pair a row to agents.
+    /// A `tick` block: an item the person ticks, a press of its own (its `action`, with its
+    /// own value alone: `{ID: true|false}`), its detail flush under its words. From its press
+    /// until the pin is set again it shows the person's tick and is off (its agent sets the
+    /// item, or sets it back and says why); a press not given its agent lets it go, the tick
+    /// as its data says. Drawn for its agent, it is as its data says.
+    pub(super) fn pin_tick<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, block: &Value) -> Element {
+        let data = self.binding(pin);
+        let id = block.get("id").and_then(Value::as_str).unwrap_or("tick").to_owned();
+        let action = block.get("action").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| format!("tick:{id}"));
+        let label = clean(&prop_text(block, data, "label"), MOST_ITEM);
+        let detail = clean(&prop_text(block, data, "detail"), MOST_ITEM);
+        let stamps = (pin.updated_at, pin.data_updated_at);
+        let mark = self.ticked.get(&(pin.name.clone(), id.clone())).filter(|t| t.stamps == stamps && self.decided.is_none());
+        let on = mark.map_or_else(|| prop(block, data, "value").as_bool().unwrap_or(false), |t| t.on);
+        let enabled = self.conn.is_some() && mark.is_none() && !self.sending.contains_key(&pin.name);
+        let (name, control) = (pin.name.clone(), format!("pin {} tick {id}", pin.name));
+        let tick = CheckBox::new(label, on)
+            .wrap()
+            .id(control)
+            .enabled(enabled)
+            .on_toggle(cx.msg_with(move |on: &bool| H::pin_msg(PinsMsg::Tick { pin: name.clone(), id: id.clone(), action: action.clone(), on: *on })));
+        if detail.is_empty() { tick.into_element() } else { tick.description(detail) }
+    }
+
     pub(super) fn pin_facts(&mut self, pin: &PinInfo, block: &Value, width: f32, at: usize) -> Element {
         let data = self.binding(pin);
         let rows = facts_of(block, data);
@@ -747,6 +810,25 @@ mod tests {
                         };
                         let mut pinned = pin(&name, &title, fixture["wide"].as_bool().unwrap_or(false), view, data, stamp);
                         (pinned.kind, pinned.kind_version) = (kind.map(|k| k.name.to_owned()), kind.map(|k| k.version()));
+                        // (What happened to it once set, as the gallery's run makes it: its agent's
+                        // ask, the person's press kept in its agent's inbox, its agent's answer.)
+                        let owner = fixture.get("owner").and_then(Value::as_str).unwrap_or("gallery-pins").to_owned();
+                        pinned.owner = owner.clone();
+                        pinned.attention = fixture.get("attention").and_then(Value::as_str).map(|why| olo_armada_proto::PinAttention { why: why.into(), by: owner.clone(), since: now_ms - 60_000, ask_id: "a1".into() });
+                        pinned.presses = fixture
+                            .get("press")
+                            .map(|press| olo_armada_proto::PinPress {
+                                id: "p1".into(),
+                                action: press.as_str().or_else(|| press.get("action").and_then(Value::as_str)).unwrap_or_default().into(),
+                                row: None,
+                                by: "dana".into(),
+                                at: now_ms - 120_000,
+                                receipt: Some(olo_armada_proto::SendReceipt::new(&owner, olo_armada_proto::DeliveryStatus::StoredInInbox, "m1")),
+                                failed: None,
+                                answer: fixture.get("answer").and_then(Value::as_str).map(|text| olo_armada_proto::PinAnswered { text: text.into(), by: owner.clone(), at: now_ms - 60_000 }),
+                            })
+                            .into_iter()
+                            .collect();
                         if let Some(folds) = fixture.get("folds").and_then(Value::as_object) {
                             let ids = olo_armada_proto::pin_view::section_ids(&pinned.view);
                             pinned.folds = folds.iter().filter_map(|(id, f)| Some((id.clone(), f.as_bool()?))).collect();
@@ -802,13 +884,13 @@ mod tests {
         let mut before = Vec::new();
         for (block, pins) in gallery() {
             match block.as_str() {
-                "section" | "steps" | "callout" | "time" | "facts" => groups.push((block, pins)),
+                "section" | "steps" | "callout" | "time" | "facts" | "tick" => groups.push((block, pins)),
                 kind if kind.starts_with("kind-") => groups.push((block, pins)),
                 _ => before.extend(pins),
             }
         }
         // (The new blocks' and each kind's: a kind with no fixtures is no kind drawn.)
-        let mut want: Vec<String> = ["section", "steps", "callout", "time", "facts"].map(String::from).into_iter().chain(olo_armada_proto::pin_kinds::KINDS.iter().map(|k| format!("kind-{}", k.name))).collect();
+        let mut want: Vec<String> = ["section", "steps", "callout", "time", "facts", "tick"].map(String::from).into_iter().chain(olo_armada_proto::pin_kinds::all().map(|k| format!("kind-{}", k.name))).collect();
         want.sort();
         assert_eq!(groups.iter().map(|(b, _)| b.clone()).collect::<Vec<_>>(), want, "each new block and kind has its fixtures");
         groups.push(("the blocks there were".into(), before));
@@ -863,12 +945,16 @@ mod tests {
 
     /// A kind's own words, marked as the app's (`"words": "app"`), are said in the person's
     /// language: in German a decision's "Recommended" and "Decided" and its table's titles,
-    /// the tracker's count ("N of M done") and a team's states; words that are data never
-    /// are, though the catalog has them (a question "Recommended", a why "Decided", facts
-    /// bound whole, a member named "Working"), nor a grid's titles that aren't marked. An
-    /// answered question has its answer in place of its buttons. Run again alone, in a
-    /// process of its own: the language is the process's.
-    /// (Faults: a kind's words in English in German; an agent's data "translated".)
+    /// the tracker's count ("N of M done"), a team's states, a plan's Approve and Ask for
+    /// Changes, a job's state and its Stop; words that are data never are, though the catalog
+    /// has them (a question "Recommended", a why "Decided", facts bound whole, a member named
+    /// "Working", a plan's summary "Approve" and its step "Running"), nor a grid's titles that
+    /// aren't marked. A press of a German button reaches the pin's agent as its view writes
+    /// it: the plan's "approve", and a hand-made button's label "Approve", which has no
+    /// action. An answered question has its answer in place of its buttons. Run again alone,
+    /// in a process of its own: the language is the process's. (Faults: a kind's words in
+    /// English in German; an agent's data "translated"; an agent told "Genehmigen" was
+    /// pressed.)
     #[test]
     fn a_kinds_own_words_are_the_persons_language_and_its_data_never_is() {
         const CASE: &str = "OLO_ARMADA_TEST_KIND_WORDS_IN_GERMAN";
@@ -903,6 +989,9 @@ mod tests {
             ] })),
             made("Plan", "tracker", serde_json::json!({ "groups": [{ "title": "Week", "items": [{ "text": "A", "state": "done" }, { "text": "B" }, { "text": "C", "state": "skipped" }] }] })),
             made("Team", "team", serde_json::json!({ "blocked": [{ "name": "kim" }], "working": [{ "name": "Working", "role": "Done" }] })),
+            made("Rollout", "plan", serde_json::json!({ "summary": "Approve", "steps": [{ "text": "Running" }] })),
+            made("Deploy", "job", serde_json::json!({ "id": "7f3a2c", "name": "deploy-eu", "state": "running" })),
+            pin("Press", "Press", false, serde_json::json!({ "type": "button", "label": "Approve", "words": "app" }), Value::Null, 1),
             pin(
                 "Hand",
                 "Hand",
@@ -915,8 +1004,12 @@ mod tests {
                 1,
             ),
         ];
-        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1500.0, 2400.0), move |cx| on_pins(pins.clone(), None, cx));
-        let nodes = until_nodes(&window, "the pins drawn", |nodes| ["One", "Several", "Plan", "Hand", "Team"].iter().all(|t| !named(nodes, "Group", t).is_empty()));
+        let dir = host_dir("pin-words-de");
+        let sock = dir.join("d.sock");
+        let (asked, _) = pins_host(&sock, Vec::new(), 0);
+        let conn = conn_to(&sock);
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1500.0, 3600.0), move |cx| on_pins(pins.clone(), Some(conn.clone()), cx));
+        let nodes = until_nodes(&window, "the pins drawn", |nodes| ["One", "Several", "Plan", "Hand", "Team", "Rollout", "Deploy", "Press"].iter().all(|t| !named(nodes, "Group", t).is_empty()));
         let has = |role: &str, name: &str| !named(&nodes, role, name).is_empty();
         let said = |name: &str| nodes.iter().any(|n| n.name.as_deref() == Some(name));
         // (The kinds' own words, in German.)
@@ -942,6 +1035,30 @@ mod tests {
         assert!(nodes.iter().any(|n| n.role != "DisclosureTriangle" && n.name.as_deref() == Some("Working")) && said("Done"), "a member's name and role as the lead wrote them");
         // (Answered: its buttons gone; the other's there.)
         assert_eq!((named(&nodes, "Button", "Adyen").len(), named(&nodes, "Button", "Yes").len()), (1, 1), "the answered question's buttons");
+        // (A plan's and a job's own words, in German; their data as written.)
+        let in_pin = |title: &str, role: &str, name: &str| {
+            let group = named(&nodes, "Group", title)[0];
+            named(&nodes, role, name).into_iter().find(|n| inside(n, group)).cloned()
+        };
+        assert!(in_pin("Rollout", "Button", de("Ask for Changes")).is_some() && in_pin("Deploy", "Button", de("Stop")).is_some(), "a plan's or a job's button in English");
+        assert!(nodes.iter().any(|n| n.name.as_deref() == Some(de("Running")) && inside(n, named(&nodes, "Group", "Deploy")[0])), "the job's state in English");
+        let rollout = named(&nodes, "Group", "Rollout")[0];
+        assert!(["Approve", "Running"].iter().all(|w| nodes.iter().any(|n| n.name.as_deref() == Some(*w) && inside(n, rollout))), "a plan's summary or step, data, translated");
+        // (Pressed in German: told as the view writes it.)
+        for title in ["Rollout", "Press"] {
+            let button = in_pin(title, "Button", de("Approve")).unwrap_or_else(|| panic!("{title}'s Approve in German"));
+            let at = point(px(button.x + button.width / 2.0), px(button.y + button.height / 2.0));
+            ask(&window, move |_, cx| cx.headless_click(at));
+        }
+        let mut told = Vec::new();
+        while told.len() < 2 {
+            match asked.recv_timeout(WAIT).expect("both presses sent") {
+                Request::PinAction { name, action, .. } => told.push((name, action)),
+                _ => continue,
+            }
+        }
+        told.sort();
+        assert_eq!(told, [("Press".to_owned(), "Approve".to_owned()), ("Rollout".to_owned(), "approve".to_owned())], "a press told in the person's words");
         window.close();
     }
 
@@ -990,6 +1107,21 @@ mod tests {
     /// it starts, whole, at 1×, 1.5× and 2×: within a device pixel of it, as a key cut short
     /// starts further in. (Faults: every facts block's keys a point in from the pin's other
     /// blocks; the widest cut at a hair where its column lost that point.)
+    /// A list whose items are longer than a line keeps them apart, as steps do: each wraps,
+    /// and the next stands apart from it, never run on as one paragraph; in every look and
+    /// scale. (Fault: a plan's long risks two points apart, the app's layout check finding
+    /// them crowded at every width the gallery drew them.)
+    #[test]
+    fn a_lists_long_items_stand_apart() {
+        let mut lint = olo_kit::lint::Lint::new();
+        let long = |what: &str| format!("{what}: a risk long enough to wrap onto a second line in a pin of a column's width");
+        let view = serde_json::json!({ "type": "column", "children": [{ "type": "list", "items": [long("One"), long("Two"), long("Three")] }] });
+        let pins = vec![pin("risks", "Risks", false, view, Value::Null, 1)];
+        let found = lint.window(&WindowOptions::new("Olo Agent Armada", 760.0, 760.0), move |cx| on_pins(pins.clone(), None, cx));
+        let crowded: Vec<String> = found.iter().filter(|f| f.kind == "crowded").map(|f| f.to_string()).collect();
+        assert!(crowded.is_empty(), "{crowded:#?}");
+    }
+
     #[test]
     fn a_facts_widest_key_starts_where_the_pins_blocks_start_and_is_whole() {
         let _lint = olo_kit::lint::Lint::new();

@@ -1,0 +1,29 @@
+{
+  "type": "column",
+  "children": [
+    { "type": "column", "children": [
+      { "type": "text", "text": "{{name}}", "bold": true },
+      { "type": "text", "text": "{{id}}", "small": true, "dim": true, "mono": true }
+    ] },
+    { "type": "list", "words": "app", "items": [
+      { "if": { "state": ["queued"] }, "text": "Queued", "mark": "todo" },
+      { "if": { "state": ["running"] }, "text": "Running", "mark": "doing" },
+      { "if": { "state": ["stopping"] }, "text": "Stopping…", "mark": "doing" },
+      { "if": { "state": ["succeeded"] }, "text": "Succeeded", "mark": "done" },
+      { "if": { "state": ["failed"] }, "text": "Failed", "mark": "failed" },
+      { "if": { "state": ["cancelled"] }, "text": "Cancelled", "mark": "todo" }
+    ] },
+    { "if": "progress", "type": "progress", "value": { "copy": "progress.value" }, "max": { "copy": "progress.max" } },
+    { "if": ["started", "ended"], "type": "row", "children": [
+      { "if": "started", "type": "time", "at": { "copy": "started" }, "label": "Started", "words": "app" },
+      { "if": "ended", "type": "time", "at": { "copy": "ended" }, "label": "Ended", "words": "app" }
+    ] },
+    { "if": "exit", "type": "facts", "words": "app", "rows": [{ "key": "Exit code", "value": "{{=exit}}" }] },
+    { "if": "command", "type": "command", "command": "{{command}}", "label": "Command", "words": "app" },
+    { "if": "output", "type": "text", "text": "{{output}}", "small": true, "mono": true },
+    { "if": "note", "type": "text", "text": "{{note}}", "small": true, "dim": true },
+    { "if": { "state": ["queued", "running"] }, "type": "row", "align": "end", "children": [
+      { "type": "button", "label": "Stop", "action": "stop:{{=id}}", "words": "app" }
+    ] }
+  ]
+}

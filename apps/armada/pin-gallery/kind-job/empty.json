@@ -1,0 +1,9 @@
+{
+  "title": "Job",
+  "kind": "job",
+  "data": {
+    "id": "b81d0e",
+    "name": "nightly-tests",
+    "state": "queued"
+  }
+}

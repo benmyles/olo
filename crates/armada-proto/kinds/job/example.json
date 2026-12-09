@@ -1,0 +1,9 @@
+{
+  "id": "7f3a2c",
+  "name": "deploy-eu",
+  "state": "running",
+  "command": "./deploy.sh --region eu",
+  "started": "2026-12-09T16:58:00Z",
+  "progress": { "value": 12, "max": 40 },
+  "output": "eu-west-1: 12 of 40 hosts updated\neu-west-1: draining host 13"
+}

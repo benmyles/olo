@@ -337,6 +337,11 @@ fn walk(block: &Value, data: Option<&Value>, depth: usize, count: &mut usize, sa
             text("value", MOST_LABEL, false, said);
         }
         "progress" | "field" | "checkbox" | "select" | "button" => text("label", MOST_LABEL, false, said),
+        // (An item ticked: its words as a list's item's, its detail under them.)
+        "tick" => {
+            text("label", MOST_ITEM, false, said);
+            text("detail", MOST_ITEM, false, said);
+        }
         "list" => {
             let items = match prop(block, data, "items") {
                 Value::Array(items) => items,

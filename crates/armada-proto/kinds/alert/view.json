@@ -1,0 +1,9 @@
+{
+  "type": "column",
+  "children": [
+    { "type": "callout", "level": "{{level}}", "title": "{{title}}", "text": "{{text}}" },
+    { "if": "facts", "type": "facts", "rows": "{{facts}}" },
+    { "if": "command", "type": "command", "command": "{{command}}", "label": "Command", "words": "app" },
+    { "if": "note", "type": "text", "text": "{{note}}", "small": true, "dim": true }
+  ]
+}

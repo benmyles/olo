@@ -470,6 +470,37 @@ oa pin data <TREE_ID> release data.json       # its view made again of the new d
   says in the person's language: a `facts`, `grid` or `section` block marked `"words": "app"`, its
   literal keys and titles only. Your data never is; mark your own view's literals the same way.
 
+**Kinds that ask and are pressed.** `plan`, `alert`, `job` and `checklist` ask the person, and
+their presses reach you as any press does (below). A kind gives nobody a power: what a press asks,
+you do with your own rights, and you set the pin to say what became of it. A pin asks only as you
+ask (`--attention WHY` on its set or data: one ask a pin in 10 minutes, 3 asking pins an agent);
+a press that reached you, the person's Got It or your `--attention off` ends it.
+- `plan` (`summary`, `steps` as `progress`'s, `risks`, `approved`, `note`): a field for what
+  should change, then Ask for Changes and Approve, until `approved` is true (Approved is said in
+  their place). Approve reaches you as `approve` with the field (`{"changes":"…"}`): set
+  `oa pin data <TREE_ID> NAME '{"approved":true}' --merge`, then start. Ask for Changes reaches you as
+  `changes` with the field's words, empty where the person wrote none (then ask them what, with
+  `oa pin answer`): change the plan and set it again with `--attention`, once 10 minutes have
+  passed since its last ask (sooner, set it without, and say so with `oa pin answer`). Approve on a
+  pin is the person's word to you and no harness permission: no daemon, hook or Auto Approve reads
+  it.
+- `alert` (`level`: `note`, `warning`, `failure` or `done`; `title`, `text`, `facts`, `command`,
+  `note`): no buttons; set it with `--attention` where it can't wait. The person's Got It isn't
+  told to you (`oa pin list` says whether it still asks). Set its level to `done` once it is.
+- `job` (`id`, `name`, `state`: `queued`, `running`, `stopping`, `succeeded`, `failed` or
+  `cancelled`; `command`, `started`, `ended`, `progress` `{value, max}`, `output`, `exit`, `note`):
+  Stop while it is queued or running, reaching you as `stop:ID`. Stop it yourself: `'{"state":
+  "stopping"}' --merge` (it says Stopping… and offers no Stop), then `oa job cancel ID` (your own
+  jobs and those of the agents below you; a lead's, any), then `'{"state":"cancelled","ended":…}'`.
+  A Stop of a job already stopping or ended (pressed again meanwhile): answer it with `oa pin
+  answer` and do nothing more. A job's pin fed by a source shows what its source prints: print
+  `stopping` from it while the job stops.
+- `checklist` (`items` `[{id, text, done, detail}]`, `note`): an item a tick (the `tick` block),
+  over a bar of how many are done. A tick reaches you as `tick:ID` with its own value alone
+  (`{"ID":true}`, or false). Set the item as ticked (the whole `items` again, its `done` changed),
+  or set it back and say why with `oa pin answer`: set it either way, as until the pin is set
+  again the person's app shows their tick, off.
+
 **See what the person sees.** `oa pin set` and `oa pin data` answer what the pin looks like,
 drawn by the person's own app as its Agent Pins tab draws it (their theme and scale): a PNG in your
 folder of pins' pictures (`STATE/agents/ID/pins`, beside your own folder; `pin-NAME.png`, the pin at
@@ -646,6 +677,7 @@ oa pin source <TREE_ID> ci --pause | --resume | --off
 | `facts` | `rows`: `[{"key", "value"}]`, or an object (its keys then in the order of their letters): keys set right in a column of their own, a third of the pin at most, a key over its value in a narrow pin; 50 shown; `empty` |
 | `field` | `id`, `label`, `placeholder`, `value`, `keep`: one line of text, emptied once a press sends its words (`"keep": true` keeps them) |
 | `checkbox` | `id`, `label`, `value` |
+| `tick` | `id`, `label`, `value` (true or false), `action`, `detail` (under its words): a check box that is a press of its own, its `action` with `{"ID": true}` (or false) alone, none of the pin's fields; it shows the person's tick, off, until you set the pin again. Set its item either way. An app older than it shows a note in its place |
 | `select` | `id`, `label`, `options`, `value` |
 | `button` | `label`, `action`, `default` (true for the one Return presses; never in a grid's row, where Return would answer one row for the person: there it is ignored). Held to the width it has: a label longer than that is cut, said whole in its tip |
 
@@ -658,7 +690,10 @@ A button in a grid's row says that row's `key` too (`{"row":"h1"}`: so in a grid
 field the id `row`, whose words it would hide), and once you are told the row shows it was
 pressed, its buttons off, until you set the pin again. That mark is the person's app's own: a
 second app, or the same one restarted or updated, shows the row unpressed. Answer by doing what
-was asked and setting the pin's data again.
+was asked and setting the pin's data again. A block marked `"words": "app"` (a text or heading, a
+button's, field's, time's or command's label, a field's placeholder, a list's items: each a
+literal the app's catalog has whole) is said in the person's language, and its press still
+reaches you as your view writes it: its `action`, or, with none, its label as you wrote it.
 
 A standup, whole:
 ```json

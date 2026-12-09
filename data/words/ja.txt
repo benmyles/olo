@@ -1474,8 +1474,14 @@ Apply…
 Approval: {}
 承認：{}
 
+Approve
+承認
+
 Approve requests without asking, for a while
 一時的に確認なしで承認する
+
+Approved
+承認済み
 
 Approving without asking: {} left (until {})
 自動承認中：残り{}（{}まで）
@@ -1617,6 +1623,9 @@ Ask an agent for a standup, a burn-down or anything else it can keep up to date,
 
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 天気について自由に質問してください。アシスタントは1時間ごとの詳しい予報を参照できます。
+
+Ask for Changes
+変更を依頼
 
 Ask for Full Access at Start
 起動時にフルアクセスを要求
@@ -4908,6 +4917,9 @@ Everything it needs looked for, in {}.
 
 Exited ({})
 終了（{}）
+
+Exit code
+終了コード
 
 Expand
 展開
@@ -11035,6 +11047,9 @@ Quad9 (9.9.9.9)
 Question
 質問
 
+Queued
+待機中
+
 Quick Look
 クイックルック
 
@@ -11880,6 +11895,9 @@ Right third
 
 Right two thirds
 右3分の2
+
+Risks
+リスク
 
 Roll Down
 巻き下ろし
@@ -13509,6 +13527,9 @@ Subpixel, BGR order
 
 Subpixel, RGB order
 サブピクセル（RGB順）
+
+Succeeded
+成功
 
 Suggest commands from a model of your own
 自分のモデルでコマンドを提案
@@ -16362,6 +16383,9 @@ What should I wear today?
 
 What should I wear tomorrow?
 明日はどんな服装がいいですか？
+
+What should change?
+何を変えるべきですか？
 
 What was done stays done. Setting it up again carries on from there.
 完了した手順はそのまま残ります。もう一度設定すると、その続きから再開します。

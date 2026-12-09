@@ -1,0 +1,19 @@
+{
+  "type": "column",
+  "children": [
+    { "if": "summary", "type": "text", "text": "{{summary}}" },
+    { "type": "steps", "items": "{{steps}}", "bar": false },
+    { "if": "risks", "type": "section", "title": "Risks", "words": "app", "children": [
+      { "type": "list", "items": "{{risks}}" }
+    ] },
+    { "if": { "approved": [true] }, "type": "list", "words": "app", "items": [{ "text": "Approved", "mark": "done" }] },
+    { "unless": { "approved": [true] }, "type": "column", "children": [
+      { "type": "field", "id": "changes", "placeholder": "What should change?", "words": "app" },
+      { "type": "row", "align": "end", "children": [
+        { "type": "button", "label": "Ask for Changes", "action": "changes", "words": "app" },
+        { "type": "button", "label": "Approve", "action": "approve", "words": "app" }
+      ] }
+    ] },
+    { "if": "note", "type": "text", "text": "{{note}}", "small": true, "dim": true }
+  ]
+}

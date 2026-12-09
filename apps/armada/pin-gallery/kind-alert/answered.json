@@ -1,0 +1,20 @@
+{
+  "title": "EU Deploy",
+  "kind": "alert",
+  "data": {
+    "level": "done",
+    "title": "The EU deploy went through",
+    "text": "With Adyen's live keys every card was taken. 40 of 40 hosts run the new build.",
+    "facts": [
+      {
+        "key": "Job",
+        "value": "deploy-eu"
+      },
+      {
+        "key": "Took",
+        "value": "18 min"
+      }
+    ],
+    "note": "deploy-eu's log is kept for 7 days."
+  }
+}

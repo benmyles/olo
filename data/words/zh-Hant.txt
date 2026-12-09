@@ -1474,8 +1474,14 @@ Apply…
 Approval: {}
 核准：{}
 
+Approve
+核准
+
 Approve requests without asking, for a while
 暫時自動核准要求
+
+Approved
+已核准
 
 Approving without asking: {} left (until {})
 正在自動核准：剩餘 {}（至 {}）
@@ -1617,6 +1623,9 @@ Ask an agent for a standup, a burn-down or anything else it can keep up to date,
 
 Ask anything about the forecast here: the assistant has all of it, hour by hour.
 在這裡詢問天氣。助手可以參考完整的逐小時預報。
+
+Ask for Changes
+要求修改
 
 Ask for Full Access at Start
 啟動時要求完全存取權限
@@ -4908,6 +4917,9 @@ Everything it needs looked for, in {}.
 
 Exited ({})
 已結束（{}）
+
+Exit code
+結束代碼
 
 Expand
 展開
@@ -11035,6 +11047,9 @@ Quad9 (9.9.9.9)
 Question
 問題
 
+Queued
+排隊中
+
 Quick Look
 快速查看
 
@@ -11880,6 +11895,9 @@ Right third
 
 Right two thirds
 右側三分之二區域
+
+Risks
+風險
 
 Roll Down
 展開
@@ -13509,6 +13527,9 @@ Subpixel, BGR order
 
 Subpixel, RGB order
 次像素，RGB 排列
+
+Succeeded
+成功
 
 Suggest commands from a model of your own
 用自己的模型建議指令
@@ -16362,6 +16383,9 @@ What should I wear today?
 
 What should I wear tomorrow?
 明天穿什麼合適？
+
+What should change?
+需要改什麼？
 
 What was done stays done. Setting it up again carries on from there.
 已完成的步驟會保留，再次設定會從該處繼續。

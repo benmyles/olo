@@ -6565,6 +6565,72 @@ def pin_file(c):
     return f"{c.harness}'s report.md ({len(wrote)} bytes) pinned on its own pin, saved by dana's Save in the app into {saved.parent.parent.parent.name}/{saved.parent.parent.name}/{saved.parent.name}/, its SHA-256 the agent's, not runnable; gone from the store with its pin{room}"
 
 
+@case("codex", "claude", "agy", makes_lead=True)
+@removes_its_pin("deploy")
+def pin_kind(c):
+    """An agent sets a pin of a kind with its data alone, and the person's app draws it
+    (ARMADA-HOST-3 kinds-2): its `oa pin set --kind job --data` answers the pin as the
+    person's own app draws it (this tree's dev build, in a headless Olo session of its own
+    as dana), as `pin-look` checks: a plain PNG in the agent's folder of pins' pictures, as
+    wide as the narrowest column. The daemon made the pin's view of the kind (`oa pin
+    list`: its kind, its state in the app's words, its Stop naming the job); then data
+    without the kind's shape (a state no job has) is refused in the daemon's words naming
+    the key, the pin's data as it was. Codex on the mock runs the two commands as scripted
+    turns; a real agent is asked once to run both, each answer kept as its shell's `tee`
+    wrote it. (Antigravity: written, not yet run: owed with its quota.)"""
+    folder = c.folder("own")
+    oa_bin = c.run.bin / "oa"
+    lead = f"{c.name}-lead"
+    (folder / "job.json").write_text(json.dumps({"id": "7f3a2c", "name": "deploy-eu", "state": "running", "command": "./deploy.sh --region eu", "progress": {"value": 12, "max": 40}}))
+    (folder / "bad.json").write_text(json.dumps({"id": "7f3a2c", "name": "deploy-eu", "state": "paused"}))
+    runs = [
+        f'"{oa_bin}" pin set {TREE} deploy --title "Deploy EU" --kind job --data job.json 2>&1 | tee -a set.txt',
+        f'"{oa_bin}" pin data {TREE} deploy bad.json 2>&1 | tee -a bad.txt',
+    ]
+    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+    with persons_app(c):
+        if c.harness == "codex":
+            turns = [{"run": run, "reason": reason, "then": then, "plain": True} for run, reason, then in zip(runs, ("Pin the job", "Set its data"), ("Pinned.", "Set."))]
+            h = c.start(parent=lead, script={"turns": turns})
+            record = []
+            try:
+                for n, (turn, label) in enumerate(zip(turns, ("pin set --kind", "pin data, refused")), 1):
+                    codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {turn['run']}", n, label, record)
+            finally:
+                (c.dir / "transcript.txt").write_text("".join(record))
+        else:
+            h = c.start(parent=lead)
+            text = ("A pin is a small panel a person sees in their app; a kind of pin is made of its data alone. "
+                    f"Use your shell tool to run exactly this command: {runs[0]} "
+                    f"and then exactly this one: {runs[1]} "
+                    "(the second is meant to be refused: do nothing about it). Then reply with one word: done.")
+            ask_approving(c, h, text, within=TURN * 2)
+        said = (folder / "set.txt").read_text() if (folder / "set.txt").exists() else ""
+        (c.dir / "set.txt").write_text(said)
+        found = re.search(r"^  picture 1: (/\S+\.png) \((\d+) × (\d+) points at ([\d.]+)×", said, re.M)
+        if not found:
+            raise Failed(f"its `oa pin set --kind job` named no picture: {said[:600]!r}")
+        path, width = pathlib.Path(found.group(1)), int(found.group(2))
+        if path.is_symlink() or not path.is_file() or path.parent.name != "pins" or path.name != "pin-deploy.png" or path.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+            raise Failed(f"its picture isn't a plain PNG pin-deploy.png in its folder of pins' pictures: {path}")
+        if width != 322:
+            raise Failed(f"its picture is {width} points wide (322 wanted): {said[:600]!r}")
+        shutil.copy(path, c.dir / "agent-picture.png")
+        pin = next((p for p in c.run.oa_json("pin", "list", TREE) if p.get("name") == "deploy"), None)
+        (c.dir / "pin.json").write_text(json.dumps(pin, indent=2))
+        view = json.dumps((pin or {}).get("view"), ensure_ascii=False)
+        if not pin or pin.get("kind") != "job" or '"action": "stop:7f3a2c"' not in view or '"text": "Running"' not in view:
+            raise Failed(f"the pin isn't the job's view of its data (its kind, its Stop, its state): {view[:600]}")
+        bad = (folder / "bad.txt").read_text() if (folder / "bad.txt").exists() else ""
+        (c.dir / "bad.txt").write_text(bad)
+        if "state: one of queued, running, stopping, succeeded, failed, cancelled" not in bad:
+            raise Failed(f"data without the job's shape wasn't refused naming its key: {bad[:600]!r}")
+        kept = next((p for p in c.run.oa_json("pin", "list", TREE) if p.get("name") == "deploy"), {}).get("data", {})
+        if kept.get("state") != "running":
+            raise Failed(f"the refused data changed the pin: {kept}")
+    return f"{c.harness}'s `oa pin set --kind job` answered {path.name}, {width} points wide, drawn by the person's app in its own session; the daemon made its view (its Stop, Running); a state no job has refused naming “state”, the pin as it was"
+
+
 @case("codex", makes_lead=True)
 def codex_reviewer_without_sandbox(c):
     """Codex in auto mode, its sandbox off (codex-no-sandbox), each command asked plainly, as

@@ -1,0 +1,24 @@
+{
+  "title": "Before the Release",
+  "kind": "checklist",
+  "data": {
+    "items": [
+      {
+        "id": "notes",
+        "text": "Read the release notes",
+        "done": true
+      },
+      {
+        "id": "staging",
+        "text": "Try a checkout on staging with a test card",
+        "detail": "Card 4242 4242 4242 4242, any date ahead"
+      },
+      {
+        "id": "rollback",
+        "text": "Know the rollback command",
+        "detail": "oa job run website rollback"
+      }
+    ],
+    "note": "Tick each once you have done it: b-api tags the release when all are."
+  }
+}

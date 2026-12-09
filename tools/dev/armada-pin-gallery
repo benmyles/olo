@@ -11,12 +11,19 @@ The fixtures (`BLOCK/CASE.json`: `{"title", "view", "data", "wide", "folds"}`; a
 "@ago 5m", s, m, h or d, is the time that long before now) are made-up work by made-up
 people. A kind's (`kind-KIND/CASE.json`) has `"kind": KIND` in place of a view, set as
 `oa pin set --kind KIND --data`: the daemon checks its data and makes its view; and
-`"files": {NAME: TEXT}`, the files its data names, each NAME made its key. Its run is as `dana`, never this account: the daemon's state, socket and runtime
-folder are in a folder of its own under /var/tmp (0700), and the daemon, the app and the
-headless session end with the tool however it ends (the daemon by PR_SET_PDEATHSIG, the
-session by `tsession start --owner`). The project `gallery`'s pins are each owned by
-`gallery-pins`, a command started only where a fixture has files: it puts them on their
-pins (`oa pin file`), as a pin's files come only from its own agent, and ends.
+`"files": {NAME: TEXT}`, the files its data names, each NAME made its key. Any fixture may
+also have what happens to its pin once it is set: `"press"`, an action (or `{"action",
+"fields"}`) pressed by the person (`oa pin press`, the person's road: the run's own, as
+dana, no agent's); then `"answer"`, its agent's words under it (`oa pin answer`); and
+`"attention"`, its agent asking the person to look (`oa pin attention`); `"owner"`, the
+pin's agent (by default `gallery-pins`: an agent asks with three pins at most, so the
+fixtures that ask name agents of their own). Its run is as `dana`, never this account: the
+daemon's state, socket and runtime folder are in a folder of its own under /var/tmp (0700),
+and the daemon, the app and the headless session end with the tool however it ends (the
+daemon by PR_SET_PDEATHSIG, the session by `tsession start --owner`). The project
+`gallery`'s pins are each owned by an agent that is a command, started only where a fixture
+of its has files, an answer or an ask: it puts them on its pins (`oa pin file`, `answer`,
+`attention`), as only a pin's own agent can, and ends.
 
 The programs are ARMADA_BIN's (a build's folder), else the tree's target/debug:
 `jato build -p olo-armada -p olo-armadad` first. Sheets go to DIR (by default
@@ -43,7 +50,7 @@ OWNER = "gallery-pins"
 ARRANGEMENTS = (("third", (0.0, 0.0, 1.0 / 3.0, 1.0)), ("whole", (0.0, 0.0, 1.0, 1.0)))
 
 # What each block takes (the skill's table), and what any block may say.
-ANY = {"type", "id", "collapsed"}
+ANY = {"type", "id", "collapsed", "words"}
 KEYS = {
     "column": {"children", "align"}, "row": {"children", "align"}, "heading": {"text"},
     "text": {"text", "small", "dim", "bold", "mono", "tone"}, "stat": {"label", "value", "unit"},
@@ -53,6 +60,7 @@ KEYS = {
     "grid": {"columns", "rows", "words"}, "picture": {"picture", "caption"}, "pictures": {"items"}, "command": {"command", "label"},
     "section": {"title", "count", "children", "words"}, "steps": {"items", "label", "bar", "empty"},
     "callout": {"level", "title", "text"}, "time": {"at", "label"}, "facts": {"rows", "empty", "words"},
+    "tick": {"label", "value", "action", "detail"},
 }
 STATES = {"todo", "doing", "done", "blocked", "skipped", "failed"}
 LEVELS = {"note", "warning", "failure", "done"}
@@ -94,10 +102,20 @@ def fixtures(only=()):
 def shape_faults(where, fixture):
     """What is wrong with a fixture's shape, each with the fixture and the key."""
     faults = []
-    for key in set(fixture) - {"title", "view", "kind", "data", "files", "wide", "folds"}:
-        faults.append(f"{where}: “{key}” isn’t a fixture’s (title, view or kind, data, files, wide, folds)")
+    for key in set(fixture) - {"title", "view", "kind", "data", "files", "wide", "folds", "owner", "press", "answer", "attention"}:
+        faults.append(f"{where}: “{key}” isn’t a fixture’s (title, view or kind, data, files, wide, folds, owner, press, answer, attention)")
     if not isinstance(fixture.get("title"), str):
         faults.append(f"{where}: “title” is no words")
+    if "owner" in fixture and not (isinstance(fixture["owner"], str) and ID.fullmatch(fixture["owner"])):
+        faults.append(f"{where}: “owner” {fixture['owner']!r} isn’t an agent’s handle (letters, digits, - _ ., 64 at most)")
+    press = fixture.get("press")
+    if press is not None and not (isinstance(press, str) or (isinstance(press, dict) and isinstance(press.get("action"), str) and set(press) <= {"action", "fields"})):
+        faults.append(f"{where}: “press” is an action, or {{action, fields}}")
+    for key in ("answer", "attention"):
+        if key in fixture and not isinstance(fixture[key], str):
+            faults.append(f"{where}: “{key}” is no words")
+    if "answer" in fixture and press is None:
+        faults.append(f"{where}: “answer” answers a press: it has none")
     if "kind" in fixture:
         # (Its data and its folds are checked by the daemon as it is set, and by the cargo lint.)
         if "view" in fixture:
@@ -174,6 +192,10 @@ class Run:
         self.env = dict(self.ts_env, HOME=self.home, XDG_RUNTIME_DIR=self.runtime, OLO_ARMADA_STATE_DIR=self.state, OLO_ARMADA_SOCK=os.path.join(self.state, "armadad.sock"))
         self.daemon = None
         self.said = {}
+        # (The pins' agents, and what each does on its pins once they are set: a line of
+        # `oa` each.)
+        self.owners = {OWNER}
+        self.steps = {}
 
     def ts(self, *args):
         return subprocess.run(TS + list(args), capture_output=True, text=True, env=self.ts_env, timeout=120)
@@ -242,7 +264,11 @@ class Run:
         now_ms = int(time.time() * 1000)
         data = json.dumps(made_now(fixture.get("data", {}), now_ms))
         made = ["--kind", fixture["kind"]] if "kind" in fixture else ["--view", json.dumps(made_now(fixture["view"], now_ms))]
-        args = ["pin", "set", TREE, name, "--title", fixture.get("title", name), *made, "--data", data, "--owner", OWNER]
+        owner = fixture.get("owner", OWNER)
+        if owner not in self.owners:
+            self.oa("agent", "add", TREE, owner, "--cli", "command", "--cwd", self.folder, "--", "/bin/sh", "-c", "sleep 3600")
+            self.owners.add(owner)
+        args = ["pin", "set", TREE, name, "--title", fixture.get("title", name), *made, "--data", data, "--owner", owner]
         if fixture.get("wide"):
             args += ["--wide", "on"]
         # (No pictures: they come only from an agent's own run, and gallery-pins never runs. A
@@ -251,36 +277,48 @@ class Run:
         self.oa(*args)
         for section, folded in fixture.get("folds", {}).items():
             self.oa("pin", "collapse" if folded else "expand", TREE, name, "--section", section)
-        for file, text in fixture.get("files", {}).items():
+        steps = self.steps.setdefault(owner, [])
+        if fixture.get("files"):
             folder = os.path.join(self.scratch, "files", name)
             os.makedirs(folder, exist_ok=True)
-            with open(os.path.join(folder, file), "w") as f:
-                f.write(text)
+            for file, text in fixture["files"].items():
+                with open(os.path.join(folder, file), "w") as f:
+                    f.write(text)
+            steps.append(["pin", "file", TREE, name, *(os.path.join(folder, file) for file in sorted(fixture["files"]))])
+        # (Pressed by the person now, as dana; answered by its agent with the agent's steps.)
+        press = fixture.get("press")
+        if press is not None:
+            press = {"action": press} if isinstance(press, str) else press
+            self.oa("pin", "press", TREE, name, press["action"], *(["--fields", json.dumps(press["fields"])] if "fields" in press else []))
+        if "answer" in fixture:
+            steps.append(["pin", "answer", TREE, name, fixture["answer"]])
+        if "attention" in fixture:
+            steps.append(["pin", "attention", TREE, name, fixture["attention"]])
         return name
 
-    def put_files(self, names):
-        """The fixtures' files put on their pins by their owner, as an agent puts them: its
-        command (`oa pin file`, the pins in turn) started, and waited for (30 s at most)."""
-        folder = os.path.join(self.scratch, "files")
-        pins = [n for n in names if os.path.isdir(os.path.join(folder, n))]
-        if not pins:
-            return
-        done = os.path.join(folder, "put")
-        script = os.path.join(folder, "put.sh")
-        with open(script, "w") as f:
-            f.write("set -e\n")
-            for name in pins:
-                paths = " ".join(f"'{os.path.join(folder, name, file)}'" for file in sorted(os.listdir(os.path.join(folder, name))))
-                f.write(f"'{os.path.join(BIN, 'oa')}' pin file {TREE} {name} {paths} >> '{folder}/put.log' 2>&1\n")
-            f.write(f"touch '{done}'\n")
-        self.oa("agent", "add", TREE, OWNER, "--cli", "command", "--cwd", self.folder, "--", "/bin/sh", script)
-        self.oa("start", TREE, OWNER)
-        until = time.time() + 30
-        while not os.path.exists(done):
-            if time.time() > until:
-                log = open(os.path.join(folder, "put.log")).read()[-400:] if os.path.exists(os.path.join(folder, "put.log")) else "nothing"
-                raise SystemExit(f"armada-pin-gallery: the fixtures' files were never put on their pins; its log: {log}")
-            time.sleep(0.2)
+    def agents_steps(self):
+        """What each pin's agent does on its pins, as only it can (its files, its answers, its
+        asks): its command (`oa`, a line a step) started, and waited for (30 s at most)."""
+        import shlex
+        folder = os.path.join(self.scratch, "steps")
+        os.makedirs(folder, exist_ok=True)
+        for owner, steps in self.steps.items():
+            if not steps:
+                continue
+            done, script, log = (os.path.join(folder, f"{owner}.{end}") for end in ("done", "sh", "log"))
+            with open(script, "w") as f:
+                f.write("set -e\n")
+                for step in steps:
+                    f.write(f"{shlex.quote(os.path.join(BIN, 'oa'))} {shlex.join(step)} >> {shlex.quote(log)} 2>&1\n")
+                f.write(f"touch {shlex.quote(done)}\n")
+            self.oa("agent", "add", TREE, owner, "--cli", "command", "--cwd", self.folder, "--", "/bin/sh", script)
+            self.oa("start", TREE, owner)
+            until = time.time() + 30
+            while not os.path.exists(done):
+                if time.time() > until:
+                    said = open(log).read()[-400:] if os.path.exists(log) else "nothing"
+                    raise SystemExit(f"armada-pin-gallery: {owner}'s steps on its pins never ended; its log: {said}")
+                time.sleep(0.2)
 
     def looked(self, name, out):
         """Each picture `oa pin look` drew of pin `name` (path, width in points), and what it said."""
@@ -352,7 +390,7 @@ def gallery(only, scales, out, keep):
     try:
         run.start()
         names = [(block, case, run.pin(block, case, fixture)) for block, case, fixture in chosen]
-        run.put_files([name for _, _, name in names])
+        run.agents_steps()
         drawn = {}  # block -> scale -> {(case, (theme, width)): path}
         notes = {}
         looks = os.path.join(run.scratch, "looks")
@@ -385,9 +423,9 @@ def gallery(only, scales, out, keep):
 
 def self_test():
     faults = [f for block, case, fixture in fixtures() for f in shape_faults(f"{block}/{case}.json", fixture)]
-    broken = shape_faults("made/broken.json", {"title": "x", "view": {"type": "column", "children": [
+    broken = shape_faults("made/broken.json", {"title": "x", "owner": "b api", "answer": "On it", "view": {"type": "column", "children": [
         {"type": "steps", "itmes": []}, {"type": "section", "id": "a b"}, {"type": "steps", "items": [{"text": "t", "state": "half"}]}]}, "folds": {"nope": True}})
-    caught = all(any(word in f for f in broken) for word in ("“itmes”", "'a b'", "'half'", "“nope”"))
+    caught = all(any(word in f for f in broken) for word in ("“itmes”", "'a b'", "'half'", "“nope”", "'b api'", "“answer” answers a press"))
     out = tempfile.mkdtemp(prefix="olo-pin-gallery-self-test.", dir="/var/tmp")
     try:
         made = gallery(("callout",), ("1",), out, False)
