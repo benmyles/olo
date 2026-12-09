@@ -641,7 +641,12 @@ impl PinsPane {
             return col.child(StringView::new(if empty.is_empty() { olo_kit::words::tr("Nothing yet.").to_owned() } else { empty }).small(true).dim(true).height(m::LABEL_ROW)).into_element();
         }
         let shown_rows: Vec<(String, String)> = rows.iter().take(MOST_FACTS).map(|(k, v)| (clean(k, MOST_LABEL), clean(v, MOST_ITEM))).collect();
-        let widest = shown_rows.iter().map(|(k, _)| f32::from(style::text_width(SharedString::from(k.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 1.0).fold(0.0, f32::max);
+        // (The keys' column as wide as the widest, rounded up to the device's pixels: set right
+        // in it, that one starts where the pin's other blocks start, on the pixel a right-set
+        // label begins on. A point more, or a whole point's rounding, set it a pixel or two in
+        // from them.)
+        let s = olo_kit::scale_factor();
+        let widest = shown_rows.iter().map(|(k, _)| (f32::from(style::text_width(SharedString::from(k.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))) * s).ceil() / s).fold(0.0, f32::max);
         let key_w = widest.min((width / 3.0).floor());
         // (In a folded grid's cell, as its cells are: each under its title.)
         let in_folded = self.row.as_ref().is_some_and(|row| row.folded);
@@ -978,6 +983,34 @@ mod tests {
         };
         assert!(under(LONG, "12 open, 3 waiting on the processor"), "a long count beside a long title");
         assert!(!under("US", "2 open"), "a short count under its title");
+        window.close();
+    }
+
+    /// A facts block's widest key, set right in the keys' column, starts where the text above
+    /// it starts, whole, at 1×, 1.5× and 2×: within a device pixel of it, as a key cut short
+    /// starts further in. (Faults: every facts block's keys a point in from the pin's other
+    /// blocks; the widest cut at a hair where its column lost that point.)
+    #[test]
+    fn a_facts_widest_key_starts_where_the_pins_blocks_start_and_is_whole() {
+        let _lint = olo_kit::lint::Lint::new();
+        let view = serde_json::json!({ "type": "column", "children": [
+            { "type": "text", "text": "What shipped" },
+            { "type": "facts", "rows": [{ "key": "Region", "value": "EU" }, { "key": "Last deployed by", "value": "kim" }, { "key": "Rollback", "value": "One command" }] }] });
+        let pinned = pin("deploy", "Deploy", false, view, Value::Null, 1);
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 760.0, 600.0), move |cx| on_pins(vec![pinned.clone()], None, cx));
+        for scale in [1.0f32, 1.5, 2.0] {
+            let until = std::time::Instant::now() + WAIT;
+            while !ask(&window, move |_, cx| {
+                cx.set_headless_scale(scale);
+                cx.scale_factor() == scale
+            }) {
+                assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let nodes = until_nodes(&window, "the facts", |nodes| !named(nodes, "Label", "Last deployed by").is_empty());
+            let (above, key) = (named(&nodes, "Label", "What shipped")[0], named(&nodes, "Label", "Last deployed by")[0]);
+            assert!((key.x - above.x).abs() < 0.99 / scale, "{scale}×: the widest key starts at {}, the text above at {}", key.x, above.x);
+        }
         window.close();
     }
 
