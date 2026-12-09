@@ -124,6 +124,53 @@ fn now_ms() -> u64 {
 /// tight (Olo Doctor says so): a login's 1,024 is, 65,536 isn't.
 pub const OPEN_FILES_ENOUGH: u64 = 65_536;
 
+/// How many files every program may keep open, as it starts and at
+/// most (RLIMIT_NOFILE, soft and hard), wherever Olo sets it: an Olo
+/// computer (Olo Doctor and the installer), a Rex server (its Tweaks)
+/// and an Armada host (Ben, 2026-12-09: "make the file limits
+/// unlimited everywhere"; 1,048,576 is the number he chose). Never
+/// above the kernel's own ceiling where that is lower (`fs.nr_open`):
+/// a login whose limits can't be set is refused. Never written where
+/// something is already higher.
+///
+/// What that changes, for programs that start with it rather than
+/// with 1,024: a program that still keeps its descriptors in `select`'s
+/// fixed set (1,024 of them) is no different until it holds 1,024
+/// files. Past that, today it is refused the next one, an error it can
+/// report; with this it is given number 1,024 or above, which the set
+/// has no room for, and it stops ("buffer overflow detected", in a
+/// program built with the checks Fedora builds its packages with) or
+/// writes over its own memory (without them). That is why logins and
+/// systemd start every program at 1,024. Nothing of Olo's uses
+/// `select`; what Olo's programs start has had their raised limit all
+/// along ([`raise_open_files`]).
+pub const OPEN_FILES_LIMIT: u64 = 1_048_576;
+
+/// The most the kernel allows of inotify's limits for each account
+/// (`fs.inotify.max_user_instances`, `fs.inotify.max_user_watches`: a
+/// C `int`): no limit, in effect, which Olo sets everywhere (Ben,
+/// 2026-12-09). What it costs: each watch a program adds holds about a
+/// kilobyte of the kernel's own memory, which is never swapped out, for
+/// as long as the watch lasts. With the limit, a program that adds
+/// watches without end (a fault, or a file manager following a whole
+/// disk) is refused once it reaches it; without, nothing stops it
+/// before memory does.
+pub const INOTIFY_MOST: u64 = 2_147_483_647;
+
+/// How many events inotify may hold for each program that follows
+/// files before it reads them (`fs.inotify.max_queued_events`; the
+/// kernel's default is 16,384). Not the kernel's most: this limit is
+/// what keeps a program that stops reading from filling the kernel's
+/// memory. Past it, the program is told it missed events
+/// (`IN_Q_OVERFLOW`) and looks again (the lead's ruling, 2026-12-09:
+/// no program of Olo's has met it).
+pub const INOTIFY_QUEUED: u64 = 1_048_576;
+
+/// The most the kernel allows of the files open on the whole computer
+/// (`fs.file-max`: a C `long`): no limit, in effect. systemd sets it so
+/// as the computer starts.
+pub const FILE_MAX_MOST: u64 = i64::MAX as u64;
+
 /// This program may keep as many files open as its account is allowed:
 /// the limit it starts with (RLIMIT_NOFILE's soft limit, 1,024 from a
 /// login, kept so low for programs that still use `select`) raised to
