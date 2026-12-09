@@ -40111,8 +40111,12 @@ carries them (`crates/armada-core/src/skills.rs`):
   The probe runs with nothing of any environment but the `PATH` the
   agent's own start has (Codex installed by npm runs by `node`, which
   may be on it alone), `HOME` and `CODEX_HOME` set to an empty folder
-  of its own (each ask its own: two at once took each other's away), in
-  a process group of its own: its leader's end is known by a pidfd, and
+  of its own (each ask its own: two at once took each other's away),
+  with none of the daemon's descriptors but its three (`fds::cloexec_from(3)`
+  as it starts, as every start of the daemon's: one that came by a
+  hand-over holds the people's listener and agents' terminals without
+  close-on-exec), in a process group of its own: its leader's end is
+  known by a pidfd, and
   the group is killed while the leader is still unreaped, so its id can
   be no other process's, then reaped. Not known: no flag and none of
   Armada's hooks, said in its start's line ("Codex here didn’t say it

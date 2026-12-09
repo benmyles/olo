@@ -118,7 +118,8 @@ fn ask(program: &Path, path: &str, scratch: &Path) -> Answer {
 }
 
 fn ask_in(program: &Path, path: &str, home: &Path) -> Answer {
-    let spawned = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args([BYPASS_HOOK_TRUST, "--version"])
         .env_clear()
         .env("PATH", path)
@@ -128,8 +129,17 @@ fn ask_in(program: &Path, path: &str, home: &Path) -> Answer {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .process_group(0)
-        .spawn();
+        .process_group(0);
+    // (Nothing of the daemon's but what it is given, as every start of the daemon's: one that
+    // came by a hand-over holds the people's listener and agents' terminals without the
+    // flag, and neither the program asked nor what it leaves outside its group may have
+    // them.)
+    // SAFETY: between fork and exec only system calls on the descriptor table, which
+    // allocate nothing.
+    unsafe {
+        command.pre_exec(|| olo_armada_proto::fds::cloexec_from(3));
+    }
+    let spawned = command.spawn();
     let mut child = match spawned {
         Ok(child) => child,
         Err(e) => {
@@ -244,7 +254,10 @@ mod tests {
 
     /// Only an exact yes is a yes: a program that refuses the flag (clap's exit 2), says
     /// something else, or doesn't answer in time is "not known", and the flag isn't passed;
-    /// a kept yes a start then refused is a refusal, the program unchanged.
+    /// a kept yes a start then refused is a refusal, the program unchanged. And the program
+    /// asked has none of the daemon's descriptors it wasn't given: its yes is said only where
+    /// a pipe the test holds open without close-on-exec (as a daemon that came by a
+    /// hand-over holds the people's listener) isn't open in it.
     #[test]
     fn only_an_exact_yes_passes_the_flag() {
         let dir = crate::engine::tests::short_test_dir("cf");
@@ -252,7 +265,17 @@ mod tests {
         let scratch = dir.join("scratch");
         let probes = Probes::default();
         let sh = "/bin/sh";
-        let yes = program(&dir, "yes", sh, r#"[ "$1" = --dangerously-bypass-hook-trust ] && [ "$2" = --version ] && [ "$CODEX_HOME" = "$HOME" ] && echo "codex-cli 0.174.0""#);
+        let mut ends = [0 as libc::c_int; 2];
+        // SAFETY: pipe fills the two integers it is given; neither end is close-on-exec.
+        assert_eq!(unsafe { libc::pipe(ends.as_mut_ptr()) }, 0, "{}", std::io::Error::last_os_error());
+        // SAFETY: the two descriptors pipe just made, the test's alone, closed as it ends.
+        let _ends = unsafe { (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) };
+        let yes = program(
+            &dir,
+            "yes",
+            sh,
+            &format!(r#"[ ! -e /proc/$$/fd/{} ] && [ "$1" = --dangerously-bypass-hook-trust ] && [ "$2" = --version ] && [ "$CODEX_HOME" = "$HOME" ] && echo "codex-cli 0.174.0""#, ends[0]),
+        );
         let refuses = program(&dir, "refuses", sh, "echo \"error: unexpected argument '--dangerously-bypass-hook-trust' found\" >&2; exit 2");
         let other = program(&dir, "other", sh, "echo 'codex 0.174.0'");
         let hangs = program(&dir, "hangs", sh, "sleep 30");

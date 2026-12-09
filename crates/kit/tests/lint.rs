@@ -14,7 +14,9 @@
 //! status on its line is clean; a check box whose label wraps keeps to its
 //! column, and takes a click on its words; a multi-line field's long hint
 //! wraps in it, the field as tall as it; a sidebar of sections as wide as
-//! `sidebar::width` shows each name whole, and one narrower is found cut.
+//! `sidebar::width` shows each name whole, and one narrower is found cut;
+//! a paragraph of at most three lines (`StringView::lines`) is three lines
+//! tall at every scale, its last ending at a word with "…", read whole.
 
 use olo_kit::{
     Child, Cx, Element, ParentElement as _, Styled as _, View, WindowOptions, div,
@@ -1810,5 +1812,105 @@ fn ui_lint_a_box_that_folds_is_a_latch_and_clean() {
         let latch = trees[0].1.iter().find(|n| n.role == "DisclosureTriangle").unwrap_or_else(|| panic!("no latch for agents: {:#?}", trees[0].1));
         assert_eq!((latch.name.as_deref(), latch.checked), (Some("Standup"), Some(open)));
         assert_eq!(trees[0].1.iter().any(|n| n.name.as_deref() == Some("Shipped the sign-in page")), open);
+    }
+}
+
+/// A paragraph of at most `most` lines (`StringView::lines`, or `wrap` where None), between
+/// two buttons, in a column `width` wide.
+struct Bounded {
+    text: &'static str,
+    most: Option<usize>,
+    width: f32,
+}
+
+impl View for Bounded {
+    type Message = ();
+
+    fn body(&mut self, _: &mut Cx<Self>) -> Element {
+        use olo_kit::widgets::StringView;
+        let words = StringView::new(self.text);
+        let words = match self.most {
+            Some(most) => words.lines(most),
+            None => words.wrap(true),
+        };
+        div()
+            .size_full()
+            .p(px(m::WINDOW_INSET))
+            .child(div().w(px(self.width)).flex().flex_col().child(Button::new("Above")).child(words).child(Button::new("Below")))
+    }
+}
+
+/// Five lines' worth of words in a column too narrow for them.
+const FIVE_LINES: &str = "Every program a folder's settings run, its hooks and status line, five servers more, and what the account's own settings bring";
+/// Words that take two lines of the same column.
+const TWO_LINES: &str = "Two lines of words, no more";
+
+/// What a `Bounded` shows at a scale.
+struct Seen {
+    scale: f32,
+    /// How tall its paragraph is: from the bottom of Above to the top of Below.
+    tall: f32,
+    /// The lines it draws, top first.
+    lines: Vec<String>,
+    /// What agents read.
+    read: Vec<String>,
+    /// What it noted as cut.
+    cut: Vec<String>,
+}
+
+/// What a `Bounded` shows at each of 1×, 1.5× and 2×.
+fn bounded(view: Bounded) -> Vec<Seen> {
+    let window = olo_kit::open_window(WindowOptions::new("Bounded", 300.0, 260.0), move |_| Bounded { ..view });
+    let mut out = Vec::new();
+    for scale in [1.0f32, 1.5, 2.0] {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !ask(&window, move |_, cx| {
+            cx.set_headless_scale(scale);
+            cx.scale_factor() == scale
+        }) {
+            assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        window.with(move |cx| {
+            let _ = tx.send((olo_kit::review::drawn_lines(cx), cx.cut_texts().into_iter().map(|(_, whole)| whole.to_string()).collect::<Vec<_>>()));
+        });
+        let (mut drawn, cut) = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("the window's looper answers");
+        let nodes = olo_kit::lint::nodes(&window);
+        let button = |name: &'static str| nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(olo_kit::words::tr(name))).unwrap_or_else(|| panic!("{scale}×: no {name}: {nodes:#?}")).clone();
+        let (above, below) = (button("Above"), button("Below"));
+        drawn.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let lines = drawn.into_iter().map(|(words, _, _)| words).filter(|w| w != olo_kit::words::tr("Above") && w != olo_kit::words::tr("Below")).collect();
+        let read = nodes.iter().filter(|n| n.role == "Label").filter_map(|n| n.name.clone()).collect();
+        out.push(Seen { scale, tall: below.y - (above.y + above.height), lines, read, cut });
+    }
+    window.close();
+    out
+}
+
+/// `StringView::lines(3)`: five lines' worth of words is three lines tall and no more at 1×,
+/// 1.5× and 2×, its third line ending where a word does, with "…", the whole read by agents
+/// and noted as cut (its tip); words that fit are drawn whole, as tall as `wrap` sets them,
+/// nothing noted. (Olo Agent Armada's agent head: what a folder brings, which grows with
+/// the folder, mustn't push the rest of the window away.)
+#[test]
+fn ui_lint_a_paragraph_of_at_most_three_lines_ends_at_a_word() {
+    let line = olo_kit::style::PLAIN_SIZE * olo_kit::style::LINE_HEIGHT;
+    for Seen { scale, tall, lines, read, cut } in bounded(Bounded { text: FIVE_LINES, most: Some(3), width: 120.0 }) {
+        assert!((tall - (3.0 * line).ceil()).abs() < 1.0, "{scale}×: {tall} tall, not three lines of {line}: {lines:?}");
+        assert_eq!(lines.len(), 3, "{scale}×: {lines:?}");
+        let last = lines[2].strip_suffix('…').unwrap_or_else(|| panic!("{scale}×: its last line has no “…”: {lines:?}")).trim_end();
+        let shown = format!("{} {} {last}", lines[0], lines[1]);
+        assert!(FIVE_LINES.starts_with(&shown) && FIVE_LINES[shown.len()..].starts_with(' '), "{scale}×: cut mid-word, or not the text's beginning: {lines:?}");
+        assert!(read.iter().any(|r| r == FIVE_LINES), "{scale}×: agents don't read it whole: {read:?}");
+        assert_eq!(cut, [FIVE_LINES], "{scale}×: its cut isn't noted (no tip)");
+    }
+    let wrapped = bounded(Bounded { text: TWO_LINES, most: None, width: 120.0 });
+    for (Seen { scale, tall, lines, read, cut }, Seen { tall: wrap_tall, .. }) in bounded(Bounded { text: TWO_LINES, most: Some(3), width: 120.0 }).into_iter().zip(wrapped) {
+        assert!((tall - wrap_tall).abs() < 1.0, "{scale}×: {tall} tall where wrap is {wrap_tall}");
+        assert!((tall - (2.0 * line).ceil()).abs() < 1.0, "{scale}×: {tall} tall, not its two lines: {lines:?}");
+        assert_eq!(lines.join(" "), TWO_LINES, "{scale}×: not drawn whole: {lines:?}");
+        assert!(read.iter().any(|r| r == TWO_LINES), "{scale}×: {read:?}");
+        assert!(cut.is_empty(), "{scale}×: noted as cut: {cut:?}");
     }
 }
