@@ -30856,7 +30856,12 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   points out of it). `tests/opener.rs` holds
   the opener to it with the built program; the demo shows each state for
   pictures (`OLO_POOL_DEMO_NOTE` with `_ERROR=1`, `OLO_POOL_DEMO_JOINED`
-  with `_NAME`, `OLO_POOL_DEMO_WAITING=1`).
+  with `_NAME`, `OLO_POOL_DEMO_WAITING=1`). The demo writes nothing of
+  the person's, whatever home it runs in: what would (the Clients
+  switches, Power, Set Aside…, Remove and the rest) the Hub's acts pass
+  over for it (`Hub::act`'s `_ if made_up`), a sign-in it answers with a
+  note, it neither moves nor retires the clients' settings as it starts,
+  and `olo-pool --put-back` refuses in it (`tests/demo.rs`).
 - **Clients** (`clients.rs`): "Claude Code uses the pool" sets
   `HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS` (the authority's certificate,
   added to what it trusts) and `NO_PROXY` (loopback) in Claude Code's

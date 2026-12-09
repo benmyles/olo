@@ -14167,9 +14167,6 @@ The day's hit rate, the pool's slots in use, and the last hours' builds and hits
 The default words, under a line that names no one.
 既定の文言で、誰の名前も挙げない行の下に渡されます。
 
-The demo sets nothing aside.
-デモでは何も別に保管しません。
-
 The device couldn't be disconnected.
 デバイスを切断できませんでした。
 

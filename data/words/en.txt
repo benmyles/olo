@@ -4720,7 +4720,6 @@ The copy is whole. What stayed is in “{}”.
 The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 The default words, under a line that names no one.
-The demo sets nothing aside.
 The device couldn't be disconnected.
 The device couldn't be removed.
 The device didn't connect.

@@ -14220,9 +14220,6 @@ Die Trefferquote des Tages, die belegten Plätze des Pools und die Builds und Tr
 The default words, under a line that names no one.
 Die vorgegebenen Worte, unter einer Zeile, die niemanden nennt.
 
-The demo sets nothing aside.
-Die Demo legt nichts beiseite.
-
 The device couldn't be disconnected.
 Das Gerät ließ sich nicht trennen.
 

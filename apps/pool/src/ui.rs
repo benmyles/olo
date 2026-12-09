@@ -1680,10 +1680,6 @@ impl Hub {
                 return;
             }
             Act::SetRecordAside => {
-                // (The demo touches nothing of the person's.)
-                if demo_enabled() {
-                    return self.set_note(Some((olo_kit::words::tr("The demo sets nothing aside.").to_string(), false).into()));
-                }
                 let proxy = self.proxy.clone();
                 let _ = std::thread::Builder::new().name("pool-record-aside".into()).spawn(move || proxy.send(Msg::RecordAside(clients::set_record_aside())));
                 return;

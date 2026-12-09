@@ -14220,9 +14220,6 @@ Het trefferpercentage van vandaag, de bezette plaatsen in de pool en de builds e
 The default words, under a line that names no one.
 De standaardwoorden, onder een regel die niemand noemt.
 
-The demo sets nothing aside.
-De demo zet niets opzij.
-
 The device couldn't be disconnected.
 De verbinding met het apparaat kon niet worden verbroken.
 

@@ -14167,9 +14167,6 @@ The day's hit rate, the pool's slots in use, and the last hours' builds and hits
 The default words, under a line that names no one.
 默认文字，在不署任何人名字的一行下提供。
 
-The demo sets nothing aside.
-演示不会将任何内容移到一旁。
-
 The device couldn't be disconnected.
 无法断开设备的连接。
 

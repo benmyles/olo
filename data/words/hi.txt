@@ -14220,9 +14220,6 @@ The day's hit rate, the pool's slots in use, and the last hours' builds and hits
 The default words, under a line that names no one.
 डिफ़ॉल्ट शब्द, ऐसी पंक्ति के नीचे जो किसी का नाम नहीं लेती।
 
-The demo sets nothing aside.
-डेमो कुछ भी अलग नहीं रखता।
-
 The device couldn't be disconnected.
 डिवाइस डिस्कनेक्ट नहीं हो सका।
 

@@ -14220,9 +14220,6 @@ Percentuale di riscontri di oggi, posti occupati nel pool e build e riscontri de
 The default words, under a line that names no one.
 Le parole predefinite, sotto una riga che non nomina nessuno.
 
-The demo sets nothing aside.
-La demo non mette da parte nulla.
-
 The device couldn't be disconnected.
 Non è stato possibile disconnettere il dispositivo.
 

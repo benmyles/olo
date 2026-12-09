@@ -14220,9 +14220,6 @@ Taxa de acertos do dia, vagas ocupadas no pool e compilações e acertos nas úl
 The default words, under a line that names no one.
 As palavras padrão, sob uma linha que não nomeia ninguém.
 
-The demo sets nothing aside.
-A demonstração não põe nada de lado.
-
 The device couldn't be disconnected.
 Não foi possível desconectar o dispositivo.
 

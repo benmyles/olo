@@ -14220,9 +14220,6 @@ La tasa de aciertos del día, las plazas del pool en uso y las compilaciones y a
 The default words, under a line that names no one.
 Las palabras predeterminadas, bajo una línea que no nombra a nadie.
 
-The demo sets nothing aside.
-La demo no aparta nada.
-
 The device couldn't be disconnected.
 No se pudo desconectar el dispositivo.
 

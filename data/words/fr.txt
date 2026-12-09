@@ -14220,9 +14220,6 @@ Le taux de succès du jour, les places du pool utilisées, et les compilations e
 The default words, under a line that names no one.
 Les mots par défaut, sous une ligne qui ne nomme personne.
 
-The demo sets nothing aside.
-La démo ne met rien de côté.
-
 The device couldn't be disconnected.
 L’appareil n’a pas pu être déconnecté.
 

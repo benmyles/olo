@@ -528,6 +528,14 @@ fn main() -> std::process::ExitCode {
         return ask_pool(&olo_token_pool::host::Ask::Restart, "Token Pool’s service is starting again; what it has under way finishes first.");
     }
     if let Some(i) = args.iter().position(|a| a == "--put-back") {
+        // (The demo is no pool and touches nothing of the person's: the
+        // clients' settings and the pool's record stay as they are, and
+        // nothing is made beside them. Until 2026-12-09 it put them back
+        // as the pool does; found-8.)
+        if demo {
+            eprintln!("olo-pool: the demo (OLO_POOL_DEMO) puts nothing back: run it without");
+            return std::process::ExitCode::FAILURE;
+        }
         let Some(p) = args.get(i + 1).and_then(|a| Provider::offered(a)) else {
             eprintln!("olo-pool: --put-back takes claude or codex");
             return std::process::ExitCode::FAILURE;

@@ -14167,9 +14167,6 @@ The day's hit rate, the pool's slots in use, and the last hours' builds and hits
 The default words, under a line that names no one.
 기본 문구이며 누구의 이름도 밝히지 않는 줄 아래에 전달됩니다.
 
-The demo sets nothing aside.
-데모는 아무것도 따로 두지 않습니다.
-
 The device couldn't be disconnected.
 기기의 연결을 끊을 수 없습니다.
 
