@@ -272,6 +272,9 @@ pub struct ArmadaEngine {
     /// Where a test holds the watch before it reads an agent for a look.
     #[cfg(test)]
     look_hold: deliver::AgentHold,
+    /// Where a test holds the watch's look at an agent once it has walked its processes.
+    #[cfg(test)]
+    walk_hold: deliver::AgentHold,
     /// Where a test holds an agent's typed road between its read and its take.
     #[cfg(test)]
     typing_hold: deliver::AgentHold,
@@ -956,6 +959,8 @@ impl ArmadaEngine {
             #[cfg(test)]
             look_hold: deliver::AgentHold::default(),
             #[cfg(test)]
+            walk_hold: deliver::AgentHold::default(),
+            #[cfg(test)]
             typing_hold: deliver::AgentHold::default(),
             #[cfg(test)]
             start_hold: deliver::AgentHold::default(),
@@ -1435,12 +1440,21 @@ impl ArmadaEngine {
                         saw_alive |= sess.is_alive();
                         #[cfg(test)]
                         eng.look_hold.here(&(sess.tree_id.clone(), sess.handle.clone()));
+                        // (Its processes walked before its record is read: the walk reads every
+                        // process on the machine, and its record is then no older than what
+                        // this look sees of its run. Read before it, on a busy machine where
+                        // the walk took 200 ms, the record was a new agent's "stopped" while
+                        // its start saved it and its run ended, and the look told nothing of
+                        // that end: found-10, the release's suite. Read after it, a record not
+                        // of this run is one whose start hasn't saved it yet.)
+                        let (proc_snap, res_stats) = sess.sample_resources();
+                        #[cfg(test)]
+                        eng.walk_hold.here(&(sess.tree_id.clone(), sess.handle.clone()));
                         let Ok(mut stored) = eng.db.get_agent(&sess.tree_id, &sess.handle) else { continue };
                         // (The state it had when read: what a request may change while this
                         // looks. See `save_look`.)
                         let mut read = LookRead::of(&stored);
                         let key = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone());
-                        let (proc_snap, res_stats) = sess.sample_resources();
                         stored.resources = res_stats;
 
                         if !sess.is_alive() {
@@ -11029,22 +11043,42 @@ for i in range(0, len(args), 2):
     /// end, for the next build to tell (here the hand-over undone, and told by this build as it
     /// lets go). (Before: the update waited for no tell, and one under way as the exec came was
     /// neither told nor handed over: the next build said its run "lost its terminal", -1.)
+    /// a's start saves its record and its run ends while a look of the watch's walks its
+    /// processes: that look tells the end by the record as it is after the walk. (Before: it
+    /// had read the record before, "stopped", and told nothing, and a stood "Starting" after
+    /// it: the release suite's two tries, where a look's walk is slow (found-10).)
     #[test]
     fn an_agents_end_as_the_daemon_is_updated_is_told_once_with_its_own_code() {
         let (eng, dir) = test_engine();
         project(&eng, "site");
         let go = |handle: &str| dir.join(format!("go-{handle}"));
-        for (handle, code) in [("a", 3), ("b", 4)] {
+        let agent = |handle: &str, code: i32| {
             let mut agent = AgentManifest::minimal("site", handle, CliKind::Command, dir.to_string_lossy());
             agent.flags = vec!["/bin/sh".into(), "-c".into(), format!("while [ ! -e {} ]; do sleep 0.01; done; exit {code}", go(handle).display())];
-            let made = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: agent, start_now: true } });
-            assert!(made.ok, "{:?}", made.error);
-        }
-        let state = |handle: &str| eng.db.get_agent("site", handle).unwrap().state;
-        until("their runs", 20, &|| ["a", "b"].iter().all(|h| matches!(state(h), AgentState::Starting | AgentState::Working)));
-        // (a's end held as the watch tells it, the update coming meanwhile.)
-        eng.tell_hold.hold(("site".to_owned(), "a".to_owned()));
+            RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: agent, start_now: true } }
+        };
+        let made = eng.handle(agent("b", 4));
+        assert!(made.ok, "{:?}", made.error);
+        // (A look at a held once it has walked a's processes, come while a's start was held
+        // before saving a's record: the start saves it and a's run ends, all inside that one
+        // look. Then a's end held as the watch tells it, the update coming meanwhile.)
+        let a = ("site".to_owned(), "a".to_owned());
+        eng.start_hold.hold(a.clone());
+        eng.walk_hold.hold(a.clone());
+        eng.tell_hold.hold(a.clone());
+        let starting = {
+            let (eng, asked) = (eng.clone(), agent("a", 3));
+            std::thread::spawn(move || eng.handle(asked))
+        };
+        assert!(eng.start_hold.reached(30), "a's start never came to its run");
+        assert!(eng.walk_hold.reached(30), "no look came to a while its start was held");
+        eng.start_hold.let_go();
+        let made = starting.join().unwrap();
+        assert!(made.ok, "{:?}", made.error);
         std::fs::write(go("a"), "").unwrap();
+        until("a's end", 20, &|| eng.ptys.get("site", "a").is_some_and(|s| !s.is_alive()));
+        eng.walk_hold.let_go();
+        let state = |handle: &str| eng.db.get_agent("site", handle).unwrap().state;
         assert!(eng.tell_hold.reached(30), "a's end never came to be told");
         let hold = eng.hold_end_tells();
         assert_eq!(hold.under_way(), 1, "the update doesn't wait for a's end being told");
@@ -11063,7 +11097,9 @@ for i in range(0, len(args), 2):
         // (Not handed over after all: b's end told here once the tells are let go.)
         eng.ptys.resume_after_handoff(&entries);
         drop(hold);
-        until("b's end told", 20, &|| state("b") == AgentState::Exited { code: 4 });
+        // (Its event, told after its state is saved: waited for, then the rest read.)
+        until("b's end told", 20, &|| events_of(&eng, EventKind::AgentExited).iter().any(|e| e.handle.as_deref() == Some("b")));
+        assert_eq!(state("b"), AgentState::Exited { code: 4 });
         let exited = events_of(&eng, EventKind::AgentExited);
         let mut told = exited.iter().map(|e| e.handle.clone().unwrap_or_default()).collect::<Vec<_>>();
         told.sort();
