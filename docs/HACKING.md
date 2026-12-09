@@ -3694,7 +3694,7 @@ it.
   the words in the failure colour made readable on the panel, 5 points
   between: mark, words and ring one severity, where an amber triangle
   beside red words said two at once; `warning_mark` is the amber
-  triangle, for a warning), the
+  triangle, for a warning, in a banner's `WARNING_AMBER`), the
   whole row one "Error" to agents with its words as its name; for a
   form's field or a row's action that went wrong, said once where it
   happened, `metrics::TIGHT` under the field and in from its left

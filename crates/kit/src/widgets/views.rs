@@ -7,7 +7,7 @@ use olo_interface::{
 use olo_kit_base::metrics as m;
 use smallvec::SmallVec;
 
-use crate::{agent, style, theme};
+use crate::{agent, style, theme, widgets::banner::WARNING_AMBER};
 
 /// BStringView: a line of plain text, its capitals centred in a control's
 /// height (so it lines up with the controls beside it).
@@ -430,9 +430,7 @@ pub fn error_mark(g: &mut Painter, left: Pixels, baseline: Pixels) {
     style::fill_rect(g, Bounds::from_corners(at(sx, dot), at(sx + stem, dot + stem)), ink);
 }
 
-/// The warning's amber, as Olo's warning fills are, in both looks (its
-/// "!" dark on it).
-const WARNING_FILL: [u8; 4] = [0xE3, 0xA0, 0x08, 0xFF];
+/// The "!" on the warning's amber ([`WARNING_AMBER`]), dark in both looks.
 const WARNING_INK: [u8; 4] = [0x1F, 0x1A, 0x10, 0xFF];
 
 /// A flat warning triangle for beside text: [`ERROR_MARK`] across, its
@@ -450,7 +448,7 @@ pub fn warning_mark(g: &mut Painter, left: Pixels, baseline: Pixels) {
     let mut path = olo_interface::PathBuilder::fill();
     path.add_polygon(&[at(mid, y0), at(x0 + w, y1), at(x0, y1)], true);
     if let Ok(path) = path.build() {
-        g.paint_path(path, style::c(WARNING_FILL));
+        g.paint_path(path, style::c(WARNING_AMBER));
     }
     // The "!": a stem and a dot, as wide as a stroke of the text beside.
     let stem = (1.5 * s).round().max(1.0);

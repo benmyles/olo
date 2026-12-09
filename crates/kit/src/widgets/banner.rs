@@ -30,7 +30,10 @@ pub enum Tone {
 }
 
 /// True amber: a warning's frame (its title in the palette's warning ink,
-/// made readable on its fill).
+/// made readable on its fill), and the fill of the warning's triangle
+/// ([`warning_mark`](super::warning_mark)). One colour in every look, light
+/// and dark: the palette's `warning` is another, an ink each look makes to
+/// be read as text on its panels.
 pub const WARNING_AMBER: Rgba = [0xE3, 0xA0, 0x08, 0xFF];
 
 impl Tone {
