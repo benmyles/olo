@@ -786,7 +786,7 @@ impl Remote for Armada {
     }
 
     fn read_to_cache(&self, rex: &RexPath) -> Result<PathBuf, String> {
-        fetch(rex, &olo_xdg::cache_dir().join("armada-open"))
+        fetch(rex, &crate::config::account_file(olo_xdg::cache_dir().join("armada-open")))
     }
 }
 

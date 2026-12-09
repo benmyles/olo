@@ -191,10 +191,15 @@ impl ArmadaConn {
         if host.is_local() {
             #[cfg(unix)]
             {
-                let sock_path = host.socket_path.as_ref().map(PathBuf::from).or_else(|| std::env::var(ENV_SOCK).ok().filter(|s| !s.is_empty()).map(PathBuf::from)).unwrap_or_else(|| {
-                    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
-                    PathBuf::from(home).join(".local/state/olo-armada").join(SOCKET_NAME)
-                });
+                let sock_path = match &host.socket_path {
+                    Some(sock) => PathBuf::from(sock),
+                    // (The account's daemon: a test's host names a socket of its own, never
+                    // this, whatever its environment names.)
+                    None => crate::config::account_file(std::env::var(ENV_SOCK).ok().filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| {
+                        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+                        PathBuf::from(home).join(".local/state/olo-armada").join(SOCKET_NAME)
+                    })),
+                };
                 let user =
                     UserIdentity { handle: local_user.handle.clone(), email: local_user.email.clone(), display_name: local_user.display_name.clone(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
                 let conn = Self::LocalUnix { sock_path, user: user.clone(), next_id: AtomicU64::new(1), wait: ANSWER_WAIT };
@@ -1030,7 +1035,7 @@ fn known_hosts_file() -> PathBuf {
     if let Some(file) = TEST_KNOWN_HOSTS.get() {
         return file.clone();
     }
-    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".ssh/known_hosts")
+    crate::config::account_file(PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".ssh/known_hosts"))
 }
 
 /// A known-hosts file of the tests' own: a test never writes in the person's.

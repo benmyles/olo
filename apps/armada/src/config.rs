@@ -6,7 +6,7 @@
 //! - Linux: `$XDG_CONFIG_HOME/olo-agent-armada/hosts.json` (or `~/.config/olo-agent-armada/hosts.json`)
 //! - macOS: `~/Library/Application Support/Olo Agent Armada/hosts.json`
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -249,12 +249,60 @@ pub fn config_dir() -> PathBuf {
     }
 }
 
+/// The account's settings file. Never a test's: a test's window keeps its own
+/// ([`AppFiles::of_a_test`]), and a test that reaches the account's panics.
 pub fn config_path() -> PathBuf {
-    config_dir().join("hosts.json")
+    account_file(config_dir().join("hosts.json"))
 }
 
 pub fn load_config() -> ClientConfig {
     load_config_at(&config_path())
+}
+
+/// `path`, one of the account's own files (its settings, where Activity saved each item, its
+/// Downloads, its known hosts, the cache it opens a host's files from), as the app reaches it.
+/// Under test, only where it is in a test's own folder (a test given a home of its own, as
+/// `pin_files`' is): a test that reaches the account's files panics. (Every test window
+/// saved its made-up hosts over the account's settings as it connected, found-7.)
+pub(crate) fn account_file(path: PathBuf) -> PathBuf {
+    #[cfg(test)]
+    assert!(crate::test_dir::is_a_tests(&path), "a test reached one of the account's files, {}: give it one of its own", path.display());
+    path
+}
+
+/// The account's files a window of the app keeps as it goes: its settings, and where
+/// Activity saved each item. A test's window keeps them in a folder of its own.
+pub(crate) struct AppFiles {
+    pub(crate) hosts: PathBuf,
+    pub(crate) activity_saved: PathBuf,
+    /// (A test's window's folder, removed with the window.)
+    #[cfg(test)]
+    _dir: Option<crate::test_dir::TestDir>,
+}
+
+impl AppFiles {
+    /// The account's.
+    pub(crate) fn the_accounts() -> AppFiles {
+        AppFiles {
+            hosts: config_path(),
+            activity_saved: account_file(crate::activity_tab::Saved::file_in(&olo_kit::state_dir())),
+            #[cfg(test)]
+            _dir: None,
+        }
+    }
+
+    /// A test's window's: in a folder of the window's own, made as it first saves and removed
+    /// with it; or the account's where the test was given a home of its own (`pin_files`',
+    /// whose window opened after finds what the first saved).
+    #[cfg(test)]
+    pub(crate) fn of_a_test() -> AppFiles {
+        let (hosts, activity_saved) = (config_dir().join("hosts.json"), crate::activity_tab::Saved::file_in(&olo_kit::state_dir()));
+        if crate::test_dir::is_a_tests(&hosts) && crate::test_dir::is_a_tests(&activity_saved) {
+            return AppFiles { hosts, activity_saved, _dir: None };
+        }
+        let dir = crate::test_dir::TestDir::unmade("window-files");
+        AppFiles { hosts: dir.join("hosts.json"), activity_saved: dir.join("saved.json"), _dir: Some(dir) }
+    }
 }
 
 /// [`load_config`] of the hosts file `p`.
@@ -285,10 +333,11 @@ pub(crate) fn load_config_at(p: &std::path::Path) -> ClientConfig {
     cfg
 }
 
-pub fn save_config(cfg: &ClientConfig) -> std::io::Result<()> {
-    let dir = config_dir();
-    std::fs::create_dir_all(&dir)?;
-    let path = config_path();
+/// `cfg` in place of the settings file `path` (the window's, [`AppFiles`]).
+pub fn save_config_at(path: &Path, cfg: &ClientConfig) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, serde_json::to_vec_pretty(cfg).map_err(std::io::Error::other)?)?;
     #[cfg(unix)]

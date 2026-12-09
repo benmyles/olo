@@ -14,7 +14,7 @@
 //! says so.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -128,7 +128,8 @@ pub struct ActivityPane {
 }
 
 impl ActivityPane {
-    pub fn new() -> Self {
+    /// Its pane, keeping where it saved each item in `saved_at`.
+    pub fn new(saved_at: PathBuf) -> Self {
         ActivityPane {
             tree_id: None,
             host: String::new(),
@@ -146,7 +147,7 @@ impl ActivityPane {
             want: None,
             confirm: None,
             saving: None,
-            saved: Saved::load(),
+            saved: Saved::load_at(saved_at),
             checked: String::new(),
             asking: false,
             again: false,
@@ -199,29 +200,38 @@ pub enum ActivityMsg {
 /// Where this app saved the files of each tree on each host: this computer's own.
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Saved {
+    /// Where it is kept (the window's, [`crate::config::AppFiles`]).
+    #[serde(skip)]
+    path: PathBuf,
     #[serde(default)]
     hosts: BTreeMap<String, BTreeMap<String, BTreeMap<String, PathBuf>>>,
 }
 
 impl Saved {
-    fn path() -> PathBuf {
-        olo_kit::state_dir().join("armada").join("saved.json")
+    /// Its file in the state folder `state` (`olo_kit::state_dir()`, the account's).
+    pub(crate) fn file_in(state: &Path) -> PathBuf {
+        state.join("armada").join("saved.json")
     }
 
-    fn load() -> Saved {
-        std::fs::read(Self::path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    fn load_at(path: PathBuf) -> Saved {
+        let saved = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        Saved { path, ..saved }
     }
 
-    /// Written whole beside the app's other state (a few KB: a moment).
+    /// Written whole beside the app's other state (a few KB: a moment). Not one read from
+    /// anywhere but its file (a test's), which has nowhere to go.
     fn keep(&self) {
-        let path = Self::path();
+        let path = &self.path;
+        if path.as_os_str().is_empty() {
+            return;
+        }
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
         if let Ok(json) = serde_json::to_vec(self) {
             let part = path.with_extension("json.part");
             if std::fs::write(&part, json).is_ok() {
-                let _ = std::fs::rename(&part, &path);
+                let _ = std::fs::rename(&part, path);
             }
         }
     }

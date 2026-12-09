@@ -71,7 +71,7 @@ use olo_kit::{
 use olo_theme::{Rgba, ThemeMode};
 use serde::{Deserialize, Serialize};
 
-use crate::config::{ClientConfig, HostEntry, LocalUserConfig, load_config, save_config};
+use crate::config::{AppFiles, ClientConfig, HostEntry, LocalUserConfig, load_config, load_config_at, save_config_at};
 use crate::host_dialog::ManageHostsDialog;
 use crate::host_wizard::{HostDeprovisionWizard, HostSetupWizard};
 use crate::launch_lead_dialog::LaunchLeadDialog;
@@ -505,6 +505,8 @@ struct ArmadaApp {
     standalone: bool,
     standalone_csd: bool,
     config: ClientConfig,
+    /// Where it keeps its settings and Activity's places: the account's (a test's own).
+    files: AppFiles,
     conn: Option<Arc<ArmadaConn>>,
     /// The connected host's daemon is another build than this app's own: Update… offered.
     daemon_behind: bool,
@@ -753,11 +755,20 @@ struct ArmadaApp {
 
 impl ArmadaApp {
     fn new(saved: Option<SavedWindowState>, cx: &mut Cx<Self>) -> Self {
-        Self::with_config(saved, load_config(), cx)
+        let files = AppFiles::the_accounts();
+        let config = load_config_at(&files.hosts);
+        Self::with_files(saved, config, files, cx)
     }
 
-    /// The window with `config`'s hosts (a test's: none, so nothing is dialled).
+    /// The window with `config`'s hosts, keeping its files in a folder of its own (a test's).
+    #[cfg(test)]
     fn with_config(saved: Option<SavedWindowState>, config: ClientConfig, cx: &mut Cx<Self>) -> Self {
+        Self::with_files(saved, config, AppFiles::of_a_test(), cx)
+    }
+
+    /// The window with `config`'s hosts (a test's: none, so nothing is dialled), keeping its
+    /// settings and Activity's places in `files`.
+    fn with_files(saved: Option<SavedWindowState>, config: ClientConfig, files: AppFiles, cx: &mut Cx<Self>) -> Self {
         let typing_conn: TypingConn = Arc::new((olo_sync::Mutex::new(None), olo_sync::Condvar::new()));
         let typing_lost = cx.messenger();
         let pty_tx = pty_writer(typing_conn.clone(), move |told| {
@@ -911,7 +922,8 @@ impl ArmadaApp {
             pins: Vec::new(),
             pins_pane: Default::default(),
             pin_drawing: Default::default(),
-            activity: crate::activity_tab::ActivityPane::new(),
+            activity: crate::activity_tab::ActivityPane::new(files.activity_saved.clone()),
+            files,
             arrivals: Default::default(),
             selected_vault_item: None,
             fill_choice: None,
@@ -1300,7 +1312,7 @@ impl ArmadaApp {
             self.board_pane.fleet.tree_changed();
         }
         self.config.active_host_id = Some(host.id.clone());
-        let _ = save_config(&self.config);
+        let _ = save_config_at(&self.files.hosts, &self.config);
         self.connecting = true;
         self.connection_error = None;
         self.call_trouble = None;
@@ -4101,7 +4113,7 @@ impl ArmadaApp {
             Msg::KeepAgentsSudo => {
                 if let Some(host) = self.config.active_host_id.clone().and_then(|id| self.config.hosts.iter_mut().find(|h| h.id == id)) {
                     host.agents_sudo_kept = true;
-                    let _ = save_config(&self.config);
+                    let _ = save_config_at(&self.files.hosts, &self.config);
                 }
                 cx.invalidate();
             }
@@ -4145,7 +4157,7 @@ impl ArmadaApp {
                 self.config.hosts = hosts;
                 self.config.active_host_id = active_id.clone();
                 self.config.user = user;
-                let _ = save_config(&self.config);
+                let _ = save_config_at(&self.files.hosts, &self.config);
                 // (Its keys off, or its address changed, from now: not at the reconnection.)
                 self.keys_channel_still_allowed();
                 if reconnect {
@@ -4168,7 +4180,7 @@ impl ArmadaApp {
                     self.config.hosts.push(host.clone());
                 }
                 self.config.active_host_id = Some(host.id.clone());
-                let _ = save_config(&self.config);
+                let _ = save_config_at(&self.files.hosts, &self.config);
                 // (As Manage Hosts does: its keys off, or its address changed, from now.)
                 self.keys_channel_still_allowed();
                 self.connect_host(&host.id, cx);
@@ -4192,7 +4204,7 @@ impl ArmadaApp {
                 if self.config.active_host_id.as_deref() == Some(host_id.as_str()) && !is_local {
                     self.config.active_host_id = self.config.hosts.first().map(|h| h.id.clone());
                 }
-                let _ = save_config(&self.config);
+                let _ = save_config_at(&self.files.hosts, &self.config);
                 if !is_local && let Some(hid) = self.config.active_host_id.clone() {
                     self.connect_host(&hid, cx);
                 }
@@ -4502,7 +4514,7 @@ impl ArmadaApp {
             Msg::CloseVaultNotice => {
                 if let Some(key) = self.vault_notice_key().filter(|key| !self.config.vault_notices_closed.contains(key)) {
                     self.config.vault_notices_closed.push(key);
-                    let _ = save_config(&self.config);
+                    let _ = save_config_at(&self.files.hosts, &self.config);
                 }
                 cx.invalidate();
             }
@@ -4793,7 +4805,7 @@ impl ArmadaApp {
                     }
                 }
                 let look = look.clone();
-                let _ = save_config(&self.config);
+                let _ = save_config_at(&self.files.hosts, &self.config);
                 self.terminal.update(cx, |t, cx| t.set_look(look.clone(), cx));
                 self.jobs_pane.output.update(cx, |t, cx| t.set_look(look, cx));
                 cx.invalidate();
@@ -5371,7 +5383,7 @@ impl ArmadaApp {
                 if self.standalone {
                     theme::set_standalone_mode(mode);
                     self.config.standalone_theme = Some(if mode == ThemeMode::Dark { "dark".into() } else { "light".into() });
-                    let _ = save_config(&self.config);
+                    let _ = save_config_at(&self.files.hosts, &self.config);
                     cx.invalidate();
                 }
             }

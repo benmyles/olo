@@ -1255,11 +1255,22 @@ fn upload_said(local_path: &Path) -> String {
 /// person's cache folder (`$XDG_CACHE_HOME/olo-agent-armada/daemon`), where set-up reads
 /// what it sends. None where the app carries none for that machine.
 fn carried_daemon_file(arch: &str) -> Option<PathBuf> {
+    carried_daemon_file_in(&carried_daemon_folder()?, arch)
+}
+
+/// Where the daemon carried is kept to be sent from: the account's cache folder; a test's,
+/// beside its build, as its test hosts' daemon is (`tree_daemon`). (Tests that read a
+/// host's probe kept it in the account's, and took out the other builds' there, the app's
+/// own installed one's too, found-7.)
+fn carried_daemon_folder() -> Option<PathBuf> {
+    if cfg!(test) {
+        return std::env::current_exe().ok()?.ancestors().nth(2).map(|target| target.join("armada-test-daemon"));
+    }
     let cache = std::env::var_os("XDG_CACHE_HOME")
         .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").filter(|dir| !dir.is_empty()).map(|home| PathBuf::from(home).join(".cache")))?;
-    carried_daemon_file_in(&cache.join("olo-agent-armada/daemon"), arch)
+    Some(cache.join("olo-agent-armada/daemon"))
 }
 
 /// [`carried_daemon_file`], kept in `dir`: written once to a file named by its build;

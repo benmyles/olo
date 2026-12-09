@@ -59,7 +59,7 @@ pub fn runs_code(path: &Path) -> bool {
 /// Downloads ▸ Olo Agent Armada ▸ HOST: where what is saved from a host goes.
 pub fn save_folder(host_label: &str) -> PathBuf {
     let downloads = olo_xdg::user_dir("DOWNLOAD").unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Downloads"));
-    downloads.join("Olo Agent Armada").join(f::safe_name(host_label))
+    crate::config::account_file(downloads.join("Olo Agent Armada").join(f::safe_name(host_label)))
 }
 
 /// An item's bytes as the host gives them after `answer` (a `get`'s first), put in

@@ -10,11 +10,27 @@ pub(crate) struct TestDir(PathBuf);
 impl TestDir {
     /// `/var/tmp/olo-armada-KIND-` and 12 random hex digits, made.
     pub(crate) fn new(kind: &str) -> TestDir {
-        let id = olo_armada_proto::new_id();
-        let dir = TestDir(PathBuf::from(format!("/var/tmp/olo-armada-{kind}-{}", &id[id.len() - 12..])));
+        let dir = Self::unmade(kind);
         std::fs::create_dir_all(&dir.0).unwrap();
         dir
     }
+
+    /// [`TestDir::new`]'s name, made by what first writes in it (a test window's, which most
+    /// windows never save in, and some tests never close).
+    pub(crate) fn unmade(kind: &str) -> TestDir {
+        let id = olo_armada_proto::new_id();
+        TestDir(PathBuf::from(format!("/var/tmp/olo-armada-{kind}-{}", &id[id.len() - 12..])))
+    }
+}
+
+/// Whether `path` is in a test's own folder (a [`TestDir`]'s, `/var/tmp/olo-armada-…`), as
+/// a test's own home is (`pin_files`'): what a test may reach of the account's files
+/// ([`crate::config::account_file`]).
+pub(crate) fn is_a_tests(path: &Path) -> bool {
+    use std::path::Component;
+    path.strip_prefix("/var/tmp").ok().is_some_and(|rest| {
+        rest.components().all(|part| matches!(part, Component::Normal(_))) && rest.components().next().is_some_and(|folder| folder.as_os_str().to_string_lossy().starts_with("olo-armada-"))
+    })
 }
 
 impl std::ops::Deref for TestDir {
