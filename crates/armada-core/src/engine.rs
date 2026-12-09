@@ -14276,8 +14276,8 @@ exec cat"#;
                     other => panic!("{other:?} {:?}", reply.error),
                 }
             });
-            // (Held before anything else is asked.)
-            let until = Instant::now() + Duration::from_secs(5);
+            // (Held before anything else is asked: 30 s is only a busy computer's.)
+            let until = Instant::now() + Duration::from_secs(30);
             while eng.endpoints.get("site", "b-1").is_none_or(|ep| ep.waiter.lock().unwrap().is_none()) {
                 assert!(Instant::now() < until, "never held");
                 std::thread::sleep(Duration::from_millis(10));
@@ -14303,17 +14303,19 @@ exec cat"#;
         assert_eq!((receipt.status, receipt.via), (DeliveryStatus::Delivered, Some(olo_armada_proto::DeliveryRoad::IdleWake)));
         assert!(second.join().unwrap().is_some_and(|w| w.ends_with("]\nat rest")));
 
-        // (Something kept, at rest, as its waiter comes: given at once. It waited a second
-        // on itself to be told its words written, which only it could write, 2026-12-08.)
+        // (Something kept, at rest, as its waiter comes: given at once, never waiting on
+        // itself to be told its words written, which only it could write: it waited out
+        // `WAKE_WRITTEN_WITHIN`, a second, 2026-12-08. That wait counted, not timed: a busy
+        // computer stretched a sound one past 0.5 s, cost-tests.)
         assert_eq!(hook(&eng, serde_json::json!({ "hook_event_name": "Stop" })), None);
         let receipt = send_to(&eng, "b-1", "kept before it came");
         assert_ne!(receipt.status, DeliveryStatus::Delivered, "{receipt:?}");
-        let asked = Instant::now();
+        let waits = eng.clock_waits(deliver::WAKE_WRITTEN);
         let reply = eng.handle(RpcEnvelope { id: 7, caller: caller.clone(), request: Request::AgentHookWait { harness: CliKind::Claude } });
-        let took = asked.elapsed();
         eng.request_answered(true);
         assert!(matches!(&reply.data, Some(ResponseData::HookAnswer { stdout: Some(w) }) if w.ends_with("]\nkept before it came")), "{:?}", reply.data);
-        assert!(took < Duration::from_millis(500), "its waiter given it after {took:?}");
+        let waited = eng.clock_waits(deliver::WAKE_WRITTEN) - waits;
+        assert_eq!(waited, 0, "its waiter waited {waited} time(s) on itself to be told its words written");
 
         // (A turn's end that held a message, its hook gone before its answer was read: its
         // turn ended all the same, so its waiter is given it then. It waited for the typed

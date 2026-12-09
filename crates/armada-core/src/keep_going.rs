@@ -216,9 +216,12 @@ impl ArmadaEngine {
         }
     }
 
-    /// A wait of the code's on the engine's clock, `what`, its deadline set: counted in a
-    /// test, which turns a held clock past that deadline only once it is set (turned sooner,
-    /// the deadline is set from the clock turned, and no turn passes it); nothing on a host.
+    /// A wait of the code's, `what`, begun: counted in a test; nothing on a host. One on the
+    /// engine's clock, its deadline set: a test turns a held clock past that deadline only
+    /// once it is set (turned sooner, the deadline is set from the clock turned, and no turn
+    /// passes it). One by the real clock that a test says isn't made
+    /// ([`deliver::WAKE_WRITTEN`](super::deliver::WAKE_WRITTEN)): counted, which no bound of
+    /// time can tell on a busy computer.
     pub(super) fn clock_wait_set(&self, what: &'static str) {
         #[cfg(test)]
         {

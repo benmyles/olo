@@ -30,6 +30,9 @@ tracing.workspace = true
 zeroize = "1"
 
 [dev-dependencies]
+# (What SQLite does counted in a test, its machine's steps: `progress_handler`. Its tests
+# alone: the daemon's build has no hooks.)
+rusqlite = { version = "0.38", features = ["hooks"] }
 # (Codex's settings read back as Codex reads them, in a test.)
 toml = "1.1"
 olo-ssh-sign = { workspace = true, features = ["test-keys"] }

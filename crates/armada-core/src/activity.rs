@@ -1508,15 +1508,18 @@ mod tests {
         let ana = person("ana");
         let seqs = list(&eng, &ana, &[], false).items.into_iter().flat_map(|i| i.seqs).collect();
         ask(&eng, &ana, Request::ActivityMark { tree_id: "site".into(), seqs, seen: Some(true), archived: None }).unwrap();
-        // (The apps told once a second, the first at once, the last the newest.)
-        std::thread::sleep(PINS_PUSHED_EVERY + Duration::from_millis(300));
-        let told: Vec<serde_json::Value> = pushes
-            .try_iter()
-            .filter_map(|p| match p {
-                ServerPush::PinsUpdated { pins, .. } => Some(pins[0].data["n"].clone()),
-                _ => None,
-            })
-            .collect();
+        // (The apps told once a second, the first at once, the last the newest: waited for,
+        // the writer making its held push by the real clock, later on a busy computer: a
+        // fixed second and 0.3 s heard 26 and 28 of 30 last. 30 s is only a busy computer's.)
+        let mut told: Vec<serde_json::Value> = Vec::new();
+        let until = std::time::Instant::now() + Duration::from_secs(30);
+        while told.last() != Some(&serde_json::json!(30)) {
+            match pushes.recv_timeout(until.saturating_duration_since(std::time::Instant::now())) {
+                Ok(ServerPush::PinsUpdated { pins, .. }) => told.push(pins[0].data["n"].clone()),
+                Ok(_) => {}
+                Err(_) => panic!("the newest, 30, not pushed in 30 s; pushed: {told:?}"),
+            }
+        }
         // (However loaded the machine: the first at once, then never two in a second.)
         let most = 1 + began.elapsed().as_millis().div_ceil(PINS_PUSHED_EVERY.as_millis()) as usize;
         assert!((2..=most).contains(&told.len()), "{} pushes in {:?}: {told:?}", told.len(), began.elapsed());
@@ -1898,13 +1901,20 @@ mod tests {
     }
 
     /// A list costs what it lists, not what the tree has done: a tree of a million events
-    /// of other kinds and 200 of Activity's is listed in a few milliseconds, each read of
-    /// the database holding its one lock for less. (Before, every event of the tree was read
-    /// under the lock: 0.9 s at 1.35 million.)
+    /// of other kinds and 200 of Activity's is listed for what a tree of those 200 alone
+    /// is, and so is the read that holds the database's one lock (the reach). Counted in
+    /// what SQLite does, its machine's steps, not in milliseconds: a busy computer stretched
+    /// a sound list past the 200 ms it was given (207 ms to 1.18 s, cost-tests). (Before,
+    /// every event of the tree was read under the lock: 0.9 s at 1.35 million.)
     #[test]
     fn a_list_costs_what_it_lists_not_what_the_tree_has_done() {
         let (eng, dir) = test_engine();
         site(&eng);
+        // (The same 200 alone, in a tree of their own.)
+        project(&eng, "calm");
+        let calm = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: AgentManifest::minimal("calm", "b-2", CliKind::Command, "/srv/calm"), start_now: false } });
+        assert!(calm.ok, "{:?}", calm.error);
+        let calm = eng.db.get_agent("calm", "b-2").unwrap();
         let made = std::time::Instant::now();
         let agent = eng.db.get_agent("site", "b-2").unwrap();
         let kind = serde_json::to_string(&EventKind::PeerMessage).unwrap();
@@ -1921,18 +1931,51 @@ mod tests {
             });
             let item = format!("f-{block}");
             eng.db.append_event("site", Some(&agent.agent_id), Some("b-2"), EventKind::FileSent, "sent", serde_json::json!({ "item_id": item, "name": "out.log", "size": 10 }), None).unwrap();
+            eng.db.append_event("calm", Some(&calm.agent_id), Some("b-2"), EventKind::FileSent, "sent", serde_json::json!({ "item_id": item, "name": "out.log", "size": 10 }), None).unwrap();
         }
         let made = made.elapsed();
-        let ben = person("ben");
-        let took = std::time::Instant::now();
-        let page = list(&eng, &ben, &[], false);
-        let took = took.elapsed();
-        let held = std::time::Instant::now();
-        let reach = eng.db.activity_reach("site", "ben", ACTIVITY_REACH).unwrap();
-        let held = held.elapsed();
-        eprintln!("1,000,000 events and 200 of Activity's (made in {made:?}): the list in {took:?}, its longest hold of the lock (the reach, {} rows) {held:?}", reach.len());
-        assert_eq!((page.total, page.items.len()), (200, 200));
-        assert!(took < Duration::from_millis(200) && held < Duration::from_millis(50), "the list took {took:?}, the reach held the lock {held:?}");
+        // (The steps of the daemon's one connection taken on this thread: what the list and
+        // the reach ask of it, nothing another thread of the engine reads meanwhile.)
+        let steps = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let (counted, me) = (steps.clone(), std::thread::current().id());
+        eng.db.with_conn(|c| {
+            c.progress_handler(
+                1,
+                Some(move || {
+                    if std::thread::current().id() == me {
+                        counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    false
+                }),
+            )
+            .unwrap()
+        });
+        let step = || steps.load(std::sync::atomic::Ordering::Relaxed);
+        let dana = person("dana");
+        // (A tree's list, then its reach: each one's steps and time.)
+        let cost = |tree: &str| {
+            let (from, at) = (step(), std::time::Instant::now());
+            let page = match ask(&eng, &dana, Request::ActivityList { tree_id: tree.into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: None }) {
+                Ok(ResponseData::Activity(page)) => page,
+                other => panic!("{tree}: no page: {other:?}"),
+            };
+            let listed = (step() - from, at.elapsed());
+            assert_eq!((page.total, page.items.len()), (200, 200), "{tree}");
+            let (from, at) = (step(), std::time::Instant::now());
+            let reach = eng.db.activity_reach(tree, "dana", ACTIVITY_REACH).unwrap();
+            assert_eq!(reach.len(), 200, "{tree}");
+            (listed, (step() - from, at.elapsed()))
+        };
+        let (calm, site) = (cost("calm"), cost("site"));
+        eprintln!(
+            "1,000,000 events and 200 of Activity's (made in {made:?}): the list {} steps ({:?}), the reach under the lock {} ({:?}); the 200 alone: {} ({:?}), {} ({:?})",
+            site.0.0, site.0.1, site.1.0, site.1.1, calm.0.0, calm.0.1, calm.1.0, calm.1.1
+        );
+        // (What each costs there, twice and a little over at most: a list that read the
+        // tree's every event would be thousands of times what the 200 alone cost.)
+        let within = |there: u64, alone: u64| there <= 2 * alone + 1_000;
+        assert!(within(site.0.0, calm.0.0), "the list cost {} steps, the 200 alone {}", site.0.0, calm.0.0);
+        assert!(within(site.1.0, calm.1.0), "the reach held the lock for {} steps, the 200 alone {}", site.1.0, calm.1.0);
         let _ = std::fs::remove_dir_all(dir);
     }
 

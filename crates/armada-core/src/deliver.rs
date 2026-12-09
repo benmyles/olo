@@ -208,6 +208,11 @@ pub(super) const TYPED_AFTER_IDLE: Duration = Duration::from_secs(2);
 /// How long a message given to a waiting hook waits for its words to be written to it.
 const WAKE_WRITTEN_WITHIN: Duration = Duration::from_secs(1);
 
+/// That wait ([`WAKE_WRITTEN_WITHIN`]), as a test counts it
+/// ([`ArmadaEngine::clock_wait_set`]): a waiter given what was kept as it came makes none,
+/// its own thread the one that writes it.
+pub(super) const WAKE_WRITTEN: &str = "wake written";
+
 /// The most of a hook's `additionalContext` Claude Code 2.1.339 gives its model, in UTF-16
 /// units (JavaScript's `length`): past it the model is given "Output too large", a path
 /// under the account's `~/.claude` and 2 KB of the start, and isn't asked to read the file.
@@ -1226,7 +1231,11 @@ impl ArmadaEngine {
             return false;
         }
         self.mark_kept(tree, handle);
-        !told || said.recv_timeout(WAKE_WRITTEN_WITHIN).unwrap_or(false)
+        if !told {
+            return true;
+        }
+        self.clock_wait_set(WAKE_WRITTEN);
+        said.recv_timeout(WAKE_WRITTEN_WITHIN).unwrap_or(false)
     }
 
     /// `key`'s run's marks, read or changed (made from its record where its run was taken up
