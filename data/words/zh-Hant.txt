@@ -955,6 +955,9 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 這裡的代理程式無法執行容器：這台主機缺少 podman 所需的部分元件，而設定在這台主機上不知道有哪個套件管理員可以安裝它們。
 
+Agents put what they are doing, what is next and what they wait on here.
+代理在這裡寫下正在做的事、接下來的事和在等待的事。
+
 Agree
 同意
 
@@ -4137,6 +4140,18 @@ Disks
 
 Disks plugged in
 已插入的磁碟
+
+Dismiss {n} Items
+other: 移除 {n} 項
+
+Dismiss {n} Items…
+other: 移除 {n} 項…
+
+Dismiss {n} items?
+other: 移除 {n} 項？
+
+Dismissed {n} items.
+other: 已移除 {n} 項。
 
 Display
 顯示器
@@ -7774,6 +7789,12 @@ Message Bus
 Message queues
 訊息佇列
 
+Message {} about what’s selected: it’s told what that is…
+就所選內容給 {} 的訊息：它會被告知那是什麼…
+
+Message {} about what’s selected…
+就所選內容給 {} 的訊息…
+
 Message {} as {}: it’s told who wrote and from where…
 以 {1} 的身分給 {0} 傳訊息：它會知道是誰、從哪裡寫的…
 
@@ -8694,6 +8715,12 @@ No key yet.
 
 No keyboards are plugged in.
 未連線鍵盤。
+
+No lead to message in this project
+此專案沒有可傳訊息的主導代理
+
+No lead to message in this project: {} starts one.
+此專案沒有可傳訊息的主導代理：{}可啟動一個。
 
 No limit
 沒有限制
@@ -12148,6 +12175,9 @@ Select a saved file to open it.
 Select a transaction to see what it did to each package.
 選擇一筆交易，查看它對每個套件所做的更改。
 
+Select an item to read it whole.
+選擇一項即可閱讀全文。
+
 Select an update to read about it: its versions, why it came out, what changed.
 選擇更新可查看版本、發布原因和更改內容。
 
@@ -14439,6 +14469,9 @@ These still name the old home, left as they are: {}.
 
 These take effect at once:
 立即生效：
+
+They leave the board. The agents they belong to aren’t told.
+它們會離開看板。它們所屬的代理不會收到通知。
 
 They’re sent in parallel streams once counted.
 計算完成後會以平行串流傳送。
@@ -16903,6 +16936,9 @@ can’t be read: {}
 ceiling {}%
 上限 {}%
 
+changed by {} {}
+由 {} 變更，{}
+
 changed {}
 {}更改
 
@@ -18169,6 +18205,9 @@ other: {n} 秒
 {n} secrets
 other: {n} 項機密資料
 
+{n} selected
+other: 已選 {n} 項
+
 {n} sessions
 other: {n} 個工作階段
 
@@ -18729,6 +18768,9 @@ other: {n} 個已在那裡。
 
 {} isn't there (a disk not plugged in?)
 找不到 {}（磁碟是否未連線？）
+
+{} isn’t an agent of this project: this goes to its lead, {}.
+{} 不是此專案的代理：這則訊息會傳給它的主導代理 {}。
 
 {} isn’t at its prompt yet: this is given to it there.
 {} 尚未到達其提示字元：將在那裡交給它。

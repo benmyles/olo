@@ -30,6 +30,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: a pin fed by a script says how it updates, and its menu works it](2026-12-09/045210-armada-a-pin-fed-by-a-script-says-how-it-updates.png)
 
+### Armada: Status reads what is selected, and writes to its owner
+
+*04:41* — Status's List and Board select several items; a pane under them (a Split, sized and put away) has what is selected whole, to read and copy. The person's row to add an item is gone: at the tab's foot a message bar writes to the owner of what is selected, else the project's lead, and the message carries the selection by id for the daemon to say. Dismiss takes one at once, several after a question; the tab's amber badge counts the decisions waiting.
+
+![Armada: Status reads what is selected, and writes to its owner](2026-12-09/044157-armada-status-reads-what-is-selected-and-writes-.png)
+
 ### Armada: Remove Agent… shows the names its host marks in quotation marks
 
 *04:24* — A file in the agent's folder, “notes.md”, in quotation marks, as Olo's alerts set a name; a file whose name has a mark inside it (`it`s`) shown as it came. The host's list in typographic apostrophes. An agent pruned from elsewhere while this stands open (another app, oa prune) puts it away, the status line saying “b-old was already removed.”, the row gone from every window.

@@ -11,6 +11,18 @@
 //! - **Jobs**: the project's jobs, one of them and its output, and the host's slots and
 //!   locks.
 //!
+//! Under the List and the Board, a pane the person sizes and puts away (the kit's
+//! [`olo_kit::widgets::Split`]) has what is selected whole, to read and copy (Ben,
+//! 2026-12-08: "the bottom part is the full view of the selected item"); several entries
+//! are selected in the List, or in one of the Board's columns, and dismissed together, once
+//! the person has said so. At the tab's foot is a message bar (Ben, the same day: "if i
+//! select an item … and then type something in the bottom message bar it should provide
+//! the context of what i had selected to the agent"): to the selected item's owner, else
+//! the project's lead, its message said to be about what is selected there (`SentAbout`:
+//! the daemon writes what that is from its own records); in a short tab it gives way to
+//! Fleet and Jobs. Items are the agents' to add (`oa board add`); the person's row to add
+//! one went, the bar in its place.
+//!
 //! Everything here is the kit's own: tables in sunken wells, headings on the panel. (It
 //! was white rounded cards with pills in them. Ben: "what even are these white cards?")
 
@@ -19,10 +31,32 @@ use olo_kit::{
     widgets::{Segment, SegmentedControl, segmented_width},
 };
 
+use olo_armada_proto::{BoardViewShown, SentAbout};
+
 use super::*;
+use crate::message_row::MessageTo;
 
 /// The tab's views, in the order the saved state keeps them by.
 const VIEWS: [&str; 4] = ["List", "Board", "Fleet", "Jobs"];
+
+/// The selected items' pane: as tall as it opens, and the least it is dragged to.
+pub(crate) const READER_HEIGHT: f32 = 150.0;
+pub(crate) const READER_LEAST: f32 = 64.0;
+
+/// How many of the Board's columns go across a tab `avail_w` wide: four, two (two rows of
+/// two) where it is narrow, one where it is narrower still.
+fn board_across(avail_w: f32) -> usize {
+    match avail_w - 16.0 {
+        w if w >= 620.0 => 4,
+        w if w >= 300.0 => 2,
+        _ => 1,
+    }
+}
+
+/// Dismiss's words, for `n` selected: a question follows for more than one.
+pub(crate) fn dismiss_label(n: usize) -> String {
+    olo_kit::words::count(n.max(1) as u64, "Dismiss Item", "Dismiss {n} Items…")
+}
 
 /// The board's sections in the order they are always shown: what waits on the person,
 /// what is blocked, what is being done, what comes next.
@@ -102,6 +136,16 @@ impl BoardView {
     }
 }
 
+/// Whom Status's bar writes to ([`ArmadaApp::status_addressed`]).
+pub(crate) struct StatusTo {
+    pub to: Option<MessageTo>,
+    /// The selected item's owner, where it isn't an agent of the project: said, and the
+    /// message goes to the lead.
+    pub not_here: Option<String>,
+    /// How many things are selected (entries, a job, slots).
+    pub selected: usize,
+}
+
 /// What the tab keeps between two drawings of it.
 pub struct BoardPane {
     pub view: BoardView,
@@ -124,13 +168,7 @@ impl BoardPane {
 
 impl Default for BoardPane {
     fn default() -> Self {
-        BoardPane {
-            view: BoardView::default(),
-            list: ListModel::new(false),
-            columns: std::array::from_fn(|_| ListModel::new(false)),
-            drag: None,
-            fleet: Default::default(),
-        }
+        BoardPane { view: BoardView::default(), list: ListModel::new(true), columns: std::array::from_fn(|_| ListModel::new(true)), drag: None, fleet: Default::default() }
     }
 }
 
@@ -150,6 +188,8 @@ pub enum BoardMsg {
     DragMoved(Point<Pixels>),
     Dropped(Point<Pixels>),
     Fleet(crate::fleet::FleetMsg),
+    /// The selected items' pane sized, put away or brought back.
+    Reader,
 }
 
 impl ArmadaApp {
@@ -167,32 +207,71 @@ impl ArmadaApp {
         rows
     }
 
-    fn selected_board_item(&self) -> Option<&BoardEntry> {
-        let id = self.selected_board_entry.as_deref()?;
-        self.board.iter().find(|e| e.id == id)
+    /// The selected entries, in the List's order (the Board's too, within a column).
+    pub(crate) fn selected_board_items(&self) -> Vec<&BoardEntry> {
+        self.board_rows().into_iter().filter(|e| self.selected_board_entries.contains(&e.id)).collect()
     }
 
-    /// The tables' selections are made to say what is selected (one entry, by its id).
+    /// Whom Status's bar writes to, and what its message is said to be about: the owner
+    /// of what is selected (one owner of all of it), where that is an agent of the project;
+    /// else its lead (`not_here` naming the owner that isn't an agent of it); none where
+    /// there is no lead either.
+    pub(crate) fn status_addressed(&self) -> StatusTo {
+        let host = self.connected_host_id.clone().unwrap_or_default();
+        let tree = self.active_tree.clone().unwrap_or_default();
+        let agent = |handle: &str| self.agents.iter().find(|a| a.tree_id == tree && a.handle == handle && a.cli != CliKind::Command && !a.lineage.read_only_fork);
+        let view = self.board_pane.view;
+        let shown = match view {
+            BoardView::List => BoardViewShown::List,
+            BoardView::Board => BoardViewShown::Board,
+            BoardView::Fleet => BoardViewShown::Fleet,
+            BoardView::Jobs => BoardViewShown::Jobs,
+        };
+        let (entries, jobs, slots, owners): (Vec<String>, Vec<String>, Vec<String>, Vec<Option<String>>) = match view {
+            BoardView::List | BoardView::Board => {
+                let items = self.selected_board_items();
+                (items.iter().map(|e| e.id.clone()).collect(), Vec::new(), Vec::new(), items.iter().map(|e| e.owner.clone()).collect())
+            }
+            BoardView::Jobs => {
+                let job = self.jobs_pane.chosen.as_deref().and_then(|id| self.jobs.iter().find(|j| j.job_id == id));
+                let slots = self.jobs_pane.selected_slots().into_iter().filter_map(|i| self.slots.get(i)).map(|s| s.name.clone()).collect();
+                // (A person's job, `@name`, is no agent's to be told of.)
+                (Vec::new(), job.map(|j| vec![j.job_id.clone()]).unwrap_or_default(), slots, job.map(|j| j.requested_by.clone().filter(|by| !by.starts_with('@'))).into_iter().collect())
+            }
+            BoardView::Fleet => (Vec::new(), Vec::new(), Vec::new(), Vec::new()),
+        };
+        let selected = entries.len() + jobs.len() + slots.len();
+        let about = SentAbout::Board { view: shown, entries, jobs, slots };
+        let owner = owners.first().cloned().flatten().filter(|o| !o.is_empty() && owners.iter().all(|other| other.as_deref() == Some(o.as_str())));
+        let to = |a: &AgentView| MessageTo { host: host.clone(), tree_id: a.tree_id.clone(), handle: a.handle.clone(), cli: a.cli, about: Some(about.clone()) };
+        match owner.as_deref().and_then(agent) {
+            Some(a) => StatusTo { to: Some(to(a)), not_here: None, selected },
+            None => StatusTo { to: self.project_lead().map(to), not_here: owner, selected },
+        }
+    }
+
+    /// The tables' selections are made to say what is selected (the entries, by id): a
+    /// table's own selection that says so already is left as it is, where ⇧ extends from.
     fn sync_board_selection(&self) {
-        let selected = self.selected_board_entry.as_deref();
-        let at = |rows: &[&BoardEntry]| selected.and_then(|id| rows.iter().position(|e| e.id == id));
-        let set = |model: &ListModel, row: Option<usize>| {
+        let selected = &self.selected_board_entries;
+        let at = |rows: &[&BoardEntry]| rows.iter().enumerate().filter(|(_, e)| selected.contains(&e.id)).map(|(i, _)| i).collect::<std::collections::BTreeSet<usize>>();
+        let set = |model: &ListModel, rows: std::collections::BTreeSet<usize>| {
             let mut state = model.state_mut();
-            if state.single() != row || state.selected.len() > 1 {
-                match row {
-                    Some(row) => state.select(row),
-                    None => {
-                        state.selected.clear();
-                        state.anchor = None;
-                        state.cursor = None;
-                    }
-                }
+            if state.selected != rows {
+                state.anchor = state.anchor.filter(|a| rows.contains(a)).or_else(|| rows.first().copied());
+                state.cursor = state.cursor.filter(|c| rows.contains(c)).or_else(|| rows.last().copied());
+                state.selected = rows;
             }
         };
         set(&self.board_pane.list, at(&self.board_rows()));
         for (i, section) in SECTIONS.iter().enumerate() {
             set(&self.board_pane.columns[i], at(&self.board_column(*section)));
         }
+    }
+
+    /// What a table's selection says, as the entries' ids.
+    fn selected_in(model: &ListModel, rows: &[&BoardEntry]) -> Vec<String> {
+        model.state().selected.iter().filter_map(|r| rows.get(*r)).map(|e| e.id.clone()).collect()
     }
 
     pub(crate) fn board_message(&mut self, msg: BoardMsg, cx: &mut Cx<Self>) {
@@ -203,15 +282,13 @@ impl ArmadaApp {
                 cx.invalidate();
             }
             BoardMsg::Selected => {
-                let row = self.board_pane.list.state().single();
-                self.selected_board_entry = row.and_then(|r| self.board_rows().get(r).map(|e| e.id.clone()));
+                self.selected_board_entries = Self::selected_in(&self.board_pane.list, &self.board_rows());
                 cx.invalidate();
             }
             BoardMsg::SelectedIn(col) => {
-                let row = self.board_pane.columns[col].state().single();
-                if let Some(id) = row.and_then(|r| self.board_column(SECTIONS[col]).get(r).map(|e| e.id.clone())) {
-                    self.selected_board_entry = Some(id);
-                }
+                // (Within one column: a column's selection is all that is selected, and the
+                // others' go.)
+                self.selected_board_entries = Self::selected_in(&self.board_pane.columns[col], &self.board_column(SECTIONS[col]));
                 cx.invalidate();
             }
             BoardMsg::Context(col, row, at) => {
@@ -220,28 +297,40 @@ impl ArmadaApp {
                     None => self.board_rows().get(row).map(|e| (e.id.clone(), e.section)),
                 };
                 let Some((id, section)) = entry else { return };
-                self.selected_board_entry = Some(id);
+                // (Its menu is of what is selected where the row is among it; else of the row
+                // alone, selected.)
+                if !self.selected_board_entries.contains(&id) {
+                    self.selected_board_entries = vec![id];
+                }
                 let mut menu = Menu::new("Entry");
                 for to in SECTIONS.iter().filter(|s| **s != section) {
                     menu = menu.item(format!("Move to {}", short_label(*to)), format!("move:{}", to.as_str()));
                 }
-                menu = menu.separator().item("Complete Item", "resolve");
+                menu = menu.separator().item(dismiss_label(self.selected_board_entries.len()), "dismiss");
                 let view = cx.view_ref();
                 olo_kit::menu::context_menu(cx, menu, at, move |command, wcx| match command.strip_prefix("move:").and_then(BoardSection::parse) {
                     Some(to) => view.send(wcx, Msg::Board(BoardMsg::MoveTo(to))),
-                    None if command == "resolve" => view.send(wcx, Msg::CompleteSelectedBoardEntry),
+                    None if command == "dismiss" => view.send(wcx, Msg::DismissSelectedBoardEntries),
                     None => {}
                 });
                 cx.invalidate();
             }
             BoardMsg::MoveTo(section) => {
-                let Some(entry) = self.selected_board_item().filter(|e| e.section != section).cloned() else { return };
                 let Some(tree_id) = self.active_tree.clone() else { return };
-                self.run_daemon_action(Request::BoardMove { tree_id, entry_id: entry.id, section, owner: None }, "", cx);
+                let moves: Vec<Request> = self
+                    .selected_board_items()
+                    .into_iter()
+                    .filter(|e| e.section != section)
+                    .map(|e| Request::BoardMove { tree_id: tree_id.clone(), entry_id: e.id.clone(), section, owner: None })
+                    .collect();
+                if !moves.is_empty() {
+                    self.run_daemon_actions(moves, "", cx);
+                }
             }
+            BoardMsg::Reader => cx.invalidate(),
             BoardMsg::Drag(col, row) => {
                 if let Some(id) = self.board_column(SECTIONS[col]).get(row).map(|e| e.id.clone()) {
-                    self.selected_board_entry = Some(id.clone());
+                    self.selected_board_entries = vec![id.clone()];
                     self.board_pane.drag = Some((id, cx.mouse_position()));
                     cx.invalidate();
                 }
@@ -326,20 +415,50 @@ impl ArmadaApp {
             }
         }
 
+        // The message bar at the foot (a fifth of the tab at most); over it the footer of the
+        // List and the Board; and between the head and them, the view, with the selected
+        // items' pane under the List and the Board. Where the tab is short (the bar a line),
+        // Fleet and Jobs keep the room their views need and the bar gives way: under it a
+        // horizontal half's chosen job and a third's jobs ran over it. The List and the Board
+        // keep it, their pane giving way first.
+        let reading = matches!(view, BoardView::List | BoardView::Board);
+        let short = avail_h < 280.0;
+        self.status_bar_drawn = reading || !short;
+        let bar = self.status_bar_drawn.then(|| self.build_message_row(cx, crate::message_row::MessageFrom::Status, avail_w, (avail_h * 0.2).max(m::CONTROL_HEIGHT), short));
+        let bar_room = bar.as_ref().map_or(0.0, |(_, h)| h + m::STACK);
+        let footer = (reading && !one_row).then(|| self.build_board_footer(cx, avail_w));
+        let middle_h = (avail_h - m::CONTROL_HEIGHT - m::STACK - bar_room - if footer.is_some() { m::CONTROL_HEIGHT + m::STACK } else { 0.0 }).max(0.0);
+        // (What the view needs at least over the pane: the List's heading and three rows,
+        // the Board's headings and a card a column; under it, the pane gives way first.)
+        let rest = match view {
+            BoardView::Board if board_across(avail_w) == 2 => 2.0 * (m::LABEL_ROW + m::TIGHT + 62.0) + m::SPACING,
+            BoardView::Board => m::LABEL_ROW + m::TIGHT + 62.0,
+            _ => m::LABEL_ROW + m::TIGHT + olo_kit::widgets::list_height(3, m::LIST_ROW, true),
+        };
+        let pane_h = if reading { self.status_split.shown((middle_h - m::STACK).max(0.0), rest) } else { 0.0 };
+        let body_h = if reading && !self.status_split.gave_way() { middle_h - m::STACK - pane_h } else { middle_h };
         let body = match view {
-            BoardView::List => self.build_board_list(cx, avail_w, avail_h),
+            BoardView::List => self.build_board_list(cx, avail_w, body_h),
             BoardView::Board => self.build_board_columns(cx, avail_w),
-            BoardView::Fleet => self.build_fleet_view(cx, avail_w, avail_h),
-            BoardView::Jobs => self.build_jobs_view(cx, avail_w, avail_h - m::CONTROL_HEIGHT - m::STACK),
+            BoardView::Fleet => self.build_fleet_view(cx, avail_w, body_h),
+            BoardView::Jobs => self.build_jobs_view(cx, avail_w, body_h),
         };
         if view != BoardView::Jobs {
             self.jobs_pane.let_go();
         }
 
-        let mut page = div().relative().size_full().flex().flex_col().gap(px(m::STACK)).child(head).child(div().flex_1().min_h_0().w_full().child(body));
-        if matches!(view, BoardView::List | BoardView::Board) && !one_row {
-            page = page.child(self.build_board_footer(cx, avail_w));
+        let mut middle = div().flex_1().min_h_0().w_full().flex().flex_col().child(div().flex_1().min_h_0().w_full().child(body));
+        if reading && !self.status_split.gave_way() {
+            // (The divider in the gap over the pane, or at the view's foot where the pane is
+            // away, to bring it back from.)
+            let divider = olo_kit::widgets::split_divider(&self.status_split, m::STACK, "Selected Items", cx.msg(Msg::Board(BoardMsg::Reader)));
+            let mut under = div().relative().w_full().flex_shrink_0().h(px(m::STACK + pane_h)).pt(px(m::STACK)).child(divider);
+            if pane_h > 0.0 {
+                under = under.child(self.build_status_reader(cx, pane_h));
+            }
+            middle = middle.child(under);
         }
+        let mut page = div().relative().size_full().flex().flex_col().gap(px(m::STACK)).child(head).child(middle).children(footer).children(bar.map(|(bar, _)| bar));
         if let Some(confirm) = self.build_confirm_alert_for_tab(MainTab::Board, cx) {
             page = page.child(confirm);
         }
@@ -373,13 +492,10 @@ impl ArmadaApp {
         page.into_element()
     }
 
-    /// The footer the list and the board share: an entry added, the selected one done with.
+    /// The footer the list and the board share: what is selected done with; when the board
+    /// was last heard, and Refresh.
     fn build_board_footer(&mut self, cx: &mut Cx<Self>, avail_w: f32) -> Element {
-        let has_text = !self.board_field.read(cx).text().trim().is_empty();
-        let selected = self.selected_board_item().map(|e| e.section);
-        let _ = avail_w;
-        let sections: Vec<SharedString> = SECTIONS.iter().map(|s| SharedString::from(short_label(*s))).collect();
-        let chosen = SECTIONS.iter().position(|s| *s == board_section(self.board_section_idx)).unwrap_or(2);
+        let n = self.selected_board_entries.len();
         let mut row = div()
             .flex()
             .flex_row()
@@ -387,19 +503,72 @@ impl ArmadaApp {
             .gap(px(m::TIGHT))
             .w_full()
             .flex_shrink_0()
-            .child(MenuField::new("board-sec", sections, chosen).on_change(cx.msg_with(|i: &usize| Msg::SelectBoardSection(section_index(SECTIONS[(*i).min(3)])))))
-            .child(div().flex_1().min_w(px(90.0)).child(TextControl::new(cx, &self.board_field)))
-            .child(Button::new("Add Item").enabled(has_text && self.conn.is_some()).on_click(cx.msg(Msg::AddBoardEntry)));
-        if avail_w >= 470.0 {
-            row = row.child(Button::new("Complete Item").enabled(selected.is_some() && self.pending_confirm.is_none()).on_click(cx.msg(Msg::CompleteSelectedBoardEntry)));
+            .child(Button::new(dismiss_label(n)).enabled(n > 0 && self.conn.is_some() && self.pending_confirm.is_none()).on_click(cx.msg(Msg::DismissSelectedBoardEntries)))
+            .child(div().flex_1().min_w_0());
+        // (When it was heard gives way before Refresh, and both before Dismiss.)
+        if avail_w >= 380.0 {
+            row = row.child(StringView::new(format!("Updated {}", self.last_updated)).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
         }
-        if avail_w >= 640.0 {
-            row = row
-                .child(div().w(px(m::SPACING)).flex_shrink_0())
-                .child(StringView::new(format!("Updated {}", self.last_updated)).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW))
-                .child(Button::new("Refresh").on_click(cx.listener(|this, _, cx| this.refresh_live(cx))));
+        if avail_w >= 260.0 {
+            row = row.child(Button::new("Refresh").on_click(cx.listener(|this, _, cx| this.refresh_live(cx))));
         }
         row.into_element()
+    }
+
+    /// The selected items, whole, `h` tall: one under a line of where it is, whose and
+    /// since when; several each under its own such line, in the List's order; none, a word
+    /// of what goes there. Read and copied as any text; agents read it as a `Document`.
+    fn build_status_reader(&mut self, cx: &mut Cx<Self>, h: f32) -> Element {
+        let items: Vec<BoardEntry> = self.selected_board_items().into_iter().cloned().collect();
+        let p = theme::palette();
+        let dark = p.mode == ThemeMode::Dark;
+        let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+        let now = olo_kit::when::now();
+        let head = |e: &BoardEntry| {
+            let when = olo_kit::when::day_at(e.updated_at / 1000, now, h24);
+            let mut parts = vec![short_label(e.section).to_owned()];
+            if let Some(owner) = e.owner.as_deref().filter(|o| !o.is_empty()) {
+                parts.push(owner.to_owned());
+            }
+            parts.push(olo_kit::tr!("changed by {} {}", e.updated_by, when).to_owned());
+            parts.join(" · ")
+        };
+        // (Each item's line in the key too: "today at 4:21 AM" is "yesterday" after midnight,
+        // and 04:21 on the 24-hour clock, with the item the same.)
+        let key = (items.iter().map(|e| (e.id.clone(), e.updated_at, head(e))).collect::<Vec<_>>(), dark);
+        if self.status_read.as_ref() != Some(&key) {
+            self.status_read = Some(key);
+            // (Several: each item's line in the quiet ink, its words under it, a blank line
+            // between items.)
+            let (text, runs) = if items.len() > 1 {
+                let font = self.status_reader.read(cx).font();
+                let run = |len: usize, color: olo_kit::Hsla| olo_kit::TextRun { len, font: font.clone(), color, background_color: None, underline: None, strikethrough: None, size: None };
+                let (quiet, ink) = (style::secondary_text(&p), style::c(p.document_text));
+                let mut text = String::new();
+                let mut runs = Vec::new();
+                for (i, e) in items.iter().enumerate() {
+                    let line = format!("{}{}\n", if i > 0 { "\n\n" } else { "" }, head(e));
+                    runs.push(run(line.len(), quiet));
+                    text.push_str(&line);
+                    runs.push(run(e.text.len(), ink));
+                    text.push_str(&e.text);
+                }
+                (text, Some(runs))
+            } else {
+                (items.first().map(|e| e.text.clone()).unwrap_or_default(), None)
+            };
+            self.status_reader.update(cx, move |v, cx| v.set_text(text, runs, cx));
+        }
+        let line = match items.as_slice() {
+            [] => None,
+            [one] => Some(head(one)),
+            several => Some(olo_kit::words::count(several.len() as u64, "1 selected", "{n} selected")),
+        };
+        let mut pane = div().flex().flex_col().gap(px(m::TIGHT)).w_full().h(px(h));
+        if let Some(line) = line {
+            pane = pane.child(div().w_full().flex_shrink_0().child(StringView::new(line).small(true).dim(true).cut_words(true).height(m::LABEL_ROW)));
+        }
+        pane.child(div().flex_1().min_h_0().w_full().child(&self.status_reader)).into_element()
     }
 
     /// A heading over a table, with what there is of it at the right ("3 running"), set
@@ -454,7 +623,7 @@ impl ArmadaApp {
         .on_context(cx.msg_with(|(row, at): &(usize, Point<Pixels>)| Msg::Board(BoardMsg::Context(None, *row, *at))));
 
         let board: Element = if rows == 0 {
-            armada_empty_well_for("armada-board", "Nothing on the Board", "Agents put what they are doing, what is next and what they wait on here, and so can you: type an item below.", avail_h)
+            armada_empty_well_for("armada-board", "Nothing on the Board", "Agents put what they are doing, what is next and what they wait on here.", avail_h)
         } else {
             table.into_element()
         };
@@ -474,13 +643,7 @@ impl ArmadaApp {
     /// narrow), each a list of its entries: what it is, and under it whose and since when.
     fn build_board_columns(&mut self, cx: &mut Cx<Self>, avail_w: f32) -> Element {
         let inner_w = avail_w - 16.0;
-        let across = if inner_w >= 620.0 {
-            4
-        } else if inner_w >= 300.0 {
-            2
-        } else {
-            1
-        };
+        let across = board_across(avail_w);
         // (The window's gutter between columns, however many: 12 points between four
         // read as a tighter rhythm than every other pair of columns in the window.)
         let gap = GUTTER;
@@ -505,11 +668,22 @@ impl ArmadaApp {
                 let font = style::ui_font(FontWeight::NORMAL);
                 let (first, second) = crate::fleet::two_lines(&entry.text, f32::from(width), style::PLAIN_SIZE, &font);
                 let top = cell.bounds.top() + px(4.0);
-                style::label_fit(g, left, top + px(8.0), style::Align::Left, first, style::PLAIN_SIZE, font.clone(), cell.text_color, width);
-                let mut next = top + px(8.0 + 16.0);
-                if let Some(second) = second {
-                    style::label_fit(g, left, next, style::Align::Left, second, style::PLAIN_SIZE, font.clone(), cell.text_color, width);
-                    next += px(16.0);
+                let fits = |line: &str| f32::from(style::text_width(SharedString::from(line.to_owned()), style::PLAIN_SIZE, font.clone())) <= f32::from(width);
+                let cut = !fits(&first) || second.as_deref().is_some_and(|s| !fits(s));
+                // (Its tip is the item whole, as far as a tip holds: the second line's cut
+                // alone noted, the tip had shown the rest of that line, never the item. The
+                // pane under the board has it all.)
+                let next = g.without_cut_notes(|g| {
+                    style::label_fit(g, left, top + px(8.0), style::Align::Left, first, style::PLAIN_SIZE, font.clone(), cell.text_color, width);
+                    let mut next = top + px(8.0 + 16.0);
+                    if let Some(second) = second {
+                        style::label_fit(g, left, next, style::Align::Left, second, style::PLAIN_SIZE, font.clone(), cell.text_color, width);
+                        next += px(16.0);
+                    }
+                    next
+                });
+                if cut {
+                    g.note_cut(SharedString::from(entry.text.clone()), Bounds::from_corners(point(left, top), point(left + width, next - px(8.0))));
                 }
                 // (Whose it is, then who changed it last where a person did, by their mark and
                 // name, and since when: "b-api · ⓢ Sam · 14:02". The mark's tip says how the
@@ -607,15 +781,6 @@ pub(crate) fn meter_slate(p: &olo_theme::Palette) -> Rgba {
     if p.mode == ThemeMode::Dark { [0x8C, 0x9D, 0xB3, 0xFF] } else { [0x5E, 0x6E, 0x84, 0xFF] }
 }
 
-/// The section the footer's popup has chosen (kept as the daemon's own order of them).
-fn board_section(index: usize) -> BoardSection {
-    [BoardSection::Doing, BoardSection::Next, BoardSection::BlockedOn, BoardSection::DecisionsForOwner].get(index).copied().unwrap_or(BoardSection::Doing)
-}
-
-fn section_index(section: BoardSection) -> usize {
-    [BoardSection::Doing, BoardSection::Next, BoardSection::BlockedOn, BoardSection::DecisionsForOwner].iter().position(|s| *s == section).unwrap_or(0)
-}
-
 /// A cell that says a state with its mark before it.
 pub(crate) fn paint_marked(cell: &mut Cell, g: &mut Painter, mark: StatusMark, said: &str, p: &olo_theme::Palette) {
     let row_bg = if cell.selected { p.list_selected_background } else { p.document_background };
@@ -705,14 +870,187 @@ pub(crate) fn said_when(at_ms: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::sync::mpsc;
 
-    /// The footer's popup is in the order the sections are shown, the daemon's request in
-    /// its own: an item added under "Decisions for Owner" must not land in "Doing".
-    #[test]
-    fn the_footers_section_is_the_one_added_to() {
-        for section in SECTIONS {
-            assert_eq!(board_section(section_index(section)), section);
+    use olo_armada_proto::{AgentState, AuthLevel, DeliveryStatus, SendReceipt, UserIdentity};
+    use olo_kit::{WindowHandle, WindowOptions};
+
+    use super::*;
+    use crate::config::ClientConfig;
+    use crate::projects::test_host::{WAIT, ask, serve, status};
+    use crate::test_dir::TestDir;
+    use crate::transport::ArmadaConn;
+
+    fn agent(handle: &str) -> AgentView {
+        serde_json::from_value(serde_json::json!({ "agent_id": format!("id-{handle}"), "handle": handle, "tree_id": "site", "cli": CliKind::Claude, "cwd": "/home/sam/src/site", "state": AgentState::Idle, "updated_at": 0 })).unwrap()
+    }
+
+    fn entry(id: &str, section: BoardSection, owner: &str, text: &str, at: i64) -> BoardEntry {
+        serde_json::from_value(serde_json::json!({ "id": id, "tree_id": "site", "section": section, "text": text, "owner": owner, "updated_by": owner, "updated_at": at })).unwrap()
+    }
+
+    /// The Send the host was asked for next (other asks passed over): to whom, its words,
+    /// and what it was said to be about, with the place.
+    fn sent(asked: &mpsc::Receiver<Request>) -> (Vec<String>, String, Option<SentAbout>, Option<String>) {
+        loop {
+            match asked.recv_timeout(WAIT).expect("a Send asked of the host") {
+                Request::Send { selector, text, about, place, .. } => return (selector.handles, text, about, place),
+                _ => continue,
+            }
         }
+    }
+
+    /// The Status tab's message bar writes to the owner of what is selected, an agent of
+    /// the project, and sends the List's selection by id for the daemon to say; several of
+    /// two owners, or one whose owner isn't an agent of the project (that said as the person
+    /// writes), go to the lead; with no lead, Send is off.
+    /// What is selected is read whole under the list. Dismiss takes one at once; several only
+    /// once the person has said so, the question saying how many. Its draft and its pane's
+    /// size come back with the window. The tab's badge counts the decisions that wait.
+    #[test]
+    fn what_is_selected_goes_with_a_message_to_its_owner_or_the_lead() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = TestDir::new("status-bar-test");
+        let sock = dir.join("d.sock");
+        let asked = serve(&sock, |req| match req {
+            Request::Send { selector, .. } => Ok(ResponseData::Receipts(vec![SendReceipt::new(&selector.handles[0], DeliveryStatus::Delivered, "m-1")])),
+            Request::BoardRemove { .. } => Ok(ResponseData::Ok),
+            _ => Err(("not_here".into(), "not in this test".into())),
+        });
+        let user = UserIdentity { handle: "sam".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
+        let long = format!("Push to origin? The branch is ahead by three commits: {}", "the release notes are written and the tag is made. ".repeat(4));
+        let board = vec![
+            entry("e1", BoardSection::DecisionsForOwner, "a", &long, 3_000),
+            entry("e2", BoardSection::Doing, "lead", "Writing the release notes", 2_000),
+            entry("e3", BoardSection::Next, "gone", "Tidy the build folder", 1_000),
+        ];
+        let open = move |saved: Option<SavedWindowState>, conn: Arc<ArmadaConn>, board: Vec<BoardEntry>| {
+            let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+            let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(saved, config, cx));
+            ask(&window, move |app, cx| {
+                app.conn = Some(conn);
+                app.active_tree = Some("site".into());
+                let mut project = crate::projects::test_host::project("site", "Site", 2);
+                project.owner_role_handle = Some("lead".into());
+                app.trees = vec![project];
+                app.agents = vec![agent("a"), agent("lead")];
+                app.board = board;
+                app.status = Some(olo_armada_proto::DaemonStatus { sent_about: true, ..status(true) });
+                app.tab = MainTab::Board;
+                app.board_pane.view = BoardView::List;
+                cx.invalidate();
+            });
+            window
+        };
+        let window = open(None, conn.clone(), board.clone());
+        let nodes = |window: &WindowHandle<ArmadaApp>| {
+            ask(window, |_, _| ());
+            olo_kit::lint::nodes(window)
+        };
+        let shows = |window: &WindowHandle<ArmadaApp>, words: &str| nodes(window).iter().any(|n| n.name.as_deref() == Some(words) || n.value.as_deref() == Some(words));
+        let select = |window: &WindowHandle<ArmadaApp>, rows: &'static [usize]| {
+            ask(window, move |app, cx| {
+                let mut state = app.board_pane.list.state_mut();
+                state.selected = rows.iter().copied().collect();
+                drop(state);
+                app.message(Msg::Board(BoardMsg::Selected), cx);
+            });
+        };
+        let write = |window: &WindowHandle<ArmadaApp>, words: &'static str| {
+            ask(window, move |app, cx| {
+                app.status_message.field.update(cx, |f, cx| f.set_text(words, cx));
+                app.status_message.field.focus(cx);
+                app.message(Msg::Message(crate::message_row::MessageMsg::Typed(crate::message_row::MessageFrom::Status)), cx);
+            });
+        };
+        let send = |window: &WindowHandle<ArmadaApp>| ask(window, |app, cx| app.message(Msg::Message(crate::message_row::MessageMsg::Send(crate::message_row::MessageFrom::Status)), cx));
+        let board_of = |ids: &[&str], view: BoardViewShown| Some(SentAbout::Board { view, entries: ids.iter().map(|s| (*s).to_owned()).collect(), jobs: Vec::new(), slots: Vec::new() });
+
+        // Nothing selected: nothing to read, and the badge counts e1.
+        assert!(nodes(&window).iter().any(|n| n.role == "Document" && n.value.is_none()), "the reader isn't empty");
+        assert!(nodes(&window).iter().any(|n| n.role == "Tab" && n.name.as_deref() == Some("Status") && n.value.as_deref() == Some("1 decision for you")), "Status's badge doesn't count the decision");
+
+        // One of a's, by its row pressed: to a, about e1, read whole under the list.
+        let row = nodes(&window).into_iter().find(|n| n.role == "Row" && n.name.as_deref().is_some_and(|name| name.starts_with("Push to origin?"))).expect("e1's row");
+        let at = point(px(row.x + 12.0), px(row.y + row.height / 2.0));
+        ask(&window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the move taken");
+        ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, true)).recv_timeout(WAIT).expect("the press taken");
+        ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the release taken");
+        assert_eq!(ask(&window, |app, _| app.selected_board_entries.clone()), vec!["e1".to_owned()]);
+        // (Agents read a node's words trimmed.)
+        assert!(nodes(&window).iter().any(|n| n.role == "Document" && n.value.as_deref() == Some(long.trim())), "e1 isn't read whole under the list");
+        write(&window, "Which branch?");
+        send(&window);
+        let place = Some("Olo Agent Armada's Status tab".to_owned());
+        assert_eq!(sent(&asked), (vec!["a".to_owned()], "Which branch?".to_owned(), board_of(&["e1"], BoardViewShown::List), place.clone()));
+        assert_eq!(ask(&window, |app, _| app.selected_board_entries.clone()), vec!["e1".to_owned()], "sending let go of the selection");
+
+        // Two of two owners: to the lead, both in the List's order, each read under its line.
+        select(&window, &[0, 1]);
+        assert!(shows(&window, "2 selected"), "no count over the two read");
+        write(&window, "Both done?");
+        send(&window);
+        assert_eq!(sent(&asked), (vec!["lead".to_owned()], "Both done?".to_owned(), board_of(&["e1", "e2"], BoardViewShown::List), place.clone()));
+
+        // One whose owner isn't an agent here: said as the person writes, and to the lead.
+        select(&window, &[2]);
+        write(&window, "Still wanted?");
+        assert!(shows(&window, "gone isn’t an agent of this project: this goes to its lead, lead."), "the owner that isn't here isn't said");
+        send(&window);
+        assert_eq!(sent(&asked), (vec!["lead".to_owned()], "Still wanted?".to_owned(), board_of(&["e3"], BoardViewShown::List), place));
+
+        // No lead either: Send is off.
+        ask(&window, |app, cx| {
+            app.agents = vec![agent("a")];
+            app.trees[0].owner_role_handle = None;
+            cx.invalidate();
+        });
+        write(&window, "Anyone?");
+        assert!(nodes(&window).iter().any(|n| n.role == "Button" && n.name.as_deref() == Some("Send") && !n.enabled), "Send is on with nobody to write to");
+        ask(&window, |app, cx| {
+            app.agents = vec![agent("a"), agent("lead")];
+            app.trees[0].owner_role_handle = Some("lead".into());
+            cx.invalidate();
+        });
+
+        // Dismiss: several asked first, the count said, nothing taken until it is said.
+        select(&window, &[0, 2]);
+        ask(&window, |app, cx| app.message(Msg::DismissSelectedBoardEntries, cx));
+        assert!(shows(&window, "Dismiss 2 items?"), "no question for two");
+        // (Other asks pass meanwhile: the person's typing is told, as any.)
+        let early: Vec<Request> = std::iter::from_fn(|| asked.recv_timeout(std::time::Duration::from_millis(300)).ok()).collect();
+        assert!(!early.iter().any(|r| matches!(r, Request::BoardRemove { .. })), "dismissed before the person said so");
+        ask(&window, |app, cx| app.message(Msg::ExecuteConfirm, cx));
+        let mut removed = Vec::new();
+        while removed.len() < 2 {
+            if let Request::BoardRemove { entry_id, .. } = asked.recv_timeout(WAIT).expect("both dismissed") {
+                removed.push(entry_id);
+            }
+        }
+        assert_eq!(removed, ["e1", "e3"]);
+        // One: at once.
+        select(&window, &[1]);
+        ask(&window, |app, cx| app.message(Msg::DismissSelectedBoardEntries, cx));
+        let one = loop {
+            if let Request::BoardRemove { entry_id, .. } = asked.recv_timeout(WAIT).expect("one dismissed at once") {
+                break entry_id;
+            }
+        };
+        assert_eq!(one, "e2");
+
+        // The draft and the pane's size come back with the window.
+        write(&window, "Kept for later");
+        let saved = ask(&window, |app, cx| {
+            app.status_split.toggle();
+            app.save_state(cx)
+        })
+        .expect("the window's state");
+        window.close();
+        let saved: SavedWindowState = serde_json::from_str(&saved).unwrap();
+        let window = open(Some(saved), conn, board);
+        let (draft, away) = ask(&window, |app, cx| (app.status_message.field.read(cx).text().to_owned(), app.status_split.collapsed()));
+        assert_eq!((draft.as_str(), away), ("Kept for later", true));
+        window.close();
     }
 }

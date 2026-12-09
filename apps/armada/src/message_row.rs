@@ -24,6 +24,14 @@
 //! that says it failed), with what was attached: into the field if that agent's draft is
 //! there, else into its draft, before whatever was written since ([`ArmadaApp::give_back`]).
 //!
+//! **Status has one too** (Ben, 2026-12-08: "if i select an item … and then type something
+//! in the bottom message bar it should provide the context of what i had selected to the
+//! agent"): to the owner of what is selected there, else the project's lead; a draft a
+//! project, whoever it goes to as the selection changes. It sends what is selected (the
+//! view and the ids, `SentAbout`) and the daemon tells the agent what that is from its own
+//! records, under who sent it; an owner that isn't an agent of the project is said, and
+//! the message goes to the lead. With no lead either, Send is off and the hint says why.
+//!
 //! **A harness's own command goes as typed.** One line beginning with "/" ("/compact",
 //! "/model sonnet") is given to a harness as its own command, with no line before it (it
 //! is one only as the first thing in its input): the daemon decides it, for a person's
@@ -48,13 +56,17 @@ const MOST_LINES: usize = 5;
 pub enum MessageFrom {
     /// Under the agent's terminal, to the agent shown.
     Agent,
+    /// At Status's foot, to the owner of what is selected there, else the lead.
+    Status,
 }
 
 impl MessageFrom {
-    /// Where the person sent it from, as the agent is told ("sent from …").
+    /// Where the person sent it from, as the agent is told ("sent from …") by a daemon
+    /// that doesn't read `about` (one that does says the place itself, with the view).
     fn place(self) -> &'static str {
         match self {
             MessageFrom::Agent => "Olo Agent Armada's Agent tab",
+            MessageFrom::Status => "Olo Agent Armada's Status tab",
         }
     }
 }
@@ -103,6 +115,9 @@ pub struct MessageRow {
     parked: HashMap<String, Attachments>,
     /// A message's files being put on the host as it goes: how far.
     uploading: Option<crate::transfers::Progress>,
+    /// Whom the bar named (its hint) when it was last drawn: whom Send writes to, whoever
+    /// is shown, or selected, by the time it is handled.
+    named: Option<MessageTo>,
 }
 
 impl MessageRow {
@@ -114,7 +129,7 @@ impl MessageRow {
             TextFieldEvent::Entered => this.message(Msg::Message(MessageMsg::Send(from)), cx),
             TextFieldEvent::Changed | TextFieldEvent::Typed(_) => this.message(Msg::Message(MessageMsg::Typed(from)), cx),
         });
-        MessageRow { field, scroll, drafts, holds: None, said: None, attached: Attachments::default(), parked: HashMap::new(), uploading: None }
+        MessageRow { field, scroll, drafts, holds: None, said: None, attached: Attachments::default(), parked: HashMap::new(), uploading: None, named: None }
     }
 
     /// Every agent's draft, the one in the field too: what an in-place reload keeps.
@@ -131,12 +146,15 @@ impl MessageRow {
 }
 
 /// Who a message goes to: the agent's tree, its handle, and its program (whose turns
-/// and steps differ); and on which host, which its draft is kept by.
+/// and steps differ); and on which host, which its draft is kept by. With what it is said
+/// to be about (Status's selection).
+#[derive(Clone)]
 pub struct MessageTo {
     pub host: String,
     pub tree_id: String,
     pub handle: String,
     pub cli: CliKind,
+    pub about: Option<olo_armada_proto::SentAbout>,
 }
 
 impl MessageTo {
@@ -150,20 +168,23 @@ impl ArmadaApp {
     fn message_row(&self, from: MessageFrom) -> &MessageRow {
         match from {
             MessageFrom::Agent => &self.agent_message,
+            MessageFrom::Status => &self.status_message,
         }
     }
 
     fn message_row_mut(&mut self, from: MessageFrom) -> &mut MessageRow {
         match from {
             MessageFrom::Agent => &mut self.agent_message,
+            MessageFrom::Status => &mut self.status_message,
         }
     }
 
-    /// Who the bar's message goes to now.
-    fn message_to(&self, from: MessageFrom) -> Option<MessageTo> {
+    /// The draft the bar holds now, by its key: the agent shown's; Status's, the project's.
+    fn draft_key(&self, from: MessageFrom) -> Option<String> {
         let host = self.connected_host_id.clone().unwrap_or_default();
         match from {
-            MessageFrom::Agent => self.current_agent().map(|agent| MessageTo { host, tree_id: agent.tree_id, handle: agent.handle, cli: agent.cli }),
+            MessageFrom::Agent => self.current_agent().map(|agent| MessageTo { host, tree_id: agent.tree_id, handle: agent.handle, cli: agent.cli, about: None }.key()),
+            MessageFrom::Status => self.active_tree.as_ref().map(|tree| format!("{host}\u{1f}{tree}\u{1f}")),
         }
     }
 
@@ -174,7 +195,7 @@ impl ArmadaApp {
     /// went with any other words said.
     pub(crate) fn command_hint(&self, from: MessageFrom, cx: &Cx<Self>) -> Option<String> {
         let text = self.message_row(from).field.read(cx).text().trim().to_owned();
-        let to = self.message_to(from).filter(|to| to.cli != CliKind::Command && olo_armada_proto::is_own_command(&text))?;
+        let to = self.message_row(from).named.as_ref().filter(|to| to.cli != CliKind::Command && olo_armada_proto::is_own_command(&text))?;
         let command = text.split_whitespace().next().unwrap_or_default();
         Some(olo_kit::tr!("“{}” goes to {} as its own command, as typed.", command, to.handle).to_owned())
     }
@@ -183,7 +204,8 @@ impl ArmadaApp {
     /// last drawn, whoever is shown by the time a Send is handled.
     /// Whose draft the bar holds (its key) and what that agent runs.
     pub(crate) fn draft_owner_of(&self, from: MessageFrom) -> Option<(String, CliKind)> {
-        self.draft_owner(from).map(|to| (to.key(), to.cli))
+        let row = self.message_row(from);
+        Some((row.holds.clone()?, row.named.as_ref()?.cli))
     }
 
     /// What is attached to the draft in the bar.
@@ -228,18 +250,10 @@ impl ArmadaApp {
         }
     }
 
-    fn draft_owner(&self, from: MessageFrom) -> Option<MessageTo> {
-        let key = self.message_row(from).holds.clone()?;
-        let mut parts = key.split('\u{1f}');
-        let (host, tree_id, handle) = (parts.next()?.to_owned(), parts.next()?.to_owned(), parts.next()?.to_owned());
-        let cli = self.agents.iter().find(|a| a.tree_id == tree_id && a.handle == handle).map_or(CliKind::Claude, |a| a.cli);
-        Some(MessageTo { host, tree_id, handle, cli })
-    }
-
-    /// The field holds the draft of the agent the bar writes to: what was written to
-    /// another is put by, and this one's put back (Telegram's way with a chat's).
-    fn message_draft_for(&mut self, from: MessageFrom, to: &MessageTo, cx: &mut Cx<Self>) {
-        let key = to.key();
+    /// The field holds the draft of `key` (the agent the bar writes to; Status's project):
+    /// what was written to another is put by, and this one's put back (Telegram's way with a
+    /// chat's).
+    fn message_draft_for(&mut self, from: MessageFrom, key: String, cx: &mut Cx<Self>) {
         if self.message_row(from).holds.as_deref() == Some(key.as_str()) {
             return;
         }
@@ -269,15 +283,27 @@ impl ArmadaApp {
         }
     }
 
-    /// The bar: the field (its hint naming the agent and who writes), Send.
-    /// The bar, `avail_w` wide, no taller than `most_h` (a line at least); `short`, in a
-    /// tab whose cards fold to a line, with no line over it.
-    pub(crate) fn build_message_row(&mut self, cx: &mut Cx<Self>, from: MessageFrom, avail_w: f32, most_h: f32, short: bool) -> Element {
-        let Some(to) = self.message_to(from) else { return div().into_element() };
-        self.message_draft_for(from, &to, cx);
-        let handle = to.handle.as_str();
+    /// The bar: the field (its hint naming the agent and who writes), Send; `avail_w`
+    /// wide, no taller than `most_h` (a line at least); `short`, in a tab whose cards fold to
+    /// a line, with no line over it. With how tall it is.
+    pub(crate) fn build_message_row(&mut self, cx: &mut Cx<Self>, from: MessageFrom, avail_w: f32, most_h: f32, short: bool) -> (Element, f32) {
+        let Some(key) = self.draft_key(from) else { return (div().into_element(), 0.0) };
+        self.message_draft_for(from, key, cx);
+        let (to, not_here, selected) = match from {
+            MessageFrom::Agent => (
+                self.current_agent().map(|agent| MessageTo { host: self.connected_host_id.clone().unwrap_or_default(), tree_id: agent.tree_id, handle: agent.handle, cli: agent.cli, about: None }),
+                None,
+                0,
+            ),
+            MessageFrom::Status => {
+                let crate::board::StatusTo { to, not_here, selected } = self.status_addressed();
+                (to, not_here, selected)
+            }
+        };
+        self.message_row_mut(from).named = to.clone();
+        let handle = to.as_ref().map_or("", |to| to.handle.as_str());
         let me = self.config.user.handle.clone();
-        let refused = self.agents.iter().any(|a| a.tree_id == to.tree_id && a.handle == to.handle && a.refused.is_some());
+        let refused = to.as_ref().is_some_and(|to| self.agents.iter().any(|a| a.tree_id == to.tree_id && a.handle == to.handle && a.refused.is_some()));
         // (The text's room: the field less Send, the Attach button where there is one, the
         // gaps, its margins, the well's sides (two device lines each, as the kit's scroll
         // view draws them) and its bar.)
@@ -289,7 +315,15 @@ impl ArmadaApp {
         // Its hint, the longest that fits whole: to whom, and that it goes with the
         // sender's name (Ben: every road "supply the context of who sent it").
         let fits = |text: &String| f32::from(style::text_width(SharedString::from(text.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))) <= text_w;
-        let hints = if me.is_empty() {
+        // (Status's names what is selected only where the daemon tells the agent what it
+        // is; with nobody to write to, why.)
+        let about_said = selected > 0 && self.status.as_ref().is_some_and(|s| s.sent_about);
+        let hints = if to.is_none() {
+            let launch = olo_kit::words::menu_path(&["Project", "Launch Lead Agent…"]);
+            vec![olo_kit::tr!("No lead to message in this project: {} starts one.", launch).to_owned(), olo_kit::tr!("No lead to message in this project").to_owned()]
+        } else if about_said {
+            vec![olo_kit::tr!("Message {} about what’s selected: it’s told what that is…", handle), olo_kit::tr!("Message {} about what’s selected…", handle), olo_kit::tr!("Message {}…", handle)]
+        } else if me.is_empty() {
             vec![olo_kit::tr!("Message {}…", handle)]
         } else {
             vec![olo_kit::tr!("Message {} as {}: it’s told who wrote and from where…", handle, me), olo_kit::tr!("Message {} as {}…", handle, me), olo_kit::tr!("Message {}…", handle)]
@@ -345,7 +379,10 @@ impl ArmadaApp {
         let field_box = div().px(px(m::TIGHT)).on_focus_changed(cx.listener(|_: &mut ArmadaApp, _: &bool, cx| cx.invalidate())).child(&row.field);
         let well = ScrollView::new(&row.scroll).auto_hide(true).focused(focused).background(p.document_background).margin(above, room - above).child(field_box);
         let me = if me.is_empty() { olo_kit::tr!("you").to_owned() } else { me };
-        let tip = if to.cli == CliKind::Codex {
+        // (With nobody to write to, why: the hint's own words, whole.)
+        let tip = if to.is_none() {
+            hints[0].clone()
+        } else if to.as_ref().is_some_and(|to| to.cli == CliKind::Codex) {
             olo_kit::tr!(
                 "{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its turn if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.",
                 handle,
@@ -360,15 +397,27 @@ impl ArmadaApp {
         };
         // (Files alone are a message too: the agent is told whose they are and where.)
         let has_files = !row.attached.files().is_empty() && row.uploading.is_none();
-        let send = Button::new("Send").enabled(has_text || has_files).tip(tip).on_click(cx.msg(Msg::Message(MessageMsg::Send(from))));
+        let send = Button::new("Send").enabled(to.is_some() && (has_text || has_files)).tip(tip).on_click(cx.msg(Msg::Message(MessageMsg::Send(from))));
         // (Where auto mode refused the agent it is to, and the person turns to it, the
         // keyboard in it or words or files in it: a line over it, that a message won't let
         // it go on and the go-ahead typed in its terminal will (Ben, 2026-12-08, "Type in Its
         // Terminal"). Gone as the refusal is put away, its next turn begun. In a short tab,
         // never: the refused card's line says it there, where it has room; this one ran Send
         // past the tab's foot in a horizontal third.)
-        let stopped = (refused && !short && (focused || has_text || has_files)).then(|| {
-            let words = olo_kit::tr!("{} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.", handle);
+        // (Status's, where the owner of what is selected isn't an agent of the project: that
+        // the message goes to the lead instead, while the person writes it.)
+        let typing = !short && (focused || has_text || has_files);
+        let over = match (&not_here, &to) {
+            _ if refused && typing => Some(olo_kit::tr!("{} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.", handle)),
+            (Some(owner), Some(lead)) if typing => Some(olo_kit::tr!("{} isn’t an agent of this project: this goes to its lead, {}.", owner, lead.handle)),
+            _ => None,
+        };
+        let over_h = over.as_ref().map_or(0.0, |words| {
+            let width = f32::from(style::text_width(SharedString::from(words.clone()), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)));
+            let room = (avail_w - m::LABEL_ROW - m::TIGHT).max(1.0);
+            (width / room).ceil().max(1.0) * m::LABEL_ROW + m::TIGHT
+        });
+        let stopped = over.map(|words| {
             div()
                 .flex()
                 .flex_row()
@@ -379,8 +428,9 @@ impl ArmadaApp {
                 .child(div().flex_1().min_w_0().child(StringView::new(words).small(true).wrap(true)))
         });
         let attachments = self.attachments_row(AttachFor::Bar(from), avail_w, cx);
+        let attached_h = if attachments.is_some() { m::LABEL_ROW + m::TIGHT } else { 0.0 };
         let line = div().flex().flex_row().items_end().gap(px(m::TIGHT)).w_full().children(attach.map(|(button, _)| button)).child(div().flex_1().min_w_0().h(px(field_h)).child(well)).child(send);
-        div().flex().flex_col().gap(px(m::TIGHT)).w_full().flex_shrink_0().children(stopped).children(attachments).child(line).into_element()
+        (div().flex().flex_col().gap(px(m::TIGHT)).w_full().flex_shrink_0().children(stopped).children(attachments).child(line).into_element(), field_h + over_h + attached_h)
     }
 
     pub(crate) fn message_msg(&mut self, msg: MessageMsg, cx: &mut Cx<Self>) {
@@ -426,7 +476,7 @@ impl ArmadaApp {
         }
         // (To the agent the bar named, whose draft it is: a row pressed and Send pressed
         // before the bar was drawn again sent one agent's words to the other.)
-        let Some(to) = self.draft_owner(from) else { return };
+        let (Some(to), Some(key)) = (self.message_row(from).named.clone(), self.message_row(from).holds.clone()) else { return };
         let Some(conn) = self.conn.clone().filter(|_| self.connected_host_id.clone().unwrap_or_default() == to.host) else {
             self.toast = Some((olo_kit::tr!("Not connected to olo-armadad.").to_owned(), true));
             cx.invalidate();
@@ -441,7 +491,7 @@ impl ArmadaApp {
             let name = files[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             self.message_row_mut(from).uploading = Some(crate::transfers::Progress { name, index: 1, count: files.len(), done: 0, total: 0 });
         }
-        let sending = Sending { key: to.key(), text: text.clone(), attached };
+        let sending = Sending { key, text: text.clone(), attached };
         let (put_tree, put_handle) = (to.tree_id.clone(), to.handle.clone());
         let handle = to.handle.clone();
         let running = self.agents.iter().find(|a| a.tree_id == to.tree_id && a.handle == to.handle).is_some_and(|a| a.state.is_live());
@@ -457,7 +507,7 @@ impl ArmadaApp {
             envelope: MessageEnvelope::Human { user, place: None },
             pin: false,
             place: Some(from.place().to_owned()),
-            about: None,
+            about: to.about,
             files: Vec::new(),
         };
         let (cli, tree) = (to.cli, self.active_tree.clone());

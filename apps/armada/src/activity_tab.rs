@@ -611,7 +611,7 @@ impl ArmadaApp {
             ActivityTarget::Approval { handle, .. } | ActivityTarget::Question { handle, .. } | ActivityTarget::Agent { handle } => show_agent(self, handle, cx),
             ActivityTarget::Decision { entry_id } => {
                 self.board_pane.view = crate::board::BoardView::List;
-                self.selected_board_entry = Some(entry_id);
+                self.selected_board_entries = vec![entry_id];
                 self.message(Msg::SelectTab(MainTab::Board.index()), cx);
             }
             ActivityTarget::Job { job_id } => {

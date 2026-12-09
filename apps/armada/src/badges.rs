@@ -176,20 +176,22 @@ impl ArmadaApp {
         }
     }
 
-    /// Each tab's badge, and its tip: the Agent tab's agents that need the person, the
-    /// Providers tab's faults.
+    /// Each tab's badge, and its tip: the Agent tab's agents that need the person, Status's
+    /// decisions that wait on the person (Decisions for Owner: each stands until it is
+    /// decided, as a fault does), the Providers tab's faults.
     pub(crate) fn tab_badges(&self) -> (Vec<Badge>, Vec<Option<SharedString>>) {
         let needing = self.agents.iter().filter(|a| a.needs_someone()).count() as u64;
+        let deciding = self.board.iter().filter(|e| e.section == BoardSection::DecisionsForOwner).count() as u64;
         let faults = self.provider_faults();
         let amber = |n: u64| (n > 0).then(|| (SharedString::from(n.to_string()), AMBER_WARN));
         // (Activity's: what the person hasn't seen, in slate; gone when the tab is shown.)
         let unseen = u64::from(self.activity_unseen());
         let slate = if theme::palette().mode == olo_theme::ThemeMode::Dark { [0x8C, 0x9D, 0xB3, 0xFF] } else { [0x5E, 0x6E, 0x84, 0xFF] };
         let new = (unseen > 0 && self.tab != MainTab::Activity).then(|| (SharedString::from(unseen.to_string()), slate));
-        let badges = vec![amber(needing), None, None, None, amber(faults.len() as u64), None, new.clone()];
+        let badges = vec![amber(needing), amber(deciding), None, None, amber(faults.len() as u64), None, new.clone()];
         let tips = vec![
             (needing > 0).then(|| olo_kit::words::count(needing, "1 agent needs you: an approval, a question or a sign-in", "{n} agents need you: an approval, a question or a sign-in").into()),
-            None,
+            (deciding > 0).then(|| olo_kit::words::count(deciding, "1 decision for you", "{n} decisions for you").into()),
             None,
             None,
             providers_tip(&faults),

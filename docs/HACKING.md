@@ -42565,13 +42565,13 @@ in it is a fixture, a demo or a painted stand-in):
   above); a pin's press says the Agent Pins tab, `oa` "the oa command",
   an older app's message names no place (the line's "through Olo Agent
   Armada" says it), and a tree's pause, drain or resume notice says who
-  asked for it. Sent from the Status Board or the Agent Pins tab, the
+  asked for it. Sent from the Status tab or the Agent Pins tab, the
   app sends a place and ids, never words (`Request::Send`'s `about`,
   `olo_armada_proto::SentAbout`; ARMADA-HOST-3 B2, Ben's request 47:
   "if i select an item in a column/table and then type something in the
   bottom message bar it should provide the context of what i had selected
   to the agent"): the daemon then says the place itself ("sent from Olo
-  Agent Armada's Status Board (its List)") and uses nothing of `place`,
+  Agent Armada's Status tab (its List)") and uses nothing of `place`,
   and writes a line of its own under the sender's (`sent_about.rs`) from
   its records as the message is sent, kept with the entry
   (`InboxItem::about`, the inbox's `about` column) and given with it on
@@ -42589,7 +42589,7 @@ in it is a fixture, a demo or a painted stand-in):
   "and N more"; an item's words in 300 characters on one line
   (`said_in_line`: nothing in them ends the line or closes its
   bracket); the line whole in 2 KiB, cut at a word with "…". A newer
-  app's place or view this daemon doesn't know is the Status Board,
+  app's place or view this daemon doesn't know is the Status tab,
   never refused; nothing selected, the place alone. Only a person's
   message carries it: an agent's `about` is ignored, as its `place` is
   (an agent can't dress its message as sent from a person's tab); a
@@ -43060,7 +43060,42 @@ in it is a fixture, a demo or a painted stand-in):
   views and the project's jobs in a fourth (`--board list|board|fleet|
   jobs`; `--job ID|NAME` opens one). List is the board in one kit table.
   Board is four columns of cards, an item dragged to another column
-  (`Request::BoardMove`). **Jobs** is the kit's `SidePane`: the list a
+  (`Request::BoardMove`); a card cut short has the item whole for its
+  tip (as far as a tip holds: 600 characters). Several items are
+  selected in the List, or in one of the Board's columns (⇧ and ⌘, as
+  any kit table; a selection never spans columns), and moved or
+  dismissed together: **Dismiss** (in Complete Item's place: the footer,
+  the row's menu, Project ▸) takes one away at once, as Complete Item
+  did (its owner isn't told, as it wasn't); several once the person has
+  said so, the question saying how many with Cancel its default. Nothing
+  is selected for the person: an entry gone is selected no more, and
+  none is chosen in its place (what is selected is what a message is
+  said to be about). Under the List and the Board, **the selected items
+  whole** in the kit's `Split` (its height and whether it's away kept
+  with the window, `status_split`): a read-only `TextView` to read,
+  select and copy (Tab reaches it), under a quiet line of where the item
+  is, whose, and who changed it when; several, each under its own such
+  line, in the List's order; none, "Select an item to read it whole." It
+  gives way first: in a tile too short for the view's least (the List's
+  heading and three rows, the Board's headings and a card) it isn't
+  shown, and is back as the window grows. The person's row to add an
+  item went (Ben's request 30): items are the agents' (`oa board add`).
+  At the tab's foot, **a message bar** (`MessageFrom::Status`,
+  `message_row.rs`; Ben's request 47), a draft a project: to the owner
+  of what is selected (one owner of all of it, an agent of the project),
+  else the project's lead; an owner that isn't an agent of the project
+  is said over the bar as the person writes, and the message goes to the
+  lead; with no lead, Send is off and the hint says how to start one. It
+  sends the view and the ids (`about`: entries; in Jobs, the job chosen
+  and the slots selected; in Fleet, nothing) and the place "Olo Agent
+  Armada's Status tab", and its hint names the selection only where the
+  daemon says what it is (`DaemonStatus::sent_about`). Where the tab is
+  short (under 280 pt, the bar a line) it gives way in Fleet and Jobs,
+  whose views need that room (a horizontal half's chosen job and a
+  third's jobs ran under it), and Edit's commands aren't its field's;
+  the List and the Board keep it, their pane giving way first. The tab's
+  amber badge counts the decisions that wait on the person (Decisions
+  for Owner). **Jobs** is the kit's `SidePane`: the list a
   third of the width (260 pt at least, its divider dragged and kept), the
   job chosen beside it, one at a time where the job wouldn't have 360 pt
   (the list first, the job once chosen, a back arrow;
@@ -43526,7 +43561,8 @@ in it is a fixture, a demo or a painted stand-in):
   (`TabView::badge_tips`), which agents read as the tab's value, and
   the folded tabs' pop-up names the count ("Providers (1)"). The Agent
   tab's amber count is of agents that need the person (an approval, a
-  question, a sign-in). The Providers tab's is of programs an agent of
+  question, a sign-in); Status's, of the decisions that wait on them
+  (Decisions for Owner), each standing until it is decided. The Providers tab's is of programs an agent of
   the tree runs that aren't signed in, programs set to the Token Pool
   where it has no account of their kind turned on, and the pool's
   accounts that are signed out, or out of quota with no other healthy

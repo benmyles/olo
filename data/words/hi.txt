@@ -961,6 +961,9 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 यहाँ के एजेंट कंटेनर नहीं चला सकते: इस होस्ट में podman की ज़रूरत की कुछ चीज़ें नहीं हैं, और सेट अप इस होस्ट पर कोई पैकेज मैनेजर नहीं जानता जिससे उन्हें इंस्टॉल करे।
 
+Agents put what they are doing, what is next and what they wait on here.
+एजेंट यहाँ लिखते हैं कि वे क्या कर रहे हैं, आगे क्या है और किसका इंतज़ार है।
+
 Agree
 सहमत
 
@@ -4159,6 +4162,22 @@ Disks
 
 Disks plugged in
 जुड़ी हुई डिस्क
+
+Dismiss {n} Items
+one: {n} आइटम हटाएँ
+other: {n} आइटम हटाएँ
+
+Dismiss {n} Items…
+one: आइटम हटाएँ
+other: {n} आइटम हटाएँ…
+
+Dismiss {n} items?
+one: {n} आइटम हटाएँ?
+other: {n} आइटम हटाएँ?
+
+Dismissed {n} items.
+one: {n} आइटम हटाया गया।
+other: {n} आइटम हटाए गए।
 
 Display
 डिस्प्ले
@@ -7809,6 +7828,12 @@ Message Bus
 Message queues
 संदेश कतारें
 
+Message {} about what’s selected: it’s told what that is…
+चुनी गई चीज़ के बारे में {} को संदेश: उसे बताया जाता है कि वह क्या है…
+
+Message {} about what’s selected…
+चुनी गई चीज़ के बारे में {} को संदेश…
+
 Message {} as {}: it’s told who wrote and from where…
 {} को {} के रूप में संदेश: उसे बताया जाता है कि किसने और कहाँ से लिखा…
 
@@ -8729,6 +8754,12 @@ No key yet.
 
 No keyboards are plugged in.
 कोई कीबोर्ड जुड़ा नहीं है।
+
+No lead to message in this project
+इस प्रोजेक्ट में संदेश भेजने के लिए कोई लीड एजेंट नहीं
+
+No lead to message in this project: {} starts one.
+इस प्रोजेक्ट में संदेश भेजने के लिए कोई लीड एजेंट नहीं: {} एक शुरू करता है।
 
 No limit
 कोई सीमा नहीं
@@ -12190,6 +12221,9 @@ Select a saved file to open it.
 Select a transaction to see what it did to each package.
 हर पैकेज पर हुए बदलाव देखने के लिए लेनदेन चुनें।
 
+Select an item to read it whole.
+पूरा पढ़ने के लिए कोई आइटम चुनें।
+
 Select an update to read about it: its versions, why it came out, what changed.
 संस्करण, जारी होने का कारण और बदलाव देखने के लिए अपडेट चुनें।
 
@@ -14488,6 +14522,9 @@ These still name the old home, left as they are: {}.
 
 These take effect at once:
 तुरंत लागू होता है:
+
+They leave the board. The agents they belong to aren’t told.
+वे बोर्ड से हट जाते हैं। जिन एजेंटों के वे हैं, उन्हें बताया नहीं जाता।
 
 They’re sent in parallel streams once counted.
 गिनती के बाद इन्हें समानांतर स्ट्रीम में भेजा जाता है।
@@ -16968,6 +17005,9 @@ can’t be read: {}
 ceiling {}%
 ऊपरी सीमा {}%
 
+changed by {} {}
+{} ने बदला, {}
+
 changed {}
 {} बदला
 
@@ -18327,6 +18367,10 @@ other: {n} सेकंड
 one: {n} गोपनीय मान
 other: {n} गोपनीय मान
 
+{n} selected
+one: {n} चुना गया
+other: {n} चुने गए
+
 {n} sessions
 one: {n} सत्र
 other: {n} सत्र
@@ -18902,6 +18946,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} isn't there (a disk not plugged in?)
 {} नहीं मिला (क्या डिस्क जुड़ी है?)
+
+{} isn’t an agent of this project: this goes to its lead, {}.
+{} इस प्रोजेक्ट का एजेंट नहीं है: यह इसके लीड एजेंट, {}, को जाता है।
 
 {} isn’t at its prompt yet: this is given to it there.
 {} अभी अपने प्रॉम्प्ट पर नहीं है: यह उसे वहीं दिया जाएगा।

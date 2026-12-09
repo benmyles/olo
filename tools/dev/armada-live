@@ -6766,7 +6766,7 @@ def lead_in_a_project(c):
 
 
 def sent_about(c, h, text, about):
-    """`text` sent to `h` by the run's person through the protocol, as the app's Status Board
+    """`text` sent to `h` by the run's person through the protocol, as the app's Status tab
     or Agent Pins tab sends it: the place and the ids (`about`), and words of a place of the
     app's own that the daemon is to use nothing of. Its receipt."""
     envelope = {"envelope": "human", "user": {"handle": PERSON, "email": "", "display_name": PERSON, "auth_level": {"kind": "local_peer", "uid": os.getuid()}}}
@@ -6800,7 +6800,7 @@ def mock_said(c):
 
 @case("claude", "codex", "agy")
 def board_selected_message(c):
-    """A person's message sent from the Status Board with one of two cards selected (Ben,
+    """A person's message sent from the Status tab with one of two cards selected (Ben,
     2026-12-08: "if i select an item … and then type something in the bottom message bar it
     should provide the context of what i had selected to the agent"): the daemon tells the
     agent the place and that card in its own line under who sent it, nothing of the app's

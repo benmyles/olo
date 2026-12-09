@@ -316,6 +316,7 @@ Agents Sidebar
 Agents and settings in your account there.
 Agents here can’t run containers: the account’s podman service isn’t on. Set Up Again… offers to turn it on, and redoes nothing that is already done.
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
+Agents put what they are doing, what is next and what they wait on here.
 Agree
 AirPlay
 AirPlay Preferences…
@@ -1377,6 +1378,10 @@ DiskBackup…
 DiskUsage
 Disks
 Disks plugged in
+Dismiss {n} Items
+Dismiss {n} Items…
+Dismiss {n} items?
+Dismissed {n} items.
 Display
 Display {}: {}. Click to go to another display.
 Displays
@@ -2589,6 +2594,8 @@ Memory:
 Message
 Message Bus
 Message queues
+Message {} about what’s selected: it’s told what that is…
+Message {} about what’s selected…
 Message {} as {}: it’s told who wrote and from where…
 Message {} as {}…
 Message {}…
@@ -2896,6 +2903,8 @@ No in {} s
 No jobs match.
 No key yet.
 No keyboards are plugged in.
+No lead to message in this project
+No lead to message in this project: {} starts one.
 No limit
 No lines match.
 No matching entries
@@ -4047,6 +4056,7 @@ Select a line to read it whole.
 Select a repository to see everything about it.
 Select a saved file to open it.
 Select a transaction to see what it did to each package.
+Select an item to read it whole.
 Select an update to read about it: its versions, why it came out, what changed.
 Select as you go: with any of these
 Select tool
@@ -4811,6 +4821,7 @@ These don’t start on {} (built for another machine?): {}. Set Up This Host’s
 These need Bluetooth to listen for the AirPods: Olo Doctor can turn that on.
 These still name the old home, left as they are: {}.
 These take effect at once:
+They leave the board. The agents they belong to aren’t told.
 They’re sent in parallel streams once counted.
 ThinkPad
 Thinking ({})…
@@ -5632,6 +5643,7 @@ can’t be offered to SSH: {}
 can’t be read
 can’t be read: {}
 ceiling {}%
+changed by {} {}
 changed {}
 charging, full in {}
 compile going on
@@ -6054,6 +6066,7 @@ your own picture
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 {n} seconds
 {n} secrets
+{n} selected
 {n} sessions
 {n} sessions open
 {n} sessions there.
@@ -6241,6 +6254,7 @@ your own picture
 {} isn't paired with.
 {} isn't shaped.
 {} isn't there (a disk not plugged in?)
+{} isn’t an agent of this project: this goes to its lead, {}.
 {} isn’t at its prompt yet: this is given to it there.
 {} isn’t connected
 {} isn’t given it again after this.

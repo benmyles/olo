@@ -171,6 +171,13 @@ struct SavedWindowState {
     /// What was written in the message bar to each agent and not yet sent.
     #[serde(default)]
     message_drafts: std::collections::HashMap<String, String>,
+    /// What was written in Status's message bar, a draft a project, and not yet sent.
+    #[serde(default)]
+    status_drafts: std::collections::HashMap<String, String>,
+    /// Status's pane of the selected item: its height and whether it was put away (none
+    /// in what an older build saved).
+    #[serde(default)]
+    status_split: Option<(f32, bool)>,
     /// The agents whose terminals the person unlocked (by their draft's key): kept through
     /// an in-place reload, which isn't the person leaving; never across quitting, nor onto
     /// an agent screen.
@@ -205,6 +212,9 @@ enum ConfirmAction {
     DeleteScreen { name: String },
     /// A job's run ended where it runs, or its wait for its turn (Status ▸ Jobs).
     CancelJob { job_id: String, name: String },
+    /// Several entries of Status's List or Board done with, by id (one is dismissed with
+    /// no question, as Complete Item was).
+    DismissBoardEntries { ids: Vec<String> },
 }
 
 /// What a daemon action's toast says when it went: words of the app's own, or the
@@ -361,7 +371,6 @@ enum Msg {
     /// for the person at it: that terminal's, and its text.
     PtyCopied { tree_id: String, handle: String, pty_id: String, text: String },
     PtyResized(u16, u16),
-    BoardInputChanged,
     Message(message_row::MessageMsg),
     ApproveChoice(String, usize, bool),
     /// Stop in Auto Approve's countdown of the agent shown: over its box (its approval id),
@@ -378,10 +387,10 @@ enum Msg {
     CompactAgent,
     AdoptFork,
     SetEffort(Effort),
-    AddBoardEntry,
-    CompleteSelectedBoardEntry,
+    /// What is selected on the Status tab's List or Board, done with: one at once, as
+    /// Complete Item did; several once the person has said so.
+    DismissSelectedBoardEntries,
     RemoveBoardEntry(String),
-    SelectBoardSection(usize),
     Board(crate::board::BoardMsg),
     Pins(crate::pins::PinsMsg),
     Attach(crate::attachments::AttachMsg),
@@ -562,7 +571,9 @@ struct ArmadaApp {
     agents: Vec<AgentView>,
     selected_agent: Option<String>,
     board: Vec<BoardEntry>,
-    selected_board_entry: Option<String>,
+    /// The entries selected on Status's List or Board, by id, in the order shown: what a
+    /// message from its bar is said to be about, and what its pane shows whole.
+    selected_board_entries: Vec<String>,
     jobs: Vec<JobRecord>,
     slots: Vec<SlotInfo>,
     locks: Vec<LockInfo>,
@@ -667,8 +678,15 @@ struct ArmadaApp {
     /// Each agent's Advanced… window while it is open, by the same key.
     advanced_windows: HashMap<String, olo_kit::WindowHandle<advanced::AdvancedWindow>>,
 
-    board_field: Child<TextField>,
-    board_section_idx: usize,
+    /// Status's message bar, to the selected item's owner or the project's lead; and whether
+    /// it was drawn when the tab last was (it gives way to Fleet and Jobs in a short tab).
+    status_message: message_row::MessageRow,
+    status_bar_drawn: bool,
+    /// Status's pane of the selected items, read whole, under the List or the Board.
+    status_split: olo_kit::widgets::Split,
+    status_reader: Child<olo_kit::widgets::TextView>,
+    /// What the reader holds: the entries' ids, when each changed and its line, and the look.
+    status_read: Option<(Vec<(String, i64, String)>, bool)>,
 
     sheet: InlineSheet,
     pending_confirm: Option<ConfirmAction>,
@@ -748,11 +766,10 @@ impl ArmadaApp {
 
         let agent_message = message_row::MessageRow::new(message_row::MessageFrom::Agent, saved.as_ref().map(|s| s.message_drafts.clone()).unwrap_or_default(), cx);
 
-        let board_field = cx.new_view(|_| TextField::new().name("Board Entry").hint("Add item…"));
-        cx.subscribe(&board_field, |this, ev: &TextFieldEvent, cx| match ev {
-            TextFieldEvent::Entered => this.message(Msg::AddBoardEntry, cx),
-            TextFieldEvent::Changed | TextFieldEvent::Typed(_) => this.message(Msg::BoardInputChanged, cx),
-        });
+        let status_message = message_row::MessageRow::new(message_row::MessageFrom::Status, saved.as_ref().map(|s| s.status_drafts.clone()).unwrap_or_default(), cx);
+        let kept_split = saved.as_ref().and_then(|s| s.status_split);
+        let status_split = olo_kit::widgets::Split::new(crate::board::READER_HEIGHT, crate::board::READER_LEAST).restored(kept_split.map(|(h, _)| h), kept_split.is_some_and(|(_, away)| away));
+        let status_reader = olo_kit::widgets::text_view(cx, |v| v.wrap(true).empty_text(olo_kit::words::tr("Select an item to read it whole.")));
 
         let screen_name_field = cx.new_view(|_| TextField::new().name("New Screen’s Name").hint("Name"));
         cx.subscribe(&screen_name_field, |this, ev: &TextFieldEvent, cx| match ev {
@@ -805,7 +822,7 @@ impl ArmadaApp {
             agents: Vec::new(),
             selected_agent: saved.as_ref().and_then(|s| s.agent_handle.clone()),
             board: Vec::new(),
-            selected_board_entry: None,
+            selected_board_entries: Vec::new(),
             jobs: Vec::new(),
             slots: Vec::new(),
             locks: Vec::new(),
@@ -864,8 +881,11 @@ impl ArmadaApp {
             // login's too, start with none.)
             unlocked_terminals: saved.as_ref().filter(|_| olo_kit::moving::menus_offer()).map(|s| s.unlocked_terminals.iter().cloned().collect()).unwrap_or_default(),
             advanced_windows: HashMap::new(),
-            board_field,
-            board_section_idx: 0,
+            status_message,
+            status_bar_drawn: true,
+            status_split,
+            status_reader,
+            status_read: None,
             sheet: InlineSheet::None,
             pending_confirm: None,
             hosts_dialog: None,
@@ -1155,7 +1175,7 @@ impl ArmadaApp {
         let shown: Vec<&Child<TextField>> = match self.tab {
             _ if self.is_disconnected() => Vec::new(),
             MainTab::Agent if self.current_agent().is_some_and(|agent| agent.cli != CliKind::Command) => vec![&self.agent_message.field],
-            MainTab::Board if self.board_pane.view != crate::board::BoardView::Fleet => vec![&self.board_field],
+            MainTab::Board if self.status_bar_drawn => vec![&self.status_message.field],
             MainTab::Pins => self.pins_pane.fields().collect(),
             MainTab::Screens => vec![&self.screen_name_field],
             _ => Vec::new(),
@@ -1524,9 +1544,10 @@ impl ArmadaApp {
         if self.selected_vault_item.as_ref().is_none_or(|id| !self.vault.items.iter().any(|i| &i.item_id == id)) {
             self.selected_vault_item = self.vault.items.first().map(|i| i.item_id.clone());
         }
-        if self.selected_board_entry.as_ref().is_none_or(|id| !self.board.iter().any(|e| &e.id == id)) {
-            self.selected_board_entry = self.board.first().map(|e| e.id.clone());
-        }
+        // (An entry gone is selected no more; nothing is selected for the person: what is
+        // selected is what a message from Status's bar is said to be about.)
+        let board = &self.board;
+        self.selected_board_entries.retain(|id| board.iter().any(|e| &e.id == id));
         self.screens = snap.screens;
         self.screens_listed(cx);
         // (Activity asked for: the tree's, or again where it is the same one.)
@@ -1895,6 +1916,12 @@ impl ArmadaApp {
     }
 
     fn run_daemon_action(&mut self, req: Request, ok_msg: impl Into<ActionSaid>, cx: &mut Cx<Self>) {
+        self.run_daemon_actions(vec![req], ok_msg, cx);
+    }
+
+    /// `reqs` asked of the daemon one after another, on a worker, until one is refused
+    /// (said in its words): what is said once all went (`ok_msg`), from the last's answer.
+    fn run_daemon_actions(&mut self, reqs: Vec<Request>, ok_msg: impl Into<ActionSaid>, cx: &mut Cx<Self>) {
         let ok_msg: ActionSaid = ok_msg.into();
         let Some(conn) = self.conn.clone() else {
             self.say("Not connected to olo-armadad.".into(), true, cx);
@@ -1917,17 +1944,20 @@ impl ArmadaApp {
             move || {
                 // (The daemon's refusal is said as it is, in its words; an answer that never
                 // came is the connection's trouble, said on the status line.)
-                let reply = match conn.call_reply(req) {
-                    Ok(reply) => reply,
-                    Err(trouble) => {
-                        messenger.send(Msg::CallTrouble(from, trouble));
-                        return Ok(String::new());
+                let mut answer = ResponseData::Ok;
+                for req in reqs {
+                    let reply = match conn.call_reply(req) {
+                        Ok(reply) => reply,
+                        Err(trouble) => {
+                            messenger.send(Msg::CallTrouble(from, trouble));
+                            return Ok(String::new());
+                        }
+                    };
+                    if !reply.ok {
+                        return Err(reply.error.unwrap_or_else(|| "daemon error".into()));
                     }
-                };
-                if !reply.ok {
-                    return Err(reply.error.unwrap_or_else(|| "daemon error".into()));
+                    answer = reply.data.unwrap_or(ResponseData::Ok);
                 }
-                let answer = reply.data.unwrap_or(ResponseData::Ok);
                 if let Ok(snap) = fetch_snapshot(&conn, tree, asked) {
                     messenger.send(Msg::Refreshed(from, Ok(Box::new(snap))));
                 }
@@ -2010,8 +2040,8 @@ impl ArmadaApp {
             .key("a")
             .enabled(select_all);
 
-        let selected_board_item = self.selected_board_entry.as_deref().and_then(|id| self.board.iter().find(|e| e.id == id));
-        let board_action_label = "Complete Item";
+        let dismissing = self.selected_board_entries.len();
+        let board_action_label = crate::board::dismiss_label(dismissing);
         // (The project's own commands first, as the picker's menu ends with them; New
         // Project… on ⌥⌘N, ⌘N being New File Manager's on this desktop.)
         let tree_menu = self
@@ -2029,8 +2059,8 @@ impl ArmadaApp {
             .item("Restore Project", "tree.restore")
             .enabled(has_project)
             .separator()
-            .item(board_action_label, "board.complete")
-            .enabled(selected_board_item.is_some())
+            .item(board_action_label, "board.dismiss")
+            .enabled(dismissing > 0 && self.pending_confirm.is_none())
             .item("Make This Fork the Lead", "tree.adopt")
             .enabled(is_ro_fork);
 
@@ -3056,7 +3086,7 @@ impl ArmadaApp {
         // (Two-fifths of the tab at most, so the terminal stays the larger: five lines in a
         // horizontal third ran Send past the tab's foot. Short, as the cards fold to a line,
         // it says nothing over itself: what auto mode refused is said on the card's line.)
-        col.child(self.build_message_row(cx, message_row::MessageFrom::Agent, avail_w, avail_h * 0.4, avail_h < 280.0)).into_element()
+        col.child(self.build_message_row(cx, message_row::MessageFrom::Agent, avail_w, avail_h * 0.4, avail_h < 280.0).0).into_element()
     }
 
     // ---- Tab 1: Status (the board, the fleet, the jobs) ----------------------
@@ -3297,6 +3327,8 @@ impl View for ArmadaApp {
             board_view: self.board_pane.view.index(),
             jobs: Some(self.jobs_pane.kept()),
             message_drafts: self.agent_message.drafts(cx),
+            status_drafts: self.status_message.drafts(cx),
+            status_split: Some((self.status_split.height(), self.status_split.collapsed())),
             unlocked_terminals: self.unlocked_terminals.iter().cloned().collect(),
             file_managers: self.file_managers.iter().filter_map(crate::file_manager::FileManager::kept).collect(),
             file_manager_shown: self.selected_files.and_then(|id| self.file_managers.iter().filter(|f| f.kept().is_some()).position(|f| f.id == id)),
@@ -3412,7 +3444,7 @@ impl View for ArmadaApp {
                     self.run_daemon_action(Request::TreeRestore { selector, swap_account: BTreeMap::new(), stagger_ms: Some(2_000), message: None }, olo_kit::words::tr("Project restored."), cx);
                 }
             }
-            "board.complete" => self.message(Msg::CompleteSelectedBoardEntry, cx),
+            "board.dismiss" => self.message(Msg::DismissSelectedBoardEntries, cx),
             "tree.adopt" => self.message(Msg::AdoptFork, cx),
             "agent.start" => self.message(Msg::StartAgent, cx),
             "agent.stop" => self.message(Msg::StopAgent, cx),
@@ -4764,7 +4796,6 @@ impl ArmadaApp {
                     .detach();
                 }
             }
-            Msg::BoardInputChanged => cx.invalidate(),
             Msg::Message(msg) => self.message_msg(msg, cx),
             Msg::ApproveChoice(approval_id, choice_index, allow_mode_change) => {
                 let Some(agent) = self.current_agent() else { return };
@@ -4890,34 +4921,22 @@ impl ArmadaApp {
                     self.run_daemon_action(Request::VerbSetEffort { tree_id: a.tree_id, handle: a.handle, effort }, "Effort updated.", cx);
                 }
             }
-            Msg::SelectBoardSection(i) => {
-                self.board_section_idx = i.min(3);
-                cx.invalidate();
-            }
-            Msg::CompleteSelectedBoardEntry => {
-                if let Some(entry_id) = self.selected_board_entry.clone() {
-                    self.message(Msg::RemoveBoardEntry(entry_id), cx);
-                }
-            }
-            Msg::AddBoardEntry => {
-                let text = self.board_field.read(cx).text().trim().to_owned();
-                if text.is_empty() {
-                    return;
-                }
-                self.board_field.update(cx, |f, cx| f.set_text("", cx));
-                let section = match self.board_section_idx {
-                    0 => BoardSection::DecisionsForOwner,
-                    1 => BoardSection::BlockedOn,
-                    2 => BoardSection::Doing,
-                    _ => BoardSection::Next,
-                };
-                if let Some(tid) = self.active_tree.clone() {
-                    self.run_daemon_action(Request::BoardAdd { tree_id: tid, section, text, owner: Some(self.config.user.handle.clone()) }, "Board updated.", cx);
+            Msg::DismissSelectedBoardEntries => {
+                // (One goes at once, its owner told, as Complete Item went; several only once
+                // the person has said so, the question saying how many.)
+                match self.selected_board_entries.as_slice() {
+                    [] => {}
+                    [one] => self.message(Msg::RemoveBoardEntry(one.clone()), cx),
+                    several if self.pending_confirm.is_none() => {
+                        self.pending_confirm = Some(ConfirmAction::DismissBoardEntries { ids: several.to_vec() });
+                        cx.invalidate();
+                    }
+                    _ => {}
                 }
             }
             Msg::RemoveBoardEntry(entry_id) => {
                 if let Some(tid) = self.active_tree.clone() {
-                    self.run_daemon_action(Request::BoardRemove { tree_id: tid, entry_id }, "Board item completed.", cx);
+                    self.run_daemon_action(Request::BoardRemove { tree_id: tid, entry_id }, olo_kit::words::count(1, "Dismissed 1 item.", "Dismissed {n} items."), cx);
                 }
             }
             Msg::Board(msg) => self.board_message(msg, cx),
@@ -5009,6 +5028,12 @@ impl ArmadaApp {
                     }
                     ConfirmAction::DeleteScreen { name } => self.screens_delete(name, cx),
                     ConfirmAction::CancelJob { job_id, name } => self.run_daemon_action(Request::JobCancel { job_id }, olo_kit::tr!("Cancelled the job {}.", name), cx),
+                    ConfirmAction::DismissBoardEntries { ids } => {
+                        if let Some(tree_id) = self.active_tree.clone() {
+                            let said = olo_kit::words::count(ids.len() as u64, "Dismissed 1 item.", "Dismissed {n} items.");
+                            self.run_daemon_actions(ids.into_iter().map(|entry_id| Request::BoardRemove { tree_id: tree_id.clone(), entry_id }).collect(), said, cx);
+                        }
+                    }
                 }
             }
             Msg::TrustHost(key) => match key.trust() {
@@ -5093,27 +5118,37 @@ impl ArmadaApp {
 
     fn build_confirm_alert_for_tab(&self, tab: MainTab, cx: &mut Cx<Self>) -> Option<Element> {
         let action = self.pending_confirm.as_ref()?;
-        let (title, detail, confirm_label) = match (tab, action) {
-            (MainTab::Vault, ConfirmAction::RemoveVaultItem { title, said, .. }) => (olo_kit::tr!("Remove “{}” from the Vault?", title), (*said).to_owned(), "Remove Item"),
+        let (title, detail, confirm_label): (String, String, SharedString) = match (tab, action) {
+            (MainTab::Vault, ConfirmAction::RemoveVaultItem { title, said, .. }) => (olo_kit::tr!("Remove “{}” from the Vault?", title), (*said).to_owned(), "Remove Item".into()),
 
             (MainTab::Board, ConfirmAction::CancelJob { name, .. }) => (
                 olo_kit::tr!("Cancel the job {}?", name).to_owned(),
                 olo_kit::words::tr("Its program is stopped where it runs, or, waiting for its turn, it waits no more. What it wrote is kept.").to_owned(),
-                "Cancel Job",
+                "Cancel Job".into(),
+            ),
+            (MainTab::Board, ConfirmAction::DismissBoardEntries { ids }) => (
+                olo_kit::words::count(ids.len() as u64, "Dismiss 1 item?", "Dismiss {n} items?"),
+                olo_kit::words::tr("They leave the board. The agents they belong to aren’t told.").to_owned(),
+                olo_kit::words::count(ids.len() as u64, "Dismiss 1 Item", "Dismiss {n} Items").into(),
             ),
             (MainTab::Screens, ConfirmAction::DeleteScreen { name }) => {
-                (format!("Delete the Screen “{name}”?"), "Its history, its Chrome profile and what it kept go to the Trash of the account on the host.".to_owned(), "Delete Screen")
+                (format!("Delete the Screen “{name}”?"), "Its history, its Chrome profile and what it kept go to the Trash of the account on the host.".to_owned(), "Delete Screen".into())
             }
             _ => return None,
         };
 
         // (Not "Cancel" beside "Cancel Job": which of the two cancels the job? And "Don’t
         // Cancel" the default, Return's, on the right: a stray Return stopped a long build,
-        // which nothing takes back, as Remove Agent's alert never makes Remove the default.)
-        let actions = if matches!(action, ConfirmAction::CancelJob { .. }) {
-            button_row().child(Button::new(confirm_label).on_click(cx.msg(Msg::ExecuteConfirm))).child(Button::new("Don’t Cancel").default(true).on_click(cx.msg(Msg::CancelConfirm)))
-        } else {
-            button_row().child(Button::new("Cancel").on_click(cx.msg(Msg::CancelConfirm))).child(Button::new(confirm_label).default(true).on_click(cx.msg(Msg::ExecuteConfirm)))
+        // which nothing takes back, as Remove Agent's alert never makes Remove the default.
+        // Several board items dismissed at once alike: Return keeps them.)
+        let keep = match action {
+            ConfirmAction::CancelJob { .. } => Some("Don’t Cancel"),
+            ConfirmAction::DismissBoardEntries { .. } => Some("Cancel"),
+            _ => None,
+        };
+        let actions = match keep {
+            Some(keep) => button_row().child(Button::new(confirm_label).on_click(cx.msg(Msg::ExecuteConfirm))).child(Button::new(keep).default(true).on_click(cx.msg(Msg::CancelConfirm))),
+            None => button_row().child(Button::new("Cancel").on_click(cx.msg(Msg::CancelConfirm))).child(Button::new(confirm_label).default(true).on_click(cx.msg(Msg::ExecuteConfirm))),
         };
 
         Some(beos_alert_card("inline-confirm-alert", "warning", AMBER_WARN, title, vec![StringView::new(detail).small(true).dim(true).wrap(true).into_element()], actions))
@@ -5153,7 +5188,11 @@ impl ArmadaApp {
         let failure_ink = style::c(olo_theme::readable(p.failure, p.panel_background, 4.5));
         // (The bar's hint while its field holds a harness's own command, on the tab it's
         // on, under what is said for a moment.)
-        let hint = if self.tab == MainTab::Agent { self.command_hint(message_row::MessageFrom::Agent, cx) } else { None };
+        let hint = match self.tab {
+            MainTab::Agent => self.command_hint(message_row::MessageFrom::Agent, cx),
+            MainTab::Board => self.command_hint(message_row::MessageFrom::Status, cx),
+            _ => None,
+        };
         // (`now`: said for now, the hint, the connection's trouble unless it is being
         // connected again, which the left says; not who else is here.)
         let (right_text, right_color, right_tip, now) = if let Some((text, is_err)) = &self.toast {

@@ -304,6 +304,12 @@ impl JobsPane {
         &self.list
     }
 
+    /// The rows of the slots' table selected (the app's slots, in their order): what a
+    /// message from Status's bar is said to be about, with the job chosen.
+    pub(crate) fn selected_slots(&self) -> Vec<usize> {
+        self.slots.state().selected.iter().copied().collect()
+    }
+
     /// Its output let go (the view left): nothing more is read for it.
     pub(crate) fn let_go(&mut self) {
         if !matches!(self.shown, Output::None) {

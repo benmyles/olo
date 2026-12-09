@@ -955,6 +955,9 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 여기 에이전트는 컨테이너를 실행할 수 없습니다. 이 호스트에는 podman에 필요한 것 중 일부가 없고, 설정은 이 호스트에서 그것을 설치할 패키지 관리자를 알지 못합니다.
 
+Agents put what they are doing, what is next and what they wait on here.
+에이전트는 하고 있는 일, 다음 할 일, 기다리는 일을 여기에 적습니다.
+
 Agree
 동의
 
@@ -4137,6 +4140,18 @@ Disks
 
 Disks plugged in
 연결된 디스크
+
+Dismiss {n} Items
+other: 항목 {n}개 버리기
+
+Dismiss {n} Items…
+other: 항목 {n}개 버리기…
+
+Dismiss {n} items?
+other: 항목 {n}개를 버릴까요?
+
+Dismissed {n} items.
+other: 항목 {n}개를 버렸습니다.
 
 Display
 디스플레이
@@ -7774,6 +7789,12 @@ Message Bus
 Message queues
 메시지 대기열
 
+Message {} about what’s selected: it’s told what that is…
+선택한 것에 대해 {}에게 메시지: 그것이 무엇인지 전달됩니다…
+
+Message {} about what’s selected…
+선택한 것에 대해 {}에게 메시지…
+
 Message {} as {}: it’s told who wrote and from where…
 {1}(으)로 {0}에게 메시지: 누가 어디서 썼는지 함께 전해집니다…
 
@@ -8694,6 +8715,12 @@ No key yet.
 
 No keyboards are plugged in.
 연결된 키보드가 없습니다.
+
+No lead to message in this project
+이 프로젝트에는 메시지를 보낼 리드 에이전트가 없습니다
+
+No lead to message in this project: {} starts one.
+이 프로젝트에는 메시지를 보낼 리드 에이전트가 없습니다. {}로 시작할 수 있습니다.
 
 No limit
 무제한
@@ -12148,6 +12175,9 @@ Select a saved file to open it.
 Select a transaction to see what it did to each package.
 트랜잭션을 선택해 패키지별 변경 사항을 보세요.
 
+Select an item to read it whole.
+항목을 선택하면 전체를 읽을 수 있습니다.
+
 Select an update to read about it: its versions, why it came out, what changed.
 업데이트를 선택해 버전, 배포 이유, 변경 사항을 확인하세요.
 
@@ -14439,6 +14469,9 @@ These still name the old home, left as they are: {}.
 
 These take effect at once:
 즉시 적용:
+
+They leave the board. The agents they belong to aren’t told.
+보드에서 빠집니다. 그 항목을 맡은 에이전트에게는 알리지 않습니다.
 
 They’re sent in parallel streams once counted.
 다 세고 나면 병렬 스트림으로 보냅니다.
@@ -16903,6 +16936,9 @@ can’t be read: {}
 ceiling {}%
 상한 {}%
 
+changed by {} {}
+{}이(가) 변경 {}
+
 changed {}
 {} 변경
 
@@ -18169,6 +18205,9 @@ other: {n}초
 {n} secrets
 other: 비밀 정보 {n}개
 
+{n} selected
+other: {n}개 선택됨
+
 {n} sessions
 other: 세션 {n}개
 
@@ -18729,6 +18768,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} isn't there (a disk not plugged in?)
 {} 위치를 찾을 수 없습니다. 디스크가 연결되어 있는지 확인하세요
+
+{} isn’t an agent of this project: this goes to its lead, {}.
+{}은(는) 이 프로젝트의 에이전트가 아닙니다. 이 메시지는 리드 에이전트 {}에게 갑니다.
 
 {} isn’t at its prompt yet: this is given to it there.
 {}이(가) 아직 프롬프트에 있지 않습니다. 그곳에서 전달됩니다.

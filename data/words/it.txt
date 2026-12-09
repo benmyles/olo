@@ -961,6 +961,9 @@ Gli agenti qui non possono eseguire container: il servizio podman dell’account
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 Gli agenti qui non possono eseguire container: a questo host manca qualcosa di ciò che serve a podman, e la configurazione non conosce su questo host un gestore di pacchetti con cui installarlo.
 
+Agents put what they are doing, what is next and what they wait on here.
+Gli agenti scrivono qui cosa fanno, cosa viene dopo e cosa aspettano.
+
 Agree
 Accetta
 
@@ -4159,6 +4162,22 @@ Dischi
 
 Disks plugged in
 Dischi collegati
+
+Dismiss {n} Items
+one: Scarta 1 elemento
+other: Scarta {n} elementi
+
+Dismiss {n} Items…
+one: Scarta elemento
+other: Scarta {n} elementi…
+
+Dismiss {n} items?
+one: Scartare 1 elemento?
+other: Scartare {n} elementi?
+
+Dismissed {n} items.
+one: 1 elemento scartato.
+other: {n} elementi scartati.
 
 Display
 Schermo
@@ -7809,6 +7828,12 @@ Bus dei messaggi
 Message queues
 Code di messaggi
 
+Message {} about what’s selected: it’s told what that is…
+Messaggio per {} sulla selezione: gli viene detto cos’è…
+
+Message {} about what’s selected…
+Messaggio per {} sulla selezione…
+
 Message {} as {}: it’s told who wrote and from where…
 Messaggio per {} come {}: saprà chi scrive e da dove…
 
@@ -8729,6 +8754,12 @@ Ancora nessuna chiave.
 
 No keyboards are plugged in.
 Nessuna tastiera collegata.
+
+No lead to message in this project
+Nessun agente principale a cui scrivere in questo progetto
+
+No lead to message in this project: {} starts one.
+Nessun agente principale a cui scrivere in questo progetto: {} ne avvia uno.
 
 No limit
 Nessun limite
@@ -12190,6 +12221,9 @@ Seleziona un file salvato per aprirlo.
 Select a transaction to see what it did to each package.
 Seleziona una transazione per vedere cosa è cambiato per ciascun pacchetto.
 
+Select an item to read it whole.
+Seleziona un elemento per leggerlo per intero.
+
 Select an update to read about it: its versions, why it came out, what changed.
 Seleziona un aggiornamento per vedere le versioni, il motivo del rilascio e le novità.
 
@@ -14488,6 +14522,9 @@ Questi nominano ancora la vecchia Home e restano come sono: {}.
 
 These take effect at once:
 Ha effetto subito:
+
+They leave the board. The agents they belong to aren’t told.
+Lasciano la bacheca. Gli agenti a cui appartengono non vengono avvisati.
 
 They’re sent in parallel streams once counted.
 Una volta contati, vengono inviati in flussi paralleli.
@@ -16968,6 +17005,9 @@ non si può leggere: {}
 ceiling {}%
 limite {}%
 
+changed by {} {}
+modificato da {} {}
+
 changed {}
 modificato {}
 
@@ -18327,6 +18367,10 @@ other: {n} secondi
 one: {n} segreto
 other: {n} segreti
 
+{n} selected
+one: 1 selezionato
+other: {n} selezionati
+
 {n} sessions
 one: {n} sessione
 other: {n} sessioni
@@ -18902,6 +18946,9 @@ La quota di {} è esaurita per tutti gli account
 
 {} isn't there (a disk not plugged in?)
 {} non è disponibile (il disco è scollegato?)
+
+{} isn’t an agent of this project: this goes to its lead, {}.
+{} non è un agente di questo progetto: questo va al suo agente principale, {}.
 
 {} isn’t at its prompt yet: this is given to it there.
 {} non è ancora al suo prompt: questo gli viene dato lì.

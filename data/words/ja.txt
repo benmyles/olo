@@ -955,6 +955,9 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 ここのエージェントはコンテナを実行できません。このホストには podman に必要なものの一部がなく、このホストでそれをインストールするパッケージマネージャーを設定は知りません。
 
+Agents put what they are doing, what is next and what they wait on here.
+エージェントは、していること、次にすること、待っていることをここに書きます。
+
 Agree
 同意する
 
@@ -4137,6 +4140,18 @@ Disks
 
 Disks plugged in
 接続中のディスク
+
+Dismiss {n} Items
+other: {n}件を却下
+
+Dismiss {n} Items…
+other: {n}件を却下…
+
+Dismiss {n} items?
+other: {n}件を却下しますか？
+
+Dismissed {n} items.
+other: {n}件を却下しました。
 
 Display
 ディスプレイ
@@ -7774,6 +7789,12 @@ Message Bus
 Message queues
 メッセージキュー
 
+Message {} about what’s selected: it’s told what that is…
+選択中のものについて{}へのメッセージ：それが何かが伝えられます…
+
+Message {} about what’s selected…
+選択中のものについて{}へのメッセージ…
+
 Message {} as {}: it’s told who wrote and from where…
 {1} として {0} へのメッセージ：誰がどこから書いたかが伝わります…
 
@@ -8694,6 +8715,12 @@ No key yet.
 
 No keyboards are plugged in.
 キーボードが接続されていません。
+
+No lead to message in this project
+このプロジェクトにはメッセージを送れるリードエージェントがいません
+
+No lead to message in this project: {} starts one.
+このプロジェクトにはメッセージを送れるリードエージェントがいません。{}で起動できます。
 
 No limit
 制限なし
@@ -12148,6 +12175,9 @@ Select a saved file to open it.
 Select a transaction to see what it did to each package.
 トランザクションを選ぶと、各パッケージに行った操作を確認できます。
 
+Select an item to read it whole.
+項目を選ぶと全文を読めます。
+
 Select an update to read about it: its versions, why it came out, what changed.
 更新を選ぶと、バージョン、リリース理由、変更内容を確認できます。
 
@@ -14439,6 +14469,9 @@ These still name the old home, left as they are: {}.
 
 These take effect at once:
 すぐに反映:
+
+They leave the board. The agents they belong to aren’t told.
+ボードから外れます。持ち主のエージェントには知らされません。
 
 They’re sent in parallel streams once counted.
 数え終わると、並列のストリームで送信します。
@@ -16903,6 +16936,9 @@ can’t be read: {}
 ceiling {}%
 上限{}%
 
+changed by {} {}
+{}が変更 {}
+
 changed {}
 {}に変更
 
@@ -18169,6 +18205,9 @@ other: {n}秒
 {n} secrets
 other: {n}件のシークレット
 
+{n} selected
+other: {n}件を選択
+
 {n} sessions
 other: {n}セッション
 
@@ -18729,6 +18768,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} isn't there (a disk not plugged in?)
 {}が見つかりません（ディスクが外れていませんか？）
+
+{} isn’t an agent of this project: this goes to its lead, {}.
+{}はこのプロジェクトのエージェントではありません。これはリードエージェントの{}に届きます。
 
 {} isn’t at its prompt yet: this is given to it there.
 {}はまだプロンプトにいません。そこでこれが渡されます。

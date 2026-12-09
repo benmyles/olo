@@ -961,6 +961,9 @@ Agents hier kunnen geen containers draaien: de podman-dienst van het account sta
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 Agents hier kunnen geen containers draaien: deze host mist een deel van wat podman nodig heeft, en Instellen kent op deze host geen pakketbeheerder om het mee te installeren.
 
+Agents put what they are doing, what is next and what they wait on here.
+Agenten zetten hier wat ze doen, wat er komt en waarop ze wachten.
+
 Agree
 Akkoord
 
@@ -4159,6 +4162,22 @@ Schijven
 
 Disks plugged in
 Aangesloten schijven
+
+Dismiss {n} Items
+one: 1 item afhandelen
+other: {n} items afhandelen
+
+Dismiss {n} Items…
+one: Item afhandelen
+other: {n} items afhandelen…
+
+Dismiss {n} items?
+one: 1 item afhandelen?
+other: {n} items afhandelen?
+
+Dismissed {n} items.
+one: 1 item afgehandeld.
+other: {n} items afgehandeld.
 
 Display
 Scherm
@@ -7809,6 +7828,12 @@ Berichtenbus
 Message queues
 Berichtwachtrijen
 
+Message {} about what’s selected: it’s told what that is…
+Bericht aan {} over de selectie: het hoort wat die is…
+
+Message {} about what’s selected…
+Bericht aan {} over de selectie…
+
 Message {} as {}: it’s told who wrote and from where…
 Bericht aan {} als {}: het hoort wie schrijft en vanwaar…
 
@@ -8729,6 +8754,12 @@ Nog geen sleutel.
 
 No keyboards are plugged in.
 Geen toetsenborden aangesloten.
+
+No lead to message in this project
+Geen hoofdagent om te berichten in dit project
+
+No lead to message in this project: {} starts one.
+Geen hoofdagent om te berichten in dit project: {} start er een.
 
 No limit
 Geen limiet
@@ -12190,6 +12221,9 @@ Selecteer een opgeslagen bestand om het te openen.
 Select a transaction to see what it did to each package.
 Selecteer een transactie om te zien wat er met elk pakket is gebeurd.
 
+Select an item to read it whole.
+Selecteer een item om het helemaal te lezen.
+
 Select an update to read about it: its versions, why it came out, what changed.
 Selecteer een update voor de versies, de reden voor de uitgave en de wijzigingen.
 
@@ -14488,6 +14522,9 @@ Deze noemen nog de oude persoonlijke map en blijven zoals ze zijn: {}.
 
 These take effect at once:
 Werkt meteen:
+
+They leave the board. The agents they belong to aren’t told.
+Ze verdwijnen van het bord. De agents van wie ze zijn, krijgen het niet te horen.
 
 They’re sent in parallel streams once counted.
 Zodra ze geteld zijn, worden ze in parallelle stromen verstuurd.
@@ -16968,6 +17005,9 @@ kan niet worden gelezen: {}
 ceiling {}%
 bovengrens {}%
 
+changed by {} {}
+gewijzigd door {} {}
+
 changed {}
 gewijzigd {}
 
@@ -18327,6 +18367,10 @@ other: {n} seconden
 one: {n} geheim
 other: {n} geheimen
 
+{n} selected
+one: 1 geselecteerd
+other: {n} geselecteerd
+
 {n} sessions
 one: {n} sessie
 other: {n} sessies
@@ -18902,6 +18946,9 @@ Het quotum voor {} is bij alle accounts op
 
 {} isn't there (a disk not plugged in?)
 {} is niet beschikbaar (is de schijf aangesloten?)
+
+{} isn’t an agent of this project: this goes to its lead, {}.
+{} is geen agent van dit project: dit gaat naar de hoofdagent, {}.
 
 {} isn’t at its prompt yet: this is given to it there.
 {} is nog niet bij zijn prompt: dit wordt het daar gegeven.

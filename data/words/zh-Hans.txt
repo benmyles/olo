@@ -955,6 +955,9 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 这里的智能体无法运行容器：这台主机缺少 podman 所需的部分组件，而设置在这台主机上不知道有哪个包管理器可以安装它们。
 
+Agents put what they are doing, what is next and what they wait on here.
+代理在这里写下正在做的事、接下来的事和在等待的事。
+
 Agree
 同意
 
@@ -4137,6 +4140,18 @@ Disks
 
 Disks plugged in
 已插入的磁盘
+
+Dismiss {n} Items
+other: 移除 {n} 项
+
+Dismiss {n} Items…
+other: 移除 {n} 项…
+
+Dismiss {n} items?
+other: 移除 {n} 项？
+
+Dismissed {n} items.
+other: 已移除 {n} 项。
 
 Display
 显示器
@@ -7774,6 +7789,12 @@ Message Bus
 Message queues
 消息队列
 
+Message {} about what’s selected: it’s told what that is…
+就所选内容给 {} 的消息：它会被告知那是什么…
+
+Message {} about what’s selected…
+就所选内容给 {} 的消息…
+
 Message {} as {}: it’s told who wrote and from where…
 以 {1} 的身份给 {0} 发消息：它会知道是谁、从哪里写的…
 
@@ -8694,6 +8715,12 @@ No key yet.
 
 No keyboards are plugged in.
 未连接键盘。
+
+No lead to message in this project
+此项目没有可发消息的主导代理
+
+No lead to message in this project: {} starts one.
+此项目没有可发消息的主导代理：{}可启动一个。
 
 No limit
 没有限制
@@ -12148,6 +12175,9 @@ Select a saved file to open it.
 Select a transaction to see what it did to each package.
 选择一笔事务，查看它对每个软件包所做的更改。
 
+Select an item to read it whole.
+选择一项即可阅读全文。
+
 Select an update to read about it: its versions, why it came out, what changed.
 选择更新可查看版本、发布原因和更改内容。
 
@@ -14439,6 +14469,9 @@ These still name the old home, left as they are: {}.
 
 These take effect at once:
 立即生效：
+
+They leave the board. The agents they belong to aren’t told.
+它们会离开看板。它们所属的代理不会收到通知。
 
 They’re sent in parallel streams once counted.
 统计完成后会以并行流发送。
@@ -16903,6 +16936,9 @@ can’t be read: {}
 ceiling {}%
 上限 {}%
 
+changed by {} {}
+由 {} 更改，{}
+
 changed {}
 {}更改
 
@@ -18169,6 +18205,9 @@ other: {n} 秒
 {n} secrets
 other: {n} 项机密信息
 
+{n} selected
+other: 已选 {n} 项
+
 {n} sessions
 other: {n} 个会话
 
@@ -18729,6 +18768,9 @@ other: {n} 个已在那里。
 
 {} isn't there (a disk not plugged in?)
 找不到 {}（磁盘是否未连接？）
+
+{} isn’t an agent of this project: this goes to its lead, {}.
+{} 不是此项目的代理：这条消息会发给它的主导代理 {}。
 
 {} isn’t at its prompt yet: this is given to it there.
 {} 尚未到达其提示符：将在那里交给它。

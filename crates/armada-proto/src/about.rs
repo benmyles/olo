@@ -20,7 +20,7 @@ pub const ABOUT_ID_MAX: usize = 200;
 pub enum SentAbout {
     /// The Agent Pins tab: the daemon names the pins it shows (the project's).
     Pins,
-    /// The Status Board, in `view`, with what was selected there.
+    /// The Status tab, in `view`, with what was selected there.
     Board {
         #[serde(default)]
         view: BoardViewShown,
@@ -34,13 +34,13 @@ pub enum SentAbout {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         slots: Vec<String>,
     },
-    /// A place a newer app names that this daemon doesn't know: said as the Status Board,
+    /// A place a newer app names that this daemon doesn't know: said as the Status tab,
     /// never refused.
     #[serde(other)]
     Unknown,
 }
 
-/// Which of the Status Board's views showed.
+/// Which of the Status tab's views showed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BoardViewShown {
@@ -48,7 +48,7 @@ pub enum BoardViewShown {
     Board,
     Fleet,
     Jobs,
-    /// One this daemon doesn't know (a newer app's), or none said: the Status Board alone.
+    /// One this daemon doesn't know (a newer app's), or none said: the Status tab alone.
     #[default]
     #[serde(other)]
     Unknown,
@@ -60,11 +60,11 @@ impl SentAbout {
     pub fn place(&self) -> &'static str {
         match self {
             SentAbout::Pins => "Olo Agent Armada's Agent Pins tab",
-            SentAbout::Board { view: BoardViewShown::List, .. } => "Olo Agent Armada's Status Board (its List)",
-            SentAbout::Board { view: BoardViewShown::Board, .. } => "Olo Agent Armada's Status Board (its Board)",
-            SentAbout::Board { view: BoardViewShown::Fleet, .. } => "Olo Agent Armada's Status Board (its Fleet)",
-            SentAbout::Board { view: BoardViewShown::Jobs, .. } => "Olo Agent Armada's Status Board (its Jobs)",
-            SentAbout::Board { view: BoardViewShown::Unknown, .. } | SentAbout::Unknown => "Olo Agent Armada's Status Board",
+            SentAbout::Board { view: BoardViewShown::List, .. } => "Olo Agent Armada's Status tab (its List)",
+            SentAbout::Board { view: BoardViewShown::Board, .. } => "Olo Agent Armada's Status tab (its Board)",
+            SentAbout::Board { view: BoardViewShown::Fleet, .. } => "Olo Agent Armada's Status tab (its Fleet)",
+            SentAbout::Board { view: BoardViewShown::Jobs, .. } => "Olo Agent Armada's Status tab (its Jobs)",
+            SentAbout::Board { view: BoardViewShown::Unknown, .. } | SentAbout::Unknown => "Olo Agent Armada's Status tab",
         }
     }
 }
@@ -73,14 +73,14 @@ impl SentAbout {
 mod tests {
     use super::*;
 
-    /// A newer app's place, or view, is the Status Board, never a message refused; and the
+    /// A newer app's place, or view, is the Status tab, never a message refused; and the
     /// ids of a kind this daemon doesn't know are passed over.
     #[test]
-    fn a_newer_apps_place_is_the_status_board() {
+    fn a_newer_apps_place_is_the_status_tab() {
         let newer: SentAbout = serde_json::from_str(r#"{"from":"timeline","at":3}"#).unwrap();
-        assert_eq!(newer.place(), "Olo Agent Armada's Status Board");
+        assert_eq!(newer.place(), "Olo Agent Armada's Status tab");
         let view: SentAbout = serde_json::from_str(r#"{"from":"board","view":"gantt","entries":["e1"],"locks":["l"]}"#).unwrap();
         assert_eq!(view, SentAbout::Board { view: BoardViewShown::Unknown, entries: vec!["e1".into()], jobs: Vec::new(), slots: Vec::new() });
-        assert_eq!(view.place(), "Olo Agent Armada's Status Board");
+        assert_eq!(view.place(), "Olo Agent Armada's Status tab");
     }
 }

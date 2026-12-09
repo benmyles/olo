@@ -973,6 +973,9 @@ Agents here can’t run containers: the account’s podman service isn’t on. S
 Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 Агенты здесь не могут запускать контейнеры: на этом хосте нет части того, что нужно podman, а настройка не знает на этом хосте менеджера пакетов, чтобы это установить.
 
+Agents put what they are doing, what is next and what they wait on here.
+Агенты пишут здесь, что делают, что дальше и чего ждут.
+
 Agree
 Согласиться
 
@@ -4203,6 +4206,30 @@ Disks
 
 Disks plugged in
 Подключённые диски
+
+Dismiss {n} Items
+one: Отклонить {n} пункт
+few: Отклонить {n} пункта
+many: Отклонить {n} пунктов
+other: Отклонить {n} пункта
+
+Dismiss {n} Items…
+one: Отклонить пункт
+few: Отклонить {n} пункта…
+many: Отклонить {n} пунктов…
+other: Отклонить {n} пункта…
+
+Dismiss {n} items?
+one: Отклонить {n} пункт?
+few: Отклонить {n} пункта?
+many: Отклонить {n} пунктов?
+other: Отклонить {n} пункта?
+
+Dismissed {n} items.
+one: Отклонён {n} пункт.
+few: Отклонено {n} пункта.
+many: Отклонено {n} пунктов.
+other: Отклонено {n} пункта.
 
 Display
 Дисплей
@@ -7879,6 +7906,12 @@ Message Bus
 Message queues
 Очереди сообщений
 
+Message {} about what’s selected: it’s told what that is…
+Сообщение для {} о выбранном: ему сообщат, что это…
+
+Message {} about what’s selected…
+Сообщение для {} о выбранном…
+
 Message {} as {}: it’s told who wrote and from where…
 Сообщение для {} от имени {}: агенту сообщат, кто и откуда написал…
 
@@ -8799,6 +8832,12 @@ No key yet.
 
 No keyboards are plugged in.
 Клавиатуры не подключены.
+
+No lead to message in this project
+В этом проекте нет ведущего агента, которому можно написать
+
+No lead to message in this project: {} starts one.
+В этом проекте нет ведущего агента, которому можно написать: {} запускает его.
 
 No limit
 Без ограничений
@@ -12274,6 +12313,9 @@ Select a saved file to open it.
 Select a transaction to see what it did to each package.
 Выберите транзакцию, чтобы увидеть изменения по каждому пакету.
 
+Select an item to read it whole.
+Выберите пункт, чтобы прочитать его целиком.
+
 Select an update to read about it: its versions, why it came out, what changed.
 Выберите обновление, чтобы посмотреть версии, причину выпуска и список изменений.
 
@@ -14586,6 +14628,9 @@ These still name the old home, left as they are: {}.
 
 These take effect at once:
 Действует сразу:
+
+They leave the board. The agents they belong to aren’t told.
+Они уходят с доски. Агентам, которым они принадлежат, об этом не сообщается.
 
 They’re sent in parallel streams once counted.
 После подсчёта они отправляются параллельными потоками.
@@ -17098,6 +17143,9 @@ can’t be read: {}
 ceiling {}%
 верхний предел {}%
 
+changed by {} {}
+изменил(а) {} {}
+
 changed {}
 изменён {}
 
@@ -18643,6 +18691,12 @@ few: {n} секрета
 many: {n} секретов
 other: {n} секрета
 
+{n} selected
+one: Выбран {n}
+few: Выбрано {n}
+many: Выбрано {n}
+other: Выбрано {n}
+
 {n} sessions
 one: {n} сеанс
 few: {n} сеанса
@@ -19248,6 +19302,9 @@ other: {n} уже были там.
 
 {} isn't there (a disk not plugged in?)
 {} недоступно (возможно, диск не подключён)
+
+{} isn’t an agent of this project: this goes to its lead, {}.
+{} не агент этого проекта: сообщение уйдёт ведущему агенту, {}.
 
 {} isn’t at its prompt yet: this is given to it there.
 {} ещё не у своей подсказки ввода: это будет передано ему там.

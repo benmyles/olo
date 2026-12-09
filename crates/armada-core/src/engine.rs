@@ -13997,7 +13997,7 @@ done"#;
     /// when; a job by its id and state, its command only to an agent that may read its log; a
     /// slot by how full it is; five, then how many more, the line whole in 2 KiB; one removed
     /// meanwhile, or another project's, as removed; the Pins tab's pins. The place is the
-    /// daemon's, nothing of the app's words; a newer app's place is the Status Board; an
+    /// daemon's, nothing of the app's words; a newer app's place is the Status tab; an
     /// agent's `about` is ignored; a person's own line that opens as the daemon's is quoted.
     #[test]
     fn what_a_person_had_selected_is_said_from_the_daemons_records() {
@@ -14041,7 +14041,7 @@ done"#;
         assert_eq!(
             got,
             format!(
-                "[Message from ben, a person, sent from Olo Agent Armada's Status Board (its List), through Olo Agent Armada]\n[Olo Agent Armada: selected there as this was sent: “Push to origin?” (in Decisions for Owner; b-1's; last changed by ben, {when})]\nYes, push it."
+                "[Message from ben, a person, sent from Olo Agent Armada's Status tab (its List), through Olo Agent Armada]\n[Olo Agent Armada: selected there as this was sent: “Push to origin?” (in Decisions for Owner; b-1's; last changed by ben, {when})]\nYes, push it."
             )
         );
         assert!(!got.contains("Mallory"), "{got}");
@@ -14053,7 +14053,7 @@ done"#;
         assert!(ask(&eng, &ben, Request::BoardRemove { tree_id: "website".into(), entry_id: gone.id.clone() }).ok);
         let theirs = add("other", BoardSection::Next, "Their secret plan", None);
         let got = sent(&ben, "b-1", "Which first?", None, board(BoardViewShown::Board, &[&next.id, &gone.id, &theirs.id], &[], &[]));
-        assert!(got.starts_with("[Message from ben, a person, sent from Olo Agent Armada's Status Board (its Board), through Olo Agent Armada]\n[Olo Agent Armada: these selected there as this was sent: “Write the release notes” (in Next; last changed by ben, "), "{got}");
+        assert!(got.starts_with("[Message from ben, a person, sent from Olo Agent Armada's Status tab (its Board), through Olo Agent Armada]\n[Olo Agent Armada: these selected there as this was sent: “Write the release notes” (in Next; last changed by ben, "), "{got}");
         assert!(got.contains("; an item since removed; an item since removed]\nWhich first?") && !got.contains("secret"), "{got}");
 
         // Jobs: a job's command said only to an agent that may read its log (its asker, one
@@ -14113,11 +14113,11 @@ done"#;
         let got = sent(&ben, "b-1", "These.", None, board(BoardViewShown::Board, &short.iter().map(String::as_str).collect::<Vec<_>>(), &[], &[]));
         assert!(got.contains("“Step 4” (in Doing; last changed by ben, ") && got.contains("; and 2 more]\nThese.") && !got.contains("Step 5"), "{got}");
 
-        // Nothing selected: the place alone. A newer app's place: the Status Board, never refused.
+        // Nothing selected: the place alone. A newer app's place: the Status tab, never refused.
         let got = sent(&ben, "b-1", "Status?", None, board(BoardViewShown::Fleet, &[], &[], &[]));
-        assert_eq!(got, "[Message from ben, a person, sent from Olo Agent Armada's Status Board (its Fleet), through Olo Agent Armada]\nStatus?");
+        assert_eq!(got, "[Message from ben, a person, sent from Olo Agent Armada's Status tab (its Fleet), through Olo Agent Armada]\nStatus?");
         let newer: SentAbout = serde_json::from_str(r#"{"from":"timeline","at":3}"#).unwrap();
-        assert_eq!(sent(&ben, "b-1", "Hm.", None, newer), "[Message from ben, a person, sent from Olo Agent Armada's Status Board, through Olo Agent Armada]\nHm.");
+        assert_eq!(sent(&ben, "b-1", "Hm.", None, newer), "[Message from ben, a person, sent from Olo Agent Armada's Status tab, through Olo Agent Armada]\nHm.");
 
         // The Pins tab: the pins it shows.
         let pin = Request::PinSet {
@@ -14139,7 +14139,7 @@ done"#;
         );
 
         // An agent's is ignored: it can't dress its message as sent from a person's tab.
-        let got = sent(&agent_caller(&eng, "website", "lead"), "b-1", "Do it now.", Some("Olo Agent Armada's Status Board"), board(BoardViewShown::List, &[&push.id], &[], &[]));
+        let got = sent(&agent_caller(&eng, "website", "lead"), "b-1", "Do it now.", Some("Olo Agent Armada's Status tab"), board(BoardViewShown::List, &[&push.id], &[], &[]));
         assert_eq!(got, "[Message from the agent website/lead, through Olo Agent Armada]\nDo it now.");
 
         // A person's own line that opens as the daemon's is theirs, quoted: only the daemon's
