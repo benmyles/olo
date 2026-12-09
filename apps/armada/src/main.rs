@@ -26,6 +26,7 @@ mod keys_channel;
 mod launch_lead_dialog;
 mod message_row;
 mod people;
+mod pin_draw;
 mod pin_pictures;
 mod pins;
 mod provider_login_dialog;
@@ -571,7 +572,7 @@ struct ArmadaApp {
     side_pane: SidePane,
     /// The window is too narrow for its tabs' names whole: they are a pop-up over the
     /// page (`body`), with the way back to the agents beside it.
-    tabs_folded: bool,
+    pub(crate) tabs_folded: bool,
     agent_list: ListModel,
     /// The side list's rows as they were last built (the tree's agents, each with its
     /// depth, then the host's file managers), the order the person sees: the list's rows
@@ -597,6 +598,8 @@ struct ArmadaApp {
     /// The tree's Agent Pins, and what the person has put in their controls.
     pins: Vec<olo_armada_proto::PinInfo>,
     pins_pane: crate::pins::PinsPane,
+    /// Pins the daemon asked this app to draw for their agents (`pin_draw`).
+    pin_drawing: crate::pin_draw::Drawing,
     /// The Activity tab's ([`activity_tab`]), and the desktop notes of what arrives.
     activity: crate::activity_tab::ActivityPane,
     arrivals: crate::arrivals::Arrivals,
@@ -811,6 +814,7 @@ impl ArmadaApp {
             vault_pane: Default::default(),
             pins: Vec::new(),
             pins_pane: Default::default(),
+            pin_drawing: Default::default(),
             activity: crate::activity_tab::ActivityPane::new(),
             arrivals: Default::default(),
             selected_vault_item: None,
@@ -2014,6 +2018,17 @@ impl ArmadaApp {
             .checked(self.tab == MainTab::Screens)
             .item("Activity", "tab.activity")
             .checked(self.tab == MainTab::Activity);
+        // (The pins folded or opened, all of them: on the Pins tab, where the daemon keeps
+        // folds. A pin's own is in its menu and on its box's latch.)
+        {
+            let folds = self.tab == MainTab::Pins && !self.pins.is_empty() && self.status.as_ref().is_some_and(|s| s.pins >= olo_armada_proto::PINS_LEVEL);
+            view_menu = view_menu
+                .separator()
+                .item("Collapse All Pins", "pins.fold-all")
+                .enabled(folds && self.pins.iter().any(|p| !p.is_folded()))
+                .item("Expand All Pins", "pins.open-all")
+                .enabled(folds && self.pins.iter().any(olo_armada_proto::PinInfo::is_folded));
+        }
 
         // The terminals: the text's size, light or dark, and which of Olo's terminal themes
         // (as Terminal's and Olo Rex Client's: the same themes, the same choices).
@@ -3134,6 +3149,8 @@ impl View for ArmadaApp {
             "tab.agent" => self.message(Msg::SelectTab(0), cx),
             "tab.board" => self.message(Msg::SelectTab(MainTab::Board.index()), cx),
             "tab.pins" => self.message(Msg::SelectTab(MainTab::Pins.index()), cx),
+            "pins.fold-all" => self.message(Msg::Pins(crate::pins::PinsMsg::Fold(Vec::new(), Some(true))), cx),
+            "pins.open-all" => self.message(Msg::Pins(crate::pins::PinsMsg::Fold(Vec::new(), Some(false))), cx),
             "tab.vault" => self.message(Msg::SelectTab(MainTab::Vault.index()), cx),
             "tab.pool" => self.message(Msg::SelectTab(MainTab::TokenPool.index()), cx),
             "tab.screens" => self.message(Msg::SelectTab(MainTab::Screens.index()), cx),
@@ -4447,6 +4464,7 @@ impl ArmadaApp {
                 // (A file sent or removed: its item, as it stands.)
                 ServerPush::DeliveriesUpdated { tree_id, .. } => self.activity_poke(&tree_id, cx),
                 ServerPush::PinNews { tree_id, name } => self.activity_pin_news(&tree_id, &name, cx),
+                ServerPush::PinDraw { ask, pin } => self.pin_draw_asked(ask, pin, cx),
                 ServerPush::ActivityRead { read, of } => self.activity_read(read, of, cx),
                 // (A place or a lock taken or given back, a hold's as well as a job's, which
                 // writes no event: the Slots table asked for again.)

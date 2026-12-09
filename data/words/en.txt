@@ -965,6 +965,9 @@ Codes texted to this phone are offered in the browser tab waiting for them.
 Codes texted to this phone aren’t looked for.
 Codex
 Coding Agents
+Collapse
+Collapse All
+Collapse All Pins
 Collection:
 Collector
 Collector: drag files and folders here
@@ -1572,6 +1575,9 @@ Everything
 Everything Else
 Everything else's brightness
 Everything it needs looked for, in {}.
+Expand
+Expand All
+Expand All Pins
 Export
 Export Flattened PDF
 Export Flattened PDF…
@@ -5828,6 +5834,7 @@ you don’t have permission
 your cloud storage
 your home folder
 your own picture
+{1} columns don’t fit: {0}
 {n} Background Processes Lowered
 {n} Events Found
 {n} More in Calendar…

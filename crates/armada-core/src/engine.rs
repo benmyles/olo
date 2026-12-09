@@ -36,6 +36,8 @@ pub mod hooks;
 pub mod deliver;
 #[path = "keep_going.rs"]
 mod keep_going;
+#[path = "pin_draw.rs"]
+mod pin_draw;
 #[path = "presence.rs"]
 mod presence;
 #[path = "projects.rs"]
@@ -184,6 +186,8 @@ pub struct ArmadaEngine {
     clock_ahead_ms: AtomicI64,
     /// Pins' changes counted and not yet written ([`activity::PinChanges`]).
     pin_changes: Arc<activity::PinChanges>,
+    /// Pins being drawn for their agents by a person's app (`pin_draw`).
+    pin_draws: pin_draw::PinDraws,
     /// The handles of this computer's apps whose Activity marks have been looked at since
     /// the daemon started ([`Self::person_of`]): the account's carried over to each once.
     marks_carried: Mutex<HashSet<String>>,
@@ -820,6 +824,7 @@ impl ArmadaEngine {
             clock_waits: Mutex::new(HashMap::new()),
             runs: Mutex::new(HashMap::new()),
             pin_changes: Arc::default(),
+            pin_draws: pin_draw::PinDraws::default(),
             marks_carried: Mutex::new(HashSet::new()),
         });
         *engine.self_weak.lock().unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&engine);
@@ -2312,6 +2317,8 @@ impl ArmadaEngine {
                 | Request::SlotRelease { .. }
                 | Request::BoardGet { .. }
                 | Request::PinList { .. }
+                // (It writes its picture in the asker's own folder alone.)
+                | Request::PinLook { .. }
                 | Request::DeliveryList { .. }
                 | Request::ActivityList { .. }
                 | Request::ProfileGet { .. }
@@ -3431,9 +3438,15 @@ impl ArmadaEngine {
             | Request::SlotRelease { .. }) => self.jobs_and_slots(caller, req),
 
             // --- Agent Pins (their own method, out of this one's frame) ---
-            req @ (Request::PinList { .. } | Request::PinSet { .. } | Request::PinPlace { .. } | Request::PinData { .. } | Request::PinRemove { .. } | Request::PinAction { .. }) => {
-                self.pins_request(caller, req)
-            }
+            req @ (Request::PinList { .. }
+            | Request::PinSet { .. }
+            | Request::PinPlace { .. }
+            | Request::PinData { .. }
+            | Request::PinRemove { .. }
+            | Request::PinAction { .. }
+            | Request::PinFold { .. }
+            | Request::PinLook { .. }
+            | Request::PinDrawn { .. }) => self.pins_request(caller, req),
 
             // --- Tree Status Board ---
             Request::BoardGet { tree_id } => Ok(ResponseData::Board(self.db.list_board(&tree_id).map_err(dbe)?)),
@@ -3693,7 +3706,7 @@ impl ArmadaEngine {
         match req {
             Request::PinList { tree_id } => Ok(ResponseData::Pins(self.db.list_pins(&tree_id).map_err(dbe)?)),
 
-            Request::PinSet { tree_id, name, title, view, data, owner, wide, pictures } => {
+            Request::PinSet { tree_id, name, title, view, data, owner, wide, pictures, look } => {
                 let name = name.trim().to_owned();
                 if name.is_empty() || name.len() > 64 || !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')) {
                     return Err(("invalid_request".into(), "a pin's name is letters, digits, '-', '_' and '.', at most 64 of them".into()));
@@ -3772,6 +3785,7 @@ impl ArmadaEngine {
                             wide: false,
                             wide_by_person: None,
                             pictures: Vec::new(),
+                            folds: Default::default(),
                         }
                     }
                 };
@@ -3829,7 +3843,81 @@ impl ArmadaEngine {
                 }
                 let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
                 self.pins_pushed(&tree_id, &pins);
+                // (Asked, what it looks like to the person: waited for after it is saved
+                // and told, so nothing waits on it.)
+                if look {
+                    return Ok(ResponseData::PinLooked(self.pin_look(&pin, asking.as_ref(), false, pin_draw::Asked::Set)));
+                }
                 Ok(ResponseData::Pins(pins))
+            }
+
+            Request::PinFold { tree_id, names, fold } => {
+                let asking = self.resolve_caller_agent(caller)?;
+                let lead = asking.is_none() || self.is_tree_lead_or_operator(&tree_id, asking.as_ref());
+                let mut pins = self.db.list_pins(&tree_id).map_err(dbe)?;
+                if let Some(name) = names.iter().find(|n| !pins.iter().any(|p| p.name == **n)) {
+                    return Err(("no_such_pin".into(), format!("tree `{tree_id}` has no pin `{name}`")));
+                }
+                // (An agent folds its own; the lead and a person, any. An agent's "all" is
+                // all of its own.)
+                if let Some(agent) = asking.as_ref().filter(|_| !lead)
+                    && let Some(pin) = pins.iter().find(|p| names.contains(&p.name) && p.owner != agent.manifest.handle)
+                {
+                    return Err(("pin_forbidden".into(), format!("pin `{}` is {}'s: only it, the tree's lead or the person folds it", pin.name, pin.owner)));
+                }
+                let mine = |p: &olo_armada_proto::PinInfo| lead || asking.as_ref().is_some_and(|a| a.manifest.handle == p.owner);
+                let by = self.actor_of(caller, asking.as_ref());
+                let mut folded = Vec::new();
+                for pin in pins.iter_mut().filter(|p| (names.is_empty() || names.contains(&p.name)) && mine(p)) {
+                    let was = pin.folds.get("").copied();
+                    if was == fold {
+                        continue;
+                    }
+                    match fold {
+                        Some(fold) => pin.folds.insert(String::new(), fold),
+                        None => pin.folds.remove(""),
+                    };
+                    self.db.save_pin(pin).map_err(dbe)?;
+                    folded.push((pin.name.clone(), pin.title.clone(), pin.owner.clone()));
+                }
+                // (A person's fold is theirs in People: one line for one pin, one for all.)
+                let did = match fold {
+                    Some(true) => "collapsed",
+                    Some(false) => "expanded",
+                    None => "let fold as its view suggests",
+                };
+                match folded.as_slice() {
+                    [] => {}
+                    [(name, title, owner)] => self.person_acted(&tree_id, owner, &by, Some(name), &format!("{did} “{title}”"), serde_json::json!({ "did": "pin_fold", "pin": name, "fold": fold })),
+                    many => {
+                        let lead = self.db.get_tree(&tree_id).ok().and_then(|t| t.owner_role_handle).unwrap_or_else(|| many[0].2.clone());
+                        let names: Vec<&str> = many.iter().map(|(n, ..)| n.as_str()).collect();
+                        self.person_acted(&tree_id, &lead, &by, Some("pins"), &format!("{did} {} pins", many.len()), serde_json::json!({ "did": "pin_fold", "pins": names, "fold": fold }));
+                    }
+                }
+                let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
+                if !folded.is_empty() {
+                    self.pins_pushed(&tree_id, &pins);
+                }
+                Ok(ResponseData::Pins(pins))
+            }
+
+            Request::PinLook { tree_id, name, bytes } => {
+                let Some(pin) = self.db.get_pin(&tree_id, &name).map_err(dbe)? else {
+                    return Err(("no_such_pin".into(), format!("tree `{tree_id}` has no pin `{name}`")));
+                };
+                let asking = self.resolve_caller_agent(caller)?;
+                Ok(ResponseData::PinLooked(self.pin_look(&pin, asking.as_ref(), bytes, pin_draw::Asked::Look)))
+            }
+
+            Request::PinDrawn { ask, drawn, error } => {
+                // (The app's answer: its person's, never an agent's.)
+                if self.resolve_caller_agent(caller)?.is_some() {
+                    return Err(("pin_forbidden".into(), "a pin's picture is drawn by a person's app".into()));
+                }
+                let person = caller.user.as_ref().map(|u| u.handle.trim().to_owned());
+                self.pin_drawn(person.as_deref(), ask, drawn, error)?;
+                Ok(ResponseData::Ok)
             }
 
             Request::PinPlace { tree_id, name, wide } => {
@@ -3848,7 +3936,7 @@ impl ArmadaEngine {
                 Ok(ResponseData::Pins(pins))
             }
 
-            Request::PinData { tree_id, name, data, merge } => {
+            Request::PinData { tree_id, name, data, merge, look } => {
                 let Some(mut pin) = self.db.get_pin(&tree_id, &name).map_err(dbe)? else {
                     return Err(("no_such_pin".into(), format!("project `{tree_id}` has no pin `{name}` (make it with: oa pin set)")));
                 };
@@ -3874,6 +3962,9 @@ impl ArmadaEngine {
                 self.pin_changed(&tree_id, &name, &pin.title, self.actor_of(caller, asking.as_ref()));
                 let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
                 self.pins_pushed(&tree_id, &pins);
+                if look {
+                    return Ok(ResponseData::PinLooked(self.pin_look(&pin, asking.as_ref(), false, pin_draw::Asked::Set)));
+                }
                 Ok(ResponseData::Pins(pins))
             }
 
@@ -3890,8 +3981,11 @@ impl ArmadaEngine {
                 if let Some(pin) = &there {
                     self.pin_told(&tree_id, &name, &pin.title, EventKind::PinRemoved, &self.actor_of(caller, asking.as_ref()));
                 }
-                // (Its pictures go with it.)
+                // (Its pictures go with it, and those drawn of it for its agents.)
                 files::forget_pin_pictures(self, &tree_id, &name, &[], &[], true);
+                if there.is_some() {
+                    self.pin_pictures_gone(&tree_id, &name);
+                }
                 let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
                 self.pins_pushed(&tree_id, &pins);
                 Ok(ResponseData::Pins(pins))
@@ -7056,11 +7150,16 @@ for i in range(0, len(args), 2):
 
     impl Present {
         fn open(eng: &Arc<ArmadaEngine>, user: &UserIdentity, via: Option<olo_armada_proto::presence::PresenceVia>, replaces: Option<u64>) -> Present {
+            Present::open_with(eng, user, via, replaces, Vec::new())
+        }
+
+        /// [`Self::open`], of an app that says what it draws for agents (`draws`).
+        fn open_with(eng: &Arc<ArmadaEngine>, user: &UserIdentity, via: Option<olo_armada_proto::presence::PresenceVia>, replaces: Option<u64>, draws: Vec<String>) -> Present {
             use std::io::Write as _;
             let (mut stream, served) = std::os::unix::net::UnixStream::pair().unwrap();
             stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
             let served = Serving::start(eng, served, olo_armada_proto::Principal::Operator, true);
-            let header = olo_armada_proto::presence::Presenting { user: Some(user.clone()), via, replaces };
+            let header = olo_armada_proto::presence::Presenting { user: Some(user.clone()), via, replaces, draws };
             stream.write_all(format!("PRESENT {}\n", serde_json::to_string(&header).unwrap()).as_bytes()).unwrap();
             let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
             let conn = match next_push(&mut reader) {
@@ -7294,7 +7393,7 @@ for i in range(0, len(args), 2):
         let (mut agent, served) = std::os::unix::net::UnixStream::pair().unwrap();
         agent.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let serving = Serving::start(&eng, served, principal, false);
-        let header = serde_json::to_string(&olo_armada_proto::presence::Presenting { user: Some(sam.clone()), via: None, replaces: None }).unwrap();
+        let header = serde_json::to_string(&olo_armada_proto::presence::Presenting { user: Some(sam.clone()), via: None, replaces: None, draws: Vec::new() }).unwrap();
         std::io::Write::write_all(&mut agent, format!("PRESENT {header}\n").as_bytes()).unwrap();
         let mut refused = String::new();
         std::io::BufRead::read_line(&mut std::io::BufReader::new(agent.try_clone().unwrap()), &mut refused).unwrap();
@@ -7308,7 +7407,13 @@ for i in range(0, len(args), 2):
         let (mut nameless, served) = std::os::unix::net::UnixStream::pair().unwrap();
         nameless.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
         let serving = Serving::start(&eng, served, olo_armada_proto::Principal::Operator, true);
-        let header = serde_json::to_string(&olo_armada_proto::presence::Presenting { user: Some(UserIdentity { handle: String::new(), display_name: String::new(), ..sam.clone() }), via: None, replaces: None }).unwrap();
+        let header = serde_json::to_string(&olo_armada_proto::presence::Presenting {
+            user: Some(UserIdentity { handle: String::new(), display_name: String::new(), ..sam.clone() }),
+            via: None,
+            replaces: None,
+            draws: Vec::new(),
+        })
+        .unwrap();
         std::io::Write::write_all(&mut nameless, format!("PRESENT {header}\n").as_bytes()).unwrap();
         let mut nameless_reads = std::io::BufReader::new(nameless.try_clone().unwrap());
         let began = std::time::Instant::now();
@@ -8696,6 +8801,7 @@ for i in range(0, len(args), 2):
                 owner: None,
                 wide: None,
                 pictures: None,
+                look: false,
             },
         }))
         .unwrap();
@@ -8704,7 +8810,7 @@ for i in range(0, len(args), 2):
         let merged = pins(eng.handle(RpcEnvelope {
             id: 4,
             caller: as_agent("b-1"),
-            request: Request::PinData { tree_id: "website".into(), name: "standup".into(), data: serde_json::json!({ "done": 4 }), merge: true },
+            request: Request::PinData { tree_id: "website".into(), name: "standup".into(), data: serde_json::json!({ "done": 4 }), merge: true, look: false },
         }))
         .unwrap();
         assert_eq!(merged[0].data, serde_json::json!({ "done": 4, "left": 9 }));
@@ -8713,8 +8819,11 @@ for i in range(0, len(args), 2):
         let mut other = AgentManifest::minimal("website", "b-2", CliKind::Command, dir.join("home").to_str().unwrap());
         other.parent_handle = Some("lead".into());
         assert!(eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: other, start_now: false } }).ok);
-        let refused =
-            eng.handle(RpcEnvelope { id: 6, caller: as_agent("b-2"), request: Request::PinData { tree_id: "website".into(), name: "standup".into(), data: serde_json::json!({}), merge: false } });
+        let refused = eng.handle(RpcEnvelope {
+            id: 6,
+            caller: as_agent("b-2"),
+            request: Request::PinData { tree_id: "website".into(), name: "standup".into(), data: serde_json::json!({}), merge: false, look: false },
+        });
         assert_eq!(refused.error_code.as_deref(), Some("pin_forbidden"), "{:?}", refused.error);
         let pressed_by_agent = eng.handle(RpcEnvelope {
             id: 7,
@@ -8739,6 +8848,272 @@ for i in range(0, len(args), 2):
         assert!(screen.contains("“refresh” was pressed") && screen.contains("ship it"), "{screen}");
         sess.terminate(Duration::from_millis(300));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Project "website" with its lead and agents `b-1` and `b-2` under it, none started.
+    fn pin_tree(eng: &Arc<ArmadaEngine>, dir: &std::path::Path) {
+        project(eng, "website");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        for (id, handle) in [(1, "lead"), (2, "b-1"), (3, "b-2")] {
+            // (A tree's lead is a harness's agent, never a command's: `tree_owner`. Not started.)
+            let cli = if handle == "lead" { CliKind::Claude } else { CliKind::Command };
+            let mut agent = AgentManifest::minimal("website", handle, cli, dir.join("home").to_str().unwrap());
+            match handle {
+                "lead" => agent.role = Some("lead".into()),
+                _ => agent.parent_handle = Some("lead".into()),
+            }
+            let made = eng.handle(RpcEnvelope { id, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: agent, start_now: false } });
+            assert!(made.ok, "{:?}", made.error);
+        }
+    }
+
+    /// Pin "standup" of "website" set by `caller` with `view` and `data`, its look asked.
+    fn set_pin(eng: &Arc<ArmadaEngine>, caller: CallerContext, view: serde_json::Value, data: serde_json::Value, look: bool) -> RpcReply {
+        let request =
+            Request::PinSet { tree_id: "website".into(), name: "standup".into(), title: Some("Standup".into()), view: Some(view), data: Some(data), owner: None, wide: None, pictures: None, look };
+        eng.handle(RpcEnvelope { id: 10, caller, request })
+    }
+
+    fn looked(reply: RpcReply) -> olo_armada_proto::PinLooked {
+        match reply.data {
+            Some(ResponseData::PinLooked(looked)) => looked,
+            other => panic!("not a look: {other:?} {:?}", reply.error),
+        }
+    }
+
+    /// An agent's `oa pin set` answers what its pin looks like to the person, drawn by the
+    /// person's own app: the app that draws pins is asked on its own channel, with the pin as
+    /// set; its PNG is written in the agent's folder of pins' pictures as a plain file
+    /// (`pin-NAME.png`) and its words come back with the daemon's own caps (64 items, 60
+    /// shown). Only the person whose app was asked answers (an agent, another person:
+    /// refused); a picture that isn't a PNG by its header is said and never written; the
+    /// picture goes with its pin, and a file of the same name a person pasted to its agent
+    /// or to another stays, as it was. (Faults: the agent told nothing of what the person
+    /// sees, a path it can't read, an agent's picture taken as the person's app's, bytes
+    /// written that aren't a picture; a person's pasted file written over by a look, or
+    /// removed with the pin: the lead's review of A, 2026-12-09.)
+    #[test]
+    fn an_agents_pin_set_answers_the_picture_the_persons_app_drew() {
+        use base64::Engine as _;
+        use olo_armada_proto::presence::PlaceTab;
+        let (eng, dir) = test_engine();
+        pin_tree(&eng, &dir);
+        // (A person pasted a picture named as the pin's would be, to its owner and to another.)
+        let pasted: Vec<std::path::PathBuf> = ["b-1", "b-2"]
+            .iter()
+            .map(|handle| {
+                let own = eng.agent_dir(&eng.db.get_agent("website", handle).unwrap().agent_id, files::AGENT_FILES).unwrap();
+                std::fs::write(own.join("pin-standup.png"), format!("{handle}'s, from a person")).unwrap();
+                own.join("pin-standup.png")
+            })
+            .collect();
+        let persons_still = |when: &str| {
+            for (path, handle) in pasted.iter().zip(["b-1", "b-2"]) {
+                assert_eq!(std::fs::read_to_string(path).ok(), Some(format!("{handle}'s, from a person")), "the person's file to {handle}, {when}");
+            }
+        };
+        let sam = UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let mut app = Present::open_with(&eng, &sam, None, None, vec![olo_armada_proto::presence::DRAWS_PIN.into()]);
+        app.says(at("website", PlaceTab::Pins, None));
+        let view = serde_json::json!({ "type": "column", "children": [{ "type": "list", "items": "{{done}}" }] });
+        let done: Vec<String> = (0..64).map(|n| format!("item {n}")).collect();
+        let setting = {
+            let (eng, caller) = (eng.clone(), agent_caller(&eng, "website", "b-1"));
+            std::thread::spawn(move || set_pin(&eng, caller, view, serde_json::json!({ "done": done }), true))
+        };
+        let mut asked = |what: &str| loop {
+            match next_push(&mut app.reader) {
+                Some(ServerPush::PinDraw { ask, pin }) => break (ask, pin),
+                Some(_) => {}
+                None => panic!("the app was never asked to draw the pin, {what}"),
+            }
+        };
+        let (ask, pin) = asked("as it was set");
+        assert_eq!((pin.name.as_str(), pin.title.as_str(), pin.data["done"].as_array().map(Vec::len)), ("standup", "Standup", Some(64)));
+        let png = {
+            let mut out = std::io::Cursor::new(Vec::new());
+            image::RgbaImage::new(4, 3).write_to(&mut out, image::ImageFormat::Png).unwrap();
+            out.into_inner()
+        };
+        let answer = |caller: CallerContext, ask: u64, bytes: &[u8]| {
+            let drawn = vec![olo_armada_proto::PinDrawnPicture {
+                png: base64::engine::general_purpose::STANDARD.encode(bytes),
+                width: 290.0,
+                height: 120.0,
+                scale: 2.0,
+                decided: vec!["row 2: its 8 blocks in lines of 3".into()],
+                ..Default::default()
+            }];
+            eng.handle(RpcEnvelope { id: 20, caller, request: Request::PinDrawn { ask, drawn, error: None } })
+        };
+        assert!(!answer(agent_caller(&eng, "website", "b-1"), ask, &png).ok, "an agent answered for the person's app");
+        let jo = UserIdentity { handle: "jo".into(), ..sam.clone() };
+        assert_eq!(answer(CallerContext { user: Some(jo), ..CallerContext::operator() }, ask, &png).error_code.as_deref(), Some("pin_forbidden"));
+        let sams = CallerContext { user: Some(sam.clone()), ..CallerContext::operator() };
+        let answered = answer(sams.clone(), ask, &png);
+        assert!(answered.ok, "{:?}", answered.error);
+        let looked_now = looked(setting.join().unwrap());
+        assert_eq!(looked_now.caps.len(), 1, "{:?}", looked_now.caps);
+        let picture = &looked_now.pictures[0];
+        let pins = files::agent_pins_dir(&eng, &eng.db.get_agent("website", "b-1").unwrap().agent_id).unwrap();
+        let path = std::path::PathBuf::from(picture.path.as_deref().expect("its path"));
+        assert_eq!(path, pins.join("pin-standup.png"));
+        persons_still("after a look");
+        assert!(std::fs::symlink_metadata(&path).unwrap().file_type().is_file());
+        assert_eq!(std::fs::read(&path).unwrap(), png);
+        assert_eq!((picture.decided.len(), picture.png.is_none()), (1, true), "{picture:?}");
+
+        // (Looked at again: a GIF is no PNG, said, and the last picture stands.)
+        let looking = {
+            let (eng, caller) = (eng.clone(), agent_caller(&eng, "website", "b-1"));
+            std::thread::spawn(move || eng.handle(RpcEnvelope { id: 30, caller, request: Request::PinLook { tree_id: "website".into(), name: "standup".into(), bytes: false } }))
+        };
+        let (again, _) = asked("looked at again");
+        assert!(answer(sams, again, b"GIF89a\x04\x00\x03\x00").ok);
+        let refused = looked(looking.join().unwrap());
+        assert!(refused.pictures.is_empty() && refused.no_picture.as_deref().is_some_and(|w| w.contains("isn’t a PNG")), "{refused:?}");
+        assert_eq!(std::fs::read(&path).unwrap(), png);
+
+        let removed = eng.handle(RpcEnvelope { id: 40, caller: agent_caller(&eng, "website", "b-1"), request: Request::PinRemove { tree_id: "website".into(), name: "standup".into() } });
+        assert!(removed.ok && !path.exists(), "its picture outlived the pin");
+        persons_still("after the pin was removed");
+        app.close();
+    }
+
+    /// The look a `set` or `data` brings is drawn at most 6 times a minute a pin, on the
+    /// engine's clock: the 7th set in the minute is answered with the words alone and how to
+    /// see it, asking nothing of the person's app; `oa pin look` still draws it (bound by the
+    /// second alone), and a minute on, a set draws again. (Fault: a pin set every second on a
+    /// timer had the person's app draw, encode and send two pictures a second for as long as
+    /// it ran: the lead's ruling on A, 2026-12-09.)
+    #[test]
+    fn a_pins_set_draws_it_six_times_a_minute_at_most() {
+        use base64::Engine as _;
+        use olo_armada_proto::presence::PlaceTab;
+        let (eng, dir) = test_engine();
+        pin_tree(&eng, &dir);
+        let sam = UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let mut app = Present::open_with(&eng, &sam, None, None, vec![olo_armada_proto::presence::DRAWS_PIN.into()]);
+        app.says(at("website", PlaceTab::Pins, None));
+        eng.hold_clock();
+        let png = {
+            let mut out = std::io::Cursor::new(Vec::new());
+            image::RgbaImage::new(4, 3).write_to(&mut out, image::ImageFormat::Png).unwrap();
+            out.into_inner()
+        };
+        let sams = CallerContext { user: Some(sam.clone()), ..CallerContext::operator() };
+        let view = serde_json::json!({ "type": "text", "text": "{{n}}" });
+        // (Asked by `ask` on its own thread, the app's ask answered with a picture: its look.)
+        let mut drawn = |ask: Request| {
+            let asking = {
+                let (eng, caller) = (eng.clone(), agent_caller(&eng, "website", "b-1"));
+                std::thread::spawn(move || eng.handle(RpcEnvelope { id: 60, caller, request: ask }))
+            };
+            let draw = loop {
+                match next_push(&mut app.reader) {
+                    Some(ServerPush::PinDraw { ask, .. }) => break ask,
+                    Some(_) => {}
+                    None => panic!("the app was never asked to draw the pin"),
+                }
+            };
+            let picture = olo_armada_proto::PinDrawnPicture { png: base64::engine::general_purpose::STANDARD.encode(&png), width: 290.0, height: 60.0, scale: 2.0, ..Default::default() };
+            assert!(eng.handle(RpcEnvelope { id: 61, caller: sams.clone(), request: Request::PinDrawn { ask: draw, drawn: vec![picture], error: None } }).ok);
+            looked(asking.join().unwrap())
+        };
+        let set = |n: u32| Request::PinSet {
+            tree_id: "website".into(),
+            name: "standup".into(),
+            title: None,
+            view: Some(view.clone()),
+            data: Some(serde_json::json!({ "n": n })),
+            owner: None,
+            wide: None,
+            pictures: None,
+            look: true,
+        };
+        for n in 0..6 {
+            // (The app is asked once a second at most: a second on, each time.)
+            eng.turn_clock(1_000);
+            assert_eq!(drawn(set(n)).pictures.len(), 1, "set {n} not drawn");
+        }
+        eng.turn_clock(1_000);
+        let seventh = looked(eng.handle(RpcEnvelope { id: 62, caller: agent_caller(&eng, "website", "b-1"), request: set(6) }));
+        assert!(
+            seventh.pictures.is_empty() && seventh.no_picture.as_deref().is_some_and(|w| w.contains("drawn 6 times in the last minute") && w.contains("oa pin look website standup")),
+            "{seventh:?}"
+        );
+        let look = Request::PinLook { tree_id: "website".into(), name: "standup".into(), bytes: false };
+        assert_eq!(drawn(look).pictures.len(), 1, "a look past a set's bound not drawn");
+        eng.turn_clock(60_000);
+        assert_eq!(drawn(set(7)).pictures.len(), 1, "a set a minute on not drawn");
+        app.close();
+    }
+
+    /// With no app to draw it, `oa pin set` says so at once, and what the daemon's own caps
+    /// cut is said all the same (74 items: 60 shown; a mark that turns text's direction taken
+    /// out); with only an app older than drawing connected, that is said. (Faults: an agent
+    /// left waiting for nothing, or told nothing was cut where something was.)
+    #[test]
+    fn without_an_app_to_draw_it_the_agent_is_told_why_and_what_was_cut() {
+        let (eng, dir) = test_engine();
+        pin_tree(&eng, &dir);
+        let view = serde_json::json!({ "type": "column", "children": [{ "type": "heading", "text": "{{title}}" }, { "type": "list", "items": "{{done}}" }] });
+        let data = serde_json::json!({ "title": "Sprint \u{202e}12", "done": (0..74).map(|n| format!("item {n}")).collect::<Vec<_>>() });
+        let started = Instant::now();
+        let alone = looked(set_pin(&eng, agent_caller(&eng, "website", "b-1"), view.clone(), data.clone(), true));
+        assert!(started.elapsed() < Duration::from_secs(1), "it waited {:?} for no app", started.elapsed());
+        assert!(alone.pictures.is_empty() && alone.no_picture.as_deref().is_some_and(|w| w.contains("no app is connected")), "{alone:?}");
+        assert_eq!(alone.caps.len(), 2, "{:?}", alone.caps);
+        assert!(alone.caps.iter().any(|c| c.contains("74 items, the first 60 shown")) && alone.caps.iter().any(|c| c.contains("1 character that doesn’t show as itself")), "{:?}", alone.caps);
+        let sam = UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let older = Present::open(&eng, &sam, None, None);
+        let told = looked(set_pin(&eng, agent_caller(&eng, "website", "b-1"), view, data, true));
+        assert!(told.no_picture.as_deref().is_some_and(|w| w.contains("older than drawing pins")), "{told:?}");
+        older.close();
+    }
+
+    /// A pin's fold is the daemon's, told to every app: its view's suggestion ("collapsed":
+    /// true) holds till someone chooses; its owner may open its own, another agent may not
+    /// fold it (its "all" is all of its own: none here); a person folds any, and it is theirs
+    /// in People; letting go returns it to its view's. (Faults: a fold lost at a restart or
+    /// unseen by another app, an agent folding another's pin, a person's fold unrecorded.)
+    #[test]
+    fn a_pins_fold_is_kept_and_the_last_to_choose_wins() {
+        let (eng, dir) = test_engine();
+        pin_tree(&eng, &dir);
+        let view = serde_json::json!({ "type": "column", "collapsed": true, "children": [{ "type": "text", "text": "hello" }] });
+        assert!(set_pin(&eng, agent_caller(&eng, "website", "b-1"), view, serde_json::Value::Null, false).ok);
+        let folded = || match eng.handle(RpcEnvelope { id: 50, caller: CallerContext::operator(), request: Request::PinList { tree_id: "website".into() } }).data {
+            Some(ResponseData::Pins(pins)) => pins[0].is_folded(),
+            other => panic!("{other:?}"),
+        };
+        let fold = |caller: CallerContext, names: &[&str], fold: Option<bool>| {
+            let request = Request::PinFold { tree_id: "website".into(), names: names.iter().map(|n| (*n).to_owned()).collect(), fold };
+            eng.handle(RpcEnvelope { id: 51, caller, request })
+        };
+        assert!(folded(), "the view's suggestion");
+        assert!(fold(agent_caller(&eng, "website", "b-1"), &["standup"], Some(false)).ok);
+        assert!(!folded(), "its owner opened it");
+        assert_eq!(fold(agent_caller(&eng, "website", "b-2"), &["standup"], Some(true)).error_code.as_deref(), Some("pin_forbidden"));
+        assert!(fold(agent_caller(&eng, "website", "b-2"), &[], Some(true)).ok);
+        assert!(!folded(), "another agent's “all” folded a pin not its own");
+
+        let sam = UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let mut app = Present::open(&eng, &sam, None, None);
+        assert!(fold(CallerContext { user: Some(sam.clone()), ..CallerContext::operator() }, &[], Some(true)).ok);
+        assert!(folded(), "the person folded it");
+        loop {
+            match next_push(&mut app.reader) {
+                Some(ServerPush::PinsUpdated { pins, .. }) if pins.iter().any(|p| p.is_folded()) => break,
+                Some(_) => {}
+                None => panic!("the app wasn't told of the fold"),
+            }
+        }
+        let said = eng.db.list_events_since("website", 0, &[EventKind::PersonActed], 50).unwrap();
+        assert!(said.iter().any(|e| e.summary == "sam collapsed “Standup”"), "{:?}", said.iter().map(|e| &e.summary).collect::<Vec<_>>());
+        assert!(fold(agent_caller(&eng, "website", "lead"), &["standup"], None).ok);
+        assert!(folded(), "let go, as its view suggests");
+        app.close();
     }
 
     /// A terminal whose shell fails as it starts stays in its tree, its screen saying why
@@ -10414,6 +10789,8 @@ done
             let rules = hooks::agent_rules(&eng.state_dir, &id);
             let own = files::agent_files_dir(&eng, &id).unwrap().display().to_string();
             assert!(rules.contains(&format!("your own folder in the daemon's state, {own}, where")), "{handle}'s rules don't name {own} as its own: {rules}");
+            let pins = files::agent_pins_dir(&eng, &id).unwrap().display().to_string();
+            assert!(rules.contains(&format!("beside it {pins}, where")), "{handle}'s rules don't name {pins}, its pins' pictures: {rules}");
             rules
         };
         let stop = |handle: &str| assert!(eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: handle.into(), tree_subtree: false } }).ok);
@@ -12159,6 +12536,9 @@ exec cat"#;
         let at = |name: &str| format!("{folder}/{name}");
         std::fs::write(own.join("notes.txt"), "the notes").unwrap();
         std::fs::write(own.join(".olo-message-01a2.txt"), "a long message").unwrap();
+        let pins = eng.agent_dir(&id, files::AGENT_PINS).unwrap();
+        std::fs::write(pins.join("pin-standup.png"), "a pin's picture").unwrap();
+        let in_pins = |name: &str| format!("{}/{name}", pins.display());
         let allowed = |tool: &str, input: &serde_json::Value| {
             hook(&eng, json!({ "hook_event_name": "PermissionRequest", "tool_name": tool, "tool_input": input })).is_some_and(|a| a.contains("allow"))
         };
@@ -12172,6 +12552,7 @@ exec cat"#;
             ("Grep", json!({ "pattern": "notes", "path": folder })),
             ("Grep", json!({ "pattern": "notes", "path": folder, "glob": "*.txt", "output_mode": "content" })),
             ("Grep", json!({ "pattern": "notes", "path": at("notes.txt") })),
+            ("Read", json!({ "file_path": in_pins("pin-standup.png") })),
         ];
         for (tool, input) in &reads {
             assert!(allowed(tool, input), "{tool} {input} left to a person");
@@ -12192,7 +12573,15 @@ exec cat"#;
         std::fs::write(own.join("sub/x.txt"), "in a folder in it").unwrap();
         std::os::unix::fs::symlink(agent.join("rules/rules.md"), own.join("rules.md")).unwrap();
         std::fs::hard_link(agent.join("ssh/id_ed25519"), own.join("key.txt")).unwrap();
+        std::os::unix::fs::symlink(agent.join("rules/rules.md"), pins.join("pin-rules.png")).unwrap();
         for (tool, input) in [
+            // (Of its pins' pictures, one Read of one plain file: not the folder, nor a look
+            // over it, nor a link there, nor past it.)
+            ("Read", json!({ "file_path": pins })),
+            ("Read", json!({ "file_path": in_pins("pin-rules.png") })),
+            ("Read", json!({ "file_path": in_pins("../ssh/id_ed25519") })),
+            ("Glob", json!({ "pattern": "*", "path": pins })),
+            ("Grep", json!({ "pattern": "x", "path": in_pins("pin-standup.png") })),
             ("Read", json!({ "file_path": format!("{folder}/../ssh/id_ed25519") })),
             ("Read", json!({ "file_path": format!("{folder}/./notes.txt") })),
             ("Read", json!({ "file_path": format!("{folder}//notes.txt") })),
@@ -12945,6 +13334,7 @@ done"#;
             owner: None,
             wide: None,
             pictures: None,
+            look: false,
         };
         assert!(ask(&eng, &agent_caller(&eng, "website", "b-1"), pin).ok);
         let got = sent(&ben, "b-1", "Update it.", None, SentAbout::Pins);

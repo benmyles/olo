@@ -2902,6 +2902,15 @@ Codex
 Coding Agents
 编程智能体
 
+Collapse
+折叠
+
+Collapse All
+全部折叠
+
+Collapse All Pins
+折叠所有固定项
+
 Collection:
 集合：
 
@@ -4722,6 +4731,15 @@ Everything else's brightness
 
 Everything it needs looked for, in {}.
 已在 {} 中检查所有必需数据。
+
+Expand
+展开
+
+Expand All
+全部展开
+
+Expand All Pins
+展开所有固定项
 
 Export
 导出
@@ -17490,6 +17508,9 @@ your home folder
 
 your own picture
 您的图片
+
+{1} columns don’t fit: {0}
+other: {1} 列放不下：{0}
 
 {n} Background Processes Lowered
 other: 已降低 {n} 个后台进程的优先级

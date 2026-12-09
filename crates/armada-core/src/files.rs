@@ -28,6 +28,11 @@ use super::runs::HeldDir;
 
 /// The name of an agent's own folder of the files a person put for it.
 pub const AGENT_FILES: &str = "files";
+/// The folder beside an agent's own where the daemon puts the pictures of its pins, drawn
+/// for it (`STATE/agents/ID/pins`, [`crate::engine`]'s `pin_draw`): the daemon's alone to
+/// write and to remove from. Nothing a person pastes or sends goes there, so a picture never
+/// takes a person's file's place, nor counts as pasted, nor is listed as pasted.
+pub const AGENT_PINS: &str = "pins";
 /// How the file of a message too long for the road it comes by begins its name, in its
 /// agent's folder ([`write_message`]): never listed among a person's files.
 pub const MESSAGE_FILE: &str = ".olo-message-";
@@ -97,6 +102,26 @@ pub fn files_dir_in(state: &Path, agent_id: &str) -> PathBuf {
     state.join("agents").join(agent_id).join(AGENT_FILES)
 }
 
+/// Agent `agent_id`'s folder of its pins' pictures in the daemon's state `state`
+/// ([`AGENT_PINS`]). Its rules name it (`hooks::agent_rules`).
+pub fn pins_dir_in(state: &Path, agent_id: &str) -> PathBuf {
+    state.join("agents").join(agent_id).join(AGENT_PINS)
+}
+
+/// Agent `agent_id`'s folder of its pins' pictures (there or not).
+pub fn agent_pins_dir(engine: &ArmadaEngine, agent_id: &str) -> Option<PathBuf> {
+    (!agent_id.is_empty() && !agent_id.contains(['/', '.'])).then(|| pins_dir_in(&engine.state_dir, agent_id))
+}
+
+/// The one name `path` names directly in agent `agent_id`'s folder of pins' pictures, by
+/// its words alone: exactly that folder's path and one name more (no `/` in it, never `.`
+/// or `..`). Nothing else (the folder itself, anything named in other words) is.
+pub(crate) fn in_pins_folder<'a>(engine: &ArmadaEngine, agent_id: &str, path: &'a str) -> Option<&'a str> {
+    let pins = agent_pins_dir(engine, agent_id)?;
+    let name = path.strip_prefix(pins.to_str()?)?.strip_prefix('/')?;
+    (!name.is_empty() && name != "." && name != ".." && !name.contains('/')).then_some(name)
+}
+
 /// The most an agent's own folder may hold for a look over all of it (a `Glob` or a `Grep`
 /// of it) to be allowed by the daemon, which reads the folder once to judge it: past that,
 /// its harness asks a person, as for any folder.
@@ -120,11 +145,21 @@ pub(crate) fn in_own_folder<'a>(engine: &ArmadaEngine, agent_id: &str, path: &'a
 /// Agent `agent_id`'s own folder, held where it is: opened from the daemon's state a folder
 /// at a time, none of `agents`, its id's and its own through a link.
 pub(crate) fn own_folder(engine: &ArmadaEngine, agent_id: &str) -> Option<HeldDir> {
+    agent_folder(engine, agent_id, AGENT_FILES)
+}
+
+/// Agent `agent_id`'s folder of its pins' pictures ([`AGENT_PINS`]), held as
+/// [`own_folder`] holds its own.
+pub(crate) fn pins_folder(engine: &ArmadaEngine, agent_id: &str) -> Option<HeldDir> {
+    agent_folder(engine, agent_id, AGENT_PINS)
+}
+
+fn agent_folder(engine: &ArmadaEngine, agent_id: &str, what: &str) -> Option<HeldDir> {
     use std::os::unix::fs::OpenOptionsExt as _;
     agent_files_dir(engine, agent_id)?;
     let state = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_CLOEXEC).open(&engine.state_dir).ok()?;
     let mut held = HeldDir(state.into());
-    for name in ["agents", agent_id, AGENT_FILES] {
+    for name in ["agents", agent_id, what] {
         held = HeldDir(held.at(name, libc::O_RDONLY | libc::O_DIRECTORY, 0).ok()?);
     }
     Some(held)
@@ -771,15 +806,21 @@ fn sweep_agents(engine: &ArmadaEngine) {
             // with it. The rest stays: its old `~/.ssh` is named by `oa status` and never
             // removed at a start (`old_ssh_folders`), for a key made there may be wanted.)
             Ok(None) => {
-                for left in crate::temp::remove_from(&engine.state_dir.join("agents").join(&id), AGENT_FILES) {
-                    tracing::warn!("a pruned agent's pasted files: {left}");
+                for what in [AGENT_FILES, AGENT_PINS] {
+                    for left in crate::temp::remove_from(&engine.state_dir.join("agents").join(&id), what) {
+                        tracing::warn!("a pruned agent's {what}: {left}");
+                    }
                 }
             }
+            // (Its pins' pictures by the same days: a pin's picture is drawn again at its
+            // next look.)
             Ok(Some(tree)) => {
-                if let Some(dir) = agent_files_dir(engine, &id).filter(|d| d.is_dir())
-                    && let Ok(folder) = HeldDir::open(&dir)
-                {
-                    sweep_folder(&folder, retention_days(engine, &tree), PART_LEFT);
+                for dir in [agent_files_dir(engine, &id), agent_pins_dir(engine, &id)] {
+                    if let Some(dir) = dir.filter(|d| d.is_dir())
+                        && let Ok(folder) = HeldDir::open(&dir)
+                    {
+                        sweep_folder(&folder, retention_days(engine, &tree), PART_LEFT);
+                    }
                 }
             }
         }
@@ -1487,6 +1528,7 @@ mod tests {
                 owner: None,
                 wide: None,
                 pictures: None,
+                look: false,
             },
         )
         .unwrap();
@@ -1556,7 +1598,7 @@ mod tests {
         };
         let set_with = |view: Option<serde_json::Value>, data: Option<serde_json::Value>, pictures: Option<Vec<(&str, &str)>>, wide: Option<bool>| {
             let pictures = pictures.map(|p| p.into_iter().map(|(key, item_id)| olo_armada_proto::PinPictureSet { key: key.into(), item_id: item_id.into() }).collect());
-            pin_request(&eng, Some("lead"), Request::PinSet { tree_id: "t".into(), name: "shots".into(), title: Some("Shots".into()), view, data, owner: None, wide, pictures })
+            pin_request(&eng, Some("lead"), Request::PinSet { tree_id: "t".into(), name: "shots".into(), title: Some("Shots".into()), view, data, owner: None, wide, pictures, look: false })
         };
         let set = |view, pictures, wide| set_with(view, None, pictures, wide);
         let both = serde_json::json!({ "type": "pictures", "items": [{ "picture": "before" }, { "picture": "after" }] });

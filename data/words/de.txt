@@ -2920,6 +2920,15 @@ Codex
 Coding Agents
 Coding-Agenten
 
+Collapse
+Einklappen
+
+Collapse All
+Alle einklappen
+
+Collapse All Pins
+Alle Pins einklappen
+
 Collection:
 Sammlung:
 
@@ -4749,6 +4758,15 @@ Helligkeit von allem anderen
 
 Everything it needs looked for, in {}.
 Alles Nötige gesucht, in {}.
+
+Expand
+Ausklappen
+
+Expand All
+Alle ausklappen
+
+Expand All Pins
+Alle Pins ausklappen
 
 Export
 Exportieren
@@ -17557,6 +17575,10 @@ Ihrem Benutzerordner
 
 your own picture
 ein eigenes Bild
+
+{1} columns don’t fit: {0}
+one: {1} Spalte passt nicht: {0}
+other: {1} Spalten passen nicht: {0}
 
 {n} Background Processes Lowered
 one: {n} Hintergrundprozess gedrosselt

@@ -36,8 +36,8 @@ AN AGENT'S RULES (there is no sandbox):
   - Never end a process by its name (pkill, killall): only ones you started, by their PID.
   - Keep to your own folders: your working directory, and your own in the daemon's state,
     where long messages and the files people send you are put (your rules name it; in
-    Claude Code look there with Read, Glob and Grep); never another agent's, nor anything
-    else of the daemon's state.
+    Claude Code look there with Read, Glob and Grep), and your pins' pictures beside it;
+    never another agent's, nor anything else of the daemon's state.
   - Your temporary folder is $TMPDIR (your own, in ~/tmp): never /tmp or /var/tmp.
   - When your harness refuses something you need, tell your lead with `oa tell` (none: the
     person you work for, in words): exactly what was refused and why you need it; then wait.
@@ -236,7 +236,22 @@ AGENT PINS (small windows of an agent's own making, pinned in the app; the skill
                                                  person's choice in the app wins)
        [--picture KEY=PATH]…                     Its pictures (PNG or JPEG), named KEY in its view:
                                                  those given become all it has
+       [--no-look]                               Answer the pins, not the picture (below)
   oa pin data TREE NAME JSON|FILE|- [--merge]    Set what a pin shows (--merge: only the keys given)
+       [--no-look]
+                                                 Each answers what the pin looks like, as the
+                                                 person's app draws it: a picture (a PNG in your
+                                                 folder of pins' pictures: read it) and in words
+                                                 what was cut, waited for 2 s at most; no app
+                                                 connected, the words alone. Drawn 6 times a minute
+                                                 a pin at most: on a timer, pass --no-look
+  oa pin look TREE NAME [--out FILE]             Look again (5 s at most); --out: the PNG written there
+  oa pin collapse TREE NAME…|--all               Fold pins to their titles (yours; the lead's: any)
+  oa pin expand TREE NAME…|--all                 Open them again (the last to choose wins: the person
+                                                 does it with the latch on a pin's title)
+  oa pin unfold TREE NAME…|--all                 As each view suggests (“collapsed”: true at its top)
+  oa pin press TREE NAME ACTION [--fields JSON]  Press a pin's button, as the person does in the app:
+                                                 a person's alone (an agent is refused)
   oa pin list TREE | oa pin rm TREE NAME
 
 ACTIVITY (what concerns the people of a tree: files sent, pins, what an agent asks of them,
@@ -1586,15 +1601,41 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                     },
                     // (Sent first, by `pin_cmd`, which names them here.)
                     pictures: None,
+                    // (Its picture and what was cut, unless not wanted; `pin_cmd` asks
+                    // for neither of a daemon older than them.)
+                    look: !args.iter().any(|x| x == "--no-look"),
                 }),
                 Some("data") => Ok(Request::PinData {
                     tree_id: tree_id()?,
                     name: name()?,
                     data: json("data", Some(a(4).ok_or("missing JSON (the data, a file of it, or - for what is piped in)")?.to_owned()))?.unwrap_or_default(),
                     merge: args.iter().any(|x| x == "--merge"),
+                    look: !args.iter().any(|x| x == "--no-look"),
                 }),
                 Some("rm") => Ok(Request::PinRemove { tree_id: tree_id()?, name: name()? }),
-                _ => Err("usage: oa pin list TREE | set TREE NAME [--title T] [--view JSON|FILE|-] [--data JSON|FILE|-] [--owner H] [--wide on|off] [--picture KEY=PATH]… | data TREE NAME JSON|FILE|- [--merge] | rm TREE NAME".into()),
+                Some("look") => Ok(Request::PinLook { tree_id: tree_id()?, name: name()?, bytes: flag_val(args, "--out").is_some() }),
+                Some(verb @ ("collapse" | "expand" | "unfold")) => {
+                    // (Its names, or every pin of the tree: `--all`.)
+                    let names: Vec<String> = args.iter().skip(3).take_while(|x| !x.starts_with("--")).cloned().collect();
+                    let all = args.iter().any(|x| x == "--all");
+                    if names.is_empty() == !all {
+                        return Err(format!("oa pin {verb} TREE NAME… or oa pin {verb} TREE --all"));
+                    }
+                    let fold = match verb {
+                        "collapse" => Some(true),
+                        "expand" => Some(false),
+                        // (As each one's view suggests: what anyone chose, let go.)
+                        _ => None,
+                    };
+                    Ok(Request::PinFold { tree_id: tree_id()?, names, fold })
+                }
+                Some("press") => Ok(Request::PinAction {
+                    tree_id: tree_id()?,
+                    name: name()?,
+                    action: a(4).ok_or("missing ACTION (what the button says it does)")?.to_owned(),
+                    values: json("fields", flag_val(args, "--fields"))?.unwrap_or_default(),
+                }),
+                _ => Err("usage: oa pin list TREE | set TREE NAME [--title T] [--view JSON|FILE|-] [--data JSON|FILE|-] [--owner H] [--wide on|off] [--picture KEY=PATH]… [--no-look] | data TREE NAME JSON|FILE|- [--merge] [--no-look] | look TREE NAME [--out FILE] | collapse|expand|unfold TREE NAME…|--all | press TREE NAME ACTION [--fields JSON] | rm TREE NAME".into()),
             }
         }
         Some("board") => match a(1) {
@@ -1769,7 +1810,7 @@ fn ago(at_ms: i64) -> String {
     }
 }
 
-fn flag_val(args: &[String], flag: &str) -> Option<String> {
+pub(crate) fn flag_val(args: &[String], flag: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
 }
 
@@ -2216,6 +2257,7 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
             }
         }
         ResponseData::Pins(pins) => crate::pin_cmd::print(pins),
+        ResponseData::PinLooked(looked) => println!("{}", serde_json::to_string_pretty(looked).unwrap_or_default()),
         ResponseData::Board(entries) => {
             for e in entries {
                 println!("[{:<19}] {} (by {}) [{}]", e.section.label(), e.text, e.updated_by, e.id);

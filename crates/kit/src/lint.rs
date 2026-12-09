@@ -152,7 +152,7 @@ impl Default for Lint {
 }
 
 /// Has `f` run on the window's looper, and waits for what it gives.
-fn on<V: View, R: Send + 'static>(window: &WindowHandle<V>, f: impl FnOnce(&mut WindowCx) -> R + Send + 'static) -> Option<R> {
+pub(crate) fn on<V: View, R: Send + 'static>(window: &WindowHandle<V>, f: impl FnOnce(&mut WindowCx) -> R + Send + 'static) -> Option<R> {
     let (tx, rx) = mpsc::channel();
     window.with(move |cx| {
         let _ = tx.send(f(cx));

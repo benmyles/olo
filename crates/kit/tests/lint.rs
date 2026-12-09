@@ -1778,3 +1778,37 @@ fn ui_lint_a_wrap_table_keeps_its_cells_in_their_columns_and_folds() {
         }
     }
 }
+
+/// A box that folds (`BBox::folds`): open, its label is a latch and what it holds is under
+/// it; closed, the latch and label alone; both clean in every look at every scale, and to
+/// agents a disclosure named by its label, checked while open. (Agent Armada's pins fold
+/// so: a latch drawn over the label, or a frame's gap too short for both, are found here.)
+#[test]
+fn ui_lint_a_box_that_folds_is_a_latch_and_clean() {
+    struct Folding {
+        open: bool,
+    }
+    use olo_kit::IntoElement as _;
+    impl View for Folding {
+        type Message = bool;
+
+        fn message(&mut self, open: bool, cx: &mut Cx<Self>) {
+            self.open = open;
+            cx.invalidate();
+        }
+
+        fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+            let boxed = BBox::new("Standup").folds("standup-fold", self.open, cx.msg_with(|open: &bool| *open));
+            let boxed = if self.open { boxed.child(CheckBox::new("Shipped the sign-in page", true)) } else { boxed };
+            div().w_full().flex().flex_col().p(px(m::WINDOW_INSET)).child(boxed).into_element()
+        }
+    }
+    for open in [true, false] {
+        let options = WindowOptions::new("Fold", 300.0, if open { 92.0 } else { 64.0 }).fits_content();
+        assert_clean(if open { "a box open" } else { "a box folded" }, &Lint::new().window(&options, move |_| Folding { open }));
+        let trees = Lint::new().trees(&options, move |_| Folding { open });
+        let latch = trees[0].1.iter().find(|n| n.role == "DisclosureTriangle").unwrap_or_else(|| panic!("no latch for agents: {:#?}", trees[0].1));
+        assert_eq!((latch.name.as_deref(), latch.checked), (Some("Standup"), Some(open)));
+        assert_eq!(trees[0].1.iter().any(|n| n.name.as_deref() == Some("Shipped the sign-in page")), open);
+    }
+}

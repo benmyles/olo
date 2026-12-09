@@ -17,7 +17,7 @@ If you are an agent Armada runs:
 1. **There is no sandbox.** You run as the host's account and can do whatever it can: its files, its keys in `~/.ssh`, its sign-ins, its `sudo` if it has any.
 2. **You share the account** with every other agent and with the daemon (`olo-armadad`). Their files, processes and sign-ins are in your reach: leave them alone.
 3. **Never end a process by its name** (`pkill`, `killall`, `kill $(pgrep …)`): a name matches other agents' processes and the daemon's, and every run's init is `olo-armadad` too. End only processes you started, by their PID.
-4. **Keep to your own folders:** your working directory, what your task names, and your own folder in the daemon's state (`STATE/agents/ID/files`, named by its whole path in the rules you were given as you started), where a message too long to give whole and the files people send you are put for you to read: open them there (in Claude Code with Read, Glob and Grep, which the daemon allows at once; a shell command there can ask a person). Never another agent's folder, nor anything else of the daemon's state (`~/.local/state/olo-armada`, or `OLO_ARMADA_STATE_DIR`).
+4. **Keep to your own folders:** your working directory, what your task names, and your own folder in the daemon's state (`STATE/agents/ID/files`, named by its whole path in the rules you were given as you started), where a message too long to give whole and the files people send you are put for you to read: open them there (in Claude Code with Read, Glob and Grep, which the daemon allows at once; a shell command there can ask a person); and beside it your folder of pins' pictures (`STATE/agents/ID/pins`, also named in your rules), where `oa pin` puts each picture it names for you to Read. Never another agent's folder, nor anything else of the daemon's state (`~/.local/state/olo-armada`, or `OLO_ARMADA_STATE_DIR`).
 5. **Your temporary folder is `$TMPDIR`**, a folder of your own in the account's `~/tmp` (`~/tmp/olo-armada/…`; `TMP`, `TEMP`, `TEMPDIR` and `CLAUDE_CODE_TMPDIR` say the same). Put temporary files there, never in `/tmp` (memory on most hosts) or `/var/tmp` (every account's). What is unused there for 30 days is removed; a person's terminal and job have `~/tmp` itself, and `oa temp` says how much it holds and how the rest of it is cleaned.
 6. **When your harness refuses something you need, tell your lead** with `oa tell` (no lead: the person you work for, in words): exactly what was refused and why you need it; then wait.
 7. **Never look for another way round a refusal:** no other command, script, tool or agent to do what was refused.
@@ -396,10 +396,53 @@ oa pin data <TREE_ID> standup '{"done":15,"doing":2}' --merge    # only these ke
 oa pin set <TREE_ID> decisions --wide on      # across the whole tab, above the columns (off: in them)
 oa pin set <TREE_ID> shots --view view.json --picture before=b.png --picture after=a.png   # its pictures
 oa pin list <TREE_ID>                         # where each sits, and each picture's size and hash's first 12
+oa pin look <TREE_ID> standup                 # what it looks like to the person now (below)
+oa pin collapse <TREE_ID> standup             # fold it to its title (--all: every pin of yours)
+oa pin expand <TREE_ID> standup               # open it again; unfold: as its view suggests
 oa pin rm <TREE_ID> standup                   # its pictures go with it
 ```
 A pin is its owner's (the agent that set it; `--owner HANDLE` for the lead or the person to set
 one for another). Only its owner, the tree's lead and the person change it.
+
+**See what the person sees.** `oa pin set` and `oa pin data` answer what the pin looks like,
+drawn by the person's own app as its Agent Pins tab draws it (their theme and scale): a PNG in your
+folder of pins' pictures (`STATE/agents/ID/pins`, beside your own folder; `pin-NAME.png`, the pin at
+the narrowest a column gives it, a box 262 points wide; and `pin-NAME@WIDTH.png`, WIDTH the picture's
+points, at their own column's width where that differs; one too large at their scale is drawn at 1×,
+and said):
+**read it**, and in words what was cut or moved to fit ("stat “Velocity”: its figure “23 points a
+week” set smaller, and cut (whole in its tip)", "list “Done”: 74 items, the first 60 shown",
+"table 13: 2 columns don’t fit: Since, State at 364 points": a block without a label is named by
+its kind and its place in the view, counted from 1 in reading order) and what the app's layout
+check found (text cut, something running out of its box). Mend the pin until it says nothing is cut. It waits 2 s at
+most; with no app connected you get the words of the daemon's own limits alone, and why there is
+no picture (`oa pin look` asks again, waiting 5 s; `--no-look` on a set skips it). A pin's sets and
+datas are drawn 6 times a minute at most (then the words alone): a pin you update on a timer passes
+`--no-look`, and you look with `oa pin look` when you want to. The picture is the pin as you set it:
+never what the person typed, ticked or chose in it.
+
+**What each block does with too much** (so nothing runs out of its box, in one, two or three
+columns): a row whose blocks would have less than 84 points each folds into lines of as many as
+fit; a label (a stat's, a progress bar's, a field's) takes two lines, then is cut; a figure too long
+is set smaller, then cut (whole in its tip); a list shows 60 items and says how many more, and an
+item's detail longer than a third of the line goes under its words; a table drops the columns that
+don't fit from the right and says which (a `grid` wraps instead); a select is as wide as the pin at
+most, its choice cut there; a text shows 4,000 characters, a label 200; what doesn't show as itself
+(a control, a mark that turns text's direction) is taken out; a heading with no words isn't drawn;
+a chart draws 1,000 points a series. Each is said in the words above.
+
+**Folding.** A person folds a pin to its title with the latch beside it (or its menu's Collapse,
+Collapse All). You may too: `oa pin collapse`, `oa pin expand` (your own pins; the lead's, any),
+and a view may suggest `"collapsed": true` at its top until someone chooses. The last to choose
+wins and is kept for every app; folding one moves no other pin.
+
+| What a person does to a pin in the app | What an agent does with `oa pin` |
+| --- | --- |
+| sees it | `oa pin look` (its picture), `oa pin list` |
+| collapses or expands it, or all of them | `oa pin collapse`, `expand`, `unfold` (its own; the lead any) |
+| moves it across the whole tab (Full Width) | suggests it with `--wide on`; the person's choice wins |
+| removes it | `oa pin rm` (its owner, the lead) |
+| presses a button, with its fields | nothing: a press is the person's (`oa pin press` is for a person's own `oa` at the host) |
 
 **Where it sits.** A pin is in the tab's columns, or with `--wide on` across the whole tab above
 them (for what reads in rows: decisions, a grid of pictures). The person can move it (its menu's
@@ -431,6 +474,8 @@ data alone keeps them all. Send a picture again only when it changed.
 | `checkbox` | `id`, `label`, `value` |
 | `select` | `id`, `label`, `options`, `value` |
 | `button` | `label`, `action`, `default` (true for the one Return presses; never in a grid's row, where Return would answer one row for the person: there it is ignored). Held to the width it has: a label longer than that is cut, said whole in its tip |
+
+The view's top block may say `"collapsed": true`: the pin starts folded to its title.
 
 **What the person presses comes back to you** as a message in your terminal, from them, naming the
 pin and the button's `action` with what its fields hold by their `id`s:

@@ -2902,6 +2902,15 @@ Codex
 Coding Agents
 コーディングエージェント
 
+Collapse
+折りたたむ
+
+Collapse All
+すべて折りたたむ
+
+Collapse All Pins
+すべてのピンを折りたたむ
+
 Collection:
 コレクション:
 
@@ -4722,6 +4731,15 @@ Everything else's brightness
 
 Everything it needs looked for, in {}.
 {}で必要なデータがすべて揃っているか確認しました。
+
+Expand
+展開
+
+Expand All
+すべて展開
+
+Expand All Pins
+すべてのピンを展開
 
 Export
 エクスポート
@@ -17490,6 +17508,9 @@ your home folder
 
 your own picture
 自分の画像
+
+{1} columns don’t fit: {0}
+other: {1}列が収まりません：{0}
 
 {n} Background Processes Lowered
 other: バックグラウンドプロセス{n}件の優先度を下げました

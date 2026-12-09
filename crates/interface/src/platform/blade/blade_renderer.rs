@@ -1555,4 +1555,346 @@ mod tests {
             }
         }
     }
+
+    /// What is drawn offscreen comes back in its PNG as the colours it was given, as a
+    /// window shows them: a light panel's and a dark ink's. (Fault: drawn into an sRGB
+    /// texture, every colour came back lighter, the ink (19, 26, 38) as (77, 90, 108), so
+    /// an agent judged its pin by a picture paler than the person's.)
+    #[test]
+    #[ignore = "live: rendering, a Vulkan device (lavapipe will do)"]
+    fn a_colour_drawn_offscreen_comes_back_as_it_was_given() {
+        let Ok(context) = BladeContext::new() else {
+            println!("not tried: no Vulkan device here");
+            return;
+        };
+        let mut renderer = OffscreenRenderer::new(&context);
+        let mut scene = Scene::default();
+        for (i, hex) in [0xdbe3ee, 0x131a26].into_iter().enumerate() {
+            let bounds = Bounds { origin: crate::point(ScaledPixels(i as f32 * 4.0), ScaledPixels(0.0)), size: Size { width: ScaledPixels(4.0), height: ScaledPixels(8.0) } };
+            scene.insert_primitive(Quad { bounds, content_mask: crate::ContentMask { bounds }, background: crate::solid_background(crate::rgb(hex)), ..Default::default() });
+        }
+        scene.finish();
+        let (tx, rx) = std::sync::mpsc::channel();
+        renderer.draw(&scene, Size { width: DevicePixels(8), height: DevicePixels(8) }, Box::new(move |got| drop(tx.send(got))));
+        let picture = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("read back in time").expect("drawn");
+        let image = image::load_from_memory(&picture.png).expect("a PNG").to_rgba8();
+        assert_eq!((image.get_pixel(1, 4).0, image.get_pixel(6, 4).0), ([0xdb, 0xe3, 0xee, 0xff], [0x13, 0x1a, 0x26, 0xff]));
+    }
+}
+
+/// Olo: the format an offscreen window draws in: eight bits a channel,
+/// RGBA, the bytes as a window's surface holds them (its shaders write
+/// sRGB-encoded colours, and a PNG keeps those). An sRGB texture encoded
+/// them again: every colour of an agent's picture of its pin lighter
+/// than the person's, its darkest ink (19, 26, 38) read back as
+/// (77, 90, 108).
+const OFFSCREEN_FORMAT: gpu::TextureFormat = gpu::TextureFormat::Rgba8Unorm;
+
+use crate::OFFSCREEN_MOST;
+
+/// Olo: how long a worker waits for the GPU to finish an offscreen frame.
+const OFFSCREEN_GPU_WAIT_MS: u32 = 1500;
+
+/// Olo: an offscreen window's drawing (`WindowKind::Offscreen`): a scene
+/// drawn into a texture of its own and read back as a PNG. It draws as a
+/// window does (the same shader and pipelines, made for an sRGB texture;
+/// the same glyphs and pictures, from the context's atlas), but has no
+/// surface and shares nothing of a [`BladeRenderer`]'s: a window's own
+/// drawing is untouched by it. The display thread records and submits
+/// the frame and its copy into memory the CPU reads; a worker waits for
+/// the GPU (never the display thread), makes the PNG and lets the frame's
+/// textures go. A video's picture (`Surfaces`) isn't drawn.
+pub struct OffscreenRenderer {
+    gpu: Arc<gpu::Context>,
+    pipelines: Arc<BladePipelines>,
+    instance_belt: BufferBelt,
+    atlas: Arc<BladeAtlas>,
+    atlas_sampler: gpu::Sampler,
+    rendering_parameters: RenderingParameters,
+    /// The last frame submitted: waited for before this is let go.
+    last: Option<gpu::SyncPoint>,
+}
+
+/// A frame recorded and submitted, for a worker to read back.
+struct OffscreenFrame {
+    sync: gpu::SyncPoint,
+    encoder: gpu::CommandEncoder,
+    target: (gpu::Texture, gpu::TextureView),
+    paths: Option<PathTargets>,
+    buffer: gpu::Buffer,
+    width: u32,
+    height: u32,
+    row: u32,
+}
+
+impl OffscreenRenderer {
+    pub fn new(context: &BladeContext) -> Self {
+        let rendering_parameters = RenderingParameters::from_env(context);
+        let info = gpu::SurfaceInfo { format: OFFSCREEN_FORMAT, alpha: gpu::AlphaMode::PostMultiplied };
+        let pipelines = shared_pipelines(&context.gpu, &context.pipelines, info, rendering_parameters.path_sample_count);
+        let atlas_sampler = context.gpu.create_sampler(gpu::SamplerDesc { name: "offscreen sampler", mag_filter: gpu::FilterMode::Linear, min_filter: gpu::FilterMode::Linear, ..Default::default() });
+        OffscreenRenderer {
+            gpu: Arc::clone(&context.gpu),
+            pipelines,
+            instance_belt: BufferBelt::new(BufferBeltDescriptor { memory: gpu::Memory::Shared, min_chunk_size: 0x1000, alignment: 0x40 }),
+            atlas: context.atlas.clone(),
+            atlas_sampler,
+            rendering_parameters,
+            last: None,
+        }
+    }
+
+    /// Draws `scene` into a texture `size` large (each side at most
+    /// [`crate::OFFSCREEN_MOST`]) and has a worker read it back: `done` hears the
+    /// PNG, or why there's none. Nothing here waits for the GPU, and a
+    /// fault (the device lost, a texture refused) is `done`'s `Err`,
+    /// never the program's.
+    pub fn draw(&mut self, scene: &Scene, size: Size<DevicePixels>, done: Box<dyn FnOnce(Result<crate::OffscreenPicture, String>) + Send>) {
+        if gpu::device_lost() {
+            done(Err("the GPU was lost".into()));
+            return;
+        }
+        let (width, height) = ((size.width.0.max(1) as u32).min(OFFSCREEN_MOST), (size.height.0.max(1) as u32).min(OFFSCREEN_MOST));
+        let frame = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.record(scene, width, height))) {
+            Ok(frame) => frame,
+            Err(_) => {
+                done(Err("the GPU refused to draw it".into()));
+                return;
+            }
+        };
+        self.last = Some(frame.sync.clone());
+        let gpu = Arc::clone(&self.gpu);
+        let read = move || {
+            let read = read_back(&gpu, frame);
+            done(read);
+        };
+        if let Err(e) = std::thread::Builder::new().name("olo-offscreen".into()).spawn(read) {
+            log::warn!("an offscreen frame's reader couldn't start: {e}");
+        }
+    }
+
+    fn record(&mut self, scene: &Scene, width: u32, height: u32) -> OffscreenFrame {
+        let gpu = Arc::clone(&self.gpu);
+        let extent = gpu::Extent { width, height, depth: 1 };
+        let texture = gpu.create_texture(gpu::TextureDesc {
+            name: "offscreen",
+            format: OFFSCREEN_FORMAT,
+            size: extent,
+            array_layer_count: 1,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: gpu::TextureDimension::D2,
+            usage: gpu::TextureUsage::TARGET | gpu::TextureUsage::COPY,
+            external: None,
+        });
+        let view = gpu.create_texture_view(texture, gpu::TextureViewDesc { name: "offscreen view", format: OFFSCREEN_FORMAT, dimension: gpu::ViewDimension::D2, subresources: &Default::default() });
+        let paths = (!scene.paths.is_empty()).then(|| {
+            let (texture, view) = create_path_intermediate_texture(&gpu, OFFSCREEN_FORMAT, width, height);
+            PathTargets { texture, view, msaa: create_msaa_texture_if_needed(&gpu, OFFSCREEN_FORMAT, width, height, self.rendering_parameters.path_sample_count) }
+        });
+        // (Rows apart by a multiple of 256 bytes, as every backend takes.)
+        let row = (width * 4).next_multiple_of(256);
+        let buffer = gpu.create_buffer(gpu::BufferDesc { name: "offscreen read", size: row as u64 * height as u64, memory: gpu::Memory::Shared });
+        let mut encoder = gpu.create_command_encoder(gpu::CommandEncoderDesc { name: "offscreen", buffer_count: 1 });
+        encoder.start();
+        self.atlas.before_frame(&mut encoder);
+        encoder.init_texture(texture);
+        if let Some(paths) = paths {
+            encoder.init_texture(paths.texture);
+            if let Some((msaa, _)) = paths.msaa {
+                encoder.init_texture(msaa);
+            }
+        }
+        let globals = GlobalParams { viewport_size: [width as f32, height as f32], premultiplied_alpha: 0, pad: 0 };
+        let mut pass = encoder.render(
+            "offscreen",
+            gpu::RenderTargetSet { colors: &[gpu::RenderTarget { view, init_op: gpu::InitOp::Clear(gpu::TextureColor::TransparentBlack), finish_op: gpu::FinishOp::Store }], depth_stencil: None },
+        );
+        for batch in scene.batches() {
+            match batch {
+                PrimitiveBatch::Quads(quads) => {
+                    let instance_buf = unsafe { self.instance_belt.alloc_typed(quads, &gpu) };
+                    let mut draw = pass.with(&self.pipelines.quads);
+                    draw.bind(0, &ShaderQuadsData { globals, b_quads: instance_buf });
+                    draw.draw(0, 4, 0, quads.len() as u32);
+                }
+                PrimitiveBatch::Shadows(shadows) => {
+                    let instance_buf = unsafe { self.instance_belt.alloc_typed(shadows, &gpu) };
+                    let mut draw = pass.with(&self.pipelines.shadows);
+                    draw.bind(0, &ShaderShadowsData { globals, b_shadows: instance_buf });
+                    draw.draw(0, 4, 0, shadows.len() as u32);
+                }
+                PrimitiveBatch::Paths(paths_batch) => {
+                    let (Some(first_path), Some(targets)) = (paths_batch.first(), paths) else { continue };
+                    drop(pass);
+                    rasterize_paths(&gpu, &mut encoder, &self.pipelines, &mut self.instance_belt, targets, paths_batch, width as f32, height as f32);
+                    pass =
+                        encoder.render("offscreen", gpu::RenderTargetSet { colors: &[gpu::RenderTarget { view, init_op: gpu::InitOp::Load, finish_op: gpu::FinishOp::Store }], depth_stencil: None });
+                    let mut draw = pass.with(&self.pipelines.paths);
+                    // (Each pixel copied once, as a window's are: see `BladeRenderer::draw`.)
+                    let sprites: Vec<PathSprite> = if paths_batch.last().is_some_and(|p| p.order == first_path.order) {
+                        paths_batch.iter().map(|path| PathSprite { bounds: path.clipped_bounds() }).collect()
+                    } else {
+                        let bounds = paths_batch.iter().skip(1).fold(first_path.clipped_bounds(), |b, p| b.union(&p.clipped_bounds()));
+                        vec![PathSprite { bounds }]
+                    };
+                    let instance_buf = unsafe { self.instance_belt.alloc_typed(&sprites, &gpu) };
+                    draw.bind(0, &ShaderPathsData { globals, t_sprite: targets.view, s_sprite: self.atlas_sampler, b_path_sprites: instance_buf });
+                    draw.draw(0, 4, 0, sprites.len() as u32);
+                }
+                PrimitiveBatch::Underlines(underlines) => {
+                    let instance_buf = unsafe { self.instance_belt.alloc_typed(underlines, &gpu) };
+                    let mut draw = pass.with(&self.pipelines.underlines);
+                    draw.bind(0, &ShaderUnderlinesData { globals, b_underlines: instance_buf });
+                    draw.draw(0, 4, 0, underlines.len() as u32);
+                }
+                PrimitiveBatch::Segments(segments) => {
+                    let instance_buf = unsafe { self.instance_belt.alloc_typed(segments, &gpu) };
+                    let mut draw = pass.with(&self.pipelines.segments);
+                    draw.bind(0, &ShaderSegmentsData { globals, b_segments: instance_buf });
+                    draw.draw(0, 4, 0, segments.len() as u32);
+                }
+                PrimitiveBatch::Sectors(sectors) => {
+                    let instance_buf = unsafe { self.instance_belt.alloc_typed(sectors, &gpu) };
+                    let mut draw = pass.with(&self.pipelines.sectors);
+                    draw.bind(0, &ShaderSectorsData { globals, b_sectors: instance_buf });
+                    draw.draw(0, 4, 0, sectors.len() as u32);
+                }
+                PrimitiveBatch::MonochromeSprites { texture_id, sprites } => {
+                    let tex_info = self.atlas.get_texture_info(texture_id);
+                    let count = sprites.len();
+                    let instance_buf = self.instance_belt.alloc((count * std::mem::size_of::<crate::scene::MonochromeSprite>()) as u64, &gpu);
+                    let to = instance_buf.data() as *mut crate::scene::MonochromeSprite;
+                    let mut at = 0;
+                    sprites.pieces(|piece| match piece {
+                        crate::scene::Piece::AsIs(list) => {
+                            debug_assert!(at + list.len() <= count);
+                            // SAFETY: the belt gave room for `count`, and the pieces are `count` glyphs.
+                            unsafe { std::ptr::copy_nonoverlapping(list.as_ptr(), to.add(at), list.len()) };
+                            at += list.len();
+                        }
+                        crate::scene::Piece::One(glyph) => {
+                            debug_assert!(at < count);
+                            // SAFETY: as above.
+                            unsafe { std::ptr::write_unaligned(to.add(at), glyph) };
+                            at += 1;
+                        }
+                    });
+                    // (Its glyphs are greyscale: an offscreen window's text
+                    // is drawn for no display's subpixels.)
+                    let mut draw = pass.with(&self.pipelines.mono_sprites);
+                    draw.bind(
+                        0,
+                        &ShaderMonoSpritesData {
+                            globals,
+                            gamma_ratios: self.rendering_parameters.gamma_ratios,
+                            grayscale_enhanced_contrast: self.rendering_parameters.grayscale_enhanced_contrast,
+                            t_sprite: tex_info.raw_view,
+                            s_sprite: self.atlas_sampler,
+                            b_mono_sprites: instance_buf,
+                        },
+                    );
+                    draw.draw(0, 4, 0, count as u32);
+                }
+                PrimitiveBatch::PolychromeSprites { texture_id, sprites } => {
+                    let tex_info = self.atlas.get_texture_info(texture_id);
+                    let instance_buf = unsafe { self.instance_belt.alloc_typed(sprites, &gpu) };
+                    let mut draw = pass.with(&self.pipelines.poly_sprites);
+                    draw.bind(0, &ShaderPolySpritesData { globals, t_sprite: tex_info.raw_view, s_sprite: self.atlas_sampler, b_poly_sprites: instance_buf });
+                    draw.draw(0, 4, 0, sprites.len() as u32);
+                }
+                PrimitiveBatch::ImageTriangles { texture_id, triangles } => {
+                    let tex_info = self.atlas.get_texture_info(texture_id);
+                    let instance_buf = unsafe { self.instance_belt.alloc_typed(triangles, &gpu) };
+                    let mut draw = pass.with(&self.pipelines.image_triangles);
+                    draw.bind(0, &ShaderImageTrianglesData { globals, t_sprite: tex_info.raw_view, s_sprite: self.atlas_sampler, b_image_triangles: instance_buf });
+                    draw.draw(0, 3, 0, triangles.len() as u32);
+                }
+                PrimitiveBatch::Surfaces(_) => {}
+            }
+        }
+        drop(pass);
+        if let mut transfer = encoder.transfer("offscreen read") {
+            transfer.copy_texture_to_buffer(texture.into(), buffer.into(), row, extent);
+        }
+        let sync = gpu.submit(&mut encoder);
+        self.instance_belt.flush(&sync);
+        self.atlas.after_frame(&sync);
+        OffscreenFrame { sync, encoder, target: (texture, view), paths, buffer, width, height, row }
+    }
+}
+
+/// A path batch rasterised into `targets`, as `BladeRenderer::draw_paths_to_intermediate` does a window's.
+#[allow(clippy::too_many_arguments)]
+fn rasterize_paths(
+    gpu: &gpu::Context,
+    encoder: &mut gpu::CommandEncoder,
+    pipelines: &BladePipelines,
+    belt: &mut BufferBelt,
+    targets: PathTargets,
+    paths: &[Path<ScaledPixels>],
+    width: f32,
+    height: f32,
+) {
+    let target = if let Some((_, msaa_view)) = targets.msaa {
+        gpu::RenderTarget { view: msaa_view, init_op: gpu::InitOp::Clear(gpu::TextureColor::TransparentBlack), finish_op: gpu::FinishOp::ResolveTo(targets.view) }
+    } else {
+        gpu::RenderTarget { view: targets.view, init_op: gpu::InitOp::Clear(gpu::TextureColor::TransparentBlack), finish_op: gpu::FinishOp::Store }
+    };
+    if let mut pass = encoder.render("offscreen paths", gpu::RenderTargetSet { colors: &[target], depth_stencil: None }) {
+        let globals = GlobalParams { viewport_size: [width, height], premultiplied_alpha: 0, pad: 0 };
+        let mut draw = pass.with(&pipelines.path_rasterization);
+        let mut vertices = Vec::new();
+        for path in paths {
+            vertices.extend(path.vertices.iter().map(|v| PathRasterizationVertex { xy_position: v.xy_position, st_position: v.st_position, color: path.color, bounds: path.clipped_bounds() }));
+        }
+        let vertex_buf = unsafe { belt.alloc_typed(&vertices, gpu) };
+        draw.bind(0, &ShaderPathRasterizationData { globals, b_path_vertices: vertex_buf });
+        draw.draw(0, vertices.len() as u32, 0, 1);
+    }
+}
+
+/// On a worker: waits for an offscreen frame, makes its PNG and lets its
+/// textures go. A frame the GPU never finishes keeps them (letting them
+/// go while it may still draw into them is worse than the memory).
+fn read_back(gpu: &gpu::Context, mut frame: OffscreenFrame) -> Result<crate::OffscreenPicture, String> {
+    if !gpu.wait_for(&frame.sync, OFFSCREEN_GPU_WAIT_MS) {
+        return Err(format!("the GPU didn't finish drawing it within {:.1} s", OFFSCREEN_GPU_WAIT_MS as f32 / 1000.0));
+    }
+    let (width, height, row) = (frame.width as usize, frame.height as usize, frame.row as usize);
+    let mut rgba = Vec::with_capacity(width * height * 4);
+    // SAFETY: the buffer is `row * height` bytes of shared memory, mapped
+    // while it lives, and the GPU is done with it (waited for above).
+    let bytes = unsafe { std::slice::from_raw_parts(frame.buffer.data() as *const u8, row * height) };
+    for line in bytes.chunks_exact(row) {
+        rgba.extend_from_slice(&line[..width * 4]);
+    }
+    gpu.destroy_buffer(frame.buffer);
+    gpu.destroy_texture_view(frame.target.1);
+    gpu.destroy_texture(frame.target.0);
+    if let Some(paths) = frame.paths {
+        gpu.destroy_texture_view(paths.view);
+        gpu.destroy_texture(paths.texture);
+        if let Some((texture, view)) = paths.msaa {
+            gpu.destroy_texture_view(view);
+            gpu.destroy_texture(texture);
+        }
+    }
+    gpu.destroy_command_encoder(&mut frame.encoder);
+    let mut png = Vec::new();
+    image::ImageEncoder::write_image(image::codecs::png::PngEncoder::new(&mut png), &rgba, frame.width, frame.height, image::ExtendedColorType::Rgba8)
+        .map_err(|e| format!("its PNG couldn't be made: {e}"))?;
+    Ok(crate::OffscreenPicture { width: frame.width, height: frame.height, png })
+}
+
+impl Drop for OffscreenRenderer {
+    fn drop(&mut self) {
+        // (Its last frame was read back before its window closed: a
+        // wait for nothing, but its belt's chunks may be in that frame.)
+        if let Some(sync) = self.last.take() {
+            let _ = self.gpu.wait_for(&sync, OFFSCREEN_GPU_WAIT_MS);
+        }
+        self.instance_belt.destroy(&self.gpu);
+        self.gpu.destroy_sampler(self.atlas_sampler);
+    }
 }

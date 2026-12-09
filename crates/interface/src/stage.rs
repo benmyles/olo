@@ -205,6 +205,9 @@ pub(crate) enum WindowEvent {
     /// (`right_control_held`).
     Input(PlatformInput, u64, bool),
     Ime(ImeInput),
+    /// An offscreen window drew a frame, read back, or couldn't
+    /// (`crate::WindowKind::Offscreen`).
+    Drawn(Result<crate::OffscreenPicture, String>),
     /// The window is this size now, at this scale: laid out again and
     /// committed for it.
     Resized {
@@ -961,6 +964,17 @@ impl Stage {
             self.pace.holding.store(false, Ordering::SeqCst);
         }
         self.wake();
+    }
+
+    /// An offscreen window's frame, drawn now whole from what was last
+    /// committed and read back (`WindowCx::draw_offscreen`): told to its
+    /// looper as `WindowEvent::Drawn`. Not drawn now (a size still on
+    /// its way), it is the next frame drawn; the looper's own deadline
+    /// ends a wait that never ends.
+    pub(crate) fn capture(&self) {
+        let link = self.link.clone();
+        self.with_window(|window| window.capture(Box::new(move |drawn| link.send(WindowEvent::Drawn(drawn)))));
+        self.draw_frame(RequestFrameOptions { force_render: true, started: false });
     }
 
     /// Draws a frame if there's anything new to show. Whether it drew.

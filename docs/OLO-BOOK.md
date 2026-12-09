@@ -814,6 +814,19 @@ draws a frame. A burst of messages is one flush.
   the looper's work for the window, not time spent waiting (for a
   frame, for the compositor, for a new window to be made).
 
+### Drawing where nothing shows it
+
+`olo_kit::offscreen::draw(cx, width, scale, |cx| view, done)` lays a
+view out `width` points wide, as tall as it is, draws it once with the
+window's own renderer into a texture and hands `done` its PNG and what
+the layout review finds in it, in words: a picture of what a person
+would see, for an agent (Agent Armada's pins). It is a window like any
+other that nothing shows: its view is built fresh in it (nothing of
+another window's state comes with it), a view still waiting for a
+picture holds it with `cx.hold_offscreen(true)`, and whatever goes
+wrong is an `Err` in words within three seconds. Headless, it is laid
+out and reviewed, not drawn.
+
 ## The kit (olo-kit)
 
 `crates/kit`: what every app is written with. HACKING.md's "The kit"
@@ -846,7 +859,7 @@ vanished.
 | `BSlider` | `Slider::new(id, value, range).on_change(..)` | `.step`, `.limits`, `.value_text` |
 | `BStatusBar` | `StatusBar::new(fraction).label(..).trailing(..)` | |
 | `BStringView` | `StringView::new(text)` | `.dim(true)`, `.wrap(true)`, `.cut(true)` |
-| `BBox` | `BBox::new("Title").child(..)` | `.action("Reset", ..)` |
+| `BBox` | `BBox::new("Title").child(..)` | `.action("Reset", ..)`; `.folds(id, open, on_toggle)`: its label a latch that opens and closes it, you keep `open` and give it what it holds closed |
 | `BScrollView`, `BScrollBar` | `ScrollView::new(&handle).child(..)` | `.horizontal(true)`, `.auto_hide(true)`, `.sticky(item, height, header)` |
 | `BListView`, `BColumnListView` | `ColumnListView::new(cx, id, &model, columns, rows, cell)` | virtual; sort, type-select, drag, context menus |
 | (none: a segmented control) | `SegmentedControl::new(id, [Segment::new("Sessions").mark(Mark::Terminal), Segment::new("Activity").count(n)], chosen).on_choose(..)` | two to four choices in one sunken trough, each a plate, the chosen one pushed in, in a bar or a header; `.width(w)`; tabs own a panel, this doesn't |

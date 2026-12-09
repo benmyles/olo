@@ -238,8 +238,10 @@ impl ArmadaEngine {
     #[cfg(test)]
     pub(super) fn turn_clock(&self, ms: i64) {
         self.clock_ahead_ms.fetch_add(ms, Ordering::Relaxed);
-        // (A hook held for Auto Approve's countdown looks at the clock again.)
+        // (A hook held for Auto Approve's countdown looks at the clock again, and a look at
+        // a pin waiting for its app.)
         self.auto_answer_wake.notify_all();
+        self.pin_draws.wake();
     }
 
     /// The engine's clock held where it is: from now it moves only as the test turns it, so

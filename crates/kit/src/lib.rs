@@ -31,6 +31,7 @@ pub mod links;
 pub mod lint;
 mod lock;
 pub mod menu;
+pub mod offscreen;
 pub mod open_with;
 pub mod para;
 pub mod term_keys;

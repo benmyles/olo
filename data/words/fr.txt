@@ -2920,6 +2920,15 @@ Codex
 Coding Agents
 Agents de code
 
+Collapse
+Replier
+
+Collapse All
+Tout replier
+
+Collapse All Pins
+Replier toutes les épingles
+
 Collection:
 Collection :
 
@@ -4749,6 +4758,15 @@ Luminosité de tout le reste
 
 Everything it needs looked for, in {}.
 Tout ce qu’il faut cherché, dans {}.
+
+Expand
+Déplier
+
+Expand All
+Tout déplier
+
+Expand All Pins
+Déplier toutes les épingles
 
 Export
 Exporter
@@ -17557,6 +17575,10 @@ votre dossier personnel
 
 your own picture
 une image à vous
+
+{1} columns don’t fit: {0}
+one: {1} colonne n’y tient pas : {0}
+other: {1} colonnes n’y tiennent pas : {0}
 
 {n} Background Processes Lowered
 one: {n} processus d’arrière-plan ralenti

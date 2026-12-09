@@ -84,11 +84,12 @@ pub fn agent_rules(state: &std::path::Path, agent_id: &str) -> String {
          - There is no sandbox: you run as the host's account and can do whatever it can.\n\
          - You share that account with every other agent and with the daemon (olo-armadad): their files, processes and sign-ins are in your reach. Leave them alone.\n\
          - Never end a process by its name (pkill, killall, kill $(pgrep …)): end only processes you started, by their PID. A name matches other agents' processes and the daemon's.\n\
-         - Keep to your own folders: your working directory, what your task names, and your own folder in the daemon's state, {own}, where a message too long to give whole and the files people send you are put for you to read (in Claude Code, look there with Read, Glob and Grep, which the daemon allows at once; a shell command there can ask a person). Never another agent's folder, nor anything else of the daemon's ({state}).\n\
+         - Keep to your own folders: your working directory, what your task names, and your own folder in the daemon's state, {own}, where a message too long to give whole and the files people send you are put for you to read (in Claude Code, look there with Read, Glob and Grep, which the daemon allows at once; a shell command there can ask a person); and beside it {pins}, where the daemon puts the pictures of your pins that `oa pin` names, for you to Read. Never another agent's folder, nor anything else of the daemon's ({state}).\n\
          - Your temporary folder is $TMPDIR, your own in the account's ~/tmp: put temporary files there, never in /tmp (memory) or /var/tmp (every account's). What is unused there for 30 days is removed.\n\
          - When your harness refuses something you need, tell your lead with `oa tell` (none: the person you work for, in words): exactly what was refused and why you need it; then wait.\n\
          - Never look for another way round a refusal: no other command, script, tool or agent to do what was refused.",
         own = super::files::files_dir_in(state, agent_id).display(),
+        pins = super::files::pins_dir_in(state, agent_id).display(),
         state = state.display()
     )
 }
@@ -1004,7 +1005,9 @@ impl ArmadaEngine {
 
     /// Whether `tool`'s call (`input`) only reads `me`'s own folder, where the daemon puts
     /// what is for it to read (a message too long for its road, the files people send it),
-    /// named as its rules name it ([`super::files::in_own_folder`]): a `Read` of the folder,
+    /// or one picture of its pins in their folder beside it (a `Read` of one regular file
+    /// with one link directly in it, [`super::files::in_pins_folder`]), named as its rules
+    /// name them ([`super::files::in_own_folder`]): a `Read` of the folder,
     /// or of a regular file with one link directly in it; a `Grep` of such a file; a `Glob`
     /// or a `Grep` of the folder whose pattern or glob is of one name (no `/`, no `..`),
     /// where everything in the folder is such a file, at most
@@ -1018,6 +1021,13 @@ impl ArmadaEngine {
             "Glob" | "Grep" => field("path"),
             _ => None,
         };
+        // (Its pins' pictures, in their folder beside its own: one of them Read, nothing
+        // more there; `oa pin set` and `oa pin look` name each by its path.)
+        if tool == "Read"
+            && let Some(name) = path.and_then(|path| super::files::in_pins_folder(self, &me.agent_id, path))
+        {
+            return super::files::pins_folder(self, &me.agent_id).is_some_and(|folder| folder.plain_file(name));
+        }
         let Some(named) = path.and_then(|path| super::files::in_own_folder(self, &me.agent_id, path)) else { return false };
         let Some(folder) = super::files::own_folder(self, &me.agent_id) else { return false };
         match (tool, named) {

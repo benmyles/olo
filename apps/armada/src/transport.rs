@@ -432,7 +432,9 @@ impl ArmadaConn {
         };
         // (Who is present is the bridge's word, over QUIC and SSH: the app says only which
         // channel of its own this one replaces.)
-        let header = serde_json::to_string(&Presenting { user: Some(user.clone()), via: None, replaces }).map_err(|e| e.to_string())?;
+        // (It draws a pin for its agent, asked: `pin_draw`.)
+        let draws = vec![olo_armada_proto::presence::DRAWS_PIN.to_owned()];
+        let header = serde_json::to_string(&Presenting { user: Some(user.clone()), via: None, replaces, draws }).map_err(|e| e.to_string())?;
         let stream = match self {
             #[cfg(unix)]
             Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{PRESENT_HEADER} {header}\n"))?,

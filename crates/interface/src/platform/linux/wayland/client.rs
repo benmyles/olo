@@ -1053,6 +1053,11 @@ impl LinuxClient for WaylandClient {
             });
         }
         let gpu_context = state.gpu_context.as_ref().expect("made above");
+        // Olo: a window nothing shows, drawn into a picture (no surface:
+        // the compositor never hears of it).
+        if let crate::WindowKind::Offscreen { .. } = params.kind {
+            return Ok(Box::new(crate::platform::linux::HeadlessWindow::offscreen(params, gpu_context)));
+        }
         let (window, surface_id) = WaylandWindow::new(
             handle,
             state.globals.clone(),

@@ -347,6 +347,13 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     }
     fn draw(&self, scene: &Scene);
     fn completed_frame(&self) {}
+    /// Olo: the next frame drawn is read back and handed to `done`
+    /// (from a worker: the display thread never waits for the GPU for
+    /// it), or why it couldn't be. Only an offscreen window
+    /// ([`WindowKind::Offscreen`]) reads one back; every other says so.
+    fn capture(&self, done: Box<dyn FnOnce(Result<OffscreenPicture, String>) + Send>) {
+        done(Err("this window draws to the screen, not to a picture".into()));
+    }
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
 
     // macOS specific methods
@@ -1171,6 +1178,34 @@ pub enum WindowKind {
         place: TipPlace,
         takes_pointer: bool,
     },
+
+    /// Olo: a window nothing shows, drawn into a picture of its own
+    /// (`WindowCx::draw_offscreen`): at `scale` (hundredths: 150 is
+    /// 1.5×), its size given at once as asked. It draws only when asked
+    /// to (`PlatformWindow::capture`), into a texture read back as a PNG
+    /// on a worker. Where there is no GPU (a program with no display) it
+    /// is laid out, and a capture says in words that it wasn't drawn.
+    Offscreen {
+        /// Its scale, in hundredths.
+        scale_hundredths: u16,
+    },
+}
+
+/// Olo: the longest side an offscreen window ([`WindowKind::Offscreen`])
+/// is drawn at, in device pixels: the least every Vulkan device makes
+/// (`maxImageDimension2D`), so a texture it asks for is never refused for
+/// its size. What it shows beyond is cut.
+pub const OFFSCREEN_MOST: u32 = 4096;
+
+/// Olo: what an offscreen window drew ([`WindowKind::Offscreen`]): its
+/// frame as a PNG, sRGB, whole device pixels.
+#[derive(Clone, Debug)]
+pub struct OffscreenPicture {
+    /// Its size in device pixels.
+    pub width: u32,
+    pub height: u32,
+    /// The PNG's bytes.
+    pub png: Vec<u8>,
 }
 
 /// Olo: where a [`WindowKind::Tip`] opens.

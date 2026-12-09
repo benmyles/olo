@@ -2902,6 +2902,15 @@ Codex
 Coding Agents
 程式設計代理
 
+Collapse
+收合
+
+Collapse All
+全部收合
+
+Collapse All Pins
+收合所有固定項
+
 Collection:
 集合：
 
@@ -4722,6 +4731,15 @@ Everything else's brightness
 
 Everything it needs looked for, in {}.
 已在 {} 中檢查所有必需資料。
+
+Expand
+展開
+
+Expand All
+全部展開
+
+Expand All Pins
+展開所有固定項
 
 Export
 匯出
@@ -17490,6 +17508,9 @@ your home folder
 
 your own picture
 您的圖片
+
+{1} columns don’t fit: {0}
+other: {1} 欄放不下：{0}
 
 {n} Background Processes Lowered
 other: 已降低 {n} 個背景行程的優先順序

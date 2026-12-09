@@ -2920,6 +2920,15 @@ Codex
 Coding Agents
 Agentes de programación
 
+Collapse
+Contraer
+
+Collapse All
+Contraer todo
+
+Collapse All Pins
+Contraer todos los pines
+
 Collection:
 Colección:
 
@@ -4749,6 +4758,15 @@ Brillo de todo lo demás
 
 Everything it needs looked for, in {}.
 Buscado todo lo necesario, en {}.
+
+Expand
+Expandir
+
+Expand All
+Expandir todo
+
+Expand All Pins
+Expandir todos los pines
 
 Export
 Exportar
@@ -17557,6 +17575,10 @@ tu carpeta personal
 
 your own picture
 una imagen tuya
+
+{1} columns don’t fit: {0}
+one: {1} columna no cabe: {0}
+other: {1} columnas no caben: {0}
 
 {n} Background Processes Lowered
 one: {n} proceso en segundo plano rebajado

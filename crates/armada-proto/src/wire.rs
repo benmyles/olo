@@ -340,8 +340,91 @@ pub struct OldSshFolder {
     pub private_keys: Vec<String>,
 }
 
-/// [`DaemonStatus::pins`] of this build.
-pub const PINS_LEVEL: u32 = 1;
+/// [`DaemonStatus::pins`] of this build: 2, folds (`PinFold`), a pin's picture for its
+/// agent (`PinLook`, `look` on `PinSet` and `PinData`) and what its caps cut, said.
+pub const PINS_LEVEL: u32 = 2;
+
+/// What a [`Request::PinLook`] (or a `PinSet` or `PinData` asked to `look`) gives: the
+/// pin as the person's app draws it, a picture at each width it was drawn at, and in words
+/// what of it was cut, by the daemon's caps (said whether or not an app drew it) and by
+/// its layout (said where it was drawn).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PinLooked {
+    pub tree_id: String,
+    pub name: String,
+    /// What of the pin the app's caps leave out, every app's alike
+    /// (`crate::pin_view::cut_by_caps`): a list's items past its most, a text past its
+    /// most, what doesn't show as itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub caps: Vec<String>,
+    /// Its pictures: the narrowest the Pins tab gives a pin first, then the width it has in
+    /// front of the person, where another.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<PinLookPicture>,
+    /// Why there is no picture: no app that draws pins is connected, the one connected is
+    /// older, or it is still being drawn (ask again: `oa pin look`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_picture: Option<String>,
+}
+
+/// One picture of a pin, as [`PinLooked`] gives it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PinLookPicture {
+    /// The PNG, a plain file in the asking agent's own folder (`pin-NAME.png`): none for a
+    /// person's `oa`, which is given its bytes (`png`) where it asked for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Its bytes, base64, where they were asked for (`PinLook`'s `bytes`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub png: Option<String>,
+    /// The pin's box, in points as the app lays it out (its whole box: the width it was
+    /// given, as tall as it is), and the scale it was drawn at.
+    pub width: f32,
+    pub height: f32,
+    pub scale: f32,
+    /// Drawn in a dark look.
+    #[serde(default)]
+    pub dark: bool,
+    /// What it shows is this tall, more than one picture holds: its top is drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taller: Option<f32>,
+    /// What its blocks did with too much, each in words ("list “Done”, item 3: its detail
+    /// put under its text").
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decided: Vec<String>,
+    /// What the app's layout review found in it that its maker can mend: text cut, what
+    /// runs out of its box, what lies over what.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub findings: Vec<String>,
+}
+
+/// A pin drawn by the person's app for its agent ([`Request::PinDrawn`]): one picture of it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PinDrawnPicture {
+    /// The PNG, base64 (at most [`PIN_DRAWN_MAX_BYTES`] decoded).
+    pub png: String,
+    pub width: f32,
+    pub height: f32,
+    pub scale: f32,
+    #[serde(default)]
+    pub dark: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taller: Option<f32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decided: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub findings: Vec<String>,
+}
+
+/// The largest a pin's picture drawn for its agent may be ([`PinDrawnPicture::png`]): a
+/// pin's box at 2× as tall as it is drawn is a few hundred KiB.
+pub const PIN_DRAWN_MAX_BYTES: usize = 1 << 20;
+
+/// The most pictures one drawing of a pin gives.
+pub const PIN_DRAWN_MOST: usize = 2;
+
+/// The most words of each kind a picture's answer carries (the rest are like them).
+pub const PIN_DRAWN_WORDS_MOST: usize = 40;
 
 /// A pin's picture as `PinSet` gives it: the key its view names it by, and the item sent
 /// for it.
@@ -1069,6 +1152,38 @@ pub enum Request {
         /// with no view given every one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pictures: Option<Vec<PinPictureSet>>,
+        /// Answer what the pin looks like ([`ResponseData::PinLooked`]): its picture as
+        /// the person's app draws it, waited for a moment, and what was cut. (Not asked,
+        /// the pins, as an older `oa` reads them.)
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        look: bool,
+    },
+    /// Folds a tree's pins to their titles or opens them (`names`; none: every pin of the
+    /// tree): `fold` true, false, or none (as each view suggests). By a person, a pin's
+    /// own agent, or the tree's lead; the last to choose wins, and is kept.
+    PinFold {
+        tree_id: String,
+        #[serde(default)]
+        names: Vec<String>,
+        #[serde(default)]
+        fold: Option<bool>,
+    },
+    /// What a pin looks like ([`ResponseData::PinLooked`]): drawn by the person's app,
+    /// waited for a few seconds at most. Its PNG's `bytes` are given too where asked (a
+    /// person's `oa pin look --out`); an agent's is a file in its own folder.
+    PinLook {
+        tree_id: String,
+        name: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        bytes: bool,
+    },
+    /// A person's app's answer to [`ServerPush::PinDraw`]: the pin drawn, or why not.
+    PinDrawn {
+        ask: u64,
+        #[serde(default)]
+        drawn: Vec<PinDrawnPicture>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
     },
     /// Where a pin sits, a person's choice, kept and winning over its agent's: across the
     /// whole tab (`wide`), in the columns, or (none) as its agent says. A person's alone.
@@ -1085,6 +1200,9 @@ pub enum Request {
         data: serde_json::Value,
         #[serde(default)]
         merge: bool,
+        /// As `PinSet`'s.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        look: bool,
     },
     PinRemove {
         tree_id: String,
@@ -1593,6 +1711,8 @@ pub enum ResponseData {
     VaultSnapshot(VaultSnapshot),
     VaultItem(VaultItemSummary),
     Pins(Vec<PinInfo>),
+    /// What a pin looks like (`PinLook`, or `look` on `PinSet` and `PinData`).
+    PinLooked(PinLooked),
     Activity(crate::activity::ActivityPage),
     Deliveries(Vec<crate::files::Delivery>),
     /// What people pasted into an agent's own folder, newest first, and how many days the
@@ -1714,6 +1834,13 @@ pub enum ServerPush {
     PinNews {
         tree_id: String,
         name: String,
+    },
+    /// To one app that draws pins (`Presenting::draws`): draw `pin` as the Pins tab would
+    /// and answer with `Request::PinDrawn { ask }` (its agent asked to see it). Sent to
+    /// that app's channel alone.
+    PinDraw {
+        ask: u64,
+        pin: Box<PinInfo>,
     },
     /// How far the host has come reading its older history for Activity, once after an
     /// update ([`crate::activity::ActivityReading`]): sent at most once a second while it

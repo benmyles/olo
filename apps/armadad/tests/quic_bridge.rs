@@ -279,7 +279,7 @@ fn a_presence_channel_over_ssh_is_the_bridges_person() {
         .unwrap();
     let mut app = bridge.stdin.take().unwrap();
     let ben = olo_armada_proto::UserIdentity { handle: "ben".into(), email: "ben@example.com".into(), display_name: "Ben".into(), auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: 0 } };
-    let claimed = Presenting { user: Some(ben), via: Some(PresenceVia::Local), replaces: Some(9) };
+    let claimed = Presenting { user: Some(ben), via: Some(PresenceVia::Local), replaces: Some(9), draws: Vec::new() };
     writeln!(app, "{}", serde_json::to_string(&claimed).unwrap()).unwrap();
     let (mut held, _) = daemon.accept().unwrap();
     held.set_read_timeout(Some(Duration::from_secs(5))).unwrap();

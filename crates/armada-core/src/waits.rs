@@ -995,11 +995,21 @@ mod tests {
         let (waited, kinds) = watch(eng.db.latest_seq("site").unwrap()).join().unwrap();
         assert!(kinds.contains(&EventKind::JobFinished) && waited < Duration::from_secs(10), "a job's end: {kinds:?} after {waited:?}");
         // A pin's first change, written at once: the watch asleep as it is.
-        let pin = Request::PinSet { tree_id: "site".into(), name: "build".into(), title: Some("Build".into()), view: Some(serde_json::json!({ "type": "column", "children": [{ "type": "stat", "label": "Done", "value": "{{n}}" }] })), data: Some(serde_json::json!({ "n": 0 })), owner: None, wide: None, pictures: None };
+        let pin = Request::PinSet {
+            tree_id: "site".into(),
+            name: "build".into(),
+            title: Some("Build".into()),
+            view: Some(serde_json::json!({ "type": "column", "children": [{ "type": "stat", "label": "Done", "value": "{{n}}" }] })),
+            data: Some(serde_json::json!({ "n": 0 })),
+            owner: None,
+            wide: None,
+            pictures: None,
+            look: false,
+        };
         assert!(ask(&eng, &op, pin).ok);
         let held = watch(eng.db.latest_seq("site").unwrap());
         std::thread::sleep(Duration::from_millis(500));
-        assert!(ask(&eng, &op, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": 1 }), merge: false }).ok);
+        assert!(ask(&eng, &op, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": 1 }), merge: false, look: false }).ok);
         let (waited, kinds) = held.join().unwrap();
         assert!(kinds == [EventKind::PinChanged] && waited < Duration::from_secs(10), "a pin's change: {kinds:?} after {waited:?}");
     }

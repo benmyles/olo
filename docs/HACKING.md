@@ -3449,7 +3449,13 @@ it.
   `action` for a `LinkButton` at the top line's end, `grow` for a box
   with a list in it: it takes the height the window's designed size
   leaves and its `flex_1().min_h_0()` scroll view scrolls the rest;
-  agents read it as a `Group` named by its label, round what's in it),
+  agents read it as a `Group` named by its label, round what's in it;
+  `folds(id, open, on_toggle)`: its label a disclosure latch, drawn
+  in the gap of the top line with the label and read by agents as a
+  `DisclosureTriangle` named by it, checked while open; a click, or
+  Space with the keyboard on it, tells `on_toggle` the new state, and
+  whoever shows it keeps it and gives it what it holds closed: Agent
+  Armada's pins, a title and a line),
   `TextButton` (only its words, a push button's label's size, in the
   links' blue readable on the panel, no underline; under the pointer a
   push button's face, as a `GlyphButton`'s; held, a well a line deep
@@ -7780,6 +7786,34 @@ drifts or text sits a pixel off its neighbour). Every visual check covers
 all three; none is done at 2× alone.
 Compare against BeOS R5 / Haiku screenshots from memory. Fix anything that
 looks even slightly off before calling something done.
+
+### Offscreen drawing (`olo_kit::offscreen`, `WindowCx::draw_offscreen`)
+
+A view drawn where nothing shows it, read back as a PNG, with what the
+layout review finds in it that its maker can mend said in words: what
+an agent sees of what it made (Agent Armada's pins). `offscreen::draw(cx,
+width, scale, build, done)` opens a window of `WindowKind::Offscreen`
+that nothing shows and no one can focus, lays the view out `width`
+points wide on the panel with the kit's font (its own `Offscreen` root,
+as tall as what it shows lays out, at most `most_height(scale)`: 4,096
+device pixels, Vulkan's least, `taller` saying how tall it was past
+that), and hands `done` a `Drawn` once, on the asking looper, within
+three seconds. The looper waits for it to settle (no commit, resize or
+view to build for `OFFSCREEN_QUIET`, 60 ms; or the 1.5 s deadline),
+and a view still waiting for something on a worker holds it
+(`WindowCx::hold_offscreen`, until the deadline). Then the display
+thread draws one frame with the window renderer's own pipelines,
+atlas and glyphs (`OffscreenRenderer`, beside `BladeRenderer`, which
+it leaves as it was) into a texture of its own, and a thread of its
+own (`olo-offscreen`) waits for the GPU (1.5 s), copies the rows out
+and encodes the PNG (`Rgba8Unorm`, the bytes as a window's surface
+holds them: an sRGB texture encoded the shaders' sRGB colours twice,
+every one lighter). Every failure is `Err` in words, never a crash or
+a window left open: no Blade context (`Offscreen` on the headless
+platform lays out and says "it was laid out, not drawn"), a GPU that
+refused it or was lost, a frame not read back in time. What it costs:
+one frame's drawing on the display thread, between the windows' own,
+and the copy and encoding on its thread; nothing at rest.
 
 ### Layout review (`olo_kit::review`)
 
@@ -42452,8 +42486,79 @@ in it is a fixture, a demo or a painted stand-in):
   direction, not in the order they are copied), said, nor one of more
   than 500 lines.
   `DaemonStatus::pins` says what the daemon's pins can do (1: places,
-  pictures): `oa` asks it before `--wide` or `--picture`, and the menu's
-  Full Width is off below it.
+  pictures; 2: a pin's picture for its agent, folding): `oa` asks it
+  before `--wide`, `--picture` or a look, and the menu's Full Width is
+  off below 1, its folding below 2.
+  *A pin as its agent sees it* (`DaemonStatus::pins` 2;
+  `olo_armada_proto::pin_view`, the daemon's `pin_draw.rs`, the app's
+  `pin_draw.rs`). `oa pin set` and `oa pin data` answer
+  `ResponseData::PinLooked`: what of the pin the caps every app keeps
+  leave out, in words (`pin_view::cut_by_caps`: a list's items past
+  60, a text past 4,000 characters or a label past 200, what doesn't
+  show as itself, a chart's points past 1,000; said with or without an
+  app), and the pin drawn by the person's own app. The app's presence
+  header says `draws: ["pin"]`; the daemon asks one such app
+  (`ServerPush::PinDraw`, on its channel alone, carrying the pin as set:
+  `PinsUpdated` is throttled), preferring one showing the tree, then
+  the one whose place changed last. Bounded: one ask in flight a pin,
+  each app asked at most once a second whatever the pin or the agent
+  (asks meanwhile fold into the newest), an ask unanswered in 5 s let
+  go, and the look a `set` or `data` brings drawn at most 6 times a
+  minute a pin (past it, the words alone and "oa pin look draws it
+  again": a pin set on a timer passes `--no-look`); `set` and `data`
+  wait 2 s at most, `oa pin look` 5 s. Every bound is on the engine's
+  clock (`clock_at`), which a test holds and turns. The app
+  draws it in a window nothing shows (`olo_kit::offscreen`) at the
+  narrowest a column is (290 points, a box of 262 within) and at the
+  person's own width where that differs by 8 points, in a pane of its
+  own built from the pin alone (`PinDrawing::fresh`: its fields as its
+  view starts them, nothing a person typed, ticked or chose; of the
+  pin's own project, which the app may not be showing), its pictures'
+  bytes taken from the tab where it has them and fetched from the
+  pin's project where not, and drawn once they are made
+  (`WindowCx::hold_offscreen`, the deadline all the same). Its answer (`Request::PinDrawn`, a thread of its own) is
+  taken only from the person whose app was asked, never an agent; each
+  PNG at most 1 MiB (a width past it at the person's scale is drawn
+  again at 1× and said so; past it there too, none, and why), read no
+  further than its header (`picture_header`: the daemon decodes none),
+  its words a line each, bounded. Each agent waiting has it written in
+  its folder of pins' pictures, `STATE/agents/ID/pins`
+  (`files::AGENT_PINS`, beside its own folder and never in it: what a
+  person pastes keeps its name, is never written over or removed for
+  a picture, and the pictures neither count against what may be
+  pasted nor are listed as pasted), as a plain file (`pin-NAME.png`,
+  `pin-NAME@WIDTH.png`: a part file of its own, renamed over the last
+  through the folder held, no link followed); those go with the pin,
+  and the age sweep clears that folder as it does the agent's own. Its
+  rules name the folder, and a Claude Code agent's `Read` of one plain
+  file directly in it is allowed by the daemon (`its_own_files`):
+  nothing else there, no look over it. The words of the drawing are
+  what each block decided to fit (`PinsPane::decide`) and the layout
+  review's findings its maker can mend. With no app, or an older one,
+  that is said.
+  *What a block does with too much*: a row whose blocks would have
+  less than `ROW_SHARE` (84 points) each folds into lines of as many
+  as fit, each the same share; a small label takes two lines, then is
+  cut where a word ends (`label_lines`); a stat's figure is set
+  smaller, then cut, whole in its tip; a progress bar's figure goes
+  under it where it and 40 points of bar don't fit; a list's detail
+  goes under its words, small, where it is longer than a third of the
+  line, and past 60 items "and N more"; a table drops its columns that
+  don't fit at their least (48 points, or their width) from the right,
+  said under it; a select is as wide as the box at most; a check box's
+  label wraps; an empty heading isn't drawn; every string is cleaned of
+  what doesn't show as itself and capped (`pin_view::shown`).
+  *Folding* (`PinInfo::folds`, `""` the whole pin; `Request::PinFold`):
+  the daemon's, kept and told to every app; the view may suggest
+  `"collapsed": true`; a person, the pin's owner (its own) and the
+  lead (any) choose, the last to choose winning; a person's is theirs
+  in People ("sam collapsed “Standup”"). In the app the box's latch
+  (`BBox::folds`), its menu's Collapse, Collapse All and Expand All;
+  folded, a pin is its title and foot, and placed by the blocks of its
+  view (`pin_view::blocks_in`) folded or open, so folding one moves no
+  other between columns. `oa pin collapse|expand|unfold TREE NAME…|--all`
+  (an agent's `--all`: its own pins), `oa pin look`, and `oa pin press`
+  (a person's own `oa`; an agent is refused, as in the app).
 - **Files both ways** (`olo_armada_proto::files`; the daemon's
   `files.rs`; the app's `transfers.rs`; `oa file`). The bytes go on a
   stream of their own beside the RPC's: a connection to the daemon's

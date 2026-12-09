@@ -501,16 +501,37 @@ pub struct BBox {
     action: Option<(SharedString, OnAction)>,
     grow: bool,
     children: SmallVec<[AnyElement; 4]>,
+    /// Its label is a disclosure latch's (`folds`): its id, whether it's
+    /// open, and what hears it turned.
+    fold: Option<(SharedString, bool, OnFold)>,
 }
+
+/// What hears a box's latch turned ([`BBox::folds`]).
+type OnFold = std::rc::Rc<dyn Fn(&bool, &mut WindowCx)>;
+
+/// The room a box's latch takes before its label ([`BBox::folds`]).
+const BOX_LATCH: f32 = 12.0;
 
 impl BBox {
     pub fn new(label: impl Into<SharedString>) -> BBox {
-        BBox { label: Some(crate::words::of(label)), width: None, action: None, grow: false, children: SmallVec::new() }
+        BBox { label: Some(crate::words::of(label)), width: None, action: None, grow: false, children: SmallVec::new(), fold: None }
     }
 
     /// Without a label.
     pub fn plain() -> BBox {
-        BBox { label: None, width: None, action: None, grow: false, children: SmallVec::new() }
+        BBox { label: None, width: None, action: None, grow: false, children: SmallVec::new(), fold: None }
+    }
+
+    /// Its label opens and closes it: a disclosure latch before it, in
+    /// the gap of the top line, which a click (Space, with the keyboard
+    /// on it) turns, `on_toggle` hearing whether it's open now. Whoever
+    /// shows the box keeps whether it is, and gives it what it holds
+    /// closed (a line saying what's in it, or nothing): the box draws
+    /// what it's given. `id` stays while the label changes. (Agent
+    /// Armada's pins: one closed is its title and a line.)
+    pub fn folds(mut self, id: impl Into<SharedString>, open: bool, on_toggle: impl Fn(&bool, &mut WindowCx) + 'static) -> Self {
+        self.fold = Some((id.into(), open, std::rc::Rc::new(on_toggle)));
+        self
     }
 
     /// A `LinkButton` at the right end of its top line, for what's in it
@@ -550,9 +571,14 @@ impl IntoElement for BBox {
         let pad = m::BOX_INSET;
         // (Under its label as far as its rows are from each other.)
         let content_top = if titled { label_h + m::STACK } else { pad };
-        let label_w = self.label.as_ref().map(|l| f32::from(style::text_width(l.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil());
+        // (A latch before a label that folds the box: the gap in the
+        // top line is for both, and the latch draws the label.)
+        let latch_w = if self.fold.is_some() { BOX_LATCH + m::MARK_GAP } else { 0.0 };
+        let label_w = self.label.as_ref().map(|l| f32::from(style::text_width(l.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + latch_w);
         let action_w = self.action.as_ref().map(|(l, _)| super::link_button_width(l));
-        let label = self.label.clone();
+        let label = self.label.clone().filter(|_| self.fold.is_none());
+        let group = self.label.clone();
+        let key = style::key((&self.label, label.is_some(), label_w.map(f32::to_bits), action_w.map(f32::to_bits)));
         let frame = canvas(move |g, b| {
             let p = theme::palette();
             // The frame's top line runs through the middle of the
@@ -576,12 +602,14 @@ impl IntoElement for BBox {
             etched(g, frame, &p, &gaps);
             if let Some(l) = &label {
                 style::label(g, b.left() + px(pad), b.top() + px(label_h / 2.0), style::Align::Left, l.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), style::c(p.panel_text));
-                // What the controls in it are about, for agents (and
-                // the settings the palette finds: Preferences' index).
+            }
+            // What the controls in it are about, for agents (and the
+            // settings the palette finds: Preferences' index).
+            if let Some(l) = &group {
                 g.agent(crate::agent::Node { role: "Group", name: Some(l.clone()), bounds: b, enabled: true, ..Default::default() });
             }
         })
-        .paint_key(style::key((&self.label, label_w.map(f32::to_bits), action_w.map(f32::to_bits))))
+        .paint_key(key)
         .absolute()
         .inset_0();
         let mut b = div().relative();
@@ -591,11 +619,42 @@ impl IntoElement for BBox {
         if let Some(w) = self.width {
             b = b.w(px(w + 2.0 * pad));
         }
+        let latch = match (self.fold, &self.label) {
+            (Some((id, open, on_toggle)), Some(l)) => {
+                let (l, w) = (l.clone(), label_w.unwrap_or(0.0));
+                let named = l.clone();
+                let mut c = super::control(id, w, label_h, move |g, r, s| {
+                    let p = theme::palette();
+                    let ink = if s.pressed { style::c(p.keyboard_navigation) } else { style::c(p.panel_text) };
+                    style::latch(g, Bounds::centered_at(point(r.left() + px(BOX_LATCH / 2.0), r.center().y), olo_interface::size(px(BOX_LATCH), px(BOX_LATCH))), open, ink);
+                    let text = style::label(
+                        g,
+                        r.left() + px(BOX_LATCH + m::MARK_GAP),
+                        r.center().y,
+                        style::Align::Left,
+                        l.clone(),
+                        style::PLAIN_SIZE,
+                        style::ui_font(FontWeight::BOLD),
+                        style::c(p.panel_text),
+                    );
+                    if s.focused {
+                        super::buttons::focus_underline(g, text, &p);
+                    }
+                })
+                .look((&self.label, open))
+                .focusable()
+                .agent("DisclosureTriangle", named, Some(open));
+                let next = !open;
+                c = c.on_click(move |_, cx| on_toggle(&next, cx));
+                Some(div().absolute().top_0().left(px(pad)).child(c.into_element()))
+            }
+            _ => None,
+        };
         let action = self.action.map(|(l, f)| {
             let id = SharedString::from(format!("{}-{l}", self.label.as_ref().map_or("box", |s| s.as_ref())));
             div().absolute().top_0().right(px(pad)).child(super::LinkButton::new(l).id(id).on_click(move |event, cx| f(event, cx)))
         });
-        b.flex().flex_col().gap(px(m::STACK)).pt(px(content_top)).px(px(pad)).pb(px(pad)).child(frame).children(action).children(self.children)
+        b.flex().flex_col().gap(px(m::STACK)).pt(px(content_top)).px(px(pad)).pb(px(pad)).child(frame).children(latch).children(action).children(self.children)
     }
 }
 

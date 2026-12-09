@@ -2956,6 +2956,15 @@ Codex
 Coding Agents
 Агенты для разработки
 
+Collapse
+Свернуть
+
+Collapse All
+Свернуть все
+
+Collapse All Pins
+Свернуть все пины
+
 Collection:
 Коллекция:
 
@@ -4803,6 +4812,15 @@ Everything else's brightness
 
 Everything it needs looked for, in {}.
 Проверено наличие всех нужных данных в {}.
+
+Expand
+Развернуть
+
+Expand All
+Развернуть все
+
+Expand All Pins
+Развернуть все пины
 
 Export
 Экспортировать
@@ -17691,6 +17709,12 @@ your home folder
 
 your own picture
 ваше изображение
+
+{1} columns don’t fit: {0}
+one: {1} столбец не помещается: {0}
+few: {1} столбца не помещаются: {0}
+many: {1} столбцов не помещаются: {0}
+other: {1} столбца не помещаются: {0}
 
 {n} Background Processes Lowered
 one: Снижен приоритет фоновых процессов: {n}

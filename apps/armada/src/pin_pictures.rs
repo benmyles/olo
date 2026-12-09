@@ -266,6 +266,17 @@ impl PinPictures {
         }
     }
 
+    /// Picture `sha256` (item `item_id`)'s bytes, fetched already (the Pins tab's, for a
+    /// pin drawn for its agent): not fetched again.
+    pub(crate) fn seed(&mut self, sha256: &str, item_id: &str, bytes: Arc<Vec<u8>>) {
+        self.pictures.entry(sha256.to_owned()).or_insert_with(|| Picture { item_id: item_id.to_owned(), got: Got::Bytes(bytes), sizes: HashMap::new() });
+    }
+
+    /// Whether a picture drawn is still on its way: its bytes, or a size of it being made.
+    pub(crate) fn waiting(&self) -> bool {
+        self.working > 0 || !self.queue.is_empty() || self.pictures.values().any(|p| matches!(p.got, Got::Fetching) || p.sizes.values().any(|s| s.making != Making::Made && s.img.is_none()))
+    }
+
     pub(crate) fn fetched(&mut self, sha256: &str, got: Result<Arc<Vec<u8>>, Failure>) {
         if let Some(picture) = self.pictures.get_mut(sha256) {
             picture.got = got.map_or_else(Got::Failed, Got::Bytes);

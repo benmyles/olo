@@ -59,7 +59,14 @@ pub struct Presenting {
     /// `conn`, as its app was told it): let go at once.
     #[serde(default)]
     pub replaces: Option<u64>,
+    /// What it draws when asked ([`DRAWS_PIN`]: a pin, for its agent:
+    /// `ServerPush::PinDraw`). An older app draws nothing, and is never asked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub draws: Vec<String>,
 }
+
+/// [`Presenting::draws`]: it draws a pin as its Pins tab would, asked.
+pub const DRAWS_PIN: &str = "pin";
 
 /// How a person's app reaches the host.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

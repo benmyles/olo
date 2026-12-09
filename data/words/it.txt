@@ -2920,6 +2920,15 @@ Codex
 Coding Agents
 Agenti di programmazione
 
+Collapse
+Comprimi
+
+Collapse All
+Comprimi tutto
+
+Collapse All Pins
+Comprimi tutti i pin
+
 Collection:
 Raccolta:
 
@@ -4749,6 +4758,15 @@ Luminosità del resto dello schermo
 
 Everything it needs looked for, in {}.
 Verificata la presenza di tutti i dati necessari in {}.
+
+Expand
+Espandi
+
+Expand All
+Espandi tutto
+
+Expand All Pins
+Espandi tutti i pin
 
 Export
 Esporta
@@ -17557,6 +17575,10 @@ la tua cartella Inizio
 
 your own picture
 una tua immagine
+
+{1} columns don’t fit: {0}
+one: {1} colonna non entra: {0}
+other: {1} colonne non entrano: {0}
 
 {n} Background Processes Lowered
 one: Priorità ridotta per {n} processo in background

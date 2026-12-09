@@ -1308,7 +1308,17 @@ mod tests {
         ask(
             &eng,
             &ana,
-            Request::PinSet { tree_id: "site".into(), name: "release".into(), title: Some("Release".into()), view: Some(a_view()), data: None, owner: Some("b-1".into()), wide: None, pictures: None },
+            Request::PinSet {
+                tree_id: "site".into(),
+                name: "release".into(),
+                title: Some("Release".into()),
+                view: Some(a_view()),
+                data: None,
+                owner: Some("b-1".into()),
+                wide: None,
+                pictures: None,
+                look: false,
+            },
         )
         .unwrap();
         ask(&eng, &ana, Request::PinRemove { tree_id: "site".into(), name: "release".into() }).unwrap();
@@ -1389,11 +1399,12 @@ mod tests {
                 owner: None,
                 wide: None,
                 pictures: None,
+                look: false,
             },
         )
         .unwrap();
         for n in 1..=30 {
-            ask(&eng, &b1, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": n }), merge: false }).unwrap();
+            ask(&eng, &b1, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": n }), merge: false, look: false }).unwrap();
             std::thread::sleep(Duration::from_millis(100));
         }
         let changed = || eng.db.list_events_since("site", 0, &[EventKind::PinChanged], 100).unwrap();
@@ -1542,6 +1553,7 @@ mod tests {
                 owner: None,
                 wide: None,
                 pictures: None,
+                look: false,
             },
         )
         .unwrap();
@@ -1558,7 +1570,7 @@ mod tests {
         site(&eng);
         pin(&eng, "build");
         let b1 = agent_caller(&eng, "site", "b-1");
-        let change = |n: u64| ask(&eng, &b1, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": n }), merge: false }).unwrap();
+        let change = |n: u64| ask(&eng, &b1, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": n }), merge: false, look: false }).unwrap();
         let ben = person("ben");
         let pins = |eng: &Arc<ArmadaEngine>| list(eng, &ben, &[ActivityKind::Pin], false).items.into_iter().map(|i| (i.line, i.seen, i.count)).collect::<Vec<_>>();
         let see = |eng: &Arc<ArmadaEngine>| {
@@ -1590,7 +1602,7 @@ mod tests {
         // (The person's own changes are no news to them, written or still counted; an
         // agent's among them are.)
         see(&eng);
-        let own = |n: u64| ask(&eng, &ben, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": n }), merge: false }).unwrap();
+        let own = |n: u64| ask(&eng, &ben, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": n }), merge: false, look: false }).unwrap();
         own(10);
         own(11);
         assert!(pins(&eng)[0].1, "{:?}", pins(&eng));
@@ -1647,7 +1659,7 @@ mod tests {
         // turned back below and before the next change: "2 times", where 4.)
         eng.pin_changes.writer.store(true, std::sync::atomic::Ordering::SeqCst);
         let b1 = agent_caller(&eng, "site", "b-1");
-        let change = |n: u64| ask(&eng, &b1, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": n }), merge: false }).unwrap();
+        let change = |n: u64| ask(&eng, &b1, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": n }), merge: false, look: false }).unwrap();
         for n in 1..=3 {
             change(n);
         }

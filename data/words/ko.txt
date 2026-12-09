@@ -2902,6 +2902,15 @@ Codex
 Coding Agents
 코딩 에이전트
 
+Collapse
+접기
+
+Collapse All
+모두 접기
+
+Collapse All Pins
+모든 핀 접기
+
 Collection:
 모음:
 
@@ -4722,6 +4731,15 @@ Everything else's brightness
 
 Everything it needs looked for, in {}.
 {}에서 필요한 항목을 모두 확인했습니다.
+
+Expand
+펼치기
+
+Expand All
+모두 펼치기
+
+Expand All Pins
+모든 핀 펼치기
 
 Export
 내보내기
@@ -17490,6 +17508,9 @@ your home folder
 
 your own picture
 내 사진
+
+{1} columns don’t fit: {0}
+other: 열 {1}개가 맞지 않습니다: {0}
 
 {n} Background Processes Lowered
 other: 백그라운드 프로세스 {n}개 우선순위 낮춤

@@ -1139,6 +1139,23 @@ the same day:
   keep every `jato` command, `diag` too, out of the time pictures are
   taken.
 
+### A view drawn offscreen in a test is laid out, not drawn (2026-12-09, ARMADA-HOST-3)
+
+`olo_kit::offscreen::draw` (an Agent Armada pin drawn for its agent) needs a Blade context:
+in `cargo test` (the headless platform: no app run loop, so no Wayland whatever
+`WAYLAND_DISPLAY` says) it lays the view out, reviews it and answers `Err("… it was laid out,
+not drawn")` with its size and findings, never a picture. So a unit test can check the fit and
+the words; the pixels (the PNG, its colours, its glyphs) are seen only in a `tsession`, where
+the app draws on lavapipe as on a GPU. An app's test that wants what the drawing shows reads
+the view it builds (`Lint::trees` of `PinDrawing::fresh`), not the answer.
+
+Draw offscreen into the format a window's surface has (`Rgba8Unorm`), never an sRGB one: the
+shaders write colours already sRGB-encoded, and an `…Srgb` target encodes them again, so every
+colour comes back lighter (a panel's (219, 227, 238) as (238, 242, 247), dark ink (19, 26, 38) as
+(77, 90, 108)). It looks like a theme's difference, not a fault, until the pixels of the picture
+and of a `tsession shot` are set side by side; `a_colour_drawn_offscreen_comes_back_as_it_was_given`
+(a live test: a Vulkan device, lavapipe will do) holds it.
+
 ### A feature one app turns on is on in every app, and a crate moved out of an app (2026-12-08, ARMADA-HOST-10)
 
 - **A feature doesn't keep a crate's optional dependencies out of the
@@ -5849,6 +5866,18 @@ this one is, and what differs:
   one's own there, a secret from their Passwords once they allow it.
 - **Builds go through Jato** (CLAUDE.md); the hooks use it where it is
   installed (`tools/hooks/install` switched them on in this clone).
+- **The Armada builders' clone runs no hooks** (2026-12-09): its git folder
+  has no `hooks/pre-commit` and `core.hooksPath` is unset, so a builder's
+  commit is neither formatted nor layout-linted by `tools/hooks/pre-commit`,
+  and main's Armada files hold unformatted lines from earlier commits
+  (engine.rs: 79 of rustfmt's changes). Format your own lines before you
+  commit: rustfmt a file through stdin (`--config-path rustfmt.toml
+  --edition 2024 --emit stdout`; `--check` on a path follows its modules
+  into other files) and take only its changes on lines you changed, since
+  formatting whole files puts other people's lines in your diff. A `mod` or
+  `use` line rustfmt moves is a deletion and an insertion, and you need
+  both: taking only the deletion dropped `pub mod offscreen;` from the
+  kit's lib.rs.
 - **`perf` counts only under sudo here**: `kernel.perf_event_paranoid`
   is 4 (Ubuntu's), so `perf stat` as the account counts nothing and says
   so; `sudo -n perf stat --no-scale -e instructions:u -p PID -- sleep 10`

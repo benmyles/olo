@@ -28,6 +28,7 @@ fn not_ended(job: &JobRecord) -> bool {
 fn part_said(name: &str, ssh_keys: usize) -> String {
     match name {
         files::AGENT_FILES => "the files put for it to read (files)".into(),
+        files::AGENT_PINS => "the pictures of pins drawn for it (pins)".into(),
         runs::RULES => "its rules, as its harness is given them (rules)".into(),
         runs::OLD_SSH => match ssh_keys {
             0 => "the ~/.ssh of its own an older build gave it (ssh)".into(),

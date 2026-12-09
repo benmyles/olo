@@ -2920,6 +2920,15 @@ Codex
 Coding Agents
 कोडिंग एजेंट
 
+Collapse
+समेटें
+
+Collapse All
+सभी समेटें
+
+Collapse All Pins
+सभी पिन समेटें
+
 Collection:
 संग्रह:
 
@@ -4749,6 +4758,15 @@ Everything else's brightness
 
 Everything it needs looked for, in {}.
 {} में सभी ज़रूरी चीज़ें जाँची गईं।
+
+Expand
+फैलाएँ
+
+Expand All
+सभी फैलाएँ
+
+Expand All Pins
+सभी पिन फैलाएँ
 
 Export
 निर्यात करें
@@ -17557,6 +17575,10 @@ your home folder
 
 your own picture
 आपकी अपनी तस्वीर
+
+{1} columns don’t fit: {0}
+one: {1} कॉलम नहीं समाता: {0}
+other: {1} कॉलम नहीं समाते: {0}
 
 {n} Background Processes Lowered
 one: {n} पृष्ठभूमि प्रक्रिया की प्राथमिकता घटी

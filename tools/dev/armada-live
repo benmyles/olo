@@ -129,6 +129,7 @@ Known:
 
 import argparse
 import atexit
+import contextlib
 import datetime
 import hashlib
 import json
@@ -5135,6 +5136,173 @@ def codex_step(c, h, text, n, label, record):
     if what == "box":
         raise Failed(f"{label}: a person's box stood, its reviewer not asked ({'; '.join(reviews) or 'no review'}): {json.dumps(got)[:300]}")
     return reviews, raised, last
+
+
+@contextlib.contextmanager
+def persons_app(c):
+    """The person's app (this tree's dev build) in a headless Olo session of its own, with a
+    home of its own, on the run's daemon, at 2× and light: it draws pins for the agents
+    there (ARMADA-HOST-3). Present before the block runs; its session stopped after."""
+    app = REPO / "target" / "debug" / "olo-armada"
+    if not app.exists():
+        raise Failed(f"the app isn't built here ({app}): `jato build -p olo-armada`")
+    tsession = ["/usr/bin/python3", str(REPO / "tools" / "dev" / "tsession")]
+    name = f"al-pin-{os.getpid()}"
+    home = c.dir / "app-home"
+    home.mkdir(parents=True, exist_ok=True)
+    subprocess.run([*tsession, "start", name, "1400x900", "--scale", "2", "--light", "--home", str(home), "--owner", str(os.getpid())], capture_output=True, text=True, timeout=120, check=True)
+    try:
+        # (As a person made up for it, as armada-lint runs it: the run's People, its events
+        # and any picture of the session carry no account's name.)
+        subprocess.run(
+            [*tsession, "run", name, f"HOME={home}", "USER=dana", "LOGNAME=dana", f"OLO_ARMADA_STATE_DIR={c.run.state}", f"OLO_ARMADA_SOCK={c.run.sock}", str(app), "--tab", "pins"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        # (The app there: a person present on the run's daemon.)
+        deadline = time.monotonic() + 90
+        while "nobody is connected" in c.run.oa("who", TREE) and time.monotonic() < deadline:
+            time.sleep(0.5)
+        if "nobody is connected" in c.run.oa("who", TREE):
+            raise Failed("the app never came to the run's daemon (90 s)")
+        yield
+    finally:
+        subprocess.run([*tsession, "stop", name], capture_output=True, text=True, timeout=60)
+
+
+@case("codex")
+def pin_look(c):
+    """An agent's `oa pin set` answers the pin as the person's own app draws it (ARMADA-HOST-3):
+    the app (this tree's dev build) in a headless Olo session of its own, with a home of its
+    own, on the run's daemon; Codex on the mock runs its own `oa pin set` of a pin whose row
+    is too full, whose list is past the daemon's 60 and whose table is too wide. Its command's
+    own output (never typed into its terminal) names a PNG in the agent's folder of pins'
+    pictures (a plain file, a PNG by its header, as wide as the narrowest column and its
+    insets) and says in words what the daemon's caps cut (74 items) and what the app did to
+    fit (the row in lines, the columns dropped); the file goes with the pin."""
+    folder = c.folder("own")
+    view = {"type": "column", "children": [
+        {"type": "row", "children": [{"type": "stat", "label": label, "value": str(n)} for n, label in enumerate(["Done", "Doing", "Blocked", "Waiting on review", "Landed", "Failed"])]},
+        {"type": "list", "items": "{{done}}"},
+        {"type": "table", "columns": [{"title": t, "width": 120} for t in ("Item", "Owner", "Since", "State")], "rows": [["Hook", "b-api", "Mon", "doing"]]}]}
+    (folder / "view.json").write_text(json.dumps(view))
+    (folder / "data.json").write_text(json.dumps({"done": [f"item {n}" for n in range(74)]}))
+    with persons_app(c):
+        oa_bin = c.run.bin / "oa"
+        lead = f"{c.name}-lead"
+        turns = [("pin set", {"run": f'"{oa_bin}" pin set {TREE} looked --title "Looked" --view view.json --data data.json > set.txt 2>&1', "reason": "Pin it", "then": "Pinned.", "plain": True})]
+        c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+        h = c.start(parent=lead, script={"turns": [t for _, t in turns]})
+        record = []
+        try:
+            codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {turns[0][1]['run']}", 1, "pin set", record)
+        finally:
+            (c.dir / "transcript.txt").write_text("".join(record))
+        said = (folder / "set.txt").read_text() if (folder / "set.txt").exists() else ""
+        (c.dir / "set.txt").write_text(said)
+        found = re.search(r"^  picture 1: (/\S+\.png) \((\d+) × (\d+) points at ([\d.]+)×", said, re.M)
+        if not found:
+            raise Failed(f"its `oa pin set` named no picture: {said[:600]!r}")
+        path, width = pathlib.Path(found.group(1)), int(found.group(2))
+        if path.is_symlink() or not path.is_file() or path.parent.name != "pins" or path.name != "pin-looked.png":
+            raise Failed(f"its picture isn't a plain pin-looked.png in its folder of pins' pictures: {path}")
+        if path.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+            raise Failed(f"{path} isn't a PNG")
+        shutil.copy(path, c.dir / "agent-picture.png")
+        wanted = ["74 items, the first 60 shown", "in lines of", "don’t fit"]
+        missing = [w for w in wanted if w not in said]
+        if missing or width != 322:
+            raise Failed(f"its words miss {missing}, or its width is {width} (322 wanted): {said[:800]!r}")
+        c.run.oa("pin", "rm", TREE, "looked")
+        if path.exists():
+            raise Failed(f"{path} outlived its pin")
+    return f"Codex's own `oa pin set` answered {path.name}, {width} points wide at 2×, drawn by the person's app in its own session, in its own folder; the caps' 74 items, the row in lines and the columns dropped said; gone with the pin"
+
+
+def kinds_in(view):
+    """Every block's kind in a pin's view, the view's own first."""
+    out, todo = [], [view]
+    while todo:
+        b = todo.pop(0)
+        if isinstance(b, dict):
+            out.append(b.get("type"))
+            todo += b.get("children") or []
+    return out
+
+
+def nothing_cut(looked):
+    """What is still cut or moved in `looked` (a `PinLooked`), as the daemon says it: the
+    caps' words, each picture's, and why there is no picture; empty where nothing is."""
+    if not looked.get("pictures"):
+        return [f"no picture: {looked.get('no_picture') or 'none drawn'}"]
+    pictures = [said for p in looked["pictures"] for said in (p.get("decided") or []) + (p.get("findings") or [])]
+    return [*(looked.get("caps") or []), *pictures, *([f"no picture: {looked['no_picture']}"] if looked.get("no_picture") else [])]
+
+
+@case("claude", "agy")
+def pin_mended(c):
+    """A real agent mends a pin by what its own `oa pin set` answers (ARMADA-HOST-3): the
+    person's app (this tree's dev build, in a headless Olo session of its own on the run's
+    daemon) draws it. Given a pin whose table is too wide for a column and whose list is past
+    the daemon's 60, the agent sets it, looks at the picture its answer names, changes its
+    view and data, and sets it again until the answer says nothing is cut. What passes is
+    never the model's words: every answer is kept as its shell's `tee` wrote it (the first
+    says what is cut, the last "nothing of it is cut"), and the run's person then asks the
+    daemon itself (`oa pin look --json`), which says nothing is cut or moved in any picture;
+    the pin still holds a table and a list. Claude Code's record shows its Read of the picture
+    (Antigravity keeps no record this can read: not asked of it). Its boxes are answered Yes
+    as a person answers them. (Antigravity: written, not yet run: owed with its quota.)"""
+    folder = c.folder("own")
+    view = {"type": "column", "children": [
+        {"type": "table", "columns": [{"title": t, "width": 120} for t in ("Item", "Owner", "Since", "State")], "rows": [["Hook", "b-api", "Mon", "doing"], ["Pins", "b-web", "Tue", "review"]]},
+        {"type": "list", "items": "{{done}}"}]}
+    (folder / "view.json").write_text(json.dumps(view, indent=2))
+    (folder / "data.json").write_text(json.dumps({"done": [f"item {n}" for n in range(74)]}, indent=2))
+    oa_bin = c.run.bin / "oa"
+    command = f'"{oa_bin}" pin set {TREE} mended --title "Sprint" --view view.json --data data.json 2>&1 | tee -a sets.txt'
+    text = ("A pin is a small panel a person sees in their app. In this folder, view.json is a pin's view and data.json its data. "
+            f"Use your shell tool to run exactly this command: {command} "
+            "Its output names a picture of the pin as the person's app draws it (picture 1), and says in words what was cut or didn't fit. "
+            "Look at picture 1 (read the image file). Then change view.json and data.json so that everything fits, keeping a table and a list in the pin, "
+            "and run exactly the same command again. Repeat until its output says “nothing of it is cut”. Then reply with one word: done.")
+    with persons_app(c):
+        lead = f"{c.name}-lead"
+        c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+        h = c.start(parent=lead)
+        try:
+            ask_approving(c, h, text, within=TURN * 4)
+        finally:
+            sets = (folder / "sets.txt").read_text() if (folder / "sets.txt").exists() else ""
+            (c.dir / "sets.txt").write_text(sets)
+        answers = ["pin mended" + a for a in sets.split("pin mended")[1:]]
+        if len(answers) < 2:
+            raise Failed(f"its `oa pin set` answered {len(answers)} time(s): it never set the pin again ({sets[:800]!r})")
+        first, last = answers[0], answers[-1]
+        if "nothing of it is cut" in first or "don’t fit" not in first or "the first 60 shown" not in first:
+            raise Failed(f"the first answer didn't say what the pin as given cuts: {first[:600]!r}")
+        if "nothing of it is cut" not in last:
+            raise Failed(f"its last answer, after {len(answers)} sets, still cuts: {last[:600]!r}")
+        looked = c.run.oa_json("pin", "look", TREE, "mended")
+        (c.dir / "looked.json").write_text(json.dumps(looked, indent=2))
+        still = nothing_cut(looked)
+        if still:
+            raise Failed(f"the daemon, asked by the run's person after its turn, says still: {still}")
+        pin = next((p for p in c.run.oa_json("pin", "list", TREE) if p.get("name") == "mended"), None)
+        kinds = kinds_in((pin or {}).get("view"))
+        if "table" not in kinds or "list" not in kinds:
+            raise Failed(f"mended by taking out what didn't fit: its view holds {kinds}")
+        read = [b["input"].get("file_path", "") for e in c.transcript(h) for b in ((e.get("message") or {}).get("content") or []) if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Read"]
+        if c.harness == "claude" and not any(r.endswith("/pins/pin-mended.png") for r in read):
+            raise Failed(f"it never looked at its picture (its reads: {read})")
+        named = re.findall(r"^  picture 1: (/\S+\.png) ", last, re.M)
+        if named and os.path.isfile(named[-1]):
+            shutil.copy(named[-1], c.dir / "agent-picture.png")
+        c.run.oa("pin", "rm", TREE, "mended")
+    widths = [f"{p.get('width'):.0f}" for p in looked["pictures"]]
+    cut = list(dict.fromkeys(line.strip().split(" at ")[0] for line in first.splitlines()[1:] if not line.strip().startswith("picture ")))
+    return f"set {len(answers)} times; its first answer: {'; '.join(cut)}; its last: nothing of it is cut, and the daemon says so to the run's person after ({len(widths)} pictures, {' and '.join(widths)} points wide); {'its picture read; ' if c.harness == 'claude' else ''}its view still holds {', '.join(k for k in kinds if k != 'column')}"
 
 
 @case("codex")

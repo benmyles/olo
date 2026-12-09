@@ -54,6 +54,20 @@ struct Conn {
     typing_since_ms: Option<i64>,
     changed_ms: i64,
     tx: mpsc::SyncSender<ServerPush>,
+    /// It draws a pin for its agent, asked (`Presenting::draws`).
+    draws_pins: bool,
+}
+
+/// Which app is asked to draw a pin of a tree ([`People::drawer`]).
+pub(crate) enum Drawer {
+    /// This channel's, whose person is `user`.
+    Channel { conn: u64, user: String },
+    /// Every app that draws pins was asked within the last second: the soonest is free then.
+    Busy(Instant),
+    /// Apps are connected, and none draws pins (each older than it).
+    Older,
+    /// No app is connected.
+    Nobody,
 }
 
 impl People {
@@ -80,6 +94,41 @@ impl People {
             told |= conn.tx.try_send(push.clone()).is_ok();
         }
         told
+    }
+
+    /// The app to ask to draw a pin of `tree_id`: one that draws pins, not asked in the
+    /// `every` before `now` (the engine's clock) by `asked` (each channel's last ask); of
+    /// those, one showing that tree, then the one whose place changed last (its person is
+    /// most likely at it).
+    pub(crate) fn drawer(&self, tree_id: &str, asked: &std::collections::HashMap<u64, Instant>, every: std::time::Duration, now: Instant) -> Drawer {
+        let reg = self.shared.reg.lock().unwrap_or_else(|e| e.into_inner());
+        if reg.conns.is_empty() {
+            return Drawer::Nobody;
+        }
+        let mut soonest: Option<Instant> = None;
+        let mut best: Option<(bool, i64, u64, &str)> = None;
+        for (id, conn) in reg.conns.iter().filter(|(_, c)| c.draws_pins) {
+            if let Some(at) = asked.get(id).filter(|at| now.saturating_duration_since(**at) < every) {
+                let free = *at + every;
+                soonest = Some(soonest.map_or(free, |s| s.min(free)));
+                continue;
+            }
+            let rank = (conn.place.tree_id.as_deref() == Some(tree_id), conn.changed_ms, *id, conn.user.handle.as_str());
+            if best.is_none_or(|b| (rank.0, rank.1) > (b.0, b.1)) {
+                best = Some(rank);
+            }
+        }
+        match (best, soonest) {
+            (Some((_, _, conn, user)), _) => Drawer::Channel { conn, user: user.trim().to_owned() },
+            (None, Some(free)) => Drawer::Busy(free),
+            (None, None) => Drawer::Older,
+        }
+    }
+
+    /// Sends `push` to channel `conn` alone: whether it took it.
+    pub(crate) fn send_to(&self, conn: u64, push: ServerPush) -> bool {
+        let reg = self.shared.reg.lock().unwrap_or_else(|e| e.into_inner());
+        reg.conns.get(&conn).is_some_and(|c| c.tx.try_send(push).is_ok())
     }
 
     /// Who is connected now, as `oa who TREE` gives them: each person once, and what each of
@@ -111,7 +160,7 @@ impl People {
 
     /// A channel of `user`'s opened (by `via`), replacing `replaces` where that is one of
     /// theirs: its number, told it first on `tx`; who is here pushed at once.
-    fn join(&self, user: UserIdentity, via: PresenceVia, replaces: Option<u64>, tx: mpsc::SyncSender<ServerPush>) -> u64 {
+    fn join(&self, user: UserIdentity, via: PresenceVia, replaces: Option<u64>, draws_pins: bool, tx: mpsc::SyncSender<ServerPush>) -> u64 {
         let mut reg = self.shared.reg.lock().unwrap_or_else(|e| e.into_inner());
         reg.last += 1;
         let conn = reg.last;
@@ -125,7 +174,7 @@ impl People {
         let _ = tx.try_send(ServerPush::Present { conn });
         self.shared.subs.lock().unwrap_or_else(|e| e.into_inner()).push((crate::engine::push_sub_id(), tx.clone()));
         let now = now_ms();
-        reg.conns.insert(conn, Conn { user, since_ms: now, via, place: Place::default(), typing_since_ms: None, changed_ms: now, tx });
+        reg.conns.insert(conn, Conn { user, since_ms: now, via, place: Place::default(), typing_since_ms: None, changed_ms: now, tx, draws_pins });
         push_now(&self.shared, &mut reg);
         conn
     }
@@ -269,7 +318,8 @@ impl ArmadaEngine {
         };
         let Ok(writer) = out.try_clone() else { return };
         let (tx, rx) = mpsc::sync_channel(PUSH_QUEUE_CAP);
-        let conn = self.people.join(user, presenting.via.unwrap_or_default(), presenting.replaces, tx);
+        let draws_pins = presenting.draws.iter().any(|d| d == olo_armada_proto::presence::DRAWS_PIN);
+        let conn = self.people.join(user, presenting.via.unwrap_or_default(), presenting.replaces, draws_pins, tx);
         // (Pushes on a thread of their own, as they come; this one reads what the app says.)
         let wrote = std::thread::Builder::new().name("armada-present".into()).spawn(move || {
             let mut writer = writer;
@@ -323,14 +373,14 @@ mod tests {
         let sam = UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         let before = People::new(Subs::default());
         let (tx, _first) = mpsc::sync_channel(PUSH_QUEUE_CAP);
-        let told = before.join(sam.clone(), PresenceVia::Local, None, tx);
+        let told = before.join(sam.clone(), PresenceVia::Local, None, false, tx);
         // (A restart takes longer than this.)
         std::thread::sleep(Duration::from_millis(2));
         let after = People::new(Subs::default());
         let (tx, _other) = mpsc::sync_channel(PUSH_QUEUE_CAP);
-        let other_app = after.join(sam.clone(), PresenceVia::Local, None, tx);
+        let other_app = after.join(sam.clone(), PresenceVia::Local, None, false, tx);
         let (tx, _again) = mpsc::sync_channel(PUSH_QUEUE_CAP);
-        after.join(sam, PresenceVia::Local, Some(told), tx);
+        after.join(sam, PresenceVia::Local, Some(told), false, tx);
         let here = after.entries();
         assert_eq!(here.len(), 1, "one person");
         assert!(here[0].places.iter().any(|p| p.conn == other_app), "the other app was put out: {here:?}");

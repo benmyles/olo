@@ -53,7 +53,7 @@ pub struct PinsPane {
     tables: HashMap<(String, usize), ListModel>,
     scroll: ScrollHandle,
     /// The pins' pictures, fetched and made.
-    pictures: PinPictures,
+    pub(crate) pictures: PinPictures,
     /// Rows of grids pressed, by pin, the grid's place among the pin's grids and the row's
     /// key, until the pin is set again: this app's own, gone at its restart and unseen by
     /// another.
@@ -71,6 +71,66 @@ pub struct PinsPane {
     copied: Option<String>,
     /// Each command block's scroller and its longest line, by pin and place.
     commands: HashMap<(String, usize), CommandKept>,
+    /// The connection its pictures are fetched on and its buttons pressed through, and
+    /// the tree the pins are of (the app's, as it draws them).
+    pub(crate) conn: Option<Arc<crate::transport::ArmadaConn>>,
+    pub(crate) tree: Option<String>,
+    /// While a pin is drawn for its agent (`pin_draw`): what each block decided to fit
+    /// ("stat “Velocity”: its label on two lines"), said to the agent. None in the tab.
+    pub(crate) decided: Option<Vec<String>>,
+    /// The widths the tab last gave a column of pins and a pin across it, as drawn for the
+    /// person (a pin drawn for its agent is drawn at them too).
+    pub(crate) widths: Option<(f32, f32)>,
+}
+
+/// The least share a block of a row is given beside the others: fewer, and the row folds
+/// into lines of as many as have it.
+const ROW_SHARE: f32 = 84.0;
+/// The least a progress bar is beside its figure: less, and the figure goes under it.
+const BAR_LEAST: f32 = 40.0;
+/// The least a table's column is, where its view gives it no width.
+const TABLE_COLUMN_LEAST: f32 = 48.0;
+/// The most points a chart's series has: the rest aren't drawn.
+pub(crate) const MOST_POINTS: usize = olo_armada_proto::pin_view::MOST_POINTS;
+
+/// Words a block shows: what doesn't show as itself taken out, cut to `most` characters.
+fn clean(words: &str, most: usize) -> String {
+    shown(words, most, false).0
+}
+
+/// A small label (a stat's, a field's) as it is drawn `width` across: on one line where it
+/// fits; else on two, as many words on the first as fit, the second cut where a word ends;
+/// a first word wider than the line, cut. And what was done, where it wasn't one line.
+fn label_lines(label: String, width: f32) -> (Element, Option<&'static str>) {
+    let measure = |t: &str| f32::from(style::text_width(SharedString::from(t.to_owned()), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)));
+    let line = |t: String| StringView::new(t).small(true).dim(true).cut_words(true).height(m::LABEL_ROW).into_element();
+    if label.is_empty() || measure(&label) <= width {
+        return (line(label), None);
+    }
+    let mut split = None;
+    for (at, _) in label.match_indices(' ') {
+        if measure(label[..at].trim_end()) > width {
+            break;
+        }
+        split = Some(at);
+    }
+    let Some(at) = split else { return (line(label), Some("its label cut")) };
+    let (first, second) = (label[..at].trim_end().to_owned(), label[at..].trim_start().to_owned());
+    let said = if measure(&second) > width { "its label on two lines, then cut" } else { "its label on two lines" };
+    (div().flex().flex_col().w_full().child(line(first)).child(line(second)).into_element(), Some(said))
+}
+
+/// What draws pins: the app's Pins tab, and a pin drawn for its agent where nothing shows
+/// it (`pin_draw::PinPicture`). The drawing ([`PinsPane::pin_block`]) is the same; how a
+/// pin's message reaches each is its own.
+pub(crate) trait PinHost: View<Message: Clone + Send> + 'static {
+    fn pin_msg(msg: PinsMsg) -> Self::Message;
+}
+
+impl PinHost for ArmadaApp {
+    fn pin_msg(msg: PinsMsg) -> Msg {
+        Msg::Pins(msg)
+    }
 }
 
 /// A grid row's button pressed: its label, who is told, and the pin's stamps then (set
@@ -125,6 +185,16 @@ pub enum PinsMsg {
     Remove(String),
     /// A pin's own menu, asked for over it (the right button): which pin, and where.
     Context(String, Point<Pixels>),
+    /// Pins folded to their titles (`Some(true)`), opened (`Some(false)`) or let be as their
+    /// views suggest (`None`): those named, or every pin where none is.
+    Fold(Vec<String>, Option<bool>),
+    /// What the daemon said refusing a fold, where it did.
+    Refused(Option<String>),
+    /// A width of a pin drawn for its agent (its ask), or why it wasn't (`pin_draw`).
+    DrawnForAgent(u64, Result<olo_armada_proto::PinDrawnPicture, String>),
+    /// A width of a pin drawn for its agent (its ask, its column) at a scale above 1× was a
+    /// PNG of more bytes than are sent: drawn again at 1× (`pin_draw`).
+    DrawnAgain(u64, f32, f32, usize),
     /// Where a pin sits, the person's choice: across the whole tab, or in the columns.
     Place(String, bool),
     Typed,
@@ -150,108 +220,14 @@ pub enum PinsMsg {
     CopiedEnd(String),
 }
 
-/// The value at `path` of `data` ("sprint.days.0": keys, and places in lists).
-fn lookup<'a>(data: &'a Value, path: &str) -> Option<&'a Value> {
-    path.split('.').map(str::trim).filter(|key| !key.is_empty()).try_fold(data, |at, key| match at {
-        Value::Object(map) => map.get(key),
-        Value::Array(list) => key.parse::<usize>().ok().and_then(|i| list.get(i)),
-        _ => None,
-    })
-}
-
-/// A value as a pin writes it: text as it is, a whole number without its ".0".
-fn said(value: &Value) -> String {
-    match value {
-        Value::Null => String::new(),
-        Value::String(text) => text.clone(),
-        Value::Number(n) => match n.as_f64() {
-            Some(v) if v.fract() == 0.0 && v.abs() < 1e15 => format!("{v:.0}"),
-            Some(v) => format!("{}", (v * 100.0).round() / 100.0),
-            None => n.to_string(),
-        },
-        Value::Bool(yes) => if *yes { "yes" } else { "no" }.into(),
-        other => other.to_string(),
-    }
-}
-
-/// What a string of the view means, with `data`: `{{path}}` alone is the value there (a
-/// list stays a list); among other words each `{{path}}` is that value's text. What a
-/// path doesn't find is nothing.
-fn bound(data: &Value, text: &str) -> Value {
-    let whole = text.trim();
-    if let Some(path) = whole.strip_prefix("{{").and_then(|rest| rest.strip_suffix("}}"))
-        && !path.contains("{{")
-    {
-        return lookup(data, path).cloned().unwrap_or(Value::Null);
-    }
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(open) = rest.find("{{") {
-        out.push_str(&rest[..open]);
-        match rest[open + 2..].find("}}") {
-            Some(close) => {
-                out.push_str(&lookup(data, &rest[open + 2..open + 2 + close]).map(said).unwrap_or_default());
-                rest = &rest[open + 2 + close + 2..];
-            }
-            None => {
-                out.push_str(&rest[open..]);
-                rest = "";
-            }
-        }
-    }
-    out.push_str(rest);
-    Value::String(out)
-}
-
-/// A value, with the data read into it where it is a string of the view (`data`); as it
-/// is where it came out of the data (none).
-fn bound_value(data: Option<&Value>, value: &Value) -> Value {
-    match (value, data) {
-        (Value::String(text), Some(data)) => bound(data, text),
-        (other, _) => other.clone(),
-    }
-}
-
-/// A block's property, as [`bound_value`] reads it.
-fn prop(block: &Value, data: Option<&Value>, key: &str) -> Value {
-    block.get(key).map_or(Value::Null, |value| bound_value(data, value))
-}
-
-fn prop_text(block: &Value, data: Option<&Value>, key: &str) -> String {
-    said(&prop(block, data, key))
-}
-
-fn prop_number(block: &Value, data: Option<&Value>, key: &str) -> Option<f64> {
-    match prop(block, data, key) {
-        Value::Number(n) => n.as_f64(),
-        Value::String(text) => text.trim().parse().ok(),
-        _ => None,
-    }
-}
-
-fn prop_flag(block: &Value, key: &str) -> bool {
-    block.get(key).and_then(Value::as_bool).unwrap_or(false)
-}
-
-/// How deep a view's blocks may nest, and how many a pin may have: a view from an agent
-/// is drawn whatever it is.
-const DEEPEST: usize = 12;
-const MOST_BLOCKS: usize = 400;
+// (A view read with its data as every app draws it, and as the daemon says what its caps
+// cut: one copy, in the protocol's crate.)
+use olo_armada_proto::pin_view::{DEEPEST, MOST_BLOCKS, MOST_ITEM, MOST_LABEL, MOST_LIST_ITEMS, MOST_TEXT, bound_value, prop, prop_flag, prop_number, prop_text, said, shown, unseen};
 
 /// The most lines a command shows (one longer isn't offered to copy), and the most it is
 /// high, scrolled past that.
 const COMMAND_LINES: usize = 500;
 const COMMAND_ROWS: usize = 12;
-
-/// Whether `c` doesn't show in a command's line as what it is: [`files::hidden`]'s (a
-/// control, a mark that turns text's direction, a space of no width), and a line or
-/// paragraph separator, the Arabic letter mark and a tag (U+E0000–U+E007F), which no font
-/// draws.
-///
-/// [`files::hidden`]: olo_armada_proto::files::hidden
-fn unseen(c: char) -> bool {
-    olo_armada_proto::files::hidden(c) || matches!(c, '\u{2028}' | '\u{2029}' | '\u{061c}' | '\u{e0000}'..='\u{e007f}')
-}
 
 /// Whether `c` is a letter of a script written right to left. The kit draws a line's words
 /// left to right, each in its own script's direction (it has no bidirectional ordering), so
@@ -322,23 +298,6 @@ const PAIR_BESIDE: f32 = 480.0;
 const LABEL_OVER: f32 = 5.0;
 
 impl ArmadaApp {
-    /// The text field of a pin's `field` block is there (made the first time it is drawn,
-    /// with what the block says it starts as), and kept for as long as the pin is.
-    fn pin_field(&mut self, pin: &str, id: &str, hint: String, starts: String, cx: &mut Cx<Self>) -> (String, String) {
-        let key = (pin.to_owned(), id.to_owned());
-        if !self.pins_pane.fields.contains_key(&key) {
-            let name = id.to_owned();
-            let field = cx.new_view(|_| TextField::new().name(name).hint(hint).with_text(starts));
-            cx.subscribe(&field, |this, event: &TextFieldEvent, cx| {
-                if matches!(event, TextFieldEvent::Changed | TextFieldEvent::Typed(_)) {
-                    this.message(Msg::Pins(PinsMsg::Typed), cx);
-                }
-            });
-            self.pins_pane.fields.insert(key.clone(), field);
-        }
-        key
-    }
-
     pub(crate) fn pins_message(&mut self, msg: PinsMsg, cx: &mut Cx<Self>) {
         match msg {
             PinsMsg::Typed => {}
@@ -430,6 +389,40 @@ impl ArmadaApp {
                 }
                 cx.invalidate();
             }
+            PinsMsg::Fold(names, fold) => {
+                let Some(tree_id) = self.active_tree.clone() else { return };
+                // (At once here, as the person asked; the daemon's word, when it comes, is
+                // what every app shows.)
+                for pin in self.pins.iter_mut().filter(|p| names.is_empty() || names.contains(&p.name)) {
+                    match fold {
+                        Some(fold) => pin.folds.insert(String::new(), fold),
+                        None => pin.folds.remove(""),
+                    };
+                }
+                cx.invalidate();
+                // (Asked alone, with no snapshot after: the pins' own push brings what the
+                // daemon keeps. Refused, the refusal is said and the next push puts it back.)
+                let Some(conn) = self.conn.clone() else { return };
+                let (messenger, from) = (cx.messenger(), Arc::downgrade(&conn));
+                cx.work(
+                    move || match conn.call_reply(Request::PinFold { tree_id, names, fold }) {
+                        Ok(reply) if reply.ok => None,
+                        Ok(reply) => Some(reply.error.unwrap_or_else(|| "daemon error".into())),
+                        Err(trouble) => {
+                            messenger.send(Msg::CallTrouble(from, trouble));
+                            None
+                        }
+                    },
+                    |refused| Msg::Pins(PinsMsg::Refused(refused)),
+                );
+            }
+            PinsMsg::DrawnForAgent(ask, picture) => self.pin_drawn_here(ask, picture, cx),
+            PinsMsg::DrawnAgain(ask, column, at, bytes) => self.pin_draw_again(ask, column, at, bytes, cx),
+            PinsMsg::Refused(refused) => {
+                if let Some(why) = refused {
+                    self.say(why, true, cx);
+                }
+            }
             PinsMsg::Place(pin, wide) => {
                 let Some(tree_id) = self.active_tree.clone() else { return };
                 let said = if wide { olo_kit::tr!("It sits across the whole tab now.") } else { olo_kit::tr!("It sits in the columns now.") };
@@ -441,12 +434,12 @@ impl ArmadaApp {
             }
             PinsMsg::Made(sha256, device, img) => {
                 self.pins_pane.pictures.made(&sha256, device, img);
-                self.make_pictures(cx);
+                self.pins_pane.make_pictures(cx);
                 cx.invalidate();
             }
             PinsMsg::Rested(sha256, device) => {
                 self.pins_pane.pictures.rested(&sha256, device);
-                self.make_pictures(cx);
+                self.pins_pane.make_pictures(cx);
             }
             PinsMsg::OpenPicture(sha256, title) => {
                 // (Decoded for its window on a worker; the window holds it while it is open.)
@@ -476,7 +469,9 @@ impl ArmadaApp {
                 // is there too, off where the daemon is older than places.)
                 let view = cx.view_ref();
                 let wide = self.pins.iter().find(|p| p.name == pin).is_some_and(PinInfo::is_wide);
+                let folded = self.pins.iter().find(|p| p.name == pin).is_some_and(PinInfo::is_folded);
                 let places = self.status.as_ref().is_some_and(|s| s.pins >= 1);
+                let folds = self.status.as_ref().is_some_and(|s| s.pins >= olo_armada_proto::PINS_LEVEL);
                 let mut full = Menu::new("Pin").item("Full Width", "wide").checked(wide).enabled(places);
                 if !places {
                     let said = match self.host_label() {
@@ -485,9 +480,14 @@ impl ArmadaApp {
                     };
                     full = full.detail(said);
                 }
-                olo_kit::menu::context_menu(cx, full.separator().item("Remove Pin", "remove"), at, move |command, wcx| match command {
+                // (Folding, of this pin and of them all: where the daemon keeps it.)
+                let menu = if folds { full.separator().item(if folded { "Expand" } else { "Collapse" }, "fold").item("Collapse All", "fold-all").item("Expand All", "open-all") } else { full };
+                olo_kit::menu::context_menu(cx, menu.separator().item("Remove Pin", "remove"), at, move |command, wcx| match command {
                     "remove" => view.send(wcx, Msg::Pins(PinsMsg::Remove(pin.clone()))),
                     "wide" => view.send(wcx, Msg::Pins(PinsMsg::Place(pin.clone(), !wide))),
+                    "fold" => view.send(wcx, Msg::Pins(PinsMsg::Fold(vec![pin.clone()], Some(!folded)))),
+                    "fold-all" => view.send(wcx, Msg::Pins(PinsMsg::Fold(Vec::new(), Some(true)))),
+                    "open-all" => view.send(wcx, Msg::Pins(PinsMsg::Fold(Vec::new(), Some(false)))),
                     _ => {}
                 });
             }
@@ -505,9 +505,143 @@ impl ArmadaApp {
         }
     }
 
+    /// The pins as the daemon has them now: what is kept for them that they no longer
+    /// name let go (pictures not shown, rows pressed on a pin set again since, the commands
+    /// of pins gone); a picture that couldn't be fetched for the connection's trouble, or
+    /// on a connection since let go, asked for again.
+    pub(crate) fn pins_came(&mut self, pins: Vec<PinInfo>) {
+        self.pins = pins;
+        let named: Vec<(&str, &str)> = self.pins.iter().flat_map(|p| p.pictures.iter().map(|pic| (pic.sha256.as_str(), pic.item_id.as_str()))).collect();
+        self.pins_pane.pictures.keep(&named, self.pins_pane.link);
+        let pins = &self.pins;
+        self.pins_pane.pressed.retain(|(of, _, _), pressed| pins.iter().any(|p| p.name == *of && (p.updated_at, p.data_updated_at) == pressed.stamps));
+        self.pins_pane.commands.retain(|(of, _), _| pins.iter().any(|p| p.name == *of));
+    }
+
+    pub(crate) fn build_pins_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
+        let mut head = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
+        if self.back_in_page() {
+            head = head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
+        }
+        head = head.child(StringView::new("Agent Pins").bold(true).height(m::LABEL_ROW)).child(div().flex_1().min_w_0()).child(
+            div().flex_shrink_0().child(StringView::new(olo_kit::words::count(self.pins.len() as u64, "1 pin", "{n} pins")).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW)),
+        );
+        if self.pins.is_empty() {
+            let empty = armada_empty_well(
+                "presentation",
+                "Nothing Is Pinned",
+                "Ask an agent for a standup, a burn-down or anything else it can keep up to date, and it pins it here (oa pin set). What you press on a pin is said to the agent that made it.",
+                avail_h < 330.0,
+            );
+            return div().size_full().flex().flex_col().gap(px(m::STACK)).child(head).child(div().flex_1().min_h_0().w_full().child(empty)).into_element();
+        }
+
+        // The pins, each in a box under its title: those set wide across the whole tab,
+        // one under another in the pins' order; then the rest in as many columns as there
+        // is room for, a pin in the column that is shortest so far (by its blocks).
+        // (In a well of their own, which scrolls: its frame is where they are cut, and
+        // they stand in from it and from its bar. Cut by nothing drawn, a pin's words
+        // were sliced through in mid-air in every short window.)
+        // (Folded into their pop-up, the tabs have no panel round the page: it is told its
+        // own width, no panel's insets in it. Taken from it all the same, the columns were
+        // 16 points narrower than the well, and a pin across the tab stood past them.)
+        let within = m::STACK;
+        let insets = if self.tabs_folded { 0.0 } else { crate::PAGE_INSETS };
+        let inner_w = avail_w - insets - 4.0 - olo_kit::widgets::SCROLL_BAR - 2.0 * within;
+        let across = if inner_w >= 1040.0 {
+            3
+        } else if inner_w >= 600.0 {
+            2
+        } else {
+            1
+        };
+        let gap = GUTTER;
+        let col_w = ((inner_w - gap * (across as f32 - 1.0)) / across as f32).floor();
+        let box_w = col_w - 2.0 * m::BOX_INSET;
+        let wide_w = inner_w.floor() - 2.0 * m::BOX_INSET;
+        self.pins_pane.widths = Some((col_w, inner_w.floor()));
+        let pins = self.pins.clone();
+        (self.pins_pane.conn, self.pins_pane.tree) = (self.conn.clone(), self.active_tree.clone());
+        self.pins_pane.pictures.begin_drawing();
+        let mut wide: Vec<Element> = Vec::new();
+        let mut columns: Vec<(usize, Vec<Element>)> = (0..across).map(|_| (0, Vec::new())).collect();
+        // (Folding is offered where the daemon keeps it: an older one would forget it.)
+        let folds = self.status.as_ref().is_some_and(|s| s.pins >= olo_armada_proto::PINS_LEVEL);
+        for pin in &pins {
+            let boxed = self.pins_pane.pin_box(cx, pin, if pin.is_wide() { wide_w } else { box_w }, folds, pin.is_folded());
+            let name = pin.name.clone();
+            let held = div()
+                .w_full()
+                .on_mouse_down(MouseButton::Right, cx.listener(move |this: &mut Self, e: &MouseDownEvent, cx| this.message(Msg::Pins(PinsMsg::Context(name.clone(), e.position)), cx)))
+                .child(boxed)
+                .into_element();
+            if pin.is_wide() {
+                wide.push(held);
+                continue;
+            }
+            // (Placed by the blocks its view has, folded or open: folding a pin moves no
+            // other between columns, only closes the room under it.)
+            let shortest = (0..across).min_by_key(|i| columns[*i].0).unwrap_or(0);
+            columns[shortest].0 += olo_armada_proto::pin_view::blocks_in(&pin.view) + 3;
+            columns[shortest].1.push(held);
+        }
+        let mut all = div().flex().flex_col().gap(px(m::SPACING)).w_full().p(px(within)).children(wide);
+        if columns.iter().any(|(_, boxes)| !boxes.is_empty()) {
+            let mut grid = div().flex().flex_row().items_start().gap(px(gap)).w_full();
+            for (_, boxes) in columns {
+                grid = grid.child(div().flex().flex_col().gap(px(m::SPACING)).w(px(col_w)).flex_shrink_0().children(boxes));
+            }
+            all = all.child(grid);
+        }
+        // (The drawing done: the sizes it asked for made, in turn.)
+        self.pins_pane.make_pictures(cx);
+        div().size_full().flex().flex_col().gap(px(m::STACK)).child(head).child(div().flex_1().min_h_0().w_full().child(ScrollView::new(&self.pins_pane.scroll).child(all))).into_element()
+    }
+}
+
+impl PinsPane {
+    /// Pin `pin` in its box, `width` across within it: its title, its blocks and its foot
+    /// (who made it, when it last changed). Where it `folds`, its title has the latch that
+    /// folds it; `folded`, it is its title and foot alone. The tab's and the picture drawn
+    /// for its agent's (`pin_draw`), the same.
+    pub(crate) fn pin_box<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, width: f32, folds: bool, folded: bool) -> BBox {
+        let foot = format!("{} · {}", pin.owner, crate::board::said_when(pin.data_updated_at.max(pin.updated_at)));
+        let foot = StringView::new(foot).small(true).dim(true).cut(true).height(m::LABEL_ROW);
+        let mut boxed = BBox::new(clean(&pin.title, MOST_LABEL));
+        if folds {
+            let name = pin.name.clone();
+            boxed = boxed.folds(format!("pin {} fold", pin.name), !folded, cx.msg_with(move |open: &bool| H::pin_msg(PinsMsg::Fold(vec![name.clone()], Some(!*open)))));
+        }
+        if folded {
+            return boxed.child(foot);
+        }
+        let mut count = 0usize;
+        self.grids = 0;
+        let body = self.pin_block(cx, pin, &pin.view, width, &mut count, 0);
+        boxed.child(body).child(foot)
+    }
+
+    /// The text field of a pin's `field` block is there (made the first time it is drawn,
+    /// with what the block says it starts as), and kept for as long as the pin is.
+    fn pin_field<H: PinHost>(&mut self, pin: &str, id: &str, hint: String, starts: String, cx: &mut Cx<H>) -> (String, String) {
+        let key = (pin.to_owned(), id.to_owned());
+        if !self.fields.contains_key(&key) {
+            let name = id.to_owned();
+            let field = cx.new_view(|_| TextField::new().name(name).hint(hint).with_text(starts));
+            cx.subscribe(&field, |this, event: &TextFieldEvent, cx| {
+                if matches!(event, TextFieldEvent::Changed | TextFieldEvent::Typed(_)) {
+                    this.message(H::pin_msg(PinsMsg::Typed), cx);
+                }
+            });
+            self.fields.insert(key.clone(), field);
+        }
+        key
+    }
+
     /// One block of a pin's view, `width` across; `count` the blocks drawn so far.
-    fn pin_block(&mut self, cx: &mut Cx<Self>, pin: &PinInfo, block: &Value, width: f32, count: &mut usize, depth: usize) -> Element {
+    pub(crate) fn pin_block<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, block: &Value, width: f32, count: &mut usize, depth: usize) -> Element {
         *count += 1;
+        let at = *count;
         let data = self.binding(pin);
         let kind = block.get("type").and_then(Value::as_str).unwrap_or("");
         let note = |what: String| StringView::new(what).small(true).dim(true).wrap(true).into_element();
@@ -517,7 +651,15 @@ impl ArmadaApp {
         let p = theme::palette();
         match kind {
             "column" | "row" => {
-                let children: Vec<Value> = block.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
+                // (A heading with no words isn't drawn: it stood as a gap twice a row's.)
+                let children: Vec<Value> = block
+                    .get("children")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter(|c| c.get("type").and_then(Value::as_str) != Some("heading") || !prop_text(c, data, "text").trim().is_empty())
+                    .cloned()
+                    .collect();
                 if kind == "column" || children.is_empty() {
                     let mut col = div().flex().flex_col().gap(px(m::STACK)).w_full();
                     for child in &children {
@@ -551,20 +693,40 @@ impl ArmadaApp {
                 };
                 // (A pin too narrow for its fields beside its buttons has the buttons
                 // under them: a check box ran under the button after it in a third of
-                // the screen's width. Buttons too many for one line go on to the next.)
-                let beside = buttons == 0 || others == 0 || width - buttons_w - gap * others as f32 >= others as f32 * 84.0;
+                // the screen's width. Buttons too many for one line go on to the next.
+                // Fields and words too many for ROW_SHARE each fold into lines of as many
+                // as have it, each the same share: eight stats at 60 points each ran 250
+                // points out of a box of 262.)
+                let beside =
+                    others == 0 || if buttons == 0 { width - gap * (others as f32 - 1.0) >= others as f32 * ROW_SHARE } else { width - buttons_w - gap * others as f32 >= others as f32 * ROW_SHARE };
                 if !beside {
-                    let each = ((width - gap * (others as f32 - 1.0)) / others as f32).max(60.0);
-                    let mut fields = div().flex().flex_row().items_end().gap(px(gap)).w_full();
+                    let per_line = (((width + gap) / (ROW_SHARE + gap)).floor() as usize).clamp(1, others);
+                    let each = (width - gap * (per_line as f32 - 1.0)) / per_line as f32;
+                    if per_line < others {
+                        self.decide(format!("row {at}: its {others} blocks in lines of {per_line}, {each:.0} points each (all beside each other, each would have less than {ROW_SHARE:.0})"));
+                    }
+                    let mut lines = div().flex().flex_col().gap(px(m::STACK)).w_full();
+                    let mut line = aligned(div().flex().flex_row().gap(px(gap)).w_full());
+                    let mut in_line = 0;
                     let mut pressed = aligned(div().flex().flex_row().flex_wrap().gap(px(gap)).w_full());
                     for child in &children {
                         if is_button(child) {
                             pressed = pressed.child(div().flex_shrink_0().child(self.pin_block(cx, pin, child, width, count, depth + 1)));
-                        } else {
-                            fields = fields.child(div().flex_1().min_w_0().child(self.pin_block(cx, pin, child, each, count, depth + 1)));
+                            continue;
                         }
+                        if in_line == per_line {
+                            lines = lines.child(line);
+                            line = aligned(div().flex().flex_row().gap(px(gap)).w_full());
+                            in_line = 0;
+                        }
+                        line = line.child(div().w(px(each)).flex_shrink_0().min_w_0().child(self.pin_block(cx, pin, child, each, count, depth + 1)));
+                        in_line += 1;
                     }
-                    return div().flex().flex_col().gap(px(m::STACK)).w_full().child(fields).child(pressed).into_element();
+                    lines = lines.child(line);
+                    if buttons > 0 {
+                        lines = lines.child(pressed);
+                    }
+                    return lines.into_element();
                 }
                 let sharing = others.max(1) as f32;
                 let each = ((width - gap * (children.len() as f32 - 1.0) - buttons_w) / sharing).max(60.0);
@@ -580,9 +742,9 @@ impl ArmadaApp {
                 }
                 row.into_element()
             }
-            "heading" => StringView::new(prop_text(block, data, "text")).bold(true).wrap(true).into_element(),
+            "heading" => StringView::new(clean(&prop_text(block, data, "text"), MOST_LABEL)).bold(true).wrap(true).into_element(),
             "text" => {
-                let mut text = StringView::new(prop_text(block, data, "text"))
+                let mut text = StringView::new(shown(&prop_text(block, data, "text"), MOST_TEXT, true).0)
                     .wrap(true)
                     .small(prop_flag(block, "small"))
                     .dim(prop_flag(block, "dim"))
@@ -596,14 +758,23 @@ impl ArmadaApp {
                 text.into_element()
             }
             "stat" => {
-                let unit = prop_text(block, data, "unit");
-                let value = prop_text(block, data, "value");
+                let unit = clean(&prop_text(block, data, "unit"), MOST_LABEL);
+                let value = clean(&prop_text(block, data, "value"), MOST_LABEL);
                 let figure = if unit.is_empty() { value } else { format!("{value} {unit}") };
                 // (A figure too long for its share of a narrow row is set smaller before it
-                // is cut: "23 poin…" in a third of the screen's width.)
+                // is cut: "23 poin…" in a third of the screen's width. Cut, it is whole in its
+                // tip and to agents.)
                 let big = style::LEAD_SIZE + 3.0;
                 let fits = |size: f32| f32::from(style::text_width(SharedString::from(figure.clone()), size, style::ui_font(FontWeight::BOLD))) <= width - 2.0;
                 let figure_size = if fits(big) { big } else { style::LEAD_SIZE };
+                let name = olo_armada_proto::pin_view::named(block, data, at);
+                if !fits(big) {
+                    self.decide(format!("{name}: its figure “{figure}” {}", if fits(style::LEAD_SIZE) { "set smaller" } else { "set smaller, and cut (whole in its tip)" }));
+                }
+                let (label, said) = label_lines(clean(&prop_text(block, data, "label"), MOST_LABEL), width);
+                if let Some(said) = said {
+                    self.decide(format!("{name}: {said}"));
+                }
                 // (The figure a little under its label: set right against it, the two read
                 // as one crowded thing.)
                 div()
@@ -611,14 +782,14 @@ impl ArmadaApp {
                     .flex_col()
                     .gap(px(LABEL_OVER - 2.0))
                     .w_full()
-                    .child(StringView::new(prop_text(block, data, "label")).small(true).dim(true).cut(true).height(m::LABEL_ROW))
+                    .child(label)
                     .child(StringView::new(if figure.is_empty() { "—".to_owned() } else { figure }).bold(true).size(figure_size).cut(true).height(26.0))
                     .into_element()
             }
             "progress" => {
                 let value = prop_number(block, data, "value").unwrap_or(0.0);
                 let max = prop_number(block, data, "max").filter(|m| *m > 0.0).unwrap_or(100.0);
-                let label = prop_text(block, data, "label");
+                let label = clean(&prop_text(block, data, "label"), MOST_LABEL);
                 let figure = if block.get("max").is_some() {
                     format!("{} of {}", said(&serde_json::json!(value)), said(&serde_json::json!(max)))
                 } else {
@@ -639,9 +810,20 @@ impl ArmadaApp {
                 .flex_1()
                 .min_w(px(40.0))
                 .h(px(m::LABEL_ROW));
+                let name = olo_armada_proto::pin_view::named(block, data, at);
                 let mut col = div().flex().flex_col().w_full();
                 if !label.is_empty() {
-                    col = col.child(StringView::new(label).small(true).dim(true).cut(true).height(m::LABEL_ROW));
+                    let (label, said) = label_lines(label, width);
+                    if let Some(said) = said {
+                        self.decide(format!("{name}: {said}"));
+                    }
+                    col = col.child(label);
+                }
+                // (Its figure whole: where it and the least of a bar don't fit beside each
+                // other, it goes under the bar.)
+                if figure_w + m::TIGHT + BAR_LEAST > width {
+                    self.decide(format!("{name}: its figure “{figure}” under its bar"));
+                    return col.child(div().flex().w_full().child(bar)).child(StringView::new(figure).height(m::LABEL_ROW)).into_element();
                 }
                 col.child(div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().child(bar).child(div().w(px(figure_w)).flex_shrink_0().child(StringView::new(figure).height(m::LABEL_ROW))))
                     .into_element()
@@ -654,15 +836,23 @@ impl ArmadaApp {
                 };
                 let mut col = div().flex().flex_col().gap(px(2.0)).w_full();
                 if items.is_empty() {
-                    let empty = prop_text(block, data, "empty");
+                    let empty = clean(&prop_text(block, data, "empty"), MOST_LABEL);
                     col = col.child(StringView::new(if empty.is_empty() { "Nothing yet.".to_owned() } else { empty }).small(true).dim(true).height(m::LABEL_ROW));
                 }
-                for item in items.iter().take(60) {
+                // (A detail beside its item's words while it is at most a third of the line;
+                // longer, under them, small and flush with them: the lead's first pin's
+                // details of 40 to 110 characters, kept whole beside, crushed the words to
+                // nothing and ran out of the box.)
+                let third = width / 3.0;
+                let mut under = 0;
+                for item in items.iter().take(MOST_LIST_ITEMS) {
                     let (text, mark, detail) = match item {
-                        Value::Object(map) => {
-                            (map.get("text").map(said).unwrap_or_default(), map.get("mark").and_then(Value::as_str).map(str::to_owned), map.get("detail").map(said).unwrap_or_default())
-                        }
-                        other => (said(other), None, String::new()),
+                        Value::Object(map) => (
+                            clean(&map.get("text").map(said).unwrap_or_default(), MOST_ITEM),
+                            map.get("mark").and_then(Value::as_str).map(str::to_owned),
+                            clean(&map.get("detail").map(said).unwrap_or_default(), MOST_ITEM),
+                        ),
+                        other => (clean(&said(other), MOST_ITEM), None, String::new()),
                     };
                     let mark = match mark.as_deref() {
                         Some("done") => StatusMark::Healthy,
@@ -670,6 +860,13 @@ impl ArmadaApp {
                         Some("blocked") => StatusMark::Warning,
                         Some("failed") => StatusMark::Error,
                         _ => StatusMark::Off,
+                    };
+                    let beside = !detail.is_empty() && f32::from(style::text_width(SharedString::from(detail.clone()), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))) <= third;
+                    let words = if !detail.is_empty() && !beside {
+                        under += 1;
+                        div().flex_1().min_w_0().flex().flex_col().child(StringView::new(text).wrap(true)).child(StringView::new(detail.clone()).small(true).dim(true).wrap(true))
+                    } else {
+                        div().flex_1().min_w_0().child(StringView::new(text).wrap(true))
                     };
                     let mut line = div()
                         .flex()
@@ -680,11 +877,23 @@ impl ArmadaApp {
                         // (Level with the first line's words: set at the row's top, it stood
                         // two points above them.)
                         .child(div().flex_shrink_0().pt(px(2.0)).child(status_mark_el(mark, p.panel_background)))
-                        .child(div().flex_1().min_w_0().child(StringView::new(text).wrap(true)));
-                    if !detail.is_empty() {
+                        .child(words);
+                    if beside {
                         line = line.child(div().flex_shrink_0().child(StringView::new(detail).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW)));
                     }
                     col = col.child(line);
+                }
+                if under > 0 {
+                    self.decide(format!(
+                        "{}: {under} item{} detail{} under {}, not beside (longer than a third of the line, {third:.0} points)",
+                        olo_armada_proto::pin_view::named(block, data, at),
+                        if under == 1 { "’s" } else { "s’" },
+                        if under == 1 { "" } else { "s" },
+                        if under == 1 { "its words" } else { "their words" }
+                    ));
+                }
+                if items.len() > MOST_LIST_ITEMS {
+                    col = col.child(StringView::new(olo_kit::words::count((items.len() - MOST_LIST_ITEMS) as u64, "and 1 more", "and {n} more")).small(true).dim(true).height(m::LABEL_ROW));
                 }
                 col.into_element()
             }
@@ -712,9 +921,9 @@ impl ArmadaApp {
                         .iter()
                         .take(500)
                         .map(|row| match row {
-                            Value::Array(cells) => cells.iter().map(said).collect(),
-                            Value::Object(map) => columns.iter().map(|(_, key, ..)| map.get(key).map(said).unwrap_or_default()).collect(),
-                            other => vec![said(other)],
+                            Value::Array(cells) => cells.iter().map(|c| clean(&said(c), MOST_ITEM)).collect(),
+                            Value::Object(map) => columns.iter().map(|(_, key, ..)| clean(&map.get(key).map(said).unwrap_or_default(), MOST_ITEM)).collect(),
+                            other => vec![clean(&said(other), MOST_ITEM)],
                         })
                         .collect(),
                     _ => Vec::new(),
@@ -723,21 +932,45 @@ impl ArmadaApp {
                     return note("(A table needs \"columns\".)".into());
                 }
                 let table_w = width - 4.0 - olo_kit::widgets::SCROLL_BAR;
+                // (Columns that don't fit at their least are dropped from the right, and
+                // said under it: at least 48 each, a wide table ran out of its box. The
+                // grid block is the table that wraps.)
+                let mut kept = columns.len();
+                while kept > 1 && columns[..kept].iter().map(|c| c.2.unwrap_or(TABLE_COLUMN_LEAST)).sum::<f32>() > table_w {
+                    kept -= 1;
+                }
+                let dropped: Vec<String> = columns[kept..].iter().map(|c| clean(&c.0, 40)).collect();
+                let columns = &columns[..kept];
                 let fixed: f32 = columns.iter().filter_map(|c| c.2).sum();
                 let free = columns.iter().filter(|c| c.2.is_none()).count().max(1) as f32;
-                let share = ((table_w - fixed) / free).max(48.0);
-                let cols: Vec<Column> =
-                    columns.iter().map(|(title, _, w, right)| if *right { Column::new(title.clone(), w.unwrap_or(share)).right() } else { Column::new(title.clone(), w.unwrap_or(share)) }).collect();
-                let model = self.pins_pane.tables.entry((pin.name.clone(), *count)).or_insert_with(|| ListModel::new(false)).clone();
-                let shown = rows.len().clamp(1, prop_number(block, data, "show").map_or(6, |n| n as usize).clamp(1, 20));
+                let share = ((table_w - fixed) / free).max(TABLE_COLUMN_LEAST);
+                let cols: Vec<Column> = columns
+                    .iter()
+                    .map(|(title, _, w, right)| {
+                        let title = clean(title, MOST_LABEL);
+                        if *right { Column::new(title, w.unwrap_or(share)).right() } else { Column::new(title, w.unwrap_or(share)) }
+                    })
+                    .collect();
+                let model = self.tables.entry((pin.name.clone(), *count)).or_insert_with(|| ListModel::new(false)).clone();
+                let rows_shown = rows.len().clamp(1, prop_number(block, data, "show").map_or(6, |n| n as usize).clamp(1, 20));
                 let cells = rows.clone();
-                let list = ColumnListView::new(cx, format!("pin-{}-table-{}", pin.name, *count), &model, cols, rows.len(), move |_: &Self, cell: &mut Cell, g: &mut Painter| {
+                let list = ColumnListView::new(cx, format!("pin-{}-table-{}", pin.name, *count), &model, cols, rows.len(), move |_: &H, cell: &mut Cell, g: &mut Painter| {
                     if let Some(text) = cells.get(cell.row).and_then(|row| row.get(cell.column)) {
                         cell.text(g, text.clone());
                     }
                 })
                 .empty_text("Nothing yet.");
-                div().h(px(olo_kit::widgets::list_height(shown, m::LIST_ROW, true))).w_full().flex_shrink_0().child(list).into_element()
+                let table = div().h(px(olo_kit::widgets::list_height(rows_shown, m::LIST_ROW, true))).w_full().flex_shrink_0().child(list);
+                if dropped.is_empty() {
+                    return table.into_element();
+                }
+                // (Said to the person in their language; to the agent in English, as the
+                // daemon's words are.)
+                let names = dropped.join(", ");
+                let shown = olo_kit::words::fill(&olo_kit::words::count(dropped.len() as u64, "1 column doesn’t fit: {0}", "{1} columns don’t fit: {0}"), &[&names, &dropped.len()]);
+                let english = if dropped.len() == 1 { format!("1 column doesn’t fit: {names}") } else { format!("{} columns don’t fit: {names}", dropped.len()) };
+                self.decide(format!("{}: {english} at {width:.0} points", olo_armada_proto::pin_view::named(block, data, at)));
+                div().flex().flex_col().gap(px(2.0)).w_full().child(table).child(StringView::new(shown).small(true).dim(true).wrap(true)).into_element()
             }
             "chart" => {
                 // Lines over places along the bottom: a series a line, in the palette's hues.
@@ -750,7 +983,9 @@ impl ArmadaApp {
                 let mut series: Vec<Series> = Vec::new();
                 for (i, one) in block.get("series").and_then(Value::as_array).into_iter().flatten().take(6).enumerate() {
                     let values: VecDeque<(f64, f64)> = match prop(one, data, "values") {
-                        Value::Array(values) => values.iter().enumerate().filter_map(|(at, v)| v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())).map(|v| (at as f64, v))).collect(),
+                        Value::Array(values) => {
+                            values.iter().take(MOST_POINTS).enumerate().filter_map(|(at, v)| v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())).map(|v| (at as f64, v))).collect()
+                        }
                         _ => VecDeque::new(),
                     };
                     most = most.max(values.len());
@@ -785,15 +1020,19 @@ impl ArmadaApp {
             "divider" => separator().into_element(),
             "field" => {
                 let id = block.get("id").and_then(Value::as_str).unwrap_or("field").to_owned();
-                let key = self.pin_field(&pin.name, &id, prop_text(block, data, "placeholder"), prop_text(block, data, "value"), cx);
-                let label = prop_text(block, data, "label");
+                let key = self.pin_field(&pin.name, &id, clean(&prop_text(block, data, "placeholder"), MOST_LABEL), prop_text(block, data, "value"), cx);
+                let label = clean(&prop_text(block, data, "label"), MOST_LABEL);
                 // (Its label as far over it as a figure's is over the figure: in a row
                 // with one, the two labels are level.)
                 let mut col = div().flex().flex_col().gap(px(LABEL_OVER)).w_full();
                 if !label.is_empty() {
-                    col = col.child(StringView::new(label).small(true).dim(true).cut(true).height(m::LABEL_ROW));
+                    let (label, said) = label_lines(label, width);
+                    if let Some(said) = said {
+                        self.decide(format!("{}: {said}", olo_armada_proto::pin_view::named(block, data, at)));
+                    }
+                    col = col.child(label);
                 }
-                match self.pins_pane.fields.get(&key) {
+                match self.fields.get(&key) {
                     Some(field) => col.child(TextControl::new(cx, field)).into_element(),
                     None => col.into_element(),
                 }
@@ -801,41 +1040,58 @@ impl ArmadaApp {
             "checkbox" => {
                 let id = block.get("id").and_then(Value::as_str).unwrap_or("checkbox").to_owned();
                 let key = (pin.name.clone(), id.clone());
-                let on = *self.pins_pane.checks.entry(key).or_insert_with(|| prop(block, data, "value").as_bool().unwrap_or(false));
+                let on = *self.checks.entry(key).or_insert_with(|| prop(block, data, "value").as_bool().unwrap_or(false));
                 let name = pin.name.clone();
-                CheckBox::new(prop_text(block, data, "label"), on).on_toggle(cx.msg_with(move |on: &bool| Msg::Pins(PinsMsg::Check(name.clone(), id.clone(), *on)))).into_element()
+                // (Its label wraps beside its box: on one line it ran out of a narrow one.)
+                CheckBox::new(clean(&prop_text(block, data, "label"), MOST_LABEL), on)
+                    .wrap()
+                    .on_toggle(cx.msg_with(move |on: &bool| H::pin_msg(PinsMsg::Check(name.clone(), id.clone(), *on))))
+                    .into_element()
             }
             "select" => {
                 let id = block.get("id").and_then(Value::as_str).unwrap_or("select").to_owned();
                 let options: Vec<SharedString> = match prop(block, data, "options") {
-                    Value::Array(options) => options.iter().map(|o| SharedString::from(said(o))).collect(),
+                    Value::Array(options) => options.iter().map(|o| SharedString::from(clean(&said(o), MOST_LABEL))).collect(),
                     _ => Vec::new(),
                 };
                 if options.is_empty() {
                     return note("(A select needs \"options\".)".into());
                 }
                 let starts = prop_text(block, data, "value");
-                let chosen = (*self.pins_pane.choices.entry((pin.name.clone(), id.clone())).or_insert_with(|| options.iter().position(|o| o.as_ref() == starts).unwrap_or(0))).min(options.len() - 1);
-                let label = prop_text(block, data, "label");
+                let chosen = (*self.choices.entry((pin.name.clone(), id.clone())).or_insert_with(|| options.iter().position(|o| o.as_ref() == starts).unwrap_or(0))).min(options.len() - 1);
+                let label = clean(&prop_text(block, data, "label"), MOST_LABEL);
                 let name = pin.name.clone();
                 let field_id = format!("pin-{}-select-{id}", pin.name);
-                let menu = MenuField::new(field_id, options, chosen).on_change(cx.msg_with(move |chosen: &usize| Msg::Pins(PinsMsg::Choose(name.clone(), id.clone(), *chosen))));
+                // (As wide as its longest option, and as the box at most: its choice cut
+                // with "…" there, whole in its menu. Sized to its longest, one ran out.)
+                let widest = options.iter().map(|o| f32::from(style::text_width(o.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL)))).fold(0.0, f32::max);
+                let natural = (m::TEXT_INSET + widest + 12.0 + 18.0).ceil();
+                let named = olo_armada_proto::pin_view::named(block, data, at);
+                let mut menu = MenuField::new(field_id, options, chosen).on_change(cx.msg_with(move |chosen: &usize| H::pin_msg(PinsMsg::Choose(name.clone(), id.clone(), *chosen))));
+                if natural > width {
+                    self.decide(format!("{named}: as wide as the box, {width:.0} points (its longest option needs {natural:.0}): a long choice is cut, whole in its menu"));
+                    menu = menu.width(width);
+                }
                 // (Its label as far over it as a figure's is over the figure: in a row
                 // with one, the two labels are level.)
                 let mut col = div().flex().flex_col().gap(px(LABEL_OVER)).w_full();
                 if !label.is_empty() {
-                    col = col.child(StringView::new(label).small(true).dim(true).cut(true).height(m::LABEL_ROW));
+                    let (label, said) = label_lines(label, width);
+                    if let Some(said) = said {
+                        self.decide(format!("{named}: {said}"));
+                    }
+                    col = col.child(label);
                 }
                 col.child(menu).into_element()
             }
             "button" => {
-                let label = prop_text(block, data, "label");
+                let label = clean(&prop_text(block, data, "label"), MOST_LABEL);
                 let action = block.get("action").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| label.clone());
                 let label = if label.is_empty() { action.clone() } else { label };
                 // (In a grid's row: it says the row, and is off from its press. Each of a
                 // pin's buttons has an id of its own: by its label, every row's Approve was
                 // one control to the keyboard, and two pins' Saves are today.)
-                let (row, held, id) = match self.pins_pane.row.as_mut() {
+                let (row, held, id) = match self.row.as_mut() {
                     Some(row) => {
                         row.buttons += 1;
                         (Some((row.grid, row.key.clone())), row.held, format!("pin {} grid {} row {} button {}", pin.name, row.grid, row.key, row.buttons))
@@ -846,7 +1102,7 @@ impl ArmadaApp {
                 // answer one row's question for the person.)
                 let default = prop_flag(block, "default") && row.is_none();
                 let press = PinsMsg::Press { pin: pin.name.clone(), action, row, label: label.clone() };
-                Button::new(label).id(id).default(default).enabled(self.conn.is_some() && !held).max_width(width).on_click(cx.msg(Msg::Pins(press))).into_element()
+                Button::new(label).id(id).default(default).enabled(self.conn.is_some() && !held).max_width(width).on_click(cx.msg(H::pin_msg(press))).into_element()
             }
             "grid" => self.pin_grid(cx, pin, block, width, count, depth),
             "picture" => {
@@ -860,23 +1116,10 @@ impl ArmadaApp {
         }
     }
 
-    /// The pins as the daemon has them now: what is kept for them that they no longer
-    /// name let go (pictures not shown, rows pressed on a pin set again since, the commands
-    /// of pins gone); a picture that couldn't be fetched for the connection's trouble, or
-    /// on a connection since let go, asked for again.
-    pub(crate) fn pins_came(&mut self, pins: Vec<PinInfo>) {
-        self.pins = pins;
-        let named: Vec<(&str, &str)> = self.pins.iter().flat_map(|p| p.pictures.iter().map(|pic| (pic.sha256.as_str(), pic.item_id.as_str()))).collect();
-        self.pins_pane.pictures.keep(&named, self.pins_pane.link);
-        let pins = &self.pins;
-        self.pins_pane.pressed.retain(|(of, _, _), pressed| pins.iter().any(|p| p.name == *of && (p.updated_at, p.data_updated_at) == pressed.stamps));
-        self.pins_pane.commands.retain(|(of, _), _| pins.iter().any(|p| p.name == *of));
-    }
-
     /// A `grid` block: `columns` ({title, width | share, align}) over `rows` ({key, cells}),
     /// each cell words or blocks, every row as tall as its tallest cell; folded under each
     /// other where its columns don't fit (`WrapTable`).
-    fn pin_grid(&mut self, cx: &mut Cx<Self>, pin: &PinInfo, block: &Value, width: f32, count: &mut usize, depth: usize) -> Element {
+    fn pin_grid<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, block: &Value, width: f32, count: &mut usize, depth: usize) -> Element {
         let data = self.binding(pin);
         let columns: Vec<WrapColumn> = block
             .get("columns")
@@ -921,11 +1164,11 @@ impl ArmadaApp {
         let folds = table.folds();
         let stamps = (pin.updated_at, pin.data_updated_at);
         // (Its place among the pin's grids: two with the same row keys are told apart.)
-        let grid = self.pins_pane.grids;
-        self.pins_pane.grids += 1;
+        let grid = self.grids;
+        self.grids += 1;
         // (A grid in a cell of another's row puts that row back as it ends.)
-        let (outer_row, outer_literal) = (self.pins_pane.row.take(), self.pins_pane.literal);
-        self.pins_pane.literal = from_data;
+        let (outer_row, outer_literal) = (self.row.take(), self.literal);
+        self.literal = from_data;
         for (at, row) in rows.iter().take(GRID_ROWS).enumerate() {
             let (key, cells) = match row {
                 Value::Object(map) => (map.get("key").map(said).filter(|k| !k.is_empty()).unwrap_or_else(|| at.to_string()), map.get("cells").and_then(Value::as_array).cloned().unwrap_or_default()),
@@ -933,8 +1176,8 @@ impl ArmadaApp {
                 other => (at.to_string(), vec![other.clone()]),
             };
             // (Its buttons off from the press; ticked once the daemon says its agent was told.)
-            let pressed = self.pins_pane.pressed.get(&(pin.name.clone(), grid, key.clone())).filter(|p| p.stamps == stamps).map(|p| (p.label.clone(), p.owner.clone(), p.told));
-            self.pins_pane.row = Some(RowDrawn { grid, key: key.clone(), held: pressed.is_some(), buttons: 0 });
+            let pressed = self.pressed.get(&(pin.name.clone(), grid, key.clone())).filter(|p| p.stamps == stamps).map(|p| (p.label.clone(), p.owner.clone(), p.told));
+            self.row = Some(RowDrawn { grid, key: key.clone(), held: pressed.is_some(), buttons: 0 });
             // (In a row with buttons, words stand on their labels' line, not 3.5 points above
             // it: cells are set at their tops, and a button is taller than a line. Each cell's
             // words are dropped by whole device pixels, `Button::words_drop`, in their own size
@@ -967,8 +1210,8 @@ impl ArmadaApp {
             });
             table = table.row(named.filter(|n| !n.is_empty()).unwrap_or(key), drawn);
         }
-        self.pins_pane.row = outer_row;
-        self.pins_pane.literal = outer_literal;
+        self.row = outer_row;
+        self.literal = outer_literal;
         let mut col = div().flex().flex_col().gap(px(4.0)).w_full().child(table);
         if rows.len() > GRID_ROWS {
             col = col.child(StringView::new(olo_kit::words::count((rows.len() - GRID_ROWS) as u64, "and 1 more", "and {n} more")).small(true).dim(true).height(m::LABEL_ROW));
@@ -979,7 +1222,7 @@ impl ArmadaApp {
     /// A grid's cell, `width` across: words (a string, a number; or {text, bold, dim, small,
     /// mono, tone}), a block, or blocks (buttons alone go side by side, and on to the next
     /// line where they don't fit).
-    fn grid_cell(&mut self, cx: &mut Cx<Self>, pin: &PinInfo, cell: &Value, width: f32, count: &mut usize, depth: usize) -> Element {
+    fn grid_cell<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, cell: &Value, width: f32, count: &mut usize, depth: usize) -> Element {
         match cell {
             Value::Null => div().into_element(),
             Value::Array(blocks) => {
@@ -1004,28 +1247,39 @@ impl ArmadaApp {
     /// where it came out of the data (a grid's rows read from it), whose words are as they
     /// are.
     fn binding<'a>(&self, pin: &'a PinInfo) -> Option<&'a Value> {
-        (!self.pins_pane.literal).then_some(&pin.data)
+        (!self.literal).then_some(&pin.data)
+    }
+
+    /// What a block decided to fit, said to the agent its pin is drawn for (nothing in the
+    /// tab).
+    fn decide(&mut self, said: String) {
+        if let Some(decided) = self.decided.as_mut()
+            && decided.len() < olo_armada_proto::PIN_DRAWN_WORDS_MOST
+            && !decided.contains(&said)
+        {
+            decided.push(said);
+        }
     }
 
     /// The pictures' sizes waiting to be made started on workers, as many at once as
     /// [`pin_pictures::MAKING_AT_ONCE`].
-    fn make_pictures(&mut self, cx: &mut Cx<Self>) {
-        while let Some((sha256, device, bytes)) = self.pins_pane.pictures.next_make() {
-            cx.work(move || pin_pictures::make(&bytes, device), move |img| Msg::Pins(PinsMsg::Made(sha256, device, img)));
+    pub(crate) fn make_pictures<H: PinHost>(&mut self, cx: &mut Cx<H>) {
+        while let Some((sha256, device, bytes)) = self.pictures.next_make() {
+            cx.work(move || pin_pictures::make(&bytes, device), move |img| H::pin_msg(PinsMsg::Made(sha256, device, img)));
         }
     }
 
     /// Pin `pin`'s picture `key`, `width` across at most (never more than its pixels: it
     /// isn't enlarged), its caption under it and (`mark`) a word over it; a box of its shape
     /// until it comes, or saying why it can't be shown. Clicked, it opens whole.
-    fn pin_picture(&mut self, cx: &mut Cx<Self>, pin: &PinInfo, key: &str, caption: String, mark: Option<&'static str>, width: f32) -> Element {
+    fn pin_picture<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, key: &str, caption: String, mark: Option<&'static str>, width: f32) -> Element {
         let Some(pic) = pin.pictures.iter().find(|p| p.key == key).cloned() else {
             return StringView::new(format!("(This pin has no picture “{key}”.)")).small(true).dim(true).wrap(true).into_element();
         };
         let ((w, h), device) = pin_pictures::fitted((pic.width, pic.height), width, olo_kit::scale_factor());
-        let shown = match (self.conn.clone(), self.active_tree.clone()) {
+        let shown = match (self.conn.clone(), self.tree.clone()) {
             (Some(conn), Some(tree_id)) => {
-                let (shown, start) = self.pins_pane.pictures.shown(&pic.sha256, &pic.item_id, device);
+                let (shown, start) = self.pictures.shown(&pic.sha256, &pic.item_id, device);
                 match start {
                     Start::Nothing => {}
                     // (Fetched on a thread of its own: a slow host never holds a worker.)
@@ -1033,14 +1287,14 @@ impl ArmadaApp {
                         let (to, sha256, item_id) = (cx.messenger(), pic.sha256.clone(), pic.item_id.clone());
                         let fetching = std::thread::Builder::new().name("armada-pin-picture".into()).spawn(move || {
                             let got = pin_pictures::fetch(&conn, &tree_id, &item_id, &sha256).map(Arc::new);
-                            to.send(Msg::Pins(PinsMsg::Fetched(sha256, got)));
+                            to.send(H::pin_msg(PinsMsg::Fetched(sha256, got)));
                         });
                         if let Err(e) = fetching {
-                            self.pins_pane.pictures.fetched(&pic.sha256, Err(Failure { why: e.to_string(), link: true }));
+                            self.pictures.fetched(&pic.sha256, Err(Failure { why: e.to_string(), link: true }));
                         }
                     }
                     // (Its size new: made once it has rested, if still drawn.)
-                    Start::Rest => cx.after(self.pins_pane.pictures.rest, Msg::Pins(PinsMsg::Rested(pic.sha256.clone(), device))),
+                    Start::Rest => cx.after(self.pictures.rest, H::pin_msg(PinsMsg::Rested(pic.sha256.clone(), device))),
                 }
                 shown
             }
@@ -1101,7 +1355,7 @@ impl ArmadaApp {
             let (sha256, title) = (pic.sha256.clone(), name.to_string());
             picture = picture
                 .cursor(olo_kit::CursorStyle::PointingHand)
-                .on_mouse_down(MouseButton::Left, cx.listener(move |this: &mut Self, _: &MouseDownEvent, cx| this.message(Msg::Pins(PinsMsg::OpenPicture(sha256.clone(), title.clone())), cx)));
+                .on_mouse_down(MouseButton::Left, cx.listener(move |this: &mut H, _: &MouseDownEvent, cx| this.message(H::pin_msg(PinsMsg::OpenPicture(sha256.clone(), title.clone())), cx)));
         }
         let mut col = div().flex().flex_col().gap(px(4.0)).w_full();
         if let Some(mark) = mark {
@@ -1117,7 +1371,7 @@ impl ArmadaApp {
     /// A `pictures` block: its `items` ({picture, caption, mark}), twelve at most; in cells
     /// of [`PICTURE_CELL`] points across a wide pin, else one under another; a "before"
     /// followed by an "after" side by side from [`PAIR_BESIDE`] points.
-    fn pin_pictures(&mut self, cx: &mut Cx<Self>, pin: &PinInfo, block: &Value, width: f32) -> Element {
+    fn pin_pictures<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, block: &Value, width: f32) -> Element {
         let data = self.binding(pin);
         let items: Vec<Value> = match prop(block, data, "items") {
             Value::Array(items) => items.into_iter().take(olo_armada_proto::PIN_PICTURES_MOST).collect(),
@@ -1181,7 +1435,7 @@ impl ArmadaApp {
     /// ([`right_to_left`]), nor one of more than [`COMMAND_LINES`] lines, the rest of which
     /// isn't shown. (A person pastes it into a shell, as root at times: what is copied is
     /// what they read.)
-    fn pin_command(&mut self, cx: &mut Cx<Self>, pin: &PinInfo, block: &Value, width: f32, at: usize) -> Element {
+    fn pin_command<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, block: &Value, width: f32, at: usize) -> Element {
         let data = self.binding(pin);
         let words = prop_text(block, data, "command");
         // (Its lines by "\n" alone: a carriage return is one of the hidden.)
@@ -1198,7 +1452,7 @@ impl ArmadaApp {
         let copied_words = lines.join("\n");
         let shown: Vec<String> = lines.iter().map(|line| shown_line(line)).collect();
         // (Its longest line measured once for its words.)
-        let kept = self.pins_pane.commands.entry((pin.name.clone(), at)).or_default();
+        let kept = self.commands.entry((pin.name.clone(), at)).or_default();
         let said_key = style::key(&shown);
         let longest = match kept.measured {
             Some((key, longest)) if key == said_key => longest,
@@ -1221,13 +1475,13 @@ impl ArmadaApp {
         let well = div().h(px(well_h)).w_full().flex_shrink_0().child(ScrollView::new(&scroll).vertical(tall).horizontal(sideways).child(content));
         let offered = hidden.is_empty() && !turned && unshown == 0 && !copied_words.is_empty();
         let id = format!("{}-{at}", pin.name);
-        let copied = self.pins_pane.copied.as_deref() == Some(id.as_str());
+        let copied = self.copied.as_deref() == Some(id.as_str());
         let copy = Button::new(if copied { "Copied" } else { "Copy" })
             .id(format!("pin {} copy {at}", pin.name))
             .small()
             .min_width(64.0)
             .enabled(offered)
-            .on_click(cx.msg(Msg::Pins(PinsMsg::Copy(id, copied_words))));
+            .on_click(cx.msg(H::pin_msg(PinsMsg::Copy(id, copied_words))));
         let label = prop_text(block, data, "label");
         let head = div()
             .flex()
@@ -1258,80 +1512,6 @@ impl ArmadaApp {
         }
         col.into_element()
     }
-
-    pub(crate) fn build_pins_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
-        let mut head = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
-        if self.back_in_page() {
-            head = head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
-        }
-        head = head.child(StringView::new("Agent Pins").bold(true).height(m::LABEL_ROW)).child(div().flex_1().min_w_0()).child(
-            div().flex_shrink_0().child(StringView::new(olo_kit::words::count(self.pins.len() as u64, "1 pin", "{n} pins")).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW)),
-        );
-        if self.pins.is_empty() {
-            let empty = armada_empty_well(
-                "presentation",
-                "Nothing Is Pinned",
-                "Ask an agent for a standup, a burn-down or anything else it can keep up to date, and it pins it here (oa pin set). What you press on a pin is said to the agent that made it.",
-                avail_h < 330.0,
-            );
-            return div().size_full().flex().flex_col().gap(px(m::STACK)).child(head).child(div().flex_1().min_h_0().w_full().child(empty)).into_element();
-        }
-
-        // The pins, each in a box under its title: those set wide across the whole tab,
-        // one under another in the pins' order; then the rest in as many columns as there
-        // is room for, a pin in the column that is shortest so far (by its blocks).
-        // (In a well of their own, which scrolls: its frame is where they are cut, and
-        // they stand in from it and from its bar. Cut by nothing drawn, a pin's words
-        // were sliced through in mid-air in every short window.)
-        let within = m::STACK;
-        let inner_w = avail_w - 16.0 - 4.0 - olo_kit::widgets::SCROLL_BAR - 2.0 * within;
-        let across = if inner_w >= 1040.0 {
-            3
-        } else if inner_w >= 600.0 {
-            2
-        } else {
-            1
-        };
-        let gap = GUTTER;
-        let col_w = ((inner_w - gap * (across as f32 - 1.0)) / across as f32).floor();
-        let box_w = col_w - 2.0 * m::BOX_INSET;
-        let wide_w = inner_w.floor() - 2.0 * m::BOX_INSET;
-        let pins = self.pins.clone();
-        self.pins_pane.pictures.begin_drawing();
-        let mut wide: Vec<Element> = Vec::new();
-        let mut columns: Vec<(usize, Vec<Element>)> = (0..across).map(|_| (0, Vec::new())).collect();
-        for pin in &pins {
-            let mut count = 0usize;
-            self.pins_pane.grids = 0;
-            let body = self.pin_block(cx, pin, &pin.view, if pin.is_wide() { wide_w } else { box_w }, &mut count, 0);
-            let name = pin.name.clone();
-            let foot = format!("{} · {}", pin.owner, crate::board::said_when(pin.data_updated_at.max(pin.updated_at)));
-            let boxed = BBox::new(pin.title.clone()).child(body).child(StringView::new(foot).small(true).dim(true).cut(true).height(m::LABEL_ROW));
-            let held = div()
-                .w_full()
-                .on_mouse_down(MouseButton::Right, cx.listener(move |this: &mut Self, e: &MouseDownEvent, cx| this.message(Msg::Pins(PinsMsg::Context(name.clone(), e.position)), cx)))
-                .child(boxed)
-                .into_element();
-            if pin.is_wide() {
-                wide.push(held);
-                continue;
-            }
-            let shortest = (0..across).min_by_key(|i| columns[*i].0).unwrap_or(0);
-            columns[shortest].0 += count + 3;
-            columns[shortest].1.push(held);
-        }
-        let mut all = div().flex().flex_col().gap(px(m::SPACING)).w_full().p(px(within)).children(wide);
-        if columns.iter().any(|(_, boxes)| !boxes.is_empty()) {
-            let mut grid = div().flex().flex_row().items_start().gap(px(gap)).w_full();
-            for (_, boxes) in columns {
-                grid = grid.child(div().flex().flex_col().gap(px(m::SPACING)).w(px(col_w)).flex_shrink_0().children(boxes));
-            }
-            all = all.child(grid);
-        }
-        // (The drawing done: the sizes it asked for made, in turn.)
-        self.make_pictures(cx);
-        div().size_full().flex().flex_col().gap(px(m::STACK)).child(head).child(div().flex_1().min_h_0().w_full().child(ScrollView::new(&self.pins_pane.scroll).child(all))).into_element()
-    }
 }
 
 /// A view's selects and their options, by id (what a pressed button reads a choice from).
@@ -1352,20 +1532,6 @@ fn collect_selects(block: &Value, data: Option<&Value>, into: &mut HashMap<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// What a view's strings read from the data: a path alone is the value there (so a
-    /// list or a number stays one, for a chart or a table), among other words its text,
-    /// and a path that finds nothing is nothing (a pin drawn before its data came).
-    #[test]
-    fn a_views_strings_read_the_data() {
-        let data = serde_json::json!({ "sprint": { "name": "S12", "left": [9, 7, 4.5], "done": 14.0 }, "who": ["ann", "bo"] });
-        assert_eq!(bound(&data, "{{sprint.left}}"), serde_json::json!([9, 7, 4.5]));
-        assert_eq!(bound(&data, " {{ sprint.done }} "), serde_json::json!(14.0));
-        assert_eq!(bound(&data, "Sprint {{sprint.name}}: {{sprint.done}} done, {{who.1}} next"), serde_json::json!("Sprint S12: 14 done, bo next"));
-        assert_eq!(bound(&data, "{{sprint.left.2}} left"), serde_json::json!("4.5 left"));
-        assert_eq!(bound(&data, "{{nothing.here}}"), Value::Null);
-        assert_eq!(bound(&data, "{{nothing.here}} items, {{unclosed"), serde_json::json!(" items, {{unclosed"));
-    }
 
     use std::sync::mpsc;
     use std::time::Duration;
@@ -1447,7 +1613,8 @@ mod tests {
 
     /// A host at `sock` that answers every request well but the first `refuse` presses on a
     /// pin ([`REFUSED`]), tells each to `asked`, and serves `items` (by item id) to a
-    /// `FileAsk::Get`, telling each item asked for to `fetched`.
+    /// `FileAsk::Get`, telling each item asked for to `fetched` (`TREE/ITEM` where it is
+    /// asked of a project other than t).
     fn pins_host(sock: &std::path::Path, items: Vec<(String, Vec<u8>)>, refuse: usize) -> (mpsc::Receiver<Request>, mpsc::Receiver<String>) {
         use std::io::{BufRead, Write};
         let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
@@ -1463,8 +1630,8 @@ mod tests {
                     for line in std::io::BufReader::new(stream).lines() {
                         let Ok(line) = line else { return };
                         if let Some(header) = line.strip_prefix(&format!("{FILES_HEADER} ")) {
-                            let Ok(FileHeader { ask: FileAsk::Get { item_id, .. }, .. }) = serde_json::from_str::<FileHeader>(header) else { return };
-                            let _ = got.send(item_id.clone());
+                            let Ok(FileHeader { ask: FileAsk::Get { tree_id, item_id }, .. }) = serde_json::from_str::<FileHeader>(header) else { return };
+                            let _ = got.send(if tree_id == "t" { item_id.clone() } else { format!("{tree_id}/{item_id}") });
                             let answer = match items.iter().find(|(id, _)| *id == item_id) {
                                 Some((_, bytes)) => {
                                     let sha: String = sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
@@ -1617,6 +1784,197 @@ mod tests {
             assert!(!named(nodes, "Button", "Copy").is_empty(), "{width}: the command's Copy");
         }
         assert_eq!(across, [1, 2, 3], "the pins in one, two and three columns");
+    }
+
+    /// Pins that broke the tab before (made-up words, the shapes and lengths of the lead's
+    /// first): eight figures in a row, a list whose details are 40 to 110 characters, a long
+    /// label over a bar, a field and a check box, a select with a long option, a table wider
+    /// than a column; and a pin of unbroken words (a path, a hash, a web address) in its text,
+    /// its list and its figure. Clean in every look and scale in one, two and three columns:
+    /// the row folds into lines, details go under their words, columns that don't fit are
+    /// dropped and said, labels take two lines. (Faults: blocks run out of their box, words
+    /// crushed to nothing or drawn over each other.)
+    #[test]
+    fn ui_lint_pins_with_too_much_in_them_fit_in_one_two_and_three_columns() {
+        let mut lint = olo_kit::lint::Lint::new();
+        let stats: Vec<Value> = ["Done", "Doing", "Blocked", "Waiting on review", "Landed today", "Failed", "Left", "Velocity"]
+            .iter()
+            .enumerate()
+            .map(|(i, label)| serde_json::json!({ "type": "stat", "label": label, "value": format!("{}", (i + 3) * 7), "unit": if i == 7 { "points a week" } else { "" } }))
+            .collect();
+        let details = [
+            "the hook answered a box past its countdown (40)",
+            "waits on the release’s suite, which needs a machine of its own to run 38 of its tests",
+            "reviewed twice, mended once; the second reading found the fold lost at a restart of the daemon, now kept",
+        ];
+        let marks = ["done", "doing", "blocked", "failed", "done"];
+        let items: Vec<Value> = (0..5).map(|i| serde_json::json!({ "text": format!("Item {i} of the sprint’s work"), "mark": marks[i], "detail": details[i % 3] })).collect();
+        let first = pin(
+            "first",
+            "The Lead’s First Pin",
+            false,
+            serde_json::json!({ "type": "column", "children": [
+                { "type": "heading", "text": "Sprint 12, its second week" },
+                { "type": "row", "children": stats },
+                { "type": "list", "items": "{{items}}" },
+                { "type": "progress", "label": "Through the review of every landing since the release before last", "value": 37, "max": 120 },
+                { "type": "row", "children": [
+                    { "type": "field", "id": "why", "label": "What the agent should look at again before its next commit", "placeholder": "Words for b-api" },
+                    { "type": "checkbox", "id": "now", "label": "Before anything else in its list, even the release" },
+                    { "type": "button", "label": "Tell It", "action": "tell" },
+                ] },
+                { "type": "select", "id": "who", "label": "Who", "options": ["b-api", "the builder that wrote the hook’s countdown and its tests"] },
+                { "type": "table", "columns": [
+                    { "title": "Item", "width": 160 }, { "title": "Owner", "width": 100 }, { "title": "Since", "width": 90 },
+                    { "title": "State", "width": 90 }, { "title": "Branch", "width": 120 }, { "title": "Reviewed by", "width": 140 },
+                ], "rows": [["Hook", "b-api", "Mon", "doing", "host-7", "lead"]] },
+            ] }),
+            serde_json::json!({ "items": items }),
+            2,
+        );
+        let unbroken = pin(
+            "unbroken",
+            "Unbroken",
+            false,
+            serde_json::json!({ "type": "column", "children": [
+                { "type": "text", "text": "/var/tmp/olo-builder-10/host3/target/debug/build/olo-armada-core-3f9a1c0b7d2e4f6a/out/pins.json", "mono": true },
+                { "type": "text", "text": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a089f86d081884c7d659a2feaa0" },
+                { "type": "list", "items": ["https://example.com/a/very/long/address/that/never/breaks/where/a/word/ends/index.html?query=and-more"] },
+                { "type": "row", "children": [{ "type": "stat", "label": "SHA-256", "value": "9f86d081884c7d659a2feaa0c55ad015" }, { "type": "stat", "label": "Path", "value": "/var/tmp/olo-builder-10/host3" }] },
+            ] }),
+            Value::Null,
+            3,
+        );
+        let pins = vec![first, unbroken, decisions(1)];
+        let mut across = Vec::new();
+        for width in [760.0, 1060.0, 1500.0] {
+            let options = WindowOptions::new("Olo Agent Armada", width, 760.0);
+            let (shown, also) = (pins.clone(), pins.clone());
+            let found: Vec<_> = lint
+                .window(&options, move |cx| on_pins(shown.clone(), None, cx))
+                .into_iter()
+                .filter(|f| f.kind != "fit" || !(f.text.contains("above its bottom") || f.text.contains("empty at the bottom")))
+                .collect();
+            olo_kit::lint::assert_clean(&format!("pins with too much in them, {width} wide"), &found);
+            let trees = lint.trees(&options, move |cx| on_pins(also.clone(), None, cx));
+            let nodes = trees.iter().map(|(_, nodes)| nodes).find(|nodes| !named(nodes, "Group", "Unbroken").is_empty()).expect("the pins are drawn");
+            let mut xs: Vec<i32> = ["The Lead’s First Pin", "Unbroken"].iter().map(|t| named(nodes, "Group", t)[0].x.round() as i32).collect();
+            xs.dedup();
+            across.push(xs.len());
+            // (The table's columns that don't fit in a column of two or three are said
+            // under it.)
+            if width >= 1060.0 {
+                assert!(nodes.iter().any(|n| n.name.as_deref().is_some_and(|w| w.contains("don’t fit:") || w.contains("doesn’t fit:"))), "{width}: the columns dropped aren't said");
+            }
+        }
+        assert_eq!(across, [1, 2, 2], "the two pins side by side from two columns on");
+    }
+
+    /// A pin folded is its title and foot alone, and moves no other pin between columns:
+    /// placed by the blocks its view has, folded or open, only the room under it closes.
+    /// (Fault: folding one pin reshuffled the others, so the person lost their place.)
+    #[test]
+    fn a_pin_folded_moves_no_other_between_columns() {
+        let mut lint = olo_kit::lint::Lint::new();
+        let tall = |name: &str, title: &str, n: usize, stamp| {
+            let children: Vec<Value> = (0..n).map(|i| serde_json::json!({ "type": "text", "text": format!("Line {i} of {title}") })).collect();
+            pin(name, title, false, serde_json::json!({ "type": "column", "children": children }), Value::Null, stamp)
+        };
+        let open = vec![tall("a", "Alpha", 12, 1), tall("b", "Beta", 2, 2), tall("c", "Gamma", 3, 3), tall("d", "Delta", 2, 4)];
+        let mut folded = open.clone();
+        folded[0].folds.insert(String::new(), true);
+        let options = WindowOptions::new("Olo Agent Armada", 1060.0, 760.0);
+        let places = |lint: &mut olo_kit::lint::Lint, pins: Vec<PinInfo>| {
+            let trees = lint.trees(&options, move |cx| on_pins(pins.clone(), None, cx));
+            let nodes = trees.iter().map(|(_, nodes)| nodes).find(|nodes| !named(nodes, "Group", "Alpha").is_empty()).expect("the pins are drawn").clone();
+            let xs: Vec<i32> = ["Alpha", "Beta", "Gamma", "Delta"].iter().map(|t| named(&nodes, "Group", t)[0].x.round() as i32).collect();
+            (xs, nodes.iter().any(|n| n.name.as_deref() == Some("Line 11 of Alpha")))
+        };
+        let (open_xs, shown) = places(&mut lint, open);
+        let (folded_xs, still) = places(&mut lint, folded);
+        assert!(shown && !still, "folded, its blocks are drawn: {still}");
+        assert_eq!(open_xs, folded_xs, "folding Alpha moved a pin between columns");
+    }
+
+    /// What its agent is shown of a pin is the pin as set: a field the person typed in is
+    /// drawn as the view starts it, and the person's words stay theirs in the tab.
+    /// (Fault: what a person typed and hasn't sent reaching an agent in its picture.)
+    #[test]
+    fn a_pin_drawn_for_its_agent_shows_its_fields_as_the_view_starts_them() {
+        let mut lint = olo_kit::lint::Lint::new();
+        let view = serde_json::json!({ "type": "column", "children": [{ "type": "field", "id": "note", "label": "Note", "value": "as the view starts it" }] });
+        let pinned = pin("note", "Note", false, view, Value::Null, 1);
+        let shown = vec![pinned.clone()];
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 760.0), move |cx| on_pins(shown.clone(), None, cx));
+        let typed = until_nodes(&window, "the field", |nodes| nodes.iter().any(|n| n.role == "TextInput"));
+        assert!(typed.iter().any(|n| n.role == "TextInput" && n.value.as_deref() == Some("as the view starts it")));
+        ask(&window, |app, cx| {
+            let field = app.pins_pane.fields.get(&("note".to_owned(), "note".to_owned())).expect("the field");
+            field.update(cx, |f, cx| f.set_text("the person’s own words, not sent", cx));
+        });
+        until_nodes(&window, "the person's words", |nodes| nodes.iter().any(|n| n.value.as_deref() == Some("the person’s own words, not sent")));
+        let trees = lint.trees(&WindowOptions::new("Drawn", 320.0, 200.0), move |_| crate::pin_draw::PinDrawing::fresh(pinned.clone(), 290.0, Vec::new(), None, Default::default()));
+        let fields: Vec<Option<String>> = trees[0].1.iter().filter(|n| n.role == "TextInput").map(|n| n.value.clone()).collect();
+        assert_eq!(fields, [Some("as the view starts it".to_owned())]);
+        window.close();
+    }
+
+    /// A pin across the whole tab is as wide as the columns under it, together, edge to
+    /// edge: in one column (the tabs folded into their pop-up, and not), in two and in three.
+    /// (Fault: with the tabs folded, the columns were laid out for a panel's insets the page
+    /// doesn't have, 16 points narrower than the well, and a wide pin stood 15 points past
+    /// them; the agent's picture at the person's width was drawn that much narrower: the
+    /// lead's review of A, 2026-12-09.)
+    #[test]
+    fn a_wide_pin_is_as_wide_as_the_columns_under_it() {
+        let _lint = olo_kit::lint::Lint::new();
+        let text = |t: &str| serde_json::json!({ "type": "text", "text": t });
+        let titles = ["Alpha", "Beta", "Gamma"];
+        let mut pins = vec![decisions(1)];
+        pins.extend(titles.iter().map(|t| pin(&t.to_lowercase(), t, false, text(t), Value::Null, 1)));
+        let mut seen = std::collections::BTreeSet::new();
+        for width in [560.0f32, 780.0, 1100.0, 1600.0] {
+            let shown = pins.clone();
+            let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", width, 800.0), move |cx| on_pins(shown.clone(), None, cx));
+            let nodes = until_nodes(&window, "the pins", |nodes| ["Decisions"].iter().chain(&titles).all(|t| named(nodes, "Group", t).len() == 1));
+            let edges = |title: &str| named(&nodes, "Group", title).first().map(|n| (n.x, n.x + n.width)).unwrap();
+            let wide = edges("Decisions");
+            let columns: Vec<(f32, f32)> = titles.iter().map(|t| edges(t)).collect();
+            let (left, right) = (columns.iter().map(|c| c.0).fold(f32::MAX, f32::min), columns.iter().map(|c| c.1).fold(f32::MIN, f32::max));
+            let folded = ask(&window, |app, _| app.tabs_folded);
+            assert!((wide.0 - left).abs() <= 1.0 && (wide.1 - right).abs() <= 1.0, "{width} wide (tabs folded: {folded}): the wide pin {wide:?}, the columns {left}…{right}");
+            let mut lefts: Vec<i32> = columns.iter().map(|c| c.0.round() as i32).collect();
+            lefts.sort_unstable();
+            lefts.dedup();
+            seen.insert((lefts.len(), folded));
+            window.close();
+        }
+        let across: std::collections::BTreeSet<usize> = seen.iter().map(|(n, _)| *n).collect();
+        assert!(across.len() == 3 && seen.contains(&(1, true)) && seen.contains(&(1, false)), "not every layout was tried: {seen:?}");
+    }
+
+    /// A pin of a project the app isn't showing is drawn for its agent from its own project:
+    /// its picture is fetched there. (Fault: an app showing t, asked for a pin of b, fetched
+    /// its picture from t, was told there is no such item, and its agent was told the
+    /// picture couldn't be shown where the person sees it: the lead's review of A,
+    /// 2026-12-09.)
+    #[test]
+    fn a_pin_of_another_project_is_drawn_with_its_own_pictures() {
+        let _lint = olo_kit::lint::Lint::new();
+        let mut png = Vec::new();
+        image::RgbaImage::new(8, 6).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let sha: String = sha2::Sha256::digest(&png).iter().map(|b| format!("{b:02x}")).collect();
+        let dir = host_dir("pin-draw-other");
+        let sock = dir.join("d.sock");
+        let (_, fetched) = pins_host(&sock, vec![("i-shot".into(), png)], 0);
+        let conn = conn_to(&sock);
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 760.0), move |cx| on_pins(Vec::new(), Some(conn), cx));
+        let mut theirs = pin("shot", "Shot", false, serde_json::json!({ "type": "picture", "picture": "shot" }), Value::Null, 1);
+        theirs.tree_id = "b".into();
+        theirs.pictures = vec![olo_armada_proto::PinPicture { key: "shot".into(), item_id: "i-shot".into(), name: "shot.png".into(), size: 1, sha256: sha, width: 8, height: 6 }];
+        ask(&window, move |app, cx| app.pin_draw_asked(1, Box::new(theirs), cx));
+        assert_eq!(fetched.recv_timeout(WAIT).ok().as_deref(), Some("b/i-shot"), "its picture fetched from another project");
+        window.close();
     }
 
     /// A grid's row's words and its buttons' labels stand on one line, to the device pixel,

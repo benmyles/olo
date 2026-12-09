@@ -4,6 +4,12 @@
 //! It has a size and a scale and says so as a compositor would (a resize
 //! asked for is given at once); nothing is rasterised or shown. Its atlas
 //! hands out tiles of the right sizes without keeping their pixels.
+//!
+//! An offscreen window (`WindowKind::Offscreen`) is one of these, at the
+//! scale it was opened for: where there's a GPU (a program on a display)
+//! it is given the context's atlas and a renderer of its own, and the
+//! frame drawn after a capture (`PlatformWindow::capture`) is read back
+//! as a PNG; where there isn't, a capture says so in words.
 
 use std::{
     cell::RefCell,
@@ -35,15 +41,40 @@ struct State {
 
 pub(crate) struct HeadlessWindow {
     state: Rc<RefCell<State>>,
-    atlas: Arc<HeadlessAtlas>,
+    atlas: Arc<dyn PlatformAtlas>,
+    /// An offscreen window's: it was opened as one.
+    offscreen: bool,
+    /// Where it draws, for an offscreen window with a GPU.
+    renderer: Option<RefCell<crate::platform::blade::OffscreenRenderer>>,
+    /// What hears the next frame drawn (`PlatformWindow::capture`).
+    capture: Capture,
 }
+
+type Capture = RefCell<Option<Box<dyn FnOnce(Result<crate::OffscreenPicture, String>) + Send>>>;
 
 impl HeadlessWindow {
     pub(crate) fn new(params: WindowParams) -> HeadlessWindow {
+        let (offscreen, scale) = match params.kind {
+            crate::WindowKind::Offscreen { scale_hundredths } => (true, scale_hundredths as f32 / 100.0),
+            _ => (false, 1.0),
+        };
         HeadlessWindow {
-            state: Rc::new(RefCell::new(State { size: params.bounds.size, scale: 1.0, title: String::new(), callbacks: Callbacks::default() })),
+            state: Rc::new(RefCell::new(State { size: params.bounds.size, scale, title: String::new(), callbacks: Callbacks::default() })),
             atlas: Arc::new(HeadlessAtlas::default()),
+            offscreen,
+            renderer: None,
+            capture: RefCell::new(None),
         }
+    }
+
+    /// An offscreen window that draws (`WindowKind::Offscreen`), with
+    /// the GPU's context: its glyphs and pictures in the context's atlas,
+    /// drawn into a texture of its own.
+    pub(crate) fn offscreen(params: WindowParams, context: &crate::platform::blade::BladeContext) -> HeadlessWindow {
+        let mut window = HeadlessWindow::new(params);
+        window.atlas = context.atlas();
+        window.renderer = Some(RefCell::new(crate::platform::blade::OffscreenRenderer::new(context)));
+        window
     }
 
     /// Says its size and scale as a compositor would.
@@ -131,7 +162,33 @@ impl PlatformWindow for HeadlessWindow {
 
     fn on_appearance_changed(&self, _: Box<dyn FnMut()>) {}
 
-    fn draw(&self, _: &Scene) {}
+    fn draw(&self, scene: &Scene) {
+        let Some(done) = self.capture.borrow_mut().take() else { return };
+        let Some(renderer) = &self.renderer else {
+            done(Err("there is no display here to draw on: it was laid out, not drawn".into()));
+            return;
+        };
+        let (size, scale) = {
+            let state = self.state.borrow();
+            (state.size, state.scale)
+        };
+        renderer.borrow_mut().draw(scene, size.to_device_pixels(scale), done);
+    }
+
+    fn capture(&self, done: Box<dyn FnOnce(Result<crate::OffscreenPicture, String>) + Send>) {
+        if !self.offscreen {
+            done(Err("this window has no display and draws nothing".into()));
+            return;
+        }
+        *self.capture.borrow_mut() = Some(done);
+    }
+
+    /// (An offscreen window's text is drawn for no display: greyscale,
+    /// hinted below 2×, as designed at 2× and more, where a display's
+    /// pixels are too small to need it.)
+    fn text_rendering(&self) -> crate::TextRendering {
+        if self.offscreen && self.state.borrow().scale >= 2.0 { crate::TextRendering::Unhinted } else { crate::TextRendering::default() }
+    }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
         self.atlas.clone()

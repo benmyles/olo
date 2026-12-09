@@ -426,6 +426,8 @@ impl ArmadaEngine {
             | Request::PinPlace { tree_id, .. }
             | Request::PinData { tree_id, .. }
             | Request::PinRemove { tree_id, .. }
+            | Request::PinFold { tree_id, .. }
+            | Request::PinLook { tree_id, .. }
             | Request::PinAction { tree_id, .. } => own(tree_id),
             // (Its lead every item; another agent what it sent: `files::request`.)
             Request::DeliveryList { tree_id } | Request::DeliveryRemove { tree_id, .. } => own(tree_id),
@@ -488,6 +490,9 @@ impl ArmadaEngine {
             | Request::ProfileSave { .. }
             | Request::PresenceUpdate { .. }
             | Request::PresenceList
+            // (A pin drawn for its agent is the person's app's answer: an agent's would be a
+            // picture of its own making shown as the person's.)
+            | Request::PinDrawn { .. }
             | Request::NotificationsDrain { .. }
             | Request::PtyAttach { .. }
             | Request::PtyInput { .. }

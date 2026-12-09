@@ -297,6 +297,29 @@ pub(crate) struct WindowCore {
 }
 
 /// What `list_items` makes.
+/// How long an offscreen window's drawing must go unchanged (no commit,
+/// no resize) before it's drawn ([`WindowCx::draw_offscreen`]).
+pub const OFFSCREEN_QUIET: Duration = Duration::from_millis(60);
+/// The longest an offscreen window waits for what it shows to settle:
+/// drawn then as it is.
+pub const OFFSCREEN_DEADLINE: Duration = Duration::from_millis(1500);
+/// The longest its frame takes to be read back, after the deadline.
+pub const OFFSCREEN_READ: Duration = Duration::from_millis(1500);
+
+/// An offscreen window's wait ([`WindowCx::draw_offscreen`]).
+#[derive(Default)]
+struct OffscreenWait {
+    done: Option<Box<dyn FnOnce(Result<crate::OffscreenPicture, String>, &mut WindowCx)>>,
+    opened: Option<Instant>,
+    /// Its commits when last looked at.
+    commits: u64,
+    /// Its frame was asked for.
+    asked: bool,
+    /// What it shows waits for something (a picture made on a worker): it is drawn once
+    /// that comes, or at the deadline ([`WindowCx::hold_offscreen`]).
+    held: bool,
+}
+
 struct Listing {
     items: Vec<Item>,
     layers: Vec<Layer>,
@@ -1361,6 +1384,7 @@ impl<'a> WindowCx<'a> {
                 self.dispatch_input(input)
             }
             WindowEvent::Ime(ime) => self.dispatch_ime(ime),
+            WindowEvent::Drawn(drawn) => self.offscreen_drawn(drawn),
             WindowEvent::Resized { size, scale } => self.resized(size, scale),
             // (Laid out and drawn as the looper goes idle, `flush_all`.)
             WindowEvent::Sized => self.core.awaits_size = false,
@@ -2148,6 +2172,96 @@ impl<'a> WindowCx<'a> {
     /// `build` makes: what belongs to this window and is told things by
     /// it at once (a menu, a tip, an alert), where a window of its own
     /// work gets a looper of its own (`open_window`).
+    /// Olo: `build`'s view laid out and drawn where nothing shows it, in
+    /// a window `size` points large (its view may resize it, as a window
+    /// that fits what it shows does) at `scale`, and read back as a PNG:
+    /// handed to `done` in that window's own context (what it laid out
+    /// can be read there: [`Self::cut_texts`], [`Self::agent_nodes`]),
+    /// which then closes. It is drawn once what it shows has settled (no
+    /// commit and no resize for [`OFFSCREEN_QUIET`]), or at
+    /// [`OFFSCREEN_DEADLINE`] as it is then; a frame not read back by
+    /// then is `Err`, in words, as is one where there's no GPU (a
+    /// program with no display: laid out all the same). Drawn by the
+    /// display thread with the windows' own pipelines and glyphs into a
+    /// texture of its own; the GPU's copy is waited for and the PNG made
+    /// on a worker, so no window's frame waits for it, and nothing the
+    /// window on screen draws is touched.
+    pub fn draw_offscreen<V: View>(
+        &mut self,
+        size: Size<Pixels>,
+        scale: f32,
+        build: impl FnOnce(&mut Cx<V>) -> V,
+        done: impl FnOnce(Result<crate::OffscreenPicture, String>, &mut WindowCx) + 'static,
+    ) -> Option<WindowId> {
+        let mut spec = crate::WindowSpec::new("", f32::from(size.width), f32::from(size.height));
+        spec.kind = crate::WindowKind::Offscreen { scale_hundredths: (scale.clamp(0.5, 4.0) * 100.0).round() as u16 };
+        spec.focus = false;
+        spec.resizable = false;
+        let window = self.open_window_here(spec, build)?;
+        let id = window.id;
+        with_window(self.looper, id, |cx| {
+            let wait = cx.window_state::<OffscreenWait>();
+            wait.done = Some(Box::new(done));
+            wait.opened = Some(Instant::now());
+            wait.commits = u64::MAX;
+            cx.offscreen_check();
+        });
+        Some(id)
+    }
+
+    /// An offscreen window: drawn now if what it shows has settled, else
+    /// looked at again in a moment ([`Self::draw_offscreen`]).
+    fn offscreen_check(&mut self) {
+        let commits = self.core.commits;
+        let pending = self.resize_pending() || self.core.needs_commit || !self.core.dirty_views.is_empty();
+        let id = self.core.id;
+        let (go, left) = {
+            let wait = self.window_state::<OffscreenWait>();
+            if wait.done.is_none() || wait.asked {
+                return;
+            }
+            let pending = pending || wait.held;
+            let waited = wait.opened.map_or(Duration::ZERO, |at| at.elapsed());
+            let go = (!pending && wait.commits == commits) || waited >= OFFSCREEN_DEADLINE;
+            wait.commits = commits;
+            wait.asked = go;
+            (go, (OFFSCREEN_DEADLINE + OFFSCREEN_READ).saturating_sub(waited))
+        };
+        if !go {
+            self.looper.after(OFFSCREEN_QUIET, move |looper| {
+                with_window(looper, id, |cx| cx.offscreen_check());
+            });
+            return;
+        }
+        display().post(move |on| {
+            if let Some(stage) = on.stage(id) {
+                stage.capture();
+            }
+        });
+        // (A frame that's never read back ends at the deadline.)
+        self.looper.after(left, move |looper| {
+            with_window(looper, id, |cx| cx.offscreen_drawn(Err(format!("it was not drawn within {:.1} s", (OFFSCREEN_DEADLINE + OFFSCREEN_READ).as_secs_f32()))));
+        });
+    }
+
+    /// In a window drawn offscreen ([`Self::draw_offscreen`]): what it
+    /// shows waits for something on its way (a picture made on a worker),
+    /// so it isn't drawn yet; `false` once it has come. Bounded all the
+    /// same: it is drawn at the deadline, held or not. Nothing elsewhere.
+    pub fn hold_offscreen(&mut self, held: bool) {
+        if let Some(wait) = self.core.kept.get_mut(&std::any::TypeId::of::<OffscreenWait>()).and_then(|kept| kept.downcast_mut::<OffscreenWait>()) {
+            wait.held = held;
+        }
+    }
+
+    /// An offscreen window's frame came back (or why not): its `done`
+    /// hears it, once, and the window closes.
+    fn offscreen_drawn(&mut self, drawn: Result<crate::OffscreenPicture, String>) {
+        let Some(done) = self.window_state::<OffscreenWait>().done.take() else { return };
+        done(drawn, self);
+        self.close_window();
+    }
+
     pub fn open_window_here<V: View>(&mut self, spec: crate::WindowSpec, build: impl FnOnce(&mut Cx<V>) -> V) -> Option<LocalWindow<V>> {
         let id = display().next_window_id();
         let title = spec.title.clone();

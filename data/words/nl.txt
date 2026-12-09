@@ -2920,6 +2920,15 @@ Codex
 Coding Agents
 Programmeeragenten
 
+Collapse
+Samenvouwen
+
+Collapse All
+Alles samenvouwen
+
+Collapse All Pins
+Alle pins samenvouwen
+
 Collection:
 Verzameling:
 
@@ -4749,6 +4758,15 @@ Helderheid van de rest van het scherm
 
 Everything it needs looked for, in {}.
 In {} is nagegaan of alle benodigde gegevens aanwezig zijn.
+
+Expand
+Uitvouwen
+
+Expand All
+Alles uitvouwen
+
+Expand All Pins
+Alle pins uitvouwen
 
 Export
 Exporteren
@@ -17557,6 +17575,10 @@ uw thuismap
 
 your own picture
 uw eigen afbeelding
+
+{1} columns don’t fit: {0}
+one: {1} kolom past niet: {0}
+other: {1} kolommen passen niet: {0}
 
 {n} Background Processes Lowered
 one: {n} achtergrondproces heeft lagere prioriteit

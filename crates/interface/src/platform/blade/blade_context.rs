@@ -38,6 +38,12 @@ impl PipelineCache {
 }
 
 impl BladeContext {
+    /// Olo: the windows' atlas, for one drawn by an offscreen renderer
+    /// (its glyphs and pictures are the windows').
+    pub(crate) fn atlas(&self) -> Arc<dyn crate::PlatformAtlas> {
+        self.atlas.clone()
+    }
+
     /// Olo: made off the thread that will open the first window, with
     /// its shader compiled, while the app starts (the context ~4.4 ms and
     /// the shader ~3 ms went after the first window was asked for).

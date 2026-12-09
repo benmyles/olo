@@ -1,8 +1,12 @@
-//! `oa pin set … --picture KEY=PATH… --wide on|off`: a pin's pictures and where it sits.
-//! Each picture is opened and decoded whole here, by the agent's own `oa`, as the format its
-//! first bytes say and no other, before anything is sent; the daemon, which holds the
-//! Vault's key, is given the bytes, reads their header and decodes none of them
-//! ([`olo_armada_proto::picture_header`]). Then the pin is set, naming what was sent.
+//! `oa pin set`, `oa pin data` and `oa pin look`: a pin's pictures and where it sits, and
+//! what it looks like. Each picture is opened and decoded whole here, by the agent's own
+//! `oa`, as the format its first bytes say and no other, before anything is sent; the
+//! daemon, which holds the Vault's key, is given the bytes, reads their header and decodes
+//! none of them ([`olo_armada_proto::picture_header`]). Then the pin is set, naming what was
+//! sent. Its answer is what the pin looks like, as the person's app draws it
+//! ([`ResponseData::PinLooked`]: a PNG in the agent's folder of pins' pictures, and in
+//! words what was cut), where the daemon draws pins for their agents
+//! (`DaemonStatus::pins` 2); a daemon older is asked for the pins alone, and that is said.
 
 use std::io::Read as _;
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -11,10 +15,10 @@ use std::path::Path;
 use olo_armada_proto::files::{FileAsk, size_said};
 use olo_armada_proto::{PIN_PICTURE_MAX_BYTES, PIN_PICTURE_MAX_PIXELS, PIN_PICTURE_MAX_SIDE, PIN_PICTURES_MOST, PictureKind, PinInfo, PinPictureSet, Request, ResponseData, RpcEnvelope, RpcReply};
 
-/// Whether `oa pin set` was asked for pictures or a place: what a daemon older passes over
-/// without a word, so these go by [`set`], which asks it first.
+/// Whether this is `oa pin set`, `data` or `look`: what a daemon older passes over without a
+/// word (pictures, a place, a look), so these go by [`set`], which asks it first.
 pub fn asks_more(args: &[String]) -> bool {
-    args.first().is_some_and(|a| a == "pin") && args.get(1).is_some_and(|a| a == "set") && args.iter().any(|a| a == "--picture" || a == "--wide")
+    args.first().is_some_and(|a| a == "pin") && args.get(1).is_some_and(|a| a == "set" || a == "data" || a == "look")
 }
 
 /// `oa pin set` with pictures or a place, run: the exit code.
@@ -38,14 +42,17 @@ fn set_at(sock: &Path, args: &[String], json: bool) -> i32 {
         }
     };
     let mut req = match crate::cli::parse_request(&rest) {
-        Ok(req @ Request::PinSet { .. }) => req,
+        Ok(req @ (Request::PinSet { .. } | Request::PinData { .. } | Request::PinLook { .. })) => req,
         Ok(_) => return 2,
         Err(e) => {
             eprintln!("error: {e}");
             return 2;
         }
     };
-    let Request::PinSet { name, pictures, .. } = &mut req else { return 2 };
+    // (A picture asked for is written by this `oa`, as whoever runs it: never by the daemon
+    // at a path it is given.)
+    let out = crate::cli::flag_val(args, "--out");
+    let more = asked.len() + usize::from(args.iter().any(|a| a == "--wide"));
     // (Every one read before anything is sent: where one can't be, nothing of the pin changes.)
     let mut read = Vec::new();
     for (key, path) in asked {
@@ -57,18 +64,34 @@ fn set_at(sock: &Path, args: &[String], json: bool) -> i32 {
             }
         }
     }
-    match call(sock, Request::DaemonStatus).map(|r| r.data) {
-        Ok(Some(ResponseData::DaemonStatus(status))) if status.pins >= 1 => {}
-        Ok(_) => {
-            eprintln!("error: olo-armadad here is older than pins’ pictures and Full Width (`oa status` says its version): update Olo on this host");
-            return 1;
-        }
+    let level = match call(sock, Request::DaemonStatus).map(|r| r.data) {
+        Ok(Some(ResponseData::DaemonStatus(status))) => status.pins,
+        Ok(_) => 0,
         Err(why) => {
             eprintln!("error: {why}");
             return 1;
         }
+    };
+    if more > 0 && level < 1 {
+        eprintln!("error: olo-armadad here is older than pins’ pictures and Full Width (`oa status` says its version): update Olo on this host");
+        return 1;
     }
-    if !read.is_empty() {
+    // (A daemon older than a pin's picture for its agent: the pins it answers, and that said.)
+    let older = level < 2;
+    match &mut req {
+        Request::PinLook { .. } if older => {
+            eprintln!("error: olo-armadad here is older than a pin’s picture (`oa status` says its version): update Olo on this host");
+            return 1;
+        }
+        Request::PinSet { look, .. } | Request::PinData { look, .. } if older && *look => {
+            *look = false;
+            eprintln!("(olo-armadad here is older than a pin’s picture: none is drawn. Update Olo on this host to see your pins as the person does.)");
+        }
+        _ => {}
+    }
+    if let Request::PinSet { name, pictures, .. } = &mut req
+        && !read.is_empty()
+    {
         let mut set = Vec::new();
         for (key, picture) in read {
             let size = picture.bytes.len() as u64;
@@ -92,17 +115,62 @@ fn set_at(sock: &Path, args: &[String], json: bool) -> i32 {
             eprintln!("error ({}): {}", reply.error_code.as_deref().unwrap_or("error"), reply.error.as_deref().unwrap_or("unknown error"));
             1
         }
-        Ok(reply) => {
-            if let Some(ResponseData::Pins(pins)) = &reply.data {
+        Ok(reply) => match &reply.data {
+            Some(ResponseData::Pins(pins)) => {
                 print(pins);
+                0
             }
-            0
-        }
+            Some(ResponseData::PinLooked(looked)) => looked_out(looked, out.as_deref()),
+            _ => 0,
+        },
         Err(why) => {
             eprintln!("error: {why}");
             1
         }
     }
+}
+
+/// What a pin looks like, said ([`ResponseData::PinLooked`]): each picture (where it is, or
+/// written at `out`), and what was cut. The exit code: 1 where `out` couldn't be written.
+fn looked_out(looked: &olo_armada_proto::PinLooked, out: Option<&str>) -> i32 {
+    use base64::Engine as _;
+    let mut code = 0;
+    println!("pin {} of {}", looked.name, looked.tree_id);
+    for (i, picture) in looked.pictures.iter().enumerate() {
+        let size = format!("{:.0} × {:.0} points at {}×{}", picture.width, picture.height, picture.scale, if picture.dark { ", dark" } else { "" });
+        let at = match (out, &picture.png) {
+            // (The first, the narrowest, at OUT; another beside it, its width in its name.)
+            (Some(out), Some(png)) => {
+                let path = if i == 0 { out.to_owned() } else { format!("{}-{:.0}.png", out.trim_end_matches(".png"), picture.width) };
+                match base64::engine::general_purpose::STANDARD.decode(png).map_err(|e| e.to_string()).and_then(|bytes| std::fs::write(&path, bytes).map_err(|e| e.to_string())) {
+                    Ok(()) => path,
+                    Err(why) => {
+                        eprintln!("error: {path}: {why}");
+                        code = 1;
+                        continue;
+                    }
+                }
+            }
+            _ => picture.path.clone().unwrap_or_else(|| "(not kept: ask with --out FILE)".into()),
+        };
+        println!("  picture {}: {at} ({size})", i + 1);
+        if let Some(taller) = picture.taller {
+            println!("    only its top: the pin is {taller:.0} points tall");
+        }
+        for said in picture.decided.iter().chain(&picture.findings) {
+            println!("    {said}");
+        }
+    }
+    if let Some(why) = &looked.no_picture {
+        println!("  no picture: {why}");
+    }
+    for said in &looked.caps {
+        println!("  {said}");
+    }
+    if looked.pictures.iter().all(|p| p.decided.is_empty() && p.findings.is_empty()) && looked.caps.is_empty() && looked.no_picture.is_none() {
+        println!("  nothing of it is cut");
+    }
+    code
 }
 
 /// `oa pin list`'s lines: each pin, where it sits, and its pictures.
