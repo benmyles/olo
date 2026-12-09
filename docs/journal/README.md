@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Armada: Activity's rows say what, who and when in German
+
+*21:23* — German's Activity (2×, light, as dana), before over after. Before, every row showed its kind's icon alone: the painter knew a column by its title read back as shown, and Was, Wer and Wann were no column it knew, so nothing was drawn under them and each row was named nothing to an agent reading the window (in every language but English). Now each column is made with a key of its own, and the rows say what passed, who (a person's mark, then their name) and when, as in English; in a vertical third Who gives way and What is cut, as there.
+
+![Armada: Activity's rows say what, who and when in German](2026-12-09/212335-armada-activity-s-rows-say-what-who-and-when-in-.png)
+
 ### Armada: Activity's footer and a pin file's note in German and Russian
 
 *20:47* — Left, German's Activity in a vertical half (2×, light), before over after: by widths sized for English its footer set “Geprüft um 7:28 PM” 3.5 points past the page's side; now each part comes only where it fits whole, as wide as it is in the language shown, Im Ordner zeigen giving way first and the time at the page's side. Right, a pin file in Russian in a vertical third, its Сохранить gone under its name: its note now stands a control's room under the button, where it stood 2 points (found-6 c, found-6 d).

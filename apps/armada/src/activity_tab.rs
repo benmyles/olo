@@ -871,14 +871,18 @@ impl ArmadaApp {
         let who_w = (longest.ceil() + 2.0 * m::CELL_INSET).clamp(80.0, 150.0);
         const WHEN_W: f32 = 88.0;
         let fixed = NEW_W + ICON_W;
-        let cols: Vec<Column> = if table_w >= fixed + 220.0 + who_w + WHEN_W {
-            vec![Column::new("", NEW_W), Column::new("", ICON_W), Column::new("What", table_w - fixed - who_w - WHEN_W), Column::new("Who", who_w), Column::new("When", WHEN_W).right()]
+        // (Each column with the painter's key for it, kept as it is made: its title is the
+        // person's language's, and read back it matched no key but in English, whose rows
+        // alone drew their words, who and when; rows-words.)
+        let (new, icon) = (("new", Column::new("", NEW_W)), ("icon", Column::new("", ICON_W)));
+        let keyed: Vec<(&'static str, Column)> = if table_w >= fixed + 220.0 + who_w + WHEN_W {
+            vec![new, icon, ("What", Column::new("What", table_w - fixed - who_w - WHEN_W)), ("Who", Column::new("Who", who_w)), ("When", Column::new("When", WHEN_W).right())]
         } else if table_w >= fixed + 180.0 + WHEN_W {
-            vec![Column::new("", NEW_W), Column::new("", ICON_W), Column::new("What", table_w - fixed - WHEN_W), Column::new("When", WHEN_W).right()]
+            vec![new, icon, ("What", Column::new("What", table_w - fixed - WHEN_W)), ("When", Column::new("When", WHEN_W).right())]
         } else {
-            vec![Column::new("", NEW_W), Column::new("", ICON_W), Column::new("What", (table_w - fixed).max(120.0))]
+            vec![new, icon, ("What", Column::new("What", (table_w - fixed).max(120.0)))]
         };
-        let names: Vec<&'static str> = cols.iter().enumerate().map(|(i, c)| if i == 0 { "new" } else if i == 1 { "icon" } else { column_title(c) }).collect();
+        let (names, cols): (Vec<&'static str>, Vec<Column>) = keyed.into_iter().unzip();
         let table = ColumnListView::new(cx, "activity-items", &self.activity.list, cols, rows, move |this: &Self, cell: &mut Cell, g: &mut Painter| {
             let Some(item) = this.activity.items.get(cell.row) else { return };
             let p = theme::palette();
@@ -1185,11 +1189,6 @@ fn is_persons(item: &ActivityItem) -> bool {
 /// name is.
 const WHO_MARK_ROOM: f32 = m::CELL_INSET + olo_kit::person::MARK_ROW;
 
-/// A column's title, as given (each title once).
-fn column_title(c: &Column) -> &'static str {
-    ["What", "Who", "When"].into_iter().find(|t| c.title.as_ref() == *t).unwrap_or("")
-}
-
 /// A note as the details show it: its first three lines, at most 240 characters.
 fn note_shown(note: &str) -> String {
     let lines: Vec<&str> = note.lines().filter(|l| !l.trim().is_empty()).collect();
@@ -1375,6 +1374,43 @@ mod tests {
         });
         let (folded, unfolded) = folded_and_not(&window, |nodes| columns(nodes).iter().any(|(title, _)| title == "When"));
         assert_eq!(columns(&folded), columns(&unfolded), "the list's columns folded, and unfolded in a page as wide");
+        window.close();
+    }
+
+    /// Each row of the list says what passed, who and when, in the language shown as in
+    /// English, to the person and to an agent reading the window: an agent's item and a
+    /// person's (their mark, then their name). In German, run alone in a process of its own.
+    /// (Fault: the painter knew a column by its title read back as shown, and "Was", "Wer"
+    /// and "Wann" were no column it knew: in German every row showed its icon alone and was
+    /// named nothing, rows-words.)
+    #[test]
+    fn each_row_says_what_who_and_when_in_the_language_shown() {
+        use crate::projects::test_host::{alone_in, ask, drawn_sized};
+        let german = alone_in("de", "activity_tab::tests::each_row_says_what_who_and_when_in_the_language_shown");
+        let _lint = olo_kit::lint::Lint::new();
+        let config = crate::config::ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Olo Agent Armada", 900.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        assert_eq!(olo_kit::words::tr("When") != "When", german, "German in its own process alone: no catalog for it in Olo's data?");
+        // (Three and a half hours ago: said the same however long the test takes.)
+        let at = olo_armada_proto::now_ms() - 12_600_000;
+        let said = [("b-api asked for a review of the refund tests", "b-api"), ("sam pinned “Decisions”", "sam")];
+        ask(&window, move |app, cx| {
+            app.connecting = true;
+            app.active_tree = Some("t".into());
+            app.tab = MainTab::Activity;
+            let [(agents, agent), (persons, person)] = said;
+            app.activity.items = vec![
+                ActivityItem { line: agents.into(), by: Some(agent.into()), at_ms: at, ..item(2) },
+                ActivityItem { line: persons.into(), person: Some(person.into()), at_ms: at, seen: true, ..item(1) },
+            ];
+            app.activity_sync_rows();
+            app.activity.listed = true;
+            cx.invalidate();
+        });
+        let rows = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().filter(|n| n.role == "Row").map(|n| n.name.clone().unwrap_or_default()).collect::<Vec<_>>();
+        let (nodes, _) = drawn_sized(&window, 900.0, 680.0, |nodes| rows(nodes).len() == 2);
+        let when = crate::board::said_when(at);
+        assert_eq!(rows(&nodes), said.map(|(what, who)| format!("{what}  {who}  {when}")), "the rows, each what, who and when");
         window.close();
     }
 
