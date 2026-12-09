@@ -1257,6 +1257,7 @@ mod tests {
             screen_key: String::new(),
             words_from: String::new(),
             shown_whole: true,
+            unread: false,
         });
         state(&eng, "b-1", asked.clone());
         event(&eng, "b-1", EventKind::ApprovalNeeded, "b-1 asks to run: rm -rf target", serde_json::to_value(&asked).unwrap());
@@ -1814,6 +1815,7 @@ mod tests {
             screen_key: String::new(),
             words_from: String::new(),
             shown_whole: true,
+            unread: false,
         };
         state(&eng, "b-2", AgentState::WaitingApproval(stands));
         let unread = event(&eng, "c-1", EventKind::JobFinished, "job `build` failed (exit 2)", serde_json::json!({ "job_id": "j-1", "status": "failed" }));

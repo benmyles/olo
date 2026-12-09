@@ -1334,6 +1334,9 @@ Responder Sí: se ejecuta, sin preguntar a nadie
 Answer after:
 Responder tras:
 
+Answer in Terminal
+Responder en el terminal
+
 Answer questions about the forecast
 Responder preguntas sobre la previsión
 
@@ -6453,6 +6456,9 @@ Los inicios de sesión de sus cuentas se quitan con él: para volver a usar esas
 
 Its app password isn’t in the keyring: remove it and add it again.
 Su contraseña de app no está en el llavero: quítala y vuelve a añadirla.
+
+Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
+Su cuadro es más alto que su terminal, así que no se puede responder aquí: respóndelo en el terminal de abajo.
 
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Motivo de la comprobación para el último, abajo: {}. {} muestra los demás.
@@ -18085,6 +18091,15 @@ Se quedaron en la papelera: {} y {} más.
 
 {} asked for, none waited for
 {} pedidos, sin espera
+
+{} asks for an approval
+{} pide una aprobación
+
+{} asks to run a command
+{} pide ejecutar un comando
+
+{} asks to use {}
+{} pide usar {}
 
 {} at {}
 {} a las {}

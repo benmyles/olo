@@ -440,6 +440,7 @@ Answer Yes
 Answer Yes for {} to the commands Claude Code keeps for a person?
 Answer Yes: it runs, with nobody asked
 Answer after:
+Answer in Terminal
 Answer questions about the forecast
 Answer questions about your calendars
 Answer questions in the command palette
@@ -2138,6 +2139,7 @@ Its Conversations Couldn’t Be Listed
 Its Group to Another Window
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 Its app password isn’t in the keyring: remove it and add it again.
+Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Its check’s reason: {}.
 Its click is its own: a resting palm can't press.
@@ -5976,6 +5978,9 @@ your own picture
 {} applications are keeping the display awake.
 {} are typing…
 {} asked for, none waited for
+{} asks for an approval
+{} asks to run a command
+{} asks to use {}
 {} at {}
 {} backups
 {} backups and the unfinished one

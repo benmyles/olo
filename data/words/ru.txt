@@ -1348,6 +1348,9 @@ Answer Yes: it runs, with nobody asked
 Answer after:
 Отвечать через:
 
+Answer in Terminal
+Ответить в терминале
+
 Answer questions about the forecast
 Отвечать на вопросы о прогнозе
 
@@ -6519,6 +6522,9 @@ Its accounts’ sign-ins are removed with it: to use those accounts again, sign 
 
 Its app password isn’t in the keyring: remove it and add it again.
 Пароля приложения нет в связке ключей. Удалите учётную запись и добавьте её заново.
+
+Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
+Его окно выше его терминала, поэтому ответить здесь нельзя: ответьте в терминале ниже.
 
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Причина проверки для последнего, ниже: {}. {} показывает остальные.
@@ -18387,6 +18393,15 @@ other: {n} уже были там.
 
 {} asked for, none waited for
 запрошено {}, не ждали
+
+{} asks for an approval
+{} просит одобрения
+
+{} asks to run a command
+{} просит выполнить команду
+
+{} asks to use {}
+{} просит использовать {}
 
 {} at {}
 {} в {}

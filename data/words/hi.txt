@@ -1334,6 +1334,9 @@ Answer Yes: it runs, with nobody asked
 Answer after:
 इतनी देर बाद जवाब दें:
 
+Answer in Terminal
+टर्मिनल में जवाब दें
+
 Answer questions about the forecast
 मौसम के पूर्वानुमान पर सवालों के जवाब दें
 
@@ -6453,6 +6456,9 @@ Its accounts’ sign-ins are removed with it: to use those accounts again, sign 
 
 Its app password isn’t in the keyring: remove it and add it again.
 इसका ऐप पासवर्ड कीरिंग में नहीं है। खाते को हटाकर फिर जोड़ें।
+
+Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
+इसका बॉक्स इसके टर्मिनल से ऊँचा है, इसलिए इसका जवाब यहाँ नहीं दिया जा सकता: नीचे के टर्मिनल में इसका जवाब दें।
 
 Its check’s reason for the latest, below: {}. {} lists the rest.
 आख़िरी के लिए जाँच का कारण, नीचे: {}। बाकी {} में दिखते हैं।
@@ -18085,6 +18091,15 @@ other: {n} पहले से वहाँ थे।
 
 {} asked for, none waited for
 {} माँगे गए, किसी का इंतज़ार नहीं
+
+{} asks for an approval
+{} मंज़ूरी माँग रहा है
+
+{} asks to run a command
+{} एक कमांड चलाने की अनुमति माँग रहा है
+
+{} asks to use {}
+{} {} का उपयोग करने की अनुमति माँग रहा है
 
 {} at {}
 {} को {}

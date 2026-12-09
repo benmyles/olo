@@ -85,6 +85,14 @@ pub struct ApprovalBox {
     /// daemon before 2026-12-08 has no word: false, not whole, the safe way round.
     #[serde(default)]
     pub shown_whole: bool,
+    /// A box Claude Code draws taller than its terminal shows, its call scrolled away and
+    /// its rows read as no request, a question or nothing: known from its hook's report of
+    /// the request alone (`words_from` "hook", the call whole in `command`). It has no
+    /// choices, and nothing is typed into it, by the daemon, Auto Approve or anyone's answer:
+    /// a person answers it in its terminal (ARMADA-HOST-4 B4). False on every box a daemon
+    /// before it raised.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unread: bool,
 }
 
 /// Structured non-approval question (either blocking or Codex mid-turn queued).
@@ -440,6 +448,17 @@ pub struct AgentView {
     /// When its agent was saved: from a daemon whose status says `ordered_views`, each save
     /// later than every one before, so the later of two views of one agent is the newer.
     pub updated_at: i64,
+    /// When the daemon made this view, in its own order: each later than every view it made
+    /// before, a list's and a push's alike, and past every one the build before it made
+    /// (`ArmadaEngine::view_order`). Two views of one save (a countdown's start pushed, a
+    /// list read before it) are told apart by it. Stamped by the daemon alone, never read
+    /// from a request; 0 from a daemon before 2026-12-08, compared as before.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub view_order: u64,
+}
+
+fn is_zero_u64(n: &u64) -> bool {
+    *n == 0
 }
 
 /// A start waiting by the clock ([`AgentView::start_waits`]).
@@ -478,7 +497,8 @@ impl AgentView {
     /// to be let go where views are ordered (a push that waited behind a list read after
     /// it, or one the daemon sent late, put a working terminal back to "Starting").
     pub fn older_than(&self, shown: &AgentView) -> bool {
-        self.agent_id == shown.agent_id && self.updated_at < shown.updated_at
+        self.agent_id == shown.agent_id
+            && (self.updated_at < shown.updated_at || (self.updated_at == shown.updated_at && self.view_order != 0 && self.view_order < shown.view_order))
     }
 
     /// Whether it needs a person now (`AgentState::needs_attention`): not while Auto

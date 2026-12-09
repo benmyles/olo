@@ -265,6 +265,12 @@ impl ArmadaEngine {
         self.auto_answers.lock().unwrap_or_else(|e| e.into_inner()).get(key).is_some_and(|v| v.iter().any(|c| c.held && !c.stopped))
     }
 
+    /// Whether `key`'s hook's request `ask` is held for its countdown, not stopped: its
+    /// hook has spoken, and no other word of it is coming.
+    pub(super) fn auto_answer_holds_ask(&self, key: &(String, String), ask: u64) -> bool {
+        self.auto_answers.lock().unwrap_or_else(|e| e.into_inner()).get(key).is_some_and(|v| v.iter().any(|c| c.ask == Some(ask) && c.held && !c.stopped))
+    }
+
     /// The hook's road: holds `me`'s hook's answer to request `ask` (asking `words`) for
     /// its countdown, which shows from now, box or none. As it ends, `still` judges the
     /// call again, its agent read again (its never list, read-only, Auto Approve still on):
@@ -395,6 +401,19 @@ impl ArmadaEngine {
                 && let Some(c) = all.iter_mut().find(|c| c.ask == Some(ask) && c.held && !c.stopped)
             {
                 c.approval_id = Some(box_.approval_id.clone());
+            }
+            // (A box taller than its terminal (`ApprovalBox::unread`): nothing is typed into it.
+            // A request its hook holds is answered through its hook; else it is a person's,
+            // said once, one its never list declined too. (`is.denied` is no help here: a box
+            // not shown whole is refused, and an unread box never is.))
+            if box_.unread {
+                let held = all.iter().any(|c| c.held && !c.stopped && (c.approval_id.as_deref() == Some(box_.approval_id.as_str()) || (is.ask.is_some() && c.ask == is.ask)));
+                if held || all.iter().any(|c| c.stopped && c.approval_id.as_deref() == Some(box_.approval_id.as_str())) {
+                    return Look::Wait;
+                }
+                all.retain(|c| c.approval_id.as_deref() != Some(box_.approval_id.as_str()));
+                all.push(Countdown::persons(&box_.approval_id, now));
+                return Look::Leave("its box is taller than its terminal shows, so it can’t be read to answer: a person’s, in its terminal");
             }
             // (Nothing keeps a box quiet past its countdown. One over this box whose time has
             // passed, its answer not begun and no hook holding it, is a person's

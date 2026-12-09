@@ -1141,7 +1141,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
         Some("daemon") => match a(1) {
             Some("status") => Ok(Request::DaemonStatus),
             Some("hold") => {
-                let until = flag_val(args, "--until").and_then(|s| s.parse::<i64>().ok()).ok_or("missing --until <epoch_ms>")?;
+                let until = i64::try_from(number::<u64>(args, "--until")?.ok_or("missing --until <epoch_ms>")?).map_err(|_| "--until takes a time in milliseconds since 1970".to_owned())?;
                 Ok(Request::DaemonHold { until_epoch_ms: Some(until), reason: flag_val(args, "--reason") })
             }
             Some("unhold") => Ok(Request::DaemonHold { until_epoch_ms: None, reason: None }),
@@ -1170,7 +1170,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             }
             Some("get") => Ok(Request::TreeGet { tree_id: a(2).ok_or("missing TREE")?.into() }),
             Some("export") => Ok(Request::TreeExport { tree_id: a(2).ok_or("missing TREE")?.into() }),
-            Some("up") => Ok(Request::TreeUp { tree_id: a(2).ok_or("missing TREE")?.into(), tag: flag_val(args, "--tag"), stagger_ms: flag_val(args, "--stagger-ms").and_then(|s| s.parse().ok()) }),
+            Some("up") => Ok(Request::TreeUp { tree_id: a(2).ok_or("missing TREE")?.into(), tag: flag_val(args, "--tag"), stagger_ms: number(args, "--stagger-ms")? }),
             Some("adopt") => {
                 Ok(Request::TreeAdopt { tree_id: a(2).ok_or("missing TREE")?.into(), new_owner_handle: a(3).ok_or("missing HANDLE")?.into(), from_fork: args.iter().any(|x| x == "--from-fork") })
             }
@@ -1180,7 +1180,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                 Ok(Request::TreeDrain {
                     selector: TargetSelector { tree_id, tag: flag_val(args, "--tag"), provider: flag_val(args, "--provider"), provider_account: flag_val(args, "--account"), ..Default::default() },
                     pause_only,
-                    timeout_secs: flag_val(args, "--timeout").and_then(|s| s.parse().ok()).unwrap_or(120),
+                    timeout_secs: number(args, "--timeout")?.unwrap_or(120),
                     message: flag_val(args, "--message"),
                 })
             }
@@ -1195,7 +1195,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                 Ok(Request::TreeRestore {
                     selector: TargetSelector { tree_id, tag: flag_val(args, "--tag"), ..Default::default() },
                     swap_account,
-                    stagger_ms: flag_val(args, "--stagger-ms").and_then(|s| s.parse().ok()),
+                    stagger_ms: number(args, "--stagger-ms")?,
                     message: flag_val(args, "--message"),
                 })
             }
@@ -1302,7 +1302,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
         Some("read") => Ok(Request::AgentRead {
             tree_id: a(1).ok_or("missing TREE")?.into(),
             handle: a(2).ok_or("missing HANDLE")?.into(),
-            lines: flag_val(args, "--lines").and_then(|s| s.parse().ok()).unwrap_or(120),
+            lines: number(args, "--lines")?.unwrap_or(120),
             raw: args.iter().any(|x| x == "--raw"),
         }),
         Some("ack-drain") => Ok(Request::AgentAckDrain { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into() }),
@@ -1342,12 +1342,12 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
         }),
         Some("watch") => Ok(Request::Watch {
             tree_id: a(1).ok_or("missing TREE")?.into(),
-            since: flag_val(args, "--since").and_then(|s| s.parse().ok()),
+            since: number(args, "--since")?,
             role_cursor: flag_val(args, "--role"),
             kinds: crate::cli_wait::kinds_of(&flag_vals(args, "--kind"))?,
-            timeout_secs: flag_val(args, "--timeout").and_then(|s| s.parse().ok()).unwrap_or(60),
-            limit: flag_val(args, "--limit").and_then(|s| s.parse().ok()).unwrap_or(100),
-            ack_seq: flag_val(args, "--ack").and_then(|s| s.parse().ok()),
+            timeout_secs: number(args, "--timeout")?.unwrap_or(60),
+            limit: number(args, "--limit")?.unwrap_or(100),
+            ack_seq: number(args, "--ack")?,
             auto_ack: args.iter().any(|x| x == "--auto-ack"),
             handles: flag_vals(args, "--handle"),
             full: args.iter().any(|x| x == "--full"),
@@ -1487,7 +1487,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             tree_id: a(1).ok_or("missing TREE")?.into(),
             handle: a(2).ok_or("missing HANDLE")?.into(),
             approval_id: a(3).ok_or("missing APPROVAL_ID")?.into(),
-            choice_index: a(4).and_then(|s| s.parse().ok()).ok_or("missing CHOICE index")?,
+            choice_index: whole("CHOICE", &a(4).into_iter().collect::<Vec<_>>())?.ok_or("missing CHOICE index")?,
             allow_mode_change: args.iter().any(|x| x == "--allow-mode-change"),
             reason: flag_val(args, "--reason"),
         }),
@@ -1572,13 +1572,12 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                     None => Err("--kind takes a kind: file, pin, wants, agent, job or people".to_owned()),
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let number = |flag: &str| flag_val(args, flag).map(|v| v.parse::<u64>().map_err(|_| format!("{flag} takes a number"))).transpose();
             Ok(Request::ActivityList {
                 tree_id,
                 kinds,
                 archived: has("--archived"),
-                before_seq: number("--before")?,
-                limit: number("--limit")?.map_or(0, |n| n.min(u64::from(u32::MAX)) as u32),
+                before_seq: number(args, "--before")?,
+                limit: number::<u64>(args, "--limit")?.map_or(0, |n| n.min(u64::from(u32::MAX)) as u32),
                 news_after: None,
             })
         }
@@ -1682,12 +1681,17 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             Some("list") => Ok(Request::ScreenList),
             Some("create" | "start") => {
                 let name = a(2).ok_or("missing NAME")?.to_owned();
-                let cmd = args.iter().position(|x| x == "--").map(|p| args[p + 1..].to_vec());
+                // (Its own flags before `--`; after it, the command's words are its own, a
+                // `--width` of its too.)
+                let (head, cmd) = match args.iter().position(|x| x == "--") {
+                    Some(p) => (&args[..p], Some(args[p + 1..].to_vec())),
+                    None => (args, None),
+                };
                 Ok(Request::ScreenCreate {
                     name,
-                    width: flag_val(args, "--width").and_then(|s| s.parse().ok()).unwrap_or(1280),
-                    height: flag_val(args, "--height").and_then(|s| s.parse().ok()).unwrap_or(800),
-                    assign_agent: flag_val(args, "--assign"),
+                    width: number(head, "--width")?.unwrap_or(1280),
+                    height: number(head, "--height")?.unwrap_or(800),
+                    assign_agent: flag_val(head, "--assign"),
                     initial_command: cmd,
                 })
             }
@@ -1828,6 +1832,27 @@ pub(crate) fn ago(at_ms: i64) -> String {
 
 pub(crate) fn flag_val(args: &[String], flag: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
+}
+
+/// `flag`'s whole number, or none where it isn't given: refused where it is given and is
+/// no whole number of `T` (a word, a negative, one too large), or given more than once. (A
+/// cursor or a count read with `.parse().ok()` took a word for none, so `--since x` was
+/// answered from the tree's first event, 2026-12-08.)
+pub(crate) fn number<T: std::str::FromStr>(args: &[String], flag: &str) -> Result<Option<T>, String> {
+    let given: Vec<&str> = args.windows(2).filter(|w| w[0] == flag).map(|w| w[1].as_str()).collect();
+    if args.last().is_some_and(|last| last == flag) {
+        return Err(format!("{flag} takes a whole number, and none is given"));
+    }
+    whole(flag, &given)
+}
+
+/// What `named` was given, as a whole number of `T`, in the words [`number`] says.
+fn whole<T: std::str::FromStr>(named: &str, given: &[&str]) -> Result<Option<T>, String> {
+    match given {
+        [] => Ok(None),
+        [one] => one.parse().map(Some).map_err(|_| format!("{named} takes a whole number, not `{one}`")),
+        many => Err(format!("{named} takes a whole number, given once, not {}", many.iter().map(|g| format!("`{g}`")).collect::<Vec<_>>().join(" and "))),
+    }
 }
 
 /// Every value of `flag`, given once or more (`--handle a --handle b`), each also split at

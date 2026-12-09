@@ -370,6 +370,11 @@ pub struct RunHooks {
     pub question: Option<(Instant, String, String)>,
     /// The serial of its last request.
     pub serial: u64,
+    /// The request its hook let go with no answer (Auto Approve off, its no, a person's
+    /// stop): Claude Code asks a person in its box till the call runs (`PostToolUse` of
+    /// it), the turn ends, another prompt, request or question comes, or its screen is read
+    /// at its prompt. A box its screen can't show is known by it (`ApprovalBox::unread`).
+    pub let_go: Option<u64>,
 }
 
 /// How a box on the screen stands with what the hooks said.
@@ -392,6 +397,14 @@ pub enum BoxMatch {
 }
 
 impl RunHooks {
+    /// The request its hook let go with no answer ([`Self::let_go`]), where its box shows its
+    /// call: never a tool whose own dialog is read as a question (a plan's, a question's),
+    /// nor one whose input was too long to be sent whole.
+    pub fn let_go_ask(&self) -> Option<&HookAsk> {
+        let serial = self.let_go?;
+        self.asks.iter().find(|a| a.serial == serial && a.words.is_some() && !NEVER_AUTO.contains(&a.tool.as_str()))
+    }
+
     /// The request the box on the screen shows: the latest whose tool's words the box's
     /// command begins (a box cuts a long one), or, for a box that shows no command, whose
     /// file the box's question names. Where none is, the screen's own words are shown,
@@ -598,6 +611,23 @@ impl ArmadaEngine {
         if branch_held && event != "SessionEnd" && !(event == "SessionStart" && report.get("source").and_then(Value::as_str) == Some("fork")) {
             self.branch_between(me, sender);
         }
+        // (Claude Code's request let go with no answer ends: its call ran (`PostToolUse` of
+        // it), its turn ended, another prompt or request came, its conversation began or
+        // ended, auto mode refused it.)
+        if !codex {
+            let ends = match event {
+                "PostToolUse" => {
+                    let tool = one_line(report.get("tool_name").and_then(Value::as_str).unwrap_or_default(), 80);
+                    let words = report.get("tool_input").and_then(|input| call_words(&tool, input));
+                    self.run_hooks(&key, |run| run.let_go.and_then(|serial| run.asks.iter().find(|a| a.serial == serial)).is_some_and(|a| a.tool == tool && a.words == words)).unwrap_or(false)
+                }
+                "Stop" | "UserPromptSubmit" | "SessionStart" | "SessionEnd" | "PermissionDenied" | "PermissionRequest" => true,
+                _ => false,
+            };
+            if ends {
+                self.hooks.lock().unwrap_or_else(|e| e.into_inner()).entry(key.clone()).or_default().let_go = None;
+            }
+        }
         match event {
             // (Codex's, where it is given them (`engine::CODEX_HOOKS`): its conversation by its
             // own run's word; a compaction by its own; and Auto Approve's allow of one call,
@@ -638,7 +668,20 @@ impl ArmadaEngine {
                 Some(json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": session_start_words(&me.manifest, &self.state_dir, &me.agent_id) } }).to_string())
             }
             "PostToolUse" => self.tool_end_handed(me),
-            "PermissionRequest" => self.hook_allows(me, &key, now, report),
+            "PermissionRequest" => {
+                let answer = self.hook_allows(me, &key, now, report);
+                // (Let go with no answer: a person's, in its box. The request is its own, the
+                // latest of its tool and words: another of the run's may have come meanwhile.)
+                if answer.is_none() {
+                    let tool = one_line(report.get("tool_name").and_then(Value::as_str).unwrap_or_default(), 80);
+                    let input = report.get("tool_input").cloned().unwrap_or(Value::Null);
+                    let words = if input.get("_cut").is_some() { None } else { call_words(&tool, &input) };
+                    let mut all = self.hooks.lock().unwrap_or_else(|e| e.into_inner());
+                    let run = all.entry(key.clone()).or_default();
+                    run.let_go = run.asks.iter().rev().find(|a| a.tool == tool && a.words == words).map(|a| a.serial);
+                }
+                answer
+            }
             "PreToolUse" if report.get("tool_name").and_then(Value::as_str) == Some("AskUserQuestion") => {
                 let asked = report.pointer("/tool_input/questions").and_then(Value::as_array).cloned().unwrap_or_default();
                 let first = asked.first().and_then(|q| q.get("question")).and_then(Value::as_str).map(|q| one_line(q, 300)).unwrap_or_default();
@@ -653,7 +696,13 @@ impl ArmadaEngine {
                     })
                     .collect();
                 if !words.is_empty() {
-                    self.hooks.lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_default().question = Some((now, words.join(" · "), first));
+                    {
+                        // (Its question is the dialog standing now: no box of a request let go.)
+                        let mut all = self.hooks.lock().unwrap_or_else(|e| e.into_inner());
+                        let run = all.entry(key).or_default();
+                        run.question = Some((now, words.join(" · "), first));
+                        run.let_go = None;
+                    }
                 }
                 None
             }
@@ -1108,6 +1157,25 @@ impl ArmadaEngine {
             json!({ "by": "auto_approve", "through": "hook", "calls": window.untold, "count": window.count }),
             None,
         );
+    }
+
+    /// The request whose box stands where its screen shows none it can read: one its hook
+    /// let go with no answer ([`RunHooks::let_go_ask`]), else the latest, where Auto
+    /// Approve's countdown holds it in its hook. Its serial, tool and words (whole).
+    pub(super) fn unanswered_ask(&self, key: &(String, String)) -> Option<(u64, String, String)> {
+        let of = |a: &HookAsk| (a.serial, a.tool.clone(), a.words.clone().unwrap_or_default());
+        let (let_go, latest) = self.run_hooks(key, |run| {
+            let latest = run.asks.last().filter(|a| a.allowed.is_none() && a.words.is_some() && !NEVER_AUTO.contains(&a.tool.as_str()));
+            (run.let_go_ask().map(of), latest.map(of))
+        })?;
+        let_go.or_else(|| latest.filter(|(serial, _, _)| self.auto_answer_holds_ask(key, *serial)))
+    }
+
+    /// Its screen read at its prompt: no box of a request let go stands.
+    pub(super) fn let_go_gone(&self, key: &(String, String)) {
+        if let Some(run) = self.hooks.lock().unwrap_or_else(|e| e.into_inner()).get_mut(key) {
+            run.let_go = None;
+        }
     }
 
     /// What this run's hooks said, for the watch (`None`: nothing yet).

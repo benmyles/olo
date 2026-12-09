@@ -206,7 +206,12 @@ pub fn print_happening(tree: &str, h: &Happening) {
             println!("  {}. {}{mode}", choice.index, choice.label);
         }
         if h.still_standing != Some(false) {
-            println!("  answer: oa approve {tree} {} {} CHOICE", h.handle, asked.approval_id);
+            if asked.unread {
+                // (A box taller than its terminal: `oa approve` of it is refused, `box_unread`.)
+                println!("  not answered by `oa approve`: its box is taller than its terminal, so a person answers it there (tell them where, if they aren't looking)");
+            } else {
+                println!("  answer: oa approve {tree} {} {} CHOICE", h.handle, asked.approval_id);
+            }
         }
     }
     if let Some(asked) = &h.question {

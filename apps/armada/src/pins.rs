@@ -292,10 +292,12 @@ fn first_words(cell: &Value) -> Option<(f32, bool)> {
 const PICTURE_CELL: f32 = 320.0;
 const PAIR_BESIDE: f32 = 480.0;
 
-/// How far a field's or a pop-up's label is over it. A figure's is two points nearer:
-/// its line is two points taller than a control, so the labels of a figure and a pop-up
-/// side by side are level (they were 3 pixels apart).
-const LABEL_OVER: f32 = 5.0;
+/// How far a field's, a pop-up's or a figure's label is over it: a figure's line is a
+/// control's, so the labels of a figure and a pop-up side by side are level (they were 3
+/// pixels apart), and so are the figure and the pop-up's choice (B4). The rhythm's closest:
+/// at 5 points, a figure's box stood 5.4 points under its label at 1.5×, crowded (B4's
+/// pictures).
+const LABEL_OVER: f32 = m::TIGHT;
 
 impl ArmadaApp {
     pub(crate) fn pins_message(&mut self, msg: PinsMsg, cx: &mut Cx<Self>) {
@@ -776,14 +778,18 @@ impl PinsPane {
                     self.decide(format!("{name}: {said}"));
                 }
                 // (The figure a little under its label: set right against it, the two read
-                // as one crowded thing.)
+                // as one crowded thing. In a box a control's height, its label as far over
+                // it as a select's is over its field, on the line a control's words stand
+                // on: in a row with a select, the figure and the select's choice are level to
+                // the device pixel, and so are their labels. Centred in a box of 26 points,
+                // the figure stood a pixel off the choice beside it, B4.)
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(LABEL_OVER - 2.0))
+                    .gap(px(LABEL_OVER))
                     .w_full()
                     .child(label)
-                    .child(StringView::new(if figure.is_empty() { "—".to_owned() } else { figure }).bold(true).size(figure_size).cut(true).height(26.0))
+                    .child(StringView::new(if figure.is_empty() { "—".to_owned() } else { figure }).bold(true).size(figure_size).cut(true).height(m::CONTROL_HEIGHT).beside(style::PLAIN_SIZE))
                     .into_element()
             }
             "progress" => {
@@ -2046,6 +2052,60 @@ mod tests {
             assert!(scale == 1.0 || places.len() > 1, "{scale}×: every row's top at one place in a point: {parts:?}");
             if scale == 2.0 {
                 assert!(places.contains(&0) && places.contains(&500), "2×: no row on a whole point and one on a half: {parts:?}");
+            }
+        }
+    }
+
+    /// A stat's figure and a select's choice beside it in a row stand on one line, to the
+    /// device pixel, and so do their labels, at every scale and wherever the row's top falls
+    /// (a Burn Down pin's "23 points" and "Sprint 12"). The figure centred in a box of 26
+    /// points stood a pixel off the choice beside it (B4).
+    #[test]
+    fn a_figure_and_a_choice_beside_it_stand_on_one_line_at_every_scale() {
+        let _lint = olo_kit::lint::Lint::new();
+        let row = serde_json::json!({ "type": "row", "children": [
+            { "type": "stat", "label": "Remaining", "value": "{{left}}", "unit": "points" },
+            { "type": "select", "id": "sprint", "label": "Sprint", "options": "{{sprints}}", "value": "{{sprint}}" }
+        ] });
+        let data = serde_json::json!({ "left": 23, "sprint": "Sprint 12", "sprints": ["Sprint 11", "Sprint 12"] });
+        // (Three of it, a line of words more above each row than the last: rows on more
+        // than one place in a point.)
+        let pins: Vec<PinInfo> = (0..3)
+            .map(|above| {
+                let mut children: Vec<Value> = (0..above).map(|n| serde_json::json!({ "type": "text", "text": format!("Note {n}") })).collect();
+                children.push(row.clone());
+                pin(&format!("burndown{above}"), "Burn Down", false, serde_json::json!({ "type": "column", "children": children }), data.clone(), 1)
+            })
+            .collect();
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1200.0, 720.0), move |cx| on_pins(pins, None, cx));
+        for scale in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
+            let until = std::time::Instant::now() + WAIT;
+            while !ask(&window, move |_, cx| {
+                cx.set_headless_scale(scale);
+                cx.scale_factor() == scale
+            }) {
+                assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            until_nodes(&window, "the three pins", |nodes| nodes.iter().filter(|n| n.name.as_deref() == Some("Remaining")).count() == 3);
+            let drawn = {
+                let (tx, rx) = mpsc::channel();
+                window.with(move |cx| {
+                    let _ = tx.send(olo_kit::review::drawn_lines(cx));
+                });
+                rx.recv_timeout(WAIT).expect("the window's looper answers")
+            };
+            let lines = |words: &str| {
+                let mut on: Vec<f32> = drawn.iter().filter(|(w, _, _)| w == words).map(|(_, baseline, _)| *baseline).collect();
+                on.sort_by(f32::total_cmp);
+                assert_eq!(on.len(), 3, "{scale}×: “{words}” drawn once in each pin: {drawn:?}");
+                on
+            };
+            let device = |points: f32| (points * scale).round() as i32;
+            for (left, right) in [("23 points", "Sprint 12"), ("Remaining", "Sprint")] {
+                for (a, b) in lines(left).into_iter().zip(lines(right)) {
+                    assert_eq!(device(a), device(b), "{scale}×: “{left}” at {a}, “{right}” at {b}: on two device pixels");
+                }
             }
         }
     }

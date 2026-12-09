@@ -187,6 +187,8 @@ pub struct ArmadaEngine {
     auto_answer_wake: olo_sync::Condvar,
     /// How far a test has turned the engine's clock on ([`Self::clock_ms`]): 0 but in tests.
     clock_ahead_ms: AtomicI64,
+    /// The last view's place in the daemon's order ([`Self::view_order`]).
+    views_made: std::sync::atomic::AtomicU64,
     /// Pins' changes counted and not yet written ([`activity::PinChanges`]).
     pin_changes: Arc<activity::PinChanges>,
     /// Pins being drawn for their agents by a person's app (`pin_draw`).
@@ -494,6 +496,17 @@ impl PersonsDialog {
 fn daemon_may_type(cli: CliKind, screen: &str, unfaint: &str, record: &AgentState) -> bool {
     let Some(agent) = crate::harness::screen_agent(cli) else { return true };
     olo_agent_screen::field_empty_drawn(agent, screen, unfaint) && PersonsDialog::on_screen(cli, screen).is_none() && PersonsDialog::in_record(record).is_none()
+}
+
+/// Whether the last line with words of Claude Code's `screen` is its permission box's own
+/// foot ("Esc to cancel · Tab to amend"): its usage limit's menu ends "Enter to confirm ·
+/// Esc to cancel", a question "Enter to select · ↑/↓ to navigate · Esc to cancel", its
+/// folder's trust "Enter to confirm · Esc to exit".
+fn permission_box_foot(screen: &str) -> bool {
+    screen.lines().rev().find(|l| !l.trim().is_empty()).is_some_and(|l| {
+        let l = l.to_lowercase();
+        l.contains("esc to cancel") && l.contains("tab to amend")
+    })
 }
 
 /// Whether messages reach an agent started from `manifest` by its harness's own roads at
@@ -834,6 +847,7 @@ impl ArmadaEngine {
             auto_answers: Mutex::new(HashMap::new()),
             auto_answer_wake: olo_sync::Condvar::new(),
             clock_ahead_ms: AtomicI64::new(0),
+            views_made: std::sync::atomic::AtomicU64::new(0),
             #[cfg(test)]
             clock_held: Mutex::new(None),
             #[cfg(test)]
@@ -1142,7 +1156,9 @@ impl ArmadaEngine {
             let mut held_turn_end: HashMap<(String, String), Instant> = HashMap::new();
             // (A box first seen, by its screen key, while its hook's word may still be on
             // its way.)
-            let mut box_first_seen: HashMap<(String, String), (String, Instant)> = HashMap::new();
+            // (Each agent's box standing: its screen's key, when that was first seen, and the
+            // hook's request it was found to show, under this key or one before it.)
+            let mut box_first_seen: HashMap<(String, String), (String, Instant, Option<u64>)> = HashMap::new();
             // (A standing box read blank since: see `BOX_KEPT_BLANK`.)
             let mut box_blank_since: HashMap<(String, String), Instant> = HashMap::new();
             // (The words of a limit's line whose reset has passed, by agent, while it stands
@@ -1468,6 +1484,73 @@ impl ArmadaEngine {
                         if matches!(next_state, AgentState::Idle) && eng.with_run(&key, |m| m.blocked_stop_at.is_some_and(|at| at.elapsed() < STOP_HELD_FOR)) {
                             next_state = AgentState::Working;
                         }
+                        // (A box taller than its terminal: its call scrolled away above the rows
+                        // the terminal shows, what is left read as a box of no request, or as a
+                        // question (its choices with no call above them). Where Claude Code's
+                        // hook was asked of a request and hasn't allowed it, and nothing since
+                        // says its box went (the call run, its turn ended, another prompt,
+                        // request or question, its prompt read idle),
+                        // that box is the request's: shown in its hook's words, whole, unread and
+                        // with no choices. Nothing is typed into it, by any road: a person answers
+                        // it in its terminal (ARMADA-HOST-4 B4). An agent with no hooks is read as
+                        // before.)
+                        if cli == CliKind::Claude {
+                            // (Its prompt read idle: the box is gone, answered No or put
+                            // away. Its input box stands while it works, so only an idle
+                            // look's prompt counts. Never its screen read as at work: that
+                            // is what a box's foot too short to read is read as (its last
+                            // choice and its foot in a terminal of four rows), and the
+                            // record let go there was lost to every look after, its box
+                            // raised again with no call once its terminal was taller. A
+                            // Yes is told by its call's `PostToolUse`.)
+                            if matches!(next_state, AgentState::Idle) && crate::harness::screen_agent(cli).is_some_and(|agent| olo_agent_screen::at_prompt(agent, &bottom)) {
+                                eng.let_go_gone(&key);
+                            } else if let Some((ask, tool, words)) = eng.unanswered_ask(&key) {
+                                let now = eng.clock_at();
+                                // (A box whose call scrolled away: Claude Code's reader finds
+                                // its call under its "Bash command" or between its dashed rules,
+                                // both above it, and reads none; or its choices alone, read as a
+                                // question. A box read with a call is a box of its own (another
+                                // request's, one its hook said nothing of), read as it always was;
+                                // and a blank screen or one it can't read is no box known to
+                                // stand: nothing is said of it. Or its foot alone, its last
+                                // choice at most over it, in a terminal of two or three rows (a
+                                // tab tiled to a third at 2×), read as at work: Claude Code's
+                                // permission box's own foot, which no menu or question has.)
+                                let unread = match &next_state {
+                                    AgentState::WaitingApproval(b) if b.tool.as_deref() != Some(crate::harness::TRUST_TOOL) => {
+                                        b.unread
+                                            || (b.command.is_none()
+                                                && eng
+                                                    .run_hooks(&key, |run| !matches!(run.match_box(None, &b.summary, now), hooks::BoxMatch::Hook { ask: shown, .. } if shown == ask))
+                                                    .unwrap_or(false))
+                                    }
+                                    AgentState::WaitingQuestion(q) => q.dialog.is_none(),
+                                    _ => permission_box_foot(&bottom),
+                                };
+                                if unread {
+                                    let screen_key = format!("hook:{ask}");
+                                    let kept = match &prev_state {
+                                        AgentState::WaitingApproval(b) if b.unread && b.screen_key == screen_key => Some(b),
+                                        _ => None,
+                                    };
+                                    next_state = AgentState::WaitingApproval(olo_armada_proto::ApprovalBox {
+                                        approval_id: kept.map_or_else(olo_armada_proto::new_id, |b| b.approval_id.clone()),
+                                        tool: Some(tool),
+                                        command: Some(words),
+                                        summary: "Its box is taller than its terminal shows: a person answers it there".into(),
+                                        choices: Vec::new(),
+                                        raw_box: String::new(),
+                                        raised_at: kept.map_or_else(olo_armada_proto::now_ms, |b| b.raised_at),
+                                        reraise_count: kept.map_or(0, |b| b.reraise_count),
+                                        screen_key,
+                                        words_from: "hook".into(),
+                                        shown_whole: false,
+                                        unread: true,
+                                    });
+                                }
+                            }
+                        }
                         // (Its turn's end at its limit, by its hook, passed once its screen reads
                         // anything but work: out of quota, its state says so from here; else it
                         // is no longer. A blank screen, read mid-redraw, reads nothing.)
@@ -1517,16 +1600,22 @@ impl ArmadaEngine {
                             && asked.tool.as_deref() != Some(crate::harness::TRUST_TOOL)
                         {
                             let now = eng.clock_at();
-                            let seen = box_first_seen.entry(key.clone()).or_insert_with(|| (asked.screen_key.clone(), now));
+                            let seen = box_first_seen.entry(key.clone()).or_insert_with(|| (asked.screen_key.clone(), now, None));
                             if seen.0 != asked.screen_key {
-                                *seen = (asked.screen_key.clone(), now);
+                                (seen.0, seen.1) = (asked.screen_key.clone(), now);
                             }
-                            let first_seen = seen.1;
+                            let (first_seen, hooked) = (seen.1, seen.2);
                             match eng.run_hooks(&key, |run| run.match_box(asked.command.as_deref(), &asked.summary, now)) {
                                 Some(hooks::BoxMatch::Hook { tool, words, declined, ask, allowed }) => {
+                                    if let Some(seen) = box_first_seen.get_mut(&key) {
+                                        seen.2 = Some(ask);
+                                    }
                                     box_ask = Some((ask, allowed));
                                     asked.tool = Some(tool);
-                                    if let Some(words) = words {
+                                    // (An unread box keeps its words whole: its card scrolls them.)
+                                    if let Some(words) = words
+                                        && !asked.unread
+                                    {
                                         asked.command = Some(hooks::shown_lines(&words, 64, 8192));
                                     }
                                     asked.words_from = "hook".into();
@@ -1534,7 +1623,14 @@ impl ArmadaEngine {
                                 }
                                 Some(hooks::BoxMatch::Silent) => {
                                     asked.words_from = "hook_silent".into();
-                                    hold_event = now.saturating_duration_since(first_seen) < hooks::HOOK_GRACE;
+                                    // (No word of its hook is coming where the box is a request
+                                    // its hook spoke for already, drawn again: one a countdown
+                                    // holds, or the one this box was found to show before the
+                                    // redraw. It waited `HOOK_GRACE` from each redraw's new key,
+                                    // its view the one from before, 2026-12-08.)
+                                    box_redrawn = eng.run_hooks(&key, |run| run.redrawn(asked.command.as_deref(), now)).flatten();
+                                    let spoken = box_redrawn.is_some_and(|ask| hooked == Some(ask) || eng.auto_answer_holds_ask(&key, ask));
+                                    hold_event = !spoken && now.saturating_duration_since(first_seen) < hooks::HOOK_GRACE;
                                 }
                                 // (Its hooks asked lately, but nothing this box can be told to
                                 // show: a person's to answer, never the screen's road, 2026-12-08.)
@@ -1544,7 +1640,7 @@ impl ArmadaEngine {
                                 }
                                 _ => {}
                             }
-                            if box_ask.is_none() {
+                            if box_ask.is_none() && box_redrawn.is_none() {
                                 box_redrawn = eng.run_hooks(&key, |run| run.redrawn(asked.command.as_deref(), now)).flatten();
                             }
                         } else {
@@ -2034,6 +2130,17 @@ impl ArmadaEngine {
                             // (A box is said in its own words: what it asks, and the call. Where the
                             // agent's hooks are alive and said nothing of it, that is said too.)
                             let summary = match &next_state {
+                                AgentState::WaitingApproval(asked) if asked.unread => {
+                                    let what = match asked.tool.as_deref() {
+                                        Some("Bash") => "run a command".to_owned(),
+                                        tool => format!("use {}", tool.unwrap_or("a tool")),
+                                    };
+                                    format!(
+                                        "{} asks to {what}: {} (its box is taller than its terminal shows: a person answers it there)",
+                                        stored.manifest.handle,
+                                        hooks::one_line(asked.command.as_deref().unwrap_or_default(), 200)
+                                    )
+                                }
                                 AgentState::WaitingApproval(asked) => {
                                     let call = asked
                                         .command
@@ -2262,6 +2369,20 @@ impl ArmadaEngine {
         }
     }
 
+    /// The next view's place in the daemon's order: later than every view made before it,
+    /// by this daemon or by the build before it (the clock's microseconds since 1970, or the
+    /// last place + 1 where that is later: a clock stepped back still counts on). A list
+    /// read before a push and answered after it, for one save, is so the older of the two.
+    fn view_order(&self) -> u64 {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_micros()).unwrap_or(u64::MAX));
+        let mut next = 0;
+        let _ = self.views_made.try_update(Ordering::AcqRel, Ordering::Acquire, |last| {
+            next = now.max(last + 1);
+            Some(next)
+        });
+        next
+    }
+
     fn view_of(&self, stored: &StoredAgent) -> AgentView {
         let live = self.ptys.get(&stored.manifest.tree_id, &stored.manifest.handle);
         // (Its terminal is there to read after it has ended; its process isn't.)
@@ -2274,6 +2395,7 @@ impl ArmadaEngine {
         view.auto_answer = self.auto_answer_of(stored);
         view.waiting_on = self.waits.waiting_on(&stored.agent_id);
         view.cut_off = self.endpoints.get(&stored.manifest.tree_id, &stored.manifest.handle).and_then(|ep| ep.cut_off());
+        view.view_order = self.view_order();
         view
     }
 
@@ -5392,6 +5514,14 @@ impl ArmadaEngine {
         if box_.approval_id != approval_id {
             return Err(("stale_approval_id".into(), format!("approval_id `{approval_id}` is stale; current box is `{}`", box_.approval_id)));
         }
+        // (A box taller than its terminal, known from its hook alone (`ApprovalBox::unread`):
+        // nothing is typed into a box the daemon can't read, by anyone's answer.)
+        if box_.unread {
+            return Err((
+                "box_unread".into(),
+                format!("`{handle}`'s box is taller than its terminal shows, so it isn't read and nothing is typed into it: a person answers it in its terminal"),
+            ));
+        }
         let choice = box_.choices.iter().find(|c| c.index == choice_index).ok_or_else(|| ("invalid_choice".to_owned(), format!("choice index {choice_index} not in approval box")))?;
         // (A folder's trust that stands is one the daemon would not give: a repository not
         // this account's alone, a folder not the agent's own. Its yes is a person's to give,
@@ -6709,9 +6839,9 @@ impl ArmadaEngine {
 /// Whether a box shows all of what it asks: its hook's words (whole), else its reader's
 /// own word ([`olo_armada_proto::ApprovalBox::shown_whole`]: folded and hidden lines, an
 /// ellipsis, an operator at its end). Nothing is allowed by what is read of it that wasn't
-/// read whole.
+/// read whole, nor of a box not read at all (`unread`).
 fn shows_whole(box_: &olo_armada_proto::ApprovalBox) -> bool {
-    box_.words_from == "hook" || box_.shown_whole
+    !box_.unread && (box_.words_from == "hook" || box_.shown_whole)
 }
 
 /// The keys of the pictures a pin's `view` and `data` name: every `picture` of a `picture`
@@ -9922,6 +10052,7 @@ for i in range(0, len(args), 2):
             screen_key: String::new(),
             words_from: String::new(),
             shown_whole: true,
+            unread: false,
         });
         eng.db.save_agent(&mut ag).unwrap();
 
@@ -12280,6 +12411,7 @@ exec cat"#;
             screen_key: String::new(),
             words_from: String::new(),
             shown_whole: false,
+            unread: false,
         }));
         for _ in 0..2 {
             let given = ask(&eng, &person("ben"), Request::ReminderGive { tree_id: "website".into(), handle: "reader".into(), item_id: item.id.clone() });
@@ -14534,6 +14666,213 @@ exec cat > "$PWD/keys""#;
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A view the daemon pushes after a list was read, for the same save, is the newer of
+    /// the two wherever the list's answer comes after it: a countdown's end on a person's
+    /// Stop is pushed and saves nothing, and a list read as it counted, answered later, tied
+    /// it by `updated_at` and was kept, so the box showed counting still (ARMADA-HOST-4 B4).
+    #[test]
+    fn a_view_pushed_after_a_list_was_read_is_kept_over_that_list() {
+        let (eng, dir) = test_engine();
+        eng.hold_clock();
+        let work = with_fake_claude(&eng, &dir, SHOWS, olo_armada_proto::AgentPolicy { auto_approve: true, ..Default::default() }, Vec::new());
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() }).ok);
+        let view = || eng.view_of(&eng.db.get_agent("site", "b-1").unwrap());
+        let held = {
+            let (eng, report) = (eng.clone(), bash_asked("make deploy"));
+            std::thread::spawn(move || hook(&eng, report))
+        };
+        show(&work, 0, &bash_box("make deploy"));
+        until("its countdown", 30, &|| view().auto_answer.is_some_and(|a| !a.approval_id.is_empty()));
+        // (A desktop's list, read as it counts: its answer is on its way.)
+        let Some(ResponseData::Agents(listed)) = ask(&eng, &person("ben"), Request::AgentList { tree_id: Some("site".into()), tag: None }).data else { panic!("no list") };
+        let listed = listed.into_iter().find(|a| a.handle == "b-1").unwrap();
+        let pushes = eng.subscribe_push();
+        assert!(ask(&eng, &person("ben"), Request::AgentAutoAnswerHold { tree_id: "site".into(), handle: "b-1".into(), approval_id: listed.auto_answer.clone().unwrap().approval_id, request: None }).ok);
+        let stopped = loop {
+            match pushes.recv_timeout(Duration::from_secs(10)) {
+                Ok(ServerPush::AgentUpdated(v)) if v.handle == "b-1" && v.auto_answer.is_none() => break v,
+                Ok(_) => {}
+                Err(_) => panic!("its Stop was never pushed"),
+            }
+        };
+        assert_eq!(stopped.updated_at, listed.updated_at, "the Stop saved the agent: this isn't the tie the test is for");
+        // (The list's answer comes after the push: the push is kept, the countdown gone.)
+        let kept = olo_armada_proto::newest_views(vec![listed.clone()], std::slice::from_ref(&stopped)).remove(0);
+        assert!(kept.auto_answer.is_none(), "a list read as it counted was kept over the push of its Stop: {:?}", kept.auto_answer);
+        // (And a list read after the push is newer than it.)
+        let Some(ResponseData::Agents(later)) = ask(&eng, &person("ben"), Request::AgentList { tree_id: Some("site".into()), tag: None }).data else { panic!("no list") };
+        let later = later.into_iter().find(|a| a.handle == "b-1").unwrap();
+        assert!(stopped.older_than(&later) && !later.older_than(&stopped));
+        assert_eq!(held.join().unwrap(), None, "a stopped countdown's hook answered");
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+        drop(dir);
+    }
+
+    /// A held request's box drawn again more than 10 s after its call (a word broken at a
+    /// narrower edge, read as no request, its hooks quiet since: "silent") is saved at the
+    /// look that reads it, and its countdown goes on over it: its hook has spoken for it,
+    /// and no word of the hook's is waited for. Each such redraw waited `HOOK_GRACE` (2 s),
+    /// its view the box from before (ARMADA-HOST-4 B4).
+    #[test]
+    fn a_held_requests_box_drawn_again_late_is_saved_at_once() {
+        let (eng, dir) = test_engine();
+        // (Its clock held: a wait of `HOOK_GRACE` never ends, so the redrawn box is saved only
+        // where nothing is waited for.)
+        eng.hold_clock();
+        let policy = olo_armada_proto::AgentPolicy { auto_approve: true, auto_approve_after_secs: 60, ..Default::default() };
+        let work = with_fake_claude(&eng, &dir, SHOWS, policy, Vec::new());
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() }).ok);
+        let view = || eng.view_of(&eng.db.get_agent("site", "b-1").unwrap());
+        let standing = || match view().state {
+            AgentState::WaitingApproval(b) => Some(b),
+            _ => None,
+        };
+        let long = "make deploy-everything-at-once";
+        let held = {
+            let (eng, report) = (eng.clone(), bash_asked(long));
+            std::thread::spawn(move || hook(&eng, report))
+        };
+        show(&work, 0, &bash_box(long));
+        until("its box read as its request, counted down over", 30, &|| {
+            standing().is_some_and(|b| b.words_from == "hook") && view().auto_answer.is_some_and(|a| standing().is_some_and(|b| b.approval_id == a.approval_id))
+        });
+        let whole = standing().unwrap().approval_id;
+        // (12 s after its call: its hooks quiet for more than 10 s.)
+        eng.turn_clock(12_000);
+        show(&work, 1, &bash_box("make deploy-every\n   thing-at-once"));
+        until("drawn again late, saved with no wait", 30, &|| standing().is_some_and(|b| b.approval_id != whole && b.words_from == "hook_silent"));
+        until("its countdown over its box drawn again", 30, &|| view().auto_answer.is_some_and(|a| standing().is_some_and(|b| b.approval_id == a.approval_id)));
+        assert_eq!((events_of(&eng, EventKind::ApprovalNeeded).len(), standing_boxes(&eng)), (0, 0), "its box drawn again was raised");
+        assert!(!held.is_finished(), "its hook answered early");
+        // (At its time, its hook allows: the one countdown, carried over the redraw.)
+        eng.turn_clock(60_000);
+        assert!(held.join().unwrap().is_some(), "its hook didn't allow at its time");
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+        drop(dir);
+    }
+
+    /// A heredoc too long for its terminal, as its hook reports it, and the foot of its box
+    /// as a short terminal shows it: the call's last lines and its choices, its top scrolled
+    /// away (ARMADA-HOST-4 B4).
+    const TALL: &str = "cat <<'EOF' > notes.txt\none\ntwo\nthree\nfour\nfive\nsix\nseven\nEOF";
+    fn tall_box_foot() -> String {
+        " ".to_owned()
+            + "  seven\n   EOF\n   Deploy it all\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for cat commands in /home/a/src/olo\n   3. No\n\n Esc to cancel · Tab to amend\n"
+    }
+
+    /// An unread box, standing: a box taller than its terminal, raised in its hook's words.
+    fn unread_box(eng: &Arc<ArmadaEngine>) -> Option<olo_armada_proto::ApprovalBox> {
+        match eng.view_of(&eng.db.get_agent("site", "b-1").unwrap()).state {
+            AgentState::WaitingApproval(b) if b.unread => Some(b),
+            _ => None,
+        }
+    }
+
+    /// A box taller than its terminal, its call scrolled away: where its hook let the request
+    /// go to a person, it is raised in the hook's words, whole, with no choices, and the
+    /// daemon types nothing into it, a rule of its manifest allowing that very command
+    /// standing. Raised from its foot alone too, in a terminal of two rows. Gone once its
+    /// call has run. Before its hook speaks, it reads
+    /// as it always did (an agent with no hooks).
+    #[test]
+    fn a_box_taller_than_its_terminal_is_raised_whole_and_no_rule_types_into_it() {
+        let (eng, dir) = test_engine();
+        let rule = olo_armada_proto::AllowRule { tool: Some("Bash".into()), command_prefix: Some("cat ".into()), path_prefix: None, note: None };
+        let work = with_fake_claude(&eng, &dir, SHOWS, olo_armada_proto::AgentPolicy { auto_allow: vec![rule], ..Default::default() }, Vec::new());
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() }).ok);
+        let view = || eng.view_of(&eng.db.get_agent("site", "b-1").unwrap());
+        show(&work, 0, &tall_box_foot());
+        until("read as before, its hooks silent", 30, &|| !matches!(view().state, AgentState::Starting | AgentState::Working | AgentState::Idle));
+        assert!(unread_box(&eng).is_none(), "an agent whose hooks said nothing was read otherwise: {:?}", view().state);
+        assert_eq!(hook(&eng, serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": TALL, "description": "Deploy it all" } })), None);
+        // (Its terminal two rows tall, a tab tiled to a third at 2×: its box's foot alone,
+        // its last choice over it, read as at work. Its request held, that is its box.)
+        let foot = "   3. No\n\n Esc to cancel · Tab to amend\n";
+        show(&work, 1, foot);
+        until("raised from its foot alone, in its hook's words", 30, &|| unread_box(&eng).is_some_and(|b| b.command.as_deref() == Some(TALL) && b.choices.is_empty()));
+        until("said to a person, whole", 30, &|| events_of(&eng, EventKind::ApprovalNeeded).iter().any(|e| e.summary.contains("cat <<'EOF' > notes.txt one two three four five six seven EOF")));
+        show(&work, 2, &tall_box_foot());
+        assert_eq!(std::fs::read_to_string(work.join("keys")).unwrap_or_default(), "", "typed into a box it couldn't read");
+        // (Answered in its terminal: its call runs. A foot alone after it is no box: no
+        // request is held.)
+        assert_eq!(hook(&eng, serde_json::json!({ "hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": { "command": TALL } })), None);
+        show(&work, 3, foot);
+        until("its foot alone, its call run: nothing", 30, &|| unread_box(&eng).is_none());
+        show(&work, 4, CLAUDE_IDLE);
+        until("gone with its call run", 30, &|| matches!(view().state, AgentState::Idle));
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+        drop(dir);
+    }
+
+    /// An unread box ([`a_box_taller_than_its_terminal_is_raised_whole_and_no_rule_types_into_it`])
+    /// is answered by no one's `oa answer`: refused in words, nothing typed.
+    #[test]
+    fn an_answer_to_a_box_taller_than_its_terminal_is_refused() {
+        let (eng, dir) = test_engine();
+        let work = with_fake_claude(&eng, &dir, SHOWS, olo_armada_proto::AgentPolicy::default(), Vec::new());
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() }).ok);
+        assert_eq!(hook(&eng, serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": TALL, "description": "Deploy it all" } })), None);
+        show(&work, 0, &tall_box_foot());
+        until("raised unread", 30, &|| unread_box(&eng).is_some());
+        let id = unread_box(&eng).unwrap().approval_id;
+        for caller in [CallerContext::operator(), agent_caller(&eng, "site", "lead")] {
+            let answered = ask(&eng, &caller, Request::Approve { tree_id: "site".into(), handle: "b-1".into(), approval_id: id.clone(), choice_index: 1, allow_mode_change: false, reason: None });
+            let words = answered.error.unwrap_or_default();
+            assert_eq!(answered.error_code.as_deref(), Some("box_unread"), "{words}");
+            assert!(words.contains("taller than its terminal") && words.contains("a person answers it in its terminal"), "{words}");
+        }
+        assert_eq!(std::fs::read_to_string(work.join("keys")).unwrap_or_default(), "", "typed into a box it couldn't read");
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+        drop(dir);
+    }
+
+    /// Auto Approve types nothing into a box taller than its terminal: a request its hook
+    /// holds is counted down over the box, in its hook's words, and allowed through the hook
+    /// at its time, nothing raised; one its hook can't hold (a run whose hook was given 5 s)
+    /// is a person's, said once and raised, its countdown's end passing with no key.
+    #[test]
+    fn auto_approve_types_nothing_into_a_box_taller_than_its_terminal() {
+        let (eng, dir) = test_engine();
+        eng.hold_clock();
+        let policy = olo_armada_proto::AgentPolicy { auto_approve: true, auto_approve_after_secs: 60, ..Default::default() };
+        let work = with_fake_claude(&eng, &dir, SHOWS, policy, Vec::new());
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() }).ok);
+        let view = || eng.view_of(&eng.db.get_agent("site", "b-1").unwrap());
+        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
+        let raised = || events_of(&eng, EventKind::ApprovalNeeded).len() + events_of(&eng, EventKind::QuestionNeeded).len();
+        let asked = serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": TALL, "description": "Deploy it all" } });
+        // Held in its hook: counted down over the box, allowed through the hook.
+        let held = {
+            let (eng, report) = (eng.clone(), asked.clone());
+            std::thread::spawn(move || hook(&eng, report))
+        };
+        show(&work, 0, &tall_box_foot());
+        until("counted down over it, unread", 30, &|| unread_box(&eng).is_some_and(|b| view().auto_answer.is_some_and(|a| a.approval_id == b.approval_id)));
+        eng.turn_clock(60_000);
+        assert!(held.join().unwrap().is_some(), "its hook didn't allow at its time");
+        // (Its box taken down as its hook allows, as Claude Code's is: its call run, its
+        // prompt back.)
+        show(&work, 1, CLAUDE_IDLE);
+        assert_eq!(hook(&eng, serde_json::json!({ "hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": { "command": TALL } })), None);
+        until("its prompt", 30, &|| matches!(view().state, AgentState::Idle));
+        assert_eq!((keys(), raised()), (String::new(), 0), "typed into it, or raised");
+        // Not held (its hook given 5 s, by a daemon from before): a person's, no key.
+        let mut before = eng.db.get_agent("site", "b-1").unwrap();
+        before.lineage.started_with.as_mut().unwrap().hook_secs = 0;
+        eng.db.save_agent(&mut before).unwrap();
+        assert_eq!(hook(&eng, asked), None, "a 5 s hook held");
+        show(&work, 2, &tall_box_foot());
+        until("left for a person, said", 30, &|| events_of(&eng, EventKind::DaemonNotice).iter().any(|e| e.summary.contains("taller than its terminal")));
+        until("raised", 30, &|| raised() == 1);
+        eng.turn_clock(120_000);
+        show(&work, 3, &tall_box_foot());
+        until("still standing for a person", 30, &|| unread_box(&eng).is_some());
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(keys(), "", "typed into a box it couldn't read");
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+        drop(dir);
+    }
+
     /// A request its hook holds is counted down once, from its call, and answered through
     /// its hook at that end, whatever its box is drawn as meanwhile: read as it, drawn again
     /// with a word broken at the edge (read as no request), blank look after look past the
@@ -14599,22 +14938,25 @@ exec cat > "$PWD/keys""#;
         steady("over a blank screen");
         assert!(view().auto_answer.is_some_and(|a| a.approval_id.is_empty() && a.words == format!("Bash: {long}")), "{:?}", view().auto_answer);
         // (Its top rows scrolled away, as a short pane at 2× has Claude Code 2.1's box: its
-        // question and choices with no call above them, read as a box of no request; then
-        // its choices alone, read as a question. Each for longer than a box gone for good is
-        // given: never its box gone, and the question quiet as its box is (not raised, not
-        // in `oa watch`).)
+        // question and choices with no call above them; then its choices alone. Its request
+        // held, it stands in its hook's words, a box taller than its terminal (B4), its
+        // countdown over it, each for longer than a box gone for good is given: never its
+        // box gone, and quiet (not raised, not in `oa watch`).)
         let lower = "\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for make commands in /home/a/src/olo\n   3. No\n\n Esc to cancel · Tab to amend\n";
         draw(&format!("{}\n{lower}", "╌".repeat(40)));
-        until("its call scrolled away, read as a box of no request", 30, &|| standing().is_some_and(|b| b.command.is_none()));
+        until("its call scrolled away, standing in its hook's words", 30, &|| standing().is_some_and(|b| b.unread && b.command.as_deref() == Some(long)));
+        let unread = standing().unwrap().approval_id;
         for _ in 0..8 {
             steady("over its box's lower rows");
             let (shown, over) = (view().auto_answer.unwrap(), standing().unwrap().approval_id);
-            assert_eq!(shown.approval_id, over, "its countdown not over its box's lower rows");
+            assert_eq!((shown.approval_id.as_str(), over.as_str()), (unread.as_str(), unread.as_str()), "its countdown not over its box's lower rows");
         }
         draw(&lower[lower.find(" ❯").unwrap()..]);
-        until("its question scrolled away too, read as a question", 30, &|| matches!(view().state, AgentState::WaitingQuestion(_)));
+        // (The same box at every look, read before the screen changed or after: no grace on
+        // the real clock, which a slow run could outlast.)
         for _ in 0..8 {
-            steady("over its choices alone, read as a question");
+            steady("over its choices alone");
+            assert!(standing().is_some_and(|b| b.approval_id == unread), "its choices alone not the same box: {:?}", view().state);
         }
         draw(&bash_box(long));
         until("whole again", 30, &|| standing().is_some_and(|b| b.words_from == "hook" && view().auto_answer.is_some_and(|a| a.approval_id == b.approval_id)));

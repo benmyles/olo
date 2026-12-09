@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Armada: a box taller than its terminal, in its hook's words
+
+*03:47* — A tab tiled to a third: Claude Code's box no longer fits its terminal, so its call is shown whole as its hook gave it, scrolled, with one button, Answer in Terminal: nothing types into it, and a person answers it there.
+
+![Armada: a box taller than its terminal, in its hook's words](2026-12-09/034732-armada-a-box-taller-than-its-terminal-in-its-hoo.png)
+
 ### Armada: the Providers tab fits a third of the screen's height
 
 *03:28* — Olo Agent Armada's Providers tab tiled into a third of the screen's height, before (top) and after. Before, Claude Code's warning ran under the tab's foot: the skills' words were counted at the page's width and drawn as two lines in the programs' column, and the window told every page 18 points more room than it had. Now each part is counted at the width it is drawn at and the page's height is counted true; where the column is short, the skills' row folds beside Sign In… and the warning stands whole above the foot.

@@ -163,15 +163,13 @@ fn has(args: &[String], name: &str) -> bool {
     args.iter().any(|a| a == name)
 }
 
-/// A number a flag gives, or none; refused in words where it isn't one.
+/// A number a flag gives, or none; refused in the words `oa` says of every verb's number
+/// ([`crate::cli::number`]: a word, a negative, one too large, the flag given twice), exit 2.
 fn number<T: std::str::FromStr>(args: &[String], name: &str) -> Result<Option<T>, i32> {
-    match flag(args, name) {
-        None => Ok(None),
-        Some(raw) => raw.parse().map(Some).map_err(|_| {
-            eprintln!("error: {name} takes a number (not `{raw}`)");
-            2
-        }),
-    }
+    crate::cli::number(args, name).map_err(|why| {
+        eprintln!("error: {why}");
+        2
+    })
 }
 
 /// The socket `oa` asks.

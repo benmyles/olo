@@ -1334,6 +1334,9 @@ Répondre Oui : elle s’exécute, sans que personne soit consulté
 Answer after:
 Répondre après :
 
+Answer in Terminal
+Répondre dans le terminal
+
 Answer questions about the forecast
 Répondre aux questions sur la prévision
 
@@ -6453,6 +6456,9 @@ Les connexions de ses comptes sont supprimées avec lui : pour réutiliser ces
 
 Its app password isn’t in the keyring: remove it and add it again.
 Son mot de passe d’app n’est pas dans le trousseau : retirez-le et ajoutez-le de nouveau.
+
+Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
+Sa fenêtre est plus haute que son terminal, on ne peut donc pas y répondre ici : répondez-y dans le terminal ci-dessous.
 
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Raison de la vérification pour la dernière, ci-dessous : {}. {} liste les autres.
@@ -18085,6 +18091,15 @@ Restés dans la corbeille : {}, et {} de plus.
 
 {} asked for, none waited for
 {} demandés, sans attente
+
+{} asks for an approval
+{} demande une approbation
+
+{} asks to run a command
+{} demande à exécuter une commande
+
+{} asks to use {}
+{} demande à utiliser {}
 
 {} at {}
 {} à {}

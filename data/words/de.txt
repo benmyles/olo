@@ -1334,6 +1334,9 @@ Mit Ja antworten: Er wird ausgeführt, ohne dass jemand gefragt wurde
 Answer after:
 Antworten nach:
 
+Answer in Terminal
+Im Terminal antworten
+
 Answer questions about the forecast
 Fragen zur Vorhersage beantworten
 
@@ -6453,6 +6456,9 @@ Die Anmeldungen seiner Konten werden mit entfernt: Um diese Konten wieder zu nut
 
 Its app password isn’t in the keyring: remove it and add it again.
 Sein App-Passwort ist nicht im Schlüsselbund: Entfernen Sie es und fügen Sie es erneut hinzu.
+
+Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
+Sein Feld ist höher als sein Terminal und kann deshalb hier nicht beantwortet werden: Beantworten Sie es im Terminal darunter.
 
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Begründung der Prüfung für den letzten, unten: {}. {} listet die übrigen.
@@ -18085,6 +18091,15 @@ Im Papierkorb geblieben: {} und {} weitere.
 
 {} asked for, none waited for
 {} angefordert, ohne Warten
+
+{} asks for an approval
+{} bittet um eine Genehmigung
+
+{} asks to run a command
+{} möchte einen Befehl ausführen
+
+{} asks to use {}
+{} möchte {} verwenden
 
 {} at {}
 {} um {}

@@ -1334,6 +1334,9 @@ Responder Sim: é executado, sem perguntar a ninguém
 Answer after:
 Responder após:
 
+Answer in Terminal
+Responder no terminal
+
 Answer questions about the forecast
 Responder a perguntas sobre a previsão
 
@@ -6453,6 +6456,9 @@ Os logins das contas dele são removidos junto: para usar essas contas de novo, 
 
 Its app password isn’t in the keyring: remove it and add it again.
 A senha de app não está no chaveiro. Remova a conta e adicione-a novamente.
+
+Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
+A caixa dele é mais alta que o terminal dele, então não dá para responder aqui: responda no terminal abaixo.
 
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Motivo da verificação para o último, abaixo: {}. {} lista os demais.
@@ -18085,6 +18091,15 @@ Ficaram na lixeira: {} e mais {}.
 
 {} asked for, none waited for
 {} pedidos, sem espera
+
+{} asks for an approval
+{} pede uma aprovação
+
+{} asks to run a command
+{} pede para executar um comando
+
+{} asks to use {}
+{} pede para usar {}
 
 {} at {}
 {} às {}

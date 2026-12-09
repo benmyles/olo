@@ -5405,6 +5405,29 @@ their host's"):
   `--places`), build through the lead's
   `/var/tmp/olo-armada-lead/slot-run [NAME] -- CMD…`, and never outside
   the slot.
+- **A round in the slot is stopped by INT to its whole process group at
+  once** (`kill -INT -- -PGID`, as a terminal's Ctrl-C does), so every
+  cargo under it takes it together: the group of the script that runs
+  `slot-run`, not of the shell a tool started it from in the background,
+  which is a group of its own (INT to that one ended the shell, and the
+  round went on; builder-2, 2026-12-09); then check nothing has the tree
+  as its working folder. Signalled one by one (TERM to its scripts, then
+  INT to `jato clippy`), cargo-clippy ended and its `cargo check`,
+  handed to init, built on, a build script (olo-rex-link-carried) in it
+  running a cargo build of its own, which on its own INT began a release
+  build of olo-rex-link before it ended: orphans building in the tree,
+  holding its build lock (builder-2, 2026-12-08). jato's `__answer N`
+  helper is jato's own and ends by itself. A script of steps run in the
+  slot traps INT and ends (`trap 'exit 130' INT TERM`): `jato` ends on
+  an INT with an exit of its own, and a script that went on to its next
+  step ran it after `slot-run` had ended, outside the slot (builder-2,
+  the same night).
+- **A `jato` that aborts (exit 134, its store's lock) or a build
+  stopped by hand leaves the C compiler's temporaries in `TMPDIR`**
+  (`cc*.s`, `*.res`, `*.cdtor.*`): about 90 MB in a builder's slot
+  `TMPDIR` after a few, by 22:33 that day. Where `TMPDIR` is under
+  `/var/tmp` nothing removes them: clear yours after a round that
+  ended so, with no build of yours running (builder-2, 2026-12-08).
 - **An agent's shell finds the account's `oa` before the run's.** An
   agent's PATH puts the account's own folders of programs first
   (`agy_auth::account_bin_dirs`: `~/.local/bin` …), then the daemon's:

@@ -1334,6 +1334,9 @@ Ja antwoorden: de opdracht wordt uitgevoerd, zonder dat iemand is gevraagd
 Answer after:
 Antwoorden na:
 
+Answer in Terminal
+Beantwoorden in terminal
+
 Answer questions about the forecast
 Vragen over de weersverwachting beantwoorden
 
@@ -6453,6 +6456,9 @@ De aanmeldingen van zijn accounts worden mee verwijderd: meld u opnieuw aan om d
 
 Its app password isn’t in the keyring: remove it and add it again.
 Het appwachtwoord staat niet in de sleutelbos. Verwijder het account en voeg het opnieuw toe.
+
+Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
+Zijn venster is hoger dan zijn terminal, dus het kan hier niet worden beantwoord: beantwoord het in de terminal hieronder.
 
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Reden van de controle voor de laatste, hieronder: {}. {} toont de rest.
@@ -18085,6 +18091,15 @@ In de prullenbak gebleven: {} en {} meer.
 
 {} asked for, none waited for
 {} gevraagd, zonder wachten
+
+{} asks for an approval
+{} vraagt om goedkeuring
+
+{} asks to run a command
+{} vraagt een opdracht uit te voeren
+
+{} asks to use {}
+{} vraagt {} te gebruiken
 
 {} at {}
 {} om {}

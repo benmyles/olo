@@ -97,7 +97,12 @@ const COUNTDOWN_SHORT: f32 = 480.0;
 /// the words of a request no box is tied to are cut to what is left of the terminal's width.
 const COUNTDOWN_BESIDES: f32 = 72.0;
 const MIN_WIDTH: f32 = 346.0;
-const MIN_HEIGHT: f32 = 220.0;
+/// The window's least height: what holds its tightest page whole, the agent's head given
+/// way to a box taller than its terminal, its words two rows, the terminal's least and the
+/// message bar (222 points with the window's own rows; at 220 Send ran 2 past the tab's
+/// foot, B4), with room for the rounding of other scales. A horizontal third of the
+/// smallest screen holds it.
+const MIN_HEIGHT: f32 = 230.0;
 const SIDEBAR_DEFAULT: f32 = 256.0;
 const SIDEBAR_MIN: f32 = 204.0;
 const REST_MIN: f32 = 470.0;
@@ -354,6 +359,9 @@ enum Msg {
     /// Stop in Auto Approve's countdown of the agent shown: over its box (its approval id),
     /// or over its hook's request (its number) where no box is tied to it.
     StopAutoAnswer(String, Option<u64>),
+    /// The keyboard to the agent's terminal: its box is answered there (an unread box's
+    /// card, `ApprovalBox::unread`).
+    AnswerInTerminal,
     /// A second of a countdown gone.
     CountdownTick,
     StartAgent,
@@ -634,6 +642,9 @@ struct ArmadaApp {
     /// Whether something is selected in it ([`TerminalView::selection_flag`]): Edit ▸ Copy
     /// goes by it.
     term_selected: Rc<std::cell::Cell<bool>>,
+    /// The call of a box taller than its terminal (`ApprovalBox::unread`), to read, select and
+    /// copy over it, by the box's id: made as its card first shows, kept while it stands.
+    unread_call: Option<(String, Child<olo_kit::widgets::TextView>)>,
 
     /// The message row under the agent's terminal.
     agent_message: message_row::MessageRow,
@@ -828,6 +839,7 @@ impl ArmadaApp {
             screen_fill: None,
             fill_asked: 0,
             terminal,
+            unread_call: None,
             term_selected,
             agent_message,
             // (Kept through a re-execution of this run on the person's display: an upgrade in
@@ -2148,7 +2160,10 @@ impl ArmadaApp {
                     .items_center()
                     .gap(px(m::TIGHT))
                     .w_full()
-                    .child(div().flex_1().min_w_0().child(StringView::new("Daemon update ready").small(true).cut(true).height(m::LABEL_ROW)))
+                    // (As tall as the button: centred in the row in a box of its own height,
+                    // each top rounded to the pixels on its own, the line's middle and the
+                    // button's stood apart, and the words a device pixel off its label, B4.)
+                    .child(div().flex_1().min_w_0().child(StringView::new("Daemon update ready").small(true).cut(true).height(olo_kit::widgets::SMALL_BUTTON_HEIGHT)))
                     // (Its label on the small line's baseline: a small button's words are
                     // larger than a small line's and raised over its middle, and centred
                     // they stood a pixel above it at 1× and 1.5×, the layout review's
@@ -2463,6 +2478,92 @@ impl ArmadaApp {
 
     // ---- Tab 0: Agent Workspace -------------------------------------------
 
+    /// The card over a box Claude Code draws taller than its terminal shows
+    /// (`ApprovalBox::unread`, ARMADA-HOST-4 B4): what it asks, in its hook's words whole,
+    /// in a quoted detail's view to read, select and copy (scrolled where it is longer than
+    /// the card has room for, never cut), Auto Approve's countdown where it holds it, and
+    /// where it is answered: in its terminal, under the card, which its one button gives
+    /// the keyboard. Nothing in it answers the box: nothing is typed into a box the daemon
+    /// can't read, by anyone. `compact`: the tab is short (a tiled third), the card one row.
+    fn unread_box_card(&mut self, agent: &AgentView, box_info: &olo_armada_proto::ApprovalBox, avail_w: f32, compact: bool, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::widgets::TextView;
+        let p = theme::palette();
+        let shell = matches!(box_info.tool.as_deref(), Some("Bash" | "bash"));
+        // (Every line of its words, blank ones too, as a copy of them should be: tabs as four
+        // spaces, nothing that isn't text; a shell's first after "$ ".)
+        let rows: Vec<String> = box_info
+            .command
+            .as_deref()
+            .unwrap_or_default()
+            .lines()
+            .enumerate()
+            .map(|(i, l)| {
+                let l: String = l.replace('\t', "    ").chars().filter(|ch| !ch.is_control()).collect();
+                if shell && i == 0 { format!("$ {l}") } else { l }
+            })
+            .collect();
+        let view = match &self.unread_call {
+            Some((id, view)) if *id == box_info.approval_id => view.element(),
+            _ => {
+                let view = olo_kit::widgets::text_view(cx, |t| t.panel_well(true).mono(true).auto_hide(true).with_text(rows.join("\n"), None));
+                let shown = view.element();
+                self.unread_call = Some((box_info.approval_id.clone(), view));
+                shown
+            }
+        };
+        let line = TextView::line_height_at(style::MONO_SIZE);
+        // (Its frame's two lines a side, as a view of whole lines is made tall (`TextView::
+        // line_height_at`): left out, one line that fit scrolled by the frame, its arrows a
+        // point apart in a short tab's row at 2×, B4's pictures.)
+        let frame = 4.0 * style::line_pixels(cx.scale_factor()) / cx.scale_factor();
+        let title = match box_info.tool.as_deref() {
+            Some("Bash" | "bash") => olo_kit::tr!("{} asks to run a command", agent.handle),
+            Some(tool) => olo_kit::tr!("{} asks to use {}", agent.handle, tool),
+            None => olo_kit::tr!("{} asks for an approval", agent.handle),
+        };
+        let mut button = Button::new(olo_kit::tr!("Answer in Terminal")).id("answer-in-terminal").default(true).on_click(cx.msg(Msg::AnswerInTerminal));
+        if compact {
+            button = button.small();
+            // (The title as wide as it is, to two fifths of the row, cut past that, never less
+            // than 80 points: left to the row's flex, the words' view beside it took the row
+            // and the title stood as "‥", B4's pictures.)
+            let title_w = f32::from(style::text_width(SharedString::from(title.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))) + 1.0;
+            let title_w = title_w.min((avail_w * 0.4).max(80.0));
+            // (Two rows where its words are more than its well shows on one, so its scroll
+            // arrows have room: one row stacked them a point apart, B4's 2× review. The well:
+            // the row less the card's insets, the mark, the title, the button, the gaps and the
+            // view's margins and scroll bar.)
+            let button_w = (f32::from(style::text_width(SharedString::from(olo_kit::tr!("Answer in Terminal")), style::DETAIL_SIZE, style::ui_font(FontWeight::NORMAL))) + 2.0 * m::CONTROL_PAD * 0.6).max(48.0);
+            let well_w = (avail_w - 2.0 * m::CARD_INSET - 2.0 - 8.0 - title_w - button_w - 3.0 * m::TIGHT - 2.0 * TextView::MARGINS.0 - frame - 16.0).max(1.0);
+            let advance = f32::from(style::text_width("0", style::MONO_SIZE, style::mono_font(FontWeight::NORMAL))).max(1.0);
+            let one_row = rows.len() <= 1 && rows.first().is_none_or(|r| r.chars().count() as f32 * advance <= well_w);
+            let shown = if one_row { 1.0 } else { 2.0 };
+            let row = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(m::TIGHT))
+                .w_full()
+                .child(status_mark_el(StatusMark::Warning, p.panel_background))
+                .child(div().flex_shrink_0().w(px(title_w)).child(StringView::new(title).bold(true).cut(true).height(m::LABEL_ROW)))
+                .child(div().flex_1().min_w_0().h(px(shown * line + 2.0 * TextView::MARGINS.1 + frame)).child(view))
+                .child(div().flex_shrink_0().child(button));
+            return olo_card_alert_compact("approval-box-card", None, Some(AMBER_WARN), row);
+        }
+        // (As many lines tall as its rows wrap to in the well's width, four at most: what is
+        // longer scrolls in it. The well: the card's width less its icon, gaps and margins.)
+        let well_w = avail_w - 2.0 * m::SPACING - 32.0 - 4.0 * m::SPACING - 2.0 * TextView::MARGINS.0 - 16.0;
+        let advance = f32::from(style::text_width("0", style::MONO_SIZE, style::mono_font(FontWeight::NORMAL))).max(1.0);
+        let cols = ((well_w / advance).floor() as usize).max(16);
+        let wrapped = rows.iter().map(|r| r.chars().count().max(1).div_ceil(cols)).sum::<usize>().clamp(1, 4);
+        let mut body = vec![StringView::new(olo_kit::tr!("Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.")).small(true).wrap(true).into_element()];
+        if let Some((left, told)) = self.counting(agent).filter(|(_, told)| told.approval_id == box_info.approval_id) {
+            body.push(StringView::new(olo_kit::widgets::agent_marks::auto_answer_said(left, told.yes, false)).small(true).height(m::LABEL_ROW).into_element());
+        }
+        body.push(div().w_full().h(px(wrapped as f32 * line + 2.0 * TextView::MARGINS.1 + frame)).flex_shrink_0().child(view).into_element());
+        beos_alert_card("approval-box-card", "warning", AMBER_WARN, title, body, button_row().child(button))
+    }
+
     fn build_agent_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
         if let Some(id) = self.shown_file_manager().map(|f| f.id) {
             return self.build_file_manager_pane(id, cx, avail_w, avail_h);
@@ -2522,10 +2623,16 @@ impl ArmadaApp {
             )
         };
 
-        let has_alert = agent.lineage.read_only_fork || matches!(agent.state, AgentState::WaitingApproval(_)) || agent.refused.is_some();
+        let alerts = usize::from(agent.lineage.read_only_fork) + usize::from(matches!(agent.state, AgentState::WaitingApproval(_))) + usize::from(agent.refused.is_some());
+        let has_alert = alerts > 0;
+        // (Its alerts as strips below 280 points, or, where two or more stand at once, below
+        // what they need full with the head full: 458 points of page for a box taller than
+        // its terminal and what auto mode refused, 544 with a read-only fork's line too, B4's
+        // sweep of every height; under that Send ran up to 84 past the page's foot.)
+        let cards_compact = avail_h < match alerts { 0 | 1 => 280.0, 2 => 460.0, _ => 550.0 };
         // Fold header by HEIGHT as well as WIDTH so horizontal-third and short horizontal-half tiles
         // always keep ample readable terminal rows (even when an approval or fork alert is open).
-        let compact_h = avail_h < 280.0 || (has_alert && avail_h < 350.0);
+        let compact_h = cards_compact || (has_alert && avail_h < 350.0);
 
         // Line 1: status mark, handle, unified harness pill, and single Start/Stop toggle aligned top-right.
         let mut title_left = div().flex().flex_row().items_center().gap(px(m::TIGHT)).flex_1().min_w_0();
@@ -2652,13 +2759,36 @@ impl ArmadaApp {
         // alert's edges almost on the header's and the terminal's, crowded in a horizontal
         // third, and fits as well at 6.)
         let stack_gap = if compact_h { m::TIGHT } else { m::STACK };
-        let mut col = div().flex().flex_col().gap(px(stack_gap)).size_full().child(header_card);
+        // (A short tab's room, in points of its page, each part with its gap, as
+        // `the_agent_tab_fits_every_height_from_the_windows_least_with_a_box_standing` finds
+        // it at every height from the window's least, at 1×, 1.5× and 2×: the terminal's
+        // least and the message bar 66 (`FOOT_ROOM` keeps 2 more for other scales' rounding);
+        // a box's line with two rows of its words 68; the head, folded to its row, 26; what
+        // auto mode refused 38; a read-only fork's line 42. Short of room, the head gives way
+        // first: an alert's line names the agent, and what the head holds is in the Agent
+        // menu (Stop, Unlock Terminal…; a key in a locked terminal offers Unlock too). Then
+        // what holds the agent stays, a box standing or else what auto mode refused, and
+        // the rest gives way to it, the fork's line before the refusal's; each is said again
+        // once the box is answered.)
+        const FOOT_ROOM: f32 = 68.0;
+        const BOX_ROOM: f32 = 68.0;
+        const HEAD_ROOM: f32 = 26.0;
+        const REFUSAL_ROOM: f32 = 38.0;
+        const FORK_ROOM: f32 = 42.0;
+        let box_standing = matches!(agent.state, AgentState::WaitingApproval(_));
+        let box_room = if box_standing { BOX_ROOM } else { 0.0 };
+        let refusal_room = if agent.refused.is_some() { REFUSAL_ROOM } else { 0.0 };
+        let fork_room = if agent.lineage.read_only_fork { FORK_ROOM } else { 0.0 };
+        let head_gives_way = has_alert && avail_h < FOOT_ROOM + HEAD_ROOM + box_room + refusal_room + fork_room;
+        let fork_gives_way = (box_standing || agent.refused.is_some()) && avail_h < FOOT_ROOM + box_room + refusal_room + fork_room;
+        let refusal_gives_way = box_standing && avail_h < FOOT_ROOM + box_room + refusal_room;
+        let mut col = div().flex().flex_col().gap(px(stack_gap)).size_full().children((!head_gives_way).then_some(header_card));
 
         // Read-only fork stated ONCE as a calm BeOS caution alert (compact 1-row banner on short height!).
-        if agent.lineage.read_only_fork {
+        if agent.lineage.read_only_fork && !fork_gives_way {
             let parent_id = agent.lineage.fork_of_session_id.as_deref().unwrap_or("original");
             let parent_owner = agent.parent_handle.as_deref().unwrap_or("lead");
-            let fork_alert = if avail_h < 280.0 {
+            let fork_alert = if cards_compact {
                 // 8pt outer vertical padding = 1pt border + 4pt clearance + 3pt default button ring.
                 olo_card_alert_compact(
                     "fork-alert-card",
@@ -2705,7 +2835,15 @@ impl ArmadaApp {
 
         // Standing approval box as a clean BeOS alert: full 32pt BeOS card at normal height,
         // compact 2-line BeOS alert strip on horizontal-third height so the terminal keeps readable rows!
-        if let AgentState::WaitingApproval(ref box_info) = agent.state {
+        if !matches!(agent.state, AgentState::WaitingApproval(ref b) if b.unread) {
+            self.unread_call = None;
+        }
+        if let AgentState::WaitingApproval(ref box_info) = agent.state
+            && box_info.unread
+        {
+            let card = self.unread_box_card(&agent, box_info, avail_w, cards_compact, cx);
+            col = col.child(card);
+        } else if let AgentState::WaitingApproval(ref box_info) = agent.state {
             // (What the box asks, in its own words: its question as the title, anything it
             // says besides (a repository its yes trusts too) under it, and the call itself in
             // the well, whole where its hook gave it. A shell's command after "$ ", a file or
@@ -2741,7 +2879,7 @@ impl ArmadaApp {
                 ordered_choices.extend(box_info.choices.iter());
             }
 
-            let compact_approval = avail_h < 280.0;
+            let compact_approval = cards_compact;
             let mut actions = button_row();
             for ch in ordered_choices {
                 let clean_lbl = if box_info.tool.as_deref() == Some(olo_armada_proto::FOLDER_TRUST_TOOL) { trust_button_label(ch) } else { clean_approval_button_label(ch, avail_w) };
@@ -2767,8 +2905,17 @@ impl ArmadaApp {
                     .flex_1()
                     .min_w_0()
                     .child(status_mark_el(StatusMark::Warning, p.panel_background))
-                    .child(StringView::new(title).bold(true).cut(true).height(m::LABEL_ROW))
-                    .child(div().flex_1().min_w_0().child(StringView::new(cmd_first.unwrap_or_default()).mono(true).small(true).dim(true).cut(true).height(m::LABEL_ROW)));
+                    // (The title takes the room it needs and no more, giving way (cut) where
+                    // the row is short down to what leaves the command its share: the command
+                    // was cut to "…" alone beside a long title, B4.)
+                    .child(div().flex_shrink().min_w(px(80.0)).child(StringView::new(title).bold(true).cut(true).height(m::LABEL_ROW)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .flex_shrink_0()
+                            .min_w(px(COMPACT_CALL_SHARE.min((avail_w * 0.3).max(80.0))))
+                            .child(StringView::new(cmd_first.unwrap_or_default()).mono(true).small(true).dim(true).cut(true).height(m::LABEL_ROW)),
+                    );
                 if avail_w >= 760.0 {
                     // 8pt outer vertical padding = 1pt border + 4pt clearance + 3pt default button ring.
                     olo_card_alert_compact(
@@ -2803,13 +2950,13 @@ impl ArmadaApp {
             let msg = format!("Transient {provider} capacity ({}) — {detail}", retry_after_secs.map(|s| format!("retrying in {s}s")).unwrap_or_else(|| "retrying".into()));
             col = col.child(olo_card("cap-notice-card", Some(AMBER_WARN), None, StringView::new(msg).small(true).color(accent).cut_words(true).height(m::LABEL_ROW)));
         }
-        if let Some(refused) = &agent.refused {
+        if let Some(refused) = agent.refused.as_ref().filter(|_| !refusal_gives_way) {
             // (Its lead: the agent above it in its tree, running, whose watch reads the
             // refusal. One stopped, exited or never started is told nothing: a refusal
             // reaches a lead by its watch alone, and its first wait begins at what stands
             // then; said so, the person might wait on it.)
             let has_lead = agent.parent_handle.as_deref().is_some_and(|lead| self.agents.iter().any(|a| a.tree_id == agent.tree_id && a.handle == lead && a.role.as_deref() != Some(TERMINAL_ROLE) && a.state.is_live()));
-            col = col.child(refused_card(&agent, refused, has_lead, avail_h < 280.0, avail_w, &p));
+            col = col.child(refused_card(&agent, refused, has_lead, cards_compact, avail_w, &p));
         }
 
         let term_min_h = if has_alert && compact_h { 36.0 } else { 44.0 };
@@ -4580,6 +4727,7 @@ impl ArmadaApp {
                 let said = chosen.map_or_else(|| "Answer sent.".to_owned(), |label| format!("Answered “{label}”."));
                 self.run_daemon_action(Request::Approve { tree_id: agent.tree_id, handle: agent.handle, approval_id, choice_index, allow_mode_change, reason: None }, said, cx);
             }
+            Msg::AnswerInTerminal => self.terminal.update(cx, |t, cx| t.take_keyboard(cx)),
             Msg::StopAutoAnswer(approval_id, request) => {
                 if let Some(a) = self.current_agent() {
                     self.run_daemon_action(Request::AgentAutoAnswerHold { tree_id: a.tree_id, handle: a.handle, approval_id, request }, "", cx);
@@ -5626,6 +5774,10 @@ pub(crate) fn refused_line(refused: &olo_armada_proto::AutoModeRefused) -> Strin
     };
     olo_kit::words::fill(&said, &[&last])
 }
+
+/// The least width of the compact approval strip's command, beside its title (a short
+/// row's third, where that is less): the title gives way to it.
+const COMPACT_CALL_SHARE: f32 = 160.0;
 
 /// A call's rows, as a card's well shows them (an approval's, a refusal's): each line of
 /// `call` its own (a heredoc, a command of several, Claude Code's description under a
@@ -6913,6 +7065,219 @@ mod tree_rows {
 
     /// [`one_agent_host`], whose list of agents (what the app reads again after each
     /// action) is `listed` as the test sets it, where it sets it, its views ordered.
+    /// "Daemon update ready" and its Update… button's label stand on one line, to the device
+    /// pixel, at every scale. Each centred in a box of its own height, each box's top rounded
+    /// to the pixels on its own, the two stood a pixel apart (B4).
+    #[test]
+    fn the_update_line_and_its_button_stand_on_one_line_at_every_scale() {
+        let _lint = olo_kit::lint::Lint::new();
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() });
+        ask(&window, move |app, cx| {
+            app.connect_generation += 1;
+            app.connecting = false;
+            app.conn = Some(conn);
+            app.status = Some(ordered_status());
+            app.daemon_behind = true;
+            cx.invalidate();
+        });
+        for scale in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
+            let until = std::time::Instant::now() + WAIT;
+            while !ask(&window, move |_, cx| {
+                cx.set_headless_scale(scale);
+                cx.scale_factor() == scale
+            }) {
+                assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let drawn = {
+                let (tx, rx) = mpsc::channel();
+                window.with(move |cx| {
+                    let _ = tx.send(olo_kit::review::drawn_lines(cx));
+                });
+                rx.recv_timeout(WAIT).expect("the window's looper answers")
+            };
+            let line = |words: &str| {
+                let on: Vec<i32> = drawn.iter().filter(|(w, _, _)| w == words).map(|(_, baseline, _)| (baseline * scale).round() as i32).collect();
+                assert_eq!(on.len(), 1, "{scale}×: “{words}” drawn once: {drawn:?}");
+                on[0]
+            };
+            assert_eq!(line("Daemon update ready"), line("Update…"), "{scale}×: the line and its button's label on two device pixels");
+        }
+        window.close();
+    }
+
+    /// A box taller than its terminal (`ApprovalBox::unread`, B4): its card shows its hook's
+    /// words whole, to read and select (agents read them whole), in a tall tab and a short
+    /// one, and nothing on it answers the box: no choice, only Answer in Terminal.
+    #[test]
+    fn a_box_taller_than_its_terminal_shows_its_words_whole_and_nothing_that_answers_it() {
+        let _lint = olo_kit::lint::Lint::new();
+        let long = (1..=12).map(|n| format!("echo line {n}")).collect::<Vec<_>>().join("\n");
+        // (Twelve lines, in a tall tab and in a short one's row; and one line that fits a short
+        // tab's row, at 1× and 2×: it scrolled by its view's frame, left out of its height.
+        // That it fits the tab at every height is
+        // `the_agent_tab_fits_every_height_from_the_windows_least_with_a_box_standing`'s.)
+        for (call, height, scale) in [(long.as_str(), 680.0, 1.0f32), (long.as_str(), 260.0, 1.0), ("make test", 260.0, 1.0), ("make test", 260.0, 2.0)] {
+            let whole = format!("$ {call}");
+            let dir = crate::test_dir::TestDir::new("unread-card");
+            let sock = dir.join("d.sock");
+            let listed: Arc<std::sync::Mutex<Option<Vec<AgentView>>>> = Arc::default();
+            let _asked = agent_host(&sock, listed.clone());
+            let user = UserIdentity { handle: "dana".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+            let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
+            let me = crate::config::LocalUserConfig { handle: "dana".into(), email: String::new(), display_name: "dana".into() };
+            let config = ClientConfig { hosts: Vec::new(), active_host_id: None, user: me, ..Default::default() };
+            let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, height), move |cx| ArmadaApp::with_config(None, config, cx));
+            let until = std::time::Instant::now() + WAIT;
+            while !ask(&window, move |_, cx| {
+                cx.set_headless_scale(scale);
+                cx.scale_factor() == scale
+            }) {
+                assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let boxed: olo_armada_proto::ApprovalBox = serde_json::from_value(serde_json::json!({
+                "approval_id": "ap1", "tool": "Bash", "command": call, "summary": "Its box is taller than its terminal shows: a person answers it there",
+                "raw_box": "", "raised_at": 0, "choices": [], "words_from": "hook", "unread": true
+            }))
+            .unwrap();
+            let mut asking = b3_agent("a");
+            (asking.state, asking.updated_at) = (AgentState::WaitingApproval(boxed), 1);
+            *listed.lock().unwrap() = Some(vec![asking.clone()]);
+            ask(&window, move |app, cx| {
+                app.conn = Some(conn);
+                app.status = Some(ordered_status());
+                app.agents = vec![agent("a", AgentState::Idle)];
+                app.selected_agent = Some("a".into());
+                app.sync_terminal_for_selected(cx);
+                app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(asking))), cx);
+            });
+            let until = std::time::Instant::now() + WAIT;
+            let nodes = loop {
+                ask(&window, |_, _| ());
+                let nodes = olo_kit::lint::nodes(&window);
+                if nodes.iter().any(|n| n.role == "Button" && n.name.as_deref() == Some("Answer in Terminal")) {
+                    break nodes;
+                }
+                assert!(std::time::Instant::now() < until, "{height} tall: no card: {:?}", nodes.iter().filter_map(|n| n.name.clone()).collect::<Vec<_>>());
+                std::thread::sleep(Duration::from_millis(20));
+            };
+            let words: Vec<&str> = nodes.iter().filter(|n| n.role == "Document").filter_map(|n| n.value.as_deref()).collect();
+            assert_eq!(words, [whole.as_str()], "{height} tall: its words not whole");
+            // (Its view's scroll arrows where its words are longer than it, with room between
+            // them: in a short tab's one row they stood a point apart; and none where they fit,
+            // B4's 2× reviews.)
+            let doc = nodes.iter().find(|n| n.role == "Document").unwrap();
+            let arrow = |name: &str| nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(name) && n.x >= doc.x - 2.0 && n.x + n.width <= doc.x + doc.width + 2.0 && n.y >= doc.y - 2.0 && n.y + n.height <= doc.y + doc.height + 2.0);
+            match (arrow("Scroll Up"), arrow("Scroll Down"), call.lines().count()) {
+                (Some(up), Some(down), 12) => assert!(down.y - (up.y + up.height) >= m::TIGHT - 0.5, "{height} tall: its scroll arrows {:.1} pt apart", down.y - (up.y + up.height)),
+                (None, None, 1) => {}
+                (up, down, lines) => panic!("{height} tall at {scale}×, {lines} line(s): scroll arrows {up:?} and {down:?}: words that fit don't scroll, longer ones do"),
+            }
+            for answer in ["Yes", "No", "Allow Once", "Allow", "Deny"] {
+                assert!(!nodes.iter().any(|n| n.role == "Button" && n.name.as_deref() == Some(answer)), "{height} tall: {answer} on a box nothing may answer");
+            }
+            window.close();
+        }
+    }
+
+    /// The Agent tab fits its window at every height from the window's least, a box standing
+    /// alone or with what auto mode refused or a read-only fork's line beside it, or those
+    /// two with no box: the message bar on the page's foot, nothing past it, at 1×, 1.5× and
+    /// 2× (B4: at heights no tiling gives, the head, the strips and the terminal's least ran
+    /// Send up to 84 points past the foot).
+    #[test]
+    fn the_agent_tab_fits_every_height_from_the_windows_least_with_a_box_standing() {
+        let _lint = olo_kit::lint::Lint::new();
+        let long = (1..=12).map(|n| format!("echo line {n}")).collect::<Vec<_>>().join("\n");
+        let unread = serde_json::json!({ "approval_id": "ap1", "tool": "Bash", "command": long, "summary": "Its box is taller than its terminal shows: a person answers it there", "raw_box": "", "raised_at": 0, "choices": [], "words_from": "hook", "unread": true });
+        let choice = |index: usize, label: &str, safe_once: bool, is_reject: bool| serde_json::json!({ "index": index, "label": label, "changes_mode": false, "safe_once": safe_once, "is_reject": is_reject });
+        let answerable = serde_json::json!({ "approval_id": "ap2", "tool": "Bash", "command": "make deploy-everything-at-once REGION=eu-west-1 STAGE=production", "summary": "Bash command", "raw_box": "", "raised_at": 0, "choices": [choice(1, "Yes", true, false), choice(2, "No", false, true)] });
+        let (mut wrong, mut looked) = (Vec::new(), 0);
+        for scale in [1.0f32, 1.5, 2.0] {
+            for (what, boxed, refused, fork) in [
+                ("its unread box", Some(&unread), false, false),
+                ("its unread box and a refusal", Some(&unread), true, false),
+                ("a box and a refusal", Some(&answerable), true, false),
+                ("a fork's unread box", Some(&unread), false, true),
+                ("a fork's unread box and a refusal", Some(&unread), true, true),
+                ("a fork refused, no box", None, true, true),
+            ] {
+                let dir = crate::test_dir::TestDir::new("every-height");
+                let sock = dir.join("d.sock");
+                let listed: Arc<std::sync::Mutex<Option<Vec<AgentView>>>> = Arc::default();
+                let _asked = agent_host(&sock, listed.clone());
+                let user = UserIdentity { handle: "dana".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+                let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
+                let me = crate::config::LocalUserConfig { handle: "dana".into(), email: String::new(), display_name: "dana".into() };
+                let config = ClientConfig { hosts: Vec::new(), active_host_id: None, user: me, ..Default::default() };
+                let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 720.0), move |cx| ArmadaApp::with_config(None, config, cx));
+                let until = std::time::Instant::now() + WAIT;
+                while !ask(&window, move |_, cx| {
+                    cx.set_headless_scale(scale);
+                    cx.scale_factor() == scale
+                }) {
+                    assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                let mut asking = b3_agent("a");
+                asking.updated_at = 1;
+                if let Some(boxed) = boxed {
+                    asking.state = AgentState::WaitingApproval(serde_json::from_value(boxed.clone()).unwrap());
+                }
+                (asking.lineage.read_only_fork, asking.lineage.fork_of_session_id) = (fork, fork.then(|| "01a258e4".to_owned()));
+                if refused {
+                    asking.refused = Some(serde_json::from_value(serde_json::json!({ "count": 1, "calls": [{ "at_ms": 0, "tool": "Bash", "call": "rm -rf build/cache", "reason": "[Destructive or Unwanted Actions]" }] })).unwrap());
+                }
+                *listed.lock().unwrap() = Some(vec![asking.clone()]);
+                ask(&window, move |app, cx| {
+                    app.conn = Some(conn);
+                    app.status = Some(ordered_status());
+                    app.agents = vec![agent("a", AgentState::Idle)];
+                    app.selected_agent = Some("a".into());
+                    app.sync_terminal_for_selected(cx);
+                    app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(asking))), cx);
+                });
+                let until = std::time::Instant::now() + WAIT;
+                while !olo_kit::lint::nodes(&window).iter().any(|n| n.role == "Button" && matches!(n.name.as_deref(), Some("Answer in Terminal" | "Allow Once" | "Make It the Lead"))) {
+                    assert!(std::time::Instant::now() < until, "{scale}×, {what}: no card");
+                    ask(&window, |_, _| ());
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                for height in (MIN_HEIGHT as u32..=720).step_by(2) {
+                    let height = height as f32;
+                    ask(&window, move |_, cx| cx.resize_window(olo_kit::size(px(1060.0), px(height))));
+                    // (Given on the display's thread: drawn at it a flush after it has come.)
+                    let until = std::time::Instant::now() + WAIT;
+                    while ask(&window, |_, cx| f32::from(cx.viewport_size().height)) != height {
+                        assert!(std::time::Instant::now() < until, "{scale}×: the window never given {height}");
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                    ask(&window, |_, _| ());
+                    let nodes = olo_kit::lint::nodes(&window);
+                    let named = |name: &str| nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(name));
+                    let send = named("Send").expect("its message bar");
+                    // (The page's foot: the window's, less the status line where there is one,
+                    // the room round the tabs and their panel's inset.)
+                    let tight = height < TIGHT_WINDOW_H;
+                    let foot = height - if tight { 0.0 } else { 22.0 } - if tight { 4.0 } else { m::SPACING } - m::WINDOW_INSET;
+                    looked += 1;
+                    if (send.y + send.height - foot).abs() > 0.75 {
+                        let terminal = nodes.iter().find(|n| n.role == "Terminal").map_or(0.0, |n| n.height);
+                        let refusal = nodes.iter().any(|n| n.name.as_deref().is_some_and(|t| t.contains("refused")));
+                        let head = named("Start").or(named("Stop")).is_some();
+                        wrong.push(format!("{scale}× {height} tall, {what}: Send's foot {:+.1} from the page's; head {head}, fork {}, refusal {refusal}, terminal {terminal:.1}", send.y + send.height - foot, named("Make It the Lead").is_some()));
+                    }
+                }
+                window.close();
+            }
+        }
+        assert!(wrong.is_empty(), "{} of {looked} heights:\n{}", wrong.len(), wrong.join("\n"));
+    }
+
     fn agent_host(sock: &std::path::Path, listed: Arc<std::sync::Mutex<Option<Vec<AgentView>>>>) -> mpsc::Receiver<Request> {
         use std::io::{BufRead, Write};
         use std::sync::atomic::{AtomicBool, Ordering};

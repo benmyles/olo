@@ -38511,17 +38511,76 @@ first, and from its screen where it says nothing:
   changes nothing writes nothing and raises nothing.
 - **A box's words, from its hook where they agree.** The watch still
   finds every box on the screen (it is where an answer is pressed);
-  where this run's hooks asked for that call (all a shell command's box
-  shows begins the hook's command and the description Claude Code
+  where this run's hooks asked for that call (all a shell command's
+  box shows begins the hook's command and the description Claude Code
   draws under it; another tool's box that shows a path is that path,
   the hook's file, and one that shows none names it in its question,
-  whole), the box's tool and command are the
-  hook's, whole, each line cleaned (`hooks::shown_lines`;
-  `words_from: "hook"`);
-  where they differ, the screen's own words, never the hook's. Where
-  the hooks are alive and asked nothing, the box waits `HOOK_GRACE`
-  (2 s) for their word, then is raised from the screen
-  (`words_from: "hook_silent"`, and the event says so).
+  whole), the box's tool and command are the hook's, whole, each line
+  cleaned (`hooks::shown_lines`; `words_from: "hook"`); where they
+  differ, the screen's own words, never the hook's. Where the hooks
+  are alive and asked nothing, the box waits `HOOK_GRACE` (2 s) for
+  their word, then is raised from the screen (`words_from:
+  "hook_silent"`, and the event says so). No wait where no word is
+  coming: a box drawn again from a request its hook spoke for already
+  (one a countdown holds, or the one the box was found to show before
+  the redraw: `RunHooks::redrawn`) is saved at the look that reads it,
+  its countdown over it (B4: a redraw 12 s after its call waited 2 s,
+  its view the one from before). The bounds are as they were.
+- **A box taller than its terminal** (ARMADA-HOST-4 B4). Its call
+  scrolled away above the rows the terminal shows, Claude Code's
+  reader finds no call in it (it looks under the box's "Bash command"
+  or between its dashed rules, both scrolled away): what is left reads
+  as a box of no request, or a question (its choices alone). Where
+  Claude Code's hook was asked of a request and let it go with no
+  answer (`RunHooks::let_go`: Auto Approve off, its never list, a
+  person's Stop; ended by the call's `PostToolUse`, `Stop`, a prompt,
+  another request or question, the run's start or end, or its prompt
+  read idle, never by its screen read as at work, which is what a
+  box's foot too short to read is read as), or Auto Approve's
+  countdown holds it in the hook, such a reading is that request's
+  box: raised in its hook's words, whole (`words_from: "hook"`),
+  `ApprovalBox::unread`, with no choices, keeping its id while it
+  stands (`screen_key` `hook:N`). Its foot alone is that box too, read
+  as at work in a terminal of two or three rows (a tab tiled to a
+  third at 2×): Claude Code's permission box's own foot, "Esc to
+  cancel · Tab to amend", which no menu or question has. A box read
+  with a call is a box of its own, read as it always was; a blank
+  screen, or one read as nothing or as at work, is no box known to
+  stand, and nothing is said of it. **Nothing is typed into it, by any
+  road:** the allow rules and the screen's Auto Approve find no choice
+  and it isn't shown whole (`shows_whole`); Auto Approve answers a
+  request it holds through its hook, and leaves any other to a person,
+  said once; `approve` is refused (`box_unread`, in words). The app's
+  card shows its words whole, every line, in a quoted detail's view to
+  read, select and copy (scrolled, never cut), Auto Approve's
+  countdown where it holds it, and one button, Answer in Terminal,
+  which gives the terminal under it the keyboard. In a short tab the
+  card is a strip, its words one row or two. The Agent tab's alerts
+  are strips below 280 points of page, or, where two or more stand at
+  once, below what they need full (460; 550 with a read-only fork's
+  line too). Short of room, the agent's head gives way first (Stop and
+  Unlock Terminal… stay in the Agent menu); then what holds the agent
+  stays, a box standing or else what auto mode refused, and the rest
+  gives way to it, the fork's line before the refusal's. Each part's
+  room is counted in `build_agent_tab`, and
+  `the_agent_tab_fits_every_height_from_the_windows_least_with_a_box_standing`
+  lays the tab out at every height from the window's least, 230
+  points, at 1×, 1.5× and 2×. An agent whose hooks never reported
+  (started before 2026-12-07), Codex and Antigravity are read from the
+  screen as before. Codex as Armada starts it (its own reviewer,
+  `on-request`, no sandbox) draws no box for a command at all: it runs
+  it unasked, and in 8 rows its answer and its prompt are read as idle
+  (`armada-live tall-box-read-from-screen`, a probe, on the mock,
+  Codex 0.174, 2026-12-09); Antigravity's is owed. Live: `armada-live
+  tall-box` and `tall-box-auto-approve` (8 rows). Claude Code asks of
+  one request at a time: two calls of one message, each held by Auto
+  Approve in its hook, the second asked only once the first was
+  allowed (`armada-live two-held`, 2.1.340, 2026-12-09: allowed 5.07
+  and 10.15 s after the message, each at its countdown's end). So no
+  question's own dialog stands while Auto Approve holds a request in
+  its hook, and a question with no dialog read then is that request's
+  box, its choices alone (`WaitingQuestion` with no `dialog`: the
+  record's unread box).
 - **Auto Approve, the harness's own way.** Where it is on, a
   `PermissionRequest` is answered `{"behavior":"allow"}` for that one
   call (no rule kept, no mode changed), after the manifest's
@@ -40302,6 +40361,25 @@ the words in `armada-proto`'s `wait.rs`):
   over), nothing is typed and `box_changed` says so. Keys are its only
   road for now (`ApprovalResolved`'s `road: "keys"`, said by `oa`);
   answering by Claude Code's own hook is ARMADA-HOST-5 B.
+- **A view pushed after a list was read is kept** (B4). Every view the
+  daemon makes, listed or pushed, carries `AgentView::view_order`,
+  stamped by it alone as the view is made (`view_of`: the larger of
+  the Unix clock in µs and the last stamp + 1, so a build after a
+  hand-over starts past the old one's); `older_than` compares it where
+  `updated_at` ties. Nothing reads it from a request: a view sent in
+  by a client or an agent is never a source of one. A view from an
+  older daemon carries 0 and is compared as before. A countdown's view
+  pushed after a list was asked was lost to that list's answer.
+- **A number `oa` can't read is refused** (B4). Every flag and
+  argument that takes one (`watch`'s `--since`, `--timeout`,
+  `--limit`, `--ack`; `tree up` and `tree restore`'s `--stagger-ms`;
+  `tree drain --timeout`; `daemon hold --until`; `read --lines`;
+  `approve`'s choice; `job wait --timeout`; `screen create`'s
+  `--width` and `--height`; `slot exec --timeout`) says "`--since`
+  takes a whole number, not `x`", given twice "…, given once, not `a`
+  and `b`", with none "…, and none is given", and exits 2 before the
+  daemon is looked up (`apps/armadad/tests/numbers.rs`). `--since`
+  takes an event's number and nothing else, as before.
 
 ### A host's files, in the app (ARMADA-HOST-10 stage 2, 2026-12-08)
 
@@ -43271,7 +43349,14 @@ only a VM's shared folder, the login shell and whether the account
 lingers, none of them shown, and nothing reads `LOGNAME`. A picture
 you take of the app by `tsession run` with your own seed gives it the
 name too (`tsession run NAME USER=dana LOGNAME=dana olo-armada`), or
-runs it through `armada-lint`, which does. The lint fails an Armada
+runs it through `armada-lint`, which does.
+A session's folder (`/var/tmp/olo-dev/NAME`) outlives `tsession stop`,
+and the app's config in it with it: a session of a name used before
+keeps the handle it saved then, whatever `USER` is given now, so
+remove that folder first or take a name not used (builder-2,
+2026-12-09: B4's pictures said the account's name in eight shoots of
+ten).
+The lint fails an Armada
 window whose text names this computer's account (as a whole word, in
 any case: a handle, a display name, a home's path), "account-name",
 saying where and never the name. Armada's own sentences that hold the

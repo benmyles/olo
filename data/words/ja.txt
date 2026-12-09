@@ -1327,6 +1327,9 @@ Answer Yes: it runs, with nobody asked
 Answer after:
 応答までの時間:
 
+Answer in Terminal
+端末で答える
+
 Answer questions about the forecast
 天気予報についての質問に答える
 
@@ -6420,6 +6423,9 @@ Its accounts’ sign-ins are removed with it: to use those accounts again, sign 
 
 Its app password isn’t in the keyring: remove it and add it again.
 アプリ用パスワードがキーリングにありません。アカウントを削除して追加し直してください。
+
+Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
+ボックスが端末より高いため、ここでは答えられません：下の端末で答えてください。
 
 Its check’s reason for the latest, below: {}. {} lists the rest.
 最新のもの（下記）についてのチェックの理由：{}。残りは{}で表示できます。
@@ -17934,6 +17940,15 @@ other: {n}個はすでにありました。
 
 {} asked for, none waited for
 {} 件を要求、待ちなし
+
+{} asks for an approval
+{}が承認を求めています
+
+{} asks to run a command
+{}がコマンドの実行を求めています
+
+{} asks to use {}
+{}が{}の使用を求めています
 
 {} at {}
 {} {}

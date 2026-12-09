@@ -2101,6 +2101,7 @@ fn extract_approval_box(screen_text: &str) -> Option<ApprovalBox> {
         approval_id: new_id(),
         tool,
         shown_whole: command_shows_whole(command.as_deref()),
+        unread: false,
         command,
         summary: tail_summary(&tail, 4),
         choices,
@@ -2207,6 +2208,7 @@ pub fn approval_box(asked: &olo_agent_screen::ApprovalPrompt, screen: &str) -> A
         screen_key: format!("{:016x}", asked.key),
         words_from: "screen".into(),
         shown_whole: asked.command_whole,
+        unread: false,
     }
 }
 
@@ -2290,6 +2292,7 @@ pub fn trust_box(trust: &olo_agent_screen::FolderTrustPrompt, screen: &str) -> A
         words_from: "screen".into(),
         // (A folder, no call: nothing of it hidden, unless its head is cut off.)
         shown_whole: trust.whole,
+        unread: false,
     }
 }
 

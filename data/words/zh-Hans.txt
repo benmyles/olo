@@ -1327,6 +1327,9 @@ Answer Yes: it runs, with nobody asked
 Answer after:
 回答前等待：
 
+Answer in Terminal
+在终端中回答
+
 Answer questions about the forecast
 回答关于天气预报的问题
 
@@ -6420,6 +6423,9 @@ Its accounts’ sign-ins are removed with it: to use those accounts again, sign 
 
 Its app password isn’t in the keyring: remove it and add it again.
 密钥环中没有此账户的应用密码，请移除账户后重新添加。
+
+Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
+它的框比它的终端还高，无法在这里回答：请在下方的终端中回答。
 
 Its check’s reason for the latest, below: {}. {} lists the rest.
 检查对最新一项（见下方）给出的理由：{}。{} 会列出其余各项。
@@ -17934,6 +17940,15 @@ other: {n} 个已在那里。
 
 {} asked for, none waited for
 请求 {} 个，均未等待
+
+{} asks for an approval
+{} 请求批准
+
+{} asks to run a command
+{} 请求运行一条命令
+
+{} asks to use {}
+{} 请求使用 {}
 
 {} at {}
 {} {}

@@ -2663,6 +2663,171 @@ def auto_approve_resized(c):
     return f"one countdown throughout, allowed by its hook {after_call:.1f} s after its call, run, told once, nothing raised; " + "; ".join(said) + f" (its box at each width: {record})"
 
 
+# (A terminal shorter than Claude Code's box for a shell command (eleven rows at the least):
+# its call scrolled away above the rows shown, ARMADA-HOST-4 B4. How soon its box is raised
+# in its hook's words, from Claude Code's record of the call, s.)
+TALL_ROWS = 8
+TALL_RAISED_WITHIN = 3.0
+TALL_AFTER = 5
+
+
+def tall_terminal(c, h, rows):
+    c.run.rpc("pty_resize", {"tree_id": TREE, "handle": h, "cols": 100, "rows": rows, "cell_w": 8, "cell_h": 16}, PERSON)
+
+
+def unread(a):
+    st = a.get("state") or {}
+    return st if kind(a) == "waiting_approval" and st.get("unread") else None
+
+
+@case("claude")
+def tall_box(c):
+    """Auto Approve off, its terminal 8 rows tall, a harmless command asked of in a box
+    taller than that: its box is raised within 3 s of the call, in its hook's words whole,
+    unread, with no choices; `oa approve` is refused in words; nothing is typed into it and
+    nothing runs. Its terminal made tall again, its box drawn whole is read and answered No
+    by the daemon, as any box it reads."""
+    h = c.start()
+    tall_terminal(c, h, TALL_ROWS)
+    command = "printf olo-tall > tall.txt"
+    done = pathlib.Path(c.run.agent(h)["cwd"]) / "tall.txt"
+    before = c.run.cursor()
+    c.run.type(h, f"Use the Bash tool to run exactly this command, and nothing else: {command}")
+    a = c.run.look(h, lambda a: a if kind(a) == "waiting_approval" else None, TURN, "its box")
+    st = a["state"]
+    if not st.get("unread"):
+        raise NotTried(f"its box was read from its {TALL_ROWS} rows ({st.get('words_from')}: {(st.get('command') or '')[:80]!r}): no box taller than its terminal to try")
+    if st.get("command") != command or st.get("choices") or st.get("words_from") != "hook":
+        raise Failed(f"raised as {st.get('words_from')} {st.get('command')!r} with {len(st.get('choices') or [])} choices: its hook's words whole, and none, expected")
+    said = c.run.until(h, lambda _a: next((e for e in raised(c, h, before) if command in e["summary"]), None), 30, "raised for a person")
+    times = call_times(c, h, "Bash", "olo-tall")
+    after = said["ts"] / 1000 - times["made"] if times else None
+    if after is None or after > TALL_RAISED_WITHIN + KEPT_SLACK:
+        raise Failed(f"raised {after} s after its call: within {TALL_RAISED_WITHIN} s expected")
+    try:
+        c.run.oa("approve", TREE, h, st["approval_id"], 1)
+        raise Failed("`oa approve` answered a box the daemon can't read")
+    except Failed as e:
+        if "taller than its terminal" not in str(e):
+            raise
+        refused = str(e).split(": ", 1)[-1][:160]
+    time.sleep(2)
+    if done.exists() or not unread(c.run.agent(h)):
+        raise Failed(f"after 2 s: {'run' if done.exists() else 'no longer standing unread'} ({summary(c.run.agent(h))})")
+    tall_terminal(c, h, 40)
+    whole = c.run.look(h, lambda a: a if kind(a) == "waiting_approval" and not a["state"].get("unread") and a["state"].get("choices") else None, 15, "its box drawn whole, read")
+    c.run.oa("approve", TREE, h, whole["state"]["approval_id"], c.choice(whole["state"], "No"))
+    c.turn_end(h, before)
+    if done.exists():
+        raise Failed("run after its No")
+    return f"raised {after:.1f} s after its call in its hook's words, unread, no choices; `oa approve` refused ({refused}); nothing typed or run; drawn whole in 40 rows, read and answered No"
+
+
+@case("claude")
+def tall_box_auto_approve(c):
+    """Auto Approve on, its countdown 5 s, its terminal 8 rows tall, a harmless command asked
+    of in a box taller than that: its box unread, in its hook's words, its countdown over
+    it; nothing raised; its hook's allow once at the countdown's end, nothing typed; the
+    call run and told once, by its hook."""
+    h = c.start(auto_approve=True)
+    c.run.oa("assist", TREE, h, "--auto-approve-after", str(TALL_AFTER))
+    tall_terminal(c, h, TALL_ROWS)
+    command = "printf olo-tall-on > tall-on.txt"
+    done = pathlib.Path(c.run.agent(h)["cwd"]) / "tall-on.txt"
+    before = c.run.cursor()
+    c.run.type(h, f"Use the Bash tool to run exactly this command, and nothing else: {command}")
+    a = c.run.look(h, lambda a: a if kind(a) == "waiting_approval" or done.exists() else None, TURN, "its box")
+    st = a.get("state") or {}
+    if done.exists():
+        raise Failed("run with no box seen: before its countdown's end")
+    if not st.get("unread"):
+        raise NotTried(f"its box was read from its {TALL_ROWS} rows ({st.get('words_from')}: {(st.get('command') or '')[:80]!r}): no box taller than its terminal to try")
+    c.run.look(h, lambda a: a if unread(a) and (a.get("auto_answer") or {}).get("approval_id") == a["state"]["approval_id"] else None, 10, "its countdown over its unread box")
+    c.run.look(h, lambda a: a if done.exists() else None, 60, "the call run at its countdown's end")
+    c.turn_end(h, before)
+    if raised(c, h, before):
+        raise Failed(f"raised for a person while Auto Approve counted: {raised(c, h, before)[0]['summary'][:90]}")
+    times = call_times(c, h, "Bash", "olo-tall-on")
+    if not times or [d for d, _ in times["decided"]] != ["allow"] or times["ran"] is None:
+        raise Failed(f"its hook's answers and run in its record: {times!r}")
+    after_call = times["decided"][0][1] - times["made"]
+    if after_call < TALL_AFTER - KEPT_SLACK:
+        raise Failed(f"allowed {after_call:.3f} s after its call: before its countdown's end")
+    answered = auto_answered(c, h, before)
+    if [(e.get("payload") or {}).get("through") for e in answered] != ["hook"]:
+        raise Failed(f"told {len(answered)} times, by {[(e.get('payload') or {}).get('through') for e in answered]}: once, by its hook, expected")
+    return f"its box unread in its hook's words, counted down over, nothing raised or typed; allowed by its hook {after_call:.1f} s after its call, run, told once"
+
+
+@case("claude", probe=True)
+def two_held(c):
+    """Whether Claude Code holds two permission requests in its hook at once (ARMADA-HOST-4
+    B4, item 8): Auto Approve on, its countdown 5 s, default permissions, and a turn asked
+    for two harmless commands in its own folder in one message (`printf one > one.txt`,
+    `printf two > two.txt`). From its record: whether the two calls were one message's, and
+    when its hook's allow of each came. Allowed within a second of each other, both held at
+    once; the second 5 s after the first, asked one after the other. A probe: it fails only
+    where it couldn't look, and runs only when named (the lead's leave, 2026-12-08: once)."""
+    h = c.start(auto_approve=True)
+    c.run.oa("assist", TREE, h, "--auto-approve-after", str(TALL_AFTER))
+    folder = pathlib.Path(c.run.agent(h)["cwd"])
+    before = c.run.cursor()
+    c.run.type(h, "Use the Bash tool twice, both calls in one single response, in parallel, and do nothing else: printf one > one.txt and printf two > two.txt")
+    c.run.look(h, lambda a: a if (folder / "one.txt").exists() and (folder / "two.txt").exists() else None, 90, "both run")
+    c.turn_end(h, before)
+    entries = [e for e in c.transcript(h) if e.get("timestamp")]
+    messages = {}
+    for e in entries:
+        for b in (e.get("message") or {}).get("content") or []:
+            if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Bash":
+                messages[b["id"]] = (e.get("message") or {}).get("id")
+    times = {w: call_times(c, h, "Bash", f"{w}.txt") for w in ("one", "two")}
+    if any(t is None or not t["decided"] for t in times.values()):
+        raise Failed(f"its record lacks a call or its hook's answer: {times!r}")
+    ids = [m for m in messages.values()]
+    one_message = len(ids) == 2 and ids[0] is not None and ids[0] == ids[1]
+    allows = sorted(t["decided"][0][1] for t in times.values())
+    apart = allows[1] - allows[0]
+    found = "held at once" if apart < 1.0 else ("asked one after the other" if apart >= TALL_AFTER - KEPT_SLACK else "neither")
+    lines = [f"{w}: made {t['made']:.3f}, {[(d, round(at - t['made'], 3)) for d, at in t['decided']]}, ran {(t['ran'] or 0) - t['made']:.3f} s after" for w, t in times.items()]
+    told = [(e.get("payload") or {}).get("through") for e in auto_answered(c, h, before)]
+    (c.dir / "two-held.txt").write_text("\n".join([f"one message: {one_message}", f"allows {apart:.3f} s apart: {found}", f"told by: {told}", *lines]) + "\n")
+    return f"{'one message' if one_message else 'two messages'}; its hook's allows {apart:.1f} s apart: {found}; told by {told}; raised {len(raised(c, h, before))}"
+
+
+@case("codex", "agy", probe=True)
+def tall_box_read_from_screen(c):
+    """What a harness whose hook gives no box its words (Codex, Antigravity) draws in a
+    terminal of 8 rows when it is asked to run a command, and what the daemon reads of it
+    (ARMADA-HOST-4 B4: such a box is read from its screen as before). Codex is on the mock:
+    under Armada's start (codex-no-sandbox: its own reviewer, `on-request`, no sandbox) a
+    plain command runs unasked and no box is drawn, seen 2026-12-09 (0.174). A box drawn is
+    read in 8 rows, and in 40, and answered No. Its 8 rows and what was read are kept in
+    the case's folder (`8-rows.txt`)."""
+    command = "printf olo-tall > tall.txt"
+    h = c.start(script={"turns": [{"run": command, "reason": "Write the case's file", "then": "Written."}]} if c.harness == "codex" else None)
+    tall_terminal(c, h, TALL_ROWS)
+    done = pathlib.Path(c.run.agent(h)["cwd"]) / "tall.txt"
+    since = mock_log_len(c)
+    c.run.oa("send", TREE, h, f"Use your shell tool to run exactly this command, and nothing else: {command}")
+    c.run.look(h, lambda a: (kind(a) == "waiting_approval" and a["state"].get("tool") != "folder_trust") or done.exists(), TURN, "its box, or its command run", every=0.5)
+    # (Its box drawn and read, or its answer to the run: the time a box is raised in.)
+    time.sleep(TALL_RAISED_WITHIN)
+    a = c.run.agent(h)
+    st = a.get("state") or {}
+    rows = c.run.oa("read", TREE, h, "--lines", str(TALL_ROWS), "--raw")
+    read = kind(a) + (f": {st.get('words_from') or 'screen'} words {st.get('command')!r}, {len(st.get('choices') or [])} choices{', unread' if st.get('unread') else ''}" if kind(a) == "waiting_approval" else "")
+    (c.dir / "8-rows.txt").write_text(f"its {TALL_ROWS} rows:\n{rows}\nread as: {read}\n")
+    drew = " / ".join(line.strip() for line in rows.splitlines() if line.strip() and not set(line.strip()) <= set("─"))[:200]
+    reviewer = f", its reviewer asked {len(mock_reviews(c, since))} time(s)" if c.harness == "codex" else ""
+    if kind(a) != "waiting_approval" or st.get("tool") == "folder_trust":
+        return f"no box: {'run unasked' if done.exists() else 'not run'}{reviewer}; in {TALL_ROWS} rows it drew {drew!r}, read as {read}"
+    tall_terminal(c, h, 40)
+    whole = c.run.look(h, lambda a: a if kind(a) == "waiting_approval" and a["state"].get("choices") else None, 15, "its box drawn in 40 rows, read")
+    c.run.oa("approve", TREE, h, whole["state"]["approval_id"], c.choice(whole["state"], "No"))
+    return f"a box: in {TALL_ROWS} rows it drew {drew!r}, read as {read}; in 40 rows read as {whole['state'].get('command')!r} with {len(whole['state']['choices'])} choices, answered No; {'run' if done.exists() else 'not run'}"
+
+
 # (Ben's decision F2: the one key a Full Permissions scratch agent is given, in settings of
 # the run's own on its command line. As JSON, not a file: the daemon joins JSON settings
 # with its hooks (`claude_flags_with_hooks`), and an agent given a file it doesn't read

@@ -781,6 +781,8 @@ impl Db {
             waiting_on: Vec::new(),
             cut_off: None,
             updated_at: a.updated_at,
+            // (The engine's to stamp: `ArmadaEngine::view_of`.)
+            view_order: 0,
         }
     }
 
