@@ -6412,7 +6412,10 @@ Mesa's DRI and Vulkan drivers and the Vulkan loader, the session's
 services, the fonts, Pillow for the dev tools, bubblewrap for the
 tests' sandboxes; each checked first, so a remix's own builds count;
 a test that needs a program adds it there), fetches Git
-LFS's files (the voice model is built in), installs the toolchain
+LFS's files (the voice model is built in), builds Ghostty's terminal
+library where Git LFS has none for the machine (aarch64's:
+`tools/build-ghostty-vt.sh`, Zig from ziglang.org and Ghostty from
+GitHub, a few minutes), installs the toolchain
 `rust-toolchain.toml` pins through rustup (see "The toolchain"), builds and installs (`tools/install-session.sh`: GDM's and
 SDDM's session menus), and turns on the sweep, the hooks and kache's
 daemon; `--check` only reports. Every package it names was checked

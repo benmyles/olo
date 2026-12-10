@@ -11093,7 +11093,6 @@ dependencies = [
 [[package]]
 name = "rav1d"
 version = "1.1.0"
-source = "git+https://github.com/memorysafety/rav1d?tag=v1.1.0#782dab2135ea64a057c097088a13eb8ed3cc3320"
 dependencies = [
  "assert_matches",
  "atomig",

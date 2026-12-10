@@ -115,11 +115,9 @@ path = "smithay/smithay-drm-extras"
 
 # See vendor/README.md.
 [patch.crates-io]
-# rav1d 1.1.0 as published leaves out src/arm/asm-offsets.h, which its
-# arm64 assembly includes (memorysafety/rav1d#1449, fixed by #1509, not
-# yet released); the v1.1.0 tag is the same code with the header. Drop
-# this once rav1d publishes past 1.1.0.
-rav1d = { git = "https://github.com/memorysafety/rav1d", tag = "v1.1.0" }
+# rav1d: 1.1.0 as published, plus the src/arm/asm-offsets.h its arm64
+# assembly includes and its package left out (memorysafety/rav1d#1449).
+rav1d = { path = "vendor/rav1d" }
 blade-graphics = { path = "vendor/blade-graphics" }
 matroska-demuxer = { path = "vendor/matroska-demuxer" }
 blocking = { path = "vendor/blocking" }
