@@ -13,6 +13,41 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 19:40 UTC, 2026-12-10: request 103 lands (the drag guide)
+
+- **Request 103 lands: dragging a window shows a key guide in the bottom
+  right in place of the pads** (Ben, 08:27: "please get rid of the
+  auto-snap to hotspot stuff when dragging windows … show a little box
+  in the bottom right when dragging with a screen and each region on it
+  with a letter"), by builder-14 (Antigravity) as `06c805c94`. No part
+  of the screen is hot while a window is dragged: it stays at its own
+  size under the pointer and stays where it is let go. The guide is a
+  picture of the screen with the nine letters (Q W E, A S D, Z X C),
+  Unlock (U) for a locked tile, and up to six other windows to swap
+  with; it moves with the pointer to another display, takes no clicks,
+  and is drawn once per scale, theme and contents (counted: no picture
+  made while the pointer moves on one display, no element placed at
+  rest).
+  - With no key pressed, an auto-tiled tile dropped does what it did
+    with the setting off: on another tile's middle the two swap, on an
+    edge it goes beside it, elsewhere it goes back. What only the
+    pointer could do before (lock to a slot, unlock, zoom from the top
+    edge, swap two floating windows) is done by the guide's keys and the
+    tab's menu now.
+  - `SnapInfo` keeps its fields for older tools and adds the guide's
+    rectangle and its two counts. Four tests drive a headless app_server
+    (every place a pad was hot, every key floating and auto-tiled, the
+    setting off, the counts) and five test the guide's layout.
+  - Found in review and sent back: the report's note gave a reason
+    nobody gave; it quotes Ben now.
+- **Found in review, next for builder-14 (plan first):** about 170 test
+  assertions on main still pass or fail by elapsed time, against Ben's
+  rule of 04:21 ("we shouldn't have any tests that are based on time").
+  One, `shell::autofit`'s `took < 20 ms`, failed under load in this
+  item's run. Deadlines that only stop a hung test stay, generous; "it
+  didn't wait" is shown with the blocker held; speed is counted; pacing
+  gets a test clock.
+
 ### 19:31 UTC, 2026-12-10: pull request 6 lands
 
 - **Pull request 6 lands** (libinput and DRM opened only once the login
