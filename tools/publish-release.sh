@@ -508,6 +508,11 @@ key=$1 uid=$2 gid=$3 files=$4 most=$5 queued=$6 filemax=$7
 shift 7
 sudo dnf -y install podman "$@"
 podman build -q --build-arg UID="$uid" --build-arg GID="$gid" -t olo-fedora44-build ~/olo-prepare/release-image
+# (The image's layers as the release's containers see them, this user's own
+# ids kept (in_image's --userns=keep-id --user): rootless podman copies them
+# so the first time a container runs, 531 s of dry run 1w, 2026-12-10, and
+# keeps the copy; made here, it is in the prepared image.)
+podman run --rm --userns=keep-id --user "$uid:$gid" olo-fedora44-build true
 # (Last: the containers' open files it sets are more than this login's own
 # hard limit, from before them, lets podman give a container.)
 sudo sh ~/olo-prepare/machine-limits.sh "$files" "$most" "$queued" "$filemax"
