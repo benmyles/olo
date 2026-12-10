@@ -12,11 +12,14 @@
 //! of the host over SSH); here is which host the window is of, the
 //! item being done now with the line its installer wrote last, those
 //! waiting behind it, and what the host said of one that couldn't be
-//! done. One is done at a time, off the connection's own path, shown
-//! as it goes and stopped on Stop; one that fails doesn't keep the
-//! rest from being tried. One host at a time (there is one Account
-//! window); what is being done goes on with the window closed, and is
-//! there when it is opened again.
+//! done. One is done at a time on a host, off the connection's own
+//! path, shown as it goes and stopped on Stop; one that fails doesn't
+//! keep the rest from being tried. The window is of one host at a time
+//! (there is one Account window), and each host keeps its own: what is
+//! being done there goes on while the window is closed or of another
+//! host, with its own queue and its own Stop, and is there when the
+//! window is of that host again. A failure there while the window was
+//! of another host is kept until the window has shown it.
 
 use std::{sync::Arc, time::Instant};
 
@@ -27,27 +30,81 @@ use crate::hub::{HostOp, HostThing, RexHub};
 
 pub use olo_rex_panels::account::{Doing, Item, Shown};
 
-static LIVE: Mutex<Option<Shown>> = Mutex::new(None);
-/// What stops the step being done now, and when the window was last
-/// told of a line (an installer's bar writes many a second: the window
-/// is told of ten).
-static RUNNING: Mutex<(Option<tokio::task::AbortHandle>, Option<Instant>)> = Mutex::new((None, None));
+/// Each host's account that the window shows or that work goes on in,
+/// and the host the window is of.
+struct Live {
+    hosts: Vec<Host>,
+    window: Option<String>,
+    /// The number the last item begun (or stopped) took: each is new.
+    runs: u64,
+}
 
-fn live() -> olo_sync::MutexGuard<'static, Option<Shown>> {
+/// A host's account: what the window shows of it, the item begun there
+/// last, and what stops that item.
+struct Host {
+    shown: Shown,
+    /// The number of the item under way here: its end is heard only
+    /// while it is still this number (not once it was stopped, or
+    /// another was begun).
+    run: u64,
+    stop: Option<tokio::task::AbortHandle>,
+    /// An item failed here while the window was of another host: kept
+    /// until the window has been of this one.
+    unseen: bool,
+}
+
+impl Host {
+    fn of(shown: Shown) -> Host {
+        Host { shown, run: 0, stop: None, unseen: false }
+    }
+}
+
+impl Live {
+    fn host(&mut self, key: &str) -> Option<&mut Host> {
+        self.hosts.iter_mut().find(|host| host.shown.key == key)
+    }
+
+    /// The host the window is of.
+    fn shown(&mut self) -> Option<&mut Host> {
+        let key = self.window.clone()?;
+        self.host(&key)
+    }
+
+    /// A number no item has had.
+    fn fresh(&mut self) -> u64 {
+        self.runs += 1;
+        self.runs
+    }
+
+    /// Lets go of each host the window isn't of, with nothing being
+    /// done or waiting there and no failure it hasn't shown.
+    fn tidy(&mut self) {
+        let window = self.window.clone();
+        self.hosts.retain(|host| host.shown.busy() || host.unseen || window.as_deref() == Some(host.shown.key.as_str()));
+    }
+}
+
+static LIVE: Mutex<Live> = Mutex::new(Live { hosts: Vec::new(), window: None, runs: 0 });
+/// When the window was last told of a line (an installer's bar writes
+/// many a second: the window is told of ten).
+static TOLD: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn live() -> olo_sync::MutexGuard<'static, Live> {
     LIVE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// The host the window is of, if it is open (or something is still
 /// being done to its account).
 pub fn current() -> Option<Shown> {
-    live().clone()
+    live().shown().map(|host| host.shown.clone())
 }
 
 /// This computer's name and address for git, from git's own files (the
 /// person's, then the one under the config folder). Rex's demo has a
-/// made-up one.
+/// made-up one, and so do its tests: a test never reads the account's
+/// files, and what a failing one prints never names the person.
 fn this_computers_git() -> Option<(String, String)> {
-    if crate::server::demo_mode() {
+    if crate::server::demo_mode() || cfg!(test) {
         return Some(("You".to_owned(), "you@example.org".to_owned()));
     }
     let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
@@ -57,31 +114,40 @@ fn this_computers_git() -> Option<(String, String)> {
 
 /// Who the person is on this computer: who SSH signs in as on a host
 /// whose address names nobody (the window's head says it). Rex's demo
-/// has a made-up one.
+/// and its tests have a made-up one.
 fn here() -> String {
-    if crate::server::demo_mode() { "you".to_owned() } else { std::env::var("USER").unwrap_or_default() }
+    if crate::server::demo_mode() || cfg!(test) { "you".to_owned() } else { std::env::var("USER").unwrap_or_default() }
 }
 
 /// The window is of the host `key`, which goes by `name`, from now.
-/// (What is being done to another's account goes on to its end, and is
-/// no longer shown.) The host is asked how its account stands.
+/// (What is being done on another host's account goes on, with its own
+/// queue and Stop, and is shown again when the window is of that host.)
+/// The host is asked how its account stands.
 pub fn open(hub: &Arc<RexHub>, key: &str, name: &str) {
     {
         let mut live = live();
         // (The demo's is made up afresh each time, at the state it is
         // set to show.)
-        match live.as_mut().filter(|shown| shown.key == key && !crate::server::demo_mode()) {
-            Some(shown) => shown.name = name.to_owned(),
-            None => *live = Some(Shown { key: key.to_owned(), name: name.to_owned(), ..demo() }),
+        if crate::server::demo_mode() {
+            live.hosts.clear();
         }
+        match live.host(key) {
+            Some(host) => {
+                host.shown.name = name.to_owned();
+                host.unseen = false;
+            }
+            None => live.hosts.push(Host::of(Shown { key: key.to_owned(), name: name.to_owned(), ..demo() })),
+        }
+        live.window = Some(key.to_owned());
+        live.tidy();
     }
     // (Git's file is read off the window's thread.)
     let of = key.to_owned();
     std::thread::spawn(move || {
         let who = this_computers_git();
-        if let Some(shown) = live().as_mut().filter(|shown| shown.key == of) {
-            shown.who = who;
-            shown.here = here();
+        if let Some(host) = live().host(&of) {
+            host.shown.who = who;
+            host.shown.here = here();
         }
         crate::ui::account_changed();
     });
@@ -119,13 +185,20 @@ fn demo() -> Shown {
     }
 }
 
-/// The window closed: with nothing being done, it is of no host. (The
-/// demo's made-up "being done" is nothing to wait for.)
+/// The window closed: with nothing being done on its host, it is of no
+/// host. (The demo's made-up "being done" is nothing to wait for.)
 pub fn close() {
     let mut live = live();
-    if live.as_ref().is_some_and(|shown| !shown.busy() || crate::server::demo_mode()) {
-        *live = None;
+    if crate::server::demo_mode() {
+        live.hosts.clear();
+        live.window = None;
+        return;
     }
+    if live.shown().is_some_and(|host| host.shown.busy()) {
+        return;
+    }
+    live.window = None;
+    live.tidy();
 }
 
 /// Asks the window's host again how its account stands (and whether
@@ -133,21 +206,21 @@ pub fn close() {
 pub fn check(hub: &Arc<RexHub>) {
     let key = {
         let mut live = live();
-        let Some(shown) = live.as_mut().filter(|shown| !shown.checking) else { return };
+        let Some(host) = live.shown().filter(|host| !host.shown.checking) else { return };
         // (The demo's "asking" stays asking: there is nobody to answer.)
         if crate::server::demo_mode() {
             return;
         }
-        shown.checking = true;
-        shown.key.clone()
+        host.shown.checking = true;
+        host.shown.key.clone()
     };
     crate::ui::account_changed();
     let (of, again) = (key.clone(), hub.clone());
     hub.ask_account(&key, move || {
         let of_skill = of.clone();
         again.check_host(&of_skill.clone(), move || {
-            if let Some(shown) = live().as_mut().filter(|shown| shown.key == of_skill) {
-                shown.checking = false;
+            if let Some(host) = live().host(&of_skill) {
+                host.shown.checking = false;
             }
             crate::ui::account_changed();
         });
@@ -157,9 +230,10 @@ pub fn check(hub: &Arc<RexHub>) {
 /// `items` done on the window's host, one after another, behind
 /// whatever is being done there already.
 pub fn run(hub: &Arc<RexHub>, items: &[Item]) {
-    {
+    let key = {
         let mut live = live();
-        let Some(shown) = live.as_mut() else { return };
+        let Some(host) = live.shown() else { return };
+        let shown = &mut host.shown;
         if !shown.busy() {
             shown.ran = 0;
         }
@@ -170,27 +244,37 @@ pub fn run(hub: &Arc<RexHub>, items: &[Item]) {
             shown.queue.push(item);
             shown.failed.retain(|(i, _)| *i != item);
         }
-    }
-    next(hub);
+        shown.key.clone()
+    };
+    next(hub, &key);
 }
 
 /// The skill taken off the window's host (the one thing here that is).
 pub fn remove_skill(hub: &Arc<RexHub>) {
-    let key = {
+    let (key, n) = {
         let mut live = live();
-        let Some(shown) = live.as_mut().filter(|shown| !shown.busy()) else { return };
-        shown.doing = Some(Doing { item: Item::Skill, line: String::new(), removing: true, of: None });
-        shown.failed.retain(|(i, _)| *i != Item::Skill);
-        shown.key.clone()
+        let n = live.fresh();
+        let Some(host) = live.shown().filter(|host| !host.shown.busy()) else { return };
+        host.shown.doing = Some(Doing { item: Item::Skill, line: String::new(), removing: true, of: None });
+        host.shown.failed.retain(|(i, _)| *i != Item::Skill);
+        host.run = n;
+        (host.shown.key.clone(), n)
     };
     crate::ui::account_changed();
     let (of, again) = (key.clone(), hub.clone());
-    hub.change_host(&key, HostThing::Skill, HostOp::Remove, move |result| ended(&again, &of, Item::Skill, result));
+    hub.change_host(&key, HostThing::Skill, HostOp::Remove, move |result| ended(&again, &of, n, Item::Skill, result));
 }
 
-/// `item` ended on the host `key`: how, and on to the next.
-fn ended(hub: &Arc<RexHub>, key: &str, item: Item, result: Result<(), String>) {
-    if let Some(shown) = live().as_mut().filter(|shown| shown.key == key) {
+/// `item`, begun on the host `key` as number `n`, ended: how, and on to
+/// the next there. Nothing where `n` is no longer that host's (the item
+/// was stopped, or another was begun since).
+fn ended(hub: &Arc<RexHub>, key: &str, n: u64, item: Item, result: Result<(), String>) {
+    let ask = {
+        let mut live = live();
+        let window = live.window.clone();
+        let Some(host) = live.host(key).filter(|host| host.run == n) else { return };
+        host.stop = None;
+        let shown = &mut host.shown;
         let of = shown.doing(item).and_then(|doing| doing.of.clone());
         if shown.doing(item).is_some() {
             shown.doing = None;
@@ -202,86 +286,104 @@ fn ended(hub: &Arc<RexHub>, key: &str, item: Item, result: Result<(), String>) {
         if let Err(said) = result {
             shown.failed.retain(|(i, _)| *i != item);
             shown.failed.push((item, said));
+            host.unseen |= window.as_deref() != Some(key);
         }
-    }
-    RUNNING.lock().unwrap_or_else(|e| e.into_inner()).0 = None;
+        window.as_deref() == Some(key) && host.shown.queue.is_empty()
+    };
     // (The last of a run: the host asked how all of it stands now. One
     // item's doing changes another's standing: the skill's set-up
     // writes into the settings that were just copied.)
-    if live().as_ref().is_some_and(|shown| shown.key == key && shown.queue.is_empty()) {
+    if ask {
         check(hub);
     }
-    next(hub);
+    next(hub, key);
 }
 
-/// The first of those waiting begun, if nothing is being done.
-fn next(hub: &Arc<RexHub>) {
-    let (key, item, who) = {
+/// The first of those waiting on the host `key` begun, if nothing is
+/// being done there.
+fn next(hub: &Arc<RexHub>, key: &str) {
+    let (item, who, n) = {
         let mut live = live();
-        let Some(shown) = live.as_mut().filter(|shown| shown.doing.is_none() && !shown.queue.is_empty()) else {
+        let n = live.fresh();
+        let Some(host) = live.host(key).filter(|host| host.shown.doing.is_none() && !host.shown.queue.is_empty()) else {
             drop(live);
             crate::ui::account_changed();
             return;
         };
-        let item = shown.queue.remove(0);
-        shown.doing = Some(Doing { item, line: String::new(), removing: false, of: None });
-        (shown.key.clone(), item, shown.who.clone())
+        let item = host.shown.queue.remove(0);
+        host.shown.doing = Some(Doing { item, line: String::new(), removing: false, of: None });
+        host.run = n;
+        host.stop = None;
+        (item, host.shown.who.clone(), n)
     };
     crate::ui::account_changed();
-    let (of_line, of_done, again) = (key.clone(), key.clone(), hub.clone());
+    let (of_line, of_done, again) = (key.to_owned(), key.to_owned(), hub.clone());
     let step = match item {
         Item::Step(step) => Some(step),
         Item::Repos | Item::Sessions => None,
         Item::Carry => {
-            hub.carry_settings(&key, move |result| ended(&again, &of_done, item, result));
+            hub.carry_settings(key, move |result| ended(&again, &of_done, n, item, result));
             return;
         }
         Item::Skill => {
-            hub.change_host(&key, HostThing::Skill, HostOp::Install, move |result| ended(&again, &of_done, item, result));
+            hub.change_host(key, HostThing::Skill, HostOp::Install, move |result| ended(&again, &of_done, n, item, result));
             return;
         }
     };
     let said = move |line: &str| {
-        if let Some(doing) = live().as_mut().filter(|shown| shown.key == of_line).and_then(|shown| shown.doing.as_mut()).filter(|doing| doing.item == item) {
+        if let Some(doing) = live().host(&of_line).filter(|host| host.run == n).and_then(|host| host.shown.doing.as_mut()).filter(|doing| doing.item == item) {
             // (The clones' run names each as it begins on it.)
             if let Some(name) = line.strip_prefix("Cloning ").and_then(|rest| rest.strip_suffix('…')) {
                 doing.of = Some(name.to_owned());
             }
             doing.line = line.to_owned();
         }
-        let mut running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
-        if running.1.is_none_or(|told| told.elapsed() >= std::time::Duration::from_millis(100)) {
-            running.1 = Some(Instant::now());
-            drop(running);
+        let mut told = TOLD.lock().unwrap_or_else(|e| e.into_inner());
+        if told.is_none_or(|told| told.elapsed() >= std::time::Duration::from_millis(100)) {
+            *told = Some(Instant::now());
+            drop(told);
             crate::ui::account_changed();
         }
     };
     let stop = match (step, item) {
-        (Some(step), _) => hub.ready_step(&key, step, who, said, move |result| ended(&again, &of_done, item, result)),
-        (None, Item::Sessions) => hub.copy_sessions(&key, said, move |result| ended(&again, &of_done, item, result)),
-        (None, _) => hub.clone_repos(&key, said, move |result| ended(&again, &of_done, item, result)),
+        (Some(step), _) => hub.ready_step(key, step, who, said, move |result| ended(&again, &of_done, n, item, result)),
+        (None, Item::Sessions) => hub.copy_sessions(key, said, move |result| ended(&again, &of_done, n, item, result)),
+        (None, _) => hub.clone_repos(key, said, move |result| ended(&again, &of_done, n, item, result)),
     };
-    // (None: it couldn't be begun, `ended` has heard so already, and
-    // the next may be under way by now with a stop of its own.)
-    if stop.is_some() {
-        RUNNING.lock().unwrap_or_else(|e| e.into_inner()).0 = stop;
+    // (None: it couldn't be begun, and `ended` has heard so already. Its
+    // Stop is kept while it is still this host's item under way; else
+    // it has ended, or was stopped before its Stop was kept, and is
+    // stopped now, which does nothing to one that has ended.)
+    if let Some(stop) = stop {
+        let mut live = live();
+        match live.host(key).filter(|host| host.run == n && host.shown.doing.is_some()) {
+            Some(host) => host.stop = Some(stop),
+            None => stop.abort(),
+        }
     }
 }
 
-/// What is being done stopped (its script on the host ends with it;
-/// what is there already stays), and what waited behind it let go;
-/// the host asked how things stand now.
+/// What is being done on the window's host stopped (its script on the
+/// host ends with it; what is there already stays), and what waited
+/// behind it let go; the host asked how things stand now. Another
+/// host's work goes on.
 pub fn stop(hub: &Arc<RexHub>) {
-    if let Some(stop) = RUNNING.lock().unwrap_or_else(|e| e.into_inner()).0.take() {
-        stop.abort();
-    }
-    if let Some(shown) = live().as_mut() {
-        // (The skill's file is a moment's work with no stop of its
-        // own: it ends by itself.)
-        if shown.doing.as_ref().is_some_and(|doing| matches!(doing.item, Item::Step(_) | Item::Repos | Item::Sessions)) {
-            shown.doing = None;
+    {
+        let mut live = live();
+        let n = live.fresh();
+        if let Some(host) = live.shown() {
+            // (The skill's file is a moment's work with no stop of its
+            // own: it ends by itself.)
+            if host.shown.doing.as_ref().is_some_and(|doing| matches!(doing.item, Item::Step(_) | Item::Repos | Item::Sessions)) {
+                host.shown.doing = None;
+                // (Its end, if it still comes, is no longer this host's.)
+                host.run = n;
+                if let Some(stop) = host.stop.take() {
+                    stop.abort();
+                }
+            }
+            host.shown.queue.clear();
         }
-        shown.queue.clear();
     }
     crate::ui::account_changed();
     check(hub);
@@ -289,29 +391,180 @@ pub fn stop(hub: &Arc<RexHub>) {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        collections::HashMap,
+        io::Read,
+        sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+        time::Duration,
+    };
+
+    use olo_rex_client::{RexEndpoint, SshSessionPool, SshTarget};
+
     use super::*;
+    use crate::hub::HostRuntime;
+
+    /// The window's state is the app's alone: its tests take turns.
+    static TURN: Mutex<()> = Mutex::new(());
+
+    fn turn() -> olo_sync::MutexGuard<'static, ()> {
+        TURN.lock().unwrap_or_else(|e| e.into_inner())
+    }
 
     /// What the window shows of a host is kept while it is of that
     /// host, and while something is being done there the window's
     /// closing doesn't forget it.
     #[test]
     fn the_window_keeps_what_is_being_done_when_it_closes() {
-        *live() = Some(Shown { key: "a".into(), name: "far".into(), ..Shown::default() });
+        let _turn = turn();
+        let of = |shown: Shown| {
+            let mut live = live();
+            live.hosts = vec![Host::of(shown)];
+            live.window = Some("a".into());
+        };
+        of(Shown { key: "a".into(), name: "far".into(), ..Shown::default() });
         close();
         assert_eq!(current(), None, "nothing being done: of no host");
         let claude = Item::Step(Step::Claude);
-        *live() = Some(Shown {
-            key: "a".into(),
-            name: "far".into(),
-            doing: Some(Doing { item: claude, line: "Downloading…".into(), removing: false, of: None }),
-            queue: vec![Item::Skill],
-            ..Shown::default()
-        });
+        of(Shown { key: "a".into(), name: "far".into(), doing: Some(Doing { item: claude, line: "Downloading…".into(), removing: false, of: None }), queue: vec![Item::Skill], ..Shown::default() });
         close();
         let kept = current().unwrap();
         assert!(kept.busy() && kept.doing(claude).is_some());
         assert_eq!(kept.failed(Item::Skill), None);
-        *live() = None;
+        let mut live = live();
+        live.hosts.clear();
+        live.window = None;
+    }
+
+    /// A far host's SSH port, the test's own on loopback, that never
+    /// answers: each connection is held until the port is ended, which
+    /// closes those held and each that comes after at once.
+    struct Port {
+        addr: std::net::SocketAddr,
+        came: Arc<AtomicUsize>,
+        /// Connections closed from the other end.
+        gone: Arc<AtomicUsize>,
+        end: Arc<AtomicBool>,
+        quit: Arc<AtomicBool>,
+    }
+
+    impl Port {
+        fn new() -> Port {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let port = Port { addr: listener.local_addr().unwrap(), came: Arc::default(), gone: Arc::default(), end: Arc::default(), quit: Arc::default() };
+            let (came, gone, end, quit) = (port.came.clone(), port.gone.clone(), port.end.clone(), port.quit.clone());
+            std::thread::spawn(move || {
+                let mut held: Vec<std::net::TcpStream> = Vec::new();
+                while !quit.load(SeqCst) {
+                    if let Ok((stream, _)) = listener.accept() {
+                        came.fetch_add(1, SeqCst);
+                        stream.set_nonblocking(true).unwrap();
+                        held.push(stream);
+                    }
+                    if end.load(SeqCst) {
+                        held.clear();
+                    }
+                    // (What comes is the client's greeting, never answered.)
+                    held.retain_mut(|stream| match stream.read(&mut [0; 512]) {
+                        Ok(0) => {
+                            gone.fetch_add(1, SeqCst);
+                            false
+                        }
+                        Err(e) if e.kind() != std::io::ErrorKind::WouldBlock => {
+                            gone.fetch_add(1, SeqCst);
+                            false
+                        }
+                        _ => true,
+                    });
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            });
+            port
+        }
+    }
+
+    impl Drop for Port {
+        fn drop(&mut self) {
+            self.quit.store(true, SeqCst);
+        }
+    }
+
+    /// The hub's tasks run until `done`, for 5 s at the most.
+    fn drive(hub: &RexHub, what: &str, done: impl Fn() -> bool) {
+        hub.rt.block_on(async {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !done() {
+                assert!(Instant::now() < deadline, "{what}: not in 5 s");
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        });
+    }
+
+    /// The window moved from one host to another while the first's item
+    /// ran, and the second's begun: each host keeps its own item, Stop
+    /// and failure. (Before, the second's Stop took the place of the
+    /// first's and the first's end let go of it, so Stop stopped
+    /// neither; and the first's item and its failure were forgotten, so
+    /// its window showed nothing being done and Run began it again.)
+    #[test]
+    fn each_host_keeps_its_own_item_stop_and_failure() {
+        let _turn = turn();
+        let hub = RexHub::test_offline(|_| {});
+        let (a, b) = (Port::new(), Port::new());
+        for key in ["a", "b"] {
+            hub.state.lock().unwrap().hosts.insert(key.into(), HostRuntime::test_connected(key, HashMap::new()));
+        }
+        // (A host is reached only while its item is begun: the window's
+        // own asks of it, on opening and on Stop, end at once, so each
+        // port's one connection is its item's.)
+        let reach = |key: &str, port: Option<&Port>| {
+            let endpoint = port.map(|port| {
+                let mut target = SshTarget::parse(&format!("ssh://tester@127.0.0.1:{}", port.addr.port())).unwrap();
+                target.agent_socket = Some(std::path::PathBuf::from("/var/tmp/olo-test-no-agent.sock"));
+                // (No SSH config of the account's is read: none of its ProxyCommands started.)
+                target.config_file = Some(std::path::PathBuf::from("/dev/null"));
+                RexEndpoint::Ssh { target, pool: Arc::new(SshSessionPool::default()), askpass: None }
+            });
+            hub.state.lock().unwrap().hosts.get_mut(key).unwrap().endpoint = endpoint;
+        };
+        let claude = Item::Step(Step::Claude);
+        let begin = |key: &str, port: &Port| {
+            reach(key, Some(port));
+            run(&hub, &[claude]);
+            reach(key, None);
+        };
+        open(&hub, "a", "Alpha");
+        begin("a", &a);
+        open(&hub, "b", "Beta");
+        begin("b", &b);
+        drive(&hub, "each item's connection", || a.came.load(SeqCst) > 0 && b.came.load(SeqCst) > 0);
+
+        // A's window again while its item runs: the item is there, and
+        // Run doesn't begin it a second time.
+        open(&hub, "a", "Alpha");
+        let shown = current().unwrap();
+        assert!(shown.doing(claude).is_some(), "A's item, under way, isn't shown: {shown:?}");
+        begin("a", &a);
+        let shown = current().unwrap();
+        assert!(shown.doing(claude).is_some() && shown.queue.is_empty(), "A's item was begun again: {shown:?}");
+
+        // Back to B, and A's item ends: its host closes the connection.
+        open(&hub, "b", "Beta");
+        a.end.store(true, SeqCst);
+        drive(&hub, "A's item's end", || live().host("a").is_some_and(|host| host.shown.doing.is_none()));
+
+        // B's Stop stops B's item: its connection is let go of.
+        stop(&hub);
+        drive(&hub, "B's item stopped by its Stop", || b.gone.load(SeqCst) > 0);
+        let shown = current().unwrap();
+        assert!(!shown.busy() && shown.failed(claude).is_none(), "B, stopped: {shown:?}");
+
+        // A's window again: what A's item ended with is there.
+        open(&hub, "a", "Alpha");
+        let shown = current().unwrap();
+        assert!(!shown.busy() && shown.failed(claude).is_some(), "A's failure, while the window was of B, is lost: {shown:?}");
+        close();
+        assert_eq!(current(), None, "nothing being done, the window closed: of no host");
     }
 
     #[test]
