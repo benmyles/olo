@@ -13,6 +13,605 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 01:31 to 04:30 UTC, 2026-12-10: the release is out on the fifth try (v2026.12.10, 03:50); Ben's words for the last release, and that no test is judged by time; a git write during a release's build spoils its timed tests; what is read for the release after
+
+- **The release's third try.** `fd254b99d` was pushed at 01:36:56 after
+  the push batch passed on exactly that commit (checks 0, host tests 32
+  of 32). The try started at 01:37:02. Its machine was up at 01:42:51,
+  its 56 packages in at 01:43:50, the commit on its own disk at
+  01:45:40. `release/limits-by-hand.sh` set the machine's limits at
+  01:45:53, before the suite's tests (inotify instances, watches and
+  queued events from 128, 771,121 and 16,384 to 2,147,483,647,
+  2,147,483,647 and 1,048,576; open files 1,048,576 for the suite's 24
+  processes). The suite's build took 1,008 s; its verdict came at
+  02:05:17: 4,949 tests in 167.9 s, inside the 300 s budget, and 1
+  failing. Neither pack file's time had moved. The try ended with exit 1
+  at 02:05:27; its record is in `release/try3/`.
+- **The test that failed the third try:
+  `heard_while_listed::a_host_left_tells_the_window_nothing_more`
+  (`apps/armada/src/main.rs:11124`), after 3.0 s, never seen failing
+  before.** Its last assert read row c as "c  working · listed again"
+  where it wants "as listed". What the run shows: "listed again" is what
+  the test's made-up host answers to `AgentList` once it has been asked
+  `TreeList` more than once, so the row held the next host's own answer
+  and not the push the test guards against ("posted by the host left").
+  The lead's first reading (02:08: a push before the first listing made
+  the app list again) was wrong: `Msg::Connected` clears `connecting`
+  and applies the connection's snapshot in one message, so the first
+  listing is shown when the test's wait ends. Cause, read at 02:16 and
+  reproduced by builder 7 at 02:23 (the test with a hold before its last
+  assert, HOME and the XDG folders at a scratch folder: 3 of 3 fail with
+  the release's message where `olo-pool` is off PATH, 3 of 3 pass where
+  it is on; under the second listing all seven tests of the module fail
+  here every run): `Msg::Connected` resets the pool pane and calls
+  `probe_pool` (`apps/armada/src/providers.rs:100`), which runs the
+  Token Pool's `PROBE` script through `HostShell::Local` (`/bin/sh -c`
+  on the computer the test runs on) unless
+  `olo_xdg::find_program("olo-pool")` finds the desktop's app;
+  `pool_stood` counts the first answer as a change (`stands` was `None`)
+  and calls `refresh_live`, a second whole listing after every
+  connection. On this host `olo-pool` is on PATH, the probe is skipped
+  and the test passes every time; the release's machine has none, and
+  the second listing raced the test's last asserts (lost once in three
+  tries). The same second listing can bring back agent c in
+  `an_agent_pruned_elsewhere_leaves_the_window_for_good`. The test's 2.3
+  to 3.8 s are its wait for `Lint::new()`'s one lock a test program
+  (alone it takes 0.13 s). Not explained yet: why the release's machine
+  showed the race once in three tries where it fails every run here.
+  builder 4's guess (the 10 s wait ran out) does not fit a failure after
+  3.0 s.
+- **Found on the same road: a test window runs a command on the computer
+  it runs on as the account.** With `olo-pool` off PATH and the
+  account's own HOME, the probe runs
+  `~/.local/share/olo/pool/olo-pool-host --version` and asks the live
+  Token Pool its status (a read). found-9's guard
+  (`transport::test_roads`) covers sockets, hosts and the desktop's
+  keys, not `HostShell::Local`. The suite does not run under
+  `tools/dev/stay-home`. builder 7's PLAN (02:23) has the lead's GO
+  (02:26): `Msg::PoolStood` says whether its asking came with a listing,
+  and only a changed answer asked alone lists again (the Providers
+  footer's Refresh listed twice as well); a `cfg(test)` guard in
+  `ArmadaConn::shell()` (`#[track_caller]`, answers only where a test
+  registered them by its socket) and `pool_is_the_desktops()` no longer
+  reading PATH under test; the mended test checks the rows right after
+  the push is posted and asserts that the switch happened. Its proof
+  runs have HOME at a scratch folder.
+- **The release's fourth try** started at 02:07:46 on the same commit,
+  after a fetch showed GitHub's main still at `fd254b99d` and the third
+  try's machine gone. A run again is not the fix: it was started because
+  the test passed in the first two tries and in four whole-suite runs,
+  and the cause is found either way. It failed at 02:36:14 (exit 1 at
+  02:36:28): "test-budget: 4949 tests, 169.7 s to run (budget 300 s; 986
+  s to build)", then "jato exited 101" with no test counted as failing.
+  With the stand-in in place every `heard_while_listed` test passed.
+  Record in `release/try4/`.
+- **What failed the fourth try failed all four, and the lead set it
+  aside.** `olo-armadad-carried`'s
+  `no_path_of_this_computer_is_in_what_goes_to_a_host`: "the daemon for
+  ["x86_64", "amd64"] holds a path of this computer (/home/sam)". The
+  lead saw the FAILED line in tries 1 to 3 and put it under "later"
+  because test-budget's summary did not count it. That miss cost tries 3
+  and 4. **Cause, reproduced on this host:**
+  `crates/armada-core/src/skills.rs:54` compiles
+  `.claude/skills/olo-agent-armada/SKILL.md` into the daemon; its line
+  141 gives the example `--from-home /home/sam`; the release's machines
+  build as `sam` (`tools/dev/armada-vm:549`), so `HOME` there is in the
+  daemon's bytes. tree-2a's test program fails here with
+  `HOME=/home/sam` and passes with this account's. The carried daemons
+  built here hold `/home/sam` twice, both that line, and no other
+  `/home/NAME`. It is a made-up path in a help text, no leak. **The
+  mend** (builder 9, `ITEM-b9-carried-home`, 02:40): the example says
+  `/old/home`, and the test always looks for `/home/sam` too, so a dev
+  host fails where the release would.
+- **Why test-budget never counted it** (builder 6,
+  `ITEM-b6-budget-count`): it keys a test's verdict by name alone; a
+  second package has a test of the same name, which passed later in the
+  output (line 6248 after line 3129) and overwrote the failure. Tries 1
+  to 3 reported one failure fewer than there were (really 4, 3 and 2).
+- **The live Token Pool was asked by a test, on every run here since Dec
+  8 22:46** (found by builder 7's guard at 02:46 Dec 10; checked in the
+  code by the lead).
+  `tree_rows::install_skills_is_the_hosts_it_was_asked_of` (`ee30b9318`)
+  sends `Msg::Connected` itself for hosts its config doesn't list, so
+  `active_host()` is None, the pool never counts as the desktop's, and
+  `probe_pool` runs the probe through `/bin/sh` with the account's HOME:
+  `olo-pool-host --version` and `ctl` with `{"do":"status"}`. Two reads
+  a run; nothing changed. It broke the rule that nothing built from the
+  tree speaks to the live pool. builder 7's guard (heard-left) stops it;
+  the test gets a socket and answers of its own.
+- **jato's Ctrl-C fix: half proven, not committed** (`~/src/jato`, the
+  lead's own work on Ben's word of Dec 9). The fault: `ctrlc` takes one
+  handler a process, and it named the first Cargo; a stop during a
+  doubted build's second Cargo run reached nobody, and Jato ran on (red:
+  still running 30 s after its stop). The fix passes stops to whichever
+  Cargo runs now. Alone the new test ends in time, 6 runs of 6, with
+  exit 143 (a `--no-run` build ends as the Cargo it stopped did). In the
+  whole suite on a loaded machine it still ran 30 s after its stop, once
+  of once. Likely cause, read in the code and not yet shown: `supervise`
+  reads Cargo's output to its end before it waits for Cargo, and what
+  the stopped Cargo had started (Jato's own wrapper and the build script
+  under it, which the test showed alive with parent 1) can hold that
+  output open. The test's "second Cargo" was that wrapper, not Cargo. A
+  second test of the suite failed in that run
+  (`cargo_is_given_its_tokens_by_name_unless_something_says_how_many`:
+  "handed down" for "by name"); not yet tried on HEAD. Nothing is
+  committed or pushed.
+- **builder 9's commit message says one thing it did not see** (its own
+  word in the READY): that a changed skill left daemons already built
+  with the old text. Under jato the build script ran again anyway; the
+  sentence holds for plain Cargo by Cargo's rule for `rerun-if-changed`.
+  The commit was not amended: my push batch had run on exactly that
+  hash.
+- **Rule from this for the lead:** after a release's suite, grep its
+  output for `FAILED` and `error: test failed` and account for every
+  line before anything else, whatever the summary says.
+- **No git command that writes objects while a release's machine builds
+  its suite (builder 6's finding, dry run 1w).** The release's machine
+  reads this computer's git store over 9p through a `git clone --shared`
+  (`tools/publish-release.sh` line 409). A git write that puts an object
+  that already exists into the store freshens that pack file's time
+  (rebase, cherry-pick and amend can). jato counts a pack a build
+  script's `git` read as an input, so it does not record the suite's
+  build whole ("[cargo] miss: not stored: …pack changed while it ran"),
+  the timed tests then build again and run out of their 300 s. In run 1w
+  `test-budget --run-only` refused the timed run for that reason, as it
+  is meant to. The rule for all ten builders and the lead from 01:33
+  until the suite's verdict: no commit, amend, rebase, cherry-pick,
+  merge, `merge-tree --write-tree`, stash, add, `worktree add`, fetch or
+  gc in any worktree of this repository. builder 8 checked its own
+  writes of 01:22 and 01:31 (plain commits and a `merge-tree`) and
+  neither pack's time moved (`pack-15fc3b24…` 01:02:41, `pack-f4bda8f6…`
+  19:37:20 Dec 9). builder 6's mend (release-fast 9, not yet committed):
+  the run reads a reflink copy of the store's `objects` of its own.
+- **Not explained: 516 s before the tests of the lead's whole-suite run
+  of 01:20 began** (645 s in all, where earlier runs took 251 to 329 s).
+  The run followed a build from nothing in the same tree. The pack's
+  time last moved at 01:02:41, before that build began, so the pack
+  finding does not explain it.
+- **Read whole by the lead between 01:07 and 01:46, for the release
+  after:** builder's `acefb735b` (the jobs' update test waits for its
+  steps by the hold's own waker, 10 s at most); builder 5's `48e461cbe`
+  (three cut-off tests wait for the tree's `AgentsCutOff` notice);
+  builder 8's `9fd4e1787` (the test of one run through a restart knows
+  the daemon's run by its pid, where it counted ids written) and
+  `4a3eed712` (the test of a message at a start reads the fake's log
+  once its line has its newline: bash writes a long line in pieces of
+  1,024 bytes where its output was a terminal first); builder 9's
+  `38dff0cd9` (one reading of `/proc` a look for all terminals,
+  `ProcTable`; with 32 terminals a look went from 2.85 s to 0.11 s in a
+  dev build; no user of `collect_tree_stats` is left) and `3a7edd207`
+  (AGENT-NOTES: how found-10's failure was brought out); builder 10's
+  `76f9c957b` (each Rex session snapshot in a file of its own, made with
+  `create_new` and mode 0600, removed on drop); builder 6's `5668330aa`
+  (a comment), `302a9646b` (the prepared image runs one
+  `--userns=keep-id` container, so podman's ID-mapped copy of the
+  image's layers, 531 s in run 1w, is made once) and `7fc9c2c25` (its
+  docs under Ben's writing rule); builder 2's rebase `f7c253e1a` (only a
+  journal caption differs from what was read); builder 4's `ff177a09f`
+  (request 84 on Armada hosts, 21 files, +1,832 −32: the code is sound).
+- **builder 4's wording goes back under Ben's writing rule.** Eleven
+  strings of Set Up's limits step are rewritten (five by its own
+  proposal at 01:17, six by the lead's FIX of 01:39): one fact a
+  sentence, "get" for "take", no "for nothing is restarted". The code
+  does not change except that the login-mode detail's two arguments
+  swap. Its pictures that show a changed string are retaken after FREE.
+  The lead reads the words, German whole, on the amended commit.
+- **Test (4) of the load tests (`a_pause_a_restore_and_a_stop…`): the
+  fault is the test's.** Its fake's terminal echoed what the daemon
+  typed, the test's subscriber read nothing meanwhile, and a subscriber
+  that reads nothing while 128 pushes come is let go by design
+  (`PUSH_QUEUE_CAP`). builder 8 turns the fake's echo off and keeps its
+  reader thread and mark. It answers in its READY whether every
+  subscriber is sent every terminal's output.
+- **A seventh test that fails under load:
+  `auto_approve_types_only_into_the_box_its_hook_reported`** (engine.rs,
+  "said: not within 30 s", 3 of 24 at a load of 230). builder 5's
+  reading: the test turns its held clock 10 s, sleeps 1 s, turns 10 s
+  more, then waits 30 s without turning it; where the watch first looks
+  at the box after the second turn, the box's time plus `OVERDUE_FOR` (5
+  s) is never reached. The mend is in the test (it keeps turning the
+  clock until the answer is said). No mark is added in `auto_answer.rs`.
+- **Rex Client kept one Stop and one progress line for two session
+  copies running at once (rex-copy-stop, builder 10, found beside
+  rex-snapshot-file).** Stop ended the wrong copy or neither. GO at
+  01:17, per host: each host its own Shown, Stop, run number and queue;
+  `apps/rex/src/account.rs` alone; the test starts its items through the
+  real `next()` and dials only a listener of its own on loopback.
+- **Two faults of tests found by the lead reading builder 10's
+  uncommitted change (01:53), mended before it lands.** Its new test
+  called the Account window's `open()`, which reads this computer's git
+  name and address from `$HOME/.gitconfig` into the window's state, and
+  its assert messages print that state: under `cfg(test)` the window now
+  answers the demo's made-up person. And every Rex test that dials goes
+  through `resolve_ssh_config` (`crates/rex/src/ssh.rs`), which parses
+  the account's `~/.ssh/config` and would follow a ProxyCommand there.
+  `SshTarget` gets `config_file` (read in place of `~/.ssh/config`, as
+  ssh's `-F`; nothing in the product sets it), and the two tests that
+  dial 127.0.0.1 set it to `/dev/null`. Still open: `manage.rs`'s
+  `a_pane_is_told_how_the_hosts_stand_and_what_it_asks_is_done` begins a
+  Setup of `ssh://you@lab.example` through product code, so it reads the
+  account's config and asks DNS for that name.
+- **Pre-read uncommitted, to be compared with the commits at READY:**
+  builder 8's job-asking-order and test (4) (652 lines of diff at 01:52:
+  one lock, `Asking::order`, puts a spell found asking, an answer, and a
+  job writing again in one order; the record, the event and the notice
+  are written before the wait is woken; three new tests; nothing found
+  to change) and builder 6's release-fast 9 (75 lines at 01:54: the run
+  reads a reflink copy of the git store's `objects` in its work folder,
+  mounted read-only in the container and named in the machine copy's
+  `alternates`; sound).
+- **builder 3 is reachable again (02:28).** This host's daemon (an old
+  build) had read its READY of 19:40 Dec 9 as an approval box, because
+  the READY quotes a box's choices, and held every note to it. On Ben's
+  word of 02:27 ("you can type anything to any agent") the lead typed
+  one line into its terminal with `oa key`, pointing at a note file. It
+  answered at 02:30: tree clean at `ff438fd37`, nothing run since its
+  READY, scratch listed. Its two repeated findings are already mended
+  (box-mends, on GitHub).
+- **By hand in the fourth try's machine (02:29:58, on Ben's word "do
+  anything needed to get this out"):**
+  `/home/sam/olo-release/bin/olo-pool`, a stand-in script that exits 0,
+  on the suite's PATH alone, put there while the suite still built. The
+  Armada app's test windows then find a desktop pool app, as on the dev
+  host, and skip the probe and its second listing. Every test still
+  runs. In `landings.log` and on the pin.
+- **For later (TODO only), found by builder 3 reading the code, not
+  run:** a Pi agent can still be held behind a box that isn't there.
+  Claude Code's and Codex's screens go through the shared reader, which
+  never takes a quoted dialog for a box; Pi's still goes through
+  `extract_approval_box` (`harness.rs`), which calls the screen a box
+  whenever its bottom 28 rows hold a trigger phrase, and
+  `give_entry_now` keeps every message to the agent until the words
+  scroll out.
+- **For later (TODO only):** the release's `in_image` and the prepared
+  image's container must keep the same `--userns` and `--user`, or the
+  ID-mapped copy is made again at each release (seen in the code at
+  01:45, nothing checks it).
+- **Landed and pushed at 02:59: `7d17401c3` (builder 9, carried-home),
+  the fifth try's one change.** Read whole. My own run
+  (`runs/carried-check.sh`, record in `review-ch2/own`): both carried
+  crates' tests pass as this account and with `HOME=/home/sam`, and
+  "/home/sam" is in none of the four carried programs (two daemons, two
+  Rex helpers). Push batch on exactly that commit: checks 0, host tests
+  32 of 32. The pre-push checks end at once for a change outside
+  `apps/`, the kits and `vendor/`; that is right, and it means the batch
+  runs no unit test. A change to a crate needs my own package run beside
+  the batch.
+- **The fifth try started 02:59:18** from `7d17401c3`, with the limits
+  by hand and the `olo-pool` stand-in put by a script of mine
+  (`release/standin-by-hand.sh`), both recorded in `landings.log`.
+- **My stack of the eight READY commits (`0d2bf80e5` on fd254b99d) ran
+  the whole suite here on 24 processors (03:01:49, 414 s): 4,647 passed,
+  36 failed, the same 36 that fail on main on this host** (34 of Rex's
+  `screens_sock`, Doctor's `an_accounts_processes_let_lock_memory`, the
+  sandbox's `the_sandbox_is_sealed`). Judged a second time with builder
+  6's new reader (`test-budget --read`, from `4d4436697`), which counts
+  by program and name: 5,112 tests, the same 36. Clippy on the changed
+  lines and the landing follow the release.
+- **Found by builder 5 (03:02): a jobs test leaves a shell polling for
+  good.** `jobs_ending_as_the_daemon_is_updated_keep_their_own_end`
+  starts a job that runs `while [ ! -e …/go ]; do sleep 0.02; done` and
+  writes the go file only after several asserts. Where an assert fails
+  or the program is stopped, the shell stays under init and starts
+  `sleep` 50 times a second. builder 5 ended 24 of its own; I found six
+  of my own runs' (146 to 206 minutes old) and ended them by pid at
+  03:04. The mend (a guard that writes the file when the test ends,
+  however it ends) is builder's item `job-left-polling`.
+- **Read for the release after (03:00 to 03:05):** builder 10's three
+  commits (`8ebfaa693`, `692430eca`, `9cf492139`) against the work in
+  progress I had read: the differences are the ones asked for
+  (`#[serde(skip)]` on `config_file`, the target's own file read where
+  there is no home, one more assert). builder 4's amend `da68fee31`
+  against `ff177a09f`: eleven strings reworded to the writing rule,
+  their catalogs, two journal pictures and captions; nothing else.
+  German read whole. Seven languages name the two parts of one sentence
+  by place (`{0}`, `{1}`) because the English order changed; each puts
+  the number and the account where they belong. Both journal pictures
+  viewed: Set Up's own account name and 127.0.0.1, no person's name.
+- **The fifth try's suite passed at 03:27:08** (4,949 tests by the old
+  count, 167.2 s of the 300 s budget, 956 s to build; "within the 300 s
+  budget, and green"). On green the tool removes its output, so there is
+  no raw output to read; a green verdict needs jato's exit 0, and jato
+  ends 0 only where every test program did. FREE sent 03:27.
+- **READY 03:28 and read whole: builder 8's `841196f6e` (test (4) of
+  tests-under-load) and `056088695` (job-asking-order).** Both together
+  equal the uncommitted work I read at 01:52 but for one line (the
+  test's reader thread as a plain loop, for clippy). On my stack as
+  `5c32596fc` and `5f4317440`; the stack of ten is `5f4317440` on
+  `7d17401c3`. job-asking-order: one lock of its own holds each change
+  of a job's asking in order (the record, the event, the asker's notice,
+  then the waiters woken); a question is told only while it is still the
+  one asking; an answer ends asking only for the question it answered.
+  Three new tests, each failing on the old order.
+- **For later (TODO only), from builder 8's reading of the code:** every
+  push subscriber is sent every agent terminal's output, attached to it
+  or not (`pty_forwarder` to all of `push_subs`, engine.rs:1078; a
+  person's presence channel is in that list, presence.rs:193). A desktop
+  that shows no terminal can be let go as too slow because of output it
+  never shows. Only jobs' terminals go to the attached alone.
+- **job-left-polling (builder, written 03:08, builds after FREE):** a
+  guard writes the go file when the test ends however it ends; the job's
+  loop also ends once the test's folder is gone, and after 6,000 looks.
+  Its survey: `late` is the only job in jobs.rs that polls with no end;
+  the engine's fakes that poll a file run on a terminal, which the
+  kernel hangs up when the test program goes.
+- **READY 03:30 and read whole: builder 10's fourth commit `2cb411a64`**
+  (manage.rs's socket test takes the Account window tests' turn lock,
+  since both open and close the one window; `account::tests` and its
+  `turn()` become `pub(crate)`). Its four commits sit on my second stack
+  with builder 4's `da68fee31` (`7a8e47dc1`, no conflict; the journal
+  check passes with 1,121 entries).
+- **READY 03:31 and read whole: builder 5's `225b694c1`** (the
+  auto-approve test under load; one test, +7/−2). The cause: the test
+  holds the engine's clock, turned it 10 s twice with one second
+  between, and never again. Auto Approve leaves an overdue box to a
+  person 5 s by that clock after the look that first finds it due. A
+  look that came only after the second turn counted its 5 s from a clock
+  that never moved again. Reproduced by builder 5 with no wait between
+  the turns (5 of 5 fail before, 5 of 5 pass after). The mend turns the
+  clock in steps until the box is said and then checks the 5 s, which
+  the old test never did. No bound changed.
+- **READY 03:32 and read whole: builder 7's `dd7b24ac8`
+  (heard-left-test), 6 files, +256/−36.** It is the work in progress I
+  read at 02:43 plus four things, each read: the Install Skills test
+  gives its hosts answers of its own (one `nowhere()` socket, the pool
+  says "none"); AGENT-NOTES says since when that test asked the live
+  pool; the product test's first wait takes either listing's words;
+  `HostShell::Local` is `allow(dead_code)` under test. The whole stack
+  is `d948ec23f` on `7d17401c3`, 17 commits, no conflict: the ten,
+  builder 10's four, builder 4's `da68fee31`, builder 5's `225b694c1`,
+  builder 7's. My run of olo-armada's tests on it uses a scratch home,
+  once with no `olo-pool` on PATH and once with the account's PATH
+  (`runs/armada-off.sh`).
+- **READY 03:36 and read whole: builder's `3b383ceaa`
+  (job-left-polling), jobs.rs's one test, +13/−1.** A guard writes the
+  go file when the test ends however it ends; the job's loop also ends
+  once the test's folder is gone and after 6,000 looks, and exits 5 only
+  where the go file is there (9 otherwise, so a slow test fails instead
+  of passing). Its proof: without the mend a shell is left 3 s after the
+  program ended; with it none; killed outright, the shell ended by
+  itself after 136 s. On top of my stack as `26baae5d9` (18 commits on
+  `7d17401c3`).
+- **My run of builder 10's four commits (03:31 to 03:36, on
+  `7a8e47dc1`):** olo-rex-client 158 passed; olo-rex 222 passed and 34
+  failed, all 34 the known `screens_sock` ones; clippy says nothing on
+  the 466 lines they add.
+- **My runs on the stacks (03:28 to 03:42), all passed:** on the stack
+  of ten (`5f4317440`): olo-armada-core 305 passed; clippy says nothing
+  on the 1,802 lines it adds (armada-core and nine other packages). On
+  the full stack with builder 7's guard (`d948ec23f`): olo-armada's test
+  program run by itself with HOME and every XDG folder at an empty
+  scratch folder, once with no `olo-pool` on PATH (as the release's
+  machine) and once with the account's PATH: 211 passed, 0 failed, 23
+  ignored, both times, and the scratch home held nothing after. The
+  guard's own test, the product test, the mended test and the Install
+  Skills test all pass in both. builder 5's auto-approve test passes;
+  clippy says nothing on the 1,283 lines added in olo-armada and
+  armada-core.
+- **ui-lint's self-test said 24 of 27 in that run** because olo-armada
+  and olo-speedtest weren't built in that tree: three cases say "not
+  run" and count as failed. That is the tool being honest, not a fault
+  of the stack. The last run before the landing builds both first
+  (`runs/selftests.sh`).
+- **The release is out on the fifth try: v2026.12.10, published 03:50:38
+  from `7d17401c3`** (version 2026.12.10-7d17401c). Verdict 03:27:08:
+  4,949 tests, 167.2 s to run against a budget of 300 s, 956 s to build.
+  Built 03:44:12; 22 files, 2.5 G; 0 of 78 libraries missing on Fedora
+  44 and 45; one older release pruned, three kept. By hand in its
+  machine before any test, both recorded in `landings.log`: the
+  `olo-pool` stand-in on the suite's PATH (03:08:36) and the limits
+  (03:08:38). The fifth try's record is
+  `/var/tmp/olo-armada-lead/release/try5/`.
+- **Ben, 03:52 and 03:53: "bundle all the remaining stuff into the next
+  release so that we're done after that"; "and when done, please stop
+  all the builders".** Read by the lead as: one last release holding
+  what is built or being built (requests 84 and 85, every READY commit,
+  the Pi mend, six small leftovers handed out at 03:54), a READY in only
+  if it reaches the lead by 05:00 and passes its reading and run; what
+  was only found and filed here is not built for it; when that release
+  is out each builder clears its scratch and the lead stops all ten.
+  Said to Ben on the pin as the lead's reading, his to overrule.
+- **Landed 04:04 on local main: `26baae5d9`, the 18 READY commits on
+  `7d17401c3`** (requests 84's desktops and hosts, the guard that keeps
+  tests off this computer, job-asking-order, the load-test mends, Rex's
+  four, job-left-polling). The lead's whole-suite run on it, 24
+  processors: 4,653 ok, 37 failed, the 36 this host always shows and one
+  more, below. Self-tests 51 of 51 (armada-live) and 42 of 42 (ui-lint,
+  with olo-armada and olo-speedtest built first).
+- **A Token Pool test fails under load on main:
+  `signin::tests::a_program_becoming_another_is_still_the_sign_ins`**
+  (`crates/pool/src/signin.rs:1123`). Once in that whole-suite run
+  ("looks of 200 at which the sign-in's own program wasn't taken for
+  it", 1). The lead's check (`runs/becoming.sh`, record
+  `review-bc/run1`): the one test 320 times, 16 at once at nice 10,
+  fails 17 times on main (`7d17401c3`) and 19 on the stack, so it is
+  main's own and was in the release. The test's comment names the harm
+  in the product: a sign-in given up, its directory kept. Item
+  pool-becoming went to builder at 04:04.
+- **pi-quoted-box (builder 3, `ea8681dcd`), read whole 03:56; one FIX
+  sent 04:03.** The cut in `extract_approval_box` takes every row above
+  Pi's last prompt row as history. A standing box whose own body shows a
+  row that reads as a prompt row (a line beginning "> " or "❯ " with
+  words that are no numbered choice) loses its top: no chrome, no box,
+  Idle by that same row, and a message typed into the box unless a
+  marked numbered row stands in the last 8 rows. The lead's reading of
+  the code, not run by the lead; the FIX asks for the failing test
+  first. Checked while reading: a selector without numbers was never a
+  box to this reader (it needs numbered rows), so `❯ Yes` under chrome
+  was typed into before the change as after it. Pi's shapes all come
+  from the tree; no capture of a real Pi's screen exists.
+- **Every push subscriber is sent every agent terminal's output: builder
+  8's plan (03:56), not built, by the lead's decision.** Read from the
+  code at `7d17401c3`, nothing run. The agents' forwarder
+  (`pty_forwarder`, engine.rs:1078) sends each PtyOutput, PtyResized,
+  PtyExited and PtyCopied to all of `push_subs`: every app window's
+  presence channel, every `SUBSCRIBE_PUSH` stream and the ssh and QUIC
+  relays. The app keeps only what is for the agent it shows
+  (main.rs:5067, 5075; 5239; terminal_copies.rs:59). Cost: each piece is
+  a JSON line with its bytes as an array of numbers, parsed and dropped
+  by every window, and sent over the network to a remote desktop. A
+  window can be let go as too slow by 128 unread pushes of output it
+  never shows (`PUSH_QUEUE_CAP`), then connects and attaches again. No
+  loss and no leak between people. The change: route agents' terminals
+  as jobs' are (`PtyAttach` with `present` records the viewer's channel;
+  a channel that never names a terminal keeps getting everything, so
+  older apps work), about 55 lines in the daemon, 30 in the app, 80 of
+  tests. To read first: whether presence channels are kept across an
+  update in place while the viewer records are not.
+- **Tests and fixtures that name the person "ben": builder 9's count
+  (04:02).** About 330 lines in about 50 files of about 30 packages:
+  Armada about 200 (engine.rs about 105, activity.rs 35, apps/armada 30,
+  armadad 5), calendar and mail about 45, other apps and crates about
+  75, fixtures and demo data 6. Two tests in `apps/chrome` (choose.rs)
+  use addresses that look real. In this release by the lead's GO: all of
+  Armada, the fixtures and demo data, and those two addresses. Left for
+  later: calendar, mail and the other apps and crates (about 120 lines),
+  with care where a sorted list, a prefix (`/home/benjamin` against
+  `/home/ben`) or a three-letter width carries the test's meaning.
+- **manage.rs's socket test dialled six times (builder 10, 04:02, strace
+  of the test program):** the Setup's and the far host's pool, Move and
+  Backup Restore each made a target from an address; each read
+  `~/.ssh/config` and asked systemd-resolved. Mended in `3d24a6f8d`:
+  `RexHub::with_agent` names `/dev/null` as the SSH config under
+  `cfg(test)`, and the test's hosts are at loopback ports that refuse.
+- **Doctor's reading of limits (builder 2, `9a2e2ed4f`): three holes
+  mended, one left.** Left: accounts and groups that exist only in a
+  directory service (LDAP, sssd). The fix is `getpwuid_r` and
+  `getgrouplist` where the root is "/"; no unit test can fail before it
+  without a directory service on the computer.
+- **The lead's mistakes of this stretch.** Told builder 6 the release's
+  files were in `release-work/dist`; they are in
+  `release-work/target/dist` (builder 6 found them itself). Gave
+  `runs/stack.sh` a hash with three characters that were never in it.
+- **For later (TODO only), not recorded in earlier blocks.**
+  `host_setup`'s tests wait on a 10 s step clock of their own.
+  `tools/dev/armada-live` waits for its daemon's socket by polling. The
+  daemon binds its socket and listens in two steps, so a client can find
+  the socket before it listens. Whether the release's machine should run
+  fewer test programs at once (24 at 4 threads each now).
+  `Msg::PushEnded` knows its connection by `Arc::as_ptr(..) as usize`.
+  Confirm in login mode still shows a sentence about "a separate
+  account" (seen in builder 4's no-sudo picture; older words). Why the
+  release's machine showed the pool-probe race only once in three tries
+  is not explained, and is moot now that `d948ec23f` has landed.
+- **pi-quoted-box's fix (builder 3, `a3d62166c` on `ea8681dcd`), READY
+  04:15, read whole.** The lead's reading was right: builder 3 wrote the
+  test first and on `ea8681dcd` the message came back `Delivered`, `via:
+  Typed`, typed into a standing box. Now, in `extract_approval_box`: no
+  numbered row under Pi's last prompt row, no box (the quoted dialog
+  stays mended); numbered rows under it, the box is read from them, and
+  where they read none, from all 28 rows as before `ea8681dcd`. Test
+  `a_pi_box_whose_body_shows_a_prompt_like_row_holds_its_message` (a
+  heredoc's "> …" line between the question and two plain numbered
+  choices). One detail from builder 3's run: a box with Codex's footer
+  under its choices was still read by `ea8681dcd`, since the footer's
+  words sit below the cut.
+- **Why the Token Pool test failed, found by builder (04:16, scratch
+  builds of `launcher()`, 39 of 960 runs failing):** every bad look was
+  `Unsure: told Some(false)`. The environment read through /proc held
+  `CLAUDE_CONFIG_DIR` and the directory as two strings, the `=` between
+  them a NUL. Bash writes a NUL over each variable's `=` while it
+  imports that variable as it starts, then puts it back, and /proc shows
+  the process's memory as it is. So `launched_for` answered "another
+  program's" at once and the sign-in was given up. A real client started
+  through a shell script meets the same. It is not the moment between
+  two execs, which reads empty and was already looked at again.
+- **Ben, 04:21 and 04:24: no test is judged by time, and the five-minute
+  budget is a goal.** His words: "what timed tests? we shouldn't have
+  any tests that are based on time. if they're specifically testing
+  performance it should test/check something deterministic not time";
+  "omg tests shouldn't fail due to a five minute budget that's an
+  spirational goal not a reason to have them fail and re-run". What the
+  lead had called "the timed tests" is the release's one run of the
+  whole suite under `tools/dev/test-budget`, which failed a release past
+  300 s on the strength of his line of 2026-11-30 ("the test suite needs
+  to run in <5 minutes"). No release try failed on it: the five ran the
+  suite in 167 to 171 s. Its cost was the quiet machine the release kept
+  for that step, and the new tooling's refusal of a run that would
+  compile, which stopped builder 6's second dry run. Changed by builder
+  6 (budget-goal): the time and the slowest tests are reported with the
+  goal beside them, and only a failed test fails a run.
+- **To look into later (Ben, 04:26: "dont worry about the clock dep list
+  just add a todo to look into it later"): tests whose pass or fail
+  depends on the wall clock.** Three kinds to find and sort: a test that
+  measures (an assert on a duration, a rate or a threshold read from
+  `Instant` or `SystemTime`), which should check something countable
+  instead (calls, reads, wakeups, allocations, messages, frames, bytes);
+  a test that sleeps a fixed time in place of waiting for its event; a
+  test that waits for its event with a deadline, where a short deadline
+  fails under load (the seven load tests mended on Dec 9 and 10 were of
+  this kind). Not started: a survey handed to five builders at 04:22 was
+  stopped at 04:26 on his word.
+- **Pushed 04:23: `26baae5d9`.** Its batch: pre-push checks exit 0 on
+  exactly it (04:22:46), host-test lanes 33 of 33 (limits-hosts added
+  one), none left untried, no machine left. With it request 84's two
+  parts are on GitHub, and no test asks this computer's live Token Pool
+  any more.
+- **Builder 6's second dry run failed at its tests step (04:13), and
+  why: a fault in jato.** The run that follows the build refused to go
+  on because it would have compiled. The carried daemon's build script
+  runs a nested Cargo into `target/armadad/<triple>`. The tooling
+  empties the suite's target at each start, so the nested Cargo finds
+  its files missing and writes them, and jato's record of the whole
+  build keeps them as "absent". On the next invocation jato sees them
+  present and rejects the record (`[cargo] miss:
+  …/target/armadad/aarch64-unknown-linux-musl/.rustc_info.json now
+  exists (of 1 recorded)`), then checks again every unit it restored
+  from its cache and compiles, starting with proc-macro2. It shows only
+  where units were restored, which is the warm cache request 85 exists
+  for. Builder 6 reproduced it in a two-crate workspace whose build
+  script runs a nested Cargo (copied to
+  `/var/tmp/olo-armada-lead/jato-work/nested-repro`, logs in its
+  `evidence/`); with the first file's cache off, jato misses on the next
+  file the nested Cargo made, so it is every such file. Where:
+  `src/command.rs` near line 5290 of jato: a file the build made is left
+  out of the inputs (`access.created || made_here`), only the top
+  `target/.rustc_info.json` has an exception of its own, and files made
+  by a Cargo that a build script runs are not counted as the build's.
+  Jato is the lead's to mend (Ben, 2026-12-09); not mended yet. Run 2's
+  other figures: prepared image 330 s, first container 5 s (535 s before
+  the layers' copy was kept), both builds side by side 874 s (1,667 s in
+  run 1w), suite 3,350 restored and 238 compiled, memory 19.2 of 94.3
+  GiB at most, limits set by the tooling and read back four times. Open
+  from it: the kept disk grew from 75 to 118 GB in one run on a disk of
+  256 GB at most; the put-away said "QEMU didn't end: its disk is kept"
+  with no QEMU left running.
+- **Ben, 04:27: "i want to get this out and the builders stopped so that
+  i can upgrade the host". The order changed for it.** The last release
+  runs from the product stack, with the flow that passed at 03:50 (the
+  lead's by-hand limits again; the stand-in no longer, since `d948ec23f`
+  is in). Request 85's commits change `tools/`, `crates/release` and
+  docs only, nothing that ships, so they land on main after the release,
+  with builder 6's budget-goal change and a dry run as their proof. The
+  lead's decision, said to Ben at 04:27. Also after the release: builder
+  9's made-up-people (`af23c1743`, READY 04:26, 187 lines in 16 files:
+  Armada's tests, three fixtures, two demo strings and Chrome's two
+  addresses).
+- **Read whole and in the last release's stack (`d921104db`, nine
+  commits on `26baae5d9`):** builder 10's `3d24a6f8d`
+  (manage-setup-test); builder 7's `4d3c3ead7` (retry-listing: each
+  asking of the pool's program numbered, an answer to an asking made
+  again since passed over, the pool window's own reports always taken;
+  its test holds the pool's answers and lets them go in the order
+  asked); builder 2's `9a2e2ed4f` (limits-doctor-gaps); builder 4's
+  `afff52df0` (two lines of HACKING); builder 3's `ea8681dcd` and
+  `a3d62166c`; builder's `82e0b4009` (pool-becoming: `whose(environ,
+  dir)`, yes only for the whole entry, None where an entry has no `=`,
+  with a test of three environments that needs no luck); builder 5's
+  `7ae720136` and `99b622d36` (pool-demo-switches: the demo refuses
+  `--off`, `--on`, `--restart` and `--restart-codex-service` before any
+  socket is dialled; the lead's one point was the test's stand-in left
+  alive for a minute holding the test's output).
+- **The lead's runs on them, all passed:** olo-release 9 passed (builder
+  6's `the_suites_verdict_names_every_failed_test_with_its_program`
+  among them); olo-doctor 106 passed and the one this host always fails;
+  olo-rex 222 passed and the 34 `screens_sock` ones; olo-armada-core 308
+  passed with both Pi commits; olo-armada 212 passed with HOME at an
+  empty scratch folder and no `olo-pool` on PATH; olo-token-pool 163
+  passed; olo-pool 32 and its 5 demo tests; clippy exit 0 for each, 0
+  findings on the added lines. The Token Pool test under load, 320 runs,
+  16 at once: 320 of 320 with the mend, against 17 failing on main.
+
 ### 00:43 to 01:31 UTC, 2026-12-10: **the SQLite deadlock fix goes into this release (Ben, 01:01);** two commits of Ben's met the push; a job's question told twice is a fault of the product; Rex's session copies share one scratch file; Ben's writing rule
 
 - **Ben, 01:01 UTC, verbatim: "also just roll the deadlock fix into this
