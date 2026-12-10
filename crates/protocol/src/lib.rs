@@ -39,6 +39,7 @@ pub mod sharing;
 pub mod shortcuts;
 pub mod sound;
 pub mod touchpad;
+pub mod updates;
 pub mod voice;
 pub use notifications::{AppNotifications, CardSize, HistoryView, NoteApp, NoteLook, NoteStyle, NotificationSettings, NotificationState};
 pub use sharing::SharingState;

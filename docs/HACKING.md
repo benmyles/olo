@@ -6662,67 +6662,111 @@ isn't offered over it), and what it would download (`download_bytes`:
 the archive, and each part whose SHA-256 isn't in the installed
 release's checksum file, `share/olo/release.sha256`: the wallpapers'
 1.6 GB once). A newer one goes in the same file as the build's
-(`Available::release`, `build_made`), and Deskbar's arrow offers it:
-alone, "Olo 2026.11.17 is ready, made today at 12:02 PM (541 MB to
-download). Install it?"; with a build, "Two upgrades are ready: …
-Which do you want?" with a button for each, the newer the default
-(the last), and the choice written to `upgrade-choice-<display>`
-before the signal (`chosen`; `olo-session upgrade build|release` the
-same). Chosen, `olo-release install --prefix ~/.local --retire …`
-downloads into the cache, checks, unpacks and puts it in place
-(`place_prefix`: only programs that differ from those there, each
-renamed over its old self; the keyring's PAM module in `lib/olo`; the
-data copied over; retired programs taken away; what was installed
-recorded), saying how far it has got a line at a time (Deskbar: the
-arrow's tray fills, its tip and question say "downloading, 42%"); what
-it put in place comes back to the session (`release_installed`), which
-switches to it as after a build's (`upgraded`: app_server reloaded if
-it's new, the rest nudged, the session re-executing if it is). The
-download is removed once in place. A release from before 2026.11.17's
-next has no `olo-release`: its session offers nothing until Setup
-installs one that has. Tested: `olo_release`'s
-`a_release_found_and_installed_as_an_upgrade` (a server of the test's
-own as GitHub), the session's `a_release_offered_then_installed` (a
-stand-in `olo-release`), and the real API read (`olo-release latest
---prefix` an empty folder).
+(`Available::release`, `build_made`), along with its sanitized 1 to 3
+sentence summary and repository when from a fork (`~/.config/olo/updates.json`,
+`olo_protocol::updates::UpdateSettings`). Deskbar's arrow shows what is
+ready (or how far an install is) in its tip and opens About Olo
+(`olo-preferences about`) with Software Update in view, starting no
+install from the tray icon itself; if About Olo is already open, it
+comes to the front. From Software Update (or `olo-session upgrade
+build|release|release:TAG`), the choice is written to
+`upgrade-choice-<display>` before `SIGUSR2` (`chosen`). Chosen,
+`olo-release install --prefix ~/.local --retire …` (with `--repo
+OWNER/NAME` when a fork is active) downloads into the cache, checks,
+unpacks and puts it in place (`place_prefix`: only programs that differ
+from those there, each renamed over its old self; the keyring's PAM
+module in `lib/olo`; the data copied over; retired programs taken away;
+what was installed and its repository recorded in `share/olo/release.json`),
+saying how far it has got a line at a time (Deskbar: the arrow's tray
+fills, its tip says "downloading, 42%"); what it put in place comes back
+to the session (`release_installed`), which switches to it as after a
+build's (`upgraded`: app_server reloaded if it's new, the rest nudged,
+the session re-executing if it is). The download is removed once in
+place. A release from before 2026.11.17's next has no `olo-release`:
+its session offers nothing until Setup installs one that has. Installer
+(`apps/installer`), Armada host setup (`apps/armada/src/host_setup.rs`),
+and `crates/rex-link` always use the official repository (`benmyles/olo`).
+Tested: `olo_release`'s `a_release_found_and_installed_as_an_upgrade`,
+`release_summary_reading_and_sanitization`,
+`release_notes_check_validates_summary_and_rejects_bad_notes`,
+`fork_repo_parsing_probing_sanitization_and_host_checks`,
+`olo_release_cli_follows_repo_flag_and_records_fork_install`,
+the session's `a_release_offered_then_installed` and
+`session_watcher_follows_fork_setting_and_switches_back`, and Deskbar's
+`upgrade_tray_click_opens_about_olo_without_installing`.
 
 **About Olo's Software Update** (Ben, 2026-11-24: "add something in
 about olo desktop like a button to check for new releases and also the
-ability to install an older release too when available"). The line
-under About's wordmark names the release installed (its title from
-the list below, else "Olo" and its version's date), or "Built from
-source". The Software Update box says what the session last heard from
-GitHub, which the session now writes for it (`upgrade::Heard`,
-`upgrade-releases-<display>.json`: when, the newest release's title,
-tag and version, whether it's newer, an error, whether it's asking:
-kept apart from Deskbar's file, which offers what it holds) and what it
-is installing (Deskbar's `upgrade-<display>.json`), both followed by
-inotify (`olo_kit::watch` on the state folder, its two files' changes
-taken). The status is two lines in every state (what, and its detail in the
-secondary colour: "Olo is up to date." / "Checked 3 minutes ago"), so
-nothing below moves as it changes; while a release installs, the kit's
-status bar in their place ("Installing Olo … (update 3)…",
-"Downloading, 42%"), and the release pop-up, Install… and Restart Olo
-dimmed. A button at the first line's end, the box's buttons one column
-88 points wide: Upgrade for a newer release (the choice "release", as
-Deskbar's; not the window's default button, so Return in About starts
-nothing), else Check Now ("check": the session asks at its next look,
-`Watcher::install`); none while it looks or installs. Under it,
-Release:, Olo's releases in a pop-up (`olo_release::list`, on a thread:
-GitHub's last 30, drafts and pre-releases and those with nothing for
-this architecture left out, the newest first, the installed one marked)
-and Install…, which asks first (going back, under a warning: "Your
-settings are kept; what Olo gained since then is gone until you
-upgrade again", its button Go Back, Cancel the default; Opus's review)
-and then chooses "release:TAG":
-the session runs `olo-release install --tag TAG` (`by_tag`) and reloads
-in place as for any release. A choice is written to
-`upgrade-choice-<display>` and the session signalled (SIGUSR2), as
-Deskbar does; `olo-session upgrade check` and `upgrade release:TAG`
-the same from a shell (`Choice::read`: a tag of letters, digits, ".",
-"_" and "-" only, since it's passed on). A build from source shows only
-why it has none of this. Pictured from a scratch install folder (a
-version file), the session's files written as each state leaves them.
+ability to install an older release too when available"; and Ben,
+2026-12-10: "we need to start including concise (1-3 sentence) release
+notes with each olo release, and they need to show up in the about olo
+software update section so you know what you're installing. also the
+desktray upgrade icon should not immediately install but should open
+about olo so you can see what's in there and then install from there if
+you want. and, we also have some olo users that like to maintain their
+own forks and do their own releases. add an option in that about olo
+software update panel to enable monitoring an olo github fork for
+releases instead of the main olo repo"). The line under About's
+wordmark names the release installed (its title from the list below,
+else "Olo" and its version's date), or "Built from source". The
+Software Update box shows:
+
+- Any ready or running local build from a build tree, naming the updated
+  programs, build time, and non-Olo apps that will close if `app_server`
+  reloads (queried off the UI thread via `Request::ListWindows`), with
+  an `Upgrade Build` button.
+- When a fork is active (`~/.config/olo/updates.json`), one line naming
+  whose releases are shown (`Releases from owner/name.`).
+- What the session last heard from GitHub (`upgrade::Heard`,
+  `upgrade-releases-<display>.json`: when, title, tag, version, summary,
+  repo, whether newer, error, asking) and any install in progress
+  (`upgrade-<display>.json`), both followed via inotify (`olo_kit::watch`).
+  The status is two lines in every state (what, and its detail in the
+  secondary colour: "Olo is up to date." / "Checked 3 minutes ago"),
+  with a newer release's 1 to 3 sentence summary wrapping between them
+  when present (omitted when a release has none), so rows below move no
+  more than the summary needs. A button sits at the end of the row, the
+  box's buttons one aligned column: `Upgrade & Reload` for a newer
+  release (the choice `"release"`, not the window's default button, so
+  Return in About starts nothing), and `Check Now` (`"check"`: the
+  session asks at its next look, `Watcher::install`). While a release
+  installs, the kit's status bar replaces those two rows (`Installing
+  Olo …`, `Downloading, 42%`), with no button while it installs, and the
+  release chooser, `Install…`, fork controls, and `Reload Olo` disable.
+- Under `Release:`, the active repository's last 30 releases
+  (`olo_release::list_repo`, on a worker thread: drafts, pre-releases,
+  and releases without this architecture's archive left out, newest
+  first, installed marked), the chosen release's summary underneath when
+  present and not already shown under the offer above, and `Install…`.
+  `Install…` asks first (including the summary; going back uses a
+  warning alert: "Your settings are kept; what Olo gained since then is
+  gone until you upgrade again", its button `Go Back`, `Cancel` the
+  default; Opus's review) and then chooses `"release:TAG"`: the session
+  runs `olo-release install --tag TAG` (`by_tag_repo`) and reloads in
+  place as for any release. Going to an older release compares by commit
+  or publish timestamp across repositories too, so switching between
+  official and fork still warns before installing an older release.
+  Choices are written to `upgrade-choice-<display>` before `SIGUSR2`
+  (`olo-session upgrade build|check|release|release:TAG` the same from a
+  shell; `Choice::read` allows only letters, digits, `.`, `_` and `-` in
+  a tag).
+- Under a divider, `Get releases from a fork` (off by default), the note
+  `Olo installs whatever that repository publishes.`, an indented
+  `Repository:` field (`owner/name` or a `github.com` URL; non-GitHub
+  hosts and malformed values are refused inline), and `Use Fork`.
+  Enabling or changing the fork probes GitHub on a worker thread first;
+  if the fork is unreachable, has no releases, or has none for this
+  architecture, Olo keeps the current repository and says why. Titles
+  and summaries from GitHub are sanitized as plain text (every Unicode
+  format `Cf` and control `Cc` character removed, `U+2028`/`U+2029`
+  turned into spaces, capped in length). Turning the checkbox off saves
+  the change first (leaving the check box and fork intact if saving
+  fails), then returns to `benmyles/olo` at once and asks the session to
+  check again.
+
+A build from source shows any ready local build and explains why it
+does not check GitHub releases. Pictured and linted across all Software
+Update states via `OLO_PREFS_DEMO_UPDATE` and `ui_lint_about_states`.
 
 **Agent Screens follow the person's upgrade.** A screen is a headless
 olo-session of the installed programs; it installs nothing (that's the
@@ -19375,8 +19419,12 @@ and says what's missing.
 [--from-nothing] [--new-image]`, a switch it doesn't know refused, run in
 the background: Ben, 2026-11-24, "add a script/tool or something to
 publish the release more reliably … make sure you always run it in the
-background"): from a clean HEAD that is on origin (a dry run takes one
-that isn't yet, and says so), it builds the
+background"): `NOTES.md` must begin with a concise 1 to 3 sentence summary before its
+first heading and contain no hidden format or control characters;
+`publish-release.sh` runs `/usr/bin/python3 -I tools/release-notes-check`
+before building anything and stops if the summary is missing, has more
+than three sentences, or contains hidden characters. From a clean HEAD that is on origin (a dry
+run takes one that isn't yet, and says so), it builds the
 workspace in release in a **Fedora 44 container**
 (`tools/release-image/Dockerfile`: the oldest Fedora a release is for,
 with Olo's build libraries, the pinned toolchain and its musl targets,

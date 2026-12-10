@@ -430,8 +430,14 @@ A battery kept full wears faster: for a computer that's mostly plugged in.
 A board's lanes are the list's sections, one for each stage of the work, and last what's done. Drag to-dos between them.
 看板上的每一欄都是清單中的一個區段，代表工作的不同階段。最後一欄放已完成的待辦事項。拖曳待辦事項即可移到另一欄。
 
+A build of Olo is running. Olo upgrades once it finishes. Click to open Software Update.
+Olo 正在建置中。完成後將自動升級。點按開啟軟體更新。
+
 A build of Olo is running: Olo upgrades as soon as it has finished.
 正在建置 Olo，完成後會立即升級。
+
+A build of Olo is still running.
+Olo 建置仍在進行中。
 
 A build of Olo is still running. Olo upgrades as soon as it has finished: your windows stay open.
 Olo 仍在建置中。完成後會立即升級，已開啟的視窗會保留。
@@ -529,6 +535,12 @@ A name, without “/”.
 A new build of Olo ({}) and {} are ready. Click to choose.
 Olo 新建置版本（{}）和 {} 已準備就緒。點按選擇。
 
+A new build of Olo ({}) and {} are ready. Click to open Software Update.
+Olo 新建置版本（{}）和 {} 已準備就緒。點按開啟軟體更新。
+
+A new build of Olo is ready ({}). Click to open Software Update.
+Olo 新建置版本已準備就緒（{}）。點按開啟軟體更新。
+
 A new build of Olo is ready ({}). Click to upgrade.
 Olo 新建置版本已準備就緒（{}）。點按升級。
 
@@ -538,6 +550,9 @@ Olo 新建置版本已準備就緒（{}）。現在安裝嗎？開啟的視窗�
 A new build of Olo is ready ({}). Installing it restarts the window server: Olo's windows stay open, but {} will close.
 Olo 新建置版本已準備就緒（{}）。安裝時會重新啟動視窗伺服器。Olo 的視窗會保留，但 {} 將關閉。
 
+A new build of Olo is ready.
+Olo 新建置版本已準備就緒。
+
 A new name for the session “{}”:
 工作階段「{}」的新名稱：
 
@@ -546,6 +561,9 @@ A new name for the tab “{}”:
 
 A newer Token Pool came with this Olo. Update hands over to it; nothing it’s answering is cut.
 此版 Olo 附帶了較新的 Token Pool。「更新」會把工作交給它；正在回應的要求不會中斷。
+
+A newer release
+較新版本
 
 A newer version was installed after {} started. Restart it to use the new one.
 {} 啟動後安裝了更新的版本。重新啟動它即可使用新版本。
@@ -2944,6 +2962,9 @@ Checking the packages…
 Checking your password…
 正在驗證密碼…
 
+Checking {}…
+正在檢查 {}…
+
 Checking…
 正在檢查…
 
@@ -3844,6 +3865,9 @@ Couldn't look for a newer release: {}
 Couldn't paste: {}
 無法貼上：{}
 
+Couldn't reach {} on GitHub.
+無法在 GitHub 上連線至 {}。
+
 Couldn't reload: {}
 無法重新啟動：{}
 
@@ -3852,6 +3876,9 @@ Couldn't save the change: {}
 
 Couldn't save the setting: {}
 無法儲存設定：{}
+
+Couldn't save update settings: {}
+無法儲存更新設定：{}
 
 Couldn't save what was dropped: {}
 無法儲存拖入的項目：{}
@@ -5311,6 +5338,9 @@ Enter an SSH address such as user@host or user@host:2222.
 Enter an op://VAULT/ITEM/private key reference.
 輸入 op://VAULT/ITEM/private key 參照。
 
+Enter owner/name or a github.com/owner/name address.
+請輸入 owner/name 或 github.com/owner/name 網址。
+
 Enter secret…
 輸入機密資料…
 
@@ -6322,6 +6352,9 @@ Get Info
 Get items from Passwords
 從 Passwords 取得項目
 
+Get releases from a fork
+從分支儲存庫取得發行版本
+
 Getting ready
 正在準備
 
@@ -6420,6 +6453,9 @@ Go
 
 Go Back
 退回
+
+Go back to {}?
+要退回 {} 嗎？
 
 Go back to {}?\n\nIt replaces {}. Olo will download it (about {} MB), install it and reload in place. Your settings are kept; what Olo gained since then is gone until you upgrade again.
 要退回 {} 嗎？\n\n這將取代 {}。Olo 會下載該版本（約 {} MB）、安裝並就地重新啟動。您的設定會保留，但在那之後新增的功能會在下次升級前消失。
@@ -7114,6 +7150,15 @@ Inches of Mercury
 Include passwords and sign-ins, sealed with a password
 包含密碼和登入資料，使用密碼加密
 
+Includes {}. Built {}. Your windows stay open.
+包含 {}。建置於 {}。開啟的視窗會保留。
+
+Includes {}. Installing it restarts the window server. Olo's windows stay open, but {} will close.
+包含 {}。安裝時會重新啟動視窗伺服器。Olo 的視窗會保留，但 {} 將關閉。
+
+Includes {}. Your windows stay open.
+包含 {}。開啟的視窗會保留。
+
 Incoming call
 來電
 
@@ -7219,6 +7264,9 @@ Install the program on the host first.
 Install what Agent Screens draw with
 安裝代理螢幕繪製所需的元件
 
+Install {}?
+要安裝 {} 嗎？
+
 Install {}?\n\nOlo downloads it (about {} MB), installs it and restarts in place.
 要安裝 {} 嗎？\n\nOlo 會下載該版本（約 {} MB）、安裝並就地重新啟動。
 
@@ -7242,6 +7290,9 @@ Installed, but its service isn’t running.
 
 Installing
 正在安裝
+
+Installing {} ({}, {}%). Click to open Software Update.
+正在安裝 {}（{}，{}%）。點按開啟軟體更新。
 
 Installing {}: {} ({}%)…
 正在安裝 {}：{}（{}%）…
@@ -7389,6 +7440,9 @@ It needs at least three palms and three fingers among the touches it learns from
 
 It plays at a quarter of full volume, whatever yours is set to, and not while the sound is muted.
 無論目前音量如何，都會以最大音量的四分之一播放。靜音時不會播放。
+
+It replaces {}. Olo will download it (about {} MB), install it and reload in place. Your settings are kept; what Olo gained since then is gone until you upgrade again.
+這將取代 {}。Olo 會下載該版本（約 {} MB）、安裝並就地重新啟動。您的設定會保留，但在那之後新增的功能會在下次升級前消失。
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 它執行這台電腦的 Rex 伺服器。開啟它即可讓您的其他裝置連線至這些工作階段。
@@ -7839,6 +7893,12 @@ Keep {} going when it stops with work left
 
 Keeping it in Passwords…
 正在存入 Passwords…
+
+Keeping official releases.
+繼續使用官方發行版本。
+
+Keeping releases from {}.
+繼續使用 {} 的發行版本。
 
 Keeping the key in Passwords (unlock it if it asks)…
 正在將金鑰存入 Passwords（如有提示，請解鎖）…
@@ -8547,6 +8607,9 @@ Looking for network devices…
 
 Looking for phones nearby…
 正在尋找附近的手機…
+
+Looking for releases in {}…
+正在 {} 中尋找發行版本…
 
 Looking for security keys…
 正在尋找安全金鑰…
@@ -9964,6 +10027,12 @@ No mouse is connected. These settings are for any you connect.
 No new notifications
 沒有新通知
 
+No newer official release (installed from {}).
+沒有更新的官方發行版本（目前安裝自 {}）。
+
+No newer release in {}.
+{} 中沒有更新的發行版本。
+
 No notes.
 沒有備注。
 
@@ -10876,6 +10945,9 @@ Olo 沒有適用於 {} 的輸入輔助程式。
 Olo installs its skills for agents at each agent’s start, or now.
 Olo 會在每個代理程式啟動時安裝其代理程式技能，也可以現在安裝。
 
+Olo installs whatever that repository publishes.
+Olo 會安裝該儲存庫發行的任何版本。
+
 Olo is put under the account’s home on the host and nowhere else. About 600 MB is fetched: a few minutes.
 Olo 只放在主機上該帳號的家目錄下，別處都不放。需下載約 600 MB：幾分鐘。
 
@@ -10914,6 +10986,12 @@ Olo 讀出自己的名字
 
 Olo updates its skills for agents at each agent’s start, or now.
 Olo 會在每個代理程式啟動時更新其代理程式技能，也可以現在更新。
+
+Olo upgrades once the build finishes. Your windows stay open.
+建置完成後 Olo 將自動升級。開啟的視窗會保留。
+
+Olo will download it (about {} MB), install it and reload in place.
+Olo 會下載該版本（約 {} MB）、安裝並就地重新啟動。
 
 Olo {} is on the host
 Olo {} 已在主機上
@@ -11154,6 +11232,9 @@ Only an https:// address: one that can be listened in on could be changed on its
 
 Only files and pictures can be attached, not text or links.
 只能附加檔案和圖片，不能附加文字或連結。
+
+Only github.com repositories are supported.
+僅支援 github.com 儲存庫。
 
 Only on battery power
 僅在電池供電時
@@ -12691,6 +12772,9 @@ Reject
 Release:
 發行版本：
 
+Releases from {}.
+發行來源：{}。
+
 Reload
 重新載入
 
@@ -12702,6 +12786,9 @@ Reload Server Configuration
 
 Reload Without the Cache
 忽略快取重新載入
+
+Reloading…
+正在重新載入…
 
 Reloads olo-armadad.service: the daemon re-executes itself and keeps every agent and terminal running. (A daemon from before in-place updates is restarted instead; its agents can be resumed.)
 重新載入 olo-armadad.service：常駐程式會重新執行自身，所有代理程式和終端機都保持執行。（不支援就地更新的舊常駐程式則會被重新啟動；其代理程式可以繼續。）
@@ -13026,6 +13113,9 @@ Repositories
 
 Repository
 版本庫
+
+Repository:
+儲存庫：
 
 Req/hr
 要求/小時
@@ -15694,6 +15784,9 @@ That host has no session to forward through. Connect to it and open a session fi
 That host’s Rex server can’t be looked after from here: it isn’t reached over SSH as an account.
 無法從此處管理該主機的 Rex 伺服器：它不是以帳號身分透過 SSH 連線的。
 
+That is the official Olo repository.
+這是 Olo 的官方儲存庫。
+
 That isn't a telephone number or an address.
 這不是電話號碼或位址。
 
@@ -17842,6 +17935,9 @@ Upgrade
 Upgrade & Reload
 升級並重新載入
 
+Upgrade Build
+升級建置版本
+
 Upgrade Fedora
 升級 Fedora
 
@@ -17919,6 +18015,9 @@ Use Default
 
 Use F1, F2, etc. as standard function keys
 將 F1、F2 等鍵用作標準功能鍵
+
+Use Fork
+使用分支儲存庫
 
 Use Google Drive Instead…
 改用 Google Drive…
@@ -20092,6 +20191,9 @@ out of the archive
 overdue, {}
 已逾期，{}
 
+owner/name
+owner/name
+
 part of the screen
 螢幕的一部分
 
@@ -20121,6 +20223,9 @@ process {}
 
 pull request #{} {}{}
 合併請求 #{} {}{}
+
+putting it in place
+正在部署安裝
 
 quitting in {} s at most
 最遲 {} 秒後退出
@@ -21406,6 +21511,9 @@ other: {n} 個已在那裡。
 {} freed
 已釋放 {}
 
+{} from {}
+來自 {1} 的 {0}
+
 {} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
 {} 會移到主機上該帳號的垃圾桶，每個都連同它的歷史記錄、Chrome 設定檔和它保存的內容。
 
@@ -21435,6 +21543,12 @@ other: {n} 個已在那裡。
 
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} 還沒有自己的 Token Pool。「安裝」會在那裡放一個；它的帳號歸它自己所有。
+
+{} has no releases for {}.
+{} 沒有適用於 {} 的發行版本。
+
+{} has no releases.
+{} 尚未有發行版本。
 
 {} has this in its inbox: it’s given to it at its prompt.
 {} 的收件箱中已有此項：將在其提示字元處交給它。
@@ -21582,6 +21696,9 @@ other: {n} 個已在那裡。
 
 {} is ready, made {} ({} to download). Install it? Olo downloads it in the background and switches to it when it's done: your windows stay open.{}
 {0} 已準備就緒，建置於 {1}（需下載 {2}）。現在安裝嗎？Olo 會在背景下載，完成後切換到新版本，開啟的視窗會保留。{3}
+
+{} is ready. Click to open Software Update.
+{} 已準備就緒。點按開啟軟體更新。
 
 {} is ready. Click to upgrade.
 {} 已準備就緒。點按升級。
@@ -22038,6 +22155,12 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} to deal with, {}
 有 {} 項待處理，{}
+
+{} to download · {}
+需下載 {} · {}
+
+{} to download.
+需下載 {}。
 
 {} to nice {}
 將 {} 的 nice 值改為 {}

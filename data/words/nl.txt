@@ -432,8 +432,14 @@ Een accu die altijd helemaal vol is, slijt sneller. Gebruik dit voor een compute
 A board's lanes are the list's sections, one for each stage of the work, and last what's done. Drag to-dos between them.
 Elk onderdeel van de lijst is een kolom op het bord voor één fase van het werk. De laatste kolom bevat de afgeronde taken. Sleep taken van de ene kolom naar de andere.
 
+A build of Olo is running. Olo upgrades once it finishes. Click to open Software Update.
+Er loopt een Olo-build. Olo werkt bij zodra die klaar is. Klik om Software-update te openen.
+
 A build of Olo is running: Olo upgrades as soon as it has finished.
 Olo wordt nu gebouwd. De update begint zodra de build klaar is.
+
+A build of Olo is still running.
+Er loopt nog een Olo-build.
 
 A build of Olo is still running. Olo upgrades as soon as it has finished: your windows stay open.
 Olo wordt nog gebouwd. Zodra de build klaar is, wordt Olo bijgewerkt. Uw vensters blijven open.
@@ -531,6 +537,12 @@ Een naam zonder ‘/’.
 A new build of Olo ({}) and {} are ready. Click to choose.
 Er staan een nieuwe Olo-build ({}) en {} klaar. Klik om te kiezen.
 
+A new build of Olo ({}) and {} are ready. Click to open Software Update.
+Er staan een nieuwe Olo-build ({}) en {} klaar. Klik om Software-update te openen.
+
+A new build of Olo is ready ({}). Click to open Software Update.
+Een nieuwe Olo-build staat klaar ({}). Klik om Software-update te openen.
+
 A new build of Olo is ready ({}). Click to upgrade.
 Een nieuwe Olo-build staat klaar ({}). Klik om bij te werken.
 
@@ -540,6 +552,9 @@ Een nieuwe Olo-build staat klaar ({}). Nu installeren? Uw vensters blijven open.
 A new build of Olo is ready ({}). Installing it restarts the window server: Olo's windows stay open, but {} will close.
 Een nieuwe Olo-build staat klaar ({}). De installatie herstart de vensterserver. Olo-vensters blijven open, maar {} wordt gesloten.
 
+A new build of Olo is ready.
+Een nieuwe Olo-build staat klaar.
+
 A new name for the session “{}”:
 Een nieuwe naam voor de sessie ‘{}’:
 
@@ -548,6 +563,9 @@ Een nieuwe naam voor het tabblad ‘{}’:
 
 A newer Token Pool came with this Olo. Update hands over to it; nothing it’s answering is cut.
 Met deze Olo kwam een nieuwere Token Pool. Bijwerken draagt het werk aan hem over; niets wat hij beantwoordt wordt afgebroken.
+
+A newer release
+Een nieuwere versie
 
 A newer version was installed after {} started. Restart it to use the new one.
 Er is een nieuwere versie geïnstalleerd nadat {} was gestart. Herstart het om die te gebruiken.
@@ -2960,6 +2978,9 @@ Pakketten controleren…
 Checking your password…
 Wachtwoord controleren…
 
+Checking {}…
+{} controleren…
+
 Checking…
 Controleren…
 
@@ -3869,6 +3890,9 @@ Zoeken naar een nieuwere versie is mislukt: {}
 Couldn't paste: {}
 Plakken mislukt: {}
 
+Couldn't reach {} on GitHub.
+Kan {} niet bereiken op GitHub.
+
 Couldn't reload: {}
 Herstarten mislukt: {}
 
@@ -3877,6 +3901,9 @@ De wijziging kon niet worden bewaard: {}
 
 Couldn't save the setting: {}
 Instelling opslaan mislukt: {}
+
+Couldn't save update settings: {}
+Kan update-instellingen niet opslaan: {}
 
 Couldn't save what was dropped: {}
 Neergezet onderdeel opslaan mislukt: {}
@@ -5345,6 +5372,9 @@ Voer een SSH-adres in, zoals user@host of user@host:2222.
 Enter an op://VAULT/ITEM/private key reference.
 Voer een verwijzing op://VAULT/ITEM/private key in.
 
+Enter owner/name or a github.com/owner/name address.
+Voer eigenaar/naam of een github.com/eigenaar/naam-adres in.
+
 Enter secret…
 Geheim invoeren…
 
@@ -6363,6 +6393,9 @@ Info tonen
 Get items from Passwords
 Onderdelen ophalen uit Passwords
 
+Get releases from a fork
+Versies ophalen van een fork
+
 Getting ready
 Voorbereiden
 
@@ -6461,6 +6494,9 @@ Ga
 
 Go Back
 Teruggaan
+
+Go back to {}?
+Teruggaan naar {}?
 
 Go back to {}?\n\nIt replaces {}. Olo will download it (about {} MB), install it and reload in place. Your settings are kept; what Olo gained since then is gone until you upgrade again.
 Teruggaan naar {}?\n\nDeze versie vervangt {}. Olo downloadt de versie (ongeveer {} MB), installeert deze en herstart ter plekke. Uw instellingen blijven bewaard; nieuwere wijzigingen verdwijnen tot u weer upgradet.
@@ -7159,6 +7195,15 @@ Inch kwik
 Include passwords and sign-ins, sealed with a password
 Wachtwoorden en logins met wachtwoordbeveiliging meenemen
 
+Includes {}. Built {}. Your windows stay open.
+Bevat {}. Gebouwd {}. Uw vensters blijven open.
+
+Includes {}. Installing it restarts the window server. Olo's windows stay open, but {} will close.
+Bevat {}. De installatie herstart de vensterserver. Olo-vensters blijven open, maar {} wordt gesloten.
+
+Includes {}. Your windows stay open.
+Bevat {}. Uw vensters blijven open.
+
 Incoming call
 Inkomend gesprek
 
@@ -7264,6 +7309,9 @@ Installeer het programma eerst op de host.
 Install what Agent Screens draw with
 Installeren wat Agentschermen nodig hebben om te tekenen
 
+Install {}?
+{} installeren?
+
 Install {}?\n\nOlo downloads it (about {} MB), installs it and restarts in place.
 {} installeren?\n\nOlo downloadt de versie (ongeveer {} MB), installeert deze en herstart ter plekke.
 
@@ -7287,6 +7335,9 @@ Geïnstalleerd, maar de dienst draait niet.
 
 Installing
 Installeren
+
+Installing {} ({}, {}%). Click to open Software Update.
+{} installeren ({}, {}%). Klik om Software-update te openen.
 
 Installing {}: {} ({}%)…
 {} installeren: {} ({}%)…
@@ -7434,6 +7485,9 @@ De trainingsgegevens moeten minstens drie aanrakingen met de handpalm en drie me
 
 It plays at a quarter of full volume, whatever yours is set to, and not while the sound is muted.
 Speelt op een kwart van het maximale volume, behalve als het geluid is gedempt.
+
+It replaces {}. Olo will download it (about {} MB), install it and reload in place. Your settings are kept; what Olo gained since then is gone until you upgrade again.
+Deze versie vervangt {}. Olo downloadt de versie (ongeveer {} MB), installeert deze en herstart ter plekke. Uw instellingen blijven bewaard; nieuwere wijzigingen verdwijnen tot u weer upgradet.
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 Het draait de Rex-server van deze computer. Open het om uw andere apparaten toegang te geven tot deze sessies.
@@ -7886,6 +7940,12 @@ Keep {} going when it stops with work left
 
 Keeping it in Passwords…
 Bewaren in Passwords…
+
+Keeping official releases.
+Officiële versies worden behouden.
+
+Keeping releases from {}.
+Versies van {} worden behouden.
 
 Keeping the key in Passwords (unlock it if it asks)…
 Sleutel in Passwords bewaren (ontgrendel als daarom wordt gevraagd)…
@@ -8594,6 +8654,9 @@ Netwerkapparaten zoeken…
 
 Looking for phones nearby…
 Zoeken naar telefoons in de buurt…
+
+Looking for releases in {}…
+Zoeken naar versies in {}…
 
 Looking for security keys…
 Beveiligingssleutels zoeken…
@@ -10011,6 +10074,12 @@ Geen muis aangesloten. Deze instellingen gelden voor muizen die u aansluit.
 No new notifications
 Geen nieuwe meldingen
 
+No newer official release (installed from {}).
+Geen nieuwere officiële versie (geïnstalleerd van {}).
+
+No newer release in {}.
+Geen nieuwere versie in {}.
+
 No notes.
 Geen notities.
 
@@ -10923,6 +10992,9 @@ Olo heeft geen typhulp voor {}.
 Olo installs its skills for agents at each agent’s start, or now.
 Olo installeert bij elke start van een agent zijn skills voor agents, of nu.
 
+Olo installs whatever that repository publishes.
+Olo installeert alles wat die repository publiceert.
+
 Olo is put under the account’s home on the host and nowhere else. About 600 MB is fetched: a few minutes.
 Olo komt in de thuismap van het account op de host, en nergens anders. Er wordt ongeveer 600 MB opgehaald: een paar minuten.
 
@@ -10961,6 +11033,12 @@ Olo spreekt zijn naam uit
 
 Olo updates its skills for agents at each agent’s start, or now.
 Olo werkt bij elke start van een agent zijn skills voor agents bij, of nu.
+
+Olo upgrades once the build finishes. Your windows stay open.
+Olo werkt bij zodra de build klaar is. Uw vensters blijven open.
+
+Olo will download it (about {} MB), install it and reload in place.
+Olo downloadt de versie (ongeveer {} MB), installeert deze en herstart ter plekke.
 
 Olo {} is on the host
 Olo {} staat op de host
@@ -11201,6 +11279,9 @@ Gebruik een https://-adres. Bij een onbeveiligde verbinding kunnen gegevens onde
 
 Only files and pictures can be attached, not text or links.
 Alleen bestanden en afbeeldingen kunnen worden toegevoegd, geen tekst of links.
+
+Only github.com repositories are supported.
+Alleen github.com-repositories worden ondersteund.
 
 Only on battery power
 Alleen op accuvoeding
@@ -12741,6 +12822,9 @@ Weigeren
 Release:
 Versie:
 
+Releases from {}.
+Versies van {}.
+
 Reload
 Opnieuw laden
 
@@ -12752,6 +12836,9 @@ Serverconfiguratie herladen
 
 Reload Without the Cache
 Opnieuw laden zonder cache
+
+Reloading…
+Herladen…
 
 Reloads olo-armadad.service: the daemon re-executes itself and keeps every agent and terminal running. (A daemon from before in-place updates is restarted instead; its agents can be resumed.)
 Herlaadt olo-armadad.service: de daemon voert zichzelf opnieuw uit en houdt elke agent en terminal actief. (Een daemon van vóór updates ter plekke wordt in plaats daarvan herstart; zijn agents kunnen worden hervat.)
@@ -13077,6 +13164,9 @@ Pakketbronnen
 
 Repository
 Repository
+
+Repository:
+Repository:
 
 Req/hr
 Verz./u
@@ -15754,6 +15844,9 @@ Die host heeft geen sessie om door te sturen. Maak er eerst verbinding mee en op
 That host’s Rex server can’t be looked after from here: it isn’t reached over SSH as an account.
 De Rex-server van die host kan niet vanaf hier worden beheerd: deze wordt niet als account via SSH bereikt.
 
+That is the official Olo repository.
+Dat is de officiële Olo-repository.
+
 That isn't a telephone number or an address.
 Dit is geen telefoonnummer of adres.
 
@@ -17918,6 +18011,9 @@ Upgraden
 Upgrade & Reload
 Upgraden en herladen
 
+Upgrade Build
+Build bijwerken
+
 Upgrade Fedora
 Fedora upgraden
 
@@ -17995,6 +18091,9 @@ Standaard gebruiken
 
 Use F1, F2, etc. as standard function keys
 F1, F2 enz. als gewone functietoetsen gebruiken
+
+Use Fork
+Fork gebruiken
 
 Use Google Drive Instead…
 In plaats daarvan Google Drive gebruiken…
@@ -20183,6 +20282,9 @@ uit het archief
 overdue, {}
 te laat, {}
 
+owner/name
+eigenaar/naam
+
 part of the screen
 een deel van het scherm
 
@@ -20212,6 +20314,9 @@ proces {}
 
 pull request #{} {}{}
 pull request #{} {}{}
+
+putting it in place
+op zijn plaats zetten
 
 quitting in {} s at most
 stopt binnen {} s
@@ -21623,6 +21728,9 @@ inspanning {}
 {} freed
 {} vrijgemaakt
 
+{} from {}
+{} van {}
+
 {} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
 {} gaan naar de prullenbak van het account op de host, elk met zijn geschiedenis, zijn Chrome-profiel en wat het bewaarde.
 
@@ -21652,6 +21760,12 @@ inspanning {}
 
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} heeft nog geen eigen Token Pool. Installeren zet er daar een neer; zijn accounts zijn van hemzelf.
+
+{} has no releases for {}.
+{} heeft geen versies voor {}.
+
+{} has no releases.
+{} heeft geen versies.
 
 {} has this in its inbox: it’s given to it at its prompt.
 {} heeft dit in zijn postvak: het wordt het bij zijn prompt gegeven.
@@ -21799,6 +21913,9 @@ inspanning {}
 
 {} is ready, made {} ({} to download). Install it? Olo downloads it in the background and switches to it when it's done: your windows stay open.{}
 {} staat klaar, gemaakt {} ({} te downloaden). Installeren? Olo downloadt op de achtergrond en schakelt na afloop over. Uw vensters blijven open.{}
+
+{} is ready. Click to open Software Update.
+{} staat klaar. Klik om Software-update te openen.
 
 {} is ready. Click to upgrade.
 {} staat klaar. Klik om bij te werken.
@@ -22255,6 +22372,12 @@ In de prullenbak gebleven: {}.
 
 {} to deal with, {}
 {} te behandelen, {}
+
+{} to download · {}
+{} te downloaden · {}
+
+{} to download.
+{} te downloaden.
 
 {} to nice {}
 {} naar nice {}
