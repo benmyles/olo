@@ -11,6 +11,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *07:55* — With Super held over a path in an agent's, a person's or a job's terminal, the app asks the host whether the path is there, and only then draws it as a link (left: src/main.rs:12:5, read against the agent's folder). A click, or Show in File Manager in the terminal's menu, opens a file manager at the file's folder with the file selected and the list holding the keyboard (right). A path the host hasn't got is no link. Request 89.
 
 ![Armada: Super+click on a path in a terminal shows it in a file manager](2026-12-10/075509-armada-super-click-on-a-path-in-a-terminal-shows.png)
+### Armada: a chosen project shows nothing of the last
+
+*08:17* — Shop chosen in the Project picker while its agents are still asked for. Its list and Agent tab say Reading Project… with a turning ring, and none of Website's rows stay under Shop's name. Before, Website's rows stayed until Shop's answer came, and news of Shop's agents was added to them. A read that fails says Couldn’t Read Project, with Try Again.
+
+![Armada: a chosen project shows nothing of the last](2026-12-10/081706-armada-a-chosen-project-shows-nothing-of-the-las.png)
 
 ### Kit: a tab's count in the middle of a smaller disc
 

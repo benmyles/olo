@@ -118,6 +118,8 @@ pub(crate) const TIGHT_WINDOW_H: f32 = 270.0;
 /// The least the sidebar's list of agents is given beside the host's warnings: three rows
 /// and its frame.
 const SIDEBAR_LIST_LEAST: f32 = 3.0 * 40.0 + 4.0;
+/// The turning ring under a project's or a host's name while it is read, in points.
+const READING_RING: f32 = 16.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -468,6 +470,8 @@ enum Msg {
     CancelConfirm,
     ExecuteConfirm,
     RetryConnect,
+    /// The project shown, read again after a read of it failed.
+    ReadProjectAgain,
     /// What the app's writer of terminal input says of what was typed.
     Typing(TypingTold),
     /// The keys channel opened for connection number `.0` ended, to be opened again or not.
@@ -522,6 +526,26 @@ struct FullSnapshot {
     /// A listing asked again: how many pushes the window had applied as it was asked, what
     /// was pushed after it laid over it as the window has it ([`ArmadaApp::as_pushed_since`]).
     asked: Option<u64>,
+    /// The project it was asked for (none: the host's first): an answer for a project no
+    /// longer shown is dropped as it comes.
+    asked_for: Option<String>,
+    /// Of the project alone ([`fetch_project`]): its agents, board, jobs, Vault and pins;
+    /// the host's parts (its projects, status, places, Token Pool, providers, screens, who
+    /// is here) are the window's, kept as they are.
+    project_only: bool,
+}
+
+/// What the window showed of a project as another was chosen: shown again at once when
+/// it is chosen again, then brought up to date by the project's listing.
+#[derive(Default)]
+struct ProjectLeft {
+    agents: Vec<AgentView>,
+    selected_agent: Option<String>,
+    board: Vec<BoardEntry>,
+    jobs: Vec<JobRecord>,
+    vault: VaultSnapshot,
+    selected_vault_item: Option<String>,
+    pins: Vec<olo_armada_proto::PinInfo>,
 }
 
 
@@ -626,6 +650,16 @@ struct ArmadaApp {
     trees: Vec<TreeSummary>,
     /// The project shown (its id: the tree's, as the daemon and `oa` call it).
     active_tree: Option<String>,
+    /// What the window showed of each project it left for another, by the host it is on
+    /// and the project's id ([`ArmadaApp::set_active_tree`]).
+    left_projects: HashMap<(String, String), ProjectLeft>,
+    /// The project shown is being read and the window has nothing of it yet: its list and
+    /// its Agent tab say so, with a turning ring, never another project's rows.
+    reading_project: bool,
+    /// The project shown couldn't be read, and why, as the connection said it: its list and
+    /// Agent tab say so, with Try Again (`Msg::ReadProjectAgain`). (Its ring turned on,
+    /// with nothing to press, till the host was changed.)
+    project_unread: Option<String>,
     /// The host the window was last shown, as it was saved: its project is asked for there
     /// again, and only there.
     restored_host: Option<String>,
@@ -919,6 +953,9 @@ impl ArmadaApp {
             profile: None,
             trees: Vec::new(),
             active_tree: saved.as_ref().and_then(|s| s.tree_id.clone()),
+            left_projects: HashMap::new(),
+            reading_project: false,
+            project_unread: None,
             restored_host: saved.as_ref().and_then(|s| s.host_id.clone()),
             open_after: None,
             open_vault_add: false,
@@ -1381,6 +1418,12 @@ impl ArmadaApp {
         if self.config.active_host_id.as_deref() != Some(host.id.as_str()) {
             self.board_pane.fleet.tree_changed();
         }
+        // (Another host than the one shown: its project is let go of as the next is asked
+        // for, kept as this host's to come back to, so the next host's name never stands
+        // over its rows.)
+        if self.connected_host_id.as_deref().is_some_and(|shown| shown != host.id) {
+            self.set_active_tree(None, cx);
+        }
         self.config.active_host_id = Some(host.id.clone());
         self.keep_settings(cx);
         self.connecting = true;
@@ -1477,9 +1520,16 @@ impl ArmadaApp {
         );
     }
 
-    /// Whether `from` is the app's connection now.
+    /// Whether `from` is the app's connection now, to the host shown: while another host is
+    /// reached, what the last one answers or tells is of a host no longer shown, and changes
+    /// nothing.
     fn still_connected_by(&self, from: &std::sync::Weak<ArmadaConn>) -> bool {
-        self.conn.as_ref().is_some_and(|c| std::ptr::eq(from.as_ptr(), Arc::as_ptr(c)))
+        !self.leaving_host() && self.conn.as_ref().is_some_and(|c| std::ptr::eq(from.as_ptr(), Arc::as_ptr(c)))
+    }
+
+    /// Whether the window is reaching another host than the one it was connected to.
+    fn leaving_host(&self) -> bool {
+        self.connecting && self.connected_host_id.is_some() && self.config.active_host_id != self.connected_host_id
     }
 
     /// Asks the daemon its status and its trees again, off the UI thread: the status
@@ -1523,21 +1573,103 @@ impl ArmadaApp {
     /// the last tree's (its messages were listed under a tree with none of its agents).
     /// Every change of the tree shown goes through here.
     fn set_active_tree(&mut self, tree: Option<String>, cx: &mut Cx<Self>) {
-        if self.active_tree != tree {
-            self.board_pane.fleet.tree_changed();
-            self.pushed.project_left();
-            // (What was said was of the last tree: "Shared “Sam’s key” with helper" stood
-            // under a tree with neither. So was a question open: confirmed, it sent the last
-            // tree's share with this one's name.)
-            self.toast = None;
-            if let Some(timer) = self.toast_timer.take() {
-                cx.cancel(timer);
-            }
-            self.pending_confirm = None;
-            // (A job looked up was this project's: chosen still, it stood under the next.)
-            self.jobs_pane.let_go_of_held();
+        if self.active_tree == tree {
+            return;
+        }
+        self.board_pane.fleet.tree_changed();
+        self.pushed.project_left();
+        // (What was said was of the last tree: "Shared “Sam’s key” with helper" stood
+        // under a tree with neither. So was a question open: confirmed, it sent the last
+        // tree's share with this one's name.)
+        self.toast = None;
+        if let Some(timer) = self.toast_timer.take() {
+            cx.cancel(timer);
+        }
+        self.pending_confirm = None;
+        // (A job looked up was this project's: chosen still, it stood under the next.)
+        self.jobs_pane.let_go_of_held();
+        // (What the window shows of a project is that project's alone, from the frame it is
+        // chosen in: the last one's kept to come back to, the chosen one's shown as the
+        // window last had it, or said to be read. The last one's rows stayed until the
+        // chosen one's listing came, under its name, and news of the chosen one's agents
+        // meanwhile was added to them: two projects in one list, 2026-12-10.)
+        let host = self.host_key();
+        let left = ProjectLeft {
+            agents: std::mem::take(&mut self.agents),
+            selected_agent: self.selected_agent.take(),
+            board: std::mem::take(&mut self.board),
+            jobs: std::mem::take(&mut self.jobs),
+            vault: std::mem::take(&mut self.vault),
+            selected_vault_item: self.selected_vault_item.take(),
+            pins: std::mem::take(&mut self.pins),
+        };
+        // (Its agents are another project's now, as news of them is heard.)
+        for a in &left.agents {
+            self.other_live.insert(a.agent_id.clone(), a.state.is_live());
+        }
+        if let Some(was) = self.active_tree.take() {
+            self.left_projects.insert((host.clone(), was), left);
+        }
+        let back = tree.clone().and_then(|t| self.left_projects.remove(&(host, t)));
+        self.reading_project = tree.is_some() && back.is_none();
+        self.project_unread = None;
+        let back = back.unwrap_or_default();
+        for a in &back.agents {
+            self.other_live.remove(&a.agent_id);
         }
         self.active_tree = tree;
+        self.agents = back.agents;
+        self.selected_agent = back.selected_agent;
+        self.board = back.board;
+        self.selected_board_entries.clear();
+        self.jobs = back.jobs;
+        self.vault = back.vault;
+        self.selected_vault_item = back.selected_vault_item;
+        self.vault_changed();
+        // (As they were, not through `pins_came`: with the chosen project's pins not read
+        // yet, it would take what is attached to them off as if each pin were removed.)
+        self.pins = back.pins;
+        self.counted.clear();
+        for view in self.agents.clone() {
+            self.note_countdown(&view);
+        }
+        self.keep_counting(cx);
+        // (The row lit was the last project's: this one's agent shown is lit as its rows are
+        // drawn, `keep_agent_row`, and with none shown none is.)
+        {
+            let mut list = self.agent_list.state_mut();
+            list.selected.clear();
+            (list.anchor, list.cursor) = (None, None);
+        }
+        self.activity_tree(cx);
+        self.sync_terminal_for_selected(cx);
+        cx.invalidate();
+    }
+
+    /// What the window says while the project shown, or the host, is read and it has
+    /// nothing of it: a title and a line under it. None once it has.
+    fn reading_said(&self) -> Option<(&'static str, &'static str)> {
+        if self.connecting {
+            Some(("Connecting to Host…", "Asking the host for its projects."))
+        } else if self.reading_project && self.conn.is_some() {
+            Some(("Reading Project…", "Asking the host for this project’s agents."))
+        } else {
+            None
+        }
+    }
+
+    /// The project shown read from the host, its own parts alone: its agents, board, jobs,
+    /// Vault and pins, five requests over one line. The host's parts are the window's
+    /// already, kept current by its news. (A project chosen asked for all fourteen, one
+    /// after another: over a tunnel, the window waited on nine that said nothing of it.)
+    fn refresh_project(&mut self, cx: &mut Cx<Self>) {
+        let (Some(conn), Some(tree)) = (self.conn.clone(), self.active_tree.clone()) else {
+            self.refresh_live(cx);
+            return;
+        };
+        let asked = Some(self.pushed.count());
+        let from = Arc::downgrade(&conn);
+        cx.work(move || fetch_project(&conn, tree, asked).map(Box::new), move |read| Msg::Refreshed(from, read));
     }
 
     /// New Project… (`new`), or Rename Project… of the project shown.
@@ -1627,15 +1759,20 @@ impl ArmadaApp {
     /// is shown read again where that changed.
     fn trees_told(&mut self, trees: Vec<TreeSummary>, cx: &mut Cx<Self>) {
         self.trees = trees;
+        // (What was kept of a project gone is let go: one made again of its id is another.)
+        let (host, trees) = (self.host_key(), &self.trees);
+        self.left_projects.retain(|(on, tree), _| *on != host || trees.iter().any(|t| t.tree_id == *tree));
         // (Who is in which, read again with them.)
         self.people_changed();
         let kept = self.active_tree.as_deref().is_some_and(|id| self.shown_projects().any(|t| t.tree_id == id));
-        if !kept {
+        // (Not while a connection is made: its listing says the project, the person's
+        // choice there, which the host's first chosen here would be saved over.)
+        if !kept && !self.connecting {
             let first = self.shown_projects().next().map(|t| t.tree_id.clone());
             if first != self.active_tree {
                 self.set_active_tree(first, cx);
                 self.persist_profile();
-                self.refresh_live(cx);
+                self.refresh_project(cx);
             }
         }
         cx.invalidate();
@@ -1677,11 +1814,25 @@ impl ArmadaApp {
     /// `snap` shown: as it is where it is a connection's first (`baseline`), else with each
     /// agent as the newer of what it says and what was pushed meanwhile.
     fn apply_snapshot(&mut self, snap: FullSnapshot, baseline: bool, cx: &mut Cx<Self>) {
+        // (A project's alone, read as it was chosen: the host's parts are the window's.)
+        let host_too = !snap.project_only;
+        // (Activity asked for again where its project is the one it lists; a project chosen
+        // here has its own asked for as it is, `set_active_tree`.)
+        let same = self.activity.tree_id == snap.active_tree && self.activity.host == self.host_key();
         if snap.status.is_some() {
             self.status = snap.status;
         }
-        self.trees = snap.trees;
+        if host_too {
+            self.trees = snap.trees;
+        }
+        // (What the window had of the agents, where the listing puts another project in
+        // front: the listing's are set against it below, as against what is restored of the
+        // chosen one. Put away first by `set_active_tree`, a listing read before a push of
+        // an agent shown with no project chosen put its older view back over the push.)
+        let had = if self.active_tree != snap.active_tree { self.agents.clone() } else { Vec::new() };
         self.set_active_tree(snap.active_tree, cx);
+        self.reading_project = false;
+        self.project_unread = None;
         if self.active_tree.is_some() && std::mem::take(&mut self.open_vault_add) {
             cx.messenger().send(Msg::OpenVaultAddDialog);
         }
@@ -1691,7 +1842,13 @@ impl ArmadaApp {
         // (Merged only with what this connection was told, and only by a daemon whose views
         // can be put in order: another host's agent of the same id, restored from the same
         // database, was kept over this one's.)
-        self.agents = if baseline || !self.views_ordered() { snap.agents } else { olo_armada_proto::newest_views(snap.agents, &self.agents) };
+        self.agents = if baseline || !self.views_ordered() {
+            snap.agents
+        } else {
+            let mut known = std::mem::take(&mut self.agents);
+            known.extend(had);
+            olo_armada_proto::newest_views(snap.agents, &known)
+        };
         if self.current_agent().is_some() && std::mem::take(&mut self.open_remove) {
             cx.messenger().send(Msg::Remove(crate::remove_agent::RemoveMsg::Asked));
         }
@@ -1709,12 +1866,14 @@ impl ArmadaApp {
         self.other_live.clear();
         self.board = snap.board;
         self.jobs = snap.jobs;
-        self.slots = snap.slots;
-        self.locks = snap.locks;
-        self.pool = snap.pool;
-        self.providers = snap.providers;
-        self.pool_told();
-        self.agy_auth = snap.agy_auth;
+        if host_too {
+            self.slots = snap.slots;
+            self.locks = snap.locks;
+            self.pool = snap.pool;
+            self.providers = snap.providers;
+            self.pool_told();
+            self.agy_auth = snap.agy_auth;
+        }
         self.vault = snap.vault;
         self.vault_changed();
         self.last_updated = current_hhmm();
@@ -1726,17 +1885,20 @@ impl ArmadaApp {
         // selected is what a message from Status's bar is said to be about.)
         let board = &self.board;
         self.selected_board_entries.retain(|id| board.iter().any(|e| &e.id == id));
-        self.screens = snap.screens;
-        self.screens_listed(cx);
-        // (Activity asked for: the tree's, or again where it is the same one.)
-        let same = self.activity.tree_id == self.active_tree && self.activity.host == self.host_key();
-        self.activity_tree(cx);
-        if let Some(tree) = self.active_tree.clone().filter(|_| same) {
+        if host_too {
+            self.screens = snap.screens;
+            self.screens_listed(cx);
+        }
+        // (Not for a project's own listing, asked as it was chosen: its Activity was asked
+        // for then.)
+        if let Some(tree) = self.active_tree.clone().filter(|_| same && host_too) {
             self.activity_poke(&tree, cx);
         }
-        self.presence = snap.presence;
-        self.people.told(self.presence.clone());
-        self.people_changed();
+        if host_too {
+            self.presence = snap.presence;
+            self.people.told(self.presence.clone());
+            self.people_changed();
+        }
         self.pins_came(snap.pins, cx);
 
         // (The agent shown stays, while it is there; its row is lit where the tree is next
@@ -2742,6 +2904,16 @@ impl ArmadaApp {
             let empty_sidebar = armada_empty_well("agent-armada", "Not Connected", "Set up this host or open Hosts… above to connect.", width < 220.0);
             return col.child(div().flex_1().min_h_0().w_full().child(empty_sidebar)).children(new).into_element();
         }
+        // (The project chosen, or the host, while it is read: its own state, with the ring.)
+        if let Some((title, _)) = self.reading_said().filter(|_| self.side_rows.is_empty()) {
+            // (Its title and ring alone, with no icon: the Agent tab beside it says it whole.)
+            let reading = armada_empty_well_with("agent-armada", title, "", true, 300.0, vec![olo_kit::widgets::turning_of(READING_RING)]);
+            return col.child(div().flex_1().min_h_0().w_full().child(reading)).children(new).into_element();
+        }
+        if self.project_unread.is_some() && self.side_rows.is_empty() {
+            let unread = armada_empty_well("agent-armada", "Couldn’t Read Project", "", true);
+            return col.child(div().flex_1().min_h_0().w_full().child(unread)).children(new).into_element();
+        }
         col.child(div().flex_1().min_h_0().w_full().child(list)).children(new).into_element()
     }
 
@@ -2963,6 +3135,25 @@ impl ArmadaApp {
             // page later than unfolded, found-6.)
             let compact = avail_w - self.page_insets() < 444.0 || avail_h < 280.0;
             let footer = div().flex().flex_row().items_center().justify_end().gap(px(m::SPACING)).w_full().flex_shrink_0();
+            // (A project chosen and not read yet, or a host being reached: said so, never the
+            // last project's agent, nor "No Projects Yet" before the host has said its
+            // projects. A lead isn't launched where it isn't known whether one is there.)
+            if let Some((title, detail)) = self.reading_said() {
+                let empty_well = armada_empty_well_with("agent-armada", title, detail, compact, 300.0, vec![olo_kit::widgets::turning_of(READING_RING)]);
+                let footer = footer
+                    .child(Button::new("New Terminal").enabled(!self.connecting).on_click(cx.msg(Msg::NewTerminal(None))))
+                    .child(Button::new("Launch Lead Agent…").enabled(false));
+                return div().flex().flex_col().gap(px(m::STACK)).size_full().child(empty_well).child(footer).into_element();
+            }
+            if let Some(why) = self.project_unread.as_deref() {
+                let again = Button::new("Try Again").default(self.page_default()).on_click(cx.msg(Msg::ReadProjectAgain));
+                let said = trouble_said(self.host_label().as_deref(), why);
+                let empty_well = armada_empty_well_with("agent-armada", "Couldn’t Read Project", said, compact, 300.0, vec![again.into_element()]);
+                let footer = footer
+                    .child(Button::new("New Terminal").on_click(cx.msg(Msg::NewTerminal(None))))
+                    .child(Button::new("Launch Lead Agent…").enabled(false));
+                return div().flex().flex_col().gap(px(m::STACK)).size_full().child(empty_well).child(footer).into_element();
+            }
             // (With no project, the one thing to do: every agent and terminal is in one.)
             if self.conn.is_some() && self.shown_project().is_none() {
                 let empty_well = armada_empty_well(
@@ -4121,7 +4312,7 @@ impl ArmadaApp {
                     self.selected_files = None;
                     self.set_active_tree(Some(tree_id), cx);
                     self.persist_profile();
-                    self.refresh_live(cx);
+                    self.refresh_project(cx);
                 }
             }
             Msg::SelectAgentRow => {
@@ -4173,20 +4364,21 @@ impl ArmadaApp {
                     // (A tab this app hasn't: their tree, on the tab shown.)
                     (Some(PlaceTab::Other), _) | (None, None) => None,
                 };
+                // (Their project first, then their agent in it: chosen before the project, the
+                // agent would be kept as the last project's.)
+                if self.active_tree.as_deref() != Some(tree.as_str()) {
+                    self.set_active_tree(Some(tree), cx);
+                    self.persist_profile();
+                    self.refresh_project(cx);
+                }
                 if let Some(agent) = place.agent {
                     self.choose_agent(agent);
                 }
                 if let Some(tab) = tab.filter(|t| *t != self.tab) {
                     self.handle(Msg::SelectTab(tab.index()), cx);
                 }
-                if self.active_tree.as_deref() == Some(tree.as_str()) {
-                    self.keep_agent_row();
-                    self.sync_terminal_for_selected(cx);
-                } else {
-                    self.set_active_tree(Some(tree), cx);
-                    self.persist_profile();
-                    self.refresh_live(cx);
-                }
+                self.keep_agent_row();
+                self.sync_terminal_for_selected(cx);
                 self.side_pane.show_rest();
                 cx.invalidate();
             }
@@ -4493,13 +4685,14 @@ impl ArmadaApp {
             // again: let go before it showed its tree, which was then saved as this host's.)
             Msg::LeadLaunched(from, _) | Msg::TerminalOpened(from, _) if !self.still_connected_by(&from) => {}
             Msg::LeadLaunched(_, view) => {
+                // (Its tree is the one to show: the host's first, or another than was showing.
+                // Shown first, so its agent and what is said are of it.)
+                self.set_active_tree(Some(view.tree_id.clone()), cx);
+                self.persist_profile();
                 let handle = view.handle.clone();
                 self.choose_agent(handle.clone());
                 let said = if view.full_permissions { olo_kit::tr!("Launched lead agent {} (full permissions).", handle) } else { olo_kit::tr!("Launched lead agent {}.", handle) };
                 self.say(said, false, cx);
-                // (Its tree is the one to show: the host's first, or another than was showing.)
-                self.set_active_tree(Some(view.tree_id.clone()), cx);
-                self.persist_profile();
                 self.show_launched(*view);
                 self.refresh_live(cx);
             }
@@ -4569,7 +4762,7 @@ impl ArmadaApp {
                 // (Read again here only where the projects told didn't change it, and read it.)
                 if self.active_tree == chosen && chosen != shown_before {
                     self.persist_profile();
-                    self.refresh_live(cx);
+                    self.refresh_project(cx);
                 }
                 let said = self.shown_projects().find(|t| t.tree_id == tree_id).map(|t| (projects::name(t).to_owned(), t.root_cwd.clone()));
                 let (name, folder) = said.unwrap_or((tree_id.clone(), String::new()));
@@ -4609,9 +4802,9 @@ impl ArmadaApp {
                 );
             }
             Msg::TerminalOpened(_, Ok(view)) => {
-                self.choose_agent(view.handle.clone());
                 self.set_active_tree(Some(view.tree_id.clone()), cx);
                 self.persist_profile();
+                self.choose_agent(view.handle.clone());
                 // (The Screens tab left: its fill sheet, and what it asked, with it.)
                 self.close_fill_sheet();
                 self.tab = MainTab::Agent;
@@ -5048,6 +5241,9 @@ impl ArmadaApp {
                 }
             }
             Msg::Refreshed(from, _) if !self.still_connected_by(&from) => {}
+            // (Of a project no longer shown, another chosen since it was asked: applied, it
+            // put the window back on that project, an action's or a listing's that came late.)
+            Msg::Refreshed(_, Ok(snap)) if snap.asked_for != self.active_tree => {}
             Msg::Refreshed(_, res) => match res {
                 Ok(mut snap) => {
                     self.call_trouble = None;
@@ -5056,11 +5252,23 @@ impl ArmadaApp {
                     }
                 }
                 // (Of the connection, not of anything the person did: said while it is so.)
+                // (A read of the project shown, while it had nothing of it: that read is
+                // said to have failed, its ring stopped. Whichever read failed, the next
+                // that lands says the project.)
                 Err(e) => {
+                    if std::mem::take(&mut self.reading_project) {
+                        self.project_unread = Some(e.clone());
+                    }
                     self.call_trouble = Some(e);
                     cx.invalidate();
                 }
             },
+            Msg::ReadProjectAgain => {
+                self.project_unread = None;
+                self.reading_project = self.active_tree.is_some();
+                self.refresh_project(cx);
+                cx.invalidate();
+            }
             Msg::ActionDone(res) => {
                 self.actions_out = self.actions_out.saturating_sub(1);
                 if self.actions_out == 0 {
@@ -6197,6 +6405,10 @@ fn armada_empty_well(icon: &'static str, title: impl Into<SharedString>, detail:
 /// in Armada was in English: they were made strings, which nothing looks up.)
 fn armada_empty_well_with(icon: &'static str, title: impl Into<SharedString>, detail: impl Into<SharedString>, compact: bool, measure: f32, more: Vec<Element>) -> Element {
     let title_s = olo_kit::words::of(title);
+    let detail: SharedString = detail.into();
+    // (No words under the title, and something under them: no empty line between, which
+    // stood a line's height under "Reading Project…" before its ring.)
+    let said = !detail.is_empty() || more.is_empty();
     let detail_s = olo_kit::words::of(detail);
 
     let bg = canvas(|g, b| {
@@ -6224,9 +6436,10 @@ fn armada_empty_well_with(icon: &'static str, title: impl Into<SharedString>, de
     // (Its words' three lines kept room for where nothing follows them; what follows
     // comes right under them.)
     let detail_least = if more.is_empty() { 48.0 } else { 0.0 };
-    content = content
-        .child(div().w_full().text_center().font_weight(FontWeight::BOLD).child(title_s))
-        .child(div().w_full().min_h(px(detail_least)).text_center().text_size(px(style::DETAIL_SIZE)).text_color(style::secondary_text(&theme::palette())).child(detail_s));
+    content = content.child(div().w_full().text_center().font_weight(FontWeight::BOLD).child(title_s));
+    if said {
+        content = content.child(div().w_full().min_h(px(detail_least)).text_center().text_size(px(style::DETAIL_SIZE)).text_color(style::secondary_text(&theme::palette())).child(detail_s));
+    }
     if !more.is_empty() {
         content = content.child(div().w_full().pt(px(m::TIGHT)).flex().flex_col().items_center().gap(px(m::TIGHT)).children(more));
     }
@@ -6889,6 +7102,7 @@ fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>, asked:
     // (A project shown, or none: never every tree's agents at once, as asking with no tree
     // lists them.)
     let active_tree = requested_tree
+        .clone()
         .filter(|id| projects::is_shown(&trees, id, makes_projects))
         .or_else(|| projects::shown(&trees, makes_projects).next().map(|t| t.tree_id.clone()));
 
@@ -6956,7 +7170,42 @@ fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>, asked:
         Some(Ok(ResponseData::Pins(pins))) => pins,
         _ => Vec::new(),
     };
-    Ok(FullSnapshot { trees, agents, board, jobs, slots, locks, pool, providers, agy_auth, vault, screens, presence, pins, active_tree, status, asked })
+    Ok(FullSnapshot { trees, agents, board, jobs, slots, locks, pool, providers, agy_auth, vault, screens, presence, pins, active_tree, status, asked, asked_for: requested_tree, project_only: false })
+}
+
+/// Project `tree` read from the host, its own parts alone ([`ArmadaApp::refresh_project`]):
+/// its agents, board, jobs, Vault and pins, five requests where [`fetch_snapshot`] makes
+/// fourteen.
+fn fetch_project(conn: &Arc<ArmadaConn>, tree: String, asked: Option<u64>) -> Result<FullSnapshot, String> {
+    let mut link = conn.ordered();
+    let mut call = |request: Request| -> Result<ResponseData, String> {
+        let reply = link.call_reply(request, std::time::Duration::from_secs(30))?;
+        if !reply.ok {
+            return Err(reply.error.unwrap_or_else(|| olo_kit::en!("daemon error").into()));
+        }
+        Ok(reply.data.unwrap_or(ResponseData::Ok))
+    };
+    let agents = match call(Request::AgentList { tree_id: Some(tree.clone()), tag: None })? {
+        ResponseData::Agents(a) => a,
+        _ => Vec::new(),
+    };
+    let board = match call(Request::BoardGet { tree_id: tree.clone() }) {
+        Ok(ResponseData::Board(b)) => b,
+        _ => Vec::new(),
+    };
+    let jobs = match call(Request::JobList { tree_id: tree.clone() }) {
+        Ok(ResponseData::Jobs(j)) => j,
+        _ => Vec::new(),
+    };
+    let vault = match call(Request::VaultList { tree_id: tree.clone(), agent_handle: None, from_shell: false }) {
+        Ok(ResponseData::VaultSnapshot(v)) => v,
+        _ => VaultSnapshot::default(),
+    };
+    let pins = match call(Request::PinList { tree_id: tree.clone() }) {
+        Ok(ResponseData::Pins(pins)) => pins,
+        _ => Vec::new(),
+    };
+    Ok(FullSnapshot { agents, board, jobs, vault, pins, active_tree: Some(tree.clone()), asked, asked_for: Some(tree), project_only: true, ..FullSnapshot::default() })
 }
 
 fn agent_priority(state: &AgentState) -> u8 {
@@ -11123,6 +11372,183 @@ mod projects_shown {
         false
     }
 
+    /// A host of two projects, Website (site-lead, site-builder under it) and Shop
+    /// (shop-lead, shop-builder): while `held` is set, a project's agents are answered only
+    /// as the test lets each go (`go`); every request is kept in `asked` as it comes.
+    struct TwoProjects {
+        held: Arc<std::sync::atomic::AtomicBool>,
+        /// Its agents' listings refused while set.
+        refusing: Arc<std::sync::atomic::AtomicBool>,
+        go: std::sync::mpsc::Sender<()>,
+        asked: Arc<Mutex<Vec<Request>>>,
+    }
+
+    fn in_project(tree: &str, handle: &str, parent: Option<&str>, state: AgentState, at: i64) -> AgentView {
+        serde_json::from_value(
+            serde_json::json!({ "agent_id": handle, "handle": handle, "tree_id": tree, "cli": CliKind::Claude, "cwd": "/var/tmp", "state": state, "updated_at": at, "parent_handle": parent }),
+        )
+        .unwrap()
+    }
+
+    fn two_projects(sock: &std::path::Path) -> TwoProjects {
+        let agents = [
+            in_project("website", "site-lead", None, AgentState::Idle, 1),
+            in_project("website", "site-builder", Some("site-lead"), AgentState::Idle, 1),
+            in_project("shop", "shop-lead", None, AgentState::Idle, 1),
+            in_project("shop", "shop-builder", Some("shop-lead"), AgentState::Idle, 1),
+        ];
+        let trees = vec![project("website", "Website", 2), project("shop", "Shop", 2)];
+        let held = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let refusing = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (go, gate) = std::sync::mpsc::channel::<()>();
+        let gate = Mutex::new(gate);
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let (holding, keeping, refuses) = (held.clone(), asked.clone(), refusing.clone());
+        let profile = Mutex::new(UserProfile { handle: "zoe".into(), ..Default::default() });
+        let _asked = serve(sock, move |request| {
+            keeping.lock().unwrap().push(request.clone());
+            if refuses.load(std::sync::atomic::Ordering::SeqCst) && matches!(request, Request::AgentList { .. }) {
+                return Err(("busy".into(), "too many requests".into()));
+            }
+            Ok(match request {
+                Request::Hello { .. } => ResponseData::Hello { status: status(true), profile: profile.lock().unwrap().clone(), trees: trees.clone(), presence: Vec::new(), queued_notifications: Vec::new() },
+                Request::DaemonStatus => ResponseData::DaemonStatus(status(true)),
+                Request::TreeList => ResponseData::Trees(trees.clone()),
+                Request::AgentList { tree_id, .. } => {
+                    // (Let go by the test, or by its end: `go` dropped.)
+                    if holding.load(std::sync::atomic::Ordering::SeqCst) {
+                        let _ = gate.lock().unwrap().recv();
+                    }
+                    ResponseData::Agents(agents.iter().filter(|a| tree_id.as_ref().is_none_or(|t| *t == a.tree_id)).cloned().collect())
+                }
+                Request::ProfileSave { profile: saved } => {
+                    *profile.lock().unwrap() = saved.clone();
+                    ResponseData::Ok
+                }
+                _ => ResponseData::Ok,
+            })
+        });
+        TwoProjects { held, refusing, go, asked }
+    }
+
+    /// Whether anything `window` shows names something holding `words`.
+    fn shows_any(window: &WindowHandle<ArmadaApp>, words: &str) -> bool {
+        olo_kit::lint::nodes(window).into_iter().any(|n| n.name.is_some_and(|s| s.contains(words)) || n.value.is_some_and(|s| s.contains(words)))
+    }
+
+    /// The frame after a project is chosen shows that project and nothing of the last: none
+    /// of its rows, nor its agent in front, the chosen one said to be read; news heard
+    /// meanwhile of either project's agents puts only the chosen one's in its list; and
+    /// going back shows the last one again at once, with the agent the person had in front
+    /// there. (The last project's rows stayed under the chosen one's name till its listing
+    /// came, over a tunnel a while, and news of the chosen one's agents was added to them:
+    /// two projects in one list, 2026-12-10.)
+    #[test]
+    fn a_project_chosen_shows_nothing_of_the_last() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("project-switch-test");
+        let sock = dir.join("d.sock");
+        let host = two_projects(&sock);
+        let window = window_on(vec![local_host("box", &sock)], None);
+        assert!(comes_to_rows(&window, &["site-lead", "site-builder"], false, Some("site-lead")), "Website's agents aren't listed");
+        ask(&window, |app, cx| {
+            app.agent_list.state_mut().select(1);
+            app.message(Msg::SelectAgentRow, cx);
+        });
+        assert_eq!(rows_and_front(&window).2.as_deref(), Some("site-builder"));
+
+        // Shop chosen, its agents asked for and not answered yet.
+        host.held.store(true, std::sync::atomic::Ordering::SeqCst);
+        ask(&window, |app, cx| app.message(Msg::SelectTree(1), cx));
+        assert_eq!(rows_and_front(&window), (Vec::new(), false, None), "the frame after Shop was chosen lists Website's agents, or shows one");
+        assert!(!shows_any(&window, "site-"), "the frame after Shop was chosen shows something of Website's agents");
+        assert!(shows(&window, "Shop") && shows(&window, "Reading Project…"), "the frame after Shop was chosen doesn't say it is read");
+
+        // News of an agent of each, heard before Shop's listing.
+        ask(&window, |app, cx| {
+            app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(in_project("website", "site-lead", None, AgentState::Working, 5)))), cx);
+            app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(in_project("shop", "shop-builder", Some("shop-lead"), AgentState::Working, 5)))), cx);
+        });
+        assert_eq!(rows_and_front(&window).0, ["shop-builder"], "news heard as Shop was read put Website's agents in its list");
+        host.go.send(()).unwrap();
+        assert!(comes_to_rows(&window, &["shop-lead", "shop-builder"], false, Some("shop-lead")), "Shop's listing isn't shown");
+
+        // Back to Website, its listing held: shown as it was, the agent in front too.
+        ask(&window, |app, cx| app.message(Msg::SelectTree(0), cx));
+        assert_eq!(rows_and_front(&window), (vec!["site-lead".to_owned(), "site-builder".to_owned()], false, Some("site-builder".to_owned())), "Website isn't shown as it was on going back");
+        assert!(!shows_any(&window, "shop-"), "the frame after Website was chosen again shows something of Shop's agents");
+        host.held.store(false, std::sync::atomic::Ordering::SeqCst);
+        host.go.send(()).unwrap();
+        window.close();
+    }
+
+    /// A listing of the last project that comes after another is chosen (asked before it:
+    /// by Refresh, or after something done there) changes nothing: the project chosen stays
+    /// shown, with its rows. (Applied, it put the window back on the last project, under
+    /// the person's choice.) And a project chosen is read by its own requests, none of the
+    /// host's: over a tunnel, its fourteen, one after another, were the wait.
+    #[test]
+    fn a_late_listing_of_the_last_project_changes_nothing() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("project-late-test");
+        let sock = dir.join("d.sock");
+        let host = two_projects(&sock);
+        let window = window_on(vec![local_host("box", &sock)], None);
+        assert!(comes_to_rows(&window, &["site-lead", "site-builder"], false, Some("site-lead")), "Website's agents aren't listed");
+        // (Website listed again, read before Shop is chosen and come after.)
+        let (conn, count) = ask(&window, |app, _| (app.conn.clone().unwrap(), app.pushed.count()));
+        let late = fetch_snapshot(&conn, Some("website".into()), Some(count)).unwrap();
+        let before = host.asked.lock().unwrap().len();
+        ask(&window, |app, cx| app.message(Msg::SelectTree(1), cx));
+        assert!(comes_to_rows(&window, &["shop-lead", "shop-builder"], false, Some("shop-lead")), "Shop's listing isn't shown");
+        let from = Arc::downgrade(&conn);
+        ask(&window, move |app, cx| app.message(Msg::Refreshed(from, Ok(Box::new(late))), cx));
+        assert_eq!(rows_and_front(&window), (vec!["shop-lead".to_owned(), "shop-builder".to_owned()], false, Some("shop-lead".to_owned())), "Website's late listing changed what Shop shows");
+        assert_eq!(ask(&window, |app, _| app.active_tree.clone()).as_deref(), Some("shop"), "Website's late listing put the window back on it");
+        let hosts: Vec<String> = host.asked.lock().unwrap()[before..]
+            .iter()
+            .filter(|r| {
+                matches!(
+                    r,
+                    Request::TreeList
+                        | Request::DaemonStatus
+                        | Request::SlotList
+                        | Request::LockList
+                        | Request::PoolStatus
+                        | Request::ProviderList
+                        | Request::AgyAuthStatus
+                        | Request::ScreenList
+                        | Request::PresenceList
+                )
+            })
+            .map(|r| format!("{r:?}"))
+            .collect();
+        assert_eq!(hosts, Vec::<String>::new(), "choosing a project asked for the host's own parts again");
+        drop(host);
+        window.close();
+    }
+
+    /// A project whose read fails says so, with Try Again, which reads it. (Its ring turned
+    /// on, with nothing to press, till the host was changed.)
+    #[test]
+    fn a_project_not_read_says_so_and_is_read_again() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("project-unread-test");
+        let sock = dir.join("d.sock");
+        let host = two_projects(&sock);
+        let window = window_on(vec![local_host("box", &sock)], None);
+        assert!(comes_to_rows(&window, &["site-lead", "site-builder"], false, Some("site-lead")), "Website's agents aren't listed");
+        host.refusing.store(true, std::sync::atomic::Ordering::SeqCst);
+        ask(&window, |app, cx| app.message(Msg::SelectTree(1), cx));
+        assert!(comes_to_show(&window, "Couldn’t Read Project"), "a read of Shop that failed isn't said");
+        assert!(shows(&window, "Try Again") && !shows(&window, "Reading Project…"), "a read of Shop that failed is still said to be read, or has no Try Again");
+        host.refusing.store(false, std::sync::atomic::Ordering::SeqCst);
+        ask(&window, |app, cx| app.message(Msg::ReadProjectAgain, cx));
+        assert!(comes_to_rows(&window, &["shop-lead", "shop-builder"], false, Some("shop-lead")), "Try Again didn't read Shop");
+        assert!(!shows(&window, "Couldn’t Read Project"), "Shop read again is still said not read");
+        window.close();
+    }
+
     /// A file manager is the host's home, no project's: its row is listed after the agents
     /// of whichever project is shown. A project chosen is what the person asked to see: shown
     /// in a file manager's place, its row kept; and the window saved and restored keeps both,
@@ -11771,18 +12197,19 @@ mod narrow_pages {
     use super::*;
     use crate::projects::test_host::{alone_in, ask, drawn_at, folded_shows};
 
-    /// The Agent tab with no agent chosen keeps its well's 48-point icon by the page's own
-    /// width, its tabs folded into their pop-up or not: from 444 points of page, as unfolded,
-    /// folded too. In Russian, as the other pages' parts are: run alone, in a process of its
-    /// own. (Fault: folded, the page was told its own width and the well went compact,
-    /// without its icon, 16 points of page later than unfolded: found-6.)
+    /// The Agent tab with no agent chosen (here as its host is reached) keeps its well's
+    /// 48-point icon by the page's own width, its tabs folded into their pop-up or not: from
+    /// 444 points of page, as unfolded, folded too. In Russian, as the other pages' parts
+    /// are: run alone, in a process of its own. (Fault: folded, the page was told its own
+    /// width and the well went compact, without its icon, 16 points of page later than
+    /// unfolded: found-6.)
     #[test]
     fn the_agent_tabs_well_keeps_its_icon_at_the_pages_width_folded_or_not() {
         if !alone_in("ru", "narrow_pages::the_agent_tabs_well_keeps_its_icon_at_the_pages_width_folded_or_not") {
             return;
         }
         let _lint = olo_kit::lint::Lint::new();
-        let title = olo_kit::words::tr("No Agent Selected");
+        let title = olo_kit::words::tr("Connecting to Host…");
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 640.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
         ask(&window, |app, cx| {
@@ -11791,8 +12218,9 @@ mod narrow_pages {
             cx.invalidate();
         });
         // (Where the well's title stands, with the icon over it: unfolded, in a page as tall.
-        // Without the icon it stands its 52 points higher.)
-        let top = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().find(|n| n.name.as_deref() == Some(title)).map(|n| n.y);
+        // Without the icon it stands its 52 points higher. The page's, right of the agents'
+        // list, which says the same beside it.)
+        let top = |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().filter(|n| n.name.as_deref() == Some(title)).max_by(|a, b| a.x.total_cmp(&b.x)).map(|n| n.y);
         let (wide, folded) = drawn_at(&window, 1060.0, |nodes| top(nodes).is_some());
         assert!(!folded, "the tabs are folded at 1060");
         let with_icon = top(&wide).unwrap();

@@ -44325,7 +44325,36 @@ in it is a fixture, a demo or a painted stand-in):
   laid whichever project is shown. A listing of a project taken away since is set aside: told,
   the window chose another and asked a listing of that. Test:
   `heard_while_listed::what_a_host_pushes_while_it_is_listed_again_is_shown`
-  (today's daemon and an older one). **An app from before channels (v2026.12.08.2 and older) on a
+  (today's daemon and an older one). **A project chosen shows that
+  project alone, from the frame it is chosen in** (project-switch,
+  2026-12-10). Every change of the project shown goes through
+  `ArmadaApp::set_active_tree`, which keeps what the window showed of
+  the project left (its agents, the agent in front, its board, jobs,
+  Vault and pins: `ProjectLeft`, by host and project) and shows the
+  chosen one as the window last had it; with nothing of it yet, the
+  side list and the Agent tab say "Reading Project…" with the kit's
+  turning ring (`reading_project`), and "Connecting to Host…" while a
+  host is reached. The last project's rows had stayed under the chosen
+  one's name until its listing came, and news of the chosen one's agents
+  heard meanwhile was added to them, so one list held two projects'
+  agents. A project chosen is read by its own five requests
+  (`fetch_project`: its agents, board, jobs, Vault and pins) where a
+  listing makes fourteen, nine of them the host's, which the window
+  keeps current by its news. A listing carries the project it was asked
+  for (`FullSnapshot::asked_for`), and one of a project no longer shown
+  is dropped as it comes (`Msg::Refreshed`): applied, a listing of the
+  last project that came after the choice put the window back on it.
+  While another host is reached, the last one's answers and news change
+  nothing (`ArmadaApp::leaving_host`). A read of the project shown that
+  fails, while the window has nothing of it, stops the ring: the list
+  and the Agent tab say "Couldn’t Read Project", the Agent tab why (the
+  connection's words, as the status line says them) and Try Again
+  (`project_unread`, `Msg::ReadProjectAgain`). A call waits 30 s for its
+  answer (`transport::ANSWER_WAIT`). Tests:
+  `projects_shown::a_project_chosen_shows_nothing_of_the_last`,
+  `projects_shown::a_late_listing_of_the_last_project_changes_nothing`
+  and `projects_shown::a_project_not_read_says_so_and_is_read_again`.
+  **An app from before channels (v2026.12.08.2 and older) on a
   daemon that has them is shown to no one** (its hello makes no one
   present), and lists only the people on apps that have channels, its
   "N other clients online" one fewer than they are (it takes itself to
