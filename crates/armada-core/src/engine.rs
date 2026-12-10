@@ -21651,13 +21651,26 @@ def draw():
         )
     else:
         head = "  Antigravity sometimes shows:\r\n" + survey_lines if mode == "quote" else "● Done.\r\n"
-        shown = buf.replace("\n", " ")[:40] if buf else "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)"
-        sys.stdout.write(
-            head + rule + "\r\n" +
-            f"> {shown}\r\n" +
-            rule + "\r\n" +
-            "? for shortcuts                                 auto · Gemini 4 Neon · xhigh\r\n"
-        )
+        if mode == "task_box":
+            draft = open(p("draft")).read().strip() if os.path.exists(p("draft")) else ""
+            shown = buf.replace("\n", " ")[:40] if buf else draft
+            prompt_line = f"> {shown}" if shown else ">"
+            sys.stdout.write(
+                head + rule + "\r\n" +
+                prompt_line + "\r\n" +
+                rule + "\r\n" +
+                "  ● [22:12:22] /var/tmp/olo-armada-lead/slot-run build … running\r\n" +
+                rule + "\r\n" +
+                "? for shortcuts      auto · Gemini 4 Neon · xhigh · 1 task(s) · /tasks\r\n"
+            )
+        else:
+            shown = buf.replace("\n", " ")[:40] if buf else "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)"
+            sys.stdout.write(
+                head + rule + "\r\n" +
+                f"> {shown}\r\n" +
+                rule + "\r\n" +
+                "? for shortcuts                                 auto · Gemini 4 Neon · xhigh\r\n"
+            )
     sys.stdout.flush()
 
 def log(suf, line):
@@ -21679,6 +21692,9 @@ while True:
             os.unlink(p("stall"))
         os.unlink(p("unstick"))
         state = "prompt"
+        draw()
+    elif state == "prompt" and os.path.exists(p("redraw")):
+        os.unlink(p("redraw"))
         draw()
     r, _, _ = select.select([0], [], [], 0.05)
     if not r:
@@ -22179,6 +22195,57 @@ while True:
             .filter(|e| e.payload.get("survey_dismissed").is_some() || e.payload.get("unknown_screen_hold").is_some())
             .collect();
         assert!(unwanted.is_empty(), "non-Antigravity prompt triggered survey or stall notice: {unwanted:?}");
+
+        drop(eng);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A message sent to an Antigravity agent showing its background task box under an empty
+    /// input field is typed and delivered (not held behind `PersonsDraft`), while a real draft
+    /// typed over that same task box still keeps messages held.
+    #[test]
+    fn antigravity_message_is_typed_when_task_box_sits_under_empty_field() {
+        let (eng, dir) = test_engine();
+        project(&eng, "site");
+        let work = dir.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        let fake = write_fake_script(&dir, "fake-agy", FAKE_AGY_SURVEY);
+        eng.agy_auth.override_cli(CliKind::Antigravity, fake);
+
+        let mut lead = AgentManifest::minimal("site", "lead", CliKind::Claude, work.to_string_lossy());
+        lead.role = Some("lead".into());
+        lead.policy.allow_token_pool = false;
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: lead, start_now: false }).ok);
+
+        std::fs::write(work.join("ag-task-mode"), "task_box").unwrap();
+        let mut ag = AgentManifest::minimal("site", "ag-task", CliKind::Antigravity, work.to_string_lossy());
+        ag.parent_handle = Some("lead".into());
+        ag.policy.allow_token_pool = false;
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: ag, start_now: false }).ok);
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "ag-task".into() }).ok);
+
+        until("ag-task idle with task box", 10, &|| {
+            eng.db.get_agent("site", "ag-task").is_ok_and(|a| matches!(a.state, AgentState::Idle))
+                && eng.ptys.get("site", "ag-task").is_some_and(|s| s.active_bottom_text(40).contains("1 task(s) · /tasks"))
+        });
+
+        let receipt = send_from_lead(&eng, "ag-task", "deliver past task box");
+        assert!(matches!(receipt.status, DeliveryStatus::Delivered | DeliveryStatus::StoredInInbox), "{receipt:?}");
+        until("ag-task received message past task box", 15, &|| {
+            kept_ids(&eng, "ag-task").is_empty()
+                && std::fs::read_to_string(work.join("ag-task-typed")).unwrap_or_default().contains("deliver past task box")
+        });
+
+        // With an actual draft typed over the same task box, a new message stays kept as PersonsDraft.
+        std::fs::write(work.join("ag-task-draft"), "half typed note").unwrap();
+        std::fs::write(work.join("ag-task-redraw"), "1").unwrap();
+        until("ag-task drew draft over task box", 10, &|| {
+            eng.ptys.get("site", "ag-task").is_some_and(|s| s.active_bottom_text(40).contains("half typed note"))
+        });
+        let held = send_from_lead(&eng, "ag-task", "must wait behind draft");
+        assert_eq!(held.status, DeliveryStatus::StoredInInbox);
+        assert_eq!(held.kept_because, Some(olo_armada_proto::KeptBecause::PersonsDraft), "{held:?}");
+        assert!(!std::fs::read_to_string(work.join("ag-task-typed")).unwrap_or_default().contains("must wait behind draft"));
 
         drop(eng);
         let _ = std::fs::remove_dir_all(&dir);

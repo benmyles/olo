@@ -41083,7 +41083,12 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   screen)` matches only those exact lines when `agy_input_box` is absent and
   only Antigravity's own footer chrome sits under them (an answer quoting
   the survey above its live prompt, or in bulleted/markdown prose, returns
-  `None`). The watch loop (`ArmadaEngine::agy_survey_look`) sends `0`
+  `None`). When Antigravity draws a background task box (`● [HH:MM:SS] …
+  running` / `done` / `failed` between rules directly above a `N task(s) ·
+  /tasks` footer) under its input box, `agy_input_box` stops at the rule
+  above the task box so an empty field is still read as empty (not as a
+  person's draft), real drafts containing dashes remain intact, and footer
+  hints are read below the task box. The watch loop (`ArmadaEngine::agy_survey_look`) sends `0`
   (Skip, never sending feedback) once per showing after re-checking a fresh
   full screen, records one `daemon_notice` with no Activity item, and falls
   back to Esc once if `0` leaves the survey on screen for 3 subsequent
