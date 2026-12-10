@@ -39190,7 +39190,16 @@ touching it:
   A release's files for it (`tools/release.sh`): the app as an AppImage
   (`Olo-Agent-Armada-x86_64.AppImage`), and the daemon and `oa` for
   hosts, static, for both machines (`olo-armadad-linux-{x86_64,aarch64}`,
-  `oa-linux-{x86_64,aarch64}`). There is no macOS client: the workflow
+  `oa-linux-{x86_64,aarch64}`). The standalone AppImage targets `x86_64`
+  Wayland desktops with `glibc` 2.39 or newer (Ubuntu 24.04, Debian 13,
+  Fedora 40): on `x86_64` GNU Linux only, `apps/armada/build.rs` passes
+  `-Wl,--wrap=NAME` and `apps/armada/src/glibc_compat.rs` routes the six
+  glibc 2.43 `libm` symbols (`acosf`, `acoshf`, `asinf`, `atan2f`,
+  `coshf`, `sinhf`) to `NAME@GLIBC_2.2.5`. `tools/glibc-floor-check`
+  keeps the 2.39 floor in one place, runs inside
+  `tools/package-armada-appimage.sh` before packing (exiting 3 with each
+  offending symbol), and `tools/release.sh` stops the release on exit 3.
+  There is no macOS client: the workflow
   that should build one (`.github/workflows/agent-armada-release.yml`)
   has never passed (docs/TODO.md, AF-REAL).
 

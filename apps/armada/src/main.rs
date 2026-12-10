@@ -19,6 +19,7 @@ mod config;
 mod fleet;
 mod file_manager;
 mod file_manager_pane;
+mod glibc_compat;
 mod host_dialog;
 mod host_setup;
 mod host_wizard;
