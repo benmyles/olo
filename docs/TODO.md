@@ -13,6 +13,29 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 19:31 UTC, 2026-12-10: pull request 6 lands
+
+- **Pull request 6 lands** (libinput and DRM opened only once the login
+  session is active, for a display manager that starts Olo before it
+  activates the session), by the `external-pr` skill: the contributor's
+  two commits kept as they are under a merge commit, and one commit of
+  ours on top that waits for the seat before `AnvilState::init`, so no
+  client is served before the dmabuf, syncobj, output and shm globals
+  exist. The test
+  `client_connecting_during_seat_wait_binds_linux_dmabuf` fails in the
+  pull request's own order and passes in ours;
+  `an_inactive_seat_gives_up_at_its_deadline` checks that nothing opens
+  when the seat never comes.
+  - The lead's mends to our commit, before landing: no stop flag for the
+    wait (nothing handles SIGTERM before `AnvilState::init`, so a stop
+    meanwhile ends app_server by the signal's default), and no test of
+    calloop's own handling of the notifier's move between loops (its
+    reasoning is in the commit message).
+  - The pull request's head was checked against the head reviewed
+    (`cdbc2ee92`) before merging and again before landing; merged again
+    on today's main, whose only changes since were the skills and this
+    file.
+
 ### 13:14 to 19:25 UTC, 2026-12-10: v2026.12.10.3 released; the external-pr and github-issues skills land; requests 118 to 141 asked
 
 - **Released at 19:17: v2026.12.10.3** ("Olo 2026.12.10 (update 3)"), on
