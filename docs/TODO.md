@@ -13,6 +13,66 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 11:09 to 11:46 UTC, 2026-12-10: pull request 4 pushed and answered; pull request 2 merged; request 94's mends in review
+
+- **Pushed at 11:22: `c8c9056df`** (pull request 4's merge `7cb2c0cf5`
+  and the entry above). Checks exit 0 on exactly that commit at
+  11:21:44; lanes ok 33 of 33 at the first try; not tried 0; machines
+  left 0. GitHub marked the pull request merged at 11:22:31. The lead
+  replied on it at 11:23, as Ben said at 10:55 ("do the housekeeping on
+  the issues/PRs after you finish the work").
+- **Pull request 2 merged** (`fix/cursor-plane-vram-stall`, one commit
+  `2b70f1b84`, kept under a merge commit; fixes issue 1). What it
+  changes: the pointer's picture for the cursor plane is drawn into
+  ordinary memory and copied to the plane's buffer in one write, each
+  picture's buffer and framebuffer are kept and used again (64 at most,
+  emptied when the display's colour conversion changes), the pointer's
+  track keeps 256 reports where it kept 16, and the repaint timer counts
+  in microseconds.
+  - Read whole. Olo's own cursors are ABGR and the plane ARGB, so the
+    pixman path the pull request changes is the one every session takes.
+    The cache key is complete for Olo's use: each built-in cursor has
+    one buffer for a shape and scale, drawn whole at full strength, and
+    a client's own cursor never goes on the plane. The key leaves out an
+    element's source rectangle and alpha, which Olo never varies there;
+    said in the reply as a note for later.
+  - Tests on a merge with main: `app_server` and `smithay`, 462 passed,
+    0 failed, 28 ignored; build, ui-lint and tiled ui-lint exit 0 (30
+    entries with 0 errors each). Red run: with the track back at 16
+    reports, `interpolates_and_extrapolates_at_8khz` fails ("expected
+    6.0, got 10").
+  - On a cursor plane: this host has no GPU and no root, so both release
+    compositors (main's and the merge's) ran in a guest machine on vkms
+    with a cursor plane and a uinput mouse, the kernel's cursor
+    framebuffer read at each of 892 steps (the pointer off and on the
+    plane, the display at 1×, 2× and 1.5×, turned 180°). Plain: the same
+    four pictures, pixel for pixel, in the same order. Drawn as HDR (the
+    pixels converted as they are copied): the same five. Main made two
+    or three framebuffers for each picture, the merge one. No cursor
+    error and no panic in either log. The rig is the lead's, in its
+    scratch (`review-pr/vm`).
+  - Not run: any discrete GPU. The 65 ms to 0.2 ms figure is the
+    contributor's measurement on an RX 6600.
+  - Found on the way, older than the pull request: a debug
+    `olo-app-server` on a real display panics "Found cycle in mutex
+    dependency graph" (smithay's DRM code, main too). Item `lock-order`
+    for builder-8, last in its queue. The kit's calculator also dies
+    with SIGSEGV in a library in that guest, with main's compositor too,
+    so the test uses no client.
+- **Request 94, the five mends:** builder-8 said READY at 11:29
+  (`d64413206`, the first commit rebased unchanged, and `90d8549b8`).
+  The lead read the mends' 1,170 lines and 17 pictures. Its run on
+  `90d8549b8`: 959 passed, 0 failed, 40 ignored; build, ui-lint and
+  tiled ui-lint exit 0. Live so far: a lead's project list says nothing
+  of another project's count; `oa project list` says "1 needs you"; the
+  closed picker counts 5 for three other projects. Red runs and the
+  daemon's own tell of a held question are in progress.
+- **Issue 3 (request 117):** item `appimage-glibc` written for
+  builder-8, after 106 to 108.
+- **builder-8's order now:** 94 (in review), 112 with 113, 109, 115, 98,
+  114, 103, 104 with 110, 111, 105, 106 to 108, 117, then
+  `lint-own-folder`, `lane-dns`, `lock-order`.
+
 ### 10:03 to 11:09 UTC, 2026-12-10: `533911bd8` pushed; one release once everything is in; requests 109 to 117 asked; request 94 reviewed; pull request 4 merged
 
 - **Pushed at 10:09: `533911bd8`** (requests 100 and 101, and the entry
