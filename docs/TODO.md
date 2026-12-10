@@ -13,6 +13,83 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 22:47 UTC, 2026-12-10: request 144 lands (Antigravity's survey answered Skip; a screen nobody knows that holds messages is told; Antigravity's box of background tasks is no longer read as a person's draft)
+
+- **Request 144 lands, asked by the shiftup lead for Ben: Armada answers
+  Antigravity's feedback survey with Skip by itself**, by builder-11
+  (Antigravity) as `7026f3f88`, `7b9dd25f9` and `94840173c`.
+  - Antigravity sometimes puts "How's the CLI experience so far?" in
+    place of its input field. Until it was answered, every message to
+    that agent was kept (no prompt), and an agent left with it waited
+    for a person.
+  - The daemon reads the survey by its exact lines, where no input field
+    is under them and only Antigravity's own footer is. An answer that
+    quotes the survey above its live prompt, or in prose, is never taken
+    for it. It sends `0` (Skip, never any feedback) once each time it
+    shows, after reading a fresh full screen. Where `0` leaves it there
+    for three looks, it sends Esc once. Each one answered is one
+    `daemon_notice`, with no Activity item.
+  - **A screen nobody knows that holds messages is told.** After 100
+    tries to give a kept message at a screen the reader doesn't know,
+    the daemon tells the agent's lead once, in its own words
+    (`InboxKind::AgentScreenStalled`): the agent, how many messages, the
+    oldest one's sender and first line, the screen's last 8 lines (600
+    characters at most, secrets taken out), and `oa read` and `oa key …
+    esc` to look and unblock. A plain command as lead isn't told. An
+    agent with no lead gets an Activity item for the person directing
+    it. It is told again only after the agent moves (its prompt seen,
+    working, or a message given).
+  - `oa wait` gives the lead the stall as an asking happening. In the
+    tree's events, only the project's lead and the agents above the
+    stalled one read its screen's lines and the message's first words.
+    Any other agent sees how many messages are kept, and no more.
+  - **Found in review and sent back (two mends):**
+    - The Activity item for an agent with no lead stayed Open forever.
+      It is now Open only while the stall stands: the same agent, at
+      rest, a message it named still kept, no later move of the agent in
+      its events, and its live screen not back at its prompt. Otherwise
+      it reads as it stood. Unit and terminal tests cover each way out
+      (the message given, the prompt back, the run ended and started
+      again), and both failed with the item forced Open.
+    - **Antigravity's box of background tasks was read as a person's
+      draft.** While an Antigravity agent runs a command, Antigravity
+      draws `● [HH:MM:SS] … running` between two rules under its input
+      field, above a footer saying `N task(s) · /tasks`. The reader took
+      the lowest rule as the field's bottom, so the empty field and the
+      task box read as a draft, and every message to an Antigravity
+      agent was kept while it ran a command (often for most of an hour).
+      Found on this host's builders: messages to three of them were kept
+      for that reason. The reader now knows the task box by its own
+      shape (rows of a mark, a time and a state; wrapped rows; "… N
+      more"), and only above a footer that counts tasks. A draft holding
+      rows of dashes, with or without the box under it, still reads
+      whole. The footer's "esc to cancel" is read only below the box, so
+      a task's own command text can't make the agent read as working.
+      Every caller was checked with the box present: the prompt, the
+      draft, the survey, boxes and the quota line. Reader and terminal
+      tests cover an empty field over one and two tasks, a draft over
+      the box, and a dashes draft with no box. Both failed with the old
+      bottom rule. I checked the shapes against four live Antigravity
+      screens.
+  - Until the next release, the live daemon still has both faults. I
+    cleared builder-13's survey by hand (`oa key olo builder-13 0`, no
+    person at it), and the shiftup lead was told how to work round the
+    task box.
+- **Noted for later:**
+  - `tools/dev/test-changed` on a change to `olo-armadad` that doesn't
+    touch `olo-screen` fails `apps/armadad/tests/screens_isolation.rs`
+    unless `target/debug/olo-screen` was built first (builder-11 found
+    it). The test, or test-changed, should build what it runs.
+  - (From pull request 5's review.)
+    `crates/app_server/tests/drag_guide.rs`
+    `drag_guide_keys_and_drop_in_auto_tiling` fails at random under load
+    (pr-agent found it). Its window is still closing when it waits for
+    the layout to settle: wait for `snap().window.is_none()` first.
+    Root-cause it by counts, not time.
+  - (From pull request 5's review.) With Deskbar along an edge,
+    applications past the row's room are dropped with no "more" button
+    (`row_team_rects`). A "»" with the rest as a menu.
+
 ### 21:50 UTC, 2026-12-10: requests 115, 139 and 117 land (the message bar steps back through what you sent; agents' screens kept apart; the AppImage starts on glibc 2.39)
 
 - **Request 115 lands: each message bar steps back through the messages
