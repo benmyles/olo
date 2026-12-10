@@ -11,6 +11,23 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *22:21* — Where Olo's Ubuntu package installed it, Doctor reads dpkg's record and names each needed package that isn't installed, with apt's command on a line of its own (OLO_DOCTOR_DEMO=ubuntu).
 
 ![Doctor: Ubuntu packages Olo needs](2026-12-10/222134-doctor-ubuntu-packages-olo-needs.png)
+### About Olo: release summaries, Deskbar opens Software Update, and fork monitoring
+
+*19:57* — Clicking Deskbar's upgrade icon opens About Olo with Software Update in view and starts no install. Software Update shows the 1 to 3 sentence release summary under the available release, shows the chosen release's summary under Release when different, and includes the summary in Install and Go Back alerts. A new Get releases from a fork check box lets users monitor a GitHub fork and switch back to official releases at any time. Requests 106, 107 and 108.
+
+![About Olo: release summaries, Deskbar opens Software Update, and fork monitoring](2026-12-10/195750-about-olo-release-summaries-deskbar-opens-softwa.png)
+
+### Dragging a window shows a bottom-right key guide instead of screen hotspots
+
+*19:11* — Dragging a window by its tab keeps the window at its own size under the pointer and drops it where let go. A small panel in the bottom right of the display's tiling area shows the nine placement keys (Q W E, A S D, Z X C) on a mini-screen, with swap keys for other windows on the display and U to unlock a locked auto-tiled window listed below. Pressing a key places or swaps the window immediately; Escape puts it back. 2×, light, with Deskbar at the right (request 103).
+
+![Dragging a window shows a bottom-right key guide instead of screen hotspots](2026-12-10/191138-dragging-a-window-shows-a-bottom-right-key-guide.png)
+
+### Armada: a press is answered at its control
+
+*13:51* — A decision's choice pressed on Agent Pins, at 2×, in each state the person can meet. Top: Sending… with a turning ring; taken (b-x has had this since 1:43 PM); a word of work from oa pin answer --working; reminded once, with no answer. Bottom: answered in b-x's words; acted on (Decided, set by b-x); not sent, said in error ink with the buttons back; another person's press (kim pressed Ship tonight). The same states show at a plain button, a grid row, a tick, a plan's Approve and a job's Stop (request 109).
+
+![Armada: a press is answered at its control](2026-12-10/135102-armada-a-press-is-answered-at-its-control.png)
 
 ### Armada: Agent Screens shows the chosen project's screens, several at a time
 

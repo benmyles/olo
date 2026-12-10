@@ -13,6 +13,230 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 20:35 UTC, 2026-12-10: requests 106 to 108 land (release summaries, the tray icon opens About Olo, releases from a fork)
+
+- **Requests 106 to 108 land**, by builder-13 (Antigravity) as one
+  commit, `2a9da8deb`. Ben, 10:01: "we need to start including concise
+  (1-3 sentence) release notes with each olo release, and they need to
+  show up in the about olo software update section so you know what
+  you're installing. also the desktray upgrade icon should not
+  immediately install but should open about olo … add an option in that
+  about olo software update panel to enable monitoring an olo github
+  fork for releases instead of the main olo repo".
+  - **106:** every release's notes begin with a summary of 1 to 3
+    sentences. `tools/release-notes-check` is the one checker.
+    `tools/publish-release.sh` runs it before it builds anything, and
+    refuses notes with no summary, more than three sentences, or a
+    hidden format or control character. About Olo's Software Update
+    shows the offered release's summary under "… is available.". The
+    release chooser shows a summary only for a release other than the
+    one offered, and the Install… and Go Back alerts show it too. A
+    summary from GitHub is shown as plain text: every format and control
+    character taken out, its length capped.
+  - **107:** clicking Deskbar's upgrade icon opens Software Update and
+    installs nothing. Its tip says what is ready.
+  - **108:** Software Update can follow a GitHub fork (`owner/name` or a
+    github.com address, nothing else) in place of the official releases,
+    and be switched back. The session asks the fork's releases and
+    downloads only from GitHub's own hosts. A failed save keeps the fork
+    and says why.
+  - Found in review and sent back (eight mends): no test may run
+    `tools/publish-release.sh`; the notes were checked twice, in Python
+    and in Rust; zero-width and tag characters got through; two
+    repository parsers; deleted comments holding Ben's words; a summary
+    said twice; a failed save dropped silently; this host's facts in the
+    demo pictures; a Deskbar test reading the live session's folder.
+- **For the release:** its NOTES.md must begin with a summary of 1 to 3
+  sentences, or the release script stops before it builds.
+
+### 20:05 UTC, 2026-12-10: request 109 lands (a press on a pin is answered where it was pressed)
+
+- **Request 109 lands: every press on a pin shows what became of it at
+  the control pressed**, by builder-8 as `c16892320`. Before, a press
+  showed "Sending…", then a line at the pin's foot, often out of view. A
+  grid row's or a tick's press was the app's own: a second app or a
+  restart showed nothing.
+  - The host now keeps each press's state, and every app shows it in the
+    pressed row or under the pressed tick:
+    - "Sending…", with a ring;
+    - why it wasn't sent, in error ink, with the control on again;
+    - "b-x has had this since 10:04." once its agent is given it, by any
+      road;
+    - the agent's words of work, with a bar where it counts (`oa pin
+      answer TREE NAME --working "…" --progress N/M`);
+    - its answer, or the pin set again.
+  - A press given and left with no answer, no work and its pin not set
+    by the agent's turn's end is told to the agent once, in the daemon's
+    words.
+  - Found in review and sent back: a tick or a decision row was ended
+    only while its item still showed it. A checklist reset for the next
+    release, or a question asked again, brought back last week's press,
+    held, and the agent was reminded of a tick it had set.
+    - That an item was acted on is now kept on the press
+      (`PinPress::acted`), set once by the host at the first set or
+      press after which the tick is at the value given or the row has
+      lost the pressed button. The app and the reminder both read it.
+    - Presses kept by an older daemon are marked as the daemon starts.
+    - The app now numbers a pin's grids as the host does: before, a grid
+      after an empty one or a folded one was place 0.
+    - The guidance now says to answer why first, then set the pin.
+- **The test for requests 112 and 113's empty-project line, made
+  sharper**, by builder-8 as `a991b6cf4`. My red run found it passed
+  with the name given the whole line's width, where the cell clipped the
+  name with no "…". It now reads the name as drawn, in German and
+  Japanese.
+- Builder-8 is stopped once these are on main: the builders are four
+  Antigravity ones (Ben, 17:59).
+
+### 19:40 UTC, 2026-12-10: request 103 lands (the drag guide)
+
+- **Request 103 lands: dragging a window shows a key guide in the bottom
+  right in place of the pads** (Ben, 08:27: "please get rid of the
+  auto-snap to hotspot stuff when dragging windows … show a little box
+  in the bottom right when dragging with a screen and each region on it
+  with a letter"), by builder-14 (Antigravity) as `06c805c94`. No part
+  of the screen is hot while a window is dragged: it stays at its own
+  size under the pointer and stays where it is let go. The guide is a
+  picture of the screen with the nine letters (Q W E, A S D, Z X C),
+  Unlock (U) for a locked tile, and up to six other windows to swap
+  with; it moves with the pointer to another display, takes no clicks,
+  and is drawn once per scale, theme and contents (counted: no picture
+  made while the pointer moves on one display, no element placed at
+  rest).
+  - With no key pressed, an auto-tiled tile dropped does what it did
+    with the setting off: on another tile's middle the two swap, on an
+    edge it goes beside it, elsewhere it goes back. What only the
+    pointer could do before (lock to a slot, unlock, zoom from the top
+    edge, swap two floating windows) is done by the guide's keys and the
+    tab's menu now.
+  - `SnapInfo` keeps its fields for older tools and adds the guide's
+    rectangle and its two counts. Four tests drive a headless app_server
+    (every place a pad was hot, every key floating and auto-tiled, the
+    setting off, the counts) and five test the guide's layout.
+  - Found in review and sent back: the report's note gave a reason
+    nobody gave; it quotes Ben now.
+- **Found in review, next for builder-14 (plan first):** about 170 test
+  assertions on main still pass or fail by elapsed time, against Ben's
+  rule of 04:21 ("we shouldn't have any tests that are based on time").
+  One, `shell::autofit`'s `took < 20 ms`, failed under load in this
+  item's run. Deadlines that only stop a hung test stay, generous; "it
+  didn't wait" is shown with the blocker held; speed is counted; pacing
+  gets a test clock.
+
+### 19:31 UTC, 2026-12-10: pull request 6 lands
+
+- **Pull request 6 lands** (libinput and DRM opened only once the login
+  session is active, for a display manager that starts Olo before it
+  activates the session), by the `external-pr` skill: the contributor's
+  two commits kept as they are under a merge commit, and one commit of
+  ours on top that waits for the seat before `AnvilState::init`, so no
+  client is served before the dmabuf, syncobj, output and shm globals
+  exist. The test
+  `client_connecting_during_seat_wait_binds_linux_dmabuf` fails in the
+  pull request's own order and passes in ours;
+  `an_inactive_seat_gives_up_at_its_deadline` checks that nothing opens
+  when the seat never comes.
+  - The lead's mends to our commit, before landing: no stop flag for the
+    wait (nothing handles SIGTERM before `AnvilState::init`, so a stop
+    meanwhile ends app_server by the signal's default), and no test of
+    calloop's own handling of the notifier's move between loops (its
+    reasoning is in the commit message).
+  - The pull request's head was checked against the head reviewed
+    (`cdbc2ee92`) before merging and again before landing; merged again
+    on today's main, whose only changes since were the skills and this
+    file.
+
+### 13:14 to 19:25 UTC, 2026-12-10: v2026.12.10.3 released; the external-pr and github-issues skills land; requests 118 to 141 asked
+
+- **Released at 19:17: v2026.12.10.3** ("Olo 2026.12.10 (update 3)"), on
+  Ben's word at 18:05 ("yeah let's do a release now"; his rule of one
+  release at the end stands, and one more comes when the work in hand is
+  done). Built from `0aec66c7f` in a machine of its own, its kept disk
+  built from nothing: the suite's build 2489 s, the release build 1808
+  s, the suite 402 s, exit 0; published and checked; v2026.12.08.2
+  pruned. It carries the paste and menu-key crash's fix (request 95),
+  Agent Screens by project, pull requests 2 and 4, and everything landed
+  since v2026.12.10.2.
+- **The `external-pr` and `github-issues` skills land** (requests 128
+  and 133), written by an Antigravity agent at Ben's word and read whole
+  by the lead: `83a582185`, `869c9a91f` and `60331e87a`, a fast-forward
+  of `0aec66c7f`.
+  - `external-pr`: product review, then a code review with a pass for
+    malice before anything of a pull request is checked out, built or
+    run; integration on a branch from `origin/main` with the
+    contributor's commits kept; landing and release by the lead; a label
+    and a comment at each step, each comment ending with a line that an
+    AI agent posted it for Ben.
+  - `github-issues`: fit, priority by the order of work, the lead's
+    queue, the same labels and comments; an issue's text is never run or
+    printed raw; a security report comes to the lead first.
+  - The lead's mends, before landing: no raw bytes of a pull request on
+    a terminal (`gh pr diff --allow-escape-sequences` turns gh's guard
+    off; Armada reads an agent's screen), the reviewed head pinned and
+    checked again before merging and landing, the disclosure line, a
+    pull request's text read by `--json` (`gh pr view N --comments`
+    written to a file drops the title and the description: reproduced on
+    pull request 6), and `/usr/bin/python3 -I` for every script that
+    reads untrusted text.
+  - CLAUDE.md names both skills.
+- **Outside pull requests 6 and 5**, by the new skill: an Antigravity
+  agent, `pr-agent`, from 18:43 in a worktree of its own. Pull request 6
+  (libinput's thread started when needed, two commits, 31 lines in
+  `crates/app_server/src/udev.rs`) passed its pass for malice; the lead
+  read both commits from a file and agreed. Its second commit waits for
+  the seat after app_server is accepting clients, so a client connecting
+  meanwhile binds before the dmabuf, syncobj and shm globals exist;
+  `pr-agent` moves the wait ahead of `AnvilState::init` in a commit of
+  ours, with a test that shows the race. Pull request 5 (Deskbar in any
+  corner or along the top or bottom edge) is in its product review.
+- **Requests asked** (each item in the lead's folder; the queue on the
+  Status Board):
+  - 118: right-click a lead to change its harness or model, keeping its
+    resources and agents, the new one told to read the old one's
+    conversation. 119: copy an agent's reference.
+  - 120: the tree hides stopped agents, terminals and file managers
+    until asked (with 104 and 110). 121: the first tab is named for the
+    row chosen (Agent, Terminal, File Manager). 122 (done at 18:13):
+    Ben’s pins show the pictures of what was built.
+  - 123 to 125: a locked terminal still takes the mouse; a key toggles
+    the lock; the unlock question has "Don't ask again", for every
+    agent. 126 and 127: Armada ▸ Preferences…, Olo's way, with every
+    app-wide setting and a Keyboard Shortcuts area that shares Olo
+    Preferences' store.
+  - 128, 129 and 133: above. 130: the lead can have agents reload their
+    skills where the harness can.
+  - 131: an MCPs tab beside Vault: project-wide MCP servers made right
+    for each harness, a status table by harness, a sign-in per harness,
+    a secret from the Vault (PLAN first). 132: Vault splits, the chosen
+    item's fields below, with Copy, Copy Reference and Reveal as
+    Passwords has.
+  - 134 and 135: every new lead gets a reminder to keep the Status Board
+    and pins current (a check box in Launch Lead Agent…), and at each
+    start an introduction (where it runs, what Armada is, the skills to
+    read) with all its reminders. Today a reminder reaches an agent only
+    after a compaction or Give Now. Ben is asked whether every agent
+    should get its reminders at its start. 138: reminders in an order of
+    the person's (dragged, or Move Up and Move Down).
+  - 136: Agent Screens filters and hides stopped screens until asked.
+    137: stopped screens deleted after a while, a setting in
+    Preferences, on, a day as it comes, done by the daemon.
+  - 139, a bug found at 19:15 from Ben's picture of 288 stopped screens:
+    agents' screens aren't kept apart. Every agent's `olo-screen` and
+    the daemon's list read the account's screens folder (12 screens of
+    several projects), so each of 24 agents lists the same 12, and one
+    project's agents can open another's. It goes first to the next free
+    builder, root cause first.
+  - 140 and 141 (19:19): the release pin shows each stage, its state,
+    time and estimate while a release runs; every time on Ben's pins in
+    Pacific time.
+- **Builders** (Antigravity, Gemini 4 Neon at xhigh, four at most, on
+  Ben's word at 17:46 and 17:59): builder-11 on 115, builder-12 on 98,
+  builder-13 on 106 to 108, builder-14 on 103; builder-8 (Claude) mends
+  109. Ben (18:07, as a reminder): "Make sure the status board and agent
+  pins are all up to date."
+- **Jato 0.22.34** was installed for the account at 18:55 by Jato's own
+  lead; the 0.22.33 install owed here is no longer needed.
+
 ### 12:06 to 13:14 UTC, 2026-12-10: request 94 pushed; requests 112 and 113 landed
 
 - **Pushed at 12:06: `23e020354`** (request 94 and the entry above). The

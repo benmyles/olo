@@ -301,6 +301,7 @@ pub fn sender_line(item: &InboxItem) -> String {
             format!("{}: {taken}, not by you; id {id}]", olo_armada_proto::OPENS_ARMADA)
         }
         InboxKind::JobAsking => format!("{}: a job you asked for may be waiting for an answer; id {id}]", olo_armada_proto::OPENS_ARMADA),
+        InboxKind::PressUnanswered => format!("{}: a person's press on your pin waits for your answer; id {id}]", olo_armada_proto::OPENS_ARMADA),
         InboxKind::Message | InboxKind::Unknown => format!("{OPENS_PERSON}{from}{place}, through Olo Agent Armada; id {id}]"),
     }
 }
@@ -1013,6 +1014,8 @@ impl ArmadaEngine {
     pub(super) fn given(&self, tree: &str, handle: &str, road: DeliveryRoad, items: &[InboxItem]) {
         let Some(first) = items.first() else { return };
         let _ = self.db.confirm_given(&items.iter().map(|i| i.id.clone()).collect::<Vec<_>>());
+        // (A person's press on its pin, given: taken, on the press, for every app to show.)
+        self.presses_taken(tree, handle, items);
         // (Keep It Going: a message, anyone's, is news, and its count begins again; its own
         // nudge given is said now, by whichever road. A reminder is the daemon's own words.)
         let key = (tree.to_owned(), handle.to_owned());
@@ -1039,7 +1042,7 @@ impl ArmadaEngine {
         let agent_id = stored.map(|a| a.agent_id);
         let from = match first.kind {
             InboxKind::KeepGoing => "Keep It Going".to_owned(),
-            InboxKind::JobEnded | InboxKind::PinSourceFailed | InboxKind::BoardDismissed | InboxKind::JobAsking => "Olo Agent Armada".to_owned(),
+            InboxKind::JobEnded | InboxKind::PinSourceFailed | InboxKind::BoardDismissed | InboxKind::JobAsking | InboxKind::PressUnanswered => "Olo Agent Armada".to_owned(),
             _ => sender_words(&first.envelope),
         };
         let what = match first.kind {
@@ -1051,6 +1054,7 @@ impl ArmadaEngine {
             InboxKind::PinSourceFailed => "a pin's source failing",
             InboxKind::BoardDismissed => "word of board items taken off",
             InboxKind::JobAsking => "a job asking",
+            InboxKind::PressUnanswered => "a reminder of presses unanswered",
             InboxKind::Message | InboxKind::Unknown => "a message",
         };
         let more = if items.len() > 1 { format!(" (and {} more)", items.len() - 1) } else { String::new() };
