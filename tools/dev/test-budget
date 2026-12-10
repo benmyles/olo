@@ -3,6 +3,7 @@
 
   tools/dev/test-budget [--seconds N] [--release] [--keep] [--repo PATH]
                         [--build-only | --run-only]
+  tools/dev/test-budget --read OUTPUT
 
 Builds the test binaries first (`jato test --workspace --no-run`, untimed:
 compiling is not the suite's time, and in a release's fresh checkout it is
@@ -44,10 +45,21 @@ Doctests are as they were: rustdoc compiles each as it runs it, which is
 the test.
 
 --repo PATH tests the tree at PATH (a release's copy) with this program
-(else the tree it is in). Its tests are given the most open files their
-limit allows (the soft limit raised to the hard one), and its first line
-says what they ran under: open files, inotify's instances, watches and
-queued events.
+(else the tree it is in). Its tests start with Olo's own number of open
+files (below, OPEN_FILES), and its first line says what they ran under:
+open files, inotify's instances, watches and queued events.
+
+Each test is counted and judged by the program it ran in and its name
+(the last "Running …" or "Doc-tests …" line before it), names with spaces
+too (a doc test's, a should-panic test's): two programs can each have a
+test of one name, and a release lost its one failed test to a passing
+one of the same name four times (2026-12-10). A program said to have
+failed ("test result: FAILED", "error: test failed (PROGRAM)", "process
+didn't exit successfully", "error: doctest failed") with none of its tests
+named failing is named itself. Any failure fails the run, on a busy
+machine too. --read OUTPUT judges an output kept from a run, and only
+that: it runs, writes and removes nothing, and exits 1 where something
+in it failed.
 
 Busy is what *others* used while the suite ran, never the suite's own
 work: the processors' busy time over the run (/proc/stat), less the time
@@ -85,6 +97,96 @@ def option(name: str) -> str | None:
     if at >= len(sys.argv):
         sys.exit(f"test-budget: {name} takes a value")
     return sys.argv[at]
+
+RUNNING = re.compile(r"^\s*Running (.+?) \((.+)\)\s*$")
+DOCTESTS = re.compile(r"^\s*Doc-tests (\S+)")
+TEST = re.compile(r"^test (.+?) \.\.\. (ok|FAILED|ignored)\b(?:, [^<]*)?(?: <([0-9.]+)s>)?")
+PROGRAM_FAILED = (re.compile(r"^error: test failed \((.+)\)\s*$"),
+                  re.compile(r"^\s*process didn't exit successfully: `([^`\s]+)"))
+DOCTEST_FAILED = re.compile(r"^error: doctest failed, to rerun pass `-p (\S+) --doc`")
+HASHED = re.compile(r"-[0-9a-f]{16}$")
+COLOURS = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+def judge(text: str):
+    """A run's output read: its tests by (program, name) with (seconds, verdict); the
+    failed ones; the programs said to have failed with none of their tests named
+    failing; each program's name for people; and the last error line."""
+    tests, said_failed, errors = {}, [], []
+    names = {"": "a program the output doesn't name"}
+    program = ""
+    def known(path: str) -> str:
+        for key in names:
+            if key and not key.startswith("doc:") and (path == key or path.endswith("/" + key.removeprefix("./"))):
+                return key
+        names.setdefault(path, HASHED.sub("", Path(path).name))
+        return path
+    for line in COLOURS.sub("", text).splitlines():
+        if m := RUNNING.match(line):
+            program = m.group(2)
+            names[program] = f"{HASHED.sub('', Path(program).name)} ({m.group(1)})"
+        elif m := DOCTESTS.match(line):
+            program = "doc:" + m.group(1)
+            names[program] = f"doc tests of {m.group(1)}"
+        elif m := TEST.match(line):
+            tests[(program, m.group(1))] = (float(m.group(3) or 0.0), m.group(2))
+        elif line.startswith("test result: FAILED"):
+            said_failed.append(program)
+        else:
+            for pattern in PROGRAM_FAILED:
+                if m := pattern.match(line):
+                    said_failed.append(known(m.group(1)))
+            if m := DOCTEST_FAILED.match(line):
+                # (Said right after the doc tests it is about, which name the crate;
+                # this line names the package, whose name may not be the crate's.)
+                said_failed.append(program if program.startswith("doc:") else "doc:" + m.group(1).replace("-", "_"))
+                names.setdefault(said_failed[-1], f"doc tests of {m.group(1)}")
+        if line.startswith("error"):
+            errors.append(line.strip())
+    failed = sorted(((p, n) for (p, n), (_, v) in tests.items() if v == "FAILED"), key=lambda pn: (pn[1], names[pn[0]]))
+    named = {p for p, _ in failed}
+    unnamed = sorted({p for p in said_failed if p not in named}, key=lambda p: names[p])
+    return tests, failed, unnamed, names, (errors[-1] if errors else None)
+
+def failures(failed, unnamed, names, returncode, last_error) -> list[str]:
+    """What failed, in a few words for the verdict line: its first tests named."""
+    said = []
+    if failed:
+        first = "; ".join(f"{n}, in {names[p]}" for p, n in failed[:3])
+        said.append(f"{len(failed)} failing ({first}{'; …' if len(failed) > 3 else ''})")
+    if unnamed:
+        said.append(", ".join(names[p] for p in unnamed) + (" failed" if len(unnamed) == 1 else " each failed")
+                    + " with none of its tests named failing")
+    if returncode and not said:
+        said.append(f"jato exited {returncode}, and no test or program in the output is named failing"
+                    + (f" (its last error line: {last_error[:200]})" if last_error else ""))
+    return said
+
+def failed_list(failed, unnamed, names) -> None:
+    if failed:
+        print(f"failed ({len(failed)}):")
+        for program, name in failed:
+            print(f"  {name}, in {names[program]}")
+    for program in unnamed:
+        print(f"  {names[program]}: failed, and none of its tests is named failing")
+
+if "--read" in sys.argv:
+    # (An output kept from a run, judged as the run would judge it, from the file alone.)
+    read = Path(option("--read"))
+    try:
+        text = read.read_text(errors="replace")
+    except OSError as e:
+        sys.exit(f"test-budget: {read} can't be read ({e.strerror})")
+    tests, failed, unnamed, names, last_error = judge(text)
+    print(f"test-budget: {len(tests)} tests in {read}")
+    failed_list(failed, unnamed, names)
+    said = failures(failed, unnamed, names, 0, last_error)
+    if not said and last_error:
+        said.append(f"no test or program in it is named failing, but it has an error line: {last_error[:200]}")
+    if said:
+        print("test-budget: " + "; ".join(said))
+        sys.exit(1)
+    print("test-budget: no test or program in it is named failing")
+    sys.exit(0)
 
 repo = Path(option("--repo") or Path(__file__).resolve().parent.parent.parent).resolve()
 budget = 300
@@ -339,18 +441,14 @@ others_cores = all_cores - own_cores
 after = load()
 text = out.read_text(errors="replace")
 
-times = {}
-for line in text.splitlines():
-    m = re.match(r'^test (\S+) \.\.\. (ok|FAILED|ignored)(?: <([0-9.]+)s>)?', line)
-    if m:
-        times[m.group(1)] = (float(m.group(3) or 0.0), m.group(2))
-slowest = sorted(((s, v, n) for n, (s, v) in times.items()), reverse=True)[:20]
-failed = sorted(n for n, (_, v) in times.items() if v == "FAILED")
+tests, failed, unnamed, names, last_error = judge(text)
+slowest = sorted(((s, v, n, p) for (p, n), (s, v) in tests.items()), reverse=True)[:20]
+failing = failures(failed, unnamed, names, run.returncode, last_error)
 
-print(f"test-budget: {len(times)} tests, {wall:.1f} s to run (budget {budget} s; {build:.0f} s to build), load {before} -> {after}; of {cores} cores the suite used {own_cores:.1f} on average and everything else {others_cores:.1f}; {limits}")
+print(f"test-budget: {len(tests)} tests, {wall:.1f} s to run (budget {budget} s; {build:.0f} s to build), load {before} -> {after}; of {cores} cores the suite used {own_cores:.1f} on average and everything else {others_cores:.1f}; {limits}")
 print("slowest 20 tests:")
-for secs, verdict, name in slowest:
-    print(f"  {secs:7.3f} s  {verdict:<7} {name}")
+for secs, verdict, name, program in slowest:
+    print(f"  {secs:7.3f} s  {verdict:<7} {name}, in {names[program]}")
 binaries = {}
 if jato_log.is_file():
     for line in jato_log.read_text(errors="replace").splitlines():
@@ -361,33 +459,26 @@ if binaries:
     print("slowest 10 binaries (their own time):")
     for name, ms in sorted(binaries.items(), key=lambda kv: -kv[1])[:10]:
         print(f"  {ms / 1000:7.2f} s  {name}")
-if failed:
-    print(f"failed ({len(failed)}):")
-    for name in failed:
-        print(f"  {name}")
+failed_list(failed, unnamed, names)
 busy = others_cores > cores * 0.25
-verdict = []
 if busy:
     print(f"test-budget: the machine was too busy with other work ({others_cores:.1f} of {cores} cores, beside the suite's own {own_cores:.1f}) for the {budget} s judgement to count; what is above is the tests' and binaries' own times")
-    # (Kept where a test failed: its output is how the failure is read.
+    # (Kept where something failed: its output is how the failure is read.
     # Removed all the same, a release that failed here named its tests
-    # nowhere, 2026-12-01.)
-    if failed:
-        print(f"test-budget: {len(failed)} failing (output {out})")
+    # nowhere, 2026-12-01. A failure fails the run here too: busy voids the
+    # time's judgement, never the tests'.)
+    if failing:
+        print("test-budget: " + "; ".join(failing) + f" (output {out})")
     elif not keep:
         out.unlink(missing_ok=True)
         jato_log.unlink(missing_ok=True)
         build_log.unlink(missing_ok=True)
-    sys.exit(0 if not failed else 1)
+    sys.exit(1 if failing else 0)
 if wall > budget:
-    verdict.append(f"over the {budget} s budget by {wall - budget:.0f} s")
-if run.returncode and not failed:
-    verdict.append(f"jato exited {run.returncode}")
-if verdict:
-    print("test-budget: " + "; ".join(verdict) + f" (output {out})")
+    print("test-budget: " + "; ".join([f"over the {budget} s budget by {wall - budget:.0f} s", *failing]) + f" (output {out})")
     sys.exit(1)
-if failed:
-    print(f"test-budget: within the {budget} s budget, but {len(failed)} failing (output {out})")
+if failing:
+    print(f"test-budget: within the {budget} s budget, but " + "; ".join(failing) + f" (output {out})")
     sys.exit(1)
 print(f"test-budget: within the {budget} s budget, and green")
 if not keep:

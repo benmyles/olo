@@ -7208,7 +7208,21 @@ release's copy) with this program. Every run starts its tests with
 Olo's own number of open files, `olo_crash::OPEN_FILES_LIMIT` (a stock
 1,024 failed a release's tests; never more, and never above the hard
 limit, which it leaves as it is), and its summary says what they ran
-under: open files, inotify's instances, watches and queued events.
+under: open files, inotify's instances, watches and queued events. It
+counts and judges each test by the program it ran in and its name, so
+two programs' tests of one name are two tests, and doc tests and
+should-panic tests, whose names have spaces, are counted too. Before
+2026-12-10 it went by the name alone: a release's one failed test,
+`tests::no_path_of_this_computer_is_in_what_goes_to_a_host` in
+`olo_armadad_carried`, was hidden by a passing test of that name in
+`olo_rex_link_carried`: three tries' failed lists were one short, and
+the fourth's verdict was "jato exited 101", naming no test. Each failed
+test is listed with its program, the verdict line names the first three,
+and a program that failed with none of its tests named failing (one that
+crashed) is named itself. Any failure fails the run, on a machine too
+busy for the time to be judged as well.
+`tools/dev/test-budget --read OUTPUT` judges a kept output the same way
+and does nothing else.
 
 **An item's run is `tools/dev/test-changed [BASE]`**: it maps what changed
 (the working tree, and the commits since BASE, default HEAD) to its
