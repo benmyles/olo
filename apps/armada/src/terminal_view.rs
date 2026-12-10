@@ -108,6 +108,19 @@ pub enum Lock {
     Ended { why: String, was_live: bool },
 }
 
+impl Lock {
+    /// The menu's item that unlocks a terminal so locked or locks it again (`command`),
+    /// where it has a lock.
+    pub fn menu_item(&self, menu: olo_kit::Menu, command: &'static str) -> olo_kit::Menu {
+        match self {
+            Lock::Locked(_) => menu.item("Unlock Terminal…", command),
+            Lock::Unlocked(_) => menu.item("Lock Terminal", command),
+            Lock::Ended { was_live: true, .. } => menu.item("Unlock Terminal…", command).enabled(false),
+            Lock::Open | Lock::Fork | Lock::Ended { was_live: false, .. } => menu,
+        }
+    }
+}
+
 /// What a locked terminal says, in its place's words.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LockSay {
@@ -230,6 +243,9 @@ pub struct TerminalView {
     /// (synchronized output): the last whole frame is shown meanwhile, for a second at most.
     updating_since: Option<Instant>,
     lock: Lock,
+    /// Its lock, said as it changes, for the window's menus
+    /// ([`TerminalView::lock_flag`]), which never read this view.
+    lock_said: Rc<RefCell<Lock>>,
     /// Whether its program's cursor is drawn: not where it means nothing (a job's kept
     /// output, nothing typed into it).
     cursor_shown: bool,
@@ -312,6 +328,7 @@ impl TerminalView {
             view_grid: None,
             updating_since: None,
             lock: Lock::Open,
+            lock_said: Rc::new(RefCell::new(Lock::Open)),
             cursor_shown: true,
             notice: None,
             on_input,
@@ -395,15 +412,27 @@ impl TerminalView {
     /// Locked from its start, in its place's words (a job's: `Redirect::None`).
     #[allow(dead_code, reason = "a job's terminal's, in the Jobs pane built beside this (ARMADA-HOST-3)")]
     pub fn lockable(mut self, say: LockSay) -> Self {
-        self.lock = Lock::Locked(say);
+        self.put_lock(Lock::Locked(say));
         self
+    }
+
+    /// Who may write in it is `lock` now, and its flag says so.
+    fn put_lock(&mut self, lock: Lock) {
+        *self.lock_said.borrow_mut() = lock.clone();
+        self.lock = lock;
+    }
+
+    /// Who may write in it, kept as it changes: for the window's menus, which read it here
+    /// and never ask this view, which may be in use as they're said.
+    pub fn lock_flag(&self) -> Rc<RefCell<Lock>> {
+        self.lock_said.clone()
     }
 
     /// Who may write in it now: as the terminal shown changes (an agent's, a person's, a
     /// fork's), or as kept for it.
     pub fn set_lock(&mut self, lock: Lock, cx: &mut Cx<Self>) {
         if self.lock != lock {
-            self.lock = lock;
+            self.put_lock(lock);
             self.clear_notice(cx);
             cx.invalidate();
         }
@@ -439,12 +468,7 @@ impl TerminalView {
 
     /// The menu's item that unlocks it or locks it again (`command`), where it has a lock.
     pub fn lock_menu_item(&self, menu: olo_kit::Menu, command: &'static str) -> olo_kit::Menu {
-        match &self.lock {
-            Lock::Locked(_) => menu.item("Unlock Terminal…", command),
-            Lock::Unlocked(_) => menu.item("Lock Terminal", command),
-            Lock::Ended { was_live: true, .. } => menu.item("Unlock Terminal…", command).enabled(false),
-            Lock::Open | Lock::Fork | Lock::Ended { was_live: false, .. } => menu,
-        }
+        self.lock.menu_item(menu, command)
     }
 
     /// Locked, asks to unlock it; unlocked, locks it again (which asks nothing).
@@ -462,7 +486,7 @@ impl TerminalView {
                 });
             }
             Lock::Unlocked(say) => {
-                self.lock = Lock::Locked(say);
+                self.put_lock(Lock::Locked(say));
                 cx.emit(TerminalEvent::LockChanged { locked: true });
                 cx.invalidate();
             }
@@ -1463,7 +1487,7 @@ impl View for TerminalView {
                 // (The question answered Unlock.)
                 "unlocked" => {
                     if let Lock::Locked(say) = self.lock.clone() {
-                        self.lock = Lock::Unlocked(say);
+                        self.put_lock(Lock::Unlocked(say));
                         self.clear_notice(cx);
                         self.focus.focus(cx);
                         cx.emit(TerminalEvent::LockChanged { locked: false });

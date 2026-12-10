@@ -281,6 +281,9 @@ pub(crate) struct WindowCore {
     pub(crate) default_prevented: bool,
     /// The node whose handler is running now.
     pub(crate) current: Option<NodeId>,
+    /// How many of its views are in use now (taken out of their slots
+    /// while their handler or body runs): none can be read while it is.
+    pub(crate) views_out: u32,
     pub(crate) next_frame: Vec<NextFrame>,
     /// What's done once the window has next drawn what changed
     /// (`WindowCx::after_flush`).
@@ -751,6 +754,7 @@ impl WindowCore {
             propagate: true,
             default_prevented: false,
             current: None,
+            views_out: 0,
             next_frame: Vec::new(),
             after_flush: Vec::new(),
             at_frame: Vec::new(),
@@ -1755,6 +1759,7 @@ impl<'a> WindowCx<'a> {
                     continue;
                 }
                 let Some(mut boxed) = self.core.views[view].view.take() else { continue };
+                self.core.views_out += 1;
                 SIZE_READ.with(|r| r.set(false));
                 ACTIVE_READ.with(|r| r.set(false));
                 HOLDS_UNTIL.with(|h| h.set(None));
@@ -1764,6 +1769,7 @@ impl<'a> WindowCx<'a> {
                 // (Which view's, when one takes a while: `OLO_FRAME_PHASES`.)
                 let said = began.elapsed();
                 let slow = (crate::stats::frame_phases() && said >= Duration::from_millis(1)).then(|| boxed.type_name());
+                self.core.views_out -= 1;
                 if let Some(slot) = self.core.views.get_mut(view) {
                     slot.view = Some(boxed);
                     slot.reads_size = SIZE_READ.with(|r| r.get());
@@ -2092,7 +2098,9 @@ impl<'a> WindowCx<'a> {
     /// running now.
     pub(crate) fn update_view<V: View, R>(&mut self, id: ViewId, f: impl FnOnce(&mut V, &mut Cx<V>) -> R) -> Option<R> {
         let mut boxed = self.core.views.get_mut(id)?.view.take()?;
+        self.core.views_out += 1;
         let result = boxed.as_any_mut().downcast_mut::<V>().map(|view| f(view, &mut Cx::new(self, id)));
+        self.core.views_out -= 1;
         debug_assert!(result.is_some(), "a view taken for another type");
         if let Some(slot) = self.core.views.get_mut(id) {
             slot.view = Some(boxed);
@@ -2103,7 +2111,9 @@ impl<'a> WindowCx<'a> {
     /// Reaches into a view of whatever type it is.
     pub(crate) fn with_any_view<R>(&mut self, id: ViewId, f: impl FnOnce(&mut dyn AnyView, ViewId, &mut WindowCx) -> R) -> Option<R> {
         let mut boxed = self.core.views.get_mut(id)?.view.take()?;
+        self.core.views_out += 1;
         let result = f(boxed.as_mut(), id, self);
+        self.core.views_out -= 1;
         if let Some(slot) = self.core.views.get_mut(id) {
             slot.view = Some(boxed);
         }
@@ -2608,6 +2618,25 @@ impl<'a> WindowCx<'a> {
         self.on_display(move |window| {
             window.headless_input(crate::PlatformInput::KeyDown(crate::KeyDownEvent { keystroke: keystroke.clone(), is_held: false }));
             window.headless_input(crate::PlatformInput::KeyUp(crate::KeyUpEvent { keystroke }));
+            let _ = tx.send(());
+        });
+        rx
+    }
+
+    /// [`WindowCx::headless_key`] made with the right Ctrl held: the
+    /// command key (⌘) as app_server sends it to one of Olo's terminals
+    /// (⌘C as "ctrl-shift-c"), which a terminal tells from its program's
+    /// own Ctrl by it ([`crate::right_control_held`]).
+    #[doc(hidden)]
+    pub fn headless_command_key(&self, keystroke: &str) -> std::sync::mpsc::Receiver<()> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let Ok(keystroke) = crate::Keystroke::parse(keystroke) else { return rx };
+        self.on_display(move |window| {
+            let held = |on: bool| crate::platform::RIGHT_CONTROL.store(on, std::sync::atomic::Ordering::Relaxed);
+            held(true);
+            window.headless_input(crate::PlatformInput::KeyDown(crate::KeyDownEvent { keystroke: keystroke.clone(), is_held: false }));
+            window.headless_input(crate::PlatformInput::KeyUp(crate::KeyUpEvent { keystroke }));
+            held(false);
             let _ = tx.send(());
         });
         rx
@@ -3147,6 +3176,16 @@ impl<'a> WindowCx<'a> {
             self.core.mark_paint(node.0);
         }
         there
+    }
+
+    /// Whether one of the window's views is in use now: its handler or
+    /// its body running, taken out of the window while it runs, so
+    /// reading it ([`crate::Child::read`]) finds it gone. Something
+    /// said on behalf of the whole window from inside a view's handler
+    /// (the menu bar's menus, for a shortcut the view looks up) is said
+    /// only while none is.
+    pub fn view_in_use(&self) -> bool {
+        self.core.views_out > 0
     }
 
     /// What's being handed round stops here: nothing else gets it.

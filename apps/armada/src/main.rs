@@ -746,6 +746,9 @@ struct ArmadaApp {
     /// Whether something is selected in it ([`TerminalView::selection_flag`]): Edit ▸ Copy
     /// goes by it.
     term_selected: Rc<std::cell::Cell<bool>>,
+    /// Who may write in it ([`TerminalView::lock_flag`]): the Agent menu's Unlock Terminal…
+    /// goes by it, and never reads the terminal.
+    term_lock: Rc<std::cell::RefCell<Lock>>,
     /// The call of a box taller than its terminal (`ApprovalBox::unread`), to read, select and
     /// copy over it, by the box's id: made as its card first shows, kept while it stands.
     unread_call: Option<(String, Child<olo_kit::widgets::TextView>)>,
@@ -857,6 +860,7 @@ impl ArmadaApp {
         });
 
         let term_selected = terminal.read(cx).selection_flag();
+        let term_lock = terminal.read(cx).lock_flag();
         cx.subscribe(&terminal, |this, ev: &TerminalEvent, cx| this.message(Msg::Terminal(ev.clone()), cx));
 
         let agent_message = message_row::MessageRow::new(message_row::MessageFrom::Agent, saved.as_ref().map(|s| s.message_drafts.clone()).unwrap_or_default(), cx);
@@ -983,6 +987,7 @@ impl ArmadaApp {
             terminal,
             unread_call: None,
             term_selected,
+            term_lock,
             agent_message,
             // (Kept through a re-execution of this run on the person's display: an upgrade in
             // place, app_server or the GPU lost and back. Never onto an agent screen, the app
@@ -2069,7 +2074,7 @@ impl ArmadaApp {
     }
 
     /// The Agent menu's items for the agent shown, the menu bar's and an agent's row's own.
-    fn agent_menu(&self, cx: &Cx<Self>) -> Menu {
+    fn agent_menu(&self) -> Menu {
         let cur = self.current_agent();
         let has_agent = cur.is_some();
         let is_ro_fork = cur.as_ref().is_some_and(|a| a.lineage.read_only_fork);
@@ -2131,9 +2136,11 @@ impl ArmadaApp {
             .enabled(has_agent && !is_ro_fork && self.upload.is_none() && self.status.as_ref().is_some_and(|s| s.files))
             .separator();
         // (The terminal's lock: the item of the one shown, or a dimmed Unlock where it has
-        // none, a shell's or a fork's.)
-        let menu = match self.terminal.read(cx).lock() {
-            Lock::Locked(_) | Lock::Unlocked(_) => self.terminal.read(cx).lock_menu_item(menu, "agent.toggle_lock"),
+        // none, a shell's or a fork's. By what it shares, never by reading the terminal: its
+        // menus were said from inside it as a chord was pressed there, and reading it ended
+        // the window's thread, v2026.12.10.2.)
+        let menu = match &*self.term_lock.borrow() {
+            lock @ (Lock::Locked(_) | Lock::Unlocked(_)) => lock.menu_item(menu, "agent.toggle_lock"),
             Lock::Open | Lock::Fork | Lock::Ended { .. } => menu.item("Unlock Terminal…", "agent.toggle_lock").enabled(false),
         };
         // (Apart, at the foot: what can't be taken back. Off while it runs, as the host
@@ -2314,7 +2321,7 @@ impl ArmadaApp {
             .item("Make This Fork the Lead", "tree.adopt")
             .enabled(is_ro_fork);
 
-        let agent_menu = self.agent_menu(cx);
+        let agent_menu = self.agent_menu();
 
         let mut view_menu = Menu::new("View")
             .item(sidebar_label, "sidebar")
@@ -5412,7 +5419,7 @@ impl ArmadaApp {
                 // (The row pressed is selected by then: its agent, or its file manager, is the
                 // one shown.)
                 self.handle(Msg::SelectAgentRow, cx);
-                let menu = if self.selected_files.is_some() { Menu::new("").item("Close File Manager", "files.close") } else { self.agent_menu(cx) };
+                let menu = if self.selected_files.is_some() { Menu::new("").item("Close File Manager", "files.close") } else { self.agent_menu() };
                 let view = cx.view_ref();
                 olo_kit::menu::context_menu(cx, menu, at, move |command, wcx| view.send(wcx, Msg::RunCommand(command.to_owned())));
             }
@@ -9680,7 +9687,7 @@ mod tree_rows {
             let mut shown = b3_agent("a");
             shown.cli = cli;
             let (window, advanced, _dir, _) = advanced_of(shown.clone(), PoolStatus::default(), Vec::new());
-            let item = ask(&window, |app, cx| app.agent_menu(cx).find_action("agent.auto_approve").map(|a| a.enabled));
+            let item = ask(&window, |app, _| app.agent_menu().find_action("agent.auto_approve").map(|a| a.enabled));
             assert_eq!(item, Some(answers), "{cli:?}: the Agent menu's Auto Approve");
             // (Told as the host tells it, after the stand-in host's own answer of a Claude Code
             // agent to the window's probe.)
@@ -11791,6 +11798,235 @@ mod narrow_pages {
         let with_icon = top(&wide).unwrap();
         let keeps = |nodes: &[olo_kit_base::commands::UiNode]| top(nodes).is_some_and(|y| (y - with_icon).abs() < 20.0);
         folded_shows(&window, 680.0, &[(448.0, "the well's icon", &keeps)]);
+        window.close();
+    }
+}
+
+/// Chords pressed in the Agent tab's terminal, as a person presses them: what the menu bar
+/// has goes by the terminal to the bar, what it keeps goes to its program as its lock lets it.
+/// Each test runs alone, in a process of its own, as Olo Agent Armada (its id), once with a
+/// Mac's keys (⌘, which app_server sends Olo's terminals as the right Ctrl with Shift) and
+/// once with Windows' (Ctrl the command key): the keyboard's profile is the process's.
+#[cfg(test)]
+mod command_keys {
+    use super::*;
+    use crate::projects::test_host::ask;
+    use olo_kit::{MouseButton, WindowHandle};
+    use olo_protocol::shortcuts::{KeyboardProfile, Platform};
+    use std::{sync::mpsc, time::Duration};
+
+    const WAIT: Duration = Duration::from_secs(10);
+    const KEYS: &str = "OLO_ARMADA_TEST_KEYS";
+
+    /// The keys of the run of `test` this is, Olo Agent Armada's id and that platform's
+    /// profile set; none in the run that starts them, once with a Mac's keys and once with
+    /// Windows', each alone in a process of its own.
+    fn keys_of_run(test: &str) -> Option<Platform> {
+        if let Ok(keys) = std::env::var(KEYS) {
+            let platform = if keys == "windows" { Platform::Windows } else { Platform::Mac };
+            olo_kit_base::keys::set_app_id("olo.armada");
+            olo_kit_base::keys::set(&KeyboardProfile::builtin(platform));
+            return Some(platform);
+        }
+        for keys in ["mac", "windows"] {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", test, "--nocapture", "--test-threads", "1"])
+                .env(KEYS, keys)
+                .env("OLO_LANGUAGE", "en")
+                .output()
+                .unwrap();
+            let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            assert!(out.status.success() && said.contains("1 passed"), "with {keys}'s keys: {said}");
+        }
+        None
+    }
+
+    /// A window showing agent `a` (a `cli` one) in the Agent tab, no host connected (as
+    /// while one connects), its terminal holding the keyboard; what is sent to its program,
+    /// heard.
+    fn on_agent(cli: CliKind) -> (WindowHandle<ArmadaApp>, mpsc::Receiver<PtyWrite>) {
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let (tx, typed) = mpsc::channel();
+        ask(&window, move |app, cx| {
+            app.connecting = true;
+            app.pty_tx = tx;
+            app.active_tree = Some("t".into());
+            app.agents = vec![serde_json::from_value(serde_json::json!({ "agent_id": "a", "handle": "a", "tree_id": "t", "cli": cli, "cwd": "/var/tmp", "state": AgentState::Working, "updated_at": 0 })).unwrap()];
+            app.choose_agent("a".into());
+            app.sync_terminal_for_selected(cx);
+            app.tab = MainTab::Agent;
+            cx.invalidate();
+        });
+        to_terminal(&window);
+        (window, typed)
+    }
+
+    /// The keyboard to the Agent tab's terminal, shown.
+    fn to_terminal(window: &WindowHandle<ArmadaApp>) {
+        ask(window, |app, cx| {
+            app.tab = MainTab::Agent;
+            app.terminal.focus(cx);
+            cx.invalidate();
+        });
+        assert!(ask(window, |app, cx| app.terminal.is_focused(cx)), "the terminal hasn't the keyboard");
+    }
+
+    /// The command key's `chord` ("ctrl-shift-c", as the bar has it) pressed and let go as
+    /// `platform`'s keys send it (a Mac's ⌘ comes with the right Ctrl, as app_server sends
+    /// it), and the window still answering.
+    fn press_command(window: &WindowHandle<ArmadaApp>, chord: &str, platform: Platform) {
+        let chord = chord.to_owned();
+        ask(window, move |_, cx| if platform == Platform::Mac { cx.headless_command_key(&chord) } else { cx.headless_key(&chord) })
+            .recv_timeout(WAIT)
+            .expect("the display thread takes the chord");
+        ask(window, |_, _| ());
+    }
+
+    /// `chord` pressed and let go with the left Ctrl, the program's own on a Mac's keys.
+    fn press(window: &WindowHandle<ArmadaApp>, chord: &'static str) {
+        ask(window, move |_, cx| cx.headless_key(chord)).recv_timeout(WAIT).expect("the display thread takes the chord");
+        ask(window, |_, _| ());
+    }
+
+    /// The chord a person presses for shortcut `s`.
+    fn chord(s: &olo_kit_base::keys::Shortcut) -> String {
+        let key = olo_kit::keys::key_name(s.key).expect("a key with a name");
+        format!("{}{}{}{key}", if s.command { "ctrl-" } else { "" }, if s.alt { "alt-" } else { "" }, if s.shift { "shift-" } else { "" })
+    }
+
+    /// Each item of the window's menus that is on and has keys, by its chord, as the bar has
+    /// them now (Close and Quit left out: they end the window, or the test).
+    fn bar_chords(app: &mut ArmadaApp, cx: &mut Cx<ArmadaApp>) -> Vec<(String, String)> {
+        fn walk(items: &[olo_kit::MenuItem], out: &mut Vec<(String, String)>) {
+            for item in items {
+                match item {
+                    olo_kit::MenuItem::Action(a) if a.enabled && !matches!(a.command.as_str(), "close" | "quit") => {
+                        if let Some(s) = a.shortcut {
+                            out.push((chord(&s), a.command.to_string()));
+                        }
+                    }
+                    olo_kit::MenuItem::Submenu(m) => walk(&m.items, out),
+                    _ => {}
+                }
+            }
+        }
+        let mut menus = app.menus(cx);
+        olo_kit::menu::resolve(&mut menus, true);
+        let mut out = Vec::new();
+        for m in &menus {
+            walk(&m.items, &mut out);
+        }
+        out
+    }
+
+    /// The chord of the item for `command`, on now.
+    fn chord_of(window: &WindowHandle<ArmadaApp>, command: &'static str) -> String {
+        let chords = ask(window, bar_chords);
+        chords.iter().find(|(_, c)| c == command).map(|(k, _)| k.clone()).unwrap_or_else(|| panic!("{command} isn't on: {chords:?}"))
+    }
+
+    /// The bytes sent to the program since last asked.
+    fn sent(typed: &mpsc::Receiver<PtyWrite>) -> Vec<u8> {
+        typed.try_iter().flat_map(|w| w.bytes).collect()
+    }
+
+    /// Each chord the bar has, pressed in the terminal, is the bar's, and its program is sent
+    /// nothing of it; Ctrl+E, which no item has, is the program's where the lock lets it
+    /// type: in each of the terminal's locks (an agent's locked and unlocked, a shell's, a
+    /// fork's, an ended job's), the window living on. (Any chord pressed in the terminal ended
+    /// the window's thread: the bar's menus, looked up from inside the terminal, read its
+    /// lock while it was in use. Ben's report, v2026.12.10.2.)
+    #[test]
+    fn the_bars_chords_pressed_in_the_terminal_are_the_bars_in_each_lock() {
+        let Some(platform) = keys_of_run("command_keys::the_bars_chords_pressed_in_the_terminal_are_the_bars_in_each_lock") else { return };
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, typed) = on_agent(CliKind::Claude);
+        let say = ask(&window, |app, _| match app.current_agent().map(|a| app.terminal_lock(&a)) {
+            Some(Lock::Locked(say)) => say,
+            other => panic!("an agent's terminal is locked: {other:?}"),
+        });
+        let locks = [
+            ("locked", Lock::Locked(say.clone()), false),
+            ("unlocked", Lock::Unlocked(say), true),
+            ("a shell's", Lock::Open, true),
+            ("a fork's", Lock::Fork, false),
+            ("an ended job's", Lock::Ended { why: "The job has ended.".into(), was_live: true }, false),
+        ];
+        for (name, lock, types) in locks {
+            let set = lock.clone();
+            ask(&window, move |app, cx| app.terminal.update(cx, |t, cx| t.set_lock(set, cx)));
+            to_terminal(&window);
+            let chords = ask(&window, bar_chords);
+            assert!(chords.iter().any(|(_, c)| c == "refresh"), "{name}: the bar's chords: {chords:?}");
+            let _ = sent(&typed);
+            for (chord, command) in &chords {
+                press_command(&window, chord, platform);
+                assert_eq!(sent(&typed), b"", "{name}: {command}'s {chord} was sent to the program");
+                // (What it did undone where it moves the keyboard: another tab, a field.)
+                let set = lock.clone();
+                ask(&window, move |app, cx| app.terminal.update(cx, |t, cx| t.set_lock(set, cx)));
+                to_terminal(&window);
+            }
+            assert!(!chords.iter().any(|(c, _)| c == "ctrl-e"), "Ctrl+E is an item's");
+            press(&window, "ctrl-e");
+            assert_eq!(sent(&typed), if types { b"\x05".to_vec() } else { Vec::new() }, "{name}: Ctrl+E");
+        }
+        window.close();
+    }
+
+    /// What `tools/dev/armada-copy-check` pressed by hand, until this: in a shell's terminal, Edit ▸
+    /// Select All's and Copy's chords put its screen's words on the clipboard, and Paste's
+    /// sends them to its program; Copy's with nothing selected is the program's Ctrl+C (its
+    /// item off). With an agent's message field holding the keyboard, Edit ▸ Paste puts them
+    /// in the field, and nothing in the terminal.
+    #[test]
+    fn the_terminals_edit_chords_copy_paste_and_interrupt() {
+        let Some(platform) = keys_of_run("command_keys::the_terminals_edit_chords_copy_paste_and_interrupt") else { return };
+        let _lint = olo_kit::lint::Lint::new();
+        const WORD: &str = "copyme-123";
+        let (window, typed) = on_agent(CliKind::Command);
+        ask(&window, |app, cx| app.terminal.update(cx, |t, cx| t.write_vt(format!("$ echo {WORD}\r\n{WORD}\r\n$ ").as_bytes(), cx)));
+        press_command(&window, &chord_of(&window, "terminal.select_all"), platform);
+        let copy = chord_of(&window, "terminal.copy");
+        press_command(&window, &copy, platform);
+        let (tx, rx) = mpsc::channel();
+        olo_kit::clipboard::paste_item(move |item| {
+            let _ = tx.send(item.and_then(|i| i.text()));
+        });
+        let copied = rx.recv_timeout(WAIT).expect("the clipboard answers").unwrap_or_default();
+        assert!(copied.contains(WORD), "copied {copied:?}");
+        let _ = sent(&typed);
+        press_command(&window, &chord_of(&window, "terminal.paste"), platform);
+        let mut pasted = Vec::new();
+        while !String::from_utf8_lossy(&pasted).contains(WORD) {
+            match typed.recv_timeout(WAIT) {
+                Ok(w) => pasted.extend(w.bytes),
+                Err(_) => panic!("nothing pasted to the program: {:?}", String::from_utf8_lossy(&pasted)),
+            }
+        }
+        // (A click in the terminal lets go of the selection.)
+        let term = olo_kit::lint::nodes(&window).into_iter().find(|n| n.role == "Terminal").expect("its terminal is drawn");
+        let at = point(px(term.x + term.width / 2.0), px(term.y + term.height / 2.0));
+        ask(&window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
+        ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, true)).recv_timeout(WAIT).expect("the display thread takes the press");
+        ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
+        assert!(!ask(&window, |app, cx| app.terminal.read(cx).has_selection()), "a click lets go of the selection");
+        let _ = sent(&typed);
+        press_command(&window, &copy, platform);
+        assert_eq!(sent(&typed), b"\x03", "Copy's chord with nothing selected: the program's Ctrl+C");
+        window.close();
+        // (An agent's message field with the keyboard: Edit ▸ Paste, as the menu gives it.)
+        let (window, typed) = on_agent(CliKind::Claude);
+        ask(&window, |app, cx| app.agent_message.field.focus(cx));
+        assert!(ask(&window, |app, cx| app.agent_message.field.is_focused(cx)), "the message field hasn't the keyboard");
+        ask(&window, |app, cx| app.command("terminal.paste", cx));
+        let end = std::time::Instant::now() + WAIT;
+        while !ask(&window, |app, cx| app.agent_message.field.read(cx).text().contains(WORD)) {
+            assert!(std::time::Instant::now() < end, "Edit ▸ Paste put nothing in the message field");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(sent(&typed), b"", "Edit ▸ Paste with the field's keyboard sent the terminal's program something");
         window.close();
     }
 }

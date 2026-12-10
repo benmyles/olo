@@ -990,7 +990,10 @@ opening, the command palette or an agent asking. This is BeOS's
 they showed or a shortcut was looked up. So an item is on or off,
 checked and named as things are when it's chosen, whatever it goes by
 (a child view's state too), and nothing has to remember to say the
-window's body again for the menus' sake. (Made once from a list, a
+window's body again for the menus' sake. They're said as a chord comes,
+before anything in the window has it, and never from inside one of
+your views, so your `menus` may read any view of the window's.
+(Made once from a list, a
 bar's menus were as the last body left them, and an item that was off
 then had no keys: Viewer's Find Again, which goes by what its preview
 has found, did nothing.) The window review fails a bar that isn't made

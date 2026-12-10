@@ -1297,6 +1297,81 @@ fn a_pinned_bar_says_its_menus_said_as_theyre_used() {
     assert_eq!(titles(&after), [tr("File"), tr("View")], "drawn as said");
 }
 
+/// What has the keyboard in [`Asked`], looking the chords pressed in it
+/// up in its window's menu bar itself, as a terminal does to let the
+/// bar's go by (`menu::shortcut_command`): what it found, kept.
+struct Asker {
+    focus: olo_kit::FocusHandle,
+    armed: bool,
+    found: Vec<Option<String>>,
+}
+
+impl View for Asker {
+    type Message = ();
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::InteractiveElement as _;
+        div()
+            .size_full()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|a: &mut Asker, e: &olo_kit::KeyDownEvent, cx| a.found.push(olo_kit::menu::shortcut_command(cx, &e.keystroke))))
+    }
+}
+
+/// A window whose File ▸ Go is on while its [`Asker`] is armed: its menus
+/// read a view of its own, as Viewer's Find Again goes by its preview's,
+/// and Olo Agent Armada's Agent menu by its terminal's lock. How many
+/// times its body ran, kept.
+struct Asked {
+    asker: Child<Asker>,
+    bodies: u32,
+}
+
+impl View for Asked {
+    type Message = ();
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::{Menu, menu::MenuBar};
+        self.bodies += 1;
+        let bar = MenuBar::of(self, cx, |v: &mut Asked, cx| vec![Menu::new("File").item("Go", "go").key("g").enabled(v.asker.read(cx).armed)]);
+        div().size_full().flex().flex_col().child(bar).child(self.asker.element())
+    }
+}
+
+/// A chord pressed where a view looks it up itself finds the bar's
+/// menus as they are when it's pressed, their window's body not run
+/// again since what they go by changed: File ▸ Go's ⌘G, on as its view
+/// is armed, and the program's once it isn't. And the window lives on.
+/// (The menus were said from inside the view that asked, and read it,
+/// taken out of the window while its handler ran: the window's thread
+/// ended at the first chord. Any chord pressed in Olo Agent Armada's
+/// terminal did so, its Agent menu reading the terminal's lock,
+/// 2026-12-10.)
+#[test]
+fn a_chord_a_view_looks_up_itself_finds_the_menus_as_they_are() {
+    let _lint = Lint::new();
+    let window = olo_kit::open_window(WindowOptions::new("Asked", 300.0, 200.0), |cx| {
+        let asker = cx.new_view(|_| Asker { focus: olo_kit::FocusHandle::new(), armed: false, found: Vec::new() });
+        Asked { asker, bodies: 0 }
+    });
+    // (The keyboard given first, and drawn: the presses change only what
+    // the menus go by, which draws nothing.)
+    ask(&window, |v, cx| v.asker.focus(cx));
+    let press = |armed: bool| {
+        let bodies = ask(&window, move |v, cx| {
+            v.asker.update(cx, |a, _| a.armed = armed);
+            v.bodies
+        });
+        ask(&window, |_, cx| cx.headless_key("ctrl-g")).recv_timeout(std::time::Duration::from_secs(10)).expect("the display thread takes the chord");
+        let (found, after) = ask(&window, |v, cx| (v.asker.read(cx).found.last().cloned().flatten(), v.bodies));
+        assert_eq!(after, bodies, "the window's body ran again, and its menus were said by it");
+        found
+    };
+    assert_eq!(press(true).as_deref(), Some("go"), "armed: Go's chord is the bar's");
+    assert_eq!(press(false), None, "not armed: it's the view's own");
+    window.close();
+}
+
 /// A window taller than the room whose view stops making its bar.
 struct Unbarred {
     bar: bool,

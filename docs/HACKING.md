@@ -4784,7 +4784,22 @@ it.
   window's body didn't run as that changed, the item stayed off and ⌘G
   did nothing; Ben, 2026-11-17. Quick Look's the same.) Saying them
   costs 30 to 90 µs a time (Viewer 29, Tracker 72 with 300 files,
-  StyledEdit 92; release), at each key nothing else in the window took.
+  StyledEdit 92; release), once for each chord and at each other key
+  nothing else in the window took.
+  **They're never said from inside a view.** A view whose handler or
+  body is running is taken out of its window, and reading it then
+  (`Child::read`) ends the window's thread, so while one is
+  (`WindowCx::view_in_use`) the menus stay as last said. A chord (Ctrl,
+  the command key, Alt or Super held) has them said as it comes, in the
+  frame's `capture_key_down`, before anything in the window has it
+  (`menu::chord_coming`), and the frame's own lookup for it uses those.
+  So a view that looks a chord up itself (`menu::shortcut_command`:
+  Olo Agent Armada's terminal, Rex, Terminal) finds them as things are,
+  and a window's `menus` may read any view of its own. (Every chord
+  pressed in Olo Agent Armada's terminal had its menus said from inside
+  the terminal's `key_down`, and the Agent menu read the terminal's
+  lock: the window's thread ended, v2026.12.10.2. `tests/lint.rs`,
+  `a_chord_a_view_looks_up_itself_finds_the_menus_as_they_are`.)
   **Find is the same everywhere**: `Menu::find_items(again)` (Find…,
   Find Again, Find Previous; the review fails a window with one of the
   last two and not the other; StyledEdit's and Terminal's Find Previous
@@ -5731,7 +5746,11 @@ it.
   says its menus when its body runs, so whatever an item's `enabled`
   goes by must ask for that body when it changes (Terminal's Copy goes
   by the selection, which draws the screens alone: `Panes` says
-  `Cx.redraw(window)` when there being a selection changes).
+  `Cx.redraw(window)` when there being a selection changes). From a
+  view's key handler they're as said when the chord came, before the
+  view had it (`menu::chord_coming`); a key without Ctrl, Alt or Super
+  finds them as last said, so a view that looks one up says them first
+  (`menus_beginning`, below).
 - `menu::menus_beginning(cx, menus)`: the bar's menus as things are
   now, said outside a body and without drawing it (BeOS's
   `MenusBeginning`), for just before `shortcut_command`: asking for
@@ -43924,12 +43943,14 @@ in it is a fixture, a demo or a painted stand-in):
   the field's, on and off as its own Edit menu has them
   (`ArmadaApp::edit_field`, which counts only the fields drawn now: the
   kit leaves the keyboard in a view taken out of the window, docs/TODO.md).
-  The selection is said to the
-  window's menus by a
-  flag the view keeps (`TerminalView::selection_flag`): the menus are
-  asked while the view is in use, and can't read it.
-  `tools/dev/armada-copy-check` presses ⌘A, ⌘C and ⌘V through
-  app_server.
+  The selection and the lock are said to the window's menus by what the
+  view shares (`TerminalView::selection_flag`, `lock_flag`): Edit ▸ Copy
+  and Agent ▸ Unlock Terminal… go by those, and the menus never read the
+  terminal itself. `command_keys` in `main.rs` presses every chord of the
+  bar in the terminal, in each of its locks, and Edit's chords as a
+  person does, with a Mac's keys (⌘ as app_server sends it, the right
+  Ctrl with Shift: `WindowCx::headless_command_key`) and with Windows'.
+  app_server's own sending is its `keymap` tests' (`terminals_keep_ctrl`).
   **The daemon's terminal is the PTY's own and answers what a program asks
   of it** (`GhosttyTerminal::vt_write_answering`: where the cursor is,
   what the terminal is, a mode, a colour); the app's is a mirror and
