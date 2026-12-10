@@ -7662,13 +7662,14 @@ mod tree_rows {
     }
 
     /// Status ▸ Jobs as a person meets it: the archived out of the list and its count until
-    /// the Status filter names them; several jobs selected by the keyboard (⇧↓, Ctrl+A) and
+    /// the Status filter names them; the filters reached by Tab from the search; several
+    /// jobs selected by the keyboard (⇧↓, Ctrl+A) and
     /// said in a job's place, whose Archive asks the host for each that can be archived; a
     /// host older than archiving refuses in words and is asked nothing; a slot chosen under
     /// the list says who holds it, a job by its name (pressed, it is chosen in the list) and
     /// someone's own command as no job; the slots sorted by a header, a row pressed is the
-    /// slot it shows. (New: no archive, one row at a time, a slot said "2 of 32" and nothing
-    /// of who, and headers that sorted nothing.)
+    /// slot it shows. (New: no archive, one row at a time, filters Tab passed over, a slot
+    /// said "2 of 32" and nothing of who, and headers that sorted nothing.)
     #[test]
     fn jobs_are_archived_several_at_once_and_a_slot_says_who_holds_it() {
         let _lint = olo_kit::lint::Lint::new();
@@ -7715,6 +7716,16 @@ mod tree_rows {
         assert_eq!(listed(&window), ["smoke"]);
         assert!(says(&window, "1 job"));
         ask(&window, |app, cx| app.message(Msg::Jobs(crate::jobs_view::JobsMsg::Filtered(String::new())), cx));
+        // (The keyboard alone: Tab goes from the search to the Status filter's menu, then to
+        // Asked By's. Fault: the four filters were passed over, the search's Tab going to
+        // the list.)
+        let focused = |window: &WindowHandle<ArmadaApp>| nodes(window).into_iter().find(|n| n.focused).map(|n| (n.role, n.name.unwrap_or_default()));
+        press(&window, "TextInput", "Search");
+        assert_eq!(focused(&window).map(|f| f.0), Some("TextInput".to_owned()), "the search didn't take the keyboard");
+        key(&window, "tab");
+        assert_eq!(focused(&window), Some(("ComboBox".to_owned(), "Status".to_owned())), "Tab passed over the Status filter");
+        key(&window, "tab");
+        assert_eq!(focused(&window), Some(("ComboBox".to_owned(), "Asked By".to_owned())), "Tab passed over the Asked By filter");
 
         press(&window, "Row", "deploy");
         key(&window, "shift-down");

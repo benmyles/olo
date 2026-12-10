@@ -2904,7 +2904,10 @@ before key listeners. `FilterBar::new(id, text, facets).max_width(w)
 .on_change(|text, cx| …)` is the bar as an element
 (`FilterBar::width(text, facets)`, about: each menu is sized from
 its text as shaped in the window, and a pixel more, so rounding to
-device pixels never cuts it short); its menus are kit popups. In less
+device pixels never cuts it short); its menus are kit popups, each
+a Tab stop that Space opens, its words underlined while it has the
+keyboard, as a menu field's (Clear too; the Jobs view's four had been
+passed over, 2026-12-10). In less
 room across than its menus take (`max_width`: a window a third of a
 screen wide), they go on in rows under it, each whole (one wider than
 the room alone cut to it), each row's last menu widened so every row
