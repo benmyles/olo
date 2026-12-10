@@ -90,8 +90,8 @@ struct CoordState {
     holds: HashMap<(String, Point), (bool, bool)>,
     /// Running jobs on a terminal that may be waiting there for an answer ([`Asking`]).
     asking: HashSet<String>,
-    /// Told when a job on a terminal may be asking, once a spell: the engine's, which tells
-    /// its asker ([`JobRunner::on_job_asking`]).
+    /// Keeps the notice of a job on a terminal that may be asking, once a spell: the
+    /// engine's, which tells its asker ([`JobRunner::on_job_asking`]).
     told_asking: Option<JobAsking>,
 }
 
@@ -103,8 +103,10 @@ pub type JobEnd = Arc<dyn Fn(&JobRecord) -> Option<Give> + Send + Sync>;
 /// Words kept, given as this is called.
 pub type Give = Box<dyn FnOnce() + Send>;
 
-/// What is told when a job on a terminal may be asking ([`JobRunner::on_job_asking`]).
-pub type JobAsking = Arc<dyn Fn(&JobRecord) + Send + Sync>;
+/// What is told when a job on a terminal may be asking ([`JobRunner::on_job_asking`]), with
+/// its last lines as its spell had them: kept as it is said to ask, before its waiters are
+/// woken; what it returns is given after, outside [`Asking::order`].
+pub type JobAsking = Arc<dyn Fn(&JobRecord, &[String]) -> Option<Give> + Send + Sync>;
 
 /// An agent's job's init and environment, made from its record: none where its agent is
 /// gone ([`JobRunner::on_agents_job`]).
@@ -141,10 +143,24 @@ struct Asking {
     /// Its runner gone ([`JobRunner`]'s drop, under `jobs`' lock): the watch ends, and lets
     /// go of the database it holds.
     closed: std::sync::atomic::AtomicBool,
+    /// The order of the changes to a job's asking: a spell found asking (its record, its
+    /// event and its notice kept, then its waiters woken), an answer, and a job writing
+    /// again. Held across those writes, so an answer's "no longer" is never written before
+    /// a late "asks" of the spell it answered, and an answer made at `oa job wait`'s word
+    /// comes after the notice. Under it the table (`jobs`) and the runner's lock are each
+    /// taken for a moment, never across a write, and it is never taken under either: nothing
+    /// that starts, ends, cancels or waits for a job waits on it. Who waits on it: an
+    /// answer's request (`oa job input`, a person's Enter at a job's terminal), its keys
+    /// already written, behind one notice's writes (its record, its event, its asker's
+    /// entry: each at most the database's 5 s busy wait); and the watch, behind an answer's
+    /// two (its record, its event).
+    order: StdMutex<()>,
 }
 
 struct Watched {
     sess: Arc<PtySession>,
+    /// Its log, whose last lines its asker is told as a spell is found asking.
+    log: PathBuf,
     /// The spell last looked at (when its program last wrote, as it was then).
     spell: Option<u64>,
     /// Said to be asking, in that spell.
@@ -233,6 +249,7 @@ impl JobRunner {
             quiet: StdMutex::new((QUIET_BEFORE_LOOK, olo_armada_pty::job::KEPT_MOST, olo_armada_pty::job::HELD_MOST)),
             started: std::sync::Once::new(),
             closed: std::sync::atomic::AtomicBool::new(false),
+            order: StdMutex::new(()),
         });
         Self {
             db,
@@ -258,7 +275,8 @@ impl JobRunner {
         *self.events.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
     }
 
-    /// `told` is told when a job on a terminal may be asking, once a quiet spell.
+    /// `told` keeps the notice of a job on a terminal that may be asking, once a quiet
+    /// spell, before its waiters are woken; what it returns is given after.
     pub fn on_job_asking(&self, told: JobAsking) {
         self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).told_asking = Some(told);
     }
@@ -277,18 +295,27 @@ impl JobRunner {
     /// `oa job wait` answered at once that it asked, and an agent's loop of waiting and
     /// answering answered twice. And the spell read once the answer was written was the
     /// answer's echo's, or its program's next question's, written at once: that question
-    /// was never called asking, and `oa job wait` waited out its time on it.)
+    /// was never called asking, and `oa job wait` waited out its time on it.) Its asking
+    /// ends only where the spell asking is the one it answered: marked after its program's
+    /// next question was found asking, it ended that question's asking, and a spell is
+    /// looked at once, so that question was never said to ask again. In
+    /// [`Asking::order`], after any notice under way.
     pub fn answered(&self, job_id: &str, spell: Option<u64>) {
         #[cfg(test)]
         self.answer_hold.here(&(job_id.to_owned(), String::new()));
+        let order = self.asking.order.lock().unwrap_or_else(|e| e.into_inner());
         let mut jobs = self.asking.jobs.lock().unwrap_or_else(|e| e.into_inner());
         let Some(w) = jobs.get_mut(job_id) else { return };
         w.answered = spell;
-        let was = std::mem::replace(&mut w.asking, false);
+        let was = w.asking && w.spell == spell;
+        if was {
+            w.asking = false;
+        }
         drop(jobs);
         if was {
-            asking_changed(&self.db, &self.coord, &self.push_tx, job_id, false, true);
+            no_longer_asking(&self.db, &self.coord, &self.push_tx, job_id, true);
         }
+        drop(order);
     }
 
     /// The quiet spell job `job_id`'s terminal is in (when its program last wrote), while
@@ -559,8 +586,8 @@ impl JobRunner {
             }
             // (One that may be waiting at its terminal for an answer is said to be, at once:
             // waited through, an agent's wait for it ended only with its time.)
-            // (Its record says what woke it: saved just after the runner's word, read before,
-            // it said running and not asking, and `oa job wait` ended as at its time.)
+            // (Said as the runner's word says, which its record is saved before:
+            // `said_asking`.)
             if st.asking.contains(job_id) {
                 drop(st);
                 let mut rec = self.db.get_job(job_id).map_err(|e| e.to_string())?.ok_or_else(|| format!("job `{job_id}` not found"))?;
@@ -927,8 +954,10 @@ impl JobRunner {
     /// The thread that watches the jobs on a terminal for a quiet spell, started with the
     /// first: asleep while none is due a look, woken by the next one due, by a job's output
     /// after a look, and by a job started. Each spell is looked at once
-    /// ([`PtySession::waits_at_its_terminal`]); a job found asking is said to be (its record,
-    /// an event, its asker told: [`Self::asking_changed`]), and no longer as it writes again.
+    /// ([`PtySession::waits_at_its_terminal`]), its last lines read as it is looked at; a
+    /// job found asking is said to be (its record, an event and its asker's notice, then its
+    /// waiters woken: [`said_asking`]), and no longer as it writes again, each in
+    /// [`Asking::order`].
     fn watch_asking(&self) {
         let asking = self.asking.clone();
         let (db, coord, push_tx) = (self.db.clone(), self.coord.clone(), self.push_tx.clone());
@@ -954,39 +983,63 @@ impl JobRunner {
                         }
                         let at = since.saturating_add(quiet);
                         if now >= at {
-                            look.push((id.clone(), w.sess.clone(), since));
+                            look.push((id.clone(), w.sess.clone(), w.log.clone(), since));
                         } else {
                             due = Some(due.map_or(at, |d| d.min(at)));
                         }
                     }
                     if !look.is_empty() || !wrote.is_empty() {
                         drop(jobs);
-                        for id in wrote {
-                            asking_changed(&db, &coord, &push_tx, &id, false, false);
+                        if !wrote.is_empty() {
+                            let order = asking.order.lock().unwrap_or_else(|e| e.into_inner());
+                            for id in wrote {
+                                no_longer_asking(&db, &coord, &push_tx, &id, false);
+                            }
+                            drop(order);
                         }
                         let mut found = Vec::new();
-                        for (id, sess, since) in look {
+                        for (id, sess, log, since) in look {
                             let Some(term) = &sess.job else { continue };
                             if !term.looked_at(since) {
                                 continue;
                             }
-                            let asks = sess.waits_at_its_terminal();
-                            found.push((id, since, asks));
+                            // (Its last lines read now, outside every lock, as its spell has
+                            // them: its asker is told those, never what it wrote after, and
+                            // written meanwhile it asks no longer.)
+                            let last = sess.waits_at_its_terminal().then(|| last_lines(&log)).filter(|_| term.quiet_since().0 == since);
+                            found.push((id, since, last));
                         }
+                        let mut asked = Vec::new();
                         jobs = asking.jobs.lock().unwrap_or_else(|e| e.into_inner());
-                        let mut told = Vec::new();
-                        for (id, since, asks) in found {
+                        for (id, since, last) in found {
                             if let Some(w) = jobs.get_mut(&id) {
                                 w.spell = Some(since);
-                                if asks && !w.asking && w.answered != Some(since) {
-                                    w.asking = true;
-                                    told.push(id);
+                                if let Some(last) = last {
+                                    asked.push((id, since, last));
                                 }
                             }
                         }
                         drop(jobs);
-                        for id in told {
-                            asking_changed(&db, &coord, &push_tx, &id, true, false);
+                        for (id, since, last) in asked {
+                            #[cfg(test)]
+                            hold_here(&coord, &id, Point::Asking);
+                            let order = asking.order.lock().unwrap_or_else(|e| e.into_inner());
+                            // (Still its spell, and not answered: an answer is marked in the
+                            // order, never between this and its waiters woken.)
+                            let asks = asking.jobs.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&id).is_some_and(|w| {
+                                let asks = !w.asking && w.answered != Some(since) && w.sess.job.as_ref().is_some_and(|t| t.quiet_since().0 == since);
+                                if asks {
+                                    w.asking = true;
+                                }
+                                asks
+                            });
+                            let given = if asks { said_asking(&db, &coord, &push_tx, &id, &last) } else { None };
+                            drop(order);
+                            if let Some(give) = given {
+                                give();
+                            }
+                            #[cfg(test)]
+                            hold_here(&coord, &id, Point::Asked);
                         }
                         jobs = asking.jobs.lock().unwrap_or_else(|e| e.into_inner());
                         continue;
@@ -1018,7 +1071,7 @@ impl JobRunner {
             let pid = entry.entry.pid as i32;
             let job = self.db.get_job(&entry.job_id).ok().flatten().filter(|j| j.status == JobStatus::Running && j.tty && j.pid == Some(pid));
             let log = job.as_ref().and_then(|j| open_log(Path::new(j.output_path.as_deref().unwrap_or_default()), false).ok());
-            let (Some(_), Some(log)) = (job, log) else {
+            let (Some(job), Some(log)) = (job, log) else {
                 // SAFETY: inherited from the build before, no one's here.
                 unsafe { libc::close(entry.entry.master_fd) };
                 continue;
@@ -1033,7 +1086,8 @@ impl JobRunner {
             // SAFETY: as this function's caller vouches.
             match unsafe { self.ptys.adopt_job(&entry, term, events.clone()) } {
                 Ok(sess) => {
-                    self.asking.jobs.lock().unwrap_or_else(|e| e.into_inner()).insert(entry.job_id.clone(), Watched { sess, spell: None, asking: false, answered: None });
+                    let log = PathBuf::from(job.output_path.unwrap_or_default());
+                    self.asking.jobs.lock().unwrap_or_else(|e| e.into_inner()).insert(entry.job_id.clone(), Watched { sess, log, spell: None, asking: false, answered: None });
                     taken += 1;
                 }
                 Err(e) => tracing::warn!(job = %entry.job_id, "a job's terminal handed over couldn't be taken up: {e}"),
@@ -1700,7 +1754,8 @@ fn on_a_terminal<T>(
         let _ = wait_pid(pid);
         return (Err(std::io::Error::from_raw_os_error(libc::ECANCELED)), Some((pid, saved)));
     }
-    asking.jobs.lock().unwrap_or_else(|e| e.into_inner()).insert(job.job_id.clone(), Watched { sess: sess.clone(), spell: None, asking: false, answered: None });
+    let log = PathBuf::from(job.output_path.as_deref().unwrap_or_default());
+    asking.jobs.lock().unwrap_or_else(|e| e.into_inner()).insert(job.job_id.clone(), Watched { sess: sess.clone(), log, spell: None, asking: false, answered: None });
     asking.woken.notify_all();
     (Ok(Started::Terminal(sess)), Some((pid, saved)))
 }
@@ -2190,6 +2245,11 @@ pub(crate) enum Point {
     /// A cancel asked of it, by its id, not yet kept in its record: the runner's lock let go
     /// while it is held.
     Cancelling,
+    /// On a terminal, a spell found asking, its last lines read, its telling not begun:
+    /// outside [`Asking::order`]. (Keyed by the job's id: the watch knows no names.)
+    Asking,
+    /// That spell's telling over, said to ask or not, the order let go (by its id too).
+    Asked,
 }
 
 /// A test's hold of job `name` at `point` ([`JobRunner::hold_at`]): the first to come there
@@ -2371,45 +2431,65 @@ fn finish(
     ended(coord, job)
 }
 
-/// Running job `job_id` on a terminal may be waiting there for an answer (`asks`), or no
-/// longer (written again, or `answered`): its record (`asking`) and the runner's word for its
-/// waiters, an event ([`EventKind::JobAsking`]: Activity's, and the app's list asked again),
-/// and, asking, the engine told, which tells its asker ([`JobRunner::on_job_asking`]).
-/// Nothing where it has ended meanwhile.
-fn asking_changed(db: &Db, coord: &(StdMutex<CoordState>, Condvar), push_tx: &olo_sync::Mutex<Vec<(u64, SyncSender<ServerPush>)>>, job_id: &str, asks: bool, answered: bool) {
+/// Job `job_id`, on a terminal, found asking in a spell its table now says asks, in
+/// [`Asking::order`]: its record, an event ([`EventKind::JobAsking`]: Activity's, and the
+/// app's list asked again) and its asker's notice kept ([`JobRunner::on_job_asking`]), with
+/// its last lines as that spell had them (`last`); only then the runner's word, its waiters
+/// woken, so an answer made at `oa job wait`'s word follows its notice. (Its waiters were
+/// woken first, the notice's words read from its log after: an answer made at once and its
+/// program's next question came before them, under load, and the notice of the question
+/// answered named the next, which was then told again.) What is kept is returned, to be
+/// given outside the order. Nothing where it has ended meanwhile.
+fn said_asking(db: &Db, coord: &(StdMutex<CoordState>, Condvar), push_tx: &olo_sync::Mutex<Vec<(u64, SyncSender<ServerPush>)>>, job_id: &str, last: &[String]) -> Option<Give> {
     let told = {
+        let st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
+        if !st.active.contains(job_id) {
+            return None;
+        }
+        st.told_asking.clone()
+    };
+    let Ok(Some(job)) = db.set_job_asking(job_id, true) else { return None };
+    let summary = format!("job `{}` may be waiting at its terminal for an answer", job.name);
+    emit_event(db, push_tx, &job.tree_id, job.requested_by.as_deref(), EventKind::JobAsking, summary, serde_json::to_value(&job).unwrap_or_default());
+    let kept = told.and_then(|told| told(&job, last));
+    let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
+    if st.active.contains(job_id) {
+        st.asking.insert(job_id.to_owned());
+        drop(st);
+        coord.1.notify_all();
+    }
+    kept
+}
+
+/// Job `job_id`, on a terminal, asks no longer, in [`Asking::order`]: `answered` (Enter
+/// pressed at it), or writing again. The runner's word first, so `oa job wait` stops saying
+/// it asks at once; then its record and an event. Nothing where it has ended meanwhile.
+fn no_longer_asking(db: &Db, coord: &(StdMutex<CoordState>, Condvar), push_tx: &olo_sync::Mutex<Vec<(u64, SyncSender<ServerPush>)>>, job_id: &str, answered: bool) {
+    {
         let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
         if !st.active.contains(job_id) {
             return;
         }
-        if asks {
-            st.asking.insert(job_id.to_owned());
-        } else {
-            st.asking.remove(job_id);
-        }
-        st.told_asking.clone()
-    };
-    coord.1.notify_all();
-    let Ok(Some(job)) = db.set_job_asking(job_id, asks) else { return };
-    let summary = match (asks, answered) {
-        (true, _) => format!("job `{}` may be waiting at its terminal for an answer", job.name),
-        (false, true) => format!("job `{}` was answered at its terminal", job.name),
-        (false, false) => format!("job `{}` is writing again", job.name),
-    };
-    emit_event(db, push_tx, &job.tree_id, job.requested_by.as_deref(), EventKind::JobAsking, summary, serde_json::to_value(&job).unwrap_or_default());
-    if asks && let Some(told) = told {
-        told(&job);
+        st.asking.remove(job_id);
     }
+    coord.1.notify_all();
+    let Ok(Some(job)) = db.set_job_asking(job_id, false) else { return };
+    let summary = if answered { format!("job `{}` was answered at its terminal", job.name) } else { format!("job `{}` is writing again", job.name) };
+    emit_event(db, push_tx, &job.tree_id, job.requested_by.as_deref(), EventKind::JobAsking, summary, serde_json::to_value(&job).unwrap_or_default());
+}
+
+/// The last lines of a job's log as its terminal shows them, four at most and none blank:
+/// read as a spell is found asking, what its asker is told of it ([`asking_words`]).
+fn last_lines(log: &Path) -> Vec<String> {
+    let tail = olo_armada_proto::job_log::plain_text(&read_file_tail_bytes(log, 4096));
+    let last: Vec<&str> = tail.lines().filter(|l| !l.trim().is_empty()).collect();
+    last[last.len().saturating_sub(4)..].iter().map(|l| (*l).to_owned()).collect()
 }
 
 /// What the agent that asked for `job` is told when it may be waiting at its terminal for an
-/// answer ([`JobRunner::on_job_asking`]): its last lines as its terminal shows them, and how
-/// to answer it, interrupt it or cancel it.
-pub fn asking_words(job: &JobRecord) -> String {
-    let log = job.output_path.as_deref().unwrap_or_default();
-    let tail = olo_armada_proto::job_log::plain_text(&read_file_tail_bytes(Path::new(log), 4096));
-    let last: Vec<&str> = tail.lines().filter(|l| !l.trim().is_empty()).collect();
-    let last = &last[last.len().saturating_sub(4)..];
+/// answer ([`JobRunner::on_job_asking`]): its last lines (`last`, as the spell found asking
+/// had them: [`last_lines`]), and how to answer it, interrupt it or cancel it.
+pub fn asking_words(job: &JobRecord, last: &[String]) -> String {
     let mut out = format!(
         "Job `{0}` ({1}) may be waiting at its terminal for an answer: it has written nothing for a while and is reading its terminal. Answer it with `oa job input {1} TEXT` (Enter is pressed after it; `--file F` for an answer that shouldn't be on a command line), interrupt it with `oa job input {1} --key ctrl-c`, or cancel it: `oa job cancel {1}`. What it has written: `oa job log {1}`.",
         job.name, job.job_id

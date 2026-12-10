@@ -716,17 +716,15 @@ impl ArmadaEngine {
     }
 
     /// The agent that asked for `job`, on a terminal, told that it may be waiting there for
-    /// an answer, once a quiet spell (`crate::jobs`): `--quiet` or not, for its end is
-    /// still to come and nothing else would say why it doesn't. Not for a person's job,
-    /// one a person ran again, nor one a command asked for ([`Self::keep_own_words`]):
-    /// theirs, in Activity, the Jobs view and `oa job wait` (which answers that it asks).
-    pub(crate) fn tell_job_asking(&self, job: &olo_armada_proto::JobRecord) {
-        let Some(handle) = job.requested_by.as_deref().filter(|by| !by.starts_with('@')) else { return };
-        if job.rerun_by.is_none()
-            && let Some(kept) = self.keep_own_words(&job.tree_id, handle, &crate::jobs::asking_words(job), InboxKind::JobAsking)
-        {
-            self.give_own_words(kept);
-        }
+    /// an answer, once a quiet spell (`crate::jobs`), its last lines as that spell had them
+    /// (`last`): `--quiet` or not, for its end is still to come and nothing else would say
+    /// why it doesn't. Not for a person's job, one a person ran again, nor one a command
+    /// asked for ([`Self::keep_own_words`]): theirs, in Activity, the Jobs view and `oa job
+    /// wait` (which answers that it asks). Kept now, before the job's waiters are woken; given
+    /// by [`Self::give_own_words`] after.
+    pub(crate) fn keep_job_asking(&self, job: &olo_armada_proto::JobRecord, last: &[String]) -> Option<OwnWords> {
+        let handle = job.requested_by.as_deref().filter(|by| !by.starts_with('@'))?;
+        job.rerun_by.is_none().then(|| self.keep_own_words(&job.tree_id, handle, &crate::jobs::asking_words(job, last), InboxKind::JobAsking)).flatten()
     }
 
     /// Agent `handle` of `tree` told `words`, the daemon's own, of what ran for it: an entry

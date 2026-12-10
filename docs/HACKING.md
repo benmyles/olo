@@ -43478,7 +43478,21 @@ in it is a fixture, a demo or a painted stand-in):
     asker is told once a spell (`InboxKind::JobAsking`, how to answer,
     interrupt or cancel it, and its last lines; a command never), and `oa job wait`
     answers at once, exit 123 (`EXIT_ASKING`), with how to answer it:
-    an agent's loop never waits for good without a word. Output clears
+    an agent's loop never waits for good without a word. These are
+    made in that order under one lock of their own (`Asking::order`),
+    which nothing that starts, ends, cancels or waits for a job takes.
+    The notice is kept before the waiters are woken, and its last lines
+    are read when the spell is looked at, so an answer made at `oa job
+    wait`'s word comes after the notice. An answer is marked under the
+    same lock. One made by another road while the spell is being found
+    asking (`oa job input` with no wait, a person's keys) is never told
+    of, and a late "asks" never overwrites its "no longer". An answer's
+    request can wait behind one notice's writes, each at most the
+    database's 5 s busy wait. Before this order the waiters were woken
+    first and the notice's words read from the log after; under load an
+    answer and the job's next question came in between, the notice
+    named that next question, and its asker was told of it twice.
+    Output clears
     it ("writing again"), and so does an answer, at once (Enter typed
     at its terminal: `oa job input`, a person's keys;
     `JobRunner::answered`), for the rest of its quiet spell: answered
@@ -43487,9 +43501,12 @@ in it is a fixture, a demo or a painted stand-in):
     its terminal was in before the answer was written
     (`JobRunner::spell_of`): read once it was written, it was the
     answer's echo's or the next question's, and a job that asked again at
-    once was never said to. A waiter woken by its asking
-    is given a record that says so (`wait_job`: the record is saved
-    just after the runner's word, and read before it said not asking).
+    once was never said to. An answer ends only the asking of the spell
+    it answered. An answer marked after the next question was found
+    asking used to end that question's asking, and the question was
+    never said to ask again. A waiter woken by its asking is given a
+    record that says so (`wait_job` reads it from the runner's word,
+    and the record is saved before that word).
     What neither sign sees is never called asking: a program that isn't this account's to look at reading
     with echo on (sudo is setuid: its `/proc/PID/syscall` is not
     readable by the account, nor is what it runs: a question asked

@@ -997,11 +997,13 @@ impl ArmadaEngine {
                 let engine = weak.upgrade()?;
                 engine.agents_job_of(job)
             }));
+            // (A job that may be asking told to the agent that asked for it: kept before its
+            // waiters are woken, given after, as its end is.)
             let weak = Arc::downgrade(&engine);
-            engine.jobs.on_job_asking(Arc::new(move |job| {
-                if let Some(engine) = weak.upgrade() {
-                    engine.tell_job_asking(job);
-                }
+            engine.jobs.on_job_asking(Arc::new(move |job, last| {
+                let engine = weak.upgrade()?;
+                let kept = engine.keep_job_asking(job, last)?;
+                Some(Box::new(move || engine.give_own_words(kept)) as crate::jobs::Give)
             }));
             // (A job's terminal's output to the channels attached to it alone.)
             engine.jobs.terminal_events(engine.forwarder("jobs", Some(Arc::downgrade(&engine))));
@@ -10062,6 +10064,149 @@ for i in range(0, len(args), 2):
         assert_eq!(told().iter().filter(|said| said.contains("Town?")).count(), 1, "{:?}", told());
         assert!(ask(&eng, &b1, Request::JobInput { job_id: id.clone(), bytes: b"Leeds".to_vec(), keys: vec!["enter".into()] }).ok);
         let finished = ask(&eng, &b1, Request::JobWait { job_id: id.clone(), timeout_secs: 20 });
+        assert!(matches!(finished.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Succeeded), "{finished:?}");
+        ended(eng);
+    }
+
+    /// A job on a terminal, asking, for its tests of the order its asking is told in: agent
+    /// `b-1` (a harness, not running) asks for it to run `script`; the engine, its folder,
+    /// `b-1` and the job's id.
+    fn an_asking_job(script: &str) -> (Arc<ArmadaEngine>, TestDir, CallerContext, String) {
+        let (eng, dir) = test_engine();
+        eng.jobs.limits_for_tests(Duration::from_millis(300), olo_armada_pty::job::KEPT_MOST, olo_armada_pty::job::HELD_MOST);
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: AgentManifest::minimal("t", "b-1", CliKind::Claude, &cwd), start_now: false }).ok);
+        let b1 = agent_caller(&eng, "t", "b-1");
+        let reply = ask(
+            &eng,
+            &b1,
+            Request::JobRun {
+                tree_id: "t".into(),
+                name: "asks".into(),
+                command: vec!["sh".into(), "-c".into(), script.into()],
+                cwd,
+                lock_name: None,
+                slot_name: None,
+                output_path: None,
+                retry_on_capacity: false,
+                quiet: false,
+                no_tty: false,
+            },
+        );
+        let Some(ResponseData::Job(job)) = reply.data else { panic!("{:?}", reply.error) };
+        (eng, dir, b1, job.job_id)
+    }
+
+    /// What `b-1` has been told of its jobs asking.
+    fn told_asking(eng: &ArmadaEngine) -> Vec<String> {
+        eng.db.list_inbox("t", "b-1", false).unwrap().into_iter().filter(|i| i.kind == olo_armada_proto::InboxKind::JobAsking).map(|i| i.body).collect()
+    }
+
+    /// Every hold of the job runner's let go however a test ends: a failure otherwise leaves
+    /// the asking watch held for good, and the engine's end waiting on it.
+    struct LetGoAll<'a>(&'a crate::jobs::JobRunner);
+    impl Drop for LetGoAll<'_> {
+        fn drop(&mut self) {
+            self.0.let_go_all();
+        }
+    }
+
+    /// A job's question is told to its asker before `oa job wait` says it asks, in the words
+    /// of that question alone: an answer made at the wait's word follows its notice. (The
+    /// fault: its waiters were woken first and the notice's words read from its log after;
+    /// under load an answer made at once, and the job's next question, came before them, so
+    /// the notice of the question answered named the next, which was told again.)
+    #[test]
+    fn a_jobs_question_is_told_to_its_asker_before_its_wait_says_it_asks() {
+        let (eng, _dir, b1, id) = an_asking_job(r#"printf 'Name? '; read a; echo "hi $a""#);
+        let free = LetGoAll(&eng.jobs);
+        eng.jobs.hold_at(&id, crate::jobs::Point::Asking);
+        let (waited, told_then) = std::thread::scope(|s| {
+            let waiting = s.spawn(|| {
+                let waited = ask(&eng, &b1, Request::JobWait { job_id: id.clone(), timeout_secs: 30 });
+                (waited, told_asking(&eng))
+            });
+            assert!(eng.jobs.reached(&id, crate::jobs::Point::Asking, 30), "its question never found asking");
+            eng.jobs.let_go(&id, crate::jobs::Point::Asking);
+            waiting.join().unwrap()
+        });
+        assert!(matches!(waited.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Running && j.asking), "{waited:?}");
+        assert_eq!(told_then.len(), 1, "`oa job wait` said it asks before its asker was told: {told_then:?}");
+        assert!(told_then[0].ends_with("Its last lines:\n  Name? "), "{told_then:?}");
+        assert!(ask(&eng, &b1, Request::JobInput { job_id: id.clone(), bytes: b"ana".to_vec(), keys: vec!["enter".into()] }).ok);
+        let finished = ask(&eng, &b1, Request::JobWait { job_id: id, timeout_secs: 20 });
+        assert!(matches!(finished.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Succeeded), "{finished:?}");
+        drop(free);
+        ended(eng);
+    }
+
+    /// A question answered by another road than `oa job wait`'s word (`oa job input` with no
+    /// wait, a person's keys) as it is found asking is neither told to its asker nor left
+    /// said to ask: its notice is made only while its spell still asks, decided in the order
+    /// every answer is marked in, and an answer's "no longer" is never written over by a late
+    /// "asks". The job's next question is told once, in its own words. (The fault: the notice
+    /// was made whatever came between, its words read from the log as it then was, naming the
+    /// next question, which was told again; and a late "asks", written after the answer's
+    /// "no longer", left its record asking.)
+    #[test]
+    fn a_question_answered_as_it_is_found_asking_is_neither_told_nor_left_asking() {
+        let (eng, _dir, b1, id) = an_asking_job(r#"printf 'Name? '; read a; printf 'Town? '; read b; echo "hi $a of $b""#);
+        let free = LetGoAll(&eng.jobs);
+        let screen = || eng.jobs.terminal(&id).map(|sess| sess.plain_text(20)).unwrap_or_default();
+        eng.jobs.hold_at(&id, crate::jobs::Point::Asking);
+        eng.jobs.hold_at(&id, crate::jobs::Point::Asked);
+        assert!(eng.jobs.reached(&id, crate::jobs::Point::Asking, 30), "its question never found asking");
+        assert!(ask(&eng, &b1, Request::JobInput { job_id: id.clone(), bytes: b"ana".to_vec(), keys: vec!["enter".into()] }).ok);
+        until("its next question on its terminal", 30, &|| screen().contains("Town?"));
+        eng.jobs.let_go(&id, crate::jobs::Point::Asking);
+        assert!(eng.jobs.reached(&id, crate::jobs::Point::Asked, 30), "its question's telling never ended");
+        assert!(!eng.db.get_job(&id).unwrap().unwrap().asking, "its record says it asks, its question answered");
+        assert!(told_asking(&eng).is_empty(), "told of a question answered: {:?}", told_asking(&eng));
+        eng.jobs.let_go(&id, crate::jobs::Point::Asked);
+        let waited = ask(&eng, &b1, Request::JobWait { job_id: id.clone(), timeout_secs: 20 });
+        assert!(matches!(waited.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Running && j.asking), "its next question not said to ask: {waited:?}\n{}", screen());
+        let said = told_asking(&eng);
+        assert!(said.len() == 1 && said[0].ends_with("Its last lines:\n  Name? ana\n  Town? "), "{said:?}");
+        assert!(ask(&eng, &b1, Request::JobInput { job_id: id.clone(), bytes: b"Leeds".to_vec(), keys: vec!["enter".into()] }).ok);
+        let finished = ask(&eng, &b1, Request::JobWait { job_id: id, timeout_secs: 20 });
+        assert!(matches!(finished.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Succeeded), "{finished:?}");
+        drop(free);
+        ended(eng);
+    }
+
+    /// An answer marked after its job's next question was found asking ends no question's
+    /// asking but its own: the next is still said to ask. (The fault: an answer's mark ended
+    /// whatever spell was asking; a spell is looked at once, so the next question was never
+    /// said to ask again, and `oa job wait` waited out its time on it.)
+    #[test]
+    fn an_answer_marked_late_leaves_the_next_question_asking() {
+        let (eng, _dir, b1, id) = an_asking_job(r#"printf 'Name? '; read a; printf 'Town? '; read b; echo "hi $a of $b""#);
+        let asking =
+            || matches!(ask(&eng, &b1, Request::JobWait { job_id: id.clone(), timeout_secs: 20 }).data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Running && j.asking);
+        assert!(asking(), "its first question not said to ask");
+        // (Let go however the scope ends: a failure in it otherwise waits for good on the
+        // answer it holds.)
+        struct LetGo<'a>(&'a deliver::AgentHold);
+        impl Drop for LetGo<'_> {
+            fn drop(&mut self) {
+                self.0.let_go();
+            }
+        }
+        eng.jobs.answer_hold.hold((id.clone(), String::new()));
+        std::thread::scope(|s| {
+            let held = LetGo(&eng.jobs.answer_hold);
+            let answering = s.spawn(|| ask(&eng, &b1, Request::JobInput { job_id: id.clone(), bytes: b"ana".to_vec(), keys: vec!["enter".into()] }));
+            assert!(eng.jobs.answer_hold.reached(30), "the answer never came to be marked");
+            // (Its next question found asking and told, the answer not yet marked.)
+            until("its next question told", 30, &|| told_asking(&eng).len() == 2);
+            drop(held);
+            let answered = answering.join().unwrap();
+            assert!(answered.ok, "{:?}", answered.error);
+        });
+        assert!(asking(), "its next question no longer said to ask, its question's answer marked late");
+        assert!(ask(&eng, &b1, Request::JobInput { job_id: id.clone(), bytes: b"Leeds".to_vec(), keys: vec!["enter".into()] }).ok);
+        let finished = ask(&eng, &b1, Request::JobWait { job_id: id, timeout_secs: 20 });
         assert!(matches!(finished.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Succeeded), "{finished:?}");
         ended(eng);
     }
