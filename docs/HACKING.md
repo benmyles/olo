@@ -3726,8 +3726,8 @@ it.
   `.size_full()`: without insets it starts after the padding.
 - `widgets::ToolBar` (`toolbar.rs`): the window's menu commands as
   icons, along its top or down its side (`vertical`), or at a list's
-  foot under its well (`at_foot`: no edge of its own, the well's is;
-  the Armada app's side list), as Gobe
+  foot under its well (`at_foot`: no edge of its own, the well's is),
+  as Gobe
   Productive's tool and format bars and Haiku's BToolBar. Built
   `ToolBar::new(id, name, on_command)`, then its tools: `command(cmd,
   icon)`, `toggle(cmd, icon)` (down while its menu item is checked),
@@ -4056,7 +4056,10 @@ it.
   i drag by the name". Anything that opens on a double click and can
   be dragged does it so: the press is kept, `opens`, and the release
   opens); a right click keeps or
-  makes the selection and calls `on_context` with where; `on_press`
+  makes the selection and calls `on_context` with where, and one past
+  the rows (under the last, or anywhere in a list with none) calls
+  `on_context_past_rows` with where, the selection left as it is (the
+  Armada app's side list offers there what its New ▾ makes); `on_press`
   sees a left press first, with the row and where, and takes it by
   answering true (a tree's disclosure triangle, drawn by the cell: the
   press opens or closes the row and leaves the selection); a press on a
@@ -4694,7 +4697,11 @@ it.
   (`WindowKind::Popup`, an xdg_popup over the window at a corner of an
   anchor rectangle, flipped or slid by app_server to stay on screen):
   `menu::context_menu(cx, menu, position, on_choose)` and
-  `menu::popup(cx, menu, anchor, corner, on_choose)`. Drawn as
+  `menu::popup(cx, menu, anchor, corner, on_choose)`. `menu::shown(cx)`
+  is the menu open over the window now (a menu button's, a context
+  menu), as it was given, and `menu::choose_shown(cx, command)` chooses
+  an item in it as a click on its row does: for a test of a control
+  that opens one (Armada's New ▾). Drawn as
   BeOS drew them; ↑ ↓ → ← Enter Space Escape; a submenu opens
   beside its item; the pointer on a row that can't be chosen (dimmed,
   a note, a separator) lights none (`lit_after`); items are
@@ -41370,11 +41377,20 @@ the words in `armada-proto`'s `wait.rs`):
 The Armada app has a file manager of a host's home: Tracker's folder
 view (`olo-folder-view`, "Tracker", "A folder's view") over the
 connected host's account, opened by Armada ▸ New File Manager (⌘N) or
-the third of the tools at the side list's foot (New Terminal, Launch
-Lead Agent…, New File Manager: the menus' own commands, dimmed together
-with no host; a `ToolBar::at_foot`, folded away where the agents' list
-wouldn't keep its three rows beside it and the host's warnings,
-`sidebar_fixed_h`). New File Manager needs a host, never a project: a
+New ▾ at the side list's foot. New ▾ is a menu button right under the
+list's well, at its inset and as wide as its word, whose menu is the
+menu bar's own New File Manager, New Terminal, New Terminal in Folder…
+and, after a line, the Project menu's Launch Lead Agent…: each the
+bar's item as it is (its words, keys and whether it can be chosen),
+with its icon, in the bar's order, from one list (`SIDE_NEW`,
+`side_new_menu`); the list's context menu past its rows is the same
+menu. New is dimmed with no host, and folded away where the agents'
+list wouldn't keep its three rows beside it and the host's warnings
+(`sidebar_fixed_h`). In a short window, with no status line under it,
+it keeps the window's inset under it. (It was three 16-point icons with no words, in a
+corner of their own, until Ben's "we need some other kind of widget
+here for this that's actually intuitive", 2026-12-10.) New File
+Manager needs a host, never a project: a
 file manager is the host's home, no project's. Each is a row of the
 side list after the agents of whichever project is shown (a folder in
 the row's secondary ink, its folder's name, where it is in the home),
@@ -41504,7 +41520,9 @@ inotify watch, read from `/proc/self/fdinfo`), `relative_to_home`
 as it was (a link out said as one), one whose host connects again, a
 file opened (a copy checked by its SHA-256, kept to its owner; a link
 out, a program, a bent copy and one bigger than the room refused), the
-copies' bounds, the three tools as the menus' commands, an older
+copies' bounds, New ▾'s menu and the list's own as the menu bar's
+commands (whole at the list's narrowest in English, German and
+Russian), an older
 daemon, no agent's place with a file manager shown, a notification of
 the agent behind one, a terminal opened in its place, no drag out, its
 keys a terminal's program's while a terminal is in front, and its row

@@ -1020,6 +1020,30 @@ pub fn context_menu_then(
     open_first(cx, menu, context_place(position), Rc::new(on_choose), Some(Rc::new(on_close)))
 }
 
+/// The menu open over the window `cx` is now (a menu button's, a
+/// context menu, a pop-up field's), as it was given; None while none
+/// is (the menu bar's are its own). What a person sees over the window,
+/// for a test of a control that opens one to read.
+pub fn shown(cx: &mut WindowCx) -> Option<Menu> {
+    let handle = cx.window_state::<Popped>().menu.as_ref().map(|(handle, _)| *handle)?;
+    handle.update(cx, |popup, _| popup.menu.clone())
+}
+
+/// Chooses `command` in the menu open over the window `cx` is, as a
+/// click on its row does: the window is handed the command, and every
+/// menu closes. False where none is open, or it has no such item that
+/// can be chosen now.
+pub fn choose_shown(cx: &mut WindowCx, command: &str) -> bool {
+    let Some(handle) = cx.window_state::<Popped>().menu.as_ref().map(|(handle, _)| *handle) else { return false };
+    let chosen = handle.update(cx, |popup, _| popup.menu.items.iter().any(|item| matches!(item, MenuItem::Action(a) if a.enabled && a.command == command)).then(|| popup.on_choose.clone()));
+    let Some(Some(on_choose)) = chosen else { return false };
+    // (Handed here, in the window it opened over: `MenuPopup::take` reaches this window
+    // from the menu's own, which it can't from inside it.)
+    on_choose(command, cx);
+    handle.update(cx, |popup, cx| popup.close_all(cx));
+    true
+}
+
 /// Opens a menu over the window `cx` is (the window itself, or the menu
 /// it's a submenu of, `parent_menu`); commands go to `origin`.
 fn open(cx: &mut WindowCx, menu: Menu, place: Place, on_choose: OnChoose, parent_menu: Option<LocalWindow<MenuPopup>>, origin: WindowId, on_close: Option<OnClose>) -> Option<LocalWindow<MenuPopup>> {

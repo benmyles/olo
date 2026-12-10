@@ -338,6 +338,8 @@ enum Msg {
     OpenAdvanced,
     /// An agent's row's own menu asked for, where.
     AgentRowContext(olo_kit::Point<olo_kit::Pixels>),
+    /// The side list's own menu asked for past its rows, where: what its New ▾ makes.
+    SideListContext(olo_kit::Point<olo_kit::Pixels>),
     /// A file manager's view asked something, or folders followed changed.
     FileManager(crate::file_manager::Told),
     /// A while after a host's last file manager closed: its stream let go, if none has
@@ -2692,35 +2694,38 @@ impl ArmadaApp {
             false
         }))
         .on_open(cx.msg_with(|_: &usize| Msg::AgentRowChosen))
-        .on_context(cx.msg_with(|(_, at): &(usize, olo_kit::Point<Pixels>)| Msg::AgentRowContext(*at)));
+        .on_context(cx.msg_with(|(_, at): &(usize, olo_kit::Point<Pixels>)| Msg::AgentRowContext(*at)))
+        .on_context_past_rows(cx.msg_with(|at: &olo_kit::Point<Pixels>| Msg::SideListContext(*at)));
 
-        // (At the list's foot, as a source list's actions are: what makes a row, each its
-        // menu command; dimmed, never hidden, with no host. Folded away where the agents'
-        // list wouldn't keep its three rows beside them, the host's warnings set first: a
+        // (Right under the list's well, at its inset: New ▾, what makes a row, its menu the
+        // menu bar's own commands (`side_new_menu`). Three icons there with no words, in a
+        // corner of their own, read as nothing to press: Ben, 2026-12-10, "we need some
+        // other kind of widget here for this that's actually intuitive". Dimmed, never
+        // hidden, where nothing can be made (no host). Folded away where the agents' list
+        // wouldn't keep its three rows beside it, the host's warnings set first: a
         // horizontal third at 2× left the list 55 points, HOST-19's test.)
-        let tools_fit = self.sidebar_fixed_h(tight_v, foot, width) + warned_h + SIDEBAR_LIST_LEAST + m::TOOLBAR_HEIGHT + Self::sidebar_spacing(tight_v).1 <= height;
-        let tools = tools_fit.then(|| {
-            div().w_full().flex_shrink_0().child(
-                olo_kit::widgets::ToolBar::new("side-tools", "Tools", cx.listener(|app: &mut Self, command: &str, cx| {
-                    app.command(command, cx);
-                }))
-                .command("terminal.new", "terminal")
-                .command("lead.launch", "agent-armada")
-                .command("files.new", "folder-open")
-                .at_foot()
-                .length(width - 2.0 * m::SPACING)
-                .menus(menus),
-            )
+        // (In a short window nothing is under the list, no status line, and New keeps the
+        // window's inset under it, as the page does folded there: the column's edge alone
+        // set its word 11.5 points over the window's foot in a horizontal third at 2×,
+        // where the layout lint asks 12.)
+        let under = if tight_v { (m::WINDOW_INSET - edge - foot).max(0.0) } else { 0.0 };
+        let new_fits = self.sidebar_fixed_h(tight_v, foot, width) + warned_h + SIDEBAR_LIST_LEAST + m::CONTROL_HEIGHT + gap + under <= height;
+        let new = new_fits.then(|| {
+            let menu = side_new_menu(menus);
+            let can = menu.items.iter().any(|item| matches!(item, olo_kit::menu::MenuItem::Action(a) if a.enabled));
+            let view = cx.view_ref();
+            div().w_full().flex_shrink_0().flex().flex_row().pb(px(under)).child(Button::new("New").id("side-new").menu().enabled(can).on_click(move |_: &olo_kit::ClickEvent, wcx| {
+                let b = wcx.listener_bounds();
+                olo_kit::menu::popup(wcx, menu.clone(), b, olo_kit::Corner::BottomLeft, move |command, wcx| view.send(wcx, Msg::RunCommand(command.to_owned())));
+            }))
         });
         if self.is_disconnected() {
             let empty_sidebar = armada_empty_well("agent-armada", "Not Connected", "Set up this host or open Hosts… above to connect.", width < 220.0);
-            return col.child(div().flex_1().min_h_0().w_full().child(empty_sidebar)).children(tools).into_element();
+            return col.child(div().flex_1().min_h_0().w_full().child(empty_sidebar)).children(new).into_element();
         }
-        col.child(div().flex_1().min_h_0().w_full().child(list)).children(tools).into_element()
+        col.child(div().flex_1().min_h_0().w_full().child(list)).children(new).into_element()
     }
 
-    /// What the sidebar's column takes but its list, the host's warnings and the tools at
-    /// its foot: its edges, the host's bar and what is set under it, each with its gap.
     /// What the sidebar says of the passwordless sudo an earlier Set Up gave the agents'
     /// account on the host shown, as this app's Set Up of it found it: none once the person
     /// kept it, or where nothing was found.
@@ -2745,6 +2750,8 @@ impl ArmadaApp {
         Self::command_line_notice().lines_at(width - 2.0 * m::SPACING)
     }
 
+    /// What the sidebar's column takes but its list, the host's warnings and New ▾ at its
+    /// foot: its edges, the host's bar and what is set under it, each with its gap.
     fn sidebar_fixed_h(&self, tight_v: bool, foot: f32, width: f32) -> f32 {
         let (edge, gap) = Self::sidebar_spacing(tight_v);
         let mut h = 2.0 * edge + foot + m::CONTROL_HEIGHT + gap;
@@ -5371,6 +5378,11 @@ impl ArmadaApp {
                 let view = cx.view_ref();
                 olo_kit::menu::context_menu(cx, menu, at, move |command, wcx| view.send(wcx, Msg::RunCommand(command.to_owned())));
             }
+            Msg::SideListContext(at) => {
+                let menu = side_new_menu(&self.menus(cx));
+                let view = cx.view_ref();
+                olo_kit::menu::context_menu(cx, menu, at, move |command, wcx| view.send(wcx, Msg::RunCommand(command.to_owned())));
+            }
             Msg::RunCommand(command) => {
                 self.command(&command, cx);
             }
@@ -6069,6 +6081,29 @@ fn armada_blank_well() -> Element {
     .paint_key(style::key("blank-well"))
     .size_full()
     .into_element()
+}
+
+/// What the side list makes, each command with its icon, in the menu bar's order (the
+/// Armada menu's, then the Project menu's Launch Lead Agent…): its New ▾'s menu, and the
+/// list's own context menu past its rows ([`side_new_menu`]).
+const SIDE_NEW: [(&str, &str); 4] = [("files.new", "folder-open"), ("terminal.new", "terminal"), ("terminal.new_in", "terminal"), ("lead.launch", "agent-armada")];
+
+/// The menu of what the side list makes: each of [`SIDE_NEW`] as the menu bar `bar` has it
+/// (its words, its keys and whether it can be chosen now, which the bar alone says), with
+/// its icon, so the two can't come to say different things; Launch Lead Agent… after a
+/// line, as the menu that has it is another.
+fn side_new_menu(bar: &[Menu]) -> Menu {
+    let mut menu = Menu::new("New");
+    for (command, icon) in SIDE_NEW {
+        let Some(action) = bar.iter().find_map(|m| m.find_action(command)) else { continue };
+        if command == "lead.launch" {
+            menu = menu.separator();
+        }
+        menu.items.push(olo_kit::menu::MenuItem::Action(olo_kit::menu::Action { icon: Some(icon.into()), ..action.clone() }));
+    }
+    // (Its keys as the bar shows them: a terminal's, `MenuBar::said`'s.)
+    olo_kit::menu::resolve(std::slice::from_mut(&mut menu), true);
+    menu
 }
 
 /// An empty well for the room a page has: whole with its icon, without it in a short
@@ -10216,47 +10251,155 @@ mod tree_rows {
         window.close();
     }
 
-    /// The side list's three tools are the menus' New Terminal, Launch Lead Agent… and New
-    /// File Manager, which an agent reads by their names: dimmed together with no host; with
-    /// one, New File Manager alone till a project is shown (nothing else starts outside
-    /// one), then all three; and New File Manager opens one, shown.
+    /// New ▾ at the side list's foot makes what the menu bar makes: the menu it opens is the
+    /// bar's New File Manager, New Terminal, New Terminal in Folder… and Launch Lead Agent…,
+    /// in the bar's order, each with the words, keys and command the bar gives it, and can be
+    /// chosen where the bar's can: New dimmed with no host, opening nothing; with one, New
+    /// File Manager alone till a project is shown (nothing else starts outside one), then all
+    /// four. What is chosen there is done (New File Manager: one opens, shown), and the list's
+    /// own menu, past its rows, is the same. New is whole beside the page at the list's
+    /// narrowest and with the list alone in the window, in English, German and Russian (its
+    /// word the longest there, "Создать"). (It was three icons with no words, Ben,
+    /// 2026-12-10: "we need some other kind of widget here for this that's actually
+    /// intuitive".)
     #[test]
-    fn the_three_tools_are_the_menus_commands_and_wait_for_a_host() {
+    fn new_makes_what_the_menu_bar_makes_and_waits_for_a_host() {
+        use crate::projects::test_host::alone_in;
+        const TEST: &str = "tree_rows::new_makes_what_the_menu_bar_makes_and_waits_for_a_host";
+        // (Run again alone in German and in Russian, each in a process of its own, the
+        // language being the whole process's: there, New's room alone.)
+        let again = alone_in("de", TEST) | alone_in("ru", TEST);
         let _lint = olo_kit::lint::Lint::new();
-        let dir = crate::test_dir::TestDir::new("files-tools-test");
+        let dir = crate::test_dir::TestDir::new("files-new-test");
         let sock = dir.join("d.sock");
         folders_host(&sock);
         let window = files_window();
-        let tools = |window: &WindowHandle<ArmadaApp>| {
+        // (New as drawn, by its name in the language shown, as an agent reads it.)
+        let new = |window: &WindowHandle<ArmadaApp>| {
             ask(window, |_, cx| cx.invalidate());
             let nodes = olo_kit::lint::nodes(window);
-            let bar = nodes.iter().find(|n| n.role == "Toolbar" && n.name.as_deref() == Some("Tools")).cloned().expect("no toolbar named Tools");
-            // (A tool is where its bar is: the bar's node is drawn by its ground, beside them.)
-            let on_bar = |n: &olo_kit_base::commands::UiNode| {
-                let (x, y) = (n.x + n.width / 2.0, n.y + n.height / 2.0);
-                x > bar.x && x < bar.x + bar.width && y > bar.y && y < bar.y + bar.height
-            };
-            ["New Terminal", "Launch Lead Agent", "New File Manager"].map(|name| {
-                let tool = nodes.iter().find(|n| n.role == "Button" && on_bar(n) && n.name.as_deref().is_some_and(|n| n.starts_with(name)));
-                tool.unwrap_or_else(|| panic!("no tool “{name}” in the toolbar")).clone()
-            })
+            nodes
+                .iter()
+                .find(|n| n.role == "Button" && n.name.as_deref() == Some(olo_kit::words::tr("New")))
+                .cloned()
+                .unwrap_or_else(|| panic!("no button New: {:?}", nodes.iter().filter_map(|n| n.name.clone()).collect::<Vec<_>>()))
         };
-        assert!(tools(&window).iter().all(|t| !t.enabled), "a tool can be used with no host");
-        connect_files(&window, "files-tools-test", sock, true);
-        assert_eq!(tools(&window).map(|t| t.enabled), [false, false, true], "with a host and no project, only a file manager can be opened");
+
+        // Whole, at the list's inset, the list beside the page at its narrowest (the window
+        // that page's least and the list's) and alone in the window at its least.
+        for (width, alone) in [(SIDEBAR_MIN + REST_MIN, false), (MIN_WIDTH, true)] {
+            ask(&window, move |app, cx| {
+                if alone {
+                    app.side_pane.show_pane();
+                }
+                cx.resize_window(olo_kit::size(px(width), px(680.0)));
+                cx.invalidate();
+            });
+            let until = std::time::Instant::now() + WAIT;
+            let (room, button) = loop {
+                if !ask(&window, |_, cx| cx.resize_pending()) {
+                    let room = ask(&window, move |app, _| match app.side_pane.panes(width, REST_MIN) {
+                        olo_kit::widgets::Panes::Both(shown) => Some(shown),
+                        olo_kit::widgets::Panes::Pane => Some(width),
+                        olo_kit::widgets::Panes::Rest => None,
+                    });
+                    let button = new(&window);
+                    if let Some(room) = room
+                        && button == new(&window)
+                    {
+                        break (room, button);
+                    }
+                }
+                assert!(std::time::Instant::now() < until, "the window never came to be {width} wide with the list shown");
+            };
+            assert_eq!(room, if alone { MIN_WIDTH } else { SIDEBAR_MIN }, "not the list's narrowest");
+            assert!(
+                (button.x - m::SPACING).abs() < 0.5 && button.x + button.width <= room - m::SPACING + 0.5,
+                "New isn't whole within the list's insets, {room} wide: {:.1} to {:.1}",
+                button.x,
+                button.x + button.width
+            );
+        }
+        if again {
+            window.close();
+            return;
+        }
+        ask(&window, |app, cx| {
+            app.side_pane.show_rest();
+            cx.resize_window(olo_kit::size(px(1060.0), px(680.0)));
+        });
+        let until = std::time::Instant::now() + WAIT;
+        while ask(&window, |_, cx| cx.resize_pending() || f32::from(cx.viewport_size().width) != 1060.0) {
+            assert!(std::time::Instant::now() < until, "the window never came back to 1060 wide");
+        }
+
+        // (The bar's own items for what New makes, in the bar's order, with the keys it shows
+        // (as a terminal's: `MenuBar::said`); and what a menu offers of them. Each as it's
+        // said, its command, keys, and whether it can be chosen.)
+        type Said = Vec<(String, String, Option<String>, bool)>;
+        let said = |menu: &Menu| -> Said {
+            fn walk(items: &[olo_kit::menu::MenuItem], out: &mut Said) {
+                for item in items {
+                    match item {
+                        olo_kit::menu::MenuItem::Action(a) if ["files.new", "terminal.new", "terminal.new_in", "lead.launch"].contains(&a.command.as_str()) => {
+                            out.push((a.label.to_string(), a.command.to_string(), a.keys.as_ref().map(ToString::to_string), a.enabled))
+                        }
+                        olo_kit::menu::MenuItem::Submenu(m) => walk(&m.items, out),
+                        _ => {}
+                    }
+                }
+            }
+            let mut out = Vec::new();
+            walk(&menu.items, &mut out);
+            out
+        };
+        let bar = move |window: &WindowHandle<ArmadaApp>| -> Said {
+            let mut bar = ask(window, |app, cx| app.menus(cx));
+            olo_kit::menu::resolve(&mut bar, true);
+            bar.iter().flat_map(&said).collect()
+        };
+        let shown = |window: &WindowHandle<ArmadaApp>| ask(window, |_, cx| olo_kit::menu::shown(cx)).map(|m| said(&m));
+        let click = |window: &WindowHandle<ArmadaApp>, at: olo_kit::Point<Pixels>, button: MouseButton| {
+            ask(window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
+            ask(window, move |_, cx| cx.headless_button(at, button, true)).recv_timeout(WAIT).expect("the display thread takes the press");
+            ask(window, move |_, cx| cx.headless_button(at, button, false)).recv_timeout(WAIT).expect("the display thread takes the release");
+            ask(window, |_, _| ());
+        };
+        let middle = |n: &olo_kit_base::commands::UiNode| point(px(n.x + n.width / 2.0), px(n.y + n.height / 2.0));
+
+        let button = new(&window);
+        assert!(!button.enabled, "New can be used with no host");
+        click(&window, middle(&button), MouseButton::Left);
+        assert_eq!(shown(&window), None, "New opened a menu with no host");
+
+        connect_files(&window, "files-new-test", sock, true);
+        let button = new(&window);
+        assert!(button.enabled, "New is dimmed with a host");
+        click(&window, middle(&button), MouseButton::Left);
+        let offered = shown(&window).expect("New opened no menu");
+        assert_eq!(offered, bar(&window), "New's menu isn't the menu bar's");
+        assert_eq!(
+            offered.iter().map(|(_, command, _, on)| (command.as_str(), *on)).collect::<Vec<_>>(),
+            [("files.new", true), ("terminal.new", false), ("terminal.new_in", false), ("lead.launch", false)]
+        );
+        assert!(!ask(&window, |_, cx| olo_kit::menu::choose_shown(cx, "terminal.new")), "a terminal can be opened with no project");
+        assert!(ask(&window, |_, cx| olo_kit::menu::choose_shown(cx, "files.new")), "New File Manager can't be chosen");
+        assert!(comes_listed(&window, "README.md"), "New File Manager chosen in New's menu showed no file manager");
+        assert!(comes_named(&window, "File manager: Home, ~"), "no row for the file manager");
+        assert_eq!(shown(&window), None, "New's menu stayed open once chosen from");
+
+        // A project shown: all four, and the same past the list's rows (a right click on the
+        // well's empty part, above New).
         ask(&window, |app, cx| {
             app.trees = vec![crate::projects::test_host::project("t", "Site", 0)];
             app.active_tree = Some("t".into());
             cx.invalidate();
         });
-        let [_, _, files] = tools(&window);
-        assert!(tools(&window).iter().all(|t| t.enabled), "a tool stayed dimmed with a host and a project");
-        let at = point(px(files.x + files.width / 2.0), px(files.y + files.height / 2.0));
-        ask(&window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
-        ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, true)).recv_timeout(WAIT).expect("the display thread takes the press");
-        ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
-        assert!(comes_listed(&window, "README.md"), "New File Manager's tool showed no file manager");
-        assert!(comes_named(&window, "File manager: Home, ~"), "no row for the file manager");
+        let button = new(&window);
+        click(&window, point(px(button.x + 20.0), px(button.y - 40.0)), MouseButton::Right);
+        let offered = shown(&window).expect("no menu past the list's rows");
+        assert_eq!(offered, bar(&window), "the list's own menu isn't the menu bar's");
+        assert!(offered.iter().all(|(.., on)| *on), "something can't be made with a host and a project: {offered:?}");
         window.close();
     }
 
@@ -10322,7 +10465,9 @@ mod tree_rows {
         assert!(comes_named(&window, "Update…"), "no way to update it");
         ask(&window, |_, _| ());
         let nodes = olo_kit::lint::nodes(&window);
-        assert!(nodes.iter().any(|n| n.role == "Button" && n.enabled && n.name.as_deref().is_some_and(|n| n.starts_with("New File Manager"))), "New File Manager went with the older daemon");
+        assert!(nodes.iter().any(|n| n.role == "Button" && n.enabled && n.name.as_deref() == Some("New")), "New went with the older daemon");
+        let offered = ask(&window, |app, cx| side_new_menu(&app.menus(cx)));
+        assert!(offered.find_action("files.new").is_some_and(|a| a.enabled), "New File Manager went from New's menu with the older daemon");
         window.close();
     }
 

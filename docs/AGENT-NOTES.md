@@ -712,6 +712,20 @@ Learned making To-Do (2026-11-19 and 20):
   screen's middle: its tab lies on its window's, grey. Opened from the
   menu it is over its window and active. Reviewers flag it each round:
   say so in the brief (it is in docs/TODO.md to root-cause).
+- **An Armada window at a size of your choosing** (2026-12-10): the
+  app opens at the size its main window was left at, kept in
+  `HOME/.local/state/olo/windows/olo.armada.json` (`{"main":[W,H]}`,
+  points). Write that in the session's home before the app first
+  starts (Ben's window, 1408 × 984, on a `3200x2400` session at 2×):
+  a session that has shown the window opens it again at its last
+  frame, whatever the file says. There, size it with app_server's
+  `arrange` (`tsession ipc NAME '{"type":"arrange","windows":[{"id":
+  ID,"x":0,"y":0,"w":0.4,"h":0.105}]}'`, fractions of the tiling
+  area; a short window, 230 points, at 1× on that session). An
+  agent of Olo Agent Armada keeps scratch in `$TMPDIR`, inside the
+  account's home, so a seeded project's folder (an agent's header, its
+  terminal's title) names the account there: crop it out of what goes
+  in the journal.
 
 ### What a window does on the way: pictures mid-move, and the wire
 

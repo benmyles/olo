@@ -11,6 +11,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *06:45* — A picture dragged from Tracker or Chrome onto any part of the message bar (its field, Attach…, Send, the attached files, the gaps) is attached to the draft; before, a drop there did nothing. Top: held over the bar, which outlines itself. Bottom: dropped, sun.png attached. Light at left, dark at right, 1×. Text dragged over the bar is refused in its line.
 
 ![Armada: files dropped on the message bar are attached](2026-12-10/064548-armada-files-dropped-on-the-message-bar-are-atta.png)
+### Armada: New ▾ under the side list
+
+*06:22* — The three unlabelled icons under the side list (left) are replaced by a New menu button (right). Its menu is the menu bar's New File Manager, New Terminal, New Terminal in Folder… and Launch Lead Agent…, with their icons and keys, dimmed where the bar dims them. A right click past the list's rows opens the same menu.
+
+![Armada: New ▾ under the side list](2026-12-10/062207-armada-new-under-the-side-list.png)
 
 ### Armada Set Up's last page: the limits given
 

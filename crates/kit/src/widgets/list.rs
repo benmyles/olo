@@ -463,6 +463,7 @@ fn cell_text(g: &mut Painter, b: Bounds<Pixels>, align: style::Align, text: Shar
 
 type RowFn = Rc<dyn Fn(&usize, &mut WindowCx)>;
 type AtFn = Rc<dyn Fn(&(usize, Point<Pixels>), &mut WindowCx)>;
+type PointFn = Rc<dyn Fn(&Point<Pixels>, &mut WindowCx)>;
 type PressFn = Rc<dyn Fn(&(usize, Point<Pixels>), &mut WindowCx) -> Option<bool>>;
 type Handler = Rc<dyn Fn(&(), &mut WindowCx)>;
 
@@ -473,6 +474,8 @@ struct Handlers {
     /// A row dragged out of the list (Disk Usage's Collector, Tracker).
     drag: Option<RowFn>,
     context: Option<AtFn>,
+    /// A right click past the rows ([`ColumnListView::on_context_past_rows`]).
+    context_past: Option<PointFn>,
     /// A press on a row, before it selects: taken (true) or not.
     press: Option<PressFn>,
     select: Option<Handler>,
@@ -579,6 +582,15 @@ impl<V: View> ColumnListView<V> {
     /// it, or the rows selected with it.
     pub fn on_context(mut self, f: impl Fn(&(usize, Point<Pixels>), &mut WindowCx) + 'static) -> Self {
         self.handlers.context = Some(Rc::new(f));
+        self
+    }
+
+    /// A right click past the rows (under the last, or anywhere in a
+    /// list with none), where: for a context menu of what the list can
+    /// be given (the Armada app's side list offers what its New ▾
+    /// makes). The selection stays as it is.
+    pub fn on_context_past_rows(mut self, f: impl Fn(&Point<Pixels>, &mut WindowCx) + 'static) -> Self {
+        self.handlers.context_past = Some(Rc::new(f));
         self
     }
 
@@ -1120,7 +1132,12 @@ fn rows_pressed(model: &ListModel, h: &Handlers, e: &MouseDownEvent, cx: &mut Wi
             }
         }
         MouseButton::Right => {
-            let Some(r) = row else { return };
+            let Some(r) = row else {
+                if let Some(f) = &h.context_past {
+                    f(&e.position, cx);
+                }
+                return;
+            };
             // A selection of several is kept for the menu.
             if !model.state().selected.contains(&r) {
                 model.state_mut().select(r);
