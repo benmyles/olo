@@ -51,8 +51,8 @@
 # here, and the machine goes with the script however it ends. Run it
 # holding every place of this host's build slot: it takes none itself,
 # so its caller asks for all four, `oa slot exec build --` four times in a
-# row before it: the suite's five minutes are the suite's, not other
-# builds'.
+# row before it: the suite's time, said beside its goal of five
+# minutes, is the suite's, not other builds'.
 # What a machine is started with is kept between releases (Ben,
 # 2026-12-09: "how can we make the release go faster?"). Every release made
 # all of it again: on 2026-12-08, 6 minutes for the machine, 2 for its
@@ -101,11 +101,12 @@
 #     all), with Jato, in a target folder and a Jato cache of the
 #     release's own. Each says how many compilations it took from its
 #     cache and how many it made.
-#  2b. The whole suite, every test forced to run, under five minutes,
-#     alone (test-budget, both halves): its build first, untimed, which
-#     compiles nothing where Jato's record of step 2's holds, and says
-#     what it compiled and Jato's reason where it doesn't; then the timed
-#     run, building nothing.
+#  2b. The whole suite, every test forced to run, alone (test-budget,
+#     both halves): its build first, untimed, which compiles nothing
+#     where Jato's record of step 2's holds, and says what it compiled and
+#     Jato's reason where it doesn't; then the run, its time said beside
+#     the goal of five minutes. Only a test or test program that fails
+#     stops the release here.
 #  3. Makes the files with tools/release.sh, in the same container.
 #  3b. The helper Rex carries for this machine is there, and answers for
 #     agents (tools/dev/rex-carried-check: an installed Olo's own agents
@@ -999,12 +1000,15 @@ step "2b. the suite, every test forced to run, alone"
 # where it doesn't, it compiles here and says so, with Jato's reason (a
 # build script's nested Cargo, whose files Jato's record of a build took
 # for absent, made --run-only refuse dry run 2, 2026-12-10: a release is
-# slower for a cache miss, never failed by one). The timed run builds
-# nothing, and refuses where what it would run isn't what was built.
-# Under five minutes. What it said goes in the log where it fails: which
-# tests, how long. It was dropped with the variable, and a failed release
-# named no test, 2026-12-01.)
-SUITE=$(suite 2>> "$LOG") || suite_failed "the suite is over five minutes, failing, or would have built (see $LOG)" "$SUITE"
+# slower for a cache miss, never failed by one). Where the run compiles
+# all the same, that is said too, and the tests' results stand. Its time
+# is said beside the goal of five minutes and fails nothing (Ben,
+# 2026-11-30: "the test suite needs to run in <5 minutes"; 2026-12-10:
+# "omg tests shouldn't fail due to a five minute budget that's an
+# spirational goal not a reason to have them fail and re-run"). What it
+# said goes in the log where it fails: which tests. It was dropped with
+# the variable, and a failed release named no test, 2026-12-01.)
+SUITE=$(suite 2>> "$LOG") || suite_failed "the suite didn't pass: a test or test program failed, its programs didn't build, or it didn't end (see $LOG)" "$SUITE"
 # (Its time, its slowest tests and binaries, in the log as it passed too:
 # a green suite's own output is deleted, and goes with the machine.)
 while IFS= read -r line; do

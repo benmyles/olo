@@ -7164,21 +7164,24 @@ this machine (a timing, a look at every process) is a measurement:
 `#[ignore]`d and listed in [IGNORED-TESTS.md](IGNORED-TESTS.md), not a
 race.
 
-### The suite's budget, and the loop
+### The suite's goal, and the loop
 
 `tools/dev/test-budget` builds the test binaries (untimed: compiling is
 not the suite's time), then runs the whole suite with every test forced to
-run (no cached pass replayed, and parallel), times the run, prints the
-slowest tests and fails past five minutes (Ben, 2026-11-30: "the test
-suite needs to run in <5 minutes"). Where other work took more than a
-quarter of the cores while it ran, it judges nothing and says so: that is
-the processors' busy time over the run less the run's own processes'
-(`RUSAGE_CHILDREN`), never the suite's own compilers and tests, which it
-once counted and so never enforced the budget (DEVLOOP-2). It runs before
-a release, in the release's own checkout on this host and in the dev profile
-(`tools/publish-release.sh`'s steps 2 and 2b: its build beside the
+run (no cached pass replayed, and parallel), times the run, and prints the
+slowest tests and programs, the time said beside the suite's goal of five
+minutes (Ben, 2026-11-30: "the test suite needs to run in <5 minutes";
+2026-12-10: "omg tests shouldn't fail due to a five minute budget that's
+an spirational goal not a reason to have them fail and re-run"). Over the
+goal is a line of its report, never a failure: it exits 1 only where a
+test or test program failed, the programs didn't build, the run didn't
+end, or (`--run-only`) what it would run isn't what was built. The
+report says how many cores others used meanwhile (the processors' busy
+time over the run less the run's own processes', `RUSAGE_CHILDREN`).
+It runs before a release, in the release's own checkout on this host
+and in the dev profile (`tools/publish-release.sh`'s steps 2 and 2b: its build beside the
 release's, then its run alone) — never
-per item. The run has an end of its own (four times the budget, twenty
+per item. The run has an end of its own (four times the goal, twenty
 minutes at least): a test that leaves a process running keeps the run's
 output open and `jato test` reading it for good, and a release's run sat
 seven hours on one (2026-12-01: `title_service`'s service, left when a
@@ -7220,8 +7223,7 @@ should-panic tests, whose names have spaces, are counted too. Before
 the fourth's verdict was "jato exited 101", naming no test. Each failed
 test is listed with its program, the verdict line names the first three,
 and a program that failed with none of its tests named failing (one that
-crashed) is named itself. Any failure fails the run, on a machine too
-busy for the time to be judged as well.
+crashed) is named itself. Any failure fails the run.
 `tools/dev/test-budget --read OUTPUT` judges a kept output the same way
 and does nothing else.
 
@@ -19339,8 +19341,8 @@ out to `$WORK/suite`. The
 upload is this computer's. It runs holding every place of the host's
 build slot, which the script doesn't take itself: its caller does, `oa
 slot exec build --places 4 -- tools/publish-release.sh …` (all four at
-once, in turn). Its suite's five minutes measure the suite, and beside four
-builders at once a test of it failed outright.
+once, in turn). Its suite's time is the suite's alone that way, and
+beside four builders at once a test of it failed outright.
 
 **What a release's machine keeps** (Ben, 2026-12-09: "how can we make
 the release go faster?"). Every release made all of it again. On
