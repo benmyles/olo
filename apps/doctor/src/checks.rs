@@ -7089,7 +7089,8 @@ mod tests {
         std::fs::write(fs.join("etc/os-release"), "NAME=\"Ubuntu\"\nID=ubuntu\nVERSION_ID=\"26.04\"\n").unwrap();
         let stanza = |name: &str, status: &str| format!("Package: {name}\nStatus: {status}\nArchitecture: amd64\n");
         let status = |left_out: &[&str], removed: &str| {
-            let mut s: Vec<String> = crate::needs::ubuntu_packages().filter(|n| !left_out.contains(n)).map(|n| stanza(n, if n == removed { "deinstall ok config-files" } else { "install ok installed" })).collect();
+            let mut s: Vec<String> =
+                crate::needs::ubuntu_packages().filter(|n| !left_out.contains(n)).map(|n| stanza(n, if n == removed { "deinstall ok config-files" } else { "install ok installed" })).collect();
             s.push(stanza("bash", "install ok installed"));
             s.join("\n")
         };
