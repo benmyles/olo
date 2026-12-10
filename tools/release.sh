@@ -157,7 +157,7 @@ fi
 # for its own machine where those weren't made (it runs only where the C
 # library is as new as this one's).
 for host in x86_64 aarch64; do
-    carried="target/armadad/$host-unknown-linux-musl/$host-unknown-linux-musl/release"
+    carried="${CARGO_TARGET_DIR:-target}/armadad/$host-unknown-linux-musl/$host-unknown-linux-musl/release"
     for pair in "olo-armadad:olo-armadad-linux-$host" "oa:oa-linux-$host"; do
         name="${pair%%:*}"
         dst="${pair#*:}"

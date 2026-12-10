@@ -3,6 +3,8 @@
 # makes the .deb packages from it (crates/deb; docs/designs/deb-package.md).
 # The same packages as the Fedora image's, by Ubuntu's names. (Not Debian
 # 13: its libinput, 1.28, has no plugin system, which app_server calls.)
+# zig builds the static helpers for hosts (crates/armadad-carried,
+# rex-link-carried); squashfs-tools packs the Armada AppImage.
 FROM ubuntu:26.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates curl gcc g++ clang libclang-dev llvm-dev mold nasm pkgconf make perl m4 git git-lfs \
@@ -11,6 +13,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       libharfbuzz-dev libfontconfig-dev zlib1g-dev liblzma-dev libbz2-dev \
       libpipewire-0.3-dev libspa-0.2-dev libelf-dev libpam0g-dev libkmod-dev \
       zstd xz-utils binutils findutils file diffutils python3 cmake libssl-dev libsqlite3-dev \
+      zig squashfs-tools \
     && rm -rf /var/lib/apt/lists/*
 ARG UID=1000
 ARG GID=1000
