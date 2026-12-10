@@ -19,6 +19,7 @@ use olo_kit::{
     px,
     widgets::{BBox, Button, Column, ColumnListView, ListModel, MenuField},
 };
+use olo_protocol::deskbar::Spot;
 use olo_protocol::{
     deskbar::{Look, Measure, Place, PoolView, Size, Widget},
     pool,
@@ -239,6 +240,14 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         // Beside each application's name, one dot: blue for its
         // notifications (it drains as they fade); red in its place
         // while the app itself says something is unread or waiting.
+        // Where it is on each display, as BeOS's Deskbar could be put:
+        // a column in a corner, or a row along the top or the bottom.
+        let spot = ui.s.deskbar.spot();
+        ui.bbox("Place", |ui| {
+            let choices: Vec<(Spot, &str)> = Spot::ALL.iter().map(|&s| (s, s.name())).collect();
+            ui.choose("deskbar-place", &choices, &spot, |f| f.label("Deskbar:"), |s, v| s.deskbar.place = Some(v));
+            ui.note("In a corner, windows stop beside it. Along the top or the bottom, it keeps that edge from windows.");
+        });
         let on = ui.s.deskbar.unread_dots;
         ui.bbox("Applications", |ui| {
             ui.check("A red dot for an app with something unread in it", on, |s, v| s.deskbar.unread_dots = v);

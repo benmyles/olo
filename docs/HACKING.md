@@ -27253,8 +27253,34 @@ journal and highlights every line in it.
 ## Deskbar (apps/deskbar)
 
 The Olo menu, the tray and the running applications, in the top-right
-corner of every display (a layer surface each, namespace `deskbar`, no
-keyboard: its menus take the keys as they open), on olo-kit. One
+corner of every display unless it's put elsewhere (a layer surface
+each, namespace `deskbar`, no keyboard: its menus take the keys as they
+open), on olo-kit.
+
+**Where it is** (`deskbar.place`, a `deskbar::Spot`; Preferences ▸
+Deskbar ▸ Place): a column in any corner, or a row along the top or the
+bottom, as BeOS's could be put. Each bar is the same layer surface moved
+(`set_layer_place`: its anchors from `Spot::anchor`, and for a row an
+exclusive zone of `metrics::DESKBAR_ROW_HEIGHT`), never opened again.
+- *A column* stops the windows beside it (`usable_area`, which leaves a
+  row out: its zone keeps its edge). On the left its fold button is at
+  the tile's left and folds it to the left; its edge line is on the side
+  facing the desktop. At the bottom it stacks upward as BeOS's did: the
+  foot widgets, the applications and the tray's widgets, then the tray,
+  then the tile in the corner. Where the tray and the tile go hangs on
+  the height of what's over them, so `draw_bar` places them by what the
+  last frame measured (`over_tray`) and says when that was wrong: the
+  bar is drawn again in the same frame (only when it grew or shrank).
+- *A row* (`BAR_ROW` tall, as wide as its display) has the tile at its
+  left, the applications of the workspace its display shows as buttons
+  sharing the room (`team_row` in a rectangle of the row, up to
+  `ROW_BUTTON_MAX`), and the tray's icons in one line before the clock.
+  It doesn't fold, and shows no widgets or other workspaces.
+- `place` is an `Option`: a client from before it sends none, and
+  app_server keeps its own (`keep_omitted_rex_settings`). Notifications
+  take the top right while Deskbar is in the bottom right
+  (`follow_deskbar`, through `olo_kit_base::settings::watch`), and the
+  desktop's icons keep out of its room (Tracker's `desktop::room`). One
 model (`Deskbar`: app_server's windows, workspaces and displays as
 events say, the tray's status, other programs' tray items and launcher
 badges) behind a lock (`Model`), kept by the app's looper (`Hub`:
