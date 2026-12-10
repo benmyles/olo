@@ -1441,8 +1441,8 @@ Um agente está trabalhando aqui
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 Um agente inicia uma tela quando precisa de um app gráfico ou de um navegador (olo-screen start), e ela aparece aqui. Você também pode iniciar uma abaixo.
 
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
-Um agente inicia uma tela quando precisa de um app gráfico ou de um navegador (olo-screen start), e você a acompanha aqui, ao vivo, e pode assumir o controle. Dê um nome abaixo para iniciar uma você mesmo.
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+Um agente inicia uma tela quando precisa de um app gráfico ou de um navegador (olo-screen start), e você a acompanha aqui, ao vivo, e pode assumir o controle. Dê um nome abaixo para iniciar uma sua, fora de qualquer projeto.
 
 An agent’s screens are filled from its project’s Vault.
 As telas de um agente são preenchidas pelo Cofre do seu projeto.
@@ -4430,6 +4430,18 @@ Excluir este backup? O espaço exclusivo dele será liberado. Os arquivos presen
 Delete to the line's start
 Apagar até o início da linha
 
+Delete {n} Screens
+one: Excluir {n} tela
+other: Excluir {n} telas
+
+Delete {n} Screens…
+one: Excluir {n} tela…
+other: Excluir {n} telas…
+
+Delete {n} screens?
+one: Excluir {n} tela?
+other: Excluir {n} telas?
+
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 Excluir {} ({}) de vez? Os itens não vão para a lixeira. A exclusão é definitiva.
 
@@ -4441,6 +4453,9 @@ Excluir {} conversas…
 
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
 Excluir {} conversas? As mensagens serão apagadas desta conta{}. A exclusão é definitiva.
+
+Delete {} of {} Screens…
+Excluir {} de {} telas…
 
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 Excluir “{}” ({}) de vez? O item não vai para a lixeira. A exclusão é definitiva.
@@ -4457,6 +4472,9 @@ Excluído no 1Password
 Deleted in 1Password but changed here: kept here, to be added back
 Excluído no 1Password e alterado aqui. A cópia local será adicionada de novo
 
+Deleted the screen {}.
+Tela {} excluída.
+
 Deleted the vault “{}” and its item.
 O cofre “{}” e seu item foram excluídos.
 
@@ -4465,6 +4483,10 @@ O cofre “{}” e seus {} itens foram excluídos.
 
 Deleted the vault “{}”.
 O cofre “{}” foi excluído.
+
+Deleted {n} screens.
+one: {n} tela excluída.
+other: {n} telas excluídas.
 
 Deleted:
 Excluído:
@@ -4492,9 +4514,6 @@ Excluindo backups
 
 Deleting the backups’ folder in Google Drive
 Excluindo a pasta de backups no Google Drive
-
-Deleting the screen didn’t work: {}
-Não foi possível excluir a tela: {}
 
 Deleting the unfinished backup
 Excluindo o backup incompleto
@@ -5082,6 +5101,9 @@ Os núcleos de cada grupo mudam de velocidade juntos, conforme o controlador de 
 
 Each command acts on every job selected that it can. Choose one alone to see its output.
 Cada comando age em cada job selecionado em que pode agir. Escolha só um para ver a saída dele.
+
+Each command acts on every screen selected that it can. Choose one alone to watch it.
+Cada comando age em todas as telas selecionadas a que se aplica. Escolha uma só para acompanhá-la.
 
 Each core ({})
 Cada núcleo ({})
@@ -9719,6 +9741,9 @@ Nenhuma tela de agente
 No Agent Selected
 Nenhum agente selecionado
 
+No Agent of {} Has a Screen
+Nenhum agente de {} tem uma tela
+
 No Conversation Yet
 Nenhuma conversa ainda
 
@@ -10034,6 +10059,9 @@ Nenhum repositório ainda.
 No screen recordings yet. Record one with ⌘⇧6.
 Ainda não há gravações de tela. Grave uma com ⌘⇧6.
 
+No screens in {}
+Nenhuma tela em {}
+
 No screens yet.
 Nenhuma tela ainda.
 
@@ -10282,6 +10310,9 @@ Não importado: {}
 
 Not in a Repository
 Fora de um repositório
+
+Not in a project
+Fora de projetos
 
 Not in a vault
 Fora de um cofre
@@ -15160,6 +15191,13 @@ Parar de sincronizar com {}? Os itens dessas contas e as alterações locais ain
 Stop the upload: what came of it is taken away on the host.
 Parar o envio: o que já chegou é removido do host.
 
+Stop {n} Screens
+one: Parar {n} tela
+other: Parar {n} telas
+
+Stop {} of {} Screens
+Parar {} de {} telas
+
 Stop {} to choose its conversation.
 Pare {} para escolher a conversa.
 
@@ -15186,6 +15224,13 @@ Parado antes da etapa {} de {} ({}). Nenhuma outra alteração foi feita.
 
 Stopped part way, {}
 Interrompido durante a execução, {}
+
+Stopped the screen {}.
+Tela {} parada.
+
+Stopped {n} screens.
+one: {n} tela parada.
+other: {n} telas paradas.
 
 Stopped · {}
 Parado · {}
@@ -19324,6 +19369,9 @@ fazendo backup
 behind
 atrasado
 
+being controlled
+sob controle
+
 bell rang
 o sino tocou
 
@@ -19665,14 +19713,26 @@ terminou antes de chegar por inteiro
 it is a socket or a device, which can’t be copied
 é um soquete ou um dispositivo, que não pode ser copiado
 
+it is another project’s
+ela é de outro projeto
+
+it is being controlled: it must be handed back first
+alguém a controla: ela precisa ser devolvida primeiro
+
 it is bigger than a pin’s picture can be
 é maior do que a imagem de um pin pode ser
+
+it is no longer on the host
+ela não está mais no host
 
 it is on a different volume from the Trash, so it can only be deleted
 está em outro volume que não o da lixeira. Só é possível excluir de vez
 
 it took too long
 tempo esgotado
+
+it was started again
+ela foi iniciada de novo
 
 its accounts are behind
 as contas estão atrasadas
@@ -20707,6 +20767,10 @@ other: Mais {n} no Calendário…
 one: {n} chave SSH
 other: {n} chaves SSH
 
+{n} Screens Selected
+one: {n} tela selecionada
+other: {n} telas selecionadas
+
 {n} Token Pool accounts can’t serve
 one: {n} conta do Token Pool não pode ser usada
 other: {n} contas do Token Pool não podem ser usadas
@@ -20875,6 +20939,10 @@ other: {n} horas
 one: há {n} hora
 other: há {n} horas
 
+{n} in other projects
+one: {n} em outro projeto
+other: {n} em outros projetos
+
 {n} items
 one: {n} item
 other: {n} itens
@@ -20966,6 +21034,10 @@ other: Há {n} atualizações do Fedora {} pendentes. Instale-as primeiro em Atu
 {n} of them SSH keys
 one: {n} delas chave SSH
 other: {n} delas chaves SSH
+
+{n} of them are being controlled: each can be stopped once it is handed back.
+one: {n} delas está sob o controle de alguém: poderá ser parada quando for devolvida.
+other: {n} delas estão sob o controle de alguém: cada uma poderá ser parada quando for devolvida.
 
 {n} other private keys in ~/.ssh
 one: {n} outra chave privada em ~/.ssh
@@ -21062,6 +21134,10 @@ other: {n} compartilhamentos de tela. Clique para parar.
 {n} screens
 one: {n} tela
 other: {n} telas
+
+{n} screens are in other projects.
+one: {n} tela está em outro projeto.
+other: {n} telas estão em outros projetos.
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: {n} tela exibida no AirPlay. Clique para pausar ou parar.
@@ -21528,6 +21604,9 @@ esforço {}
 
 {} freed
 {} liberados
+
+{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
+{} vão para a Lixeira da conta no host, cada uma com seu histórico, seu perfil do Chrome e o que guardou.
 
 {} graphics:
 Gráficos {}:
@@ -22221,6 +22300,12 @@ Ficou na lixeira: {}.
 
 {} was turned on.
 {} ativado.
+
+{} wasn’t deleted: {}.
+{} não foi excluída: {}.
+
+{} wasn’t stopped: {}.
+{} não foi parada: {}.
 
 {} were not imported. “{}”: {}
 {} não foram importados. “{}”: {}

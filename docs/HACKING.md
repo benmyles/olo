@@ -45819,6 +45819,40 @@ in it is a fixture, a demo or a painted stand-in):
   agent's from its start: one of the account's is never given to an
   agent, and a password is typed with `olo-screen type NAME --stdin`,
   in the agent's run for an agent's.
+  **The tab lists the project shown's screens** (Ben, 2026-12-10: "the
+  agent screens tab should scope the screens to those in the project
+  not all projects"): its agents' (the `tree_id` the daemon gives each
+  agent's screen), then, under a heading of their own, "Not in a
+  project": the account's own (New Screen's, a person's `olo-screen
+  start`) and an older daemon's agents', which name none. Hidden, a
+  screen New Screen started would be running where nobody could find
+  it. Another project's are counted and never named ("3 screens in
+  other projects": in the empty state, and over those in no project
+  where the project has none of its own). The heading and that line
+  are rows of the list that are never selected (`ScreenRow`): a press
+  on one is taken, and the keyboard goes on past it the way it was
+  going. The selection is kept by name, for each project while another
+  is shown (`ScreensKept`, in `ProjectLeft`), so a project chosen never
+  leaves another's screen in the watch pane, and the Fleet tows behind
+  a ship its own project's screens alone (a handle names an agent in
+  its project only). **Several are selected as the Jobs view's are**
+  (⇧-click, ⌘-click, ⇧↑↓, Edit ▸ Select All): with several, the
+  screen's place says how many, with Stop and Delete…, the commands of
+  a row's menu and of the menu bar's Screen menu, each naming how many
+  it acts on ("Stop 2 of 3 Screens", off where it fits none). Stop
+  takes those running that nobody has taken over: the host refuses to
+  stop one a person controls (`olo-screen stop`, whoever asks) until it
+  is handed back, so it is not asked, and the outcome says so of it.
+  Delete… takes the stopped ones, asks once, naming five and how many
+  more, and checks each again as it goes (started since, or another
+  project's by then: refused and said). Each command is asked of the
+  host's helper in turn on a worker, one refused not stopping the rest,
+  and what became of each is said once all are done. A right-click
+  outside the selection selects that row alone first (the kit's list
+  does it); one on a heading changes nothing and opens no menu.
+  `oa screen list --tree TREE` lists one project's agents' screens to
+  a person, and `oa screen stop` takes several names, one refused not
+  stopping the rest (deleting stays `olo-screen delete NAME`).
 - **A tab's badge** (`badges.rs`; Ben, 2026-12-07, of a "(1)" stuck on
   the Providers tab: "i have no idea what it even is there for"). One
   rule for every tab: **an amber count is of faults that stand**: it

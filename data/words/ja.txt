@@ -1435,8 +1435,8 @@ An agent is working here
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 エージェントはグラフィカルなアプリやブラウザーが必要になると画面を起動し（olo-screen start）、ここに表示されます。下からあなたも起動できます。
 
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
-エージェントはグラフィカルなアプリやブラウザーが必要になると画面を起動し（olo-screen start）、あなたはここでその様子をライブで見て、操作を引き継げます。自分で起動するには、下で名前を付けてください。
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+エージェントはグラフィカルなアプリやブラウザーが必要になると画面を起動し（olo-screen start）、あなたはここでその様子をライブで見て、操作を引き継げます。どのプロジェクトにも属さない画面を自分で起動するには、下で名前を付けてください。
 
 An agent’s screens are filled from its project’s Vault.
 エージェントの画面は、そのプロジェクトの保管庫から入力されます。
@@ -4405,6 +4405,15 @@ Delete this backup? The space only it took is freed; files other backups hold to
 Delete to the line's start
 行の先頭まで削除
 
+Delete {n} Screens
+other: 画面 {n} 個を削除
+
+Delete {n} Screens…
+other: 画面 {n} 個を削除…
+
+Delete {n} screens?
+other: 画面 {n} 個を削除しますか？
+
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 {}（{}）を完全に削除しますか？ ゴミ箱には入らず、削除は取り消せません。
 
@@ -4416,6 +4425,9 @@ Delete {} Chats…
 
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
 {}件のチャットを削除しますか？ このアカウント{}からメッセージが消えます。削除は取り消せません。
+
+Delete {} of {} Screens…
+画面 {} 個を削除（全 {} 個中）…
 
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 「{}」（{}）を完全に削除しますか？ ゴミ箱には入らず、削除は取り消せません。
@@ -4432,6 +4444,9 @@ Deleted in 1Password
 Deleted in 1Password but changed here: kept here, to be added back
 1Passwordで削除され、手元で変更されたため、手元の内容を残して再追加します
 
+Deleted the screen {}.
+画面 {} を削除しました。
+
 Deleted the vault “{}” and its item.
 保管庫「{}」と中の1件を削除しました。
 
@@ -4440,6 +4455,9 @@ Deleted the vault “{}” and its {} items.
 
 Deleted the vault “{}”.
 保管庫「{}」を削除しました。
+
+Deleted {n} screens.
+other: 画面 {n} 個を削除しました。
 
 Deleted:
 削除日時:
@@ -4467,9 +4485,6 @@ Deleting backups
 
 Deleting the backups’ folder in Google Drive
 Google Driveのバックアップフォルダーを削除中
-
-Deleting the screen didn’t work: {}
-画面を削除できませんでした: {}
 
 Deleting the unfinished backup
 未完了のバックアップを削除中
@@ -5052,6 +5067,9 @@ Each cluster's cores change speed together; the governor decides how
 
 Each command acts on every job selected that it can. Choose one alone to see its output.
 各コマンドは、選択したジョブのうち実行できるものすべてに働きます。出力を見るには1件だけ選んでください。
+
+Each command acts on every screen selected that it can. Choose one alone to watch it.
+各コマンドは、選択した画面のうち実行できるものすべてに働きます。画面を見るには 1 つだけ選んでください。
 
 Each core ({})
 各コア（{}）
@@ -9676,6 +9694,9 @@ No Agent Screens
 No Agent Selected
 エージェントが選択されていません
 
+No Agent of {} Has a Screen
+{} のエージェントの画面はありません
+
 No Conversation Yet
 会話はまだありません
 
@@ -9991,6 +10012,9 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 画面収録はまだありません。⌘⇧6で収録できます。
 
+No screens in {}
+{} の画面はありません
+
 No screens yet.
 まだ画面はありません。
 
@@ -10239,6 +10263,9 @@ Not imported: {}
 
 Not in a Repository
 リポジトリの外
+
+Not in a project
+プロジェクト外
 
 Not in a vault
 保管庫に含まれていません
@@ -15106,6 +15133,12 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 Stop the upload: what came of it is taken away on the host.
 アップロードを停止します。届いた分はホストから取り除かれます。
 
+Stop {n} Screens
+other: 画面 {n} 個を停止
+
+Stop {} of {} Screens
+画面 {} 個を停止（全 {} 個中）
+
 Stop {} to choose its conversation.
 会話を選ぶには{}を停止してください。
 
@@ -15132,6 +15165,12 @@ Stopped before step {} of {} ({}). No further changes were made.
 
 Stopped part way, {}
 途中で停止（{}）
+
+Stopped the screen {}.
+画面 {} を停止しました。
+
+Stopped {n} screens.
+other: 画面 {n} 個を停止しました。
 
 Stopped · {}
 停止 · {}
@@ -19249,6 +19288,9 @@ backing up
 behind
 未同期
 
+being controlled
+操作されています
+
 bell rang
 ベルが鳴りました
 
@@ -19585,14 +19627,26 @@ it ended before all of it came
 it is a socket or a device, which can’t be copied
 ソケットまたはデバイスのためコピーできません
 
+it is another project’s
+別のプロジェクトのものです
+
+it is being controlled: it must be handed back first
+誰かが操作中です。先に返してもらう必要があります
+
 it is bigger than a pin’s picture can be
 ピンの画像として許される大きさを超えています
+
+it is no longer on the host
+もうホスト上にありません
 
 it is on a different volume from the Trash, so it can only be deleted
 ゴミ箱とは別のボリュームにあるため、完全に削除することしかできません
 
 it took too long
 時間切れ
+
+it was started again
+再び起動されました
 
 its accounts are behind
 アカウントが未同期
@@ -20608,6 +20662,9 @@ other: ほか{n}件をカレンダーで表示…
 {n} SSH keys
 other: SSH鍵 {n}個
 
+{n} Screens Selected
+other: {n} 個の画面を選択中
+
 {n} Token Pool accounts can’t serve
 other: Token Poolの{n}個のアカウントが使えません
 
@@ -20734,6 +20791,9 @@ other: {n}時間
 {n} hours ago
 other: {n}時間前
 
+{n} in other projects
+other: ほかのプロジェクトに {n} 個
+
 {n} items
 other: {n}件
 
@@ -20802,6 +20862,9 @@ other: Fedora {}の更新が{n}件あります。先に「更新」でインス�
 
 {n} of them SSH keys
 other: うち {n} 件は SSH 鍵
+
+{n} of them are being controlled: each can be stopped once it is handed back.
+other: そのうち {n} 個は誰かが操作中です。返されると停止できます。
 
 {n} other private keys in ~/.ssh
 other: ~/.ssh 内のほかの秘密鍵 {n} 個
@@ -20874,6 +20937,9 @@ other: {n}画面を共有中です。クリックで共有を停止。
 
 {n} screens
 other: {n} 画面
+
+{n} screens are in other projects.
+other: ほかのプロジェクトに {n} 個の画面があります。
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 other: AirPlayに{n}画面を表示中です。クリックで一時停止または停止。
@@ -21321,6 +21387,9 @@ other: {n}個はすでにありました。
 
 {} freed
 {}解放
+
+{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
+{} は、それぞれの履歴、Chrome のプロファイル、保存していたものとともに、ホスト上のアカウントのゴミ箱に移ります。
 
 {} graphics:
 {} グラフィックス:
@@ -22014,6 +22083,12 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} was turned on.
 {}をオンにしました。
+
+{} wasn’t deleted: {}.
+{} は削除されませんでした：{}。
+
+{} wasn’t stopped: {}.
+{} は停止されませんでした：{}。
 
 {} were not imported. “{}”: {}
 {} を読み込めませんでした。「{}」: {}

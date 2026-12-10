@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-10
 
+### Armada: Agent Screens shows the chosen project's screens, several at a time
+
+*12:01* — The Agent Screens tab lists the screens of the project chosen on the left, then a Not in a Project section for screens started from the tab. Shift, ⌘ and the arrow keys select several; the row menu, the Screen menu and the pane count what each command can act on (Stop 2 of 3 Screens: docs-preview is already stopped). Delete asks once and names the screens. Requests 112 and 113.
+
+![Armada: Agent Screens shows the chosen project's screens, several at a time](2026-12-10/120155-armada-agent-screens-shows-the-chosen-project-s-.png)
+
 ### Armada: the closed project picker counts what other projects need
 
 *11:23* — An amber count on the closed Project picker, drawn as a tab's count: the agents and pins of the other projects that need the person (here Billing's and Docs' decisions, 2), the project shown left out. Its tip names the one project or says how many; the open menu still says each project's own. MenuField::mark in the kit (request 94).

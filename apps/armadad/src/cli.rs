@@ -358,10 +358,12 @@ FILES BOTH WAYS (send a file to the person; a file the person pasted):
 REMOTE TOKEN POOL & AGENT SCREENS:
   oa pool status                                 The host's Token Pool: accounts, quota left, use
   oa pool enable ID | oa pool disable ID | oa pool rm ID
-  oa screen list | oa screen start NAME [--width W] [--height H] [--assign HANDLE] [-- CMD...]
+  oa screen list [--tree TREE] | oa screen start NAME [--width W] [--height H] [--assign HANDLE] [-- CMD...]
         a real Olo screen on this host (Agent Screens, set up from the app); started by an
-        agent it is that agent's. Drive it with olo-screen (look, tree, click, type, run: olo-screen --help)
-  oa screen stop NAME | oa screen assign NAME [HANDLE] | oa screen paste-secret TREE HANDLE NAME op://...
+        agent it is that agent's. Drive it with olo-screen (look, tree, click, type, run: olo-screen --help).
+        An agent lists its own; a person every project's and the account's, or one project's with --tree
+  oa screen stop NAME... | oa screen assign NAME [HANDLE] | oa screen paste-secret TREE HANDLE NAME op://...
+        stop: each screen named, one refused not stopping the rest (deleting one is olo-screen delete NAME)
   oa screen vault NAME | oa screen fill NAME ITEM_ID [FIELD]     an item of the project's Vault typed into the screen
 
 A PROJECT'S VAULT (EVERY AGENT OF THE PROJECT READS AND USES WHAT IS IN IT):
@@ -490,6 +492,10 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     }
     if matches!(clean[0].as_str(), "job" | "slot" | "lock") {
         return crate::job_cmd::run(&clean, json_out);
+    }
+    // (Several screens stopped, and one project's listed.)
+    if clean[0] == "screen" && ((clean.get(1).map(String::as_str) == Some("stop") && clean.len() > 3) || (clean.get(1).map(String::as_str) == Some("list") && clean.iter().any(|a| a == "--tree"))) {
+        return screen_cmd(&clean, json_out);
     }
 
     // (`--allow-sudo` of `oa agent add`, `lead launch` and `assist`, before ARMADA-HOST-15
@@ -828,6 +834,80 @@ fn send_with_files(sock: &Path, env: &RpcEnvelope, put: Vec<String>) -> Result<o
         Err(e) => Err(format!("{e}\nthe {what} may or may not have been taken: its files are in {handle}'s folder ({}); {shows} shows whether it was", put.join(", "))),
         ok => ok,
     }
+}
+
+/// `oa screen stop NAME…`: each screen asked to stop in turn, what became of each said (the
+/// daemon's refusal in its words, one refused not stopping the rest), exit 1 where any was
+/// refused. `oa screen list --tree TREE`: the screens of that project's agents alone (the
+/// daemon lists a person every project's, and the account's, which are in none).
+fn screen_cmd(clean: &[String], json_out: bool) -> i32 {
+    let sock = match crate::server::client_socket_path() {
+        Ok(sock) => sock,
+        Err(why) => {
+            eprintln!("error: {why}");
+            return 2;
+        }
+    };
+    let caller = local_caller();
+    let ask = |request: Request| unix_rpc(&sock, &RpcEnvelope { id: 1, caller: caller.clone(), request });
+    if clean[1] == "list" {
+        let tree = match flag_val(clean, "--tree") {
+            Some(tree) if !tree.is_empty() && !tree.starts_with('-') => tree,
+            _ => {
+                eprintln!("error: --tree takes a project's id");
+                return 2;
+            }
+        };
+        return match ask(Request::ScreenList) {
+            Ok(mut reply) if reply.ok => {
+                if let Some(ResponseData::Screens(screens)) = reply.data.as_mut() {
+                    screens.retain(|s| s.tree_id.as_deref() == Some(tree.as_str()));
+                }
+                if json_out {
+                    println!("{}", serde_json::to_string_pretty(&reply).unwrap_or_default());
+                } else if let Some(data) = &reply.data {
+                    print_human(data, false, false, None);
+                }
+                0
+            }
+            Ok(reply) => {
+                eprintln!("error ({}): {}", reply.error_code.as_deref().unwrap_or("error"), reply.error.as_deref().unwrap_or("unknown error"));
+                1
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                1
+            }
+        };
+    }
+    let mut refused = false;
+    let mut replies = Vec::new();
+    for name in &clean[2..] {
+        match ask(Request::ScreenStop { screen_id: name.clone() }) {
+            Ok(reply) if json_out => {
+                refused |= !reply.ok;
+                replies.push(reply);
+            }
+            Ok(reply) if reply.ok => {
+                if let Some(data) = &reply.data {
+                    print_human(data, false, false, None);
+                }
+            }
+            Ok(reply) => {
+                refused = true;
+                eprintln!("error ({}): {name}: {}", reply.error_code.as_deref().unwrap_or("error"), reply.error.as_deref().unwrap_or("unknown error"));
+            }
+            // (No answer: the daemon may have stopped it, and the rest are asked all the same.)
+            Err(e) => {
+                refused = true;
+                eprintln!("error: {name}: {e}");
+            }
+        }
+    }
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&replies).unwrap_or_default());
+    }
+    i32::from(refused)
 }
 
 /// `oa session list`: each conversation on a line (the one it resumes marked `*`), its first

@@ -1453,8 +1453,8 @@ An agent is working here
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 Агент запускает экран, когда ему нужно графическое приложение или браузер (olo-screen start), и экран появляется здесь. Вы тоже можете запустить его ниже.
 
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
-Агент запускает экран, когда ему нужно графическое приложение или браузер (olo-screen start), и вы смотрите на него здесь вживую и можете взять управление. Введите имя ниже, чтобы запустить экран самому.
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+Агент запускает экран, когда ему нужно графическое приложение или браузер (olo-screen start), и вы смотрите на него здесь вживую и можете взять управление. Введите имя ниже, чтобы запустить свой экран вне проектов.
 
 An agent’s screens are filled from its project’s Vault.
 Экраны агента заполняются из Сейфа его проекта.
@@ -4480,6 +4480,24 @@ Delete this backup? The space only it took is freed; files other backups hold to
 Delete to the line's start
 Удалить до начала строки
 
+Delete {n} Screens
+one: Удалить {n} экран
+few: Удалить {n} экрана
+many: Удалить {n} экранов
+other: Удалить {n} экрана
+
+Delete {n} Screens…
+one: Удалить {n} экран…
+few: Удалить {n} экрана…
+many: Удалить {n} экранов…
+other: Удалить {n} экрана…
+
+Delete {n} screens?
+one: Удалить {n} экран?
+few: Удалить {n} экрана?
+many: Удалить {n} экранов?
+other: Удалить {n} экрана?
+
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 Удалить {} ({}) навсегда? Они не попадут в корзину, и восстановить их будет нельзя.
 
@@ -4491,6 +4509,9 @@ Delete {} Chats…
 
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
 Удалить выбранные чаты ({})? Их сообщения исчезнут из этой учётной записи{}. Это действие необратимо.
+
+Delete {} of {} Screens…
+Удалить {} из {} экранов…
 
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 Удалить «{}» ({}) навсегда? Объект не попадёт в корзину, и восстановить его будет нельзя.
@@ -4507,6 +4528,9 @@ Deleted in 1Password
 Deleted in 1Password but changed here: kept here, to be added back
 Удалено в 1Password, но изменено здесь. Местная версия сохранена и будет добавлена заново
 
+Deleted the screen {}.
+Экран {} удалён.
+
 Deleted the vault “{}” and its item.
 Сейф «{}» и запись в нём удалены.
 
@@ -4515,6 +4539,12 @@ Deleted the vault “{}” and its {} items.
 
 Deleted the vault “{}”.
 Сейф «{}» удалён.
+
+Deleted {n} screens.
+one: Удалён {n} экран.
+few: Удалено {n} экрана.
+many: Удалено {n} экранов.
+other: Удалено {n} экрана.
 
 Deleted:
 Удалено:
@@ -4542,9 +4572,6 @@ Deleting backups
 
 Deleting the backups’ folder in Google Drive
 Удаление папки с резервными копиями на Google Drive
-
-Deleting the screen didn’t work: {}
-Не удалось удалить экран: {}
 
 Deleting the unfinished backup
 Удаление неполной копии
@@ -5142,6 +5169,9 @@ Each cluster's cores change speed together; the governor decides how
 
 Each command acts on every job selected that it can. Choose one alone to see its output.
 Каждая команда действует на каждое выбранное задание, к которому применима. Чтобы увидеть вывод, выберите одно.
+
+Each command acts on every screen selected that it can. Choose one alone to watch it.
+Каждая команда действует на все выбранные экраны, к которым она применима. Выберите один, чтобы смотреть его.
 
 Each core ({})
 Каждое ядро ({})
@@ -9805,6 +9835,9 @@ No Agent Screens
 No Agent Selected
 Агент не выбран
 
+No Agent of {} Has a Screen
+Ни у одного агента проекта {} нет экрана
+
 No Conversation Yet
 Беседы пока нет
 
@@ -10120,6 +10153,9 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 Записей экрана пока нет. Начните запись с помощью ⌘⇧6.
 
+No screens in {}
+Нет экранов в {}
+
 No screens yet.
 Экранов пока нет.
 
@@ -10368,6 +10404,9 @@ Not imported: {}
 
 Not in a Repository
 Вне репозитория
+
+Not in a project
+Вне проектов
 
 Not in a vault
 Не в сейфе
@@ -15268,6 +15307,15 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 Stop the upload: what came of it is taken away on the host.
 Остановить отправку: то, что уже пришло, удаляется с хоста.
 
+Stop {n} Screens
+one: Остановить {n} экран
+few: Остановить {n} экрана
+many: Остановить {n} экранов
+other: Остановить {n} экрана
+
+Stop {} of {} Screens
+Остановить {} из {} экранов
+
 Stop {} to choose its conversation.
 Остановите {}, чтобы выбрать его беседу.
 
@@ -15294,6 +15342,15 @@ Stopped before step {} of {} ({}). No further changes were made.
 
 Stopped part way, {}
 Остановлено до завершения, {}
+
+Stopped the screen {}.
+Экран {} остановлен.
+
+Stopped {n} screens.
+one: Остановлен {n} экран.
+few: Остановлено {n} экрана.
+many: Остановлено {n} экранов.
+other: Остановлено {n} экрана.
 
 Stopped · {}
 Остановлено · {}
@@ -19474,6 +19531,9 @@ backing up
 behind
 отстаёт
 
+being controlled
+под управлением
+
 bell rang
 прозвучал звонок
 
@@ -19825,14 +19885,26 @@ it ended before all of it came
 it is a socket or a device, which can’t be copied
 это сокет или устройство, его нельзя скопировать
 
+it is another project’s
+он принадлежит другому проекту
+
+it is being controlled: it must be handed back first
+он под управлением: сначала его должны вернуть
+
 it is bigger than a pin’s picture can be
 оно больше, чем допускается для изображения пина
+
+it is no longer on the host
+его больше нет на хосте
 
 it is on a different volume from the Trash, so it can only be deleted
 объект находится на другом томе, поэтому его можно только удалить без корзины
 
 it took too long
 время ожидания истекло
+
+it was started again
+он был запущен снова
 
 its accounts are behind
 учётные записи отстают
@@ -20905,6 +20977,12 @@ few: {n} ключа SSH
 many: {n} ключей SSH
 other: {n} ключа SSH
 
+{n} Screens Selected
+one: Выбран {n} экран
+few: Выбрано {n} экрана
+many: Выбрано {n} экранов
+other: Выбрано {n} экрана
+
 {n} Token Pool accounts can’t serve
 one: {n} учётная запись Token Pool не может работать
 few: {n} учётные записи Token Pool не могут работать
@@ -21157,6 +21235,12 @@ few: {n} часа назад
 many: {n} часов назад
 other: {n} часа назад
 
+{n} in other projects
+one: {n} в другом проекте
+few: {n} в других проектах
+many: {n} в других проектах
+other: {n} в других проектах
+
 {n} items
 one: {n} элемент
 few: {n} элемента
@@ -21294,6 +21378,12 @@ one: из них {n} SSH-ключ
 few: из них {n} SSH-ключа
 many: из них {n} SSH-ключей
 other: из них {n} SSH-ключа
+
+{n} of them are being controlled: each can be stopped once it is handed back.
+one: {n} из них под управлением: его можно остановить, когда его вернут.
+few: {n} из них под управлением: каждый можно остановить, когда его вернут.
+many: {n} из них под управлением: каждый можно остановить, когда его вернут.
+other: {n} из них под управлением: каждый можно остановить, когда его вернут.
 
 {n} other private keys in ~/.ssh
 one: {n} другой закрытый ключ в ~/.ssh
@@ -21438,6 +21528,12 @@ one: {n} экран
 few: {n} экрана
 many: {n} экранов
 other: {n} экрана
+
+{n} screens are in other projects.
+one: {n} экран в другом проекте.
+few: {n} экрана в других проектах.
+many: {n} экранов в других проектах.
+other: {n} экрана в других проектах.
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: На приёмниках AirPlay виден {n} экран. Нажмите, чтобы приостановить или остановить показ.
@@ -21942,6 +22038,9 @@ Armada удалён: {}
 
 {} freed
 Освобождено {}
+
+{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
+{} отправятся в Корзину учётной записи на хосте, каждый со своей историей, профилем Chrome и всем, что он хранил.
 
 {} graphics:
 Графика {}:
@@ -22635,6 +22734,12 @@ Armada удалён: {}
 
 {} was turned on.
 Включено: {}.
+
+{} wasn’t deleted: {}.
+{} не удалён: {}.
+
+{} wasn’t stopped: {}.
+{} не остановлен: {}.
 
 {} were not imported. “{}”: {}
 Не импортированы: {}. «{}»: {}

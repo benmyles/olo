@@ -26,7 +26,7 @@
 (Un tableau a besoin de "columns".)
 
 (No file “{}” on this pin.)
-(Aucun fichier « {} » sur cette épingle.)
+(Aucun fichier « {} » sur cette épingle.)
 
 (No title)
 (Sans titre)
@@ -1441,8 +1441,8 @@ Un agent travaille ici
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 Un agent démarre un écran quand il a besoin d’une app graphique ou d’un navigateur (olo-screen start), et il apparaît ici. Vous pouvez aussi en démarrer un ci-dessous.
 
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
-Un agent démarre un écran quand il a besoin d’une app graphique ou d’un navigateur (olo-screen start), et vous le regardez ici, en direct, et pouvez en prendre la main. Nommez-en un ci-dessous pour le démarrer vous-même.
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+Un agent démarre un écran quand il a besoin d’une app graphique ou d’un navigateur (olo-screen start), et vous le regardez ici, en direct, et pouvez en prendre la main. Nommez-en un ci-dessous pour en démarrer un à vous, hors de tout projet.
 
 An agent’s screens are filled from its project’s Vault.
 Les écrans d’un agent sont remplis depuis le coffre de son projet.
@@ -1954,7 +1954,7 @@ At a time of its own
 À une heure personnalisée
 
 At another window’s size: click or type here to fit it
-À la taille d’une autre fenêtre : cliquez ou tapez ici pour l’ajuster
+À la taille d’une autre fenêtre : cliquez ou tapez ici pour l’ajuster
 
 At full speed
 À pleine vitesse
@@ -3365,7 +3365,7 @@ Codex
 Codex
 
 Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows.
-La vérification propre à Codex décide de ses commandes ; Approuver d’office ne répond qu’à une fenêtre que Codex affiche lui-même.
+La vérification propre à Codex décide de ses commandes ; Approuver d’office ne répond qu’à une fenêtre que Codex affiche lui-même.
 
 Coding Agents
 Agents de code
@@ -4430,6 +4430,18 @@ Supprimer cette sauvegarde ? L’espace qu’elle seule occupait est libéré�
 Delete to the line's start
 Supprimer jusqu’au début de la ligne
 
+Delete {n} Screens
+one: Supprimer {n} écran
+other: Supprimer {n} écrans
+
+Delete {n} Screens…
+one: Supprimer {n} écran…
+other: Supprimer {n} écrans…
+
+Delete {n} screens?
+one: Supprimer {n} écran ?
+other: Supprimer {n} écrans ?
+
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 Supprimer {} ({}) définitivement ? Ils n’iront pas à la corbeille, et c’est irréversible.
 
@@ -4441,6 +4453,9 @@ Supprimer {} discussions…
 
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
 Supprimer {} discussions ? Leurs messages disparaissent de ce compte{}. Action irréversible.
+
+Delete {} of {} Screens…
+Supprimer {} écrans sur {}…
 
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 Supprimer « {} » ({}) définitivement ? Il n’ira pas à la corbeille, et c’est irréversible.
@@ -4457,6 +4472,9 @@ Supprimé dans 1Password
 Deleted in 1Password but changed here: kept here, to be added back
 Supprimé dans 1Password mais modifié ici : gardé ici, pour être ajouté de nouveau
 
+Deleted the screen {}.
+Écran {} supprimé.
+
 Deleted the vault “{}” and its item.
 Coffre « {} » et son élément supprimés.
 
@@ -4465,6 +4483,10 @@ Coffre « {} » et ses {} éléments supprimés.
 
 Deleted the vault “{}”.
 Coffre « {} » supprimé.
+
+Deleted {n} screens.
+one: {n} écran supprimé.
+other: {n} écrans supprimés.
 
 Deleted:
 Supprimé :
@@ -4492,9 +4514,6 @@ Suppression des copies
 
 Deleting the backups’ folder in Google Drive
 Suppression du dossier des sauvegardes dans Google Drive
-
-Deleting the screen didn’t work: {}
-La suppression de l’écran a échoué : {}
 
 Deleting the unfinished backup
 Suppression de l’inachevée
@@ -5082,6 +5101,9 @@ Les cœurs d’un groupe changent de vitesse ensemble ; le gouverneur décide 
 
 Each command acts on every job selected that it can. Choose one alone to see its output.
 Chaque commande agit sur chaque tâche sélectionnée qu’elle peut traiter. Choisissez-en une seule pour voir sa sortie.
+
+Each command acts on every screen selected that it can. Choose one alone to watch it.
+Chaque commande agit sur chaque écran sélectionné auquel elle s’applique. Choisissez-en un seul pour le regarder.
 
 Each core ({})
 Chaque cœur ({})
@@ -8904,7 +8926,7 @@ Message queues
 Files de messages
 
 Message {} about the pins: it’s told which this tab shows…
-Message pour {} sur les épingles : il saura lesquelles cet onglet montre…
+Message pour {} sur les épingles : il saura lesquelles cet onglet montre…
 
 Message {} about the pins…
 Message pour {} sur les épingles…
@@ -9719,6 +9741,9 @@ Aucun écran d’agent
 No Agent Selected
 Aucun agent sélectionné
 
+No Agent of {} Has a Screen
+Aucun agent de {} n’a d’écran
+
 No Conversation Yet
 Pas encore de conversation
 
@@ -10034,6 +10059,9 @@ Aucun dépôt pour l’instant.
 No screen recordings yet. Record one with ⌘⇧6.
 Aucun enregistrement d’écran pour l’instant. Enregistrez-en un avec ⌘⇧6.
 
+No screens in {}
+Aucun écran dans {}
+
 No screens yet.
 Pas encore d’écran.
 
@@ -10282,6 +10310,9 @@ Non importé : {}
 
 Not in a Repository
 Hors d’un dépôt
+
+Not in a project
+Hors projet
 
 Not in a vault
 Dans aucun coffre
@@ -15160,6 +15191,13 @@ Arrêter la synchronisation avec {} ? Leurs éléments sont retirés de cet or
 Stop the upload: what came of it is taken away on the host.
 Arrêter l’envoi : ce qui en est déjà arrivé est retiré de l’hôte.
 
+Stop {n} Screens
+one: Arrêter {n} écran
+other: Arrêter {n} écrans
+
+Stop {} of {} Screens
+Arrêter {} écrans sur {}
+
 Stop {} to choose its conversation.
 Arrêtez {} pour choisir sa conversation.
 
@@ -15186,6 +15224,13 @@ Arrêté avant l’étape {} sur {} ({}). Aucune autre modification n’a été 
 
 Stopped part way, {}
 Arrêté en cours de route, {}
+
+Stopped the screen {}.
+Écran {} arrêté.
+
+Stopped {n} screens.
+one: {n} écran arrêté.
+other: {n} écrans arrêtés.
 
 Stopped · {}
 Arrêté · {}
@@ -15719,7 +15764,7 @@ That job is another project’s.
 Cette tâche appartient à un autre projet.
 
 That job is another project’s: “{}”.
-Cette tâche appartient à un autre projet : « {} ».
+Cette tâche appartient à un autre projet : « {} ».
 
 That passphrase didn’t open “{}”.
 Cette phrase secrète n’a pas ouvert « {} ».
@@ -19324,6 +19369,9 @@ sauvegarde
 behind
 en retard
 
+being controlled
+sous contrôle
+
 bell rang
 la cloche a sonné
 
@@ -19665,14 +19713,26 @@ elle s’est arrêtée avant d’arriver en entier
 it is a socket or a device, which can’t be copied
 c’est un socket ou un périphérique, qui ne peut pas être copié
 
+it is another project’s
+il appartient à un autre projet
+
+it is being controlled: it must be handed back first
+quelqu’un le contrôle : il doit d’abord être rendu
+
 it is bigger than a pin’s picture can be
 elle dépasse la taille permise pour l’image d’une épingle
+
+it is no longer on the host
+il n’est plus sur l’hôte
 
 it is on a different volume from the Trash, so it can only be deleted
 il est sur un autre volume que la corbeille, il ne peut donc qu’être supprimé
 
 it took too long
 c’était trop long
+
+it was started again
+il a été redémarré
 
 its accounts are behind
 ses comptes sont en retard
@@ -20707,6 +20767,10 @@ other: {n} de plus dans Calendrier…
 one: {n} clé SSH
 other: {n} clés SSH
 
+{n} Screens Selected
+one: {n} écran sélectionné
+other: {n} écrans sélectionnés
+
 {n} Token Pool accounts can’t serve
 one: {n} compte du Token Pool est inutilisable
 other: {n} comptes du Token Pool sont inutilisables
@@ -20875,6 +20939,10 @@ other: {n} heures
 one: il y a une heure
 other: il y a {n} heures
 
+{n} in other projects
+one: {n} dans un autre projet
+other: {n} dans d’autres projets
+
 {n} items
 one: {n} élément
 other: {n} éléments
@@ -20966,6 +21034,10 @@ other: {n} mises à jour de Fedora {} attendent : installez-les d’abord, dan
 {n} of them SSH keys
 one: dont {n} clé SSH
 other: dont {n} clés SSH
+
+{n} of them are being controlled: each can be stopped once it is handed back.
+one: {n} d’entre eux est sous contrôle : il pourra être arrêté une fois rendu.
+other: {n} d’entre eux sont sous contrôle : chacun pourra être arrêté une fois rendu.
 
 {n} other private keys in ~/.ssh
 one: {n} autre clé privée dans ~/.ssh
@@ -21062,6 +21134,10 @@ other: {n} partages d’écran. Cliquez pour les arrêter.
 {n} screens
 one: {n} écran
 other: {n} écrans
+
+{n} screens are in other projects.
+one: {n} écran est dans un autre projet.
+other: {n} écrans sont dans d’autres projets.
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: {n} écran affiché sur un récepteur AirPlay. Cliquez pour le mettre en pause ou l’arrêter.
@@ -21529,6 +21605,9 @@ effort {}
 {} freed
 {} libérés
 
+{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
+{} vont dans la Corbeille du compte sur l’hôte, chacun avec son historique, son profil Chrome et ce qu’il a gardé.
+
 {} graphics:
 Graphisme {} :
 
@@ -21551,7 +21630,7 @@ il y a {} h
 {} n’a pas encore de Token Pool à lui. Installer en met un là-bas ; ses comptes sont les siens.
 
 {} has this in its inbox: it’s given to it at its prompt.
-{} a ceci dans sa boîte de réception : cela lui est donné à son invite.
+{} a ceci dans sa boîte de réception : cela lui est donné à son invite.
 
 {} hasn’t answered for over a minute
 {} ne répond plus depuis plus d’une minute
@@ -21659,7 +21738,7 @@ il y a {} heures
 Installation de {} ({}, {} %). Olo y passe une fois terminé : vos fenêtres restent ouvertes.
 
 {} is busy: it gets this once it’s free.
-{} est occupé : il le recevra dès qu’il sera libre.
+{} est occupé : il le recevra dès qu’il sera libre.
 
 {} is connected but plays no sound: {}.
 {} est connecté mais ne joue aucun son : {}.
@@ -22221,6 +22300,12 @@ Resté dans la corbeille : {}.
 
 {} was turned on.
 {} a été activé.
+
+{} wasn’t deleted: {}.
+{} n’a pas été supprimé : {}.
+
+{} wasn’t stopped: {}.
+{} n’a pas été arrêté : {}.
 
 {} were not imported. “{}”: {}
 {} n’ont pas été importés. « {} » : {}

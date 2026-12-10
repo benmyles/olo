@@ -227,8 +227,9 @@ enum ConfirmAction {
         /// What the question says of it ([`crate::vault_tab::removal_said`]).
         said: &'static str,
     },
-    /// A stopped screen and everything it kept, to the host's Trash.
-    DeleteScreen { name: String },
+    /// Stopped screens and everything each kept, to the host's Trash: each by its name and
+    /// the name it is shown by.
+    DeleteScreens { screens: Vec<(String, String)> },
     /// Jobs' runs ended where they run, or their waits for their turn (Status ▸ Jobs): each
     /// by its id and name.
     CancelJobs { jobs: Vec<(String, String)> },
@@ -562,6 +563,8 @@ struct ProjectLeft {
     vault: VaultSnapshot,
     selected_vault_item: Option<String>,
     pins: Vec<olo_armada_proto::PinInfo>,
+    /// The screens selected on Agent Screens.
+    screens: crate::screens_tab::ScreensKept,
 }
 
 
@@ -1624,6 +1627,7 @@ impl ArmadaApp {
             vault: std::mem::take(&mut self.vault),
             selected_vault_item: self.selected_vault_item.take(),
             pins: std::mem::take(&mut self.pins),
+            screens: self.screens_pane.keep(),
         };
         // (Its agents are another project's now, as news of them is heard.)
         for a in &left.agents {
@@ -1651,6 +1655,10 @@ impl ArmadaApp {
         // (As they were, not through `pins_came`: with the chosen project's pins not read
         // yet, it would take what is attached to them off as if each pin were removed.)
         self.pins = back.pins;
+        // (Agent Screens lists this project's screens, those selected as it left them: the
+        // last one's screen never stays in its watch pane.)
+        self.screens_pane.restore(back.screens);
+        self.screens_listed(cx);
         self.counted.clear();
         for view in self.agents.clone() {
             self.note_countdown(&view);
@@ -2474,6 +2482,9 @@ impl ArmadaApp {
         // (And over the Jobs view's, which selects many too.)
         let jobs_shown = self.tab == MainTab::Board && self.board_pane.view == crate::board::BoardView::Jobs;
         let select_all = select_all || (jobs_shown && self.edit_field(cx).is_none() && !self.jobs.is_empty());
+        // (And over Agent Screens', which selects many too.)
+        let screens_shown = self.tab == MainTab::Screens && self.screens_ready();
+        let select_all = select_all || (screens_shown && self.edit_field(cx).is_none() && self.screens_pane.lists_any());
         let edit_menu = Menu::new("Edit")
             .item("Copy", "terminal.copy")
             .key("c")
@@ -2591,6 +2602,8 @@ impl ArmadaApp {
         let files_menu = self.shown_file_manager().filter(|_| self.tab == MainTab::Agent).map(|fm| fm.view.read(cx).pane_menu("Files", "files:").separator().item("Close File Manager", "files.close"));
         let mut all = vec![armada_menu, edit_menu];
         all.extend(files_menu);
+        // (And, while Agent Screens lists the host's, its commands on the screens selected.)
+        all.extend(screens_shown.then(|| self.screens_menu(Menu::new("Screen"))));
         all.extend([tree_menu, agent_menu, view_menu]);
         all
     }
@@ -4010,6 +4023,7 @@ impl View for ArmadaApp {
             "terminal.select_all" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, cx| f.select_all_text(cx)),
             "terminal.select_all" if self.tab == MainTab::Activity => self.activity_select_all(cx),
             "terminal.select_all" if self.tab == MainTab::Board && self.board_pane.view == crate::board::BoardView::Jobs => self.message(Msg::Jobs(crate::jobs_view::JobsMsg::SelectAll), cx),
+            "terminal.select_all" if self.tab == MainTab::Screens => self.message(Msg::Screens(crate::screens_tab::ScreensMsg::SelectAll), cx),
             "terminal.copy" => self.terminal.update(cx, |t, cx| t.copy(cx)),
             "terminal.paste" => self.terminal.update(cx, |t, cx| t.paste(cx)),
             "terminal.select_all" => self.terminal.update(cx, |t, cx| t.select_all(cx)),
@@ -4035,6 +4049,8 @@ impl View for ArmadaApp {
             "tab.vault" => self.message(Msg::SelectTab(MainTab::Vault.index()), cx),
             "tab.pool" => self.message(Msg::SelectTab(MainTab::TokenPool.index()), cx),
             "tab.screens" => self.message(Msg::SelectTab(MainTab::Screens.index()), cx),
+            "screens.stop" => self.message(Msg::Screens(crate::screens_tab::ScreensMsg::Stop), cx),
+            "screens.delete" => self.message(Msg::Screens(crate::screens_tab::ScreensMsg::Delete), cx),
             "tab.activity" => self.message(Msg::SelectTab(MainTab::Activity.index()), cx),
             "term.bigger" => self.message(Msg::TerminalLook(TerminalLook::Bigger), cx),
             "term.smaller" => self.message(Msg::TerminalLook(TerminalLook::Smaller), cx),
@@ -5835,7 +5851,7 @@ impl ArmadaApp {
                             self.run_daemon_action(Request::VaultRemove { tree_id: tid, item_id }, olo_kit::tr!("Removed “{}” from the Vault.", title), cx);
                         }
                     }
-                    ConfirmAction::DeleteScreen { name } => self.screens_delete(name, cx),
+                    ConfirmAction::DeleteScreens { screens } => self.screens_delete(screens, cx),
                     ConfirmAction::CancelJobs { jobs } => {
                         let said = match jobs.as_slice() {
                             [(_, name)] => olo_kit::tr!("Cancelled the job {}.", name),
@@ -5985,9 +6001,24 @@ impl ArmadaApp {
                 olo_kit::words::tr("They leave the board.").to_owned(),
                 olo_kit::words::count(ids.len() as u64, "Dismiss 1 Item", "Dismiss {n} Items").into(),
             ),
-            (MainTab::Screens, ConfirmAction::DeleteScreen { name }) => {
-                (olo_kit::tr!("Delete the Screen “{}”?", name), olo_kit::words::tr("Its history, its Chrome profile and what it kept go to the Trash of the account on the host.").to_owned(), olo_kit::words::tr("Delete Screen").into())
-            }
+            (MainTab::Screens, ConfirmAction::DeleteScreens { screens }) => match screens.as_slice() {
+                [(_, shown)] => {
+                    (olo_kit::tr!("Delete the Screen “{}”?", shown), olo_kit::words::tr("Its history, its Chrome profile and what it kept go to the Trash of the account on the host.").to_owned(), olo_kit::words::tr("Delete Screen").into())
+                }
+                // (Each named, five of them and how many more, once.)
+                many => {
+                    let names: Vec<&str> = many.iter().take(5).map(|(_, shown)| shown.as_str()).collect();
+                    let named = match (names.split_last(), many.len().saturating_sub(5)) {
+                        (Some((last, rest)), 0) => olo_kit::tr!("{} and {}", rest.join(", "), last),
+                        (_, more) => olo_kit::tr!("{} and {} more", names.join(", "), more),
+                    };
+                    (
+                        olo_kit::words::count(many.len() as u64, "Delete 1 screen?", "Delete {n} screens?"),
+                        olo_kit::tr!("{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.", named),
+                        olo_kit::words::count(many.len() as u64, "Delete 1 Screen", "Delete {n} Screens").into(),
+                    )
+                }
+            },
             _ => return None,
         };
 

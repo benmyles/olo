@@ -7552,14 +7552,26 @@ above is of the days before). What met:
   already made, signal it: it hands its terminals over and re-executes
   the new build, agents kept (`oa daemon status` says `uptime 2s`). Only
   the seeded daemon: never the host's own service.
-- **Armada's lint seed has no Agent Screens (2026-12-09).** The host
-  `tools/dev/armada-lint seed` makes isn't set up for them: its Screens
-  tab says "Agent Screens Aren't Set Up on This Computer", and no
-  screen's pane is drawn there, by the lint or for a picture. A layout
-  that needs one (the pane's head at a width, a screen beside or under
-  Fill Password…) is driven in a test, with a stub `ScreenSource` (the
-  `Stopped` of `screens_tab.rs`'s tests), and read from the window's
-  tree.
+- **Armada's lint seed has no Agent Screens (2026-12-09), and a
+  stand-in gives it some (2026-12-10).** The host `tools/dev/armada-lint
+  seed` makes isn't set up for them: its Screens tab says "Agent Screens
+  Aren't Set Up on This Computer". Olo counts as installed there when
+  `$HOME/.local/share/olo/desktop/bin/olo-screen` is a file and
+  `share/olo/version` beside it exists; a shell script there answering
+  `list` (and `stop`, `delete`) is enough for the tab to list agents'
+  screens, and the account's are the `screen.json` files under
+  `$HOME/.local/state/olo/screens/NAME/` (read by the host's helper,
+  not the script). Real agent screens can't be started from a seed made
+  under an agent's `TMPDIR`: the screen's socket path comes to about
+  120 bytes, over the 107 a Unix socket takes, and the daemon refuses
+  (`sockets_fit`). The daemon runs the script once an agent run, with
+  that run's `XDG_RUNTIME_DIR`, so the script answers by `basename
+  "$XDG_RUNTIME_DIR"` (the run id each refusal names) to give each
+  agent screens of its own (screens-project, request 112). A selected
+  agent screen's pane then says it isn't running, as there is none to
+  watch; what the pane draws for a live one is still driven in a test,
+  with a stub `ScreenSource` (the `Stopped` of `screens_tab.rs`'s tests),
+  and read from the window's tree.
 - **What the Armada app asks its daemon, seen on its socket
   (2026-12-05).** No log says which requests a window sends; `strace
   -f -qq -p APP -e trace=sendto -s 600 -o FILE` does, for a test app

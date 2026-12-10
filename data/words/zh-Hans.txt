@@ -1435,8 +1435,8 @@ An agent is working here
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 代理需要图形应用或浏览器时会启动一个屏幕（olo-screen start），它会显示在这里。您也可以在下方启动一个。
 
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
-代理需要图形应用或浏览器时会启动一个屏幕（olo-screen start），您可以在这里实时观看并接管它。在下方起个名字即可自己启动一个。
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+代理需要图形应用或浏览器时会启动一个屏幕（olo-screen start），您可以在这里实时观看并接管它。在下方起个名字，即可自己启动一个不属于任何项目的屏幕。
 
 An agent’s screens are filled from its project’s Vault.
 代理的屏幕由其项目的保险库填充。
@@ -4405,6 +4405,15 @@ Delete this backup? The space only it took is freed; files other backups hold to
 Delete to the line's start
 删除至行首
 
+Delete {n} Screens
+other: 删除 {n} 个屏幕
+
+Delete {n} Screens…
+other: 删除 {n} 个屏幕…
+
+Delete {n} screens?
+other: 要删除 {n} 个屏幕吗？
+
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 永久删除 {}（{}）吗？这些项目不会移入废纸篓，此操作无法撤销。
 
@@ -4416,6 +4425,9 @@ Delete {} Chats…
 
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
 删除这 {} 个聊天吗？此账户中的聊天消息将被删除{}。此操作无法撤销。
+
+Delete {} of {} Screens…
+删除 {} 个屏幕（共 {} 个）…
 
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 永久删除“{}”（{}）吗？此项不会移入废纸篓，此操作无法撤销。
@@ -4432,6 +4444,9 @@ Deleted in 1Password
 Deleted in 1Password but changed here: kept here, to be added back
 已在 1Password 中删除，但本机有更改；已保留本机副本，稍后会重新添加
 
+Deleted the screen {}.
+已删除屏幕 {}。
+
 Deleted the vault “{}” and its item.
 已删除保险库“{}”及其中的项目。
 
@@ -4440,6 +4455,9 @@ Deleted the vault “{}” and its {} items.
 
 Deleted the vault “{}”.
 已删除保险库“{}”。
+
+Deleted {n} screens.
+other: 已删除 {n} 个屏幕。
 
 Deleted:
 删除时间：
@@ -4467,9 +4485,6 @@ Deleting backups
 
 Deleting the backups’ folder in Google Drive
 正在删除 Google Drive 中的备份文件夹
-
-Deleting the screen didn’t work: {}
-删除屏幕失败：{}
 
 Deleting the unfinished backup
 正在删除未完成的备份
@@ -5052,6 +5067,9 @@ Each cluster's cores change speed together; the governor decides how
 
 Each command acts on every job selected that it can. Choose one alone to see its output.
 每个命令都会作用于所选作业中可以作用的每一个。只选一个即可查看其输出。
+
+Each command acts on every screen selected that it can. Choose one alone to watch it.
+每个命令都会作用于所选屏幕中所有适用的屏幕。只选一个即可观看它。
 
 Each core ({})
 每个核心（{}）
@@ -9676,6 +9694,9 @@ No Agent Screens
 No Agent Selected
 未选择代理
 
+No Agent of {} Has a Screen
+{} 的代理没有屏幕
+
 No Conversation Yet
 还没有对话
 
@@ -9991,6 +10012,9 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 尚无屏幕录像。按 ⌘⇧6 开始录制。
 
+No screens in {}
+{} 中没有屏幕
+
 No screens yet.
 还没有屏幕。
 
@@ -10239,6 +10263,9 @@ Not imported: {}
 
 Not in a Repository
 不在仓库中
+
+Not in a project
+不属于任何项目
 
 Not in a vault
 不在保险库中
@@ -15106,6 +15133,12 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 Stop the upload: what came of it is taken away on the host.
 停止上传：已到达的部分会从主机上移除。
 
+Stop {n} Screens
+other: 停止 {n} 个屏幕
+
+Stop {} of {} Screens
+停止 {} 个屏幕（共 {} 个）
+
 Stop {} to choose its conversation.
 停止 {} 以选择它的对话。
 
@@ -15132,6 +15165,12 @@ Stopped before step {} of {} ({}). No further changes were made.
 
 Stopped part way, {}
 中途停止，{}
+
+Stopped the screen {}.
+已停止屏幕 {}。
+
+Stopped {n} screens.
+other: 已停止 {n} 个屏幕。
 
 Stopped · {}
 已停止 · {}
@@ -19249,6 +19288,9 @@ backing up
 behind
 未同步
 
+being controlled
+正被控制
+
 bell rang
 铃声已响
 
@@ -19585,14 +19627,26 @@ it ended before all of it came
 it is a socket or a device, which can’t be copied
 它是套接字或设备，无法复制
 
+it is another project’s
+它属于另一个项目
+
+it is being controlled: it must be handed back first
+它正被控制：须先交还
+
 it is bigger than a pin’s picture can be
 超出了固定项图片允许的大小
+
+it is no longer on the host
+它已不在主机上
 
 it is on a different volume from the Trash, so it can only be deleted
 它与废纸篓不在同一卷上，只能直接删除
 
 it took too long
 等待超时
+
+it was started again
+它又被启动了
 
 its accounts are behind
 账户未同步
@@ -20608,6 +20662,9 @@ other: 在日历中查看更多（{n} 个）…
 {n} SSH keys
 other: {n} 个 SSH 密钥
 
+{n} Screens Selected
+other: 已选 {n} 个屏幕
+
 {n} Token Pool accounts can’t serve
 other: Token Pool 中有 {n} 个账户无法使用
 
@@ -20734,6 +20791,9 @@ other: {n} 小时
 {n} hours ago
 other: {n} 小时前
 
+{n} in other projects
+other: 其他项目中有 {n} 个
+
 {n} items
 other: {n} 项
 
@@ -20802,6 +20862,9 @@ other: Fedora {} 有 {n} 项待安装的更新，请先在“更新”中安装�
 
 {n} of them SSH keys
 other: 其中 {n} 个是 SSH 密钥
+
+{n} of them are being controlled: each can be stopped once it is handed back.
+other: 其中 {n} 个正被控制：交还后才能停止。
 
 {n} other private keys in ~/.ssh
 other: ~/.ssh 中的 {n} 个其他私钥
@@ -20874,6 +20937,9 @@ other: 正在共享 {n} 个屏幕。点击停止。
 
 {n} screens
 other: {n} 个屏幕
+
+{n} screens are in other projects.
+other: 其他项目中有 {n} 个屏幕。
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 接收器上正在显示 {n} 个屏幕。点击暂停或停止。
@@ -21321,6 +21387,9 @@ other: {n} 个已在那里。
 
 {} freed
 已释放 {}
+
+{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
+{} 会移到主机上该账户的废纸篓，每个都连同它的历史记录、Chrome 配置文件和它保存的内容。
 
 {} graphics:
 {} 图形：
@@ -22014,6 +22083,12 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} was turned on.
 已开启 {}。
+
+{} wasn’t deleted: {}.
+{} 未删除：{}。
+
+{} wasn’t stopped: {}.
+{} 未停止：{}。
 
 {} were not imported. “{}”: {}
 {} 未导入。“{}”：{}

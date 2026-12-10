@@ -842,11 +842,12 @@ oa agy login                                               # Prints Google OAuth
 # hand it back: wait with `olo-screen wait NAME --free`).
 oa screen start qa-chrome [--width 1280 --height 800]      # a screen of your own, in your run (`qa-chrome@RUN`)
 oa screen start qa-chrome --assign qa-agy-01               # one for an agent below you, in its run
-oa screen list --json
+oa screen list --json                                      # yours (a person's: every project's, and the account's)
+oa screen list --tree <TREE_ID>                            # a person's, of one project's agents alone
 oa screen vault <NAME> --json                              # its agent's project's Vault
 oa screen fill <NAME> <ITEM_ID> [username|password]        # typed into the focused field (nothing of it in your transcript)
 oa screen paste-secret <TREE_ID> <HANDLE> <NAME> "op://Vault/Item/password"   # a person's, at the host: refused to an agent
-oa screen stop <NAME>
+oa screen stop <NAME>...                                    # each named, in turn: one refused doesn't stop the rest
 # Drive it with olo-screen, which is on your PATH (the olo-screens skill; `olo-screen --help`):
 olo-screen run qa-chrome olo-chrome https://staging.example.com
 olo-screen tree qa-chrome                                  # what is on it, as text: read this first

@@ -476,7 +476,7 @@ An administrator’s password is needed.
 An agent is at rest here
 An agent is working here
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
 An agent’s screens are filled from its project’s Vault.
 An app
 An application is keeping the display awake.
@@ -1466,18 +1466,24 @@ Delete these {} backups, the unfinished one too? The space only they took is fre
 Delete these {} backups? The space only they took is freed; files other backups hold too stay in those. It can’t be undone.
 Delete this backup? The space only it took is freed; files other backups hold too stay in those. It can’t be undone.
 Delete to the line's start
+Delete {n} Screens
+Delete {n} Screens…
+Delete {n} screens?
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 Delete {} Backups…
 Delete {} Chats…
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
+Delete {} of {} Screens…
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 Delete “{}” for good? Its attached files can’t come back.
 Delete “{}”? Edit ▸ Undo makes it again until Passwords locks.
 Deleted in 1Password
 Deleted in 1Password but changed here: kept here, to be added back
+Deleted the screen {}.
 Deleted the vault “{}” and its item.
 Deleted the vault “{}” and its {} items.
 Deleted the vault “{}”.
+Deleted {n} screens.
 Deleted:
 Deletes /home/olo-agent-armada and Olo Agent Armada state. Olo Rex, repos, and your SSH keys stay untouched.
 Deletes the selected files from the host, for everyone.
@@ -1487,7 +1493,6 @@ Delete…
 Deleting a backup
 Deleting backups
 Deleting the backups’ folder in Google Drive
-Deleting the screen didn’t work: {}
 Deleting the unfinished backup
 Deleting {}
 Deleting {} of {}
@@ -1682,6 +1687,7 @@ Each box {} shows that Auto Approve may answer counts down {} over it, then is a
 Each box {} shows that Auto Approve may answer is answered Yes at once.
 Each cluster's cores change speed together; the governor decides how
 Each command acts on every job selected that it can. Choose one alone to see its output.
+Each command acts on every screen selected that it can. Choose one alone to watch it.
 Each core ({})
 Each display has workspaces of its own.
 Each display is at its own best resolution and scale now: no rotation, mirroring, HDR or VRR, and night light off. Yours come back as you leave.
@@ -3223,6 +3229,7 @@ No
 No Accounts in the Pool
 No Agent Screens
 No Agent Selected
+No Agent of {} Has a Screen
 No Conversation Yet
 No Due Date
 No Group
@@ -3328,6 +3335,7 @@ No programs in the panes are listening on ports, and none is forwarded here.
 No projects yet.
 No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
+No screens in {}
 No screens yet.
 No sessions
 No sessions running
@@ -3411,6 +3419,7 @@ Not fixed with the others: it has its own button.
 Not found
 Not imported: {}
 Not in a Repository
+Not in a project
 Not in a vault
 Not in force: {}
 Not in the last minute; {} since this window opened
@@ -5033,6 +5042,8 @@ Stop saving: what was saved is kept, the file being saved isn’t.
 Stop syncing with {}? Its items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Stop syncing with {}? Their items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Stop the upload: what came of it is taken away on the host.
+Stop {n} Screens
+Stop {} of {} Screens
 Stop {} to choose its conversation.
 Stop “{}” updating itself?
 Stopped
@@ -5042,6 +5053,8 @@ Stopped before step 1 of {} ({}). Nothing on the host was changed.
 Stopped before step {} of {}
 Stopped before step {} of {} ({}). No further changes were made.
 Stopped part way, {}
+Stopped the screen {}.
+Stopped {n} screens.
 Stopped · {}
 Stopped.
 Stopped: what was restored so far is there.
@@ -6414,6 +6427,7 @@ auto approving (Yes after {} s; {} answered)
 awake: its driver doesn’t power it down when idle
 backing up
 behind
+being controlled
 bell rang
 brush {} is downloaded from its project on GitHub, checked against the build Olo knows, and tried before the account is given it. Your own account’s shell is not changed.
 brush’s grey hint after what you type, from a tiny model of your own commands on this computer. Your shell is {}: Olo Doctor makes it brush (a suggestion).
@@ -6526,9 +6540,13 @@ it couldn’t be drawn at this size
 it didn’t say why
 it ended before all of it came
 it is a socket or a device, which can’t be copied
+it is another project’s
+it is being controlled: it must be handed back first
 it is bigger than a pin’s picture can be
+it is no longer on the host
 it is on a different volume from the Trash, so it can only be deleted
 it took too long
+it was started again
 its accounts are behind
 its address can’t be found (is the computer online?)
 its bytes aren’t the ones its pin names
@@ -6867,6 +6885,7 @@ your own picture
 {n} Jobs Selected
 {n} More in Calendar…
 {n} SSH keys
+{n} Screens Selected
 {n} Token Pool accounts can’t serve
 {n} account programs
 {n} accounts
@@ -6909,6 +6928,7 @@ your own picture
 {n} full
 {n} hours
 {n} hours ago
+{n} in other projects
 {n} items
 {n} items archived: they are under Archived.
 {n} items back in Activity.
@@ -6932,6 +6952,7 @@ your own picture
 {n} notifications cleared
 {n} of Fedora {} updates are waiting: install them first, in Updates.
 {n} of them SSH keys
+{n} of them are being controlled: each can be stopped once it is handed back.
 {n} other private keys in ~/.ssh
 {n} other projects need you
 {n} overdue
@@ -6956,6 +6977,7 @@ your own picture
 {n} samples
 {n} screen shares. Click to stop them.
 {n} screens
+{n} screens are in other projects.
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 {n} seconds
 {n} secrets
@@ -7105,6 +7127,7 @@ your own picture
 {} free of {}
 {} free on {}
 {} freed
+{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
 {} graphics:
 {} h
 {} h ago
@@ -7336,6 +7359,8 @@ your own picture
 {} was taken from “{}”.
 {} was turned off.
 {} was turned on.
+{} wasn’t deleted: {}.
+{} wasn’t stopped: {}.
 {} were not imported. “{}”: {}
 {} whole{}, and {} a word at a time
 {} will hold:

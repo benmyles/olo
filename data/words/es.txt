@@ -1441,8 +1441,8 @@ Aquí trabaja un agente
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 Un agente inicia una pantalla cuando necesita una app gráfica o un navegador (olo-screen start), y aparece aquí. Tú también puedes iniciar una abajo.
 
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
-Un agente inicia una pantalla cuando necesita una app gráfica o un navegador (olo-screen start), y la ves aquí, en directo, y puedes tomar el control. Ponle nombre a una abajo para iniciarla tú.
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+Un agente inicia una pantalla cuando necesita una app gráfica o un navegador (olo-screen start), y la ves aquí, en directo, y puedes tomar el control. Ponle nombre a una abajo para iniciar una tuya, sin proyecto.
 
 An agent’s screens are filled from its project’s Vault.
 Las pantallas de un agente se rellenan desde la bóveda de su proyecto.
@@ -4430,6 +4430,18 @@ Delete this backup? The space only it took is freed; files other backups hold to
 Delete to the line's start
 Borrar hasta el inicio de la línea
 
+Delete {n} Screens
+one: Eliminar {n} pantalla
+other: Eliminar {n} pantallas
+
+Delete {n} Screens…
+one: Eliminar {n} pantalla…
+other: Eliminar {n} pantallas…
+
+Delete {n} screens?
+one: ¿Eliminar {n} pantalla?
+other: ¿Eliminar {n} pantallas?
+
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 ¿Eliminar {} ({}) para siempre? No irán a la papelera y no se puede deshacer.
 
@@ -4441,6 +4453,9 @@ Eliminar {} chats…
 
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
 ¿Eliminar {} chats? Sus mensajes desaparecen de esta cuenta{}. No se puede deshacer.
+
+Delete {} of {} Screens…
+Eliminar {} de {} pantallas…
 
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 ¿Eliminar «{}» ({}) para siempre? No irá a la papelera y no se puede deshacer.
@@ -4457,6 +4472,9 @@ Eliminado en 1Password
 Deleted in 1Password but changed here: kept here, to be added back
 Eliminado en 1Password pero cambiado aquí: se conserva aquí para volver a añadirlo
 
+Deleted the screen {}.
+Pantalla {} eliminada.
+
 Deleted the vault “{}” and its item.
 Se eliminó la bóveda «{}» y su elemento.
 
@@ -4465,6 +4483,10 @@ Se eliminó la bóveda «{}» y sus {} elementos.
 
 Deleted the vault “{}”.
 Se eliminó la bóveda «{}».
+
+Deleted {n} screens.
+one: {n} pantalla eliminada.
+other: {n} pantallas eliminadas.
 
 Deleted:
 Eliminado:
@@ -4492,9 +4514,6 @@ Eliminando copias
 
 Deleting the backups’ folder in Google Drive
 Eliminando la carpeta de copias en Google Drive
-
-Deleting the screen didn’t work: {}
-No se pudo eliminar la pantalla: {}
 
 Deleting the unfinished backup
 Eliminando la inacabada
@@ -5082,6 +5101,9 @@ Los núcleos de un clúster cambian de velocidad juntos; el gobernador decide c�
 
 Each command acts on every job selected that it can. Choose one alone to see its output.
 Cada comando actúa sobre cada trabajo seleccionado al que puede aplicarse. Elige solo uno para ver su salida.
+
+Each command acts on every screen selected that it can. Choose one alone to watch it.
+Cada orden actúa sobre todas las pantallas seleccionadas a las que se aplica. Elige una sola para verla.
 
 Each core ({})
 Cada núcleo ({})
@@ -9719,6 +9741,9 @@ Sin pantallas de agentes
 No Agent Selected
 Ningún agente seleccionado
 
+No Agent of {} Has a Screen
+Ningún agente de {} tiene una pantalla
+
 No Conversation Yet
 Aún no hay conversación
 
@@ -10034,6 +10059,9 @@ Aún no hay repositorios.
 No screen recordings yet. Record one with ⌘⇧6.
 Aún no hay grabaciones de pantalla. Graba una con ⌘⇧6.
 
+No screens in {}
+No hay pantallas en {}
+
 No screens yet.
 Aún no hay pantallas.
 
@@ -10282,6 +10310,9 @@ No importado: {}
 
 Not in a Repository
 No está en un repositorio
+
+Not in a project
+Sin proyecto
 
 Not in a vault
 En ninguna bóveda
@@ -15160,6 +15191,13 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 Stop the upload: what came of it is taken away on the host.
 Detener la subida: lo que ya llegó se quita del host.
 
+Stop {n} Screens
+one: Detener {n} pantalla
+other: Detener {n} pantallas
+
+Stop {} of {} Screens
+Detener {} de {} pantallas
+
 Stop {} to choose its conversation.
 Detén {} para elegir su conversación.
 
@@ -15186,6 +15224,13 @@ Detenido antes del paso {} de {} ({}). No se hicieron más cambios.
 
 Stopped part way, {}
 Detenida a medias, {}
+
+Stopped the screen {}.
+Pantalla {} detenida.
+
+Stopped {n} screens.
+one: {n} pantalla detenida.
+other: {n} pantallas detenidas.
 
 Stopped · {}
 Detenido · {}
@@ -19324,6 +19369,9 @@ copiando
 behind
 desactualizado
 
+being controlled
+bajo control
+
 bell rang
 sonó la campana
 
@@ -19665,14 +19713,26 @@ terminó antes de que llegara entera
 it is a socket or a device, which can’t be copied
 es un socket o un dispositivo, que no se puede copiar
 
+it is another project’s
+es de otro proyecto
+
+it is being controlled: it must be handed back first
+alguien la controla: primero tiene que devolverla
+
 it is bigger than a pin’s picture can be
 es más grande de lo que puede ser la imagen de un pin
+
+it is no longer on the host
+ya no está en el host
 
 it is on a different volume from the Trash, so it can only be deleted
 está en un volumen distinto del de la papelera, así que solo se puede eliminar
 
 it took too long
 tardó demasiado
+
+it was started again
+se inició de nuevo
 
 its accounts are behind
 sus cuentas están desactualizadas
@@ -20707,6 +20767,10 @@ other: {n} más en Calendario…
 one: {n} clave SSH
 other: {n} claves SSH
 
+{n} Screens Selected
+one: {n} pantalla seleccionada
+other: {n} pantallas seleccionadas
+
 {n} Token Pool accounts can’t serve
 one: {n} cuenta del Token Pool no se puede usar
 other: {n} cuentas del Token Pool no se pueden usar
@@ -20875,6 +20939,10 @@ other: {n} horas
 one: hace una hora
 other: hace {n} horas
 
+{n} in other projects
+one: {n} en otro proyecto
+other: {n} en otros proyectos
+
 {n} items
 one: {n} elemento
 other: {n} elementos
@@ -20966,6 +21034,10 @@ other: Hay {n} actualizaciones de Fedora {} esperando: instálalas primero, en U
 {n} of them SSH keys
 one: {n} de ellos clave SSH
 other: {n} de ellos claves SSH
+
+{n} of them are being controlled: each can be stopped once it is handed back.
+one: Alguien controla {n} de ellas: se podrá detener cuando la devuelva.
+other: Alguien controla {n} de ellas: cada una se podrá detener cuando la devuelva.
 
 {n} other private keys in ~/.ssh
 one: {n} otra clave privada en ~/.ssh
@@ -21062,6 +21134,10 @@ other: {n} pantallas compartidas. Haz clic para detenerlas.
 {n} screens
 one: {n} pantalla
 other: {n} pantallas
+
+{n} screens are in other projects.
+one: {n} pantalla está en otro proyecto.
+other: {n} pantallas están en otros proyectos.
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: {n} pantalla mostrada en un receptor AirPlay. Haz clic para pausarla o detenerla.
@@ -21528,6 +21604,9 @@ esfuerzo {}
 
 {} freed
 {} liberados
+
+{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
+{} van a la Papelera de la cuenta en el host, cada una con su historial, su perfil de Chrome y lo que guardó.
 
 {} graphics:
 Gráficos {}:
@@ -22221,6 +22300,12 @@ Se desactivó {}.
 
 {} was turned on.
 Se activó {}.
+
+{} wasn’t deleted: {}.
+{} no se eliminó: {}.
+
+{} wasn’t stopped: {}.
+{} no se detuvo: {}.
 
 {} were not imported. “{}”: {}
 No se importaron {}. «{}»: {}

@@ -1441,8 +1441,8 @@ Hier arbeitet ein Agent
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 Ein Agent startet einen Bildschirm, wenn er eine grafische App oder einen Browser braucht (olo-screen start), und er erscheint hier. Sie können unten auch selbst einen starten.
 
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
-Ein Agent startet einen Bildschirm, wenn er eine grafische App oder einen Browser braucht (olo-screen start), und Sie sehen ihn hier live und können ihn übernehmen. Geben Sie unten einen Namen ein, um selbst einen zu starten.
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+Ein Agent startet einen Bildschirm, wenn er eine grafische App oder einen Browser braucht (olo-screen start), und Sie sehen ihn hier live und können ihn übernehmen. Geben Sie unten einen Namen ein, um selbst einen zu starten, der zu keinem Projekt gehört.
 
 An agent’s screens are filled from its project’s Vault.
 Die Bildschirme eines Agenten werden aus dem Tresor seines Projekts gefüllt.
@@ -4430,6 +4430,18 @@ Diese Sicherung löschen? Der nur von ihr belegte Platz wird freigegeben; Dateie
 Delete to the line's start
 Bis zum Zeilenanfang löschen
 
+Delete {n} Screens
+one: {n} Bildschirm löschen
+other: {n} Bildschirme löschen
+
+Delete {n} Screens…
+one: {n} Bildschirm löschen …
+other: {n} Bildschirme löschen …
+
+Delete {n} screens?
+one: {n} Bildschirm löschen?
+other: {n} Bildschirme löschen?
+
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 {} ({}) endgültig löschen? Sie kommen nicht in den Papierkorb, und das kann nicht widerrufen werden.
 
@@ -4441,6 +4453,9 @@ Delete {} Chats…
 
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
 {} Chats löschen? Ihre Nachrichten verschwinden aus diesem Konto{}. Das kann nicht widerrufen werden.
+
+Delete {} of {} Screens…
+{} von {} Bildschirmen löschen …
 
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 „{}“ ({}) endgültig löschen? Es kommt nicht in den Papierkorb, und das kann nicht widerrufen werden.
@@ -4457,6 +4472,9 @@ In 1Password gelöscht
 Deleted in 1Password but changed here: kept here, to be added back
 In 1Password gelöscht, aber hier geändert: hier behalten, um es wieder hinzuzufügen
 
+Deleted the screen {}.
+Bildschirm {} gelöscht.
+
 Deleted the vault “{}” and its item.
 Tresor „{}“ und sein Eintrag gelöscht.
 
@@ -4465,6 +4483,10 @@ Tresor „{}“ und seine {} Einträge gelöscht.
 
 Deleted the vault “{}”.
 Tresor „{}“ gelöscht.
+
+Deleted {n} screens.
+one: {n} Bildschirm gelöscht.
+other: {n} Bildschirme gelöscht.
 
 Deleted:
 Gelöscht:
@@ -4492,9 +4514,6 @@ Löscht Sicherungen
 
 Deleting the backups’ folder in Google Drive
 Der Sicherungsordner in Google Drive wird gelöscht
-
-Deleting the screen didn’t work: {}
-Das Löschen des Bildschirms hat nicht geklappt: {}
 
 Deleting the unfinished backup
 Löscht unfertige Sicherung
@@ -5082,6 +5101,9 @@ Die Kerne eines Clusters ändern ihre Geschwindigkeit gemeinsam; der Governor en
 
 Each command acts on every job selected that it can. Choose one alone to see its output.
 Jeder Befehl wirkt auf jeden ausgewählten Job, auf den er wirken kann. Wählen Sie einen allein, um seine Ausgabe zu sehen.
+
+Each command acts on every screen selected that it can. Choose one alone to watch it.
+Jeder Befehl wirkt auf jeden ausgewählten Bildschirm, für den er möglich ist. Wählen Sie einen allein aus, um ihn anzusehen.
 
 Each core ({})
 Jeder Kern ({})
@@ -9719,6 +9741,9 @@ Keine Agenten-Bildschirme
 No Agent Selected
 Kein Agent ausgewählt
 
+No Agent of {} Has a Screen
+Kein Agent von {} hat einen Bildschirm
+
 No Conversation Yet
 Noch keine Unterhaltung
 
@@ -10034,6 +10059,9 @@ Noch keine Repositorys.
 No screen recordings yet. Record one with ⌘⇧6.
 Noch keine Bildschirmaufnahmen. Nehmen Sie eine mit ⌘⇧6 auf.
 
+No screens in {}
+Keine Bildschirme in {}
+
 No screens yet.
 Noch keine Bildschirme.
 
@@ -10282,6 +10310,9 @@ Nicht importiert: {}
 
 Not in a Repository
 Nicht in einem Repository
+
+Not in a project
+In keinem Projekt
 
 Not in a vault
 In keinem Tresor
@@ -15160,6 +15191,13 @@ Die Synchronisierung mit {} beenden? Ihre Einträge werden von diesem Computer e
 Stop the upload: what came of it is taken away on the host.
 Hochladen anhalten: Was davon schon angekommen ist, wird auf dem Host entfernt.
 
+Stop {n} Screens
+one: {n} Bildschirm stoppen
+other: {n} Bildschirme stoppen
+
+Stop {} of {} Screens
+{} von {} Bildschirmen stoppen
+
 Stop {} to choose its conversation.
 Halten Sie {} an, um seine Unterhaltung zu wählen.
 
@@ -15186,6 +15224,13 @@ Vor Schritt {} von {} gestoppt ({}). Es wurden keine weiteren Änderungen vorgen
 
 Stopped part way, {}
 Unterwegs angehalten, {}
+
+Stopped the screen {}.
+Bildschirm {} gestoppt.
+
+Stopped {n} screens.
+one: {n} Bildschirm gestoppt.
+other: {n} Bildschirme gestoppt.
 
 Stopped · {}
 Angehalten · {}
@@ -19324,6 +19369,9 @@ sichert
 behind
 nicht aktuell
 
+being controlled
+wird gesteuert
+
 bell rang
 Glocke hat geläutet
 
@@ -19665,14 +19713,26 @@ es endete, bevor alles angekommen war
 it is a socket or a device, which can’t be copied
 es ist ein Socket oder ein Gerät und kann nicht kopiert werden
 
+it is another project’s
+er gehört zu einem anderen Projekt
+
+it is being controlled: it must be handed back first
+er wird gesteuert: Er muss zuerst zurückgegeben werden
+
 it is bigger than a pin’s picture can be
 es ist größer, als ein Bild eines Pins sein darf
+
+it is no longer on the host
+er ist nicht mehr auf dem Host
 
 it is on a different volume from the Trash, so it can only be deleted
 es liegt auf einem anderen Datenträger als der Papierkorb und kann daher nur gelöscht werden
 
 it took too long
 es dauerte zu lange
+
+it was started again
+er wurde wieder gestartet
 
 its accounts are behind
 seine Konten sind nicht aktuell
@@ -20707,6 +20767,10 @@ other: {n} weitere im Kalender …
 one: {n} SSH-Schlüssel
 other: {n} SSH-Schlüssel
 
+{n} Screens Selected
+one: {n} Bildschirm ausgewählt
+other: {n} Bildschirme ausgewählt
+
 {n} Token Pool accounts can’t serve
 one: {n} Konto im Token Pool ist nicht nutzbar
 other: {n} Konten im Token Pool sind nicht nutzbar
@@ -20875,6 +20939,10 @@ other: {n} Stunden
 one: vor einer Stunde
 other: vor {n} Stunden
 
+{n} in other projects
+one: {n} in einem anderen Projekt
+other: {n} in anderen Projekten
+
 {n} items
 one: {n} Objekt
 other: {n} Objekte
@@ -20966,6 +21034,10 @@ other: {n} Aktualisierungen von Fedora {} warten: Installieren Sie sie zuerst, i
 {n} of them SSH keys
 one: davon {n} SSH-Schlüssel
 other: davon {n} SSH-Schlüssel
+
+{n} of them are being controlled: each can be stopped once it is handed back.
+one: {n} davon wird gesteuert: Er kann gestoppt werden, sobald er zurückgegeben ist.
+other: {n} davon werden gesteuert: Jeder kann gestoppt werden, sobald er zurückgegeben ist.
 
 {n} other private keys in ~/.ssh
 one: {n} weiterer privater Schlüssel in ~/.ssh
@@ -21062,6 +21134,10 @@ other: {n} Bildschirmfreigaben. Klicken, um sie zu beenden.
 {n} screens
 one: {n} Bildschirm
 other: {n} Bildschirme
+
+{n} screens are in other projects.
+one: {n} Bildschirm ist in einem anderen Projekt.
+other: {n} Bildschirme sind in anderen Projekten.
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: {n} Bildschirm wird auf einem AirPlay-Empfänger gezeigt. Klicken, um ihn zu pausieren oder zu stoppen.
@@ -21528,6 +21604,9 @@ Aufwand {}
 
 {} freed
 {} freigegeben
+
+{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
+{} kommen in den Papierkorb des Kontos auf dem Host, jeder mit seinem Verlauf, seinem Chrome-Profil und dem, was er aufbewahrt hat.
 
 {} graphics:
 {}-Grafik:
@@ -22221,6 +22300,12 @@ Im Papierkorb geblieben: {}.
 
 {} was turned on.
 {} wurde eingeschaltet.
+
+{} wasn’t deleted: {}.
+{} wurde nicht gelöscht: {}.
+
+{} wasn’t stopped: {}.
+{} wurde nicht gestoppt: {}.
 
 {} were not imported. “{}”: {}
 {} wurden nicht importiert. „{}“: {}

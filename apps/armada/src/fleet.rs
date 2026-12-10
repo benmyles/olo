@@ -792,7 +792,7 @@ impl ArmadaApp {
                         self.message(Msg::SelectTab(MainTab::Agent.index()), cx);
                     }
                     Spot::Screen(id) => {
-                        self.screens_pane.select_named(&id);
+                        self.screens_select(&id, cx);
                         self.message(Msg::SelectTab(MainTab::Screens.index()), cx);
                     }
                     // (The crane is the jobs': Status ▸ Jobs.)
@@ -844,7 +844,9 @@ impl ArmadaApp {
         let gens = slots.iter().map(|(depth, _, _)| depth + 1).max().unwrap_or(0) as f32;
         let lanes = slots.iter().map(|(_, lane, _)| lane + 1.0).fold(0.0f32, f32::max);
         // An agent's screens are in tow behind its ship; the rest are moored at the quay.
-        let towed = |handle: &str| -> Vec<&RemoteScreenInfo> { self.screens.iter().filter(|s| s.assigned_agent.as_deref() == Some(handle)).collect() };
+        // (Of this project's agent: a handle names an agent in its project alone, and another
+        // project's `b-1`'s screen was towed behind this one's.)
+        let towed = |handle: &str| -> Vec<&RemoteScreenInfo> { self.screens.iter().filter(|s| s.assigned_agent.as_deref() == Some(handle) && self.screen_in_active_tree(s)).collect() };
         let most_towed = ships.iter().map(|a| towed(&a.handle).len()).max().unwrap_or(0) as f32;
         // (The host's screens are every tree's: one assigned to an agent of another tree is
         // that tree's, and was moored here saying "b-web's screen" in a tree with no b-web.)
@@ -853,7 +855,7 @@ impl ArmadaApp {
             .iter()
             .filter(|s| match s.assigned_agent.as_deref() {
                 None => true,
-                Some(h) => !ships.iter().any(|a| a.handle == h) && launches.iter().any(|a| a.handle == h),
+                Some(h) => !ships.iter().any(|a| a.handle == h) && launches.iter().any(|a| a.handle == h) && self.screen_in_active_tree(s),
             })
             .collect();
         let berths = launches.len() + moored.len();

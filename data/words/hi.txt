@@ -1441,8 +1441,8 @@ An agent is working here
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 जब किसी एजेंट को ग्राफ़िकल ऐप या ब्राउज़र चाहिए, तो वह एक स्क्रीन शुरू करता है (olo-screen start), और वह यहाँ दिखती है। आप भी नीचे एक शुरू कर सकते हैं।
 
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
-जब किसी एजेंट को ग्राफ़िकल ऐप या ब्राउज़र चाहिए, तो वह एक स्क्रीन शुरू करता है (olo-screen start), और आप उसे यहाँ लाइव देखते हैं और अपने हाथ में ले सकते हैं। खुद शुरू करने के लिए नीचे एक नाम दें।
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+जब किसी एजेंट को ग्राफ़िकल ऐप या ब्राउज़र चाहिए, तो वह एक स्क्रीन शुरू करता है (olo-screen start), और आप उसे यहाँ लाइव देखते हैं और अपने हाथ में ले सकते हैं। किसी प्रोजेक्ट से बाहर अपनी स्क्रीन शुरू करने के लिए नीचे एक नाम दें।
 
 An agent’s screens are filled from its project’s Vault.
 एजेंट की स्क्रीन उसके प्रोजेक्ट की तिजोरी से भरी जाती हैं।
@@ -4430,6 +4430,18 @@ Delete this backup? The space only it took is freed; files other backups hold to
 Delete to the line's start
 पंक्ति की शुरुआत तक मिटाएँ
 
+Delete {n} Screens
+one: {n} स्क्रीन मिटाएँ
+other: {n} स्क्रीन मिटाएँ
+
+Delete {n} Screens…
+one: {n} स्क्रीन मिटाएँ…
+other: {n} स्क्रीन मिटाएँ…
+
+Delete {n} screens?
+one: {n} स्क्रीन मिटाएँ?
+other: {n} स्क्रीन मिटाएँ?
+
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 {} ({}) हमेशा के लिए मिटाएँ? ये रद्दी में नहीं जाएँगे और इन्हें वापस नहीं ला सकेंगे।
 
@@ -4441,6 +4453,9 @@ Delete {} Chats…
 
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
 {} चैट मिटाएँ? इनके संदेश इस खाते से हट जाएँगे{}। इसे पलटा नहीं जा सकता।
+
+Delete {} of {} Screens…
+{} स्क्रीन मिटाएँ ({} में से)…
 
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 “{}” ({}) हमेशा के लिए मिटाएँ? यह रद्दी में नहीं जाएगा और इसे वापस नहीं ला सकेंगे।
@@ -4457,6 +4472,9 @@ Deleted in 1Password
 Deleted in 1Password but changed here: kept here, to be added back
 1Password में मिट गया, लेकिन यहाँ बदला है। दोबारा जोड़ने के लिए यहाँ रखा है
 
+Deleted the screen {}.
+स्क्रीन {} मिटा दी गई।
+
 Deleted the vault “{}” and its item.
 “{}” तिजोरी और उसका आइटम मिटा दिए गए।
 
@@ -4465,6 +4483,10 @@ Deleted the vault “{}” and its {} items.
 
 Deleted the vault “{}”.
 “{}” तिजोरी मिटा दी गई।
+
+Deleted {n} screens.
+one: {n} स्क्रीन मिटाई गई।
+other: {n} स्क्रीन मिटाई गईं।
 
 Deleted:
 हटाया गया:
@@ -4492,9 +4514,6 @@ Deleting backups
 
 Deleting the backups’ folder in Google Drive
 Google Drive का बैकअप फ़ोल्डर मिटा रहे हैं
-
-Deleting the screen didn’t work: {}
-स्क्रीन मिटाना काम नहीं आया: {}
 
 Deleting the unfinished backup
 अधूरा बैकअप मिटा रहे हैं
@@ -5082,6 +5101,9 @@ Each cluster's cores change speed together; the governor decides how
 
 Each command acts on every job selected that it can. Choose one alone to see its output.
 हर कमांड चुने गए हर उस जॉब पर काम करता है जिस पर वह कर सकता है। आउटपुट देखने के लिए केवल एक चुनें।
+
+Each command acts on every screen selected that it can. Choose one alone to watch it.
+हर कमांड चुनी गई उन सभी स्क्रीन पर काम करता है जिन पर वह लागू होता है। किसी स्क्रीन को देखने के लिए केवल एक चुनें।
 
 Each core ({})
 हर कोर ({})
@@ -9719,6 +9741,9 @@ No Agent Screens
 No Agent Selected
 कोई एजेंट नहीं चुना गया
 
+No Agent of {} Has a Screen
+{} के किसी एजेंट की स्क्रीन नहीं है
+
 No Conversation Yet
 अभी कोई बातचीत नहीं
 
@@ -10034,6 +10059,9 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 अभी कोई स्क्रीन रिकॉर्डिंग नहीं है। ⌘⇧6 से रिकॉर्ड करें।
 
+No screens in {}
+{} में कोई स्क्रीन नहीं
+
 No screens yet.
 अभी कोई स्क्रीन नहीं।
 
@@ -10282,6 +10310,9 @@ Not imported: {}
 
 Not in a Repository
 किसी रिपॉज़िटरी में नहीं
+
+Not in a project
+किसी प्रोजेक्ट में नहीं
 
 Not in a vault
 किसी तिजोरी में नहीं
@@ -15160,6 +15191,13 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 Stop the upload: what came of it is taken away on the host.
 अपलोड रोकें: जो हिस्सा पहुँच चुका है, उसे होस्ट से हटा दिया जाता है।
 
+Stop {n} Screens
+one: {n} स्क्रीन रोकें
+other: {n} स्क्रीन रोकें
+
+Stop {} of {} Screens
+{} स्क्रीन रोकें ({} में से)
+
 Stop {} to choose its conversation.
 इसकी बातचीत चुनने के लिए {} को रोकें।
 
@@ -15186,6 +15224,13 @@ Stopped before step {} of {} ({}). No further changes were made.
 
 Stopped part way, {}
 बीच में रुक गया, {}
+
+Stopped the screen {}.
+स्क्रीन {} रोक दी गई।
+
+Stopped {n} screens.
+one: {n} स्क्रीन रोकी गई।
+other: {n} स्क्रीन रोकी गईं।
 
 Stopped · {}
 रुका · {}
@@ -19324,6 +19369,9 @@ backing up
 behind
 पीछे
 
+being controlled
+नियंत्रण में
+
 bell rang
 घंटी बजी
 
@@ -19665,14 +19713,26 @@ it ended before all of it came
 it is a socket or a device, which can’t be copied
 यह सॉकेट या डिवाइस है, जिसकी प्रतिलिपि नहीं बनाई जा सकती
 
+it is another project’s
+यह किसी दूसरे प्रोजेक्ट की है
+
+it is being controlled: it must be handed back first
+यह किसी के नियंत्रण में है: पहले इसे वापस सौंपना होगा
+
 it is bigger than a pin’s picture can be
 यह किसी पिन के चित्र की सीमा से बड़ा है
+
+it is no longer on the host
+यह अब होस्ट पर नहीं है
 
 it is on a different volume from the Trash, so it can only be deleted
 यह रद्दी से अलग वॉल्यूम पर है, इसलिए इसे केवल मिटाया जा सकता है
 
 it took too long
 बहुत देर लगी
+
+it was started again
+इसे फिर से शुरू किया गया
 
 its accounts are behind
 इसके खाते पीछे हैं
@@ -20707,6 +20767,10 @@ other: कैलेंडर में {n} और देखें…
 one: {n} SSH कुंजी
 other: {n} SSH कुंजियाँ
 
+{n} Screens Selected
+one: {n} स्क्रीन चुनी गई
+other: {n} स्क्रीन चुनी गईं
+
 {n} Token Pool accounts can’t serve
 one: Token Pool का {n} खाता काम नहीं कर सकता
 other: Token Pool के {n} खाते काम नहीं कर सकते
@@ -20875,6 +20939,10 @@ other: {n} घंटे
 one: {n} घंटे पहले
 other: {n} घंटे पहले
 
+{n} in other projects
+one: {n} दूसरे प्रोजेक्ट में
+other: {n} दूसरे प्रोजेक्टों में
+
 {n} items
 one: {n} आइटम
 other: {n} आइटम
@@ -20966,6 +21034,10 @@ other: Fedora {} के {n} अपडेट लंबित हैं। पह�
 {n} of them SSH keys
 one: इनमें से {n} SSH कुंजी
 other: इनमें से {n} SSH कुंजियाँ
+
+{n} of them are being controlled: each can be stopped once it is handed back.
+one: इनमें से {n} किसी के नियंत्रण में है: वापस सौंपे जाने पर उसे रोका जा सकता है।
+other: इनमें से {n} किसी के नियंत्रण में हैं: हर एक को वापस सौंपे जाने पर रोका जा सकता है।
 
 {n} other private keys in ~/.ssh
 one: ~/.ssh में {n} दूसरी निजी कुंजी
@@ -21062,6 +21134,10 @@ other: {n} स्क्रीन साझा हो रही हैं। र�
 {n} screens
 one: {n} स्क्रीन
 other: {n} स्क्रीन
+
+{n} screens are in other projects.
+one: {n} स्क्रीन दूसरे प्रोजेक्ट में है।
+other: {n} स्क्रीन दूसरे प्रोजेक्टों में हैं।
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: AirPlay रिसीवर पर {n} स्क्रीन दिख रही है। थामने या बंद करने के लिए क्लिक करें।
@@ -21528,6 +21604,9 @@ other: {n} पहले से वहाँ थे।
 
 {} freed
 {} खाली हुआ
+
+{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
+{} होस्ट पर खाते की रद्दी में जाती हैं, हर एक अपने इतिहास, अपनी Chrome प्रोफ़ाइल और जो उसने रखा उसके साथ।
 
 {} graphics:
 {} ग्राफ़िक्स:
@@ -22221,6 +22300,12 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} was turned on.
 {} चालू किया गया।
+
+{} wasn’t deleted: {}.
+{} नहीं मिटाई गई: {}।
+
+{} wasn’t stopped: {}.
+{} नहीं रोकी गई: {}।
 
 {} were not imported. “{}”: {}
 {} आयात नहीं हुए। “{}”: {}

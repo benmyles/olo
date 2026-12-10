@@ -2612,9 +2612,15 @@ impl<'a> WindowCx<'a> {
     /// it's on the looper's queue.
     #[doc(hidden)]
     pub fn headless_button(&self, at: Point<Pixels>, button: crate::MouseButton, down: bool) -> std::sync::mpsc::Receiver<()> {
+        self.headless_button_with(at, button, down, Modifiers::default())
+    }
+
+    /// [`Self::headless_button`] with `modifiers` held: a Shift-click, a ⌘-click (`platform`)
+    /// or a Ctrl-click, as a list reads them off the press.
+    #[doc(hidden)]
+    pub fn headless_button_with(&self, at: Point<Pixels>, button: crate::MouseButton, down: bool, modifiers: Modifiers) -> std::sync::mpsc::Receiver<()> {
         let (tx, rx) = std::sync::mpsc::channel();
         self.on_display(move |window| {
-            let modifiers = crate::Modifiers::default();
             window.headless_input(if down {
                 crate::PlatformInput::MouseDown(crate::MouseDownEvent { button, position: at, modifiers, click_count: 1, first_mouse: false })
             } else {
