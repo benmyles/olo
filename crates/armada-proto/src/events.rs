@@ -379,6 +379,11 @@ pub enum InboxKind {
     /// and how to answer. Once a press. (A build before it keeps one as a kind it doesn't
     /// know, as above.)
     PressUnanswered,
+    /// A child agent's kept messages have waited past the daemon's delivery-try threshold on
+    /// a screen the reader doesn't know: the daemon's own words to its lead, with who, what
+    /// is kept, the redacted last lines of its screen, and how to inspect or dismiss it.
+    /// (A build before it keeps one as a kind it doesn't know, as above.)
+    AgentScreenStalled,
     /// A kind this build doesn't know, from a newer daemon.
     #[serde(other)]
     Unknown,

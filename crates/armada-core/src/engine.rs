@@ -401,6 +401,12 @@ struct RunMarks {
     /// was asked with: what a refusal of the flag as it starts is kept against
     /// ([`crate::codex_flag::Probes::refused`]), never the program found now.
     codex_asked: Option<(PathBuf, String)>,
+    /// Antigravity feedback-survey dismissal latch for this run ([`ArmadaEngine::agy_survey_look`]).
+    survey: AgySurvey,
+    /// Consecutive watch-loop delivery tries holding kept messages behind an unrecognized screen.
+    unknown_screen_tries: u32,
+    /// Whether the current unknown-screen stall has already been raised once.
+    unknown_screen_told: bool,
 }
 
 impl RunMarks {
@@ -439,6 +445,9 @@ impl RunMarks {
             turn_end_told: false,
             record_news: false,
             codex_asked: None,
+            survey: AgySurvey::None,
+            unknown_screen_tries: 0,
+            unknown_screen_told: false,
         }
     }
 
@@ -850,6 +859,35 @@ enum TrustLook {
     Trusted,
     /// The box stands, raised for a person.
     Person,
+}
+
+/// Looks Antigravity's feedback survey may remain on screen after `0` (Skip) before Esc is
+/// tried once as a fallback.
+const AGY_SURVEY_ESC_AFTER: u32 = 3;
+
+/// Per-run state for dismissing Antigravity's feedback survey once per showing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum AgySurvey {
+    #[default]
+    None,
+    /// `0` (Skip) was sent; `still` counts subsequent looks on which the survey remained.
+    SkipSent { still: u32 },
+    /// Esc fallback was sent once after `0` left the survey standing.
+    EscSent,
+}
+
+/// Outcome of one watch-loop look at Antigravity's feedback survey.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AgySurveyLook {
+    None,
+    /// Sent `0` or Esc on this look; skip typing/counting until the next look.
+    Acted,
+    /// Waiting up to [`AGY_SURVEY_ESC_AFTER`] looks after `0` before trying Esc.
+    WaitingAfterSkip,
+    /// A person typed in the terminal recently; wait before sending `0` or Esc.
+    WaitingForPerson,
+    /// Both `0` and Esc were tried and the survey still stands; hand off to stall reporting.
+    Stuck,
 }
 
 impl Drop for ArmadaEngine {
@@ -2005,6 +2043,13 @@ impl ArmadaEngine {
                             asked.prompt = words;
                         }
 
+                        // Antigravity sometimes draws a feedback survey in place of its input box
+                        // when a turn ends, holding kept messages behind `NoPrompt`. Dismiss it
+                        // with `0` (Skip), falling back to Esc once after 3 looks if `0` did not
+                        // clear it, before any box/brief/delivery action on this look.
+                        let agy_survey = eng.agy_survey_look(&stored, &sess, &bottom, &next_state);
+                        let survey_holds = agy_survey != AgySurveyLook::None;
+
                         // The agent's own folder, asked to be trusted as its harness first starts in
                         // it, is trusted (Ben, 2026-12-07: "you need to be able to auto trust that it
                         // can't fail on that"): the dialog's own yes, the mark seen on it before
@@ -2079,6 +2124,7 @@ impl ArmadaEngine {
                         // command is its program's output, and no hook of Pi's reports one
                         // (`refuse_box_answers`).
                         if let AgentState::WaitingApproval(ref box_) = next_state
+                            && !survey_holds
                             && !hold_event
                             && !refused(box_)
                             && (hook_declined.is_none() || unmatched)
@@ -2140,96 +2186,98 @@ impl ArmadaEngine {
                         // Claude Code keeps after its hook's allow. Never a command's, nor Pi's, Auto
                         // Approve kept on from before: a command shows no box of a harness's, and no
                         // hook of Pi's reports one (`refuse_box_answers`).
-                        if auto_acts {
-                            let standing = match &next_state {
-                                AgentState::WaitingApproval(box_) if box_.tool.as_deref() != Some(crate::harness::TRUST_TOOL) => {
-                                    let now = eng.clock_at();
-                                    let is = auto_answer::BoxIs {
-                                        ask: box_ask.map(|(ask, _)| ask),
-                                        allowed_ms_ago: box_ask.and_then(|(_, at)| at).map(|at| now.saturating_duration_since(at).as_millis() as i64),
-                                        // (One matching none of its hook's requests: not denied but
-                                        // untied, which is said.)
-                                        denied: if unmatched { refused(box_) } else { denied(box_) },
-                                        waiting: hold_event,
-                                        redrawn: box_redrawn,
+                        if !survey_holds {
+                            if auto_acts {
+                                let standing = match &next_state {
+                                    AgentState::WaitingApproval(box_) if box_.tool.as_deref() != Some(crate::harness::TRUST_TOOL) => {
+                                        let now = eng.clock_at();
+                                        let is = auto_answer::BoxIs {
+                                            ask: box_ask.map(|(ask, _)| ask),
+                                            allowed_ms_ago: box_ask.and_then(|(_, at)| at).map(|at| now.saturating_duration_since(at).as_millis() as i64),
+                                            // (One matching none of its hook's requests: not denied but
+                                            // untied, which is said.)
+                                            denied: if unmatched { refused(box_) } else { denied(box_) },
+                                            waiting: hold_event,
+                                            redrawn: box_redrawn,
+                                        };
+                                        Some((box_, is))
+                                    }
+                                    _ => None,
+                                };
+                                // (No box, and its screen at its prompt or at work: a held request's
+                                // box may have gone for good. Nothing else says so: a blank moment,
+                                // or a box whose top rows the terminal scrolled away, read as
+                                // nothing or as a question (its choices with no call above them, as
+                                // Claude Code 2.1's box at 2× in a short pane, 2026-12-08).)
+                                let elsewhere = match &next_state {
+                                    AgentState::Working => true,
+                                    AgentState::Idle => crate::harness::screen_agent(cli).is_some_and(|agent| olo_agent_screen::at_prompt(agent, &bottom)),
+                                    _ => false,
+                                };
+                                let look = eng.auto_answer_look(&stored, standing, elsewhere);
+                                if let AgentState::WaitingApproval(ref box_) = next_state {
+                                    // (Its screen read again just before any key: the same box, still
+                                    // its hook's request.)
+                                    let ask = box_ask.map(|(ask, _)| ask);
+                                    let said = match look {
+                                        auto_answer::Look::Wait => None,
+                                        auto_answer::Look::Leave(why) => {
+                                            let _ = eng.emit(
+                                                &stored.manifest.tree_id,
+                                                Some(&stored.agent_id),
+                                                Some(&stored.manifest.handle),
+                                                EventKind::DaemonNotice,
+                                                format!("Auto Approve left {}'s box for a person: {why}", stored.manifest.handle),
+                                                serde_json::json!({ "approval_id": box_.approval_id, "auto_approve_left": true }),
+                                                None,
+                                            );
+                                            None
+                                        }
+                                        auto_answer::Look::Press(choice) if eng.box_still(&stored, &sess, box_, ask) => {
+                                            let _ = sess.write_input(format!("{choice}\r").into_bytes());
+                                            eng.auto_answer_pressed(&key, &box_.approval_id);
+                                            Some((choice, format!("{} auto-approved choice {choice} (Auto Approve)", stored.manifest.handle)))
+                                        }
+                                        // (Typed on a thread of its own, which tells its answer once
+                                        // it is: the box stands meanwhile.)
+                                        auto_answer::Look::No(choice) => {
+                                            if eng.box_still(&stored, &sess, box_, ask) {
+                                                eng.type_kept_no(&stored, &sess, box_, ask, choice);
+                                            }
+                                            None
+                                        }
+                                        auto_answer::Look::Press(_) => None,
                                     };
-                                    Some((box_, is))
-                                }
-                                _ => None,
-                            };
-                            // (No box, and its screen at its prompt or at work: a held request's
-                            // box may have gone for good. Nothing else says so: a blank moment,
-                            // or a box whose top rows the terminal scrolled away, read as
-                            // nothing or as a question (its choices with no call above them, as
-                            // Claude Code 2.1's box at 2× in a short pane, 2026-12-08).)
-                            let elsewhere = match &next_state {
-                                AgentState::Working => true,
-                                AgentState::Idle => crate::harness::screen_agent(cli).is_some_and(|agent| olo_agent_screen::at_prompt(agent, &bottom)),
-                                _ => false,
-                            };
-                            let look = eng.auto_answer_look(&stored, standing, elsewhere);
-                            if let AgentState::WaitingApproval(ref box_) = next_state {
-                                // (Its screen read again just before any key: the same box, still
-                                // its hook's request.)
-                                let ask = box_ask.map(|(ask, _)| ask);
-                                let said = match look {
-                                    auto_answer::Look::Wait => None,
-                                    auto_answer::Look::Leave(why) => {
+                                    if let Some((choice, summary)) = said {
                                         let _ = eng.emit(
                                             &stored.manifest.tree_id,
                                             Some(&stored.agent_id),
                                             Some(&stored.manifest.handle),
-                                            EventKind::DaemonNotice,
-                                            format!("Auto Approve left {}'s box for a person: {why}", stored.manifest.handle),
-                                            serde_json::json!({ "approval_id": box_.approval_id, "auto_approve_left": true }),
+                                            EventKind::ApprovalResolved,
+                                            summary,
+                                            serde_json::json!({
+                                                "approval_id": box_.approval_id,
+                                                "choice": choice,
+                                                "by": "auto_approve",
+                                                "answer": "yes",
+                                                "kept_prompt": box_ask.is_some_and(|(_, at)| at.is_some()),
+                                                "after_secs": stored.manifest.policy.auto_approve_after_secs,
+                                            }),
                                             None,
                                         );
-                                        None
+                                        next_state = AgentState::Working;
                                     }
-                                    auto_answer::Look::Press(choice) if eng.box_still(&stored, &sess, box_, ask) => {
-                                        let _ = sess.write_input(format!("{choice}\r").into_bytes());
-                                        eng.auto_answer_pressed(&key, &box_.approval_id);
-                                        Some((choice, format!("{} auto-approved choice {choice} (Auto Approve)", stored.manifest.handle)))
-                                    }
-                                    // (Typed on a thread of its own, which tells its answer once
-                                    // it is: the box stands meanwhile.)
-                                    auto_answer::Look::No(choice) => {
-                                        if eng.box_still(&stored, &sess, box_, ask) {
-                                            eng.type_kept_no(&stored, &sess, box_, ask, choice);
-                                        }
-                                        None
-                                    }
-                                    auto_answer::Look::Press(_) => None,
-                                };
-                                if let Some((choice, summary)) = said {
-                                    let _ = eng.emit(
-                                        &stored.manifest.tree_id,
-                                        Some(&stored.agent_id),
-                                        Some(&stored.manifest.handle),
-                                        EventKind::ApprovalResolved,
-                                        summary,
-                                        serde_json::json!({
-                                            "approval_id": box_.approval_id,
-                                            "choice": choice,
-                                            "by": "auto_approve",
-                                            "answer": "yes",
-                                            "kept_prompt": box_ask.is_some_and(|(_, at)| at.is_some()),
-                                            "after_secs": stored.manifest.policy.auto_approve_after_secs,
-                                        }),
-                                        None,
-                                    );
-                                    next_state = AgentState::Working;
                                 }
+                            } else {
+                                // (Not Auto Approve's, however it stopped being: no countdown of it
+                                // keeps a box from being raised.)
+                                eng.auto_answer_forget(&key);
                             }
-                        } else {
-                            // (Not Auto Approve's, however it stopped being: no countdown of it
-                            // keeps a box from being raised.)
-                            eng.auto_answer_forget(&key);
                         }
 
                         // Deliver queued initial brief once a newly started agent renders its idle prompt.
                         let brief_waits = || eng.pending_briefs.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&key);
-                        if matches!(next_state, AgentState::Idle) && !next_state.on_box() && brief_waits() && may_type() {
+                        if !survey_holds && matches!(next_state, AgentState::Idle) && !next_state.on_box() && brief_waits() && may_type() {
                             let brief = eng.pending_briefs.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
                             if let Some(brief_text) = brief {
                                 // (A brief is another's words too, a lead's: none of its
@@ -2241,6 +2289,15 @@ impl ArmadaEngine {
                                 }
                                 next_state = AgentState::Working;
                             }
+                        }
+
+                        // (An agent back at its prompt or working has moved past any prior
+                        // unknown-screen stall: clear its try count and per-stall latch.)
+                        if !persons_terminal(&stored)
+                            && (matches!(next_state, AgentState::Working)
+                                || crate::harness::screen_agent(cli).is_some_and(|agent| olo_agent_screen::at_prompt(agent, &bottom)))
+                        {
+                            eng.unknown_screen_moved(&key);
                         }
 
                         // (What is kept for it, read once a look where it is asked: by the typed
@@ -2258,19 +2315,28 @@ impl ArmadaEngine {
                             // read left a blank last row out, and with it the field's rule at
                             // the top of a screen drawn from its top.)
                             let now_read = || sess.active_bottom_text_unfaint(u16::MAX);
-                            if eng.with_run(&key, |m| m.typed.is_some()) {
+                            if matches!(agy_survey, AgySurveyLook::Acted | AgySurveyLook::WaitingAfterSkip | AgySurveyLook::WaitingForPerson) {
+                                eng.kept_behind_draft(&stored, None);
+                                eng.reset_unknown_screen_tries(&key);
+                            } else if eng.with_run(&key, |m| m.typed.is_some()) {
                                 let (screen, unfaint, drawn_since) = sess.screen_since_typed(u16::MAX);
                                 eng.look_typed(&stored, &sess, &screen, &unfaint, drawn_since, matches!(next_state, AgentState::Working));
+                                eng.reset_unknown_screen_tries(&key);
                             } else if !kept().is_empty() {
                                 let (screen, unfaint) = now_read();
                                 let why = eng.type_kept(&stored, &next_state, &sess, &screen, &unfaint);
                                 if why.is_none() && eng.with_run(&key, |m| m.typed.is_some()) {
                                     next_state = AgentState::Working;
+                                    eng.unknown_screen_moved(&key);
                                 }
                                 eng.kept_behind_draft(&stored, why);
+                                eng.kept_on_unknown_screen(&stored, &next_state, why, &screen, kept());
                             } else {
                                 eng.kept_behind_draft(&stored, None);
+                                eng.reset_unknown_screen_tries(&key);
                             }
+                        } else if !persons_terminal(&stored) {
+                            eng.reset_unknown_screen_tries(&key);
                         }
                         if next_state.on_box() {
                             // Alert once if any held inbox message has been waiting > 60 seconds on a standing box.
@@ -2295,7 +2361,8 @@ impl ArmadaEngine {
                         // Keep It Going, as Rex's: an agent idle with work left, quiet its wait, is
                         // nudged, at most so many times in a row while it does nothing for them;
                         // then it rests, told once (`keep_going`).
-                        if stored.manifest.policy.keep_going
+                        if !survey_holds
+                            && stored.manifest.policy.keep_going
                             && !stored.lineage.read_only_fork
                             && matches!(next_state, AgentState::Idle)
                             && stored.wait_state == WaitState::Working
@@ -8040,6 +8107,86 @@ impl ArmadaEngine {
             stored.last_message.clone(),
         );
         self.box_opened_seq.lock().unwrap_or_else(|e| e.into_inner()).remove(&(stored.manifest.tree_id.clone(), stored.manifest.handle.clone()));
+    }
+
+    /// Watch-loop handling of Antigravity's feedback survey on `sess`.
+    /// Sends `0` (Skip) once per showing after re-verifying a fresh full screen, records one
+    /// `daemon_notice` (no Activity item), and falls back to Esc once if `0` leaves the survey
+    /// standing for [`AGY_SURVEY_ESC_AFTER`] subsequent looks. Re-arms only on positive
+    /// non-survey foreground evidence so blank/partial repaints never double-press a key.
+    fn agy_survey_look(&self, stored: &StoredAgent, sess: &olo_armada_pty::PtySession, bottom: &str, next_state: &AgentState) -> AgySurveyLook {
+        if stored.manifest.cli != CliKind::Antigravity || persons_terminal(stored) {
+            return AgySurveyLook::None;
+        }
+        let key = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone());
+        let agent = olo_agent_screen::Agent::Antigravity;
+        let positive_other = |screen: &str| {
+            olo_agent_screen::at_prompt(agent, screen)
+                || (!olo_agent_screen::has_survey_fragment(agent, screen)
+                    && matches!(next_state, AgentState::Working | AgentState::WaitingApproval(_) | AgentState::WaitingQuestion(_) | AgentState::QuotaExhausted { .. }))
+        };
+        if olo_agent_screen::parse_survey(agent, bottom).is_none() {
+            if positive_other(bottom) {
+                self.with_run(&key, |m| m.survey = AgySurvey::None);
+            }
+            return AgySurveyLook::None;
+        }
+        let (person_at, state) = self.with_run(&key, |m| (m.person_typed_at, m.survey));
+        if person_at.is_some_and(|at| at.elapsed() < deliver::PERSON_TYPING) {
+            return AgySurveyLook::WaitingForPerson;
+        }
+        match state {
+            AgySurvey::None => {
+                let fresh = sess.active_bottom_text(u16::MAX);
+                let Some(survey) = olo_agent_screen::parse_survey(agent, &fresh) else {
+                    if positive_other(&fresh) {
+                        self.with_run(&key, |m| m.survey = AgySurvey::None);
+                    }
+                    return AgySurveyLook::None;
+                };
+                self.with_run(&key, |m| m.survey = AgySurvey::SkipSent { still: 0 });
+                if sess.write_input(survey.dismiss.as_bytes().to_vec()).is_ok() {
+                    let _ = self.emit(
+                        &stored.manifest.tree_id,
+                        Some(&stored.agent_id),
+                        Some(&stored.manifest.handle),
+                        EventKind::DaemonNotice,
+                        format!("{}: answered Antigravity's feedback survey with Skip", stored.manifest.handle),
+                        serde_json::json!({ "survey_dismissed": true, "choice": "skip", "key": survey.dismiss }),
+                        None,
+                    );
+                }
+                AgySurveyLook::Acted
+            }
+            AgySurvey::SkipSent { still } => {
+                let next_still = still.saturating_add(1);
+                if next_still < AGY_SURVEY_ESC_AFTER {
+                    self.with_run(&key, |m| m.survey = AgySurvey::SkipSent { still: next_still });
+                    return AgySurveyLook::WaitingAfterSkip;
+                }
+                let fresh = sess.active_bottom_text(u16::MAX);
+                if olo_agent_screen::parse_survey(agent, &fresh).is_none() {
+                    if positive_other(&fresh) {
+                        self.with_run(&key, |m| m.survey = AgySurvey::None);
+                    }
+                    return AgySurveyLook::None;
+                }
+                self.with_run(&key, |m| m.survey = AgySurvey::EscSent);
+                if sess.write_input(vec![0x1b]).is_ok() {
+                    let _ = self.emit(
+                        &stored.manifest.tree_id,
+                        Some(&stored.agent_id),
+                        Some(&stored.manifest.handle),
+                        EventKind::DaemonNotice,
+                        format!("{}: dismissed Antigravity's feedback survey with Esc after Skip left it on screen", stored.manifest.handle),
+                        serde_json::json!({ "survey_dismissed": true, "choice": "esc", "key": "esc", "after_skip": true }),
+                        None,
+                    );
+                }
+                AgySurveyLook::Acted
+            }
+            AgySurvey::EscSent => AgySurveyLook::Stuck,
+        }
     }
 
     /// The watch's look at `key`'s folder-trust dialog on `sess`: `own`, its mark and its
@@ -21458,6 +21605,545 @@ exec cat > "$PWD/keys""#;
         assert_eq!(hist(&eng2, &dana, MessageBarPlace::Pins, None).into_iter().map(|m| m.text).collect::<Vec<_>>(), vec!["pins note".to_owned()]);
         assert_eq!(hist(&eng2, &kim, MessageBarPlace::Agent, Some("b-1")).into_iter().map(|m| m.text).collect::<Vec<_>>(), vec!["kim private prompt".to_owned()]);
         drop(eng2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Stand-in Antigravity CLI script for boundary PTY tests of feedback-survey dismissal,
+    /// quoting answers, and unknown holding screens. Controlled by per-agent files in `cwd`:
+    /// `<handle>-mode` (`skip` | `esc` | `quote` | `prompt`), `<handle>-again`,
+    /// `<handle>-stall`, `<handle>-unstick`; logs raw survey/stall keys to `<handle>-keys`
+    /// and submitted messages to `<handle>-typed`.
+    const FAKE_AGY_SURVEY: &str = r#"#!/usr/bin/python3 -u
+import os, select, sys, termios, tty
+
+handle = os.environ["OLO_ARMADA_AGENT"]
+cwd = os.getcwd()
+def p(suf): return os.path.join(cwd, f"{handle}-{suf}")
+mode = open(p("mode")).read().strip() if os.path.exists(p("mode")) else "prompt"
+rule = "─" * 60
+survey_lines = (
+    " How's the CLI experience so far? Help us improve:\r\n"
+    " [1] Good  [2] Fine  [3] Bad  [0] Skip\r\n"
+)
+
+state = "survey" if mode in ("skip", "esc") else "prompt"
+buf = ""
+
+def draw():
+    sys.stdout.write("\033[2J\033[H")
+    if state == "survey":
+        sys.stdout.write(
+            "● Done.\r\n" + survey_lines +
+            "? for shortcuts                                 auto · Gemini 4 Neon · xhigh\r\n"
+        )
+    elif state == "stall":
+        sys.stdout.write(
+            "Antigravity CLI 1.5.26\r\n"
+            "dana@example.com (Antigravity Starter Quota)\r\n"
+            "Antigravity update notice\r\n"
+            "Press q to close\r\n"
+        )
+    else:
+        head = "  Antigravity sometimes shows:\r\n" + survey_lines if mode == "quote" else "● Done.\r\n"
+        shown = buf.replace("\n", " ")[:40] if buf else "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)"
+        sys.stdout.write(
+            head + rule + "\r\n" +
+            f"> {shown}\r\n" +
+            rule + "\r\n" +
+            "? for shortcuts                                 auto · Gemini 4 Neon · xhigh\r\n"
+        )
+    sys.stdout.flush()
+
+def log(suf, line):
+    with open(p(suf), "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+
+tty.setraw(0)
+draw()
+while True:
+    if state == "prompt" and os.path.exists(p("again")):
+        os.unlink(p("again"))
+        state = "survey"
+        draw()
+    elif state == "prompt" and os.path.exists(p("stall")):
+        state = "stall"
+        draw()
+    elif state == "stall" and os.path.exists(p("unstick")):
+        if os.path.exists(p("stall")):
+            os.unlink(p("stall"))
+        os.unlink(p("unstick"))
+        state = "prompt"
+        draw()
+    r, _, _ = select.select([0], [], [], 0.05)
+    if not r:
+        continue
+    chunk = os.read(0, 4096)
+    if not chunk:
+        break
+    if state == "survey":
+        for b in chunk:
+            if b == ord("0"):
+                log("keys", "key:0")
+                if mode == "skip":
+                    state = "prompt"
+                    draw()
+            elif b == 0x1b:
+                log("keys", "key:esc")
+                if mode == "esc":
+                    state = "prompt"
+                    draw()
+            else:
+                log("keys", f"unexpected:{b}")
+        continue
+    if state == "stall":
+        log("keys", f"stall:{chunk.hex()}")
+        continue
+    text = chunk.decode("utf-8", errors="replace").replace("\x1b[200~", "").replace("\x1b[201~", "")
+    buf += text
+    if "\r" in buf:
+        parts = buf.split("\r")
+        for submitted in parts[:-1]:
+            log("typed", submitted.replace("\n", " "))
+        buf = parts[-1]
+    draw()
+"#;
+
+    fn write_fake_script(dir: &std::path::Path, name: &str, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = dir.join(name);
+        std::fs::write(&path, body).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    fn send_from_lead(eng: &Arc<ArmadaEngine>, handle: &str, text: &str) -> SendReceipt {
+        let reply = ask(
+            eng,
+            &agent_caller(eng, "site", "lead"),
+            Request::Send {
+                selector: TargetSelector { tree_id: "site".into(), handles: vec![handle.into()], ..Default::default() },
+                text: text.into(),
+                envelope: from_lead(),
+                pin: false,
+                place: None,
+                about: None,
+                files: Vec::new(),
+            },
+        );
+        match reply.data {
+            Some(ResponseData::Receipts(mut r)) if r.len() == 1 => r.remove(0),
+            other => panic!("lead send to {handle} failed: {other:?} {:?}", reply.error),
+        }
+    }
+
+    /// Antigravity's feedback survey is answered with `0` (Skip) once per showing so kept
+    /// messages go through, recording one `daemon_notice` with no Activity item; if `0`
+    /// leaves the survey on screen for 3 looks, Esc is sent once as a fallback. Returning to
+    /// the prompt re-arms dismissal for a later survey in the same run.
+    #[test]
+    fn antigravity_feedback_survey_is_answered_with_skip_or_esc_and_kept_message_goes() {
+        let (eng, dir) = test_engine();
+        project(&eng, "site");
+        let work = dir.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        let fake = write_fake_script(&dir, "fake-agy", FAKE_AGY_SURVEY);
+        eng.agy_auth.override_cli(CliKind::Antigravity, fake);
+
+        let mut lead = AgentManifest::minimal("site", "lead", CliKind::Claude, work.to_string_lossy());
+        lead.role = Some("lead".into());
+        lead.policy.allow_token_pool = false;
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: lead, start_now: false }).ok);
+
+        for (handle, mode) in [("ag-skip", "skip"), ("ag-esc", "esc")] {
+            std::fs::write(work.join(format!("{handle}-mode")), mode).unwrap();
+            let mut m = AgentManifest::minimal("site", handle, CliKind::Antigravity, work.to_string_lossy());
+            m.parent_handle = Some("lead".into());
+            m.policy.allow_token_pool = false;
+            assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: m, start_now: false }).ok);
+        }
+
+        // Queue messages before starting so both agents hit the survey holding kept messages.
+        let r_skip = send_from_lead(&eng, "ag-skip", "after skip runs");
+        assert_eq!(r_skip.status, DeliveryStatus::StoredInInbox);
+        let r_esc = send_from_lead(&eng, "ag-esc", "after esc runs");
+        assert_eq!(r_esc.status, DeliveryStatus::StoredInInbox);
+
+        for handle in ["ag-skip", "ag-esc"] {
+            let started = ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: handle.into() });
+            assert!(started.ok, "{handle} didn't start: {:?}", started.error);
+        }
+
+        let read_lines = |name: &str| -> Vec<String> {
+            std::fs::read_to_string(work.join(name)).unwrap_or_default().lines().map(str::to_owned).collect()
+        };
+        let survey_notices = |handle: &str| -> Vec<ArmadaEvent> {
+            events_of(&eng, EventKind::DaemonNotice)
+                .into_iter()
+                .filter(|e| e.handle.as_deref() == Some(handle) && e.payload.get("survey_dismissed") == Some(&serde_json::Value::Bool(true)))
+                .collect()
+        };
+
+        // 1. `0` (Skip) clears the survey and the kept message goes through.
+        until("ag-skip kept message delivered", 15, &|| {
+            kept_ids(&eng, "ag-skip").is_empty() && read_lines("ag-skip-typed").iter().any(|l| l.contains("after skip runs"))
+        });
+        assert_eq!(read_lines("ag-skip-keys"), vec!["key:0"]);
+        let skip_notices = survey_notices("ag-skip");
+        assert_eq!(skip_notices.len(), 1, "{skip_notices:?}");
+        assert!(skip_notices[0].summary.contains("answered Antigravity's feedback survey with Skip"), "{skip_notices:?}");
+        assert_eq!(skip_notices[0].payload["choice"], "skip");
+
+        // 2. `0` ignored for 3 looks -> Esc sent once -> survey clears and kept message goes through.
+        until("ag-esc kept message delivered after Esc fallback", 15, &|| {
+            kept_ids(&eng, "ag-esc").is_empty() && read_lines("ag-esc-typed").iter().any(|l| l.contains("after esc runs"))
+        });
+        assert_eq!(read_lines("ag-esc-keys"), vec!["key:0", "key:esc"]);
+        let esc_notices = survey_notices("ag-esc");
+        assert_eq!(esc_notices.len(), 2, "{esc_notices:?}");
+        assert_eq!(esc_notices[0].payload["choice"], "skip");
+        assert_eq!((&esc_notices[1].payload["choice"], &esc_notices[1].payload["after_skip"]), (&serde_json::json!("esc"), &serde_json::json!(true)));
+
+        // Neither Skip nor Esc creates an Activity item for the person.
+        assert!(activity_of_tree(&eng, "site").is_empty(), "unexpected Activity items: {:?}", activity_of_tree(&eng, "site"));
+
+        // 3. Re-arming: once ag-skip is back at its prompt, a second survey later in the run is
+        // answered with Skip again (and once only).
+        std::fs::write(work.join("ag-skip-again"), "1").unwrap();
+        until("ag-skip second survey answered", 15, &|| survey_notices("ag-skip").len() == 2 && read_lines("ag-skip-keys") == vec!["key:0", "key:0"]);
+        assert!(activity_of_tree(&eng, "site").is_empty());
+
+        drop(eng);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An Antigravity answer quoting the exact survey lines above its live prompt is never
+    /// answered with `0` or Esc; messages go to the prompt unchanged.
+    #[test]
+    fn antigravity_answer_quoting_survey_is_not_answered() {
+        let (eng, dir) = test_engine();
+        project(&eng, "site");
+        let work = dir.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        let fake = write_fake_script(&dir, "fake-agy", FAKE_AGY_SURVEY);
+        eng.agy_auth.override_cli(CliKind::Antigravity, fake);
+
+        let mut lead = AgentManifest::minimal("site", "lead", CliKind::Claude, work.to_string_lossy());
+        lead.role = Some("lead".into());
+        lead.policy.allow_token_pool = false;
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: lead, start_now: false }).ok);
+
+        std::fs::write(work.join("ag-quote-mode"), "quote").unwrap();
+        let mut ag = AgentManifest::minimal("site", "ag-quote", CliKind::Antigravity, work.to_string_lossy());
+        ag.parent_handle = Some("lead".into());
+        ag.policy.allow_token_pool = false;
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: ag, start_now: false }).ok);
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "ag-quote".into() }).ok);
+
+        until("ag-quote reached idle", 10, &|| {
+            eng.db.get_agent("site", "ag-quote").is_ok_and(|a| matches!(a.state, AgentState::Idle))
+        });
+        let receipt = send_from_lead(&eng, "ag-quote", "please continue");
+        assert!(matches!(receipt.status, DeliveryStatus::Delivered | DeliveryStatus::StoredInInbox), "{receipt:?}");
+        until("ag-quote received message cleanly", 15, &|| {
+            kept_ids(&eng, "ag-quote").is_empty()
+                && std::fs::read_to_string(work.join("ag-quote-typed")).unwrap_or_default().contains("please continue")
+        });
+
+        let typed = std::fs::read_to_string(work.join("ag-quote-typed")).unwrap_or_default();
+        let first_line = typed.lines().next().unwrap_or_default();
+        assert!(first_line.starts_with(olo_armada_proto::OPENS_PERSON), "stray key typed before message: {typed:?}");
+        let notices: Vec<_> = events_of(&eng, EventKind::DaemonNotice)
+            .into_iter()
+            .filter(|e| e.payload.get("survey_dismissed") == Some(&serde_json::Value::Bool(true)))
+            .collect();
+        assert!(notices.is_empty(), "quoting answer was falsely dismissed: {notices:?}");
+
+        drop(eng);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An unrecognized screen holding kept messages raises one event (and one daemon message
+    /// to the agent's lead, never to a plain-command lead) once `UNKNOWN_SCREEN_TRIES`
+    /// watch-loop delivery tries pass, stays out of the person's Activity unless the agent
+    /// has no lead, redacts emails and keeps the screen tail away from siblings, and re-arms
+    /// only after the agent moves.
+    #[test]
+    fn unknown_holding_screen_raises_one_event_tells_lead_and_rearms_after_move() {
+        let (eng, dir) = test_engine();
+        project(&eng, "site");
+        let work = dir.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        let fake = write_fake_script(&dir, "fake-agy", FAKE_AGY_SURVEY);
+        eng.agy_auth.override_cli(CliKind::Antigravity, fake);
+
+        let mut lead = AgentManifest::minimal("site", "lead", CliKind::Claude, work.to_string_lossy());
+        lead.role = Some("lead".into());
+        lead.policy.allow_token_pool = false;
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: lead, start_now: false }).ok);
+
+        let mut sibling = AgentManifest::minimal("site", "sibling", CliKind::Antigravity, work.to_string_lossy());
+        sibling.parent_handle = Some("lead".into());
+        sibling.policy.allow_token_pool = false;
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: sibling, start_now: false }).ok);
+
+        let mut cmd_lead = AgentManifest::minimal("site", "cmd-lead", CliKind::Command, work.to_string_lossy());
+        cmd_lead.flags = vec!["/bin/cat".into()];
+        cmd_lead.policy.allow_token_pool = false;
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: cmd_lead, start_now: false }).ok);
+
+        for (handle, parent) in [("ag-led", Some("lead")), ("ag-under-cmd", Some("cmd-lead")), ("ag-solo", None)] {
+            std::fs::write(work.join(format!("{handle}-mode")), "prompt").unwrap();
+            let mut m = AgentManifest::minimal("site", handle, CliKind::Antigravity, work.to_string_lossy());
+            m.parent_handle = parent.map(str::to_owned);
+            m.policy.allow_token_pool = false;
+            assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: m, start_now: false }).ok);
+            assert!(ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: handle.into() }).ok);
+        }
+
+        // Wait until all three leave Starting -> Idle at their normal prompts.
+        for handle in ["ag-led", "ag-under-cmd", "ag-solo"] {
+            until(&format!("{handle} idle"), 10, &|| eng.db.get_agent("site", handle).is_ok_and(|a| matches!(a.state, AgentState::Idle)));
+        }
+
+        let stall_events = |handle: &str| -> Vec<ArmadaEvent> {
+            events_of(&eng, EventKind::DaemonNotice)
+                .into_iter()
+                .filter(|e| e.handle.as_deref() == Some(handle) && e.payload.get("unknown_screen_hold") == Some(&serde_json::Value::Bool(true)))
+                .collect()
+        };
+        let lead_stall_msgs = |lead_h: &str| -> Vec<InboxItem> {
+            eng.db.list_inbox("site", lead_h, false).unwrap().into_iter().filter(|i| i.kind == olo_armada_proto::InboxKind::AgentScreenStalled).collect()
+        };
+
+        // 1. Stall ag-led behind an unknown screen containing an email, then send two messages.
+        std::fs::write(work.join("ag-led-stall"), "1").unwrap();
+        until("ag-led drew unknown screen", 10, &|| {
+            eng.ptys.get("site", "ag-led").is_some_and(|s| s.active_bottom_text(40).contains("Antigravity update notice"))
+        });
+        assert_eq!(send_from_lead(&eng, "ag-led", "first held task").status, DeliveryStatus::StoredInInbox);
+        assert_eq!(send_from_lead(&eng, "ag-led", "second held task").status, DeliveryStatus::StoredInInbox);
+
+        let key_led = ("site".to_owned(), "ag-led".to_owned());
+        until("ag-led counted at least 2 tries", 10, &|| eng.with_run(&key_led, |m| m.unknown_screen_tries >= 2));
+        assert!(stall_events("ag-led").is_empty(), "fired before UNKNOWN_SCREEN_TRIES");
+        assert!(lead_stall_msgs("lead").is_empty());
+
+        // Advance count to UNKNOWN_SCREEN_TRIES - 1 so the next real watch delivery try crosses the threshold.
+        eng.with_run(&key_led, |m| m.unknown_screen_tries = deliver::UNKNOWN_SCREEN_TRIES - 1);
+        until("ag-led stall event raised at threshold", 10, &|| stall_events("ag-led").len() == 1);
+
+        let evs = stall_events("ag-led");
+        assert_eq!(evs.len(), 1);
+        let ev = &evs[0];
+        assert_eq!(ev.payload["no_lead"], serde_json::json!(false));
+        assert_eq!(ev.payload["tries"], serde_json::json!(deliver::UNKNOWN_SCREEN_TRIES));
+        assert_eq!(ev.payload["messages_kept"], serde_json::json!(2));
+        assert_eq!(ev.payload["first_words"], serde_json::json!("first held task"));
+        let tail = ev.payload["screen_tail"].as_str().expect("screen_tail present");
+        assert!(tail.contains("Antigravity update notice") && tail.contains("Press q to close"), "tail: {tail:?}");
+        assert!(tail.contains("[REDACTED_EMAIL]") && !tail.contains("dana@example.com"), "email not redacted: {tail:?}");
+        assert!(!ev.summary.contains("dana@example.com"), "email leaked in summary: {}", ev.summary);
+
+        // Lead receives the event via `oa wait` (first wait, advancing cursor) as `asking`, with the redacted screen tail.
+        let lead_caller = agent_caller(&eng, "site", "lead");
+        let waited = ask(
+            &eng,
+            &lead_caller,
+            Request::Wait { tree_id: "site".into(), handles: vec!["ag-led".into()], waits_for: vec![olo_armada_proto::WaitFor::Asking], timeout_secs: 0, peek: false },
+        );
+        eng.request_answered(true);
+        let Some(ResponseData::Waited(w)) = waited.data else { panic!("wait failed: {waited:?}") };
+        assert_eq!(w.happenings.len(), 1, "{w:?}");
+        assert_eq!(w.happenings[0].kind, Some(EventKind::DaemonNotice));
+        assert_eq!(w.happenings[0].what, Some(olo_armada_proto::WaitFor::Asking));
+        assert!(w.happenings[0].words.as_deref().is_some_and(|s| s.contains("Antigravity update notice") && !s.contains("dana@example.com")), "{:?}", w.happenings[0]);
+
+        // Screen tail is visible to lead and person via Request::Watch, but stripped for a sibling!
+        let watch_for = |caller: &CallerContext| -> ArmadaEvent {
+            let reply = ask(
+                &eng,
+                caller,
+                Request::Watch { tree_id: "site".into(), since: Some(ev.seq.saturating_sub(1)), role_cursor: None, kinds: vec![EventKind::DaemonNotice], timeout_secs: 0, limit: 20, ack_seq: None, auto_ack: false, handles: vec!["ag-led".into()], full: false },
+            );
+            let Some(ResponseData::Events { events, .. }) = reply.data else { panic!("watch failed: {reply:?}") };
+            events.into_iter().find(|e| e.seq == ev.seq).expect("stall event missing from watch")
+        };
+        assert!(watch_for(&lead_caller).payload.get("screen_tail").is_some(), "lead didn't see screen_tail");
+        assert!(watch_for(&person("dana")).payload.get("screen_tail").is_some(), "person didn't see screen_tail");
+        let sib_ev = watch_for(&agent_caller(&eng, "site", "sibling"));
+        assert!(sib_ev.payload.get("screen_tail").is_none(), "screen_tail leaked to sibling: {sib_ev:?}");
+        assert!(sib_ev.payload.get("first_words").is_none(), "first_words leaked to sibling: {sib_ev:?}");
+        assert!(!sib_ev.summary.contains("first held task") && !sib_ev.summary.contains("Antigravity update notice"), "details leaked to sibling: {}", sib_ev.summary);
+
+        // Lead also gets one daemon message in its own conversation.
+        let msgs = lead_stall_msgs("lead");
+        assert_eq!(msgs.len(), 1, "{msgs:?}");
+        let header = deliver::sender_line(&msgs[0]);
+        assert!(header.starts_with("[Olo Agent Armada: an agent of yours holds messages on a screen it can't read; id "), "{header}");
+        assert!(msgs[0].body.contains("ag-led") && msgs[0].body.contains("2 messages are kept") && msgs[0].body.contains("first held task"), "{}", msgs[0].body);
+        assert!(msgs[0].body.contains("Antigravity update notice") && msgs[0].body.contains("[REDACTED_EMAIL]") && !msgs[0].body.contains("dana@example.com"), "{}", msgs[0].body);
+        assert!(msgs[0].body.contains("oa read site ag-led") && msgs[0].body.contains("oa key site ag-led esc"), "{}", msgs[0].body);
+
+        // Kept out of person's Activity because ag-led has a lead.
+        assert!(activity_of_tree(&eng, "site").is_empty(), "led agent leaked into Activity: {:?}", activity_of_tree(&eng, "site"));
+
+        // Additional messages and delivery tries while still stalled raise NO second event or message.
+        assert_eq!(send_from_lead(&eng, "ag-led", "third held task").status, DeliveryStatus::StoredInInbox);
+        until("ag-led counted 3 more tries", 10, &|| eng.with_run(&key_led, |m| m.unknown_screen_tries >= deliver::UNKNOWN_SCREEN_TRIES + 3));
+        assert_eq!(stall_events("ag-led").len(), 1, "raised a second event for the same stall");
+        assert_eq!(lead_stall_msgs("lead").len(), 1, "sent a second lead message for the same stall");
+
+        // Unstick ag-led: it returns to its prompt, delivers kept messages, and re-arms.
+        std::fs::write(work.join("ag-led-unstick"), "1").unwrap();
+        until("ag-led unstuck and delivered", 15, &|| kept_ids(&eng, "ag-led").is_empty() && eng.with_run(&key_led, |m| !m.unknown_screen_told));
+
+        // Stall ag-led a second time: raises a second event and second lead message once.
+        std::fs::write(work.join("ag-led-stall"), "1").unwrap();
+        until("ag-led drew second unknown screen", 10, &|| {
+            eng.ptys.get("site", "ag-led").is_some_and(|s| s.active_bottom_text(40).contains("Antigravity update notice"))
+        });
+        assert_eq!(send_from_lead(&eng, "ag-led", "held after move").status, DeliveryStatus::StoredInInbox);
+        until("ag-led counted try on second stall", 10, &|| eng.with_run(&key_led, |m| m.unknown_screen_tries >= 1));
+        eng.with_run(&key_led, |m| m.unknown_screen_tries = deliver::UNKNOWN_SCREEN_TRIES - 1);
+        until("ag-led second stall event raised", 10, &|| stall_events("ag-led").len() == 2);
+        assert_eq!(lead_stall_msgs("lead").len(), 2);
+        let waited2 = ask(
+            &eng,
+            &lead_caller,
+            Request::Wait { tree_id: "site".into(), handles: vec!["ag-led".into()], waits_for: vec![olo_armada_proto::WaitFor::Asking], timeout_secs: 0, peek: false },
+        );
+        eng.request_answered(true);
+        let Some(ResponseData::Waited(w2)) = waited2.data else { panic!("second wait failed: {waited2:?}") };
+        assert_eq!(w2.happenings.len(), 1, "second stall didn't wake wait once: {w2:?}");
+        assert_eq!(w2.happenings[0].seq, stall_events("ag-led")[1].seq);
+
+        // 2. Plain-command lead: event stays, no daemon message put into cmd-lead's inbox.
+        std::fs::write(work.join("ag-under-cmd-stall"), "1").unwrap();
+        until("ag-under-cmd drew unknown screen", 10, &|| {
+            eng.ptys.get("site", "ag-under-cmd").is_some_and(|s| s.active_bottom_text(40).contains("Antigravity update notice"))
+        });
+        assert_eq!(send_from_lead(&eng, "ag-under-cmd", "for under cmd").status, DeliveryStatus::StoredInInbox);
+        let key_cmd = ("site".to_owned(), "ag-under-cmd".to_owned());
+        until("ag-under-cmd counted try", 10, &|| eng.with_run(&key_cmd, |m| m.unknown_screen_tries >= 1));
+        eng.with_run(&key_cmd, |m| m.unknown_screen_tries = deliver::UNKNOWN_SCREEN_TRIES - 1);
+        until("ag-under-cmd stall event raised", 10, &|| stall_events("ag-under-cmd").len() == 1);
+        assert!(lead_stall_msgs("cmd-lead").is_empty(), "plain command lead got daemon message");
+
+        // 3. Top-level agent with no lead: raises event with no_lead: true AND Activity item for person.
+        std::fs::write(work.join("ag-solo-stall"), "1").unwrap();
+        until("ag-solo drew unknown screen", 10, &|| {
+            eng.ptys.get("site", "ag-solo").is_some_and(|s| s.active_bottom_text(40).contains("Antigravity update notice"))
+        });
+        assert_eq!(send_to(&eng, "ag-solo", "solo held task").status, DeliveryStatus::StoredInInbox);
+        let key_solo = ("site".to_owned(), "ag-solo".to_owned());
+        until("ag-solo counted try", 10, &|| eng.with_run(&key_solo, |m| m.unknown_screen_tries >= 1));
+        eng.with_run(&key_solo, |m| m.unknown_screen_tries = deliver::UNKNOWN_SCREEN_TRIES - 1);
+        until("ag-solo stall event raised", 10, &|| stall_events("ag-solo").len() == 1);
+        assert_eq!(stall_events("ag-solo")[0].payload["no_lead"], serde_json::json!(true));
+        let agent_act: Vec<_> = activity_of_tree(&eng, "site")
+            .into_iter()
+            .filter(|(k, line, _)| *k == olo_armada_proto::activity::ActivityKind::Agent && line.contains("ag-solo"))
+            .collect();
+        assert_eq!(agent_act.len(), 1, "unled stall missing from person's Activity: {:?}", activity_of_tree(&eng, "site"));
+
+        drop(eng);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Pi, Codex, and Claude Code prompt screens (including Claude Code with its own feedback
+    /// survey drawn above `❯`) are untouched by Antigravity survey dismissal and unknown-screen
+    /// stall reporting: no `0` or Esc is sent, no notice fires, and messages go as usual.
+    #[test]
+    fn pi_codex_and_claude_prompt_screens_are_untouched() {
+        let (eng, dir) = test_engine();
+        project(&eng, "site");
+        eng.codex_server_hold_ms.store(0, Ordering::Relaxed);
+        let work = dir.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+
+        let mut lead = AgentManifest::minimal("site", "lead", CliKind::Claude, work.to_string_lossy());
+        lead.role = Some("lead".into());
+        lead.policy.allow_token_pool = false;
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: lead, start_now: false }).ok);
+
+        let codex_prompt = include_str!("../../agent-screen/tests/fixtures/codex-0.174.0-at-prompt.txt");
+        let rule = "─".repeat(50);
+        let claude_with_survey = format!(
+            "● Done.\n{rule}\n● How is Claude doing this session? (optional)\n  1: Bad    2: Fine   3: Good   0: Dismiss\n{rule}\n❯\u{a0}\n{rule}\n  ? for shortcuts\n"
+        );
+        let pi_prompt = format!("{}Pi ready\n> \nEnter to send\n", "\n".repeat(45));
+
+        let fake_py = r#"#!/usr/bin/python3 -u
+import os, select, sys, termios, tty
+
+handle = os.environ["OLO_ARMADA_AGENT"]
+cwd = os.getcwd()
+screen = open(os.path.join(cwd, f"{handle}-screen"), encoding="utf-8").read().replace("\n", "\r\n")
+buf = ""
+
+def draw():
+    sys.stdout.write("\033[2J\033[H" + screen)
+    if buf:
+        sys.stdout.write(buf.replace("\n", " ")[:40])
+    sys.stdout.flush()
+
+tty.setraw(0)
+draw()
+while True:
+    r, _, _ = select.select([0], [], [], 0.05)
+    if not r:
+        continue
+    chunk = os.read(0, 4096)
+    if not chunk:
+        break
+    text = chunk.decode("utf-8", errors="replace").replace("\x1b[200~", "").replace("\x1b[201~", "")
+    buf += text
+    if "\r" in buf:
+        parts = buf.split("\r")
+        with open(os.path.join(cwd, f"{handle}-typed"), "a", encoding="utf-8") as f:
+            for s in parts[:-1]:
+                f.write(s.replace("\n", " ") + "\n")
+        buf = parts[-1]
+    draw()
+"#;
+        let fake = write_fake_script(&dir, "fake-prompt", fake_py);
+        let codex_home = dir.join("codex-home");
+        std::fs::create_dir_all(&codex_home).unwrap();
+
+        for (handle, cli, flags, screen_txt, msg) in [
+            ("pi-1", CliKind::Pi, vec![], pi_prompt.as_str(), "hello pi"),
+            ("cx-1", CliKind::Codex, vec![], codex_prompt, "hello codex"),
+            ("cc-1", CliKind::Claude, vec!["--bare".into()], claude_with_survey.as_str(), "hello claude"),
+        ] {
+            std::fs::write(work.join(format!("{handle}-screen")), screen_txt).unwrap();
+            eng.agy_auth.override_cli(cli, fake.clone());
+            let mut m = AgentManifest::minimal("site", handle, cli, work.to_string_lossy());
+            m.parent_handle = Some("lead".into());
+            m.policy.allow_token_pool = false;
+            m.flags = flags;
+            if cli == CliKind::Codex {
+                m.env.insert("CODEX_HOME".into(), codex_home.to_string_lossy().into_owned());
+            }
+            assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: m, start_now: false }).ok);
+            assert!(ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: handle.into() }).ok);
+            until(&format!("{handle} idle"), 10, &|| eng.db.get_agent("site", handle).is_ok_and(|a| matches!(a.state, AgentState::Idle)));
+            let r = send_from_lead(&eng, handle, msg);
+            assert!(matches!(r.status, DeliveryStatus::Delivered | DeliveryStatus::StoredInInbox), "{handle}: {r:?}");
+            until(&format!("{handle} got message"), 15, &|| {
+                kept_ids(&eng, handle).is_empty() && std::fs::read_to_string(work.join(format!("{handle}-typed"))).unwrap_or_default().contains(msg)
+            });
+            let typed = std::fs::read_to_string(work.join(format!("{handle}-typed"))).unwrap_or_default();
+            let first = typed.lines().next().unwrap_or_default();
+            assert!(first.starts_with(olo_armada_proto::OPENS_PERSON) || first.starts_with(olo_armada_proto::OPENS_RULES), "{handle} got unexpected prefix: {typed:?}");
+        }
+
+        let unwanted: Vec<_> = events_of(&eng, EventKind::DaemonNotice)
+            .into_iter()
+            .filter(|e| e.payload.get("survey_dismissed").is_some() || e.payload.get("unknown_screen_hold").is_some())
+            .collect();
+        assert!(unwanted.is_empty(), "non-Antigravity prompt triggered survey or stall notice: {unwanted:?}");
+
+        drop(eng);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

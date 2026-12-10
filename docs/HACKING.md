@@ -41073,6 +41073,34 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   merged: the run trusts its own folder alone, and nothing is saved.
   Where its manifest gives `--settings` of its own, none are added.
   Antigravity has no hooks for one run (`--settings` refuses `hooks`).
+- **Antigravity's feedback survey answered with Skip, and unknown screens
+  holding messages reported** (agy-survey, request 144): when a turn ends,
+  Antigravity sometimes replaces its ruled input box with its feedback
+  survey (`How's the CLI experience so far? Help us improve:` / `[1] Good
+  [2] Fine  [3] Bad  [0] Skip`). Because its input box is gone, `classify`
+  reads `Idle` and `at_prompt` is false, so kept messages sit behind
+  `KeptBecause::NoPrompt`. `olo_agent_screen::parse_survey(Agent::Antigravity,
+  screen)` matches only those exact lines when `agy_input_box` is absent and
+  only Antigravity's own footer chrome sits under them (an answer quoting
+  the survey above its live prompt, or in bulleted/markdown prose, returns
+  `None`). The watch loop (`ArmadaEngine::agy_survey_look`) sends `0`
+  (Skip, never sending feedback) once per showing after re-checking a fresh
+  full screen, records one `daemon_notice` with no Activity item, and falls
+  back to Esc once if `0` leaves the survey on screen for 3 subsequent
+  looks (`AGY_SURVEY_ESC_AFTER`). Dismissal re-arms only on positive
+  non-survey foreground evidence. Applies to Antigravity alone; Pi, Codex,
+  and Claude Code are untouched. For any harness read by the shared reader
+  (Antigravity, Codex, Claude Code), when kept messages wait for
+  `UNKNOWN_SCREEN_TRIES` (100) consecutive watch-loop delivery tries behind
+  an unrecognized screen (not working, not at prompt, no known box or
+  person dialog), `deliver::kept_on_unknown_screen` raises one
+  `daemon_notice` (`unknown_screen_hold: true`, waking `oa wait` as
+  `asking`, with a bounded redacted screen tail stripped for non-lead
+  subagents in `access::narrow`) and sends one daemon inbox message
+  (`InboxKind::AgentScreenStalled`, skipped for plain-command leads) to the
+  agent's lead with `oa read` and `oa key ... esc` commands; agents with no
+  lead get a person-facing Activity item (`no_lead: true`). Re-arms only
+  after the agent moves (prompt seen, working, or a message delivered).
 - **A message by its id: `oa inbox TREE ME --id ID`**
   (`Request::InboxGet`, `ResponseData::InboxEntry`): who sent it, its
   words whole, when it was kept, when and by which road it was given,

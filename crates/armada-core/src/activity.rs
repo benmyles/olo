@@ -1259,6 +1259,20 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             let answered_by = answered_by(&target, state, ev.seq, now);
             Some(ActivityItem { line, target, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
         }
+        // (An agent with no lead holding kept messages behind an unknown screen: an item for
+        // the person directing it, pointing to its terminal.)
+        EventKind::DaemonNotice
+            if ev.payload.get("unknown_screen_hold").and_then(|v| v.as_bool()) == Some(true)
+                && ev.payload.get("no_lead").and_then(|v| v.as_bool()) == Some(true) =>
+        {
+            let handle = ev.handle.clone()?;
+            Some(ActivityItem {
+                line: crate::engine::hooks::one_line(&ev.summary, 200),
+                target: ActivityTarget::Agent { handle },
+                state: ActivityState::Open,
+                ..base(ev, ActivityKind::Agent)
+            })
+        }
         // (What an agent's folder's settings (or the account's own Codex settings) bring,
         // told as it started: an item of its agent's, which wants nobody, said as the event
         // said it.)

@@ -1732,12 +1732,14 @@ pub struct Survey {
 /// after the other at the screen's foot, each from its line's start. (A
 /// message that quotes the survey in its prose isn't one.)
 pub fn parse_survey(agent: Agent, screen: &str) -> Option<Survey> {
+    let lines: Vec<&str> = screen.lines().collect();
+    if agent == Agent::Antigravity {
+        return parse_agy_survey(&lines);
+    }
     let (asks, first, last) = match agent {
         Agent::Claude => ("How is Claude doing this session?", "1: Bad", "0: Dismiss"),
-        Agent::Antigravity => ("How's the CLI experience so far?", "[1] Good", "[0] Skip"),
-        Agent::Codex => return None,
+        Agent::Antigravity | Agent::Codex => return None,
     };
-    let lines: Vec<&str> = screen.lines().collect();
     let input_spans = ruled_input_box_spans(&lines);
     let foot: Vec<&str> = lines.iter().enumerate().rev().filter(|(i, l)| !l.trim().is_empty() && !line_in_spans(*i, &input_spans)).take(12).map(|(_, l)| *l).collect();
     foot.windows(2).find_map(|pair| {
@@ -1746,6 +1748,85 @@ pub fn parse_survey(agent: Agent, screen: &str) -> Option<Survey> {
         let question = pair[1].trim().trim_start_matches(['●', '•', '*']).trim();
         (choices.starts_with(first) && choices.ends_with(last) && question.starts_with(asks)).then(|| Survey { question: question.to_owned(), dismiss: "0" })
     })
+}
+
+/// Antigravity's feedback survey at the foot of `lines`, replacing its input box:
+/// `How's the CLI experience so far? Help us improve:` directly above
+/// `[1] Good  [2] Fine  [3] Bad  [0] Skip`, followed by nothing or Antigravity's
+/// own rules/footer chrome. Returns `None` whenever Antigravity's ruled input box
+/// is on screen (an answer quoting those lines above its prompt, or a draft holding
+/// them, is never a live survey).
+fn parse_agy_survey(lines: &[&str]) -> Option<Survey> {
+    if agy_input_box(lines).is_some() {
+        return None;
+    }
+    fn strip_box(line: &str) -> &str {
+        let t = line.trim();
+        t.strip_prefix('│').and_then(|rest| rest.strip_suffix('│')).map_or(t, str::trim)
+    }
+    let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let agy_footer = |line: &str| -> bool {
+        if drawn_only(line) || agy_work_hint(line) {
+            return true;
+        }
+        if agy_chooser_foot(line) {
+            return false;
+        }
+        let t = line.trim();
+        if t.starts_with(['●', '•', '*', '>', '"', '\'', '`']) {
+            return false;
+        }
+        let low = t.to_ascii_lowercase();
+        low.starts_with("? for shortcuts") || low.starts_with("esc to ") || (t.contains(" · ") && !t.contains(". "))
+    };
+    let non_empty: Vec<&str> = lines.iter().copied().filter(|l| !l.trim().is_empty()).collect();
+    let end = non_empty.len();
+    let (mut footer_rows, mut border_rows) = (0usize, 0usize);
+    let mut choices_idx = None;
+    for i in (0..end).rev() {
+        let line = non_empty[i];
+        if norm(strip_box(line)) == "[1] Good [2] Fine [3] Bad [0] Skip" {
+            choices_idx = Some(i);
+            break;
+        }
+        if !agy_footer(line) {
+            return None;
+        }
+        if drawn_only(line) {
+            border_rows += 1;
+            if border_rows > 2 {
+                return None;
+            }
+        } else {
+            footer_rows += 1;
+            if footer_rows > 2 {
+                return None;
+            }
+        }
+    }
+    let idx = choices_idx?;
+    if idx == 0 {
+        return None;
+    }
+    let is_question = |q: &str| q == "How's the CLI experience so far? Help us improve:" || q == "How's the CLI experience so far?";
+    let q1 = strip_box(non_empty[idx - 1]);
+    // Never strip bullet or quote prefixes (`●`, `•`, `*`, `>`, `"`, `'`, `` ` ``): an
+    // assistant message quoting the survey's question line must never match.
+    let q1_norm = norm(q1);
+    if is_question(&q1_norm) {
+        return Some(Survey { question: q1_norm, dismiss: "0" });
+    }
+    // Narrow-pane wrap of the exact question across two consecutive lines directly above choices.
+    if idx >= 2 && !q1.starts_with(['●', '•', '*', '>', '"', '\'', '`']) {
+        let q2 = strip_box(non_empty[idx - 2]);
+        if !q2.starts_with(['●', '•', '*', '>', '"', '\'', '`']) {
+            let joined = norm(&format!("{q2} {q1}"));
+            if is_question(&joined) {
+                return Some(Survey { question: joined, dismiss: "0" });
+            }
+        }
+    }
+    None
 }
 
 /// True when the screen's foot contains independent survey evidence outside
@@ -5203,6 +5284,46 @@ mod tests {
         assert!(parse_survey(Agent::Claude, "● Ratings:\n  1: Bad    2: Fine   3: Good   0: Dismiss\n❯ ").is_none());
         let far = format!("{claude}\n{}", (0..14).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n"));
         assert!(parse_survey(Agent::Claude, &far).is_none());
+    }
+
+    #[test]
+    fn antigravity_survey_matches_own_lines_and_rejects_quoting_answers() {
+        let rule = "─".repeat(60);
+        let survey_lines = " How's the CLI experience so far? Help us improve:\n [1] Good  [2] Fine  [3] Bad  [0] Skip";
+        // Bare survey at end of turn, with idle footer, with working footer, ruled, and narrow-wrapped.
+        for live in [
+            format!("● Done.\n{survey_lines}\n"),
+            format!("  Done.\n{survey_lines}\n? for shortcuts                auto · Gemini 4 Neon · xhigh\n"),
+            format!("● Bash(jato test)\n{survey_lines}\nesc to cancel · accept-edits · Gemini 4 Neon · xhigh\n"),
+            format!("  Done.\n{rule}\n{survey_lines}\n{rule}\n? for shortcuts · auto · Gemini 4 Neon\n"),
+            "  Done.\n How's the CLI experience so far?\n Help us improve:\n [1] Good  [2] Fine  [3] Bad  [0] Skip\n".to_owned(),
+        ] {
+            let found = parse_survey(Agent::Antigravity, &live).unwrap_or_else(|| panic!("expected Antigravity survey:\n{live}"));
+            assert_eq!(found.dismiss, "0");
+            assert!(!at_prompt(Agent::Antigravity, &live));
+        }
+        // Verbatim quote above Antigravity's idle or working input box, or inside a draft: never a survey.
+        let idle_quoting = format!(
+            "  Antigravity sometimes shows:\n{survey_lines}\n{rule}\n> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)\n{rule}\n? for shortcuts                                 auto · Gemini 4 Neon · xhigh\n"
+        );
+        assert!(parse_survey(Agent::Antigravity, &idle_quoting).is_none());
+        assert!(at_prompt(Agent::Antigravity, &idle_quoting));
+        let working_quoting = format!(
+            "  Antigravity sometimes shows:\n{survey_lines}\n{rule}\n> \n{rule}\nesc to cancel                                   auto · Gemini 4 Neon · xhigh\n"
+        );
+        assert!(parse_survey(Agent::Antigravity, &working_quoting).is_none());
+        let draft_quoting = format!("{rule}\n> How's the CLI experience so far? Help us improve:\n  [1] Good  [2] Fine  [3] Bad  [0] Skip\n{rule}\n? for shortcuts\n");
+        assert!(parse_survey(Agent::Antigravity, &draft_quoting).is_none());
+        // Bulleted, markdown-quoted, fenced with trailing prose, partial choices, or above a chooser: never a survey.
+        for not_survey in [
+            "● How's the CLI experience so far? Help us improve:\n  [1] Good  [2] Fine  [3] Bad  [0] Skip\n",
+            "> How's the CLI experience so far? Help us improve:\n> [1] Good  [2] Fine  [3] Bad  [0] Skip\n",
+            "```\n How's the CLI experience so far? Help us improve:\n [1] Good  [2] Fine  [3] Bad  [0] Skip\n```\nEsc dismissed it.\n",
+            " How's the CLI experience so far? Help us improve:\n [1] Good ... [0] Skip\n",
+            " How's the CLI experience so far? Help us improve:\n [1] Good  [2] Fine  [3] Bad  [0] Skip\n> 1. Yes\n↑/↓ Navigate · enter Select\n",
+        ] {
+            assert!(parse_survey(Agent::Antigravity, not_survey).is_none(), "false positive:\n{not_survey}");
+        }
     }
 
     /// The words of a failure, where an agent that says it failed has them on its screen.
