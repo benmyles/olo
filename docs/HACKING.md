@@ -41883,8 +41883,8 @@ in it is a fixture, a demo or a painted stand-in):
   hard nofile H`; `prlimit --nofile=S:H`), and `olo_crash::install` raises
   a program's soft limit to S, never past (the lead's ruling, 2026-12-10).
   The unit gives the daemon `LimitNOFILE=S:H`, and every agent, job and
-  terminal it starts has them after it. Where the host has less, **Set
-  Up's step for the limits** (`file-limits`, `raise_limits_script`, as
+  terminal it starts has them after it. Where the host has less, Set
+  Up's step for the limits (`file-limits`, `raise_limits_script`, as
   root; request 84, 2026-12-09) raises: the kernel's inotify instances and
   watches to its most and its queued events to 1,048,576
   (`/etc/sysctl.d/95-olo-agent-armada-limits.conf`, each key with what it
