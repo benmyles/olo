@@ -801,6 +801,7 @@ mod tests {
                     temp_agents_refused: None,
                     temp_clean_days: None,
                     activity: false,
+                    activity_sort: false,
                     message_files: false,
                     sent_about: false,
                     waits_held: None,

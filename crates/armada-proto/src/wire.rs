@@ -180,6 +180,11 @@ pub struct DaemonStatus {
     /// (None from a daemon older: the app lists what was sent alone, `DeliveryList`.)
     #[serde(default)]
     pub activity: bool,
+    /// Its `ActivityList` reads `sort` and `skip`: the list in the order a person chose.
+    /// (None from a daemon older, which lists newest first whatever is asked: the app's
+    /// Activity sorts nothing on one.)
+    #[serde(default)]
+    pub activity_sort: bool,
     /// It shows a person the home of its account ([`crate::folders`]: the folders stream,
     /// and [`crate::files::FileAsk::HomeGet`]). (None from a daemon older: the app's file
     /// manager says the host is to be updated.)
@@ -283,6 +288,10 @@ pub struct Containers {
 pub const LINGER_LINE: &str = "loginctl enable-linger \"$(id -un)\"";
 
 fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+fn none_skipped(n: &u32) -> bool {
     *n == 0
 }
 
@@ -1388,7 +1397,10 @@ pub enum Request {
     /// alone where `archived` (a person's; an agent has no marks), older than `before_seq`
     /// where given, at most `limit` ([`crate::activity::ACTIVITY_PAGE_MAX`]). Where
     /// `news_after` is given, the page's `news` too: what is new since that event, of every
-    /// kind, whatever `kinds` asks (what the app's notes say).
+    /// kind, whatever `kinds` asks (what the app's notes say). Where `sort` is given, the
+    /// list in that order instead, the page past the first `skip` of it (`before_seq` is
+    /// the newest-first list's alone); a daemon that reads them says so,
+    /// [`DaemonStatus::activity_sort`].
     ActivityList {
         tree_id: String,
         #[serde(default)]
@@ -1401,6 +1413,10 @@ pub enum Request {
         limit: u32,
         #[serde(default)]
         news_after: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sort: Option<crate::activity::ActivitySort>,
+        #[serde(default, skip_serializing_if = "none_skipped")]
+        skip: u32,
     },
     /// The asking person's marks on items (by their events' `seqs`): seen or not, archived
     /// or not, where given. A person's alone.

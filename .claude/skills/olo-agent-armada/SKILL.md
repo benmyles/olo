@@ -407,6 +407,7 @@ You read it too (an agent has no marks: nothing in your list is "new"):
 oa activity <TREE_ID>                       # newest first: the lead sees the tree's, you yours and your agents'
 oa activity <TREE_ID> --kind wants --kind job --json   # file, pin, wants, agent, job, people
 oa activity <TREE_ID> --before <SEQ>        # older ones
+oa activity <TREE_ID> --sort who [--down] [--skip <N>]   # in an order of the app's: when (oldest first), who (by name) or what (by kind, then words); --down the other way
 ```
 What a person has seen or archived is theirs (`oa activity TREE mark SEQ… --seen|--archive`, a
 person's alone). A pin's changes are told at most once a minute, and a pin's changes in a row are

@@ -5,7 +5,9 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use olo_armada_proto::activity::{ACTIVITY_PAGE_MAX, ACTIVITY_REACH, ActivityItem, ActivityKind, ActivityPage, ActivityReading, ActivityState, ActivityTarget, NEWS_MAX, PersonNamed, act};
+use olo_armada_proto::activity::{
+    ACTIVITY_PAGE_MAX, ACTIVITY_REACH, ActivityItem, ActivityKind, ActivityPage, ActivityReading, ActivitySort, ActivitySortBy, ActivityState, ActivityTarget, NEWS_MAX, PersonNamed, act,
+};
 use olo_armada_proto::{AgentState, ArmadaEvent, AuthLevel, CallerContext, EventKind, KnownBy, PEOPLE_ITEMS_WIRE, Request, ResponseData, ServerPush, WaitState, now_ms};
 use olo_sync::{Condvar, Mutex};
 
@@ -465,8 +467,8 @@ fn said_by(by: &Actor) -> String {
 pub(crate) fn request(engine: &ArmadaEngine, who: &Who, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
     let dbe = |e: crate::db::DbError| e.refusal();
     match req {
-        Request::ActivityList { tree_id, kinds, archived, before_seq, limit, news_after } => {
-            let asked = Asked { kinds: &kinds, archived, before_seq, limit, news_after };
+        Request::ActivityList { tree_id, kinds, archived, before_seq, limit, news_after, sort, skip } => {
+            let asked = Asked { kinds: &kinds, archived, before_seq, limit, news_after, sort, skip };
             Ok(ResponseData::Activity(engine.activity_page(who, caller, &tree_id, &asked).map_err(dbe)?))
         }
         Request::ActivityMark { tree_id, seqs, seen, archived } => {
@@ -494,6 +496,8 @@ struct Asked<'a> {
     before_seq: Option<u64>,
     limit: u32,
     news_after: Option<u64>,
+    sort: Option<ActivitySort>,
+    skip: u32,
 }
 
 /// An item as the list first knows it, from its events' Activity columns and marks alone:
@@ -780,21 +784,51 @@ impl ArmadaEngine {
         let total = here.len() as u32;
         let unseen_here = here.iter().filter(|r| marked && !r.seen).count() as u32;
         let limit = if asked.limit == 0 { ACTIVITY_PAGE_MAX } else { asked.limit.min(ACTIVITY_PAGE_MAX) } as usize;
-        let mut page: Vec<&Row> = here.into_iter().filter(|r| asked.before_seq.is_none_or(|b| r.seq < b)).take(limit + 1).collect();
+        // (What the tree is now, to say items by: the page's files and who answered its
+        // asks are put on it once the page is known.)
+        let cut_off = agents.keys().filter(|h| self.endpoints.get(tree, h).is_some_and(|ep| ep.cut_off().is_some())).cloned().collect();
+        let mut now = Now { agents, cut_off, files: HashMap::new(), file_ids, pins, pin_asks, decisions, answers: HashMap::new() };
+        // (In the order a person chose, the whole list, and the page past the first `skip` of
+        // it: by When, the list's own order, turned where up; by Who or What, every item said
+        // first, its events read whole as a page's are, to be sorted by its words. No file's
+        // delivery is read for it, a read for each: a file's note, said in its line on the
+        // page, is no part of the order, and two files alike but for their notes go newest
+        // first. Who answered an ask is said apart from its line and Who, and read for the
+        // page alone.)
+        let mut here = here;
+        let mut events: HashMap<u64, ArmadaEvent> = HashMap::new();
+        match asked.sort {
+            None => here.retain(|r| asked.before_seq.is_none_or(|b| r.seq < b)),
+            Some(ActivitySort { by: ActivitySortBy::When, up }) => {
+                if up {
+                    here.reverse();
+                }
+            }
+            Some(sort) => {
+                events = self.db.events_by_seqs(tree, &seqs_of(here.iter().copied()))?.into_iter().map(|e| (e.seq, e)).collect();
+                let said: HashMap<u64, ActivityItem> = here.iter().filter_map(|r| Some((r.seq, item_of(r, &events, &now)?))).collect();
+                // (One whose event is gone, removed between the reads, after the rest: its row
+                // is left off the page as it would be in any order.)
+                here.sort_by(|a, b| match (said.get(&a.seq), said.get(&b.seq)) {
+                    (Some(x), Some(y)) => sort.cmp(x, y),
+                    (x, y) => x.is_none().cmp(&y.is_none()).then(b.seq.cmp(&a.seq)),
+                });
+            }
+        }
+        let skip = if asked.sort.is_some() { asked.skip as usize } else { 0 };
+        let mut page: Vec<&Row> = here.into_iter().skip(skip).take(limit + 1).collect();
         let more = page.len() > limit;
         page.truncate(limit);
 
-        // The page's own: its events read whole, its files', and said.
-        let mut seqs: Vec<u64> = page.iter().chain(news.iter()).flat_map(|r| match r.of {
-            Of::Run { since, .. } => vec![r.seq, since],
-            _ => vec![r.seq],
-        }).collect();
-        seqs.sort_unstable();
-        seqs.dedup();
-        let events: HashMap<u64, ArmadaEvent> = self.db.events_by_seqs(tree, &seqs)?.into_iter().map(|e| (e.seq, e)).collect();
+        // The page's own: its events read whole (those not read to sort it), its files', and
+        // said.
+        let seqs: Vec<u64> = seqs_of(page.iter().chain(news.iter()).copied()).into_iter().filter(|s| !events.contains_key(s)).collect();
+        if !seqs.is_empty() {
+            events.extend(self.db.events_by_seqs(tree, &seqs)?.into_iter().map(|e| (e.seq, e)));
+        }
         let mut files = HashMap::new();
         for ev in page.iter().chain(news.iter()).filter(|r| r.kind == ActivityKind::File).filter_map(|r| events.get(&r.seq)) {
-            if let Some(id) = ev.payload.get("item_id").and_then(|v| v.as_str()).filter(|id| file_ids.contains(*id))
+            if let Some(id) = ev.payload.get("item_id").and_then(|v| v.as_str()).filter(|id| now.file_ids.contains(*id))
                 && let Some(d) = self.db.get_delivery(tree, id)?
             {
                 files.insert(id.to_owned(), d);
@@ -807,7 +841,6 @@ impl ArmadaEngine {
             matches!(r.of, Of::Waiting) && events.get(&r.seq).and_then(|e| e.payload.get("corrects")?.as_u64()).is_some_and(|c| asked.news_after.is_some_and(|after| c <= after))
         };
         let news: Vec<&Row> = news.into_iter().filter(|r| !told_before(r)).collect();
-        let cut_off = agents.keys().filter(|h| self.endpoints.get(tree, h).is_some_and(|ep| ep.cut_off().is_some())).cloned().collect();
         // (Who answered what the page's Wants You items asked, where a person did: the newest
         // People event about each, read by its own index.)
         let asked_of: Vec<&str> = page.iter().chain(news.iter()).filter(|r| r.kind == ActivityKind::WantsYou).filter_map(|r| r.key.as_deref()).collect();
@@ -822,7 +855,7 @@ impl ArmadaEngine {
                 Some((key, (ev.seq, person_named(&ev)?)))
             })
             .collect();
-        let now = Now { agents, cut_off, files, file_ids, pins, pin_asks, decisions, answers };
+        (now.files, now.answers) = (files, answers);
         let said = |r: &Row| item_of(r, &events, &now);
         Ok(ActivityPage {
             items: page.into_iter().filter_map(said).collect(),
@@ -837,6 +870,19 @@ impl ArmadaEngine {
             pins_new,
         })
     }
+}
+
+/// The events rows `rows` are said from, each once: a row's own, and a run's first too.
+fn seqs_of<'a>(rows: impl Iterator<Item = &'a Row>) -> Vec<u64> {
+    let mut seqs: Vec<u64> = rows
+        .flat_map(|r| match r.of {
+            Of::Run { since, .. } => vec![r.seq, since],
+            _ => vec![r.seq],
+        })
+        .collect();
+    seqs.sort_unstable();
+    seqs.dedup();
+    seqs
 }
 
 /// Event row `r` taken into the list as an item: once for each approval or question (its
@@ -1271,7 +1317,7 @@ mod tests {
     }
 
     fn list(eng: &Arc<ArmadaEngine>, caller: &CallerContext, kinds: &[ActivityKind], archived: bool) -> ActivityPage {
-        match ask(eng, caller, Request::ActivityList { tree_id: "site".into(), kinds: kinds.to_vec(), archived, before_seq: None, limit: 0, news_after: None }) {
+        match ask(eng, caller, Request::ActivityList { tree_id: "site".into(), kinds: kinds.to_vec(), archived, before_seq: None, limit: 0, news_after: None, sort: None, skip: 0 }) {
             Ok(ResponseData::Activity(page)) => page,
             other => panic!("no page: {other:?}"),
         }
@@ -1603,6 +1649,52 @@ mod tests {
         super::super::tests::ended(eng);
     }
 
+    /// The list in each order a person can choose, both ways, and paged in it: by when
+    /// (oldest first, or newest as it comes); by who (by name, the newest first among one
+    /// name's, one with no one under Who after the rest either way); by what (files, then
+    /// agents, then jobs, as the Show menu lists them, each by its words, then the newest
+    /// first); and a sorted list's pages, by `skip`, make up the whole in that order.
+    #[test]
+    fn the_list_comes_in_the_order_asked_and_pages_in_it() {
+        let (eng, _dir) = test_engine();
+        site(&eng);
+        let job = |id: &str, by: &str| serde_json::json!({ "job_id": id, "tree_id": "site", "requested_by": by, "name": format!("build-{id}"), "command": ["true"], "cwd": "/srv/site", "status": "failed", "exit_code": 101, "created_at": now_ms() });
+        let s1 = event(&eng, "b-2", EventKind::AgentExited, "exited", serde_json::json!({ "code": 1 }));
+        let s2 = event(&eng, "b-1", EventKind::FileSent, "sent", serde_json::json!({ "item_id": "f-2", "name": "report.pdf", "size": 10 }));
+        let s3 = event(&eng, "c-1", EventKind::AgentExited, "exited", serde_json::json!({ "code": 1 }));
+        // (A person's job: by nobody the list can name.)
+        let s4 = eng.emit("site", None, None, EventKind::JobFinished, "failed".into(), job("j-1", "@ana"), None).unwrap().seq;
+        let s5 = event(&eng, "b-1", EventKind::FileSent, "sent", serde_json::json!({ "item_id": "f-5", "name": "notes.txt", "size": 10 }));
+        let s6 = event(&eng, "c-1", EventKind::JobFinished, "failed", job("j-2", "c-1"));
+        let sam = person("sam");
+        let sorted = |by, up, skip, limit| match ask(
+            &eng,
+            &sam,
+            Request::ActivityList { tree_id: "site".into(), kinds: Vec::new(), archived: false, before_seq: None, limit, news_after: None, sort: Some(ActivitySort { by, up }), skip },
+        ) {
+            Ok(ResponseData::Activity(page)) => page,
+            other => panic!("no page: {other:?}"),
+        };
+        let seqs = |page: &ActivityPage| page.items.iter().map(|i| i.seq).collect::<Vec<u64>>();
+        let newest = list(&eng, &sam, &[], false);
+        assert_eq!(seqs(&newest), [s6, s5, s4, s3, s2, s1], "as it comes: {:?}", newest.items.iter().map(|i| &i.line).collect::<Vec<_>>());
+        for (by, up, order) in [
+            (ActivitySortBy::When, true, [s1, s2, s3, s4, s5, s6]),
+            (ActivitySortBy::When, false, [s6, s5, s4, s3, s2, s1]),
+            (ActivitySortBy::Who, true, [s5, s2, s1, s6, s3, s4]),
+            (ActivitySortBy::Who, false, [s6, s3, s1, s5, s2, s4]),
+            (ActivitySortBy::What, true, [s5, s2, s1, s3, s4, s6]),
+            (ActivitySortBy::What, false, [s6, s4, s3, s1, s2, s5]),
+        ] {
+            let whole = sorted(by, up, 0, 0);
+            assert_eq!((seqs(&whole), whole.total, whole.more), (order.to_vec(), 6, false), "{by:?}, up {up}: {:?}", whole.items.iter().map(|i| &i.line).collect::<Vec<_>>());
+            let pages: Vec<ActivityPage> = [0, 4].into_iter().map(|skip| sorted(by, up, skip, 4)).collect();
+            assert_eq!(pages.iter().map(|p| p.more).collect::<Vec<_>>(), [true, false], "{by:?}, up {up}");
+            assert_eq!(pages.iter().flat_map(seqs).collect::<Vec<_>>(), order, "{by:?}, up {up}: its pages, one after another");
+        }
+        super::super::tests::ended(eng);
+    }
+
     /// What one person sees or archives is theirs: another, through another key, still has
     /// it new; an app on this computer by the first one's handle is them, one person with
     /// one set of marks (each record says how the host knew them); an agent has no marks to
@@ -1651,7 +1743,11 @@ mod tests {
             event(&eng, "lead", EventKind::AgentIdle, "lead -> idle (final turn text)", eng.correcting(&lead))
         };
         let rows = |who: &CallerContext, archived: bool| list(&eng, who, &[ActivityKind::Agent], archived).items.iter().map(|i| (i.seq, i.line.clone(), i.seen, i.archived)).collect::<Vec<_>>();
-        let news = |after: u64| match ask(&eng, &kim, Request::ActivityList { tree_id: "site".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: Some(after) }) {
+        let news = |after: u64| match ask(
+            &eng,
+            &kim,
+            Request::ActivityList { tree_id: "site".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: Some(after), sort: None, skip: 0 },
+        ) {
             Ok(ResponseData::Activity(page)) => page.news.iter().map(|i| i.seq).collect::<Vec<_>>(),
             other => panic!("no page: {other:?}"),
         };
@@ -1966,7 +2062,7 @@ mod tests {
         // (A tree's list, then its reach: each one's steps and time.)
         let cost = |tree: &str| {
             let (from, at) = (step(), std::time::Instant::now());
-            let page = match ask(&eng, &dana, Request::ActivityList { tree_id: tree.into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: None }) {
+            let page = match ask(&eng, &dana, Request::ActivityList { tree_id: tree.into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: None, sort: None, skip: 0 }) {
                 Ok(ResponseData::Activity(page)) => page,
                 other => panic!("{tree}: no page: {other:?}"),
             };
@@ -2232,7 +2328,11 @@ mod tests {
         );
         // (Not counted, nor news: ana has only what was asked of her, both answered and new.)
         assert_eq!(page.unseen, 2);
-        let Ok(ResponseData::Activity(news)) = ask(&eng, &ana, Request::ActivityList { tree_id: "site".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: Some(news_from) }) else { panic!("no page") };
+        let Ok(ResponseData::Activity(news)) =
+            ask(&eng, &ana, Request::ActivityList { tree_id: "site".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: Some(news_from), sort: None, skip: 0 })
+        else {
+            panic!("no page")
+        };
         assert!(news.news.iter().all(|i| i.kind != ActivityKind::People), "{:?}", news.news);
         // (Sam's own are no news to sam: seen.)
         let theirs = list(&eng, &sam, &[ActivityKind::People], false);
@@ -2308,7 +2408,11 @@ mod tests {
         eng.settle_old_terminals(true);
         assert_eq!(eng.db.get_tree(OLD_TERMINALS).unwrap().name, "Terminals");
 
-        let people = |tree: &str| match ask(&eng, &ana, Request::ActivityList { tree_id: tree.into(), kinds: vec![ActivityKind::People], archived: false, before_seq: None, limit: 0, news_after: None }) {
+        let people = |tree: &str| match ask(
+            &eng,
+            &ana,
+            Request::ActivityList { tree_id: tree.into(), kinds: vec![ActivityKind::People], archived: false, before_seq: None, limit: 0, news_after: None, sort: None, skip: 0 },
+        ) {
             Ok(ResponseData::Activity(page)) => page.items.into_iter().map(|i| (i.line, i.person, i.known_by, i.target)).collect::<Vec<_>>(),
             other => panic!("no page: {other:?}"),
         };

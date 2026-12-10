@@ -11,7 +11,7 @@ use olo_armada_proto::{
     AgentManifest, AgentState, AgyLoginState, AuthLevel, BoardSection, CallerContext, CliKind, DEFAULT_HOST_USER, ENV_AGENT, ENV_SESSION, ENV_TREE, Effort, MessageEnvelope, Request, ResponseData, RpcEnvelope, RpcReply,
     TargetSelector, TreeManifest, UserIdentity, VaultFieldPayload, WaitState, new_id, now_ms,
 };
-use olo_armada_proto::activity::{ActivityKind, ActivityState};
+use olo_armada_proto::activity::{ActivityKind, ActivitySort, ActivitySortBy, ActivityState};
 
 use crate::provision::{format_authorized_key, setup_host};
 use crate::quic_server::run_quic_bridge;
@@ -307,6 +307,10 @@ an agent stopped or out of quota, a failed job, and what each person did; the ap
                                                  Newest first (the lead: the tree's; an agent: its own
         and its agents'); each item's SEQ, when, what, and answered (by whom) or removed where it
         is now. What people did is listed, never counted as new; --json says how the host knew each
+  oa activity TREE --sort when|who|what [--down] [--skip N] [--kind K]… [--archived] [--limit N]
+                                                 In the order of a column of the app's: oldest first,
+        by name, or by kind (files, pins, wants, agents, jobs, people) then words; --down the
+        other way; alike, newest first. Pages past the first N with --skip
   oa activity TREE mark SEQ… --seen|--unseen|--archive|--unarchive
                                                  A person's own marks (an agent has none)
 
@@ -550,7 +554,9 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
             if let Some(ResponseData::Last(h)) = &reply.data {
                 crate::cli_wait::print_happening(&clean[1], h);
             } else if let Some(data) = reply.data {
-                print_human(&data, clean.iter().any(|a| a == "--toml"), clean.iter().any(|a| a == "--full"));
+                // (A sorted Activity's next page is past the items listed: its --skip.)
+                let sorted_past = clean.iter().any(|a| a == "--sort").then(|| number::<u32>(&clean, "--skip").ok().flatten().unwrap_or(0));
+                print_human(&data, clean.iter().any(|a| a == "--toml"), clean.iter().any(|a| a == "--full"), sorted_past);
                 // (What a fork answers to what Claude Code keeps for a person: a fork an
                 // agent makes starts with No, a person's keeps its source's. Where the daemon
                 // answers a fork in words, its words say it.)
@@ -1703,13 +1709,33 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                     None => Err("--kind takes a kind: file, pin, wants, agent, job or people".to_owned()),
                 })
                 .collect::<Result<Vec<_>, _>>()?;
+            // (In an order of the app's columns: oldest first and A to Z, or --down the
+            // other way; its pages by --skip, the newest-first list's by --before.)
+            let by = match args.windows(2).find(|w| w[0] == "--sort").map(|w| w[1].as_str()) {
+                Some("when") => Some(ActivitySortBy::When),
+                Some("who") => Some(ActivitySortBy::Who),
+                Some("what") => Some(ActivitySortBy::What),
+                Some(other) => return Err(format!("no order `{other}`: when, who or what")),
+                None if args.last().is_some_and(|x| x == "--sort") => return Err("--sort takes an order: when, who or what".into()),
+                None => None,
+            };
+            let sort = by.map(|by| ActivitySort { by, up: !has("--down") });
+            let (before_seq, skip) = (number(args, "--before")?, number::<u32>(args, "--skip")?);
+            match (sort.is_some(), before_seq.is_some(), skip.is_some(), has("--down")) {
+                (true, true, _, _) => return Err("--before pages the newest-first list; a sorted one's pages go by --skip N".into()),
+                (false, _, true, _) => return Err("--skip pages a sorted list: give --sort when|who|what".into()),
+                (false, _, _, true) => return Err("--down turns a sorted list: give --sort when|who|what".into()),
+                _ => {}
+            }
             Ok(Request::ActivityList {
                 tree_id,
                 kinds,
                 archived: has("--archived"),
-                before_seq: number(args, "--before")?,
+                before_seq,
                 limit: number::<u64>(args, "--limit")?.map_or(0, |n| n.min(u64::from(u32::MAX)) as u32),
                 news_after: None,
+                sort,
+                skip: skip.unwrap_or(0),
             })
         }
         Some("pin") => {
@@ -2087,7 +2113,7 @@ fn shown_bytes(bytes: u64) -> String {
     if unit == 0 { format!("{bytes} bytes") } else { format!("{size:.1} {}", UNITS[unit]) }
 }
 
-fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
+fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_past: Option<u32>) {
     match data {
         ResponseData::Ok => println!("ok"),
         ResponseData::DaemonStatus(st) => {
@@ -2430,7 +2456,11 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                 let new = if !page.marked || i.seen || i.archived { ' ' } else { '•' };
                 println!("{new} {:>7}  {:<11} {:<5}  {}{now}", i.seq, ago(i.at_ms), kind, i.line);
             }
-            let more = if page.more { format!(" (older ones: --before {})", page.items.last().map_or(0, |i| i.seq)) } else { String::new() };
+            let more = match sorted_past {
+                _ if !page.more => String::new(),
+                Some(past) => format!(" (more: --skip {})", past as usize + page.items.len()),
+                None => format!(" (older ones: --before {})", page.items.last().map_or(0, |i| i.seq)),
+            };
             let unseen = if page.marked { format!(", {} not seen", page.unseen_here) } else { String::new() };
             println!("{} listed of {}{unseen}{more}", page.items.len(), page.total);
         }
@@ -2904,6 +2934,25 @@ mod tests {
         match parse_request(&args(&["--kind", "pin", "--archived"])) {
             Ok(Request::ActivityList { kinds, archived, .. }) => assert_eq!((kinds, archived), (vec![ActivityKind::Pin], true)),
             other => panic!("{other:?}"),
+        }
+    }
+
+    /// `oa activity TREE --sort who --down --skip 50` asks for the list in that order, past
+    /// its first 50; a sorted list paged by `--before`, or `--skip` and `--down` with no
+    /// order, is refused rather than listed newest first.
+    #[test]
+    fn activity_sorted_is_asked_so() {
+        let args = |rest: &[&str]| ["activity", "site"].iter().chain(rest).map(|s| (*s).to_owned()).collect::<Vec<String>>();
+        match parse_request(&args(&["--sort", "who", "--down", "--skip", "50"])) {
+            Ok(Request::ActivityList { sort, skip, before_seq, .. }) => assert_eq!((sort, skip, before_seq), (Some(ActivitySort { by: ActivitySortBy::Who, up: false }), 50, None)),
+            other => panic!("{other:?}"),
+        }
+        match parse_request(&args(&["--sort", "when"])) {
+            Ok(Request::ActivityList { sort, skip, .. }) => assert_eq!((sort, skip), (Some(ActivitySort { by: ActivitySortBy::When, up: true }), 0)),
+            other => panic!("{other:?}"),
+        }
+        for refused in [&["--sort", "size"][..], &["--sort"], &["--sort", "who", "--before", "9"], &["--skip", "5"], &["--down"]] {
+            assert!(parse_request(&args(refused)).is_err(), "{refused:?}");
         }
     }
 }

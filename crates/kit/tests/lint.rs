@@ -24,7 +24,11 @@
 //! open over a window is left out of the review, and reviewed when asked
 //! for (its rows that fit, clean; one that doesn't, found, named); a
 //! picture dragged out of a web page and dropped on what takes files is
-//! handed over as a file, and nothing is saved where nothing takes it.
+//! handed over as a file, and nothing is saved where nothing takes it; a
+//! table's header sorts where its app sorts it, its arrow turned by a
+//! second click, and takes no press where the app sorts nothing or the
+//! column sorts nothing; a column as wide as its title shows it whole
+//! when its list is sorted by it.
 
 use olo_kit::{
     Child, Cx, Element, ParentElement as _, Styled as _, View, WindowOptions, div,
@@ -2246,4 +2250,118 @@ fn ui_lint_a_picture_dropped_by_its_contents_is_handed_over_as_a_file() {
     assert!(got[0].starts_with(&dropped) && got[0].file_name().is_some_and(|n| n == "sun.png"), "handed {got:?}");
     assert_eq!(std::fs::read(&got[0]).expect("the file handed over"), PICTURE);
     window.close();
+}
+
+/// A table of three columns, Name, Size and a mark with no title that sorts
+/// nothing, whose app sorts it (and counts each sort it is told of) or not.
+struct Table {
+    list: olo_kit::widgets::ListModel,
+    sorts: bool,
+    told: usize,
+}
+
+impl View for Table {
+    type Message = ();
+
+    fn message(&mut self, _: (), _: &mut Cx<Self>) {
+        self.told += 1;
+    }
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::widgets::{Column, ColumnListView};
+        let columns = vec![Column::new("Name", 120.0), Column::new("Size", 80.0).right(), Column::new("", 24.0).no_sort()];
+        let list = ColumnListView::new(cx, "sorting", &self.list, columns, 3, |_: &Table, cell, g| cell.text(g, "x"));
+        let list = if self.sorts { list.on_sort(cx.msg(())) } else { list };
+        div().size_full().child(list)
+    }
+}
+
+/// A header sorts where its list's app sorts it: a click on a title sorts
+/// by it, up, and its app is told; a second, the other way; the title says
+/// so to an agent (selected, "ascending" or "descending"). The mark's
+/// column, of no title, takes no press. In a table whose app sorts
+/// nothing, no title takes a press: nothing is sorted, no arrow drawn, and
+/// an agent reads none as clickable. (Fault: every table's header took a
+/// click, drew its arrow and sorted nothing, Activity's in Olo Agent
+/// Armada among them: activity-sort.)
+#[test]
+fn ui_lint_a_header_sorts_only_where_its_list_does() {
+    use olo_kit::{MouseButton, point};
+    let _lint = Lint::new();
+    for sorts in [true, false] {
+        let window = olo_kit::open_window(WindowOptions::new("Sorting", 300.0, 160.0), move |_| Table { list: olo_kit::widgets::ListModel::new(false), sorts, told: 0 });
+        ask(&window, |_, _| ());
+        // (Each title: its name, whether it takes a click, whether the list is sorted by
+        // it and which way, and its middle.)
+        let headers = || {
+            olo_kit::lint::nodes(&window)
+                .into_iter()
+                .filter(|n| n.role == "ColumnHeader")
+                .map(|n| (n.name.unwrap_or_default(), n.clickable, n.selected == Some(true), n.value, point(px(n.x + n.width / 2.0), px(n.y + n.height / 2.0))))
+                .collect::<Vec<_>>()
+        };
+        let first = headers();
+        assert_eq!(first.iter().map(|h| (h.0.as_str(), h.1, h.2)).collect::<Vec<_>>(), [("Name", sorts, false), ("Size", sorts, false), ("", false, false)], "sorts: {sorts}");
+        let at = |name: &str| first.iter().find(|h| h.0 == name).unwrap().4;
+        let queued = |rx: std::sync::mpsc::Receiver<()>| rx.recv_timeout(std::time::Duration::from_secs(10)).expect("the display thread takes it");
+        let click = |at| {
+            queued(ask(&window, move |_, cx| cx.headless_move(at, None, Default::default())));
+            queued(ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, true)));
+            queued(ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)));
+            ask(&window, |v, _| (v.list.state().sort, v.told))
+        };
+        let shown = || headers().into_iter().filter(|h| h.2).map(|h| (h.0, h.3.unwrap_or_default())).collect::<Vec<_>>();
+        if !sorts {
+            assert_eq!(click(at("Name")), (None, 0), "a title sorted a table its app sorts nothing in");
+            assert!(shown().is_empty());
+            window.close();
+            continue;
+        }
+        assert_eq!(click(at("Name")), (Some((0, true)), 1));
+        assert_eq!(shown(), [("Name".to_owned(), "ascending".to_owned())]);
+        assert_eq!(click(at("Name")), (Some((0, false)), 2), "a second click turns it");
+        assert_eq!(shown(), [("Name".to_owned(), "descending".to_owned())]);
+        assert_eq!(click(at("")), (Some((0, false)), 2), "the mark's column, which sorts nothing, took the press");
+        assert_eq!(click(at("Size")), (Some((1, true)), 3));
+        assert_eq!(shown(), [("Size".to_owned(), "ascending".to_owned())]);
+        window.close();
+    }
+}
+
+/// A table whose two narrow columns are as wide as their titles (`Column::fits_title`),
+/// sorted by `sorted`, its app sorting it.
+struct Fitted {
+    list: olo_kit::widgets::ListModel,
+}
+
+impl View for Fitted {
+    type Message = ();
+
+    fn message(&mut self, _: (), _: &mut Cx<Self>) {}
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::widgets::{Column, ColumnListView};
+        let columns = vec![Column::new("Name", 160.0), Column::new("Hinzugefügt", 10.0).fits_title(), Column::new("Wartend", 10.0).right().fits_title()];
+        let list = ColumnListView::new(cx, "fitted", &self.list, columns, 2, |_: &Fitted, cell, g| cell.text(g, "x")).on_sort(cx.msg(()));
+        div().size_full().child(list)
+    }
+}
+
+/// A column as wide as its title (`Column::fits_title`) shows it whole when its list is
+/// sorted by it, though the title is then drawn bold with the arrow beside it. (Fault:
+/// the title was measured plain, with no room for the arrow, and the Jobs view's
+/// "Locks" read "Lo…" once sorted, found by builder-3: activity-sort.)
+#[test]
+fn ui_lint_a_column_that_fits_its_title_shows_it_whole_sorted_by_it() {
+    let _lint = Lint::new();
+    for sorted in [(1, true), (2, false)] {
+        let window = olo_kit::open_window(WindowOptions::new("Fitted", 420.0, 120.0), move |_| {
+            let list = olo_kit::widgets::ListModel::new(false);
+            list.state_mut().sort = Some(sorted);
+            Fitted { list }
+        });
+        let cut: Vec<String> = ask(&window, |_, cx| cx.cut_texts().into_iter().map(|(_, whole)| whole.to_string()).collect());
+        assert_eq!(cut, Vec::<String>::new(), "sorted by {sorted:?}");
+        window.close();
+    }
 }

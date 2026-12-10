@@ -18,6 +18,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: the tab strip keeps its short names when a count goes](2026-12-10/071821-armada-the-tab-strip-keeps-its-short-names-when-.png)
 
+### Activity sorted by its column titles
+
+*06:52* — A click on What, Who or When sorts the list on the host, and a second click turns it; here When, oldest first, its arrow up. The selected item (kim's card) follows into the new order and is scrolled into view. The two narrow columns of marks have no title and take no press. The order is kept with the window, as the Jobs view keeps its own.
+
+![Activity sorted by its column titles](2026-12-10/065258-activity-sorted-by-its-column-titles.png)
+
 ### Armada: files dropped on the message bar are attached
 
 *06:45* — A picture dragged from Tracker or Chrome onto any part of the message bar (its field, Attach…, Send, the attached files, the gaps) is attached to the draft; before, a drop there did nothing. Top: held over the bar, which outlines itself. Bottom: dropped, sun.png attached. Light at left, dark at right, 1×. Text dragged over the bar is refused in its line.

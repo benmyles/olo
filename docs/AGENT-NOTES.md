@@ -1412,6 +1412,12 @@ sockets at `/nonexistent/…`, in six tests and a helper, and two tests' folders
 two more in Armada's German test went there with them).
 Still run builds and tests from a script that unsets `OLO_ARMADA_SOCK`, `OLO_ARMADA_AGENT`,
 `OLO_ARMADA_TREE` and `OLO_ARMADA_SESSION`: the release build has no guard.
+`oa slot exec build -- CMD` is itself a client of the host's daemon, found by
+`OLO_ARMADA_SOCK`: a scratch daemon's `OLO_ARMADA_STATE_DIR` and `OLO_ARMADA_SOCK` (and the
+`env -u …` above) go after the `--` (`oa slot exec build -- env -u OLO_ARMADA_AGENT …
+OLO_ARMADA_SOCK=… jato test …`). Put before it, the slot is asked of the scratch socket, where
+nothing listens: "cannot connect to `olo-armadad` at …", and nothing runs (activity-sort,
+2026-12-10).
 
 ### An Armada test window ran the Token Pool's probe as the account (2026-12-10, heard-left-test)
 

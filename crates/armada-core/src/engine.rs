@@ -7051,6 +7051,7 @@ impl ArmadaEngine {
             temp_agents_refused: self.temp.agents_refused(),
             temp_clean_days: self.temp_clean_days(),
             activity: true,
+            activity_sort: true,
             message_files: true,
             sent_about: true,
             waits_held: Some(self.waits.held() as u32),
@@ -8365,7 +8366,7 @@ for i in range(0, len(args), 2):
     fn activity_of_tree(eng: &Arc<ArmadaEngine>, tree: &str) -> Vec<(olo_armada_proto::activity::ActivityKind, String, olo_armada_proto::activity::ActivityState)> {
         let user = olo_armada_proto::UserIdentity { handle: "zoe".into(), email: String::new(), display_name: "zoe".into(), auth_level: olo_armada_proto::AuthLevel::VerifiedKey { fingerprint: "SHA256:zoe".into() } };
         let caller = CallerContext { user: Some(user), ..CallerContext::operator() };
-        let request = Request::ActivityList { tree_id: tree.into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: None };
+        let request = Request::ActivityList { tree_id: tree.into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: None, sort: None, skip: 0 };
         match eng.handle(RpcEnvelope { id: 2, caller, request }).data {
             Some(ResponseData::Activity(page)) => page.items.into_iter().map(|i| (i.kind, i.line, i.state)).collect(),
             other => panic!("no page: {other:?}"),
@@ -11635,7 +11636,7 @@ for i in range(0, len(args), 2):
             eng.handle(RpcEnvelope { id: 4, caller, request: Request::PinAttention { tree_id: "website".into(), name: name.into(), why: why.map(str::to_owned) } })
         };
         let wants = || -> Vec<ActivityItem> {
-            let request = Request::ActivityList { tree_id: "website".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: None };
+            let request = Request::ActivityList { tree_id: "website".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: None, sort: None, skip: 0 };
             match eng.handle(RpcEnvelope { id: 5, caller: person.clone(), request }).data {
                 Some(ResponseData::Activity(page)) => page.items.into_iter().filter(|i| i.kind == ActivityKind::WantsYou).collect(),
                 other => panic!("no page: {other:?}"),
@@ -17409,7 +17410,7 @@ done"#;
         assert!(cx.state == AgentState::Exited { code: 1 } && cx.last_message.as_deref() == Some(refused), "{:?} {:?}", cx.state, cx.last_message);
         let exited = events_of(&eng, EventKind::AgentExited);
         assert!(exited.len() == 1 && exited[0].last_message.as_deref() == Some(refused) && exited[0].payload["at_start"] == true, "{exited:?}");
-        let asked = Request::ActivityList { tree_id: "site".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: None };
+        let asked = Request::ActivityList { tree_id: "site".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: None, sort: None, skip: 0 };
         let page = match eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: asked }).data {
             Some(ResponseData::Activity(page)) => page,
             other => panic!("no page: {other:?}"),
@@ -17870,7 +17871,7 @@ done"#;
         };
         let refusals = || events_of(&eng, EventKind::DaemonNotice).into_iter().filter(|e| e.payload["codex_flag_refused"] == true).count();
         let exits = || events_of(&eng, EventKind::AgentExited).into_iter().filter(|e| e.handle.as_deref() == Some("cx")).count();
-        let named = || match ask(Request::ActivityList { tree_id: "site".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: None }).data {
+        let named = || match ask(Request::ActivityList { tree_id: "site".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: None, sort: None, skip: 0 }).data {
             Some(ResponseData::Activity(page)) => page.items.iter().filter(|i| i.person.is_some()).count(),
             other => panic!("no page: {other:?}"),
         };

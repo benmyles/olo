@@ -171,6 +171,10 @@ struct SavedWindowState {
     /// an older build saved.
     #[serde(default)]
     jobs: Option<crate::jobs_view::Kept>,
+    /// The order the person chose for Activity's list (none: newest first, and in what an
+    /// older build saved).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    activity_sort: Option<olo_armada_proto::activity::ActivitySort>,
     /// What was written in the message bar to each agent and not yet sent.
     #[serde(default)]
     message_drafts: std::collections::HashMap<String, String>,
@@ -956,7 +960,7 @@ impl ArmadaApp {
             pins: Vec::new(),
             pins_pane: Default::default(),
             pin_drawing: Default::default(),
-            activity: crate::activity_tab::ActivityPane::new(files.activity_saved.clone()),
+            activity: crate::activity_tab::ActivityPane::new(files.activity_saved.clone(), saved.as_ref().and_then(|s| s.activity_sort)),
             files,
             settings_unread,
             settings_notice: SettingsNotice::Unread,
@@ -3698,6 +3702,7 @@ impl View for ArmadaApp {
             sidebar_collapsed: self.side_pane.collapsed(),
             board_view: self.board_pane.view.index(),
             jobs: Some(self.jobs_pane.kept()),
+            activity_sort: self.activity.sort,
             message_drafts: self.agent_message.drafts(cx),
             status_drafts: self.status_message.drafts(cx),
             pins_drafts: self.pins_message.drafts(cx),
@@ -9120,7 +9125,7 @@ mod tree_rows {
         let page = ActivityPage { total: items.len() as u32, items, marked: true, ..ActivityPage::default() };
         ask(&window, move |app, cx| {
             let conn = Arc::downgrade(app.conn.as_ref().unwrap());
-            app.message(Msg::Activity(activity_tab::ActivityMsg::Listed(conn, "t".into(), activity_tab::Filter::All, None, Ok(page))), cx);
+            app.message(Msg::Activity(activity_tab::ActivityMsg::Listed(conn, activity_tab::Asked { tree: "t".into(), filter: activity_tab::Filter::All, sort: None, past: false }, Ok(page))), cx);
         });
         ask(&window, |_, _| ());
         let nodes = olo_kit::lint::nodes(&window);

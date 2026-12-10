@@ -4011,9 +4011,20 @@ it.
   "Staging l… (username)"). A column of a
   set width is given `Column::new(title, width).fits_title()`, which
   makes it no narrower than its title in the person's language (the
-  ports' "Program", 70 points, read "Progra…" in German); the column
-  that has the rest is worked out from the widths those then have. A header
-  click sorts (`on_sort`), its title then bold and the sort's arrow
+  ports' "Program", 70 points, read "Progra…" in German), measured as
+  the title is drawn when the list is sorted by it: bold, with 12
+  points kept for the arrow (a column made `no_sort()` first is
+  measured plain); the column that has the rest is worked out from
+  the widths those then have. (Measured plain, a column of the
+  Jobs view read "Lo…" for "Locks" once sorted: activity-sort.) A header
+  click sorts where the app sorts the list (`on_sort`; a list sorted as it
+  is drawn, from `state().sort`, gives it a handler that does nothing).
+  Where it doesn't, or the column is made `Column::no_sort()` (Activity's
+  dot and icon under no title), the title takes no press: it isn't shown
+  pressed, sets no sort and draws no arrow, and agents read its
+  `ColumnHeader` as not clickable (before, every table's titles took a
+  click, drew the arrow and sorted nothing: activity-sort, 2026-12-10).
+  Sorted, its title is bold and the sort's arrow
   beside it, which never moves it: after a title set left, at the
   cell's far end; before one set right, a gap from its first letter,
   the title where it is unsorted (`sort_arrow_place`: "Size" had slid 12
@@ -4075,7 +4086,8 @@ it.
   `typing()` says a name is being typed (a space is part of
   it). Agents read `Row`s (named by their cells' text, selected or
   not) and `ColumnHeader`s (one scrolled out of view sideways is none
-  wide at the view's edge, not clickable). `row_key(|view, row| u64)`:
+  wide at the view's edge, not clickable; the one sorted by is selected,
+  its value "ascending" or "descending"). `row_key(|view, row| u64)`:
   a number that changes when what a row shows does (its line's id and
   what a search marks in it): such a row whose key and look are as last
   frame's is kept, moved if scrolled, rather than painted again
@@ -40215,13 +40227,36 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
 - **Pages:** the app asks for 100 items (as many as it has, asked
   again: past a page's most, 500, the rest after it a page at a time, so
   a list scrolled far down stays as it was), the rest as the list is
-  scrolled to its end. A page that brings nothing older than the last
-  item had ends the paging till the list is asked again, whatever its
-  `more` says (`filled`, `older_part`): asked again by itself, it would
+  scrolled to its end. A page that brings nothing new ends the paging
+  till the list is asked again, whatever its
+  `more` says (`filled`, `next_part`): asked again by itself, it would
   be the same page, as fast as the host answers; and a refresh asks at
   most a page more than the list's length takes. And, with
   `news_after`, what is new since the event it last heard of, of every
   kind whatever its filter shows (`ActivityPage.news`): its notes.
+- **In the order a person chose** (`ActivityList.sort`, `ActivitySort`,
+  activity-sort, 2026-12-10): by When, oldest first or newest as it
+  comes; by Who, by name (an agent's handle, a person's name as the host
+  knows them, which their display name while they are connected can
+  sort apart from); by What, by kind in the Show menu's order (files,
+  pins, wants you, agents, jobs, people) then by its line; items alike,
+  newest first either way, and one with no one under Who after the rest
+  either way (a person's job). Names and lines go in natural order
+  ("b-web2" before "b-web10", case aside: `natural_cmp`, the kit's,
+  copied into the protocol's crate, which the static daemon builds with
+  none of the kit). The host sorts the whole list, not a page of it: by
+  When it turns its own order; by Who or What it reads every listed
+  item's events whole first (at most the 5,000 it reaches, and what is
+  still asked) to say each, then pages. It reads no file's delivery to
+  sort (a read for each): a file's note, which its line on the page
+  ends with, is no part of the order, and two files alike but for their
+  notes go newest first. A sorted list's pages go by
+  place (`skip`, the items before the page), since `before_seq` means
+  nothing out of newest-first order: the app's next page dedups what a
+  new item at the top moved on into it. A daemon that sorts says so
+  (`DaemonStatus.activity_sort`); on an older one the app's titles take
+  no press and the list comes newest first. `oa activity TREE --sort
+  when|who|what [--down] [--skip N]` asks for the same.
 - **Marks are a person's** (`activity_marks`: seen, archived; at most
   `ACTIVITY_REACH` events a request, refused in words past it), by the
   person the daemon knows the connection as (`person_of`): the one a
@@ -40348,7 +40383,15 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
   the kind's icon (`icons::paint_grey`), What, Who (the agent, or the
   person by their mark, `olo_kit::person::mark`, and name, the mark's
   tip saying how the host knew them: `ActivityItem.person`,
-  `known_by`) and When (Who, then When, go as it narrows); a
+  `known_by`) and When (Who, then When, go as it narrows), each title
+  sorting the list on the host as the person chose (the arrow on When,
+  down, as it comes; a click turns it; the dot's and the icon's columns
+  take no press), that order kept with the window (`SavedWindowState.
+  activity_sort`, beside the Jobs view's) for every project and filter.
+  The row the keyboard is on (else the first selected) stays selected
+  through a sort: the list is asked on till it comes, and it is shown
+  there (`ActivityPane.resort`); with none selected the list shows from
+  its top; a
   `MenuField` filter (All, Files, Pins, Wants You, Agents & Jobs,
   People, Archived); the count right-aligned on the heading ("3 new ·
   41": unseen, or seen since the tab was shown; what people did is
