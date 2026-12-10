@@ -588,6 +588,8 @@ struct Now {
     stall_cleared_seq: HashMap<String, u64>,
     /// Handles whose live PTY is currently at its harness's input prompt.
     at_prompt: HashSet<String>,
+    /// Current host pieces snapshot so resolved host-update items show as answered.
+    host_pieces: Option<olo_armada_proto::HostPiecesStatus>,
 }
 
 impl ArmadaEngine {
@@ -829,7 +831,9 @@ impl ArmadaEngine {
         // (What people did is listed, not counted, nor told as news: the tab's count and its
         // notes are what concerns the person, and a person's doings are said to them as they
         // look.)
-        let counted = |r: &&Row| r.kind != ActivityKind::People;
+        // (What people did and completed host-update summaries are listed quietly: not counted
+        // in unseen or popped as news.)
+        let counted = |r: &&Row| r.kind != ActivityKind::People && !r.key.as_deref().is_some_and(|k| k.starts_with("host_update:updated:"));
         let unseen = rows.iter().filter(counted).filter(|r| marked && !r.seen && !r.archived).count() as u32;
         // (What is new since the app last heard, whatever its filter: its notes.)
         let news: Vec<&Row> = match asked.news_after {
@@ -856,6 +860,7 @@ impl ArmadaEngine {
             moved_seq: HashMap::new(),
             stall_cleared_seq: HashMap::new(),
             at_prompt: HashSet::new(),
+            host_pieces: self.host_sync.snapshot(),
         };
         // (In the order a person chose, the whole list, and the page past the first `skip` of
         // it: by When, the list's own order, turned where up; by Who or What, every item said
@@ -1352,8 +1357,8 @@ fn take(rows: &mut Vec<Row>, keys: &mut HashSet<(String, String)>, r: ActRow) {
         _ => return,
     };
     let by = r.handle.filter(|h| !h.starts_with('@'));
-    // (What it asks, where it asks; the pin it is of, where it is one's; the job.)
-    let key = matches!(kind, ActivityKind::WantsYou | ActivityKind::Pin | ActivityKind::Job).then_some(r.key);
+    // (What it asks, where it asks; the pin it is of, where it is one's; the job; host updates.)
+    let key = (matches!(kind, ActivityKind::WantsYou | ActivityKind::Pin | ActivityKind::Job) || r.key.starts_with("host_update:")).then_some(r.key);
     rows.push(Row { seq: r.seq, kind, by, key, seen: r.seen, archived: r.archived, of: Of::Event });
 }
 
@@ -1709,6 +1714,31 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
                 state,
                 ..base(ev, ActivityKind::Agent)
             })
+        }
+        // (Host piece catch-up: held, failed, or missing helper asks the person; a completed
+        // upgrade is one quiet item naming every piece that moved.)
+        EventKind::DaemonNotice if ev.payload.get("host_update").and_then(|v| v.as_str()).is_some() => {
+            let kind = ev.payload.get("host_update").and_then(|v| v.as_str())?;
+            let target_rel = ev.payload.get("target").and_then(|v| v.as_str()).unwrap_or_default();
+            let line = ev.summary.clone();
+            match kind {
+                "updated" => Some(ActivityItem { line, target: ActivityTarget::HostUpdate, state: ActivityState::Answered, ..base(ev, ActivityKind::Agent) }),
+                "held" | "failed" | "needs_helper" => {
+                    let still_open = now.host_pieces.as_ref().is_some_and(|hp| {
+                        let same_target = target_rel.is_empty() || hp.daemon_release.as_deref() == Some(target_rel);
+                        same_target
+                            && match kind {
+                                "held" => matches!(hp.screens.sync, olo_armada_proto::PieceSyncState::Held { .. }),
+                                "failed" => matches!(hp.screens.sync, olo_armada_proto::PieceSyncState::Failed { .. }),
+                                "needs_helper" => matches!(hp.screens.sync, olo_armada_proto::PieceSyncState::NeedsHelper),
+                                _ => false,
+                            }
+                    });
+                    let state = if still_open { ActivityState::Open } else { ActivityState::Answered };
+                    Some(ActivityItem { line, target: ActivityTarget::HostUpdate, state, ..base(ev, ActivityKind::WantsYou) })
+                }
+                _ => None,
+            }
         }
         // (What an agent's folder's settings (or the account's own Codex settings) bring,
         // told as it started: an item of its agent's, which wants nobody, said as the event

@@ -46116,15 +46116,82 @@ in it is a fixture, a demo or a painted stand-in):
   `run_for`/`create_for`/`stop_for`/`paste_secret_for` refuse with a
   plain-words error naming the installed build. `olo-rex-link screen
   --protocol` advertises `"screens-state"` only when `bin/olo-screen`
-  carries `OLO_SCREENS_STATE`, `ScreensTab` shows **Set Up Again** and
-  a footer warning when `"screens-state"` is absent, `host_setup` plans
-  **Update Agent Screens** (`olo-rex-link screen install --no-chrome`,
-  run as the target account, never replacing `olo-app-server` while any
-  account or Armada agent screen is running under `run/r/*/olo-screens`)
-  only when the bundle is installed and stale, and
-  `list_for`/`run_for`/`helper_for` explicitly pass the agent's
-  `OLO_SCREENS_STATE` environment so runs handed over from older
-  daemons isolate too. The daemon lists each agent's screens with
+  carries `OLO_SCREENS_STATE`, and reports the helper's own release
+  (`release`, `release_version`). `ScreensTab` shows an update prompt
+  card (naming the installed Olo version, target release, and the
+  isolation reason in one sentence) when Agent Screens lack
+  `"screens-state"`, `can_control`, `stop_expected`, or lag the daemon's
+  release, naming any running screens that hold the update and never
+  offering to reload a running screen.
+  `list_for`/`run_for`/`helper_for`/`create_for`/`stop_for`/`paste_secret_for`
+  take one `AgentRunScreens<'a>` value built once in `engine.rs` and
+  explicitly pass the agent's `OLO_SCREENS_STATE` environment so runs
+  handed over from older daemons isolate too.
+- **Every piece on a host follows Armada's release `X` (`host_sync.rs`,
+  `update_bar.rs`, `host_setup.rs`, `tools/dev/host-upgrade`)** (Ben,
+  2026-12-10, request 142). Release builds stamp `OLO_RELEASE_TAG` and
+  `OLO_RELEASE_VERSION` at compile time (`crates/armada-proto/src/release.rs`);
+  dev builds set `is_release: false` in `DaemonStatus` so a dev or test
+  daemon downloads nothing and marks nothing pending for a release
+  mismatch. On every release upgrade of a host (Set Up Again…, daemon
+  start or `SIGURG` hot-upgrade, or `tools/dev/host-upgrade`), all six
+  host pieces follow release `X` (exact `--tag X` via
+  `olo_release::by_tag_or_version`, never falling back to `latest`):
+  daemon + `oa`, `olo-rex-link` helper, Token Pool (`olo-pool-host`),
+  Agent Screens (`~/.local/share/olo/desktop`), Olo-marked skills
+  (`~/.claude/skills` and `~/.agents/skills`, leaving user-authored
+  skills untouched), and host wiring.
+  - **Safe Token Pool handover (`apps/pool/src/remote.rs`,
+    `crates/pool/src/host.rs`, `tools/dev/host-upgrade`).** While
+    `olo-pool-host` runs (`own=1`), upgrading sends `{"do":"upgrade"}`
+    for in-place socket handover so running agent requests finish
+    without interruption and accounts/sign-ins stay untouched. On any
+    handover error or deferral (exit 6), the previous symlink is
+    restored and the upgrade exits non-zero without ever sending
+    `{"do":"stop"}` or running `systemctl --user restart`.
+    `tools/dev/host-upgrade` verifies the new pool answers status within
+    its 10 s guard and fails loudly if it does not.
+  - **Daemon catch-up worker (`crates/armada-core/src/host_sync.rs`).**
+    Starts on a background thread on the account's own daemon after
+    `armadad-accept` listens, cancels cleanly on stop or `SIGURG`, and
+    exposes `host_pieces` + `pending_updates` in `DaemonStatus`,
+    `ServerPush::HostPiecesUpdated`, and `oa status --json`. It
+    refreshes Olo-marked skills, selects only the helper whose `screen
+    --protocol` reports release `X` (never newest by mtime; with none
+    matching `X`, records `NeedsHelper`), and runs `<helper> screen
+    install --tag X --no-chrome` (never `--under-screens`). When any
+    screen runs (exit 4 / `"held"`), it records `Held { screens }`,
+    watches both agent runs and `$XDG_RUNTIME_DIR/olo-screens` via the
+    shared inotify descriptor (`Endpoints::watch_account_screens`),
+    parks on a condvar with zero timers, and retries automatically only
+    when the holding screens stop. A `Failed` install records one
+    `WantsYou` Activity item and never auto-retries until `X` changes
+    or an operator triggers `Request::HostSyncRetry`. Successful
+    catch-up emits one quiet `HostUpdate` Activity item naming every
+    piece that moved (excluded from `unseen` and `news`).
+  - **Main-window Update bar (`apps/armada/src/update_bar.rs`).**
+    Shown across the window directly under the menu bar (or in the menu
+    bar's right side on short tiles below `settings_notice::ROW_UNDER`)
+    whenever any installed piece lags this app's release `X`, naming
+    each behind piece `from → to` with human release names
+    (`v2026.12.10.3`), never raw hashes, and routing to Set Up Again…
+    (when Daemon, Helper, or Token Pool need updating) or directly to
+    Agent Screens (when only Agent Screens lag the host's daemon, or
+    **View Screens** when held by running screens). Comparisons use
+    numerical release ordering (`compare_release_tags`) whenever both
+    sides carry release names (falling back to build hashes only on dev
+    builds), so an older app never offers to downgrade a newer host:
+    when the host runs `Y > X`, the bar says `"This host runs Olo Y,
+    newer than this app (X)"` (with **Software Update…** only where a
+    `Heard` file exists), Set Up Again skips helper/pool/Agent Screens
+    downgrades, and Confirm warns if replacing a newer daemon. When the host matches `X` on an Olo
+    desktop and `olo-session`'s `Heard` file
+    (`$XDG_RUNTIME_DIR/olo/upgrade-releases-$WAYLAND_DISPLAY.json`,
+    watched via `olo_kit::watch::watch`, zero polling) reports a newer
+    `Y > X`, the bar says `"Olo Y is available: update this computer
+    first"` and opens About Olo's Software Update (`olo-preferences
+    about`); standalone desktops show nothing of `Y`. Hidden when
+    everything is current. The daemon lists each agent's screens with
   `olo-screen list`,
   watches each run's `olo-screens` folder (inotify, `IN_DONT_FOLLOW`) and
   pushes `ScreensUpdated`, which the app merges into the tab
@@ -46160,9 +46227,10 @@ in it is a fixture, a demo or a painted stand-in):
   (`ScreenSource::remedy`, `Remedy::SetUpAgentScreens`: "Set Up Agent
   Screens on “HOST” again to stop a screen from here."; Rex keeps
   "Update Olo …"). Take Control is off with that reason in its tip
-  while the host can't, and **Set Up Again** is in the foot when any of
-  `can_control`, `stop_expected` or `screens_state` is missing (not
-  while a set-up runs, nor with no connection). The app follows each running agent's screens
+  while the host can't, and the tab shows its **Update Agent Screens**
+  prompt card when any of `can_control`, `stop_expected`, or
+  `screens_state` is missing or the bundle lags the daemon's release
+  (not while a set-up runs, nor with no connection). The app follows each running agent's screens
   as it follows the account's (`screens_follow_agents`: one `screen
   follow` through the relay a run, stopped when the run is no longer
   listed), for what the daemon's listing doesn't say: when each was

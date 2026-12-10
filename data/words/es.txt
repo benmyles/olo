@@ -1063,6 +1063,18 @@ Pantallas de agentes
 Agent Screens Aren’t Set Up on {}
 Las pantallas de agentes no están configuradas en {}
 
+Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
+Pantallas de agentes espera a que se detengan las pantallas activas: {}. No se interrumpió ninguna pantalla activa.
+
+Agent Screens waits for running screens to stop: {}.
+Pantallas de agentes espera a que se detengan las pantallas activas: {}.
+
+Agent Screens will update automatically once {} stops. Running screens were not interrupted.
+Pantallas de agentes se actualizará automáticamente en cuanto se detenga {}. No se interrumpió ninguna pantalla activa.
+
+Agent Screens:
+Pantallas de agentes:
+
 Agent Settings
 Ajustes de agentes
 
@@ -1482,6 +1494,9 @@ Un agente inicia una pantalla cuando necesita una app gráfica o un navegador (o
 
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
 Un agente inicia una pantalla cuando necesita una app gráfica o un navegador (olo-screen start), y la ves aquí, en directo, y puedes tomar el control. Ponle nombre a una abajo para iniciar una tuya, sin proyecto.
+
+An agent starts a screen with olo-screen start, or name one below.
+Un agente inicia una pantalla con olo-screen start, o nombra una abajo.
 
 An agent’s screens are filled from its project’s Vault.
 Las pantallas de un agente se rellenan desde la bóveda de su proyecto.
@@ -1952,6 +1967,9 @@ Preguntando a Telegram…
 
 Asking for Olo’s latest release
 Preguntando por la última versión de Olo
+
+Asking for Olo’s release
+Consultando la versión de Olo
 
 Asking how Rex is set up there
 Consultando cómo está configurado Rex allí
@@ -4343,6 +4361,9 @@ Servidores DNS:
 DSL
 DSL
 
+Daemon
+Daemon
+
 Daemon & CLI:
 Daemon y CLI:
 
@@ -5928,6 +5949,9 @@ Pies
 Fetching Chrome
 Descargando Chrome
 
+Fetching Olo {}
+Descargando Olo {}
+
 Fetching Olo’s release
 Descargando la versión de Olo
 
@@ -6879,6 +6903,9 @@ Retenido por compilaciones
 Held by the server
 Retenido por el servidor
 
+Helper
+Asistente
+
 Here
 Aquí
 
@@ -7470,6 +7497,12 @@ Instalando {}…
 
 Installing…
 Instalando…
+
+Installs Olo’s host helper for {} into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+Instala el asistente de host de Olo para {} en ~/.local/share/olo/rex-link como {} (verificado con SHA-256).
+
+Installs Olo’s host helper into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+Instala el asistente de host de Olo en ~/.local/share/olo/rex-link como {} (verificado con SHA-256).
 
 Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
 Instala el servicio de systemd (KillMode=process, actualización en caliente con SIGURG), lo inicia y espera a que el daemon responda.
@@ -8291,6 +8324,9 @@ Last day
 
 Last lines on screen
 Últimas líneas en pantalla
+
+Last update failed: {}.
+La última actualización falló: {}.
 
 Last used
 Último uso
@@ -11205,11 +11241,23 @@ Olo busca una versión más reciente cada hora.
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo busca una versión más reciente dos minutos después de arrancar y luego cada hora.
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo en este host ({}) guarda las pantallas de todos los agentes en la carpeta de la cuenta. Descarga Olo (verificado por suma de comprobación, sin fondos ni Chrome) en ~/.local/share/olo/desktop como {}. No se reemplaza nada mientras haya una pantalla activa.
+
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo en este host ({}) guarda las pantallas de todos los agentes en la carpeta de la cuenta. Descarga Olo {} (verificado por suma de comprobación, sin fondos ni Chrome) en ~/.local/share/olo/desktop como {}. No se reemplaza nada mientras haya una pantalla activa.
+
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo en este host ({}) guarda las pantallas de todos los agentes en la carpeta de la cuenta. Descarga la última versión de Olo (comprobada con su suma de verificación, sin fondos ni Chrome) en ~/.local/share/olo/desktop como {}. No se reemplaza nada mientras haya una pantalla en ejecución.
 
 Olo on this host keeps every agent’s screens in the account’s folder.
 Olo en este host guarda las pantallas de todos los agentes en la carpeta de la cuenta.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo en este host guarda las pantallas de todos los agentes en la carpeta de la cuenta. Descarga Olo (verificado por suma de comprobación, sin fondos ni Chrome) en ~/.local/share/olo/desktop como {}. No se reemplaza nada mientras haya una pantalla activa.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo en este host guarda las pantallas de todos los agentes en la carpeta de la cuenta. Descarga Olo {} (verificado por suma de comprobación, sin fondos ni Chrome) en ~/.local/share/olo/desktop como {}. No se reemplaza nada mientras haya una pantalla activa.
 
 Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo en este host guarda las pantallas de todos los agentes en la carpeta de la cuenta. Descarga la última versión de Olo (comprobada con su suma de verificación, sin fondos ni Chrome) en ~/.local/share/olo/desktop como {}. No se reemplaza nada mientras haya una pantalla en ejecución.
@@ -11228,6 +11276,9 @@ Olo se actualizará cuando termine la compilación. Tus ventanas siguen abiertas
 
 Olo will download it (about {} MB), install it and reload in place.
 Olo la descargará (unos {} MB), la instalará y se reiniciará sin cerrar tus ventanas.
+
+Olo {} is available: update this computer first
+Olo {} está disponible: actualiza primero este equipo
 
 Olo {} is on the host
 Olo {} está en el host
@@ -11510,6 +11561,9 @@ En:
 
 Open
 Abrir
+
+Open About Olo’s Software Update to update this computer to Olo {} before updating hosts.
+Abre Actualización de software en Acerca de Olo para actualizar este equipo a Olo {} antes de actualizar los hosts.
 
 Open Bluetooth…
 Abrir Bluetooth…
@@ -14445,6 +14499,9 @@ Configurar
 Set Up Again
 Volver a configurar
 
+Set Up Again installs the matching host helper and updates Agent Screens.
+Volver a configurar instala el asistente de host correspondiente y actualiza Pantallas de agentes.
+
 Set Up Again…
 Volver a configurar…
 
@@ -15207,6 +15264,9 @@ Licencia de software
 Software Update
 Actualización de software
 
+Software Update…
+Actualización de software…
+
 Sol 6.1
 Sol 6.1
 
@@ -15573,11 +15633,17 @@ Stop {n} Screens
 one: Detener {n} pantalla
 other: Detener {n} pantallas
 
+Stop {} before updating Agent Screens.
+Detén {} antes de actualizar Pantallas de agentes.
+
 Stop {} of {} Screens
 Detener {} de {} pantallas
 
 Stop {} to choose its conversation.
 Detén {} para elegir su conversación.
+
+Stop {} to update Agent Screens without interrupting running sessions.
+Detén {} para actualizar Pantallas de agentes sin interrumpir sesiones activas.
 
 Stop “{}” updating itself?
 ¿Dejar de actualizar «{}» automáticamente?
@@ -17106,6 +17172,9 @@ Esta cuenta tiene una contraseña en dos pasos.
 This backup was made by a newer Olo.
 Esta copia la hizo un Olo más nuevo.
 
+This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
+Esta compilación de Olo Agent Armada no incluye Token Pool para este tipo de host ({}).
+
 This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 Esta versión de Olo Agent Armada no trae ayudante para un host de este tipo ({}).
 
@@ -17236,6 +17305,24 @@ A este host no se accede por SSH: desde aquí no se puede consultar el estado de
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Este host solo puede exportar un rango continuo de acciones. Selecciona acciones contiguas o actualiza Olo en el host para exportar un subconjunto filtrado.
+
+This host runs Olo {} for Agent Screens. Updating keeps each agent’s screens apart in its own folder.
+Este host ejecuta Olo {} para Pantallas de agentes. Actualizar mantiene separadas las pantallas de cada agente en su propia carpeta.
+
+This host runs Olo {} for Agent Screens. Updating to {} brings it in step with the daemon.
+Este host ejecuta Olo {} para Pantallas de agentes. Actualizar a {} lo sincroniza con el daemon.
+
+This host runs Olo {} for Agent Screens. Updating to {} keeps each agent’s screens apart in its own folder.
+Este host ejecuta Olo {} para Pantallas de agentes. Actualizar a {} mantiene separadas las pantallas de cada agente en su propia carpeta.
+
+This host runs Olo {}, newer than this app ({})
+Este host ejecuta Olo {}, más reciente que esta app ({})
+
+This host runs Olo {}, newer than this app ({}). Update this computer before updating this host.
+Este host ejecuta Olo {}, más reciente que esta app ({}). Actualiza este equipo antes de actualizar este host.
+
+This host runs Olo {}, which is newer than this app ({}). Running Set Up will replace the daemon with an older build.
+Este host ejecuta Olo {}, más reciente que esta app ({}). Ejecutar Configurar reemplazará el daemon por una versión anterior.
 
 This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
 Este host ejecuta un Olo Agent Armada más antiguo: allí, los demás agentes de un proyecto solo usan lo que su agente líder comparte con ellos. Vuelve a configurar el host para actualizarlo y compartir su bóveda con todos los agentes.
@@ -17561,6 +17648,9 @@ Token Pool pide a {} que espere hasta que se restablezca una.
 
 Token Pool can’t read its record of your clients’ settings
 Token Pool no puede leer su registro de los ajustes de tus clientes
+
+Token Pool could not hand over while requests were in flight and was left running. Press Update once those requests finish.
+Token Pool no pudo traspasar el servicio mientras había solicitudes en curso y siguió ejecutándose. Pulsa Actualizar cuando terminen.
 
 Token Pool couldn’t be opened: {}
 No se pudo abrir Token Pool: {}
@@ -18213,11 +18303,20 @@ Actualizar
 Update Agent Screens
 Actualizar Pantallas de agentes
 
+Update Agent Screens ({} → {})
+Actualizar Pantallas de agentes ({} → {})
+
+Update Agent Screens (→ {})
+Actualizar Pantallas de agentes (→ {})
+
 Update Interval
 Intervalo de actualización
 
 Update Now
 Actualizar ahora
+
+Update Olo host helper
+Actualizar asistente de host de Olo
 
 Update Olo on the host to attach files to a pin.
 Actualiza Olo en el host para adjuntar archivos a un pin.
@@ -18264,6 +18363,9 @@ Actualizar skills
 Update These {}…
 Actualizar estas {}…
 
+Update Token Pool
+Actualizar Token Pool
+
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 Actualizar consulta al repositorio de Rex si hay una versión más reciente y la instala si la hay.
 
@@ -18272,6 +18374,9 @@ Actualización disponible
 
 Update every:
 Actualizar cada:
+
+Update failed: {} ({})
+Error al actualizar: {} ({})
 
 Update hands over to the new one: nothing it’s answering is cut.
 Actualizar cede el paso al nuevo: nada de lo que está respondiendo se corta.
@@ -18288,6 +18393,12 @@ Actualizar olo-armadad y el comando «oa»
 Update the power service in Olo Doctor to use these policies.
 Actualiza el servicio de energía en Olo Doctor para utilizar estos modos.
 
+Update this host: {}
+Actualizar este host: {}
+
+Update waiting for running screens to stop ({}): {}
+Actualización a la espera de pantallas activas ({}): {}
+
 Updated
 Actualizado
 
@@ -18300,11 +18411,53 @@ Actualizado {} · {}
 Updates
 Actualizaciones
 
+Updates Agent Screens ({} → {}) into ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Actualiza Pantallas de agentes ({} → {}) en ~/.local/share/olo/desktop como {} (verificado por suma de comprobación, sin fondos ni Chrome). No se reemplaza nada mientras haya una pantalla activa.
+
+Updates Agent Screens in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Actualiza Pantallas de agentes en ~/.local/share/olo/desktop como {} (verificado por suma de comprobación, sin fondos ni Chrome). No se reemplaza nada mientras haya una pantalla activa.
+
+Updates Agent Screens to {} in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Actualiza Pantallas de agentes a {} en ~/.local/share/olo/desktop como {} (verificado por suma de comprobación, sin fondos ni Chrome). No se reemplaza nada mientras haya una pantalla activa.
+
+Updates Token Pool on this host ({} → {}) as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Actualiza Token Pool en este host ({} → {}) como {} mediante traspaso en caliente para que las solicitudes en curso terminen sin interrupción. Las cuentas y sesiones se conservan.
+
+Updates Token Pool on this host as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Actualiza Token Pool en este host como {} mediante traspaso en caliente para que las solicitudes en curso terminen sin interrupción. Las cuentas y sesiones se conservan.
+
+Updates Token Pool on this host to {} as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Actualiza Token Pool en este host a {} como {} mediante traspaso en caliente para que las solicitudes en curso terminen sin interrupción. Las cuentas y sesiones se conservan.
+
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 Las actualizaciones están descargadas y esperan a que se reinicie el ordenador: se instalan entonces.
 
 Update…
 Actualizar…
+
+Updating Agent Screens brings it in step with the daemon.
+Actualizar Pantallas de agentes lo sincroniza con el daemon.
+
+Updating Agent Screens enables taking control and stopping screens cleanly.
+Actualizar Pantallas de agentes permite tomar el control y detener pantallas limpiamente.
+
+Updating Agent Screens in the background…
+Actualizando Pantallas de agentes en segundo plano…
+
+Updating Agent Screens keeps each agent’s screens apart in its own folder.
+Actualizar Pantallas de agentes mantiene separadas las pantallas de cada agente en su propia carpeta.
+
+Updating Agent Screens to {} brings it in step with the daemon.
+Actualizar Pantallas de agentes a {} lo sincroniza con el daemon.
+
+Updating Agent Screens to {} enables taking control and stopping screens cleanly.
+Actualizar Pantallas de agentes a {} permite tomar el control y detener pantallas limpiamente.
+
+Updating Agent Screens to {} keeps each agent’s screens apart in its own folder.
+Actualizar Pantallas de agentes a {} mantiene separadas las pantallas de cada agente en su propia carpeta.
+
+Updating {}…
+Actualizando {}…
 
 Updating…
 Actualizando…
@@ -18348,11 +18501,23 @@ Subida detenida: no queda nada de ella en el host.
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 Subido a la carpeta de {} (ahora se muestra otro agente, así que no se escribió nada): {}
 
+Uploading Olo’s host helper failed.
+Error al subir el asistente de host de Olo.
+
+Uploading Olo’s host helper…
+Subiendo el asistente de host de Olo…
+
 Uploading Olo’s screen helper failed.
 Error al subir el asistente de pantallas de Olo.
 
 Uploading Olo’s screen helper…
 Subiendo el asistente de pantallas de Olo…
+
+Uploading Token Pool failed.
+Error al subir Token Pool.
+
+Uploading Token Pool…
+Subiendo Token Pool…
 
 Uploading binary over SSH failed.
 Falló la subida del binario por SSH.
@@ -18627,6 +18792,9 @@ El vídeo se decodifica en el procesador. {}
 View
 Visualización
 
+View Screens
+Ver pantallas
+
 View Source
 Ver código fuente
 
@@ -18714,6 +18882,9 @@ Esperándolo…
 Waiting for power
 Esperando corriente
 
+Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
+Esperando a que se detengan las pantallas activas: {}. Detenlas para actualizar sin interrumpir sesiones activas.
+
 Waiting for the host
 Esperando al host
 
@@ -18755,6 +18926,9 @@ Esperando a {} y {} más
 
 Waiting for {} sign-in URL from host…
 Esperando la URL de inicio de sesión de {} del host…
+
+Waiting for {} to stop
+Esperando a que se detenga {}
 
 Waiting for {}…
 Esperando a {}…
@@ -22078,6 +22252,9 @@ esfuerzo {}
 
 {} failed as it started (exit {}).
 {} falló al iniciarse (salida {}).
+
+{} failed: {}. Press Update to try again.
+{} falló: {}. Pulsa Actualizar para intentarlo de nuevo.
 
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 {} archivos a la vez son más de los que pega Olo Agent Armada ({} como máximo).

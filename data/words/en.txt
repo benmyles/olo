@@ -1,3 +1,4 @@
+
 ! needs a whole number
 %
 % CPU
@@ -350,6 +351,10 @@ Agent Screen Logs
 Agent Screen “{}” is waiting for a code
 Agent Screens
 Agent Screens Aren’t Set Up on {}
+Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
+Agent Screens waits for running screens to stop: {}.
+Agent Screens will update automatically once {} stops. Running screens were not interrupted.
+Agent Screens:
 Agent Settings
 Agent Settings on “{}”
 Agent Settings…
@@ -490,6 +495,7 @@ An agent is at rest here
 An agent is working here
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+An agent starts a screen with olo-screen start, or name one below.
 An agent’s screens are filled from its project’s Vault.
 An app
 An application is keeping the display awake.
@@ -646,6 +652,7 @@ Asking Olo Rex Client…
 Asking Passwords…
 Asking Telegram…
 Asking for Olo’s latest release
+Asking for Olo’s release
 Asking how Rex is set up there
 Asking it…
 Asking the host for its projects.
@@ -1437,6 +1444,7 @@ Czech
 DNS
 DNS servers:
 DSL
+Daemon
 Daemon & CLI:
 Daemon Mode:
 Daemon Started, but Connecting Failed
@@ -1960,6 +1968,7 @@ Feels like
 Feels like {}
 Feet
 Fetching Chrome
+Fetching Olo {}
 Fetching Olo’s release
 Fetching a font with emoji
 Fetching the forecast…
@@ -2277,6 +2286,7 @@ Height
 Held By
 Held by builds
 Held by the server
+Helper
 Here
 Hidden and ignored files
 Hide
@@ -2473,6 +2483,8 @@ Installing {} ({}, {}%). Click to open Software Update.
 Installing {}: {} ({}%)…
 Installing {}…
 Installing…
+Installs Olo’s host helper for {} into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+Installs Olo’s host helper into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
 Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
 Installs {}, which this host lacks.
 Install…
@@ -2746,6 +2758,7 @@ Last backed up {}
 Last clean-up
 Last day
 Last lines on screen
+Last update failed: {}.
 Last used
 Last: {}, {} new or changed, {} new, took {}.
 Lately
@@ -3717,14 +3730,19 @@ Olo left “{}” and {} more as they are: remove Olo’s part if you don’t wa
 Olo left “{}” as it is: remove Olo’s part if you don’t want it.
 Olo looks for a newer release every hour.
 Olo looks for a newer release two minutes after it starts, then every hour.
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo on this host keeps every agent’s screens in the account’s folder.
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo runs on this computer: there is nothing to install on it.
 Olo saying its name
 Olo updates its skills for agents at each agent’s start, or now.
 Olo upgrades once the build finishes. Your windows stay open.
 Olo will download it (about {} MB), install it and reload in place.
+Olo {} is available: update this computer first
 Olo {} is on the host
 Olo {} is there. {}
 Olo's Choice
@@ -3819,6 +3837,7 @@ Only when the computer is idle
 Only your home on this host can be shown here.
 Onto:
 Open
+Open About Olo’s Software Update to update this computer to Olo {} before updating hosts.
 Open Bluetooth…
 Open Calendar
 Open Integrations…
@@ -4794,6 +4813,7 @@ Set Rex up there if it needs it
 Set Time Zone
 Set Up
 Set Up Again
+Set Up Again installs the matching host helper and updates Agent Screens.
 Set Up Again…
 Set Up Agent Screens
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
@@ -5048,6 +5068,7 @@ Socket
 Soft
 Software License
 Software Update
+Software Update…
 Sol 6.1
 Some accounts connected weren’t allowed Google Drive: sign in again there, and allow it.
 Some files couldn’t be labelled for SELinux: {}
@@ -5169,8 +5190,10 @@ Stop syncing with {}? Its items are removed from this computer, along with chang
 Stop syncing with {}? Their items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Stop the upload: what came of it is taken away on the host.
 Stop {n} Screens
+Stop {} before updating Agent Screens.
 Stop {} of {} Screens
 Stop {} to choose its conversation.
+Stop {} to update Agent Screens without interrupting running sessions.
 Stop “{}” updating itself?
 Stopped
 Stopped after ending too often
@@ -5678,6 +5701,7 @@ This SSH key can’t be authorized on olo-agent-armada
 This Touchpad
 This account has a two-step password.
 This backup was made by a newer Olo.
+This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
 This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 This computer
 This computer has no Bluetooth.
@@ -5718,6 +5742,12 @@ This host isn’t connected.
 This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
+This host runs Olo {} for Agent Screens. Updating keeps each agent’s screens apart in its own folder.
+This host runs Olo {} for Agent Screens. Updating to {} brings it in step with the daemon.
+This host runs Olo {} for Agent Screens. Updating to {} keeps each agent’s screens apart in its own folder.
+This host runs Olo {}, newer than this app ({})
+This host runs Olo {}, newer than this app ({}). Update this computer before updating this host.
+This host runs Olo {}, which is newer than this app ({}). Running Set Up will replace the daemon with an older build.
 This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
 This host’s Olo Agent Armada is older
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
@@ -5826,6 +5856,7 @@ Token Pool Service
 Token Pool answered something else.
 Token Pool asks {} to wait until one resets.
 Token Pool can’t read its record of your clients’ settings
+Token Pool could not hand over while requests were in flight and was left running. Press Update once those requests finish.
 Token Pool couldn’t be opened: {}
 Token Pool couldn’t start again just now; it is still running.
 Token Pool gave nothing to sync.
@@ -6043,8 +6074,11 @@ Up to date
 Upcoming
 Update
 Update Agent Screens
+Update Agent Screens ({} → {})
+Update Agent Screens (→ {})
 Update Interval
 Update Now
+Update Olo host helper
 Update Olo on the host to attach files to a pin.
 Update Olo on the host to place pins.
 Update Olo on {}
@@ -6060,20 +6094,38 @@ Update Rex on {} to {}?
 Update Selected Only…
 Update Skills
 Update These {}…
+Update Token Pool
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 Update available
 Update every:
+Update failed: {} ({})
 Update hands over to the new one: nothing it’s answering is cut.
 Update installs it, with Rex’s installer.
 Update it to see its files.
 Update olo-armadad and the “oa” command
 Update the power service in Olo Doctor to use these policies.
+Update this host: {}
+Update waiting for running screens to stop ({}): {}
 Updated
 Updated {}
 Updated {} · {}
 Updates
+Updates Agent Screens ({} → {}) into ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Updates Agent Screens in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Updates Agent Screens to {} in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Updates Token Pool on this host ({} → {}) as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Updates Token Pool on this host as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Updates Token Pool on this host to {} as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 Update…
+Updating Agent Screens brings it in step with the daemon.
+Updating Agent Screens enables taking control and stopping screens cleanly.
+Updating Agent Screens in the background…
+Updating Agent Screens keeps each agent’s screens apart in its own folder.
+Updating Agent Screens to {} brings it in step with the daemon.
+Updating Agent Screens to {} enables taking control and stopping screens cleanly.
+Updating Agent Screens to {} keeps each agent’s screens apart in its own folder.
+Updating {}…
 Updating…
 Upgrade
 Upgrade & Reload
@@ -6088,8 +6140,12 @@ Upload at most:
 Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
 Upload stopped: nothing of it is left on the host.
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
+Uploading Olo’s host helper failed.
+Uploading Olo’s host helper…
 Uploading Olo’s screen helper failed.
 Uploading Olo’s screen helper…
+Uploading Token Pool failed.
+Uploading Token Pool…
 Uploading binary over SSH failed.
 Uploading is backing up; downloading is restoring, and tidying. A limit holds at once, for a backup under way too.
 Uploading {} of {}: {}…
@@ -6181,6 +6237,7 @@ Video Format
 Video Playback
 Video is decoded on the processor. {}
 View
+View Screens
 View Source
 Viewer
 Virtual machines’ disk images
@@ -6210,6 +6267,7 @@ Waiting for approval
 Waiting for host
 Waiting for it…
 Waiting for power
+Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
 Waiting for the host
 Waiting for the host…
 Waiting for the network
@@ -6224,6 +6282,7 @@ Waiting for {}
 Waiting for {} and {}
 Waiting for {} and {} more
 Waiting for {} sign-in URL from host…
+Waiting for {} to stop
 Waiting for {}…
 Waiting for “{}” to allow it (its switches for this computer, in its Bluetooth settings).
 Waiting now
@@ -7281,6 +7340,7 @@ your own picture
 {} effort
 {} extents
 {} failed as it started (exit {}).
+{} failed: {}. Press Update to try again.
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 {} for each
 {} for the next hour

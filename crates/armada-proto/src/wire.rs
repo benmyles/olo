@@ -273,6 +273,125 @@ pub struct DaemonStatus {
     /// `oa job archive` and `oa job list --archived` refuse in words.
     #[serde(default)]
     pub job_archive: bool,
+    /// Whether this daemon was built as a tagged Olo release (`false` for dev builds,
+    /// which follow no host pieces and mark nothing pending for release mismatch).
+    #[serde(default)]
+    pub is_release: bool,
+    /// Human-readable Olo release tag this daemon was built for (`v2026.12.10.3`),
+    /// or `None` for a dev build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_tag: Option<String>,
+    /// Release archive version (`2026.12.10-12345678`), or `None` for a dev build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_version: Option<String>,
+    /// Status of every piece Armada puts on this host (Agent Screens, Token Pool, Helper,
+    /// Skills) and any pending, held, or failed updates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_pieces: Option<HostPiecesStatus>,
+}
+
+/// State of a host piece's automatic catch-up to the daemon's release.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum PieceSyncState {
+    #[default]
+    Current,
+    /// Not installed on this host (nothing to keep in step).
+    NotInstalled,
+    /// Automatic catch-up is running in the background.
+    Updating,
+    /// Waiting for running Agent Screens to stop before updating (never reloads live screens).
+    Held {
+        screens: Vec<String>,
+    },
+    /// No `olo-rex-link` helper matching the daemon's release is on this host yet.
+    NeedsHelper,
+    /// Piece is behind the daemon's release and needs an operator update.
+    Pending {
+        reason: String,
+    },
+    /// Last automatic update failed; stays failed until release changes or Update is pressed.
+    Failed {
+        reason: String,
+    },
+    #[serde(other)]
+    Unknown,
+}
+
+/// One piece Armada installs on a host, as the daemon inspects it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostPieceInfo {
+    /// Human-readable piece name (`Agent Screens`, `Token Pool`, `Helper`, `Skills`).
+    pub name: String,
+    /// Whether this piece is installed on the host.
+    pub installed: bool,
+    /// Human-readable installed release name (`v2026.12.07`), if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
+    /// Exact archive or binary identifier when known (`2026.12.07-9951366e` or link target).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Target release name (`v2026.12.10.3`) when the daemon is a release build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_release: Option<String>,
+    /// Sync state for this piece.
+    #[serde(default)]
+    pub sync: PieceSyncState,
+}
+
+/// One pending, held, or failed host-piece update for `oa status --json` and the Update bar.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingPieceUpdate {
+    /// Piece key (`screens`, `pool`, `helper`, `skills`).
+    pub piece: String,
+    /// Human-readable piece name (`Agent Screens`, `Token Pool`, `Helper`, `Skills`).
+    pub name: String,
+    /// Human-readable installed release (`v2026.12.07`), if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// Human-readable target release (`v2026.12.10.3`), if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// Plain-language reason why the update is pending, held, or failed.
+    pub reason: String,
+    /// Running screens holding this update, if any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held_by: Vec<String>,
+    /// True when the last automatic update failed and waits for a person to press Update.
+    #[serde(default)]
+    pub failed: bool,
+    /// True when the update requires the desktop app to connect/run Set Up Again (helper or pool).
+    #[serde(default)]
+    pub needs_app: bool,
+}
+
+/// Snapshot of every piece Armada installs on a host, reported in [`DaemonStatus::host_pieces`]
+/// and pushed via [`ServerPush::HostPiecesUpdated`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostPiecesStatus {
+    /// Human-readable daemon release (`v2026.12.10.3`), or `None` for a dev build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daemon_release: Option<String>,
+    /// Exact daemon release archive version (`2026.12.10-12345678`), or `None` for a dev build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daemon_release_version: Option<String>,
+    /// Whether the daemon is a tagged release build (`false` for dev builds).
+    #[serde(default)]
+    pub is_release: bool,
+    /// Agent Screens' Olo under `~/.local/share/olo/desktop`.
+    pub screens: HostPieceInfo,
+    /// Whether the installed `olo-screen` isolates each agent's screens (`OLO_SCREENS_STATE`).
+    #[serde(default)]
+    pub screens_isolate: bool,
+    /// Token Pool under `~/.local/share/olo/pool`.
+    pub pool: HostPieceInfo,
+    /// Host helper (`olo-rex-link`) under `~/.local/share/olo/rex-link`.
+    pub helper: HostPieceInfo,
+    /// Olo's skills under `~/.claude/skills` and `~/.agents/skills`.
+    pub skills: HostPieceInfo,
+    /// Every piece currently behind, held, missing its helper, or failed.
+    #[serde(default)]
+    pub pending_updates: Vec<PendingPieceUpdate>,
 }
 
 /// A kind of pin as a daemon makes it ([`Request::PinKinds`]).
@@ -739,6 +858,9 @@ pub enum Request {
         until_epoch_ms: Option<i64>,
         reason: Option<String>,
     },
+    /// Re-inspect all host pieces and retry any failed or pending automatic catch-up
+    /// (operator-only; answered [`ResponseData::HostPieces`]).
+    HostSyncRetry,
     /// `policy.path_acl` taken out of every stored manifest and tree kind that still names
     /// it ([`DaemonStatus::path_limits_unkept`]), which no build since ARMADA-HOST-15
     /// (2026-12-08) keeps: a person's to ask. Nothing running is started again. Answered
@@ -2087,6 +2209,8 @@ pub enum ResponseData {
     Waited(crate::wait::Waited),
     /// An agent's latest turn's end ([`Request::Last`]).
     Last(crate::wait::Happening),
+    /// Snapshot of host pieces after [`Request::HostSyncRetry`].
+    HostPieces(HostPiecesStatus),
 }
 
 /// Top-level RPC reply frame.
@@ -2256,6 +2380,8 @@ pub enum ServerPush {
         agent_id: String,
         handle: String,
     },
+    /// Host pieces status changed (automatic catch-up finished, held, failed, or retried).
+    HostPiecesUpdated(HostPiecesStatus),
 }
 
 impl ServerPush {

@@ -1057,6 +1057,18 @@ Agent Screens
 Agent Screens Aren’t Set Up on {}
 {}에 에이전트 화면이 설정되지 않음
 
+Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
+에이전트 화면이 실행 중인 화면이 멈추기를 기다립니다: {}. 실행 중인 화면은 중단되지 않았습니다.
+
+Agent Screens waits for running screens to stop: {}.
+에이전트 화면이 실행 중인 화면이 멈추기를 기다립니다: {}.
+
+Agent Screens will update automatically once {} stops. Running screens were not interrupted.
+{}가 중지되면 에이전트 화면이 자동으로 업데이트됩니다. 실행 중인 화면은 중단되지 않았습니다.
+
+Agent Screens:
+에이전트 화면:
+
 Agent Settings
 에이전트 설정
 
@@ -1476,6 +1488,9 @@ An agent starts a screen when it needs a graphical app or a browser (olo-screen 
 
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
 에이전트는 그래픽 앱이나 브라우저가 필요할 때 화면을 시작하며(olo-screen start), 여기서 실시간으로 지켜보고 조작을 넘겨받을 수 있습니다. 어느 프로젝트에도 속하지 않는 화면을 직접 시작하려면 아래에 이름을 입력하세요.
+
+An agent starts a screen with olo-screen start, or name one below.
+에이전트가 olo-screen start로 화면을 시작하거나 아래에 이름을 입력해 시작할 수 있습니다.
 
 An agent’s screens are filled from its project’s Vault.
 에이전트의 화면은 그 프로젝트의 금고로 채워집니다.
@@ -1944,6 +1959,9 @@ Telegram에 요청 중…
 
 Asking for Olo’s latest release
 Olo의 최신 릴리스를 확인하는 중
+
+Asking for Olo’s release
+Olo 릴리스 확인 중
 
 Asking how Rex is set up there
 호스트의 Rex 설정 확인 중
@@ -4318,6 +4336,9 @@ DNS 서버:
 DSL
 DSL
 
+Daemon
+데몬
+
 Daemon & CLI:
 데몬 및 CLI:
 
@@ -5887,6 +5908,9 @@ Feet
 Fetching Chrome
 Chrome 가져오는 중
 
+Fetching Olo {}
+Olo {} 가져오는 중
+
 Fetching Olo’s release
 Olo 릴리스 가져오는 중
 
@@ -6838,6 +6862,9 @@ Held by builds
 Held by the server
 서버가 점유
 
+Helper
+도우미
+
 Here
 여기
 
@@ -7425,6 +7452,12 @@ Installing {}…
 
 Installing…
 설치 중…
+
+Installs Olo’s host helper for {} into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+{}용 Olo 호스트 도우미를 ~/.local/share/olo/rex-link에 {} 계정으로 설치합니다(SHA-256 검증).
+
+Installs Olo’s host helper into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+Olo 호스트 도우미를 ~/.local/share/olo/rex-link에 {} 계정으로 설치합니다(SHA-256 검증).
 
 Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
 systemd 서비스(KillMode=process, SIGURG 핫 업그레이드)를 설치해 시작하고, 데몬이 응답할 때까지 기다립니다.
@@ -8244,6 +8277,9 @@ Last day
 
 Last lines on screen
 화면의 마지막 줄
+
+Last update failed: {}.
+마지막 업데이트 실패: {}.
 
 Last used
 최근 사용
@@ -11158,11 +11194,23 @@ Olo가 매시간 새 릴리스를 확인합니다.
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo가 시작 2분 후와 그 이후 매시간 새 릴리스를 확인합니다.
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+이 호스트의 Olo({})는 모든 에이전트 화면을 계정 폴더에 보관합니다. Olo(체크섬 검증, 배경화면 및 Chrome 제외)를 ~/.local/share/olo/desktop에 {} 계정으로 다운로드합니다. 실행 중인 화면이 있으면 교체하지 않습니다.
+
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+이 호스트의 Olo({})는 모든 에이전트 화면을 계정 폴더에 보관합니다. Olo {}(체크섬 검증, 배경화면 및 Chrome 제외)를 ~/.local/share/olo/desktop에 {} 계정으로 다운로드합니다. 실행 중인 화면이 있으면 교체하지 않습니다.
+
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 이 호스트의 Olo({}) 버전은 모든 에이전트의 화면을 계정 폴더에 저장합니다. Olo 최신 릴리스(체크섬 검증, 배경화면 및 Chrome 제외)를 {} 계정으로 ~/.local/share/olo/desktop에 다운로드합니다. 실행 중인 화면이 있으면 아무것도 교체하지 않습니다.
 
 Olo on this host keeps every agent’s screens in the account’s folder.
 이 호스트의 Olo는 모든 에이전트의 화면을 계정 폴더에 저장합니다.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+이 호스트의 Olo는 모든 에이전트 화면을 계정 폴더에 보관합니다. Olo(체크섬 검증, 배경화면 및 Chrome 제외)를 ~/.local/share/olo/desktop에 {} 계정으로 다운로드합니다. 실행 중인 화면이 있으면 교체하지 않습니다.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+이 호스트의 Olo는 모든 에이전트 화면을 계정 폴더에 보관합니다. Olo {}(체크섬 검증, 배경화면 및 Chrome 제외)를 ~/.local/share/olo/desktop에 {} 계정으로 다운로드합니다. 실행 중인 화면이 있으면 교체하지 않습니다.
 
 Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 이 호스트의 Olo는 모든 에이전트의 화면을 계정 폴더에 저장합니다. Olo 최신 릴리스(체크섬 검증, 배경화면 및 Chrome 제외)를 {} 계정으로 ~/.local/share/olo/desktop에 다운로드합니다. 실행 중인 화면이 있으면 아무것도 교체하지 않습니다.
@@ -11181,6 +11229,9 @@ Olo upgrades once the build finishes. Your windows stay open.
 
 Olo will download it (about {} MB), install it and reload in place.
 Olo가 약 {} MB를 다운로드해 설치한 뒤 바로 재시작합니다.
+
+Olo {} is available: update this computer first
+Olo {} 사용 가능: 먼저 이 컴퓨터를 업데이트하세요
 
 Olo {} is on the host
 Olo {}이(가) 호스트에 있습니다
@@ -11463,6 +11514,9 @@ Onto:
 
 Open
 열기
+
+Open About Olo’s Software Update to update this computer to Olo {} before updating hosts.
+호스트를 업데이트하기 전에 Olo 정보의 소프트웨어 업데이트에서 이 컴퓨터를 Olo {}로 업데이트하세요.
 
 Open Bluetooth…
 Bluetooth 열기…
@@ -14389,6 +14443,9 @@ Set Up
 Set Up Again
 다시 설정
 
+Set Up Again installs the matching host helper and updates Agent Screens.
+다시 설정하면 일치하는 호스트 도우미를 설치하고 에이전트 화면을 업데이트합니다.
+
 Set Up Again…
 다시 설정…
 
@@ -15151,6 +15208,9 @@ Software License
 Software Update
 소프트웨어 업데이트
 
+Software Update…
+소프트웨어 업데이트…
+
 Sol 6.1
 Sol 6.1
 
@@ -15514,11 +15574,17 @@ Stop the upload: what came of it is taken away on the host.
 Stop {n} Screens
 other: 화면 {n}개 중지
 
+Stop {} before updating Agent Screens.
+에이전트 화면을 업데이트하기 전에 {}를 중지하세요.
+
 Stop {} of {} Screens
 화면 {}개 중지(전체 {}개 중)
 
 Stop {} to choose its conversation.
 대화를 선택하려면 {}을(를) 중지하세요.
+
+Stop {} to update Agent Screens without interrupting running sessions.
+실행 중인 세션을 중단하지 않고 에이전트 화면을 업데이트하려면 {}를 중지하세요.
 
 Stop “{}” updating itself?
 “{}”의 자동 업데이트를 중지할까요?
@@ -17041,6 +17107,9 @@ This account has a two-step password.
 This backup was made by a newer Olo.
 더 최신 Olo에서 만든 백업입니다.
 
+This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
+이 Olo Agent Armada 빌드에는 이 종류의 호스트({})용 Token Pool이 포함되어 있지 않습니다.
+
 This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 이 Olo Agent Armada 빌드에는 이런 종류의 호스트({})를 위한 도우미가 없습니다.
 
@@ -17160,6 +17229,24 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 이 호스트는 연속된 범위의 작업만 내보낼 수 있습니다. 인접한 작업을 선택하거나, 필터링된 일부를 내보내려면 호스트의 Olo를 업데이트하세요.
+
+This host runs Olo {} for Agent Screens. Updating keeps each agent’s screens apart in its own folder.
+이 호스트는 에이전트 화면에 Olo {}를 사용 중입니다. 업데이트하면 각 에이전트의 화면이 개별 폴더에 분리됩니다.
+
+This host runs Olo {} for Agent Screens. Updating to {} brings it in step with the daemon.
+이 호스트는 에이전트 화면에 Olo {}를 사용 중입니다. {}로 업데이트하면 데몬과 버전이 일치합니다.
+
+This host runs Olo {} for Agent Screens. Updating to {} keeps each agent’s screens apart in its own folder.
+이 호스트는 에이전트 화면에 Olo {}를 사용 중입니다. {}로 업데이트하면 각 에이전트의 화면이 개별 폴더에 분리됩니다.
+
+This host runs Olo {}, newer than this app ({})
+이 호스트는 Olo {}를 실행 중이며 이 앱({})보다 최신입니다
+
+This host runs Olo {}, newer than this app ({}). Update this computer before updating this host.
+이 호스트는 Olo {}를 실행 중이며 이 앱({})보다 최신입니다. 이 호스트를 업데이트하기 전에 이 컴퓨터를 먼저 업데이트하세요.
+
+This host runs Olo {}, which is newer than this app ({}). Running Set Up will replace the daemon with an older build.
+이 호스트는 Olo {}를 실행 중이며 이 앱({})보다 최신입니다. 설정을 실행하면 데몬이 이전 빌드로 바뀝니다.
 
 This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
 이 호스트에서는 이전 버전의 Olo Agent Armada가 실행 중입니다. 그곳에서는 프로젝트의 다른 에이전트가 리드 에이전트가 공유한 것만 사용합니다. 호스트를 다시 설정해 업데이트하고 금고를 모든 에이전트와 공유하세요.
@@ -17484,6 +17571,9 @@ Token Pool asks {} to wait until one resets.
 
 Token Pool can’t read its record of your clients’ settings
 Token Pool이 클라이언트 설정 기록을 읽을 수 없습니다
+
+Token Pool could not hand over while requests were in flight and was left running. Press Update once those requests finish.
+진행 중인 요청이 있어 Token Pool을 인계하지 못하고 계속 실행했습니다. 요청이 끝나면 업데이트를 누르세요.
 
 Token Pool couldn’t be opened: {}
 Token Pool을 열 수 없습니다: {}
@@ -18136,11 +18226,20 @@ Update
 Update Agent Screens
 에이전트 화면 업데이트
 
+Update Agent Screens ({} → {})
+에이전트 화면 업데이트 ({} → {})
+
+Update Agent Screens (→ {})
+에이전트 화면 업데이트 (→ {})
+
 Update Interval
 갱신 간격
 
 Update Now
 지금 업데이트
+
+Update Olo host helper
+Olo 호스트 도우미 업데이트
 
 Update Olo on the host to attach files to a pin.
 핀에 파일을 첨부하려면 호스트의 Olo를 업데이트하세요.
@@ -18187,6 +18286,9 @@ Update Skills
 Update These {}…
 이 {}개 업데이트…
 
+Update Token Pool
+Token Pool 업데이트
+
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 업데이트를 누르면 Rex 저장소에서 새 버전을 확인하고 있으면 설치합니다.
 
@@ -18195,6 +18297,9 @@ Update available
 
 Update every:
 갱신 간격:
+
+Update failed: {} ({})
+업데이트 실패: {} ({})
 
 Update hands over to the new one: nothing it’s answering is cut.
 업데이트하면 새 것으로 넘겨받으며, 응답 중인 것은 끊기지 않습니다.
@@ -18211,6 +18316,12 @@ olo-armadad와 “oa” 명령 업데이트
 Update the power service in Olo Doctor to use these policies.
 이 정책을 사용하려면 Olo Doctor에서 전원 서비스를 업데이트하세요.
 
+Update this host: {}
+이 호스트 업데이트: {}
+
+Update waiting for running screens to stop ({}): {}
+실행 중인 화면 중지 대기({}): {}
+
 Updated
 업데이트됨
 
@@ -18223,11 +18334,53 @@ Updated {} · {}
 Updates
 업데이트
 
+Updates Agent Screens ({} → {}) into ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+에이전트 화면({} → {})을 ~/.local/share/olo/desktop에 {} 계정으로 업데이트합니다(체크섬 검증, 배경화면 및 Chrome 제외). 실행 중인 화면이 있으면 교체하지 않습니다.
+
+Updates Agent Screens in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+에이전트 화면을 ~/.local/share/olo/desktop에 {} 계정으로 업데이트합니다(체크섬 검증, 배경화면 및 Chrome 제외). 실행 중인 화면이 있으면 교체하지 않습니다.
+
+Updates Agent Screens to {} in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+에이전트 화면을 {}로 ~/.local/share/olo/desktop에 {} 계정으로 업데이트합니다(체크섬 검증, 배경화면 및 Chrome 제외). 실행 중인 화면이 있으면 교체하지 않습니다.
+
+Updates Token Pool on this host ({} → {}) as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+이 호스트의 Token Pool({} → {})을 {} 계정으로 무중단 인계 방식으로 업데이트해 진행 중인 요청이 끊기지 않고 완료됩니다. 계정과 로그인은 유지됩니다.
+
+Updates Token Pool on this host as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+이 호스트의 Token Pool을 {} 계정으로 무중단 인계 방식으로 업데이트해 진행 중인 요청이 끊기지 않고 완료됩니다. 계정과 로그인은 유지됩니다.
+
+Updates Token Pool on this host to {} as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+이 호스트의 Token Pool을 {}로 {} 계정으로 무중단 인계 방식으로 업데이트해 진행 중인 요청이 끊기지 않고 완료됩니다. 계정과 로그인은 유지됩니다.
+
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 업데이트를 다운로드한 뒤 컴퓨터를 재시작하면 설치합니다.
 
 Update…
 업데이트…
+
+Updating Agent Screens brings it in step with the daemon.
+에이전트 화면을 업데이트하면 데몬과 버전이 일치합니다.
+
+Updating Agent Screens enables taking control and stopping screens cleanly.
+에이전트 화면을 업데이트하면 제어권 가져오기와 정상 중지가 가능합니다.
+
+Updating Agent Screens in the background…
+백그라운드에서 에이전트 화면 업데이트 중…
+
+Updating Agent Screens keeps each agent’s screens apart in its own folder.
+에이전트 화면을 업데이트하면 각 에이전트의 화면이 개별 폴더에 분리됩니다.
+
+Updating Agent Screens to {} brings it in step with the daemon.
+에이전트 화면을 {}로 업데이트하면 데몬과 버전이 일치합니다.
+
+Updating Agent Screens to {} enables taking control and stopping screens cleanly.
+에이전트 화면을 {}로 업데이트하면 제어권 가져오기와 정상 중지가 가능합니다.
+
+Updating Agent Screens to {} keeps each agent’s screens apart in its own folder.
+에이전트 화면을 {}로 업데이트하면 각 에이전트의 화면이 개별 폴더에 분리됩니다.
+
+Updating {}…
+{} 업데이트 중…
 
 Updating…
 업데이트 중…
@@ -18271,11 +18424,23 @@ Upload stopped: nothing of it is left on the host.
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 {} 폴더에 업로드했습니다(지금은 다른 에이전트가 표시되어 있어 아무것도 입력하지 않았습니다): {}
 
+Uploading Olo’s host helper failed.
+Olo 호스트 도우미 업로드에 실패했습니다.
+
+Uploading Olo’s host helper…
+Olo 호스트 도우미 업로드 중…
+
 Uploading Olo’s screen helper failed.
 Olo 화면 도우미 업로드에 실패했습니다.
 
 Uploading Olo’s screen helper…
 Olo 화면 도우미 업로드 중…
+
+Uploading Token Pool failed.
+Token Pool 업로드에 실패했습니다.
+
+Uploading Token Pool…
+Token Pool 업로드 중…
 
 Uploading binary over SSH failed.
 SSH로 바이너리를 업로드하지 못했습니다.
@@ -18550,6 +18715,9 @@ CPU로 동영상을 디코딩합니다. {}
 View
 보기
 
+View Screens
+화면 보기
+
 View Source
 소스 보기
 
@@ -18637,6 +18805,9 @@ Waiting for it…
 Waiting for power
 전원 연결 대기 중
 
+Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
+실행 중인 화면이 멈추기를 기다립니다: {}. 세션을 중단하지 않고 업데이트하려면 먼저 중지하세요.
+
 Waiting for the host
 호스트 기다리는 중
 
@@ -18678,6 +18849,9 @@ Waiting for {} and {} more
 
 Waiting for {} sign-in URL from host…
 호스트에서 {} 로그인 URL을 기다리는 중…
+
+Waiting for {} to stop
+{} 중지 대기 중
 
 Waiting for {}…
 {} 기다리는 중…
@@ -21849,6 +22023,9 @@ other: {n}개 작업 중
 
 {} failed as it started (exit {}).
 {}이(가) 시작하면서 실패했습니다(종료 코드 {}).
+
+{} failed: {}. Press Update to try again.
+{} 실패: {}. 다시 시도하려면 업데이트를 누르세요.
 
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 한 번에 {}개 파일은 Olo Agent Armada가 붙여넣는 수(최대 {}개)보다 많습니다.

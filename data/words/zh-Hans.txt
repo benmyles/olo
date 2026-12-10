@@ -1057,6 +1057,18 @@ Agent Screens
 Agent Screens Aren’t Set Up on {}
 {} 上未设置智能体屏幕
 
+Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
+智能体屏幕正在等待运行中的屏幕停止：{}。运行中的屏幕未被中断。
+
+Agent Screens waits for running screens to stop: {}.
+智能体屏幕正在等待运行中的屏幕停止：{}。
+
+Agent Screens will update automatically once {} stops. Running screens were not interrupted.
+{} 停止后，智能体屏幕将自动更新。运行中的屏幕未被中断。
+
+Agent Screens:
+智能体屏幕：
+
 Agent Settings
 智能体设置
 
@@ -1476,6 +1488,9 @@ An agent starts a screen when it needs a graphical app or a browser (olo-screen 
 
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
 代理需要图形应用或浏览器时会启动一个屏幕（olo-screen start），您可以在这里实时观看并接管它。在下方起个名字，即可自己启动一个不属于任何项目的屏幕。
+
+An agent starts a screen with olo-screen start, or name one below.
+智能体可通过 olo-screen start 启动屏幕，或在下方命名启动。
 
 An agent’s screens are filled from its project’s Vault.
 代理的屏幕由其项目的保险库填充。
@@ -1944,6 +1959,9 @@ Asking Telegram…
 
 Asking for Olo’s latest release
 正在查询 Olo 的最新版本
+
+Asking for Olo’s release
+正在查询 Olo 版本
 
 Asking how Rex is set up there
 正在查询远程主机的 Rex 配置
@@ -4318,6 +4336,9 @@ DNS 服务器：
 DSL
 DSL
 
+Daemon
+守护进程
+
 Daemon & CLI:
 守护进程和 CLI：
 
@@ -5887,6 +5908,9 @@ Feet
 Fetching Chrome
 正在获取 Chrome
 
+Fetching Olo {}
+正在获取 Olo {}
+
 Fetching Olo’s release
 正在获取 Olo 的版本
 
@@ -6838,6 +6862,9 @@ Held by builds
 Held by the server
 受服务器限制
 
+Helper
+辅助程序
+
 Here
 本机
 
@@ -7425,6 +7452,12 @@ Installing {}…
 
 Installing…
 正在安装…
+
+Installs Olo’s host helper for {} into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+将适用于 {} 的 Olo 主机辅助程序安装到 ~/.local/share/olo/rex-link（账号：{}，经 SHA-256 校验）。
+
+Installs Olo’s host helper into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+将 Olo 主机辅助程序安装到 ~/.local/share/olo/rex-link（账号：{}，经 SHA-256 校验）。
 
 Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
 安装 systemd 服务（KillMode=process，SIGURG 热升级），启动它，并等待守护进程响应。
@@ -8244,6 +8277,9 @@ Last day
 
 Last lines on screen
 屏幕最后几行
+
+Last update failed: {}.
+上次更新失败：{}。
 
 Last used
 上次使用
@@ -11158,11 +11194,23 @@ Olo 每小时检查一次新版本。
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo 在启动两分钟后检查新版本，之后每小时检查一次。
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+此主机上的 Olo（{}）将所有智能体的屏幕保存在账号文件夹中。下载 Olo（已校验校验和，不含壁纸和 Chrome）到 ~/.local/share/olo/desktop（账号：{}）。有屏幕运行时不会替换文件。
+
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+此主机上的 Olo（{}）将所有智能体的屏幕保存在账号文件夹中。下载 Olo {}（已校验校验和，不含壁纸和 Chrome）到 ~/.local/share/olo/desktop（账号：{}）。有屏幕运行时不会替换文件。
+
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 此主机上的 Olo（{}）将所有智能体的屏幕保存在账户文件夹中。以 {} 身份将 Olo 最新版本（经校验和验证，不含壁纸和 Chrome）下载到 ~/.local/share/olo/desktop。有屏幕正在运行时不会替换任何内容。
 
 Olo on this host keeps every agent’s screens in the account’s folder.
 此主机上的 Olo 将所有智能体的屏幕保存在账户文件夹中。
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+此主机上的 Olo 将所有智能体的屏幕保存在账号文件夹中。下载 Olo（已校验校验和，不含壁纸和 Chrome）到 ~/.local/share/olo/desktop（账号：{}）。有屏幕运行时不会替换文件。
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+此主机上的 Olo 将所有智能体的屏幕保存在账号文件夹中。下载 Olo {}（已校验校验和，不含壁纸和 Chrome）到 ~/.local/share/olo/desktop（账号：{}）。有屏幕运行时不会替换文件。
 
 Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 此主机上的 Olo 将所有智能体的屏幕保存在账户文件夹中。以 {} 身份将 Olo 最新版本（经校验和验证，不含壁纸和 Chrome）下载到 ~/.local/share/olo/desktop。有屏幕正在运行时不会替换任何内容。
@@ -11181,6 +11229,9 @@ Olo upgrades once the build finishes. Your windows stay open.
 
 Olo will download it (about {} MB), install it and reload in place.
 Olo 会下载该版本（约 {} MB）、安装并就地重启。
+
+Olo {} is available: update this computer first
+Olo {} 已发布：请先更新这台电脑
 
 Olo {} is on the host
 Olo {} 已在主机上
@@ -11463,6 +11514,9 @@ Onto:
 
 Open
 打开
+
+Open About Olo’s Software Update to update this computer to Olo {} before updating hosts.
+在更新主机前，请打开“关于 Olo”中的软件更新，将这台电脑更新到 Olo {}。
 
 Open Bluetooth…
 打开蓝牙…
@@ -14389,6 +14443,9 @@ Set Up
 Set Up Again
 重新设置
 
+Set Up Again installs the matching host helper and updates Agent Screens.
+重新设置会安装匹配的主机辅助程序并更新智能体屏幕。
+
 Set Up Again…
 重新设置…
 
@@ -15151,6 +15208,9 @@ Software License
 Software Update
 软件更新
 
+Software Update…
+软件更新…
+
 Sol 6.1
 Sol 6.1
 
@@ -15514,11 +15574,17 @@ Stop the upload: what came of it is taken away on the host.
 Stop {n} Screens
 other: 停止 {n} 个屏幕
 
+Stop {} before updating Agent Screens.
+更新智能体屏幕前请先停止 {}。
+
 Stop {} of {} Screens
 停止 {} 个屏幕（共 {} 个）
 
 Stop {} to choose its conversation.
 停止 {} 以选择它的对话。
+
+Stop {} to update Agent Screens without interrupting running sessions.
+请停止 {}，以在不中断运行中会话的情况下更新智能体屏幕。
 
 Stop “{}” updating itself?
 要停止“{}”自动更新吗？
@@ -17041,6 +17107,9 @@ This account has a two-step password.
 This backup was made by a newer Olo.
 此备份由更新版本的 Olo 创建。
 
+This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
+此版本 Olo Agent Armada 不包含适用于此类主机（{}）的 Token Pool。
+
 This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 此版本的 Olo Agent Armada 没有适用于这类主机（{}）的辅助程序。
 
@@ -17160,6 +17229,24 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 此主机只能导出连续范围的操作。请选择相邻的操作，或更新主机上的 Olo 以导出筛选后的部分。
+
+This host runs Olo {} for Agent Screens. Updating keeps each agent’s screens apart in its own folder.
+此主机的智能体屏幕正在运行 Olo {}。更新后每个智能体的屏幕将隔离在各自文件夹中。
+
+This host runs Olo {} for Agent Screens. Updating to {} brings it in step with the daemon.
+此主机的智能体屏幕正在运行 Olo {}。更新至 {} 可与守护进程版本保持一致。
+
+This host runs Olo {} for Agent Screens. Updating to {} keeps each agent’s screens apart in its own folder.
+此主机的智能体屏幕正在运行 Olo {}。更新至 {} 后每个智能体的屏幕将隔离在各自文件夹中。
+
+This host runs Olo {}, newer than this app ({})
+此主机运行 Olo {}，比此应用（{}）更新
+
+This host runs Olo {}, newer than this app ({}). Update this computer before updating this host.
+此主机运行 Olo {}，比此应用（{}）更新。更新此主机前请先更新此电脑。
+
+This host runs Olo {}, which is newer than this app ({}). Running Set Up will replace the daemon with an older build.
+此主机运行 Olo {}，比此应用（{}）更新。运行设置会将守护进程替换为旧版本。
 
 This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
 此主机运行的是较旧的 Olo Agent Armada：在那里，项目的其他代理只能使用其主导代理与它们共享的内容。重新设置该主机即可更新它，并将其保险库共享给每个代理。
@@ -17484,6 +17571,9 @@ Token Pool 已请 {} 等待，直至有额度重置。
 
 Token Pool can’t read its record of your clients’ settings
 Token Pool 无法读取它记录的客户端设置
+
+Token Pool could not hand over while requests were in flight and was left running. Press Update once those requests finish.
+有请求正在处理，Token Pool 未能交接并保持运行。请在请求完成后点击更新。
 
 Token Pool couldn’t be opened: {}
 无法打开 Token Pool：{}
@@ -18136,11 +18226,20 @@ Update
 Update Agent Screens
 更新智能体屏幕
 
+Update Agent Screens ({} → {})
+更新智能体屏幕（{} → {}）
+
+Update Agent Screens (→ {})
+更新智能体屏幕（→ {}）
+
 Update Interval
 更新间隔
 
 Update Now
 立即更新
+
+Update Olo host helper
+更新 Olo 主机辅助程序
 
 Update Olo on the host to attach files to a pin.
 在主机上更新 Olo 即可向固定项附加文件。
@@ -18187,6 +18286,9 @@ Update Skills
 Update These {}…
 更新这 {} 项…
 
+Update Token Pool
+更新 Token Pool
+
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 更新会向 Rex 软件源查询新版本，如有则自动安装。
 
@@ -18195,6 +18297,9 @@ Update available
 
 Update every:
 更新间隔：
+
+Update failed: {} ({})
+更新失败：{}（{}）
 
 Update hands over to the new one: nothing it’s answering is cut.
 “更新”会把工作交给新版本：正在应答的请求不会中断。
@@ -18211,6 +18316,12 @@ Update olo-armadad and the “oa” command
 Update the power service in Olo Doctor to use these policies.
 请在 Olo Doctor 中更新电源服务以使用这些策略。
 
+Update this host: {}
+更新此主机：{}
+
+Update waiting for running screens to stop ({}): {}
+更新正等待屏幕停止（{}）：{}
+
 Updated
 已更新
 
@@ -18223,11 +18334,53 @@ Updated {} · {}
 Updates
 更新
 
+Updates Agent Screens ({} → {}) into ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+将智能体屏幕（{} → {}）更新到 ~/.local/share/olo/desktop（账号：{}，已校验校验和，不含壁纸和 Chrome）。有屏幕运行时不会替换文件。
+
+Updates Agent Screens in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+将智能体屏幕更新到 ~/.local/share/olo/desktop（账号：{}，已校验校验和，不含壁纸和 Chrome）。有屏幕运行时不会替换文件。
+
+Updates Agent Screens to {} in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+将智能体屏幕更新至 {} 到 ~/.local/share/olo/desktop（账号：{}，已校验校验和，不含壁纸和 Chrome）。有屏幕运行时不会替换文件。
+
+Updates Token Pool on this host ({} → {}) as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+通过原地交接更新此主机上的 Token Pool（{} → {}，账号：{}），使进行中的请求不中断完成。账号和登录状态保持不变。
+
+Updates Token Pool on this host as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+通过原地交接更新此主机上的 Token Pool（账号：{}），使进行中的请求不中断完成。账号和登录状态保持不变。
+
+Updates Token Pool on this host to {} as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+通过原地交接将此主机上的 Token Pool 更新至 {}（账号：{}），使进行中的请求不中断完成。账号和登录状态保持不变。
+
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 更新会先下载，等电脑重启时安装。
 
 Update…
 更新…
+
+Updating Agent Screens brings it in step with the daemon.
+更新智能体屏幕可与守护进程版本保持一致。
+
+Updating Agent Screens enables taking control and stopping screens cleanly.
+更新智能体屏幕后可接管控制并正常停止屏幕。
+
+Updating Agent Screens in the background…
+正在后台更新智能体屏幕…
+
+Updating Agent Screens keeps each agent’s screens apart in its own folder.
+更新智能体屏幕后每个智能体的屏幕将隔离在各自文件夹中。
+
+Updating Agent Screens to {} brings it in step with the daemon.
+将智能体屏幕更新至 {} 可与守护进程版本保持一致。
+
+Updating Agent Screens to {} enables taking control and stopping screens cleanly.
+将智能体屏幕更新至 {} 后可接管控制并正常停止屏幕。
+
+Updating Agent Screens to {} keeps each agent’s screens apart in its own folder.
+将智能体屏幕更新至 {} 后每个智能体的屏幕将隔离在各自文件夹中。
+
+Updating {}…
+正在更新 {}…
 
 Updating…
 正在更新…
@@ -18271,11 +18424,23 @@ Upload stopped: nothing of it is left on the host.
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 已上传到 {} 的文件夹（现在显示的是另一个智能体，因此没有输入任何内容）：{}
 
+Uploading Olo’s host helper failed.
+上传 Olo 主机辅助程序失败。
+
+Uploading Olo’s host helper…
+正在上传 Olo 主机辅助程序…
+
 Uploading Olo’s screen helper failed.
 上传 Olo 屏幕助手失败。
 
 Uploading Olo’s screen helper…
 正在上传 Olo 屏幕助手…
+
+Uploading Token Pool failed.
+上传 Token Pool 失败。
+
+Uploading Token Pool…
+正在上传 Token Pool…
 
 Uploading binary over SSH failed.
 通过 SSH 上传二进制文件失败。
@@ -18550,6 +18715,9 @@ Video is decoded on the processor. {}
 View
 视图
 
+View Screens
+查看屏幕
+
 View Source
 查看源代码
 
@@ -18637,6 +18805,9 @@ Waiting for it…
 Waiting for power
 正在等待接通电源
 
+Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
+正在等待运行中的屏幕停止：{}。停止它们即可在不中断会话的情况下更新。
+
 Waiting for the host
 正在等待主机
 
@@ -18678,6 +18849,9 @@ Waiting for {} and {} more
 
 Waiting for {} sign-in URL from host…
 正在等待主机发来 {} 的登录 URL…
+
+Waiting for {} to stop
+等待 {} 停止
 
 Waiting for {}…
 正在等待 {}…
@@ -21849,6 +22023,9 @@ other: {n} 个工作中
 
 {} failed as it started (exit {}).
 {} 启动时失败（退出码 {}）。
+
+{} failed: {}. Press Update to try again.
+{} 失败：{}。点击更新重试。
 
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 一次 {} 个文件超过了 Olo Agent Armada 可粘贴的数量（最多 {} 个）。

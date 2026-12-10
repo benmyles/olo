@@ -1075,6 +1075,18 @@ Agent Screens
 Agent Screens Aren’t Set Up on {}
 Экраны агентов не настроены на {}
 
+Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
+Экраны агентов ждут остановки работающих экранов: {}. Работающие экраны не были прерваны.
+
+Agent Screens waits for running screens to stop: {}.
+Экраны агентов ждут остановки работающих экранов: {}.
+
+Agent Screens will update automatically once {} stops. Running screens were not interrupted.
+Экраны агентов обновятся автоматически после остановки {}. Работающие экраны не были прерваны.
+
+Agent Screens:
+Экраны агентов:
+
 Agent Settings
 Настройки агентов
 
@@ -1494,6 +1506,9 @@ An agent starts a screen when it needs a graphical app or a browser (olo-screen 
 
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
 Агент запускает экран, когда ему нужно графическое приложение или браузер (olo-screen start), и вы смотрите на него здесь вживую и можете взять управление. Введите имя ниже, чтобы запустить свой экран вне проектов.
+
+An agent starts a screen with olo-screen start, or name one below.
+Агент запускает экран командой olo-screen start, либо введите имя ниже.
 
 An agent’s screens are filled from its project’s Vault.
 Экраны агента заполняются из Сейфа его проекта.
@@ -1968,6 +1983,9 @@ Asking Telegram…
 
 Asking for Olo’s latest release
 Запрос последнего выпуска Olo
+
+Asking for Olo’s release
+Запрос выпуска Olo
 
 Asking how Rex is set up there
 Проверка настройки Rex на узле
@@ -4393,6 +4411,9 @@ DNS-серверы:
 DSL
 DSL
 
+Daemon
+Демон
+
 Daemon & CLI:
 Демон и CLI:
 
@@ -6010,6 +6031,9 @@ Feet
 Fetching Chrome
 Загрузка Chrome
 
+Fetching Olo {}
+Загрузка Olo {}
+
 Fetching Olo’s release
 Загрузка выпуска Olo
 
@@ -6961,6 +6985,9 @@ Held by builds
 Held by the server
 Ограничено сервером
 
+Helper
+Помощник
+
 Here
 Здесь
 
@@ -7560,6 +7587,12 @@ Installing {}…
 
 Installing…
 Установка…
+
+Installs Olo’s host helper for {} into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+Устанавливает хост-помощник Olo для {} в ~/.local/share/olo/rex-link от имени {} (проверено SHA-256).
+
+Installs Olo’s host helper into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+Устанавливает хост-помощник Olo в ~/.local/share/olo/rex-link от имени {} (проверено SHA-256).
 
 Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
 Устанавливает службу systemd (KillMode=process, горячее обновление по SIGURG), запускает её и ждёт ответа демона.
@@ -8385,6 +8418,9 @@ Last day
 
 Last lines on screen
 Последние строки на экране
+
+Last update failed: {}.
+Последнее обновление не удалось: {}.
 
 Last used
 Последнее использование
@@ -11299,11 +11335,23 @@ Olo проверяет наличие новых выпусков каждый �
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo проверяет наличие новых выпусков через две минуты после запуска, а затем каждый час.
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo на этом хосте ({}) хранит экраны всех агентов в папке учётной записи. Загружает Olo (с проверкой контрольной суммы, без обоев и Chrome) в ~/.local/share/olo/desktop от имени {}. Пока работает экран, ничего не заменяется.
+
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo на этом хосте ({}) хранит экраны всех агентов в папке учётной записи. Загружает Olo {} (с проверкой контрольной суммы, без обоев и Chrome) в ~/.local/share/olo/desktop от имени {}. Пока работает экран, ничего не заменяется.
+
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo на этом узле ({}) хранит экраны всех агентов в папке учётной записи. Загружает последний выпуск Olo (с проверкой контрольной суммы, без обоев и Chrome) в ~/.local/share/olo/desktop от имени {}. Пока работает хотя бы один экран, ничего не заменяется.
 
 Olo on this host keeps every agent’s screens in the account’s folder.
 Olo на этом узле хранит экраны всех агентов в папке учётной записи.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo на этом хосте хранит экраны всех агентов в папке учётной записи. Загружает Olo (с проверкой контрольной суммы, без обоев и Chrome) в ~/.local/share/olo/desktop от имени {}. Пока работает экран, ничего не заменяется.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo на этом хосте хранит экраны всех агентов в папке учётной записи. Загружает Olo {} (с проверкой контрольной суммы, без обоев и Chrome) в ~/.local/share/olo/desktop от имени {}. Пока работает экран, ничего не заменяется.
 
 Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo на этом узле хранит экраны всех агентов в папке учётной записи. Загружает последний выпуск Olo (с проверкой контрольной суммы, без обоев и Chrome) в ~/.local/share/olo/desktop от имени {}. Пока работает хотя бы один экран, ничего не заменяется.
@@ -11322,6 +11370,9 @@ Olo обновится, как только сборка завершится. �
 
 Olo will download it (about {} MB), install it and reload in place.
 Olo загрузит выпуск (около {} МБ), установит его и перезапустится на месте.
+
+Olo {} is available: update this computer first
+Доступен Olo {}: сначала обновите этот компьютер
 
 Olo {} is on the host
 Olo {} на хосте
@@ -11604,6 +11655,9 @@ Onto:
 
 Open
 Открыть
+
+Open About Olo’s Software Update to update this computer to Olo {} before updating hosts.
+Откройте Обновление ПО в окне «Об Olo», чтобы обновить этот компьютер до Olo {} перед обновлением хостов.
 
 Open Bluetooth…
 Открыть Bluetooth…
@@ -14557,6 +14611,9 @@ Set Up
 Set Up Again
 Настроить заново
 
+Set Up Again installs the matching host helper and updates Agent Screens.
+Настроить заново установит подходящий хост-помощник и обновит Экраны агентов.
+
 Set Up Again…
 Настроить заново…
 
@@ -15319,6 +15376,9 @@ Software License
 Software Update
 Обновление ПО
 
+Software Update…
+Обновление ПО…
+
 Sol 6.1
 Sol 6.1
 
@@ -15691,11 +15751,17 @@ few: Остановить {n} экрана
 many: Остановить {n} экранов
 other: Остановить {n} экрана
 
+Stop {} before updating Agent Screens.
+Остановите {} перед обновлением Экранов агентов.
+
 Stop {} of {} Screens
 Остановить {} из {} экранов
 
 Stop {} to choose its conversation.
 Остановите {}, чтобы выбрать его беседу.
+
+Stop {} to update Agent Screens without interrupting running sessions.
+Остановите {}, чтобы обновить Экраны агентов без прерывания активных сеансов.
 
 Stop “{}” updating itself?
 Прекратить автообновление «{}»?
@@ -17236,6 +17302,9 @@ This account has a two-step password.
 This backup was made by a newer Olo.
 Копия создана в более новой версии Olo.
 
+This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
+В этой сборке Olo Agent Armada нет Token Pool для хоста этого типа ({}).
+
 This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 В этой сборке Olo Agent Armada нет помощника для такого хоста ({}).
 
@@ -17388,6 +17457,24 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Этот хост умеет экспортировать только непрерывный диапазон действий. Выберите соседние действия или обновите Olo на хосте, чтобы экспортировать отфильтрованную часть.
+
+This host runs Olo {} for Agent Screens. Updating keeps each agent’s screens apart in its own folder.
+На этом хосте работает Olo {} для Экранов агентов. Обновление разделяет экраны каждого агента по отдельным папкам.
+
+This host runs Olo {} for Agent Screens. Updating to {} brings it in step with the daemon.
+На этом хосте работает Olo {} для Экранов агентов. Обновление до {} согласует версию с демоном.
+
+This host runs Olo {} for Agent Screens. Updating to {} keeps each agent’s screens apart in its own folder.
+На этом хосте работает Olo {} для Экранов агентов. Обновление до {} разделяет экраны каждого агента по отдельным папкам.
+
+This host runs Olo {}, newer than this app ({})
+На этом хосте работает Olo {}, новее этого приложения ({})
+
+This host runs Olo {}, newer than this app ({}). Update this computer before updating this host.
+На этом хосте работает Olo {}, новее этого приложения ({}). Сначала обновите этот компьютер, затем этот хост.
+
+This host runs Olo {}, which is newer than this app ({}). Running Set Up will replace the daemon with an older build.
+На этом хосте работает Olo {}, новее этого приложения ({}). Запуск настройки заменит демон более старой сборкой.
 
 This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
 На этом хосте более старый Olo Agent Armada: там другие агенты проекта используют только то, чем с ними делится ведущий агент. Настройте хост заново, чтобы обновить его и открыть его сейф каждому агенту.
@@ -17715,6 +17802,9 @@ Token Pool просит {} подождать, пока не обновится 
 
 Token Pool can’t read its record of your clients’ settings
 Token Pool не может прочитать свою запись настроек ваших клиентов
+
+Token Pool could not hand over while requests were in flight and was left running. Press Update once those requests finish.
+Token Pool не смог передать управление во время активных запросов и продолжил работу. Нажмите «Обновить» после их завершения.
 
 Token Pool couldn’t be opened: {}
 Не удалось открыть Token Pool: {}
@@ -18367,11 +18457,20 @@ Update
 Update Agent Screens
 Обновить Экраны агентов
 
+Update Agent Screens ({} → {})
+Обновить Экраны агентов ({} → {})
+
+Update Agent Screens (→ {})
+Обновить Экраны агентов (→ {})
+
 Update Interval
 Интервал обновления
 
 Update Now
 Обновить сейчас
+
+Update Olo host helper
+Обновить хост-помощник Olo
 
 Update Olo on the host to attach files to a pin.
 Обновите Olo на узле, чтобы прикреплять файлы к пину.
@@ -18418,6 +18517,9 @@ Update Skills
 Update These {}…
 Обновить выбранные ({})…
 
+Update Token Pool
+Обновить Token Pool
+
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 Обновление проверит наличие новой версии в репозитории Rex и установит её.
 
@@ -18426,6 +18528,9 @@ Update available
 
 Update every:
 Обновлять каждые:
+
+Update failed: {} ({})
+Ошибка обновления: {} ({})
 
 Update hands over to the new one: nothing it’s answering is cut.
 «Обновить» передаёт работу новому: ничего из того, на что он отвечает, не обрывается.
@@ -18442,6 +18547,12 @@ Update olo-armadad and the “oa” command
 Update the power service in Olo Doctor to use these policies.
 Для этих политик обновите службу питания через Olo Doctor.
 
+Update this host: {}
+Обновить этот хост: {}
+
+Update waiting for running screens to stop ({}): {}
+Обновление ждёт остановки экранов ({}): {}
+
 Updated
 Обновлено
 
@@ -18454,11 +18565,53 @@ Updated {} · {}
 Updates
 Обновления
 
+Updates Agent Screens ({} → {}) into ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Обновляет Экраны агентов ({} → {}) в ~/.local/share/olo/desktop от имени {} (с проверкой контрольной суммы, без обоев и Chrome). Пока работает экран, ничего не заменяется.
+
+Updates Agent Screens in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Обновляет Экраны агентов в ~/.local/share/olo/desktop от имени {} (с проверкой контрольной суммы, без обоев и Chrome). Пока работает экран, ничего не заменяется.
+
+Updates Agent Screens to {} in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Обновляет Экраны агентов до {} в ~/.local/share/olo/desktop от имени {} (с проверкой контрольной суммы, без обоев и Chrome). Пока работает экран, ничего не заменяется.
+
+Updates Token Pool on this host ({} → {}) as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Обновляет Token Pool на этом хосте ({} → {}) от имени {} с бесшовной передачей, чтобы текущие запросы завершились без прерывания. Учётные записи и входы сохраняются.
+
+Updates Token Pool on this host as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Обновляет Token Pool на этом хосте от имени {} с бесшовной передачей, чтобы текущие запросы завершились без прерывания. Учётные записи и входы сохраняются.
+
+Updates Token Pool on this host to {} as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Обновляет Token Pool на этом хосте до {} от имени {} с бесшовной передачей, чтобы текущие запросы завершились без прерывания. Учётные записи и входы сохраняются.
+
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 Обновления загружаются заранее и устанавливаются при перезапуске компьютера.
 
 Update…
 Обновить…
+
+Updating Agent Screens brings it in step with the daemon.
+Обновление Экранов агентов согласует версию с демоном.
+
+Updating Agent Screens enables taking control and stopping screens cleanly.
+Обновление Экранов агентов включает перехват управления и корректную остановку экранов.
+
+Updating Agent Screens in the background…
+Обновление Экранов агентов в фоне…
+
+Updating Agent Screens keeps each agent’s screens apart in its own folder.
+Обновление Экранов агентов разделяет экраны каждого агента по отдельным папкам.
+
+Updating Agent Screens to {} brings it in step with the daemon.
+Обновление Экранов агентов до {} согласует версию с демоном.
+
+Updating Agent Screens to {} enables taking control and stopping screens cleanly.
+Обновление Экранов агентов до {} включает перехват управления и корректную остановку экранов.
+
+Updating Agent Screens to {} keeps each agent’s screens apart in its own folder.
+Обновление Экранов агентов до {} разделяет экраны каждого агента по отдельным папкам.
+
+Updating {}…
+Обновление {}…
 
 Updating…
 Обновление…
@@ -18502,11 +18655,23 @@ Upload stopped: nothing of it is left on the host.
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 Отправлено в папку {} (сейчас показан другой агент, поэтому ничего не введено): {}
 
+Uploading Olo’s host helper failed.
+Не удалось загрузить хост-помощник Olo.
+
+Uploading Olo’s host helper…
+Загрузка хост-помощника Olo…
+
 Uploading Olo’s screen helper failed.
 Не удалось загрузить помощник экранов Olo.
 
 Uploading Olo’s screen helper…
 Загрузка помощника экранов Olo…
+
+Uploading Token Pool failed.
+Не удалось загрузить Token Pool.
+
+Uploading Token Pool…
+Загрузка Token Pool…
 
 Uploading binary over SSH failed.
 Не удалось загрузить программу по SSH.
@@ -18781,6 +18946,9 @@ Video is decoded on the processor. {}
 View
 Вид
 
+View Screens
+Показать экраны
+
 View Source
 Просмотреть исходный код
 
@@ -18868,6 +19036,9 @@ Waiting for it…
 Waiting for power
 Ожидание питания
 
+Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
+Ожидание остановки работающих экранов: {}. Остановите их, чтобы обновиться без прерывания сеансов.
+
 Waiting for the host
 Ожидание узла
 
@@ -18909,6 +19080,9 @@ Waiting for {} and {} more
 
 Waiting for {} sign-in URL from host…
 Ожидание URL для входа в {} от хоста…
+
+Waiting for {} to stop
+Ожидание остановки {}
 
 Waiting for {}…
 Ожидание ответа: {}…
@@ -22536,6 +22710,9 @@ Armada удалён: {}
 
 {} failed as it started (exit {}).
 {} не запустился (код {}).
+
+{} failed: {}. Press Update to try again.
+{} — ошибка: {}. Нажмите «Обновить», чтобы повторить.
 
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 {} файлов за раз — больше, чем вставляет Olo Agent Armada (не больше {}).

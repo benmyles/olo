@@ -645,6 +645,7 @@ impl ArmadaEngine {
             | Request::ProjectCreate { .. }
             | Request::ProjectEdit { .. }
             | Request::PathLimitsRemove
+            | Request::HostSyncRetry
             | Request::TempClean { .. }
             | Request::TreeAdopt { .. }
             | Request::SessionImport { .. }

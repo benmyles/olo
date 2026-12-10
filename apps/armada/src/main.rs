@@ -54,6 +54,7 @@ mod terminal_view;
 mod test_dir;
 mod transfers;
 mod transport;
+mod update_bar;
 mod vault_add_dialog;
 mod vault_import_dialog;
 mod vault_tab;
@@ -318,6 +319,7 @@ enum Msg {
     ShowSidebar,
     OpenManageHosts,
     OpenSetupWizard(bool),
+    OpenSetupConfirmPreview(bool),
     /// Set-up run again for the host connected to: its daemon updated, what it lacks added.
     UpdateHost,
     /// The passwordless sudo an earlier Set Up gave the agents' account on the host shown:
@@ -532,6 +534,12 @@ enum Msg {
     /// The host's key, never seen before, trusted: remembered, and connected to again.
     TrustHost(Box<crate::transport::HostKey>),
     ToggleStandaloneTheme(ThemeMode),
+    /// The Olo desktop's `Heard` file presence and newer release tag `Y` (or cleared).
+    DesktopHeard { exists: bool, newer: Option<String> },
+    /// The top-level main-window Update bar's action button was pressed.
+    RunUpdateAction(crate::update_bar::UpdateAction),
+    /// Background `Request::HostSyncRetry` finished.
+    HostSyncRetried,
 }
 
 #[derive(Clone)]
@@ -904,6 +912,14 @@ struct ArmadaApp {
     /// tree of 70 asked 70 times.)
     status_asking: bool,
     status_ask_again: bool,
+    /// Whether the Olo session's `Heard` file exists on disk (false on standalone desktops).
+    desktop_heard_exists: bool,
+    /// Newer Olo release tag `Y` read from the Olo session's `Heard` file (`None` on standalone desktops).
+    desktop_heard_newer: Option<String>,
+    /// Zero-polling inotify watch on the Olo session's `Heard` file.
+    _heard_watch: Option<olo_kit::watch::Watch>,
+    /// Set when Set Up Again finishes so the new connection pokes the daemon's host-sync worker once.
+    retry_host_sync_after_connect: bool,
 }
 
 impl ArmadaApp {
@@ -1015,6 +1031,11 @@ impl ArmadaApp {
         );
 
         let standalone_csd = needs_standalone_csd(standalone);
+        let app_release_display = olo_armada_proto::release::format_release_name(
+            olo_armada_proto::release::build_release_tag(),
+            olo_armada_proto::release::build_release_version(),
+        );
+        let _heard_watch = crate::update_bar::start_heard_watch(standalone, app_release_display, cx.messenger());
         let mut app = Self {
             standalone,
             standalone_csd,
@@ -1166,6 +1187,10 @@ impl ArmadaApp {
             other_live: HashMap::new(),
             status_asking: false,
             status_ask_again: false,
+            desktop_heard_exists: false,
+            desktop_heard_newer: None,
+            _heard_watch,
+            retry_host_sync_after_connect: false,
         };
 
         let cli_args: Vec<String> = std::env::args().skip(1).collect();
@@ -1224,6 +1249,8 @@ impl ArmadaApp {
             let open = match dialog {
                 "hosts" => Some(Msg::OpenManageHosts),
                 "setup" => Some(Msg::OpenSetupWizard(false)),
+                "setup-confirm" => Some(Msg::OpenSetupConfirmPreview(false)),
+                "setup-confirm-older" => Some(Msg::OpenSetupConfirmPreview(true)),
                 "deprovision" => Some(Msg::OpenDeprovisionWizard),
                 // (A file manager over the host's home, shown: for the layout lint and pictures.)
                 "files" => Some(Msg::NewFileManager),
@@ -2996,8 +3023,6 @@ impl ArmadaApp {
                     .child(Self::update_row(olo_kit::tr!("Daemon out of date"), Some(warning_ink_on(p.panel_background, &p)), width, cx))
                     .child(Self::command_line_notice().lines(Self::notice_lines(width))),
             );
-        } else if self.daemon_behind && self.conn.is_some() {
-            col = col.child(Self::update_row(olo_kit::tr!("Daemon update ready"), None, width, cx));
         }
         // (Each agent and kind whose stored manifest still names folders to keep it from or
         // to, which no build since ARMADA-HOST-15 keeps: named till they are taken out.)
@@ -3468,8 +3493,6 @@ impl ArmadaApp {
     fn update_said_h(&self, width: f32) -> Option<f32> {
         if self.person_on_command_line && self.conn.is_some() {
             Some(Self::update_row_h(olo_kit::tr!("Daemon out of date"), width) + m::TIGHT + (Self::notice_lines(width) as f32 * style::SMALL_SIZE * style::LINE_HEIGHT).ceil())
-        } else if self.daemon_behind && self.conn.is_some() {
-            Some(Self::update_row_h(olo_kit::tr!("Daemon update ready"), width))
         } else {
             None
         }
@@ -4654,13 +4677,21 @@ impl View for ArmadaApp {
         // bar, what is laid out under it having the window less its height; or, in a short
         // window, in the menu bar's line right of its titles, and its whole, where shown,
         // over the page.)
-        let notice = self.settings_notice(win_w, f32::from(cx.viewport_size().height), crate::settings_notice::titles_end(&menus), cx);
+        let titles_end = crate::settings_notice::titles_end(&menus);
+        let raw_h = f32::from(cx.viewport_size().height);
+        let notice = self.settings_notice(win_w, raw_h, titles_end, cx);
         let (notice_under, notice_line, notice_whole) = match notice {
             Some(crate::settings_notice::Notice::Under(under, h)) => (Some((under, h)), None, None),
             Some(crate::settings_notice::Notice::Line { line, x, width, whole }) => (None, Some((line, x, width)), whole.map(|whole| *whole)),
             None => (None, None, None),
         };
-        let win_h = win_h - notice_under.as_ref().map_or(0.0, |(_, h)| *h);
+        let update_slot = self.build_update_bar(win_w, raw_h, titles_end, notice_line.is_none(), cx);
+        let (update_under, update_line) = match update_slot {
+            Some(crate::update_bar::UpdateBarSlot::Under(under, h)) => (Some((under, h)), None),
+            Some(crate::update_bar::UpdateBarSlot::Line { line, x, width }) => (None, Some((line, x, width))),
+            None => (None, None),
+        };
+        let win_h = win_h - notice_under.as_ref().map_or(0.0, |(_, h)| *h) - update_under.as_ref().map_or(0.0, |(_, h)| *h);
         let tool_menus = menus.clone();
         let menu_bar = MenuBar::said(cx, menus, Self::menus, olo_kit::menu::on_command, true);
 
@@ -4801,8 +4832,14 @@ impl View for ArmadaApp {
             .w_full()
             .flex_shrink_0()
             .child(menu_bar)
-            .children(notice_line.map(|(line, x, width)| div().absolute().top(px(0.0)).left(px(x)).w(px(width)).h(px(olo_kit::menu::BAR_HEIGHT)).child(line)));
-        root = root.child(bar_line).children(notice_under.map(|(notice, _)| notice)).child(main_row).children(status_bar);
+            .children(notice_line.map(|(line, x, width)| div().absolute().top(px(0.0)).left(px(x)).w(px(width)).h(px(olo_kit::menu::BAR_HEIGHT)).child(line)))
+            .children(update_line.map(|(line, x, width)| div().absolute().top(px(0.0)).left(px(x)).w(px(width)).h(px(olo_kit::menu::BAR_HEIGHT)).child(line)));
+        root = root
+            .child(bar_line)
+            .children(notice_under.map(|(notice, _)| notice))
+            .children(update_under.map(|(bar, _)| bar))
+            .child(main_row)
+            .children(status_bar);
         if self.standalone_csd {
             root = root.child(
                 canvas(|g, b| {
@@ -5136,6 +5173,18 @@ impl ArmadaApp {
                     }),
                 );
             }
+            Msg::OpenSetupConfirmPreview(older_daemon) => {
+                let user = self.config.user.clone();
+                let messenger = cx.messenger();
+                HostSetupWizard::open_confirm_preview(
+                    user,
+                    older_daemon,
+                    self.settings_unread.is_some(),
+                    Arc::new(move |h, u| {
+                        messenger.send(Msg::HostSaved(h, u));
+                    }),
+                );
+            }
             Msg::RemovePathLimits => self.run_daemon_action(Request::PathLimitsRemove, olo_kit::words::tr("Folder limits taken out."), cx),
             Msg::KeepAgentsSudo => {
                 if let Some(host) = self.config.active_host_id.clone().and_then(|id| self.config.hosts.iter_mut().find(|h| h.id == id)) {
@@ -5212,6 +5261,7 @@ impl ArmadaApp {
                 self.keep_settings(cx);
                 // (As Manage Hosts does: its keys off, or its address changed, from now.)
                 self.keys_channel_still_allowed();
+                self.retry_host_sync_after_connect = true;
                 self.connect_host(&host.id, cx);
                 cx.invalidate();
             }
@@ -5760,6 +5810,16 @@ impl ArmadaApp {
                         for push in heard {
                             self.message(Msg::Push(Box::new(push)), cx);
                         }
+                        if std::mem::take(&mut self.retry_host_sync_after_connect)
+                            && let Some(conn) = self.conn.clone()
+                        {
+                            cx.work(
+                                move || {
+                                    let _ = conn.call(Request::HostSyncRetry);
+                                },
+                                |()| Msg::HostSyncRetried,
+                            );
+                        }
                     }
                     // (Connecting again by itself after the host went quiet: a daemon being
                     // restarted is back in a second or two, so a few tries before saying so.)
@@ -6179,6 +6239,12 @@ impl ArmadaApp {
                 // (A place or a lock taken or given back, a hold's as well as a job's, which
                 // writes no event: the Slots table asked for again.)
                 ServerPush::SlotsChanged => self.reload_jobs(cx),
+                ServerPush::HostPiecesUpdated(hp) => {
+                    if let Some(st) = &mut self.status {
+                        st.host_pieces = Some(hp);
+                    }
+                    cx.invalidate();
+                }
             },
             Msg::PtyBytes(bytes, typed) => {
                 // (Keys typed, which are numbered: a mouse's report or the wheel's arrows,
@@ -6501,6 +6567,42 @@ impl ArmadaApp {
                     cx.invalidate();
                 }
             }
+            Msg::DesktopHeard { exists, newer } => {
+                if self.desktop_heard_exists != exists || self.desktop_heard_newer != newer {
+                    self.desktop_heard_exists = exists;
+                    self.desktop_heard_newer = newer;
+                    cx.invalidate();
+                }
+            }
+            Msg::RunUpdateAction(action) => match action {
+                crate::update_bar::UpdateAction::OpenSetupWizard => self.handle(Msg::UpdateHost, cx),
+                crate::update_bar::UpdateAction::UpdateAgentScreens => {
+                    self.tab = MainTab::Screens;
+                    self.screens_begin(cx);
+                    self.screens_message(crate::screens_tab::ScreensMsg::Update, cx);
+                }
+                crate::update_bar::UpdateAction::ShowScreensTab => {
+                    self.tab = MainTab::Screens;
+                    self.screens_begin(cx);
+                    cx.invalidate();
+                }
+                crate::update_bar::UpdateAction::RetryHostSync => {
+                    if let Some(conn) = self.conn.clone() {
+                        cx.work(
+                            move || {
+                                let _ = conn.call(Request::HostSyncRetry);
+                            },
+                            |()| Msg::HostSyncRetried,
+                        );
+                    }
+                }
+                crate::update_bar::UpdateAction::OpenAboutOlo => {
+                    if let Err(why) = crate::update_bar::open_software_update() {
+                        self.say(why, true, cx);
+                    }
+                }
+            },
+            Msg::HostSyncRetried => {}
         }
     }
 }
@@ -10933,7 +11035,6 @@ mod tree_rows {
             )
         });
         for older in [false, true] {
-            let line = olo_kit::words::tr(if older { "Daemon out of date" } else { "Daemon update ready" });
             ask(&window, move |app, cx| {
                 app.daemon_behind = !older;
                 app.person_on_command_line = older;
@@ -10949,15 +11050,27 @@ mod tree_rows {
                 }
                 for scale in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
                     let (drawn, cut) = drawn_at(&window, scale);
-                    // (As the review keeps a drawn text: its first 28 characters; Italian's
-                    // "Aggiornamento del daemon pronto" is 31.)
-                    let on = |words: &str| {
-                        let kept: String = words.chars().take(28).collect();
-                        drawn.iter().filter(|(w, _, _)| *w == kept).map(|(_, baseline, _)| (baseline * scale).round() as i32).collect::<Vec<_>>()
-                    };
                     let at = format!("{code}, {scale}×, {width:?}");
-                    let (l, u) = (on(line), on(update));
-                    assert!(l.len() == 1 && u.len() == 1, "{at}: “{line}” and its button's label not drawn once each: {drawn:?}");
+                    let nodes = olo_kit::lint::nodes(&window);
+                    let (said_h, sidebar, gap) = ask(&window, |app, _| (app.update_said_h(app.side_pane.width()), app.side_pane.width(), ArmadaApp::sidebar_spacing(SIDEBAR_WINDOW.1 < TIGHT_WINDOW_H).1));
+                    if !older {
+                        // `daemon_behind` lives in the top-level Update bar across the window,
+                        // never duplicated in the sidebar.
+                        assert_eq!(said_h, None, "{at}: daemon_behind must not occupy the sidebar");
+                        let top_bar_btn = nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(update) && n.y < olo_kit::menu::BAR_HEIGHT + crate::update_bar::UPDATE_BAR_HEIGHT + 2.0);
+                        assert!(top_bar_btn.is_some(), "{at}: top-level Update bar missing Update… button: {nodes:?}");
+                        continue;
+                    }
+                    let line = olo_kit::words::tr("Daemon out of date");
+                    // (As the review keeps a drawn text: its first 28 characters, baseline y, and size.
+                    // Below the top-level Update bar so the sidebar's own Update… is counted once.)
+                    let below_top_bar = olo_kit::menu::BAR_HEIGHT + crate::update_bar::UPDATE_BAR_HEIGHT;
+                    let on_in_sidebar = |words: &str| {
+                        let kept: String = words.chars().take(28).collect();
+                        drawn.iter().filter(|(w, baseline, _)| *w == kept && *baseline > below_top_bar).map(|(_, baseline, _)| (baseline * scale).round() as i32).collect::<Vec<_>>()
+                    };
+                    let (l, u) = (on_in_sidebar(line), on_in_sidebar(update));
+                    assert!(l.len() == 1 && u.len() == 1, "{at}: “{line}” and its sidebar button's label not drawn once each: {drawn:?}");
                     assert!(!cut.iter().any(|c| c == line), "{at}: “{line}” is cut: {drawn:?}");
                     // (Beside it, on its baseline to the device pixel; else under it.)
                     let under = (olo_kit::widgets::SMALL_BUTTON_HEIGHT * scale) as i32;
@@ -10966,20 +11079,14 @@ mod tree_rows {
                     // fitted by, is the height they're drawn: from under the host's row,
                     // whose Hosts… is as tall as it, to the next row's top (the project's
                     // pop-up), less the gap above and under them.)
-                    let nodes = olo_kit::lint::nodes(&window);
-                    let (said_h, sidebar, gap) = ask(&window, |app, _| (app.update_said_h(app.side_pane.width()), app.side_pane.width(), ArmadaApp::sidebar_spacing(SIDEBAR_WINDOW.1 < TIGHT_WINDOW_H).1));
-                    let named = |name: &str| nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(name)).unwrap_or_else(|| panic!("{at}: no button {name}: {nodes:?}"));
-                    let (hosts, button) = (named(olo_kit::words::tr("Hosts…")), named(update));
+                    let named_in_sidebar = |name: &str| nodes.iter().find(|n| n.role == "Button" && n.x < sidebar && n.name.as_deref() == Some(name)).unwrap_or_else(|| panic!("{at}: no sidebar button {name}: {nodes:?}"));
+                    let (hosts, button) = (named_in_sidebar(olo_kit::words::tr("Hosts…")), named_in_sidebar(update));
                     let theirs = |n: &olo_kit::commands::UiNode| n.id == button.id || n.name.as_deref().is_some_and(|name| name == line || name == notice);
                     let next = nodes.iter().filter(|n| n.x < sidebar && n.y >= button.y + button.height - 0.5 && !theirs(n)).map(|n| n.y).fold(f32::MAX, f32::min);
                     let tall = next - (hosts.y + hosts.height) - 2.0 * gap;
                     assert!((tall - said_h.unwrap_or(0.0)).abs() < 1.0, "{at}: drawn {tall} points tall, counted {said_h:?}: {nodes:?}");
-                    if older {
-                        // (Each of its lines as the review keeps a drawn text: its first 28
-                        // characters.)
-                        assert!(drawn.iter().any(|(w, _, _)| w.trim().chars().count() > 3 && notice.contains(w.trim())), "{at}: the notice isn't drawn: {drawn:?}");
-                        assert!(!cut.iter().any(|c| c == notice), "{at}: the notice is cut, its end in a tip: {drawn:?}");
-                    }
+                    assert!(drawn.iter().any(|(w, _, _)| w.trim().chars().count() > 3 && notice.contains(w.trim())), "{at}: the notice isn't drawn: {drawn:?}");
+                    assert!(!cut.iter().any(|c| c == notice), "{at}: the notice is cut, its end in a tip: {drawn:?}");
                 }
             }
         }

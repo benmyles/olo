@@ -1063,6 +1063,18 @@ Agent Screens
 Agent Screens Aren’t Set Up on {}
 {} पर एजेंट स्क्रीन सेट अप नहीं हैं
 
+Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
+एजेंट स्क्रीन चल रही स्क्रीन के बंद होने की प्रतीक्षा कर रहा है: {}. चल रही स्क्रीन बाधित नहीं हुईं.
+
+Agent Screens waits for running screens to stop: {}.
+एजेंट स्क्रीन चल रही स्क्रीन के बंद होने की प्रतीक्षा कर रहा है: {}.
+
+Agent Screens will update automatically once {} stops. Running screens were not interrupted.
+{} बंद होते ही एजेंट स्क्रीन अपने-आप अपडेट हो जाएगा. चल रही स्क्रीन बाधित नहीं हुईं.
+
+Agent Screens:
+एजेंट स्क्रीन:
+
 Agent Settings
 एजेंट सेटिंग्स
 
@@ -1482,6 +1494,9 @@ An agent starts a screen when it needs a graphical app or a browser (olo-screen 
 
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
 जब किसी एजेंट को ग्राफ़िकल ऐप या ब्राउज़र चाहिए, तो वह एक स्क्रीन शुरू करता है (olo-screen start), और आप उसे यहाँ लाइव देखते हैं और अपने हाथ में ले सकते हैं। किसी प्रोजेक्ट से बाहर अपनी स्क्रीन शुरू करने के लिए नीचे एक नाम दें।
+
+An agent starts a screen with olo-screen start, or name one below.
+कोई एजेंट olo-screen start से स्क्रीन शुरू करता है, या नीचे नाम लिखें.
 
 An agent’s screens are filled from its project’s Vault.
 एजेंट की स्क्रीन उसके प्रोजेक्ट की तिजोरी से भरी जाती हैं।
@@ -1952,6 +1967,9 @@ Telegram से पूछ रहे हैं…
 
 Asking for Olo’s latest release
 Olo की नई रिलीज़ पूछी जा रही है
+
+Asking for Olo’s release
+Olo संस्करण जाँचा जा रहा है
 
 Asking how Rex is set up there
 वहाँ Rex के सेटअप की जानकारी ली जा रही है
@@ -4343,6 +4361,9 @@ DNS सर्वर:
 DSL
 DSL
 
+Daemon
+डेमन
+
 Daemon & CLI:
 डेमन और CLI:
 
@@ -5928,6 +5949,9 @@ Feet
 Fetching Chrome
 Chrome लाया जा रहा है
 
+Fetching Olo {}
+Olo {} डाउनलोड हो रहा है
+
 Fetching Olo’s release
 Olo की रिलीज़ लाई जा रही है
 
@@ -6879,6 +6903,9 @@ Held by builds
 Held by the server
 सर्वर की सीमा से रुका
 
+Helper
+सहायक
+
 Here
 यहाँ
 
@@ -7470,6 +7497,12 @@ Installing {}…
 
 Installing…
 इंस्टॉल हो रहा है…
+
+Installs Olo’s host helper for {} into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+{} के लिए Olo होस्ट सहायक को ~/.local/share/olo/rex-link में {} के रूप में इंस्टॉल करता है (SHA-256 सत्यापित).
+
+Installs Olo’s host helper into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+Olo होस्ट सहायक को ~/.local/share/olo/rex-link में {} के रूप में इंस्टॉल करता है (SHA-256 सत्यापित).
 
 Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
 systemd सेवा (KillMode=process, SIGURG हॉट-अपग्रेड) इंस्टॉल करता है, उसे शुरू करता है, और डेमन के जवाब का इंतज़ार करता है।
@@ -8291,6 +8324,9 @@ Last day
 
 Last lines on screen
 स्क्रीन की अंतिम पंक्तियाँ
+
+Last update failed: {}.
+पिछला अपडेट विफल रहा: {}.
 
 Last used
 पिछला उपयोग
@@ -11205,11 +11241,23 @@ Olo हर घंटे नया संस्करण खोजता है�
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo शुरू होने के दो मिनट बाद और फिर हर घंटे नया संस्करण खोजता है।
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+इस होस्ट पर Olo ({}) सभी एजेंटों की स्क्रीन खाते के फ़ोल्डर में रखता है. Olo (चेकसम जाँच के साथ, वॉलपेपर या Chrome के बिना) को ~/.local/share/olo/desktop में {} के रूप में डाउनलोड करता है. कोई स्क्रीन चलते समय कुछ नहीं बदला जाता.
+
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+इस होस्ट पर Olo ({}) सभी एजेंटों की स्क्रीन खाते के फ़ोल्डर में रखता है. Olo {} (चेकसम जाँच के साथ, वॉलपेपर या Chrome के बिना) को ~/.local/share/olo/desktop में {} के रूप में डाउनलोड करता है. कोई स्क्रीन चलते समय कुछ नहीं बदला जाता.
+
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 इस होस्ट पर Olo ({}) हर एजेंट की स्क्रीन खाते के फ़ोल्डर में रखता है। Olo का नवीनतम संस्करण (चेकसम से जांचा गया, वॉलपेपर या Chrome के बिना) {} के रूप में ~/.local/share/olo/desktop में डाउनलोड करता है। कोई स्क्रीन चल रही हो तो कुछ नहीं बदला जाता।
 
 Olo on this host keeps every agent’s screens in the account’s folder.
 इस होस्ट पर Olo हर एजेंट की स्क्रीन खाते के फ़ोल्डर में रखता है।
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+इस होस्ट पर Olo सभी एजेंटों की स्क्रीन खाते के फ़ोल्डर में रखता है. Olo (चेकसम जाँच के साथ, वॉलपेपर या Chrome के बिना) को ~/.local/share/olo/desktop में {} के रूप में डाउनलोड करता है. कोई स्क्रीन चलते समय कुछ नहीं बदला जाता.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+इस होस्ट पर Olo सभी एजेंटों की स्क्रीन खाते के फ़ोल्डर में रखता है. Olo {} (चेकसम जाँच के साथ, वॉलपेपर या Chrome के बिना) को ~/.local/share/olo/desktop में {} के रूप में डाउनलोड करता है. कोई स्क्रीन चलते समय कुछ नहीं बदला जाता.
 
 Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 इस होस्ट पर Olo हर एजेंट की स्क्रीन खाते के फ़ोल्डर में रखता है। Olo का नवीनतम संस्करण (चेकसम से जांचा गया, वॉलपेपर या Chrome के बिना) {} के रूप में ~/.local/share/olo/desktop में डाउनलोड करता है। कोई स्क्रीन चल रही हो तो कुछ नहीं बदला जाता।
@@ -11228,6 +11276,9 @@ Olo upgrades once the build finishes. Your windows stay open.
 
 Olo will download it (about {} MB), install it and reload in place.
 Olo इसे डाउनलोड (लगभग {} MB) और इंस्टॉल करके यहीं रीस्टार्ट होगा।
+
+Olo {} is available: update this computer first
+Olo {} उपलब्ध है: पहले इस कंप्यूटर को अपडेट करें
 
 Olo {} is on the host
 Olo {} होस्ट पर है
@@ -11510,6 +11561,9 @@ Onto:
 
 Open
 खोलें
+
+Open About Olo’s Software Update to update this computer to Olo {} before updating hosts.
+होस्ट अपडेट करने से पहले इस कंप्यूटर को Olo {} पर अपडेट करने के लिए Olo के बारे में में सॉफ़्टवेयर अपडेट खोलें.
 
 Open Bluetooth…
 Bluetooth खोलें…
@@ -14445,6 +14499,9 @@ Set Up
 Set Up Again
 फिर से सेट अप करें
 
+Set Up Again installs the matching host helper and updates Agent Screens.
+फिर सेट अप करें मिलता हुआ होस्ट सहायक इंस्टॉल करता है और एजेंट स्क्रीन अपडेट करता है.
+
 Set Up Again…
 फिर सेट अप करें…
 
@@ -15207,6 +15264,9 @@ Software License
 Software Update
 सॉफ़्टवेयर अपडेट
 
+Software Update…
+सॉफ़्टवेयर अपडेट…
+
 Sol 6.1
 Sol 6.1
 
@@ -15573,11 +15633,17 @@ Stop {n} Screens
 one: {n} स्क्रीन रोकें
 other: {n} स्क्रीन रोकें
 
+Stop {} before updating Agent Screens.
+एजेंट स्क्रीन अपडेट करने से पहले {} बंद करें.
+
 Stop {} of {} Screens
 {} स्क्रीन रोकें ({} में से)
 
 Stop {} to choose its conversation.
 इसकी बातचीत चुनने के लिए {} को रोकें।
+
+Stop {} to update Agent Screens without interrupting running sessions.
+चलते सत्रों को बाधित किए बिना एजेंट स्क्रीन अपडेट करने के लिए {} बंद करें.
 
 Stop “{}” updating itself?
 “{}” का खुद अपडेट होना रोकें?
@@ -17106,6 +17172,9 @@ This account has a two-step password.
 This backup was made by a newer Olo.
 यह बैकअप Olo के नए संस्करण में बनाया गया था।
 
+This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
+Olo Agent Armada के इस बिल्ड में इस प्रकार के होस्ट ({}) के लिए Token Pool नहीं है.
+
 This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 Olo Agent Armada के इस बिल्ड में इस तरह के होस्ट ({}) के लिए कोई सहायक नहीं है।
 
@@ -17236,6 +17305,24 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 यह होस्ट केवल क्रियाओं की एक लगातार श्रेणी निर्यात कर सकता है। पास-पास की क्रियाएँ चुनें, या फ़िल्टर किया गया हिस्सा निर्यात करने के लिए होस्ट पर Olo अपडेट करें।
+
+This host runs Olo {} for Agent Screens. Updating keeps each agent’s screens apart in its own folder.
+यह होस्ट एजेंट स्क्रीन के लिए Olo {} चला रहा है. अपडेट करने से प्रत्येक एजेंट की स्क्रीन अपने फ़ोल्डर में अलग रहती है.
+
+This host runs Olo {} for Agent Screens. Updating to {} brings it in step with the daemon.
+यह होस्ट एजेंट स्क्रीन के लिए Olo {} चला रहा है. {} पर अपडेट करने से यह डेमन के साथ मेल खाता है.
+
+This host runs Olo {} for Agent Screens. Updating to {} keeps each agent’s screens apart in its own folder.
+यह होस्ट एजेंट स्क्रीन के लिए Olo {} चला रहा है. {} पर अपडेट करने से प्रत्येक एजेंट की स्क्रीन अपने फ़ोल्डर में अलग रहती है.
+
+This host runs Olo {}, newer than this app ({})
+यह होस्ट Olo {} चला रहा है, जो इस ऐप ({}) से नया है
+
+This host runs Olo {}, newer than this app ({}). Update this computer before updating this host.
+यह होस्ट Olo {} चला रहा है, जो इस ऐप ({}) से नया है। इस होस्ट को अपडेट करने से पहले इस कंप्यूटर को अपडेट करें।
+
+This host runs Olo {}, which is newer than this app ({}). Running Set Up will replace the daemon with an older build.
+यह होस्ट Olo {} चला रहा है, जो इस ऐप ({}) से नया है। सेट अप चलाने से डेमन पुराने बिल्ड से बदल जाएगा।
 
 This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
 यह होस्ट Olo Agent Armada का पुराना संस्करण चलाता है: वहाँ किसी प्रोजेक्ट के दूसरे एजेंट सिर्फ़ वही इस्तेमाल करते हैं जो उसका लीड एजेंट उनसे साझा करता है। होस्ट को अपडेट करने और उसकी तिजोरी हर एजेंट से साझा करने के लिए उसे फिर से सेट अप करें।
@@ -17561,6 +17648,9 @@ Token Pool asks {} to wait until one resets.
 
 Token Pool can’t read its record of your clients’ settings
 Token Pool आपके क्लाइंट की सेटिंग का अपना रिकॉर्ड नहीं पढ़ सकता
+
+Token Pool could not hand over while requests were in flight and was left running. Press Update once those requests finish.
+अनुरोध चलते समय Token Pool हस्तांतरित नहीं हो सका और चलता रहा. अनुरोध पूरे होने पर अपडेट दबाएँ.
 
 Token Pool couldn’t be opened: {}
 Token Pool नहीं खुल सका: {}
@@ -18213,11 +18303,20 @@ Update
 Update Agent Screens
 एजेंट स्क्रीन अपडेट करें
 
+Update Agent Screens ({} → {})
+एजेंट स्क्रीन अपडेट करें ({} → {})
+
+Update Agent Screens (→ {})
+एजेंट स्क्रीन अपडेट करें (→ {})
+
 Update Interval
 अपडेट का अंतराल
 
 Update Now
 अभी अपडेट करें
+
+Update Olo host helper
+Olo होस्ट सहायक अपडेट करें
 
 Update Olo on the host to attach files to a pin.
 पिन में फ़ाइलें संलग्न करने के लिए होस्ट पर Olo अपडेट करें।
@@ -18264,6 +18363,9 @@ Update Skills
 Update These {}…
 ये {} अपडेट करें…
 
+Update Token Pool
+Token Pool अपडेट करें
+
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 “अपडेट” Rex की रिपॉज़िटरी से नया संस्करण पूछता है और उपलब्ध होने पर उसे इंस्टॉल करता है।
 
@@ -18272,6 +18374,9 @@ Update available
 
 Update every:
 अपडेट का अंतराल:
+
+Update failed: {} ({})
+अपडेट विफल: {} ({})
 
 Update hands over to the new one: nothing it’s answering is cut.
 अपडेट काम नए को सौंप देता है: जिसका जवाब चल रहा है वह नहीं कटता।
@@ -18288,6 +18393,12 @@ olo-armadad और “oa” कमांड अपडेट करें
 Update the power service in Olo Doctor to use these policies.
 इन नीतियों के लिए Olo Doctor में पावर सेवा अपडेट करें।
 
+Update this host: {}
+इस होस्ट को अपडेट करें: {}
+
+Update waiting for running screens to stop ({}): {}
+अपडेट चल रही स्क्रीन के रुकने की प्रतीक्षा में ({}): {}
+
 Updated
 अपडेट हुआ
 
@@ -18300,11 +18411,53 @@ Updated {} · {}
 Updates
 अपडेट
 
+Updates Agent Screens ({} → {}) into ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+एजेंट स्क्रीन ({} → {}) को ~/.local/share/olo/desktop में {} के रूप में अपडेट करता है (चेकसम जाँच के साथ, वॉलपेपर या Chrome के बिना). कोई स्क्रीन चलते समय कुछ नहीं बदला जाता.
+
+Updates Agent Screens in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+एजेंट स्क्रीन को ~/.local/share/olo/desktop में {} के रूप में अपडेट करता है (चेकसम जाँच के साथ, वॉलपेपर या Chrome के बिना). कोई स्क्रीन चलते समय कुछ नहीं बदला जाता.
+
+Updates Agent Screens to {} in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+एजेंट स्क्रीन को {} पर ~/.local/share/olo/desktop में {} के रूप में अपडेट करता है (चेकसम जाँच के साथ, वॉलपेपर या Chrome के बिना). कोई स्क्रीन चलते समय कुछ नहीं बदला जाता.
+
+Updates Token Pool on this host ({} → {}) as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+इस होस्ट पर Token Pool ({} → {}) को {} के रूप में सीधे हस्तांतरण से अपडेट करता है ताकि चलते अनुरोध बिना रुके पूरे हों. खाते और साइन-इन वैसे ही रहते हैं.
+
+Updates Token Pool on this host as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+इस होस्ट पर Token Pool को {} के रूप में सीधे हस्तांतरण से अपडेट करता है ताकि चलते अनुरोध बिना रुके पूरे हों. खाते और साइन-इन वैसे ही रहते हैं.
+
+Updates Token Pool on this host to {} as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+इस होस्ट पर Token Pool को {} पर {} के रूप में सीधे हस्तांतरण से अपडेट करता है ताकि चलते अनुरोध बिना रुके पूरे हों. खाते और साइन-इन वैसे ही रहते हैं.
+
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 अपडेट डाउनलोड होने के बाद कंप्यूटर रीस्टार्ट होने पर इंस्टॉल होंगे।
 
 Update…
 अपडेट करें…
+
+Updating Agent Screens brings it in step with the daemon.
+एजेंट स्क्रीन अपडेट करने से यह डेमन के साथ मेल खाता है.
+
+Updating Agent Screens enables taking control and stopping screens cleanly.
+एजेंट स्क्रीन अपडेट करने से नियंत्रण लेना और स्क्रीन सही से बंद करना संभव होता है.
+
+Updating Agent Screens in the background…
+पृष्ठभूमि में एजेंट स्क्रीन अपडेट हो रहा है…
+
+Updating Agent Screens keeps each agent’s screens apart in its own folder.
+एजेंट स्क्रीन अपडेट करने से प्रत्येक एजेंट की स्क्रीन अपने फ़ोल्डर में अलग रहती है.
+
+Updating Agent Screens to {} brings it in step with the daemon.
+एजेंट स्क्रीन को {} पर अपडेट करने से यह डेमन के साथ मेल खाता है.
+
+Updating Agent Screens to {} enables taking control and stopping screens cleanly.
+एजेंट स्क्रीन को {} पर अपडेट करने से नियंत्रण लेना और स्क्रीन सही से बंद करना संभव होता है.
+
+Updating Agent Screens to {} keeps each agent’s screens apart in its own folder.
+एजेंट स्क्रीन को {} पर अपडेट करने से प्रत्येक एजेंट की स्क्रीन अपने फ़ोल्डर में अलग रहती है.
+
+Updating {}…
+{} अपडेट हो रहा है…
 
 Updating…
 अपडेट हो रहा है…
@@ -18348,11 +18501,23 @@ Upload stopped: nothing of it is left on the host.
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 {} के फ़ोल्डर में अपलोड किया गया (अब कोई दूसरा एजेंट दिख रहा है, इसलिए कुछ टाइप नहीं हुआ): {}
 
+Uploading Olo’s host helper failed.
+Olo होस्ट सहायक अपलोड करना विफल रहा.
+
+Uploading Olo’s host helper…
+Olo होस्ट सहायक अपलोड हो रहा है…
+
 Uploading Olo’s screen helper failed.
 Olo स्क्रीन हेल्पर अपलोड करना विफल रहा।
 
 Uploading Olo’s screen helper…
 Olo स्क्रीन हेल्पर अपलोड हो रहा है…
+
+Uploading Token Pool failed.
+Token Pool अपलोड करना विफल रहा.
+
+Uploading Token Pool…
+Token Pool अपलोड हो रहा है…
 
 Uploading binary over SSH failed.
 SSH से बाइनरी अपलोड करना विफल रहा।
@@ -18627,6 +18792,9 @@ Video is decoded on the processor. {}
 View
 दृश्य
 
+View Screens
+स्क्रीन देखें
+
 View Source
 स्रोत देखें
 
@@ -18714,6 +18882,9 @@ Waiting for it…
 Waiting for power
 बिजली की प्रतीक्षा
 
+Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
+चल रही स्क्रीन के बंद होने की प्रतीक्षा: {}. चलते सत्रों को बाधित किए बिना अपडेट करने के लिए उन्हें बंद करें.
+
 Waiting for the host
 होस्ट की प्रतीक्षा
 
@@ -18755,6 +18926,9 @@ Waiting for {} and {} more
 
 Waiting for {} sign-in URL from host…
 होस्ट से {} लॉगिन URL का इंतज़ार…
+
+Waiting for {} to stop
+{} के बंद होने की प्रतीक्षा
 
 Waiting for {}…
 {} की प्रतीक्षा…
@@ -22078,6 +22252,9 @@ other: {n} कार्यरत
 
 {} failed as it started (exit {}).
 {} शुरू होते ही विफल रहा (एग्ज़िट {})।
+
+{} failed: {}. Press Update to try again.
+{} विफल: {}. फिर से कोशिश करने के लिए अपडेट दबाएँ.
 
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 एक साथ {} फ़ाइलें Olo Agent Armada की सीमा से ज़्यादा हैं (अधिकतम {})।

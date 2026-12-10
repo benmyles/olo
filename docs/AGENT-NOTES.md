@@ -8361,6 +8361,26 @@ above is of the days before). What met:
   account's default has no Token Pool and asks none (HACKING, "A daemon
   that isn't the account's own has no Token Pool");
   `OLO_ARMADA_POOL_SOCK` names one for it.
+- **Host piece lockstep and release stamping (2026-12-10, host-sync).**
+  Release builds pass `OLO_RELEASE_TAG` and `OLO_RELEASE_VERSION` into
+  Cargo so `olo-armadad`, `olo-armada`, `olo-rex-link`, and
+  `olo-pool-host` know their exact release `X` (dev builds leave both
+  unset and set `DaemonStatus::is_release = false`, so dev/test daemons
+  never download release archives or mark release-mismatch updates
+  pending). `tools/dev/host-upgrade` now also upgrades the host's
+  `olo-pool-host` (using safe in-place `{"do":"upgrade"}` handover that
+  restores the previous symlink on any error or deferral without ever
+  stopping/restarting the running pool) and Olo-marked Armada skills
+  alongside `olo-rex-link`, `olo-armadad`, and Agent Screens. For
+  remote hosts under `olo-agent-armada`, Set Up Again… installs the
+  new daemon, helper, Token Pool (when installed), and Agent Screens
+  with `--tag X --no-chrome`, and the upgraded release daemon also
+  catches up Skills and Agent Screens automatically on start (parking
+  on inotify + condvar while any screen runs and completing when it
+  stops). Scratch integration tests in `apps/armadad/tests/host_sync.rs`
+  enable the worker on a non-default `OLO_ARMADA_STATE_DIR` via
+  `OLO_ARMADA_TEST_HOST_SYNC=1` + `OLO_ARMADA_TEST_RELEASE_TAG` against
+  stand-in helpers and never touch the live account, pool, or screens.
 - **A host's installed `~/.local/share/olo/desktop` bundle can lag
   `olo-armadad` and break per-agent screen isolation (2026-12-10,
   screens-shared).** `olo-armadad` isolates each agent's screens by

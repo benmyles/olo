@@ -772,6 +772,13 @@ impl ArmadaApp {
                     self.tell_advanced(&agent.tree_id, &agent.handle, crate::advanced::AdvancedMsg::Conversation(crate::advanced::ConversationMsg::Show));
                 }
             }
+            ActivityTarget::HostUpdate => {
+                if let Some(action) = self.host_update_banner().and_then(|b| b.action) {
+                    self.message(Msg::RunUpdateAction(action), cx);
+                } else {
+                    self.message(Msg::SelectTab(MainTab::Screens.index()), cx);
+                }
+            }
             ActivityTarget::Unknown => {}
         }
         cx.invalidate();

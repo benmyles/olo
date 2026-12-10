@@ -1063,6 +1063,18 @@ Agentschermen
 Agent Screens Aren’t Set Up on {}
 Agentschermen zijn niet ingesteld op {}
 
+Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
+Agentschermen wacht tot actieve schermen stoppen: {}. Actieve schermen zijn niet onderbroken.
+
+Agent Screens waits for running screens to stop: {}.
+Agentschermen wacht tot actieve schermen stoppen: {}.
+
+Agent Screens will update automatically once {} stops. Running screens were not interrupted.
+Agentschermen wordt automatisch bijgewerkt zodra {} stopt. Actieve schermen zijn niet onderbroken.
+
+Agent Screens:
+Agentschermen:
+
 Agent Settings
 Agentinstellingen
 
@@ -1482,6 +1494,9 @@ Een agent start een scherm als hij een grafische app of een browser nodig heeft 
 
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
 Een agent start een scherm als hij een grafische app of een browser nodig heeft (olo-screen start), en u kijkt hier live mee en kunt het overnemen. Geef hieronder een naam op om er zelf een te starten, buiten elk project.
+
+An agent starts a screen with olo-screen start, or name one below.
+Een agent start een scherm met olo-screen start, of geef er hieronder een naam aan.
 
 An agent’s screens are filled from its project’s Vault.
 De schermen van een agent worden gevuld uit de kluis van zijn project.
@@ -1952,6 +1967,9 @@ Telegram raadplegen…
 
 Asking for Olo’s latest release
 Olo’s nieuwste release opvragen
+
+Asking for Olo’s release
+Olo-versie opvragen
 
 Asking how Rex is set up there
 Controleren hoe Rex daar is ingesteld
@@ -4343,6 +4361,9 @@ DNS-servers:
 DSL
 DSL
 
+Daemon
+Daemon
+
 Daemon & CLI:
 Daemon en CLI:
 
@@ -5928,6 +5949,9 @@ Voet
 Fetching Chrome
 Chrome ophalen
 
+Fetching Olo {}
+Olo {} ophalen
+
 Fetching Olo’s release
 Olo’s release ophalen
 
@@ -6879,6 +6903,9 @@ Bezet door builds
 Held by the server
 Opgehouden door de server
 
+Helper
+Hulpprogramma
+
 Here
 Hier
 
@@ -7470,6 +7497,12 @@ Installing {}…
 
 Installing…
 Installeren…
+
+Installs Olo’s host helper for {} into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+Installeert Olo’s hosthulpprogramma voor {} in ~/.local/share/olo/rex-link als {} (gecontroleerd met SHA-256).
+
+Installs Olo’s host helper into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+Installeert Olo’s hosthulpprogramma in ~/.local/share/olo/rex-link als {} (gecontroleerd met SHA-256).
 
 Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
 Installeert de systemd-dienst (KillMode=process, hot-upgrade via SIGURG), start hem en wacht tot de daemon antwoordt.
@@ -8291,6 +8324,9 @@ Afgelopen dag
 
 Last lines on screen
 Laatste regels op het scherm
+
+Last update failed: {}.
+Laatste update mislukt: {}.
 
 Last used
 Laatst gebruikt
@@ -11205,11 +11241,23 @@ Olo controleert elk uur op een nieuwere versie.
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo controleert twee minuten na het starten op een nieuwere versie en daarna elk uur.
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo op deze host ({}) bewaart de schermen van alle agents in de accountmap. Downloadt Olo (gecontroleerd op controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm draait.
+
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo op deze host ({}) bewaart de schermen van alle agents in de accountmap. Downloadt Olo {} (gecontroleerd op controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm draait.
+
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo op deze host ({}) bewaart de schermen van elke agent in de map van het account. Downloadt de nieuwste Olo-versie (gecontroleerd met de controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm actief is.
 
 Olo on this host keeps every agent’s screens in the account’s folder.
 Olo op deze host bewaart de schermen van elke agent in de map van het account.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo op deze host bewaart de schermen van alle agents in de accountmap. Downloadt Olo (gecontroleerd op controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm draait.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo op deze host bewaart de schermen van alle agents in de accountmap. Downloadt Olo {} (gecontroleerd op controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm draait.
 
 Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo op deze host bewaart de schermen van elke agent in de map van het account. Downloadt de nieuwste Olo-versie (gecontroleerd met de controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm actief is.
@@ -11228,6 +11276,9 @@ Olo werkt bij zodra de build klaar is. Uw vensters blijven open.
 
 Olo will download it (about {} MB), install it and reload in place.
 Olo downloadt de versie (ongeveer {} MB), installeert deze en herstart ter plekke.
+
+Olo {} is available: update this computer first
+Olo {} is beschikbaar: werk eerst deze computer bij
 
 Olo {} is on the host
 Olo {} staat op de host
@@ -11510,6 +11561,9 @@ Naar:
 
 Open
 Openen
+
+Open About Olo’s Software Update to update this computer to Olo {} before updating hosts.
+Open Software-update in Over Olo om deze computer naar Olo {} bij te werken voordat je hosts bijwerkt.
 
 Open Bluetooth…
 Bluetooth openen…
@@ -14445,6 +14499,9 @@ Instellen
 Set Up Again
 Opnieuw instellen
 
+Set Up Again installs the matching host helper and updates Agent Screens.
+Opnieuw instellen installeert het bijbehorende hosthulpprogramma en werkt Agentschermen bij.
+
 Set Up Again…
 Opnieuw instellen…
 
@@ -15207,6 +15264,9 @@ Softwarelicentie
 Software Update
 Software-update
 
+Software Update…
+Software-update…
+
 Sol 6.1
 Sol 6.1
 
@@ -15573,11 +15633,17 @@ Stop {n} Screens
 one: {n} scherm stoppen
 other: {n} schermen stoppen
 
+Stop {} before updating Agent Screens.
+Stop {} voordat je Agentschermen bijwerkt.
+
 Stop {} of {} Screens
 {} van {} schermen stoppen
 
 Stop {} to choose its conversation.
 Stop {} om het gesprek te kiezen.
+
+Stop {} to update Agent Screens without interrupting running sessions.
+Stop {} om Agentschermen bij te werken zonder actieve sessies te onderbreken.
 
 Stop “{}” updating itself?
 Stoppen met het automatisch bijwerken van ‘{}’?
@@ -17106,6 +17172,9 @@ Dit account heeft een wachtwoord voor tweestapsverificatie.
 This backup was made by a newer Olo.
 Deze back-up is gemaakt met een nieuwere versie van Olo.
 
+This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
+Deze build van Olo Agent Armada bevat geen Token Pool voor dit soort host ({}).
+
 This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 Deze build van Olo Agent Armada heeft geen hulpprogramma voor een host van dit soort ({}).
 
@@ -17236,6 +17305,24 @@ Deze host is niet via SSH bereikbaar: de accountstatus kan vanaf hier niet worde
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Deze host kan alleen een aaneengesloten reeks acties exporteren. Selecteer aangrenzende acties, of werk Olo op de host bij om een gefilterde selectie te exporteren.
+
+This host runs Olo {} for Agent Screens. Updating keeps each agent’s screens apart in its own folder.
+Deze host draait Olo {} voor Agentschermen. Bijwerken houdt de schermen van elke agent gescheiden in een eigen map.
+
+This host runs Olo {} for Agent Screens. Updating to {} brings it in step with the daemon.
+Deze host draait Olo {} voor Agentschermen. Bijwerken naar {} brengt het op één lijn met de daemon.
+
+This host runs Olo {} for Agent Screens. Updating to {} keeps each agent’s screens apart in its own folder.
+Deze host draait Olo {} voor Agentschermen. Bijwerken naar {} houdt de schermen van elke agent gescheiden in een eigen map.
+
+This host runs Olo {}, newer than this app ({})
+Deze host draait Olo {}, nieuwer dan deze app ({})
+
+This host runs Olo {}, newer than this app ({}). Update this computer before updating this host.
+Deze host draait Olo {}, nieuwer dan deze app ({}). Werk eerst deze computer bij voordat je deze host bijwerkt.
+
+This host runs Olo {}, which is newer than this app ({}). Running Set Up will replace the daemon with an older build.
+Deze host draait Olo {}, nieuwer dan deze app ({}). Instellen uitvoeren vervangt de daemon door een oudere build.
 
 This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
 Deze host draait een ouder Olo Agent Armada: daar gebruiken andere agenten van een project alleen wat de hoofdagent met hen deelt. Stel de host opnieuw in om hem bij te werken en zijn kluis met elke agent te delen.
@@ -17561,6 +17648,9 @@ Token Pool vraagt {} te wachten totdat er een quotum wordt vernieuwd.
 
 Token Pool can’t read its record of your clients’ settings
 Token Pool kan zijn overzicht van de instellingen van je clients niet lezen
+
+Token Pool could not hand over while requests were in flight and was left running. Press Update once those requests finish.
+Token Pool kon niet overdragen tijdens lopende verzoeken en bleef draaien. Klik op Bijwerken zodra deze klaar zijn.
 
 Token Pool couldn’t be opened: {}
 Token Pool kon niet worden geopend: {}
@@ -18213,11 +18303,20 @@ Bijwerken
 Update Agent Screens
 Agentschermen bijwerken
 
+Update Agent Screens ({} → {})
+Agentschermen bijwerken ({} → {})
+
+Update Agent Screens (→ {})
+Agentschermen bijwerken (→ {})
+
 Update Interval
 Update-interval
 
 Update Now
 Nu bijwerken
+
+Update Olo host helper
+Olo-hosthulpprogramma bijwerken
 
 Update Olo on the host to attach files to a pin.
 Werk Olo bij op de host om bestanden aan een pin toe te voegen.
@@ -18264,6 +18363,9 @@ Skills bijwerken
 Update These {}…
 Deze {} bijwerken…
 
+Update Token Pool
+Token Pool bijwerken
+
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 Bijwerken vraagt bij de pakketbron van Rex om een nieuwere versie en installeert deze als die er is.
 
@@ -18272,6 +18374,9 @@ Update beschikbaar
 
 Update every:
 Bijwerken om de:
+
+Update failed: {} ({})
+Bijwerken mislukt: {} ({})
 
 Update hands over to the new one: nothing it’s answering is cut.
 Bijwerken draagt het werk over aan de nieuwe: niets wat hij beantwoordt wordt afgebroken.
@@ -18288,6 +18393,12 @@ olo-armadad en de opdracht ‘oa’ bijwerken
 Update the power service in Olo Doctor to use these policies.
 Werk de energiedienst bij in Olo Doctor om deze regels te gebruiken.
 
+Update this host: {}
+Deze host bijwerken: {}
+
+Update waiting for running screens to stop ({}): {}
+Update wacht op actieve schermen ({}): {}
+
 Updated
 Bijgewerkt
 
@@ -18300,11 +18411,53 @@ Bijgewerkt {} · {}
 Updates
 Updates
 
+Updates Agent Screens ({} → {}) into ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Werkt Agentschermen ({} → {}) bij in ~/.local/share/olo/desktop als {} (gecontroleerd op controlesom, zonder achtergronden of Chrome). Er wordt niets vervangen zolang een scherm draait.
+
+Updates Agent Screens in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Werkt Agentschermen bij in ~/.local/share/olo/desktop als {} (gecontroleerd op controlesom, zonder achtergronden of Chrome). Er wordt niets vervangen zolang een scherm draait.
+
+Updates Agent Screens to {} in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+Werkt Agentschermen bij naar {} in ~/.local/share/olo/desktop als {} (gecontroleerd op controlesom, zonder achtergronden of Chrome). Er wordt niets vervangen zolang een scherm draait.
+
+Updates Token Pool on this host ({} → {}) as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Werkt Token Pool op deze host ({} → {}) bij als {} met directe overdracht zodat lopende verzoeken zonder onderbreking afronden. Accounts en aanmeldingen blijven behouden.
+
+Updates Token Pool on this host as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Werkt Token Pool op deze host bij als {} met directe overdracht zodat lopende verzoeken zonder onderbreking afronden. Accounts en aanmeldingen blijven behouden.
+
+Updates Token Pool on this host to {} as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+Werkt Token Pool op deze host bij naar {} als {} met directe overdracht zodat lopende verzoeken zonder onderbreking afronden. Accounts en aanmeldingen blijven behouden.
+
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 De updates zijn gedownload en worden geïnstalleerd zodra u de computer herstart.
 
 Update…
 Bijwerken…
+
+Updating Agent Screens brings it in step with the daemon.
+Agentschermen bijwerken brengt het op één lijn met de daemon.
+
+Updating Agent Screens enables taking control and stopping screens cleanly.
+Agentschermen bijwerken maakt besturing overnemen en netjes stoppen mogelijk.
+
+Updating Agent Screens in the background…
+Agentschermen wordt op de achtergrond bijgewerkt…
+
+Updating Agent Screens keeps each agent’s screens apart in its own folder.
+Agentschermen bijwerken houdt de schermen van elke agent gescheiden in een eigen map.
+
+Updating Agent Screens to {} brings it in step with the daemon.
+Agentschermen bijwerken naar {} brengt het op één lijn met de daemon.
+
+Updating Agent Screens to {} enables taking control and stopping screens cleanly.
+Agentschermen bijwerken naar {} maakt besturing overnemen en netjes stoppen mogelijk.
+
+Updating Agent Screens to {} keeps each agent’s screens apart in its own folder.
+Agentschermen bijwerken naar {} houdt de schermen van elke agent gescheiden in een eigen map.
+
+Updating {}…
+{} bijwerken…
 
 Updating…
 Bijwerken…
@@ -18348,11 +18501,23 @@ Upload gestopt: er blijft niets van over op de host.
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 Geüpload naar de map van {} (er wordt nu een andere agent getoond, dus er is niets getypt): {}
 
+Uploading Olo’s host helper failed.
+Uploaden van Olo’s hosthulpprogramma mislukt.
+
+Uploading Olo’s host helper…
+Olo’s hosthulpprogramma uploaden…
+
 Uploading Olo’s screen helper failed.
 Uploaden van Olo’s schermhulp is mislukt.
 
 Uploading Olo’s screen helper…
 Olo’s schermhulp uploaden…
+
+Uploading Token Pool failed.
+Uploaden van Token Pool mislukt.
+
+Uploading Token Pool…
+Token Pool uploaden…
 
 Uploading binary over SSH failed.
 Het uploaden van het binaire bestand via SSH is mislukt.
@@ -18627,6 +18792,9 @@ De processor decodeert de video. {}
 View
 Weergave
 
+View Screens
+Schermen bekijken
+
 View Source
 Bron weergeven
 
@@ -18714,6 +18882,9 @@ Wachten…
 Waiting for power
 Wachten op netvoeding
 
+Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
+Wacht tot actieve schermen stoppen: {}. Stop ze om bij te werken zonder actieve sessies te onderbreken.
+
 Waiting for the host
 Wacht op de host
 
@@ -18755,6 +18926,9 @@ Wacht op {} en {} andere
 
 Waiting for {} sign-in URL from host…
 Wachten op de aanmeld-URL voor {} van de host…
+
+Waiting for {} to stop
+Wachten tot {} stopt
 
 Waiting for {}…
 Wacht op {}…
@@ -22078,6 +22252,9 @@ inspanning {}
 
 {} failed as it started (exit {}).
 {} mislukte bij het starten (exit {}).
+
+{} failed: {}. Press Update to try again.
+{} mislukt: {}. Klik op Bijwerken om het opnieuw te proberen.
 
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 {} bestanden tegelijk is meer dan Olo Agent Armada plakt (hooguit {}).

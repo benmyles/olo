@@ -1057,6 +1057,18 @@ Agent Screens
 Agent Screens Aren’t Set Up on {}
 {} にエージェント画面が設定されていません
 
+Agent Screens waiting for running screens to stop: {}. Running screens were not interrupted.
+エージェント画面は実行中の画面の停止を待っています: {}。実行中の画面は中断されませんでした。
+
+Agent Screens waits for running screens to stop: {}.
+エージェント画面は実行中の画面の停止を待っています: {}。
+
+Agent Screens will update automatically once {} stops. Running screens were not interrupted.
+{} が停止するとエージェント画面は自動的に更新されます。実行中の画面は中断されませんでした。
+
+Agent Screens:
+エージェント画面:
+
 Agent Settings
 エージェント設定
 
@@ -1476,6 +1488,9 @@ An agent starts a screen when it needs a graphical app or a browser (olo-screen 
 
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
 エージェントはグラフィカルなアプリやブラウザーが必要になると画面を起動し（olo-screen start）、あなたはここでその様子をライブで見て、操作を引き継げます。どのプロジェクトにも属さない画面を自分で起動するには、下で名前を付けてください。
+
+An agent starts a screen with olo-screen start, or name one below.
+エージェントは olo-screen start で画面を起動します。下から名前を付けて起動もできます。
 
 An agent’s screens are filled from its project’s Vault.
 エージェントの画面は、そのプロジェクトの保管庫から入力されます。
@@ -1944,6 +1959,9 @@ Telegramに問い合わせ中…
 
 Asking for Olo’s latest release
 Olo の最新リリースを確認中
+
+Asking for Olo’s release
+Olo リリースを確認中
 
 Asking how Rex is set up there
 リモートのRex設定を確認中
@@ -4318,6 +4336,9 @@ DNSサーバー:
 DSL
 DSL
 
+Daemon
+デーモン
+
 Daemon & CLI:
 デーモンと CLI:
 
@@ -5887,6 +5908,9 @@ Feet
 Fetching Chrome
 Chrome を取得中
 
+Fetching Olo {}
+Olo {} を取得中
+
 Fetching Olo’s release
 Olo のリリースを取得中
 
@@ -6838,6 +6862,9 @@ Held by builds
 Held by the server
 サーバー側で待機
 
+Helper
+ヘルパー
+
 Here
 ここ
 
@@ -7425,6 +7452,12 @@ Installing {}…
 
 Installing…
 インストール中…
+
+Installs Olo’s host helper for {} into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+{} 用の Olo ホストヘルパーを ~/.local/share/olo/rex-link へ {} としてインストールします（SHA-256 検証済み）。
+
+Installs Olo’s host helper into ~/.local/share/olo/rex-link as {} (verified by SHA-256).
+Olo ホストヘルパーを ~/.local/share/olo/rex-link へ {} としてインストールします（SHA-256 検証済み）。
 
 Installs the systemd service (KillMode=process, SIGURG hot-upgrade), starts it, and waits for the daemon to answer.
 systemd サービス（KillMode=process、SIGURG によるホットアップグレード）をインストールして起動し、デーモンが応答するのを待ちます。
@@ -8244,6 +8277,9 @@ Last day
 
 Last lines on screen
 画面の最後の行
+
+Last update failed: {}.
+前回の更新に失敗しました: {}。
 
 Last used
 最後の利用
@@ -11158,11 +11194,23 @@ Oloは1時間ごとに新しいリリースを確認します。
 Olo looks for a newer release two minutes after it starts, then every hour.
 Oloは起動の2分後、その後は1時間ごとに新しいリリースを確認します。
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+このホストの Olo（{}）は全エージェントの画面をアカウントのフォルダーに保存します。Olo（チェックサム検証済み、壁紙と Chrome を除く）を ~/.local/share/olo/desktop へ {} としてダウンロードします。画面の実行中は置き換えません。
+
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+このホストの Olo（{}）は全エージェントの画面をアカウントのフォルダーに保存します。Olo {}（チェックサム検証済み、壁紙と Chrome を除く）を ~/.local/share/olo/desktop へ {} としてダウンロードします。画面の実行中は置き換えません。
+
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 このホストの Olo ({}) はすべてのエージェントの画面をアカウントのフォルダに保存しています。Olo の最新リリース（チェックサム検証済み、壁紙と Chrome を除く）を {} として ~/.local/share/olo/desktop にダウンロードします。実行中の画面がある間は何も置き換えません。
 
 Olo on this host keeps every agent’s screens in the account’s folder.
 このホストの Olo はすべてのエージェントの画面をアカウントのフォルダに保存しています。
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+このホストの Olo は全エージェントの画面をアカウントのフォルダーに保存します。Olo（チェックサム検証済み、壁紙と Chrome を除く）を ~/.local/share/olo/desktop へ {} としてダウンロードします。画面の実行中は置き換えません。
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+このホストの Olo は全エージェントの画面をアカウントのフォルダーに保存します。Olo {}（チェックサム検証済み、壁紙と Chrome を除く）を ~/.local/share/olo/desktop へ {} としてダウンロードします。画面の実行中は置き換えません。
 
 Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 このホストの Olo はすべてのエージェントの画面をアカウントのフォルダに保存しています。Olo の最新リリース（チェックサム検証済み、壁紙と Chrome を除く）を {} として ~/.local/share/olo/desktop にダウンロードします。実行中の画面がある間は何も置き換えません。
@@ -11181,6 +11229,9 @@ Olo upgrades once the build finishes. Your windows stay open.
 
 Olo will download it (about {} MB), install it and reload in place.
 Oloがダウンロード（約{} MB）してインストールし、その場で再起動します。
+
+Olo {} is available: update this computer first
+Olo {} が利用可能です: 先にこのコンピューターを更新してください
 
 Olo {} is on the host
 Olo {} はホストにあります
@@ -11463,6 +11514,9 @@ Onto:
 
 Open
 開く
+
+Open About Olo’s Software Update to update this computer to Olo {} before updating hosts.
+ホストを更新する前に、Olo についてのソフトウェアアップデートからこのコンピューターを Olo {} に更新してください。
 
 Open Bluetooth…
 Bluetoothを開く…
@@ -14389,6 +14443,9 @@ Set Up
 Set Up Again
 もう一度設定
 
+Set Up Again installs the matching host helper and updates Agent Screens.
+設定し直すと対応するホストヘルパーをインストールし、エージェント画面を更新します。
+
 Set Up Again…
 設定し直す…
 
@@ -15151,6 +15208,9 @@ Software License
 Software Update
 ソフトウェアアップデート
 
+Software Update…
+ソフトウェアアップデート…
+
 Sol 6.1
 Sol 6.1
 
@@ -15514,11 +15574,17 @@ Stop the upload: what came of it is taken away on the host.
 Stop {n} Screens
 other: 画面 {n} 個を停止
 
+Stop {} before updating Agent Screens.
+エージェント画面を更新する前に {} を停止してください。
+
 Stop {} of {} Screens
 画面 {} 個を停止（全 {} 個中）
 
 Stop {} to choose its conversation.
 会話を選ぶには{}を停止してください。
+
+Stop {} to update Agent Screens without interrupting running sessions.
+実行中のセッションを中断せずにエージェント画面を更新するには {} を停止してください。
 
 Stop “{}” updating itself?
 「{}」の自動更新を停止しますか？
@@ -17041,6 +17107,9 @@ This account has a two-step password.
 This backup was made by a newer Olo.
 このバックアップは新しいバージョンのOloで作成されています。
 
+This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
+この Olo Agent Armada ビルドにはこの種類のホスト（{}）向けの Token Pool が含まれていません。
+
 This build of Olo Agent Armada carries no helper for a host of this kind ({}).
 この Olo Agent Armada のビルドには、この種類のホスト（{}）用のヘルパーがありません。
 
@@ -17160,6 +17229,24 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 このホストは連続した範囲のアクションしか書き出せません。隣り合うアクションを選択するか、絞り込んだ一部を書き出すにはホストの Olo をアップデートしてください。
+
+This host runs Olo {} for Agent Screens. Updating keeps each agent’s screens apart in its own folder.
+このホストはエージェント画面に Olo {} を使用しています。更新すると各エージェントの画面が個別のフォルダーに分離されます。
+
+This host runs Olo {} for Agent Screens. Updating to {} brings it in step with the daemon.
+このホストはエージェント画面に Olo {} を使用しています。{} に更新するとデーモンと一致します。
+
+This host runs Olo {} for Agent Screens. Updating to {} keeps each agent’s screens apart in its own folder.
+このホストはエージェント画面に Olo {} を使用しています。{} に更新すると各エージェントの画面が個別のフォルダーに分離されます。
+
+This host runs Olo {}, newer than this app ({})
+このホストは Olo {} を実行中で、このアプリ ({}) より新しいバージョンです
+
+This host runs Olo {}, newer than this app ({}). Update this computer before updating this host.
+このホストは Olo {} を実行中で、このアプリ ({}) より新しいバージョンです。このホストを更新する前にこのコンピュータを更新してください。
+
+This host runs Olo {}, which is newer than this app ({}). Running Set Up will replace the daemon with an older build.
+このホストは Olo {} を実行中で、このアプリ ({}) より新しいバージョンです。設定を実行するとデーモンが古いビルドに置き換わります。
 
 This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.
 このホストでは古い Olo Agent Armada が動いています。そこでは、プロジェクトのほかのエージェントはリードエージェントが共有したものしか使えません。ホストを設定し直して更新すると、保管庫をすべてのエージェントと共有できます。
@@ -17484,6 +17571,9 @@ Token Pool asks {} to wait until one resets.
 
 Token Pool can’t read its record of your clients’ settings
 Token Pool はクライアント設定の記録を読み取れません
+
+Token Pool could not hand over while requests were in flight and was left running. Press Update once those requests finish.
+進行中のリクエストがあったため Token Pool を引き継げず、そのまま稼働を続けました。完了後にアップデートを押してください。
 
 Token Pool couldn’t be opened: {}
 Token Pool を開けませんでした: {}
@@ -18136,11 +18226,20 @@ Update
 Update Agent Screens
 エージェント画面を更新
 
+Update Agent Screens ({} → {})
+エージェント画面を更新（{} → {}）
+
+Update Agent Screens (→ {})
+エージェント画面を更新（→ {}）
+
 Update Interval
 更新間隔
 
 Update Now
 今すぐ更新
+
+Update Olo host helper
+Olo ホストヘルパーを更新
 
 Update Olo on the host to attach files to a pin.
 ピンにファイルを添付するには、ホストの Olo を更新してください。
@@ -18187,6 +18286,9 @@ Update Skills
 Update These {}…
 この{}件を更新…
 
+Update Token Pool
+Token Pool を更新
+
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 「アップデート」を実行すると、Rexのリポジトリで新しいバージョンを確認し、あればインストールします。
 
@@ -18195,6 +18297,9 @@ Update available
 
 Update every:
 更新間隔:
+
+Update failed: {} ({})
+更新に失敗: {}（{}）
 
 Update hands over to the new one: nothing it’s answering is cut.
 「アップデート」で新しいものに引き継ぎます。応答中のものは途切れません。
@@ -18211,6 +18316,12 @@ olo-armadad と “oa” コマンドを更新
 Update the power service in Olo Doctor to use these policies.
 この制御を使うには、Olo Doctorで電源サービスを更新してください。
 
+Update this host: {}
+このホストを更新: {}
+
+Update waiting for running screens to stop ({}): {}
+実行中の画面の停止待ち（{}）: {}
+
 Updated
 更新済み
 
@@ -18223,11 +18334,53 @@ Updated {} · {}
 Updates
 更新
 
+Updates Agent Screens ({} → {}) into ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+エージェント画面（{} → {}）を ~/.local/share/olo/desktop へ {} として更新します（チェックサム検証済み、壁紙と Chrome を除く）。画面の実行中は置き換えません。
+
+Updates Agent Screens in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+エージェント画面を ~/.local/share/olo/desktop へ {} として更新します（チェックサム検証済み、壁紙と Chrome を除く）。画面の実行中は置き換えません。
+
+Updates Agent Screens to {} in ~/.local/share/olo/desktop as {} (checked against its checksum, without wallpapers or Chrome). Nothing is replaced while a screen is running.
+エージェント画面を {} へ ~/.local/share/olo/desktop に {} として更新します（チェックサム検証済み、壁紙と Chrome を除く）。画面の実行中は置き換えません。
+
+Updates Token Pool on this host ({} → {}) as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+このホストの Token Pool（{} → {}）を {} としてインプレース引き継ぎで更新し、実行中のリクエストを中断せずに完了させます。アカウントとサインインは保持されます。
+
+Updates Token Pool on this host as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+このホストの Token Pool を {} としてインプレース引き継ぎで更新し、実行中のリクエストを中断せずに完了させます。アカウントとサインインは保持されます。
+
+Updates Token Pool on this host to {} as {} using in-place handover so running requests finish without interruption. Accounts and sign-ins are kept as they are.
+このホストの Token Pool を {} へ {} としてインプレース引き継ぎで更新し、実行中のリクエストを中断せずに完了させます。アカウントとサインインは保持されます。
+
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 更新のダウンロードが完了しました。コンピューターを再起動するとインストールします。
 
 Update…
 アップデート…
+
+Updating Agent Screens brings it in step with the daemon.
+エージェント画面を更新するとデーモンと一致します。
+
+Updating Agent Screens enables taking control and stopping screens cleanly.
+エージェント画面を更新すると操作の引き継ぎと安全な停止が有効になります。
+
+Updating Agent Screens in the background…
+バックグラウンドでエージェント画面を更新中…
+
+Updating Agent Screens keeps each agent’s screens apart in its own folder.
+エージェント画面を更新すると各エージェントの画面が個別のフォルダーに分離されます。
+
+Updating Agent Screens to {} brings it in step with the daemon.
+エージェント画面を {} に更新するとデーモンと一致します。
+
+Updating Agent Screens to {} enables taking control and stopping screens cleanly.
+エージェント画面を {} に更新すると操作の引き継ぎと安全な停止が有効になります。
+
+Updating Agent Screens to {} keeps each agent’s screens apart in its own folder.
+エージェント画面を {} に更新すると各エージェントの画面が個別のフォルダーに分離されます。
+
+Updating {}…
+{} を更新中…
 
 Updating…
 更新中…
@@ -18271,11 +18424,23 @@ Upload stopped: nothing of it is left on the host.
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 {} のフォルダーにアップロードしました（いまは別のエージェントが表示されているため、何も入力していません）：{}
 
+Uploading Olo’s host helper failed.
+Olo ホストヘルパーのアップロードに失敗しました。
+
+Uploading Olo’s host helper…
+Olo ホストヘルパーをアップロード中…
+
 Uploading Olo’s screen helper failed.
 Olo 画面ヘルパーのアップロードに失敗しました。
 
 Uploading Olo’s screen helper…
 Olo 画面ヘルパーをアップロード中…
+
+Uploading Token Pool failed.
+Token Pool のアップロードに失敗しました。
+
+Uploading Token Pool…
+Token Pool をアップロード中…
 
 Uploading binary over SSH failed.
 SSH 経由でのバイナリのアップロードに失敗しました。
@@ -18550,6 +18715,9 @@ CPUで動画をデコードします。{}
 View
 表示
 
+View Screens
+画面を表示
+
 View Source
 ソースを表示
 
@@ -18637,6 +18805,9 @@ Waiting for it…
 Waiting for power
 電源接続待ち
 
+Waiting for running screens to stop: {}. Stop them to update without interrupting running sessions.
+実行中の画面の停止を待っています: {}。セッションを中断せずに更新するには停止してください。
+
 Waiting for the host
 ホストを待機中
 
@@ -18678,6 +18849,9 @@ Waiting for {} and {} more
 
 Waiting for {} sign-in URL from host…
 ホストからの {} のサインイン URL を待っています…
+
+Waiting for {} to stop
+{} の停止待ち
 
 Waiting for {}…
 {}を待機中…
@@ -21849,6 +22023,9 @@ other: {n} 作業中
 
 {} failed as it started (exit {}).
 {} は起動時に失敗しました（終了コード {}）。
+
+{} failed: {}. Press Update to try again.
+{} に失敗しました: {}。再試行するにはアップデートを押してください。
 
 {} files at once is more than Olo Agent Armada pastes ({} at most).
 一度に {} 個のファイルは、Olo Agent Armada が貼り付けられる数（最大 {} 個）を超えています。

@@ -2368,8 +2368,34 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
             // (Asleep with no agent alive to watch: its heartbeat is as old as that, and
             // said so, not as a number that reads like a watch that stopped.)
             let monitor = if st.monitor_at_rest { "monitor at rest".to_owned() } else { format!("monitor_hb={hb_age_ms}ms ago") };
-            println!("olo-armadad {} (pid {}, user {}, uptime {}s, {monitor})", st.version, st.pid, st.user, st.uptime_secs);
+            let rel_label = match (&st.is_release, &st.release_tag) {
+                (true, Some(tag)) => format!(" release {tag}"),
+                (false, _) => " (dev build)".to_owned(),
+                _ => String::new(),
+            };
+            println!("olo-armadad {}{rel_label} (pid {}, user {}, uptime {}s, {monitor})", st.version, st.pid, st.user, st.uptime_secs);
             println!("  trees: {}, live agents: {}, connected users: {}", st.trees, st.live_agents, st.connected_users);
+            if let Some(hp) = &st.host_pieces {
+                let sc = if hp.screens.installed {
+                    hp.screens.release.as_deref().unwrap_or("installed")
+                } else {
+                    "not installed"
+                };
+                let pool = if hp.pool.installed {
+                    hp.pool.release.as_deref().unwrap_or("installed")
+                } else {
+                    "not installed"
+                };
+                println!("  agent screens: {sc}, token pool: {pool}");
+                for p in &hp.pending_updates {
+                    let span = match (&p.from, &p.to) {
+                        (Some(f), Some(t)) if f != t => format!(" {f} → {t}"),
+                        (None, Some(t)) => format!(" → {t}"),
+                        _ => String::new(),
+                    };
+                    println!("  pending update: {}{span} ({})", p.name, p.reason);
+                }
+            }
             if let Some(waits) = st.waits_held {
                 println!("  waits held: {waits} (oa wait)");
             }
@@ -2580,6 +2606,15 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
         ResponseData::Conversations(list) => print_conversations(list),
         ResponseData::Waited(waited) => crate::cli_wait::print_waited("TREE", waited),
         ResponseData::Last(h) => crate::cli_wait::print_happening("TREE", h),
+        ResponseData::HostPieces(hp) => {
+            if hp.pending_updates.is_empty() {
+                println!("host pieces current");
+            } else {
+                for p in &hp.pending_updates {
+                    println!("{}: {}", p.name, p.reason);
+                }
+            }
+        }
         ResponseData::ReadOutput { text, .. } => println!("{text}"),
         ResponseData::Receipts(rs) => {
             for r in rs {

@@ -62,6 +62,8 @@ pub enum ActivityTarget {
     /// The agent's Advanced… window, its Conversation section: the conversation it resumes
     /// to choose (ARMADA-HOST-20).
     Conversation { handle: String },
+    /// Host update flow / Agent Screens tab (held, failed, needs helper, or completed catch-up).
+    HostUpdate,
     #[serde(other)]
     Unknown,
 }
@@ -589,6 +591,17 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
         // (A person's choice of an agent's conversation: by the key of what asked them to.)
         K::DaemonNotice if text("by_person").is_some() && payload.get("conversation_changed").and_then(|v| v.as_bool()) == Some(true) => {
             Some((act::PEOPLE, format!("conversation:{}", handle?)))
+        }
+        // (Host piece sync: held, failed, or missing helper asks the person; a completed
+        // upgrade is one quiet item naming every piece that moved.)
+        K::DaemonNotice if matches!(text("host_update").as_deref(), Some("held" | "failed" | "needs_helper")) => {
+            let kind = text("host_update")?;
+            let target = text("target").unwrap_or_default();
+            Some((act::WANTS, format!("host_update:{kind}:{target}")))
+        }
+        K::DaemonNotice if text("host_update").as_deref() == Some("updated") => {
+            let target = text("target").unwrap_or_default();
+            Some((act::AGENT, format!("host_update:updated:{target}")))
         }
         _ => None,
     }

@@ -8618,6 +8618,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "libc",
+ "olo-armada-proto",
  "olo-crash",
  "olo-kit",
  "olo-system",
@@ -9037,6 +9038,7 @@ name = "olo-screen"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "olo-armada-core",
  "olo-crash",
  "olo-kit",
  "olo-preview",

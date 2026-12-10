@@ -26,6 +26,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: Activity tab split pane with item previews](2026-12-10/233332-armada-activity-tab-split-pane-with-item-preview.png)
 
+### Armada: host pieces follow the daemon release
+
+*23:30* — Main-window Update bar under the menu bar listing host pieces behind the daemon release (Agent Screens and Token Pool, from and to) with an Update button that opens Set Up Again. On short tiles the bar moves into the menu bar's right side; when every piece matches the app release it hides unless the Olo session reports a newer desktop release.
+
+![Armada: host pieces follow the daemon release](2026-12-10/233048-armada-host-pieces-follow-the-daemon-release.png)
+
 ### Deskbar in any corner, or as a row along the top or bottom edge
 
 *21:50* — Preferences ▸ Deskbar ▸ Place moves Deskbar to any corner (Top Right, Top Left, Bottom Right, Bottom Left) or into a full-width row along the top or bottom edge. In a corner, windows stop beside the column and bottom corners stack upward; along an edge, the row reserves that edge and lays out the tile, active workspace applications, tray well, and clock in one strip. Folding stays at the top right, where the folded button covers no window. Desktop icons, Trash, notification banners, and the window drag guide follow Deskbar's place. 2×, light.
