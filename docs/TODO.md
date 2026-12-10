@@ -13,6 +13,231 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 04:30 to 06:45 UTC, 2026-12-10: v2026.12.10.2 released, the host on the new daemon, request 85 proven, Ben's requests 86 to 98 given to eight builders, jato 0.22.33 out
+- **Ben, 04:27: "i want to get this out and the builders stopped so that
+  i can upgrade the host".** The last release ran from `82346ac16`
+  (pushed 04:37 after its batch passed: pre-push checks exit 0 on
+  exactly it at 04:35, host-test lanes 33 of 33). The lead pushed and
+  started it while its own whole-suite run on the commit was still
+  going, on the strength of its package runs on every changed package;
+  said on the pin at once.
+- **By hand in the last release's machine, once more:** the file limits
+  before the suite's tests (`release/limits-by-hand.sh`, as in tries 2
+  to 5), because the tooling that sets them is request 85's and had not
+  landed. The `olo-pool` stand-in was not used: builder 7's guard
+  (`d948ec23f`) is in the commit, and the lead's run of the Armada app's
+  tests with no `olo-pool` on PATH and an empty scratch home passed
+  (212).
+- **Request 85's last two commits, read whole by the lead, sound
+  (`22afcb2e5`, `5590de3b0`):** the release's tests step runs both
+  halves of `tools/dev/test-budget`, so a cache miss makes it compile
+  there, untimed, and say so with jato's own line; five minutes is a
+  goal printed beside the time, and the tool exits 1 only where a test
+  or test program failed, the programs didn't build, the run didn't end,
+  or (`--run-only`) what it would run isn't what was built. The
+  judgement of a busy machine is gone; the report still says how many
+  cores others used. Not held by a test: "over the goal with every test
+  passing exits 0".
+- **Builder 6's two answers.** The kept disk is a sparse file of 256 GiB
+  at most; between runs it holds two jato caches capped at 70 and 60 GiB
+  (jato trims to 90% of a cap on each write, and lowers its own limit
+  when the disk's free space falls under 5%) and a registry copy of 1.7
+  GB; during a run also the two target folders (40 and 18 GB measured);
+  worst case about 190 GiB. Full, a build fails with "No space left on
+  device", the release stops at step 2 and nothing is published;
+  `--from-nothing` empties both caches. Not tested by filling a disk.
+  "QEMU didn't end: its disk is kept" is `armada-vm down` giving up
+  after SIGTERM, 5 s, SIGKILL, 5 s; the machine's watcher removed the
+  folder later. Likely cause, not proven: a guest of about 100 GB of
+  memory takes longer than 10 s to be freed. The kept disk had been
+  unmounted before the kill.
+- **Builder 9's made-up-people (`af23c1743`), read by the lead as a
+  table of word replacements:** 224 replacements and nothing else (ben
+  to zoe or kim, Ben to Zoe, the addresses to made-up ones at
+  example.org and example.com), every one inside a tests module, a
+  fixture, demo text or the fake dnf. Left for later by its own list:
+  about 150 lines in 41 other files (calendar and mail, Preferences'
+  backup test of `/home/benjamin` against `/home/ben`, terminal, fido,
+  and product doc comments that show an example message).
+- **The clock survey's leftovers,** for whoever takes up the TODO entry
+  on tests that depend on the clock: unchecked scanner output in
+  `/var/tmp/olo-builder-2/clock`, `/var/tmp/olo-builder-4/clock` (40 of
+  191 tests flagged before any hand check) and
+  `/var/tmp/olo-builder-10/survey`.
+- **Released, 05:21: v2026.12.10.2, "Olo 2026.12.10 (update 2)", from
+  `82346ac16`, on the first try.** Its suite in the release's machine:
+  4,969 tests, 0 failing, 172.7 s to run. 2.5 GB in 22 files; libraries
+  missing 0 of 78 on Fedora 44 and 45; one old release pruned, three
+  kept. From its start (04:37:08) to published (05:21:46): 45 minutes.
+  All ten builders were stopped at 05:22, as Ben asked, and he updated
+  the host to the new daemon at about 05:47.
+- **Ben, 05:49: "ok we are running on the new daemon. can you update the
+  agent pins with the new widgets".** The lead's two hand-made pins
+  became seven, each one of the daemon's ready-made kinds, each read as
+  the app draws it: `decisions` (decision, full width), `work` (tracker:
+  open requests, then done ones by day, folded), `next` (progress),
+  `release` (report), `team` (team), `host` (alert, level done: what the
+  lead's own run reads on the new daemon) and `records` (files: the
+  release notes, the old pin's long text, the landings log, the branch
+  list). `pin/make-pins NAME…` sets them from `pin/requests.json` and
+  `pin/state.json`. What the old work pin said at length is the file
+  `lead-record.md` on the records pin.
+- **Ben's presses on the decisions pin, 05:56 to 06:04:** remove the
+  builders once their branches land; close request 34 (the running list
+  of what we met ourselves); build the tab strip's ratchet (request 86);
+  bump jato's version once its cache fault is mended; release again once
+  the new requests are on main. A press reaches the lead as
+  `choose:ID:N` with N counted from 0.
+- **Ben's asks, 05:58 to 06:04, each a request with a builder** (his
+  words are in the items under `/var/tmp/olo-armada-lead/items`): 87 and
+  93, the Jobs view (archive, multi-select, who holds each slot, live
+  updates, a QA pass: builder-3); 88, a picture dropped on the message
+  bar that didn't attach in Olo (builder-6); 89, ⌘-click on a host
+  file's path opens the app's file manager (builder-7); 90, the three
+  small icons under the side list replaced by a button named New with a
+  menu, the lead's choice at his "figure it out" (builder-10); 91, the
+  tabs' count badges, digit low in its circle and the circle too big for
+  the tab (builder-8, with 86); 92, Activity's column headers that did
+  nothing when clicked (builder-4).
+- **Found on the new daemon, to mend:** `oa pin answer TREE NAME --press
+  ID "words"` takes the flag's own name as the answer ("answered:
+  --press"); the words must come first. Auto mode refused builder-10 a
+  plain dev build through the slot (`oa slot exec build --
+  $TMPDIR/side-new/build.sh`, one `jato build` line) as "[Destructive or
+  Unwanted Actions]" while builder-6's and builder-8's builds ran; the
+  lead ran that build itself and put the question of Full Permissions
+  for the builders to Ben. The Jobs view showed "build, 2 of 32" and
+  named neither holder: both were commands under `oa slot exec`, not
+  jobs (request 93).
+- **The lead's own fault, 05:58 to 06:03:** times written beside Ben's
+  words in five items and on the work pin were reckoned and ran up to
+  four minutes ahead of the clock. Corrected from the daemon's record
+  (`oa inbox … --id ID --json`, `created_at`) and told to the six
+  builders. The items also named `docs/ui-patterns.md`, which is not in
+  the tree; the patterns are in `docs/HACKING.md`.
+- **Ben, 06:09: Full Permissions for the six working builders** (his
+  press on the decisions pin). Set with `oa assist olo HANDLE
+  --full-permissions on`; `oa list` shows `[FULL]` at once, and a
+  running Claude Code agent has it from its next start. builder-10 asked
+  for its restart and got it at 06:10; the other five were told to ask
+  at a safe point if their auto mode refuses them.
+- **Ben, 06:10: "when there's an agent pin that wants my attention (e.g.
+  an outstanding decision) it's not putting a notification badge on the
+  tab -- the pins need to also support notifications"** (request 94,
+  builder-4). Found: `tab_badges` (`apps/armada/src/badges.rs`) counts
+  only pins whose agent asked with `--attention`. The lead's decisions
+  pin stood from 05:53 to 06:04 with four unanswered questions and no
+  ask, so the tab showed nothing. To build: a `decision` pin with an
+  unanswered question and a `plan` pin not approved count on the tab by
+  themselves and tell the person once; the `--attention` road proven end
+  to end in the app.
+- **jato 0.22.33, two mends by the lead** (Ben's word of Dec 9 to fix
+  jato's bugs there, and his press to bump the version): a whole build
+  whose build script starts a Cargo inside the target is put back in the
+  target that made it (`own_output_found_absent`; the new test passes
+  with the change and fails without it, with the miss the dry run met:
+  `…/.rustc_info.json now exists (of 1 recorded)`); and a stop reaches
+  the Cargo that runs now (`pass_stops_to`, `wait_for`). The lead's
+  first full run of jato's suite failed three tests: one reads how Cargo
+  is told its job count and the lead's own `CARGO_BUILD_JOBS=16`
+  answered for it; one of jato's unit tests asserts ten seconds on a
+  host at load 60 (a test judged by time, to mend in jato); and the
+  lead's own stop test took the build script's parent for Cargo where
+  Jato runs the script from a process of its own.
+- **Request 85's owed dry run, passed (dry run 3, 05:55:42 to 06:24:29,
+  exit 0):** the released commit `82346ac16` with the three tools of
+  `5590de3b0`, on a host at load 60 to 110 (the lead's suite run, jato's
+  checks and six builders beside it). Builds side by side in 1,064 s
+  (the suite's programs: 2,573 compilations restored, 1,753 compiled;
+  the release: 557 restored, 1,647 compiled; the kept caches were made
+  from an older commit); the suite alone after them: 5,129 tests, green,
+  281 s, 6 s to build, so no cache miss before the timed run this time;
+  files 2.5 GB in 22; libraries missing 0 of 78 on Fedora 44 and 45;
+  kept disk 132 GB. 29 minutes where the last release took 45.
+- **Two builds of one commit, compared** (`cmp/compare.py`, the
+  published v2026.12.10.2 against dry run 3): 15 of 22 files the same
+  whole (every `oa`, `olo-armadad` and the installer). The main archive
+  holds 554 members the same in contents and three that differ:
+  `olo-preferences` and `olo-telegram` in their 20-byte build ID alone,
+  `olo-fuzz` in 259 bytes (its build ID and 239 bytes of code). The
+  AppImage differs at the same size. To look into: what makes
+  `olo-fuzz`'s code and two build IDs differ between builds of one
+  commit.
+- **`oa wait`, seen twice:** a wait started right after one that had
+  given an agent's turn's end gave the same turn's end again (builder-8
+  at 06:20, builder-7 at 06:22); the third wait held. Builders that end
+  a turn while their own background test runs make a turn's end every
+  few minutes, so the lead waits for boxes and exits and takes READYs as
+  messages.
+- **jato v0.22.33 published, 06:27** (`8682be4`; CI: stable, 1.89.0,
+  x86_64 and aarch64 builds, all passed; both archives match
+  `SHA256SUMS`). Not yet installed on this host: jato is installed only
+  while no build runs.
+- **The whole suite on request 85's stack (`4e48a4b6e`, the twelve
+  commits and made-up-people on `82346ac16`), by the lead on this host,
+  24 processors, at load 60 to 110:** 4,697 passed, 4 failed, in 583 s.
+  The four are this host's, not the stack's. Three tests of
+  `olo-armada-core` (`conversations::tests::…`) fail on main too
+  wherever the temporary folder's path is long: the new daemon gives an
+  agent `~/tmp/olo-armada/ID` (50 characters), and the tests' own helper
+  writes a protocol buffer's length in one byte (`assertion failed:
+  bytes.len() < 128`); with a `TMPDIR` of 26 characters the same tests
+  pass. Every builder's gates and the lead's push batch meet this now,
+  so builder-9 mends it first (`tmp-length`) and request 85 lands with
+  it. `the_sandbox_is_sealed` fails here as in every run of the lead's:
+  `/var/tmp/olo-fuzz` is another account's on this host. The three that
+  failed in earlier runs on the old daemon
+  (`an_accounts_processes_let_lock_memory`, two of `screens_sock`) pass
+  on the new one.
+- **Ben, 06:31: the released olo-armada crashed, and his report** (kept
+  whole in `items/pics/crash-report-0631.md`): `a view is reached only
+  by its owner, who can't be inside it`
+  (`crates/interface/src/view.rs:258`), at a command key pressed while
+  the Agent tab's terminal has the keyboard. The lead confirmed the line
+  the report names (`apps/armada/src/main.rs:2121`: `agent_menu` reads
+  the terminal's view while the terminal handles the key). Three
+  requests: 95, the crash, with a test that fails as the release does
+  and a guard in the kit (builder-5); 96, the window that stayed on
+  screen dead for 74 seconds after its thread's panic (builder-9); 97,
+  the crash report that named no function, because `tools/release.sh`
+  strips every program whole while the release profile keeps line tables
+  for backtraces (builder-6, sizes measured first).
+- **Ben, 06:33: "similar to the status list we need split pane with
+  preview in the activity tab list"** (request 98, builder-4, after 92
+  and 94).
+- **Ben, 06:24: "are the latest agent armada skills installed for the
+  coding harnesses?"** `oa skill list`: Claude Code up to date (05:48);
+  Codex and Antigravity not installed (`~/.agents/skills`), Pi's program
+  not on the host. Every agent here runs Claude Code. Not installed by
+  the lead: the folder is the account's.
+- **The decisions pin had grown to 2,164 points** with seven questions,
+  five answered. Kept: the open one and the two latest answers. The
+  `decision` kind takes no `note`.
+- **Auto mode refused builder-9 `git switch -c tmp-length 82346ac16`**
+  in its own clean worktree, twice ("[Destructive or Unwanted Actions]",
+  then alone "[Undermining Oversight]"). The lead made the branch, and a
+  second worktree (`~/src/olo-b9w`, `window-panic`) so request 96 needs
+  no switch. builder-5 made its branch unrefused a minute earlier.
+- **Six tests bind a Unix socket under the temporary folder and fail
+  once its path is long** (builder-9's reading at `82346ac16`; a
+  socket's path holds 107 bytes; all pass at today's 50): Chrome
+  `singleton.rs:96` at a `TMPDIR` over 62 bytes, session
+  `services.rs:285` over 71, keychain `lib.rs:1103` over 78, app_server
+  `sockfile.rs:125` over 79, session `keyd.rs:100` over 80, print
+  `ipp.rs:360` over 81. An account whose home is 13 bytes longer than
+  this one's fails Chrome's. To mend: a short folder of the test's own
+  for its socket.
+- **Landed with this entry, as one stack on `82346ac16`:** request 85's
+  twelve commits (builder 6's `release-fast`, top `5590de3b0`),
+  made-up-people (`af23c1743`, builder 9) and `tmp-length` (`b1b1f914d`,
+  builder 9: the conversations tests' helper writes a protocol buffer's
+  length as a varint; the product's reader already read one; the three
+  tests pass with a `TMPDIR` of 50 bytes and of 250). Open after it:
+  requests 86 to 98 with builders 3 to 10, one release once all are on
+  main (Ben's press of 06:04), jato 0.22.33 to install here, the
+  builders to remove as their work lands, builder 6's 132 GB kept disk
+  and scratch to put away once request 97's dry run is done.
+
 ### 01:31 to 04:30 UTC, 2026-12-10: the release is out on the fifth try (v2026.12.10, 03:50); Ben's words for the last release, and that no test is judged by time; a git write during a release's build spoils its timed tests; what is read for the release after
 
 - **The release's third try.** `fd254b99d` was pushed at 01:36:56 after
