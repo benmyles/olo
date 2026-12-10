@@ -11071,6 +11071,9 @@ Only an agent’s own screens are filled from the Vault: this one is the account
 Only an https:// address: one that can be listened in on could be changed on its way.
 https:// 주소만 가능합니다. 암호화되지 않은 연결은 전송 중에 내용이 바뀔 수 있습니다.
 
+Only files and pictures can be attached, not text or links.
+파일과 사진만 첨부할 수 있으며 텍스트나 링크는 첨부할 수 없습니다.
+
 Only on battery power
 배터리 사용 중에만
 
@@ -16035,6 +16038,9 @@ The last install didn't go through.
 
 The last install didn't go through: {}
 마지막 설치가 완료되지 않았습니다: {}
+
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+이전 메시지의 파일을 아직 에이전트 폴더에 넣는 중입니다. 다 넣은 뒤에 더 첨부하세요.
 
 The last whole one was {}
 최근 완전한 백업: {}

@@ -11071,6 +11071,9 @@ Only an agent’s own screens are filled from the Vault: this one is the account
 Only an https:// address: one that can be listened in on could be changed on its way.
 只接受 https:// 地址，明文连接的内容可能在传输中被篡改。
 
+Only files and pictures can be attached, not text or links.
+只能附加文件和图片，不能附加文本或链接。
+
 Only on battery power
 仅在电池供电时
 
@@ -16035,6 +16038,9 @@ The last install didn't go through.
 
 The last install didn't go through: {}
 上次安装未成功：{}
+
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+上一条消息的文件仍在放入智能体的文件夹。放好后再附加更多。
 
 The last whole one was {}
 上次完整备份：{}

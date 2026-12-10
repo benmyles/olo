@@ -11111,6 +11111,9 @@ Alleen de eigen schermen van een agent worden vanuit de kluis ingevuld: dit is d
 Only an https:// address: one that can be listened in on could be changed on its way.
 Gebruik een https://-adres. Bij een onbeveiligde verbinding kunnen gegevens onderweg worden gewijzigd.
 
+Only files and pictures can be attached, not text or links.
+Alleen bestanden en afbeeldingen kunnen worden toegevoegd, geen tekst of links.
+
 Only on battery power
 Alleen op accuvoeding
 
@@ -16089,6 +16092,9 @@ De vorige installatie is mislukt.
 
 The last install didn't go through: {}
 De vorige installatie is mislukt: {}
+
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+De bestanden van het laatste bericht worden nog in de map van de agent gezet. Voeg er meer toe zodra ze daar zijn.
 
 The last whole one was {}
 Laatste volledige back-up: {}

@@ -11111,6 +11111,9 @@ Nur die eigenen Bildschirme eines Agenten werden aus dem Tresor befüllt: Dieser
 Only an https:// address: one that can be listened in on could be changed on its way.
 Nur eine https://-Adresse: Eine, die abgehört werden kann, könnte unterwegs verändert werden.
 
+Only files and pictures can be attached, not text or links.
+Nur Dateien und Bilder können angehängt werden, kein Text und keine Links.
+
 Only on battery power
 Nur im Akkubetrieb
 
@@ -16089,6 +16092,9 @@ Die letzte Installation ist nicht durchgegangen.
 
 The last install didn't go through: {}
 Die letzte Installation ist nicht durchgegangen: {}
+
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+Die Dateien der letzten Nachricht werden noch in den Ordner des Agenten gelegt. Hängen Sie weitere an, sobald sie dort sind.
 
 The last whole one was {}
 Die letzte vollständige war {}

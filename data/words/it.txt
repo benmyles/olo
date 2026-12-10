@@ -11111,6 +11111,9 @@ Solo gli schermi propri di un agente vengono compilati dalla cassaforte: questo 
 Only an https:// address: one that can be listened in on could be changed on its way.
 Usa un indirizzo https://. Su una connessione non protetta, i dati potrebbero essere alterati durante il trasferimento.
 
+Only files and pictures can be attached, not text or links.
+Si possono allegare solo file e immagini, non testo o link.
+
 Only on battery power
 Solo a batteria
 
@@ -16089,6 +16092,9 @@ L’ultima installazione non è riuscita.
 
 The last install didn't go through: {}
 L’ultima installazione non è riuscita: {}
+
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+I file dell’ultimo messaggio sono ancora in corso di inserimento nella cartella dell’agente. Allegane altri quando ci sono.
 
 The last whole one was {}
 Ultimo backup integro: {}

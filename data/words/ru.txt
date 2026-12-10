@@ -11191,6 +11191,9 @@ Only an agent’s own screens are filled from the Vault: this one is the account
 Only an https:// address: one that can be listened in on could be changed on its way.
 Нужен адрес с https://. При передаче по незащищённому соединению содержимое могут подменить.
 
+Only files and pictures can be attached, not text or links.
+Прикрепить можно только файлы и изображения, но не текст или ссылки.
+
 Only on battery power
 Только при питании от батареи
 
@@ -16197,6 +16200,9 @@ The last install didn't go through.
 
 The last install didn't go through: {}
 Последняя установка не удалась: {}
+
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+Файлы последнего сообщения ещё помещаются в папку агента. Прикрепите ещё, когда они будут там.
 
 The last whole one was {}
 Последняя полная копия: {}

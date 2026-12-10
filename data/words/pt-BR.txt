@@ -11111,6 +11111,9 @@ Só as telas próprias de um agente são preenchidas pelo cofre: esta é da cont
 Only an https:// address: one that can be listened in on could be changed on its way.
 Use um endereço https://. Em uma conexão desprotegida, o conteúdo pode ser alterado no caminho.
 
+Only files and pictures can be attached, not text or links.
+Só é possível anexar arquivos e imagens, não texto nem links.
+
 Only on battery power
 Somente na bateria
 
@@ -16089,6 +16092,9 @@ A última instalação falhou.
 
 The last install didn't go through: {}
 A última instalação falhou: {}
+
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+Os arquivos da última mensagem ainda estão sendo colocados na pasta do agente. Anexe mais quando estiverem lá.
 
 The last whole one was {}
 Último backup completo: {}

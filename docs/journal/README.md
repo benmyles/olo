@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-10
 
+### Armada: files dropped on the message bar are attached
+
+*06:45* — A picture dragged from Tracker or Chrome onto any part of the message bar (its field, Attach…, Send, the attached files, the gaps) is attached to the draft; before, a drop there did nothing. Top: held over the bar, which outlines itself. Bottom: dropped, sun.png attached. Light at left, dark at right, 1×. Text dragged over the bar is refused in its line.
+
+![Armada: files dropped on the message bar are attached](2026-12-10/064548-armada-files-dropped-on-the-message-bar-are-atta.png)
+
 ### Armada Set Up's last page: the limits given
 
 *01:01* — The Limits row gives the open files Set Up set. The note under it says what takes effect later or not at all. Here a file Set Up didn't write was at the path Set Up uses for the kernel's limits, so Set Up left it.

@@ -11111,6 +11111,9 @@ Solo las pantallas propias de un agente se rellenan desde la bóveda: esta es de
 Only an https:// address: one that can be listened in on could be changed on its way.
 Solo una dirección https://: una que se puede escuchar podría cambiarse por el camino.
 
+Only files and pictures can be attached, not text or links.
+Solo se pueden adjuntar archivos e imágenes, no texto ni enlaces.
+
 Only on battery power
 Solo con batería
 
@@ -16089,6 +16092,9 @@ La última instalación no salió adelante.
 
 The last install didn't go through: {}
 La última instalación no salió adelante: {}
+
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+Los archivos del último mensaje aún se están poniendo en la carpeta del agente. Adjunta más cuando estén allí.
 
 The last whole one was {}
 La última completa fue {}

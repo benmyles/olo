@@ -2525,6 +2525,21 @@ impl<'a> WindowCx<'a> {
         rx
     }
 
+    /// What a drag-and-drop tells a window (something dragged over it,
+    /// moved, dropped, gone), told to a window with no display as the
+    /// platform tells it: through the display thread, as
+    /// [`Self::headless_move`]'s moves are, the receiver hearing once it's
+    /// on the looper's queue.
+    #[doc(hidden)]
+    pub fn headless_drop(&self, event: crate::FileDropEvent) -> std::sync::mpsc::Receiver<()> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.on_display(move |window| {
+            window.headless_input(crate::PlatformInput::FileDrop(event));
+            let _ = tx.send(());
+        });
+        rx
+    }
+
     /// A press (`down`) or release of `button` at `at`, over a window with
     /// no display, as if the person made it: through the display thread
     /// as [`Self::headless_move`]'s moves are, the receiver hearing once

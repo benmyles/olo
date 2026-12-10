@@ -3688,6 +3688,7 @@ One-Time Codes
 Only Zip and 7-Zip archives can have a password.
 Only an agent’s own screens are filled from the Vault: this one is the account’s.
 Only an https:// address: one that can be listened in on could be changed on its way.
+Only files and pictures can be attached, not text or links.
 Only on battery power
 Only the active window shows, zoomed, with its dialogs over it.
 Only the latest of the same notification
@@ -5343,6 +5344,7 @@ The last backup was {}
 The last hour of use
 The last install didn't go through.
 The last install didn't go through: {}
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
 The last whole one was {}
 The latest is below; {} lists the rest.
 The list of Google accounts couldn’t be saved ({}).

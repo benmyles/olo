@@ -22,7 +22,9 @@
 //! out of that box; a line as wide as its words, hung off its row's right
 //! edge, ends inside it at every scale, the in-between ones too; a menu
 //! open over a window is left out of the review, and reviewed when asked
-//! for (its rows that fit, clean; one that doesn't, found, named).
+//! for (its rows that fit, clean; one that doesn't, found, named); a
+//! picture dragged out of a web page and dropped on what takes files is
+//! handed over as a file, and nothing is saved where nothing takes it.
 
 use olo_kit::{
     Child, Cx, Element, ParentElement as _, Styled as _, View, WindowOptions, div,
@@ -2153,4 +2155,95 @@ fn ui_lint_a_menu_is_reviewed_when_asked_and_only_then() {
     // (Named as the review names a line of words: by its first 28 characters.)
     let named = format!("\"{}\"", LONG_ROW.chars().take(28).collect::<String>());
     assert!(menu.findings.iter().any(|f| f.level == Level::Error && f.text.starts_with(&named)), "a row that doesn't fit, named {named}: {:#?}", menu.findings);
+}
+
+/// Something that takes files (`on_drop`) on its left half, and nothing on its right: what
+/// it was handed.
+#[derive(Default)]
+struct TakesFiles {
+    got: Vec<std::path::PathBuf>,
+}
+
+impl View for TakesFiles {
+    type Message = ();
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::InteractiveElement as _;
+        let takes = div().w(px(100.0)).h_full().on_drop(cx.listener(|v: &mut TakesFiles, paths: &olo_kit::ExternalPaths, _| v.got.extend(paths.paths().iter().cloned())));
+        div().size_full().flex().flex_row().child(takes).child(div().w(px(100.0)).h_full())
+    }
+}
+
+/// Test `name` run again in a process of its own, whose home and cache are a folder of its
+/// own: that folder, there, where the test goes on; none here, once that run has passed (the
+/// folder removed).
+fn in_a_home_of_its_own(name: &str) -> Option<std::path::PathBuf> {
+    const CHILD_HOME: &str = "OLO_KIT_TEST_HOME";
+    if let Some(home) = std::env::var_os(CHILD_HOME) {
+        return Some(home.into());
+    }
+    let scratch = std::env::var_os("TMPDIR").map(std::path::PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| "/var/tmp".into());
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let home = scratch.join(format!("olo-kit-test-{}-{since}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([name, "--exact", "--nocapture", "--test-threads", "1"])
+        .env(CHILD_HOME, &home)
+        .env("HOME", &home)
+        .env("XDG_CACHE_HOME", home.join("cache"))
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&home);
+    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success() && said.contains("1 passed"), "{name}, in a home of its own:\n{said}");
+    None
+}
+
+/// A picture dragged out of a web page (Chrome's `application/octet-stream;name="sun.png"`,
+/// its bytes, and no `text/uri-list`) and dropped on what takes files is handed over as a
+/// file, `sun.png` with its bytes, saved in the cache's `olo/dropped`; dropped where nothing
+/// takes files, nothing is saved. (The fault: no element was ever handed one, so a picture
+/// dragged from Chrome onto Mail's composer, a chat or a to-do did nothing. In a home of its
+/// own: what's dropped is saved in its cache.)
+#[test]
+fn ui_lint_a_picture_dropped_by_its_contents_is_handed_over_as_a_file() {
+    use olo_kit::{DropOffer, FileDropEvent, point};
+    let Some(home) = in_a_home_of_its_own("ui_lint_a_picture_dropped_by_its_contents_is_handed_over_as_a_file") else { return };
+    let _lint = Lint::new();
+    let window = olo_kit::open_window(WindowOptions::new("Takes Files", 200.0, 100.0), |_| TakesFiles::default());
+    const PICTURE: &[u8] = b"\x89PNG\r\n\x1a\n the picture's bytes";
+    let dropped = home.join("cache/olo/dropped");
+    let drop_at = |x: f32| {
+        let at = point(px(x), px(50.0));
+        let types = vec!["text/x-moz-url".to_owned(), "application/octet-stream;name=\"sun.png\"".to_owned(), "text/html".to_owned(), "text/plain;charset=utf-8".to_owned()];
+        let events = [
+            FileDropEvent::Offered(DropOffer { types, copy: true, ..Default::default() }),
+            FileDropEvent::Entered { position: at, paths: Default::default() },
+            FileDropEvent::Pending { position: at },
+            FileDropEvent::Contents { position: at, name: "sun.png".into(), data: PICTURE.to_vec() },
+        ];
+        for event in events {
+            let told = ask(&window, move |_, cx| cx.headless_drop(event));
+            told.recv_timeout(std::time::Duration::from_secs(10)).expect("the window is told it");
+        }
+        ask(&window, |_, _| ());
+    };
+    // Where nothing takes files: nothing saved, nothing handed over.
+    drop_at(150.0);
+    assert!(ask(&window, |v, _| v.got.is_empty()), "handed a file where nothing takes files");
+    assert!(std::fs::read_dir(&dropped).map_or(true, |mut d| d.next().is_none()), "saved where nothing takes files");
+    // On what takes files: handed over once it's saved (on a worker), as a file.
+    drop_at(50.0);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let got = loop {
+        let got = ask(&window, |v, _| v.got.clone());
+        if !got.is_empty() || std::time::Instant::now() > until {
+            break got;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert_eq!(got.len(), 1, "handed {got:?}");
+    assert!(got[0].starts_with(&dropped) && got[0].file_name().is_some_and(|n| n == "sun.png"), "handed {got:?}");
+    assert_eq!(std::fs::read(&got[0]).expect("the file handed over"), PICTURE);
+    window.close();
 }

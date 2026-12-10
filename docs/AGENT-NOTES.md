@@ -268,6 +268,16 @@ Each note: what to do, then why (what happened), then how to apply it.
   read from the tree by title may be of a window that isn't showing:
   one window a test, started fresh, its view set
   (`{"invoke":"view-list"}`) after every start.
+- **A drop from Chrome is tried on an Agent Screen** (2026-12-10):
+  `olo-screen down` on the picture or the selected text, a few
+  `olo-screen move`s to the target, `look` while held, then `up`.
+  Chrome drags a page's picture as `application/octet-stream;name="…"`
+  with its bytes and no `text/uri-list` (`olo_kit::dropped`), so a
+  target that works with Tracker's files can still miss Chrome's; try
+  both. A drag the window refused (text over a target taking files)
+  ends with a leave, not a drop: what was said while it was over the
+  target goes with it. A screen stopped while Chrome ran brings Chrome
+  back with "Restore pages?" over the right of its page.
 - **Terminal is one program per session, a test session too**: a
   second `tsession run NAME olo-terminal` hands its window to the one
   running and exits, so the PID `run` printed is gone and the window is

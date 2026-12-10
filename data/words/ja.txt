@@ -11071,6 +11071,9 @@ Only an agent’s own screens are filled from the Vault: this one is the account
 Only an https:// address: one that can be listened in on could be changed on its way.
 https://のアドレスを使ってください。保護されていない通信では、取得中に内容を書き換えられるおそれがあります。
 
+Only files and pictures can be attached, not text or links.
+添付できるのはファイルと画像だけです。テキストやリンクは添付できません。
+
 Only on battery power
 バッテリー駆動時のみ
 
@@ -16035,6 +16038,9 @@ The last install didn't go through.
 
 The last install didn't go through: {}
 前回のインストールは失敗しました：{}
+
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+前のメッセージのファイルをまだエージェントのフォルダーに置いています。置き終わってから追加で添付してください。
 
 The last whole one was {}
 前回の正常なバックアップ：{}

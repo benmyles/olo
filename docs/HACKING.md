@@ -2036,7 +2036,20 @@ and offers actions; where it is dropped picks the type and the action.
   `View::dropped` (`Dropped`: target, type, data, action, position;
   `paths()`, `text()`), its data read off the looper. A window that
   only takes files, copied, wherever an element takes them, needs none
-  of that: `.on_drop(..)` on the element.
+  of that: `.on_drop(..)` on the element. Such an element is handed a
+  file by its contents too, as a file (`olo_kit::dropped`): a picture
+  dragged out of a web page is taken the platform's way, read where it
+  is dropped and, where something there takes files, saved under its
+  name in a folder of its own in `~/.cache/olo/dropped` (only this
+  account can read it; kept 30 days, `dropped::KEPT`, for a draft
+  that holds it) on a worker, then handed over; nothing is saved for
+  nobody. Until 2026-12-10 no element was handed one: a picture from
+  Chrome dropped on Mail's composer, Telegram's chat, a to-do, Viewer,
+  StyledEdit, a Deskbar row or Armada's terminal did nothing. An element
+  that takes files shows it as a view does, while its `on_hover` says
+  the pointer is over it and `WindowCx::drop_offer` that what's dragged
+  is files: `olo_kit::dnd::taking(out)` is the outline, a child placed
+  absolutely `out` points outside it (Armada's message bar).
   What other programs drag: Chrome (156, on Wayland) drags a picture out
   of a page as `text/x-moz-url`, `text/html`, text and the picture itself
   as `application/octet-stream;name="sun.png"`, with no `text/uri-list`;
@@ -40348,8 +40361,10 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
   (`transfers::put_for_message`, all or none, its progress on the bar;
   each file read as it is then),
   then named in `Send { files }`, and taken away again where the daemon
-  refuses it. Off, saying why, for a program or where
-  `DaemonStatus.message_files` is false. Files with no words are a
+  refuses it. Off, saying why, with nobody to write to, for a program,
+  where `DaemonStatus.message_files` is false, or while the last
+  message's files go (`bar_refuses_files`; a drop on the bar says the
+  same in its line). Files with no words are a
   message too: Send is on for them, and the daemon says them by their
   names where words would be (the event, a quiet line: `files_named`).
 
@@ -44021,8 +44036,20 @@ in it is a fixture, a demo or a painted stand-in):
   is when it goes. A drop (`AttachMsg::Dropped`) and a paste of files or
   a picture (`AttachMsg::Paste`, `transfers::read_files_or_picture`:
   files, else a picture, never words) attach to the bar's draft as to a
-  pin's block; the bar sending them (a drop on it, Edit ▸ Paste of
-  files while its field has the keyboard) is ARMADA-HOST-2 B's. **A message goes to the agent the bar named when Send
+  pin's block. Files dropped anywhere on the bar are attached: its
+  field, Attach…, Send, the row of files, the gaps (its `on_drop`, on
+  the whole bar; nothing on it took a drop until 2026-12-10, Ben: "i
+  tried to drag and drop an image to attach in the message bar and it
+  didn't attach"), a picture dragged out of a web page as a file
+  (`olo_kit::dropped`). While files are over it, it outlines itself
+  (`dnd::taking`, 4 points outside its controls); what it won't take is
+  said in its line, over the rest: text or a link while it is over it,
+  and, dropped, a folder or what can't be read (by name, as a pin's
+  block says it), and files where Attach… is off (`bar_refuses_files`,
+  Attach…'s tip in the same words: nobody to write to, the connection,
+  an older daemon, the last message's files still going), until the
+  person writes, sends or drags again. The bar's Edit ▸ Paste of files
+  while its field has the keyboard is ARMADA-HOST-2 B's. **A message goes to the agent the bar named when Send
   was pressed**, whose draft it is (`draft_owner`), whoever a row
   pressed since shows. **Nothing loses what a person wrote**: a send the
   daemon refuses, or that no answer comes for, puts the words back (and
@@ -45123,8 +45150,8 @@ in it is a fixture, a demo or a painted stand-in):
   takes more than one) and, beside it where it fits whole, else under
   it, who gets what is attached ("For b-api, sent with this pin’s next press": no "you", as
   the agent's picture shows it too);
-  each file attached. A drop counts on the block alone (its `on_drop`:
-  nothing else in the tab takes one); Edit ▸ Paste attaches files or a
+  each file attached. A drop on the block counts for it alone (its
+  `on_drop`; the bar at the tab's foot takes its own); Edit ▸ Paste attaches files or a
   picture while the keyboard is in the block (`on_focus_changed`,
   `PinsPane::attach_keyboard`). Past what it takes, a folder, or a file
   that can't be read: said, not attached. What is attached is this

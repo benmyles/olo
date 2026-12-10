@@ -11111,6 +11111,9 @@ Seuls les écrans propres d’un agent sont remplis depuis le coffre : celui-c
 Only an https:// address: one that can be listened in on could be changed on its way.
 Seulement une adresse https:// : une adresse qu’on peut écouter pourrait être modifiée en chemin.
 
+Only files and pictures can be attached, not text or links.
+Seuls des fichiers et des images peuvent être joints, pas du texte ni des liens.
+
 Only on battery power
 Seulement sur batterie
 
@@ -16089,6 +16092,9 @@ La dernière installation n’a pas abouti.
 
 The last install didn't go through: {}
 La dernière installation n’a pas abouti : {}
+
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+Les fichiers du dernier message sont encore en cours de dépôt dans le dossier de l’agent. Joignez-en d’autres une fois qu’ils y sont.
 
 The last whole one was {}
 La dernière complète : {}

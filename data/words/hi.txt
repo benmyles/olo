@@ -11111,6 +11111,9 @@ Only an agent’s own screens are filled from the Vault: this one is the account
 Only an https:// address: one that can be listened in on could be changed on its way.
 केवल https:// पता दें। असुरक्षित कनेक्शन पर रास्ते में सामग्री बदली जा सकती है।
 
+Only files and pictures can be attached, not text or links.
+सिर्फ़ फ़ाइलें और चित्र संलग्न किए जा सकते हैं, टेक्स्ट या लिंक नहीं।
+
 Only on battery power
 सिर्फ़ बैटरी पर
 
@@ -16089,6 +16092,9 @@ The last install didn't go through.
 
 The last install didn't go through: {}
 पिछला इंस्टॉल पूरा नहीं हुआ: {}
+
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+पिछले संदेश की फ़ाइलें अभी एजेंट के फ़ोल्डर में रखी जा रही हैं। उनके वहाँ पहुँचने के बाद और संलग्न करें।
 
 The last whole one was {}
 पिछला पूरा बैकअप: {}
