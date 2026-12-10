@@ -6,16 +6,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-10
 
-### Armada's tables sort by the title clicked
-
-*08:39* — Providers' programs and the pool's accounts, the Vault, Status's list and a pin's table sort by the column whose title is clicked. Names sort by name with case and a Latin letter's accents not counting, quotas and counts as numbers, times as times, and a state by how much it wants you: a fault, a warning, work under way, what is well, what is off. A second click turns the order round, the row chosen stays chosen, and the window keeps each sort. Here the programs are sorted by Status, last to first, and the accounts by Status, first to last.
-
-![Armada's tables sort by the title clicked](2026-12-10/083948-armada-s-tables-sort-by-the-title-clicked.png)
 ### Armada's fleet lists a message between two projects' leads
 
 *09:17* — Request 100: a project's lead may message another project's lead. Status ▸ Fleet lists it with the other project named (here billing/boss → lead, in Website; the sender's project lists boss → website/lead), and draws nothing on the water, since the other end isn't one of this project's agents.
 
 ![Armada's fleet lists a message between two projects' leads](2026-12-10/091738-armada-s-fleet-lists-a-message-between-two-proje.png)
+
+### Armada's tables sort by the title clicked
+
+*08:39* — Providers' programs and the pool's accounts, the Vault, Status's list and a pin's table sort by the column whose title is clicked. Names sort by name with case and a Latin letter's accents not counting, quotas and counts as numbers, times as times, and a state by how much it wants you: a fault, a warning, work under way, what is well, what is off. A second click turns the order round, the row chosen stays chosen, and the window keeps each sort. Here the programs are sorted by Status, last to first, and the accounts by Status, first to last.
+
+![Armada's tables sort by the title clicked](2026-12-10/083948-armada-s-tables-sort-by-the-title-clicked.png)
 
 ### Armada: a chosen project shows nothing of the last
 

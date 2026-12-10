@@ -13,6 +13,142 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 09:47 to 10:05 UTC, 2026-12-10: requests 100 and 101 land; `11e0bf239` pushed after one machine test's name lookup failed; requests 104 to 108 asked
+
+- **Pushed at 10:02: `11e0bf239`** (requests 99 and 97, `dialog-race`).
+  The pre-push checks ran on exactly that commit: checks exit 0 at
+  09:59:28.
+  - Of the 33 machine tests run 16 at once, 32 passed and lane 31 failed
+    (`lingering_turned_off_under_the_daemon_is_said_and_ends_only_the_runs_in_the_login`,
+    set up as v2026.12.07 did). Its machine could not look up a name:
+    "curl: (6) Could not resolve host:
+    release-assets.githubusercontent.com", three times, while the
+    release's own setup fetched brush from GitHub. No other lane's log
+    has the line, in this batch or any kept one, and the commit changes
+    nothing in host setup.
+  - Lane 31 run alone again at 10:00:57, same commit, same test program:
+    ok. Machines left 0.
+  - The lead's `push/lanes-all.sh` now says such a lane (curl's "Could
+    not resolve host" in its log), keeps its first log as `N.first.log`
+    and runs it once more; `ONLY=N` runs one lane again. A failure of
+    any other kind is never run again.
+  - Still open: 33 machines each fetch brush from GitHub in every batch,
+    because a host set up "as the release did" runs that release's
+    script. A copy served from this host would take GitHub out of the
+    batch; not begun.
+- **builders 3 and 9 stopped at 09:39** (`oa stop`, not removed) after
+  each said CLEARED; they removed their own build output (29, 44 and 23
+  GB) and scratch. builders 10 and 6 were told at 10:02 to clear and are
+  stopped next. The lead removed its own `tree-14/target` (47 GB).
+- **Requests 100 and 101 (builder-8), sent again at 09:47 as `c7cb16472`
+  and `0cc7fe8d9` on `0dd2f7ce8`**, the five points mended. Stacked by
+  the lead on `11e0bf239` as `074775e8c` and `5f3e14219`, no conflict.
+  - Read as a `git range-diff` against the commits read before (529
+    lines).
+    1. The bound is counted by a query of its own over the two inboxes,
+       whole (`Db::messages_between_since_a_person`). HACKING says what
+       retention does to the count.
+    2. The other project's name is in no file and no commit message
+       (searched by the lead: none).
+    3. Both comments name `harness::env_name_refused`.
+    4. The peer sentence is a rule (`hooks::PEERS_RULE`) that
+       `agent_rules` adds for the agent that leads its project, by each
+       harness's road: Claude Code's SessionStart, Codex's developer
+       instructions, Antigravity's rules folder, the first message typed
+       into Pi.
+    5. An agent of a project could already read every agent's flags in
+    `oa tree get` (the lead read `access.rs`: the narrowing clears
+    `env`, `brief_path` and `brief_text` alone), so `AgentView.flags`
+    tells no agent anything new.
+  - The lead's run on `5f3e14219`: 668 passed, none failed, 24 ignored;
+    build exit 0; layout checks plain and tiled 0 errors, 30 entries
+    clean. test-changed's one failure line is the journal's order after
+    the stack, redone in the landing commit.
+  - Red runs (`runs/b8-lt-red.sh`, four changes, each put back): the
+    bound counted from a listing of each inbox again fails
+    `two_leads_are_held_at_the_most_messages_until_a_person_writes` at
+    `engine.rs:9758` ("a busy inbox let two leads go on"); a lead not
+    told the peer rule fails
+    `each_harness_is_told_its_rules_at_its_start_its_own_way` and
+    `a_turns_end_is_told_once_with_its_last_words_from_its_transcript`;
+    a builder let through fails
+    `a_lead_messages_another_projects_lead_and_no_one_else_crosses`
+    ("(\"website\", \"b-1\") → billing/boss was let through"); flags
+    that name a permission mode let through fail
+    `an_entry_changes_for_its_next_start_held_to_its_maker_its_values_never_told`.
+  - Live, 09:58 to 10:03 (session `l100`, a seeded scratch daemon;
+    projects alpha and beta made by the lead, each with a lead on a
+    stand-in for Pi that runs step files with the stack's `oa`, and a
+    builder; pictures in `live-100/pics/`). No real harness ran.
+    - A `command` agent can't lead: `oa tree adopt` says "`a-lead` is a
+      terminal, and a project's lead is an agent", and its message
+      across is refused, "`alpha` has none now".
+    - `oa project list` as lead a-boss lists all three projects with
+      each lead, another's without its folder; as builder a-b1 it lists
+      alpha alone.
+    - a-boss to beta/b-boss: "Delivered … given, typed at its prompt";
+      b-boss's screen shows it under "[Message from the agent
+      alpha/a-boss, through Olo Agent Armada; id …]". b-boss's first
+      message came with its rules, the peer rule among them. b-boss
+      answered a-boss.
+    - Refused, each in words: builder a-b1 to beta's lead and to beta's
+      builder ("`a-b1` isn't `alpha`'s lead. Ask yours, `a-boss`, to
+      write there"); a-boss to beta's builder and to a handle beta
+      hasn't ("Write to `beta/b-boss`"); `--relayed-from` across ("stays
+      inside `alpha`"); and `oa send`, `oa list`, `oa read`, `oa board
+      get`, `oa reminder add` and `oa stop` on beta ("may act only in
+      its own project").
+    - After 20 messages between the two, the 21st is refused
+      (`leads_talk_bound`: "have sent each other 20 messages since a
+      person last wrote to either"); dana's message to b-boss lifts it,
+      and the next goes through.
+    - In the app, beta's Fleet lists "alpha/a-boss → b-boss: message"
+      under the water as it is sent.
+    - Request 101, as a person: `oa agent add` with two `--tag`, two
+      `--env`, two `--deny-tool` and `-- --verbose` keeps all of them
+      (`oa agent show`: tags, the variables' names, denied, flags; no
+      value). `--env OLO_ARMADA_SOCK=/x` is refused ("is the daemon's to
+      give each run"); `--bogus` is refused with the options it takes.
+      `oa agent set` changes a variable, unsets one, takes a tag away
+      and denies one more tool.
+    - Request 101, as lead a-boss without Full Permissions: `--
+      --dangerously-skip-permissions` on a new agent is refused ("flags
+      that name a permission mode … are a person's to give, or an
+      agent's with Full Permissions"); a plain entry is made; `oa agent
+      set` on an agent below it works and on itself is refused.
+  - Looked at: builder-8's journal picture and its fleet pictures
+    (website and billing, light and dark).
+- **builder-8's finding, for Ben:** a Claude Code lead in auto mode will
+  not `oa tell` another project because a message asked it to; it does
+  when a person types the request in its terminal. `docs/AGENT-NOTES.md`
+  has it.
+- **Ben, 09:49 (requests 104 and 105), his words:** "in the project
+  items sidebar with the agents etc we need to be able to filter/search
+  stuff too. we also need a super+k command pallette in armada to
+  quickly jump anywhere, i should be able to get to anything from it
+  including specific projects, agents etc like if i type "o l" i should
+  see "olo lead" it should be super smart showing based on what i likely
+  mean. prob can reuse the olo command pallete logic or some of it".
+  Items written for builder-8: `items/ITEM-b8-sidebar-filter.md`,
+  `items/ITEM-b8-jump-palette.md`.
+- **Ben, 10:01 (requests 106, 107 and 108), his words:** "we need to
+  start including concise (1-3 sentence) release notes with each olo
+  release, and they need to show up in the about olo software update
+  section so you know what you're installing. also the desktray upgrade
+  icon should not immediately install but should open about olo so you
+  can see what's in there and then install from there if you want. and,
+  we also have some olo users that like to maintain their own forks and
+  do their own releases. add an option in that about olo software update
+  panel to enable monitoring an olo github fork for releases instead of
+  the main olo repo, so if you enable it and put your fork in then it
+  monitors that instead of the main one (and you should be able to turn
+  it off again of course to go back to official one). make sure it's
+  user friendly, clean and intuitive ui, visually tested etc". One item
+  for builder-8, to write.
+- **builder-8's order now:** 94 (begun 09:47), 98, 103, 104, 105, 106 to
+  108, `lint-own-folder`.
+- **Landed here: requests 100 and 101.**
+
 ### 09:26 to 09:47 UTC, 2026-12-10: requests 99 and 97 and the dialog test's race land; `0dd2f7ce8` pushed; builders 3 and 9 clearing
 
 - **Pushed at 09:38: `0dd2f7ce8`** (requests 102, 87 and 93). The
