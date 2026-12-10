@@ -854,6 +854,15 @@ as the socket's path; the app's own socket, `olo-menus-PID.sock`
 (`{"tree":true}`, `{"frames":true}`), is then in DIR, not where
 `tools/dev/cost` looks unless it is given `XDG_RUNTIME_DIR=DIR` too.
 
+On an Agent Screen it is the same: `olo-screen tree`, `click --name` and
+`wait --text` read an app through that socket in the screen's runtime
+folder, so an app started with a runtime folder of its own shows its
+window (`windows`, `look`) and an empty tree. Give the app the screen's
+(`olo-screen env NAME`) and the scratch daemon its own: Armada's app
+finds its daemon by `OLO_ARMADA_SOCK` (else `~/.local/state/olo-armada`)
+and reads `XDG_RUNTIME_DIR` only in a remote host's setup scripts
+(2026-12-10, jobs-view).
+
 ### A session's name used before brings back its apps' settings (2026-12-09)
 
 `tsession stop` keeps the session's folder (its logs and `config/`, the

@@ -226,7 +226,13 @@ SLOTS, LOCKS AND JOBS (the skill says when to use which, with a worked line for 
   oa job log JOB_ID [--tail N] [--follow] [--raw]
                                                  Its output (escapes taken out unless --raw); --follow
                                                  until it ends, exiting with its code
-  oa job list TREE [--running] [--last N]
+  oa job list TREE [--running] [--last N] [--archived | --all]
+                                                 Every job still running, and the newest 200
+                                                 not archived (--archived: the archived alone,
+                                                 --all: both)
+  oa job archive JOB_ID... | oa job archive --ended TREE | oa job unarchive JOB_ID...
+                                                 An ended job out of the list, kept as it was;
+                                                 who may is who may cancel it
 
 STATUS BOARD:
   oa board get TREE | oa board add TREE SECTION TEXT [--owner H]

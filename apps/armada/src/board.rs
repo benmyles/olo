@@ -108,6 +108,12 @@ enum BoardLineWord {
     Waits(String),
 }
 
+/// Whether `view` shows the board's items (the List and the Board): the tab's head says
+/// their count, and the message bar is kept for them.
+fn reading_view(view: BoardView) -> bool {
+    matches!(view, BoardView::List | BoardView::Board)
+}
+
 /// The board's line of the parts given, each parted from the next by a dot.
 fn board_line_words(items: Option<String>, waits: Option<String>, stuck: Option<String>) -> Vec<BoardLineWord> {
     let mut words = Vec::new();
@@ -419,11 +425,13 @@ impl ArmadaApp {
             // whatever the width, "· 1 blocked" ran past the window's edge in a vertical
             // third.)
             let room = page_w - segmented_width(&VIEWS.map(Segment::new)) - 2.0 * m::SPACING - if self.back_in_page() { m::CONTROL_HEIGHT + m::SPACING } else { 0.0 };
-            let items = olo_kit::words::count(self.board.len() as u64, "1 item", "{n} items");
+            // (How many items, where the items are: over the Jobs view "0 items" counted
+            // nothing it shows, and read as its own count.)
+            let items = reading_view(view).then(|| olo_kit::words::count(self.board.len() as u64, "1 item", "{n} items"));
             let waits = (waiting > 0).then(|| olo_kit::words::count(waiting as u64, "1 decision for you", "{n} decisions for you"));
             let stuck = (blocked > 0).then(|| olo_kit::words::count(blocked as u64, "1 blocked", "{n} blocked"));
-            let mut tries = vec![(Some(items), waits.clone(), stuck.clone())];
-            if waits.is_some() || stuck.is_some() {
+            let mut tries = vec![(items.clone(), waits.clone(), stuck.clone())];
+            if items.is_some() && (waits.is_some() || stuck.is_some()) {
                 tries.push((None, waits.clone(), stuck.clone()));
             }
             if waits.is_some() && stuck.is_some() {
@@ -453,7 +461,7 @@ impl ArmadaApp {
         // Fleet and Jobs keep the room their views need and the bar gives way: under it a
         // horizontal half's chosen job and a third's jobs ran over it. The List and the Board
         // keep it, their pane giving way first.
-        let reading = matches!(view, BoardView::List | BoardView::Board);
+        let reading = reading_view(view);
         let short = avail_h < 280.0;
         self.status_bar_drawn = reading || !short;
         let bar = self.status_bar_drawn.then(|| self.build_message_row(cx, crate::message_row::MessageFrom::Status, page_w, (avail_h * 0.2).max(m::CONTROL_HEIGHT), short));

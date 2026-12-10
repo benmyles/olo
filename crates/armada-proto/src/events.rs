@@ -558,6 +558,10 @@ pub enum EventKind {
     /// Someone typed at a job's terminal (`payload`: `job_id`, `by`, how many `bytes` and
     /// `keys`): never what.
     JobInput,
+    /// Ended jobs archived, or put back ([`crate::Request::JobArchive`]): one event a project
+    /// a request (`payload`: `job_ids`, `archived`, `by`). The project's lists of jobs are
+    /// read again on it. Nobody's news.
+    JobArchived,
     SlotAcquired,
     SlotReleased,
     /// A slot's size set by anyone (`oa slot set`): told in every tree, a slot being the
@@ -1219,6 +1223,73 @@ pub struct JobRecord {
     /// writes again, and as it ends.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asking: bool,
+    /// When it was archived (ms since 1970), where it is ([`Request::JobArchive`]
+    /// (crate::Request::JobArchive)): an ended job, out of the Jobs view's list and `oa job
+    /// list` unless they ask for the archived; its record, log and events as they were, and
+    /// removed with the project's other ended jobs as any is. Kept for every person and app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_at: Option<i64>,
+    /// Who archived it: an agent's handle, or `@NAME`, a person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_by: Option<String>,
+}
+
+/// How many jobs of a kind (archived, or not) a listing gives at most: the newest. Every job
+/// not ended is listed besides.
+pub const JOBS_LISTED: usize = 200;
+
+/// Which of a project's jobs a listing gives ([`Request::JobList`](crate::Request::JobList)):
+/// those not archived (what every build before archiving was given), the archived alone, or
+/// both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobsListed {
+    #[default]
+    NotArchived,
+    Archived,
+    Both,
+}
+
+impl JobsListed {
+    pub(crate) fn is_default(&self) -> bool {
+        *self == JobsListed::NotArchived
+    }
+}
+
+/// Who holds a slot's places or a lock, or waits for them, as the daemon tells it
+/// ([`SlotInfo::holders`], [`LockInfo::holders`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Holder {
+    /// As `held_by` and `queued` name it: a job's id, or `WHO:PID` (`TREE/HANDLE:PID` an
+    /// agent's command under `oa slot exec` or `oa lock exec`, `@NAME:PID` a person's).
+    pub holder: String,
+    /// The job it is, where it is one: its id and name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_name: Option<String>,
+    /// Whose it is: an agent's, `TREE/HANDLE`, or a person's, `@NAME` (a job's: who asked
+    /// for it, as its record says, with its tree's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who: Option<String>,
+    /// How many places it holds, or asks for (a lock's: one).
+    #[serde(default = "one_place")]
+    pub places: u32,
+    /// Since when (ms since 1970): it has held them, or it has waited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<i64>,
+    /// What it runs, where the one asking may read it (a job's command's rule: a person; its
+    /// agent, one above that agent, the project's lead): empty where it may not, or where its
+    /// `oa` didn't say (one from before it did).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub command: Vec<String>,
+    /// Its folder, with its command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+}
+
+fn one_place() -> u32 {
+    1
 }
 
 /// Live state of a counted resource slot (`build`, say): how many places it has
@@ -1232,6 +1303,12 @@ pub struct SlotInfo {
     pub held_by: Vec<String>,
     /// Who waits, in turn, once for each place asked for.
     pub queued: Vec<String>,
+    /// Each holder of `held_by` once, in its order, with what it is and since when; then
+    /// `waiting`, each of `queued` once, in turn. Empty from a daemon before them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holders: Vec<Holder>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting: Vec<Holder>,
 }
 
 /// Live state of a named lock (one holder at a time: a landing, a live test run).
@@ -1242,6 +1319,12 @@ pub struct LockInfo {
     pub held_by: Option<String>,
     #[serde(default)]
     pub queued: Vec<String>,
+    /// Its holder, with what it is and since when, and those waiting, in turn: as
+    /// [`SlotInfo::holders`]. Empty from a daemon before them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holders: Vec<Holder>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting: Vec<Holder>,
 }
 
 /// The most places a slot may have (`oa slot set`). A place is one heavy thing at once, so

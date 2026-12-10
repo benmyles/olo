@@ -817,6 +817,7 @@ mod tests {
                     pin_files: 0,
                     pin_kinds: 0,
                     pin_attach: 0,
+                    job_archive: false,
                 };
                 let reply = RpcReply::ok(env.id, ResponseData::DaemonStatus(status));
                 // (Told before it is answered: `oa` goes on once it is.)

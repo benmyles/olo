@@ -490,6 +490,9 @@ A host needs an address.
 A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
 工作是主機為代理程式或為您執行的命令，在一個回合結束後仍會繼續。代理程式用 oa job run 啟動工作。
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Choose one to see how it went and what it wrote, or a slot or lock under the list to see who holds it.
+工作是主機為代理程式或為您執行的命令，在一個回合結束後仍會繼續。選擇一個工作可查看其執行情況和輸出，選擇清單下方的插槽或鎖可查看由誰持有。
+
 A key with no name
 未命名的金鑰
 
@@ -1672,6 +1675,9 @@ Archive
 Archive All
 全部封存
 
+Archive All Ended
+封存所有已結束的工作
+
 Archive {} Chats
 封存 {} 個聊天
 
@@ -2668,6 +2674,9 @@ Cancel It
 Cancel Job
 取消工作
 
+Cancel Jobs…
+取消所選工作…
+
 Cancel Job…
 取消工作…
 
@@ -2686,11 +2695,20 @@ Cancel echo from the speakers
 Cancel the job {}?
 要取消工作 {} 嗎？
 
+Cancel {n} Jobs
+other: 取消 {n} 個工作
+
+Cancel {n} jobs?
+other: 要取消 {n} 個工作嗎？
+
 Cancelled
 已取消
 
 Cancelled the job {}.
 已取消工作 {}。
+
+Cancelled {n} jobs.
+other: 已取消 {n} 個工作。
 
 Cannot download olo-armadad on this host
 無法在此主機上下載 olo-armadad
@@ -5031,6 +5049,9 @@ Each box {} shows that Auto Approve may answer is answered Yes at once.
 
 Each cluster's cores change speed together; the governor decides how
 同一簇的核心一起變頻，調頻策略決定如何調整
+
+Each command acts on every job selected that it can. Choose one alone to see its output.
+每個命令都會作用於所選工作中可以作用的每一個。只選一個即可查看其輸出。
 
 Each core ({})
 每個核心（{}）
@@ -7636,6 +7657,9 @@ Jitter:
 Job
 工作
 
+Job {}
+工作 {}
+
 Job {} failed
 工作 {} 失敗
 
@@ -8391,6 +8415,9 @@ Lock when the screen locks
 
 Lock when you walk away:
 離開後鎖定：
+
+Lock {}
+鎖 {}
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 已鎖定：代理程式 ▸ 中斷（{}）可停止 {} 的這一輪
@@ -9874,6 +9901,9 @@ No host “{}”
 No in {} s
 {} 秒後拒絕
 
+No jobs match among the newest {}.
+最新的 {} 個工作中沒有符合的。
+
 No jobs match.
 沒有符合的工作。
 
@@ -10006,8 +10036,14 @@ No, Exit
 No: it did no better ({}), so the weights before stay
 否：效果未改善（{}），保留原權重
 
+Nobody holds it.
+無人持有。
+
 Nobody is in the rex group.
 rex 群組中沒有成員。
+
+Nobody waits.
+無人等候。
 
 Noise
 噪聲
@@ -12346,6 +12382,9 @@ Raise the limits on open files and file watches
 Ran for
 運作時間
 
+Ran {n} jobs again.
+other: 已再次執行 {n} 個工作。
+
 Range
 範圍
 
@@ -14569,6 +14608,9 @@ Signs in with:
 Sign…
 簽名…
 
+Since
+開始於
+
 Since Startup
 自啟動以來
 
@@ -14625,6 +14667,9 @@ Sleeping
 
 Sleet
 雨夾雪
+
+Slot {}
+插槽 {}
 
 Slots
 插槽
@@ -16408,6 +16453,9 @@ The {} wasn't changed: an administrator's password is needed.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
 這些應用程式的新視窗會出現在對應顯示器的指定工作區。取消勾選後，新視窗會重新在目前工作區開啟。
 
+Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.
+其程式會在執行處停止；仍在排隊等候的工作不再等候。已輸出的內容會保留。
+
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 這些應用程式的視窗會浮在平鋪視窗及專注模式的視窗之上。取消勾選即可恢復平鋪。
 
@@ -16711,11 +16759,17 @@ This host’s Olo Agent Armada is older: update it with {} to install skills fro
 This host’s daemon is older than Run Again: update Olo there.
 此主機的常駐程式版本早於「再次執行」：請在該主機上更新 Olo。
 
+This host’s daemon is older than archiving jobs: update Olo there.
+此主機的常駐程式版本早於工作封存：請在該主機上更新 Olo。
+
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 此主機的常駐程式版本早於工作檢視：請在該主機上更新 Olo，以便在這裡查看工作輸出。
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 此主機的常駐程式比此 App 舊，無法列出資料夾。請透過「主機… ▸ 設定主機」更新它，或輸入資料夾的路徑。
+
+This host’s daemon names who holds it, not what each runs or since when: update Olo there for more.
+此主機的常駐程式只說明由誰持有，不說明各自執行什麼或從何時開始：請在該主機上更新 Olo 以檢視更多。
 
 This host’s kernel refused the new file-watch limits, as it does inside a container.
 此主機的核心拒絕了新的檔案監看上限，在容器內就是如此。
@@ -19219,6 +19273,9 @@ busy
 by {}, of {}
 由 {} 執行，源自 {}
 
+by {}, {}
+{}，{}
+
 cancelled
 已取消
 
@@ -19402,6 +19459,9 @@ for the agent that asked for it, those above that agent, and the project’s lea
 for {}
 持續 {}
 
+free
+空閒
+
 from {}
 來自 {}
 
@@ -19431,6 +19491,9 @@ has notifications ({})
 
 has notifications ({}, the dot {}% full)
 有通知（{}，圓點已填充 {}%）
+
+held
+已持有
 
 here now and in 1Password at the next sync (after you review it)
 立即在本機生效，經您確認後會在下次同步時更新到 1Password
@@ -20230,6 +20293,9 @@ other: 過去 {n} 分鐘
 the last {n} seconds
 other: 過去 {n} 秒
 
+the newest {}
+最新的 {}
+
 the package {}
 套件 {}
 
@@ -20533,6 +20599,9 @@ other: 已降低 {n} 個背景行程的優先順序
 {n} Events Found
 other: 找到 {n} 個行程
 
+{n} Jobs Selected
+other: 已選 {n} 個工作
+
 {n} More in Calendar…
 other: 在行事曆中查看更多（{n} 個）…
 
@@ -20688,6 +20757,12 @@ other: 已取出 {n} 項。
 
 {n} jobs
 other: {n} 個工作
+
+{n} jobs archived: Archived in the Status filter lists them.
+other: 已封存 {n} 個工作：狀態篩選中的「已封存」會列出它們。
+
+{n} jobs put back in the list.
+other: 已將 {n} 個工作放回清單。
 
 {n} kept
 other: 已保留 {n} 項
@@ -21679,6 +21754,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} of {} freed
 已釋放 {}，共 {}
 
+{} of {} in use
+已用 {}/{}
+
 {} of {} pages
 第 {} 頁，共 {} 頁
 
@@ -22275,6 +22353,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {}’s command is taken off:
 {} 的命令將被移除：
+
+{}’s command, not a job
+{} 的命令，不是工作
 
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 主機有此版本的 Olo Agent Armada 後，可在此選擇 {} 的對話。

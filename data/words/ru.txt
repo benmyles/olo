@@ -496,6 +496,9 @@ A host needs an address.
 A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
 Задание — это команда, которую хост выполняет для агента или для вас и которая длится дольше одного хода. Агенты запускают их командой oa job run.
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Choose one to see how it went and what it wrote, or a slot or lock under the list to see who holds it.
+Задание — это команда, которую хост выполняет для агента или для вас и которая длится дольше одного хода. Выберите задание, чтобы увидеть, как оно прошло и что вывело, или слот либо блокировку под списком, чтобы увидеть, кто их удерживает.
+
 A key with no name
 Ключ без имени
 
@@ -1696,6 +1699,9 @@ Archive
 Archive All
 Архивировать всё
 
+Archive All Ended
+Архивировать все завершённые
+
 Archive {} Chats
 Архивировать чаты ({})
 
@@ -2707,6 +2713,9 @@ Cancel It
 Cancel Job
 Отменить задание
 
+Cancel Jobs…
+Отменить задания…
+
 Cancel Job…
 Отменить задание…
 
@@ -2725,11 +2734,29 @@ Cancel echo from the speakers
 Cancel the job {}?
 Отменить задание {}?
 
+Cancel {n} Jobs
+one: Отменить {n} задание
+few: Отменить {n} задания
+many: Отменить {n} заданий
+other: Отменить {n} задания
+
+Cancel {n} jobs?
+one: Отменить {n} задание?
+few: Отменить {n} задания?
+many: Отменить {n} заданий?
+other: Отменить {n} задания?
+
 Cancelled
 Отменено
 
 Cancelled the job {}.
 Задание {} отменено.
+
+Cancelled {n} jobs.
+one: Отменено {n} задание.
+few: Отменено {n} задания.
+many: Отменено {n} заданий.
+other: Отменено {n} задания.
 
 Cannot download olo-armadad on this host
 Не удаётся загрузить olo-armadad на этот хост
@@ -5112,6 +5139,9 @@ Each box {} shows that Auto Approve may answer is answered Yes at once.
 
 Each cluster's cores change speed together; the governor decides how
 Ядра одного кластера меняют частоту вместе, по выбранной политике
+
+Each command acts on every job selected that it can. Choose one alone to see its output.
+Каждая команда действует на каждое выбранное задание, к которому применима. Чтобы увидеть вывод, выберите одно.
 
 Each core ({})
 Каждое ядро ({})
@@ -7756,6 +7786,9 @@ Jitter:
 Job
 Задание
 
+Job {}
+Задание {}
+
 Job {} failed
 Задание {} не выполнено
 
@@ -8511,6 +8544,9 @@ Lock when the screen locks
 
 Lock when you walk away:
 Блокировать после ухода:
+
+Lock {}
+Блокировка {}
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 Заблокировано: Агент ▸ Прервать ({}) останавливает ход {}
@@ -9994,6 +10030,9 @@ No host “{}”
 No in {} s
 «Нет» через {} с
 
+No jobs match among the newest {}.
+Среди последних {} подходящих заданий нет.
+
 No jobs match.
 Подходящих заданий нет.
 
@@ -10126,8 +10165,14 @@ No, Exit
 No: it did no better ({}), so the weights before stay
 Нет: результат не улучшился ({}), сохранены прежние веса
 
+Nobody holds it.
+Никто не удерживает.
+
 Nobody is in the rex group.
 В группе rex никого нет.
+
+Nobody waits.
+Никто не ждёт.
 
 Noise
 Шум
@@ -12472,6 +12517,12 @@ Raise the limits on open files and file watches
 Ran for
 Время работы
 
+Ran {n} jobs again.
+one: Снова запущено {n} задание.
+few: Снова запущено {n} задания.
+many: Снова запущено {n} заданий.
+other: Снова запущено {n} задания.
+
 Range
 Диапазон
 
@@ -14713,6 +14764,9 @@ Signs in with:
 Sign…
 Подписать…
 
+Since
+Начало
+
 Since Startup
 С момента запуска
 
@@ -14769,6 +14823,9 @@ Sleeping
 
 Sleet
 Мокрый снег
+
+Slot {}
+Слот {}
 
 Slots
 Слоты
@@ -16573,6 +16630,9 @@ The {} wasn't changed: an administrator's password is needed.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
 Новые окна этих приложений открываются в назначенном пространстве на своём экране. Снимите отметку, чтобы окна снова открывались там, где вы работаете.
 
+Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.
+Их программы останавливаются там, где выполняются, а ждущие своей очереди больше не ждут. Выведенное сохраняется.
+
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 Окна этих приложений располагаются поверх мозаики и окна в режиме фокуса. Снимите отметку, чтобы снова укладывать окна приложения в мозаику.
 
@@ -16909,11 +16969,17 @@ Olo Agent Armada на этом хосте старее: обновите его 
 This host’s daemon is older than Run Again: update Olo there.
 Демон этого хоста старше функции «Запустить снова»: обновите Olo на нём.
 
+This host’s daemon is older than archiving jobs: update Olo there.
+Демон этого хоста старше архивирования заданий: обновите Olo на нём.
+
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 Демон этого хоста старше вида заданий: обновите Olo на нём, чтобы видеть здесь вывод заданий.
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 Демон этого хоста старше этого приложения и не умеет показывать папки. Обновите его через «Хосты… ▸ Настроить хост» или введите путь к папке.
+
+This host’s daemon names who holds it, not what each runs or since when: update Olo there for more.
+Демон этого хоста называет тех, кто удерживает, но не то, что каждый выполняет, и не с какого времени: обновите Olo на нём, чтобы видеть больше.
 
 This host’s kernel refused the new file-watch limits, as it does inside a container.
 Ядро этого хоста отклонило новые лимиты на отслеживание файлов, как оно делает внутри контейнера.
@@ -19432,6 +19498,9 @@ busy
 by {}, of {}
 запустил {}, повтор {}
 
+by {}, {}
+{}, {}
+
 cancelled
 отменено
 
@@ -19621,6 +19690,9 @@ for the agent that asked for it, those above that agent, and the project’s lea
 for {}
 в течение {}
 
+free
+свободна
+
 from {}
 из {}
 
@@ -19650,6 +19722,9 @@ has notifications ({})
 
 has notifications ({}, the dot {}% full)
 есть уведомления ({}, точка заполнена на {}%)
+
+held
+удерживается
 
 here now and in 1Password at the next sync (after you review it)
 здесь — сразу, в 1Password — при следующей синхронизации после вашей проверки
@@ -20488,6 +20563,9 @@ few: за последние {n} секунды
 many: за последние {n} секунд
 other: за последние {n} секунды
 
+the newest {}
+последние {}
+
 the package {}
 пакет {}
 
@@ -20809,6 +20887,12 @@ few: Найдено событий: {n}
 many: Найдено событий: {n}
 other: Найдено событий: {n}
 
+{n} Jobs Selected
+one: Выбрано {n} задание
+few: Выбрано {n} задания
+many: Выбрано {n} заданий
+other: Выбрано {n} задания
+
 {n} More in Calendar…
 one: Ещё {n} в Календаре…
 few: Ещё {n} в Календаре…
@@ -21120,6 +21204,18 @@ one: {n} задание
 few: {n} задания
 many: {n} заданий
 other: {n} задания
+
+{n} jobs archived: Archived in the Status filter lists them.
+one: {n} задание в архиве: его показывает «В архиве» в фильтре статуса.
+few: {n} задания в архиве: их показывает «В архиве» в фильтре статуса.
+many: {n} заданий в архиве: их показывает «В архиве» в фильтре статуса.
+other: {n} задания в архиве: их показывает «В архиве» в фильтре статуса.
+
+{n} jobs put back in the list.
+one: {n} задание возвращено в список.
+few: {n} задания возвращены в список.
+many: {n} заданий возвращено в список.
+other: {n} задания возвращены в список.
 
 {n} kept
 one: Оставлено {n}
@@ -22270,6 +22366,9 @@ Armada удалён: {}
 {} of {} freed
 Освобождено {} из {}
 
+{} of {} in use
+Занято {} из {}
+
 {} of {} pages
 Страниц: {} из {}
 
@@ -22866,6 +22965,9 @@ Token Pool на {} — от более старого Olo. Обновите ег
 
 {}’s command is taken off:
 Команда {} снимается:
+
+{}’s command, not a job
+Команда {}, не задание
 
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 Беседа {} выбирается здесь, когда на хосте будет эта версия Olo Agent Armada.

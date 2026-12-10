@@ -3008,9 +3008,28 @@ impl ArmadaEngine {
                 Ok(ResponseData::Job(rec))
             }
 
-            Request::JobList { tree_id } => {
+            Request::JobList { tree_id, listed } => {
                 let who = self.who(caller)?;
-                Ok(ResponseData::Jobs(self.db.list_jobs(&tree_id).map_err(dbe)?.into_iter().map(|j| { let may = self.may_read_job(&who, &j); crate::jobs::job_as_seen(j, may) }).collect()))
+                Ok(ResponseData::Jobs(self.db.list_jobs(&tree_id, listed).map_err(dbe)?.into_iter().map(|j| { let may = self.may_read_job(&who, &j); crate::jobs::job_as_seen(j, may) }).collect()))
+            }
+
+            // (Who may is `access`'s: cancel's rule.)
+            Request::JobArchive { job_ids, archived } => {
+                if job_ids.is_empty() {
+                    return Err(("invalid_request".into(), format!("name the jobs to {} by their ids (oa job list TREE{})", if archived { "archive" } else { "put back" }, if archived { "" } else { " --archived" })));
+                }
+                self.archive_jobs(caller, &job_ids, archived)
+            }
+
+            // (Every ended one the asker may archive, by cancel's rule, which is the one its
+            // command's reading has: `may_read_job`.)
+            Request::JobArchiveEnded { tree_id } => {
+                let who = self.who(caller)?;
+                let ids: Vec<String> = self.db.ended_jobs_not_archived(&tree_id).map_err(dbe)?.into_iter().filter(|j| self.may_read_job(&who, j)).map(|j| j.job_id).collect();
+                if ids.is_empty() {
+                    return Ok(ResponseData::Jobs(Vec::new()));
+                }
+                self.archive_jobs(caller, &ids, true)
             }
 
             Request::JobCancel { job_id } => {
@@ -3075,9 +3094,27 @@ impl ArmadaEngine {
             // (Any agent of the tree's: `slot_size`.)
             Request::SlotConfigureTree { tree_id, name, capacity } => self.set_tree_slot_size(caller, &tree_id, &name, capacity),
 
-            Request::SlotList => Ok(ResponseData::Slots(self.jobs.list_slots())),
+            Request::SlotList => {
+                let who = self.who(caller)?;
+                let (said, mut jobs) = (self.jobs.holds_said(), HashMap::new());
+                let slots = self.jobs.list_slots().into_iter().map(|mut slot| {
+                    slot.holders = self.holders_seen(&who, &slot.held_by, &said, true, &mut jobs);
+                    slot.waiting = self.holders_seen(&who, &slot.queued, &said, false, &mut jobs);
+                    slot
+                });
+                Ok(ResponseData::Slots(slots.collect()))
+            }
 
-            Request::LockList => Ok(ResponseData::Locks(self.jobs.list_locks())),
+            Request::LockList => {
+                let who = self.who(caller)?;
+                let (said, mut jobs) = (self.jobs.holds_said(), HashMap::new());
+                let locks = self.jobs.list_locks().into_iter().map(|mut lock| {
+                    lock.holders = self.holders_seen(&who, lock.held_by.as_slice(), &said, true, &mut jobs);
+                    lock.waiting = self.holders_seen(&who, &lock.queued, &said, false, &mut jobs);
+                    lock
+                });
+                Ok(ResponseData::Locks(locks.collect()))
+            }
 
             Request::SlotAcquire { name, holder, timeout_secs } => {
                 // (Nor does it take a slot's place.)
@@ -3093,6 +3130,109 @@ impl ArmadaEngine {
             }
             _ => Err(("invalid_request".into(), "not a request of jobs, slots or locks".into())),
         }
+    }
+
+    /// Who of `named` (a slot's or a lock's holders, `held`, or those waiting, in turn) is
+    /// what, said for `who`: each once, its places counted; a job by its record (`jobs`, read
+    /// once a listing), a hold by what its `oa` said (`said`); since when it has held, or
+    /// waited; what it runs where `who` may read it (a job's command's rule). A job's name
+    /// is its project's: an agent of another project, which `oa job show` refuses the job,
+    /// is told its id and whose it is, as `held_by` tells them, and no more.
+    fn holders_seen(
+        &self,
+        who: &access::Who,
+        named: &[String],
+        said: &HashMap<String, crate::jobs::HoldSaidOf>,
+        held: bool,
+        jobs: &mut HashMap<String, Option<olo_armada_proto::JobRecord>>,
+    ) -> Vec<olo_armada_proto::Holder> {
+        let mut out: Vec<olo_armada_proto::Holder> = Vec::new();
+        for h in named {
+            if let Some(one) = out.iter_mut().find(|o| o.holder == *h) {
+                one.places += 1;
+                continue;
+            }
+            let job = jobs.entry(h.clone()).or_insert_with(|| self.db.get_job(h).ok().flatten()).clone();
+            out.push(match job {
+                Some(job) => {
+                    let may = self.may_read_job(who, &job);
+                    let ours = !matches!(who, access::Who::Agent(me) if me.manifest.tree_id != job.tree_id);
+                    let whose = job.requested_by.as_deref().map(|by| if by.starts_with('@') { by.to_owned() } else { format!("{}/{by}", job.tree_id) });
+                    olo_armada_proto::Holder {
+                        holder: h.clone(),
+                        job_id: Some(job.job_id.clone()),
+                        job_name: ours.then(|| job.name.clone()),
+                        who: whose,
+                        places: 1,
+                        since: Some(if held { job.started_at.unwrap_or(job.created_at) } else { job.created_at }),
+                        command: if may { job.command.clone() } else { Vec::new() },
+                        cwd: may.then(|| job.cwd.clone()),
+                    }
+                }
+                None => {
+                    let owner = h.rsplit_once(':').map_or(h.as_str(), |(owner, _)| owner);
+                    let of = said.get(h).filter(|_| self.may_read_hold(who, owner));
+                    let since = said.get(h).map(|s| if held { s.held_at.unwrap_or(s.asked_at) } else { s.asked_at });
+                    olo_armada_proto::Holder {
+                        holder: h.clone(),
+                        who: Some(owner.to_owned()),
+                        places: 1,
+                        since,
+                        command: of.map(|s| s.command.clone()).unwrap_or_default(),
+                        cwd: of.and_then(|s| s.cwd.clone()),
+                        ..Default::default()
+                    }
+                }
+            });
+        }
+        out
+    }
+
+    /// Jobs `ids` archived (`archived`) or put back by `caller`, all or none
+    /// ([`Db::archive_jobs`](crate::db::Db::archive_jobs)): each as it is now, as `caller`
+    /// may see it. What changed is told, one event a project ([`EventKind::JobArchived`]),
+    /// and kept in the audit log; nothing where nothing changed.
+    fn archive_jobs(&self, caller: &CallerContext, ids: &[String], archived: bool) -> Result<ResponseData, (String, String)> {
+        let who = self.who(caller)?;
+        let by = self.resolve_caller_agent(caller)?.map(|a| a.manifest.handle).or_else(|| caller.user.as_ref().map(|u| format!("@{}", u.handle))).unwrap_or_else(|| "@person".into());
+        let mut asked: Vec<String> = Vec::with_capacity(ids.len());
+        for id in ids {
+            if !asked.contains(id) {
+                asked.push(id.clone());
+            }
+        }
+        let done = self.db.archive_jobs(&asked, archived.then(|| (olo_armada_proto::now_ms(), by.as_str()))).map_err(|e| e.refusal())?;
+        let did = if archived { "archived" } else { "put back" };
+        let jobs = match done {
+            Ok(jobs) => jobs,
+            Err((id, None)) => return Err(("no_job".into(), format!("no job `{id}`: nothing was {did}"))),
+            Err((_, Some(job))) => {
+                let stands = match job.status {
+                    olo_armada_proto::JobStatus::Queued => "is waiting its turn",
+                    _ if job.asking => "is running, and may be waiting at its terminal for an answer",
+                    _ => "is running",
+                };
+                return Err(("job_not_ended".into(), format!("job `{}` {stands}: a job is archived once it has ended (cancel it, or wait for its end). Nothing was {did}", job.name)));
+            }
+        };
+        let mut told: Vec<(String, Vec<&olo_armada_proto::JobRecord>)> = Vec::new();
+        for (job, _) in jobs.iter().filter(|(_, changed)| *changed) {
+            match told.iter_mut().find(|(tree, _)| *tree == job.tree_id) {
+                Some((_, of)) => of.push(job),
+                None => told.push((job.tree_id.clone(), vec![job])),
+            }
+        }
+        for (tree, of) in &told {
+            let ids: Vec<&str> = of.iter().map(|j| j.job_id.as_str()).collect();
+            let what = match of.as_slice() {
+                [one] => format!("job `{}`", one.name),
+                many => format!("{} jobs", many.len()),
+            };
+            let said = serde_json::json!({ "job_ids": ids, "archived": archived, "by": by });
+            let _ = self.db.record_audit(caller.user.as_ref(), if archived { "job_archive" } else { "job_unarchive" }, &ids.join(","), said.clone());
+            let _ = self.emit(tree, None, None, EventKind::JobArchived, format!("{by} {did} {what}"), said, None);
+        }
+        Ok(ResponseData::Jobs(jobs.into_iter().map(|(j, _)| { let may = self.may_read_job(&who, &j); crate::jobs::job_as_seen(j, may) }).collect()))
     }
 
     /// [`Request::JobRerun`]: job `job_id` run again as it was asked, by a person (an agent is
@@ -4119,6 +4259,8 @@ impl ArmadaEngine {
             // (Their own method, out of this one's frame.)
             req @ (Request::JobRun { .. }
             | Request::JobList { .. }
+            | Request::JobArchive { .. }
+            | Request::JobArchiveEnded { .. }
             | Request::JobCancel { .. }
             | Request::JobWait { .. }
             | Request::JobShow { .. }
@@ -7066,6 +7208,7 @@ impl ArmadaEngine {
             pin_files: 1,
             pin_kinds: 1,
             pin_attach: 1,
+            job_archive: true,
         }
     }
 
@@ -9284,7 +9427,7 @@ for i in range(0, len(args), 2):
         worker.parent_handle = Some("lead".into());
         assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: worker, start_now: false } }).ok);
         let ended = agent_caller(&eng, "website", "b-1");
-        let asked = |caller: &CallerContext| eng.handle(RpcEnvelope { id: 3, caller: caller.clone(), request: Request::JobList { tree_id: "website".into() } });
+        let asked = |caller: &CallerContext| eng.handle(RpcEnvelope { id: 3, caller: caller.clone(), request: Request::JobList { tree_id: "website".into(), listed: Default::default() } });
         assert!(asked(&ended).ok, "{:?}", asked(&ended).error);
         eng.endpoints.retire("website", "b-1");
         let refused = asked(&ended);
@@ -9565,7 +9708,7 @@ for i in range(0, len(args), 2):
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false, tty: false, asking: false,
+            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false, tty: false, asking: false, archived_at: None, archived_by: None,
         };
         eng.db.save_job(&left).unwrap();
         let started = std::time::Instant::now();
@@ -9622,7 +9765,7 @@ for i in range(0, len(args), 2):
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false, tty: false, asking: false,
+            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false, tty: false, asking: false, archived_at: None, archived_by: None,
         };
         eng.db.save_job(&job).unwrap();
         let shown = |who: &str| {
@@ -9636,7 +9779,7 @@ for i in range(0, len(args), 2):
         let seen = shown("b-2");
         assert_eq!(seen.status, olo_armada_proto::JobStatus::Succeeded);
         assert!(seen.command.is_empty() && seen.cwd.is_empty() && seen.output_path.is_none() && seen.summary.is_none(), "b-2 read b-1's job: {seen:?}");
-        let listed = eng.handle(RpcEnvelope { id: 3, caller: agent_caller(&eng, "website", "b-2"), request: Request::JobList { tree_id: "website".into() } });
+        let listed = eng.handle(RpcEnvelope { id: 3, caller: agent_caller(&eng, "website", "b-2"), request: Request::JobList { tree_id: "website".into(), listed: Default::default() } });
         assert!(matches!(listed.data, Some(ResponseData::Jobs(ref jobs)) if jobs.len() == 1 && jobs[0].command.is_empty()), "{:?}", listed.data);
         // (Its events as `oa watch` gives them: whole to those who may read it; to b-2 as `job
         // show` gives it, and its line without its log. One as a build before wrote it, which
@@ -10320,6 +10463,35 @@ for i in range(0, len(args), 2):
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// A host's slot held by a job is told to an agent of another project by the job's id
+    /// and whose it is, as its `held_by` is: no name, command or folder (`oa job show`
+    /// refuses that agent the job). A person, and the job's own project's lead, read all
+    /// three. (Before: its name was told to every reader.)
+    #[test]
+    fn a_job_holding_a_hosts_slot_is_named_to_its_own_project_alone() {
+        let (eng, _dir) = test_engine();
+        for tree in ["website", "api"] {
+            project(&eng, tree);
+            assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: AgentManifest::minimal(tree, "lead", CliKind::Command, "/var/tmp"), start_now: false } }).ok);
+        }
+        let job: olo_armada_proto::JobRecord = serde_json::from_value(serde_json::json!({ "job_id": "j-1", "tree_id": "website", "requested_by": "lead", "name": "deploy-prod", "command": ["make", "deploy"], "cwd": "/srv/website", "status": "running", "created_at": 1, "started_at": 2 })).unwrap();
+        eng.db.save_job(&job).unwrap();
+        eng.jobs.acquire_external_slot("build", "j-1", 5, None).unwrap();
+        let holder = |caller: CallerContext| {
+            let reply = eng.handle(RpcEnvelope { id: 2, caller, request: Request::SlotList });
+            let Some(ResponseData::Slots(slots)) = reply.data else { panic!("{:?}", reply.error) };
+            let h = slots.into_iter().find(|s| s.name == "build").expect("the host's slot").holders.into_iter().next().expect("its holder");
+            (h.job_id, h.who, h.job_name, h.command, h.cwd)
+        };
+        let id = (Some("j-1".to_owned()), Some("website/lead".to_owned()));
+        let whole = (id.0.clone(), id.1.clone(), Some("deploy-prod".to_owned()), vec!["make".to_owned(), "deploy".to_owned()], Some("/srv/website".to_owned()));
+        assert_eq!(holder(person("sam")), whole, "a person");
+        assert_eq!(holder(agent_caller(&eng, "website", "lead")), whole, "its own project's lead");
+        assert_eq!(holder(agent_caller(&eng, "api", "lead")), (id.0, id.1, None, Vec::new(), None), "another project's agent");
+        eng.jobs.release_external_slot("build", "j-1");
+        ended(eng);
+    }
+
     /// A hold and a job's log asked on an agent's socket by a process not of its run are
     /// refused in their own words, as every other request there is. (Before: its connection
     /// was closed with none, and `oa` said only that the daemon had closed it.)
@@ -10343,7 +10515,7 @@ for i in range(0, len(args), 2):
         };
         use olo_armada_proto::holds::{HOLD_HEADER, HoldAsk, HoldKind, HoldSaid};
         use olo_armada_proto::job_log::{JOB_LOG_HEADER, JobLogAsk, JobLogSaid};
-        let hold = HoldAsk { kind: HoldKind::Slot, name: "build".into(), places: 1, timeout_secs: 5, reclaim: false };
+        let hold = HoldAsk { kind: HoldKind::Slot, name: "build".into(), places: 1, timeout_secs: 5, reclaim: false, command: Vec::new(), cwd: None };
         let said: HoldSaid = serde_json::from_str(&asked(HOLD_HEADER, serde_json::to_string(&hold).unwrap())).unwrap();
         assert!(matches!(&said, HoldSaid::Refused { why } if why.contains("answers only that agent")), "{said:?}");
         let log = JobLogAsk { job_id: "j".into(), tail_lines: None, follow: false };
@@ -10743,13 +10915,13 @@ for i in range(0, len(args), 2):
             let words = refused.error.unwrap_or_default();
             assert!(words.starts_with("There’s no project `web` on this host") && words.contains("`oa project create NAME --folder DIR`"), "{words}");
         }
-        assert!(eng.db.list_jobs("web").unwrap().is_empty(), "a job was kept with no project");
+        assert!(eng.db.list_jobs("web", Default::default()).unwrap().is_empty(), "a job was kept with no project");
         assert!(!eng.jobs.list_slots().iter().any(|s| s.name.starts_with("web/")), "a slot was made with no project");
 
         // A host from before's, in `old`: a slot of its own and a job running.
         eng.jobs.configure_tree_slot("old", "build", 2).unwrap();
         let kept = eng.jobs.submit("old".into(), Some("@olo-test".into()), "kept".into(), vec!["sleep".into(), "30".into()], cwd.clone(), None, None, None, false, None, None, true, None).unwrap();
-        let Some(ResponseData::Jobs(jobs)) = ask(Request::JobList { tree_id: "old".into() }).data else { panic!("its jobs not listed") };
+        let Some(ResponseData::Jobs(jobs)) = ask(Request::JobList { tree_id: "old".into(), listed: Default::default() }).data else { panic!("its jobs not listed") };
         assert_eq!(jobs.iter().map(|j| j.job_id.as_str()).collect::<Vec<_>>(), [kept.job_id.as_str()]);
         let Some(ResponseData::Slots(slots)) = ask(Request::SlotList).data else { panic!("no slots listed") };
         assert!(slots.iter().any(|s| s.name == "old/build" && s.capacity == 2), "{slots:?}");
@@ -10779,7 +10951,7 @@ for i in range(0, len(args), 2):
         for i in 0..250 {
             save(&format!("quick-{i:03}"), "succeeded");
         }
-        let reply = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::JobList { tree_id: "t".into() } });
+        let reply = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::JobList { tree_id: "t".into(), listed: Default::default() } });
         let Some(ResponseData::Jobs(jobs)) = reply.data else { panic!("no list: {:?}", reply.error) };
         let names: Vec<&str> = jobs.iter().map(|j| j.name.as_str()).collect();
         assert!(names.contains(&"long-build") && names.contains(&"deploy"), "a job not ended was left out: {:?}", &names[..3]);
@@ -11122,6 +11294,97 @@ for i in range(0, len(args), 2):
         eng.db.save_job(&orphan).unwrap();
         let gone = asked(&sam, Request::JobRerun { job_id: orphan.job_id }).unwrap_err();
         assert_eq!(gone.0, "no_project", "{gone:?}");
+        ended(eng);
+    }
+
+    /// An ended job is archived by cancel's rule and kept as it was: an agent its own and
+    /// those below it, the lead and a person any, all asked or none (one not its own, or one
+    /// still running, refuses the lot in words, nothing changed); its record the same but
+    /// for who archived it and when; out of the listing unless asked for, which lists the
+    /// archived alone or both; told once a request that changed anything; put back by the
+    /// same rule; removed by retention as before. "Every ended one" archives those the asker
+    /// may. (New: a job couldn't be archived.)
+    #[test]
+    fn an_ended_job_is_archived_by_cancels_rule_and_kept_as_it_was() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        for (handle, parent) in [("lead", None), ("b-1", Some("lead")), ("b-2", Some("b-1")), ("b-3", Some("lead"))] {
+            let mut manifest = AgentManifest::minimal("t", handle, CliKind::Claude, &cwd);
+            manifest.parent_handle = parent.map(str::to_owned);
+            assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest, start_now: false } }).ok);
+        }
+        let job = |id: &str, by: &str, status: olo_armada_proto::JobStatus| -> olo_armada_proto::JobRecord {
+            let ended = !matches!(status, olo_armada_proto::JobStatus::Running);
+            serde_json::from_value(serde_json::json!({ "job_id": id, "tree_id": "t", "requested_by": by, "name": id, "command": ["make", id], "cwd": cwd, "status": status, "created_at": 1, "started_at": 1, "finished_at": if ended { Some(2) } else { None }, "exit_code": 0 })).unwrap()
+        };
+        use olo_armada_proto::JobStatus::{Cancelled, Failed, Running, Succeeded};
+        let jobs = [job("j-lead", "lead", Failed), job("j-b1", "b-1", Succeeded), job("j-b2", "b-2", Failed), job("j-b3", "b-3", Failed), job("j-run", "b-1", Running), job("j-sam", "@sam", Cancelled)];
+        for j in &jobs {
+            eng.db.save_job(j).unwrap();
+        }
+        let ask = |caller: &CallerContext, request| eng.handle(RpcEnvelope { id: 2, caller: caller.clone(), request });
+        let archive = |caller: &CallerContext, ids: &[&str], archived: bool| ask(caller, Request::JobArchive { job_ids: ids.iter().map(|i| (*i).to_owned()).collect(), archived });
+        let ids_of = |reply: RpcReply| match reply.data {
+            Some(ResponseData::Jobs(jobs)) if reply.ok => jobs.into_iter().map(|j| j.job_id).collect::<Vec<_>>(),
+            _ => panic!("refused: {:?}", reply.error),
+        };
+        let archived = || {
+            let mut ids: Vec<String> = eng.db.list_jobs("t", olo_armada_proto::JobsListed::Both).unwrap().into_iter().filter(|j| j.archived_at.is_some()).map(|j| j.job_id).collect();
+            ids.sort();
+            ids
+        };
+        let listed = |listed| {
+            let mut ids = ids_of(ask(&person("sam"), Request::JobList { tree_id: "t".into(), listed }));
+            ids.sort();
+            ids
+        };
+        let (b1, b3) = (agent_caller(&eng, "t", "b-1"), agent_caller(&eng, "t", "b-3"));
+
+        // Its own and one below it: each as it was but for its mark.
+        assert_eq!(ids_of(archive(&b1, &["j-b1", "j-b2"], true)), ["j-b1", "j-b2"]);
+        for id in ["j-b1", "j-b2"] {
+            let now = eng.db.get_job(id).unwrap().unwrap();
+            let was = jobs.iter().find(|j| j.job_id == id).unwrap();
+            assert!(now.archived_at.is_some() && now.archived_by.as_deref() == Some("b-1"), "{now:?}");
+            assert_eq!(olo_armada_proto::JobRecord { archived_at: None, archived_by: None, ..now }, *was, "more than its mark changed");
+        }
+        // A sibling's with its own: the lot refused, in words, nothing changed.
+        let theirs = archive(&b1, &["j-lead", "j-b3"], true);
+        assert_eq!(theirs.error_code.as_deref(), Some("forbidden"), "{:?}", theirs.error);
+        assert!(theirs.error.unwrap_or_default().contains("its own jobs and those of the agents below it"));
+        let running = archive(&b1, &["j-b1", "j-run"], false);
+        assert_eq!(running.error_code.as_deref(), Some("job_not_ended"), "{:?}", running.error);
+        assert!(running.error.unwrap_or_default().contains("is running"));
+        assert_eq!(archived(), ["j-b1", "j-b2"], "a refusal changed something");
+
+        // Listed only when asked for.
+        assert_eq!(listed(olo_armada_proto::JobsListed::NotArchived), ["j-b3", "j-lead", "j-run", "j-sam"]);
+        assert_eq!(listed(olo_armada_proto::JobsListed::Archived), ["j-b1", "j-b2"]);
+        assert_eq!(listed(olo_armada_proto::JobsListed::Both).len(), 6);
+
+        // Every ended one: an agent's own alone; a person's, every one left.
+        assert_eq!(ids_of(ask(&b3, Request::JobArchiveEnded { tree_id: "t".into() })), ["j-b3"]);
+        let mut all = ids_of(ask(&person("sam"), Request::JobArchiveEnded { tree_id: "t".into() }));
+        all.sort();
+        assert_eq!(all, ["j-lead", "j-sam"]);
+        assert_eq!(eng.db.get_job("j-run").unwrap().unwrap().archived_at, None);
+
+        // Put back by the same rule, its mark gone; the lead any of its project's.
+        assert_eq!(archive(&b3, &["j-b2"], false).error_code.as_deref(), Some("forbidden"));
+        assert_eq!(ids_of(archive(&agent_caller(&eng, "t", "lead"), &["j-b2"], false)), ["j-b2"]);
+        assert_eq!(eng.db.get_job("j-b2").unwrap().unwrap(), jobs[2], "put back, not as it was");
+        // (Asked again as it is: nothing changes, nothing told.)
+        assert!(archive(&b1, &["j-b2"], false).ok);
+
+        let told: Vec<serde_json::Value> = eng.db.list_events_since("t", 0, &[EventKind::JobArchived], 100).unwrap().into_iter().map(|e| e.payload).collect();
+        assert_eq!(told.len(), 4, "once a request that changed anything: {told:?}");
+        assert_eq!(told[0], serde_json::json!({ "job_ids": ["j-b1", "j-b2"], "archived": true, "by": "b-1" }));
+
+        // Retention removes the archived with the rest.
+        let gone: Vec<String> = eng.db.purge_jobs("t", 3).unwrap().into_iter().map(|j| j.job_id).collect();
+        assert!(gone.contains(&"j-b1".to_owned()) && gone.contains(&"j-sam".to_owned()), "{gone:?}");
+        assert!(archived().is_empty());
         ended(eng);
     }
 
@@ -16770,6 +17033,8 @@ done"#;
             cancel_asked: false,
             tty: false,
             asking: false,
+            archived_at: None,
+            archived_by: None,
         };
         eng.db.save_job(&job("job-own", "website", "b-1", &["cargo", "test", "-p", "olo x"])).unwrap();
         eng.db.save_job(&job("job-sibling", "website", "b-2", &["deploy", "--token-file", "secret.txt"])).unwrap();

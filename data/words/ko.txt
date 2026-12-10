@@ -490,6 +490,9 @@ A host needs an address.
 A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
 작업은 호스트가 에이전트나 사용자를 위해 실행하는 명령으로, 한 차례가 끝난 뒤에도 계속됩니다. 에이전트는 oa job run으로 작업을 시작합니다.
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Choose one to see how it went and what it wrote, or a slot or lock under the list to see who holds it.
+작업은 호스트가 에이전트나 사용자를 위해 실행하는 명령으로, 한 차례가 끝난 뒤에도 계속됩니다. 작업을 선택하면 어떻게 진행됐고 무엇을 출력했는지, 목록 아래의 슬롯이나 잠금을 선택하면 누가 보유하고 있는지 볼 수 있습니다.
+
 A key with no name
 이름 없는 키
 
@@ -1672,6 +1675,9 @@ Archive
 Archive All
 모두 보관
 
+Archive All Ended
+끝난 작업 모두 보관
+
 Archive {} Chats
 채팅 {}개 보관
 
@@ -2668,6 +2674,9 @@ Cancel It
 Cancel Job
 작업 취소
 
+Cancel Jobs…
+선택한 작업 취소…
+
 Cancel Job…
 작업 취소…
 
@@ -2686,11 +2695,20 @@ Cancel echo from the speakers
 Cancel the job {}?
 작업 {}을(를) 취소할까요?
 
+Cancel {n} Jobs
+other: 작업 {n}개 취소
+
+Cancel {n} jobs?
+other: 작업 {n}개를 취소할까요?
+
 Cancelled
 취소됨
 
 Cancelled the job {}.
 작업 {}을(를) 취소했습니다.
+
+Cancelled {n} jobs.
+other: 작업 {n}개를 취소했습니다.
 
 Cannot download olo-armadad on this host
 이 호스트에서 olo-armadad를 내려받을 수 없습니다
@@ -5031,6 +5049,9 @@ Each box {} shows that Auto Approve may answer is answered Yes at once.
 
 Each cluster's cores change speed together; the governor decides how
 클러스터 안의 코어는 함께 속도를 바꿉니다. 조절기가 그 방식을 결정합니다
+
+Each command acts on every job selected that it can. Choose one alone to see its output.
+각 명령은 선택한 작업 중 적용할 수 있는 모든 작업에 적용됩니다. 출력을 보려면 하나만 선택하세요.
 
 Each core ({})
 코어별 ({})
@@ -7636,6 +7657,9 @@ Jitter:
 Job
 작업
 
+Job {}
+작업 {}
+
 Job {} failed
 작업 {} 실패
 
@@ -8391,6 +8415,9 @@ Lock when the screen locks
 
 Lock when you walk away:
 자리를 비울 때 잠금:
+
+Lock {}
+잠금 {}
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 잠김: 에이전트 ▸ 중단({})으로 {}의 차례를 멈춥니다
@@ -9874,6 +9901,9 @@ No host “{}”
 No in {} s
 {}초 후 아니요
 
+No jobs match among the newest {}.
+최신 {}개 중 일치하는 작업이 없습니다.
+
 No jobs match.
 일치하는 작업이 없습니다.
 
@@ -10006,8 +10036,14 @@ No, Exit
 No: it did no better ({}), so the weights before stay
 아니요. 성능이 나아지지 않아({}) 이전 가중치를 유지합니다
 
+Nobody holds it.
+보유한 항목이 없습니다.
+
 Nobody is in the rex group.
 rex 그룹에 속한 사용자가 없습니다.
+
+Nobody waits.
+기다리는 항목이 없습니다.
 
 Noise
 소음
@@ -12346,6 +12382,9 @@ Raise the limits on open files and file watches
 Ran for
 실행 시간
 
+Ran {n} jobs again.
+other: 작업 {n}개를 다시 실행했습니다.
+
 Range
 범위
 
@@ -14569,6 +14608,9 @@ Signs in with:
 Sign…
 서명…
 
+Since
+시작
+
 Since Startup
 시작 이후
 
@@ -14625,6 +14667,9 @@ Sleeping
 
 Sleet
 진눈깨비
+
+Slot {}
+슬롯 {}
 
 Slots
 슬롯
@@ -16408,6 +16453,9 @@ The {} wasn't changed: an administrator's password is needed.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
 새 창은 창이 열리는 디스플레이의 지정한 작업 공간에 표시됩니다. 선택을 해제하면 현재 작업 공간에 다시 열립니다.
 
+Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.
+프로그램은 실행 중인 곳에서 중지되며, 차례를 기다리는 작업은 더 이상 기다리지 않습니다. 출력한 내용은 보관됩니다.
+
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 해당 앱의 창은 타일 창과 집중 모드의 창 위에 떠 있습니다. 선택을 해제하면 다시 타일로 배치합니다.
 
@@ -16711,11 +16759,17 @@ This host’s Olo Agent Armada is older: update it with {} to install skills fro
 This host’s daemon is older than Run Again: update Olo there.
 이 호스트의 데몬은 '다시 실행'보다 오래된 버전입니다. 그 호스트에서 Olo를 업데이트하세요.
 
+This host’s daemon is older than archiving jobs: update Olo there.
+이 호스트의 데몬은 작업 보관보다 오래된 버전입니다. 그 호스트에서 Olo를 업데이트하세요.
+
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 이 호스트의 데몬은 작업 보기보다 오래된 버전입니다. 여기서 작업 출력을 보려면 그 호스트에서 Olo를 업데이트하세요.
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 이 호스트의 데몬은 이 앱보다 오래되어 폴더 목록을 보여 줄 수 없습니다. 호스트… ▸ 호스트 설정으로 업데이트하거나, 폴더 경로를 입력하세요.
+
+This host’s daemon names who holds it, not what each runs or since when: update Olo there for more.
+이 호스트의 데몬은 보유자만 알려 주고, 각각 무엇을 실행하는지나 언제부터인지는 알려 주지 않습니다. 더 보려면 그 호스트에서 Olo를 업데이트하세요.
 
 This host’s kernel refused the new file-watch limits, as it does inside a container.
 컨테이너 안에서처럼, 이 호스트의 커널이 새 파일 감시 한도를 거부했습니다.
@@ -19219,6 +19273,9 @@ busy
 by {}, of {}
 {}이(가) 실행, 원래 작업 {}
 
+by {}, {}
+{} · {}
+
 cancelled
 취소됨
 
@@ -19402,6 +19459,9 @@ for the agent that asked for it, those above that agent, and the project’s lea
 for {}
 {} 동안
 
+free
+비어 있음
+
 from {}
 {}에서
 
@@ -19431,6 +19491,9 @@ has notifications ({})
 
 has notifications ({}, the dot {}% full)
 알림 있음 ({}, 점 {}% 채움)
+
+held
+보유 중
 
 here now and in 1Password at the next sync (after you review it)
 지금 여기에 적용하고 검토 후 다음 동기화 때 1Password에 반영
@@ -20230,6 +20293,9 @@ other: 지난 {n}분
 the last {n} seconds
 other: 지난 {n}초
 
+the newest {}
+최신 {}
+
 the package {}
 패키지 {}
 
@@ -20533,6 +20599,9 @@ other: 백그라운드 프로세스 {n}개 우선순위 낮춤
 {n} Events Found
 other: 일정 {n}개 찾음
 
+{n} Jobs Selected
+other: 작업 {n}개 선택됨
+
 {n} More in Calendar…
 other: 캘린더에서 {n}개 더 보기…
 
@@ -20688,6 +20757,12 @@ other: 항목 {n}개를 꺼냈습니다.
 
 {n} jobs
 other: 작업 {n}개
+
+{n} jobs archived: Archived in the Status filter lists them.
+other: 작업 {n}개를 보관했습니다. 상태 필터의 '보관됨'에서 볼 수 있습니다.
+
+{n} jobs put back in the list.
+other: 작업 {n}개를 목록으로 되돌렸습니다.
 
 {n} kept
 other: {n}개 유지됨
@@ -21679,6 +21754,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} of {} freed
 확보 {} / {}
 
+{} of {} in use
+{}/{} 사용 중
+
 {} of {} pages
 {} / {}페이지
 
@@ -22275,6 +22353,9 @@ RAM의 {}%
 
 {}’s command is taken off:
 {}의 명령이 제거됩니다:
+
+{}’s command, not a job
+{}의 명령(작업 아님)
 
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 호스트에 이 버전의 Olo Agent Armada가 있으면 {}의 대화를 여기서 선택합니다.

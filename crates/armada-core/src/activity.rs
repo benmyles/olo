@@ -743,6 +743,16 @@ impl ArmadaEngine {
         }
         let newest = rows.first().map_or(0, |r| r.seq);
         let marked = person.is_some();
+        // (A job someone archived has been looked at: its items, a failure's end and its
+        // asking at its terminal, are drawn seen for every person, and counted and told by
+        // none, for as long as it is archived. Its archive is the project's, not one
+        // person's mark.)
+        if marked && rows.iter().any(|r| r.kind == ActivityKind::Job) {
+            let archived = self.db.archived_job_ids(tree)?;
+            for r in rows.iter_mut().filter(|r| r.kind == ActivityKind::Job && r.key.as_deref().is_some_and(|id| archived.contains(id))) {
+                r.seen = true;
+            }
+        }
         // (The pins the person hasn't seen as they are, for the Pins tab: a pin there now
         // whose newest pinning (the add, as it is there) or run of changes isn't seen.)
         // (Two events a pin at most, its newest pinning and its run (`pin_run`, one a pin),
@@ -901,8 +911,8 @@ fn take(rows: &mut Vec<Row>, keys: &mut HashSet<(String, String)>, r: ActRow) {
         _ => return,
     };
     let by = r.handle.filter(|h| !h.starts_with('@'));
-    // (What it asks, where it asks; the pin it is of, where it is one's.)
-    let key = matches!(kind, ActivityKind::WantsYou | ActivityKind::Pin).then_some(r.key);
+    // (What it asks, where it asks; the pin it is of, where it is one's; the job.)
+    let key = matches!(kind, ActivityKind::WantsYou | ActivityKind::Pin | ActivityKind::Job).then_some(r.key);
     rows.push(Row { seq: r.seq, kind, by, key, seen: r.seen, archived: r.archived, of: Of::Event });
 }
 
@@ -1440,7 +1450,7 @@ mod tests {
             quiet: false,
             pid: None,
             pid_started: None,
-            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false, tty: false, asking: false,
+            end_unknown: None, rerun_by: None, rerun_of: None, cancel_asked: false, tty: false, asking: false, archived_at: None, archived_by: None,
         };
         event(&eng, "b-1", EventKind::JobFinished, "failed", serde_json::to_value(job("j-1", JobStatus::Failed)).unwrap());
         event(&eng, "b-1", EventKind::JobFinished, "succeeded", serde_json::to_value(job("j-2", JobStatus::Succeeded)).unwrap());
@@ -1627,6 +1637,8 @@ mod tests {
             cancel_asked: false,
             tty: false,
             asking: false,
+            archived_at: None,
+            archived_by: None,
         };
         for (id, status, by, again, quiet) in [
             ("j-1", JobStatus::Failed, "b-1", None, false),
@@ -1692,6 +1704,31 @@ mod tests {
             assert_eq!(pages.iter().map(|p| p.more).collect::<Vec<_>>(), [true, false], "{by:?}, up {up}");
             assert_eq!(pages.iter().flat_map(seqs).collect::<Vec<_>>(), order, "{by:?}, up {up}: its pages, one after another");
         }
+        super::super::tests::ended(eng);
+    }
+
+    /// A failed job's line is news to nobody once the job is archived: shown seen and
+    /// counted for no person, whoever archived it; put back, it is news again to those who
+    /// hadn't seen it. (Before: a failed job stayed in every person's count till each saw its
+    /// line, archived or not.)
+    #[test]
+    fn an_archived_jobs_line_is_news_to_nobody() {
+        let (eng, _dir) = test_engine();
+        site(&eng);
+        let job: JobRecord = serde_json::from_value(serde_json::json!({ "job_id": "j-1", "tree_id": "site", "requested_by": "b-1", "name": "build", "command": ["false"], "cwd": "/srv/site", "status": "failed", "exit_code": 1, "created_at": 1, "started_at": 1, "finished_at": 2 })).unwrap();
+        eng.db.save_job(&job).unwrap();
+        let agent = eng.db.get_agent("site", "b-1").unwrap().agent_id;
+        eng.emit("site", Some(&agent), Some("b-1"), EventKind::JobFinished, "job build ended".into(), serde_json::to_value(&job).unwrap(), None).unwrap();
+        let news = |who: &str| {
+            let page = list(&eng, &person(who), &[], false);
+            (page.unseen, page.items.iter().find(|i| i.kind == ActivityKind::Job).map(|i| i.seen))
+        };
+        assert_eq!(news("sam"), (1, Some(false)));
+        let archive = |archived: bool| ask(&eng, &person("ana"), Request::JobArchive { job_ids: vec!["j-1".into()], archived }).unwrap();
+        archive(true);
+        assert_eq!((news("sam"), news("ana")), ((0, Some(true)), (0, Some(true))), "an archived job's line still news");
+        archive(false);
+        assert_eq!(news("sam"), (1, Some(false)));
         super::super::tests::ended(eng);
     }
 

@@ -490,6 +490,9 @@ A host needs an address.
 A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
 ジョブは、ホストがエージェントやあなたのために実行するコマンドで、ターンが終わっても動き続けます。エージェントはoa job runで開始します。
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Choose one to see how it went and what it wrote, or a slot or lock under the list to see who holds it.
+ジョブは、ホストがエージェントやあなたのために実行するコマンドで、ターンが終わっても動き続けます。ジョブを選ぶとその結果と出力が、リストの下の枠かロックを選ぶと保持者が表示されます。
+
 A key with no name
 名前のない鍵
 
@@ -1672,6 +1675,9 @@ Archive
 Archive All
 すべてアーカイブ
 
+Archive All Ended
+終了したジョブをすべてアーカイブ
+
 Archive {} Chats
 {}件のチャットをアーカイブ
 
@@ -2668,6 +2674,9 @@ Cancel It
 Cancel Job
 ジョブをキャンセル
 
+Cancel Jobs…
+選択したジョブをキャンセル…
+
 Cancel Job…
 ジョブをキャンセル…
 
@@ -2686,11 +2695,20 @@ Cancel echo from the speakers
 Cancel the job {}?
 ジョブ{}をキャンセルしますか？
 
+Cancel {n} Jobs
+other: {n}件のジョブをキャンセル
+
+Cancel {n} jobs?
+other: {n}件のジョブをキャンセルしますか？
+
 Cancelled
 キャンセル済み
 
 Cancelled the job {}.
 ジョブ{}をキャンセルしました。
+
+Cancelled {n} jobs.
+other: {n}件のジョブをキャンセルしました。
 
 Cannot download olo-armadad on this host
 このホストでは olo-armadad をダウンロードできません
@@ -5031,6 +5049,9 @@ Each box {} shows that Auto Approve may answer is answered Yes at once.
 
 Each cluster's cores change speed together; the governor decides how
 同じクラスタのコアは一緒に速度が変わります。変更の仕方は周波数ガバナーが決めます
+
+Each command acts on every job selected that it can. Choose one alone to see its output.
+各コマンドは、選択したジョブのうち実行できるものすべてに働きます。出力を見るには1件だけ選んでください。
 
 Each core ({})
 各コア（{}）
@@ -7636,6 +7657,9 @@ Jitter:
 Job
 ジョブ
 
+Job {}
+ジョブ{}
+
 Job {} failed
 ジョブ {} が失敗しました
 
@@ -8391,6 +8415,9 @@ Lock when the screen locks
 
 Lock when you walk away:
 離席時のロック:
+
+Lock {}
+ロック{}
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 ロック中：エージェント ▸ 中断（{}）で{}のターンを止められます
@@ -9874,6 +9901,9 @@ No host “{}”
 No in {} s
 {}秒後に「いいえ」
 
+No jobs match among the newest {}.
+最新の{}件に一致するジョブはありません。
+
 No jobs match.
 一致するジョブはありません。
 
@@ -10006,8 +10036,14 @@ No, Exit
 No: it did no better ({}), so the weights before stay
 改善がなかったため（{}）、以前の重みを使います
 
+Nobody holds it.
+保持しているものはありません。
+
 Nobody is in the rex group.
 rexグループにメンバーはいません。
+
+Nobody waits.
+待機中のものはありません。
 
 Noise
 ノイズ
@@ -12346,6 +12382,9 @@ Raise the limits on open files and file watches
 Ran for
 実行時間
 
+Ran {n} jobs again.
+other: {n}件のジョブをもう一度実行しました。
+
 Range
 範囲
 
@@ -14569,6 +14608,9 @@ Signs in with:
 Sign…
 署名…
 
+Since
+開始
+
 Since Startup
 起動以降
 
@@ -14625,6 +14667,9 @@ Sleeping
 
 Sleet
 みぞれ
+
+Slot {}
+枠{}
 
 Slots
 枠
@@ -16408,6 +16453,9 @@ The {} wasn't changed: an administrator's password is needed.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
 これらのアプリの新しいウィンドウは、起動した画面の指定ワークスペースに開きます。チェックを外すと現在のワークスペースに開くようになります。
 
+Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.
+プログラムは実行中の場所で停止され、順番待ちのものは待機をやめます。出力した内容は残ります。
+
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 これらのアプリはタイルの手前に表示され、フォーカスモードでも前面に残ります。チェックを外すと再びタイル表示になります。
 
@@ -16711,11 +16759,17 @@ This host’s Olo Agent Armada is older: update it with {} to install skills fro
 This host’s daemon is older than Run Again: update Olo there.
 このホストのデーモンは「もう一度実行」より古いバージョンです。ホストのOloをアップデートしてください。
 
+This host’s daemon is older than archiving jobs: update Olo there.
+このホストのデーモンはジョブのアーカイブより古いバージョンです。ホストのOloをアップデートしてください。
+
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 このホストのデーモンはジョブ表示より古いバージョンです。ここでジョブの出力を見るには、ホストのOloをアップデートしてください。
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 このホストのデーモンはこのアプリより古いため、フォルダを一覧できません。ホスト… ▸ ホストを設定 でアップデートするか、フォルダのパスを入力してください。
+
+This host’s daemon names who holds it, not what each runs or since when: update Olo there for more.
+このホストのデーモンは保持者を示しますが、それぞれが実行している内容や開始時刻は示しません。詳しく見るにはホストのOloをアップデートしてください。
 
 This host’s kernel refused the new file-watch limits, as it does inside a container.
 コンテナー内と同じく、このホストのカーネルは新しいファイル監視の上限を拒否しました。
@@ -19219,6 +19273,9 @@ busy
 by {}, of {}
 {}が実行、元のジョブ：{}
 
+by {}, {}
+{}による（{}）
+
 cancelled
 キャンセル済み
 
@@ -19402,6 +19459,9 @@ for the agent that asked for it, those above that agent, and the project’s lea
 for {}
 {}の間
 
+free
+空き
+
 from {}
 {}から
 
@@ -19431,6 +19491,9 @@ has notifications ({})
 
 has notifications ({}, the dot {}% full)
 通知あり（{}、点の塗りつぶし{}%）
+
+held
+保持中
 
 here now and in 1Password at the next sync (after you review it)
 ここでは今すぐ、1Passwordでは確認後の次回同期時
@@ -20230,6 +20293,9 @@ other: 過去{n}分間
 the last {n} seconds
 other: 過去{n}秒間
 
+the newest {}
+最新の{}
+
 the package {}
 パッケージ「{}」
 
@@ -20533,6 +20599,9 @@ other: バックグラウンドプロセス{n}件の優先度を下げました
 {n} Events Found
 other: {n}件の予定が見つかりました
 
+{n} Jobs Selected
+other: {n}件のジョブを選択中
+
 {n} More in Calendar…
 other: ほか{n}件をカレンダーで表示…
 
@@ -20688,6 +20757,12 @@ other: {n}件取り除きました。
 
 {n} jobs
 other: {n}件のジョブ
+
+{n} jobs archived: Archived in the Status filter lists them.
+other: {n}件のジョブをアーカイブしました。ステータスフィルタの「アーカイブ済み」で表示されます。
+
+{n} jobs put back in the list.
+other: {n}件のジョブをリストに戻しました。
 
 {n} kept
 other: 保持{n}件
@@ -21679,6 +21754,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} of {} freed
 解放済み {} / {}
 
+{} of {} in use
+{}/{}使用中
+
 {} of {} pages
 {} / {}ページ
 
@@ -22275,6 +22353,9 @@ Tailscale経由で{}
 
 {}’s command is taken off:
 {}のコマンドが外されます：
+
+{}’s command, not a job
+{}のコマンド（ジョブではありません）
 
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 ホストにこのバージョンの Olo Agent Armada が入ると、{}の会話をここで選べます。

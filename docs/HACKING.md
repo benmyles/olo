@@ -43748,6 +43748,44 @@ in it is a fixture, a demo or a painted stand-in):
   messages (never one still to give, nor a reminder) go once older than
   its `retention_days` (`keep_by_retention`: one thread,
   asleep a day between), one `daemon_notice` saying what went.
+- **Archived jobs** (request 87, 2026-12-10). An ended job is archived
+  or put back by `Request::JobArchive { job_ids, archived }` (`oa job
+  archive|unarchive`, the Jobs view's Archive) and every ended one by
+  `JobArchiveEnded { tree_id }` (`oa job archive --ended`, Archive All
+  Ended): its record's `archived_at` and `archived_by` (`@NAME` or an
+  agent's handle) set, or taken out, in one transaction for all asked
+  (`Db::archive_jobs`: a job not there or not ended refuses the lot, in
+  words), its `updated_at` and everything else as it was, so retention
+  removes it as it would have. Who may is cancel's rule
+  (`access::authorize`; `JobArchiveEnded` archives those `may_read_job`
+  lets the asker have). What changed is one `job_archived` event a
+  project (nobody's news; only a reader that states a wire level is sent
+  it) and an audit line. `JobList` takes `listed` (`JobsListed`: not
+  archived, the default an older client sends; archived; both): the jobs
+  not ended and the newest 200 of each kind asked, through
+  `idx_jobs_archived` and `idx_jobs_not_archived` (partial indexes whose
+  `WHERE` is the query's own words, `JOB_ARCHIVED`). The app asks for
+  both and lists the archived only where its Status filter names
+  Archived. Activity counts an archived job's line as seen for every
+  person (`activity_page`). `DaemonStatus::job_archive` says a daemon
+  archives: the app and `oa` refuse in words where it doesn't, and an
+  older daemon reads the app's `listed` as nothing (it has none
+  archived).
+- **Who holds a slot or a lock** (request 93). `SlotList` and
+  `LockList` answer with `holders` and `waiting` (`Holder`), made for
+  the reader (`ArmadaEngine::holders_seen`): a job by its record (its
+  id and asker; since it started, or since it asked; its name to a
+  person and to its own project's agents alone, since a host's slot is
+  every project's and `oa job show` refuses another project's agent
+  the job; its command and folder by `may_read_job`), someone's own command (`oa slot exec`,
+  `oa lock exec`) by what its `oa` sent in `HoldAsk`'s `command` and
+  `cwd` (`command_told`: 1 KiB at most), kept by the runner while it
+  holds or waits (`HoldSaidOf`, forgotten before its places are given
+  back), read by a person, the agent itself, those above it and its
+  tree's lead (`may_read_hold`). An `oa` from before sends none, and
+  its row says only who. `oa slot list` and `oa lock list` print a line
+  a holder; the app shows a slot or lock chosen under the Jobs list in
+  a job's place, a job holder chosen in the list by a click.
 - **A job on a terminal** (ARMADA-HOST-8 B-2). `oa job run` gives a
   job a terminal of its own, a person's and an agent's alike;
   `--no-tty` keeps the way before (its output to its log through a

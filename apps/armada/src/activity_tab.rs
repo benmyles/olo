@@ -311,6 +311,12 @@ impl ArmadaApp {
     /// turn's end only of a top-level agent, whose person it waits for; an exit only on a
     /// failure; a job only failed), as the daemon itself decides ([`activity_of`]).
     pub(crate) fn activity_concerns(&self, ev: &olo_armada_proto::ArmadaEvent) -> bool {
+        // (A job archived or put back is no item, and changes its lines: drawn seen for
+        // everyone, or news again. Not asked again, an archived job's "may be waiting at its
+        // terminal" stayed new in the list and in the tab's count.)
+        if ev.kind == olo_armada_proto::EventKind::JobArchived {
+            return self.activity.tree_id.as_deref() == Some(ev.tree_id.as_str());
+        }
         match activity_of(ev.kind, ev.handle.as_deref(), &ev.payload) {
             Some((act::IDLE, handle)) => self.activity.tree_id.as_deref() == Some(ev.tree_id.as_str()) && self.agents.iter().any(|a| a.handle == handle && a.parent_handle.is_none()),
             Some(_) => true,

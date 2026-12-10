@@ -222,8 +222,9 @@ enum ConfirmAction {
     },
     /// A stopped screen and everything it kept, to the host's Trash.
     DeleteScreen { name: String },
-    /// A job's run ended where it runs, or its wait for its turn (Status ▸ Jobs).
-    CancelJob { job_id: String, name: String },
+    /// Jobs' runs ended where they run, or their waits for their turn (Status ▸ Jobs): each
+    /// by its id and name.
+    CancelJobs { jobs: Vec<(String, String)> },
     /// Several entries of Status's List or Board done with, by id (one is dismissed with
     /// no question, as Complete Item was).
     DismissBoardEntries { ids: Vec<String> },
@@ -235,6 +236,9 @@ enum ConfirmAction {
 enum ActionSaid {
     Ours(String),
     Daemons { otherwise: String },
+    /// How many jobs the host's answer has, in `words::count`'s words (`one`, `many`): what
+    /// an archive asked of the host for "every ended job" did, which only the host knows.
+    Jobs { one: &'static str, many: &'static str },
 }
 
 impl<T: Into<String>> From<T> for ActionSaid {
@@ -2384,6 +2388,8 @@ impl ArmadaApp {
                     // restart finished.")
                     (ActionSaid::Daemons { .. }, ResponseData::Verb(v)) if !v.message.is_empty() => format!("{}.", v.message.replace('`', "")),
                     (ActionSaid::Daemons { otherwise }, _) => otherwise,
+                    (ActionSaid::Jobs { one, many }, ResponseData::Jobs(jobs)) => olo_kit::words::count(jobs.len() as u64, one, many),
+                    (ActionSaid::Jobs { one, many }, _) => olo_kit::words::count(0, one, many),
                 })
             },
             Msg::ActionDone,
@@ -2447,6 +2453,9 @@ impl ArmadaApp {
         };
         // (Select All over Activity's list, which selects many.)
         let select_all = select_all || (self.tab == MainTab::Activity && !self.activity.items.is_empty());
+        // (And over the Jobs view's, which selects many too.)
+        let jobs_shown = self.tab == MainTab::Board && self.board_pane.view == crate::board::BoardView::Jobs;
+        let select_all = select_all || (jobs_shown && self.edit_field(cx).is_none() && !self.jobs.is_empty());
         let edit_menu = Menu::new("Edit")
             .item("Copy", "terminal.copy")
             .key("c")
@@ -3966,6 +3975,7 @@ impl View for ArmadaApp {
             }
             "terminal.select_all" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, cx| f.select_all_text(cx)),
             "terminal.select_all" if self.tab == MainTab::Activity => self.activity_select_all(cx),
+            "terminal.select_all" if self.tab == MainTab::Board && self.board_pane.view == crate::board::BoardView::Jobs => self.message(Msg::Jobs(crate::jobs_view::JobsMsg::SelectAll), cx),
             "terminal.copy" => self.terminal.update(cx, |t, cx| t.copy(cx)),
             "terminal.paste" => self.terminal.update(cx, |t, cx| t.paste(cx)),
             "terminal.select_all" => self.terminal.update(cx, |t, cx| t.select_all(cx)),
@@ -5784,7 +5794,13 @@ impl ArmadaApp {
                         }
                     }
                     ConfirmAction::DeleteScreen { name } => self.screens_delete(name, cx),
-                    ConfirmAction::CancelJob { job_id, name } => self.run_daemon_action(Request::JobCancel { job_id }, olo_kit::tr!("Cancelled the job {}.", name), cx),
+                    ConfirmAction::CancelJobs { jobs } => {
+                        let said = match jobs.as_slice() {
+                            [(_, name)] => olo_kit::tr!("Cancelled the job {}.", name),
+                            many => olo_kit::words::count(many.len() as u64, "Cancelled 1 job.", "Cancelled {n} jobs."),
+                        };
+                        self.run_daemon_actions(jobs.into_iter().map(|(job_id, _)| Request::JobCancel { job_id }).collect(), said, cx);
+                    }
                     ConfirmAction::DismissBoardEntries { ids } => {
                         if let Some(tree_id) = self.active_tree.clone() {
                             let said = olo_kit::words::count(ids.len() as u64, "Dismissed 1 item.", "Dismissed {n} items.");
@@ -5908,11 +5924,18 @@ impl ArmadaApp {
         let (title, detail, confirm_label): (String, String, SharedString) = match (tab, action) {
             (MainTab::Vault, ConfirmAction::RemoveVaultItem { title, said, .. }) => (olo_kit::tr!("Remove “{}” from the Vault?", title), (*said).to_owned(), "Remove Item".into()),
 
-            (MainTab::Board, ConfirmAction::CancelJob { name, .. }) => (
-                olo_kit::tr!("Cancel the job {}?", name).to_owned(),
-                olo_kit::words::tr("Its program is stopped where it runs, or, waiting for its turn, it waits no more. What it wrote is kept.").to_owned(),
-                olo_kit::words::tr("Cancel Job").into(),
-            ),
+            (MainTab::Board, ConfirmAction::CancelJobs { jobs }) => match jobs.as_slice() {
+                [(_, name)] => (
+                    olo_kit::tr!("Cancel the job {}?", name).to_owned(),
+                    olo_kit::words::tr("Its program is stopped where it runs, or, waiting for its turn, it waits no more. What it wrote is kept.").to_owned(),
+                    olo_kit::words::tr("Cancel Job").into(),
+                ),
+                many => (
+                    olo_kit::words::count(many.len() as u64, "Cancel 1 job?", "Cancel {n} jobs?"),
+                    olo_kit::words::tr("Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.").to_owned(),
+                    olo_kit::words::count(many.len() as u64, "Cancel 1 Job", "Cancel {n} Jobs").into(),
+                ),
+            },
             (MainTab::Board, ConfirmAction::DismissBoardEntries { ids }) => (
                 olo_kit::words::count(ids.len() as u64, "Dismiss 1 item?", "Dismiss {n} items?"),
                 // (Whether their owners are told is the host's: one from before it told them
@@ -5931,7 +5954,7 @@ impl ArmadaApp {
         // stopped a long build, removed a Vault item, dismissed board items or deleted a
         // screen, which nothing takes back, as Remove Agent's alert never makes Remove the
         // default.)
-        let keep = if matches!(action, ConfirmAction::CancelJob { .. }) { "Don’t Cancel" } else { "Cancel" };
+        let keep = if matches!(action, ConfirmAction::CancelJobs { .. }) { "Don’t Cancel" } else { "Cancel" };
         let actions = keep_or_go(cx, Button::new(confirm_label).on_click(cx.msg(Msg::ExecuteConfirm)), keep, Msg::CancelConfirm);
 
         Some(beos_alert_card("inline-confirm-alert", "warning", WARNING_AMBER, title, vec![StringView::new(detail).small(true).dim(true).wrap(true).into_element()], actions))
@@ -7122,7 +7145,7 @@ fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>, asked:
         Vec::new()
     };
     let jobs = if let Some(tid) = active_tree.clone() {
-        match call(Request::JobList { tree_id: tid }) {
+        match call(Request::JobList { tree_id: tid, listed: olo_armada_proto::JobsListed::Both }) {
             Ok(ResponseData::Jobs(j)) => j,
             _ => Vec::new(),
         }
@@ -7193,7 +7216,7 @@ fn fetch_project(conn: &Arc<ArmadaConn>, tree: String, asked: Option<u64>) -> Re
         Ok(ResponseData::Board(b)) => b,
         _ => Vec::new(),
     };
-    let jobs = match call(Request::JobList { tree_id: tree.clone() }) {
+    let jobs = match call(Request::JobList { tree_id: tree.clone(), listed: olo_armada_proto::JobsListed::Both }) {
         Ok(ResponseData::Jobs(j)) => j,
         _ => Vec::new(),
     };
@@ -7638,6 +7661,219 @@ mod tree_rows {
         window.close();
     }
 
+    /// Status ▸ Jobs as a person meets it: the archived out of the list and its count until
+    /// the Status filter names them; several jobs selected by the keyboard (⇧↓, Ctrl+A) and
+    /// said in a job's place, whose Archive asks the host for each that can be archived; a
+    /// host older than archiving refuses in words and is asked nothing; a slot chosen under
+    /// the list says who holds it, a job by its name (pressed, it is chosen in the list) and
+    /// someone's own command as no job; the slots sorted by a header, a row pressed is the
+    /// slot it shows. (New: no archive, one row at a time, a slot said "2 of 32" and nothing
+    /// of who, and headers that sorted nothing.)
+    #[test]
+    fn jobs_are_archived_several_at_once_and_a_slot_says_who_holds_it() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, asked, _dir) = app_on_a_host(1060.0, 680.0);
+        let job = |id: &str, status: &str, at: i64, archived: bool| -> JobRecord {
+            let mut job: JobRecord = serde_json::from_value(serde_json::json!({ "job_id": id, "tree_id": "t", "requested_by": "b-1", "name": id, "command": ["make", id], "cwd": "/var/tmp", "status": status, "created_at": at, "started_at": at })).unwrap();
+            if archived {
+                (job.archived_at, job.archived_by) = (Some(at), Some("@kim".into()));
+            }
+            job
+        };
+        let jobs = move || vec![job("lint", "succeeded", 1, false), job("e2e", "failed", 3, false), job("build", "running", 2, false), job("smoke", "failed", 4, true), job("deploy", "cancelled", 5, false)];
+        let nodes = |window: &WindowHandle<ArmadaApp>| {
+            ask(window, |_, _| ());
+            olo_kit::lint::nodes(window)
+        };
+        let names = ["lint", "e2e", "build", "smoke", "deploy"];
+        let listed = |window: &WindowHandle<ArmadaApp>| {
+            let mut rows: Vec<_> = nodes(window).into_iter().filter(|n| n.role == "Row" && n.name.as_deref().and_then(|n| n.split(' ').next()).is_some_and(|w| names.contains(&w))).collect();
+            rows.sort_by_key(|n| n.row);
+            rows.iter().map(|n| n.name.as_deref().unwrap_or_default().split(' ').next().unwrap_or_default().to_owned()).collect::<Vec<_>>()
+        };
+        let press = |window: &WindowHandle<ArmadaApp>, role: &str, starts: &str| {
+            let all = nodes(window);
+            let node = all.iter().find(|n| n.role == role && n.name.as_deref().is_some_and(|n| n.starts_with(starts))).unwrap_or_else(|| panic!("no {role} {starts}"));
+            let at = point(px(node.x + 12.0), px(node.y + node.height / 2.0));
+            ask(window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
+            ask(window, move |_, cx| cx.headless_button(at, MouseButton::Left, true)).recv_timeout(WAIT).expect("the display thread takes the press");
+            ask(window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
+        };
+        let key = |window: &WindowHandle<ArmadaApp>, keys: &'static str| ask(window, move |_, cx| cx.headless_key(keys)).recv_timeout(WAIT).expect("the display thread takes the key");
+        let says = |window: &WindowHandle<ArmadaApp>, words: &str| nodes(window).iter().any(|n| n.name.as_deref().is_some_and(|n| n.contains(words)));
+        let first_archive = || std::iter::from_fn(|| asked.recv_timeout(WAIT).ok()).find_map(|r| if let Request::JobArchive { job_ids, archived } = r { Some((job_ids, archived)) } else { None });
+
+        ask(&window, move |app, cx| {
+            app.tab = MainTab::Board;
+            app.board_pane.view = crate::board::BoardView::Jobs;
+            app.jobs = jobs();
+            cx.invalidate();
+        });
+        assert_eq!(listed(&window), ["build", "deploy", "e2e", "lint"], "the archived listed, or not what runs first");
+        assert!(says(&window, "4 jobs"), "the count isn't of what is listed");
+        ask(&window, |app, cx| app.message(Msg::Jobs(crate::jobs_view::JobsMsg::Filtered("status:archived".into())), cx));
+        assert_eq!(listed(&window), ["smoke"]);
+        assert!(says(&window, "1 job"));
+        ask(&window, |app, cx| app.message(Msg::Jobs(crate::jobs_view::JobsMsg::Filtered(String::new())), cx));
+
+        press(&window, "Row", "deploy");
+        key(&window, "shift-down");
+        assert!(says(&window, "2 Jobs Selected"), "⇧↓ selected no second job");
+        // (A host older than archiving: said, and asked nothing.)
+        press(&window, "Button", "Archive");
+        assert_eq!(ask(&window, |app, _| app.toast.clone()), Some(("This host’s daemon is older than archiving jobs: update Olo there.".to_owned(), true)));
+        ask(&window, |app, cx| {
+            app.status.as_mut().unwrap().job_archive = true;
+            cx.invalidate();
+        });
+        press(&window, "Row", "lint");
+        key(&window, "ctrl-a");
+        assert!(says(&window, "4 Jobs Selected"), "Ctrl+A selected not every job listed");
+        press(&window, "Button", "Archive");
+        assert_eq!(first_archive(), Some((["deploy", "e2e", "lint"].map(String::from).to_vec(), true)), "not those that can be, or the older host was asked");
+        // (Its answer taken in, and the project the host gave after it, before what follows
+        // is set: the stand-in host's empty project came after it, as it happened, and took
+        // the slot or the job holding it away.)
+        let given_up = std::time::Instant::now() + WAIT;
+        while ask(&window, |app, _| app.actions_out) > 0 {
+            assert!(std::time::Instant::now() < given_up, "the archive was never answered");
+            std::thread::yield_now();
+        }
+
+        // A slot chosen: who holds it.
+        let now = olo_armada_proto::now_ms();
+        ask(&window, move |app, cx| {
+            app.jobs = jobs();
+            let mine = olo_armada_proto::Holder { holder: "t/b-6:41".into(), who: Some("t/b-6".into()), places: 1, since: Some(now - 120_000), command: vec!["cargo".into(), "test".into()], cwd: Some("/var/tmp/w".into()), ..Default::default() };
+            let theirs = olo_armada_proto::Holder { holder: "build".into(), job_id: Some("build".into()), job_name: Some("build".into()), who: Some("t/b-1".into()), places: 1, since: Some(now - 60_000), command: vec!["make".into(), "build".into()], ..Default::default() };
+            let docs = olo_armada_proto::SlotInfo { name: "a-docs".into(), capacity: 2, held_by: Vec::new(), queued: Vec::new(), holders: Vec::new(), waiting: Vec::new() };
+            app.slots = vec![docs, olo_armada_proto::SlotInfo { name: "ci".into(), capacity: 32, held_by: vec!["t/b-6:41".into(), "build".into()], queued: Vec::new(), holders: vec![mine, theirs], waiting: Vec::new() }];
+            cx.invalidate();
+        });
+        press(&window, "Row", "ci");
+        assert!(says(&window, "Slot ci") && says(&window, "b-6’s command, not a job") && says(&window, "Job build"), "the slot doesn't say who holds it");
+        press(&window, "Row", "Job build");
+        assert_eq!(ask(&window, |app, _| app.jobs_pane.chosen.clone()), Some("build".to_owned()), "the job holding it isn't chosen");
+        assert!(says(&window, "Asked by"), "the job holding it isn't shown");
+
+        // (The slots sorted by how much of each is in use, the most first: a row pressed is
+        // the slot it shows.)
+        press(&window, "ColumnHeader", "In Use");
+        press(&window, "ColumnHeader", "In Use");
+        let mut slots: Vec<_> = nodes(&window).into_iter().filter(|n| n.role == "Row" && n.name.as_deref().is_some_and(|n| n.starts_with("ci") || n.starts_with("a-docs"))).collect();
+        slots.sort_by_key(|n| n.row);
+        assert_eq!(slots.iter().map(|n| n.name.as_deref().unwrap_or_default().split(' ').next().unwrap_or_default()).collect::<Vec<_>>(), ["ci", "a-docs"], "In Use, pressed twice, didn't sort the most used first");
+        press(&window, "Row", "a-docs");
+        assert!(says(&window, "Slot a-docs") && !says(&window, "Slot ci"), "the row pressed isn't the slot shown");
+        window.close();
+    }
+
+    /// A running job's time moves by itself, and a view of ended jobs rests: listed, a
+    /// running job's Took asks to be drawn again within a second, and chosen, its "Running
+    /// for" holds a second; with none running, nothing in the view asks so soon. Decided by
+    /// what the drawing asks of the window's clock, with no time let pass. (Before: a running
+    /// job's "Running for" stood at "0s (started just now)" till something else drew it.)
+    #[test]
+    fn a_running_jobs_time_moves_by_itself_and_ended_ones_rest() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, _asked, _dir) = app_on_a_host(1060.0, 680.0);
+        let now = olo_armada_proto::now_ms();
+        let job = |id: &str, status: &str, ago_ms: i64| -> JobRecord {
+            let ended = (status != "running").then_some(now - ago_ms + 45_000);
+            serde_json::from_value(serde_json::json!({ "job_id": id, "tree_id": "t", "requested_by": "b-1", "name": id, "command": ["make", id], "cwd": "/var/tmp", "status": status, "created_at": now - ago_ms, "started_at": now - ago_ms, "finished_at": ended })).unwrap()
+        };
+        const DAYS: i64 = 3 * 24 * 3600 * 1000;
+        let ended = vec![job("lint", "succeeded", DAYS), job("e2e", "failed", DAYS + 60_000)];
+        // (What was drawn since the clock last ticked asked, after a tick: each drawing that
+        // moves with time asks again as it is drawn.)
+        let asks = |window: &WindowHandle<ArmadaApp>| {
+            ask(window, |_, cx| cx.headless_tick());
+            ask(window, |_, cx| (cx.headless_paint_asked(), cx.headless_wakes_within()))
+        };
+        let shown = ended.clone();
+        ask(&window, move |app, cx| {
+            app.tab = MainTab::Board;
+            app.board_pane.view = crate::board::BoardView::Jobs;
+            app.jobs = shown;
+            app.jobs_pane.chosen = Some("lint".into());
+            cx.invalidate();
+        });
+        let (paint, wake) = asks(&window);
+        assert!(paint.is_none_or(|s| s > 1.0) && wake.is_none_or(|w| w > Duration::from_secs(1)), "with nothing running the view asked to be drawn within {paint:?} s and said again within {wake:?}");
+
+        let mut running = ended;
+        running.push(job("build", "running", 5_000));
+        ask(&window, move |app, cx| {
+            app.jobs = running;
+            app.jobs_pane.chosen = Some("build".into());
+            cx.invalidate();
+        });
+        assert!(olo_kit::lint::nodes(&window).iter().any(|n| n.name.as_deref().is_some_and(|n| n.starts_with("Running for"))), "the running job isn't shown");
+        let (paint, wake) = asks(&window);
+        assert!(paint.is_some_and(|s| s <= 1.0), "a running job's Took asked to be drawn again within {paint:?} s");
+        assert!(wake.is_some_and(|w| w <= Duration::from_secs(1)), "its Running for holds for {wake:?}");
+        window.close();
+    }
+
+    /// The jobs' list made in a window too narrow for a job beside it is fitted the first time
+    /// both show: a window opened in a vertical half, then made wider, shows when each job
+    /// started. (Before: the list stayed as wide as it was made, 260 points, its jobs' names
+    /// and how each went and no time, in every language longer than English, 2026-12-10.)
+    #[test]
+    fn a_jobs_list_first_made_folded_is_fitted_when_the_window_widens() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, _asked, _dir) = app_on_a_host(560.0, 700.0);
+        let now = olo_armada_proto::now_ms();
+        let jobs: Vec<JobRecord> = ["lint", "e2e"]
+            .iter()
+            .map(|id| serde_json::from_value(serde_json::json!({ "job_id": id, "tree_id": "t", "requested_by": "b-1", "name": id, "command": ["make", id], "cwd": "/var/tmp", "status": "succeeded", "created_at": now - 600_000, "started_at": now - 600_000, "finished_at": now - 540_000 })).unwrap())
+            .collect();
+        ask(&window, move |app, cx| {
+            app.tab = MainTab::Board;
+            app.board_pane.view = crate::board::BoardView::Jobs;
+            app.jobs = jobs;
+            cx.invalidate();
+        });
+        let beside = |nodes: &[olo_kit::commands::UiNode]| nodes.iter().any(|n| n.name.as_deref() == Some("No Job Chosen"));
+        ask(&window, |_, _| ());
+        assert!(!beside(&olo_kit::lint::nodes(&window)), "560 points wide, the list and a job showed side by side");
+        ask(&window, |_, cx| cx.resize_window(olo_kit::size(px(1060.0), px(680.0))));
+        let given_up = std::time::Instant::now() + WAIT;
+        let nodes = loop {
+            ask(&window, |_, _| ());
+            let nodes = olo_kit::lint::nodes(&window);
+            if beside(&nodes) {
+                break nodes;
+            }
+            assert!(std::time::Instant::now() < given_up, "made wider, the window never showed a job's place beside the list");
+            std::thread::yield_now();
+        };
+        assert!(nodes.iter().any(|n| n.role == "ColumnHeader" && n.name.as_deref() == Some("Started")), "the list kept the width it was made folded: no Started");
+        window.close();
+    }
+
+    /// A job of the project shown archived or put back, its Activity is asked for again: its
+    /// lines are drawn seen for everyone, or news again. (Before: no item comes of an archive,
+    /// and an archived job's "may be waiting at its terminal" stayed new, in the list and in
+    /// the tab's count, till something else was.)
+    #[test]
+    fn activity_is_asked_again_as_a_job_is_archived() {
+        let (window, asked, _dir) = app_on_a_host(1060.0, 680.0);
+        ask(&window, |app, _| {
+            app.activity.tree_id = Some("t".into());
+            app.status.as_mut().unwrap().activity = true;
+        });
+        while asked.try_recv().is_ok() {}
+        let archived: olo_armada_proto::ArmadaEvent = serde_json::from_value(serde_json::json!({
+            "seq": 9, "ts": 2, "tree_id": "t", "handle": "@kim", "kind": "job_archived", "summary": "@kim archived job build"
+        }))
+        .unwrap();
+        ask(&window, move |app, cx| app.message(Msg::Push(Box::new(ServerPush::Event(archived))), cx));
+        let again = std::iter::from_fn(|| asked.recv_timeout(WAIT).ok()).any(|r| matches!(&r, Request::ActivityList { tree_id, .. } if tree_id == "t"));
+        assert!(again, "a job archived, Activity wasn't asked for again");
+        window.close();
+    }
+
     /// The app on a stand-in host whose project `t` is in front, and what the host is asked
     /// from then on: every request answered, none acted on.
     fn app_on_a_host(width: f32, height: f32) -> (WindowHandle<ArmadaApp>, mpsc::Receiver<Request>, crate::test_dir::TestDir) {
@@ -7894,7 +8130,7 @@ mod tree_rows {
             (MainTab::Activity, || Box::new(|app: &mut ArmadaApp| app.activity.confirm = Some(vec!["f1".into()])), "Remove 1 file from the host?", ["Remove File", "Cancel"]),
             (
                 MainTab::Board,
-                || Box::new(|app: &mut ArmadaApp| app.pending_confirm = Some(ConfirmAction::CancelJob { job_id: "j1".into(), name: "build".into() })),
+                || Box::new(|app: &mut ArmadaApp| app.pending_confirm = Some(ConfirmAction::CancelJobs { jobs: vec![("j1".into(), "build".into())] })),
                 "Cancel the job build?",
                 ["Cancel Job", "Don’t Cancel"],
             ),
@@ -11486,7 +11722,8 @@ mod projects_shown {
     /// by Refresh, or after something done there) changes nothing: the project chosen stays
     /// shown, with its rows. (Applied, it put the window back on the last project, under
     /// the person's choice.) And a project chosen is read by its own requests, none of the
-    /// host's: over a tunnel, its fourteen, one after another, were the wait.
+    /// host's: over a tunnel, its fourteen, one after another, were the wait. Its jobs are
+    /// asked with the archived, as the whole listing asks them.
     #[test]
     fn a_late_listing_of_the_last_project_changes_nothing() {
         let _lint = olo_kit::lint::Lint::new();
@@ -11524,6 +11761,10 @@ mod projects_shown {
             .map(|r| format!("{r:?}"))
             .collect();
         assert_eq!(hosts, Vec::<String>::new(), "choosing a project asked for the host's own parts again");
+        // (Its jobs archived too, as the whole listing asks them: the Status filter's
+        // Archived lists them. Asked without, a project chosen had none to list.)
+        let jobs_asked: Vec<olo_armada_proto::JobsListed> = host.asked.lock().unwrap()[before..].iter().filter_map(|r| if let Request::JobList { tree_id, listed } = r { (tree_id == "shop").then_some(*listed) } else { None }).collect();
+        assert_eq!(jobs_asked, [olo_armada_proto::JobsListed::Both], "Shop's jobs not asked for, or not with the archived");
         drop(host);
         window.close();
     }
@@ -11738,6 +11979,21 @@ mod heard_while_listed {
         false
     }
 
+    /// Whether the window comes to list job `name` as `status`, in time: its row's first
+    /// and last words, whatever columns the width gives between them.
+    fn comes_to_list_job(window: &WindowHandle<ArmadaApp>, name: &str, status: &str) -> bool {
+        let until = std::time::Instant::now() + WAIT;
+        let (first, last) = (format!("{name}  "), format!("  {status}"));
+        while std::time::Instant::now() < until {
+            ask(window, |_, _| ());
+            if olo_kit::lint::nodes(window).iter().any(|n| n.role == "Row" && n.name.as_deref().is_some_and(|row| row.starts_with(&first) && row.ends_with(&last))) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        false
+    }
+
     /// Whether the window comes to show `words`, in time.
     fn comes_to_show(window: &WindowHandle<ArmadaApp>, words: &str) -> bool {
         let until = std::time::Instant::now() + WAIT;
@@ -11796,13 +12052,13 @@ mod heard_while_listed {
             app.board_pane.view = crate::board::BoardView::Jobs;
             cx.invalidate();
         });
-        assert!(comes_to_show(&window, "migrate  Running"), "the job wasn't listed");
+        assert!(comes_to_list_job(&window, "migrate", "Running"), "the job wasn't listed");
         let told: olo_armada_proto::ArmadaEvent = serde_json::from_value(serde_json::json!({
             "seq": 9, "ts": 2, "tree_id": "t", "handle": "@dana", "kind": "job_asking", "summary": "job `migrate` may be waiting at its terminal for an answer"
         }))
         .unwrap();
         push(ServerPush::Event(told));
-        assert!(comes_to_show(&window, "migrate  Asking"), "a job asking wasn't shown asking");
+        assert!(comes_to_list_job(&window, "migrate", "Asking"), "a job asking wasn't shown asking");
         window.close();
     }
 
@@ -11823,7 +12079,7 @@ mod heard_while_listed {
             app.board_pane.view = crate::board::BoardView::Jobs;
             cx.invalidate();
         });
-        assert!(comes_to_show(&window, "seed  Running"), "the jobs weren't listed");
+        assert!(comes_to_list_job(&window, "seed", "Running"), "the jobs weren't listed");
         // (Shown: the pane's lock is that job's, whether it is locked.)
         let shown = |id: &'static str, name: &'static str| {
             ask(&window, move |app, cx| {
@@ -11871,7 +12127,7 @@ mod heard_while_listed {
             app.jobs_pane.chosen = Some("j1".to_owned());
             cx.invalidate();
         });
-        assert!(comes_to_show(&window, "migrate  Running"), "the jobs weren't listed");
+        assert!(comes_to_list_job(&window, "migrate", "Running"), "the jobs weren't listed");
         let until = std::time::Instant::now() + WAIT;
         while ask(&window, |app, _| app.jobs_pane.live_terminal("t", "j1", "pty-job:j1").is_none()) {
             assert!(std::time::Instant::now() < until, "the job's terminal wasn't shown live");

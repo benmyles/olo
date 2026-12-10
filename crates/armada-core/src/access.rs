@@ -191,6 +191,17 @@ impl ArmadaEngine {
                 || job.requested_by.as_deref().is_some_and(|by| by == handle || self.is_below(&job.tree_id, by, handle)))
     }
 
+    /// Whether `who` may read what a hold of `owner`'s runs (`oa slot exec`, `oa lock exec`;
+    /// `owner` `TREE/HANDLE`, or `@NAME`), by a job's command's rule ([`Self::may_read_job`]):
+    /// a person; the agent itself, one above it, or its tree's lead. A person's hold is a
+    /// person's to read alone.
+    pub(crate) fn may_read_hold(&self, who: &Who, owner: &str) -> bool {
+        let Who::Agent(me) = who else { return true };
+        let Some((tree, handle)) = owner.split_once('/') else { return false };
+        let mine = &me.manifest.handle;
+        me.manifest.tree_id == tree && (handle == mine || self.is_below(tree, handle, mine) || self.tree_owner(tree).as_deref() == Some(mine.as_str()))
+    }
+
     /// Whether `who` may make request `req`; what it asks may be narrowed to what it may
     /// see (a cursor is its own).
     pub(crate) fn authorize(&self, who: &Who, req: &mut Request) -> Result<(), Refusal> {
@@ -391,7 +402,24 @@ impl ArmadaEngine {
                 }
                 Ok(())
             }
-            Request::JobList { tree_id } => own(tree_id),
+            Request::JobList { tree_id, .. } => own(tree_id),
+            // (Archived and put back by cancel's rule: its own jobs, those of the agents below
+            // it, and, the lead, any of its project's. All or none: one not its own refuses
+            // the lot.)
+            Request::JobArchive { job_ids, archived } => {
+                for id in job_ids.iter() {
+                    let job = self.db.get_job(id).ok().flatten().ok_or_else(|| refuse(format!("no job `{id}`")))?;
+                    own(&job.tree_id)?;
+                    if !lead && !job.requested_by.as_deref().is_some_and(|by| by == handle || self.is_below(&tree, by, &handle)) {
+                        let whose = job.requested_by.as_deref().map_or_else(|| "nobody's".to_owned(), |by| format!("{by}'s"));
+                        let verb = if *archived { "archive" } else { "put back" };
+                        return Err(refuse(format!("an agent may {verb} its own jobs and those of the agents below it: job `{}` is {whose}. Nothing was {}", job.name, if *archived { "archived" } else { "put back" })));
+                    }
+                }
+                Ok(())
+            }
+            // (Those it may archive, the engine's to choose: `may_read_job`.)
+            Request::JobArchiveEnded { tree_id } => own(tree_id),
             // (Run Again is a person's: what an agent runs it asks for itself.)
             Request::JobRerun { .. } => Err(refuse("Run Again is a person’s: an agent runs a job again by asking for it, with `oa job run`")),
             // (Tree-wide, as `job list` is: its command, folder and log are for those who may

@@ -161,6 +161,7 @@ A host isn’t reached
 A host isn’t reached over SSH.
 A host needs an address.
 A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
+A job is a command the host runs for an agent or for you, which outlives a turn. Choose one to see how it went and what it wrote, or a slot or lock under the list to see who holds it.
 A key with no name
 A letter goes on everything you can pick: controls, menu items, windows, Deskbar. Type one to pick it, or to letter what’s inside; Backspace goes back, Esc puts them away.
 A little room
@@ -555,6 +556,7 @@ Apps are waiting for logins.
 Apps get the microphone's sound as it is.
 Archive
 Archive All
+Archive All Ended
 Archive {} Chats
 Archived
 Archived Chats
@@ -887,14 +889,18 @@ Cancel
 Cancel Echo from the Speakers
 Cancel It
 Cancel Job
+Cancel Jobs…
 Cancel Job…
 Cancel Recording
 Cancel Sign-In
 Cancel Trimming
 Cancel echo from the speakers
 Cancel the job {}?
+Cancel {n} Jobs
+Cancel {n} jobs?
 Cancelled
 Cancelled the job {}.
+Cancelled {n} jobs.
 Cannot download olo-armadad on this host
 Can’t Reach {}
 Can’t come back as it was: {} and {} more.
@@ -1675,6 +1681,7 @@ Each agent screen keeps what was done on it and the frames it drew, to replay or
 Each box {} shows that Auto Approve may answer counts down {} over it, then is answered Yes. Stop, or a key typed in its terminal, leaves that box to you.
 Each box {} shows that Auto Approve may answer is answered Yes at once.
 Each cluster's cores change speed together; the governor decides how
+Each command acts on every job selected that it can. Choose one alone to see its output.
 Each core ({})
 Each display has workspaces of its own.
 Each display is at its own best resolution and scale now: no rotation, mirroring, HDR or VRR, and night light off. Yours come back as you leave.
@@ -2543,6 +2550,7 @@ JavaScript Console
 JavaScript packages and build output
 Jitter:
 Job
+Job {}
 Job {} failed
 Job {} failed (exit {})
 Job {} passed
@@ -2795,6 +2803,7 @@ Lock the screen when the display turns off
 Lock when the displays turn off
 Lock when the screen locks
 Lock when you walk away:
+Lock {}
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 Locked: Cancel Job stops it
 Locked: Unlock Terminal to type to this job
@@ -3289,6 +3298,7 @@ No git there
 No host with a session
 No host “{}”
 No in {} s
+No jobs match among the newest {}.
 No jobs match.
 No key yet.
 No keyboards are plugged in.
@@ -3333,7 +3343,9 @@ No widgets: add one below.
 No {} for this account.
 No, Exit
 No: it did no better ({}), so the weights before stay
+Nobody holds it.
 Nobody is in the rex group.
+Nobody waits.
 Noise
 Noise Cancellation
 Noise Control
@@ -4113,6 +4125,7 @@ Rain and snow
 Raise Soft Limit to Hard
 Raise the limits on open files and file watches
 Ran for
+Ran {n} jobs again.
 Range
 Reach its local servers
 Reach their local servers
@@ -4854,6 +4867,7 @@ Signs in directly on host {} without touching your active account until complete
 Signs in directly on this host without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
 Signs in with:
 Sign…
+Since
 Since Startup
 Since this host was updated {}, every agent of this project can use what is here.
 Since this host was updated {}, every agent of this project can use what is here: 1 item only its lead could use before, an SSH key every agent can now sign in with.
@@ -4873,6 +4887,7 @@ Skipped
 Sleep
 Sleeping
 Sleet
+Slot {}
 Slots
 Slots & Locks
 Slow
@@ -5467,6 +5482,7 @@ The {} couldn't be changed.
 The {} is a whole number.
 The {} wasn't changed: an administrator's password is needed.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
+Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 Their windows keep their own size and place, and aren’t tiled. Uncheck an app to tile its windows again.
 Theme
@@ -5568,8 +5584,10 @@ This host’s Olo Agent Armada is older: to send files with a message, update it
 This host’s Olo Agent Armada is older: update it to see its files.
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 This host’s daemon is older than Run Again: update Olo there.
+This host’s daemon is older than archiving jobs: update Olo there.
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
+This host’s daemon names who holds it, not what each runs or since when: update Olo there for more.
 This host’s kernel refused the new file-watch limits, as it does inside a container.
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
@@ -6404,6 +6422,7 @@ brush’s grey hints, from a tiny model of your own commands
 built most, the last 24 hours
 busy
 by {}, of {}
+by {}, {}
 cancelled
 cancelled before it started
 cancelled by {}
@@ -6465,6 +6484,7 @@ for lock {}, held by {}
 for slot {}: {} of {} places in use, {} waiting
 for the agent that asked for it, those above that agent, and the project’s lead
 for {}
+free
 from {}
 full size, with a numeric keypad
 full speed
@@ -6475,6 +6495,7 @@ gusts {}
 has notifications
 has notifications ({})
 has notifications ({}, the dot {}% full)
+held
 here now and in 1Password at the next sync (after you review it)
 hidden when tiled
 high
@@ -6741,6 +6762,7 @@ the last backup didn’t finish ({})
 the last {n} hours
 the last {n} minutes
 the last {n} seconds
+the newest {}
 the package {}
 the phone didn't take it: {}
 the power profiles daemon, through {}
@@ -6842,6 +6864,7 @@ your own picture
 {1} columns don’t fit: {0}
 {n} Background Processes Lowered
 {n} Events Found
+{n} Jobs Selected
 {n} More in Calendar…
 {n} SSH keys
 {n} Token Pool accounts can’t serve
@@ -6894,6 +6917,8 @@ your own picture
 {n} items in Activity you haven’t seen
 {n} items taken out.
 {n} jobs
+{n} jobs archived: Archived in the Status filter lists them.
+{n} jobs put back in the list.
 {n} kept
 {n} locks
 {n} minutes
@@ -7224,6 +7249,7 @@ your own picture
 {} of {} files
 {} of {} free
 {} of {} freed
+{} of {} in use
 {} of {} pages
 {} of {} processes, {} threads · {} CPU
 {} of {} read back
@@ -7423,6 +7449,7 @@ your own picture
 {}’s Token Pool is from an older Olo. Update it to see and manage it here.
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {}’s command is taken off:
+{}’s command, not a job
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 {}’s data centre
 {}’s identity couldn’t be checked ({}). Nothing was sent to it.

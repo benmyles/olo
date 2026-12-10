@@ -492,6 +492,9 @@ A host needs an address.
 A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
 जॉब एक कमांड है जिसे होस्ट किसी एजेंट के लिए या आपके लिए चलाता है, और जो एक बारी से ज़्यादा चलता है। एजेंट इन्हें oa job run से शुरू करते हैं।
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Choose one to see how it went and what it wrote, or a slot or lock under the list to see who holds it.
+जॉब एक कमांड है जिसे होस्ट किसी एजेंट के लिए या आपके लिए चलाता है, और जो एक बारी से ज़्यादा चलता है। कोई जॉब चुनें और देखें कि वह कैसा चला और उसने क्या लिखा, या सूची के नीचे कोई स्लॉट या लॉक चुनें और देखें कि उसे किसने पकड़ रखा है।
+
 A key with no name
 बिना नाम की कुंजी
 
@@ -1680,6 +1683,9 @@ Archive
 Archive All
 सभी संग्रहित करें
 
+Archive All Ended
+सभी समाप्त जॉब संग्रहित करें
+
 Archive {} Chats
 {} चैट संग्रहित करें
 
@@ -2681,6 +2687,9 @@ Cancel It
 Cancel Job
 जॉब रद्द करें
 
+Cancel Jobs…
+चुने गए जॉब रद्द करें…
+
 Cancel Job…
 जॉब रद्द करें…
 
@@ -2699,11 +2708,23 @@ Cancel echo from the speakers
 Cancel the job {}?
 जॉब {} रद्द करें?
 
+Cancel {n} Jobs
+one: {n} जॉब रद्द करें
+other: {n} जॉब रद्द करें
+
+Cancel {n} jobs?
+one: {n} जॉब रद्द करें?
+other: {n} जॉब रद्द करें?
+
 Cancelled
 रद्द
 
 Cancelled the job {}.
 जॉब {} रद्द किया गया।
+
+Cancelled {n} jobs.
+one: {n} जॉब रद्द किया गया।
+other: {n} जॉब रद्द किए गए।
 
 Cannot download olo-armadad on this host
 इस होस्ट पर olo-armadad डाउनलोड नहीं किया जा सकता
@@ -5058,6 +5079,9 @@ Each box {} shows that Auto Approve may answer is answered Yes at once.
 
 Each cluster's cores change speed together; the governor decides how
 एक समूह के कोर साथ-साथ गति बदलते हैं। तरीका गति नियंत्रक तय करता है
+
+Each command acts on every job selected that it can. Choose one alone to see its output.
+हर कमांड चुने गए हर उस जॉब पर काम करता है जिस पर वह कर सकता है। आउटपुट देखने के लिए केवल एक चुनें।
 
 Each core ({})
 हर कोर ({})
@@ -7676,6 +7700,9 @@ Jitter:
 Job
 जॉब
 
+Job {}
+जॉब {}
+
 Job {} failed
 जॉब {} विफल
 
@@ -8431,6 +8458,9 @@ Lock when the screen locks
 
 Lock when you walk away:
 दूर जाने पर लॉक करें:
+
+Lock {}
+लॉक {}
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 लॉक है: एजेंट ▸ बाधित करें ({}) {} की बारी रोकता है
@@ -9914,6 +9944,9 @@ No host “{}”
 No in {} s
 {} सेकंड बाद नहीं
 
+No jobs match among the newest {}.
+नवीनतम {} में कोई जॉब मेल नहीं खाता।
+
 No jobs match.
 कोई जॉब मेल नहीं खाता।
 
@@ -10046,8 +10079,14 @@ No, Exit
 No: it did no better ({}), so the weights before stay
 नहीं: सुधार नहीं हुआ ({}), इसलिए पुराने वज़न रखे गए
 
+Nobody holds it.
+इसे किसी ने नहीं पकड़ा है।
+
 Nobody is in the rex group.
 rex समूह में कोई नहीं है।
+
+Nobody waits.
+कोई प्रतीक्षा नहीं कर रहा।
 
 Noise
 शोर
@@ -12388,6 +12427,10 @@ Raise the limits on open files and file watches
 Ran for
 चलने की अवधि
 
+Ran {n} jobs again.
+one: {n} जॉब फिर से चलाया गया।
+other: {n} जॉब फिर से चलाए गए।
+
 Range
 दायरा
 
@@ -14617,6 +14660,9 @@ Signs in with:
 Sign…
 हस्ताक्षर करें…
 
+Since
+कब से
+
 Since Startup
 शुरू होने से
 
@@ -14673,6 +14719,9 @@ Sleeping
 
 Sleet
 बर्फ़-मिश्रित बारिश
+
+Slot {}
+स्लॉट {}
 
 Slots
 स्लॉट
@@ -16463,6 +16512,9 @@ The {} wasn't changed: an administrator's password is needed.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
 इन ऐप की नई विंडो अपने डिस्प्ले के उसी कार्यक्षेत्र में खुलेंगी। वर्तमान कार्यक्षेत्र में फिर खोलने के लिए ऐप का चयन हटाएँ।
 
+Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.
+उनके प्रोग्राम जहाँ चल रहे हैं वहीं रोक दिए जाते हैं, और जो अपनी बारी की प्रतीक्षा में हैं वे अब प्रतीक्षा नहीं करते। उन्होंने जो लिखा वह रखा जाता है।
+
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 इनकी विंडो टाइलों और फ़ोकस की विंडो के ऊपर तैरती हैं। फिर टाइल करने के लिए ऐप का चयन हटाएँ।
 
@@ -16777,11 +16829,17 @@ This host’s Olo Agent Armada is older: update it with {} to install skills fro
 This host’s daemon is older than Run Again: update Olo there.
 इस होस्ट का डेमन "फिर से चलाएँ" से पुराना है: वहाँ Olo अपडेट करें।
 
+This host’s daemon is older than archiving jobs: update Olo there.
+इस होस्ट का डेमन जॉब संग्रहित करने से पुराना है: वहाँ Olo अपडेट करें।
+
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 इस होस्ट का डेमन जॉब दृश्य से पुराना है: यहाँ जॉब का आउटपुट देखने के लिए वहाँ Olo अपडेट करें।
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 इस होस्ट का डेमन इस ऐप से पुराना है और फ़ोल्डर नहीं दिखा सकता। इसे होस्ट… ▸ होस्ट सेट अप करें से अपडेट करें, या फ़ोल्डर का पाथ टाइप करें।
+
+This host’s daemon names who holds it, not what each runs or since when: update Olo there for more.
+इस होस्ट का डेमन केवल बताता है कि इसे किसने पकड़ा है, यह नहीं कि हर एक क्या चला रहा है या कब से: और देखने के लिए वहाँ Olo अपडेट करें।
 
 This host’s kernel refused the new file-watch limits, as it does inside a container.
 इस होस्ट के कर्नेल ने फ़ाइल निगरानी की नई सीमाएँ अस्वीकार कर दीं, जैसा वह कंटेनर के अंदर करता है।
@@ -19290,6 +19348,9 @@ busy
 by {}, of {}
 {} द्वारा, {} का
 
+by {}, {}
+{} द्वारा, {}
+
 cancelled
 रद्द
 
@@ -19475,6 +19536,9 @@ for the agent that asked for it, those above that agent, and the project’s lea
 for {}
 {} से जारी
 
+free
+खाली
+
 from {}
 {} से
 
@@ -19504,6 +19568,9 @@ has notifications ({})
 
 has notifications ({}, the dot {}% full)
 सूचनाएँ हैं ({}, बिंदु {}% भरा)
+
+held
+पकड़ा हुआ
 
 here now and in 1Password at the next sync (after you review it)
 अभी यहाँ और आपकी समीक्षा के बाद अगले सिंक पर 1Password में
@@ -20316,6 +20383,9 @@ the last {n} seconds
 one: पिछले {n} सेकंड
 other: पिछले {n} सेकंड
 
+the newest {}
+नवीनतम {}
+
 the package {}
 पैकेज {}
 
@@ -20625,6 +20695,10 @@ other: {n} पृष्ठभूमि प्रक्रियाओं की 
 one: {n} कार्यक्रम मिला
 other: {n} कार्यक्रम मिले
 
+{n} Jobs Selected
+one: {n} जॉब चुना गया
+other: {n} जॉब चुने गए
+
 {n} More in Calendar…
 one: कैलेंडर में {n} और देखें…
 other: कैलेंडर में {n} और देखें…
@@ -20832,6 +20906,14 @@ other: {n} आइटम निकाले गए।
 {n} jobs
 one: {n} जॉब
 other: {n} जॉब
+
+{n} jobs archived: Archived in the Status filter lists them.
+one: {n} जॉब संग्रहित: स्थिति फ़िल्टर में "संग्रहित" इसे दिखाता है।
+other: {n} जॉब संग्रहित: स्थिति फ़िल्टर में "संग्रहित" इन्हें दिखाता है।
+
+{n} jobs put back in the list.
+one: {n} जॉब सूची में वापस रखा गया।
+other: {n} जॉब सूची में वापस रखे गए।
 
 {n} kept
 one: {n} रखा गया
@@ -21876,6 +21958,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} of {} freed
 {1} में से {0} खाली हुआ
 
+{} of {} in use
+{} / {} उपयोग में
+
 {} of {} pages
 पेज {} / {}
 
@@ -22472,6 +22557,9 @@ Tailscale पर, {}
 
 {}’s command is taken off:
 {} का कमांड हटाया जाता है:
+
+{}’s command, not a job
+{} का कमांड, जॉब नहीं
 
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 होस्ट पर Olo Agent Armada का यह संस्करण आने के बाद {} की बातचीत यहाँ चुनी जाती है।

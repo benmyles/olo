@@ -673,7 +673,7 @@ impl ArmadaApp {
             }
             // (A job asking at its terminal, or writing again: its record changed, its row's
             // "Asking" with it. Activity has the line.)
-            EventKind::SlotAcquired | EventKind::SlotReleased | EventKind::JobAsking => {
+            EventKind::SlotAcquired | EventKind::SlotReleased | EventKind::JobAsking | EventKind::JobArchived => {
                 self.reload_jobs(cx);
                 return;
             }
@@ -716,7 +716,9 @@ impl ArmadaApp {
         fleet.jobs_asking = true;
         cx.work(
             move || {
-                let jobs = match conn.call(Request::JobList { tree_id: tree_id.clone() }) {
+                // (The archived too: the list leaves them out unless its search names them. A
+                // daemon older than archiving reads no `listed`, and has none archived.)
+                let jobs = match conn.call(Request::JobList { tree_id: tree_id.clone(), listed: olo_armada_proto::JobsListed::Both }) {
                     Ok(ResponseData::Jobs(jobs)) => Some(jobs),
                     _ => None,
                 };

@@ -490,6 +490,9 @@ A host needs an address.
 A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
 作业是主机为智能体或为您运行的命令，在一个回合结束后仍会继续。智能体用 oa job run 启动作业。
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Choose one to see how it went and what it wrote, or a slot or lock under the list to see who holds it.
+作业是主机为智能体或为您运行的命令，在一个回合结束后仍会继续。选择一个作业可查看其运行情况和输出，选择列表下方的插槽或锁可查看由谁持有。
+
 A key with no name
 未命名密钥
 
@@ -1672,6 +1675,9 @@ Archive
 Archive All
 全部归档
 
+Archive All Ended
+归档所有已结束的作业
+
 Archive {} Chats
 归档 {} 个聊天
 
@@ -2668,6 +2674,9 @@ Cancel It
 Cancel Job
 取消作业
 
+Cancel Jobs…
+取消所选作业…
+
 Cancel Job…
 取消作业…
 
@@ -2686,11 +2695,20 @@ Cancel echo from the speakers
 Cancel the job {}?
 要取消作业 {} 吗？
 
+Cancel {n} Jobs
+other: 取消 {n} 个作业
+
+Cancel {n} jobs?
+other: 要取消 {n} 个作业吗？
+
 Cancelled
 已取消
 
 Cancelled the job {}.
 已取消作业 {}。
+
+Cancelled {n} jobs.
+other: 已取消 {n} 个作业。
 
 Cannot download olo-armadad on this host
 无法在此主机上下载 olo-armadad
@@ -5031,6 +5049,9 @@ Each box {} shows that Auto Approve may answer is answered Yes at once.
 
 Each cluster's cores change speed together; the governor decides how
 同一簇的核心一起变频，调频策略决定如何调节
+
+Each command acts on every job selected that it can. Choose one alone to see its output.
+每个命令都会作用于所选作业中可以作用的每一个。只选一个即可查看其输出。
 
 Each core ({})
 每个核心（{}）
@@ -7636,6 +7657,9 @@ Jitter:
 Job
 作业
 
+Job {}
+作业 {}
+
 Job {} failed
 作业 {} 失败
 
@@ -8391,6 +8415,9 @@ Lock when the screen locks
 
 Lock when you walk away:
 离开后锁定：
+
+Lock {}
+锁 {}
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 已锁定：智能体 ▸ 中断（{}）可停止 {} 的这一轮
@@ -9874,6 +9901,9 @@ No host “{}”
 No in {} s
 {} 秒后拒绝
 
+No jobs match among the newest {}.
+最新的 {} 个作业中没有匹配的。
+
 No jobs match.
 没有匹配的作业。
 
@@ -10006,8 +10036,14 @@ No, Exit
 No: it did no better ({}), so the weights before stay
 否：效果未改善（{}），保留原权重
 
+Nobody holds it.
+无人持有。
+
 Nobody is in the rex group.
 rex 组中还没有成员。
+
+Nobody waits.
+无人等候。
 
 Noise
 噪声
@@ -12346,6 +12382,9 @@ Raise the limits on open files and file watches
 Ran for
 运行时长
 
+Ran {n} jobs again.
+other: 已再次运行 {n} 个作业。
+
 Range
 范围
 
@@ -14569,6 +14608,9 @@ Signs in with:
 Sign…
 签名…
 
+Since
+开始于
+
 Since Startup
 自启动以来
 
@@ -14625,6 +14667,9 @@ Sleeping
 
 Sleet
 雨夹雪
+
+Slot {}
+插槽 {}
 
 Slots
 插槽
@@ -16408,6 +16453,9 @@ The {} wasn't changed: an administrator's password is needed.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
 这些应用的新窗口会出现在对应显示器的指定工作区。取消勾选后，新窗口会重新在当前工作区打开。
 
+Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.
+其程序会在运行处停止；仍在排队等待的作业不再等待。已输出的内容会保留。
+
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 这些应用的窗口会浮在平铺窗口及专注模式的窗口之上。取消勾选即可恢复平铺。
 
@@ -16711,11 +16759,17 @@ This host’s Olo Agent Armada is older: update it with {} to install skills fro
 This host’s daemon is older than Run Again: update Olo there.
 此主机的守护进程版本早于“再次运行”：请在该主机上更新 Olo。
 
+This host’s daemon is older than archiving jobs: update Olo there.
+此主机的守护进程版本早于作业归档：请在该主机上更新 Olo。
+
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 此主机的守护进程版本早于作业视图：请在该主机上更新 Olo，以便在这里查看作业输出。
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 此主机的守护进程比此应用旧，无法列出文件夹。请通过“主机… ▸ 设置主机”更新它，或输入文件夹的路径。
+
+This host’s daemon names who holds it, not what each runs or since when: update Olo there for more.
+此主机的守护进程只说明由谁持有，不说明各自运行什么或从何时开始：请在该主机上更新 Olo 以查看更多。
 
 This host’s kernel refused the new file-watch limits, as it does inside a container.
 此主机的内核拒绝了新的文件监视限制，在容器内就是如此。
@@ -19219,6 +19273,9 @@ busy
 by {}, of {}
 由 {} 运行，源自 {}
 
+by {}, {}
+{}，{}
+
 cancelled
 已取消
 
@@ -19402,6 +19459,9 @@ for the agent that asked for it, those above that agent, and the project’s lea
 for {}
 持续 {}
 
+free
+空闲
+
 from {}
 来自 {}
 
@@ -19431,6 +19491,9 @@ has notifications ({})
 
 has notifications ({}, the dot {}% full)
 有通知（{}，圆点已填充 {}%）
+
+held
+已持有
 
 here now and in 1Password at the next sync (after you review it)
 立即在本机生效，经您确认后会在下次同步时更新到 1Password
@@ -20230,6 +20293,9 @@ other: 过去 {n} 分钟
 the last {n} seconds
 other: 过去 {n} 秒
 
+the newest {}
+最新的 {}
+
 the package {}
 软件包 {}
 
@@ -20533,6 +20599,9 @@ other: 已降低 {n} 个后台进程的优先级
 {n} Events Found
 other: 找到 {n} 个日程
 
+{n} Jobs Selected
+other: 已选 {n} 个作业
+
 {n} More in Calendar…
 other: 在日历中查看更多（{n} 个）…
 
@@ -20688,6 +20757,12 @@ other: 已取出 {n} 项。
 
 {n} jobs
 other: {n} 个作业
+
+{n} jobs archived: Archived in the Status filter lists them.
+other: 已归档 {n} 个作业：状态筛选中的“已归档”会列出它们。
+
+{n} jobs put back in the list.
+other: 已将 {n} 个作业放回列表。
 
 {n} kept
 other: 已保留 {n} 项
@@ -21679,6 +21754,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {} of {} freed
 已释放 {}，共 {}
 
+{} of {} in use
+已用 {}/{}
+
 {} of {} pages
 第 {} 页，共 {} 页
 
@@ -22275,6 +22353,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {}’s command is taken off:
 {} 的命令将被移除：
+
+{}’s command, not a job
+{} 的命令，不是作业
 
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 主机有此版本的 Olo Agent Armada 后，可在此选择 {} 的对话。

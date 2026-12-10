@@ -249,6 +249,12 @@ pub struct DaemonStatus {
     /// off for one, saying so, and `oa pin press --attach` refuses before anything is put.
     #[serde(default)]
     pub pin_attach: u32,
+    /// Whether it archives jobs ([`Request::JobArchive`], [`Request::JobArchiveEnded`],
+    /// `JobList`'s `listed`): false from a daemon older, which would read `listed` as nothing
+    /// and list every job as not archived. The app offers no Archive for one, saying why, and
+    /// `oa job archive` and `oa job list --archived` refuse in words.
+    #[serde(default)]
+    pub job_archive: bool,
 }
 
 /// A kind of pin as a daemon makes it ([`Request::PinKinds`]).
@@ -1204,7 +1210,29 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         keys: Vec<String>,
     },
+    /// A project's jobs (`oa job list`): every one not ended, and the newest 200 ended
+    /// besides, of those `listed` asks for (none said: those not archived, which is all an
+    /// app or `oa` from before archiving is given). [`JobsListed::Both`]: the newest 200 of
+    /// each, so the archived don't take the place of the rest.
     JobList {
+        tree_id: String,
+        #[serde(default, skip_serializing_if = "crate::JobsListed::is_default")]
+        listed: crate::JobsListed,
+    },
+    /// Ended jobs archived (`archived`), or put back (`oa job archive`, `oa job unarchive`,
+    /// the Jobs view's Archive and Unarchive): out of the list but where asked for, their
+    /// records, logs and events as they were, and removed with the project's other ended
+    /// jobs as any is. By cancel's rule: an agent its own jobs and those of the agents
+    /// below it, the project's lead any of its project's, a person any. All or none: one
+    /// that runs, waits or asks, or isn't the asker's, refuses the lot, in words. Answered
+    /// with each as it is now ([`crate::ResponseData::Jobs`]).
+    JobArchive {
+        job_ids: Vec<String>,
+        archived: bool,
+    },
+    /// Every ended job of project `tree_id` the asker may archive, archived (`oa job archive
+    /// --ended TREE`, the Jobs view's Archive All Ended): answered with those it archived.
+    JobArchiveEnded {
         tree_id: String,
     },
     JobCancel {

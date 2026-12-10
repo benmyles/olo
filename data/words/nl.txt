@@ -492,6 +492,9 @@ Een host heeft een adres nodig.
 A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
 Een job is een opdracht die de host voor een agent of voor u uitvoert en die langer duurt dan een beurt. Agents starten ze met oa job run.
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Choose one to see how it went and what it wrote, or a slot or lock under the list to see who holds it.
+Een job is een opdracht die de host voor een agent of voor u uitvoert en die langer duurt dan een beurt. Kies er een om te zien hoe hij ging en wat hij schreef, of een plaats of vergrendeling onder de lijst om te zien wie hem vasthoudt.
+
 A key with no name
 Een sleutel zonder naam
 
@@ -1680,6 +1683,9 @@ Archiveren
 Archive All
 Alles archiveren
 
+Archive All Ended
+Alle beëindigde archiveren
+
 Archive {} Chats
 {} chats archiveren
 
@@ -2681,6 +2687,9 @@ Annuleren
 Cancel Job
 Job annuleren
 
+Cancel Jobs…
+Jobs annuleren…
+
 Cancel Job…
 Job annuleren…
 
@@ -2699,11 +2708,23 @@ Echo van de luidsprekers onderdrukken
 Cancel the job {}?
 De job {} annuleren?
 
+Cancel {n} Jobs
+one: {n} job annuleren
+other: {n} jobs annuleren
+
+Cancel {n} jobs?
+one: {n} job annuleren?
+other: {n} jobs annuleren?
+
 Cancelled
 Geannuleerd
 
 Cancelled the job {}.
 Job {} geannuleerd.
+
+Cancelled {n} jobs.
+one: {n} job geannuleerd.
+other: {n} jobs geannuleerd.
 
 Cannot download olo-armadad on this host
 olo-armadad kan niet worden gedownload op deze host
@@ -5058,6 +5079,9 @@ Elk venster van {} dat Automatisch goedkeuren mag beantwoorden, krijgt meteen Ja
 
 Each cluster's cores change speed together; the governor decides how
 De kernen van een groep wisselen tegelijk van snelheid. De frequentieregelaar bepaalt hoe
+
+Each command acts on every job selected that it can. Choose one alone to see its output.
+Elke opdracht werkt op elke geselecteerde job waarop hij kan werken. Kies er één om de uitvoer te zien.
 
 Each core ({})
 Elke kern ({})
@@ -7676,6 +7700,9 @@ Jitter:
 Job
 Job
 
+Job {}
+Job {}
+
 Job {} failed
 Job {} mislukt
 
@@ -8431,6 +8458,9 @@ Tegelijk met het scherm vergrendelen
 
 Lock when you walk away:
 Vergrendelen als u wegloopt:
+
+Lock {}
+Vergrendeling {}
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 Vergrendeld: Agent ▸ Onderbreken ({}) stopt de beurt van {}
@@ -9914,6 +9944,9 @@ Geen host ‘{}’
 No in {} s
 Nee over {} s
 
+No jobs match among the newest {}.
+Geen overeenkomende jobs onder de nieuwste {}.
+
 No jobs match.
 Geen overeenkomende jobs.
 
@@ -10046,8 +10079,14 @@ Nee, afsluiten
 No: it did no better ({}), so the weights before stay
 Geen verbetering ({}). De oude gewichten blijven in gebruik
 
+Nobody holds it.
+Niemand houdt hem vast.
+
 Nobody is in the rex group.
 Niemand zit in de groep rex.
+
+Nobody waits.
+Niemand wacht.
 
 Noise
 Ruis
@@ -12388,6 +12427,10 @@ Limieten voor geopende bestanden en bestandsbewakingen verhogen
 Ran for
 Draaide gedurende
 
+Ran {n} jobs again.
+one: {n} job opnieuw uitgevoerd.
+other: {n} jobs opnieuw uitgevoerd.
+
 Range
 Bereik
 
@@ -14617,6 +14660,9 @@ Meldt zich aan met:
 Sign…
 Ondertekenen…
 
+Since
+Sinds
+
 Since Startup
 Sinds opstarten
 
@@ -14673,6 +14719,9 @@ Slapend
 
 Sleet
 Natte sneeuw
+
+Slot {}
+Plaats {}
 
 Slots
 Plaatsen
@@ -16463,6 +16512,9 @@ Om {} te wijzigen is een beheerderswachtwoord nodig.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
 Nieuwe vensters van deze apps openen op dat werkblad, op het scherm waar ze worden geopend. Deselecteer een app om de vensters weer op het huidige werkblad te openen.
 
+Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.
+Hun programma’s worden gestopt waar ze draaien, en jobs die op hun beurt wachten, wachten niet meer. Wat ze schreven, blijft bewaard.
+
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 De vensters van deze apps zweven boven tegels en boven het venster in de focusmodus. Deselecteer een app om de vensters weer te tegelen.
 
@@ -16777,11 +16829,17 @@ De Olo Agent Armada van deze host is ouder: werk hem bij met {} om hier skills t
 This host’s daemon is older than Run Again: update Olo there.
 De daemon van deze host is ouder dan ‘Opnieuw uitvoeren’: werk Olo daar bij.
 
+This host’s daemon is older than archiving jobs: update Olo there.
+De daemon van deze host is ouder dan het archiveren van jobs: werk Olo daar bij.
+
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 De daemon van deze host is ouder dan de jobweergave: werk Olo daar bij om hier de uitvoer van een job te zien.
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 De daemon van deze host is ouder dan deze app en kan geen mappen tonen. Werk hem bij met Hosts… ▸ Host instellen, of typ het pad van de map.
+
+This host’s daemon names who holds it, not what each runs or since when: update Olo there for more.
+De daemon van deze host zegt wie hem vasthoudt, maar niet wat elk uitvoert of sinds wanneer: werk Olo daar bij voor meer.
 
 This host’s kernel refused the new file-watch limits, as it does inside a container.
 De kernel van deze host weigerde de nieuwe limieten voor bestandsbewakingen, zoals hij dat in een container doet.
@@ -19290,6 +19348,9 @@ bezig
 by {}, of {}
 door {}, van {}
 
+by {}, {}
+door {}, {}
+
 cancelled
 geannuleerd
 
@@ -19475,6 +19536,9 @@ voor de agent die erom vroeg, de agents boven die agent en de leider van het pro
 for {}
 voor {}
 
+free
+vrij
+
 from {}
 uit {}
 
@@ -19504,6 +19568,9 @@ heeft meldingen ({})
 
 has notifications ({}, the dot {}% full)
 heeft meldingen ({}, stip {}% gevuld)
+
+held
+vastgehouden
 
 here now and in 1Password at the next sync (after you review it)
 hier meteen en in 1Password bij de volgende synchronisatie, na uw controle
@@ -20316,6 +20383,9 @@ the last {n} seconds
 one: de afgelopen {n} seconde
 other: de afgelopen {n} seconden
 
+the newest {}
+de nieuwste {}
+
 the package {}
 het pakket {}
 
@@ -20625,6 +20695,10 @@ other: {n} achtergrondprocessen hebben lagere prioriteit
 one: {n} afspraak gevonden
 other: {n} afspraken gevonden
 
+{n} Jobs Selected
+one: {n} job geselecteerd
+other: {n} jobs geselecteerd
+
 {n} More in Calendar…
 one: Nog {n} in Agenda…
 other: Nog {n} in Agenda…
@@ -20832,6 +20906,14 @@ other: {n} onderdelen verwijderd.
 {n} jobs
 one: {n} job
 other: {n} jobs
+
+{n} jobs archived: Archived in the Status filter lists them.
+one: {n} job gearchiveerd: Gearchiveerd in het statusfilter toont hem.
+other: {n} jobs gearchiveerd: Gearchiveerd in het statusfilter toont ze.
+
+{n} jobs put back in the list.
+one: {n} job terug in de lijst gezet.
+other: {n} jobs terug in de lijst gezet.
 
 {n} kept
 one: {n} bewaard
@@ -21876,6 +21958,9 @@ Van elk frame is {} beschikbaar om te tekenen. Een frame begint {} na de vertica
 {} of {} freed
 {} van {} vrijgemaakt
 
+{} of {} in use
+{} van {} in gebruik
+
 {} of {} pages
 {} van {} pagina’s
 
@@ -22472,6 +22557,9 @@ De Token Pool van {} is van een oudere Olo. Werk hem bij om hem hier te zien en 
 
 {}’s command is taken off:
 De opdracht van {} wordt verwijderd:
+
+{}’s command, not a job
+Opdracht van {}, geen job
 
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 Het gesprek van {} wordt hier gekozen zodra de host deze versie van Olo Agent Armada heeft.

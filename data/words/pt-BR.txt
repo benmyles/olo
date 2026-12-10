@@ -492,6 +492,9 @@ Um host precisa de um endereço.
 A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
 Um job é um comando que o host executa para um agente ou para você e que dura mais que a vez de um agente. Os agentes os iniciam com oa job run.
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Choose one to see how it went and what it wrote, or a slot or lock under the list to see who holds it.
+Um job é um comando que o host executa para um agente ou para você e que dura mais que a vez de um agente. Escolha um para ver como foi e o que ele escreveu, ou uma vaga ou trava abaixo da lista para ver quem a mantém.
+
 A key with no name
 Chave sem nome
 
@@ -1680,6 +1683,9 @@ Arquivar
 Archive All
 Arquivar tudo
 
+Archive All Ended
+Arquivar todos os encerrados
+
 Archive {} Chats
 Arquivar {} conversas
 
@@ -2681,6 +2687,9 @@ Cancelar
 Cancel Job
 Cancelar job
 
+Cancel Jobs…
+Cancelar jobs…
+
 Cancel Job…
 Cancelar job…
 
@@ -2699,11 +2708,23 @@ Cancelar eco dos alto-falantes
 Cancel the job {}?
 Cancelar o job {}?
 
+Cancel {n} Jobs
+one: Cancelar {n} job
+other: Cancelar {n} jobs
+
+Cancel {n} jobs?
+one: Cancelar {n} job?
+other: Cancelar {n} jobs?
+
 Cancelled
 Cancelado
 
 Cancelled the job {}.
 Job {} cancelado.
+
+Cancelled {n} jobs.
+one: {n} job cancelado.
+other: {n} jobs cancelados.
 
 Cannot download olo-armadad on this host
 Não é possível baixar o olo-armadad neste host
@@ -5058,6 +5079,9 @@ Cada caixa de {} que a Aprovação automática pode responder recebe Sim na hora
 
 Each cluster's cores change speed together; the governor decides how
 Os núcleos de cada grupo mudam de velocidade juntos, conforme o controlador de frequência
+
+Each command acts on every job selected that it can. Choose one alone to see its output.
+Cada comando age em cada job selecionado em que pode agir. Escolha só um para ver a saída dele.
 
 Each core ({})
 Cada núcleo ({})
@@ -7676,6 +7700,9 @@ Variação da latência:
 Job
 Job
 
+Job {}
+Job {}
+
 Job {} failed
 Job {} falhou
 
@@ -8431,6 +8458,9 @@ Bloquear junto com a tela
 
 Lock when you walk away:
 Bloquear ao se afastar:
+
+Lock {}
+Trava {}
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 Bloqueado: Agente ▸ Interromper ({}) interrompe a vez de {}
@@ -9914,6 +9944,9 @@ Nenhum host “{}”
 No in {} s
 Não em {} s
 
+No jobs match among the newest {}.
+Nenhum job corresponde entre os {} mais recentes.
+
 No jobs match.
 Nenhum job corresponde.
 
@@ -10046,8 +10079,14 @@ Não, sair
 No: it did no better ({}), so the weights before stay
 Não houve melhora ({}). Os pesos anteriores foram mantidos
 
+Nobody holds it.
+Ninguém a mantém.
+
 Nobody is in the rex group.
 Ninguém está no grupo rex.
+
+Nobody waits.
+Ninguém espera.
 
 Noise
 Ruído
@@ -12388,6 +12427,10 @@ Elevar os limites de arquivos abertos e de monitoramento de arquivos
 Ran for
 Tempo em execução
 
+Ran {n} jobs again.
+one: {n} job executado de novo.
+other: {n} jobs executados de novo.
+
 Range
 Intervalo
 
@@ -14617,6 +14660,9 @@ Entra com:
 Sign…
 Assinar…
 
+Since
+Desde
+
 Since Startup
 Desde a inicialização
 
@@ -14673,6 +14719,9 @@ Dormindo
 
 Sleet
 Chuva com neve
+
+Slot {}
+Vaga {}
 
 Slots
 Vagas
@@ -16463,6 +16512,9 @@ Para alterar {}, é preciso informar a senha de administrador.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
 As novas janelas desses apps abrem no espaço indicado, na tela em que forem abertas. Desmarque um app para voltar a abrir as janelas no espaço atual.
 
+Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.
+Os programas são parados onde estão rodando, e os que esperam a vez deixam de esperar. O que eles escreveram é mantido.
+
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 As janelas desses apps flutuam sobre o mosaico e sobre a janela em foco. Desmarque um app para voltar a organizar suas janelas no mosaico.
 
@@ -16777,11 +16829,17 @@ O Olo Agent Armada deste host é mais antigo: atualize-o com {} para instalar ha
 This host’s daemon is older than Run Again: update Olo there.
 O daemon deste host é anterior a “Executar de novo”: atualize o Olo lá.
 
+This host’s daemon is older than archiving jobs: update Olo there.
+O daemon deste host é anterior ao arquivamento de jobs: atualize o Olo lá.
+
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 O daemon deste host é anterior à visualização de jobs: atualize o Olo lá para ver aqui a saída de um job.
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 O daemon deste host é mais antigo que este app e não consegue listar pastas. Atualize-o em Hosts… ▸ Configurar host, ou digite o caminho da pasta.
+
+This host’s daemon names who holds it, not what each runs or since when: update Olo there for more.
+O daemon deste host diz quem a mantém, mas não o que cada um executa nem desde quando: atualize o Olo lá para ver mais.
 
 This host’s kernel refused the new file-watch limits, as it does inside a container.
 O kernel deste host recusou os novos limites de monitoramento de arquivos, como faz dentro de um contêiner.
@@ -19290,6 +19348,9 @@ ocupado
 by {}, of {}
 por {}, de {}
 
+by {}, {}
+por {}, {}
+
 cancelled
 cancelado
 
@@ -19475,6 +19536,9 @@ para o agente que o pediu, para quem está acima desse agente e para o líder do
 for {}
 por {}
 
+free
+livre
+
 from {}
 de {}
 
@@ -19504,6 +19568,9 @@ tem notificações ({})
 
 has notifications ({}, the dot {}% full)
 tem notificações ({}, ponto {}% preenchido)
+
+held
+mantida
 
 here now and in 1Password at the next sync (after you review it)
 aqui agora e no 1Password na próxima sincronização, após sua revisão
@@ -20316,6 +20383,9 @@ the last {n} seconds
 one: o último {n} segundo
 other: os últimos {n} segundos
 
+the newest {}
+os {} mais recentes
+
 the package {}
 o pacote {}
 
@@ -20625,6 +20695,10 @@ other: {n} processos em segundo plano com prioridade reduzida
 one: {n} evento encontrado
 other: {n} eventos encontrados
 
+{n} Jobs Selected
+one: {n} job selecionado
+other: {n} jobs selecionados
+
 {n} More in Calendar…
 one: Mais {n} no Calendário…
 other: Mais {n} no Calendário…
@@ -20832,6 +20906,14 @@ other: {n} itens removidos.
 {n} jobs
 one: {n} job
 other: {n} jobs
+
+{n} jobs archived: Archived in the Status filter lists them.
+one: {n} job arquivado: Arquivados, no filtro Status, o mostra.
+other: {n} jobs arquivados: Arquivados, no filtro Status, os mostra.
+
+{n} jobs put back in the list.
+one: {n} job devolvido à lista.
+other: {n} jobs devolvidos à lista.
 
 {n} kept
 one: {n} mantida
@@ -21876,6 +21958,9 @@ há {} minutos
 {} of {} freed
 {} de {} liberados
 
+{} of {} in use
+{} de {} em uso
+
 {} of {} pages
 {} de {} páginas
 
@@ -22472,6 +22557,9 @@ O Token Pool de {} é de um Olo mais antigo. Atualize-o para vê-lo e gerenciá-
 
 {}’s command is taken off:
 O comando de {} é removido:
+
+{}’s command, not a job
+Comando de {}, não um job
 
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 A conversa de {} é escolhida aqui quando o host tiver esta versão do Olo Agent Armada.
