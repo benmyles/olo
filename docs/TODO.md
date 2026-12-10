@@ -13,6 +13,126 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 00:43 to 01:31 UTC, 2026-12-10: **the SQLite deadlock fix goes into this release (Ben, 01:01);** two commits of Ben's met the push; a job's question told twice is a fault of the product; Rex's session copies share one scratch file; Ben's writing rule
+
+- **Ben, 01:01 UTC, verbatim: "also just roll the deadlock fix into this
+  release too".** The lead had ruled at 00:37 that the newer SQLite
+  waits for the release after this one. His word overturns that ruling.
+  Landed for it, both builder 7's: `126ec1934` (each test with two
+  engines on one database ends each engine whole, with
+  `engine::tests::ended`, before the other ends or the next opens; test
+  code in engine.rs, activity.rs and pin_source.rs) and `ea90ba48f`
+  (rusqlite 0.38 to 0.39 in armada-core, onepassword and rex; in the
+  lock libsqlite3-sys 0.36.0 to 0.37.0, which bundles SQLite 3.51.3, and
+  rusqlite itself; no code changed).
+- **What the lead read and ran for it.** Both commits whole. The two
+  crate files in Cargo's cache have the SHA-256 the lock names. In
+  3.51.1's source `unixIsSharingShmNode` takes the process's lock
+  (`unixEnterMutex`) while `unixLock` holds the file's; in 3.51.3's it
+  takes none. On the commit with both (and Ben's two commits under it):
+  armada-core's tests 302 of 302 and clippy 0 findings on the 31 added
+  lines; the built test program holds "3.51.3"; the whole suite under
+  jato on 24 processors, 4,644 ok and 36 failed, the failing set the
+  same 36 main has on this host (01:30).
+- **The fault reaches two released programs** (builder 7's reading; the
+  call sites checked by the lead). Passwords: `cli_accounts`
+  (apps/passwords/src/main.rs:531) and `find_accounts`' thread (:1394)
+  both call `onepassword::accounts::local()`, which opens 1Password's
+  database read-only (crates/onepassword/src/accounts.rs:72). Rex:
+  `copy_sessions` (apps/rex/src/hub.rs:8524) runs one task a host, and
+  each snapshots the same source databases. Two closes of one file at
+  the same instant stop the process for good. Builder 7's probe (two
+  connections to one WAL database dropped at once from two threads;
+  `/var/tmp/olo-builder-7/sq-probe`, never committed) stopped for good
+  at rounds 33, 88 and 268 on 3.51.1 and ran 200,000 rounds on 3.51.3.
+  The daemon opens its database once and cannot meet it. The release
+  notes say it under What's fixed.
+- **Rex's session copies share one scratch file (rex-snapshot-file,
+  builder 10's item; builder 7 found it reading for the item above).**
+  crates/rex/src/sessions.rs:267 names every snapshot of a process
+  `snapshot-PID.db` in one folder, removes that name first and removes
+  it after. A copy to two hosts at once can send one host the other's
+  conversation, a half-written file, or fail on a file gone. READY
+  `76f9c957b` (a file of its own made with `create_new`, removed however
+  the snapshot ends; a test with three threads in one folder). It lands
+  after the release. Found by builder 10 in the same reading and planned
+  as rex-copy-stop (GO 01:17, per host): Rex keeps one Stop for the
+  whole app, so with two hosts copying neither copy can be stopped once
+  the first ends, and the first host's result and queue are lost.
+- **A job's question told twice is a fault of the product
+  (job-asking-order; builder 8 found it in the load test
+  `a_job_that_asks_again_as_soon_as_it_is_answered_is_said_to_be_asking_again`).**
+  `asking_changed` in jobs.rs wakes `oa job wait`'s waiters first, then
+  writes the record, then the event, then the notice, and the notice
+  reads the job's last lines as they are by then. An answer typed at the
+  wait's word can be in, and the next question on the screen, before the
+  notice of the first is written. The asker is then told of the next
+  question twice, and an agent that acts on both types an answer twice.
+  The lead's ruling (00:49) and GO (00:57) on builder 8's plan: one lock
+  of its own (`Asking::order`) held across the writes and taken by
+  nothing that starts, ends, cancels or waits for a job; record, event
+  and notice before the waiters are woken; the notice's words read at
+  the look; an answer ends asking only for the spell it answered
+  (builder 8's own find while planning); tests that force each order
+  with two test holds; no bound changed. It lands after the release, and
+  this release's notes say it under Known. Builders 1 and 5 saw the same
+  test fail in their own rounds (2 of 24 at load 240; 9 of 72).
+- **The other tests that fail under load.**
+  `jobs_ending_as_the_daemon_is_updated_keep_their_own_end`: builder 1
+  saw the cause with a scratch build (the start step of `late` at
+  `Opened(pid)` ended 1.46 ms after the test took the update's hold);
+  the test now waits for the steps under way as the daemon's update
+  does; 0 of 72 copies; READY `acefb735b`. The three cut-off tests:
+  builder 5 measured the watch's steps (the two event writes take up to
+  41.8 ms and 18.5 ms, off the processor) and made each test wait for
+  the tree's notice, which a look writes last; READY `48e461cbe`.
+  `a_message_at_a_start_waits_for_its_prompt`: builder 8 saw the test
+  read keys.log mid-line, cut at its 1,024th byte. A seventh, seen by
+  builder 5 at load 230 and given to it at 01:17:
+  `auto_approve_types_only_into_the_box_its_hook_reported`,
+  engine.rs:16060, "said: not within 30 s". None of these failed in the
+  release's two tries. They land after the release.
+- **Ben's two commits and the push (see block 10).** Two push batches
+  passed on commits that could no longer be pushed (00:48 on
+  `12c857b33`, 00:57 on `914f45b37`). The lead now fetches GitHub's main
+  right before a batch starts and again before the push.
+- **Ben's writing rule (`41d6aeaf7`, "Plain, concrete writing" in
+  `CLAUDE.md`).** Told to all ten at 01:06: it holds for UI strings,
+  alerts, docs and release notes. The release notes were checked against
+  its word list (the only hits are "just" in the sense of a moment ago),
+  and the file list's four em dashes were replaced with colons. Builder
+  4 rewrites five of its 18 new strings under it before its READY lands;
+  builders 6 and 9 rewrote the docs their chains add.
+- **The push checks pass at once on a range with no UI code.**
+  `tools/hooks/prepush-checks` line 53 passes where the range changes
+  nothing under `apps/`,
+  `crates/(kit|interface|kit-base|theme|preview)/` or `vendor/`. The
+  checks of 00:48 and 00:57 said "exit 0" in the second they started;
+  the lead read the script before trusting it.
+- **Two faults of the lead's own tools.** A pin-editing script wrote
+  `open(p,'w').write(open(p).read().replace(…))`, which empties the file
+  before it reads it: the work pin showed an empty "next" for about ten
+  seconds at 00:44, restored from the backup made before the edit.
+  `release/limits-by-hand.sh` looked for the suite's runner with `pgrep
+  -f tools/dev/test-budget` through ssh, which finds its own shell; it
+  is written `[t]ools/…` now, mended before its first use.
+- **Requests 84 and 85, READY and waiting for the release to go out.**
+  Builder 2's `f7c253e1a` (Doctor, the installer, Tweaks; rebased onto
+  Ben's docs commit without a conflict; the FIX delta of 876 lines and
+  the range-diffs read whole by the lead; the lead's own run is owed).
+  Builder 4's `ff177a09f` (Set Up's limits step; not yet read). Builder
+  9's `38dff0cd9` (one reading of `/proc` a look: with 32 terminals and
+  4,340 processes a look went from 2.85 s to 0.11 s in a dev build) and
+  `3a7edd207` (AGENT-NOTES). Builder 6's dry run 1w found 531 s between
+  the image build and the first container: rootless podman copies the
+  image's layers with the user's own IDs once a machine; `302a9646b`
+  makes that copy part of the prepared image. Its `5668330aa`,
+  `302a9646b` and `7fc9c2c25` are not yet read.
+- **For later (not built).** VACUUM INTO syncs a snapshot that is read
+  back and removed at once, about 30 ms each (builder 10). Set Up's look
+  into `~/.ssh` starts 512 processes for 256 files where one pipeline
+  would start 5 (builder 4).
+
 ### 23:48 UTC, 2026-12-09 to 00:43 UTC, 2026-12-10: **`f0f489f02` on GitHub (00:03:57);** the agent's-end test's cause seen in a run and mended (found-10); a watch made late looks at every run open; request 84's starting limit is Olo's number, never one copied from what a computer has; a test program stopped for good by two closes of one database; six tests that fail under load
 
 - **PUSHED 00:03:57: `f0f489f02`** (6 commits on `0c62262b4`). The batch
