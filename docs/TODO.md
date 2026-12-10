@@ -13,6 +13,82 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 12:06 to 13:14 UTC, 2026-12-10: request 94 pushed; requests 112 and 113 landed
+
+- **Pushed at 12:06: `23e020354`** (request 94 and the entry above). The
+  batch on exactly that commit: checks exit 0 (release build, ui-lint 0
+  errors), lanes ok 33 of 33 at the first try, not tried 0, machines
+  left 0.
+- **Requests 112 and 113 landed** (Agent Screens lists the chosen
+  project's screens; several are stopped or deleted at once):
+  builder-8's `3db786675`, placed as `53f8dc4de`.
+  - The tab lists the screens of the project chosen on the left, then
+    "Not in a project" for the account's own; the header's counts
+    follow. A project with none says so, with how many other projects
+    have and never which. Each project keeps its own selection. The
+    Fleet tows and moors this project's screens alone.
+  - Several are selected with Shift- and ⌘-click, Shift-arrows across
+    the heading and Select All. The row's menu, a Screen menu in the bar
+    and the pane say what each command can act on ("Stop 2 of 3
+    Screens"). Stop asks nothing; Delete asks once and names up to five.
+    Each outcome and refusal is said, and one refusal doesn't stop the
+    rest.
+  - `oa screen stop` takes several names (exit 1 if any was refused);
+    `oa screen list --tree TREE` lists one project's.
+  - Read by the lead at 12:14, back at 12:27 with four mends and at
+    12:53 with two more:
+    1. Three behaviours had no test (the lead's red runs put each fault
+       back and all passed): the Fleet towing another project's screen,
+       Delete of a screen started again or gone since it was asked, and
+       the host's own refusal of a controlled screen. Each has its test
+       now. The helper's sentence and the check that knows it are one
+       file's (`controlled_answer` and `says_controlled` in
+       `crates/screen-pane`).
+    2. "No agent of Website has a screen." was cut at the list's 216
+       points for most names, and in German for all. The line is "No
+       screens in PROJECT" with "N in other projects" under it; the name
+       alone is cut, in its middle, whole in its tip. Tested in German
+       with a name of twenty letters.
+    3. "You control it" is said only in the row of the screen this
+       window's own pane controls. One controlled from another app or on
+       the host "is being controlled": several people use one host.
+    4. ⌘A with a screen under control still goes to the screen; a test
+       proves it.
+    5. Two sentences that could never be said ("You control one of
+       them…", "you control it: hand it back first") are out, with their
+       entries in the thirteen catalogs.
+  - The lead's run on `3db786675`: 697 passed, 0 failed, 53 ignored (6
+    packages, 8 live tests); build, ui-lint and tiled ui-lint exit 0 (30
+    entries with 0 errors each). Eight red runs of the lead's, one after
+    the other: seven failed as they should (the tow, the moorings, a
+    screen started again, a screen gone, the helper's sentence changed,
+    "you" said of another's control, "you" never said).
+  - Owed: the eighth red run gave the name the line's whole width, and
+    the German test still passed. The kit reports a name clipped at the
+    list's edge as a cut text too, so the test can't tell a cut in the
+    middle from a clip. The pictures show the cut in the middle with its
+    "…" in both languages at three scales. builder-8 hardens the test in
+    a commit of its own, landed with request 109.
+  - Tried live by the lead on `9cbfa7b5e` (a stand-in `olo-screen` that
+    records what it is asked and refuses to stop one screen): `oa screen
+    list --tree` listed five for one project and one for the other; `oa
+    screen stop` of four names stopped two, said both refusals and
+    exited 1; three screens selected by ⌘-click read "Stop 2 of 3
+    Screens" in the row's menu, the pane and the bar; Stop asked the
+    host for both and said "Stopped 1 screen. shop wasn't stopped: …";
+    Delete confirmed after one was started again deleted the other alone
+    and said so; Shift-↓ crossed the heading; the other project listed
+    its own screen only, and the first project's five were selected
+    still on return.
+  - A slip of the lead's: its first test run of `9cbfa7b5e` shared the
+    tree with its own red runs (the build slot has several places), and
+    its 11 failures were void. Run again alone: 511 passed, 0 failed.
+    Test runs and red runs of one tree now go one after the other.
+  - Left as it is: `tools/dev/words merge` set French's narrow no-break
+    spaces in seven entries of other work (the merge's own rule).
+- **builder-8** is on request 109 (every press on a pin shows that
+  something happened).
+
 ### 11:46 to 11:56 UTC, 2026-12-10: pull request 2 pushed and answered, issue 1 closed; request 94 landed
 
 - **Pushed at 11:54: `453dc9a01`** (pull request 2's merge `d05cea3d8`
