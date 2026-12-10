@@ -1672,6 +1672,9 @@ Approve requests without asking, for a while
 Approved
 Одобрено
 
+Approved by you
+Одобрено вами
+
 Approving without asking: {} left (until {})
 Запросы одобряются автоматически: осталось {} (до {})
 
@@ -15295,6 +15298,9 @@ Stop and remove system olo-armadad.service
 Stop and remove user olo-armadad.service for {}
 Остановить и удалить пользовательский olo-armadad.service для {}
 
+Stop asked
+Остановка запрошена
+
 Stop charging at {}% (and start again below {}%)
 Прекращать зарядку при {}% (возобновлять ниже {}%)
 
@@ -19132,11 +19138,17 @@ Yesterday {}
 You
 Вы
 
+You asked for changes
+Вы запросили изменения
+
 You can keep using {} meanwhile.
 Тем временем можно продолжать работать на {}.
 
 You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
 Пока копируются ваши файлы, можно продолжать работать на {}. Затем он остановится насовсем, после последнего копирования изменений; его файлы сохранятся.
+
+You chose {}
+Вы выбрали {}
 
 You don't have permission to see inside this folder.
 У вас нет прав на просмотр содержимого этой папки.
@@ -20214,6 +20226,9 @@ olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no san
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 olo-armadad и команда «oa» уже установлены, активны и исправны на этом хосте. Изменения не нужны — сохраните подключение, чтобы сразу начать работу.
+
+olo-armadad didn’t answer
+olo-armadad не ответил
 
 olo-armadad gets them when it next starts.
 olo-armadad получит их при следующем запуске.
@@ -22063,6 +22078,12 @@ Armada удалён: {}
 {} has changed · open Armada again
 {} изменился · откройте Armada снова
 
+{} has had this since {} and hasn’t answered.
+{} получил это в {} и пока не ответил.
+
+{} has had this since {}.
+{} получил это в {}.
+
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 У {} пока нет собственного Token Pool. «Установить» размещает его там; его учётные записи принадлежат ему.
 
@@ -22551,6 +22572,9 @@ Armada удалён: {}
 
 {} pressed in the last minute
 Нажатий за минуту: {}
+
+{} pressed {}
+{} нажал {}
 
 {} profile · not in force: {}
 Профиль {} · не действует: {}

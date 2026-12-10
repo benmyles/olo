@@ -1648,6 +1648,9 @@ Approve requests without asking, for a while
 Approved
 已批准
 
+Approved by you
+您已批准
+
 Approving without asking: {} left (until {})
 正在自动批准：剩余 {}（至 {}）
 
@@ -15121,6 +15124,9 @@ Stop and remove system olo-armadad.service
 Stop and remove user olo-armadad.service for {}
 停止并移除 {} 的用户级 olo-armadad.service
 
+Stop asked
+已请求停止
+
 Stop charging at {}% (and start again below {}%)
 充到 {}% 时停止，低于 {}% 时恢复充电
 
@@ -18904,11 +18910,17 @@ Yesterday {}
 You
 你
 
+You asked for changes
+您已请求修改
+
 You can keep using {} meanwhile.
 在此期间您可以继续使用 {}。
 
 You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
 复制文件期间您可以继续使用 {}。之后在最后一次复制更改后，它将彻底停止；其文件会保留。
+
+You chose {}
+您选择了 {}
 
 You don't have permission to see inside this folder.
 您没有权限查看此文件夹的内容。
@@ -19953,6 +19965,9 @@ olo-agent-armada 在这里有免密码的 sudo，来自之前的设置：没有�
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 olo-armadad 和“oa”命令已在此主机上安装、处于活动状态且运行正常。无需任何更改 — 保存连接即可立即开始使用。
+
+olo-armadad didn’t answer
+olo-armadad 没有响应
 
 olo-armadad gets them when it next starts.
 olo-armadad 会在下次启动时获得这些限制。
@@ -21412,6 +21427,12 @@ other: {n} 个已在那里。
 {} has changed · open Armada again
 {} 已更改 · 请再次打开 Armada
 
+{} has had this since {} and hasn’t answered.
+{} 自 {} 起已收到，尚未回复。
+
+{} has had this since {}.
+{} 自 {} 起已收到。
+
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} 还没有自己的 Token Pool。“安装”会在那里放一个；它的账户归它自己所有。
 
@@ -21900,6 +21921,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} pressed in the last minute
 过去一分钟按下 {} 次
+
+{} pressed {}
+{} 按下了 {}
 
 {} profile · not in force: {}
 {} 配置 · 未生效：{}

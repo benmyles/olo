@@ -547,6 +547,7 @@ Approval: {}
 Approve
 Approve requests without asking, for a while
 Approved
+Approved by you
 Approving without asking: {} left (until {})
 Apps Allowed…
 Apps That Always Float
@@ -5038,6 +5039,7 @@ Stop Updating…
 Stop Upload
 Stop and remove system olo-armadad.service
 Stop and remove user olo-armadad.service for {}
+Stop asked
 Stop charging at {}% (and start again below {}%)
 Stop saving: what was saved is kept, the file being saved isn’t.
 Stop syncing with {}? Its items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
@@ -6299,8 +6301,10 @@ Yes is a person’s to choose: an agent can’t set it.
 Yesterday
 Yesterday {}
 You
+You asked for changes
 You can keep using {} meanwhile.
 You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
+You chose {}
 You don't have permission to see inside this folder.
 You don’t have permission to read it in 1Password.
 You signed in as {}, not as {}.
@@ -6649,6 +6653,7 @@ olo-agent-armada and home directory removed
 olo-agent-armada existed before setup (left untouched)
 olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
+olo-armadad didn’t answer
 olo-armadad gets them when it next starts.
 olo-armadad running
 olo-armadad v{} active
@@ -7135,6 +7140,8 @@ your own picture
 {} h {} min
 {} has changed since Armada read it. Open Armada again to read it.
 {} has changed · open Armada again
+{} has had this since {} and hasn’t answered.
+{} has had this since {}.
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} has this in its inbox: it’s given to it at its prompt.
 {} hasn’t answered for over a minute
@@ -7298,6 +7305,7 @@ your own picture
 {} people are typing…
 {} per second
 {} pressed in the last minute
+{} pressed {}
 {} profile · not in force: {}
 {} read back
 {} repeats. Change only this one, or every one of them?

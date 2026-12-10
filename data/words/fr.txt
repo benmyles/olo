@@ -1656,6 +1656,9 @@ Approuver les demandes sans demander, pendant un moment
 Approved
 Approuvé
 
+Approved by you
+Approuvé par vous
+
 Approving without asking: {} left (until {})
 Approbation sans demander : encore {} (jusqu’à {})
 
@@ -15179,6 +15182,9 @@ Arrêter et supprimer le service système olo-armadad.service
 Stop and remove user olo-armadad.service for {}
 Arrêter et supprimer le service utilisateur olo-armadad.service de {}
 
+Stop asked
+Arrêt demandé
+
 Stop charging at {}% (and start again below {}%)
 Arrêter la charge à {} % (et reprendre sous {} %)
 
@@ -18980,11 +18986,17 @@ Hier {}
 You
 Vous
 
+You asked for changes
+Vous avez demandé des modifications
+
 You can keep using {} meanwhile.
 Vous pouvez continuer à utiliser {} entre-temps.
 
 You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
 Vous pouvez continuer à utiliser {} pendant la copie de vos fichiers. Ensuite, il s’arrête définitivement, après une dernière copie de ce qui a changé ; ses fichiers sont conservés.
+
+You chose {}
+Vous avez choisi {}
 
 You don't have permission to see inside this folder.
 Vous n’avez pas le droit de voir l’intérieur de ce dossier.
@@ -20040,6 +20052,9 @@ olo-agent-armada a ici sudo sans mot de passe, d’une configuration antérieure
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 olo-armadad et la commande « oa » sont déjà installés, actifs et en bon état sur cet hôte. Aucune modification n’est nécessaire — enregistrez la connexion pour commencer à l’utiliser dès maintenant.
+
+olo-armadad didn’t answer
+olo-armadad n’a pas répondu
 
 olo-armadad gets them when it next starts.
 olo-armadad les reçoit à son prochain démarrage.
@@ -21629,6 +21644,12 @@ il y a {} h
 {} has changed · open Armada again
 {} a changé · rouvrez Armada
 
+{} has had this since {} and hasn’t answered.
+{} l’a depuis {} et n’a pas répondu.
+
+{} has had this since {}.
+{} l’a depuis {}.
+
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} n’a pas encore de Token Pool à lui. Installer en met un là-bas ; ses comptes sont les siens.
 
@@ -22117,6 +22138,9 @@ il y a {} minutes
 
 {} pressed in the last minute
 {} pressées dans la dernière minute
+
+{} pressed {}
+{} a appuyé sur {}
 
 {} profile · not in force: {}
 Profil {} · pas en vigueur : {}

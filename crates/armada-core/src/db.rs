@@ -1164,6 +1164,19 @@ impl Db {
         Ok(rows.iter().filter_map(|json| serde_json::from_str(json).ok()).collect())
     }
 
+    /// Pins with a press on one of their items (a grid's row, a tick) that says nothing of
+    /// whether its item was acted on (`PinPress::acted`), every project's: read as the
+    /// daemon starts.
+    pub fn pins_with_items_unacted(&self) -> Result<Vec<olo_armada_proto::PinInfo>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare(
+            "SELECT pin_json FROM pins WHERE EXISTS (SELECT 1 FROM json_each(pin_json, '$.presses') AS p \
+             WHERE (json_extract(p.value, '$.row') IS NOT NULL OR json_extract(p.value, '$.ticked') IS NOT NULL) AND json_extract(p.value, '$.acted') IS NULL)",
+        )?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
+        Ok(rows.iter().filter_map(|json| serde_json::from_str(json).ok()).collect())
+    }
+
     /// Pins that wait on the person ([`olo_armada_proto::PinInfo::waits`]), every project's.
     pub fn pins_waiting(&self) -> Result<Vec<olo_armada_proto::PinInfo>, DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
@@ -2437,6 +2450,7 @@ fn inbox_kind_str(kind: InboxKind) -> &'static str {
         InboxKind::PinSourceFailed => "pin_source_failed",
         InboxKind::BoardDismissed => "board_dismissed",
         InboxKind::JobAsking => "job_asking",
+        InboxKind::PressUnanswered => "press_unanswered",
     }
 }
 

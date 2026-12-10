@@ -1648,6 +1648,9 @@ Approve requests without asking, for a while
 Approved
 承認済み
 
+Approved by you
+承認しました
+
 Approving without asking: {} left (until {})
 自動承認中：残り{}（{}まで）
 
@@ -15121,6 +15124,9 @@ Stop and remove system olo-armadad.service
 Stop and remove user olo-armadad.service for {}
 {} のユーザー olo-armadad.service を停止して削除
 
+Stop asked
+停止を依頼しました
+
 Stop charging at {}% (and start again below {}%)
 {}%で充電を止める（{}%未満で再開）
 
@@ -18904,11 +18910,17 @@ Yesterday {}
 You
 あなた
 
+You asked for changes
+変更を依頼しました
+
 You can keep using {} meanwhile.
 その間も{}は使い続けられます。
 
 You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
 ファイルのコピー中も{}は使い続けられます。その後、変更分を最後にコピーしてから完全に停止します。ファイルは残ります。
+
+You chose {}
+{} を選択しました
 
 You don't have permission to see inside this folder.
 このフォルダーの中身を見る権限がありません。
@@ -19953,6 +19965,9 @@ olo-agent-armada には、以前の設定でここでパスワードなしの su
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 このホストには olo-armadad と “oa” コマンドがすでにインストールされ、動作していて、正常です。変更は不要です — 接続を保存すれば、すぐに使い始められます。
+
+olo-armadad didn’t answer
+olo-armadad から応答がありませんでした
 
 olo-armadad gets them when it next starts.
 olo-armadad には次回の起動時に適用されます。
@@ -21412,6 +21427,12 @@ Armadaが読み込んだ後に{}が変更されました。読み込むにはArm
 {} has changed · open Armada again
 {}が変更されました · Armadaをもう一度開く
 
+{} has had this since {} and hasn’t answered.
+{} は {} から受け取っていますが、まだ応答していません。
+
+{} has had this since {}.
+{} は {} から受け取っています。
+
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {}にはまだ専用のToken Poolがありません。「インストール」でそこに配置します。アカウントはそのホスト自身のものです。
 
@@ -21900,6 +21921,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} pressed in the last minute
 直近1分に{}回押下
+
+{} pressed {}
+{} が {} を押しました
 
 {} profile · not in force: {}
 {}プロファイル · 未適用：{}

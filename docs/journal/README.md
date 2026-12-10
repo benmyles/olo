@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Dragging a window shows a bottom-right key guide instead of screen hotspots](2026-12-10/191138-dragging-a-window-shows-a-bottom-right-key-guide.png)
 
+### Armada: a press is answered at its control
+
+*13:51* — A decision's choice pressed on Agent Pins, at 2×, in each state the person can meet. Top: Sending… with a turning ring; taken (b-x has had this since 1:43 PM); a word of work from oa pin answer --working; reminded once, with no answer. Bottom: answered in b-x's words; acted on (Decided, set by b-x); not sent, said in error ink with the buttons back; another person's press (kim pressed Ship tonight). The same states show at a plain button, a grid row, a tick, a plan's Approve and a job's Stop (request 109).
+
+![Armada: a press is answered at its control](2026-12-10/135102-armada-a-press-is-answered-at-its-control.png)
+
 ### Armada: Agent Screens shows the chosen project's screens, several at a time
 
 *12:01* — The Agent Screens tab lists the screens of the project chosen on the left, then a Not in a Project section for screens started from the tab. Shift, ⌘ and the arrow keys select several; the row menu, the Screen menu and the pane count what each command can act on (Stop 2 of 3 Screens: docs-preview is already stopped). Delete asks once and names the screens. Requests 112 and 113.

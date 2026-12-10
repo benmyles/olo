@@ -1656,6 +1656,9 @@ Approve requests without asking, for a while
 Approved
 स्वीकृत
 
+Approved by you
+आपने स्वीकृत किया
+
 Approving without asking: {} left (until {})
 बिना पूछे मंज़ूरी चालू: {} शेष ({} तक)
 
@@ -15179,6 +15182,9 @@ Stop and remove system olo-armadad.service
 Stop and remove user olo-armadad.service for {}
 {} के लिए उपयोगकर्ता olo-armadad.service रोकें और हटाएँ
 
+Stop asked
+रोकने को कहा गया
+
 Stop charging at {}% (and start again below {}%)
 {}% पर चार्जिंग रोकें ({}% से कम होने पर फिर शुरू करें)
 
@@ -18980,11 +18986,17 @@ Yesterday {}
 You
 आप
 
+You asked for changes
+आपने बदलाव माँगे
+
 You can keep using {} meanwhile.
 तब तक आप {} का इस्तेमाल करते रह सकते हैं।
 
 You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
 आपकी फ़ाइलें कॉपी होते समय आप {} का इस्तेमाल करते रह सकते हैं। फिर बदले हुए की आख़िरी कॉपी के बाद वह हमेशा के लिए रुक जाता है; उसकी फ़ाइलें रखी जाती हैं।
+
+You chose {}
+आपने {} चुना
 
 You don't have permission to see inside this folder.
 आपको इस फ़ोल्डर की सामग्री देखने की अनुमति नहीं है।
@@ -20040,6 +20052,9 @@ olo-agent-armada के पास यहाँ बिना पासवर्�
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 olo-armadad और “oa” कमांड इस होस्ट पर पहले से इंस्टॉल, सक्रिय और ठीक हैं। कोई बदलाव ज़रूरी नहीं — अभी इस्तेमाल शुरू करने के लिए कनेक्शन सहेजें।
+
+olo-armadad didn’t answer
+olo-armadad ने जवाब नहीं दिया
 
 olo-armadad gets them when it next starts.
 olo-armadad को ये अपने अगले प्रारंभ पर मिलेंगी।
@@ -21629,6 +21644,12 @@ Armada के पढ़ने के बाद {} बदल गई है। इ
 {} has changed · open Armada again
 {} बदल गई है · Armada फिर से खोलें
 
+{} has had this since {} and hasn’t answered.
+{} के पास यह {} से है और उसने जवाब नहीं दिया।
+
+{} has had this since {}.
+{} के पास यह {} से है।
+
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} के पास अभी अपना Token Pool नहीं है। इंस्टॉल करने पर वहाँ एक रखा जाता है; उसके खाते उसके अपने होते हैं।
 
@@ -22117,6 +22138,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} pressed in the last minute
 पिछले मिनट में {} बार दबाया
+
+{} pressed {}
+{} ने {} दबाया
 
 {} profile · not in force: {}
 {} प्रोफ़ाइल · लागू नहीं: {}

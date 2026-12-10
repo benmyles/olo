@@ -1656,6 +1656,9 @@ Aprovar pedidos sem perguntar por um tempo
 Approved
 Aprovado
 
+Approved by you
+Aprovado por você
+
 Approving without asking: {} left (until {})
 Aprovação automática: restam {} (até {})
 
@@ -15179,6 +15182,9 @@ Parar e remover o olo-armadad.service do sistema
 Stop and remove user olo-armadad.service for {}
 Parar e remover o olo-armadad.service de usuário de {}
 
+Stop asked
+Parada solicitada
+
 Stop charging at {}% (and start again below {}%)
 Parar de carregar em {}% (retomar abaixo de {}%)
 
@@ -18980,11 +18986,17 @@ Ontem {}
 You
 Você
 
+You asked for changes
+Você pediu alterações
+
 You can keep using {} meanwhile.
 Enquanto isso, você pode continuar usando {}.
 
 You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
 Você pode continuar usando {} enquanto seus arquivos são copiados. Depois ele para de vez, após uma última cópia do que mudou; os arquivos dele são mantidos.
+
+You chose {}
+Você escolheu {}
 
 You don't have permission to see inside this folder.
 Você não tem permissão para ver o conteúdo desta pasta.
@@ -20040,6 +20052,9 @@ olo-agent-armada tem sudo sem senha aqui, de uma configuração anterior: sem sa
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 O olo-armadad e o comando “oa” já estão instalados, ativos e saudáveis neste host. Nenhuma alteração é necessária — salve a conexão para começar a usá-lo agora.
+
+olo-armadad didn’t answer
+olo-armadad não respondeu
 
 olo-armadad gets them when it next starts.
 O olo-armadad os recebe na próxima inicialização.
@@ -21629,6 +21644,12 @@ há {} h
 {} has changed · open Armada again
 {} mudou · abra o Armada de novo
 
+{} has had this since {} and hasn’t answered.
+{} está com isto desde as {} e não respondeu.
+
+{} has had this since {}.
+{} está com isto desde as {}.
+
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} ainda não tem um Token Pool próprio. Instalar coloca um lá; as contas dele são dele.
 
@@ -22117,6 +22138,9 @@ há {} minutos
 
 {} pressed in the last minute
 {} pressionadas no último minuto
+
+{} pressed {}
+{} pressionou {}
 
 {} profile · not in force: {}
 Perfil {} · sem efeito: {}

@@ -42,6 +42,8 @@ mod keep_going;
 mod pin_draw;
 #[path = "pin_kind.rs"]
 pub(crate) mod pin_kind;
+#[path = "pin_press.rs"]
+mod pin_press;
 #[path = "presence.rs"]
 mod presence;
 #[path = "projects.rs"]
@@ -260,6 +262,8 @@ pub struct ArmadaEngine {
     /// end): one changing it never puts back what another changed meanwhile, a source taken
     /// off or set among it. Before the sources' own lock, never after it.
     pin_writes: Mutex<()>,
+    /// Which agents may owe an answer to a press on their pins (`pin_press`).
+    presses_owed: pin_press::Owed,
     /// The pins (project, name) whose questions the ask limits held from the person, each
     /// waited for on a thread of its own till they may be told
     /// ([`Self::pin_tell_held_later`]).
@@ -981,6 +985,7 @@ impl ArmadaEngine {
             pin_draws: pin_draw::PinDraws::default(),
             sources: Arc::default(),
             pin_writes: Mutex::new(()),
+            presses_owed: pin_press::Owed::default(),
             held_tells: Mutex::new(std::collections::BTreeSet::new()),
             marks_carried: Mutex::new(HashSet::new()),
         });
@@ -2566,6 +2571,11 @@ impl ArmadaEngine {
                             if quiet.is_none() && next_state.needs_attention() && !told_before {
                                 eng.notify_users(&stored.manifest.tree_id, Some(&stored.manifest.handle), &format!("{} needs attention", stored.manifest.handle), &summary, true);
                             }
+                            // (Its turn ended: a press on its pins it was given and left
+                            // unanswered is told it once.)
+                            if matches!(kind, EventKind::AgentIdle | EventKind::AgentDone) {
+                                eng.presses_unanswered(&stored);
+                            }
                         } else if proc_snap.alive {
                             // (The same standing box, question or menu, redrawn: kept as it reads now,
                             // its words whole from the hook where they came since, and told nothing.)
@@ -2581,6 +2591,7 @@ impl ArmadaEngine {
                                 } else {
                                     stored = eng.save_look(stored, &mut read);
                                     eng.tell_turn_end(&stored);
+                                    eng.presses_unanswered(&stored);
                                 }
                             }
                             // (A turn's end held for its words: told once they are in its
@@ -2599,6 +2610,7 @@ impl ArmadaEngine {
                                     }
                                     stored = eng.save_look(stored, &mut read);
                                     eng.tell_turn_end(&stored);
+                                    eng.presses_unanswered(&stored);
                                 }
                             }
                             // If we transitioned to Idle earlier while the transcript still ended with a
@@ -3556,7 +3568,7 @@ impl ArmadaEngine {
             // (The kinds of pin this build makes: the same for everyone, and nothing of theirs.)
             Request::PinKinds => Ok(ResponseData::PinKinds(
                 olo_armada_proto::pin_kinds::all()
-                    .map(|k| olo_armada_proto::PinKindInfo { name: k.name.to_owned(), version: k.version(), about: k.about(), shape: k.shape(), example: k.example() })
+                    .map(|k| olo_armada_proto::PinKindInfo { name: k.name.to_owned(), version: k.version(), about: k.about(), shape: k.shape(), example: k.example(), pressed: k.pressed() })
                     .collect(),
             )),
 
@@ -4851,6 +4863,8 @@ impl ArmadaEngine {
                 } else if view_given && let Some(named) = pin_picture_keys(&pin.view, &pin.data) {
                     pin.pictures.retain(|p| named.contains(&p.key));
                 }
+                // (A press on an item its set acts on ends, kept so.)
+                pin_press::items_acted(&mut pin, now);
                 let by = self.actor_of(caller, asking.as_ref());
                 let told = self.pin_waits_told(&tree_id, &mut pin, &by);
                 self.db.save_pin(&pin).map_err(dbe)?;
@@ -5068,6 +5082,8 @@ impl ArmadaEngine {
                 // whole where the data hasn't its shape, the pin as it was.)
                 pin_kind::made(&mut pin).map_err(|why| ("pin_kind_data".to_owned(), why))?;
                 pin.data_updated_at = now_ms();
+                let set_at = pin.data_updated_at;
+                pin_press::items_acted(&mut pin, set_at);
                 let by = self.actor_of(caller, asking.as_ref());
                 let told = self.pin_waits_told(&tree_id, &mut pin, &by);
                 self.db.save_pin(&pin).map_err(dbe)?;
@@ -5111,7 +5127,7 @@ impl ArmadaEngine {
                 Ok(ResponseData::Pins(pins))
             }
 
-            Request::PinAction { tree_id, name, action, values, attached } => {
+            Request::PinAction { tree_id, name, action, values, attached, grid, ticked } => {
                 // (Pressed by a person, never by an agent for another: an agent that could
                 // press would be writing to its peer in the person's name.)
                 if self.resolve_caller_agent(caller)?.is_some() {
@@ -5158,19 +5174,26 @@ impl ArmadaEngine {
                     let Some(mut now) = self.db.get_pin(&tree_id, &name).map_err(dbe)? else {
                         return Err(("no_such_pin".into(), format!("project `{tree_id}` has no pin `{name}`")));
                     };
+                    let row: Option<String> = values.get("row").and_then(|v| v.as_str()).map(|r| r.chars().filter(|c| !c.is_control()).take(120).collect());
                     now.presses.push(olo_armada_proto::PinPress {
                         id: pressed.clone(),
                         action: action.clone(),
-                        row: values.get("row").and_then(|v| v.as_str()).map(|r| r.chars().filter(|c| !c.is_control()).take(120).collect()),
+                        // (A grid's place only with its row: alone it names nothing pressed.)
+                        grid: grid.filter(|_| row.is_some()),
+                        // (A tick's value, a press of no row: a tick is no grid's button.)
+                        ticked: ticked.filter(|_| row.is_none()),
+                        row,
                         by: by.person.clone().unwrap_or_default(),
                         at: now_ms(),
-                        receipt: None,
-                        failed: None,
-                        answer: None,
                         files: u32::try_from(files.len()).unwrap_or(u32::MAX),
+                        ..Default::default()
                     });
                     let over = now.presses.len().saturating_sub(olo_armada_proto::PIN_PRESSES_KEPT);
                     now.presses.drain(..over);
+                    // (Pressed where its item already shows it, as an app not yet told of a
+                    // set draws it: nothing waits on its agent.)
+                    let at = now.presses.last().map_or(0, |p| p.at);
+                    pin_press::items_acted(&mut now, at);
                     self.db.save_pin(&now).map_err(dbe)?;
                     drop(held);
                 }
@@ -5186,7 +5209,12 @@ impl ArmadaEngine {
                     if values.as_object().is_some_and(|v| !v.is_empty()) {
                         text.push_str(&format!(" Its fields: {values}"));
                     }
-                    text.push_str(&format!(" (Set what it shows with: oa pin data {tree_id} {name} JSON; answer on the pin, under its buttons, with: oa pin answer {tree_id} {name} \"…\")"));
+                    // (What to do, in order: the person sees the press waiting at the button
+                    // till the first. An answer ends the press, so long work is said first as
+                    // work: none is taken after the answer.)
+                    text.push_str(&format!(
+                        " The person sees it waiting at the button. 1. Answer at once, in a line: oa pin answer {tree_id} {name} \"…\"; where the work takes long, say what you are doing in its place: oa pin answer {tree_id} {name} --working \"…\". 2. While it is long, say how far as it goes on (--working \"…\" --progress N/M), and answer when it is done: an answer ends the press. 3. Then set the pin's data so it shows the result: oa pin data {tree_id} {name} JSON."
+                    ));
                     // (Its files under its words, in the daemon's own line, as a message's are.)
                     let begun = self.deliver_begin(&owner, &text, &envelope, false, files.clone(), None)?;
                     let receipt = self.deliver_finish(vec![begun]).remove(0);
@@ -5207,6 +5235,17 @@ impl ArmadaEngine {
                     if let Some(press) = now.presses.iter_mut().find(|p| p.id == pressed) {
                         press.receipt = sent.as_ref().ok().cloned();
                         press.failed = sent.as_ref().err().map(|(_, why)| why.clone());
+                        // (Given its agent already, as it was sent (typed at its prompt) or by
+                        // a road that opened before its receipt was put here: taken, by when it
+                        // was given. One given later is marked as it is, `given`.)
+                        if let Ok(receipt) = &sent
+                            && press.taken.is_none()
+                        {
+                            press.taken = self.given_at(&receipt.msg_id);
+                            if press.taken.is_some() {
+                                self.press_owed(&tree_id, &pin.owner);
+                            }
+                        }
                     }
                     // (A press that went answers the ask it was made under; one that didn't
                     // leaves it asking.)
@@ -5224,7 +5263,7 @@ impl ArmadaEngine {
                 Ok(ResponseData::Receipts(vec![receipt]))
             }
 
-            Request::PinAnswer { tree_id, name, text, press } => {
+            Request::PinAnswer { tree_id, name, text, press, working, done, of } => {
                 // (An agent's answer, under its own name: a person's word to an agent is a
                 // message.)
                 let Some(agent) = self.resolve_caller_agent(caller)? else {
@@ -5232,7 +5271,14 @@ impl ArmadaEngine {
                 };
                 let text = olo_armada_proto::pin_words(&text);
                 if text.is_empty() {
-                    return Err(("invalid_request".into(), "an answer needs words".into()));
+                    return Err(("invalid_request".into(), if working { "say what you are doing for the press, in a line" } else { "an answer needs words" }.into()));
+                }
+                // (How far goes with a word of work, as N done of M: never a bar past its end.)
+                match (working, done, of) {
+                    (_, None, None) => {}
+                    (false, _, _) => return Err(("invalid_request".into(), "how far (--progress N/M) goes with --working: an answer ends the press".into())),
+                    (true, Some(done), Some(of)) if (1..=olo_armada_proto::PIN_WORKING_MOST).contains(&of) && done <= of => {}
+                    (true, ..) => return Err(("invalid_request".into(), format!("how far is N/M: N done of M steps, M from 1 to {}, N at most M (as 2/5)", olo_armada_proto::PIN_WORKING_MOST))),
                 }
                 let held = self.pin_writes.lock().unwrap_or_else(|e| e.into_inner());
                 let Some(mut pin) = self.db.get_pin(&tree_id, &name).map_err(dbe)? else {
@@ -5252,7 +5298,18 @@ impl ArmadaEngine {
                         None => ("no_such_press".into(), format!("nobody has pressed pin `{name}` yet")),
                     });
                 };
-                pressed.answer = Some(olo_armada_proto::PinAnswered { text, by: agent.manifest.handle.clone(), at: now_ms() });
+                if working {
+                    // (Its answer ended it: what is done for it after is a new answer.)
+                    if pressed.answer.is_some() {
+                        let id = pressed.id.clone();
+                        return Err(("press_answered".into(), format!("press `{id}` on pin `{name}` is answered, which ended it: say more with another answer (oa pin answer {tree_id} {name} \"…\")")));
+                    }
+                    pressed.working = Some(olo_armada_proto::PinWorking { text, done, of, by: agent.manifest.handle.clone(), at: now_ms() });
+                } else {
+                    // (Its answer ends it: the work said before it is done.)
+                    pressed.answer = Some(olo_armada_proto::PinAnswered { text, by: agent.manifest.handle.clone(), at: now_ms() });
+                    pressed.working = None;
+                }
                 self.db.save_pin(&pin).map_err(dbe)?;
                 drop(held);
                 self.pin_changed(&tree_id, &name, &pin.title, self.actor_of(caller, Some(&agent)));
@@ -7267,6 +7324,11 @@ impl ArmadaEngine {
                 }
             })
             .collect()
+    }
+
+    /// When entry `id` was given its agent, where it has been.
+    pub(crate) fn given_at(&self, id: &str) -> Option<i64> {
+        self.db.list_inbox_ids(&[id.to_owned()]).ok().and_then(|found| found.into_iter().next()).and_then(|i| i.delivered_at)
     }
 
     /// The road entry `id` was given by, where it has been.
@@ -11475,7 +11537,7 @@ for i in range(0, len(args), 2):
         sams.close();
 
         // A person presses its button.
-        let pressed = ask(&eng, &dana, Request::PinAction { tree_id: "t".into(), name: "ci".into(), action: "deploy".into(), values: serde_json::json!({ "note": "$(echo by-a-field)" }), attached: None });
+        let pressed = ask(&eng, &dana, Request::PinAction { tree_id: "t".into(), name: "ci".into(), action: "deploy".into(), values: serde_json::json!({ "note": "$(echo by-a-field)" }), attached: None, grid: None, ticked: None });
 
         // The project drained, in the daemon's words: the shell passed over, as it was.
         let all = || TargetSelector { tree_id: "t".into(), ..Default::default() };
@@ -12251,7 +12313,7 @@ for i in range(0, len(args), 2):
         let pressed_by_agent = eng.handle(RpcEnvelope {
             id: 7,
             caller: as_agent("b-2"),
-            request: Request::PinAction { tree_id: "website".into(), name: "standup".into(), action: "refresh".into(), values: serde_json::Value::Null, attached: None },
+            request: Request::PinAction { tree_id: "website".into(), name: "standup".into(), action: "refresh".into(), values: serde_json::Value::Null, attached: None, grid: None, ticked: None },
         });
         assert_eq!(pressed_by_agent.error_code.as_deref(), Some("pin_forbidden"));
 
@@ -12259,7 +12321,7 @@ for i in range(0, len(args), 2):
         let pressed = eng.handle(RpcEnvelope {
             id: 8,
             caller: CallerContext::operator(),
-            request: Request::PinAction { tree_id: "website".into(), name: "standup".into(), action: "refresh".into(), values: serde_json::json!({ "note": "ship it" }), attached: None },
+            request: Request::PinAction { tree_id: "website".into(), name: "standup".into(), action: "refresh".into(), values: serde_json::json!({ "note": "ship it" }), attached: None, grid: None, ticked: None },
         });
         assert!(pressed.ok, "{:?}", pressed.error);
         let given: Vec<String> = eng.db.list_undelivered_inbox("website", "b-1").unwrap().into_iter().map(|i| i.body).collect();
@@ -12299,11 +12361,11 @@ for i in range(0, len(args), 2):
         }
         let pin_of = |name: &str| eng.db.get_pin("website", name).unwrap().expect("the pin");
         let press = |name: &str| {
-            let request = Request::PinAction { tree_id: "website".into(), name: name.into(), action: "note".into(), values: serde_json::json!({ "note": "ship it" }), attached: None };
+            let request = Request::PinAction { tree_id: "website".into(), name: name.into(), action: "note".into(), values: serde_json::json!({ "note": "ship it" }), attached: None, grid: None, ticked: None };
             eng.handle(RpcEnvelope { id: 2, caller: person.clone(), request })
         };
         let answer = |caller: CallerContext, text: &str| {
-            eng.handle(RpcEnvelope { id: 3, caller, request: Request::PinAnswer { tree_id: "website".into(), name: "standup".into(), text: text.into(), press: None } })
+            eng.handle(RpcEnvelope { id: 3, caller, request: Request::PinAnswer { tree_id: "website".into(), name: "standup".into(), text: text.into(), press: None, working: false, done: None, of: None } })
         };
         let ask = |caller: CallerContext, name: &str, why: Option<&str>| {
             eng.handle(RpcEnvelope { id: 4, caller, request: Request::PinAttention { tree_id: "website".into(), name: name.into(), why: why.map(str::to_owned) } })
@@ -12525,11 +12587,11 @@ for i in range(0, len(args), 2):
         eng.typing_hold.hold(("website".into(), "b-run".into()));
         let press = {
             let eng = eng.clone();
-            let request = Request::PinAction { tree_id: "website".into(), name: "release".into(), action: "ship".into(), values: serde_json::Value::Null, attached: None };
+            let request = Request::PinAction { tree_id: "website".into(), name: "release".into(), action: "ship".into(), values: serde_json::Value::Null, attached: None, grid: None, ticked: None };
             std::thread::spawn(move || eng.handle(RpcEnvelope { id: 3, caller: person, request }))
         };
         assert!(eng.typing_hold.reached(30), "the press never came to be typed");
-        let request = Request::PinAnswer { tree_id: "website".into(), name: "release".into(), text: "Shipping now".into(), press: None };
+        let request = Request::PinAnswer { tree_id: "website".into(), name: "release".into(), text: "Shipping now".into(), press: None, working: false, done: None, of: None };
         let answered = eng.handle(RpcEnvelope { id: 4, caller: agent_caller(&eng, "website", "b-run"), request });
         eng.typing_hold.let_go();
         let pressed = press.join().unwrap();
@@ -12540,6 +12602,8 @@ for i in range(0, len(args), 2):
         assert_eq!(kept.len(), 1, "{kept:?}");
         assert_eq!(kept[0].answer.as_ref().map(|a| a.text.as_str()), Some("Shipping now"));
         assert!(matches!(kept[0].receipt.as_ref().map(|r| &r.status), Some(olo_armada_proto::DeliveryStatus::Delivered)) && kept[0].failed.is_none(), "{:?}", kept[0]);
+        // (Typed at its prompt: taken, as it was given, before its receipt was kept.)
+        assert!(kept[0].taken.is_some(), "a press typed at its agent's prompt wasn't taken: {:?}", kept[0]);
     }
 
     /// Project "website" with its lead and agents `b-1` and `b-2` under it, none started.
@@ -14397,6 +14461,197 @@ for i in range(0, len(args), 2):
         assert_eq!(lineage.conversation_id.as_deref(), Some(cleared), "unsure: {:?}", lineage.unsure);
         assert!(lineage.unsure.is_none() && lineage.left.iter().any(|l| l.id == recorded && l.via == olo_armada_proto::ConversationChange::Clear), "{lineage:?}");
         let _ = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false } });
+    }
+
+    /// What became of a person's press, as the daemon knows it (request 109): taken as its
+    /// agent is given it, at a tool's end or a turn's end (typed at its prompt:
+    /// `a_press_is_on_its_pin_before_its_agent_reads_it_and_an_answer_then_is_kept`), not
+    /// before; its agent told once, in the daemon's words, of those it left with no word by
+    /// its turn's end, each marked reminded for its person's app; nothing owed for a press
+    /// answered or worked on; how far said only with work, and never past its end; a grid
+    /// row's press still owed after a set of another row; and all of it kept, the same after
+    /// a restart. (Faults: a press "sent" that nobody can tell was taken; an agent never told
+    /// it left a person waiting, or told at every turn's end; a row's press dropped by
+    /// another row's answer; a reminder lost with the daemon.)
+    #[test]
+    fn a_press_is_taken_as_its_agent_is_given_it_and_one_unanswered_is_told_it_once() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() } });
+        assert!(started.ok, "{:?}", started.error);
+        let b1 = agent_caller(&eng, "site", "b-1");
+        let view = serde_json::json!({ "type": "row", "children": [{ "type": "button", "label": "Ship", "action": "ship" }, { "type": "button", "label": "Hold", "action": "hold" }] });
+        // (Notes has a grid under its buttons, each row's Hold a press on its row.)
+        let hold = serde_json::json!([{ "type": "button", "label": "Hold", "action": "hold" }]);
+        let rows = serde_json::json!([{ "key": "r1", "cells": ["One", hold] }, { "key": "r2", "cells": ["Two", hold] }]);
+        let notes = serde_json::json!({ "type": "column", "children": [view, { "type": "grid", "columns": [{ "title": "Item" }, { "title": "" }], "rows": rows }] });
+        for (name, view) in [("release", &view), ("notes", &notes)] {
+            let request = Request::PinSet { tree_id: "site".into(), name: name.into(), title: Some(name.into()), view: Some(view.clone()), data: None, owner: None, wide: None, pictures: None, look: false, kind: None };
+            let made = eng.handle(RpcEnvelope { id: 2, caller: b1.clone(), request });
+            assert!(made.ok, "{:?}", made.error);
+        }
+        let press = |name: &str, action: &str| {
+            let request = Request::PinAction { tree_id: "site".into(), name: name.into(), action: action.into(), values: serde_json::Value::Null, attached: None, grid: None, ticked: None };
+            let reply = eng.handle(RpcEnvelope { id: 3, caller: person("sam"), request });
+            assert!(reply.ok, "{:?}", reply.error);
+        };
+        let kept = |name: &str| eng.db.get_pin("site", name).unwrap().expect("the pin").presses;
+        let given = |report: serde_json::Value| {
+            assert!(hook(&eng, report).is_some(), "nothing given");
+            eng.request_answered(true);
+        };
+        let answer = |working: bool, text: &str, done: Option<u32>, of: Option<u32>| {
+            let request = Request::PinAnswer { tree_id: "site".into(), name: "release".into(), text: text.into(), press: None, working, done, of };
+            eng.handle(RpcEnvelope { id: 4, caller: b1.clone(), request })
+        };
+
+        // Kept for b-1, not given yet: not taken. Given at its tool's end, or its turn's end:
+        // taken.
+        press("release", "ship");
+        assert_eq!(kept("release")[0].taken, None, "taken before it was given");
+        given(serde_json::json!({ "hook_event_name": "PostToolUse", "tool_name": "Bash" }));
+        assert!(kept("release")[0].taken.is_some(), "not taken as it was given at a tool's end");
+        press("notes", "ship");
+        given(serde_json::json!({ "hook_event_name": "Stop" }));
+        assert!(kept("notes")[0].taken.is_some(), "not taken as it was given at a turn's end");
+
+        // Its turn ends with neither answered: told once, in the daemon's own words, each
+        // marked reminded.
+        let mut at_rest = eng.db.get_agent("site", "b-1").unwrap();
+        at_rest.state = AgentState::Idle;
+        let reminders = || eng.db.list_inbox("site", "b-1", false).unwrap().into_iter().filter(|i| i.kind == olo_armada_proto::InboxKind::PressUnanswered).collect::<Vec<_>>();
+        eng.presses_unanswered(&at_rest);
+        let told = reminders();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].body.contains("“ship” on your pin “release” (release), pressed by sam") && told[0].body.contains("“ship” on your pin “notes” (notes)"), "{}", told[0].body);
+        assert!(told[0].body.contains("oa pin answer site NAME \"…\"") && told[0].body.contains("--working"), "{}", told[0].body);
+        assert!(kept("release")[0].reminded.is_some() && kept("notes")[0].reminded.is_some(), "not marked reminded for the person's app");
+        eng.presses_unanswered(&at_rest);
+        assert_eq!(reminders().len(), 1, "told again at its next turn's end");
+
+        // How far goes with work alone, never past its end.
+        assert_eq!(answer(false, "Holding", Some(1), Some(3)).error_code.as_deref(), Some("invalid_request"));
+        assert_eq!(answer(true, "Holding", Some(4), Some(3)).error_code.as_deref(), Some("invalid_request"));
+        assert_eq!(answer(true, "Holding", Some(1), None).error_code.as_deref(), Some("invalid_request"));
+        // Worked on, then answered: owed nothing; work said after the answer is refused.
+        press("release", "hold");
+        given(serde_json::json!({ "hook_event_name": "PostToolUse", "tool_name": "Bash" }));
+        let reply = answer(true, "Holding the deploy", Some(1), Some(3));
+        assert!(reply.ok, "{:?}", reply.error);
+        let working = kept("release").last().unwrap().working.clone().expect("its work kept");
+        assert_eq!((working.text.as_str(), working.done, working.of, working.by.as_str()), ("Holding the deploy", Some(1), Some(3), "b-1"));
+        eng.presses_unanswered(&at_rest);
+        assert_eq!(reminders().len(), 1, "told again of a press it was reminded of, or of one worked on");
+        assert!(answer(false, "Held", None, None).ok);
+        let last = kept("release").last().unwrap().clone();
+        assert!(last.answer.is_some() && last.working.is_none(), "its answer didn't end its work: {last:?}");
+        assert_eq!(answer(true, "More", None, None).error_code.as_deref(), Some("press_answered"));
+
+        // A grid row's press isn't ended by a set of the pin, another row's: still owed, and
+        // told. (Its time moved a second back in the database: the set is after it, with no
+        // wait on the clock.)
+        let request = Request::PinAction { tree_id: "site".into(), name: "notes".into(), action: "hold".into(), values: serde_json::json!({ "row": "r2" }), attached: None, grid: Some(0), ticked: None };
+        assert!(eng.handle(RpcEnvelope { id: 3, caller: person("sam"), request }).ok);
+        let mut notes = eng.db.get_pin("site", "notes").unwrap().expect("the pin");
+        notes.presses.last_mut().unwrap().at -= 1_000;
+        eng.db.save_pin(&notes).unwrap();
+        let request = Request::PinData { tree_id: "site".into(), name: "notes".into(), data: serde_json::json!({ "r1": "done" }), merge: false, look: false };
+        assert!(eng.handle(RpcEnvelope { id: 6, caller: b1.clone(), request }).ok);
+        given(serde_json::json!({ "hook_event_name": "PostToolUse", "tool_name": "Bash" }));
+        eng.presses_unanswered(&at_rest);
+        let told = reminders();
+        assert!(told.len() == 2 && told.iter().any(|t| t.body.contains("“hold” on your pin “notes”")), "a row's press was ended by a set of another row: {told:?}");
+
+        // Kept: the same after a restart.
+        let reopened = crate::db::Db::open(dir.join("state/armada.db")).unwrap();
+        assert_eq!(reopened.get_pin("site", "release").unwrap().expect("the pin").presses, kept("release"), "what became of its presses wasn't kept");
+        drop(reopened);
+        let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false } });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A press on an item, a checklist's tick or a decision table's row, ends for good at
+    /// the first set where its item shows it acted on, by that set alone (no answer): the
+    /// tick at the value given, the row without its buttons (Decided). The host keeps that on
+    /// the press (`acted`), so the item reset after (the checklist for the next release, the
+    /// question asked again) doesn't bring the press back, and its agent isn't reminded of
+    /// it at its turn's end; a set of another item ends nothing; a press an older daemon
+    /// kept is marked as the daemon starts; all of it the same after the database is opened
+    /// again. (Faults: the press read again from the item as it is now, so a reset held the
+    /// person's old tick or choice again, with last week's "has had this since"; an agent
+    /// that set the item as asked reminded that it hadn't answered; every row decided under
+    /// an older daemon held again after the update.)
+    #[test]
+    fn an_item_acted_on_ends_its_press_for_good() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() } });
+        assert!(started.ok, "{:?}", started.error);
+        let b1 = agent_caller(&eng, "site", "b-1");
+        let items = |backups: bool, docs: bool| serde_json::json!({ "items": [{ "id": "backups", "text": "Backups restore", "done": backups }, { "id": "docs", "text": "Docs checked", "done": docs }] });
+        let questions = |cache: Option<&str>| {
+            let mut first = serde_json::json!({ "id": "cache", "question": "Keep the build cache?", "choices": ["Keep", "Clear"] });
+            if let Some(answer) = cache {
+                first["answer"] = answer.into();
+            }
+            serde_json::json!({ "questions": [first, { "id": "logs", "question": "Keep the logs?", "choices": ["Keep", "Clear"] }] })
+        };
+        for (name, kind, data) in [("launch", "checklist", items(false, false)), ("settings", "decision", questions(None))] {
+            let request = Request::PinSet { tree_id: "site".into(), name: name.into(), title: Some(name.into()), view: None, data: Some(data), owner: None, wide: None, pictures: None, look: false, kind: Some(kind.into()) };
+            let made = eng.handle(RpcEnvelope { id: 2, caller: b1.clone(), request });
+            assert!(made.ok, "{:?}", made.error);
+        }
+        let press = |name: &str, action: &str, values: serde_json::Value, grid: Option<u32>, ticked: Option<bool>| {
+            let request = Request::PinAction { tree_id: "site".into(), name: name.into(), action: action.into(), values, attached: None, grid, ticked };
+            let reply = eng.handle(RpcEnvelope { id: 3, caller: person("dana"), request });
+            assert!(reply.ok, "{:?}", reply.error);
+        };
+        let set = |name: &str, data: serde_json::Value| {
+            let request = Request::PinData { tree_id: "site".into(), name: name.into(), data, merge: false, look: false };
+            let reply = eng.handle(RpcEnvelope { id: 4, caller: b1.clone(), request });
+            assert!(reply.ok, "{:?}", reply.error);
+        };
+        let acted = |name: &str| eng.db.get_pin("site", name).unwrap().expect("the pin").presses[0].acted;
+        press("launch", "tick:backups", serde_json::json!({ "backups": true }), None, Some(true));
+        press("settings", "choose:cache:0", serde_json::json!({ "row": "cache" }), Some(0), None);
+        assert!(hook(&eng, serde_json::json!({ "hook_event_name": "PostToolUse", "tool_name": "Bash" })).is_some(), "nothing given");
+        eng.request_answered(true);
+        assert_eq!((acted("launch"), acted("settings")), (None, None), "acted on before its item was set");
+
+        // Another item set: nothing ended. Its own set, with no answer: ended, and its agent
+        // owes nothing at its turn's end.
+        set("launch", items(false, true));
+        set("settings", questions(None));
+        assert_eq!((acted("launch"), acted("settings")), (None, None), "a set of another item, or of none, ended a press on an item");
+        set("launch", items(true, true));
+        set("settings", questions(Some("Keep")));
+        let ticked = acted("launch").expect("the tick's press not ended by its item set");
+        acted("settings").expect("the row's press not ended by its row decided");
+        // (Kept by an older daemon, nothing said of it: marked as the daemon starts, from
+        // the row as it is, decided.)
+        let mut older = eng.db.get_pin("site", "settings").unwrap().expect("the pin");
+        older.presses[0].acted = None;
+        eng.db.save_pin(&older).unwrap();
+        eng.take_up_acted();
+        let chosen = acted("settings").expect("a row decided under an older daemon held again after the update");
+        let mut at_rest = eng.db.get_agent("site", "b-1").unwrap();
+        at_rest.state = AgentState::Idle;
+        eng.presses_unanswered(&at_rest);
+        let reminders = eng.db.list_inbox("site", "b-1", false).unwrap().into_iter().filter(|i| i.kind == olo_armada_proto::InboxKind::PressUnanswered).count();
+        assert_eq!(reminders, 0, "reminded of a press whose item it set as asked");
+
+        // The checklist reset for the next release, the question asked again: still ended.
+        set("launch", items(false, false));
+        set("settings", questions(None));
+        assert_eq!((acted("launch"), acted("settings")), (Some(ticked), Some(chosen)), "a press came back as its item changed again");
+
+        // Kept: the same after a restart.
+        let reopened = crate::db::Db::open(dir.join("state/armada.db")).unwrap();
+        let kept = |name: &str| reopened.get_pin("site", name).unwrap().expect("the pin").presses[0].acted;
+        assert_eq!((kept("launch"), kept("settings")), (Some(ticked), Some(chosen)), "that its item was acted on wasn't kept");
+        drop(reopened);
+        let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false } });
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// What `b-1`'s hook is answered for `report`, sent on its own socket.
@@ -17277,7 +17532,7 @@ done"#;
         let press = |pin: &str, owner: &str, files: &[(&str, &[&str])], values: serde_json::Value| {
             let files = files.iter().map(|(block, names)| ((*block).to_owned(), names.iter().map(|n| (*n).to_owned()).collect())).collect();
             let attached = olo_armada_proto::PinAttached { owner: owner.into(), files };
-            let request = Request::PinAction { tree_id: "site".into(), name: pin.into(), action: "send".into(), values, attached: Some(attached) };
+            let request = Request::PinAction { tree_id: "site".into(), name: pin.into(), action: "send".into(), values, attached: Some(attached), grid: None, ticked: None };
             eng.handle(RpcEnvelope { id: 3, caller: person("sam"), request })
         };
         let presses = |pin: &str| eng.db.get_pin("site", pin).unwrap().unwrap().presses;

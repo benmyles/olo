@@ -1656,6 +1656,9 @@ Verzoeken tijdelijk zonder bevestiging goedkeuren
 Approved
 Goedgekeurd
 
+Approved by you
+Door u goedgekeurd
+
 Approving without asking: {} left (until {})
 Automatisch goedkeuren: nog {} (tot {})
 
@@ -15179,6 +15182,9 @@ Systeemdienst olo-armadad.service stoppen en verwijderen
 Stop and remove user olo-armadad.service for {}
 Gebruikersdienst olo-armadad.service van {} stoppen en verwijderen
 
+Stop asked
+Stoppen gevraagd
+
 Stop charging at {}% (and start again below {}%)
 Opladen stoppen bij {}% (hervatten onder {}%)
 
@@ -18980,11 +18986,17 @@ Gisteren {}
 You
 Jij
 
+You asked for changes
+U vroeg om wijzigingen
+
 You can keep using {} meanwhile.
 U kunt {} intussen blijven gebruiken.
 
 You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
 U kunt {} blijven gebruiken terwijl uw bestanden worden gekopieerd. Daarna stopt het voorgoed, na een laatste kopie van wat er veranderd is; de bestanden blijven bewaard.
+
+You chose {}
+U koos {}
 
 You don't have permission to see inside this folder.
 U hebt geen toestemming om de inhoud van deze map te bekijken.
@@ -20040,6 +20052,9 @@ olo-agent-armada heeft hier sudo zonder wachtwoord, van een eerdere instelling: 
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 olo-armadad en de opdracht ‘oa’ zijn al geïnstalleerd, actief en gezond op deze host. Er zijn geen wijzigingen nodig — sla de verbinding op om hem nu te gaan gebruiken.
+
+olo-armadad didn’t answer
+olo-armadad gaf geen antwoord
 
 olo-armadad gets them when it next starts.
 olo-armadad krijgt ze bij zijn volgende start.
@@ -21629,6 +21644,12 @@ inspanning {}
 {} has changed · open Armada again
 {} is gewijzigd · open Armada opnieuw
 
+{} has had this since {} and hasn’t answered.
+{} heeft dit sinds {} en heeft niet geantwoord.
+
+{} has had this since {}.
+{} heeft dit sinds {}.
+
 {} has no Token Pool of its own yet. Install puts one there; its accounts are its own.
 {} heeft nog geen eigen Token Pool. Installeren zet er daar een neer; zijn accounts zijn van hemzelf.
 
@@ -22117,6 +22138,9 @@ Van elk frame is {} beschikbaar om te tekenen. Een frame begint {} na de vertica
 
 {} pressed in the last minute
 {} ingedrukt in de afgelopen minuut
+
+{} pressed {}
+{} drukte op {}
 
 {} profile · not in force: {}
 Profiel {} · niet actief: {}

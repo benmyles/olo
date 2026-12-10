@@ -45109,12 +45109,11 @@ in it is a fixture, a demo or a painted stand-in):
   (`PinInfo::wide`, its agent's `oa pin set --wide`; `wide_by_person`,
   the person's Full Width in its menu, `Request::PinPlace`, refused to
   agents, which wins and is kept). A `grid` is the kit's `WrapTable`:
-  a button in a row says the row's `key` (`values.row`); its row's
-  buttons are off while the daemon is asked, and once it says the
-  agent was told the row says "✓ Approve: told b-x" until the pin is
-  set again (`PinsPane::pressed`, by the pin's stamps: this app's own,
-  gone at its restart, unseen by a second app); a refusal leaves the
-  row as it was and is said. A row pressed again before it is drawn
+  a button in a row says the row's `key` (`values.row`) and its grid's
+  place (`PinAction::grid`); the row is held, its buttons off, while
+  its press stands (*A press's fate*, below), and what became of it is
+  said in its last cell; a refusal is said there in the error's ink,
+  the row's buttons on again. A row pressed again before it is drawn
   off (two clicks in one frame) is asked once. Every button of a pin
   has an id of its own (the pin, its grid's place among the pin's
   grids, the row's key and its place in it; or its place in the pin),
@@ -45460,11 +45459,10 @@ in it is a fixture, a demo or a painted stand-in):
   kind: it reads Rust). The `tick` block (`PinsPane::pin_tick`) is a
   check box that is a press of its own: `PinsMsg::Tick` sends its
   `action` with `{ID: on}` alone (never the pin's fields, which it
-  leaves as they are), one press at a time a pin as buttons; its mark
-  (`PinsPane::ticked`, keyed by pin and id, the pin's stamps then)
-  shows the person's tick, off, until the pin is set again, and goes
-  where `PinsMsg::Sent` (its `tick`) says the press wasn't given its
-  agent. A pin drawn for its agent (`PinDrawing`, a pane of its own) is
+  leaves as they are), and the value given (`PinAction::ticked`, kept
+  on the press), one press at a time a pin as buttons; it holds the
+  person's tick, off, while its press stands, and what became of the
+  press is said under it. A pin drawn for its agent (`PinDrawing`, a pane of its own) is
   as its data says. An app older than `tick` draws a note in its place.
   A gallery fixture may say what happened to its pin once set: a
   `"press"` (the person's own `oa pin press`, as dana), an `"answer"`
@@ -45486,21 +45484,63 @@ in it is a fixture, a demo or a painted stand-in):
   Activity's (`arrivals.rs`), each of a pin's taking the person to the
   Pins tab with that pin brought into view (`pin_reveal`: its holder,
   laid out anew, says where it is, `on_bounds_changed`). *A press's fate*
-  (`PinInfo::presses`, the last `PIN_PRESSES_KEPT`): the daemon keeps each
-  press of a pin's button (not a grid row's alone) with its receipt, or
-  why it wasn't given its agent (the answer's code then
-  `PIN_PRESS_NOT_SENT`, so the app pressed says it once, on the pin), for
-  every app: kept as it is given its agent and its fate put on it once
-  known, as an agent may answer the moment it reads it (kept only after,
-  a quick one's answer was refused). The agent answers with `oa pin
-  answer TREE NAME TEXT [--press ID]` (its own pin's, or the lead's: one
-  line, `pin_words`), and the message it was given says so. In the app, pressed, every button of the
-  pin is off and the one pressed says "Sending…" (a second click sends
-  nothing); sent, its fields' words are emptied but where the view says
-  `"keep": true`; a line under its blocks says the latest press's fate:
-  the agent's answer, "b-api updated this pin at 23:27.", the receipt's
-  words (`message_row::receipt_said`), or why it wasn't sent, in the
-  error's ink. *An ask* (`PinInfo::attention`; `oa pin set|data …
+  (`PinInfo::presses`, the last `PIN_PRESSES_KEPT`; request 109): the
+  daemon keeps each press, a grid row's (`row`, `grid`) and a tick's
+  (`ticked`) too, with its receipt, or why it wasn't given its agent (the
+  answer's code then `PIN_PRESS_NOT_SENT`, so the app pressed says it
+  once, on the pin), for every app: kept as it is given its agent and
+  its fate put on it once known, as an agent may answer the moment it
+  reads it (kept only after, a quick one's answer was refused). Then,
+  on the press, all kept by the host (`pin_press.rs`): `taken`, as its
+  agent is given it, by whichever road (`ArmadaEngine::given`); `working`
+  (`oa pin answer TREE NAME --working TEXT [--progress N/M]`, a host of
+  `PINS_FEEDBACK` alone: an older one would keep it as the answer, so
+  `oa` asks the status first and refuses in words), until the answer;
+  `answer` (`oa pin answer TREE NAME TEXT [--press ID]`, its own pin's
+  or the lead's: one line, `pin_words`; it ends the press, and work is
+  refused after it); and `reminded`: at the agent's turn's end (at
+  rest, `presses_unanswered`), each press it was given and left with no
+  answer, no work and its pin not set since is marked, and the agent
+  told once in the daemon's own words (`InboxKind::PressUnanswered`).
+  Which agents may owe one is kept in memory (`Owed`), so a turn's end
+  reads the project's pins only after a press was given; no clock
+  decides either, and the app says "b-api has had this since 10:04 and
+  hasn't answered." from `reminded` alone. The message the agent is
+  given names the steps in order (answer at once, or say what it is
+  doing where the work is long; how far; then the data). A press ends
+  (`PinPress::ended`) with its answer, not sent, or a set of the pin
+  after it and after its work; a grid row's or a tick's
+  (`PinPress::of_an_item`) not by a set of another item: by its own
+  item acted on (its pressed button gone from the row, or the row; the
+  tick's item at the value given, or the tick), or a set after its
+  answer. That its item was acted on is a fact kept on the press
+  (`acted`), marked once by the host at the set, or the press, where the
+  item first shows it (`pin_press::items_acted`, reading the view with
+  its data as the app draws it: `pin_view::item_acted`, the grids
+  numbered as the app numbers them, each counted, a folded section's
+  and an empty one's too), and as the daemon starts for presses an
+  older one kept (`take_up_acted`, before it takes apps), so the press
+  stays ended as the item changes again (a checklist reset, a question
+  asked again); an app reads it from a host of `PINS_FEEDBACK`, and
+  from an older one what the item shows now. In the app (`pins/press.rs`)
+  the press is said at the control pressed, in its row for a grid's:
+  "Sending…" with a turning ring (`press::Local`, this app's own record
+  until its host shows the press or the pin's stamps change, the only
+  state the app keeps); the receipt's words
+  (`message_row::receipt_said`), or why it wasn't sent in the error's
+  ink, the control on again; "b-api has had this since 10:04." with a
+  still ring once taken; the work, with a turning ring or a bar ("2 of
+  5"); the answer. A button with `pressed` gives way to its words while
+  the press stands ("You chose {}", the label at `{}`; a row of such
+  buttons whole; the app's words where the block is marked so, and in
+  every kind's view, the host's: a decision's choices are the agent's
+  words, so they aren't marked); a plain button comes on again once sent. Sent, the
+  fields' words are emptied but where the view says `"keep": true`. The
+  line under the pin's blocks says the latest press only where no
+  control said it (`said_at`): an item's acted on is said there, not at
+  its item, once the pin is set after that (the item may have been
+  reset since). An app older than `PINS_FEEDBACK` reads
+  none of the new keys and says the line under the blocks as before. *An ask* (`PinInfo::attention`; `oa pin set|data …
   --attention WHY|off`, `oa pin attention TREE NAME WHY|off`, sent as
   `Request::PinAttention` after the set): an agent's alone (its own pin's,
   or the lead's), an Activity Wants You item (`EventKind::PinAsked`, keyed
