@@ -5098,6 +5098,15 @@ $TMPDIR/…`): in one tree each `jato test` waited for a `jato build`
 beside it to end (Cargo's lock on the target folder), and 20 runs were
 never beside it.
 
+A test that feeds input to a program that may end without reading it
+(a refusal, an older program) takes a broken pipe on that write as the
+program's choice and judges what it read by its output and exit; any
+other error still fails (2026-12-10:
+`a_line_carried_to_a_host_is_the_lines_own` unwrapped the write and
+failed at load 130 whenever the refusing stand-in ended first). To see
+such a race fail once, hold the writing thread on a channel until the
+child has been waited for.
+
 ### What a review signed off is what gets built
 
 The background group's design was reviewed (2026-11-20) and the
