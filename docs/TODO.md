@@ -13,6 +13,54 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 11:46 to 11:56 UTC, 2026-12-10: pull request 2 pushed and answered, issue 1 closed; request 94 landed
+
+- **Pushed at 11:54: `453dc9a01`** (pull request 2's merge `d05cea3d8`
+  and the entry above). The batch on exactly that commit: checks exit 0,
+  lanes ok 33 of 33 at the first try, not tried 0, machines left 0. The
+  pre-push hook builds only where UI code changed, so it built nothing
+  for this one; the lead ran the compositor's tests and build again on
+  exactly `453dc9a01` first (462 passed, 0 failed, 28 ignored; build
+  exit 0). GitHub marked pull request 2 merged and closed issue 1 at
+  11:54:52. The lead replied on both, saying what was run and that no
+  discrete GPU was.
+- **Request 94 landed** (a pin that waits on the person counts on the
+  Agent Pins tab and tells them): builder-8's `d64413206` and
+  `90d8549b8`, placed as `6136a70ae` and `84ed7e711`. The first commit
+  is the one read at 10:38, rebased unchanged. The second holds the five
+  mends the lead sent at 10:52:
+  1. A lead's list of the projects says nothing of how many of another
+     project's pins want the person.
+  2. `--attention` right after a set that told the person is held to
+     three asking pins, as any ask.
+  3. A question the ask limits held is told by the daemon itself once
+     they allow, with no set of the pin: one thread a held pin on the
+     engine's clock, all that is held in one tell, taken up again as the
+     daemon starts. `oa pin list` says in how many minutes.
+  4. The closed project picker carries an amber count of what the other
+     projects need (`MenuField::mark` in the kit), with a tip naming the
+     one project or saying how many.
+  5. `oa project list` says "1 needs you", its columns in line.
+  - The lint's seed has a second project, so every Armada window the
+    lint looks at carries the picker's count.
+  - The lead's run on `90d8549b8`: 959 passed, 0 failed, 40 ignored;
+    build, ui-lint and tiled ui-lint exit 0 (30 entries with 0 errors
+    each). Five red runs, one a mend (the held tell twice: as held, and
+    after a restart): each new test failed as it should.
+  - Tried live by the lead (four projects, made-up leads that run `oa`
+    as themselves): a lead read 0 for the other projects and its own
+    count; a question added right after a set was held, `oa pin list`
+    counted its minutes down, and the daemon told it at 11:51 with no
+    set, ten minutes after the first; with three pins asking, a fourth
+    decision set with `--attention` was kept, told once in Activity, and
+    its ask refused (`pin_asks_full`); the picker read 6 for three other
+    projects.
+  - Left as it is: the journal's new picture shows the end of the lint
+    home's path beside the agent's name (a scratch folder, no person's
+    or host's name).
+- **builder-8** is on requests 112 with 113; `pin-feedback` (109) goes
+  to it at its next READY.
+
 ### 11:09 to 11:46 UTC, 2026-12-10: pull request 4 pushed and answered; pull request 2 merged; request 94's mends in review
 
 - **Pushed at 11:22: `c8c9056df`** (pull request 4's merge `7cb2c0cf5`
