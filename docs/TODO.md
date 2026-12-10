@@ -13,6 +13,99 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 21:50 UTC, 2026-12-10: requests 115, 139 and 117 land (the message bar steps back through what you sent; agents' screens kept apart; the AppImage starts on glibc 2.39)
+
+- **Request 115 lands: each message bar steps back through the messages
+  its person sent from it**, by builder-11 (Antigravity) as `5aece008b`.
+  - The Agent tab's bar keeps a history for each agent, and the Status
+    and Agent Pins bars one for each project. The history is the
+    daemon's own (its inbox), so it is the same on every computer and
+    after a restart. It lasts as long as the project's messages are kept
+    (30 days unless changed), up to 100 entries for each bar.
+  - Earlier and later arrows sit beside the bar. Edit ▸ Earlier Message
+    and Later Message have shortcuts (Option-Up and Option-Down on a
+    Mac). Plain Up on an empty bar steps back once.
+  - Stepping fills the field and sends nothing. A draft typed before
+    stepping comes back past the newest entry. A recalled message that
+    had files gets its words alone, and a line saying how many files it
+    had. Pin presses are never in the history.
+  - **Found in review and sent back (six mends):**
+    - Plain Up passing on from every empty multi-line field in the kit
+      would have turned PDF pages in Viewer's presentation mode from an
+      empty form field. It is now the message bar's own choice
+      (`TextField::pass_empty_up_down`).
+    - A history reply that came while stepping was thrown away and asked
+      for again at every draw. It is now kept and used when stepping
+      ends, and a test counts one request.
+    - The bars' place words were written out in three places. They are
+      now one set of constants in `olo-armada-proto`.
+    - An agent named at launch (`--agent`) was lost at the first
+      snapshot, so the lint's message-bar pictures showed the lead. That
+      is mended, with a test.
+    - `deliver_begin` takes the entry's `EntryOf`.
+    - A test that only repeated another was dropped.
+- **Request 139 lands: each agent's Agent Screens are its own again**,
+  by builder-14 (Antigravity) as `85e582a37`.
+  - The fault: this host's Olo for Agent Screens was v2026.12.07, older
+    than per-agent screen folders (`OLO_SCREENS_STATE`, 5fcf3ed2f). It
+    kept every agent's screens in the account's one folder, so every
+    agent listed all of them. The daemon never noticed.
+  - The daemon now reads whether the host's `olo-screen` keeps agents
+    apart. Where it doesn't, it refuses to start, stop or paste into an
+    agent's screen, and says in words what mends it. It lists no agent
+    screens from it.
+  - The account's own screens are listed once. A person's terminal's
+    running screen stays under that terminal, and the rest are listed
+    once, stopped, under no one (they were listed under every agent and
+    terminal).
+  - `olo-rex-link` says whether the host's Olo keeps agents apart
+    (`screens-state`). It counts screens running in agents' own folders
+    before an install, so it never replaces Olo under one.
+  - The Agent Screens tab shows Set Up Again, with a line saying why,
+    where the host's Olo is too old. Set Up plans "Update Agent Screens"
+    where Agent Screens are installed and too old, never where they
+    aren't. As the account, it puts the app's own helper (its SHA-256
+    checked, root staging it where the account is a dedicated one) and
+    installs without wallpapers or Chrome. It never installs under a
+    running screen.
+  - Tests use the real `olo-screen` with two agents' screens of the same
+    name, and a stand-in too old to keep them apart, each with a forced
+    red.
+  - This host's Agent Screens were updated by hand at 20:56 on Ben's
+    word, to v2026.12.10.3.
+  - **Left for request 142 (builder-14, next):**
+    - The tab's line and Set Up's step get their pictures there, since
+      142 redraws both as one Update shown from → to. My mend asked for
+      a picture of the tab, and I accepted without it. No release comes
+      between, so none ships unpictured.
+    - The step installs Olo's latest release. Under 142 it installs the
+      daemon's own.
+    - `ScreenManager::create_for` keeps a `too_many_arguments` allow
+      until 142 makes an agent's run one value.
+- **Request 117 lands (GitHub issue 3): the standalone AppImage starts
+  on glibc 2.39 again**, by builder-13 (Antigravity) as `e57f5b58f`.
+  - Built on Fedora 44 (glibc 2.43), `olo-armada` took six float maths
+    functions (`acosf`, `acoshf`, `asinf`, `atan2f`, `coshf`, `sinhf`)
+    at the versions glibc 2.43 added. On Ubuntu 25.10 (2.42) and 24.04
+    (2.39) it wouldn't start.
+  - `apps/armada/build.rs` wraps those six on x86_64 GNU Linux.
+    `glibc_compat.rs` sends each to its `GLIBC_2.2.5` version, which
+    every glibc since keeps. Nothing else in the binary needs newer than
+    2.39.
+  - `tools/glibc-floor-check` keeps the floor (2.39) in one place. The
+    AppImage's packing runs it first and refuses with each symbol named
+    (exit 3), and `tools/release.sh` then stops the release.
+  - Checked by builder-13: before and after AppImages packed in the
+    Fedora 44 release image and run in Ubuntu 24.04 and 25.10
+    containers. Before, `GLIBC_2.43 not found`. After, it starts and
+    waits for a compositor. The pulled images were removed.
+  - Tests check the six functions' values (one forced red swapped two of
+    them), the checker's numeric compare (2.9 below 2.39, 2.100 above),
+    and the test binary itself under the floor.
+  - The pages that offer the download say what it needs: x86_64 Linux,
+    Wayland and glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora
+    40).
+
 ### 20:35 UTC, 2026-12-10: requests 106 to 108 land (release summaries, the tray icon opens About Olo, releases from a fork)
 
 - **Requests 106 to 108 land**, by builder-13 (Antigravity) as one
