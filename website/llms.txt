@@ -1,6 +1,6 @@
 # Olo Desktop
 
-> A whole desktop for Linux in the spirit of BeOS, from the Wayland window server to two dozen apps, written in Rust on one shared kit. Fast and light, measured, and made for people and their AI agents alike: every window is also a tree an agent can read and drive through `olo-screen`. Beta, for Fedora 44 and 45. MIT licence.
+> A Linux desktop in the spirit of BeOS: a Wayland window server and 24 native apps written in Rust on one shared kit. No background polling, no wasted frames, and every window is exposed as a structured tree an agent can read and drive through `olo-screen`. Beta, for Fedora 44 and 45. MIT licence.
 
 ## This site
 

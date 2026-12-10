@@ -902,7 +902,7 @@ async function job(size, theme) {
     await run("a look and icon set kept from before (a reload, Back): all said at once", async (p) => {
       const keep = (look, set) => ev(`(() => { document.querySelector('input[name=look][value="${look}"]').checked = true; document.querySelector('input[name=iconset][value="${set}"]').checked = true; dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
         return { look: document.querySelector('.looks').dataset.look, set: document.querySelector('#iconset').dataset.set, about: document.querySelector('#iconset-about').textContent, label: document.querySelector('#iconset-icons').getAttribute('aria-label') }; })()`);
-      for (const [look, set, name, words] of [["aqua", "flat", "Flat", /^Flat\. Modern and flat/], ["tokyo-night", "classic", "Classic", /^Classic\. Tokyo Night wears Classic's icons/]]) {
+      for (const [look, set, name, words] of [["aqua", "flat", "Flat", /^Flat\. Flat, front-facing/], ["tokyo-night", "classic", "Classic", /^Classic\. Tokyo Night uses Classic's icons/]]) {
         const k = await keep(look, set);
         if (k.look !== look || k.set !== set || !words.test(k.about) || !k.label.includes(`in the ${name} set`)) p.push(`${look} and ${set} kept: ${JSON.stringify(k)}`);
       }

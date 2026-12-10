@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Olo Agent Armada: a fleet of coding agents on your own server</title>
-<meta name="description" content="Olo Agent Armada runs persistent trees of coding agents (Claude Code, Codex, Antigravity and Pi) on a Linux server of yours, and gives you a desk to command them from: their terminals, a status board, widgets they pin for you, their screens, a vault and a token pool. A free download for any Linux Wayland desktop; part of Olo Desktop.">
+<meta name="description" content="Run persistent trees of Claude Code, Codex, Antigravity, and Pi on your own Linux server, and manage their terminals, status board, pinned widgets, headless screens, vault, and token pool from one desktop app. Free for any Linux Wayland desktop and built into Olo Desktop.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#C9DCFA" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#030C2A" media="(prefers-color-scheme: dark)">
@@ -13,7 +13,7 @@
 <link rel="preload" href="../assets/fonts/sora.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/fonts/noto-sans.woff2" as="font" type="font/woff2" crossorigin>
 <meta property="og:title" content="Olo Agent Armada">
-<meta property="og:description" content="A fleet of coding agents on your own server, and a desk to command it from.">
+<meta property="og:description" content="Run persistent fleets of coding agents on your own Linux server and manage them from one desktop app.">
 <meta property="og:url" content="https://olo-desktop.com/armada">
 <meta property="og:image" content="https://olo-desktop.com/assets/img/agent-armada-1to1-2x.webp">
 <script>
@@ -70,13 +70,13 @@
     <img class="ar-icon" src="../assets/icons/agent-armada.svg" alt="" width="96" height="96">
     <p class="eyebrow"><span class="pill" aria-label="Beta:">Beta</span> <span>For any Linux Wayland desktop, and part of Olo</span></p>
     <h1>A fleet of coding agents on your own server.</h1>
-    <p class="lead">Olo Agent Armada runs Claude&nbsp;Code, Codex, Antigravity and Pi as a tree of agents on a Linux host of yours, keeps them running while you are away, and gives you one window to command them from.</p>
+    <p class="lead">Olo Agent Armada runs Claude&nbsp;Code, Codex, Antigravity, and Pi as persistent agent trees on your own Linux server, keeps them working while you’re away, and puts every terminal, board, and screen in one window.</p>
     <div class="hero-actions">
       <a class="button primary" href="https://github.com/benmyles/olo/releases/latest/download/Olo-Agent-Armada-x86_64.AppImage">Download for Linux</a>
       <a class="button" href="#get">Other ways to get it</a>
       <a class="button" href="https://github.com/benmyles/olo">Source on GitHub</a>
     </div>
-    <p class="hero-small">One file, an AppImage for x86_64. You don’t need Olo Desktop to use it. Under the&nbsp;MIT&nbsp;License.</p>
+    <p class="hero-small">Ships as a single x86_64 AppImage under the MIT License. No Olo Desktop required.</p>
   </div>
 </header>
 
@@ -85,8 +85,8 @@
 <section class="sec" id="fleet" aria-labelledby="fleet-h">
 <div class="win"><span class="tab win-tab"><span class="tab-box" aria-hidden="true"></span>The fleet<span class="tab-zoom" aria-hidden="true"></span></span><div class="win-body">
   <div class="sec-head">
-    <h2 id="fleet-h">See what every agent is doing, at a&nbsp;glance.</h2>
-    <p class="sec-lead">A lead agent and the agents it starts are a tree. Armada draws it as a fleet: the lead is the flagship, each agent a ship, seen from above, with its sails set while it works and furled when it rests, and what it is doing under its name.</p>
+    <h2 id="fleet-h">See what every agent is&nbsp;doing.</h2>
+    <p class="sec-lead">A lead agent and the workers it spawns form a tree. Fleet view renders that tree from above as ships, with sails raised while working, furled when idle, and a live status line under each name.</p>
   </div>
   <div class="grid3">
     <figure class="ar-shot">
@@ -98,15 +98,15 @@
     <div class="ar-text">
       <div>
         <h3>Live</h3>
-        <p>A message from one agent to another crosses the water as it is sent. A job goes to the crane and comes back. An agent waiting on another is tied to it. One that needs you (an approval, a question, a decision it put on the board) lies in an amber ring.</p>
+        <p>Messages animate across the water as agents talk, jobs travel to the harbour crane, and dependencies link waiting ships with dashed lines. Any agent waiting on your approval, answer, or board decision is highlighted in an amber ring.</p>
       </div>
       <div>
-        <h3>Everything is a place to go</h3>
-        <p>Choose a ship for that agent’s terminal, the vault for its passwords, the crane for its jobs, a boat for the screen an agent is working on.</p>
+        <h3>Click anything to inspect it</h3>
+        <p>Click a ship to open its terminal, the vault for passwords, the crane for jobs, or a boat for an agent’s headless screen.</p>
       </div>
       <div>
         <h3>Four views of one project</h3>
-        <p>Status shows the board as a plain <b>List</b>, a <b>Board</b> of four columns you drag items between, and the <b>Fleet</b>; and its <b>Jobs</b>, each with its output, run again or cancelled where you are.</p>
+        <p>Switch between a plain List, a four-column drag-and-drop Board, the live Fleet map, and a Jobs tab where you can read output, re-run tasks, or cancel them.</p>
       </div>
     </div>
   </div>
@@ -121,7 +121,7 @@
     <div class="ar-text">
       <div>
         <h3>A board the agents keep</h3>
-        <p>Agents write what they are doing, what is next, what they are blocked on and what they need you to decide. So do you. What waits on you is the first column, and is counted at the top of the window wherever you are.</p>
+        <p>Both you and your agents track active work, next steps, blockers, and pending decisions on one board. Decisions waiting on you sit in the first column, with a count pinned to the window header.</p>
       </div>
       <div class="wide">
 <pre class="code"><span class="ln"><span class="p">$</span> oa board add website doing "Billing endpoints"</span>
@@ -135,8 +135,8 @@
 <section class="sec" id="terminals" aria-labelledby="terminals-h">
 <div class="win"><span class="tab win-tab"><span class="tab-box" aria-hidden="true"></span>Agents and terminals<span class="tab-zoom" aria-hidden="true"></span></span><div class="win-body">
   <div class="sec-head">
-    <h2 id="terminals-h">Each agent in its own terminal, which stays where it&nbsp;is.</h2>
-    <p class="sec-lead">Agents run on the host, in a sandbox, under an account of their own. Close the app, lose the network, update the daemon: they go on, and their terminals are as you left them when you come back.</p>
+    <h2 id="terminals-h">Each agent gets its own persistent&nbsp;terminal.</h2>
+    <p class="sec-lead">Agents run sandboxed under a dedicated user account on the host. If you close the app, drop off the network, or update the daemon, they keep running and their terminals stay intact when you reconnect.</p>
   </div>
   <div class="grid3">
     <figure class="ar-shot">
@@ -148,11 +148,11 @@
     <div class="ar-text">
       <div>
         <h3>Olo’s terminal</h3>
-        <p>The one Olo’s own Terminal and Rex draw with: every one of Olo’s terminal themes, pictures a program draws, a history you scroll through, copy and paste. Over a slow link the letters you type are drawn at once and checked against the host’s echo.</p>
+        <p>Built on the same terminal engine as Olo Terminal, with full theme support, inline images, scrollback history, and copy/paste. Over slow links, local echo renders keystrokes immediately and reconciles them with the host.</p>
       </div>
       <div>
         <h3>Resume you can trust</h3>
-        <p>An agent that is started again is the conversation it was: Armada checks the live conversation’s id before it sends a word. A fork of an agent can read its tree but not change it, until you adopt it.</p>
+        <p>Before sending a prompt to a resumed agent, Armada verifies the live conversation ID so it never talks to the wrong session. Forked agents open read-only until you adopt them.</p>
       </div>
       <div>
         <h3>Shells too</h3>
@@ -167,7 +167,7 @@
 <div class="win"><span class="tab win-tab"><span class="tab-box" aria-hidden="true"></span>Agent Pins<span class="tab-zoom" aria-hidden="true"></span></span><div class="win-body">
   <div class="sec-head">
     <h2 id="pins-h">Ask an agent for a standup. It pins one, and keeps it up to&nbsp;date.</h2>
-    <p class="sec-lead">A pin is a small panel an agent makes for you out of building blocks: figures, a progress bar, a list, a table, a chart, and fields and buttons. Armada draws it with its own controls, so it looks like the rest of the window in every look.</p>
+    <p class="sec-lead">A pin is a small UI panel an agent builds from native widgets: stats, progress bars, lists, tables, charts, text fields, and buttons. Armada renders pins with its own controls so they match your theme.</p>
   </div>
   <div class="grid3">
     <figure class="ar-shot">
@@ -179,8 +179,8 @@
     <div class="ar-text">
       <div>
         <h3>A view, and its data</h3>
-        <p>The agent sets the view once, and then only the data, as often as it likes. A text of the view reads the data by its path.</p>
-        <p>What you press on a pin, with what you typed into it, is said to the agent that made it.</p>
+        <p>An agent defines the layout once and pushes JSON data updates as often as needed; text fields bind to values by path.</p>
+        <p>Button clicks and form inputs send events straight back to the agent that created the pin.</p>
       </div>
       <div class="wide">
 <pre class="code"><span class="ln"><span class="p">$</span> oa pin set website standup --title "Standup: b-api" \</span>
@@ -200,8 +200,8 @@
 <section class="sec" id="screens" aria-labelledby="screens-h">
 <div class="win"><span class="tab win-tab"><span class="tab-box" aria-hidden="true"></span>Agent Screens<span class="tab-zoom" aria-hidden="true"></span></span><div class="win-body">
   <div class="sec-head">
-    <h2 id="screens-h">A whole desktop for an agent, on the server, that you can&nbsp;watch.</h2>
-    <p class="sec-lead">When an agent needs a browser or a graphical app, it starts a screen: a headless Olo desktop of its own on the host, drawn in software, with Chrome ready. It reads the screen as a tree of what is on it and clicks and types by name.</p>
+    <h2 id="screens-h">Watchable headless desktops on your&nbsp;server.</h2>
+    <p class="sec-lead">When an agent needs a browser or GUI app, it starts a software-rendered headless Olo desktop on the host with Chrome ready. The agent inspects the UI as a structured control tree and clicks or types by name.</p>
   </div>
   <div class="grid3">
     <figure class="ar-shot">
@@ -213,15 +213,15 @@
     <div class="ar-text">
       <div>
         <h3>Live, and yours to take</h3>
-        <p>Watch a screen as the agent works on it. <b>Take Control</b> and your pointer and keys go to it; the agent’s actions are refused, in words it understands, until you hand it back.</p>
+        <p>Watch the screen live, or click <b>Take Control</b> to send your mouse and keyboard directly to it; Armada rejects agent input with a clear error until you hand control back.</p>
       </div>
       <div>
         <h3>Everything it did</h3>
-        <p>Each action is kept with a picture of the screen then. Step back through an hour of an agent’s work, or export it.</p>
+        <p>Every agent action is recorded with a screenshot at that moment, so you can scrub back through an hour of work or export the recording.</p>
       </div>
       <div>
         <h3>Passwords without a leak</h3>
-        <p>Share one password of the tree’s vault with one agent, for as long as you say. It is typed into the agent’s screen for it, and passes through no terminal and no transcript.</p>
+        <p>Grant one agent time-limited access to a single vault password. Armada types it directly into the screen so it never touches a terminal or transcript.</p>
       </div>
     </div>
   </div>
@@ -232,32 +232,32 @@
 <div class="win"><span class="tab win-tab"><span class="tab-box" aria-hidden="true"></span>Your server<span class="tab-zoom" aria-hidden="true"></span></span><div class="win-body">
   <div class="sec-head">
     <h2 id="host-h">Any Linux server you can reach over SSH.</h2>
-    <p class="sec-lead">Give Armada its address. It looks at the host, shows you each step it would take and the commands of each, and takes them when you say so. Running it again later is how a host is updated.</p>
+    <p class="sec-lead">Give Armada an SSH address. It inspects the server, previews every step and command it plans to run, and waits for your approval. Run the same flow later to update the host.</p>
   </div>
   <div class="ar-text">
     <div>
       <h3>What it sets up</h3>
       <ul class="ar-list">
-        <li>An account of its own, <code>olo-agent-armada</code>, that the agents run as.</li>
+        <li>A dedicated <code>olo-agent-armada</code> user account for running agents.</li>
         <li>The daemon, <code>olo-armadad</code>, as a systemd service, and the <code>oa</code> command.</li>
         <li>bubblewrap, the sandbox every agent runs in.</li>
-        <li>The graphics libraries Agent Screens draw with.</li>
+        <li>The graphics libraries needed to render headless Agent Screens.</li>
       </ul>
     </div>
     <div>
       <h3>How it reaches it</h3>
       <ul class="ar-list">
-        <li>Over SSH, with the host’s key checked against the ones you trust: a new host’s key is shown for you to check, a changed one is refused.</li>
+        <li>Connects over SSH and verifies host keys: new keys prompt for confirmation, and changed keys are rejected.</li>
         <li>Then over QUIC with post-quantum key exchange where UDP gets through, and over the SSH connection where it doesn’t.</li>
-        <li>The daemon updates in place: its agents and their terminals are kept.</li>
+        <li>Updates the daemon in place without stopping running agents or closing their terminals.</li>
       </ul>
     </div>
     <div>
       <h3>What comes with it</h3>
       <ul class="ar-list">
-        <li>A <b>Token Pool</b> on the host: your Claude and ChatGPT subscriptions shared by its agents, signed in to from the app.</li>
-        <li>A <b>vault</b> for each tree, sealed on the host, filled from Olo Passwords or by hand.</li>
-        <li><b>Jobs</b> the daemon runs for agents, and counted slots they wait their turn for.</li>
+        <li>A host Token Pool sharing your Claude and ChatGPT subscriptions across agents, managed from the app.</li>
+        <li>An encrypted per-tree vault on the host, populated manually or from Olo Passwords.</li>
+        <li>Daemon-owned background jobs with counted resource slots to queue heavy tasks like builds.</li>
       </ul>
     </div>
   </div>
@@ -273,19 +273,19 @@
   <div class="ar-text">
     <div>
       <h3>On any Linux desktop</h3>
-      <p>One file, <code>Olo-Agent-Armada-x86_64.AppImage</code>, for a desktop that speaks Wayland (GNOME, KDE Plasma, Sway and the rest).</p>
+      <p>Download <code>Olo-Agent-Armada-x86_64.AppImage</code> for any Linux Wayland desktop (GNOME, KDE Plasma, Sway, and others).</p>
       <p class="ar-get"><a class="button primary" href="https://github.com/benmyles/olo/releases/latest/download/Olo-Agent-Armada-x86_64.AppImage">Download for Linux</a></p>
 <pre class="code"><span class="ln"><span class="p">$</span> chmod +x Olo-Agent-Armada-*.AppImage</span>
 <span class="ln"><span class="p">$</span> ./Olo-Agent-Armada-*.AppImage</span></pre>
     </div>
     <div>
       <h3>On Olo Desktop</h3>
-      <p>It is one of Olo’s apps: nothing to download. There its agents are in the command palette too, and its vaults fill from Olo Passwords.</p>
+      <p>Built into Olo Desktop with nothing extra to download. Agents appear in the command palette, and project vaults can import directly from Olo Passwords.</p>
       <p class="ar-get"><a class="button" href="../#install">Install Olo</a></p>
     </div>
     <div>
       <h3>For a host, by hand</h3>
-      <p>The app puts these on a host for you. They are also in every release, each with its SHA-256 and SHA-512 beside it: one file each, with nothing to install first, for any Linux of its machine.</p>
+      <p>The app installs these automatically, or you can grab the static binaries directly from any release (with SHA-256 and SHA-512 checksums) for x86_64 or arm64 Linux.</p>
       <ul class="ar-list">
         <li>The daemon: <a href="https://github.com/benmyles/olo/releases/latest/download/olo-armadad-linux-x86_64"><code>olo-armadad-linux-x86_64</code></a>, <a href="https://github.com/benmyles/olo/releases/latest/download/olo-armadad-linux-aarch64"><code>olo-armadad-linux-aarch64</code></a></li>
         <li>Its command line, for agents and for you: <a href="https://github.com/benmyles/olo/releases/latest/download/oa-linux-x86_64"><code>oa-linux-x86_64</code></a>, <a href="https://github.com/benmyles/olo/releases/latest/download/oa-linux-aarch64"><code>oa-linux-aarch64</code></a></li>
@@ -294,7 +294,7 @@
   </div>
   <div class="facts">
     <h3>What agents use</h3>
-    <p>Everything in the window is also a command. An agent reads its inbox, messages another, runs a job, keeps the board, pins a widget and starts a screen with <code>oa</code>; a skill that teaches it how comes with Olo’s source.</p>
+    <p>Every action in the app also has a CLI command under <code>oa</code>: read inbox messages, message another agent, run jobs, update the board, pin widgets, or start an Agent Screen. An agent skill teaching <code>oa</code> ships in Olo’s repository.</p>
 <pre class="code"><span class="ln"><span class="p">$</span> oa tree up website</span>
 <span class="ln"><span class="p">$</span> oa send website b-api "The billing endpoints are yours."</span>
 <span class="ln"><span class="p">$</span> oa job run website unit-tests --slot build -- cargo test</span>
@@ -312,11 +312,11 @@
     <img class="about-mark" src="../assets/icons/agent-armada.svg" alt="" width="72" height="72">
     <div>
       <h3>Olo Agent Armada</h3>
-      <p class="about-ver">Beta. Part of Olo Desktop, and a download of its own. Under the MIT License.</p>
+      <p class="about-ver">Beta software. Included with Olo Desktop and available as a standalone download under the MIT License.</p>
     </div>
   </div>
   <div class="about-text view">
-    <p>Claude Code, Codex, Antigravity and Pi are their makers’ own programs, which Armada runs on your host as you would; it comes with none of them, and their accounts are yours.</p>
+    <p>Armada does not bundle Claude Code, Codex, Antigravity, or Pi. It runs the installations already on your host using your own accounts.</p>
   </div>
   <nav class="about-links" aria-label="More">
     <a class="button" href="../">Olo Desktop</a>

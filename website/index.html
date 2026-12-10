@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Olo Desktop: a desktop for Linux in the spirit of BeOS</title>
-<meta name="description" content="Olo is a whole desktop for Linux, from the Wayland window server to two dozen apps, written in Rust on one shared kit. Fast and light, measured, and made for people and their AI agents alike.">
+<meta name="description" content="A Linux desktop in the spirit of BeOS: a Wayland window server and 24 native apps written in Rust on one shared kit, with no background polling and every window directly readable by AI agents.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#C9DCFA" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#030C2A" media="(prefers-color-scheme: dark)">
@@ -13,7 +13,7 @@
 <link rel="preload" href="assets/fonts/sora.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/noto-sans.woff2" as="font" type="font/woff2" crossorigin>
 <meta property="og:title" content="Olo Desktop">
-<meta property="og:description" content="A desktop for Linux in the spirit of BeOS. Fast, light, native, and made for people and AI agents alike.">
+<meta property="og:description" content="A Linux desktop in the spirit of BeOS. A Wayland window server and 24 native apps in Rust, built for people and their AI agents.">
 <meta property="og:image" content="assets/img/desktop-1280.webp">
 <script>
 /* Before the first paint: the look asked for (?theme=), else the one chosen last time, else the system's. */
@@ -97,14 +97,14 @@
   </nav>
   <div class="hero-copy">
     <p class="eyebrow"><span class="pill" aria-label="Beta:">Beta</span> <span>For Fedora 44 and 45, on x86_64</span></p>
-    <h1>A whole desktop for Linux, in&nbsp;the&nbsp;spirit of&nbsp;BeOS.</h1>
-    <p class="lead">From the Wayland window server to two dozen apps, written in Rust on one shared kit. Fast and light, measured. Made for people and their AI agents alike.</p>
+    <h1>A Linux desktop in&nbsp;the&nbsp;spirit of&nbsp;BeOS.</h1>
+    <p class="lead">A Wayland window server and 24 native apps, all written in Rust on one shared kit. No background polling, no wasted frames, and every window is directly readable by AI agents.</p>
     <div class="hero-actions">
       <a class="button primary" href="#install">Install on Fedora</a>
       <a class="button guide" href="assets/manual.html" data-manual>User’s Guide</a>
       <a class="button" href="https://github.com/benmyles/olo">Source on GitHub</a>
     </div>
-    <p class="hero-small">Installs beside GNOME, which stays as it is. Under the&nbsp;MIT&nbsp;License.</p>
+    <p class="hero-small">Installs beside GNOME without changing it. MIT&nbsp;License.</p>
   </div>
 </header>
 
@@ -113,7 +113,7 @@
 <div class="win"><span class="tab win-tab"><span class="tab-box" aria-hidden="true"></span>The desktop<span class="tab-zoom" aria-hidden="true"></span></span><div class="win-body">
   <div class="sec-head">
     <h2 id="desktop-h">Yellow tabs, a&nbsp;Deskbar, and a&nbsp;menu bar in every&nbsp;window.</h2>
-    <p class="sec-lead">Olo keeps what BeOS got right and adds what work in 2026 needs: a place for coding agents and the machines they run on, seven tiling layouts, five looks, and upgrades in place that keep every window open.</p>
+    <p class="sec-lead">Olo builds on BeOS's windowing model with built-in tools for coding agents and remote hosts, seven tiling layouts, five looks, and in-place upgrades that keep every window open.</p>
   </div>
 
   <figure class="plate" id="plate">
@@ -128,14 +128,14 @@
       <a class="note top" href="#n3" style="--x: 85.6%; --y: 4.3%" aria-label="3: the desktop's icons"><b>3</b></a>
     </div>
     <figcaption>
-      <p class="plate-scale"><span class="wide">The whole desktop, at half its size.</span><span class="narrow">The whole desktop, small.</span> Every other picture on this page is at its own size: one of its pixels to one of&nbsp;yours.</p>
+      <p class="plate-scale"><span class="wide">The whole desktop, at half its size.</span><span class="narrow">The whole desktop, small.</span> Every other screenshot on this page renders at 1:1 native&nbsp;pixels.</p>
       <ol class="legend">
-        <li id="n1"><b>The tab.</b> Every window wears its name on a tab, yellow on the one you're in. Fan Out (⌃⌘/) sets the tabs side by side, so each can be&nbsp;seen.</li>
-        <li id="n2"><b>A menu bar in every window,</b> as in BeOS: the commands live with what they act&nbsp;on.</li>
-        <li id="n3"><b>The desktop</b> is Tracker's too: your disks, Home and what you keep on&nbsp;it.</li>
+        <li id="n1"><b>The tab.</b> Every window puts its title on a top-left tab, highlighted yellow when active. Fan Out (⌃⌘/) lines all tabs up side by side so none stay&nbsp;hidden.</li>
+        <li id="n2"><b>A menu bar in every window.</b> Like BeOS, each window keeps its own menus right above its&nbsp;content.</li>
+        <li id="n3"><b>The desktop.</b> Managed by Tracker, showing your disks, Home folder, and desktop&nbsp;files.</li>
         <li id="n4"><b>Deskbar.</b> The Olo menu, the clock with your next events, the tray, live meters, and this workspace's&nbsp;windows.</li>
         <li id="n5"><b>Olo Agent Armada.</b> Persistent multi-agent fleets (Claude Code, Codex, Antigravity and Pi), verified resume, a shared Vault and remote&nbsp;hosts.</li>
-        <li id="n6"><b>Tracker.</b> Spatial folders, Quick Look for pictures, PDFs, video and archives, and any host's folders, at&nbsp;<code>rex://</code>&nbsp;addresses.</li>
+        <li id="n6"><b>Tracker.</b> Spatial folders, Quick Look for images, PDFs, video, and archives, and built-in archive&nbsp;browsing.</li>
       </ol>
     </figcaption>
   </figure>
@@ -146,7 +146,7 @@
         <img class="only-light" src="assets/img/palette-1to1-1x.webp" srcset="assets/img/palette-1to1-1x.webp 1x, assets/img/palette-1to1-2x.webp 2x" width="326" height="205" alt="The command palette answering “term”: a window, an app, a Preferences panel and settings inside it" loading="lazy" decoding="async">
         <img class="only-dark" src="assets/img/palette-dark-1to1-1x.webp" srcset="assets/img/palette-dark-1to1-1x.webp 1x, assets/img/palette-dark-1to1-2x.webp 2x" width="326" height="205" alt="The command palette in dark mode answering “term”" loading="lazy" decoding="async">
       </div>
-      <figcaption><b>The command palette, <kbd>⌘Space</kbd></b>: apps, the front app's menu commands, single settings, windows, Agent Armada lanes, passwords, events and sums, ranked by a small model trained on your choices, on the computer.</figcaption>
+      <figcaption><b>The command palette (<kbd>⌘Space</kbd>).</b> Search apps, the active window's menu commands, individual settings, open windows, Agent Armada lanes, passwords, calendar events, and calculations, ranked by a small model trained locally on your choices.</figcaption>
     </figure>
     <figure>
       <div class="layouts" role="img" aria-label="Olo's seven tiling layouts: Main and Stack, Halves, Columns, Rows, Grid, Spiral and Scrolling">
@@ -161,14 +161,14 @@
           <g transform="translate(227 104)"><rect class="screen" width="66" height="46"/><g clip-path="url(#lay-clip)"><rect class="tile front" x="13" y="3" width="30" height="40"/><rect class="tile ghost" x="46" y="3" width="30" height="40"/><rect class="tile ghost" x="-20" y="3" width="30" height="40"/><rect class="tabmark" x="13" y="3" width="12" height="4"/></g><text x="33" y="61">Scrolling</text></g>
         </svg>
       </div>
-      <figcaption><b>Seven tiling layouts,</b> per workspace, or windows that float as BeOS's did. Every app is made to fit a half, a third and a quarter of the&nbsp;screen.</figcaption>
+      <figcaption><b>Seven tiling layouts</b> per workspace, or floating windows like BeOS. Every Olo app adapts down to a half, third, or quarter of the&nbsp;screen.</figcaption>
     </figure>
     <figure>
       <div class="shot" style="--w: 326px; --h: 205px">
         <img class="only-light" src="assets/img/tracker-1to1-1x.webp" srcset="assets/img/tracker-1to1-1x.webp 1x, assets/img/tracker-1to1-2x.webp 2x" width="326" height="205" alt="Tracker: the Pictures folder as icons, in a window grouped with Home under one tab bar" loading="lazy" decoding="async">
         <img class="only-dark" src="assets/img/tracker-dark-1to1-1x.webp" srcset="assets/img/tracker-dark-1to1-1x.webp 1x, assets/img/tracker-dark-1to1-2x.webp 2x" width="326" height="205" alt="Tracker in dark mode: the Pictures folder as icons" loading="lazy" decoding="async">
       </div>
-      <figcaption><b>Tracker,</b> with Quick Look for pictures, PDFs, video, documents, spreadsheets and archives, read in process. Windows group under their tabs; each folder keeps its own&nbsp;view.</figcaption>
+      <figcaption><b>Tracker</b> previews images, PDFs, video, documents, spreadsheets, and archives in-process with Quick Look. Windows group under shared tabs, and each folder remembers its own&nbsp;view.</figcaption>
     </figure>
   </div>
 </div></div>
@@ -179,7 +179,7 @@
 <div class="win"><span class="tab win-tab"><span class="tab-box" aria-hidden="true"></span>Two readers<span class="tab-zoom" aria-hidden="true"></span></span><div class="win-body">
   <div class="sec-head">
     <h2 id="readers-h">Everything you can see,<br class="wide"> an&nbsp;agent can&nbsp;read.</h2>
-    <p class="sec-lead">Every Olo window is also a tree of named things, each with its place on the screen. Agents read it and act on it by name, through a documented command, on a screen of their own: never by guessing at pixels, and never with your pointer.</p>
+    <p class="sec-lead">Every Olo window has a tree of named controls and their screen coordinates. Agents inspect and drive them by name via the CLI on a screen of their own, without touching your pointer or guessing from pixels.</p>
   </div>
 
   <div class="xray grid3" id="xray">
@@ -195,7 +195,7 @@
           <button type="button" data-xray="person" aria-pressed="true">What You See</button>
           <button type="button" data-xray="agent" aria-pressed="false">What It Reads</button>
         </div>
-      <p class="xray-note"><b>1000 ÷ 120 = 8.3.</b> The sum on DeskCalc is the budget every frame in Olo is measured against: 8.3 milliseconds at 120&nbsp;Hz. <span class="hover-only">Point at a line of the tree, or at a key, to light one in the other.</span><span class="touch-only">Tap “What It Reads” to see the boxes the tree names.</span> Then turn on <b>Agent view</b> in the Deskbar to read this page the same&nbsp;way.</p>
+      <p class="xray-note"><b>1000 ÷ 120 = 8.3&nbsp;ms,</b> Olo's frame budget at 120&nbsp;Hz. <span class="hover-only">Point at a line of the tree or a calculator key to highlight its match.</span><span class="touch-only">Tap “What It Reads” to see the boxes the tree names.</span> Turn on <b>Agent view</b> in Deskbar to inspect this page the same&nbsp;way.</p>
     </div>
     <div class="term span2" aria-label="An agent's terminal">
       <p class="term-label" aria-hidden="true">An agent's terminal</p>
@@ -232,15 +232,15 @@
   <div class="facts grid3">
     <div>
       <h3>Read as structure</h3>
-      <p>The tree reads Olo's widgets, a web page's text and fields, and GTK and Qt windows alike. Every action answers with what is on the screen after it, so an agent always acts on what is there&nbsp;now.</p>
+      <p>The tree covers Olo's widgets, web page text and fields, and GTK and Qt windows. Every CLI action returns the updated screen state, so agents don't act on stale&nbsp;UI.</p>
     </div>
     <div>
       <h3>Never in your way</h3>
       <p>An agent works on a screen of its own, so nothing it does moves your pointer or takes your keyboard. Every action is kept in the screen's history, to scrub back through or export as a&nbsp;video.</p>
     </div>
     <div>
-      <h3>On a far host too</h3>
-      <p>An agent on a remote machine can have a screen there, drawn in software where there's no GPU, with no root. It costs no processor time at rest, and stops when the agent's tab&nbsp;ends.</p>
+      <h3>Remote hosts too</h3>
+      <p>Remote agents can run software-rendered screens without a GPU or root access. Idle screens use near-zero CPU and stop when the agent's tab&nbsp;closes.</p>
     </div>
   </div>
 </div></div>
@@ -250,8 +250,8 @@
 <section class="sec" id="agents" aria-labelledby="agents-h">
 <div class="win"><span class="tab win-tab"><span class="tab-box" aria-hidden="true"></span>Agents<span class="tab-zoom" aria-hidden="true"></span></span><div class="win-body">
   <div class="sec-head">
-    <h2 id="agents-h">A place for coding agents, and the machines they work&nbsp;on.</h2>
-    <p class="sec-lead">Claude Code, Codex, Antigravity and Pi are part of the desktop here: persistent agent trees with verified resume, fork safety, a Vault every agent of a project shares, remote Token Pool management and headless Agent Screens — on Olo Desktop and any Linux Wayland desktop&nbsp;(AppImage).</p>
+    <h2 id="agents-h">Built for coding agents and the machines they run&nbsp;on.</h2>
+    <p class="sec-lead">Run Claude Code, Codex, Antigravity, and Pi locally or on remote Linux hosts, with persistent agent trees, verified resume, shared project vaults, pooled quotas, and headless Agent Screens. Available in Olo Desktop or as a standalone Linux Wayland&nbsp;AppImage.</p>
   </div>
 
   <div class="feature grid3">
@@ -263,13 +263,12 @@
     </figure>
     <div class="feature-text">
       <h3>Olo Agent Armada</h3>
-      <p>Persistent multi-user agent trees on local or remote Linux hosts over post-quantum CNSA&nbsp;2.0 QUIC, with first-class support for <b>Claude Code</b>, <b>Codex</b>, <b>Antigravity</b> and <b>Pi</b>. Resumes verify the live conversation ID before sending a prompt, and <code>/fork</code> stays read-only until you click <b>Adopt Tree</b>.</p>
-      <p>Runs natively on Olo Desktop or standalone on any Linux Wayland desktop (<a href="https://github.com/benmyles/olo/releases/latest/download/Olo-Agent-Armada-x86_64.AppImage">AppImage</a>).</p>
+      <p>Run persistent multi-user trees of Claude Code, Codex, Antigravity, and Pi on local or remote Linux hosts over post-quantum CNSA&nbsp;2.0 QUIC. Every resume verifies the live conversation ID before sending a prompt, and <code>/fork</code> opens read-only until you click Adopt Tree.</p>
 <pre class="code"><span class="ln"><span class="p">$</span> oa tree up website --stagger-ms 2000</span>
 <span class="ln"><span class="p">$</span> oa watch website --role lead</span>
 <span class="ln"><span class="p">$</span> oa pool status</span>
 <span class="ln"><span class="p">$</span> oa screen start qa-desktop --assign qa</span></pre>
-      <p><a href="armada/">More about Olo Agent Armada</a>, which you can use without Olo.</p>
+      <p>Read <a href="armada/">more about Olo Agent Armada</a>, or download the standalone Linux Wayland <a href="https://github.com/benmyles/olo/releases/latest/download/Olo-Agent-Armada-x86_64.AppImage">AppImage</a>.</p>
     </div>
   </div>
 
@@ -282,7 +281,7 @@
     </figure>
     <div class="feature-text">
       <h3>Agent Screens</h3>
-      <p>A whole desktop of the agent's own at 120&nbsp;Hz, with its own session bus and Chrome profile. Watch it live with no copying, scrub back through its recorder, export an MP4, or take control with <kbd>⌘K</kbd> and hand it&nbsp;back.</p>
+      <p>Give each agent a 120&nbsp;Hz desktop with its own session bus and Chrome profile. Watch it live, scrub through recorded history, export an MP4, or press <kbd>⌘K</kbd> to take over input and hand it back when you're&nbsp;done.</p>
 <pre class="code"><span class="ln"><span class="p">$</span> olo-screen start</span>
 <span class="ln"><span class="p">$</span> olo-screen run agent olo-styled-edit</span>
 <span class="ln"><span class="p">$</span> olo-screen click agent --name Save</span></pre>
@@ -298,7 +297,7 @@
     </figure>
     <div class="feature-text">
       <h3>Token Pool</h3>
-      <p>Your Claude and ChatGPT subscriptions in one pool for Claude Code and Codex: the quota that runs out first is spent first, and every model's limits are followed. Each host gets a pool of its own that keeps serving with your desktop&nbsp;off.</p>
+      <p>Pool your Claude and ChatGPT subscriptions across Claude Code and Codex. Token Pool spends whichever quota expires soonest while respecting per-model limits, and each remote host keeps its own pool running even when your desktop is&nbsp;off.</p>
       <p>Pin its quota bars, or a heatmap of every account, in&nbsp;Deskbar.</p>
     </div>
   </div>
@@ -306,15 +305,15 @@
   <div class="trio-text grid3">
     <div>
       <h3>Terminal</h3>
-      <p>Shells that outlive reloads and upgrades, tab groups by repository with their worktrees, each tab's pull request and checks, and <b>Keep It Going</b> and <b>Auto Approve</b> for the agents in them, each yours to turn&nbsp;on.</p>
+      <p>Shells survive reloads and upgrades. Group tabs by repository and Git worktree, see pull request checks on each tab, and toggle Keep It Going or Auto Approve per&nbsp;agent.</p>
     </div>
     <div>
       <h3>A Project’s Vault &amp; op://</h3>
-      <p>Passwords and SSH keys, added by hand or imported from Olo Passwords or 1Password, that every agent of a project can read and use: typed into its headless Agent Screens without reaching a transcript, and signing for its ssh and git.</p>
+      <p>Add project passwords and SSH keys manually or import them from Olo Passwords or 1Password. Any agent in the project can authenticate SSH and Git with those keys and type passwords directly into headless Agent Screens without exposing them in transcripts.</p>
     </div>
     <div>
       <h3>Integrations</h3>
-      <p>Google, Fastmail, CalDAV, GitHub and Telegram accounts in one place. Adding a Google account has Claude Code make its Cloud app for you, on an Agent Screen you can&nbsp;follow.</p>
+      <p>Manage Google, Fastmail, CalDAV, GitHub, and Telegram accounts in one place. When you add a Google account, Claude Code sets up the Google Cloud app for you on an Agent Screen you can&nbsp;watch.</p>
     </div>
   </div>
 </div></div>
@@ -324,38 +323,38 @@
 <section class="sec" id="measured" aria-labelledby="measured-h">
 <div class="win"><span class="tab win-tab"><span class="tab-box" aria-hidden="true"></span>Measured<span class="tab-zoom" aria-hidden="true"></span></span><div class="win-body">
   <div class="sec-head">
-    <h2 id="measured-h">At rest, Olo does nothing at&nbsp;all.</h2>
-    <p class="sec-lead">No polling, and no frame when nothing changed. Every change to what runs each frame, each event or at rest is measured on release builds before and after, and the numbers go in its commit. A few, from the&nbsp;log:</p>
+    <h2 id="measured-h">No wasted work at&nbsp;rest.</h2>
+    <p class="sec-lead">Olo avoids background polling and skips drawing frames when nothing has changed. Performance work is measured on release builds and recorded in the commit&nbsp;log:</p>
   </div>
 
   <ol class="ledger">
     <li class="grid3">
       <p class="fig"><span class="was">4 to 10</span><span class="arrow" aria-hidden="true">→</span><span class="now">0</span></p>
-      <p class="what"><b>Calendar at rest, frames in ten seconds.</b> Now none, 0.0% of a core and 0 wakeups a second, in its month, week and agenda. Stepping through months: 0.71 ms a frame, of the 8.3 it&nbsp;has.</p>
+      <p class="what"><b>Idle Calendar frames per 10&nbsp;s.</b> Dropped to 0 frames, 0.0% CPU, and 0 wakeups/s across month, week, and agenda views; stepping through months takes 0.71 ms per frame (against an 8.3 ms budget at 120&nbsp;Hz).</p>
       <p class="src"><a href="https://github.com/benmyles/olo/commit/a5e17ca28">a5e17ca28</a> <time datetime="2026-11-18">18 Nov</time></p>
     </li>
     <li class="grid3">
       <p class="fig"><span class="was">1.9%</span><span class="arrow" aria-hidden="true">→</span><span class="now">0.1%</span></p>
-      <p class="what"><b>An Agent Screen with nothing to do, its share of a core.</b> Its wakes went from 90 a second to 8; from a click to its first new frame, 37 to 42&nbsp;ms.</p>
+      <p class="what"><b>Idle Agent Screen CPU.</b> Wakeups fell from 90/s to 8/s, with 37–42&nbsp;ms from click to first new frame.</p>
       <p class="src"><a href="https://github.com/benmyles/olo/commit/281482885">281482885</a> <time datetime="2026-11-20">20 Nov</time></p>
     </li>
     <li class="grid3">
       <p class="fig"><span class="was">200</span><span class="arrow" aria-hidden="true">→</span><span class="now">0</span></p>
-      <p class="what"><b>A chart drawn again the same, frames in ten seconds.</b> The same picture is never a frame: 8.60% of a processor became&nbsp;0.90%.</p>
+      <p class="what"><b>Unchanged chart redraws per 10&nbsp;s.</b> Identical charts skip redrawing and cut CPU usage from 8.60% to&nbsp;0.90%.</p>
       <p class="src"><a href="https://github.com/benmyles/olo/commit/6069d2d5f">6069d2d5f</a> <time datetime="2026-11-21">21 Nov</time></p>
     </li>
     <li class="grid3">
       <p class="fig"><span class="was">244</span><span class="arrow" aria-hidden="true">→</span><span class="now">44<small> MiB</small></span></p>
-      <p class="what"><b>A window filling a 5K display, its GPU memory</b> once it has rested thirty seconds and isn't the one you're in. It comes back in 1.4 to 3.1 ms when you&nbsp;return.</p>
+      <p class="what"><b>GPU memory for a full-screen 5K window.</b> After 30&nbsp;s unfocused, buffers shrink to 44 MiB and restore in 1.4–3.1 ms when you switch&nbsp;back.</p>
       <p class="src"><a href="https://github.com/benmyles/olo/commit/965bdefd3">965bdefd3</a> <time datetime="2026-11-17">17 Nov</time></p>
     </li>
     <li class="grid3">
       <p class="fig"><span class="was">3.9%</span><span class="arrow" aria-hidden="true">→</span><span class="now">~0</span></p>
-      <p class="what"><b>The command palette at rest, its share of a core,</b> following all 36,873 folders of a home: a folder made or removed costs only what&nbsp;changed.</p>
+      <p class="what"><b>Idle command palette CPU (36,873 watched folders).</b> Adding or removing a folder updates only the affected&nbsp;entry.</p>
       <p class="src"><a href="https://github.com/benmyles/olo/commit/7c02d4d12">7c02d4d12</a> <time datetime="2026-11-14">14 Nov</time></p>
     </li>
   </ol>
-  <p class="ledger-foot">Each is judged in absolute terms: a frame's work against its budget, the processor at rest and while animating, and the wait from a key to its pixel. Never against another&nbsp;toolkit.</p>
+  <p class="ledger-foot">Every number is measured against hardware budgets (8.3 ms per frame at 120&nbsp;Hz, idle and active CPU, and input-to-pixel latency) rather than compared against other&nbsp;toolkits.</p>
 </div></div>
 </section>
 
@@ -363,42 +362,42 @@
 <section class="sec" id="apps" aria-labelledby="apps-h">
 <div class="win"><span class="tab win-tab"><span class="tab-box" aria-hidden="true"></span>Apps<span class="tab-zoom" aria-hidden="true"></span></span><div class="win-body">
   <div class="sec-head">
-    <h2 id="apps-h">Twenty-four apps of its own,<br class="wide"> all on one&nbsp;kit.</h2>
-    <p class="sec-lead">Native through and through: Bluetooth phone profiles, SSH, Telegram's protocol, CalDAV, PDFs, OCR, video and archives are read and spoken in Rust, in process, so the whole desktop looks and behaves as&nbsp;one.</p>
+    <h2 id="apps-h">Twenty-four native apps,<br class="wide"> all on one&nbsp;kit.</h2>
+    <p class="sec-lead">Bluetooth phone profiles, SSH, Telegram's protocol, CalDAV, PDFs, OCR, video, and archives all run in-process in Rust, so every app shares the same controls, shortcuts, and&nbsp;themes.</p>
   </div>
 
   <div class="tracker" id="tracker">
     <div class="tracker-win view">
       <ul class="icons" role="list" id="app-icons">
-        <li><button type="button" data-app="agent-armada" data-w="840" data-h="479" data-shot="a tree of agents and one agent’s live terminal, under the Agent, Board, Pins, Vault, Providers and Screens tabs" aria-haspopup="dialog" data-about="Persistent multi-user agent trees for Claude Code, Codex, Antigravity and Pi with verified resume, fork safety, a Vault every agent of a project shares, remote Token Pool and Agent Screens."><img src="assets/icons/agent-armada.svg" alt="" width="48" height="48" loading="lazy"><span>Olo Agent Armada</span></button><div class="app-more" hidden><p>Runs persistent agent trees (<code>olo-armadad</code> and <code>oa</code>) on local or remote Linux hosts over CNSA&nbsp;2.0 QUIC, authenticating with in-memory <code>op://</code> SSH keys.</p><p>Includes Auto Approve, Keep It Going, Full Permissions, structured approval alerts, daemon-owned jobs with counted resource slots, a Vault every agent of a project shares, unified Providers + Token Pool switching with safe seamless auto-resume, and remote Agent Screens.</p><p>Available on Olo Desktop, standalone Linux Wayland (<code>Olo-Agent-Armada-x86_64.AppImage</code>).</p></div></li>
-        <li><button type="button" data-app="terminal" data-w="840" data-h="479" data-shot="a tab group across two repositories and a worktree, each tab titled by its coding agent" aria-haspopup="dialog" data-about="Shells that outlive upgrades, tab groups and worktrees, pull request badges, Keep It Going and Auto Approve."><img src="assets/icons/terminal.svg" alt="" width="48" height="48" loading="lazy"><span>Terminal</span></button><div class="app-more" hidden><p>Its shells live in <code>olo-termd</code>, apart from the window, so an upgrade or a reload never ends one.</p><p>Worktrees are made in process with libgit2, and a pull request's checks show as a badge on its tab.</p><p>A coding agent titles its own tab. The shell is <code>brush</code>, with <code>olo-complete</code>'s suggestions.</p></div></li>
-        <li><button type="button" data-app="agent-screens" data-w="840" data-h="479" data-shot="an agent's screen, live, with its history and controls" aria-haspopup="dialog" data-about="Headless desktops for agents at 120&nbsp;Hz: watch live, take control, scrub the history, export video."><img src="assets/icons/agent-screens.svg" alt="" width="48" height="48" loading="lazy"><span>Agent Screens</span></button><div class="app-more" hidden><p>Each agent's screen is a whole Olo desktop of its own. It reads windows and web pages as trees and acts by name, never with your pointer.</p><p>Take control with <kbd>⌘K</kbd>; recordings keep only the frames that changed.</p><p>Passwords are shared with a screen one item at a time.</p></div></li>
-        <li><button type="button" data-app="token-pool" data-w="840" data-h="479" data-shot="two subscriptions and their limits, one signed out" aria-haspopup="dialog" data-about="Claude and ChatGPT subscriptions pooled across Claude Code and Codex, here and on your hosts."><img src="assets/icons/token-pool.svg" alt="" width="48" height="48" loading="lazy"><span>Token Pool</span></button><div class="app-more" hidden><p>One window, in three tabs: Accounts, Activity and Service.</p><p>An account joins from the computer's own sign-in, or from one made in your browser for the pool alone.</p><p>Each remote host keeps a pool of its own, managed straight from Olo Agent Armada's Providers tab on Olo Desktop and Linux Wayland.</p></div></li>
-        <li><button type="button" data-app="tracker" data-w="840" data-h="479" data-shot="the Pictures folder in Icon view" aria-haspopup="dialog" data-about="The desktop and spatial folders: Icon, List and Column views, Quick Look, archives, and rex:// hosts."><img src="assets/icons/tracker.svg" alt="" width="48" height="48" loading="lazy"><span>Tracker</span></button><div class="app-more" hidden><p>Folders open spatially, as BeOS's did, each keeping its own view, or in one window.</p><p>Quick Look reads pictures, PDFs, video, documents, spreadsheets and archives (zip, tar, 7z, RAR, ISO and more) in process.</p><p>DiskBackup's Older Versions of a file are in its menu.</p></div></li>
+        <li><button type="button" data-app="agent-armada" data-w="840" data-h="479" data-shot="a tree of agents and one agent’s live terminal, under the Agent, Board, Pins, Vault, Providers and Screens tabs" aria-haspopup="dialog" data-about="Persistent multi-user agent trees for Claude Code, Codex, Antigravity and Pi with verified resume, fork safety, a Vault every agent of a project shares, remote Token Pool and Agent Screens."><img src="assets/icons/agent-armada.svg" alt="" width="48" height="48" loading="lazy"><span>Olo Agent Armada</span></button><div class="app-more" hidden><p>Runs persistent agent trees (<code>olo-armadad</code> and <code>oa</code>) on local or remote Linux hosts over CNSA&nbsp;2.0 QUIC, authenticating with in-memory <code>op://</code> SSH keys.</p><p>Includes Auto Approve, Keep It Going, Full Permissions, approval alerts, daemon-owned jobs with counted resource slots, a shared project Vault, Token Pool and provider switching with automatic resume, and remote Agent Screens.</p><p>Runs on Olo Desktop or standalone on any Linux Wayland desktop (<code>Olo-Agent-Armada-x86_64.AppImage</code>).</p></div></li>
+        <li><button type="button" data-app="terminal" data-w="840" data-h="479" data-shot="a tab group across two repositories and a worktree, each tab titled by its coding agent" aria-haspopup="dialog" data-about="Shells that outlive upgrades, tab groups and worktrees, pull request badges, Keep It Going and Auto Approve."><img src="assets/icons/terminal.svg" alt="" width="48" height="48" loading="lazy"><span>Terminal</span></button><div class="app-more" hidden><p>Shells run in a separate daemon (<code>olo-termd</code>), so reloads and upgrades never kill them.</p><p>Create Git worktrees in-process with libgit2 and see pull request checks as badges on each tab.</p><p>Coding agents set their own tab titles; the default shell is <code>brush</code> with <code>olo-complete</code> suggestions.</p></div></li>
+        <li><button type="button" data-app="agent-screens" data-w="840" data-h="479" data-shot="an agent's screen, live, with its history and controls" aria-haspopup="dialog" data-about="Headless desktops for agents at 120&nbsp;Hz: watch live, take control, scrub the history, export video."><img src="assets/icons/agent-screens.svg" alt="" width="48" height="48" loading="lazy"><span>Agent Screens</span></button><div class="app-more" hidden><p>Each Agent Screen is a full Olo desktop where an agent reads windows and web pages as structured trees and acts by name without touching your pointer.</p><p>Take control with <kbd>⌘K</kbd>; recordings keep only the frames that changed.</p><p>Passwords are shared with a screen one item at a time.</p></div></li>
+        <li><button type="button" data-app="token-pool" data-w="840" data-h="479" data-shot="two subscriptions and their limits, one signed out" aria-haspopup="dialog" data-about="Claude and ChatGPT subscriptions pooled across Claude Code and Codex, here and on your hosts."><img src="assets/icons/token-pool.svg" alt="" width="48" height="48" loading="lazy"><span>Token Pool</span></button><div class="app-more" hidden><p>Manage subscriptions across three tabs (Accounts, Activity, and Service).</p><p>Add accounts from your local sign-in or via a separate browser login for the pool.</p><p>Remote hosts run their own pools, managed from Olo Agent Armada's Providers tab.</p></div></li>
+        <li><button type="button" data-app="tracker" data-w="840" data-h="479" data-shot="the Pictures folder in Icon view" aria-haspopup="dialog" data-about="The desktop and spatial folders: Icon, List, and Column views, Quick Look, and built-in archive browsing."><img src="assets/icons/tracker.svg" alt="" width="48" height="48" loading="lazy"><span>Tracker</span></button><div class="app-more" hidden><p>Folders open spatially, as BeOS's did, each keeping its own view, or in one window.</p><p>Quick Look reads pictures, PDFs, video, documents, spreadsheets and archives (zip, tar, 7z, RAR, ISO and more) in process.</p><p>DiskBackup's Older Versions of a file are in its menu.</p></div></li>
         <li><button type="button" data-app="styled-edit" data-w="840" data-h="479" data-shot="the welcome document, in Markdown, with a table" aria-haspopup="dialog" data-about="Styled text, Markdown and code, tables, pictures, spelling and print; .docx, .odt, .rtf and PDF out."><img src="assets/icons/styled-edit.svg" alt="" width="48" height="48" loading="lazy"><span>StyledEdit</span></button><div class="app-more" hidden><p>Styles are kept in the file's attributes, as BeOS's StyledEdit kept them, so the text itself stays plain.</p><p>Code is highlighted; Page View and a ruler show the printed page.</p><p>It opens and saves <code>.docx</code>, <code>.odt</code>, <code>.rtf</code>, HTML and Markdown.</p></div></li>
-        <li><button type="button" data-app="viewer" data-w="840" data-h="479" data-shot="a picture" aria-haspopup="dialog" data-about="Pictures with OCR text you can select, PDFs you can fill and sign, slide decks, and video decoded on the GPU."><img src="assets/icons/show-image.svg" alt="" width="48" height="48" loading="lazy"><span>Viewer</span></button><div class="app-more" hidden><p>Pictures to crop, rotate, flip and resize; their text is read on the computer.</p><p>PDFs to search and to present full screen, and <code>.pptx</code> decks.</p><p>Video from 0.25× to 2×, and audio.</p></div></li>
-        <li><button type="button" data-app="deskcalc" data-w="276" data-h="248" data-shot="1000 ÷ 120" aria-haspopup="dialog" data-about="BeOS's desk calculator, with scientific keys. It knows the frame budget."><img src="assets/icons/calculator.svg" alt="" width="48" height="48" loading="lazy"><span>DeskCalc</span></button><div class="app-more" hidden><p>Its keys are in the tree an agent reads, as every Olo window's are: an agent presses <b>=</b> by name.</p><p>Here it works out Olo's frame budget: 1000 ÷ 120, in milliseconds.</p></div></li>
-        <li><button type="button" data-app="calendar" data-w="840" data-h="479" data-shot="a week of a made-up month" aria-haspopup="dialog" data-about="Google, Fastmail and CalDAV in one: day, week, month and agenda, invitations, and drafts that wait for your click."><img src="assets/icons/calendar.svg" alt="" width="48" height="48" loading="lazy"><span>Calendar</span></button><div class="app-more" hidden><p>Events are kept as lossless iCalendar, so what another calendar wrote comes back as it was.</p><p>Drag to move or resize; answer invitations; set reminders.</p><p>Deskbar's widgets show what's next.</p></div></li>
-        <li><button type="button" data-app="todo" data-w="840" data-h="479" data-shot="Today's tasks, one open beside them" aria-haspopup="dialog" data-about="Task lists as .ics: Today, Upcoming, Kanban boards, reminders, and quick entry from the palette."><img src="assets/icons/todo.svg" alt="" width="48" height="48" loading="lazy"><span>To-Do</span></button><div class="app-more" hidden><p>Lists of your own beside Today, Upcoming, All and Done, as a list or a board.</p><p>Quick entry understands plain words; tasks take reminders and attachments.</p><p>And Deskbar widgets.</p></div></li>
-        <li><button type="button" data-app="passwords" data-w="840" data-h="479" data-shot="an unlocked vault, an item open" aria-haspopup="dialog" data-about="An encrypted vault with passkeys, one-time codes and SSH keys, a drop-in op command, and sharing with agents' screens."><img src="assets/icons/passwords.svg" alt="" width="48" height="48" loading="lazy"><span>Passwords</span></button><div class="app-more" hidden><p>The vault is yours, on the computer, sealed with XChaCha20-Poly1305; sync with 1Password accounts is optional, and reviewed.</p><p>Scan a QR code to set up a one-time code.</p><p>An SSH agent for the session, and items shared with an agent's screen one at a time.</p></div></li>
-        <li><button type="button" data-app="phone" data-w="840" data-h="479" data-shot="a conversation in Messages" aria-haspopup="dialog" data-about="Your iPhone or Android phone over Bluetooth, nothing installed on it: messages, contacts, calls and music."><img src="assets/icons/phone.svg" alt="" width="48" height="48" loading="lazy"><span>Phone</span></button><div class="app-more" hidden><p>Bluetooth's own profiles, spoken natively: MAP, PBAP, ANCS and HFP.</p><p>One-time codes that arrive by text or email go straight to the tab that's waiting for them.</p></div></li>
-        <li><button type="button" data-app="telegram" data-w="840" data-h="479" data-shot="a group chat with a poll" aria-haspopup="dialog" data-about="A Telegram client written in Rust: folders, forums, voice notes, stickers and replies from a notification."><img src="assets/icons/telegram.svg" alt="" width="48" height="48" loading="lazy"><span>Telegram</span></button><div class="app-more" hidden><p>It speaks Telegram's protocol (MTProto) itself, in pure Rust.</p><p>Unknown Senders kept apart, and an outbox that survives restarts.</p><p>Voice notes in Ogg Opus; Lottie and WebM stickers.</p></div></li>
-        <li><button type="button" data-app="weather" data-w="840" data-h="479" data-shot="a place's forecast, and its assistant's questions" aria-haspopup="dialog" data-about="Forty-four forecast layers, timelines down to the cloud base, and an assistant that marks the hours that suit you."><img src="assets/icons/weather.svg" alt="" width="48" height="48" loading="lazy"><span>Weather</span></button><div class="app-more" hidden><p>Forecasts from tomorrow.io, hour by hour.</p><p>Ask the assistant when to go for a run, and its answer is marked on the charts.</p><p>And Deskbar widgets.</p></div></li>
-        <li><button type="button" data-app="screenshot" data-w="590" data-h="312" data-shot="its window, ready to take the screen" aria-haspopup="dialog" data-about="The screen, a window or a region, a colour picker, and recordings in H.264 or AV1 that take only changed frames."><img src="assets/icons/screenshot.svg" alt="" width="48" height="48" loading="lazy"><span>Screenshot</span></button><div class="app-more" hidden><p>Recordings are MP4s, encoded on the GPU, or on the processor where there's none.</p><p>What you take goes to the clipboard, or to a folder you choose.</p></div></li>
-        <li><button type="button" data-app="activity" data-w="880" data-h="499" data-shot="its Processes, a build at work" aria-haspopup="dialog" data-about="Processes, the supervisor, every engine of every GPU, sensors, fans and battery, with graphs you can click back through."><img src="assets/icons/activity.svg" alt="" width="48" height="48" loading="lazy"><span>Activity Monitor</span></button><div class="app-more" hidden><p>Overview, CPU, memory and zram, disks, network, displays and inputs, and kernel tunables beside them.</p><p>The Supervisor keeps the desktop smooth: it lowers builds and indexers, and says when a process spins or leaks.</p><p>Inspect any process: its threads, files, memory and limits.</p></div></li>
-        <li><button type="button" data-app="doctor" data-w="840" data-h="479" data-shot="its findings, each with its fix" aria-haspopup="dialog" data-about="What is wrong with the computer and what could be better, by how much it matters, each with a button that fixes it."><img src="assets/icons/doctor.svg" alt="" width="48" height="48" loading="lazy"><span>Olo Doctor</span></button><div class="app-more" hidden><p>It looks at the whole computer: drivers, disks, backups and services.</p><p>What you don't care about, Ignore, and it stays ignored.</p></div></li>
-        <li><button type="button" data-app="updates" data-w="840" data-h="479" data-shot="updates waiting, with their advisories" aria-haspopup="dialog" data-about="Fedora's updates through DNF5, with advisories and changelogs, offline updates, Undo and version upgrades."><img src="assets/icons/software-update.svg" alt="" width="48" height="48" loading="lazy"><span>OS Updates</span></button><div class="app-more" hidden><p>It speaks to the DNF5 daemon itself: no <code>dnf</code> command runs underneath.</p><p>Security advisories with their CVEs; Copr and RPM Fusion repositories.</p><p>Undo takes back a whole transaction.</p></div></li>
-        <li><button type="button" data-app="logs" data-w="840" data-h="479" data-shot="the journal, a GPU reset among its lines" aria-haspopup="dialog" data-about="The systemd journal and agents' screens' logs, live, with a query language and Show in Context."><img src="assets/icons/logs.svg" alt="" width="48" height="48" loading="lazy"><span>Log Viewer</span></button><div class="app-more" hidden><p>It reads the journal's files itself, and follows them as they grow.</p><p>Syntax highlighting picks out what matters in a line; Show in Context brings back the lines around one.</p></div></li>
-        <li><button type="button" data-app="drive-setup" data-w="840" data-h="479" data-shot="a disk's map and its partitions" aria-haspopup="dialog" data-about="Disks and partitions: LUKS, format, resize, write an image and benchmark."><img src="assets/icons/drive-setup.svg" alt="" width="48" height="48" loading="lazy"><span>DriveSetup</span></button><div class="app-more" hidden><p>A map of each disk, its partitions to scale.</p><p>Everything through UDisks2.</p><p>Write an image to a stick, and benchmark a disk.</p></div></li>
+        <li><button type="button" data-app="viewer" data-w="840" data-h="479" data-shot="a picture" aria-haspopup="dialog" data-about="Pictures with OCR text you can select, PDFs you can fill and sign, slide decks, and video decoded on the GPU."><img src="assets/icons/show-image.svg" alt="" width="48" height="48" loading="lazy"><span>Viewer</span></button><div class="app-more" hidden><p>Crop, rotate, flip, and resize images, or copy text from them with local OCR.</p><p>Search, fill, sign, and present PDFs full screen, and open <code>.pptx</code> decks.</p><p>Play audio or GPU-decoded video from 0.25× to 2× speed.</p></div></li>
+        <li><button type="button" data-app="deskcalc" data-w="276" data-h="248" data-shot="1000 ÷ 120" aria-haspopup="dialog" data-about="BeOS-style desk calculator with scientific keys."><img src="assets/icons/calculator.svg" alt="" width="48" height="48" loading="lazy"><span>DeskCalc</span></button><div class="app-more" hidden><p>Like every Olo window, DeskCalc exposes its buttons in the control tree so agents can click <b>=</b> by name.</p><p>The screenshot shows Olo's frame budget at 120&nbsp;Hz (1000 ÷ 120&nbsp;ms).</p></div></li>
+        <li><button type="button" data-app="calendar" data-w="840" data-h="479" data-shot="a week of a made-up month" aria-haspopup="dialog" data-about="Google, Fastmail and CalDAV in one: day, week, month and agenda, invitations, and drafts that wait for your click."><img src="assets/icons/calendar.svg" alt="" width="48" height="48" loading="lazy"><span>Calendar</span></button><div class="app-more" hidden><p>Stores events as lossless iCalendar so fields from other calendar apps round-trip untouched.</p><p>Drag to move or resize events, answer invitations, set reminders, and view upcoming events in Deskbar.</p></div></li>
+        <li><button type="button" data-app="todo" data-w="840" data-h="479" data-shot="Today's tasks, one open beside them" aria-haspopup="dialog" data-about="Task lists as .ics: Today, Upcoming, Kanban boards, reminders, and quick entry from the palette."><img src="assets/icons/todo.svg" alt="" width="48" height="48" loading="lazy"><span>To-Do</span></button><div class="app-more" hidden><p>Lists of your own beside Today, Upcoming, All and Done, as a list or a board.</p><p>Quick entry understands plain words; tasks take reminders and attachments, and pin to Deskbar.</p></div></li>
+        <li><button type="button" data-app="passwords" data-w="840" data-h="479" data-shot="an unlocked vault, an item open" aria-haspopup="dialog" data-about="An encrypted vault with passkeys, one-time codes and SSH keys, a drop-in op command, and sharing with agents' screens."><img src="assets/icons/passwords.svg" alt="" width="48" height="48" loading="lazy"><span>Passwords</span></button><div class="app-more" hidden><p>Your vault stays local and encrypted with XChaCha20-Poly1305. Optional 1Password sync lets you review each change before syncing.</p><p>Scan a QR code to set up a one-time code.</p><p>An SSH agent for the session, and items shared with an agent's screen one at a time.</p></div></li>
+        <li><button type="button" data-app="phone" data-w="840" data-h="479" data-shot="a conversation in Messages" aria-haspopup="dialog" data-about="Your iPhone or Android phone over Bluetooth, nothing installed on it: messages, contacts, calls and music."><img src="assets/icons/phone.svg" alt="" width="48" height="48" loading="lazy"><span>Phone</span></button><div class="app-more" hidden><p>Implements native Bluetooth profiles (MAP, PBAP, ANCS, and HFP) with no companion app required.</p><p>Verification codes from SMS or email are offered straight to the tab waiting for them.</p></div></li>
+        <li><button type="button" data-app="telegram" data-w="840" data-h="479" data-shot="a group chat with a poll" aria-haspopup="dialog" data-about="A Telegram client written in Rust: folders, forums, voice notes, stickers and replies from a notification."><img src="assets/icons/telegram.svg" alt="" width="48" height="48" loading="lazy"><span>Telegram</span></button><div class="app-more" hidden><p>Implements Telegram's MTProto protocol in pure Rust.</p><p>Separates unknown senders, keeps an outbox that survives restarts, and supports Ogg Opus voice notes plus Lottie and WebM stickers.</p></div></li>
+        <li><button type="button" data-app="weather" data-w="840" data-h="479" data-shot="a place's forecast, and its assistant's questions" aria-haspopup="dialog" data-about="Forty-four forecast layers, timelines down to the cloud base, and an assistant that marks the hours that suit you."><img src="assets/icons/weather.svg" alt="" width="48" height="48" loading="lazy"><span>Weather</span></button><div class="app-more" hidden><p>Forecasts from tomorrow.io, hour by hour.</p><p>Ask the assistant when to go for a run, and its answer is marked on the charts; forecasts can pin to Deskbar too.</p></div></li>
+        <li><button type="button" data-app="screenshot" data-w="590" data-h="312" data-shot="its window, ready to take the screen" aria-haspopup="dialog" data-about="The screen, a window or a region, a colour picker, and recordings in H.264 or AV1 that take only changed frames."><img src="assets/icons/screenshot.svg" alt="" width="48" height="48" loading="lazy"><span>Screenshot</span></button><div class="app-more" hidden><p>Records MP4 video using hardware GPU encoding (falling back to CPU when unavailable) and saves captures to your clipboard or a chosen folder.</p></div></li>
+        <li><button type="button" data-app="activity" data-w="880" data-h="499" data-shot="its Processes, a build at work" aria-haspopup="dialog" data-about="Processes, the supervisor, every engine of every GPU, sensors, fans and battery, with graphs you can click back through."><img src="assets/icons/activity.svg" alt="" width="48" height="48" loading="lazy"><span>Activity Monitor</span></button><div class="app-more" hidden><p>Monitor CPU, memory and zram, disks, network, displays, inputs, and kernel tunables.</p><p>The built-in Supervisor deprioritises heavy builds and indexers to keep the desktop responsive and alerts you when a process spins or leaks memory.</p><p>Inspect any process: its threads, files, memory and limits.</p></div></li>
+        <li><button type="button" data-app="doctor" data-w="840" data-h="479" data-shot="its findings, each with its fix" aria-haspopup="dialog" data-about="System health checks ranked by severity, with one-click fixes."><img src="assets/icons/doctor.svg" alt="" width="48" height="48" loading="lazy"><span>Olo Doctor</span></button><div class="app-more" hidden><p>Checks drivers, disks, backups, and services across your machine.</p><p>Click Ignore on any finding you want to leave as is.</p></div></li>
+        <li><button type="button" data-app="updates" data-w="840" data-h="479" data-shot="updates waiting, with their advisories" aria-haspopup="dialog" data-about="Fedora's updates through DNF5, with advisories and changelogs, offline updates, Undo and version upgrades."><img src="assets/icons/software-update.svg" alt="" width="48" height="48" loading="lazy"><span>OS Updates</span></button><div class="app-more" hidden><p>Talks directly to the DNF5 daemon instead of wrapping the <code>dnf</code> CLI.</p><p>Shows CVE security advisories, supports Copr and RPM Fusion repositories, and lets you undo full transactions.</p></div></li>
+        <li><button type="button" data-app="logs" data-w="840" data-h="479" data-shot="the journal, a GPU reset among its lines" aria-haspopup="dialog" data-about="The systemd journal and agents' screens' logs, live, with a query language and Show in Context."><img src="assets/icons/logs.svg" alt="" width="48" height="48" loading="lazy"><span>Log Viewer</span></button><div class="app-more" hidden><p>Reads and tails systemd journal files directly.</p><p>Syntax highlighting makes log lines easy to scan, and Show in Context jumps from a filtered match to the surrounding entries.</p></div></li>
+        <li><button type="button" data-app="drive-setup" data-w="840" data-h="479" data-shot="a disk's map and its partitions" aria-haspopup="dialog" data-about="Disks and partitions: LUKS, format, resize, write an image and benchmark."><img src="assets/icons/drive-setup.svg" alt="" width="48" height="48" loading="lazy"><span>DriveSetup</span></button><div class="app-more" hidden><p>Draws each disk's partitions to scale via UDisks2.</p><p>Unlock LUKS volumes, format or resize partitions, flash disk images to USB drives, and run disk benchmarks.</p></div></li>
         <li><button type="button" data-app="disk-usage" data-w="840" data-h="479" data-shot="a home folder as a sunburst" aria-haspopup="dialog" data-about="Where the space went, as a sunburst, with a Collector and an undoable Trash."><img src="assets/icons/disk-usage.svg" alt="" width="48" height="48" loading="lazy"><span>DiskUsage</span></button><div class="app-more" hidden><p>Click a ring to go into a folder, the middle to come back.</p><p>Drag what you don't need into the Collector, then move it to the Trash, which can be undone.</p></div></li>
-        <li><button type="button" data-app="diskbackup" data-w="730" data-h="320" data-shot="where to back up to, as it first asks" aria-haspopup="dialog" data-about="Continuous, versioned, deduplicated and encrypted backups to a folder or Google Drive, with Older Versions in Tracker."><img src="assets/icons/diskbackup.svg" alt="" width="48" height="48" loading="lazy"><span>DiskBackup</span></button><div class="app-more" hidden><p>Only what changed, in FastCDC chunks, compressed with zstd and sealed with XChaCha20-Poly1305.</p><p>Your home folder by default, leaving out what can be downloaded or built again.</p><p>Fast and full validation, and speed limits.</p></div></li>
-        <li><button type="button" data-app="speed-test" data-w="770" data-h="712" data-shot="a test's results, with the connection's own numbers" aria-haspopup="dialog" data-about="Download, upload and latency under load, with the kernel's own view of the connection."><img src="assets/icons/speed-test.svg" alt="" width="48" height="48" loading="lazy"><span>Speed Test</span></button><div class="app-more" hidden><p>Against Cloudflare's speed test servers, four connections each way.</p><p>Beside its numbers, the kernel's own (<code>TCP_INFO</code>, BBRv3) and the server's diagnostics.</p></div></li>
-        <li><button type="button" data-app="kache" data-w="840" data-h="479" data-shot="the build cache at work, by the hour" aria-haspopup="dialog" data-about="A dashboard for Rust's build cache: why each miss missed, by the hour."><img src="assets/icons/kache.svg" alt="" width="48" height="48" loading="lazy"><span>Kache</span></button><div class="app-more" hidden><p>Kache keeps what Rust builds made, so what was built once isn't built again.</p><p>Its slots and tests, its settings as sliders, and a Deskbar widget.</p></div></li>
+        <li><button type="button" data-app="diskbackup" data-w="730" data-h="320" data-shot="where to back up to, as it first asks" aria-haspopup="dialog" data-about="Continuous, versioned, deduplicated and encrypted backups to a folder or Google Drive, with Older Versions in Tracker."><img src="assets/icons/diskbackup.svg" alt="" width="48" height="48" loading="lazy"><span>DiskBackup</span></button><div class="app-more" hidden><p>Backs up only changed FastCDC chunks, compressed with zstd and encrypted with XChaCha20-Poly1305.</p><p>Defaults to your Home folder while skipping caches and rebuildable files, with fast or full verification and bandwidth limits.</p></div></li>
+        <li><button type="button" data-app="speed-test" data-w="770" data-h="712" data-shot="a test's results, with the connection's own numbers" aria-haspopup="dialog" data-about="Download, upload, and latency under load, alongside Linux kernel TCP stats."><img src="assets/icons/speed-test.svg" alt="" width="48" height="48" loading="lazy"><span>Speed Test</span></button><div class="app-more" hidden><p>Tests four parallel connections each way against Cloudflare's servers, displaying Linux kernel diagnostics (<code>TCP_INFO</code>, BBRv3) alongside server stats.</p></div></li>
+        <li><button type="button" data-app="kache" data-w="840" data-h="479" data-shot="the build cache at work, by the hour" aria-haspopup="dialog" data-about="A dashboard for Rust's build cache showing hourly hit rates and miss causes."><img src="assets/icons/kache.svg" alt="" width="48" height="48" loading="lazy"><span>Kache</span></button><div class="app-more" hidden><p>Kache caches compiled Rust artifacts so unchanged crates aren't rebuilt.</p><p>Inspect active build slots and test caches, tune cache limits with sliders, and pin live status to Deskbar.</p></div></li>
       </ul>
       <p class="tracker-status" id="tracker-status" aria-live="polite"><span class="ts-count">24 items</span><span class="ts-about" id="ts-about"><span class="hover-only">Point at an app to read what it does; open it for more, and a picture.</span><span class="touch-only">Tap an app to read what it does.</span></span></p>
     </div>
   </div>
-  <p class="apps-also">And <b>Preferences</b>, twenty-nine panels the palette opens to any single setting, and <b>Notifications</b>, with an inbox and snooze. Google Chrome and Slack come set up to run as Wayland programs; GTK, Qt and Electron programs follow Olo's&nbsp;colours.</p>
+  <p class="apps-also">Also includes 29 <b>Preferences</b> panels (every setting searchable from the command palette) and <b>Notifications</b> with an inbox and snooze. Google Chrome and Slack run natively on Wayland, and GTK, Qt, and Electron apps follow Olo's colour&nbsp;scheme.</p>
 </div></div>
 </section>
 
@@ -407,7 +406,7 @@
 <div class="win"><span class="tab win-tab"><span class="tab-box" aria-hidden="true"></span>Looks<span class="tab-zoom" aria-hidden="true"></span></span><div class="win-body">
   <div class="sec-head">
     <h2 id="looks-h">Five classic looks,<br class="wide"> twenty&#8209;three colour&nbsp;schemes.</h2>
-    <p class="sec-lead">Each look brings its own window frames, icons and wallpaper; each scheme recolours them, in light, dark and night. Pixel-exact at 1×, 1.25×, 1.5×, 1.75× and 2×: Olo never resamples a&nbsp;picture.</p>
+    <p class="sec-lead">Each look brings its own window frames, icons and wallpaper; each scheme recolours them, in light, dark and night. Everything renders pixel-exact at 1×, 1.25×, 1.5×, 1.75×, and 2× without bitmap&nbsp;resampling.</p>
   </div>
   <div class="looks grid3">
     <div class="looks-pick view" role="radiogroup" aria-label="Look">
@@ -442,10 +441,10 @@
       <p class="pick-head" aria-hidden="true">Icon set</p>
       <label><input type="radio" name="iconset" value="classic" data-about="After BeOS: glossy, bright and friendly." checked><span class="lk lk-set"><b>Classic</b><small>glossy, bright and friendly</small></span></label>
       <label><input type="radio" name="iconset" value="platinum" data-about="After Mac OS 9: black outlines, lilac greys."><span class="lk lk-set"><b>Platinum</b><small>black outlines, lilac greys</small></span></label>
-      <label><input type="radio" name="iconset" value="beos" data-about="As BeOS R5 drew its icons: flat faces in its 8-bit colours, black outlines."><span class="lk lk-set"><b>BeOS</b><small>R5's 8-bit colours</small></span></label>
-      <label><input type="radio" name="iconset" value="amiga" data-about="As Workbench drew its icons: flat faces in a screen's sixteen pens, black outlines."><span class="lk lk-set"><b>AmigaOS</b><small>a screen's sixteen pens</small></span></label>
+      <label><input type="radio" name="iconset" value="beos" data-about="BeOS R5's 8-bit palette with flat faces and black outlines."><span class="lk lk-set"><b>BeOS</b><small>R5's 8-bit colours</small></span></label>
+      <label><input type="radio" name="iconset" value="amiga" data-about="Amiga Workbench style: flat faces in a 16-colour palette with black outlines."><span class="lk lk-set"><b>AmigaOS</b><small>a screen's sixteen pens</small></span></label>
       <label><input type="radio" name="iconset" value="aqua" data-about="After Mac OS X's Aqua: shinier and bluer, with soft outlines."><span class="lk lk-set"><b>Aqua</b><small>shinier and bluer</small></span></label>
-      <label><input type="radio" name="iconset" value="flat" data-about="Modern and flat: each thing seen straight on, in plain faces, no outlines. Any look can wear it."><span class="lk lk-set"><b>Flat</b><small>plain faces, for any look</small></span></label>
+      <label><input type="radio" name="iconset" value="flat" data-about="Flat, front-facing icons with solid fills and no outlines; works with any look."><span class="lk lk-set"><b>Flat</b><small>plain faces, for any look</small></span></label>
     </div>
     <div class="iconset span2" id="iconset">
       <ul class="iconset-icons view" role="list" aria-label="Sixteen of Olo's icons, in the Classic set" id="iconset-icons">
@@ -467,7 +466,7 @@
         <li><i style="--i: 15"></i><span>Olo Agent Armada</span></li>
       </ul>
       <p class="iconset-about" id="iconset-about" aria-live="polite"><b>Classic.</b> After BeOS: glossy, bright and friendly.</p>
-      <p class="looks-note">This page has Olo's three modes too, in the Deskbar: light, dark, and night, which warms the whole screen as Olo's night light&nbsp;does.</p>
+      <p class="looks-note">Try Olo's three appearance modes in Deskbar: Light, Dark, and Night (which warms the screen like Olo's night&nbsp;light).</p>
     </div>
   </div>
 </div></div>
@@ -498,9 +497,9 @@
   <div class="install grid3">
     <div class="install-steps">
       <ol class="steps">
-        <li><b>Agree, then Begin.</b> The Installer is one full-screen program, after BeOS's own. It installs what Olo needs from Fedora, downloads Olo and checks it, and puts it in your home&nbsp;folder.</li>
+        <li><b>Agree, then Begin.</b> The full-screen Installer (inspired by BeOS) installs Fedora dependencies, downloads and verifies Olo, and puts it in your home&nbsp;folder.</li>
         <li><b>Log out, choose Olo.</b> If you like, it also installs Olo's own login screen and boot splash. GNOME stays installed and&nbsp;untouched.</li>
-        <li><b>Upgrade from the tray.</b> Deskbar checks for releases and offers each one; its Upgrade installs it and reloads in&nbsp;place.</li>
+        <li><b>Upgrade from the tray.</b> Deskbar checks for new releases and offers an Upgrade button in the tray that installs the update and reloads the desktop in&nbsp;place.</li>
       </ol>
       <details class="more">
         <summary>Or run Olo Agent Armada standalone on any Linux Wayland desktop</summary>
@@ -528,11 +527,11 @@
   <div class="caveat grid3">
     <div>
       <h3>Olo is beta software</h3>
-      <p>It is developed and tested on a few computers, a Lenovo ThinkPad P1 Gen 9 above all, on Fedora 44 and 45. On hardware it hasn't met yet, expect rough edges: a special key that does nothing, a touchpad that needs tuning, a display mode not offered&nbsp;yet.</p>
+      <p>Olo is developed and tested mainly on a Lenovo ThinkPad P1 Gen 9 running Fedora 44 and 45. On untested hardware, expect rough edges like unmapped function keys, untuned touchpads, or missing display&nbsp;modes.</p>
     </div>
     <div class="span2">
-      <h3>Make your computer one it knows</h3>
-      <p>The <code>olo-hardware</code> skill has your coding agent read what your computer has, compare it with what Olo supports, agree with you what to do, then build, test and measure it, as the ThinkPad's support was&nbsp;made.</p>
+      <h3>Add support for your hardware</h3>
+      <p>The <code>olo-hardware</code> skill lets your coding agent inspect your machine, compare it against what Olo supports, agree on a plan with you, and build and test the missing&nbsp;support.</p>
 <pre class="code"><span class="ln"><span class="p">$</span> claude <span class="nb">--model claude-opus-5-5</span> <span class="nb">--effort xhigh</span>   <span class="c nb"># then: /olo-hardware</span></span></pre>
     </div>
   </div>
@@ -652,8 +651,8 @@
     </div>
   </div>
   <div class="about-text view">
-    <p>Olo carries others' work under their own licences: Smithay, the Noto fonts and Sora, Haiku's cursors, code that began in Zed's GPUI (the Interface Kit's renderer, Olo's own now), and the crates listed in its source. It was called Tabula until October&nbsp;2026.</p>
-    <p class="foot-weight" id="foot-weight">This page weighs what the Deskbar says, and does nothing while you read it.</p>
+    <p>Olo includes third-party open-source components under their own licences: Smithay, the Noto and Sora fonts, Haiku's cursors, a renderer forked from Zed's GPUI, and the Rust crates listed in the repository. Previously named Tabula until October&nbsp;2026.</p>
+    <p class="foot-weight" id="foot-weight">Page weight is measured in your browser as assets load; nothing runs at rest except the Deskbar clock once a minute.</p>
   </div>
   <nav class="about-links" aria-label="More">
     <a class="button" href="assets/manual.html" data-manual>User’s Guide</a>

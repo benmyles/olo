@@ -62,7 +62,7 @@
     });
     var kb = Math.max(1, Math.round(bytes / 1024));
     var w = kb >= 1024 ? (kb / 1024).toFixed(1) + " MB" : kb + " KB";
-    $("#foot-weight").textContent = "This page, measured as it loaded in your browser: " + w + " in " + files + " files so far (pictures come as you reach them). Nothing runs while you read it but the Deskbar's clock, once a minute.";
+    $("#foot-weight").textContent = "Loaded " + w + " across " + files + " files so far (images load lazily as you scroll). Nothing runs while you read except the Deskbar clock once a minute.";
   }
   if (window.performance && performance.getEntriesByType) {
     count(performance.getEntriesByType("navigation").concat(performance.getEntriesByType("resource")));
@@ -405,7 +405,7 @@
   var aboutSet = function (look) {
     showSet();
     var r = $('input[name="iconset"]:checked'), name = $("b", r.parentNode).textContent, about = $("#iconset-about");
-    var said = " " + (look === "tokyo-night" ? "Tokyo Night wears Classic's icons, as every colour scheme does. " : "") + r.dataset.about;
+    var said = " " + (look === "tokyo-night" ? "Tokyo Night uses Classic's icons, like every colour scheme. " : "") + r.dataset.about;
     $("#iconset-icons").setAttribute("aria-label", "Sixteen of Olo's icons, in the " + name + " set");
     // (Unchanged, left alone: it is read out when it changes.)
     if (about.textContent === name + "." + said) return;
