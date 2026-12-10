@@ -16,42 +16,11 @@ use std::path::{Path, PathBuf};
 /// The marker under `share/olo` naming what installed Olo.
 pub const INSTALLED_BY: &str = "installed-by";
 
-/// What Olo needs, by Fedora's name (`olo_doctor::needs::PACKAGES`), as
-/// Ubuntu 26.04 names it: the `olo` package's `Depends`.
-pub const DEPENDS: &[(&str, &str)] = &[
-    ("libwayland-server", "libwayland-server0"),
-    ("libwayland-client", "libwayland-client0"),
-    ("mesa-dri-drivers", "libgl1-mesa-dri"),
-    ("mesa-vulkan-drivers", "mesa-vulkan-drivers"),
-    ("vulkan-loader", "libvulkan1"),
-    ("mesa-libEGL", "libegl1, libegl-mesa0"),
-    ("mesa-libgbm", "libgbm1"),
-    ("libseat", "libseat1"),
-    ("libdisplay-info", "libdisplay-info3"),
-    ("libinput", "libinput10"),
-    ("libwacom", "libwacom9"),
-    ("pixman", "libpixman-1-0"),
-    ("lua-libs", "liblua5.4-0"),
-    ("libgudev", "libgudev-1.0-0"),
-    ("kmod-libs", "libkmod2"),
-    ("pipewire", "pipewire"),
-    ("pipewire-libs", "libpipewire-0.3-0t64"),
-    ("wireplumber", "wireplumber"),
-    ("xdg-desktop-portal", "xdg-desktop-portal"),
-    ("polkit", "polkitd"),
-    ("NetworkManager", "network-manager"),
-    ("bluez", "bluez"),
-    ("upower", "upower"),
-    ("accountsservice", "accountsservice"),
-    ("google-noto-sans-cjk-vf-fonts", "fonts-noto-cjk"),
-];
-
-/// What Olo's programs link that Fedora's every desktop has, so its list
-/// doesn't name it, and Ubuntu's minimal install doesn't: found by `ldd`
-/// on every program, installed from the package in a clean Ubuntu 26.04
-/// (2026-12-10: 41 programs, `olo-app-server` among them, wanted
-/// `libxkbcommon.so.0`).
-pub const UBUNTU_ONLY_DEPENDS: &[&str] = &["libxkbcommon0"];
+/// What Olo needs, by Ubuntu's names: Olo Doctor's own list
+/// (`apps/doctor/src/needs.rs`, read here as a module, so the package
+/// depends on what Doctor checks without building Doctor).
+#[path = "../../../apps/doctor/src/needs.rs"]
+pub mod needs;
 
 /// Debian's name for a machine (`uname -m`'s).
 pub fn deb_arch(machine: &str) -> Option<&'static str> {
@@ -127,7 +96,13 @@ pub fn olo_entries(olo: &Path) -> io::Result<Vec<Entry>> {
     bins.sort_by_key(|e| e.file_name());
     for e in bins {
         let name = e.file_name().to_string_lossy().into_owned();
-        let to = if name == "pam_olo_keyring.so" {
+        // (OS Updates installs and upgrades through dnf: on Ubuntu it
+        // could only fail, so it isn't installed. Olo's apps are listed by
+        // their programs, `olo_xdg::apps::OUR_APPS`: without its program
+        // it isn't shown.)
+        let to = if name == "olo-updates" {
+            continue;
+        } else if name == "pam_olo_keyring.so" {
             format!("usr/lib/olo/{name}")
         } else if (name.starts_with("olo-") && !name.contains('.')) || name == "oa" || name == "libpam_olo_face.so" {
             format!("usr/bin/{name}")

@@ -9,7 +9,7 @@ fn stage(root: &Path) -> std::path::PathBuf {
     for d in ["bin", "share/olo/icons", "system/session", "system/udev"] {
         std::fs::create_dir_all(olo.join(d)).unwrap();
     }
-    for b in ["olo-session", "olo-app-server", "oa", "pam_olo_keyring.so", "libpam_olo_face.so", "olo-scx-lavd.debug"] {
+    for b in ["olo-session", "olo-app-server", "olo-updates", "pam_olo_keyring.so", "libpam_olo_face.so", "olo-scx-lavd.debug"] {
         std::fs::write(olo.join("bin").join(b), b"\x7fELF").unwrap();
     }
     std::fs::write(olo.join("share/olo/icons/a.svg"), "<svg/>").unwrap();
@@ -51,7 +51,6 @@ fn dpkg_reads_the_package_and_its_files_are_in_place() {
     let files = dpkg_deb(&["--contents", deb.to_str().unwrap()]).unwrap();
     for f in [
         "usr/bin/olo-session",
-        "usr/bin/oa",
         "usr/bin/libpam_olo_face.so",
         "usr/lib/olo/pam_olo_keyring.so",
         "usr/share/olo/icons/a.svg",
@@ -63,19 +62,17 @@ fn dpkg_reads_the_package_and_its_files_are_in_place() {
         assert!(files.lines().any(|l| l.ends_with(&format!(" {f}"))), "{f} missing:\n{files}");
     }
     assert!(!files.contains("olo-scx-lavd.debug"), "{files}");
+    assert!(!files.contains("olo-updates"), "OS Updates speaks dnf: not on Ubuntu\n{files}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Every package Olo Doctor says Olo needs has its Debian name in the
-/// package's Depends: a need added for Fedora alone would leave the
-/// .deb installing without it.
+/// Every package Olo Doctor says Olo needs has its Ubuntu name: a need
+/// added for Fedora alone would leave the .deb installing without it, and
+/// Doctor on Ubuntu not checking it.
 #[test]
-fn every_need_has_a_debian_name() {
-    let needs = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/doctor/src/needs.rs")).unwrap();
-    let list = needs.split("pub const PACKAGES").nth(1).unwrap().split("];").next().unwrap();
-    let fedora: Vec<&str> = list.lines().map(str::trim).filter(|l| l.starts_with('"')).map(|l| l.trim_end_matches(',').trim_matches('"')).collect();
-    assert!(!fedora.is_empty());
-    for name in fedora {
-        assert!(olo_deb::DEPENDS.iter().any(|(f, _)| *f == name), "{name} has no Debian name in olo_deb::DEPENDS");
+fn every_need_has_an_ubuntu_name() {
+    use olo_deb::needs::{PACKAGES, UBUNTU};
+    for name in PACKAGES {
+        assert!(UBUNTU.iter().any(|(f, u)| f == name && !u.is_empty()), "{name} has no Ubuntu name in apps/doctor/src/needs.rs's UBUNTU");
     }
 }

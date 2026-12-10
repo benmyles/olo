@@ -8,7 +8,7 @@
 //! `olo_V_ARCH.deb` and `olo-wallpapers_V_all.deb` in DIR and prints
 //! their paths.
 
-use olo_deb::{DEPENDS, Package, UBUNTU_ONLY_DEPENDS, deb_arch, olo_entries, wallpaper_entries, write};
+use olo_deb::{Package, deb_arch, needs, olo_entries, wallpaper_entries, write};
 use std::path::PathBuf;
 
 fn option(args: &[String], flag: &str) -> Option<String> {
@@ -30,7 +30,7 @@ fn run(args: &[String]) -> Result<(), String> {
         version: version.clone(),
         arch: arch.into(),
         maintainer: maintainer.clone(),
-        depends: DEPENDS.iter().map(|(_, d)| *d).chain(UBUNTU_ONLY_DEPENDS.iter().copied()).map(str::to_owned).collect(),
+        depends: needs::ubuntu_packages().map(str::to_owned).collect(),
         recommends: vec!["olo-wallpapers".into()],
         section: "x11".into(),
         summary: "desktop for Linux in the spirit of BeOS".into(),

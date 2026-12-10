@@ -1,8 +1,10 @@
-# Olo as a Debian package (not built)
+# Olo as a Debian package
 
-**Not built.** A proposal for Ben to agree, change or turn down before any
-code is written. It covers a `.deb` of Olo for Debian 13 and Ubuntu 26.04,
-published beside the Fedora release.
+**Built in part, not released.** A `.deb` of Olo for Ubuntu 26.04, made
+by `tools/release.sh` beside the Fedora release's archives. The
+proposal's first draft (2026-12-10) aimed at Debian 13 as well; Debian
+13's libinput (1.28) has no plugin system, which app_server calls, so
+the package is for Ubuntu 26.04 alone.
 
 ## What Olo assumes today
 
@@ -30,95 +32,96 @@ published beside the Fedora release.
 The udev rules, systemd units, sysusers and tmpfiles files carry over;
 only their paths under `/usr/lib` are checked again.
 
-## Proposal
+## What is built
 
-### Two packages, built on Debian
+### Two packages, built on Ubuntu 26.04
 
-- `olo_VERSION_ARCH.deb`: the programs, `share/olo` and `system/`, laid
-  out under `/usr` (`/usr/bin`, `/usr/share/olo`, `/usr/lib/udev/rules.d`,
-  `/usr/lib/systemd/system`, `/usr/lib/sysusers.d`, `/usr/lib/tmpfiles.d`,
-  `/etc/pam.d`, `/usr/share/wayland-sessions`).
+- `olo_VERSION_ARCH.deb`: the programs in `/usr/bin` (face unlock's PAM
+  module beside them, where Preferences looks for it), the keyring's PAM
+  module in `/usr/lib/olo`, Olo's data in `/usr/share/olo`, the login
+  screen's session entry in `/usr/share/wayland-sessions`, the udev rules
+  in `/usr/lib/udev/rules.d`, and the licence.
 - `olo-wallpapers_VERSION_all.deb`: `share/olo/wallpapers`, which `olo`
-  recommends.
+  recommends. 1.67 GB, under GitHub's 2 GiB a file.
 
-They are built in a Debian 13 container (`tools/release-image/` gets a
-`Dockerfile.debian`), the oldest system the `.deb` is for, so its
-programs link Debian's glibc. That is a second release build: the Fedora
-build stays as it is.
+They are built in an Ubuntu 26.04 container
+(`tools/release-image/Dockerfile.ubuntu`), so the programs link Ubuntu's
+glibc and libraries: `cargo build --release --workspace`, then
+`tools/release.sh`, which writes them when it runs on Ubuntu 26.04. That
+is a second release build: the Fedora build stays as it is.
 
-The `.deb` is written by Rust code in the tree (a small `olo-deb` tool:
-an `ar` archive of `debian-binary`, `control.tar.zst` and
-`data.tar.zst`), not by `dpkg-deb`, as Olo does its work in process.
-`tools/release.sh` calls it after staging `olo/`, from the same staged
-tree it packs into `olo-VERSION-ARCH.tar.zst`.
+`olo-deb` (`crates/deb`) writes each `.deb` in process: an `ar` archive
+of `debian-binary`, `control.tar.zst` and `data.tar.zst`, from the same
+staged tree `tools/release.sh` packs into `olo-VERSION-ARCH.tar.zst`.
 
-VERSION follows Debian's ordering: `2026.12.10~gCOMMIT` (the release's
-date and commit, as in `0.1.0~alpha.2506` of the Rex package, AGENT-NOTES).
+VERSION is the time, the commit and the Ubuntu,
+`2026.12.10.190001+gc59e0d64~ubuntu26.04`: dpkg orders it by the time,
+and two releases a day are common.
 
 ### Dependencies
 
-`Depends:` lists the Debian names of `PACKAGES`, kept beside the Fedora
-ones in `olo_doctor::needs` (a `DEBIAN_PACKAGES` table, one Fedora name
-to one or more Debian names) so Doctor checks the same list the package
-declares. A test builds the control file and checks every Fedora name
-has a Debian one.
+`Depends:` is Olo Doctor's list by Ubuntu's names (`UBUNTU` and
+`UBUNTU_ONLY` in `apps/doctor/src/needs.rs`, beside the Fedora
+`PACKAGES`). olo-deb reads that file as a module, so the package depends
+on what Doctor checks without building Doctor. A test fails when a
+Fedora need has no Ubuntu name. `UBUNTU_ONLY` holds what every Fedora
+desktop has and a minimal Ubuntu doesn't (`libxkbcommon0`).
 
 ### Upgrades through apt
 
 A program under `/usr` belongs to dpkg: the session must not write over
-it. Where Olo was installed by the package (a marker,
-`/usr/share/olo/installed-by`, holding `deb`), the session's release
-watcher is off (`Watcher::new(…, releases: false)`), and Deskbar's tray
-offers nothing. Upgrades come from apt.
+it. The package installs `/usr/share/olo/installed-by`, holding `deb`,
+and the session's release watcher is then off (`upgrade::Watcher::new`),
+so Deskbar's tray offers no GitHub release. Upgrades come from apt, or a
+newer `.deb` installed by hand while there is no apt repository.
 
-The apt repository is a signed flat repository (`Release`, `InRelease`,
-`Packages`) published with each release, on GitHub Pages of the
-project's or as release files. Its signing key is the project's, kept by
-Ben; the first install is a `.deb` that adds the repository and its key
-(`olo-archive-keyring`), as other projects do.
+### Updates, Doctor and the Installer on Ubuntu
 
-Open question for Ben: whether an apt repository is wanted at all. If
-not, the `.deb` installs once and later releases are installed by hand.
-
-### Updates, Doctor and the Installer on Debian
-
-- **Updates** speaks dnf. On Debian it is not shown (its desktop entry
-  is left out of the package), until it learns
-  apt or PackageKit's generic calls. Proposed: hide it in this change;
-  apt support is later work.
-- **Doctor** skips its dnf checks and RPM Fusion on Debian, and checks
-  `DEBIAN_PACKAGES` with dpkg's database (`/var/lib/dpkg/status`, read
-  in process).
+- **OS Updates** speaks dnf, so the package leaves `olo-updates` out.
+  Olo lists its apps by their programs (`olo_xdg::apps::OUR_APPS`), so
+  it isn't shown.
+- **Doctor** gates its dnf, PackageKit and RPM Fusion checks on Fedora.
+  On Ubuntu, where the package installed Olo, it reads dpkg's record
+  (`/var/lib/dpkg/status`, in process) and says which needed package
+  isn't installed, with the `apt install` command to run.
+  Its other checks look for Olo's programs in `/usr/bin` there
+  (`packaged_bin`), unless the person has an Olo of their own in
+  `~/.local/bin`.
 - **The Installer** is not used: apt is the installer. It keeps refusing
   anything but Fedora.
 
-### PAM
+### Not in the package
 
-The package ships Debian's own `olo-login` and `olo-login-greeter`
-(`data/pam/debian/`), using `@include common-auth` and the rest, with
-`pam_olo_keyring` where Fedora's files have it, and no `pam_selinux`.
+The login screen (`olo-login`, its greeter and their PAM files), the
+boot splash, and the systemd units, sysusers and tmpfiles files are
+Fedora's and stay out: Olo starts from Ubuntu's own login screen (GDM)
+through the session entry.
 
 ## Tests
 
-Each would catch a fault a person would meet:
+1. `tools/dev/deb-install-check DIST` installs the packages with apt in
+   a clean Ubuntu 26.04 container and runs `ldd -r` on every program and
+   PAM module: catches a dependency the package doesn't name and a glibc
+   mismatch, without running anything (2026-12-10: 79, all found).
+2. `crates/deb/tests/deb.rs`: `dpkg-deb` reads a built package and finds
+   each kind of file where an installed Olo looks for it, without OS
+   Updates; every Fedora need has an Ubuntu name.
+3. `upgrade::tests::a_packaged_install_is_offered_no_release`: with the
+   marker, the session offers no release.
+4. Doctor's `needed_packages_missing_on_ubuntu`: a needed package
+   missing from dpkg's record is said with apt's command.
 
-1. The `.deb` installs into a Debian 13 container (`apt install
-   ./olo_…deb`), and `olo-session --version` and `olo-app-server
-   --version` run: catches a missing dependency or a glibc mismatch.
-2. `dpkg --contents` of the package matches the staged tree: catches a
-   file left out of the package.
-3. With the marker present, the session offers no release: catches the
-   session writing over dpkg's files.
+## Still to do
 
-## What this asks of a release
+- **An apt repository, or none.** Ben's decision. A signed flat
+  repository (`Release`, `InRelease`, `Packages`) published with each
+  release, with a keyring package to add it, would let apt upgrade Olo.
+  Without one, each release's `.deb` is installed by hand.
+- **Publishing.** `tools/publish-release.sh` builds on Fedora only; the
+  Ubuntu build beside it is about twice the build time.
 
-- A Debian 13 build beside the Fedora one: about twice the build time of
-  `tools/publish-release.sh`.
-- Two more files on each GitHub release (under the 2 GiB limit each).
-- If apt is chosen, the repository's files and a signing key.
+## Not in this work
 
-## Not in this proposal
-
-- Ubuntu versions before 26.04 and Debian before 13.
-- An apt back end for Updates.
+- Ubuntu versions before 26.04, and Debian.
+- An apt back end for OS Updates.
 - Other distributions' packages (Arch, openSUSE).

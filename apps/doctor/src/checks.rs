@@ -294,7 +294,8 @@ impl Report {
 pub struct Roots {
     /// The file system's root ("/"): /sys, /proc, /etc, /usr under it.
     pub fs: PathBuf,
-    /// Where Olo's programs are installed (~/.local/bin).
+    /// Where Olo's programs are installed (~/.local/bin; /usr/bin where
+    /// Ubuntu's package installed it: `packaged_bin`).
     pub bin: PathBuf,
     /// This user's id (processes of others are left alone).
     pub uid: u32,
@@ -420,7 +421,25 @@ fn real_updates() -> Option<Vec<String>> {
     olo_system::packages::updates().ok().map(|ps| ps.into_iter().map(|p| p.name().to_owned()).collect())
 }
 
+/// `/usr/bin`, where a package installed Olo (`usr/share/olo/installed-by`,
+/// olo-deb's) and `local` has no Olo of its own: Olo's programs are
+/// there, and the checks that install or look at a program of Olo's
+/// look there. None otherwise: `local`, where the Installer puts Olo.
+fn packaged_bin(fs: &Path, local: &Path) -> Option<PathBuf> {
+    (fs.join("usr/share/olo/installed-by").is_file() && !local.join("olo-session").exists()).then(|| fs.join("usr/bin"))
+}
+
 impl Roots {
+    /// The person's home: above `bin` where that is `~/.local/bin`, else
+    /// `HOME` (`real` sets it to theirs under sudo), as where a package
+    /// installed Olo in /usr/bin.
+    pub fn home(&self) -> PathBuf {
+        match (self.bin.ends_with(".local/bin"), self.bin.parent().and_then(Path::parent)) {
+            (true, Some(home)) => home.to_path_buf(),
+            _ => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()),
+        }
+    }
+
     pub fn real() -> Roots {
         // Under sudo, the person who ran it (their programs, their
         // session's files), not root.
@@ -432,8 +451,11 @@ impl Roots {
                 unsafe { std::env::set_var("HOME", home) };
             }
         }
-        // Where tools/install-session.sh puts them (and the upgrade).
-        let bin = PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/bin");
+        // Where tools/install-session.sh and the Installer put them (and
+        // the upgrade); /usr/bin where Ubuntu's package installed Olo and
+        // the person has none of their own (`packaged_bin`).
+        let local = PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/bin");
+        let bin = packaged_bin(Path::new("/"), &local).unwrap_or(local);
         // SAFETY: getuid has no preconditions.
         let uid = sudo_uid.unwrap_or_else(|| unsafe { libc::getuid() });
         let scope = scope_of(&std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default());
@@ -861,6 +883,7 @@ pub fn scan(roots: &Roots) -> Report {
     kache(roots, &procs, &mut r);
     package_services(roots, &mut r);
     needed_packages(roots, &mut r);
+    needed_packages_ubuntu(roots, &mut r);
     login_entry(roots, &mut r);
     login_screen_handed_over(roots, &mut r);
     own_login_screen(roots, &mut r);
@@ -1127,6 +1150,44 @@ fn needed_packages(roots: &Roots, r: &mut Report) {
             if missing.len() == 1 { "it" } else { "them" }
         ),
         fix: Some(Fix { label: "Install Them".into(), root: true, steps: vec![Step::InstallPackages { names: missing }] }),
+    });
+}
+
+/// What Olo needs to run, where Ubuntu's package installed it
+/// (`/usr/share/olo/installed-by`, olo-deb's): read from dpkg's own
+/// record of what is installed (`/var/lib/dpkg/status`), in process. apt
+/// installs these with the package, so one missing was removed after it
+/// (`apt remove --force-depends`, `dpkg --remove`), and Olo can't start
+/// what needs it. The person runs apt's command: Doctor's own install
+/// step (`Step::InstallPackages`) names Fedora's packages.
+fn needed_packages_ubuntu(roots: &Roots, r: &mut Report) {
+    let ubuntu = read(&roots.fs.join("etc/os-release")).is_some_and(|t| t.lines().any(|l| l.trim() == "ID=ubuntu"));
+    if !ubuntu || !roots.fs.join("usr/share/olo/installed-by").is_file() {
+        return;
+    }
+    let Some(status) = read(&roots.fs.join("var/lib/dpkg/status")) else { return };
+    // Each package's stanza: its name, and "install ok installed" while it is.
+    let installed: std::collections::HashSet<&str> = status
+        .split("\n\n")
+        .filter(|s| s.lines().any(|l| l.strip_prefix("Status:").is_some_and(|v| v.trim().ends_with(" installed"))))
+        .filter_map(|s| s.lines().find_map(|l| l.strip_prefix("Package:")).map(str::trim))
+        .collect();
+    let missing: Vec<&str> = crate::needs::ubuntu_packages().filter(|n| !installed.contains(n)).collect();
+    if missing.is_empty() {
+        return;
+    }
+    r.findings.push(Finding {
+        id: "packages:needed".into(),
+        severity: Severity::Problem,
+        title: if missing.len() == 1 { format!("Olo needs {}", missing[0]) } else { format!("Olo needs {} packages that aren't installed", missing.len()) },
+        detail: format!(
+            "{} {}, which Olo's programs need to run. Install {} in a terminal with: sudo apt install {}",
+            missing.join(", "),
+            if missing.len() == 1 { "isn't installed" } else { "aren't installed" },
+            if missing.len() == 1 { "it" } else { "them" },
+            missing.join(" ")
+        ),
+        fix: None,
     });
 }
 
@@ -4914,7 +4975,7 @@ fn soundwire_part(mfg: &str, part: &str) -> Option<&'static str> {
 /// 2026-11-15: "we should be 100% independent of gnome").
 fn login_keyring(roots: &Roots, r: &mut Report) {
     let Some(status) = secrets_status(roots) else { return };
-    let sealed = roots.bin.parent().is_some_and(|local| local.parent().is_some_and(|home| home.join(".config/olo/secrets.login").exists()));
+    let sealed = roots.home().join(".config/olo/secrets.login").exists();
     if status["locked"].as_bool() == Some(true) {
         let why = status["error"].as_str().unwrap_or("the login password wasn't given");
         r.findings.push(Finding {
@@ -7008,6 +7069,57 @@ mod tests {
         assert!(scan(&roots).find("packages:needed").is_none(), "PackageKit not answering: nothing said");
         roots.packages = Box::new(|_| Some(Vec::new()));
         assert!(scan(&roots).find("packages:needed").is_none(), "PackageKit returned an empty sack: nothing said");
+    }
+
+    /// On Ubuntu, where the package installed Olo: a package Olo needs
+    /// that dpkg doesn't have installed is said with apt's command; one
+    /// removed but its settings kept counts as missing; nothing said with
+    /// all there, or where Olo wasn't installed by the package.
+    #[test]
+    fn needed_packages_missing_on_ubuntu() {
+        let (fs, roots) = machine("needed-packages-ubuntu");
+        for d in ["etc", "usr/share/olo", "var/lib/dpkg"] {
+            std::fs::create_dir_all(fs.join(d)).unwrap();
+        }
+        std::fs::write(fs.join("etc/os-release"), "NAME=\"Ubuntu\"\nID=ubuntu\nVERSION_ID=\"26.04\"\n").unwrap();
+        let stanza = |name: &str, status: &str| format!("Package: {name}\nStatus: {status}\nArchitecture: amd64\n");
+        let status = |left_out: &[&str], removed: &str| {
+            let mut s: Vec<String> = crate::needs::ubuntu_packages().filter(|n| !left_out.contains(n)).map(|n| stanza(n, if n == removed { "deinstall ok config-files" } else { "install ok installed" })).collect();
+            s.push(stanza("bash", "install ok installed"));
+            s.join("\n")
+        };
+        std::fs::write(fs.join("var/lib/dpkg/status"), status(&["libxkbcommon0"], "")).unwrap();
+        assert!(scan(&roots).find("packages:needed").is_none(), "not installed by the package: nothing said");
+        std::fs::write(fs.join("usr/share/olo/installed-by"), "deb\n").unwrap();
+        let f = scan(&roots).find("packages:needed").cloned().expect("said");
+        assert_eq!(f.title, "Olo needs libxkbcommon0");
+        assert!(f.detail.ends_with("sudo apt install libxkbcommon0") && f.fix.is_none(), "{}", f.detail);
+        std::fs::write(fs.join("var/lib/dpkg/status"), status(&["libxkbcommon0"], "fonts-noto-cjk")).unwrap();
+        let f = scan(&roots).find("packages:needed").cloned().expect("said");
+        assert_eq!(f.title, "Olo needs 2 packages that aren't installed");
+        assert!(f.detail.ends_with("sudo apt install fonts-noto-cjk libxkbcommon0"), "{}", f.detail);
+        std::fs::write(fs.join("var/lib/dpkg/status"), status(&[], "")).unwrap();
+        assert!(scan(&roots).find("packages:needed").is_none(), "all there");
+    }
+
+    /// Where the package installed Olo, Doctor looks for Olo's programs
+    /// in /usr/bin, and the person's home is still theirs; an Olo of their
+    /// own in ~/.local/bin is the one looked at; no package, no /usr/bin.
+    #[test]
+    fn olo_from_the_package_is_found_in_usr_bin() {
+        let (fs, _) = machine("packaged-bin");
+        // (A home of its own: `machine`'s has an Olo in ~/.local/bin.)
+        let local = fs.join("home/them/.local/bin");
+        assert_eq!(packaged_bin(&fs, &local), None, "no package");
+        std::fs::create_dir_all(fs.join("usr/share/olo")).unwrap();
+        std::fs::write(fs.join("usr/share/olo/installed-by"), "deb\n").unwrap();
+        assert_eq!(packaged_bin(&fs, &local), Some(fs.join("usr/bin")));
+        std::fs::create_dir_all(&local).unwrap();
+        std::fs::write(local.join("olo-session"), "").unwrap();
+        assert_eq!(packaged_bin(&fs, &local), None, "their own Olo in ~/.local/bin");
+        let (_, roots) = machine("packaged-home");
+        let roots = Roots { bin: PathBuf::from("/usr/bin"), ..roots };
+        assert_eq!(roots.home(), PathBuf::from(std::env::var_os("HOME").unwrap_or_default()), "not /");
     }
 
     /// No PackageKit or dnf's service (a minimal Fedora): said, and the fix

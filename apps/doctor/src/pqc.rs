@@ -178,7 +178,7 @@ pub fn external_standard_notes() -> Vec<ProtectedLayer> {
 /// Full PQC audit of Olo and the system under `roots`.
 pub fn audit(roots: &Roots) -> PqcAudit {
     let mut a = PqcAudit { olo_protected: olo_builtin_layers(), external_standards: external_standard_notes(), ..PqcAudit::default() };
-    let home = home_dir(roots);
+    let home = roots.home();
     check_crypto_policy(roots, &mut a);
     check_openssh_client(roots, &home, &mut a);
     check_openssh_server(roots, &mut a);
@@ -314,11 +314,6 @@ pub fn check(roots: &Roots, report: &mut Report) {
             fix: Some(Fix { label: "Open Transition Wizard…".into(), root: false, steps: vec![Step::OpenPqcWizard] }),
         });
     }
-}
-
-fn home_dir(roots: &Roots) -> PathBuf {
-    // `roots.bin` is `<home>/.local/bin` (both in real scans and in `Roots` tests).
-    roots.bin.parent().and_then(Path::parent).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()))
 }
 
 fn check_crypto_policy(roots: &Roots, out: &mut PqcAudit) {
