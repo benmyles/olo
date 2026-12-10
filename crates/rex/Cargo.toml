@@ -42,7 +42,7 @@ sha2 = "0.11"
 # (The person's agent settings carried to a host: `carry`.)
 tar = "0.4"
 flate2 = "1"
-rusqlite = { version = "0.38", features = ["bundled"] }
+rusqlite = { version = "0.39", features = ["bundled"] }
 toml_edit = "0.25"
 olo-pqc = { workspace = true, features = ["tls"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
