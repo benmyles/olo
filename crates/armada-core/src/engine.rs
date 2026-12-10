@@ -19480,10 +19480,15 @@ exec cat > "$PWD/keys""#;
         until("its box read as no request", 30, &|| matches!(&view().state, AgentState::WaitingApproval(b) if b.words_from != "hook"));
         let (keys_before, left_before) = (keys().len(), left());
         eng.turn_clock(10_000);
+        let due = eng.clock_ms();
         std::thread::sleep(Duration::from_secs(1));
         assert_eq!((raised(), standing_boxes(&eng), left()), (0, 0, left_before), "left before a few seconds past its time");
-        eng.turn_clock(10_000);
-        until("said", 30, &|| left() == left_before + 1);
+        // (A person's `OVERDUE_FOR`, 5 s by the engine's clock, after the look that first
+        // finds it due: its clock turned in steps till then, whenever that look comes. Turned
+        // 10 s at once, a look that came only after the turn took its time from the clock
+        // turned, and nothing turned it again: 3 copies in 24 at a load of 230.)
+        turned_until(&eng, "said", &|| left() == left_before + 1);
+        assert!(eng.clock_ms() - due >= 5_000, "said {} ms past its time", eng.clock_ms() - due);
         until("raised", 30, &|| raised() == 1 && standing_boxes(&eng) == 1);
         let said = events_of(&eng, EventKind::DaemonNotice).into_iter().rev().find(|e| e.summary.starts_with("Auto Approve left b-1's box for a person")).unwrap();
         assert!(said.summary.contains("couldn’t answer it"), "{}", said.summary);
