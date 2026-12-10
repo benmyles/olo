@@ -13,6 +13,170 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 07:56 to 08:51 UTC, 2026-12-10: requests 89, 92 and 95 land with the transport test's race mended; request 103 asked; 87, 93 and 99 read and sent back
+
+- **Request 92, the lead's own run of `112c5757a` and clicks:**
+  test-changed exit 0 over 7 packages, 867 passed, none failed. In a
+  headless session on a seeded scratch daemon: Who sorts b-api, b-docs …
+  and a second click turns it (sam, rev-sec, kim …); What lists the
+  files first, by name; When gives the project's making first, and a
+  second click the newest; a click on the dot's column changes nothing;
+  at 1.5× the arrow and the bold title sit right.
+  - Its layout checks, plain and tiled, English: 2 errors each, the Jobs
+    view's two "crowded" labels main has with a long folder path; 27 of
+    29 entries clean.
+- **Request 89, the lead's own run of `fbc4e62a5` and clicks:**
+  test-changed exit 0 over 4 packages, 378 passed, none failed; layout
+  checks plain and tiled show only the Jobs view's two errors main has.
+  In a headless session on a scratch daemon, with a command agent
+  printing a compiler's error: Super over `src/main.rs:12:5`,
+  `"docs/notes.txt"`, a full path and `~/proj/docs` makes each a link
+  named from home; `and/or` and `src/gone.rs` stay plain and a click on
+  them does nothing. Super+click on `main.rs` opens a file manager at
+  `~/proj/src` with the file selected; a second path there uses the same
+  file manager; a folder opens itself. `/etc/hostname` clicked says
+  "Only your home on this host can be shown here."; a path of `../`
+  parts that leaves home is no link. The menu on a path has Show in File
+  Manager first.
+- **Request 95, builder-5, READY 08:11 as `4a3b2074f` on `2e02e7738`,
+  read whole by the lead.** The cause: a chord pressed in the Agent
+  tab's terminal had the window's menus said from inside the terminal's
+  own key handler (`shortcut_command`), and the Agent menu read the
+  terminal's lock while the terminal was taken out of the window, which
+  ends the window's thread. Mended twice over. Armada's Agent menu reads
+  the lock from what the terminal shares (`TerminalView::lock_flag`) and
+  never the terminal. In the kit, the frame says a chord's menus as the
+  chord comes, before any view has the key (`menu::chord_coming`, as
+  BeOS called `MenusBeginning`), and `menus_now` says nothing while a
+  view is in use (`WindowCx::view_in_use`), so no app's `menus` can run
+  from inside one of its views. `tools/dev/armada-copy-check` is
+  removed; its cases are tests in `command_keys`, each run with a Mac's
+  keys and with Windows'.
+  - Cost, by builder-5's figures: the menus are said once for each chord
+    in any window (30 to 90 µs).
+  - Left as it is: a view that looks up a key with no modifier from its
+    own handler gets the menus as last said. No caller does today.
+  - The lead's own key presses, 08:33 (session `l95`, the stack's build
+    on a scratch daemon, a made-up home; pictures in `live-95/pics/`).
+    In a stopped Claude Code agent's locked terminal: ⌘A, ⌘C and ⌘V each
+    left the window answering (the case of Ben's report). In a shell
+    agent's terminal: ⌘A selected the screen, ⌘C copied it, ⌘V pasted it
+    to the shell, ⌘C with nothing selected interrupted a running `cat`
+    (`^C`), Ctrl+E went to the shell, and ⌘B, ⌘R, ⌘E, ⌘F, ⌘, and ⌘⇧B
+    each left the window answering. No crash report in the session's
+    home. Session stopped, its daemon gone.
+  - The lead's red run for request 95, 08:36 (`runs/b5-red.sh`,
+    tree-13): with `chord_coming` taken out of the frame and `menus_now`
+    saying the menus while a view is in use,
+    `a_chord_a_view_looks_up_itself_finds_the_menus_as_they_are` fails,
+    exit 101: "a view is reached only by its owner, who can't be inside
+    it" (`crates/interface/src/view.rs:258`), then "the window's looper
+    answers: Disconnected". That is the crash of Ben's report. Both
+    files put back; the tree clean at `b4e47c0d7`.
+- **The lead's run of the three (stack `b4e47c0d7` on `dc0e06ae4`, 08:13
+  to 08:31, the host at load 130):** 1,145 passed, 1 failed, 49 ignored;
+  build exit 0; ui-lint 2 errors (the Jobs fault main has), 27 entries
+  clean.
+  - The failure is a race in a test main has had since `ebb4b071d` (Dec
+    9), not the stack's:
+    `transport::tests::a_line_carried_to_a_host_is_the_lines_own` feeds
+    input from a thread to a stand-in daemon that refuses and reads
+    nothing, and unwraps the write. Where the program ends before the
+    thread writes, the write is a broken pipe and the test panics
+    (`transport.rs:2178`). The stack doesn't touch that file. Item
+    `carried-pipe` given to builder-8 at 08:32, ahead of request 101;
+    the landing waits for it.
+- **Request 103, Ben at 08:27:** "please get rid of the auto-snap to
+  hotspot stuff when dragging windows. and, instead of showing hotspot
+  regions all over the screen, show a little box in the bottom right
+  when dragging with a screen and each region on it with a letter. the
+  idea being you drag and press a key to do that instead of hotspot
+  snapping (and the thing in the bottom right is just like a guide to
+  remind you what key to press)". Item `ITEM-b8-drag-guide.md` for
+  builder-8, after requests 94 and 98. The lead's choices in it: the
+  pointer chooses no place at all (the corners, the sides, the top bar
+  and other windows' middles are no longer hot); the nine letters, the
+  swap letters and Unlock stay as keys and the guide names them; a tile
+  of an auto-tiled display let go with no key does what today's build
+  does with the Preferences switch off; the Preferences switch now
+  governs the guide. The release waits for 103 with the rest (Ben's
+  rule: one release when every request is done).
+- **Requests 87 and 93, builder-3, READY 08:38 as `5bf9460d8`,
+  `96d641bb9`, `56307a29e` on `dc0e06ae4`, read whole by the lead (6,627
+  lines).** Archive: `Request::JobArchive` and `JobArchiveEnded`, by
+  cancel's rule, all or none; `JobList` takes `listed`; `oa job
+  archive|unarchive`, `oa job list --archived|--all`; the Jobs view
+  selects several jobs and archives, cancels or runs them again
+  together. Who holds a slot or lock: the daemon says each holder and
+  waiter (`Holder`), `oa slot exec` sends its command and folder, and a
+  slot or lock chosen under the list is shown in a job's place. The list
+  says when each job started, and a running job's time moves by itself.
+  The filter menus are Tab stops.
+  - Sent back at 08:41 with two points: a job holder's name was told to
+    agents of other projects, which `oa job show` refuses them; and
+    `job_order`'s doc comment had moved onto `set_column`. It also
+    rebases onto the stack in hand (one conflict,
+    `crates/armada-core/src/activity.rs`).
+  - builder-3's finds outside its item:
+    `pin_cmd::tests::an_older_daemon_is_put_no_files_for_a_press` fails
+    whenever an agent runs it (`put_for_press` refuses when
+    `OLO_ARMADA_AGENT` is set and the test doesn't clear it; since
+    `2f0ed41a7`); the Status filter counts an asking job under both
+    Running and Asking.
+- **Request 97, builder-6, 08:41:** branch `release-symbols` is
+  `13222b08b` and `604adc919` on `dc0e06ae4`. Its first dry run, from an
+  agent's session, chose podman and not a machine, and the suite can't
+  pass there (3 of 5,137 tests fail for the session's own reasons: a
+  socket path longer than `SUN_LEN` under the agent's `$TMPDIR`,
+  `OLO_ARMADA_AGENT` set, the fuzz sandbox seeing the agent's tmp). The
+  lead's answer: run it in the machine on release-fast's kept disk, with
+  dry run 3's settings.
+  - To look into: `tools/publish-release.sh` run from an agent's session
+    chooses docker when podman answers, though its own header says the
+    suite can't pass there. Only `OLO_RELEASE_MACHINE=1` sends it to a
+    machine.
+  - `604adc919`: under podman the release's container made the
+    checkout's `target/` as uid 655360, and the suite's build was
+    refused `target/debug`. `target/` is now made as the caller's right
+    after the checkout.
+- **Request 99, builder-10, `5412d3f4c` on `d94c59d5c`, read whole by
+  the lead ahead of its READY (1,548 lines).** The kit's
+  `ListModel::sort_rows` orders an app's rows by what each has in the
+  column clicked (`SortKey`: words, a number, a time, a rank, nothing
+  last either way), and the selection follows its rows. Providers' two
+  tables, the Vault, Status's list, a pin's table and Import into the
+  Vault sort with it, and the window keeps each sort by its column's
+  English title.
+  - Sent back at 08:50 with four points: the accent folding put Russian
+    й with и, compared Hindi words without their vowel signs and put
+    Spanish ñ with n; a doc comment of the tests' had run into
+    `account_status`; a removed pin's sort stayed in the window's saved
+    state; a pin's table read every cell as a number at every draw.
+- **carried-pipe, builder-8, READY 08:44 as `37aca11ed` on `dc0e06ae4`,
+  read whole by the lead (18 lines).** The feeder thread in
+  `a_line_carried_to_a_host_is_the_lines_own` takes a broken pipe as the
+  program having read none of its input; any other error still fails;
+  the assertions on exit, output and error are as they were. An
+  AGENT-NOTES paragraph says the rule for such tests.
+  - The lead's runs (`runs/carried-red.sh`, tree-13 at `edd6f89e8`):
+    with the write held until the refusing stand-in had ended, main's
+    unwrapped write fails with `BrokenPipe` at `transport.rs:2189`, and
+    the mend passes under the same hold. As committed: `transport::` 6
+    passed, and the test 30 of 30 from its built program.
+  - builder-8 saw the same unwrapped write to a child's input in ten
+    more places outside this test and left them
+    (`apps/armadad/tests/hook.rs:23`,
+    `apps/armada/src/host_setup.rs:6547` and `:6768`,
+    `apps/rex/src/bridge.rs:1606`, `:1640`, `:1647`, `:1720`,
+    `apps/secrets/tests/takeover.rs:44`,
+    `crates/rex-link/tests/agents_live.rs:1192`, `sync.rs:239`). To
+    read: whether any of those programs can end before it reads.
+- **Request 102, builder-9, READY 08:50 as `2d4409235` on `dc0e06ae4`.**
+  The lead reads it next.
+- **Landed here:** requests 92 (`d94c59d5c` as `0d23afc51`), 89
+  (`335ad6cdb` as `58903d410`), 95 (`4a3b2074f` as `b4e47c0d7`) and
+  carried-pipe (`37aca11ed` as `edd6f89e8`), on `dc0e06ae4`.
+
 ### 06:45 to 07:56 UTC, 2026-12-10: requests 86, 88, 90, 91 and 96 land with two lint and test mends; one builder from here
 
 - **Ben, 06:46: "also fyi sorting doesn't work in the providers tab
