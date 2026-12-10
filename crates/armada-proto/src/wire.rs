@@ -1034,6 +1034,35 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kept_prompt: Option<crate::KeptPrompt>,
     },
+    /// Change what agent `handle`'s entry holds for its next start (`oa agent set`):
+    /// environment variables set (`env`) or taken away (`env_unset`), tools denied or no
+    /// longer (`deny_tools`, `allow_tools`), tags added or taken away (`tags`, `untag`), and
+    /// its harness's flags replaced (`flags`, where given; empty takes them all away). Never
+    /// restarts it: its view says `restart_pending` while a run started with others goes on
+    /// (tags change no run). A variable that is the daemon's to give each run is refused by name
+    /// (olo-armada-core's `harness::env_name_refused`). A person's; an agent's on an agent
+    /// below it, never itself, held to what it has (no tool it is denied given back, no
+    /// permission mode named in flags without Full Permissions). A value is never told back:
+    /// the view names the variables alone. Answered [`ResponseData::Agent`]; a daemon from
+    /// before refuses it as a request it doesn't know.
+    AgentSetEntry {
+        tree_id: String,
+        handle: String,
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        env: std::collections::BTreeMap<String, String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        env_unset: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        deny_tools: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        allow_tools: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tags: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        untag: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        flags: Option<Vec<String>>,
+    },
     /// Stop in Auto Approve's countdown over `approval_id` (or, where it counts over a hook's
     /// request that no box is read as, over `request`: `AutoAnswer`'s): that box is the
     /// person's, and Auto Approve doesn't answer it; the next box counts down again. A

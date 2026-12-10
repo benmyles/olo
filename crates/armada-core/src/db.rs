@@ -751,6 +751,10 @@ impl Db {
             parent_handle: a.manifest.parent_handle.clone(),
             role: a.manifest.role.clone(),
             tags: a.manifest.tags.clone(),
+            // (The names alone: a value may be a provider's key.)
+            env_names: a.manifest.env.keys().cloned().collect(),
+            deny_tools: a.manifest.policy.deny_tools.clone(),
+            flags: a.manifest.flags.clone(),
             cli: a.manifest.cli,
             model: a.manifest.model.clone(),
             effort: a.manifest.effort,
@@ -787,7 +791,7 @@ impl Db {
             auto_answer: None,
             allow_token_pool: a.manifest.policy.allow_token_pool,
             // (Running with other settings for its next start than it started with.)
-            restart_pending: pid.is_some() && a.lineage.started_with.as_ref().is_some_and(|s| s.model != a.manifest.model || s.allow_token_pool != a.manifest.policy.allow_token_pool),
+            restart_pending: pid.is_some() && a.lineage.started_with.as_ref().is_some_and(|s| s.model != a.manifest.model || s.allow_token_pool != a.manifest.policy.allow_token_pool || s.entry_changed),
             // (The engine's word: it knows how its agents are started.)
             delivers_natively: false,
             account_mcp: a.manifest.policy.account_mcp,

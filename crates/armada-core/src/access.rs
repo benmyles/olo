@@ -32,13 +32,36 @@ pub(crate) fn refuse_path_limits(acl: &olo_armada_proto::PathAcl, whose: &str) -
 }
 
 /// `manifest`, of an agent that agent `me` makes or changes, given no more than `me` has
-/// itself: no full permissions or Token Pool it hasn't. Done again once the tree's template
-/// for its kind is applied, which may give a whole policy.
+/// itself: no full permissions or Token Pool it hasn't, and every tool it is denied denied
+/// too. Done again once the tree's template for its kind is applied, which may give a whole
+/// policy.
 pub(crate) fn narrow_to_maker(manifest: &mut olo_armada_proto::AgentManifest, me: &StoredAgent) {
     manifest.policy.full_permissions &= me.manifest.policy.full_permissions;
     manifest.policy.allow_token_pool &= me.manifest.policy.allow_token_pool;
+    for tool in &me.manifest.policy.deny_tools {
+        if !manifest.policy.deny_tools.contains(tool) {
+            manifest.policy.deny_tools.push(tool.clone());
+        }
+    }
     // (Read by the daemon: a person's to name.)
     manifest.brief_path = None;
+}
+
+/// An agent's flags for another agent's harness (`flags`, a `cli` agent's), held to what
+/// `me` has: one that names a permission mode or sets it aside
+/// ([`crate::harness::flags_name_a_mode`]) is a person's, or a maker's with Full Permissions,
+/// unless they are the flags the entry has already (`existing`'s). They stand as given, the
+/// daemon's auto mode not given with them: `--dangerously-skip-permissions` from an agent
+/// without Full Permissions gave another what it hadn't.
+fn flags_held_to(me: &StoredAgent, existing: Option<&StoredAgent>, cli: CliKind, flags: &[String]) -> Result<(), Refusal> {
+    if me.manifest.policy.full_permissions || !crate::harness::flags_name_a_mode(cli, flags) || existing.is_some_and(|e| e.manifest.flags == flags) {
+        return Ok(());
+    }
+    Err(refuse(format!(
+        "flags that name a permission mode ({}) are a person’s to give, or an agent’s with Full Permissions: `{}` has none",
+        flags.join(" "),
+        me.manifest.handle
+    )))
 }
 
 /// The most messages two projects' leads send each other, both ways, before a person writes
@@ -309,8 +332,14 @@ impl ArmadaEngine {
                 if !(parent == handle || (lead && self.db.get_agent(&tree, &parent).is_ok())) && !self.is_below(&tree, &parent, &handle) {
                     return Err(refuse(format!("`{handle}` may make agents only below itself")));
                 }
+                // (A variable that is the daemon's to give each run is no entry's: what it
+                // sent, before its kind's, which is a person's.)
+                if let Some(why) = manifest.env.keys().find_map(|name| crate::harness::env_name_refused(name)) {
+                    return Err(refuse(why));
+                }
                 let mut connectors = false;
                 let existing = self.db.get_agent(&tree, &manifest.handle).ok();
+                flags_held_to(me, existing.as_ref(), manifest.cli, &manifest.flags)?;
                 if let Some(existing) = &existing {
                     on(&existing.manifest.handle)?;
                     if existing.manifest.handle == handle {
@@ -396,6 +425,22 @@ impl ArmadaEngine {
                     return Err(refuse("answering Yes to a command Claude Code keeps for a person is a person’s to choose, not an agent’s: an agent may set No or Leave"));
                 }
                 Ok(())
+            }
+            // (What an entry holds for its next start, on one below it: never itself, and no
+            // more than it has. A variable that is the daemon's to give each run is refused for
+            // anyone, by the engine.)
+            Request::AgentSetEntry { tree_id, handle: h, allow_tools, flags, .. } => {
+                own(tree_id).and(on(h))?;
+                if *h == handle {
+                    return Err(refuse("an agent can’t change its own entry"));
+                }
+                if let Some(tool) = allow_tools.iter().find(|t| me.manifest.policy.deny_tools.contains(t)) {
+                    return Err(refuse(format!("`{handle}` is denied `{tool}` itself, so it can’t give it to `{h}`: a person can")));
+                }
+                match (flags, self.db.get_agent(tree_id, h)) {
+                    (Some(flags), Ok(existing)) => flags_held_to(me, Some(&existing), existing.manifest.cli, flags),
+                    _ => Ok(()),
+                }
             }
             // (Holding Auto Approve back from a box is a person's: an agent may answer a box of
             // one below it, never keep it from being answered.)

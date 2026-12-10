@@ -98,7 +98,22 @@ oa tree restore <TREE_ID> [--swap anthropic=claude-backup-2] [--message "Resume"
 ```bash
 oa list [--tree <TREE_ID>] [--tag builders] --json
 oa agent show <TREE_ID> <HANDLE> [--json]   # one agent whole: what auto mode refused it this turn too
-oa agent add <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi|command> --cwd /path [--model M] [--effort E] [--parent P] [--tag T] [--full-permissions] [--auto-approve] [--keep-going] [--start]
+oa agent add <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi|command> --cwd /path [--model M] [--effort E] [--parent P] [--role R] [--kind K] [--account A] [--tag T]… [--env KEY=VALUE]… [--deny-tool NAME]… [--token-pool on|off] [--full-permissions] [--auto-approve] [--keep-going] [--start] [-- FLAG…]
+# Each --tag, --env and --deny-tool is kept; an option it doesn't take is refused by name.
+# What follows -- is the harness's own flags, given after the daemon's (Claude Code:
+# --tools Read,Grep,Glob). An env value is never shown again (`oa agent show` names the
+# variable). A variable that is the daemon's to give each run is refused by name:
+# OLO_ARMADA_*, HOME, XDG_RUNTIME_DIR, SSH_AUTH_SOCK, its temporary folder (TMPDIR, TMP,
+# TEMP, TEMPDIR, CLAUDE_CODE_TMPDIR), CONTAINER_HOST and the Token Pool's (OLO_POOL_*, the
+# providers' *_BASE_URL, proxies, NODE_EXTRA_CA_CERTS: --token-pool). An agent's entry for
+# another holds no more than its own: no Token Pool or Full Permissions it lacks, each tool
+# it is denied denied there too, and flags that name a permission mode (--permission-mode,
+# --dangerously-skip-permissions, Codex's -a/-s/--yolo…) only with Full Permissions, unless
+# they are the entry's already.
+# Changed later, for its next start (never restarts it; `oa agent show` says while it runs
+# with what it started with; -- replaces its flags, -- alone takes them away):
+oa agent set <TREE_ID> <HANDLE> [--env KEY=VALUE]… [--unset-env KEY]… [--deny-tool NAME]… [--allow-tool NAME]… [--tag T]… [--untag T]… [-- FLAG…]
+# An agent may on one below it, never itself, and gives back no tool it is denied itself.
 oa lead launch <TREE_ID> --cli <claude|codex|agy|pi> --cwd /path [--handle lead] [--model M] [--effort E] [--full-permissions] [--auto-approve] [--keep-going]
 oa assist <TREE_ID> <HANDLE> [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off] [--account-mcp off]   # --account-mcp on: a person's alone
 # Keep It Going's words, and for its next start its model and the Token Pool (the app's

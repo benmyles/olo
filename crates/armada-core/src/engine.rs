@@ -2952,6 +2952,98 @@ impl ArmadaEngine {
         }
     }
 
+    /// An agent saved, and started where asked (`oa agent add`, the app's Add): who may
+    /// and what it may hold, `access`. (Apart from [`Self::dispatch`], whose frame each arm
+    /// adds to: with it there, it was past clippy's limit, `large_stack_frames`.)
+    fn agent_upsert(&self, caller: &CallerContext, mut manifest: AgentManifest, start_now: bool) -> Result<ResponseData, (String, String)> {
+        let dbe = |e: crate::db::DbError| e.refusal();
+        check_handle(&manifest.handle)?;
+        access::refuse_path_limits(&manifest.policy.path_acl, &format!("The manifest of `{}/{}`", manifest.tree_id, manifest.handle))?;
+        // (As its asker sent it: a kind's template's is the project's, kept as one from
+        // before is.)
+        self.refuse_box_answers(&manifest)?;
+        self.with_kind(&mut manifest);
+        // (Its kind's template may name one.)
+        settle_model(&mut manifest.model)?;
+        // (Who set Keep It Going's words is the daemon's to say, whatever the manifest
+        // claims: kept where the words are those it had, else whoever sends these.)
+        let before = self.db.get_agent(&manifest.tree_id, &manifest.handle).ok().map(|a| a.manifest.policy);
+        manifest.policy.keep_going_by = keep_going_by(&manifest.policy, before.as_ref(), self.set_by(caller)?);
+        // (An agent's, narrowed again to what it has: a kind's template gives a whole
+        // policy to a manifest that names none, wider than its maker's.)
+        let maker = self.resolve_caller_agent(caller)?;
+        if let Some(me) = maker.as_ref() {
+            access::narrow_to_maker(&mut manifest, me);
+        }
+        // Every agent and terminal is in a project (ARMADA-HOST-12): one for a project
+        // that isn't there is refused, never made with it (an agent added to a tree
+        // nobody declared made the tree, a typo's too, named by its id), and a second
+        // lead is refused in a project that has one.
+        if matches!(self.db.get_tree(&manifest.tree_id), Err(crate::db::DbError::NotFound(_))) {
+            return Err(projects::no_project(&manifest.tree_id));
+        }
+        self.refuse_second_lead(&manifest)?;
+        // (A brief named by a person is read now, as theirs: the daemon reads no file an
+        // agent names; an agent reads its own.)
+        let person = matches!(caller.principal, olo_armada_proto::Principal::Operator);
+        if person
+            && manifest.brief_text.is_none()
+            && let Some(path) = manifest.brief_path.as_deref()
+        {
+            manifest.brief_text = Some(std::fs::read_to_string(path).map_err(|e| ("brief_unreadable".to_owned(), format!("{path}: {e}")))?);
+        }
+        // (A person's terminal is what the app opens as one: a command with the
+        // terminal's role. Not every command a person adds: a worker under the lead,
+        // `oa`'s `--cli command --parent lead`, was taken for one, which no agent may
+        // touch, nothing may be shared with, and whose ssh asks a typist.)
+        // (Decided as it is made, and kept: changed with its manifest, a harness still
+        // running became a person's terminal, asking its typist's desktop for keys,
+        // and a shell still running stopped being one, its screen open to agents.)
+        let opened_by_person = person && manifest.cli == CliKind::Command && manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE);
+        // (What its run is given, as it stood: changed, a run going on started with the
+        // old, and its view says so, as `AgentSetEntry`'s does.)
+        let entry_before = self.db.get_agent(&manifest.tree_id, &manifest.handle).ok().map(|a| (a.manifest.env, a.manifest.policy.deny_tools, a.manifest.flags));
+        let mut stored = match maker.as_ref() {
+            // (An agent's, of a name that is there: one it may change, as `access`
+            // found. Of one that isn't: made, and only made, so one made meanwhile by
+            // another is refused, not written over.)
+            Some(me) => match self.db.get_agent(&manifest.tree_id, &manifest.handle) {
+                Ok(existing) if existing.manifest.handle == me.manifest.handle || !self.may_act_on(me, &existing.manifest.handle) => {
+                    return Err(("forbidden".into(), format!("`{}` may not change `{}`", me.manifest.handle, existing.manifest.handle)));
+                }
+                Ok(_) => self.db.upsert_agent_made(&manifest, false).map_err(dbe)?,
+                Err(_) => self.db.insert_agent(&manifest).map_err(|e| match e {
+                    crate::db::DbError::Exists(_) => ("exists".to_owned(), format!("`{}` was made meanwhile: nothing was changed", manifest.handle)),
+                    e => dbe(e),
+                })?,
+            },
+            None => self.db.upsert_agent_made(&manifest, opened_by_person).map_err(dbe)?,
+        };
+        if let Some((env, deny_tools, flags)) = entry_before
+            && (env != manifest.env || deny_tools != manifest.policy.deny_tools || flags != manifest.flags)
+            && stored.lineage.started_with.is_some()
+        {
+            stored = self
+                .db
+                .update_agent(&manifest.tree_id, &manifest.handle, |a| {
+                    if let Some(with) = a.lineage.started_with.as_mut() {
+                        with.entry_changed = true;
+                    }
+                })
+                .map_err(dbe)?;
+        }
+        self.name_first_lead(&manifest);
+        if start_now {
+            return match self.start_agent_internal(&manifest.tree_id, &manifest.handle, caller) {
+                Err((code, why)) if code == "already_running" => Err((code, format!("saved, not started: {why}"))),
+                started => Ok(ResponseData::Agent(started?)),
+            };
+        }
+        // (Saved, not started: told the people's apps too. Added by `oa` or another
+        // desktop, a project's lead was in no window, which offered to launch one.)
+        Ok(ResponseData::Agent(self.told(&stored)))
+    }
+
     /// Jobs, slots and locks, as asked. (Apart from [`Self::dispatch`], whose frame each arm
     /// adds to: with these in it, it was past clippy's limit, `large_stack_frames`.)
     fn jobs_and_slots(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
@@ -3691,77 +3783,7 @@ impl ArmadaEngine {
                 Ok(ResponseData::Agents(views))
             }
 
-            Request::AgentUpsert { mut manifest, start_now } => {
-                check_handle(&manifest.handle)?;
-                access::refuse_path_limits(&manifest.policy.path_acl, &format!("The manifest of `{}/{}`", manifest.tree_id, manifest.handle))?;
-                // (As its asker sent it: a kind's template's is the project's, kept as one from
-                // before is.)
-                self.refuse_box_answers(&manifest)?;
-                self.with_kind(&mut manifest);
-                // (Its kind's template may name one.)
-                settle_model(&mut manifest.model)?;
-                // (Who set Keep It Going's words is the daemon's to say, whatever the manifest
-                // claims: kept where the words are those it had, else whoever sends these.)
-                let before = self.db.get_agent(&manifest.tree_id, &manifest.handle).ok().map(|a| a.manifest.policy);
-                manifest.policy.keep_going_by = keep_going_by(&manifest.policy, before.as_ref(), self.set_by(caller)?);
-                // (An agent's, narrowed again to what it has: a kind's template gives a whole
-                // policy to a manifest that names none, wider than its maker's.)
-                let maker = self.resolve_caller_agent(caller)?;
-                if let Some(me) = maker.as_ref() {
-                    access::narrow_to_maker(&mut manifest, me);
-                }
-                // Every agent and terminal is in a project (ARMADA-HOST-12): one for a project
-                // that isn't there is refused, never made with it (an agent added to a tree
-                // nobody declared made the tree, a typo's too, named by its id), and a second
-                // lead is refused in a project that has one.
-                if matches!(self.db.get_tree(&manifest.tree_id), Err(crate::db::DbError::NotFound(_))) {
-                    return Err(projects::no_project(&manifest.tree_id));
-                }
-                self.refuse_second_lead(&manifest)?;
-                // (A brief named by a person is read now, as theirs: the daemon reads no file an
-                // agent names; an agent reads its own.)
-                let person = matches!(caller.principal, olo_armada_proto::Principal::Operator);
-                if person
-                    && manifest.brief_text.is_none()
-                    && let Some(path) = manifest.brief_path.as_deref()
-                {
-                    manifest.brief_text = Some(std::fs::read_to_string(path).map_err(|e| ("brief_unreadable".to_owned(), format!("{path}: {e}")))?);
-                }
-                // (A person's terminal is what the app opens as one: a command with the
-                // terminal's role. Not every command a person adds: a worker under the lead,
-                // `oa`'s `--cli command --parent lead`, was taken for one, which no agent may
-                // touch, nothing may be shared with, and whose ssh asks a typist.)
-                // (Decided as it is made, and kept: changed with its manifest, a harness still
-                // running became a person's terminal, asking its typist's desktop for keys,
-                // and a shell still running stopped being one, its screen open to agents.)
-                let opened_by_person = person && manifest.cli == CliKind::Command && manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE);
-                let stored = match maker.as_ref() {
-                    // (An agent's, of a name that is there: one it may change, as `access`
-                    // found. Of one that isn't: made, and only made, so one made meanwhile by
-                    // another is refused, not written over.)
-                    Some(me) => match self.db.get_agent(&manifest.tree_id, &manifest.handle) {
-                        Ok(existing) if existing.manifest.handle == me.manifest.handle || !self.may_act_on(me, &existing.manifest.handle) => {
-                            return Err(("forbidden".into(), format!("`{}` may not change `{}`", me.manifest.handle, existing.manifest.handle)));
-                        }
-                        Ok(_) => self.db.upsert_agent_made(&manifest, false).map_err(dbe)?,
-                        Err(_) => self.db.insert_agent(&manifest).map_err(|e| match e {
-                            crate::db::DbError::Exists(_) => ("exists".to_owned(), format!("`{}` was made meanwhile: nothing was changed", manifest.handle)),
-                            e => dbe(e),
-                        })?,
-                    },
-                    None => self.db.upsert_agent_made(&manifest, opened_by_person).map_err(dbe)?,
-                };
-                self.name_first_lead(&manifest);
-                if start_now {
-                    return match self.start_agent_internal(&manifest.tree_id, &manifest.handle, caller) {
-                        Err((code, why)) if code == "already_running" => Err((code, format!("saved, not started: {why}"))),
-                        started => Ok(ResponseData::Agent(started?)),
-                    };
-                }
-                // (Saved, not started: told the people's apps too. Added by `oa` or another
-                // desktop, a project's lead was in no window, which offered to launch one.)
-                Ok(ResponseData::Agent(self.told(&stored)))
-            }
+            Request::AgentUpsert { manifest, start_now } => self.agent_upsert(caller, manifest, start_now),
 
             Request::AgentStart { tree_id, handle } => Ok(ResponseData::Agent(self.start_agent_internal(&tree_id, &handle, caller)?)),
 
@@ -4070,6 +4092,7 @@ impl ArmadaEngine {
             req @ (Request::AgentFork { .. }
             | Request::AgentSetAssist { .. }
             | Request::AgentSetAdvanced { .. }
+            | Request::AgentSetEntry { .. }
             | Request::AgentAutoAnswerHold { .. }
             | Request::InboxGet { .. }
             | Request::InboxUnpin { .. }
@@ -5592,6 +5615,79 @@ impl ArmadaEngine {
                 Ok(ResponseData::Agent(self.view_of(&ag)))
             }
 
+            // (What its entry holds for its next start: `oa agent set`. Who may, and no more than
+            // an agent has: `access`. Never restarted for it, as Advanced's settings aren't.)
+            Request::AgentSetEntry { tree_id, handle, env, env_unset, deny_tools, allow_tools, tags, untag, flags } => {
+                if self.is_persons_terminal(&tree_id, &handle) {
+                    return Err(("persons_terminal".into(), format!("`{handle}` is a person’s terminal: it has no entry of an agent’s")));
+                }
+                // (A variable that is the daemon's to give each run is no entry's, a person's included.)
+                if let Some(why) = env.keys().find_map(|name| crate::harness::env_name_refused(name)) {
+                    return Err(("env_refused".into(), why));
+                }
+                if let Some(name) = env.iter().find(|(_, value)| value.contains('\0')).map(|(name, _)| name) {
+                    return Err(("invalid_setting".into(), format!("`{name}`’s value holds a NUL, which no variable’s can")));
+                }
+                if let Some(empty) = [("--deny-tool", &deny_tools), ("--allow-tool", &allow_tools), ("--tag", &tags), ("--untag", &untag)].iter().find(|(_, names)| names.iter().any(|n| n.trim().is_empty())) {
+                    return Err(("invalid_setting".into(), format!("{} needs a name", empty.0)));
+                }
+                let env_set: Vec<String> = env.keys().cloned().collect();
+                let mut changed: Vec<&str> = Vec::new();
+                let ag = self
+                    .db
+                    .update_agent(&tree_id, &handle, |ag| {
+                        let m = &mut ag.manifest;
+                        let was = (m.env.clone(), m.policy.deny_tools.clone(), m.flags.clone(), m.tags.clone());
+                        m.env.extend(env);
+                        m.env.retain(|name, _| !env_unset.contains(name));
+                        for tool in &deny_tools {
+                            if !m.policy.deny_tools.contains(tool) {
+                                m.policy.deny_tools.push(tool.clone());
+                            }
+                        }
+                        m.policy.deny_tools.retain(|tool| !allow_tools.contains(tool));
+                        for tag in &tags {
+                            if !m.tags.contains(tag) {
+                                m.tags.push(tag.clone());
+                            }
+                        }
+                        m.tags.retain(|tag| !untag.contains(tag));
+                        if let Some(flags) = flags.clone() {
+                            m.flags = flags;
+                        }
+                        for (what, same) in [("environment", m.env == was.0), ("denied tools", m.policy.deny_tools == was.1), ("flags", m.flags == was.2), ("tags", m.tags == was.3)] {
+                            if !same {
+                                changed.push(what);
+                            }
+                        }
+                        // (A run started with the others goes on; its next start takes these, and
+                        // its view says so meanwhile. Tags change no run.)
+                        if changed.iter().any(|c| *c != "tags")
+                            && let Some(with) = ag.lineage.started_with.as_mut()
+                        {
+                            with.entry_changed = true;
+                        }
+                    })
+                    .map_err(dbe)?;
+                if changed.is_empty() {
+                    return Ok(ResponseData::Agent(self.view_of(&ag)));
+                }
+                // (The variables by name alone, here and everywhere it is told: a value may be a
+                // provider's key.)
+                let actor = self.acting(caller)?;
+                self.person_acted(&tree_id, &handle, &actor, None, &format!("changed {handle}’s {}", said_and(&changed)), serde_json::json!({ "did": "set", "settings": changed }));
+                let by = self.set_by(caller)?;
+                let _ = self.db.record_audit(
+                    caller.user.as_ref(),
+                    "agent_set_entry",
+                    &format!("{tree_id}/{handle}"),
+                    serde_json::json!({ "env_set": env_set, "env_unset": env_unset, "deny_tools": deny_tools, "allow_tools": allow_tools, "tags": tags, "untag": untag, "flags": flags, "by": by.said() }),
+                );
+                let view = self.view_of(&ag);
+                self.broadcast(ServerPush::AgentUpdated(view.clone()));
+                Ok(ResponseData::Agent(view))
+            }
+
             // (A person's: `access`. Said in the audit, and its view again, the countdown gone.)
             Request::AgentAutoAnswerHold { tree_id, handle, approval_id, request } => {
                 let ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
@@ -6521,6 +6617,7 @@ impl ArmadaEngine {
         // is told again.)
         let brought_before = stored.lineage.started_with.as_ref().and_then(|with| with.brings.as_deref()).map(|b| b.hash.clone()).unwrap_or_default();
         stored.lineage.started_with = Some(olo_armada_proto::StartedWith {
+            entry_changed: false,
             model: stored.manifest.model.clone(),
             allow_token_pool: stored.manifest.policy.allow_token_pool,
             own_server: stored.manifest.cli == CliKind::Codex,
@@ -9668,6 +9765,114 @@ for i in range(0, len(args), 2):
         assert!(tell_from(&eng, None, "billing/boss", "carry on", human, None).ok);
         let again = tell_from(&eng, Some(from), to, "one more", as_peer(), None);
         assert!(again.ok, "{:?}", again.error);
+    }
+
+    /// `oa agent set`'s request for `handle` of `website`: each variable, tool, tag and flag
+    /// given changed, nothing else.
+    fn entry_set(handle: &str, env: &[(&str, &str)], deny_tools: &[&str], allow_tools: &[&str], tags: &[&str], flags: Option<&[&str]>) -> Request {
+        let owned = |words: &[&str]| words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+        Request::AgentSetEntry {
+            tree_id: "website".into(),
+            handle: handle.into(),
+            env: env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect(),
+            env_unset: Vec::new(),
+            deny_tools: owned(deny_tools),
+            allow_tools: owned(allow_tools),
+            tags: owned(tags),
+            untag: Vec::new(),
+            flags: flags.map(owned),
+        }
+    }
+
+    /// Request 101: what an entry holds (`oa agent set`) changes for its next start, never
+    /// restarting it: its view says `restart_pending` while it runs, and tags alone change no
+    /// run. A value is never told back (its view, the audit, Activity's line), and a
+    /// variable that is the daemon's to give each run is refused by name, a person's too
+    /// (named by an agent, the Token Pool's address could take a child's provider key elsewhere). An agent
+    /// changes one below it alone, never itself, and gives back no tool it is denied; what it
+    /// makes is denied each tool it is, and is given no flags naming a permission mode
+    /// without Full Permissions (`--dangerously-skip-permissions` from an agent without them
+    /// gave another what it hadn't).
+    #[test]
+    fn an_entry_changes_for_its_next_start_held_to_its_maker_its_values_never_told() {
+        let (eng, dir) = test_engine();
+        project(&eng, "website");
+        let cwd = lead_and_helper(&eng, &dir, CliKind::Claude);
+        let mut runs = AgentManifest::minimal("website", "b-2", CliKind::Command, &cwd);
+        runs.parent_handle = Some("lead".into());
+        runs.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()];
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: runs, start_now: true }).ok);
+        let view = |r: RpcReply| match r.data {
+            Some(ResponseData::Agent(v)) => v,
+            other => panic!("{:?} {other:?}", r.error),
+        };
+        let zoe = person("zoe");
+        const SECRET: &str = "sk-made-up-0123456789";
+
+        // Tags alone: no run changes. Its environment and denied tools: its next start's.
+        let tagged = view(ask(&eng, &zoe, entry_set("b-2", &[], &[], &[], &["night"], None)));
+        assert!(tagged.pid.is_some() && tagged.tags == ["night"] && !tagged.restart_pending, "{:?} {:?}", tagged.tags, tagged.restart_pending);
+        let set = view(ask(&eng, &zoe, entry_set("b-2", &[("API_TOKEN", SECRET)], &["WebFetch"], &[], &[], None)));
+        assert!(set.restart_pending, "a run going on with another environment wasn't said");
+        assert_eq!((set.env_names.as_slice(), set.deny_tools.as_slice()), (&["API_TOKEN".to_owned()][..], &["WebFetch".to_owned()][..]));
+        assert_eq!(eng.db.get_agent("website", "b-2").unwrap().manifest.env.get("API_TOKEN").map(String::as_str), Some(SECRET));
+        let told = [
+            serde_json::to_string(&set).unwrap(),
+            serde_json::to_string(&eng.db.audit_details("agent_set_entry")).unwrap(),
+            serde_json::to_string(&eng.db.list_events_since("website", 0, &[], 1000).unwrap()).unwrap(),
+        ];
+        assert!(told.iter().all(|t| !t.contains(SECRET)), "a value was told back: {told:?}");
+        assert!(told[1].contains("API_TOKEN") && told[2].contains("changed b-2’s environment and denied tools"), "{told:?}");
+
+        // What the daemon gives each run: no entry's, a person's `oa agent set` included,
+        // said by name.
+        for name in ["OLO_ARMADA_TREE", "TMPDIR", "HOME", "SSH_AUTH_SOCK", "ANTHROPIC_BASE_URL", "OLO_POOL_TOKEN"] {
+            let refused = ask(&eng, &zoe, entry_set("b-2", &[(name, "x")], &[], &[], &[], None));
+            assert_eq!(refused.error_code.as_deref(), Some("env_refused"), "{name}: {:?}", refused.error);
+            assert!(refused.error.as_deref().is_some_and(|e| e.starts_with(&format!("`{name}` is the daemon’s to give each run"))), "{:?}", refused.error);
+        }
+
+        // An agent: one below it, never itself, no more than it has.
+        let (lead, b1) = (agent_caller(&eng, "website", "lead"), agent_caller(&eng, "website", "b-1"));
+        assert!(ask(&eng, &lead, entry_set("b-1", &[("REGION", "eu")], &[], &[], &[], Some(&["--tools", "Read,Grep"]))).ok);
+        let own = ask(&eng, &b1, entry_set("b-1", &[("REGION", "us")], &[], &[], &[], None));
+        assert!(own.error.as_deref().is_some_and(|e| e.contains("can’t change its own entry")), "{:?}", own.error);
+        let peer = ask(&eng, &b1, entry_set("b-2", &[], &["Bash"], &[], &[], None));
+        assert_eq!(peer.error_code.as_deref(), Some("forbidden"), "{:?}", peer.error);
+        // (A fork of the lead, and a person's terminal, change nobody's; a terminal has none.)
+        let terminal = AgentManifest { role: Some(olo_armada_proto::TERMINAL_ROLE.into()), ..AgentManifest::minimal("website", "term", CliKind::Command, &cwd) };
+        assert!(ask(&eng, &zoe, Request::AgentUpsert { manifest: terminal, start_now: false }).ok);
+        assert!(ask(&eng, &zoe, Request::AgentFork { tree_id: "website".into(), handle: "lead".into(), new_handle: Some("lead-fork".into()) }).ok);
+        for asker in ["lead-fork", "term"] {
+            let refused = ask(&eng, &agent_caller(&eng, "website", asker), entry_set("b-1", &[("REGION", "us")], &[], &[], &[], None));
+            assert!(!refused.ok, "{asker} changed b-1's entry");
+        }
+        assert_eq!(eng.db.get_agent("website", "b-1").unwrap().manifest.env.get("REGION").map(String::as_str), Some("eu"));
+        let of_terminal = ask(&eng, &zoe, entry_set("term", &[("REGION", "us")], &[], &[], &[], None));
+        assert_eq!(of_terminal.error_code.as_deref(), Some("persons_terminal"), "{:?}", of_terminal.error);
+        assert!(view(ask(&eng, &zoe, entry_set("lead", &[], &["Agent"], &[], &[], None))).deny_tools == ["Agent"]);
+        let lead = agent_caller(&eng, "website", "lead");
+        let given_back = ask(&eng, &lead, entry_set("b-2", &[], &[], &["Agent"], &[], None));
+        assert!(given_back.error.as_deref().is_some_and(|e| e.contains("is denied `Agent` itself")), "{:?}", given_back.error);
+        let bypass = ask(&eng, &lead, entry_set("b-1", &[], &[], &[], &[], Some(&["--dangerously-skip-permissions"])));
+        assert!(bypass.error.as_deref().is_some_and(|e| e.contains("name a permission mode")), "{:?}", bypass.error);
+        assert_eq!(eng.db.get_agent("website", "b-1").unwrap().manifest.flags, ["--tools", "Read,Grep"], "refused flags were kept");
+        let made = |handle: &str, flags: &[&str], env: &[(&str, &str)]| {
+            let mut m = AgentManifest::minimal("website", handle, CliKind::Claude, &cwd);
+            m.parent_handle = Some("lead".into());
+            m.flags = flags.iter().map(|f| (*f).to_owned()).collect();
+            m.env = env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+            ask(&eng, &lead, Request::AgentUpsert { manifest: m, start_now: false })
+        };
+        let widened = made("b-3", &["--permission-mode", "bypassPermissions"], &[]);
+        assert!(widened.error.as_deref().is_some_and(|e| e.contains("name a permission mode")), "{:?}", widened.error);
+        let temp = made("b-3", &[], &[("TMPDIR", "/var/tmp/elsewhere")]);
+        assert!(temp.error.as_deref().is_some_and(|e| e.starts_with("`TMPDIR` is the daemon’s to give each run")), "{:?}", temp.error);
+        assert!(made("b-3", &["--tools", "Read"], &[]).ok);
+        assert_eq!(eng.db.get_agent("website", "b-3").unwrap().manifest.policy.deny_tools, ["Agent"], "a tool its maker is denied was given to what it made");
+
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "website".into(), handle: "b-2".into(), tree_subtree: false });
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// `oa project list` to a lead names every project with the lead it may write to,

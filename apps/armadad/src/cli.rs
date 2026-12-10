@@ -93,8 +93,26 @@ PERSISTENT AGENT TREE (a project by its manifest):
 AGENTS:
   oa list [--tree TREE] [--tag TAG]              List agents with state, CPU/RAM, context% & notes
   oa agent show TREE HANDLE                      One agent whole: what auto mode refused it this turn too
-  oa agent add TREE HANDLE --cli CLI --cwd DIR [--model M] [--effort E] [--parent P] [--tag T]
-               [--full-permissions] [--auto-approve] [--keep-going] [--start]
+  oa agent add TREE HANDLE --cli CLI --cwd DIR [--model M] [--effort E] [--parent P] [--role R]
+               [--kind K] [--account A] [--tag T]… [--env KEY=VALUE]… [--deny-tool NAME]…
+               [--token-pool on|off] [--full-permissions] [--auto-approve] [--keep-going] [--start]
+               [-- FLAG…]
+                                                 Save an agent's entry (--start: and start it). Each --tag,
+                                                 --env and --deny-tool given is kept. An env value is never
+                                                 shown again: oa agent show names the variable. What follows
+                                                 -- is given to its harness as written, after the daemon's
+                                                 own flags. A variable that is the daemon's to give each
+                                                 run (OLO_ARMADA_*, TMPDIR, HOME, SSH_AUTH_SOCK, CONTAINER_HOST,
+                                                 the Token Pool's) is refused by name; so is an option it
+                                                 doesn't take. An agent's entry for another holds no more
+                                                 than its own: no Token Pool, Full Permissions or permission
+                                                 flag it lacks, and each tool it is denied is denied there
+  oa agent set TREE HANDLE [--env KEY=VALUE]… [--unset-env KEY]… [--deny-tool NAME]…
+               [--allow-tool NAME]… [--tag T]… [--untag T]… [-- FLAG…]
+                                                 Change an entry's env, denied tools, tags and flags for its
+                                                 next start (-- replaces its flags; -- alone takes them
+                                                 away). Never restarts it: oa agent show says while it runs
+                                                 with what it started with
   oa lead launch TREE --cli CLI --cwd DIR [--handle lead] [--model M] [--effort E]
                [--full-permissions] [--auto-approve] [--keep-going]
   oa assist TREE HANDLE [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off]
@@ -693,6 +711,15 @@ fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 
     let modes: Vec<&str> = [(a.full_permissions, "Full Permissions"), (a.auto_approve, "Auto Approve"), (a.keep_going, "Keep Going")].into_iter().filter(|(on, _)| *on).map(|(_, n)| n).collect();
     if !modes.is_empty() {
         println!("  with:    {}", modes.join(", "));
+    }
+    // (What its entry holds for its runs: its variables by name alone, a value never shown.)
+    for (label, said) in [("tags:   ", a.tags.join(", ")), ("env:    ", a.env_names.join(", ")), ("denied: ", a.deny_tools.join(", ")), ("flags:  ", a.flags.join(" "))] {
+        if !said.is_empty() {
+            println!("  {label} {said}");
+        }
+    }
+    if a.restart_pending {
+        println!("  running with what it started with: its next start takes its entry as it is now");
     }
     if let Some(why) = &a.kept_off {
         println!("  off:     {why}");
@@ -1359,35 +1386,8 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             a(3).ok_or("usage: oa agent show TREE HANDLE")?;
             Ok(Request::AgentList { tree_id: Some(a(2).ok_or("usage: oa agent show TREE HANDLE")?.into()), tag: None })
         }
-        Some("agent") if a(1) == Some("add") || a(1) == Some("upsert") => {
-            let tree_id = a(2).ok_or("missing TREE")?;
-            let handle = a(3).ok_or("missing HANDLE")?;
-            let cli = flag_val(args, "--cli").and_then(|s| CliKind::parse(&s)).unwrap_or(CliKind::Claude);
-            let cwd = flag_val(args, "--cwd").unwrap_or_else(|| ".".into());
-            let mut m = AgentManifest::minimal(tree_id, handle, cli, cwd);
-            m.model = flag_val(args, "--model");
-            m.effort = flag_val(args, "--effort").and_then(|s| Effort::parse(&s));
-            m.parent_handle = flag_val(args, "--parent");
-            m.role = flag_val(args, "--role");
-            m.kind = flag_val(args, "--kind");
-            m.provider_account = flag_val(args, "--account");
-            if let Some(t) = flag_val(args, "--tag") {
-                m.tags.push(t);
-            }
-            if args.iter().any(|x| x == "--full-permissions") {
-                m.policy.full_permissions = true;
-            }
-            if args.iter().any(|x| x == "--auto-approve") {
-                m.policy.auto_approve = true;
-            }
-            if args.iter().any(|x| x == "--keep-going") {
-                m.policy.keep_going = true;
-            }
-            if let Some(pos) = args.iter().position(|x| x == "--") {
-                m.flags = args[pos + 1..].to_vec();
-            }
-            Ok(Request::AgentUpsert { manifest: m, start_now: args.iter().any(|x| x == "--start") })
-        }
+        Some("agent") if a(1) == Some("add") || a(1) == Some("upsert") => agent_add(&args[2..]),
+        Some("agent") if a(1) == Some("set") => agent_set(&args[2..]),
         Some("lead") if a(1) == Some("launch") => {
             let tree_id = a(2).ok_or("missing TREE")?;
             let handle = flag_val(args, "--handle").unwrap_or_else(|| "lead".into());
@@ -2077,7 +2077,23 @@ fn words_of_file(path: &str) -> Result<String, String> {
 /// with no value (the last word, or another option after it) is an error. (Read as not
 /// given, a vault share's `--ttl` at the end, when there were shares, made one till revoked.)
 fn options_of(words: &[String], valued: &[&str], bare: &[&str]) -> Result<std::collections::BTreeMap<String, String>, String> {
-    let mut out = std::collections::BTreeMap::new();
+    options_given(words, valued, &[], bare).map(|given| given.once)
+}
+
+/// The options of a command, as [`options_given`] reads them.
+#[derive(Default)]
+struct Given {
+    /// Each option taken once (`valued` and `bare`): its value, a bare one's "".
+    once: std::collections::BTreeMap<String, String>,
+    /// Each of `repeated`'s: its values, as often and in the order given.
+    many: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+/// The options in `words`: `valued` and `bare` at most once, `repeated` kept each time given
+/// (a value as the next word, or after `=`). One the command doesn't take is refused by
+/// name, as is one given twice or with no value.
+fn options_given(words: &[String], valued: &[&str], repeated: &[&str], bare: &[&str]) -> Result<Given, String> {
+    let mut given = Given::default();
     let mut words = words.iter();
     while let Some(word) = words.next() {
         let (name, value) = match word.split_once('=') {
@@ -2086,7 +2102,7 @@ fn options_of(words: &[String], valued: &[&str], bare: &[&str]) -> Result<std::c
         };
         let value = if bare.contains(&name) && value.is_none() {
             String::new()
-        } else if valued.contains(&name) {
+        } else if valued.contains(&name) || repeated.contains(&name) {
             match value {
                 Some(value) => value,
                 None => match words.next() {
@@ -2095,13 +2111,112 @@ fn options_of(words: &[String], valued: &[&str], bare: &[&str]) -> Result<std::c
                 },
             }
         } else {
-            return Err(format!("`{word}` isn’t one of this command’s options ({})", valued.join(", ")));
+            let all: Vec<&str> = valued.iter().chain(repeated).chain(bare).copied().collect();
+            return Err(format!("`{word}` isn’t one of this command’s options ({})", all.join(", ")));
         };
-        if out.insert(name.to_owned(), value).is_some() {
+        if repeated.contains(&name) {
+            given.many.entry(name.to_owned()).or_default().push(value);
+        } else if given.once.insert(name.to_owned(), value).is_some() {
             return Err(format!("{name} is given twice"));
         }
     }
-    Ok(out)
+    Ok(given)
+}
+
+/// `words` up to `--`, and what follows it (a harness's own flags), where it is given.
+fn before_flags(words: &[String]) -> (&[String], Option<&[String]>) {
+    match words.iter().position(|w| w == "--") {
+        Some(at) => (&words[..at], Some(&words[at + 1..])),
+        None => (words, None),
+    }
+}
+
+/// `--env KEY=VALUE`s as an entry's environment: a KEY an entry may not set refused by name
+/// ([`olo_armada_core::harness::env_name_refused`]), as is one given twice. A value is never
+/// said back, in a refusal either.
+fn env_given(pairs: &[String]) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let mut env = std::collections::BTreeMap::new();
+    for pair in pairs {
+        let (name, value) = pair.split_once('=').ok_or_else(|| format!("--env takes KEY=VALUE: `{pair}` has no `=`"))?;
+        if let Some(why) = olo_armada_core::harness::env_name_refused(name) {
+            return Err(why);
+        }
+        if env.insert(name.to_owned(), value.to_owned()).is_some() {
+            return Err(format!("--env {name} is given twice"));
+        }
+    }
+    Ok(env)
+}
+
+/// `oa agent add TREE HANDLE [OPTION…] [-- FLAG…]` (`args` from TREE on): an agent's whole
+/// entry. Each `--tag`, `--env` and `--deny-tool` is kept (a second `--tag` was dropped
+/// without a word), an option it doesn't take is refused by name, and what follows `--` is
+/// its harness's own flags (read as options before: `-- --model x` set its model).
+fn agent_add(args: &[String]) -> Result<Request, String> {
+    const USAGE: &str = "usage: oa agent add TREE HANDLE --cli CLI --cwd DIR [OPTION…] [-- FLAG…] (oa --help lists them)";
+    let (words, flags) = before_flags(args);
+    let [tree_id, handle, options @ ..] = words else { return Err(USAGE.into()) };
+    if tree_id.starts_with("--") || handle.starts_with("--") {
+        return Err(USAGE.into());
+    }
+    let given = options_given(
+        options,
+        &["--cli", "--cwd", "--model", "--effort", "--parent", "--role", "--kind", "--account", "--token-pool"],
+        &["--tag", "--env", "--deny-tool"],
+        &["--full-permissions", "--auto-approve", "--keep-going", "--start"],
+    )?;
+    let once = |name: &str| given.once.get(name).cloned();
+    let many = |name: &str| given.many.get(name).cloned().unwrap_or_default();
+    let cli = match once("--cli") {
+        Some(cli) => CliKind::parse(&cli).ok_or_else(|| format!("--cli takes claude, codex, agy, pi or command, not `{cli}`"))?,
+        None => CliKind::Claude,
+    };
+    let mut m = AgentManifest::minimal(tree_id, handle, cli, once("--cwd").unwrap_or_else(|| ".".into()));
+    m.model = once("--model");
+    m.effort = once("--effort").map(|e| Effort::parse(&e).ok_or_else(|| format!("--effort takes low, medium, high, xhigh or max, not `{e}`"))).transpose()?;
+    m.parent_handle = once("--parent");
+    m.role = once("--role");
+    m.kind = once("--kind");
+    m.provider_account = once("--account");
+    m.tags = many("--tag");
+    m.env = env_given(&many("--env"))?;
+    m.policy.deny_tools = many("--deny-tool");
+    if let Some(on) = once("--token-pool") {
+        m.policy.allow_token_pool = parse_on_off(&on).ok_or("--token-pool takes on or off")?;
+    }
+    m.policy.full_permissions = given.once.contains_key("--full-permissions");
+    m.policy.auto_approve = given.once.contains_key("--auto-approve");
+    m.policy.keep_going = given.once.contains_key("--keep-going");
+    m.flags = flags.map(<[String]>::to_vec).unwrap_or_default();
+    Ok(Request::AgentUpsert { manifest: m, start_now: given.once.contains_key("--start") })
+}
+
+/// `oa agent set TREE HANDLE [OPTION…] [-- FLAG…]` (`args` from TREE on): what an agent's
+/// entry holds for its next start, changed; `--` replaces its flags with those after it
+/// (none: no flags).
+fn agent_set(args: &[String]) -> Result<Request, String> {
+    const USAGE: &str = "usage: oa agent set TREE HANDLE [--env KEY=VALUE]… [--unset-env KEY]… [--deny-tool NAME]… [--allow-tool NAME]… [--tag T]… [--untag T]… [-- FLAG…]";
+    let (words, flags) = before_flags(args);
+    let [tree_id, handle, options @ ..] = words else { return Err(USAGE.into()) };
+    if tree_id.starts_with("--") || handle.starts_with("--") {
+        return Err(USAGE.into());
+    }
+    let given = options_given(options, &[], &["--env", "--unset-env", "--deny-tool", "--allow-tool", "--tag", "--untag"], &[])?;
+    if given.many.is_empty() && flags.is_none() {
+        return Err(format!("nothing to change: {USAGE}"));
+    }
+    let many = |name: &str| given.many.get(name).cloned().unwrap_or_default();
+    Ok(Request::AgentSetEntry {
+        tree_id: tree_id.clone(),
+        handle: handle.clone(),
+        env: env_given(&many("--env"))?,
+        env_unset: many("--unset-env"),
+        deny_tools: many("--deny-tool"),
+        allow_tools: many("--allow-tool"),
+        tags: many("--tag"),
+        untag: many("--untag"),
+        flags: flags.map(<[String]>::to_vec),
+    })
 }
 
 /// What is removed from the temporary folder `folder` by age, as `days` (a person's choice,
@@ -2339,7 +2454,12 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
                 );
             }
         }
-        ResponseData::Agent(a) => println!("{} [{}] state={}", a.handle, a.cli.as_str(), a.state.short_label()),
+        ResponseData::Agent(a) => {
+            println!("{} [{}] state={}", a.handle, a.cli.as_str(), a.state.short_label());
+            if a.restart_pending {
+                println!("running with what it started with: its next start takes what was changed (restart_pending)");
+            }
+        }
         ResponseData::Conversations(list) => print_conversations(list),
         ResponseData::Waited(waited) => crate::cli_wait::print_waited("TREE", waited),
         ResponseData::Last(h) => crate::cli_wait::print_happening("TREE", h),
@@ -2807,6 +2927,73 @@ fn run_interactive_provider_login(cli: CliKind) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(words: &[&str]) -> Result<Request, String> {
+        parse_request(&words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>())
+    }
+
+    /// `oa agent add` keeps each `--tag` given: the second was dropped without a word.
+    #[test]
+    fn oa_agent_add_keeps_each_tag() {
+        match parse(&["agent", "add", "website", "b-1", "--tag", "night", "--tag", "api"]) {
+            Ok(Request::AgentUpsert { manifest, .. }) => assert_eq!(manifest.tags, ["night", "api"]),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// `oa agent add` keeps each `--env` and `--deny-tool`, takes what follows `--` as the
+    /// harness's flags alone (`-- --model x` set its model), and refuses by name an option it
+    /// doesn't take, one given twice, a variable that is the daemon's to give each run and a
+    /// `--cli` it doesn't know (a typo made a Claude Code agent), never saying a value back.
+    /// `oa agent set` says what changes, `--` alone taking the flags away.
+    #[test]
+    fn oa_agent_add_and_set_take_an_entry_whole_and_refuse_what_they_dont_take() {
+        let words = [
+            "agent", "add", "website", "b-1", "--cli", "codex", "--cwd", "/srv/site", "--env", "API_TOKEN=a=b", "--env", "REGION=eu", "--deny-tool", "Agent",
+            "--deny-tool", "Workflow", "--token-pool", "off", "--start", "--", "--model", "x", "--tools", "Read",
+        ];
+        match parse(&words) {
+            Ok(Request::AgentUpsert { manifest: m, start_now }) => {
+                assert!(start_now);
+                assert_eq!((m.cli, m.cwd.as_str(), m.model.as_deref()), (CliKind::Codex, "/srv/site", None), "a flag after -- was read as an option");
+                assert_eq!(m.env.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>(), ["API_TOKEN=a=b", "REGION=eu"]);
+                assert_eq!(m.policy.deny_tools, ["Agent", "Workflow"]);
+                assert!(!m.policy.allow_token_pool);
+                assert_eq!(m.flags, ["--model", "x", "--tools", "Read"]);
+            }
+            other => panic!("{other:?}"),
+        }
+        let add = |rest: &[&str]| parse(&[&["agent", "add", "website", "b-1"][..], rest].concat());
+        for (rest, said) in [
+            (&["--tags", "night"][..], "`--tags` isn’t one of this command’s options"),
+            (&["--cwd", "/a", "--cwd", "/b"], "--cwd is given twice"),
+            (&["--cli", "codx"], "--cli takes claude, codex, agy, pi or command, not `codx`"),
+            (&["--env", "TMPDIR=/var/tmp/x"], "`TMPDIR` is the daemon’s to give each run"),
+            (&["--env", "OLO_ARMADA_TREE=billing"], "`OLO_ARMADA_TREE` is the daemon’s to give each run"),
+            (&["--env", "ANTHROPIC_BASE_URL=http://127.0.0.1:9"], "the Token Pool’s"),
+            (&["--env", "REGION"], "--env takes KEY=VALUE"),
+            (&["--env", "9LIVES=x"], "`9LIVES` isn’t a variable’s name"),
+        ] {
+            let refused = add(rest).expect_err(&format!("{rest:?} was taken"));
+            assert!(refused.contains(said), "{rest:?}: {refused}");
+        }
+        let refused = add(&["--env", "HOME=sk-made-up-0123"]).unwrap_err();
+        assert!(!refused.contains("sk-made-up-0123"), "a value was said back: {refused}");
+
+        match parse(&["agent", "set", "website", "b-1", "--env", "REGION=us", "--unset-env", "OLD", "--allow-tool", "Agent", "--untag", "night", "--"]) {
+            Ok(Request::AgentSetEntry { env, env_unset, allow_tools, untag, flags, deny_tools, tags, .. }) => {
+                assert_eq!((env.get("REGION").map(String::as_str), env_unset, allow_tools, untag), (Some("us"), vec!["OLD".to_owned()], vec!["Agent".to_owned()], vec!["night".to_owned()]));
+                assert!(deny_tools.is_empty() && tags.is_empty());
+                assert_eq!(flags, Some(Vec::new()), "-- alone didn't take the flags away");
+            }
+            other => panic!("{other:?}"),
+        }
+        match parse(&["agent", "set", "website", "b-1", "--tag", "api"]) {
+            Ok(Request::AgentSetEntry { flags, .. }) => assert_eq!(flags, None, "flags changed with no --"),
+            other => panic!("{other:?}"),
+        }
+        assert!(parse(&["agent", "set", "website", "b-1"]).unwrap_err().contains("nothing to change"));
+    }
 
     /// A reminder's words and `--now` are read in either order: "--now" before the words
     /// was "missing TEXT", and a word it doesn't know, two TEXTs or a TEXT beside `--file`

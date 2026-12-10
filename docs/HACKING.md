@@ -41990,6 +41990,69 @@ probe through `/bin/sh` as the account wherever `olo-pool` wasn't on
 PATH, and the probe's first answer listed the host again under the
 tests' asserts: heard-left-test, in the release's third try.)
 
+### An agent's entry from `oa`: `oa agent add` and `oa agent set` (request 101, 2026-12-10)
+
+Asked by the lead of another project on this host, through Ben: how its
+launcher adds agents with environment variables, denied tools and
+harness flags. `oa agent add` read one `--tag` (a second was dropped
+without a word), no environment and no denied tools, and took `--`'s
+flags for options too (`-- --model x` set its model).
+
+- **`oa agent add`** (`cli::agent_add`, read by `options_given`): each
+  `--tag`, `--env KEY=VALUE` and `--deny-tool NAME` is kept, in the
+  order given; `--token-pool on|off`; what follows `--` is its
+  harness's own flags, given after the daemon's. An option it doesn't
+  take is refused by name, as one given twice or with no value is, and
+  so is a `--cli` or `--effort` it doesn't know (a typo made a Claude
+  Code agent).
+- **A variable that is the daemon's to give each run** is no entry's
+  (`harness::env_name_refused`, refused by name in `oa` and by the
+  daemon in an agent's `AgentUpsert` and anyone's `AgentSetEntry`): its
+  sockets and ids and its home (`OLO_ARMADA_*`, `SSH_AUTH_SOCK`,
+  `XDG_RUNTIME_DIR`, `HOME`, set over whatever an entry says), its
+  temporary folder (`temp::TEMP_VARS`) and containers' socket
+  (`CONTAINER_HOST`), and the Token Pool's (`OLO_POOL_*` and
+  `armada-pty`'s `TOKEN_POOL_ENV_VARS`: the providers' addresses,
+  proxies and certificate, given or taken away by `--token-pool`).
+  Named by an agent, the pool's address could take a child's provider
+  key where the agent said. A person's tree file may still name the
+  temporary folder or containers' socket, as `give_temp` and
+  `give_containers` let it; a kind's environment is a person's too. The
+  screens' folder and `ENABLE_CLAUDEAI_MCP_SERVERS` stay an entry's to
+  name: the first yields to a manifest by design, and the second is
+  given as the entry says only where a person switched the connectors
+  on.
+- **A value is never told back.** The view names the variables
+  (`AgentView::env_names`, with `deny_tools` and `flags`), as `oa agent
+  show` does; the audit names them too, and Activity's line says what
+  changed ("changed b-2's environment and denied tools"), never a
+  value. `TreeGet` and `TreeExport` give a person the whole entry, as
+  before, and an agent its own environment alone (`access`'s narrowing
+  of a tree it reads): a lead that sets a variable can't read it back.
+- **Held to the maker.** An agent's entry for another holds each tool
+  it is denied itself (`narrow_to_maker`), and no flags that name a
+  permission mode or set it aside (`harness::flags_name_a_mode`:
+  `--permission-mode`, `--dangerously-skip-permissions`, Codex's
+  `-a`/`-s`/`--yolo` and its `approval_policy`…) unless it has Full
+  Permissions or they are the entry's already (`access::flags_held_to`).
+  Such flags stand as given, the daemon's auto mode not given with them:
+  before, an agent without Full Permissions could make one with
+  `--dangerously-skip-permissions`.
+- **Changed later: `oa agent set`** (`Request::AgentSetEntry`): variables
+  set or taken away, tools denied or given back, tags added or taken
+  away, and its flags replaced (`--` alone takes them away). Chosen over
+  widening `oa assist`, whose words are the Advanced window's settings
+  and switches: these are what the entry holds for its runs. A person's;
+  an agent's on one below it, never itself, giving back no tool it is
+  denied itself. It never restarts the agent: a change to its
+  environment, denied tools or flags marks the run going on
+  (`StartedWith::entry_changed`, set by `oa agent add` of an agent
+  there as well), its view says `restart_pending`, and its next start
+  clears it. Tags change no run.
+- **Tested** by `armada-core`'s tests of who may and what is held (a
+  person, a lead, a builder, the agent itself), of `restart_pending`,
+  and of the values never told; and by `oa`'s of the parsing.
+
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 
 Ben, 2026-12-08: "make sure that all the work gets tested for real,
@@ -43125,7 +43188,8 @@ in it is a fixture, a demo or a painted stand-in):
   as another tree's agent, a run's screen, a slot's holder). What an
   agent makes gets no more than it has, its kind's template applied
   first (`access::narrow_to_maker`: full permissions and the Token Pool
-  only where it has them, and no brief named by path); an agent's
+  only where it has them, each tool it is denied denied too, and no
+  brief named by path); an agent's
   upsert makes only, or changes only what it may, so one made meanwhile
   is refused, not written over. (What this review left of the sandbox,
   its folder holds and Landlock's, went with it in ARMADA-HOST-15.)
