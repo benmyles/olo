@@ -1212,6 +1212,36 @@ the same day:
   keep every `jato` command, `diag` too, out of the time pictures are
   taken.
 
+### Bringing out a failure seen only in the release's machine (2026-12-10, found-10)
+
+`an_agents_end_as_the_daemon_is_updated_is_told_once_with_its_own_code` failed in both of the
+release's tries of 2026-12-09 (a Fedora 44 under `tools/dev/armada-vm`, `jato test --workspace`,
+24 test programs at once with 4 tests each) and nowhere else. A copy of the suite's load did not
+bring it out. The engine's test program, run 24 times at once with `RUST_TEST_THREADS=4` in a
+machine of the release's image, failed 0 of 72, and a soft limit of 1,024 open files there made
+only other tests fail. On this host at nice 19 (builder-5's rig) it failed now and then.
+
+Lengthening one step brought it out. Between reading an agent's record and asking whether its run
+was still alive, a look of the watch read `/proc/N/stat` for every process on the machine, which
+took 18 ms on this host. With 8,000 idle `sleep 100000` processes started in the machine before
+the round, it took 140 to 220 ms and the test failed 8 of 24. The probe's lines showed the look
+reading the record as "Stopped", and the start's save of "Starting" and the run's end both coming
+during the walk. By the lead's reading, jato's watch of the tests' file calls is what makes
+each read of `/proc` slow in the release's machine.
+
+- **Find the slow step and lengthen it.** Copying a suite's counts (programs, threads, nice)
+  copies its load, and the timing can still differ, because what a release's machine does slowly
+  can be one call the load hardly touches. Read the code between the two readings that
+  disagree, find the part whose cost grows with the machine (its processes, files or disk), and
+  make it bigger.
+- **Keep a probe's cost off the path it watches.** A first probe captured a backtrace at every
+  write of a record (`Backtrace::force_capture`), and in builder-5's rig the test then passed (0
+  failures in 72 with it, 4 in 24 without). On the path a race runs through, write one line with
+  the time and nothing slower.
+- **Then force the order in a test** with holds where the steps meet (`deliver::AgentHold`:
+  `start_hold` before the start's save, `walk_hold` after the walk). The mend's test failed 5 of
+  5 without the mend, with no load at all.
+
 ### A terminal's snapshot, mid-sequence: refused, and what it costs to wait (2026-12-09, ARMADA-HOST-4 C)
 
 libghostty's `encode_snapshot` answers `invalid value` while the terminal's parser is in the
