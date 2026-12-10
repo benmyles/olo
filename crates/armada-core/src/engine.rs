@@ -13409,24 +13409,32 @@ for i in range(0, len(args), 2):
             std::fs::create_dir_all(&beats).unwrap();
             // (Its program named `claude`, as Claude Code's is, so its end is the one a
             // stop makes of Claude Code: SIGTERM to it alone, which it holds till `go`.
-            // Each run says it is alive by a file of its own, its pid being its init's.)
+            // Each run says it is alive by a file of its own, and writes its id with its
+            // pid, by which the daemon's run is known.)
             let script = format!(
-                "[ -n \"$OLO_FAKE_AS\" ] || OLO_FAKE_AS=1 exec -a claude /bin/sh \"$0\" \"$@\"\nid=$(cat /proc/sys/kernel/random/uuid)\necho $id >> {runs}\ntrap '' INT\ntrap 'while [ ! -e {go} ]; do sleep 0.01; done; exit 0' TERM\nwhile [ ! -e {quit} ]; do touch {beats}/$id; sleep 0.05; done",
+                "[ -n \"$OLO_FAKE_AS\" ] || OLO_FAKE_AS=1 exec -a claude /bin/sh \"$0\" \"$@\"\nid=$(cat /proc/sys/kernel/random/uuid)\necho \"$id $$\" >> {runs}\ntrap '' INT\ntrap 'while [ ! -e {go} ]; do sleep 0.01; done; exit 0' TERM\nwhile [ ! -e {quit} ]; do touch {beats}/$id; sleep 0.05; done",
                 runs = runs.display(),
                 go = go.display(),
                 quit = quit.display(),
                 beats = beats.display()
             );
             with_fake_claude(&eng, &dir, &script, Default::default(), Vec::new());
-            let started = || std::fs::read_to_string(&runs).unwrap_or_default().lines().count();
+            // (Each run's id and pid, as it wrote them.)
+            let begun = || std::fs::read_to_string(&runs).unwrap_or_default().lines().filter_map(|l| l.split_once(' ').map(|(id, pid)| (id.to_owned(), pid.parse::<u32>().ok()))).collect::<Vec<_>>();
             let beating = || {
                 std::thread::sleep(Duration::from_millis(600));
-                std::fs::read_dir(&beats).unwrap().flatten().filter(|f| f.metadata().and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|e| e < Duration::from_millis(400)))).count()
+                let fresh = |f: &std::fs::DirEntry| f.metadata().and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|e| e < Duration::from_millis(400)));
+                std::fs::read_dir(&beats).unwrap().flatten().filter(fresh).map(|f| f.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>()
+            };
+            // (The run the daemon has: the id its harness wrote, found by its pid below its terminal.)
+            let daemons = || {
+                let pid = eng.ptys.get("site", "b-1").filter(|s| s.is_alive()).and_then(|s| process_below(s.pid, "claude"))?;
+                begun().into_iter().find(|(_, p)| *p == Some(pid)).map(|(id, _)| id)
             };
             let op = |request: Request| eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request });
             let (stop, start) = (|| Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false }, || Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() });
             assert!(op(start()).ok);
-            until("its first run", 10, &|| started() == 1);
+            until("its first run", 10, &|| begun().len() == 1);
             // (At rest: its restart is made at once, not put off to its turn's end.)
             eng.db.update_agent("site", "b-1", |a| a.state = AgentState::Idle).unwrap();
             let assist = Request::AgentSetAssist { tree_id: "site".into(), handle: "b-1".into(), auto_approve: None, keep_going: None, full_permissions: Some(true), keep_going_message: None, account_mcp: None };
@@ -13446,32 +13454,37 @@ for i in range(0, len(args), 2):
             let (stopped, start) = if stop_first { (said_first, said_second) } else { (said_second, said_first) };
             assert!(matches!(&stopped.data, Some(ResponseData::Verb(v)) if v.message == "`b-1` stopped, after its restart finished"), "{:?}", stopped.data);
             // (Judged once it settles, 10 s at most: where the Stop came first, one run going
-            // and the newest begun; where it came last, none. One look 0.6 s after the answers
-            // read a run that hadn't yet begun as none, 3 suites in 36 at a load of 107 to 115.
-            // Two going never settle to one, and one left going never to none.)
-            let settled = |going: usize, begun: usize| {
+            // and that one the daemon's, known by its pid; where it came last, none. One look
+            // 0.6 s after the answers read a run that hadn't yet begun as none, 3 suites in 36
+            // at a load of 107 to 115. And the newest was once judged begun by three ids
+            // written: under load the Stop ended the restart's run 44 ms after its start,
+            // before it wrote its id, and the third never came while the daemon's run beat at
+            // every look but the last, 2 in 72 runs of it alone beside 24 copies of the suite.
+            // Two going never settle to one, one the daemon doesn't have never to its own,
+            // and one left going never to none.)
+            let settled = |stopped_last: bool| {
                 let by = Instant::now() + Duration::from_secs(10);
                 loop {
-                    let (alive, n) = (beating(), started());
-                    if (alive == going && n >= begun) || Instant::now() > by {
-                        return (alive, n);
+                    let (alive, ours) = (beating(), daemons());
+                    let done = if stopped_last { ours.is_none() && alive.is_empty() } else { ours.as_ref().is_some_and(|id| alive == [id.clone()]) };
+                    if done || Instant::now() > by {
+                        return (alive, ours);
                     }
                 }
             };
             if stop_first {
                 assert!(start.ok, "{:?}", start.error);
-                let (alive, n) = settled(1, 3);
-                let known = eng.ptys.get("site", "b-1").is_some_and(|s| s.is_alive());
-                assert!(known && alive == 1, "{alive} runs going of {n} started, the daemon's going: {known}");
+                let (alive, ours) = settled(false);
+                assert!(ours.as_ref().is_some_and(|id| alive == [id.clone()]), "going {alive:?}, the daemon's {ours:?}, of those begun {:?}", begun());
             } else {
                 assert_eq!(start.error_code.as_deref(), Some("already_running"), "{:?}", start.error);
                 assert!(start.error.as_deref().is_some_and(|e| e.contains("started again by its restart")), "{:?}", start.error);
-                let (alive, n) = settled(0, 0);
+                let (alive, ours) = settled(true);
                 let known = eng.ptys.get("site", "b-1").is_some_and(|s| s.is_alive());
-                assert!(!known && alive == 0, "{alive} runs going of {n} started, the daemon's going: {known}");
+                assert!(!known && alive.is_empty(), "going {alive:?}, the daemon's {ours:?} (its terminal alive: {known}), of those begun {:?}", begun());
             }
             std::fs::write(&quit, "").unwrap();
-            until("its runs' end", 10, &|| beating() == 0);
+            until("its runs' end", 10, &|| beating().is_empty());
             let _ = std::fs::remove_dir_all(dir);
         }
     }
