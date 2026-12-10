@@ -121,6 +121,15 @@ pub struct SshTarget {
     /// Sign in with keys or not at all: no password or other question is
     /// put to the person (root, tried to set a host up).
     pub keys_only: bool,
+    /// Read this file in place of `~/.ssh/config`, as ssh's own `-F`
+    /// does: no other config file is read, and no `ProxyCommand` but
+    /// this file's is followed (`/dev/null`: none). Nothing of the
+    /// person's sets it: tests do, so that a dial of theirs reads
+    /// nothing of the account's and starts no program of its config.
+    /// It is set in the process only, never read from a record or a
+    /// file.
+    #[serde(skip)]
+    pub config_file: Option<PathBuf>,
 }
 
 impl SshTarget {
@@ -167,7 +176,7 @@ impl SshTarget {
         }
         let host = host.to_owned();
         let socket_path = socket_path.filter(|s| s != "/");
-        Ok(Self { host, user, port, socket_path, agent_socket: None, only_key: None, keys_only: false })
+        Ok(Self { host, user, port, socket_path, agent_socket: None, only_key: None, keys_only: false, config_file: None })
     }
 
     pub fn display(&self) -> String {
@@ -3724,6 +3733,11 @@ enum ConnectMode {
 const SILENT_SCREEN_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn resolve_ssh_config(target: &SshTarget) -> Result<ResolvedSshConfig, RexError> {
+    resolve_ssh_config_in(target, std::env::var("HOME").ok().as_deref())
+}
+
+/// [`resolve_ssh_config`] for an account whose home is `home`.
+fn resolve_ssh_config_in(target: &SshTarget, home: Option<&str>) -> Result<ResolvedSshConfig, RexError> {
     let default_user = std::env::var("USER").unwrap_or_else(|_| "root".to_owned());
     let mut cfg = ResolvedSshConfig {
         hostname: target.host.clone(),
@@ -3737,52 +3751,56 @@ fn resolve_ssh_config(target: &SshTarget) -> Result<ResolvedSshConfig, RexError>
         compression: None,
     };
 
-    if let Ok(home) = std::env::var("HOME") {
-        let ssh_dir = PathBuf::from(&home).join(".ssh");
-        let cfg_path = ssh_dir.join("config");
-        if let Ok(file) = File::open(&cfg_path) {
-            let mut reader = BufReader::new(file);
-            let parsed =
-                SshConfig::default().parse(&mut reader, ParseRule::ALLOW_UNKNOWN_FIELDS | ParseRule::ALLOW_UNSUPPORTED_FIELDS).map_err(|e| RexError::Ssh(format!("reading SSH config: {e}")))?;
-            let params = parsed.query(&target.host);
-            if let Some(limit) = params.connect_timeout.filter(|t| !t.is_zero()) {
-                cfg.connect_timeout = limit;
-            }
-            if let Some(hn) = params.host_name {
-                cfg.hostname = hn;
-            }
-            if target.port.is_none()
-                && let Some(p) = params.port
-            {
-                cfg.port = p;
-            }
-            if target.user.is_none()
-                && let Some(u) = params.user
-            {
-                cfg.user = u;
-            }
-            if let Some(files) = params.identity_file {
-                for f in files {
-                    cfg.identity_files.push(expand_tilde(&f, &home));
-                }
-            }
-            cfg.compression = params.compression;
-            if let Some(ka) = params.server_alive_interval {
-                cfg.keepalive_secs = ka.as_secs();
-            }
-            if let Some(value) = params.unsupported_fields.get("serveralivecountmax").and_then(|v| v.first()) {
-                cfg.keepalive_max = value.parse().map_err(|_| RexError::Ssh("invalid ServerAliveCountMax".into()))?;
-            }
-            if let Some(parts) = params.unsupported_fields.get("proxycommand") {
-                let command = parts.join(" ");
-                if !command.is_empty() && !command.eq_ignore_ascii_case("none") {
-                    cfg.proxy_command = Some(command);
-                }
-            }
-            if cfg.proxy_command.is_none() && params.proxy_jump.is_some_and(|jumps| !jumps.is_empty() && jumps != ["none"]) {
-                return Err(RexError::Ssh("ProxyJump is unsupported. Configure a ProxyCommand for this host.".into()));
+    let ssh_dir = home.map(|home| PathBuf::from(home).join(".ssh"));
+    // (The file the target names, as ssh's `-F`, that one alone, read
+    // whether there is a home or not; else `~/.ssh/config`.)
+    let cfg_path = target.config_file.clone().or_else(|| ssh_dir.as_ref().map(|dir| dir.join("config")));
+    if let Some(file) = cfg_path.and_then(|path| File::open(path).ok()) {
+        let mut reader = BufReader::new(file);
+        let parsed = SshConfig::default().parse(&mut reader, ParseRule::ALLOW_UNKNOWN_FIELDS | ParseRule::ALLOW_UNSUPPORTED_FIELDS).map_err(|e| RexError::Ssh(format!("reading SSH config: {e}")))?;
+        let params = parsed.query(&target.host);
+        if let Some(limit) = params.connect_timeout.filter(|t| !t.is_zero()) {
+            cfg.connect_timeout = limit;
+        }
+        if let Some(hn) = params.host_name {
+            cfg.hostname = hn;
+        }
+        if target.port.is_none()
+            && let Some(p) = params.port
+        {
+            cfg.port = p;
+        }
+        if target.user.is_none()
+            && let Some(u) = params.user
+        {
+            cfg.user = u;
+        }
+        if let Some(files) = params.identity_file {
+            for f in files {
+                cfg.identity_files.push(match home {
+                    Some(home) => expand_tilde(&f, home),
+                    None => f,
+                });
             }
         }
+        cfg.compression = params.compression;
+        if let Some(ka) = params.server_alive_interval {
+            cfg.keepalive_secs = ka.as_secs();
+        }
+        if let Some(value) = params.unsupported_fields.get("serveralivecountmax").and_then(|v| v.first()) {
+            cfg.keepalive_max = value.parse().map_err(|_| RexError::Ssh("invalid ServerAliveCountMax".into()))?;
+        }
+        if let Some(parts) = params.unsupported_fields.get("proxycommand") {
+            let command = parts.join(" ");
+            if !command.is_empty() && !command.eq_ignore_ascii_case("none") {
+                cfg.proxy_command = Some(command);
+            }
+        }
+        if cfg.proxy_command.is_none() && params.proxy_jump.is_some_and(|jumps| !jumps.is_empty() && jumps != ["none"]) {
+            return Err(RexError::Ssh("ProxyJump is unsupported. Configure a ProxyCommand for this host.".into()));
+        }
+    }
+    if let Some(ssh_dir) = &ssh_dir {
         for name in ["id_ed25519", "id_ecdsa", "id_rsa"] {
             let p = ssh_dir.join(name);
             if p.exists() && !cfg.identity_files.contains(&p) {
@@ -4659,6 +4677,39 @@ mod dial_tests {
         // The knob, where the config says nothing.
         assert!(compresses(None, Some(true), Some(ms(0))));
         assert!(!compresses(None, Some(false), Some(ms(180))));
+    }
+
+    /// A target that names a config file of its own (as ssh's `-F`) is
+    /// dialed as that file alone says: a `ProxyCommand` for every host in
+    /// the account's `~/.ssh/config` isn't followed, so a test that dials
+    /// with `/dev/null` there starts no program of the person's.
+    #[test]
+    fn a_config_file_the_target_names_is_read_in_place_of_the_accounts() {
+        struct Gone(std::path::PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        // (On disk: /tmp is memory here.)
+        let home = std::path::PathBuf::from(format!("/var/tmp/olo-rex-config-file-{}", std::process::id()));
+        let _gone = Gone(home.clone());
+        std::fs::create_dir_all(home.join(".ssh")).unwrap();
+        std::fs::write(home.join(".ssh/config"), "Host *\n    ProxyCommand /bin/false %h %p\n    Port 2222\n").unwrap();
+        let own = home.join("own-config");
+        std::fs::write(&own, "Host *\n    Port 2200\n").unwrap();
+        let read_in = |config_file: Option<&std::path::Path>, home: Option<&str>| {
+            let target = SshTarget { config_file: config_file.map(std::path::Path::to_path_buf), ..SshTarget::parse("ssh://tester@127.0.0.1").unwrap() };
+            let resolved = resolve_ssh_config_in(&target, home).unwrap();
+            (resolved.proxy_command, resolved.port)
+        };
+        let read = |config_file: Option<&std::path::Path>| read_in(config_file, home.to_str());
+        // (Where the target names none: the account's, what is guarded against.)
+        let (proxy, port) = read(None);
+        assert!(proxy.is_some() && port == 2222, "the account's file wasn't read: {proxy:?}, port {port}");
+        assert_eq!(read(Some(&own)), (None, 2200), "the target's own file alone");
+        assert_eq!(read(Some(std::path::Path::new("/dev/null"))), (None, 22), "no file: nothing of the account's");
+        assert_eq!(read_in(Some(&own), None), (None, 2200), "the target's own file, with no home");
     }
 
     /// The command is what a POSIX shell runs as meant: checked by

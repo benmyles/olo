@@ -15256,6 +15256,8 @@ mod tests {
         // spawned tasks never query live Passwords or touch ~/.config/olo/rex.json.
         let mut target = olo_rex_client::SshTarget::parse("ssh://tester@127.0.0.1:1").unwrap();
         target.agent_socket = Some(PathBuf::from("/var/tmp/olo-test-no-agent.sock"));
+        // (No SSH config of the account's is read: none of its ProxyCommands started.)
+        target.config_file = Some(PathBuf::from("/dev/null"));
         let ep = RexEndpoint::Ssh { target: target.clone(), pool: pool.clone(), askpass: None };
 
         hub.rt.block_on(async {

@@ -1382,6 +1382,16 @@ Whether a package's tests write the account's files (its home, XDG folders, runt
 `tools/dev/stay-home PKG…` runs each test program alone with those folders empty and names
 what is in them after. It found Rex's palette index (found-8).
 
+stay-home sees what a test writes, not what it reads. A test that dials over SSH reads the
+account's `~/.ssh/config` as it resolves the target, and would start a `ProxyCommand` of
+it for a `Host *`, unless the target names a file of its own: set
+`SshTarget::config_file` to `/dev/null` in any test that dials (`hub.rs`'s test at
+127.0.0.1:1, `account.rs`'s loopback ports; 2026-12-10, rex-copy-stop). The existence of
+`~/.ssh/id_*` is still looked at (nothing is read). manage.rs's
+`a_pane_is_told_how_the_hosts_stand_and_what_it_asks_is_done` begins a Setup of
+`ssh://you@lab.example`, whose target setup.rs makes from the address: it still reads the
+config and asks DNS for lab.example.
+
 ### A test's own SQLite connection waits on the disk at every commit (2026-12-09, flaky-tests)
 
 `rusqlite::Connection::open` is SQLite's default, `synchronous = FULL`: its commit syncs the
