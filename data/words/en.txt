@@ -257,6 +257,7 @@ Action
 Activity
 Activity Monitor
 Activity Monitor doesn't change {}.
+Activity Preview
 Activity couldn’t be read: {}
 Actual Size
 Adapter:
@@ -513,6 +514,10 @@ Answer questions about the forecast
 Answer questions about your calendars
 Answer questions in the command palette
 Answer sent.
+Answered
+Answered by {}
+Answered by {}, {}
+Answered {}
 Answered “{}”.
 Answering now
 Answering now · {}
@@ -991,9 +996,11 @@ Checking your password…
 Checking {}…
 Checking…
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
+Choices
 Choose
 Choose All
 Choose Another Folder…
+Choose Conversation…
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Choose None
 Choose None of These {n}
@@ -1018,6 +1025,7 @@ Choose an agent from the list on the left, or launch the project’s lead to get
 Choose every update
 Choose how these alerts look and sound in Notifications.
 Choose how they look and sound in Notifications.
+Choose one item alone to preview it.
 Choose the accounts of this computer’s Token Pool to sync.
 Choose what to scan:
 Choose:
@@ -1341,6 +1349,7 @@ Couldn’t open the sign-in page: {}.
 Couldn’t open this item: {}
 Couldn’t open {}: {}.
 Couldn’t paste the picture.
+Couldn’t preview this file: {}.
 Couldn’t reach the login keyring: {}
 Couldn’t reach {}
 Couldn’t read 1Password’s copy to compare, so yours wasn’t sent. {}
@@ -1756,6 +1765,7 @@ Emoji
 Emoji & symbols
 Empty
 Empty Trash
+Empty file.
 Empty the Collector
 Emptying the Trash
 Enable Screen Saver
@@ -1944,6 +1954,7 @@ Field
 Field:
 Fifth folder
 File
+File Removed
 File manager: {}, {}
 File system:
 File watchers, linkers and large programs run into the kernel’s own ceilings.
@@ -2254,6 +2265,7 @@ Hide Chat List
 Hide Deskbar
 Hide List
 Hide Others
+Hide Preview
 Hide Sidebar
 Hide Tab When Tiled
 Hide or show Deskbar
@@ -2390,6 +2402,7 @@ Inches
 Inches of Mercury
 Include passwords and sign-ins, sealed with a password
 Includes {}. Built {}. Your windows stay open.
+Includes {}. Choose one item alone to preview it.
 Includes {}. Installing it restarts the window server. Olo's windows stay open, but {} will close.
 Includes {}. Your windows stay open.
 Incoming call
@@ -2469,6 +2482,7 @@ It didn’t open: {}.
 It didn’t say why.
 It didn’t work.
 It downloads {}
+It ended before it started.
 It ended without writing anything.
 It goes on once there’s one. {}. {}.
 It has ended: nothing reads what is typed.
@@ -2823,6 +2837,7 @@ Live
 Live blocked, error, and working coding agents and open sessions across Olo Rex Client.
 Load
 Load average
+Loading picture…
 Local
 Local Unix socket
 Local or SSH+QUIC via op://
@@ -3268,6 +3283,7 @@ No Due Date
 No Group
 No Groups
 No Guesses Found
+No Item Selected
 No Job Chosen
 No Jobs Yet
 No Keypad
@@ -3491,6 +3507,7 @@ Not tested yet.
 Not told
 Not trusted: stopping…
 Not working: {}.
+Note
 Notes
 Notes:
 Nothing
@@ -3833,6 +3850,7 @@ Operator: {}
 Operator: {} ({})
 Optional
 Optional — defaults to hostname
+Options
 Opus 5.5
 Or stalls over
 Orange
@@ -4005,8 +4023,10 @@ Pictures can be saved as PNG, JPEG, WebP, BMP, TIFF or GIF.
 Pictures, Movies and Music
 Pieces on disk
 Pin
+Pin Removed
 Pin as Main
 Pin it as the main window, or let it go
+Pin “{}” Removed
 Pinch to zoom
 Pink
 Pins
@@ -4198,7 +4218,9 @@ Reading Activity…
 Reading Project…
 Reading Your Password Store
 Reading battery…
+Reading file…
 Reading hardware…
+Reading last lines…
 Reading power modes…
 Reading the Google accounts connected to Olo…
 Reading the backups…
@@ -4337,6 +4359,7 @@ Remove “{}” from Favorites
 Remove “{}” from the Vault?
 Remove “{}” from the host?
 Remove “{}”?
+Removed from the host. Saved as {}.
 Removed from this computer
 Removed {}.
 Removed “{}” from the Vault.
@@ -4663,6 +4686,7 @@ Select a program.
 Select a repository to see everything about it.
 Select a saved file to open it.
 Select a transaction to see what it did to each package.
+Select an item above to preview its file, pin, question, job or words here.
 Select an item to read it whole.
 Select an update to read about it: its versions, why it came out, what changed.
 Select as you go: with any of these
@@ -4810,6 +4834,7 @@ Shortcuts
 Shorter
 Shortest
 Show
+Show Agent
 Show Agent Tree
 Show Agents
 Show All
@@ -4849,14 +4874,17 @@ Show banners for:
 Show hidden folders
 Show icons in the Deskbar menu
 Show in Activity Monitor
+Show in Agent Pins
 Show in Context
 Show in File Manager
 Show in Folder
+Show in Jobs
 Show in Tracker
 Show its name
 Show its value
 Show on AirPlay
 Show on All Workspaces
+Show on Status
 Show on all workspaces
 Show or Hide All Windows
 Show or hide the assistant
@@ -4871,6 +4899,7 @@ Show what a message says
 Show what's used, not what's left
 Show:
 Showing its code
+Showing the first {} of {}. Save the file to read the rest.
 Showing the forecast from {}.
 Shown
 Shows notifications and keeps them for later.
@@ -5613,6 +5642,7 @@ This computer’s git doesn’t say who you are.
 This computer’s kernel can’t load another scheduler (sched_ext: Linux 6.12 and later have it), so the kernel’s own schedules.
 This display reports no modes.
 This event
+This file was removed from the host and wasn’t saved on this computer.
 This folder has {n} Codex rules files
 This folder was moved or deleted.
 This folder’s .mcp.json names {n} MCP servers: {}
@@ -5665,6 +5695,8 @@ This message had {n} files attached; only its words are filled in.
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 This page shows a one-time code for {}. Add it to which login?
 This picture can’t be shown: {}.
+This picture is {} (too large to preview here). Save it to open it.
+This pin is no longer pinned in this project.
 This project’s Vault has no password to type yet.
 This project’s Vault has no password to type yet. On this host only its lead’s screens are filled from what you add, until the host is set up again.
 This project’s Vault has no password to type yet: add one in the Vault tab.
@@ -6119,6 +6151,7 @@ Wait for the sync to finish, then reset.
 Waiting
 Waiting for Ethernet
 Waiting for a key from Olo Passwords
+Waiting for an answer
 Waiting for another fix to finish…
 Waiting for app_server…
 Waiting for approval
@@ -6591,6 +6624,7 @@ isn’t JSON at line {} column {}
 isn’t a record the Token Pool keeps, at line {} column {}
 isn’t text at line {} column {}
 it can’t be read as a PNG or a JPEG
+it can’t be read as a picture
 it changed as it was read ({} of {})
 it couldn't be ended: {}
 it couldn’t be drawn at this size
@@ -6600,6 +6634,7 @@ it is a socket or a device, which can’t be copied
 it is another project’s
 it is being controlled: it must be handed back first
 it is bigger than a pin’s picture can be
+it is bigger than an inline preview allows
 it is no longer on the host
 it is on a different volume from the Trash, so it can only be deleted
 it took too long
@@ -6847,6 +6882,7 @@ the power profiles daemon, through {}
 the recording failed
 the request failed
 the rest didn’t come: {}
+the saved copy changed since it was sent
 the screen
 the secret at {}
 the server answered {}
@@ -6942,6 +6978,7 @@ your own picture
 {1} columns don’t fit: {0}
 {n} Background Processes Lowered
 {n} Events Found
+{n} Items Selected
 {n} Jobs Selected
 {n} More in Calendar…
 {n} SSH keys
@@ -7623,6 +7660,7 @@ your own picture
 “{}” is imported.
 “{}” is no longer in the Vault, and there is nothing else to type.
 “{}” is no longer in the Vault: choose another.
+“{}” is no longer pinned in this project.
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 “{}” is out of reach or its Bluetooth is off. It’s tried again by itself.
 “{}” is out of reach. It’s tried again by itself.

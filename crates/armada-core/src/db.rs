@@ -1087,6 +1087,31 @@ impl Db {
             .collect())
     }
 
+    /// The `approval_resolved` event for `approval_id` after `after_seq` (Auto Approve,
+    /// allow rule, or an agent's answer, which has no `act_key` of a person's). Uses
+    /// `idx_events_agent_seq` where `agent_id` is present, else `idx_events_tree_seq`,
+    /// bounded to the next 50 events so it never scans a large history.
+    pub fn approval_resolution(&self, tree_id: &str, agent_id: Option<&str>, after_seq: u64, approval_id: &str) -> Result<Option<ArmadaEvent>, DbError> {
+        let kind = serde_json::to_string(&EventKind::ApprovalResolved).unwrap_or_else(|_| "\"approval_resolved\"".into());
+        let rows: Vec<ArmadaEvent> = {
+            let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(aid) = agent_id {
+                let mut stmt = c.prepare_cached(
+                    "SELECT seq, ts, tree_id, agent_id, handle, kind, summary, payload_json, last_message FROM events
+                     WHERE agent_id = ?1 AND seq > ?2 ORDER BY seq ASC LIMIT 50",
+                )?;
+                stmt.query_map(params![aid, after_seq as i64], event_of)?.collect::<Result<Vec<_>, _>>()?
+            } else {
+                let mut stmt = c.prepare_cached(
+                    "SELECT seq, ts, tree_id, agent_id, handle, kind, summary, payload_json, last_message FROM events
+                     WHERE tree_id = ?1 AND seq > ?2 AND kind = ?3 ORDER BY seq ASC LIMIT 50",
+                )?;
+                stmt.query_map(params![tree_id, after_seq as i64, kind], event_of)?.collect::<Result<Vec<_>, _>>()?
+            }
+        };
+        Ok(rows.into_iter().find(|ev| ev.tree_id == tree_id && ev.kind == EventKind::ApprovalResolved && ev.payload.get("approval_id").and_then(|v| v.as_str()) == Some(approval_id)))
+    }
+
     /// The tree's agents as a list of what happened needs them: each one's handle, its lead,
     /// its role, its state, what it waits for, its last words; never its whole record.
     pub fn agents_now(&self, tree_id: &str) -> Result<Vec<AgentNow>, DbError> {

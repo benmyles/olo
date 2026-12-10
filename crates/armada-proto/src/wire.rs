@@ -194,6 +194,10 @@ pub struct DaemonStatus {
     /// Activity sorts nothing on one.)
     #[serde(default)]
     pub activity_sort: bool,
+    /// It answers [`Request::ActivityDetail`]: full words and recorded answers for a selected
+    /// Activity item. (False from an older daemon, which the app never asks for it.)
+    #[serde(default)]
+    pub activity_detail: bool,
     /// It shows a person the home of its account ([`crate::folders`]: the folders stream,
     /// and [`crate::files::FileAsk::HomeGet`]). (None from a daemon older: the app's file
     /// manager says the host is to be updated.)
@@ -1524,6 +1528,12 @@ pub enum Request {
         #[serde(default)]
         archived: Option<bool>,
     },
+    /// Full preview detail for one Activity item (its newest event's `seq`): whole words of
+    /// an approval, question, decision, person's action or agent event, and what was answered.
+    ActivityDetail {
+        tree_id: String,
+        seq: u64,
+    },
     /// Something pressed on a pin by a person: said to the agent that owns it, with what
     /// the pin's fields held (`values`, by each field's id), and the files attached to its
     /// `attach` blocks (`attached`: sent only to a daemon whose `DaemonStatus.pin_attach` is
@@ -2050,6 +2060,8 @@ pub enum ResponseData {
     /// What a pin looks like (`PinLook`, or `look` on `PinSet` and `PinData`).
     PinLooked(PinLooked),
     Activity(crate::activity::ActivityPage),
+    /// Full preview detail for one Activity item ([`Request::ActivityDetail`]).
+    ActivityDetail(crate::activity::ActivityDetail),
     Deliveries(Vec<crate::files::Delivery>),
     /// What people pasted into an agent's own folder, newest first, and how many days the
     /// tree keeps them (0: till removed).

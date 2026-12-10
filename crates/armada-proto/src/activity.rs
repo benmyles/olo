@@ -181,6 +181,42 @@ pub struct ActivityPage {
     pub pins_new: Vec<PinNew>,
 }
 
+/// Full preview detail for one Activity item ([`crate::Request::ActivityDetail`]): what the
+/// list row leaves out (the whole words of an approval, question, decision, person's action
+/// or agent event; what was answered; choices or options offered). Asked on demand when an
+/// item is selected so listing and sorting stay light.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivityDetail {
+    /// The item's full words, never cut to a single line or 240 characters.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub body: String,
+    /// Tool name for an approval (e.g. "Bash", "Edit"), where present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    /// Full command or tool input (for an approval or a pin's self-updating source).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// Choices offered by an approval or options offered by a question.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<String>,
+    /// What was answered (chosen approval label, question answer text, board section moved
+    /// to or dismissed, pin button pressed or Got It, conversation chosen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+    /// Who answered (person handle, agent handle, "Auto Approve", or "Allow rule").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_by: Option<String>,
+    /// How the host knew the person who answered, where a person did. Never told to an agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_known_by: Option<crate::KnownBy>,
+    /// When it was answered, ms since epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_at_ms: Option<i64>,
+    /// Secondary facts (target agent, board section, attached files, working folder).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+}
+
 /// An order a person chose for a tree's Activity ([`crate::Request::ActivityList`]'s
 /// `sort`; none: newest first, the host's own). `up`: oldest first, A to Z. Items alike in
 /// it go newest first either way; an item with no one under Who goes after those with

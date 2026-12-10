@@ -595,7 +595,7 @@ impl ArmadaEngine {
             | Request::PinFileRemove { tree_id, .. } => own(tree_id),
             // (Its lead every item; another agent what it sent: `files::request`.)
             Request::DeliveryList { tree_id } | Request::DeliveryRemove { tree_id, .. } => own(tree_id),
-            Request::ActivityList { tree_id, .. } | Request::ActivityMark { tree_id, .. } => own(tree_id),
+            Request::ActivityList { tree_id, .. } | Request::ActivityMark { tree_id, .. } | Request::ActivityDetail { tree_id, .. } => own(tree_id),
             Request::BoardGet { tree_id } | Request::BoardAdd { tree_id, .. } | Request::BoardRemove { tree_id, .. } | Request::BoardMove { tree_id, .. } => own(tree_id),
 
             Request::ScreenCreate { assign_agent, .. } => {
@@ -845,6 +845,9 @@ impl ArmadaEngine {
                         answered.known_by = None;
                     }
                 }
+            }
+            ResponseData::ActivityDetail(detail) => {
+                detail.answered_known_by = None;
             }
             _ => {}
         }

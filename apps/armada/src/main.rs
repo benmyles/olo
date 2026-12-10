@@ -7,6 +7,7 @@
 //! any Linux Wayland x86_64 desktop or macOS ARM64 (with bundled Noto Sans/Mono
 //! fonts, SVG icons, `libghostty-vt`, and `op` CLI SSH key lookup).
 
+mod activity_preview;
 mod activity_tab;
 mod advanced;
 mod arrivals;
@@ -185,6 +186,10 @@ struct SavedWindowState {
     /// older build saved).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     activity_sort: Option<olo_armada_proto::activity::ActivitySort>,
+    /// Activity's preview pane: its height and whether it was put away (none in what an
+    /// older build saved).
+    #[serde(default)]
+    activity_split: Option<(f32, bool)>,
     /// What was written in the message bar to each agent and not yet sent.
     #[serde(default)]
     message_drafts: std::collections::HashMap<String, String>,
@@ -1031,7 +1036,7 @@ impl ArmadaApp {
                 saved.as_ref().map(|s| s.table_sorts.iter().filter(|(id, _)| id.starts_with("pin/")).map(|(id, sort)| (id.clone(), sort.clone())).collect()).unwrap_or_default(),
             ),
             pin_drawing: Default::default(),
-            activity: crate::activity_tab::ActivityPane::new(files.activity_saved.clone(), saved.as_ref().and_then(|s| s.activity_sort)),
+            activity: crate::activity_tab::ActivityPane::new(files.activity_saved.clone(), saved.as_ref().and_then(|s| s.activity_sort), saved.as_ref().and_then(|s| s.activity_split), cx),
             files,
             settings_unread,
             settings_notice: SettingsNotice::Unread,
@@ -1372,6 +1377,7 @@ impl ArmadaApp {
             MainTab::Agent if self.current_agent().is_some_and(|agent| agent.cli != CliKind::Command) => vec![&self.agent_message.field],
             MainTab::Board if self.status_bar_drawn => vec![&self.status_message.field],
             MainTab::Pins => self.pins_pane.fields().chain(self.pins_bar_drawn.then_some(&self.pins_message.field)).collect(),
+            MainTab::Activity if !self.activity.split.collapsed() && !self.activity.split.gave_way() => self.pins_pane.fields().collect(),
             MainTab::Screens => vec![&self.screen_name_field],
             _ => Vec::new(),
         };
@@ -1389,6 +1395,36 @@ impl ArmadaApp {
             MainTab::Agent if self.shown_file_manager().is_none() && self.current_agent().is_some_and(|a| a.cli != CliKind::Command) => Some(message_row::MessageFrom::Agent),
             MainTab::Board if self.status_bar_drawn => Some(message_row::MessageFrom::Status),
             MainTab::Pins if self.pins_bar_drawn && !self.pins_pane.fields().any(|f| f.is_focused(cx)) => Some(message_row::MessageFrom::Pins),
+            _ => None,
+        }
+    }
+
+    /// A focused read-only preview/reader [`olo_kit::widgets::TextView`] on the active tab:
+    /// Edit ▸ Copy and Select All act on it when it has the keyboard.
+    fn focused_reader(&self, cx: &Cx<Self>) -> Option<&Child<olo_kit::widgets::TextView>> {
+        if self.is_disconnected() {
+            return None;
+        }
+        match self.tab {
+            MainTab::Board if crate::board::reading_view(self.board_pane.view) && !self.status_split.collapsed() && !self.status_split.gave_way() => {
+                self.status_reader.is_focused(cx).then_some(&self.status_reader)
+            }
+            MainTab::Activity if !self.activity.split.collapsed() && !self.activity.split.gave_way() => {
+                [&self.activity.preview.reader, &self.activity.preview.mono_reader].into_iter().find(|v| v.is_focused(cx))
+            }
+            _ => None,
+        }
+    }
+
+    /// The resizable bottom split pane of the current tab (Status's reader or Activity's
+    /// preview), if that tab has one shown.
+    fn active_split(&self) -> Option<&olo_kit::widgets::Split> {
+        if self.is_disconnected() {
+            return None;
+        }
+        match self.tab {
+            MainTab::Board if crate::board::reading_view(self.board_pane.view) => Some(&self.status_split),
+            MainTab::Activity if !self.activity.items.is_empty() && self.activity.reading.is_none() => Some(&self.activity.split),
             _ => None,
         }
     }
@@ -2488,6 +2524,7 @@ impl ArmadaApp {
         let files_shown = self.tab == MainTab::Agent && self.shown_file_manager().is_some();
         let (copy, paste, select_all) = match self.edit_field(cx).map(|field| field.read(cx)) {
             Some(field) => (!field.selection().is_empty(), olo_kit::clipboard::has_text(), !field.text().is_empty()),
+            None if let Some(reader) = self.focused_reader(cx).map(|r| r.read(cx)) => (!reader.selected_text().is_empty(), false, !reader.text().is_empty()),
             // (A file manager shown: its location's field takes Copy and Paste while it is
             // edited; Select All selects its items.)
             None if files_shown => {
@@ -2500,7 +2537,7 @@ impl ArmadaApp {
             None => (on_terminal && self.term_selected.get(), on_terminal && !is_ro_fork && (olo_kit::clipboard::has_text() || crate::transfers::offers_files()), on_terminal),
         };
         // (Select All over Activity's list, which selects many.)
-        let select_all = select_all || (self.tab == MainTab::Activity && !self.activity.items.is_empty());
+        let select_all = select_all || (self.tab == MainTab::Activity && self.focused_reader(cx).is_none() && !self.activity.items.is_empty());
         // (And over the Jobs view's, which selects many too.)
         let jobs_shown = self.tab == MainTab::Board && self.board_pane.view == crate::board::BoardView::Jobs;
         let select_all = select_all || (jobs_shown && self.edit_field(cx).is_none() && !self.jobs.is_empty());
@@ -2555,9 +2592,15 @@ impl ArmadaApp {
 
         let agent_menu = self.agent_menu();
 
+        let (preview_label, preview_enabled) = match self.active_split() {
+            Some(split) => (if !split.collapsed() && !split.gave_way() { "Hide Preview" } else { "Show Preview" }, !split.gave_way()),
+            None => ("Show Preview", false),
+        };
         let mut view_menu = Menu::new("View")
             .item(sidebar_label, "sidebar")
             .key("s")
+            .item(preview_label, "preview")
+            .enabled(preview_enabled)
             .separator()
             .item("Agent", "tab.agent")
             .checked(self.tab == MainTab::Agent)
@@ -3993,6 +4036,7 @@ impl View for ArmadaApp {
             table_sorts: self.table_sorts.iter().chain(&self.pins_pane.sorts).map(|(id, sort)| (id.clone(), sort.clone())).collect(),
             jobs: Some(self.jobs_pane.kept()),
             activity_sort: self.activity.sort,
+            activity_split: Some((self.activity.split.height(), self.activity.split.collapsed())),
             message_drafts: self.agent_message.drafts(cx),
             status_drafts: self.status_message.drafts(cx),
             pins_drafts: self.pins_message.drafts(cx),
@@ -4048,11 +4092,21 @@ impl View for ArmadaApp {
             }
             "terminal.new_in" => self.message(Msg::ChooseTerminalFolder, cx),
             "terminal.copy" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, _| f.copy_to_clipboard()),
+            "terminal.copy" if let Some(reader) = self.focused_reader(cx) => {
+                let text = reader.read(cx).selected_text().to_owned();
+                if !text.is_empty() {
+                    olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(text));
+                }
+            }
             "terminal.paste" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, cx| f.paste_from_clipboard(cx)),
-            "terminal.paste" if self.tab == MainTab::Pins && let Some(slot) = self.pins_pane.attach_keyboard.clone() => {
+            "terminal.paste"
+                if self.tab == MainTab::Pins
+                    && let Some(slot) = self.pins_pane.attach_keyboard.clone() =>
+            {
                 self.attach_message(crate::attachments::AttachMsg::Paste(crate::attachments::AttachFor::Pin(slot)), cx);
             }
             "terminal.select_all" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, cx| f.select_all_text(cx)),
+            "terminal.select_all" if let Some(reader) = self.focused_reader(cx) => reader.update(cx, |v, cx| v.select_all(cx)),
             "terminal.select_all" if self.tab == MainTab::Activity => self.activity_select_all(cx),
             "terminal.select_all" if self.tab == MainTab::Board && self.board_pane.view == crate::board::BoardView::Jobs => self.message(Msg::Jobs(crate::jobs_view::JobsMsg::SelectAll), cx),
             "terminal.select_all" if self.tab == MainTab::Screens => self.message(Msg::Screens(crate::screens_tab::ScreensMsg::SelectAll), cx),
@@ -4082,6 +4136,14 @@ impl View for ArmadaApp {
                 self.side_pane.toggle();
                 self.persist_profile();
                 cx.invalidate();
+            }
+            "preview" => {
+                if let Some(split) = self.active_split()
+                    && !split.gave_way()
+                {
+                    split.toggle();
+                    cx.invalidate();
+                }
             }
             "tab.agent" => self.message(Msg::SelectTab(0), cx),
             "tab.board" => self.message(Msg::SelectTab(MainTab::Board.index()), cx),
@@ -5174,6 +5236,7 @@ impl ArmadaApp {
                         }
                         self.conn = Some(payload.conn);
                         self.pins_pane.link += 1;
+                        self.activity.preview.retry_link_failures();
                         self.typing_through_conn();
                         self.connection_error = None;
                         self.call_trouble = None;

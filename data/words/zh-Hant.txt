@@ -778,6 +778,9 @@ Activity Monitor
 Activity Monitor doesn't change {}.
 活動監視器不會更改{}。
 
+Activity Preview
+活動預覽
+
 Activity couldn’t be read: {}
 無法讀取活動：{}
 
@@ -1545,6 +1548,18 @@ Answer questions in the command palette
 
 Answer sent.
 已送出回答。
+
+Answered
+已回答
+
+Answered by {}
+{} 已回答
+
+Answered by {}, {}
+{} 已回答，{}
+
+Answered {}
+於 {} 回答
 
 Answered “{}”.
 已回答「{}」。
@@ -2980,6 +2995,9 @@ Checking…
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 檢查常駐程式的通訊端是否回應「oa status --json」並已準備好接受連線。
 
+Choices
+選項
+
 Choose
 選擇
 
@@ -2988,6 +3006,9 @@ Choose All
 
 Choose Another Folder…
 選擇其他資料夾…
+
+Choose Conversation…
+選擇對話…
 
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 選擇 管理 Token Pool… 登入 Claude 或 ChatGPT 帳號。設為使用該池的程式會共用它。
@@ -3060,6 +3081,9 @@ Choose how these alerts look and sound in Notifications.
 
 Choose how they look and sound in Notifications.
 可在「通知」中選擇外觀與提示音。
+
+Choose one item alone to preview it.
+請僅選擇單一項目以預覽。
 
 Choose the accounts of this computer’s Token Pool to sync.
 選擇這台電腦 Token Pool 中要同步的帳號。
@@ -4029,6 +4053,9 @@ Couldn’t open {}: {}.
 
 Couldn’t paste the picture.
 無法貼上圖片。
+
+Couldn’t preview this file: {}.
+無法預覽此檔案：{}。
 
 Couldn’t reach the login keyring: {}
 無法存取登入鑰匙圈：{}
@@ -5275,6 +5302,9 @@ Empty
 Empty Trash
 清空垃圾桶
 
+Empty file.
+空檔案。
+
 Empty the Collector
 清空收集器
 
@@ -5838,6 +5868,9 @@ Fifth folder
 
 File
 檔案
+
+File Removed
+檔案已移除
 
 File manager: {}, {}
 檔案管理器：{}，{}
@@ -6769,6 +6802,9 @@ Hide List
 Hide Others
 隱藏其他
 
+Hide Preview
+隱藏預覽
+
 Hide Sidebar
 隱藏側邊欄
 
@@ -7177,6 +7213,9 @@ Include passwords and sign-ins, sealed with a password
 Includes {}. Built {}. Your windows stay open.
 包含 {}。建置於 {}。開啟的視窗會保留。
 
+Includes {}. Choose one item alone to preview it.
+包含 {}。請僅選擇單一項目以預覽。
+
 Includes {}. Installing it restarts the window server. Olo's windows stay open, but {} will close.
 包含 {}。安裝時會重新啟動視窗伺服器。Olo 的視窗會保留，但 {} 將關閉。
 
@@ -7413,6 +7452,9 @@ It didn’t work.
 
 It downloads {}
 需下載 {}
+
+It ended before it started.
+在開始前已結束。
 
 It ended without writing anything.
 它結束時沒有寫出任何內容。
@@ -8475,6 +8517,9 @@ Load
 
 Load average
 平均負載
+
+Loading picture…
+正在載入圖片…
 
 Local
 本機
@@ -9811,6 +9856,9 @@ No Groups
 No Guesses Found
 無拼字建議
 
+No Item Selected
+未選擇項目
+
 No Job Chosen
 未選擇工作
 
@@ -10479,6 +10527,9 @@ Not trusted: stopping…
 
 Not working: {}.
 未正常工作：{}。
+
+Note
+備註
 
 Notes
 備注
@@ -11506,6 +11557,9 @@ Optional
 Optional — defaults to hostname
 選填 — 預設為主機名稱
 
+Options
+選項
+
 Opus 5.5
 Opus 5.5
 
@@ -12022,11 +12076,17 @@ Pieces on disk
 Pin
 固定
 
+Pin Removed
+釘選已移除
+
 Pin as Main
 固定為主視窗
 
 Pin it as the main window, or let it go
 固定為主視窗，或取消固定
+
+Pin “{}” Removed
+釘選「{}」已移除
 
 Pinch to zoom
 雙指開合縮放
@@ -12601,8 +12661,14 @@ Reading Your Password Store
 Reading battery…
 正在讀取電池資訊…
 
+Reading file…
+正在讀取檔案…
+
 Reading hardware…
 正在讀取硬體資訊…
+
+Reading last lines…
+正在讀取最後幾行…
 
 Reading power modes…
 正在讀取電源模式…
@@ -13017,6 +13083,9 @@ Remove “{}” from the host?
 
 Remove “{}”?
 要移除「{}」嗎？
+
+Removed from the host. Saved as {}.
+已從主機移除。已儲存為 {}。
 
 Removed from this computer
 已從這台電腦移除
@@ -13996,6 +14065,9 @@ Select a saved file to open it.
 Select a transaction to see what it did to each package.
 選擇一筆交易，查看它對每個套件所做的更改。
 
+Select an item above to preview its file, pin, question, job or words here.
+在上方選擇一項，以在此預覽檔案、釘選、問題、工作或全文。
+
 Select an item to read it whole.
 選擇一項即可閱讀全文。
 
@@ -14437,6 +14509,9 @@ Shortest
 Show
 顯示
 
+Show Agent
+顯示代理程式
+
 Show Agent Tree
 顯示代理程式樹
 
@@ -14554,6 +14629,9 @@ Show icons in the Deskbar menu
 Show in Activity Monitor
 在活動監視器中顯示
 
+Show in Agent Pins
+在代理程式釘選中顯示
+
 Show in Context
 顯示上下文
 
@@ -14562,6 +14640,9 @@ Show in File Manager
 
 Show in Folder
 在檔案夾中顯示
+
+Show in Jobs
+在工作中顯示
 
 Show in Tracker
 在 Tracker 中顯示
@@ -14577,6 +14658,9 @@ Show on AirPlay
 
 Show on All Workspaces
 在所有工作區顯示
+
+Show on Status
+在狀態中顯示
 
 Show on all workspaces
 在所有工作區顯示
@@ -14619,6 +14703,9 @@ Show:
 
 Showing its code
 正在顯示驗證碼
+
+Showing the first {} of {}. Save the file to read the rest.
+顯示前 {}（共 {}）。儲存檔案以閱讀其餘內容。
 
 Showing the forecast from {}.
 正在顯示來自 {} 的預報。
@@ -16846,6 +16933,9 @@ This display reports no modes.
 This event
 此行程
 
+This file was removed from the host and wasn’t saved on this computer.
+此檔案已從主機移除，且未儲存在此電腦上。
+
 This folder has {n} Codex rules files
 other: 此資料夾有 {n} 個 Codex 規則檔
 
@@ -17001,6 +17091,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 無法顯示此圖片：{}。
+
+This picture is {} (too large to preview here). Save it to open it.
+此圖片為 {}（超過此處預覽上限）。請儲存後開啟。
+
+This pin is no longer pinned in this project.
+此釘選已不再固定於此專案中。
 
 This project’s Vault has no password to type yet.
 此專案的保險庫還沒有可輸入的密碼。
@@ -18363,6 +18459,9 @@ Waiting for Ethernet
 
 Waiting for a key from Olo Passwords
 正在等候 Olo Passwords 提供金鑰
+
+Waiting for an answer
+等待回答
 
 Waiting for another fix to finish…
 正在等待另一項修復完成…
@@ -19780,6 +19879,9 @@ isn’t text at line {} column {}
 it can’t be read as a PNG or a JPEG
 無法作為 PNG 或 JPEG 讀取
 
+it can’t be read as a picture
+無法作為圖片讀取
+
 it changed as it was read ({} of {})
 讀取時已變更（{0} / {1}）
 
@@ -19806,6 +19908,9 @@ it is being controlled: it must be handed back first
 
 it is bigger than a pin’s picture can be
 超出了固定項圖片允許的大小
+
+it is bigger than an inline preview allows
+超出內嵌預覽允許的大小
 
 it is no longer on the host
 它已不在主機上
@@ -20548,6 +20653,9 @@ the request failed
 the rest didn’t come: {}
 其餘部分未傳來：{}
 
+the saved copy changed since it was sent
+已儲存的副本自傳送後已變更
+
 the screen
 螢幕
 
@@ -20832,6 +20940,9 @@ other: 已降低 {n} 個背景行程的優先順序
 
 {n} Events Found
 other: 找到 {n} 個行程
+
+{n} Items Selected
+other: 已選擇 {n} 項
 
 {n} Jobs Selected
 other: 已選 {n} 個工作
@@ -22875,6 +22986,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 “{}” is no longer in the Vault: choose another.
 「{}」已不在保險庫中：請選擇另一個。
+
+“{}” is no longer pinned in this project.
+「{}」已不再固定於此專案中。
 
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 「{}」在代理螢幕「{}」上。\n\n它現在開啟的視窗會開在那裡。「帶到這裡」會把它所有的視窗移到您的螢幕上，包括代理正在用的那些。

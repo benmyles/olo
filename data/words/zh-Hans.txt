@@ -778,6 +778,9 @@ Activity Monitor
 Activity Monitor doesn't change {}.
 活动监视器不会更改{}。
 
+Activity Preview
+活动预览
+
 Activity couldn’t be read: {}
 无法读取活动：{}
 
@@ -1545,6 +1548,18 @@ Answer questions in the command palette
 
 Answer sent.
 回答已发送。
+
+Answered
+已回答
+
+Answered by {}
+{} 已回答
+
+Answered by {}, {}
+{} 已回答，{}
+
+Answered {}
+于 {} 回答
 
 Answered “{}”.
 已回答“{}”。
@@ -2980,6 +2995,9 @@ Checking…
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 检查守护进程的套接字是否响应“oa status --json”并已准备好接受连接。
 
+Choices
+选项
+
 Choose
 选择
 
@@ -2988,6 +3006,9 @@ Choose All
 
 Choose Another Folder…
 选择其他文件夹…
+
+Choose Conversation…
+选择对话…
 
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 选择 管理 Token Pool… 登录 Claude 或 ChatGPT 账户。设为使用该池的程序会共享它。
@@ -3060,6 +3081,9 @@ Choose how these alerts look and sound in Notifications.
 
 Choose how they look and sound in Notifications.
 可在“通知”中选择提醒的显示和声音方式。
+
+Choose one item alone to preview it.
+选择单个项目以在此预览。
 
 Choose the accounts of this computer’s Token Pool to sync.
 选择这台电脑 Token Pool 中要同步的账户。
@@ -4029,6 +4053,9 @@ Couldn’t open {}: {}.
 
 Couldn’t paste the picture.
 无法粘贴图片。
+
+Couldn’t preview this file: {}.
+无法预览此文件：{}。
 
 Couldn’t reach the login keyring: {}
 无法访问登录密钥环：{}
@@ -5275,6 +5302,9 @@ Empty
 Empty Trash
 清倒废纸篓
 
+Empty file.
+空文件。
+
 Empty the Collector
 清空收集器
 
@@ -5838,6 +5868,9 @@ Fifth folder
 
 File
 文件
+
+File Removed
+文件已移除
 
 File manager: {}, {}
 文件管理器：{}，{}
@@ -6769,6 +6802,9 @@ Hide List
 Hide Others
 隐藏其他
 
+Hide Preview
+隐藏预览
+
 Hide Sidebar
 隐藏侧边栏
 
@@ -7177,6 +7213,9 @@ Include passwords and sign-ins, sealed with a password
 Includes {}. Built {}. Your windows stay open.
 包含 {}。构建于 {}。打开的窗口会保留。
 
+Includes {}. Choose one item alone to preview it.
+包含 {}。选择单个项目以在此预览。
+
 Includes {}. Installing it restarts the window server. Olo's windows stay open, but {} will close.
 包含 {}。安装时会重启窗口服务器。Olo 的窗口会保留，但 {} 将关闭。
 
@@ -7413,6 +7452,9 @@ It didn’t work.
 
 It downloads {}
 需下载 {}
+
+It ended before it started.
+在开始前已结束。
 
 It ended without writing anything.
 它结束时没有写出任何内容。
@@ -8475,6 +8517,9 @@ Load
 
 Load average
 平均负载
+
+Loading picture…
+正在加载图片…
 
 Local
 本地
@@ -9811,6 +9856,9 @@ No Groups
 No Guesses Found
 无拼写建议
 
+No Item Selected
+未选择项目
+
 No Job Chosen
 未选择作业
 
@@ -10479,6 +10527,9 @@ Not trusted: stopping…
 
 Not working: {}.
 未正常工作：{}。
+
+Note
+备注
 
 Notes
 备注
@@ -11506,6 +11557,9 @@ Optional
 Optional — defaults to hostname
 可选 — 默认为主机名
 
+Options
+选项
+
 Opus 5.5
 Opus 5.5
 
@@ -12022,11 +12076,17 @@ Pieces on disk
 Pin
 固定
 
+Pin Removed
+置顶已移除
+
 Pin as Main
 固定为主窗口
 
 Pin it as the main window, or let it go
 固定为主窗口，或取消固定
+
+Pin “{}” Removed
+置顶“{}”已移除
 
 Pinch to zoom
 双指开合缩放
@@ -12601,8 +12661,14 @@ Reading Your Password Store
 Reading battery…
 正在读取电池信息…
 
+Reading file…
+正在读取文件…
+
 Reading hardware…
 正在读取硬件信息…
+
+Reading last lines…
+正在读取末尾行…
 
 Reading power modes…
 正在读取电源模式…
@@ -13017,6 +13083,9 @@ Remove “{}” from the host?
 
 Remove “{}”?
 移除“{}”？
+
+Removed from the host. Saved as {}.
+已从主机移除。已保存为 {}。
 
 Removed from this computer
 已从这台电脑移除
@@ -13996,6 +14065,9 @@ Select a saved file to open it.
 Select a transaction to see what it did to each package.
 选择一笔事务，查看它对每个软件包所做的更改。
 
+Select an item above to preview its file, pin, question, job or words here.
+在上方选择一项，以在此预览其文件、置顶、问题、作业或正文。
+
 Select an item to read it whole.
 选择一项即可阅读全文。
 
@@ -14437,6 +14509,9 @@ Shortest
 Show
 显示
 
+Show Agent
+显示智能体
+
 Show Agent Tree
 显示智能体树
 
@@ -14554,6 +14629,9 @@ Show icons in the Deskbar menu
 Show in Activity Monitor
 在活动监视器中显示
 
+Show in Agent Pins
+在智能体置顶中显示
+
 Show in Context
 显示上下文
 
@@ -14562,6 +14640,9 @@ Show in File Manager
 
 Show in Folder
 在文件夹中显示
+
+Show in Jobs
+在作业中显示
 
 Show in Tracker
 在 Tracker 中显示
@@ -14577,6 +14658,9 @@ Show on AirPlay
 
 Show on All Workspaces
 在所有工作区显示
+
+Show on Status
+在状态中显示
 
 Show on all workspaces
 在所有工作区显示
@@ -14619,6 +14703,9 @@ Show:
 
 Showing its code
 正在显示验证码
+
+Showing the first {} of {}. Save the file to read the rest.
+显示前 {}（共 {}）。保存文件以阅读其余内容。
 
 Showing the forecast from {}.
 正在显示来自 {} 的预报。
@@ -16846,6 +16933,9 @@ This display reports no modes.
 This event
 此日程
 
+This file was removed from the host and wasn’t saved on this computer.
+此文件已从主机移除，且未保存在此电脑上。
+
 This folder has {n} Codex rules files
 other: 此文件夹有 {n} 个 Codex 规则文件
 
@@ -17001,6 +17091,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 无法显示此图片：{}。
+
+This picture is {} (too large to preview here). Save it to open it.
+此图片大小为 {}（超出此处预览限制）。请保存后打开。
+
+This pin is no longer pinned in this project.
+此置顶已不再固定在此项目中。
 
 This project’s Vault has no password to type yet.
 此项目的保险库还没有可输入的密码。
@@ -18363,6 +18459,9 @@ Waiting for Ethernet
 
 Waiting for a key from Olo Passwords
 正在等待 Olo Passwords 提供密钥
+
+Waiting for an answer
+等待回答
 
 Waiting for another fix to finish…
 正在等待另一项修复完成…
@@ -19780,6 +19879,9 @@ isn’t text at line {} column {}
 it can’t be read as a PNG or a JPEG
 无法作为 PNG 或 JPEG 读取
 
+it can’t be read as a picture
+无法作为图片读取
+
 it changed as it was read ({} of {})
 读取时已更改（{0} / {1}）
 
@@ -19806,6 +19908,9 @@ it is being controlled: it must be handed back first
 
 it is bigger than a pin’s picture can be
 超出了固定项图片允许的大小
+
+it is bigger than an inline preview allows
+超出内联预览允许的大小
 
 it is no longer on the host
 它已不在主机上
@@ -20548,6 +20653,9 @@ the request failed
 the rest didn’t come: {}
 其余部分未传来：{}
 
+the saved copy changed since it was sent
+已保存的副本在发送后发生了变化
+
 the screen
 屏幕
 
@@ -20832,6 +20940,9 @@ other: 已降低 {n} 个后台进程的优先级
 
 {n} Events Found
 other: 找到 {n} 个日程
+
+{n} Items Selected
+other: 已选择 {n} 项
 
 {n} Jobs Selected
 other: 已选 {n} 个作业
@@ -22875,6 +22986,9 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 
 “{}” is no longer in the Vault: choose another.
 “{}”已不在保险库中：请选择另一个。
+
+“{}” is no longer pinned in this project.
+“{}”已不再固定在此项目中。
 
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 “{}”在智能体屏幕“{}”上。\n\n它现在打开的窗口会开在那里。“带到这里”会把它的所有窗口移到您的屏幕上，包括智能体正在用的那些。

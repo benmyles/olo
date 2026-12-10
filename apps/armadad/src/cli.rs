@@ -2722,6 +2722,17 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
             let unseen = if page.marked { format!(", {} not seen", page.unseen_here) } else { String::new() };
             println!("{} listed of {}{unseen}{more}", page.items.len(), page.total);
         }
+        ResponseData::ActivityDetail(detail) => {
+            if !detail.body.is_empty() {
+                println!("{}", detail.body);
+            }
+            if let Some(cmd) = &detail.command {
+                println!("command: {cmd}");
+            }
+            if let Some(ans) = &detail.answer {
+                println!("answer: {ans}");
+            }
+        }
         ResponseData::Deliveries(items) => {
             if items.is_empty() {
                 println!("nothing sent (an agent sends a file to the person with: oa file send PATH --note TEXT)");

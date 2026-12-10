@@ -782,6 +782,9 @@ Activity Monitor
 Activity Monitor doesn't change {}.
 गतिविधि मॉनिटर {} नहीं बदलता।
 
+Activity Preview
+गतिविधि पूर्वावलोकन
+
 Activity couldn’t be read: {}
 गतिविधि पढ़ी नहीं जा सकी: {}
 
@@ -1552,6 +1555,18 @@ Answer questions in the command palette
 
 Answer sent.
 जवाब भेजा गया।
+
+Answered
+उत्तर दिया गया
+
+Answered by {}
+{} ने उत्तर दिया
+
+Answered by {}, {}
+{} ने उत्तर दिया, {}
+
+Answered {}
+उत्तर दिया गया {}
 
 Answered “{}”.
 “{}” जवाब दिया गया।
@@ -2996,6 +3011,9 @@ Checking…
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 जाँचता है कि डेमन सॉकेट “oa status --json” का जवाब देता है और कनेक्शन लेने को तैयार है।
 
+Choices
+विकल्प
+
 Choose
 चुनें
 
@@ -3004,6 +3022,9 @@ Choose All
 
 Choose Another Folder…
 दूसरा फ़ोल्डर चुनें…
+
+Choose Conversation…
+वार्तालाप चुनें…
 
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Claude या ChatGPT खाते में साइन इन करने के लिए Token Pool सँभालें… चुनें। पूल इस्तेमाल करने के लिए सेट प्रोग्राम उसे साझा करते हैं।
@@ -3078,6 +3099,9 @@ Choose how these alerts look and sound in Notifications.
 
 Choose how they look and sound in Notifications.
 वे कैसे दिखें और उनकी आवाज़ कैसी हो, यह सूचनाएँ में चुनें।
+
+Choose one item alone to preview it.
+पूर्वावलोकन देखने के लिए केवल एक आइटम चुनें।
 
 Choose the accounts of this computer’s Token Pool to sync.
 सिंक करने के लिए इस कंप्यूटर के Token Pool के खाते चुनें।
@@ -4054,6 +4078,9 @@ Couldn’t open {}: {}.
 
 Couldn’t paste the picture.
 तस्वीर पेस्ट नहीं कर सके।
+
+Couldn’t preview this file: {}.
+इस फ़ाइल का पूर्वावलोकन नहीं हो सका: {}.
 
 Couldn’t reach the login keyring: {}
 लॉगिन कीरिंग उपलब्ध नहीं: {}
@@ -5309,6 +5336,9 @@ Empty
 Empty Trash
 रद्दी खाली करें
 
+Empty file.
+खाली फ़ाइल।
+
 Empty the Collector
 संग्रह-पटल खाली करें
 
@@ -5879,6 +5909,9 @@ Fifth folder
 
 File
 फ़ाइल
+
+File Removed
+फ़ाइल हटा दी गई
 
 File manager: {}, {}
 फ़ाइल मैनेजर: {}, {}
@@ -6810,6 +6843,9 @@ Hide List
 Hide Others
 बाकी छिपाएँ
 
+Hide Preview
+पूर्वावलोकन छिपाएँ
+
 Hide Sidebar
 साइडबार छिपाएँ
 
@@ -7222,6 +7258,9 @@ Include passwords and sign-ins, sealed with a password
 Includes {}. Built {}. Your windows stay open.
 इसमें {} शामिल हैं। बिल्ड {}। आपकी विंडो खुली रहेंगी।
 
+Includes {}. Choose one item alone to preview it.
+इसमें {} शामिल हैं। पूर्वावलोकन के लिए एक आइटम चुनें।
+
 Includes {}. Installing it restarts the window server. Olo's windows stay open, but {} will close.
 इसमें {} शामिल हैं। इंस्टॉल करने पर विंडो सर्वर फिर शुरू होगा। Olo की विंडो खुली रहेंगी, लेकिन {} बंद हो जाएँगे।
 
@@ -7458,6 +7497,9 @@ It didn’t work.
 
 It downloads {}
 {} डाउनलोड होगा
+
+It ended before it started.
+यह शुरू होने से पहले ही समाप्त हो गया।
 
 It ended without writing anything.
 यह बिना कुछ लिखे समाप्त हो गया।
@@ -8522,6 +8564,9 @@ Load
 
 Load average
 औसत भार
+
+Loading picture…
+चित्र लोड हो रहा है…
 
 Local
 स्थानीय
@@ -9858,6 +9903,9 @@ No Groups
 No Guesses Found
 कोई सुझाया शब्द नहीं
 
+No Item Selected
+कोई आइटम नहीं चुना गया
+
 No Job Chosen
 कोई जॉब नहीं चुना गया
 
@@ -10526,6 +10574,9 @@ Not trusted: stopping…
 
 Not working: {}.
 काम नहीं कर रहा: {}।
+
+Note
+नोट
 
 Notes
 नोट
@@ -11553,6 +11604,9 @@ Optional
 Optional — defaults to hostname
 वैकल्पिक — न देने पर होस्टनेम
 
+Options
+विकल्प
+
 Opus 5.5
 Opus 5.5
 
@@ -12071,11 +12125,17 @@ Pieces on disk
 Pin
 पिन
 
+Pin Removed
+पिन हटा दिया गया
+
 Pin as Main
 मुख्य के रूप में पिन करें
 
 Pin it as the main window, or let it go
 मुख्य विंडो के रूप में पिन करें, या छोड़ें
+
+Pin “{}” Removed
+पिन “{}” हटा दिया गया
 
 Pinch to zoom
 दो उँगलियों से ज़ूम करें
@@ -12651,8 +12711,14 @@ Reading Your Password Store
 Reading battery…
 बैटरी की जानकारी पढ़ रहे हैं…
 
+Reading file…
+फ़ाइल पढ़ी जा रही है…
+
 Reading hardware…
 हार्डवेयर की जानकारी पढ़ रहे हैं…
+
+Reading last lines…
+अंतिम पंक्तियाँ पढ़ी जा रही हैं…
 
 Reading power modes…
 पावर मोड पढ़ रहे हैं…
@@ -13068,6 +13134,9 @@ Remove “{}” from the host?
 
 Remove “{}”?
 “{}” हटाएँ?
+
+Removed from the host. Saved as {}.
+होस्ट से हटाया गया। {} के रूप में सहेजा गया।
 
 Removed from this computer
 इस कंप्यूटर से हटाया गया
@@ -14051,6 +14120,9 @@ Select a saved file to open it.
 Select a transaction to see what it did to each package.
 हर पैकेज पर हुए बदलाव देखने के लिए लेनदेन चुनें।
 
+Select an item above to preview its file, pin, question, job or words here.
+फ़ाइल, पिन, प्रश्न, जॉब या संदेश यहाँ देखने के लिए ऊपर से कोई आइटम चुनें।
+
 Select an item to read it whole.
 पूरा पढ़ने के लिए कोई आइटम चुनें।
 
@@ -14493,6 +14565,9 @@ Shortest
 Show
 दिखाएँ
 
+Show Agent
+एजेंट दिखाएँ
+
 Show Agent Tree
 एजेंट ट्री दिखाएँ
 
@@ -14610,6 +14685,9 @@ Deskbar मेनू में आइकन दिखाएँ
 Show in Activity Monitor
 गतिविधि मॉनिटर में दिखाएँ
 
+Show in Agent Pins
+एजेंट पिन में दिखाएँ
+
 Show in Context
 आसपास की पंक्तियाँ दिखाएँ
 
@@ -14618,6 +14696,9 @@ Show in File Manager
 
 Show in Folder
 फ़ोल्डर में दिखाएँ
+
+Show in Jobs
+जॉब में दिखाएँ
 
 Show in Tracker
 Tracker में दिखाएँ
@@ -14633,6 +14714,9 @@ AirPlay पर दिखाएँ
 
 Show on All Workspaces
 सभी कार्यक्षेत्रों में दिखाएँ
+
+Show on Status
+स्थिति में दिखाएँ
 
 Show on all workspaces
 सभी कार्यक्षेत्रों में दिखाएँ
@@ -14675,6 +14759,9 @@ Show:
 
 Showing its code
 कोड दिख रहा है
+
+Showing the first {} of {}. Save the file to read the rest.
+{} में से पहले {} दिखाए जा रहे हैं। बाकी पढ़ने के लिए फ़ाइल सहेजें।
 
 Showing the forecast from {}.
 {} का पूर्वानुमान दिख रहा है।
@@ -16911,6 +16998,9 @@ This display reports no modes.
 This event
 यह कार्यक्रम
 
+This file was removed from the host and wasn’t saved on this computer.
+यह फ़ाइल होस्ट से हटा दी गई और इस कंप्यूटर पर सहेजी नहीं गई थी।
+
 This folder has {n} Codex rules files
 one: इस फ़ोल्डर में Codex नियमों की {n} फ़ाइल है
 other: इस फ़ोल्डर में Codex नियमों की {n} फ़ाइलें हैं
@@ -17078,6 +17168,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 यह चित्र दिखाया नहीं जा सकता: {}।
+
+This picture is {} (too large to preview here). Save it to open it.
+यह चित्र {} का है (यहाँ पूर्वावलोकन के लिए बहुत बड़ा है)। खोलने के लिए इसे सहेजें।
+
+This pin is no longer pinned in this project.
+यह पिन अब इस प्रोजेक्ट में पिन नहीं है।
 
 This project’s Vault has no password to type yet.
 इस प्रोजेक्ट की तिजोरी में अभी टाइप करने के लिए कोई पासवर्ड नहीं है।
@@ -18440,6 +18536,9 @@ Waiting for Ethernet
 
 Waiting for a key from Olo Passwords
 Olo Passwords से कुंजी की प्रतीक्षा
+
+Waiting for an answer
+उत्तर की प्रतीक्षा है
 
 Waiting for another fix to finish…
 दूसरे सुधार के पूरा होने की प्रतीक्षा…
@@ -19867,6 +19966,9 @@ isn’t text at line {} column {}
 it can’t be read as a PNG or a JPEG
 इसे PNG या JPEG के रूप में पढ़ा नहीं जा सकता
 
+it can’t be read as a picture
+इसे चित्र के रूप में नहीं पढ़ा जा सकता
+
 it changed as it was read ({} of {})
 पढ़ते समय यह बदल गई ({} में से {})
 
@@ -19893,6 +19995,9 @@ it is being controlled: it must be handed back first
 
 it is bigger than a pin’s picture can be
 यह किसी पिन के चित्र की सीमा से बड़ा है
+
+it is bigger than an inline preview allows
+यह इनलाइन पूर्वावलोकन की सीमा से बड़ा है
 
 it is no longer on the host
 यह अब होस्ट पर नहीं है
@@ -20645,6 +20750,9 @@ the request failed
 the rest didn’t come: {}
 बाकी नहीं आया: {}
 
+the saved copy changed since it was sent
+भेजे जाने के बाद से सहेजी गई प्रति बदल गई है
+
 the screen
 स्क्रीन
 
@@ -20935,6 +21043,10 @@ other: {n} पृष्ठभूमि प्रक्रियाओं की 
 {n} Events Found
 one: {n} कार्यक्रम मिला
 other: {n} कार्यक्रम मिले
+
+{n} Items Selected
+one: {n} आइटम चुना गया
+other: {n} आइटम चुने गए
 
 {n} Jobs Selected
 one: {n} जॉब चुना गया
@@ -23097,6 +23209,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}” is no longer in the Vault: choose another.
 “{}” अब तिजोरी में नहीं है: कोई और चुनें।
+
+“{}” is no longer pinned in this project.
+“{}” अब इस प्रोजेक्ट में पिन नहीं है।
 
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 “{}” एजेंट स्क्रीन “{}” पर है।\n\nअब जो विंडो यह खोलेगा, वह वहीं खुलेगी। “यहाँ लाएँ” इसकी सारी विंडो आपकी स्क्रीन पर ले आता है, एजेंट जिनका इस्तेमाल कर रहा है वे भी।

@@ -782,6 +782,9 @@ Activiteitenweergave
 Activity Monitor doesn't change {}.
 Activiteitenweergave wijzigt {} niet.
 
+Activity Preview
+Activiteitenvoorbeeld
+
 Activity couldn’t be read: {}
 Activiteit kon niet worden gelezen: {}
 
@@ -1552,6 +1555,18 @@ Vragen in het opdrachtenpalet beantwoorden
 
 Answer sent.
 Antwoord verzonden.
+
+Answered
+Beantwoord
+
+Answered by {}
+Beantwoord door {}
+
+Answered by {}, {}
+Beantwoord door {}, {}
+
+Answered {}
+Beantwoord {}
 
 Answered “{}”.
 ‘{}’ geantwoord.
@@ -2996,6 +3011,9 @@ Controleren…
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 Controleert of de daemonsocket reageert op ‘oa status --json’ en klaar is om verbindingen te accepteren.
 
+Choices
+Keuzes
+
 Choose
 Kiezen
 
@@ -3004,6 +3022,9 @@ Alles kiezen
 
 Choose Another Folder…
 Andere map kiezen…
+
+Choose Conversation…
+Gesprek kiezen…
 
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Kies Token Pool beheren… om u aan te melden bij een Claude- of ChatGPT-account. De programma’s die de pool gebruiken, delen het.
@@ -3078,6 +3099,9 @@ Stel uiterlijk en geluid van deze meldingen in bij Meldingen.
 
 Choose how they look and sound in Notifications.
 Stel uiterlijk en geluid in bij Meldingen.
+
+Choose one item alone to preview it.
+Kies één onderdeel voor een voorbeeld.
 
 Choose the accounts of this computer’s Token Pool to sync.
 Kies de accounts van de Token Pool van deze computer om te synchroniseren.
@@ -4054,6 +4078,9 @@ Couldn’t open {}: {}.
 
 Couldn’t paste the picture.
 Kan de afbeelding niet plakken.
+
+Couldn’t preview this file: {}.
+Voorbeeld van dit bestand niet mogelijk: {}.
 
 Couldn’t reach the login keyring: {}
 Aanmeldsleutelbos niet bereikbaar: {}
@@ -5309,6 +5336,9 @@ Leeg
 Empty Trash
 Prullenbak legen
 
+Empty file.
+Leeg bestand.
+
 Empty the Collector
 Verzamelvak legen
 
@@ -5879,6 +5909,9 @@ Vijfde map
 
 File
 Bestand
+
+File Removed
+Bestand verwijderd
 
 File manager: {}, {}
 Bestandsbeheer: {}, {}
@@ -6810,6 +6843,9 @@ Lijst verbergen
 Hide Others
 Anderen verbergen
 
+Hide Preview
+Voorbeeld verbergen
+
 Hide Sidebar
 Zijbalk verbergen
 
@@ -7222,6 +7258,9 @@ Wachtwoorden en logins met wachtwoordbeveiliging meenemen
 Includes {}. Built {}. Your windows stay open.
 Bevat {}. Gebouwd {}. Uw vensters blijven open.
 
+Includes {}. Choose one item alone to preview it.
+Bevat {}. Kies één onderdeel voor een voorbeeld.
+
 Includes {}. Installing it restarts the window server. Olo's windows stay open, but {} will close.
 Bevat {}. De installatie herstart de vensterserver. Olo-vensters blijven open, maar {} wordt gesloten.
 
@@ -7458,6 +7497,9 @@ Dat is niet gelukt.
 
 It downloads {}
 Te downloaden: {}
+
+It ended before it started.
+Beëindigd voordat het begon.
 
 It ended without writing anything.
 Hij eindigde zonder iets te schrijven.
@@ -8522,6 +8564,9 @@ Belasting
 
 Load average
 Gemiddelde belasting
+
+Loading picture…
+Afbeelding laden…
 
 Local
 Lokaal
@@ -9858,6 +9903,9 @@ Geen groepen
 No Guesses Found
 Geen suggesties gevonden
 
+No Item Selected
+Geen onderdeel geselecteerd
+
 No Job Chosen
 Geen job gekozen
 
@@ -10526,6 +10574,9 @@ Sleutel niet vertrouwd. Stoppen…
 
 Not working: {}.
 Werkt niet: {}.
+
+Note
+Notitie
 
 Notes
 Notities
@@ -11553,6 +11604,9 @@ Optioneel
 Optional — defaults to hostname
 Optioneel — standaard de hostnaam
 
+Options
+Opties
+
 Opus 5.5
 Opus 5.5
 
@@ -12071,11 +12125,17 @@ Delen op schijf
 Pin
 Vastmaken
 
+Pin Removed
+Pin verwijderd
+
 Pin as Main
 Vastmaken als hoofdvenster
 
 Pin it as the main window, or let it go
 Als hoofdvenster vastmaken, of loslaten
+
+Pin “{}” Removed
+Pin ‘{}’ verwijderd
 
 Pinch to zoom
 Knijpen om te zoomen
@@ -12651,8 +12711,14 @@ Uw wachtwoordopslag wordt gelezen
 Reading battery…
 Accu uitlezen…
 
+Reading file…
+Bestand lezen…
+
 Reading hardware…
 Hardware uitlezen…
+
+Reading last lines…
+Laatste regels lezen…
 
 Reading power modes…
 Energiemodi lezen…
@@ -13068,6 +13134,9 @@ Remove “{}” from the host?
 
 Remove “{}”?
 ‘{}’ verwijderen?
+
+Removed from the host. Saved as {}.
+Verwijderd van de host. Opgeslagen als {}.
 
 Removed from this computer
 Van deze computer verwijderd
@@ -14051,6 +14120,9 @@ Selecteer een opgeslagen bestand om het te openen.
 Select a transaction to see what it did to each package.
 Selecteer een transactie om te zien wat er met elk pakket is gebeurd.
 
+Select an item above to preview its file, pin, question, job or words here.
+Selecteer hierboven een onderdeel om bestand, pin, vraag, job of tekst hier te bekijken.
+
 Select an item to read it whole.
 Selecteer een item om het helemaal te lezen.
 
@@ -14493,6 +14565,9 @@ Kortst
 Show
 Tonen
 
+Show Agent
+Agent tonen
+
 Show Agent Tree
 Agentboom tonen
 
@@ -14610,6 +14685,9 @@ Pictogrammen tonen in het Deskbar-menu
 Show in Activity Monitor
 Tonen in Activiteitenweergave
 
+Show in Agent Pins
+Tonen in Agentpins
+
 Show in Context
 In context tonen
 
@@ -14618,6 +14696,9 @@ Tonen in bestandsbeheer
 
 Show in Folder
 In map tonen
+
+Show in Jobs
+Tonen in Jobs
 
 Show in Tracker
 In Tracker tonen
@@ -14633,6 +14714,9 @@ Tonen op AirPlay
 
 Show on All Workspaces
 Op alle werkbladen tonen
+
+Show on Status
+Tonen bij Status
 
 Show on all workspaces
 Op alle werkbladen tonen
@@ -14675,6 +14759,9 @@ Tonen:
 
 Showing its code
 Code zichtbaar
+
+Showing the first {} of {}. Save the file to read the rest.
+Eerste {} van {} getoond. Sla het bestand op om de rest te lezen.
 
 Showing the forecast from {}.
 Weersverwachting van {}.
@@ -16911,6 +16998,9 @@ Dit scherm meldt geen beschikbare weergavemodi.
 This event
 Deze afspraak
 
+This file was removed from the host and wasn’t saved on this computer.
+Dit bestand is van de host verwijderd en niet op deze computer opgeslagen.
+
 This folder has {n} Codex rules files
 one: Deze map heeft {n} Codex-regelbestand
 other: Deze map heeft {n} Codex-regelbestanden
@@ -17078,6 +17168,12 @@ Deze pagina toont een eenmalige code voor {}. Aan welke login wilt u die toevoeg
 
 This picture can’t be shown: {}.
 Deze afbeelding kan niet worden getoond: {}.
+
+This picture is {} (too large to preview here). Save it to open it.
+Deze afbeelding is {} (te groot voor een voorbeeld hier). Sla deze op om te openen.
+
+This pin is no longer pinned in this project.
+Deze pin is niet meer vastgezet in dit project.
 
 This project’s Vault has no password to type yet.
 De kluis van dit project heeft nog geen wachtwoord om te typen.
@@ -18440,6 +18536,9 @@ Wachten op ethernet
 
 Waiting for a key from Olo Passwords
 Wachten op een sleutel uit Olo Passwords
+
+Waiting for an answer
+Wacht op antwoord
 
 Waiting for another fix to finish…
 Wacht tot een andere herstelactie klaar is…
@@ -19867,6 +19966,9 @@ is geen tekst op regel {} kolom {}
 it can’t be read as a PNG or a JPEG
 het kan niet als PNG of JPEG worden gelezen
 
+it can’t be read as a picture
+het kan niet als afbeelding worden gelezen
+
 it changed as it was read ({} of {})
 het veranderde tijdens het lezen ({} van {})
 
@@ -19893,6 +19995,9 @@ het wordt bediend: het moet eerst worden teruggegeven
 
 it is bigger than a pin’s picture can be
 het is groter dan een afbeelding van een pin mag zijn
+
+it is bigger than an inline preview allows
+het is groter dan een voorbeeld toestaat
 
 it is no longer on the host
 het staat niet meer op de host
@@ -20645,6 +20750,9 @@ het verzoek is mislukt
 the rest didn’t come: {}
 de rest kwam niet aan: {}
 
+the saved copy changed since it was sent
+de opgeslagen kopie is gewijzigd sinds het verzenden
+
 the screen
 het scherm
 
@@ -20935,6 +21043,10 @@ other: {n} achtergrondprocessen hebben lagere prioriteit
 {n} Events Found
 one: {n} afspraak gevonden
 other: {n} afspraken gevonden
+
+{n} Items Selected
+one: {n} onderdeel geselecteerd
+other: {n} onderdelen geselecteerd
 
 {n} Jobs Selected
 one: {n} job geselecteerd
@@ -23097,6 +23209,9 @@ Verbinding met ‘{}’ is verbroken.
 
 “{}” is no longer in the Vault: choose another.
 ‘{}’ staat niet meer in de kluis: kies een ander.
+
+“{}” is no longer pinned in this project.
+‘{}’ is niet meer vastgezet in dit project.
 
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 ‘{}’ staat op het agentscherm ‘{}’.\n\nEen venster dat het nu opent, opent daar. Hierheen halen zet al zijn vensters op uw scherm, ook die de agent gebruikt.

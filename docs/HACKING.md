@@ -5474,7 +5474,10 @@ it.
   where the column is too short for `rest` and `min` both (a
   horizontal third: "Tiling layouts"), `shown` is 0 and `gave_way()`
   true, and the view leaves the divider out; taller again, it is back
-  as it was. Agents read a Splitter (its height, or "hidden").
+  as it was. Agents read a Splitter (its height, or "hidden"). Armada
+  shares this pattern across two panes through `board::split_heights`
+  and `board::split_under`: Status's List/Board reader (`status_split`)
+  and Activity's preview pane (`activity_split`).
 - `widgets::light(Light)`, `light_of(light, across)`, `busy_of(across)`
   (`widgets/light.rs`): a status light before a line of words that
   says how a thing stands, 8 points across (`LIGHT`), in the look's
@@ -40633,13 +40636,35 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
   activity_sort`, beside the Jobs view's) for every project and filter.
   The row the keyboard is on (else the first selected) stays selected
   through a sort: the list is asked on till it comes, and it is shown
-  there (`ActivityPane.resort`); with none selected the list shows from
-  its top; a
+  there (`ActivityPane.resort`), with the preview following it; with none
+  selected the list shows from its top; a
   `MenuField` filter (All, Files, Pins, Wants You, Agents & Jobs,
   People, Archived); the count right-aligned on the heading ("3 new ·
   41": unseen, or seen since the tab was shown; what people did is
   drawn new, never counted). An answered item says "answered by sam"
-  where a person answered. Its footer: Save, Save All, Open, Show in Folder
+  where a person answered. Under the list sits **a resizable preview
+  pane** (`apps/armada/src/activity_preview.rs`) using the same kit
+  `Split` and `split_divider` pattern as Status's reader
+  (`board::split_heights`, `board::split_under`), with its own height and
+  collapsed state kept in `SavedWindowState.activity_split` apart from
+  `status_split` and toggled by `View ▸ Hide Preview / Show Preview`. It
+  gives way in a short window (`gave_way()`, keeping at least three list
+  rows above it) and returns when the window grows taller. With nothing
+  selected it stays open (matching Status's reader) and shows the sunken
+  "No Item Selected" empty well; with several items selected it shows how
+  many items and files are selected while footer and context actions
+  apply to all. With one item selected it previews it by kind without
+  truncating notes at 240 characters: a sent file draws a picture
+  pixel-for-pixel (click opens full size in `PictureWindow`), shows UTF-8
+  text in a scrollable `TextView`, or displays a sunken card with its
+  kind icon, name, size, kind, saved status and full note; a pin draws
+  its live box through `preview_pin_box` (identical to Agent Pins) or a
+  removed notice; an approval, question, decision, person's action or
+  agent event fetches its full untruncated words and recorded answer via
+  `Request::ActivityDetail` (gated by `DaemonStatus.activity_detail`,
+  with live standing fallback for open boxes); a job shows its ended
+  status, ANSI-stripped last lines from `open_job_log`, and a "Show in
+  Jobs" button. Its footer: Save, Save All, Open, Show in Folder
   (files, saved in Downloads ▸ Olo Agent Armada ▸ HOST, checked
   against size and SHA-256, never runnable: `saving.rs`), Archive, and
   Remove File… (asked once for all), then "Checked HH:MM" (in the
@@ -45169,11 +45194,15 @@ in it is a fixture, a demo or a painted stand-in):
   is selected for the person: an entry gone is selected no more, and
   none is chosen in its place (what is selected is what a message is
   said to be about). Under the List and the Board, **the selected items
-  whole** in the kit's `Split` (its height and whether it's away kept
-  with the window, `status_split`): a read-only `TextView` to read,
+  whole** in the kit's `Split` (one shared pattern, `board::split_heights`
+  and `board::split_under`, used by both Status's reader `status_split`
+  and Activity's preview pane `activity_split`, each saved independently
+  in `SavedWindowState` and toggled by `View ▸ Hide Preview / Show
+  Preview`): a read-only `TextView` to read,
   select and copy (Tab reaches it), under a quiet line of where the item
   is, whose, and who changed it when; several, each under its own such
-  line, in the List's order; none, "Select an item to read it whole." It
+  line, in the List's order; none, "Select an item to read it whole."
+  Both splits stay open on empty selection until collapsed or too short. It
   gives way first: in a tile too short for the view's least (the List's
   heading and three rows, the Board's headings and a card) it isn't
   shown, and is back as the window grows. The person's row to add an

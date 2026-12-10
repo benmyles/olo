@@ -778,6 +778,9 @@ Activity Monitor
 Activity Monitor doesn't change {}.
 활성 상태 보기에서는 {} 항목을 변경하지 않습니다.
 
+Activity Preview
+활동 미리보기
+
 Activity couldn’t be read: {}
 활동을 읽을 수 없습니다: {}
 
@@ -1545,6 +1548,18 @@ Answer questions in the command palette
 
 Answer sent.
 답을 보냈습니다.
+
+Answered
+답변됨
+
+Answered by {}
+{} 님이 답변함
+
+Answered by {}, {}
+{} 님이 답변함, {}
+
+Answered {}
+{}에 답변됨
 
 Answered “{}”.
 “{}”(으)로 답했습니다.
@@ -2980,6 +2995,9 @@ Checking…
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 데몬 소켓이 “oa status --json”에 응답하고 연결을 받을 준비가 되었는지 확인합니다.
 
+Choices
+선택지
+
 Choose
 선택
 
@@ -2988,6 +3006,9 @@ Choose All
 
 Choose Another Folder…
 다른 폴더 선택…
+
+Choose Conversation…
+대화 선택…
 
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Token Pool 관리…을 선택해 Claude 또는 ChatGPT 계정에 로그인하세요. 풀을 쓰도록 설정한 프로그램들이 함께 사용합니다.
@@ -3060,6 +3081,9 @@ Choose how these alerts look and sound in Notifications.
 
 Choose how they look and sound in Notifications.
 표시 방식과 소리는 알림에서 설정하세요.
+
+Choose one item alone to preview it.
+미리보려면 항목을 하나만 선택하세요.
 
 Choose the accounts of this computer’s Token Pool to sync.
 동기화할 이 컴퓨터 Token Pool의 계정을 선택하세요.
@@ -4029,6 +4053,9 @@ Couldn’t open {}: {}.
 
 Couldn’t paste the picture.
 그림을 붙여 넣을 수 없습니다.
+
+Couldn’t preview this file: {}.
+이 파일을 미리볼 수 없습니다: {}.
 
 Couldn’t reach the login keyring: {}
 로그인 키 모음에 접근할 수 없습니다: {}
@@ -5275,6 +5302,9 @@ Empty
 Empty Trash
 휴지통 비우기
 
+Empty file.
+빈 파일입니다.
+
 Empty the Collector
 수집기 비우기
 
@@ -5838,6 +5868,9 @@ Fifth folder
 
 File
 파일
+
+File Removed
+파일 삭제됨
 
 File manager: {}, {}
 파일 관리자: {}, {}
@@ -6769,6 +6802,9 @@ Hide List
 Hide Others
 나머지 가리기
 
+Hide Preview
+미리보기 숨기기
+
 Hide Sidebar
 사이드바 숨기기
 
@@ -7177,6 +7213,9 @@ Include passwords and sign-ins, sealed with a password
 Includes {}. Built {}. Your windows stay open.
 {} 포함. 빌드 시각: {}. 열어 둔 창은 유지됩니다.
 
+Includes {}. Choose one item alone to preview it.
+{} 포함. 미리보려면 항목을 하나만 선택하세요.
+
 Includes {}. Installing it restarts the window server. Olo's windows stay open, but {} will close.
 {} 포함. 설치하면 창 서버가 재시작됩니다. Olo 창은 유지되고 {} 창은 닫힙니다.
 
@@ -7413,6 +7452,9 @@ It didn’t work.
 
 It downloads {}
 {} 다운로드
+
+It ended before it started.
+시작되기 전에 종료되었습니다.
 
 It ended without writing anything.
 아무것도 출력하지 않고 끝났습니다.
@@ -8475,6 +8517,9 @@ Load
 
 Load average
 평균 부하
+
+Loading picture…
+이미지 불러오는 중…
 
 Local
 로컬
@@ -9811,6 +9856,9 @@ No Groups
 No Guesses Found
 추천 단어 없음
 
+No Item Selected
+선택한 항목 없음
+
 No Job Chosen
 선택한 작업 없음
 
@@ -10479,6 +10527,9 @@ Not trusted: stopping…
 
 Not working: {}.
 작동하지 않음: {}.
+
+Note
+메모
 
 Notes
 메모
@@ -11506,6 +11557,9 @@ Optional
 Optional — defaults to hostname
 선택 사항 — 기본값은 호스트 이름
 
+Options
+옵션
+
 Opus 5.5
 Opus 5.5
 
@@ -12022,11 +12076,17 @@ Pieces on disk
 Pin
 고정
 
+Pin Removed
+핀 삭제됨
+
 Pin as Main
 기본 창으로 고정
 
 Pin it as the main window, or let it go
 기본 창으로 고정 또는 해제
+
+Pin “{}” Removed
+핀 “{}” 삭제됨
 
 Pinch to zoom
 손가락을 오므리거나 벌려 확대/축소
@@ -12601,8 +12661,14 @@ Reading Your Password Store
 Reading battery…
 배터리 정보 읽는 중…
 
+Reading file…
+파일 읽는 중…
+
 Reading hardware…
 하드웨어 정보 읽는 중…
+
+Reading last lines…
+마지막 줄 읽는 중…
 
 Reading power modes…
 전원 모드 읽는 중…
@@ -13017,6 +13083,9 @@ Remove “{}” from the host?
 
 Remove “{}”?
 ‘{}’을(를) 제거할까요?
+
+Removed from the host. Saved as {}.
+호스트에서 삭제됨. {}에 저장됨.
 
 Removed from this computer
 이 컴퓨터에서 제거됨
@@ -13996,6 +14065,9 @@ Select a saved file to open it.
 Select a transaction to see what it did to each package.
 트랜잭션을 선택해 패키지별 변경 사항을 보세요.
 
+Select an item above to preview its file, pin, question, job or words here.
+위에서 항목을 선택하면 파일, 핀, 질문, 작업 또는 내용을 여기에서 미리봅니다.
+
 Select an item to read it whole.
 항목을 선택하면 전체를 읽을 수 있습니다.
 
@@ -14437,6 +14509,9 @@ Shortest
 Show
 표시
 
+Show Agent
+에이전트 보기
+
 Show Agent Tree
 에이전트 트리 보기
 
@@ -14554,6 +14629,9 @@ Deskbar 메뉴에 아이콘 표시
 Show in Activity Monitor
 활성 상태 보기에서 표시
 
+Show in Agent Pins
+에이전트 핀에서 보기
+
 Show in Context
 앞뒤 문맥 보기
 
@@ -14562,6 +14640,9 @@ Show in File Manager
 
 Show in Folder
 폴더에서 보기
+
+Show in Jobs
+작업에서 보기
 
 Show in Tracker
 Tracker에서 보기
@@ -14577,6 +14658,9 @@ AirPlay로 표시
 
 Show on All Workspaces
 모든 작업 공간에 표시
+
+Show on Status
+상태에서 보기
 
 Show on all workspaces
 모든 작업 공간에 표시
@@ -14619,6 +14703,9 @@ Show:
 
 Showing its code
 코드 표시 중
+
+Showing the first {} of {}. Save the file to read the rest.
+처음 {} / {} 표시 중. 나머지를 읽으려면 파일을 저장하세요.
 
 Showing the forecast from {}.
 {}의 예보를 표시합니다.
@@ -16846,6 +16933,9 @@ This display reports no modes.
 This event
 이 일정
 
+This file was removed from the host and wasn’t saved on this computer.
+이 파일은 호스트에서 삭제되었으며 이 컴퓨터에 저장되지 않았습니다.
+
 This folder has {n} Codex rules files
 other: 이 폴더에 Codex 규칙 파일이 {n}개 있습니다
 
@@ -17001,6 +17091,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 이 그림을 표시할 수 없습니다: {}.
+
+This picture is {} (too large to preview here). Save it to open it.
+이 이미지는 {}입니다(여기서 미리보기에 너무 큽니다). 열려면 저장하세요.
+
+This pin is no longer pinned in this project.
+이 핀은 이 프로젝트에 더 이상 고정되어 있지 않습니다.
 
 This project’s Vault has no password to type yet.
 이 프로젝트의 금고에는 아직 입력할 암호가 없습니다.
@@ -18363,6 +18459,9 @@ Waiting for Ethernet
 
 Waiting for a key from Olo Passwords
 Olo Passwords의 키를 기다리는 중
+
+Waiting for an answer
+답변 대기 중
 
 Waiting for another fix to finish…
 다른 수정이 끝나기를 기다리는 중…
@@ -19780,6 +19879,9 @@ isn’t text at line {} column {}
 it can’t be read as a PNG or a JPEG
 PNG나 JPEG로 읽을 수 없습니다
 
+it can’t be read as a picture
+이미지로 읽을 수 없습니다
+
 it changed as it was read ({} of {})
 읽는 중에 바뀌었습니다({1} 중 {0})
 
@@ -19806,6 +19908,9 @@ it is being controlled: it must be handed back first
 
 it is bigger than a pin’s picture can be
 핀의 그림으로 허용되는 크기보다 큽니다
+
+it is bigger than an inline preview allows
+인라인 미리보기 허용 크기보다 큽니다
 
 it is no longer on the host
 더 이상 호스트에 없습니다
@@ -20548,6 +20653,9 @@ the request failed
 the rest didn’t come: {}
 나머지는 오지 않음: {}
 
+the saved copy changed since it was sent
+저장된 복사본이 전송 이후 변경되었습니다
+
 the screen
 화면
 
@@ -20832,6 +20940,9 @@ other: 백그라운드 프로세스 {n}개 우선순위 낮춤
 
 {n} Events Found
 other: 일정 {n}개 찾음
+
+{n} Items Selected
+other: 항목 {n}개 선택됨
 
 {n} Jobs Selected
 other: 작업 {n}개 선택됨
@@ -22875,6 +22986,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 “{}” is no longer in the Vault: choose another.
 “{}”은(는) 더 이상 금고에 없습니다. 다른 것을 선택하세요.
+
+“{}” is no longer pinned in this project.
+“{}” 핀은 이 프로젝트에 더 이상 고정되어 있지 않습니다.
 
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 ‘{}’은(는) 에이전트 화면 ‘{}’에 있습니다.\n\n지금 여는 창은 그곳에 열립니다. ‘여기로 가져오기’는 에이전트가 쓰는 창까지 모든 창을 내 화면으로 옮깁니다.

@@ -782,6 +782,9 @@ Monitoraggio attività
 Activity Monitor doesn't change {}.
 Monitoraggio attività non modifica {}.
 
+Activity Preview
+Anteprima attività
+
 Activity couldn’t be read: {}
 Impossibile leggere l’attività: {}
 
@@ -1552,6 +1555,18 @@ Rispondi alle domande nella tavolozza dei comandi
 
 Answer sent.
 Risposta inviata.
+
+Answered
+Risposto
+
+Answered by {}
+Risposto da {}
+
+Answered by {}, {}
+Risposto da {}, {}
+
+Answered {}
+Risposto {}
 
 Answered “{}”.
 Risposto «{}».
@@ -2996,6 +3011,9 @@ Verifica in corso…
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 Verifica che il socket del daemon risponda a «oa status --json» e sia pronto ad accettare connessioni.
 
+Choices
+Scelte
+
 Choose
 Scegli
 
@@ -3004,6 +3022,9 @@ Seleziona tutto
 
 Choose Another Folder…
 Scegli un’altra cartella…
+
+Choose Conversation…
+Scegli conversazione…
 
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Scegli Gestisci Token Pool… per accedere a un account Claude o ChatGPT. I programmi impostati per usare il pool lo condividono.
@@ -3078,6 +3099,9 @@ Scegli aspetto e suoni di questi avvisi in Notifiche.
 
 Choose how they look and sound in Notifications.
 Scegli aspetto e suoni in Notifiche.
+
+Choose one item alone to preview it.
+Seleziona un solo elemento per l’anteprima.
 
 Choose the accounts of this computer’s Token Pool to sync.
 Scegli gli account del Token Pool di questo computer da sincronizzare.
@@ -4054,6 +4078,9 @@ Impossibile aprire {}: {}.
 
 Couldn’t paste the picture.
 Impossibile incollare l’immagine.
+
+Couldn’t preview this file: {}.
+Impossibile mostrare l’anteprima del file: {}.
 
 Couldn’t reach the login keyring: {}
 Impossibile accedere al portachiavi di accesso: {}
@@ -5309,6 +5336,9 @@ Vuoto
 Empty Trash
 Svuota cestino
 
+Empty file.
+File vuoto.
+
 Empty the Collector
 Svuota il raccoglitore
 
@@ -5879,6 +5909,9 @@ Quinta cartella
 
 File
 File
+
+File Removed
+File rimosso
 
 File manager: {}, {}
 Gestore file: {}, {}
@@ -6810,6 +6843,9 @@ Nascondi elenco
 Hide Others
 Nascondi le altre
 
+Hide Preview
+Nascondi anteprima
+
 Hide Sidebar
 Nascondi barra laterale
 
@@ -7222,6 +7258,9 @@ Includi password e accessi, protetti da una password
 Includes {}. Built {}. Your windows stay open.
 Include {}. Compilata {}. Le finestre resteranno aperte.
 
+Includes {}. Choose one item alone to preview it.
+Include {}. Seleziona un solo elemento per l’anteprima.
+
 Includes {}. Installing it restarts the window server. Olo's windows stay open, but {} will close.
 Include {}. L’installazione riavvia il server delle finestre. Le finestre di Olo resteranno aperte, ma {} si chiuderà.
 
@@ -7458,6 +7497,9 @@ Operazione non riuscita.
 
 It downloads {}
 Scarica {}
+
+It ended before it started.
+Terminato prima dell’avvio.
 
 It ended without writing anything.
 È terminato senza scrivere nulla.
@@ -8522,6 +8564,9 @@ Carico
 
 Load average
 Carico medio
+
+Loading picture…
+Caricamento immagine…
 
 Local
 Locale
@@ -9858,6 +9903,9 @@ Nessun gruppo
 No Guesses Found
 Nessun suggerimento
 
+No Item Selected
+Nessun elemento selezionato
+
 No Job Chosen
 Nessun job scelto
 
@@ -10526,6 +10574,9 @@ Chiave non autorizzata. Interruzione…
 
 Not working: {}.
 Non funziona: {}.
+
+Note
+Nota
 
 Notes
 Note
@@ -11553,6 +11604,9 @@ Facoltativo
 Optional — defaults to hostname
 Facoltativo — per impostazione predefinita, il nome host
 
+Options
+Opzioni
+
 Opus 5.5
 Opus 5.5
 
@@ -12071,11 +12125,17 @@ Frammenti su disco
 Pin
 Fissa
 
+Pin Removed
+Pin rimosso
+
 Pin as Main
 Fissa come principale
 
 Pin it as the main window, or let it go
 Fissala come finestra principale, o rilasciala
+
+Pin “{}” Removed
+Pin «{}» rimosso
 
 Pinch to zoom
 Pizzica per ingrandire
@@ -12651,8 +12711,14 @@ Lettura del tuo archivio password
 Reading battery…
 Lettura della batteria…
 
+Reading file…
+Lettura file…
+
 Reading hardware…
 Lettura dell’hardware…
+
+Reading last lines…
+Lettura ultime righe…
 
 Reading power modes…
 Lettura delle modalità energetiche…
@@ -13068,6 +13134,9 @@ Rimuovere “{}” dall’host?
 
 Remove “{}”?
 Rimuovere «{}»?
+
+Removed from the host. Saved as {}.
+Rimosso dall’host. Salvato come {}.
 
 Removed from this computer
 Rimosso da questo computer
@@ -14051,6 +14120,9 @@ Seleziona un file salvato per aprirlo.
 Select a transaction to see what it did to each package.
 Seleziona una transazione per vedere cosa è cambiato per ciascun pacchetto.
 
+Select an item above to preview its file, pin, question, job or words here.
+Seleziona un elemento sopra per vedere qui file, pin, domanda, job o testo.
+
 Select an item to read it whole.
 Seleziona un elemento per leggerlo per intero.
 
@@ -14493,6 +14565,9 @@ Durata minima
 Show
 Mostra
 
+Show Agent
+Mostra agente
+
 Show Agent Tree
 Mostra l’albero degli agenti
 
@@ -14610,6 +14685,9 @@ Mostra icone nel menu della Deskbar
 Show in Activity Monitor
 Mostra in Monitoraggio attività
 
+Show in Agent Pins
+Mostra in Pin degli agenti
+
 Show in Context
 Mostra nel contesto
 
@@ -14618,6 +14696,9 @@ Mostra nel gestore file
 
 Show in Folder
 Mostra nella cartella
+
+Show in Jobs
+Mostra in Job
 
 Show in Tracker
 Mostra in Tracker
@@ -14633,6 +14714,9 @@ Mostra su AirPlay
 
 Show on All Workspaces
 Mostra in tutti gli spazi di lavoro
+
+Show on Status
+Mostra in Stato
 
 Show on all workspaces
 Mostra in tutti gli spazi di lavoro
@@ -14675,6 +14759,9 @@ Mostra:
 
 Showing its code
 Codice visualizzato
+
+Showing the first {} of {}. Save the file to read the rest.
+Mostrati i primi {} di {}. Salva il file per leggere il resto.
 
 Showing the forecast from {}.
 Previsioni fornite da {}.
@@ -16911,6 +16998,9 @@ Lo schermo non segnala modalità disponibili.
 This event
 Questo evento
 
+This file was removed from the host and wasn’t saved on this computer.
+Questo file è stato rimosso dall’host e non è stato salvato su questo computer.
+
 This folder has {n} Codex rules files
 one: Questa cartella ha {n} file di regole di Codex
 other: Questa cartella ha {n} file di regole di Codex
@@ -17078,6 +17168,12 @@ Questa pagina mostra un codice monouso per {}. A quale login vuoi aggiungerlo?
 
 This picture can’t be shown: {}.
 Questa immagine non può essere mostrata: {}.
+
+This picture is {} (too large to preview here). Save it to open it.
+Questa immagine è {} (troppo grande per l’anteprima). Salvala per aprirla.
+
+This pin is no longer pinned in this project.
+Questo pin non è più fissato in questo progetto.
 
 This project’s Vault has no password to type yet.
 La cassaforte di questo progetto non ha ancora una password da digitare.
@@ -18440,6 +18536,9 @@ In attesa di Ethernet
 
 Waiting for a key from Olo Passwords
 In attesa di una chiave da Olo Passwords
+
+Waiting for an answer
+In attesa di risposta
 
 Waiting for another fix to finish…
 In attesa che finisca un’altra correzione…
@@ -19867,6 +19966,9 @@ non è testo alla riga {} colonna {}
 it can’t be read as a PNG or a JPEG
 non può essere letta come PNG o JPEG
 
+it can’t be read as a picture
+non può essere letto come immagine
+
 it changed as it was read ({} of {})
 è cambiato mentre veniva letto ({} di {})
 
@@ -19893,6 +19995,9 @@ qualcuno lo controlla: va prima restituito
 
 it is bigger than a pin’s picture can be
 è più grande di quanto possa essere l’immagine di un pin
+
+it is bigger than an inline preview allows
+supera la dimensione consentita per l’anteprima
 
 it is no longer on the host
 non è più sull’host
@@ -20645,6 +20750,9 @@ richiesta non riuscita
 the rest didn’t come: {}
 il resto non è arrivato: {}
 
+the saved copy changed since it was sent
+la copia salvata è cambiata dopo l’invio
+
 the screen
 lo schermo
 
@@ -20935,6 +21043,10 @@ other: Priorità ridotta per {n} processi in background
 {n} Events Found
 one: {n} evento trovato
 other: {n} eventi trovati
+
+{n} Items Selected
+one: {n} elemento selezionato
+other: {n} elementi selezionati
 
 {n} Jobs Selected
 one: {n} job selezionato
@@ -23097,6 +23209,9 @@ Impossibile mettere “{}” al suo posto: {} La copia è in “{}” e non è s
 
 “{}” is no longer in the Vault: choose another.
 «{}» non è più nella cassaforte: scegline un altro.
+
+“{}” is no longer pinned in this project.
+«{}» non è più fissato in questo progetto.
 
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 “{}” è sullo schermo agente “{}”.\n\nUna finestra che apre ora si apre lì. Porta qui sposta tutte le sue finestre sul tuo schermo, anche quelle che usa l’agente.

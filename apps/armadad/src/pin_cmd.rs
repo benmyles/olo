@@ -850,6 +850,7 @@ mod tests {
                     temp_clean_days: None,
                     activity: false,
                     activity_sort: false,
+                    activity_detail: false,
                     message_files: false,
                     sent_about: false,
                     message_history: false,

@@ -790,6 +790,9 @@ Activity Monitor
 Activity Monitor doesn't change {}.
 Монитор активности не меняет {}.
 
+Activity Preview
+Предпросмотр активности
+
 Activity couldn’t be read: {}
 Не удалось прочитать активность: {}
 
@@ -1566,6 +1569,18 @@ Answer questions in the command palette
 
 Answer sent.
 Ответ отправлен.
+
+Answered
+Отвечено
+
+Answered by {}
+Ответил(а) {}
+
+Answered by {}, {}
+Ответил(а) {}, {}
+
+Answered {}
+Отвечено {}
 
 Answered “{}”.
 Ответ: «{}».
@@ -3028,6 +3043,9 @@ Checking…
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 Проверяет, что сокет демона отвечает на «oa status --json» и готов принимать подключения.
 
+Choices
+Варианты
+
 Choose
 Выбрать
 
@@ -3036,6 +3054,9 @@ Choose All
 
 Choose Another Folder…
 Выбрать другую папку…
+
+Choose Conversation…
+Выбрать диалог…
 
 Choose Manage Token Pool… to sign in to a Claude or ChatGPT account. The programs set to use the pool share it.
 Выберите Управлять Token Pool…, чтобы войти в учётную запись Claude или ChatGPT. Программы, настроенные на пул, используют её вместе.
@@ -3114,6 +3135,9 @@ Choose how these alerts look and sound in Notifications.
 
 Choose how they look and sound in Notifications.
 Вид и звук уведомлений настраиваются в разделе «Уведомления».
+
+Choose one item alone to preview it.
+Выберите один элемент для предпросмотра.
 
 Choose the accounts of this computer’s Token Pool to sync.
 Выберите учётные записи Token Pool этого компьютера для синхронизации.
@@ -4104,6 +4128,9 @@ Couldn’t open {}: {}.
 
 Couldn’t paste the picture.
 Не удалось вставить изображение.
+
+Couldn’t preview this file: {}.
+Не удалось показать предпросмотр файла: {}.
 
 Couldn’t reach the login keyring: {}
 Связка ключей для входа недоступна: {}
@@ -5377,6 +5404,9 @@ Empty
 Empty Trash
 Очистить корзину
 
+Empty file.
+Пустой файл.
+
 Empty the Collector
 Очистить подборку
 
@@ -5961,6 +5991,9 @@ Fifth folder
 
 File
 Файл
+
+File Removed
+Файл удалён
 
 File manager: {}, {}
 Файловый менеджер: {}, {}
@@ -6892,6 +6925,9 @@ Hide List
 Hide Others
 Скрыть остальные
 
+Hide Preview
+Скрыть предпросмотр
+
 Hide Sidebar
 Скрыть боковую панель
 
@@ -7312,6 +7348,9 @@ Include passwords and sign-ins, sealed with a password
 Includes {}. Built {}. Your windows stay open.
 Включает {}. Собрано {}. Ваши окна останутся открытыми.
 
+Includes {}. Choose one item alone to preview it.
+Включает {}. Выберите один элемент для предпросмотра.
+
 Includes {}. Installing it restarts the window server. Olo's windows stay open, but {} will close.
 Включает {}. При установке перезапустится оконный сервер. Окна Olo останутся открытыми, но будут закрыты: {}.
 
@@ -7548,6 +7587,9 @@ It didn’t work.
 
 It downloads {}
 Будет загружено {}
+
+It ended before it started.
+Завершилось до запуска.
 
 It ended without writing anything.
 Оно завершилось, ничего не выведя.
@@ -8616,6 +8658,9 @@ Load
 
 Load average
 Средняя нагрузка
+
+Loading picture…
+Загрузка изображения…
 
 Local
 Локальный
@@ -9952,6 +9997,9 @@ No Groups
 No Guesses Found
 Нет вариантов
 
+No Item Selected
+Элемент не выбран
+
 No Job Chosen
 Задание не выбрано
 
@@ -10620,6 +10668,9 @@ Not trusted: stopping…
 
 Not working: {}.
 Не работает: {}.
+
+Note
+Заметка
 
 Notes
 Заметки
@@ -11647,6 +11698,9 @@ Optional
 Optional — defaults to hostname
 Необязательно — по умолчанию имя хоста
 
+Options
+Варианты
+
 Opus 5.5
 Opus 5.5
 
@@ -12169,11 +12223,17 @@ Pieces on disk
 Pin
 Закрепить
 
+Pin Removed
+Закреп удалён
+
 Pin as Main
 Закрепить как главное
 
 Pin it as the main window, or let it go
 Закрепить как главное окно или открепить
+
+Pin “{}” Removed
+Закреп «{}» удалён
 
 Pinch to zoom
 Масштабирование щипком
@@ -12751,8 +12811,14 @@ Reading Your Password Store
 Reading battery…
 Чтение данных батареи…
 
+Reading file…
+Чтение файла…
+
 Reading hardware…
 Чтение данных оборудования…
+
+Reading last lines…
+Чтение последних строк…
 
 Reading power modes…
 Чтение режимов питания…
@@ -13170,6 +13236,9 @@ Remove “{}” from the host?
 
 Remove “{}”?
 Удалить «{}»?
+
+Removed from the host. Saved as {}.
+Удалён с хоста. Сохранён как {}.
 
 Removed from this computer
 Удалён с этого компьютера
@@ -14161,6 +14230,9 @@ Select a saved file to open it.
 Select a transaction to see what it did to each package.
 Выберите транзакцию, чтобы увидеть изменения по каждому пакету.
 
+Select an item above to preview its file, pin, question, job or words here.
+Выберите элемент выше, чтобы увидеть файл, закреп, вопрос, задание или текст.
+
 Select an item to read it whole.
 Выберите пункт, чтобы прочитать его целиком.
 
@@ -14605,6 +14677,9 @@ Shortest
 Show
 Показать
 
+Show Agent
+Показать агента
+
 Show Agent Tree
 Показать дерево агентов
 
@@ -14722,6 +14797,9 @@ Show icons in the Deskbar menu
 Show in Activity Monitor
 Показать в мониторе активности
 
+Show in Agent Pins
+Открыть в Закрепах
+
 Show in Context
 Показать в контексте
 
@@ -14730,6 +14808,9 @@ Show in File Manager
 
 Show in Folder
 Показать в папке
+
+Show in Jobs
+Открыть в Заданиях
 
 Show in Tracker
 Показать в Tracker
@@ -14745,6 +14826,9 @@ Show on AirPlay
 
 Show on All Workspaces
 Показать во всех пространствах
+
+Show on Status
+Открыть в Состоянии
 
 Show on all workspaces
 Показать во всех пространствах
@@ -14787,6 +14871,9 @@ Show:
 
 Showing its code
 Показывается код
+
+Showing the first {} of {}. Save the file to read the rest.
+Показаны первые {} из {}. Сохраните файл, чтобы прочитать остальное.
 
 Showing the forecast from {}.
 Показан прогноз от {}.
@@ -17041,6 +17128,9 @@ This display reports no modes.
 This event
 Это событие
 
+This file was removed from the host and wasn’t saved on this computer.
+Этот файл удалён с хоста и не был сохранён на этом компьютере.
+
 This folder has {n} Codex rules files
 one: В этой папке {n} файл правил Codex
 few: В этой папке {n} файла правил Codex
@@ -17232,6 +17322,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 Это изображение нельзя показать: {}.
+
+This picture is {} (too large to preview here). Save it to open it.
+Изображение занимает {} (слишком велико для предпросмотра). Сохраните его, чтобы открыть.
+
+This pin is no longer pinned in this project.
+Этот закреп больше не закреплён в этом проекте.
 
 This project’s Vault has no password to type yet.
 В Сейфе этого проекта пока нет пароля для ввода.
@@ -18594,6 +18690,9 @@ Waiting for Ethernet
 
 Waiting for a key from Olo Passwords
 Ожидание ключа из Olo Passwords
+
+Waiting for an answer
+Ожидает ответа
 
 Waiting for another fix to finish…
 Ожидание завершения другого исправления…
@@ -20041,6 +20140,9 @@ isn’t text at line {} column {}
 it can’t be read as a PNG or a JPEG
 его нельзя прочитать как PNG или JPEG
 
+it can’t be read as a picture
+не удаётся прочитать как изображение
+
 it changed as it was read ({} of {})
 он изменился во время чтения ({} из {})
 
@@ -20067,6 +20169,9 @@ it is being controlled: it must be handed back first
 
 it is bigger than a pin’s picture can be
 оно больше, чем допускается для изображения пина
+
+it is bigger than an inline preview allows
+превышает допустимый размер предпросмотра
 
 it is no longer on the host
 его больше нет на хосте
@@ -20839,6 +20944,9 @@ the request failed
 the rest didn’t come: {}
 остальное не пришло: {}
 
+the saved copy changed since it was sent
+сохранённая копия изменилась после отправки
+
 the screen
 экран
 
@@ -21141,6 +21249,12 @@ one: Найдено событий: {n}
 few: Найдено событий: {n}
 many: Найдено событий: {n}
 other: Найдено событий: {n}
+
+{n} Items Selected
+one: Выбран {n} элемент
+few: Выбрано {n} элемента
+many: Выбрано {n} элементов
+other: Выбрано {n} элемента
 
 {n} Jobs Selected
 one: Выбрано {n} задание
@@ -23541,6 +23655,9 @@ other: В этом окне работают «{}» и ещё {n} програм
 
 “{}” is no longer in the Vault: choose another.
 «{}» больше нет в Сейфе: выберите другой.
+
+“{}” is no longer pinned in this project.
+«{}» больше не закреплён в этом проекте.
 
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
 «{}» находится на экране агента «{}».\n\nОкно, которое оно откроет сейчас, откроется там. «Перенести сюда» переносит все его окна на ваш экран, в том числе те, с которыми работает агент.

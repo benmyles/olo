@@ -2605,6 +2605,9 @@ impl ArmadaEngine {
                                     let silent = if asked.words_from == "hook_silent" { " (its hook said nothing of it: read from the screen)" } else { "" };
                                     format!("{} asks: {}{call}{silent}", stored.manifest.handle, hooks::one_line(&asked.summary, 200))
                                 }
+                                AgentState::WaitingQuestion(q) | AgentState::QueuedQuestion(q) => {
+                                    format!("{} asks: {}", stored.manifest.handle, hooks::one_line(&q.prompt, 200))
+                                }
                                 // (Out of quota, told once in its harness's words, bound as a
                                 // box's are; its menu gone, or come again, said so and no more.)
                                 AgentState::QuotaExhausted { detail, .. } => {
@@ -2926,6 +2929,7 @@ impl ArmadaEngine {
                 | Request::PinLook { .. }
                 | Request::DeliveryList { .. }
                 | Request::ActivityList { .. }
+                | Request::ActivityDetail { .. }
                 | Request::ProfileGet { .. }
                 | Request::ProfileSave { .. }
                 | Request::PresenceUpdate { .. }
@@ -3002,7 +3006,7 @@ impl ArmadaEngine {
         // (What agents sent, beside `dispatch`, whose frame is at the stack's limit already.)
         let done = match request {
             req @ (Request::DeliveryList { .. } | Request::DeliveryRemove { .. } | Request::PastedList { .. } | Request::PastedRemove { .. }) => files::request(self, &env.caller, req),
-            req @ (Request::ActivityList { .. } | Request::ActivityMark { .. }) => activity::request(self, &who, &env.caller, req),
+            req @ (Request::ActivityList { .. } | Request::ActivityMark { .. } | Request::ActivityDetail { .. }) => activity::request(self, &who, &env.caller, req),
             request => self.dispatch(&env.caller, request),
         };
         match done {
@@ -4240,9 +4244,10 @@ impl ArmadaEngine {
                 }
                 ag.state = AgentState::Working;
                 self.db.save_agent(&mut ag).map_err(dbe)?;
-                // (Its answer's words are the agent's to read, not Activity's: who answered.)
+                // (Who answered and what they answered, kept in the payload for Activity's
+                // preview pane while the list row stays concise.)
                 let by = self.acting(caller)?;
-                self.person_acted(&tree_id, &handle, &by, Some(&question_id), &format!("answered {handle}’s question"), serde_json::json!({ "did": "answered" }));
+                self.person_acted(&tree_id, &handle, &by, Some(&question_id), &format!("answered {handle}’s question"), serde_json::json!({ "did": "answered", "answer": answer }));
                 Ok(ResponseData::Agent(self.view_of(&ag)))
             }
 
@@ -4778,7 +4783,7 @@ impl ArmadaEngine {
             Request::DeliveryList { .. } | Request::DeliveryRemove { .. } | Request::PastedList { .. } | Request::PastedRemove { .. } => {
                 Err(("bad_request".into(), "what was sent and pasted is answered by `files`".into()))
             }
-            Request::ActivityList { .. } | Request::ActivityMark { .. } => Err(("bad_request".into(), "Activity is answered by `activity`".into())),
+            Request::ActivityList { .. } | Request::ActivityMark { .. } | Request::ActivityDetail { .. } => Err(("bad_request".into(), "Activity is answered by `activity`".into())),
         }
     }
 
@@ -5322,7 +5327,10 @@ impl ArmadaEngine {
                     let of = crate::db::EntryOf { files: files.clone(), from_bar: Some(crate::db::PIN_PRESS_FROM_BAR.to_owned()), ..Default::default() };
                     let begun = self.deliver_begin(&owner, &text, &envelope, false, &of)?;
                     let receipt = self.deliver_finish(vec![begun]).remove(0);
-                    let mut said = serde_json::json!({ "envelope": envelope, "pin": name, "title": pin.title, "action": action });
+                    let mut said = serde_json::json!({ "envelope": envelope, "pin": name, "title": pin.title, "action": action, "msg_id": receipt.msg_id });
+                    if values.as_object().is_some_and(|v| !v.is_empty()) {
+                        said["values"] = values.clone();
+                    }
                     if !files.is_empty() {
                         said["files"] = serde_json::json!(files.len());
                     }
@@ -7494,6 +7502,7 @@ impl ArmadaEngine {
             temp_clean_days: self.temp_clean_days(),
             activity: true,
             activity_sort: true,
+            activity_detail: true,
             message_files: true,
             sent_about: true,
             message_history: true,
