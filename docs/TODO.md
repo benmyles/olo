@@ -13380,6 +13380,11 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Not started (highest priority first)
 
+- **Doctor's Ubuntu finding could fix itself.** It says apt's command
+  ("Olo needs libseat1"); a Fix would install them through PackageKit,
+  as on Fedora, once PackageKit's apt back end and
+  `olo_system::packages::bootstrap` (dnf's) are tried on Ubuntu 26.04.
+
 - **The retired reviewers' tools go** (Ben, 2026-12-07: "don't worry
   about any codex reviews -- actually remove that from the olo
   workflow/rules and instead just make the rule that the lead agent
@@ -29146,6 +29151,17 @@ need Ben".)
     above (HDR, VRR, face sign-in, the haptic touchpad's palm filter).
 
 ## Blocked
+
+- **Ubuntu's package: an apt repository, or none** (branch
+  `deb-package-design`, docs/designs/deb-package.md). Each release
+  publishes `olo_*.deb` and `olo-wallpapers_*.deb`
+  (`tools/publish-release.sh` step 5b), installed by hand with `apt
+  install ./olo_….deb`; nothing upgrades a packaged install, as its
+  GitHub release offer is off. A signed flat repository (`Release`,
+  `InRelease`, `Packages`) published with each release, and a keyring
+  package to add it, would let `apt upgrade` take each release: a
+  signing key to keep and somewhere to serve it. **Blocked on** Ben's
+  decision, asked in the branch's pull request.
 
 - **Proton VPN, natively** (Ben, 2026-11-17: "build an olo native
   proton vpn app"). An Olo app for Proton VPN: signing in, the countries

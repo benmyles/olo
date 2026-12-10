@@ -18506,7 +18506,9 @@ or telling its Deskbar; its fixes change nothing (one fails, to show a
 failure), so the window can be tried headless. Its file limits are
 the checks' own words on a made-up computer (`checks::file_limits_demo`);
 `OLO_DOCTOR_DEMO=limits` shows them alone, short and as they should
-be, to look at their words at every scale.
+be, to look at their words at every scale. `OLO_DOCTOR_DEMO=ubuntu` (and
+`ubuntu-one`) shows the finding for Ubuntu's needed packages that
+aren't installed, three and one.
 
 `checks.rs` finds; each `Finding` carries its `Fix` as
 `Step`s (`fix.rs`: write a file, set a sysfs knob, remove a file, start,

@@ -1173,22 +1173,27 @@ fn needed_packages_ubuntu(roots: &Roots, r: &mut Report) {
         .filter_map(|s| s.lines().find_map(|l| l.strip_prefix("Package:")).map(str::trim))
         .collect();
     let missing: Vec<&str> = crate::needs::ubuntu_packages().filter(|n| !installed.contains(n)).collect();
-    if missing.is_empty() {
-        return;
+    if !missing.is_empty() {
+        r.findings.push(ubuntu_packages_missing(&missing));
     }
-    r.findings.push(Finding {
+}
+
+/// The finding for Ubuntu's needed packages that aren't installed (the
+/// demo's `OLO_DOCTOR_DEMO=ubuntu` shows it too).
+pub(crate) fn ubuntu_packages_missing(missing: &[&str]) -> Finding {
+    Finding {
         id: "packages:needed".into(),
         severity: Severity::Problem,
         title: if missing.len() == 1 { format!("Olo needs {}", missing[0]) } else { format!("Olo needs {} packages that aren't installed", missing.len()) },
         detail: format!(
-            "{} {}, which Olo's programs need to run. Install {} in a terminal with: sudo apt install {}",
+            "{} {}, which Olo's programs need to run. Install {} in a terminal with:\nsudo apt install {}",
             missing.join(", "),
             if missing.len() == 1 { "isn't installed" } else { "aren't installed" },
             if missing.len() == 1 { "it" } else { "them" },
             missing.join(" ")
         ),
         fix: None,
-    });
+    }
 }
 
 /// The services software is installed through (PackageKit, dnf's): a

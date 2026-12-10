@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-10
 
+### Doctor: Ubuntu packages Olo needs
+
+*22:21* — Where Olo's Ubuntu package installed it, Doctor reads dpkg's record and names each needed package that isn't installed, with apt's command on a line of its own (OLO_DOCTOR_DEMO=ubuntu).
+
+![Doctor: Ubuntu packages Olo needs](2026-12-10/222134-doctor-ubuntu-packages-olo-needs.png)
+
 ### Armada: Agent Screens shows the chosen project's screens, several at a time
 
 *12:01* — The Agent Screens tab lists the screens of the project chosen on the left, then a Not in a Project section for screens started from the tab. Shift, ⌘ and the arrow keys select several; the row menu, the Screen menu and the pane count what each command can act on (Stop 2 of 3 Screens: docs-preview is already stopped). Delete asks once and names the screens. Requests 112 and 113.
