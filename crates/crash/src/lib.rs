@@ -124,14 +124,20 @@ fn now_ms() -> u64 {
 /// tight (Olo Doctor says so): a login's 1,024 is, 65,536 isn't.
 pub const OPEN_FILES_ENOUGH: u64 = 65_536;
 
-/// How many files every program may keep open, as it starts and at
-/// most (RLIMIT_NOFILE, soft and hard), wherever Olo sets it: an Olo
-/// computer (Olo Doctor and the installer), a Rex server (its Tweaks)
-/// and an Armada host (Ben, 2026-12-09: "make the file limits
-/// unlimited everywhere"; 1,048,576 is the number he chose). Never
-/// above the kernel's own ceiling where that is lower (`fs.nr_open`):
-/// a login whose limits can't be set is refused. Never written where
-/// something is already higher.
+/// How many files every program may keep open as it starts
+/// (RLIMIT_NOFILE's soft limit), wherever Olo sets it: an Olo computer
+/// (Olo Doctor and the installer), a Rex server (its Tweaks) and an
+/// Armada host (Ben, 2026-12-09: "make the file limits unlimited
+/// everywhere"; 1,048,576 is the number he chose). The most a program
+/// may raise itself to (the hard limit) is this, or the host's own
+/// where its settings give more: that is never lowered. The soft limit
+/// is this, never the host's more: a host saying infinity, or millions,
+/// would start every program with up to a billion, and a program that
+/// closes or sizes something by every descriptor up to its soft limit
+/// takes minutes or gigabytes then (the lead's ruling, 2026-12-10).
+/// Never above the kernel's own ceiling where that is lower
+/// (`fs.nr_open`): a login whose limits can't be set is refused (on
+/// Debian, it starts with less).
 ///
 /// What that changes, for programs that start with it rather than
 /// with 1,024: a program that still keeps its descriptors in `select`'s
@@ -171,11 +177,25 @@ pub const INOTIFY_QUEUED: u64 = 1_048_576;
 /// as the computer starts.
 pub const FILE_MAX_MOST: u64 = i64::MAX as u64;
 
-/// This program may keep as many files open as its account is allowed:
+/// The number a program whose limits on open files are `soft` and
+/// `hard` is to start with: its soft limit raised to the hard one, but
+/// no further than [`OPEN_FILES_LIMIT`], and never lowered: a soft limit
+/// already above it (given by whatever started the program) is kept.
+/// Olo's programs as they start ([`raise_open_files`]), and Olo Doctor's
+/// fix for those already running: one rule.
+pub fn open_files_to_start(soft: u64, hard: u64) -> u64 {
+    soft.max(hard.min(OPEN_FILES_LIMIT))
+}
+
+/// This program may keep as many files open as Olo gives every program:
 /// the limit it starts with (RLIMIT_NOFILE's soft limit, 1,024 from a
-/// login, kept so low for programs that still use `select`) raised to
-/// the most it may be (the hard limit: 524,288 on Fedora). Its old and
-/// new value; None where it can't be read.
+/// login, kept so low for programs that still use `select`) raised
+/// towards the most it may be (the hard limit: 524,288 on Fedora as it
+/// comes), as far as [`OPEN_FILES_LIMIT`] and never lowered
+/// ([`open_files_to_start`]). Not to a hard limit above Olo's (a host's
+/// `DefaultLimitNOFILE=infinity`, or a file of limits saying millions:
+/// see [`OPEN_FILES_LIMIT`]). Its old and new value; None where it can't
+/// be read.
 ///
 /// Every Olo program does this as it starts (`install`), and what it
 /// starts inherits it. A window server's every client, buffer and
@@ -194,15 +214,16 @@ pub fn raise_open_files() -> Option<(u64, u64)> {
     let was = limit.rlim_cur;
     // ("Unlimited" isn't given for files: the kernel's own ceiling then.)
     let most = if limit.rlim_max == libc::RLIM_INFINITY { std::fs::read_to_string("/proc/sys/fs/nr_open").ok().and_then(|n| n.trim().parse().ok()).unwrap_or(1_048_576) } else { limit.rlim_max };
-    if was >= most {
+    let start = open_files_to_start(was, most);
+    if start == was {
         return Some((was, was));
     }
-    limit.rlim_cur = most;
+    limit.rlim_cur = start;
     // SAFETY: setrlimit reads `limit`; a soft limit up to the hard one needs no privilege.
     if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) } != 0 {
         return Some((was, was));
     }
-    Some((was, most))
+    Some((was, start))
 }
 
 /// A block of this size or more is mapped by itself and unmapped the
