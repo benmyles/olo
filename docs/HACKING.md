@@ -45767,17 +45767,28 @@ does both around the app for pictures of your own (`tsession start NAME
 --home DIR`, then `tsession run NAME tools/dev/armada-lint`: it refuses
 the account's own home, where it would make its state and its tree's
 folder). Its daemon has a runtime folder of its own
-(`$HOME/.al-run`, mode 0700): its screens' sockets, and its agents' (in
+(`$HOME/.al-run` where it fits, mode 0700): its screens' sockets, and its agents' (in
 `olo-armada` there), are never in the account's `/run/user/UID`, where
 the account's own `olo-screen` lists screens. Every scratch daemon is
 given an `XDG_RUNTIME_DIR` of its own beside its `OLO_ARMADA_STATE_DIR`
 and `OLO_ARMADA_SOCK`. Its agents' sockets are made 37 bytes past that
-folder (`olo-armada/e/RUN/d.sock`), and a socket's path has at most 107:
-in a deeper HOME the seed refuses before it starts anything, saying how
-many bytes shorter it must be. (Deeper, the daemon started no agent and
-the seed went on without them, saying so in lines nobody read: lints in
-a deep folder looked at hosts none of whose agents had started,
-2026-12-09.)
+folder (`olo-armada/e/RUN/d.sock`), and a socket's path has at most 107.
+Where they or the daemon's own socket wouldn't fit under HOME, the seed
+makes a folder of its own named for HOME (`al-` and 8 hex of its hash)
+in the first of `$XDG_RUNTIME_DIR`, `$TMPDIR` and `/run/user/UID` where
+they do: the daemon's socket and its runtime folder at once. It says
+which in `.armada-lint/sock` (the socket, which ui-lint hands the app)
+and `.armada-lint/run` (which `end` removes once the daemon has gone).
+An agent's own `TMPDIR` and `XDG_RUNTIME_DIR` under Olo Agent Armada are
+49 and 68 bytes, and ui-lint's homes 33 more under its work folder:
+from an agent's `TMPDIR` every seed stopped, and the lint said "29
+errors", each window "not linted" (2026-12-10). `armada-lint fits` says
+where the sockets would go for this HOME, or why no folder keeps them
+short enough; where none does, the seed refuses before it starts
+anything, and ui-lint refuses the run once, in those words, before it
+starts anything. (Deeper, the daemon started no agent and the seed went
+on without them, saying so in lines nobody read: lints in a deep folder
+looked at hosts none of whose agents had started, 2026-12-09.)
 The seed waits for its daemon to take a connection at its socket (not
 for the socket's file: the daemon binds it at its path, then listens,
 and an `oa` between the two is refused; a seed's first was, once in
@@ -45877,8 +45888,17 @@ started before it goes.
 at random, `/var/tmp/olo-live-lint-RUN` (by its pid, two lints in PID
 namespaces of their own had the same name and removed each other's),
 and so are its sessions (`uilintRUNsN`); `UI_LINT_WORK_IN` puts the
-folder elsewhere (short: Armada's seeds' agents' sockets are made
-under it). Stopped by SIGTERM, SIGINT or SIGHUP, it ends what
+folder elsewhere. How deep it is matters little: Armada's seeds put
+their sockets in a short folder of their own where its homes are too
+deep for them (`armada-lint`), and where even that can't be, or where
+the sound servers' sockets (`pulseN.sock` in it) would pass 107 bytes,
+the run says so in one line and starts nothing. Where it is matters to
+Armada: its windows show their project's folder, made under the work
+folder, and a path that names the account (a folder in the account's
+home, as an agent's `$TMPDIR` under Olo Agent Armada is) failed every
+window for that one cause, 30 errors (2026-12-10); a run with Armada's
+windows refuses such a folder in one line, before it starts anything.
+Stopped by SIGTERM, SIGINT or SIGHUP, it ends what
 it started before it goes (each seed by `armada-lint end`, a seed
 still seeding by its own stop, the fake sound and update servers),
 each process signalled through a pidfd once it is seen to be the one

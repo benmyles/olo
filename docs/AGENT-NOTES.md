@@ -5648,6 +5648,17 @@ their host's"):
   agent's tree and one a person's). Give the outer one a word of its own
   (`<<'PY'`), and start every command line that could run `oa` with `env
   -u OLO_ARMADA_SOCK -u OLO_ARMADA_AGENT …`.
+- **`olo-armadad daemon` binds `STATE/armadad.sock` whatever
+  `OLO_ARMADA_SOCK` says**; `--sock PATH` moves it, and `oa` asks
+  wherever `OLO_ARMADA_SOCK` says (`run_daemon_cmd` against
+  `default_socket_path`). A scratch daemon given only the variable binds
+  in its state folder while its `oa` asks elsewhere: armada-lint's seed
+  moved its socket out of a deep HOME by the variable, and the daemon
+  still bound the long path and ended, "path must be shorter than
+  SUN_LEN" (2026-12-10). Under Olo Agent Armada an agent's `TMPDIR` is
+  in the account's home (49 bytes here) and its `XDG_RUNTIME_DIR` 68
+  bytes, so sockets under either reach 107 bytes sooner than under
+  `/var/tmp` or `/run/user/UID`.
 
 - **Boxes in a row are each laid on whole pixels by themselves**: a
   row of 13-point boxes 6 points apart at 1.5× (19.5 and 9 pixels) had
