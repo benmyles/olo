@@ -367,6 +367,7 @@ JATO_CACHE_AT="$WORK/jato"
 CONTAINER_OPTS=()
 USERNS=()
 JATO_BUDGET=()
+GIT_OBJECTS=()
 if [ -n "$MACHINE" ]; then
     DOCKER="guest podman"
     TARGET_AT=/home/sam/olo-release/targets/release
@@ -411,7 +412,7 @@ in_image() {
     # release's files couldn't be made, "gitfile does not point to a
     # valid repository", 2026-11-27.)
     $DOCKER run --rm "${USERNS[@]}" "${NOPROXY[@]}" "${CONTAINER_OPTS[@]}" --user "$(id -u):$(id -g)" \
-        -v "$SRC_AT:$ROOT" -v "$TARGET_AT:$ROOT/target" -v "$GIT_DIR_OF_ALL:$GIT_DIR_OF_ALL:ro" -v "$REGISTRY_AT:/home/builder/.cargo/registry" \
+        -v "$SRC_AT:$ROOT" -v "$TARGET_AT:$ROOT/target" -v "$GIT_DIR_OF_ALL:$GIT_DIR_OF_ALL:ro" ${GIT_OBJECTS[@]+"${GIT_OBJECTS[@]}"} -v "$REGISTRY_AT:/home/builder/.cargo/registry" \
         -v "$JATO_AT:/usr/local/bin/jato:ro" -v "$JATO_CACHE_AT:/jato" -e JATO_CACHE_DIR=/jato -e HOME=/home/builder ${JATO_BUDGET[@]+"${JATO_BUDGET[@]}"} \
         "$@" -w "$ROOT" "$IMAGE" sh -c "git config --global --add safe.directory '$ROOT'; git config --global --add safe.directory '$REPO'; git config --global --add safe.directory '${GIT_DIR_OF_ALL%/.git}'; $IN"
 }
@@ -771,13 +772,28 @@ if [ -n "$MACHINE" ]; then machine_up; fi
 SRC_AT=$ROOT
 if [ -n "$MACHINE" ]; then
     SRC_AT=/home/sam/src/olo
+    # (Its objects read from a copy of the store's made now, in the work
+    # folder, not from the store: every worktree of this computer writes
+    # there, and Git sets a pack's time to now when it writes an object the
+    # pack has, which a commit does for its unchanged trees. A pack read by
+    # a build script's git and changed while the suite built (01:02:41, dry
+    # run 1w, 2026-12-10) and Jato kept no record of the build whole, so the
+    # timed run built again and was refused. One btrfs here: the copy
+    # shares the store's blocks.)
+    rm -rf "$WORK/git-objects"
+    cp -a --reflink=auto "$GIT_DIR_OF_ALL/objects" "$WORK/git-objects" 2>> "$LOG" \
+        || fail "the Git store's objects couldn't be copied for the machine (see $LOG)"
+    GIT_OBJECTS=(-v "$WORK/git-objects:$WORK/git-objects:ro")
     cat > "$WORK/machine-copy.sh" <<'EOF'
 set -eu
-store=$1 from=$2 to=$3 sha=$4
+store=$1 from=$2 to=$3 sha=$4 objects=$5
 for d in "$store" "${store%/.git}" "$to"; do git config --global --add safe.directory "$d"; done
 rm -rf "$to"
 GIT_LFS_SKIP_SMUDGE=1 git clone --quiet --shared --no-checkout "$store" "$to"
 cd "$to"
+# (Its objects from the work folder's copy of the store's, which nothing
+# writes while the release runs; the store itself only gave the refs.)
+echo "$objects" > .git/objects/info/alternates
 # (Nothing is fetched for LFS: its files come whole from the checkout the
 # release made, and `git status` below cleans each to compare it.)
 git lfs install --local --skip-smudge > /dev/null
@@ -795,7 +811,7 @@ differs=$(git status --porcelain=v1 --untracked-files=all --ignored)
 [ -z "$differs" ] || { echo "its git status isn't clean: $(printf '%s\n' "$differs" | head -5 | tr '\n' ' ')"; exit 3; }
 echo "$(git ls-files | wc -l) tracked files, $lfs of them Git LFS's (whole), HEAD $head, git status clean"
 EOF
-    copied=$(guest sh "$WORK/machine-copy.sh" "$GIT_DIR_OF_ALL" "$ROOT" "$SRC_AT" "$SHA" 2>> "$LOG") \
+    copied=$(guest sh "$WORK/machine-copy.sh" "$GIT_DIR_OF_ALL" "$ROOT" "$SRC_AT" "$SHA" "$WORK/git-objects" 2>> "$LOG") \
         || fail "the machine's copy of $SHA isn't the commit, and nothing was built: ${copied:-the copy failed} (see $LOG)"
     say "the commit copied to the machine's own disk, $SRC_AT: $copied"
     # (The suite's target on the kept disk, at the copy's own target/: its
@@ -963,8 +979,12 @@ say "both built in $both s, side by side"
 TIMES+=("suite's build $suite_s s" "release build $release_s s")
 lap "builds"
 if [ -n "$MACHINE" ]; then
-    said=$(guest sh -c "echo \$(du -sh $SRC_AT/target | cut -f1) of the suite's target, \$(du -sh $OWN/suite-jato | cut -f1) of its Jato cache (budget $SUITE_JATO_GB GiB), \$(du -sh $OWN/targets/release | cut -f1) of the release's target, \$(du -sh $OWN/jato | cut -f1) of its cache (budget $RELEASE_JATO_GB GiB)" 2>> "$LOG" || true)
-    say "on the kept disk: $said"
+    # (du there, the sentence here: the machine's shell is given words, not
+    # this sentence, whose brackets and apostrophes it read as its own and
+    # refused, dry run 1w.)
+    sizes=()
+    read -r -a sizes < <(guest du -sh "$SRC_AT/target" "$OWN/suite-jato" "$OWN/targets/release" "$OWN/jato" 2>> "$LOG" | cut -f1 | tr '\n' ' ') || true
+    say "on the kept disk: ${sizes[0]:-?} of the suite's target, ${sizes[1]:-?} of its Jato cache (budget $SUITE_JATO_GB GiB), ${sizes[2]:-?} of the release's target, ${sizes[3]:-?} of its cache (budget $RELEASE_JATO_GB GiB)"
     # (Neither build may write into what it builds: the suite runs that.)
     said=$(guest git -C "$SRC_AT" status --porcelain=v1 --untracked-files=all 2>> "$LOG") || fail "the copy's git status couldn't be read (see $LOG)"
     [ -z "$said" ] || fail "a build wrote into the commit's copy: $(printf '%s\n' "$said" | head -5 | tr '\n' ' ')"
