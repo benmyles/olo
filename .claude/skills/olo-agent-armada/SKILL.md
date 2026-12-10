@@ -138,7 +138,7 @@ oa verb <TREE_ID> <HANDLE> set-effort <low|medium|high|xhigh|max>
 oa verb <TREE_ID> <HANDLE> context --json
 oa wait-state <TREE_ID> <HANDLE> <working|waiting-for-lead|waiting-for-checks|waiting-for-lane:NAME>
 oa status-note <TREE_ID> <HANDLE> "short sidebar note"
-oa session import <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi> --from-home /home/sam --id <CONV_ID> --cwd /path [--target-cwd /new/path]
+oa session import <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi> --from-home /old/home --id <CONV_ID> --cwd /path [--target-cwd /new/path]
 oa session list <TREE_ID> <HANDLE>                 # a person's: the one it resumes, those it left, those begun from them
 oa session use <TREE_ID> <HANDLE> <CONV_ID|--fresh> # a person's, the agent stopped: what its next start resumes
 ```

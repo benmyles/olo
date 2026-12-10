@@ -44,6 +44,12 @@ fn main() {
         "crates/armada-core/Cargo.toml",
         "crates/armada-proto/src",
         "crates/armada-proto/Cargo.toml",
+        // (Texts compiled into it from outside those folders: the skills it gives a host's
+        // agents and the pin kinds. Unlisted, a skill's change left the daemons built with
+        // the text before it.)
+        ".claude/skills/olo-agent-armada/SKILL.md",
+        "apps/screen/SKILL.md",
+        "crates/armada-proto/kinds",
         "crates/armada-pty/src",
         "crates/armada-pty/Cargo.toml",
         "crates/agent-screen/src",

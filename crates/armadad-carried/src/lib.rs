@@ -63,6 +63,11 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap().display().to_string();
         let mut mine = vec![root];
         mine.extend(["HOME", "CARGO_HOME", "RUSTUP_HOME"].iter().filter_map(|var| std::env::var(var).ok()).filter(|dir| dir.len() > 3));
+        // (And the home of the account the release's machines build as, `sam`
+        // (tools/dev/armada-vm), whatever this computer's is: a text the daemon carries that
+        // names a made-up sam's home fails the release's suite there and passes on every
+        // other computer. The Armada skill's example of `oa session import` did, 2026-12-10.)
+        mine.push("/home/sam".to_owned());
         for build in &BUILDS {
             for dir in &mine {
                 assert!(!build.bytes.windows(dir.len()).any(|w| w == dir.as_bytes()), "the daemon for {:?} holds a path of this computer ({dir})", build.machines);
