@@ -5204,6 +5204,9 @@ Mientras arrastra una ventana por su pestaña, suéltela en un lugar, o pulse su
 Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
 Arrastre una ventana por su pestaña y pulse una letra de la guía para colocarla o intercambiarla con otra ventana. Escape la devuelve a su sitio.
 
+Drag from anywhere with:
+Arrastrar desde cualquier parte con:
+
 Drag with:
 Arrastrar con:
 
@@ -7139,6 +7142,9 @@ Duración de la pulsación:
 
 Hold it there…
 Mantenla ahí…
+
+Hold the key and drag anywhere in a window: the left button moves it, the right button resizes it from the nearest edge or corner.
+Mantén pulsada la tecla y arrastra en cualquier parte de una ventana: el botón izquierdo la mueve y el derecho cambia su tamaño desde el borde o la esquina más cercanos.
 
 Hold the microphone button down while you speak, or click it to record until you click Send.
 Mantén pulsado el botón del micrófono mientras hablas, o haz clic en él para grabar hasta que hagas clic en Enviar.
@@ -16089,6 +16095,9 @@ Sol {}–{}
 
 Sunday
 Domingo
+
+Super (⌘, the Windows key)
+Súper (⌘, la tecla de Windows)
 
 SuperString, by Jon Watte
 SuperString, de Jon Watte

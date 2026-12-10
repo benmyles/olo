@@ -5204,6 +5204,9 @@ Terwijl u een venster aan zijn tab sleept, laat u het los op een plek, of drukt 
 Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
 Sleep een venster aan zijn tab en druk op een letter uit de gids om het te plaatsen of met een ander venster te verwisselen. Escape zet het terug.
 
+Drag from anywhere with:
+Overal slepen met:
+
 Drag with:
 Slepen met:
 
@@ -7139,6 +7142,9 @@ Duur van indrukken:
 
 Hold it there…
 Houd zo vast…
+
+Hold the key and drag anywhere in a window: the left button moves it, the right button resizes it from the nearest edge or corner.
+Houd de toets ingedrukt en sleep ergens in een venster: met de linkerknop verplaats je het, met de rechterknop verander je de grootte vanaf de dichtstbijzijnde rand of hoek.
 
 Hold the microphone button down while you speak, or click it to record until you click Send.
 Houd de microfoonknop ingedrukt terwijl u spreekt. U kunt ook eenmaal klikken om op te nemen en daarna op Verzenden klikken.
@@ -16089,6 +16095,9 @@ Zon {}–{}
 
 Sunday
 Zondag
+
+Super (⌘, the Windows key)
+Super (⌘, de Windows-toets)
 
 SuperString, by Jon Watte
 SuperString, van Jon Watte

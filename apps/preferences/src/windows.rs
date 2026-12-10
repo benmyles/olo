@@ -190,6 +190,11 @@ pub fn ui(ui: &mut Ui, outputs: &[OutputInfo]) {
         ui.bbox("Dragging a Window", |ui| {
             ui.check("Show the places a window can go", snap, |s, on| s.tiling.snap = on);
             ui.note("Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.");
+            // Moving and resizing from anywhere in a window, with a key
+            // held (app_server's `arm_drag_anywhere`).
+            let choices: Vec<(olo_protocol::DragKey, &str)> = olo_protocol::DragKey::ALL.iter().map(|&d| (d, d.name())).collect();
+            ui.choose("drag-windows", &choices, &ui.s.keyboard.drag_key(), |f| f.label("Drag from anywhere with:"), |s, v| s.keyboard.drag_windows = Some(v));
+            ui.note("Hold the key and drag anywhere in a window: the left button moves it, the right button resizes it from the nearest edge or corner.");
         });
     });
     ui.add_columns(left, right);

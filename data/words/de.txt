@@ -5204,6 +5204,9 @@ Ziehen Sie ein Fenster an seinem Tab und lassen Sie es in einem Platz los, oder 
 Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
 Ziehen Sie ein Fenster an seinem Tab und drücken Sie einen Buchstaben aus der Übersicht, um es zu platzieren oder mit einem anderen Fenster zu tauschen. Esc setzt es zurück.
 
+Drag from anywhere with:
+Überall ziehen mit:
+
 Drag with:
 Ziehen mit:
 
@@ -7139,6 +7142,9 @@ Haltedauer:
 
 Hold it there…
 Halten Sie sie dort …
+
+Hold the key and drag anywhere in a window: the left button moves it, the right button resizes it from the nearest edge or corner.
+Taste halten und irgendwo in einem Fenster ziehen: Mit der linken Taste wird es verschoben, mit der rechten von der nächsten Kante oder Ecke aus in der Größe geändert.
 
 Hold the microphone button down while you speak, or click it to record until you click Send.
 Halten Sie die Mikrofontaste beim Sprechen gedrückt, oder klicken Sie darauf, um aufzunehmen, bis Sie auf „Senden“ klicken.
@@ -16089,6 +16095,9 @@ Sonne {}–{}
 
 Sunday
 Sonntag
+
+Super (⌘, the Windows key)
+Super (⌘, die Windows-Taste)
 
 SuperString, by Jon Watte
 SuperString, von Jon Watte

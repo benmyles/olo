@@ -12413,6 +12413,40 @@ menus (`team_menu`, `heading_menu`) have Show All and Hide All, Move ▸
 or Move All ▸, Show on AirPlay ▸ and grouping, and Close All last.
 Items' keys stand in a straight column (`style::key_combo_column`).
 
+## Moving and resizing a window from anywhere in it (app_server input_handler.rs, shell/wm.rs)
+
+A person can move or resize a window by pressing anywhere in it while
+holding a key, as in KDE, Xfce and most X11 window managers. They choose
+the key in Preferences ▸ Windows ▸ Dragging a Window
+(`KeyboardSettings::drag_windows`: Off, Alt or Super). It is off until
+someone chooses a key, because some apps use Alt-drags themselves. With
+the key held, the left button moves the window and the right button
+resizes it.
+
+`Keymap::drag_key_held` reads the physical key, whatever the keyboard
+profile sends to apps for it. When a press comes with that key held,
+`arm_drag_anywhere` sets `shell::DRAG_ANYWHERE` for that press only. It
+does this for a person's press in `pointer_button` and for an agent's
+synthetic one. While the flag is set, `WindowElement::surface_under`
+treats the whole window as its frame. The press then goes to
+`deco_button` instead of the app, and starts the same move or resize as
+a drag on the frame or tab, so groups, snapping and tiles behave as
+usual. Full-screen windows are left to their apps.
+
+`nearest_edges` picks the resize edges from where the press lands. A
+press in the outer third along a side resizes that side, and a press in
+the middle resizes from the corner of its quarter. It reads the position
+from `Decoration::pointer`, which the window's last motion set. It must
+not ask the pointer: smithay holds the pointer's lock while the button
+is handled, so asking it waits on itself. A dev build's lock checker
+stops app_server at that point, and a release build would hang.
+
+A synthetic click marks Super as used, as a real click does
+(`Keymap::command_used`). Without that, letting go of Super after a
+synthetic Super-drag on the Windows profile counted as a tap and opened
+the palette. `drag_windows` is an `Option`: a client built before it
+sends none, and app_server keeps its own value.
+
 ## Drag-time placement guide and gliding (app_server shell/snap.rs, shell/glide.rs)
 
 Ben originally asked for drag hotspots and letters (2026-11-18: "if i drag

@@ -3597,6 +3597,13 @@ pub struct KeyboardSettings {
     /// everything that can be picked (windows, controls, menu items);
     /// typing one picks it, or letters what's inside it.
     pub hints: bool,
+    /// Moving and resizing a window from anywhere in it with a key held
+    /// (Preferences ▸ Keyboard), as KDE, Xfce and X11's window managers
+    /// do: the key and the left button move it, the key and the right
+    /// button resize it from the nearest edge or corner. `None` from a
+    /// client built before it (app_server keeps its own), read as off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drag_windows: Option<DragKey>,
     /// How quickly a double press (Control twice, for hints) must come,
     /// in milliseconds: the second press within this of the first.
     pub double_press_ms: u32,
@@ -3826,6 +3833,39 @@ impl Default for TouchpadSettings {
     }
 }
 
+/// The key held to move or resize a window from anywhere in it
+/// (`KeyboardSettings::drag_windows`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DragKey {
+    #[default]
+    Off,
+    /// Either Alt key.
+    Alt,
+    /// The Super key (⌘ on a Mac's keyboard, the Windows key).
+    Super,
+}
+
+impl DragKey {
+    pub const ALL: [DragKey; 3] = [DragKey::Off, DragKey::Alt, DragKey::Super];
+
+    /// Its name where it's chosen.
+    pub fn name(self) -> &'static str {
+        match self {
+            DragKey::Off => "Off",
+            DragKey::Alt => "Alt",
+            DragKey::Super => "Super (⌘, the Windows key)",
+        }
+    }
+}
+
+impl KeyboardSettings {
+    /// The key that moves and resizes windows from anywhere in them, if any.
+    pub fn drag_key(&self) -> DragKey {
+        self.drag_windows.unwrap_or_default()
+    }
+}
+
 impl Default for KeyboardSettings {
     fn default() -> Self {
         KeyboardSettings {
@@ -3844,6 +3884,7 @@ impl Default for KeyboardSettings {
             caps_lock_control: None,
             find_on_command_tap: None,
             hints: false,
+            drag_windows: None,
             double_press_ms: 400,
             power_button: power_button::PowerButton::default(),
             terminal_apps: ["olo.terminal", "org.gnome.Ptyxis", "org.gnome.Console", "org.gnome.Terminal", "com.mitchellh.ghostty", "foot", "kitty", "Alacritty", "org.wezfurlong.wezterm"]

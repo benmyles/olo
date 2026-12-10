@@ -5170,6 +5170,9 @@ Drag a window by its tab and let go in a place, or press its letter, to put it t
 Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
 按住标签拖移窗口时，按下指南中的字母即可将其放置到对应位置或与另一个窗口互换。按 Escape 恢复原状。
 
+Drag from anywhere with:
+在任意位置拖动时按住：
+
 Drag with:
 拖移方式：
 
@@ -7098,6 +7101,9 @@ Hold duration:
 
 Hold it there…
 请保持不动…
+
+Hold the key and drag anywhere in a window: the left button moves it, the right button resizes it from the nearest edge or corner.
+按住该键并在窗口中任意位置拖动：左键移动窗口，右键从最近的边或角调整窗口大小。
 
 Hold the microphone button down while you speak, or click it to record until you click Send.
 说话时按住麦克风按钮，也可以点一下开始录制，录完后点“发送”。
@@ -16029,6 +16035,9 @@ Sun {}–{}
 
 Sunday
 星期日
+
+Super (⌘, the Windows key)
+Super（⌘，Windows 键）
 
 SuperString, by Jon Watte
 SuperString，作者 Jon Watte

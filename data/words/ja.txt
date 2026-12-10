@@ -5170,6 +5170,9 @@ Drag a window by its tab and let go in a place, or press its letter, to put it t
 Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
 ウィンドウをタブでドラッグしながらガイドの文字キーを押すと、そこに配置するかほかのウィンドウと入れ替えます。Escapeで元に戻ります。
 
+Drag from anywhere with:
+どこからでもドラッグするキー:
+
 Drag with:
 ドラッグ方法:
 
@@ -7098,6 +7101,9 @@ Hold duration:
 
 Hold it there…
 そのまま保持してください…
+
+Hold the key and drag anywhere in a window: the left button moves it, the right button resizes it from the nearest edge or corner.
+キーを押したままウインドウ内のどこでもドラッグします。左ボタンで移動し、右ボタンで一番近い辺や角からサイズを変えます。
 
 Hold the microphone button down while you speak, or click it to record until you click Send.
 マイクボタンを押しながら話してください。クリックで録音を始め、「送信」を押して終えることもできます。
@@ -16029,6 +16035,9 @@ Sun {}–{}
 
 Sunday
 日曜日
+
+Super (⌘, the Windows key)
+Super（⌘、Windows キー）
 
 SuperString, by Jon Watte
 SuperString（作者：Jon Watte）

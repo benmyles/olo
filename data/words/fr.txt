@@ -5204,6 +5204,9 @@ Pendant que vous faites glisser une fenêtre par son onglet, lâchez-la dans un 
 Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
 Faites glisser une fenêtre par son onglet et appuyez sur une lettre du guide pour la placer ou l'échanger avec une autre fenêtre. Échap la remet en place.
 
+Drag from anywhere with:
+Faire glisser de n’importe où avec :
+
 Drag with:
 Glisser avec :
 
@@ -7139,6 +7142,9 @@ Durée d’appui :
 
 Hold it there…
 Gardez-la là…
+
+Hold the key and drag anywhere in a window: the left button moves it, the right button resizes it from the nearest edge or corner.
+Maintenez la touche et faites glisser n’importe où dans une fenêtre : le bouton gauche la déplace, le bouton droit la redimensionne depuis le bord ou le coin le plus proche.
 
 Hold the microphone button down while you speak, or click it to record until you click Send.
 Maintenez le bouton du micro pendant que vous parlez, ou cliquez dessus pour enregistrer jusqu’à ce que vous cliquiez sur Envoyer.
@@ -16089,6 +16095,9 @@ Soleil {}–{}
 
 Sunday
 Dimanche
+
+Super (⌘, the Windows key)
+Super (⌘, la touche Windows)
 
 SuperString, by Jon Watte
 SuperString, de Jon Watte
