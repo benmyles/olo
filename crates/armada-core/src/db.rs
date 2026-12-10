@@ -1090,19 +1090,20 @@ impl Db {
     /// The tree's agents as a list of what happened needs them: each one's handle, its lead,
     /// its role, its state, what it waits for, its last words; never its whole record.
     pub fn agents_now(&self, tree_id: &str) -> Result<Vec<AgentNow>, DbError> {
-        type Raw = (String, Option<String>, Option<String>, String, String, Option<String>, Option<i64>);
+        type Raw = (String, String, Option<String>, Option<String>, String, String, Option<String>, Option<i64>);
         let raw: Vec<Raw> = {
             let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
             let mut stmt = c.prepare_cached(
-                "SELECT handle, json_extract(manifest_json, '$.parent_handle'), json_extract(manifest_json, '$.role'), state_json, wait_state_json, last_message,
+                "SELECT agent_id, handle, json_extract(manifest_json, '$.parent_handle'), json_extract(manifest_json, '$.role'), state_json, wait_state_json, last_message,
                         json_extract(lineage_json, '$.unsure.at_ms')
                  FROM agents WHERE tree_id = ?1 AND pruned = 0",
             )?;
-            stmt.query_map(params![tree_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))?.collect::<Result<Vec<_>, _>>()?
+            stmt.query_map(params![tree_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))?.collect::<Result<Vec<_>, _>>()?
         };
         Ok(raw
             .into_iter()
-            .map(|(handle, parent, role, state, wait, last_message, unsure_at_ms)| AgentNow {
+            .map(|(agent_id, handle, parent, role, state, wait, last_message, unsure_at_ms)| AgentNow {
+                agent_id,
                 handle,
                 parent,
                 role,
@@ -1489,6 +1490,61 @@ impl Db {
         }
         found.sort_by_key(|i| i.created_at);
         Ok(found)
+    }
+
+    /// Of `ids`, those still in `inbox` and not yet delivered or consumed.
+    pub fn undelivered_inbox_ids(&self, ids: &[String]) -> Result<std::collections::HashSet<String>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare_cached("SELECT 1 FROM inbox WHERE id = ?1 AND delivered_at IS NULL AND consumed_at IS NULL")?;
+        let mut kept = std::collections::HashSet::new();
+        for id in ids {
+            if stmt.query_row(params![id], |_| Ok(())).optional()?.is_some() {
+                kept.insert(id.clone());
+            }
+        }
+        Ok(kept)
+    }
+
+    /// Latest event sequence number for each `agent_id` among events showing the agent moved
+    /// past a stall (delivery, state change, turn end, box, exit, restart, or a newer
+    /// unknown-screen stall). Scans `idx_events_agent_seq` in descending order.
+    pub fn latest_agent_move_seqs(&self, agent_ids: &[String]) -> Result<HashMap<String, u64>, DbError> {
+        const KINDS: &[EventKind] = &[
+            EventKind::MessageGiven,
+            EventKind::MessageConsumed,
+            EventKind::AgentStarted,
+            EventKind::AgentExited,
+            EventKind::StateChanged,
+            EventKind::AgentIdle,
+            EventKind::AgentDone,
+            EventKind::ApprovalNeeded,
+            EventKind::QuestionNeeded,
+            EventKind::ResumeMismatch,
+            EventKind::CutOff,
+        ];
+        let kind_json: Vec<String> = KINDS.iter().map(serde_json::to_string).collect::<Result<_, _>>()?;
+        let daemon_notice = serde_json::to_string(&EventKind::DaemonNotice)?;
+        let marks: Vec<String> = (0..kind_json.len()).map(|i| format!("?{}", i + 2)).collect();
+        let dn_idx = kind_json.len() + 2;
+        let sql = format!(
+            "SELECT seq FROM events WHERE agent_id = ?1 \
+             AND (kind IN ({}) OR (kind = ?{dn_idx} AND json_extract(payload_json, '$.unknown_screen_hold') = 1)) \
+             ORDER BY seq DESC LIMIT 1",
+            marks.join(",")
+        );
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare_cached(&sql)?;
+        let mut out = HashMap::new();
+        for agent_id in agent_ids {
+            let mut values: Vec<rusqlite::types::Value> = Vec::with_capacity(kind_json.len() + 2);
+            values.push(agent_id.clone().into());
+            values.extend(kind_json.iter().cloned().map(rusqlite::types::Value::from));
+            values.push(daemon_notice.clone().into());
+            if let Some(seq) = stmt.query_row(rusqlite::params_from_iter(values), |r| r.get::<_, i64>(0)).optional()? {
+                out.insert(agent_id.clone(), seq as u64);
+            }
+        }
+        Ok(out)
     }
 
     pub fn list_undelivered_inbox(&self, tree_id: &str, handle: &str) -> Result<Vec<InboxItem>, DbError> {
@@ -2862,6 +2918,7 @@ pub struct PinRun {
 /// An agent as a list of what happened needs it ([`Db::agents_now`]).
 #[derive(Clone, Debug)]
 pub struct AgentNow {
+    pub agent_id: String,
     pub handle: String,
     pub parent: Option<String>,
     pub role: Option<String>,

@@ -1341,10 +1341,16 @@ impl ArmadaEngine {
     }
 
     /// The agent moved (prompt seen, working, or a message delivered): clears both the
-    /// consecutive try count and the per-stall latch so a later stall can report again.
+    /// consecutive try count and the per-stall latch so a later stall can report again, and
+    /// records the cleared stall's sequence number so an unled Activity item flips to
+    /// `AsItStood` immediately even before a new DB event is written (e.g. prompt back with a
+    /// person's draft).
     pub(super) fn unknown_screen_moved(&self, key: &(String, String)) {
         self.with_run(key, |m| {
             m.unknown_screen_tries = 0;
+            if let Some(seq) = m.unknown_screen_seq.take() {
+                m.unknown_screen_cleared_seq = m.unknown_screen_cleared_seq.max(seq);
+            }
             m.unknown_screen_told = false;
         });
     }
@@ -1396,7 +1402,7 @@ impl ArmadaEngine {
         let from = sender_words(&oldest.envelope);
         let kept_said = if kept.len() == 1 { "1 message".to_owned() } else { format!("{} messages", kept.len()) };
         let summary = format!("{handle}: {kept_said} kept behind an unknown screen after {tries} delivery tries (oldest from {from}: {first_line}). Inspect with `oa read {tree} {handle}`");
-        let _ = self.emit(
+        if let Ok(ev) = self.emit(
             tree,
             Some(&stored.agent_id),
             Some(handle),
@@ -1413,7 +1419,15 @@ impl ArmadaEngine {
                 "screen_tail": screen_tail,
             }),
             None,
-        );
+        ) {
+            self.with_run(&key, |m| {
+                if m.unknown_screen_told {
+                    m.unknown_screen_seq = Some(ev.seq);
+                } else {
+                    m.unknown_screen_cleared_seq = m.unknown_screen_cleared_seq.max(ev.seq);
+                }
+            });
+        }
         if let Some(lead_handle) = lead {
             let words = stalled_screen_words(tree, handle, kept, &screen_tail);
             if self.keep_own_words(tree, lead_handle, &words, InboxKind::AgentScreenStalled).is_some()

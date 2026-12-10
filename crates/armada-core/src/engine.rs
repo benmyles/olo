@@ -407,6 +407,10 @@ struct RunMarks {
     unknown_screen_tries: u32,
     /// Whether the current unknown-screen stall has already been raised once.
     unknown_screen_told: bool,
+    /// Sequence number of the standing unknown-screen stall event raised in this run, if any.
+    unknown_screen_seq: Option<u64>,
+    /// Highest unknown-screen stall sequence number cleared by movement in this run.
+    unknown_screen_cleared_seq: u64,
 }
 
 impl RunMarks {
@@ -448,6 +452,8 @@ impl RunMarks {
             survey: AgySurvey::None,
             unknown_screen_tries: 0,
             unknown_screen_told: false,
+            unknown_screen_seq: None,
+            unknown_screen_cleared_seq: 0,
         }
     }
 
@@ -22029,7 +22035,8 @@ while True:
         until("ag-under-cmd stall event raised", 10, &|| stall_events("ag-under-cmd").len() == 1);
         assert!(lead_stall_msgs("cmd-lead").is_empty(), "plain command lead got daemon message");
 
-        // 3. Top-level agent with no lead: raises event with no_lead: true AND Activity item for person.
+        // 3. Top-level agent with no lead: raises event with no_lead: true AND Activity item for person
+        //    (Open while the stall stands, AsItStood once it moves or stops).
         std::fs::write(work.join("ag-solo-stall"), "1").unwrap();
         until("ag-solo drew unknown screen", 10, &|| {
             eng.ptys.get("site", "ag-solo").is_some_and(|s| s.active_bottom_text(40).contains("Antigravity update notice"))
@@ -22040,11 +22047,41 @@ while True:
         eng.with_run(&key_solo, |m| m.unknown_screen_tries = deliver::UNKNOWN_SCREEN_TRIES - 1);
         until("ag-solo stall event raised", 10, &|| stall_events("ag-solo").len() == 1);
         assert_eq!(stall_events("ag-solo")[0].payload["no_lead"], serde_json::json!(true));
-        let agent_act: Vec<_> = activity_of_tree(&eng, "site")
-            .into_iter()
-            .filter(|(k, line, _)| *k == olo_armada_proto::activity::ActivityKind::Agent && line.contains("ag-solo"))
-            .collect();
-        assert_eq!(agent_act.len(), 1, "unled stall missing from person's Activity: {:?}", activity_of_tree(&eng, "site"));
+        let solo_activity_states = || -> Vec<olo_armada_proto::activity::ActivityState> {
+            activity_of_tree(&eng, "site")
+                .into_iter()
+                .filter(|(k, line, _)| *k == olo_armada_proto::activity::ActivityKind::Agent && line.contains("ag-solo") && line.contains("unknown screen"))
+                .map(|(_, _, state)| state)
+                .collect()
+        };
+        assert_eq!(solo_activity_states(), vec![olo_armada_proto::activity::ActivityState::Open], "unled stall not Open in Activity: {:?}", activity_of_tree(&eng, "site"));
+
+        // Unstick ag-solo: its kept message goes through and its Activity item flips to AsItStood.
+        std::fs::write(work.join("ag-solo-unstick"), "1").unwrap();
+        until("ag-solo unstuck and delivered", 15, &|| kept_ids(&eng, "ag-solo").is_empty() && eng.with_run(&key_solo, |m| !m.unknown_screen_told));
+        assert_eq!(solo_activity_states(), vec![olo_armada_proto::activity::ActivityState::AsItStood], "moved stall stayed Open in Activity");
+
+        // Stall ag-solo a second time: new item is Open, old item stays AsItStood; stopping the
+        // run while the message is still kept flips the new item to AsItStood too.
+        std::fs::write(work.join("ag-solo-stall"), "1").unwrap();
+        until("ag-solo drew second unknown screen", 10, &|| {
+            eng.ptys.get("site", "ag-solo").is_some_and(|s| s.active_bottom_text(40).contains("Antigravity update notice"))
+        });
+        assert_eq!(send_to(&eng, "ag-solo", "solo held second").status, DeliveryStatus::StoredInInbox);
+        until("ag-solo counted second stall try", 10, &|| eng.with_run(&key_solo, |m| m.unknown_screen_tries >= 1));
+        eng.with_run(&key_solo, |m| m.unknown_screen_tries = deliver::UNKNOWN_SCREEN_TRIES - 1);
+        until("ag-solo second stall event raised", 10, &|| stall_events("ag-solo").len() == 2);
+        assert_eq!(
+            solo_activity_states(),
+            vec![olo_armada_proto::activity::ActivityState::Open, olo_armada_proto::activity::ActivityState::AsItStood]
+        );
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "ag-solo".into(), tree_subtree: false }).ok);
+        until("ag-solo stopped", 10, &|| eng.db.get_agent("site", "ag-solo").is_ok_and(|a| matches!(a.state, AgentState::Stopped)));
+        assert!(!kept_ids(&eng, "ag-solo").is_empty());
+        assert_eq!(
+            solo_activity_states(),
+            vec![olo_armada_proto::activity::ActivityState::AsItStood, olo_armada_proto::activity::ActivityState::AsItStood]
+        );
 
         drop(eng);
         let _ = std::fs::remove_dir_all(&dir);

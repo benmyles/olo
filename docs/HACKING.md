@@ -41099,7 +41099,10 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   subagents in `access::narrow`) and sends one daemon inbox message
   (`InboxKind::AgentScreenStalled`, skipped for plain-command leads) to the
   agent's lead with `oa read` and `oa key ... esc` commands; agents with no
-  lead get a person-facing Activity item (`no_lead: true`). Re-arms only
+  lead get a person-facing Activity item (`no_lead: true`), shown as `Open`
+  while the stall stands and `AsItStood` once the agent moves (held
+  `msg_ids` delivered, prompt back, or a later delivery, state, or lifecycle
+  event). Re-arms only
   after the agent moves (prompt seen, working, or a message delivered).
 - **A message by its id: `oa inbox TREE ME --id ID`**
   (`Request::InboxGet`, `ResponseData::InboxEntry`): who sent it, its
