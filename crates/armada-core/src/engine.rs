@@ -8325,12 +8325,15 @@ for i in range(0, len(args), 2):
         assert!(ep.cut_off().is_none());
 
         std::fs::remove_dir_all(&ep.dir).unwrap();
-        until_watched(&eng, "it cut off", 10, &|| ep.cut_off().is_some());
-        assert!(ep.cut_off().unwrap().contains("again and again"), "{:?}", ep.cut_off());
+        // (Its tree's notice waited for: the last the look that cut it off writes, after its
+        // own event. Its cut-off is set first, and each event is a write to the database: in
+        // a gate at a load of 98 to 125 the notice wasn't written 700 ms after the cut-off was
+        // seen. Then a while in which nothing is made again, nor told again.)
+        until_watched(&eng, "its tree told it cut off", 10, &|| !events(EventKind::AgentsCutOff).is_empty());
+        assert!(ep.cut_off().is_some_and(|why| why.contains("again and again")), "{:?}", ep.cut_off());
         std::thread::sleep(Duration::from_millis(700));
         assert!(!ep.dir.exists(), "its sockets were made again past their bound");
-        assert_eq!(events(EventKind::CutOff).len(), 1);
-        assert_eq!(events(EventKind::AgentsCutOff).len(), 1);
+        assert_eq!((events(EventKind::CutOff).len(), events(EventKind::AgentsCutOff).len()), (1, 1));
         let view = eng.view_of(&eng.db.get_agent("t", "a").unwrap());
         assert!(view.cut_off.is_some() && view.needs_someone(), "{:?}", view.cut_off);
         // (In Activity, one item for a person: it cut off, at work still and open till it is
@@ -8379,13 +8382,16 @@ for i in range(0, len(args), 2):
         let gone = dir.join("run-gone");
         std::fs::rename(dir.join("run"), &gone).unwrap();
         std::fs::remove_dir_all(&gone).unwrap();
-        until_watched(&eng, "both cut off", 10, &|| eps.iter().all(|ep| ep.cut_off().is_some()));
+        // (Their tree's notice waited for, the last the look that cut them off writes; then a
+        // while in which no second comes.)
+        let notices = || eng.db.list_events_since("t", 0, &[EventKind::AgentsCutOff], 100).unwrap();
+        until_watched(&eng, "their tree told them cut off", 10, &|| !notices().is_empty());
         for ep in &eps {
-            let why = ep.cut_off().unwrap();
+            let why = ep.cut_off().expect("a run told cut off isn't");
             assert!(why.contains("can't be made again") && why.contains("is gone"), "{why}");
         }
         std::thread::sleep(Duration::from_millis(500));
-        let told = eng.db.list_events_since("t", 0, &[EventKind::AgentsCutOff], 100).unwrap();
+        let told = notices();
         assert_eq!(told.len(), 1, "{told:?}");
         assert_eq!(told[0].payload["agents"], serde_json::json!(["a", "b"]));
         assert_eq!(eng.db.list_events_since("t", 0, &[EventKind::CutOff], 100).unwrap().len(), 2);
@@ -8555,8 +8561,9 @@ for i in range(0, len(args), 2):
         std::fs::remove_dir_all(dir.join("run2")).unwrap();
         let c = open_watched(&eng, "t", "c", &ids[2]);
         until_watched(&eng, "run a's socket made again", 10, &|| ino(&a.daemon_socket()).is_some_and(|i| Some(i) != before));
-        until_watched(&eng, "run b cut off", 10, &|| b.cut_off().is_some());
-        let why = b.cut_off().unwrap();
+        // (The tree's notice waited for: the last the look writes, after a's event and b's.)
+        until_watched(&eng, "run b's tree told it cut off", 10, &|| !eng.db.list_events_since("t", 0, &[EventKind::AgentsCutOff], 100).unwrap().is_empty());
+        let why = b.cut_off().expect("a run told cut off isn't");
         assert!(why.contains("can't be made again") && why.contains("is gone"), "{why}");
         assert!(std::os::unix::net::UnixStream::connect(a.daemon_socket()).is_ok(), "run a's socket made again isn't listened on");
         // (Told once each, and nothing of c.)
