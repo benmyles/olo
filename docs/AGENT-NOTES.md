@@ -1148,6 +1148,25 @@ longer needed?"):
   file system's (Linux allows a clone across mounts of one btrfs since
   5.18), so a cache and a target there share their blocks.
 
+### Jato's record of a build doesn't hold after a build script's nested Cargo (2026-12-10, release-fast)
+
+A build script that runs Cargo itself (`crates/armadad-carried`,
+`crates/rex-link-carried`: the daemons carried for hosts, built into
+`target/armadad/TRIPLE`) makes files under the target folder that Jato's
+record of the whole build takes for absent inputs: the nested Cargo
+looked for them before it made them. The next command finds them there
+and misses the record (`[cargo] miss:
+…/target/armadad/aarch64-unknown-linux-musl/.rustc_info.json now exists
+(of 1 recorded)`), then checks again what it had restored and
+compiles. Only the top-level `target/.rustc_info.json` is excepted
+(`~/src/jato/src/command.rs`). It shows where the target folder starts
+empty, as a release machine's does each time: `test-budget --run-only`
+after `--build-only` refused dry run 2. Two crates show it, one whose
+build script runs `cargo build --target-dir TARGET/nested` of the other:
+`test-budget --repo . --build-only`, then `--run-only`. Until Jato
+counts the nested Cargo's files as the build's own, a release runs both
+of test-budget's halves at 2b, the build first.
+
 ### `jato test` says Cargo's "Compiling" when it can: at once, or only at the end (2026-12-09, release-fast)
 
 A program that reads `jato test`'s output to stop a build at its first

@@ -19,8 +19,10 @@ machine was too busy with other work for a wall time to mean anything
 Chromium), it says so plainly, lists what it can, and judges nothing.
 
 The two halves can be run apart: `--build-only` builds, `--run-only` runs
-what it built, as a release does with its own build beside the first and
-nothing beside the second (tools/publish-release.sh). The timed run builds
+what it built. A release runs `--build-only` beside its own build, then
+both halves alone (tools/publish-release.sh): the second build compiles
+nothing where Jato's record of the first holds, and where it doesn't,
+compiles untimed and says so, with Jato's reason. The timed run builds
 nothing, in either way (a compile in it would be timed as the tests', and
 would run beside nothing else only by luck):
 - The build writes down what it made, in the target folder
@@ -264,6 +266,7 @@ def load() -> str:
 build_log = Path(f"/var/tmp/olo-test-budget-{os.getpid()}.build")
 out = Path(f"/var/tmp/olo-test-budget-{os.getpid()}.out")
 jato_log = Path(f"/var/tmp/olo-test-budget-{os.getpid()}.jato.log")
+build_jato_log = Path(f"/var/tmp/olo-test-budget-{os.getpid()}.build.jato.log")
 before = load()
 cores = os.cpu_count() or 1
 ticks = os.sysconf("SC_CLK_TCK")
@@ -319,7 +322,8 @@ if not run_only:
     build_began = time.monotonic()
     with build_log.open("w") as log:
         built = subprocess.run(["jato", "test", *profile, "--workspace", "--no-run"],
-                               cwd=repo, stdout=log, stderr=subprocess.STDOUT)
+                               cwd=repo, env=dict(os.environ, JATO_LOG=str(build_jato_log)),
+                               stdout=log, stderr=subprocess.STDOUT)
     build = time.monotonic() - build_began
     if built.returncode:
         print(f"test-budget: the test binaries don't build ({build:.1f} s; output {build_log})")
@@ -332,6 +336,16 @@ if not run_only:
     head, changes, files = tree()
     built_at.write_text(json.dumps({"head": head, "changes": changes, "seconds": round(build, 1),
                                     "programs": {p: identity(p) for p in programs}, "files": files}) + "\n")
+    compiles = sum(1 for line in said if re.match(r"\s*Compiling \S", line))
+    if compiles and not build_only:
+        # (After a build of --build-only's, as in a release, this one compiles nothing where
+        # Jato's record of that one holds. Where it doesn't, the build is made here, untimed,
+        # and said with Jato's reason: in a release's dry run, 2026-12-10, a build script's
+        # nested Cargo, whose files Jato's record took for absent.)
+        jato_said = build_jato_log.read_text(errors="replace").splitlines() if build_jato_log.is_file() else []
+        miss = next((line.split("] miss: ", 1)[1].strip() for line in jato_said if "] miss: " in line), None)
+        print(f"test-budget: the build before the timed run compiled {compiles} crates, in {build:.0f} s, untimed"
+              + (f"; Jato's record of an earlier build didn't hold ({miss[:300]})" if miss else ""))
     if build_only:
         # (Where Jato didn't keep the build whole, the run will likely miss it, and build
         # again, which it refuses: said here, with Jato's own words why.)
@@ -342,6 +356,7 @@ if not run_only:
             print(f"test-budget: Jato didn't keep this build whole ({unkept[-1][:300]}): the run may find it must build again, which it refuses")
         if not keep:
             build_log.unlink(missing_ok=True)
+            build_jato_log.unlink(missing_ok=True)
         sys.exit(0)
 else:
     build = None
@@ -473,6 +488,7 @@ if busy:
         out.unlink(missing_ok=True)
         jato_log.unlink(missing_ok=True)
         build_log.unlink(missing_ok=True)
+        build_jato_log.unlink(missing_ok=True)
     sys.exit(1 if failing else 0)
 if wall > budget:
     print("test-budget: " + "; ".join([f"over the {budget} s budget by {wall - budget:.0f} s", *failing]) + f" (output {out})")
@@ -485,3 +501,4 @@ if not keep:
     out.unlink(missing_ok=True)
     jato_log.unlink(missing_ok=True)
     build_log.unlink(missing_ok=True)
+    build_jato_log.unlink(missing_ok=True)

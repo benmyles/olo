@@ -80,8 +80,8 @@
 #   decides a failure: a build that fails with it in use says so, and
 #   --from-nothing runs one without it.
 # The two builds run side by side, the suite's test programs (test-budget
-# --build-only) and the release's, then the suite alone, building
-# nothing (--run-only), on a machine nothing else runs in.
+# --build-only) and the release's, then the suite alone (test-budget's
+# two halves), on a machine nothing else runs in.
 # OLO_RELEASE_MACHINE=1 asks for the machine where containers could run.
 # Where the build goes, the suite goes: wherever the build is a
 # machine's, the suite runs in that machine too, never in the session
@@ -102,7 +102,10 @@
 #     release's own. Each says how many compilations it took from its
 #     cache and how many it made.
 #  2b. The whole suite, every test forced to run, under five minutes,
-#     alone: what step 2 built, building nothing (test-budget --run-only).
+#     alone (test-budget, both halves): its build first, untimed, which
+#     compiles nothing where Jato's record of step 2's holds, and says
+#     what it compiled and Jato's reason where it doesn't; then the timed
+#     run, building nothing.
 #  3. Makes the files with tools/release.sh, in the same container.
 #  3b. The helper Rex carries for this machine is there, and answers for
 #     agents (tools/dev/rex-carried-check: an installed Olo's own agents
@@ -848,14 +851,14 @@ if [ -n "$MACHINE" ]; then
     esac
     SUITE_ENV="PATH=$(printf '%q' "$toolchain"):$OWN/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin CARGO_HOME=$OWN/cargo RUSTUP_HOME=$(printf '%q' "$RUSTUP_AT") CARGO_NET_OFFLINE=true JATO_CACHE_DIR=$OWN/suite-jato JATO_MAX_SIZE=${SUITE_JATO_GB}GiB"
 fi
-# (test-budget, this tree's (step 1), with one of its halves, where the
-# suite runs; the same words and the same environment each time, as Jato
-# keys a build by them.)
+# (test-budget, this tree's (step 1), with one of its halves or both,
+# where the suite runs; the same words and the same environment each
+# time, as Jato keys a build by them.)
 suite() {
     if [ -n "$MACHINE" ]; then
-        "$VM" ssh "$MACHINE" "cd $(printf '%q' "$SRC_AT") && exec env $SUITE_ENV /usr/bin/python3 $(printf '%q' "$WORK/test-budget") --repo $(printf '%q' "$SRC_AT") $1"
+        "$VM" ssh "$MACHINE" "cd $(printf '%q' "$SRC_AT") && exec env $SUITE_ENV /usr/bin/python3 $(printf '%q' "$WORK/test-budget") --repo $(printf '%q' "$SRC_AT") $*"
     else
-        /usr/bin/python3 "$WORK/test-budget" --repo "$ROOT" "$1"
+        /usr/bin/python3 "$WORK/test-budget" --repo "$ROOT" "$@"
     fi
 }
 # (Where it fails, its own output, which is in the machine's /var/tmp and
@@ -991,12 +994,17 @@ if [ -n "$MACHINE" ]; then
 fi
 
 step "2b. the suite, every test forced to run, alone"
-# (What step 2 built, and nothing beside it: test-budget --run-only
-# builds nothing, and refuses where what it would run isn't what was
-# built. Under five minutes. What it said goes in the log where it fails:
-# which tests, how long. It was dropped with the variable, and a failed
-# release named no test, 2026-12-01.)
-SUITE=$(suite --run-only 2>> "$LOG") || suite_failed "the suite is over five minutes, failing, or would have built (see $LOG)" "$SUITE"
+# (What step 2 built, and nothing beside it. Both halves: the build first,
+# untimed, compiles nothing where Jato's record of step 2's build holds;
+# where it doesn't, it compiles here and says so, with Jato's reason (a
+# build script's nested Cargo, whose files Jato's record of a build took
+# for absent, made --run-only refuse dry run 2, 2026-12-10: a release is
+# slower for a cache miss, never failed by one). The timed run builds
+# nothing, and refuses where what it would run isn't what was built.
+# Under five minutes. What it said goes in the log where it fails: which
+# tests, how long. It was dropped with the variable, and a failed release
+# named no test, 2026-12-01.)
+SUITE=$(suite 2>> "$LOG") || suite_failed "the suite is over five minutes, failing, or would have built (see $LOG)" "$SUITE"
 # (Its time, its slowest tests and binaries, in the log as it passed too:
 # a green suite's own output is deleted, and goes with the machine.)
 while IFS= read -r line; do

@@ -7190,7 +7190,8 @@ guard whose `Drop` kills and waits for the child (`title_service.rs`'s
 
 Its two halves run apart where the caller wants the build beside other
 work and the run beside nothing (the release: its suite's build beside
-the release's own, then the run alone): `--build-only` builds and
+the release's own, then both halves alone, the second build compiling
+nothing where Jato's record of the first holds): `--build-only` builds and
 writes down what it made (`target/test-budget-built.json`: the tree's
 HEAD, a digest of `git status` and `git diff HEAD`, each file Git keeps
 or would by size and time written, and each test program by device,
@@ -19352,9 +19353,13 @@ profile, as the machine's `sam`) and the release (`jato build --release
 leaves of the processors, the log saying for each how many compilations
 its Jato cache gave back and how many it made (`jato stats`' counts
 before and after), the machine's memory at its peak and any that ran
-out; then the suite alone, building nothing (`test-budget
---run-only`, which refuses where what it would run isn't what was
-built); then the files and their checks as before. The log's `times:`
+out; then the suite alone, its two halves (`test-budget`): a build that
+compiles nothing where Jato's record of step 2's holds, and where it
+doesn't (a build script's nested Cargo, until Jato counts that Cargo's
+files as the build's own: dry run 2, 2026-12-10) compiles, untimed, and
+the log says so with Jato's reason; then the timed run, which builds
+nothing and refuses where what it would run isn't what was built; then
+the files and their checks as before. The log's `times:`
 line, before its last, says how long each part took. What is kept:
 - **A prepared image**: Fedora 44 with podman and what
   `tools/needs.txt` lists, the release's container image made in it
