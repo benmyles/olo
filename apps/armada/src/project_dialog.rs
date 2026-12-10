@@ -345,7 +345,7 @@ impl View for ProjectDialog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::projects::test_host::{ask, comes_to_show, drained, project, serve};
+    use crate::projects::test_host::{comes_to_show, drained, project, serve};
     use olo_armada_proto::{AuthLevel, DirListing, TreeManifest, UserIdentity};
     use std::sync::mpsc;
 
@@ -364,8 +364,11 @@ mod tests {
         (window, made_rx)
     }
 
+    /// The name and folder typed and Create pressed, not waited for: made, the dialog closes
+    /// itself, and can before it draws (`ask`). Each caller waits for what it shows or
+    /// reports.
     fn typed(window: &olo_kit::WindowHandle<ProjectDialog>, name: &'static str, folder: &'static str) {
-        ask(window, move |d, cx| {
+        window.update(move |d, cx| {
             d.name.update(cx, |f, cx| f.set_text(name, cx));
             d.folder.update(cx, |f, cx| f.set_text(folder, cx));
             d.message(ProjectMsg::Submit, cx);
@@ -395,7 +398,7 @@ mod tests {
         typed(&window, "Été 2026", "~/src/x");
         assert!(comes_to_show(&window, "Make Folder"), "a folder that isn't there isn't asked about");
         assert!(made.try_recv().is_err(), "made with no folder");
-        ask(&window, |d, cx| d.message(ProjectMsg::MakeFolder, cx));
+        window.update(|d, cx| d.message(ProjectMsg::MakeFolder, cx));
         assert_eq!(made.recv_timeout(crate::projects::test_host::WAIT).as_deref(), Ok("été-2026"));
         let creates: Vec<(String, String, bool)> = drained(&asked)
             .into_iter()

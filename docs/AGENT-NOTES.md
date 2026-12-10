@@ -5126,6 +5126,17 @@ failed at load 130 whenever the refusing stand-in ended first). To see
 such a race fail once, hold the writing thread on a channel until the
 child has been waited for.
 
+A test never waits for the flush of a window its own message closes
+(2026-12-10: `a_project_is_made_as_its_host_makes_one` sent Make Folder
+with `test_host::ask`, which answers from `after_flush`, and failed once
+at load 45 with `Disconnected`). A looper draws when its queue is dry or
+4 ms into a busy spell (`BUSY_FOR`), so a thread's answer queued inside
+that spell is taken first; the dialog closed, and the callback went with
+the window. Send such a message with `WindowHandle::update` and wait for
+what the window reports. To see it fail once, set `BUSY_FOR` long in
+that build alone and hold the looper inside the message until the
+thread's answer is queued.
+
 ### What a review signed off is what gets built
 
 The background group's design was reviewed (2026-11-20) and the

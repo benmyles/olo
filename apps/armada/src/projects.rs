@@ -130,7 +130,12 @@ pub(crate) mod test_host {
         TreeSummary { tree_id: id.into(), name: name.into(), root_cwd: format!("/home/zoe/src/{id}"), owner_role_handle: None, total_agents: total, live_agents: 0, attention_count: 0 }
     }
 
-    /// `f` run on `window`'s looper, once what it changed is drawn.
+    /// `f` run on `window`'s looper, once what it changed is drawn. Never for what may close
+    /// the window (a dialog's Create, whose host answers by closing it): its answer to a
+    /// thread can be taken before the window draws (the looper draws when its queue is dry,
+    /// or 4 ms into a busy spell), and a closed window never draws again, so this panics
+    /// with `Disconnected`. Send that with `WindowHandle::update`, and wait for what the
+    /// window reports.
     pub(crate) fn ask<V: View, R: Send + 'static>(window: &WindowHandle<V>, f: impl FnOnce(&mut V, &mut Cx<V>) -> R + Send + 'static) -> R {
         let (tx, rx) = mpsc::channel();
         window.update(move |view, cx| {
