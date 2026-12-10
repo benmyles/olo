@@ -6,16 +6,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-10
 
-### Armada: a chosen project shows nothing of the last
-
-*08:17* — Shop chosen in the Project picker while its agents are still asked for. Its list and Agent tab say Reading Project… with a turning ring, and none of Website's rows stay under Shop's name. Before, Website's rows stayed until Shop's answer came, and news of Shop's agents was added to them. A read that fails says Couldn’t Read Project, with Try Again.
-
-![Armada: a chosen project shows nothing of the last](2026-12-10/081706-armada-a-chosen-project-shows-nothing-of-the-las.png)
 ### Armada's tables sort by the title clicked
 
 *08:39* — Providers' programs and the pool's accounts, the Vault, Status's list and a pin's table sort by the column whose title is clicked. Names sort by name with case and a Latin letter's accents not counting, quotas and counts as numbers, times as times, and a state by how much it wants you: a fault, a warning, work under way, what is well, what is off. A second click turns the order round, the row chosen stays chosen, and the window keeps each sort. Here the programs are sorted by Status, last to first, and the accounts by Status, first to last.
 
 ![Armada's tables sort by the title clicked](2026-12-10/083948-armada-s-tables-sort-by-the-title-clicked.png)
+
+### Armada: a chosen project shows nothing of the last
+
+*08:17* — Shop chosen in the Project picker while its agents are still asked for. Its list and Agent tab say Reading Project… with a turning ring, and none of Website's rows stay under Shop's name. Before, Website's rows stayed until Shop's answer came, and news of Shop's agents was added to them. A read that fails says Couldn’t Read Project, with Try Again.
+
+![Armada: a chosen project shows nothing of the last](2026-12-10/081706-armada-a-chosen-project-shows-nothing-of-the-las.png)
 
 ### Armada: Super+click on a path in a terminal shows it in a file manager
 

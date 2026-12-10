@@ -13,6 +13,129 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 09:26 to 09:47 UTC, 2026-12-10: requests 99 and 97 and the dialog test's race land; `0dd2f7ce8` pushed; builders 3 and 9 clearing
+
+- **Pushed at 09:38: `0dd2f7ce8`** (requests 102, 87 and 93). The
+  pre-push checks ran on exactly that commit from 09:26:13 to 09:37:44:
+  checks exit 0, lanes ok 33 of 33, not tried 0, machines left 0.
+  GitHub's main was `c97f607ea`, an ancestor. builders 3 and 9 were told
+  to clear their scratch and are stopped once each says CLEARED.
+- **Request 99 (builder-10, `96c0e346c`): every table with titles sorts
+  by the one clicked.** Sent again at 09:24 with the four points mended;
+  stacked on `0dd2f7ce8` as `a3f955dee`, no conflict.
+  - The mend, read as a `git range-diff` against the commit read before
+    (401 lines). Only a Latin letter's accents come off ("Ärger" with
+    the A's); "ñ" sorts after "n", "ё" with "е", every other letter by
+    its code, so "й" comes after "и" and Hindi's vowel signs count. A
+    pin table's sort is kept under `pin/PROJECT/PIN/table-N` and goes
+    when its project's pins come without the pin. A pin table reads
+    whether a column is numbers once, when it is sorted.
+    `account_status` sits above the tests' comment again.
+  - The lead checked what neither builder could: with request 102 on
+    main, a project switch puts a project's pins back from what the
+    window kept (`self.pins = back.pins`), never through `pins_came`, so
+    a switch prunes no sort. Live, a pin's table sorted by Story was
+    still sorted so after Shop was chosen and Website chosen again.
+  - The lead's run on `a3f955dee`: 440 passed, none failed, 35 ignored;
+    build exit 0; layout checks plain and tiled 0 errors, 30 entries
+    clean. test-changed's one failure line is the journal's order after
+    the stack, redone in the landing commit.
+  - Red runs (`runs/b10-red.sh`): each fails as it should. With every
+    accent and mark taken off again, the kit's
+    `ui_lint_a_list_sorts_words_as_their_language_does` fails at
+    `crates/kit/tests/lint.rs:2546` (ascending gave ñu, nube, йод, ион,
+    काम, कमल). With `sort_rows` ordering nothing, the request's fault,
+    `table_sorts::ui_lint_each_table_sorts_by_the_title_clicked_and_is_kept_so`
+    fails at `table_sorts.rs:170`, "Program clicked": the arrow says
+    ascending and the rows are as they were. With a gone pin's sort
+    kept,
+    `table_sorts::ui_lint_a_pin_gone_takes_its_tables_sort_with_it`
+    fails at `table_sorts.rs:291`: `pin/t/loads/table-1` is still there.
+  - Live, 09:36 to 09:38 (session `l99`, pictures in `live-99/pics/`).
+    Providers' programs by Status and by Program, each both ways, Codex
+    chosen and still chosen in each order, the line under the list still
+    Codex's. The Vault by Title both ways; by Username the item with
+    none ("—") is last both ways. Status's list by Owner both ways, the
+    four with no owner last both ways, and by Item. The burn-down pin's
+    table by Points both ways and by Story.
+  - Pictures looked at: builder-10's sheets for the programs, the
+    accounts and the pin's table, and its journal picture.
+  - Two small things left as they are. In `unaccented` the "ё" arm
+    doesn't clear the flag that says the last letter was Latin, so a
+    combining mark typed after "aё" would be dropped from the sort key.
+    `fetch_project` gives no pins where its `PinList` fails while its
+    `AgentList` passed, and `pins_came` then drops that project's sorts
+    with the pins; main already showed no pins there.
+- **Request 97 (builder-6, branch `release-symbols`, four commits): a
+  release's crash reports name every function.** READY at 09:27; stacked
+  on `a3f955dee` as `55b84b261`, `9cdd5a4d6`, `2c2d3c34b`, `279b47a89`,
+  no conflict.
+  - What it does, read whole by the lead (530 lines).
+    `tools/release.sh`, the AppImage and `keep-build.sh` strip with
+    `--strip-debug`, which keeps the symbol table; the daemon and `oa`
+    carried for hosts are built with `STRIP=debuginfo`.
+    `OLO_CRASH_CHECK=panic` makes `olo_crash::install` panic at once in
+    a function of its own. Step 5 of `publish-release.sh` makes
+    olo-armada and olo-armadad from the bundle, and the daemon and `oa`
+    published for hosts, panic in plain Fedora 44 and 45 containers and
+    fails the release unless each report names the function that
+    panicked and every frame under it. A dry run takes a commit that
+    isn't pushed and says so; a release still refuses one. The
+    checkout's `target/` is made as the caller's before the container
+    mounts over it. Two dead lines that copied `target/release/of` go:
+    the bundle has had no `oa` since the rename of 2026-12-05, and
+    nothing needs one.
+  - Ben chose names alone at 07:54 (the decisions pin, "Names
+    Everywhere"). The archive grows from 726 to 793 MB, the installed
+    programs from 2.4 to 3.1 GB, each daemon file for a host by 7 to 9
+    MB.
+  - builder-6's dry run 4 (commit `ec05ade2e`, the first three commits
+    on `dc0e06ae4`; `git range-diff` shows them unchanged after its
+    rebase), its own log read by the lead
+    (`release-fast/dry/publish4.log`): the suite green, 5,137 tests; no
+    library missing in 78 programs on Fedora 44 and 45; "crash reports
+    name every frame from the panic down" for all four programs on both;
+    "v2026.12.10.3 made and checked … nothing published".
+  - The lead's own check on that dry run's files, 09:29: olo-armada,
+    olo-armadad, olo-terminal and olo-session out of the archive,
+    `oa-linux-x86_64` and `olo-installer-x86_64`, each run with
+    `OLO_CRASH_CHECK=panic` and a state folder of the lead's. Each ended
+    101 with one report: 16 frames (13 for the static `oa`), none
+    `<unknown>`, `olo_crash::panic_asked_for` named, and each program's
+    own `main`.
+  - The lead's run on `279b47a89`: test-changed over 2 packages, 20
+    passed, none failed, 1 ignored; build exit 0. Red run
+    (`runs/b6-red.sh`): with the panic taken out of `install`,
+    `olo_crash_check_makes_a_panic_whose_report_names_its_function`
+    fails at `crates/crash/tests/crashes.rs:164`, "OLO_CRASH_CHECK=panic
+    didn't end the program in a panic", left `Some(0)`.
+  - Not run by the lead: a dry run of its own. The one release at the
+    end runs step 5 for real.
+- **`dialog-race` (builder-8, `d1fbb4321`): the project dialog's test
+  never waits for the flush of the window its own message closes.**
+  READY at 09:35; stacked last as `e4e340453`.
+  - The mend is in the test alone: `typed` and Make Folder go with
+    `WindowHandle::update`, and each caller already waits for what the
+    dialog shows or reports. `test_host::ask`'s comment says it is never
+    for what may close the window.
+  - Why it was rare, from builder-8: a looper draws when its queue is
+    dry or 4 ms into a busy spell (`BUSY_FOR`), so the host's answer had
+    to be queued inside those 4 ms.
+  - Its proof, read by the lead in its scratch (`force.py`,
+    `green.log`): with `BUSY_FOR` an hour in that build alone and the
+    test's closure held until the host's answer was queued, the test as
+    on main fails with "the window's looper answers: Disconnected" at
+    both places, and the mended test passes under the same forcing. It
+    checked every other user of `ask` and its copies: none waits on a
+    window its own message closes.
+  - The lead's run on `e4e340453`: test-changed over 1 package, 231
+    passed, none failed, 23 ignored; build exit 0.
+- **Requests 100 and 101** are with builder-8 for the five points, to be
+  rebased onto `0dd2f7ce8`.
+- **To do, builder-8, `lint-own-folder`:** the item is written
+  (`items/ITEM-b8-lint-own-folder.md`), to send after request 103.
+- **Landed here: requests 99 and 97, and `dialog-race`.**
+
 ### 08:51 to 09:26 UTC, 2026-12-10: requests 102, 87 and 93 land; builders 4, 5 and 7 stopped; 100, 101 read and sent back; a dialog test's race found
 
 - **Pushed at 09:08: `c97f607ea`** (requests 89, 92, 95 and the
