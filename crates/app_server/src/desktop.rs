@@ -508,6 +508,10 @@ fn keep_brightness(settings: &mut Settings, current: &Settings) {
 /// honoring an explicit `false` (including Preferences' Defaults) and
 /// defaulting first-load to `false`.
 fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
+    // Deskbar's place, from a client built before it could move.
+    if settings.deskbar.place.is_none() {
+        settings.deskbar.place = current.deskbar.place;
+    }
     if settings.rex.notify_minded_subagents_omitted.0 {
         settings.rex.notify_minded_subagents = current.rex.notify_minded_subagents;
         settings.rex.notify_minded_subagents_omitted.0 = false;
@@ -2691,6 +2695,29 @@ mod settings_tests {
         s.keyboard.terminal_apps = ["tabula.terminal", "olo.terminal", "foot"].map(String::from).to_vec();
         adopt_old_app_ids(&mut s);
         assert_eq!(s.keyboard.terminal_apps, ["olo.terminal", "foot"]);
+    }
+
+    #[test]
+    fn deskbar_place_survives_a_client_that_predates_it() {
+        use olo_protocol::deskbar::Spot;
+        let mut current = Settings::default();
+        current.deskbar.place = Some(Spot::Bottom);
+        let set = |wire: serde_json::Value| {
+            let olo_protocol::Request::SetSettings { settings: mut s } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": wire })).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut s, &current);
+            s.deskbar.spot()
+        };
+        // An older Deskbar folding itself away sends its settings without the place: Deskbar stays where it was put.
+        let mut old = serde_json::to_value(&current).unwrap();
+        old["deskbar"].as_object_mut().unwrap().remove("place");
+        old["deskbar"]["folded"] = serde_json::json!(true);
+        assert_eq!(set(old), Spot::Bottom);
+        // A newer Preferences moving it: moved.
+        let mut moved = serde_json::to_value(&current).unwrap();
+        moved["deskbar"]["place"] = serde_json::json!("top-left");
+        assert_eq!(set(moved), Spot::TopLeft);
     }
 
     #[test]

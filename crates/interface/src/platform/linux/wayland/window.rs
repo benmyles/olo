@@ -2118,6 +2118,20 @@ impl PlatformWindow for WaylandWindow {
         }
     }
 
+    fn set_layer_place(&self, anchor: (bool, bool, bool, bool), exclusive_zone: i32) {
+        let mut state = self.borrow_mut();
+        let size = state.bounds.size;
+        let state = &mut *state;
+        if let (Some(layer), Some(options)) = (&state.layer_surface, state.layer_shell.as_mut()) {
+            if (options.anchor, options.exclusive_zone) == (anchor, exclusive_zone) {
+                return;
+            }
+            (options.anchor, options.exclusive_zone) = (anchor, exclusive_zone);
+            place_layer(layer, options, size);
+            state.surface.commit();
+        }
+    }
+
     fn set_layer_margin(&self, (top, right, bottom, left): (i32, i32, i32, i32)) {
         let state = self.borrow();
         if let Some(layer) = &state.layer_surface {

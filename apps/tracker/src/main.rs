@@ -291,6 +291,11 @@ impl Hub {
         olo_kit::stay_resident();
         let id = self.take_id();
         let window = olo_kit::open_window(desktop::options(), move |_| Desktop::new(id, selected));
+        // (Its icons keep out of Deskbar's way, wherever it's put.)
+        let messenger = window.messenger();
+        desktop::follow_deskbar(move || {
+            messenger.send(desktop::DesktopMsg::Refresh);
+        });
         self.windows.push(Shown { id, win: Win::Desktop(window), path: None });
         self.sync_watches();
     }

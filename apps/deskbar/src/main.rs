@@ -53,6 +53,7 @@ use olo_kit::{
     theme, tip,
     widgets::Alert,
 };
+use olo_protocol::deskbar::Spot;
 use olo_protocol::{Client, DisplayWorkspace, Event, KeyboardProfile, NoteApp, OutputInfo, Reply, Request, WindowInfo, WindowingMode, shortcuts};
 use olo_xdg::{
     apps::{APP_PANES, OUR_APPS, PREFERENCE_PANELS, our_app, preference_panes},
@@ -132,6 +133,15 @@ const DRAG_START: f32 = 6.0;
 /// 2026-11-20).
 const WELL_PAD: f32 = 1.0;
 /// The tray's well with `rows` rows of icons: how tall.
+/// As a row along the top or bottom of a display (`Spot::Top`,
+/// `Spot::Bottom`): its height, the tile's width, the clock's, the most
+/// an application's button takes, and the room between the parts.
+const BAR_ROW: f32 = olo_kit::metrics::DESKBAR_ROW_HEIGHT;
+const ROW_TILE_W: f32 = 48.0;
+const ROW_CLOCK_W: f32 = 150.0;
+const ROW_BUTTON_MAX: f32 = 200.0;
+const ROW_GAP: f32 = 6.0;
+
 fn well_height(rows: usize) -> f32 {
     rows as f32 * TRAY_PITCH + 2.0 * WELL_PAD
 }
@@ -447,6 +457,8 @@ struct Settings {
     /// Every workspace but the one its own display shows begins
     /// collapsed, in each display's Deskbar.
     others_collapsed: bool,
+    /// Where it is on each display.
+    spot: Spot,
 }
 
 /// `display`'s workspace `ws` in `Model::others_shown`, in the Deskbar
@@ -536,9 +548,17 @@ struct Deskbar {
     /// A red dot beside an app with something unread in it (Preferences ▸
     /// Deskbar).
     unread_dots: bool,
-    /// Folded away to the screen's right edge (`DeskbarSettings::folded`):
+    /// Folded away to the screen's edge it's at (`DeskbarSettings::folded`):
     /// only its button shows.
     folded: bool,
+    /// Where it is on each display (`DeskbarSettings::place`).
+    spot: Spot,
+    /// At the bottom, how tall what's over its tray and the tray were
+    /// when each display's bar was last drawn (its key the display's
+    /// name): where the tray and the tile go is worked out from them
+    /// before the rest is drawn, and the bar drawn again in the same
+    /// frame if either grew or shrank (`draw_bar`'s third answer).
+    over_tray: HashMap<Option<String>, (f32, f32)>,
     /// Every workspace but the one its own display shows begins collapsed
     /// in each display's Deskbar (`DeskbarSettings::others_collapsed`),
     /// and those whose arrow has opened them since (`fold_key`: in that
@@ -2002,6 +2022,7 @@ impl Deskbar {
                 self.unread_dots = s.unread_dots;
                 self.folded = s.folded;
                 self.others_collapsed = s.others_collapsed;
+                self.spot = s.spot;
                 self.glances.set(&s.widgets, &proxy);
                 self.live.set(s.widgets, &proxy);
                 if seconds {
@@ -2304,6 +2325,7 @@ fn settings_msg(settings: olo_protocol::Settings) -> Msg {
         unread_dots: settings.deskbar.unread_dots,
         folded: settings.deskbar.folded,
         others_collapsed: settings.deskbar.others_collapsed,
+        spot: settings.deskbar.spot(),
         widgets: widgets_here(settings.deskbar.widgets),
     })
 }
@@ -2795,7 +2817,9 @@ fn listing(names: &[String]) -> String {
 fn open_bar(model: Model, output: Option<String>) -> WindowHandle<BarView> {
     let height = TILE_H + tray_height(1);
     let on = output.clone();
-    let options = WindowOptions::new("Deskbar", WIDTH, height).layer("deskbar", LayerShellLayer::Top, (true, false, false, true)).layer_options(move |l| {
+    let spot = model.read().spot;
+    let options = WindowOptions::new("Deskbar", WIDTH, height).layer("deskbar", LayerShellLayer::Top, spot.anchor()).layer_options(move |l| {
+        l.exclusive_zone = row_zone(spot);
         l.keyboard = LayerKeyboard::None;
         l.output = on;
     });
@@ -2813,6 +2837,7 @@ fn open_bar(model: Model, output: Option<String>) -> WindowHandle<BarView> {
             picture_found: None,
             height,
             width: WIDTH,
+            spot,
             scroll: 0.0,
             fading: false,
             shelf,
@@ -2821,6 +2846,11 @@ fn open_bar(model: Model, output: Option<String>) -> WindowHandle<BarView> {
             upgrade_ask: None,
         }
     })
+}
+
+/// The edge a bar keeps from the windows: a row's height, none in a corner.
+fn row_zone(spot: Spot) -> i32 {
+    if spot.is_row() { BAR_ROW as i32 } else { 0 }
 }
 
 /// A press on an application that may become a drag out of it.
@@ -2875,6 +2905,9 @@ struct BarView {
     height: f32,
     /// Its width: Deskbar's, or its button's when folded away.
     width: f32,
+    /// The corner its surface is anchored to (`Deskbar::spot`, as it was
+    /// when last drawn).
+    spot: Spot,
     /// Wheel movement over the volume, towards the next 5% step.
     scroll: f32,
     /// Drawn again once a dot has had time to drain a device pixel (one
@@ -3374,15 +3407,32 @@ impl View for BarView {
         let view = cx.view_ref();
         let pointer = Pointer { hot: self.hot.clone(), open: self.open.clone() };
         let (output, model) = (self.output.clone(), self.model.clone());
-        let (mut drawing, height) = model.read().draw_bar(output.as_deref(), &pointer, &view, &model, cx);
+        // (At the bottom, drawn again at once if what's over the tray
+        // changed height: the tray and the tile go under it.)
+        // (A row is as wide as its display, which the compositor says.)
+        let bar_w = if model.read().spot.is_row() { f32::from(cx.viewport_size().width) } else { WIDTH };
+        let (drawing, height, again) = model.read().draw_bar(output.as_deref(), bar_w, &pointer, &view, &model, cx);
+        let (mut drawing, height) = if again {
+            let (d, h, _) = model.read().draw_bar(output.as_deref(), bar_w, &pointer, &view, &model, cx);
+            (d, h)
+        } else {
+            (drawing, height)
+        };
         for (key, text) in std::mem::take(&mut drawing.retext) {
             tip::retext(cx, key, text);
         }
         self.shelf.set(std::mem::take(&mut drawing.placed));
+        // Its corner or edge (Preferences ▸ Deskbar): the same surface,
+        // anchored there; a row keeps its edge from the windows.
+        let spot = model.read().spot;
+        if spot != self.spot {
+            self.spot = spot;
+            cx.set_layer_place(spot.anchor(), row_zone(spot));
+        }
         // Its size follows what it shows (the compositor sizes a layer
         // surface): its height by its rows, its width by whether it's
-        // folded away (anchored at the right: it folds to the right).
-        let width = if model.read().folded { FOLDED_W } else { WIDTH };
+        // folded away (anchored at its corner: it folds to that side).
+        let width = if spot.is_row() { bar_w } else if model.read().folded { FOLDED_W } else { WIDTH };
         if (height - self.height).abs() > 0.5 || (width - self.width).abs() > 0.5 {
             (self.height, self.width) = (height, width);
             cx.resize_window(size(px(width), px(height)));
@@ -3416,8 +3466,10 @@ impl View for BarView {
 
 impl Deskbar {
     /// Draws the bar on `output`: the Olo tile, the tray, and the
-    /// applications by display and workspace. Its height.
-    fn draw_bar(&mut self, output: Option<&str>, pointer: &Pointer, view: &ViewRef<BarView>, model: &Model, cx: &Cx<BarView>) -> (Drawing, f32) {
+    /// applications by display and workspace. Its height, and whether
+    /// it must be drawn again at once (at the bottom, what's over the
+    /// tray changed height, so the tray and tile are in the wrong place).
+    fn draw_bar(&mut self, output: Option<&str>, bar_w: f32, pointer: &Pointer, view: &ViewRef<BarView>, model: &Model, cx: &Cx<BarView>) -> (Drawing, f32, bool) {
         let model = model.clone();
         let p = theme::palette();
         let display = self.shown_on(output);
@@ -3425,14 +3477,21 @@ impl Deskbar {
         let mut d = Drawing { paint: Vec::new(), hits: Vec::new(), animating: false, fading: false, placed: Vec::new(), retext: Vec::new() };
 
         // ---- folded away: only the button that unfolds it
-        if self.folded {
+        // Where it is: at the bottom it stacks upward, its tile in the
+        // corner and its tray over it, the applications over the tray
+        // (as BeOS's Deskbar in a bottom corner); on the left it folds
+        // to the left.
+        let spot = self.spot;
+        let (left, bottom, row) = (spot.is_left(), spot.is_bottom(), spot.is_row());
+        // (A row along an edge doesn't fold away.)
+        if self.folded && !row {
             let tile = rect(0.0, 0.0, FOLDED_W, FOLDED_H);
             let hot = pointer.hot("fold");
             d.paint(move |g| {
                 let p = theme::palette();
                 style::vgradient(g, tile, style::tint(p.panel_background, if hot { 0.75 } else { 0.85 }), shade(&p, p.panel_background, 1.04));
                 section_bevel(g, tile, &p);
-                paint_fold(g, tile, true, c(p.panel_text));
+                paint_fold(g, tile, !left, c(p.panel_text));
                 agent::record(g, agent::Node { role: "Button", name: Some(olo_kit::words::tr("Show Deskbar").into()), bounds: tile, enabled: true, clickable: true, ..Default::default() });
             });
             d.hits.push(hit(view, "fold", tile, Some(olo_kit::words::tr("Show Deskbar").into())).on_any_button(|e, _| {
@@ -3440,11 +3499,14 @@ impl Deskbar {
                     set_folded(false);
                 }
             }));
-            return (d, FOLDED_H);
+            return (d, FOLDED_H, false);
         }
+        let key = output.map(str::to_owned);
+        let (over_guess, tray_guess) = if bottom { self.over_tray.get(&key).copied().unwrap_or((0.0, tray_height(1))) } else { (0.0, 0.0) };
+        let (tile_y, tray_y) = if bottom { (over_guess + tray_guess, over_guess) } else { (0.0, TILE_H) };
 
         // ---- the Olo tile
-        let tile = rect(0.0, 0.0, WIDTH, TILE_H);
+        let tile = if row { rect(0.0, 0.0, ROW_TILE_W, BAR_ROW) } else { rect(0.0, tile_y, WIDTH, TILE_H) };
         let mode = self.mode(display.as_deref(), self.showing(display.as_deref()));
         let hot = pointer.hot("tile") || pointer.open("tile");
         d.paint(move |g| {
@@ -3455,7 +3517,7 @@ impl Deskbar {
             // O logo not the word Olo it looks silly having O Olo like
             // with two Os"; with the old lettering it read as "o olo").
             let scale = g.scale_factor();
-            let left = (((WIDTH - TILE_MARK) / 2.0) * scale).round() / scale;
+            let left = ((f32::from(tile.center().x) - TILE_MARK / 2.0) * scale).round() / scale;
             let top = ((f32::from(tile.center().y) - TILE_MARK / 2.0) * scale).round() / scale;
             if !icons::paint(g, rect(left, top, TILE_MARK, TILE_MARK), "olo") {
                 style::label(g, tile.center().x, tile.center().y, Align::Center, "Olo", 14.0, style::brand_font(FontWeight::EXTRA_BOLD), c(p.panel_text));
@@ -3478,22 +3540,24 @@ impl Deskbar {
             }));
         }
 
-        // At the tile's top right, the little button that folds Deskbar
-        // away to the right (the windows take its room): quiet until the
-        // pointer is on it.
-        {
+        // At the tile's outer end (its right, or its left on the left),
+        // the little button that folds Deskbar away to that edge (the
+        // windows take its room): quiet until the pointer is on it.
+        // (None on a row.)
+        if !row {
             // (In from the edge so that its mark's points end where the
             // time and the workspace's mark do, a device pixel past them
             // at the most, as a point reads level with a straight edge;
             // they ended three points past.)
-            let fold = rect(WIDTH - FOLD_W - TRAY_INSET - 1.0, 2.0, FOLD_W, TILE_H - 4.0);
+            let fold_x = if left { TRAY_INSET + 1.0 } else { WIDTH - FOLD_W - TRAY_INSET - 1.0 };
+            let fold = rect(fold_x, tile_y + 2.0, FOLD_W, TILE_H - 4.0);
             let hot = pointer.hot("fold");
             d.paint(move |g| {
                 let p = theme::palette();
                 if hot {
                     style::fill_rect(g, style::snap(g, fold), c(p.panel_text).opacity(0.10));
                 }
-                paint_fold(g, fold, false, if hot { c(p.panel_text) } else { style::disabled_text(&p) });
+                paint_fold(g, fold, left, if hot { c(p.panel_text) } else { style::disabled_text(&p) });
                 agent::record(g, agent::Node { role: "Button", name: Some(olo_kit::words::tr("Hide Deskbar").into()), bounds: fold, enabled: true, clickable: true, ..Default::default() });
             });
             d.hits.push(hit(view, "fold", fold, Some(olo_kit::words::tr("Hide Deskbar").into())).on_any_button(|e, cx| {
@@ -3550,12 +3614,19 @@ impl Deskbar {
         // As many rows as it takes, the icons shared out evenly among them
         // (eight are two rows of four, not seven and one left over).
         let fit = ((well_w / TRAY_PITCH).floor() as usize).max(1);
-        let rows = items.div_ceil(fit);
-        let per_row = items.div_ceil(rows.max(1)).max(1);
-        let tray = rect(0.0, TILE_H, WIDTH, tray_height(rows));
-        let clock_row = rect(0.0, TILE_H + (CLOCK_H - CLOCK_ROW) / 2.0, WIDTH, CLOCK_ROW);
+        // (On a row, all in one, at its end before the clock.)
+        let rows = if row { 1 } else { items.div_ceil(fit) };
+        let per_row = if row { items.max(1) } else { items.div_ceil(rows.max(1)).max(1) };
+        let (tray, clock_row, well) = if row {
+            let clock_row = rect(bar_w - ROW_CLOCK_W, (BAR_ROW - CLOCK_ROW) / 2.0, ROW_CLOCK_W, CLOCK_ROW);
+            let well_w = items as f32 * TRAY_PITCH + 2.0 * WELL_PAD;
+            let well = rect(bar_w - ROW_CLOCK_W - TRAY_INSET - well_w, ((BAR_ROW - well_height(1)) / 2.0).floor(), well_w, well_height(1));
+            let start = f32::from(well.left()) - TRAY_INSET;
+            (rect(start, 0.0, bar_w - start, BAR_ROW), clock_row, well)
+        } else {
+            (rect(0.0, tray_y, WIDTH, tray_height(rows)), rect(0.0, tray_y + (CLOCK_H - CLOCK_ROW) / 2.0, WIDTH, CLOCK_ROW), rect(TRAY_INSET, tray_y + CLOCK_H, well_w, well_height(rows)))
+        };
         let (date, time) = status::clock_text(&self.clock);
-        let well = rect(TRAY_INSET, TILE_H + CLOCK_H, well_w, well_height(rows));
         // (The icons on a grid of their own, their plates near touching.)
         d.paint(move |g| olo_kit::review::own_grid(g, well));
         {
@@ -3565,8 +3636,8 @@ impl Deskbar {
                 style::fill_rect(g, tray, shade(&p, p.panel_background, 1.03));
                 let font = style::ui_font(FontWeight::NORMAL);
                 let cy = clock_row.center().y;
-                style::label(g, px(TRAY_TEXT), cy, Align::Left, date.clone(), style::PLAIN_SIZE, font.clone(), c(p.panel_text));
-                style::label(g, px(WIDTH - TRAY_TEXT), cy, Align::Right, time.clone(), style::PLAIN_SIZE, font, c(p.panel_text));
+                style::label(g, clock_row.left() + px(TRAY_TEXT), cy, Align::Left, date.clone(), style::PLAIN_SIZE, font.clone(), c(p.panel_text));
+                style::label(g, clock_row.right() - px(TRAY_TEXT), cy, Align::Right, time.clone(), style::PLAIN_SIZE, font, c(p.panel_text));
                 style::bevel(g, well, shade(&p, p.panel_background, 1.25), c(p.shine));
             });
         }
@@ -3601,11 +3672,14 @@ impl Deskbar {
         // whole pixels.
         let slots: Vec<Bounds<Pixels>> = (0..items)
             .map(|i| {
-                let (row, col) = (i / per_row, i % per_row);
-                let in_row = (items - row * per_row).min(per_row);
-                let left = TRAY_INSET + ((well_w - in_row as f32 * TRAY_PITCH) / 2.0).floor();
+                let (r, col) = (i / per_row, i % per_row);
+                let in_row = (items - r * per_row).min(per_row);
                 let inset = (TRAY_PITCH - ICON) / 2.0;
-                rect(left + col as f32 * TRAY_PITCH + inset, TILE_H + CLOCK_H + WELL_PAD + row as f32 * TRAY_PITCH + inset, ICON, ICON)
+                if row {
+                    return rect(f32::from(well.left()) + WELL_PAD + i as f32 * TRAY_PITCH + inset, f32::from(well.top()) + WELL_PAD + inset, ICON, ICON);
+                }
+                let left = TRAY_INSET + ((well_w - in_row as f32 * TRAY_PITCH) / 2.0).floor();
+                rect(left + col as f32 * TRAY_PITCH + inset, tray_y + CLOCK_H + WELL_PAD + r as f32 * TRAY_PITCH + inset, ICON, ICON)
             })
             .collect();
         let mut slot = slots.into_iter();
@@ -4113,7 +4187,40 @@ impl Deskbar {
         // others left to right), by workspace, in order, each under its
         // heading (each display's workspaces with windows, and the one it
         // shows)
-        let mut y = self.widget_rows(&mut d, olo_protocol::deskbar::Place::Top, TILE_H + tray_height(rows), pointer, view, &model);
+        // ---- on a row: the applications of the workspace this display
+        // shows, as buttons between the tile and the tray, sharing the
+        // room; then the line where it meets the desktop.
+        if row {
+            let on = display.as_deref();
+            let ws = self.showing(on);
+            let teams = self.teams(on, Some(ws));
+            let start = ROW_TILE_W + ROW_GAP;
+            let room = (f32::from(tray.left()) - ROW_GAP - start).max(0.0);
+            let each = (room / teams.len().max(1) as f32).min(ROW_BUTTON_MAX).floor();
+            let top = ((BAR_ROW - ROW_H) / 2.0).floor();
+            for (i, team) in teams.iter().enumerate() {
+                self.team_row(&mut d, &p, rect(start + i as f32 * each, top, each - 2.0, ROW_H), team, on, Some(ws), pointer, view, &model, cx);
+            }
+            d.paint(move |g| {
+                let p = theme::palette();
+                let edge = shade(&p, p.panel_background, 1.6);
+                if bottom {
+                    style::hline(g, px(0.0), px(bar_w), px(0.0), edge);
+                } else {
+                    style::hline_above(g, px(0.0), px(bar_w), px(BAR_ROW), edge);
+                }
+            });
+            return (d, BAR_ROW, false);
+        }
+
+        // (At the bottom, from the top of the bar: the widgets that are
+        // at its foot elsewhere, then the applications, then those under
+        // the tray elsewhere, just over it.)
+        let mut y = if bottom {
+            self.widget_rows(&mut d, olo_protocol::deskbar::Place::Foot, 0.0, pointer, view, &model)
+        } else {
+            self.widget_rows(&mut d, olo_protocol::deskbar::Place::Top, TILE_H + tray_height(rows), pointer, view, &model)
+        };
         for on in self.displays_from(display.as_deref()) {
             let on = on.as_deref();
             let current = self.showing(on);
@@ -4148,19 +4255,40 @@ impl Deskbar {
             }
         }
 
-        // The widgets at its foot, under the applications.
-        y = self.widget_rows(&mut d, olo_protocol::deskbar::Place::Foot, y, pointer, view, &model);
+        // The widgets at its foot, under the applications (over them
+        // at the bottom, and those of the tray's under it here).
+        y = self.widget_rows(&mut d, if bottom { olo_protocol::deskbar::Place::Top } else { olo_protocol::deskbar::Place::Foot }, y, pointer, view, &model);
+        // At the bottom, the tray and the tile under all that: drawn
+        // where the last frame said, so drawn again if that moved.
+        let mut again = false;
+        let end = if bottom {
+            let now = (y, tray_height(rows));
+            if (now.0 - over_guess).abs() > 0.01 || (now.1 - tray_guess).abs() > 0.01 {
+                self.over_tray.insert(key, now);
+                again = true;
+            }
+            now.0 + now.1 + TILE_H
+        } else {
+            y
+        };
 
-        // Outer frame: a dark line on the left and bottom, where the
-        // Deskbar meets the desktop.
-        let bottom = y;
+        // Outer frame: a dark line on the sides where the Deskbar meets
+        // the desktop (its left and bottom in the top right corner).
         d.paint(move |g| {
             let p = theme::palette();
             let edge = shade(&p, p.panel_background, 1.6);
-            style::vline(g, px(0.0), px(0.0), px(bottom), edge);
-            style::hline_above(g, px(0.0), px(WIDTH), px(bottom), edge);
+            if left {
+                style::vline_left_of(g, px(WIDTH), px(0.0), px(end), edge);
+            } else {
+                style::vline(g, px(0.0), px(0.0), px(end), edge);
+            }
+            if bottom {
+                style::hline(g, px(0.0), px(WIDTH), px(0.0), edge);
+            } else {
+                style::hline_above(g, px(0.0), px(WIDTH), px(end), edge);
+            }
         });
-        (d, y.ceil())
+        (d, end.ceil(), again)
     }
 
     /// Whether `display`'s workspace `ws` folds in the bar being drawn
@@ -4433,7 +4561,7 @@ impl Deskbar {
             if !chosen {
                 style::hline_above(g, r.left(), r.right(), r.bottom(), shade(&p, ground, 1.14));
             }
-            let icon_r = rect(ICON_INSET, f32::from(r.center().y) - ICON / 2.0, ICON, ICON);
+            let icon_r = rect(f32::from(r.left()) + ICON_INSET, f32::from(r.center().y) - ICON / 2.0, ICON, ICON);
             let opacity = if hidden { 120.0 / 255.0 } else { 1.0 };
             let drawn = icon.as_deref().is_some_and(|i| icons::paint_faded(g, icon_r, i, opacity));
             if !drawn {
@@ -5418,6 +5546,8 @@ fn main() {
             keys: KeyboardProfile::default(),
             unread_dots: true,
             folded: false,
+            spot: Spot::default(),
+            over_tray: HashMap::new(),
             others_collapsed: false,
             others_shown: Default::default(),
             approve_until: None,

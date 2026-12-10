@@ -1285,6 +1285,9 @@ Allow “{}” to use {}{}? Always lets it have it whenever it asks, until you t
 Allowed with {}
 Разрешено с помощью {}
 
+Along the Bottom
+Вдоль нижнего края
+
 Along the Top
 Вдоль верхнего края
 
@@ -2473,8 +2476,14 @@ Both hosts must be in Olo Rex Client to move an account.
 Bottom Half
 Нижняя половина
 
+Bottom Left
+Снизу слева
+
 Bottom Left Quarter
 Нижняя левая четверть
+
+Bottom Right
+Снизу справа
 
 Bottom Right Quarter
 Нижняя правая четверть
@@ -4617,6 +4626,9 @@ Deskbar clock
 
 Deskbar shows: {}
 В Deskbar: {}
+
+Deskbar:
+Deskbar:
 
 Deskbar: a {} widget measured “{}”, which this computer hasn't; it measures {} instead.
 Deskbar: виджет «{}» показывал «{}», но на этом компьютере такой показатель недоступен. Вместо него используется «{}».
@@ -7089,6 +7101,9 @@ In Use
 
 In Use for Internet Traffic
 Используется для интернета
+
+In a corner, windows stop beside it. Along the top or the bottom, it keeps that edge from windows.
+В углу окна останавливаются рядом с ним. Вдоль верхнего или нижнего края он оставляет этот край свободным от окон.
 
 In a row, at most:
 Подряд, не более:
@@ -17347,8 +17362,14 @@ Tools
 Top Half
 Верхняя половина
 
+Top Left
+Сверху слева
+
 Top Left Quarter
 Верхняя левая четверть
+
+Top Right
+Сверху справа
 
 Top Right Quarter
 Верхняя правая четверть

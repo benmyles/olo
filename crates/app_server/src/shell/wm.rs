@@ -417,7 +417,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         // (One that is there: drawn, so with a size. And not folded away:
         // then it is only its button, in the row of the windows' tabs,
         // and the windows have its room.)
-        let bar = map.layers().filter(|l| l.namespace() == "deskbar").filter_map(|l| map.layer_geometry(l)).find(|g| g.size.w > DESKBAR_FOLDED && g.size.h > 0);
+        // (Not a row along the top or bottom, as wide as the display: its
+        // exclusive zone keeps its edge, in the zone above.)
+        let bar = map.layers().filter(|l| l.namespace() == "deskbar").filter_map(|l| map.layer_geometry(l)).find(|g| g.size.w > DESKBAR_FOLDED && g.size.h > 0 && g.size.w < geo.size.w);
         if let Some(bar) = bar.map(|b| Rectangle::new(geo.loc + b.loc, b.size)) {
             if bar.loc.x + bar.size.w / 2 >= area.loc.x + area.size.w / 2 {
                 let right = bar.loc.x - DESKBAR_GAP;
