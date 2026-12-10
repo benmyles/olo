@@ -34554,7 +34554,7 @@ to set them up").
   choice of the person's (their agents' settings copied, repositories
   cloned) is to be a row that opens a window of its own, never a list
   in this one.
-- *One is done at a time*, off the connection's own path
+- *One is done at a time on a host*, off the connection's own path
   (`RexHub::ready_step`), each line its script writes heard as it
   comes (`ready::plain_line`: a progress bar's last state, without a
   terminal's colours) and shown under its row; the rest wait their
@@ -34566,7 +34566,15 @@ to set them up").
   channel when its caller lets go before the command ended (a channel
   is closed only when told to be: an installer stopped half way put
   its program there six seconds later, found on the rig). What is
-  being done goes on with the window closed.
+  being done goes on with the window closed, or moved to another
+  host: each host keeps its own item, queue and Stop (`account::Live`;
+  an item's end is heard only while it is still that host's item, by
+  its number), so two hosts can be made ready at once and Stop stops
+  only the window's host's item. A failure on a host the window wasn't
+  showing is kept until the window is of that host again (2026-12-10:
+  before, the second host's Stop took the place of the first's, the
+  first's end let go of it, and the first's item and failure were
+  forgotten).
 - *The window* (`account_panel.rs`; both reviewers saw it early): a
   head as the Host window's (the account's name, a light and "3 of 6
   ready", the address), what is promised of all of it in a line, the
