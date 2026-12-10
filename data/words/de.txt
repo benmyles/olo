@@ -4623,6 +4623,9 @@ Deskbar
 Deskbar clock
 Deskbar-Uhr
 
+Deskbar folds only at the top right, where it covers no window.
+Deskbar lässt sich nur oben rechts einklappen, wo sie kein Fenster verdeckt.
+
 Deskbar shows: {}
 Die Deskbar zeigt: {}
 

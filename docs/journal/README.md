@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-10
 
+### Deskbar in any corner, or as a row along the top or bottom edge
+
+*21:50* — Preferences ▸ Deskbar ▸ Place moves Deskbar to any corner (Top Right, Top Left, Bottom Right, Bottom Left) or into a full-width row along the top or bottom edge. In a corner, windows stop beside the column and bottom corners stack upward; along an edge, the row reserves that edge and lays out the tile, active workspace applications, tray well, and clock in one strip. Folding stays at the top right, where the folded button covers no window. Desktop icons, Trash, notification banners, and the window drag guide follow Deskbar's place. 2×, light.
+
+![Deskbar in any corner, or as a row along the top or bottom edge](2026-12-10/215052-deskbar-in-any-corner-or-as-a-row-along-the-top-.png)
+
 ### About Olo: release summaries, Deskbar opens Software Update, and fork monitoring
 
 *19:57* — Clicking Deskbar's upgrade icon opens About Olo with Software Update in view and starts no install. Software Update shows the 1 to 3 sentence release summary under the available release, shows the chosen release's summary under Release when different, and includes the summary in Install and Go Back alerts. A new Get releases from a fork check box lets users monitor a GitHub fork and switch back to official releases at any time. Requests 106, 107 and 108.

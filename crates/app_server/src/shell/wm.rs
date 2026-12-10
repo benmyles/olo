@@ -411,26 +411,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let geo = self.space.output_geometry(output)?;
         let map = layer_map_for_output(output);
         let zone = map.non_exclusive_zone();
-        let mut area = Rectangle::new(geo.loc + zone.loc, zone.size);
-        // Stop beside Deskbar, as BeOS does (it sits in a corner and
-        // reserves no edge, so the zone above doesn't leave it out).
-        // (One that is there: drawn, so with a size. And not folded away:
-        // then it is only its button, in the row of the windows' tabs,
-        // and the windows have its room.)
-        // (Not a row along the top or bottom, as wide as the display: its
-        // exclusive zone keeps its edge, in the zone above.)
-        let bar = map.layers().filter(|l| l.namespace() == "deskbar").filter_map(|l| map.layer_geometry(l)).find(|g| g.size.w > DESKBAR_FOLDED && g.size.h > 0 && g.size.w < geo.size.w);
-        if let Some(bar) = bar.map(|b| Rectangle::new(geo.loc + b.loc, b.size)) {
-            if bar.loc.x + bar.size.w / 2 >= area.loc.x + area.size.w / 2 {
-                let right = bar.loc.x - DESKBAR_GAP;
-                area.size.w = area.size.w.min(right - area.loc.x);
-            } else {
-                let left = bar.loc.x + bar.size.w + DESKBAR_GAP;
-                area.size.w -= (left - area.loc.x).max(0);
-                area.loc.x = area.loc.x.max(left);
-            }
-        }
-        Some(area)
+        let deskbars = map.layers().filter(|l| l.namespace() == "deskbar").filter_map(|l| Some((map.layer_geometry(l)?, l.cached_state().exclusive_zone)));
+        Some(usable_area_with_deskbar(geo, zone, deskbars))
     }
 
     /// A layer surface drew. If it is a Deskbar and the room beside it
@@ -724,6 +706,37 @@ impl<BackendData: Backend> PointerGrab<AnvilState<BackendData>> for TabSlideGrab
     fn unset(&mut self, _data: &mut AnvilState<BackendData>) {}
 }
 
+/// Computes the usable window area on an output from its geometry, its
+/// non-exclusive layer zone, and any Deskbar layer surfaces.
+///
+/// Corner Deskbars reserve no edge (`ExclusiveZone::Neutral`), so windows stop
+/// beside them; folded Deskbars and exclusive-zone row Deskbars do not
+/// side-trim the area even if a row's width rounds 1 pt under `geo.size.w` at
+/// fractional scale or during a transition frame.
+fn usable_area_with_deskbar(
+    geo: Rectangle<i32, Logical>,
+    zone: Rectangle<i32, Logical>,
+    deskbars: impl IntoIterator<Item = (Rectangle<i32, Logical>, smithay::wayland::shell::wlr_layer::ExclusiveZone)>,
+) -> Rectangle<i32, Logical> {
+    use smithay::wayland::shell::wlr_layer::ExclusiveZone;
+    let mut area = Rectangle::new(geo.loc + zone.loc, zone.size);
+    let bar = deskbars.into_iter().find_map(|(g, ez)| {
+        let exclusive = matches!(ez, ExclusiveZone::Exclusive(_));
+        (!exclusive && g.size.w > DESKBAR_FOLDED && g.size.h > 0 && g.size.w < geo.size.w).then_some(g)
+    });
+    if let Some(bar) = bar.map(|b| Rectangle::new(geo.loc + b.loc, b.size)) {
+        if bar.loc.x + bar.size.w / 2 >= area.loc.x + area.size.w / 2 {
+            let right = bar.loc.x - DESKBAR_GAP;
+            area.size.w = area.size.w.min((right - area.loc.x).max(0));
+        } else {
+            let left = bar.loc.x + bar.size.w + DESKBAR_GAP;
+            area.size.w = (area.size.w - (left - area.loc.x).max(0)).max(0);
+            area.loc.x = area.loc.x.max(left);
+        }
+    }
+    area
+}
+
 /// Whether `window`'s client is still there. A client that disconnects
 /// has its windows destroyed one by one; while that goes on its other
 /// windows are still in the space, and an event naming one (the keyboard
@@ -734,4 +747,47 @@ impl<BackendData: Backend> PointerGrab<AnvilState<BackendData>> for TabSlideGrab
 pub fn live(window: &WindowElement) -> bool {
     use smithay::reexports::wayland_server::Resource;
     window.wl_surface().is_some_and(|s| s.is_alive() && s.client().is_some())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DESKBAR_FOLDED, DESKBAR_GAP, usable_area_with_deskbar};
+    use smithay::{
+        utils::{Logical, Rectangle},
+        wayland::shell::wlr_layer::ExclusiveZone,
+    };
+
+    fn r(x: i32, y: i32, w: i32, h: i32) -> Rectangle<i32, Logical> {
+        Rectangle::new((x, y).into(), (w, h).into())
+    }
+
+    #[test]
+    fn usable_area_trims_corner_deskbar_and_leaves_exclusive_row_alone() {
+        let geo = r(0, 0, 1280, 800);
+        let full_zone = r(0, 0, 1280, 800);
+
+        // Top-right and bottom-right corner columns stop windows on the right.
+        let right_bar = (r(1280 - 172, 0, 172, 220), ExclusiveZone::Neutral);
+        assert_eq!(usable_area_with_deskbar(geo, full_zone, [right_bar]), r(0, 0, 1280 - 172 - DESKBAR_GAP, 800));
+
+        // Top-left and bottom-left corner columns stop windows on the left.
+        let left_bar = (r(0, 580, 172, 220), ExclusiveZone::Neutral);
+        assert_eq!(usable_area_with_deskbar(geo, full_zone, [left_bar]), r(172 + DESKBAR_GAP, 0, 1280 - 172 - DESKBAR_GAP, 800));
+
+        // Folded Deskbar leaves the full width to windows.
+        let folded = (r(1280 - DESKBAR_FOLDED, 0, DESKBAR_FOLDED, 28), ExclusiveZone::Neutral);
+        assert_eq!(usable_area_with_deskbar(geo, full_zone, [folded]), geo);
+
+        // Top row reserving 30 pt: never side-trimmed even if fractional-scale
+        // rounding reports 1279 pt wide or a transition frame still has 172 pt.
+        let top_zone = r(0, 30, 1280, 770);
+        assert_eq!(usable_area_with_deskbar(geo, top_zone, [(r(0, 0, 1279, 30), ExclusiveZone::Exclusive(30))]), r(0, 30, 1280, 770));
+        assert_eq!(usable_area_with_deskbar(geo, top_zone, [(r(0, 0, 172, 30), ExclusiveZone::Exclusive(30))]), r(0, 30, 1280, 770));
+
+        // Second display offset at x = 1280 with left column and bottom row.
+        let geo2 = r(1280, 0, 1280, 800);
+        assert_eq!(usable_area_with_deskbar(geo2, full_zone, [(r(0, 0, 172, 200), ExclusiveZone::Neutral)]), r(1280 + 172 + DESKBAR_GAP, 0, 1280 - 172 - DESKBAR_GAP, 800));
+        let bottom_zone = r(0, 0, 1280, 770);
+        assert_eq!(usable_area_with_deskbar(geo2, bottom_zone, [(r(0, 770, 1279, 30), ExclusiveZone::Exclusive(30))]), r(1280, 0, 1280, 770));
+    }
 }

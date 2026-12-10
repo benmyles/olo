@@ -4623,6 +4623,9 @@ Deskbar
 Deskbar clock
 Relógio da Deskbar
 
+Deskbar folds only at the top right, where it covers no window.
+A Deskbar só se recolhe no canto superior direito, onde não cobre nenhuma janela.
+
 Deskbar shows: {}
 A Deskbar mostra: {}
 

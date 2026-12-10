@@ -4623,6 +4623,9 @@ Deskbar
 Deskbar clock
 Deskbar-klok
 
+Deskbar folds only at the top right, where it covers no window.
+Deskbar kan alleen rechtsboven inklappen, waar hij geen venster bedekt.
+
 Deskbar shows: {}
 Deskbar toont: {}
 

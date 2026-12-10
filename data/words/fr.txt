@@ -4623,6 +4623,9 @@ Deskbar
 Deskbar clock
 Horloge de la Deskbar
 
+Deskbar folds only at the top right, where it covers no window.
+La Deskbar ne se replie qu’en haut à droite, où elle ne couvre aucune fenêtre.
+
 Deskbar shows: {}
 La Deskbar affiche : {}
 

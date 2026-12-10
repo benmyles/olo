@@ -132,16 +132,22 @@ const DRAG_START: f32 = 6.0;
 /// well's bevel, and a lit icon's plate touched it (both reviewers,
 /// 2026-11-20).
 const WELL_PAD: f32 = 1.0;
-/// The tray's well with `rows` rows of icons: how tall.
 /// As a row along the top or bottom of a display (`Spot::Top`,
-/// `Spot::Bottom`): its height, the tile's width, the clock's, the most
-/// an application's button takes, and the room between the parts.
+/// `Spot::Bottom`): its height, the tile's width, the clock's, the least
+/// and most an application's button takes, and the room between the parts.
 const BAR_ROW: f32 = olo_kit::metrics::DESKBAR_ROW_HEIGHT;
 const ROW_TILE_W: f32 = 48.0;
-const ROW_CLOCK_W: f32 = 150.0;
+const ROW_CLOCK_W: f32 = WIDTH;
+const ROW_BUTTON_GAP: f32 = olo_kit::metrics::TIGHT;
+const ROW_BUTTON_MIN: f32 = ICON + 2.0 * ICON_INSET + ROW_BUTTON_GAP;
 const ROW_BUTTON_MAX: f32 = 200.0;
 const ROW_GAP: f32 = 6.0;
+/// Row-mode tray well height (16 pt icon + 1 pt pad + 1 pt bevel each side),
+/// leaving 4 pt clear of the bar's outer edge line at both top and bottom.
+const ROW_WELL_H: f32 = ICON + 2.0 * WELL_PAD + 2.0;
+const ROW_PLATE: f32 = 2.0;
 
+/// The tray's well with `rows` rows of icons: how tall.
 fn well_height(rows: usize) -> f32 {
     rows as f32 * TRAY_PITCH + 2.0 * WELL_PAD
 }
@@ -686,12 +692,19 @@ fn set_folded(on: bool) {
     std::thread::spawn(move || {
         if let Ok(mut c) = Client::connect()
             && let Ok(Reply::Settings { mut settings }) = c.request(&Request::GetSettings)
+            && (!on || settings.deskbar.spot().can_fold())
             && settings.deskbar.folded != on
         {
             settings.deskbar.folded = on;
             let _ = c.request(&Request::SetSettings { settings });
         }
     });
+}
+
+/// The `>>` fold button on the Olo tile: offered only at the top right,
+/// where the folded button sits in the tab row's empty end and covers no window.
+fn fold_button_rect(spot: Spot, tile_y: f32) -> Option<Bounds<Pixels>> {
+    spot.can_fold().then(|| rect(WIDTH - FOLD_W - TRAY_INSET - 1.0, tile_y + 2.0, FOLD_W, TILE_H - 4.0))
 }
 
 /// The fold button's mark in `r`: two chevrons, pointing right (fold
@@ -1946,7 +1959,7 @@ impl Deskbar {
                 self.tiling = s.tiling;
                 self.keys = s.keys;
                 self.unread_dots = s.unread_dots;
-                self.folded = s.folded;
+                self.folded = s.folded && s.spot.can_fold();
                 self.others_collapsed = s.others_collapsed;
                 self.spot = s.spot;
                 self.glances.set(&s.widgets, &proxy);
@@ -2249,7 +2262,7 @@ fn settings_msg(settings: olo_protocol::Settings) -> Msg {
         tiling: settings.tiling,
         keys: settings.keyboard.profile,
         unread_dots: settings.deskbar.unread_dots,
-        folded: settings.deskbar.folded,
+        folded: settings.deskbar.is_folded(),
         others_collapsed: settings.deskbar.others_collapsed,
         spot: settings.deskbar.spot(),
         widgets: widgets_here(settings.deskbar.widgets),
@@ -2739,11 +2752,16 @@ fn upgrade_tip(st: &status::Status) -> String {
 
 /// Opens a Deskbar on `output` (None: where app_server puts it, until the
 /// displays are known).
+/// Initial window height when opening a Deskbar surface for `spot`.
+fn initial_bar_height(spot: Spot) -> f32 {
+    if spot.is_row() { BAR_ROW } else { TILE_H + tray_height(1) }
+}
+
 /// Opens a Deskbar on display `output`.
 fn open_bar(model: Model, output: Option<String>) -> WindowHandle<BarView> {
-    let height = TILE_H + tray_height(1);
     let on = output.clone();
     let spot = model.read().spot;
+    let height = initial_bar_height(spot);
     let options = WindowOptions::new("Deskbar", WIDTH, height).layer("deskbar", LayerShellLayer::Top, spot.anchor()).layer_options(move |l| {
         l.exclusive_zone = row_zone(spot);
         l.keyboard = LayerKeyboard::None;
@@ -3150,6 +3168,54 @@ fn hit(view: &ViewRef<BarView>, key: &str, r: Bounds<Pixels>, tip_text: Option<S
     hit_tipped(view, key, r, tip_text, r)
 }
 
+/// Where a widget's hover card opens relative to `r` for each Deskbar `spot`:
+/// beside the bar toward the desktop in a corner, or below/above the tray icon
+/// in a top or bottom row.
+fn widget_card_place(spot: Spot, r: Bounds<Pixels>) -> (Bounds<Pixels>, tip::TipPlace) {
+    match spot {
+        Spot::TopRight | Spot::BottomRight => (Bounds { origin: point(px(0.0), r.top()), size: size(px(WIDTH), r.size.height) }, tip::TipPlace::Left),
+        Spot::TopLeft | Spot::BottomLeft => (Bounds { origin: point(px(0.0), r.top()), size: size(px(WIDTH), r.size.height) }, tip::TipPlace::Right),
+        Spot::Top => (r, tip::TipPlace::Below),
+        Spot::Bottom => (r, tip::TipPlace::AboveEnd),
+    }
+}
+
+/// Row-mode geometry for the right-hand tray, clock, and icon well, clamped so
+/// a narrow pre-configure frame never produces negative coordinates or overlaps
+/// the Olo tile.
+fn row_tray_layout(bar_w: f32, items: usize) -> (Bounds<Pixels>, Bounds<Pixels>, Bounds<Pixels>) {
+    let avail = (bar_w - ROW_TILE_W).max(0.0);
+    let clock_w = ROW_CLOCK_W.min(avail);
+    let clock_x = (bar_w - clock_w).max(ROW_TILE_W);
+    let max_well_w = (clock_x - TRAY_INSET - ROW_TILE_W).max(0.0);
+    let well_w = (items as f32 * TRAY_PITCH + 2.0 * WELL_PAD).min(max_well_w);
+    let well_x = (clock_x - TRAY_INSET - well_w).max(ROW_TILE_W);
+    let tray_x = (well_x - TRAY_INSET).max(ROW_TILE_W);
+    let tray = rect(tray_x, 0.0, (bar_w - tray_x).max(0.0), BAR_ROW);
+    let clock = rect(clock_x, (BAR_ROW - CLOCK_ROW) / 2.0, clock_w, CLOCK_ROW);
+    let well = rect(well_x, ((BAR_ROW - ROW_WELL_H) / 2.0).floor(), well_w, ROW_WELL_H);
+    (tray, clock, well)
+}
+
+/// Row-mode rectangles for up to `count` application buttons between the tile
+/// and `tray_left`, never negative and separated by `ROW_BUTTON_GAP`.
+fn row_team_rects(tray_left: f32, count: usize) -> Vec<Bounds<Pixels>> {
+    if count == 0 {
+        return Vec::new();
+    }
+    let start = ROW_TILE_W + ROW_GAP;
+    let room = (tray_left - ROW_GAP - start).max(0.0);
+    let max_shown = ((room + ROW_BUTTON_GAP) / ROW_BUTTON_MIN).floor() as usize;
+    if max_shown == 0 {
+        return Vec::new();
+    }
+    let shown = count.min(max_shown);
+    let each = ((room + ROW_BUTTON_GAP) / shown as f32).min(ROW_BUTTON_MAX).floor();
+    let w = (each - ROW_BUTTON_GAP).max(0.0);
+    let top = ((BAR_ROW - ROW_H) / 2.0).floor();
+    (0..shown).map(|i| rect(start + i as f32 * each, top, w, ROW_H)).collect()
+}
+
 /// [`hit`], its text tip opening under `anchor` rather than under `r` (the
 /// Inbox's foot: `olo_kit::glance::inbox_tip_anchor`).
 fn hit_tipped(view: &ViewRef<BarView>, key: &str, r: Bounds<Pixels>, tip_text: Option<String>, anchor: Bounds<Pixels>) -> Element {
@@ -3173,9 +3239,9 @@ fn hit_tipped(view: &ViewRef<BarView>, key: &str, r: Bounds<Pixels>, tip_text: O
                 v.update(cx, move |v, cx| {
                     v.set_hot(&key, on, cx);
                     let card = if on { v.model.read().card(id) } else { None };
-                    let row = Bounds { origin: point(px(0.0), r.top()), size: size(px(WIDTH), r.size.height) };
+                    let (beside, side) = widget_card_place(v.spot, r);
                     match card {
-                        Some(card) => tip::hover_card_beside(cx, key, card, r, row, tip::TipPlace::Left, on),
+                        Some(card) => tip::hover_card_beside(cx, key, card, r, beside, side, on),
                         None => tip::hover(cx, key, "", r, false),
                     }
                 });
@@ -3331,10 +3397,13 @@ impl View for BarView {
         // Its size follows what it shows (the compositor sizes a layer
         // surface): its height by its rows, its width by whether it's
         // folded away (anchored at its corner: it folds to that side).
-        let width = if spot.is_row() { bar_w } else if model.read().folded { FOLDED_W } else { WIDTH };
-        if (height - self.height).abs() > 0.5 || (width - self.width).abs() > 0.5 {
+        let width = if spot.is_row() { bar_w } else if model.read().folded && spot.can_fold() { FOLDED_W } else { WIDTH };
+        let need_resize = (height - self.height).abs() > 0.5 || (!spot.is_row() && (width - self.width).abs() > 0.5);
+        if need_resize {
             (self.height, self.width) = (height, width);
             cx.resize_window(size(px(width), px(height)));
+        } else {
+            self.width = width;
         }
         // (A dot shaking: drawn again next frame.)
         if drawing.animating {
@@ -3382,15 +3451,16 @@ impl Deskbar {
         // to the left.
         let spot = self.spot;
         let (left, bottom, row) = (spot.is_left(), spot.is_bottom(), spot.is_row());
-        // (A row along an edge doesn't fold away.)
-        if self.folded && !row {
+        // (Only the top-right corner folds away: there the button sits in
+        // the tab row's empty end and covers no window.)
+        if self.folded && spot.can_fold() {
             let tile = rect(0.0, 0.0, FOLDED_W, FOLDED_H);
             let hot = pointer.hot("fold");
             d.paint(move |g| {
                 let p = theme::palette();
                 style::vgradient(g, tile, style::tint(p.panel_background, if hot { 0.75 } else { 0.85 }), shade(&p, p.panel_background, 1.04));
                 section_bevel(g, tile, &p);
-                paint_fold(g, tile, !left, c(p.panel_text));
+                paint_fold(g, tile, true, c(p.panel_text));
                 agent::record(g, agent::Node { role: "Button", name: Some(olo_kit::words::tr("Show Deskbar").into()), bounds: tile, enabled: true, clickable: true, ..Default::default() });
             });
             d.hits.push(hit(view, "fold", tile, Some(olo_kit::words::tr("Show Deskbar").into())).on_any_button(|e, _| {
@@ -3439,24 +3509,17 @@ impl Deskbar {
             }));
         }
 
-        // At the tile's outer end (its right, or its left on the left),
-        // the little button that folds Deskbar away to that edge (the
-        // windows take its room): quiet until the pointer is on it.
-        // (None on a row.)
-        if !row {
-            // (In from the edge so that its mark's points end where the
-            // time and the workspace's mark do, a device pixel past them
-            // at the most, as a point reads level with a straight edge;
-            // they ended three points past.)
-            let fold_x = if left { TRAY_INSET + 1.0 } else { WIDTH - FOLD_W - TRAY_INSET - 1.0 };
-            let fold = rect(fold_x, tile_y + 2.0, FOLD_W, TILE_H - 4.0);
+        // At the tile's right end, the little button that folds Deskbar
+        // away to the right edge (the windows take its room): quiet until
+        // the pointer is on it. Offered only at the top right.
+        if let Some(fold) = fold_button_rect(spot, tile_y) {
             let hot = pointer.hot("fold");
             d.paint(move |g| {
                 let p = theme::palette();
                 if hot {
                     style::fill_rect(g, style::snap(g, fold), c(p.panel_text).opacity(0.10));
                 }
-                paint_fold(g, fold, left, if hot { c(p.panel_text) } else { style::disabled_text(&p) });
+                paint_fold(g, fold, false, if hot { c(p.panel_text) } else { style::disabled_text(&p) });
                 agent::record(g, agent::Node { role: "Button", name: Some(olo_kit::words::tr("Hide Deskbar").into()), bounds: fold, enabled: true, clickable: true, ..Default::default() });
             });
             d.hits.push(hit(view, "fold", fold, Some(olo_kit::words::tr("Hide Deskbar").into())).on_any_button(|e, cx| {
@@ -3517,11 +3580,7 @@ impl Deskbar {
         let rows = if row { 1 } else { items.div_ceil(fit) };
         let per_row = if row { items.max(1) } else { items.div_ceil(rows.max(1)).max(1) };
         let (tray, clock_row, well) = if row {
-            let clock_row = rect(bar_w - ROW_CLOCK_W, (BAR_ROW - CLOCK_ROW) / 2.0, ROW_CLOCK_W, CLOCK_ROW);
-            let well_w = items as f32 * TRAY_PITCH + 2.0 * WELL_PAD;
-            let well = rect(bar_w - ROW_CLOCK_W - TRAY_INSET - well_w, ((BAR_ROW - well_height(1)) / 2.0).floor(), well_w, well_height(1));
-            let start = f32::from(well.left()) - TRAY_INSET;
-            (rect(start, 0.0, bar_w - start, BAR_ROW), clock_row, well)
+            row_tray_layout(bar_w, items)
         } else {
             (rect(0.0, tray_y, WIDTH, tray_height(rows)), rect(0.0, tray_y + (CLOCK_H - CLOCK_ROW) / 2.0, WIDTH, CLOCK_ROW), rect(TRAY_INSET, tray_y + CLOCK_H, well_w, well_height(rows)))
         };
@@ -3575,13 +3634,14 @@ impl Deskbar {
                 let in_row = (items - r * per_row).min(per_row);
                 let inset = (TRAY_PITCH - ICON) / 2.0;
                 if row {
-                    return rect(f32::from(well.left()) + WELL_PAD + i as f32 * TRAY_PITCH + inset, f32::from(well.top()) + WELL_PAD + inset, ICON, ICON);
+                    return rect(f32::from(well.left()) + WELL_PAD + i as f32 * TRAY_PITCH + inset, f32::from(well.center().y) - ICON / 2.0, ICON, ICON);
                 }
                 let left = TRAY_INSET + ((well_w - in_row as f32 * TRAY_PITCH) / 2.0).floor();
                 rect(left + col as f32 * TRAY_PITCH + inset, tray_y + CLOCK_H + WELL_PAD + r as f32 * TRAY_PITCH + inset, ICON, ICON)
             })
             .collect();
         let mut slot = slots.into_iter();
+        let plate = if row { ROW_PLATE } else { PLATE };
         // A tray item: its glyph drawn (lit while hot or its menu is
         // open), its tip, and what the pointer does on it.
         let mut tray_item = |d: &mut Drawing, id: &str, tip_text: String, draw: Box<dyn Fn(&mut Painter, Bounds<Pixels>)>| -> (Bounds<Pixels>, Element) {
@@ -3598,12 +3658,12 @@ impl Deskbar {
             d.paint(move |g| {
                 if lit {
                     let p = theme::palette();
-                    style::fill_rect(g, expand(r, PLATE), c(p.menu_selected_background));
+                    style::fill_rect(g, expand(r, plate), c(p.menu_selected_background));
                 }
                 draw(g, r);
-                agent::record(g, agent::Node { role: "Button", name: Some(said.clone().into()), bounds: expand(r, PLATE), enabled: true, clickable: true, ..Default::default() });
+                agent::record(g, agent::Node { role: "Button", name: Some(said.clone().into()), bounds: expand(r, plate), enabled: true, clickable: true, ..Default::default() });
             });
-            (r, hit(view, &key, expand(r, PLATE), Some(tip_text)))
+            (r, hit(view, &key, expand(r, plate), Some(tip_text)))
         };
         // The live widgets first, as BeOS's ProcessController sat at the
         // tray's left.
@@ -4083,12 +4143,16 @@ impl Deskbar {
             let on = display.as_deref();
             let ws = self.showing(on);
             let teams = self.teams(on, Some(ws));
-            let start = ROW_TILE_W + ROW_GAP;
-            let room = (f32::from(tray.left()) - ROW_GAP - start).max(0.0);
-            let each = (room / teams.len().max(1) as f32).min(ROW_BUTTON_MAX).floor();
-            let top = ((BAR_ROW - ROW_H) / 2.0).floor();
-            for (i, team) in teams.iter().enumerate() {
-                self.team_row(&mut d, &p, rect(start + i as f32 * each, top, each - 2.0, ROW_H), team, on, Some(ws), pointer, view, &model, cx);
+            let strip = rect(ROW_TILE_W, 0.0, (f32::from(tray.left()) - ROW_TILE_W).max(0.0), BAR_ROW);
+            d.paint(move |g| {
+                let p = theme::palette();
+                style::fill_rect(g, strip, c(p.panel_background));
+                let sep = shade(&p, p.panel_background, 1.25);
+                style::vline_left_of(g, px(ROW_TILE_W), px(0.0), px(BAR_ROW), sep);
+                style::vline(g, tray.left(), px(0.0), px(BAR_ROW), sep);
+            });
+            for (team, button_r) in teams.iter().zip(row_team_rects(f32::from(tray.left()), teams.len())) {
+                self.team_row(&mut d, &p, button_r, team, on, Some(ws), pointer, view, &model, cx);
             }
             d.paint(move |g| {
                 let p = theme::palette();
@@ -4428,6 +4492,7 @@ impl Deskbar {
         // Files dragged onto an application open with it: lit while
         // they're over it.
         let drop_here = takes_drops && cx.files_dragged_over() && pointer.hot(&key);
+        let in_row = self.spot.is_row();
         d.paint(move |g| {
             let p = theme::palette();
             let selected = open || drop_here || (chosen && lit);
@@ -4442,15 +4507,31 @@ impl Deskbar {
             } else if focused {
                 // The active application sits slightly recessed.
                 style::fill_rect(g, r, shade(&p, ground, 1.1));
-                style::hline(g, r.left(), r.right(), r.top(), shade(&p, ground, 1.25));
+                if !in_row {
+                    style::hline(g, r.left(), r.right(), r.top(), shade(&p, ground, 1.25));
+                }
             } else if hovered {
                 style::fill_rect(g, r, style::tint(ground, 0.8));
+            } else if in_row {
+                style::fill_rect(g, r, shade(&p, ground, 1.03));
             }
-            // (The wash's own edge is the chosen row's.)
-            if !chosen {
+            // (The wash's own edge is the chosen row's; horizontal row buttons
+            // sit inside the bar without a column separator under them.)
+            if !chosen && !in_row {
                 style::hline_above(g, r.left(), r.right(), r.bottom(), shade(&p, ground, 1.14));
             }
-            let icon_r = rect(f32::from(r.left()) + ICON_INSET, f32::from(r.center().y) - ICON / 2.0, ICON, ICON);
+            // The room the dot takes at the row's right end (one, red or
+            // blue).
+            let dots = notes.unwrap_or_default();
+            let dot_room = if dots.notes.is_some() || dots.unread { NOTE_DOT + NOTE_DOT_GAP } else { 0.0 };
+            let text_x = f32::from(r.left()) + ICON_INSET + ICON + 8.0;
+            let max_w = f32::from(r.right()) - text_x - 6.0 - dot_room;
+            let icon_x = if max_w > 0.0 {
+                f32::from(r.left()) + ICON_INSET
+            } else {
+                (f32::from(r.left()) + ((f32::from(r.size.width) - dot_room - ICON) / 2.0).floor()).max(f32::from(r.left()))
+            };
+            let icon_r = rect(icon_x, f32::from(r.center().y) - ICON / 2.0, ICON, ICON);
             let opacity = if hidden { 120.0 / 255.0 } else { 1.0 };
             let drawn = icon.as_deref().is_some_and(|i| icons::paint_faded(g, icon_r, i, opacity));
             if !drawn {
@@ -4466,13 +4547,9 @@ impl Deskbar {
                 c(p.panel_text)
             };
             let font = style::ui_font(if focused { FontWeight::BOLD } else { FontWeight::NORMAL });
-            // The room the dot takes at the row's right end (one, red or
-            // blue).
-            let dots = notes.unwrap_or_default();
-            let dot_room = if dots.notes.is_some() || dots.unread { NOTE_DOT + NOTE_DOT_GAP } else { 0.0 };
-            let text_x = f32::from(icon_r.right()) + 8.0;
-            let max_w = f32::from(r.right()) - text_x - 6.0 - dot_room;
-            style::label_fit(g, px(text_x), r.center().y, Align::Left, name.clone(), style::PLAIN_SIZE, font, text_color, px(max_w));
+            if max_w > 0.0 {
+                style::label_fit(g, px(text_x), r.center().y, Align::Left, name.clone(), style::PLAIN_SIZE, font, text_color, px(max_w));
+            }
             let scale = g.scale_factor();
             let tau = std::f32::consts::TAU;
             // (Whole device pixels: the shake too, so the edge stays sharp.)
@@ -4517,13 +4594,15 @@ impl Deskbar {
                 let scale = g.scale_factor();
                 let snap = |v: f32| (v * scale).round() / scale;
                 let (left, right) = (snap(f32::from(icon_r.right()) + 8.0), snap(f32::from(r.right()) - NOTE_DOT_INSET));
-                // (Clear of the names' descenders, a device pixel above the
-                // row's line.)
-                let bottom = snap(f32::from(r.bottom())) - 2.0 / scale;
-                let track = Bounds::from_corners(point(px(left), px(bottom - 2.0)), point(px(right), px(bottom)));
-                style::fill_rect(g, track, shade(&p, p.panel_background, 1.2));
-                let fill_to = snap(left + (right - left) * done as f32);
-                style::fill_rect(g, Bounds::from_corners(track.origin, point(px(fill_to), px(bottom))), c(p.keyboard_navigation));
+                if right > left {
+                    // (Clear of the names' descenders, a device pixel above the
+                    // row's line.)
+                    let bottom = snap(f32::from(r.bottom())) - 2.0 / scale;
+                    let track = Bounds::from_corners(point(px(left), px(bottom - 2.0)), point(px(right), px(bottom)));
+                    style::fill_rect(g, track, shade(&p, p.panel_background, 1.2));
+                    let fill_to = snap(left + (right - left) * done as f32);
+                    style::fill_rect(g, Bounds::from_corners(track.origin, point(px(fill_to), px(bottom))), c(p.keyboard_navigation));
+                }
             }
             agent::record(
                 g,
@@ -5435,7 +5514,7 @@ fn main() {
             keys: KeyboardProfile::default(),
             unread_dots: true,
             folded: false,
-            spot: Spot::default(),
+            spot: olo_kit::settings::current().map(|s| s.deskbar.spot()).unwrap_or_default(),
             over_tray: HashMap::new(),
             others_collapsed: false,
             others_shown: Default::default(),
@@ -5696,5 +5775,87 @@ mod tests {
         let restored = notifications_undo_clear_on(&client, None, &batch).unwrap();
         assert_eq!(restored, vec![17, 18]);
         assert_eq!(*log.lock().unwrap(), vec!["ClearMany:true:[(17, 100), (18, 200)]", "UndoClear:batch-xyz"]);
+    }
+
+    #[test]
+    fn row_deskbar_opens_at_row_height_and_clamps_narrow_frames() {
+        // Row spots open at BAR_ROW, corner spots at column initial height.
+        for row in [Spot::Top, Spot::Bottom] {
+            assert_eq!(initial_bar_height(row), BAR_ROW);
+        }
+        for corner in [Spot::TopRight, Spot::TopLeft, Spot::BottomRight, Spot::BottomLeft] {
+            assert_eq!(initial_bar_height(corner), TILE_H + tray_height(1));
+        }
+        // Row clock has the same room as the column clock (seconds + localized dates fit).
+        const { assert!(ROW_CLOCK_W >= WIDTH) };
+
+        // Pre-configure transition frame (column WIDTH = 172 before compositor widens row):
+        // no negative coordinates, no tile overlap, no negative button widths.
+        let (tray, clock, well) = row_tray_layout(WIDTH, 8);
+        assert!(f32::from(tray.left()) >= ROW_TILE_W);
+        assert!(f32::from(well.left()) >= ROW_TILE_W);
+        assert!(f32::from(clock.left()) >= ROW_TILE_W);
+        assert!(f32::from(tray.size.width) >= 0.0 && f32::from(well.size.width) >= 0.0 && f32::from(clock.size.width) >= 0.0);
+        assert!(row_team_rects(f32::from(tray.left()), 5).is_empty());
+
+        // Wide row (1280 pt) with 0, 4, and 40 apps: non-overlapping, within bounds, >= ROW_BUTTON_MIN - ROW_BUTTON_GAP.
+        let (tray, clock, well) = row_tray_layout(1280.0, 6);
+        assert_eq!(f32::from(clock.size.width), ROW_CLOCK_W);
+        assert!(f32::from(well.right()) <= f32::from(clock.left()));
+        // Well sits at least 4 pt clear of both outer bar edges (y = 1 and y = BAR_ROW - 1).
+        assert!(f32::from(well.top()) - 1.0 >= 4.0);
+        assert!((BAR_ROW - 1.0) - f32::from(well.bottom()) >= 4.0);
+        assert!(row_team_rects(f32::from(tray.left()), 0).is_empty());
+        let four = row_team_rects(f32::from(tray.left()), 4);
+        assert_eq!(four.len(), 4);
+        assert_eq!(f32::from(four[0].size.width), ROW_BUTTON_MAX - ROW_BUTTON_GAP);
+        assert_eq!(f32::from(four[1].left() - four[0].right()), ROW_BUTTON_GAP);
+        let many = row_team_rects(f32::from(tray.left()), 40);
+        assert!(!many.is_empty() && many.len() < 40);
+        for b in &many {
+            assert!(f32::from(b.left()) >= ROW_TILE_W + ROW_GAP);
+            assert!(f32::from(b.right()) <= f32::from(tray.left()) - ROW_GAP + 0.01);
+            assert!(f32::from(b.size.width) >= ROW_BUTTON_MIN - ROW_BUTTON_GAP);
+        }
+    }
+
+    #[test]
+    fn widget_hover_cards_open_toward_the_desktop() {
+        let r = rect(950.0, 7.0, 16.0, 16.0);
+        for right in [Spot::TopRight, Spot::BottomRight] {
+            let (beside, side) = widget_card_place(right, r);
+            assert_eq!(side, tip::TipPlace::Left);
+            assert_eq!(f32::from(beside.size.width), WIDTH);
+        }
+        for left in [Spot::TopLeft, Spot::BottomLeft] {
+            let (beside, side) = widget_card_place(left, r);
+            assert_eq!(side, tip::TipPlace::Right);
+            assert_eq!(f32::from(beside.size.width), WIDTH);
+        }
+        assert_eq!(widget_card_place(Spot::Top, r), (r, tip::TipPlace::Below));
+        assert_eq!(widget_card_place(Spot::Bottom, r), (r, tip::TipPlace::AboveEnd));
+    }
+
+    #[test]
+    fn fold_button_and_folded_startup_only_at_top_right() {
+        for spot in Spot::ALL {
+            let offered = fold_button_rect(spot, 0.0).is_some();
+            assert_eq!(offered, spot == Spot::TopRight, "fold button presence for {spot:?}");
+        }
+        for (wire, spot) in [
+            ("top-right", Spot::TopRight),
+            ("top-left", Spot::TopLeft),
+            ("bottom-right", Spot::BottomRight),
+            ("bottom-left", Spot::BottomLeft),
+            ("top", Spot::Top),
+            ("bottom", Spot::Bottom),
+        ] {
+            let s: olo_protocol::Settings = serde_json::from_str(&format!(r#"{{"deskbar":{{"place":"{wire}","folded":true}}}}"#)).unwrap();
+            let Msg::Settings(msg) = settings_msg(s) else {
+                panic!("expected Msg::Settings");
+            };
+            assert_eq!(msg.spot, spot);
+            assert_eq!(msg.folded, spot == Spot::TopRight, "startup folded for {spot:?}");
+        }
     }
 }

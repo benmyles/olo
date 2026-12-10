@@ -4594,6 +4594,9 @@ Deskbar
 Deskbar clock
 Deskbar 时钟
 
+Deskbar folds only at the top right, where it covers no window.
+Deskbar 只能在右上角折叠，那里不会遮挡窗口。
+
 Deskbar shows: {}
 Deskbar 显示：{}
 

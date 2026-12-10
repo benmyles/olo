@@ -32,25 +32,35 @@ const DESKBAR_WIDTH: f32 = 172.0;
 /// Room left for the Deskbar as a row along the top or bottom (its height).
 const DESKBAR_ROW: f32 = olo_kit::metrics::DESKBAR_ROW_HEIGHT;
 
-/// Where Deskbar is (app_server's settings, followed by
-/// [`follow_deskbar`]): the icons keep out of its room.
+/// Where Deskbar is (app_server's settings, updated through [`set_deskbar_spot`]):
+/// the icons keep out of its room.
 static DESKBAR: std::sync::Mutex<Spot> = std::sync::Mutex::new(Spot::TopRight);
 
-/// Follow where Deskbar is, calling `moved` when it moves (the desktop
-/// drawn again, its icons out of its way). Once for the app.
-pub fn follow_deskbar(moved: impl Fn() + Send + 'static) {
-    static STARTED: std::sync::Once = std::sync::Once::new();
-    STARTED.call_once(|| {
-        olo_kit_base::settings::watch(move |settings| {
-            let spot = settings.deskbar.spot();
-            let mut at = DESKBAR.lock().unwrap_or_else(|e| e.into_inner());
-            if *at != spot {
-                *at = spot;
-                drop(at);
-                moved();
-            }
-        });
-    });
+/// Records where Deskbar is now; returns `true` when it moved so the open
+/// desktop window can redraw.
+pub fn set_deskbar_spot(spot: Spot) -> bool {
+    let mut at = DESKBAR.lock().unwrap_or_else(|e| e.into_inner());
+    if *at == spot {
+        return false;
+    }
+    *at = spot;
+    true
+}
+
+/// Default cell for the Trash: in the screen's bottom-right corner unless
+/// Deskbar occupies that corner (`BottomRight`: left of the column at the
+/// bottom; `Bottom`: above the row).
+fn trash_cell(screen: Bounds<Pixels>, spot: Spot) -> Bounds<Pixels> {
+    let cell = size(px(ICON_CELL.0), px(ICON_CELL.1));
+    let right = match spot {
+        Spot::BottomRight => screen.right() - px(DESKBAR_WIDTH),
+        _ => screen.right(),
+    };
+    let bottom = match spot {
+        Spot::Bottom => screen.bottom() - px(DESKBAR_ROW),
+        _ => screen.bottom(),
+    };
+    Bounds { origin: point(right - px(EDGE) - cell.width, bottom - px(EDGE) - cell.height), size: cell }
 }
 
 /// The part of `screen` the icons are laid out in: all of it but
@@ -423,7 +433,8 @@ impl Desktop {
     fn cells(&self, screen: Bounds<Pixels>) -> Vec<Bounds<Pixels>> {
         // (The grid and the Trash out of Deskbar's room; icons placed
         // by hand stay where they were put.)
-        let room = room(screen, *DESKBAR.lock().unwrap_or_else(|e| e.into_inner()));
+        let spot = *DESKBAR.lock().unwrap_or_else(|e| e.into_inner());
+        let room = room(screen, spot);
         let n = self.items.len() + 1;
         let cell = size(px(ICON_CELL.0), px(ICON_CELL.1));
         let placed = |i: usize| {
@@ -437,7 +448,7 @@ impl Desktop {
         };
         let mut cells: Vec<Option<Bounds<Pixels>>> = (0..n).map(placed).collect();
         if cells[n - 1].is_none() {
-            cells[n - 1] = Some(Bounds { origin: point(room.right() - px(EDGE) - cell.width, room.bottom() - px(EDGE) - cell.height), size: cell });
+            cells[n - 1] = Some(trash_cell(screen, spot));
         }
         // (What the grid goes round: the icons placed by hand and the
         // Trash, not the grid's own, which past the last column that
@@ -1109,5 +1120,33 @@ mod tests {
         // A screen with room for one row and one column.
         let tiny = room(Bounds { origin: point(px(0.0), px(0.0)), size: size(px(300.0), px(130.0)) }, Spot::TopRight);
         assert_eq!(grid_slot(7, tiny), grid_slot(0, tiny));
+    }
+
+    #[test]
+    fn trash_stays_in_bottom_right_except_when_deskbar_takes_it() {
+        let screen = Bounds { origin: point(px(0.0), px(0.0)), size: size(px(1280.0), px(800.0)) };
+        let corner = Bounds { origin: point(px(1280.0 - EDGE - ICON_CELL.0), px(800.0 - EDGE - ICON_CELL.1)), size: size(px(ICON_CELL.0), px(ICON_CELL.1)) };
+
+        // Wherever Deskbar isn't in the bottom-right corner, Trash stays put.
+        for spot in [Spot::TopRight, Spot::TopLeft, Spot::BottomLeft, Spot::Top] {
+            assert_eq!(trash_cell(screen, spot), corner, "Trash should stay in bottom-right for {spot:?}");
+        }
+        // BottomRight: left of Deskbar's column, at the bottom.
+        let br = trash_cell(screen, Spot::BottomRight);
+        assert_eq!(br.right(), px(1280.0 - DESKBAR_WIDTH - EDGE));
+        assert_eq!(br.bottom(), px(800.0 - EDGE));
+        // Bottom: above Deskbar's row, at the right.
+        let b = trash_cell(screen, Spot::Bottom);
+        assert_eq!(b.right(), px(1280.0 - EDGE));
+        assert_eq!(b.bottom(), px(800.0 - DESKBAR_ROW - EDGE));
+    }
+
+    #[test]
+    fn set_deskbar_spot_reports_only_moves() {
+        let _ = set_deskbar_spot(Spot::TopRight);
+        assert!(!set_deskbar_spot(Spot::TopRight));
+        assert!(set_deskbar_spot(Spot::Bottom));
+        assert!(!set_deskbar_spot(Spot::Bottom));
+        assert!(set_deskbar_spot(Spot::TopRight));
     }
 }

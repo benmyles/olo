@@ -27258,29 +27258,54 @@ each, namespace `deskbar`, no keyboard: its menus take the keys as they
 open), on olo-kit.
 
 **Where it is** (`deskbar.place`, a `deskbar::Spot`; Preferences ▸
-Deskbar ▸ Place): a column in any corner, or a row along the top or the
-bottom, as BeOS's could be put. Each bar is the same layer surface moved
-(`set_layer_place`: its anchors from `Spot::anchor`, and for a row an
-exclusive zone of `metrics::DESKBAR_ROW_HEIGHT`), never opened again.
-- *A column* stops the windows beside it (`usable_area`, which leaves a
-  row out: its zone keeps its edge). On the left its fold button is at
-  the tile's left and folds it to the left; its edge line is on the side
-  facing the desktop. At the bottom it stacks upward as BeOS's did: the
-  foot widgets, the applications and the tray's widgets, then the tray,
-  then the tile in the corner. Where the tray and the tile go hangs on
-  the height of what's over them, so `draw_bar` places them by what the
-  last frame measured (`over_tray`) and says when that was wrong: the
-  bar is drawn again in the same frame (only when it grew or shrank).
+Deskbar ▸ Place, shown first in that pane): a column in any corner, or
+a row along the top or the bottom, as BeOS's could be put. `open_bar`
+reads the saved spot from `olo_kit::settings::current()` and opens rows
+at `BAR_ROW` (`initial_bar_height`). Moving Deskbar reuses the same
+layer surface (`set_layer_place`: anchors from `Spot::anchor`, exclusive
+zone `metrics::DESKBAR_ROW_HEIGHT` for a row), and `WaylandWindow::resize`
+preserves compositor-owned axes on stretched layer surfaces
+(`keep_stretched_layer_axes`) so an async resize during reload or a
+corner-to-row switch cannot clobber the display width.
+- *A column* stops windows beside it (`usable_area_with_deskbar`, which
+  ignores any layer surface with `ExclusiveZone::Exclusive(_)` so rows
+  never trim horizontal width at fractional scales or on transition
+  frames). Its edge line sits on the side facing the desktop. Deskbar
+  folds only at the top right (`Spot::can_fold`), where its folded
+  button sits in the tab row's empty end and covers no window: elsewhere
+  the tile omits the `>>` fold button (`fold_button_rect`), `⌃⌘D` does
+  nothing (`toggle_deskbar_folded`), Command Palette disables `Hide
+  Deskbar` with that reason (`deskbar_fold_item`), Preferences ▸ Deskbar
+  ▸ Place shows that note, and `normalize_folded` clears `folded` on
+  load or when moving a folded Deskbar off the top right. At the bottom
+  it stacks upward as BeOS's did: the foot widgets, the applications and
+  the tray's widgets, then the tray, then the tile in the corner. Where
+  the tray and the tile go hangs on the height of what's over them, so
+  `draw_bar` places them by what the last frame measured (`over_tray`)
+  and redraws in the same frame when that changed. Widget hover cards
+  open toward the desktop from each spot (`widget_card_place`: left on
+  right corners, right on left corners, below on a top row, above-end on
+  a bottom row).
 - *A row* (`BAR_ROW` tall, as wide as its display) has the tile at its
-  left, the applications of the workspace its display shows as buttons
-  sharing the room (`team_row` in a rectangle of the row, up to
-  `ROW_BUTTON_MAX`), and the tray's icons in one line before the clock.
-  It doesn't fold, and shows no widgets or other workspaces.
-- `place` is an `Option`: a client from before it sends none, and
-  app_server keeps its own (`keep_omitted_rex_settings`). Notifications
-  take the top right while Deskbar is in the bottom right
-  (`follow_deskbar`, through `olo_kit_base::settings::watch`), and the
-  desktop's icons keep out of its room (Tracker's `desktop::room`). One
+  left, the active workspace's applications as buttons sharing the
+  middle (`row_team_rects`, separated by `metrics::TIGHT`, clamped on
+  narrow frames, up to `ROW_BUTTON_MAX`), and the tray's icons in a
+  20 pt well (`ROW_WELL_H`) before a `WIDTH`-wide clock (`ROW_CLOCK_W`)
+  so `show_seconds` and localized dates fit without clipping. A row
+  does not fold and shows no widgets or other workspaces.
+- `place` is an `Option`: `DeskbarSettings::default()` sets
+  `Some(Spot::TopRight)` so Preferences' Defaults and Revert reset it,
+  while JSON omitting `"place"` (or `"deskbar"`) deserializes as `None`
+  so `keep_omitted_rex_settings` keeps app_server's current place for
+  older clients and `load_settings` normalizes saved files on load
+  (`normalize_loaded_settings`). Notifications move to the top right
+  while Deskbar is in the bottom right (`follow_deskbar`, through
+  `olo_kit_base::settings::watch`). Tracker routes Deskbar moves from
+  its `settings::watch` through `Hub` (`ToHub::Deskbar`,
+  `desktop::set_deskbar_spot`) so recreated desktop windows update too;
+  the grid avoids `desktop::room`, and the Trash stays in the screen's
+  bottom-right corner (`trash_cell`) except when Deskbar occupies that
+  corner (`BottomRight` or `Bottom`). One
 model (`Deskbar`: app_server's windows, workspaces and displays as
 events say, the tray's status, other programs' tray items and launcher
 badges) behind a lock (`Model`), kept by the app's looper (`Hub`:

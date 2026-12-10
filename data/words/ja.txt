@@ -4594,6 +4594,9 @@ Deskbar
 Deskbar clock
 Deskbarの時計
 
+Deskbar folds only at the top right, where it covers no window.
+Deskbarを折りたためるのは、ウインドウを隠さない右上だけです。
+
 Deskbar shows: {}
 Deskbarの表示：{}
 

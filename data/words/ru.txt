@@ -4681,6 +4681,9 @@ Deskbar
 Deskbar clock
 Часы Deskbar
 
+Deskbar folds only at the top right, where it covers no window.
+Deskbar сворачивается только в правом верхнем углу, где он не закрывает окна.
+
 Deskbar shows: {}
 В Deskbar: {}
 

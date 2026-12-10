@@ -1529,6 +1529,7 @@ Deselect All Screens
 DeskCalc
 Deskbar
 Deskbar clock
+Deskbar folds only at the top right, where it covers no window.
 Deskbar shows: {}
 Deskbar:
 Deskbar: a {} widget measured “{}”, which this computer hasn't; it measures {} instead.

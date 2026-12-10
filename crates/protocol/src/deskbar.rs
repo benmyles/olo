@@ -52,13 +52,17 @@ pub struct DeskbarSettings {
     /// Where it is on each display ([`Spot`]); `None` from a client
     /// built before it could move (app_server keeps the place it has),
     /// and read as the top right.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default = "omitted_place", skip_serializing_if = "Option::is_none")]
     pub place: Option<Spot>,
+}
+
+fn omitted_place() -> Option<Spot> {
+    None
 }
 
 impl Default for DeskbarSettings {
     fn default() -> Self {
-        DeskbarSettings { widgets: Vec::new(), unread_dots: true, folded: false, others_collapsed: false, place: None }
+        DeskbarSettings { widgets: Vec::new(), unread_dots: true, folded: false, others_collapsed: false, place: Some(Spot::TopRight) }
     }
 }
 
@@ -110,6 +114,13 @@ impl Spot {
         matches!(self, Spot::TopLeft | Spot::BottomLeft)
     }
 
+    /// Whether Deskbar can fold away at this spot: only at the top right,
+    /// where its folded button sits in the tab row's empty end and covers
+    /// no window.
+    pub fn can_fold(self) -> bool {
+        self == Spot::TopRight
+    }
+
     /// The edges its layer surface is anchored to: top, bottom, left,
     /// right (a row both left and right, as wide as the display).
     pub fn anchor(self) -> (bool, bool, bool, bool) {
@@ -125,9 +136,29 @@ impl Spot {
 }
 
 impl DeskbarSettings {
+    /// Deserializing a `Settings` JSON that omitted the `deskbar` field
+    /// altogether leaves `place` as `None` so app_server preserves its current
+    /// placement.
+    pub(crate) fn deserialized_omitted() -> Self {
+        Self { place: None, ..Self::default() }
+    }
+
     /// Where it is: [`Self::place`], the top right if unsaid.
     pub fn spot(&self) -> Spot {
         self.place.unwrap_or_default()
+    }
+
+    /// Whether Deskbar is folded: `false` everywhere except [`Spot::TopRight`].
+    pub fn is_folded(&self) -> bool {
+        self.folded && self.spot().can_fold()
+    }
+
+    /// Clears `folded` whenever Deskbar is not at [`Spot::TopRight`], so
+    /// saved and loaded settings never keep `folded = true` where folding is off.
+    pub fn normalize_folded(&mut self) {
+        if !self.spot().can_fold() {
+            self.folded = false;
+        }
     }
 
     /// An id no widget has.
