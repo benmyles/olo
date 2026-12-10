@@ -38,12 +38,15 @@
 set -eu
 cd "$(dirname "$0")/.."
 OUT=${1:-target/dist}
+# The build's programs: where cargo put them (CARGO_TARGET_DIR, as in a
+# release container that keeps its build cache outside the tree).
+REL=${CARGO_TARGET_DIR:-target}/release
 ARCH=$(uname -m)
 VERSION="$(date -u +%Y.%m.%d)-$(git rev-parse --short=8 HEAD)"
 STAGE="$OUT/stage"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/olo/bin" "$STAGE/olo/share/olo/themes" "$STAGE/olo/system"
-for b in target/release/olo-*; do
+for b in "$REL"/olo-*; do
     [ -x "$b" ] && [ -f "$b" ] || continue
     name=$(basename "$b")
     # (Not the scheduler, scx_lavd as Olo carries it: a GPL program is
@@ -56,15 +59,15 @@ for b in target/release/olo-*; do
     case "$name" in *.*) continue ;; olo-installer | olo-scx-lavd | olo-rex-link) continue ;; esac
     strip -o "$STAGE/olo/bin/$name" "$b"
 done
-if [ -x target/release/of ] && [ -f target/release/of ]; then
-    strip -o "$STAGE/olo/bin/oa" target/release/of
+if [ -x "$REL"/of ] && [ -f "$REL"/of ]; then
+    strip -o "$STAGE/olo/bin/oa" "$REL"/of
 fi
-strip -o "$STAGE/olo/bin/pam_olo_keyring.so" target/release/libpam_olo_keyring.so
+strip -o "$STAGE/olo/bin/pam_olo_keyring.so" "$REL"/libpam_olo_keyring.so
 # Face unlock's PAM module, beside the programs, where Preferences ▸
 # Security looks for it to install (with olo-faced and the models,
 # share/olo/face): a released Olo had neither, and its Face Unlock
 # said "isn't in this build".
-strip -o "$STAGE/olo/bin/libpam_olo_face.so" target/release/libpam_olo_face.so
+strip -o "$STAGE/olo/bin/libpam_olo_face.so" "$REL"/libpam_olo_face.so
 # Olo's data, as an upgrade installs it (crates/session/src/upgrade.rs,
 # sync_data), never a folder whole: the tree also holds what the
 # pictures are made from (data/icons/src, the wallpapers' src: 2.5 GB,
@@ -115,8 +118,8 @@ tar -C "$OUT/stage-wallpapers" --owner=0 --group=0 --numeric-owner --sort=name -
 # (Read, not sourced: os-release has a VERSION of its own.)
 OS_ID=$(sed -n 's/^ID=//p' /etc/os-release 2>/dev/null | tr -d '"')
 OS_VERSION=$(sed -n 's/^VERSION_ID=//p' /etc/os-release 2>/dev/null | tr -d '"')
-if [ -x target/release/olo-deb ] && [ "$OS_ID" = ubuntu ] && [ "$OS_VERSION" = 26.04 ]; then
-    target/release/olo-deb --stage "$STAGE/olo" --wallpapers "$OUT/stage-wallpapers/olo" \
+if [ -x "$REL"/olo-deb ] && [ "$OS_ID" = ubuntu ] && [ "$OS_VERSION" = 26.04 ]; then
+    "$REL"/olo-deb --stage "$STAGE/olo" --wallpapers "$OUT/stage-wallpapers/olo" \
         --version "$(date -u +%Y.%m.%d.%H%M%S)+g$(git rev-parse --short=8 HEAD)~ubuntu26.04" --arch "$ARCH" \
         --maintainer "$(git log -1 --format='%an <%ae>')" --mtime "$(git log -1 --format=%ct)" --out "$OUT"
     (cd "$OUT" && for deb in olo_*.deb olo-wallpapers_*.deb; do sha256sum "$deb" > "$deb.sha256"; done)
@@ -132,14 +135,14 @@ for f in "$BUNDLE" "$WALLPAPERS" $(cd "$OUT" && ls olo_*.deb olo-wallpapers_*.de
         exit 1
     fi
 done
-strip -o "$OUT/olo-installer-$ARCH" target/release/olo-installer
+strip -o "$OUT/olo-installer-$ARCH" "$REL"/olo-installer
 (cd "$OUT" && sha256sum "olo-installer-$ARCH" > "olo-installer-$ARCH.sha256")
 (cd "$OUT" && sha512sum "olo-installer-$ARCH" > "olo-installer-$ARCH.sha512")
 # Standalone Olo Agent Armada desktop AppImage (for non-Olo Linux Wayland desktops)
 # plus host daemon (`olo-armadad`) and `oa` CLI binaries.
-if [ -x target/release/olo-armada ] && [ -f target/release/olo-armada ]; then
+if [ -x "$REL"/olo-armada ] && [ -f "$REL"/olo-armada ]; then
     APPIMG="Olo-Agent-Armada-$ARCH.AppImage"
-    if bash tools/package-armada-appimage.sh target/release/olo-armada "$OUT/$APPIMG"; then
+    if bash tools/package-armada-appimage.sh "$REL"/olo-armada "$OUT/$APPIMG"; then
         (cd "$OUT" && sha256sum "$APPIMG" > "$APPIMG.sha256" && sha512sum "$APPIMG" > "$APPIMG.sha512")
     fi
 fi
@@ -155,9 +158,9 @@ for host in x86_64 aarch64; do
         dst="${pair#*:}"
         if [ -x "$carried/$name" ] && [ -f "$carried/$name" ]; then
             cp "$carried/$name" "$OUT/$dst"
-        elif [ "$host" = "$ARCH" ] && [ -x "target/release/$name" ] && [ -f "target/release/$name" ]; then
+        elif [ "$host" = "$ARCH" ] && [ -x "$REL/$name" ] && [ -f "$REL/$name" ]; then
             echo "release: no static $name for $host hosts (crates/armadad-carried: is zig installed?); publishing this computer's own" >&2
-            strip -o "$OUT/$dst" "target/release/$name"
+            strip -o "$OUT/$dst" "$REL/$name"
         else
             continue
         fi
