@@ -1365,6 +1365,7 @@ after a burst it says a change).
 | `crates/folder-view` | `olo-folder-view`: a folder's view as Tracker shows one (see "Tracker", "A folder's view"): `FolderWin` (icons, mini icons, list, columns, the Navigator, the count bar), its model, columns, items, Go to, the folder sorts and widths, the watcher of shown folders, and `fs` (an item, `Entry`, and the paths, local and `rex://`). The app that holds views gives it a `Holder` (`set_holder`: what a view asks, `FolderAsk`, and what it shows of the app's: thumbnails, DiskBackup's marks, archive commands, AppImage icons) and a `remote::Remote` a scheme (`remote::set(scheme, …)`: Tracker's for `rex://`, the Armada app's for `armada://`), and shows it in a pane of another window where it is given an `InPane` (`FolderWin::in_pane`). A crate beside the kit, not in it: two apps hold it, and a change to it rebuilds those two, not every app. |
 | `crates/watch` | `olo-watch`: following files and folders by the kernel's events (inotify; one thread a process, nothing on a timer), re-exported by olo-kit-base as `olo_kit_base::watch` (and so `olo_kit::watch`); a crate of its own so what isn't a kit app (`olo-file-index`, the Armada daemon) follows folders the same way. |
 | `crates/release` | `olo-release`: Olo's releases on GitHub (the newest, with its checksum file and commit's time; their list, `list`, and one by its tag, `install --tag`, for About Olo; downloaded, checked, unpacked, put in place): Setup's install, and the program an installed Olo's session asks for upgrades (`olo-release latest`, `install`). |
+| `crates/deb` | `olo-deb`: Olo's Debian packages, `olo` and `olo-wallpapers`, written in process (an `ar` of `control.tar.zst` and `data.tar.zst`) from `tools/release.sh`'s staged trees, where the release is built on Ubuntu 26.04. The programs go in `/usr/bin`, the data in `/usr/share/olo`, with `share/olo/installed-by` (`deb`), so the session offers no release of its own (`upgrade::Watcher`). `DEPENDS` is `olo_doctor::needs::PACKAGES` by Ubuntu 26.04's names; a test checks each Fedora name has one. |
 | `crates/mail` | `olo-mail`: mail accounts read for one-time codes (see "Codes sent by mail"): Gmail and Fastmail over IMAP with an app password kept in the login keyring, natively (rustls with the system's certificates; IMAP: LOGIN, SELECT, SEARCH, FETCH, IDLE; MIME: encoded words, multipart, quoted-printable, base64, charsets, HTML made words); `Watch` an account's mail for a while on a thread of its own (the inbox told at once, IDLE; where else mail lands, a rule's folder or the junk, every five seconds); and Mail's engine (see "Mail's engine"): the mail kept on disk (`store`), conversations and places (`book`), keeping it in step and acting on it (`sync`), SMTP (`smtp`), writing messages (`compose`), HTML read as blocks (`rich`); `standin`, stand-in IMAP and SMTP servers for tests and the demo (`demo`). |
 | `crates/calendar` | `olo-calendar`: Calendar's engine (see "Calendar's engine"): iCalendar read and written back whole (`ical`), repeating events worked out (`rrule`), events with their zones, exceptions and occurrences (`event`), CalDAV for every account (`dav`), the accounts and their sign-ins (`account`), calendars kept on disk in step with their servers (`store`), and a stand-in server (`standin`). |
 | `crates/google` | `olo-google`: signing in to Google with a person's own "Desktop app" OAuth client (the consent page in the browser, the answer to a loopback port, PKCE): `SignIn::start(client, endpoints, scopes, app)`, `access_token`, `agent(name)`. DiskBackup's Drive (`olo_diskbackup::oauth` is its scopes over this) and Calendar. |
@@ -19475,6 +19476,16 @@ GDM logs the tester in and GNOME's first-run tour is skipped), `boot
 --serve DIR` starts it with the release served to it at
 `http://10.0.2.2:8642/`, and `shot`, `type`, `key` and `click` look and
 act. Everything is kept in /var/tmp/olo-installer-check.
+
+**On Ubuntu (not released yet: docs/designs/deb-package.md).** Built
+in an Ubuntu 26.04 container (`tools/release-image/Dockerfile.ubuntu`),
+`cargo build --release --workspace` then `tools/release.sh` writes,
+beside the archives, `olo_VERSION_ARCH.deb` and
+`olo-wallpapers_VERSION_all.deb` (`olo-deb`, `crates/deb`). VERSION is
+the time, the commit and the Ubuntu
+(`2026.12.10.143000+g1f9511a1~ubuntu26.04`), as dpkg orders versions. The package puts Olo on the login screen's session menu
+and installs its udev rules; it doesn't install Olo's login screen,
+boot splash or PAM services (Fedora's), and apt upgrades it.
 
 ## The Wi-Fi and Bluetooth healer (apps/wifi-heal)
 

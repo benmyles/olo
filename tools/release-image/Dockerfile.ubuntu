@@ -1,0 +1,22 @@
+# Olo's release built as on Ubuntu 26.04, the Ubuntu a .deb is for: its
+# programs link Ubuntu's own libraries and glibc, and tools/release.sh
+# makes the .deb packages from it (crates/deb; docs/designs/deb-package.md).
+# The same packages as the Fedora image's, by Ubuntu's names. (Not Debian
+# 13: its libinput, 1.28, has no plugin system, which app_server calls.)
+FROM ubuntu:26.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates curl gcc g++ clang libclang-dev llvm-dev mold nasm pkgconf make perl m4 git git-lfs \
+      libwayland-dev libxkbcommon-dev libinput-dev libudev-dev libgbm-dev libegl-dev \
+      libdrm-dev libseat-dev libpixman-1-dev libdisplay-info-dev libfreetype-dev \
+      libharfbuzz-dev libfontconfig-dev zlib1g-dev liblzma-dev libbz2-dev \
+      libpipewire-0.3-dev libspa-0.2-dev libelf-dev libpam0g-dev libkmod-dev \
+      zstd xz-utils binutils findutils file diffutils python3 cmake libssl-dev libsqlite3-dev \
+    && rm -rf /var/lib/apt/lists/*
+ARG UID=1000
+ARG GID=1000
+RUN userdel -r ubuntu 2>/dev/null; groupadd -g $GID builder && useradd -m -u $UID -g $GID builder
+USER builder
+ENV PATH=/home/builder/.cargo/bin:$PATH
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain nightly-2026-11-14 \
+    && rustup target add --toolchain nightly-2026-11-14 x86_64-unknown-linux-musl aarch64-unknown-linux-musl \
+    && rustup component add --toolchain nightly-2026-11-14 rustfmt clippy rust-src

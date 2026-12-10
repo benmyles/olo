@@ -107,11 +107,25 @@ tar -C "$STAGE" --owner=0 --group=0 --numeric-owner --sort=name -cf - olo | zstd
 # (The pictures are compressed already: packed fast.)
 WALLPAPERS="olo-wallpapers-$VERSION.tar.zst"
 tar -C "$OUT/stage-wallpapers" --owner=0 --group=0 --numeric-owner --sort=name -cf - olo | zstd -q -3 -T0 -o "$OUT/$WALLPAPERS" -f
+# Ubuntu's packages, from the same staged trees, where the build was made
+# on Ubuntu 26.04 (its programs link Ubuntu's glibc and libraries: a
+# Fedora build's would not start there). crates/deb,
+# docs/designs/deb-package.md. The version orders by the time as well as
+# the day (two releases a day are common) and names the Ubuntu it is for.
+# (Read, not sourced: os-release has a VERSION of its own.)
+OS_ID=$(sed -n 's/^ID=//p' /etc/os-release 2>/dev/null | tr -d '"')
+OS_VERSION=$(sed -n 's/^VERSION_ID=//p' /etc/os-release 2>/dev/null | tr -d '"')
+if [ -x target/release/olo-deb ] && [ "$OS_ID" = ubuntu ] && [ "$OS_VERSION" = 26.04 ]; then
+    target/release/olo-deb --stage "$STAGE/olo" --wallpapers "$OUT/stage-wallpapers/olo" \
+        --version "$(date -u +%Y.%m.%d.%H%M%S)+g$(git rev-parse --short=8 HEAD)~ubuntu26.04" --arch "$ARCH" \
+        --maintainer "$(git log -1 --format='%an <%ae>')" --mtime "$(git log -1 --format=%ct)" --out "$OUT"
+    (cd "$OUT" && for deb in olo_*.deb olo-wallpapers_*.deb; do sha256sum "$deb" > "$deb.sha256"; done)
+fi
 rm -rf "$OUT/stage-wallpapers"
 (cd "$OUT" && sha256sum "$BUNDLE" "$WALLPAPERS" > "$BUNDLE.sha256")
 (cd "$OUT" && sha512sum "$BUNDLE" "$WALLPAPERS" > "$BUNDLE.sha512")
 # (A GitHub release takes files under 2 GiB.)
-for f in "$BUNDLE" "$WALLPAPERS"; do
+for f in "$BUNDLE" "$WALLPAPERS" $(cd "$OUT" && ls olo_*.deb olo-wallpapers_*.deb 2>/dev/null); do
     SIZE=$(stat -c %s "$OUT/$f")
     if [ "$SIZE" -ge 2147483648 ]; then
         echo "release.sh: $f is $SIZE bytes: 2 GiB or more, which GitHub won't take" >&2

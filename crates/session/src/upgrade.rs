@@ -231,7 +231,10 @@ impl Watcher {
         if from.as_deref().is_some_and(|f| same_dir(f, to)) || (from.is_none() && !to.parent().is_some_and(|p| p.join("share/olo").is_dir())) {
             return None;
         }
-        let releases = releases && std::env::var("OLO_UPGRADE_RELEASES").map_or(true, |v| v != "0");
+        // (Not where a package manager installed Olo, `share/olo/
+        // installed-by`: it owns the programs, and upgrades them itself.)
+        let packaged = to.parent().is_some_and(|p| p.join("share/olo/installed-by").is_file());
+        let releases = releases && !packaged && std::env::var("OLO_UPGRADE_RELEASES").map_or(true, |v| v != "0");
         if from.is_none() && !releases {
             return None;
         }
@@ -1273,6 +1276,21 @@ mod tests {
         // (What it heard, kept in the runtime folder the person's session
         // shares: one a run was left there, 2026-11-24.)
         let _ = std::fs::remove_file(heard_path(&display));
+    }
+
+    /// An Olo dpkg installed (`share/olo/installed-by`, olo-deb's) is
+    /// never offered a release: installing one would write over the
+    /// package's files under /usr.
+    #[test]
+    fn a_packaged_install_is_offered_no_release() {
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-release-packaged-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::create_dir_all(dir.join("share/olo")).unwrap();
+        std::fs::write(dir.join("share/olo/installed-by"), "deb\n").unwrap();
+        let display = format!("test-release-packaged-{}", std::process::id());
+        assert!(Watcher::new(&dir.join("bin"), &display, true).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Which upgrade: as said in its file, read once.

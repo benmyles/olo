@@ -1,0 +1,17 @@
+[package]
+name = "olo-deb"
+description = "Olo's Debian packages, written from the release's staged tree: olo and olo-wallpapers, for apt and dpkg (tools/release.sh)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "olo-deb"
+path = "src/main.rs"
+
+[dependencies]
+olo-crash.workspace = true
+# The control and data archives: tar, compressed with zstd (dpkg reads
+# .tar.zst members since 1.21.18; Ubuntu 26.04 has a newer one).
+tar = "0.4"
+zstd = { version = "0.14", features = ["zstdmt"] }
