@@ -14754,19 +14754,25 @@ exec sleep 60
         }
         assert_eq!(send("second, while its dialog stands"), [DeliveryStatus::StoredInInbox]);
         let keys = || std::fs::read_to_string(folder.join("slow/keys.log")).unwrap_or_default();
+        // (Judged once its line is whole, its newline written: the fake's shell, whose output
+        // was a terminal first, writes a line in pieces of a terminal's 1,024 bytes, and the
+        // log read between two of them, under load, read the messages' line cut at its
+        // 1,024th byte, the second message not yet in it.)
         let until = Instant::now() + Duration::from_secs(20);
-        while keys().matches("typed: ").count() < 1 {
+        let log = loop {
+            let log = keys();
+            if log.contains("typed: ") && log.ends_with('\n') {
+                break log;
+            }
             assert!(
                 Instant::now() < until,
-                "not typed at its prompt: {:?}; it is {:?}, its screen {:?}; {}",
-                keys(),
+                "not typed at its prompt: {log:?}; it is {:?}, its screen {:?}; {}",
                 eng.db.get_agent("site", "slow").unwrap().state,
                 eng.ptys.get("site", "slow").map(|sess| sess.plain_text(8)),
                 typed_road_said(&eng, "site", "slow")
             );
             std::thread::sleep(Duration::from_millis(200));
-        }
-        let log = keys();
+        };
         let lines: Vec<&str> = log.lines().collect();
         assert_eq!(lines[..2], ["move", "return"], "anything typed before its prompt: {log:?}");
         let both = lines.get(2).copied().unwrap_or_default();
