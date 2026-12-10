@@ -520,6 +520,7 @@ impl Db {
         drop(stmt);
         drop(c);
 
+        let wanting = self.pins_wanting_by_tree()?;
         let mut out = Vec::with_capacity(rows.len());
         for (tree_id, name, root_cwd, mjson) in rows {
             let manifest = serde_json::from_str::<TreeManifest>(&mjson).ok();
@@ -529,7 +530,8 @@ impl Db {
             let live_agents = agents.iter().filter(|a| a.state.is_live()).count();
             let attention_count = agents.iter().filter(|a| a.state.needs_attention()).count();
             let lead = manifest.as_ref().and_then(|t| crate::engine::access::lead_of(t, &agents)).map(|a| a.manifest.handle.clone());
-            out.push(TreeSummary { tree_id, name, root_cwd, owner_role_handle, lead, total_agents, live_agents, attention_count });
+            let pins_wanting = wanting.get(&tree_id).copied().unwrap_or(0);
+            out.push(TreeSummary { tree_id, name, root_cwd, owner_role_handle, lead, total_agents, live_agents, attention_count, pins_wanting });
         }
         Ok(out)
     }
@@ -1143,8 +1145,34 @@ impl Db {
         let mut stmt = c.prepare_cached(
             "SELECT json_extract(pin_json, '$.attention.ask_id'), json_extract(pin_json, '$.attention.why') FROM pins WHERE tree_id = ?1 AND json_extract(pin_json, '$.attention.ask_id') IS NOT NULL",
         )?;
-        let asks = stmt.query_map(params![tree_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?.unwrap_or_default())))?.collect::<Result<_, _>>()?;
+        let asking: Vec<(String, String)> = stmt.query_map(params![tree_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?.unwrap_or_default())))?.collect::<Result<_, _>>()?;
+        // (And each that told the person what a pin waits on, while one of those still
+        // waits: its words the event's. An ask its agent's `--attention` took over is said
+        // in the ask's words, which come after.)
+        let mut told = c.prepare_cached("SELECT DISTINCT t.value FROM pins, json_each(pins.pin_json, '$.waits.told') AS t WHERE pins.tree_id = ?1 AND t.value != ''")?;
+        let mut asks: HashMap<String, String> = told.query_map(params![tree_id], |r| r.get::<_, String>(0))?.map(|id| id.map(|id| (id, String::new()))).collect::<Result<_, _>>()?;
+        asks.extend(asking);
         Ok(asks)
+    }
+
+    /// Pins of `kinds` that say nothing of what they wait on ([`olo_armada_proto::PinInfo::waits`]):
+    /// kept by a daemon from before it was counted, or waiting on nothing.
+    pub fn pins_of_kinds_uncounted(&self, kinds: &[&str]) -> Result<Vec<olo_armada_proto::PinInfo>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare("SELECT pin_json FROM pins WHERE json_extract(pin_json, '$.waits') IS NULL AND json_extract(pin_json, '$.kind') IN (SELECT value FROM json_each(?1))")?;
+        let rows = stmt.query_map(params![serde_json::to_string(kinds)?], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
+        Ok(rows.iter().filter_map(|json| serde_json::from_str(json).ok()).collect())
+    }
+
+    /// How many pins of each project want the person ([`olo_armada_proto::PinInfo::wants_person`]):
+    /// its agent asks, or it waits on them.
+    pub fn pins_wanting_by_tree(&self) -> Result<HashMap<String, usize>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare_cached(
+            "SELECT tree_id, COUNT(*) FROM pins WHERE json_extract(pin_json, '$.attention') IS NOT NULL OR json_extract(pin_json, '$.waits') IS NOT NULL GROUP BY tree_id",
+        )?;
+        let counts = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?.map(|r| r.map(|(t, n)| (t, usize::try_from(n).unwrap_or(0)))).collect::<Result<_, _>>()?;
+        Ok(counts)
     }
 
     /// `person`'s marks put on events `seqs` of `tree_id` (any of another tree's left alone):

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Questions for the person, each with its choices as buttons: one a card, several a table; a choice recommended in words, never as the default; an answer, once taken, said in place of its buttons.",
+  "about": "Questions for the person, each with its choices as buttons: one a card, several a table; a choice recommended in words, never as the default; an answer, once taken, said in place of its buttons. While a question has no answer the pin waits on them: counted once on their Agent Pins tab till you set its answer, and told once (Activity and a desktop note) as it starts to wait and for each question added later, held to the ask limits.",
   "data": {
     "questions": [{
       "id?": "id",

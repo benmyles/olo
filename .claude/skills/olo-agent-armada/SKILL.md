@@ -481,8 +481,9 @@ oa pin data <TREE_ID> release data.json       # its view made again of the new d
   counted as each group's own: a skipped item counts, and is said), `report` (a summary, figures, a table or
   a chart, what is next), `decision` (questions with their choices as buttons: `recommended` is said
   in words and is never the default; an `answer` is said in place of its buttons; a press reaches
-  you as `choose:ID:N`, the question's `id` or place and the choice's place) and `files` (files you
-  put with `oa pin file`, each by its key, with a note).
+  you as `choose:ID:N`, the question's `id` or place and the choice's place; it waits on the person
+  while a question has no `answer`, below) and `files` (files you put with `oa pin file`, each by
+  its key, with a note).
 - `team` (who is in the project and what each is doing): its members listed under their state,
   `{"working": [{"name": "b-api", "role": "builder", "on": "Refunds", "since": "2026-12-09T08:10:00Z"}],
   "blocked": [{"name": "kim", "on": "Waits for the key"}]}`; the states are `blocked`, `waiting`,
@@ -508,16 +509,28 @@ oa pin data <TREE_ID> release data.json       # its view made again of the new d
 
 **Kinds that ask and are pressed.** `plan`, `alert`, `job` and `checklist` ask the person, and
 their presses reach you as any press does (below). A kind gives nobody a power: what a press asks,
-you do with your own rights, and you set the pin to say what became of it. A pin asks only as you
-ask (`--attention WHY` on its set or data: one ask a pin in 10 minutes, 3 asking pins an agent);
-a press that reached you, the person's Got It or your `--attention off` ends it.
+you do with your own rights, and you set the pin to say what became of it.
+
+**A pin that waits on the person.** A `decision` with a question that has no `answer`, and a
+`plan` not yet `approved`, wait on them by themselves: each counts once on their Agent Pins tab, in
+amber, until you set the answer (their press doesn't end it, nor their looking), and they are told
+once when it starts to wait (an item of Activity's Wants You, and one desktop note), and again for
+a question you add later, never for the same one. That tell is held to an ask's limits (below): one
+held is told at a later set once they allow, and the pin is counted all the while. A question is
+known by its `id` (else its words). A person's own set tells nobody. `oa pin list` says what each
+pin waits on, and whether all of it was told. `alert`, `job`, `checklist` and a pin of no kind
+never wait: they ask only as you ask (`--attention WHY` on a set or data: one ask a pin in 10
+minutes, 3 asking pins an agent); a press that reached you, the person's Got It or your
+`--attention off` ends it.
 - `plan` (`summary`, `steps` as `progress`'s, `risks`, `approved`, `note`): a field for what
   should change, then Ask for Changes and Approve, until `approved` is true (Approved is said in
   their place). Approve reaches you as `approve` with the field (`{"changes":"…"}`): set
   `oa pin data <TREE_ID> NAME '{"approved":true}' --merge`, then start. Ask for Changes reaches you as
   `changes` with the field's words, empty where the person wrote none (then ask them what, with
   `oa pin answer`): change the plan and set it again with `--attention`, once 10 minutes have
-  passed since its last ask (sooner, set it without, and say so with `oa pin answer`). Approve on a
+  passed since its last ask (sooner, set it without, and say so with `oa pin answer`). A plan
+  waits on the person until it is approved; a new version of it is no new question, so it tells
+  them nothing by itself: that is your `--attention`'s. Approve on a
   pin is the person's word to you and no harness permission: no daemon, hook or Auto Approve reads
   it.
 - `alert` (`level`: `note`, `warning`, `failure` or `done`; `title`, `text`, `facts`, `command`,
@@ -619,9 +632,11 @@ oa pin data <TREE_ID> decisions '{"v":2}' --merge --attention "Now with the fix"
 oa pin attention <TREE_ID> decisions off      # take it back once it no longer needs them
 ```
 It ends when the person presses one of the pin's buttons, says Got It, or you take it back; their
-seeing it ends nothing. A pin asks once in 10 minutes (asking again meanwhile only changes its
-words), 3 of your pins at most at once, and you 3 times at most in any 10 minutes, whichever pins
-(removing a pin and setting it again doesn't start again): keep it for what needs them now.
+seeing it ends nothing. On the set that makes a decision or a plan wait, `--attention` gives that
+tell your words: the person is told once, and your ask is taken though the pin has just told them.
+A pin asks once in 10 minutes (asking again meanwhile only changes its words), 3 of your pins at
+most at once, and you 3 times at most in any 10 minutes, whichever pins (removing a pin and setting
+it again doesn't start again): keep it for what needs them now.
 
 **Where it sits.** A pin is in the tab's columns, or with `--wide on` across the whole tab above
 them (for what reads in rows: decisions, a grid of pictures). The person can move it (its menu's

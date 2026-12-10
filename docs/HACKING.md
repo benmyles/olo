@@ -45524,7 +45524,36 @@ in it is a fixture, a demo or a painted stand-in):
   `beos_alert_card`: the warning icon, amber's line, the why, Got It),
   folded or open; the tab's badge counts asking pins in amber over the
   slate. All of it from a daemon at `PINS_ASK` (4), the level `PINS_LEVEL`
-  is; folding from `PINS_FOLD` (2): the app checks each by name. A pin's
+  is; folding from `PINS_FOLD` (2): the app checks each by name.
+  *A pin that waits* (`PinInfo::waits`, request 94, Ben 2026-12-10: "when
+  there's an agent pin that wants my attention (e.g. an outstanding
+  decision) it's not putting a notification badge on the tab"): a
+  `decision` with a question that has no `answer`, or a `plan` not
+  `approved` (`pin_kinds::waiting`; a checklist, a job, an alert never),
+  worked out by the daemon wherever a kind's view is made
+  (`pin_kind::waits_set`: `PinSet`, `PinData`, a source's run) and as it
+  starts for pins an older one kept (`take_up_waits`, counted as told), so
+  `oa pin list`, the tab and the project's row agree whatever the app's
+  version. The tab counts each pin that asks or waits once
+  (`PinInfo::wants_person`), till its agent sets the answer: a press
+  doesn't end it. The person is told once as it starts to wait, and for
+  each question added later (`waits.told`, each question by its `id`,
+  else its words, with the ask that told it): `pin_waits_told`, a
+  `PinAsked` with `waits` in its payload ("waits for your answer on the
+  pin …"), held to an ask's limits (`pin_ask_counted`, `PinAttention`'s
+  own) and told at a later set where they hold it; an agent's ask from
+  the last `PIN_ASK_EVERY_MS` covers it, a person's own set tells nobody,
+  and an `--attention` right after the set takes its tell over
+  (`waits.asked`): `oa pin set … --attention` tells once. Its Activity item
+  is open while a question it told of waits (`Db::pin_asks` reads
+  `$.waits.told`), and a press of a question's choice is answered under
+  that tell (`pin_kinds::waiting_answered_by`). Each app says a pin's ask
+  in a note as it says Activity's news, a pin with its ask in one note
+  saying the ask alone (`Arrival::asks`); one of a project not shown,
+  which Activity doesn't list, from the event itself
+  (`pin_asked_elsewhere`). The project's row counts its pins that want
+  the person with its agents that do (`TreeSummary::pins_wanting`), told
+  every app again as that number changes (`pins_pushed`). A pin's
   drawing for its agent at two widths, one not sent, says why with the
   picture that is, naming the width (`pin_draw`; neither: why each, as the
   answer's error).

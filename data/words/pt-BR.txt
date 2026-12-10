@@ -20999,6 +20999,14 @@ other: {n} pins
 one: {n} pin pede que você olhe para ele
 other: {n} pins pedem que você olhe para eles
 
+{n} pins wait for you
+one: {n} pin espera por você
+other: {n} pins esperam por você
+
+{n} pins wait for your answer
+one: {n} pin espera sua resposta
+other: {n} pins esperam sua resposta
+
 {n} pins you haven’t seen
 one: {n} pin que você não viu
 other: {n} pins que você não viu

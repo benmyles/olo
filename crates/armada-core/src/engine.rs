@@ -4737,8 +4737,8 @@ impl ArmadaEngine {
                             // with it: a section of that id set later starts as it says.)
                             pin_kind::view_set(&mut pin, view);
                             pin.updated_at = now;
-                            // (Its view set by hand: no kind's now.)
-                            (pin.kind, pin.kind_version) = (None, None);
+                            // (Its view set by hand: no kind's now, nor waiting by one.)
+                            (pin.kind, pin.kind_version, pin.waits) = (None, None, None);
                         }
                         if let Some(data) = data {
                             pin.data = data;
@@ -4806,6 +4806,7 @@ impl ArmadaEngine {
                             presses: Vec::new(),
                             kind,
                             kind_version: None,
+                            waits: None,
                         }
                     }
                 };
@@ -4845,12 +4846,13 @@ impl ArmadaEngine {
                 } else if view_given && let Some(named) = pin_picture_keys(&pin.view, &pin.data) {
                     pin.pictures.retain(|p| named.contains(&p.key));
                 }
+                let by = self.actor_of(caller, asking.as_ref());
+                let told = self.pin_waits_told(&tree_id, &mut pin, &by);
                 self.db.save_pin(&pin).map_err(dbe)?;
                 // (Its files too: no set takes one. A file is the pin's, whoever owns it now.)
                 let named = files::pin_items(&pin);
                 let gone: Vec<String> = before.into_iter().filter(|id| !named.contains(id)).collect();
                 files::forget_pin_items(self, &tree_id, &name, &named, &gone, false);
-                let by = self.actor_of(caller, asking.as_ref());
                 if let Some((from, to)) = &source_off {
                     self.source_pin_gone(&tree_id, &name);
                     self.source_taken_off(&tree_id, &name, &pin.title, &by, Some((from, to)));
@@ -4867,9 +4869,13 @@ impl ArmadaEngine {
                             || was.data != pin.data
                             || was.pictures.iter().map(|p| (&p.key, &p.sha256)).ne(pin.pictures.iter().map(|p| (&p.key, &p.sha256))) =>
                     {
-                        self.pin_changed(&tree_id, &name, &pin.title, by)
+                        self.pin_changed(&tree_id, &name, &pin.title, by.clone())
                     }
                     Some(_) => {}
+                }
+                // (What it waits on, newly, after it is pinned: one note says both.)
+                if let Some(ask) = told {
+                    self.pin_asked(&tree_id, &by, &name, &pin.title, &ask);
                 }
                 let mut pins = self.db.list_pins(&tree_id).map_err(dbe)?;
                 self.pins_pushed(&tree_id, &pins);
@@ -5057,8 +5063,13 @@ impl ArmadaEngine {
                 // whole where the data hasn't its shape, the pin as it was.)
                 pin_kind::made(&mut pin).map_err(|why| ("pin_kind_data".to_owned(), why))?;
                 pin.data_updated_at = now_ms();
+                let by = self.actor_of(caller, asking.as_ref());
+                let told = self.pin_waits_told(&tree_id, &mut pin, &by);
                 self.db.save_pin(&pin).map_err(dbe)?;
-                self.pin_changed(&tree_id, &name, &pin.title, self.actor_of(caller, asking.as_ref()));
+                self.pin_changed(&tree_id, &name, &pin.title, by.clone());
+                if let Some(ask) = told {
+                    self.pin_asked(&tree_id, &by, &name, &pin.title, &ask);
+                }
                 let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
                 self.pins_pushed(&tree_id, &pins);
                 // (As a set's: its agent's, never a person's.)
@@ -5126,8 +5137,12 @@ impl ArmadaEngine {
                     Some(attached) if attached.files.values().any(|names| !names.is_empty()) => self.pin_attached(&tree_id, &pin, &values, attached)?,
                     _ => Vec::new(),
                 };
-                // (Where the pin asked for the person, the press answers its ask.)
-                let asked = pin.attention.as_ref().map(|a| a.ask_id.clone());
+                // (Where the pin asked for the person, the press answers its ask; else, where
+                // it answers what the pin waits on, the ask that told them of it.)
+                let asked = pin.attention.as_ref().map(|a| a.ask_id.clone()).or_else(|| {
+                    let key = olo_armada_proto::pin_kinds::waiting_answered_by(pin.kind.as_deref()?, &pin.data, &action)?;
+                    pin.waits.as_ref()?.told.get(&key).filter(|id| !id.is_empty()).cloned()
+                });
                 // (Kept on the pin before its agent is given it, for every app of every person
                 // to show: an agent answers on the pin as soon as it reads the press, which must
                 // be there by then. Kept after, a quick agent's answer was refused, "nobody has
@@ -5282,48 +5297,27 @@ impl ArmadaEngine {
                             (Some(why), Some(ask)) => ask.why = why,
                             (Some(why), None) => {
                                 let now = self.clock_ms();
-                                if let Some(at) = pin.asked_at.filter(|at| now - at < olo_armada_proto::PIN_ASK_EVERY_MS) {
-                                    let wait = (at + olo_armada_proto::PIN_ASK_EVERY_MS - now + 59_999) / 60_000;
-                                    let every = olo_armada_proto::PIN_ASK_EVERY_MS / 60_000;
-                                    return Err((
-                                        "pin_asked_lately".into(),
-                                        format!("pin `{name}` asked for the person {} min ago: a pin asks once in {every} min (again in {wait} min)", (now - at) / 60_000),
-                                    ));
+                                // (Sent right after the set that told the person what the pin
+                                // waits on (`oa pin set … --attention`): that ask, in these
+                                // words. They are told once.)
+                                let told = pin.waits.as_mut().and_then(|w| w.asked.take()).filter(|_| pin.asked_at.is_some_and(|at| now - at < olo_armada_proto::PIN_ASK_EVERY_MS));
+                                if let Some(ask_id) = told {
+                                    pin.attention = Some(olo_armada_proto::PinAttention { why, by: handle, since: now, ask_id });
+                                } else {
+                                    let others: Vec<String> =
+                                        self.db.list_pins(&tree_id).map_err(dbe)?.into_iter().filter(|p| p.name != name && p.attention.as_ref().is_some_and(|a| a.by == handle)).map(|p| p.name).collect();
+                                    if others.len() >= olo_armada_proto::PIN_ASKS_MOST {
+                                        return Err((
+                                            "pin_asks_full".into(),
+                                            format!("{} of your pins ask for the person already ({}): take one back first (oa pin attention {tree_id} NAME off)", others.len(), others.join(", ")),
+                                        ));
+                                    }
+                                    let now = self.pin_ask_counted(&tree_id, &pin, &handle)?;
+                                    let ask = olo_armada_proto::PinAttention { why, by: handle, since: now, ask_id: olo_armada_proto::new_id() };
+                                    pin.asked_at = Some(now);
+                                    asked = Some(ask.clone());
+                                    pin.attention = Some(ask);
                                 }
-                                // (And the agent's own: so many new asks in that while, whichever pins,
-                                // when each was kept apart from its pins (`daemon_meta`, one row an
-                                // agent), which a pin removed and set again doesn't empty as it
-                                // empties the pin's.)
-                                let kept_as = crate::db::pin_asks_key(&tree_id, &handle);
-                                let mut lately: Vec<i64> = self.db.get_meta(&kept_as).map_err(dbe)?.and_then(|kept| serde_json::from_str(&kept).ok()).unwrap_or_default();
-                                lately.retain(|at| now - at < olo_armada_proto::PIN_ASK_EVERY_MS);
-                                if lately.len() >= olo_armada_proto::PIN_ASKS_MOST {
-                                    let first = lately.iter().copied().min().unwrap_or(now);
-                                    let wait = (first + olo_armada_proto::PIN_ASK_EVERY_MS - now + 59_999) / 60_000;
-                                    let every = olo_armada_proto::PIN_ASK_EVERY_MS / 60_000;
-                                    return Err((
-                                        "pin_asks_often".into(),
-                                        format!(
-                                            "you asked for the person {} times in the last {every} min: an agent asks at most {} times in {every} min, whichever its pins (again in {wait} min)",
-                                            lately.len(),
-                                            olo_armada_proto::PIN_ASKS_MOST
-                                        ),
-                                    ));
-                                }
-                                let others: Vec<String> =
-                                    self.db.list_pins(&tree_id).map_err(dbe)?.into_iter().filter(|p| p.name != name && p.attention.as_ref().is_some_and(|a| a.by == handle)).map(|p| p.name).collect();
-                                if others.len() >= olo_armada_proto::PIN_ASKS_MOST {
-                                    return Err((
-                                        "pin_asks_full".into(),
-                                        format!("{} of your pins ask for the person already ({}): take one back first (oa pin attention {tree_id} NAME off)", others.len(), others.join(", ")),
-                                    ));
-                                }
-                                lately.push(now);
-                                self.db.set_meta(&kept_as, serde_json::to_string(&lately).ok().as_deref()).map_err(dbe)?;
-                                let ask = olo_armada_proto::PinAttention { why, by: handle, since: now, ask_id: olo_armada_proto::new_id() };
-                                pin.asked_at = Some(now);
-                                asked = Some(ask.clone());
-                                pin.attention = Some(ask);
                             }
                         }
                         self.db.save_pin(&pin).map_err(dbe)?;
@@ -5333,7 +5327,7 @@ impl ArmadaEngine {
                 // (A new ask, in Activity's Wants You: the apps say it as they say what
                 // arrives there.)
                 if let Some(ask) = asked {
-                    self.pin_asked(&tree_id, &by, &name, &pin.title, &ask.why, &ask.ask_id);
+                    self.pin_asked(&tree_id, &by, &name, &pin.title, &activity::PinAsk { ask_id: ask.ask_id, why: ask.why, waits: None });
                 }
                 let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
                 self.pins_pushed(&tree_id, &pins);

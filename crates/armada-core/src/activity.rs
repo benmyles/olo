@@ -41,6 +41,17 @@ struct Waiting {
     counted: HashMap<(String, String), Pending>,
     /// Each tree's pins last pushed then, and whether a push is held for that second's end.
     pushed: HashMap<String, Pushed>,
+    /// How many of each tree's pins wanted the person as they were last pushed.
+    wanting: HashMap<String, usize>,
+}
+
+/// A pin's ask for the person, said by [`ArmadaEngine::pin_asked`]: its id (Activity's
+/// item while it stands), its words, and what the pin waits on where the ask tells of that
+/// (none: its agent's `--attention`).
+pub(crate) struct PinAsk {
+    pub(crate) ask_id: String,
+    pub(crate) why: String,
+    pub(crate) waits: Option<olo_armada_proto::PinWaitsOn>,
 }
 
 struct Pushed {
@@ -240,12 +251,17 @@ impl ArmadaEngine {
     }
 
     /// Pin `name` of `tree` asks for the person (`EventKind::PinAsked`, by its owner or the
-    /// tree's lead): an item of Activity's Wants You while the ask stands, answered by the
-    /// person who presses the pin or says Got It (a `PersonActed` about `pin-ask:ASK_ID`).
-    pub(crate) fn pin_asked(&self, tree: &str, by: &Actor, name: &str, title: &str, why: &str, ask_id: &str) {
-        let summary = format!("{} asks you to look at the pin “{title}”: {why}", said_by(by));
-        let payload = by.said_in(serde_json::json!({ "name": name, "title": title, "why": why, "ask_id": ask_id }));
-        let _ = self.emit(tree, by.agent_id.as_deref(), by.handle.as_deref(), EventKind::PinAsked, summary, payload, None);
+    /// tree's lead), or the person is told what it waits on (`waits`: its kind's data
+    /// says): an item of Activity's Wants You while the ask stands (or what it told of
+    /// still waits), answered by the person who presses the pin or says Got It (a
+    /// `PersonActed` about `pin-ask:ASK_ID`). Each app says it as it says what arrives.
+    pub(crate) fn pin_asked(&self, tree: &str, by: &Actor, name: &str, title: &str, ask: &PinAsk) {
+        let summary = pin_ask_line(&said_by(by), title, &ask.why, ask.waits);
+        let mut payload = serde_json::json!({ "name": name, "title": title, "why": ask.why, "ask_id": ask.ask_id });
+        if let Some(on) = ask.waits {
+            payload["waits"] = serde_json::to_value(on).unwrap_or_default();
+        }
+        let _ = self.emit(tree, by.agent_id.as_deref(), by.handle.as_deref(), EventKind::PinAsked, summary, by.said_in(payload), None);
     }
 
     /// Pin `name` of `tree` made (`EventKind::PinAdded`) or removed (`PinRemoved`), told at
@@ -354,6 +370,11 @@ impl ArmadaEngine {
     pub(crate) fn pins_pushed(&self, tree: &str, pins: &[olo_armada_proto::PinInfo]) {
         let now = Instant::now();
         let mut pending = self.pin_changes.pending.lock().unwrap_or_else(|e| e.into_inner());
+        // (How many want the person changed (one asks or waits, or no longer): the project's
+        // row in each app says it, so the projects are told again. Once for a tree whose
+        // pins want them as the daemon starts.)
+        let wanting = pins.iter().filter(|p| p.wants_person()).count();
+        let changed = pending.wanting.insert(tree.to_owned(), wanting).map_or(wanting > 0, |was| was != wanting);
         match pending.pushed.get_mut(tree) {
             Some(p) if now.duration_since(p.at) < PINS_PUSHED_EVERY => {
                 let first = !std::mem::replace(&mut p.held, true);
@@ -369,6 +390,9 @@ impl ArmadaEngine {
                 // lock taken with nothing held. Nothing pushes holding it.)
                 self.broadcast(ServerPush::PinsUpdated { tree_id: tree.to_owned(), pins: self.sources_as_they_are(pins.to_vec()) });
             }
+        }
+        if changed {
+            self.projects_changed();
         }
     }
 
@@ -457,6 +481,18 @@ impl ArmadaEngine {
             changes.writer.store(false, Ordering::SeqCst);
         }
     }
+}
+
+/// What a pin's ask says, in Activity and its note: `who` asks the person to look at pin
+/// `title`, or (`waits`) its kind's data waits on their answer or approval, with `why`.
+fn pin_ask_line(who: &str, title: &str, why: &str, waits: Option<olo_armada_proto::PinWaitsOn>) -> String {
+    use olo_armada_proto::PinWaitsOn;
+    let line = match waits {
+        Some(PinWaitsOn::Answer) => format!("{who} waits for your answer on the pin “{title}”"),
+        Some(PinWaitsOn::Approval) => format!("{who} waits for your approval of the pin “{title}”"),
+        _ => format!("{who} asks you to look at the pin “{title}”"),
+    };
+    if why.is_empty() { line } else { format!("{line}: {why}") }
 }
 
 fn said_by(by: &Actor) -> String {
@@ -1169,7 +1205,8 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             let answered_by = now.answers.get(&key).filter(|(seq, _)| state == ActivityState::Answered && *seq > ev.seq).map(|(_, by)| by.clone());
             // (Its words as they are while it stands: asked again, they changed, quietly.)
             let why = standing.filter(|w| !w.is_empty()).cloned().unwrap_or_else(|| text(ev, "why"));
-            let line = format!("{who} asks you to look at the pin “{}”: {why}", text(ev, "title"));
+            let waits = ev.payload.get("waits").and_then(|w| serde_json::from_value(w.clone()).ok());
+            let line = pin_ask_line(&who, &text(ev, "title"), &why, waits);
             Some(ActivityItem { line, target: ActivityTarget::Pin { name }, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
         }
         EventKind::DecisionAsked => {

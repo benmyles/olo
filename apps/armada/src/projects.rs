@@ -41,10 +41,11 @@ pub(crate) fn name(tree: &TreeSummary) -> &str {
 }
 
 /// How many of a project's agents run, as its row in the picker's menu says it at its right
-/// ("2 of 3 running"), and how many need the person, in the warning's tone.
+/// ("2 of 3 running"), and how many need the person (its agents, and its pins that ask or
+/// wait on them), in the warning's tone.
 pub(crate) fn running(tree: &TreeSummary) -> DetailText {
     let prefix = running_words(tree);
-    let status = match tree.attention_count {
+    let status = match tree.attention_count + tree.pins_wanting {
         0 => None,
         1 => Some((olo_kit::words::tr("1 needs you").into(), DetailTone::Warning)),
         n => Some((olo_kit::tr!("{} need you", n).into(), DetailTone::Warning)),
@@ -127,7 +128,7 @@ pub(crate) mod test_host {
     }
 
     pub(crate) fn project(id: &str, name: &str, total: usize) -> TreeSummary {
-        TreeSummary { tree_id: id.into(), name: name.into(), root_cwd: format!("/home/zoe/src/{id}"), owner_role_handle: None, lead: None, total_agents: total, live_agents: 0, attention_count: 0 }
+        TreeSummary { tree_id: id.into(), name: name.into(), root_cwd: format!("/home/zoe/src/{id}"), owner_role_handle: None, lead: None, total_agents: total, live_agents: 0, attention_count: 0, pins_wanting: 0 }
     }
 
     /// `f` run on `window`'s looper, once what it changed is drawn. Never for what may close

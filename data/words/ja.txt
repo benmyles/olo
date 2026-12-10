@@ -20827,6 +20827,12 @@ other: {n} 件のピン
 {n} pins ask you to look at them
 other: {n} 件のピンが確認を求めています
 
+{n} pins wait for you
+other: {n} 件のピンがあなたを待っています
+
+{n} pins wait for your answer
+other: {n} 件のピンが回答を待っています
+
 {n} pins you haven’t seen
 other: 未確認のピンが {n} 件あります
 

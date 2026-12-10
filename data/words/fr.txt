@@ -20999,6 +20999,14 @@ other: {n} épingles
 one: {n} épingle vous demande de la regarder
 other: {n} épingles vous demandent de les regarder
 
+{n} pins wait for you
+one: {n} épingle vous attend
+other: {n} épingles vous attendent
+
+{n} pins wait for your answer
+one: {n} épingle attend votre réponse
+other: {n} épingles attendent votre réponse
+
 {n} pins you haven’t seen
 one: {n} épingle que vous n’avez pas vue
 other: {n} épingles que vous n’avez pas vues

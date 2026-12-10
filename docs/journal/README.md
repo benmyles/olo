@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-10
 
+### Armada: pins that wait for an answer are counted and told
+
+*10:34* — A decision pin with a question that has no answer, and a plan not yet approved, now count once each in amber on the Agent Pins tab, whether or not their agent asked with --attention, until the agent sets the answer. The person is told once as a pin starts to wait: an item in Activity's Wants You and one desktop note, from any project. Here three decisions of b-pay's wait in Billing, the window is behind DeskCalc, and the note for the newest says the project's name.
+
+![Armada: pins that wait for an answer are counted and told](2026-12-10/103423-armada-pins-that-wait-for-an-answer-are-counted-.png)
+
 ### Armada's fleet lists a message between two projects' leads
 
 *09:17* — Request 100: a project's lead may message another project's lead. Status ▸ Fleet lists it with the other project named (here billing/boss → lead, in Website; the sender's project lists boss → website/lead), and draws nothing on the water, since the other end isn't one of this project's agents.

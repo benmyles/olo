@@ -517,6 +517,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     engine.jobs.take_up();
     // (The pins' sources: each runs when its time comes.)
     engine.take_up_sources();
+    engine.take_up_waits();
     // (An older database's history read for Activity, once after an update: begun now that
     // the daemon answers, a step at a time.)
     engine.start_activity_read();

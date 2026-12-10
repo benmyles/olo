@@ -20827,6 +20827,12 @@ other: {n} 個釘選
 {n} pins ask you to look at them
 other: {n} 個釘選項目請您查看
 
+{n} pins wait for you
+other: {n} 個釘選項目在等您
+
+{n} pins wait for your answer
+other: {n} 個釘選項目等待您的回答
+
 {n} pins you haven’t seen
 other: {n} 個您尚未查看的釘選項目
 

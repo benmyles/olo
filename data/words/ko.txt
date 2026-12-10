@@ -20827,6 +20827,12 @@ other: 핀 {n}개
 {n} pins ask you to look at them
 other: 핀 {n}개가 확인을 요청합니다
 
+{n} pins wait for you
+other: 핀 {n}개가 기다리고 있습니다
+
+{n} pins wait for your answer
+other: 핀 {n}개가 답변을 기다립니다
+
 {n} pins you haven’t seen
 other: 아직 보지 않은 핀 {n}개
 

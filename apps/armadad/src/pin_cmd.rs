@@ -334,6 +334,22 @@ pub fn print(pins: &[PinInfo]) {
         if let Some(a) = &pin.attention {
             println!("    asking for the person ({}, {}): {}", a.by, crate::cli::ago(a.since), a.why);
         }
+        // (What it waits on the person for, by its kind's data: counted on their tab until
+        // it is answered, and whether they were told of all of it.)
+        if let Some(w) = &pin.waits {
+            let what = match (w.on, w.open) {
+                (olo_armada_proto::PinWaitsOn::Approval, _) => "waits for the person’s approval".to_owned(),
+                (_, 1) => "waits for the person’s answer to 1 question".to_owned(),
+                (_, n) => format!("waits for the person’s answers to {n} questions"),
+            };
+            let untold = usize::try_from(w.open).unwrap_or(usize::MAX).saturating_sub(w.told.len());
+            let told = match untold {
+                0 => String::new(),
+                1 => " (1 not told yet: told at a later set, once the pin may ask again)".to_owned(),
+                n => format!(" ({n} not told yet: told at a later set, once the pin may ask again)"),
+            };
+            println!("    {what}{told}");
+        }
         // (Each press, the newest first: who, what, when, what became of it, and its answer.)
         for p in pin.presses.iter().rev() {
             let fate = match (&p.failed, &p.receipt) {

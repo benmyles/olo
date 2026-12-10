@@ -60,6 +60,10 @@ pub struct TreeSummary {
     pub total_agents: usize,
     pub live_agents: usize,
     pub attention_count: usize,
+    /// How many of its pins want the person: their agents ask, or they wait on them
+    /// ([`crate::PinInfo::wants_person`]). (0 from an older daemon.)
+    #[serde(default)]
+    pub pins_wanting: usize,
 }
 
 /// What a folder on the host holds ([`Request::FsList`]): for choosing an agent's or a

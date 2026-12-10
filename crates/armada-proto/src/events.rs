@@ -835,6 +835,44 @@ pub struct PinInfo {
     pub kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind_version: Option<u32>,
+    /// What it waits on the person for, as its kind's data says (a decision's questions
+    /// with no answer, a plan not approved: [`crate::pin_kinds::waiting`]), worked out by
+    /// the daemon as its data is set: the tab's badge counts it as it counts an ask, until
+    /// its agent sets the answer. None where it waits on nothing. (An older app counts
+    /// only asks.)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits: Option<PinWaits>,
+}
+
+/// What a pin of a kind waits on the person for ([`PinInfo::waits`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinWaits {
+    pub on: PinWaitsOn,
+    /// How many: a decision's questions with no answer; a plan, 1.
+    pub open: u32,
+    /// Each of them the person was told of, by its key ([`crate::pin_kinds::Waiting`]),
+    /// with the ask that told them (its Activity item's, `pin-ask:ID`; "" where none did:
+    /// a person set it, or it waited before this daemon counted it). What isn't here they
+    /// haven't been told of yet: told at a set of the pin once the ask limits allow.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub told: std::collections::BTreeMap<String, String>,
+    /// The ask its newest tell made, while it stands: an `--attention` its agent sends
+    /// right after takes it over, and the person is told once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<String>,
+}
+
+/// What a pin waits on the person for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PinWaitsOn {
+    /// A decision's questions.
+    Answer,
+    /// A plan.
+    Approval,
+    /// Something a newer daemon counts, which this build doesn't know.
+    #[serde(other)]
+    Other,
 }
 
 /// A pin's ask for the person's attention: why, in its owner's words (one line, at most
@@ -927,6 +965,12 @@ pub fn pin_words(text: &str) -> String {
 }
 
 impl PinInfo {
+    /// Whether it wants the person now: its agent asks (`--attention`), or it waits on
+    /// them by its kind ([`Self::waits`]). The tab's badge counts it, once.
+    pub fn wants_person(&self) -> bool {
+        self.attention.is_some() || self.waits.is_some()
+    }
+
     /// Whether it sits across the whole tab: the person's choice where they made one,
     /// else its agent's.
     pub fn is_wide(&self) -> bool {

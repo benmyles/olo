@@ -457,6 +457,29 @@ impl ArmadaApp {
         cx.invalidate();
     }
 
+    /// A pin of a project other than the one shown asks for the person, or waits on them
+    /// (`ev`, a `PinAsked`): said in a note from the event, as Activity lists only the
+    /// project shown. Pressed, its project is chosen and its pin shown.
+    pub(crate) fn pin_asked_elsewhere(&mut self, ev: &olo_armada_proto::ArmadaEvent, cx: &mut Cx<Self>) {
+        if ev.kind != olo_armada_proto::EventKind::PinAsked || self.active_tree.as_deref() == Some(ev.tree_id.as_str()) {
+            return;
+        }
+        let Some(name) = ev.payload.get("name").and_then(|n| n.as_str()) else { return };
+        let Some(tree) = self.trees.iter().find(|t| t.tree_id == ev.tree_id) else { return };
+        let arrival = Arrival {
+            host: self.host_key(),
+            tree_id: ev.tree_id.clone(),
+            tab: MainTab::Pins,
+            also: Some((MainTab::Activity, None)),
+            item_id: name.to_owned(),
+            from: ev.handle.clone().unwrap_or_default(),
+            title: ev.summary.clone(),
+            body: crate::projects::name(tree).to_owned(),
+            asks: true,
+        };
+        self.arrived(arrival, many_pins, cx);
+    }
+
     /// A page taken: the list (or its older part), what is new said in a note, and, in
     /// front, seen.
     fn activity_took(&mut self, page: ActivityPage, past: bool, cx: &mut Cx<Self>) {
@@ -502,6 +525,7 @@ impl ArmadaApp {
             self.activity_select(seq, cx);
         }
         let (host, tree) = (self.activity.host.clone(), self.activity.tree_id.clone().unwrap_or_default());
+        let project = self.trees.iter().find(|t| t.tree_id == tree).map_or_else(|| tree.clone(), |t| crate::projects::name(t).to_owned());
         for item in fresh.into_iter().rev() {
             // (Nor what the person is looking at already: the agent asking, selected on the
             // Agent tab; a pin with Agent Pins in front; a decision with the Board.)
@@ -519,7 +543,8 @@ impl ArmadaApp {
                 item_id: item.seq.to_string(),
                 from: item.by.clone().unwrap_or_default(),
                 title: item.line.clone(),
-                body: tree.clone(),
+                body: project.clone(),
+                asks: item.kind == ActivityKind::WantsYou,
             };
             // (A pin's, pressed, shows the pin itself on Agent Pins: Activity in front, it is
             // no news either.)

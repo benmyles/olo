@@ -3123,6 +3123,104 @@ mod tests {
         window.close();
     }
 
+    /// Agent Pins' count of the pins that want the person: each pin once, whether its agent
+    /// asks or its kind's data waits on their answer (the daemon's `waits`), in amber, with
+    /// words that fit what is counted; a pin that waits on nothing is no count. (Faults: an
+    /// outstanding decision never counted, Ben 2026-12-10; a pin that waits and asks counted
+    /// twice; a tip that says "asks you to look" of pins waiting for an answer.)
+    #[test]
+    fn a_pin_that_waits_on_the_person_counts_once_on_the_tab_in_words_that_fit() {
+        let _lint = olo_kit::lint::Lint::new();
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1200.0, 720.0), |cx| {
+            let mut app = on_pins(Vec::new(), None, cx);
+            app.tab = MainTab::Agent;
+            app
+        });
+        let named = |name: &str| PinInfo { name: name.into(), title: name.into(), ..decisions(1) };
+        let waits = |name: &str| PinInfo { waits: Some(olo_armada_proto::PinWaits { on: olo_armada_proto::PinWaitsOn::Answer, open: 1, told: Default::default(), asked: None }), ..named(name) };
+        let asks = |pin: PinInfo| PinInfo { attention: Some(olo_armada_proto::PinAttention { why: "Release v2 waits for your Go".into(), by: "b-x".into(), since: 2, ask_id: "a1".into() }), ..pin };
+        let badge = |pins: Vec<PinInfo>| {
+            ask(&window, move |app, cx| {
+                app.pins_came(pins, cx);
+                let (badges, tips) = app.tab_badges();
+                (badges[MainTab::Pins.index()].clone().map(|(n, ink)| (n.to_string(), ink == crate::WARNING_AMBER)), tips[MainTab::Pins.index()].as_ref().map(|t| t.to_string()))
+            })
+        };
+        let amber = |n: &str, tip: &str| (Some((n.to_owned(), true)), Some(tip.to_owned()));
+        assert_eq!(badge(vec![waits("db")]), amber("1", "1 pin waits for your answer"));
+        assert_eq!(badge(vec![waits("db"), waits("ci")]), amber("2", "2 pins wait for your answer"));
+        assert_eq!(badge(vec![asks(waits("db"))]), amber("1", "1 pin waits for your answer"), "a pin that waits and asks counted twice");
+        assert_eq!(badge(vec![waits("db"), asks(named("deploy"))]), amber("2", "2 pins wait for you"));
+        assert_eq!(badge(vec![asks(decisions(1))]), amber("1", "1 pin asks you to look at it"));
+        assert_eq!(badge(vec![decisions(1)]), (None, None), "a pin with buttons that waits on nothing");
+        window.close();
+    }
+
+    /// What asks for the person on Agent Pins is said in a desktop note in its own words: a
+    /// pin of a project not shown, from its event (Activity lists the project shown alone),
+    /// with that project's name; one of the project shown, by Activity alone; one pinned as
+    /// it asks, the ask alone. (Faults: nothing told the person of a pin asking in a
+    /// project not shown, 2026-12-10; a pin pinned as it asks said as "2 new items on Agent
+    /// Pins".)
+    #[test]
+    fn a_pin_that_asks_is_said_in_a_note_of_its_own_words_from_any_project() {
+        let _lint = olo_kit::lint::Lint::new();
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1200.0, 720.0), |cx| {
+            let mut app = on_pins(Vec::new(), None, cx);
+            app.trees = vec![crate::projects::test_host::project("t", "Website", 1), crate::projects::test_host::project("site", "Billing", 1)];
+            app.tab = MainTab::Agent;
+            app
+        });
+        let asked = |tree: &str, name: &str| olo_armada_proto::ArmadaEvent {
+            seq: 9,
+            ts: 1,
+            tree_id: tree.into(),
+            agent_id: None,
+            handle: Some("b-x".into()),
+            kind: olo_armada_proto::EventKind::PinAsked,
+            summary: format!("b-x waits for your answer on the pin “{name}”: Which database?"),
+            payload: serde_json::json!({ "name": name, "title": name, "why": "Which database?", "ask_id": "a1", "waits": "answer" }),
+            last_message: None,
+        };
+        let said = |window: &WindowHandle<ArmadaApp>| {
+            let until = std::time::Instant::now() + crate::projects::test_host::WAIT;
+            loop {
+                let said = ask(window, |app, _| std::mem::take(&mut app.arrivals.said));
+                if !said.is_empty() || std::time::Instant::now() > until {
+                    return said;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        let (billing, website) = (asked("site", "db"), asked("t", "ci"));
+        ask(&window, move |app, cx| {
+            app.message(Msg::Push(Box::new(olo_armada_proto::ServerPush::Event(billing))), cx);
+            app.message(Msg::Push(Box::new(olo_armada_proto::ServerPush::Event(website))), cx);
+        });
+        assert_eq!(said(&window), vec![("b-x waits for your answer on the pin “db”: Which database?".to_owned(), "Billing".to_owned())]);
+
+        // (Pinned as it asks: the ask's words.)
+        ask(&window, |app, cx| {
+            let host = app.host_key();
+            let arrival = |title: &str, asks: bool| crate::arrivals::Arrival {
+                host: host.clone(),
+                tree_id: "site".into(),
+                tab: MainTab::Pins,
+                also: None,
+                item_id: "deploy".into(),
+                from: "b-x".into(),
+                title: title.into(),
+                body: "Billing".into(),
+                asks,
+            };
+            let many: crate::arrivals::Many = |arrivals| (format!("{} new items on Agent Pins", arrivals.len()), String::new());
+            app.arrived(arrival("b-x pinned “deploy”", false), many, cx);
+            app.arrived(arrival("b-x asks you to look at the pin “deploy”: Go?", true), many, cx);
+        });
+        assert_eq!(said(&window), vec![("b-x asks you to look at the pin “deploy”: Go?".to_owned(), "Billing".to_owned())]);
+        window.close();
+    }
+
     /// The Pins tab's badge and its marks (ARMADA-HOST-3 B1, points 5 and 7). A pin the
     /// person hasn't seen pinned is counted in slate on the tab while another shows; a pin
     /// changed, never (data alone raises none). Shown in a window that isn't the one in

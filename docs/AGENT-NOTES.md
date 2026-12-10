@@ -1385,6 +1385,25 @@ lead's full runs and 0 of 5 of an entry alone. To see such a race, delay the sid
 the seed (a `sleep` at the top of b-api's script) until it lands where it hurts, and log both
 ends with the wall clock; a finding seen only under load is a race until shown otherwise.
 
+### Acting as a scratch daemon's agent, and its desktop notes, by hand (2026-12-10, pin-badges)
+
+An agent's own socket answers only that agent's processes: `oa` run from your shell with the
+agent's `OLO_ARMADA_SOCK` is refused `not_yours`, and `oa pin set … --kind` then says "olo-armadad
+here is older than kinds of pin" (it reads any refusal of `DaemonStatus` as an older daemon).
+To set pins as an agent of an `armada-lint seed` daemon, add a command agent that runs what you
+hand it, so its `oa` is its own child: `oa agent add TREE NAME --cli command --cwd DIR --start --
+/bin/sh runner.sh NAME`, where the runner makes a pipe and loops `sh NAME.in >> NAME.out 2>&1;
+echo "exit $?" >> NAME.out` (append: a `>` would empty the file as the next turn opens it);
+write a script into the pipe with `printf '%s\n' "…" > NAME.in` and wait for its `exit` line.
+An agent tells or asks 3 times in 10 minutes, so a run that needs more asks adds another agent.
+A headless session shows the app's desktop notes once its own notification centre runs:
+`tsession run NAME olo-notifications --bus ADDRESS` (`tsession env NAME` gives
+`DBUS_SESSION_BUS_ADDRESS`); `olo-notifications --bus ADDRESS --list` lists those still open
+and `--invoke ID` presses one's Show. Armada holds a note while its tab of its project is in
+front in the active window, so a run that wants one puts another tab in front, another window
+over it, or another project in the picker, whose menu opens with the chosen project under the
+pointer.
+
 ### Armada's widths in a test: a folded page, the agents' list, a language's fold (2026-12-09, found-6)
 
 A folded page is told the window's width less 24 points (the tab view's width, the window's

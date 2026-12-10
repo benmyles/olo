@@ -660,7 +660,10 @@ fn show_projects(data: Option<ResponseData>) {
             (live, total) if live == total => format!("{live} running"),
             (live, total) => format!("{live} of {total} running"),
         };
-        let need = if t.attention_count > 0 { format!(", {} need you", t.attention_count) } else { String::new() };
+        let need = match t.attention_count + t.pins_wanting {
+            0 => String::new(),
+            n => format!(", {n} need you"),
+        };
         let line = format!("{:<name_w$}  {:<id_w$}  {:<16} {:<lead_w$}  {}", t.name, t.tree_id, format!("{running}{need}"), lead(t), t.root_cwd);
         println!("{}", line.trim_end());
     }
@@ -2387,7 +2390,7 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
         },
         ResponseData::Trees(trees) => {
             for t in trees {
-                println!("{:<18} {:<22} live={}/{} attention={} root={}", t.tree_id, t.name, t.live_agents, t.total_agents, t.attention_count, t.root_cwd);
+                println!("{:<18} {:<22} live={}/{} attention={} pins_wanting={} root={}", t.tree_id, t.name, t.live_agents, t.total_agents, t.attention_count, t.pins_wanting, t.root_cwd);
             }
         }
         ResponseData::TreeManifest(m) => {
