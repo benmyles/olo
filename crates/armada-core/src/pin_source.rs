@@ -1540,5 +1540,9 @@ print(json.dumps({"job": ask(sys.argv[2]), "slot": ask(sys.argv[3]), "hold": ask
         sams.says(at("site", PlaceTab::Pins, None));
         until("its run by the next daemon", || Some(kept(&next, "ci")).filter(|p| p.data["by"] == "next"));
         sams.close();
+        // (Two engines on one database: each ended whole before the other, as two closes of
+        // one file at once stop the whole test program for good.)
+        super::super::tests::ended(next);
+        super::super::tests::ended(eng);
     }
 }

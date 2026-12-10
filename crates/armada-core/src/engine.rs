@@ -13169,8 +13169,11 @@ for i in range(0, len(args), 2):
         // Started again: nothing counted or said again.
         let again = open("run-again");
         assert_eq!(events_of(&again, EventKind::DaemonNotice).into_iter().filter(|e| e.summary == said).count(), 1);
-        drop(again);
-        drop(eng);
+        // (Each ended whole before the other: dropped together, each closed its database on a
+        // thread of its own, and two closes of one file at once stopped the whole test
+        // program for good, every database in it waiting (the lead's run, 2026-12-10).)
+        ended(again);
+        ended(eng);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -15822,6 +15825,9 @@ exec cat"#;
         next.reconcile_after_adopt();
         let kept: Vec<String> = next.db.list_undelivered_inbox("site", "b-1").unwrap().into_iter().map(|i| i.body).collect();
         assert_eq!(kept, vec!["cut short".to_owned(), "sent after".to_owned()]);
+        // (Two engines on one database: each ended whole before the other.)
+        ended(next);
+        ended(eng);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

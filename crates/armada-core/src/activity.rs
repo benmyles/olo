@@ -2129,7 +2129,9 @@ mod tests {
         commit.join().unwrap();
         assert!(stepped.unwrap());
         assert_eq!(first.db.activity_filling(), Some((3, of)));
-        drop(first);
+        // (Ended whole before the next opens on its database, and each after: an open or a
+        // close of one file as another closes it stops the whole test program for good.)
+        super::super::tests::ended(first);
         let again = start();
         assert_eq!(again.db.activity_filling(), Some((3, of)), "begun again from nothing, or taken for read");
         assert_eq!(list(&again, &person("ana"), &[], false).reading, Some(ActivityReading { read: 3, of }));
@@ -2142,7 +2144,11 @@ mod tests {
         let now = said(&again, "ana");
         assert_eq!(now[0], ("The pin “build” was changed 6 times, last by b-1".to_owned(), false, 6));
         assert_eq!(now[1..], listed[1..]);
-        assert_eq!(start().db.activity_filling(), None);
+        let last = start();
+        assert_eq!(last.db.activity_filling(), None);
+        for eng in [last, again, eng] {
+            super::super::tests::ended(eng);
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -2369,5 +2375,8 @@ mod tests {
         send(&again, &local("jo"), "b-1", "Look at the logs.", MessageEnvelope::Human { user: UserIdentity { handle: "jo".into(), email: String::new(), display_name: "jo".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } }, place: None });
         let item = list(&again, &local("jo"), &[ActivityKind::People], false).items.remove(0);
         assert_eq!((item.line.as_str(), item.person.as_deref(), item.known_by, item.seen), ("jo told b-1: Look at the logs.", Some("jo"), Some(KnownBy::ThisComputer), true));
+        // (Two engines on one database: each ended whole before the other.)
+        super::super::tests::ended(again);
+        super::super::tests::ended(eng);
     }
 }
