@@ -1254,19 +1254,21 @@ mod tests {
     /// the release's tests other limits than every Olo computer has).
     #[test]
     fn the_release_machines_limits_are_olo_crashs() {
-        let script = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/publish-release.sh")).unwrap();
-        let named = |constant: &str| -> u64 {
+        let named = |file: &str, constant: &str| -> u64 {
+            let script = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(file)).unwrap();
             let mark = format!("  # olo_crash::{constant}");
             let line = script
                 .lines()
                 .find(|l| l.ends_with(&mark))
-                .unwrap_or_else(|| panic!("tools/publish-release.sh names no olo_crash::{constant}"));
+                .unwrap_or_else(|| panic!("{file} names no olo_crash::{constant}"));
             let (_, value) = line.strip_suffix(&mark).and_then(|l| l.split_once('=')).unwrap();
-            value.parse().unwrap_or_else(|_| panic!("tools/publish-release.sh: {line}: not a number"))
+            value.trim().parse().unwrap_or_else(|_| panic!("{file}: {line}: not a number"))
         };
-        assert_eq!(named("OPEN_FILES_LIMIT"), olo_crash::OPEN_FILES_LIMIT);
-        assert_eq!(named("INOTIFY_MOST"), olo_crash::INOTIFY_MOST);
-        assert_eq!(named("INOTIFY_QUEUED"), olo_crash::INOTIFY_QUEUED);
-        assert_eq!(named("FILE_MAX_MOST"), olo_crash::FILE_MAX_MOST);
+        assert_eq!(named("tools/publish-release.sh", "OPEN_FILES_LIMIT"), olo_crash::OPEN_FILES_LIMIT);
+        assert_eq!(named("tools/publish-release.sh", "INOTIFY_MOST"), olo_crash::INOTIFY_MOST);
+        assert_eq!(named("tools/publish-release.sh", "INOTIFY_QUEUED"), olo_crash::INOTIFY_QUEUED);
+        assert_eq!(named("tools/publish-release.sh", "FILE_MAX_MOST"), olo_crash::FILE_MAX_MOST);
+        // (And the suite's runner's, which its tests start with.)
+        assert_eq!(named("tools/dev/test-budget", "OPEN_FILES_LIMIT"), olo_crash::OPEN_FILES_LIMIT);
     }
 }

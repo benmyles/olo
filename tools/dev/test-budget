@@ -100,14 +100,17 @@ if build_only and run_only:
 if not (repo / "Cargo.toml").is_file():
     sys.exit(f"test-budget: {repo} isn't a Cargo workspace (--repo)")
 
-# (Every open file its limit allows, for the tests it starts, which inherit it: a stock
-# 1,024 failed a release's tests, 2026-12-09. What a computer is set to is Set Up's;
-# this only takes what is given.)
+# (The tests it starts, which inherit it, start with Olo's own number of open files, as
+# Olo's programs do: a stock 1,024 failed a release's tests, 2026-12-09. Never a larger
+# one the computer has, and never above its hard limit, which is left as it is: what a
+# computer is set to is Set Up's.)
+OPEN_FILES = 1048576  # olo_crash::OPEN_FILES_LIMIT
 soft_files, hard_files = resource.getrlimit(resource.RLIMIT_NOFILE)
-if soft_files != hard_files and hard_files != resource.RLIM_INFINITY:
+want_files = OPEN_FILES if hard_files == resource.RLIM_INFINITY else min(OPEN_FILES, hard_files)
+if soft_files != want_files:
     try:
-        resource.setrlimit(resource.RLIMIT_NOFILE, (hard_files, hard_files))
-        soft_files = hard_files
+        resource.setrlimit(resource.RLIMIT_NOFILE, (want_files, hard_files))
+        soft_files = want_files
     except (ValueError, OSError):
         pass
 

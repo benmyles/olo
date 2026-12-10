@@ -7204,10 +7204,11 @@ release's timed phase built the workspace again, 676 s against its 300,
 and only the time said so.) `--build-only` says where Jato didn't keep
 the build whole (`jato why`'s "not stored"), the likeliest reason a run
 would find it must build again. `--repo PATH` tests another tree (a
-release's copy) with this program. Every run gives its tests the most
-open files their limit allows (the soft limit raised to the hard one: a
-stock 1,024 failed a release's tests), and its summary says what they
-ran under: open files, inotify's instances, watches and queued events.
+release's copy) with this program. Every run starts its tests with
+Olo's own number of open files, `olo_crash::OPEN_FILES_LIMIT` (a stock
+1,024 failed a release's tests; never more, and never above the hard
+limit, which it leaves as it is), and its summary says what they ran
+under: open files, inotify's instances, watches and queued events.
 
 **An item's run is `tools/dev/test-changed [BASE]`**: it maps what changed
 (the working tree, and the commits since BASE, default HEAD) to its
@@ -19357,9 +19358,11 @@ line, before its last, says how long each part took. What is kept:
 - **A kept disk**: `armada-vm`'s `kept/release.img` (`up --attach
   release:256`), raw and sparse here, btrfs in the machine at
   `/home/sam/olo-release`: the suite's Jato cache (70 GiB budget), the
-  release's (60 GiB), the registry's copy, and the two builds' targets
-  (subvolumes, made empty at each start and removed at each end, the
-  freed space given back here by `fstrim`). The suite's target is bound
+  release's (60 GiB), the registry's copy (two: the suite's, and the
+  release's own from the same blocks, since two Cargo homes on one
+  registry unpack one crate at once and one fails), and the two builds'
+  targets (subvolumes, made empty at each start and removed at each end,
+  the freed space given back here by `fstrim`). The suite's target is bound
   at the copy's own `target/`, so its tests find what they built where
   they always have. At rest it holds the caches and the registry, and the
   log's last lines say what it takes ("kept cache: PATH, N GB"). **To
@@ -19372,15 +19375,17 @@ line, before its last, says how long each part took. What is kept:
 - **The limits** (request 84): olo-crash's own, which the script writes
   as numbers, each named by its constant (`crates/release`'s test
   `the_release_machines_limits_are_olo_crashs` fails where they differ):
-  open files 1,048,576 soft and hard (pam's `limits.d`, systemd's
+  open files 1,048,576 to start with, soft, and as many or the
+  machine's own more at most, hard (pam's `limits.d`, systemd's
   `DefaultLimitNOFILE`, containers' `default_ulimits`, and `--ulimit` on
   each container), never above the machine's `fs.nr_open`; inotify's
   instances and watches at the most, its queued events 1,048,576;
-  `fs.file-max` at the most; nothing the machine has higher lowered. In
-  the image and again at each start, then read back in a new login and in
-  a container, the log saying what was seen (`user.max_inotify_*` too,
-  which in the first user namespace are `fs.inotify`'s own two numbers);
-  short of them, nothing is built.
+  `fs.file-max` at the most; no hard limit or kernel limit the machine
+  has higher lowered. In the image and again at each start, then read
+  back in a new login and in a container, the log saying what was seen
+  (`user.max_inotify_*` too, which in the first user namespace are
+  `fs.inotify`'s own two numbers); short of them, or a soft limit that
+  isn't Olo's, and nothing is built.
 The script, `tools/dev/armada-vm` and `tools/dev/test-budget` make the
 release, so a release's must be the commit's (it stops where they
 differ here); a `--dry-run` may try them as they are, against an older

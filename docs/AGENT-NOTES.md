@@ -1164,6 +1164,24 @@ files, the programs built) is checked before anything runs. Cargo is in
 stderr is one, and no session of its own), so a signal to the group
 reaches it; Jato also passes a SIGTERM on to Cargo and waits for it.
 
+### Two Cargo homes on one registry: one fails to unpack (2026-12-10, release-fast)
+
+Cargo's lock over unpacking a crate into `registry/src` is
+`$CARGO_HOME/.package-cache` (and `.package-cache-mutate`), at the top
+of its home, not in `registry/`. Two Cargos with two homes whose
+`registry` is one folder (a symlink, or a container given only
+`registry/` of another home, as the release's was) take two locks, and
+when both unpack one crate at once one fails: "failed to unpack package
+`defmt-macros v1.2.0` … failed to open `…/.cargo-ok` … File exists (os
+error 17)", the suite's build in dry run 1 of release-fast, beside the
+release's. Seen again here at once with two `cargo fetch --offline` of
+olo over one registry with two homes (`zvariant 5.15.1`). Builds that
+run at the same time get a registry each (copies of `index` and `cache`
+cost nothing on btrfs with `--reflink`), or one home whole. Cargo says
+"failed to download" for this too: "attempting to make an HTTP request,
+but --offline was specified" and "no matching package named" are what
+it says of a crate that isn't there.
+
 ### `jato diag` can answer for the file as it was (2026-12-01)
 
 Between edits `jato diag --errors-only FILE` is the quick check, but its

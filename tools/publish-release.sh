@@ -370,7 +370,13 @@ JATO_BUDGET=()
 if [ -n "$MACHINE" ]; then
     DOCKER="guest podman"
     TARGET_AT=/home/sam/olo-release/targets/release
-    REGISTRY_AT=/home/sam/olo-release/cargo/registry
+    # (A registry of the release's own beside the suite's: the two build at
+    # once, and Cargo's lock over unpacking a crate is its home's
+    # `.package-cache`, not the registry's, so two Cargo homes on one
+    # registry unpack one crate at once and one fails, "failed to open
+    # `…/.cargo-ok`: File exists", dry run 1 of release-fast, 2026-12-10.
+    # Mounted where it always was, so the release's files are as before.)
+    REGISTRY_AT=/home/sam/olo-release/cargo-release/registry
     JATO_AT="$WORK/jato-bin"
     JATO_CACHE_AT=/home/sam/olo-release/jato
     USERNS=(--userns=keep-id)
@@ -460,21 +466,25 @@ cat > "$WORK/machine-limits.sh" <<'EOF'
 set -eu
 files=$1 most=$2 queued=$3 filemax=$4
 nr_open=$(cat /proc/sys/fs/nr_open)
-have=$(ulimit -Hn)
-[ "$have" = unlimited ] && have=$nr_open
-[ "$have" -gt "$files" ] && files=$have
+# (What a program starts with, the soft limit, is Olo's number, never a
+# larger one the machine has; the hard limit is Olo's or the machine's,
+# whichever is more: never lowered. Neither above fs.nr_open.)
 [ "$files" -gt "$nr_open" ] && files=$nr_open
+hard=$(ulimit -Hn)
+[ "$hard" = unlimited ] && hard=$nr_open
+[ "$hard" -lt "$files" ] && hard=$files
+[ "$hard" -gt "$nr_open" ] && hard=$nr_open
 cat > /etc/security/limits.d/90-olo-release.conf <<END
 # Olo's release machine (tools/publish-release.sh): Olo's own limits, olo-crash's.
 * soft nofile $files
-* hard nofile $files
+* hard nofile $hard
 END
 for d in system user; do
     mkdir -p "/etc/systemd/$d.conf.d"
-    printf '[Manager]\nDefaultLimitNOFILE=%s:%s\n' "$files" "$files" > "/etc/systemd/$d.conf.d/90-olo-release.conf"
+    printf '[Manager]\nDefaultLimitNOFILE=%s:%s\n' "$files" "$hard" > "/etc/systemd/$d.conf.d/90-olo-release.conf"
 done
 mkdir -p /etc/containers/containers.conf.d
-printf '[containers]\ndefault_ulimits = ["nofile=%s:%s"]\n' "$files" "$files" > /etc/containers/containers.conf.d/90-olo-release.conf
+printf '[containers]\ndefault_ulimits = ["nofile=%s:%s"]\n' "$files" "$hard" > /etc/containers/containers.conf.d/90-olo-release.conf
 # (user.max_inotify_* are, in the first user namespace, fs.inotify's own two
 # numbers; written too, and read back by the caller.)
 : > /etc/sysctl.d/90-olo-release.conf
@@ -539,19 +549,21 @@ start)
     gone "$own/targets/release"
     mkdir -p "$own/targets" "$own/bin"
     chown "$user:" "$own/targets" "$own/bin"
-    for d in jato suite-jato cargo targets/suite targets/release; do
+    for d in jato suite-jato cargo cargo-release targets/suite targets/release; do
         if [ ! -d "$own/$d" ]; then btrfs subvolume create "$own/$d" > /dev/null; chown "$user:" "$own/$d"; fi
     done
     echo "${made:-kept}, $(df -B1G --output=used "$own" | tail -1 | tr -d ' ') GB used on it"
     ;;
 registry)
     # (As the machine's user: the registry's index and its crates, what is
-    # newer than the copy's; Cargo unpacks what it needs from them there,
-    # offline, once.)
+    # newer than the copy's, for the suite's Cargo and again, sharing the
+    # disk's blocks, for the release's (above, REGISTRY_AT); each Cargo
+    # unpacks what it needs from them in its own, offline, once.)
     from=$3 to=$own/cargo/registry
-    mkdir -p "$to"
+    mkdir -p "$to" "$own/cargo-release/registry"
     for d in index cache; do if [ -d "$from/$d" ]; then cp -a --update=older "$from/$d" "$to/"; fi; done
-    du -sh "$to" | cut -f1
+    for d in index cache; do if [ -d "$to/$d" ]; then cp -a --reflink=always --update=older "$to/$d" "$own/cargo-release/registry/"; fi; done
+    echo "$(du -sh "$to" | cut -f1) (the suite's; the release's its own, from the same blocks)"
     ;;
 bind)
     src=$3 user=$4
@@ -719,13 +731,13 @@ machine_up() {
         || fail "the machine's limits couldn't be read (see $LOG)"
     files=$(( OPEN_FILES < nr_open ? OPEN_FILES : nr_open ))
     said="open files $soft/$hard (nr_open $nr_open), file-max $filemax, inotify instances $inst, watches $watches, queued events $queued; user.max_inotify_instances $uinst, user.max_inotify_watches $uwatches"
-    if [ "$soft" -lt "$files" ] || [ "$hard" -lt "$files" ] || [ "$filemax" -lt "$FILE_MAX" ] || [ "$inst" -lt "$INOTIFY_MOST" ] || [ "$watches" -lt "$INOTIFY_MOST" ] \
+    if [ "$soft" != "$files" ] || [ "$hard" -lt "$files" ] || [ "$filemax" -lt "$FILE_MAX" ] || [ "$inst" -lt "$INOTIFY_MOST" ] || [ "$watches" -lt "$INOTIFY_MOST" ] \
         || [ "$queued" -lt "$INOTIFY_QUEUED" ] || [ "$uinst" -lt "$INOTIFY_MOST" ] || [ "$uwatches" -lt "$INOTIFY_MOST" ]; then
-        fail "the machine's limits are short of olo-crash's: $said"
+        fail "the machine's limits aren't olo-crash's (open files $files to start with, as many or more at most): $said"
     fi
     say "limits: $said"
-    NOFILE=$soft
-    CONTAINER_OPTS+=(--ulimit "nofile=$NOFILE:$NOFILE")
+    NOFILE=$soft/$hard
+    CONTAINER_OPTS+=(--ulimit "nofile=$soft:$hard")
     lap "limits"
     # (The kept disk: its caches as the last release left them, its targets
     # empty.)
@@ -834,10 +846,17 @@ suite_failed() {
         mkdir -p "$WORK/suite"
         guest sh -c "cp /var/tmp/olo-test-budget-* '$WORK/suite/'" >> "$LOG" 2>&1 || true
         say "the suite's own output, copied out of the machine: $WORK/suite"
-        # (Cargo's own words where the copy lacked a crate: it names it.)
-        local missing
-        missing=$(grep -a -h -m1 -E '^error: .*(offline|no matching package|failed to download|failed to get)' "$WORK"/suite/olo-test-budget-*.build 2> /dev/null || true)
-        [ -z "$missing" ] || fail "the machine's copy of the cargo registry ($CARGO_AT/registry) lacks what the suite needs, and nothing is fetched there: $missing (fetch it here, with cargo fetch in $ROOT, and run again)"
+        # (Where the copy lacked a crate, Cargo's words say it wasn't there
+        # offline, and the crate is named. Any other error is said as Cargo
+        # said it, its first line and its last cause: "failed to download"
+        # is also what a crate that couldn't be unpacked gives.)
+        local first cause
+        first=$(grep -a -h -m1 '^error: ' "$WORK"/suite/olo-test-budget-*.build 2> /dev/null || true)
+        if grep -a -q -E -e '--offline was specified|no matching package named' "$WORK"/suite/olo-test-budget-*.build 2> /dev/null; then
+            fail "the machine's copy of the cargo registry ($CARGO_AT/registry) lacks what the suite needs, and nothing is fetched there: $first (fetch it here, with cargo fetch in $ROOT, and run again)"
+        fi
+        cause=$(grep -a -h -A1 '^Caused by:' "$WORK"/suite/olo-test-budget-*.build 2> /dev/null | grep -v -e '^Caused by:' -e '^--$' | tail -1 | sed 's/^ *//' || true)
+        [ -z "$first" ] || set -- "${1% (see *}: $first${cause:+ … $cause} (see $LOG)"
     fi
     fail "$1"
 }
@@ -884,7 +903,7 @@ if [ -n "$MACHINE" ]; then
     said=$(IN="echo \$(ulimit -Sn)/\$(ulimit -Hn) \$(cat /proc/sys/user/max_inotify_instances /proc/sys/user/max_inotify_watches)" in_image 2>> "$LOG") \
         || fail "a container in the machine couldn't say its limits (see $LOG)"
     read -r cfiles cinst cwatches <<< "$said"
-    [ "$cfiles" = "$NOFILE/$NOFILE" ] || fail "a container in the machine has open files $cfiles, not $NOFILE/$NOFILE"
+    [ "$cfiles" = "$NOFILE" ] || fail "a container in the machine has open files $cfiles, not $NOFILE"
     say "limits in a container: open files $cfiles; user.max_inotify_instances $cinst, user.max_inotify_watches $cwatches"
 fi
 lap "container image"
