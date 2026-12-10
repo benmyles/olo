@@ -3332,12 +3332,24 @@ mod tests {
         }
         old.hold_at("retried", Point::Retrying);
         let go = dir.join("go");
+        // (`late` let go however the test ends, a failed assert included: its job waits for
+        // `go`. Its loop also ends once the test's folder is gone, which can be before it
+        // looks again, and after 6,000 looks, two minutes or more, where the test program
+        // was killed. Left behind, it started 50 processes a second for good.)
+        struct LetGo<'a>(&'a Path);
+        impl Drop for LetGo<'_> {
+            fn drop(&mut self) {
+                let _ = std::fs::write(self.0, "");
+            }
+        }
+        let _let_go = LetGo(&go);
         let ended = ask(&old, "ended", "@olo-test", "exit 3", false, None);
         // (One on a terminal: its process left by its terminal's reader for its job's thread
         // to wait for, so the update can still read its end.)
         let ended_tty = ask_tty(&old, "ended-tty", "test -t 0 && exit 6");
         let agents = ask(&old, "agents", "builder-1", "exit 4", false, Some(agents_job()));
-        let late = ask(&old, "late", "@olo-test", &format!("while [ ! -e {} ]; do sleep 0.02; done; exit 5", go.display()), false, None);
+        let waits = format!("n=0; while [ ! -e {go} ] && [ -d {dir} ] && [ $n -lt 6000 ]; do sleep 0.02; n=$((n + 1)); done; [ -e {go} ] && exit 5; exit 9", go = go.display(), dir = dir.display());
+        let late = ask(&old, "late", "@olo-test", &waits, false, None);
         let cancelled = ask(&old, "cancelled", "@olo-test", "sleep 30", false, None);
         let tries = dir.join("tries");
         let script = format!("echo >> {t}; if [ $(wc -l < {t}) -lt 2 ]; then echo '503 Service Unavailable'; exit 1; fi", t = tries.display());
