@@ -11,6 +11,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *14:41* — Weather keeps the full forecast range names in a menu when there is too little room for tabs. OS Updates wraps the Fedora heading in the same tile.
 
 ![German labels in narrow windows](2026-12-11/144141-german-labels-in-narrow-windows.png)
+### Shortcuts split into smaller groups
+
+*14:29* — Windows (62 shortcuts), Arranging (34) and Workspaces (31) are split into groups of a dozen at most: Halves and Quarters, Thirds, Zoom and Size, Focus and Swap, Tile Edges and Splits, Floating and Main Window, Windows, Auto-Tiling, Rearranging Tiles, Arranging, Workspaces, Windows to Workspaces. The shortcuts sheet's cards and Preferences' sections follow them.
+
+![Shortcuts split into smaller groups](2026-12-11/142952-shortcuts-split-into-smaller-groups.png)
 
 ### Touchpad controls for a pad outside Olo’s filter
 
@@ -96,6 +101,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Check the field and window before filling from the Vault](2026-12-11/064549-check-the-field-and-window-before-filling-from-t.png)
 
+### Shortcuts sheet: a search field with the keyboard
+
+*05:54* — The Keyboard Shortcuts sheet (Shift-Cmd-/) opens with a search field focused over its first column; typing narrows the cards by a shortcut's name, its card's title or its keys. Esc clears the search, then closes the sheet.
+
+![Shortcuts sheet: a search field with the keyboard](2026-12-11/055459-shortcuts-sheet-a-search-field-with-the-keyboard.png)
+
 ### Check the window before filling a Vault field
 
 *05:50* — Focus the field on the Agent Screen and choose Check Focused Field. Armada shows the field and window before enabling Type It. The fill stops if the keyboard moves to another window.
@@ -131,11 +142,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *00:17* — Personal terminals now show a green dot while live in the sidebar, header, and Fleet, while active agents keep the turning ring. The sub-line reads running in the project's root folder (term-1) and running in docs when opened in a subfolder (term-docs). Requests 146 and 147.
 
 ![Armada: live terminals show a green dot and running status](2026-12-11/001724-armada-live-terminals-show-a-green-dot-and-runni.png)
-### Shortcuts split into smaller groups
-
-*14:29* — Windows (62 shortcuts), Arranging (34) and Workspaces (31) are split into groups of a dozen at most: Halves and Quarters, Thirds, Zoom and Size, Focus and Swap, Tile Edges and Splits, Floating and Main Window, Windows, Auto-Tiling, Rearranging Tiles, Arranging, Workspaces, Windows to Workspaces. The shortcuts sheet's cards and Preferences' sections follow them.
-
-![Shortcuts split into smaller groups](2026-12-11/142952-shortcuts-split-into-smaller-groups.png)
 
 ## 2026-12-10
 

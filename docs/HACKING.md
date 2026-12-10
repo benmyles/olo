@@ -11078,7 +11078,13 @@ profile in five cards: tabs and windows, going places, view, bookmarks
 and history, developer), text
 editing's for the platform, then app_server's by group, as cards in
 columns (`masonry`), in a scroll view when they don't all fit; Esc, a
-click outside or the keys again put it away. Its text is in the
+click outside or the keys again put it away. A search field over the
+first column has the keyboard as it opens, so typing narrows it at once
+(`sheet::found`, the kit's search words): a shortcut shows when its
+title, its card's title or its keys as written ("⌘O") have every word,
+and a card whose title has them shows whole; the panel keeps the size it
+has with every card, so it doesn't move while typing. Esc clears the
+search, then puts the sheet away. Its text is in the
 AccessKit tree (`style::key_combo` describes keys as labels do).
 
 ## Desktop shortcuts and tiling (olo_protocol::shortcuts, app_server keymap.rs, shell/tiling.rs)
