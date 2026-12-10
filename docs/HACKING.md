@@ -1212,8 +1212,10 @@ brush and the root Wi-Fi healer carry it as lightly as the kit's apps.
   `started_ms`, `at_ms`, `kind` and `thread`, and:
   - a panic (any thread's, the program going on or not: a worker's
     panic is reported though the window stays): `message`, `place`
-    (file:line:column) and `backtrace` (release builds keep line
-    tables, so it names files and lines), from a panic hook that then
+    (file:line:column) and `backtrace`, each frame named by its
+    function (a release's programs keep their symbol table and not their
+    line tables, so the frames under the panic's own `place` say no file
+    or line; a build of the tree says those too), from a panic hook that then
     calls std's (its message on stderr as ever). Not one: output whose
     reader stopped reading (`olo-screen --help | head`). Rust ignores
     SIGPIPE, so the write fails and `println!` panics; the hook ends
@@ -1226,11 +1228,12 @@ brush and the root Wi-Fi healer carry it as lightly as the kit's apps.
     instruction and stack pointers; x86-64 and ARM64), and `base`,
     where the executable was loaded (taken at `install`: the first
     object `dl_iterate_phdr` lists, a static one's too), so `ip` less
-    `base` is the place in the file: `addr2line -f -e EXE 0xOFFSET` of an
-    unstripped build of the same sources names the function (the
-    carried daemon is stripped, and undumpable, so no core is made of
-    it: a seed's daemon died of SIGSEGV on 2026-12-09 and its report
-    said no more than the thread). Registers and addresses only: no
+    `base` is the place in the file: `addr2line -f -e EXE 0xOFFSET` of
+    the released program names the function, and of an unstripped build
+    of the same sources its file and line (the carried daemon is
+    undumpable, so no core is made of it: a seed's daemon died of SIGSEGV
+    on 2026-12-09 and its report said no more than the thread, its
+    program stripped then of its names too). Registers and addresses only: no
     memory's contents. `core` names `coredumpctl info PID`. The handler is
     async-signal-safe (system calls into buffers on its stack, the
     folders made one by one with mkdir, nothing allocated or locked),
@@ -1277,6 +1280,16 @@ worker's panic, a segfault, a sent SIGSEGV, an abort, a stack
 overflow; no core, as `PR_SET_DUMPABLE` 0) and checks each report and
 how the program ended, and the journal stream against a stand-in
 socket.
+
+**`OLO_CRASH_CHECK=panic`** makes `install()` panic at once, in a
+function of its own (`olo_crash::panic_asked_for`), before the program
+does anything else. It is there for the release's check, which runs
+olo-armada, oa and olo-armadad so in plain Fedora 44 and 45 containers
+and fails a release whose reports don't name every frame from the panic
+down (`tools/publish-release.sh`, step 5; plain `strip` had left every
+frame of v2026.12.10.2's reports `<unknown>`). Unset, or set to anything
+else, it does nothing: one look at the environment as the program
+starts.
 
 ## The network changing (crates/net, applies to every program that uses it)
 
@@ -1447,7 +1460,8 @@ links at once ran a 30 GiB laptop out of memory. Release builds the same
 (2026-11-15): Olo's crates keep line tables, dependencies none; of
 olo-kache's 290 MB, 258 had been debug info. The line tables stay in the
 executable, not split out (`split-debuginfo`): an installed copy's crash
-report needs them, and `target/` is swept. On ben's machine,
+report needs them, and `target/` is swept. A release's programs keep
+their symbol table and not the line tables (`tools/release.sh`, below). On ben's machine,
 `~/.cargo/config.toml` sets kache as rustc's wrapper; the workspace's
 `.cargo/config.toml` links with mold. kache's store keeps under its own
 limit (5% of the disk, at most 100 GiB, unless `local_max_size` in
@@ -6527,8 +6541,9 @@ pre-refactor known good build available as a login option in the
 display manager so that if there are any problems i can go back to
 that"). It goes into `~/.local/olo-kept/NAME` (`bin/` and
 `share/olo/`, laid out as the current one is in `~/.local`), each
-program stripped as a release's are (the build from before the kits
-was 13 GB with its line tables and 2.1 without, wallpapers and all:
+program stripped as a release's are, its symbol table kept (the build
+from before the kits was 13 GB with its line tables and 2.1 without,
+wallpapers and all:
 it's there to be fallen back to, not debugged; `--with-symbols` keeps
 them, a clone of each program where the file system can), with an
 entry of its own on the login screen (`olo-kept-NAME.desktop`, which
@@ -19336,17 +19351,26 @@ and quits by itself, a step every four seconds (`--login-screen`,
 says as JSON whether this computer can have Olo and opens nothing.
 
 The release (`tools/release.sh [OUT]`, from a release build): every
-`olo-*` program stripped (300 MB with line tables to 30 MB; a third of
-that compressed), `pam_olo_keyring.so` and face unlock's
-`libpam_olo_face.so`, Olo's data as an upgrade installs it
+`olo-*` program, `pam_olo_keyring.so` and face unlock's
+`libpam_olo_face.so`, each with its symbol table and without its line
+tables (`strip --strip-debug`), Olo's data as an upgrade installs it
 (`upgrade::sync_data`: the icons' and themes' sizes, the brand, the
 fonts, the models that read text in pictures and that know a face;
 never a data folder whole, which also holds what its pictures are made
 from) and what goes outside the home folder (`system/`: the session
 entry, udev rules, PAM services, the login screen's unit, user and
 folders), and `VERSION` (the date and the commit) in
-`olo-VERSION-ARCH.tar.zst` (zstd -19, 567 MB), and the installer
-stripped beside it, each with its `.sha256`. **The wallpapers are a
+`olo-VERSION-ARCH.tar.zst` (zstd -19, 791 MB), and the installer
+beside it, each with its `.sha256`. A released program's crash report
+names each frame's function, and file and line for the panic itself
+only: plain `strip` left every frame of Ben's v2026.12.10.2 report
+`<unknown>`. Measured on 2026-12-10 (78 programs), names made the
+archive 9.0% larger (725.8 MB to 790.9) and the installed programs 27%
+(2.4 GB to 3.1). Line tables too made the archive 116% larger (1.57 GB)
+and the programs 10 GB; as a debug archive of their own they were
+830 MB. Ben chose names alone (request 97), for the installer, the
+AppImage's olo-armada and the daemon and `oa` carried for hosts too
+(6.5 to 8.4 MB more a file). **The wallpapers are a
 part of their own**, `olo-wallpapers-VERSION.tar.zst` (1.67 GB, any
 architecture; `olo/share/olo/wallpapers`): GitHub takes files under
 2 GiB, and with the lossless pack Olo was 2.2 GB (4.7 with the
@@ -19366,7 +19390,8 @@ and says what's missing.
 [--from-nothing] [--new-image]`, a switch it doesn't know refused, run in
 the background: Ben, 2026-11-24, "add a script/tool or something to
 publish the release more reliably … make sure you always run it in the
-background"): from a clean HEAD that is on origin, it builds the
+background"): from a clean HEAD that is on origin (a dry run takes one
+that isn't yet, and says so), it builds the
 workspace in release in a **Fedora 44 container**
 (`tools/release-image/Dockerfile`: the oldest Fedora a release is for,
 with Olo's build libraries, the pinned toolchain and its musl targets,
@@ -19378,7 +19403,11 @@ where that group is the caller's alone), made 0700 where it isn't
 there, or the script stops before writing anything); makes
 the five files with `tools/release.sh` in the same container; unpacks
 them as Setup does (the test above); unpacks Olo in plain Fedora 44
-and 45 containers and has `ldd` say no program lacks a library;
+and 45 containers and has `ldd` say no program lacks a library, and
+there makes olo-armada, oa and olo-armadad (the bundle's and those
+published for x86_64 hosts) panic (`OLO_CRASH_CHECK=panic`, above) and
+reads their crash reports: each must name the function that panicked
+and every frame under it, or the release fails, saying which;
 names it `vYYYY.MM.DD`, "Olo YYYY.MM.DD" (a second on a day
 `.2`, "(update 2)"); publishes it at HEAD's full hash as the latest,
 VERSION in the notes put in as the release's own; sends again what

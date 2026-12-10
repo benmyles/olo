@@ -135,7 +135,9 @@ debug = "line-tables-only"
 # hundreds of crates under Olo's own. Olo's crates keep their line tables,
 # in the executable itself (not split out: an installed copy's crash
 # report needs them, and target/ is swept), so a crash says file and line
-# in Olo's code, and a dependency's frame its function.
+# in Olo's code, and a dependency's frame its function. A release's
+# programs keep their symbol table and not these (tools/release.sh): their
+# reports name functions, without files or lines.
 [profile.release.package."*"]
 debug = false
 

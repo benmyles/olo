@@ -4962,6 +4962,16 @@ Learned on the second pass (2026-11-20):
   computer to list devices (thirteen libraries here, NVIDIA's waking
   its card each time). A crash "at exit" in a test with all tests
   passed: `coredumpctl info PID` and look at every thread.
+- **What std's backtrace reads to name a frame** (the crash report's,
+  `Backtrace::force_capture`; tried 2026-12-10 with a probe and a
+  release olo-armada made to panic, `OLO_CRASH_CHECK=panic`): the
+  symbol table alone names every function (`strip --strip-debug`);
+  plain `strip` leaves the frames `<unknown>`. File and line come from
+  line tables in the program, zlib-compressed ones too
+  (`objcopy --compress-debug-sections=zlib`) but not zstd-compressed
+  ones, or from a `.gnu_debuglink` file beside the program or in a
+  `.debug/` folder beside it. Reading olo-armada's line tables took the
+  panic hook 0.38 s and about 200 MB; its symbols 0.01 s.
 - **Writing "on" to a device's `power/control` wakes it.** It is the
   kernel's `pm_runtime_forbid`: it resumes the device then and there
   (a sleeping one is woken, one in the middle of suspending is waited

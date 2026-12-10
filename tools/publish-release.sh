@@ -114,6 +114,11 @@
 #  4. Unpacks them as Setup does (olo-release's a_real_release_unpacks).
 #  5. Unpacks Olo in plain Fedora 44 and Fedora 45 containers and asks
 #     every program what it can't find (ldd): none may lack a library.
+#     There olo-armada, oa and olo-armadad, the bundle's and the ones
+#     published for x86_64 hosts, are made to panic (OLO_CRASH_CHECK=panic,
+#     crates/crash) and each crash report is read: it must name the
+#     function that panicked, and no frame under it may be "<unknown>"
+#     (plain strip left every frame unknown, v2026.12.10.2).
 #  6. Names it vYYYY.MM.DD, "Olo YYYY.MM.DD"; a second one on a day
 #     vYYYY.MM.DD.2, "Olo YYYY.MM.DD (update 2)", and so on.
 #  7. Publishes it at HEAD's full hash with the five files, as the
@@ -435,11 +440,18 @@ if ! git fetch -q origin 2>> "$LOG" < /dev/null; then
     say "dry run: origin couldn't be fetched (see $LOG): checked against origin/main as last updated here, $(git rev-parse --short origin/main), $(if [ -n "$at" ]; then date -u -d "@$at" '+%Y-%m-%d %H:%M UTC'; else echo 'when not known'; fi)${how:+ ($how)}"
 fi
 SHA=$(git rev-parse HEAD)
-git merge-base --is-ancestor "$SHA" origin/main || fail "HEAD ($SHA) isn't on origin/main: push it first"
+# (A dry run of a commit not pushed yet goes on, and says so: what it
+# proves is the commit's, as a builder's is before it lands. A release
+# names a commit GitHub has.)
+on="on origin/main"
+if ! git merge-base --is-ancestor "$SHA" origin/main; then
+    [ "$DRY" = 1 ] || fail "HEAD ($SHA) isn't on origin/main: push it first"
+    on="not on origin/main (a dry run: a release needs it pushed)"
+fi
 # (Built from a checkout of its own: the working tree may change meanwhile.)
 ROOT=$(tools/hooks/checkout-at "$SHA" "$WORK/src" 2>> "$LOG") || fail "couldn't check out $SHA (see $LOG)"
 cd "$ROOT"
-say "HEAD $SHA, on origin/main, checked out in $ROOT"
+say "HEAD $SHA, $on, checked out in $ROOT"
 # (What makes, tests and checks the release is this tree's: the script, its
 # machine and its suite's runner. For a release they are the commit's own,
 # so that what is published was made as the commit says; a dry run may try
@@ -1059,15 +1071,54 @@ dnf -y -q install libinput libseat libdisplay-info libxkbcommon mesa-libgbm mesa
 mkdir -p /x && cd /x && zstd -dc /dist/$ARCHIVE | tar -xf -
 n=0; for b in olo/bin/*; do out=$(ldd "$b" 2>&1 | grep "not found" || true); if [ -n "$out" ]; then echo "$b: $out"; n=$((n+1)); fi; done
 echo "missing: $n of $(ls olo/bin | wc -l), $(ldd --version | head -1)"
+# (What a crash report names: each program made to panic as its crash
+# handler is installed (OLO_CRASH_CHECK=panic), asked for --version so
+# that one which didn't panic ends by itself, and its report read. The
+# frames from the panic down are the program's own: every one named.)
+named() {
+    st=/tmp/crash-$1
+    rm -rf "$st"
+    XDG_STATE_HOME=$st OLO_CRASH_CHECK=panic "$2" --version < /dev/null > /dev/null 2>&1 || true
+    report=$(ls "$st"/olo/crashes/*.json 2> /dev/null | head -1)
+    if [ -z "$report" ]; then
+        echo "unnamed: $1 made no crash report when asked to panic"
+        return
+    fi
+    frames=$(sed -n 's/.*"backtrace":"\(.*\)"}$/\1/p' "$report" | sed 's/\\n/\n/g' | grep -E '^ *[0-9]+: ' || true)
+    down=$(printf '%s\n' "$frames" | sed -n '/olo_crash::panic_asked_for/,$p')
+    if [ -z "$down" ]; then
+        echo "unnamed: $1's crash report doesn't name the function that panicked (olo_crash::panic_asked_for): $(printf '%s\n' "$frames" | head -4 | tr -s ' \n' ' ')"
+        return
+    fi
+    all=$(printf '%s\n' "$down" | wc -l)
+    unknown=$(printf '%s\n' "$down" | grep -c '<unknown>' || true)
+    if [ "$unknown" -gt 0 ]; then
+        echo "unnamed: $unknown of the $all frames from the panic down in $1's crash report are <unknown>: its symbol table isn't in it"
+        return
+    fi
+    echo "named: $1, all $all frames from the panic down"
+}
+named olo-armada olo/bin/olo-armada
+named oa olo/bin/oa
+named olo-armadad olo/bin/olo-armadad
+for f in olo-armadad-linux-x86_64 oa-linux-x86_64; do
+    if [ -f "/dist/$f" ]; then named "$f" "/dist/$f"; fi
+done
 EOF
 for v in 44 45; do
     # (A check that couldn't run is said as that, not as a library missing,
     # and never ends the script unsaid.)
-    out=$($DOCKER run --rm "${NOPROXY[@]}" "${CONTAINER_OPTS[@]}" -e "ARCHIVE=$(basename "$ARCHIVE")" -v "$DIST:/dist:ro" -v "$WORK/ldd-check.sh:/c.sh:ro" "registry.fedoraproject.org/fedora:$v" sh /c.sh 2>&1 | tail -20) || true
+    out=$($DOCKER run --rm "${NOPROXY[@]}" "${CONTAINER_OPTS[@]}" -e "ARCHIVE=$(basename "$ARCHIVE")" -v "$DIST:/dist:ro" -v "$WORK/ldd-check.sh:/c.sh:ro" "registry.fedoraproject.org/fedora:$v" sh /c.sh 2>&1 | tail -40) || true
     echo "$out" >> "$LOG"
     echo "$out" | grep -q "^missing: " || fail "the check on Fedora $v couldn't run: $(echo "$out" | tail -2 | tr '\n' ' ')"
     echo "$out" | grep -q "^missing: 0 of" || fail "on Fedora $v a program lacks a library: $(echo "$out" | grep -v '^missing' | head -3)"
     say "Fedora $v: $(echo "$out" | grep '^missing')"
+    # (Its crash reports: five programs, each named whole, or the release fails saying which.)
+    if echo "$out" | grep -q "^unnamed: "; then
+        fail "on Fedora $v a crash report doesn't name its frames: $(echo "$out" | grep '^unnamed: ' | head -3 | sed 's/^unnamed: //' | tr '\n' ' ')"
+    fi
+    [ "$(echo "$out" | grep -c '^named: ')" -ge 3 ] || fail "on Fedora $v the crash reports weren't read (see $LOG)"
+    say "Fedora $v: crash reports name every frame from the panic down: $(echo "$out" | grep '^named: ' | sed -E 's/^named: ([^,]*),.*/\1/' | tr '\n' ' ')"
 done
 lap "libraries"
 # (The machine's part is done: put away now, its kept disk with it.)
