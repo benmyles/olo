@@ -3284,6 +3284,20 @@ its menus for agents). It ends when its last window closes. `proxy()`
 gives any thread a `Proxy` to send messages the app takes in
 `message_handler` (a forwarded `instance::Launch`).
 
+**A window goes with its thread.** A panic in a view's handler unwinds
+the thread of the window's looper, and the window goes as if closed:
+its surface is taken down and it is counted out of the program's
+windows, so the program goes on with its other windows, or ends if it
+was the last (`WindowCore`'s drop, `crates/interface/src/window.rs`).
+What shares its looper goes too: its menus and tips, and a window
+opened with `open_window_here`. The app says nothing more: the panic
+leaves a crash report (`olo_crash`), and Olo Doctor tells of it in a
+notification ("Olo Agent Armada crashed", the panic's message and its
+thread), whose click opens Logs on it. Before this, the window stayed
+on the screen, dead to its close box and Deskbar's Close, and a program
+whose only window it was ran on with nothing that answered
+(`crates/interface/tests/window_panic.rs`).
+
 **Nothing reaches a view that's busy.** A view has one owner
 (`Child<V>` can't be copied), who alone reaches into it
 (`child.update(cx, ..)`, now) and can't be inside it when it does;

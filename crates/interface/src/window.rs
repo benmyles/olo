@@ -269,6 +269,12 @@ pub(crate) struct WindowCore {
     /// The window has the keyboard.
     pub(crate) active: bool,
     pub(crate) closed: bool,
+    /// Counted among the program's windows (`app::window_opened`): its
+    /// going counts it out.
+    counted: bool,
+    /// Gone as a window goes ([`WindowCore::end`]): its drop has nothing
+    /// left to take down.
+    ended: bool,
     /// What's being handed round now may go on to the next that would
     /// take it, and what would happen by default may.
     pub(crate) propagate: bool,
@@ -586,6 +592,8 @@ pub(crate) fn open<V: View>(looper: &mut Looper, id: WindowId, params: WindowPar
     }
     // (Making its view is its first frame's work.)
     core.busy = building.elapsed();
+    core.counted = true;
+    crate::app::window_opened();
     if looper.state::<Windows>().is_none() {
         looper.set_state(Windows::default());
     }
@@ -595,7 +603,6 @@ pub(crate) fn open<V: View>(looper: &mut Looper, id: WindowId, params: WindowPar
         windows.hooked = true;
         looper.on_idle(flush_all);
     }
-    crate::app::window_opened();
     Ok(id)
 }
 
@@ -739,6 +746,8 @@ impl WindowCore {
             window_listeners: Vec::new(),
             active: false,
             closed: false,
+            counted: false,
+            ended: false,
             propagate: true,
             default_prevented: false,
             current: None,
@@ -1368,11 +1377,7 @@ impl WindowCore {
                 core.closed = true;
             }
         }
-        display().post(move |on| {
-            if let Some(stage) = on.stages.remove(&id) {
-                stage.close();
-            }
-        });
+        close_surface(id);
         // Its views' timers stop with it (on a looper it shares with
         // the window it belongs to, nothing else would stop them).
         for timer in self.views.values().flat_map(|slot| slot.timers.iter().copied().chain(slot.wakes.map(|(_, t)| t))).chain(self.ended_timers.drain(..)).collect::<Vec<_>>() {
@@ -1382,7 +1387,39 @@ impl WindowCore {
         self.views.clear();
         self.nodes.clear();
         crate::app::window_closed();
+        self.ended = true;
     }
+}
+
+/// A window gone some other way than its end ([`WindowCore::end`]): its
+/// looper's thread ended under it (unwound by a panic in a view's
+/// handler), or its looper quit with it open (every window's does as the
+/// program quits). Its surface goes and it is counted out, as at its end,
+/// so a window whose thread is gone never stays on the screen, dead to
+/// its close box and Deskbar's Close, and a program whose last window it
+/// was ends rather than running on with nothing that answers
+/// (olo-armada's window stayed so for 74 seconds, 2026-12-10). The
+/// person is told by the crash report the panic left: Olo Doctor's
+/// "… crashed", which opens Logs on it.
+impl Drop for WindowCore {
+    fn drop(&mut self) {
+        if self.ended {
+            return;
+        }
+        close_surface(self.id);
+        if self.counted {
+            crate::app::window_closed();
+        }
+    }
+}
+
+/// The window's surface goes (sent to the display thread).
+fn close_surface(id: WindowId) {
+    display().post(move |on| {
+        if let Some(stage) = on.stages.remove(&id) {
+            stage.close();
+        }
+    });
 }
 
 impl<'a> WindowCx<'a> {
