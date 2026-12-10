@@ -115,6 +115,7 @@ path = "smithay/smithay-drm-extras"
 
 # See vendor/README.md.
 [patch.crates-io]
+rav1d = { git = "https://github.com/memorysafety/rav1d", tag = "v1.1.0" }
 blade-graphics = { path = "vendor/blade-graphics" }
 matroska-demuxer = { path = "vendor/matroska-demuxer" }
 blocking = { path = "vendor/blocking" }

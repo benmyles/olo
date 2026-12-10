@@ -139,6 +139,19 @@ else
     lfs_pointer "$MODEL" && fail "Git LFS's files didn't come: try git lfs pull"
     ok "fetched ($(git lfs ls-files | wc -l) files)"
 fi
+# Ghostty's terminal library comes built in Git LFS for the targets
+# vendor/ghostty-vt/lib has; for another (aarch64 Fedora's, so far),
+# tools/build-ghostty-vt.sh builds it from the pinned commit.
+VT_LIB=vendor/ghostty-vt/lib/$(uname -m)-linux-gnu/libghostty-vt.a
+if [ -s "$VT_LIB" ] && ! lfs_pointer "$VT_LIB"; then
+    :
+elif [ $CHECK = 1 ]; then
+    todo "no $VT_LIB yet (tools/build-ghostty-vt.sh)"
+else
+    tools/build-ghostty-vt.sh > /dev/null ||
+        fail "building $VT_LIB stopped: run tools/build-ghostty-vt.sh to see why"
+    ok "built $VT_LIB (tools/build-ghostty-vt.sh)"
+fi
 
 say "Rust"
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
