@@ -13,6 +13,42 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 20:35 UTC, 2026-12-10: requests 106 to 108 land (release summaries, the tray icon opens About Olo, releases from a fork)
+
+- **Requests 106 to 108 land**, by builder-13 (Antigravity) as one
+  commit, `2a9da8deb`. Ben, 10:01: "we need to start including concise
+  (1-3 sentence) release notes with each olo release, and they need to
+  show up in the about olo software update section so you know what
+  you're installing. also the desktray upgrade icon should not
+  immediately install but should open about olo … add an option in that
+  about olo software update panel to enable monitoring an olo github
+  fork for releases instead of the main olo repo".
+  - **106:** every release's notes begin with a summary of 1 to 3
+    sentences. `tools/release-notes-check` is the one checker.
+    `tools/publish-release.sh` runs it before it builds anything, and
+    refuses notes with no summary, more than three sentences, or a
+    hidden format or control character. About Olo's Software Update
+    shows the offered release's summary under "… is available.". The
+    release chooser shows a summary only for a release other than the
+    one offered, and the Install… and Go Back alerts show it too. A
+    summary from GitHub is shown as plain text: every format and control
+    character taken out, its length capped.
+  - **107:** clicking Deskbar's upgrade icon opens Software Update and
+    installs nothing. Its tip says what is ready.
+  - **108:** Software Update can follow a GitHub fork (`owner/name` or a
+    github.com address, nothing else) in place of the official releases,
+    and be switched back. The session asks the fork's releases and
+    downloads only from GitHub's own hosts. A failed save keeps the fork
+    and says why.
+  - Found in review and sent back (eight mends): no test may run
+    `tools/publish-release.sh`; the notes were checked twice, in Python
+    and in Rust; zero-width and tag characters got through; two
+    repository parsers; deleted comments holding Ben's words; a summary
+    said twice; a failed save dropped silently; this host's facts in the
+    demo pictures; a Deskbar test reading the live session's folder.
+- **For the release:** its NOTES.md must begin with a summary of 1 to 3
+  sentences, or the release script stops before it builds.
+
 ### 20:05 UTC, 2026-12-10: request 109 lands (a press on a pin is answered where it was pressed)
 
 - **Request 109 lands: every press on a pin shows what became of it at
