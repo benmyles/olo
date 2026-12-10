@@ -518,6 +518,14 @@ fn main() -> std::process::ExitCode {
     if has("--capture") {
         return capture_now(port);
     }
+    // (The demo is no pool and asks none. The pool's socket and Codex's
+    // daemon these ask are those of whatever home the demo runs in: a
+    // person's own pool turned off, on or restarted, and their Codex
+    // daemon restarted, until 2026-12-10.)
+    if demo && let Some(flag) = ["--off", "--on", "--restart", "--restart-codex-service"].into_iter().find(|f| has(f)) {
+        eprintln!("olo-pool: the demo (OLO_POOL_DEMO) asks no pool and no Codex service, so it doesn’t run {flag}. Run it without OLO_POOL_DEMO.");
+        return std::process::ExitCode::FAILURE;
+    }
     if has("--off") {
         return ask_pool(&olo_token_pool::host::Ask::Power { on: false }, "Token Pool is off: Claude Code and Codex use their own sign-ins, from their next request.");
     }

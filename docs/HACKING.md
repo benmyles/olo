@@ -31054,7 +31054,9 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   switches, Power, Set Aside…, Remove and the rest) the Hub's acts pass
   over for it (`Hub::act`'s `_ if made_up`), a sign-in it answers with a
   note, it neither moves nor retires the clients' settings as it starts,
-  and `olo-pool --put-back` refuses in it (`tests/demo.rs`).
+  and `olo-pool --put-back`, `--off`, `--on`, `--restart` and
+  `--restart-codex-service` refuse in it, asking neither the pool nor
+  Codex's daemon of the home it runs in (`tests/demo.rs`).
 - **Clients** (`clients.rs`): "Claude Code uses the pool" sets
   `HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS` (the authority's certificate,
   added to what it trusts) and `NO_PROXY` (loopback) in Claude Code's
