@@ -42377,8 +42377,11 @@ in it is a fixture, a demo or a painted stand-in):
   removal to come, each run touched is looked at (`Endpoints::mend`).
   A watch inotify refuses (the account's instances used up,
   `fs.inotify.max_user_instances`: a stock Fedora's 128) isn't kept:
-  the next run's start tries again, and watches every run open then
-  with it; the daemon's log says why once (a refusal kept left a daemon
+  the next run's start tries again, and the watch's own thread then
+  watches every run open and has each looked at once, as at a queue
+  that overflowed (a socket removed meanwhile is made again, a run
+  whose folder went meanwhile is cut off: nothing tells a watch made
+  after); the daemon's log says why once (a refusal kept left a daemon
   that never made a run's sockets again nor cut one off, saying
   nothing). The watch and its thread go with their engine: an eventfd
   in the thread's poll tells it, nothing on a timer, and its descriptors

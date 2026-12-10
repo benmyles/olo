@@ -8485,6 +8485,92 @@ for i in range(0, len(args), 2):
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// A watch of the runs' folders made late looks at every run open then, once, as a queue
+    /// that overflowed has them looked at: what befell them while nothing watched is seen.
+    /// A run's socket removed then is made again; a run whose folders went then (their root's
+    /// parent gone, as a login's runtime folder goes) is cut off; each is told once, and the
+    /// run whose start made the watch is left as it is. (Watched and no more, neither was
+    /// seen: no event comes of what happened before a watch.) Run a, in this daemon's root,
+    /// and run b, in a root of its own a build before made, are handed over while no watch
+    /// can be made.
+    #[test]
+    fn a_watch_made_late_sees_what_befell_the_runs_while_none_watched() {
+        use std::os::fd::{AsRawFd as _, IntoRawFd as _};
+        use std::path::Path;
+        if !alone("a_watch_made_late_sees_what_befell_the_runs_while_none_watched") {
+            return;
+        }
+        let (eng, dir) = test_engine();
+        let mut ids = Vec::new();
+        for handle in ["a", "b", "c"] {
+            let m = AgentManifest::minimal("t", handle, CliKind::Command, "/srv/t");
+            assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } }).ok);
+            ids.push(eng.db.get_agent("t", handle).unwrap().agent_id);
+        }
+        let hand = |i: usize, root: &Path| {
+            let name = format!("00c0ffee00c0ffe{i}");
+            let (sockets, run) = (root.join("e").join(&name), root.join("r").join(&name));
+            for folder in [&sockets, &run] {
+                std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(folder).unwrap();
+            }
+            let (daemon, keys) = (std::os::unix::net::UnixListener::bind(sockets.join("d.sock")).unwrap(), std::os::unix::net::UnixListener::bind(sockets.join("k.sock")).unwrap());
+            crate::endpoints::EndpointHandoff {
+                tree_id: "t".into(),
+                handle: ["a", "b"][i].into(),
+                agent_id: ids[i].clone(),
+                spawn: i as u64 + 1,
+                dir: sockets,
+                run,
+                daemon_fd: daemon.into_raw_fd(),
+                keys_fd: keys.into_raw_fd(),
+                supervisor_fd: -1,
+            }
+        };
+        let handed = [hand(0, eng.endpoints.root().unwrap()), hand(1, &dir.join("run2").join("olo-armada"))];
+        // (Taken up with every descriptor this process may have in use but `spare`: its limit
+        // lowered to that above the lowest free, and put back. Run b's root is claimed as
+        // the daemon's first, which takes one and gives it back: then the watch has one for
+        // its inotify, and none for its eventfd.)
+        let take_up = |h: &crate::endpoints::EndpointHandoff, spare: libc::rlim_t| {
+            let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+            // SAFETY: this process's own limit, into a struct of ours.
+            assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) }, 0);
+            let free = std::fs::File::open("/dev/null").unwrap().as_raw_fd() as libc::rlim_t;
+            // SAFETY: this process's own limit lowered, its hard limit as it was.
+            assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &libc::rlimit { rlim_cur: free + spare, rlim_max: limit.rlim_max }) }, 0);
+            // SAFETY: the descriptors are this test's, handed over as a build's are.
+            let ep = unsafe { eng.endpoints.adopt(&eng, h) };
+            // SAFETY: as it was.
+            assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) }, 0);
+            ep.expect("a run not taken up")
+        };
+        let (a, b) = (take_up(&handed[0], 0), take_up(&handed[1], 1));
+        assert!(eng.endpoints.unwatched().is_some(), "a watch was made with no descriptor to be had");
+
+        // (Meanwhile, nothing watching: a's socket removed, b's folders gone with their root's
+        // parent. Then c's start makes the watch.)
+        let ino = |p: &Path| std::fs::symlink_metadata(p).ok().map(|m| std::os::unix::fs::MetadataExt::ino(&m));
+        let before = ino(&a.daemon_socket());
+        std::fs::remove_file(a.daemon_socket()).unwrap();
+        std::fs::remove_dir_all(dir.join("run2")).unwrap();
+        let c = open_watched(&eng, "t", "c", &ids[2]);
+        until_watched(&eng, "run a's socket made again", 10, &|| ino(&a.daemon_socket()).is_some_and(|i| Some(i) != before));
+        until_watched(&eng, "run b cut off", 10, &|| b.cut_off().is_some());
+        let why = b.cut_off().unwrap();
+        assert!(why.contains("can't be made again") && why.contains("is gone"), "{why}");
+        assert!(std::os::unix::net::UnixStream::connect(a.daemon_socket()).is_ok(), "run a's socket made again isn't listened on");
+        // (Told once each, and nothing of c.)
+        std::thread::sleep(Duration::from_millis(500));
+        let told = |kind: EventKind| eng.db.list_events_since("t", 0, &[kind], 100).unwrap().into_iter().map(|e| e.handle.unwrap_or_default()).collect::<Vec<_>>();
+        assert_eq!((told(EventKind::SocketsRemade), told(EventKind::CutOff)), (vec!["a".to_owned()], vec!["b".to_owned()]));
+        assert_eq!(eng.db.list_events_since("t", 0, &[EventKind::AgentsCutOff], 100).unwrap().len(), 1);
+        assert!(c.cut_off().is_none());
+        for ep in [a, b, c] {
+            ep.close();
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// An engine's watch of its runs' folders goes with it, its inotify instance closed. (Kept
     /// till the process ended, its thread asleep in `read`, each engine with a run took one
     /// of the account's instances for good: a test binary's, sharing a release's machine's

@@ -591,9 +591,10 @@ impl Drop for RunsWatch {
 /// change has settled (300 ms with nothing more, or 2 s of changes), has the runs whose
 /// sockets' folder changed looked at ([`ArmadaEngine::sockets_changed`]), and the people
 /// told of every screen again: at most once a second, and nothing at rest. The thread ends
-/// when the watch is dropped, its engine gone, and with it the watch's descriptors. Where it
-/// can't be made, why.
-fn watch_runs(engine: Weak<ArmadaEngine>) -> Result<RunsWatch, String> {
+/// when the watch is dropped, its engine gone, and with it the watch's descriptors. Made
+/// `late` (one couldn't be made before), its thread first watches every run open then and
+/// has each looked at once ([`Endpoints::watch_open`]). Where it can't be made, why.
+fn watch_runs(engine: Weak<ArmadaEngine>, late: bool) -> Result<RunsWatch, String> {
     let owned = |fd: libc::c_int, what: &str| -> Result<Arc<OwnedFd>, String> {
         if fd < 0 {
             let e = std::io::Error::last_os_error();
@@ -641,6 +642,19 @@ fn watch_runs(engine: Weak<ArmadaEngine>) -> Result<RunsWatch, String> {
             }
             n
         };
+        // (Made late: every run open now watched, then each looked at once and the screens
+        // told again, as at a queue that overflowed, so what befell a run while nothing
+        // watched is seen: its sockets removed, made again; its folder gone, cut off. Here,
+        // never on the start that made the watch, which may be a run's mend, under its lock.)
+        if late {
+            let Some(engine) = engine.upgrade() else { return };
+            let runs = engine.endpoints.watch_open(fd);
+            if !runs.is_empty() {
+                engine.sockets_changed(&runs);
+            }
+            engine.screens_changed();
+            told = Some(std::time::Instant::now());
+        }
         loop {
             let mut events = Vec::new();
             match wait(-1) {
@@ -784,7 +798,8 @@ impl Endpoints {
     }
 
     /// The runs' watch ([`watch_runs`]), made if it isn't yet; where it is made late (it
-    /// couldn't be before), every run open now watched too. None where it can't be made,
+    /// couldn't be before), every run open now watched and looked at, by the watch's own
+    /// thread. None where it can't be made,
     /// why said in the log the first time, and tried again at the next run's start. (Kept
     /// as failed, one moment with no inotify to be had left a daemon that never made a run's
     /// sockets again nor cut a run off for the rest of its life, saying nothing: a release's
@@ -796,8 +811,8 @@ impl Endpoints {
             // its number while it is added to.)
             return Some(made.inotify.as_raw_fd());
         }
-        let made = watch_runs(Arc::downgrade(engine));
         let mut unwatched = self.unwatched.lock().unwrap_or_else(|e| e.into_inner());
+        let made = watch_runs(Arc::downgrade(engine), unwatched.is_some());
         let fd = match made {
             Ok(made) => watch.insert(made).inotify.as_raw_fd(),
             Err(why) => {
@@ -810,22 +825,28 @@ impl Endpoints {
         };
         drop(watch);
         if unwatched.take().is_some() {
-            drop(unwatched);
-            tracing::info!("the runs' folders are watched now");
-            // (As each was watched as it started: in a root of this daemon's, its folders
-            // private. One started meanwhile is watched by its own start as well: twice, the
-            // same watch.)
-            let roots = self.roots();
-            for ep in self.all().iter().filter(|ep| !ep.is_closed() && ep.dir.parent().and_then(Path::parent).is_some_and(|x| roots.iter().any(|r| r == x))) {
-                if ep.supervisor.is_some() && private_dir(&ep.run) {
-                    watch_screens(fd, &ep.run);
-                }
-                if private_dir(&ep.dir) {
-                    self.add_sockets_watch(fd, ep);
-                }
-            }
+            tracing::info!("the runs' folders are watched now, and every run open looked at");
         }
         Some(fd)
+    }
+
+    /// Every run open now, each in a root of this daemon's watched by the runs' watch `fd`
+    /// as it was as it started (its folders private): for a watch made late
+    /// ([`watch_runs`]), on its thread, which then has each looked at. (A run whose folder
+    /// is gone gets no watch, and is looked at all the same. One started meanwhile is watched
+    /// by its own start as well: twice, the same watch.)
+    fn watch_open(&self, fd: RawFd) -> Vec<Arc<Endpoint>> {
+        let roots = self.roots();
+        let open: Vec<Arc<Endpoint>> = self.all().into_iter().filter(|ep| !ep.is_closed()).collect();
+        for ep in open.iter().filter(|ep| ep.dir.parent().and_then(Path::parent).is_some_and(|x| roots.iter().any(|r| r == x))) {
+            if ep.supervisor.is_some() && private_dir(&ep.run) {
+                watch_screens(fd, &ep.run);
+            }
+            if private_dir(&ep.dir) {
+                self.add_sockets_watch(fd, ep);
+            }
+        }
+        open
     }
 
     /// Why the runs' folders aren't watched, while they can't be ([`Self::watch_fd`]).
