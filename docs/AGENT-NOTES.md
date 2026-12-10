@@ -1142,8 +1142,8 @@ longer needed?"):
   lead's `OLO_ARMADA_VM_ROOT`, else `/var/tmp/olo-armada-vm[-ACCOUNT]`),
   sparse, bounded by its two Jato caches' budgets, its size said on the
   release log's "kept cache:" line, and its prepared images beside the
-  base ones (`armada-vm images`). Not a leftover: `tools/dev/armada-vm
-  drop-kept release`, with no release running, empties it. Reflinks
+  base ones (`armada-vm images`). `tools/dev/armada-vm drop-kept
+  release`, run with no release running, empties it. Reflinks
   between its subvolumes, each mounted at a path of its own, are one
   file system's (Linux allows a clone across mounts of one btrfs since
   5.18), so a cache and a target there share their blocks.
@@ -1177,10 +1177,10 @@ error 17)", the suite's build in dry run 1 of release-fast, beside the
 release's. Seen again here at once with two `cargo fetch --offline` of
 olo over one registry with two homes (`zvariant 5.15.1`). Builds that
 run at the same time get a registry each (copies of `index` and `cache`
-cost nothing on btrfs with `--reflink`), or one home whole. Cargo says
-"failed to download" for this too: "attempting to make an HTTP request,
-but --offline was specified" and "no matching package named" are what
-it says of a crate that isn't there.
+cost nothing on btrfs with `--reflink`), or one home whole. Cargo also
+says "failed to download" here; of a crate that isn't there it says
+"attempting to make an HTTP request, but --offline was specified" or
+"no matching package named".
 
 ### `jato diag` can answer for the file as it was (2026-12-01)
 

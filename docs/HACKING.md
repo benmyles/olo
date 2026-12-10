@@ -7194,7 +7194,7 @@ the release's own, then the run alone): `--build-only` builds and
 writes down what it made (`target/test-budget-built.json`: the tree's
 HEAD, a digest of `git status` and `git diff HEAD`, each file Git keeps
 or would by size and time written, and each test program by device,
-inode, size and times); `--run-only` **builds nothing**. It refuses,
+inode, size and times); `--run-only` builds nothing. It refuses,
 running nothing, where that record isn't there, the tree or a file in it
 isn't as it was (a file touched is one Cargo builds again), or a program
 is missing or another; a line of Cargo's saying it compiles before the
@@ -19328,17 +19328,17 @@ once, in turn). Its suite's five minutes measure the suite, and beside four
 builders at once a test of it failed outright.
 
 **What a release's machine keeps** (Ben, 2026-12-09: "how can we make
-the release go faster?"). Every release had made all of it again: on
-2026-12-08, 6 minutes for the machine, 2 for its packages, 19 for the
-suite's build and 18 for the container image and the release's build, of
-55. Its order is: the machine; **the two builds side by side**, the
-suite's test programs (`test-budget --build-only`, in the dev profile,
-as the machine's `sam`) and the release (`jato build
---release --workspace` in the container), each taking what the other
+the release go faster?"). Every release made all of it again. On
+2026-12-08 that was 6 minutes for the machine, 2 for its packages, 19
+for the suite's build and 18 for the container image and the release's
+build, of 55. Its order is: the machine; the two builds side by side,
+the suite's test programs (`test-budget --build-only`, in the dev
+profile, as the machine's `sam`) and the release (`jato build --release
+--workspace` in the container), each taking what the other
 leaves of the processors, the log saying for each how many compilations
 its Jato cache gave back and how many it made (`jato stats`' counts
 before and after), the machine's memory at its peak and any that ran
-out; then **the suite alone**, building nothing (`test-budget
+out; then the suite alone, building nothing (`test-budget
 --run-only`, which refuses where what it would run isn't what was
 built); then the files and their checks as before. The log's `times:`
 line, before its last, says how long each part took. What is kept:
@@ -19348,13 +19348,14 @@ line, before its last, says how long each part took. What is kept:
   `armada-vm`'s image `fedora44-release-KEY` beside its base images
   (`armada-vm keep`, `images`). KEY is a digest of what it is made from
   (the base image's pin, the list, the container image's files, the
-  account's ids, the limits, how it is made): a change to any is another
-  image. It is made where there is none for its KEY, where it is older
-  than `OLO_RELEASE_IMAGE_DAYS` (7: what dnf and the container's `FROM`
-  fetched is a week old at most; "the prepared image was N days old:
-  made again"), or with `--new-image`; one made for another KEY is
-  removed. The machine must say its KEY (`/etc/olo-release-image`) and
-  have the packages, or it is made again, once.
+  account's ids, the limits, how it is made), so a change to any of them
+  makes another image. It is made where there is none for its KEY,
+  where it is older than `OLO_RELEASE_IMAGE_DAYS` (7: what dnf and the
+  container's `FROM` fetched is a week old at most; "the prepared image
+  was N days old: made again"), or with `--new-image`; one made for
+  another KEY is removed. The machine must say its KEY
+  (`/etc/olo-release-image`) and have the packages, or it is made again,
+  once.
 - **A kept disk**: `armada-vm`'s `kept/release.img` (`up --attach
   release:256`), raw and sparse here, btrfs in the machine at
   `/home/sam/olo-release`: the suite's Jato cache (70 GiB budget), the
@@ -19369,9 +19370,9 @@ line, before its last, says how long each part took. What is kept:
   empty it**, with no release running: `tools/dev/armada-vm drop-kept
   release` (with the release's `OLO_ARMADA_VM_ROOT`, where it sets one);
   the next release builds from nothing. One release at a time has it
-  (QEMU's lock; the script says so first). The cache never decides a
-  failure: a build that fails with it in use says so, and
-  `--from-nothing` empties its two Jato caches first.
+  (QEMU's lock; the script checks first). A build that fails with the
+  cache in use says so in the log, and `--from-nothing` empties the two
+  Jato caches first.
 - **The limits** (request 84): olo-crash's own, which the script writes
   as numbers, each named by its constant (`crates/release`'s test
   `the_release_machines_limits_are_olo_crashs` fails where they differ):
