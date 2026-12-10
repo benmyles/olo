@@ -4033,6 +4033,23 @@ it.
   pressed, sets no sort and draws no arrow, and agents read its
   `ColumnHeader` as not clickable (before, every table's titles took a
   click, drew the arrow and sorted nothing: activity-sort, 2026-12-10).
+  An app that has its rows and sorts them itself says, in its view's
+  `body` before the list, `ListModel::sort_rows(cx, rows, |row, column|
+  SortKey)`: what each of its rows has in the column sorted by, as a
+  person means it (`SortKey::Text`, case not counting, nor a Latin
+  letter's accents, "Ärger" among the A's, but "ñ" after "n" as Spanish
+  has it, "ё" with "е", any other letter by its code ("й" after "и",
+  Hindi's vowel signs counted), and numbers in it by value, "host-2"
+  before "host-10"; `Number`; `Time`; `Rank`, a state by how much it
+  wants the person; `None`, last whichever way). The list keeps the order made
+  (rows alike as the app has them) and the app draws its row
+  `app_row(cell.row)` at each place, and reads and sets its own rows
+  with `selected_rows`, `selected_row`, `select_row` and `shown_row`
+  (each handler's row, `on_open`'s, `on_context`'s, `type_select`'s, is
+  the place shown). Where the order changes, the selection, the ⇧
+  anchor and the keyboard's row stay on their rows, and a new sort
+  scrolls the keyboard's row into view (request 99, 2026-12-10: every
+  Olo Agent Armada table but Jobs took the click and left its rows).
   Sorted, its title is bold and the sort's arrow
   beside it, which never moves it: after a title set left, at the
   cell's far end; before one set right, a gap from its first letter,
@@ -40973,6 +40990,35 @@ carries them (`crates/armada-core/src/skills.rs`):
   (the session at its own start, the daemon at an agent's), never in a
   loop. An older session can put an older text back until both are of
   one release.
+- **Its tables sort by the title clicked** (request 99, 2026-12-10).
+  Providers' programs and the pool's accounts, the Vault, Status's list,
+  a pin's table and Import into the Vault's list each sort with the
+  kit's `ListModel::sort_rows`: names as names, a quota, a count or a
+  pin's column of numbers as numbers, Added and Updated as times, a
+  state by how much it wants the person (a fault, a warning, work under
+  way, what is well, what is off: `StatusMark::sort_key`), Status's
+  sections in the board's order; a cell showing nothing ("—") last
+  either way. The window keeps each sort by its list's id and its
+  column's English title (`SavedWindowState.table_sorts`, a pin's
+  table's by the title its agent gave, under its project and pin, gone
+  when the project's pins come without it; Import's while it is open), so
+  it is the same column in another language and at another width
+  (`ArmadaApp::sorted`, `sorts`). Each column is as wide as its title
+  is drawn when the list is sorted by it, bold with the arrow, the
+  column with the table's other room giving it up (`fit_titles`, on
+  `Column::fits_title`; a pin's table's columns too, the agent's widths
+  and the shared ones): "Req/hr" read "Req…" sorted, a burndown's
+  "Points" "Poi…". A row chosen by its id (the Vault's
+  item, Status's entries) is selected again in the new order. The lists
+  of one column show no titles, so nothing in them is pressed to sort:
+  the agents' tree (the tree's order), the board's columns (the person
+  orders a card by dragging it), Screens (running first, then by name),
+  Manage Hosts (the person's hosts as they added them), a host's folders
+  (by name), Reminders (as they were made) and Conversations (the one
+  resumed first, then the newest). A pin's grid (a `WrapTable`, as
+  Decisions is drawn: each row with its own buttons) keeps the order its
+  agent gave, and its titles are labels that take no press. Activity
+  sorts on the host, Jobs as its own view does.
 - **The Providers tab** (`apps/armada/src/providers.rs`). A Skills column
   (Up to date, Out of date, Not installed, Your own; "—" where the
   program isn't on the host, as its sign-in is; empty where the daemon

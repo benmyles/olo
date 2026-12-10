@@ -285,11 +285,14 @@ impl ArmadaApp {
         }
     }
 
-    /// The tables' selections are made to say what is selected (the entries, by id): a
-    /// table's own selection that says so already is left as it is, where ⇧ extends from.
+    /// The tables' selections are made to say what is selected (the entries, by id), as
+    /// each is ordered now: a table's own selection that says so already is left as it is,
+    /// where ⇧ extends from.
     fn sync_board_selection(&self) {
         let selected = &self.selected_board_entries;
-        let at = |rows: &[&BoardEntry]| rows.iter().enumerate().filter(|(_, e)| selected.contains(&e.id)).map(|(i, _)| i).collect::<std::collections::BTreeSet<usize>>();
+        let at = |model: &ListModel, rows: &[&BoardEntry]| {
+            rows.iter().enumerate().filter(|(_, e)| selected.contains(&e.id)).filter_map(|(i, _)| model.shown_row(i)).collect::<std::collections::BTreeSet<usize>>()
+        };
         let set = |model: &ListModel, rows: std::collections::BTreeSet<usize>| {
             let mut state = model.state_mut();
             if state.selected != rows {
@@ -298,15 +301,15 @@ impl ArmadaApp {
                 state.selected = rows;
             }
         };
-        set(&self.board_pane.list, at(&self.board_rows()));
+        set(&self.board_pane.list, at(&self.board_pane.list, &self.board_rows()));
         for (i, section) in SECTIONS.iter().enumerate() {
-            set(&self.board_pane.columns[i], at(&self.board_column(*section)));
+            set(&self.board_pane.columns[i], at(&self.board_pane.columns[i], &self.board_column(*section)));
         }
     }
 
     /// What a table's selection says, as the entries' ids.
     fn selected_in(model: &ListModel, rows: &[&BoardEntry]) -> Vec<String> {
-        model.state().selected.iter().filter_map(|r| rows.get(*r)).map(|e| e.id.clone()).collect()
+        model.selected_rows().into_iter().filter_map(|r| rows.get(r)).map(|e| e.id.clone()).collect()
     }
 
     pub(crate) fn board_message(&mut self, msg: BoardMsg, cx: &mut Cx<Self>) {
@@ -329,7 +332,7 @@ impl ArmadaApp {
             BoardMsg::Context(col, row, at) => {
                 let entry = match col {
                     Some(col) => self.board_column(SECTIONS[col]).get(row).map(|e| (e.id.clone(), e.section)),
-                    None => self.board_rows().get(row).map(|e| (e.id.clone(), e.section)),
+                    None => self.board_rows().get(self.board_pane.list.app_row(row)).map(|e| (e.id.clone(), e.section)),
                 };
                 let Some((id, section)) = entry else { return };
                 // (Its menu is of what is selected where the row is among it; else of the row
@@ -647,20 +650,39 @@ impl ArmadaApp {
             let longest = owners.into_iter().map(|o| f32::from(style::text_width(o.to_owned(), style::PLAIN_SIZE, font.clone())).ceil() + 2.0 * m::CELL_INSET + 1.0).fold(least, f32::max);
             longest.min(OWNER_MOST).min((table_w - others - ITEM_KEEPS).max(least))
         };
+        // (Item has the rest.)
         let cols = if wide {
             let owner = owner_w(84.0, 96.0 + 88.0);
-            vec![Column::new("Item", (table_w - 184.0 - owner).max(122.0)), Column::new("Section", 96.0), Column::new("Owner", owner), Column::new("Updated", 88.0).right()]
+            crate::fit_titles(
+                vec![Column::new("Item", (table_w - 184.0 - owner).max(122.0)), Column::new("Section", 96.0), Column::new("Owner", owner), Column::new("Updated", 88.0).right()],
+                0,
+                122.0,
+            )
         } else if table_w >= 300.0 {
             let owner = owner_w(90.0, 90.0);
-            vec![Column::new("Item", (table_w - 90.0 - owner).max(120.0)), Column::new("Section", 90.0), Column::new("Owner", owner)]
+            crate::fit_titles(vec![Column::new("Item", (table_w - 90.0 - owner).max(120.0)), Column::new("Section", 90.0), Column::new("Owner", owner)], 0, 120.0)
         } else {
-            vec![Column::new("Item", (table_w - 84.0).max(100.0)), Column::new("Section", 84.0)]
+            crate::fit_titles(vec![Column::new("Item", (table_w - 84.0).max(100.0)), Column::new("Section", 84.0)], 0, 100.0)
         };
         let n_cols = cols.len();
         let rows = self.board.len();
+        // (Sorted by any of its columns: a section in the board's order, what waits on the
+        // person first; then the selection, kept by the entries' ids, said in that order.)
+        let titles = &["Item", "Section", "Owner", "Updated"][..n_cols];
+        let entries = self.board_rows();
+        self.sorted(cx, "board-list", &self.board_pane.list, titles, rows, |row, title| {
+            let entry = entries[row];
+            match title {
+                "Item" => sort_text(&entry.text),
+                "Section" => SortKey::Rank(SECTIONS.iter().position(|s| *s == entry.section).unwrap_or(SECTIONS.len()) as u32),
+                "Owner" => sort_text(entry.owner.as_deref().unwrap_or_default()),
+                _ => SortKey::Time(entry.updated_at),
+            }
+        });
+        self.sync_board_selection();
         let table = ColumnListView::new(cx, "board-list", &self.board_pane.list, cols, rows, move |this: &Self, cell: &mut Cell, g: &mut Painter| {
             let rows = this.board_rows();
-            let Some(entry) = rows.get(cell.row) else { return };
+            let Some(entry) = rows.get(this.board_pane.list.app_row(cell.row)) else { return };
             let p = theme::palette();
             let row_bg = if cell.selected { p.list_selected_background } else { p.document_background };
             let quiet = if cell.selected { cell.text_color } else { style::secondary_text(&p) };
@@ -671,9 +693,10 @@ impl ArmadaApp {
                 _ => cell.text_with(g, said_when(entry.updated_at), style::ui_font(FontWeight::NORMAL), quiet),
             }
         })
-        .type_select(|this: &Self, row| this.board_rows().get(row).map(|e| SharedString::from(e.text.clone())).unwrap_or_default())
+        .type_select(|this: &Self, row| this.board_rows().get(this.board_pane.list.app_row(row)).map(|e| SharedString::from(e.text.clone())).unwrap_or_default())
         .on_select(cx.msg(Msg::Board(BoardMsg::Selected)))
         .on_context(cx.msg_with(|(row, at): &(usize, Point<Pixels>)| Msg::Board(BoardMsg::Context(None, *row, *at))));
+        let table = sorts(table, cx, "board-list", &self.board_pane.list, titles);
 
         let board: Element = if rows == 0 {
             armada_empty_well_for("armada-board", "Nothing on the Board", "Agents put what they are doing, what is next and what they wait on here.", avail_h)

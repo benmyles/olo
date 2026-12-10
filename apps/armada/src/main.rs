@@ -42,6 +42,8 @@ mod saving;
 mod screens_host;
 mod screens_tab;
 mod settings_notice;
+#[cfg(test)]
+mod table_sorts;
 mod term_sync;
 mod terminal_copies;
 mod terminal_view;
@@ -65,8 +67,8 @@ use olo_kit::{
     Bounds, Child, Cx, Element, FontWeight, Hsla, InteractiveElement as _, IntoElement, Menu, MenuBar, MouseButton, Painter, ParentElement as _, PathBuilder, Pixels, SharedString, Styled as _, View,
     WindowOptions, canvas, div, fill, icons, metrics as m, open_window, point, px, size, style, theme,
     widgets::{
-        ArrowButton, Button, Cell, CheckBox, Column, ColumnListView, Front, Light, ListModel, MenuField, Panes, SidePane, StringView, TabView, TextControl, TextField, TextFieldEvent, button_row,
-        divider_for, level_bar, light, side_divider_within,
+        ArrowButton, Button, Cell, CheckBox, Column, ColumnListView, Front, Light, ListModel, MenuField, Panes, SidePane, SortKey, StringView, TabView, TextControl, TextField, TextFieldEvent,
+        button_row, divider_for, level_bar, light, side_divider_within,
     },
 };
 use olo_theme::{Rgba, ThemeMode};
@@ -169,6 +171,11 @@ struct SavedWindowState {
     /// older build saved. (Their order is the saved state's: Jobs is fourth.)
     #[serde(default)]
     board_view: usize,
+    /// How the person sorted each of the window's other tables (by its list's id): its
+    /// column's English title (a pin's table's, "pin/PROJECT/PIN/…": as its agent gave it), and
+    /// ascending. None in what an older build saved.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    table_sorts: std::collections::BTreeMap<String, (String, bool)>,
     /// The Jobs view's own (its list's width, search, sort, the job chosen): none in what
     /// an older build saved.
     #[serde(default)]
@@ -350,6 +357,9 @@ enum Msg {
     AgentRowContext(olo_kit::Point<olo_kit::Pixels>),
     /// The side list's own menu asked for past its rows, where: what its New ▾ makes.
     SideListContext(olo_kit::Point<olo_kit::Pixels>),
+    /// Table `.0` sorted by the person: by the column of that English title, and ascending
+    /// (none: in the order the window has its rows) ([`sorts`]).
+    TableSorted(&'static str, Option<(String, bool)>),
     /// A file manager's view asked something, or folders followed changed.
     FileManager(crate::file_manager::Told),
     /// A while after a host's last file manager closed: its stream let go, if none has
@@ -746,6 +756,9 @@ struct ArmadaApp {
     board_pane: crate::board::BoardPane,
     /// Status ▸ Jobs' own ([`crate::jobs_view`]).
     jobs_pane: crate::jobs_view::JobsPane,
+    /// How the person sorted each table of the window's (by its list's id): its column's
+    /// English title, and ascending ([`ArmadaApp::sorted`]).
+    table_sorts: std::collections::BTreeMap<String, (String, bool)>,
     vault_pane: crate::vault_tab::VaultPane,
     /// The tree's Agent Pins, and what the person has put in their controls.
     pins: Vec<olo_armada_proto::PinInfo>,
@@ -1005,9 +1018,12 @@ impl ArmadaApp {
             screen_name_field,
             board_pane: Default::default(),
             jobs_pane: crate::jobs_view::JobsPane::new(saved.as_ref().and_then(|s| s.jobs.as_ref()), jobs_look, cx),
+            table_sorts: saved.as_ref().map(|s| s.table_sorts.iter().filter(|(id, _)| !id.starts_with("pin/")).map(|(id, sort)| (id.clone(), sort.clone())).collect()).unwrap_or_default(),
             vault_pane: Default::default(),
             pins: Vec::new(),
-            pins_pane: Default::default(),
+            pins_pane: crate::pins::PinsPane::sorted(
+                saved.as_ref().map(|s| s.table_sorts.iter().filter(|(id, _)| id.starts_with("pin/")).map(|(id, sort)| (id.clone(), sort.clone())).collect()).unwrap_or_default(),
+            ),
             pin_drawing: Default::default(),
             activity: crate::activity_tab::ActivityPane::new(files.activity_saved.clone(), saved.as_ref().and_then(|s| s.activity_sort)),
             files,
@@ -1138,7 +1154,7 @@ impl ArmadaApp {
                     let program = d.strip_prefix("install-skills-").and_then(CliKind::parse).and_then(|cli| crate::providers::PROGRAMS.iter().position(|c| *c == cli).map(|row| (row, cli)));
                     if let Some((row, cli)) = program {
                         app.tab = MainTab::TokenPool;
-                        app.program_list.state_mut().select(row);
+                        app.program_list.select_row(row);
                         app.open_after = Some(Msg::Providers(ProvidersMsg::InstallSkills(cli)));
                     }
                     None
@@ -3037,6 +3053,16 @@ impl ArmadaApp {
             .into_element()
     }
 
+    /// The order to show the window's table `id` in, of its `rows` rows (the app's, by
+    /// index), as the person sorted it ([`sorts`]): `model`'s sort set to the one kept for
+    /// it, its column found by its English title among `titles` (the table's columns now,
+    /// left to right as given), and each row's place from `key`, what row `row` has in the
+    /// column of title `title`. The view draws row `model.app_row(shown)` at each place.
+    pub(crate) fn sorted(&self, cx: &mut olo_kit::WindowCx, id: &str, model: &ListModel, titles: &[&'static str], rows: usize, key: impl Fn(usize, &str) -> olo_kit::widgets::SortKey) -> Rc<[usize]> {
+        model.state_mut().sort = self.table_sorts.get(id).and_then(|(title, up)| titles.iter().position(|t| t == title).map(|column| (column, *up)));
+        model.sort_rows(cx, rows, |row, column| titles.get(column).map_or(olo_kit::widgets::SortKey::None, |title| key(row, title)))
+    }
+
     /// The sidebar column's edges above and below, and the gap between its rows: closer in
     /// a short window.
     fn sidebar_spacing(tight_v: bool) -> (f32, f32) {
@@ -3912,6 +3938,7 @@ impl View for ArmadaApp {
             sidebar_width: Some(self.side_pane.width()),
             sidebar_collapsed: self.side_pane.collapsed(),
             board_view: self.board_pane.view.index(),
+            table_sorts: self.table_sorts.iter().chain(&self.pins_pane.sorts).map(|(id, sort)| (id.clone(), sort.clone())).collect(),
             jobs: Some(self.jobs_pane.kept()),
             activity_sort: self.activity.sort,
             message_drafts: self.agent_message.drafts(cx),
@@ -5633,6 +5660,13 @@ impl ArmadaApp {
                 }
             }
             Msg::OpenAdvanced => self.open_advanced(cx),
+            Msg::TableSorted(id, sort) => {
+                match sort {
+                    Some(sort) => self.table_sorts.insert(id.to_owned(), sort),
+                    None => self.table_sorts.remove(id),
+                };
+                cx.invalidate();
+            }
             Msg::AgentRowContext(at) => {
                 // (The row pressed is selected by then: its agent, or its file manager, is the
                 // one shown.)
@@ -6346,6 +6380,35 @@ fn vault_by_name(items: &mut [olo_armada_proto::VaultItemSummary]) {
     items.sort_by_cached_key(|item| item.title.to_lowercase());
 }
 
+/// `list`, the window's table `id`, sorted by a click on a title of a column whose
+/// English title is among `titles` (its columns now, left to right as given): the person's
+/// sort kept by that title ([`ArmadaApp::sorted`] orders the rows by it).
+pub(crate) fn sorts(list: ColumnListView<ArmadaApp>, cx: &Cx<ArmadaApp>, id: &'static str, model: &ListModel, titles: &[&'static str]) -> ColumnListView<ArmadaApp> {
+    let (model, titles) = (model.clone(), titles.to_vec());
+    list.on_sort(cx.msg_with(move |_: &()| Msg::TableSorted(id, model.state().sort.and_then(|(column, up)| titles.get(column).map(|t| ((*t).to_owned(), up))))))
+}
+
+/// A sorted table's columns, each made as wide as its title is drawn when the list is
+/// sorted by it, in the person's language (bold, with the arrow: `Column::fits_title`);
+/// what the others grew by taken from `rest`, the column that has the table's other room,
+/// which keeps at least `least` and its own title's room. (Sorted by it, the pool's
+/// "Req/hr" read "Req…" and a pin's "Points" "Poi…": request 99.)
+pub(crate) fn fit_titles(mut cols: Vec<Column>, rest: usize, least: f32) -> Vec<Column> {
+    let mut grown = 0.0;
+    for (i, col) in cols.iter_mut().enumerate() {
+        if i != rest {
+            let was = col.width;
+            *col = col.clone().fits_title();
+            grown += col.width - was;
+        }
+    }
+    if let Some(col) = cols.get_mut(rest) {
+        col.width = (col.width - grown).max(least);
+        *col = col.clone().fits_title();
+    }
+    cols
+}
+
 /// A well with nothing in it: the frame and the ground a list's place has, for a moment
 /// in which there is nothing to say yet.
 fn armada_blank_well() -> Element {
@@ -6522,6 +6585,29 @@ enum StatusMark {
     Warning,
     Error,
     Off,
+}
+
+impl StatusMark {
+    /// Where a row of this mark sorts in a column of states, ascending: what wants the
+    /// person most first (a fault, a warning), then work under way, then what is well, then
+    /// what is off.
+    fn sort_key(self) -> olo_kit::widgets::SortKey {
+        olo_kit::widgets::SortKey::Rank(match self {
+            StatusMark::Error => 0,
+            StatusMark::Warning => 1,
+            StatusMark::Busy => 2,
+            StatusMark::Doing => 3,
+            StatusMark::Healthy => 4,
+            StatusMark::Off => 5,
+        })
+    }
+}
+
+/// Words a cell shows, to sort by: none where it shows nothing ("—", or blank), which
+/// goes last either way.
+pub(crate) fn sort_text(text: impl AsRef<str>) -> olo_kit::widgets::SortKey {
+    let text = text.as_ref().trim();
+    if text.is_empty() || text == "—" { olo_kit::widgets::SortKey::None } else { olo_kit::widgets::SortKey::Text(text.to_owned()) }
 }
 
 fn state_mark(state: &AgentState) -> StatusMark {

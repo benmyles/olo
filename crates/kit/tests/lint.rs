@@ -2440,3 +2440,110 @@ fn ui_lint_a_column_that_fits_its_title_shows_it_whole_sorted_by_it() {
         window.close();
     }
 }
+
+/// A table whose app sorts its rows by what each has ([`ListModel::sort_rows`]):
+/// names and sizes, one with no size.
+struct Sorted {
+    list: olo_kit::widgets::ListModel,
+    rows: Vec<(&'static str, Option<f64>)>,
+}
+
+impl View for Sorted {
+    type Message = ();
+
+    fn message(&mut self, _: (), _: &mut Cx<Self>) {}
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        use olo_kit::widgets::{Column, ColumnListView, SortKey};
+        let rows = self.rows.clone();
+        self.list.sort_rows(cx, rows.len(), move |row, column| match column {
+            0 => SortKey::Text(rows[row].0.to_owned()),
+            _ => rows[row].1.map_or(SortKey::None, SortKey::Number),
+        });
+        let columns = vec![Column::new("Name", 120.0), Column::new("Size", 80.0).right()];
+        let list = ColumnListView::new(cx, "sorted", &self.list, columns, self.rows.len(), |v: &Sorted, cell, g| {
+            let (name, size) = v.rows[v.list.app_row(cell.row)];
+            match cell.column {
+                0 => cell.text(g, name),
+                _ => cell.text(g, size.map_or_else(|| "—".to_owned(), |s| s.to_string())),
+            }
+        })
+        .on_sort(cx.msg(()));
+        div().size_full().child(list)
+    }
+}
+
+/// A list its app sorts with `ListModel::sort_rows` shows its rows as a
+/// person means the column clicked: names with case and accents not
+/// counting ("Ärger" among the A's) and numbers in them by value ("Host-2"
+/// before "host-10"), sizes as numbers,
+/// a row with nothing in the column last whichever way it is turned. The
+/// row selected stays selected, and the app reads it as its own row, through
+/// every sort. (Request 99: every table in Olo Agent Armada but Jobs took a
+/// click on a title and left its rows as they were.)
+#[test]
+fn ui_lint_a_list_its_app_sorts_shows_its_rows_so_and_keeps_the_selection() {
+    use olo_kit::{MouseButton, point};
+    let _lint = Lint::new();
+    let rows = vec![("host-10", Some(3.0)), ("Host-2", Some(12.0)), ("alpha", None), ("Ärger", Some(7.0)), ("beta", Some(0.5))];
+    let window = olo_kit::open_window(WindowOptions::new("Sorted", 300.0, 200.0), move |_| Sorted { list: olo_kit::widgets::ListModel::new(false), rows });
+    ask(&window, |_, _| ());
+    let queued = |rx: std::sync::mpsc::Receiver<()>| rx.recv_timeout(std::time::Duration::from_secs(10)).expect("the display thread takes it");
+    let click = |at| {
+        queued(ask(&window, move |_, cx| cx.headless_move(at, None, Default::default())));
+        queued(ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, true)));
+        queued(ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)));
+        ask(&window, |_, _| ());
+    };
+    // (The rows' names top to bottom as drawn, and the one drawn selected; a node's middle.)
+    let nodes = || olo_kit::lint::nodes(&window);
+    let middle = |n: &olo_kit_base::commands::UiNode| point(px(n.x + n.width / 2.0), px(n.y + n.height / 2.0));
+    let shown = || {
+        let rows: Vec<_> = nodes().into_iter().filter(|n| n.role == "Row").collect();
+        let name = |n: &olo_kit_base::commands::UiNode| n.name.clone().unwrap_or_default().split("  ").next().unwrap_or_default().to_owned();
+        (rows.iter().map(name).collect::<Vec<_>>(), rows.iter().find(|n| n.selected == Some(true)).map(name))
+    };
+    let title = |name: &str| middle(&nodes().into_iter().find(|n| n.role == "ColumnHeader" && n.name.as_deref() == Some(name)).expect("no such title"));
+    let row = |name: &str| middle(&nodes().into_iter().find(|n| n.role == "Row" && n.name.as_deref().is_some_and(|n| n.starts_with(name))).expect("no such row"));
+
+    assert_eq!(shown(), (vec!["host-10".to_owned(), "Host-2".into(), "alpha".into(), "Ärger".into(), "beta".into()], None), "unsorted, the app's order");
+    click(row("Host-2"));
+    let host_2 = Some("Host-2".to_owned());
+    let said = |names: [&str; 5]| (names.map(str::to_owned).to_vec(), host_2.clone());
+    click(title("Name"));
+    assert_eq!(shown(), said(["alpha", "Ärger", "beta", "Host-2", "host-10"]), "by name");
+    click(title("Name"));
+    assert_eq!(shown(), said(["host-10", "Host-2", "beta", "Ärger", "alpha"]), "by name, turned");
+    click(title("Size"));
+    assert_eq!(shown(), said(["beta", "host-10", "Ärger", "Host-2", "alpha"]), "by size, the one with none last");
+    click(title("Size"));
+    assert_eq!(shown(), said(["Host-2", "Ärger", "host-10", "beta", "alpha"]), "by size, turned, the one with none still last");
+    assert_eq!(ask(&window, |v, _| v.list.selected_row()), Some(1), "the app reads its own row as selected");
+    window.close();
+}
+
+/// A list its app sorts by words sorts them as each of Olo's languages does:
+/// "й" after "и" (Russian's own letter), "ñ" after "n" (Spanish's), and
+/// Hindi's vowel signs counted ("कमल" before "काम"), whichever way it is
+/// turned. (Request 99: with every accent and mark taken off, "йод" came
+/// before "ион", "ñu" before "nube" and "काम" before "कमल".)
+#[test]
+fn ui_lint_a_list_sorts_words_as_their_language_does() {
+    let _lint = Lint::new();
+    // (Each pair the wrong way round as the app has them.)
+    let rows = vec![("йод", None), ("ион", None), ("काम", None), ("कमल", None), ("ñu", None), ("nube", None)];
+    let window = olo_kit::open_window(WindowOptions::new("Sorted", 300.0, 220.0), move |_| Sorted { list: olo_kit::widgets::ListModel::new(false), rows });
+    let names = || {
+        ask(&window, |_, _| ());
+        let rows = olo_kit::lint::nodes(&window).into_iter().filter(|n| n.role == "Row");
+        rows.map(|n| n.name.unwrap_or_default().split("  ").next().unwrap_or_default().to_owned()).collect::<Vec<_>>()
+    };
+    for (up, order) in [(true, ["nube", "ñu", "ион", "йод", "कमल", "काम"]), (false, ["काम", "कमल", "йод", "ион", "ñu", "nube"])] {
+        ask(&window, move |v, cx| {
+            v.list.state_mut().sort = Some((0, up));
+            cx.invalidate();
+        });
+        assert_eq!(names(), order.map(str::to_owned).to_vec(), "ascending: {up}");
+    }
+    window.close();
+}

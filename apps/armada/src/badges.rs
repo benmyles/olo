@@ -176,8 +176,10 @@ impl ArmadaApp {
             FaultOf::Account(id) => (&self.pool_account_list, self.pool.accounts.iter().position(|a| &a.id == id)),
         };
         if let Some(row) = row {
-            list.state_mut().select(row);
-            list.reveal(cx, row);
+            list.select_row(row);
+            if let Some(shown) = list.shown_row(row) {
+                list.reveal(cx, shown);
+            }
             cx.invalidate();
         }
     }

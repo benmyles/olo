@@ -112,6 +112,101 @@ impl Column {
     }
 }
 
+/// What a row has in a column, to sort by as a person means it
+/// ([`ListModel::sort_rows`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum SortKey {
+    /// Words, as names are sorted: case not counting, nor the accents of
+    /// the Latin alphabet's letters ("Ärger" with the A's, "é" with "e"),
+    /// but "ñ" after "n", a letter of its own in Spanish; "ё" with "е";
+    /// any other letter by its code ("й" after "и", Hindi's vowel signs,
+    /// Chinese, Japanese and Korean). Where two differ by nothing else,
+    /// the plain one first ("Arger" before "Ärger", both before "Zug").
+    /// Runs of digits by their value ("host-2" before "host-10":
+    /// `files::natural_cmp`).
+    Text(String),
+    /// A number, a size, a count.
+    Number(f64),
+    /// A time, in one clock's units (seconds or milliseconds since the
+    /// epoch): the earliest first, ascending.
+    Time(i64),
+    /// A state, by how much it wants the person: the most first,
+    /// ascending (0 a fault, then what waits on them, then what runs).
+    Rank(u32),
+    /// Nothing to sort by: last, whichever way the column is turned.
+    None,
+}
+
+impl SortKey {
+    /// The order of `self` and `other`, ascending, neither
+    /// [`SortKey::None`] (which goes last either way). Two of different
+    /// kinds, in a column that mixes them, by kind (numbers before
+    /// words): a whole order, which a sort needs (one that called them
+    /// alike can panic in the standard library's).
+    fn cmp(&self, other: &SortKey) -> std::cmp::Ordering {
+        let kind = |key: &SortKey| match key {
+            SortKey::Number(_) => 0,
+            SortKey::Time(_) => 1,
+            SortKey::Rank(_) => 2,
+            SortKey::Text(_) => 3,
+            SortKey::None => 4,
+        };
+        match (self, other) {
+            (SortKey::Text(a), SortKey::Text(b)) => olo_kit_base::files::natural_cmp(a, b),
+            (SortKey::Number(a), SortKey::Number(b)) => a.total_cmp(b),
+            (SortKey::Time(a), SortKey::Time(b)) => a.cmp(b),
+            (SortKey::Rank(a), SortKey::Rank(b)) => a.cmp(b),
+            (a, b) => kind(a).cmp(&kind(b)),
+        }
+    }
+}
+
+/// `text` as the languages Olo speaks sort it, to compare by: a Latin
+/// letter's accents taken off ("Ä" with "A", "é" with "e", "ç" with "c"),
+/// but "ñ", a letter of its own after "n" in Spanish, kept as "n" and its
+/// tilde (which comes after every letter of the Latin alphabet); "ё" as
+/// "е"; every other letter as it comes, composed ("й", a letter of its own,
+/// after "и"; Devanagari's vowel signs and virama; Chinese, Japanese and
+/// Korean), compared by its code.
+fn unaccented(text: &str) -> String {
+    use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+    let mut out = String::with_capacity(text.len());
+    // (Whether the last letter written is one of the Latin alphabet's: a mark
+    // that didn't compose with it is one of its accents.)
+    let mut latin = false;
+    for c in text.nfc() {
+        match c {
+            'ñ' | 'Ñ' => {
+                out.push(if c == 'ñ' { 'n' } else { 'N' });
+                out.push('\u{303}');
+                latin = false;
+            }
+            'ё' => out.push('е'),
+            'Ё' => out.push('Е'),
+            c if is_combining_mark(c) && latin => {}
+            c if !c.is_ascii() => {
+                let mut parts = std::iter::once(c).nfd();
+                match parts.next() {
+                    // (A Latin letter with accents: the letter alone.)
+                    Some(letter) if letter.is_ascii_alphabetic() && parts.all(is_combining_mark) => {
+                        out.push(letter);
+                        latin = true;
+                    }
+                    _ => {
+                        out.push(c);
+                        latin = false;
+                    }
+                }
+            }
+            c => {
+                out.push(c);
+                latin = c.is_ascii_alphabetic();
+            }
+        }
+    }
+    out
+}
+
 /// What the pointer is doing to the list.
 #[derive(Clone)]
 enum Drag {
@@ -159,6 +254,15 @@ struct Model {
     /// earlier `body` (its key unchanged) never draws with what that
     /// `body` captured.
     painter: Option<Rc<dyn std::any::Any>>,
+    /// The app's rows in the order shown, where it sorts them
+    /// ([`ListModel::sort_rows`]).
+    sorted: Option<Sorted>,
+}
+
+/// The app's rows in the order shown, and the sort that made it.
+struct Sorted {
+    order: Rc<[usize]>,
+    by: Option<(usize, bool)>,
 }
 
 /// The cell painter and the columns, as the view last said.
@@ -189,6 +293,7 @@ impl ListModel {
             row_height: m::LIST_ROW,
             over: None,
             painter: None,
+            sorted: None,
         })))
     }
 
@@ -274,6 +379,113 @@ impl ListModel {
     /// out (under the header, beside the scroll bar).
     pub fn rows_bounds(&self) -> Bounds<Pixels> {
         self.0.borrow().scroll.bounds()
+    }
+
+    /// The app's `rows` rows (by its own indices) in the order to show
+    /// them: by the column the list is sorted by (`state().sort`, set by
+    /// a click on a title where the list has [`ColumnListView::on_sort`]),
+    /// `key` saying what row `row` has in column `column` (the column's
+    /// own index of those given), ascending or turned; as the app has
+    /// them where it isn't sorted, and among rows alike. Kept for the
+    /// list: the view draws the app's row [`ListModel::app_row`] each
+    /// row shown, and reads the selection as its own rows
+    /// ([`ListModel::selected_rows`]). Where the order changes, what is
+    /// selected, the ⇧ range's anchor and the row the keyboard is on
+    /// stay on the same rows of the app's, and where the sort changed,
+    /// the keyboard's row is scrolled into view. Said in the view's
+    /// `body`, before the list.
+    pub fn sort_rows(&self, cx: &mut WindowCx, rows: usize, key: impl Fn(usize, usize) -> SortKey) -> Rc<[usize]> {
+        use std::cmp::Ordering;
+        let sort = self.0.borrow().state.sort;
+        let mut order: Vec<usize> = (0..rows).collect();
+        if let Some((column, ascending)) = sort {
+            // (Words with their accents taken off once a row, to compare by first.)
+            let keys: Vec<(SortKey, Option<String>)> = (0..rows)
+                .map(|row| {
+                    let key = key(row, column);
+                    let plain = match &key {
+                        SortKey::Text(text) => Some(unaccented(text)),
+                        _ => None,
+                    };
+                    (key, plain)
+                })
+                .collect();
+            // (Stable: rows alike keep the app's order, whichever way.)
+            order.sort_by(|&a, &b| {
+                let o = match (&keys[a], &keys[b]) {
+                    ((SortKey::None, _), (SortKey::None, _)) => return Ordering::Equal,
+                    ((SortKey::None, _), _) => return Ordering::Greater,
+                    (_, (SortKey::None, _)) => return Ordering::Less,
+                    ((x, Some(p)), (y, Some(q))) => olo_kit_base::files::natural_cmp(p, q).then_with(|| x.cmp(y)),
+                    ((x, _), (y, _)) => x.cmp(y),
+                };
+                if ascending { o } else { o.reverse() }
+            });
+        }
+        let order: Rc<[usize]> = order.into();
+        let mut m = self.0.borrow_mut();
+        let (before, sorted_by) = match m.sorted.take() {
+            Some(Sorted { order, by }) => (Some(order), by),
+            None => (None, None),
+        };
+        let reveal = before.is_some() && sorted_by != sort;
+        // (What was selected, as the app's rows, put where they are now: as the app has them
+        // before any order was kept.)
+        let moved = before.as_deref().map_or(order.iter().enumerate().any(|(shown, &row)| shown != row), |before| *before != *order);
+        if moved {
+            let mut shown_of = vec![usize::MAX; rows];
+            for (shown, &row) in order.iter().enumerate() {
+                shown_of[row] = shown;
+            }
+            let follow = |shown: usize| {
+                let row = before.as_deref().map_or(Some(shown), |before| before.get(shown).copied())?;
+                shown_of.get(row).copied().filter(|&s| s != usize::MAX)
+            };
+            let state = &mut m.state;
+            state.selected = state.selected.iter().filter_map(|&s| follow(s)).collect();
+            state.anchor = state.anchor.and_then(follow);
+            state.cursor = state.cursor.and_then(follow);
+        }
+        let cursor = m.state.cursor();
+        m.sorted = Some(Sorted { order: order.clone(), by: sort });
+        drop(m);
+        if reveal && let Some(row) = cursor {
+            self.reveal(cx, row);
+        }
+        order
+    }
+
+    /// The app's row shown `shown`th (as [`ListModel::sort_rows`] last
+    /// ordered them; the same where the app doesn't sort).
+    pub fn app_row(&self, shown: usize) -> usize {
+        self.0.borrow().sorted.as_ref().and_then(|sorted| sorted.order.get(shown).copied()).unwrap_or(shown)
+    }
+
+    /// Where the app's `row` is shown, as the list is ordered now.
+    pub fn shown_row(&self, row: usize) -> Option<usize> {
+        match &self.0.borrow().sorted {
+            Some(sorted) => sorted.order.iter().position(|&r| r == row),
+            None => Some(row),
+        }
+    }
+
+    /// The app's rows selected, in the order shown.
+    pub fn selected_rows(&self) -> Vec<usize> {
+        let shown: Vec<usize> = self.0.borrow().state.selected.iter().copied().collect();
+        shown.into_iter().map(|s| self.app_row(s)).collect()
+    }
+
+    /// The app's row selected (the first shown, where there are more).
+    pub fn selected_row(&self) -> Option<usize> {
+        let shown = self.0.borrow().state.single()?;
+        Some(self.app_row(shown))
+    }
+
+    /// The app's `row` selected alone, the keyboard on it.
+    pub fn select_row(&self, row: usize) {
+        if let Some(shown) = self.shown_row(row) {
+            self.0.borrow_mut().state.select(shown);
+        }
     }
 
     /// What of the rows is at `at` (in the window), as the list was last

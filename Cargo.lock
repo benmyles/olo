@@ -8260,6 +8260,7 @@ dependencies = [
  "smallvec",
  "tracing",
  "tracing-subscriber",
+ "unicode-normalization",
  "unicode-segmentation",
 ]
 
