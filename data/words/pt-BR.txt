@@ -4958,6 +4958,9 @@ Downloads ▸ Rex ▸ {} ▸ {}
 Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.
 Enquanto arrasta uma janela pela aba, solte-a em um lugar, ou pressione a letra dele, para colocá-la ali. Solte-a no lugar de outra janela para trocar as duas. Escape deixa tudo como estava.
 
+Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
+Arraste uma janela pela aba e pressione uma letra do guia para posicioná-la ou trocá-la com outra janela. Escape a coloca de volta.
+
 Drag with:
 Arrastar com:
 

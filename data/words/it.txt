@@ -4958,6 +4958,9 @@ Download ▸ Rex ▸ {} ▸ {}
 Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.
 Mentre trascini una finestra dalla sua linguetta, rilasciala in un posto, o premine la lettera, per metterla lì. Rilasciala nel posto di un'altra finestra per scambiarle. Esc rimette tutto com'era.
 
+Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
+Trascina una finestra dalla sua linguetta e premi una lettera dalla guida per posizionarla o scambiarla con un'altra finestra. Esc la rimette com'era.
+
 Drag with:
 Trascina con:
 

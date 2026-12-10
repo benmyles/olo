@@ -4958,6 +4958,9 @@ Downloads ▸ Rex ▸ {} ▸ {}
 Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.
 किसी विंडो को उसके टैब से खींचते समय, उसे किसी जगह में छोड़ें या उस जगह का अक्षर दबाएँ, और विंडो वहाँ आ जाती है। दूसरी विंडो की जगह में छोड़ने पर दोनों की अदला-बदली होती है। Escape सब कुछ वापस रख देता है।
 
+Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
+किसी विंडो को उसके टैब से खींचते समय गाइड का कोई अक्षर दबाकर उसे किसी जगह पर रखें या दूसरी विंडो से बदलें। Escape उसे वापस रख देता है।
+
 Drag with:
 खींचने का तरीका:
 

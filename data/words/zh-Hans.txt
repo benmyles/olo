@@ -4924,6 +4924,9 @@ Downloads ▸ Rex ▸ {} ▸ {}
 Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.
 按住标签拖移窗口时，在某个位置松开，或按下该位置的字母，窗口就会移到那里。在另一个窗口的位置松开，两个窗口互换位置。按 Escape 可全部恢复原状。
 
+Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
+按住标签拖移窗口时，按下指南中的字母即可将其放置到对应位置或与另一个窗口互换。按 Escape 恢复原状。
+
 Drag with:
 拖移方式：
 

@@ -4924,6 +4924,9 @@ Downloads ▸ Rex ▸ {} ▸ {}
 Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.
 ウィンドウをタブでドラッグ中に、場所の上で放すか、その文字キーを押すと、ウィンドウがそこに移動します。ほかのウィンドウの場所で放すと、2つが入れ替わります。Escapeですべて元に戻ります。
 
+Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
+ウィンドウをタブでドラッグしながらガイドの文字キーを押すと、そこに配置するかほかのウィンドウと入れ替えます。Escapeで元に戻ります。
+
 Drag with:
 ドラッグ方法:
 

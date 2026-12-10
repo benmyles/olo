@@ -4924,6 +4924,9 @@ Downloads ▸ Rex ▸ {} ▸ {}
 Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.
 창을 탭으로 끄는 동안 자리에 놓거나 그 자리의 글자를 누르면 창이 그곳으로 갑니다. 다른 창의 자리에 놓으면 두 창이 서로 바뀝니다. Escape를 누르면 모두 원래대로 돌아갑니다.
 
+Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
+창을 탭으로 끄는 동안 안내에 표시된 글자를 누르면 그 자리에 배치하거나 다른 창과 맞바꿉니다. Escape를 누르면 원래대로 돌아갑니다.
+
 Drag with:
 드래그 방식:
 

@@ -4958,6 +4958,9 @@ Downloads ▸ Rex ▸ {} ▸ {}
 Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.
 Ziehen Sie ein Fenster an seinem Tab und lassen Sie es in einem Platz los, oder drücken Sie dessen Buchstaben: Das Fenster nimmt ihn ein. Im Platz eines anderen Fensters losgelassen, tauschen die beiden. Esc setzt alles zurück.
 
+Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
+Ziehen Sie ein Fenster an seinem Tab und drücken Sie einen Buchstaben aus der Übersicht, um es zu platzieren oder mit einem anderen Fenster zu tauschen. Esc setzt es zurück.
+
 Drag with:
 Ziehen mit:
 

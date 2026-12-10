@@ -4958,6 +4958,9 @@ Téléchargements ▸ Rex ▸ {} ▸ {}
 Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.
 Pendant que vous faites glisser une fenêtre par son onglet, lâchez-la dans un emplacement, ou appuyez sur sa lettre, pour l'y placer. Lâchez-la dans l'emplacement d'une autre fenêtre pour échanger les deux. Échap remet tout en place.
 
+Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
+Faites glisser une fenêtre par son onglet et appuyez sur une lettre du guide pour la placer ou l'échanger avec une autre fenêtre. Échap la remet en place.
+
 Drag with:
 Glisser avec :
 

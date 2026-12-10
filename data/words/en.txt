@@ -1639,6 +1639,7 @@ Downloads the release binary and SHA-256 file into a temporary directory, verifi
 Downloads ▸ Rex ▸ {}
 Downloads ▸ Rex ▸ {} ▸ {}
 Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.
+Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
 Drag with:
 Dragging a Window
 Drain Project

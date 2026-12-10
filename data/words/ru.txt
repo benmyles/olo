@@ -5026,6 +5026,9 @@ Downloads ▸ Rex ▸ {} ▸ {}
 Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.
 Перетаскивая окно за заголовок, отпустите его в нужном месте или нажмите букву этого места, и окно встанет туда. Отпустите его на месте другого окна, чтобы поменять их местами. Escape возвращает всё как было.
 
+Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.
+Перетаскивайте окно за заголовок и нажмите букву из подсказки, чтобы разместить его или поменять местами с другим окном. Escape возвращает всё как было.
+
 Drag with:
 Перетаскивать:
 

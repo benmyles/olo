@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-10
 
+### Dragging a window shows a bottom-right key guide instead of screen hotspots
+
+*19:11* — Dragging a window by its tab keeps the window at its own size under the pointer and drops it where let go. A small panel in the bottom right of the display's tiling area shows the nine placement keys (Q W E, A S D, Z X C) on a mini-screen, with swap keys for other windows on the display and U to unlock a locked auto-tiled window listed below. Pressing a key places or swaps the window immediately; Escape puts it back. 2×, light, with Deskbar at the right (request 103).
+
+![Dragging a window shows a bottom-right key guide instead of screen hotspots](2026-12-10/191138-dragging-a-window-shows-a-bottom-right-key-guide.png)
+
 ### Armada: Agent Screens shows the chosen project's screens, several at a time
 
 *12:01* — The Agent Screens tab lists the screens of the project chosen on the left, then a Not in a Project section for screens started from the tab. Shift, ⌘ and the arrow keys select several; the row menu, the Screen menu and the pane count what each command can act on (Stop 2 of 3 Screens: docs-preview is already stopped). Delete asks once and names the screens. Requests 112 and 113.
