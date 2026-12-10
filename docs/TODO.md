@@ -13,6 +13,45 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 20:05 UTC, 2026-12-10: request 109 lands (a press on a pin is answered where it was pressed)
+
+- **Request 109 lands: every press on a pin shows what became of it at
+  the control pressed**, by builder-8 as `c16892320`. Before, a press
+  showed "Sending…", then a line at the pin's foot, often out of view. A
+  grid row's or a tick's press was the app's own: a second app or a
+  restart showed nothing.
+  - The host now keeps each press's state, and every app shows it in the
+    pressed row or under the pressed tick:
+    - "Sending…", with a ring;
+    - why it wasn't sent, in error ink, with the control on again;
+    - "b-x has had this since 10:04." once its agent is given it, by any
+      road;
+    - the agent's words of work, with a bar where it counts (`oa pin
+      answer TREE NAME --working "…" --progress N/M`);
+    - its answer, or the pin set again.
+  - A press given and left with no answer, no work and its pin not set
+    by the agent's turn's end is told to the agent once, in the daemon's
+    words.
+  - Found in review and sent back: a tick or a decision row was ended
+    only while its item still showed it. A checklist reset for the next
+    release, or a question asked again, brought back last week's press,
+    held, and the agent was reminded of a tick it had set.
+    - That an item was acted on is now kept on the press
+      (`PinPress::acted`), set once by the host at the first set or
+      press after which the tick is at the value given or the row has
+      lost the pressed button. The app and the reminder both read it.
+    - Presses kept by an older daemon are marked as the daemon starts.
+    - The app now numbers a pin's grids as the host does: before, a grid
+      after an empty one or a folded one was place 0.
+    - The guidance now says to answer why first, then set the pin.
+- **The test for requests 112 and 113's empty-project line, made
+  sharper**, by builder-8 as `a991b6cf4`. My red run found it passed
+  with the name given the whole line's width, where the cell clipped the
+  name with no "…". It now reads the name as drawn, in German and
+  Japanese.
+- Builder-8 is stopped once these are on main: the builders are four
+  Antigravity ones (Ben, 17:59).
+
 ### 19:40 UTC, 2026-12-10: request 103 lands (the drag guide)
 
 - **Request 103 lands: dragging a window shows a key guide in the bottom
