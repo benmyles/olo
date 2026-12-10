@@ -302,37 +302,12 @@ unsafe fn extensions_of(entry: GetInstanceProcAddr) -> Vec<ffi::CString> {
 }
 
 /// The kernel driver of the GPU the computer started on, under `sys` (a
-/// `/sys`): the card whose device says `boot_vga`, or the only card
-/// there is (where no device says it: not a PCI one). None where there
-/// is no one such.
+/// `/sys`), as `olo_boot_gpu` knows it: the card that says so
+/// (`boot_vga`), the only card, the one the computer's panel is
+/// connected to, the only one not NVIDIA's. None where there is no one
+/// such, or it has no driver bound.
 pub(super) fn boot_driver(sys: &Path) -> Option<String> {
-    let mut cards: Vec<(bool, String)> = Vec::new();
-    for entry in fs::read_dir(sys.join("class/drm")).ok()?.flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        // ("card0", not "card0-eDP-1", a connector.)
-        if !name
-            .strip_prefix("card")
-            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-        {
-            continue;
-        }
-        let device = entry.path().join("device");
-        let Some(driver) = fs::read_link(device.join("driver"))
-            .ok()
-            .and_then(|d| d.file_name().map(|n| n.to_string_lossy().into_owned()))
-        else {
-            continue;
-        };
-        let boot = fs::read_to_string(device.join("boot_vga")).is_ok_and(|b| b.trim() == "1");
-        cards.push((boot, driver));
-    }
-    let mut boot = cards.iter().filter(|(boot, _)| *boot);
-    match (boot.next(), boot.next()) {
-        (Some((_, driver)), None) => Some(driver.clone()),
-        (None, _) if cards.len() == 1 => Some(cards[0].1.clone()),
-        _ => None,
-    }
+    olo_boot_gpu::started_on(sys)?.driver
 }
 
 /// The Vulkan drivers' libraries for a kernel driver, by their files'

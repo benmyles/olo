@@ -3671,8 +3671,9 @@ struct Pci {
     vendor: u16,
     /// Its driver's name, if one has it.
     driver: Option<String>,
-    /// The card the computer started on.
-    boot_vga: bool,
+    /// The GPU the computer started on (`olo_boot_gpu`: a laptop's own
+    /// GPU may be a "Display controller", with no `boot_vga`).
+    boot: bool,
     power_control: Option<String>,
 }
 
@@ -3697,6 +3698,7 @@ impl Pci {
 }
 
 fn pci_devices(fs: &Path) -> Vec<Pci> {
+    let started_on = olo_boot_gpu::started_on(&fs.join("sys"));
     let hex = |p: &Path| read(p).and_then(|s| u32::from_str_radix(s.trim().trim_start_matches("0x"), 16).ok());
     let mut out: Vec<Pci> = std::fs::read_dir(fs.join("sys/bus/pci/devices"))
         .into_iter()
@@ -3709,7 +3711,7 @@ fn pci_devices(fs: &Path) -> Vec<Pci> {
                 class: hex(&dir.join("class"))?,
                 vendor: hex(&dir.join("vendor"))? as u16,
                 driver: std::fs::read_link(dir.join("driver")).ok().and_then(|d| d.file_name().map(|n| n.to_string_lossy().into_owned())),
-                boot_vga: read(&dir.join("boot_vga")).is_some_and(|s| s.trim() == "1"),
+                boot: started_on.as_ref().is_some_and(|g| g.is(&dir)),
                 power_control: read(&dir.join("power/control")).map(|s| s.trim().to_owned()),
                 dir,
             })
@@ -3725,7 +3727,7 @@ fn pci_devices(fs: &Path) -> Vec<Pci> {
 /// a new card) nothing ever does. (It wakes for a display wired to it,
 /// which it composes for: app_server draws each display with its own GPU.)
 fn idle_gpu(roots: &Roots, pcis: &[Pci], r: &mut Report) {
-    let second: Vec<&Pci> = pcis.iter().filter(|p| p.display() && !p.boot_vga && matches!(p.vendor, 0x10de | 0x1002)).collect();
+    let second: Vec<&Pci> = pcis.iter().filter(|p| p.display() && !p.boot && matches!(p.vendor, 0x10de | 0x1002)).collect();
     if second.is_empty() {
         return;
     }
@@ -3749,7 +3751,7 @@ fn idle_gpu(roots: &Roots, pcis: &[Pci], r: &mut Report) {
         detail: format!(
             "{} so it draws power the whole time, warming the computer and running the battery down. Olo draws with the {} graphics. The fix lets it sleep while nothing uses it, now and at every start (/etc/udev/rules.d/72-olo-idle-gpu.rules); an app that wants it, or a display plugged into a port it drives, wakes it.",
             if unused { "No driver has it, and its runtime power management is off," } else if awake.is_empty() { "It sleeps now, but nothing keeps that after a restart," } else { "Its runtime power management is off," },
-            pcis.iter().find(|p| p.display() && p.boot_vga).map_or("built-in", |p| p.maker()),
+            pcis.iter().find(|p| p.display() && p.boot).map_or("built-in", |p| p.maker()),
         ),
         fix: Some(Fix { label: "Let It Sleep".into(), root: true, steps }),
     });
@@ -3911,8 +3913,8 @@ fn nvidia_console(roots: &Roots, pcis: &[Pci], r: &mut Report) {
         Ok(card)
     }
     let nvidias: Vec<&Pci> = pcis.iter().filter(|p| p.display() && p.vendor == 0x10de).collect();
-    let started_on_another = pcis.iter().any(|p| p.display() && p.vendor != 0x10de && p.boot_vga);
-    let all_without_display = nvidias.iter().all(|p| !p.boot_vga && p.driver.as_deref() == Some("nvidia") && no_connectors(p).unwrap_or(false));
+    let started_on_another = pcis.iter().any(|p| p.display() && p.vendor != 0x10de && p.boot);
+    let all_without_display = nvidias.iter().all(|p| !p.boot && p.driver.as_deref() == Some("nvidia") && no_connectors(p).unwrap_or(false));
     let Some(card) = nvidias.first().filter(|_| started_on_another && all_without_display) else { return };
     r.findings.push(Finding {
         id: format!("gpu:console:{}", card.address),
@@ -3947,7 +3949,7 @@ fn gpu_driver(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     for p in nvidia {
         let tried = roots.fs.join("sys/module/nouveau").exists();
         let why = if tried { "Linux's own driver for it (nouveau) couldn't start it: the card is newer than the driver knows." } else { "No driver is installed for it." };
-        let drawn = pcis.iter().find(|x| x.display() && x.boot_vga).map_or("built-in", |x| x.maker());
+        let drawn = pcis.iter().find(|x| x.display() && x.boot).map_or("built-in", |x| x.maker());
         let uses = format!(
             "Olo and its apps run on the {drawn} graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives."
         );

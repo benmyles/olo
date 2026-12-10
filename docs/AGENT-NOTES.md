@@ -4198,6 +4198,19 @@ Learned on the second pass (2026-11-20):
   test binaries): a warning there may be a dev build's (the kit's
   "menu keys not in …" is said only with debug assertions). Check the
   pid against the person's session before calling it theirs.
+- **A laptop's own GPU may have no `boot_vga`.** The kernel writes
+  `boot_vga` only for a PCI device of class VGA (`0x0300`). AMD's
+  Radeon 890M (Strix) is a "Display controller" (`0x0380`) and has
+  none, while the RTX 4060 beside it says `0`: with nothing saying
+  `1`, every kit app on that laptop drew with lavapipe (22
+  `llvmpipe-N` and 24 `display` threads each, about a core for
+  Terminal showing a spinner), the fallback meant for a computer
+  whose GPU isn't known. What the computer started on is
+  `olo_boot_gpu::started_on`, which falls back to the panel's GPU;
+  read it from there, never `boot_vga` alone. To see what a running
+  app draws with: `cat /proc/PID/task/*/comm | grep -c llvmpipe`, or
+  `LD_DEBUG=files` on a kit test (`libvulkan_radeon.so` against
+  `libvulkan_lvp.so`).
 - **Who wakes a sleeping GPU**: watch its `power/runtime_status` (a
   sysfs attribute: reading it doesn't wake it) every 50 ms and, the
   moment it leaves `suspended`, list the processes that have

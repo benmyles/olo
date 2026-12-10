@@ -18251,8 +18251,11 @@ kit's tests crashed in NVIDIA's library as they exited.
 A program is given the one driver of the GPU it draws on instead, the
 one the computer started on (the device the renderer always took
 first), which depends on nothing else that is installed: its kernel
-driver read from sysfs (`boot_driver`: the card whose device says
-`boot_vga`, or the only card), the Vulkan driver's library for it
+driver read from sysfs (`boot_driver`, by `olo_boot_gpu::started_on`:
+the card whose device says `boot_vga`; the only card; else, of the
+cards with no `boot_vga`, the only one, the one the computer's own
+panel is connected to, or the only one not NVIDIA's), the Vulkan
+driver's library for it
 found in the loader's own manifests (`libraries_of`, `installed`:
 Mesa's by kernel driver; two for i915, where the GPU's generation
 decides and each driver knows its own; not NVIDIA's own driver,

@@ -58,6 +58,7 @@ olo-print = { path = "crates/print" }
 olo-xdg = { path = "crates/xdg" }
 olo-appimage = { path = "crates/appimage" }
 olo-system = { path = "crates/system" }
+olo-boot-gpu = { path = "crates/boot-gpu" }
 olo-onepassword = { path = "crates/onepassword" }
 olo-keychain = { path = "crates/keychain" }
 olo-ssh-sign = { path = "crates/ssh-sign" }

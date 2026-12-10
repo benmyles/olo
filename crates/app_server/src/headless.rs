@@ -317,26 +317,10 @@ pub(crate) fn render_node() -> Option<std::path::PathBuf> {
     nodes.into_iter().next()
 }
 
-/// The render node of the graphics card the computer started on (the
-/// PCI bus's `boot_vga`), if there is exactly one such card with one.
+/// The render node of the GPU the computer started on (`olo_boot_gpu`),
+/// if it is known and has one.
 fn boot_gpu_node(sys: &std::path::Path) -> Option<std::path::PathBuf> {
-    let mut found = None;
-    for entry in std::fs::read_dir(sys.join("bus/pci/devices")).ok()?.flatten() {
-        let path = entry.path();
-        let read = |name| std::fs::read_to_string(path.join(name)).unwrap_or_default();
-        if !read("class").trim().starts_with("0x03") || read("boot_vga").trim() != "1" {
-            continue;
-        }
-        let node = std::fs::read_dir(path.join("drm"))
-            .ok()?
-            .flatten()
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .find(|n| n.strip_prefix("renderD").is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())))?;
-        if found.replace(std::path::Path::new("/dev/dri").join(node)).is_some() {
-            return None;
-        }
-    }
-    found
+    olo_boot_gpu::started_on(sys)?.render_node()
 }
 
 /// "2560x1600,1920x1080" → one size per screen; nothing usable → one 2560×1600.

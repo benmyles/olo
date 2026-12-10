@@ -16,7 +16,7 @@ pub struct Gpu {
     pub driver: String,
     /// "Intel Graphics", "NVIDIA RTX PRO 2000 Blackwell Generation Laptop GPU".
     pub name: String,
-    /// The one the computer started on (`boot_vga`).
+    /// The one the computer started on (`olo_boot_gpu`).
     pub boot: bool,
     /// Its nodes: "/dev/dri/card1", "/dev/dri/renderD129".
     pub card: Option<PathBuf>,
@@ -57,6 +57,7 @@ pub fn list() -> Vec<Gpu> {
 }
 
 fn list_in(drm: &Path) -> Vec<Gpu> {
+    let started_on = drm.parent().and_then(Path::parent).and_then(olo_boot_gpu::started_on);
     let mut out: Vec<Gpu> = Vec::new();
     let mut entries: Vec<PathBuf> = std::fs::read_dir(drm).into_iter().flatten().flatten().map(|e| e.path()).collect();
     entries.sort();
@@ -84,7 +85,7 @@ fn list_in(drm: &Path) -> Vec<Gpu> {
             device: product,
             driver,
             name,
-            boot: read(device.join("boot_vga")).trim() == "1",
+            boot: started_on.as_ref().is_some_and(|b| b.device == device),
             card: Some(PathBuf::from("/dev/dri").join(&card_name)),
             render: render.map(|r| PathBuf::from("/dev/dri").join(r)),
             connectors,
