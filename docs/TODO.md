@@ -13,6 +13,205 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 23:48 UTC, 2026-12-09 to 00:43 UTC, 2026-12-10: **`f0f489f02` on GitHub (00:03:57);** the agent's-end test's cause seen in a run and mended (found-10); a watch made late looks at every run open; request 84's starting limit is Olo's number, never one copied from what a computer has; a test program stopped for good by two closes of one database; six tests that fail under load
+
+- **PUSHED 00:03:57: `f0f489f02`** (6 commits on `0c62262b4`). The batch
+  ran the pre-push checks and the test program's build side by side,
+  then all 32 host tests 16 at once (`push/batch2.sh`, its first use):
+  23:48:40 to 23:59:12, checks exit 0 at 23:56:04, lanes ok 32 of 32.
+  How its lanes read: lanes 1 to 22 run each host test with no release
+  named; the five that need one say "not tried" there and run again with
+  each release named in lanes 23 to 32 (0 not tried); the
+  confined-container test makes no container on this host, ever. The
+  line that judges is "not tried where a release was named: 0".
+- **Ben's own commits met the push twice (00:55, 01:02).** `2fa0d660d`
+  (his commit of 00:35 UTC: the website's copy, `website/` alone) and
+  `41d6aeaf7` (his commit of 00:58 UTC: the plain-writing rule in
+  `CLAUDE.md`, with docs and skills cleaned by it) reached GitHub's main
+  while this landing's push batches ran. Each time the push stopped at
+  the lead's own check that GitHub's main is an ancestor of what is
+  pushed; nothing was forced. The six commits were placed on his both
+  times without a conflict, and their hashes changed to the ones this
+  block names. His second commit changes text that is compiled into
+  programs (Armada's skill and Agent Screens' skill, Terminal's agent
+  context, `docs/HACKING.md` as Styled Edit's tests read it), so the
+  whole suite was run again by the lead on the placed commits before the
+  push (block 11). The lead's runs named below ran before the placing,
+  on the same code as `452b187f0`.
+- **found-10, THE CAUSE (block 9 said "not known"): the watch decided an
+  agent's end by a record read before its walk of the machine's
+  processes.** A new agent's record is made "Stopped"; its start spawns
+  its terminal (which wakes the watch) and only then saves "Starting". A
+  look read the record, then walked every process on the machine
+  (`sample_resources`: `/proc/N/stat` of each), and only then asked
+  whether the terminal lived. Start saved and run ended inside the walk:
+  the look saw the end, held the stale "Stopped", told nothing (by
+  design: a start not saved yet is the next look's) and the test took
+  that look for the one that tells. Found by the lead reading the loop
+  (23:53); SEEN at 00:05 in builder 5's rig with builder 9's probe (4 of
+  24 copies: the record read 0.2 ms before the start's write, a walk of
+  18 ms holding the agent's whole life); builder 9 saw the same in a
+  machine with 8,000 idle processes (8 of 24; a walk of 222 ms). Nothing
+  was lost in a real daemon: the next look tells it (a saved start wakes
+  the watch, and a wake during a look is kept by the joined count). No
+  save erred. Why the release's machine every time: jato reports each
+  file call of a test program to a thread of its own, so the walk is
+  slow there. The probe as first written showed nothing in 72 runs: it
+  symbolised a backtrace at each write, which moved the timing. Neither
+  limit (1,024 files, 128 instances) brings it out alone. **Mended,
+  landed 00:43: `3f844215f`** (builder 9): the look walks first and
+  reads the record after; a record still not of the run is left to the
+  next look as before. The test holds the order itself (`walk_hold`,
+  with `start_hold`): 5 of 5 failed without the mend at the release's
+  assertion (and in the lead's own scratch tree with the old order put
+  back, 00:36: "left: Starting, right: Exited { code: 3 }"). With it:
+  builder 5's rig, 0 of 72 copies; the lead's runs on the landed stack:
+  the whole suite under jato on 24 processors, the same 36 tests failing
+  as on main (known on this host), every mended and new test passing; 24
+  copies of armada-core's program at once, the agent's-end test failing
+  in 0 of 24 (0 of 24 on the stack before the two waits too);
+  armada-core alone with all its tests at once, 300 of 302 (the two that
+  failed are two of the load tests below, both seen on main, and passed
+  6 of 6 alone). Its last check, and the new test's, read an end's event
+  right after its state (the event is written after): 1 in 48 and 1 in
+  72 failed so; both now wait for the event. **And `7ee632481`** (read
+  while the cause was looked for; not that failure): an end whose save
+  the database refuses was told all the same and its claim kept; now
+  nothing is told, the claim is given back (`PtySession::unclaim_end`),
+  the watch looks again in 600 ms and the log says so once a run; its
+  test holds the database with another connection's `BEGIN IMMEDIATE`
+  (so it takes the daemon's 5 s busy wait once).
+- **found-11 B-4, landed 00:43: `94b8a328a`** (builder 5; asked by the
+  lead reading B-1): a watch of the runs' folders made late now has its
+  own thread watch every run open and look at each once
+  (`Endpoints::watch_open`, `sockets_changed`), so a socket removed or a
+  folder gone while there was no watch is seen. Its test failed without
+  it ("run a's socket made again: not within 10 s").
+- **Landed with them: `f804df935`** (builder 1, jobs-test-hangs; found
+  by builder 5 at 23:14):
+  `jobs::tests::a_cancel_asked_as_a_job_ends_keeps_its_end` asserts
+  inside `std::thread::scope` while the cancel is held; a failure there
+  waited for the held thread for good. A guard in the scope lets every
+  hold go as a failure unwinds (`JobRunner::let_go_all`, test code).
+  Shown with a scratch fault: without it "running for over 60 seconds",
+  ended at 150 s; with it FAILED in 10.6 s with its own words. **And
+  `50f4551bc`** (builder 4, in the shape builder 2 had written and
+  dropped for it): `olo_crash::open_files_to_start(soft, hard) =
+  soft.max(hard.min(OPEN_FILES_LIMIT))`, which `raise_open_files` uses
+  and Doctor's fix is to use: every Olo program raised its soft limit to
+  the hard one whatever it was, so on a host allowing a billion it
+  started with a billion; now Olo's number at most, a soft limit above
+  it kept, the hard limit never touched.
+- **Request 84, a fault of the lead's own item, found by the lead
+  reading builder 2's change (00:08).** The item said "the larger of
+  ours and what is there" for the soft and the hard limit alike. Builder
+  2's Doctor took "what is there" from the highest hard limit of any
+  process of the account's and wrote it as every sign-in's and service's
+  SOFT limit too; a container's process under the account's uid (Docker
+  gives 1,073,741,816) would have made every program start with a
+  billion (the known trouble with nofile=infinity). Rex's Tweaks'
+  script, builder 4's Set Up step and builder 6's release machine and
+  `test-budget` did the same with the host's own hard limit. **The
+  ruling: a program STARTS with Olo's number (never above `fs.nr_open`);
+  only the most it may raise itself to keeps a larger number, and only
+  one the host's own settings give.** Also asked of builder 2:
+  `olo_crash::raise_open_files` and Doctor's fix raise a running
+  program's soft limit to min(hard, Olo's number), and a sign-in with
+  Doctor's files is seen in a machine before they land. Found by builder
+  4's machines the same night: root's `systemctl --user
+  --machine=ACCOUNT@` reaches no account's manager on Fedora 44 or
+  Debian 13 (the step raised nothing and said nothing; now asked as the
+  account through `runuser`); Debian 13 does not refuse a sign-in whose
+  limit is past the kernel's ceiling, it lets it in with 524,288 and
+  only the journal says so (so "a sign-in is tried after" proves nothing
+  there; the check is what a sign-in starts with).
+- **A test program that stops for good: two closes of one test database
+  at the same moment (seen by the lead 00:12, read out of the stuck
+  process by 00:28; builder 7's item).** A run of the lead's of
+  armada-core's tests at a load of 190 stopped: five tests asleep, no
+  processor time, for over ten minutes. Read with gdb from the lead's
+  own run (kept in `review-f11b/stuck-b4.*`): the test
+  `a_host_whose_vault_was_its_leads_comes_up_with_every_item_every_agents`
+  drops two engines on one database file back to back; the first's close
+  ran on its own monitor thread (it held the last reference), the
+  second's on the test's. One thread owned SQLite's process-wide file
+  lock (`unixBigLock`) in `unixClose` and waited for the file's
+  `pLockMutex`; the other owned `pLockMutex` in `unixLock` (closing its
+  WAL) and waited for `unixBigLock`. The bundled SQLite is 3.51.1
+  (libsqlite3-sys 0.36.0, in the tree since October), whose `unixLock`
+  calls `unixIsSharingShmNode`, new in 3.51, which takes `unixBigLock`
+  under `pLockMutex`: the other order from `unixClose`. Every other
+  test's SQLite call then waits on the same lock, so the whole program
+  stops; a release's suite would sit until its runner's limit. Not from
+  this night's commits. The daemon opens its database once
+  (`db.rs:281`), so no road of its own has two connections to it; the
+  tests do (about eight places in `engine.rs`, and `activity.rs`,
+  `files.rs`). Asked of builder 7: the fault shown by a probe; a helper
+  so no test closes two connections to one file at once; whether a newer
+  SQLite mends it and the bump as a commit of its own; whether any
+  program of Olo's can have two connections to one file. Builder 7's
+  PLAN (00:33, GO 00:37): sqlite.org's news gives 3.51.2 "a potential
+  (but unlikely) deadlock in the OS interface for unix"; libsqlite3-sys
+  0.37.0 (3.51.3) is the first with it and needs rusqlite 0.39 (three
+  Cargo.toml); the tests' helper is there already
+  (`engine::tests::ended`, `cb01aaaac`, made for the same fault met as
+  an open beside a close) and is not used at the vault test's two drops.
+  The lead's ruling: the tests' mend lands when read; the bump lands
+  after the release's third try (a new SQLite does not go into a release
+  whose suite has not run on it).
+- **Six tests that fail under load, seen this night and given out (none
+  failed in the release's two tries nor in the lead's whole-suite runs
+  under jato; they do not hold the third try):**
+  `jobs::tests::jobs_ending_as_the_daemon_is_updated_keep_their_own_end`
+  (`jobs.rs:3251`, `under_way()` 1 for 0: 3 of 24 copies in the lead's
+  run at 00:32, 1 of 24 on `0c62262b4`; builder 1);
+  `a_job_that_asks_again_as_soon_as_it_is_answered_is_said_to_be_asking_again`
+  (two notices for one; 4 of 24 on main in builder 5's rig),
+  `one_run_of_an_agent_through_a_restart`,
+  `a_message_at_a_start_waits_for_its_prompt` (once each; builder 8);
+  `a_runs_removed_sockets_are_made_again_and_cut_off_past_their_bound`
+  (`engine.rs:8290`, the event read right after a fixed 700 ms; builder
+  5);
+  `a_pause_a_restore_and_a_stop_are_told_to_the_desktops_as_they_are_made`
+  (`engine.rs:12551`, a drain's answer without "pausing": 1 of 24 copies
+  at 00:41; builder 8). The rule given: the cause seen first, a wait for
+  the thing itself in place of a fixed sleep, no bound made longer; a
+  fault of the product is said and not papered over.
+- **Request 85, dry run 1 (builder 6) failed in its step 2 at 00:24:38:
+  two Cargo homes on one registry.** Cargo's lock over unpacking a crate
+  is its home's `.package-cache`, not the registry's; the suite's Cargo
+  and the release's container, side by side, unpacked one crate at once
+  and one failed ("failed to open `…/.cargo-ok`: File exists"). Mended
+  in `b879e2f93` (read whole by the lead; not landed yet): the release's
+  container gets a registry of its own on the kept disk, a reflink copy;
+  the limits' soft/hard split; a failed suite build said in Cargo's own
+  words. Run 1w (warm) GO 00:37. The release's build beside it took 17
+  min 21 s; the prepared image 406 s to make once.
+- **The release's notes: one line added** (Olo's programs start with
+  1,048,576 open files at most where a computer allows a billion): the
+  rule landed here is in what every released program does at its start.
+  Requests 84's and 85's other parts ship in the release after.
+- **For later, found and not built:**
+  - builder 2's three holes in Doctor's reading of limits (said in its
+    own report): a file named after Doctor's 95 that says fewer still
+    holds other accounts and, in systemd's folders, services, and Doctor
+    doesn't look for one; Doctor doesn't try root's own raise as Tweaks
+    does; accounts and groups only in LDAP or sssd aren't read for
+    "more";
+  - the walk itself: `collect_tree_stats` reads every process on the
+    machine for each terminal at every look (18 ms a terminal on this
+    host under load; ten agents, ten walks, every 600 ms). One walk a
+    look, shared, or the terminal's own tree by `children`;
+  - `engine::tests::one_run_of_an_agent_through_a_restart` waits out a
+    10 s grace for each held run where a check fails before its `go`
+    (slow, not endless: builder 1's list);
+  - while the database refuses writes, each look records a run's end
+    again, so "when it ended" moves later by as long as they are refused
+    (builder 9's, said in its commit);
+  - `tools/dev/test-budget` now lowers a soft limit above Olo's number
+    for its tests (meant: a release's tests run as every Olo computer
+    does).
+
 ### 21:30 to 23:48 UTC, 2026-12-09: **`0c62262b4` on GitHub (21:54:52);** the one release tried twice and not out: two tests fail in its machine alone, one mended, one without a cause yet; the watch of the runs' folders mended; requests 84 (file limits everywhere) and 85 (a faster release)
 
 - **PUSHED 21:54:52: `0c62262b4`** (8 commits on `a102a7de0`; landed
