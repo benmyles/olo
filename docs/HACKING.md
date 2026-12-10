@@ -39184,15 +39184,20 @@ first, and from its screen where it says nothing:
   above them, a numbered list over it taken in), its box is
   `ApprovalBox::unread` in its screen's words: no choices, nothing
   typed, `box_unread`, never guessed (box-mends: a tall terminal's box
-  had its 2 read as choice 1 and its No as choice 2). Pi's reader
-  reads a box only from the rows under Pi's last prompt row
+  had its 2 read as choice 1 and its No as choice 2). Where no
+  numbered row stands under Pi's last prompt row
   (`harness::pi_prompt_row`: `>` or `❯` alone or with typed words
   after it, or a line with "Enter to send"; a marked choice such as
-  `❯ 1. notes.md` is not a prompt row). The rows above that prompt are
-  history, so a dialog Pi quotes over its prompt is not a box, and
-  messages to Pi are typed as usual (pi-quoted-box: before, a quoted
-  dialog in Pi's last 28 rows held every message to it until the words
-  scrolled away). The daemon types nothing into a chooser at Pi's
+  `❯ 1. notes.md` is not a prompt row), the rows above that prompt are
+  history and Pi's reader reads no box, so a dialog Pi quotes over its
+  prompt is not a box, and messages to Pi are typed as usual
+  (pi-quoted-box: before, a quoted dialog in Pi's last 28 rows held
+  every message to it until the words scrolled away). Where numbered
+  rows stand under it, the box is read from the rows under it, and
+  where those read no box, from all 28 rows as before: a box's own
+  body can show a row that reads as Pi's prompt (a heredoc's `> …`
+  line), and cut there the box lost its question, Pi read as idle and
+  a message was typed into the box. The daemon types nothing into a chooser at Pi's
   foot: a marked numbered row among its last 8 rows with words and no
   Pi prompt row under it (`harness::pi_chooser_at_foot`, checked in
   `daemon_may_type`), and Pi's state there is working, not idle. A known

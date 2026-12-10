@@ -18880,6 +18880,31 @@ exec cat > "$PWD/keys""#;
         ended(eng);
     }
 
+    /// A box at Pi's foot whose own body shows a row read as Pi's prompt (a heredoc's line,
+    /// "> …") over its numbered choices, its question above that row, is still its box: read
+    /// from all the rows read, a message to it held, nothing typed. (The lead's reading of
+    /// pi-quoted-box's first cut: the rows above that row were taken for history, the
+    /// question with them, so no box was read; Pi read as idle by that same row, and a
+    /// message was typed into the box, its Return picking a choice.)
+    #[test]
+    fn a_pi_box_whose_body_shows_a_prompt_like_row_holds_its_message() {
+        let (eng, dir) = test_engine();
+        let work = pi_showing(&eng, &dir);
+        let stored = || eng.db.get_agent("site", "pi-1").unwrap();
+        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
+        show(&work, 0, &at_foot("  Would you like to run the following command?\n\n  $ cat <<EOF > notes.txt\n  > Deploy notes for ana\n  EOF\n\n  1. Run it\n  2. Skip it"));
+        three_looks(&eng);
+        let held = sent_to_pi(&eng, "kim-asks-for-the-notes");
+        assert_eq!(held.status, DeliveryStatus::HeldWaitingApproval, "{held:?}");
+        let AgentState::WaitingApproval(read) = stored().state else { panic!("no box read: {:?}", stored().state) };
+        assert_eq!(read.command.as_deref(), Some("cat <<EOF > notes.txt"));
+        assert!(!read.unread && read.choices.iter().map(|c| c.index).eq([1, 2]), "{read:?}");
+        three_looks(&eng);
+        assert_eq!(keys(), "", "typed into its box");
+        let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "pi-1".into(), tree_subtree: false } });
+        ended(eng);
+    }
+
     /// Antigravity, the one exception to Auto Approve's rule (its hooks aren't given it yet:
     /// `CliKind::boxes_answered_from_screen`), has its boxes answered from its screen as
     /// before, through the gates they went through: one its never list holds is answered

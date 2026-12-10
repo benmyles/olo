@@ -2078,15 +2078,28 @@ pub(crate) fn pi_chooser_at_foot(screen: &str) -> bool {
 /// Requires genuine harness approval chrome so regular numbered lists in assistant output
 /// can NEVER falsely trigger Auto Approve!
 fn extract_approval_box(screen_text: &str) -> Option<ApprovalBox> {
-    let mut lines: Vec<&str> = screen_text.lines().rev().take(28).collect::<Vec<_>>().into_iter().rev().collect();
+    let lines: Vec<&str> = screen_text.lines().rev().take(28).collect::<Vec<_>>().into_iter().rev().collect();
     // (Above Pi's own prompt is history: what it said, a dialog quoted among it, never a box
-    // standing now, as the shared reader reads the three it knows. A box is read from the rows
-    // under its last prompt row; where no prompt row is read, from them all, as before. A
-    // quoted dialog over its prompt was read as a box, and every message to it held till
-    // the words scrolled away, 2026-12-10.)
-    if let Some(at) = lines.iter().rposition(|row| pi_prompt_row(row)) {
-        lines = lines.split_off(at + 1);
+    // standing now, as the shared reader reads the three it knows. So with no numbered row
+    // under Pi's last prompt row, no box: a quoted dialog over its prompt was read as one, and
+    // every message to it held till the words scrolled away, 2026-12-10. With numbered rows
+    // under it, the box is read from the rows under it; where they read none, from all the
+    // rows read, as before: a box's own body can show a row read as Pi's prompt (a heredoc's
+    // "> …" line), and a box read short of its question was no box, Pi idle by that same row,
+    // and a message typed into the box (the lead's reading of pi-quoted-box's first cut).)
+    let Some(at) = lines.iter().rposition(|row| pi_prompt_row(row)) else {
+        return box_of_rows(&lines);
+    };
+    let under = &lines[at + 1..];
+    if numbered_rows(&under.join("\n")).is_empty() {
+        return None;
     }
+    box_of_rows(under).or_else(|| box_of_rows(&lines))
+}
+
+/// The box Pi's reader reads in `lines`, the rows it takes of Pi's screen, where they show
+/// one: a box's own words and the choices its rows number.
+fn box_of_rows(lines: &[&str]) -> Option<ApprovalBox> {
     let tail = lines.join("\n");
     let lower = tail.to_ascii_lowercase();
     let has_prompt_chrome = lower.contains("do you want to proceed")
