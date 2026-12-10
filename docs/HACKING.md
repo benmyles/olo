@@ -1087,21 +1087,25 @@ up to its soft limit takes minutes or gigabytes there. One number,
 with what it costs in its comment. Neither is written above the
 kernel's own ceiling (`fs.nr_open`: past it pam_limits can't set a
 login's limits; Fedora then refuses the login, Debian lets it in with
-fewer and says so only in its journal). Olo's programs give themselves
-the same as they start (`olo_crash::raise_open_files`: the soft limit
-raised towards the hard one as far as Olo's number, never lowered),
-and what they start has it; Olo Doctor's fix gives those running the
-same. What it changes for a program that still keeps its descriptors
-in `select`'s fixed set of 1,024, which logins and systemd started at
-1,024 for: nothing until it holds 1,024 files; past that, where it was
-refused the next one (an error it can report) it is given number 1,024
-or above, which the set has no room for, and it stops ("buffer
-overflow detected", built with Fedora's checks) or writes over its own
-memory. Nothing of Olo's uses `select`, and what Olo's programs start
-has had their raised limit all along. A loop over every descriptor up
-to the soft limit (armada-proto's `fds::close_from_but` and
-`cloexec_from`, only where the kernel refuses `close_range`) is held
-at 1 << 20, which is the same number.
+fewer and says so only in its journal). In a container, root can't
+raise a hard limit past its own, so Olo Doctor writes no more than the
+container's first process has where that process lacks
+`CAP_SYS_RESOURCE` or its ids are mapped from another's. Olo's
+programs give themselves the same as they start
+(`olo_crash::raise_open_files`: the soft limit raised towards the hard
+one as far as Olo's number, never lowered), and what they start has
+it; Olo Doctor's fix gives those running the same. What it changes for
+a program that still keeps its descriptors in `select`'s fixed set of
+1,024, which logins and systemd started at 1,024 for: nothing until it
+holds 1,024 files; past that, where it was refused the next one (an
+error it can report) it is given number 1,024 or above, which the set
+has no room for, and it stops ("buffer overflow detected", built with
+Fedora's checks) or writes over its own memory. Nothing of Olo's uses
+`select`, and what Olo's programs start has had their raised limit all
+along. A loop over every descriptor up to the soft limit
+(armada-proto's `fds::close_from_but` and `cloexec_from`, only where
+the kernel refuses `close_range`) is held at 1 << 20, which is the
+same number.
 
 Olo Doctor (`open_files`, finding `open-files`) finds Olo's programs
 held under it (started by a build from before, or on a system whose
@@ -1118,19 +1122,20 @@ lower or the files are older, as root it also writes them for everyone
 `DefaultLimitNOFILE=START:MOST`): Olo's number to start with, and at
 most that or more where this computer's own settings give more
 (`open_files_set`: the hard limits PAM's files give everyone, root,
-the account or a group it is in by name (`@G`; `%G` counts logins
-alone), and systemd's `DefaultLimitNOFILE` for services, Olo's own
-among them, "no limit" read as the kernel's ceiling; read from the
-files alone, since a container's process, or one service's, has what
-its runtime or its unit gave it, which no file of the computer's
-says); takes an older Doctor's `80-olo-open-files.conf` away; has
-systemd read them (the system's services have them from their next
-start), raises the account's own service manager's hard limit in place
-and has it read them as the person (`after_fix`: its services have
-them from their next start), and every login has them from the next;
-the finding says which holds when. The installer gives the same as Olo
-is installed (`checks::file_limits_steps`, with the files followed,
-below).
+the account or a group it is in (`@G`; `@:GID` for any of its groups;
+`@A:B` and `@A:` for its primary group alone; `%G` counts logins
+alone, so it isn't read), and systemd's `DefaultLimitNOFILE` for
+services, Olo's own among them, "no limit" read as the kernel's
+ceiling; read from the files alone, since a container's process, or
+one service's, has what its runtime or its unit gave it, which no file
+of the computer's says); takes an older Doctor's
+`80-olo-open-files.conf` away; has systemd read them (the system's
+services have them from their next start), raises the account's own
+service manager's hard limit in place and has it read them as the
+person (`after_fix`: its services have them from their next start),
+and every login has them from the next; the finding says which holds
+when. The installer gives the same as Olo is installed
+(`checks::file_limits_steps`, with the files followed, below).
 
 **Doctor's files beside Rex's Tweaks'.** A computer that is a Rex
 server too may have Tweaks' `90-olo.conf` in the same three folders,
@@ -1156,9 +1161,12 @@ sign-in and service had Doctor's 1,048,576; with a `99-…` file after
 Doctor's saying 4,096 and 65,536 for `*`, the account and root kept
 1,048,576 and another account had 4,096; saying 2,097,152 and
 4,194,304, the other account had those, and Doctor's next fix wrote
-4,194,304 as the most for all (a file of `system.conf.d` named after
-Doctor's would hold the services the same; Doctor doesn't look for
-one).
+4,194,304 as the most for all. A file read after Doctor's that gives
+the account fewer still holds it: a `limits.d` line for the account
+itself, or systemd's `DefaultLimitNOFILE` in a file named after
+Doctor's in any of systemd's folders. Doctor's finding names that file
+(`open_files_held_after`) and says each login and service started
+after it has fewer again. Doctor doesn't change it.
 
 **Following files, the same way.** Every program that follows files as
 they change holds one of the account's inotify instances (an Olo

@@ -2079,7 +2079,17 @@ fn open_files_systemd_conf(soft: u64, hard: u64) -> String {
 /// ceiling (`fs.nr_open`: a login whose limits can't be set is refused on
 /// Fedora, "Permission denied", and given fewer on Debian).
 fn open_files_wanted(fs: &Path, uid: u32) -> (u64, u64) {
-    let most = read(&fs.join(NR_OPEN_PATH)).and_then(|n| n.parse::<u64>().ok()).unwrap_or(u64::MAX);
+    let mut most = read(&fs.join(NR_OPEN_PATH)).and_then(|n| n.parse::<u64>().ok()).unwrap_or(u64::MAX);
+    // (In a container root can't raise a hard limit past its own, and a
+    // sign-in whose limits can't be set is refused: no more than the
+    // computer's first process has, where it lacks CAP_SYS_RESOURCE (24)
+    // or its ids are mapped from another's.)
+    let first = |file: &str| read(&fs.join("proc/1").join(file));
+    let raises = first("status").and_then(|s| s.lines().find_map(|l| l.strip_prefix("CapBnd:")).and_then(|c| u64::from_str_radix(c.trim(), 16).ok())).is_none_or(|caps| caps & (1 << 24) != 0);
+    let mapped = first("uid_map").is_some_and(|map| map.split_whitespace().ne(["0", "0", "4294967295"]));
+    if !raises || mapped {
+        most = most.min(open_files_limits_of(fs, 1).map_or(u64::MAX, |(_, hard)| hard));
+    }
     let n = olo_crash::OPEN_FILES_LIMIT;
     (n.min(most), n.max(open_files_set(fs, uid, most)).min(most))
 }
@@ -2087,8 +2097,8 @@ fn open_files_wanted(fs: &Path, uid: u32) -> (u64, u64) {
 /// The most this computer's own settings let a program raise itself
 /// to: the hard limits on open files its PAM files give a sign-in
 /// (`limits.conf` and `limits.d`, the lines for everyone, root, and the
-/// account by its name, a range of ids it is in or a group it is in, as
-/// `/etc/passwd` and `/etc/group` say), and what systemd gives services
+/// account by its name, a range of ids it is in or a group it is in
+/// ([`LimitsAccount`]), and what systemd gives services
 /// (`DefaultLimitNOFILE`'s second number, in `system.conf`, `user.conf`
 /// and their folders), Olo's own files among them (so never lowered);
 /// no limit is the kernel's ceiling (`most`, passed over where it isn't
@@ -2099,61 +2109,43 @@ fn open_files_wanted(fs: &Path, uid: u32) -> (u64, u64) {
 /// computer gives a sign-in or a service, and no file of this
 /// computer's says it.
 ///
-/// Not read: a group by a range of ids (`@A:B`); `%` and `%G`, which
-/// limits.conf(5) gives logins' counts alone; accounts and groups that
-/// aren't in `/etc/passwd` and `/etc/group` (a directory's, through
-/// NSS). And it is the most any of these files says, not the one a
-/// sign-in would end with (pam_limits keeps the line of the highest
-/// rank, the last of those alike): hard limits only, so all it risks is
-/// a most higher than a sign-in had, never lowering one.
+/// Not read: `%` and `%G`, which limits.conf(5) gives logins' counts
+/// alone; accounts and groups that aren't in `/etc/passwd` and
+/// `/etc/group` (a directory's, through NSS). And it is the most any of
+/// these files says, not the one a sign-in would end with (pam_limits
+/// keeps the line of the highest rank, the last of those alike): hard
+/// limits only, so all it risks is a most higher than a sign-in had,
+/// never lowering one.
 fn open_files_set(fs: &Path, uid: u32, most: u64) -> u64 {
-    let (name, gid) = std::fs::read_to_string(fs.join("etc/passwd"))
-        .unwrap_or_default()
-        .lines()
-        .find_map(|l| {
-            let f: Vec<&str> = l.split(':').collect();
-            (f.len() > 3 && f[2] == uid.to_string()).then(|| (f[0].to_owned(), f[3].to_owned()))
-        })
-        .unzip();
-    let groups: Vec<String> = std::fs::read_to_string(fs.join("etc/group"))
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| {
-            let f: Vec<&str> = l.split(':').collect();
-            (f.len() > 3 && (Some(f[2]) == gid.as_deref() || name.as_deref().is_some_and(|n| f[3].split(',').any(|m| m == n)))).then(|| f[0].to_owned())
-        })
-        .collect();
-    // (pam_limits' domains: a name, `*`, a group `@G`, or ids `A:B`,
-    // `:B` (B alone), `A:`.)
-    let ours = |domain: &str| {
-        domain == "*"
-            || domain == "root"
-            || Some(domain) == name.as_deref()
-            || domain.strip_prefix('@').is_some_and(|g| groups.iter().any(|ours| ours == g))
-            || domain.split_once(':').is_some_and(|(a, b)| {
-                let id = |v: &str| v.parse::<u32>().ok();
-                match (a, b) {
-                    ("", b) => id(b) == Some(uid),
-                    (a, "") => id(a).is_some_and(|a| uid >= a),
-                    (a, b) => id(a).zip(id(b)).is_some_and(|(a, b)| (a..=b).contains(&uid)),
-                }
-            })
-    };
-    let files = |dir: &str| -> Vec<PathBuf> {
-        let mut found: Vec<PathBuf> = std::fs::read_dir(fs.join(dir)).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "conf")).collect();
-        found.sort();
-        found
-    };
+    let account = LimitsAccount::read(fs, uid);
     let lines_of = |paths: Vec<PathBuf>| paths.into_iter().filter_map(|p| std::fs::read_to_string(p).ok()).collect::<Vec<String>>();
     let value = |v: &str| match v.trim() {
         "unlimited" | "infinity" | "-1" => (most != u64::MAX).then_some(most),
         v => v.parse::<u64>().ok(),
     };
-    let pam = lines_of(std::iter::once(fs.join("etc/security/limits.conf")).chain(files("etc/security/limits.d")).collect());
+    let (pam, managers) = limits_files(fs);
+    let pam = lines_of(pam);
     let signing_in = pam.iter().flat_map(|text| text.lines()).filter_map(|l| {
         let w: Vec<&str> = l.split_whitespace().collect();
-        (w.len() == 4 && !w[0].starts_with('#') && ours(w[0]) && matches!(w[1], "hard" | "-") && w[2] == "nofile").then(|| value(w[3])).flatten()
+        (w.len() == 4 && (w[0] == "root" || account.has(w[0])) && matches!(w[1], "hard" | "-") && w[2] == "nofile").then(|| value(w[3])).flatten()
     });
+    let services = lines_of(managers)
+        .into_iter()
+        .flat_map(|text| text.lines().filter_map(|l| l.trim().strip_prefix("DefaultLimitNOFILE=").and_then(|v| v.rsplit(':').next()).and_then(value)).collect::<Vec<_>>());
+    signing_in.chain(services).max().unwrap_or(0)
+}
+
+/// The files pam_limits reads for a sign-in, in its order
+/// (`limits.conf`, then `limits.d`'s by name), and those systemd reads
+/// for itself and its services (`system.conf` and `user.conf`, then
+/// their folders' in `/etc`, `/run`, `/usr/local/lib` and `/usr/lib`).
+fn limits_files(fs: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let files = |dir: &str| -> Vec<PathBuf> {
+        let mut found: Vec<PathBuf> = std::fs::read_dir(fs.join(dir)).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "conf")).collect();
+        found.sort();
+        found
+    };
+    let pam = std::iter::once(fs.join("etc/security/limits.conf")).chain(files("etc/security/limits.d")).collect();
     let mut managers = Vec::new();
     for manager in ["system", "user"] {
         managers.push(fs.join(format!("etc/systemd/{manager}.conf")));
@@ -2161,10 +2153,83 @@ fn open_files_set(fs: &Path, uid: u32, most: u64) -> u64 {
             managers.extend(files(&format!("{dir}/systemd/{manager}.conf.d")));
         }
     }
-    let services = lines_of(managers)
-        .into_iter()
-        .flat_map(|text| text.lines().filter_map(|l| l.trim().strip_prefix("DefaultLimitNOFILE=").and_then(|v| v.rsplit(':').next()).and_then(value)).collect::<Vec<_>>());
-    signing_in.chain(services).max().unwrap_or(0)
+    (pam, managers)
+}
+
+/// An account as pam_limits matches a line of limits.conf(5) to it:
+/// its id, name, primary group and every group it is in, as
+/// `/etc/passwd` and `/etc/group` say.
+struct LimitsAccount {
+    uid: u32,
+    name: Option<String>,
+    gid: Option<u32>,
+    groups: Vec<(String, u32)>,
+}
+
+impl LimitsAccount {
+    fn read(fs: &Path, uid: u32) -> Self {
+        let fields =
+            |file: &str| std::fs::read_to_string(fs.join(file)).unwrap_or_default().lines().map(|l| l.split(':').map(str::to_owned).collect::<Vec<_>>()).filter(|f| f.len() > 3).collect::<Vec<_>>();
+        let (name, gid) = fields("etc/passwd").into_iter().find(|f| f[2] == uid.to_string()).map(|f| (f[0].clone(), f[3].parse().ok())).unzip();
+        let (name, gid) = (name, gid.flatten());
+        let groups = fields("etc/group")
+            .into_iter()
+            .filter_map(|f| {
+                let id = f[2].parse::<u32>().ok()?;
+                (Some(id) == gid || name.as_deref().is_some_and(|n| f[3].split(',').any(|m| m == n))).then(|| (f[0].clone(), id))
+            })
+            .collect();
+        Self { uid, name, gid, groups }
+    }
+
+    /// A line for this account alone, by its name or a range of ids it
+    /// is in (`A:B`, `:B` for B alone, `A:` for A and above): it
+    /// outranks every line for everyone or a group, whichever file.
+    fn is(&self, domain: &str) -> bool {
+        Some(domain) == self.name.as_deref() || in_ids(domain, self.uid)
+    }
+
+    /// A line that applies to it: its own, everyone's (`*`), or a
+    /// group's it is in (`@G`; `@:GID` any of its groups, `@A:B` and
+    /// `@A:` its primary group alone, as limits.conf(5) says).
+    fn has(&self, domain: &str) -> bool {
+        domain == "*"
+            || self.is(domain)
+            || domain.strip_prefix('@').is_some_and(|g| match g.split_once(':') {
+                None => self.groups.iter().any(|(name, _)| name == g),
+                Some(("", id)) => id.parse().is_ok_and(|id: u32| self.gid == Some(id) || self.groups.iter().any(|(_, ours)| *ours == id)),
+                Some(_) => self.gid.is_some_and(|gid| in_ids(g, gid)),
+            })
+    }
+}
+
+/// Whether `id` is in a range as limits.conf(5) writes one: `A:B`, `:B`
+/// (B alone), `A:` (A and above).
+fn in_ids(range: &str, id: u32) -> bool {
+    range.split_once(':').is_some_and(|(a, b)| {
+        let n = |v: &str| v.parse::<u32>().ok();
+        match (a, b) {
+            ("", b) => n(b) == Some(id),
+            (a, "") => n(a).is_some_and(|a| id >= a),
+            (a, b) => n(a).zip(n(b)).is_some_and(|(a, b)| (a..=b).contains(&id)),
+        }
+    })
+}
+
+/// A file read after Olo's own that gives the account fewer than
+/// `soft` to start with or `hard` at most, and so decides what the
+/// account gets whatever Olo writes: a line of `limits.d` for the account itself (a
+/// line for everyone or a group is outranked by Olo's for the account),
+/// or systemd's `DefaultLimitNOFILE` in a file named after Olo's (systemd
+/// reads its folders' files by name, whichever folder). The first found.
+fn open_files_held_after(fs: &Path, uid: u32, soft: u64, hard: u64) -> Option<PathBuf> {
+    let account = LimitsAccount::read(fs, uid);
+    let ours = Path::new(OPEN_FILES_LIMITS_CONF).file_name();
+    let after = |p: &PathBuf| p.parent().is_some_and(|d| d.extension().is_some_and(|x| x == "d")) && p.file_name() > ours;
+    let says = |p: &PathBuf, line: &dyn Fn(&str) -> bool| std::fs::read_to_string(p).is_ok_and(|text| text.lines().any(line));
+    let (pam, managers) = limits_files(fs);
+    let held = pam.into_iter().filter(after).find(|p| says(p, &|l| l.split_whitespace().next().is_some_and(|d| account.is(d)) && says_fewer_open_files(l, soft, hard)));
+    held.or_else(|| managers.into_iter().filter(after).find(|p| says(p, &|l| says_fewer_open_files(l, soft, hard)))).map(|p| Path::new("/").join(p.strip_prefix(fs).unwrap_or(&p)))
 }
 
 /// Olo's files of open-files limits written as they would be now, for
@@ -2361,7 +2426,8 @@ fn open_files(roots: &Roots, procs: &[Proc], r: &mut Report) {
         return;
     }
     let (confs, older) = open_files_confs(fs, roots.uid, soft, hard);
-    open_files_said(roots.uid, (soft, hard), &ours, confs, older, r);
+    let held = open_files_held_after(fs, roots.uid, soft, hard);
+    open_files_said(roots.uid, (soft, hard), &ours, confs, older, held.as_deref(), r);
 }
 
 /// One of Olo's programs, by its limits on open files.
@@ -2379,9 +2445,9 @@ struct Held {
 /// What [`open_files`] says of Olo's programs (`ours`, some), against
 /// the files Olo would have every program start with and raise itself
 /// to at most (`wanted`, [`open_files_wanted`]), with Olo's files of it
-/// as written now (`confs`) and whether those there are an `older`
-/// Olo's.
-fn open_files_said(uid: u32, wanted: (u64, u64), ours: &[Held], confs: Vec<Step>, older: bool, r: &mut Report) {
+/// as written now (`confs`), whether those there are an `older` Olo's,
+/// and a file read after them that holds the account to fewer (`held`).
+fn open_files_said(uid: u32, wanted: (u64, u64), ours: &[Held], confs: Vec<Step>, older: bool, held: Option<&Path>, r: &mut Report) {
     let (n, most) = wanted;
     let low: Vec<&Held> = ours.iter().filter(|p| p.soft < n).collect();
     // The hard limit, what a program may raise itself to, lower than
@@ -2401,7 +2467,12 @@ fn open_files_said(uid: u32, wanted: (u64, u64), ours: &[Held], confs: Vec<Step>
     let mut steps = if root { confs } else { Vec::new() };
     steps.push(Step::LetOloOpenFiles { uid, hard: most });
     // When each has it: said where it isn't at once.
-    let when = if root {
+    let when = if let Some(file) = held {
+        format!(
+            " Raise the Limit raises it now for those already running, and for what they start from now on. {} is read after Olo's own settings and allows this account fewer open files, so each login and each service started after it has fewer again. Olo Doctor doesn't change that file.",
+            file.display()
+        )
+    } else if root {
         format!(
             " Raise the Limit makes it {} for every program: at once for Olo's programs and what they start from now on; for the account's services and the system's as each next starts; and for every login from the next.",
             thousands(n)
@@ -2456,11 +2527,11 @@ pub(crate) fn file_limits_demo(r: &mut Report) {
     let n = olo_crash::OPEN_FILES_LIMIT;
     let held = |name: &str, limit: u64, open: usize| Held { name: name.into(), this_session: true, soft: limit, hard: limit, open: Some(open) };
     let ours = [held("olo-app-server", 524_288, 212), held("olo-tracker", 524_288, 61), held("olo-deskbar", 524_288, 38)];
-    open_files_said(1000, (n, n), &ours, Vec::new(), true, r);
+    open_files_said(1000, (n, n), &ours, Vec::new(), true, None, r);
     let now = FILE_SYSCTLS.iter().map(|(name, _, wanted)| (*name, if *name == "fs.inotify.max_user_instances" { 128 } else { *wanted }, *wanted)).collect::<Vec<_>>();
     inotify_said(&now, 101, Vec::new(), false, r);
     let (mut fine, all) = (Report::default(), FILE_SYSCTLS.map(|(name, _, wanted)| (name, wanted, wanted)));
-    open_files_said(1000, (n, n), &[held("olo-app-server", n, 212)], Vec::new(), false, &mut fine);
+    open_files_said(1000, (n, n), &[held("olo-app-server", n, 212)], Vec::new(), false, None, &mut fine);
     inotify_said(&all, 0, Vec::new(), false, &mut fine);
     r.fine.extend(fine.fine);
     for f in r.findings.iter_mut().filter(|f| f.id == "open-files" || f.id == "inotify-instances") {
@@ -6510,8 +6581,46 @@ mod tests {
             assert!(text.contains("\n* soft nofile 1048576\n"), "{text}");
             text.lines().find_map(|l| l.strip_prefix("* hard nofile ")).unwrap().to_owned()
         };
-        assert_eq!(most(&[("etc/passwd", &format!("dana:x:{u}:{u}::/home/dana:/bin/bash\n")), ("etc/group", &format!("dana:x:{u}:\nbuilders:x:1500:sam,dana\n"))]), "8388608");
-        assert_eq!(most(&[("etc/security/limits.d/60-others.conf", "@dana hard nofile unlimited\n")]), "1073741816");
+        assert_eq!(most(&[("etc/passwd", &format!("dana:x:{u}:{u}::/home/dana:/bin/bash\n")), ("etc/group", &format!("dana:x:{u}:\nbuilders:x:4000000:kim,dana\n"))]), "8388608");
+        // A group by its id: any of the account's groups for one id, its
+        // primary group alone for a range (limits.conf(5)).
+        let others = "etc/security/limits.d/60-others.conf";
+        assert_eq!(most(&[(others, "@:4000000 hard nofile 8388608\n")]), "8388608");
+        assert_eq!(most(&[(others, "@4000000:4000100 hard nofile 8388608\n")]), "4194304");
+        assert_eq!(most(&[(others, &format!("@{u}: hard nofile 8388608\n"))]), "8388608");
+        assert_eq!(most(&[(others, "@dana hard nofile unlimited\n")]), "1073741816");
+        // In a container (its first process without CAP_SYS_RESOURCE, or
+        // its ids mapped from another's), root can't raise a hard limit
+        // past its own, and a sign-in past it is refused: never more than
+        // that process has.
+        w("proc/1/limits", "Limit                     Soft Limit           Hard Limit           Units     \nMax open files            524288               524288               files     \n");
+        for (caps, map) in [("000001fffeffffff", "0 0 4294967295"), ("000001ffffffffff", "0 100000 65536")] {
+            w("proc/1/status", &format!("CapBnd:\t{caps}\n"));
+            w("proc/1/uid_map", &format!("         {map}\n"));
+            let f = look(&roots).find("open-files").cloned().unwrap();
+            let text = written(f.fix.as_ref().unwrap(), 0);
+            assert!(text.contains("\n* soft nofile 524288\n* hard nofile 524288\n"), "{caps} {map}: {text}");
+        }
+        w("proc/1/status", "CapBnd:\t000001ffffffffff\n");
+        w("proc/1/uid_map", "         0          0 4294967295\n");
+        assert_eq!(most(&[]), "1073741816");
+        // A file read after Olo's that gives the account fewer (a line for
+        // it alone, or systemd's in a file named after Olo's): named, as
+        // what each login and service has again. One for everyone is
+        // outranked by Olo's line for the account, and one named before
+        // Olo's is read before it: neither named.
+        let held = |path: &str, text: &str| {
+            w(path, text);
+            let detail = look(&roots).find("open-files").cloned().unwrap().detail;
+            std::fs::remove_file(fs.join(path)).unwrap();
+            detail
+        };
+        let said = "is read after Olo's own settings and allows this account fewer open files";
+        let named = held("etc/security/limits.d/99-site.conf", &format!("* soft nofile 4096\n:{u} soft nofile 4096\n"));
+        assert!(named.contains(&format!("/etc/security/limits.d/99-site.conf {said}, so each login")), "{named}");
+        assert!(!held("etc/security/limits.d/99-site.conf", "* hard nofile 65536\n").contains(said));
+        assert!(held("usr/lib/systemd/user.conf.d/99-site.conf", "[Manager]\nDefaultLimitNOFILE=1024:1048576\n").contains(&format!("/usr/lib/systemd/user.conf.d/99-site.conf {said}")));
+        assert!(!held("etc/systemd/user.conf.d/10-site.conf", "[Manager]\nDefaultLimitNOFILE=1024:1048576\n").contains(said));
         assert_eq!((thousands(7), thousands(1024), thousands(1_048_576)), ("7".into(), "1,024".into(), "1,048,576".into()));
     }
 
