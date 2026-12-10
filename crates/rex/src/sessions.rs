@@ -38,7 +38,7 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// How far back sessions are taken, by when each was last written to.
@@ -260,19 +260,50 @@ fn scratch() -> PathBuf {
 
 /// An SQLite database as it is now, whole (what its write-ahead log
 /// holds in it), made from a read-only connection: SQLite's own
-/// `VACUUM INTO`, into a file of `scratch` read back and removed.
+/// `VACUUM INTO`, into a file of `scratch` of its own ([`made_in`]), read
+/// back and removed however this ends. Two at once (copies to two hosts)
+/// each write and read their own file.
 pub fn snapshot(db: &Path, scratch: &Path) -> std::io::Result<Vec<u8>> {
     let other = |e: rusqlite::Error| std::io::Error::other(e.to_string());
     std::fs::create_dir_all(scratch)?;
-    let into = scratch.join(format!("snapshot-{}.db", std::process::id()));
-    let _ = std::fs::remove_file(&into);
+    let into = made_in(scratch)?;
+    // (SQLite takes the name as text. A path that isn't UTF-8 would name
+    // another file to it, and this one, still empty, would be read back
+    // as the snapshot.)
+    let named = into.0.to_str().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("{} isn't UTF-8, so SQLite can't be given a file in it", scratch.display())))?;
     let conn = rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(other)?;
     conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(other)?;
-    conn.execute("VACUUM INTO ?1", [into.to_string_lossy().as_ref()]).map_err(other)?;
+    conn.execute("VACUUM INTO ?1", [named]).map_err(other)?;
     drop(conn);
-    let bytes = std::fs::read(&into);
-    let _ = std::fs::remove_file(&into);
-    bytes
+    std::fs::read(&into.0)
+}
+
+/// A snapshot's file, removed when it goes, however [`snapshot`] ends.
+struct Made(PathBuf);
+
+impl Drop for Made {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// A new, empty file in `scratch` for one snapshot, the account's alone
+/// (0600): `snapshot-PID-N.db`, `N` this process's next. Made with
+/// `create_new`, so it is never a file that was there: a name left by a
+/// program gone (one that had this process's number) is passed over for
+/// the next. `VACUUM INTO` writes into an empty file as into none.
+fn made_in(scratch: &Path) -> std::io::Result<Made> {
+    use std::os::unix::fs::OpenOptionsExt;
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    for _ in 0..1000 {
+        let path = scratch.join(format!("snapshot-{}-{}.db", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path) {
+            Ok(_) => return Ok(Made(path)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("all 1,000 names tried for a snapshot in {} were taken", scratch.display())))
 }
 
 /// A path as Claude Code names a project's folder: each character but
@@ -931,6 +962,85 @@ mod tests {
         assert_eq!(read.query_row("SELECT count(*) FROM steps", [], |r| r.get::<_, i64>(0)).unwrap(), 3);
         assert!(!home.join("scratch").read_dir().unwrap().any(|_| true), "nothing left behind");
         drop(writer);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// Snapshots made at once in one scratch folder (copies to two hosts)
+    /// each come back as their own database, whole; one of a file that
+    /// isn't a database fails; and nothing is left in the folder.
+    #[test]
+    fn snapshots_made_at_once_are_each_their_own() {
+        use std::sync::atomic::AtomicUsize;
+        let home = scratch("at-once");
+        let into = home.join("scratch");
+        // A database named `name` holding `rows` rows of 8 KiB (made with
+        // no journal and no sync: the disk's waits aren't what is tested).
+        let made = |name: &str, rows: u32| {
+            let db = home.join(format!("{name}.db"));
+            let c = rusqlite::Connection::open(&db).unwrap();
+            c.pragma_update(None, "journal_mode", "OFF").unwrap();
+            c.pragma_update(None, "synchronous", "OFF").unwrap();
+            let rows = format!("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {rows}) INSERT INTO rows SELECT randomblob(8192) FROM n");
+            c.execute_batch(&format!("CREATE TABLE who (name TEXT); INSERT INTO who VALUES ('{name}'); CREATE TABLE rows (b BLOB); {rows};")).unwrap();
+            db
+        };
+        // (A of 2 MB: its snapshot lasts many of B's and C's.)
+        let (a, b) = (made("a", 256), made("b", 1));
+        let c = home.join("c.db");
+        std::fs::write(&c, "Not a database. ".repeat(256)).unwrap();
+        // Whose database a snapshot's bytes are, and how many rows it has.
+        let whose = |bytes: &[u8], at: &str| -> Result<(String, u32), String> {
+            let copy = home.join(at);
+            std::fs::write(&copy, bytes).map_err(|e| e.to_string())?;
+            let said = rusqlite::Connection::open_with_flags(&copy, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .and_then(|r| Ok((r.query_row("SELECT name FROM who", [], |r| r.get(0))?, r.query_row("SELECT count(*) FROM rows", [], |r| r.get(0))?)));
+            let _ = std::fs::remove_file(&copy);
+            said.map_err(|e| format!("{e} ({} bytes)", bytes.len()))
+        };
+        let (done, b_rounds, c_rounds) = (AtomicBool::new(false), AtomicUsize::new(0), AtomicUsize::new(0));
+        let mut wrong = Vec::new();
+        std::thread::scope(|s| {
+            let b_made = s.spawn(|| {
+                let mut wrong = Vec::new();
+                while !done.load(Ordering::Relaxed) {
+                    match snapshot(&b, &into).map_err(|e| e.to_string()).and_then(|bytes| whose(&bytes, "check-b.db")) {
+                        Ok(said) if said == ("b".to_owned(), 1) => {}
+                        said => wrong.push(format!("B's snapshot: {said:?}")),
+                    }
+                    b_rounds.fetch_add(1, Ordering::Relaxed);
+                }
+                wrong
+            });
+            let c_made = s.spawn(|| {
+                let mut wrong = Vec::new();
+                while !done.load(Ordering::Relaxed) {
+                    if let Ok(bytes) = snapshot(&c, &into) {
+                        wrong.push(format!("C's snapshot, of a file that isn't a database, gave {} bytes", bytes.len()));
+                    }
+                    c_rounds.fetch_add(1, Ordering::Relaxed);
+                }
+                wrong
+            });
+            // (B and C each at it before A begins.)
+            let began = std::time::Instant::now();
+            while (b_rounds.load(Ordering::Relaxed) == 0 || c_rounds.load(Ordering::Relaxed) == 0) && began.elapsed() < std::time::Duration::from_secs(30) {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            for round in 1..=3 {
+                match snapshot(&a, &into).map_err(|e| e.to_string()).and_then(|bytes| whose(&bytes, "check-a.db")) {
+                    Ok(said) if said == ("a".to_owned(), 256) => {}
+                    said => wrong.push(format!("A's snapshot, round {round}: {said:?}")),
+                }
+            }
+            done.store(true, Ordering::Relaxed);
+            wrong.extend(b_made.join().unwrap());
+            wrong.extend(c_made.join().unwrap());
+        });
+        let (b_rounds, c_rounds) = (b_rounds.into_inner(), c_rounds.into_inner());
+        assert!(b_rounds > 0 && c_rounds > 0, "B and C made their snapshots beside A's ({b_rounds} and {c_rounds} rounds)");
+        assert!(wrong.is_empty(), "{} of A's 3, B's {b_rounds} and C's {c_rounds} snapshots weren't their own:\n{}", wrong.len(), wrong.join("\n"));
+        let left: Vec<_> = into.read_dir().unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert!(left.is_empty(), "nothing left in the scratch folder: {left:?}");
         let _ = std::fs::remove_dir_all(&home);
     }
 
