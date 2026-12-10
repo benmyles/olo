@@ -674,6 +674,9 @@ struct ArmadaApp {
     /// The window is too narrow for its tabs' names whole: they are a pop-up over the
     /// page (`body`), with the way back to the agents beside it.
     pub(crate) tabs_folded: bool,
+    /// The tabs' form, and what it was taken at (the room, the long and short names' own
+    /// measure with no counts): while those stay, it only gets shorter.
+    tabs_form: ((f32, f32, f32), TabsForm),
     agent_list: ListModel,
     /// The side list's rows as they were last built (the tree's agents, each with its
     /// depth, then the host's file managers), the order the person sees: the list's rows
@@ -934,6 +937,7 @@ impl ArmadaApp {
             tab: saved_tab,
             side_pane,
             tabs_folded: false,
+            tabs_form: ((0.0, 0.0, 0.0), TabsForm::Long),
             agent_list: ListModel::new(false),
             side_rows: Vec::new(),
             file_managers: Vec::new(),
@@ -3903,7 +3907,26 @@ impl View for ArmadaApp {
         } - 2.0 * m::SPACING;
         let room = (tabs_w + 0.001).floor();
         let tab_view = |names: [&'static str; 7]| TabView::new("armada-tabs", names.map(SharedString::from).to_vec(), self.tab.index()).badges(tab_badges.clone());
-        let tabs = Some(tab_view(LONG_TABS)).filter(|t| t.whole_width() <= room).or_else(|| Some(tab_view(SHORT_TABS)).filter(|t| t.whole_width() <= room));
+        // (At one room the form only gets shorter: a count that comes and needs the room
+        // shortens the names, or folds them, at once; one that goes (most often by the
+        // person's own click on its tab, which clears its count) lengthens them only when
+        // the room changes. Lengthened in place, every tab was renamed and moved under the
+        // pointer: in Russian, Закрепы chosen after Активность became Закрепы агентов and
+        // Экраны moved 26 points, found-6 c.)
+        // (Kept by the names' own measure with no counts as well as by the room: a language
+        // or a look changed while the app runs measures them anew, and every form is tried
+        // again. A count never changes `room`, the window's width less the agents' list's.)
+        let bare = |names: [&'static str; 7]| TabView::new("armada-tabs", names.map(SharedString::from).to_vec(), self.tab.index()).whole_width();
+        let taken_at = (room, bare(LONG_TABS), bare(SHORT_TABS));
+        let least = match self.tabs_form {
+            (at, form) if at == taken_at => form,
+            _ => TabsForm::Long,
+        };
+        let long = (least == TabsForm::Long).then(|| tab_view(LONG_TABS)).filter(|t| t.whole_width() <= room).map(|t| (TabsForm::Long, t));
+        let short = || (least != TabsForm::Folded).then(|| tab_view(SHORT_TABS)).filter(|t| t.whole_width() <= room).map(|t| (TabsForm::Short, t));
+        let tabs = long.or_else(short);
+        self.tabs_form = (taken_at, tabs.as_ref().map_or(TabsForm::Folded, |(form, _)| *form));
+        let tabs = tabs.map(|(_, t)| t);
         let folded = tabs.is_none();
         self.tabs_folded = folded;
         // (Folded, no panel is round the page; in one, the panel's foot puts the page's
@@ -6303,6 +6326,14 @@ pub(crate) const PAGE_INSETS: f32 = 16.0;
 const LONG_TABS: [&str; 7] = ["Agent", "Status", "Agent Pins", "Vault", "Providers", "Agent Screens", "Activity"];
 const SHORT_TABS: [&str; 7] = ["Agent", "Status", "Pins", "Vault", "Providers", "Screens", "Activity"];
 
+/// The tabs' form: their long names, their short ones, or a pop-up over the page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum TabsForm {
+    Long,
+    Short,
+    Folded,
+}
+
 /// How tall each part of the agent heading's first line is: a small button's. The name,
 /// its pills and the words beside them are centred in the same box as its buttons, whose
 /// words `Button::beside` sets on the baseline of plain text centred in that box, so all
@@ -7810,6 +7841,109 @@ mod tree_rows {
         }
         assert_eq!(n, 1, "Remove Reminder pressed asked nothing");
         advanced.close();
+    }
+
+    /// At one room the tabs' names only get shorter: a count that comes and needs the room
+    /// shortens them, or folds them into the pop-up, at once; one that goes (the Pins tab
+    /// chosen, which clears its count) leaves them as they are until the room changes, and
+    /// then the longer names come back. (Fault: choosing a tab whose count had shortened the
+    /// names renamed every tab and moved them under the pointer: in Russian at 1060 points,
+    /// Закрепы chosen after Активность became "Закрепы агентов" and Экраны moved 26 points,
+    /// found-6 c.)
+    #[test]
+    fn the_tabs_names_lengthen_only_when_their_room_changes() {
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        enum Form {
+            PopUp,
+            Short,
+            Long,
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1200.0, 800.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        // (A pin added that the person hasn't seen: the Pins tab's count, gone once the tab is
+        // chosen.)
+        fn unseen_pin(app: &mut ArmadaApp, on: bool) {
+            app.activity.pins_new = if on { vec![olo_armada_proto::activity::PinNew { name: "plan".into(), added: true, seqs: vec![1] }] } else { Vec::new() };
+        }
+        // (How wide the tab view must be for each form's names, without the pin's count and
+        // with it: the kit's own measure, as `body` chooses by.)
+        let [long, long_counted, short, short_counted] = ask(&window, |app, cx| {
+            app.connecting = true;
+            app.tab = MainTab::Vault;
+            app.side_pane.set_collapsed(true);
+            cx.invalidate();
+            let mut whole = |names: [&'static str; 7], counted: bool| {
+                unseen_pin(app, counted);
+                TabView::new("armada-tabs", names.map(SharedString::from).to_vec(), app.tab.index()).badges(app.tab_badges().0).whole_width()
+            };
+            let measures = [whole(LONG_TABS, false), whole(LONG_TABS, true), whole(SHORT_TABS, false), whole(SHORT_TABS, true)];
+            unseen_pin(app, false);
+            measures
+        });
+        assert!(
+            short < short_counted && short_counted <= long && long < long_counted,
+            "no room where the pin's count shortens each form: long {long}, with it {long_counted}; short {short}, with it {short_counted}"
+        );
+        // (With the list put away, the tabs' room is the window's width less its sides.)
+        let at = |room: f32| {
+            let width = room + 2.0 * m::SPACING;
+            let until = std::time::Instant::now() + WAIT;
+            while !ask(&window, move |_, cx| {
+                cx.resize_window(olo_kit::size(px(width), px(800.0)));
+                cx.invalidate();
+                (f32::from(cx.viewport_size().width) - width).abs() < 0.01
+            }) {
+                assert!(std::time::Instant::now() < until, "the window never took {width}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        let pin = |on: bool| {
+            ask(&window, move |app, cx| {
+                unseen_pin(app, on);
+                cx.invalidate();
+            })
+        };
+        let choose = |tab: MainTab| ask(&window, move |app, cx| app.handle(Msg::SelectTab(tab.index()), cx));
+        // (The form drawn, and the Pins tab's count where it shows one.)
+        let drawn = || -> (Form, Option<String>) {
+            ask(&window, |_, _| ());
+            let tabs: Vec<olo_kit_base::commands::UiNode> = olo_kit::lint::nodes(&window).into_iter().filter(|n| n.role == "Tab").collect();
+            let pins = tabs.iter().find(|t| matches!(t.name.as_deref(), Some("Pins" | "Agent Pins"))).and_then(|t| t.value.clone());
+            let form = if tabs.is_empty() {
+                Form::PopUp
+            } else if tabs.iter().any(|t| t.name.as_deref() == Some("Agent Pins")) {
+                Form::Long
+            } else {
+                Form::Short
+            };
+            (form, pins)
+        };
+        // (Room for the long names alone: the pin's count comes and they shorten at once; the
+        // Pins tab chosen clears it, and they stay short; a point more room, and they are
+        // long again.)
+        at(long);
+        assert_eq!(drawn().0, Form::Long, "at {long}, with no count");
+        pin(true);
+        assert_eq!(drawn().0, Form::Short, "at {long}, the pin's count came");
+        choose(MainTab::Pins);
+        assert_eq!(drawn(), (Form::Short, None), "at {long}, the Pins tab chosen: its count gone, the names lengthened in place");
+        at(long + 1.0);
+        assert_eq!(drawn().0, Form::Long, "a point wider, the long names never came back");
+        // (Room for the short names alone: the count comes and they fold at once, and stay
+        // folded once it goes, till the room changes. The pin seen first: the Pins tab left,
+        // a pin still unseen counts again.)
+        choose(MainTab::Vault);
+        pin(false);
+        at(short);
+        assert_eq!(drawn().0, Form::Short, "at {short}, with no count");
+        pin(true);
+        assert_eq!(drawn().0, Form::PopUp, "at {short}, the pin's count came");
+        choose(MainTab::Pins);
+        assert_eq!(drawn().0, Form::PopUp, "at {short}, the Pins tab chosen: the pop-up gave way to the names in place");
+        at(short + 1.0);
+        assert_eq!(drawn().0, Form::Short, "a point wider, the short names never came back");
+        window.close();
     }
 
     /// The tabs, with their counts, show each name whole at every width and scale, the

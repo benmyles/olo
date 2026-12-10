@@ -16,6 +16,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *06:22* — The three unlabelled icons under the side list (left) are replaced by a New menu button (right). Its menu is the menu bar's New File Manager, New Terminal, New Terminal in Folder… and Launch Lead Agent…, with their icons and keys, dimmed where the bar dims them. A right click past the list's rows opens the same menu.
 
 ![Armada: New ▾ under the side list](2026-12-10/062207-armada-new-under-the-side-list.png)
+### Armada: the tab strip keeps its short names when a count goes
+
+*07:18* — Russian, 1060 x 680, dark, 2x, on the lint's seed. Each block: the strip as it opens, Активность chosen, then Закрепы chosen. Top, 82346ac16: Закрепы's count gone, the long names fit, and Закрепы and Экраны became Закрепы агентов and Экраны агентов, Экраны 26 points to the left (found-6 c). Below, this change: at one room the names only get shorter, so they stay short until the window or the agents' list changes size.
+
+![Armada: the tab strip keeps its short names when a count goes](2026-12-10/071821-armada-the-tab-strip-keeps-its-short-names-when-.png)
 
 ### Armada Set Up's last page: the limits given
 

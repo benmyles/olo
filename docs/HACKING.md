@@ -45601,8 +45601,17 @@ for it, least needed first to go:
   "Section", `tabs_folded`), the way back beside it and "Providers (3)"
   where a tab had a count. (Guessed at 500 and 760 points, the short
   names with two counts were cut at 1.5× in a vertical third, "Provi…",
-  "Activ…": found-3.) Each page is told the tab view's width less the
-  window's insets, of which the panel round it takes `PAGE_INSETS`;
+  "Activ…": found-3.) At one room the form only gets shorter
+  (`tabs_form`): a count that comes shortens the names or folds them at
+  once, and one that goes, as choosing its tab clears it, lengthens them
+  only when the room changes (the window resized, the agents' list
+  shown, hidden or moved) or the names' own measure does (a language or
+  a look changed). Lengthened in place, every tab was renamed and moved
+  under the pointer: in Russian at 1060 points, Закрепы chosen after
+  Активность became "Закрепы агентов" and Экраны moved 26 points (found-6
+  c; ui-lint's walk, which waits for a tab by its name, lost both). Each
+  page is told the tab view's width less the window's insets, of which
+  the panel round it takes `PAGE_INSETS`;
   folded, with no panel, it is told its own. So a page takes off what
   `ArmadaApp::page_insets` says, never a flat 16: taken off folded too,
   the Activity, Status, Vault and Screens pages were laid out 16 points
