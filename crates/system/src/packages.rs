@@ -130,10 +130,20 @@ where
     }
 }
 
-/// Whether a package is for this computer (its architecture, or none).
+/// Returns true if a package is for this computer. These packages are
+/// for this computer:
+/// - A package for the architecture of this computer.
+/// - A package for a level of this architecture. The CachyOS
+///   repositories have packages for x86_64_v3 and x86_64_v4, and
+///   PackageKit uses these names.
+/// - A package for all architectures (noarch on Fedora, any on Arch).
+///
+/// A package for a different architecture (i686 on Fedora) is not for
+/// this computer.
 fn native(p: &Package) -> bool {
     let arch = p.id.split(';').nth(2).unwrap_or("");
-    arch == std::env::consts::ARCH || arch == "noarch"
+    let here = std::env::consts::ARCH;
+    arch == here || arch == "noarch" || arch == "any" || arch.strip_prefix(here).is_some_and(|level| level.starts_with("_v"))
 }
 
 /// Packages of which every Linux system has at least one installed:
@@ -345,7 +355,11 @@ fn on_the_bus(name: &str) -> bool {
 
 /// The services of [`SERVICES`] that aren't here, by package.
 pub fn missing_services() -> Vec<&'static str> {
-    SERVICES.iter().filter(|(_, name)| !on_the_bus(name)).map(|(package, _)| *package).collect()
+    // Install the dnf services only where dnf is installed (Fedora). On
+    // a different system (Arch), PackageKit uses the package manager of
+    // that system and needs no other service.
+    let dnf = ["/usr/bin/dnf5", "/usr/bin/dnf"].iter().any(|p| std::path::Path::new(p).exists());
+    SERVICES.iter().filter(|(package, _)| dnf || *package == "PackageKit").filter(|(_, name)| !on_the_bus(name)).map(|(package, _)| *package).collect()
 }
 
 /// PackageKit and dnf's service put in place where they aren't (root): a
@@ -505,6 +519,26 @@ mod tests {
         remove_with(&mut pk, &["akmod-nvidia"], &mut |_| {}).unwrap();
         assert_eq!(pk.refreshes, 0);
         assert!(pk.removed.is_empty());
+    }
+
+    /// On CachyOS, PackageKit (alpm) gives x86_64_v4 or any as the
+    /// architecture of a package. The test makes sure of these results:
+    /// - The installed packages stay as they are.
+    /// - The missing packages are installed.
+    /// - A package for a different architecture is ignored.
+    #[test]
+    fn cachyos_packages_are_this_computer_s() {
+        let here = std::env::consts::ARCH;
+        let pkg = |id: String, installed| Package { id, installed, summary: String::new() };
+        let packages = vec![
+            pkg(format!("wayland;1.26.0-1.1;{here}_v4;installed"), true),
+            pkg("noto-fonts-cjk;20240730-1;any;installed".into(), true),
+            pkg(format!("seatd;0.9.1-1.1;{here}_v4;cachyos-extra-znver4"), false),
+            pkg("seatd;0.9.1-1;i686;fedora".into(), false),
+        ];
+        let mut pk = FakePk { loaded: true, refresh_heals: false, packages, refreshes: 0, installed: vec![], removed: vec![] };
+        install_with(&mut pk, &["wayland", "noto-fonts-cjk", "seatd"], &mut |_| {}).expect("all three are this computer's");
+        assert_eq!(pk.installed, [[format!("seatd;0.9.1-1.1;{here}_v4;cachyos-extra-znver4")]]);
     }
 
     /// This machine's PackageKit (`cargo test -- --ignored`).

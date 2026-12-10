@@ -6572,7 +6572,15 @@ GitHub, a few minutes), installs the toolchain
 `rust-toolchain.toml` pins through rustup (see "The toolchain"), builds and installs (`tools/install-session.sh`: GDM's and
 SDDM's session menus), and turns on the sweep, the hooks and kache's
 daemon; `--check` only reports. Every package it names was checked
-against Fedora 45's x86_64 repository (2026-11-03). `tools/dev/x86-check` type-checks the workspace for x86_64
+against Fedora 45's x86_64 repository (2026-11-03). On Arch Linux and
+the systems made from it (`ID` or `ID_LIKE` of `arch`: CachyOS,
+EndeavourOS) it installs with `pacman -S --needed`, each of
+`needs.txt`'s checks given its Arch package by `tools/needs-arch.txt`
+(and its own check where Arch puts a thing elsewhere: `/usr/lib` for
+`/usr/lib64` and `/usr/libexec`; lavapipe, `vulkan-swrast`, for the
+Vulkan drivers Fedora packs together); a check `needs-arch.txt` has no
+line for stops it, so a need added to one is added to both. Every
+package there was checked against CachyOS's repositories (2026-12-10). `tools/dev/x86-check` type-checks the workspace for x86_64
 from an aarch64 machine (x86 headers unpacked under ~/.cache; nothing
 installed).
 
@@ -19449,6 +19457,32 @@ named as the display manager to turn off where there's none; and Olo
 not made the person's session (the test-run guard took the console's
 `OLO_SETUP_HELPER=sudo` for a test's `direct`).
 
+**On Arch Linux and CachyOS** (`plan::Computer::arch`: `ID` or
+`ID_LIKE` of `arch`), the Installer installs Olo itself and puts it on
+the login screen's session menu (SDDM's, on CachyOS), with Arch's names
+for what it needs (`olo_doctor::needs::ARCH_PACKAGES`, through
+PackageKit's alpm backend). The parts made for Fedora are left out,
+whatever was asked: Olo's login screen (its PAM services include
+Fedora's `password-auth` and `postlogin` and SELinux's modules, which
+Arch hasn't), its boot splash (dracut, and Fedora's plugin package)
+and RPM Fusion; More Options says so. It runs no package manager of its
+own there: with PackageKit missing it stops and says to install it
+(`pacman -S packagekit`), and dnf's service isn't asked for where there
+is no dnf (`olo_system::packages::missing_services`). The release, built
+in Fedora 44, runs as it is: every library its programs link or open
+was found on CachyOS (2026-12-10, `ldd` and the names in its programs,
+release v2026.12.10.2). `OLO_SETUP_DEMO_SYSTEM=arch` with
+`OLO_SETUP_DEMO` shows the window for a made-up CachyOS. Elsewhere on
+such a system, what works only on Fedora is not offered: OS Updates
+(DNF5's) is in neither Deskbar's menu nor the command palette
+(`olo_xdg::apps::FEDORA_ONLY`, `offered`), and Olo Doctor still says
+what it finds but offers no fix that installs a package by Fedora's
+name, adds a repository, runs dracut, edits the kernel's command line
+or writes the login screen's PAM services
+(`checks::fedora_fixes_only_on_fedora`). `olo-nvidia` changes nothing
+on a real system anywhere yet (only test roots), and CachyOS ships
+NVIDIA's open modules built for its kernels.
+
 One program a person downloads from Olo's releases and runs on a stock
 Fedora Workstation (Ben, 2026-11-06: "a full screen gui app that
 \"olo-fies\" their fedora"; first made as Windows 95's Setup in BeOS's
@@ -19525,7 +19559,9 @@ PackageKit; RPM Fusion's two repositories if chosen (Olo Doctor's
 the upgrader: the newest GitHub
 release's `olo-VERSION-ARCH.tar.zst` of `benmyles/olo`, or `--bundle
 URL|FILE`, downloaded into `~/.cache/olo-installer` and kept, its
-published SHA-256 checked, unpacked (zstd, tar; nothing outside `olo/`)
+published SHA-256 checked, with its wallpapers (`olo-wallpapers-*.tar.zst`,
+1.6 GB, left out with `--without-wallpapers`: `olo_release::left_out`
+counts them as had), unpacked (zstd, tar; nothing outside `olo/`)
 and put in place as tools/install-session.sh does: each program beside
 its old self then renamed over it, the data copied over, `op`, `pbcopy`
 and `pbpaste` linked, the version in `~/.local/share/olo/version`);

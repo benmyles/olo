@@ -5594,6 +5594,30 @@ their host's"):
   `tools/build-ghostty-vt.sh` (Zig 0.15+, `ghostty` commit
   `6d244209978e599277904ff3ced7b8a2ebcc528d`, MIT), tracked in Git LFS.
 
+### Olo on CachyOS: what was found trying it there (2026-12-11)
+
+- **PackageKit's alpm backend names an architecture Fedora's never
+  does.** CachyOS builds its repositories for `x86_64_v3` and
+  `x86_64_v4`, and an arch-independent package is `any`
+  (`noto-fonts-cjk;20240730-1;any;installed`,
+  `wayland;1.26.0-1.1;x86_64_v4;installed`). `packages::native` took
+  only `x86_64` and `noarch`, so the Installer would have stopped at
+  "not in any repository: wayland, mesa, …" (16 of its 22 packages;
+  found before a run, by resolving them on this computer). Ask the daemon itself before trusting a
+  name: Resolve over D-Bus from the system Python (`dbus` and `gi` are
+  there; no `pkcon` on CachyOS), filter 4 for installed.
+- **The release built on Fedora runs here unchanged** (v2026.12.10.2:
+  `ldd` of every binary, and a whole desktop in a test session from
+  its `bin`). For a test session from an unpacked release, link its
+  `bin` as `debug` in a folder of your own and give that as
+  `CARGO_TARGET_DIR`, with `TSESSION_TREE_ONLY=1`.
+- **The lock screen's PAM service** is `password-auth` on Fedora;
+  Arch has none, so `auth::service` takes `login`, the stack swaylock
+  and gtklock use there too.
+- **Helpers are in `/usr/lib`, not `/usr/libexec`** (bluetoothd,
+  xdg-desktop-portal, polkit's agent helper); `/usr/lib64` is a link
+  to `/usr/lib`, so paths there still resolve.
+
 ## Rex over a slow link, tried here (2026-11-22)
 
 - **The rig** is `tools/dev/rex-slow`: `rig.py` starts a scratch Rex

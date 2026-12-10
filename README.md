@@ -19,7 +19,7 @@ Olo installs beside Fedora’s GNOME without changing it.
 
 ### What You Need
 
-- **Fedora Workstation 44 or newer,** on `x86_64`
+- **Fedora Workstation 44 or newer,** on `x86_64`, or **Arch Linux or CachyOS** (see [On Arch Linux and CachyOS](#on-arch-linux-and-cachyos))
 - **9&nbsp;GiB free** in your home folder (about 9.7&nbsp;GB)
 - **A graphics card that draws in 3D** (in a virtual machine, a virtual GPU with 3D: Olo doesn’t fall back to drawing in software as GNOME does)
 - **Your own account:** run the Installer as yourself, not as `root`
@@ -54,6 +54,10 @@ In the terminal, the Installer has these options:
 - `--yes`: agree and begin by itself
 
 With no login screen installed at all, Olo’s own is chosen for you.
+
+### On Arch Linux and CachyOS
+
+The same Installer runs on Arch Linux and systems built from it, such as CachyOS and EndeavourOS. It installs what Olo needs by Arch’s package names through PackageKit (`sudo pacman -S packagekit` first, if it isn’t installed) and adds Olo to your login screen’s session menu (SDDM’s, on CachyOS). Three parts are Fedora’s and are left out: Olo’s own login screen, its boot splash and RPM Fusion. A computer with no login screen needs one first, such as SDDM. OS Updates, which works through Fedora’s DNF, isn’t offered, and Olo Doctor reports what it finds but doesn’t offer the fixes that need Fedora’s tools.
 
 ### Download Olo Agent Armada (Standalone Linux AppImage)
 
@@ -504,7 +508,7 @@ It changes nothing on your computer by itself: what needs your password becomes 
 
 ## Building from Source and Hacking
 
-To build Olo from source, on Fedora 44 or 45, Workstation or an atomic desktop such as Silverblue, on `x86_64` or&nbsp;`aarch64`:
+To build Olo from source, on Fedora 44 or 45, Workstation or an atomic desktop such as Silverblue, or on Arch Linux or CachyOS, on `x86_64` or&nbsp;`aarch64`:
 
 ```text
 git clone \
@@ -512,7 +516,7 @@ git clone \
   && cd olo && tools/setup.sh
 ```
 
-`tools/setup.sh` installs what is missing (compilers, libraries, Rust, Git LFS and drivers), builds Olo into `~/.local/bin` and adds it to the login screen. On an atomic Fedora it builds Olo in a toolbox of its own (`olo-fedora-<release>`), which gets the compilers and dev tools; the computer itself has only what Olo runs with layered, and when it layers something it stops: restart into the new deployment and run it again. (`--no-toolbox` layers everything instead; `--toolbox` builds in a toolbox on Workstation too.) Run `tools/setup.sh` and `tools/install-session.sh` on the computer itself, not in the toolbox: they build there by themselves. When you pull and build again, Deskbar offers the new build in its tray, and its **Upgrade** installs it and reloads the running desktop in&nbsp;place.
+`tools/setup.sh` installs what is missing (compilers, libraries, Rust, Git LFS and drivers; with `pacman` on Arch), builds Olo into `~/.local/bin` and adds it to the login screen. On an atomic Fedora it builds Olo in a toolbox of its own (`olo-fedora-<release>`), which gets the compilers and dev tools; the computer itself has only what Olo runs with layered, and when it layers something it stops: restart into the new deployment and run it again. (`--no-toolbox` layers everything instead; `--toolbox` builds in a toolbox on Workstation too.) Run `tools/setup.sh` and `tools/install-session.sh` on the computer itself, not in the toolbox: they build there by themselves. When you pull and build again, Deskbar offers the new build in its tray, and its **Upgrade** installs it and reloads the running desktop in&nbsp;place.
 
 To work on Olo itself, start with [docs/HACKING.md](docs/HACKING.md): the layout, the kit, the rules of look and feel, and testing in headless sessions (`tools/dev/tsession`). Beside it are [The Olo Book](docs/OLO-BOOK.md) (how the kits work and how to build with them), [docs/ICONS.md](docs/ICONS.md) (the icon and wallpaper guide), [docs/BRAND.md](docs/BRAND.md) (the brand), [docs/TODO.md](docs/TODO.md) (the work list) and [docs/journal](docs/journal) (a picture of every visible&nbsp;change).
 

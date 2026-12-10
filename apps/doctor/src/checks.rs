@@ -777,12 +777,54 @@ pub fn look() -> Report {
     }
     let mut report = scan(&Roots::real());
     report.merge(crate::suggest::scan());
+    fedora_fixes_only_on_fedora(&mut report, Path::new("/"));
     report.set_aside(&crate::ignored::all());
     // What was applied and can be undone (applied.rs).
     crate::applied::into_report(&mut report);
     report.sort();
     tell_tray(&report);
     report
+}
+
+/// Returns true if only the tools of Fedora can do `step` correctly.
+/// These steps are:
+/// - Install packages by their Fedora names. The lists of Olo Doctor use
+///   the Fedora names.
+/// - Add a Fedora repository.
+/// - Make the start-up images again (dracut).
+/// - Change the kernel command line where Fedora keeps it: the boot
+///   entries, /etc/kernel/cmdline and the GRUB defaults, for the Fedora
+///   kernel-install.
+/// - Write the PAM services of the Olo login screen. These services use
+///   the Fedora password-auth and postlogin, and the SELinux modules. On
+///   a different system, nobody can log in at that login screen.
+fn fedora_only(step: &Step) -> bool {
+    match step {
+        Step::InstallPackages { .. }
+        | Step::InstallPackageServices
+        | Step::UpdatePackages { .. }
+        | Step::InstallRepository { .. }
+        | Step::RebuildInitramfs
+        | Step::AddKernelArgument { .. }
+        | Step::RemoveKernelArgument { .. } => true,
+        Step::WriteFile { path, .. } => path.parent() == Some(Path::new("/etc/pam.d")) && path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("olo-login")),
+        _ => false,
+    }
+}
+
+/// Removes the fixes that need the tools of Fedora when the system under
+/// `fs` is not Fedora (for example Arch or CachyOS). The findings stay in
+/// the report. The person must repair them with the tools of the system.
+pub fn fedora_fixes_only_on_fedora(report: &mut Report, fs: &Path) {
+    if os_release(fs).0.iter().any(|id| id == "fedora") {
+        return;
+    }
+    for f in &mut report.findings {
+        if f.fix.as_ref().is_some_and(|fix| fix.steps.iter().any(fedora_only)) {
+            f.fix = None;
+            f.detail.push_str(" Olo Doctor makes this change on Fedora only; on this system, make it with the system's own tools.");
+        }
+    }
 }
 
 /// What Deskbar's tray shows (its bag) from `report`: the problems, and
@@ -3242,7 +3284,12 @@ fn phone_class(roots: &Roots, procs: &[Proc], r: &mut Report) {
             b.exe.clone().map(|e| e.trim_end_matches(" (deleted)").to_owned()).or_else(|| cmdline.split(|c| *c == 0).next().map(|a| String::from_utf8_lossy(a).into_owned()))
         })
         .filter(|e| e.starts_with('/'))
-        .unwrap_or_else(|| "/usr/libexec/bluetooth/bluetoothd".to_owned());
+        // When bluetoothd does not run, use the path of the system:
+        // the Arch path or the Fedora path.
+        .unwrap_or_else(|| {
+            let arch = "/usr/lib/bluetooth/bluetoothd";
+            if roots.fs.join(&arch[1..]).exists() { arch } else { "/usr/libexec/bluetooth/bluetoothd" }.to_owned()
+        });
     if !drop_in_hands_free(roots) {
         steps.push(Step::WriteFile { path: format!("/{BLUETOOTH_DROP_IN}").into(), content: bluetooth_drop_in(&program, true), mode: 0o644 });
         steps.push(Step::Unit { name: "bluetooth.service".into(), action: UnitAction::Reload });
@@ -7242,6 +7289,17 @@ mod tests {
         assert_eq!(f.severity, Severity::Suggestion);
         assert!(f.detail.contains("(150%)"), "{}", f.detail);
         assert_eq!(f.fix.as_ref().unwrap().steps, install(true));
+        // On Arch (CachyOS), Olo Doctor finds the problem but does not
+        // offer a fix. The fix uses dracut and the Fedora package names.
+        w("etc/os-release", "ID=cachyos\nID_LIKE=arch\n");
+        let mut arch = look();
+        fedora_fixes_only_on_fedora(&mut arch, &fs.0);
+        assert!(arch.find(START_UP_SCREEN).expect("still found").fix.is_none());
+        w("etc/os-release", "ID=fedora\n");
+        let mut fedora = look();
+        fedora_fixes_only_on_fedora(&mut fedora, &fs.0);
+        assert_eq!(fedora.find(START_UP_SCREEN).unwrap().fix.as_ref().unwrap().steps, install(true));
+        std::fs::remove_file(fs.join("etc/os-release")).unwrap();
         // Olo's, from before the stamp: drawn again (what was there kept
         // already).
         w("etc/plymouth/plymouthd.conf", splash::OLO_CONF);
