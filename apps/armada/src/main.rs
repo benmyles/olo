@@ -11198,6 +11198,43 @@ mod heard_while_listed {
         assert!(comes_saying(&window, "a", "listed again", || ()), "the pool's answer to Retry didn't list the host again");
         window.close();
     }
+
+    /// Retry lists the host again even where the pool's answer to the connection comes
+    /// after Retry was pressed: that answer, to an asking made again since, is passed over.
+    /// (It was taken as the pane's answer, so Retry's own, the same, was no change, and
+    /// Retry's listing was lost: retry-listing.)
+    #[test]
+    fn retry_lists_the_host_again_while_the_connections_answer_is_on_its_way() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("retry-listing-test");
+        let sock = dir.join("d.sock");
+        let _host = host(&sock, true, Vec::new(), Vec::new(), Vec::new());
+        // (Its pool says none, each answer held till the test lets it go, in the order asked.)
+        let (asked, asks) = std::sync::mpsc::channel::<()>();
+        let (go, goes) = std::sync::mpsc::channel::<()>();
+        let (asked, goes) = (Mutex::new(asked), Mutex::new(goes));
+        crate::transport::test_roads::shell_answers(&sock, move |_| {
+            let goes = goes.lock().unwrap();
+            let _ = asked.lock().unwrap().send(());
+            let _ = goes.recv();
+            (true, "none\n".into())
+        });
+        let window = window_of(vec![local("box", &sock)]);
+        let listed = |r: &String| r.contains("as listed") || r.contains("listed again");
+        let until = std::time::Instant::now() + WAIT;
+        while !row(&window, "a").is_some_and(|r| listed(&r)) && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(row(&window, "a").is_some_and(|r| r.contains("as listed")), "the host wasn't listed once: {:?}", row(&window, "a"));
+        asks.recv_timeout(WAIT).expect("the host's pool wasn't asked how it stands as the window connected");
+        ask(&window, |app, cx| app.message(Msg::Providers(ProvidersMsg::Retry), cx));
+        go.send(()).unwrap();
+        // (The connection's answer taken first, as where Retry's listing was lost.)
+        std::thread::sleep(Duration::from_millis(200));
+        go.send(()).unwrap();
+        assert!(comes_saying(&window, "a", "listed again", || ()), "Retry's listing was lost to the connection's answer, which came after Retry was pressed");
+        window.close();
+    }
 }
 
 #[cfg(test)]

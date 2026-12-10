@@ -39,6 +39,9 @@ pub(crate) struct PoolPane {
     pub doing: Option<String>,
     /// What the last install said, when it failed.
     pub failed: Option<String>,
+    /// The number of the pool's program's latest asking: an answer to an earlier one is
+    /// passed over (`Asked`).
+    pub probe: Option<u64>,
 }
 
 /// Olo's skills being put in for a program, or what stopped that: of the host connected to,
@@ -89,17 +92,25 @@ fn desktop_pool(host: &HostEntry) -> bool {
     !crate::transport::test_roads::answers_shell(host)
 }
 
-/// Whether the pool's program was asked how it stands with a listing of its host, which
-/// reads what the daemon says of the pool too: at the connection, and by Refresh.
+/// What an answer of the pool's program is to: the `n`th asking of it, with a listing of
+/// its host, which reads what the daemon says of the pool too, or alone; or none, told
+/// by the pool's own window. An answer to an asking made again since is passed over: the
+/// one coming is newer. (Retry pressed while the connection's answer was on its way: that
+/// answer was taken, so Retry's own, the same, was no change, and Retry's listing was lost.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Asked {
-    /// With one: what it answers is no reason to list the host again. (Every connection
-    /// listed its host twice, the second time when the pool's first answer came.)
-    WithListing,
-    /// Alone (Retry, after an install, the pool's own window): an answer that changed
-    /// lists the host again.
-    Alone,
+    /// With a listing (at the connection, and by Refresh): what it answers is no reason to
+    /// list the host again. (Every connection listed its host twice, the second time when
+    /// the pool's first answer came.)
+    WithListing(u64),
+    /// Alone (Retry, after an install): an answer that changed lists the host again.
+    Alone(u64),
+    /// Told by the pool's own window: one that changed lists the host again.
+    Told,
 }
+
+/// The askings of the pool's program, numbered (`Asked`).
+static PROBES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl ArmadaApp {
     fn active_host(&self) -> Option<&HostEntry> {
@@ -117,12 +128,16 @@ impl ArmadaApp {
     }
 
     /// The pool's program on the host asked how it stands (nothing where the pool is the
-    /// desktop app's, or no host is connected), `asked` with a listing of the host or alone.
-    pub(crate) fn probe_pool(&mut self, asked: Asked, cx: &mut Cx<Self>) {
+    /// desktop app's, or no host is connected), `asked` with a listing of the host or alone
+    /// (`Asked::WithListing` or `Asked::Alone`, given its number).
+    pub(crate) fn probe_pool(&mut self, asked: fn(u64) -> Asked, cx: &mut Cx<Self>) {
         let (Some(conn), Some(host_id)) = (self.conn.clone(), self.connected_host_id.clone()) else { return };
         if self.pool_is_the_desktops() {
             return;
         }
+        let number = PROBES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        self.pool_pane.probe = Some(number);
+        let asked = asked(number);
         let (shell, messenger) = (conn.shell(), cx.messenger());
         crate::transport::shell_runtime().spawn(async move {
             let stood = remote::probe(&shell).await;
@@ -197,7 +212,7 @@ impl ArmadaApp {
                     &host_id,
                     self.active_host_label(),
                     std::sync::Arc::new(move |stood| {
-                        messenger.lock().unwrap_or_else(|e| e.into_inner()).send(Msg::PoolStood(told.clone(), stood, Asked::Alone));
+                        messenger.lock().unwrap_or_else(|e| e.into_inner()).send(Msg::PoolStood(told.clone(), stood, Asked::Told));
                     }),
                     |task| {
                         crate::transport::shell_runtime().spawn(task);
@@ -208,9 +223,15 @@ impl ArmadaApp {
     }
 
     /// The pool's program said how it stands (`host_id`: of which host; another's, asked
-    /// before the host was changed, is nothing), `asked` with a listing of the host or alone.
+    /// before the host was changed, is nothing), to what was `asked`.
     pub(crate) fn pool_stood(&mut self, host_id: String, stood: Result<PoolStands, String>, asked: Asked, cx: &mut Cx<Self>) {
         if self.connected_host_id.as_deref() != Some(host_id.as_str()) {
+            return;
+        }
+        // (To an asking made again since: the answer coming is newer.)
+        if let Asked::WithListing(number) | Asked::Alone(number) = asked
+            && self.pool_pane.probe != Some(number)
+        {
             return;
         }
         let changed = self.pool_pane.stands.as_ref() != Some(&stood);
@@ -218,7 +239,7 @@ impl ArmadaApp {
         // (What the daemon says of the pool is asked again where it changed: accounts
         // added in the pool's own window, the pool installed or turned off. Not where it
         // was asked with a listing, which read that already.)
-        if changed && asked == Asked::Alone {
+        if changed && !matches!(asked, Asked::WithListing(_)) {
             self.refresh_live(cx);
         }
         cx.invalidate();
