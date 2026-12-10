@@ -11037,6 +11037,15 @@ Olo recherche une version plus récente toutes les heures.
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo recherche une version plus récente deux minutes après son démarrage, puis toutes les heures.
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo sur cet hôte ({}) place les écrans de chaque agent dans le dossier du compte. Télécharge la dernière version d’Olo (vérifiée par sa somme de contrôle, sans fonds d’écran ni Chrome) dans ~/.local/share/olo/desktop en tant que {}. Rien n’est remplacé tant qu’un écran fonctionne.
+
+Olo on this host keeps every agent’s screens in the account’s folder.
+Olo sur cet hôte place les écrans de chaque agent dans le dossier du compte.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo sur cet hôte place les écrans de chaque agent dans le dossier du compte. Télécharge la dernière version d’Olo (vérifiée par sa somme de contrôle, sans fonds d’écran ni Chrome) dans ~/.local/share/olo/desktop en tant que {}. Rien n’est remplacé tant qu’un écran fonctionne.
+
 Olo runs on this computer: there is nothing to install on it.
 Olo s’exécute sur cet ordinateur : il n’y a rien à y installer.
 
@@ -17925,6 +17934,9 @@ Upcoming
 Update
 Mettre à jour
 
+Update Agent Screens
+Mettre à jour Écrans d’agents
+
 Update Interval
 Intervalle d’actualisation
 
@@ -18059,6 +18071,12 @@ Envoi arrêté : il n’en reste rien sur l’hôte.
 
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 Envoyé dans le dossier de {} (un autre agent est affiché maintenant, donc rien n’a été saisi) : {}
+
+Uploading Olo’s screen helper failed.
+L’envoi de l’utilitaire d’écrans d’Olo a échoué.
+
+Uploading Olo’s screen helper…
+Envoi de l’utilitaire d’écrans d’Olo…
 
 Uploading binary over SSH failed.
 L’envoi du binaire via SSH a échoué.

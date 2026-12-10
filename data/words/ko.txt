@@ -10990,6 +10990,15 @@ Olo가 매시간 새 릴리스를 확인합니다.
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo가 시작 2분 후와 그 이후 매시간 새 릴리스를 확인합니다.
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+이 호스트의 Olo({}) 버전은 모든 에이전트의 화면을 계정 폴더에 저장합니다. Olo 최신 릴리스(체크섬 검증, 배경화면 및 Chrome 제외)를 {} 계정으로 ~/.local/share/olo/desktop에 다운로드합니다. 실행 중인 화면이 있으면 아무것도 교체하지 않습니다.
+
+Olo on this host keeps every agent’s screens in the account’s folder.
+이 호스트의 Olo는 모든 에이전트의 화면을 계정 폴더에 저장합니다.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+이 호스트의 Olo는 모든 에이전트의 화면을 계정 폴더에 저장합니다. Olo 최신 릴리스(체크섬 검증, 배경화면 및 Chrome 제외)를 {} 계정으로 ~/.local/share/olo/desktop에 다운로드합니다. 실행 중인 화면이 있으면 아무것도 교체하지 않습니다.
+
 Olo runs on this computer: there is nothing to install on it.
 Olo가 이 컴퓨터에서 실행되므로 설치할 것이 없습니다.
 
@@ -17848,6 +17857,9 @@ Upcoming
 Update
 업데이트
 
+Update Agent Screens
+에이전트 화면 업데이트
+
 Update Interval
 갱신 간격
 
@@ -17982,6 +17994,12 @@ Upload stopped: nothing of it is left on the host.
 
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 {} 폴더에 업로드했습니다(지금은 다른 에이전트가 표시되어 있어 아무것도 입력하지 않았습니다): {}
+
+Uploading Olo’s screen helper failed.
+Olo 화면 도우미 업로드에 실패했습니다.
+
+Uploading Olo’s screen helper…
+Olo 화면 도우미 업로드 중…
 
 Uploading binary over SSH failed.
 SSH로 바이너리를 업로드하지 못했습니다.

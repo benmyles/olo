@@ -8361,3 +8361,24 @@ above is of the days before). What met:
   account's default has no Token Pool and asks none (HACKING, "A daemon
   that isn't the account's own has no Token Pool");
   `OLO_ARMADA_POOL_SOCK` names one for it.
+- **A host's installed `~/.local/share/olo/desktop` bundle can lag
+  `olo-armadad` and break per-agent screen isolation (2026-12-10,
+  screens-shared).** `olo-armadad` isolates each agent's screens by
+  setting `OLO_SCREENS_STATE`, which `olo-screen` started honouring in
+  `5fcf3ed2f` (2026-12-08 09:29 UTC). A host whose dedicated account
+  (`olo-agent-armada`) still has an earlier bundle (such as
+  `2026.12.07-084b6a61`) runs a `olo-screen` that ignores
+  `OLO_SCREENS_STATE` and always reads `$HOME/.local/state/olo/screens`.
+  `olo-armadad` now checks `bin/olo-screen` for `OLO_SCREENS_STATE` and
+  fails closed when absent, `olo-rex-link screen --protocol` reports
+  `"screens-state"` only when supported, and Manage Host / Set Up Again
+  plans **Update Agent Screens** (`olo-rex-link screen install
+  --no-chrome` as the target account). To bring a host up to date once a
+  release carrying `5fcf3ed2f` (and this change) is published: stop any
+  running screens on that account (including agent screens under
+  `~/.local/state/olo-armada/run/r/*/olo-screens`, which `screen
+  install` now checks before replacing `olo-app-server`), then run
+  Manage Host ▸ Update (or Agent Screens ▸ Set Up Again), or as the
+  dedicated account run its `olo-rex-link screen install --no-chrome`.
+  `tools/dev/host-upgrade` updates only the calling user's `$HOME`, not
+  `olo-agent-armada`'s desktop bundle.

@@ -11037,6 +11037,15 @@ Olo cerca nuove versioni ogni ora.
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo cerca nuove versioni due minuti dopo l’avvio e poi ogni ora.
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo su questo host ({}) tiene gli schermi di ogni agente nella cartella dell’account. Scarica l’ultima versione di Olo (verificata tramite checksum, senza sfondi né Chrome) in ~/.local/share/olo/desktop come {}. Nulla viene sostituito mentre uno schermo è in esecuzione.
+
+Olo on this host keeps every agent’s screens in the account’s folder.
+Olo su questo host tiene gli schermi di ogni agente nella cartella dell’account.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo su questo host tiene gli schermi di ogni agente nella cartella dell’account. Scarica l’ultima versione di Olo (verificata tramite checksum, senza sfondi né Chrome) in ~/.local/share/olo/desktop come {}. Nulla viene sostituito mentre uno schermo è in esecuzione.
+
 Olo runs on this computer: there is nothing to install on it.
 Olo è in esecuzione su questo computer: non c’è nulla da installarvi.
 
@@ -17925,6 +17934,9 @@ In programma
 Update
 Aggiorna
 
+Update Agent Screens
+Aggiorna Schermi agente
+
 Update Interval
 Intervallo di aggiornamento
 
@@ -18059,6 +18071,12 @@ Caricamento fermato: sull’host non ne resta nulla.
 
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 Caricato nella cartella di {} (ora è mostrato un altro agente, quindi non è stato digitato nulla): {}
+
+Uploading Olo’s screen helper failed.
+Caricamento dell’helper degli schermi di Olo non riuscito.
+
+Uploading Olo’s screen helper…
+Caricamento dell’helper degli schermi di Olo…
 
 Uploading binary over SSH failed.
 Il caricamento del binario tramite SSH non è riuscito.

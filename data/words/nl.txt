@@ -11037,6 +11037,15 @@ Olo controleert elk uur op een nieuwere versie.
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo controleert twee minuten na het starten op een nieuwere versie en daarna elk uur.
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo op deze host ({}) bewaart de schermen van elke agent in de map van het account. Downloadt de nieuwste Olo-versie (gecontroleerd met de controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm actief is.
+
+Olo on this host keeps every agent’s screens in the account’s folder.
+Olo op deze host bewaart de schermen van elke agent in de map van het account.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo op deze host bewaart de schermen van elke agent in de map van het account. Downloadt de nieuwste Olo-versie (gecontroleerd met de controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm actief is.
+
 Olo runs on this computer: there is nothing to install on it.
 Olo draait op deze computer: er hoeft niets op te worden geïnstalleerd.
 
@@ -17925,6 +17934,9 @@ Binnenkort
 Update
 Bijwerken
 
+Update Agent Screens
+Agentschermen bijwerken
+
 Update Interval
 Update-interval
 
@@ -18059,6 +18071,12 @@ Upload gestopt: er blijft niets van over op de host.
 
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 Geüpload naar de map van {} (er wordt nu een andere agent getoond, dus er is niets getypt): {}
+
+Uploading Olo’s screen helper failed.
+Uploaden van Olo’s schermhulp is mislukt.
+
+Uploading Olo’s screen helper…
+Olo’s schermhulp uploaden…
 
 Uploading binary over SSH failed.
 Het uploaden van het binaire bestand via SSH is mislukt.

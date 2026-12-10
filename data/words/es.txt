@@ -11037,6 +11037,15 @@ Olo busca una versión más reciente cada hora.
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo busca una versión más reciente dos minutos después de arrancar y luego cada hora.
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo en este host ({}) guarda las pantallas de todos los agentes en la carpeta de la cuenta. Descarga la última versión de Olo (comprobada con su suma de verificación, sin fondos ni Chrome) en ~/.local/share/olo/desktop como {}. No se reemplaza nada mientras haya una pantalla en ejecución.
+
+Olo on this host keeps every agent’s screens in the account’s folder.
+Olo en este host guarda las pantallas de todos los agentes en la carpeta de la cuenta.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo en este host guarda las pantallas de todos los agentes en la carpeta de la cuenta. Descarga la última versión de Olo (comprobada con su suma de verificación, sin fondos ni Chrome) en ~/.local/share/olo/desktop como {}. No se reemplaza nada mientras haya una pantalla en ejecución.
+
 Olo runs on this computer: there is nothing to install on it.
 Olo se ejecuta en este ordenador: no hay nada que instalar en él.
 
@@ -17925,6 +17934,9 @@ Próximas
 Update
 Actualizar
 
+Update Agent Screens
+Actualizar Pantallas de agentes
+
 Update Interval
 Intervalo de actualización
 
@@ -18059,6 +18071,12 @@ Subida detenida: no queda nada de ella en el host.
 
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 Subido a la carpeta de {} (ahora se muestra otro agente, así que no se escribió nada): {}
+
+Uploading Olo’s screen helper failed.
+Error al subir el asistente de pantallas de Olo.
+
+Uploading Olo’s screen helper…
+Subiendo el asistente de pantallas de Olo…
 
 Uploading binary over SSH failed.
 Falló la subida del binario por SSH.

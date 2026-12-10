@@ -11037,6 +11037,15 @@ Olo हर घंटे नया संस्करण खोजता है�
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo शुरू होने के दो मिनट बाद और फिर हर घंटे नया संस्करण खोजता है।
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+इस होस्ट पर Olo ({}) हर एजेंट की स्क्रीन खाते के फ़ोल्डर में रखता है। Olo का नवीनतम संस्करण (चेकसम से जांचा गया, वॉलपेपर या Chrome के बिना) {} के रूप में ~/.local/share/olo/desktop में डाउनलोड करता है। कोई स्क्रीन चल रही हो तो कुछ नहीं बदला जाता।
+
+Olo on this host keeps every agent’s screens in the account’s folder.
+इस होस्ट पर Olo हर एजेंट की स्क्रीन खाते के फ़ोल्डर में रखता है।
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+इस होस्ट पर Olo हर एजेंट की स्क्रीन खाते के फ़ोल्डर में रखता है। Olo का नवीनतम संस्करण (चेकसम से जांचा गया, वॉलपेपर या Chrome के बिना) {} के रूप में ~/.local/share/olo/desktop में डाउनलोड करता है। कोई स्क्रीन चल रही हो तो कुछ नहीं बदला जाता।
+
 Olo runs on this computer: there is nothing to install on it.
 Olo इसी कंप्यूटर पर चलता है: इस पर कुछ इंस्टॉल करने की ज़रूरत नहीं है।
 
@@ -17925,6 +17934,9 @@ Upcoming
 Update
 अपडेट
 
+Update Agent Screens
+एजेंट स्क्रीन अपडेट करें
+
 Update Interval
 अपडेट का अंतराल
 
@@ -18059,6 +18071,12 @@ Upload stopped: nothing of it is left on the host.
 
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 {} के फ़ोल्डर में अपलोड किया गया (अब कोई दूसरा एजेंट दिख रहा है, इसलिए कुछ टाइप नहीं हुआ): {}
+
+Uploading Olo’s screen helper failed.
+Olo स्क्रीन हेल्पर अपलोड करना विफल रहा।
+
+Uploading Olo’s screen helper…
+Olo स्क्रीन हेल्पर अपलोड हो रहा है…
 
 Uploading binary over SSH failed.
 SSH से बाइनरी अपलोड करना विफल रहा।

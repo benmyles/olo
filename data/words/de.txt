@@ -11037,6 +11037,15 @@ Olo sucht stündlich nach einer neueren Version.
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo sucht zwei Minuten nach dem Start nach einer neueren Version, danach stündlich.
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo auf diesem Host ({}) legt die Bildschirme aller Agenten im Ordner des Kontos ab. Lädt die neueste Olo-Version (mit Prüfsumme geprüft, ohne Hintergrundbilder oder Chrome) als {} nach ~/.local/share/olo/desktop herunter. Solange ein Bildschirm läuft, wird nichts ersetzt.
+
+Olo on this host keeps every agent’s screens in the account’s folder.
+Olo auf diesem Host legt die Bildschirme aller Agenten im Ordner des Kontos ab.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo auf diesem Host legt die Bildschirme aller Agenten im Ordner des Kontos ab. Lädt die neueste Olo-Version (mit Prüfsumme geprüft, ohne Hintergrundbilder oder Chrome) als {} nach ~/.local/share/olo/desktop herunter. Solange ein Bildschirm läuft, wird nichts ersetzt.
+
 Olo runs on this computer: there is nothing to install on it.
 Olo läuft auf diesem Computer: Darauf muss nichts installiert werden.
 
@@ -17925,6 +17934,9 @@ Demnächst
 Update
 Aktualisieren
 
+Update Agent Screens
+Agenten-Bildschirme aktualisieren
+
 Update Interval
 Aktualisierungsintervall
 
@@ -18059,6 +18071,12 @@ Hochladen angehalten: Nichts davon bleibt auf dem Host.
 
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 In den Ordner von {} hochgeladen (jetzt wird ein anderer Agent gezeigt, daher wurde nichts eingetippt): {}
+
+Uploading Olo’s screen helper failed.
+Hochladen des Olo-Bildschirmhelfers fehlgeschlagen.
+
+Uploading Olo’s screen helper…
+Olo-Bildschirmhelfer wird hochgeladen…
 
 Uploading binary over SSH failed.
 Das Hochladen des Programms über SSH ist fehlgeschlagen.

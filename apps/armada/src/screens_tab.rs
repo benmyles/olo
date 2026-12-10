@@ -527,6 +527,14 @@ impl ArmadaApp {
         }
     }
 
+    /// Whether the host's installed `olo-screen` keeps each agent's screens in its own folder
+    /// (advertised as `"screens-state"` by `olo-rex-link screen --protocol`). True before the
+    /// helper is ready so nothing flashes stale while connecting.
+    fn host_screens_state(&self) -> bool {
+        let Helper::Ready(says) = &self.screens_pane.helper else { return true };
+        self.screens_pane.caps.get().unwrap_or_else(|| says.host.clone()).screens_state
+    }
+
     fn screens_caps(&self) -> PaneCapabilities {
         let says = match &self.screens_pane.helper {
             Helper::Ready(says) => says.clone(),
@@ -1486,9 +1494,11 @@ impl ArmadaApp {
             footer = footer.child(Button::new("Delete Screen…").enabled(selected.is_some() && !is_running && idle && !confirming).on_click(cx.msg(Msg::Screens(ScreensMsg::Delete))));
         }
         footer = footer.child(div().flex_1().min_w_0());
+        let stale_isolation = self.conn.is_some() && matches!(self.screens_pane.helper, Helper::Ready(_)) && !self.host_screens_state();
         let said = match (&self.screens_pane.busy, &self.screens_pane.failed) {
             (Some(doing), _) => Some((doing_said(doing).to_owned(), false)),
             (None, Some(why)) => Some((failure_said(why), true)),
+            _ if stale_isolation => Some((olo_kit::words::tr("Olo on this host keeps every agent’s screens in the account’s folder.").to_owned(), true)),
             _ => None,
         };
         if let Some((said, failed)) = said {
@@ -1497,11 +1507,11 @@ impl ArmadaApp {
             line = if failed { line.color(style::c(olo_theme::readable(p.failure, p.panel_background, 4.5))) } else { line.dim(true) };
             footer = footer.child(div().flex_shrink().min_w_0().child(line));
         }
-        // (Olo on the host is older than its screens need, so a Stop or Take Control is
-        // refused in words that name this: what mends it, where they name it. Not on a host
-        // not connected; while it is being set up, that is said in the list's place.)
+        // (Olo on the host is older than its screens need, so Stop, Take Control, or per-agent
+        // screen isolation isn't supported yet: offer Set Up Again to upgrade the host's bundle.
+        // Not on a host not connected; while it is being set up, that is said in the list's place.)
         let caps = self.screens_caps();
-        if self.conn.is_some() && !(caps.can_control && caps.stop_expected) {
+        if self.conn.is_some() && !(caps.can_control && caps.stop_expected && self.host_screens_state()) {
             footer = footer.child(Button::new("Set Up Again").enabled(idle).on_click(cx.msg(Msg::Screens(ScreensMsg::SetUp))));
         }
         let mut page = page(head, body);

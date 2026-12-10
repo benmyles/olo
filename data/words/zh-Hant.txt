@@ -10990,6 +10990,15 @@ Olo 每小時會檢查一次新版本。
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo 會在啟動兩分鐘後檢查新版本，之後每小時檢查一次。
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+此主機上的 Olo（{}）將所有代理的螢幕保存在帳戶資料夾中。以 {} 身分將 Olo 最新版本（經校驗碼驗證，不含桌布與 Chrome）下載到 ~/.local/share/olo/desktop。有螢幕正在執行時不會取代任何內容。
+
+Olo on this host keeps every agent’s screens in the account’s folder.
+此主機上的 Olo 將所有代理的螢幕保存在帳戶資料夾中。
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+此主機上的 Olo 將所有代理的螢幕保存在帳戶資料夾中。以 {} 身分將 Olo 最新版本（經校驗碼驗證，不含桌布與 Chrome）下載到 ~/.local/share/olo/desktop。有螢幕正在執行時不會取代任何內容。
+
 Olo runs on this computer: there is nothing to install on it.
 Olo 就在這台電腦上執行：不需要在這台電腦上安裝任何項目。
 
@@ -17848,6 +17857,9 @@ Upcoming
 Update
 更新
 
+Update Agent Screens
+更新代理螢幕
+
 Update Interval
 更新間隔
 
@@ -17982,6 +17994,12 @@ Upload stopped: nothing of it is left on the host.
 
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 已上傳到 {} 的資料夾（現在顯示的是另一個智慧代理，因此沒有輸入任何內容）：{}
+
+Uploading Olo’s screen helper failed.
+上傳 Olo 螢幕助手失敗。
+
+Uploading Olo’s screen helper…
+正在上傳 Olo 螢幕助手…
 
 Uploading binary over SSH failed.
 透過 SSH 上傳二進位檔失敗。

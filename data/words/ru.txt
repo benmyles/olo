@@ -11131,6 +11131,15 @@ Olo проверяет наличие новых выпусков каждый �
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo проверяет наличие новых выпусков через две минуты после запуска, а затем каждый час.
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo на этом узле ({}) хранит экраны всех агентов в папке учётной записи. Загружает последний выпуск Olo (с проверкой контрольной суммы, без обоев и Chrome) в ~/.local/share/olo/desktop от имени {}. Пока работает хотя бы один экран, ничего не заменяется.
+
+Olo on this host keeps every agent’s screens in the account’s folder.
+Olo на этом узле хранит экраны всех агентов в папке учётной записи.
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+Olo на этом узле хранит экраны всех агентов в папке учётной записи. Загружает последний выпуск Olo (с проверкой контрольной суммы, без обоев и Chrome) в ~/.local/share/olo/desktop от имени {}. Пока работает хотя бы один экран, ничего не заменяется.
+
 Olo runs on this computer: there is nothing to install on it.
 Olo работает на этом компьютере: устанавливать на него ничего не нужно.
 
@@ -18079,6 +18088,9 @@ Upcoming
 Update
 Обновить
 
+Update Agent Screens
+Обновить Экраны агентов
+
 Update Interval
 Интервал обновления
 
@@ -18213,6 +18225,12 @@ Upload stopped: nothing of it is left on the host.
 
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 Отправлено в папку {} (сейчас показан другой агент, поэтому ничего не введено): {}
+
+Uploading Olo’s screen helper failed.
+Не удалось загрузить помощник экранов Olo.
+
+Uploading Olo’s screen helper…
+Загрузка помощника экранов Olo…
 
 Uploading binary over SSH failed.
 Не удалось загрузить программу по SSH.

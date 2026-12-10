@@ -6033,18 +6033,22 @@ impl ArmadaEngine {
                     None => self.screens.create(name, width, height, initial_command).map_err(|e| ("screen_error".into(), e))?,
                     Some(whose) => {
                         let ep = self.running_agent(&whose, caller)?;
+                        if let Some(why) = self.screens.stale_installed() {
+                            return Err(("screen_error".to_owned(), why));
+                        }
                         // (Its sockets where they fit, or it isn't opened, its agent running on.)
                         crate::screens::sockets_fit(&ep.run, &crate::screens::screen_name(&name)).map_err(|e| ("screen_error".to_owned(), e))?;
                         let agent = self.db.get_agent_by_id(&ep.agent_id).map_err(dbe)?;
                         let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("the run of `{}` has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle)))?;
                         let screens_state = self.run_screens_state(&ep);
-                        let running = self.screens.list_for(sup, &ep.run, &screens_state, &ep.handle).iter().filter(|s| s.running).count() as u32;
+                        let screens_env = self.run_screens_env(&ep);
+                        let running = self.screens.list_for(sup, &ep.run, &screens_state, &screens_env, &ep.handle).iter().filter(|s| s.running).count() as u32;
                         if running >= agent.manifest.policy.max_screens {
                             return Err(("max_screens_exceeded".into(), format!("agent `{}` is limited to {} Agent Screen(s)", ep.handle, agent.manifest.policy.max_screens)));
                         }
-                        let made = self.screens.create_for(sup, &ep.run, &name, width, height, initial_command).map_err(|e| ("screen_error".into(), e))?;
+                        let made = self.screens.create_for(sup, &ep.run, &screens_env, &name, width, height, initial_command).map_err(|e| ("screen_error".into(), e))?;
                         self.screens
-                            .list_for(sup, &ep.run, &screens_state, &ep.handle)
+                            .list_for(sup, &ep.run, &screens_state, &screens_env, &ep.handle)
                             .into_iter()
                             .find(|s| s.screen_id.split('@').next() == Some(made.as_str()))
                             .ok_or_else(|| ("screen_error".to_owned(), format!("the screen `{made}` was started and isn’t listed")))?
@@ -6059,7 +6063,8 @@ impl ArmadaEngine {
                     Some((name, _)) => {
                         let ep = self.screen_endpoint(&screen_id)?;
                         let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("the run of `{}` has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle)))?;
-                        self.screens.stop_for(sup, &ep.run, name).map_err(|e| ("screen_error".into(), e))?;
+                        let screens_env = self.run_screens_env(&ep);
+                        self.screens.stop_for(sup, &ep.run, &screens_env, name).map_err(|e| ("screen_error".into(), e))?;
                         self.all_screens().into_iter().find(|s| s.screen_id == screen_id).unwrap_or_default()
                     }
                     None => self.screens.stop(&screen_id).map_err(|e| ("screen_error".into(), e))?,
@@ -7712,7 +7717,9 @@ impl ArmadaEngine {
     }
 
     /// Every screen of the host: the account's own (in no agent's run, nobody's), and each
-    /// running agent's (in its run).
+    /// running agent's (in its run). Each screen in the account's folder is listed once: if a
+    /// person's terminal runs it, under that terminal as running; every other screen in the
+    /// account's folder once, stopped, as no one's.
     fn all_screens(&self) -> Vec<olo_armada_proto::RemoteScreenInfo> {
         let mut out: Vec<_> = self
             .screens
@@ -7723,13 +7730,27 @@ impl ArmadaEngine {
                 s
             })
             .collect();
+        let account_state = self.account_screens_state();
         for ep in self.endpoints.all() {
             if let Some(sup) = &ep.supervisor {
                 let screens_state = self.run_screens_state(&ep);
-                out.extend(self.screens.list_for(sup, &ep.run, &screens_state, &ep.handle).into_iter().map(|mut s| {
+                let screens_env = self.run_screens_env(&ep);
+                let shares_account_state = self.is_personal_run(&ep) || screens_state == account_state;
+                for mut s in self.screens.list_for(sup, &ep.run, &screens_state, &screens_env, &ep.handle) {
+                    if shares_account_state {
+                        // Never list the account's stopped screens under a terminal or an
+                        // agent; a screen running in that run replaces its stopped entry in
+                        // the account list so it is listed once.
+                        if !s.running {
+                            continue;
+                        }
+                        if let Some((base, _)) = s.screen_id.split_once('@') {
+                            out.retain(|existing| !(existing.assigned_agent.is_none() && !existing.running && existing.screen_id == base));
+                        }
+                    }
                     s.tree_id = Some(ep.tree_id.clone());
-                    s
-                }));
+                    out.push(s);
+                }
             }
         }
         out
@@ -7826,7 +7847,8 @@ impl ArmadaEngine {
             if ep.supervisor.is_none() {
                 return Err(format!("the run of `{}` has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle));
             }
-            let (argv, env) = self.screens.helper_for(&ep.run, &self.home_dir, helper, &args)?;
+            let screens_env = self.run_screens_env(&ep);
+            let (argv, env) = self.screens.helper_for(&ep.run, &self.home_dir, &screens_env, helper, &args)?;
             Ok((ep, argv, env))
         })();
         let (ep, argv, env) = match ready {
@@ -7878,7 +7900,8 @@ impl ArmadaEngine {
             Some((name, _)) => {
                 let ep = self.screen_endpoint(screen_id)?;
                 let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("the run of `{}` has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle)))?;
-                self.screens.paste_secret_for(sup, &ep.run, name, secret).map_err(|e| ("screen_error".to_owned(), e))?;
+                let screens_env = self.run_screens_env(&ep);
+                self.screens.paste_secret_for(sup, &ep.run, &screens_env, name, secret).map_err(|e| ("screen_error".to_owned(), e))?;
                 Ok(format!("the focused field of {name}"))
             }
             None => self.screens.paste_secret(screen_id, secret).map_err(|e| ("screen_error".to_owned(), e)),

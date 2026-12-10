@@ -10990,6 +10990,15 @@ Olo 每小时检查一次新版本。
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo 在启动两分钟后检查新版本，之后每小时检查一次。
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+此主机上的 Olo（{}）将所有智能体的屏幕保存在账户文件夹中。以 {} 身份将 Olo 最新版本（经校验和验证，不含壁纸和 Chrome）下载到 ~/.local/share/olo/desktop。有屏幕正在运行时不会替换任何内容。
+
+Olo on this host keeps every agent’s screens in the account’s folder.
+此主机上的 Olo 将所有智能体的屏幕保存在账户文件夹中。
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+此主机上的 Olo 将所有智能体的屏幕保存在账户文件夹中。以 {} 身份将 Olo 最新版本（经校验和验证，不含壁纸和 Chrome）下载到 ~/.local/share/olo/desktop。有屏幕正在运行时不会替换任何内容。
+
 Olo runs on this computer: there is nothing to install on it.
 Olo 就在本机上运行：无需在本机安装任何内容。
 
@@ -17848,6 +17857,9 @@ Upcoming
 Update
 更新
 
+Update Agent Screens
+更新智能体屏幕
+
 Update Interval
 更新间隔
 
@@ -17982,6 +17994,12 @@ Upload stopped: nothing of it is left on the host.
 
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 已上传到 {} 的文件夹（现在显示的是另一个智能体，因此没有输入任何内容）：{}
+
+Uploading Olo’s screen helper failed.
+上传 Olo 屏幕助手失败。
+
+Uploading Olo’s screen helper…
+正在上传 Olo 屏幕助手…
 
 Uploading binary over SSH failed.
 通过 SSH 上传二进制文件失败。

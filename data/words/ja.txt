@@ -10990,6 +10990,15 @@ Oloは1時間ごとに新しいリリースを確認します。
 Olo looks for a newer release two minutes after it starts, then every hour.
 Oloは起動の2分後、その後は1時間ごとに新しいリリースを確認します。
 
+Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+このホストの Olo ({}) はすべてのエージェントの画面をアカウントのフォルダに保存しています。Olo の最新リリース（チェックサム検証済み、壁紙と Chrome を除く）を {} として ~/.local/share/olo/desktop にダウンロードします。実行中の画面がある間は何も置き換えません。
+
+Olo on this host keeps every agent’s screens in the account’s folder.
+このホストの Olo はすべてのエージェントの画面をアカウントのフォルダに保存しています。
+
+Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
+このホストの Olo はすべてのエージェントの画面をアカウントのフォルダに保存しています。Olo の最新リリース（チェックサム検証済み、壁紙と Chrome を除く）を {} として ~/.local/share/olo/desktop にダウンロードします。実行中の画面がある間は何も置き換えません。
+
 Olo runs on this computer: there is nothing to install on it.
 Oloはこのコンピューターで動作しているため、インストールするものはありません。
 
@@ -17848,6 +17857,9 @@ Upcoming
 Update
 アップデート
 
+Update Agent Screens
+エージェント画面を更新
+
 Update Interval
 更新間隔
 
@@ -17982,6 +17994,12 @@ Upload stopped: nothing of it is left on the host.
 
 Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 {} のフォルダーにアップロードしました（いまは別のエージェントが表示されているため、何も入力していません）：{}
+
+Uploading Olo’s screen helper failed.
+Olo 画面ヘルパーのアップロードに失敗しました。
+
+Uploading Olo’s screen helper…
+Olo 画面ヘルパーをアップロード中…
 
 Uploading binary over SSH failed.
 SSH 経由でのバイナリのアップロードに失敗しました。

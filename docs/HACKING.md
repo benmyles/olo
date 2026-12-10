@@ -45854,7 +45854,33 @@ in it is a fixture, a demo or a painted stand-in):
   is the account's (the daemon's own, unset where it has none), a
   harness's sign-in and locks among it. A manifest that gives an agent
   an `XDG_STATE_HOME` of its own keeps its screens under that; a
-  person's terminal's are the account's. The daemon lists them with the agent's own `olo-screen list`,
+  person's terminal's are the account's. Each screen in the account's
+  folder is listed once in `all_screens`: a screen running in a
+  person's terminal's run is listed under that terminal as running
+  (replacing its stopped account entry), and every other screen in the
+  account's folder is listed once, stopped, as no one's ("Not in a
+  project"), never duplicated under a terminal or an agent. **The
+  daemon checks that the installed `olo-screen` honours
+  `OLO_SCREENS_STATE`** (`screens::ScreenManager::tool_caps`, a single
+  cached probe shared with `types_from_input`, keyed by file length and
+  mtime). If the installed desktop bundle predates `5fcf3ed2f`
+  (2026-12-08) and lacks `OLO_SCREENS_STATE`, the daemon fails closed
+  for per-agent screens: `bin_dir()` returns `None` so stale
+  `desktop/bin` stays off agents' `PATH`, `list_for` returns empty so
+  account screens are never duplicated under every agent, and
+  `run_for`/`create_for`/`stop_for`/`paste_secret_for` refuse with a
+  plain-words error naming the installed build. `olo-rex-link screen
+  --protocol` advertises `"screens-state"` only when `bin/olo-screen`
+  carries `OLO_SCREENS_STATE`, `ScreensTab` shows **Set Up Again** and
+  a footer warning when `"screens-state"` is absent, `host_setup` plans
+  **Update Agent Screens** (`olo-rex-link screen install --no-chrome`,
+  run as the target account, never replacing `olo-app-server` while any
+  account or Armada agent screen is running under `run/r/*/olo-screens`)
+  only when the bundle is installed and stale, and
+  `list_for`/`run_for`/`helper_for` explicitly pass the agent's
+  `OLO_SCREENS_STATE` environment so runs handed over from older
+  daemons isolate too. The daemon lists each agent's screens with
+  `olo-screen list`,
   watches each run's `olo-screens` folder (inotify, `IN_DONT_FOLLOW`) and
   pushes `ScreensUpdated`, which the app merges into the tab
   (`ScreensTab::screens_listed`). The app views one through
@@ -45874,14 +45900,14 @@ in it is a fixture, a demo or a painted stand-in):
   again before anything is refused for it** (Ben, 2026-12-07: a screen
   that couldn't be stopped on a host just set up). The helper answers
   `screen --protocol` with five things it can do before Set Up Agent
-  Screens, and eleven after (six are read off the `olo-screen` the
-  set-up puts). The tab keeps one answer for the host
-  (`HostProtocolCache`, `ScreensPane::caps`) that every screen shown
-  shares (`StreamScreenSource::with_host_cache`); builds no screen's
-  source before the helper is `Ready` (one built from the answer of a
-  helper still being put kept "can't stop" for good); and asks again
-  when a set-up ends however it ended, on reconnecting, when the
-  helper is put, and when the host's `installed` changes. A Stop,
+  Screens, and twelve after (seven are read off the `olo-screen` the
+  set-up puts, including `"screens-state"`). The tab keeps one answer
+  for the host (`HostProtocolCache`, `ScreensPane::caps`) that every
+  screen shown shares (`StreamScreenSource::with_host_cache`); builds no
+  screen's source before the helper is `Ready` (one built from the
+  answer of a helper still being put kept "can't stop" for good); and
+  asks again when a set-up ends however it ended, on reconnecting, when
+  the helper is put, and when the host's `installed` changes. A Stop,
   Delete, Clear History or an export of actions apart that the answer
   says the host can't do asks the host once more first
   (`StreamScreenSource::capabilities_for`: not if the answer came
@@ -45889,7 +45915,8 @@ in it is a fixture, a demo or a painted stand-in):
   (`ScreenSource::remedy`, `Remedy::SetUpAgentScreens`: "Set Up Agent
   Screens on “HOST” again to stop a screen from here."; Rex keeps
   "Update Olo …"). Take Control is off with that reason in its tip
-  while the host can't, and **Set Up Again** is in the foot then (not
+  while the host can't, and **Set Up Again** is in the foot when any of
+  `can_control`, `stop_expected` or `screens_state` is missing (not
   while a set-up runs, nor with no connection). The app follows each running agent's screens
   as it follows the account's (`screens_follow_agents`: one `screen
   follow` through the relay a run, stopped when the run is no longer
