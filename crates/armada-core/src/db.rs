@@ -522,12 +522,14 @@ impl Db {
 
         let mut out = Vec::with_capacity(rows.len());
         for (tree_id, name, root_cwd, mjson) in rows {
-            let owner_role_handle = serde_json::from_str::<TreeManifest>(&mjson).ok().and_then(|t| t.owner_role_handle);
+            let manifest = serde_json::from_str::<TreeManifest>(&mjson).ok();
+            let owner_role_handle = manifest.as_ref().and_then(|t| t.owner_role_handle.clone());
             let agents = self.list_stored_agents(Some(&tree_id))?;
             let total_agents = agents.len();
             let live_agents = agents.iter().filter(|a| a.state.is_live()).count();
             let attention_count = agents.iter().filter(|a| a.state.needs_attention()).count();
-            out.push(TreeSummary { tree_id, name, root_cwd, owner_role_handle, total_agents, live_agents, attention_count });
+            let lead = manifest.as_ref().and_then(|t| crate::engine::access::lead_of(t, &agents)).map(|a| a.manifest.handle.clone());
+            out.push(TreeSummary { tree_id, name, root_cwd, owner_role_handle, lead, total_agents, live_agents, attention_count });
         }
         Ok(out)
     }
@@ -1458,6 +1460,30 @@ impl Db {
         let mut stmt = c.prepare(&sql)?;
         let rows = stmt.query_map(params![tree_id, handle], |r| inbox_row(r, unknown_sender))?.collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
+    }
+
+    /// How many messages agents `a` and `b` (each a project and a handle) were sent by each
+    /// other since a person's message last came to either, counted whole: what holds two
+    /// projects' leads (`ArmadaEngine::leads_talk_left`). (Not from
+    /// [`Self::list_inbox`]: it keeps an inbox's newest 200, and a lead's builders fill that,
+    /// so the leads' messages and the person's fell out of it.) What retention has removed
+    /// is not counted.
+    pub fn messages_between_since_a_person(&self, a: (&str, &str), b: (&str, &str)) -> Result<usize, DbError> {
+        let c = self.conn.lock().unwrap();
+        let person: i64 = c.query_row(
+            "SELECT COALESCE(MAX(created_at), -1) FROM inbox WHERE kind = 'message' AND json_extract(envelope_json, '$.envelope') = 'human' \
+             AND ((tree_id = ?1 AND agent_handle = ?2) OR (tree_id = ?3 AND agent_handle = ?4))",
+            params![a.0, a.1, b.0, b.1],
+            |r| r.get(0),
+        )?;
+        let sent: i64 = c.query_row(
+            "SELECT COUNT(*) FROM inbox WHERE created_at > ?5 AND json_extract(envelope_json, '$.envelope') = 'peer' AND ( \
+             (tree_id = ?1 AND agent_handle = ?2 AND json_extract(envelope_json, '$.sender_tree') = ?3 AND json_extract(envelope_json, '$.sender_agent') = ?4) \
+             OR (tree_id = ?3 AND agent_handle = ?4 AND json_extract(envelope_json, '$.sender_tree') = ?1 AND json_extract(envelope_json, '$.sender_agent') = ?2))",
+            params![a.0, a.1, b.0, b.1, person],
+            |r| r.get(0),
+        )?;
+        Ok(usize::try_from(sent).unwrap_or(0))
     }
 
     /// A reminder no longer one; and a copy of it waiting in the queue, given again and not

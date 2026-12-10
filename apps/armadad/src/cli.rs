@@ -18,10 +18,10 @@ use crate::quic_server::run_quic_bridge;
 use crate::server::{default_socket_path, default_state_dir, run_daemon, unix_rpc};
 use crate::stdio_bridge::run_stdio_bridge;
 
-/// `oa --help`, its days from the rule they are said of ([`olo_armada_core::temp::RUNS_DAYS`]),
-/// so the words can't drift from it.
+/// `oa --help`, its numbers from the rules they are said of ([`olo_armada_core::temp::RUNS_DAYS`],
+/// [`olo_armada_core::engine::LEADS_TALK_MOST`]), so the words can't drift from them.
 fn help() -> String {
-    HELP.replace("{RUNS_DAYS}", &olo_armada_core::temp::RUNS_DAYS.to_string())
+    HELP.replace("{RUNS_DAYS}", &olo_armada_core::temp::RUNS_DAYS.to_string()).replace("{LEADS_TALK_MOST}", &olo_armada_core::engine::LEADS_TALK_MOST.to_string())
 }
 
 const HELP: &str = "\
@@ -68,7 +68,9 @@ DAEMON & IDENTITY:
                                                  folder is cleaned after {RUNS_DAYS} days whatever N is)
 
 PROJECTS (every agent and terminal is in one; `oa` calls a project a tree, and TREE is its id):
-  oa project list                                The host's projects: name, id, agents running, folder
+  oa project list                                The host's projects: name, id, agents running, lead, folder.
+                                                 To an agent its own; to a lead every one, with the lead
+                                                 it may write to (oa tell TREE/LEAD), never another's folder
   oa project create NAME --folder DIR [--make-folder]
                                                  Make a project (a person's alone): its id is made from
                                                  its name; --make-folder makes a folder that isn't there
@@ -162,7 +164,10 @@ INBOX, MESSAGING & APPROVALS:
   oa tell TREE/HANDLE TEXT|--file PATH [--reply-to SID] [--relayed-from PERSON]
                                                  A message by durable identity, marked as its sender's:
                                                  an agent's own, or a person's it passes on (--relayed-from,
-                                                 agents only); from a person's shell, the person's
+                                                 agents only); from a person's shell, the person's.
+                                                 An agent writes in its own project; its lead to another
+                                                 project's lead too, as itself, {LEADS_TALK_MOST} messages
+                                                 between the two at most till a person writes to either
   oa inbox TREE HANDLE [--pinned]                List agent durable inbox (--pinned: its reminders)
   oa inbox unpin TREE HANDLE ITEM_ID             Remove a reminder (as oa reminder rm)
   oa reminder list TREE HANDLE                   An agent's reminders: given to it again, under the
@@ -627,6 +632,9 @@ fn show_projects(data: Option<ResponseData>) {
     }
     let name_w = trees.iter().map(|t| t.name.chars().count()).max().unwrap_or(0).max(4);
     let id_w = trees.iter().map(|t| t.tree_id.chars().count()).max().unwrap_or(0).max(2);
+    // (Its lead, who a lead of another project writes to: `oa tell TREE/LEAD`.)
+    let lead = |t: &olo_armada_proto::TreeSummary| t.lead.as_ref().map_or_else(|| "no lead".to_owned(), |l| format!("lead {l}"));
+    let lead_w = trees.iter().map(|t| lead(t).chars().count()).max().unwrap_or(0);
     for t in &trees {
         let running = match (t.live_agents, t.total_agents) {
             (_, 0) => "no agents".to_owned(),
@@ -635,7 +643,8 @@ fn show_projects(data: Option<ResponseData>) {
             (live, total) => format!("{live} of {total} running"),
         };
         let need = if t.attention_count > 0 { format!(", {} need you", t.attention_count) } else { String::new() };
-        println!("{:<name_w$}  {:<id_w$}  {:<16} {}", t.name, t.tree_id, format!("{running}{need}"), t.root_cwd);
+        let line = format!("{:<name_w$}  {:<id_w$}  {:<16} {:<lead_w$}  {}", t.name, t.tree_id, format!("{running}{need}"), lead(t), t.root_cwd);
+        println!("{}", line.trim_end());
     }
 }
 

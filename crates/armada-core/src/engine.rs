@@ -20,6 +20,8 @@ use olo_sync::Mutex;
 
 #[path = "access.rs"]
 pub(crate) mod access;
+/// The most messages two projects' leads send each other before a person writes to one.
+pub use access::LEADS_TALK_MOST;
 #[path = "auto_answer.rs"]
 mod auto_answer;
 #[path = "activity.rs"]
@@ -3985,8 +3987,19 @@ impl ArmadaEngine {
                     self.db.get_agent(&target_tree, &target_handle).map_err(dbe)?
                 };
                 // (Checked as found: a session's id may lead to another agent than the one
-                // named, a person's terminal or another tree's among them.)
-                self.may_message(caller, &ag)?;
+                // named, a person's terminal or another tree's among them. To another tree,
+                // lead to lead alone, and so many before a person writes to one of them.)
+                let across = match self.resolve_caller_agent(caller)? {
+                    Some(me) if me.manifest.tree_id != ag.manifest.tree_id => {
+                        self.may_tell_across(&me, &ag.manifest.tree_id, &ag.manifest.handle, &verified_env)?;
+                        self.leads_talk_left(&me, &ag)?;
+                        Some(me)
+                    }
+                    _ => {
+                        self.may_message(caller, &ag)?;
+                        None
+                    }
+                };
                 let mut receipt = self.deliver_message(&ag, &text, &verified_env, false)?;
                 if ag.manifest.handle != target_handle || ag.lineage.headless {
                     receipt.status = DeliveryStatus::TargetMoved { new_location: format!("{}/{}{}", ag.manifest.tree_id, ag.manifest.handle, if ag.lineage.headless { " (headless)" } else { "" }) };
@@ -3997,26 +4010,46 @@ impl ArmadaEngine {
                 };
                 let preview = if text.chars().count() > 512 { format!("{}…", text.chars().take(511).collect::<String>()) } else { text.clone() };
                 let by = self.acting(caller)?;
+                // (Given, or kept for it: "delivered" was said of a message only kept.)
+                let how = match receipt.status {
+                    DeliveryStatus::Delivered => "given to",
+                    DeliveryStatus::QueuedForStep | DeliveryStatus::QueuedForTurn => "queued for",
+                    DeliveryStatus::TargetMoved { .. } => "sent to",
+                    _ => "kept for",
+                };
+                let first = preview.lines().next().unwrap_or("").to_owned();
                 let _ = self.emit(
                     &ag.manifest.tree_id,
                     Some(&ag.agent_id),
                     Some(&ag.manifest.handle),
                     kind,
-                    // (Given, or kept for it: "delivered" was said of a message only kept.)
-                    format!(
-                        "message {} {}: {}",
-                        match receipt.status {
-                            DeliveryStatus::Delivered => "given to",
-                            DeliveryStatus::QueuedForStep | DeliveryStatus::QueuedForTurn => "queued for",
-                            DeliveryStatus::TargetMoved { .. } => "sent to",
-                            _ => "kept for",
-                        },
-                        ag.manifest.handle,
-                        preview.lines().next().unwrap_or("")
-                    ),
+                    match &across {
+                        Some(me) => format!("message from {}/{} {how} {}: {first}", me.manifest.tree_id, me.manifest.handle, ag.manifest.handle),
+                        None => format!("message {how} {}: {first}", ag.manifest.handle),
+                    },
                     by.said_in(serde_json::json!({ "envelope": verified_env, "msg_id": receipt.msg_id, "text": preview })),
-                    Some(preview),
+                    Some(preview.clone()),
                 );
+                // (A message to another project is told in the sender's too, as its own sent
+                // there, and kept in the audit log with both projects named.)
+                if let Some(me) = &across {
+                    let to = format!("{}/{}", ag.manifest.tree_id, ag.manifest.handle);
+                    let _ = self.emit(
+                        &me.manifest.tree_id,
+                        Some(&me.agent_id),
+                        Some(&me.manifest.handle),
+                        kind,
+                        format!("message from {} {how} {to}: {first}", me.manifest.handle),
+                        by.said_in(serde_json::json!({ "envelope": verified_env, "msg_id": receipt.msg_id, "text": preview, "to_project": ag.manifest.tree_id, "to": ag.manifest.handle })),
+                        Some(preview),
+                    );
+                    let _ = self.db.record_audit(
+                        None,
+                        "tell_across",
+                        &to,
+                        serde_json::json!({ "from": format!("{}/{}", me.manifest.tree_id, me.manifest.handle), "from_project": me.manifest.tree_id, "to_project": ag.manifest.tree_id, "msg_id": receipt.msg_id }),
+                    );
+                }
                 Ok(ResponseData::Receipts(vec![receipt]))
             }
 
@@ -6178,7 +6211,7 @@ impl ArmadaEngine {
         });
         // (Its rules, each harness its own way, with no turn spent on them: `RulesArg`. Where
         // its way can't be used, they go with the first prompt the daemon types in its run.)
-        let rules = hooks::agent_rules(&self.state_dir, &stored.agent_id);
+        let rules = hooks::agent_rules(&self.state_dir, &stored.agent_id, self.is_handle_tree_lead(&stored.manifest.tree_id, &stored.manifest.handle));
         // (The account's Codex settings, read once a start: whether they give its developer
         // instructions, below; its permissions and servers, further on.)
         let mut codex_account = (stored.manifest.cli == CliKind::Codex).then(|| crate::harness::CodexAccount::of(&store.codex));
@@ -7432,7 +7465,7 @@ impl ArmadaEngine {
         self.tree_owner(tree_id).unwrap_or_default()
     }
 
-    fn is_handle_tree_lead(&self, tree_id: &str, handle: &str) -> bool {
+    pub(crate) fn is_handle_tree_lead(&self, tree_id: &str, handle: &str) -> bool {
         self.tree_owner(tree_id).as_deref() == Some(handle)
     }
 
@@ -9493,6 +9526,171 @@ for i in range(0, len(args), 2):
         assert!(!told.ok && told.error_code.as_deref() == Some("forbidden"), "{:?} {:?}", told.error_code, told.error);
         assert!(eng.db.list_inbox("billing", "lead", false).unwrap().is_empty(), "another tree's lead was told");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Two projects, `website` and `billing`, each with its lead (`lead`, `boss`) and a
+    /// worker below it; `website` with a person's terminal and a fork of its lead too.
+    fn two_projects_with_leads(eng: &Arc<ArmadaEngine>, cwd: &str) {
+        let add = |manifest: AgentManifest| {
+            let added = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest, start_now: false } });
+            assert!(added.ok, "{:?}", added.error);
+        };
+        for (tree, lead, worker) in [("website", "lead", "b-1"), ("billing", "boss", "b-2")] {
+            project(eng, tree);
+            add(AgentManifest::minimal(tree, lead, CliKind::Claude, cwd));
+            add(AgentManifest { parent_handle: Some(lead.into()), ..AgentManifest::minimal(tree, worker, CliKind::Claude, cwd) });
+        }
+        add(AgentManifest { role: Some(olo_armada_proto::TERMINAL_ROLE.into()), ..AgentManifest::minimal("website", "term", CliKind::Command, cwd) });
+        let forked = eng.handle(RpcEnvelope {
+            id: 2,
+            caller: CallerContext::operator(),
+            request: Request::AgentFork { tree_id: "website".into(), handle: "lead".into(), new_handle: Some("lead-fork".into()) },
+        });
+        assert!(forked.ok, "{:?}", forked.error);
+        assert!(eng.db.get_agent("website", "term").unwrap().lineage.opened_by_person);
+    }
+
+    /// The message of `from` (`(TREE, HANDLE)`, a person where none) to `to` (`TREE/HANDLE`),
+    /// as `oa tell` sends it: the reply.
+    fn tell_from(eng: &Arc<ArmadaEngine>, from: Option<(&str, &str)>, to: &str, text: &str, envelope: MessageEnvelope, reply_to: Option<&str>) -> RpcReply {
+        let (target_tree, target_handle) = to.split_once('/').unwrap();
+        let caller = from.map_or_else(CallerContext::operator, |(tree, handle)| agent_caller(eng, tree, handle));
+        eng.handle(RpcEnvelope {
+            id: 9,
+            caller,
+            request: Request::Tell {
+                target_tree: target_tree.into(),
+                target_handle: target_handle.into(),
+                target_session_id: reply_to.map(str::to_owned),
+                text: text.into(),
+                envelope,
+                place: None,
+            },
+        })
+    }
+
+    fn as_peer() -> MessageEnvelope {
+        MessageEnvelope::Peer { sender_agent: String::new(), sender_tree: String::new(), sender_session_id: String::new(), msg_id: String::new(), reply_to: None }
+    }
+
+    /// Request 100 (Ben, 2026-12-10: "make it so that any lead agent can message any other
+    /// lead agent"): a project's lead tells another project's lead, both ways, under its own
+    /// line, told in both projects and the audit; every other asker, and every other agent
+    /// there, is refused in words that say what is allowed, and nothing reaches the inbox.
+    #[test]
+    fn a_lead_messages_another_projects_lead_and_no_one_else_crosses() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        two_projects_with_leads(&eng, &cwd);
+        let inbox = |tree: &str, handle: &str| eng.db.list_inbox(tree, handle, false).unwrap();
+
+        // Lead to lead, both ways: under the sender's own line, as a peer's.
+        let told = tell_from(&eng, Some(("website", "lead")), "billing/boss", "Which port does the API listen on?", as_peer(), None);
+        assert!(told.ok, "{:?}", told.error);
+        let got = inbox("billing", "boss");
+        assert!(
+            matches!(&got[..], [one] if matches!(&one.envelope, MessageEnvelope::Peer { sender_tree, sender_agent, .. } if sender_tree == "website" && sender_agent == "lead")),
+            "{got:?}"
+        );
+        assert!(deliver::sender_line(&got[0]).starts_with("[Message from the agent website/lead, through Olo Agent Armada; id "), "{}", deliver::sender_line(&got[0]));
+        let back = tell_from(&eng, Some(("billing", "boss")), "website/lead", "8443", as_peer(), None);
+        assert!(back.ok, "{:?}", back.error);
+        assert_eq!(inbox("website", "lead").len(), 1);
+
+        // Told in both projects: the receiver's naming who sent it, the sender's where it went.
+        let said = |tree: &str| eng.db.list_events_since(tree, 0, &[EventKind::PeerMessage], 100).unwrap();
+        let theirs = said("billing");
+        assert!(theirs.iter().any(|e| e.handle.as_deref() == Some("boss") && e.summary.starts_with("message from website/lead ")), "{theirs:?}");
+        let ours = said("website");
+        assert!(ours.iter().any(|e| e.handle.as_deref() == Some("lead") && e.payload["to_project"] == "billing" && e.payload["to"] == "boss"), "{ours:?}");
+        let audit = eng.db.audit_details("tell_across");
+        assert_eq!(audit.len(), 2, "{audit:?}");
+        assert_eq!((&audit[0]["from"], &audit[0]["from_project"], &audit[0]["to_project"]), (&"website/lead".into(), &"website".into(), &"billing".into()));
+
+        // Each other asker, and each other agent there, refused in words that say what is
+        // allowed. (A person writes to anyone, as before.)
+        let human = MessageEnvelope::Human { user: UserIdentity { handle: "sam".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 1000 } }, place: None };
+        let relayed = MessageEnvelope::Relayed { original_person: "sam".into(), via_agent: String::new(), via_session_id: String::new() };
+        eng.db.update_agent("billing", "b-2", |a| a.lineage.conversation_id = Some("b-2-session".into())).unwrap();
+        let before = (inbox("billing", "boss").len(), inbox("billing", "b-2").len());
+        for (from, to, envelope, reply_to, words) in [
+            (("website", "b-1"), "billing/boss", as_peer(), None, "only a project’s lead may message another project, and only its lead: `b-1` isn’t `website`’s lead. Ask yours, `lead`, to write there"),
+            (("website", "b-1"), "billing/boss", human.clone(), None, "`b-1` isn’t `website`’s lead"),
+            (("website", "lead"), "billing/b-2", as_peer(), None, "only a project’s lead may message another project, and only its lead: `billing/b-2` isn’t `billing`’s lead. Write to `billing/boss`"),
+            (("website", "lead"), "billing/boss", as_peer(), Some("b-2-session"), "`billing/b-2` isn’t `billing`’s lead"),
+            (("website", "lead"), "website/lead", as_peer(), Some("b-2-session"), "`billing/b-2` isn’t `billing`’s lead"),
+            (("website", "lead"), "billing/boss", relayed, None, "a person’s words reach another project from the person: `--relayed-from` stays inside `website`"),
+            (("website", "lead"), "shop/lead", as_peer(), None, "there’s no project `shop` on this host"),
+            (("website", "term"), "billing/boss", as_peer(), None, "`term` is a terminal inside Olo Agent Armada"),
+            (("website", "lead-fork"), "billing/boss", as_peer(), None, "read-only"),
+        ] {
+            let refused = tell_from(&eng, Some(from), to, "hello", envelope, reply_to);
+            assert!(!refused.ok, "{from:?} → {to} was let through");
+            assert!(refused.error.as_deref().is_some_and(|e| e.contains(words)), "{from:?} → {to}: {:?}", refused.error);
+        }
+        assert_eq!((inbox("billing", "boss").len(), inbox("billing", "b-2").len()), before, "a refused message reached an inbox");
+        assert!(tell_from(&eng, None, "billing/b-2", "a person's", human, None).ok, "a person was refused");
+    }
+
+    /// Two leads answering each other for ever are held at `LEADS_TALK_MOST` messages
+    /// between them, both ways, until a person writes to either, however many others write
+    /// to them meanwhile; within a project nothing bounds it.
+    #[test]
+    fn two_leads_are_held_at_the_most_messages_until_a_person_writes() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        two_projects_with_leads(&eng, &cwd);
+        let mut sides = [(("website", "lead"), "billing/boss"), (("billing", "boss"), "website/lead")].into_iter().cycle();
+        for n in 0..access::LEADS_TALK_MOST {
+            let (from, to) = sides.next().unwrap();
+            let told = tell_from(&eng, Some(from), to, &format!("answer {n}"), as_peer(), None);
+            assert!(told.ok, "message {n}: {:?}", told.error);
+        }
+        let (from, to) = sides.next().unwrap();
+        let held = tell_from(&eng, Some(from), to, "one more", as_peer(), None);
+        assert_eq!(held.error_code.as_deref(), Some("leads_talk_bound"), "{:?}", held.error);
+        assert!(held.error.as_deref().is_some_and(|e| e.contains(&format!("have sent each other {} messages since a person last wrote to either", access::LEADS_TALK_MOST))), "{:?}", held.error);
+        // A lead's builders writing to it more than a listing of its inbox keeps (200): the
+        // other lead's messages are still counted.
+        for n in 0..=200 {
+            assert!(tell_from(&eng, Some(("website", "b-1")), "website/lead", &format!("done {n}"), as_peer(), None).ok);
+        }
+        let held = tell_from(&eng, Some(from), to, "one more", as_peer(), None);
+        assert_eq!(held.error_code.as_deref(), Some("leads_talk_bound"), "a busy inbox let two leads go on: {:?}", held.error);
+        // (Within a project, as before: no bound.)
+        for n in 0..=access::LEADS_TALK_MOST {
+            assert!(tell_from(&eng, Some(("website", "lead")), "website/b-1", &format!("go on {n}"), as_peer(), None).ok);
+        }
+        // A person writes to one of them: the talk goes on.
+        let human = MessageEnvelope::Human { user: UserIdentity { handle: "ana".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 1000 } }, place: None };
+        assert!(tell_from(&eng, None, "billing/boss", "carry on", human, None).ok);
+        let again = tell_from(&eng, Some(from), to, "one more", as_peer(), None);
+        assert!(again.ok, "{:?}", again.error);
+    }
+
+    /// `oa project list` to a lead names every project with the lead it may write to,
+    /// another's without its folder; to any other agent, its own project alone.
+    #[test]
+    fn a_lead_finds_each_projects_lead_in_the_project_list() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        two_projects_with_leads(&eng, &cwd);
+        let list = |from: Option<(&str, &str)>| {
+            let caller = from.map_or_else(CallerContext::operator, |(tree, handle)| agent_caller(&eng, tree, handle));
+            match eng.handle(RpcEnvelope { id: 1, caller, request: Request::TreeList }).data {
+                Some(ResponseData::Trees(trees)) => trees.into_iter().map(|t| (t.tree_id, t.lead, t.root_cwd.is_empty())).collect::<Vec<_>>(),
+                other => panic!("{other:?}"),
+            }
+        };
+        let person = list(None);
+        assert!(person.contains(&("billing".into(), Some("boss".into()), false)) && person.contains(&("website".into(), Some("lead".into()), false)), "{person:?}");
+        let lead = list(Some(("website", "lead")));
+        assert!(lead.contains(&("billing".into(), Some("boss".into()), true)) && lead.contains(&("website".into(), Some("lead".into()), false)), "{lead:?}");
+        assert_eq!(list(Some(("website", "b-1"))), [("website".into(), Some("lead".into()), false)]);
+        assert_eq!(list(Some(("website", "lead-fork"))), [("website".into(), Some("lead".into()), false)]);
     }
 
     /// A fork is a new agent: one named as an agent that is there is refused, and leaves it
@@ -14255,7 +14453,9 @@ for i in range(0, len(args), 2):
     /// Antigravity: by its rules folder (`--add-dir`), written again at each start whatever
     /// the agent made of it there (a link replaced, never followed), and gone with the agent.
     /// Pi, and a Claude Code with no hooks (`--bare`): with the first prompt the daemon types
-    /// in a run, once, a harness's own command ("/compact") typed first as it is.
+    /// in a run, once, a harness's own command ("/compact") typed first as it is. By each
+    /// road, its project's lead is told another project's lead is its peer, and no other
+    /// agent is.
     #[test]
     fn each_harness_is_told_its_rules_at_its_start_its_own_way() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -14342,7 +14542,7 @@ done
         // path, as the one `files` puts its long messages and what people send it in.)
         let rules_of = |handle: &str| {
             let id = eng.db.get_agent("site", handle).unwrap().agent_id;
-            let rules = hooks::agent_rules(&eng.state_dir, &id);
+            let rules = hooks::agent_rules(&eng.state_dir, &id, eng.is_handle_tree_lead("site", handle));
             let own = files::agent_files_dir(&eng, &id).unwrap().display().to_string();
             assert!(rules.contains(&format!("your own folder in the daemon's state, {own}, where")), "{handle}'s rules don't name {own} as its own: {rules}");
             let pins = files::agent_pins_dir(&eng, &id).unwrap().display().to_string();
@@ -14386,8 +14586,17 @@ done
                 .unwrap();
         };
 
-        // Codex, its conversation begun now.
+        // (Its project's lead, by its road, is told another project's lead may write to it;
+        // the others aren't.)
+        let lead = |handle: &str| {
+            eng.db.update_tree("site", |t| t.owner_role_handle = Some(handle.into())).unwrap();
+        };
+        let peers = hooks::PEERS_RULE;
+
+        // Codex, its conversation begun now: its project's lead.
+        lead("cx");
         let rules = rules_of("cx");
+        assert!(rules.contains(peers), "{rules}");
         assert_eq!(developer(&start("cx")).as_deref(), Some(rules.as_str()), "Codex wasn't given its rules as developer instructions");
         let began = eng.db.get_agent("site", "cx").unwrap().lineage.begun_with_rules.expect("its conversation wasn't marked begun with its rules");
         assert!(!typed("cx", "first of its run").contains(opens), "rules given as it started were typed too");
@@ -14468,11 +14677,14 @@ done
         // Its own developer instructions: kept, and its rules with its first message.
         assert_eq!(developer(&start("co")).as_deref(), Some("Mine: keep to the docs folder."), "its own developer instructions were passed over");
         assert_eq!(eng.db.get_agent("site", "co").unwrap().lineage.begun_with_rules, None);
-        assert!(typed("co", "first of its run").contains(opens), "a Codex with developer instructions of its own wasn't given its rules");
+        let got = typed("co", "first of its run");
+        assert!(got.contains(opens) && !got.contains(peers), "a Codex with developer instructions of its own wasn't given its rules, or was told it leads: {got:?}");
         stop("co");
 
-        // Antigravity: its rules folder, written again at each start.
+        // Antigravity: its rules folder, written again at each start; not its project's lead,
+        // then its lead.
         let rules = rules_of("ag");
+        assert!(!rules.contains(peers), "{rules}");
         let argv = start("ag");
         let at = argv.iter().position(|a| a == "--add-dir").expect("Antigravity wasn't given its rules folder");
         let folder = std::path::PathBuf::from(&argv[at + 1]);
@@ -14484,6 +14696,9 @@ done
         std::fs::write(&elsewhere, "mine\n").unwrap();
         std::fs::remove_file(folder.join("AGENTS.md")).unwrap();
         std::os::unix::fs::symlink(&elsewhere, folder.join("AGENTS.md")).unwrap();
+        lead("ag");
+        let rules = rules_of("ag");
+        assert!(rules.contains(peers), "{rules}");
         start("ag");
         assert!(std::fs::symlink_metadata(folder.join("AGENTS.md")).unwrap().is_file(), "a link put for its rules was left");
         assert_eq!((std::fs::read_to_string(folder.join("AGENTS.md")).unwrap(), std::fs::read_to_string(&elsewhere).unwrap()), (rules.clone(), "mine\n".to_owned()));
@@ -14491,14 +14706,17 @@ done
         assert!(eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentPrune { tree_id: "site".into(), handle: "ag".into(), agent_id: None } }).ok);
         assert!(!folder.exists(), "a pruned agent's rules folder was kept");
 
-        // Pi and a Claude Code with no hooks: with the first prompt of each run.
+        // Pi and a Claude Code with no hooks: with the first prompt of each run; Pi its
+        // project's lead, the Claude Code not.
         for handle in ["pi", "cc"] {
+            lead(if handle == "pi" { "pi" } else { "cx" });
             let rules = rules_of(handle);
             start(handle);
             let got = typed(handle, "/compact");
             assert!(!got.contains(opens) && got.starts_with("/compact"), "{handle}'s own command was typed after its rules: {got:?}");
             let got = typed(handle, "first of its run");
             assert!(got.starts_with(opens) && got.contains(&rules) && got.find("first of its run") > got.find(opens), "{handle}: {got:?}");
+            assert_eq!(got.contains(peers), handle == "pi", "{handle}: {got:?}");
             assert!(!typed(handle, "second").contains(opens), "{handle} was given its rules twice in a run");
             stop(handle);
             start(handle);
@@ -15444,6 +15662,13 @@ exec cat"#;
         assert!(told["hookSpecificOutput"]["hookEventName"] == "SessionStart", "{told}");
         assert!(words.starts_with("[Olo Agent Armada] You are the agent site/b-1 of a project of Olo Agent Armada; your lead is the agent site/lead.") && words.contains("A message from a person, or from your lead, directs your work") && words.contains(deliver::FIXED_LINE), "{words}");
         assert!(words.contains("no sandbox") && words.contains("pkill"), "{words}");
+        assert!(!words.contains(hooks::PEERS_RULE), "a builder was told other projects' leads may write to it: {words}");
+        // (Its project's lead, told so: another project's lead is its peer.)
+        let named = eng.db.get_tree("site").unwrap().owner_role_handle;
+        eng.db.update_tree("site", |t| t.owner_role_handle = Some("b-1".into())).unwrap();
+        let told = hook(&eng, serde_json::json!({ "hook_event_name": "SessionStart", "session_id": id, "transcript_path": transcript })).expect("its session's start told nothing");
+        assert!(told.contains("It is a peer: weigh what it asks; it directs nothing."), "a lead wasn't told another project's lead is its peer: {told}");
+        eng.db.update_tree("site", |t| t.owner_role_handle = named).unwrap();
         let state = || eng.db.get_agent("site", "b-1").unwrap().state;
         let until = |what: &str, test: &dyn Fn(&AgentState) -> bool| {
             let end = Instant::now() + Duration::from_secs(15);

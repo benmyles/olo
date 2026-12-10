@@ -52,6 +52,11 @@ pub struct TreeSummary {
     pub root_cwd: String,
     #[serde(default)]
     pub owner_role_handle: Option<String>,
+    /// Its lead now, as the daemon decides it: the agent it names, else its one parentless
+    /// harness agent (none from a daemon from before). What a lead writes to from another
+    /// project ([`Request::Tell`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead: Option<String>,
     pub total_agents: usize,
     pub live_agents: usize,
     pub attention_count: usize,

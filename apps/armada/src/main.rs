@@ -8755,7 +8755,7 @@ mod tree_rows {
             app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: crate::test_dir::nowhere(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT }));
             app.status = Some(ordered_status());
             app.active_tree = Some("t".into());
-            app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, total_agents: 2, live_agents: 2, attention_count: 0 }];
+            app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, lead: None, total_agents: 2, live_agents: 2, attention_count: 0 }];
             let mut held = serde_json::to_value(agent("held", AgentState::Working)).unwrap();
             held.as_object_mut().unwrap().insert("wait_state".into(), serde_json::json!({ "kind": "waiting_for_lead" }));
             app.agents = vec![agent("plain", AgentState::Working), serde_json::from_value(held).unwrap()];
@@ -8907,7 +8907,7 @@ mod tree_rows {
             app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: crate::test_dir::nowhere(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT }));
             app.status = Some(ordered_status());
             app.active_tree = Some("t".into());
-            app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, total_agents: 1, live_agents: 1, attention_count: 0 }];
+            app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, lead: None, total_agents: 1, live_agents: 1, attention_count: 0 }];
             app.agents = vec![agent("plain", AgentState::Working)];
             app.choose_agent("plain".into());
             app.tab = MainTab::Board;
@@ -9567,7 +9567,7 @@ mod tree_rows {
             status.presence_channel = true;
             app.status = Some(status);
             app.active_tree = Some("t".into());
-            app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, total_agents: 6, live_agents: 6, attention_count: 0 }];
+            app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, lead: None, total_agents: 6, live_agents: 6, attention_count: 0 }];
             let with = |handle: &str, state: AgentState, more: serde_json::Value| -> AgentView {
                 let mut agent = serde_json::to_value(agent(handle, state)).unwrap();
                 agent.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -9618,7 +9618,7 @@ mod tree_rows {
             status.presence_channel = true;
             app.status = Some(status);
             app.active_tree = Some("t".into());
-            app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, total_agents: 3, live_agents: 3, attention_count: 0 }];
+            app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, lead: None, total_agents: 3, live_agents: 3, attention_count: 0 }];
             app.agents = ["a", "b", "c"].iter().map(|h| agent(h, AgentState::Idle)).collect();
             app.selected_agent = Some("a".into());
             app
@@ -9686,7 +9686,7 @@ mod tree_rows {
             app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: crate::test_dir::nowhere(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT }));
             app.status = Some(ordered_status());
             app.active_tree = Some("t".into());
-            app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, total_agents: 1, live_agents: 1, attention_count: 0 }];
+            app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, lead: None, total_agents: 1, live_agents: 1, attention_count: 0 }];
             app.agents = vec![agent("b-api", AgentState::Working)];
             app.tab = MainTab::Activity;
             app.activity.tree_id = Some("t".into());

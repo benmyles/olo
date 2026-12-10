@@ -1428,6 +1428,13 @@ OLO_ARMADA_SOCK=… jato test …`). Put before it, the slot is asked of the scr
 nothing listens: "cannot connect to `olo-armadad` at …", and nothing runs (activity-sort,
 2026-12-10).
 
+### A Claude Code lead in auto mode writes to another project only at the keyboard (2026-12-10, leads-talk)
+
+Asked by a message through Armada to `oa tell` another project's lead, a Claude Code lead in
+auto mode was refused by its classifier ("[Unsanctioned Communication]"), both leads of a live
+run alike; typed as `! oa tell …` in its own terminal, which the app's refusal panel asks for,
+it went. With Full Permissions there is no classifier.
+
 ### An Armada test window ran the Token Pool's probe as the account (2026-12-10, heard-left-test)
 
 An Armada test window that connected to a made-up host on this computer ran the Token Pool's

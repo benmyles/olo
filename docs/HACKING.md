@@ -39226,6 +39226,44 @@ skill says it once.
   is its named owner (`name_first_lead`). The app asks the same of its
   list (`project_lead`): Show Lead, and Launch Lead Agent… greyed, go to
   that one.
+- **Lead to lead** (request 100, 2026-12-10; Ben: "make it so that any
+  lead agent can message any other lead agent"). An agent acts in its
+  own project alone, but for one request: a project's lead may `oa
+  tell` another project's lead (`access::may_tell_across`, the `Tell`
+  arm of `authorize`, asked again in the engine of the agent a
+  `--reply-to` session finds). Each other case is refused, in words
+  that say what is allowed: an agent that isn't its project's lead (a
+  builder, a fork), told to ask its own; a person's terminal, told a
+  person writes from the app or an `oa` outside Armada; another
+  project's agent that isn't its lead, told who is; a project with no
+  lead, or none of that name; and `--relayed-from`, since a person's
+  words reach another project from the person. The message comes under
+  the sender's line as a peer's in its project does ("[Message from the
+  agent olo/olo-lead, …"). A project's lead is told at its start, with
+  its rules and by each harness's road (Claude Code's `SessionStart`,
+  Codex's developer instructions, Antigravity's rules folder, the first
+  message typed into Pi or a harness given them no other way), that
+  another project's lead is a peer whose requests it weighs and who
+  directs nothing (`hooks::PEERS_RULE`, in `agent_rules` when the agent
+  leads its project as it starts); no other agent is. It is told in
+  both projects' events (`peer_message`, the sender's naming `to_project` and `to`),
+  listed in the app's fleet with the other project named and nothing
+  drawn, and kept in the audit log (`tell_across`, both projects named).
+  Two leads answering each other for ever are held at
+  `LEADS_TALK_MOST` (20) messages between them, both ways, since a
+  person last wrote to either, counted in their inboxes whole by a
+  query of its own (`Db::messages_between_since_a_person`;
+  `leads_talk_left`, refused `leads_talk_bound`). A listing of an inbox
+  keeps its newest 200 entries, and a lead's builders fill that, so a
+  count from it lost both the other lead's messages and the person's.
+  Retention takes given entries older than each project's
+  `retention_days` out of the inbox (`purge_retention`): a message taken
+  out is no longer counted, and a person's message taken out no longer
+  lifts the hold. Messages within a project have no such bound. `oa project list` (`TreeList`) names each
+  project's lead (`TreeSummary::lead`, from `access::lead_of`, the rule
+  `tree_owner` keeps); to a lead it lists every project, another's
+  without its folder or what needs a person there, and to any other
+  agent its own alone.
 - **The news**: every app of the people's is told the projects again
   (`ServerPush::TreesUpdated`) when one is made, renamed, given another
   folder or a lead, or taken away; an older app skips the push. An

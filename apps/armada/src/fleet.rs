@@ -644,12 +644,22 @@ impl ArmadaApp {
             EventKind::PeerMessage | EventKind::RelayedMessage => {
                 let to = ev.handle.clone().unwrap_or_default();
                 let sender = ev.payload.get("envelope").and_then(|e| e.get("sender_agent")).and_then(|s| s.as_str()).map(str::to_owned);
-                let said = match &sender {
-                    Some(from) => olo_kit::tr!("{} → {}: message", from, to),
-                    None => olo_kit::tr!("You → {}: message", to),
-                };
-                let from = sender.map_or(End::Shore, |h| End::Spot(Spot::Agent(h)));
-                (Some((from, End::Spot(Spot::Agent(to)), false)), said)
+                // (Between two projects' leads: listed with the other project named, and
+                // nothing drawn, its other end not among this project's agents.)
+                let text = |k: &str| ev.payload.get(k).and_then(|v| v.as_str()).filter(|v| !v.is_empty());
+                let from_tree = ev.payload.get("envelope").and_then(|e| e.get("sender_tree")).and_then(|s| s.as_str()).filter(|t| !t.is_empty() && *t != ev.tree_id);
+                match (text("to_project").zip(text("to")), from_tree.zip(sender.as_deref())) {
+                    (Some((project, theirs)), _) => (None, olo_kit::tr!("{} → {}: message", to, format!("{project}/{theirs}"))),
+                    (None, Some((project, from))) => (None, olo_kit::tr!("{} → {}: message", format!("{project}/{from}"), to)),
+                    (None, None) => {
+                        let said = match &sender {
+                            Some(from) => olo_kit::tr!("{} → {}: message", from, to),
+                            None => olo_kit::tr!("You → {}: message", to),
+                        };
+                        let from = sender.map_or(End::Shore, |h| End::Spot(Spot::Agent(h)));
+                        (Some((from, End::Spot(Spot::Agent(to)), false)), said)
+                    }
+                }
             }
             EventKind::JobStarted | EventKind::JobFinished => {
                 // (The jobs and the slots they hold are not told of as they change: asked for.)
