@@ -1246,4 +1246,87 @@ mod tests {
             "sudo's refusal isn't said by its why:\n{stdout}"
         );
     }
+
+    /// The release's machine is given Olo's own limits (request 84), which
+    /// tools/publish-release.sh, a shell, can't read from olo-crash: it
+    /// writes them as numbers, each named by its constant, and each must be
+    /// the constant's (a limit changed in one and not the other would give
+    /// the release's tests other limits than every Olo computer has).
+    #[test]
+    fn the_release_machines_limits_are_olo_crashs() {
+        let named = |file: &str, constant: &str| -> u64 {
+            let script = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(file)).unwrap();
+            let mark = format!("  # olo_crash::{constant}");
+            let line = script
+                .lines()
+                .find(|l| l.ends_with(&mark))
+                .unwrap_or_else(|| panic!("{file} names no olo_crash::{constant}"));
+            let (_, value) = line.strip_suffix(&mark).and_then(|l| l.split_once('=')).unwrap();
+            value.trim().parse().unwrap_or_else(|_| panic!("{file}: {line}: not a number"))
+        };
+        assert_eq!(named("tools/publish-release.sh", "OPEN_FILES_LIMIT"), olo_crash::OPEN_FILES_LIMIT);
+        assert_eq!(named("tools/publish-release.sh", "INOTIFY_MOST"), olo_crash::INOTIFY_MOST);
+        assert_eq!(named("tools/publish-release.sh", "INOTIFY_QUEUED"), olo_crash::INOTIFY_QUEUED);
+        assert_eq!(named("tools/publish-release.sh", "FILE_MAX_MOST"), olo_crash::FILE_MAX_MOST);
+        // (And the suite's runner's, which its tests start with.)
+        assert_eq!(named("tools/dev/test-budget", "OPEN_FILES_LIMIT"), olo_crash::OPEN_FILES_LIMIT);
+    }
+
+    /// A suite's output as `tools/dev/test-budget --read` judges it: each failed test
+    /// named with the program it ran in, never lost to a passing test of the same name
+    /// in another program, whichever ran first (a release's one failed test was lost
+    /// so in four tries, 2026-12-10); a doc test's name with spaces counted and named;
+    /// a program said to have failed with none of its tests named, named itself; a
+    /// doctest failure taken as the doc tests it follows, whose crate's name isn't its
+    /// package's. The programs and paths are made up.
+    #[test]
+    fn the_suites_verdict_names_every_failed_test_with_its_program() {
+        let fern = "     Running unittests src/lib.rs (target/debug/deps/fern_tools-0123456789abcdef)\n\nrunning 2 tests\n\
+            test tests::the_same_name ... FAILED <0.010s>\ntest tests::another ... ok <0.001s>\n\nfailures:\n\n\
+            ---- tests::the_same_name stdout ----\nmade up\n\nfailures:\n    tests::the_same_name\n\n\
+            test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n\
+            error: test failed (/srv/made-up/target/debug/deps/fern_tools-0123456789abcdef)\n";
+        let moss = "     Running unittests src/lib.rs (target/debug/deps/moss_tools-fedcba9876543210)\n\nrunning 1 test\n\
+            test tests::the_same_name ... ok <0.002s>\n\n\
+            test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n";
+        let crashed = "     Running tests/sky.rs (target/debug/deps/sky-1111111111111111)\n\nrunning 1 test\n\
+            error: test failed (/srv/made-up/target/debug/deps/sky-1111111111111111)\n";
+        let doc = "   Doc-tests fernlib\n\nrunning 1 test\ntest src/lib.rs - Fern::new (line 3) ... FAILED <0.100s>\n\n\
+            test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s\n\n\
+            error: doctest failed, to rerun pass `-p fern-tools --doc`\n";
+        let dir = Path::new("/var/tmp").join(format!("olo-release-verdict-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let judged = |name: &str, output: String| -> (Option<i32>, String) {
+            let file = dir.join(name);
+            std::fs::write(&file, &output).unwrap();
+            let ran = std::process::Command::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/dev/test-budget"))
+                .arg("--read")
+                .arg(&file)
+                .output()
+                .unwrap();
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), output, "--read left {name} as it was");
+            (ran.status.code(), String::from_utf8_lossy(&ran.stdout).into_owned())
+        };
+        let failed = "tests::the_same_name, in fern_tools (unittests src/lib.rs)";
+        for (name, output) in [("failed-first", format!("{fern}{moss}")), ("passed-first", format!("{moss}{fern}"))] {
+            let (code, said) = judged(name, output);
+            assert_eq!(code, Some(1), "{name}: {said}");
+            assert!(said.contains("3 tests in"), "{name}: every test counted: {said}");
+            assert!(said.contains(&format!("failed (1):\n  {failed}\n")), "{name}: {said}");
+            assert!(said.contains(&format!("1 failing ({failed})")), "{name}: the verdict names it: {said}");
+            assert!(!said.contains("in moss_tools"), "{name}: {said}");
+        }
+        let (code, said) = judged("crashed", format!("{moss}{crashed}"));
+        assert_eq!(code, Some(1), "{said}");
+        assert!(said.contains("sky (tests/sky.rs) failed with none of its tests named failing"), "{said}");
+        let (code, said) = judged("doc", format!("{moss}{doc}"));
+        assert_eq!(code, Some(1), "{said}");
+        assert!(said.contains("2 tests in"), "{said}");
+        assert!(said.contains("src/lib.rs - Fern::new (line 3), in doc tests of fernlib"), "{said}");
+        assert!(!said.contains("none of its tests"), "the package's name in Cargo's line is the doc tests' it follows: {said}");
+        let (code, said) = judged("green", moss.to_string());
+        assert_eq!(code, Some(0), "{said}");
+        assert!(said.contains("no test or program in it is named failing"), "{said}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

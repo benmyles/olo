@@ -496,6 +496,9 @@ A host needs an address.
 A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
 Задание — это команда, которую хост выполняет для агента или для вас и которая длится дольше одного хода. Агенты запускают их командой oa job run.
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Choose one to see how it went and what it wrote, or a slot or lock under the list to see who holds it.
+Задание — это команда, которую хост выполняет для агента или для вас и которая длится дольше одного хода. Выберите задание, чтобы увидеть, как оно прошло и что вывело, или слот либо блокировку под списком, чтобы увидеть, кто их удерживает.
+
 A key with no name
 Ключ без имени
 
@@ -1450,8 +1453,8 @@ An agent is working here
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 Агент запускает экран, когда ему нужно графическое приложение или браузер (olo-screen start), и экран появляется здесь. Вы тоже можете запустить его ниже.
 
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
-Агент запускает экран, когда ему нужно графическое приложение или браузер (olo-screen start), и вы смотрите на него здесь вживую и можете взять управление. Введите имя ниже, чтобы запустить экран самому.
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+Агент запускает экран, когда ему нужно графическое приложение или браузер (olo-screen start), и вы смотрите на него здесь вживую и можете взять управление. Введите имя ниже, чтобы запустить свой экран вне проектов.
 
 An agent’s screens are filled from its project’s Vault.
 Экраны агента заполняются из Сейфа его проекта.
@@ -1696,6 +1699,9 @@ Archive
 Archive All
 Архивировать всё
 
+Archive All Ended
+Архивировать все завершённые
+
 Archive {} Chats
 Архивировать чаты ({})
 
@@ -1902,6 +1908,12 @@ Asking how Rex is set up there
 
 Asking it…
 Отправка запроса…
+
+Asking the host for its projects.
+Запрашиваем у хоста список его проектов.
+
+Asking the host for this project’s agents.
+Запрашиваем у хоста агентов этого проекта.
 
 Asking the host what screens it has.
 Запрашиваем у хоста список его экранов.
@@ -2701,6 +2713,9 @@ Cancel It
 Cancel Job
 Отменить задание
 
+Cancel Jobs…
+Отменить задания…
+
 Cancel Job…
 Отменить задание…
 
@@ -2719,11 +2734,29 @@ Cancel echo from the speakers
 Cancel the job {}?
 Отменить задание {}?
 
+Cancel {n} Jobs
+one: Отменить {n} задание
+few: Отменить {n} задания
+many: Отменить {n} заданий
+other: Отменить {n} задания
+
+Cancel {n} jobs?
+one: Отменить {n} задание?
+few: Отменить {n} задания?
+many: Отменить {n} заданий?
+other: Отменить {n} задания?
+
 Cancelled
 Отменено
 
 Cancelled the job {}.
 Задание {} отменено.
+
+Cancelled {n} jobs.
+one: Отменено {n} задание.
+few: Отменено {n} задания.
+many: Отменено {n} заданий.
+other: Отменено {n} задания.
 
 Cannot download olo-armadad on this host
 Не удаётся загрузить olo-armadad на этот хост
@@ -3619,6 +3652,9 @@ Connected.
 Connecting again…
 Повторное подключение…
 
+Connecting to Host…
+Подключение к хосту…
+
 Connecting to Telegram…
 Подключение к Telegram…
 
@@ -3900,6 +3936,9 @@ Couldn't search for devices.
 
 Couldn’t Inspect {}
 Не удалось проверить систему на {}
+
+Couldn’t Read Project
+Не удалось прочитать проект
 
 Couldn’t Sign In to {}@{}
 Не удалось войти на {}@{}
@@ -4441,6 +4480,24 @@ Delete this backup? The space only it took is freed; files other backups hold to
 Delete to the line's start
 Удалить до начала строки
 
+Delete {n} Screens
+one: Удалить {n} экран
+few: Удалить {n} экрана
+many: Удалить {n} экранов
+other: Удалить {n} экрана
+
+Delete {n} Screens…
+one: Удалить {n} экран…
+few: Удалить {n} экрана…
+many: Удалить {n} экранов…
+other: Удалить {n} экрана…
+
+Delete {n} screens?
+one: Удалить {n} экран?
+few: Удалить {n} экрана?
+many: Удалить {n} экранов?
+other: Удалить {n} экрана?
+
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 Удалить {} ({}) навсегда? Они не попадут в корзину, и восстановить их будет нельзя.
 
@@ -4452,6 +4509,9 @@ Delete {} Chats…
 
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
 Удалить выбранные чаты ({})? Их сообщения исчезнут из этой учётной записи{}. Это действие необратимо.
+
+Delete {} of {} Screens…
+Удалить {} из {} экранов…
 
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 Удалить «{}» ({}) навсегда? Объект не попадёт в корзину, и восстановить его будет нельзя.
@@ -4468,6 +4528,9 @@ Deleted in 1Password
 Deleted in 1Password but changed here: kept here, to be added back
 Удалено в 1Password, но изменено здесь. Местная версия сохранена и будет добавлена заново
 
+Deleted the screen {}.
+Экран {} удалён.
+
 Deleted the vault “{}” and its item.
 Сейф «{}» и запись в нём удалены.
 
@@ -4476,6 +4539,12 @@ Deleted the vault “{}” and its {} items.
 
 Deleted the vault “{}”.
 Сейф «{}» удалён.
+
+Deleted {n} screens.
+one: Удалён {n} экран.
+few: Удалено {n} экрана.
+many: Удалено {n} экранов.
+other: Удалено {n} экрана.
 
 Deleted:
 Удалено:
@@ -4503,9 +4572,6 @@ Deleting backups
 
 Deleting the backups’ folder in Google Drive
 Удаление папки с резервными копиями на Google Drive
-
-Deleting the screen didn’t work: {}
-Не удалось удалить экран: {}
 
 Deleting the unfinished backup
 Удаление неполной копии
@@ -5100,6 +5166,12 @@ Each box {} shows that Auto Approve may answer is answered Yes at once.
 
 Each cluster's cores change speed together; the governor decides how
 Ядра одного кластера меняют частоту вместе, по выбранной политике
+
+Each command acts on every job selected that it can. Choose one alone to see its output.
+Каждая команда действует на каждое выбранное задание, к которому применима. Чтобы увидеть вывод, выберите одно.
+
+Each command acts on every screen selected that it can. Choose one alone to watch it.
+Каждая команда действует на все выбранные экраны, к которым она применима. Выберите один, чтобы смотреть его.
 
 Each core ({})
 Каждое ядро ({})
@@ -7744,6 +7816,9 @@ Jitter:
 Job
 Задание
 
+Job {}
+Задание {}
+
 Job {} failed
 Задание {} не выполнено
 
@@ -8499,6 +8574,9 @@ Lock when the screen locks
 
 Lock when you walk away:
 Блокировать после ухода:
+
+Lock {}
+Блокировка {}
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 Заблокировано: Агент ▸ Прервать ({}) останавливает ход {}
@@ -9757,6 +9835,9 @@ No Agent Screens
 No Agent Selected
 Агент не выбран
 
+No Agent of {} Has a Screen
+Ни у одного агента проекта {} нет экрана
+
 No Conversation Yet
 Беседы пока нет
 
@@ -9982,6 +10063,9 @@ No host “{}”
 No in {} s
 «Нет» через {} с
 
+No jobs match among the newest {}.
+Среди последних {} подходящих заданий нет.
+
 No jobs match.
 Подходящих заданий нет.
 
@@ -10069,6 +10153,9 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 Записей экрана пока нет. Начните запись с помощью ⌘⇧6.
 
+No screens in {}
+Нет экранов в {}
+
 No screens yet.
 Экранов пока нет.
 
@@ -10114,8 +10201,14 @@ No, Exit
 No: it did no better ({}), so the weights before stay
 Нет: результат не улучшился ({}), сохранены прежние веса
 
+Nobody holds it.
+Никто не удерживает.
+
 Nobody is in the rex group.
 В группе rex никого нет.
+
+Nobody waits.
+Никто не ждёт.
 
 Noise
 Шум
@@ -10311,6 +10404,9 @@ Not imported: {}
 
 Not in a Repository
 Вне репозитория
+
+Not in a project
+Вне проектов
 
 Not in a vault
 Не в сейфе
@@ -11190,6 +11286,9 @@ Only an agent’s own screens are filled from the Vault: this one is the account
 
 Only an https:// address: one that can be listened in on could be changed on its way.
 Нужен адрес с https://. При передаче по незащищённому соединению содержимое могут подменить.
+
+Only files and pictures can be attached, not text or links.
+Прикрепить можно только файлы и изображения, но не текст или ссылки.
 
 Only on battery power
 Только при питании от батареи
@@ -12457,6 +12556,12 @@ Raise the limits on open files and file watches
 Ran for
 Время работы
 
+Ran {n} jobs again.
+one: Снова запущено {n} задание.
+few: Снова запущено {n} задания.
+many: Снова запущено {n} заданий.
+other: Снова запущено {n} задания.
+
 Range
 Диапазон
 
@@ -12510,6 +12615,9 @@ Reading /etc/hosts…
 
 Reading Activity…
 Чтение активности…
+
+Reading Project…
+Чтение проекта…
 
 Reading Your Password Store
 Чтение вашего хранилища паролей
@@ -14482,6 +14590,9 @@ Show in Activity Monitor
 Show in Context
 Показать в контексте
 
+Show in File Manager
+Показать в файловом менеджере
+
 Show in Folder
 Показать в папке
 
@@ -14692,6 +14803,9 @@ Signs in with:
 Sign…
 Подписать…
 
+Since
+Начало
+
 Since Startup
 С момента запуска
 
@@ -14748,6 +14862,9 @@ Sleeping
 
 Sleet
 Мокрый снег
+
+Slot {}
+Слот {}
 
 Slots
 Слоты
@@ -15190,6 +15307,15 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 Stop the upload: what came of it is taken away on the host.
 Остановить отправку: то, что уже пришло, удаляется с хоста.
 
+Stop {n} Screens
+one: Остановить {n} экран
+few: Остановить {n} экрана
+many: Остановить {n} экранов
+other: Остановить {n} экрана
+
+Stop {} of {} Screens
+Остановить {} из {} экранов
+
 Stop {} to choose its conversation.
 Остановите {}, чтобы выбрать его беседу.
 
@@ -15216,6 +15342,15 @@ Stopped before step {} of {} ({}). No further changes were made.
 
 Stopped part way, {}
 Остановлено до завершения, {}
+
+Stopped the screen {}.
+Экран {} остановлен.
+
+Stopped {n} screens.
+one: Остановлен {n} экран.
+few: Остановлено {n} экрана.
+many: Остановлено {n} экранов.
+other: Остановлено {n} экрана.
 
 Stopped · {}
 Остановлено · {}
@@ -16198,6 +16333,9 @@ The last install didn't go through.
 The last install didn't go through: {}
 Последняя установка не удалась: {}
 
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+Файлы последнего сообщения ещё помещаются в папку агента. Прикрепите ещё, когда они будут там.
+
 The last whole one was {}
 Последняя полная копия: {}
 
@@ -16549,6 +16687,9 @@ The {} wasn't changed: an administrator's password is needed.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
 Новые окна этих приложений открываются в назначенном пространстве на своём экране. Снимите отметку, чтобы окна снова открывались там, где вы работаете.
 
+Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.
+Их программы останавливаются там, где выполняются, а ждущие своей очереди больше не ждут. Выведенное сохраняется.
+
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 Окна этих приложений располагаются поверх мозаики и окна в режиме фокуса. Снимите отметку, чтобы снова укладывать окна приложения в мозаику.
 
@@ -16885,11 +17026,17 @@ Olo Agent Armada на этом хосте старее: обновите его 
 This host’s daemon is older than Run Again: update Olo there.
 Демон этого хоста старше функции «Запустить снова»: обновите Olo на нём.
 
+This host’s daemon is older than archiving jobs: update Olo there.
+Демон этого хоста старше архивирования заданий: обновите Olo на нём.
+
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 Демон этого хоста старше вида заданий: обновите Olo на нём, чтобы видеть здесь вывод заданий.
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 Демон этого хоста старше этого приложения и не умеет показывать папки. Обновите его через «Хосты… ▸ Настроить хост» или введите путь к папке.
+
+This host’s daemon names who holds it, not what each runs or since when: update Olo there for more.
+Демон этого хоста называет тех, кто удерживает, но не то, что каждый выполняет, и не с какого времени: обновите Olo на нём, чтобы видеть больше.
 
 This host’s kernel refused the new file-watch limits, as it does inside a container.
 Ядро этого хоста отклонило новые лимиты на отслеживание файлов, как оно делает внутри контейнера.
@@ -19384,6 +19531,9 @@ backing up
 behind
 отстаёт
 
+being controlled
+под управлением
+
 bell rang
 прозвучал звонок
 
@@ -19407,6 +19557,9 @@ busy
 
 by {}, of {}
 запустил {}, повтор {}
+
+by {}, {}
+{}, {}
 
 cancelled
 отменено
@@ -19597,6 +19750,9 @@ for the agent that asked for it, those above that agent, and the project’s lea
 for {}
 в течение {}
 
+free
+свободна
+
 from {}
 из {}
 
@@ -19626,6 +19782,9 @@ has notifications ({})
 
 has notifications ({}, the dot {}% full)
 есть уведомления ({}, точка заполнена на {}%)
+
+held
+удерживается
 
 here now and in 1Password at the next sync (after you review it)
 здесь — сразу, в 1Password — при следующей синхронизации после вашей проверки
@@ -19726,14 +19885,26 @@ it ended before all of it came
 it is a socket or a device, which can’t be copied
 это сокет или устройство, его нельзя скопировать
 
+it is another project’s
+он принадлежит другому проекту
+
+it is being controlled: it must be handed back first
+он под управлением: сначала его должны вернуть
+
 it is bigger than a pin’s picture can be
 оно больше, чем допускается для изображения пина
+
+it is no longer on the host
+его больше нет на хосте
 
 it is on a different volume from the Trash, so it can only be deleted
 объект находится на другом томе, поэтому его можно только удалить без корзины
 
 it took too long
 время ожидания истекло
+
+it was started again
+он был запущен снова
 
 its accounts are behind
 учётные записи отстают
@@ -20464,6 +20635,9 @@ few: за последние {n} секунды
 many: за последние {n} секунд
 other: за последние {n} секунды
 
+the newest {}
+последние {}
+
 the package {}
 пакет {}
 
@@ -20785,6 +20959,12 @@ few: Найдено событий: {n}
 many: Найдено событий: {n}
 other: Найдено событий: {n}
 
+{n} Jobs Selected
+one: Выбрано {n} задание
+few: Выбрано {n} задания
+many: Выбрано {n} заданий
+other: Выбрано {n} задания
+
 {n} More in Calendar…
 one: Ещё {n} в Календаре…
 few: Ещё {n} в Календаре…
@@ -20796,6 +20976,12 @@ one: {n} ключ SSH
 few: {n} ключа SSH
 many: {n} ключей SSH
 other: {n} ключа SSH
+
+{n} Screens Selected
+one: Выбран {n} экран
+few: Выбрано {n} экрана
+many: Выбрано {n} экранов
+other: Выбрано {n} экрана
 
 {n} Token Pool accounts can’t serve
 one: {n} учётная запись Token Pool не может работать
@@ -21049,6 +21235,12 @@ few: {n} часа назад
 many: {n} часов назад
 other: {n} часа назад
 
+{n} in other projects
+one: {n} в другом проекте
+few: {n} в других проектах
+many: {n} в других проектах
+other: {n} в других проектах
+
 {n} items
 one: {n} элемент
 few: {n} элемента
@@ -21096,6 +21288,18 @@ one: {n} задание
 few: {n} задания
 many: {n} заданий
 other: {n} задания
+
+{n} jobs archived: Archived in the Status filter lists them.
+one: {n} задание в архиве: его показывает «В архиве» в фильтре статуса.
+few: {n} задания в архиве: их показывает «В архиве» в фильтре статуса.
+many: {n} заданий в архиве: их показывает «В архиве» в фильтре статуса.
+other: {n} задания в архиве: их показывает «В архиве» в фильтре статуса.
+
+{n} jobs put back in the list.
+one: {n} задание возвращено в список.
+few: {n} задания возвращены в список.
+many: {n} заданий возвращено в список.
+other: {n} задания возвращены в список.
 
 {n} kept
 one: Оставлено {n}
@@ -21175,11 +21379,23 @@ few: из них {n} SSH-ключа
 many: из них {n} SSH-ключей
 other: из них {n} SSH-ключа
 
+{n} of them are being controlled: each can be stopped once it is handed back.
+one: {n} из них под управлением: его можно остановить, когда его вернут.
+few: {n} из них под управлением: каждый можно остановить, когда его вернут.
+many: {n} из них под управлением: каждый можно остановить, когда его вернут.
+other: {n} из них под управлением: каждый можно остановить, когда его вернут.
+
 {n} other private keys in ~/.ssh
 one: {n} другой закрытый ключ в ~/.ssh
 few: {n} других закрытых ключа в ~/.ssh
 many: {n} других закрытых ключей в ~/.ssh
 other: {n} другого закрытого ключа в ~/.ssh
+
+{n} other projects need you
+one: {n} другой проект ждёт вас
+few: {n} других проекта ждут вас
+many: {n} других проектов ждут вас
+other: {n} других проекта ждут вас
 
 {n} overdue
 one: {n} просроченная задача
@@ -21222,6 +21438,18 @@ one: {n} закреп просит вас взглянуть на него
 few: {n} закрепа просят вас взглянуть на них
 many: {n} закрепов просят вас взглянуть на них
 other: {n} закрепа просят вас взглянуть на них
+
+{n} pins wait for you
+one: {n} закреп ждёт вас
+few: {n} закрепа ждут вас
+many: {n} закрепов ждут вас
+other: {n} закрепа ждут вас
+
+{n} pins wait for your answer
+one: {n} закреп ждёт вашего ответа
+few: {n} закрепа ждут вашего ответа
+many: {n} закрепов ждут вашего ответа
+other: {n} закрепа ждут вашего ответа
 
 {n} pins you haven’t seen
 one: {n} непросмотренный закреп
@@ -21300,6 +21528,12 @@ one: {n} экран
 few: {n} экрана
 many: {n} экранов
 other: {n} экрана
+
+{n} screens are in other projects.
+one: {n} экран в другом проекте.
+few: {n} экрана в других проектах.
+many: {n} экранов в других проектах.
+other: {n} экрана в других проектах.
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: На приёмниках AirPlay виден {n} экран. Нажмите, чтобы приостановить или остановить показ.
@@ -21805,6 +22039,9 @@ Armada удалён: {}
 {} freed
 Освобождено {}
 
+{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
+{} отправятся в Корзину учётной записи на хосте, каждый со своей историей, профилем Chrome и всем, что он хранил.
+
 {} graphics:
 Графика {}:
 
@@ -22081,6 +22318,9 @@ Armada удалён: {}
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} не установлен на этом хосте, а без него не запустить {}: установите его там.
 
+{} isn’t on the host.
+{} нет на хосте.
+
 {} isn’t removed.
 {} не удалён.
 
@@ -22242,6 +22482,9 @@ Armada удалён: {}
 
 {} of {} freed
 Освобождено {} из {}
+
+{} of {} in use
+Занято {} из {}
 
 {} of {} pages
 Страниц: {} из {}
@@ -22491,6 +22734,12 @@ Armada удалён: {}
 
 {} was turned on.
 Включено: {}.
+
+{} wasn’t deleted: {}.
+{} не удалён: {}.
+
+{} wasn’t stopped: {}.
+{} не остановлен: {}.
 
 {} were not imported. “{}”: {}
 Не импортированы: {}. «{}»: {}
@@ -22840,6 +23089,9 @@ Token Pool на {} — от более старого Olo. Обновите ег
 {}’s command is taken off:
 Команда {} снимается:
 
+{}’s command, not a job
+Команда {}, не задание
+
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 Беседа {} выбирается здесь, когда на хосте будет эта версия Olo Agent Armada.
 
@@ -23184,6 +23436,9 @@ StyledEdit не может прочитать изображение «{}».
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 «{}», возможно, закрыто: Olo Rex Client не смог это подтвердить.
+
+“{}” needs you
+«{}» ждёт вас
 
 “{}” no longer has a “{}” field: choose another field.
 У «{}» больше нет поля «{}»: выберите другое поле.

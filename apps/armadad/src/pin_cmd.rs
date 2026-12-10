@@ -334,6 +334,28 @@ pub fn print(pins: &[PinInfo]) {
         if let Some(a) = &pin.attention {
             println!("    asking for the person ({}, {}): {}", a.by, crate::cli::ago(a.since), a.why);
         }
+        // (What it waits on the person for, by its kind's data: counted on their tab until
+        // it is answered, and whether they were told of all of it.)
+        if let Some(w) = &pin.waits {
+            let what = match (w.on, w.open) {
+                (olo_armada_proto::PinWaitsOn::Approval, _) => "waits for the person’s approval".to_owned(),
+                (_, 1) => "waits for the person’s answer to 1 question".to_owned(),
+                (_, n) => format!("waits for the person’s answers to {n} questions"),
+            };
+            let untold = usize::try_from(w.open).unwrap_or(usize::MAX).saturating_sub(w.told.len());
+            // (When the daemon tells them, by its clock; a daemon from before says nothing.)
+            let when = match w.tell_at.map(|at| (at - olo_armada_proto::now_ms() + 59_999) / 60_000) {
+                Some(min) if min <= 0 => " now".to_owned(),
+                Some(min) => format!(" in {min} min"),
+                None => String::new(),
+            };
+            let told = match untold {
+                0 => String::new(),
+                1 => format!(" (1 not told yet: the daemon tells the person{when}, once the pin and its agent may ask again)"),
+                n => format!(" ({n} not told yet: the daemon tells the person{when}, once the pin and its agent may ask again)"),
+            };
+            println!("    {what}{told}");
+        }
         // (Each press, the newest first: who, what, when, what became of it, and its answer.)
         for p in pin.presses.iter().rev() {
             let fate = match (&p.failed, &p.receipt) {
@@ -801,6 +823,7 @@ mod tests {
                     temp_agents_refused: None,
                     temp_clean_days: None,
                     activity: false,
+                    activity_sort: false,
                     message_files: false,
                     sent_about: false,
                     waits_held: None,
@@ -816,6 +839,7 @@ mod tests {
                     pin_files: 0,
                     pin_kinds: 0,
                     pin_attach: 0,
+                    job_archive: false,
                 };
                 let reply = RpcReply::ok(env.id, ResponseData::DaemonStatus(status));
                 // (Told before it is answered: `oa` goes on once it is.)

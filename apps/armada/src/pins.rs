@@ -72,6 +72,11 @@ pub struct PinsPane {
     checks: HashMap<(String, String), bool>,
     choices: HashMap<(String, String), usize>,
     tables: HashMap<(String, usize), ListModel>,
+    /// How the person sorted each pin's table, by its list's id ("pin/PROJECT/PIN/table-N":
+    /// neither a project's id nor a pin's name has a "/"): the title of the column as its
+    /// agent gave it, and ascending (kept with the window's other tables' sorts). A pin's
+    /// go when its project's pins come without it; another project's stay.
+    pub(crate) sorts: std::collections::BTreeMap<String, (String, bool)>,
     scroll: ScrollHandle,
     /// The pins' pictures, fetched and made.
     pub(crate) pictures: PinPictures,
@@ -323,6 +328,11 @@ const MOST_RUNS_SAID: usize = 56;
 const COPIED_FOR: std::time::Duration = std::time::Duration::from_secs(2);
 
 impl PinsPane {
+    /// The pane as the window was left: its tables sorted as the person had them.
+    pub(crate) fn sorted(sorts: std::collections::BTreeMap<String, (String, bool)>) -> PinsPane {
+        PinsPane { sorts, ..Default::default() }
+    }
+
     /// The pins' text fields ([`ArmadaApp::edit_field`]).
     pub(crate) fn fields(&self) -> impl Iterator<Item = &Child<TextField>> {
         self.fields.values()
@@ -379,6 +389,9 @@ pub enum PinsMsg {
     DrawnAgain(u64, f32, f32, usize),
     /// Where a pin sits, the person's choice: across the whole tab, or in the columns.
     Place(String, bool),
+    /// A pin's table sorted by the person (its list's id): by the column of that title,
+    /// and ascending; none, as its agent gave it.
+    TableSorted(String, Option<(String, bool)>),
     Typed,
     /// A pin's files saved, opened or shown (`pin_files`).
     Files(FilesMsg),
@@ -505,6 +518,13 @@ impl ArmadaApp {
     pub(crate) fn pins_message(&mut self, msg: PinsMsg, cx: &mut Cx<Self>) {
         match msg {
             PinsMsg::Typed => {}
+            PinsMsg::TableSorted(id, sort) => {
+                match sort {
+                    Some(sort) => self.pins_pane.sorts.insert(id, sort),
+                    None => self.pins_pane.sorts.remove(&id),
+                };
+                cx.invalidate();
+            }
             PinsMsg::Files(msg) => self.pin_files_message(msg, cx),
             PinsMsg::Check(pin, id, on) => {
                 self.pins_pane.checks.insert((pin, id), on);
@@ -1000,6 +1020,12 @@ impl ArmadaApp {
         self.pins_pane.pressed.retain(|(of, _, _), pressed| pins.iter().any(|p| p.name == *of && (p.updated_at, p.data_updated_at) == pressed.stamps));
         self.pins_pane.commands.retain(|(of, _), _| pins.iter().any(|p| p.name == *of));
         self.pins_pane.times.retain(|(of, _, _), _| pins.iter().any(|p| p.name == *of));
+        // (The sorts of this project's pin tables whose pins are gone, gone with them: a new
+        // pin of the same name starts as its agent orders it. Other projects' are kept.)
+        if let Some(tree) = self.active_tree.as_deref() {
+            let here = format!("pin/{tree}/");
+            self.pins_pane.sorts.retain(|id, _| id.strip_prefix(&here).is_none_or(|rest| pins.iter().any(|p| rest.starts_with(&format!("{}/", p.name)))));
+        }
         self.attached_kept(cx);
     }
 
@@ -1623,34 +1649,68 @@ impl PinsPane {
                     return note(olo_kit::words::tr("(A table needs \"columns\".)").into());
                 }
                 let table_w = width - 4.0 - olo_kit::widgets::SCROLL_BAR;
+                // (Each column at least as wide as its title is drawn when the table is
+                // sorted by it, bold with the arrow (`Column::fits_title`): the width its
+                // agent gave, else 48. A burndown's "Points", given 56, read "Poi…" sorted.)
+                let least: Vec<f32> = columns.iter().map(|c| Column::new(clean(&c.0, MOST_LABEL), c.2.unwrap_or(TABLE_COLUMN_LEAST)).fits_title().width).collect();
                 // (Columns that don't fit at their least are dropped from the right, and
-                // said under it: at least 48 each, a wide table ran out of its box. The
-                // grid block is the table that wraps.)
+                // said under it: a wide table ran out of its box. The grid block is the
+                // table that wraps.)
                 let mut kept = columns.len();
-                while kept > 1 && columns[..kept].iter().map(|c| c.2.unwrap_or(TABLE_COLUMN_LEAST)).sum::<f32>() > table_w {
+                while kept > 1 && least[..kept].iter().sum::<f32>() > table_w {
                     kept -= 1;
                 }
                 let dropped: Vec<String> = columns[kept..].iter().map(|c| clean(&c.0, 40)).collect();
                 let columns = &columns[..kept];
-                let fixed: f32 = columns.iter().filter_map(|c| c.2).sum();
-                let free = columns.iter().filter(|c| c.2.is_none()).count().max(1) as f32;
-                let share = ((table_w - fixed) / free).max(TABLE_COLUMN_LEAST);
+                // (Those given no width share the rest evenly, one whose title needs more
+                // than its share given that and the others sharing what is left.)
+                let mut room = table_w - (0..kept).filter(|&i| columns[i].2.is_some()).map(|i| least[i]).sum::<f32>();
+                let mut at_least = vec![false; kept];
+                let share = loop {
+                    let sharing: Vec<usize> = (0..kept).filter(|&i| columns[i].2.is_none() && !at_least[i]).collect();
+                    let share = room / sharing.len().max(1) as f32;
+                    match sharing.into_iter().find(|&i| least[i] > share) {
+                        Some(i) => {
+                            at_least[i] = true;
+                            room -= least[i];
+                        }
+                        None => break share.max(TABLE_COLUMN_LEAST),
+                    }
+                };
                 let cols: Vec<Column> = columns
                     .iter()
-                    .map(|(title, _, w, right)| {
-                        let title = clean(title, MOST_LABEL);
-                        if *right { Column::new(title, w.unwrap_or(share)).right() } else { Column::new(title, w.unwrap_or(share)) }
+                    .enumerate()
+                    .map(|(i, (title, _, w, right))| {
+                        let column = Column::new(clean(title, MOST_LABEL), if w.is_some() || at_least[i] { least[i] } else { share });
+                        if *right { column.right() } else { column }
                     })
                     .collect();
                 let model = self.tables.entry((pin.name.clone(), *count)).or_insert_with(|| ListModel::new(false)).clone();
                 let rows_shown = rows.len().clamp(1, prop_number(block, data, "show").map_or(6, |n| n as usize).clamp(1, 20));
-                let cells = rows.clone();
-                let list = ColumnListView::new(cx, format!("pin-{}-table-{}", pin.name, *count), &model, cols, rows.len(), move |_: &H, cell: &mut Cell, g: &mut Painter| {
-                    if let Some(text) = cells.get(cell.row).and_then(|row| row.get(cell.column)) {
+                // (Sorted by a click on a column's title, the sort kept by the title its agent
+                // gave it: a column of numbers as numbers ("9" before "10", "-2" before "1.5"),
+                // any other as words, a cell with nothing in it last.)
+                let id = format!("pin/{}/{}/table-{}", pin.tree_id, pin.name, *count);
+                let titles: Vec<String> = columns.iter().map(|c| clean(&c.0, MOST_LABEL)).collect();
+                model.state_mut().sort = self.sorts.get(&id).and_then(|(title, up)| titles.iter().position(|t| t == title).map(|column| (column, *up)));
+                // (Whether the column sorted by is one of numbers, read once a sort, the first
+                // time a row's key is asked: never where the table isn't sorted.)
+                let numbers = std::cell::OnceCell::new();
+                model.sort_rows(cx, rows.len(), |row, column| {
+                    let text = rows[row].get(column).map_or("", String::as_str);
+                    let numbers = *numbers.get_or_init(|| rows.iter().filter_map(|row| row.get(column)).filter(|text| !text.trim().is_empty()).all(|text| table_number(text).is_some()));
+                    if numbers { table_number(text).map_or(SortKey::None, SortKey::Number) } else { crate::sort_text(text) }
+                });
+                let (cells, order) = (rows.clone(), model.clone());
+                let list = ColumnListView::new(cx, id.clone(), &model, cols, rows.len(), move |_: &H, cell: &mut Cell, g: &mut Painter| {
+                    if let Some(text) = cells.get(order.app_row(cell.row)).and_then(|row| row.get(cell.column)) {
                         cell.text(g, text.clone());
                     }
                 })
                 .empty_text("Nothing yet.");
+                let sorted = model.clone();
+                let list =
+                    list.on_sort(cx.msg_with(move |_: &()| H::pin_msg(PinsMsg::TableSorted(id.clone(), sorted.state().sort.and_then(|(column, up)| titles.get(column).map(|t| (t.clone(), up)))))));
                 let table = div().h(px(olo_kit::widgets::list_height(rows_shown, m::LIST_ROW, true))).w_full().flex_shrink_0().child(list);
                 if dropped.is_empty() {
                     return table.into_element();
@@ -2290,6 +2350,13 @@ fn collect_selects(block: &Value, data: Option<&Value>, into: &mut HashMap<Strin
     }
 }
 
+/// A pin table's cell as a number, where it is one: "1.5", "-2", "+3", "42%".
+fn table_number(text: &str) -> Option<f64> {
+    let text = text.trim();
+    let text = text.strip_suffix('%').unwrap_or(text).trim_end();
+    text.strip_prefix('+').unwrap_or(text).parse::<f64>().ok().filter(|n| n.is_finite())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2453,7 +2520,7 @@ mod tests {
     /// [`conn_to`], an answer waited for `wait`: shorter than the app's, for an answer the
     /// daemon may hold past it.
     fn conn_within(sock: &std::path::Path, wait: Duration) -> Arc<crate::transport::ArmadaConn> {
-        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let user = UserIdentity { handle: "zoe".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         Arc::new(crate::transport::ArmadaConn::LocalUnix { sock_path: sock.to_owned(), user, next_id: Default::default(), wait })
     }
 
@@ -3053,6 +3120,104 @@ mod tests {
                 panic!("a row pressed twice asked twice");
             }
         }
+        window.close();
+    }
+
+    /// Agent Pins' count of the pins that want the person: each pin once, whether its agent
+    /// asks or its kind's data waits on their answer (the daemon's `waits`), in amber, with
+    /// words that fit what is counted; a pin that waits on nothing is no count. (Faults: an
+    /// outstanding decision never counted, Ben 2026-12-10; a pin that waits and asks counted
+    /// twice; a tip that says "asks you to look" of pins waiting for an answer.)
+    #[test]
+    fn a_pin_that_waits_on_the_person_counts_once_on_the_tab_in_words_that_fit() {
+        let _lint = olo_kit::lint::Lint::new();
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1200.0, 720.0), |cx| {
+            let mut app = on_pins(Vec::new(), None, cx);
+            app.tab = MainTab::Agent;
+            app
+        });
+        let named = |name: &str| PinInfo { name: name.into(), title: name.into(), ..decisions(1) };
+        let waits = |name: &str| PinInfo { waits: Some(olo_armada_proto::PinWaits { on: olo_armada_proto::PinWaitsOn::Answer, open: 1, told: Default::default(), asked: None, tell_at: None }), ..named(name) };
+        let asks = |pin: PinInfo| PinInfo { attention: Some(olo_armada_proto::PinAttention { why: "Release v2 waits for your Go".into(), by: "b-x".into(), since: 2, ask_id: "a1".into() }), ..pin };
+        let badge = |pins: Vec<PinInfo>| {
+            ask(&window, move |app, cx| {
+                app.pins_came(pins, cx);
+                let (badges, tips) = app.tab_badges();
+                (badges[MainTab::Pins.index()].clone().map(|(n, ink)| (n.to_string(), ink == crate::WARNING_AMBER)), tips[MainTab::Pins.index()].as_ref().map(|t| t.to_string()))
+            })
+        };
+        let amber = |n: &str, tip: &str| (Some((n.to_owned(), true)), Some(tip.to_owned()));
+        assert_eq!(badge(vec![waits("db")]), amber("1", "1 pin waits for your answer"));
+        assert_eq!(badge(vec![waits("db"), waits("ci")]), amber("2", "2 pins wait for your answer"));
+        assert_eq!(badge(vec![asks(waits("db"))]), amber("1", "1 pin waits for your answer"), "a pin that waits and asks counted twice");
+        assert_eq!(badge(vec![waits("db"), asks(named("deploy"))]), amber("2", "2 pins wait for you"));
+        assert_eq!(badge(vec![asks(decisions(1))]), amber("1", "1 pin asks you to look at it"));
+        assert_eq!(badge(vec![decisions(1)]), (None, None), "a pin with buttons that waits on nothing");
+        window.close();
+    }
+
+    /// What asks for the person on Agent Pins is said in a desktop note in its own words: a
+    /// pin of a project not shown, from its event (Activity lists the project shown alone),
+    /// with that project's name; one of the project shown, by Activity alone; one pinned as
+    /// it asks, the ask alone. (Faults: nothing told the person of a pin asking in a
+    /// project not shown, 2026-12-10; a pin pinned as it asks said as "2 new items on Agent
+    /// Pins".)
+    #[test]
+    fn a_pin_that_asks_is_said_in_a_note_of_its_own_words_from_any_project() {
+        let _lint = olo_kit::lint::Lint::new();
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1200.0, 720.0), |cx| {
+            let mut app = on_pins(Vec::new(), None, cx);
+            app.trees = vec![crate::projects::test_host::project("t", "Website", 1), crate::projects::test_host::project("site", "Billing", 1)];
+            app.tab = MainTab::Agent;
+            app
+        });
+        let asked = |tree: &str, name: &str| olo_armada_proto::ArmadaEvent {
+            seq: 9,
+            ts: 1,
+            tree_id: tree.into(),
+            agent_id: None,
+            handle: Some("b-x".into()),
+            kind: olo_armada_proto::EventKind::PinAsked,
+            summary: format!("b-x waits for your answer on the pin “{name}”: Which database?"),
+            payload: serde_json::json!({ "name": name, "title": name, "why": "Which database?", "ask_id": "a1", "waits": "answer" }),
+            last_message: None,
+        };
+        let said = |window: &WindowHandle<ArmadaApp>| {
+            let until = std::time::Instant::now() + crate::projects::test_host::WAIT;
+            loop {
+                let said = ask(window, |app, _| std::mem::take(&mut app.arrivals.said));
+                if !said.is_empty() || std::time::Instant::now() > until {
+                    return said;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        let (billing, website) = (asked("site", "db"), asked("t", "ci"));
+        ask(&window, move |app, cx| {
+            app.message(Msg::Push(Box::new(olo_armada_proto::ServerPush::Event(billing))), cx);
+            app.message(Msg::Push(Box::new(olo_armada_proto::ServerPush::Event(website))), cx);
+        });
+        assert_eq!(said(&window), vec![("b-x waits for your answer on the pin “db”: Which database?".to_owned(), "Billing".to_owned())]);
+
+        // (Pinned as it asks: the ask's words.)
+        ask(&window, |app, cx| {
+            let host = app.host_key();
+            let arrival = |title: &str, asks: bool| crate::arrivals::Arrival {
+                host: host.clone(),
+                tree_id: "site".into(),
+                tab: MainTab::Pins,
+                also: None,
+                item_id: "deploy".into(),
+                from: "b-x".into(),
+                title: title.into(),
+                body: "Billing".into(),
+                asks,
+            };
+            let many: crate::arrivals::Many = |arrivals| (format!("{} new items on Agent Pins", arrivals.len()), String::new());
+            app.arrived(arrival("b-x pinned “deploy”", false), many, cx);
+            app.arrived(arrival("b-x asks you to look at the pin “deploy”: Go?", true), many, cx);
+        });
+        assert_eq!(said(&window), vec![("b-x asks you to look at the pin “deploy”: Go?".to_owned(), "Billing".to_owned())]);
         window.close();
     }
 

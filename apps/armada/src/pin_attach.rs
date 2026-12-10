@@ -124,7 +124,7 @@ impl PinsPane {
         if let Some(said) = said {
             under = under.child(olo_kit::widgets::inline_error(said));
         }
-        // (A drop counts here alone: nothing else in the tab takes one.)
+        // (A drop on the block is for it alone: the bar at the tab's foot takes its own.)
         let (dropped, keyed) = (of.clone(), of);
         col.child(under)
             .on_drop(cx.msg_with(move |paths: &ExternalPaths| H::pin_msg(PinsMsg::Attach(AttachMsg::Dropped(dropped.clone(), paths.paths().to_vec())))))

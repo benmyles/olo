@@ -90,6 +90,63 @@ pub fn all() -> impl Iterator<Item = &'static Kind> {
     KINDS.iter().chain(ASKING)
 }
 
+/// What a pin of a kind waits on the person for ([`waiting`]): each thing by its key, with
+/// its words (a question; a plan's summary, or nothing).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Waiting {
+    pub on: crate::PinWaitsOn,
+    pub items: Vec<(String, String)>,
+}
+
+/// What a pin of kind `kind` waits on the person for, read from its `data`; none where it
+/// waits on nothing. A decision waits while a question has no `answer`, each question
+/// keyed by its `id`, else its words; a plan until it is `approved` (keyed `plan`: a new
+/// version of it is no new question, and its agent asks again with `--attention`). No
+/// other kind waits: a checklist is ticked at the person's pace, a job's Stop is theirs to
+/// choose, and an alert's agent asks (`--attention`) where it can't wait.
+pub fn waiting(kind: &str, data: &Value) -> Option<Waiting> {
+    let words = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or_default().to_owned();
+    let (on, items) = match kind {
+        "decision" => {
+            let open = data.get("questions").and_then(Value::as_array).into_iter().flatten().filter(|q| !answered(q.get("answer")));
+            (crate::PinWaitsOn::Answer, open.map(|q| (question_key(q), words(q.get("question")))).collect::<Vec<_>>())
+        }
+        "plan" if data.get("approved").and_then(Value::as_bool) != Some(true) => (crate::PinWaitsOn::Approval, vec![("plan".to_owned(), words(data.get("summary")))]),
+        _ => return None,
+    };
+    (!items.is_empty()).then_some(Waiting { on, items })
+}
+
+/// The key of what a press of `action` answers on a pin of kind `kind` with `data`, where
+/// it is one of [`waiting`]'s: a decision's `choose:QUESTION:CHOICE` (its question by its
+/// `id`, else its place), anything pressed on a plan.
+pub fn waiting_answered_by(kind: &str, data: &Value, action: &str) -> Option<String> {
+    match kind {
+        "decision" => {
+            let question = action.strip_prefix("choose:")?.rsplit_once(':')?.0;
+            let questions = data.get("questions")?.as_array()?;
+            let by_id = questions.iter().find(|q| q.get("id").and_then(Value::as_str).is_some_and(|id| !id.is_empty() && id == question));
+            let q = by_id.or_else(|| question.parse::<usize>().ok().and_then(|i| questions.get(i)).filter(|q| !q.get("id").and_then(Value::as_str).is_some_and(|id| !id.is_empty())))?;
+            Some(question_key(q))
+        }
+        "plan" => Some("plan".to_owned()),
+        _ => None,
+    }
+}
+
+/// A decision's question's key: its `id`, else its words.
+fn question_key(q: &Value) -> String {
+    match q.get("id").and_then(Value::as_str).filter(|id| !id.is_empty()) {
+        Some(id) => id.to_owned(),
+        None => q.get("question").and_then(Value::as_str).unwrap_or_default().to_owned(),
+    }
+}
+
+/// Whether an `answer` is there: anything but absent, null or "".
+fn answered(answer: Option<&Value>) -> bool {
+    !matches!(answer, None | Some(Value::Null)) && answer.and_then(Value::as_str) != Some("")
+}
+
 impl Kind {
     fn file(&self, text: &str, what: &str) -> Value {
         serde_json::from_str(text).unwrap_or_else(|e| panic!("the {} kind's {what} isn't JSON: {e}", self.name))

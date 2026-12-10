@@ -59,6 +59,10 @@ use crate::attachments::{AttachFor, Attached, Attachments};
 
 /// The most lines the bar grows to before it scrolls.
 const MOST_LINES: usize = 5;
+/// How far outside its controls the bar's outline is drawn while files are dragged over it
+/// (`olo_kit::dnd::taking`): its line two points wide, two points clear of them, inside the
+/// room round the bar.
+const DROP_OUT: f32 = 4.0;
 
 /// The least the pins keep over the Agent Pins tab's bar: a pin's title, two lines of it and
 /// its foot, in their well.
@@ -139,6 +143,14 @@ pub struct MessageRow {
     /// Whom the bar named (its hint) when it was last drawn: whom Send writes to, whoever
     /// is shown, or selected, by the time it is handled.
     named: Option<MessageTo>,
+    /// Why nobody is, where it names nobody: its hint's first words.
+    nobody: Option<String>,
+    /// What is dragged over it now: files it would attach (it outlines itself), or why it
+    /// won't take what it is (said in its line).
+    dragged: Option<Result<(), String>>,
+    /// Why what was last dropped on it wasn't attached, said in its line until the person
+    /// types, sends, attaches or drags something else over it.
+    refused: Option<String>,
 }
 
 impl MessageRow {
@@ -150,7 +162,7 @@ impl MessageRow {
             TextFieldEvent::Entered => this.message(Msg::Message(MessageMsg::Send(from)), cx),
             TextFieldEvent::Changed | TextFieldEvent::Typed(_) => this.message(Msg::Message(MessageMsg::Typed(from)), cx),
         });
-        MessageRow { field, scroll, drafts, holds: None, said: None, attached: Attachments::default(), parked: HashMap::new(), uploading: None, named: None }
+        MessageRow { field, scroll, drafts, holds: None, said: None, attached: Attachments::default(), parked: HashMap::new(), uploading: None, named: None, nobody: None, dragged: None, refused: None }
     }
 
     /// Every agent's draft, the one in the field too: what an in-place reload keeps.
@@ -330,7 +342,21 @@ impl ArmadaApp {
                 (lead, None, false, 0)
             }
         };
-        self.message_row_mut(from).named = to.clone();
+        // (With nobody to write to, why: the hint's words, longest first; Attach… says the
+        // first too, and so does a drop of files.)
+        let nobody = to.is_none().then(|| match self.project_command_lead() {
+            Some(lead) => vec![
+                olo_kit::tr!("{}, the project’s lead, is a command, not an agent: it takes no messages.", lead.handle).to_owned(),
+                olo_kit::tr!("{} is a command: it takes no messages", lead.handle).to_owned(),
+            ],
+            None => {
+                let launch = olo_kit::words::menu_path(&["Project", "Launch Lead Agent…"]);
+                vec![olo_kit::tr!("No lead to message in this project: {} starts one.", launch).to_owned(), olo_kit::tr!("No lead to message in this project").to_owned()]
+            }
+        });
+        let row = self.message_row_mut(from);
+        row.named = to.clone();
+        row.nobody = nobody.as_ref().map(|hints| hints[0].clone());
         let handle = to.as_ref().map_or("", |to| to.handle.as_str());
         let me = self.config.user.handle.clone();
         let refused = to.as_ref().is_some_and(|to| self.agents.iter().any(|a| a.tree_id == to.tree_id && a.handle == to.handle && a.refused.is_some()));
@@ -355,18 +381,9 @@ impl ArmadaApp {
         // is; with nobody to write to, why.)
         let about_said = selected > 0 && self.status.as_ref().is_some_and(|s| s.sent_about);
         let pins_said = from == MessageFrom::Pins && self.status.as_ref().is_some_and(|s| s.sent_about);
-        let hints = if to.is_none() {
-            // (A lead that is a command is there, and takes no messages: no lead to start.)
-            match self.project_command_lead() {
-                Some(lead) => vec![
-                    olo_kit::tr!("{}, the project’s lead, is a command, not an agent: it takes no messages.", lead.handle).to_owned(),
-                    olo_kit::tr!("{} is a command: it takes no messages", lead.handle).to_owned(),
-                ],
-                None => {
-                    let launch = olo_kit::words::menu_path(&["Project", "Launch Lead Agent…"]);
-                    vec![olo_kit::tr!("No lead to message in this project: {} starts one.", launch).to_owned(), olo_kit::tr!("No lead to message in this project").to_owned()]
-                }
-            }
+        // (A lead that is a command is there, and takes no messages: no lead to start.)
+        let hints = if let Some(nobody) = nobody {
+            nobody
         } else if pins_said {
             vec![olo_kit::tr!("Message {} about the pins: it’s told which this tab shows…", handle), olo_kit::tr!("Message {} about the pins…", handle), olo_kit::tr!("Message {}…", handle)]
         } else if about_said {
@@ -465,6 +482,13 @@ impl ArmadaApp {
             (_, None) if typing && (has_text || has_files) => hints.first().cloned(),
             _ => None,
         };
+        // (What is dragged over it that it won't take, or what was dropped on it and wasn't
+        // attached: why, over the rest, while it is so.)
+        let over = match (&row.dragged, &row.refused) {
+            (Some(Err(why)), _) | (_, Some(why)) => Some(why.clone()),
+            _ => over,
+        };
+        let taking = matches!(row.dragged, Some(Ok(())));
         let over_h = over.as_ref().map_or(0.0, |words| {
             let width = f32::from(style::text_width(SharedString::from(words.clone()), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)));
             let room = (avail_w - m::LABEL_ROW - m::TIGHT).max(1.0);
@@ -486,7 +510,76 @@ impl ArmadaApp {
         if matches!(from, MessageFrom::Agent) {
             self.message_lines = lines;
         }
-        (div().flex().flex_col().gap(px(m::TIGHT)).w_full().flex_shrink_0().children(stopped).children(attachments).child(line).into_element(), field_h + over_h + attached_h)
+        // (Files dropped anywhere on it are attached: on its field, on Attach… or Send, on what
+        // is attached, in the gaps between. While what it takes is dragged over it, it outlines
+        // itself, as the kit's drop targets do, a little outside its controls; what it won't
+        // take, it says why in its line, at once and, dropped, until the person goes on.)
+        let bar = div()
+            .relative()
+            .flex()
+            .flex_col()
+            .gap(px(m::TIGHT))
+            .w_full()
+            .flex_shrink_0()
+            .children(stopped)
+            .children(attachments)
+            .child(line)
+            .children(taking.then(|| olo_kit::dnd::taking(DROP_OUT)))
+            .on_drop(cx.msg_with(move |paths: &olo_kit::ExternalPaths| Msg::Attach(crate::attachments::AttachMsg::Dropped(AttachFor::Bar(from), paths.paths().to_vec()))))
+            .on_hover(cx.listener(move |app: &mut ArmadaApp, over: &bool, cx| {
+                let offer = over.then(|| cx.drop_offer().cloned()).flatten();
+                app.bar_dragged_over(from, offer, cx);
+            }));
+        (bar.into_element(), field_h + over_h + attached_h)
+    }
+
+    /// Why the bar takes no files now, in its words (None: it takes them): Attach… is off
+    /// for it and its tip says it, and so does the bar's line for files dropped on it.
+    pub(crate) fn bar_refuses_files(&self, from: MessageFrom) -> Option<String> {
+        let row = self.message_row(from);
+        let Some(to) = &row.named else { return Some(row.nobody.clone().unwrap_or_default()) };
+        if self.conn.is_none() {
+            return Some(olo_kit::tr!("Not connected to olo-armadad.").to_owned());
+        }
+        if !self.status.as_ref().is_some_and(|s| s.message_files) {
+            return Some(olo_kit::tr!("This host’s Olo Agent Armada is older: to send files with a message, update it with {}.", olo_kit::words::menu_path(&["Armada", "Set Up This Host Again…"])));
+        }
+        if to.cli == CliKind::Command {
+            return Some(olo_kit::tr!("A program is given your words alone: files go with a message to an agent.").to_owned());
+        }
+        if self.message_uploading(from) {
+            return Some(olo_kit::tr!("The last message’s files are still being put in the agent’s folder. Attach more once they are.").to_owned());
+        }
+        None
+    }
+
+    /// What is dragged over the bar as its pointer comes over it (`offer`: what is dragged,
+    /// none for the pointer alone) or leaves (none): files it would attach outline it, and
+    /// anything else is said, with why, in its line. (A drag of this program's own isn't
+    /// handed to it: none is shown.)
+    pub(crate) fn bar_dragged_over(&mut self, from: MessageFrom, offer: Option<olo_kit::DropOffer>, cx: &mut Cx<Self>) {
+        let dragged = offer.filter(|offer| !offer.from_us).map(|offer| {
+            if offer.paths.is_empty() && olo_kit::dropped::contents_type(&offer.types).is_none() {
+                return Err(olo_kit::tr!("Only files and pictures can be attached, not text or links.").to_owned());
+            }
+            self.bar_refuses_files(from).map_or(Ok(()), Err)
+        });
+        let row = self.message_row_mut(from);
+        if dragged.is_some() {
+            row.refused = None;
+        }
+        if row.dragged != dragged {
+            row.dragged = dragged;
+            cx.invalidate();
+        }
+    }
+
+    /// What was dropped on the bar and wasn't attached, why (`why`), said in its line; none:
+    /// it all was. What is dragged over it is over by then.
+    pub(crate) fn bar_dropped(&mut self, from: MessageFrom, why: Option<String>) {
+        let row = self.message_row_mut(from);
+        row.dragged = None;
+        row.refused = why;
     }
 
     /// The Agent Pins tab: its pins over the bar at its foot, to the project's lead (a
@@ -509,7 +602,9 @@ impl ArmadaApp {
                 if from == MessageFrom::Agent {
                     self.typed(olo_armada_proto::presence::TypingInto::Bar, cx);
                 }
-                // (What became of the last message goes as the person types again.)
+                // (What became of the last message goes as the person types again, and why a
+                // drop wasn't attached.)
+                self.message_row_mut(from).refused = None;
                 if let Some(said) = self.message_row_mut(from).said.take()
                     && self.toast.as_ref().is_some_and(|(text, _)| *text == said)
                 {
@@ -520,6 +615,7 @@ impl ArmadaApp {
                 cx.invalidate();
             }
             MessageMsg::Send(from) => {
+                self.message_row_mut(from).refused = None;
                 if from == MessageFrom::Agent && self.typing_now.as_ref().is_some_and(|(into, ..)| *into == olo_armada_proto::presence::TypingInto::Bar) {
                     self.stopped_typing(cx);
                 }
@@ -832,6 +928,135 @@ mod tests {
         // The pin as its agent is shown it: its box alone.
         let trees = lint.trees(&WindowOptions::new("Drawn", 320.0, 200.0), move |_| crate::pin_draw::PinDrawing::fresh(pinned.clone(), 290.0, Vec::new(), None, Default::default()));
         assert!(trees.iter().flat_map(|(_, nodes)| nodes).all(|n| n.name.as_deref() != Some("Message") && n.name.as_deref() != Some("Send")), "the bar is in the picture drawn for the pin's agent");
+    }
+
+    /// Files dropped anywhere on the bar are attached to its draft, on each tab that has one:
+    /// on its field, on Attach…, on Send, on what is attached already, in the gap between
+    /// Attach… and the field. Text dragged over it, its line says it takes files alone, until
+    /// the drag leaves; a folder dropped on it isn't attached, and its line names it until the
+    /// person writes; files with nobody to write to aren't attached, and its line says why.
+    /// (The fault: nothing on the bar took a drop, so a picture dragged onto it from Tracker
+    /// did nothing, Ben, 2026-12-10.)
+    #[test]
+    fn files_dropped_anywhere_on_the_bar_are_attached_and_what_it_wont_take_is_said() {
+        use olo_kit::{DropOffer, FileDropEvent};
+        use olo_kit_base::commands::UiNode;
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = TestDir::new("bar-drop-test");
+        std::fs::create_dir_all(dir.join("Trip")).unwrap();
+        for name in ["sun.png", "harbour.png", "notes.txt", "plan.pdf", "kim.png", "zoe.png"] {
+            std::fs::write(dir.join(name), name.as_bytes()).unwrap();
+        }
+        let user = UserIdentity { handle: "sam".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: crate::test_dir::nowhere(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        ask(&window, move |app, cx| {
+            app.conn = Some(conn);
+            app.active_tree = Some("site".into());
+            let mut project = project("site", "Site", 3);
+            project.owner_role_handle = Some("lead".into());
+            app.trees = vec![project];
+            app.agents = vec![agent("a"), agent("lead")];
+            app.selected_agent = Some("a".into());
+            app.status = Some(olo_armada_proto::DaemonStatus { message_files: true, sent_about: true, ..status(true) });
+            cx.invalidate();
+        });
+        let nodes = |window: &WindowHandle<ArmadaApp>| {
+            ask(window, |_, _| ());
+            olo_kit::lint::nodes(window)
+        };
+        let node = |window: &WindowHandle<ArmadaApp>, role: &str, name: &str| -> UiNode {
+            nodes(window).into_iter().find(|n| n.role == role && n.name.as_deref() == Some(name)).unwrap_or_else(|| panic!("no {role} “{name}” on the bar"))
+        };
+        let shows = |window: &WindowHandle<ArmadaApp>, words: &str| nodes(window).iter().any(|n| n.name.as_deref() == Some(words) || n.value.as_deref() == Some(words));
+        // (What the platform tells a window as something is dragged into it from another
+        // program, the pointer having left it to pick that up, moved and let go at `x`, `y`:
+        // files, or text.)
+        let drag = |window: &WindowHandle<ArmadaApp>, x: f32, y: f32, files: &[&str], dropped: bool| {
+            let at = olo_kit::point(px(x), px(y));
+            let paths: Vec<std::path::PathBuf> = files.iter().map(|name| dir.join(name)).collect();
+            let types = if paths.is_empty() { vec!["text/plain;charset=utf-8".to_owned()] } else { vec!["text/uri-list".to_owned(), "text/plain;charset=utf-8".to_owned()] };
+            let mut events = vec![FileDropEvent::Exited, FileDropEvent::Offered(DropOffer { types, copy: true, paths: paths.clone(), ..Default::default() })];
+            if !paths.is_empty() {
+                events.push(FileDropEvent::Entered { position: at, paths: paths.into_iter().collect() });
+            }
+            events.push(FileDropEvent::Pending { position: at });
+            if dropped {
+                events.push(FileDropEvent::Submit { position: at });
+            }
+            for event in events {
+                let told = ask(window, move |_, cx| cx.headless_drop(event));
+                told.recv_timeout(WAIT).expect("the window is told it");
+            }
+            ask(window, |_, _| ());
+        };
+        let leave = |window: &WindowHandle<ArmadaApp>| {
+            let told = ask(window, |_, cx| cx.headless_drop(FileDropEvent::Exited));
+            told.recv_timeout(WAIT).expect("the window is told it");
+            ask(window, |_, _| ());
+        };
+        let middle = |n: &UiNode| (n.x + n.width / 2.0, n.y + n.height / 2.0);
+        let attached = |window: &WindowHandle<ArmadaApp>, name: &str| shows(window, &format!("Remove {name}"));
+
+        // The Agent tab's: on the field, Attach…, Send, what is attached, the gap.
+        let (x, y) = middle(&node(&window, "TextInput", "Message"));
+        drag(&window, x, y, &["sun.png"], true);
+        assert!(attached(&window, "sun.png"), "a picture dropped on the field wasn't attached");
+        let (x, y) = middle(&node(&window, "Button", "Attach…"));
+        drag(&window, x, y, &["harbour.png"], true);
+        let (x, y) = middle(&node(&window, "Button", "Send"));
+        drag(&window, x, y, &["notes.txt"], true);
+        let gap = node(&window, "Button", "Attach…");
+        drag(&window, gap.x + gap.width + m::TIGHT / 2.0, gap.y + gap.height / 2.0, &["plan.pdf"], true);
+        let (x, y) = middle(&node(&window, "Button", "Remove sun.png"));
+        drag(&window, x, y, &["kim.png"], true);
+        for name in ["harbour.png", "notes.txt", "plan.pdf", "kim.png"] {
+            assert!(attached(&window, name), "{name}, dropped on the bar, wasn't attached");
+        }
+
+        // Text dragged over it: why it won't take it, while it is over it.
+        let only_files = "Only files and pictures can be attached, not text or links.";
+        let (x, y) = middle(&node(&window, "TextInput", "Message"));
+        drag(&window, x, y, &[], false);
+        assert!(shows(&window, only_files), "text dragged over the bar wasn't said to be refused");
+        leave(&window);
+        assert!(!shows(&window, only_files), "why text is refused stayed after the drag left");
+
+        // A folder: not attached, named until the person writes.
+        drag(&window, x, y, &["Trip"], true);
+        let folder = "“Trip” is a folder: attach the files in it.";
+        assert!(!attached(&window, "Trip") && shows(&window, folder), "a folder dropped on the bar was attached, or nothing said why not");
+        ask(&window, |app, cx| {
+            app.agent_message.field.update(cx, |f, cx| f.set_text("The trip's pictures", cx));
+            app.message(Msg::Message(MessageMsg::Typed(MessageFrom::Agent)), cx);
+        });
+        assert!(!shows(&window, folder), "why the folder wasn't attached stayed as the person wrote");
+
+        // Status's and the Agent Pins tab's, to the lead.
+        for tab in [MainTab::Board, MainTab::Pins] {
+            ask(&window, move |app, cx| {
+                app.tab = tab;
+                cx.invalidate();
+            });
+            let (x, y) = middle(&node(&window, "TextInput", "Message"));
+            drag(&window, x, y, &["zoe.png"], true);
+            assert!(attached(&window, "zoe.png"), "a picture dropped on {tab:?}'s bar wasn't attached");
+        }
+
+        // With nobody to write to (the lead a command): not attached, and why.
+        ask(&window, |app, cx| {
+            app.agents = vec![agent("a"), AgentView { cli: CliKind::Command, ..agent("lead") }];
+            app.message_detach(MessageFrom::Pins, 0);
+            cx.invalidate();
+        });
+        let (x, y) = middle(&node(&window, "TextInput", "Message"));
+        drag(&window, x, y, &["zoe.png"], true);
+        assert!(
+            !attached(&window, "zoe.png") && shows(&window, "lead, the project’s lead, is a command, not an agent: it takes no messages."),
+            "files for nobody were attached, or nothing said why not"
+        );
+        window.close();
     }
 
     /// What the bar says of a receipt: a message the daemon typed in and couldn't see go

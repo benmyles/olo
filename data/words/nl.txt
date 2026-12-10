@@ -492,6 +492,9 @@ Een host heeft een adres nodig.
 A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
 Een job is een opdracht die de host voor een agent of voor u uitvoert en die langer duurt dan een beurt. Agents starten ze met oa job run.
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Choose one to see how it went and what it wrote, or a slot or lock under the list to see who holds it.
+Een job is een opdracht die de host voor een agent of voor u uitvoert en die langer duurt dan een beurt. Kies er een om te zien hoe hij ging en wat hij schreef, of een plaats of vergrendeling onder de lijst om te zien wie hem vasthoudt.
+
 A key with no name
 Een sleutel zonder naam
 
@@ -1438,8 +1441,8 @@ Hier werkt een agent
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 Een agent start een scherm als hij een grafische app of een browser nodig heeft (olo-screen start), en het verschijnt hier. U kunt hieronder ook zelf een scherm starten.
 
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
-Een agent start een scherm als hij een grafische app of een browser nodig heeft (olo-screen start), en u kijkt hier live mee en kunt het overnemen. Geef hieronder een naam op om er zelf een te starten.
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+Een agent start een scherm als hij een grafische app of een browser nodig heeft (olo-screen start), en u kijkt hier live mee en kunt het overnemen. Geef hieronder een naam op om er zelf een te starten, buiten elk project.
 
 An agent’s screens are filled from its project’s Vault.
 De schermen van een agent worden gevuld uit de kluis van zijn project.
@@ -1680,6 +1683,9 @@ Archiveren
 Archive All
 Alles archiveren
 
+Archive All Ended
+Alle beëindigde archiveren
+
 Archive {} Chats
 {} chats archiveren
 
@@ -1886,6 +1892,12 @@ Controleren hoe Rex daar is ingesteld
 
 Asking it…
 Opvragen…
+
+Asking the host for its projects.
+De host wordt gevraagd naar zijn projecten.
+
+Asking the host for this project’s agents.
+De host wordt gevraagd naar de agents van dit project.
 
 Asking the host what screens it has.
 De host wordt gevraagd welke schermen hij heeft.
@@ -2675,6 +2687,9 @@ Annuleren
 Cancel Job
 Job annuleren
 
+Cancel Jobs…
+Jobs annuleren…
+
 Cancel Job…
 Job annuleren…
 
@@ -2693,11 +2708,23 @@ Echo van de luidsprekers onderdrukken
 Cancel the job {}?
 De job {} annuleren?
 
+Cancel {n} Jobs
+one: {n} job annuleren
+other: {n} jobs annuleren
+
+Cancel {n} jobs?
+one: {n} job annuleren?
+other: {n} jobs annuleren?
+
 Cancelled
 Geannuleerd
 
 Cancelled the job {}.
 Job {} geannuleerd.
+
+Cancelled {n} jobs.
+one: {n} job geannuleerd.
+other: {n} jobs geannuleerd.
 
 Cannot download olo-armadad on this host
 olo-armadad kan niet worden gedownload op deze host
@@ -3583,6 +3610,9 @@ Verbonden.
 Connecting again…
 Opnieuw verbinden…
 
+Connecting to Host…
+Verbinden met host…
+
 Connecting to Telegram…
 Verbinden met Telegram…
 
@@ -3856,6 +3886,9 @@ Er kon niet naar apparaten worden gezocht.
 
 Couldn’t Inspect {}
 Kan {} niet inspecteren
+
+Couldn’t Read Project
+Project kon niet worden gelezen
 
 Couldn’t Sign In to {}@{}
 Kan niet aanmelden bij {}@{}
@@ -4397,6 +4430,18 @@ Deze back-up verwijderen? Ruimte die alleen daarvoor is gebruikt komt vrij. Best
 Delete to the line's start
 Wissen tot het begin van de regel
 
+Delete {n} Screens
+one: {n} scherm verwijderen
+other: {n} schermen verwijderen
+
+Delete {n} Screens…
+one: {n} scherm verwijderen…
+other: {n} schermen verwijderen…
+
+Delete {n} screens?
+one: {n} scherm verwijderen?
+other: {n} schermen verwijderen?
+
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 {} ({}) definitief verwijderen? De onderdelen gaan niet naar de prullenbak en kunnen niet worden teruggezet.
 
@@ -4408,6 +4453,9 @@ Delete {} Chats…
 
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
 {} chats verwijderen? Hun berichten verdwijnen uit dit account{}. Dit kan niet ongedaan worden gemaakt.
+
+Delete {} of {} Screens…
+{} van {} schermen verwijderen…
 
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 ‘{}’ ({}) definitief verwijderen? Het onderdeel gaat niet naar de prullenbak en kan niet worden teruggezet.
@@ -4424,6 +4472,9 @@ Verwijderd in 1Password
 Deleted in 1Password but changed here: kept here, to be added back
 Verwijderd in 1Password maar hier gewijzigd. De lokale kopie blijft bewaard om opnieuw toe te voegen
 
+Deleted the screen {}.
+Scherm {} verwijderd.
+
 Deleted the vault “{}” and its item.
 Kluis ‘{}’ en het onderdeel daarin zijn verwijderd.
 
@@ -4432,6 +4483,10 @@ Kluis ‘{}’ en de {} onderdelen daarin zijn verwijderd.
 
 Deleted the vault “{}”.
 Kluis ‘{}’ verwijderd.
+
+Deleted {n} screens.
+one: {n} scherm verwijderd.
+other: {n} schermen verwijderd.
 
 Deleted:
 Verwijderd:
@@ -4459,9 +4514,6 @@ Back-ups verwijderen
 
 Deleting the backups’ folder in Google Drive
 Back-upmap in Google Drive verwijderen
-
-Deleting the screen didn’t work: {}
-Het scherm verwijderen is mislukt: {}
 
 Deleting the unfinished backup
 Onvoltooide back-up wissen
@@ -5046,6 +5098,12 @@ Elk venster van {} dat Automatisch goedkeuren mag beantwoorden, krijgt meteen Ja
 
 Each cluster's cores change speed together; the governor decides how
 De kernen van een groep wisselen tegelijk van snelheid. De frequentieregelaar bepaalt hoe
+
+Each command acts on every job selected that it can. Choose one alone to see its output.
+Elke opdracht werkt op elke geselecteerde job waarop hij kan werken. Kies er één om de uitvoer te zien.
+
+Each command acts on every screen selected that it can. Choose one alone to watch it.
+Elke opdracht werkt op elk geselecteerd scherm waarop ze van toepassing is. Kies er één om ernaar te kijken.
 
 Each core ({})
 Elke kern ({})
@@ -7664,6 +7722,9 @@ Jitter:
 Job
 Job
 
+Job {}
+Job {}
+
 Job {} failed
 Job {} mislukt
 
@@ -8419,6 +8480,9 @@ Tegelijk met het scherm vergrendelen
 
 Lock when you walk away:
 Vergrendelen als u wegloopt:
+
+Lock {}
+Vergrendeling {}
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 Vergrendeld: Agent ▸ Onderbreken ({}) stopt de beurt van {}
@@ -9677,6 +9741,9 @@ Geen agentschermen
 No Agent Selected
 Geen agent geselecteerd
 
+No Agent of {} Has a Screen
+Geen agent van {} heeft een scherm
+
 No Conversation Yet
 Nog geen gesprek
 
@@ -9902,6 +9969,9 @@ Geen host ‘{}’
 No in {} s
 Nee over {} s
 
+No jobs match among the newest {}.
+Geen overeenkomende jobs onder de nieuwste {}.
+
 No jobs match.
 Geen overeenkomende jobs.
 
@@ -9989,6 +10059,9 @@ Nog geen repositories.
 No screen recordings yet. Record one with ⌘⇧6.
 Nog geen schermopnamen. Maak er een met ⌘⇧6.
 
+No screens in {}
+Geen schermen in {}
+
 No screens yet.
 Nog geen schermen.
 
@@ -10034,8 +10107,14 @@ Nee, afsluiten
 No: it did no better ({}), so the weights before stay
 Geen verbetering ({}). De oude gewichten blijven in gebruik
 
+Nobody holds it.
+Niemand houdt hem vast.
+
 Nobody is in the rex group.
 Niemand zit in de groep rex.
+
+Nobody waits.
+Niemand wacht.
 
 Noise
 Ruis
@@ -10231,6 +10310,9 @@ Niet geïmporteerd: {}
 
 Not in a Repository
 Buiten een repository
+
+Not in a project
+Niet in een project
 
 Not in a vault
 Niet in een kluis
@@ -11110,6 +11192,9 @@ Alleen de eigen schermen van een agent worden vanuit de kluis ingevuld: dit is d
 
 Only an https:// address: one that can be listened in on could be changed on its way.
 Gebruik een https://-adres. Bij een onbeveiligde verbinding kunnen gegevens onderweg worden gewijzigd.
+
+Only files and pictures can be attached, not text or links.
+Alleen bestanden en afbeeldingen kunnen worden toegevoegd, geen tekst of links.
 
 Only on battery power
 Alleen op accuvoeding
@@ -12373,6 +12458,10 @@ Limieten voor geopende bestanden en bestandsbewakingen verhogen
 Ran for
 Draaide gedurende
 
+Ran {n} jobs again.
+one: {n} job opnieuw uitgevoerd.
+other: {n} jobs opnieuw uitgevoerd.
+
 Range
 Bereik
 
@@ -12426,6 +12515,9 @@ Reading /etc/hosts…
 
 Reading Activity…
 Activiteit wordt gelezen…
+
+Reading Project…
+Project wordt gelezen…
 
 Reading Your Password Store
 Uw wachtwoordopslag wordt gelezen
@@ -14386,6 +14478,9 @@ Tonen in Activiteitenweergave
 Show in Context
 In context tonen
 
+Show in File Manager
+Tonen in bestandsbeheer
+
 Show in Folder
 In map tonen
 
@@ -14596,6 +14691,9 @@ Meldt zich aan met:
 Sign…
 Ondertekenen…
 
+Since
+Sinds
+
 Since Startup
 Sinds opstarten
 
@@ -14652,6 +14750,9 @@ Slapend
 
 Sleet
 Natte sneeuw
+
+Slot {}
+Plaats {}
 
 Slots
 Plaatsen
@@ -15090,6 +15191,13 @@ Synchronisatie met {} stoppen? De onderdelen van deze accounts en nog niet verzo
 Stop the upload: what came of it is taken away on the host.
 Upload stoppen: wat al is aangekomen, wordt van de host verwijderd.
 
+Stop {n} Screens
+one: {n} scherm stoppen
+other: {n} schermen stoppen
+
+Stop {} of {} Screens
+{} van {} schermen stoppen
+
 Stop {} to choose its conversation.
 Stop {} om het gesprek te kiezen.
 
@@ -15116,6 +15224,13 @@ Gestopt vóór stap {} van {} ({}). Er zijn geen verdere wijzigingen gemaakt.
 
 Stopped part way, {}
 Voortijdig gestopt, {}
+
+Stopped the screen {}.
+Scherm {} gestopt.
+
+Stopped {n} screens.
+one: {n} scherm gestopt.
+other: {n} schermen gestopt.
 
 Stopped · {}
 Gestopt · {}
@@ -16090,6 +16205,9 @@ De vorige installatie is mislukt.
 The last install didn't go through: {}
 De vorige installatie is mislukt: {}
 
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+De bestanden van het laatste bericht worden nog in de map van de agent gezet. Voeg er meer toe zodra ze daar zijn.
+
 The last whole one was {}
 Laatste volledige back-up: {}
 
@@ -16439,6 +16557,9 @@ Om {} te wijzigen is een beheerderswachtwoord nodig.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
 Nieuwe vensters van deze apps openen op dat werkblad, op het scherm waar ze worden geopend. Deselecteer een app om de vensters weer op het huidige werkblad te openen.
 
+Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.
+Hun programma’s worden gestopt waar ze draaien, en jobs die op hun beurt wachten, wachten niet meer. Wat ze schreven, blijft bewaard.
+
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 De vensters van deze apps zweven boven tegels en boven het venster in de focusmodus. Deselecteer een app om de vensters weer te tegelen.
 
@@ -16753,11 +16874,17 @@ De Olo Agent Armada van deze host is ouder: werk hem bij met {} om hier skills t
 This host’s daemon is older than Run Again: update Olo there.
 De daemon van deze host is ouder dan ‘Opnieuw uitvoeren’: werk Olo daar bij.
 
+This host’s daemon is older than archiving jobs: update Olo there.
+De daemon van deze host is ouder dan het archiveren van jobs: werk Olo daar bij.
+
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 De daemon van deze host is ouder dan de jobweergave: werk Olo daar bij om hier de uitvoer van een job te zien.
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 De daemon van deze host is ouder dan deze app en kan geen mappen tonen. Werk hem bij met Hosts… ▸ Host instellen, of typ het pad van de map.
+
+This host’s daemon names who holds it, not what each runs or since when: update Olo there for more.
+De daemon van deze host zegt wie hem vasthoudt, maar niet wat elk uitvoert of sinds wanneer: werk Olo daar bij voor meer.
 
 This host’s kernel refused the new file-watch limits, as it does inside a container.
 De kernel van deze host weigerde de nieuwe limieten voor bestandsbewakingen, zoals hij dat in een container doet.
@@ -19242,6 +19369,9 @@ back-up maken
 behind
 loopt achter
 
+being controlled
+wordt bediend
+
 bell rang
 bel ging
 
@@ -19265,6 +19395,9 @@ bezig
 
 by {}, of {}
 door {}, van {}
+
+by {}, {}
+door {}, {}
 
 cancelled
 geannuleerd
@@ -19451,6 +19584,9 @@ voor de agent die erom vroeg, de agents boven die agent en de leider van het pro
 for {}
 voor {}
 
+free
+vrij
+
 from {}
 uit {}
 
@@ -19480,6 +19616,9 @@ heeft meldingen ({})
 
 has notifications ({}, the dot {}% full)
 heeft meldingen ({}, stip {}% gevuld)
+
+held
+vastgehouden
 
 here now and in 1Password at the next sync (after you review it)
 hier meteen en in 1Password bij de volgende synchronisatie, na uw controle
@@ -19574,14 +19713,26 @@ het stopte voordat alles binnen was
 it is a socket or a device, which can’t be copied
 het is een socket of een apparaat en kan niet worden gekopieerd
 
+it is another project’s
+het hoort bij een ander project
+
+it is being controlled: it must be handed back first
+het wordt bediend: het moet eerst worden teruggegeven
+
 it is bigger than a pin’s picture can be
 het is groter dan een afbeelding van een pin mag zijn
+
+it is no longer on the host
+het staat niet meer op de host
 
 it is on a different volume from the Trash, so it can only be deleted
 staat op een ander volume dan de prullenbak en kan alleen definitief worden verwijderd
 
 it took too long
 het duurde te lang
+
+it was started again
+het is opnieuw gestart
 
 its accounts are behind
 accounts lopen achter
@@ -20292,6 +20443,9 @@ the last {n} seconds
 one: de afgelopen {n} seconde
 other: de afgelopen {n} seconden
 
+the newest {}
+de nieuwste {}
+
 the package {}
 het pakket {}
 
@@ -20601,6 +20755,10 @@ other: {n} achtergrondprocessen hebben lagere prioriteit
 one: {n} afspraak gevonden
 other: {n} afspraken gevonden
 
+{n} Jobs Selected
+one: {n} job geselecteerd
+other: {n} jobs geselecteerd
+
 {n} More in Calendar…
 one: Nog {n} in Agenda…
 other: Nog {n} in Agenda…
@@ -20608,6 +20766,10 @@ other: Nog {n} in Agenda…
 {n} SSH keys
 one: {n} SSH-sleutel
 other: {n} SSH-sleutels
+
+{n} Screens Selected
+one: {n} scherm geselecteerd
+other: {n} schermen geselecteerd
 
 {n} Token Pool accounts can’t serve
 one: {n} account in de Token Pool is niet bruikbaar
@@ -20777,6 +20939,10 @@ other: {n} uur
 one: {n} uur geleden
 other: {n} uur geleden
 
+{n} in other projects
+one: {n} in een ander project
+other: {n} in andere projecten
+
 {n} items
 one: {n} onderdeel
 other: {n} onderdelen
@@ -20808,6 +20974,14 @@ other: {n} onderdelen verwijderd.
 {n} jobs
 one: {n} job
 other: {n} jobs
+
+{n} jobs archived: Archived in the Status filter lists them.
+one: {n} job gearchiveerd: Gearchiveerd in het statusfilter toont hem.
+other: {n} jobs gearchiveerd: Gearchiveerd in het statusfilter toont ze.
+
+{n} jobs put back in the list.
+one: {n} job terug in de lijst gezet.
+other: {n} jobs terug in de lijst gezet.
 
 {n} kept
 one: {n} bewaard
@@ -20861,9 +21035,17 @@ other: Er staan {n} updates voor Fedora {} klaar. Installeer die eerst in Update
 one: waarvan {n} SSH-sleutel
 other: waarvan {n} SSH-sleutels
 
+{n} of them are being controlled: each can be stopped once it is handed back.
+one: {n} ervan wordt bediend: het kan worden gestopt zodra het is teruggegeven.
+other: {n} ervan worden bediend: elk kan worden gestopt zodra het is teruggegeven.
+
 {n} other private keys in ~/.ssh
 one: {n} andere privésleutel in ~/.ssh
 other: {n} andere privésleutels in ~/.ssh
+
+{n} other projects need you
+one: {n} ander project heeft u nodig
+other: {n} andere projecten hebben u nodig
 
 {n} overdue
 one: {n} te laat
@@ -20892,6 +21074,14 @@ other: {n} pins
 {n} pins ask you to look at them
 one: {n} pin vraagt u ernaar te kijken
 other: {n} pins vragen u ernaar te kijken
+
+{n} pins wait for you
+one: {n} pin wacht op u
+other: {n} pins wachten op u
+
+{n} pins wait for your answer
+one: {n} pin wacht op uw antwoord
+other: {n} pins wachten op uw antwoord
 
 {n} pins you haven’t seen
 one: {n} pin die u nog niet hebt gezien
@@ -20944,6 +21134,10 @@ other: {n} gedeelde schermen. Klik om het delen te stoppen.
 {n} screens
 one: {n} scherm
 other: {n} schermen
+
+{n} screens are in other projects.
+one: {n} scherm staat in een ander project.
+other: {n} schermen staan in andere projecten.
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: {n} scherm op AirPlay. Klik om te pauzeren of te stoppen.
@@ -21411,6 +21605,9 @@ inspanning {}
 {} freed
 {} vrijgemaakt
 
+{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
+{} gaan naar de prullenbak van het account op de host, elk met zijn geschiedenis, zijn Chrome-profiel en wat het bewaarde.
+
 {} graphics:
 {}-graphics:
 
@@ -21687,6 +21884,9 @@ Het quotum voor {} is bij alle accounts op
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} is niet geïnstalleerd op deze host en is nodig om {} te starten: installeer het daar.
 
+{} isn’t on the host.
+{} staat niet op de host.
+
 {} isn’t removed.
 {} is niet verwijderd.
 
@@ -21848,6 +22048,9 @@ Van elk frame is {} beschikbaar om te tekenen. Een frame begint {} na de vertica
 
 {} of {} freed
 {} van {} vrijgemaakt
+
+{} of {} in use
+{} van {} in gebruik
 
 {} of {} pages
 {} van {} pagina’s
@@ -22097,6 +22300,12 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} was turned on.
 {} is ingeschakeld.
+
+{} wasn’t deleted: {}.
+{} is niet verwijderd: {}.
+
+{} wasn’t stopped: {}.
+{} is niet gestopt: {}.
 
 {} were not imported. “{}”: {}
 {} zijn niet geïmporteerd. ‘{}’: {}
@@ -22446,6 +22655,9 @@ De Token Pool van {} is van een oudere Olo. Werk hem bij om hem hier te zien en 
 {}’s command is taken off:
 De opdracht van {} wordt verwijderd:
 
+{}’s command, not a job
+Opdracht van {}, geen job
+
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 Het gesprek van {} wordt hier gekozen zodra de host deze versie van Olo Agent Armada heeft.
 
@@ -22782,6 +22994,9 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 ‘{}’ is misschien gesloten: Olo Rex Client kon het niet bevestigen.
+
+“{}” needs you
+‘{}’ heeft u nodig
 
 “{}” no longer has a “{}” field: choose another field.
 ‘{}’ heeft geen veld ‘{}’ meer: kies een ander veld.

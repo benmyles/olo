@@ -492,6 +492,9 @@ A host needs an address.
 A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
 जॉब एक कमांड है जिसे होस्ट किसी एजेंट के लिए या आपके लिए चलाता है, और जो एक बारी से ज़्यादा चलता है। एजेंट इन्हें oa job run से शुरू करते हैं।
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Choose one to see how it went and what it wrote, or a slot or lock under the list to see who holds it.
+जॉब एक कमांड है जिसे होस्ट किसी एजेंट के लिए या आपके लिए चलाता है, और जो एक बारी से ज़्यादा चलता है। कोई जॉब चुनें और देखें कि वह कैसा चला और उसने क्या लिखा, या सूची के नीचे कोई स्लॉट या लॉक चुनें और देखें कि उसे किसने पकड़ रखा है।
+
 A key with no name
 बिना नाम की कुंजी
 
@@ -1438,8 +1441,8 @@ An agent is working here
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 जब किसी एजेंट को ग्राफ़िकल ऐप या ब्राउज़र चाहिए, तो वह एक स्क्रीन शुरू करता है (olo-screen start), और वह यहाँ दिखती है। आप भी नीचे एक शुरू कर सकते हैं।
 
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
-जब किसी एजेंट को ग्राफ़िकल ऐप या ब्राउज़र चाहिए, तो वह एक स्क्रीन शुरू करता है (olo-screen start), और आप उसे यहाँ लाइव देखते हैं और अपने हाथ में ले सकते हैं। खुद शुरू करने के लिए नीचे एक नाम दें।
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+जब किसी एजेंट को ग्राफ़िकल ऐप या ब्राउज़र चाहिए, तो वह एक स्क्रीन शुरू करता है (olo-screen start), और आप उसे यहाँ लाइव देखते हैं और अपने हाथ में ले सकते हैं। किसी प्रोजेक्ट से बाहर अपनी स्क्रीन शुरू करने के लिए नीचे एक नाम दें।
 
 An agent’s screens are filled from its project’s Vault.
 एजेंट की स्क्रीन उसके प्रोजेक्ट की तिजोरी से भरी जाती हैं।
@@ -1680,6 +1683,9 @@ Archive
 Archive All
 सभी संग्रहित करें
 
+Archive All Ended
+सभी समाप्त जॉब संग्रहित करें
+
 Archive {} Chats
 {} चैट संग्रहित करें
 
@@ -1886,6 +1892,12 @@ Asking how Rex is set up there
 
 Asking it…
 पूछ रहे हैं…
+
+Asking the host for its projects.
+होस्ट से उसके प्रोजेक्ट पूछे जा रहे हैं।
+
+Asking the host for this project’s agents.
+होस्ट से इस प्रोजेक्ट के एजेंट पूछे जा रहे हैं।
 
 Asking the host what screens it has.
 होस्ट से पूछा जा रहा है कि उसके पास कौन-सी स्क्रीन हैं।
@@ -2675,6 +2687,9 @@ Cancel It
 Cancel Job
 जॉब रद्द करें
 
+Cancel Jobs…
+चुने गए जॉब रद्द करें…
+
 Cancel Job…
 जॉब रद्द करें…
 
@@ -2693,11 +2708,23 @@ Cancel echo from the speakers
 Cancel the job {}?
 जॉब {} रद्द करें?
 
+Cancel {n} Jobs
+one: {n} जॉब रद्द करें
+other: {n} जॉब रद्द करें
+
+Cancel {n} jobs?
+one: {n} जॉब रद्द करें?
+other: {n} जॉब रद्द करें?
+
 Cancelled
 रद्द
 
 Cancelled the job {}.
 जॉब {} रद्द किया गया।
+
+Cancelled {n} jobs.
+one: {n} जॉब रद्द किया गया।
+other: {n} जॉब रद्द किए गए।
 
 Cannot download olo-armadad on this host
 इस होस्ट पर olo-armadad डाउनलोड नहीं किया जा सकता
@@ -3583,6 +3610,9 @@ Connected.
 Connecting again…
 फिर से जुड़ रहा है…
 
+Connecting to Host…
+होस्ट से जुड़ रहा है…
+
 Connecting to Telegram…
 Telegram से जुड़ रहे हैं…
 
@@ -3856,6 +3886,9 @@ Couldn't search for devices.
 
 Couldn’t Inspect {}
 {} की जाँच नहीं हो सकी
+
+Couldn’t Read Project
+प्रोजेक्ट पढ़ा नहीं जा सका
 
 Couldn’t Sign In to {}@{}
 {}@{} में लॉगिन नहीं हो सका
@@ -4397,6 +4430,18 @@ Delete this backup? The space only it took is freed; files other backups hold to
 Delete to the line's start
 पंक्ति की शुरुआत तक मिटाएँ
 
+Delete {n} Screens
+one: {n} स्क्रीन मिटाएँ
+other: {n} स्क्रीन मिटाएँ
+
+Delete {n} Screens…
+one: {n} स्क्रीन मिटाएँ…
+other: {n} स्क्रीन मिटाएँ…
+
+Delete {n} screens?
+one: {n} स्क्रीन मिटाएँ?
+other: {n} स्क्रीन मिटाएँ?
+
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 {} ({}) हमेशा के लिए मिटाएँ? ये रद्दी में नहीं जाएँगे और इन्हें वापस नहीं ला सकेंगे।
 
@@ -4408,6 +4453,9 @@ Delete {} Chats…
 
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
 {} चैट मिटाएँ? इनके संदेश इस खाते से हट जाएँगे{}। इसे पलटा नहीं जा सकता।
+
+Delete {} of {} Screens…
+{} स्क्रीन मिटाएँ ({} में से)…
 
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 “{}” ({}) हमेशा के लिए मिटाएँ? यह रद्दी में नहीं जाएगा और इसे वापस नहीं ला सकेंगे।
@@ -4424,6 +4472,9 @@ Deleted in 1Password
 Deleted in 1Password but changed here: kept here, to be added back
 1Password में मिट गया, लेकिन यहाँ बदला है। दोबारा जोड़ने के लिए यहाँ रखा है
 
+Deleted the screen {}.
+स्क्रीन {} मिटा दी गई।
+
 Deleted the vault “{}” and its item.
 “{}” तिजोरी और उसका आइटम मिटा दिए गए।
 
@@ -4432,6 +4483,10 @@ Deleted the vault “{}” and its {} items.
 
 Deleted the vault “{}”.
 “{}” तिजोरी मिटा दी गई।
+
+Deleted {n} screens.
+one: {n} स्क्रीन मिटाई गई।
+other: {n} स्क्रीन मिटाई गईं।
 
 Deleted:
 हटाया गया:
@@ -4459,9 +4514,6 @@ Deleting backups
 
 Deleting the backups’ folder in Google Drive
 Google Drive का बैकअप फ़ोल्डर मिटा रहे हैं
-
-Deleting the screen didn’t work: {}
-स्क्रीन मिटाना काम नहीं आया: {}
 
 Deleting the unfinished backup
 अधूरा बैकअप मिटा रहे हैं
@@ -5046,6 +5098,12 @@ Each box {} shows that Auto Approve may answer is answered Yes at once.
 
 Each cluster's cores change speed together; the governor decides how
 एक समूह के कोर साथ-साथ गति बदलते हैं। तरीका गति नियंत्रक तय करता है
+
+Each command acts on every job selected that it can. Choose one alone to see its output.
+हर कमांड चुने गए हर उस जॉब पर काम करता है जिस पर वह कर सकता है। आउटपुट देखने के लिए केवल एक चुनें।
+
+Each command acts on every screen selected that it can. Choose one alone to watch it.
+हर कमांड चुनी गई उन सभी स्क्रीन पर काम करता है जिन पर वह लागू होता है। किसी स्क्रीन को देखने के लिए केवल एक चुनें।
 
 Each core ({})
 हर कोर ({})
@@ -7664,6 +7722,9 @@ Jitter:
 Job
 जॉब
 
+Job {}
+जॉब {}
+
 Job {} failed
 जॉब {} विफल
 
@@ -8419,6 +8480,9 @@ Lock when the screen locks
 
 Lock when you walk away:
 दूर जाने पर लॉक करें:
+
+Lock {}
+लॉक {}
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 लॉक है: एजेंट ▸ बाधित करें ({}) {} की बारी रोकता है
@@ -9677,6 +9741,9 @@ No Agent Screens
 No Agent Selected
 कोई एजेंट नहीं चुना गया
 
+No Agent of {} Has a Screen
+{} के किसी एजेंट की स्क्रीन नहीं है
+
 No Conversation Yet
 अभी कोई बातचीत नहीं
 
@@ -9902,6 +9969,9 @@ No host “{}”
 No in {} s
 {} सेकंड बाद नहीं
 
+No jobs match among the newest {}.
+नवीनतम {} में कोई जॉब मेल नहीं खाता।
+
 No jobs match.
 कोई जॉब मेल नहीं खाता।
 
@@ -9989,6 +10059,9 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 अभी कोई स्क्रीन रिकॉर्डिंग नहीं है। ⌘⇧6 से रिकॉर्ड करें।
 
+No screens in {}
+{} में कोई स्क्रीन नहीं
+
 No screens yet.
 अभी कोई स्क्रीन नहीं।
 
@@ -10034,8 +10107,14 @@ No, Exit
 No: it did no better ({}), so the weights before stay
 नहीं: सुधार नहीं हुआ ({}), इसलिए पुराने वज़न रखे गए
 
+Nobody holds it.
+इसे किसी ने नहीं पकड़ा है।
+
 Nobody is in the rex group.
 rex समूह में कोई नहीं है।
+
+Nobody waits.
+कोई प्रतीक्षा नहीं कर रहा।
 
 Noise
 शोर
@@ -10231,6 +10310,9 @@ Not imported: {}
 
 Not in a Repository
 किसी रिपॉज़िटरी में नहीं
+
+Not in a project
+किसी प्रोजेक्ट में नहीं
 
 Not in a vault
 किसी तिजोरी में नहीं
@@ -11110,6 +11192,9 @@ Only an agent’s own screens are filled from the Vault: this one is the account
 
 Only an https:// address: one that can be listened in on could be changed on its way.
 केवल https:// पता दें। असुरक्षित कनेक्शन पर रास्ते में सामग्री बदली जा सकती है।
+
+Only files and pictures can be attached, not text or links.
+सिर्फ़ फ़ाइलें और चित्र संलग्न किए जा सकते हैं, टेक्स्ट या लिंक नहीं।
 
 Only on battery power
 सिर्फ़ बैटरी पर
@@ -12373,6 +12458,10 @@ Raise the limits on open files and file watches
 Ran for
 चलने की अवधि
 
+Ran {n} jobs again.
+one: {n} जॉब फिर से चलाया गया।
+other: {n} जॉब फिर से चलाए गए।
+
 Range
 दायरा
 
@@ -12426,6 +12515,9 @@ Reading /etc/hosts…
 
 Reading Activity…
 गतिविधि पढ़ी जा रही है…
+
+Reading Project…
+प्रोजेक्ट पढ़ा जा रहा है…
 
 Reading Your Password Store
 आपका पासवर्ड स्टोर पढ़ा जा रहा है
@@ -14386,6 +14478,9 @@ Show in Activity Monitor
 Show in Context
 आसपास की पंक्तियाँ दिखाएँ
 
+Show in File Manager
+फ़ाइल मैनेजर में दिखाएँ
+
 Show in Folder
 फ़ोल्डर में दिखाएँ
 
@@ -14596,6 +14691,9 @@ Signs in with:
 Sign…
 हस्ताक्षर करें…
 
+Since
+कब से
+
 Since Startup
 शुरू होने से
 
@@ -14652,6 +14750,9 @@ Sleeping
 
 Sleet
 बर्फ़-मिश्रित बारिश
+
+Slot {}
+स्लॉट {}
 
 Slots
 स्लॉट
@@ -15090,6 +15191,13 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 Stop the upload: what came of it is taken away on the host.
 अपलोड रोकें: जो हिस्सा पहुँच चुका है, उसे होस्ट से हटा दिया जाता है।
 
+Stop {n} Screens
+one: {n} स्क्रीन रोकें
+other: {n} स्क्रीन रोकें
+
+Stop {} of {} Screens
+{} स्क्रीन रोकें ({} में से)
+
 Stop {} to choose its conversation.
 इसकी बातचीत चुनने के लिए {} को रोकें।
 
@@ -15116,6 +15224,13 @@ Stopped before step {} of {} ({}). No further changes were made.
 
 Stopped part way, {}
 बीच में रुक गया, {}
+
+Stopped the screen {}.
+स्क्रीन {} रोक दी गई।
+
+Stopped {n} screens.
+one: {n} स्क्रीन रोकी गई।
+other: {n} स्क्रीन रोकी गईं।
 
 Stopped · {}
 रुका · {}
@@ -16090,6 +16205,9 @@ The last install didn't go through.
 The last install didn't go through: {}
 पिछला इंस्टॉल पूरा नहीं हुआ: {}
 
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+पिछले संदेश की फ़ाइलें अभी एजेंट के फ़ोल्डर में रखी जा रही हैं। उनके वहाँ पहुँचने के बाद और संलग्न करें।
+
 The last whole one was {}
 पिछला पूरा बैकअप: {}
 
@@ -16439,6 +16557,9 @@ The {} wasn't changed: an administrator's password is needed.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
 इन ऐप की नई विंडो अपने डिस्प्ले के उसी कार्यक्षेत्र में खुलेंगी। वर्तमान कार्यक्षेत्र में फिर खोलने के लिए ऐप का चयन हटाएँ।
 
+Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.
+उनके प्रोग्राम जहाँ चल रहे हैं वहीं रोक दिए जाते हैं, और जो अपनी बारी की प्रतीक्षा में हैं वे अब प्रतीक्षा नहीं करते। उन्होंने जो लिखा वह रखा जाता है।
+
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 इनकी विंडो टाइलों और फ़ोकस की विंडो के ऊपर तैरती हैं। फिर टाइल करने के लिए ऐप का चयन हटाएँ।
 
@@ -16753,11 +16874,17 @@ This host’s Olo Agent Armada is older: update it with {} to install skills fro
 This host’s daemon is older than Run Again: update Olo there.
 इस होस्ट का डेमन "फिर से चलाएँ" से पुराना है: वहाँ Olo अपडेट करें।
 
+This host’s daemon is older than archiving jobs: update Olo there.
+इस होस्ट का डेमन जॉब संग्रहित करने से पुराना है: वहाँ Olo अपडेट करें।
+
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 इस होस्ट का डेमन जॉब दृश्य से पुराना है: यहाँ जॉब का आउटपुट देखने के लिए वहाँ Olo अपडेट करें।
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 इस होस्ट का डेमन इस ऐप से पुराना है और फ़ोल्डर नहीं दिखा सकता। इसे होस्ट… ▸ होस्ट सेट अप करें से अपडेट करें, या फ़ोल्डर का पाथ टाइप करें।
+
+This host’s daemon names who holds it, not what each runs or since when: update Olo there for more.
+इस होस्ट का डेमन केवल बताता है कि इसे किसने पकड़ा है, यह नहीं कि हर एक क्या चला रहा है या कब से: और देखने के लिए वहाँ Olo अपडेट करें।
 
 This host’s kernel refused the new file-watch limits, as it does inside a container.
 इस होस्ट के कर्नेल ने फ़ाइल निगरानी की नई सीमाएँ अस्वीकार कर दीं, जैसा वह कंटेनर के अंदर करता है।
@@ -19242,6 +19369,9 @@ backing up
 behind
 पीछे
 
+being controlled
+नियंत्रण में
+
 bell rang
 घंटी बजी
 
@@ -19265,6 +19395,9 @@ busy
 
 by {}, of {}
 {} द्वारा, {} का
+
+by {}, {}
+{} द्वारा, {}
 
 cancelled
 रद्द
@@ -19451,6 +19584,9 @@ for the agent that asked for it, those above that agent, and the project’s lea
 for {}
 {} से जारी
 
+free
+खाली
+
 from {}
 {} से
 
@@ -19480,6 +19616,9 @@ has notifications ({})
 
 has notifications ({}, the dot {}% full)
 सूचनाएँ हैं ({}, बिंदु {}% भरा)
+
+held
+पकड़ा हुआ
 
 here now and in 1Password at the next sync (after you review it)
 अभी यहाँ और आपकी समीक्षा के बाद अगले सिंक पर 1Password में
@@ -19574,14 +19713,26 @@ it ended before all of it came
 it is a socket or a device, which can’t be copied
 यह सॉकेट या डिवाइस है, जिसकी प्रतिलिपि नहीं बनाई जा सकती
 
+it is another project’s
+यह किसी दूसरे प्रोजेक्ट की है
+
+it is being controlled: it must be handed back first
+यह किसी के नियंत्रण में है: पहले इसे वापस सौंपना होगा
+
 it is bigger than a pin’s picture can be
 यह किसी पिन के चित्र की सीमा से बड़ा है
+
+it is no longer on the host
+यह अब होस्ट पर नहीं है
 
 it is on a different volume from the Trash, so it can only be deleted
 यह रद्दी से अलग वॉल्यूम पर है, इसलिए इसे केवल मिटाया जा सकता है
 
 it took too long
 बहुत देर लगी
+
+it was started again
+इसे फिर से शुरू किया गया
 
 its accounts are behind
 इसके खाते पीछे हैं
@@ -20292,6 +20443,9 @@ the last {n} seconds
 one: पिछले {n} सेकंड
 other: पिछले {n} सेकंड
 
+the newest {}
+नवीनतम {}
+
 the package {}
 पैकेज {}
 
@@ -20601,6 +20755,10 @@ other: {n} पृष्ठभूमि प्रक्रियाओं की 
 one: {n} कार्यक्रम मिला
 other: {n} कार्यक्रम मिले
 
+{n} Jobs Selected
+one: {n} जॉब चुना गया
+other: {n} जॉब चुने गए
+
 {n} More in Calendar…
 one: कैलेंडर में {n} और देखें…
 other: कैलेंडर में {n} और देखें…
@@ -20608,6 +20766,10 @@ other: कैलेंडर में {n} और देखें…
 {n} SSH keys
 one: {n} SSH कुंजी
 other: {n} SSH कुंजियाँ
+
+{n} Screens Selected
+one: {n} स्क्रीन चुनी गई
+other: {n} स्क्रीन चुनी गईं
 
 {n} Token Pool accounts can’t serve
 one: Token Pool का {n} खाता काम नहीं कर सकता
@@ -20777,6 +20939,10 @@ other: {n} घंटे
 one: {n} घंटे पहले
 other: {n} घंटे पहले
 
+{n} in other projects
+one: {n} दूसरे प्रोजेक्ट में
+other: {n} दूसरे प्रोजेक्टों में
+
 {n} items
 one: {n} आइटम
 other: {n} आइटम
@@ -20808,6 +20974,14 @@ other: {n} आइटम निकाले गए।
 {n} jobs
 one: {n} जॉब
 other: {n} जॉब
+
+{n} jobs archived: Archived in the Status filter lists them.
+one: {n} जॉब संग्रहित: स्थिति फ़िल्टर में "संग्रहित" इसे दिखाता है।
+other: {n} जॉब संग्रहित: स्थिति फ़िल्टर में "संग्रहित" इन्हें दिखाता है।
+
+{n} jobs put back in the list.
+one: {n} जॉब सूची में वापस रखा गया।
+other: {n} जॉब सूची में वापस रखे गए।
 
 {n} kept
 one: {n} रखा गया
@@ -20861,9 +21035,17 @@ other: Fedora {} के {n} अपडेट लंबित हैं। पह�
 one: इनमें से {n} SSH कुंजी
 other: इनमें से {n} SSH कुंजियाँ
 
+{n} of them are being controlled: each can be stopped once it is handed back.
+one: इनमें से {n} किसी के नियंत्रण में है: वापस सौंपे जाने पर उसे रोका जा सकता है।
+other: इनमें से {n} किसी के नियंत्रण में हैं: हर एक को वापस सौंपे जाने पर रोका जा सकता है।
+
 {n} other private keys in ~/.ssh
 one: ~/.ssh में {n} दूसरी निजी कुंजी
 other: ~/.ssh में {n} दूसरी निजी कुंजियाँ
+
+{n} other projects need you
+one: {n} अन्य प्रोजेक्ट को आपकी ज़रूरत है
+other: {n} अन्य प्रोजेक्ट को आपकी ज़रूरत है
 
 {n} overdue
 one: {n} कार्य की समय सीमा बीत गई
@@ -20892,6 +21074,14 @@ other: {n} पिन
 {n} pins ask you to look at them
 one: {n} पिन आपसे उसे देखने को कह रहा है
 other: {n} पिन आपसे उन्हें देखने को कह रहे हैं
+
+{n} pins wait for you
+one: {n} पिन आपकी प्रतीक्षा कर रहा है
+other: {n} पिन आपकी प्रतीक्षा कर रहे हैं
+
+{n} pins wait for your answer
+one: {n} पिन आपके उत्तर की प्रतीक्षा कर रहा है
+other: {n} पिन आपके उत्तर की प्रतीक्षा कर रहे हैं
 
 {n} pins you haven’t seen
 one: {n} पिन जो आपने नहीं देखा
@@ -20944,6 +21134,10 @@ other: {n} स्क्रीन साझा हो रही हैं। र�
 {n} screens
 one: {n} स्क्रीन
 other: {n} स्क्रीन
+
+{n} screens are in other projects.
+one: {n} स्क्रीन दूसरे प्रोजेक्ट में है।
+other: {n} स्क्रीन दूसरे प्रोजेक्टों में हैं।
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: AirPlay रिसीवर पर {n} स्क्रीन दिख रही है। थामने या बंद करने के लिए क्लिक करें।
@@ -21411,6 +21605,9 @@ other: {n} पहले से वहाँ थे।
 {} freed
 {} खाली हुआ
 
+{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
+{} होस्ट पर खाते की रद्दी में जाती हैं, हर एक अपने इतिहास, अपनी Chrome प्रोफ़ाइल और जो उसने रखा उसके साथ।
+
 {} graphics:
 {} ग्राफ़िक्स:
 
@@ -21687,6 +21884,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} इस होस्ट पर इंस्टॉल नहीं है, और {} को शुरू करने के लिए यह ज़रूरी है: इसे वहाँ इंस्टॉल करें।
 
+{} isn’t on the host.
+{} होस्ट पर नहीं है।
+
 {} isn’t removed.
 {} नहीं हटाया गया।
 
@@ -21848,6 +22048,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} of {} freed
 {1} में से {0} खाली हुआ
+
+{} of {} in use
+{} / {} उपयोग में
 
 {} of {} pages
 पेज {} / {}
@@ -22097,6 +22300,12 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} was turned on.
 {} चालू किया गया।
+
+{} wasn’t deleted: {}.
+{} नहीं मिटाई गई: {}।
+
+{} wasn’t stopped: {}.
+{} नहीं रोकी गई: {}।
 
 {} were not imported. “{}”: {}
 {} आयात नहीं हुए। “{}”: {}
@@ -22446,6 +22655,9 @@ Tailscale पर, {}
 {}’s command is taken off:
 {} का कमांड हटाया जाता है:
 
+{}’s command, not a job
+{} का कमांड, जॉब नहीं
+
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 होस्ट पर Olo Agent Armada का यह संस्करण आने के बाद {} की बातचीत यहाँ चुनी जाती है।
 
@@ -22782,6 +22994,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 “{}” शायद बंद हो गया: Olo Rex Client इसे पुष्ट नहीं कर सका।
+
+“{}” needs you
+“{}” को आपकी ज़रूरत है
 
 “{}” no longer has a “{}” field: choose another field.
 “{}” में अब “{}” फ़ील्ड नहीं है: कोई और फ़ील्ड चुनें।

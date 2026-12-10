@@ -60,6 +60,11 @@ impl DbError {
     }
 }
 
+/// A job archived, and one not, as the jobs' indexes and their queries say it (the same
+/// words, or SQLite uses neither index).
+const JOB_ARCHIVED: &str = "json_extract(record_json, '$.archived_at') IS NOT NULL";
+const JOB_NOT_ARCHIVED: &str = "json_extract(record_json, '$.archived_at') IS NULL";
+
 /// The one way a transaction of the crate begins (`every_transaction_begins_through_write_tx`
 /// reads the source for it): IMMEDIATE, the write lock taken as it begins, waited for up to
 /// [`BUSY_WAIT`] where another connection holds it. Begun DEFERRED, as rusqlite's
@@ -97,6 +102,10 @@ pub enum OldTerminals {
     /// notices it had are left where they are, for retention to take.
     Gone { cursors: usize, events_left: i64, notices_left: i64 },
 }
+
+/// How archiving jobs went ([`Db::archive_jobs`]): each job as it is after and whether it
+/// changed, or the first that can't be (its id, and its record where there is one).
+pub type Archiving = Result<Vec<(JobRecord, bool)>, (String, Option<JobRecord>)>;
 
 pub struct Db {
     path: PathBuf,
@@ -511,14 +520,18 @@ impl Db {
         drop(stmt);
         drop(c);
 
+        let wanting = self.pins_wanting_by_tree()?;
         let mut out = Vec::with_capacity(rows.len());
         for (tree_id, name, root_cwd, mjson) in rows {
-            let owner_role_handle = serde_json::from_str::<TreeManifest>(&mjson).ok().and_then(|t| t.owner_role_handle);
+            let manifest = serde_json::from_str::<TreeManifest>(&mjson).ok();
+            let owner_role_handle = manifest.as_ref().and_then(|t| t.owner_role_handle.clone());
             let agents = self.list_stored_agents(Some(&tree_id))?;
             let total_agents = agents.len();
             let live_agents = agents.iter().filter(|a| a.state.is_live()).count();
             let attention_count = agents.iter().filter(|a| a.state.needs_attention()).count();
-            out.push(TreeSummary { tree_id, name, root_cwd, owner_role_handle, total_agents, live_agents, attention_count });
+            let lead = manifest.as_ref().and_then(|t| crate::engine::access::lead_of(t, &agents)).map(|a| a.manifest.handle.clone());
+            let pins_wanting = wanting.get(&tree_id).copied().unwrap_or(0);
+            out.push(TreeSummary { tree_id, name, root_cwd, owner_role_handle, lead, total_agents, live_agents, attention_count, pins_wanting });
         }
         Ok(out)
     }
@@ -740,6 +753,10 @@ impl Db {
             parent_handle: a.manifest.parent_handle.clone(),
             role: a.manifest.role.clone(),
             tags: a.manifest.tags.clone(),
+            // (The names alone: a value may be a provider's key.)
+            env_names: a.manifest.env.keys().cloned().collect(),
+            deny_tools: a.manifest.policy.deny_tools.clone(),
+            flags: a.manifest.flags.clone(),
             cli: a.manifest.cli,
             model: a.manifest.model.clone(),
             effort: a.manifest.effort,
@@ -776,7 +793,7 @@ impl Db {
             auto_answer: None,
             allow_token_pool: a.manifest.policy.allow_token_pool,
             // (Running with other settings for its next start than it started with.)
-            restart_pending: pid.is_some() && a.lineage.started_with.as_ref().is_some_and(|s| s.model != a.manifest.model || s.allow_token_pool != a.manifest.policy.allow_token_pool),
+            restart_pending: pid.is_some() && a.lineage.started_with.as_ref().is_some_and(|s| s.model != a.manifest.model || s.allow_token_pool != a.manifest.policy.allow_token_pool || s.entry_changed),
             // (The engine's word: it knows how its agents are started.)
             delivers_natively: false,
             account_mcp: a.manifest.policy.account_mcp,
@@ -1128,8 +1145,42 @@ impl Db {
         let mut stmt = c.prepare_cached(
             "SELECT json_extract(pin_json, '$.attention.ask_id'), json_extract(pin_json, '$.attention.why') FROM pins WHERE tree_id = ?1 AND json_extract(pin_json, '$.attention.ask_id') IS NOT NULL",
         )?;
-        let asks = stmt.query_map(params![tree_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?.unwrap_or_default())))?.collect::<Result<_, _>>()?;
+        let asking: Vec<(String, String)> = stmt.query_map(params![tree_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?.unwrap_or_default())))?.collect::<Result<_, _>>()?;
+        // (And each that told the person what a pin waits on, while one of those still
+        // waits: its words the event's. An ask its agent's `--attention` took over is said
+        // in the ask's words, which come after.)
+        let mut told = c.prepare_cached("SELECT DISTINCT t.value FROM pins, json_each(pins.pin_json, '$.waits.told') AS t WHERE pins.tree_id = ?1 AND t.value != ''")?;
+        let mut asks: HashMap<String, String> = told.query_map(params![tree_id], |r| r.get::<_, String>(0))?.map(|id| id.map(|id| (id, String::new()))).collect::<Result<_, _>>()?;
+        asks.extend(asking);
         Ok(asks)
+    }
+
+    /// Pins of `kinds` that say nothing of what they wait on ([`olo_armada_proto::PinInfo::waits`]):
+    /// kept by a daemon from before it was counted, or waiting on nothing.
+    pub fn pins_of_kinds_uncounted(&self, kinds: &[&str]) -> Result<Vec<olo_armada_proto::PinInfo>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare("SELECT pin_json FROM pins WHERE json_extract(pin_json, '$.waits') IS NULL AND json_extract(pin_json, '$.kind') IN (SELECT value FROM json_each(?1))")?;
+        let rows = stmt.query_map(params![serde_json::to_string(kinds)?], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
+        Ok(rows.iter().filter_map(|json| serde_json::from_str(json).ok()).collect())
+    }
+
+    /// Pins that wait on the person ([`olo_armada_proto::PinInfo::waits`]), every project's.
+    pub fn pins_waiting(&self) -> Result<Vec<olo_armada_proto::PinInfo>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare("SELECT pin_json FROM pins WHERE json_extract(pin_json, '$.waits') IS NOT NULL")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
+        Ok(rows.iter().filter_map(|json| serde_json::from_str(json).ok()).collect())
+    }
+
+    /// How many pins of each project want the person ([`olo_armada_proto::PinInfo::wants_person`]):
+    /// its agent asks, or it waits on them.
+    pub fn pins_wanting_by_tree(&self) -> Result<HashMap<String, usize>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare_cached(
+            "SELECT tree_id, COUNT(*) FROM pins WHERE json_extract(pin_json, '$.attention') IS NOT NULL OR json_extract(pin_json, '$.waits') IS NOT NULL GROUP BY tree_id",
+        )?;
+        let counts = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?.map(|r| r.map(|(t, n)| (t, usize::try_from(n).unwrap_or(0)))).collect::<Result<_, _>>()?;
+        Ok(counts)
     }
 
     /// `person`'s marks put on events `seqs` of `tree_id` (any of another tree's left alone):
@@ -1451,6 +1502,30 @@ impl Db {
         Ok(rows)
     }
 
+    /// How many messages agents `a` and `b` (each a project and a handle) were sent by each
+    /// other since a person's message last came to either, counted whole: what holds two
+    /// projects' leads (`ArmadaEngine::leads_talk_left`). (Not from
+    /// [`Self::list_inbox`]: it keeps an inbox's newest 200, and a lead's builders fill that,
+    /// so the leads' messages and the person's fell out of it.) What retention has removed
+    /// is not counted.
+    pub fn messages_between_since_a_person(&self, a: (&str, &str), b: (&str, &str)) -> Result<usize, DbError> {
+        let c = self.conn.lock().unwrap();
+        let person: i64 = c.query_row(
+            "SELECT COALESCE(MAX(created_at), -1) FROM inbox WHERE kind = 'message' AND json_extract(envelope_json, '$.envelope') = 'human' \
+             AND ((tree_id = ?1 AND agent_handle = ?2) OR (tree_id = ?3 AND agent_handle = ?4))",
+            params![a.0, a.1, b.0, b.1],
+            |r| r.get(0),
+        )?;
+        let sent: i64 = c.query_row(
+            "SELECT COUNT(*) FROM inbox WHERE created_at > ?5 AND json_extract(envelope_json, '$.envelope') = 'peer' AND ( \
+             (tree_id = ?1 AND agent_handle = ?2 AND json_extract(envelope_json, '$.sender_tree') = ?3 AND json_extract(envelope_json, '$.sender_agent') = ?4) \
+             OR (tree_id = ?3 AND agent_handle = ?4 AND json_extract(envelope_json, '$.sender_tree') = ?1 AND json_extract(envelope_json, '$.sender_agent') = ?2))",
+            params![a.0, a.1, b.0, b.1, person],
+            |r| r.get(0),
+        )?;
+        Ok(usize::try_from(sent).unwrap_or(0))
+    }
+
     /// A reminder no longer one; and a copy of it waiting in the queue, given again and not
     /// yet taken by any road, taken back with it (a person's Remove after a compaction gave
     /// its words still).
@@ -1724,24 +1799,81 @@ impl Db {
         Ok(raw.and_then(|s| serde_json::from_str(&s).ok()))
     }
 
-    /// Tree `tree_id`'s jobs, newest first: every one not ended, and the newest 200 besides.
-    /// (Its newest 200 alone left out a long build under 200 quick ones: running, it was in
-    /// neither the app's Jobs view nor `oa job list --running`.) Each part by an index of
-    /// its own (`init_schema`), the not ended's list the same words as its index's: asked at
-    /// every job's change, it read every job's record.
-    pub fn list_jobs(&self, tree_id: &str) -> Result<Vec<JobRecord>, DbError> {
+    /// Tree `tree_id`'s jobs, newest first: every one not ended, and the newest 200 besides
+    /// of those `listed` asks for (the newest 200 of each, where both). (Its newest 200 alone
+    /// left out a long build under 200 quick ones: running, it was in neither the app's Jobs
+    /// view nor `oa job list --running`.) Each part by an index of its own (`init_schema`),
+    /// each part's words its index's: asked at every job's change, it read every job's record.
+    /// A job not ended is never archived ([`Self::archive_jobs`]).
+    pub fn list_jobs(&self, tree_id: &str, listed: olo_armada_proto::JobsListed) -> Result<Vec<JobRecord>, DbError> {
+        use olo_armada_proto::JobsListed;
+        const NOT_ENDED: &str = "SELECT record_json, updated_at, rowid AS r FROM jobs WHERE tree_id = ?1 AND json_extract(record_json, '$.status') IN ('queued', 'running')";
+        let newest = |archived: bool| {
+            let mark = if archived { JOB_ARCHIVED } else { JOB_NOT_ARCHIVED };
+            format!("SELECT * FROM (SELECT record_json, updated_at, rowid AS r FROM jobs WHERE tree_id = ?1 AND {mark} ORDER BY updated_at DESC, rowid DESC LIMIT {})", olo_armada_proto::JOBS_LISTED)
+        };
+        let parts = match listed {
+            JobsListed::NotArchived => vec![NOT_ENDED.to_owned(), newest(false)],
+            JobsListed::Archived => vec![newest(true)],
+            JobsListed::Both => vec![NOT_ENDED.to_owned(), newest(false), newest(true)],
+        };
         let c = self.conn.lock().unwrap();
-        let mut stmt = c.prepare(
-            "SELECT record_json FROM (
-                 SELECT record_json, updated_at, rowid AS r FROM jobs
-                  WHERE tree_id = ?1 AND json_extract(record_json, '$.status') IN ('queued', 'running')
-                 UNION
-                 SELECT * FROM (SELECT record_json, updated_at, rowid AS r FROM jobs WHERE tree_id = ?1 ORDER BY updated_at DESC, rowid DESC LIMIT 200)
-             )
-             ORDER BY updated_at DESC, r DESC",
-        )?;
+        let mut stmt = c.prepare_cached(&format!("SELECT record_json FROM ({}) ORDER BY updated_at DESC, r DESC", parts.join(" UNION ")))?;
         let rows = stmt.query_map(params![tree_id], |r| r.get::<_, String>(0))?.filter_map(|r| r.ok().and_then(|s| serde_json::from_str::<JobRecord>(&s).ok())).collect();
         Ok(rows)
+    }
+
+    /// Jobs `ids` archived at `at` by `by` (`archived`: `Some((at, by))`), or put back
+    /// (`None`), in one transaction: all or none. Each as it is after, and whether this
+    /// changed it (one already as asked is left as it was: its first archiving's who and
+    /// when kept). `Err`, nothing changed,
+    /// with the first that can't be: one not there (`None`, its id), or one that hasn't ended
+    /// (its record). Nothing else of a record changes, its `updated_at` neither: where it
+    /// stands among the newest is where it stood.
+    pub fn archive_jobs(&self, ids: &[String], archived: Option<(i64, &str)>) -> Result<Archiving, DbError> {
+        let c = self.conn.lock().unwrap();
+        let tx = write_tx(&c)?;
+        let mut now = Vec::with_capacity(ids.len());
+        for id in ids {
+            let Some(raw) = tx.query_row("SELECT record_json FROM jobs WHERE job_id = ?1", params![id], |r| r.get::<_, String>(0)).optional()? else {
+                return Ok(Err((id.clone(), None)));
+            };
+            let Ok(job) = serde_json::from_str::<JobRecord>(&raw) else { return Ok(Err((id.clone(), None))) };
+            if matches!(job.status, olo_armada_proto::JobStatus::Queued | olo_armada_proto::JobStatus::Running) {
+                return Ok(Err((id.clone(), Some(job))));
+            }
+            let changed = job.archived_at.is_some() != archived.is_some();
+            let raw = match archived {
+                _ if !changed => raw,
+                Some((at, by)) => tx.query_row(
+                    "UPDATE jobs SET record_json = json_set(record_json, '$.archived_at', ?2, '$.archived_by', ?3) WHERE job_id = ?1 RETURNING record_json",
+                    params![id, at, by],
+                    |r| r.get::<_, String>(0),
+                )?,
+                None => tx.query_row("UPDATE jobs SET record_json = json_remove(record_json, '$.archived_at', '$.archived_by') WHERE job_id = ?1 RETURNING record_json", params![id], |r| r.get::<_, String>(0))?,
+            };
+            if let Ok(job) = serde_json::from_str::<JobRecord>(&raw) {
+                now.push((job, changed));
+            }
+        }
+        tx.commit()?;
+        Ok(Ok(now))
+    }
+
+    /// Tree `tree_id`'s ended jobs not archived, however old.
+    pub fn ended_jobs_not_archived(&self, tree_id: &str) -> Result<Vec<JobRecord>, DbError> {
+        let c = self.conn.lock().unwrap();
+        let mut stmt = c.prepare(&format!("SELECT record_json FROM jobs WHERE tree_id = ?1 AND {JOB_NOT_ARCHIVED} AND json_extract(record_json, '$.status') NOT IN ('queued', 'running')"))?;
+        let rows = stmt.query_map(params![tree_id], |r| r.get::<_, String>(0))?.filter_map(|r| r.ok().and_then(|s| serde_json::from_str::<JobRecord>(&s).ok())).collect();
+        Ok(rows)
+    }
+
+    /// The ids of tree `tree_id`'s archived jobs, by their index.
+    pub fn archived_job_ids(&self, tree_id: &str) -> Result<HashSet<String>, DbError> {
+        let c = self.conn.lock().unwrap();
+        let mut stmt = c.prepare_cached(&format!("SELECT job_id FROM jobs WHERE tree_id = ?1 AND {JOB_ARCHIVED}"))?;
+        let ids = stmt.query_map(params![tree_id], |r| r.get::<_, String>(0))?.collect::<Result<HashSet<_>, _>>()?;
+        Ok(ids)
     }
 
     /// The jobs not ended: queued or running, as a daemon before this one left them.
@@ -1843,6 +1975,8 @@ impl Db {
                     capacity: r.get::<_, i64>(1)? as u32,
                     held_by: serde_json::from_str(&held_s).unwrap_or_default(),
                     queued: serde_json::from_str(&q_s).unwrap_or_default(),
+                    holders: Vec::new(),
+                    waiting: Vec::new(),
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -2393,6 +2527,12 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
         "CREATE INDEX IF NOT EXISTS idx_jobs_tree_updated ON jobs(tree_id, updated_at);
          CREATE INDEX IF NOT EXISTS idx_jobs_not_ended ON jobs(tree_id) WHERE json_extract(record_json, '$.status') IN ('queued', 'running');",
     )?;
+    // (The archived and the rest, each the newest first by an index of its own, its words
+    // `list_jobs`'s: archived first, the rest's newest 200 were read past every one.)
+    c.execute_batch(&format!(
+        "CREATE INDEX IF NOT EXISTS idx_jobs_archived ON jobs(tree_id, updated_at) WHERE {JOB_ARCHIVED};
+         CREATE INDEX IF NOT EXISTS idx_jobs_not_archived ON jobs(tree_id, updated_at) WHERE {JOB_NOT_ARCHIVED};"
+    ))?;
     // (What waits keep, after Activity's step (ARMADA-HOST-5 after 2 B). Its index of each
     // agent's events is made once, at the first start after an update: 1.2 s on 1.35M
     // events, measured on a database of this host's size; 0.05 ms at a start after.)

@@ -490,6 +490,9 @@ A host needs an address.
 A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
 工作是主機為代理程式或為您執行的命令，在一個回合結束後仍會繼續。代理程式用 oa job run 啟動工作。
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Choose one to see how it went and what it wrote, or a slot or lock under the list to see who holds it.
+工作是主機為代理程式或為您執行的命令，在一個回合結束後仍會繼續。選擇一個工作可查看其執行情況和輸出，選擇清單下方的插槽或鎖可查看由誰持有。
+
 A key with no name
 未命名的金鑰
 
@@ -1432,8 +1435,8 @@ An agent is working here
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 代理需要圖形 App 或瀏覽器時會啟動一個螢幕（olo-screen start），它會顯示在這裡。您也可以在下方啟動一個。
 
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
-代理需要圖形 App 或瀏覽器時會啟動一個螢幕（olo-screen start），您可以在這裡即時觀看並接手。在下方取個名字即可自己啟動一個。
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+代理需要圖形 App 或瀏覽器時會啟動一個螢幕（olo-screen start），您可以在這裡即時觀看並接手。在下方取個名字，即可自己啟動一個不屬於任何專案的螢幕。
 
 An agent’s screens are filled from its project’s Vault.
 代理的螢幕由其專案的保險庫填入。
@@ -1672,6 +1675,9 @@ Archive
 Archive All
 全部封存
 
+Archive All Ended
+封存所有已結束的工作
+
 Archive {} Chats
 封存 {} 個聊天
 
@@ -1878,6 +1884,12 @@ Asking how Rex is set up there
 
 Asking it…
 正在要求…
+
+Asking the host for its projects.
+正在向主機詢問它的專案。
+
+Asking the host for this project’s agents.
+正在向主機詢問此專案的代理。
 
 Asking the host what screens it has.
 正在詢問主機有哪些螢幕。
@@ -2662,6 +2674,9 @@ Cancel It
 Cancel Job
 取消工作
 
+Cancel Jobs…
+取消所選工作…
+
 Cancel Job…
 取消工作…
 
@@ -2680,11 +2695,20 @@ Cancel echo from the speakers
 Cancel the job {}?
 要取消工作 {} 嗎？
 
+Cancel {n} Jobs
+other: 取消 {n} 個工作
+
+Cancel {n} jobs?
+other: 要取消 {n} 個工作嗎？
+
 Cancelled
 已取消
 
 Cancelled the job {}.
 已取消工作 {}。
+
+Cancelled {n} jobs.
+other: 已取消 {n} 個工作。
 
 Cannot download olo-armadad on this host
 無法在此主機上下載 olo-armadad
@@ -3565,6 +3589,9 @@ Connected.
 Connecting again…
 正在重新連線…
 
+Connecting to Host…
+正在連線主機…
+
 Connecting to Telegram…
 正在連線 Telegram…
 
@@ -3834,6 +3861,9 @@ Couldn't search for devices.
 
 Couldn’t Inspect {}
 無法檢查 {}
+
+Couldn’t Read Project
+無法讀取專案
 
 Couldn’t Sign In to {}@{}
 無法登入 {}@{}
@@ -4375,6 +4405,15 @@ Delete this backup? The space only it took is freed; files other backups hold to
 Delete to the line's start
 刪除至行首
 
+Delete {n} Screens
+other: 刪除 {n} 個螢幕
+
+Delete {n} Screens…
+other: 刪除 {n} 個螢幕…
+
+Delete {n} screens?
+other: 要刪除 {n} 個螢幕嗎？
+
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 永久刪除 {}（{}）嗎？這些項目不會移入垃圾桶，此操作無法復原。
 
@@ -4386,6 +4425,9 @@ Delete {} Chats…
 
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
 刪除這 {} 個聊天嗎？此帳號中的聊天訊息將被刪除{}。此操作無法復原。
+
+Delete {} of {} Screens…
+刪除 {} 個螢幕（共 {} 個）…
 
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 永久刪除「{}」（{}）嗎？此項不會移入垃圾桶，此操作無法復原。
@@ -4402,6 +4444,9 @@ Deleted in 1Password
 Deleted in 1Password but changed here: kept here, to be added back
 已在 1Password 中刪除，但本機有更改；已保留本機副本，稍後會重新新增
 
+Deleted the screen {}.
+已刪除螢幕 {}。
+
 Deleted the vault “{}” and its item.
 已刪除保險庫「{}」及其中的項目。
 
@@ -4410,6 +4455,9 @@ Deleted the vault “{}” and its {} items.
 
 Deleted the vault “{}”.
 已刪除保險庫「{}」。
+
+Deleted {n} screens.
+other: 已刪除 {n} 個螢幕。
 
 Deleted:
 刪除時間：
@@ -4437,9 +4485,6 @@ Deleting backups
 
 Deleting the backups’ folder in Google Drive
 正在刪除 Google Drive 中的備份資料夾
-
-Deleting the screen didn’t work: {}
-刪除螢幕失敗：{}
 
 Deleting the unfinished backup
 正在刪除未完成的備份
@@ -5019,6 +5064,12 @@ Each box {} shows that Auto Approve may answer is answered Yes at once.
 
 Each cluster's cores change speed together; the governor decides how
 同一簇的核心一起變頻，調頻策略決定如何調整
+
+Each command acts on every job selected that it can. Choose one alone to see its output.
+每個命令都會作用於所選工作中可以作用的每一個。只選一個即可查看其輸出。
+
+Each command acts on every screen selected that it can. Choose one alone to watch it.
+每個指令都會作用於所選螢幕中所有適用的螢幕。只選一個即可觀看它。
 
 Each core ({})
 每個核心（{}）
@@ -7624,6 +7675,9 @@ Jitter:
 Job
 工作
 
+Job {}
+工作 {}
+
 Job {} failed
 工作 {} 失敗
 
@@ -8379,6 +8433,9 @@ Lock when the screen locks
 
 Lock when you walk away:
 離開後鎖定：
+
+Lock {}
+鎖 {}
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 已鎖定：代理程式 ▸ 中斷（{}）可停止 {} 的這一輪
@@ -9637,6 +9694,9 @@ No Agent Screens
 No Agent Selected
 未選擇代理
 
+No Agent of {} Has a Screen
+{} 的代理沒有螢幕
+
 No Conversation Yet
 還沒有對話
 
@@ -9862,6 +9922,9 @@ No host “{}”
 No in {} s
 {} 秒後拒絕
 
+No jobs match among the newest {}.
+最新的 {} 個工作中沒有符合的。
+
 No jobs match.
 沒有符合的工作。
 
@@ -9949,6 +10012,9 @@ No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 尚無螢幕錄影。按 ⌘⇧6 開始錄製。
 
+No screens in {}
+{} 中沒有螢幕
+
 No screens yet.
 還沒有螢幕。
 
@@ -9994,8 +10060,14 @@ No, Exit
 No: it did no better ({}), so the weights before stay
 否：效果未改善（{}），保留原權重
 
+Nobody holds it.
+無人持有。
+
 Nobody is in the rex group.
 rex 群組中沒有成員。
+
+Nobody waits.
+無人等候。
 
 Noise
 噪聲
@@ -10191,6 +10263,9 @@ Not imported: {}
 
 Not in a Repository
 不在版本庫中
+
+Not in a project
+不屬於任何專案
 
 Not in a vault
 不在保險庫中
@@ -11070,6 +11145,9 @@ Only an agent’s own screens are filled from the Vault: this one is the account
 
 Only an https:// address: one that can be listened in on could be changed on its way.
 只接受 https:// 位址，明文連線的內容可能在傳輸中被篡改。
+
+Only files and pictures can be attached, not text or links.
+只能附加檔案和圖片，不能附加文字或連結。
 
 Only on battery power
 僅在電池供電時
@@ -12331,6 +12409,9 @@ Raise the limits on open files and file watches
 Ran for
 運作時間
 
+Ran {n} jobs again.
+other: 已再次執行 {n} 個工作。
+
 Range
 範圍
 
@@ -12384,6 +12465,9 @@ Reading /etc/hosts…
 
 Reading Activity…
 正在讀取活動…
+
+Reading Project…
+正在讀取專案…
 
 Reading Your Password Store
 正在讀取您的密碼庫
@@ -14338,6 +14422,9 @@ Show in Activity Monitor
 Show in Context
 顯示上下文
 
+Show in File Manager
+在檔案管理器中顯示
+
 Show in Folder
 在檔案夾中顯示
 
@@ -14548,6 +14635,9 @@ Signs in with:
 Sign…
 簽名…
 
+Since
+開始於
+
 Since Startup
 自啟動以來
 
@@ -14604,6 +14694,9 @@ Sleeping
 
 Sleet
 雨夾雪
+
+Slot {}
+插槽 {}
 
 Slots
 插槽
@@ -15040,6 +15133,12 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 Stop the upload: what came of it is taken away on the host.
 停止上傳：已到達的部分會從主機上移除。
 
+Stop {n} Screens
+other: 停止 {n} 個螢幕
+
+Stop {} of {} Screens
+停止 {} 個螢幕（共 {} 個）
+
 Stop {} to choose its conversation.
 停止 {} 以選擇它的對話。
 
@@ -15066,6 +15165,12 @@ Stopped before step {} of {} ({}). No further changes were made.
 
 Stopped part way, {}
 中途停止，{}
+
+Stopped the screen {}.
+已停止螢幕 {}。
+
+Stopped {n} screens.
+other: 已停止 {n} 個螢幕。
 
 Stopped · {}
 已停止 · {}
@@ -16036,6 +16141,9 @@ The last install didn't go through.
 The last install didn't go through: {}
 上次安裝未成功：{}
 
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+上一則訊息的檔案仍在放入代理程式的檔案夾。放好後再附加更多。
+
 The last whole one was {}
 上次完整備份：{}
 
@@ -16384,6 +16492,9 @@ The {} wasn't changed: an administrator's password is needed.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
 這些應用程式的新視窗會出現在對應顯示器的指定工作區。取消勾選後，新視窗會重新在目前工作區開啟。
 
+Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.
+其程式會在執行處停止；仍在排隊等候的工作不再等候。已輸出的內容會保留。
+
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 這些應用程式的視窗會浮在平鋪視窗及專注模式的視窗之上。取消勾選即可恢復平鋪。
 
@@ -16687,11 +16798,17 @@ This host’s Olo Agent Armada is older: update it with {} to install skills fro
 This host’s daemon is older than Run Again: update Olo there.
 此主機的常駐程式版本早於「再次執行」：請在該主機上更新 Olo。
 
+This host’s daemon is older than archiving jobs: update Olo there.
+此主機的常駐程式版本早於工作封存：請在該主機上更新 Olo。
+
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 此主機的常駐程式版本早於工作檢視：請在該主機上更新 Olo，以便在這裡查看工作輸出。
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 此主機的常駐程式比此 App 舊，無法列出資料夾。請透過「主機… ▸ 設定主機」更新它，或輸入資料夾的路徑。
+
+This host’s daemon names who holds it, not what each runs or since when: update Olo there for more.
+此主機的常駐程式只說明由誰持有，不說明各自執行什麼或從何時開始：請在該主機上更新 Olo 以檢視更多。
 
 This host’s kernel refused the new file-watch limits, as it does inside a container.
 此主機的核心拒絕了新的檔案監看上限，在容器內就是如此。
@@ -19171,6 +19288,9 @@ backing up
 behind
 落後
 
+being controlled
+正被控制
+
 bell rang
 鈴聲已響
 
@@ -19194,6 +19314,9 @@ busy
 
 by {}, of {}
 由 {} 執行，源自 {}
+
+by {}, {}
+{}，{}
 
 cancelled
 已取消
@@ -19378,6 +19501,9 @@ for the agent that asked for it, those above that agent, and the project’s lea
 for {}
 持續 {}
 
+free
+空閒
+
 from {}
 來自 {}
 
@@ -19407,6 +19533,9 @@ has notifications ({})
 
 has notifications ({}, the dot {}% full)
 有通知（{}，圓點已填充 {}%）
+
+held
+已持有
 
 here now and in 1Password at the next sync (after you review it)
 立即在本機生效，經您確認後會在下次同步時更新到 1Password
@@ -19498,14 +19627,26 @@ it ended before all of it came
 it is a socket or a device, which can’t be copied
 它是通訊端或裝置，無法複製
 
+it is another project’s
+它屬於另一個專案
+
+it is being controlled: it must be handed back first
+它正被控制：須先交還
+
 it is bigger than a pin’s picture can be
 超出了固定項圖片允許的大小
+
+it is no longer on the host
+它已不在主機上
 
 it is on a different volume from the Trash, so it can only be deleted
 它和垃圾桶位於不同的磁碟區，只能直接刪除
 
 it took too long
 等待逾時
+
+it was started again
+它又被啟動了
 
 its accounts are behind
 其帳號已落後
@@ -20206,6 +20347,9 @@ other: 過去 {n} 分鐘
 the last {n} seconds
 other: 過去 {n} 秒
 
+the newest {}
+最新的 {}
+
 the package {}
 套件 {}
 
@@ -20509,11 +20653,17 @@ other: 已降低 {n} 個背景行程的優先順序
 {n} Events Found
 other: 找到 {n} 個行程
 
+{n} Jobs Selected
+other: 已選 {n} 個工作
+
 {n} More in Calendar…
 other: 在行事曆中查看更多（{n} 個）…
 
 {n} SSH keys
 other: {n} 把 SSH 金鑰
+
+{n} Screens Selected
+other: 已選 {n} 個螢幕
 
 {n} Token Pool accounts can’t serve
 other: Token Pool 中有 {n} 個帳號無法使用
@@ -20641,6 +20791,9 @@ other: {n} 小時
 {n} hours ago
 other: {n} 小時前
 
+{n} in other projects
+other: 其他專案中有 {n} 個
+
 {n} items
 other: {n} 項
 
@@ -20664,6 +20817,12 @@ other: 已取出 {n} 項。
 
 {n} jobs
 other: {n} 個工作
+
+{n} jobs archived: Archived in the Status filter lists them.
+other: 已封存 {n} 個工作：狀態篩選中的「已封存」會列出它們。
+
+{n} jobs put back in the list.
+other: 已將 {n} 個工作放回清單。
 
 {n} kept
 other: 已保留 {n} 項
@@ -20704,8 +20863,14 @@ other: Fedora {} 有 {n} 項待安裝的更新，請先在「更新」中安裝�
 {n} of them SSH keys
 other: 其中 {n} 個是 SSH 金鑰
 
+{n} of them are being controlled: each can be stopped once it is handed back.
+other: 其中 {n} 個正被控制：交還後才能停止。
+
 {n} other private keys in ~/.ssh
 other: ~/.ssh 中的 {n} 個其他私密金鑰
+
+{n} other projects need you
+other: 另有 {n} 個專案需要你處理
 
 {n} overdue
 other: {n} 項已逾期
@@ -20727,6 +20892,12 @@ other: {n} 個釘選
 
 {n} pins ask you to look at them
 other: {n} 個釘選項目請您查看
+
+{n} pins wait for you
+other: {n} 個釘選項目在等您
+
+{n} pins wait for your answer
+other: {n} 個釘選項目等待您的回答
 
 {n} pins you haven’t seen
 other: {n} 個您尚未查看的釘選項目
@@ -20766,6 +20937,9 @@ other: 正在共享 {n} 個螢幕。點按停止。
 
 {n} screens
 other: {n} 個螢幕
+
+{n} screens are in other projects.
+other: 其他專案中有 {n} 個螢幕。
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 other: AirPlay 接收器上正在顯示 {n} 個螢幕。點按暫停或停止。
@@ -21214,6 +21388,9 @@ other: {n} 個已在那裡。
 {} freed
 已釋放 {}
 
+{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
+{} 會移到主機上該帳號的垃圾桶，每個都連同它的歷史記錄、Chrome 設定檔和它保存的內容。
+
 {} graphics:
 {} 圖形：
 
@@ -21490,6 +21667,9 @@ other: {n} 個已在那裡。
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} 未安裝在此主機上，而啟動 {} 需要它：請在那裡安裝。
 
+{} isn’t on the host.
+主機上沒有 {}。
+
 {} isn’t removed.
 未移除 {}。
 
@@ -21651,6 +21831,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} of {} freed
 已釋放 {}，共 {}
+
+{} of {} in use
+已用 {}/{}
 
 {} of {} pages
 第 {} 頁，共 {} 頁
@@ -21900,6 +22083,12 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} was turned on.
 已開啟 {}。
+
+{} wasn’t deleted: {}.
+{} 未刪除：{}。
+
+{} wasn’t stopped: {}.
+{} 未停止：{}。
 
 {} were not imported. “{}”: {}
 {} 未匯入。「{}」：{}
@@ -22249,6 +22438,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {}’s command is taken off:
 {} 的命令將被移除：
 
+{}’s command, not a job
+{} 的命令，不是工作
+
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 主機有此版本的 Olo Agent Armada 後，可在此選擇 {} 的對話。
 
@@ -22581,6 +22773,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 「{}」可能已關閉：Olo Rex Client 無法確認。
+
+“{}” needs you
+「{}」需要你處理
 
 “{}” no longer has a “{}” field: choose another field.
 「{}」已不再有「{}」欄位：請選擇另一個欄位。

@@ -51,9 +51,11 @@ trap 'rm -rf "$WORK"' EXIT
 APPDIR="$WORK/OloAgentArmada.AppDir"
 mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/scalable/apps"
 
-# Copy (and strip when available) the standalone olo-armada binary.
+# Copy the standalone olo-armada binary, without its line tables where
+# strip is there, its symbol table kept as tools/release.sh keeps every
+# program's (a crash report names each frame's function).
 if command -v strip >/dev/null 2>&1; then
-    strip -o "$APPDIR/usr/bin/olo-armada" "$BIN" 2>/dev/null || cp "$BIN" "$APPDIR/usr/bin/olo-armada"
+    strip --strip-debug -o "$APPDIR/usr/bin/olo-armada" "$BIN" 2>/dev/null || cp "$BIN" "$APPDIR/usr/bin/olo-armada"
 else
     cp "$BIN" "$APPDIR/usr/bin/olo-armada"
 fi

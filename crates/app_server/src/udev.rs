@@ -3249,7 +3249,7 @@ impl AnvilState<UdevData> {
                 let rest = crate::render::rest_for();
                 (frame_target + rest, rest)
             } else {
-                let next = frame_target + Duration::from_millis(1_000_000 / output_refresh as u64);
+                let next = frame_target + Duration::from_micros(1_000_000_000 / output_refresh as u64);
                 (next, Duration::from(next).saturating_sub(self.clock.now().into()))
             };
             trace!("reschedule repaint timer with delay {:?} on {:?}", reschedule_timeout, crtc,);

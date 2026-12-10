@@ -492,6 +492,9 @@ Un host necesita una dirección.
 A job is a command the host runs for an agent or for you, which outlives a turn. Agents start them with oa job run.
 Un trabajo es un comando que el host ejecuta para un agente o para ti y que dura más que un turno. Los agentes los inician con oa job run.
 
+A job is a command the host runs for an agent or for you, which outlives a turn. Choose one to see how it went and what it wrote, or a slot or lock under the list to see who holds it.
+Un trabajo es un comando que el host ejecuta para un agente o para ti y que dura más que un turno. Elige uno para ver cómo fue y qué escribió, o un hueco o bloqueo bajo la lista para ver quién lo retiene.
+
 A key with no name
 Una clave sin nombre
 
@@ -1438,8 +1441,8 @@ Aquí trabaja un agente
 An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and it shows here. You can start one too, below.
 Un agente inicia una pantalla cuando necesita una app gráfica o un navegador (olo-screen start), y aparece aquí. Tú también puedes iniciar una abajo.
 
-An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start it yourself.
-Un agente inicia una pantalla cuando necesita una app gráfica o un navegador (olo-screen start), y la ves aquí, en directo, y puedes tomar el control. Ponle nombre a una abajo para iniciarla tú.
+An agent starts a screen when it needs a graphical app or a browser (olo-screen start), and you watch it here, live, and can take it over. Name one below to start one of your own, in no project.
+Un agente inicia una pantalla cuando necesita una app gráfica o un navegador (olo-screen start), y la ves aquí, en directo, y puedes tomar el control. Ponle nombre a una abajo para iniciar una tuya, sin proyecto.
 
 An agent’s screens are filled from its project’s Vault.
 Las pantallas de un agente se rellenan desde la bóveda de su proyecto.
@@ -1680,6 +1683,9 @@ Archivar
 Archive All
 Archivar todo
 
+Archive All Ended
+Archivar todos los terminados
+
 Archive {} Chats
 Archivar {} chats
 
@@ -1886,6 +1892,12 @@ Consultando cómo está configurado Rex allí
 
 Asking it…
 Preguntando…
+
+Asking the host for its projects.
+Preguntando al host por sus proyectos.
+
+Asking the host for this project’s agents.
+Preguntando al host por los agentes de este proyecto.
 
 Asking the host what screens it has.
 Preguntando al host qué pantallas tiene.
@@ -2675,6 +2687,9 @@ Cancelar
 Cancel Job
 Cancelar trabajo
 
+Cancel Jobs…
+Cancelar trabajos…
+
 Cancel Job…
 Cancelar trabajo…
 
@@ -2693,11 +2708,23 @@ Eliminar el eco de los altavoces
 Cancel the job {}?
 ¿Cancelar el trabajo {}?
 
+Cancel {n} Jobs
+one: Cancelar {n} trabajo
+other: Cancelar {n} trabajos
+
+Cancel {n} jobs?
+one: ¿Cancelar {n} trabajo?
+other: ¿Cancelar {n} trabajos?
+
 Cancelled
 Cancelado
 
 Cancelled the job {}.
 Trabajo {} cancelado.
+
+Cancelled {n} jobs.
+one: {n} trabajo cancelado.
+other: {n} trabajos cancelados.
 
 Cannot download olo-armadad on this host
 No se puede descargar olo-armadad en este host
@@ -3583,6 +3610,9 @@ Conectado.
 Connecting again…
 Conectando de nuevo…
 
+Connecting to Host…
+Conectando con el host…
+
 Connecting to Telegram…
 Conectando con Telegram…
 
@@ -3856,6 +3886,9 @@ No se pudieron buscar dispositivos.
 
 Couldn’t Inspect {}
 No se pudo inspeccionar {}
+
+Couldn’t Read Project
+No se pudo leer el proyecto
 
 Couldn’t Sign In to {}@{}
 No se pudo iniciar sesión en {}@{}
@@ -4397,6 +4430,18 @@ Delete this backup? The space only it took is freed; files other backups hold to
 Delete to the line's start
 Borrar hasta el inicio de la línea
 
+Delete {n} Screens
+one: Eliminar {n} pantalla
+other: Eliminar {n} pantallas
+
+Delete {n} Screens…
+one: Eliminar {n} pantalla…
+other: Eliminar {n} pantallas…
+
+Delete {n} screens?
+one: ¿Eliminar {n} pantalla?
+other: ¿Eliminar {n} pantallas?
+
 Delete {} ({}) for good? They won’t go to the Trash, and this can’t be undone.
 ¿Eliminar {} ({}) para siempre? No irán a la papelera y no se puede deshacer.
 
@@ -4408,6 +4453,9 @@ Eliminar {} chats…
 
 Delete {} chats? Their messages go from this account{}. This can’t be undone.
 ¿Eliminar {} chats? Sus mensajes desaparecen de esta cuenta{}. No se puede deshacer.
+
+Delete {} of {} Screens…
+Eliminar {} de {} pantallas…
 
 Delete “{}” ({}) for good? It won’t go to the Trash, and this can’t be undone.
 ¿Eliminar «{}» ({}) para siempre? No irá a la papelera y no se puede deshacer.
@@ -4424,6 +4472,9 @@ Eliminado en 1Password
 Deleted in 1Password but changed here: kept here, to be added back
 Eliminado en 1Password pero cambiado aquí: se conserva aquí para volver a añadirlo
 
+Deleted the screen {}.
+Pantalla {} eliminada.
+
 Deleted the vault “{}” and its item.
 Se eliminó la bóveda «{}» y su elemento.
 
@@ -4432,6 +4483,10 @@ Se eliminó la bóveda «{}» y sus {} elementos.
 
 Deleted the vault “{}”.
 Se eliminó la bóveda «{}».
+
+Deleted {n} screens.
+one: {n} pantalla eliminada.
+other: {n} pantallas eliminadas.
 
 Deleted:
 Eliminado:
@@ -4459,9 +4514,6 @@ Eliminando copias
 
 Deleting the backups’ folder in Google Drive
 Eliminando la carpeta de copias en Google Drive
-
-Deleting the screen didn’t work: {}
-No se pudo eliminar la pantalla: {}
 
 Deleting the unfinished backup
 Eliminando la inacabada
@@ -5046,6 +5098,12 @@ Cada cuadro de {} que Aprobar solo puede responder se responde Sí al instante.
 
 Each cluster's cores change speed together; the governor decides how
 Los núcleos de un clúster cambian de velocidad juntos; el gobernador decide cómo
+
+Each command acts on every job selected that it can. Choose one alone to see its output.
+Cada comando actúa sobre cada trabajo seleccionado al que puede aplicarse. Elige solo uno para ver su salida.
+
+Each command acts on every screen selected that it can. Choose one alone to watch it.
+Cada orden actúa sobre todas las pantallas seleccionadas a las que se aplica. Elige una sola para verla.
 
 Each core ({})
 Cada núcleo ({})
@@ -7664,6 +7722,9 @@ Fluctuación:
 Job
 Trabajo
 
+Job {}
+Trabajo {}
+
 Job {} failed
 El trabajo {} falló
 
@@ -8419,6 +8480,9 @@ Bloquear cuando se bloquee la pantalla
 
 Lock when you walk away:
 Bloquear cuando te alejes:
+
+Lock {}
+Bloqueo {}
 
 Locked: Agent ▸ Interrupt ({}) stops {}’s turn
 Bloqueado: Agente ▸ Interrumpir ({}) detiene el turno de {}
@@ -9677,6 +9741,9 @@ Sin pantallas de agentes
 No Agent Selected
 Ningún agente seleccionado
 
+No Agent of {} Has a Screen
+Ningún agente de {} tiene una pantalla
+
 No Conversation Yet
 Aún no hay conversación
 
@@ -9902,6 +9969,9 @@ No hay ningún host «{}»
 No in {} s
 No en {} s
 
+No jobs match among the newest {}.
+Ningún trabajo coincide entre los {} más recientes.
+
 No jobs match.
 Ningún trabajo coincide.
 
@@ -9989,6 +10059,9 @@ Aún no hay repositorios.
 No screen recordings yet. Record one with ⌘⇧6.
 Aún no hay grabaciones de pantalla. Graba una con ⌘⇧6.
 
+No screens in {}
+No hay pantallas en {}
+
 No screens yet.
 Aún no hay pantallas.
 
@@ -10034,8 +10107,14 @@ No, salir
 No: it did no better ({}), so the weights before stay
 No: no fue mejor ({}), así que se quedan los pesos anteriores
 
+Nobody holds it.
+Nadie lo retiene.
+
 Nobody is in the rex group.
 Nadie está en el grupo rex.
+
+Nobody waits.
+Nadie espera.
 
 Noise
 Ruido
@@ -10231,6 +10310,9 @@ No importado: {}
 
 Not in a Repository
 No está en un repositorio
+
+Not in a project
+Sin proyecto
 
 Not in a vault
 En ninguna bóveda
@@ -11110,6 +11192,9 @@ Solo las pantallas propias de un agente se rellenan desde la bóveda: esta es de
 
 Only an https:// address: one that can be listened in on could be changed on its way.
 Solo una dirección https://: una que se puede escuchar podría cambiarse por el camino.
+
+Only files and pictures can be attached, not text or links.
+Solo se pueden adjuntar archivos e imágenes, no texto ni enlaces.
 
 Only on battery power
 Solo con batería
@@ -12373,6 +12458,10 @@ Subir los límites de archivos abiertos y vigilancia de archivos
 Ran for
 Duró
 
+Ran {n} jobs again.
+one: {n} trabajo ejecutado de nuevo.
+other: {n} trabajos ejecutados de nuevo.
+
 Range
 Periodo
 
@@ -12426,6 +12515,9 @@ Leyendo /etc/hosts…
 
 Reading Activity…
 Leyendo la actividad…
+
+Reading Project…
+Leyendo el proyecto…
 
 Reading Your Password Store
 Leyendo tu almacén de contraseñas
@@ -14386,6 +14478,9 @@ Mostrar en el Monitor de actividad
 Show in Context
 Mostrar en contexto
 
+Show in File Manager
+Mostrar en el gestor de archivos
+
 Show in Folder
 Mostrar en la carpeta
 
@@ -14596,6 +14691,9 @@ Inicia sesión con:
 Sign…
 Firmar…
 
+Since
+Desde
+
 Since Startup
 Desde el arranque
 
@@ -14652,6 +14750,9 @@ Durmiendo
 
 Sleet
 Aguanieve
+
+Slot {}
+Hueco {}
 
 Slots
 Huecos
@@ -15090,6 +15191,13 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 Stop the upload: what came of it is taken away on the host.
 Detener la subida: lo que ya llegó se quita del host.
 
+Stop {n} Screens
+one: Detener {n} pantalla
+other: Detener {n} pantallas
+
+Stop {} of {} Screens
+Detener {} de {} pantallas
+
 Stop {} to choose its conversation.
 Detén {} para elegir su conversación.
 
@@ -15116,6 +15224,13 @@ Detenido antes del paso {} de {} ({}). No se hicieron más cambios.
 
 Stopped part way, {}
 Detenida a medias, {}
+
+Stopped the screen {}.
+Pantalla {} detenida.
+
+Stopped {n} screens.
+one: {n} pantalla detenida.
+other: {n} pantallas detenidas.
 
 Stopped · {}
 Detenido · {}
@@ -16090,6 +16205,9 @@ La última instalación no salió adelante.
 The last install didn't go through: {}
 La última instalación no salió adelante: {}
 
+The last message’s files are still being put in the agent’s folder. Attach more once they are.
+Los archivos del último mensaje aún se están poniendo en la carpeta del agente. Adjunta más cuando estén allí.
+
 The last whole one was {}
 La última completa fue {}
 
@@ -16439,6 +16557,9 @@ The {} wasn't changed: an administrator's password is needed.
 Their new windows open there, on the display they open on. Uncheck an app to open its windows where you are again.
 Sus ventanas nuevas se abren ahí, en la pantalla en la que se abren. Desmarca una app para que sus ventanas vuelvan a abrirse donde estés.
 
+Their programs are stopped where they run, and those waiting for their turn wait no more. What they wrote is kept.
+Sus programas se detienen donde se ejecutan, y los que esperan su turno dejan de esperar. Lo que escribieron se conserva.
+
 Their windows float over the tiles, and over the window Focus shows. Uncheck an app to tile its windows again.
 Sus ventanas flotan sobre el mosaico y sobre la ventana que muestra Enfoque. Desmarca una app para volver a ponerlas en mosaico.
 
@@ -16753,11 +16874,17 @@ El Olo Agent Armada de este host es más antiguo: actualízalo con {} para insta
 This host’s daemon is older than Run Again: update Olo there.
 El daemon de este host es anterior a «Ejecutar de nuevo»: actualiza Olo allí.
 
+This host’s daemon is older than archiving jobs: update Olo there.
+El daemon de este host es anterior al archivado de trabajos: actualiza Olo allí.
+
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 El daemon de este host es anterior a la vista de trabajos: actualiza Olo allí para ver aquí la salida de un trabajo.
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 El daemon de este host es más antiguo que esta app y no puede listar carpetas. Actualízalo con Hosts… ▸ Configurar host, o escribe la ruta de la carpeta.
+
+This host’s daemon names who holds it, not what each runs or since when: update Olo there for more.
+El daemon de este host dice quién lo retiene, pero no qué ejecuta cada uno ni desde cuándo: actualiza Olo allí para ver más.
 
 This host’s kernel refused the new file-watch limits, as it does inside a container.
 El kernel de este host rechazó los nuevos límites de vigilancia de archivos, como hace dentro de un contenedor.
@@ -19242,6 +19369,9 @@ copiando
 behind
 desactualizado
 
+being controlled
+bajo control
+
 bell rang
 sonó la campana
 
@@ -19265,6 +19395,9 @@ ocupado
 
 by {}, of {}
 por {}, de {}
+
+by {}, {}
+por {}, {}
 
 cancelled
 cancelado
@@ -19451,6 +19584,9 @@ para el agente que lo pidió, los que están por encima de ese agente y el líde
 for {}
 desde hace {}
 
+free
+libre
+
 from {}
 del {}
 
@@ -19480,6 +19616,9 @@ tiene notificaciones ({})
 
 has notifications ({}, the dot {}% full)
 tiene notificaciones ({}, el punto al {} %)
+
+held
+retenido
 
 here now and in 1Password at the next sync (after you review it)
 aquí ahora y en 1Password en la próxima sincronización (cuando lo revises)
@@ -19574,14 +19713,26 @@ terminó antes de que llegara entera
 it is a socket or a device, which can’t be copied
 es un socket o un dispositivo, que no se puede copiar
 
+it is another project’s
+es de otro proyecto
+
+it is being controlled: it must be handed back first
+alguien la controla: primero tiene que devolverla
+
 it is bigger than a pin’s picture can be
 es más grande de lo que puede ser la imagen de un pin
+
+it is no longer on the host
+ya no está en el host
 
 it is on a different volume from the Trash, so it can only be deleted
 está en un volumen distinto del de la papelera, así que solo se puede eliminar
 
 it took too long
 tardó demasiado
+
+it was started again
+se inició de nuevo
 
 its accounts are behind
 sus cuentas están desactualizadas
@@ -20292,6 +20443,9 @@ the last {n} seconds
 one: el último segundo
 other: los últimos {n} segundos
 
+the newest {}
+los {} más recientes
+
 the package {}
 el paquete {}
 
@@ -20601,6 +20755,10 @@ other: {n} procesos en segundo plano rebajados
 one: {n} evento encontrado
 other: {n} eventos encontrados
 
+{n} Jobs Selected
+one: {n} trabajo seleccionado
+other: {n} trabajos seleccionados
+
 {n} More in Calendar…
 one: {n} más en Calendario…
 other: {n} más en Calendario…
@@ -20608,6 +20766,10 @@ other: {n} más en Calendario…
 {n} SSH keys
 one: {n} clave SSH
 other: {n} claves SSH
+
+{n} Screens Selected
+one: {n} pantalla seleccionada
+other: {n} pantallas seleccionadas
 
 {n} Token Pool accounts can’t serve
 one: {n} cuenta del Token Pool no se puede usar
@@ -20777,6 +20939,10 @@ other: {n} horas
 one: hace una hora
 other: hace {n} horas
 
+{n} in other projects
+one: {n} en otro proyecto
+other: {n} en otros proyectos
+
 {n} items
 one: {n} elemento
 other: {n} elementos
@@ -20808,6 +20974,14 @@ other: Se extrajeron {n} elementos.
 {n} jobs
 one: {n} trabajo
 other: {n} trabajos
+
+{n} jobs archived: Archived in the Status filter lists them.
+one: {n} trabajo archivado: Archivados, en el filtro de estado, lo muestra.
+other: {n} trabajos archivados: Archivados, en el filtro de estado, los muestra.
+
+{n} jobs put back in the list.
+one: {n} trabajo devuelto a la lista.
+other: {n} trabajos devueltos a la lista.
 
 {n} kept
 one: {n} conservada
@@ -20861,9 +21035,17 @@ other: Hay {n} actualizaciones de Fedora {} esperando: instálalas primero, en U
 one: {n} de ellos clave SSH
 other: {n} de ellos claves SSH
 
+{n} of them are being controlled: each can be stopped once it is handed back.
+one: Alguien controla {n} de ellas: se podrá detener cuando la devuelva.
+other: Alguien controla {n} de ellas: cada una se podrá detener cuando la devuelva.
+
 {n} other private keys in ~/.ssh
 one: {n} otra clave privada en ~/.ssh
 other: {n} otras claves privadas en ~/.ssh
+
+{n} other projects need you
+one: {n} proyecto más te necesita
+other: {n} proyectos más te necesitan
 
 {n} overdue
 one: {n} vencida
@@ -20892,6 +21074,14 @@ other: {n} pines
 {n} pins ask you to look at them
 one: {n} pin te pide que lo mires
 other: {n} pines te piden que los mires
+
+{n} pins wait for you
+one: {n} pin te espera
+other: {n} pines te esperan
+
+{n} pins wait for your answer
+one: {n} pin espera tu respuesta
+other: {n} pines esperan tu respuesta
 
 {n} pins you haven’t seen
 one: {n} pin que no has visto
@@ -20944,6 +21134,10 @@ other: {n} pantallas compartidas. Haz clic para detenerlas.
 {n} screens
 one: {n} pantalla
 other: {n} pantallas
+
+{n} screens are in other projects.
+one: {n} pantalla está en otro proyecto.
+other: {n} pantallas están en otros proyectos.
 
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
 one: {n} pantalla mostrada en un receptor AirPlay. Haz clic para pausarla o detenerla.
@@ -21411,6 +21605,9 @@ esfuerzo {}
 {} freed
 {} liberados
 
+{} go to the Trash of the account on the host, each with its history, its Chrome profile and what it kept.
+{} van a la Papelera de la cuenta en el host, cada una con su historial, su perfil de Chrome y lo que guardó.
+
 {} graphics:
 Gráficos {}:
 
@@ -21687,6 +21884,9 @@ A {} no se le volverá a dar.
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} no está instalado en este host y es necesario para iniciar {}: instálalo allí.
 
+{} isn’t on the host.
+{} no está en el host.
+
 {} isn’t removed.
 {} no se quitó.
 
@@ -21848,6 +22048,9 @@ hace {} minutos
 
 {} of {} freed
 {} de {} liberados
+
+{} of {} in use
+{} de {} en uso
 
 {} of {} pages
 {} de {} páginas
@@ -22097,6 +22300,12 @@ Se desactivó {}.
 
 {} was turned on.
 Se activó {}.
+
+{} wasn’t deleted: {}.
+{} no se eliminó: {}.
+
+{} wasn’t stopped: {}.
+{} no se detuvo: {}.
 
 {} were not imported. “{}”: {}
 No se importaron {}. «{}»: {}
@@ -22446,6 +22655,9 @@ El Token Pool de {} es de un Olo anterior. Actualízalo para verlo y gestionarlo
 {}’s command is taken off:
 Se quita el comando de {}:
 
+{}’s command, not a job
+Comando de {}, no es un trabajo
+
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 La conversación de {} se elige aquí cuando el host tenga esta versión de Olo Agent Armada.
 
@@ -22782,6 +22994,9 @@ No se reconoce la hora «{}». Prueba con 14:30 o 2:30 PM.
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 «{}» puede que se haya cerrado: Olo Rex Client no pudo confirmarlo.
+
+“{}” needs you
+«{}» te necesita
 
 “{}” no longer has a “{}” field: choose another field.
 «{}» ya no tiene un campo «{}»: elige otro campo.
