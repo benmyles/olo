@@ -451,6 +451,17 @@ fi
 # (Built from a checkout of its own: the working tree may change meanwhile.)
 ROOT=$(tools/hooks/checkout-at "$SHA" "$WORK/src" 2>> "$LOG") || fail "couldn't check out $SHA (see $LOG)"
 cd "$ROOT"
+# (The release's container has its target mounted over the checkout's
+# target/, and the suite's build here writes to target/ itself: made
+# first, as the caller's. Left for the container to make as its mount
+# point, it was the container's root's (uid 655360, podman with keep-id),
+# and the suite's build was refused it: "failed to create directory
+# …/src/target/debug: Permission denied", a dry run of 2026-12-10. One an
+# earlier run's container left, empty, goes first.)
+if [ -d target ] && [ ! -O target ]; then
+    rmdir target 2>> "$LOG" || fail "$ROOT/target isn't this account's and isn't empty (see $LOG)"
+fi
+mkdir -p target
 say "HEAD $SHA, $on, checked out in $ROOT"
 # (What makes, tests and checks the release is this tree's: the script, its
 # machine and its suite's runner. For a release they are the commit's own,
