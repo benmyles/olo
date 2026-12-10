@@ -1717,6 +1717,8 @@ Each repository gets a folder in there: olo’s worktree fix-tabs goes in {}/olo
 Each setting tried shows here.
 Each shows in the Deskbar as it changes. A click on one there opens its app: Activity Monitor, Token Pool or the app it’s from.
 Each window takes half of the room left, round in a spiral.
+Earlier Message
+Earlier message
 Edge
 Edge to edge
 Edit
@@ -2705,6 +2707,8 @@ Last used
 Last: {}, {} new or changed, {} new, took {}.
 Lately
 Latency
+Later Message
+Later message
 Later: until more is waiting
 Launch Lead Agent
 Launch Lead Agent…
@@ -5648,6 +5652,7 @@ This kernel doesn’t offer the kyber I/O scheduler on this computer’s NVMe dr
 This kernel has one way of preempting only: it wasn’t built to be told another.
 This kernel’s build hasn’t been checked yet: Olo’s module stays out until an Olo update checks it.
 This keyboard has no backlight.
+This message had {n} files attached; only its words are filled in.
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 This page shows a one-time code for {}. Add it to which login?
 This picture can’t be shown: {}.

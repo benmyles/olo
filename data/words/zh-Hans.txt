@@ -5158,6 +5158,12 @@ Each shows in the Deskbar as it changes. A click on one there opens its app: Act
 Each window takes half of the room left, round in a spiral.
 每个窗口占用剩余空间的一半，呈螺旋排列。
 
+Earlier Message
+上一条消息
+
+Earlier message
+上一条消息
+
 Edge
 EDGE
 
@@ -8121,6 +8127,12 @@ Lately
 
 Latency
 延迟
+
+Later Message
+下一条消息
+
+Later message
+下一条消息
 
 Later: until more is waiting
 稍后：等待更多项目
@@ -16950,6 +16962,9 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 
 This keyboard has no backlight.
 此键盘没有背光。
+
+This message had {n} files attached; only its words are filled in.
+other: 此消息附带了 {n} 个文件；仅填入文字内容。
 
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 此页面属于一次已不再等待的登录。请关闭它，然后在 Token Pool 中重新开始。

@@ -5192,6 +5192,12 @@ De waarden in de Deskbar worden direct bijgewerkt. Klik op een waarde om de bijb
 Each window takes half of the room left, round in a spiral.
 Elk venster neemt de helft van de resterende ruimte, rond in een spiraal.
 
+Earlier Message
+Eerder bericht
+
+Earlier message
+Eerder bericht
+
 Edge
 Rand
 
@@ -8168,6 +8174,12 @@ Onlangs
 
 Latency
 Latentie
+
+Later Message
+Later bericht
+
+Later message
+Later bericht
 
 Later: until more is waiting
 Later, zodra er meer wacht
@@ -17026,6 +17038,10 @@ Deze kernelbuild is nog niet gecontroleerd: Olo’s module blijft erbuiten tot e
 
 This keyboard has no backlight.
 Dit toetsenbord heeft geen achtergrondverlichting.
+
+This message had {n} files attached; only its words are filled in.
+one: Dit bericht had {n} bijgevoegd bestand; alleen de tekst wordt ingevuld.
+other: Dit bericht had {n} bijgevoegde bestanden; alleen de tekst wordt ingevuld.
 
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 Deze pagina hoort bij een aanmelding waarop niet meer wordt gewacht. Sluit haar en begin opnieuw in Token Pool.

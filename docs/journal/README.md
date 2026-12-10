@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![About Olo: release summaries, Deskbar opens Software Update, and fork monitoring](2026-12-10/195750-about-olo-release-summaries-deskbar-opens-softwa.png)
 
+### Armada: message bar history
+
+*19:45* — Earlier and later arrow buttons step through messages this person sent from each bar (Agent, Status, and Agent Pins), with Option+Up/Down and Edit menu commands, restoring any unsent draft at the newest end and noting when a recalled message had files attached.
+
+![Armada: message bar history](2026-12-10/194527-armada-message-bar-history.png)
+
 ### Dragging a window shows a bottom-right key guide instead of screen hotspots
 
 *19:11* — Dragging a window by its tab keeps the window at its own size under the pointer and drops it where let go. A small panel in the bottom right of the display's tiling area shows the nine placement keys (Q W E, A S D, Z X C) on a mini-screen, with swap keys for other windows on the display and U to unlock a locked auto-tiled window listed below. Pressing a key places or swaps the window immediately; Escape puts it back. 2×, light, with Deskbar at the right (request 103).

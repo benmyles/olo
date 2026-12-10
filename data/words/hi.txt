@@ -5192,6 +5192,12 @@ Each shows in the Deskbar as it changes. A click on one there opens its app: Act
 Each window takes half of the room left, round in a spiral.
 हर विंडो बची हुई जगह का आधा हिस्सा लेती है, सर्पिल में घूमते हुए।
 
+Earlier Message
+पिछला संदेश
+
+Earlier message
+पिछला संदेश
+
 Edge
 EDGE
 
@@ -8168,6 +8174,12 @@ Lately
 
 Latency
 विलंब
+
+Later Message
+अगला संदेश
+
+Later message
+अगला संदेश
 
 Later: until more is waiting
 बाद में: और आइटम आने तक
@@ -17026,6 +17038,10 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 
 This keyboard has no backlight.
 इस कीबोर्ड में बैकलाइट नहीं है।
+
+This message had {n} files attached; only its words are filled in.
+one: इस संदेश के साथ {n} फ़ाइल जुड़ी थी; केवल इसके शब्द भरे गए हैं।
+other: इस संदेश के साथ {n} फ़ाइलें जुड़ी थीं; केवल इसके शब्द भरे गए हैं।
 
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 यह पेज उस लॉगिन का है जिसका अब इंतज़ार नहीं है। इसे बंद करें और Token Pool में फिर शुरू करें।

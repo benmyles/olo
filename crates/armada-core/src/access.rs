@@ -650,6 +650,7 @@ impl ArmadaEngine {
             | Request::SessionImport { .. }
             | Request::SessionUse { .. }
             | Request::SessionList { .. }
+            | Request::MessageHistory { .. }
             | Request::ProfileGet { .. }
             | Request::ProfileSave { .. }
             | Request::PresenceUpdate { .. }

@@ -5192,6 +5192,12 @@ Chacun s’affiche dans la Deskbar au fil des changements. Un clic dessus ouvre 
 Each window takes half of the room left, round in a spiral.
 Chaque fenêtre prend la moitié de la place restante, en spirale.
 
+Earlier Message
+Message précédent
+
+Earlier message
+Message précédent
+
 Edge
 Bord
 
@@ -8168,6 +8174,12 @@ Ces derniers temps
 
 Latency
 Latence
+
+Later Message
+Message suivant
+
+Later message
+Message suivant
 
 Later: until more is waiting
 Plus tard : jusqu’à ce qu’il y en ait plus en attente
@@ -17026,6 +17038,10 @@ Cette version du noyau n’a pas encore été vérifiée : le module d’Olo r
 
 This keyboard has no backlight.
 Ce clavier n’a pas de rétroéclairage.
+
+This message had {n} files attached; only its words are filled in.
+one: Ce message contenait {n} fichier joint ; seul son texte est inséré.
+other: Ce message contenait {n} fichiers joints ; seul son texte est inséré.
 
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 Cette page vient d’une connexion qui n’est plus attendue. Fermez-la et recommencez dans Token Pool.

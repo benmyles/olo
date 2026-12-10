@@ -2830,6 +2830,7 @@ impl ArmadaEngine {
                 | Request::AgentList { .. }
                 | Request::AgentRead { .. }
                 | Request::InboxList { .. }
+                | Request::MessageHistory { .. }
                 | Request::InboxGet { .. }
                 | Request::VerbContext { .. }
                 | Request::Watch { .. }
@@ -3978,13 +3979,23 @@ impl ArmadaEngine {
                     Some(line) => line.chars().take(160).collect::<String>(),
                     None => crate::engine::hooks::one_line(&deliver::files_named(&sent_files), 160),
                 };
+                let from_bar = if !pin && self.resolve_caller_agent(caller)?.is_none() {
+                    match &about {
+                        Some(olo_armada_proto::SentAbout::Pins) => Some(olo_armada_proto::MessageBarPlace::Pins.as_str()),
+                        Some(olo_armada_proto::SentAbout::Board { .. }) => Some(olo_armada_proto::MessageBarPlace::Status.as_str()),
+                        _ => olo_armada_proto::MessageBarPlace::from_place(place).map(olo_armada_proto::MessageBarPlace::as_str),
+                    }
+                } else {
+                    None
+                };
                 // (Each given or typed first, then all looked at together: see `deliver_finish`.)
                 let mut begun = Vec::with_capacity(targets.len());
                 for ag in &targets {
                     // (Said for each as it may read it: a job's command only to one that may
                     // read its log.)
                     let said = about.as_ref().and_then(|about| sent_about::said(self, about, ag));
-                    begun.push(self.deliver_begin(ag, &text, &verified_env, pin, sent_files.clone(), said)?);
+                    let of = crate::db::EntryOf { files: sent_files.clone(), about: said, from_bar: from_bar.map(str::to_owned), ..Default::default() };
+                    begun.push(self.deliver_begin(ag, &text, &verified_env, pin, &of)?);
                 }
                 let receipts = self.deliver_finish(begun);
                 // (A person's, said to be theirs in Activity's People: never an agent's, which
@@ -4103,6 +4114,22 @@ impl ArmadaEngine {
                     return Err(("no_such_agent".into(), format!("project `{tree_id}` has no agent `{handle}`: `oa list --tree {tree_id}` lists those there are")));
                 }
                 Ok(ResponseData::Inbox(self.db.list_inbox(&tree_id, &handle, pinned_only).map_err(dbe)?))
+            }
+
+            Request::MessageHistory { tree_id, place, handle, limit } => {
+                if self.resolve_caller_agent(caller)?.is_some() {
+                    return Err(("forbidden".into(), "message history is a person’s, in Olo Agent Armada".into()));
+                }
+                if matches!(self.db.get_tree(&tree_id), Err(crate::db::DbError::NotFound(_))) {
+                    return Err(projects::no_project_for(&tree_id, "message history belongs to a project"));
+                }
+                if place == olo_armada_proto::MessageBarPlace::Agent && handle.as_deref().is_none_or(str::is_empty) {
+                    return Err(("invalid_request".into(), "agent handle is required for Agent tab message history".into()));
+                }
+                let sender = caller.user.as_ref().map_or("operator", |u| u.handle.as_str());
+                let limit = limit.map_or(olo_armada_proto::MESSAGE_HISTORY_MAX, |n| n as usize);
+                let items = self.db.list_message_history(&tree_id, place, handle.as_deref(), sender, limit).map_err(dbe)?;
+                Ok(ResponseData::MessageHistory(items))
             }
 
             // (Each its own method, out of this one's frame, as the vault's and the screens' are.)
@@ -5148,7 +5175,7 @@ impl ArmadaEngine {
                         }),
                         place: None,
                     },
-                    Some("Olo Agent Armada's Agent Pins tab"),
+                    Some(olo_armada_proto::PLACE_PINS_TAB),
                 )?;
                 let by = self.acting(caller)?;
                 // (A person's files for its owner, put in its folder for this press: checked
@@ -5205,7 +5232,7 @@ impl ArmadaEngine {
                         let called = self.command_called(&tree_id, &pin.owner);
                         return Err(("not_an_agent".to_owned(), format!("{} is {called}, which takes no presses; the pin keeps this one", pin.owner)));
                     }
-                    let mut text = format!("Your pin “{}” ({name}): “{action}” was pressed.", pin.title);
+                    let mut text = format!("{}{}” ({name}): “{action}” was pressed.", crate::db::PIN_PRESS_PREFIX, pin.title);
                     if values.as_object().is_some_and(|v| !v.is_empty()) {
                         text.push_str(&format!(" Its fields: {values}"));
                     }
@@ -5213,10 +5240,14 @@ impl ArmadaEngine {
                     // till the first. An answer ends the press, so long work is said first as
                     // work: none is taken after the answer.)
                     text.push_str(&format!(
-                        " The person sees it waiting at the button. 1. Answer at once, in a line: oa pin answer {tree_id} {name} \"…\"; where the work takes long, say what you are doing in its place: oa pin answer {tree_id} {name} --working \"…\". 2. While it is long, say how far as it goes on (--working \"…\" --progress N/M), and answer when it is done: an answer ends the press. 3. Then set the pin's data so it shows the result: oa pin data {tree_id} {name} JSON."
+                        "{} 1. Answer at once, in a line: oa pin answer {tree_id} {name} \"…\"; where the work takes long, say what you are doing in its place: oa pin answer {tree_id} {name} --working \"…\". 2. While it is long, say how far as it goes on (--working \"…\" --progress N/M), and answer when it is done: an answer ends the press. 3. Then set the pin's data so it shows the result: oa pin data {tree_id} {name} JSON.",
+                        crate::db::PIN_PRESS_WAITING
                     ));
-                    // (Its files under its words, in the daemon's own line, as a message's are.)
-                    let begun = self.deliver_begin(&owner, &text, &envelope, false, files.clone(), None)?;
+                    // (Its files under its words, in the daemon's own line, as a message's are.
+                    // Tagged `pin_press` so a pin button press is never offered in the Agent Pins
+                    // message bar's history.)
+                    let of = crate::db::EntryOf { files: files.clone(), from_bar: Some(crate::db::PIN_PRESS_FROM_BAR.to_owned()), ..Default::default() };
+                    let begun = self.deliver_begin(&owner, &text, &envelope, false, &of)?;
                     let receipt = self.deliver_finish(vec![begun]).remove(0);
                     let mut said = serde_json::json!({ "envelope": envelope, "pin": name, "title": pin.title, "action": action });
                     if !files.is_empty() {
@@ -7159,7 +7190,7 @@ impl ArmadaEngine {
     /// again). Never "not submitted": what is typed and not taken is kept, its field left as
     /// found.
     fn deliver_message(&self, ag: &StoredAgent, text: &str, envelope: &MessageEnvelope, pin: bool) -> Result<SendReceipt, (String, String)> {
-        let begun = self.deliver_begin(ag, text, envelope, pin, Vec::new(), None)?;
+        let begun = self.deliver_begin(ag, text, envelope, pin, &crate::db::EntryOf::default())?;
         Ok(self.deliver_finish(vec![begun]).remove(0))
     }
 
@@ -7210,16 +7241,15 @@ impl ArmadaEngine {
     /// A message put in `ag`'s queue and given now where a road is open: its receipt, or
     /// its typed road under way, to be looked at with others' ([`Self::deliver_finish`]).
     /// One sent to be kept (`pin`: a reminder set and given now, `oa send --pin`) is a
-    /// reminder in its queue, said as one. `files`: a person's, sent with it; `about`, the
-    /// daemon's line of what was selected where they sent it from.
+    /// reminder in its queue, said as one. `of`: any attached files, the daemon's line of
+    /// what was selected where it was sent from, and which message bar sent it.
     fn deliver_begin(
         &self,
         ag: &StoredAgent,
         text: &str,
         envelope: &MessageEnvelope,
         pin: bool,
-        files: Vec<olo_armada_proto::EntryFile>,
-        about: Option<String>,
+        of: &crate::db::EntryOf,
     ) -> Result<Delivering, (String, String)> {
         let dbe = |e: crate::db::DbError| e.refusal();
         // (Whoever sends it: a message typed into a shell is run there.)
@@ -7229,8 +7259,7 @@ impl ArmadaEngine {
         let (tree, handle) = (ag.manifest.tree_id.as_str(), ag.manifest.handle.as_str());
         let behind = self.db.list_undelivered_inbox(tree, handle).is_ok_and(|kept| !kept.is_empty());
         let kind = if pin { olo_armada_proto::InboxKind::Reminder } else { olo_armada_proto::InboxKind::Message };
-        let of = crate::db::EntryOf { files, about, ..Default::default() };
-        let item = self.db.add_entry_of(tree, handle, text, envelope, pin, kind, None, &of).map_err(dbe)?;
+        let item = self.db.add_entry_of(tree, handle, text, envelope, pin, kind, None, of).map_err(dbe)?;
         self.give_entry_now(ag, &item, behind)
     }
 
@@ -7389,6 +7418,7 @@ impl ArmadaEngine {
             activity_sort: true,
             message_files: true,
             sent_about: true,
+            message_history: true,
             waits_held: Some(self.waits.held() as u32),
             sockets_in_logins,
             lingers: crate::screens::account_lingers(),
@@ -21242,5 +21272,169 @@ exec cat > "$PWD/keys""#;
             let (term, _) = olo_rex_vt::snapshot::SnapshotDecoder::decode_all(snapshot.to_vec(), false, None).expect("a snapshot that decodes");
             term.format(olo_rex_vt::FormatKind::Plain, false, true).unwrap_or_default()
         }
+    }
+
+    /// Message bar history (`Request::MessageHistory`): each of the three bars (Agent per
+    /// agent, Status per project across targets/views, Agent Pins per project) keeps its own;
+    /// pin button presses, CLI sends, and empty file-only messages stay out; slash commands
+    /// stay in; attached file counts are kept; consecutive duplicates collapse while
+    /// non-consecutive repeats stay; another person's messages are never offered; agents are
+    /// refused; entries are bounded at `MESSAGE_HISTORY_MAX`; and history survives a daemon
+    /// restart. (Faults: missing or cross-bar/cross-user history leaks, pin presses polluting
+    /// Pins bar history, unbounded lists, or history lost across restart.)
+    #[test]
+    fn message_history_separates_bars_agents_and_people_bounds_and_survives_restart() {
+        use olo_armada_proto::{BoardViewShown, MESSAGE_HISTORY_MAX, MessageBarPlace, SentAbout, SentMessage};
+        let (eng, dir) = test_engine();
+        project(&eng, "site");
+        let add = |handle: &str, role: Option<&str>| {
+            let mut m = AgentManifest::minimal("site", handle, CliKind::Claude, dir.to_string_lossy());
+            m.role = role.map(str::to_owned);
+            assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: m, start_now: false }).ok);
+        };
+        add("lead", Some("lead"));
+        add("b-1", None);
+        add("b-2", None);
+        // Set up a pin owned by b-1 so we can verify PinAction presses never pollute Pins bar history.
+        assert!(
+            ask(
+                &eng,
+                &agent_caller(&eng, "site", "b-1"),
+                Request::PinSet {
+                    tree_id: "site".into(),
+                    name: "standup".into(),
+                    title: Some("Standup".into()),
+                    view: Some(serde_json::json!({ "type": "text", "text": "Ready" })),
+                    data: None,
+                    owner: None,
+                    wide: None,
+                    pictures: None,
+                    look: false,
+                    kind: None,
+                },
+            )
+            .ok
+        );
+
+        let dana = person("dana");
+        let kim = person("kim");
+        let human = |who: &str| MessageEnvelope::Human {
+            user: olo_armada_proto::UserIdentity { handle: who.into(), email: String::new(), display_name: who.into(), auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: 1000 } },
+            place: None,
+        };
+        let send = |eng: &Arc<ArmadaEngine>, caller: &CallerContext, who: &str, to: &str, text: &str, place: Option<&str>, about: Option<SentAbout>, files: Vec<String>| {
+            let reply = ask(
+                eng,
+                caller,
+                Request::Send {
+                    selector: TargetSelector { tree_id: "site".into(), handles: vec![to.into()], ..Default::default() },
+                    text: text.into(),
+                    envelope: human(who),
+                    pin: false,
+                    place: place.map(str::to_owned),
+                    about,
+                    files,
+                },
+            );
+            assert!(reply.ok, "send failed: {reply:?}");
+        };
+        let hist = |eng: &Arc<ArmadaEngine>, caller: &CallerContext, place: MessageBarPlace, handle: Option<&str>| -> Vec<SentMessage> {
+            let reply = ask(eng, caller, Request::MessageHistory { tree_id: "site".into(), place, handle: handle.map(str::to_owned), limit: None });
+            assert!(reply.ok, "history failed: {reply:?}");
+            match reply.data {
+                Some(ResponseData::MessageHistory(items)) => items,
+                other => panic!("unexpected reply: {other:?}"),
+            }
+        };
+
+        // Put a real file in b-1's own folder so we can test attached-file tracking and file-only skip.
+        let b1 = eng.db.get_agent("site", "b-1").unwrap();
+        let b1_files = eng.state_dir.join("agents").join(&b1.agent_id).join("files");
+        std::fs::create_dir_all(&b1_files).unwrap();
+        std::fs::write(b1_files.join("notes.txt"), b"hello").unwrap();
+
+        // Dana sends from Agent tab to b-1 (including slash command, file attachment, file-only, dup, repeat),
+        // from Agent tab to b-2, from Status tab to lead and b-1, from Pins tab, and via oa CLI.
+        send(&eng, &dana, "dana", "b-1", "first to b-1", Some("Olo Agent Armada's Agent tab"), None, vec![]);
+        send(&eng, &dana, "dana", "b-1", "/compact", Some("Olo Agent Armada's Agent tab"), None, vec![]);
+        send(&eng, &dana, "dana", "b-1", "/compact", Some("Olo Agent Armada's Agent tab"), None, vec![]);
+        send(&eng, &dana, "dana", "b-1", "", Some("Olo Agent Armada's Agent tab"), None, vec!["notes.txt".into()]);
+        send(&eng, &dana, "dana", "b-1", "read attached", Some("Olo Agent Armada's Agent tab"), None, vec!["notes.txt".into()]);
+        send(&eng, &dana, "dana", "b-1", "first to b-1", Some("Olo Agent Armada's Agent tab"), None, vec![]);
+        send(&eng, &dana, "dana", "b-1", "from cli", Some("the oa command"), None, vec![]);
+        send(&eng, &dana, "dana", "b-2", "only for b-2", Some("Olo Agent Armada's Agent tab"), None, vec![]);
+
+        let board_list = SentAbout::Board { view: BoardViewShown::List, entries: vec![], jobs: vec![], slots: vec![] };
+        let board_fleet = SentAbout::Board { view: BoardViewShown::Fleet, entries: vec![], jobs: vec![], slots: vec![] };
+        send(&eng, &dana, "dana", "lead", "status to lead", Some("Olo Agent Armada's Status tab"), Some(board_list), vec![]);
+        send(&eng, &dana, "dana", "b-1", "status to b-1", Some("Olo Agent Armada's Status tab"), Some(board_fleet), vec![]);
+        send(&eng, &dana, "dana", "lead", "pins note", Some("Olo Agent Armada's Agent Pins tab"), Some(SentAbout::Pins), vec![]);
+
+        // Dana presses a pin button: must NOT appear in Pins bar history.
+        assert!(
+            ask(
+                &eng,
+                &dana,
+                Request::PinAction { tree_id: "site".into(), name: "standup".into(), action: "Approve".into(), values: serde_json::json!({}), attached: None, grid: None, ticked: None },
+            )
+            .ok
+        );
+
+        // Kim sends to b-1 from Agent tab: Dana must never see it, Kim must never see Dana's.
+        send(&eng, &kim, "kim", "b-1", "kim private prompt", Some("Olo Agent Armada's Agent tab"), None, vec![]);
+
+        assert_eq!(
+            hist(&eng, &dana, MessageBarPlace::Agent, Some("b-1")),
+            vec![
+                SentMessage { text: "first to b-1".into(), files: 0 },
+                SentMessage { text: "/compact".into(), files: 0 },
+                SentMessage { text: "read attached".into(), files: 1 },
+                SentMessage { text: "first to b-1".into(), files: 0 },
+            ]
+        );
+        assert_eq!(hist(&eng, &dana, MessageBarPlace::Agent, Some("b-2")), vec![SentMessage { text: "only for b-2".into(), files: 0 }]);
+        assert_eq!(
+            hist(&eng, &dana, MessageBarPlace::Status, None),
+            vec![SentMessage { text: "status to lead".into(), files: 0 }, SentMessage { text: "status to b-1".into(), files: 0 }]
+        );
+        assert_eq!(hist(&eng, &dana, MessageBarPlace::Pins, None), vec![SentMessage { text: "pins note".into(), files: 0 }]);
+
+        assert_eq!(hist(&eng, &kim, MessageBarPlace::Agent, Some("b-1")), vec![SentMessage { text: "kim private prompt".into(), files: 0 }]);
+        assert!(hist(&eng, &kim, MessageBarPlace::Status, None).is_empty());
+        assert!(hist(&eng, &kim, MessageBarPlace::Pins, None).is_empty());
+
+        // Agents (even the project's lead) are refused.
+        let as_lead = ask(&eng, &agent_caller(&eng, "site", "lead"), Request::MessageHistory { tree_id: "site".into(), place: MessageBarPlace::Agent, handle: Some("b-1".into()), limit: None });
+        assert!(!as_lead.ok && as_lead.error_code.as_deref() == Some("forbidden"), "lead wasn't refused: {as_lead:?}");
+
+        // Bound: sending MESSAGE_HISTORY_MAX + 5 distinct messages to b-2 returns the newest MESSAGE_HISTORY_MAX.
+        for i in 1..=(MESSAGE_HISTORY_MAX + 5) {
+            send(&eng, &dana, "dana", "b-2", &format!("bounded #{i}"), Some("Olo Agent Armada's Agent tab"), None, vec![]);
+        }
+        let bounded = hist(&eng, &dana, MessageBarPlace::Agent, Some("b-2"));
+        assert_eq!(bounded.len(), MESSAGE_HISTORY_MAX);
+        assert_eq!(bounded.first().unwrap().text, "bounded #6");
+        assert_eq!(bounded.last().unwrap().text, format!("bounded #{}", MESSAGE_HISTORY_MAX + 5));
+
+        // DaemonStatus advertises message_history.
+        let st = ask(&eng, &dana, Request::DaemonStatus);
+        assert!(matches!(st.data, Some(ResponseData::DaemonStatus(s)) if s.message_history), "DaemonStatus didn't advertise message_history");
+
+        // Restart: drop engine and reopen on the same state dir; history persists.
+        drop(eng);
+        let run = dir.join("run");
+        let eng2 = ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), run).unwrap();
+        assert_eq!(
+            hist(&eng2, &dana, MessageBarPlace::Agent, Some("b-1")).into_iter().map(|m| (m.text, m.files)).collect::<Vec<_>>(),
+            vec![("first to b-1".into(), 0), ("/compact".into(), 0), ("read attached".into(), 1), ("first to b-1".into(), 0)]
+        );
+        assert_eq!(
+            hist(&eng2, &dana, MessageBarPlace::Status, None).into_iter().map(|m| m.text).collect::<Vec<_>>(),
+            vec!["status to lead".to_owned(), "status to b-1".to_owned()]
+        );
+        assert_eq!(hist(&eng2, &dana, MessageBarPlace::Pins, None).into_iter().map(|m| m.text).collect::<Vec<_>>(), vec!["pins note".to_owned()]);
+        assert_eq!(hist(&eng2, &kim, MessageBarPlace::Agent, Some("b-1")).into_iter().map(|m| m.text).collect::<Vec<_>>(), vec!["kim private prompt".to_owned()]);
+        drop(eng2);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

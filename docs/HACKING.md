@@ -40598,6 +40598,33 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
   same in its line). Files with no words are a
   message too: Send is on for them, and the daemon says them by their
   names where words would be (the event, a quiet line: `files_named`).
+- **The message bar's history** (`message_row.rs`, request 115): a pair
+  of `ArrowButton`s (`Earlier message`, `Later message`) beside `Attach…`
+  steps through what this person sent from this bar (the Agent tab's to
+  the agent shown; Status's and Agent Pins' in this project), backed by
+  the daemon's `inbox` (`Request::MessageHistory`, `DaemonStatus::message_history`,
+  up to `MESSAGE_HISTORY_MAX` = 100 entries per bar, filtered by the
+  calling person's handle and `inbox.from_bar`, excluding pin presses
+  and empty file-only sends, collapsing consecutive duplicate texts,
+  refused to agents). History lasts as long as the daemon keeps a
+  project's messages (its retention, 30 days unless changed); messages
+  sent before this build are found by their place line (using the shared
+  `PLACE_*_TAB` constants in `olo-armada-proto`). On an older daemon
+  the app asks no `MessageHistory` and keeps what this session sends in
+  memory; nothing new is written to disk on the client. Stepping only
+  fills and focuses the field, restores the unsent draft past the newest
+  entry, keeps edits made to recalled entries until the bar is left or a
+  message is sent, and shows a small line above the bar when a recalled
+  message had files attached. A refresh reply that arrives while browsing
+  is kept aside without re-asking on draws and applied once browsing
+  ends. `Edit ▸ Earlier Message` and `Edit ▸ Later Message` carry the
+  shortcuts (`Alt+Up`/`Down` on Mac, `Ctrl+Alt+Up`/`Down` on Windows,
+  `Cmd+Up`/`Down` on BeOS); plain `Up` steps back when the field is
+  empty (only the message bar opts into `TextField::pass_empty_up_down`)
+  and moves the caret once the field has text. Where keeping the pair
+  would squeeze the field below `HISTORY_FIELD_MIN_W` (110 pt, at the
+  window's least width or narrow wide-language layouts), the pair gives
+  way while the shortcuts and `Edit` menu items stay active.
 
 **A person's message can carry files** (`Send { files }`), named bare
 (no `/`, not `.` or `..`, not empty, at most 20) in the agent's own

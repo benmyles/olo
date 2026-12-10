@@ -1380,8 +1380,8 @@ impl Db {
         // (Its place in the queue is its row's: entries made in one millisecond keep the
         // order they were made in, `ORDER BY created_at, rowid`.)
         c.execute(
-            "INSERT INTO inbox(id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, kind, via, reminder_of, after_compaction, words_by, files, about)
-             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+            "INSERT INTO inbox(id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, kind, via, reminder_of, after_compaction, words_by, files, about, from_bar)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
             params![
                 item.id,
                 item.tree_id,
@@ -1397,7 +1397,8 @@ impl Db {
                 if item.after_compaction { 1 } else { 0 },
                 item.words_by.as_ref().map(serde_json::to_string).transpose()?,
                 (!item.files.is_empty()).then(|| serde_json::to_string(&item.files)).transpose()?,
-                item.about
+                item.about,
+                of.from_bar
             ],
         )?;
         Ok(item)
@@ -1513,6 +1514,102 @@ impl Db {
         let mut stmt = c.prepare(&sql)?;
         let rows = stmt.query_map(params![tree_id, handle], |r| inbox_row(r, unknown_sender))?.collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
+    }
+
+    /// Past messages sent by `sender` from `place` in `tree_id` (for
+    /// [`olo_armada_proto::MessageBarPlace::Agent`], to `handle`), oldest first, up to `limit`
+    /// (clamped to [`olo_armada_proto::MESSAGE_HISTORY_MAX`]). Pin button presses
+    /// (`from_bar = 'pin_press'`, or legacy untagged rows carrying the daemon's press wording)
+    /// and empty file-only bodies are excluded, and consecutive identical texts collapse to
+    /// the newest entry.
+    pub fn list_message_history(
+        &self,
+        tree_id: &str,
+        place: olo_armada_proto::MessageBarPlace,
+        handle: Option<&str>,
+        sender: &str,
+        limit: usize,
+    ) -> Result<Vec<olo_armada_proto::SentMessage>, DbError> {
+        let limit = limit.clamp(1, olo_armada_proto::MESSAGE_HISTORY_MAX);
+        if sender.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut out: Vec<olo_armada_proto::SentMessage> = Vec::new();
+        let mut push_row = |body: String, files: Option<String>| -> bool {
+            if body.trim().is_empty() {
+                return false;
+            }
+            if out.last().is_some_and(|prev| prev.text == body) {
+                return false;
+            }
+            let files_count = files.and_then(|s| serde_json::from_str::<Vec<olo_armada_proto::EntryFile>>(&s).ok()).map_or(0, |v| u32::try_from(v.len()).unwrap_or(u32::MAX));
+            out.push(olo_armada_proto::SentMessage { text: body, files: files_count });
+            out.len() >= limit
+        };
+        match place {
+            olo_armada_proto::MessageBarPlace::Agent => {
+                let Some(handle) = handle.filter(|h| !h.is_empty()) else { return Ok(Vec::new()) };
+                let mut stmt = c.prepare(
+                    "SELECT body, files FROM inbox \
+                     WHERE tree_id = ?1 AND agent_handle = ?2 AND kind = 'message' \
+                       AND json_extract(envelope_json, '$.envelope') = 'human' \
+                       AND json_extract(envelope_json, '$.user.handle') = ?3 \
+                       AND (from_bar = ?4 OR (from_bar IS NULL AND json_extract(envelope_json, '$.place') = ?5)) \
+                     ORDER BY created_at DESC, rowid DESC",
+                )?;
+                let mut rows = stmt.query(params![tree_id, handle, sender, place.as_str(), olo_armada_proto::PLACE_AGENT_TAB])?;
+                while let Some(row) = rows.next()? {
+                    if push_row(row.get(0)?, row.get(1)?) {
+                        break;
+                    }
+                }
+            }
+            olo_armada_proto::MessageBarPlace::Status => {
+                let status_like = format!("{}%", olo_armada_proto::PLACE_STATUS_TAB_PREFIX);
+                let mut stmt = c.prepare(
+                    "SELECT body, files FROM inbox \
+                     WHERE tree_id = ?1 AND kind = 'message' \
+                       AND json_extract(envelope_json, '$.envelope') = 'human' \
+                       AND json_extract(envelope_json, '$.user.handle') = ?2 \
+                       AND (from_bar = ?3 OR (from_bar IS NULL AND ( \
+                           json_extract(envelope_json, '$.place') = ?4 \
+                           OR json_extract(envelope_json, '$.place') LIKE ?5 \
+                       ))) \
+                     ORDER BY created_at DESC, rowid DESC",
+                )?;
+                let mut rows = stmt.query(params![tree_id, sender, place.as_str(), olo_armada_proto::PLACE_STATUS_TAB, status_like])?;
+                while let Some(row) = rows.next()? {
+                    if push_row(row.get(0)?, row.get(1)?) {
+                        break;
+                    }
+                }
+            }
+            olo_armada_proto::MessageBarPlace::Pins => {
+                let press_start = format!("{PIN_PRESS_PREFIX}%");
+                let press_waiting = format!("%{PIN_PRESS_WAITING}%");
+                let press_legacy_hint = format!("%{PIN_PRESS_LEGACY_HINT}%)");
+                let mut stmt = c.prepare(
+                    "SELECT body, files FROM inbox \
+                     WHERE tree_id = ?1 AND kind = 'message' \
+                       AND json_extract(envelope_json, '$.envelope') = 'human' \
+                       AND json_extract(envelope_json, '$.user.handle') = ?2 \
+                       AND (from_bar = ?3 OR (from_bar IS NULL \
+                           AND json_extract(envelope_json, '$.place') = ?4 \
+                           AND NOT (body LIKE ?5 AND (body LIKE ?6 OR body LIKE ?7)) \
+                       )) \
+                     ORDER BY created_at DESC, rowid DESC",
+                )?;
+                let mut rows = stmt.query(params![tree_id, sender, place.as_str(), olo_armada_proto::PLACE_PINS_TAB, press_start, press_waiting, press_legacy_hint])?;
+                while let Some(row) = rows.next()? {
+                    if push_row(row.get(0)?, row.get(1)?) {
+                        break;
+                    }
+                }
+            }
+        }
+        out.reverse();
+        Ok(out)
     }
 
     /// How many messages agents `a` and `b` (each a project and a handle) were sent by each
@@ -2398,6 +2495,15 @@ fn forget_marked_pruned(c: &Connection) -> Result<(), DbError> {
     Ok(())
 }
 
+/// `inbox.from_bar` tag for pin button presses so they never appear in Agent Pins bar history.
+pub(crate) const PIN_PRESS_FROM_BAR: &str = "pin_press";
+/// Leading text of a daemon-generated pin press message (`Request::PinAction`).
+pub(crate) const PIN_PRESS_PREFIX: &str = "Your pin “";
+/// Current instruction sentence of a daemon-generated pin press message (`Request::PinAction`).
+pub(crate) const PIN_PRESS_WAITING: &str = " The person sees it waiting at the button.";
+/// Pre-pin-feedback trailing hint prefix of legacy untagged pin press messages.
+pub(crate) const PIN_PRESS_LEGACY_HINT: &str = " (Set what it shows with: oa pin data ";
+
 /// What an entry that isn't a plain message is, as its line says it
 /// (`deliver::sender_line`): the reminder it gives again and why, whose words Keep It
 /// Going's nudge is in; or a reminder set and kept, never handed over of itself.
@@ -2416,6 +2522,9 @@ pub struct EntryOf {
     /// A person's message: the daemon's line of what was selected where they sent it from
     /// (`InboxItem::about`).
     pub about: Option<String>,
+    /// Which message bar sent this entry (`"agent"`, `"status"`, `"pins"`, `"pin_press"`, or
+    /// none for CLI/agent messages), for [`Db::list_message_history`].
+    pub from_bar: Option<String>,
 }
 
 /// The board's columns as [`board_row`] reads them.
@@ -2493,6 +2602,15 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
     if !has("about")? {
         c.execute_batch("ALTER TABLE inbox ADD COLUMN about TEXT")?;
     }
+    // (Which message bar sent an entry: `"agent"`, `"status"`, `"pins"`, `"pin_press"`, or
+    // NULL for CLI/older rows; request 115.)
+    if !has("from_bar")? {
+        c.execute_batch("ALTER TABLE inbox ADD COLUMN from_bar TEXT")?;
+    }
+    c.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_inbox_agent_created ON inbox(tree_id, agent_handle, created_at DESC) WHERE kind = 'message';
+         CREATE INDEX IF NOT EXISTS idx_inbox_tree_created ON inbox(tree_id, created_at DESC) WHERE kind = 'message';",
+    )?;
     // (What each event is to a tree's Activity, written with it: ARMADA-HOST-2 B. An older
     // database's events are read for it once, after the daemon has started answering, a step
     // at a time (`Db::fill_activity_step`): here only the columns are made and where that

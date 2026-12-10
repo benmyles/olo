@@ -5192,6 +5192,12 @@ Gli indicatori si aggiornano nella Deskbar. Fai clic su uno per aprire l’app c
 Each window takes half of the room left, round in a spiral.
 Ogni finestra occupa metà dello spazio rimasto, girando a spirale.
 
+Earlier Message
+Messaggio precedente
+
+Earlier message
+Messaggio precedente
+
 Edge
 Bordo
 
@@ -8168,6 +8174,12 @@ Di recente
 
 Latency
 Latenza
+
+Later Message
+Messaggio successivo
+
+Later message
+Messaggio successivo
 
 Later: until more is waiting
 Più tardi, quando ci sarà altro in attesa
@@ -17026,6 +17038,10 @@ Questa build del kernel non è ancora stata verificata: il modulo di Olo resta f
 
 This keyboard has no backlight.
 La tastiera non è retroilluminata.
+
+This message had {n} files attached; only its words are filled in.
+one: Questo messaggio aveva {n} file allegato; viene inserito solo il testo.
+other: Questo messaggio aveva {n} file allegati; viene inserito solo il testo.
 
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 Questa pagina appartiene a un accesso che non è più atteso. Chiudila e ricomincia in Token Pool.

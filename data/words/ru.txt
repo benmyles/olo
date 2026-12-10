@@ -5260,6 +5260,12 @@ Each shows in the Deskbar as it changes. A click on one there opens its app: Act
 Each window takes half of the room left, round in a spiral.
 Каждое окно занимает половину оставшегося места, по спирали.
 
+Earlier Message
+Предыдущее сообщение
+
+Earlier message
+Предыдущее сообщение
+
 Edge
 Край
 
@@ -8262,6 +8268,12 @@ Lately
 
 Latency
 Задержка
+
+Later Message
+Следующее сообщение
+
+Later message
+Следующее сообщение
 
 Later: until more is waiting
 Позже, когда появятся новые
@@ -17178,6 +17190,12 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 
 This keyboard has no backlight.
 У этой клавиатуры нет подсветки.
+
+This message had {n} files attached; only its words are filled in.
+one: К этому сообщению был прикреплён {n} файл; подставлен только текст.
+few: К этому сообщению было прикреплено {n} файла; подставлен только текст.
+many: К этому сообщению было прикреплено {n} файлов; подставлен только текст.
+other: К этому сообщению было прикреплено {n} файла; подставлен только текст.
 
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 Эта страница относится ко входу, которого больше не ждут. Закройте её и начните заново в Token Pool.

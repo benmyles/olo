@@ -209,6 +209,11 @@ pub struct DaemonStatus {
     /// alone: the app's hint names no selection for one.)
     #[serde(default)]
     pub sent_about: bool,
+    /// Its `MessageHistory` returns what the calling person sent from a message bar.
+    /// (False from a daemon older: the app asks no `MessageHistory` and keeps what this
+    /// session sends in memory.)
+    #[serde(default)]
+    pub message_history: bool,
     /// How many waits it holds now (`oa wait`); none from a daemon before them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_held: Option<u32>,
@@ -1021,6 +1026,19 @@ pub enum Request {
         tree_id: String,
         handle: String,
         item_id: String,
+    },
+    /// Past messages sent by the calling person from one message bar (`place`), oldest
+    /// first, up to `limit` (clamped to [`crate::MESSAGE_HISTORY_MAX`]). For
+    /// [`crate::MessageBarPlace::Agent`], `handle` names the agent; for `Status` and `Pins`,
+    /// it covers messages sent by this person from that bar in `tree_id`. A person's request
+    /// alone: an agent's is refused, and another person's messages are never returned.
+    MessageHistory {
+        tree_id: String,
+        place: crate::MessageBarPlace,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        handle: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<u32>,
     },
     /// An agent's own settings that take effect without a restart: Keep It Going's words
     /// (`Some("")`: the default), and for its next start its model (`Some("")`: the
@@ -1963,6 +1981,8 @@ pub enum ResponseData {
     Inbox(Vec<InboxItem>),
     /// One entry, as [`Request::InboxGet`] asked.
     InboxEntry(InboxItem),
+    /// Past messages sent by the calling person from a message bar ([`Request::MessageHistory`]).
+    MessageHistory(Vec<crate::SentMessage>),
     /// A reminder as kept now, and the receipt of its giving where it was given.
     Reminder {
         item: InboxItem,

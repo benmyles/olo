@@ -5158,6 +5158,12 @@ Each shows in the Deskbar as it changes. A click on one there opens its app: Act
 Each window takes half of the room left, round in a spiral.
 各ウィンドウが残りのスペースの半分を占め、らせん状に並びます。
 
+Earlier Message
+前のメッセージ
+
+Earlier message
+前のメッセージ
+
 Edge
 端
 
@@ -8121,6 +8127,12 @@ Lately
 
 Latency
 遅延
+
+Later Message
+次のメッセージ
+
+Later message
+次のメッセージ
 
 Later: until more is waiting
 保留：次の項目が届くまで
@@ -16950,6 +16962,9 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 
 This keyboard has no backlight.
 このキーボードにバックライトはありません。
+
+This message had {n} files attached; only its words are filled in.
+other: このメッセージには {n} 個のファイルが添付されていました。本文のみ入力されます。
 
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 このページは、すでに待機されていないサインインのものです。閉じて、Token Poolでやり直してください。

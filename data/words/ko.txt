@@ -5158,6 +5158,12 @@ Deskbar에서 값이 바뀌는 대로 표시합니다. 위젯을 클릭하면 �
 Each window takes half of the room left, round in a spiral.
 각 창이 남은 공간의 절반을 차지하며 나선형으로 배치됩니다.
 
+Earlier Message
+이전 메시지
+
+Earlier message
+이전 메시지
+
 Edge
 가장자리
 
@@ -8121,6 +8127,12 @@ Lately
 
 Latency
 지연 시간
+
+Later Message
+다음 메시지
+
+Later message
+다음 메시지
 
 Later: until more is waiting
 나중에: 대기 항목이 더 생길 때까지
@@ -16950,6 +16962,9 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 
 This keyboard has no backlight.
 이 키보드에는 백라이트가 없습니다.
+
+This message had {n} files attached; only its words are filled in.
+other: 이 메시지에는 파일 {n}개가 첨부되어 있었습니다. 글자만 채워집니다.
 
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 이 페이지는 더 이상 기다리지 않는 로그인의 것입니다. 닫고 Token Pool에서 다시 시작하세요.

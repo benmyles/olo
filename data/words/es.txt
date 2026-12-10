@@ -5192,6 +5192,12 @@ Cada uno se muestra en la Deskbar según cambia. Un clic en uno abre su app: el 
 Each window takes half of the room left, round in a spiral.
 Cada ventana ocupa la mitad del espacio que queda, girando en espiral.
 
+Earlier Message
+Mensaje anterior
+
+Earlier message
+Mensaje anterior
+
 Edge
 Borde
 
@@ -8168,6 +8174,12 @@ Lately
 
 Latency
 Latencia
+
+Later Message
+Mensaje siguiente
+
+Later message
+Mensaje siguiente
 
 Later: until more is waiting
 Más tarde: hasta que haya más esperando
@@ -17026,6 +17038,10 @@ Esta compilación del núcleo aún no se ha comprobado: el módulo de Olo se que
 
 This keyboard has no backlight.
 Este teclado no tiene retroiluminación.
+
+This message had {n} files attached; only its words are filled in.
+one: Este mensaje llevaba {n} archivo adjunto; solo se rellena su texto.
+other: Este mensaje llevaba {n} archivos adjuntos; solo se rellena su texto.
 
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 Esta página es de un inicio de sesión que ya no se espera. Ciérrala y empieza de nuevo en Token Pool.

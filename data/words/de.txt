@@ -5192,6 +5192,12 @@ Jedes erscheint in der Deskbar, sobald es sich ändert. Ein Klick darauf öffnet
 Each window takes half of the room left, round in a spiral.
 Jedes Fenster nimmt die Hälfte des verbleibenden Platzes ein, reihum in einer Spirale.
 
+Earlier Message
+Frühere Nachricht
+
+Earlier message
+Frühere Nachricht
+
 Edge
 Rand
 
@@ -8168,6 +8174,12 @@ In letzter Zeit
 
 Latency
 Latenz
+
+Later Message
+Spätere Nachricht
+
+Later message
+Spätere Nachricht
 
 Later: until more is waiting
 Später: bis mehr wartet
@@ -17026,6 +17038,10 @@ Dieser Kernel-Build wurde noch nicht geprüft: Olos Modul bleibt draußen, bis e
 
 This keyboard has no backlight.
 Diese Tastatur hat keine Hintergrundbeleuchtung.
+
+This message had {n} files attached; only its words are filled in.
+one: Diese Nachricht hatte {n} angehängte Datei; nur der Text wird eingefügt.
+other: Diese Nachricht hatte {n} angehängte Dateien; nur der Text wird eingefügt.
 
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 Diese Seite gehört zu einer Anmeldung, auf die nicht mehr gewartet wird. Schließen Sie sie und beginnen Sie in Token Pool von vorn.
