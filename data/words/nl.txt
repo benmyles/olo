@@ -462,6 +462,9 @@ Een aparte schijf of een map daarop om uw back-ups buiten deze computer te bewar
 A dotted line
 Stippellijn
 
+A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
+Op een pad dat de instelling gebruikt, staat een bestand dat de instelling niet heeft geschreven, dus heeft de instelling het gelaten zoals het is.
+
 A finger ({} so far)
 Een vinger ({} tot nu toe)
 
@@ -572,6 +575,9 @@ Een proces heeft minstens één kern nodig.
 
 A program is given your words alone: files go with a message to an agent.
 Een programma krijgt alleen uw woorden: bestanden gaan mee met een bericht aan een agent.
+
+A program that asks for more may have as many as this host’s own settings give.
+Een programma dat om meer vraagt, mag er zoveel hebben als de eigen instellingen van deze host toestaan.
 
 A project needs a folder on the host.
 Een project heeft een map op de host nodig.
@@ -8288,6 +8294,9 @@ Wachtende schrijfgegevens beperken
 Limits a Linux machine comes with, raised for long builds and many sessions.
 Standaardlimieten van Linux, verhoogd voor lange builds en veel sessies.
 
+Limits:
+Limieten:
+
 Line
 Regel
 
@@ -10261,6 +10270,9 @@ Niet gekoppeld
 
 Not pasted: it’s more than a terminal takes at once ({}).
 Niet geplakt: het is meer dan een terminal in één keer aanneemt ({}).
+
+Not raised: no sudo here
+Niet verhoogd: hier geen sudo
 
 Not recognised. Try again
 Niet herkend. Probeer het opnieuw
@@ -12244,6 +12256,12 @@ Terugzetten
 Put a device in pairing mode to see it here.
 Zet een apparaat in de koppelmodus om het hier te zien.
 
+Put back the limits on open files and file watches
+Limieten voor geopende bestanden en bestandsbewakingen terugzetten
+
+Put back, where still Set Up’s
+Teruggezet waar ze nog van de instelling waren
+
 Put the computer to sleep after:
 Computer in slaapstand zetten na:
 
@@ -12348,6 +12366,9 @@ Regen en sneeuw
 
 Raise Soft Limit to Hard
 Zachte limiet tot harde limiet verhogen
+
+Raise the limits on open files and file watches
+Limieten voor geopende bestanden en bestandsbewakingen verhogen
 
 Ran for
 Draaide gedurende
@@ -14020,6 +14041,9 @@ Account van deze host instellen…
 Set Up by Hand…
 Handmatig instellen…
 
+Set Up raised these limits. Each kernel limit goes back to its earlier value if it still has the value Set Up set. Set Up’s files for the sign-ins and services of the accounts it set up are removed. Programs already running keep their limits until they next start.
+De instelling heeft deze limieten verhoogd. Elke limiet van de kernel gaat terug naar zijn eerdere waarde als hij nog de waarde heeft die de instelling zette. De bestanden van de instelling voor de aanmeldingen en diensten van de accounts die ze instelde, worden verwijderd. Programma’s die al draaien, houden hun limieten tot hun volgende start.
+
 Set Up turned it on for agents’ containers; turning it off stops the containers it runs.
 Instellen heeft het aangezet voor de containers van de agents; uitzetten stopt de containers die het draait.
 
@@ -14103,6 +14127,12 @@ Instellen heeft brush geïnstalleerd als shell van het aparte account. Het wordt
 
 Set-up turned lingering on for the agents’ account, which is kept; turning it back off restores the original state, unless Olo Rex or the Token Pool runs as that account.
 Instellen heeft lingering aangezet voor het account van de agents, dat wordt bewaard; het weer uitzetten herstelt de oorspronkelijke toestand, tenzij Olo Rex of de Token Pool als dat account draait.
+
+Sets the open-files limit to {} for olo-agent-armada’s programs (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Sign-ins as olo-agent-armada get them from the next sign-in, and its containers after the host next restarts.
+Zet de limiet voor geopende bestanden van de programma’s van olo-agent-armada (olo-armadad en alles wat het start: agents, taken, terminals) op {} en verhoogt de limieten van de kernel voor bestandsbewakingen tot hun maximum. De instelling schrijft eigen bestanden, zodat de limieten na herstarts blijven gelden. Er wordt niets herstart. De kernel en de draaiende olo-armadad krijgen de nieuwe limieten nu, net als alles wat olo-armadad vanaf nu start. Programma’s die al draaien, houden hun limieten tot hun volgende start. Aanmeldingen als olo-agent-armada krijgen ze vanaf de volgende aanmelding, en de containers van het account na de volgende herstart van de host.
+
+Sets the open-files limit to {} for the programs of your account {} (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Your sign-ins get them from the next sign-in, and your containers after the host next restarts.
+Zet de limiet voor geopende bestanden van de programma’s van uw account {1} (olo-armadad en alles wat het start: agents, taken, terminals) op {0} en verhoogt de limieten van de kernel voor bestandsbewakingen tot hun maximum. De instelling schrijft eigen bestanden, zodat de limieten na herstarts blijven gelden. Er wordt niets herstart. De kernel en de draaiende olo-armadad krijgen de nieuwe limieten nu, net als alles wat olo-armadad vanaf nu start. Programma’s die al draaien, houden hun limieten tot hun volgende start. Uw aanmeldingen krijgen ze vanaf de volgende aanmelding, en uw containers na de volgende herstart van de host.
 
 Setting
 Instelling
@@ -14511,6 +14541,12 @@ Aanmeld-URL:
 
 Sign-in session is not ready yet.
 De aanmeldsessie is nog niet klaar.
+
+Sign-ins keep their own limits, because Set Up couldn’t try a sign-in here.
+Aanmeldingen houden hun eigen limieten, omdat de instelling hier geen aanmelding kon proberen.
+
+Sign-ins keep their own limits, because a sign-in tried with the new limit didn’t start with it. Set Up took the limit out again.
+Aanmeldingen houden hun eigen limieten, omdat een aanmelding die met de nieuwe limiet werd geprobeerd er niet mee startte. De instelling heeft de limiet weer weggehaald.
 
 Signal
 Signaal
@@ -15775,6 +15811,9 @@ The account’s own Codex settings turn on {n} plugins: {}
 one: De eigen Codex-instellingen van het account zetten {n} plug-in aan: {}
 other: De eigen Codex-instellingen van het account zetten {n} plug-ins aan: {}
 
+The account’s services get them after the host next restarts.
+De diensten van het account krijgen ze na de volgende herstart van de host.
+
 The address has no repository’s name in it.
 Het adres bevat geen naam van een repository.
 
@@ -16719,6 +16758,9 @@ De daemon van deze host is ouder dan de jobweergave: werk Olo daar bij om hier d
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 De daemon van deze host is ouder dan deze app en kan geen mappen tonen. Werk hem bij met Hosts… ▸ Host instellen, of typ het pad van de map.
+
+This host’s kernel refused the new file-watch limits, as it does inside a container.
+De kernel van deze host weigerde de nieuwe limieten voor bestandsbewakingen, zoals hij dat in een container doet.
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 De olo-armadad van deze host is ouder en kan niet zeggen wat het verwijderen van {} meeneemt: werk hem bij (Hosts…, Update…) om hier agents te verwijderen.
@@ -18685,6 +18727,12 @@ Ingetrokken door {}
 Without Hooks
 Zonder hooks
 
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with what this host gives them.
+Zonder sudo kan de instelling de limieten van deze host voor geopende bestanden en bestandsbewakingen niet verhogen. Agents starten hier met wat deze host ze geeft.
+
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with {} open files, and can watch as many files as this host allows.
+Zonder sudo kan de instelling de limieten van deze host voor geopende bestanden en bestandsbewakingen niet verhogen. Agents starten hier met {} geopende bestanden en kunnen zoveel bestanden bewaken als deze host toestaat.
+
 Word Document…
 Word-document…
 
@@ -19838,6 +19886,9 @@ olo-agent-armada heeft hier sudo zonder wachtwoord, van een eerdere instelling: 
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 olo-armadad en de opdracht ‘oa’ zijn al geïnstalleerd, actief en gezond op deze host. Er zijn geen wijzigingen nodig — sla de verbinding op om hem nu te gaan gebruiken.
+
+olo-armadad gets them when it next starts.
+olo-armadad krijgt ze bij zijn volgende start.
 
 olo-armadad running
 olo-armadad actief
@@ -21839,6 +21890,9 @@ Van elk frame is {} beschikbaar om te tekenen. Een frame begint {} na de vertica
 
 {} open
 {} open
+
+{} open files
+{} geopende bestanden
 
 {} out
 {} uit

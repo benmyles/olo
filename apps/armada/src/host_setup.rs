@@ -76,6 +76,17 @@ pub struct ProvisionReceipt {
     /// subordinate id, and says so.
     #[serde(default)]
     pub enabled_podman_socket: bool,
+    /// What Set Up's step for the host's limits wrote ([`StepAction::RaiseLimits`]), each as
+    /// the step said it did: the kernel's file of them ([`LIMITS_SYSCTL`], whose `# was:`
+    /// lines say what Deprovision puts back where a value is still Set Up's) …
+    #[serde(default)]
+    pub raised_kernel_limits: bool,
+    /// … the account's service manager's ([`limits_manager_path`]) …
+    #[serde(default)]
+    pub raised_manager_limits: bool,
+    /// … and its sign-ins' ([`limits_signins_path`]). Deprovision takes each out again.
+    #[serde(default)]
+    pub raised_signin_limits: bool,
     /// (Not stored.) How many of the packages a receipt read from a host named weren't
     /// Set Up's: counted, not kept ([`ProvisionReceipt::keep_set_ups_packages`]).
     #[serde(skip)]
@@ -276,6 +287,8 @@ pub struct HostProbe {
     pub agents_sudo: AgentsSudo,
     /// What agents' containers need, as found ([`ContainersProbe`]).
     pub containers: ContainersProbe,
+    /// The host's limits on open files and file watches, as found ([`LimitsProbe`]).
+    pub limits: LimitsProbe,
 }
 
 /// What the probe found of what the account's agents need to run containers (ARMADA-HOST-9
@@ -298,6 +311,144 @@ impl ContainersProbe {
     pub fn ready(&self) -> bool {
         self.lacks.is_empty() && self.subids && self.socket == Some(true)
     }
+}
+
+/// The first line of every file Set Up writes for the host's limits ([`StepAction::RaiseLimits`]):
+/// what Set Up and Deprovision know their own by. A file of another's at one of their names is
+/// left as it is, and named.
+const LIMITS_HEAD: &str = "# Olo Agent Armada: Set Up put this here, and Deprovision takes it out again.";
+
+/// Where the kernel's limits Set Up raises are kept across restarts: read after Rex's
+/// `90-olo-kernel.conf`, so a lower number of Olo's from before never wins at boot, and before
+/// a person's own `99-sysctl.conf`.
+const LIMITS_SYSCTL: &str = "/etc/sysctl.d/95-olo-agent-armada-limits.conf";
+
+/// The kernel's limits Set Up raises, each to Olo's number where the host has less (Ben,
+/// 2026-12-09: "make the file limits unlimited everywhere"): how many programs of an account
+/// may follow files, how many files they may follow, how many events wait for each, and how
+/// many files may be open on the whole computer.
+const KERNEL_LIMITS: [(&str, u64); 4] = [
+    ("fs.inotify.max_user_instances", olo_crash::INOTIFY_MOST),
+    ("fs.inotify.max_user_watches", olo_crash::INOTIFY_MOST),
+    ("fs.inotify.max_queued_events", olo_crash::INOTIFY_QUEUED),
+    ("fs.file-max", olo_crash::FILE_MAX_MOST),
+];
+
+/// The file of `account`'s sign-ins' limits Set Up writes (pam_limits').
+fn limits_signins_path(account: &str) -> String {
+    format!("/etc/security/limits.d/95-olo-agent-armada-{account}.conf")
+}
+
+/// The file of Set Up's for the service manager of the account `uid`: that account's alone.
+fn limits_manager_path(uid: &str) -> String {
+    format!("/etc/systemd/system/user@{uid}.service.d/95-olo-agent-armada-limits.conf")
+}
+
+/// What the probe found of the host's limits on open files and file watches, each none where it
+/// couldn't be read (nothing is raised that wasn't seen to be less): Set Up's step raises what
+/// is less than Olo's ([`StepAction::RaiseLimits`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LimitsProbe {
+    /// The kernel's, as `/proc/sys` has them, in [`KERNEL_LIMITS`]'s order: none where they
+    /// can't be changed here (a container's, its `/proc/sys` read-only).
+    pub kernel: [Option<u64>; 4],
+    /// The most open files any program here may be given: the kernel's ceiling (`fs.nr_open`),
+    /// or less where root here can't give that (a container's: as much as its first program
+    /// has). Nothing is written above it, for a sign-in whose limits can't be set is refused.
+    pub most_files: Option<u64>,
+    /// The running daemon's soft and hard limits on open files (none where none runs).
+    pub daemon: Option<(u64, u64)>,
+    /// What the daemon's unit gives it (`LimitNOFILESoft`, `LimitNOFILE`), and the hard limit
+    /// its service manager gives a unit that says none (`DefaultLimitNOFILE`): the host's own.
+    pub unit: Option<(u64, u64)>,
+    pub default: Option<u64>,
+    /// The account's service manager (`user@UID.service`): running, its soft and hard limits;
+    /// and what its unit gives it at its next start.
+    pub manager: Option<(u64, u64)>,
+    pub manager_unit: Option<(u64, u64)>,
+    /// The soft and hard limits the files of limits give the account's sign-ins, as pam_limits
+    /// takes them (0: none gives one).
+    pub signins: Option<(u64, u64)>,
+    /// util-linux's `prlimit` is there: what raises a program that runs.
+    pub prlimit: bool,
+}
+
+impl LimitsProbe {
+    /// The open files every program Set Up gives them to starts with (the soft limit, S):
+    /// Olo's ([`olo_crash::OPEN_FILES_LIMIT`]), never what the host has, and never above the
+    /// kernel's ceiling here. (Not more: a program that closes or sizes something by every
+    /// descriptor up to its soft limit takes minutes or gigabytes at a billion; the lead's
+    /// ruling on request 84, 2026-12-10.)
+    pub fn files(&self) -> u64 {
+        self.most_files.map_or(olo_crash::OPEN_FILES_LIMIT, |most| most.min(olo_crash::OPEN_FILES_LIMIT))
+    }
+
+    /// The most a program may raise itself to (the hard limit, H), where the host's own
+    /// setting for it is `host`: the larger of that and [`Self::files`], never above the
+    /// kernel's ceiling here.
+    fn most(&self, host: Option<u64>) -> u64 {
+        let most = self.files().max(host.unwrap_or(0));
+        self.most_files.map_or(most, |ceiling| most.min(ceiling))
+    }
+
+    /// The daemon's hard limit: its service manager's for every unit, or Olo's.
+    pub fn daemon_most(&self) -> u64 {
+        self.most(self.default)
+    }
+
+    /// The account's service manager's hard limit: its unit's, or Olo's.
+    fn manager_most(&self) -> u64 {
+        self.most(self.manager_unit.map(|(_, hard)| hard))
+    }
+
+    /// The account's sign-ins' hard limit: the files of limits', or Olo's.
+    fn signins_most(&self) -> u64 {
+        self.most(self.signins.map(|(_, hard)| hard))
+    }
+
+    /// Some of the kernel's limits are less than Olo's.
+    fn kernel_short(&self) -> bool {
+        KERNEL_LIMITS.iter().zip(&self.kernel).any(|(&(_, wanted), now)| now.is_some_and(|now| now < wanted))
+    }
+
+    /// The running daemon has less than its unit is to give it, and can be raised as it runs
+    /// (`prlimit`: without it, it takes its unit's at its next start).
+    fn daemon_short(&self) -> bool {
+        self.prlimit && self.daemon.is_some_and(|(soft, hard)| soft < self.files() || hard < self.daemon_most())
+    }
+
+    /// The account's service manager may give less than its H, from its next start or, running
+    /// and able to be raised, now. (Its hard limit alone: the manager raises its own soft limit
+    /// to it, and starts a unit that says none with systemd's 1,024.)
+    fn manager_short(&self) -> bool {
+        let less = |limits: Option<(u64, u64)>| limits.is_some_and(|(_, hard)| hard < self.manager_most());
+        less(self.manager_unit) || (self.prlimit && less(self.manager))
+    }
+
+    /// The files of limits start the account's sign-ins with other than S, or allow them less
+    /// than their H.
+    fn signins_short(&self) -> bool {
+        self.signins.is_some_and(|(soft, hard)| soft != self.files() || hard < self.signins_most())
+    }
+
+    /// Something of it is less than Olo's: Set Up's step has something to do.
+    pub fn short(&self) -> bool {
+        self.kernel_short() || self.daemon_short() || self.manager_short() || self.signins_short()
+    }
+}
+
+/// A limit as systemd or `/proc` says it: `infinity` and `unlimited` as the most there is.
+fn limit_said(said: &str) -> Option<u64> {
+    match said.trim() {
+        "infinity" | "unlimited" => Some(u64::MAX),
+        n => n.parse().ok(),
+    }
+}
+
+/// A soft and a hard limit, as the probe says them ("SOFT HARD").
+fn limits_said(said: &str) -> Option<(u64, u64)> {
+    let (soft, hard) = said.trim().split_once(' ')?;
+    Some((limit_said(soft)?, limit_said(hard)?))
 }
 
 /// What podman needs on a host for an account's agents, each with how the probe and the step
@@ -392,6 +543,104 @@ impl ContainersDid {
             }
         }
         ProvisionReceipt { installed_container_packages: packages, added_subids: receipt.added_subids || self.subids, enabled_podman_socket: receipt.enabled_podman_socket || self.socket, ..receipt }
+    }
+}
+
+/// What Set Up's step for the host's limits did as it ran, from its own lines (`olo-armada:
+/// limits WORD: …`, [`raise_limits_script`]): the record is written from it, also where the
+/// step failed after a part, and the person is told it after ([`LimitsDone`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LimitsDid {
+    /// The open files it gave (the step's own number).
+    files: u64,
+    kernel: bool,
+    kernel_refused: bool,
+    manager: bool,
+    signins: bool,
+    signins_refused: bool,
+    signins_untried: bool,
+    daemon_later: bool,
+    manager_later: bool,
+    /// A file of another's stood at one of Set Up's names, and was left.
+    kept: bool,
+}
+
+impl LimitsDid {
+    fn read(&mut self, line: &str) {
+        let Some((word, _)) = line.strip_prefix("olo-armada: limits ").and_then(|said| said.split_once(':')) else {
+            return;
+        };
+        match word {
+            "kernel" => self.kernel = true,
+            "kernel-refused" => self.kernel_refused = true,
+            "manager" => self.manager = true,
+            "signins" => self.signins = true,
+            "signins-refused" => self.signins_refused = true,
+            "signins-untried" => self.signins_untried = true,
+            "daemon-later" => self.daemon_later = true,
+            "manager-later" => self.manager_later = true,
+            "kept" => self.kept = true,
+            _ => {}
+        }
+    }
+
+    /// It wrote, or took back, a file the record names.
+    fn any(&self) -> bool {
+        self.kernel || self.kernel_refused || self.manager || self.signins || self.signins_refused
+    }
+
+    fn onto(&self, receipt: ProvisionReceipt) -> ProvisionReceipt {
+        ProvisionReceipt {
+            raised_kernel_limits: !self.kernel_refused && (receipt.raised_kernel_limits || self.kernel),
+            raised_manager_limits: receipt.raised_manager_limits || self.manager,
+            raised_signin_limits: !self.signins_refused && (receipt.raised_signin_limits || self.signins),
+            ..receipt
+        }
+    }
+}
+
+/// What became of the host's limits on open files and file watches, for Set Up's last page:
+/// none where there was nothing to do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LimitsDone {
+    /// Something of them is less than Olo's, and Set Up can't act as root here (no sudo).
+    NotRaised,
+    Did(LimitsDid),
+}
+
+impl LimitsDone {
+    /// Its row on Set Up's last page, in the person's words.
+    pub fn row(&self) -> String {
+        match self {
+            LimitsDone::NotRaised => olo_kit::words::tr("Not raised: no sudo here").into(),
+            LimitsDone::Did(did) => olo_kit::tr!("{} open files", olo_kit::style::thousands(did.files as usize)),
+        }
+    }
+
+    /// What of it takes effect only later, or not at all, in the person's words: under the row.
+    pub fn notes(&self) -> Option<String> {
+        let LimitsDone::Did(did) = self else {
+            return None;
+        };
+        let mut said: Vec<String> = Vec::new();
+        if did.kernel_refused {
+            said.push(olo_kit::words::tr("This host\u{2019}s kernel refused the new file-watch limits, as it does inside a container.").into());
+        }
+        if did.daemon_later {
+            said.push(olo_kit::words::tr("olo-armadad gets them when it next starts.").into());
+        }
+        if did.manager_later {
+            said.push(olo_kit::words::tr("The account\u{2019}s services get them after the host next restarts.").into());
+        }
+        if did.signins_refused {
+            said.push(olo_kit::words::tr("Sign-ins keep their own limits, because a sign-in tried with the new limit didn\u{2019}t start with it. Set Up took the limit out again.").into());
+        } else if did.signins_untried {
+            said.push(olo_kit::words::tr("Sign-ins keep their own limits, because Set Up couldn\u{2019}t try a sign-in here.").into());
+        }
+        if did.kept {
+            said.push(olo_kit::words::tr("A file Set Up didn\u{2019}t write is at a path Set Up uses, so Set Up left it as it is.").into());
+        }
+        (!said.is_empty()).then(|| said.join(" "))
     }
 }
 
@@ -494,6 +743,23 @@ impl AccountTempProbe {
 }
 
 impl HostProbe {
+    /// Where something of the host's limits on open files and file watches is less than Olo's
+    /// and Set Up can't act as root here (no sudo), so no step raises them: said in Confirm, with
+    /// the open files agents here start with where that is known, never left out unseen.
+    pub fn limits_unraised_line(&self) -> Option<String> {
+        if !self.limits.short() || self.is_root || self.has_sudo {
+            return None;
+        }
+        // (The daemon's unit asks for Olo's; the account's service manager gives no more than it has.)
+        Some(match self.limits.manager.map(|(_, hard)| hard.min(self.limits.files())) {
+            Some(files) if files < u64::MAX => olo_kit::tr!(
+                "Without sudo, Set Up can\u{2019}t raise this host\u{2019}s limits on open files and file watches. Agents here start with {} open files, and can watch as many files as this host allows.",
+                olo_kit::style::thousands(files as usize)
+            ),
+            _ => olo_kit::words::tr("Without sudo, Set Up can\u{2019}t raise this host\u{2019}s limits on open files and file watches. Agents here start with what this host gives them.").into(),
+        })
+    }
+
     /// What Set Up says of agents on this host, once: there is no sandbox ([`NO_SANDBOX`]), and
     /// what of the agents' account every agent can use, where it holds any (in `mode`, the
     /// login user's: the person's own).
@@ -622,14 +888,37 @@ pub enum StepAction {
         bind_ip: String,
         needs_root: bool,
     },
+    /// The daemon's system unit, its program started with `files` open files and allowed
+    /// `most` (`LimitNOFILE=files:most`).
     InstallDedicatedService {
         user: String,
+        files: u64,
+        most: u64,
     },
     EnableUserLinger {
         user: String,
     },
+    /// The daemon's unit of the account's own, its program started with `files` open files and
+    /// allowed `most`, as far as the account's service manager may give.
     InstallLoginUserService {
         target_home: String,
+        files: u64,
+        most: u64,
+    },
+    /// Raise the host's limits on open files and file watches to Olo's where it has less
+    /// (request 84; [`LimitsProbe`]), nothing restarted: the kernel's (`kernel`), kept across
+    /// restarts; and, each started with `files` open files (S) and allowed the most its part
+    /// says (H), the daemon running now (`daemon`), `user`'s service manager (`manager`, from
+    /// its next start and, running, now) and its sign-ins (`signins`, from the next one). A
+    /// part of a running program is never lowered, and a file of another's never written.
+    RaiseLimits {
+        user: String,
+        as_dedicated: bool,
+        kernel: bool,
+        daemon: Option<u64>,
+        manager: Option<u64>,
+        signins: Option<u64>,
+        files: u64,
     },
     VerifyDaemon {
         target_user: String,
@@ -670,6 +959,8 @@ pub struct SetupSuccess {
     pub daemon_version: String,
     pub transport_label: String,
     pub rex_untouched: bool,
+    /// What became of the host's limits on open files and file watches (none: nothing was to do).
+    pub limits: Option<LimitsDone>,
 }
 
 /// Failure report from inspection or execution.
@@ -872,11 +1163,14 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         });
     }
 
-    // 4. Systemd unit + linger + start.
+    // 4. Systemd unit + linger + start: the host's limits on open files and file watches
+    //    raised before the daemon starts (its account and lingering there), so a daemon
+    //    started now starts with them.
     match req.mode {
         SetupMode::DedicatedUser => {
+            steps.extend(limits_step(probe, req, &target_user));
             if service_step_needed(probe) {
-                let action = StepAction::InstallDedicatedService { user: target_user.clone() };
+                let action = StepAction::InstallDedicatedService { user: target_user.clone(), files: probe.limits.files(), most: probe.limits.daemon_most() };
                 steps.push(SetupStep {
                     id: "systemd-system",
                     title: olo_kit::words::tr("Install and start olo-armadad.service").into(),
@@ -899,8 +1193,9 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
                     action,
                 });
             }
+            steps.extend(limits_step(probe, req, &target_user));
             if service_step_needed(probe) {
-                let action = StepAction::InstallLoginUserService { target_home: target_home.clone() };
+                let action = StepAction::InstallLoginUserService { target_home: target_home.clone(), files: probe.limits.files(), most: probe.limits.daemon_most() };
                 steps.push(SetupStep {
                     id: "systemd-user",
                     title: olo_kit::tr!("Install and start user olo-armadad.service for {}", target_user),
@@ -997,7 +1292,9 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
 /// The unit is written (again) where the service isn't there and answering, and where it
 /// is but its unit is one from before it said `TasksMax=infinity` or bounded its
 /// restarts (written again, it takes the new limits at once: the daemon that runs is not
-/// restarted).
+/// restarted), or starts the daemon with other open files than Set Up does or allows it fewer
+/// ([`LimitsProbe::files`], [`LimitsProbe::daemon_most`]: taken at the daemon's next start, and
+/// by the running one from Set Up's step for the host's limits).
 /// Where sudo reads the files that give an account sudo.
 const SUDOERS_DIR: &str = "/etc/sudoers.d";
 
@@ -1214,8 +1511,201 @@ fn take_back_step(probe: &HostProbe, req: &SetupRequest) -> Option<SetupStep> {
     })
 }
 
+/// Set Up's step for the host's limits on open files and file watches (Ben, 2026-12-09: "make
+/// the file limits unlimited everywhere"), where something of them is less than Olo's and Set
+/// Up can act as root here. Where it can't (no sudo), none: Confirm says what isn't raised
+/// ([`HostProbe::limits_unraised_line`]), and the daemon's unit and the daemon's own raise of
+/// its soft limit still give it what the account may have.
+fn limits_step(probe: &HostProbe, req: &SetupRequest, target_user: &str) -> Option<SetupStep> {
+    let limits = &probe.limits;
+    if !limits.short() || !(probe.is_root || probe.has_sudo) {
+        return None;
+    }
+    let as_dedicated = req.mode == SetupMode::DedicatedUser;
+    let action = StepAction::RaiseLimits {
+        user: target_user.to_owned(),
+        as_dedicated,
+        kernel: limits.kernel_short(),
+        daemon: limits.daemon_short().then(|| limits.daemon_most()),
+        manager: limits.manager_short().then(|| limits.manager_most()),
+        signins: limits.signins_short().then(|| limits.signins_most()),
+        files: limits.files(),
+    };
+    // (Where the host's own settings allow some part more than Olo's number: said, after.)
+    let more = [limits.daemon_most(), limits.manager_most(), limits.signins_most()].iter().any(|&most| most > limits.files());
+    let files = olo_kit::style::thousands(limits.files() as usize);
+    let said = if as_dedicated {
+        olo_kit::tr!(
+            "Sets the open-files limit to {} for olo-agent-armada\u{2019}s programs (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel\u{2019}s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Sign-ins as olo-agent-armada get them from the next sign-in, and its containers after the host next restarts.",
+            files
+        )
+    } else {
+        olo_kit::tr!(
+            "Sets the open-files limit to {} for the programs of your account {} (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel\u{2019}s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Your sign-ins get them from the next sign-in, and your containers after the host next restarts.",
+            files,
+            target_user
+        )
+    };
+    Some(SetupStep {
+        id: "file-limits",
+        title: olo_kit::words::tr("Raise the limits on open files and file watches").into(),
+        detail: if more { format!("{said} {}", olo_kit::words::tr("A program that asks for more may have as many as this host\u{2019}s own settings give.")) } else { said },
+        needs_root: true,
+        preview_cmd: render_step_script(&action, probe.is_local, true),
+        action,
+    })
+}
+
+/// The script of Set Up's step for the host's limits ([`StepAction::RaiseLimits`]), run as
+/// root: each part where the host has less as it runs (never lowering what it has more of), a
+/// file of another's at one of Set Up's names left as it is, and every part said on a line of
+/// its own, `olo-armada: limits WORD: …` ([`LimitsDid`]), which the record and the person's
+/// words are made from. Nothing is restarted: the kernel's limits are told at once; the
+/// daemon and the account's service manager that run are raised where they are less, by
+/// util-linux's `prlimit` on the process systemd names (none: said, and taken at their next
+/// start); the files say what each takes from its next start.
+fn raise_limits_script(action: &StepAction) -> String {
+    let StepAction::RaiseLimits { user, as_dedicated, kernel, daemon, manager, signins, files } = action else {
+        return String::new();
+    };
+    let u = sh_escape(user);
+    let mut parts = vec![format!(
+        r#"set -eu
+H='{LIMITS_HEAD}'
+u='{u}'
+n={files}
+say() {{ echo "olo-armada: limits $*"; }}
+ours() {{ [ -f "$1" ] && [ "$(head -n 1 "$1")" = "$H" ]; }}
+theirs() {{ [ -e "$1" ] && ! ours "$1"; }}
+enough() {{ [ "$1" = unlimited ] || [ "$1" -ge "$2" ] 2> /dev/null; }}
+# (The program $2 that runs given $3 open files to start what it starts with, and $4 at the
+# most, neither ever lowered. $1 names it on the line said.)
+raise() {{
+  case "$2" in ''|0) return 0 ;; esac
+  had=$(awk '/^Max open files/ {{ print $4 ":" $5 }}' "/proc/$2/limits" 2> /dev/null) || return 0
+  had_soft=${{had%%:*}}; had_hard=${{had#*:}}
+  [ -n "$had_soft" ] && [ -n "$had_hard" ] || return 0
+  hard=$had_hard; enough "$hard" "$4" || hard=$4
+  soft=$had_soft; enough "$soft" "$3" || soft=$3
+  [ "$hard" != "$had_hard" ] || [ "$soft" != "$had_soft" ] || return 0
+  if command -v prlimit > /dev/null 2>&1 && prlimit --pid "$2" --nofile="$soft:$hard"; then
+    say "$1-raised: $soft:$hard open files, now"
+  else
+    say "$1-later: it keeps $had_soft:$had_hard open files till it next starts"
+  fi
+}}"#
+    )];
+    if *kernel {
+        let pairs = KERNEL_LIMITS.iter().map(|(key, value)| format!("{key}={value}")).collect::<Vec<_>>().join(" ");
+        // (A key of Set Up's file keeps what it was before Set Up, and is dropped where the host
+        // has raised it past Olo's since: not Set Up's to put back.)
+        parts.push(format!(
+            r##"f={LIMITS_SYSCTL}
+if theirs "$f"; then
+  say "kept: $f isn't Set Up's, and was left as it is"
+else
+  t=$(mktemp /etc/sysctl.d/.olo-agent-armada.XXXXXX)
+  trap 'rm -f "$t"' EXIT
+  printf '%s\n' "$H" > "$t"
+  keys=""
+  for kv in {pairs}; do
+    k=${{kv%%=*}}; v=${{kv#*=}}
+    now=$(cat "/proc/sys/$(printf '%s' "$k" | tr . /)" 2> /dev/null) || continue
+    was=""
+    ! ours "$f" || was=$(grep -F "# was: $k = " "$f" | head -n 1 | sed 's/.* = //')
+    if [ "$now" -lt "$v" ] || {{ [ -n "$was" ] && [ "$now" = "$v" ]; }}; then
+      printf '# was: %s = %s\n%s = %s\n' "$k" "${{was:-$now}}" "$k" "$v" >> "$t"
+      keys="$keys $k"
+    fi
+  done
+  if [ -z "$keys" ]; then
+    rm -f "$t" "$f"
+  else
+    chmod 0644 "$t" && mv -f "$t" "$f"
+    if sysctl -q -p "$f" > /dev/null; then
+      say "kernel:$keys, in $f"
+    else
+      rm -f "$f"
+      say "kernel-refused: this host's kernel kept its own limits (as a container's does)"
+    fi
+  fi
+  trap - EXIT
+fi"##
+        ));
+    }
+    if let Some(most) = manager {
+        let g = limits_manager_path("$uid");
+        parts.push(format!(
+            r#"uid=$(id -u "$u")
+g="{g}"
+m={most}
+if theirs "$g"; then
+  say "kept: $g isn't Set Up's, and was left as it is"
+else
+  mkdir -p "${{g%/*}}"
+  printf '%s\n' "$H" '[Service]' "LimitNOFILE=$n:$m" > "$g.new" && chmod 0644 "$g.new" && mv -f "$g.new" "$g"
+  systemctl daemon-reload
+  say "manager: $u's service manager may give its services $m open files from its next start"
+fi
+# (Its hard limit alone: its soft one is its own.)
+raise manager "$(systemctl show "user@$uid.service" -p MainPID --value 2> /dev/null || true)" 0 "$m""#
+        ));
+    }
+    if let Some(most) = daemon {
+        // (In login mode, asked as the account, in its own service manager: root's `systemctl
+        // --user --machine=U@` reaches none on Fedora 44 or Debian 13.)
+        let pid = if *as_dedicated {
+            "systemctl show olo-armadad.service -p MainPID --value 2> /dev/null || true"
+        } else {
+            "uid=$(id -u \"$u\"); runuser -u \"$u\" -- env XDG_RUNTIME_DIR=\"/run/user/$uid\" DBUS_SESSION_BUS_ADDRESS=\"unix:path=/run/user/$uid/bus\" systemctl --user show olo-armadad.service -p MainPID --value 2> /dev/null || true"
+        };
+        parts.push(format!("raise daemon \"$({pid})\" \"$n\" {most}"));
+    }
+    if let Some(most) = signins {
+        // (A sign-in whose limits can't be set is refused on some hosts (Fedora 44's PAM), and
+        // on others starts with less, the failure only logged (Debian 13's): one is tried
+        // before the file is written, and again after, and the file taken out again where it
+        // doesn't start with S and may have H, as the file says them. Tried from a shell of a
+        // low limit of its own, so
+        // what it shows is what the files of limits gave it; by runuser, whose PAM sets limits
+        // on both (su where there is none); not as the account's shell, whose start files are
+        // the person's.)
+        let l = limits_signins_path("$u");
+        parts.push(format!(
+            r#"l="{l}"
+h={most}
+signin() {{
+  ( ulimit -n 1024
+    if command -v runuser > /dev/null 2>&1; then exec timeout 30 runuser -u "$u" -- sh -c 'echo "$(ulimit -Sn) $(ulimit -Hn)"'
+    else exec timeout 30 su -s /bin/sh "$u" -c 'echo "$(ulimit -Sn) $(ulimit -Hn)"'; fi ) < /dev/null 2> /dev/null
+}}
+before=$(signin) || before=""
+if theirs "$l"; then
+  say "kept: $l isn't Set Up's, and was left as it is"
+elif [ -z "$before" ]; then
+  say "signins-untried: a sign-in as $u can't be tried here, so its limits were left as they were"
+else
+  printf '%s\n' "$H" "$u soft nofile $n" "$u hard nofile $h" > "$l.new" && chmod 0644 "$l.new" && mv -f "$l.new" "$l"
+  after=$(signin) || after=""
+  if enough "${{after% *}}" "$n" && enough "${{after#* }}" "$h"; then
+    say "signins: $u's sign-ins start with $n open files, and may have $h, from the next one"
+  else
+    rm -f "$l"
+    say "signins-refused: a sign-in as $u didn't start with $n open files and $h at the most, so they were taken out again"
+  fi
+fi"#
+        ));
+    }
+    parts.join("\n")
+}
+
 fn service_step_needed(probe: &HostProbe) -> bool {
-    !probe.service_active || !probe.service_enabled || !probe.daemon_healthy || !probe.service_unbounded || !probe.service_start_limited
+    !probe.service_active
+        || !probe.service_enabled
+        || !probe.daemon_healthy
+        || !probe.service_unbounded
+        || !probe.service_start_limited
+        || probe.limits.unit.is_some_and(|(soft, hard)| soft != probe.limits.files() || hard < probe.limits.daemon_most())
 }
 
 /// How many times the daemon's unit is started in two minutes before systemd leaves it
@@ -1646,6 +2136,52 @@ impl AccountSaid {
     }
 }
 
+/// The probe's look at the host's limits on open files and file watches ([`LimitsProbe`]),
+/// after its look at the daemon's unit (whose `SVC_NOFILE`, `SVC_PID` and `MGR_NOFILE` it says
+/// on). What it reads every account may read: `/proc/sys`, a program's `/proc/PID/limits`, the
+/// files of limits; systemd as root where who signed in can't ask it. An account not made yet
+/// (the agents', before Set Up's first step) has the service manager every account is given.
+fn limits_read_sh(mode: SetupMode) -> String {
+    let account = match mode {
+        SetupMode::DedicatedUser => format!("'{DEFAULT_HOST_USER}'"),
+        SetupMode::LoginUser => "\"$(id -un)\"".to_owned(),
+    };
+    let keys = KERNEL_LIMITS.iter().map(|(key, _)| *key).chain(["fs.nr_open"]).collect::<Vec<_>>().join(" ");
+    format!(
+        r#"limq() {{ systemctl "$@" 2>/dev/null || sudo -n systemctl "$@" 2>/dev/null; }}
+nofile() {{ case "$1" in ''|0) ;; *) awk '/^Max open files/ {{ print $4, $5 }}' "/proc/$1/limits" 2>/dev/null ;; esac; }}
+for k in {keys}; do
+  echo "LIM_$k=$(cat "/proc/sys/$(printf '%s' "$k" | tr . /)" 2>/dev/null)"
+done
+echo "LIM_SYSCTL_RO=$(awk '$2 == "/proc/sys" && $4 ~ /(^|,)ro(,|$)/ {{ print 1; exit }}' /proc/self/mounts 2>/dev/null)"
+echo "LIM_FIRST=$(nofile 1)"
+echo "LIM_PRLIMIT=$(command -v prlimit >/dev/null 2>&1 && echo 1 || echo 0)"
+echo "LIM_UNIT=$SVC_NOFILE"
+echo "LIM_DEFAULT=$MGR_NOFILE"
+echo "LIM_DAEMON=$(nofile "$SVC_PID")"
+LU={account}
+LUID=$(id -u "$LU" 2>/dev/null || true)
+if [ -n "$LUID" ]; then
+  echo "LIM_MANAGER=$(nofile "$(limq show "user@$LUID.service" -p MainPID --value)")"
+  echo "LIM_MANAGER_UNIT=$(limq show "user@$LUID.service" -p LimitNOFILESoft -p LimitNOFILE | unit_nofile)"
+else
+  echo "LIM_MANAGER_UNIT=1024 $MGR_NOFILE"
+fi
+# (The soft and hard limits on open files the files of limits give the account's sign-ins, as
+# pam_limits takes them, each in its order: a line of the account's own over one of its
+# groups' over every account's, the last of each kind winning; 0 where none gives one.)
+LG=" $(id -Gn "$LU" 2>/dev/null || true) "
+echo "LIM_SIGNINS=$(cat /etc/security/limits.conf /etc/security/limits.d/*.conf 2>/dev/null | awk -v u="$LU" -v g="$LG" '
+  function said(c, v) {{ for (c = 1; c <= 3; c++) if (c in v) return (v[c] == "unlimited" || v[c] == "infinity" || v[c] == "-1") ? "unlimited" : v[c] + 0; return 0 }}
+  $1 !~ /^#/ && $3 == "nofile" {{
+    if ($1 == u) c = 1; else if (substr($1, 1, 1) == "@" && index(g, " " substr($1, 2) " ")) c = 2; else if ($1 == "*") c = 3; else next
+    if ($2 == "soft" || $2 == "-") soft[c] = $4
+    if ($2 == "hard" || $2 == "-") hard[c] = $4
+  }}
+  END {{ print said(0, soft), said(0, hard) }}')""#
+    )
+}
+
 /// Probe script executed read-only on the target host (changes NOTHING).
 fn probe_script(mode: SetupMode, auth_pubkey_blob: Option<&str>) -> String {
     let records = records_read_sh();
@@ -1658,6 +2194,7 @@ fn probe_script(mode: SetupMode, auth_pubkey_blob: Option<&str>) -> String {
     let has_logind = has_logind_script(SYSTEMD_BOOTED);
     let ctr_lacks = CONTAINER_NEEDS.iter().map(|(need, test)| format!("{test} || CL=\"$CL {need}\"")).collect::<Vec<_>>().join("\n");
     let sudoers = agents_sudoers_read_sh();
+    let limits = limits_read_sh(mode);
     format!(
         r#"
 echo "OS=$(uname -s 2>/dev/null || true)"
@@ -1811,6 +2348,8 @@ echo
 if [ -e "/etc/systemd/user/sockets.target.wants/podman.socket" ]; then
   echo "CTR_SOCKET_ALL=1"
 fi
+# (A unit's soft and hard limits on open files, "SOFT HARD", from `systemctl show`'s lines.)
+unit_nofile() {{ awk -F= '$1 == "LimitNOFILESoft" {{ s = $2 }} $1 == "LimitNOFILE" {{ h = $2 }} END {{ if (s != "" && h != "") print s, h }}'; }}
 if [ "{mode_tag}" = "dedicated" ]; then
   # (As root where who signed in can't ask: a host with no system bus, a minimal
   # install, answers systemctl to root alone, and its service was "not there" on every
@@ -1820,6 +2359,9 @@ if [ "{mode_tag}" = "dedicated" ]; then
   SVC_EN=$(sysd is-enabled olo-armadad.service >/dev/null 2>&1 && echo 1 || echo 0)
   SVC_TASKS=$(sysd show olo-armadad.service -p TasksMax --value)
   SVC_BURST=$(sysd show olo-armadad.service -p StartLimitBurst --value)
+  SVC_NOFILE=$(sysd show olo-armadad.service -p LimitNOFILESoft -p LimitNOFILE | unit_nofile)
+  SVC_PID=$(sysd show olo-armadad.service -p MainPID --value)
+  MGR_NOFILE=$(sysd show -p DefaultLimitNOFILE --value)
   STATUS=$(sudo -n -u {DEFAULT_HOST_USER} -H "{INSTALL_CLI_PATH}" status --json 2>/dev/null) && HEALTH=1 || HEALTH=0
 else
   export XDG_RUNTIME_DIR="${{XDG_RUNTIME_DIR:-/run/user/$(id -u)}}"
@@ -1827,12 +2369,16 @@ else
   SVC_EN=$(systemctl --user is-enabled olo-armadad.service >/dev/null 2>&1 && echo 1 || echo 0)
   SVC_TASKS=$(systemctl --user show olo-armadad.service -p TasksMax --value 2>/dev/null)
   SVC_BURST=$(systemctl --user show olo-armadad.service -p StartLimitBurst --value 2>/dev/null)
+  SVC_NOFILE=$(systemctl --user show olo-armadad.service -p LimitNOFILESoft -p LimitNOFILE 2>/dev/null | unit_nofile)
+  SVC_PID=$(systemctl --user show olo-armadad.service -p MainPID --value 2>/dev/null)
+  MGR_NOFILE=$(systemctl --user show -p DefaultLimitNOFILE --value 2>/dev/null)
   STATUS=$("{INSTALL_CLI_PATH}" status --json 2>/dev/null) && HEALTH=1 || HEALTH=0
 fi
 echo "SVC_ACTIVE=$SVC_ACT"
 echo "SVC_ENABLED=$SVC_EN"
 echo "SVC_UNBOUNDED=$([ "$SVC_TASKS" = "infinity" ] && echo 1 || echo 0)"
 echo "SVC_START_LIMITED=$([ "$SVC_BURST" = "{START_LIMIT_BURST}" ] && echo 1 || echo 0)"
+{limits}
 echo "DAEMON_HEALTHY=$HEALTH"
 # (The days a person chose for ~/tmp, as the running daemon says them: none from a daemon
 # from before, or where nobody has chosen.)
@@ -2005,6 +2551,9 @@ fn merge_receipts(sys: Option<ProvisionReceipt>, usr: Option<ProvisionReceipt>) 
             }),
             added_subids: a.added_subids || b.added_subids,
             enabled_podman_socket: a.enabled_podman_socket || b.enabled_podman_socket,
+            raised_kernel_limits: a.raised_kernel_limits || b.raised_kernel_limits,
+            raised_manager_limits: a.raised_manager_limits || b.raised_manager_limits,
+            raised_signin_limits: a.raised_signin_limits || b.raised_signin_limits,
             other_packages: a.other_packages.saturating_add(b.other_packages),
         }),
     }
@@ -2104,6 +2653,21 @@ pub fn parse_probe_output(stdout: &str, is_local: bool, authenticated_pubkey: Op
                 _ => receipt_socket.then_some(true),
             },
         },
+        limits: LimitsProbe {
+            // (A container's kernel is its host's: not Set Up's to change.)
+            kernel: KERNEL_LIMITS.map(|(key, _)| limit_said(&get(&format!("LIM_{key}"))).filter(|_| !flag("LIM_SYSCTL_RO"))),
+            most_files: match (limit_said(&get("LIM_fs.nr_open")), limits_said(&get("LIM_FIRST")).map(|(_, hard)| hard)) {
+                (Some(kernel), Some(first)) => Some(kernel.min(first)),
+                (kernel, first) => kernel.or(first),
+            },
+            daemon: limits_said(&get("LIM_DAEMON")),
+            unit: limits_said(&get("LIM_UNIT")),
+            default: limit_said(&get("LIM_DEFAULT")),
+            manager: limits_said(&get("LIM_MANAGER")),
+            manager_unit: limits_said(&get("LIM_MANAGER_UNIT")),
+            signins: limits_said(&get("LIM_SIGNINS")),
+            prlimit: flag("LIM_PRLIMIT"),
+        },
     }
 }
 
@@ -2171,6 +2735,10 @@ pub fn merge_provision_receipt(existing: Option<&ProvisionReceipt>, probe: &Host
         installed_container_packages: prev.installed_container_packages.clone(),
         added_subids: prev.added_subids,
         enabled_podman_socket: prev.enabled_podman_socket,
+        // (What the step for the host's limits wrote is recorded as it says it did: [`LimitsDid`].)
+        raised_kernel_limits: prev.raised_kernel_limits,
+        raised_manager_limits: prev.raised_manager_limits,
+        raised_signin_limits: prev.raised_signin_limits,
         // (Not written: names Set Up never installed aren't carried on.)
         other_packages: 0,
     }
@@ -2227,6 +2795,7 @@ pub fn execute_setup(
 
     let mut completed = Vec::new();
     let did = std::cell::RefCell::new(ContainersDid::default());
+    let limits_did = std::cell::RefCell::new(LimitsDid::default());
 
     for (idx, step) in steps.iter().enumerate() {
         if stop_flag.load(Ordering::SeqCst) {
@@ -2242,18 +2811,25 @@ pub fn execute_setup(
         }
         on_progress(SetupProgress::StepStarted { index: idx });
         let containers = matches!(step.action, StepAction::LetRunContainers { .. });
+        let limits = matches!(step.action, StepAction::RaiseLimits { .. });
+        if let StepAction::RaiseLimits { files, .. } = step.action {
+            limits_did.borrow_mut().files = files;
+        }
         let emit = |line: &str| {
             if containers {
                 did.borrow_mut().read(line);
+            }
+            if limits {
+                limits_did.borrow_mut().read(line);
             }
             on_progress(SetupProgress::OutputLine { line: line.to_owned() });
         };
 
         let ran = run_step(&runner, probe, &step.action, pw_ref, emit);
-        // (What the containers' step changed, recorded as it said it did, also where it
-        // failed after: Deprovision is to know it.)
-        if containers && did.borrow().any() {
-            let receipt = did.borrow().onto(merge_provision_receipt(probe.existing_receipt.as_ref(), probe, req, steps));
+        // (What the containers' step and the limits' step changed, recorded as each said it
+        // did, also where it failed after: Deprovision is to know it.)
+        if (containers && did.borrow().any()) || (limits && limits_did.borrow().any()) {
+            let receipt = limits_did.borrow().onto(did.borrow().onto(merge_provision_receipt(probe.existing_receipt.as_ref(), probe, req, steps)));
             if let Err(warn) = write_provision_receipt(&runner, probe, req.mode, &receipt, pw_ref) {
                 on_progress(SetupProgress::OutputLine { line: format!("Note: could not record provisioning receipt ({warn})") });
             }
@@ -2284,7 +2860,7 @@ pub fn execute_setup(
     // before it still knows what it gave.)
     let took_back = steps.iter().any(|s| s.id == "take-back-sudo");
     if took_back {
-        let receipt = did.borrow().onto(ProvisionReceipt { installed_sudoers: false, ..merge_provision_receipt(probe.existing_receipt.as_ref(), probe, req, steps) });
+        let receipt = limits_did.borrow().onto(did.borrow().onto(ProvisionReceipt { installed_sudoers: false, ..merge_provision_receipt(probe.existing_receipt.as_ref(), probe, req, steps) }));
         if let Err(warn) = write_provision_receipt(&runner, probe, req.mode, &receipt, pw_ref) {
             on_progress(SetupProgress::OutputLine { line: format!("Note: could not record provisioning receipt ({warn})") });
         }
@@ -2348,7 +2924,13 @@ pub fn execute_setup(
         _ => env!("CARGO_PKG_VERSION").to_owned(),
     };
 
-    Ok(SetupSuccess { host_entry, daemon_version, transport_label: conn.transport_label().to_owned(), rex_untouched: probe.rex_detected })
+    // (Said where the step ran, and where it was due but Set Up couldn't act as root here.)
+    let limits = if steps.iter().any(|s| matches!(s.action, StepAction::RaiseLimits { .. })) {
+        Some(LimitsDone::Did(limits_did.into_inner()))
+    } else {
+        probe.limits_unraised_line().map(|_| LimitsDone::NotRaised)
+    };
+    Ok(SetupSuccess { host_entry, daemon_version, transport_label: conn.transport_label().to_owned(), rex_untouched: probe.rex_detected, limits })
 }
 
 fn connect_runner(target: &SetupTarget, key_passphrase: Option<&str>) -> Result<(Runner, Option<String>), SetupFailure> {
@@ -2895,7 +3477,7 @@ exit 1"#,
             }
             cmds.join("\n")
         }
-        StepAction::InstallDedicatedService { user } => {
+        StepAction::InstallDedicatedService { user, files, most } => {
             let unit = format!(
                 "[Unit]\n\
                  Description=Olo Agent Armada Host Daemon ({user})\n\
@@ -2914,6 +3496,7 @@ exit 1"#,
                  ExecReload=/bin/kill -URG $MAINPID\n\
                  KillMode=process\n\
                  TasksMax=infinity\n\
+                 LimitNOFILE={files}:{most}\n\
                  Restart=on-failure\n\
                  RestartSec=2\n\
                  \n\
@@ -2951,7 +3534,7 @@ exit 1"#,
                 format!("set -eu\n{}\nuid=$(id -u '{u}')\nfor i in 1 2 3 4 5 6 7 8 9 10; do [ -S \"/run/user/$uid/bus\" ] && break; sleep 0.5; done", linger_on_script(user, SYSTEMD_BOOTED, LINGER_DIR))
             }
         }
-        StepAction::InstallLoginUserService { target_home } => {
+        StepAction::InstallLoginUserService { target_home, files, most } => {
             let unit = format!(
                 "[Unit]\n\
                  Description=Olo Agent Armada Host Daemon\n\
@@ -2966,6 +3549,7 @@ exit 1"#,
                  ExecReload=/bin/kill -URG $MAINPID\n\
                  KillMode=process\n\
                  TasksMax=infinity\n\
+                 LimitNOFILE={files}:{most}\n\
                  Restart=on-failure\n\
                  RestartSec=2\n\
                  \n\
@@ -2996,6 +3580,7 @@ exit 1"#,
             cmds.join("\n")
         }
         StepAction::LetRunContainers { user, manager, lacks, subids, .. } => containers_script(user, manager, lacks, *subids),
+        StepAction::RaiseLimits { .. } => raise_limits_script(action),
         StepAction::VerifyDaemon { target_user, as_dedicated } => {
             if preview {
                 daemon_status_cmd(target_user, *as_dedicated)
@@ -3072,7 +3657,8 @@ fn step_runs_as_root(action: &StepAction) -> bool {
         | StepAction::InstallDedicatedService { .. }
         | StepAction::EnableUserLinger { .. }
         | StepAction::InstallScreenLibraries { .. }
-        | StepAction::InstallShell { .. } => true,
+        | StepAction::InstallShell { .. }
+        | StepAction::RaiseLimits { .. } => true,
         StepAction::InstallQuicWrapper { needs_root, .. } => *needs_root,
         StepAction::VerifyDaemon { as_dedicated, .. } | StepAction::ReloadDaemon { as_dedicated, .. } | StepAction::CleanTempByAge { as_dedicated, .. } => *as_dedicated,
         StepAction::LetRunContainers { as_root, .. } => *as_root,
@@ -3169,6 +3755,46 @@ pub struct DeprovisionProbe {
     /// Those there and unread: Deprovision then does the least where a record's word would
     /// have held it back ([`RecordsUnread`]).
     pub receipt_unread: RecordsUnread,
+    /// Set Up's files of the host's limits, as found.
+    pub limits_ours: LimitsOurs,
+}
+
+/// Set Up's files of the host's limits Deprovision found, each by its first line
+/// ([`LIMITS_HEAD`]): of the agents' account and of who signed in, or of an account that is no
+/// more.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LimitsOurs {
+    /// The kernel's ([`LIMITS_SYSCTL`]).
+    pub kernel: bool,
+    /// The accounts whose sign-ins' file is Set Up's ([`limits_signins_path`]).
+    pub accounts: Vec<String>,
+    /// The numbers of the accounts whose service manager's file is Set Up's
+    /// ([`limits_manager_path`]).
+    pub uids: Vec<String>,
+}
+
+impl LimitsOurs {
+    /// As the probe says them: an account by a name of letters, digits, `.`, `_` and `-` alone,
+    /// a number by digits alone, each once (anything else isn't a file of Set Up's, and is
+    /// left).
+    fn read(kernel: bool, accounts: &str, uids: &str) -> Self {
+        let mut ours = LimitsOurs { kernel, ..Default::default() };
+        for account in accounts.split_whitespace() {
+            if account.len() <= 64 && !account.starts_with('-') && account.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) && !ours.accounts.iter().any(|a| a == account) {
+                ours.accounts.push(account.to_owned());
+            }
+        }
+        for uid in uids.split_whitespace() {
+            if uid.len() <= 10 && uid.bytes().all(|b| b.is_ascii_digit()) && !ours.uids.iter().any(|u| u == uid) {
+                ours.uids.push(uid.to_owned());
+            }
+        }
+        ours
+    }
+
+    fn any(&self) -> bool {
+        self.kernel || !self.accounts.is_empty() || !self.uids.is_empty()
+    }
 }
 
 impl DeprovisionProbe {
@@ -3247,6 +3873,7 @@ impl DeprovisionProbe {
             existing_receipt: self.receipt.clone(),
             agents_sudo: AgentsSudo::None,
             containers: ContainersProbe::default(),
+            limits: LimitsProbe::default(),
         }
     }
 }
@@ -3285,6 +3912,14 @@ pub enum DeprovisionAction {
         delete_home: bool,
     },
     RemoveSystemReceipt,
+    /// Put back what Set Up's step for the host's limits raised ([`LimitsOurs`]): each of the
+    /// kernel's to what it was, where it is still what Set Up set (`kernel`); the files of the
+    /// sign-ins of `accounts`, and of the service managers of `uids`, removed.
+    TakeBackLimits {
+        kernel: bool,
+        accounts: Vec<String>,
+        uids: Vec<String>,
+    },
     VerifyClean {
         expect_user_removed: bool,
         dedicated_user: String,
@@ -3319,6 +3954,9 @@ pub struct DeprovisionSuccess {
     pub removed_user_state: bool,
     pub removed_linger: bool,
     pub removed_sudoers: bool,
+    /// Set Up's limits on open files and file watches put back (where still Set Up's) and
+    /// its files of them removed.
+    pub put_back_limits: bool,
     pub kept_dedicated_user: Option<KeptReason>,
     pub kept_user_state: bool,
     pub rex_untouched: bool,
@@ -3508,6 +4146,24 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         });
     }
 
+    // 6b. What Set Up's step for the host's limits raised, put back: before the account goes,
+    //     whose service manager's file is found by its number.
+    if probe.limits_ours.any() {
+        let LimitsOurs { kernel, accounts, uids } = probe.limits_ours.clone();
+        let action = DeprovisionAction::TakeBackLimits { kernel, accounts, uids };
+        steps.push(DeprovisionStep {
+            id: "take-back-limits",
+            title: olo_kit::words::tr("Put back the limits on open files and file watches").into(),
+            detail: olo_kit::words::tr(
+                "Set Up raised these limits. Each kernel limit goes back to its earlier value if it still has the value Set Up set. Set Up\u{2019}s files for the sign-ins and services of the accounts it set up are removed. Programs already running keep their limits until they next start.",
+            )
+            .into(),
+            needs_root: true,
+            preview_cmd: render_deprovision_script(&action, true),
+            action,
+        });
+    }
+
     // 7. Remove dedicated `olo-agent-armada` user & home (when opted in and present).
     // (Kept, its lingering is put back as it was where set-up turned it on, as its receipt
     // says; a receipt from before says nothing of it, and it is left alone. Removed, its
@@ -3613,6 +4269,7 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
 fn deprovision_probe_script() -> String {
     let records = records_read_sh();
     let sudoers = agents_sudoers_read_sh();
+    let limits = limits_ours_sh();
     format!(
         r#"
 echo "OS=$(uname -s 2>/dev/null || true)"
@@ -3647,8 +4304,38 @@ echo "LINGER=$([ "$LINGER" = "yes" ] && echo 1 || echo 0)"
 REX_U=$(systemctl --user is-active rex.service olo-pool.service >/dev/null 2>&1 && echo 1 || echo 0)
 REX_S=$(systemctl is-active rex-login-server.service >/dev/null 2>&1 && echo 1 || echo 0)
 echo "REX=$([ "$REX_U" = "1" ] || [ "$REX_S" = "1" ] && echo 1 || echo 0)"
+{limits}
 {records}
 "#
+    )
+}
+
+/// Deprovision's look for Set Up's files of the host's limits ([`LimitsOurs`]), each known by
+/// its first line ([`LIMITS_HEAD`]): of the agents' account and of who signed in, and of an
+/// account that is no more (its file waits for the next account of its name or number).
+fn limits_ours_sh() -> String {
+    let signins = limits_signins_path("*");
+    let managers = limits_manager_path("*");
+    format!(
+        r#"LH='{LIMITS_HEAD}'
+lo() {{ [ -f "$1" ] && [ "$(head -n 1 "$1" 2>/dev/null)" = "$LH" ]; }}
+echo "LIM_OURS_KERNEL=$(lo {LIMITS_SYSCTL} && echo 1 || echo 0)"
+LIDS=" $(id -u {DEFAULT_HOST_USER} 2>/dev/null) $(id -u) "
+LNAMES=" {DEFAULT_HOST_USER} $(id -un) "
+LS=""
+for f in {signins}; do
+  lo "$f" || continue
+  a=${{f#/etc/security/limits.d/95-olo-agent-armada-}}; a=${{a%.conf}}
+  case "$LNAMES" in *" $a "*) LS="$LS $a" ;; *) getent passwd "$a" >/dev/null 2>&1 || LS="$LS $a" ;; esac
+done
+echo "LIM_OURS_SIGNINS=$LS"
+LM=""
+for f in {managers}; do
+  lo "$f" || continue
+  i=${{f#/etc/systemd/system/user@}}; i=${{i%%.service.d/*}}
+  case "$LIDS" in *" $i "*) LM="$LM $i" ;; *) getent passwd "$i" >/dev/null 2>&1 || LM="$LM $i" ;; esac
+done
+echo "LIM_OURS_MANAGERS=$LM""#
     )
 }
 
@@ -3693,6 +4380,7 @@ pub fn parse_deprovision_probe(stdout: &str, is_local: bool) -> DeprovisionProbe
         rex_detected: flag("REX"),
         receipt,
         receipt_unread,
+        limits_ours: LimitsOurs::read(flag("LIM_OURS_KERNEL"), &get("LIM_OURS_SIGNINS"), &get("LIM_OURS_MANAGERS")),
     }
 }
 
@@ -3765,6 +4453,7 @@ fn execute_deprovision_by(
     let removed_user_state = steps.iter().any(|s| s.id == "rm-user-state");
     let removed_linger = steps.iter().any(|s| s.id == "disable-linger");
     let removed_sudoers = steps.iter().any(|s| s.id == "rm-sudoers");
+    let put_back_limits = steps.iter().any(|s| s.id == "take-back-limits");
 
     for (idx, step) in steps.iter().enumerate() {
         if stop_flag.load(Ordering::SeqCst) {
@@ -3807,6 +4496,7 @@ fn execute_deprovision_by(
         removed_user_state,
         removed_linger,
         removed_sudoers,
+        put_back_limits,
         kept_dedicated_user,
         kept_user_state: probe.has_user_state_dir && !removed_user_state,
         rex_untouched: probe.rex_detected,
@@ -3909,6 +4599,43 @@ fi"#
             }
         }
         DeprovisionAction::RemoveSystemReceipt => "rm -rf /etc/olo-agent-armada".into(),
+        DeprovisionAction::TakeBackLimits { kernel, accounts, uids } => {
+            let mut cmds = vec![format!("set -eu\nH='{LIMITS_HEAD}'\nours() {{ [ -f \"$1\" ] && [ \"$(head -n 1 \"$1\")\" = \"$H\" ]; }}")];
+            if *kernel {
+                // (A value the host has changed since is no longer Set Up's: left, and said. What
+                // another file of the host's sets of those put back is set again, as at its next
+                // start.)
+                cmds.push(format!(
+                    r##"f={LIMITS_SYSCTL}
+if ours "$f"; then
+  back=""
+  for k in $(sed -n 's/^# was: \([^ ]*\) = .*/\1/p' "$f"); do
+    was=$(grep -F "# was: $k = " "$f" | head -n 1 | sed 's/.* = //')
+    given=$(grep -F "$k = " "$f" | grep -v '^#' | head -n 1 | sed 's/.* = //')
+    now=$(cat "/proc/sys/$(printf '%s' "$k" | tr . /)" 2> /dev/null) || continue
+    if [ "$now" = "$given" ]; then
+      sysctl -q -w "$k=$was" > /dev/null && back="$back $k"
+    else
+      echo "olo-armada: limits left: $k is $now, not Set Up's $given, and was left as it is"
+    fi
+  done
+  rm -f "$f"
+  for k in $back; do
+    sysctl -q --system --pattern "^$(printf '%s' "$k" | sed 's/[.]/\\./g')\$" > /dev/null 2>&1 || true
+  done
+  echo "olo-armada: limits put back:$back"
+fi"##
+                ));
+            }
+            for account in accounts {
+                cmds.push(format!("l='{}'\n! ours \"$l\" || rm -f \"$l\"", sh_escape(&limits_signins_path(account))));
+            }
+            if !uids.is_empty() {
+                let each = uids.iter().map(|uid| format!("'{}'", sh_escape(&limits_manager_path(uid)))).collect::<Vec<_>>().join(" ");
+                cmds.push(format!("for g in {each}; do\n  if ours \"$g\"; then rm -f \"$g\"; rmdir \"${{g%/*}}\" 2> /dev/null || true; fi\ndone\nsystemctl daemon-reload"));
+            }
+            cmds.join("\n")
+        }
         DeprovisionAction::RemoveDedicatedSudoers { user } => format!("rm -f '/etc/sudoers.d/{}'", sh_escape(user)),
         DeprovisionAction::RemoveDedicatedUser { user, delete_home } => {
             let u = sh_escape(user);
@@ -3954,7 +4681,8 @@ fn deprovision_runs_as_root(action: &DeprovisionAction) -> bool {
         | DeprovisionAction::RemoveBrush
         | DeprovisionAction::RemoveSystemReceipt
         | DeprovisionAction::RemoveDedicatedSudoers { .. }
-        | DeprovisionAction::RemoveDedicatedUser { .. } => true,
+        | DeprovisionAction::RemoveDedicatedUser { .. }
+        | DeprovisionAction::TakeBackLimits { .. } => true,
         DeprovisionAction::DisablePodmanSocket { as_root, .. } => *as_root,
         DeprovisionAction::RemoveUserService { .. } | DeprovisionAction::RemoveUserWrappers { .. } | DeprovisionAction::RemoveUserStateDir { .. } | DeprovisionAction::VerifyClean { .. } => false,
     }
@@ -4018,6 +4746,7 @@ mod tests {
             existing_receipt: None,
             agents_sudo: AgentsSudo::None,
             containers: ContainersProbe::default(),
+            limits: LimitsProbe::default(),
         }
     }
 
@@ -4033,6 +4762,81 @@ mod tests {
             user: LocalUserConfig { handle: "sam".into(), email: "sam@example.com".into(), display_name: "Sam".into() },
             ssh_keys: false,
         }
+    }
+
+    /// The host's limits on open files and file watches (request 84; Ben: "make the file limits
+    /// unlimited everywhere"): a stock host is given Set Up's step for them, as root, before the
+    /// daemon's unit, with Olo's numbers; every program starts with Olo's number, never the
+    /// host's, and may have more only where the host's own settings give more (the lead's
+    /// ruling: a host saying infinity, or a billion, would start every agent and tool with a
+    /// billion); a host that has it all is given no step; where the kernel's ceiling is lower
+    /// than Olo's, nothing is given above it (a sign-in whose limits can't be set is refused,
+    /// or starts with less); and where Set Up can't act as root, it sets up all the same,
+    /// Confirm saying what isn't raised.
+    #[test]
+    fn set_up_raises_what_a_host_has_less_of_and_nothing_past_its_kernels_ceiling() {
+        let limits = |said: &str| parse_probe_output(&format!("USER=sam\nUID=1000\n{said}"), false, None).limits;
+        let stock = "LIM_fs.inotify.max_user_instances=128\nLIM_fs.inotify.max_user_watches=524288\nLIM_fs.inotify.max_queued_events=16384\nLIM_fs.file-max=9223372036854775807\nLIM_fs.nr_open=1073741816\nLIM_PRLIMIT=1\n\
+                     LIM_UNIT=1024 524288\nLIM_DEFAULT=524288\nLIM_DAEMON=524288 524288\nLIM_MANAGER=524288 524288\nLIM_MANAGER_UNIT=1024 524288\nLIM_SIGNINS=0 0\n";
+        let remote = || SetupTarget::Remote { address: "sam@203.0.113.7".into(), auth: SshAuth::Auto };
+        let req = sample_req(remote(), SetupMode::DedicatedUser);
+        let plan = |limits: LimitsProbe| plan_setup(&HostProbe { limits, ..sample_probe(false) }, &req).unwrap();
+        let at = |steps: &[SetupStep], id: &str| steps.iter().position(|s| s.id == id);
+        let unit_files = |steps: &[SetupStep]| steps.iter().find_map(|s| if let StepAction::InstallDedicatedService { files, most, .. } = s.action { Some((files, most)) } else { None });
+        let raise_of = |steps: &[SetupStep]| steps.iter().find(|s| s.id == "file-limits").cloned();
+
+        let steps = plan(limits(stock));
+        let raise = raise_of(&steps).expect("a stock host was offered no step for its limits");
+        assert!(raise.needs_root && at(&steps, "file-limits") < at(&steps, "systemd-system") && at(&steps, "systemd-system").is_some(), "{:?}", steps.iter().map(|s| s.id).collect::<Vec<_>>());
+        let wanted =
+            StepAction::RaiseLimits { user: DEFAULT_HOST_USER.into(), as_dedicated: true, kernel: true, daemon: Some(1_048_576), manager: Some(1_048_576), signins: Some(1_048_576), files: 1_048_576 };
+        assert_eq!(raise.action, wanted);
+        for number in ["fs.inotify.max_user_instances=2147483647", "fs.inotify.max_user_watches=2147483647", "fs.inotify.max_queued_events=1048576", "fs.file-max=9223372036854775807", "n=1048576"] {
+            assert!(raise.preview_cmd.contains(number), "{number} not in:\n{}", raise.preview_cmd);
+        }
+        assert_eq!(unit_files(&steps), Some((1_048_576, 1_048_576)));
+
+        // A host that says infinity for every unit and every sign-in: what starts, starts with
+        // Olo's number, and may have up to the kernel's ceiling; a daemon that runs with more
+        // keeps it.
+        let infinity = "LIM_fs.inotify.max_user_instances=2147483647\nLIM_fs.inotify.max_user_watches=2147483647\nLIM_fs.inotify.max_queued_events=4194304\nLIM_fs.file-max=9223372036854775807\nLIM_fs.nr_open=1073741816\nLIM_PRLIMIT=1\n\
+                        LIM_UNIT=infinity infinity\nLIM_DEFAULT=infinity\nLIM_DAEMON=1073741816 1073741816\nLIM_MANAGER=1073741816 1073741816\nLIM_MANAGER_UNIT=infinity infinity\nLIM_SIGNINS=unlimited unlimited\n";
+        let steps = plan(limits(infinity));
+        let raise = raise_of(&steps).expect("sign-ins that would start with a billion open files were offered no step");
+        assert_eq!(
+            raise.action,
+            StepAction::RaiseLimits { user: DEFAULT_HOST_USER.into(), as_dedicated: true, kernel: false, daemon: None, manager: None, signins: Some(1_073_741_816), files: 1_048_576 }
+        );
+        assert!(raise.preview_cmd.contains("soft nofile $n") && raise.preview_cmd.contains("hard nofile $h") && raise.preview_cmd.contains("h=1073741816"), "{}", raise.preview_cmd);
+        assert!(raise.detail.contains("this host\u{2019}s own settings give"), "{}", raise.detail);
+        assert_eq!(unit_files(&steps), Some((1_048_576, 1_073_741_816)), "the daemon's unit starts it with other than Olo's number");
+
+        // Set up so already: no step, and the daemon's unit keeps the host's more.
+        let set_up = "LIM_fs.inotify.max_user_instances=2147483647\nLIM_fs.inotify.max_user_watches=2147483647\nLIM_fs.inotify.max_queued_events=1048576\nLIM_fs.file-max=9223372036854775807\nLIM_fs.nr_open=1073741816\nLIM_PRLIMIT=1\n\
+                      LIM_UNIT=1048576 2000000\nLIM_DEFAULT=2000000\nLIM_DAEMON=1048576 2000000\nLIM_MANAGER=2000000 2000000\nLIM_MANAGER_UNIT=1048576 2000000\nLIM_SIGNINS=1048576 2000000\n";
+        let steps = plan(limits(set_up));
+        assert_eq!(at(&steps, "file-limits"), None, "a host set up for Olo's limits was offered a step for them");
+        assert_eq!(unit_files(&steps), Some((1_048_576, 2_000_000)), "the daemon's unit allowed it less than the host gives every unit");
+
+        let steps = plan(limits(&stock.replace("LIM_fs.nr_open=1073741816", "LIM_fs.nr_open=524288")));
+        let raise = raise_of(&steps).expect("a host whose sign-ins have no limit of Olo's was offered no step");
+        let low = StepAction::RaiseLimits { user: DEFAULT_HOST_USER.into(), as_dedicated: true, kernel: true, daemon: None, manager: None, signins: Some(524_288), files: 524_288 };
+        assert_eq!(raise.action, low, "more than the kernel's ceiling given");
+        assert_eq!(unit_files(&steps), Some((524_288, 524_288)));
+
+        let own = HostProbe {
+            has_sudo: false,
+            passwordless_sudo: false,
+            armadad_installed_path: Some(INSTALL_BIN_PATH.into()),
+            oa_installed: true,
+            linger_enabled: true,
+            limits: limits(stock),
+            ..sample_probe(false)
+        };
+        let steps = plan_setup(&own, &sample_req(remote(), SetupMode::LoginUser)).expect("a host Set Up can't be root on wasn't set up");
+        assert_eq!(at(&steps, "file-limits"), None);
+        let line = own.limits_unraised_line().expect("Confirm says nothing of the limits not raised");
+        assert!(line.contains("524,288 open files"), "{line}");
     }
 
     #[test]
@@ -4653,13 +5457,14 @@ mod tests {
             StepAction::LetRunContainers { user: u.into(), manager: "apt-get".into(), lacks: vec!["podman".into(), "userbus".into()], subids: true, as_root: true },
             StepAction::ReloadDaemon { target_user: u.into(), as_dedicated: true, sha256_hex: "0".repeat(64) },
             StepAction::InstallQuicWrapper { target_user: u.into(), target_home: home.clone(), bind_ip: "203.0.113.7".into(), needs_root: true },
-            StepAction::InstallDedicatedService { user: u.into() },
+            StepAction::InstallDedicatedService { user: u.into(), files: 1_048_576, most: 2_000_000 },
             StepAction::EnableUserLinger { user: u.into() },
-            StepAction::InstallLoginUserService { target_home: home.clone() },
+            StepAction::InstallLoginUserService { target_home: home.clone(), files: 1_048_576, most: 2_000_000 },
             StepAction::VerifyDaemon { target_user: u.into(), as_dedicated: true },
             StepAction::CleanTempByAge { target_user: u.into(), as_dedicated: true, days: 7 },
+            StepAction::RaiseLimits { user: u.into(), as_dedicated: true, kernel: true, daemon: Some(2_000_000), manager: Some(1_048_576), signins: Some(1_048_576), files: 1_048_576 },
         ];
-        assert_eq!(setup.iter().map(std::mem::discriminant).collect::<std::collections::HashSet<_>>().len(), 14, "a step of every kind");
+        assert_eq!(setup.iter().map(std::mem::discriminant).collect::<std::collections::HashSet<_>>().len(), 15, "a step of every kind");
         let login = [
             StepAction::LetRunContainers { user: "sam".into(), manager: "dnf".into(), lacks: vec!["podman".into()], subids: true, as_root: true },
             StepAction::EnableUserLinger { user: "sam".into() },
@@ -4696,9 +5501,10 @@ mod tests {
             DeprovisionAction::RemoveDedicatedSudoers { user: u.into() },
             DeprovisionAction::RemoveDedicatedUser { user: u.into(), delete_home: true },
             DeprovisionAction::RemoveSystemReceipt,
+            DeprovisionAction::TakeBackLimits { kernel: true, accounts: vec![u.into(), "sam".into()], uids: vec!["1001".into(), "1000".into()] },
             DeprovisionAction::VerifyClean { expect_user_removed: true, dedicated_user: u.into(), binary: INSTALL_BIN_PATH.into() },
         ];
-        assert_eq!(deprovision.iter().map(std::mem::discriminant).collect::<std::collections::HashSet<_>>().len(), 12, "a step of every kind");
+        assert_eq!(deprovision.iter().map(std::mem::discriminant).collect::<std::collections::HashSet<_>>().len(), 13, "a step of every kind");
         for action in deprovision.iter().filter(|a| deprovision_runs_as_root(a)) {
             for preview in [false, true] {
                 let script = render_deprovision_script(action, preview);
@@ -4741,11 +5547,12 @@ mod tests {
             StepAction::ReloadDaemon { target_user: u.into(), as_dedicated: true, sha256_hex: "0".repeat(64) },
             StepAction::InstallQuicWrapper { target_user: u.into(), target_home: home.clone(), bind_ip: "203.0.113.7".into(), needs_root: true },
             StepAction::InstallQuicWrapper { target_user: "sam".into(), target_home: "/home/sam".into(), bind_ip: "203.0.113.7".into(), needs_root: false },
-            StepAction::InstallDedicatedService { user: u.into() },
+            StepAction::InstallDedicatedService { user: u.into(), files: 1_048_576, most: 2_000_000 },
             StepAction::EnableUserLinger { user: u.into() },
-            StepAction::InstallLoginUserService { target_home: home.clone() },
+            StepAction::InstallLoginUserService { target_home: home.clone(), files: 1_048_576, most: 2_000_000 },
             StepAction::VerifyDaemon { target_user: u.into(), as_dedicated: true },
             StepAction::CleanTempByAge { target_user: u.into(), as_dedicated: true, days: 7 },
+            StepAction::RaiseLimits { user: u.into(), as_dedicated: true, kernel: true, daemon: Some(2_000_000), manager: Some(1_048_576), signins: Some(1_048_576), files: 1_048_576 },
         ];
         // (Each kind of step once: a kind added fails to build here till it has its place, and
         // this test till it has a step in the list.)
@@ -4764,8 +5571,9 @@ mod tests {
             StepAction::InstallLoginUserService { .. } => 11,
             StepAction::VerifyDaemon { .. } => 12,
             StepAction::CleanTempByAge { .. } => 13,
+            StepAction::RaiseLimits { .. } => 14,
         };
-        let mut seen = [false; 14];
+        let mut seen = [false; 15];
         setup.iter().for_each(|a| seen[kind(a)] = true);
         assert!(seen.iter().all(|s| *s), "a kind of Set Up's step has none in the list: {seen:?}");
         let deprovision = vec![
@@ -4781,6 +5589,7 @@ mod tests {
             DeprovisionAction::RemoveDedicatedSudoers { user: u.into() },
             DeprovisionAction::RemoveDedicatedUser { user: u.into(), delete_home: true },
             DeprovisionAction::RemoveSystemReceipt,
+            DeprovisionAction::TakeBackLimits { kernel: true, accounts: vec![u.into(), "sam".into()], uids: vec!["1001".into(), "1000".into()] },
             DeprovisionAction::VerifyClean { expect_user_removed: true, dedicated_user: u.into(), binary: INSTALL_BIN_PATH.into() },
         ];
         let undo = |a: &DeprovisionAction| match a {
@@ -4796,8 +5605,9 @@ mod tests {
             DeprovisionAction::RemoveDedicatedUser { .. } => 9,
             DeprovisionAction::RemoveSystemReceipt => 10,
             DeprovisionAction::VerifyClean { .. } => 11,
+            DeprovisionAction::TakeBackLimits { .. } => 12,
         };
-        let mut seen = [false; 12];
+        let mut seen = [false; 13];
         deprovision.iter().for_each(|a| seen[undo(a)] = true);
         assert!(seen.iter().all(|s| *s), "a kind of Deprovision's step has none in the list: {seen:?}");
 
@@ -5460,6 +6270,7 @@ mod tests {
 
         let probe = |receipt: Option<ProvisionReceipt>, user_exists: bool| DeprovisionProbe {
             receipt_unread: RecordsUnread::default(),
+            limits_ours: LimitsOurs::default(),
             is_local: false,
             os: "Linux".into(),
             arch: "x86_64".into(),
@@ -5654,9 +6465,9 @@ mod tests {
             (false, StepAction::InstallBinaryFromRelease { arch: "aarch64".into(), fetcher: Fetcher::Wget }),
             (false, StepAction::InstallQuicWrapper { target_user: DEFAULT_HOST_USER.into(), target_home: "/home/olo-agent-armada".into(), bind_ip: "203.0.113.7".into(), needs_root: true }),
             (false, StepAction::InstallQuicWrapper { target_user: "sam".into(), target_home: "/home/sam".into(), bind_ip: "203.0.113.7".into(), needs_root: false }),
-            (false, StepAction::InstallDedicatedService { user: DEFAULT_HOST_USER.into() }),
+            (false, StepAction::InstallDedicatedService { user: DEFAULT_HOST_USER.into(), files: 1_048_576, most: 1_048_576 }),
             (false, StepAction::EnableUserLinger { user: "sam".into() }),
-            (true, StepAction::InstallLoginUserService { target_home: "/home/sam".into() }),
+            (true, StepAction::InstallLoginUserService { target_home: "/home/sam".into(), files: 1_048_576, most: 1_048_576 }),
             (false, StepAction::VerifyDaemon { target_user: DEFAULT_HOST_USER.into(), as_dedicated: true }),
             (true, StepAction::VerifyDaemon { target_user: "sam".into(), as_dedicated: false }),
         ];
@@ -7496,6 +8307,192 @@ esac
         assert!(!left.contains("olo-armada-keys") && left.contains("Host example"), "the release's keys link is left, or the person's ssh configuration went with it:\n{left}");
     }
 
+    /// The host's limits on open files and file watches (request 84; Ben: "make the file limits
+    /// unlimited everywhere"), on a machine as it comes. Set up, the kernel's limits are Olo's,
+    /// and a job the daemon starts, a sign-in as the account and the account's service
+    /// manager have Olo's open files, the record says so, and nothing is left to do. Lowered by
+    /// hand under a running job (a kernel limit, the daemon, the service manager), Set Up Again
+    /// raises them with nothing restarted: the job, the daemon and the manager are the
+    /// processes they were. A host whose systemd gives every unit infinity: the daemon and
+    /// its jobs, raised as they run and started again, have Olo's number all the same, and may
+    /// have the kernel's ceiling. A
+    /// sign-in that doesn't start with Set Up's number (the test's own, past the machine's
+    /// ceiling, which Set Up never gives: Fedora's PAM refuses the sign-in, Debian's lets it
+    /// in with less) takes its file out again, and the account still signs in. A host that
+    /// allows sign-ins more: they start with Olo's number, and may have the host's more.
+    /// Deprovision puts back a kernel limit that is still Set Up's, leaves one changed since,
+    /// and takes Set Up's files out. In login mode, the person's own daemon has Olo's open
+    /// files.
+    #[test]
+    #[ignore = "live: a VM where OLO_ARMADA_TEST_VM names one (fedora44, debian13): the kernel's limits and the files of limits are changed there, never here"]
+    fn a_host_set_up_gives_what_its_agents_start_the_most_files_and_watches_with_nothing_restarted() {
+        let distribution = std::env::var("OLO_ARMADA_TEST_VM").ok().filter(|v| !v.is_empty()).expect("OLO_ARMADA_TEST_VM names the machine: this test changes a kernel's limits, in a machine alone");
+        let host = TestHost::start_vm(&distribution, "limits");
+        let files = olo_crash::OPEN_FILES_LIMIT;
+        let sh = |script: &str| {
+            let (ok, out) = host.sh(script);
+            assert!(ok, "{script}:\n{out}");
+            out.trim().to_owned()
+        };
+        let number = |script: &str| sh(script).parse::<u64>().unwrap_or_else(|e| panic!("{script}: {e}"));
+        let kernel = |key: &str| number(&format!("cat /proc/sys/{}", key.replace('.', "/")));
+        // (A program's soft and hard limits on open files, as the kernel has them.)
+        let of = |pid: u64| sh(&format!("awk '/^Max open files/ {{ print $4, $5 }}' /proc/{pid}/limits"));
+        let main_pid = |unit: &str| number(&format!("systemctl show {unit} -p MainPID --value"));
+        // (What a sign-in as `who` starts with, soft and hard, from a shell of a low limit of its
+        // own: what the files of limits give it.)
+        let signin = |who: &str| sh(&format!("( ulimit -n 1024; runuser -u {who} -- sh -c 'echo $(ulimit -Sn) $(ulimit -Hn)' )"));
+        let both = format!("{files} {files}");
+        let was_instances = kernel("fs.inotify.max_user_instances");
+        assert!(was_instances < olo_crash::INOTIFY_MOST, "the machine came with its limits raised: {was_instances} instances");
+        // (A sign-in's limits are read through runuser's PAM; which of the machine's PAM files set
+        // limits, said for the record.)
+        eprintln!("pam_limits in: {}", sh("grep -ls '^[^#]*pam_limits' /etc/pam.d/* || true").replace('\n', " "));
+
+        let done = host.set_up().unwrap_or_else(|f| panic!("setting the machine up failed:\n{}", said(&f)));
+        assert_eq!(done.limits.as_ref().map(LimitsDone::row), Some(format!("{} open files", olo_kit::style::thousands(files as usize))));
+        assert_eq!(done.limits.as_ref().and_then(LimitsDone::notes), None, "something of the limits was left for later on a machine as it comes");
+        for (key, wanted) in KERNEL_LIMITS {
+            assert!(kernel(key) >= wanted, "{key} is {} after Set Up", kernel(key));
+        }
+        let uid = number(&format!("id -u {DEFAULT_HOST_USER}"));
+        let manager = main_pid(&format!("user@{uid}.service"));
+        let daemon = main_pid("olo-armadad.service");
+        assert_eq!(of(daemon), both, "the daemon");
+        assert_eq!(sh(&format!("awk '/^Max open files/ {{ print $5 }}' /proc/{manager}/limits")), files.to_string(), "the account's service manager");
+        assert_eq!(signin(DEFAULT_HOST_USER), both, "a sign-in as the account");
+        host.project("scratch");
+        // (A job of the daemon's: says its limits, then sleeps on in the same process.)
+        let job = |name: &str| {
+            let (ok, out) = host.oa(&format!("job run scratch {name} --cwd /home/{DEFAULT_HOST_USER} --no-tty -- sh -c 'echo $$ $(ulimit -Sn) $(ulimit -Hn) > {name}.said; exec sleep 600'"));
+            assert!(ok, "no job could be started:\n{out}");
+            let until = std::time::Instant::now() + Duration::from_secs(30);
+            loop {
+                let (said, out) = host.sh(&format!("cat /home/{DEFAULT_HOST_USER}/{name}.said"));
+                if said {
+                    let mut words = out.split_whitespace().map(|w| w.parse::<u64>().unwrap());
+                    break (words.next().unwrap(), format!("{} {}", words.next().unwrap(), words.next().unwrap()));
+                }
+                assert!(std::time::Instant::now() < until, "job {name} said nothing in 30 s");
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        };
+        let (sleeper, limits) = job("first");
+        assert_eq!(limits, both, "a job of the daemon's");
+        let (ok, recorded) = host.sh(&format!("cat {SYSTEM_RECEIPT_PATH}"));
+        let recorded: ProvisionReceipt = serde_json::from_str(&recorded).unwrap_or_else(|e| panic!("{ok} {e}: {recorded}"));
+        assert!(recorded.raised_kernel_limits && recorded.raised_manager_limits && recorded.raised_signin_limits, "{recorded:?}");
+        host.assert_nothing_is_left_to_do(&tree_daemon());
+
+        // Lowered by hand, under a running job: raised again with nothing restarted.
+        sh(&format!("sysctl -q -w fs.inotify.max_user_instances=128 && prlimit --pid {daemon} --nofile=524288:524288 && prlimit --pid {manager} --nofile=1024:524288"));
+        let (mut probe, _) = inspect_host(&host.request(), None).unwrap_or_else(|f| panic!("the machine could not be looked at:\n{}", said(&f)));
+        probe.local_binary_path = Some(tree_daemon());
+        let steps = plan_setup(&probe, &host.request()).expect("a host that can be set up");
+        assert_eq!(steps.iter().map(|s| s.id).collect::<Vec<_>>(), ["file-limits", "verify-daemon"]);
+        execute_setup(&host.request(), &probe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {}).unwrap_or_else(|f| panic!("setting the machine up again failed:\n{}", said(&f)));
+        assert_eq!((main_pid("olo-armadad.service"), main_pid(&format!("user@{uid}.service"))), (daemon, manager), "a daemon or service manager was restarted");
+        assert!(host.sh(&format!("kill -0 {sleeper}")).0, "the job running through Set Up Again ended");
+        assert_eq!(kernel("fs.inotify.max_user_instances"), olo_crash::INOTIFY_MOST);
+        assert_eq!(of(daemon), both, "the running daemon wasn't raised");
+        assert_eq!(sh(&format!("awk '/^Max open files/ {{ print $5 }}' /proc/{manager}/limits")), files.to_string(), "the running service manager wasn't raised");
+        assert_eq!(job("second").1, both, "a job of the daemon raised as it ran");
+        assert_eq!(number(&format!("grep -F '# was: fs.inotify.max_user_instances = ' {LIMITS_SYSCTL} | sed 's/.* = //'")), was_instances, "Set Up's file forgot what the kernel had before it");
+
+        // A host whose systemd gives every unit infinity: the daemon's unit starts it with Olo's
+        // number all the same, and allows it the kernel's ceiling; the running daemon is raised
+        // to that, not restarted, and its jobs start with Olo's number.
+        sh("mkdir -p /etc/systemd/system.conf.d && printf '[Manager]\\nDefaultLimitNOFILE=infinity\\n' > /etc/systemd/system.conf.d/90-olo-test.conf && systemctl daemon-reexec");
+        let ceiling = number("cat /proc/sys/fs/nr_open").min(number("awk '/^Max open files/ { print $5 }' /proc/1/limits"));
+        let (mut probe, _) = inspect_host(&host.request(), None).unwrap_or_else(|f| panic!("the machine could not be looked at:\n{}", said(&f)));
+        probe.local_binary_path = Some(tree_daemon());
+        let steps = plan_setup(&probe, &host.request()).expect("a host that can be set up");
+        let ids = steps.iter().map(|s| s.id).collect::<Vec<_>>();
+        assert!(ids.contains(&"file-limits") && ids.contains(&"systemd-system"), "{ids:?}");
+        execute_setup(&host.request(), &probe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {}).unwrap_or_else(|f| panic!("setting the machine up again failed:\n{}", said(&f)));
+        let unit = sh("systemctl show olo-armadad.service -p LimitNOFILESoft --value; systemctl show olo-armadad.service -p LimitNOFILE --value").replace('\n', " ");
+        assert_eq!(unit, format!("{files} {ceiling}"), "the daemon's unit, where every unit is given infinity");
+        assert_eq!(main_pid("olo-armadad.service"), daemon, "the daemon was restarted");
+        assert_eq!(of(daemon), format!("{files} {ceiling}"), "the running daemon, where every unit is given infinity");
+        assert_eq!(job("third").1, format!("{files} {ceiling}"), "a job of the daemon's, where every unit is given infinity");
+        // (Started again under that unit, it starts with Olo's number and raises itself no
+        // further: olo-crash's raise stops there, whatever it may have.)
+        sh("systemctl restart olo-armadad.service");
+        let until = std::time::Instant::now() + Duration::from_secs(30);
+        while host.daemon_pid().is_none_or(|pid| pid == daemon) {
+            assert!(std::time::Instant::now() < until, "the daemon started again didn't answer in 30 s:\n{}", host.daemon_answer().err().unwrap_or_default());
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        assert_eq!(job("fourth").1, format!("{files} {ceiling}"), "a job of the daemon started again, where every unit is given infinity");
+        assert_eq!(of(main_pid("olo-armadad.service")), format!("{files} {ceiling}"), "the daemon started again, where every unit is given infinity");
+        sh("rm /etc/systemd/system.conf.d/90-olo-test.conf && systemctl daemon-reexec");
+
+        // A sign-in that doesn't start with Set Up's number (the test's own, past the machine's
+        // ceiling: refused by Fedora's PAM, kept at less by Debian's): the file taken out again,
+        // and the account signs in.
+        let signins = limits_signins_path(DEFAULT_HOST_USER);
+        sh(&format!("rm {signins}"));
+        let (mut probe, _) = inspect_host(&host.request(), None).unwrap_or_else(|f| panic!("the machine could not be looked at:\n{}", said(&f)));
+        probe.local_binary_path = Some(tree_daemon());
+        let mut steps = plan_setup(&probe, &host.request()).expect("a host that can be set up");
+        steps.retain(|s| s.id == "file-limits");
+        let past = number("cat /proc/sys/fs/nr_open") + 64;
+        let Some(StepAction::RaiseLimits { kernel: k, daemon: d, manager: m, signins: s, files: f, .. }) = steps.first_mut().map(|step| &mut step.action) else {
+            panic!("a machine whose sign-ins' file was taken out was offered no step for it")
+        };
+        assert!(s.is_some(), "the sign-ins weren't to be given their limit");
+        (*k, *d, *m, *s, *f) = (false, None, None, Some(past), past);
+        let done = execute_setup(&host.request(), &probe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {}).unwrap_or_else(|f| panic!("{}", said(&f)));
+        let notes = done.limits.as_ref().and_then(LimitsDone::notes).unwrap_or_default();
+        assert!(notes.contains("didn\u{2019}t start with it"), "Set Up didn't say a sign-in didn't take the limit: {notes:?}");
+        assert!(host.sh(&format!("[ ! -e {signins} ]")).0, "{signins}, which a sign-in is refused with, is still there");
+        assert!(host.sh(&format!("su -s /bin/sh {DEFAULT_HOST_USER} -c true && runuser -u {DEFAULT_HOST_USER} -- true")).0, "the account can't sign in");
+
+        // A host that allows every sign-in more (and starts them with its own number): a sign-in
+        // as the account starts with Olo's number, and may have the host's more.
+        let most = number("cat /proc/sys/fs/nr_open");
+        if most > files {
+            let more = most.min(files * 2);
+            sh(&format!("printf '* soft nofile 4096\\n* hard nofile {more}\\n' > /etc/security/limits.d/50-more.conf"));
+            let (mut probe, _) = inspect_host(&host.request(), None).unwrap_or_else(|f| panic!("the machine could not be looked at:\n{}", said(&f)));
+            probe.local_binary_path = Some(tree_daemon());
+            let steps = plan_setup(&probe, &host.request()).expect("a host that can be set up");
+            assert_eq!(steps.iter().map(|s| s.id).collect::<Vec<_>>(), ["file-limits", "verify-daemon"]);
+            execute_setup(&host.request(), &probe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {}).unwrap_or_else(|f| panic!("{}", said(&f)));
+            assert_eq!(signin(DEFAULT_HOST_USER), format!("{files} {more}"), "a sign-in as the account, where the host allows every sign-in more");
+            host.assert_nothing_is_left_to_do(&tree_daemon());
+        } else {
+            eprintln!("(the machine's ceiling is {most} open files: no more for sign-ins than Olo's)");
+        }
+
+        // Deprovision: a kernel limit still Set Up's put back, one changed since left.
+        let changed = 3_000_000;
+        sh(&format!("sysctl -q -w fs.inotify.max_user_watches={changed}"));
+        let dreq = DeprovisionRequest { host_id: "test".into(), label: "Test Host".into(), target: host.request().target, remove_data_and_user: true };
+        let (dprobe, steps) = inspect_for_deprovision(&dreq, None).unwrap_or_else(|f| panic!("the machine could not be looked at:\n{}", said(&f)));
+        assert!(steps.iter().any(|s| s.id == "take-back-limits"), "{:?}", steps.iter().map(|s| s.id).collect::<Vec<_>>());
+        execute_deprovision(&dreq, &dprobe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {}).unwrap_or_else(|f| panic!("removing Olo Agent Armada failed:\n{}", said(&f)));
+        assert_eq!(kernel("fs.inotify.max_user_instances"), was_instances, "a kernel limit Set Up raised wasn't put back");
+        assert_eq!(kernel("fs.inotify.max_user_watches"), changed, "a kernel limit changed since Set Up was put back");
+        let left = sh(&format!("ls -d {LIMITS_SYSCTL} {signins} {} 2>/dev/null || true", limits_manager_path(&uid.to_string())));
+        assert_eq!(left, "", "Deprovision left Set Up's files of limits");
+        sh("rm -f /etc/security/limits.d/50-more.conf");
+
+        // Login mode: the person's own daemon.
+        let req = SetupRequest { mode: SetupMode::LoginUser, ..host.request() };
+        let (mut probe, _) = inspect_host(&req, None).unwrap_or_else(|f| panic!("the machine could not be looked at:\n{}", said(&f)));
+        probe.local_binary_path = Some(tree_daemon());
+        let steps = plan_setup(&probe, &req).expect("a host that can be set up");
+        assert!(steps.iter().any(|s| s.id == "file-limits"), "{:?}", steps.iter().map(|s| s.id).collect::<Vec<_>>());
+        execute_setup(&req, &probe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {}).unwrap_or_else(|f| panic!("setting the machine up in login mode failed:\n{}", said(&f)));
+        let who = host.login;
+        let pid = number(&format!(
+            "uid=$(id -u {who}); runuser -u {who} -- env XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus systemctl --user show olo-armadad.service -p MainPID --value"
+        ));
+        assert_eq!(of(pid), both, "the person's own daemon");
+        assert_eq!(signin(who), both, "a sign-in as the person");
+    }
+
     /// A link one of the agents' account's agents puts in its home leads Set Up nowhere
     /// (ARMADA-HOST-9 S), in a machine alone (`OLO_ARMADA_TEST_VM=fedora44|debian13`): links
     /// are planted there, never here. Set Up, then, as the account, `~/.local` linked to
@@ -8331,6 +9328,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
         let plan = |receipt: &ProvisionReceipt, remove_data_and_user: bool| {
             let probe = DeprovisionProbe {
                 receipt_unread: RecordsUnread::default(),
+                limits_ours: LimitsOurs::default(),
                 is_local: false,
                 os: "Linux".into(),
                 arch: "x86_64".into(),
@@ -8398,6 +9396,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
     fn deprovision_undoes_dedicated_install_and_preserves_rex_linger() {
         let probe = DeprovisionProbe {
             receipt_unread: RecordsUnread::default(),
+            limits_ours: LimitsOurs::default(),
             is_local: false,
             os: "Linux".into(),
             arch: "x86_64".into(),
@@ -8438,6 +9437,9 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
                 installed_container_packages: Vec::new(),
                 added_subids: false,
                 enabled_podman_socket: false,
+                raised_kernel_limits: false,
+                raised_manager_limits: false,
+                raised_signin_limits: false,
                 other_packages: 0,
             }),
         };
@@ -8471,10 +9473,14 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             installed_container_packages: Vec::new(),
             added_subids: false,
             enabled_podman_socket: false,
+            raised_kernel_limits: false,
+            raised_manager_limits: false,
+            raised_signin_limits: false,
             other_packages: 0,
         };
         let mut dprobe = DeprovisionProbe {
             receipt_unread: RecordsUnread::default(),
+            limits_ours: LimitsOurs::default(),
             is_local: false,
             os: "Linux".into(),
             arch: "x86_64".into(),
@@ -8550,6 +9556,9 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             installed_container_packages: Vec::new(),
             added_subids: false,
             enabled_podman_socket: false,
+            raised_kernel_limits: false,
+            raised_manager_limits: false,
+            raised_signin_limits: false,
             other_packages: 0,
         };
         let usr = ProvisionReceipt {
@@ -8567,6 +9576,9 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             installed_container_packages: Vec::new(),
             added_subids: false,
             enabled_podman_socket: false,
+            raised_kernel_limits: false,
+            raised_manager_limits: false,
+            raised_signin_limits: false,
             other_packages: 0,
         };
         let sb64 = base64::engine::general_purpose::STANDARD.encode(serde_json::to_vec(&sys).unwrap());
@@ -8582,6 +9594,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
     fn deprovision_disables_linger_only_when_receipt_created_it_and_no_rex() {
         let probe = DeprovisionProbe {
             receipt_unread: RecordsUnread::default(),
+            limits_ours: LimitsOurs::default(),
             is_local: true,
             os: "Linux".into(),
             arch: "x86_64".into(),
@@ -8622,6 +9635,9 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
                 installed_container_packages: Vec::new(),
                 added_subids: false,
                 enabled_podman_socket: false,
+                raised_kernel_limits: false,
+                raised_manager_limits: false,
+                raised_signin_limits: false,
                 other_packages: 0,
             }),
         };
@@ -8651,6 +9667,9 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             installed_container_packages: Vec::new(),
             added_subids: false,
             enabled_podman_socket: false,
+            raised_kernel_limits: false,
+            raised_manager_limits: false,
+            raised_signin_limits: false,
             other_packages: 0,
         };
         let mut retry_probe = sample_probe(false);
@@ -8669,6 +9688,7 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
         // Now confirm deprovision using that merged receipt still removes the dedicated user!
         let dprobe = DeprovisionProbe {
             receipt_unread: RecordsUnread::default(),
+            limits_ours: LimitsOurs::default(),
             is_local: false,
             os: "Linux".into(),
             arch: "x86_64".into(),

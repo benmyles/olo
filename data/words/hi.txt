@@ -462,6 +462,9 @@ A disk of its own, or a folder on one: your backups kept apart from this compute
 A dotted line
 बिंदुदार रेखा
 
+A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
+सेट अप जिस पथ का उपयोग करता है, वहाँ एक ऐसी फ़ाइल है जिसे सेट अप ने नहीं लिखा, इसलिए सेट अप ने उसे जैसी है वैसी छोड़ दिया।
+
 A finger ({} so far)
 उँगली (अब तक {})
 
@@ -572,6 +575,9 @@ A process needs at least one core.
 
 A program is given your words alone: files go with a message to an agent.
 प्रोग्राम को सिर्फ़ आपके शब्द मिलते हैं: फ़ाइलें किसी एजेंट को भेजे गए संदेश के साथ जाती हैं।
+
+A program that asks for more may have as many as this host’s own settings give.
+जो प्रोग्राम और माँगे, उसे उतनी फ़ाइलें मिल सकती हैं जितनी इस होस्ट की अपनी सेटिंग्स देती हैं।
 
 A project needs a folder on the host.
 प्रोजेक्ट के लिए होस्ट पर एक फ़ोल्डर चाहिए।
@@ -8288,6 +8294,9 @@ Limit what waits to be written to them
 Limits a Linux machine comes with, raised for long builds and many sessions.
 लंबे बिल्ड और कई सत्रों के लिए Linux मशीन की डिफ़ॉल्ट सीमाएँ बढ़ाई जाती हैं।
 
+Limits:
+सीमाएँ:
+
 Line
 पंक्ति
 
@@ -10261,6 +10270,9 @@ Not paired
 
 Not pasted: it’s more than a terminal takes at once ({}).
 पेस्ट नहीं हुआ: यह टर्मिनल एक बार में जितना लेता है उससे अधिक है ({})।
+
+Not raised: no sudo here
+नहीं बढ़ाई गईं: यहाँ sudo नहीं है
 
 Not recognised. Try again
 पहचान नहीं हुई। फिर कोशिश करें
@@ -12244,6 +12256,12 @@ Put Back
 Put a device in pairing mode to see it here.
 डिवाइस को यहाँ देखने के लिए उसका पेयरिंग मोड चालू करें।
 
+Put back the limits on open files and file watches
+खुली फ़ाइलों और फ़ाइल निगरानी की सीमाएँ वापस करें
+
+Put back, where still Set Up’s
+जहाँ अब भी सेट अप की थीं, वहाँ वापस की गईं
+
 Put the computer to sleep after:
 स्लीप से पहले इंतज़ार:
 
@@ -12348,6 +12366,9 @@ Rain and snow
 
 Raise Soft Limit to Hard
 नरम सीमा कठोर सीमा तक बढ़ाएँ
+
+Raise the limits on open files and file watches
+खुली फ़ाइलों और फ़ाइल निगरानी की सीमाएँ बढ़ाएँ
 
 Ran for
 चलने की अवधि
@@ -14020,6 +14041,9 @@ Set Up This Host’s Account…
 Set Up by Hand…
 खुद सेट अप करें…
 
+Set Up raised these limits. Each kernel limit goes back to its earlier value if it still has the value Set Up set. Set Up’s files for the sign-ins and services of the accounts it set up are removed. Programs already running keep their limits until they next start.
+सेट अप ने ये सीमाएँ बढ़ाई थीं। कर्नेल की हर सीमा अपने पहले के मान पर लौटती है, अगर उसका मान अब भी वही है जो सेट अप ने रखा था। सेट अप ने जिन खातों को सेट अप किया, उनके लॉगिन और सेवाओं के लिए उसकी फ़ाइलें हटा दी जाती हैं। पहले से चल रहे प्रोग्राम अगले प्रारंभ तक अपनी सीमाएँ रखते हैं।
+
 Set Up turned it on for agents’ containers; turning it off stops the containers it runs.
 सेट अप ने इसे एजेंटों के कंटेनरों के लिए चालू किया था; इसे बंद करने से इसके चलाए कंटेनर रुक जाते हैं।
 
@@ -14103,6 +14127,12 @@ Set-up installed brush as the dedicated account’s shell. It is taken off again
 
 Set-up turned lingering on for the agents’ account, which is kept; turning it back off restores the original state, unless Olo Rex or the Token Pool runs as that account.
 सेट अप ने एजेंटों के खाते के लिए, जो रखा जा रहा है, लिंगरिंग चालू की थी; इसे फिर बंद करने से मूल स्थिति लौट आती है, जब तक Olo Rex या Token Pool उसी खाते से न चलता हो।
+
+Sets the open-files limit to {} for olo-agent-armada’s programs (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Sign-ins as olo-agent-armada get them from the next sign-in, and its containers after the host next restarts.
+olo-agent-armada के प्रोग्रामों (olo-armadad और जो कुछ वह शुरू करता है: एजेंट, जॉब, टर्मिनल) की खुली फ़ाइलों की सीमा {} पर सेट करता है, और कर्नेल की फ़ाइल निगरानी की सीमाएँ अधिकतम तक बढ़ाता है। सेट अप अपनी फ़ाइलें लिखता है ताकि सीमाएँ रीस्टार्ट के बाद भी बनी रहें। कुछ भी रीस्टार्ट नहीं होता। कर्नेल और चल रहे olo-armadad को नई सीमाएँ अभी मिलती हैं, और olo-armadad अब से जो कुछ शुरू करेगा उसे भी। पहले से चल रहे प्रोग्राम अगले प्रारंभ तक अपनी सीमाएँ रखते हैं। olo-agent-armada के रूप में लॉगिन को ये अगले लॉगिन से मिलती हैं, और खाते के कंटेनरों को होस्ट के अगले रीस्टार्ट के बाद।
+
+Sets the open-files limit to {} for the programs of your account {} (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Your sign-ins get them from the next sign-in, and your containers after the host next restarts.
+आपके खाते {1} के प्रोग्रामों (olo-armadad और जो कुछ वह शुरू करता है: एजेंट, जॉब, टर्मिनल) की खुली फ़ाइलों की सीमा {0} पर सेट करता है, और कर्नेल की फ़ाइल निगरानी की सीमाएँ अधिकतम तक बढ़ाता है। सेट अप अपनी फ़ाइलें लिखता है ताकि सीमाएँ रीस्टार्ट के बाद भी बनी रहें। कुछ भी रीस्टार्ट नहीं होता। कर्नेल और चल रहे olo-armadad को नई सीमाएँ अभी मिलती हैं, और olo-armadad अब से जो कुछ शुरू करेगा उसे भी। पहले से चल रहे प्रोग्राम अगले प्रारंभ तक अपनी सीमाएँ रखते हैं। आपके लॉगिन को ये अगले लॉगिन से मिलती हैं, और आपके कंटेनरों को होस्ट के अगले रीस्टार्ट के बाद।
 
 Setting
 सेटिंग
@@ -14511,6 +14541,12 @@ Sign-In URL:
 
 Sign-in session is not ready yet.
 लॉगिन सत्र अभी तैयार नहीं है।
+
+Sign-ins keep their own limits, because Set Up couldn’t try a sign-in here.
+लॉगिन अपनी सीमाएँ रखते हैं, क्योंकि सेट अप यहाँ लॉगिन आज़मा नहीं सका।
+
+Sign-ins keep their own limits, because a sign-in tried with the new limit didn’t start with it. Set Up took the limit out again.
+लॉगिन अपनी सीमाएँ रखते हैं, क्योंकि नई सीमा के साथ आज़माया गया लॉगिन उसके साथ शुरू नहीं हुआ। सेट अप ने सीमा फिर हटा दी।
 
 Signal
 संकेत
@@ -15775,6 +15811,9 @@ The account’s own Codex settings turn on {n} plugins: {}
 one: खाते की अपनी Codex सेटिंग्स {n} प्लगइन चालू करती हैं: {}
 other: खाते की अपनी Codex सेटिंग्स {n} प्लगइन चालू करती हैं: {}
 
+The account’s services get them after the host next restarts.
+खाते की सेवाओं को ये होस्ट के अगले रीस्टार्ट के बाद मिलेंगी।
+
 The address has no repository’s name in it.
 इस पते में रिपॉज़िटरी का नाम नहीं है।
 
@@ -16719,6 +16758,9 @@ This host’s daemon is older than the Jobs view: update Olo there to see a job�
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 इस होस्ट का डेमन इस ऐप से पुराना है और फ़ोल्डर नहीं दिखा सकता। इसे होस्ट… ▸ होस्ट सेट अप करें से अपडेट करें, या फ़ोल्डर का पाथ टाइप करें।
+
+This host’s kernel refused the new file-watch limits, as it does inside a container.
+इस होस्ट के कर्नेल ने फ़ाइल निगरानी की नई सीमाएँ अस्वीकार कर दीं, जैसा वह कंटेनर के अंदर करता है।
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 इस होस्ट का olo-armadad पुराना है और यह नहीं बता सकता कि {} को हटाने से क्या-क्या हटेगा: यहाँ एजेंट हटाने के लिए इसे अपडेट करें (Hosts…, Update…)।
@@ -18685,6 +18727,12 @@ Withdrawn by {}
 Without Hooks
 हुक के बिना
 
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with what this host gives them.
+sudo के बिना सेट अप इस होस्ट की खुली फ़ाइलों और फ़ाइल निगरानी की सीमाएँ नहीं बढ़ा सकता। यहाँ एजेंट उतने से शुरू होते हैं जितना यह होस्ट उन्हें देता है।
+
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with {} open files, and can watch as many files as this host allows.
+sudo के बिना सेट अप इस होस्ट की खुली फ़ाइलों और फ़ाइल निगरानी की सीमाएँ नहीं बढ़ा सकता। यहाँ एजेंट {} खुली फ़ाइलों के साथ शुरू होते हैं, और उतनी फ़ाइलों की निगरानी कर सकते हैं जितनी यह होस्ट अनुमति देता है।
+
 Word Document…
 Word दस्तावेज़…
 
@@ -19838,6 +19886,9 @@ olo-agent-armada के पास यहाँ बिना पासवर्�
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 olo-armadad और “oa” कमांड इस होस्ट पर पहले से इंस्टॉल, सक्रिय और ठीक हैं। कोई बदलाव ज़रूरी नहीं — अभी इस्तेमाल शुरू करने के लिए कनेक्शन सहेजें।
+
+olo-armadad gets them when it next starts.
+olo-armadad को ये अपने अगले प्रारंभ पर मिलेंगी।
 
 olo-armadad running
 olo-armadad चल रहा है
@@ -21839,6 +21890,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} open
 {} खुले
+
+{} open files
+{} खुली फ़ाइलें
 
 {} out
 {} आउटपुट

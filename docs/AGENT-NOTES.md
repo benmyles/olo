@@ -4371,6 +4371,48 @@ Learned on the second pass (2026-11-20):
 
 ### systemd's user manager: what a transient unit keeps, and what a test leaves there
 
+- **A user unit gets no more open files than its manager has as it
+  starts the unit.** A unit's `LimitNOFILE=` is set in its own process,
+  forked from the manager and not root, so it can't pass the manager's
+  hard limit; the manager's comes from PID 1's `DefaultLimitNOFILE`
+  (1024:524288 on Fedora 44 and Debian 13) unless `user@UID.service` has
+  a drop-in, and is fixed at the manager's start. Root's `prlimit --pid`
+  on the running manager lifts it for units started after (a unit
+  without a `LimitNOFILE=` of its own still gets the default the manager
+  worked out at its start). A unit's own limit is taken at its next start
+  only: `daemon-reload`, a re-exec and `enable --now` of a running unit
+  leave the running process's. Set Up's step for the limits does both, a
+  drop-in and `prlimit`, and raises the running daemon by `prlimit` too,
+  so nothing is restarted (limits-hosts, 2026-12-09; the machine case
+  `a_host_set_up_gives_what_its_agents_start_the_most_files_…`).
+- **Root can't ask an account's own service manager with `systemctl
+  --user --machine=ACCOUNT@`** on Fedora 44 or Debian 13 ("Failed to
+  start transient service unit: Connection reset by peer"; "Failed to
+  connect to system scope bus"). As the account it answers: `runuser -u
+  ACCOUNT -- env XDG_RUNTIME_DIR=/run/user/UID
+  DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/UID/bus systemctl --user …`
+  (limits-hosts, 2026-12-10).
+- **A limit pam_limits can't set (a `nofile` past `fs.nr_open`) refuses
+  the sign-in on Fedora 44 and lets it in with less on Debian 13**, where
+  it is only logged ("pam_limits(runuser:session): Could not set limit
+  for 'nofile' … Operation not permitted") and `su` and `runuser` exit 0.
+  To know a file of limits took, read what a sign-in starts with, from a
+  shell whose own limit is lower (`( ulimit -n 1024; runuser -u ACCOUNT --
+  sh -c 'echo $(ulimit -Sn) $(ulimit -Hn)' )`): from root's own shell,
+  root's limit shows through where the file didn't take (limits-hosts,
+  2026-12-10).
+- **pam_limits takes soft and hard each by its own order**: a line of
+  the account's own over a group's (`@group`) over every account's
+  (`*`), the last of the same kind winning, `-` counting for both;
+  `limits.conf` first, then `limits.d/*.conf` sorted. A file of an
+  account's own lines is what decides for it, whatever `*` says
+  (limits-hosts, 2026-12-10).
+- **A user manager's own soft limit reaches none of its units.** systemd
+  starts a unit that says no `LimitNOFILE=` with the manager's soft limit
+  as it started, cut to 1,024 (`FD_SETSIZE`), and its hard one; and
+  raises its own soft limit to its hard one. Only the manager's hard limit
+  matters to what it starts (systemd's `fallback_rlimit_nofile`;
+  limits-hosts, 2026-12-10).
 - **A property given at a unit's making loses to Fedora's drop-ins.**
   What `StartTransientUnit` is handed is the unit's own file; a
   drop-in for every unit of its kind comes after it and wins

@@ -460,6 +460,9 @@ A disk of its own, or a folder on one: your backups kept apart from this compute
 A dotted line
 點線
 
+A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
+設定使用的路徑上有一個並非設定寫入的檔案，因此設定保持其原樣。
+
 A finger ({} so far)
 手指（目前 {} 次）
 
@@ -570,6 +573,9 @@ A process needs at least one core.
 
 A program is given your words alone: files go with a message to an agent.
 程式只會收到您的文字：檔案需隨傳給代理程式的訊息一起送出。
+
+A program that asks for more may have as many as this host’s own settings give.
+需要更多的程式，最多可取得此主機自身設定所允許的數量。
 
 A project needs a folder on the host.
 專案需要主機上的一個資料夾。
@@ -8248,6 +8254,9 @@ Limit what waits to be written to them
 Limits a Linux machine comes with, raised for long builds and many sessions.
 調高 Linux 機器的預設上限，以應付長時間建置與大量工作階段。
 
+Limits:
+上限：
+
 Line
 行
 
@@ -10221,6 +10230,9 @@ Not paired
 
 Not pasted: it’s more than a terminal takes at once ({}).
 未貼上：超過終端機一次能接收的量（{}）。
+
+Not raised: no sudo here
+未提高：此處沒有 sudo
 
 Not recognised. Try again
 未辨識，請再試一次
@@ -12202,6 +12214,12 @@ Put Back
 Put a device in pairing mode to see it here.
 請將裝置切換到配對模式，它就會出現在這裡。
 
+Put back the limits on open files and file watches
+還原開啟檔案與檔案監看上限
+
+Put back, where still Set Up’s
+仍為設定所設的已還原
+
 Put the computer to sleep after:
 電腦進入睡眠前的等待時間：
 
@@ -12306,6 +12324,9 @@ Rain and snow
 
 Raise Soft Limit to Hard
 將軟限制提高到硬限制
+
+Raise the limits on open files and file watches
+提高開啟檔案與檔案監看上限
 
 Ran for
 運作時間
@@ -13972,6 +13993,9 @@ Set Up This Host’s Account…
 Set Up by Hand…
 手動設定…
 
+Set Up raised these limits. Each kernel limit goes back to its earlier value if it still has the value Set Up set. Set Up’s files for the sign-ins and services of the accounts it set up are removed. Programs already running keep their limits until they next start.
+這些上限是設定提高的。核心的每項上限若仍是設定所設的值，就還原為原來的值。設定為其所設定帳號的登入與服務寫入的檔案會被刪除。已在執行的程式在下次啟動前維持原有上限。
+
 Set Up turned it on for agents’ containers; turning it off stops the containers it runs.
 設定為代理程式的容器開啟了它；關閉它會停止它所執行的容器。
 
@@ -14055,6 +14079,12 @@ Set-up installed brush as the dedicated account’s shell. It is taken off again
 
 Set-up turned lingering on for the agents’ account, which is kept; turning it back off restores the original state, unless Olo Rex or the Token Pool runs as that account.
 設定時為代理程式帳號開啟了 lingering，該帳號會被保留；把它重新關閉即可恢復原狀，除非 Olo Rex 或 Token Pool 以該帳號執行。
+
+Sets the open-files limit to {} for olo-agent-armada’s programs (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Sign-ins as olo-agent-armada get them from the next sign-in, and its containers after the host next restarts.
+將 olo-agent-armada 的程式（olo-armadad 及其啟動的一切：代理程式、工作、終端機）的開啟檔案上限設為 {}，並將核心的檔案監看上限提高到最大值。設定會寫入自己的檔案，使這些上限在重新啟動後依然有效。不會重新啟動任何東西。核心與執行中的 olo-armadad 現在就取得新的上限，此後 olo-armadad 啟動的一切也是如此。已在執行的程式在下次啟動前維持原有上限。以 olo-agent-armada 登入從下一次登入起取得，該帳號的容器在主機下次重新啟動後取得。
+
+Sets the open-files limit to {} for the programs of your account {} (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Your sign-ins get them from the next sign-in, and your containers after the host next restarts.
+將您帳號 {1} 的程式（olo-armadad 及其啟動的一切：代理程式、工作、終端機）的開啟檔案上限設為 {0}，並將核心的檔案監看上限提高到最大值。設定會寫入自己的檔案，使這些上限在重新啟動後依然有效。不會重新啟動任何東西。核心與執行中的 olo-armadad 現在就取得新的上限，此後 olo-armadad 啟動的一切也是如此。已在執行的程式在下次啟動前維持原有上限。您的登入從下一次登入起取得，您的容器在主機下次重新啟動後取得。
 
 Setting
 設定
@@ -14463,6 +14493,12 @@ Sign-In URL:
 
 Sign-in session is not ready yet.
 登入工作階段尚未就緒。
+
+Sign-ins keep their own limits, because Set Up couldn’t try a sign-in here.
+登入維持原有上限，因為設定無法在此處嘗試登入。
+
+Sign-ins keep their own limits, because a sign-in tried with the new limit didn’t start with it. Set Up took the limit out again.
+登入維持原有上限，因為以新上限嘗試的登入未以該上限啟動。設定已撤回該上限。
 
 Signal
 訊號
@@ -15721,6 +15757,9 @@ other: 帳號本身的 Codex 設定啟用 {n} 個外掛（啟動時暫緩）：{
 The account’s own Codex settings turn on {n} plugins: {}
 other: 帳號本身的 Codex 設定啟用 {n} 個外掛：{}
 
+The account’s services get them after the host next restarts.
+該帳號的服務會在主機下次重新啟動後取得這些上限。
+
 The address has no repository’s name in it.
 此位址不包含版本庫名稱。
 
@@ -16653,6 +16692,9 @@ This host’s daemon is older than the Jobs view: update Olo there to see a job�
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 此主機的常駐程式比此 App 舊，無法列出資料夾。請透過「主機… ▸ 設定主機」更新它，或輸入資料夾的路徑。
+
+This host’s kernel refused the new file-watch limits, as it does inside a container.
+此主機的核心拒絕了新的檔案監看上限，在容器內就是如此。
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 此主機的 olo-armadad 版本較舊，無法說明移除 {} 會帶走什麼：請更新它（Hosts…，Update…）以在此移除代理程式。
@@ -18619,6 +18661,12 @@ Withdrawn by {}
 Without Hooks
 無掛鉤
 
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with what this host gives them.
+沒有 sudo，設定無法提高此主機的開啟檔案與檔案監看上限。這裡的代理程式啟動時只有此主機給予的上限。
+
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with {} open files, and can watch as many files as this host allows.
+沒有 sudo，設定無法提高此主機的開啟檔案與檔案監看上限。這裡的代理程式啟動時可開啟 {} 個檔案，可監看的檔案數以此主機允許的為限。
+
 Word Document…
 Word 文件…
 
@@ -19761,6 +19809,9 @@ olo-agent-armada 在這裡有免密碼的 sudo，來自之前的設定：沒有�
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 olo-armadad 和「oa」命令已在此主機上安裝、處於使用中狀態且運作正常。不需要任何變更 — 儲存連線即可立即開始使用。
+
+olo-armadad gets them when it next starts.
+olo-armadad 會在下次啟動時取得這些上限。
 
 olo-armadad running
 olo-armadad 正在執行
@@ -21642,6 +21693,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} open
 {} 個開啟中
+
+{} open files
+{} 個開啟的檔案
 
 {} out
 {} 輸出

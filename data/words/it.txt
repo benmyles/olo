@@ -462,6 +462,9 @@ Un disco dedicato o una cartella su un disco esterno per tenere i backup separat
 A dotted line
 Linea punteggiata
 
+A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
+In un percorso usato dalla configurazione c’è un file che non ha scritto lei, quindi la configurazione lo ha lasciato com’è.
+
 A finger ({} so far)
 Un dito ({} finora)
 
@@ -572,6 +575,9 @@ Al processo serve almeno un core.
 
 A program is given your words alone: files go with a message to an agent.
 Un programma riceve solo le tue parole: i file vanno con un messaggio a un agente.
+
+A program that asks for more may have as many as this host’s own settings give.
+Un programma che ne chiede di più può averne quanti ne consentono le impostazioni proprie di questo host.
 
 A project needs a folder on the host.
 Un progetto ha bisogno di una cartella sull’host.
@@ -8288,6 +8294,9 @@ Limita i dati in attesa di scrittura
 Limits a Linux machine comes with, raised for long builds and many sessions.
 Limiti predefiniti di una macchina Linux, alzati per build lunghe e molte sessioni.
 
+Limits:
+Limiti:
+
 Line
 Riga
 
@@ -10261,6 +10270,9 @@ Non abbinato
 
 Not pasted: it’s more than a terminal takes at once ({}).
 Non incollato: è più di quanto un terminale accetti in una volta ({}).
+
+Not raised: no sudo here
+Non alzati: qui niente sudo
 
 Not recognised. Try again
 Non riconosciuto. Riprova
@@ -12244,6 +12256,12 @@ Rimetti a posto
 Put a device in pairing mode to see it here.
 Metti il dispositivo in modalità abbinamento per vederlo qui.
 
+Put back the limits on open files and file watches
+Ripristina i limiti su file aperti e osservazioni di file
+
+Put back, where still Set Up’s
+Ripristinati dove erano ancora della configurazione
+
 Put the computer to sleep after:
 Metti il computer in stop dopo:
 
@@ -12348,6 +12366,9 @@ Pioggia e neve
 
 Raise Soft Limit to Hard
 Porta il limite flessibile al massimo
+
+Raise the limits on open files and file watches
+Alza i limiti su file aperti e osservazioni di file
 
 Ran for
 In esecuzione per
@@ -14020,6 +14041,9 @@ Configura l’account di questo host…
 Set Up by Hand…
 Configura a mano…
 
+Set Up raised these limits. Each kernel limit goes back to its earlier value if it still has the value Set Up set. Set Up’s files for the sign-ins and services of the accounts it set up are removed. Programs already running keep their limits until they next start.
+La configurazione ha alzato questi limiti. Ogni limite del kernel torna al valore di prima se ha ancora il valore impostato dalla configurazione. Vengono rimossi i file della configurazione per gli accessi e i servizi degli account che ha configurato. I programmi già in esecuzione mantengono i propri limiti fino al prossimo avvio.
+
 Set Up turned it on for agents’ containers; turning it off stops the containers it runs.
 La configurazione l’ha attivato per i container degli agenti; disattivarlo ferma i container che esegue.
 
@@ -14103,6 +14127,12 @@ La configurazione ha installato brush come shell dell’account dedicato. Viene 
 
 Set-up turned lingering on for the agents’ account, which is kept; turning it back off restores the original state, unless Olo Rex or the Token Pool runs as that account.
 La configurazione ha attivato il lingering per l’account degli agenti, che viene conservato; disattivarlo di nuovo ripristina lo stato originale, a meno che Olo Rex o il Token Pool non vengano eseguiti come quell’account.
+
+Sets the open-files limit to {} for olo-agent-armada’s programs (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Sign-ins as olo-agent-armada get them from the next sign-in, and its containers after the host next restarts.
+Imposta a {} il limite di file aperti dei programmi di olo-agent-armada (olo-armadad e tutto ciò che avvia: agenti, job, terminali) e alza al massimo i limiti del kernel sulle osservazioni di file. La configurazione scrive file propri perché i limiti restino validi dopo i riavvii. Nulla viene riavviato. Il kernel e l’olo-armadad in esecuzione ricevono i nuovi limiti subito, come tutto ciò che olo-armadad avvia da ora in poi. I programmi già in esecuzione mantengono i propri limiti fino al prossimo avvio. Gli accessi come olo-agent-armada li ricevono dal prossimo accesso, e i container dell’account dopo il prossimo riavvio dell’host.
+
+Sets the open-files limit to {} for the programs of your account {} (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Your sign-ins get them from the next sign-in, and your containers after the host next restarts.
+Imposta a {} il limite di file aperti dei programmi del tuo account {} (olo-armadad e tutto ciò che avvia: agenti, job, terminali) e alza al massimo i limiti del kernel sulle osservazioni di file. La configurazione scrive file propri perché i limiti restino validi dopo i riavvii. Nulla viene riavviato. Il kernel e l’olo-armadad in esecuzione ricevono i nuovi limiti subito, come tutto ciò che olo-armadad avvia da ora in poi. I programmi già in esecuzione mantengono i propri limiti fino al prossimo avvio. I tuoi accessi li ricevono dal prossimo accesso, e i tuoi container dopo il prossimo riavvio dell’host.
 
 Setting
 Impostazione
@@ -14511,6 +14541,12 @@ URL di accesso:
 
 Sign-in session is not ready yet.
 La sessione di accesso non è ancora pronta.
+
+Sign-ins keep their own limits, because Set Up couldn’t try a sign-in here.
+Gli accessi mantengono i propri limiti, perché la configurazione non ha potuto provare un accesso qui.
+
+Sign-ins keep their own limits, because a sign-in tried with the new limit didn’t start with it. Set Up took the limit out again.
+Gli accessi mantengono i propri limiti, perché un accesso provato con il nuovo limite non è partito con esso. La configurazione ha tolto di nuovo il limite.
 
 Signal
 Segnale
@@ -15775,6 +15811,9 @@ The account’s own Codex settings turn on {n} plugins: {}
 one: Le impostazioni di Codex proprie dell’account attivano {n} plugin: {}
 other: Le impostazioni di Codex proprie dell’account attivano {n} plugin: {}
 
+The account’s services get them after the host next restarts.
+I servizi dell’account li ricevono dopo il prossimo riavvio dell’host.
+
 The address has no repository’s name in it.
 L’indirizzo non contiene il nome del repository.
 
@@ -16719,6 +16758,9 @@ Il daemon di questo host è precedente alla vista dei job: aggiorna Olo lì per 
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 Il daemon di questo host è più vecchio di questa app e non può elencare le cartelle. Aggiornalo con Host… ▸ Configura host, oppure scrivi il percorso della cartella.
+
+This host’s kernel refused the new file-watch limits, as it does inside a container.
+Il kernel di questo host ha rifiutato i nuovi limiti sulle osservazioni di file, come fa dentro un container.
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 L’olo-armadad di questo host è più vecchio e non sa dire cosa porta via la rimozione di {}: aggiornalo (Hosts…, Update…) per rimuovere agenti qui.
@@ -18685,6 +18727,12 @@ Ritirata da {}
 Without Hooks
 Senza hook
 
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with what this host gives them.
+Senza sudo, la configurazione non può alzare i limiti di questo host sui file aperti e sulle osservazioni di file. Qui gli agenti partono con ciò che questo host dà loro.
+
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with {} open files, and can watch as many files as this host allows.
+Senza sudo, la configurazione non può alzare i limiti di questo host sui file aperti e sulle osservazioni di file. Qui gli agenti partono con {} file aperti e possono osservare tanti file quanti questo host ne consente.
+
 Word Document…
 Documento Word…
 
@@ -19838,6 +19886,9 @@ olo-agent-armada ha qui sudo senza password, da una configurazione precedente: s
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 olo-armadad e il comando «oa» sono già installati, attivi e in buono stato su questo host. Non serve alcuna modifica — salva la connessione per iniziare a usarlo subito.
+
+olo-armadad gets them when it next starts.
+olo-armadad li riceve al prossimo avvio.
 
 olo-armadad running
 olo-armadad in esecuzione
@@ -21839,6 +21890,9 @@ Devi accedere di nuovo a {}
 
 {} open
 {} aperte
+
+{} open files
+{} file aperti
 
 {} out
 {} out

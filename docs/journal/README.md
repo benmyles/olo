@@ -4,6 +4,20 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-10
+
+### Armada Set Up's last page: the limits given
+
+*01:01* — The Limits row gives the open files Set Up set. The note under it says what takes effect later or not at all. Here a file Set Up didn't write was at the path Set Up uses for the kernel's limits, so Set Up left it.
+
+![Armada Set Up's last page: the limits given](2026-12-10/010133-armada-set-up-s-last-page-the-limits-given.png)
+
+### Armada Set Up: raise the limits on open files and file watches
+
+*01:01* — Set Up's new step (request 84) on Confirm, on a host whose systemd gives every unit infinity. Each program Set Up gives limits to starts with 1,048,576 open files and can raise itself as far as the host's own settings allow. Set Up raises the kernel's file watches to their most and restarts nothing.
+
+![Armada Set Up: raise the limits on open files and file watches](2026-12-10/010132-armada-set-up-raise-the-limits-on-open-files-and.png)
+
 ## 2026-12-09
 
 ### Olo Doctor: file limits raised for every program

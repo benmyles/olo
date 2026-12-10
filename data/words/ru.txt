@@ -466,6 +466,9 @@ A disk of its own, or a folder on one: your backups kept apart from this compute
 A dotted line
 Пунктирная линия
 
+A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
+По пути, который использует настройка, лежит файл, который настройка не записывала, поэтому она оставила его как есть.
+
 A finger ({} so far)
 Палец (всего: {})
 
@@ -576,6 +579,9 @@ A process needs at least one core.
 
 A program is given your words alone: files go with a message to an agent.
 Программа получает только ваш текст: файлы отправляются вместе с сообщением агенту.
+
+A program that asks for more may have as many as this host’s own settings give.
+Программа, которой нужно больше, может получить столько, сколько разрешают собственные настройки этого хоста.
 
 A project needs a folder on the host.
 Проекту нужна папка на хосте.
@@ -8368,6 +8374,9 @@ Limit what waits to be written to them
 Limits a Linux machine comes with, raised for long builds and many sessions.
 Стандартные лимиты Linux, повышенные для долгих сборок и множества сеансов.
 
+Limits:
+Лимиты:
+
 Line
 Строка
 
@@ -10341,6 +10350,9 @@ Not paired
 
 Not pasted: it’s more than a terminal takes at once ({}).
 Не вставлено: это больше, чем терминал принимает за один раз ({}).
+
+Not raised: no sudo here
+Не подняты: здесь нет sudo
 
 Not recognised. Try again
 Не распознано. Попробуйте снова
@@ -12328,6 +12340,12 @@ Put Back
 Put a device in pairing mode to see it here.
 Переведите устройство в режим сопряжения, чтобы оно появилось здесь.
 
+Put back the limits on open files and file watches
+Вернуть лимиты на открытые файлы и отслеживание файлов
+
+Put back, where still Set Up’s
+Возвращены там, где ещё были от настройки
+
 Put the computer to sleep after:
 Переходить в сон через:
 
@@ -12432,6 +12450,9 @@ Rain and snow
 
 Raise Soft Limit to Hard
 Поднять мягкий предел до жёсткого
+
+Raise the limits on open files and file watches
+Поднять лимиты на открытые файлы и отслеживание файлов
 
 Ran for
 Время работы
@@ -14116,6 +14137,9 @@ Set Up This Host’s Account…
 Set Up by Hand…
 Настроить вручную…
 
+Set Up raised these limits. Each kernel limit goes back to its earlier value if it still has the value Set Up set. Set Up’s files for the sign-ins and services of the accounts it set up are removed. Programs already running keep their limits until they next start.
+Настройка подняла эти лимиты. Каждый лимит ядра возвращается к прежнему значению, если у него всё ещё значение, заданное настройкой. Файлы настройки для входов и служб настроенных ею учётных записей удаляются. Уже работающие программы сохраняют свои лимиты до следующего запуска.
+
 Set Up turned it on for agents’ containers; turning it off stops the containers it runs.
 Настройка включила её для контейнеров агентов; выключение останавливает контейнеры, которые она запускает.
 
@@ -14199,6 +14223,12 @@ Set-up installed brush as the dedicated account’s shell. It is taken off again
 
 Set-up turned lingering on for the agents’ account, which is kept; turning it back off restores the original state, unless Olo Rex or the Token Pool runs as that account.
 Настройка включила linger для учётной записи агентов, которая сохраняется; его выключение восстанавливает исходное состояние, если только Olo Rex или Token Pool не работают от имени этой учётной записи.
+
+Sets the open-files limit to {} for olo-agent-armada’s programs (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Sign-ins as olo-agent-armada get them from the next sign-in, and its containers after the host next restarts.
+Устанавливает лимит открытых файлов {} для программ olo-agent-armada (olo-armadad и всего, что он запускает: агентов, заданий, терминалов) и поднимает лимиты ядра на отслеживание файлов до максимума. Настройка записывает собственные файлы, чтобы лимиты сохранялись после перезагрузок. Ничего не перезапускается. Ядро и работающий olo-armadad получают новые лимиты сразу, как и всё, что olo-armadad запустит с этого момента. Уже работающие программы сохраняют свои лимиты до следующего запуска. Входы под olo-agent-armada получат их со следующего входа, а контейнеры учётной записи — после следующей перезагрузки хоста.
+
+Sets the open-files limit to {} for the programs of your account {} (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Your sign-ins get them from the next sign-in, and your containers after the host next restarts.
+Устанавливает лимит открытых файлов {} для программ вашей учётной записи {} (olo-armadad и всего, что он запускает: агентов, заданий, терминалов) и поднимает лимиты ядра на отслеживание файлов до максимума. Настройка записывает собственные файлы, чтобы лимиты сохранялись после перезагрузок. Ничего не перезапускается. Ядро и работающий olo-armadad получают новые лимиты сразу, как и всё, что olo-armadad запустит с этого момента. Уже работающие программы сохраняют свои лимиты до следующего запуска. Ваши входы получат их со следующего входа, а ваши контейнеры — после следующей перезагрузки хоста.
 
 Setting
 Параметр
@@ -14607,6 +14637,12 @@ URL для входа:
 
 Sign-in session is not ready yet.
 Сессия входа ещё не готова.
+
+Sign-ins keep their own limits, because Set Up couldn’t try a sign-in here.
+Входы сохраняют свои лимиты, потому что настройка не смогла проверить вход здесь.
+
+Sign-ins keep their own limits, because a sign-in tried with the new limit didn’t start with it. Set Up took the limit out again.
+Входы сохраняют свои лимиты, потому что вход, проверенный с новым лимитом, запустился не с ним. Настройка снова убрала лимит.
 
 Signal
 Сигнал
@@ -15883,6 +15919,9 @@ few: Собственные настройки Codex в аккаунте вкл�
 many: Собственные настройки Codex в аккаунте включают {n} плагинов: {}
 other: Собственные настройки Codex в аккаунте включают {n} плагина: {}
 
+The account’s services get them after the host next restarts.
+Службы учётной записи получат их после следующей перезагрузки хоста.
+
 The address has no repository’s name in it.
 В адресе нет имени репозитория.
 
@@ -16851,6 +16890,9 @@ This host’s daemon is older than the Jobs view: update Olo there to see a job�
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 Демон этого хоста старше этого приложения и не умеет показывать папки. Обновите его через «Хосты… ▸ Настроить хост» или введите путь к папке.
+
+This host’s kernel refused the new file-watch limits, as it does inside a container.
+Ядро этого хоста отклонило новые лимиты на отслеживание файлов, как оно делает внутри контейнера.
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 olo-armadad на этом хосте старее и не может сказать, что уйдёт при удалении {}: обновите его (Hosts…, Update…), чтобы удалять агентов здесь.
@@ -18817,6 +18859,12 @@ Withdrawn by {}
 Without Hooks
 Без хуков
 
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with what this host gives them.
+Без sudo настройка не может поднять лимиты этого хоста на открытые файлы и отслеживание файлов. Агенты здесь запускаются с тем, что даёт им этот хост.
+
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with {} open files, and can watch as many files as this host allows.
+Без sudo настройка не может поднять лимиты этого хоста на открытые файлы и отслеживание файлов. Агенты здесь запускаются с {} открытыми файлами и могут отслеживать столько файлов, сколько допускает этот хост.
+
 Word Document…
 Документ Word…
 
@@ -19992,6 +20040,9 @@ olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no san
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 olo-armadad и команда «oa» уже установлены, активны и исправны на этом хосте. Изменения не нужны — сохраните подключение, чтобы сразу начать работу.
+
+olo-armadad gets them when it next starts.
+olo-armadad получит их при следующем запуске.
 
 olo-armadad running
 olo-armadad работает
@@ -22233,6 +22284,9 @@ Armada удалён: {}
 
 {} open
 Открыто: {}
+
+{} open files
+{} открытых файлов
 
 {} out
 {} исх.

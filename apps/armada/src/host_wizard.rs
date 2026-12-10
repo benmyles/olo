@@ -22,8 +22,8 @@ use zeroize::Zeroizing;
 
 use crate::config::{HostEntry, LocalUserConfig, SshAuth};
 use crate::host_setup::{
-    DeprovisionProbe, DeprovisionRequest, DeprovisionStep, DeprovisionSuccess, HostProbe, KeptReason, LOGIN_MODE_AGENTS_ARE_YOU, SetupFailure, SetupMode, SetupProgress, SetupRequest, SetupStep,
-    SetupSuccess, SetupTarget, execute_deprovision, execute_setup, inspect_for_deprovision, inspect_host, plan_setup,
+    DeprovisionProbe, DeprovisionRequest, DeprovisionStep, DeprovisionSuccess, HostProbe, KeptReason, LOGIN_MODE_AGENTS_ARE_YOU, LimitsDone, SetupFailure, SetupMode, SetupProgress, SetupRequest,
+    SetupStep, SetupSuccess, SetupTarget, execute_deprovision, execute_setup, inspect_for_deprovision, inspect_host, plan_setup,
 };
 use crate::transport::HostKey;
 use crate::transport::{default_host_label, parse_ssh_address};
@@ -592,6 +592,11 @@ impl HostSetupWizard {
         if let Some(line) = probe.account_temp.as_ref().and_then(|t| t.unread_line(self.last_request.as_ref().map_or(SetupMode::DedicatedUser, |r| r.mode))) {
             col = col.child(StringView::new(line).small(true).wrap(true));
         }
+        // (Where Set Up can't raise the host's limits on open files and file watches, no sudo
+        // here: said, not left out unseen.)
+        if let Some(line) = probe.limits_unraised_line() {
+            col = col.child(StringView::new(line).small(true).wrap(true));
+        }
         // (The passwordless sudo an earlier Set Up gave the agents' account, which Set Up
         // gives no more: said, in warning ink, with its Take Back; one written by hand named
         // and left.)
@@ -774,6 +779,9 @@ impl HostSetupWizard {
         if success.rex_untouched {
             rows.push(("Olo Rex:", olo_kit::words::tr("Untouched").into()));
         }
+        if let Some(limits) = &success.limits {
+            rows.push(("Limits:", limits.row()));
+        }
 
         AlertFrame::new("info")
             .child(alert_title(olo_kit::tr!("{} Is Ready", success.host_entry.shown_label())))
@@ -791,6 +799,8 @@ impl HostSetupWizard {
             }))
             .child(div().h(px(m::SPACING)).flex_shrink_0())
             .child(key_value_well("wizard-done-well", &rows))
+            // (What of the host's limits takes effect only later, or not at all: under its row.)
+            .children(success.limits.as_ref().and_then(LimitsDone::notes).map(|notes| div().pt(px(m::TIGHT)).child(StringView::new(notes).small(true).dim(true).wrap(true))))
             .child(div().h(px(m::SPACING)).flex_shrink_0())
             .child(button_row().child(Button::new("Done").default(true).on_click(cx.msg(WizardMsg::Close))))
             .into_element()
@@ -1377,7 +1387,7 @@ pub enum DeprovMsg {
     ToggleRemoveData(bool),
     FieldChanged,
     Inspect,
-    InspectResult(u64, Result<(DeprovisionProbe, Vec<DeprovisionStep>), SetupFailure>),
+    InspectResult(u64, Result<(Box<DeprovisionProbe>, Vec<DeprovisionStep>), SetupFailure>),
     StartDeprovision,
     Progress(u64, SetupProgress),
     DeprovResult(u64, Result<DeprovisionSuccess, SetupFailure>),
@@ -1559,7 +1569,7 @@ impl HostDeprovisionWizard {
 
         let messenger = cx.messenger();
         let _ = std::thread::Builder::new().name("armada-host-deprov-inspect".into()).spawn(move || {
-            let res = inspect_for_deprovision(&req, None);
+            let res = inspect_for_deprovision(&req, None).map(|(probe, steps)| (Box::new(probe), steps));
             messenger.send(DeprovMsg::InspectResult(turn, res));
         });
     }
@@ -1927,6 +1937,9 @@ impl HostDeprovisionWizard {
         if success.removed_sudoers {
             rows.push(("Sudoers Drop-In:", olo_kit::words::tr("/etc/sudoers.d/olo-agent-armada removed").into()));
         }
+        if success.put_back_limits {
+            rows.push(("Limits:", olo_kit::words::tr("Put back, where still Set Up\u{2019}s").into()));
+        }
         if success.removed_dedicated_user {
             rows.push(("Host Account:", olo_kit::words::tr("olo-agent-armada and home directory removed").into()));
         } else if let Some(reason) = success.kept_dedicated_user {
@@ -2045,7 +2058,7 @@ impl View for HostDeprovisionWizard {
                     Ok((probe, steps)) => {
                         let needs_pw = probe.needs_sudo_password(&steps);
                         self.confirm_scroll.set_offset(cx, point(px(0.0), px(0.0)));
-                        self.stage = DeprovStage::Confirm { probe: Box::new(probe), steps };
+                        self.stage = DeprovStage::Confirm { probe, steps };
                         if needs_pw {
                             self.sudo_pw.focus(cx);
                         }
@@ -2173,7 +2186,7 @@ mod tests {
             containers_declined: false,
         };
         let window = olo_kit::open_window(WindowOptions::new("Deprovision build-box", WIZARD_WIDTH, 500.0), move |cx| HostDeprovisionWizard::new(host, true, Arc::new(|_| {}), cx));
-        let probe = crate::host_setup::parse_deprovision_probe("", false);
+        let probe = Box::new(crate::host_setup::parse_deprovision_probe("", false));
         for key in ["enter", "escape"] {
             let probe = probe.clone();
             ask(&window, move |w, cx| {

@@ -460,6 +460,9 @@ A disk of its own, or a folder on one: your backups kept apart from this compute
 A dotted line
 点线
 
+A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
+设置使用的路径上有一个并非设置写入的文件，因此设置保持其原样。
+
 A finger ({} so far)
 手指（目前 {} 次）
 
@@ -570,6 +573,9 @@ A process needs at least one core.
 
 A program is given your words alone: files go with a message to an agent.
 程序只会收到您的文字：文件需随发给智能体的消息一起发送。
+
+A program that asks for more may have as many as this host’s own settings give.
+需要更多的程序，最多可获得此主机自身设置所允许的数量。
 
 A project needs a folder on the host.
 项目需要主机上的一个文件夹。
@@ -8248,6 +8254,9 @@ Limit what waits to be written to them
 Limits a Linux machine comes with, raised for long builds and many sessions.
 提高 Linux 系统的默认限制，以适应长时间构建和大量会话。
 
+Limits:
+限制：
+
 Line
 行
 
@@ -10221,6 +10230,9 @@ Not paired
 
 Not pasted: it’s more than a terminal takes at once ({}).
 未粘贴：超过了终端一次能接收的量（{}）。
+
+Not raised: no sudo here
+未提高：此处没有 sudo
 
 Not recognised. Try again
 未识别，请重试
@@ -12202,6 +12214,12 @@ Put Back
 Put a device in pairing mode to see it here.
 请将设备切换到配对模式，它就会出现在这里。
 
+Put back the limits on open files and file watches
+恢复打开文件数和文件监视限制
+
+Put back, where still Set Up’s
+仍为设置所设的已恢复
+
 Put the computer to sleep after:
 电脑进入睡眠前的等待时间：
 
@@ -12306,6 +12324,9 @@ Rain and snow
 
 Raise Soft Limit to Hard
 将软限制提高到硬限制
+
+Raise the limits on open files and file watches
+提高打开文件数和文件监视限制
 
 Ran for
 运行时长
@@ -13972,6 +13993,9 @@ Set Up This Host’s Account…
 Set Up by Hand…
 手动设置…
 
+Set Up raised these limits. Each kernel limit goes back to its earlier value if it still has the value Set Up set. Set Up’s files for the sign-ins and services of the accounts it set up are removed. Programs already running keep their limits until they next start.
+这些限制是设置提高的。内核的每项限制若仍是设置所设的值，就恢复为原来的值。设置为其所设置账户的登录和服务写入的文件会被删除。已在运行的程序在下次启动前保持原有限制。
+
 Set Up turned it on for agents’ containers; turning it off stops the containers it runs.
 设置为智能体的容器开启了它；关闭它会停止它所运行的容器。
 
@@ -14055,6 +14079,12 @@ Set-up installed brush as the dedicated account’s shell. It is taken off again
 
 Set-up turned lingering on for the agents’ account, which is kept; turning it back off restores the original state, unless Olo Rex or the Token Pool runs as that account.
 设置时为智能体账户开启了 lingering，该账户会被保留；把它重新关闭即可恢复原状，除非 Olo Rex 或 Token Pool 以该账户运行。
+
+Sets the open-files limit to {} for olo-agent-armada’s programs (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Sign-ins as olo-agent-armada get them from the next sign-in, and its containers after the host next restarts.
+将 olo-agent-armada 的程序（olo-armadad 及其启动的一切：智能体、作业、终端）的打开文件数限制设为 {}，并将内核的文件监视限制提高到最大值。设置会写入自己的文件，使这些限制在重启后依然有效。不会重启任何东西。内核和正在运行的 olo-armadad 现在就获得新的限制，此后 olo-armadad 启动的一切也是如此。已在运行的程序在下次启动前保持原有限制。以 olo-agent-armada 登录从下一次登录起获得，该账户的容器在主机下次重启后获得。
+
+Sets the open-files limit to {} for the programs of your account {} (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Your sign-ins get them from the next sign-in, and your containers after the host next restarts.
+将您账户 {1} 的程序（olo-armadad 及其启动的一切：智能体、作业、终端）的打开文件数限制设为 {0}，并将内核的文件监视限制提高到最大值。设置会写入自己的文件，使这些限制在重启后依然有效。不会重启任何东西。内核和正在运行的 olo-armadad 现在就获得新的限制，此后 olo-armadad 启动的一切也是如此。已在运行的程序在下次启动前保持原有限制。您的登录从下一次登录起获得，您的容器在主机下次重启后获得。
 
 Setting
 设置
@@ -14463,6 +14493,12 @@ Sign-In URL:
 
 Sign-in session is not ready yet.
 登录会话尚未就绪。
+
+Sign-ins keep their own limits, because Set Up couldn’t try a sign-in here.
+登录保持原有限制，因为设置无法在此处尝试登录。
+
+Sign-ins keep their own limits, because a sign-in tried with the new limit didn’t start with it. Set Up took the limit out again.
+登录保持原有限制，因为以新限制尝试的登录未以该限制启动。设置已撤回该限制。
 
 Signal
 信号
@@ -15721,6 +15757,9 @@ other: 账户自己的 Codex 设置启用 {n} 个插件（启动时暂缓）：{
 The account’s own Codex settings turn on {n} plugins: {}
 other: 账户自己的 Codex 设置启用 {n} 个插件：{}
 
+The account’s services get them after the host next restarts.
+该账户的服务会在主机下次重启后获得这些限制。
+
 The address has no repository’s name in it.
 地址中未包含仓库名称。
 
@@ -16653,6 +16692,9 @@ This host’s daemon is older than the Jobs view: update Olo there to see a job�
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 此主机的守护进程比此应用旧，无法列出文件夹。请通过“主机… ▸ 设置主机”更新它，或输入文件夹的路径。
+
+This host’s kernel refused the new file-watch limits, as it does inside a container.
+此主机的内核拒绝了新的文件监视限制，在容器内就是如此。
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 此主机的 olo-armadad 版本较旧，无法说明移除 {} 会带走什么：请更新它（Hosts…，Update…）以在此移除智能体。
@@ -18619,6 +18661,12 @@ Withdrawn by {}
 Without Hooks
 无钩子
 
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with what this host gives them.
+没有 sudo，设置无法提高此主机的打开文件数和文件监视限制。这里的智能体启动时只有此主机给予的限制。
+
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with {} open files, and can watch as many files as this host allows.
+没有 sudo，设置无法提高此主机的打开文件数和文件监视限制。这里的智能体启动时可打开 {} 个文件，可监视的文件数以此主机允许的为限。
+
 Word Document…
 Word 文档…
 
@@ -19761,6 +19809,9 @@ olo-agent-armada 在这里有免密码的 sudo，来自之前的设置：没有�
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 olo-armadad 和“oa”命令已在此主机上安装、处于活动状态且运行正常。无需任何更改 — 保存连接即可立即开始使用。
+
+olo-armadad gets them when it next starts.
+olo-armadad 会在下次启动时获得这些限制。
 
 olo-armadad running
 olo-armadad 正在运行
@@ -21642,6 +21693,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} open
 已打开 {} 个
+
+{} open files
+{} 个打开的文件
 
 {} out
 {} 输出

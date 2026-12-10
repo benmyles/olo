@@ -462,6 +462,9 @@ Ein eigenes Laufwerk oder ein Ordner darauf: Ihre Backups getrennt von diesem Co
 A dotted line
 Eine gepunktete Linie
 
+A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
+An einem Pfad, den die Einrichtung verwendet, liegt eine Datei, die sie nicht geschrieben hat. Die Einrichtung hat sie gelassen, wie sie ist.
+
 A finger ({} so far)
 Ein Finger ({} bisher)
 
@@ -572,6 +575,9 @@ Ein Prozess braucht mindestens einen Kern.
 
 A program is given your words alone: files go with a message to an agent.
 Ein Programm erhält nur Ihre Worte: Dateien gehen mit einer Nachricht an einen Agenten.
+
+A program that asks for more may have as many as this host’s own settings give.
+Ein Programm, das mehr anfordert, darf so viele haben, wie die eigenen Einstellungen dieses Hosts erlauben.
 
 A project needs a folder on the host.
 Ein Projekt braucht einen Ordner auf dem Host.
@@ -8288,6 +8294,9 @@ Begrenzen, was darauf wartet, geschrieben zu werden
 Limits a Linux machine comes with, raised for long builds and many sessions.
 Standardgrenzen eines Linux-Rechners, erhöht für lange Builds und viele Sitzungen.
 
+Limits:
+Grenzen:
+
 Line
 Zeile
 
@@ -10261,6 +10270,9 @@ Nicht gekoppelt
 
 Not pasted: it’s more than a terminal takes at once ({}).
 Nicht eingefügt: Das ist mehr, als ein Terminal auf einmal annimmt ({}).
+
+Not raised: no sudo here
+Nicht angehoben: hier kein sudo
 
 Not recognised. Try again
 Nicht erkannt. Versuchen Sie es erneut
@@ -12244,6 +12256,12 @@ Zurücklegen
 Put a device in pairing mode to see it here.
 Versetzen Sie ein Gerät in den Kopplungsmodus, um es hier zu sehen.
 
+Put back the limits on open files and file watches
+Grenzen für offene Dateien und Dateiüberwachungen zurücksetzen
+
+Put back, where still Set Up’s
+Zurückgesetzt, wo noch von der Einrichtung
+
 Put the computer to sleep after:
 Ruhezustand nach:
 
@@ -12348,6 +12366,9 @@ Regen und Schnee
 
 Raise Soft Limit to Hard
 Weiches Limit auf hartes anheben
+
+Raise the limits on open files and file watches
+Grenzen für offene Dateien und Dateiüberwachungen anheben
 
 Ran for
 Lief
@@ -14020,6 +14041,9 @@ Konto dieses Hosts einrichten …
 Set Up by Hand…
 Von Hand einrichten …
 
+Set Up raised these limits. Each kernel limit goes back to its earlier value if it still has the value Set Up set. Set Up’s files for the sign-ins and services of the accounts it set up are removed. Programs already running keep their limits until they next start.
+Die Einrichtung hat diese Grenzen angehoben. Jede Grenze des Kernels geht auf ihren früheren Wert zurück, wenn sie noch den Wert hat, den die Einrichtung gesetzt hat. Die Dateien der Einrichtung für die Anmeldungen und Dienste der eingerichteten Konten werden entfernt. Programme, die schon laufen, behalten ihre Grenzen bis zu ihrem nächsten Start.
+
 Set Up turned it on for agents’ containers; turning it off stops the containers it runs.
 Die Einrichtung hat ihn für die Container der Agenten eingeschaltet; ihn auszuschalten stoppt die Container, die er ausführt.
 
@@ -14103,6 +14127,12 @@ Die Einrichtung hat brush als Shell des eigenen Kontos installiert. Es wird wied
 
 Set-up turned lingering on for the agents’ account, which is kept; turning it back off restores the original state, unless Olo Rex or the Token Pool runs as that account.
 Die Einrichtung hat Lingering für das Agentenkonto eingeschaltet, das behalten wird; es wieder auszuschalten stellt den ursprünglichen Zustand her, außer Olo Rex oder der Token Pool läuft als dieses Konto.
+
+Sets the open-files limit to {} for olo-agent-armada’s programs (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Sign-ins as olo-agent-armada get them from the next sign-in, and its containers after the host next restarts.
+Setzt die Grenze für offene Dateien der Programme von olo-agent-armada (olo-armadad und alles, was er startet: Agenten, Jobs, Terminals) auf {} und hebt die Grenzen des Kernels für Dateiüberwachungen auf ihr Maximum an. Die Einrichtung schreibt eigene Dateien, damit die Grenzen über Neustarts hinweg gelten. Nichts wird neu gestartet. Der Kernel und der laufende olo-armadad erhalten die neuen Grenzen sofort, ebenso alles, was olo-armadad ab jetzt startet. Programme, die schon laufen, behalten ihre Grenzen bis zu ihrem nächsten Start. Anmeldungen als olo-agent-armada erhalten sie ab der nächsten Anmeldung, die Container des Kontos nach dem nächsten Neustart des Hosts.
+
+Sets the open-files limit to {} for the programs of your account {} (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Your sign-ins get them from the next sign-in, and your containers after the host next restarts.
+Setzt die Grenze für offene Dateien der Programme Ihres Kontos {1} (olo-armadad und alles, was er startet: Agenten, Jobs, Terminals) auf {0} und hebt die Grenzen des Kernels für Dateiüberwachungen auf ihr Maximum an. Die Einrichtung schreibt eigene Dateien, damit die Grenzen über Neustarts hinweg gelten. Nichts wird neu gestartet. Der Kernel und der laufende olo-armadad erhalten die neuen Grenzen sofort, ebenso alles, was olo-armadad ab jetzt startet. Programme, die schon laufen, behalten ihre Grenzen bis zu ihrem nächsten Start. Ihre Anmeldungen erhalten sie ab der nächsten Anmeldung, Ihre Container nach dem nächsten Neustart des Hosts.
 
 Setting
 Einstellung
@@ -14511,6 +14541,12 @@ Anmelde-URL:
 
 Sign-in session is not ready yet.
 Die Anmeldesitzung ist noch nicht bereit.
+
+Sign-ins keep their own limits, because Set Up couldn’t try a sign-in here.
+Anmeldungen behalten ihre eigenen Grenzen, weil die Einrichtung hier keine Anmeldung ausprobieren konnte.
+
+Sign-ins keep their own limits, because a sign-in tried with the new limit didn’t start with it. Set Up took the limit out again.
+Anmeldungen behalten ihre eigenen Grenzen, weil eine Anmeldung mit der neuen Grenze nicht damit startete. Die Einrichtung hat die Grenze wieder entfernt.
 
 Signal
 Signal
@@ -15775,6 +15811,9 @@ The account’s own Codex settings turn on {n} plugins: {}
 one: Die eigenen Codex-Einstellungen des Kontos schalten {n} Plugin ein: {}
 other: Die eigenen Codex-Einstellungen des Kontos schalten {n} Plugins ein: {}
 
+The account’s services get them after the host next restarts.
+Die Dienste des Kontos erhalten sie nach dem nächsten Neustart des Hosts.
+
 The address has no repository’s name in it.
 Die Adresse enthält keinen Repository-Namen.
 
@@ -16719,6 +16758,9 @@ Der Daemon dieses Hosts ist älter als die Jobansicht: Aktualisieren Sie Olo dor
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 Der Daemon dieses Hosts ist älter als diese App und kann keine Ordner auflisten. Aktualisieren Sie ihn mit Hosts … ▸ Host einrichten, oder geben Sie den Pfad des Ordners ein.
+
+This host’s kernel refused the new file-watch limits, as it does inside a container.
+Der Kernel dieses Hosts hat die neuen Grenzen für Dateiüberwachungen abgelehnt, wie er es in einem Container tut.
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 Das olo-armadad dieses Hosts ist älter und kann nicht sagen, was das Entfernen von {} mitnimmt: Aktualisieren Sie es (Hosts…, Update…), um hier Agenten zu entfernen.
@@ -18685,6 +18727,12 @@ Zurückgezogen von {}
 Without Hooks
 Ohne Hooks
 
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with what this host gives them.
+Ohne sudo kann die Einrichtung die Grenzen dieses Hosts für offene Dateien und Dateiüberwachungen nicht anheben. Agenten starten hier mit dem, was dieser Host ihnen gibt.
+
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with {} open files, and can watch as many files as this host allows.
+Ohne sudo kann die Einrichtung die Grenzen dieses Hosts für offene Dateien und Dateiüberwachungen nicht anheben. Agenten starten hier mit {} offenen Dateien und können so viele Dateien überwachen, wie dieser Host zulässt.
+
 Word Document…
 Word-Dokument …
 
@@ -19838,6 +19886,9 @@ olo-agent-armada hat hier passwortloses sudo, von einer früheren Einrichtung: O
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 olo-armadad und der Befehl „oa“ sind auf diesem Host bereits installiert, aktiv und fehlerfrei. Es sind keine Änderungen nötig – speichern Sie die Verbindung, um sie jetzt zu nutzen.
+
+olo-armadad gets them when it next starts.
+olo-armadad erhält sie bei seinem nächsten Start.
 
 olo-armadad running
 olo-armadad läuft
@@ -21839,6 +21890,9 @@ vor {} Minuten
 
 {} open
 {} offen
+
+{} open files
+{} offene Dateien
 
 {} out
 {} aus

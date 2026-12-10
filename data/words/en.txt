@@ -151,6 +151,7 @@ A copy to a stick or a card goes at the disk’s own pace, so its progress is tr
 A day
 A disk of its own, or a folder on one: your backups kept apart from this computer.
 A dotted line
+A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
 A finger ({} so far)
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 A folder on the host
@@ -188,6 +189,7 @@ A port is a number from 1 to 65535.
 A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
 A process needs at least one core.
 A program is given your words alone: files go with a message to an agent.
+A program that asks for more may have as many as this host’s own settings give.
 A project needs a folder on the host.
 A red dot beside a window’s or a tab’s name says something there is unread.
 A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
@@ -2747,6 +2749,7 @@ Limit charging to {}%
 Limit the built-in display to 60 Hz
 Limit what waits to be written to them
 Limits a Linux machine comes with, raised for long builds and many sessions.
+Limits:
 Line
 Line Numbers
 Line:
@@ -3405,6 +3408,7 @@ Not on {} yet
 Not opened: from a terminal, only web and mail links open (this one is {}).
 Not paired
 Not pasted: it’s more than a terminal takes at once ({}).
+Not raised: no sudo here
 Not recognised. Try again
 Not running under olo-session.
 Not running: Codex starts it with its first window.
@@ -4065,6 +4069,8 @@ Purple
 Put AppImages in ~/AppImages
 Put Back
 Put a device in pairing mode to see it here.
+Put back the limits on open files and file watches
+Put back, where still Set Up’s
 Put the computer to sleep after:
 Puts what you choose from a backup in place of what's here; the rest stays as it is. What you have now is saved first.
 Putting Olo’s helper on both hosts
@@ -4100,6 +4106,7 @@ Rain and freezing rain
 Rain and ice pellets
 Rain and snow
 Raise Soft Limit to Hard
+Raise the limits on open files and file watches
 Ran for
 Range
 Reach its local servers
@@ -4655,6 +4662,7 @@ Set Up Olo Agent Armada Host
 Set Up This Host Again…
 Set Up This Host’s Account…
 Set Up by Hand…
+Set Up raised these limits. Each kernel limit goes back to its earlier value if it still has the value Set Up set. Set Up’s files for the sign-ins and services of the accounts it set up are removed. Programs already running keep their limits until they next start.
 Set Up turned it on for agents’ containers; turning it off stops the containers it runs.
 Set Up {}
 Set Up’s record on the host names {} it never installs. Deprovision removes no package.
@@ -4683,6 +4691,8 @@ Set up {} as a Rex login server
 Set up {} as a shared Rex server
 Set-up installed brush as the dedicated account’s shell. It is taken off again unless an account still signs in to it.
 Set-up turned lingering on for the agents’ account, which is kept; turning it back off restores the original state, unless Olo Rex or the Token Pool runs as that account.
+Sets the open-files limit to {} for olo-agent-armada’s programs (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Sign-ins as olo-agent-armada get them from the next sign-in, and its containers after the host next restarts.
+Sets the open-files limit to {} for the programs of your account {} (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Your sign-ins get them from the next sign-in, and your containers after the host next restarts.
 Setting
 Setting Up Agent Screens on {}…
 Setting Up {}…
@@ -4819,6 +4829,8 @@ Sign-In Needed
 Sign-In URL
 Sign-In URL:
 Sign-in session is not ready yet.
+Sign-ins keep their own limits, because Set Up couldn’t try a sign-in here.
+Sign-ins keep their own limits, because a sign-in tried with the new limit didn’t start with it. Set Up took the limit out again.
 Signal
 Signed in
 Signed in as {} ({}).
@@ -5238,6 +5250,7 @@ The account’s own Codex settings run {n} programs: {}
 The account’s own Codex settings send hooks to {n} hosts: {}
 The account’s own Codex settings turn on {n} plugins, held off at its start: {}
 The account’s own Codex settings turn on {n} plugins: {}
+The account’s services get them after the host next restarts.
 The address has no repository’s name in it.
 The address search answered {}.
 The address search’s answer can’t be read: {}
@@ -5549,6 +5562,7 @@ This host’s Olo Agent Armada is older: update it with {} to install skills fro
 This host’s daemon is older than Run Again: update Olo there.
 This host’s daemon is older than the Jobs view: update Olo there to see a job’s output here.
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
+This host’s kernel refused the new file-watch limits, as it does inside a container.
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 This is the recommended profile for this touchpad.
@@ -6204,6 +6218,8 @@ With this on, a program woken while the processors are busy runs at once instead
 With this on, a program woken while the processors are busy runs at once instead of waiting up to a millisecond for the kernel’s next tick (full preemption).
 Withdrawn by {}
 Without Hooks
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with what this host gives them.
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with {} open files, and can watch as many files as this host allows.
 Word Document…
 Working
 Working Dir:
@@ -6585,6 +6601,7 @@ olo-agent-armada and home directory removed
 olo-agent-armada existed before setup (left untouched)
 olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
+olo-armadad gets them when it next starts.
 olo-armadad running
 olo-armadad v{} active
 olo-complete didn't answer while learning.
@@ -7212,6 +7229,7 @@ your own picture
 {} on {}?
 {} on {}…
 {} open
+{} open files
 {} out
 {} over 5 ms in the last minute, the longest {}
 {} packets

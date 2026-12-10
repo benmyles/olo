@@ -41841,7 +41841,44 @@ in it is a fixture, a demo or a painted stand-in):
   The unit says `TasksMax=infinity` (every agent and every program of
   every screen is a task of it), and stops being restarted after eight
   starts in two minutes (a fault that can't mend itself was retried every
-  2 s for good). Host keys are checked against `known_hosts`; an unknown
+  2 s for good).
+  Every program Set Up gives limits to starts with Olo's open files (the
+  soft limit, S: `olo_crash::OPEN_FILES_LIMIT`, 1,048,576, never past what
+  the kernel allows, `fs.nr_open`), never with what the host has: a host
+  saying infinity, or millions, would start every agent and tool with a
+  billion, and a program that closes or sizes something by every
+  descriptor up to its soft limit then takes minutes or gigabytes. The
+  most it may raise itself to (the hard limit, H) is the larger of S and
+  what the host's own settings give it (`DefaultLimitNOFILE`, the
+  manager's unit, the files of limits), so it is never lowered; S and H
+  are written apart (`LimitNOFILE=S:H`; `ACCOUNT soft nofile S`, `ACCOUNT
+  hard nofile H`; `prlimit --nofile=S:H`), and `olo_crash::install` raises
+  a program's soft limit to S, never past (the lead's ruling, 2026-12-10).
+  The unit gives the daemon `LimitNOFILE=S:H`, and every agent, job and
+  terminal it starts has them after it. Where the host has less, **Set
+  Up's step for the limits** (`file-limits`, `raise_limits_script`, as
+  root; request 84, 2026-12-09) raises: the kernel's inotify instances and
+  watches to its most and its queued events to 1,048,576
+  (`/etc/sysctl.d/95-olo-agent-armada-limits.conf`, each key with what it
+  was before Set Up, `# was:`); the account's service manager, a drop-in
+  of `user@UID.service` (a user service is given no more than its manager
+  started with); the account's sign-ins,
+  `/etc/security/limits.d/95-olo-agent-armada-ACCOUNT.conf`, kept only
+  where a sign-in as the account starts with S and may have H, as the file
+  says them, after it is written (`runuser`, from a shell of a low limit
+  of its own; else the file is taken out again and said: a limit
+  `pam_limits` can't set refuses the sign-in on Fedora, and on Debian lets
+  it in with less, the failure only logged); and the daemon and the
+  manager as they run (the manager's hard limit alone), by `prlimit` on
+  the MainPID systemd names, neither part ever lowered, so nothing is
+  restarted. Each file starts with Set Up's line; one of another's at that
+  path is kept, and a host's own more is never lowered. The record says
+  what was raised; Deprovision puts a kernel key back only where it still
+  has Set Up's value, and takes Set Up's files out. In login mode the
+  account is the person's own: their sign-ins start with the limit from
+  the next one. Where Set Up can't be root (login mode, no sudo) there is
+  no step, and Confirm and the last page say what isn't raised.
+  Host keys are checked against `known_hosts`; an unknown
   one is shown to trust, a changed one refused. A key file is typed or
   chosen in the kit's file panel (`host_setup::choose_key_file`).
   **Root does nothing in an account's home** (ARMADA-HOST-9 S,

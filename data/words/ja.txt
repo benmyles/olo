@@ -460,6 +460,9 @@ A disk of its own, or a folder on one: your backups kept apart from this compute
 A dotted line
 点線
 
+A file Set Up didn’t write is at a path Set Up uses, so Set Up left it as it is.
+設定が使うパスに設定が書いていないファイルがあったため、設定はそのままにしました。
+
 A finger ({} so far)
 指（これまでに{}）
 
@@ -570,6 +573,9 @@ A process needs at least one core.
 
 A program is given your words alone: files go with a message to an agent.
 プログラムには文章だけが渡されます。ファイルはエージェントへのメッセージに添えて送ります。
+
+A program that asks for more may have as many as this host’s own settings give.
+それ以上を求めるプログラムには、このホスト自身の設定が認める数まで与えられます。
 
 A project needs a folder on the host.
 プロジェクトにはホスト上のフォルダーが必要です。
@@ -8248,6 +8254,9 @@ Limit what waits to be written to them
 Limits a Linux machine comes with, raised for long builds and many sessions.
 長時間のビルドや多数のセッション向けに引き上げたLinuxの既定上限。
 
+Limits:
+上限:
+
 Line
 行
 
@@ -10221,6 +10230,9 @@ Not paired
 
 Not pasted: it’s more than a terminal takes at once ({}).
 貼り付けませんでした。ターミナルが一度に受け取れる量（{}）を超えています。
+
+Not raised: no sudo here
+引き上げなし: ここでは sudo を使えません
 
 Not recognised. Try again
 認識できません。もう一度お試しください
@@ -12202,6 +12214,12 @@ Put Back
 Put a device in pairing mode to see it here.
 機器をペアリングモードにするとここに表示されます。
 
+Put back the limits on open files and file watches
+オープンファイル数とファイル監視の上限を元に戻す
+
+Put back, where still Set Up’s
+設定の値のままだったものを元に戻しました
+
 Put the computer to sleep after:
 コンピューターをスリープさせるまで:
 
@@ -12306,6 +12324,9 @@ Rain and snow
 
 Raise Soft Limit to Hard
 ソフト上限をハード上限まで上げる
+
+Raise the limits on open files and file watches
+オープンファイル数とファイル監視の上限を引き上げ
 
 Ran for
 実行時間
@@ -13972,6 +13993,9 @@ Set Up This Host’s Account…
 Set Up by Hand…
 手動で設定…
 
+Set Up raised these limits. Each kernel limit goes back to its earlier value if it still has the value Set Up set. Set Up’s files for the sign-ins and services of the accounts it set up are removed. Programs already running keep their limits until they next start.
+これらの上限は設定が引き上げたものです。カーネルの各上限は、設定が書いた値のままの場合に限り、元の値に戻ります。設定したアカウントのサインインとサービス用に設定が置いたファイルは削除されます。すでに実行中のプログラムは、次に起動するまで現在の上限のままです。
+
 Set Up turned it on for agents’ containers; turning it off stops the containers it runs.
 エージェントのコンテナのために設定がオンにしました。オフにすると、それが動かしているコンテナが停止します。
 
@@ -14055,6 +14079,12 @@ Set-up installed brush as the dedicated account’s shell. It is taken off again
 
 Set-up turned lingering on for the agents’ account, which is kept; turning it back off restores the original state, unless Olo Rex or the Token Pool runs as that account.
 設定で、残しておくエージェント用アカウントの lingering をオンにしました。オフに戻すと元の状態になります。ただし、Olo Rex または Token Pool がそのアカウントで動いている場合は除きます。
+
+Sets the open-files limit to {} for olo-agent-armada’s programs (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Sign-ins as olo-agent-armada get them from the next sign-in, and its containers after the host next restarts.
+olo-agent-armada のプログラム（olo-armadad と、それが起動するすべて：エージェント、ジョブ、ターミナル）のオープンファイル数の上限を {} 個にし、カーネルのファイル監視の上限を最大まで引き上げます。上限が再起動後も保たれるよう、設定は専用のファイルを書きます。何も再起動しません。カーネルと実行中の olo-armadad には新しい上限がすぐに適用され、olo-armadad がこれから起動するすべてにも適用されます。すでに実行中のプログラムは、次に起動するまで従来の上限のままです。olo-agent-armada としてのサインインには次回のサインインから、アカウントのコンテナーにはホストの次回の再起動後に適用されます。
+
+Sets the open-files limit to {} for the programs of your account {} (olo-armadad and everything it starts: agents, jobs, terminals) and raises the kernel’s file-watch limits to their maximum. Set Up writes files of its own so the limits last across restarts. Nothing is restarted. The kernel and the running olo-armadad get the new limits now, and so does everything olo-armadad starts from now on. Programs already running keep their limits until they next start. Your sign-ins get them from the next sign-in, and your containers after the host next restarts.
+アカウント {1} のプログラム（olo-armadad と、それが起動するすべて：エージェント、ジョブ、ターミナル）のオープンファイル数の上限を {0} 個にし、カーネルのファイル監視の上限を最大まで引き上げます。上限が再起動後も保たれるよう、設定は専用のファイルを書きます。何も再起動しません。カーネルと実行中の olo-armadad には新しい上限がすぐに適用され、olo-armadad がこれから起動するすべてにも適用されます。すでに実行中のプログラムは、次に起動するまで従来の上限のままです。ご自身のサインインには次回のサインインから、コンテナーにはホストの次回の再起動後に適用されます。
 
 Setting
 設定
@@ -14463,6 +14493,12 @@ Sign-In URL:
 
 Sign-in session is not ready yet.
 サインインのセッションはまだ準備できていません。
+
+Sign-ins keep their own limits, because Set Up couldn’t try a sign-in here.
+設定はここでサインインを試せなかったため、サインインは従来の上限のままです。
+
+Sign-ins keep their own limits, because a sign-in tried with the new limit didn’t start with it. Set Up took the limit out again.
+新しい上限で試したサインインがその上限で始まらなかったため、サインインは従来の上限のままです。設定は上限を元に戻しました。
 
 Signal
 シグナル
@@ -15721,6 +15757,9 @@ other: アカウント自身のCodex設定は{n}個のプラグインを有効�
 The account’s own Codex settings turn on {n} plugins: {}
 other: アカウント自身のCodex設定は{n}個のプラグインを有効にします：{}
 
+The account’s services get them after the host next restarts.
+アカウントのサービスには、ホストの次回の再起動後に適用されます。
+
 The address has no repository’s name in it.
 アドレスにリポジトリ名が含まれていません。
 
@@ -16653,6 +16692,9 @@ This host’s daemon is older than the Jobs view: update Olo there to see a job�
 
 This host’s daemon is older than this app and can’t list folders. Update it with Hosts… ▸ Set Up Host, or type the folder’s path.
 このホストのデーモンはこのアプリより古いため、フォルダを一覧できません。ホスト… ▸ ホストを設定 でアップデートするか、フォルダのパスを入力してください。
+
+This host’s kernel refused the new file-watch limits, as it does inside a container.
+コンテナー内と同じく、このホストのカーネルは新しいファイル監視の上限を拒否しました。
 
 This host’s olo-armadad is older, and can’t say what removing {} takes away: update it (Hosts…, Update…) to remove agents here.
 このホストの olo-armadad は古く、{} を削除すると何がなくなるかを示せません。ここでエージェントを削除するには更新してください（Hosts…、Update…）。
@@ -18619,6 +18661,12 @@ Withdrawn by {}
 Without Hooks
 フックなし
 
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with what this host gives them.
+sudo がないため、設定はこのホストのオープンファイル数とファイル監視の上限を引き上げられません。ここのエージェントは、このホストが与える上限で起動します。
+
+Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with {} open files, and can watch as many files as this host allows.
+sudo がないため、設定はこのホストのオープンファイル数とファイル監視の上限を引き上げられません。ここのエージェントはオープンファイル {} 個で起動し、このホストが許す数だけファイルを監視できます。
+
 Word Document…
 Word文書…
 
@@ -19761,6 +19809,9 @@ olo-agent-armada には、以前の設定でここでパスワードなしの su
 
 olo-armadad and the “oa” command are already installed, active, and healthy on this host. No changes are needed — save the connection to start using it now.
 このホストには olo-armadad と “oa” コマンドがすでにインストールされ、動作していて、正常です。変更は不要です — 接続を保存すれば、すぐに使い始められます。
+
+olo-armadad gets them when it next starts.
+olo-armadad には次回の起動時に適用されます。
 
 olo-armadad running
 olo-armadad 実行中
@@ -21642,6 +21693,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} open
 {}件開いています
+
+{} open files
+オープンファイル {} 個
 
 {} out
 出力 {}
