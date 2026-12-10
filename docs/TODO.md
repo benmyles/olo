@@ -13,6 +13,164 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 10:03 to 11:09 UTC, 2026-12-10: `533911bd8` pushed; one release once everything is in; requests 109 to 117 asked; request 94 reviewed; pull request 4 merged
+
+- **Pushed at 10:09: `533911bd8`** (requests 100 and 101, and the entry
+  above). Checks exit 0 on exactly that commit; lanes ok 33 of 33 at the
+  first try; machines left 0.
+- **builders 6 and 10 stopped at 10:03** (`oa stop`, not removed) after
+  each said CLEARED; they removed their own build output (33 and 72 GB)
+  and scratch. builder-6 kept its release disk
+  (`release-fast/vm/kept/release.img`, 134 GB) for the one release.
+  builder-8 is the one builder, as Ben said at 07:35.
+- **Ben pressed "Wait for Everything" at 10:04** on the decisions pin
+  (`choose:release5:1`): no release until every request is on main, then
+  one. The lead had recommended a release now and another after 108.
+- **Ben's requests in this stretch, in his words:**
+  - 10:07 (109): "please do a pass over the agent pin
+    templates/components/skills etc that lead agents use and make sure
+    we're providing good patterns/templates so that e.g. anytime
+    something is pressed the user gets some feedback or progress
+    indicator or something like that -- i am noticing that right now a
+    lot of the widgets on there end up being press a button and no idea
+    if anything happened". Item: `pin-feedback`.
+  - 10:09 (110): "also need to be able to collapse/expand nodes in the
+    project tree". In one item with 104 (`sidebar-filter`).
+  - 10:14 (111): "also the status -> list, board, fleet views all need
+    the ability to filter + search for stuff in the view too. in fleet
+    view the default should be to not show stopped agents (but it should
+    be changeable in the filters)." Item: `status-filter`.
+  - 10:15 (112): "also the agent screens tab should scope the screens to
+    those in the project not all projects like now". 10:16 (113): "the
+    screens list also needs to support multi-select to stop/delete stuff
+    from right-click context menu on them". One item: `screens-project`,
+    begun by builder-8 at 10:38.
+  - 10:17 (114): "also if i didn't already ask for it the activity view
+    needs to support filtering/sorting/searching etc too". Item:
+    `activity-filter` (sorting landed with request 92).
+  - 10:26 (115): "also in the send message bar at the bottom where you
+    can send messages to agents/boards etc there should be a way to
+    cycle through the message history (maybe left/right arrow icon
+    buttons) to get to past inputs e.g. in case i want to e.g. re-use
+    one. it shouldn't rewind the convo or anything like that it's just
+    to easily get to past message inputs if i want". Item:
+    `message-history`.
+  - 10:48: "when i super+click on a filepath in a remote armada terminal
+    it should take me to that file path in a file manager in the
+    project". That is request 89, on main since 09:08 (`58903d410`); it
+    reaches his app with the release.
+- **builder-8's order:** 94, 112 with 113, 109, 115, 98, 114, 103, 104
+  with 110, 111, 105, 106 to 108, 117 (the AppImage on an older glibc),
+  then `lint-own-folder` and `lane-dns`.
+- **Request 94 (`pin-badges`, builder-8), READY at 10:38 as `b952d3ab4`
+  on `533911bd8`** (one commit, 38 files). A pin's kind says what it
+  waits on the person for (`pin_kinds::waiting`: a decision's questions
+  without an answer, a plan until approved); the pin counts once on the
+  Agent Pins tab in amber till its agent sets the answer; the person is
+  told once as it starts to wait and again for a new question
+  (Activity's Wants You and one note), held to the limits an ask has; a
+  project's row in the picker and `oa project list` count it too.
+  - Read by the lead: all 1,677 lines of the diff, its 26 pictures and
+    the journal's.
+  - Run by the lead in `tree-12`: test-changed exit 0 (748 passed, 0
+    failed), build exit 0, ui-lint 30 entries with 0 errors, tiled 30
+    with 0.
+  - Tried live by the lead (session `l94`, three projects, made-up
+    agents that run `oa` as themselves): the count 3, 2, none as the
+    agent set each answer; the tips; the picker's rows; the Activity
+    items and their "answered" marks; the note with DeskCalc in front.
+  - Sent back at 10:52 with five mends:
+    1. `access.rs` cleared `attention_count` of other projects for a
+       lead but not the new `pins_wanting`: alpha's lead read "beta … 1
+       need you" (seen live).
+    2. `--attention` taking over the last set's ask skipped the check of
+       3 asking pins an agent.
+    3. A question held by the ask limits was told only "at a later set":
+       beta's lead added a second question five minutes after its third
+       pin, and the person was never told of it (seen live). The daemon
+       is to tell it by itself once the limits allow. The gap was in the
+       lead's item.
+    4. With Armada in front on one project, a pin of another starting to
+       wait showed nothing on the window: no banner in four tries (a
+       probe note from another program showed), no count, the closed
+       picker unchanged. The closed picker gets an amber mark.
+    5. `oa project list` said "1 need you".
+  - The lead's four red runs, each test failing with its guarded line
+    broken and the tree put back after: an answered question still
+    waiting ("one question of two waits"); what was told never recorded
+    (the Activity item read Answered where Open was expected); the tab
+    counting a pin that asks and waits twice ("2 pins wait for you");
+    the note made for the project shown instead of another ("ci",
+    "Website" where "db", "Billing" was expected).
+- **Ben's words at 10:53 (116):** "also please review and test these
+  external contributor PRs: https://github.com/benmyles/olo/pull/4 and
+  https://github.com/benmyles/olo/pull/2 and make any fixes we need and
+  merge it when ready, solid and tested". **At 10:54 (117):** "also take
+  a look at https://github.com/benmyles/olo/issues/3 and if we can
+  accomodate without making any sacrifices and it's easy then do it".
+  **At 10:55:** "and do the housekeeping on the issues/PRs after you
+  finish the work (e.g. reply to them, close them, whatever is needed)".
+  Both are the lead's; the one release now waits for requests 86 to 117.
+- **Pull request 4 (building from source on aarch64 Fedora) merged in
+  this landing**, as a merge commit that keeps its three commits. What
+  the lead checked:
+  - Every line outside `vendor/rav1d` read (131 lines of diff over 8
+    files), and each of the three commits for anything in the history
+    that the end state lacks: nothing.
+  - `vendor/rav1d` against the crates.io package of rav1d 1.1.0 in this
+    host's registry (its SHA-256 is the checksum `Cargo.lock` had): the
+    same byte for byte, less six packaging files
+    (`.cargo_vcs_info.json`, `.github`, `.gitlab-ci.yml`, `gcovr.cfg`,
+    `retranspile.sh`, `rust-toolchain.toml`), plus
+    `src/arm/asm-offsets.h`. That header is the same as rav1d's own at
+    its `v1.1.0` tag (commit `782dab21`, which the package's own record
+    names).
+  - The linker flag: `rustc --target aarch64-unknown-linux-gnu
+    -Clinker-features=-lld` with the pinned nightly stops with the error
+    the pull request quotes, and `cargo metadata --filter-platform
+    aarch64-unknown-linux-gnu` on main stops on it too; on the merge it
+    resolves, offline and with the lock file held, for both Linux
+    targets.
+  - rav1d's arm64 assembly, by the crate's own build script on this
+    x86_64 host with clang: the published package stops at
+    `'src/arm/asm-offsets.h' file not found`; the vendored copy builds
+    all 19 objects.
+  - The Zig tarball's SHA-256 for aarch64 against ziglang.org's index:
+    the same (and x86_64's, already pinned, too).
+  - On the merge: `jato test -p olo-images` (the crate that uses rav1d)
+    16 passed, 0 failed, 5 ignored; the setup step on this machine finds
+    the library from Git LFS and does nothing; `bash -n` of both
+    scripts.
+  - Not run here: a build on an aarch64 machine (this host has none), so
+    setup's build of Ghostty's library with Zig is read, not run. The
+    contributor ran it on a Fedora 45 aarch64 machine.
+  - Known and left: as a path crate rav1d now prints its 35 compiler
+    warnings in each build that compiles it (`mp4` prints 12 the same
+    way).
+- **Pull request 2 (the pointer's stall on discrete GPUs, and smoothing
+  for 8 kHz mice): read whole, not merged yet.** On a test merge with
+  main: test-changed exit 0 (app_server and smithay: 462 passed, 0
+  failed, 28 ignored), build exit 0, ui-lint 30 entries with 0 errors,
+  tiled 30 with 0. Its new test fails against the old report count as it
+  should ("expected 6.0, got 10"). Read: the cache of cursor buffers is
+  keyed by what the pointer's pixels depend on in Olo's use (the
+  built-in cursors' buffers are kept by shape and scale, drawn whole at
+  full strength; a client's own cursor never goes on the plane), it is
+  emptied when the display's colour conversion changes, and it holds 64
+  buffers at most; the staging copy writes the same pixels the mapped
+  buffer got. This host has no GPU and its one display device has no
+  cursor plane, so the plane's own code has not run here; the lead tries
+  it next on a virtual display in a guest machine.
+- **Issue 3 (117), the cause:** the AppImage's program is the release's
+  `olo-armada`, linked on Fedora 44. Six float functions (`acosf`,
+  `acoshf`, `asinf`, `atan2f`, `coshf`, `sinhf`) got new versions in
+  glibc 2.43 and the program binds to those; nothing else it asks of
+  glibc is newer than 2.39. Item written for builder-8
+  (`appimage-glibc`, after 106 to 108): bind the six to their old
+  versions for that one program, a check in the packaging that refuses a
+  program asking for more than the floor, and the AppImage started in
+  Ubuntu 24.04 and 25.10 containers.
+
 ### 09:47 to 10:05 UTC, 2026-12-10: requests 100 and 101 land; `11e0bf239` pushed after one machine test's name lookup failed; requests 104 to 108 asked
 
 - **Pushed at 10:02: `11e0bf239`** (requests 99 and 97, `dialog-race`).
