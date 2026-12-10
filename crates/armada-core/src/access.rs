@@ -749,6 +749,7 @@ impl ArmadaEngine {
                     other.root_cwd.clear();
                     other.owner_role_handle = None;
                     other.attention_count = 0;
+                    other.pins_wanting = 0;
                 }
             }
             ResponseData::TreeManifest(manifest) => {

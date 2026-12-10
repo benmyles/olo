@@ -3137,7 +3137,7 @@ mod tests {
             app
         });
         let named = |name: &str| PinInfo { name: name.into(), title: name.into(), ..decisions(1) };
-        let waits = |name: &str| PinInfo { waits: Some(olo_armada_proto::PinWaits { on: olo_armada_proto::PinWaitsOn::Answer, open: 1, told: Default::default(), asked: None }), ..named(name) };
+        let waits = |name: &str| PinInfo { waits: Some(olo_armada_proto::PinWaits { on: olo_armada_proto::PinWaitsOn::Answer, open: 1, told: Default::default(), asked: None, tell_at: None }), ..named(name) };
         let asks = |pin: PinInfo| PinInfo { attention: Some(olo_armada_proto::PinAttention { why: "Release v2 waits for your Go".into(), by: "b-x".into(), since: 2, ask_id: "a1".into() }), ..pin };
         let badge = |pins: Vec<PinInfo>| {
             ask(&window, move |app, cx| {

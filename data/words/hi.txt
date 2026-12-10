@@ -20971,6 +20971,10 @@ other: इनमें से {n} SSH कुंजियाँ
 one: ~/.ssh में {n} दूसरी निजी कुंजी
 other: ~/.ssh में {n} दूसरी निजी कुंजियाँ
 
+{n} other projects need you
+one: {n} अन्य प्रोजेक्ट को आपकी ज़रूरत है
+other: {n} अन्य प्रोजेक्ट को आपकी ज़रूरत है
+
 {n} overdue
 one: {n} कार्य की समय सीमा बीत गई
 other: {n} कार्यों की समय सीमा बीत गई
@@ -22905,6 +22909,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 “{}” शायद बंद हो गया: Olo Rex Client इसे पुष्ट नहीं कर सका।
+
+“{}” needs you
+“{}” को आपकी ज़रूरत है
 
 “{}” no longer has a “{}” field: choose another field.
 “{}” में अब “{}” फ़ील्ड नहीं है: कोई और फ़ील्ड चुनें।

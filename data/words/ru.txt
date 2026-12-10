@@ -21301,6 +21301,12 @@ few: {n} других закрытых ключа в ~/.ssh
 many: {n} других закрытых ключей в ~/.ssh
 other: {n} другого закрытого ключа в ~/.ssh
 
+{n} other projects need you
+one: {n} другой проект ждёт вас
+few: {n} других проекта ждут вас
+many: {n} других проектов ждут вас
+other: {n} других проекта ждут вас
+
 {n} overdue
 one: {n} просроченная задача
 few: {n} просроченные задачи
@@ -23325,6 +23331,9 @@ StyledEdit не может прочитать изображение «{}».
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 «{}», возможно, закрыто: Olo Rex Client не смог это подтвердить.
+
+“{}” needs you
+«{}» ждёт вас
 
 “{}” no longer has a “{}” field: choose another field.
 У «{}» больше нет поля «{}»: выберите другое поле.

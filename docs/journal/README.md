@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-10
 
+### Armada: the closed project picker counts what other projects need
+
+*11:23* — An amber count on the closed Project picker, drawn as a tab's count: the agents and pins of the other projects that need the person (here Billing's and Docs' decisions, 2), the project shown left out. Its tip names the one project or says how many; the open menu still says each project's own. MenuField::mark in the kit (request 94).
+
+![Armada: the closed project picker counts what other projects need](2026-12-10/112313-armada-the-closed-project-picker-counts-what-oth.png)
+
 ### Armada: pins that wait for an answer are counted and told
 
 *10:34* — A decision pin with a question that has no answer, and a plan not yet approved, now count once each in amber on the Agent Pins tab, whether or not their agent asked with --attention, until the agent sets the answer. The person is told once as a pin starts to wait: an item in Activity's Wants You and one desktop note, from any project. Here three decisions of b-pay's wait in Billing, the window is behind DeskCalc, and the note for the newest says the project's name.

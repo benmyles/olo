@@ -2781,6 +2781,11 @@ impl ArmadaApp {
             if let Some(project) = self.shown_project() {
                 picker = picker.tip(projects::tip(project));
             }
+            // (The other projects that need the person, closed: their count in amber, as a
+            // tab's; their names in the menu, each row saying how many.)
+            if let Some((count, tip)) = projects::others_need(shown.iter().copied(), shown.get(idx).map(|t| t.tree_id.as_str())) {
+                picker = picker.mark(count, olo_kit::widgets::WARNING_AMBER, tip);
+            }
             col = col.child(if fit.is_empty() {
                 picker.into_element()
             } else {
@@ -7971,6 +7976,34 @@ mod tree_rows {
         ask(&window, move |app, cx| app.message(Msg::Push(Box::new(ServerPush::Event(archived))), cx));
         let again = std::iter::from_fn(|| asked.recv_timeout(WAIT).ok()).any(|r| matches!(&r, Request::ActivityList { tree_id, .. } if tree_id == "t"));
         assert!(again, "a job archived, Activity wasn't asked for again");
+        window.close();
+    }
+
+    /// The closed project picker marks, in amber, how many of the other projects' agents and
+    /// pins need the person, the project it shows left out: its tip (what agents read of
+    /// it) names the one project, or says how many; with no other project needing them, no
+    /// mark. (Fault: a decision waiting in another project was seen only by opening the
+    /// picker, request 94.)
+    #[test]
+    fn the_closed_project_picker_counts_what_other_projects_need() {
+        let (window, _asked, _dir) = app_on_a_host(1060.0, 680.0);
+        let project = |id: &str, name: &str, agents: usize, pins: usize| TreeSummary { attention_count: agents, pins_wanting: pins, ..crate::projects::test_host::project(id, name, 2) };
+        let shown = |trees: Vec<TreeSummary>, front: &'static str| {
+            ask(&window, move |app, cx| {
+                app.trees = trees;
+                app.active_tree = Some(front.into());
+                cx.invalidate();
+            });
+            let nodes = olo_kit::lint::nodes(&window);
+            let field = nodes.iter().find(|n| n.role == "ComboBox" && n.name.as_deref() == Some("Project")).expect("the project picker").clone();
+            let inside = |n: &&olo_kit_base::commands::UiNode| n.x >= field.x && n.x + n.width <= field.x + field.width && n.y >= field.y && n.y + n.height <= field.y + field.height;
+            nodes.iter().filter(|n| n.role == "Status").find(inside).map(|n| (n.value.clone().unwrap_or_default(), n.name.clone().unwrap_or_default()))
+        };
+        let (website, docs) = (project("t", "website", 1, 1), project("docs", "docs", 0, 0));
+        assert_eq!(shown(vec![website.clone(), project("billing", "billing", 2, 1), docs.clone()], "t"), Some(("3".into(), "“billing” needs you".into())), "website's own two left out");
+        assert_eq!(shown(vec![website.clone(), project("billing", "billing", 2, 1), project("docs", "docs", 0, 1)], "t"), Some(("4".into(), "2 other projects need you".into())));
+        assert_eq!(shown(vec![website.clone(), project("billing", "billing", 2, 1), docs.clone()], "billing"), Some(("2".into(), "“website” needs you".into())));
+        assert_eq!(shown(vec![website, project("billing", "billing", 0, 0), docs], "t"), None, "a mark with nothing elsewhere");
         window.close();
     }
 

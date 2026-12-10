@@ -653,18 +653,23 @@ fn show_projects(data: Option<ResponseData>) {
     // (Its lead, who a lead of another project writes to: `oa tell TREE/LEAD`.)
     let lead = |t: &olo_armada_proto::TreeSummary| t.lead.as_ref().map_or_else(|| "no lead".to_owned(), |l| format!("lead {l}"));
     let lead_w = trees.iter().map(|t| lead(t).chars().count()).max().unwrap_or(0);
-    for t in &trees {
+    // (How many of its agents run, and how many need the person: its agents and its pins.)
+    let state = |t: &olo_armada_proto::TreeSummary| {
         let running = match (t.live_agents, t.total_agents) {
             (_, 0) => "no agents".to_owned(),
             (0, _) => "none running".to_owned(),
             (live, total) if live == total => format!("{live} running"),
             (live, total) => format!("{live} of {total} running"),
         };
-        let need = match t.attention_count + t.pins_wanting {
-            0 => String::new(),
-            n => format!(", {n} need you"),
-        };
-        let line = format!("{:<name_w$}  {:<id_w$}  {:<16} {:<lead_w$}  {}", t.name, t.tree_id, format!("{running}{need}"), lead(t), t.root_cwd);
+        match t.attention_count + t.pins_wanting {
+            0 => running,
+            1 => format!("{running}, 1 needs you"),
+            n => format!("{running}, {n} need you"),
+        }
+    };
+    let state_w = trees.iter().map(|t| state(t).chars().count()).max().unwrap_or(0);
+    for t in &trees {
+        let line = format!("{:<name_w$}  {:<id_w$}  {:<state_w$}  {:<lead_w$}  {}", t.name, t.tree_id, state(t), lead(t), t.root_cwd);
         println!("{}", line.trim_end());
     }
 }

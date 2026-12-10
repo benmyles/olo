@@ -3642,7 +3642,11 @@ it.
   the menu as its choices are; `empty(text)`: what it says, dimmed as a
   hint is, with no choices ("No Project"), its menu then its actions
   alone; `tip(text)`: what its choice stands for, in more words than
-  fit),
+  fit; `mark(figures, fill, tip)`: a count on the closed field, at its
+  right before its drop-down mark, drawn as a tab's count is (one size
+  and font, `tabs::TAB_BADGE`), the choice cut short before it, `tip`
+  its own tip where the pointer rests on it and its words to agents (a
+  `Status` node): a project picker's "2 other projects need you"),
   `TextControl` (label, divider,
   the sunken well around a `TextField`), `StringView` (`dim`, `bold`;
   `line(height)` a label beside a paragraph, on its first line's
@@ -39311,6 +39315,15 @@ skill says it once.
   folders are by their agent's id, endpoints by their run's name. At
   most 40 letters of at most four bytes: 160 bytes (120 in a three-byte
   script).
+- **The other projects that need the person, on the closed picker**
+  (request 94): an amber count (`MenuField::mark`) of their agents and
+  pins that want the person (`attention_count` + `pins_wanting`), the
+  project the field shows left out, its tip naming the one project
+  ("“billing” needs you") or saying how many ("2 other projects need
+  you") (`projects::others_need`); each project's row in the open menu
+  says its own ("1 needs you"), as `oa project list` does. A lead's list
+  of the projects says none of another's (`access`: its folder, its
+  owner, both counts cleared).
 - **The window's project is its host's own**: asked for again only of
   the host it was shown on (`make_connection`), another host showing the
   one its person chose there (their profile's `active_tree`); saved
@@ -45541,7 +45554,12 @@ in it is a fixture, a demo or a painted stand-in):
   else its words, with the ask that told it): `pin_waits_told`, a
   `PinAsked` with `waits` in its payload ("waits for your answer on the
   pin …"), held to an ask's limits (`pin_ask_counted`, `PinAttention`'s
-  own) and told at a later set where they hold it; an agent's ask from
+  own); where they hold it, the daemon tells it by itself once they
+  allow (`pin_tell_held_later`: a thread a pin on the engine's clock,
+  till `pin_may_ask_at`, kept as `waits.tell_at` for `oa pin list` to
+  say "in 7 min", then all held on the pin in one ask, by its agent; at
+  its start too, for what was held as the last one ended), or a set
+  before then does; an agent's ask from
   the last `PIN_ASK_EVERY_MS` covers it, a person's own set tells nobody,
   and an `--attention` right after the set takes its tell over
   (`waits.asked`): `oa pin set … --attention` tells once. Its Activity item
@@ -46159,7 +46177,10 @@ named by its title.
 demo data. The layout lint's "Armada" is the real app on a real daemon
 of its own, in the lint's made-up home, seeded with a made-up tree (a
 lead waiting for three builders by `oa wait`, builders, a board, jobs,
-slots, a vault, two pins in the columns and a wide one of decisions):
+slots, a vault, two pins in the columns and a wide one of decisions),
+and a second project, Billing, whose decision waits on the person (the
+closed project picker's amber count; dana's profile names Website,
+which Billing comes before by name, so the window opens on Website):
 `armada-lint seed` starts and seeds it and says its process id,
 `armada-lint end PID` ends it and its agents and cancels its jobs (a
 daemon's jobs outlive it, as they're meant to: each lint left its seed's

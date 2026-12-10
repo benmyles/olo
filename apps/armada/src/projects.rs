@@ -54,6 +54,21 @@ pub(crate) fn running(tree: &TreeSummary) -> DetailText {
     DetailText { prefix: prefix.into(), status }
 }
 
+/// What the closed picker's amber mark says of the projects other than the one shown (`shown`,
+/// none with no project): how many of their agents and pins want the person, all told, and
+/// its tip: how many projects that is ("2 other projects need you"), or the one by name.
+/// None where none of them want the person.
+pub(crate) fn others_need<'a>(trees: impl IntoIterator<Item = &'a TreeSummary>, shown: Option<&str>) -> Option<(String, String)> {
+    let needing: Vec<&TreeSummary> = trees.into_iter().filter(|t| Some(t.tree_id.as_str()) != shown && t.attention_count + t.pins_wanting > 0).collect();
+    let count: usize = needing.iter().map(|t| t.attention_count + t.pins_wanting).sum();
+    let tip = match needing.as_slice() {
+        [] => return None,
+        [one] => olo_kit::tr!("“{}” needs you", name(one)),
+        many => olo_kit::words::count(many.len() as u64, "1 other project needs you", "{n} other projects need you"),
+    };
+    Some((count.to_string(), tip))
+}
+
 fn running_words(tree: &TreeSummary) -> String {
     match (tree.live_agents, tree.total_agents) {
         (_, 0) => olo_kit::words::tr("no agents").to_owned(),

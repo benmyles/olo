@@ -49,11 +49,12 @@ pub(crate) fn made(pin: &mut PinInfo) -> Result<(), String> {
 pub(crate) fn waits_set(pin: &mut PinInfo) {
     let waiting = pin.kind.as_deref().and_then(|kind| pin_kinds::waiting(kind, &pin.data));
     pin.waits = waiting.map(|w| {
-        let was = pin.waits.take().unwrap_or_else(|| olo_armada_proto::PinWaits { on: w.on, open: 0, told: Default::default(), asked: None });
+        let was = pin.waits.take().unwrap_or_else(|| olo_armada_proto::PinWaits { on: w.on, open: 0, told: Default::default(), asked: None, tell_at: None });
         let mut told = was.told;
         told.retain(|key, _| w.items.iter().any(|(k, _)| k == key));
         let asked = was.asked.filter(|id| told.values().any(|t| t == id));
-        olo_armada_proto::PinWaits { on: w.on, open: u32::try_from(w.items.len()).unwrap_or(u32::MAX), told, asked }
+        let tell_at = was.tell_at.filter(|_| w.items.iter().any(|(k, _)| !told.contains_key(k)));
+        olo_armada_proto::PinWaits { on: w.on, open: u32::try_from(w.items.len()).unwrap_or(u32::MAX), told, asked, tell_at }
     });
 }
 
@@ -92,9 +93,10 @@ impl super::ArmadaEngine {
     /// [`Self::pin_asked`] once the pin is saved. None where nothing is new; where a person
     /// set it (they know), or an ask of its agent's from the last [`PIN_ASK_EVERY_MS`]
     /// stands (that tells them), it is counted as told; where the ask limits hold it (the
-    /// pin asked lately, or its agent as often as it may: [`Self::pin_ask_counted`]), it is
-    /// told at a later set. So twenty sets in a row tell once, and a question added later
-    /// is told then.
+    /// pin asked lately, or its agent as often as it may: [`Self::pin_ask_counted`]), the
+    /// daemon tells it by itself once they allow ([`Self::pin_tell_held_later`]), or a set
+    /// before then does. So twenty sets in a row tell once, and a question added later is
+    /// told as soon as the limits allow, with no set.
     pub(super) fn pin_waits_told(&self, tree_id: &str, pin: &mut PinInfo, by: &super::activity::Actor) -> Option<super::activity::PinAsk> {
         let waiting = pin.kind.as_deref().and_then(|kind| pin_kinds::waiting(kind, &pin.data))?;
         let told = &pin.waits.as_ref()?.told;
@@ -108,7 +110,14 @@ impl super::ArmadaEngine {
             (Some(_), Some(standing)) => Some((standing, None)),
             (Some(handle), None) => match self.pin_ask_counted(tree_id, pin, handle) {
                 Ok(at) => Some((olo_armada_proto::new_id(), Some(at))),
-                Err(_) => return None,
+                Err(_) => {
+                    let at = self.pin_may_ask_at(tree_id, pin, handle);
+                    if let Some(waits) = pin.waits.as_mut() {
+                        waits.tell_at = Some(at);
+                    }
+                    self.pin_tell_held_later(tree_id, &pin.name);
+                    return None;
+                }
             },
         };
         let waits = pin.waits.as_mut()?;
@@ -116,6 +125,7 @@ impl super::ArmadaEngine {
         for (key, _) in &new {
             waits.told.insert(key.clone(), ask_id.clone());
         }
+        waits.tell_at = None;
         let (ask_id, at) = ask?;
         let at = at?;
         waits.asked = Some(ask_id.clone());
@@ -130,9 +140,10 @@ impl super::ArmadaEngine {
 
     /// The pins' waits worked out for those a daemon from before them kept (a decision, a
     /// plan, with none): counted on the tab from now, as told (what waited then is the
-    /// tab's count, not a burst of notes). As the daemon starts (`run_daemon`), its socket
-    /// bound: under the pins' writes' lock, as any write of a pin, so a set that comes
-    /// meanwhile isn't written over.
+    /// tab's count, not a burst of notes). And what the ask limits held from the person as
+    /// the last daemon ended, told once they allow ([`Self::pin_tell_held_later`]). As the
+    /// daemon starts (`run_daemon`), its socket bound: under the pins' writes' lock, as any
+    /// write of a pin, so a set that comes meanwhile isn't written over.
     pub fn take_up_waits(&self) {
         let _writing = self.pin_writes.lock().unwrap_or_else(|e| e.into_inner());
         for mut pin in self.db.pins_of_kinds_uncounted(&["decision", "plan"]).unwrap_or_default() {
@@ -142,7 +153,110 @@ impl super::ArmadaEngine {
             waits.told = waiting.into_iter().map(|(key, _)| (key, String::new())).collect();
             let _ = self.db.save_pin(&pin);
         }
+        for pin in self.db.pins_waiting().unwrap_or_default() {
+            if held(&pin) {
+                self.pin_tell_held_later(&pin.tree_id, &pin.name);
+            }
+        }
     }
+
+    /// When agent `handle`'s pin `pin` of `tree_id` may ask the person next, on the
+    /// engine's clock: now, or once the pin's own [`PIN_ASK_EVERY_MS`] since its last ask
+    /// has passed and its agent has fewer than [`PIN_ASKS_MOST`] asks in the last one
+    /// ([`Self::pin_ask_counted`]'s limits).
+    fn pin_may_ask_at(&self, tree_id: &str, pin: &PinInfo, handle: &str) -> i64 {
+        let now = self.clock_ms();
+        let own = pin.asked_at.map_or(now, |at| at + PIN_ASK_EVERY_MS);
+        let kept: Option<String> = self.db.get_meta(&crate::db::pin_asks_key(tree_id, handle)).ok().flatten();
+        let mut lately: Vec<i64> = kept.and_then(|kept| serde_json::from_str(&kept).ok()).unwrap_or_default();
+        lately.retain(|at| now - at < PIN_ASK_EVERY_MS);
+        lately.sort_unstable();
+        let agent = if lately.len() >= PIN_ASKS_MOST { lately[lately.len() - PIN_ASKS_MOST] + PIN_ASK_EVERY_MS } else { now };
+        own.max(agent).max(now)
+    }
+
+    /// What pin `name` of `tree_id` waits on that the ask limits held from the person
+    /// ([`Self::pin_waits_told`]), told by the daemon itself once they allow, with no set
+    /// of the pin: in one ask, by its agent, for all that is held then. One wait a pin, on
+    /// a thread of its own on the engine's clock (one sleep on a host), ending once nothing
+    /// is held there (told, answered, the pin gone) or the engine ends.
+    pub(super) fn pin_tell_held_later(&self, tree_id: &str, name: &str) {
+        let key = (tree_id.to_owned(), name.to_owned());
+        if !self.held_tells.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone()) {
+            return;
+        }
+        let me = self.self_weak.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let forget = |eng: &super::ArmadaEngine, key: &(String, String)| {
+            eng.held_tells.lock().unwrap_or_else(|e| e.into_inner()).remove(key);
+        };
+        let theirs = key.clone();
+        let spawned = std::thread::Builder::new().name("armada-pin-held".into()).spawn(move || {
+            // (When it last tried: held still after a try the limits allowed (the db said
+            // nothing, another ask took the place), tried again a minute on, never at once.)
+            let mut tried: Option<i64> = None;
+            loop {
+                let Some(eng) = me.upgrade() else { return };
+                // (Whether anything is held, and the wait's end if so, under the pins'
+                // writes: a hold made meanwhile finds this wait still there, or its end.)
+                let until = {
+                    let _writing = eng.pin_writes.lock().unwrap_or_else(|e| e.into_inner());
+                    let pin = eng.db.get_pin(&key.0, &key.1).ok().flatten().filter(held);
+                    let Some(pin) = pin else {
+                        forget(&eng, &key);
+                        return;
+                    };
+                    let at = eng.pin_may_ask_at(&key.0, &pin, &pin.owner);
+                    let at = tried.map_or(at, |was| at.max(was + 60_000));
+                    // (When, as `oa pin list` says it: put right where it moved.)
+                    if pin.waits.as_ref().is_some_and(|w| w.tell_at != Some(at)) {
+                        let mut pin = pin;
+                        if let Some(waits) = pin.waits.as_mut() {
+                            waits.tell_at = Some(at);
+                        }
+                        let _ = eng.db.save_pin(&pin);
+                    }
+                    eng.clock_wait_set("pin_held_tell");
+                    eng.clock_at() + std::time::Duration::from_millis(u64::try_from(at - eng.clock_ms()).unwrap_or(0))
+                };
+                drop(eng);
+                let Some(eng) = super::ArmadaEngine::when_clock_at(&me, until) else { return };
+                tried = Some(eng.clock_ms());
+                eng.pin_tell_held(&key.0, &key.1);
+            }
+        });
+        if spawned.is_err() {
+            forget(self, &theirs);
+        }
+    }
+
+    /// What pin `name` of `tree_id` waits on and the person wasn't told of, told now where
+    /// the ask limits allow (by its agent), and the pin saved and pushed where that changed
+    /// it ([`Self::pin_tell_held_later`]'s, at the end of its wait).
+    fn pin_tell_held(&self, tree_id: &str, name: &str) {
+        let writing = self.pin_writes.lock().unwrap_or_else(|e| e.into_inner());
+        let Ok(Some(mut pin)) = self.db.get_pin(tree_id, name) else { return };
+        let agent_id = self.db.get_agent(tree_id, &pin.owner).ok().map(|a| a.agent_id);
+        let by = super::activity::Actor { handle: Some(pin.owner.clone()), agent_id, ..Default::default() };
+        let before = pin.waits.clone();
+        let ask = self.pin_waits_told(tree_id, &mut pin, &by);
+        if pin.waits == before || self.db.save_pin(&pin).is_err() {
+            return;
+        }
+        drop(writing);
+        if let Some(ask) = ask {
+            self.pin_asked(tree_id, &by, name, &pin.title, &ask);
+        }
+        if let Ok(pins) = self.db.list_pins(tree_id) {
+            self.pins_pushed(tree_id, &pins);
+        }
+    }
+}
+
+/// Whether `pin` waits on the person for something they weren't told of.
+fn held(pin: &PinInfo) -> bool {
+    let Some(waits) = &pin.waits else { return false };
+    let waiting = pin.kind.as_deref().and_then(|kind| pin_kinds::waiting(kind, &pin.data)).map(|w| w.items).unwrap_or_default();
+    waiting.iter().any(|(key, _)| !waits.told.contains_key(key))
 }
 
 #[cfg(test)]
@@ -393,15 +507,15 @@ mod tests {
 
     /// The person is told once as a pin starts to wait: Activity's Wants You item, from
     /// which each app's note comes. Twenty sets in a row of the same questions tell once; a
-    /// question added later is held by the ask limits and told at a set once they allow,
-    /// never lost; an `--attention` sent right after the set (`oa pin set … --attention`)
-    /// takes its tell over, in its words, and is never refused as asked lately; a person's
-    /// own set tells nobody; a pin that waited before the daemon counted it is counted
-    /// from the start, never told. Its item is open while what it told of waits, and
-    /// answered, by the person who pressed its choice, once its agent sets that answer.
-    /// (Faults: no note for an outstanding decision, Ben 2026-12-10; a note at every set;
-    /// two notes for `oa pin set --attention`, or its ask refused; a question added later
-    /// never told.)
+    /// question added later is held by the ask limits and told by the daemon once they
+    /// allow, with no set, never lost; an `--attention` sent right after the set (`oa pin
+    /// set … --attention`) takes its tell over, in its words, and is never refused as asked
+    /// lately; a person's own set tells nobody; a pin that waited before the daemon counted
+    /// it is counted from the start, never told. Its item is open while what it told of
+    /// waits, and answered, by the person who pressed its choice, once its agent sets that
+    /// answer. (Faults: no note for an outstanding decision, Ben 2026-12-10; a note at every
+    /// set; two notes for `oa pin set --attention`, or its ask refused; a question added
+    /// later never told, or told only at a later set.)
     #[test]
     fn the_person_is_told_once_as_a_pin_starts_to_wait_and_again_for_a_new_question() {
         use olo_armada_proto::activity::{ActivityKind, ActivityState};
@@ -430,14 +544,14 @@ mod tests {
         assert!(items[0].line.ends_with("waits for your answer on the pin “db”: db?"), "{}", items[0].line);
         assert_eq!(items[0].state, ActivityState::Open);
 
-        // (A question added within the pin's ten minutes: held, not lost; told at a set
-        // once they have passed.)
+        // (A question added within the pin's ten minutes: held, not lost; told by the
+        // daemon once they have passed, with no set.)
         let two = json!({ "questions": [question("db", None), question("host", None)] });
         assert!(pin_set(&eng, &b1, "db", None, None, two.clone()).ok);
         assert_eq!(told().len(), 1, "told within the pin's ten minutes");
         assert!(!pin("db").waits.unwrap().told.contains_key("host"));
         eng.turn_clock(PIN_ASK_EVERY_MS);
-        assert!(pin_set(&eng, &b1, "db", None, None, two.clone()).ok);
+        super::super::tests::until("the held question told", 20, &|| told().len() == 2);
         let all = told();
         assert_eq!(all.len(), 2);
         assert_eq!(all[1].payload["why"], "host?", "the new question alone");
@@ -494,5 +608,54 @@ mod tests {
         assert!(pin("old").waits.is_some());
         assert_eq!(told().len(), 3);
         assert!(!wants().iter().any(|i| i.line.contains("“old”")));
+    }
+
+    /// What the ask limits hold is told by the daemon itself once they allow, with no set
+    /// of the pin: an agent's fourth pin to wait within ten minutes of its three tells is
+    /// held, and told once the first of those is ten minutes old, all it holds then in one
+    /// ask; what was held as the last daemon ended is told as it starts, once the limits
+    /// allow. (Fault: a held question was told only if its agent set the pin again, so
+    /// never where it had said its piece and waited for the answer.)
+    #[test]
+    fn what_the_ask_limits_hold_is_told_by_the_daemon_once_they_allow() {
+        use olo_armada_proto::{EventKind, PIN_ASK_EVERY_MS};
+        let (eng, dir) = test_engine();
+        eng.hold_clock();
+        let b1 = site(&eng, &dir.join("work"));
+        let told = || eng.db.list_events_since("site", 0, &[EventKind::PinAsked], 100).unwrap();
+        let pin = |name: &str| eng.db.get_pin("site", name).unwrap().unwrap();
+        let first = eng.clock_ms();
+        for name in ["a", "b", "c"] {
+            assert!(pin_set(&eng, &b1, name, Some("decision"), None, json!({ "questions": [question(name, None)] })).ok);
+            eng.turn_clock(60_000);
+        }
+        assert_eq!(told().len(), 3);
+        // (Its fourth, three minutes after the first: held, a question added meanwhile with it.)
+        assert!(pin_set(&eng, &b1, "d", Some("decision"), None, json!({ "questions": [question("d", None)] })).ok);
+        assert!(pin_set(&eng, &b1, "d", None, None, json!({ "questions": [question("d", None), question("e", None)] })).ok);
+        assert_eq!(told().len(), 3, "told past its agent's three in ten minutes");
+        let held = pin("d").waits.unwrap();
+        assert!(held.told.is_empty());
+        assert_eq!(held.tell_at, Some(first + PIN_ASK_EVERY_MS), "when, as `oa pin list` says it: ten minutes after the first of the three");
+        eng.turn_clock(PIN_ASK_EVERY_MS - 3 * 60_000);
+        super::super::tests::until("d's held questions told", 20, &|| told().len() == 4);
+        let all = told();
+        assert_eq!(all[3].payload["why"], "d? (and 1 more)", "both in one ask");
+        let d = pin("d").waits.unwrap();
+        assert_eq!((d.told.len(), d.told.get("d"), d.asked.as_ref(), d.tell_at), (2, d.told.get("e"), d.told.get("d"), None));
+
+        // (Held as the last daemon ended: its agent's three in ten minutes again (b, c, d),
+        // told as the daemon starts once one of those is ten minutes old.)
+        let mut kept = pin("a");
+        (kept.name, kept.title, kept.waits, kept.asked_at) = ("f".into(), "f".into(), None, None);
+        kept.data = json!({ "questions": [question("f", None)] });
+        super::made(&mut kept).unwrap();
+        eng.db.save_pin(&kept).unwrap();
+        eng.take_up_waits();
+        assert_eq!(told().len(), 4);
+        eng.turn_clock(60_000);
+        super::super::tests::until("f's held question told", 20, &|| told().len() == 5);
+        assert_eq!(told()[4].payload["why"], "f?");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

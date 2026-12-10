@@ -853,9 +853,15 @@ pub struct PinWaits {
     /// Each of them the person was told of, by its key ([`crate::pin_kinds::Waiting`]),
     /// with the ask that told them (its Activity item's, `pin-ask:ID`; "" where none did:
     /// a person set it, or it waited before this daemon counted it). What isn't here they
-    /// haven't been told of yet: told at a set of the pin once the ask limits allow.
+    /// haven't been told of yet: the ask limits hold it, and the daemon tells it by itself
+    /// at [`Self::tell_at`].
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub told: std::collections::BTreeMap<String, String>,
+    /// When the daemon tells the person what isn't in [`Self::told`], by its clock (ms
+    /// since the epoch): once the pin and its agent may ask again. None where nothing is
+    /// held (or a daemon from before said nothing of it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tell_at: Option<i64>,
     /// The ask its newest tell made, while it stands: an `--attention` its agent sends
     /// right after takes it over, and the person is told once.
     #[serde(default, skip_serializing_if = "Option::is_none")]

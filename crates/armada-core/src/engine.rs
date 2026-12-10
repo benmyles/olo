@@ -260,6 +260,10 @@ pub struct ArmadaEngine {
     /// end): one changing it never puts back what another changed meanwhile, a source taken
     /// off or set among it. Before the sources' own lock, never after it.
     pin_writes: Mutex<()>,
+    /// The pins (project, name) whose questions the ask limits held from the person, each
+    /// waited for on a thread of its own till they may be told
+    /// ([`Self::pin_tell_held_later`]).
+    held_tells: Mutex<std::collections::BTreeSet<(String, String)>>,
     /// The handles of this computer's apps whose Activity marks have been looked at since
     /// the daemon started ([`Self::person_of`]): the account's carried over to each once.
     marks_carried: Mutex<HashSet<String>>,
@@ -977,6 +981,7 @@ impl ArmadaEngine {
             pin_draws: pin_draw::PinDraws::default(),
             sources: Arc::default(),
             pin_writes: Mutex::new(()),
+            held_tells: Mutex::new(std::collections::BTreeSet::new()),
             marks_carried: Mutex::new(HashSet::new()),
         });
         *engine.self_weak.lock().unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&engine);
@@ -5297,6 +5302,16 @@ impl ArmadaEngine {
                             (Some(why), Some(ask)) => ask.why = why,
                             (Some(why), None) => {
                                 let now = self.clock_ms();
+                                // (No more of an agent's pins asking at once than it may have,
+                                // whichever road the ask takes.)
+                                let others: Vec<String> =
+                                    self.db.list_pins(&tree_id).map_err(dbe)?.into_iter().filter(|p| p.name != name && p.attention.as_ref().is_some_and(|a| a.by == handle)).map(|p| p.name).collect();
+                                if others.len() >= olo_armada_proto::PIN_ASKS_MOST {
+                                    return Err((
+                                        "pin_asks_full".into(),
+                                        format!("{} of your pins ask for the person already ({}): take one back first (oa pin attention {tree_id} NAME off)", others.len(), others.join(", ")),
+                                    ));
+                                }
                                 // (Sent right after the set that told the person what the pin
                                 // waits on (`oa pin set … --attention`): that ask, in these
                                 // words. They are told once.)
@@ -5304,14 +5319,6 @@ impl ArmadaEngine {
                                 if let Some(ask_id) = told {
                                     pin.attention = Some(olo_armada_proto::PinAttention { why, by: handle, since: now, ask_id });
                                 } else {
-                                    let others: Vec<String> =
-                                        self.db.list_pins(&tree_id).map_err(dbe)?.into_iter().filter(|p| p.name != name && p.attention.as_ref().is_some_and(|a| a.by == handle)).map(|p| p.name).collect();
-                                    if others.len() >= olo_armada_proto::PIN_ASKS_MOST {
-                                        return Err((
-                                            "pin_asks_full".into(),
-                                            format!("{} of your pins ask for the person already ({}): take one back first (oa pin attention {tree_id} NAME off)", others.len(), others.join(", ")),
-                                        ));
-                                    }
                                     let now = self.pin_ask_counted(&tree_id, &pin, &handle)?;
                                     let ask = olo_armada_proto::PinAttention { why, by: handle, since: now, ask_id: olo_armada_proto::new_id() };
                                     pin.asked_at = Some(now);
@@ -9870,26 +9877,32 @@ for i in range(0, len(args), 2):
     }
 
     /// `oa project list` to a lead names every project with the lead it may write to,
-    /// another's without its folder; to any other agent, its own project alone.
+    /// another's without its folder or how many of its pins want the person (a decision of
+    /// billing's waits on them: theirs to see); to any other agent, its own project alone.
+    /// (Fault: website's lead read "1 need you" of billing, from its pins.)
     #[test]
     fn a_lead_finds_each_projects_lead_in_the_project_list() {
         let (eng, dir) = test_engine();
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let cwd = dir.join("home").to_str().unwrap().to_owned();
         two_projects_with_leads(&eng, &cwd);
+        let question = serde_json::json!({ "questions": [{ "id": "db", "question": "Which database?", "choices": ["Postgres", "SQLite"] }] });
+        let decision = Request::PinSet { tree_id: "billing".into(), name: "db".into(), title: Some("Database".into()), view: None, data: Some(question), owner: None, wide: None, pictures: None, look: false, kind: Some("decision".into()) };
+        let set = eng.handle(RpcEnvelope { id: 1, caller: agent_caller(&eng, "billing", "boss"), request: decision });
+        assert!(set.ok, "{:?}", set.error);
         let list = |from: Option<(&str, &str)>| {
             let caller = from.map_or_else(CallerContext::operator, |(tree, handle)| agent_caller(&eng, tree, handle));
             match eng.handle(RpcEnvelope { id: 1, caller, request: Request::TreeList }).data {
-                Some(ResponseData::Trees(trees)) => trees.into_iter().map(|t| (t.tree_id, t.lead, t.root_cwd.is_empty())).collect::<Vec<_>>(),
+                Some(ResponseData::Trees(trees)) => trees.into_iter().map(|t| (t.tree_id, t.lead, t.root_cwd.is_empty(), t.pins_wanting)).collect::<Vec<_>>(),
                 other => panic!("{other:?}"),
             }
         };
         let person = list(None);
-        assert!(person.contains(&("billing".into(), Some("boss".into()), false)) && person.contains(&("website".into(), Some("lead".into()), false)), "{person:?}");
+        assert!(person.contains(&("billing".into(), Some("boss".into()), false, 1)) && person.contains(&("website".into(), Some("lead".into()), false, 0)), "{person:?}");
         let lead = list(Some(("website", "lead")));
-        assert!(lead.contains(&("billing".into(), Some("boss".into()), true)) && lead.contains(&("website".into(), Some("lead".into()), false)), "{lead:?}");
-        assert_eq!(list(Some(("website", "b-1"))), [("website".into(), Some("lead".into()), false)]);
-        assert_eq!(list(Some(("website", "lead-fork"))), [("website".into(), Some("lead".into()), false)]);
+        assert!(lead.contains(&("billing".into(), Some("boss".into()), true, 0)) && lead.contains(&("website".into(), Some("lead".into()), false, 0)), "{lead:?}");
+        assert_eq!(list(Some(("website", "b-1"))), [("website".into(), Some("lead".into()), false, 0)]);
+        assert_eq!(list(Some(("website", "lead-fork"))), [("website".into(), Some("lead".into()), false, 0)]);
     }
 
     /// A fork is a new agent: one named as an agent that is there is refused, and leaves it
@@ -12368,6 +12381,17 @@ for i in range(0, len(args), 2):
         let taken = wants().into_iter().find(|i| i.line.contains("“p2”")).expect("p2's ask");
         assert_eq!((taken.state, taken.answered_by), (ActivityState::Answered, None));
         assert!(ask(as_agent("b-1"), "p5", Some("look")).ok, "room again for a third");
+        // Right after a set that told the person what its pin waits on (`oa pin set …
+        // --attention`), the same three: its fourth refused. (Fault: that road skipped the
+        // count, and four of its pins asked.)
+        eng.turn_clock(olo_armada_proto::PIN_ASK_EVERY_MS);
+        let data = serde_json::json!({ "questions": [{ "id": "db", "question": "Which database?", "choices": ["Postgres", "SQLite"] }] });
+        let decision = Request::PinSet { tree_id: "website".into(), name: "p6".into(), title: Some("Database".into()), view: None, data: Some(data), owner: None, wide: None, pictures: None, look: false, kind: Some("decision".into()) };
+        assert!(eng.handle(RpcEnvelope { id: 7, caller: as_agent("b-1"), request: decision }).ok);
+        assert!(pin_of("p6").waits.is_some_and(|w| w.asked.is_some()), "the set told the person");
+        let full = ask(as_agent("b-1"), "p6", Some("Pick before the 3 pm call"));
+        assert_eq!(full.error_code.as_deref(), Some("pin_asks_full"), "{:?}", full.error);
+        assert!(pin_of("p6").attention.is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 

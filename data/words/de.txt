@@ -20971,6 +20971,10 @@ other: davon {n} SSH-Schlüssel
 one: {n} weiterer privater Schlüssel in ~/.ssh
 other: {n} weitere private Schlüssel in ~/.ssh
 
+{n} other projects need you
+one: {n} anderes Projekt braucht Sie
+other: {n} andere Projekte brauchen Sie
+
 {n} overdue
 one: {n} überfällig
 other: {n} überfällig
@@ -22905,6 +22909,9 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 „{}“ wurde vielleicht geschlossen: Olo Rex Client konnte es nicht bestätigen.
+
+“{}” needs you
+„{}“ braucht Sie
 
 “{}” no longer has a “{}” field: choose another field.
 „{}“ hat kein Feld „{}“ mehr: Wählen Sie ein anderes Feld.

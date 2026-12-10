@@ -20971,6 +20971,10 @@ other: {n} delas chaves SSH
 one: {n} outra chave privada em ~/.ssh
 other: {n} outras chaves privadas em ~/.ssh
 
+{n} other projects need you
+one: {n} outro projeto precisa de você
+other: {n} outros projetos precisam de você
+
 {n} overdue
 one: {n} em atraso
 other: {n} em atraso
@@ -22905,6 +22909,9 @@ Endereço de convidado “{}” inválido. Use nome@example.org e separe vários
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 “{}” pode ter fechado: o Olo Rex Client não conseguiu confirmar.
+
+“{}” needs you
+“{}” precisa de você
 
 “{}” no longer has a “{}” field: choose another field.
 “{}” não tem mais um campo “{}”: escolha outro campo.

@@ -20971,6 +20971,10 @@ other: waarvan {n} SSH-sleutels
 one: {n} andere privésleutel in ~/.ssh
 other: {n} andere privésleutels in ~/.ssh
 
+{n} other projects need you
+one: {n} ander project heeft u nodig
+other: {n} andere projecten hebben u nodig
+
 {n} overdue
 one: {n} te laat
 other: {n} te laat
@@ -22905,6 +22909,9 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 ‘{}’ is misschien gesloten: Olo Rex Client kon het niet bevestigen.
+
+“{}” needs you
+‘{}’ heeft u nodig
 
 “{}” no longer has a “{}” field: choose another field.
 ‘{}’ heeft geen veld ‘{}’ meer: kies een ander veld.

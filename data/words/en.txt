@@ -6933,6 +6933,7 @@ your own picture
 {n} of Fedora {} updates are waiting: install them first, in Updates.
 {n} of them SSH keys
 {n} other private keys in ~/.ssh
+{n} other projects need you
 {n} overdue
 {n} packages
 {n} packs as sent, by their checksums
@@ -7563,6 +7564,7 @@ your own picture
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 “{}” isn’t taking this computer’s connection. On the phone, open its Bluetooth settings and tap this computer’s name there; if it isn’t listed, pair the two again.
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
+“{}” needs you
 “{}” no longer has a “{}” field: choose another field.
 “{}” no longer updates itself, until its updates are resumed.
 “{}” no longer updates itself.

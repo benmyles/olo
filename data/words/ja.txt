@@ -20806,6 +20806,9 @@ other: うち {n} 件は SSH 鍵
 {n} other private keys in ~/.ssh
 other: ~/.ssh 内のほかの秘密鍵 {n} 個
 
+{n} other projects need you
+other: 他の {n} 件のプロジェクトが対応を待っています
+
 {n} overdue
 other: 期限超過 {n} 件
 
@@ -22695,6 +22698,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 「{}」は閉じた可能性があります：Olo Rex Client が確認できませんでした。
+
+“{}” needs you
+「{}」が対応を待っています
 
 “{}” no longer has a “{}” field: choose another field.
 「{}」にはもう「{}」フィールドがありません。別のフィールドを選んでください。

@@ -48,8 +48,8 @@ const TAB_DOT: f32 = super::LIGHT;
 /// (A 14-point disc, its figures on the name's baseline, filled the tab's
 /// face nearly top to bottom with a point more of it over a figure than
 /// under it: Ben, 2026-12-10.)
-const TAB_BADGE: f32 = m::MARK_SIZE;
-const TAB_BADGE_FONT_SIZE: f32 = 10.0;
+pub(crate) const TAB_BADGE: f32 = m::MARK_SIZE;
+pub(crate) const TAB_BADGE_FONT_SIZE: f32 = 10.0;
 
 fn tab_badge_width(badge: Option<&(SharedString, olo_theme::Rgba)>) -> f32 {
     badge.map_or(0.0, |(text, _)| TAB_DOT_GAP + style::count_width(text, TAB_BADGE, TAB_BADGE_FONT_SIZE))

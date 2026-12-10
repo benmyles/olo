@@ -343,10 +343,16 @@ pub fn print(pins: &[PinInfo]) {
                 (_, n) => format!("waits for the person’s answers to {n} questions"),
             };
             let untold = usize::try_from(w.open).unwrap_or(usize::MAX).saturating_sub(w.told.len());
+            // (When the daemon tells them, by its clock; a daemon from before says nothing.)
+            let when = match w.tell_at.map(|at| (at - olo_armada_proto::now_ms() + 59_999) / 60_000) {
+                Some(min) if min <= 0 => " now".to_owned(),
+                Some(min) => format!(" in {min} min"),
+                None => String::new(),
+            };
             let told = match untold {
                 0 => String::new(),
-                1 => " (1 not told yet: told at a later set, once the pin may ask again)".to_owned(),
-                n => format!(" ({n} not told yet: told at a later set, once the pin may ask again)"),
+                1 => format!(" (1 not told yet: the daemon tells the person{when}, once the pin and its agent may ask again)"),
+                n => format!(" ({n} not told yet: the daemon tells the person{when}, once the pin and its agent may ask again)"),
             };
             println!("    {what}{told}");
         }

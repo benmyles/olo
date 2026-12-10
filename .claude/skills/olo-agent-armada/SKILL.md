@@ -516,9 +516,10 @@ you do with your own rights, and you set the pin to say what became of it.
 amber, until you set the answer (their press doesn't end it, nor their looking), and they are told
 once when it starts to wait (an item of Activity's Wants You, and one desktop note), and again for
 a question you add later, never for the same one. That tell is held to an ask's limits (below): one
-held is told at a later set once they allow, and the pin is counted all the while. A question is
+held is told by the daemon itself once they allow, with no set of yours, all that is held on the pin
+in one tell, and the pin is counted all the while. A question is
 known by its `id` (else its words). A person's own set tells nobody. `oa pin list` says what each
-pin waits on, and whether all of it was told. `alert`, `job`, `checklist` and a pin of no kind
+pin waits on, whether all of it was told, and in how many minutes the daemon tells the rest. `alert`, `job`, `checklist` and a pin of no kind
 never wait: they ask only as you ask (`--attention WHY` on a set or data: one ask a pin in 10
 minutes, 3 asking pins an agent); a press that reached you, the person's Got It or your
 `--attention off` ends it.

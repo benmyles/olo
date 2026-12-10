@@ -734,6 +734,18 @@ oa pin set website burndown --title "Burn Down" --owner lead \
 oa pin set website decisions --title "Decisions" --owner lead --wide on \
   --view '{"type":"grid","columns":[{"title":"Decision","share":2},{"title":"Why it waits on you","share":3},{"title":"","width":200}],"rows":"{{decisions}}"}' \
   --data '{"decisions":[{"key":"d1","cells":["Stripe or Adyen for EU cards?",{"text":"b-api’s EU card payments wait on it; its Stripe client is half written.","dim":true},[{"type":"button","label":"Stripe","action":"stripe"},{"type":"button","label":"Adyen","action":"adyen"}]]},{"key":"d2","cells":["Load test at 2k rps before the launch",{"text":"The checkout page’s p99 is unknown above 400 rps.","dim":true},[{"type":"button","label":"Approve","action":"approve"},{"type":"button","label":"Decline","action":"decline"}]]}]}'
+# (A second project, Billing, whose decision waits on the person: the closed project
+# picker's amber count of what other projects need, in every window the lint looks at
+# (request 94). Its agent saved, never started; the person's own set, counted and told
+# nobody. Billing comes before Website by name, so dana's profile names Website, as the
+# person's choice there: the window opens on it.)
+mkdir -p "$HOME/src/billing"
+oa project create Billing --folder "$HOME/src/billing"
+oa agent add billing b-pay --cli command --cwd "$HOME/src/billing" --tag builder
+oa pin set billing refunds --title "Refunds" --owner b-pay --kind decision \
+  --data '{"questions":[{"id":"window","question":"Refund window: 14 or 30 days?","choices":["14 days","30 days"]}]}'
+ARMADA_BIN="$host" "$(dirname "$0")/armada-people" does dana profile_save '{"profile":{"handle":"dana","active_tree":"website"}}' >>"$state/people.log" 2>&1 ||
+  { failed=$((failed + 1)); echo "armada-lint: failed: dana's profile naming Website, so the window may open on Billing" >&2; }
 # (ARMADA_LINT_CUT_OFF set: b-docs cut off from the daemon, its sockets' folder removed four
 # times within a minute, past the three the daemon makes again: its row, the sidebar's line
 # and Activity's item, for the lint's "Armada's Agent Cut Off". The folder is the one

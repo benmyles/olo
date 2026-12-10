@@ -20806,6 +20806,9 @@ other: 그중 SSH 키 {n}개
 {n} other private keys in ~/.ssh
 other: ~/.ssh의 다른 개인 키 {n}개
 
+{n} other projects need you
+other: 다른 프로젝트 {n}개가 응답을 기다림
+
 {n} overdue
 other: 기한 지남 {n}건
 
@@ -22695,6 +22698,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 ‘{}’이(가) 닫혔을 수 있습니다: Olo Rex Client가 확인하지 못했습니다.
+
+“{}” needs you
+‘{}’이(가) 응답을 기다림
 
 “{}” no longer has a “{}” field: choose another field.
 “{}”에 더 이상 “{}” 필드가 없습니다. 다른 필드를 선택하세요.

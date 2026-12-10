@@ -20806,6 +20806,9 @@ other: 其中 {n} 个是 SSH 密钥
 {n} other private keys in ~/.ssh
 other: ~/.ssh 中的 {n} 个其他私钥
 
+{n} other projects need you
+other: 另有 {n} 个项目需要你处理
+
 {n} overdue
 other: {n} 项已逾期
 
@@ -22695,6 +22698,9 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 “{}”可能已关闭：Olo Rex Client 无法确认。
+
+“{}” needs you
+“{}”需要你处理
 
 “{}” no longer has a “{}” field: choose another field.
 “{}”已不再有“{}”字段：请选择另一个字段。

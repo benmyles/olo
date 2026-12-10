@@ -20971,6 +20971,10 @@ other: {n} de ellos claves SSH
 one: {n} otra clave privada en ~/.ssh
 other: {n} otras claves privadas en ~/.ssh
 
+{n} other projects need you
+one: {n} proyecto más te necesita
+other: {n} proyectos más te necesitan
+
 {n} overdue
 one: {n} vencida
 other: {n} vencidas
@@ -22905,6 +22909,9 @@ No se reconoce la hora «{}». Prueba con 14:30 o 2:30 PM.
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 «{}» puede que se haya cerrado: Olo Rex Client no pudo confirmarlo.
+
+“{}” needs you
+«{}» te necesita
 
 “{}” no longer has a “{}” field: choose another field.
 «{}» ya no tiene un campo «{}»: elige otro campo.

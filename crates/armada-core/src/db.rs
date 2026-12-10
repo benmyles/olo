@@ -1164,6 +1164,14 @@ impl Db {
         Ok(rows.iter().filter_map(|json| serde_json::from_str(json).ok()).collect())
     }
 
+    /// Pins that wait on the person ([`olo_armada_proto::PinInfo::waits`]), every project's.
+    pub fn pins_waiting(&self) -> Result<Vec<olo_armada_proto::PinInfo>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare("SELECT pin_json FROM pins WHERE json_extract(pin_json, '$.waits') IS NOT NULL")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
+        Ok(rows.iter().filter_map(|json| serde_json::from_str(json).ok()).collect())
+    }
+
     /// How many pins of each project want the person ([`olo_armada_proto::PinInfo::wants_person`]):
     /// its agent asks, or it waits on them.
     pub fn pins_wanting_by_tree(&self) -> Result<HashMap<String, usize>, DbError> {
