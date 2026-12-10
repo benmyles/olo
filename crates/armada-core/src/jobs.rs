@@ -398,6 +398,16 @@ impl JobRunner {
         self.coord.1.notify_all();
     }
 
+    /// Every thread a test holds at a point let go, and any that comes to one of those
+    /// points after passes: what a failing test leaves held.
+    #[cfg(test)]
+    pub(crate) fn let_go_all(&self) {
+        for held in self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).holds.values_mut() {
+            *held = (true, true);
+        }
+        self.coord.1.notify_all();
+    }
+
     /// `told` is told of each job's end, once, after its record is saved (on the job's thread).
     pub fn on_job_end(&self, told: JobEnd) {
         self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).told = Some(told);
@@ -3193,7 +3203,19 @@ mod tests {
         let job = ask(&runner, "ending", "@olo-test", "exit 0", false, None);
         assert!(runner.reached("ending", Point::Finishing, 10), "its end never came");
         runner.hold_at(&job.job_id, Point::Cancelling);
+        // (A failure in the scope lets every hold go as it unwinds, before the scope waits
+        // for its threads. The cancel held at its write was otherwise waited for for good:
+        // with descriptors scarce the test failed in it and ran on till it was ended by hand.)
+        struct LetGoFailing<'a>(&'a JobRunner);
+        impl Drop for LetGoFailing<'_> {
+            fn drop(&mut self) {
+                if std::thread::panicking() {
+                    self.0.let_go_all();
+                }
+            }
+        }
         std::thread::scope(|s| {
+            let _failing = LetGoFailing(&runner);
             let cancelling = s.spawn(|| runner.cancel(&job.job_id));
             assert!(runner.reached(&job.job_id, Point::Cancelling, 10), "the cancel never came to its write");
             runner.let_go("ending", Point::Finishing);
