@@ -5655,8 +5655,15 @@ it.
   A tab's mark is the status light itself at its own size (`LIGHT`, 8
   points): the waiting light a ring, a failure a red square, so the
   two differ by shape as by colour. `TabView::badges(badges)` places a
-  compact pill badge (14 pt tall, bold 10 pt count/label in `ink_on(fill)`,
-  6 pt after the tab's name) where a tab needs an attention count rather
+  count in a disc (`style::count`: as tall as a check box's mark,
+  `MARK_SIZE`, bold 10 pt figures in `ink_on(fill)`, `MARK_GAP` after the
+  tab's name, its middle on the middle of the name's capitals, the
+  figures in its middle by their own height, round for one figure and
+  longer by each figure more, `style::count_width`; the segmented
+  control's count is drawn by the same two, in its own 14 pt disc; Ben,
+  2026-12-10, of a 14 pt disc whose figures stood on the name's baseline:
+  "more space on the top of the badge circle than the bottom and makes it
+  too big for the tab") where a tab needs an attention count rather
   than a plain dot (e.g. Agent Armada's pending approvals and provider
   warnings); its width is included in `places()` alongside `lights`.
   **A count is never left unexplained:** `badge_tips(tips)` says what
