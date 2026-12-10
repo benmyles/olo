@@ -593,9 +593,11 @@ impl PersonsDialog {
 /// was drawn again; its Return chose "No, exit", and the agent exited). Antigravity is at
 /// its prompt only at rest, so what is sent to it while it works waits for its turn's end.
 /// A harness the shared reader doesn't read (Pi, a command), as it always was: each road's
-/// own conditions alone.
+/// own conditions alone; but never into a chooser at Pi's foot, a marked numbered row with
+/// no prompt of Pi's under it (`harness::pi_chooser_at_foot`), where a message's Return
+/// would pick a choice (pi-quoted-box: such a row was read as Pi's prompt).
 fn daemon_may_type(cli: CliKind, screen: &str, unfaint: &str, record: &AgentState) -> bool {
-    let Some(agent) = crate::harness::screen_agent(cli) else { return true };
+    let Some(agent) = crate::harness::screen_agent(cli) else { return !(cli == CliKind::Pi && crate::harness::pi_chooser_at_foot(screen)) };
     olo_agent_screen::field_empty_drawn(agent, screen, unfaint) && PersonsDialog::on_screen(cli, screen).is_none() && PersonsDialog::in_record(record).is_none()
 }
 
@@ -18776,6 +18778,104 @@ exec cat > "$PWD/keys""#;
         }
         assert_eq!(std::fs::read_to_string(work.join("keys")).unwrap_or_default(), "", "typed at");
         assert!(!events_of(&eng, EventKind::ApprovalResolved).iter().any(|e| e.handle.as_deref() == Some("pi-1")), "answered");
+        let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "pi-1".into(), tree_subtree: false } });
+        ended(eng);
+    }
+
+    /// A Pi agent, `pi-1` below `lead`, whose run is the tests' fake that shows what it is
+    /// given (`SHOWS`: what is typed is kept in its folder's `keys`), begun, its terminal
+    /// 24 rows: its folder.
+    fn pi_showing(eng: &Arc<ArmadaEngine>, dir: &std::path::Path) -> PathBuf {
+        with_fake_claude(eng, dir, SHOWS, Default::default(), Vec::new());
+        eng.agy_auth.override_cli(CliKind::Pi, dir.join("fake-claude"));
+        let work = dir.join("pi");
+        std::fs::create_dir_all(&work).unwrap();
+        let mut pi = AgentManifest::minimal("site", "pi-1", CliKind::Pi, work.to_string_lossy());
+        pi.parent_handle = Some("lead".into());
+        let made = ask(eng, &CallerContext::operator(), Request::AgentUpsert { manifest: pi, start_now: true });
+        assert!(made.ok, "{:?}", made.error);
+        until("its run begun", 30, &|| eng.ptys.get("site", "pi-1").is_some());
+        let resized = ask(eng, &CallerContext::operator(), Request::PtyResize { tree_id: "site".into(), handle: "pi-1".into(), cols: 120, rows: 24, cell_w: 9, cell_h: 18 });
+        assert!(resized.ok, "{:?}", resized.error);
+        work
+    }
+
+    /// `text` at the foot of a 24-row terminal, its last line on its last row.
+    fn at_foot(text: &str) -> String {
+        format!("{}{text}", "\n".repeat(24usize.saturating_sub(text.lines().count())))
+    }
+
+    /// Three looks of the watch, from now.
+    fn three_looks(eng: &Arc<ArmadaEngine>) {
+        for _ in 0..3 {
+            let at = eng.monitor_heartbeat_ms.load(Ordering::Relaxed);
+            until("a look of the watch", 10, &|| eng.monitor_heartbeat_ms.load(Ordering::Relaxed) != at);
+        }
+    }
+
+    /// A message from sam, a person, to `pi-1`: its receipt.
+    fn sent_to_pi(eng: &Arc<ArmadaEngine>, text: &str) -> SendReceipt {
+        let selector = TargetSelector { tree_id: "site".into(), handles: vec!["pi-1".into()], ..Default::default() };
+        let sent = ask(eng, &CallerContext::operator(), Request::Send { selector, text: text.into(), envelope: sam(), pin: false, place: None, about: None, files: Vec::new() });
+        match sent.data {
+            Some(ResponseData::Receipts(mut receipts)) if receipts.len() == 1 => receipts.remove(0),
+            other => panic!("no receipt: {other:?} {:?}", sent.error),
+        }
+    }
+
+    /// A Pi agent that quotes a dialog's words over its prompt is at its prompt, and a
+    /// message to it is typed. A box at its foot, no prompt of Pi's under it, is still its
+    /// box, read whole (its first choice marked with the mark Pi's prompt is read by), and a
+    /// message waits on it, nothing typed. (The fault: the quote was read as a box from
+    /// Pi's last 28 rows, and every message to it was held till the words scrolled away. The
+    /// same reading in this host's older daemon kept its lead's notes from a builder seven
+    /// hours.)
+    #[test]
+    fn a_pi_agent_quoting_a_dialog_over_its_prompt_is_given_its_message() {
+        let (eng, dir) = test_engine();
+        let work = pi_showing(&eng, &dir);
+        let stored = || eng.db.get_agent("site", "pi-1").unwrap();
+        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
+        show(&work, 0, &at_foot(&format!("● Codex stopped on this, and I left it for you:\n\n{}\n\nNothing else is waiting.\n❯ ", codex_box("make deploy-two"))));
+        three_looks(&eng);
+        let given = sent_to_pi(&eng, "ana-asks-for-the-notes");
+        assert_ne!(given.status, DeliveryStatus::HeldWaitingApproval, "{given:?}");
+        assert_eq!(stored().state, AgentState::Idle);
+        until("the message typed", 30, &|| keys().contains("ana-asks-for-the-notes"));
+
+        show(&work, 1, &at_foot(&codex_box("make deploy-three").replace("› 1.", "❯ 1.")));
+        until("read as its box", 30, &|| matches!(&stored().state, AgentState::WaitingApproval(b) if b.command.as_deref() == Some("make deploy-three")));
+        let AgentState::WaitingApproval(read) = stored().state else { unreachable!() };
+        assert!(!read.unread && read.choices.iter().map(|c| c.index).eq([1, 2, 3]), "{read:?}");
+        let held = sent_to_pi(&eng, "sam-asks-again");
+        assert_eq!(held.status, DeliveryStatus::HeldWaitingApproval, "{held:?}");
+        three_looks(&eng);
+        assert!(!keys().contains("sam-asks-again"), "typed at its box: {}", keys());
+        assert!(!events_of(&eng, EventKind::ApprovalResolved).iter().any(|e| e.handle.as_deref() == Some("pi-1")), "answered");
+        let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "pi-1".into(), tree_subtree: false } });
+        ended(eng);
+    }
+
+    /// A chooser at Pi's foot, a marked numbered row with no box's words, is no prompt of
+    /// Pi's: the agent isn't idle there, a message sent is kept and nothing is typed, and it
+    /// is typed once Pi's prompt is back. (Before, the marked row was read as Pi's prompt:
+    /// idle, and a message typed there, its Return picking the chooser's choice.)
+    #[test]
+    fn a_chooser_at_pis_foot_is_typed_nothing() {
+        let (eng, dir) = test_engine();
+        let work = pi_showing(&eng, &dir);
+        let stored = || eng.db.get_agent("site", "pi-1").unwrap();
+        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
+        show(&work, 0, &at_foot("● Which file shall I open?\n\n❯ 1. notes.md\n  2. plan.md\n  3. todo.md"));
+        three_looks(&eng);
+        let kept = sent_to_pi(&eng, "dana-asks-for-the-plan");
+        assert!(matches!(kept, SendReceipt { status: DeliveryStatus::StoredInInbox, kept_because: Some(olo_armada_proto::KeptBecause::NoPrompt), .. }), "{kept:?}");
+        three_looks(&eng);
+        assert_eq!(keys(), "", "typed into the chooser");
+        assert_ne!(stored().state, AgentState::Idle);
+
+        show(&work, 1, &at_foot("● Opened notes.md.\n❯ "));
+        until("typed at its prompt", 30, &|| keys().contains("dana-asks-for-the-plan"));
         let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "pi-1".into(), tree_subtree: false } });
         ended(eng);
     }

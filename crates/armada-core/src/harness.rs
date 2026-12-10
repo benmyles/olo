@@ -2029,10 +2029,8 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
                 || t.contains("⠼")
                 || t.contains("⠴")
         });
-        let at_prompt = tail_lines.iter().any(|l| {
-            let t = l.trim();
-            t == ">" || t == "❯" || t.starts_with("> ") || t.starts_with("❯ ") || t.contains("Enter to send")
-        });
+        // (A marked choice is no prompt: a chooser at its foot reads as at work, never idle.)
+        let at_prompt = tail_lines.iter().any(|l| pi_prompt_row(l));
         if active_spinner {
             (AgentState::Working, compacted)
         } else if at_prompt {
@@ -2045,11 +2043,50 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
     }
 }
 
+/// Whether `row` is Pi's own prompt, as Pi's screen is read here: `>` or `❯` alone or with
+/// what is typed after it, or its "Enter to send" line. Never a marked choice, the mark
+/// followed by its number ("❯ 1. notes.md"): that row is a box's or a menu's, and nothing is
+/// typed at it. Its prompt as the screen is read, not seen on a real Pi's screen: no capture
+/// of one is in the tree.
+pub(crate) fn pi_prompt_row(row: &str) -> bool {
+    let t = row.trim();
+    if t == ">" || t == "❯" || t.contains("Enter to send") {
+        return true;
+    }
+    t.strip_prefix("> ").or_else(|| t.strip_prefix("❯ ")).is_some_and(|rest| !numbered_choice(rest))
+}
+
+/// Whether `rest` begins as a numbered choice does: its number, a dot and a space.
+fn numbered_choice(rest: &str) -> bool {
+    rest.trim_start().split_once('.').is_some_and(|(number, after)| !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()) && after.starts_with(' '))
+}
+
+/// Whether Pi's `screen` shows a chooser at its foot: a marked choice ("❯ 1. notes.md", the
+/// mark its prompt is read by, then a number) among its last 8 rows with words, with no
+/// prompt row of Pi's under it. Nothing is typed there: a message's Return would pick.
+pub(crate) fn pi_chooser_at_foot(screen: &str) -> bool {
+    let rows: Vec<&str> = screen.lines().filter(|l| !l.trim().is_empty()).collect();
+    let foot = &rows[rows.len().saturating_sub(8)..];
+    let under = foot.iter().rposition(|row| pi_prompt_row(row)).map_or(foot, |at| &foot[at + 1..]);
+    under.iter().any(|row| {
+        let t = row.trim();
+        t.strip_prefix("> ").or_else(|| t.strip_prefix("❯ ")).is_some_and(numbered_choice)
+    })
+}
+
 /// Extract a structured [`ApprovalBox`] (tool, command, choices with `changes_mode` flags).
 /// Requires genuine harness approval chrome so regular numbered lists in assistant output
 /// can NEVER falsely trigger Auto Approve!
 fn extract_approval_box(screen_text: &str) -> Option<ApprovalBox> {
-    let lines: Vec<&str> = screen_text.lines().rev().take(28).collect::<Vec<_>>().into_iter().rev().collect();
+    let mut lines: Vec<&str> = screen_text.lines().rev().take(28).collect::<Vec<_>>().into_iter().rev().collect();
+    // (Above Pi's own prompt is history: what it said, a dialog quoted among it, never a box
+    // standing now, as the shared reader reads the three it knows. A box is read from the rows
+    // under its last prompt row; where no prompt row is read, from them all, as before. A
+    // quoted dialog over its prompt was read as a box, and every message to it held till
+    // the words scrolled away, 2026-12-10.)
+    if let Some(at) = lines.iter().rposition(|row| pi_prompt_row(row)) {
+        lines = lines.split_off(at + 1);
+    }
     let tail = lines.join("\n");
     let lower = tail.to_ascii_lowercase();
     let has_prompt_chrome = lower.contains("do you want to proceed")

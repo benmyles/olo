@@ -39184,7 +39184,23 @@ first, and from its screen where it says nothing:
   above them, a numbered list over it taken in), its box is
   `ApprovalBox::unread` in its screen's words: no choices, nothing
   typed, `box_unread`, never guessed (box-mends: a tall terminal's box
-  had its 2 read as choice 1 and its No as choice 2). A choice the reader can't name
+  had its 2 read as choice 1 and its No as choice 2). Pi's reader
+  reads a box only from the rows under Pi's last prompt row
+  (`harness::pi_prompt_row`: `>` or `❯` alone or with typed words
+  after it, or a line with "Enter to send"; a marked choice such as
+  `❯ 1. notes.md` is not a prompt row). The rows above that prompt are
+  history, so a dialog Pi quotes over its prompt is not a box, and
+  messages to Pi are typed as usual (pi-quoted-box: before, a quoted
+  dialog in Pi's last 28 rows held every message to it until the words
+  scrolled away). The daemon types nothing into a chooser at Pi's
+  foot: a marked numbered row among its last 8 rows with words and no
+  Pi prompt row under it (`harness::pi_chooser_at_foot`, checked in
+  `daemon_may_type`), and Pi's state there is working, not idle. A known
+  risk, not run with a real Pi: these prompt shapes come from the
+  tree, not from a capture of a real Pi's screen. If a real Pi draws a
+  dialog above a prompt row that is still shown, the daemon reads Pi
+  as idle and types the next message into that dialog, and the
+  message's Return picks the dialog's marked choice. A choice the reader can't name
   (`ChoiceKind::Other`) is pressed only with `--allow-mode-change`.
 - **Auto Approve's countdown** (ARMADA-HOST-4 B3; `auto_answer.rs`).
   Each box Auto Approve may answer is answered after the agent's own
