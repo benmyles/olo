@@ -358,6 +358,7 @@ Agent sessions
 Agent settings
 Agent started.
 Agent stopped.
+Agent: {}
 Agents
 Agents & Jobs
 Agents Sidebar
@@ -416,6 +417,7 @@ Allow This Terminal
 Allow This Terminal lets it add and change items without asking until Passwords locks.
 Allow it on the phone
 Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
+Allow rule
 Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
 Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}.
 Allow {} to add an item to {}?
@@ -515,6 +517,10 @@ Answer questions about your calendars
 Answer questions in the command palette
 Answer sent.
 Answered
+Answered by Auto Approve
+Answered by Auto Approve, {}
+Answered by an allow rule
+Answered by an allow rule, {}
 Answered by {}
 Answered by {}, {}
 Answered {}
@@ -676,6 +682,7 @@ Attach Link
 Attach Link…
 Attach a file or a link
 Attach what's on the clipboard
+Attached files: {}
 Attaching terminal stream…
 Attachments
 Attach…
@@ -996,6 +1003,7 @@ Checking your password…
 Checking {}…
 Checking…
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
+Choice {}
 Choices
 Choose
 Choose All
@@ -1607,6 +1615,7 @@ Disks plugged in
 Dismiss {n} Items
 Dismiss {n} Items…
 Dismiss {n} items?
+Dismissed
 Dismissed {n} items.
 Display
 Display Name
@@ -1876,6 +1885,7 @@ Everything Else
 Everything else's brightness
 Everything it needs looked for, in {}.
 Exit code
+Exit code {}
 Exited ({})
 Exited with status {}.
 Expand
@@ -2038,7 +2048,9 @@ Folder
 Folder limits no longer kept: {}
 Folder limits taken out.
 Folder taken
+Folder trust
 Folder:
+Folder: {}
 Folders and files, separated by commas: ~/ is your home folder, **/ anywhere, * any name.
 Folders are kept in step only from a host reached over SSH, which {} isn’t.
 Folders by Name, Files by Date
@@ -2528,6 +2540,7 @@ Its accounts are paused
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 Its app password isn’t in the keyring: remove it and add it again.
 Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
+Its box was taller than its terminal shows.
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Its check’s reason: {}.
 Its click is its own: a resting palm can't press.
@@ -2667,6 +2680,7 @@ Kept after restart
 Kept folders land in: {}
 Kept for this computer and set again at every start.
 Kept in step with network time servers.
+Kept message
 Kept on this computer.
 Kept on this computer; made in 1Password once you sync an account.
 Kept on {}
@@ -2723,6 +2737,7 @@ Last backed up whole {}
 Last backed up {}
 Last clean-up
 Last day
+Last lines on screen
 Last used
 Last: {}, {} new or changed, {} new, took {}.
 Lately
@@ -2904,6 +2919,7 @@ Looks like {} × {}
 Loss:
 Lost the connection to the host
 Lost the connection to {}
+Lost when the host’s Olo Agent Armada restarted.
 Lost, by its count
 Low
 Low Latency
@@ -3136,6 +3152,10 @@ Move to {}
 Move undone
 Move {} to another host
 Move {} to {}
+Moved to Blocked
+Moved to Decisions
+Moved to Doing
+Moved to Up Next
 Moved to {}
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
@@ -3614,6 +3634,7 @@ Offset
 Older Versions…
 Older ones go, and the space only they took is freed, once a day. Delete any yourself under Backups.
 Oldest first
+Oldest kept message
 Olo
 Olo Agent Armada
 Olo Agent Armada binaries and systemd units have been removed. The olo-agent-armada account and /home/olo-agent-armada were kept as requested.
@@ -3883,6 +3904,7 @@ Overview
 Overview of every window
 Overwrite the old data with zeros (slow)
 Owner
+Owner: {}
 PDF…
 PHP
 Pacing
@@ -4088,6 +4110,8 @@ Press both buttons for a middle click
 Press speed:
 Press {} for the next: {}.
 Press 🌐 alone to show emoji
+Pressed “{}”
+Pressed “{}” on the pin “{}”
 Pressure
 Previous
 Previous Action
@@ -4152,6 +4176,7 @@ Protocol Buffers
 Provider
 Provider busy · retry {}s
 Provider:
+Provider: {}
 Providers
 Purple
 Put AppImages in ~/AppImages
@@ -4206,6 +4231,7 @@ Read
 Read Quota Now
 Read and set the clipboard
 Read every byte the backups chosen need back from where they’re kept, and check each piece, as a restore would
+Read from the screen (the harness’s hook didn’t report it).
 Read just now
 Read ones fade, then move to Cleared; unread ones stay.
 Read only
@@ -4359,6 +4385,10 @@ Remove “{}” from Favorites
 Remove “{}” from the Vault?
 Remove “{}” from the host?
 Remove “{}”?
+Removed from Blocked
+Removed from Decisions
+Removed from Doing
+Removed from Up Next
 Removed from the host. Saved as {}.
 Removed from this computer
 Removed {}.
@@ -4426,6 +4456,7 @@ Resident memory
 Resize
 Resize…
 Resolution:
+Response
 Responsiveness
 Rest of Today
 Rest your palms
@@ -4470,6 +4501,7 @@ Resume Recording
 Resume This One
 Resume Updates
 Resumed another conversation
+Resumed conversation {}
 Resumes at its next start
 Resuming the backup
 Return
@@ -4537,6 +4569,7 @@ Runs again:
 Runs as your user account without root privileges.
 Runs as {}: {}
 Runs command directly.
+Runs every {} s
 Runs on
 Runs set-up again for this host: its daemon is updated in place and its agents keep running.
 Runs with sudo as {} using the password entered below.
@@ -4639,6 +4672,7 @@ Score {} of 2000
 Screen
 Screen Recordings
 Screen Saver
+Screen is blank.
 Screens
 Screens on {}
 Screenshot
@@ -4666,6 +4700,7 @@ Second folder
 Secondary click (three: middle)
 Section
 Section:
+Section: {}
 Secure Note
 Security
 Security Keys
@@ -4714,6 +4749,7 @@ Sensors
 Sent
 Sent again
 Sent again by the server
+Sent as harness command
 Sent to {} at {}, with {}.
 Sent to {} at {}.
 Sent.
@@ -5054,6 +5090,7 @@ Start this step over
 Start typing
 Start with To Do and Doing
 Started
+Started a new conversation
 Started before pool settings changed · restart recommended
 Started without Olo Agent Armada’s hooks, so its messages are typed and its boxes read from its screen
 Started without Olo Agent Armada’s hooks: its Codex couldn’t be run to ask whether it takes {}, so its messages are typed and its boxes read from its screen
@@ -5766,6 +5803,7 @@ To-Do: {}: {}.
 To-dos due after today show here, by day.
 To-dos:
 To:
+To: {}
 Today
 Today and tomorrow
 Today {}
@@ -6343,6 +6381,7 @@ With this on, a busy program gives way to a waiting one after 0.7 ms instead of 
 With this on, a busy program gives way to a waiting one after 0.7 ms instead of {}, so windows and typing keep up under load (base slice).
 With this on, a program woken while the processors are busy runs at once instead of waiting for the kernel’s next tick (full preemption). {} is scheduling now and decides that itself: this is for the kernel’s own scheduler.
 With this on, a program woken while the processors are busy runs at once instead of waiting up to a millisecond for the kernel’s next tick (full preemption).
+With {n} files attached
 Withdrawn by {}
 Without Hooks
 Without sudo, Set Up can’t raise this host’s limits on open files and file watches. Agents here start with what this host gives them.
@@ -6501,6 +6540,8 @@ and {n} more
 and {n} more panes
 and {} more
 answered
+answered by Auto Approve
+answered by an allow rule
 answered by {}
 app_server's main thread: nice {}{}, {}
 applied
@@ -7038,6 +7079,8 @@ your own picture
 {n} jobs put back in the list.
 {n} kept
 {n} locks
+{n} messages are held behind an unknown screen.
+{n} messages were held behind an unknown screen.
 {n} minutes
 {n} minutes ago
 {n} more lines aren’t shown: it isn’t offered to copy.

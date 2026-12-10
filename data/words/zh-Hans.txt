@@ -1081,6 +1081,9 @@ Agent started.
 Agent stopped.
 代理已停止。
 
+Agent: {}
+智能体：{}
+
 Agents
 智能体
 
@@ -1254,6 +1257,9 @@ Allow it on the phone
 
 Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
 允许“{}”上的程序使用您的 SSH 密钥登录吗？该主机上的终端正通过 {} 发出此请求。
+
+Allow rule
+允许规则
 
 Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
 允许您在“{}”上输入的终端使用您的 SSH 密钥登录吗？该主机上的终端“{}”正通过 {} 从 {} 发出此请求。
@@ -1551,6 +1557,18 @@ Answer sent.
 
 Answered
 已回答
+
+Answered by Auto Approve
+由自动批准回答
+
+Answered by Auto Approve, {}
+由自动批准回答，{}
+
+Answered by an allow rule
+由允许规则回答
+
+Answered by an allow rule, {}
+由允许规则回答，{}
 
 Answered by {}
 {} 已回答
@@ -2034,6 +2052,9 @@ Attach a file or a link
 
 Attach what's on the clipboard
 附加剪贴板中的内容
+
+Attached files: {}
+附件：{}
 
 Attaching terminal stream…
 正在连接终端流…
@@ -2994,6 +3015,9 @@ Checking…
 
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 检查守护进程的套接字是否响应“oa status --json”并已准备好接受连接。
+
+Choice {}
+选项 {}
 
 Choices
 选项
@@ -4828,6 +4852,9 @@ other: 移除 {n} 项…
 Dismiss {n} items?
 other: 移除 {n} 项？
 
+Dismissed
+已忽略
+
 Dismissed {n} items.
 other: 已移除 {n} 项。
 
@@ -5635,6 +5662,9 @@ Everything it needs looked for, in {}.
 Exit code
 退出代码
 
+Exit code {}
+退出码 {}
+
 Exited ({})
 已退出（{}）
 
@@ -6121,8 +6151,14 @@ Folder limits taken out.
 Folder taken
 文件夹已被占用
 
+Folder trust
+文件夹信任
+
 Folder:
 文件夹：
+
+Folder: {}
+文件夹：{}
 
 Folders and files, separated by commas: ~/ is your home folder, **/ anywhere, * any name.
 文件和文件夹用逗号分隔。~/ 表示主文件夹，**/ 表示任意位置，* 匹配任意名称。
@@ -7591,6 +7627,9 @@ Its app password isn’t in the keyring: remove it and add it again.
 Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
 它的框比它的终端还高，无法在这里回答：请在下方的终端中回答。
 
+Its box was taller than its terminal shows.
+其对话框高度超过了终端显示范围。
+
 Its check’s reason for the latest, below: {}. {} lists the rest.
 检查对最新一项（见下方）给出的理由：{}。{} 会列出其余各项。
 
@@ -8008,6 +8047,9 @@ Kept for this computer and set again at every start.
 Kept in step with network time servers.
 与网络时间服务器保持同步。
 
+Kept message
+滞留的消息
+
 Kept on this computer.
 已存储在本机。
 
@@ -8175,6 +8217,9 @@ Last clean-up
 
 Last day
 最近 1 天
+
+Last lines on screen
+屏幕最后几行
 
 Last used
 上次使用
@@ -8718,6 +8763,9 @@ Lost the connection to the host
 
 Lost the connection to {}
 与 {} 的连接已断开
+
+Lost when the host’s Olo Agent Armada restarted.
+主机上的 Olo Agent Armada 重启时丢失。
 
 Lost, by its count
 设备报告的丢失数
@@ -9414,6 +9462,18 @@ Move {} to another host
 
 Move {} to {}
 将 {} 迁移到 {}
+
+Moved to Blocked
+已移到“受阻”
+
+Moved to Decisions
+已移到“待决定”
+
+Moved to Doing
+已移到“进行中”
+
+Moved to Up Next
+已移到“接下来”
 
 Moved to {}
 已迁移到 {}
@@ -10849,6 +10909,9 @@ Older ones go, and the space only they took is freed, once a day. Delete any you
 Oldest first
 最早优先
 
+Oldest kept message
+最早滞留的消息
+
 Olo
 Olo
 
@@ -11656,6 +11719,9 @@ Overwrite the old data with zeros (slow)
 Owner
 负责人
 
+Owner: {}
+负责人：{}
+
 PDF…
 PDF…
 
@@ -12271,6 +12337,12 @@ Press {} for the next: {}.
 Press 🌐 alone to show emoji
 单按 🌐 显示表情符号
 
+Pressed “{}”
+已点击“{}”
+
+Pressed “{}” on the pin “{}”
+点击了“{}”（置顶“{}”）
+
 Pressure
 压力
 
@@ -12463,6 +12535,9 @@ Provider busy · retry {}s
 Provider:
 提供方：
 
+Provider: {}
+提供商：{}
+
 Providers
 提供商
 
@@ -12624,6 +12699,9 @@ Read and set the clipboard
 
 Read every byte the backups chosen need back from where they’re kept, and check each piece, as a restore would
 从存储位置读回所选备份所需的每个字节，并像实际恢复时一样逐块验证
+
+Read from the screen (the harness’s hook didn’t report it).
+从屏幕读取（运行环境钩子未上报）。
 
 Read just now
 刚刚读取
@@ -13084,6 +13162,18 @@ Remove “{}” from the host?
 Remove “{}”?
 移除“{}”？
 
+Removed from Blocked
+已从“受阻”移除
+
+Removed from Decisions
+已从“待决定”移除
+
+Removed from Doing
+已从“进行中”移除
+
+Removed from Up Next
+已从“接下来”移除
+
 Removed from the host. Saved as {}.
 已从主机移除。已保存为 {}。
 
@@ -13285,6 +13375,9 @@ Resize…
 Resolution:
 分辨率：
 
+Response
+回复
+
 Responsiveness
 响应速度
 
@@ -13416,6 +13509,9 @@ Resume Updates
 
 Resumed another conversation
 恢复了另一个对话
+
+Resumed conversation {}
+已恢复对话 {}
 
 Resumes at its next start
 下次启动时继续
@@ -13617,6 +13713,9 @@ Runs as {}: {}
 
 Runs command directly.
 直接运行命令。
+
+Runs every {} s
+每 {} 秒运行一次
 
 Runs on
 运行设备
@@ -13924,6 +14023,9 @@ Screen Recordings
 Screen Saver
 屏幕保护程序
 
+Screen is blank.
+屏幕为空。
+
 Screens
 屏幕
 
@@ -14004,6 +14106,9 @@ Section
 
 Section:
 分组：
+
+Section: {}
+节：{}
 
 Secure Note
 安全备注
@@ -14148,6 +14253,9 @@ Sent again
 
 Sent again by the server
 服务器重传
+
+Sent as harness command
+已作为运行环境命令发送
 
 Sent to {} at {}, with {}.
 已发送给 {}（{}），附 {}。
@@ -15168,6 +15276,9 @@ Start with To Do and Doing
 
 Started
 开始于
+
+Started a new conversation
+已开始新对话
 
 Started before pool settings changed · restart recommended
 在池设置更改前启动 · 建议重启
@@ -17305,6 +17416,9 @@ To-dos:
 To:
 到：
 
+To: {}
+发给：{}
+
 Today
 今天
 
@@ -19036,6 +19150,9 @@ With this on, a program woken while the processors are busy runs at once instead
 With this on, a program woken while the processors are busy runs at once instead of waiting up to a millisecond for the kernel’s next tick (full preemption).
 开启后，处理器繁忙时刚唤醒的程序会立即运行，不必为内核的下一次时钟节拍等待最多 1 毫秒（full preemption）。
 
+With {n} files attached
+other: 附带 {n} 个文件
+
 Withdrawn by {}
 已由 {} 撤回
 
@@ -19509,6 +19626,12 @@ and {} more
 
 answered
 已答复
+
+answered by Auto Approve
+由自动批准回答
+
+answered by an allow rule
+由允许规则回答
 
 answered by {}
 {} 已回答
@@ -21120,6 +21243,12 @@ other: 已保留 {n} 项
 
 {n} locks
 other: {n} 个锁
+
+{n} messages are held behind an unknown screen.
+other: 有 {n} 条消息正滞留在未知屏幕后。
+
+{n} messages were held behind an unknown screen.
+other: 曾有 {n} 条消息滞留在未知屏幕后。
 
 {n} minutes
 other: {n} 分钟

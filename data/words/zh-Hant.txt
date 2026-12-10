@@ -1081,6 +1081,9 @@ Agent started.
 Agent stopped.
 代理已停止。
 
+Agent: {}
+代理程式：{}
+
 Agents
 代理程式
 
@@ -1254,6 +1257,9 @@ Allow it on the phone
 
 Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
 要允許「{}」上的程式使用您的 SSH 金鑰登入嗎？該主機上的終端機透過 {} 提出此要求。
+
+Allow rule
+允許規則
 
 Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
 要允許您在「{}」上輸入的終端機使用您的 SSH 金鑰登入嗎？該主機上的終端機「{}」透過 {} 從 {} 提出此要求。
@@ -1551,6 +1557,18 @@ Answer sent.
 
 Answered
 已回答
+
+Answered by Auto Approve
+由自動核准回答
+
+Answered by Auto Approve, {}
+由自動核准回答，{}
+
+Answered by an allow rule
+由允許規則回答
+
+Answered by an allow rule, {}
+由允許規則回答，{}
 
 Answered by {}
 {} 已回答
@@ -2034,6 +2052,9 @@ Attach a file or a link
 
 Attach what's on the clipboard
 附加剪貼簿中的內容
+
+Attached files: {}
+附件：{}
 
 Attaching terminal stream…
 正在連接終端機串流…
@@ -2994,6 +3015,9 @@ Checking…
 
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 檢查常駐程式的通訊端是否回應「oa status --json」並已準備好接受連線。
+
+Choice {}
+選項 {}
 
 Choices
 選項
@@ -4828,6 +4852,9 @@ other: 移除 {n} 項…
 Dismiss {n} items?
 other: 移除 {n} 項？
 
+Dismissed
+已略過
+
 Dismissed {n} items.
 other: 已移除 {n} 項。
 
@@ -5635,6 +5662,9 @@ Everything it needs looked for, in {}.
 Exit code
 結束代碼
 
+Exit code {}
+結束代碼 {}
+
 Exited ({})
 已結束（{}）
 
@@ -6121,8 +6151,14 @@ Folder limits taken out.
 Folder taken
 資料夾已被佔用
 
+Folder trust
+資料夾信任
+
 Folder:
 資料夾：
+
+Folder: {}
+資料夾：{}
 
 Folders and files, separated by commas: ~/ is your home folder, **/ anywhere, * any name.
 檔案和資料夾用逗號分隔。~/ 表示個人資料夾，**/ 表示任意位置，* 符合任意名稱。
@@ -7591,6 +7627,9 @@ Its app password isn’t in the keyring: remove it and add it again.
 Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
 它的方塊比它的終端機還高，無法在這裡回答：請在下方的終端機中回答。
 
+Its box was taller than its terminal shows.
+其對話方塊高度超過終端機顯示範圍。
+
 Its check’s reason for the latest, below: {}. {} lists the rest.
 檢查對最新一項（見下方）提出的理由：{}。{} 會列出其餘各項。
 
@@ -8008,6 +8047,9 @@ Kept for this computer and set again at every start.
 Kept in step with network time servers.
 與網路時間伺服器保持同步。
 
+Kept message
+滯留的訊息
+
 Kept on this computer.
 已儲存在本機。
 
@@ -8175,6 +8217,9 @@ Last clean-up
 
 Last day
 最近 1 天
+
+Last lines on screen
+畫面最後幾行
 
 Last used
 上次使用
@@ -8718,6 +8763,9 @@ Lost the connection to the host
 
 Lost the connection to {}
 與 {} 的連線已中斷
+
+Lost when the host’s Olo Agent Armada restarted.
+主機上的 Olo Agent Armada 重新啟動時遺失。
 
 Lost, by its count
 裝置報告的遺失數
@@ -9414,6 +9462,18 @@ Move {} to another host
 
 Move {} to {}
 將 {} 遷移到 {}
+
+Moved to Blocked
+已移到「受阻」
+
+Moved to Decisions
+已移到「待決定」
+
+Moved to Doing
+已移到「進行中」
+
+Moved to Up Next
+已移到「接下來」
 
 Moved to {}
 已遷移到 {}
@@ -10849,6 +10909,9 @@ Older ones go, and the space only they took is freed, once a day. Delete any you
 Oldest first
 最早優先
 
+Oldest kept message
+最早滯留的訊息
+
 Olo
 Olo
 
@@ -11656,6 +11719,9 @@ Overwrite the old data with zeros (slow)
 Owner
 負責人
 
+Owner: {}
+負責人：{}
+
 PDF…
 PDF…
 
@@ -12271,6 +12337,12 @@ Press {} for the next: {}.
 Press 🌐 alone to show emoji
 單按 🌐 顯示表情符號
 
+Pressed “{}”
+已點擊「{}」
+
+Pressed “{}” on the pin “{}”
+點擊了「{}」（釘選「{}」）
+
 Pressure
 壓力
 
@@ -12463,6 +12535,9 @@ Provider busy · retry {}s
 Provider:
 提供方：
 
+Provider: {}
+供應商：{}
+
 Providers
 供應商
 
@@ -12624,6 +12699,9 @@ Read and set the clipboard
 
 Read every byte the backups chosen need back from where they’re kept, and check each piece, as a restore would
 從儲存位置讀回所選備份所需的每個位元組，並像實際還原時一樣逐塊驗證
+
+Read from the screen (the harness’s hook didn’t report it).
+從螢幕讀取（執行環境勾點未回報）。
 
 Read just now
 剛剛讀取
@@ -13084,6 +13162,18 @@ Remove “{}” from the host?
 Remove “{}”?
 要移除「{}」嗎？
 
+Removed from Blocked
+已從「受阻」移除
+
+Removed from Decisions
+已從「待決定」移除
+
+Removed from Doing
+已從「進行中」移除
+
+Removed from Up Next
+已從「接下來」移除
+
 Removed from the host. Saved as {}.
 已從主機移除。已儲存為 {}。
 
@@ -13285,6 +13375,9 @@ Resize…
 Resolution:
 解析度：
 
+Response
+回覆
+
 Responsiveness
 回應速度
 
@@ -13416,6 +13509,9 @@ Resume Updates
 
 Resumed another conversation
 恢復了另一個對話
+
+Resumed conversation {}
+已恢復對話 {}
 
 Resumes at its next start
 下次啟動時繼續
@@ -13617,6 +13713,9 @@ Runs as {}: {}
 
 Runs command directly.
 直接執行命令。
+
+Runs every {} s
+每 {} 秒執行一次
 
 Runs on
 執行裝置
@@ -13924,6 +14023,9 @@ Screen Recordings
 Screen Saver
 螢幕保護程式
 
+Screen is blank.
+畫面為空白。
+
 Screens
 螢幕
 
@@ -14004,6 +14106,9 @@ Section
 
 Section:
 區段：
+
+Section: {}
+節：{}
 
 Secure Note
 安全備注
@@ -14148,6 +14253,9 @@ Sent again
 
 Sent again by the server
 伺服器重傳
+
+Sent as harness command
+已作為執行環境命令傳送
 
 Sent to {} at {}, with {}.
 已傳送給 {}（{}），附 {}。
@@ -15168,6 +15276,9 @@ Start with To Do and Doing
 
 Started
 開始於
+
+Started a new conversation
+已開始新對話
 
 Started before pool settings changed · restart recommended
 在池設定變更前啟動 · 建議重新啟動
@@ -17305,6 +17416,9 @@ To-dos:
 To:
 到：
 
+To: {}
+傳給：{}
+
 Today
 今天
 
@@ -19036,6 +19150,9 @@ With this on, a program woken while the processors are busy runs at once instead
 With this on, a program woken while the processors are busy runs at once instead of waiting up to a millisecond for the kernel’s next tick (full preemption).
 開啟後，處理器忙碌時剛喚醒的程式會立即執行，不必為核心的下一個時鐘週期等待最長 1 毫秒（full preemption）。
 
+With {n} files attached
+other: 附帶 {n} 個檔案
+
 Withdrawn by {}
 已由 {} 撤回
 
@@ -19509,6 +19626,12 @@ and {} more
 
 answered
 已回覆
+
+answered by Auto Approve
+由自動核准回答
+
+answered by an allow rule
+由允許規則回答
 
 answered by {}
 {} 已回答
@@ -21120,6 +21243,12 @@ other: 已保留 {n} 項
 
 {n} locks
 other: {n} 個鎖
+
+{n} messages are held behind an unknown screen.
+other: 有 {n} 則訊息正滯留在未知畫面後。
+
+{n} messages were held behind an unknown screen.
+other: 曾有 {n} 則訊息滯留在未知畫面後。
 
 {n} minutes
 other: {n} 分鐘

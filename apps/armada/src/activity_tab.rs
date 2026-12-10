@@ -1828,7 +1828,7 @@ mod tests {
     #[test]
     fn preview_shows_each_kind_whole_and_jumps_to_jobs() {
         use crate::projects::test_host::{WAIT, ask};
-        use olo_armada_proto::activity::ActivityDetail;
+        use olo_armada_proto::activity::{ActivityDetail, DetailAnswer, DetailAnsweredBy, DetailTool};
         use sha2::Digest as _;
 
         let _lint = olo_kit::lint::Lint::new();
@@ -1863,18 +1863,18 @@ mod tests {
         let detail_q = ActivityDetail {
             body: long_question.clone(),
             choices: vec!["Sunday 03:00 UTC".into(), "Monday 05:00 UTC".into()],
-            answer: Some(long_answer.clone()),
-            answered_by: Some("sam".into()),
+            answer: Some(DetailAnswer::Text { text: long_answer.clone() }),
+            answered_by: Some(DetailAnsweredBy::Person { name: "sam".into(), known_by: None }),
             answered_at_ms: Some(1_700_000_100_000),
             ..Default::default()
         };
         let detail_ap = ActivityDetail {
             body: "Run database schema verification".into(),
-            tool: Some("Bash".into()),
+            tool: Some(DetailTool::Named { name: "Bash".into() }),
             command: Some("jato test -p olo-armada-core -- activity_detail".into()),
             choices: vec!["1. Yes".into(), "2. No".into()],
-            answer: Some("Yes".into()),
-            answered_by: Some("Auto Approve".into()),
+            answer: Some(DetailAnswer::Yes),
+            answered_by: Some(DetailAnsweredBy::AutoApprove),
             ..Default::default()
         };
         let detail_people = ActivityDetail { body: long_person.clone(), ..Default::default() };
@@ -2038,10 +2038,11 @@ mod tests {
         let nodes = wait_nodes(&|ns| ns.iter().any(|n| n.role == "Image" && n.name.as_deref() == Some("shot.png") && n.clickable), "rendered picture preview");
         assert!(has_label(&nodes, "TAIL_NOTE_MARKER"), "picture file note was cut");
 
-        // 2. Text file -> full source + note in Document without 240-char cut.
+        // 2. Text file -> note rendered above in body face, file text alone in mono Document.
         pick_seqs(&[8]);
         let nodes = wait_nodes(&|ns| has_doc(ns, "pub fn check_refund()"), "text file preview");
-        assert!(has_doc(&nodes, "TAIL_NOTE_MARKER"), "text file note was cut");
+        assert!(has_label(&nodes, "TAIL_NOTE_MARKER"), "text file note missing above reader");
+        assert!(!has_doc(&nodes, "TAIL_NOTE_MARKER"), "code file note must stay out of mono reader");
         assert!(has_doc(&nodes, "!note.is_empty()"), "text file body was cut");
 
         // 3. Archive/other file -> name, size, kind, saved status, and full >240-char note.
@@ -2281,6 +2282,396 @@ mod tests {
         wait_doc("PREVIEW_BODY_ANA_2");
         let sel: Vec<u64> = ask(&window, |app, _| app.activity.selected.iter().copied().collect());
         assert_eq!(sel, vec![2], "selection didn't stay on ana through sort");
+        window.close();
+    }
+
+    /// Activity's preview words typed `ActivityDetail` values through the language catalogs:
+    /// in German, an approval answered by Auto Approve uses the quoted whole sentence
+    /// ("Von „Automatisch genehmigen“ beantwortet" / "von „Automatisch genehmigen“ beantwortet"),
+    /// an allow rule uses its own sentence ("Durch eine Erlaubnisregel beantwortet"), a decision
+    /// moved to Next says "Nach „Als Nächstes“ verschoben", a pin press builds its heading in
+    /// German, and unknown-screen stalls word kept counts, headings, and blank screens in German.
+    #[test]
+    fn preview_words_auto_approve_and_board_decision_in_german() {
+        use crate::projects::test_host::{WAIT, alone_in, ask};
+        use olo_armada_proto::BoardSection;
+        use olo_armada_proto::activity::{ActivityDetail, DetailAnswer, DetailAnsweredBy, DetailNote, DetailPinPress, DetailTool, DetailUnknownScreen};
+        if !alone_in("de", "activity_tab::tests::preview_words_auto_approve_and_board_decision_in_german") {
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        assert_ne!(olo_kit::words::tr("Auto Approve"), "Auto Approve", "German catalog wasn't loaded");
+        let dir = crate::test_dir::TestDir::new("activity-preview-de");
+        let sock = dir.join("d.sock");
+
+        let d_ap = ActivityDetail {
+            body: "Trust /srv/shop?".into(),
+            tool: Some(DetailTool::FolderTrust),
+            answer: Some(DetailAnswer::Yes),
+            answered_by: Some(DetailAnsweredBy::AutoApprove),
+            answered_at_ms: Some(1_700_000_100_000),
+            notes: vec![DetailNote::BoxTaller, DetailNote::ReadFromScreen],
+            ..Default::default()
+        };
+        let d_rule = ActivityDetail {
+            body: "Run jato test".into(),
+            tool: Some(DetailTool::Named { name: "Bash".into() }),
+            answer: Some(DetailAnswer::Yes),
+            answered_by: Some(DetailAnsweredBy::AllowRule),
+            answered_at_ms: Some(1_700_000_150_000),
+            ..Default::default()
+        };
+        let d_dec = ActivityDetail {
+            body: "Choose EU billing window".into(),
+            answer: Some(DetailAnswer::MovedTo { section: BoardSection::Next }),
+            answered_by: Some(DetailAnsweredBy::Person { name: "sam".into(), known_by: None }),
+            answered_at_ms: Some(1_700_000_200_000),
+            notes: vec![DetailNote::BoardSection { section: BoardSection::Next }],
+            ..Default::default()
+        };
+        let d_press = ActivityDetail {
+            pin_press: Some(DetailPinPress { title: "Release Checks".into(), action: "deploy".into(), fields: vec![("env".into(), "staging".into())] }),
+            notes: vec![DetailNote::Agent { handle: "b-1".into() }],
+            ..Default::default()
+        };
+        let d_stall = ActivityDetail {
+            unknown_screen: Some(DetailUnknownScreen {
+                handle: "solo".into(),
+                kept: 2,
+                screen_tail: "Workspace sign-in required\nPress Esc to cancel".into(),
+                screen_blank: false,
+                first_words: "Check the staging rollout log".into(),
+            }),
+            ..Default::default()
+        };
+        let d_stall_blank = ActivityDetail {
+            unknown_screen: Some(DetailUnknownScreen { handle: "solo".into(), kept: 1, screen_tail: String::new(), screen_blank: true, first_words: String::new() }),
+            ..Default::default()
+        };
+
+        serve_activity_host(
+            &sock,
+            move |req| match req {
+                Request::ActivityDetail { seq: 6, .. } => Ok(ResponseData::ActivityDetail(d_stall_blank.clone())),
+                Request::ActivityDetail { seq: 5, .. } => Ok(ResponseData::ActivityDetail(d_stall.clone())),
+                Request::ActivityDetail { seq: 4, .. } => Ok(ResponseData::ActivityDetail(d_rule.clone())),
+                Request::ActivityDetail { seq: 3, .. } => Ok(ResponseData::ActivityDetail(d_ap.clone())),
+                Request::ActivityDetail { seq: 2, .. } => Ok(ResponseData::ActivityDetail(d_dec.clone())),
+                Request::ActivityDetail { seq: 1, .. } => Ok(ResponseData::ActivityDetail(d_press.clone())),
+                _ => Ok(ResponseData::Ok),
+            },
+            Default::default(),
+            Default::default(),
+        );
+
+        let user = olo_armada_proto::UserIdentity { handle: "dana".into(), email: String::new(), display_name: "dana".into(), auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
+        let status: olo_armada_proto::DaemonStatus = serde_json::from_value(serde_json::json!({
+            "version": "test", "protocol_version": olo_armada_proto::PROTOCOL_VERSION, "pid": 1, "user": "dana", "home": "/home/dana",
+            "uptime_secs": 1, "trees": 1, "live_agents": 1, "connected_users": 1, "activity": true, "activity_sort": true, "activity_detail": true
+        }))
+        .unwrap();
+        let items = vec![
+            ActivityItem {
+                kind: ActivityKind::Agent,
+                by: Some("solo".into()),
+                line: "solo: 1 message kept behind an unknown screen".into(),
+                target: ActivityTarget::Agent { handle: "solo".into() },
+                state: ActivityState::AsItStood,
+                seen: true,
+                ..item(6)
+            },
+            ActivityItem {
+                kind: ActivityKind::Agent,
+                by: Some("solo".into()),
+                line: "solo: 2 messages kept behind an unknown screen".into(),
+                target: ActivityTarget::Agent { handle: "solo".into() },
+                state: ActivityState::Open,
+                seen: true,
+                ..item(5)
+            },
+            ActivityItem {
+                kind: ActivityKind::WantsYou,
+                by: Some("b-1".into()),
+                line: "b-1 asks Bash".into(),
+                target: ActivityTarget::Approval { handle: "b-1".into(), approval_id: "ap-rule".into() },
+                state: ActivityState::Answered,
+                seen: true,
+                ..item(4)
+            },
+            ActivityItem {
+                kind: ActivityKind::WantsYou,
+                by: Some("b-1".into()),
+                line: "b-1 asks folder trust".into(),
+                target: ActivityTarget::Approval { handle: "b-1".into(), approval_id: "ap-de".into() },
+                state: ActivityState::Answered,
+                seen: true,
+                ..item(3)
+            },
+            ActivityItem {
+                kind: ActivityKind::WantsYou,
+                by: Some("b-1".into()),
+                line: "b-1 asks a decision".into(),
+                target: ActivityTarget::Decision { entry_id: "dec-de".into() },
+                state: ActivityState::Answered,
+                seen: true,
+                ..item(2)
+            },
+            ActivityItem {
+                kind: ActivityKind::People,
+                person: Some("sam".into()),
+                line: "sam pressed pin".into(),
+                target: ActivityTarget::Agent { handle: "b-1".into() },
+                seen: true,
+                ..item(1)
+            },
+        ];
+
+        let config = crate::config::ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Olo Agent Armada", 960.0, 700.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        ask(&window, move |app, cx| {
+            (app.connecting, app.conn, app.status) = (false, Some(conn), Some(status));
+            (app.active_tree, app.activity.tree_id, app.tab) = (Some("t".into()), Some("t".into()), MainTab::Activity);
+            app.activity.items = items;
+            app.activity.listed = true;
+            app.activity_sync_rows();
+            cx.invalidate();
+        });
+
+        let wait_doc_text = |needle: &str| {
+            let until = std::time::Instant::now() + WAIT;
+            loop {
+                ask(&window, |_, _| ());
+                let nodes = olo_kit::lint::nodes(&window);
+                if let Some(val) = nodes.iter().find(|n| n.role == "Document" && n.value.as_deref().is_some_and(|v| v.contains(needle))).and_then(|n| n.value.clone()) {
+                    return (nodes, val);
+                }
+                assert!(std::time::Instant::now() < until, "timed out waiting for German preview containing {needle:?}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let pick = |seq: u64| {
+            ask(&window, move |app, cx| {
+                app.activity.selected = std::iter::once(seq).collect();
+                app.activity_sync_rows();
+                cx.invalidate();
+            });
+        };
+
+        // 1. Auto Approve approval in German uses the quoted whole-sentence catalog entries.
+        pick(3);
+        let (nodes, doc) = wait_doc_text("Automatisch genehmigen");
+        assert!(doc.contains("Ordnervertrauen"), "FolderTrust not translated: {doc}");
+        assert!(doc.contains("Ja"), "Yes answer not translated: {doc}");
+        assert!(doc.contains("Von „Automatisch genehmigen“ beantwortet"), "Auto Approve attribution didn't use quoted German sentence: {doc}");
+        assert!(!doc.contains("Beantwortet von Automatisch genehmigen"), "old unquoted Auto Approve wording leaked: {doc}");
+        assert!(doc.contains("Antwort"), "Response heading not translated: {doc}");
+        assert!(!doc.contains("Auto Approve") && !doc.contains("Folder trust") && !doc.contains("Answered by") && !doc.contains("Annehmen"), "English or phone-call wording leaked: {doc}");
+        assert!(
+            nodes.iter().any(|n| n.name.as_deref().is_some_and(|s| s.contains("von „Automatisch genehmigen“ beantwortet"))),
+            "header status didn't use quoted German Auto Approve sentence"
+        );
+        assert!(
+            !nodes.iter().any(|n| n.name.as_deref().is_some_and(|s| s.contains("beantwortet von Automatisch genehmigen"))),
+            "old unquoted German Auto Approve status leaked in header"
+        );
+
+        // 2. Allow rule approval in German uses its own whole-sentence catalog entries.
+        pick(4);
+        let (nodes, doc) = wait_doc_text("Erlaubnisregel");
+        assert!(doc.contains("Durch eine Erlaubnisregel beantwortet"), "AllowRule attribution didn't use whole German sentence: {doc}");
+        assert!(!doc.contains("Allow rule") && !doc.contains("Answered by"), "English allow-rule wording leaked: {doc}");
+        assert!(
+            nodes.iter().any(|n| n.name.as_deref().is_some_and(|s| s.contains("durch eine Erlaubnisregel beantwortet"))),
+            "header status didn't use whole German allow-rule sentence"
+        );
+
+        // 3. Decision moved to Next in German (uses Status's German section name "Als Nächstes").
+        pick(2);
+        let (_nodes, doc) = wait_doc_text("Als Nächstes");
+        assert!(doc.contains("Nach „Als Nächstes“ verschoben"), "MovedTo(Next) not translated: {doc}");
+        assert!(doc.contains("Bereich: Als Nächstes"), "BoardSection note not translated: {doc}");
+        assert!(doc.contains("Beantwortet von sam"), "person attribution not translated: {doc}");
+        assert!(!doc.contains("Moved to ") && !doc.contains("Section: ") && !doc.contains("Weiter"), "wrong section or English leaked: {doc}");
+
+        // 4. Pin press heading in German with fields from inbox.
+        pick(1);
+        let (_nodes, doc) = wait_doc_text("„deploy“ auf dem Pin „Release Checks“ gedrückt");
+        assert!(doc.contains("env: staging"), "pin press field missing: {doc}");
+        assert!(!doc.contains("Pressed “"), "English pin press heading leaked: {doc}");
+
+        // 5. Standing unknown-screen stall in German: kept count, oldest kept message, screen tail.
+        pick(5);
+        let (_nodes, doc) = wait_doc_text("unbekannten Bildschirm");
+        assert!(doc.contains("2 Nachrichten werden hinter einem unbekannten Bildschirm zurückgehalten."), "standing stall headline not translated: {doc}");
+        assert!(doc.contains("Älteste zurückgehaltene Nachricht"), "oldest kept message label not translated: {doc}");
+        assert!(doc.contains("Check the staging rollout log"), "oldest kept message missing: {doc}");
+        assert!(doc.contains("Letzte Zeilen auf dem Bildschirm"), "screen tail heading not translated: {doc}");
+        assert!(doc.contains("Workspace sign-in required"), "screen tail missing: {doc}");
+        assert!(!doc.contains("messages are held") && !doc.contains("Oldest kept message") && !doc.contains("Last lines on screen"), "English stall wording leaked: {doc}");
+
+        // 6. Cleared unknown-screen stall with blank screen in German.
+        pick(6);
+        let (_nodes, doc) = wait_doc_text("Der Bildschirm ist leer.");
+        assert!(doc.contains("1 Nachricht wurde hinter einem unbekannten Bildschirm zurückgehalten."), "past singular stall headline not translated: {doc}");
+        assert!(!doc.contains("Screen is blank") && !doc.contains("was held"), "English blank-screen wording leaked: {doc}");
+        window.close();
+    }
+
+    /// Picture previews fit the room left by a three-line note without clipping or vertical
+    /// scroll overflow at default split height; code file notes render in the body face above
+    /// the mono reader; non-text file cards state name/size/kind/saved once; and the job
+    /// preview cache is bounded to `JOBS_CACHE_MAX`.
+    #[test]
+    fn preview_picture_fits_three_line_note_code_note_outside_mono_card_once_and_jobs_bounded() {
+        use crate::projects::test_host::{WAIT, ask};
+        use sha2::Digest as _;
+
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("activity-preview-polish");
+        let sock = dir.join("d.sock");
+
+        let png_bytes = make_test_png(480, 260);
+        let png_sha: String = sha2::Sha256::digest(&png_bytes).iter().map(|b| format!("{b:02x}")).collect();
+        let three_line_note = "Visual diff of the EU checkout summary against last week's baseline after moving totals to currency minor units. Both VAT breakdown rows and promotional discounts line up to the pixel across 1x, 1.5x and 2x scales; the darker bars show this branch's latency distribution across six staging regions with zero regressions.";
+        let rs_text = "pub fn reconcile(cents: i64) -> i64 {\n    cents * 2\n}\n";
+        let rs_sha: String = sha2::Sha256::digest(rs_text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+        let rs_note = "Updated minor-unit reconciliation module ready for review.";
+
+        let mut files = std::collections::HashMap::new();
+        files.insert("f-pic".into(), png_bytes.clone());
+        files.insert("f-rs".into(), rs_text.as_bytes().to_vec());
+
+        serve_activity_host(&sock, |_| Ok(ResponseData::Ok), files, Default::default());
+
+        let user = olo_armada_proto::UserIdentity { handle: "dana".into(), email: String::new(), display_name: "dana".into(), auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
+        let status: olo_armada_proto::DaemonStatus = serde_json::from_value(serde_json::json!({
+            "version": "test", "protocol_version": olo_armada_proto::PROTOCOL_VERSION, "pid": 1, "user": "dana", "home": "/home/dana",
+            "uptime_secs": 1, "trees": 1, "live_agents": 1, "connected_users": 1, "activity": true, "activity_sort": true, "activity_detail": true
+        }))
+        .unwrap();
+
+        let mk_delivery = |id: &str, name: &str, size: u64, sha: &str, note: &str, pixels: Option<(u32, u32)>| Delivery {
+            item_id: id.into(),
+            tree_id: "t".into(),
+            from_agent_id: Some("a-b1".into()),
+            from_handle: "b-1".into(),
+            owner: olo_armada_proto::files::DeliveryOwner::Sent,
+            kind: DeliveryKind::File,
+            name: name.into(),
+            size,
+            sha256: sha.into(),
+            note: note.into(),
+            at_ms: 1_700_000_000_000,
+            pixels,
+        };
+        let items = vec![
+            ActivityItem {
+                kind: ActivityKind::File,
+                by: Some("b-1".into()),
+                line: "b-1 sent checkout-diff.png".into(),
+                target: ActivityTarget::File { item_id: "f-pic".into() },
+                file: Some(mk_delivery("f-pic", "checkout-diff.png", png_bytes.len() as u64, &png_sha, three_line_note, Some((480, 260)))),
+                seen: true,
+                ..item(3)
+            },
+            ActivityItem {
+                kind: ActivityKind::File,
+                by: Some("b-1".into()),
+                line: "b-1 sent ledger.rs".into(),
+                target: ActivityTarget::File { item_id: "f-rs".into() },
+                file: Some(mk_delivery("f-rs", "ledger.rs", rs_text.len() as u64, &rs_sha, rs_note, None)),
+                seen: true,
+                ..item(2)
+            },
+            ActivityItem {
+                kind: ActivityKind::File,
+                by: Some("b-1".into()),
+                line: "b-1 sent billing-export.zip".into(),
+                target: ActivityTarget::File { item_id: "f-zip".into() },
+                file: Some(mk_delivery("f-zip", "billing-export.zip", 2048, "", "Export note", None)),
+                seen: true,
+                ..item(1)
+            },
+        ];
+
+        let config = crate::config::ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Olo Agent Armada", 1088.0, 686.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        ask(&window, move |app, cx| {
+            (app.connecting, app.conn, app.status) = (false, Some(conn), Some(status));
+            (app.active_tree, app.activity.tree_id, app.tab) = (Some("t".into()), Some("t".into()), MainTab::Activity);
+            app.activity.preview.rest = Duration::from_millis(1);
+            app.activity.items = items;
+            app.activity.listed = true;
+            app.activity_sync_rows();
+            cx.invalidate();
+        });
+
+        let wait_nodes = |pred: &dyn Fn(&[olo_kit_base::commands::UiNode]) -> bool, what: &str| {
+            let until = std::time::Instant::now() + WAIT;
+            loop {
+                ask(&window, |_, _| ());
+                let nodes = olo_kit::lint::nodes(&window);
+                if pred(&nodes) {
+                    return nodes;
+                }
+                assert!(std::time::Instant::now() < until, "timed out waiting for {what}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let pick = |seq: u64| {
+            ask(&window, move |app, cx| {
+                app.activity.selected = std::iter::once(seq).collect();
+                app.activity_sync_rows();
+                cx.invalidate();
+            });
+        };
+
+        // 1. Picture with three-line note at default split height: fits whole with no scroll overflow.
+        pick(3);
+        let nodes = wait_nodes(&|ns| ns.iter().any(|n| n.role == "Image" && n.name.as_deref() == Some("checkout-diff.png") && n.clickable), "picture with three-line note");
+        let img = nodes.iter().find(|n| n.role == "Image" && n.name.as_deref() == Some("checkout-diff.png")).unwrap();
+        let max_scroll = ask(&window, |app, _| f32::from(app.activity.preview.scroll.max_offset().height));
+        assert!(max_scroll <= 0.5, "picture preview overflowed and scrolled by {max_scroll:.1} pt (image height {:.1})", img.height);
+
+        // 2. Code file: note is a Label above the Document, never inside the mono Document.
+        pick(2);
+        let nodes = wait_nodes(&|ns| ns.iter().any(|n| n.role == "Document" && n.value.as_deref().is_some_and(|v| v.contains("pub fn reconcile"))), "code file preview");
+        let doc = nodes.iter().find(|n| n.role == "Document").unwrap();
+        let note_label = nodes.iter().find(|n| n.role != "Document" && n.name.as_deref().is_some_and(|s| s.contains(rs_note))).expect("body-face note label above mono reader");
+        assert!(note_label.y + note_label.height <= doc.y + 1.0, "note label should sit above mono reader");
+        assert!(!doc.value.as_deref().unwrap_or_default().contains(rs_note), "code note leaked into mono Document");
+
+        // 3. Other file card: name, size, kind and "Not saved on this computer" each appear once (not in head).
+        pick(1);
+        let nodes = wait_nodes(&|ns| ns.iter().any(|n| n.name.as_deref() == Some("billing-export.zip")), "zip card preview");
+        let preview_labels: Vec<&str> = nodes.iter().filter(|n| !matches!(n.role.as_str(), "Row" | "Button")).filter_map(|n| n.name.as_deref()).collect();
+        let size_str = size_said(2048);
+        for once in ["billing-export.zip", size_str.as_str(), "Not saved on this computer", "Archive"] {
+            let count = preview_labels.iter().filter(|s| s.contains(once)).count();
+            assert_eq!(count, 1, "expected {once:?} exactly once in preview labels, got {count}: {preview_labels:?}");
+        }
+
+        // 4. Jobs cache is bounded to JOBS_CACHE_MAX and evicts the oldest entries.
+        let (len, has_old, has_new) = ask(&window, |app, cx| {
+            let weak = Arc::downgrade(app.conn.as_ref().unwrap());
+            let total = crate::activity_preview::JOBS_CACHE_MAX + 6;
+            for i in 0..total {
+                let rec: olo_armada_proto::JobRecord = serde_json::from_value(serde_json::json!({
+                    "job_id": format!("job-{i}"), "tree_id": "t", "name": format!("j{i}"), "command": ["true"],
+                    "cwd": "/srv/t", "status": "succeeded", "exit_code": 0, "requested_by": "b-1",
+                    "created_at": 1_i64, "started_at": 2_i64, "finished_at": 3_i64
+                }))
+                .unwrap();
+                app.activity_preview_message(crate::activity_preview::PreviewMsg::JobFetched(weak.clone(), format!("job-{i}"), Ok(Box::new(rec))), cx);
+            }
+            let keys = app.activity.preview.job_cache_keys();
+            (keys.len(), keys.iter().any(|k| k == "job-0"), keys.iter().any(|k| k == &format!("job-{}", total - 1)))
+        });
+        assert_eq!(len, crate::activity_preview::JOBS_CACHE_MAX, "jobs cache exceeded bound");
+        assert!(!has_old, "oldest job wasn't evicted from jobs cache");
+        assert!(has_new, "newest job missing from jobs cache");
         window.close();
     }
 }

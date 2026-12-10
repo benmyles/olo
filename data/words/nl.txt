@@ -1087,6 +1087,9 @@ Agent gestart.
 Agent stopped.
 Agent gestopt.
 
+Agent: {}
+Agent: {}
+
 Agents
 Agents
 
@@ -1260,6 +1263,9 @@ Sta het toe op de telefoon
 
 Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
 Mogen programma’s op ‘{}’ zich aanmelden met uw SSH-sleutels? Een terminal daar vraagt hierom via {}.
+
+Allow rule
+Toestaansregel
 
 Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
 Mogen de terminals op ‘{}’ waarin u typt zich aanmelden met uw SSH-sleutels? Terminal ‘{}’ daar vraagt hierom via {}, vanaf {}.
@@ -1558,6 +1564,18 @@ Antwoord verzonden.
 
 Answered
 Beantwoord
+
+Answered by Auto Approve
+Beantwoord door ‘Automatisch goedkeuren’
+
+Answered by Auto Approve, {}
+Beantwoord door ‘Automatisch goedkeuren’, {}
+
+Answered by an allow rule
+Beantwoord door een toestaansregel
+
+Answered by an allow rule, {}
+Beantwoord door een toestaansregel, {}
 
 Answered by {}
 Beantwoord door {}
@@ -2042,6 +2060,9 @@ Bestand of link bijvoegen
 
 Attach what's on the clipboard
 Inhoud van het klembord bijvoegen
+
+Attached files: {}
+Bijgevoegde bestanden: {}
 
 Attaching terminal stream…
 Terminalstream koppelen…
@@ -3010,6 +3031,9 @@ Controleren…
 
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 Controleert of de daemonsocket reageert op ‘oa status --json’ en klaar is om verbindingen te accepteren.
+
+Choice {}
+Keuze {}
 
 Choices
 Keuzes
@@ -4860,6 +4884,9 @@ Dismiss {n} items?
 one: 1 item afhandelen?
 other: {n} items afhandelen?
 
+Dismissed
+Genegeerd
+
 Dismissed {n} items.
 one: 1 item afgehandeld.
 other: {n} items afgehandeld.
@@ -5673,6 +5700,9 @@ In {} is nagegaan of alle benodigde gegevens aanwezig zijn.
 Exit code
 Afsluitcode
 
+Exit code {}
+Afsluitcode {}
+
 Exited ({})
 Afgesloten ({})
 
@@ -6162,8 +6192,14 @@ Mapgrenzen verwijderd.
 Folder taken
 Map bezet
 
+Folder trust
+Mapvertrouwen
+
 Folder:
 Map:
+
+Folder: {}
+Map: {}
 
 Folders and files, separated by commas: ~/ is your home folder, **/ anywhere, * any name.
 Scheid mappen en bestanden met komma’s. ~/ staat voor uw persoonlijke map, **/ voor elke locatie en * voor elke naam.
@@ -7636,6 +7672,9 @@ Het appwachtwoord staat niet in de sleutelbos. Verwijder het account en voeg het
 Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
 Zijn venster is hoger dan zijn terminal, dus het kan hier niet worden beantwoord: beantwoord het in de terminal hieronder.
 
+Its box was taller than its terminal shows.
+Het venster was hoger dan de terminal laat zien.
+
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Reden van de controle voor de laatste, hieronder: {}. {} toont de rest.
 
@@ -8055,6 +8094,9 @@ Opgeslagen op deze computer en bij elke start opnieuw ingesteld.
 Kept in step with network time servers.
 Gelijkgezet met tijdservers op het netwerk.
 
+Kept message
+Vastgehouden bericht
+
 Kept on this computer.
 Op deze computer bewaard.
 
@@ -8222,6 +8264,9 @@ Laatste opruiming
 
 Last day
 Afgelopen dag
+
+Last lines on screen
+Laatste regels op het scherm
 
 Last used
 Laatst gebruikt
@@ -8765,6 +8810,9 @@ Verbinding met de host verbroken
 
 Lost the connection to {}
 Verbinding met {} verbroken
+
+Lost when the host’s Olo Agent Armada restarted.
+Verloren gegaan toen Olo Agent Armada op de host herstartte.
 
 Lost, by its count
 Verloren volgens de server
@@ -9461,6 +9509,18 @@ Move {} to another host
 
 Move {} to {}
 {} naar {} verplaatsen
+
+Moved to Blocked
+Naar ‘Geblokkeerd’ verplaatst
+
+Moved to Decisions
+Naar ‘Beslissingen’ verplaatst
+
+Moved to Doing
+Naar ‘Bezig’ verplaatst
+
+Moved to Up Next
+Naar ‘Hierna’ verplaatst
 
 Moved to {}
 Verplaatst naar {}
@@ -10896,6 +10956,9 @@ Eenmaal per dag worden oude back-ups verwijderd en komt de ruimte vrij die allee
 Oldest first
 Oudste eerst
 
+Oldest kept message
+Oudste vastgehouden bericht
+
 Olo
 Olo
 
@@ -11703,6 +11766,9 @@ Oude gegevens met nullen overschrijven (langzaam)
 Owner
 Eigenaar
 
+Owner: {}
+Eigenaar: {}
+
 PDF…
 PDF…
 
@@ -12320,6 +12386,12 @@ Druk op {} voor de volgende stap: {}.
 Press 🌐 alone to show emoji
 Alleen 🌐 indrukken om emoji te tonen
 
+Pressed “{}”
+Op ‘{}’ gedrukt
+
+Pressed “{}” on the pin “{}”
+Op ‘{}’ gedrukt op pin ‘{}’
+
 Pressure
 Druk
 
@@ -12512,6 +12584,9 @@ Provider bezet · opnieuw over {} s
 Provider:
 Aanbieder:
 
+Provider: {}
+Aanbieder: {}
+
 Providers
 Aanbieders
 
@@ -12674,6 +12749,9 @@ Klembord lezen en aanpassen
 
 Read every byte the backups chosen need back from where they’re kept, and check each piece, as a restore would
 Alle gegevens van de gekozen back-ups teruglezen en elk deel controleren, net als bij herstellen
+
+Read from the screen (the harness’s hook didn’t report it).
+Van het scherm gelezen (de hook van het harnas meldde het niet).
 
 Read just now
 Zojuist gelezen
@@ -13135,6 +13213,18 @@ Remove “{}” from the host?
 Remove “{}”?
 ‘{}’ verwijderen?
 
+Removed from Blocked
+Uit ‘Geblokkeerd’ verwijderd
+
+Removed from Decisions
+Uit ‘Beslissingen’ verwijderd
+
+Removed from Doing
+Uit ‘Bezig’ verwijderd
+
+Removed from Up Next
+Uit ‘Hierna’ verwijderd
+
 Removed from the host. Saved as {}.
 Verwijderd van de host. Opgeslagen als {}.
 
@@ -13336,6 +13426,9 @@ Grootte wijzigen…
 Resolution:
 Resolutie:
 
+Response
+Antwoord
+
 Responsiveness
 Reactievermogen
 
@@ -13467,6 +13560,9 @@ Updates hervatten
 
 Resumed another conversation
 Hervatte een ander gesprek
+
+Resumed conversation {}
+Gesprek {} hervat
 
 Resumes at its next start
 Wordt hervat bij de volgende start
@@ -13669,6 +13765,9 @@ Draait als {}: {}
 
 Runs command directly.
 Voert de opdracht direct uit.
+
+Runs every {} s
+Draait elke {} s
 
 Runs on
 Draait op
@@ -13979,6 +14078,9 @@ Schermopnamen
 Screen Saver
 Schermbeveiliging
 
+Screen is blank.
+Het scherm is leeg.
+
 Screens
 Schermen
 
@@ -14059,6 +14161,9 @@ Onderdeel
 
 Section:
 Onderdeel:
+
+Section: {}
+Onderdeel: {}
 
 Secure Note
 Beveiligde notitie
@@ -14204,6 +14309,9 @@ Opnieuw verzonden
 
 Sent again by the server
 Opnieuw verzonden door de server
+
+Sent as harness command
+Verzonden als harnasopdracht
 
 Sent to {} at {}, with {}.
 Verzonden naar {} om {}, met {}.
@@ -15224,6 +15332,9 @@ Beginnen met ‘Te doen’ en ‘Bezig’
 
 Started
 Gestart
+
+Started a new conversation
+Nieuw gesprek gestart
 
 Started before pool settings changed · restart recommended
 Gestart voordat de poolinstellingen wijzigden · herstart aanbevolen
@@ -17382,6 +17493,9 @@ Taken:
 To:
 Aan:
 
+To: {}
+Aan: {}
+
 Today
 Vandaag
 
@@ -19113,6 +19227,10 @@ Staat dit aan, dan draait een gewekt programma meteen als de processors bezet zi
 With this on, a program woken while the processors are busy runs at once instead of waiting up to a millisecond for the kernel’s next tick (full preemption).
 Staat dit aan, dan draait een gewekt programma meteen als de processors bezet zijn, in plaats van tot een milliseconde te wachten op de volgende tick van de kernel (full preemption).
 
+With {n} files attached
+one: Met 1 bijgevoegd bestand
+other: Met {n} bijgevoegde bestanden
+
 Withdrawn by {}
 Ingetrokken door {}
 
@@ -19591,6 +19709,12 @@ en nog {}
 
 answered
 beantwoord
+
+answered by Auto Approve
+beantwoord door ‘Automatisch goedkeuren’
+
+answered by an allow rule
+beantwoord door een toestaansregel
 
 answered by {}
 beantwoord door {}
@@ -21283,6 +21407,14 @@ other: {n} bewaard
 {n} locks
 one: {n} vergrendeling
 other: {n} vergrendelingen
+
+{n} messages are held behind an unknown screen.
+one: {n} bericht wordt achter een onbekend scherm vastgehouden.
+other: {n} berichten worden achter een onbekend scherm vastgehouden.
+
+{n} messages were held behind an unknown screen.
+one: {n} bericht werd achter een onbekend scherm vastgehouden.
+other: {n} berichten werden achter een onbekend scherm vastgehouden.
 
 {n} minutes
 one: {n} minuut

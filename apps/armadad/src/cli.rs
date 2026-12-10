@@ -2723,6 +2723,24 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
             println!("{} listed of {}{unseen}{more}", page.items.len(), page.total);
         }
         ResponseData::ActivityDetail(detail) => {
+            use olo_armada_proto::activity::{DetailAnswer, DetailAnsweredBy};
+            if let Some(press) = &detail.pin_press {
+                println!("pressed “{}” on pin “{}”", press.action, press.title);
+                for (k, v) in &press.fields {
+                    println!("{k}: {v}");
+                }
+            }
+            if let Some(stalled) = &detail.unknown_screen {
+                println!("{} kept behind an unknown screen", if stalled.kept == 1 { "1 message".into() } else { format!("{} messages", stalled.kept) });
+                if !stalled.first_words.is_empty() {
+                    println!("first kept message: {}", stalled.first_words);
+                }
+                if !stalled.screen_tail.is_empty() {
+                    println!("screen:\n{}", stalled.screen_tail);
+                } else if stalled.screen_blank {
+                    println!("screen: (blank)");
+                }
+            }
             if !detail.body.is_empty() {
                 println!("{}", detail.body);
             }
@@ -2730,7 +2748,26 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
                 println!("command: {cmd}");
             }
             if let Some(ans) = &detail.answer {
-                println!("answer: {ans}");
+                let said = match ans {
+                    DetailAnswer::Text { text } => text.clone(),
+                    DetailAnswer::Yes => "yes".into(),
+                    DetailAnswer::No => "no".into(),
+                    DetailAnswer::Choice { index } => format!("choice {index}"),
+                    DetailAnswer::Dismissed => "dismissed".into(),
+                    DetailAnswer::MovedTo { section } => format!("moved to {}", section.label()),
+                    DetailAnswer::PinPressed { action } => format!("pressed “{action}”"),
+                    DetailAnswer::GotIt => "got it".into(),
+                    DetailAnswer::ResumedConversation { conversation } => format!("resumed {conversation}"),
+                    DetailAnswer::NewConversation => "started a new conversation".into(),
+                    DetailAnswer::Unknown => "answered".into(),
+                };
+                match &detail.answered_by {
+                    Some(DetailAnsweredBy::Person { name, .. }) => println!("answer: {said} (by {name})"),
+                    Some(DetailAnsweredBy::Agent { handle }) => println!("answer: {said} (by {handle})"),
+                    Some(DetailAnsweredBy::AutoApprove) => println!("answer: {said} (by Auto Approve)"),
+                    Some(DetailAnsweredBy::AllowRule) => println!("answer: {said} (by Allow rule)"),
+                    _ => println!("answer: {said}"),
+                }
             }
         }
         ResponseData::Deliveries(items) => {

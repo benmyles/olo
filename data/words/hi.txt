@@ -1087,6 +1087,9 @@ Agent started.
 Agent stopped.
 एजेंट रुका।
 
+Agent: {}
+एजेंट: {}
+
 Agents
 एजेंट
 
@@ -1260,6 +1263,9 @@ Allow it on the phone
 
 Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
 “{}” के प्रोग्राम को अपनी SSH कुंजियों से लॉगिन की अनुमति दें? वहाँ के एक टर्मिनल ने {} के ज़रिए यह अनुरोध किया है।
+
+Allow rule
+अनुमति नियम
 
 Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
 “{}” पर जिन टर्मिनलों में आप टाइप करते हैं, उन्हें अपनी SSH कुंजियों से लॉगिन की अनुमति दें? वहाँ के टर्मिनल “{}” ने {} के ज़रिए, {} से यह अनुरोध किया है।
@@ -1558,6 +1564,18 @@ Answer sent.
 
 Answered
 उत्तर दिया गया
+
+Answered by Auto Approve
+अपने आप मंज़ूरी से उत्तर दिया गया
+
+Answered by Auto Approve, {}
+अपने आप मंज़ूरी से उत्तर दिया गया, {}
+
+Answered by an allow rule
+अनुमति नियम से उत्तर दिया गया
+
+Answered by an allow rule, {}
+अनुमति नियम से उत्तर दिया गया, {}
 
 Answered by {}
 {} ने उत्तर दिया
@@ -2042,6 +2060,9 @@ Attach a file or a link
 
 Attach what's on the clipboard
 क्लिपबोर्ड की सामग्री संलग्न करें
+
+Attached files: {}
+संलग्न फ़ाइलें: {}
 
 Attaching terminal stream…
 टर्मिनल स्ट्रीम जुड़ रही है…
@@ -3010,6 +3031,9 @@ Checking…
 
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 जाँचता है कि डेमन सॉकेट “oa status --json” का जवाब देता है और कनेक्शन लेने को तैयार है।
+
+Choice {}
+विकल्प {}
 
 Choices
 विकल्प
@@ -4860,6 +4884,9 @@ Dismiss {n} items?
 one: {n} आइटम हटाएँ?
 other: {n} आइटम हटाएँ?
 
+Dismissed
+खारिज किया गया
+
 Dismissed {n} items.
 one: {n} आइटम हटाया गया।
 other: {n} आइटम हटाए गए।
@@ -5673,6 +5700,9 @@ Everything it needs looked for, in {}.
 Exit code
 निकास कोड
 
+Exit code {}
+एग्ज़िट कोड {}
+
 Exited ({})
 बाहर निकला ({})
 
@@ -6162,8 +6192,14 @@ Folder limits taken out.
 Folder taken
 फ़ोल्डर भरा है
 
+Folder trust
+फ़ोल्डर भरोसा
+
 Folder:
 फ़ोल्डर:
+
+Folder: {}
+फ़ोल्डर: {}
 
 Folders and files, separated by commas: ~/ is your home folder, **/ anywhere, * any name.
 फ़ोल्डर और फ़ाइलें कॉमा से अलग करें। ~/ आपका होम फ़ोल्डर है, **/ किसी भी स्थान और * किसी भी नाम के लिए है।
@@ -7636,6 +7672,9 @@ Its app password isn’t in the keyring: remove it and add it again.
 Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
 इसका बॉक्स इसके टर्मिनल से ऊँचा है, इसलिए इसका जवाब यहाँ नहीं दिया जा सकता: नीचे के टर्मिनल में इसका जवाब दें।
 
+Its box was taller than its terminal shows.
+इसका बॉक्स टर्मिनल की दिखाई गई ऊँचाई से बड़ा था।
+
 Its check’s reason for the latest, below: {}. {} lists the rest.
 आख़िरी के लिए जाँच का कारण, नीचे: {}। बाकी {} में दिखते हैं।
 
@@ -8055,6 +8094,9 @@ Kept for this computer and set again at every start.
 Kept in step with network time servers.
 नेटवर्क समय सर्वरों से समय मिलाया जाता है।
 
+Kept message
+रुका हुआ संदेश
+
 Kept on this computer.
 इस कंप्यूटर पर रखा गया।
 
@@ -8222,6 +8264,9 @@ Last clean-up
 
 Last day
 पिछला दिन
+
+Last lines on screen
+स्क्रीन की अंतिम पंक्तियाँ
 
 Last used
 पिछला उपयोग
@@ -8765,6 +8810,9 @@ Lost the connection to the host
 
 Lost the connection to {}
 {} से कनेक्शन टूट गया
+
+Lost when the host’s Olo Agent Armada restarted.
+होस्ट पर Olo Agent Armada के पुनः आरंभ होने पर खो गया।
 
 Lost, by its count
 डिवाइस के अनुसार खोए
@@ -9461,6 +9509,18 @@ Move {} to another host
 
 Move {} to {}
 {} को {} पर ले जाएँ
+
+Moved to Blocked
+“रुका हुआ” में ले जाया गया
+
+Moved to Decisions
+“फ़ैसले” में ले जाया गया
+
+Moved to Doing
+“जारी” में ले जाया गया
+
+Moved to Up Next
+“आगे” में ले जाया गया
 
 Moved to {}
 {} पर ले जाया गया
@@ -10896,6 +10956,9 @@ Older ones go, and the space only they took is freed, once a day. Delete any you
 Oldest first
 सबसे पुराने पहले
 
+Oldest kept message
+सबसे पुराना रुका संदेश
+
 Olo
 Olo
 
@@ -11703,6 +11766,9 @@ Overwrite the old data with zeros (slow)
 Owner
 मालिक
 
+Owner: {}
+मालिक: {}
+
 PDF…
 PDF…
 
@@ -12320,6 +12386,12 @@ Press {} for the next: {}.
 Press 🌐 alone to show emoji
 इमोजी दिखाने के लिए सिर्फ़ 🌐 दबाएँ
 
+Pressed “{}”
+“{}” दबाया गया
+
+Pressed “{}” on the pin “{}”
+“{}” दबाया गया (पिन “{}” पर)
+
 Pressure
 दबाव
 
@@ -12512,6 +12584,9 @@ Provider busy · retry {}s
 Provider:
 प्रदाता:
 
+Provider: {}
+प्रदाता: {}
+
 Providers
 प्रदाता
 
@@ -12674,6 +12749,9 @@ Read and set the clipboard
 
 Read every byte the backups chosen need back from where they’re kept, and check each piece, as a restore would
 चुने बैकअप के लिए ज़रूरी हर बाइट को भंडार से वापस पढ़कर हर हिस्से की जाँच करें, जैसे बहाली में होता है
+
+Read from the screen (the harness’s hook didn’t report it).
+स्क्रीन से पढ़ा गया (हार्नेस के हुक ने इसकी सूचना नहीं दी)।
 
 Read just now
 अभी पढ़ा गया
@@ -13135,6 +13213,18 @@ Remove “{}” from the host?
 Remove “{}”?
 “{}” हटाएँ?
 
+Removed from Blocked
+“रुका हुआ” से हटाया गया
+
+Removed from Decisions
+“फ़ैसले” से हटाया गया
+
+Removed from Doing
+“जारी” से हटाया गया
+
+Removed from Up Next
+“आगे” से हटाया गया
+
 Removed from the host. Saved as {}.
 होस्ट से हटाया गया। {} के रूप में सहेजा गया।
 
@@ -13336,6 +13426,9 @@ Resize…
 Resolution:
 रिज़ॉल्यूशन:
 
+Response
+उत्तर
+
 Responsiveness
 प्रतिक्रिया गति
 
@@ -13467,6 +13560,9 @@ Resume Updates
 
 Resumed another conversation
 दूसरी बातचीत फिर से शुरू की
+
+Resumed conversation {}
+बातचीत {} फिर शुरू की गई
 
 Resumes at its next start
 अगली शुरुआत पर फिर शुरू होगी
@@ -13669,6 +13765,9 @@ Runs as {}: {}
 
 Runs command directly.
 कमांड सीधे चलाता है।
+
+Runs every {} s
+हर {} से. में चलता है
 
 Runs on
 इस पर चलता है
@@ -13979,6 +14078,9 @@ Screen Recordings
 Screen Saver
 स्क्रीनसेवर
 
+Screen is blank.
+स्क्रीन खाली है।
+
 Screens
 स्क्रीन
 
@@ -14059,6 +14161,9 @@ Section
 
 Section:
 खंड:
+
+Section: {}
+खंड: {}
 
 Secure Note
 सुरक्षित नोट
@@ -14204,6 +14309,9 @@ Sent again
 
 Sent again by the server
 सर्वर ने फिर भेजे
+
+Sent as harness command
+हार्नेस कमांड के रूप में भेजा गया
 
 Sent to {} at {}, with {}.
 {} को {} पर {} के साथ भेजा गया।
@@ -15224,6 +15332,9 @@ Start with To Do and Doing
 
 Started
 शुरू हुआ
+
+Started a new conversation
+नई बातचीत शुरू की गई
 
 Started before pool settings changed · restart recommended
 पूल सेटिंग बदलने से पहले शुरू हुआ · रीस्टार्ट की सलाह है
@@ -17382,6 +17493,9 @@ To-dos:
 To:
 तक:
 
+To: {}
+प्राप्तकर्ता: {}
+
 Today
 आज
 
@@ -19113,6 +19227,10 @@ With this on, a program woken while the processors are busy runs at once instead
 With this on, a program woken while the processors are busy runs at once instead of waiting up to a millisecond for the kernel’s next tick (full preemption).
 इसे चालू करने पर, प्रोसेसर व्यस्त होने पर जागा हुआ प्रोग्राम कर्नेल के अगले टिक के लिए एक मिलीसेकंड तक इंतज़ार किए बिना तुरंत चलता है (full preemption)।
 
+With {n} files attached
+one: 1 संलग्न फ़ाइल के साथ
+other: {n} संलग्न फ़ाइलों के साथ
+
 Withdrawn by {}
 {} ने वापस लिया
 
@@ -19591,6 +19709,12 @@ and {} more
 
 answered
 जवाब दिया गया
+
+answered by Auto Approve
+अपने आप मंज़ूरी से उत्तर दिया गया
+
+answered by an allow rule
+अनुमति नियम से उत्तर दिया गया
 
 answered by {}
 {} ने उत्तर दिया
@@ -21283,6 +21407,14 @@ other: {n} रखे गए
 {n} locks
 one: {n} लॉक
 other: {n} लॉक
+
+{n} messages are held behind an unknown screen.
+one: एक अज्ञात स्क्रीन के पीछे {n} संदेश रुका है।
+other: एक अज्ञात स्क्रीन के पीछे {n} संदेश रुके हैं।
+
+{n} messages were held behind an unknown screen.
+one: एक अज्ञात स्क्रीन के पीछे {n} संदेश रुका था।
+other: एक अज्ञात स्क्रीन के पीछे {n} संदेश रुके थे।
 
 {n} minutes
 one: {n} मिनट

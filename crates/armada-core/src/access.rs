@@ -726,6 +726,15 @@ impl ArmadaEngine {
         e.payload = serde_json::to_value(&seen).unwrap_or_default();
     }
 
+    /// Whether agent `me` may read the screen tail and held message words of an unknown-screen
+    /// stall belonging to `handle` in its own tree: the tree's lead or an agent strictly above
+    /// `handle` alone, never the stalled agent itself or siblings.
+    fn may_read_unknown_screen_tail(&self, me: &StoredAgent, handle: Option<&str>) -> bool {
+        let tree = &me.manifest.tree_id;
+        let mine = me.manifest.handle.as_str();
+        self.tree_owner(tree).as_deref() == Some(mine) || handle.is_some_and(|h| self.is_below(tree, h, mine))
+    }
+
     /// An unknown-screen stall event as agent `me` sees it: the screen's last lines (which
     /// may show an account header or prompt context) and the held message's words are for the
     /// stalled agent's lead (or a person) alone, never for siblings or other subagents.
@@ -733,10 +742,7 @@ impl ArmadaEngine {
         if e.kind != olo_armada_proto::EventKind::DaemonNotice || e.payload.get("unknown_screen_hold").and_then(|v| v.as_bool()) != Some(true) {
             return;
         }
-        let tree = &me.manifest.tree_id;
-        let mine = me.manifest.handle.as_str();
-        let may_read_tail = self.tree_owner(tree).as_deref() == Some(mine) || e.handle.as_deref().is_some_and(|h| self.is_below(tree, h, mine));
-        if !may_read_tail {
+        if !self.may_read_unknown_screen_tail(me, e.handle.as_deref()) {
             let count = e.payload.get("messages_kept").and_then(|v| v.as_u64()).unwrap_or(1);
             if let Some(map) = e.payload.as_object_mut() {
                 map.remove("screen_tail");
@@ -847,7 +853,17 @@ impl ArmadaEngine {
                 }
             }
             ResponseData::ActivityDetail(detail) => {
-                detail.answered_known_by = None;
+                if let Some(olo_armada_proto::activity::DetailAnsweredBy::Person { known_by, .. }) = detail.answered_by.as_mut() {
+                    *known_by = None;
+                }
+                if let Some(stalled) = detail.unknown_screen.as_mut() {
+                    let handle = (!stalled.handle.is_empty()).then_some(stalled.handle.as_str());
+                    if !self.may_read_unknown_screen_tail(me, handle) {
+                        stalled.screen_tail.clear();
+                        stalled.screen_blank = false;
+                        stalled.first_words.clear();
+                    }
+                }
             }
             _ => {}
         }

@@ -1087,6 +1087,9 @@ Agente iniciado.
 Agent stopped.
 Agente parado.
 
+Agent: {}
+Agente: {}
+
 Agents
 Agentes
 
@@ -1260,6 +1263,9 @@ Permita no celular
 
 Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
 Permitir que programas em “{}” entrem usando suas chaves SSH? Um terminal de lá solicitou isso pelo {}.
+
+Allow rule
+Regra de permissão
 
 Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
 Permitir que os terminais em “{}” nos quais você digita entrem usando suas chaves SSH? O terminal “{}” de lá solicitou isso pelo {}, a partir de {}.
@@ -1558,6 +1564,18 @@ Resposta enviada.
 
 Answered
 Respondida
+
+Answered by Auto Approve
+Respondida pela Aprovação automática
+
+Answered by Auto Approve, {}
+Respondida pela Aprovação automática, {}
+
+Answered by an allow rule
+Respondida por uma regra de permissão
+
+Answered by an allow rule, {}
+Respondida por uma regra de permissão, {}
 
 Answered by {}
 Respondida por {}
@@ -2042,6 +2060,9 @@ Anexar um arquivo ou link
 
 Attach what's on the clipboard
 Anexar o que está na área de transferência
+
+Attached files: {}
+Arquivos anexados: {}
 
 Attaching terminal stream…
 Conectando fluxo do terminal…
@@ -3010,6 +3031,9 @@ Verificando…
 
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 Verifica se o socket do daemon responde a “oa status --json” e está pronto para aceitar conexões.
+
+Choice {}
+Opção {}
 
 Choices
 Opções
@@ -4860,6 +4884,9 @@ Dismiss {n} items?
 one: Descartar 1 item?
 other: Descartar {n} itens?
 
+Dismissed
+Dispensado
+
 Dismissed {n} items.
 one: 1 item descartado.
 other: {n} itens descartados.
@@ -5673,6 +5700,9 @@ Verificada a presença de todos os dados necessários em {}.
 Exit code
 Código de saída
 
+Exit code {}
+Código de saída {}
+
 Exited ({})
 Encerrado ({})
 
@@ -6162,8 +6192,14 @@ Limites de pasta removidos.
 Folder taken
 Pasta ocupada
 
+Folder trust
+Confiança da pasta
+
 Folder:
 Pasta:
+
+Folder: {}
+Pasta: {}
 
 Folders and files, separated by commas: ~/ is your home folder, **/ anywhere, * any name.
 Separe pastas e arquivos por vírgulas. ~/ indica sua pasta pessoal, **/ qualquer pasta e * qualquer nome.
@@ -7636,6 +7672,9 @@ A senha de app não está no chaveiro. Remova a conta e adicione-a novamente.
 Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
 A caixa dele é mais alta que o terminal dele, então não dá para responder aqui: responda no terminal abaixo.
 
+Its box was taller than its terminal shows.
+A caixa era mais alta do que o terminal exibe.
+
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Motivo da verificação para o último, abaixo: {}. {} lista os demais.
 
@@ -8055,6 +8094,9 @@ Salvo neste computador e reaplicado a cada inicialização.
 Kept in step with network time servers.
 Sincronizado com os servidores de horário da rede.
 
+Kept message
+Mensagem retida
+
 Kept on this computer.
 Salvo neste computador.
 
@@ -8222,6 +8264,9 @@ Last clean-up
 
 Last day
 Último dia
+
+Last lines on screen
+Últimas linhas na tela
 
 Last used
 Último uso
@@ -8765,6 +8810,9 @@ A conexão com o host caiu
 
 Lost the connection to {}
 A conexão com {} caiu
+
+Lost when the host’s Olo Agent Armada restarted.
+Perdido quando o Olo Agent Armada do host reiniciou.
 
 Lost, by its count
 Perdidos, segundo o servidor
@@ -9461,6 +9509,18 @@ Mover {} para outro host
 
 Move {} to {}
 Mover {} para {}
+
+Moved to Blocked
+Movido para “Bloqueado”
+
+Moved to Decisions
+Movido para “Decisões”
+
+Moved to Doing
+Movido para “Em andamento”
+
+Moved to Up Next
+Movido para “A seguir”
 
 Moved to {}
 Movido para {}
@@ -10896,6 +10956,9 @@ Uma vez por dia, os backups antigos são excluídos e o espaço exclusivo deles 
 Oldest first
 Mais antigos primeiro
 
+Oldest kept message
+Mensagem retida mais antiga
+
 Olo
 Olo
 
@@ -11703,6 +11766,9 @@ Sobrescrever os dados antigos com zeros (lento)
 Owner
 Responsável
 
+Owner: {}
+Responsável: {}
+
 PDF…
 PDF…
 
@@ -12320,6 +12386,12 @@ Pressione {} para continuar: {}.
 Press 🌐 alone to show emoji
 Pressionar apenas 🌐 para mostrar emojis
 
+Pressed “{}”
+Pressionou “{}”
+
+Pressed “{}” on the pin “{}”
+Pressionou “{}” no pin “{}”
+
 Pressure
 Pressão
 
@@ -12512,6 +12584,9 @@ Provedor ocupado · nova tentativa em {} s
 Provider:
 Provedor:
 
+Provider: {}
+Provedor: {}
+
 Providers
 Provedores
 
@@ -12674,6 +12749,9 @@ Ler e alterar a área de transferência
 
 Read every byte the backups chosen need back from where they’re kept, and check each piece, as a restore would
 Reler cada byte necessário aos backups selecionados e verificar cada parte, como em uma restauração
+
+Read from the screen (the harness’s hook didn’t report it).
+Lido da tela (o hook do harness não o informou).
 
 Read just now
 Lido agora mesmo
@@ -13135,6 +13213,18 @@ Remover “{}” do host?
 Remove “{}”?
 Remover “{}”?
 
+Removed from Blocked
+Removido de “Bloqueado”
+
+Removed from Decisions
+Removido de “Decisões”
+
+Removed from Doing
+Removido de “Em andamento”
+
+Removed from Up Next
+Removido de “A seguir”
+
 Removed from the host. Saved as {}.
 Removido do host. Salvo como {}.
 
@@ -13336,6 +13426,9 @@ Redimensionar…
 Resolution:
 Resolução:
 
+Response
+Resposta
+
 Responsiveness
 Tempo de resposta
 
@@ -13467,6 +13560,9 @@ Retomar atualizações
 
 Resumed another conversation
 Retomou outra conversa
+
+Resumed conversation {}
+Conversa {} retomada
 
 Resumes at its next start
 Retomada no próximo início
@@ -13669,6 +13765,9 @@ Executa como {}: {}
 
 Runs command directly.
 Executa o comando diretamente.
+
+Runs every {} s
+Executa a cada {} s
 
 Runs on
 Executa em
@@ -13979,6 +14078,9 @@ Gravações de tela
 Screen Saver
 Protetor de tela
 
+Screen is blank.
+A tela está em branco.
+
 Screens
 Telas
 
@@ -14059,6 +14161,9 @@ Seção
 
 Section:
 Seção:
+
+Section: {}
+Seção: {}
 
 Secure Note
 Nota segura
@@ -14204,6 +14309,9 @@ Reenviados
 
 Sent again by the server
 Reenviados pelo servidor
+
+Sent as harness command
+Enviado como comando do harness
 
 Sent to {} at {}, with {}.
 Enviado para {} às {}, com {}.
@@ -15224,6 +15332,9 @@ Começar com “A fazer” e “Em andamento”
 
 Started
 Iniciado
+
+Started a new conversation
+Nova conversa iniciada
 
 Started before pool settings changed · restart recommended
 Iniciado antes de os ajustes do pool mudarem · reinício recomendado
@@ -17382,6 +17493,9 @@ Tarefas:
 To:
 Para:
 
+To: {}
+Para: {}
+
 Today
 Hoje
 
@@ -19113,6 +19227,10 @@ Com isto ativado, um programa acordado enquanto os processadores estão ocupados
 With this on, a program woken while the processors are busy runs at once instead of waiting up to a millisecond for the kernel’s next tick (full preemption).
 Com isto ativado, um programa acordado enquanto os processadores estão ocupados roda na hora em vez de esperar até um milissegundo pelo próximo tick do kernel (full preemption).
 
+With {n} files attached
+one: Com 1 arquivo anexado
+other: Com {n} arquivos anexados
+
 Withdrawn by {}
 Retirado por {}
 
@@ -19591,6 +19709,12 @@ e mais {}
 
 answered
 respondido
+
+answered by Auto Approve
+respondida pela Aprovação automática
+
+answered by an allow rule
+respondida por uma regra de permissão
 
 answered by {}
 respondida por {}
@@ -21283,6 +21407,14 @@ other: {n} mantidas
 {n} locks
 one: {n} trava
 other: {n} travas
+
+{n} messages are held behind an unknown screen.
+one: {n} mensagem retida atrás de uma tela desconhecida.
+other: {n} mensagens retidas atrás de uma tela desconhecida.
+
+{n} messages were held behind an unknown screen.
+one: {n} mensagem ficou retida atrás de uma tela desconhecida.
+other: {n} mensagens ficaram retidas atrás de uma tela desconhecida.
 
 {n} minutes
 one: {n} minuto

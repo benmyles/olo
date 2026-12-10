@@ -21,10 +21,12 @@ use std::path::Path;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use olo_armada_proto::activity::{ActivityDetail, ActivityItem, ActivityKind, ActivityState, ActivityTarget};
+use olo_armada_proto::activity::{
+    ActivityDetail, ActivityItem, ActivityKind, ActivityState, ActivityTarget, DetailAnswer, DetailAnsweredBy, DetailNote, DetailPinPress, DetailTool, DetailUnknownScreen,
+};
 use olo_armada_proto::files::{Delivery, FileAnswer, FileAsk, MAX_FILES_HEADER, hidden, size_said};
 use olo_armada_proto::job_log::{JobLogAsk, Stripper};
-use olo_armada_proto::{AgentState, JobRecord, JobStatus, Request, ResponseData};
+use olo_armada_proto::{AgentState, BoardSection, JobRecord, JobStatus, Request, ResponseData};
 use olo_kit::files::Kind as FileKind;
 use olo_kit::widgets::{Button, ScrollView, StringView, TextView, text_view};
 use olo_kit::{
@@ -51,6 +53,7 @@ const DECODED_MOST: u64 = olo_armada_proto::PIN_PICTURE_MAX_PIXELS * 4;
 
 const DETAILS_CACHE_MAX: usize = 64;
 const TEXT_CACHE_MAX: usize = 16;
+pub(crate) const JOBS_CACHE_MAX: usize = 64;
 const JOB_LOG_CACHE_MAX: usize = 16;
 const PICTURES_CACHE_MAX: usize = 4;
 
@@ -209,7 +212,7 @@ type MakePictureTask = ((u32, u32), Arc<Vec<u8>>);
 /// Async messages for Activity's preview pane.
 #[derive(Clone)]
 pub enum PreviewMsg {
-    Detail(Weak<ArmadaConn>, String, (u64, u8), Result<ActivityDetail, String>),
+    Detail(Weak<ArmadaConn>, String, (u64, u8), Result<Box<ActivityDetail>, String>),
     TextFile(Option<Weak<ArmadaConn>>, (String, String), Result<TextPreview, String>),
     PictureFetched(Option<Weak<ArmadaConn>>, (String, String), Result<FetchedPicture, Failure>),
     PictureRested((String, String), (u32, u32)),
@@ -251,6 +254,7 @@ pub struct ActivityPreview {
     pictures: HashMap<(String, String), FilePicture>,
     picture_order: VecDeque<(String, String)>,
     jobs: HashMap<String, Load<JobRecord>>,
+    job_order: VecDeque<String>,
     job_logs: HashMap<(String, u8, Option<i64>), Load<JobLogTail>>,
     job_log_order: VecDeque<(String, u8, Option<i64>)>,
     /// Resize debounce duration for picture previews (tests can shorten it).
@@ -274,6 +278,7 @@ impl ActivityPreview {
             pictures: HashMap::new(),
             picture_order: VecDeque::new(),
             jobs: HashMap::new(),
+            job_order: VecDeque::new(),
             job_logs: HashMap::new(),
             job_log_order: VecDeque::new(),
             rest: RESIZE_REST,
@@ -291,6 +296,7 @@ impl ActivityPreview {
         self.pictures.clear();
         self.picture_order.clear();
         self.jobs.clear();
+        self.job_order.clear();
         self.job_logs.clear();
         self.job_log_order.clear();
     }
@@ -298,10 +304,15 @@ impl ActivityPreview {
     /// Retry any link-related failures after reconnecting.
     pub fn retry_link_failures(&mut self) {
         self.details.retain(|_, v| !matches!(v, Load::Failed(_)));
+        self.detail_order.retain(|k| self.details.contains_key(k));
         self.texts.retain(|_, v| !matches!(v, Load::Failed(_)));
+        self.text_order.retain(|k| self.texts.contains_key(k));
         self.jobs.retain(|_, v| !matches!(v, Load::Failed(_)));
+        self.job_order.retain(|k| self.jobs.contains_key(k));
         self.job_logs.retain(|_, v| !matches!(v, Load::Failed(_)));
+        self.job_log_order.retain(|k| self.job_logs.contains_key(k));
         self.pictures.retain(|_, p| !p.failed.as_ref().is_some_and(|f| f.link));
+        self.picture_order.retain(|k| self.pictures.contains_key(k));
     }
 
     fn remember_detail(&mut self, key: (u64, u8), val: Load<ActivityDetail>) {
@@ -326,6 +337,23 @@ impl ActivityPreview {
             }
         }
         self.texts.insert(key, val);
+    }
+
+    fn remember_job(&mut self, id: String, val: Load<JobRecord>) {
+        if !self.jobs.contains_key(&id) {
+            self.job_order.push_back(id.clone());
+            while self.job_order.len() > JOBS_CACHE_MAX {
+                if let Some(old) = self.job_order.pop_front() {
+                    self.jobs.remove(&old);
+                }
+            }
+        }
+        self.jobs.insert(id, val);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn job_cache_keys(&self) -> Vec<String> {
+        self.jobs.keys().cloned().collect()
     }
 
     fn remember_job_log(&mut self, key: (String, u8, Option<i64>), val: Load<JobLogTail>) {
@@ -380,7 +408,7 @@ impl ArmadaApp {
             PreviewMsg::Detail(weak, tree, key, got) => {
                 if same_conn(&weak) && self.activity.tree_id.as_deref() == Some(tree.as_str()) {
                     let val = match got {
-                        Ok(d) => Load::Ready(d),
+                        Ok(d) => Load::Ready(*d),
                         Err(e) => Load::Failed(e),
                     };
                     self.activity.preview.remember_detail(key, val);
@@ -471,7 +499,7 @@ impl ArmadaApp {
                         Ok(j) => Load::Ready(*j),
                         Err(e) => Load::Failed(e),
                     };
-                    self.activity.preview.jobs.insert(id, val);
+                    self.activity.preview.remember_job(id, val);
                     cx.invalidate();
                 }
             }
@@ -623,7 +651,7 @@ impl ArmadaApp {
         let ask_tree = tree.clone();
         cx.work(
             move || match conn.call(Request::ActivityDetail { tree_id: ask_tree, seq }) {
-                Ok(ResponseData::ActivityDetail(detail)) => Ok(detail),
+                Ok(ResponseData::ActivityDetail(detail)) => Ok(Box::new(detail)),
                 Ok(_) => Err(olo_kit::words::tr("The host’s answer wasn’t understood.").to_owned()),
                 Err(e) => Err(olo_kit_base::words::of_said(&e).to_string()),
             },
@@ -667,51 +695,61 @@ impl ArmadaApp {
 
         let kind = olo_kit::files::kind_for_name(&file.name, false, 0);
         let mode = classify_file(&file.name);
-        let mut parts = vec![file.name.clone(), size_said(file.size), olo_kit::words::tr(kind.name()).to_owned()];
+        let mut full_parts = vec![file.name.clone(), size_said(file.size), olo_kit::words::tr(kind.name()).to_owned()];
+        let mut card_parts = Vec::new();
         if let Some(w) = who {
-            parts.push(w);
+            full_parts.push(w.clone());
+            card_parts.push(w);
         }
-        parts.push(when);
+        full_parts.push(when.clone());
+        card_parts.push(when);
         if let Some(path) = &saved_path {
-            parts.push(olo_kit::tr!("Saved as {}", path.display()));
+            full_parts.push(olo_kit::tr!("Saved as {}", path.display()));
         } else {
-            parts.push(olo_kit::words::tr("Not saved on this computer").to_owned());
+            full_parts.push(olo_kit::words::tr("Not saved on this computer").to_owned());
         }
-        let head = StringView::new(parts.join(" · ")).small(true).dim(true).cut(true).height(m::LABEL_ROW).into_element();
+        let make_head = |parts: Vec<String>| StringView::new(parts.join(" · ")).small(true).dim(true).cut(true).height(m::LABEL_ROW).into_element();
         let body_h = (pane_h - m::LABEL_ROW - m::TIGHT).max(0.0);
 
         match mode {
             FileMode::Picture if file.size <= FILE_IMAGE_PREVIEW_MAX || saved_path.is_some() => {
                 let body = self.preview_file_picture(cx, &file, saved_path.as_deref(), inner_w, body_h);
-                self.preview_frame(head, None, pane_h, body)
+                self.preview_frame(make_head(full_parts), None, pane_h, body)
             }
             FileMode::Picture => {
                 let extra = Some(olo_kit::tr!("This picture is {} (too large to preview here). Save it to open it.", size_said(file.size)));
                 let body = self.preview_file_card(&file, kind, saved_path.as_deref(), extra);
-                self.preview_frame(head, None, pane_h, body)
+                self.preview_frame(make_head(card_parts), None, pane_h, body)
             }
             FileMode::Text { mono } => {
-                let body = self.preview_file_text(cx, &file, kind, mono, saved_path.as_deref(), pane_h);
-                self.preview_frame(head, None, pane_h, body)
+                let (is_card, body) = self.preview_file_text(cx, &file, kind, mono, saved_path.as_deref(), (inner_w, body_h));
+                self.preview_frame(make_head(if is_card { card_parts } else { full_parts }), None, pane_h, body)
             }
             FileMode::Other(k) => {
                 let body = self.preview_file_card(&file, k, saved_path.as_deref(), None);
-                self.preview_frame(head, None, pane_h, body)
+                self.preview_frame(make_head(card_parts), None, pane_h, body)
             }
         }
     }
 
     /// Picture file preview: fetched on a worker, resampled to exact device pixels with
-    /// [`RESIZE_REST`] debounce, drawn inside a sunken well (with the full note above if any).
+    /// [`RESIZE_REST`] debounce, drawn inside a sunken well fitted to the room the wrapped
+    /// note leaves so the whole picture and its frame show without clipping at default height.
     fn preview_file_picture(&mut self, cx: &mut Cx<Self>, file: &Delivery, saved_path: Option<&Path>, inner_w: f32, body_h: f32) -> Element {
         let key = (file.item_id.clone(), file.sha256.clone());
         let scale = olo_kit::scale_factor();
+        let frame_inset = style::line_pixels(scale) * 2.0 / scale;
         let has_note = !file.note.trim().is_empty();
-        let well_inner_w = (inner_w - 4.0 - olo_kit::widgets::SCROLL_BAR - 2.0 * m::STACK).max(80.0);
-        // Leave room for a note above the picture so both note and picture fit without cutting
-        // off the bottom edge of the image at 1x and 1.5x in the default split height.
-        let note_room = if has_note { 48.0 } else { 0.0 };
-        let max_pic_h = (body_h - 2.0 * m::STACK - note_room).clamp(80.0, pin_pictures::TALLEST);
+        let well_inner_w = (inner_w - 2.0 * frame_inset - olo_kit::widgets::SCROLL_BAR - 2.0 * m::STACK).max(80.0);
+        let viewport_h = (body_h - 2.0 * frame_inset - 2.0 * m::STACK).max(0.0);
+        let note_view = has_note.then(|| StringView::new(file.note.trim().to_owned()).small(true).wrap(true));
+        let line_h = (style::SMALL_SIZE * style::LINE_HEIGHT).ceil();
+        let note_room = note_view.as_ref().map_or(0.0, |v| (v.lines_at(well_inner_w) as f32) * line_h + 2.0 + m::STACK);
+        let room = viewport_h - note_room;
+        // Put the note above when it leaves comfortable room for the picture whole; if a very
+        // long note would squeeze the picture below 56 pt, put the picture first so it stays whole.
+        let note_above = has_note && room >= 56.0;
+        let max_pic_h = if note_above { room.min(pin_pictures::TALLEST) } else { viewport_h.clamp(48.0, pin_pictures::TALLEST) };
 
         self.activity.preview.touch_picture(&key);
         let need_fetch = !self.activity.preview.pictures.contains_key(&key);
@@ -831,17 +869,24 @@ impl ArmadaApp {
         }
 
         let mut col = div().flex().flex_col().gap(px(m::STACK)).w_full().px(px(m::STACK));
-        if has_note {
-            col = col.child(StringView::new(file.note.clone()).small(true).wrap(true));
+        if note_above
+            && let Some(nv) = note_view
+        {
+            col = col.child(nv).child(pic_el);
+        } else {
+            col = col.child(pic_el);
+            if let Some(nv) = note_view {
+                col = col.child(nv);
+            }
         }
-        col = col.child(pic_el);
         ScrollView::new(&self.activity.preview.scroll).margin(m::STACK, m::STACK).background(theme::palette().document_background).child(col).into_element()
     }
 
     /// Text file preview: fetched on a worker up to [`FILE_TEXT_PREVIEW_MAX`], shown whole in a
-    /// scrollable [`TextView`] (with the full note first when present; binary files fall back
-    /// to [`Self::preview_file_card`]).
-    fn preview_file_text(&mut self, cx: &mut Cx<Self>, file: &Delivery, kind: FileKind, mono: bool, saved_path: Option<&Path>, _pane_h: f32) -> Element {
+    /// scrollable [`TextView`] with any note rendered in the body face above the reader (never
+    /// inside the monospace code reader). Returns `(is_card, element)` so binary/failed fallbacks
+    /// use the deduplicated card header.
+    fn preview_file_text(&mut self, cx: &mut Cx<Self>, file: &Delivery, kind: FileKind, mono: bool, saved_path: Option<&Path>, (inner_w, body_h): (f32, f32)) -> (bool, Element) {
         let key = (file.item_id.clone(), file.sha256.clone());
         let state = match self.activity.preview.texts.get(&key).cloned() {
             Some(found) => found,
@@ -865,27 +910,15 @@ impl ArmadaApp {
             }
         };
 
-        match state {
-            Load::Loading => {
-                let mut segs = Vec::new();
-                if !file.note.trim().is_empty() {
-                    segs.push(Segment::label(format!("{}\n", olo_kit::words::tr("Note"))));
-                    segs.push(Segment::body(format!("{}\n\n", file.note.trim())));
-                    segs.push(Segment::label(olo_kit::words::tr("Reading file…").to_owned()));
-                }
-                self.activity_set_reader(cx, mono, segs, olo_kit::words::tr("Reading file…").to_owned(), false)
-            }
+        let reader = match state {
+            Load::Loading => self.activity_set_reader(cx, mono, Vec::new(), olo_kit::words::tr("Reading file…").to_owned(), false),
             Load::Failed(why) => {
                 let extra = Some(olo_kit::tr!("Couldn’t preview this file: {}.", why));
-                self.preview_file_card(file, kind, saved_path, extra)
+                return (true, self.preview_file_card(file, kind, saved_path, extra));
             }
-            Load::Ready(preview) if preview.binary => self.preview_file_card(file, kind, saved_path, None),
+            Load::Ready(preview) if preview.binary => return (true, self.preview_file_card(file, kind, saved_path, None)),
             Load::Ready(preview) => {
                 let mut segs = Vec::new();
-                if !file.note.trim().is_empty() {
-                    segs.push(Segment::label(format!("{}\n", olo_kit::words::tr("Note"))));
-                    segs.push(Segment::body(format!("{}\n\n", file.note.trim())));
-                }
                 if let Some(total) = preview.truncated_from {
                     segs.push(Segment::label(format!("{}\n\n", olo_kit::tr!("Showing the first {} of {}. Save the file to read the rest.", size_said(FILE_TEXT_PREVIEW_MAX), size_said(total)))));
                 }
@@ -894,7 +927,28 @@ impl ArmadaApp {
                 }
                 self.activity_set_reader(cx, mono, segs, olo_kit::words::tr("Empty file.").to_owned(), false)
             }
+        };
+
+        let note = file.note.trim();
+        if note.is_empty() {
+            return (false, reader);
         }
+        let note_view = StringView::new(note.to_owned()).small(true).wrap(true);
+        let line_h = (style::SMALL_SIZE * style::LINE_HEIGHT).ceil();
+        let note_h = (note_view.lines_at(inner_w.max(80.0)) as f32) * line_h + 2.0;
+        let max_note_h = (body_h * 0.45).max(52.0);
+        let note_el: Element = if note_h > max_note_h && body_h > 100.0 {
+            let cap = (body_h * 0.4).max(48.0);
+            div()
+                .flex_shrink_0()
+                .w_full()
+                .h(px(cap))
+                .child(ScrollView::new(&self.activity.preview.scroll).margin(m::TIGHT, m::TIGHT).child(div().w_full().px(px(m::TIGHT)).child(note_view)))
+                .into_element()
+        } else {
+            div().flex_shrink_0().w_full().child(note_view).into_element()
+        };
+        (false, div().flex().flex_col().gap(px(m::TIGHT)).size_full().child(note_el).child(div().flex_1().min_h_0().w_full().child(reader)).into_element())
     }
 
     /// Fallback preview for non-picture, non-text files: icon, full name, size, kind, saved
@@ -1005,9 +1059,10 @@ impl ArmadaApp {
         if let Some(Load::Ready(d)) = detail {
             if let Some(cmd) = &d.command {
                 let mut line = cmd.clone();
-                if !d.notes.is_empty() {
+                let notes = self.format_detail_notes(&d.notes);
+                if !notes.is_empty() {
                     line.push_str(" · ");
-                    line.push_str(&d.notes.join(" · "));
+                    line.push_str(&notes.join(" · "));
                 }
                 col = col.child(StringView::new(line).small(true).dim(true).wrap(true));
             }
@@ -1033,7 +1088,7 @@ impl ArmadaApp {
                 Some(Load::Loading | Load::Failed(_)) => {}
                 None => {
                     if let Some(conn) = self.conn.clone() {
-                        self.activity.preview.jobs.insert(job_id.clone(), Load::Loading);
+                        self.activity.preview.remember_job(job_id.clone(), Load::Loading);
                         let weak = Arc::downgrade(&conn);
                         let ask_id = job_id.clone();
                         cx.work(
@@ -1192,6 +1247,99 @@ impl ArmadaApp {
         }
     }
 
+    fn format_detail_tool(&self, tool: &DetailTool) -> Option<String> {
+        match tool {
+            DetailTool::FolderTrust => Some(olo_kit::words::tr("Folder trust").to_owned()),
+            DetailTool::Named { name } if !name.is_empty() => Some(name.clone()),
+            DetailTool::Named { .. } | DetailTool::Unknown => None,
+        }
+    }
+
+    /// Whole localized status phrase for the header line ("answered by …"), giving Auto Approve
+    /// and allow rules their own whole-sentence catalog entries so each language can quote or
+    /// order them naturally.
+    fn format_answered_by_status(&self, by: &DetailAnsweredBy) -> Option<String> {
+        match by {
+            DetailAnsweredBy::Person { name, known_by } if !name.is_empty() => Some(olo_kit::tr!("answered by {}", self.people.named(name, *known_by).name)),
+            DetailAnsweredBy::Agent { handle } if !handle.is_empty() => Some(olo_kit::tr!("answered by {}", handle)),
+            DetailAnsweredBy::AutoApprove => Some(olo_kit::words::tr("answered by Auto Approve").to_owned()),
+            DetailAnsweredBy::AllowRule => Some(olo_kit::words::tr("answered by an allow rule").to_owned()),
+            DetailAnsweredBy::Person { .. } | DetailAnsweredBy::Agent { .. } | DetailAnsweredBy::Unknown => None,
+        }
+    }
+
+    /// Whole localized attribution sentence for the Response section ("Answered by …" with an
+    /// optional timestamp), giving Auto Approve and allow rules their own whole-sentence entries.
+    fn format_answered_by_line(&self, by: &DetailAnsweredBy, at_ms: Option<i64>) -> Option<String> {
+        let when = at_ms.map(|ms| self.activity_when(ms));
+        match (by, when) {
+            (DetailAnsweredBy::Person { name, known_by }, Some(t)) if !name.is_empty() => Some(olo_kit::tr!("Answered by {}, {}", self.people.named(name, *known_by).name, t)),
+            (DetailAnsweredBy::Person { name, known_by }, None) if !name.is_empty() => Some(olo_kit::tr!("Answered by {}", self.people.named(name, *known_by).name)),
+            (DetailAnsweredBy::Agent { handle }, Some(t)) if !handle.is_empty() => Some(olo_kit::tr!("Answered by {}, {}", handle, t)),
+            (DetailAnsweredBy::Agent { handle }, None) if !handle.is_empty() => Some(olo_kit::tr!("Answered by {}", handle)),
+            (DetailAnsweredBy::AutoApprove, Some(t)) => Some(olo_kit::tr!("Answered by Auto Approve, {}", t)),
+            (DetailAnsweredBy::AutoApprove, None) => Some(olo_kit::words::tr("Answered by Auto Approve").to_owned()),
+            (DetailAnsweredBy::AllowRule, Some(t)) => Some(olo_kit::tr!("Answered by an allow rule, {}", t)),
+            (DetailAnsweredBy::AllowRule, None) => Some(olo_kit::words::tr("Answered by an allow rule").to_owned()),
+            _ => None,
+        }
+    }
+
+    fn format_detail_answer(&self, answer: &DetailAnswer) -> Option<String> {
+        match answer {
+            DetailAnswer::Text { text } if !text.is_empty() => Some(text.clone()),
+            DetailAnswer::Yes => Some(olo_kit::words::tr("Yes").to_owned()),
+            DetailAnswer::No => Some(olo_kit::words::tr("No").to_owned()),
+            DetailAnswer::Choice { index } => Some(olo_kit::tr!("Choice {}", index)),
+            DetailAnswer::Dismissed => Some(olo_kit::words::tr("Dismissed").to_owned()),
+            DetailAnswer::MovedTo { section } => Some(moved_to_label(*section).to_owned()),
+            DetailAnswer::PinPressed { action } if !action.is_empty() => Some(olo_kit::tr!("Pressed “{}”", action)),
+            DetailAnswer::GotIt => Some(olo_kit::words::tr("Got It").to_owned()),
+            DetailAnswer::ResumedConversation { conversation } if !conversation.is_empty() => Some(olo_kit::tr!("Resumed conversation {}", conversation)),
+            DetailAnswer::NewConversation => Some(olo_kit::words::tr("Started a new conversation").to_owned()),
+            DetailAnswer::Text { .. } | DetailAnswer::PinPressed { .. } | DetailAnswer::ResumedConversation { .. } | DetailAnswer::Unknown => None,
+        }
+    }
+
+    fn format_detail_note(&self, note: &DetailNote) -> Option<String> {
+        match note {
+            DetailNote::Agent { handle } if !handle.is_empty() => Some(olo_kit::tr!("Agent: {}", handle)),
+            DetailNote::ToAgent { handle } if !handle.is_empty() => Some(olo_kit::tr!("To: {}", handle)),
+            DetailNote::ExitCode { code } => Some(olo_kit::tr!("Exit code {}", code)),
+            DetailNote::LostOnRestart => Some(olo_kit::words::tr("Lost when the host’s Olo Agent Armada restarted.").to_owned()),
+            DetailNote::Provider { provider } if !provider.is_empty() => Some(olo_kit::tr!("Provider: {}", provider)),
+            DetailNote::Folder { path } if !path.is_empty() => Some(olo_kit::tr!("Folder: {}", path)),
+            DetailNote::RunsEvery { secs } => Some(olo_kit::tr!("Runs every {} s", secs)),
+            DetailNote::FilesAttached { count } if *count > 0 => Some(olo_kit::words::count(*count, "With 1 file attached", "With {n} files attached")),
+            DetailNote::AttachedFiles { files } if !files.is_empty() => {
+                let names: Vec<String> = files.iter().map(|f| format!("{} ({})", f.name, size_said(f.size))).collect();
+                Some(olo_kit::tr!("Attached files: {}", names.join(", ")))
+            }
+            DetailNote::SentAsCommand => Some(olo_kit::words::tr("Sent as harness command").to_owned()),
+            DetailNote::RemovedFromSection { section } => Some(removed_from_label(*section).to_owned()),
+            DetailNote::BoardSection { section } => Some(olo_kit::tr!("Section: {}", crate::board::short_label(*section))),
+            DetailNote::Owner { owner } if !owner.is_empty() => Some(olo_kit::tr!("Owner: {}", owner)),
+            DetailNote::BoxTaller => Some(olo_kit::words::tr("Its box was taller than its terminal shows.").to_owned()),
+            DetailNote::ReadFromScreen => Some(olo_kit::words::tr("Read from the screen (the harness’s hook didn’t report it).").to_owned()),
+            _ => None,
+        }
+    }
+
+    fn format_detail_notes(&self, notes: &[DetailNote]) -> Vec<String> {
+        notes.iter().filter_map(|n| self.format_detail_note(n)).collect()
+    }
+
+    fn format_pin_press(&self, press: &DetailPinPress) -> String {
+        let mut out = olo_kit::tr!("Pressed “{}” on the pin “{}”", press.action, press.title);
+        if !press.fields.is_empty() {
+            out.push('\n');
+            for (k, v) in &press.fields {
+                out.push_str(&format!("\n{k}: {v}"));
+            }
+        }
+        out
+    }
+
     fn item_status_label(&self, item: &ActivityItem, detail: Option<&Load<ActivityDetail>>) -> Option<String> {
         match item.state {
             ActivityState::Open => Some(olo_kit::words::tr("Waiting for an answer").to_owned()),
@@ -1200,10 +1348,9 @@ impl ArmadaApp {
                     return Some(olo_kit::tr!("answered by {}", self.people.named(&by.name, by.known_by).name));
                 }
                 if let Some(Load::Ready(d)) = detail
-                    && let Some(by) = &d.answered_by
+                    && let Some(status) = d.answered_by.as_ref().and_then(|by| self.format_answered_by_status(by))
                 {
-                    let name = if d.answered_known_by.is_some() { self.people.named(by, d.answered_known_by).name.to_string() } else { by.clone() };
-                    return Some(olo_kit::tr!("answered by {}", name));
+                    return Some(status);
                 }
                 Some(olo_kit::words::tr("answered").to_owned())
             }
@@ -1214,20 +1361,15 @@ impl ArmadaApp {
     }
 
     fn format_answer_line(&self, d: &ActivityDetail) -> Option<String> {
-        if d.answer.is_none() && d.answered_by.is_none() {
+        let ans = d.answer.as_ref().and_then(|a| self.format_detail_answer(a));
+        let by = d.answered_by.as_ref().and_then(|who| self.format_answered_by_line(who, d.answered_at_ms));
+        if ans.is_none() && by.is_none() {
             return None;
         }
-        let who = d.answered_by.as_deref().map(|by| if d.answered_known_by.is_some() { self.people.named(by, d.answered_known_by).name.to_string() } else { by.to_owned() });
-        let at = d.answered_at_ms.map(|ms| self.activity_when(ms));
-        let attr = match (who, at) {
-            (Some(w), Some(t)) => Some(olo_kit::tr!("Answered by {}, {}", w, t)),
-            (Some(w), None) => Some(olo_kit::tr!("Answered by {}", w)),
-            (None, Some(t)) => Some(olo_kit::tr!("Answered {}", t)),
-            (None, None) => None,
-        };
-        match (&d.answer, attr) {
+        let attr = by.or_else(|| d.answered_at_ms.map(|ms| olo_kit::tr!("Answered {}", self.activity_when(ms))));
+        match (ans, attr) {
             (Some(ans), Some(attr)) => Some(format!("{ans}\n{attr}")),
-            (Some(ans), None) => Some(ans.clone()),
+            (Some(ans), None) => Some(ans),
             (None, Some(attr)) => Some(attr),
             (None, None) => None,
         }
@@ -1243,21 +1385,19 @@ impl ArmadaApp {
 
         let mut segs = Vec::new();
         if let Some(d) = resolved {
-            if let Some(tool) = &d.tool {
+            if let Some(tool) = d.tool.as_ref().and_then(|t| self.format_detail_tool(t)) {
                 segs.push(Segment::label(format!("{}: ", olo_kit::words::tr("Tool"))));
                 segs.push(Segment::body(format!("{tool}\n")));
             }
-            if !d.body.is_empty() {
-                if !segs.is_empty() {
-                    segs.push(Segment::body("\n"));
-                }
+            let raw_body = if d.body.is_empty() { item.line.as_str() } else { d.body.as_str() };
+            if !raw_body.is_empty() {
                 // Claude's PreToolUse AskUserQuestion hook appends " (opt1 / opt2)" to prompt;
                 // strip that redundant parenthetical when the same choices are listed below.
                 let body = if !d.choices.is_empty() {
                     let suffix = format!(" ({})", d.choices.join(" / "));
-                    d.body.strip_suffix(&suffix).unwrap_or(&d.body).to_owned()
+                    raw_body.strip_suffix(&suffix).unwrap_or(raw_body).to_owned()
                 } else {
-                    d.body.clone()
+                    raw_body.to_owned()
                 };
                 segs.push(Segment::body(body));
             }
@@ -1268,6 +1408,27 @@ impl ArmadaApp {
                 segs.push(Segment::label(format!("{}\n", olo_kit::words::tr("Command"))));
                 segs.push(Segment::body(cmd.clone()));
             }
+            // Show the recorded response before the offered choices/options so answered items
+            // show what was decided right away without scrolling past long choice lists.
+            let ans_text = d.answer.as_ref().and_then(|a| self.format_detail_answer(a));
+            let who_line = d.answered_by.as_ref().and_then(|by| self.format_answered_by_line(by, d.answered_at_ms));
+            let who_fallback = item.answered_by.as_ref().map(|p| olo_kit::tr!("Answered by {}", self.people.named(&p.name, p.known_by).name));
+            if item.state == ActivityState::Answered || ans_text.is_some() || who_line.is_some() {
+                if !segs.is_empty() {
+                    segs.push(Segment::body("\n\n"));
+                }
+                segs.push(Segment::label(format!("{}\n", olo_kit::words::tr("Response"))));
+                if let Some(ans) = ans_text {
+                    segs.push(Segment::body(ans));
+                    if let Some(attr) = who_line {
+                        segs.push(Segment::label(format!("\n{attr}")));
+                    }
+                } else if let Some(attr) = who_line.or(who_fallback) {
+                    segs.push(Segment::body(attr));
+                } else {
+                    segs.push(Segment::body(olo_kit::words::tr("Answered").to_owned()));
+                }
+            }
             if !d.choices.is_empty() {
                 let heading = if matches!(item.target, ActivityTarget::Question { .. }) { olo_kit::words::tr("Options") } else { olo_kit::words::tr("Choices") };
                 if !segs.is_empty() {
@@ -1276,42 +1437,19 @@ impl ArmadaApp {
                 segs.push(Segment::label(format!("{heading}\n")));
                 segs.push(Segment::body(d.choices.join("\n")));
             }
-            if !d.notes.is_empty() {
+            let notes = self.format_detail_notes(&d.notes);
+            if !notes.is_empty() {
                 if !segs.is_empty() {
                     segs.push(Segment::body("\n\n"));
                 }
-                segs.push(Segment::label(d.notes.join("\n")));
-            }
-            // Answer section
-            if item.state == ActivityState::Answered || d.answer.is_some() || d.answered_by.is_some() {
-                if !segs.is_empty() {
-                    segs.push(Segment::body("\n\n"));
-                }
-                segs.push(Segment::label(format!("{}\n", olo_kit::words::tr("Answer"))));
-                if let Some(ans) = &d.answer {
-                    segs.push(Segment::body(ans.clone()));
-                    if let Some(by) = &d.answered_by {
-                        let name = if d.answered_known_by.is_some() { self.people.named(by, d.answered_known_by).name.to_string() } else { by.clone() };
-                        let attr = match d.answered_at_ms {
-                            Some(ms) => olo_kit::tr!("Answered by {}, {}", name, self.activity_when(ms)),
-                            None => olo_kit::tr!("Answered by {}", name),
-                        };
-                        segs.push(Segment::label(format!("\n{attr}")));
-                    }
-                } else if let Some(by) = d.answered_by.as_deref().or_else(|| item.answered_by.as_ref().map(|p| p.name.as_str())) {
-                    let known = d.answered_known_by.or_else(|| item.answered_by.as_ref().and_then(|p| p.known_by));
-                    let name = if known.is_some() { self.people.named(by, known).name.to_string() } else { by.to_owned() };
-                    segs.push(Segment::body(olo_kit::tr!("Answered by {}", name)));
-                } else {
-                    segs.push(Segment::body(olo_kit::words::tr("Answered").to_owned()));
-                }
+                segs.push(Segment::label(notes.join("\n")));
             }
         } else {
             // While Loading or on an older daemon: show item.line + answered_by without blanking.
             segs.push(Segment::body(item.line.clone()));
             if item.state == ActivityState::Answered {
                 segs.push(Segment::body("\n\n"));
-                segs.push(Segment::label(format!("{}\n", olo_kit::words::tr("Answer"))));
+                segs.push(Segment::label(format!("{}\n", olo_kit::words::tr("Response"))));
                 if let Some(by) = &item.answered_by {
                     segs.push(Segment::body(olo_kit::tr!("Answered by {}", self.people.named(&by.name, by.known_by).name)));
                 } else {
@@ -1335,7 +1473,7 @@ impl ArmadaApp {
                 }
                 Some(ActivityDetail {
                     body: if !b.summary.trim().is_empty() { b.summary.clone() } else { b.raw_box.clone() },
-                    tool: b.tool.as_deref().map(|t| if t == olo_armada_proto::FOLDER_TRUST_TOOL { "Folder trust".to_owned() } else { t.to_owned() }),
+                    tool: b.tool.as_deref().map(|t| if t == olo_armada_proto::FOLDER_TRUST_TOOL { DetailTool::FolderTrust } else { DetailTool::Named { name: t.to_owned() } }),
                     command: b.command.clone().filter(|c| !c.trim().is_empty()),
                     choices: b.choices.iter().map(|c| format!("{}. {}", c.index, c.label)).collect(),
                     ..Default::default()
@@ -1367,7 +1505,7 @@ impl ArmadaApp {
         }
         parts.push(self.activity_when(item.at_ms));
         if let Some(Load::Ready(d)) = &detail {
-            parts.extend(d.notes.iter().cloned());
+            parts.extend(self.format_detail_notes(&d.notes));
         }
         let head = StringView::new(parts.join(" · ")).small(true).dim(true).cut(true).height(m::LABEL_ROW).into_element();
         let action = match &item.target {
@@ -1377,7 +1515,15 @@ impl ArmadaApp {
             _ => None,
         };
         let body_text = match &detail {
-            Some(Load::Ready(d)) if !d.body.is_empty() => d.body.clone(),
+            Some(Load::Ready(d)) => {
+                if let Some(press) = &d.pin_press {
+                    self.format_pin_press(press)
+                } else if !d.body.is_empty() {
+                    d.body.clone()
+                } else {
+                    item.line.clone()
+                }
+            }
             _ => item.line.clone(),
         };
         let reader = self.activity_set_reader(cx, false, vec![Segment::body(body_text)], String::new(), false);
@@ -1385,6 +1531,32 @@ impl ArmadaApp {
     }
 
     // ---- Agent event preview -----------------------------------------------
+
+    fn format_unknown_screen(&self, item: &ActivityItem, stalled: &DetailUnknownScreen) -> Vec<Segment> {
+        let mut segs = Vec::new();
+        let headline = if item.state == ActivityState::Open {
+            olo_kit::words::count(stalled.kept, "1 message is held behind an unknown screen.", "{n} messages are held behind an unknown screen.")
+        } else {
+            olo_kit::words::count(stalled.kept, "1 message was held behind an unknown screen.", "{n} messages were held behind an unknown screen.")
+        };
+        segs.push(Segment::body(headline));
+        if !stalled.first_words.is_empty() {
+            let heading = if stalled.kept == 1 { olo_kit::words::tr("Kept message") } else { olo_kit::words::tr("Oldest kept message") };
+            segs.push(Segment::body("\n\n"));
+            segs.push(Segment::label(format!("{heading}\n")));
+            segs.push(Segment::body(stalled.first_words.clone()));
+        }
+        if !stalled.screen_tail.is_empty() {
+            segs.push(Segment::body("\n\n"));
+            segs.push(Segment::label(format!("{}\n", olo_kit::words::tr("Last lines on screen"))));
+            segs.push(Segment::body(stalled.screen_tail.clone()));
+        } else if stalled.screen_blank {
+            segs.push(Segment::body("\n\n"));
+            segs.push(Segment::label(format!("{}\n", olo_kit::words::tr("Last lines on screen"))));
+            segs.push(Segment::label(olo_kit::words::tr("Screen is blank.").to_owned()));
+        }
+        segs
+    }
 
     fn preview_agent_event(&mut self, cx: &mut Cx<Self>, item: &ActivityItem, pane_h: f32) -> Element {
         let detail = self.ensure_activity_detail(item, cx);
@@ -1397,19 +1569,48 @@ impl ArmadaApp {
             parts.push(olo_kit::words::tr("running again").to_owned());
         }
         if let Some(Load::Ready(d)) = &detail {
-            parts.extend(d.notes.iter().cloned());
+            parts.extend(self.format_detail_notes(&d.notes));
         }
         let head = StringView::new(parts.join(" · ")).small(true).dim(true).cut(true).height(m::LABEL_ROW).into_element();
         let action = match &item.target {
             ActivityTarget::Agent { handle } if self.agents.iter().any(|a| a.handle == *handle) => Some(self.jump_button(cx, "Show Agent", item)),
             _ => None,
         };
-        let body_text = match &detail {
-            Some(Load::Ready(d)) if !d.body.is_empty() => d.body.clone(),
-            _ => item.line.clone(),
+        let segs = match &detail {
+            Some(Load::Ready(d)) => {
+                if let Some(stalled) = &d.unknown_screen {
+                    self.format_unknown_screen(item, stalled)
+                } else if !d.body.is_empty() {
+                    vec![Segment::body(d.body.clone())]
+                } else {
+                    vec![Segment::body(item.line.clone())]
+                }
+            }
+            _ => vec![Segment::body(item.line.clone())],
         };
-        let reader = self.activity_set_reader(cx, false, vec![Segment::body(body_text)], String::new(), false);
+        let reader = self.activity_set_reader(cx, false, segs, String::new(), false);
         self.preview_frame(head, action, pane_h, reader)
+    }
+}
+
+/// Whole localized sentence for moving a decision to `section` (matching Status's `move_label`
+/// so each language declines or quotes its section name naturally).
+fn moved_to_label(section: BoardSection) -> &'static str {
+    match section {
+        BoardSection::DecisionsForOwner => olo_kit::words::tr("Moved to Decisions"),
+        BoardSection::BlockedOn => olo_kit::words::tr("Moved to Blocked"),
+        BoardSection::Doing => olo_kit::words::tr("Moved to Doing"),
+        BoardSection::Next => olo_kit::words::tr("Moved to Up Next"),
+    }
+}
+
+/// Whole localized sentence for removing an item from `section`.
+fn removed_from_label(section: BoardSection) -> &'static str {
+    match section {
+        BoardSection::DecisionsForOwner => olo_kit::words::tr("Removed from Decisions"),
+        BoardSection::BlockedOn => olo_kit::words::tr("Removed from Blocked"),
+        BoardSection::Doing => olo_kit::words::tr("Removed from Doing"),
+        BoardSection::Next => olo_kit::words::tr("Removed from Up Next"),
     }
 }
 

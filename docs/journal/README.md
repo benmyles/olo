@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-10
 
+### Armada: Activity tab split pane with item previews
+
+*23:33* — The Activity tab now shares Status's resizable split pane and divider, with its own saved height and collapsed state and automatic give-way in short windows. Selecting an item previews it whole by kind: pictures fit 1:1 to the room left by their full note, code and text files show the note in the body face above a scrollable reader, non-text files show a single sunken card, pins draw live as in Agent Pins, jobs show their ended status and ANSI-stripped tail with Show in Jobs, and questions, approvals, decisions, and person actions show their full words and localized responses (request 98).
+
+![Armada: Activity tab split pane with item previews](2026-12-10/233332-armada-activity-tab-split-pane-with-item-preview.png)
+
 ### Deskbar in any corner, or as a row along the top or bottom edge
 
 *21:50* — Preferences ▸ Deskbar ▸ Place moves Deskbar to any corner (Top Right, Top Left, Bottom Right, Bottom Left) or into a full-width row along the top or bottom edge. In a corner, windows stop beside the column and bottom corners stack upward; along an edge, the row reserves that edge and lays out the tile, active workspace applications, tray well, and clock in one strip. Folding stays at the top right, where the folded button covers no window. Desktop icons, Trash, notification banners, and the window drag guide follow Deskbar's place. 2×, light.

@@ -1081,6 +1081,9 @@ Agent started.
 Agent stopped.
 エージェントを停止しました。
 
+Agent: {}
+エージェント: {}
+
 Agents
 エージェント
 
@@ -1254,6 +1257,9 @@ Allow it on the phone
 
 Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
 「{}」上のプログラムにSSH鍵でのサインインを許可しますか？ リモートの端末が{}経由で要求しています。
+
+Allow rule
+許可ルール
 
 Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
 「{}」上であなたが入力する端末に、SSH鍵でのサインインを許可しますか？ そこの端末「{}」が{}経由で、{}から要求しています。
@@ -1551,6 +1557,18 @@ Answer sent.
 
 Answered
 回答済み
+
+Answered by Auto Approve
+自動承認が回答
+
+Answered by Auto Approve, {}
+自動承認が回答（{}）
+
+Answered by an allow rule
+許可ルールが回答
+
+Answered by an allow rule, {}
+許可ルールが回答（{}）
 
 Answered by {}
 {} が回答
@@ -2034,6 +2052,9 @@ Attach a file or a link
 
 Attach what's on the clipboard
 クリップボードの内容を添付
+
+Attached files: {}
+添付ファイル: {}
 
 Attaching terminal stream…
 端末ストリームに接続中…
@@ -2994,6 +3015,9 @@ Checking…
 
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 デーモンのソケットが “oa status --json” に応答し、接続を受け付けられる状態かを確認します。
+
+Choice {}
+選択肢 {}
 
 Choices
 選択肢
@@ -4828,6 +4852,9 @@ other: {n}件を却下…
 Dismiss {n} items?
 other: {n}件を却下しますか？
 
+Dismissed
+却下
+
 Dismissed {n} items.
 other: {n}件を却下しました。
 
@@ -5635,6 +5662,9 @@ Everything it needs looked for, in {}.
 Exit code
 終了コード
 
+Exit code {}
+終了コード {}
+
 Exited ({})
 終了（{}）
 
@@ -6121,8 +6151,14 @@ Folder limits taken out.
 Folder taken
 フォルダー使用中
 
+Folder trust
+フォルダーの信頼
+
 Folder:
 フォルダー：
+
+Folder: {}
+フォルダー: {}
 
 Folders and files, separated by commas: ~/ is your home folder, **/ anywhere, * any name.
 フォルダーやファイルをカンマで区切ります。~/はホームフォルダー、**/は任意の場所、*は任意の名前です。
@@ -7591,6 +7627,9 @@ Its app password isn’t in the keyring: remove it and add it again.
 Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
 ボックスが端末より高いため、ここでは答えられません：下の端末で答えてください。
 
+Its box was taller than its terminal shows.
+ダイアログが端末の表示高さを超えていました。
+
 Its check’s reason for the latest, below: {}. {} lists the rest.
 最新のもの（下記）についてのチェックの理由：{}。残りは{}で表示できます。
 
@@ -8008,6 +8047,9 @@ Kept for this computer and set again at every start.
 Kept in step with network time servers.
 ネットワークの時刻サーバーと同期しています。
 
+Kept message
+保留中のメッセージ
+
 Kept on this computer.
 このコンピューターに保存されています。
 
@@ -8175,6 +8217,9 @@ Last clean-up
 
 Last day
 過去24時間
+
+Last lines on screen
+画面の最後の行
 
 Last used
 最後の利用
@@ -8718,6 +8763,9 @@ Lost the connection to the host
 
 Lost the connection to {}
 {}との接続が切れました
+
+Lost when the host’s Olo Agent Armada restarted.
+ホストの Olo Agent Armada 再起動時に失われました。
 
 Lost, by its count
 サーバー側の損失数
@@ -9414,6 +9462,18 @@ Move {} to another host
 
 Move {} to {}
 {}を{}に移動
+
+Moved to Blocked
+「ブロック中」へ移動しました
+
+Moved to Decisions
+「決定待ち」へ移動しました
+
+Moved to Doing
+「進行中」へ移動しました
+
+Moved to Up Next
+「次に」へ移動しました
 
 Moved to {}
 {}に移動しました
@@ -10849,6 +10909,9 @@ Older ones go, and the space only they took is freed, once a day. Delete any you
 Oldest first
 古い順
 
+Oldest kept message
+最も古い保留メッセージ
+
 Olo
 Olo
 
@@ -11656,6 +11719,9 @@ Overwrite the old data with zeros (slow)
 Owner
 担当
 
+Owner: {}
+担当: {}
+
 PDF…
 PDF…
 
@@ -12271,6 +12337,12 @@ Press {} for the next: {}.
 Press 🌐 alone to show emoji
 🌐だけを押して絵文字を表示
 
+Pressed “{}”
+「{}」を押しました
+
+Pressed “{}” on the pin “{}”
+「{}」を押しました（ピン「{}」）
+
 Pressure
 圧力
 
@@ -12463,6 +12535,9 @@ Provider busy · retry {}s
 Provider:
 提供元:
 
+Provider: {}
+プロバイダ: {}
+
 Providers
 プロバイダー
 
@@ -12624,6 +12699,9 @@ Read and set the clipboard
 
 Read every byte the backups chosen need back from where they’re kept, and check each piece, as a restore would
 選択したバックアップに必要なデータを保存先からすべて読み戻し、復元時と同じ手順で個別に検証します
+
+Read from the screen (the harness’s hook didn’t report it).
+画面から読み取りました（ハーネスのフックは報告しませんでした）。
 
 Read just now
 たった今読み込み
@@ -13084,6 +13162,18 @@ Remove “{}” from the host?
 Remove “{}”?
 「{}」を削除しますか？
 
+Removed from Blocked
+「ブロック中」から削除されました
+
+Removed from Decisions
+「決定待ち」から削除されました
+
+Removed from Doing
+「進行中」から削除されました
+
+Removed from Up Next
+「次に」から削除されました
+
 Removed from the host. Saved as {}.
 ホストから削除されました。{} として保存済みです。
 
@@ -13285,6 +13375,9 @@ Resize…
 Resolution:
 解像度:
 
+Response
+回答
+
 Responsiveness
 応答性
 
@@ -13416,6 +13509,9 @@ Resume Updates
 
 Resumed another conversation
 別の会話を再開しました
+
+Resumed conversation {}
+会話 {} を再開しました
 
 Resumes at its next start
 次回の起動時に再開
@@ -13617,6 +13713,9 @@ Runs as {}: {}
 
 Runs command directly.
 コマンドを直接実行します。
+
+Runs every {} s
+{} 秒ごとに実行
 
 Runs on
 実行先
@@ -13924,6 +14023,9 @@ Screen Recordings
 Screen Saver
 スクリーンセーバー
 
+Screen is blank.
+画面は空白です。
+
 Screens
 画面
 
@@ -14004,6 +14106,9 @@ Section
 
 Section:
 セクション：
+
+Section: {}
+セクション: {}
 
 Secure Note
 セキュアノート
@@ -14148,6 +14253,9 @@ Sent again
 
 Sent again by the server
 サーバーによる再送
+
+Sent as harness command
+ハーネスコマンドとして送信
 
 Sent to {} at {}, with {}.
 {} に送信しました（{}、{}を添付）。
@@ -15168,6 +15276,9 @@ Start with To Do and Doing
 
 Started
 開始日時
+
+Started a new conversation
+新しい会話を開始しました
 
 Started before pool settings changed · restart recommended
 プール設定の変更前に開始 · 再起動を推奨
@@ -17305,6 +17416,9 @@ To-dos:
 To:
 終了:
 
+To: {}
+宛先: {}
+
 Today
 今日
 
@@ -19036,6 +19150,9 @@ With this on, a program woken while the processors are busy runs at once instead
 With this on, a program woken while the processors are busy runs at once instead of waiting up to a millisecond for the kernel’s next tick (full preemption).
 オンにすると、すべてのCPUが使用中でも、起床したプログラムがカーネルの次のティックまで最大1ミリ秒待たずにすぐに実行されます（full preemption）。
 
+With {n} files attached
+other: {n} 件のファイルを添付
+
 Withdrawn by {}
 {}が取り消しました
 
@@ -19509,6 +19626,12 @@ and {} more
 
 answered
 回答済み
+
+answered by Auto Approve
+自動承認が回答済み
+
+answered by an allow rule
+許可ルールが回答済み
 
 answered by {}
 {} が回答済み
@@ -21120,6 +21243,12 @@ other: 保持{n}件
 
 {n} locks
 other: {n}個のロック
+
+{n} messages are held behind an unknown screen.
+other: 不明な画面の後ろで {n} 件のメッセージが保留されています。
+
+{n} messages were held behind an unknown screen.
+other: 不明な画面の後ろで {n} 件のメッセージが保留されていました。
 
 {n} minutes
 other: {n}分

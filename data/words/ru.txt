@@ -1099,6 +1099,9 @@ Agent started.
 Agent stopped.
 Агент остановлен.
 
+Agent: {}
+Агент: {}
+
 Agents
 Агенты
 
@@ -1272,6 +1275,9 @@ Allow it on the phone
 
 Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
 Разрешить программам на «{}» входить с вашими ключами SSH? Запрос поступил из терминала там через {}.
+
+Allow rule
+Правило разрешения
 
 Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
 Разрешить терминалам на «{}», в которых вы печатаете, входить с вашими ключами SSH? Запрос поступил из терминала «{}» там через {}, с {}.
@@ -1572,6 +1578,18 @@ Answer sent.
 
 Answered
 Отвечено
+
+Answered by Auto Approve
+Отвечено автоодобрением
+
+Answered by Auto Approve, {}
+Отвечено автоодобрением, {}
+
+Answered by an allow rule
+Отвечено по правилу разрешения
+
+Answered by an allow rule, {}
+Отвечено по правилу разрешения, {}
 
 Answered by {}
 Ответил(а) {}
@@ -2058,6 +2076,9 @@ Attach a file or a link
 
 Attach what's on the clipboard
 Прикрепить содержимое буфера обмена
+
+Attached files: {}
+Вложенные файлы: {}
 
 Attaching terminal stream…
 Подключение потока терминала…
@@ -3042,6 +3063,9 @@ Checking…
 
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 Проверяет, что сокет демона отвечает на «oa status --json» и готов принимать подключения.
+
+Choice {}
+Вариант {}
 
 Choices
 Варианты
@@ -4924,6 +4948,9 @@ few: Отклонить {n} пункта?
 many: Отклонить {n} пунктов?
 other: Отклонить {n} пункта?
 
+Dismissed
+Скрыто
+
 Dismissed {n} items.
 one: Отклонён {n} пункт.
 few: Отклонено {n} пункта.
@@ -5749,6 +5776,9 @@ Everything it needs looked for, in {}.
 Exit code
 Код выхода
 
+Exit code {}
+Код выхода {}
+
 Exited ({})
 Завершён ({})
 
@@ -6244,8 +6274,14 @@ Folder limits taken out.
 Folder taken
 Папка занята
 
+Folder trust
+Доверие к папке
+
 Folder:
 Папка:
+
+Folder: {}
+Папка: {}
 
 Folders and files, separated by commas: ~/ is your home folder, **/ anywhere, * any name.
 Папки и файлы через запятую. ~/ — домашняя папка, **/ — любое расположение, * — любое имя.
@@ -7726,6 +7762,9 @@ Its app password isn’t in the keyring: remove it and add it again.
 Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
 Его окно выше его терминала, поэтому ответить здесь нельзя: ответьте в терминале ниже.
 
+Its box was taller than its terminal shows.
+Окно было выше, чем помещается в терминале.
+
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Причина проверки для последнего, ниже: {}. {} показывает остальные.
 
@@ -8149,6 +8188,9 @@ Kept for this computer and set again at every start.
 Kept in step with network time servers.
 Синхронизация с серверами точного времени.
 
+Kept message
+Удерживаемое сообщение
+
 Kept on this computer.
 Сохранено на этом компьютере.
 
@@ -8316,6 +8358,9 @@ Last clean-up
 
 Last day
 За последние сутки
+
+Last lines on screen
+Последние строки на экране
 
 Last used
 Последнее использование
@@ -8859,6 +8904,9 @@ Lost the connection to the host
 
 Lost the connection to {}
 Соединение с {} потеряно
+
+Lost when the host’s Olo Agent Armada restarted.
+Потеряно при перезапуске Olo Agent Armada на хосте.
 
 Lost, by its count
 Потеряно по данным устройства
@@ -9555,6 +9603,18 @@ Move {} to another host
 
 Move {} to {}
 Перенести {} на {}
+
+Moved to Blocked
+Перемещено в «Заблокировано»
+
+Moved to Decisions
+Перемещено в «Решения»
+
+Moved to Doing
+Перемещено в «В работе»
+
+Moved to Up Next
+Перемещено в «На очереди»
 
 Moved to {}
 Перенесено на {}
@@ -10990,6 +11050,9 @@ Older ones go, and the space only they took is freed, once a day. Delete any you
 Oldest first
 Сначала старые
 
+Oldest kept message
+Самое старое удерживаемое сообщение
+
 Olo
 Olo
 
@@ -11797,6 +11860,9 @@ Overwrite the old data with zeros (slow)
 Owner
 Владелец
 
+Owner: {}
+Владелец: {}
+
 PDF…
 PDF…
 
@@ -12418,6 +12484,12 @@ Press {} for the next: {}.
 Press 🌐 alone to show emoji
 Одиночное нажатие 🌐 открывает эмодзи
 
+Pressed “{}”
+Нажато «{}»
+
+Pressed “{}” on the pin “{}”
+Нажато «{}» на закрепе «{}»
+
 Pressure
 Давление
 
@@ -12610,6 +12682,9 @@ Provider busy · retry {}s
 Provider:
 Поставщик:
 
+Provider: {}
+Поставщик: {}
+
 Providers
 Провайдеры
 
@@ -12774,6 +12849,9 @@ Read and set the clipboard
 
 Read every byte the backups chosen need back from where they’re kept, and check each piece, as a restore would
 Прочитать из хранилища каждый байт, необходимый для выбранных копий, и проверить каждый блок, как при восстановлении
+
+Read from the screen (the harness’s hook didn’t report it).
+Прочитано с экрана (хук оболочки не сообщил об этом).
 
 Read just now
 Прочитано только что
@@ -13237,6 +13315,18 @@ Remove “{}” from the host?
 Remove “{}”?
 Удалить «{}»?
 
+Removed from Blocked
+Удалено из «Заблокировано»
+
+Removed from Decisions
+Удалено из «Решения»
+
+Removed from Doing
+Удалено из «В работе»
+
+Removed from Up Next
+Удалено из «На очереди»
+
 Removed from the host. Saved as {}.
 Удалён с хоста. Сохранён как {}.
 
@@ -13438,6 +13528,9 @@ Resize…
 Resolution:
 Разрешение:
 
+Response
+Ответ
+
 Responsiveness
 Отзывчивость
 
@@ -13569,6 +13662,9 @@ Resume Updates
 
 Resumed another conversation
 Продолжил другую беседу
+
+Resumed conversation {}
+Возобновлён диалог {}
 
 Resumes at its next start
 Продолжится при следующем запуске
@@ -13773,6 +13869,9 @@ Runs as {}: {}
 
 Runs command directly.
 Выполняет команду напрямую.
+
+Runs every {} s
+Запуск каждые {} с
 
 Runs on
 Выполняется на
@@ -14089,6 +14188,9 @@ Screen Recordings
 Screen Saver
 Заставка
 
+Screen is blank.
+Экран пуст.
+
 Screens
 Экраны
 
@@ -14169,6 +14271,9 @@ Section
 
 Section:
 Раздел:
+
+Section: {}
+Раздел: {}
 
 Secure Note
 Защищённая заметка
@@ -14316,6 +14421,9 @@ Sent again
 
 Sent again by the server
 Сервер передал повторно
+
+Sent as harness command
+Отправлено как команда оболочки
 
 Sent to {} at {}, with {}.
 Отправлено {} в {} ({}).
@@ -15336,6 +15444,9 @@ Start with To Do and Doing
 
 Started
 Запущено
+
+Started a new conversation
+Начат новый диалог
 
 Started before pool settings changed · restart recommended
 Запущено до изменения настроек пула · рекомендуется перезапуск
@@ -17536,6 +17647,9 @@ To-dos:
 To:
 До:
 
+To: {}
+Кому: {}
+
 Today
 Сегодня
 
@@ -19267,6 +19381,12 @@ With this on, a program woken while the processors are busy runs at once instead
 With this on, a program woken while the processors are busy runs at once instead of waiting up to a millisecond for the kernel’s next tick (full preemption).
 Если включено, пробуждённая программа выполняется сразу, даже когда процессоры заняты, не дожидаясь до миллисекунды следующего такта ядра (full preemption).
 
+With {n} files attached
+one: Вложен {n} файл
+few: Вложено {n} файла
+many: Вложено {n} файлов
+other: Вложено {n} файла
+
 Withdrawn by {}
 Отозвано приложением {}
 
@@ -19755,6 +19875,12 @@ and {} more
 
 answered
 отвечено
+
+answered by Auto Approve
+отвечено автоодобрением
+
+answered by an allow rule
+отвечено по правилу разрешения
 
 answered by {}
 ответил(а) {}
@@ -21609,6 +21735,18 @@ one: {n} блокировка
 few: {n} блокировки
 many: {n} блокировок
 other: {n} блокировки
+
+{n} messages are held behind an unknown screen.
+one: {n} сообщение удерживается за неизвестным экраном.
+few: {n} сообщения удерживаются за неизвестным экраном.
+many: {n} сообщений удерживаются за неизвестным экраном.
+other: {n} сообщения удерживаются за неизвестным экраном.
+
+{n} messages were held behind an unknown screen.
+one: {n} сообщение удерживалось за неизвестным экраном.
+few: {n} сообщения удерживались за неизвестным экраном.
+many: {n} сообщений удерживались за неизвестным экраном.
+other: {n} сообщения удерживались за неизвестным экраном.
 
 {n} minutes
 one: {n} минута

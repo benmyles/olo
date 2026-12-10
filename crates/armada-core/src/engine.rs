@@ -5328,9 +5328,6 @@ impl ArmadaEngine {
                     let begun = self.deliver_begin(&owner, &text, &envelope, false, &of)?;
                     let receipt = self.deliver_finish(vec![begun]).remove(0);
                     let mut said = serde_json::json!({ "envelope": envelope, "pin": name, "title": pin.title, "action": action, "msg_id": receipt.msg_id });
-                    if values.as_object().is_some_and(|v| !v.is_empty()) {
-                        said["values"] = values.clone();
-                    }
                     if !files.is_empty() {
                         said["files"] = serde_json::json!(files.len());
                     }

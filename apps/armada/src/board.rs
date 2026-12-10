@@ -104,7 +104,7 @@ pub(crate) const SECTIONS: [BoardSection; 4] = [BoardSection::DecisionsForOwner,
 /// A section's name where there is little room (a column's heading, a table's cell), in the
 /// person's language. (What comes next is "Up Next": "Next" alone is the catalogs' button,
 /// "Weiter" in German, and the column read so.)
-fn short_label(section: BoardSection) -> &'static str {
+pub(crate) fn short_label(section: BoardSection) -> &'static str {
     match section {
         BoardSection::DecisionsForOwner => olo_kit::words::tr("Decisions"),
         BoardSection::BlockedOn => olo_kit::words::tr("Blocked"),

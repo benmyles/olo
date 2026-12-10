@@ -1087,6 +1087,9 @@ Agent gestartet.
 Agent stopped.
 Agent gestoppt.
 
+Agent: {}
+Agent: {}
+
 Agents
 Agenten
 
@@ -1260,6 +1263,9 @@ Am Telefon erlauben
 
 Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
 Programmen auf „{}“ erlauben, sich mit Ihren SSH-Schlüsseln anzumelden? Ein Terminal dort fragt über {} an.
+
+Allow rule
+Erlaubnisregel
 
 Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
 Terminals auf „{}“, in die Sie tippen, erlauben, sich mit Ihren SSH-Schlüsseln anzumelden? Das Terminal „{}“ dort fragt über {} an, von {}.
@@ -1558,6 +1564,18 @@ Antwort gesendet.
 
 Answered
 Beantwortet
+
+Answered by Auto Approve
+Von „Automatisch genehmigen“ beantwortet
+
+Answered by Auto Approve, {}
+Von „Automatisch genehmigen“ beantwortet, {}
+
+Answered by an allow rule
+Durch eine Erlaubnisregel beantwortet
+
+Answered by an allow rule, {}
+Durch eine Erlaubnisregel beantwortet, {}
 
 Answered by {}
 Beantwortet von {}
@@ -2042,6 +2060,9 @@ Datei oder Link anhängen
 
 Attach what's on the clipboard
 Inhalt der Zwischenablage anhängen
+
+Attached files: {}
+Angehängte Dateien: {}
 
 Attaching terminal stream…
 Terminal-Stream wird verbunden …
@@ -3010,6 +3031,9 @@ Wird geprüft …
 
 Checks that the daemon socket responds to “oa status --json” and is ready to accept connections.
 Prüft, ob der Socket des Daemons auf „oa status --json“ antwortet und Verbindungen annehmen kann.
+
+Choice {}
+Auswahl {}
 
 Choices
 Auswahl
@@ -4860,6 +4884,9 @@ Dismiss {n} items?
 one: 1 Eintrag verwerfen?
 other: {n} Einträge verwerfen?
 
+Dismissed
+Verworfen
+
 Dismissed {n} items.
 one: 1 Eintrag verworfen.
 other: {n} Einträge verworfen.
@@ -5673,6 +5700,9 @@ Alles Nötige gesucht, in {}.
 Exit code
 Exit-Code
 
+Exit code {}
+Exit-Code {}
+
 Exited ({})
 Beendet ({})
 
@@ -6162,8 +6192,14 @@ Ordnergrenzen entfernt.
 Folder taken
 Ordner belegt
 
+Folder trust
+Ordnervertrauen
+
 Folder:
 Ordner:
+
+Folder: {}
+Ordner: {}
 
 Folders and files, separated by commas: ~/ is your home folder, **/ anywhere, * any name.
 Ordner und Dateien, durch Kommas getrennt: ~/ ist Ihr Benutzerordner, **/ überall, * jeder Name.
@@ -7636,6 +7672,9 @@ Sein App-Passwort ist nicht im Schlüsselbund: Entfernen Sie es und fügen Sie e
 Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.
 Sein Feld ist höher als sein Terminal und kann deshalb hier nicht beantwortet werden: Beantworten Sie es im Terminal darunter.
 
+Its box was taller than its terminal shows.
+Das Dialogfeld war höher, als das Terminal anzeigt.
+
 Its check’s reason for the latest, below: {}. {} lists the rest.
 Begründung der Prüfung für den letzten, unten: {}. {} listet die übrigen.
 
@@ -8055,6 +8094,9 @@ Für diesen Computer gespeichert und bei jedem Start erneut gesetzt.
 Kept in step with network time servers.
 Mit Netzwerk-Zeitservern abgeglichen.
 
+Kept message
+Zurückgehaltene Nachricht
+
 Kept on this computer.
 Auf diesem Computer gespeichert.
 
@@ -8222,6 +8264,9 @@ Letztes Aufräumen
 
 Last day
 Letzter Tag
+
+Last lines on screen
+Letzte Zeilen auf dem Bildschirm
 
 Last used
 Zuletzt verwendet
@@ -8765,6 +8810,9 @@ Verbindung mit dem Host verloren
 
 Lost the connection to {}
 Verbindung mit {} verloren
+
+Lost when the host’s Olo Agent Armada restarted.
+Verloren gegangen, als Olo Agent Armada auf dem Host neu gestartet wurde.
 
 Lost, by its count
 Verloren, nach eigener Zählung
@@ -9461,6 +9509,18 @@ Move {} to another host
 
 Move {} to {}
 {} nach {} verschieben
+
+Moved to Blocked
+Nach „Blockiert“ verschoben
+
+Moved to Decisions
+Nach „Entscheidungen“ verschoben
+
+Moved to Doing
+Nach „In Arbeit“ verschoben
+
+Moved to Up Next
+Nach „Als Nächstes“ verschoben
 
 Moved to {}
 Nach {} verschoben
@@ -10896,6 +10956,9 @@ Older ones go, and the space only they took is freed, once a day. Delete any you
 Oldest first
 Älteste zuerst
 
+Oldest kept message
+Älteste zurückgehaltene Nachricht
+
 Olo
 Olo
 
@@ -11703,6 +11766,9 @@ Alte Daten mit Nullen überschreiben (langsam)
 Owner
 Besitzer
 
+Owner: {}
+Besitzer: {}
+
 PDF…
 PDF …
 
@@ -12320,6 +12386,12 @@ Drücken Sie {} für das Nächste: {}.
 Press 🌐 alone to show emoji
 🌐 allein drücken, um Emoji zu zeigen
 
+Pressed “{}”
+„{}“ gedrückt
+
+Pressed “{}” on the pin “{}”
+„{}“ auf dem Pin „{}“ gedrückt
+
 Pressure
 Luftdruck
 
@@ -12512,6 +12584,9 @@ Anbieter ausgelastet · neuer Versuch in {} s
 Provider:
 Anbieter:
 
+Provider: {}
+Anbieter: {}
+
 Providers
 Anbieter
 
@@ -12674,6 +12749,9 @@ Zwischenablage lesen und setzen
 
 Read every byte the backups chosen need back from where they’re kept, and check each piece, as a restore would
 Jedes Byte, das die gewählten Backups brauchen, von dort zurücklesen, wo sie liegen, und jedes Stück prüfen, wie eine Wiederherstellung es täte
+
+Read from the screen (the harness’s hook didn’t report it).
+Vom Bildschirm gelesen (der Hook des Harness hat es nicht gemeldet).
 
 Read just now
 Gerade eben gelesen
@@ -13135,6 +13213,18 @@ Remove “{}” from the host?
 Remove “{}”?
 „{}“ entfernen?
 
+Removed from Blocked
+Aus „Blockiert“ entfernt
+
+Removed from Decisions
+Aus „Entscheidungen“ entfernt
+
+Removed from Doing
+Aus „In Arbeit“ entfernt
+
+Removed from Up Next
+Aus „Als Nächstes“ entfernt
+
 Removed from the host. Saved as {}.
 Vom Host entfernt. Gespeichert unter {}.
 
@@ -13336,6 +13426,9 @@ Größe ändern …
 Resolution:
 Auflösung:
 
+Response
+Antwort
+
 Responsiveness
 Reaktionsfähigkeit
 
@@ -13467,6 +13560,9 @@ Aktualisierungen fortsetzen
 
 Resumed another conversation
 Hat eine andere Unterhaltung fortgesetzt
+
+Resumed conversation {}
+Gespräch {} fortgesetzt
 
 Resumes at its next start
 Wird beim nächsten Start fortgesetzt
@@ -13669,6 +13765,9 @@ Läuft als {}: {}
 
 Runs command directly.
 Führt den Befehl direkt aus.
+
+Runs every {} s
+Läuft alle {} s
 
 Runs on
 Läuft auf
@@ -13979,6 +14078,9 @@ Bildschirmaufnahmen
 Screen Saver
 Bildschirmschoner
 
+Screen is blank.
+Der Bildschirm ist leer.
+
 Screens
 Bildschirme
 
@@ -14059,6 +14161,9 @@ Bereich
 
 Section:
 Bereich:
+
+Section: {}
+Bereich: {}
 
 Secure Note
 Sichere Notiz
@@ -14204,6 +14309,9 @@ Erneut gesendet
 
 Sent again by the server
 Vom Server erneut gesendet
+
+Sent as harness command
+Als Harness-Befehl gesendet
 
 Sent to {} at {}, with {}.
 An {} gesendet um {}, mit {}.
@@ -15224,6 +15332,9 @@ Mit „Offen“ und „In Arbeit“ beginnen
 
 Started
 Gestartet
+
+Started a new conversation
+Neues Gespräch gestartet
 
 Started before pool settings changed · restart recommended
 Vor Änderung der Pool-Einstellungen gestartet · Neustart empfohlen
@@ -17382,6 +17493,9 @@ Aufgaben:
 To:
 An:
 
+To: {}
+An: {}
+
 Today
 Heute
 
@@ -19113,6 +19227,10 @@ Ist dies an, läuft ein Programm, das geweckt wird, während die Prozessoren bes
 With this on, a program woken while the processors are busy runs at once instead of waiting up to a millisecond for the kernel’s next tick (full preemption).
 Ist dies an, läuft ein Programm, das geweckt wird, während die Prozessoren beschäftigt sind, sofort, statt bis zu einer Millisekunde auf den nächsten Takt des Kernels zu warten (full preemption).
 
+With {n} files attached
+one: Mit 1 angehängter Datei
+other: Mit {n} angehängten Dateien
+
 Withdrawn by {}
 Zurückgezogen von {}
 
@@ -19591,6 +19709,12 @@ und {} weitere
 
 answered
 beantwortet
+
+answered by Auto Approve
+von „Automatisch genehmigen“ beantwortet
+
+answered by an allow rule
+durch eine Erlaubnisregel beantwortet
 
 answered by {}
 beantwortet von {}
@@ -21283,6 +21407,14 @@ other: {n} behalten
 {n} locks
 one: {n} Sperre
 other: {n} Sperren
+
+{n} messages are held behind an unknown screen.
+one: {n} Nachricht wird hinter einem unbekannten Bildschirm zurückgehalten.
+other: {n} Nachrichten werden hinter einem unbekannten Bildschirm zurückgehalten.
+
+{n} messages were held behind an unknown screen.
+one: {n} Nachricht wurde hinter einem unbekannten Bildschirm zurückgehalten.
+other: {n} Nachrichten wurden hinter einem unbekannten Bildschirm zurückgehalten.
 
 {n} minutes
 one: {n} Minute
