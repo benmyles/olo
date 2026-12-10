@@ -602,8 +602,9 @@ fn launcher(dir: &Path) -> Launched {
 /// None: nothing can be read of it now, neither a command that is the
 /// launcher's nor an environment (empty, or refused: a program between the
 /// one it was and the one it becomes has neither for that moment, and one
-/// ending has lost both before it is said to have ended), which says
-/// nothing of whose it is.
+/// ending has lost both before it is said to have ended), or an environment
+/// its program is still taking in ([`whose`]), which says nothing of whose
+/// it is.
 fn launched_for(pid: i32, dir: &Path) -> Option<bool> {
     use std::{io::Read as _, os::unix::ffi::OsStrExt as _};
     let d = dir.as_os_str().as_bytes();
@@ -626,11 +627,27 @@ fn launched_for(pid: i32, dir: &Path) -> Option<bool> {
     if args.len() == 2 && args[0].rsplit(|&b| b == b'/').next() == Some(LAUNCHER.as_bytes()) && args[1] == d {
         return Some(true);
     }
-    let environ = read("environ", 1 << 20);
-    if environ.is_empty() {
+    whose(&read("environ", 1 << 20), d)
+}
+
+/// What a process's environment as read (`environ`, its entries each ended
+/// by a NUL) says of whose it is, for the sign-in in directory `d`: the
+/// sign-in's where an entry is `CLAUDE_CONFIG_DIR=`, `CODEX_HOME=` or
+/// `HOME=` followed by `d`, whole; nothing yet where it is empty or an entry
+/// has no `=`; else another program's. (Bash puts a NUL where each
+/// variable's `=` is while it takes the variable in as it starts, and the
+/// `=` back after. Read then, the sign-in's own entry was two strings and
+/// its program "another's": the sign-in given up, its directory kept, in 2
+/// to 25 of 320 runs of the test below, 16 at once.)
+fn whose(environ: &[u8], d: &[u8]) -> Option<bool> {
+    let entries = || environ.split(|&b| b == 0).filter(|kv| !kv.is_empty());
+    if entries().any(|kv| ["CLAUDE_CONFIG_DIR=", "CODEX_HOME=", "HOME="].iter().any(|k| kv.strip_prefix(k.as_bytes()) == Some(d))) {
+        return Some(true);
+    }
+    if environ.is_empty() || entries().any(|kv| !kv.contains(&b'=')) {
         return None;
     }
-    Some(environ.split(|&b| b == 0).any(|kv| ["CLAUDE_CONFIG_DIR=", "CODEX_HOME=", "HOME="].iter().any(|k| kv.strip_prefix(k.as_bytes()) == Some(d))))
+    Some(false)
 }
 
 /// Whether `fd` is ready to read now, or within `wait`.
@@ -1136,6 +1153,21 @@ mod tests {
         crate::store::write_private(&dir.join(LAUNCHED), format!("{pid} {}\n", crate::drain::started(pid).unwrap()).as_bytes()).unwrap();
         let unsure = (0..200).filter(|_| !matches!(launcher(&dir), Launched::Running(_))).count();
         assert_eq!(unsure, 0, "looks of 200 at which the sign-in's own program wasn't taken for it");
+    }
+
+    /// An environment read as bash takes it in, its sign-in's entry's `=` a
+    /// NUL, says nothing yet and is looked at again; whole, it says the
+    /// sign-in's or another program's, and a bare entry that is the
+    /// directory never counts. (Read as another program's, the sign-in was
+    /// given up.)
+    #[test]
+    fn an_environment_being_taken_in_is_looked_at_again() {
+        let d = b"/run/user/1000/olo-pool-signin-dana".as_slice();
+        let env = |entries: &[&[u8]]| entries.iter().flat_map(|e| e.iter().copied().chain([0])).collect::<Vec<u8>>();
+        let own = [b"CLAUDE_CONFIG_DIR=".as_slice(), d].concat();
+        assert_eq!(whose(&env(&[b"PATH=/usr/bin", &own, b"LANG=C.UTF-8"]), d), Some(true), "the sign-in's own");
+        assert_eq!(whose(&env(&[b"PATH=/usr/bin", b"CLAUDE_CONFIG_DIR=/run/user/1000/olo-pool-signin-kim", b"LANG=C.UTF-8"]), d), Some(false), "another sign-in's");
+        assert_eq!(whose(&env(&[b"PATH=/usr/bin", b"CLAUDE_CONFIG_DIR", d, b"LANG=C.UTF-8"]), d), None, "one taking its environment in");
     }
 
     /// The launcher's own program: only a sign-in directory Token Pool
