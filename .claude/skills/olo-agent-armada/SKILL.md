@@ -6,7 +6,7 @@ description: Operate and orchestrate persistent multi-agent fleets with Olo Agen
 
 # Olo Agent Armada (`oa` / `olo-armadad`)
 
-Olo Agent Armada is the unified persistent agent-tree daemon (`olo-armadad`), CLI (`oa`), and cross-platform multi-user desktop client (`olo-armada`, available on Olo Desktop and standalone on Linux Wayland x86_64). It runs side-by-side with legacy Olo Rex without touching it.
+Olo Agent Armada is the persistent agent-tree daemon (`olo-armadad`), CLI (`oa`), and multi-user desktop client (`olo-armada`, available on Olo Desktop and standalone on Linux Wayland x86_64). It runs side-by-side with legacy Olo Rex without touching it.
 
 ## Rules for an agent Armada runs (there is no sandbox)
 
@@ -22,7 +22,7 @@ If you are an agent Armada runs:
 6. **When your harness refuses something you need, tell your lead** with `oa tell` (no lead: the person you work for, in words): exactly what was refused and why you need it; then wait.
 7. **Never look for another way round a refusal:** no other command, script, tool or agent to do what was refused.
 
-**Containers: the account's own podman service.** Where the host's Set Up let the account run containers, your run, your jobs and your terminals are given `CONTAINER_HOST` (`oa status` says "containers: the account's podman service, at …"), and your `podman` is a client of the account's own podman service: its images, containers and volumes are the account's, shared with every agent and the account's own logins. **A container you start outlives your stop**: Armada ends what your run started, not what lives in the service. Run one with `--rm`, and stop and remove what you start. A tool that wants the Docker API finds it on the same socket: set `DOCKER_HOST` to that address yourself, for that tool alone (the daemon never sets it: the host may have a Docker of its own). As a client, `podman unshare`, `podman mount` and `--env-host` aren't offered. Never `podman --remote=false`: podman in your own run keeps its state in your run's folder, its network fails there, and it ends with your run. Under a sandbox a person gave you (`policy.sandbox`) you are given no `CONTAINER_HOST`: the service runs outside it. Where `oa status` says "containers: none for agents here", tell a person: Set Up in Olo Agent Armada turns it on.
+**Containers: the account's own podman service.** Where the host's Set Up let the account run containers, your run, your jobs and your terminals are given `CONTAINER_HOST` (`oa status` says "containers: the account's podman service, at …"), and your `podman` is a client of the account's own podman service: its images, containers and volumes are the account's, shared with every agent and the account's own logins. **A container you start outlives your stop**: Armada ends processes your run started, not containers running in the podman service. Run one with `--rm`, and stop and remove what you start. A tool that wants the Docker API finds it on the same socket: set `DOCKER_HOST` to that address yourself, for that tool alone (the daemon never sets it: the host may have a Docker of its own). As a client, `podman unshare`, `podman mount` and `--env-host` aren't offered. Never `podman --remote=false`: podman in your own run keeps its state in your run's folder, its network fails there, and it ends with your run. Under a sandbox a person gave you (`policy.sandbox`) you are given no `CONTAINER_HOST`: the service runs outside it. Where `oa status` says "containers: none for agents here", tell a person: Set Up in Olo Agent Armada turns it on.
 
 **Cut off from the daemon.** Your `oa` and your SSH agent reach the daemon by your run's own sockets alone (`OLO_ARMADA_SOCK`, `SSH_AUTH_SOCK`). Where something removes them, the daemon makes them again, up to 3 times within a minute; at the 4th it stops, and your run is cut off. Your `oa` then fails with "this agent's own socket to the daemon (…) is gone" or "… doesn't answer" (`connect_failed`), and a `git push` over SSH fails too. Neither comes back until you are started again. Tell a person, in your turn's own words, that you are cut off and must be started again: you have no other road, since `oa tell` is `oa` too. Then go on with the work that needs no `oa` and no SSH. Never look for another socket: the people's refuses you. A lead sees three kinds of event in `oa watch`:
 - `sockets_remade`: an agent's sockets were made again. It asks nothing of you.
@@ -31,7 +31,7 @@ If you are an agent Armada runs:
 
 The daemon's checks (which socket answers whom, what an agent may ask of it) are against mistakes, not walls. Every agent is told these rules as it starts, each harness its own way and none with a turn of its own: Claude Code by its `SessionStart` hook, Codex as developer instructions at its conversation's first start, Antigravity from `AGENTS.md` in a rules folder of its own added to its workspace; Pi, and an agent whose harness took none of these, with the first message the daemon types into each run, under the line "[Rules from Olo Agent Armada, given with the first message of this run: they hold for all of it]". `oa --help` says them too.
 
-## Supported Harnesses (All 4 First-Class)
+## Supported Harnesses
 
 | Harness | CLI value | Session resume & native flags | Effort / Thinking verb | Compact verb |
 |---|---|---|---|---|
@@ -755,7 +755,7 @@ Keep a pin small (what fits a panel, not a report), set its data when what it sh
 not on a timer, and remove it when it is no longer true.
 
 ### Remote Host Token Pool, a Project's Vault, Direct Antigravity (`agy`) Sign-In & Remote Agent Screens
-All four are first-class in `oa` and in the `Olo Agent Armada` desktop client (on Olo Desktop and standalone on Linux Wayland):
+All four are built into `oa` and the `Olo Agent Armada` desktop client (on Olo Desktop and standalone on Linux Wayland):
 ```bash
 # A project's Vault: every agent of the project reads and uses what is in it, and adds to it
 # (sealed at rest; typed into Agent Screens). What you add, every agent of the project can read.
@@ -767,7 +767,7 @@ oa vault get <TREE_ID> <ITEM_ID> --field password          # any field of any it
 oa vault rm <TREE_ID> <ITEM_ID>                            # what you added (a person removes any item)
 oa vault import <TREE_ID> "op://Work/Staging Stripe"       # a person's, at the host: from their Olo Passwords or 1Password
 
-# Providers (Token Pool on/off per harness + Direct Account Sign-In — auto-restarts & resumes live agents!)
+# Providers (Token Pool on/off per harness + Direct Account Sign-In; auto-restarts & resumes live agents)
 oa provider list --json
 oa provider pool <claude|codex|pi> on|off                  # Toggles Token Pool & auto-restarts live agents with verified resume
 oa provider login <claude|codex|agy>                       # Direct OAuth/device-auth sign-in (auto-restarts & resumes live agents)
@@ -789,7 +789,7 @@ oa pool rm <ID>
 # (OLO_ARMADA_STATE_DIR: a test's, a live run's) asks none: these are answered `pool_error`,
 # and its agents start without the pool's settings, their start saying so.)
 
-# Direct Host Antigravity (`agy`) Account Shortcuts (always direct — outside Token Pool)
+# Direct Host Antigravity (`agy`) Account Shortcuts (always direct, outside Token Pool)
 oa agy status --json
 oa agy login                                               # Prints Google OAuth URL, prompts for authorization code
 # (Or from the desktop app: Providers tab -> per-harness Token Pool toggles & Switch… buttons, or Armada → Sign In / Change Antigravity Account…)

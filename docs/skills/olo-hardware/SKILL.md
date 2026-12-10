@@ -1,10 +1,10 @@
 ---
 name: olo-hardware
-description: Add first-class support for this computer's hardware to the Olo desktop - read what the machine has (display, graphics, input, sound, power, fans, radios, sensors), compare it with what Olo already supports, and implement, test and measure what is missing, as was done for the ThinkPad P1 Gen 9. Use when someone running Olo on a computer it wasn't developed on asks to make Olo work well on it, or reports hardware that misbehaves under Olo.
+description: Add full support for this computer's hardware to the Olo desktop - read what the machine has (display, graphics, input, sound, power, fans, radios, sensors), compare it with what Olo already supports, and implement, test and measure what is missing, as was done for the ThinkPad P1 Gen 9. Use when someone running Olo on a computer it wasn't developed on asks to make Olo work well on it, or reports hardware that misbehaves under Olo.
 ---
 <!-- Kept up to date by Olo; changes here are replaced. Delete this line to keep your own version. -->
 
-# First-class support for this computer in Olo
+# Hardware support for this computer in Olo
 
 Olo is developed on few computers (a Lenovo ThinkPad P1 Gen 9 above all).
 On those, everything a person touches was looked at, measured and made
@@ -34,7 +34,7 @@ changing anything: they are not optional. In particular:
   fix (`apps/doctor`), applied by the person with a button, with an undo.
 - **Measure, don't guess.** A claim about this hardware is a reading you
   took from it, kept in the commit message and the docs.
-- **Everything native**: read the kernel's interfaces and speak the
+- **Everything native**: read the kernel's interfaces and implement the
   protocols in Rust, in process. No shelling out to vendor tools in what
   ships (reading with them while you investigate is fine).
 - **Nothing breaks the computers already supported.** What you add is

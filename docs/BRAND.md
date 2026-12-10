@@ -86,3 +86,7 @@ committing; then build the website (`website/README.md`).
   on-dark wordmark and logo.
 - Room round the logo: at least the O's height.
 - The name is **Olo**, or **Olo Desktop** in full.
+- All marketing, website, manual, and release copy follows `CLAUDE.md`
+  ("Plain, concrete writing"): direct, technical, and concrete, with no
+  brochure buzzwords, binary contrasts, colon reveals, inanimate verbs,
+  stacked fragments, or em-dash crutches.

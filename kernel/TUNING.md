@@ -277,13 +277,13 @@ to work properly after doing os updates that update the kernel."
   Olo's unit; where a kernel hasn't it the line does nothing, and
   Preferences shows the turn as the kernel comes.
 - **Dirty writeback byte caps** (`vm.dirty_background_bytes = 256 MiB`,
-  `vm.dirty_bytes = 1 GiB`) live in `/etc/sysctl.d/85-olo-dirty-writeback.conf`,
+  `vm.dirty_bytes = 1 GiB`) are stored in `/etc/sysctl.d/85-olo-dirty-writeback.conf`,
   applied by systemd-sysctl at every boot. Offered only on machines with
   at least 12 GiB of RAM (below that, Linux's default 10% / 20% ratios
   are already close to or below 1 GiB). When toggled at runtime, any
   currently limited removable disk's `bdi/max_bytes` is re-applied so
   the kernel doesn't rescale its 16 MiB cap.
-- **NVMe I/O scheduler (`kyber`)** lives in `/etc/udev/rules.d/62-olo-nvme-scheduler.rules`
+- **NVMe I/O scheduler (`kyber`)** is configured in `/etc/udev/rules.d/62-olo-nvme-scheduler.rules`
   (`data/udev/62-olo-nvme-scheduler.rules`), matching non-rotational whole
   NVMe namespaces (`ENV{DEVTYPE}=="disk"`) whenever `queue/scheduler` is
   present. Fedora's kernel builds `CONFIG_MQ_IOSCHED_KYBER=y` in; on a

@@ -129,7 +129,8 @@ back, making anything public, or `sudo`.
 
 Every rule in `CLAUDE.md` binds you. Watch especially for: jato for
 every build; never `/tmp`; root causes, never workarounds; measured,
-never guessed; pixel-perfect at every scale; never a window on the
+never guessed; pixel-perfect at every scale; plain, concrete wording
+with no AI-isms in UI strings, docs, and copy; never a window on the
 person's display; never a secret read, printed or committed (the
 host's `~/.config/olo/pool.vault`, `pool.key`, `pool-ca.key`); the
 person's name, email and hostnames out of commits.
@@ -173,7 +174,8 @@ person's name, email and hostnames out of commits.
    app_server's `timings`, `tools/dev/bench`, `perf stat --no-scale`).
 5. `docs/HACKING.md`, `docs/OLO-BOOK.md` and `docs/AGENT-NOTES.md`
    current where what they say changed; words a person reads in
-   `data/words` (every catalog, `tools/dev/words`).
+   `data/words` (every catalog, `tools/dev/words`), checked against
+   `CLAUDE.md` ("Plain, concrete writing").
 
 Write `READY CODE` in this order:
 1. What changed and why, by file.

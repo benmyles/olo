@@ -2660,7 +2660,7 @@ Toolbars are `metrics::TOOLBAR_HEIGHT` tall (a row of controls, `TIGHT`
 above and below), with their line under them (`style::hline_above` at
 the bottom); what follows starts a line lower (`style::hairline`), so at
 1.5× it is a pixel down, not a point and a half, and the controls stay
-centred. App settings live in `olo_kit::config_dir()`
+centred. App settings are stored in `olo_kit::config_dir()`
 (`$XDG_CONFIG_HOME/olo/NAME.json`); user folders come from
 `olo_xdg::user_dir("PICTURES")` (user-dirs.dirs, None if unset or
 missing). Bytes too many to keep in memory (a download being gathered)
@@ -3143,6 +3143,13 @@ a quotation or a bulleted, numbered or task list, by their marks.
    Check it with `tsession review` at each scale (see "Layout review"
    under Testing) and by looking, with the longest names the view may
    be given.
+9. **Plain, concrete UI wording**: Alerts, empty states, subtitles,
+   tooltips, status lines, and docs follow `CLAUDE.md` ("Plain, concrete
+   writing"). State what happened or what a control does in
+   plain active sentences; avoid buzzwords (`seamless`, `unified`,
+   `first-class`), inanimate human verbs (`wears`, `lives`, `speaks`),
+   binary contrasts, colon reveals, filler platitudes, and em dashes in
+   short UI text.
 
 ## The kit (crates/kit, `olo-kit`)
 
@@ -8948,7 +8955,7 @@ which the tab then opened with (2026-11-24). The layout lint's windows are made 
 too, so what its tests share is the same `Prefs` (`set_for_tests`, one
 lint at a time).
 
-* Settings that live in app_server come over IPC (`server.rs`): a watcher
+* Settings stored in app_server come over IPC (`server.rs`): a watcher
   thread follows `SettingsChanged` / `OutputsChanged`, a writer thread sends
   `SetSettings` (collapsed to the newest) and `ConfigureOutput`. A control's
   change goes to `Prefs::edit`, which sends the settings and draws every
@@ -10647,7 +10654,7 @@ A platform's profile changed by hand becomes "Mac (Customized)"
 and is kept among the saved ones (`KeyboardSettings::profiles`,
 `profile_changed`), so picking another loses nothing; Save As… keeps one
 under a name of its own, Delete forgets one (`choices`, `pick_profile`).
-It all lives in app_server's settings, so Backup takes it along. Settings
+It is all stored in app_server's settings, so Backup takes it along. Settings
 from before profiles (`command_key`, `caps_lock_control`,
 `find_on_command_tap` and `Settings::shortcuts`) are read once into a
 Mac profile (`Settings::migrate`, on load and on every `set_settings`, a
@@ -14641,7 +14648,7 @@ scroll-check stamp each report with when it was meant to be, so their
 own lateness isn't measured as the app's. The glide
 goes out the same way, from where the fingers left off, so every frame
 gets exactly one scroll of one frame's worth and the hand-over into the
-glide is seamless. The lift's stop goes once the fingers' scroll is all
+glide is smooth. The lift's stop goes once the fingers' scroll is all
 out. Olo's apps (`scroll::Toolkit::Olo`: a process with an
 `olo-menus-PID.sock`) get the glide as a scroll of its own, source
 `continuous` (`Pacer::sending_glide`, focus.rs), which the kit takes as
@@ -19894,7 +19901,7 @@ quality, the default) and card, for Sound.
 ## The phone (apps/phone, olo_system::phone, olo_protocol::phone; Preferences ▸ Phone)
 
 An iPhone's or an Android phone's messages, contacts and one-time codes,
-on this computer. **Olo speaks to the phone itself**, in Rust, in
+on this computer. **Olo connects to the phone directly**, in Rust, in
 process, as it speaks to AirPods; nothing else is installed.
 
 (It began, on 2026-11-16, as a front end to BlueFerry, a Python backend
@@ -21700,7 +21707,7 @@ stretch, slide the rows drawn down or up (on device pixels), the row
 above drawn too when part of it shows (`Pane::shift`, which the mouse's
 cells allow for). Output arriving, or typing (which scrolls to the end),
 moves the display offset itself: the position follows it. Each pane
-wears the kit's `SlimScrollBar` over its screen's right edge (its top
+draws the kit's `SlimScrollBar` over its screen's right edge (its top
 the history less the display offset, in lines; dragged or paged, the
 offset is set and the smooth position follows, `Smooth::sync`), in place
 of the thumb it drew while scrolled back. It says where
@@ -22008,7 +22015,7 @@ would. A question ("Do you want to…", "❯ 1. Yes", "esc to cancel") means
 *needs your answer*; "esc to interrupt" means *working*; anything else is
 *waiting for you*. A reading has to hold for three looks before it
 counts as idle or gone, so the gap between steps isn't the turn ending.
-The tab's icon wears the state (a turning ring, an orange "!", a green dot
+The tab's icon shows the state (a turning ring, an orange "!", a green dot
 once a finished turn hasn't been seen: `ui::tab_icon`), each set off
 from the icon by a rim of what the tab is filled with
 (`widgets::strip::drawn_over`). The ring (`ui::working_ring`) is faint
@@ -22478,7 +22485,7 @@ wakeups in 30 s).
   a tab in a repository on GitHub gets **Connect GitHub for Pull
   Requests…** in its menu and Tabs ▸ Repository, which opens Preferences
   ▸ Integrations).
-  The tab wears `style::pull_request_mark` as its strip badge (green
+  The tab shows `style::pull_request_mark` as its strip badge (green
   open, grey draft, purple merged, red closed; the branch's commit
   filled green, red or orange as its checks pass, fail or run), its
   accessible name says it ("pull request #42 open, checks running"), and
@@ -22495,7 +22502,7 @@ then SIGKILL, starts a fresh one, and opens a new window once the old
 shells' windows have closed. One that isn't answering can only start
 over.
 
-Testing: olo-termd lives in the session's runtime directory, so a
+Testing: olo-termd runs in the session's runtime directory, so a
 headless session gets its own. Kill only the Terminal or olo-termd
 you started, found by `XDG_RUNTIME_DIR` in `/proc/PID/environ`.
 `cargo test -p olo-terminal` covers the wire format (with descriptor
@@ -22789,7 +22796,7 @@ a Secret Service client calling `Unlock` and `Prompt`.
 
 `olo-secrets` is Olo's own Secret Service (`org.freedesktop.secrets`, the
 freedesktop API 0.2): the secrets Chrome, Slack, NetworkManager's
-applets, `gh` and Olo itself keep through libsecret live in Olo's store,
+applets, `gh` and Olo itself keep through libsecret are stored in Olo's store,
 and the Secret portal is Olo's too. Always: olo-session starts it in a
 real session (`REAL_SHELL`, and on an upgrade that adds it), and
 nothing of GNOME's is started, used or handed anything (Ben, 2026-11-15:
@@ -23670,7 +23677,7 @@ or fitted whole), kept, and the windows drawn again as each comes.
   headings, *By App* under folding app headings (with Dismiss per app),
   *Cards*, *Conversations* with the same app and title stacked into one
   with a count. A row is two lines: a 16 px icon, the title with the app
-  and time on its line, one line of body. Unread wears a dot (in the
+  and time on its line, one line of body. Unread shows a dot (in the
   keyboard's blue) and a bold title; read, the title
   goes regular and the dot goes (selected too: bold says only
   "unread"). A click selects it (the row opens to its whole
@@ -24398,7 +24405,7 @@ private bus as DBUS_SESSION_BUS_ADDRESS).
 **DiskBackup's ticks** (`backups.rs`; Ben, 2026-11-07: "a green tick next
 to files if the most recent version is backed up … if you right click a
 file in tracker it should show older versions that you can restore"): a
-file whose current version this computer's newest snapshot holds wears a
+file whose current version this computer's newest snapshot holds shows a
 tick (`items::paint_mark`: a green disc at its icon's lower right, a
 white tick in it; said to agents as "Backed up: NAME"), in every view
 and on the desktop; folders don't (it would take walking them). Each
@@ -25517,7 +25524,7 @@ whose compositor is lost while its screen's session or socket is gone,
 proxy's `AWAY_GONE`). A program started on a screen and given to the
 person stays theirs when the screen stops (a kit app re-executed with
 their environment; another program served on by the screen's forked
-proxy). Terminal: its shells live in the olo-termd of the display it
+proxy). Terminal: its shells run in the olo-termd of the display it
 started on, which a moved Terminal keeps talking to (`wire::display`
 reads `OLO_HOME`), and a window or tab goes by a Terminal on the screen
 attaching its shells (`Saved::moved`: taken from the other Terminal,
@@ -27567,7 +27574,7 @@ app only to make what's next.
   on the exact hover footprint with inner shadow/highlight inside). On a
   waiting (red) card, Dismiss is omitted and its vacant slot consumes
   clicks without opening the waiting item. Small: one line, the dot,
-  the title, Snooze and Dismiss (Clear All lives in the context menu).
+  the title, Snooze and Dismiss (Clear All is in the context menu).
   Empty: "Nothing new". Its height (`glance::inbox_height_for`) does not
   change with how many cards there are and takes a single bool without
   cloning the stack, so buttons stay under the pointer as cards go.
@@ -29602,7 +29609,7 @@ PAM. Those, and `auto_sync`, are Preferences ▸ Security's
 `olo_kit::settings::watch`; the screen locking comes from
 `settings::watch_power`, `PowerStatus::locked`; View ▸ Lock After writes
 the same setting with `settings::update`). Its own settings (accounts,
-the generator) live in `passwords.json`.
+the generator) are stored in `passwords.json`.
 
 It is on olo-kit. Passwords runs with no window (started at login as
 the SSH agent and the keychain, locked) and its window comes and goes,
@@ -29673,7 +29680,7 @@ sync), and answers the UI, Chrome's extension and op from it. Items keep 1Passwo
 types; each entry also records what 1Password last had (version, update
 time, archive state), whether it changed here, and a revision; deletions
 of synced items leave tombstones. Without an account (Keep Only on This
-Computer) items live in a local "Personal" vault.
+Computer) items are stored in a local "Personal" vault.
 
 **Syncing with 1Password** (`sync.rs`, optional: the setup panel or File ▸
 1Password Accounts…) never changes anything, on either side, without the
@@ -30263,7 +30270,7 @@ it was written over the account asked for, which then showed one
 account while it spent another's quota, and with the other in the pool
 too, two rows renewed one sign-in and the provider ended it.
 
-**A sign-in lives in one pool.** A provider gives a sign-in one refresh
+**A sign-in belongs to one pool.** A provider gives a sign-in one refresh
 token and spends it at each renewal, so a sign-in copied into two pools
 dies in one of them at the next renewal: Sync from Desktop… *moves*
 accounts to a host (their rows here say "Kept on HOST"), and an account
@@ -38659,7 +38666,7 @@ four-layer stack with zero polling at rest:
 
 ## Olo Agent Armada (`apps/armada`, `apps/armadad`, `crates/armada-*`)
 
-Olo Agent Armada is the unified persistent agent-tree daemon
+Olo Agent Armada is the persistent agent-tree daemon
 (`olo-armadad`), CLI (`oa`), and cross-platform multi-user desktop
 client (`olo-armada`) running side-by-side with legacy Olo Rex without
 touching it:
@@ -38684,8 +38691,8 @@ touching it:
   telemetry, `SIGURG` hot-upgrade FD handoff, strictly ordered FIFO
   input queue, and in-process `olo-rex-vt` `GhosttyTerminal` lossless
   `GHOSTSNP` binary snapshots.
-- **Core engine & 4 first-class harnesses (`crates/armada-core`):**
-  SQLite WAL owner-only store (`0700`/`0600`), first-class support for
+- **Core engine & 4 supported harnesses (`crates/armada-core`):**
+  SQLite WAL owner-only store (`0700`/`0600`), native support for
   **`claude`**, **`codex`**, **`agy`** (Antigravity), and **`pi`** (plus
   `command`), the conversation it is in followed and its resume proven
   by its harness's own word, with a backup before it ("The conversation
@@ -42086,7 +42093,7 @@ in it is a fixture, a demo or a painted stand-in):
   ends every process under it, podman's pause process and its
   containers' monitors among them (on Debian, podman then fails for the
   account until `podman system migrate`). With the service, what a run
-  starts lives in the service: **a container an agent starts outlives
+  starts runs in the service: **a container an agent starts outlives
   the agent's stop** (before, it was killed with the run): `--rm`, and
   stop what you start. Whether Armada should end an agent's containers
   at its stop is Ben's to say. The proof runs in machines alone

@@ -10,9 +10,9 @@ after the whole workspace's 1,546 other tests passed). Run one with
 
 Tests that prove a race by repetition or real concurrency are not here:
 they are marked `#[ignore = "race: …"]` and run with
-`tools/dev/race-tests` (HACKING, "Races, on request"). Nor are the live
-ones — a real server, helper, daemon or desktop, rendering, a codec, a
-machine-wide read — marked `#[ignore = "live: …"]` and run for the
+`tools/dev/race-tests` (HACKING, "Races, on request"). Nor are live
+tests (real servers, helpers, daemons, desktops, rendering, codecs, or
+machine-wide reads), which are marked `#[ignore = "live: …"]` and run for the
 modules that changed by `tools/dev/test-changed` (HACKING, "The suite's
 budget, and the loop").
 

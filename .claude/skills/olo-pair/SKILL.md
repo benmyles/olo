@@ -62,11 +62,11 @@ Every command runs from the lead's Rex tab.
 
 ## 2. The item loop
 
-Item files live in `/var/tmp/olo-pair/items/` (`CODE.md`, `CODE-go.md`,
+Item files are stored in `/var/tmp/olo-pair/items/` (`CODE.md`, `CODE-go.md`,
 `CODE-fix.md`, and the snapshot approved). One **bundle** is in the working
 tree at a time (Ben, 2026-12-01; CLAUDE.md, "Work in large bundles": a
 large batch of similar bug fixes, a group of small related features, or
-one huge feature — coded whole with no builds, then built, tested, read,
+one huge feature, coded whole with no builds, then built, tested, read,
 committed and released once), not one small item. Codes: `BUG-N` for a
 bug, `QA-NNN` for QA findings (grouped: `QA-012-015`), a short name for
 other work (`MAIL-M2`).
@@ -115,7 +115,8 @@ into it:
   a line's meaning depends on it. A report's claim is a claim until you
   have seen the line or run the test.
 - Run the tests that matter yourself, and look at every picture,
-  enlarged.
+  enlarged. Check user-facing copy, UI wording, docs, and release notes
+  against `CLAUDE.md` ("Plain, concrete writing").
 - Read twice, and run what you doubt, where the item changes any of:
   - app_server's frame, drawing or input path, or anything run per
     frame, per event or at rest;

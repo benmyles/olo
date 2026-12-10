@@ -4,7 +4,7 @@ What agents working on Olo have learned the hard way: facts about this
 computer and its tools, and mistakes not to make again. Read it before
 starting; when you learn something non-obvious that the code, HACKING.md
 or the Book don't already say, add it here (or correct what's here), in
-the same commit as the work. Notes live in this file, in the repository,
+the same commit as the work. Notes are stored in this file, in the repository,
 never in an agent's own memory outside it (Ben, 2026-11-16: "don't store
 memories in claude global memories with tools instead store any memories
 in markdown files in this repo and keep them up to date").

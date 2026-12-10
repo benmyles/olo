@@ -106,8 +106,11 @@ Every window, through four lenses, as a person in front of it:
 2. **A first-time person can use it:** dead ends, unclear controls, an
    action with no sign it happened, two names for one thing, no way
    back, jargon.
-3. **The words:** false in context, unclear, cut, or machine-sounding.
-   Quote them exactly and suggest a plain rewrite.
+3. **The words:** false in context, unclear, cut, machine-sounding, or
+   carrying AI-isms (`CLAUDE.md`, "Plain, concrete writing":
+   buzzwords, binary contrasts, inanimate verbs, colon reveals,
+   filler platitudes, or em-dash crutches). Quote them exactly and
+   suggest a plain rewrite.
 4. **The look:** alignment, spacing, hierarchy, text cut or crowded,
    contrast, a colour used for two meanings, a bitmap blurred by
    scaling, a window that doesn't fit what it shows or the screen, in

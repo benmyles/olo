@@ -142,9 +142,15 @@ every look.
 Change its words in both `manual.html` and `manual.md`, as `index.html` and
 `index.md` are kept, and look at every page you change in a spread at the
 smallest size (a 1235 × 900 window), at 1280 × 800 and 1440 × 900 and on a
-phone: a page that runs over its foot is cut. Its copy was written with an
-Antigravity agent (Gemini 4 Neon) from an outline of facts checked in Olo's
-code, and set from that.
+phone: a page that runs over its foot is cut. All website and guide copy
+follows the plain-writing rule in `CLAUDE.md` ("Plain, concrete writing"):
+concrete facts over brochure platitudes, active voice, no inanimate human
+verbs, no colon reveals, no binary contrasts, no dramatic fragments, no
+decorative mid-sentence bold, and zero em dashes in short copy. Keep `en-GB`
+spelling (`colour`, `licence`, `customise`, except `MIT License` as the
+proper name). Its copy was originally drafted with an Antigravity agent
+(Gemini 4 Neon) from an outline of facts checked in Olo's code, and edited
+against `no-ai-slop` in December 2026.
 
 Its behaviour is checked in a headless Chrome, which the check starts
 itself (`$CHROME`, else Playwright's `chrome-headless-shell`, else a

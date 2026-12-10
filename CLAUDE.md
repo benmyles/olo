@@ -13,11 +13,11 @@ are universal and non-negotiable:
   whatever still makes sense in 2026 for what we're building; where there
   is a better modern way, use that instead.
 - **Agent-first, as much as people-first.** Everything should work
-  seamlessly for agents as well as for people: what a person can see and
+  directly for agents as well as for people: what a person can see and
   do, an agent can read (structured, not just pixels) and drive through a
   documented API, without getting in the person's way.
-- **Fast and light.** Olo is super fast and lightweight: a core tenet,
-  held as strictly as pixel-perfection. No CPU cycle is wasted: idle
+- **Fast and light.** Olo is built to be fast and lightweight, a core
+  rule held as strictly as pixel-perfection. No CPU cycle is wasted: idle
   costs nothing (no polling, no frames or events when nothing changed),
   work follows what changed, not what's on screen, and work done once is
   kept: that is a design rule every change keeps. **No routine timing
@@ -112,10 +112,10 @@ are universal and non-negotiable:
     secondary grey reason below, inline action button on the row); use
     BeOS alert construction (32 pt `stop`/`warning` icon, bold title,
     clear consequence, right-aligned action buttons, neutral lifted dark
-    panel fill with 1 pt accent border — never khaki or pink web strips)
+    panel fill with 1 pt accent border, never khaki or pink web strips)
     for app-wide errors and inline confirmations.
   - *Quiet healthy rows, crisp hierarchy & uniform rhythm:* Healthy rows
-    get zero permanent action buttons (actions live in menus, context
+    get zero permanent action buttons (actions belong in menus, context
     menus, double-click, and footer). Use one consistent heading style
     across sections, ensure top-level section gaps unmistakably exceed
     internal item spacing (never use an inner divider that looks stronger
@@ -149,6 +149,62 @@ are universal and non-negotiable:
     failure counts, and host statuses agree 100% across every tab, and
     include light/dark empty lists, error/stopped states across tabs,
     disabled controls, and dark-mode menus/confirmations in the batch.
+- **Plain, concrete writing (no AI slop; Ben, 2026-12-09).** Applies to
+  everything people read: UI strings, alerts, empty states, the website
+  (`website/`), the User's Guide, `README.md`, docs, and release notes.
+  - *Concrete, specific, active:* Lead with facts, numbers, commands,
+    mechanisms, and real consequences. Show instead of telling the
+    reader what to think. Never invent claims, stats, or sources. Apply
+    the **portability test**: if a sentence could move unchanged to
+    another product, cut it or make it specific to Olo. Prefer active
+    voice and plain verbs (`is`, `has`, `runs`, `can`) over weak verb
+    phrases (`has the ability to`, `serves as a centralized hub`) and
+    inanimate things doing human verbs (`wears its title`, `lives in`,
+    `speaks Wayland`, `hardware it hasn't met`, `files deserve a home`).
+    Repeat the clear term instead of cycling synonyms.
+  - *Banned words and filler:* Never use `delve`, `foster`, `leverage`,
+    `utilize`, `facilitate`, `empower`, `streamline`, `robust`,
+    `cutting-edge`, `paradigm shift`, `game changer`, `this is huge`,
+    `this changes everything`, `tapestry`, `realm`, `beacon`,
+    `multifaceted`, `meticulous`, `intricate`, `paramount`,
+    `transformative`, `elevate`, `embark`, `supercharge`, `harness`,
+    `ever-evolving`, or brochure buzzwords (`first-class`, `unified`,
+    `seamless`). Cut empty adverbs (`just`, `literally`, `honestly`,
+    `simply`, `actually`, `truly`, `fundamentally`, `importantly`,
+    `crucially`, `inherently`, `inevitably`) and filler phrases (`it's
+    worth noting`, `at the end of the day`, `when it comes to`, `at its
+    core`, `in today's world`, empty temporal setups like `what work in
+    2026 needs`, `the reality is`, `in terms of`, `in order to`, `going
+    forward`, `let's dive in`) when they add nothing.
+  - *Patterns to cut:*
+    - **Binary contrasts and negative listings:** *"Not X, it's Y"*,
+      *"It's not just X, it's Y"*, *"Not a X. Not a Y. A Z."* State Y
+      or Z directly.
+    - **Colon reveals:** *"The detail that makes it work: …"*, *"Close
+      the app, lose the network: they go on."* Use colons for lists,
+      labels, and quotes (sentence case after the colon), never fake
+      drama.
+    - **Throat-clearing, faux-insight, and rhetorical setups:** *"Here's
+      the thing"*, *"What most people get wrong"*, *"What if I told
+      you…"*, self-answered *"Question? Answer."* pairs. Start with the
+      point.
+    - **Superficial `-ing` analysis, puffery, and metadiscourse:** Cut
+      trailing *"highlighting…"*, *"underscoring…"*, *"showcasing…"*,
+      importance puffery (*"stands as a testament"*, *"marks a pivotal
+      moment"*), interpretive asides (*"That last part matters more than
+      it sounds"*, *"As you can see"*), and weasel attribution
+      (*"experts agree"*, *"studies show"*).
+    - **Dramatic fragments, robotic rhythm, and fake-profound kickers:**
+      Avoid stacked punchy fragments (*"Fast and light, measured. Never
+      against another toolkit."*), identical sentence shapes in a row,
+      cute mic-drop closers (*"At rest, your computer genuinely
+      rests."*), and recap endings (*"In conclusion"*, *"Overall"*). End
+      on the last concrete point or next action.
+    - **Formatting slop and em dashes:** No emoji in headings, no
+      decorative mid-sentence bold for emphasis, and no bullet lists
+      where two plain sentences read better. Do not use em dashes as a
+      rhythm crutch: zero in short copy, and at most one or two in long
+      prose when they clearly beat commas or parentheses.
 - **Reviews: the lead agent reviews the work of its subagents, itself.**
   (Ben, 2026-12-07: "don't worry about any codex reviews -- actually
   remove that from the olo workflow/rules and instead just make the
@@ -190,7 +246,7 @@ are universal and non-negotiable:
   change.
 - **Leave the host's agents alone too.** Other agents work on this
   host through its agents service (`olo agent`: the ShiftUp lead's
-  builders, hours into their work). Nothing built from the tree speaks
+  builders, hours into their work). Nothing built from the tree connects
   to the live service: tests and pictures have a Rex server and an
   agents folder of their own (every `tsession` is given both), and a
   dialog in a script is put away by its Cancel, never by a key whose
@@ -280,7 +336,7 @@ are universal and non-negotiable:
   2026-11-20.)
 - **Wayland only, no X11.** Olo runs Wayland programs and nothing
   else: no Xwayland, no X11 window management, no `DISPLAY`, no code or
-  dependencies for X11-only programs. Programs that can speak either
+  dependencies for X11-only programs. Programs that support both
   (Chrome, GTK, Qt) are run as Wayland clients.
 - **Everything native.** Never wrap pre-existing system tools or apps
   (no shelling out to ffmpeg, pdftoppm, xdg-open, unzip, `op`, …). Read
@@ -347,7 +403,7 @@ are universal and non-negotiable:
   `--permission-mode dontAsk` for its narrow list),
   `--settings '{"autoMemoryEnabled":false}'` (or `"autoMemoryEnabled":
   false` in its `--settings` JSON file), and
-  `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` — especially under `--restricted`,
+  `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, especially under `--restricted`,
   which ignores `~/.claude/settings.json`. `tools/dev/pair` does it for
   the QA agent (its self-test checks it). The builder is Codex, whose
   memories are off by the same rule: what it learns goes in
@@ -361,7 +417,7 @@ are universal and non-negotiable:
   blocked (Ben, 2026-11-24: "keep in there for me an up to date todo
   list of the work (just a brief 1 line entry for each one and check
   them off as you go"; "a rule asking you to do it by default on new
-  sessions"). Keep it text-only — never embed screenshots (`@img`) in
+  sessions"). Keep it text-only, and never embed screenshots (`@img`) in
   the right-pane progress board (Ben, 2026-11-26: "remove the
   screenshots from the right pane progress board for me please they're
   too intrusive").
@@ -381,7 +437,7 @@ are universal and non-negotiable:
   of similar items like large bundles of bug fixes or small related
   features or one huge feature as the granularity". The unit of work is
   a **bundle**: a large batch of similar items (bug fixes), a group of
-  small related features, or one huge feature — never one small item at
+  small related features, or one huge feature, never one small item at
   a time. It overrides "one item, one commit" wherever that is said
   below, for whoever does the work (the lead alone, or the pair flow
   when it runs again: the builder is handed a bundle, plans it, builds

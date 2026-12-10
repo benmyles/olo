@@ -327,7 +327,7 @@ and the person can give it another (Customize… ▸ Icons;
 | `platinum` | Platinum | After Mac OS 9: the same drawings with a black outline, lilac greys, a lilac-blue folder, periwinkle blues and softer accents. | Platinum's. |
 | `beos` | BeOS | As BeOS R5 drew its icons: each face one flat colour of its 8-bit palette, black outlines, no soft shadow. | BeOS's. |
 
-An icon set other than the classic one lives in `data/themes/<id>/`:
+Custom icon sets are stored in `data/themes/<id>/`:
 
 | Path | What |
 |---|---|

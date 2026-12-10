@@ -5,17 +5,17 @@
   </picture>
 </p>
 
-<p align="center"><b>A whole desktop for Linux<br>in the spirit of BeOS.</b></p>
+<p align="center"><b>A Linux desktop<br>in the spirit of BeOS.</b></p>
 
 <p align="center"><a href="#install">Install</a>&nbsp;· <a href="#contents">Contents</a>&nbsp;· <a href="https://olo-desktop.com/assets/manual.html">User’s Guide</a>&nbsp;· <a href="docs/HACKING.md">Hacking</a></p>
 
-Olo is written in Rust, from the Wayland window server up through more than two dozen native apps on one shared kit. It keeps what still makes a desktop feel clear the moment your hand reaches the mouse (yellow window tabs, Deskbar, Tracker’s folders and menu bars in the windows themselves) and gives coding agents, the remote machines they run on and the subscriptions they spend rooms of their own in **Olo Agent Armada**, **Agent Screens** and **Token Pool**. Its apps draw no frame when nothing on screen changed, and upgrades normally happen in place while your windows stay open.
+Olo is a Wayland window server and 25 native apps written in Rust on one shared kit. It builds on BeOS’s core windowing layout (yellow window tabs, Deskbar, spatial folders in Tracker, and a menu bar inside every window) and adds built-in tools for coding agents, remote servers, and pooled API quotas through **Olo Agent Armada**, **Agent Screens**, and **Token Pool**. Apps skip drawing when nothing on screen has changed, and upgrades normally happen in place while your windows stay open.
 
-The whole manual is the [User’s Guide to Olo](https://olo-desktop.com/assets/manual.html) on [olo&#8209;desktop.com](https://olo-desktop.com), also here as Markdown for agents ([website/assets/manual.md](website/assets/manual.md)).
+The full manual is the [User’s Guide to Olo](https://olo-desktop.com/assets/manual.html) on [olo&#8209;desktop.com](https://olo-desktop.com), also here as Markdown for agents ([website/assets/manual.md](website/assets/manual.md)).
 
 ## Install
 
-Olo installs beside Fedora’s GNOME, which stays as it is, so trying it costs nothing.
+Olo installs beside Fedora’s GNOME without changing it.
 
 ### What You Need
 
@@ -55,16 +55,16 @@ In the terminal, the Installer has these options:
 
 With no login screen installed at all, Olo’s own is chosen for you.
 
-### Download Olo Agent Armada (Standalone — Linux AppImage)
+### Download Olo Agent Armada (Standalone Linux AppImage)
 
 You don’t need Olo Desktop to run **Olo Agent Armada**. Download the standalone Linux Wayland AppImage, with bundled fonts, icons, `libghostty-vt`, and native `op` CLI integration (Olo Passwords or 1Password):
 
 - [**Download for Linux Wayland (x86_64 AppImage)**](https://github.com/benmyles/olo/releases/latest/download/Olo-Agent-Armada-x86_64.AppImage) (`Olo-Agent-Armada-x86_64.AppImage`)
-- [**Download Host Daemon & `oa` CLI (Linux x86_64)**](https://github.com/benmyles/olo/releases/latest/download/olo-armadad-linux-x86_64) ([`oa-linux-x86_64`](https://github.com/benmyles/olo/releases/latest/download/oa-linux-x86_64)), and for arm64 hosts: [`olo-armadad-linux-aarch64`](https://github.com/benmyles/olo/releases/latest/download/olo-armadad-linux-aarch64), [`oa-linux-aarch64`](https://github.com/benmyles/olo/releases/latest/download/oa-linux-aarch64). One file each, static: any Linux of its machine runs it.
+- [**Download Host Daemon & `oa` CLI (Linux x86_64)**](https://github.com/benmyles/olo/releases/latest/download/olo-armadad-linux-x86_64) ([`oa-linux-x86_64`](https://github.com/benmyles/olo/releases/latest/download/oa-linux-x86_64)), and for arm64 hosts: [`olo-armadad-linux-aarch64`](https://github.com/benmyles/olo/releases/latest/download/olo-armadad-linux-aarch64), [`oa-linux-aarch64`](https://github.com/benmyles/olo/releases/latest/download/oa-linux-aarch64). Each is a single static binary for x86_64 or arm64 Linux.
 
 ### Beta Software and Going Back
 
-Olo is beta software. It is developed and tested on a few computers (a Lenovo ThinkPad P1 Gen&nbsp;9 above all), on Fedora 44 and 45. On hardware Olo has not met yet, expect rough edges: a special key that does nothing, a touchpad needing tuning or a display mode not yet offered. Menus and labels may still shift a little between releases. To have Olo made right for your own computer, use the `olo-hardware` skill with your coding agent ([Your Hardware](#your-hardware)).
+Olo is beta software, developed and tested mainly on a Lenovo ThinkPad P1 Gen&nbsp;9 running Fedora 44 and 45. On untested hardware, expect rough edges like unmapped function keys, untuned touchpads, or missing display modes. Menus and labels may still shift between releases. Use the `olo-hardware` skill with your coding agent to add support for your machine ([Your Hardware](#your-hardware)).
 
 To go back, log out and choose **GNOME** at the login screen (on Workstation, or wherever GNOME is installed).
 
@@ -80,7 +80,7 @@ To go back, log out and choose **GNOME** at the login screen (on Workstation, or
 
 ## Chapter 1. First Steps on Your Olo Desktop
 
-Every good desktop should make sense in the first sixty seconds. When you log in to Olo, each part of the screen has one clear job and stays out of the way until asked: **Deskbar** keeping watch in the top-right corner, the yellow tab crowning your active window, the **command palette** putting every app and setting a keystroke away and seven tiling layouts ready for when a desk grows busy.
+This chapter covers the basics of Olo’s desktop: **Deskbar** in the top-right corner, yellow tabs on active windows, the **command palette** (<kbd>⌘Space</kbd>), and seven per-workspace tiling layouts.
 
 Olo comes with the Mac keyboard profile, so its keys are written as a Mac’s:
 
@@ -111,7 +111,7 @@ Pin live meters into Deskbar for processors, memory, GPUs, disks, network, tempe
 
 ### Windows, Tabs and Menus
 
-Every Olo window wears its title on a tab along its top edge, yellow on the active window and grey on the rest, with a close box at the left and a zoom box at the right. (A program that draws its own title bar, as some GTK ones do, keeps it.) Double-click a tab to roll the window up to its tab alone. Windows can share one tab bar as a group, and an app’s window keeps its own menu bar right above the work its commands act on (a dialog, or the full-screen Installer, has&nbsp;none).
+Every Olo window puts its title on a tab along its top edge, yellow on the active window and grey on the rest, with a close box at the left and a zoom box at the right. (A program that draws its own title bar, as some GTK ones do, keeps it.) Double-click a tab to roll the window up to its tab alone. Windows can share one tab bar as a group, and an app’s window keeps its own menu bar right above its content (a dialog, or the full-screen Installer, has&nbsp;none).
 
 To tidy a busy desk, **Fan Out** sets every window’s tab side by side, **Cascade** stacks the windows in order and **Undo** takes the arrangement&nbsp;back.
 
@@ -178,7 +178,7 @@ In any mode, tile a window by hand. Every Olo window that tiles fits a quarter o
 
 ## Chapter 2. Files, Folders and Finding Things
 
-Your files deserve a home that feels solid, quick and predictable. **Tracker** manages the desktop and every folder you open, whether on your own disk, inside an archive or on a remote **Rex** host. Beside it come instant previews in **Quick Look**, the **Viewer** (for pictures, PDFs and video) and three tools to see where space went, partition drives and keep encrypted&nbsp;backups.
+**Tracker** manages the desktop and every folder you open, whether on your local disk or inside an archive. Beside it come instant previews in **Quick Look**, the **Viewer** (for pictures, PDFs and video) and three tools to see where space went, partition drives and keep encrypted&nbsp;backups.
 
 **In This Chapter**
 
@@ -193,7 +193,7 @@ Your files deserve a home that feels solid, quick and predictable. **Tracker** m
 
 Open a folder from the desktop and Tracker gives it a window of its own, or brings its window to the front if it has one. Open a folder inside that window and it goes there in place; **Back** <kbd>⌘[</kbd> and **Forward** <kbd>⌘]</kbd>, or your mouse’s side buttons, retrace your steps. Prefer a separate window? Right-click the folder and choose **Open in New&nbsp;Window**.
 
-Four views suit four kinds of work: **Icon**, **Mini Icon**, **List** and **Column**, <kbd>⌘1</kbd> to <kbd>⌘4</kbd>. Set the one folders start in under **Preferences&nbsp;▸ Tracker**. Need a file on a remote machine? Press <kbd>⇧⌘G</kbd> for **Go to File or Folder** and type `rex://HOST/PATH` to browse a Rex host’s folders beside your&nbsp;own.
+Four views suit four kinds of work: **Icon**, **Mini Icon**, **List** and **Column**, <kbd>⌘1</kbd> to <kbd>⌘4</kbd>. Set the default view under **Preferences&nbsp;▸ Tracker**, or press <kbd>⇧⌘G</kbd> (**Go to File or Folder**) to jump directly to any&nbsp;path.
 
 | Keys | What they do |
 | :-- | :-- |
@@ -221,7 +221,7 @@ Archives need no helper app either: Tracker opens zip, tar, 7z, RAR, ISO, UDF an
 
 When space grows tight, open **DiskUsage** from the **Olo** menu. It reads your drive and draws rings of where every megabyte is. Click a ring to step into its folder and the middle to step back out, and drag what you don’t need into the **Collector** at the bottom. From there, **Move to Trash** can be undone; **Delete…** removes the files for&nbsp;good.
 
-To keep what matters safe, set up **DiskBackup**: automatic backups, hourly unless you choose otherwise (every 15&nbsp;minutes to once a day), versioned, deduplicated (FastCDC and zstd) and encrypted (XChaCha20-Poly1305), to a folder or to Google Drive, sending only the chunks that changed. By default it keeps your Home folder, leaving out caches and what can be built again, and it can check its backups quickly or byte for byte and keep to speed limits. Files that are backed up wear a green tick in Tracker, and right-clicking one offers **Older Versions…** to bring back an earlier&nbsp;copy.
+Set up **DiskBackup** for automatic backups, hourly unless you choose otherwise (every 15&nbsp;minutes to once a day), versioned, deduplicated (FastCDC and zstd) and encrypted (XChaCha20-Poly1305), to a folder or to Google Drive, sending only the chunks that changed. By default it keeps your Home folder, leaving out caches and what can be built again, and it can check its backups quickly or byte for byte and keep to speed limits. Backed-up files show a green tick in Tracker, and right-clicking one offers **Older Versions…** to bring back an earlier&nbsp;copy.
 
 **DriveSetup** draws each drive and its partitions to scale (through UDisks2), unlocks LUKS volumes, formats and resizes partitions, writes disk images onto USB sticks and benchmarks&nbsp;drives.
 
@@ -229,7 +229,7 @@ To keep what matters safe, set up **DiskBackup**: automatic backups, hourly unle
 
 ## Chapter 3. Terminals, Remote Machines and Coding Agents
 
-In Olo, **Claude Code**, **Codex**, **Antigravity** (`agy`) and **Pi** are not guests squeezed into a plain terminal window: they belong to the desktop. Each agent’s state (working, waiting for approval, retrying capacity, idle or done) shows on its tab, in **Olo Agent Armada**’s live agent tree, in Deskbar and in notifications that take you straight to the agent that needs you, whether it runs on your computer or on a remote&nbsp;server.
+Olo integrates **Claude Code**, **Codex**, **Antigravity** (`agy`) and **Pi** directly into the desktop. Each agent’s state (working, waiting for approval, retrying capacity, idle or done) shows on its tab, in **Olo Agent Armada**’s live agent tree, in Deskbar and in notifications that take you straight to the agent that needs you, whether it runs on your computer or on a remote&nbsp;server.
 
 **In This Chapter**
 
@@ -263,18 +263,18 @@ A coding agent’s tab has two helpers in its menu. **Keep It Going** nudges an 
 
 ### Olo Agent Armada: Persistent Multi-Agent Fleets
 
-**Olo Agent Armada** (`olo-armada`, `olo-armadad`, and the `oa` CLI) is Olo’s unified multi-user control plane and cross-platform desktop client for running persistent agent trees locally or on remote Linux hosts — with full first-class support for **Claude Code (`claude`)**, **Codex (`codex`)**, **Antigravity (`agy`)**, and **Pi (`pi`)**, plus plain supervised commands.
+**Olo Agent Armada** (`olo-armada`, `olo-armadad`, and the `oa` CLI) is Olo’s multi-user control plane and desktop client for running persistent agent trees locally or on remote Linux hosts, supporting **Claude Code (`claude`)**, **Codex (`codex`)**, **Antigravity (`agy`)**, **Pi (`pi`)**, and supervised shell commands.
 
-- **Persistent agent trees & verified resume:** Trees, kind templates, worktree lanes, session lineage, and pinned inboxes live in an owner-only SQLite WAL database on the host. Resumes back up harness state first, hold the first prompt until the live harness session ID matches, and verify post-prompt step growth — never silently opening an empty session.
+- **Persistent agent trees & verified resume:** Trees, kind templates, worktree lanes, session lineage, and pinned inboxes are stored in an owner-only SQLite WAL database on the host. Resumes back up harness state first, hold the first prompt until the live harness session ID matches, and verify post-prompt step growth so a resume never silently opens an empty session.
 - **Fork-safe by design:** Running `/fork` (or `oa agent fork`) opens a clearly badged **`FORK · READ-ONLY`** pane whose tree-mutating commands are blocked by `olo-armadad` until you explicitly click **Adopt Tree** (`oa tree adopt --from-fork`). Peer messages route strictly to the durable tree owner, even when a harness moves the original session headless.
 - **Structured approvals, durable `oa watch` & daemon-owned jobs:** Standing approval and question boxes surface with structured commands and explicit mode-change guards (`--allow-mode-change`), transient capacity errors (`503`) stay strictly separate from account quota exhaustion, and daemon-owned jobs with named exclusive locks and counted resource slots (`oa slot set build 4`) survive `/fork` and compaction.
-- **A host account for the agents & multi-user `op://` auth:** Olo Agent Armada doesn’t sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents (`olo-agent-armada`; `sudo oa setup-host --user olo-agent-armada` at the host): use it. (`--adopt-user` runs a person’s own fleet in their account in place, where every agent can do whatever they can.) Each agent’s run is ended whole when it stops, and the daemon answers each run on its own sockets (checks against mistakes, not walls). Connect from Olo Desktop or any **Linux Wayland x86_64** desktop **(AppImage)** by pasting an `op://VAULT/ITEM` SSH key reference (resolved in memory via `op` — Olo Passwords or 1Password) over post-quantum **CNSA 2.0 QUIC** (ML-DSA-87 pinned), with shared live trees, per-user saved view profiles, and presence.
-- **A project’s Vault, every agent’s:** passwords and SSH keys added by hand or imported from Olo Passwords or 1Password (`op`), sealed at rest (`XChaCha20-Poly1305`), which every agent of the project can read and use, and add to: its `ssh` and `git` sign with the keys (never read out), and a password is typed straight into an agent’s screen (`Fill Password…`, `oa screen fill`): on no command line, in no terminal and in no transcript.
-- **Status, in four views:** a **List** of the board, a **Board** of four columns you drag items between, **Jobs** (the project’s jobs, searched and filtered, each with its output in a terminal view, run again or cancelled, its log saved; the host’s slots and locks under them), and the **Fleet**: the tree as a chart seen from above, its agents ships (the lead the flagship; sails set while working, furled at rest) beside a harbour with the vault, the Token Pool and the jobs’ crane, where messages, jobs and questions cross as they happen and everything drawn takes you there.
-- **Agent Pins:** small panels agents make for you from building blocks (figures, progress, lists, tables, charts, fields and buttons): a view and its data (`oa pin set`, `oa pin data`). Ask for a standup or a burn-down and it is pinned and kept current; what you press on a pin is said to the agent that made it.
-- **Files both ways:** paste or drop files and screenshots into an agent’s terminal (⌘V, as anywhere) and they are uploaded to the agent’s own folder on the host, with progress and Stop, their paths typed at its prompt; an agent hands you a report or a build with `oa file send report.pdf --note "…"`, kept on the host for you.
-- **Real Agent Screens on the host, and Olo’s terminal:** an agent that needs a browser or a graphical app starts a headless Olo desktop of its own on the host (`oa screen start`); the app shows it live, with Take Control and its history, once **Set Up Agent Screens** has fetched Olo there. Each agent’s terminal is drawn by Olo’s own terminal pane, with its themes, selection, scrollback and type-ahead over a slow link; it has the keyboard whenever it is what you are looking at, and under it a message bar that tells the agent who wrote and from where, and that nothing arriving in the terminal can disturb.
-- **Unified Providers Tab & Auto-Resume:** Toggle Token Pool per harness (`Claude Code`, `Codex`, `Pi`), switch direct host accounts (`Antigravity` direct-only), install and sign in to the host’s Token Pool from the app, and let `olo-armadad` safely roll idle agents over with verified conversation resume.
+- **Dedicated host account & multi-user `op://` auth:** Olo Agent Armada does not sandbox agents: an agent can do whatever the host account can. Set Up creates a separate `olo-agent-armada` account (`sudo oa setup-host --user olo-agent-armada` at the host) so agents do not share your own user account (`--adopt-user` runs a fleet in your own account in place). Each agent’s run stops cleanly as a unit, and the daemon serves each run on its own sockets (checks against mistakes, not isolation walls). Connect from Olo Desktop or any **Linux Wayland x86_64** desktop (**AppImage**) with an `op://VAULT/ITEM` SSH key reference (resolved in memory via `op` from Olo Passwords or 1Password) over post-quantum **CNSA 2.0 QUIC** (ML-DSA-87 pinned), with shared live trees, per-user saved view profiles, and presence.
+- **Shared project Vault:** Store project passwords and SSH keys manually or import them from Olo Passwords or 1Password (`op`), encrypted at rest (`XChaCha20-Poly1305`). Any agent in the project can authenticate `ssh` and `git` with those keys (without exposing private key bytes) and type passwords directly into an agent’s screen (`Fill Password…`, `oa screen fill`) without passing them through a command line, terminal, or transcript.
+- **Status, in four views:** Switch between a plain **List**, a four-column drag-and-drop **Board**, **Jobs** (searchable job list with terminal output, re-run, cancel, log export, and host slots/locks), and the **Fleet** map (each agent rendered from above as a ship with sails raised while working and furled when idle, beside a harbour showing the vault, Token Pool, and jobs crane, where every element opens its view).
+- **Agent Pins:** Small UI panels agents create from native widgets (stats, progress bars, lists, tables, charts, fields, and buttons) using a view definition and JSON data updates (`oa pin set`, `oa pin data`). Button clicks and form inputs send events back to the agent that created the pin.
+- **Files both ways:** Paste or drop files and screenshots into an agent’s terminal (⌘V) to upload them to the agent’s folder on the host with progress and Stop, typing their paths at its prompt. Agents send reports or builds back to you with `oa file send report.pdf --note "…"`.
+- **Remote Agent Screens & Olo’s terminal:** When an agent needs a browser or GUI app, it starts a headless Olo desktop on the host (`oa screen start`), which you can watch live with Take Control and history once **Set Up Agent Screens** has installed Olo there. Each agent terminal uses Olo’s terminal engine with full theme support, selection, scrollback, local echo over slow links, and a dedicated message bar underneath that incoming terminal output cannot disturb.
+- **Providers tab & auto-resume:** Toggle Token Pool per harness (`Claude Code`, `Codex`, `Pi`), switch direct host accounts (`Antigravity` direct-only), install and sign in to the host’s Token Pool from the app, and let `olo-armadad` roll idle agents over with verified conversation resume.
 
 <p align="center">
   <picture>
@@ -299,7 +299,7 @@ oa screen start qa-desktop --assign qa
 
 ### Agent Screens: Two Readers, One Desktop
 
-Olo has a second reader: your coding agents. The controls of an Olo window are also a tree, each named and with its place on the screen in points (Deskbar, the desktop and the pixels inside a picture are not in it). An agent reads that tree and acts by name through a documented command, never touching your pointer or taking your&nbsp;focus.
+Your coding agents are Olo’s second reader. Every Olo window exposes its controls as a tree of named elements with screen coordinates in points (Deskbar, the desktop, and pixels inside images are excluded). An agent reads that tree and acts by name through a documented CLI without touching your pointer or taking your&nbsp;focus.
 
 **Agent Screens** (`olo-screen`) gives each agent a whole Olo desktop of its own, with no display: its own session bus, Chrome profile and, if asked, sound, drawn at most thirty times a second since nobody sits at it. Given a name that a running screen has, `start` refuses it; given the name of a stopped one, it starts that screen again as it was, its history with it. So a script names a screen of its own each time, and stops it however it&nbsp;ends:
 
@@ -325,13 +325,13 @@ An agent on a remote host needn’t borrow your desktop for a web page or a grap
 
 ### Token Pool
 
-**Token Pool** shares several subscriptions (Claude and ChatGPT) among your coding agents (Claude Code and Codex) in one window of three tabs: **Accounts**, **Activity** and **Machines**. It takes those two and no other: Antigravity is no longer served through it (Google’s service doesn’t work through a pool), an account of it left in the vault is dormant, and a start puts Antigravity’s own setup back — its files and shell wrappers removed where they are Olo’s, an edited one left and named — so Antigravity uses its own sign-in again. It spends the quota that runs out soonest first (keeping to the account it is on when another’s runs out within five minutes of it), follows each model’s limits and sends requests just as the agents’ own programs would, from templates it captures from those programs run in a Landlock sandbox. Across an upgrade, new requests go to the new version while those under way go on in the old for up to twenty minutes (one still going then is cut); were the new version unable to start beside the old, new requests would wait while the old one finished, up to ten&nbsp;minutes.
+**Token Pool** shares several subscriptions (Claude and ChatGPT) among your coding agents (Claude Code and Codex) in one window of three tabs: **Accounts**, **Activity** and **Machines**. It serves those two only: Antigravity is no longer routed through it (Google’s service doesn’t work through a pool), any Antigravity account left in the vault stays dormant, and starting Token Pool restores Antigravity’s own setup (removing Olo’s files and shell wrappers while leaving edited ones untouched and reporting them) so Antigravity uses its own sign-in again. It spends the quota that runs out soonest first (keeping to the account it is on when another’s runs out within five minutes of it), follows each model’s limits and sends requests just as the agents’ own programs would, from templates it captures from those programs run in a Landlock sandbox. Across an upgrade, new requests go to the new version while those under way go on in the old for up to twenty minutes (one still going then is cut); were the new version unable to start beside the old, new requests would wait while the old one finished, up to ten&nbsp;minutes.
 
 Manage each remote host’s own Token Pool straight from the **Token Pool** tab in Olo Agent Armada (on Olo Desktop or standalone on Linux Wayland) or via `oa pool`. A host’s pool goes on serving agents with your desktop switched off, and Token Pool’s quota bars or heat map can sit in Deskbar&nbsp;too.
 
 ### Integrations and Desktop AI
 
-**Preferences&nbsp;▸ Integrations** brings your accounts under one roof, in five&nbsp;tabs:
+**Preferences&nbsp;▸ Integrations** keeps your accounts in one place, in five&nbsp;tabs:
 
 - **Google:** several accounts, each ticked for what uses it (Mail, Calendar and DiskBackup); adding one has Claude Code make the account’s own Google Cloud app for you, on an agent’s screen you can follow.
 - **Fastmail:** Mail and Calendar.
@@ -345,7 +345,7 @@ Manage each remote host’s own Token Pool straight from the **Token Pool** tab 
 
 ## Chapter 4. Everyday Tools and Your Phone
 
-A desktop is where you spend your ordinary Tuesday, not just your debugging marathons. Olo has twenty-five native apps of its own, besides **Preferences** (twenty-nine panels, and About) and **Notifications**, all in Rust on one shared kit, so menus, keys, scrolling and dark mode behave the same from your calendar to your calculator. Google Chrome and Slack come set up to run as Wayland programs that follow Olo’s&nbsp;ways.
+Olo ships 25 native apps alongside **Preferences** (29 panels and About) and **Notifications**, all written in Rust on one shared kit so menus, shortcuts, scrolling, and dark mode behave identically across apps. Google Chrome and Slack come configured to run natively on&nbsp;Wayland.
 
 **In This Chapter**
 
@@ -385,7 +385,7 @@ A desktop is where you spend your ordinary Tuesday, not just your debugging mara
 
 **Phone** pairs an iPhone or an Android phone over Bluetooth (MAP, PBAP, ANCS and HFP), with nothing installed on the phone and no cloud account between them. Read and answer your text messages, browse your contacts, take calls and control the phone’s music from the desktop. When a sign-in code comes by SMS or by email, Olo sees it and offers it to the browser or agent tab waiting for&nbsp;it.
 
-**Telegram** is a client in Rust that speaks Telegram’s own protocol (MTProto): folders, forums, a separate Unknown Senders list, an outbox that outlasts restarts, voice messages recorded as Ogg Opus, Lottie and WebM stickers, and replies straight from a&nbsp;notification.
+**Telegram** is a pure-Rust client implementing Telegram’s MTProto protocol: folders, forums, a separate Unknown Senders list, an outbox that outlasts restarts, voice messages recorded as Ogg Opus, Lottie and WebM stickers, and replies straight from a&nbsp;notification.
 
 **Google Chrome** runs through a launcher of Olo’s own, as a Wayland program, keeping itself up to date without root, with Olo’s extension (Passwords, passkeys, cards, and one-time codes from QR codes, SMS and email filled in), a chooser of window for each link, its downloads in Deskbar and Tracker, and its pages’ trees for agents. **Slack** runs in a Chrome app profile of its own with Olo’s notifications (and the sender’s face), a Deskbar badge, outside links in your default browser, **Open in Viewer**, its channels in the command palette and a status that follows&nbsp;yours.
 
@@ -402,7 +402,7 @@ The rest of the toolbox:
 - **OS Updates:** Fedora’s updates through DNF5’s service, with advisories, changelogs, updates on restart, Copr and RPM Fusion, **Undo** and upgrades to the next Fedora.
 - **Log Viewer:** the system journal and Agent Screens’ logs, live, with a query language and **Show in Context**.
 - **Speed Test:** download, upload and latency under load against Cloudflare’s servers (four connections each way), with the kernel’s own figures for the connection.
-- **Kache:** Rust’s build cache: why each miss missed, an hourly chart, its settings and a Deskbar glance.
+- **Kache:** Rust’s build cache dashboard, with hourly hit rates, miss causes, settings, and a Deskbar glance.
 - **DeskCalc:** BeOS’s desk calculator, with scientific keys.
 - **Notifications:** banners, an inbox of what came, snoozing and rules for each app.
 
@@ -414,7 +414,7 @@ Under the apps, Olo has desktop services of its own in Rust rather than GNOME’
 
 ## Chapter 5. Making Olo Yours
 
-Every corner of Olo is meant to fit the way you see, hear and work. Twenty-nine **Preferences** panels, and About, cover everything from Appearance, Themes, Deskbar and Display to Network, Bluetooth, Phone, Integrations, AI, Performance, Security and Language & Region, and a change takes effect as you make it (Passwords’ SSH agent may wait for your next login). You needn’t remember which panel holds a setting: the command palette takes you straight there and spotlights&nbsp;it.
+Twenty-nine **Preferences** panels (plus About) cover Appearance, Themes, Deskbar, Display, Network, Bluetooth, Phone, Integrations, AI, Performance, Security, and Language & Region, and changes apply immediately (Passwords’ SSH agent may wait for your next login). Use the command palette to jump straight to any setting without remembering which panel holds&nbsp;it.
 
 **In This Chapter**
 
@@ -426,11 +426,11 @@ Every corner of Olo is meant to fit the way you see, hear and work. Twenty-nine 
 >
 > 1. Press <kbd>⌘Space</kbd>.
 > 2. Type `night`.
-> 3. Press <kbd>Return</kbd>. Olo opens **Preferences&nbsp;▸ Appearance** and shines a quiet spotlight on **Night&nbsp;Mode**.
+> 3. Press <kbd>Return</kbd>. Olo opens **Preferences&nbsp;▸ Appearance** and highlights **Night&nbsp;Mode**.
 
 ### Looks, Colour Schemes and Icon Sets
 
-Open **Preferences&nbsp;▸ Themes** to change the look of the whole desktop with one click. Olo has twenty-eight themes: five classic looks, each with its own window frames, icons and 4K wallpaper (**Classic**, after BeOS and Olo’s own; **Platinum**, after Mac OS 9; **BeOS**, R5’s palette and icons; **AmigaOS**, Workbench 3’s flat frames and its icons of sixteen pens; and **Aqua**, early Mac OS X’s blue gel and deep gloss), and twenty-three colour schemes wearing Classic’s icons (Catppuccin, GitHub, One Dark Pro, Dracula, Tokyo Night, Solarized, Gruvbox, Nord, Rosé Pine, Kanagawa and&nbsp;more).
+Open **Preferences&nbsp;▸ Themes** to change the look of the whole desktop with one click. Olo has twenty-eight themes: five classic looks, each with its own window frames, icons and 4K wallpaper (**Classic**, after BeOS and Olo’s own; **Platinum**, after Mac OS 9; **BeOS**, R5’s palette and icons; **AmigaOS**, Workbench 3’s flat frames and its icons of sixteen pens; and **Aqua**, early Mac OS X’s blue gel and deep gloss), and twenty-three colour schemes using Classic’s icons (Catppuccin, GitHub, One Dark Pro, Dracula, Tokyo Night, Solarized, Gruvbox, Nord, Rosé Pine, Kanagawa and&nbsp;more).
 
 <p align="center">
   <picture>
@@ -441,7 +441,7 @@ Open **Preferences&nbsp;▸ Themes** to change the look of the whole desktop wit
   <sub><b>Figure 5-1.</b> Preferences&nbsp;▸ Themes</sub>
 </p>
 
-Six icon sets come with it: Classic, Platinum, BeOS, AmigaOS, Aqua and **Flat** (things seen straight on, in plain faces with no outlines, for any look). **Customize…** changes any theme’s colours, icons or wallpaper as you watch, and GTK, Qt and Chrome follow at once. Olo draws every window exactly in light, dark and night at 1×, 1.25×, 1.5×, 1.75× and 2×, its icons and frames one of their pixels to one of your screen’s, never&nbsp;resampled.
+Six icon sets come built in: Classic, Platinum, BeOS, AmigaOS, Aqua and **Flat** (front-facing icons with solid fills and no outlines, for any look). **Customize…** updates any theme’s colours, icons, or wallpaper live, and GTK, Qt, and Chrome follow immediately. Olo renders every window pixel-exact in light, dark, and night modes at 1×, 1.25×, 1.5×, 1.75×, and 2× without bitmap&nbsp;resampling.
 
 ### Light, Dark and Night; Displays and Sound
 
@@ -461,7 +461,7 @@ Open **Preferences&nbsp;▸ Display** to arrange your screens on a map: drag one
 
 Olo has its own login screen, Plymouth boot splash, start-up chime and screen saver. Lock the screen with <kbd>⌃⌘Q</kbd>, and unlock it with your password, your fingerprint (Touch ID) or your face (with an infrared camera); use FIDO security keys and Touch ID keyboards for `sudo` and Passwords; or turn on **Approve Without Asking** in Deskbar’s&nbsp;tray.
 
-Keeping Olo current never interrupts your afternoon: Deskbar checks Olo’s releases and upgrades the running desktop in place. Your windows stay open, held by the session’s own Wayland proxy (were it off or unable to start, Olo’s apps would come back but other programs’ windows would close). Your terminals and Olo Agent Armada windows restore their state cleanly, Token Pool hands over as its own section says (new requests to the new version, those under way going on in the old for up to twenty minutes), and DiskBackup picks up where it stopped. Whenever something feels off (a stuck driver, a backup that isn’t whole or a setting that could be better), open **Olo Doctor** to see its findings, and fix those that have a fix with a&nbsp;button.
+Deskbar checks Olo’s releases and upgrades the running desktop in place. Your windows stay open, held by the session’s own Wayland proxy (were it off or unable to start, Olo’s apps would come back but other programs’ windows would close). Your terminals and Olo Agent Armada windows restore their state cleanly, Token Pool hands over as its own section says (new requests to the new version, those under way going on in the old for up to twenty minutes), and DiskBackup picks up where it stopped. When something goes wrong (a stuck driver, an incomplete backup, or a misconfigured setting), open **Olo Doctor** to see findings ranked by severity and apply available fixes with one&nbsp;click.
 
 If a display change or a runaway process ever wedges your desktop, press <kbd>⌃⇧⌘⌫</kbd> (or <kbd>⌃⇧⌘Delete</kbd>) from anywhere, with the Control key itself (not Caps Lock), for **Olo Rescue**. It puts every window safely aside, sets every display to safe settings, and gives you a shell of its own, a process killer and every Preferences panel, without quitting a single app. Leave Rescue and your whole workspace comes back as it&nbsp;was.
 
@@ -469,17 +469,17 @@ If a display change or a runaway process ever wedges your desktop, press <kbd>�
 
 ## Measured
 
-Olo is made to rest when you do: its apps draw no frame when nothing changed (the window server alone draws one invisible pixel a second while you use the desktop, for up to two minutes after, so the GPU keeps its memory ready for the next frame), and work that can take more than a frame runs on a worker thread, showing its progress and letting you stop it. Every change to what runs for each frame, for each event or at rest is measured on release builds before and after, and the numbers go in its commit. They are judged in absolute terms (a frame’s work against the 8.3&nbsp;ms a frame has at 120&nbsp;Hz, processor time at rest and while animating, and the wait from a key or a click to its pixel), never against another&nbsp;toolkit.
+Olo apps skip drawing frames when nothing on screen has changed (the window server alone draws one invisible pixel per second while you use the desktop, for up to two minutes after, so the GPU keeps its memory ready for the next frame), and work that can take more than a frame runs on a worker thread with live progress and cancellation. Performance work is measured on release builds and recorded in the commit log against hardware budgets (8.3&nbsp;ms per frame at 120&nbsp;Hz, idle and active CPU, and input-to-pixel latency) rather than compared against other&nbsp;toolkits.
 
-- **200 → 0** frames in ten seconds for a chart drawn again the same: a picture that hasn’t changed is never a frame (8.60% of a core became&nbsp;0.90%).\
+- **200 → 0** unchanged chart redraws per 10&nbsp;s: identical charts skip redrawing and cut CPU usage from 8.60% to&nbsp;0.90%.\
   <sub>[`6069d2d5f`](https://github.com/benmyles/olo/commit/6069d2d5f)&nbsp;· 21&nbsp;Nov&nbsp;2026</sub>
-- **1.9% → 0.1%** of a core for an agent’s screen with nothing to do: its wakes went from 90 a second to 8, and a click still reaches its first new frame in 37&#8288;–&#8288;42&nbsp;ms.\
+- **1.9% → 0.1%** idle Agent Screen CPU: wakeups fell from 90/s to 8/s, with 37&#8288;–&#8288;42&nbsp;ms from click to first new frame.\
   <sub>[`281482885`](https://github.com/benmyles/olo/commit/281482885)&nbsp;· 20&nbsp;Nov&nbsp;2026</sub>
-- **4–10 → 0** frames Calendar drew in ten seconds at rest: now 0.0% of a core and no wakeups in Month, Week and Agenda; stepping through months takes 0.71&nbsp;ms a frame of the&nbsp;8.3&nbsp;ms.\
+- **4–10 → 0** idle Calendar frames per 10&nbsp;s: now 0.0% CPU and 0 wakeups in Month, Week, and Agenda views; stepping through months takes 0.71&nbsp;ms per frame (against an 8.3&nbsp;ms budget at 120&nbsp;Hz).\
   <sub>[`a5e17ca28`](https://github.com/benmyles/olo/commit/a5e17ca28)&nbsp;· 18&nbsp;Nov&nbsp;2026</sub>
-- **244&nbsp;MiB → 44&nbsp;MiB** of GPU memory for a window filling a 5K display, once it has rested and isn’t the one you are at (Tracker, headless, its rest shortened to 3&nbsp;s for the measurement): its drawing surfaces are made again in 30.1&nbsp;ms the first time you return to it, and in 1.4&#8288;–&#8288;3.1&nbsp;ms after, the next frame taking 1.8&#8288;–&#8288;3.6&nbsp;ms&nbsp;more.\
+- **244&nbsp;MiB → 44&nbsp;MiB** GPU memory for a full-screen 5K window after going unfocused (Tracker, headless, timeout shortened to 3&nbsp;s for measurement): drawing surfaces rebuild in 30.1&nbsp;ms on first return and 1.4&#8288;–&#8288;3.1&nbsp;ms after, with the next frame taking 1.8&#8288;–&#8288;3.6&nbsp;ms&nbsp;more.\
   <sub>[`965bdefd3`](https://github.com/benmyles/olo/commit/965bdefd3)&nbsp;· 17&nbsp;Nov&nbsp;2026</sub>
-- **82.5–82.7% → 0.4–0.5%** of a core for the command palette following 30,000 folders, one made or removed every 200&nbsp;ms: a change now costs only what changed (at rest, following a home of 36,873 folders, it had been&nbsp;3.9%).\
+- **82.5–82.7% → 0.4–0.5%** CPU for the command palette watching 30,000 folders with one created or removed every 200&nbsp;ms: updates process only the affected entry (idle CPU across 36,873 folders dropped from&nbsp;3.9%).\
   <sub>[`7c02d4d12`](https://github.com/benmyles/olo/commit/7c02d4d12)&nbsp;· 14&nbsp;Nov&nbsp;2026</sub>
 
 ## Your Hardware
@@ -543,4 +543,4 @@ The Olo mark is a glossy ring in Olo blue and Olo yellow; the wordmark is set in
 
 ## Licence
 
-Olo is under the MIT License ([LICENSE](LICENSE)). It carries others’ work under their own licences: code that began in Zed’s GPUI (Apache 2.0: the Interface Kit’s renderer and its style macros, Olo’s own now; GPUI itself is gone and won’t come back), Smithay (MIT), the Noto fonts and Sora (SIL Open Font License 1.1), Haiku’s cursors (MIT) and the crates listed in its&nbsp;source.
+Olo is under the MIT License ([LICENSE](LICENSE)). It includes third-party open-source components under their own licences: a renderer and style macros forked from Zed’s GPUI (Apache 2.0; GPUI itself is gone and won’t come back), Smithay (MIT), the Noto and Sora fonts (SIL Open Font License 1.1), Haiku’s cursors (MIT), and the Rust crates listed in its&nbsp;source.
