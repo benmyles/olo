@@ -27270,7 +27270,16 @@ corner-to-row switch cannot clobber the display width.
 - *A column* stops windows beside it (`usable_area_with_deskbar`, which
   ignores any layer surface with `ExclusiveZone::Exclusive(_)` so rows
   never trim horizontal width at fractional scales or on transition
-  frames). Its edge line sits on the side facing the desktop. Deskbar
+  frames). When Deskbar moves to a new spot on a display or a row first
+  takes its edge (`deskbar_spot_was`, `clear_floating_of_deskbar`), any
+  floating window whose frame Deskbar now covers moves clear beside the
+  column or above/below the row (shrinking to fit the usable area only
+  when the display lacks room), while untouched windows stay put, folds
+  and Deskbar restarts at the same spot keep the last known spot without
+  moving windows, and windows dragged under Deskbar afterwards are left
+  where the person put them; tiled and zoomed windows refit via
+  `tiling_space_changed`. Its
+  edge line sits on the side facing the desktop. Deskbar
   folds only at the top right (`Spot::can_fold`), where its folded
   button sits in the tab row's empty end and covers no window: elsewhere
   the tile omits the `>>` fold button (`fold_button_rect`), `⌃⌘D` does
