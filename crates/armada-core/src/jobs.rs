@@ -3269,7 +3269,17 @@ mod tests {
         let running = |id: &str| record_when(&db, id, 10, |job| job.pid.is_some()).pid.unwrap();
         let (late_pid, cancelled_pid) = (running(&late.job_id), running(&cancelled.job_id));
 
-        let hold = old.hold_for_update(Arc::new(|| {}));
+        // (The steps under way waited for as the daemon's update waits for them, its hold
+        // taken first and woken as the last ends (`steps_ended`, 10 s): a start's number is
+        // saved within its step, which its job's thread ends after, so a record that shows a
+        // pid may come before its step's end.)
+        let (woke, steps_ended) = std::sync::mpsc::channel();
+        let hold = old.hold_for_update(Arc::new(move || {
+            let _ = woke.send(());
+        }));
+        if hold.under_way() > 0 {
+            let _ = steps_ended.recv_timeout(Duration::from_secs(10));
+        }
         assert_eq!(hold.under_way(), 0);
         hold.last_look();
         // (After the update's last look, before its exec: one ends, one is cancelled.)
