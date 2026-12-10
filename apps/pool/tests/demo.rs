@@ -164,6 +164,16 @@ fn the_demo_restarts_no_pool() {
     asks_no_pool("--restart");
 }
 
+/// A process of the test's own, ended when it is dropped.
+struct StandIn(std::process::Child);
+
+impl Drop for StandIn {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 /// `olo-pool --restart-codex-service` in the demo, with Codex's daemon of
 /// that home a stand-in, and Codex's program for it one that says in a file
 /// that it ran: refused, the program never run, the stand-in still running.
@@ -174,10 +184,23 @@ fn the_demo_restarts_no_codex_service() {
     home(&s);
     // (A stand-in for Codex's daemon: a program called with `app-server`, as
     // Codex's daemon is, run in the scratch home, its pid file where Codex
-    // keeps it. `; :` keeps the shell from exec'ing sleep, which would take
-    // "app-server" off its command line.)
-    let mut daemon = Command::new("/bin/sh").args(["-c", "sleep 60; :", "app-server"]).env_clear().env("PATH", "/usr/bin:/bin").env("HOME", at("home")).current_dir(at("home")).spawn().unwrap();
-    let pid = daemon.id();
+    // keeps it. A loop of short sleeps, so nothing of it outlives the test
+    // by more than one, and none holds the test's output: ended with the
+    // test, whatever its end.)
+    let mut daemon = StandIn(
+        Command::new("/bin/sh")
+            .args(["-c", "while :; do sleep 0.2; done; :", "app-server"])
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", at("home"))
+            .current_dir(at("home"))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let pid = daemon.0.id();
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
     let ticks: u64 = stat[stat.rfind(')').unwrap() + 1..].split_whitespace().nth(19).unwrap().parse().unwrap();
     std::fs::create_dir_all(at("home/.codex/app-server-daemon")).unwrap();
@@ -188,9 +211,8 @@ fn the_demo_restarts_no_codex_service() {
     std::fs::write(&codex, format!("#!/bin/sh\necho \"$@\" > '{}'\n", ran.display())).unwrap();
     std::fs::set_permissions(&codex, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let out = demo(&s, &["--restart-codex-service"]);
-    let running = daemon.try_wait().unwrap().is_none();
-    let _ = daemon.kill();
-    let _ = daemon.wait();
+    let running = daemon.0.try_wait().unwrap().is_none();
+    drop(daemon);
     assert!(!out.status.success(), "refused in the demo: {}", String::from_utf8_lossy(&out.stdout));
     assert!(!ran.exists(), "Codex's daemon of the home the demo ran in was restarted ({:?})", std::fs::read_to_string(&ran));
     assert!(running, "Codex's daemon of the home the demo ran in was ended");
