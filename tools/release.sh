@@ -64,9 +64,6 @@ for b in target/release/olo-*; do
     case "$name" in *.*) continue ;; olo-installer | olo-scx-lavd | olo-rex-link) continue ;; esac
     strip --strip-debug -o "$STAGE/olo/bin/$name" "$b"
 done
-if [ -x target/release/of ] && [ -f target/release/of ]; then
-    strip --strip-debug -o "$STAGE/olo/bin/oa" target/release/of
-fi
 strip --strip-debug -o "$STAGE/olo/bin/pam_olo_keyring.so" target/release/libpam_olo_keyring.so
 # Face unlock's PAM module, beside the programs, where Preferences ▸
 # Security looks for it to install (with olo-faced and the models,

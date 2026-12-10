@@ -114,11 +114,11 @@
 #  4. Unpacks them as Setup does (olo-release's a_real_release_unpacks).
 #  5. Unpacks Olo in plain Fedora 44 and Fedora 45 containers and asks
 #     every program what it can't find (ldd): none may lack a library.
-#     There olo-armada, oa and olo-armadad, the bundle's and the ones
-#     published for x86_64 hosts, are made to panic (OLO_CRASH_CHECK=panic,
-#     crates/crash) and each crash report is read: it must name the
-#     function that panicked, and no frame under it may be "<unknown>"
-#     (plain strip left every frame unknown, v2026.12.10.2).
+#     There olo-armada and olo-armadad from the bundle, and olo-armadad
+#     and oa as published for x86_64 hosts, are made to panic
+#     (OLO_CRASH_CHECK=panic, crates/crash) and each crash report is read:
+#     it must name the function that panicked, and no frame under it may
+#     be "<unknown>" (plain strip left every frame unknown, v2026.12.10.2).
 #  6. Names it vYYYY.MM.DD, "Olo YYYY.MM.DD"; a second one on a day
 #     vYYYY.MM.DD.2, "Olo YYYY.MM.DD (update 2)", and so on.
 #  7. Publishes it at HEAD's full hash with the five files, as the
@@ -1109,8 +1109,10 @@ named() {
     fi
     echo "named: $1, all $all frames from the panic down"
 }
+# (The bundle has no oa of its own: a host's oa is a link to
+# olo-armadad, which answers to that name, its crash handler installed
+# before it reads its name.)
 named olo-armada olo/bin/olo-armada
-named oa olo/bin/oa
 named olo-armadad olo/bin/olo-armadad
 for f in olo-armadad-linux-x86_64 oa-linux-x86_64; do
     if [ -f "/dist/$f" ]; then named "$f" "/dist/$f"; fi
@@ -1124,11 +1126,14 @@ for v in 44 45; do
     echo "$out" | grep -q "^missing: " || fail "the check on Fedora $v couldn't run: $(echo "$out" | tail -2 | tr '\n' ' ')"
     echo "$out" | grep -q "^missing: 0 of" || fail "on Fedora $v a program lacks a library: $(echo "$out" | grep -v '^missing' | head -3)"
     say "Fedora $v: $(echo "$out" | grep '^missing')"
-    # (Its crash reports: five programs, each named whole, or the release fails saying which.)
+    # (Its crash reports: the bundle's two programs and the two published
+    # for hosts, each named whole, or the release fails saying which.)
     if echo "$out" | grep -q "^unnamed: "; then
         fail "on Fedora $v a crash report doesn't name its frames: $(echo "$out" | grep '^unnamed: ' | head -3 | sed 's/^unnamed: //' | tr '\n' ' ')"
     fi
-    [ "$(echo "$out" | grep -c '^named: ')" -ge 3 ] || fail "on Fedora $v the crash reports weren't read (see $LOG)"
+    for p in olo-armada olo-armadad; do
+        echo "$out" | grep -q "^named: $p," || fail "on Fedora $v $p's crash report wasn't read (see $LOG)"
+    done
     say "Fedora $v: crash reports name every frame from the panic down: $(echo "$out" | grep '^named: ' | sed -E 's/^named: ([^,]*),.*/\1/' | tr '\n' ' ')"
 done
 lap "libraries"

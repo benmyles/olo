@@ -1284,7 +1284,8 @@ socket.
 **`OLO_CRASH_CHECK=panic`** makes `install()` panic at once, in a
 function of its own (`olo_crash::panic_asked_for`), before the program
 does anything else. It is there for the release's check, which runs
-olo-armada, oa and olo-armadad so in plain Fedora 44 and 45 containers
+olo-armada and olo-armadad, and the daemon and `oa` published for hosts,
+so in plain Fedora 44 and 45 containers
 and fails a release whose reports don't name every frame from the panic
 down (`tools/publish-release.sh`, step 5; plain `strip` had left every
 frame of v2026.12.10.2's reports `<unknown>`). Unset, or set to anything
@@ -19404,8 +19405,8 @@ there, or the script stops before writing anything); makes
 the five files with `tools/release.sh` in the same container; unpacks
 them as Setup does (the test above); unpacks Olo in plain Fedora 44
 and 45 containers and has `ldd` say no program lacks a library, and
-there makes olo-armada, oa and olo-armadad (the bundle's and those
-published for x86_64 hosts) panic (`OLO_CRASH_CHECK=panic`, above) and
+there makes olo-armada and olo-armadad from the bundle, and olo-armadad
+and `oa` as published for x86_64 hosts, panic (`OLO_CRASH_CHECK=panic`, above) and
 reads their crash reports: each must name the function that panicked
 and every frame under it, or the release fails, saying which;
 names it `vYYYY.MM.DD`, "Olo YYYY.MM.DD" (a second on a day
@@ -43689,7 +43690,7 @@ in it is a fixture, a demo or a painted stand-in):
   builds the app without them (it then sends this computer's own). It
   fails where a daemon it built doesn't say it takes the people's socket
   (its `.olo.handover` section, read as the daemon reads it: kept through
-  the release profile's `strip = "symbols"`, which strips no section). The
+  the carried build's `strip = "debuginfo"`, which strips no other section). The
   app writes the one for a host's machine once under
   `$XDG_CACHE_HOME/olo-agent-armada/daemon` and sends that
   (`find_local_armadad_binary`). **Its terminal library is built for
