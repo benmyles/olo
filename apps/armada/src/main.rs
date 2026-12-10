@@ -8506,7 +8506,7 @@ mod tree_rows {
                 }
             }
         });
-        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let user = UserIdentity { handle: "zoe".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
@@ -8551,7 +8551,7 @@ mod tree_rows {
             let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
             let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, height), move |cx| ArmadaApp::with_config(None, config, cx));
             // (A connection the app has: never called here.)
-            let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+            let user = UserIdentity { handle: "zoe".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
             let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: crate::test_dir::nowhere(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
             ask(&window, move |app, cx| {
                 app.connect_generation += 1;
@@ -8603,7 +8603,7 @@ mod tree_rows {
             skills: Some(olo_armada_proto::SkillsStand::NotInstalled),
         };
         let connect = move |app: &mut ArmadaApp, cx: &mut Cx<ArmadaApp>, id: &str| {
-            let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+            let user = UserIdentity { handle: "zoe".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
             let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock.clone(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
             let host = serde_json::from_value(serde_json::json!({ "id": id, "label": id, "address": "local" })).unwrap();
             let snapshot = FullSnapshot { providers: vec![codex(id)], ..Default::default() };
@@ -8785,10 +8785,10 @@ mod tree_rows {
     fn a_rows_words_say_its_state_whatever_stands_in_its_second_line() {
         let _lint = olo_kit::lint::Lint::new();
         let mut config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
-        config.user.handle = "ben".into();
+        config.user.handle = "zoe".into();
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
             let mut app = ArmadaApp::with_config(None, config, cx);
-            let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+            let user = UserIdentity { handle: "zoe".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
             app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: crate::test_dir::nowhere(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT }));
             let mut status = ordered_status();
             status.presence_channel = true;
@@ -8836,10 +8836,10 @@ mod tree_rows {
     fn another_person_is_on_the_row_of_the_agent_in_front_of_them() {
         let _lint = olo_kit::lint::Lint::new();
         let mut config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
-        config.user.handle = "ben".into();
+        config.user.handle = "zoe".into();
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
             let mut app = ArmadaApp::with_config(None, config, cx);
-            let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+            let user = UserIdentity { handle: "zoe".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
             app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: crate::test_dir::nowhere(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT }));
             let mut status = ordered_status();
             status.presence_channel = true;
@@ -8858,7 +8858,7 @@ mod tree_rows {
         let row_of = |nodes: &[olo_kit::commands::UiNode], handle: &str| nodes.iter().find(|n| n.role == "Row" && n.name.as_deref().is_some_and(|name| name.split(' ').next() == Some(handle))).and_then(|n| n.name.clone()).unwrap_or_default();
         let marked = |nodes: &[olo_kit::commands::UiNode]| nodes.iter().any(|n| n.role == "Image" && n.name.as_deref().is_some_and(|name| name.starts_with("Sam (sam)\n")));
         let who_is_here = |nodes: &[olo_kit::commands::UiNode]| nodes.iter().any(|n| n.name.as_deref().is_some_and(|name| name.starts_with("Who’s Here")));
-        let me = |apps: &[(u64, Option<&str>, bool)]| someone("ben", "Ben", apps);
+        let me = |apps: &[(u64, Option<&str>, bool)]| someone("zoe", "Zoe", apps);
 
         push(ServerPush::Present { conn: 1 });
         let nodes = push(ServerPush::PresenceUpdated(vec![me(&[(1, Some("a"), false), (2, Some("c"), false)]), someone("sam", "Sam", &[(3, Some("b"), true)])]));
@@ -8962,7 +8962,7 @@ mod tree_rows {
         assert!(!tips.iter().any(|t| t.starts_with("b-api")), "an agent was given a person's mark: {tips:?}");
         let rows: Vec<&str> = nodes.iter().filter(|n| n.role == "Row").filter_map(|n| n.name.as_deref()).collect();
         assert!(rows.iter().any(|r| r.contains("Ship on Friday? · answered by sam")), "who answered isn't said: {rows:?}");
-        assert!(named("jo · 1 live · vtest") && !nodes.iter().any(|n| n.name.as_deref().is_some_and(|n| n.starts_with("ben ·"))), "the status line doesn't name the person signed in");
+        assert!(named("jo · 1 live · vtest") && !nodes.iter().any(|n| n.name.as_deref().is_some_and(|n| n.starts_with("zoe ·"))), "the status line doesn't name the person signed in");
         window.close();
     }
 
@@ -9006,7 +9006,7 @@ mod tree_rows {
     /// again after an action never puts back what a later push told it.
     fn ordered_status() -> olo_armada_proto::DaemonStatus {
         serde_json::from_value(serde_json::json!({
-            "version": "test", "protocol_version": olo_armada_proto::PROTOCOL_VERSION, "pid": 1, "user": "ben", "home": "/home/ben",
+            "version": "test", "protocol_version": olo_armada_proto::PROTOCOL_VERSION, "pid": 1, "user": "zoe", "home": "/home/zoe",
             "uptime_secs": 1, "trees": 1, "live_agents": 1, "connected_users": 1, "ordered_views": true
         }))
         .unwrap()
@@ -9444,7 +9444,7 @@ mod tree_rows {
         let sock = dir.join("d.sock");
         // (Its requests are answered whether or not they are read.)
         let asked = one_agent_host(&sock);
-        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let user = UserIdentity { handle: "zoe".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
@@ -9632,7 +9632,7 @@ mod tree_rows {
         // that listed none had the app close a's Advanced window, now and then before the
         // test's last look at it.)
         let asked = agent_host(&sock, Arc::new(std::sync::Mutex::new(Some(vec![agent("a", AgentState::Idle)]))));
-        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let user = UserIdentity { handle: "zoe".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
@@ -9803,7 +9803,7 @@ mod tree_rows {
         // (The host's list is what the test last told the app: an action reads it again.)
         let listed: Arc<std::sync::Mutex<Option<Vec<AgentView>>>> = Arc::default();
         let asked = agent_host(&sock, listed.clone());
-        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let user = UserIdentity { handle: "zoe".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
@@ -9967,7 +9967,7 @@ mod tree_rows {
         let dir = crate::test_dir::TestDir::new("stop-said-test");
         let sock = dir.join("d.sock");
         let asked = one_agent_host(&sock);
-        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let user = UserIdentity { handle: "zoe".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
@@ -10532,7 +10532,7 @@ mod projects_shown {
 
     /// [`host`], its projects holding `agents`.
     fn host_of(sock: &std::path::Path, trees: Arc<Mutex<Vec<TreeSummary>>>, agents: Vec<AgentView>, projects: bool, profile: Option<String>) -> std::sync::mpsc::Receiver<Request> {
-        let kept = Arc::new(Mutex::new(UserProfile { handle: "ben".into(), active_tree: profile, ..Default::default() }));
+        let kept = Arc::new(Mutex::new(UserProfile { handle: "zoe".into(), active_tree: profile, ..Default::default() }));
         serve(sock, move |request| {
             let listed = trees.lock().unwrap().clone();
             Ok(match request {
@@ -10618,7 +10618,7 @@ mod projects_shown {
         while seen.is_empty() && std::time::Instant::now() < until {
             seen = opened(&asked);
         }
-        assert_eq!(seen, [("site".to_owned(), "/home/ben/src/site".to_owned())]);
+        assert_eq!(seen, [("site".to_owned(), "/home/zoe/src/site".to_owned())]);
         window.close();
 
         // On a daemon that makes projects: a fork made the lead (Make This Fork the Lead) is
@@ -10785,7 +10785,7 @@ mod heard_while_listed {
             })
         };
         let status: DaemonStatus = serde_json::from_value(serde_json::json!({
-            "version": "test", "protocol_version": olo_armada_proto::PROTOCOL_VERSION, "pid": 1, "user": "ben", "home": "/home/ben",
+            "version": "test", "protocol_version": olo_armada_proto::PROTOCOL_VERSION, "pid": 1, "user": "zoe", "home": "/home/zoe",
             "uptime_secs": 1, "trees": 1, "live_agents": 2, "connected_users": 1, "ordered_views": today, "projects": true, "presence_channel": today
         }))
         .unwrap();

@@ -328,10 +328,10 @@ impl View for Strip {
             group,
             faded: faded.then(|| "hidden when tiled".into()),
             // (One with something unread: its red dot after the title.)
-            unread: (label == "ben@aurora:~/web").then_some(None),
+            unread: (label == "kim@aurora:~/web").then_some(None),
             ..Default::default()
         };
-        let tabs = vec![tab("ben@aurora:~/src/olo", Some(0), false), tab("ben@aurora:~/notes", Some(0), true), tab("ben@aurora:~/web", Some(1), false), tab("ben@aurora:~", None, false)];
+        let tabs = vec![tab("kim@aurora:~/src/olo", Some(0), false), tab("kim@aurora:~/notes", Some(0), true), tab("kim@aurora:~/web", Some(1), false), tab("kim@aurora:~", None, false)];
         let color = |h: f32| Hsla { h, s: 0.7, l: 0.55, a: 1.0 };
         let groups = vec![StripGroup { name: "olo".into(), color: color(0.0) }, StripGroup { name: "notes".into(), color: color(0.08) }];
         let chosen = cx.messenger();

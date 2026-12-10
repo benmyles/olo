@@ -2827,14 +2827,14 @@ mod tests {
         let dir = crate::test_dir::TestDir::new("attach-test");
         let sock = dir.join("d.sock");
         let daemon = std::os::unix::net::UnixListener::bind(&sock).unwrap();
-        let ben = UserIdentity { handle: "ben".into(), email: String::new(), display_name: "ben".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } };
+        let kim = UserIdentity { handle: "kim".into(), email: String::new(), display_name: "kim".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } };
         let send = RpcEnvelope {
             id: 1,
             caller: CallerContext::default(),
             request: Request::Send {
                 selector: olo_armada_proto::TargetSelector { tree_id: "site".into(), handles: vec!["b-1".into()], ..Default::default() },
                 text: "Here.".into(),
-                envelope: olo_armada_proto::MessageEnvelope::Human { user: ben, place: None },
+                envelope: olo_armada_proto::MessageEnvelope::Human { user: kim, place: None },
                 pin: false,
                 place: None,
                 about: None,

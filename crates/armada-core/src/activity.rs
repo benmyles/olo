@@ -1421,9 +1421,9 @@ mod tests {
         .unwrap();
         ask(&eng, &ana, Request::PinRemove { tree_id: "site".into(), name: "release".into() }).unwrap();
 
-        let ben = person("ben");
+        let kim = person("kim");
         let said = |page: &ActivityPage| page.items.iter().map(|i| (i.kind, i.line.clone(), i.state)).collect::<Vec<_>>();
-        let page = list(&eng, &ben, &[], false);
+        let page = list(&eng, &kim, &[], false);
         let open = ActivityState::Open;
         assert_eq!(
             said(&page),
@@ -1443,8 +1443,8 @@ mod tests {
         assert_eq!((page.unseen, page.total), (9, 9));
         // (Answered: the box gone from the agent, the entry moved off Decisions.)
         state(&eng, "b-1", AgentState::Working);
-        ask(&eng, &ben, Request::BoardMove { tree_id: "site".into(), entry_id: decision, section: BoardSection::Next, owner: None }).unwrap();
-        let wants = list(&eng, &ben, &[ActivityKind::WantsYou], false);
+        ask(&eng, &kim, Request::BoardMove { tree_id: "site".into(), entry_id: decision, section: BoardSection::Next, owner: None }).unwrap();
+        let wants = list(&eng, &kim, &[ActivityKind::WantsYou], false);
         assert_eq!(wants.items.iter().map(|i| i.state).collect::<Vec<_>>(), vec![ActivityState::Answered, ActivityState::Answered]);
         assert_eq!(wants.total, 2);
         // (What a person did themselves is no news to them, a pin or a decision; to another
@@ -1455,13 +1455,13 @@ mod tests {
             (page.items[0].line.clone(), page.items[0].seen, page.unseen)
         };
         assert_eq!(newest(&ana), ("ana asks you to decide: Rename the site?".to_owned(), true, 7));
-        assert_eq!(newest(&ben), ("ana asks you to decide: Rename the site?".to_owned(), false, 10));
+        assert_eq!(newest(&kim), ("ana asks you to decide: Rename the site?".to_owned(), false, 10));
         // (An agent stopped on a failure that runs again says so; one lost as the daemon
         // restarted stopped on no failure of its own, and is listed.)
         state(&eng, "b-2", AgentState::Working);
         event(&eng, "c-1", EventKind::AgentExited, "lost", serde_json::json!({ "reconciled_on_startup": true, "terminal": false }));
         assert_eq!(
-            said(&list(&eng, &ben, &[ActivityKind::Agent], false)),
+            said(&list(&eng, &kim, &[ActivityKind::Agent], false)),
             vec![
                 (ActivityKind::Agent, "c-1 stopped: it was lost as the host’s Olo Agent Armada restarted".into(), open),
                 (ActivityKind::Agent, "c-1 ran out of quota (anthropic): its menu is yours to answer".into(), open),
@@ -1469,7 +1469,7 @@ mod tests {
             ],
         );
         // (An older app asks for what was sent as it did.)
-        let Ok(ResponseData::Deliveries(sent)) = ask(&eng, &ben, Request::DeliveryList { tree_id: "site".into() }) else { panic!("no deliveries") };
+        let Ok(ResponseData::Deliveries(sent)) = ask(&eng, &kim, Request::DeliveryList { tree_id: "site".into() }) else { panic!("no deliveries") };
         assert_eq!(sent.iter().map(|d| d.item_id.as_str()).collect::<Vec<_>>(), vec!["kept"]);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1508,7 +1508,7 @@ mod tests {
         }
         let changed = || eng.db.list_events_since("site", 0, &[EventKind::PinChanged], 100).unwrap();
         assert_eq!(changed().len(), 1, "{:?}", changed());
-        let items = |eng: &Arc<ArmadaEngine>| list(eng, &person("ben"), &[ActivityKind::Pin], false).items.into_iter().map(|i| i.line).collect::<Vec<_>>();
+        let items = |eng: &Arc<ArmadaEngine>| list(eng, &person("kim"), &[ActivityKind::Pin], false).items.into_iter().map(|i| i.line).collect::<Vec<_>>();
         assert_eq!(items(&eng), vec!["b-1 changed the pin “Build” 30 times".to_owned(), "b-1 pinned “Build”".to_owned()]);
         // (Ana sees the list as it is, counted changes and all: none of it is news to her
         // once they are written.)
@@ -1617,7 +1617,7 @@ mod tests {
         let theirs = list(&eng, &ana, &[], true);
         assert_eq!((theirs.items.len(), theirs.items[0].seen, theirs.items[0].archived, theirs.unseen), (1, true, true, 0));
         assert!(list(&eng, &ana, &[], false).items.is_empty());
-        let page = list(&eng, &person("ben"), &[], false);
+        let page = list(&eng, &person("kim"), &[], false);
         assert_eq!((page.items.len(), page.items[0].seen, page.unseen), (1, false, 1));
         let theirs_here = list(&eng, &local("ana"), &[], true);
         assert_eq!((theirs_here.items.len(), theirs_here.items[0].seen, theirs_here.unseen), (1, true, 0));
@@ -1640,8 +1640,8 @@ mod tests {
         let mut lead = eng.db.get_agent("site", "lead").unwrap();
         (lead.state, lead.wait_state) = (AgentState::Idle, WaitState::WaitingForLead);
         eng.db.save_agent(&mut lead).unwrap();
-        let (ana, ben) = (person("ana"), person("ben"));
-        let mark = |seq: u64, seen: Option<bool>, archived: Option<bool>| ask(&eng, &ben, Request::ActivityMark { tree_id: "site".into(), seqs: vec![seq], seen, archived }).unwrap();
+        let (ana, kim) = (person("ana"), person("kim"));
+        let mark = |seq: u64, seen: Option<bool>, archived: Option<bool>| ask(&eng, &kim, Request::ActivityMark { tree_id: "site".into(), seqs: vec![seq], seen, archived }).unwrap();
         let ended = || event(&eng, "lead", EventKind::AgentIdle, "lead -> idle", serde_json::to_value(AgentState::Idle).unwrap());
         // (Told again as the daemon tells it: the agent's state, and the turn's end it corrects.)
         let again = |words: &str| {
@@ -1651,7 +1651,7 @@ mod tests {
             event(&eng, "lead", EventKind::AgentIdle, "lead -> idle (final turn text)", eng.correcting(&lead))
         };
         let rows = |who: &CallerContext, archived: bool| list(&eng, who, &[ActivityKind::Agent], archived).items.iter().map(|i| (i.seq, i.line.clone(), i.seen, i.archived)).collect::<Vec<_>>();
-        let news = |after: u64| match ask(&eng, &ben, Request::ActivityList { tree_id: "site".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: Some(after) }) {
+        let news = |after: u64| match ask(&eng, &kim, Request::ActivityList { tree_id: "site".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: Some(after) }) {
             Ok(ResponseData::Activity(page)) => page.news.iter().map(|i| i.seq).collect::<Vec<_>>(),
             other => panic!("no page: {other:?}"),
         };
@@ -1660,12 +1660,12 @@ mod tests {
         mark(first, Some(true), None);
         let second = again("Done: the site is up.");
         let line = "lead is waiting for you: Done: the site is up.".to_owned();
-        assert_eq!(rows(&ben, false), vec![(second, line.clone(), true, false)], "seen, told again");
+        assert_eq!(rows(&kim, false), vec![(second, line.clone(), true, false)], "seen, told again");
         assert_eq!(rows(&ana, false), vec![(second, line, false, false)], "another person's marks are theirs");
         mark(second, None, Some(true));
         let third = again("Done: the site is up, and its docs.");
-        assert_eq!(rows(&ben, true), vec![(third, "lead is waiting for you: Done: the site is up, and its docs.".into(), true, true)], "archived, told again");
-        assert!(rows(&ben, false).is_empty());
+        assert_eq!(rows(&kim, true), vec![(third, "lead is waiting for you: Done: the site is up, and its docs.".into(), true, true)], "archived, told again");
+        assert!(rows(&kim, false).is_empty());
 
         // (A turn after: told again before an app that listed its end marks it.)
         let fourth = ended();
@@ -1673,7 +1673,7 @@ mod tests {
         assert_eq!(news(fourth), Vec::<u64>::new(), "an app that heard of its end isn't told it again");
         assert_eq!(news(fourth - 1), vec![fifth], "one that hadn't is told it once");
         mark(fourth, Some(true), None);
-        assert_eq!(rows(&ben, false), vec![(fifth, "lead is waiting for you: Ready for review.".into(), true, false)], "its earlier marked after it came");
+        assert_eq!(rows(&kim, false), vec![(fifth, "lead is waiting for you: Ready for review.".into(), true, false)], "its earlier marked after it came");
     }
 
     /// An agent that isn't the lead lists what it and the agents below it did, never a
@@ -1767,11 +1767,11 @@ mod tests {
         pin(&eng, "build");
         let b1 = agent_caller(&eng, "site", "b-1");
         let change = |n: u64| ask(&eng, &b1, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": n }), merge: false, look: false }).unwrap();
-        let ben = person("ben");
-        let pins = |eng: &Arc<ArmadaEngine>| list(eng, &ben, &[ActivityKind::Pin], false).items.into_iter().map(|i| (i.line, i.seen, i.count)).collect::<Vec<_>>();
+        let kim = person("kim");
+        let pins = |eng: &Arc<ArmadaEngine>| list(eng, &kim, &[ActivityKind::Pin], false).items.into_iter().map(|i| (i.line, i.seen, i.count)).collect::<Vec<_>>();
         let see = |eng: &Arc<ArmadaEngine>| {
-            let seqs = list(eng, &ben, &[], false).items.into_iter().flat_map(|i| i.seqs).collect();
-            ask(eng, &ben, Request::ActivityMark { tree_id: "site".into(), seqs, seen: Some(true), archived: None }).unwrap();
+            let seqs = list(eng, &kim, &[], false).items.into_iter().flat_map(|i| i.seqs).collect();
+            ask(eng, &kim, Request::ActivityMark { tree_id: "site".into(), seqs, seen: Some(true), archived: None }).unwrap();
         };
         let changed = |n: u32| if n == 1 { "b-1 changed the pin “build”".to_owned() } else { format!("b-1 changed the pin “build” {n} times") };
         let pinned = ("b-1 pinned “build”".to_owned(), true, 1);
@@ -1791,14 +1791,14 @@ mod tests {
         pin_written(&eng, "build", 60);
         assert_eq!(pins(&eng), vec![(changed(60), false, 60), pinned.clone()]);
         // (Made new again by the person: new, with them all.)
-        let head = list(&eng, &ben, &[ActivityKind::Pin], false).items[0].seqs.clone();
-        ask(&eng, &ben, Request::ActivityMark { tree_id: "site".into(), seqs: head.clone(), seen: Some(true), archived: None }).unwrap();
-        ask(&eng, &ben, Request::ActivityMark { tree_id: "site".into(), seqs: head, seen: Some(false), archived: None }).unwrap();
+        let head = list(&eng, &kim, &[ActivityKind::Pin], false).items[0].seqs.clone();
+        ask(&eng, &kim, Request::ActivityMark { tree_id: "site".into(), seqs: head.clone(), seen: Some(true), archived: None }).unwrap();
+        ask(&eng, &kim, Request::ActivityMark { tree_id: "site".into(), seqs: head, seen: Some(false), archived: None }).unwrap();
         assert_eq!(pins(&eng), vec![(changed(63), false, 63), pinned]);
         // (The person's own changes are no news to them, written or still counted; an
         // agent's among them are.)
         see(&eng);
-        let own = |n: u64| ask(&eng, &ben, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": n }), merge: false, look: false }).unwrap();
+        let own = |n: u64| ask(&eng, &kim, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": n }), merge: false, look: false }).unwrap();
         own(10);
         own(11);
         assert!(pins(&eng)[0].1, "{:?}", pins(&eng));
@@ -1809,8 +1809,8 @@ mod tests {
         own(14);
         assert!(!pins(&eng)[0].1, "{:?}", pins(&eng));
         eng.write_counted_pin_changes();
-        // (Not said to be ben's: one of the two was b-1's.)
-        assert_eq!(pins(&eng)[0], ("The pin “build” was changed 2 times, last by ben".to_owned(), false, 2));
+        // (Not said to be kim's: one of the two was b-1's.)
+        assert_eq!(pins(&eng)[0], ("The pin “build” was changed 2 times, last by kim".to_owned(), false, 2));
         // (Seen while still counted, then changed again: new, with the changes since alone,
         // counted and as written; the apps told once, as each count became news.)
         let pushes = eng.subscribe_push();
@@ -1827,7 +1827,7 @@ mod tests {
         eng.write_counted_pin_changes();
         assert_eq!(pins(&eng)[0], (changed(2), false, 2));
         see(&eng);
-        // (b-1's two alone, counted or written; the run seen whole, ben's among them.)
+        // (b-1's two alone, counted or written; the run seen whole, kim's among them.)
         assert_eq!(pins(&eng)[0], ("The pin “build” was changed 72 times, last by b-1".to_owned(), true, 72));
         // (And their own after it, among an agent's, still none: no news, nothing told.)
         change(30);
@@ -1865,7 +1865,7 @@ mod tests {
             p.written -= PIN_CHANGES_EVERY + Duration::from_secs(1);
         }
         change(4);
-        let items = list(&eng, &person("ben"), &[ActivityKind::Pin], false).items;
+        let items = list(&eng, &person("kim"), &[ActivityKind::Pin], false).items;
         assert_eq!((items[0].line.as_str(), items[0].count), ("b-1 changed the pin “build” 4 times", 4));
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1883,8 +1883,8 @@ mod tests {
             pin(&eng, name);
             pin_written(&eng, name, 2_000);
         }
-        let ben = person("ben");
-        let wants = |eng: &Arc<ArmadaEngine>| list(eng, &ben, &[ActivityKind::WantsYou], false).items.into_iter().map(|i| (i.line, i.state)).collect::<Vec<_>>();
+        let kim = person("kim");
+        let wants = |eng: &Arc<ArmadaEngine>| list(eng, &kim, &[ActivityKind::WantsYou], false).items.into_iter().map(|i| (i.line, i.state)).collect::<Vec<_>>();
         let decision = vec![("b-1 asks you to decide: Ship on Friday?".to_owned(), ActivityState::Open)];
         assert_eq!(wants(&eng), decision);
         let agent = eng.db.get_agent("site", "b-2").unwrap();
@@ -1893,20 +1893,20 @@ mod tests {
         }
         assert_eq!(wants(&eng), decision);
         let took = std::time::Instant::now();
-        let all = list(&eng, &ben, &[], false);
+        let all = list(&eng, &kim, &[], false);
         let took = took.elapsed();
         let held = std::time::Instant::now();
-        let reach = eng.db.activity_reach("site", "ben", ACTIVITY_REACH).unwrap().len();
+        let reach = eng.db.activity_reach("site", "kim", ACTIVITY_REACH).unwrap().len();
         eprintln!("a full reach ({reach} items, 6,000 pin changes and 3 runs, a decision past it): the list in {took:?}, the reach's hold of the lock {:?}", held.elapsed());
         // (Every item reached, the three pins' rows and the decision: the page the newest.)
         assert_eq!((all.total as usize, all.items.len(), all.more), (ACTIVITY_REACH + 3 + 1, ACTIVITY_PAGE_MAX as usize, true));
         // (A mark of as many as a list reaches, its one transaction; more, refused in words.)
-        let mut seqs: Vec<u64> = eng.db.activity_reach("site", "ben", ACTIVITY_REACH).unwrap().into_iter().map(|r| r.seq).collect();
+        let mut seqs: Vec<u64> = eng.db.activity_reach("site", "kim", ACTIVITY_REACH).unwrap().into_iter().map(|r| r.seq).collect();
         let took = std::time::Instant::now();
-        ask(&eng, &ben, Request::ActivityMark { tree_id: "site".into(), seqs: seqs.clone(), seen: Some(true), archived: None }).unwrap();
+        ask(&eng, &kim, Request::ActivityMark { tree_id: "site".into(), seqs: seqs.clone(), seen: Some(true), archived: None }).unwrap();
         eprintln!("a mark of {} items: {:?}", seqs.len(), took.elapsed());
         seqs.push(1);
-        let refused = ask(&eng, &ben, Request::ActivityMark { tree_id: "site".into(), seqs, seen: Some(true), archived: None }).expect_err("more than a list reaches, marked");
+        let refused = ask(&eng, &kim, Request::ActivityMark { tree_id: "site".into(), seqs, seen: Some(true), archived: None }).expect_err("more than a list reaches, marked");
         assert!(refused.contains("at most 5000 items are marked at once"), "{refused}");
         let _ = std::fs::remove_dir_all(dir);
     }

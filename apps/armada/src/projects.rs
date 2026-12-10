@@ -120,14 +120,14 @@ pub(crate) mod test_host {
     /// The daemon's status, as one that makes projects says it (`projects`) or one from before.
     pub(crate) fn status(projects: bool) -> DaemonStatus {
         serde_json::from_value(serde_json::json!({
-            "version": "test", "protocol_version": olo_armada_proto::PROTOCOL_VERSION, "pid": 1, "user": "ben", "home": "/home/ben",
+            "version": "test", "protocol_version": olo_armada_proto::PROTOCOL_VERSION, "pid": 1, "user": "zoe", "home": "/home/zoe",
             "uptime_secs": 1, "trees": 1, "live_agents": 0, "connected_users": 1, "ordered_views": true, "projects": projects
         }))
         .unwrap()
     }
 
     pub(crate) fn project(id: &str, name: &str, total: usize) -> TreeSummary {
-        TreeSummary { tree_id: id.into(), name: name.into(), root_cwd: format!("/home/ben/src/{id}"), owner_role_handle: None, total_agents: total, live_agents: 0, attention_count: 0 }
+        TreeSummary { tree_id: id.into(), name: name.into(), root_cwd: format!("/home/zoe/src/{id}"), owner_role_handle: None, total_agents: total, live_agents: 0, attention_count: 0 }
     }
 
     /// `f` run on `window`'s looper, once what it changed is drawn.
