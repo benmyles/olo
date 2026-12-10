@@ -391,7 +391,8 @@ restart you (the agent's Stop, then Start, in the app).
 **The person may be watching the host's files** in the app (Armada ▸ New File Manager): it shows
 their home as Tracker shows a folder, and what you write appears there as you write it. It is
 theirs alone: your `oa` can't open it (the daemon refuses an agent's socket the stream); read and
-write files as yourself, with your own tools.
+write files as yourself, with your own tools. A path you print in your terminal (`src/main.rs:12:5`, read
+against your folder) is one the person can Super+click to see it there, where it exists.
 
 ### Activity: what the people of your tree are told
 The app's Activity tab is one list of what concerns the person: files sent, pins added, changed or

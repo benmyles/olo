@@ -62,6 +62,7 @@ use olo_rex_vt::{
 
 mod copied;
 mod links;
+pub use links::{FoundPath, PathAsk, PathLook};
 mod scroll_bar;
 #[cfg(test)]
 mod window_tests;
@@ -153,6 +154,13 @@ pub enum TerminalEvent {
     /// again. (Placed before the view knew its rows, the countdown stood at a guess, cutting
     /// its first row, till something else had the window drawn again.)
     RowsChanged,
+    /// A path its text names, under the pointer with the key that opens links held (or
+    /// clicked, or chosen in its menu): is it on the host? Answered by
+    /// [`TerminalView::path_looked`].
+    LookPath(PathAsk),
+    /// A path the host has, clicked or chosen in the menu by the person: to be shown in a
+    /// file manager.
+    OpenPath(FoundPath),
 }
 
 /// What goes to the program, as the lock lets it.
@@ -246,6 +254,8 @@ pub struct TerminalView {
     host_here: bool,
     /// What opens a link (a test's); none: the kit's opener, on a worker.
     opener: Option<Opener>,
+    /// The paths its text names, as its host said of them ([`TerminalView::finds_paths`]).
+    paths: links::Paths,
     /// The copy's size is the host's ([`TerminalView::load_host`]: a daemon that numbers
     /// its screen's changes): the view tells the host the size it wants and sizes the copy
     /// only as the host tells it was sized ([`TerminalView::resize_copy`]), in its place
@@ -313,6 +323,7 @@ impl TerminalView {
             on_key: None,
             host_here: false,
             opener: None,
+            paths: links::Paths::default(),
             follows_host: false,
             lent: false,
             told: None,
@@ -346,6 +357,14 @@ impl TerminalView {
     #[cfg(test)]
     pub fn set_opener(&mut self, open: Opener) {
         self.opener = Some(open);
+    }
+
+    /// A press of the person's at cell (`col`, `row`) as the terminal is drawn, the key
+    /// that opens links held or not (a test's click).
+    #[cfg(test)]
+    pub(crate) fn press_cell(&mut self, col: u16, row: u16, link_key: bool, cx: &mut Cx<Self>) {
+        let at = window_tests::cell(self, col, row);
+        self.mouse_down(&window_tests::press(at, link_key), cx);
     }
 
     /// What is told the colours the terminal is drawn in: when another terminal is
@@ -528,6 +547,7 @@ impl TerminalView {
     /// Nothing shown: another terminal's copy is being asked for. (Kept meanwhile, its
     /// output was written over the last one's screen.)
     pub fn empty(&mut self, cx: &mut Cx<Self>) {
+        self.paths.forget();
         let (cols, rows) = self.view_grid.unwrap_or((self.cols, self.rows));
         let Ok(mut term) = GhosttyTerminal::new(cols.max(8), rows.max(1)) else { return };
         term.vt_write(b"\x1b[?25l");
@@ -624,6 +644,8 @@ impl TerminalView {
     }
 
     fn load(&mut self, data: &[u8], follows: bool, cx: &mut Cx<Self>) {
+        // (Another's text, or another folder's: what its host said of paths let go.)
+        self.paths.forget();
         let fresh = if data.starts_with(b"GHOSTSNP")
             && let Ok(Some(decoded)) = try_decode_snapshot_prefix(data, true, None)
         {
@@ -1193,8 +1215,13 @@ impl TerminalView {
         self.focus.focus(cx);
         // (Locked, a paste goes where typing does: the place's field.)
         let pastes = self.may_send(Sent::Typed) || matches!(&self.lock, Lock::Locked(say) if say.redirect == Redirect::Bar);
-        let menu =
-            olo_kit::Menu::new("Terminal").item("Copy", "copy").enabled(self.has_selection()).item("Paste", "paste").enabled(pastes && self.can_paste()).separator().item("Select All", "select-all");
+        // (On a path its text names: shown in a file manager, without the key that opens
+        // links.)
+        let menu = match self.menu_path(e.position) {
+            true => olo_kit::Menu::new("Terminal").item("Show in File Manager", "show-path").separator(),
+            false => olo_kit::Menu::new("Terminal"),
+        };
+        let menu = menu.item("Copy", "copy").enabled(self.has_selection()).item("Paste", "paste").enabled(pastes && self.can_paste()).separator().item("Select All", "select-all");
         let menu = match self.lock {
             Lock::Locked(_) | Lock::Unlocked(_) | Lock::Ended { was_live: true, .. } => self.lock_menu_item(menu.separator(), "toggle-lock"),
             Lock::Open | Lock::Fork | Lock::Ended { was_live: false, .. } => menu,
@@ -1431,6 +1458,7 @@ impl View for TerminalView {
                 "copy" => self.copy(cx),
                 "paste" => self.paste(cx),
                 "select-all" => self.select_all(cx),
+                "show-path" => self.show_menu_path(cx),
                 "toggle-lock" => self.toggle_lock(cx),
                 // (The question answered Unlock.)
                 "unlocked" => {

@@ -14389,6 +14389,9 @@ Mostrar no Monitor de Atividade
 Show in Context
 Mostrar no contexto
 
+Show in File Manager
+Mostrar no gerenciador de arquivos
+
 Show in Folder
 Mostrar na pasta
 
@@ -21692,6 +21695,9 @@ A cota de {} se esgotou em todas as contas
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} não está instalado neste host e é necessário para iniciar {}: instale-o lá.
+
+{} isn’t on the host.
+{} não está no host.
 
 {} isn’t removed.
 {} não foi removido.

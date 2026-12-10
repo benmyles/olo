@@ -324,6 +324,7 @@ impl JobsPane {
             view.set_look(look, cx);
             view.set_lock(terminal_view::Lock::Fork, cx);
             view.set_cursor_shown(false);
+            view.finds_paths();
             view
         });
         cx.subscribe(&output, |app: &mut ArmadaApp, e: &TerminalEvent, cx| app.message(Msg::Jobs(JobsMsg::Term(e.clone())), cx));
@@ -1397,6 +1398,12 @@ impl ArmadaApp {
             JobsMsg::ResizeAnswered(..) => {}
             JobsMsg::ToggleLock => self.jobs_pane.output.update(cx, |t, cx| t.toggle_lock(cx)),
             JobsMsg::Term(TerminalEvent::LockChanged { .. }) => cx.invalidate(),
+            // (Read against the job's folder.)
+            JobsMsg::Term(TerminalEvent::LookPath(ask)) => {
+                let folder = self.chosen_job().map(|j| j.cwd.clone());
+                self.look_path(crate::file_manager_pane::PathsOf::Job, ask, folder, cx);
+            }
+            JobsMsg::Term(TerminalEvent::OpenPath(found)) => self.show_path(found, cx),
             JobsMsg::Term(_) => {}
         }
     }

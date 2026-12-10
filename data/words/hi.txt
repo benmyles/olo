@@ -14389,6 +14389,9 @@ Show in Activity Monitor
 Show in Context
 आसपास की पंक्तियाँ दिखाएँ
 
+Show in File Manager
+फ़ाइल मैनेजर में दिखाएँ
+
 Show in Folder
 फ़ोल्डर में दिखाएँ
 
@@ -21692,6 +21695,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} इस होस्ट पर इंस्टॉल नहीं है, और {} को शुरू करने के लिए यह ज़रूरी है: इसे वहाँ इंस्टॉल करें।
+
+{} isn’t on the host.
+{} होस्ट पर नहीं है।
 
 {} isn’t removed.
 {} नहीं हटाया गया।

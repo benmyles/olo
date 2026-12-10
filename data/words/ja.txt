@@ -14341,6 +14341,9 @@ Show in Activity Monitor
 Show in Context
 前後の行を表示
 
+Show in File Manager
+ファイルマネージャで表示
+
 Show in Folder
 フォルダーで表示
 
@@ -21495,6 +21498,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} はこのホストにインストールされていません。{} の起動に必要です：そのホストにインストールしてください。
+
+{} isn’t on the host.
+{}はホスト上にありません。
 
 {} isn’t removed.
 {} は削除されていません。

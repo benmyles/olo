@@ -24725,7 +24725,13 @@ by the hub. What changes files (ops.rs, undo.rs), the desktop, the
 panels, Quick Look, thumbnails, backups and archives stay Tracker's; the
 progress, Stop, copy loop and copy names they run on are `olo-files'`
 (see the crates' table), and Find's engine is `olo-find` (a hit made an
-`Entry` by `fs::entry`). Its tests run in the
+`Entry` by `fs::entry`). An app that shows a view in another's place
+gives it the keyboard with `FolderWin::take_keyboard` (where a click
+would leave it: a field being edited, else List view's list), never by
+focusing the view as a whole, whose first element is its root: given
+there, the list never had it (request 89, path-click: Armada's file
+managers showed their selection in the colour of a list without the
+keyboard, and the arrows went nowhere). Its tests run in the
 crate they test (`jato test -p olo-folder-view`); Tracker's own tests
 make their folders with `olo_folder_view::fs::testing::fresh_test_dir`
 (feature `testing`, a dev-dependency). The words its windows say are
@@ -44020,8 +44026,38 @@ in it is a fixture, a demo or a painted stand-in):
   (`file:`, `olo:`, an app's own) is said and refused; an address of the
   host's own (`localhost`, loopback or any-address, however written:
   the `url` crate reads it as a browser would) opens only where the host
-  is this computer (`set_host_here`), and a path in the text is the
-  host's and isn't opened. Nothing is looked for while the key is up.
+  is this computer (`set_host_here`). Nothing is looked for while the key is up.
+  **A path in an agent's, a person's or a job's terminal is shown in a
+  file manager** (request 89, path-click; `TerminalView::finds_paths`):
+  a full path, one from home or from a folder named in it (`~/…`,
+  `./…`, `../…`), any word with a slash (`src/main.rs:12:5`, its line
+  and column taken off; the finder's `Paths::Relative`, which Rex's
+  panes don't use) and a `file:` address are links only once the host
+  says something is there. While the key is held the view asks
+  (`TerminalEvent::LookPath`); the app reads a relative path against
+  the agent's folder (`cwd`) or the job's, and asks the host on the
+  file managers' own stream, as the person (`file_manager::look`, a
+  `Stat`; a `file:` address naming another host is nothing). The answer
+  comes back to the view (`TerminalView::path_looked`): there, the path
+  is underlined and its `Link` node names it as the file managers do
+  (`~/proj/src/main.rs`); not there, it is no link and a click does
+  nothing; not asked (the daemon older than file managers, a path out
+  of home, no host), a click says why. A click before the answer is
+  kept and acted on when it comes. What the host said is forgotten when
+  the key goes up, and when the terminal shows another's text. A click
+  shows the path (`TerminalEvent::OpenPath`, `ArmadaApp::show_path`):
+  a file manager of the host's at the file's folder (the one in front
+  if it is there, else the last opened there, else a new one), the file
+  selected and scrolled to; a folder is opened itself. The terminal's
+  menu has Show in File Manager on a path, for a person who doesn't use
+  the key; chosen on a path the host hasn't got, it says so. Only a
+  person's click or choice shows anything, and only in a file manager:
+  nothing a program prints opens anything, and an OSC 8 `file:` link's
+  tip says the path it shows. A host's stream opened by a look is let go
+  as a closed file manager's is (`FILES_LINGER`). The kit's text views
+  (Activity's messages, pins, the Jobs view's facts, the board) find
+  only web, mail and phone links and open them on this computer, so a
+  path there is not a link yet.
   **The kit's slim bar scrolls a terminal's history**
   (`terminal_view/scroll_bar.rs`), from what the terminal says of it,
   so it moves with the wheel and Shift+Page Up; inside the pane's

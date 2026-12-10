@@ -14389,6 +14389,9 @@ Mostrar en el Monitor de actividad
 Show in Context
 Mostrar en contexto
 
+Show in File Manager
+Mostrar en el gestor de archivos
+
 Show in Folder
 Mostrar en la carpeta
 
@@ -21692,6 +21695,9 @@ A {} no se le volverá a dar.
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} no está instalado en este host y es necesario para iniciar {}: instálalo allí.
+
+{} isn’t on the host.
+{} no está en el host.
 
 {} isn’t removed.
 {} no se quitó.

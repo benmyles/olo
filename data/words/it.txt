@@ -14389,6 +14389,9 @@ Mostra in Monitoraggio attività
 Show in Context
 Mostra nel contesto
 
+Show in File Manager
+Mostra nel gestore file
+
 Show in Folder
 Mostra nella cartella
 
@@ -21692,6 +21695,9 @@ Non verrà più dato a {}.
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} non è installato su questo host ed è necessario per avviare {}: installalo lì.
+
+{} isn’t on the host.
+{} non è sull’host.
 
 {} isn’t removed.
 {} non è rimosso.

@@ -14389,6 +14389,9 @@ Tonen in Activiteitenweergave
 Show in Context
 In context tonen
 
+Show in File Manager
+Tonen in bestandsbeheer
+
 Show in Folder
 In map tonen
 
@@ -21692,6 +21695,9 @@ Het quotum voor {} is bij alle accounts op
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} is niet geïnstalleerd op deze host en is nodig om {} te starten: installeer het daar.
+
+{} isn’t on the host.
+{} staat niet op de host.
 
 {} isn’t removed.
 {} is niet verwijderd.

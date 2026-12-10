@@ -349,6 +349,9 @@ enum Msg {
     /// A while after a host's last file manager closed: its stream let go, if none has
     /// been opened since.
     FileManagersGone(String),
+    /// What the host (none: none was asked) said of a path a terminal asked of, written as
+    /// the `String` says ([`ArmadaApp::look_path`]).
+    PathLooked(crate::file_manager_pane::PathsOf, String, crate::terminal_view::PathLook, Option<String>),
     /// Armada ▸ New File Manager.
     NewFileManager,
     /// A command of a menu's (a row's own menu shares the Agent menu's).
@@ -834,6 +837,7 @@ impl ArmadaApp {
         let view_ref_files = cx.view_ref();
         let terminal = cx.new_view(move |cx| {
             let mut view = TerminalView::new(Some(on_input), Some(on_resize));
+            view.finds_paths();
             view.on_key(on_key);
             view.set_look(terminal_look, cx);
             view.on_files(Rc::new(move |dropped, wcx| view_ref_files.send(wcx, Msg::Files(crate::transfers::FilesMsg::Offered(dropped)))));
@@ -5378,6 +5382,12 @@ impl ArmadaApp {
             // (Auto Approve's countdown is set on the terminal's rows: placed again where they
             // are now.)
             Msg::Terminal(TerminalEvent::RowsChanged) => cx.invalidate(),
+            Msg::Terminal(TerminalEvent::LookPath(ask)) => {
+                let folder = self.current_agent().map(|a| a.cwd.clone());
+                self.look_path(crate::file_manager_pane::PathsOf::Agent, ask, folder, cx);
+            }
+            Msg::Terminal(TerminalEvent::OpenPath(found)) => self.show_path(found, cx),
+            Msg::PathLooked(of, written, look, host) => self.path_looked(of, written, look, host, cx),
             Msg::Terminal(TerminalEvent::LockChanged { locked }) => {
                 if let Some(agent) = self.current_agent() {
                     let key = self.agent_key(&agent.tree_id, &agent.handle);
@@ -10586,6 +10596,125 @@ mod tree_rows {
         });
         assert!(comes_listed(&window, "notes.txt"), "~/src was never shown");
         assert!(comes_listed(&window, "new.txt"), "a file made as its folder was listed was never shown");
+        window.close();
+    }
+
+    /// A host's folders stream as its daemon serves one, over a made-up home (`/home/sam`)
+    /// of `items` (paths from home; a name with a dot a file, any other a folder): what it
+    /// is asked to look at, as the stream names it, to `looked`.
+    fn paths_host(sock: &std::path::Path, items: &'static [&'static str]) -> std::sync::mpsc::Receiver<String> {
+        use olo_armada_proto::folders::{FolderAsk as Ask, FolderItem, FolderSaid as Said, ItemKind};
+        use std::io::{BufRead, Write};
+        let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
+        let (looked, asked) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let looked = looked.clone();
+                std::thread::spawn(move || {
+                    let mut out = stream.try_clone().unwrap();
+                    let mut lines = std::io::BufReader::new(stream).lines();
+                    if !lines.next().and_then(Result::ok).is_some_and(|l| l.starts_with("FOLDERS ")) {
+                        return;
+                    }
+                    let mut say = |said: Said| out.write_all(format!("{}\n", serde_json::to_string(&said).unwrap()).as_bytes()).is_ok();
+                    if !say(Said::Hello { home: "/home/sam".into(), host: "build-box".into() }) {
+                        return;
+                    }
+                    let item = |path: &str| {
+                        let name = path.rsplit('/').next().unwrap_or(path);
+                        let kind = if name.contains('.') { ItemKind::File } else { ItemKind::Folder };
+                        FolderItem { name: name.into(), kind, size: 12, modified_ms: Some(1_765_000_000_000), mode: if kind == ItemKind::Folder { 0o40755 } else { 0o100644 }, ..FolderItem::default() }
+                    };
+                    for line in lines.map_while(Result::ok) {
+                        let Ok(ask) = serde_json::from_str::<Ask>(&line) else { continue };
+                        let said = match ask {
+                            Ask::List { id, dir, .. } => {
+                                let within = |p: &&str| p.rsplit_once('/').map_or("", |(parent, _)| parent) == dir;
+                                let items: Vec<FolderItem> = items.iter().copied().filter(within).map(&item).collect();
+                                let count = items.len() as u64;
+                                vec![Said::Items { id, items }, Said::Listed { id, dir, free_bytes: Some(1 << 30), count }]
+                            }
+                            Ask::Stat { id, path } => {
+                                let _ = looked.send(path.clone());
+                                let item = items.contains(&path.as_str()).then(|| item(&path));
+                                vec![Said::Info { id, item, path }]
+                            }
+                            _ => Vec::new(),
+                        };
+                        for said in said {
+                            if !say(said) {
+                                return;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        asked
+    }
+
+    /// Request 89: a path an agent's terminal names (a compiler's `src/main.rs:12:5`), read
+    /// against the agent's folder and asked of its host as a person's file manager asks,
+    /// is shown by a Super+click in a file manager at its folder, the file selected; a
+    /// second path in that folder is shown in that same file manager, not a new one; and
+    /// on a host whose daemon is older than file managers the click says so.
+    #[test]
+    fn a_path_an_agent_names_is_shown_in_a_file_manager() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("path-click-test");
+        let sock = dir.join("d.sock");
+        let looked = paths_host(&sock, &["proj", "proj/src", "proj/src/main.rs", "proj/src/lib.rs"]);
+        let host = "path-click-test";
+        let window = files_window();
+        connect_files(&window, host, sock, true);
+        ask(&window, |app, cx| {
+            app.active_tree = Some("t".into());
+            let mut a = agent("a", AgentState::Working);
+            a.cwd = "/home/sam/proj".into();
+            app.agents = vec![a];
+            app.choose_agent("a".into());
+            app.terminal.update(cx, |t, cx| t.load_content(b"error[E0425]: cannot find value `x`\r\n --> src/main.rs:12:5\r\n --> src/lib.rs:3:1\r\n --> src/gone.rs:1:1\r\n", cx));
+            cx.invalidate();
+        });
+        ask(&window, |_, _| ());
+        ask(&window, |app, cx| app.terminal.update(cx, |t, cx| t.press_cell(8, 1, true, cx)));
+        assert_eq!(looked.recv_timeout(WAIT).as_deref(), Ok("proj/src/main.rs"), "the path wasn't asked of the host from the agent's folder");
+        assert!(comes_listed(&window, "lib.rs"), "no file manager showed the path's folder");
+        // (The file managers, the shown one's folder and selection, and whether its list has
+        // the keyboard: the arrows go on from the file.)
+        let selected = |wanted: &'static str| {
+            let wanted = armada_path(host, wanted);
+            let until = std::time::Instant::now() + WAIT;
+            loop {
+                let (count, shown, keyboard) = ask(&window, |app, cx| {
+                    cx.invalidate();
+                    let fm = app.shown_file_manager();
+                    (app.file_managers.len(), fm.and_then(crate::file_manager::FileManager::kept).map(|k| (k.folder.path.clone(), k.folder.selected_paths())), fm.is_some_and(|f| f.view.read(cx).has_keyboard(cx)))
+                });
+                if (keyboard && shown.as_ref().is_some_and(|(_, selected)| *selected == [wanted.clone()])) || std::time::Instant::now() >= until {
+                    return (count, shown, keyboard);
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let (src, main_rs, lib_rs) = (armada_path(host, "~/proj/src"), armada_path(host, "~/proj/src/main.rs"), armada_path(host, "~/proj/src/lib.rs"));
+        assert_eq!(selected("~/proj/src/main.rs"), (1, Some((src.clone(), vec![main_rs])), true), "the file manager wasn't at the file's folder, the file selected, its list with the keyboard");
+
+        ask(&window, |app, cx| {
+            app.choose_agent("a".into());
+            app.terminal.update(cx, |t, cx| t.press_cell(8, 2, true, cx));
+        });
+        assert_eq!(looked.recv_timeout(WAIT).as_deref(), Ok("proj/src/lib.rs"));
+        assert_eq!(selected("~/proj/src/lib.rs"), (1, Some((src, vec![lib_rs])), true), "a second path in that folder wasn't shown in the file manager already there");
+
+        // (A host whose daemon is older: asked nothing, and said where it's clicked.)
+        ask(&window, |app, cx| {
+            app.status.as_mut().unwrap().home_files = false;
+            app.choose_agent("a".into());
+            app.terminal.update(cx, |t, cx| t.press_cell(8, 3, true, cx));
+        });
+        assert!(comes(&window, "older", |said| said.contains("This host’s Olo Agent Armada is older: update it to see its files.")), "an older host wasn't said");
+        assert!(looked.try_recv().is_err(), "an older host was asked");
         window.close();
     }
 

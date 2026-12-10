@@ -4778,6 +4778,7 @@ Show hidden folders
 Show icons in the Deskbar menu
 Show in Activity Monitor
 Show in Context
+Show in File Manager
 Show in Folder
 Show in Tracker
 Show its name
@@ -7163,6 +7164,7 @@ your own picture
 {} isn’t connected
 {} isn’t given it again after this.
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
+{} isn’t on the host.
 {} isn’t removed.
 {} isn’t running: start it to paste files into it.
 {} isn’t running: this waits in its inbox for its next start.

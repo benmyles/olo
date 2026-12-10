@@ -14389,6 +14389,9 @@ Afficher dans le Moniteur d’activité
 Show in Context
 Afficher dans son contexte
 
+Show in File Manager
+Afficher dans le gestionnaire de fichiers
+
 Show in Folder
 Afficher dans le dossier
 
@@ -21692,6 +21695,9 @@ Le mode auto a arrêté {} : un message ne lui permettra pas de continuer. Tap
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} n’est pas installé sur cet hôte, et il est nécessaire pour démarrer {} : installez-le là-bas.
+
+{} isn’t on the host.
+{} n’est pas sur l’hôte.
 
 {} isn’t removed.
 {} n’est pas retiré.

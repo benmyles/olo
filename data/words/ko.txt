@@ -14341,6 +14341,9 @@ Show in Activity Monitor
 Show in Context
 앞뒤 문맥 보기
 
+Show in File Manager
+파일 관리자에서 보기
+
 Show in Folder
 폴더에서 보기
 
@@ -21495,6 +21498,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {}이(가) 이 호스트에 설치되어 있지 않습니다. {}을(를) 시작하는 데 필요합니다: 그곳에 설치하세요.
+
+{} isn’t on the host.
+{}은(는) 호스트에 없습니다.
 
 {} isn’t removed.
 {}을(를) 제거하지 않았습니다.

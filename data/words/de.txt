@@ -14389,6 +14389,9 @@ In der Aktivitätsanzeige zeigen
 Show in Context
 Im Kontext zeigen
 
+Show in File Manager
+Im Dateimanager zeigen
+
 Show in Folder
 Im Ordner zeigen
 
@@ -21692,6 +21695,9 @@ vor {} Stunden
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} ist auf diesem Host nicht installiert, wird aber für {} zum Starten gebraucht: Installieren Sie es dort.
+
+{} isn’t on the host.
+{} ist nicht auf dem Host.
 
 {} isn’t removed.
 {} ist nicht entfernt.

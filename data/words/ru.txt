@@ -14485,6 +14485,9 @@ Show in Activity Monitor
 Show in Context
 Показать в контексте
 
+Show in File Manager
+Показать в файловом менеджере
+
 Show in Folder
 Показать в папке
 
@@ -22086,6 +22089,9 @@ Armada удалён: {}
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} не установлен на этом хосте, а без него не запустить {}: установите его там.
+
+{} isn’t on the host.
+{} нет на хосте.
 
 {} isn’t removed.
 {} не удалён.

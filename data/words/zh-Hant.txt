@@ -14341,6 +14341,9 @@ Show in Activity Monitor
 Show in Context
 顯示上下文
 
+Show in File Manager
+在檔案管理器中顯示
+
 Show in Folder
 在檔案夾中顯示
 
@@ -21495,6 +21498,9 @@ other: {n} 個已在那裡。
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} 未安裝在此主機上，而啟動 {} 需要它：請在那裡安裝。
+
+{} isn’t on the host.
+主機上沒有 {}。
 
 {} isn’t removed.
 未移除 {}。

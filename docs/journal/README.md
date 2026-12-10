@@ -35,6 +35,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *06:22* — The three unlabelled icons under the side list (left) are replaced by a New menu button (right). Its menu is the menu bar's New File Manager, New Terminal, New Terminal in Folder… and Launch Lead Agent…, with their icons and keys, dimmed where the bar dims them. A right click past the list's rows opens the same menu.
 
 ![Armada: New ▾ under the side list](2026-12-10/062207-armada-new-under-the-side-list.png)
+### Armada: Super+click on a path in a terminal shows it in a file manager
+
+*07:55* — With Super held over a path in an agent's, a person's or a job's terminal, the app asks the host whether the path is there, and only then draws it as a link (left: src/main.rs:12:5, read against the agent's folder). A click, or Show in File Manager in the terminal's menu, opens a file manager at the file's folder with the file selected and the list holding the keyboard (right). A path the host hasn't got is no link. Request 89.
+
+![Armada: Super+click on a path in a terminal shows it in a file manager](2026-12-10/075509-armada-super-click-on-a-path-in-a-terminal-shows.png)
 
 ### Armada Set Up's last page: the limits given
 
