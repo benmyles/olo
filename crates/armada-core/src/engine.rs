@@ -12537,33 +12537,61 @@ for i in range(0, len(args), 2):
         let (eng, dir) = test_engine();
         project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
-        // (A harness's agent, its program standing in: a pause passes a command over.)
+        // (A harness's agent, its program standing in: a pause passes a command over. Its
+        // terminal's echo is off, as a harness's raw terminal's is. With it on, the notices
+        // the pause and the restore type, the agent's rules with the first, came back as its
+        // output, a push for each read, within the ask whose push the test waits for.)
         use std::os::unix::fs::PermissionsExt;
         let fake = dir.join("fake-pi");
-        std::fs::write(&fake, "#!/bin/sh\nsleep 30\n").unwrap();
+        let echo_off = dir.join("echo-off");
+        std::fs::write(&fake, format!("#!/bin/sh\nstty -echo\n: > {}\nsleep 30\n", echo_off.display())).unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
         eng.agy_auth.override_cli(CliKind::Pi, fake);
         let builder = AgentManifest::minimal("website", "b-api", CliKind::Pi, dir.join("home").to_str().unwrap());
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: builder, start_now: true } }).ok);
-        let pushes = eng.subscribe_push();
+        // (Its first ask once its echo is off: whatever is typed before that comes back.)
+        let by = Instant::now() + Duration::from_secs(20);
+        while !echo_off.exists() {
+            assert!(Instant::now() < by, "its program never turned its echo off");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // (Read as a desktop reads it, as it comes: its queue is PUSH_QUEUE_CAP long, and one
+        // read only once the answer came was filled, under load, by 128 pieces of the agent's
+        // terminal's output pushed meanwhile, and let go as full, "pausing" never reaching it.
+        // A desktop that reads nothing while that many come is let go by design.)
+        let (sub, pushes) = eng.push_stream();
+        let (seen_tx, seen) = mpsc::channel::<ServerPush>();
+        let reader = std::thread::spawn(move || {
+            for push in pushes {
+                if seen_tx.send(push).is_err() {
+                    break;
+                }
+            }
+        });
         // (What was pushed by the time the answer came, not what the watch tells later; the
-        // watch may push a look of its own beside it.)
+        // watch may push a look of its own beside it. A mark pushed after the answer comes
+        // after all of it.)
         let ask = |request: Request| -> Vec<String> {
             let reply = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request });
             assert!(reply.ok, "{:?}", reply.error);
-            pushes
-                .try_iter()
-                .filter_map(|push| match push {
-                    ServerPush::AgentUpdated(view) if view.handle == "b-api" => Some(view.state.short_label().to_owned()),
-                    _ => None,
-                })
-                .collect()
+            eng.broadcast(ServerPush::BoardUpdated { tree_id: "the test's mark".into(), entries: Vec::new() });
+            let mut said = Vec::new();
+            loop {
+                match seen.recv_timeout(Duration::from_secs(20)) {
+                    Ok(ServerPush::BoardUpdated { tree_id, .. }) if tree_id == "the test's mark" => break said,
+                    Ok(ServerPush::AgentUpdated(view)) if view.handle == "b-api" => said.push(view.state.short_label().to_owned()),
+                    Ok(_) => {}
+                    Err(e) => panic!("the mark after the answer not read ({e:?}): its pushes were let go, or never came; read before it {said:?}"),
+                }
+            }
         };
         let website = TargetSelector { tree_id: "website".into(), ..Default::default() };
         assert!(ask(Request::TreeDrain { selector: website.clone(), pause_only: true, timeout_secs: 0, message: None }).contains(&"pausing".to_owned()));
         assert!(ask(Request::AgentAckDrain { tree_id: "website".into(), handle: "b-api".into() }).contains(&"paused".to_owned()));
         assert!(ask(Request::TreeRestore { selector: website, swap_account: Default::default(), stagger_ms: None, message: None }).contains(&"working".to_owned()));
         assert!(ask(Request::AgentStop { tree_id: "website".into(), handle: "b-api".into(), tree_subtree: false }).contains(&"stopped".to_owned()));
+        eng.unsubscribe_push(sub);
+        let _ = reader.join();
         let _ = std::fs::remove_dir_all(dir);
     }
 
