@@ -13,6 +13,129 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 08:51 to 09:26 UTC, 2026-12-10: requests 102, 87 and 93 land; builders 4, 5 and 7 stopped; 100, 101 read and sent back; a dialog test's race found
+
+- **Pushed at 09:08: `c97f607ea`** (requests 89, 92, 95 and the
+  transport test's mend). The pre-push checks ran on exactly that commit
+  from 08:51:31 to 09:07:58: checks exit 0, lanes ok 33 of 33, not tried
+  0, machines left 0. GitHub's main was `dc0e06ae4`, an ancestor.
+- **builders 4, 5 and 7 stopped** (`oa stop`, not removed) at 09:10 and
+  09:11 after each said CLEARED: Ben's word of 07:35, one builder from
+  here. Their branches (`activity-sort`, `term-menu-crash`,
+  `path-click`) and working folders stay. The lead removed their build
+  output: 27, 49 and 43 GB, trees clean, no process in them.
+- **Request 102 (builder-9, `2d4409235`), the lead's own run and
+  clicks.** Stacked on `c97f607ea` as `fafd84386` with no conflict.
+  - test-changed over 2 packages: 312 passed, none failed, 27 ignored.
+    Its one failure line is the journal's check: the README's entries
+    are out of order after the stack, and the landing commit's
+    `journal.py redo` mends that. Layout checks, plain and tiled: 2
+    errors each, the Jobs view's "crowded" labels main has, which
+    request 93 mends below.
+  - Red run (`runs/b9-red.sh`): with the last project's agents kept over
+    the choice,
+    `projects_shown::a_project_chosen_shows_nothing_of_the_last` fails
+    at `apps/armada/src/main.rs:11462`, "the frame after Shop was chosen
+    lists Website's agents, or shows one".
+  - Live, 09:08 to 09:10 (session `l102`, a seeded scratch daemon with a
+    second project Shop of two agents and one board item; pictures in
+    `live-102/pics/`): Shop chosen lists shop-lead and shop-builder
+    alone, its tabs without Website's counts; back in Website, b-api is
+    in front again with its rows at once. An agent added to Shop while
+    Website was in front is there when Shop is chosen. An agent started,
+    a note set and a board item added in Website while Shop was in front
+    change nothing in Shop's list or board, and all three show when
+    Website is chosen again.
+- **Requests 87 and 93 (builder-3), sent again at 09:05 as `cadcc16d6`,
+  `0467fe17a`, `fa0131f50` on `fafd84386`.** Both points mended in the
+  middle commit. A job holding a host's slot is named to a person and to
+  its own project's agents alone; an agent of another project reads its
+  id and whose it is (`holders_seen`, with the engine's
+  `a_job_holding_a_hosts_slot_is_named_to_its_own_project_alone`).
+  `job_order` has its comment back. One conflict, in `activity.rs`'s
+  tests, both tests kept. Request 102's `fetch_project` now asks its
+  jobs with the archived (`listed: Both`), and its late-listing test
+  checks that.
+  - The lead read the difference from the commits read before (`git
+    range-diff`, 242 lines) and builder-3's five pictures of the sorted
+    Locks table.
+  - The lead's run of the three on `fafd84386`: 1,046 passed, 1 failed,
+    49 ignored; build exit 0; layout checks plain and tiled 0 errors, 30
+    entries clean (the Jobs view's "crowded" fault is gone).
+  - Red runs (`runs/b3-red.sh`): with the name told to every reader, the
+    engine's test fails at `engine.rs:10490` ("another project's agent":
+    left `Some("deploy-prod")`); with `fetch_project` asking without the
+    archived, `a_late_listing_of_the_last_project_changes_nothing` fails
+    at `main.rs:11778` (`[NotArchived]` against `[Both]`).
+  - Live, 09:23 to 09:25 (session `l87`, the seed's ten jobs; pictures
+    in `live-87/pics/`). The list says when each job started; running,
+    asking and waiting stand first. Four failed jobs selected by
+    Shift+Down: "4 Jobs Selected" with Cancel Jobs… off, Run Again and
+    Archive. Archive takes all four out of the list; the Status filter
+    counts Archived 4 and Failed 0, and lists them; Unarchive on two
+    puts two back. `oa job archive` of a running job is refused: "job
+    `unit-tests` is running: a job is archived once it has ended (cancel
+    it, or wait for its end). Nothing was archived". `oa job archive
+    --ended website` and `oa job unarchive` say each job by id and name.
+    The build slot chosen shows who holds it: "Job unit-tests" with its
+    command, and, while a command of dana's own held the second place
+    (`oa slot exec build -- sleep 150`), "dana's command, not a job",
+    `sleep 150`, since when. The pane and the row went from 2 of 2 to 1
+    of 2 within 1.5 s of the hold ending, nothing clicked. This answers
+    Ben ("if there are 2 build jobs/slots in use what are they? i don't
+    even see them. does it even update?").
+- **The one failure in that run is a test's race main already has**, not
+  these commits':
+  `project_dialog::tests::a_project_is_made_as_its_host_makes_one`
+  panicked at `apps/armada/src/projects.rs:142`, "the window's looper
+  answers: Disconnected", with the app's tests all running and the host
+  at load 45. Alone it passed 160 of 160 (`runs/loop-test.sh`, 16 at
+  once).
+  - The cause as the lead reads it: `test_host::ask` sends its answer
+    from `cx.after_flush`, which runs when the looper's queue is next
+    dry. The test asks with `ProjectMsg::MakeFolder`, whose answer from
+    the stand-in host is `Done(Ok)`, and that closes the window. Where
+    the answer is queued before the queue is dry, the window closes
+    first and the callbacks are dropped with their sender.
+  - Given to builder-8 at 09:20 as `dialog-race`
+    (`items/ITEM-b8-dialog-race.md`): prove it by a forced order, mend
+    the test, check the app's other tests for the same pattern.
+- **Requests 100 and 101 (builder-8), READY 09:17 as `15e9e41da` and
+  `bac9e5c46` on `c97f607ea`, read whole by the lead (1,835 lines) and
+  sent back at 09:22 with five points** (`items/FIX-b8-leads-talk.md`).
+  The design stands: `Tell` alone crosses projects, lead to lead; `oa
+  project list` names each lead to a lead; `oa agent add` keeps each
+  `--tag`, `--env` and `--deny-tool`; `oa agent set` changes an entry
+  for its next start. It also closes a hole: an agent without Full
+  Permissions could make one with `--dangerously-skip-permissions`.
+  1. The bound of 20 messages between two leads counts from
+     `list_inbox`, which gives the newest 200 entries, so a lead with
+     busy builders is never held.
+  2. `docs/HACKING.md` and both commit messages name another project on
+     this host. Olo's repository is public and that name isn't Olo's to
+     print.
+  3. Two comments name `harness::daemons_own_env`; the function is
+     `env_name_refused`.
+  4. The sentence that a lead of another project is a peer reaches
+     Claude Code leads alone (`session_words` is its SessionStart's);
+     Codex, Antigravity and Pi leads aren't told.
+  5. `AgentView.flags` now goes to every agent of the project with each
+  view: builder-8 says who could read flags before, and narrows it if
+  nobody could.
+  - builder-8's finding outside the item: a Claude Code lead in auto
+    mode refused to send `oa tell` to another project's lead when a
+    person's message through Armada asked it to ("Auto mode:
+    [Unsanctioned Communication]"). It sent when the person typed in its
+    terminal. With Full Permissions there is no such check.
+  - Left on the account by its live run: two transcript folders of its
+    two test leads under `~/.claude/projects` (388K and 428K) and their
+    two folder names in `~/.claude.json`. Not removed: that folder is
+    the account's.
+- **Request 99 (builder-10), READY again at 09:24 as `96c0e346c` on
+  `c97f607ea`** with the four points mended by its account; the lead
+  reads and runs it next.
+- **Landed here: requests 102, 87 and 93.**
+
 ### 07:56 to 08:51 UTC, 2026-12-10: requests 89, 92 and 95 land with the transport test's race mended; request 103 asked; 87, 93 and 99 read and sent back
 
 - **Request 92, the lead's own run of `112c5757a` and clicks:**
