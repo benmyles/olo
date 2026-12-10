@@ -630,6 +630,7 @@ mod tests {
     /// a page nobody looks at).
     #[test]
     fn a_pane_is_told_how_the_hosts_stand_and_what_it_asks_is_done() {
+        let _account = crate::account::tests::turn();
         let dir = PathBuf::from(format!("/var/tmp/olo-manage-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();

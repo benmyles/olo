@@ -390,7 +390,7 @@ pub fn stop(hub: &Arc<RexHub>) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::{
         collections::HashMap,
         io::Read,
@@ -403,10 +403,11 @@ mod tests {
     use super::*;
     use crate::hub::HostRuntime;
 
-    /// The window's state is the app's alone: its tests take turns.
+    /// The window's state is the app's alone: its tests take turns, and
+    /// so does any test elsewhere that opens or closes the window.
     static TURN: Mutex<()> = Mutex::new(());
 
-    fn turn() -> olo_sync::MutexGuard<'static, ()> {
+    pub(crate) fn turn() -> olo_sync::MutexGuard<'static, ()> {
         TURN.lock().unwrap_or_else(|e| e.into_inner())
     }
 
