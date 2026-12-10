@@ -111,14 +111,23 @@ through the session entry.
 4. Doctor's `needed_packages_missing_on_ubuntu`: a needed package
    missing from dpkg's record is said with apt's command.
 
+## Publishing
+
+`tools/publish-release.sh` step 5b, after Fedora's checks: the workspace
+built again in release in the Ubuntu 26.04 image (a target and a Jato
+cache of its own, `UBUNTU_JATO_GB` on the release machine's kept disk),
+`tools/release.sh` there, then `tools/dev/deb-install-check.sh` in a
+clean Ubuntu 26.04. Both packages and their `.sha256` are published with
+the release's other files. The Ubuntu build runs after Fedora's, not
+beside it, so the machine's memory holds one release build at a time;
+it adds a second release build's time to every release.
+
 ## Still to do
 
 - **An apt repository, or none.** Ben's decision. A signed flat
   repository (`Release`, `InRelease`, `Packages`) published with each
   release, with a keyring package to add it, would let apt upgrade Olo.
   Without one, each release's `.deb` is installed by hand.
-- **Publishing.** `tools/publish-release.sh` builds on Fedora only; the
-  Ubuntu build beside it is about twice the build time.
 
 ## Not in this work
 

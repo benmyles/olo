@@ -1,35 +1,16 @@
 #!/bin/bash
 # The Ubuntu packages, installed as a person installs them: apt, in a
 # clean Ubuntu 26.04 container, then every program asked of the dynamic
-# linker. Catches a dependency the package doesn't name (a library not
+# linker (deb-install-check.sh, beside this, which the release's step 5b
+# runs too). Catches a dependency the package doesn't name (a library not
 # found) and a build that wants a newer glibc than Ubuntu's (a symbol
 # version not found).
 #
 #   tools/dev/deb-install-check DIST
 #
 # DIST holds tools/release.sh's olo_*.deb and olo-wallpapers_*.deb (built
-# in tools/release-image/Dockerfile.ubuntu). `ldd -r` resolves every
-# library and symbol without running the program: running one with no
-# display (`olo-session --version`) starts a session.
+# in tools/release-image/Dockerfile.ubuntu).
 set -eu
 DIST=$(realpath "${1:?usage: tools/dev/deb-install-check DIST}")
 ls "$DIST"/olo_*.deb "$DIST"/olo-wallpapers_*.deb >/dev/null
-exec timeout 900 docker run --rm -v "$DIST":/dist:ro ubuntu:26.04 bash -c '
-set -eu
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-if ! apt-get install -y -qq /dist/olo_*.deb /dist/olo-wallpapers_*.deb >/tmp/apt.log 2>&1; then
-    tail -40 /tmp/apt.log; echo "deb-install-check: apt could not install the packages" >&2; exit 1
-fi
-dpkg-query -W -f="installed \${Package} \${Version}\n" olo olo-wallpapers
-[ "$(cat /usr/share/olo/installed-by)" = deb ] || { echo "deb-install-check: no installed-by marker" >&2; exit 1; }
-bad=0 n=0
-for b in /usr/bin/olo-* /usr/lib/olo/*.so /usr/bin/libpam_olo_face.so; do
-    n=$((n + 1))
-    if out=$(ldd -r "$b" 2>&1 | grep -E "not found|undefined symbol"); then
-        printf "%s:\n%s\n" "$b" "$out"; bad=1
-    fi
-done
-[ $bad = 0 ] || { echo "deb-install-check: programs that would not start (above)" >&2; exit 1; }
-echo "deb-install-check: $n programs and modules find every library and symbol"
-'
+exec timeout 900 "${DOCKER:-docker}" run --rm -v "$DIST":/dist:ro -v "$(dirname "$(realpath "$0")")/deb-install-check.sh":/c.sh:ro ubuntu:26.04 bash /c.sh

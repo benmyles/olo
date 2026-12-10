@@ -19724,7 +19724,7 @@ GDM logs the tester in and GNOME's first-run tour is skipped), `boot
 `http://10.0.2.2:8642/`, and `shot`, `type`, `key` and `click` look and
 act. Everything is kept in /var/tmp/olo-installer-check.
 
-**On Ubuntu (not released yet: docs/designs/deb-package.md).** Built
+**On Ubuntu (docs/designs/deb-package.md).** Each release publishes the packages (`tools/publish-release.sh`, step 5b). Built
 in an Ubuntu 26.04 container (`tools/release-image/Dockerfile.ubuntu`),
 `cargo build --release --workspace` then `tools/release.sh` writes,
 beside the archives, `olo_VERSION_ARCH.deb` and
