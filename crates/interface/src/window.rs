@@ -2512,6 +2512,25 @@ impl<'a> WindowCx<'a> {
         self.tick_clock();
     }
 
+    /// How soon what was drawn since the clock last ticked asked to be
+    /// drawn again (`Painter::paint_again_within`), in seconds; None
+    /// where nothing did. For a test that what moves with time asks,
+    /// and what doesn't rests, with no time let pass.
+    #[doc(hidden)]
+    pub fn headless_paint_asked(&self) -> Option<f64> {
+        let finest = self.core.clock.finest;
+        (finest < f64::MAX).then_some(finest)
+    }
+
+    /// How soon a view says what it shows again by itself, what it said
+    /// of the time no longer true (`holds_until`); None where none will.
+    /// For a test of a time said relative to now, with no time let pass.
+    #[doc(hidden)]
+    pub fn headless_wakes_within(&self) -> Option<Duration> {
+        let now = Instant::now();
+        self.core.views.values().filter_map(|v| v.wakes.map(|(at, _)| at.saturating_duration_since(now))).min()
+    }
+
     /// A window with no display (a headless run: the layout lint's
     /// tests) takes this scale, as if a compositor gave it.
     #[doc(hidden)]

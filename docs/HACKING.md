@@ -1894,7 +1894,13 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   stage's damage or a mark that turns (not in the push checks): frames
   a second, and the app's and app_server's share of a core, with 0, 1,
   8 and 40 agents at work, scrolled out, in a tab not chosen, on
-  another workspace, minimized and covered, at 2× and 1×.
+  another workspace, minimized and covered, at 2× and 1×. A test of a
+  headless window checks it with no time let pass:
+  `WindowCx::headless_paint_asked()` is how soon what was drawn since
+  the clock last ticked asked to be drawn again (`headless_tick()`
+  ticks it), and `headless_wakes_within()` how soon a view says a time
+  again by itself (`holds_until`); a view at rest asks neither soon
+  (Armada's `a_running_jobs_time_moves_by_itself_and_ended_ones_rest`).
 * Layer-shell surfaces (Deskbar, desktop): `WindowOptions::layer(namespace,
   layer, anchor)` and `layer_options(|o| …)` (its output, keyboard,
   exclusive zone, margins). One naming an output not known yet waits for
