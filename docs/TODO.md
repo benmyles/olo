@@ -13,6 +13,280 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 06:45 to 07:56 UTC, 2026-12-10: requests 86, 88, 90, 91 and 96 land with two lint and test mends; one builder from here
+
+- **Ben, 06:46: "also fyi sorting doesn't work in the providers tab
+  table list either"** (request 99, builder-10, after request 90). Of
+  the app's 17 tables (`ColumnListView::new` in `apps/armada/src`) only
+  the Jobs list has `.on_sort`; the rest take a click on a header and do
+  nothing. The item asks for one rule in the kit (a header sorts, or is
+  a plain label that takes no click) and every table brought under it;
+  Activity's stays builder-4's (92), the Jobs view's slots and locks
+  builder-3's.
+- **`tools/dev/ui-lint` can't lint Armada from an agent's `$TMPDIR` on
+  the new daemon** (builder-6, 06:47): armada-lint makes its daemon's
+  runtime folder at `$HOME/.al-run`, and under
+  `UI_LINT_WORK_IN=$TMPDIR/ul` each seeded home's agent sockets come to
+  128 bytes, past a socket path's 107; every case then says "not linted:
+  its daemon wasn't seeded", 29 errors and no finding. Its default work
+  folder is `/var/tmp`. builder-6 runs it from its own short folder for
+  now and mends the tool next (`lint-run-dir`): folders under
+  `XDG_RUNTIME_DIR`, and a refusal in words for a socket path too long.
+- **Ben, 06:52, a file from the lead of another project on this host
+  (`shiftup-v2`):** how can its launcher add agents with environment
+  variables, denied tools and flags of the coding tool it starts.
+  Answered from the daemon's code (kept:
+  `$TMPDIR/answer-to-shiftup-v2-lead.md`, sent to Ben with `oa file
+  send`): flags go after `--` on `oa agent add`, which its help doesn't
+  say; env, `deny_tools` and a second tag have no flag, and come today
+  from a kind's template in the project's manifest, which a person sets;
+  `oa tree create` leaves agents it doesn't name alone and restarts
+  nobody, but replaces the project's own record whole, templates
+  included; an entry's flags follow the daemon's own and precede its
+  `--settings`; `policy.deny_tools` is the daemon's own way to deny a
+  tool. The lead's `oa tell shiftup-v2/lead` was refused: "`olo-lead`
+  may act only in its own project".
+- **Ben, 06:53: "also please make it so that any lead agent can message
+  any other lead agent"** (request 100, builder-8): lead to lead only,
+  under the daemon's line naming the sender's project, nothing else
+  crossing projects. With it, the lead's proposal from that file,
+  request 101: `oa agent add` with `--env`, `--deny-tool`, every `--tag`
+  kept, `--token-pool`.
+- **Ben, 06:54: Full Permissions for builders 5 and 9** (his press).
+  Each had been refused once by auto mode within twenty minutes of its
+  start: builder-9 a `git switch -c`, builder-5 a `git worktree add
+  --detach` under its own `$TMPDIR` for a red run. Both restarted at
+  06:55.
+- **Request 85 is on GitHub's main, 07:05 UTC** (`2e02e7738`): its
+  twelve commits, the made-up people in chrome's tests, builder-9's mend
+  of three `conversations` tests under a long `$TMPDIR`, and the entry
+  above. The batch on exactly that commit: checks exit 0, 33 of 33
+  lanes, none not tried, no machine left.
+- **Found by builders 6 and 10, on main:** `tools/dev/ui-lint --dev
+  --language ru` fails Armada's Activity entry (the tabs Закрепы and
+  Экраны "clicked twice, another tab still shown", then "nobody looked
+  at Закрепы"). English and German pass, and the pre-push checks lint
+  neither Russian nor German. Given to builder-8 with the tab strip
+  (request 86). To decide: whether the pre-push checks lint a second
+  language.
+- **Found by builder-6:** German lint calls Jobs and Live Job "crowded"
+  (a job's wrapped command 2.0 pt from its Folder, `FACT_GAP`) where the
+  job's folder path is long. Given to builder-3 with request 93.
+- **Request 96, builder-9, `e19f1142f`: a window goes with its thread.**
+  `WindowCore` has a `Drop`: a window whose looper's thread unwound (a
+  panic in a view's handler) has its surface closed and is counted out
+  once, so the program goes on with its other windows or ends with its
+  last. The lead's runs on `2e02e7738`: olo-interface 106 passed,
+  olo-kit 202 passed, the new test 5 of 5 alone, clippy exit 0; with
+  main's `window.rs` the new test fails at "the program's count of
+  windows fell, once" (left 3, right 2). The person is told by Olo
+  Doctor's crash notice; the app says nothing more.
+- **Found by the lead, Agent Screens on the new daemon:** `oa screen
+  list` gave each screen once for every agent's run (`l88c@RUN …
+  agent=builder-9`, `agent=builder-8`, … nine lines for the lead's one
+  screen), `olo-screen list` in the lead's run showed builders' screens
+  (`b3-jobs`, `b6-drop`), and `oa screen stop l88c` of the lead's own
+  screen was refused ("isn't one that `olo-lead` may act on") where
+  `olo-screen stop l88c` stopped it. The skill says an agent's screens
+  are its run's own. To look into.
+- **Request 88, builder-6, `caea2e69c`: files dropped anywhere on the
+  message bar are attached.** The bar had no drop handler of its own
+  (only Attach… took files), and a picture dragged out of a web page
+  comes as its bytes, not a path, which the kit never took. Now the
+  whole bar takes a drop and outlines itself while one is held over it;
+  what it won't take is said in a line ("“Trip” is a folder: attach the
+  files in it."); and the kit accepts a drag that offers
+  `application/octet-stream;name="…"`, saves it on a worker thread into
+  a 0700 folder of its own under `~/.cache/olo/dropped` (kept 30 days)
+  and hands the saved file to what takes files. The lead's own drops on
+  the stack, each pictured held and dropped: from Tracker onto the
+  field, onto Send and into the gap beside Attach… (all three attached,
+  the same bytes in the agent's folder after Send); a folder refused in
+  words; dark at 1.5× after a change of scale while the app ran; a
+  picture dragged out of Chrome's page on an Agent Screen (the saved
+  copy has the page's bytes). With the bar's `on_drop` line taken out,
+  the new test fails: "a picture dropped on the field wasn't attached".
+- **Left open by request 88, from the lead's reading:** the bar's
+  outline can stay drawn until the pointer leaves it when a contents
+  save fails or the draft has no owner (that return skips
+  `bar_dropped`); and a contents drag is accepted as Copy over the whole
+  of a window that takes no drops, so the pointer says copy where
+  nothing takes it. From builder-6: Edit ▸ Paste of a picture into the
+  bar isn't wired; "sun.png (2 KB)" is said of 1,089 bytes (`size_said`
+  rounds up).
+- **Request 90, builder-10, `81dd0b76a`: one New button under the side
+  list** in place of the three icon buttons. Its menu is the menu bar's
+  own four commands (New File Manager, New Terminal, New Terminal in
+  Folder…, Launch Lead…), each with its icon, and it waits for a host as
+  they do. A right click past the list's last row opens the same menu
+  (`ColumnListView::on_context_past_rows`, new in the kit).
+- **`lint-run-dir`, builder-6, `7679ecd33`.** `tools/dev/armada-lint`
+  puts its daemon's socket and runtime folder under HOME where their
+  paths fit in 107 bytes, else in a folder named for HOME (`al-` and 8
+  hex) in the first of `$XDG_RUNTIME_DIR`, `$TMPDIR` and `/run/user/UID`
+  where they fit, and removes it when its daemon has gone; `armada-lint
+  fits` says where, or why nowhere. Found on the way: `olo-armadad
+  daemon` binds `STATE/armadad.sock` whatever `OLO_ARMADA_SOCK` says,
+  and only `--sock` moves it. ui-lint refuses a run in one line, before
+  it starts anything, where the seeds' or the sound servers' sockets
+  can't fit, or where Armada's windows are in the run and the work
+  folder's path names the account (every window then failed for the
+  project folder's path, 30 errors). The lead ran `fits` in five cases
+  of its own.
+- **To do, builder-8 after request 98, `lint-own-folder`:** ui-lint
+  reads past its own work folder's path when it looks for the account's
+  name on Armada's windows, so a run from an agent's `$TMPDIR` passes
+  and agents keep to the daemon's rule (temporary files in `$TMPDIR`).
+  Until then builders lint Armada from `/var/tmp/olo-builder-N/ul`,
+  removed after each run.
+- **Found by builder-3, given to builder-4 with request 92:**
+  `Column::fits_title` sizes a column by its title in the plain font,
+  and a sorted header draws it bold with 12 pt kept for the arrow, so
+  such a column is cut once sorted ("Locks" read "Lo…").
+- **Ben, 07:22, with a picture: "another bug: when changing projects in
+  the dropdown there's a weird lag/delay and a period of time where it
+  shows both the one i was in and the one i'm going to"** (request 102,
+  builder-9, `project-switch`). On main `Msg::SelectTree` sets the
+  project's name and asks the host for a snapshot on a worker; the side
+  list, the selected agent, the terminal and the tab counts stay the
+  last project's until the answer comes. The item: the next frame shows
+  only the project chosen, a late answer for the last project changes
+  nothing, and no list ever holds two projects' agents.
+- **The two stopped builders are removed** (`oa prune`, 07:22, per Ben's
+  05:57 press), their lists read first: each one's record and its 4 KB
+  folder of the daemon's went; `~/src/olo`, `~/src/olo-b2` and the
+  branches `pool-becoming` and `limits-doctor-gaps` stay. Builders 3 to
+  10 stay for requests 86 to 102.
+- **Found by the lead on a pin:** the app's own layout check calls every
+  `picture` block's caption "crowded" (the picture and its caption 4.0
+  pt apart), in `oa pin set`'s answer for a pin with pictures. The pin's
+  kit draws them so; either the gap or the check is wrong. To look into.
+- **Request 90, the lead's own clicks** on builder-10's build in a
+  headless session: New opens its menu above the button (no room below),
+  New Terminal makes `term-1` in the list, New File Manager opens Home
+  in the pane. Layout checks plain and tiled: Armada's 27 other entries
+  clean; Jobs and Live Job "crowded" as on main with a long folder path
+  (request 93).
+- **Request 86, builder-8, `49bb7e445`: at one room the tab strip's
+  names only get shorter.** Armada keeps the form it drew (long names,
+  short names, or the pop-up) with the room and the names' own measure
+  it was taken at; a count that comes shortens or folds at once, and the
+  form lengthens again only when the room or that measure changes (the
+  window, the agents' list, the language, the look). This also mends
+  Russian ui-lint's walk of Armada's Activity entry, which waited for
+  Закрепы and Экраны by name while a click renamed them. Left as it is:
+  a count that goes still gives its own room back, so the tabs right of
+  it move 18 pt; a kit change could keep that room while the room stays
+  the same. And the strip stays short or folded after a count goes by
+  itself, until the window changes size.
+- **Request 91, builder-8, `f777bb58f`: a tab's count sits in the middle
+  of a smaller disc.** The disc was 14 pt with its 10 pt figures on the
+  name's baseline (at 2×, 8.7 px of disc over a figure and 5 under, as
+  in Ben's picture). It is now `metrics::MARK_SIZE` tall (12 pt), its
+  middle on the middle of the name's capitals, the figures centred by
+  their own height (`style::count`, `style::count_width`, new in the
+  kit); the segmented control draws its count through the same two and a
+  lone figure's disc is round there too (it was 15 by 14).
+- **Ben, 07:35: "let's just do 1 builder moving forward. you can let the
+  ones in flight finish what they're doing now but don't give them new
+  stuff and shut them down as they finish until there's just 1".**
+  builder-8 goes on: leads-talk (100, 101), then 94, 98 and
+  `lint-own-folder`, one item at a time. Finishing and then stopped (`oa
+  stop`, nothing pruned): builder-3 (87, 93), builder-4 (92), builder-5
+  (95), builder-6 (97), builder-7 (89), builder-9 (102), builder-10
+  (99). Taken back unbegun: 94 and 98 from builder-4, `lint-own-folder`
+  from builder-6.
+- **The lead's whole-suite run on the stack (24 processors, the host at
+  load 120): 4,703 ok, 1 failed.**
+  `user_dir_tests::launches_find_our_programs_first` (crates/xdg) starts
+  a detached shell that writes its PATH and gives it 2 seconds (100
+  reads, 20 ms apart); the shell had not run yet and the test compared
+  an empty PATH. Nothing in the stack touches that crate. It is a test
+  judged by the clock, against Ben's rule: given to builder-8 as
+  `xdg-spawn-wait`. Mended in `3701ad0f2`: the shell is handed the
+  writing end of a pipe and the test reads to its end, which comes as
+  the shell ends, written or not; no sleep and no count of tries. An
+  unnamed pipe, since a named one waits for ever if its writer dies
+  before opening it. The lead's runs: three more of olo-xdg on the
+  unmended stack passed (48 of 48 each), and two on the stack with the
+  mend (48 of 48 each). It lands with the stack.
+- **The same shape in other crates, seen by builder-8 and left:**
+  `apps/notifications/src/store.rs:1408` (a save read back 100 times, 10
+  ms apart), `crates/session/src/upgrade.rs:1218` (a busy start retried
+  50 times, 20 ms apart, then a panic),
+  `crates/armada-core/src/pin_source.rs:1284` (sleeps 400 ms, then
+  asserts no second run started),
+  `crates/rex-link/tests/screens.rs:2586` (screenshots counted over 120
+  ms of paints), `crates/kit/tests/lint.rs:748` and `1127` (a window
+  given 200 and 100 tries, 20 ms apart, to settle). Each is a test
+  judged by the clock. To mend one by one.
+- **Request 97, builder-6, stopped for Ben's choice (07:47), nothing
+  committed.** Measured on a release build of `2e02e7738`: as released
+  (plain `strip`) `olo/bin` is 2,447 MB and the archive 725.8 MB, and 14
+  of 16 frames of a crash report say `<unknown>`; `strip --strip-debug`
+  (the symbol table kept) names every frame with no file or line and
+  costs +65 MB of archive (+9.0%), +658 MB installed (+27%), +6.5 to 8.4
+  MB on each daemon file sent to a host; line tables in the programs
+  cost +116% of archive and an install of 10 GB; debug files as a
+  release file of their own are 830 MB a release. std's symbolizer reads
+  a `.gnu_debuglink` file beside the program or in `.debug/` and
+  zlib-compressed sections, not zstd-compressed ones. On Ben's decisions
+  pin as four choices.
+- **Left open by request 88, where each would be mended** (builder-6): a
+  draft with no owner is one line in `attachments.rs`
+  (`AttachMsg::Dropped`); a failed contents save only logs in the
+  toolkit (`dispatch.rs`, `olo-drop-save`), so the view needs an event
+  to hear of it; Copy over a window that takes no drops is the Wayland
+  client's accept.
+- **Request 92, builder-4, READY 07:48 as `112c5757a` on `2e02e7738`,
+  read whole by the lead.** What, Who and When sort Activity's list on
+  the host (`ActivityList.sort` and `skip`,
+  `DaemonStatus.activity_sort`); a second click turns the order; the
+  order is kept with the window; the selected row is followed into the
+  new order. The kit's headers take a press only where the list has
+  `on_sort` and the column isn't `no_sort()`, so every dead header in
+  every app stops looking pressable. `Column::fits_title` measures a
+  sorting column bold with the arrow's 12 points (builder-3's find). `oa
+  activity TREE --sort when|who|what [--down] [--skip N]`.
+  - Left as it is: sorted by What, a file's note is no part of the order
+    (the list is sorted before the page's files are read).
+  - Left as it is: sorted by Who or What, the host reads every listed
+    item's events whole for each page asked (up to the 5,000 it
+    reaches). To count if Activity ever feels slow sorted.
+  - To look at: the new Armada test waits for the list with the tests'
+    own 10-second `WAIT` and a 20 ms poll, as dozens of Armada's tests
+    on main do. It is the same shape as the xdg test that failed by its
+    2-second limit; Ben's rule says no test fails by the clock.
+- **Requests 86 and 91 in the lead's run on the stack (`edee70bb1`):**
+  olo-armada 214 passed, olo-kit 162 + 41 + 1 passed, none failed.
+  ui-lint plain and tiled, English: 2 errors each, 27 of 29 entries
+  clean, both the Jobs view's "crowded" labels main has with a long
+  folder path. Red run for 86: with the kept form never used,
+  `the_tabs_names_lengthen_only_when_their_room_changes` fails at "at
+  581, the Pins tab chosen: its count gone, the names lengthened in
+  place".
+- **Request 89, builder-7, READY 07:52 as `fbc4e62a5` on `2e02e7738`,
+  read whole by the lead.** In an agent's, a person's and a job's
+  terminal, a path under the pointer with Super held is asked of the
+  host on the file managers' own stream, as the person, and is a link
+  only once the host says something is there. Super+click, or the menu's
+  new Show in File Manager, opens a file manager at its folder with the
+  file selected. The host keeps a path to the account's home, as it does
+  for a file manager. Found on the way and mended: a file manager shown
+  in the Agent tab never gave its list the keyboard
+  (`FolderWin::take_keyboard`). Sent back once for the journal entry it
+  lacked.
+  - Left open: a person's terminal reads a relative path against the
+    folder it started in, so after a `cd` the host is asked of the wrong
+    place. The shell's own folder (OSC 7) would mend it.
+  - Left open (builder-7): paths in Activity's messages, pins' blocks,
+    the Jobs view's command and folder, and the Status Board are not
+    links; the kit's text views find only web, mail and phone links and
+    open them on this computer.
+- **Ben chose Names Everywhere for request 97 (07:54, his press on the
+  decisions pin):** symbols kept in every release program and in the
+  carried daemon and `oa`. GO given to builder-6.
+
 ### 04:30 to 06:45 UTC, 2026-12-10: v2026.12.10.2 released, the host on the new daemon, request 85 proven, Ben's requests 86 to 98 given to eight builders, jato 0.22.33 out
 - **Ben, 04:27: "i want to get this out and the builders stopped so that
   i can upgrade the host".** The last release ran from `82346ac16`
