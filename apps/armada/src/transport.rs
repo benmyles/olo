@@ -259,11 +259,15 @@ impl ArmadaConn {
     }
 
     /// How commands are run as the host's account: here for this computer's own, over
-    /// the connection's SSH for a far one.
+    /// the connection's SSH for a far one. (Under test, this computer's answers what the
+    /// test gave: `test_roads::shell`.)
+    #[cfg_attr(test, track_caller)]
     pub fn shell(&self) -> HostShell {
         match self {
-            #[cfg(unix)]
+            #[cfg(all(unix, not(test)))]
             Self::LocalUnix { .. } => HostShell::Local,
+            #[cfg(all(unix, test))]
+            Self::LocalUnix { sock_path, .. } => test_roads::shell(sock_path),
             Self::RemoteQuic { ssh, .. } | Self::RemoteSshStdio { ssh, .. } => HostShell::Ssh(ssh.clone()),
         }
     }
@@ -1063,11 +1067,23 @@ pub(crate) static TEST_KNOWN_HOSTS: std::sync::OnceLock<PathBuf> = std::sync::On
 /// account's, nothing of the environment): no test reaches the account's daemon, a host it
 /// names, the person's SSH keys, or the network. (A test window given an SSH host dialled
 /// it as it opened; one given `local` dialled `$OLO_ARMADA_SOCK`, the live daemon of the
-/// agent running the tests, which refused it at Hello: found-6, found-9.)
+/// agent running the tests, which refused it at Hello: found-6, found-9.) Nor does a test
+/// run a command on this computer as its account: the shell of a host on this computer
+/// answers what its test gave ([`test_roads::shell_answers`]), and a test that gave none
+/// fails where it asked for it. (A window connecting to a made-up host on this computer
+/// asked the account's own Token Pool how it stood, through `/bin/sh`, wherever `olo-pool`
+/// wasn't on PATH, and its answer listed the host again under the test's asserts.)
 #[cfg(test)]
 pub(crate) mod test_roads {
-    use std::path::Path;
-    use std::sync::Mutex;
+    use std::path::{Path, PathBuf};
+    use std::sync::{Arc, Mutex};
+
+    /// What a test answers for a command asked of its host's account: whether it
+    /// succeeded, and what it printed.
+    pub(crate) type Answers = Arc<dyn Fn(&str) -> (bool, String) + Send + Sync>;
+
+    /// The answers of each test that gave them, by its host's socket.
+    static SHELLS: Mutex<Vec<(PathBuf, Answers)>> = Mutex::new(Vec::new());
 
     /// The ports on loopback of the hosts the tests have started: SSH's, and QUIC's where one
     /// is forwarded.
@@ -1114,6 +1130,50 @@ pub(crate) mod test_roads {
     /// The desktop asked for the person's SSH keys, for a host.
     pub(crate) fn desktop_keys() {
         panic!("a test's host asked this desktop for the person's SSH keys (Olo Passwords, or the desktop's SSH agent): answer it with an agent of the test's own");
+    }
+
+    /// Commands asked of the account of the host at `sock`, a test's own socket, answered
+    /// by `answer` and never run. Its pool is then the host's, not the desktop's (asked
+    /// through that shell, as a far host's is).
+    pub(crate) fn shell_answers(sock: &Path, answer: impl Fn(&str) -> (bool, String) + Send + Sync + 'static) {
+        socket(sock, "a test's answers for its host's commands");
+        SHELLS.lock().unwrap_or_else(|e| e.into_inner()).push((sock.to_owned(), Arc::new(answer)));
+    }
+
+    fn answers(sock: &Path) -> Option<Answers> {
+        SHELLS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(at, _)| at == sock).map(|(_, answer)| answer.clone())
+    }
+
+    /// Whether the test of `host`, one on this computer, answers for its account's commands.
+    pub(crate) fn answers_shell(host: &crate::config::HostEntry) -> bool {
+        host.socket_path.as_deref().is_some_and(|sock| answers(Path::new(sock)).is_some())
+    }
+
+    /// The shell of the host at `sock`, on this computer: the answers its test gave. A test
+    /// that gave none fails here, saying where in the app it asked.
+    #[track_caller]
+    pub(crate) fn shell(sock: &Path) -> super::HostShell {
+        match answers(sock) {
+            Some(answer) => super::HostShell::Test(answer),
+            None => refused("a command on this computer, as its account"),
+        }
+    }
+
+    /// A program of the desktop's, `what`, about to be opened on this computer: the test
+    /// fails here, saying where in the app it was asked.
+    #[track_caller]
+    pub(crate) fn program(what: &str) -> Option<PathBuf> {
+        refused(what)
+    }
+
+    /// `what` was about to be run on this computer, which no test does: the test fails,
+    /// saying where in the app it was asked.
+    #[track_caller]
+    fn refused(what: &str) -> ! {
+        // (The file's name alone: a build may name its sources by their whole path.)
+        let at = std::panic::Location::caller();
+        let file = Path::new(at.file()).file_name().map_or_else(|| at.file().into(), |name| name.to_string_lossy());
+        panic!("a test would have run {what} ({file}:{}): give its host answers of its own (test_roads::shell_answers)", at.line());
     }
 }
 
@@ -1691,10 +1751,15 @@ impl ServerCertVerifier for Sha384PinVerifier {
 /// over its SSH connections).
 #[derive(Clone)]
 pub enum HostShell {
-    /// This computer's own account.
+    /// This computer's own account. (Never under test, where `ArmadaConn::shell` gives a
+    /// test's answers instead.)
+    #[cfg_attr(test, allow(dead_code))]
     Local,
     /// A far host's, over the connection's SSH.
     Ssh(Arc<russh::client::Handle<SshClientHandler>>),
+    /// A test's host on this computer: what its test answers, nothing run.
+    #[cfg(test)]
+    Test(test_roads::Answers),
 }
 
 /// The runtime the work done through a [`HostShell`] runs on: one for the app, asleep
@@ -1755,6 +1820,8 @@ impl olo_pool_ui::remote::Reach for HostShell {
                 // (No status: it ended by a signal, or the connection did.)
                 Ok((status == Some(0), String::from_utf8_lossy(&said).into_owned()))
             }
+            #[cfg(test)]
+            HostShell::Test(answer) => Ok(answer(command)),
         }
     }
 
@@ -1805,6 +1872,12 @@ impl olo_pool_ui::remote::Reach for HostShell {
                 }
                 Followed::Ended
             }
+            #[cfg(test)]
+            HostShell::Test(answer) => {
+                let (_, said) = answer(command);
+                chunk(said.as_bytes());
+                Followed::Ended
+            }
         }
     }
 }
@@ -1825,13 +1898,16 @@ mod tests {
 
     /// Under test the app takes no road out but to a test's own: a host that names no
     /// socket (the account's own daemon), a socket outside a test's folder, a call on a
-    /// connection made to one, an SSH host the test didn't start, and the desktop's SSH
-    /// keys asked for a host each panic before anything is reached, saying the road and the
-    /// fault and nothing of where it led. A listener of the test's own stands behind each
-    /// road, a socket spelled from outside its folder and a port on loopback, and nothing
-    /// reaches it. (Without the guard a test window given a host dialled it as it opened,
-    /// and one given `local` dialled the live daemon of the agent running the tests:
-    /// found-9.)
+    /// connection made to one, an SSH host the test didn't start, the desktop's SSH keys
+    /// asked for a host, and a command on this computer for a host whose test gave no
+    /// answers each panic before anything is reached, saying the road and the fault and
+    /// nothing of where it led. A listener of the test's own stands behind each road, a
+    /// socket spelled from outside its folder and a port on loopback, and nothing reaches
+    /// it. A test that gave answers gets them, and nothing is run. (Without the guard a test
+    /// window given a host dialled it as it opened, and one given `local` dialled the live
+    /// daemon of the agent running the tests: found-9. A window connecting to a test's host
+    /// on this computer asked the account's Token Pool how it stood, through `/bin/sh`,
+    /// wherever `olo-pool` wasn't on PATH: heard-left-test.)
     #[test]
     fn a_test_reaches_nothing_but_its_own() {
         use std::os::unix::net::UnixListener;
@@ -1883,6 +1959,18 @@ mod tests {
         });
         let answer = crate::keys_channel::desktop_answerer("box".into(), "sam@build-02.example.net".into());
         refused("the desktop's SSH keys", &["the person's SSH keys"], &|| drop(answer("box/sam#1", &[11])));
+        let mine = ArmadaConn::LocalUnix {
+            sock_path: dir.join("d.sock"),
+            user: UserIdentity { handle: "sam".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } },
+            next_id: Default::default(),
+            wait: ANSWER_WAIT,
+        };
+        refused("a command on this computer", &["a command on this computer", "transport.rs:"], &|| drop(mine.shell()));
+        test_roads::shell_answers(&dir.join("d.sock"), |command| (true, format!("asked: {command}")));
+        let ran = dir.join("ran");
+        let said = shell_runtime().block_on(olo_pool_ui::remote::Reach::command(&mine.shell(), &format!("touch {}", ran.display()), None));
+        assert_eq!(said, Ok((true, format!("asked: touch {}", ran.display()))), "a test's own answers weren't given");
+        assert!(!ran.exists(), "a test's command was run on this computer");
         assert!(matches!(unix.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock), "a road reached the test's socket");
         assert!(matches!(tcp.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock), "a road reached the test's port");
     }

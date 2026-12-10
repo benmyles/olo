@@ -41582,6 +41582,26 @@ saved its made-up hosts over the account's settings as it connected,
 and tests reading a host's probe kept the daemon in the account's cache
 and took the other builds' out of it: found-7.)
 
+Nor does a test run anything on this computer as the account. Under
+test every road out of the app passes `transport::test_roads`: a
+daemon's socket must be in a test's own folder, a host over SSH or QUIC
+must be one the test started, and a command on this computer is
+answered by the test or not run at all. That last road is a local
+connection's `ArmadaConn::shell()`, which the Token Pool's probe, its
+install, its window and the Screens helper run through. A test that
+wants answers gives them by its host's socket,
+`test_roads::shell_answers(sock, |command| (succeeded, said))`. A test
+that gave none fails where the app asked: `shell()` is `#[track_caller]`
+under test, so the panic names the file and line of the call, and
+nothing of the account's paths or the environment. Under test a local
+host's pool is the desktop's unless its test gave answers, so what a
+test shows of the Token Pool doesn't depend on the PATH of the computer
+it runs on, and Open Token Pool opens nothing (`test_roads::program`).
+(A window connecting to a made-up host on this computer ran the pool's
+probe through `/bin/sh` as the account wherever `olo-pool` wasn't on
+PATH, and the probe's first answer listed the host again under the
+tests' asserts: heard-left-test, in the release's third try.)
+
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 
 Ben, 2026-12-08: "make sure that all the work gets tested for real,

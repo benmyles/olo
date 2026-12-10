@@ -203,6 +203,9 @@ pub fn follow(shell: &HostShell, following: &Following, run: Option<&str>, mut t
                 let _ = channel.close().await;
             });
         }
+        // (A test's host runs no helper: nothing begins.)
+        #[cfg(test)]
+        HostShell::Test(_) => {}
     }
     began
 }
@@ -277,6 +280,8 @@ impl ArmadaScreens {
                     let _ = child.lock().unwrap_or_else(|e| e.into_inner()).kill();
                 }))
             }
+            #[cfg(test)]
+            HostShell::Test(_) => Err("a test's host runs no screen helper".into()),
             HostShell::Ssh(ssh) => {
                 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
                 let rt = shell_runtime();
@@ -389,6 +394,8 @@ impl StreamOpener for ArmadaScreens {
                 let out = shell_runtime().block_on(crate::transport::ssh_exec(ssh, "Olo's screen helper", &command, crate::transport::LinePath::Account, None, Duration::from_secs(120), |_| {}))?;
                 Ok(CommandOutput { status: out.exit_code as i32, stdout: out.stdout, stderr: out.stderr })
             }
+            #[cfg(test)]
+            HostShell::Test(_) => Err("a test's host runs no screen helper".into()),
         }
     }
 }

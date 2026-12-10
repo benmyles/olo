@@ -445,7 +445,7 @@ enum Msg {
     /// Status ▸ Jobs' own.
     Jobs(crate::jobs_view::JobsMsg),
     Providers(ProvidersMsg),
-    PoolStood(String, Result<olo_pool_ui::remote::PoolStands, String>),
+    PoolStood(String, Result<olo_pool_ui::remote::PoolStands, String>, crate::providers::Asked),
     PoolInstalled(String, Result<(), String>),
     /// Install Skills answered for host and program: the programs as they now stand, or why not.
     SkillsInstalled(String, CliKind, Result<Vec<ProviderConfigInfo>, String>),
@@ -4852,7 +4852,8 @@ impl ArmadaApp {
                         }
                         self.pool_pane = PoolPane::default();
                         self.skills_pane = crate::providers::SkillsPane::default();
-                        self.probe_pool(cx);
+                        // (With the connection's own listing: `providers::Asked`.)
+                        self.probe_pool(crate::providers::Asked::WithListing, cx);
                         // (What was pushed while the host was listed, over the listing, as each
                         // push is: an agent's news older than the listing's is passed over, as
                         // ever; the rest, whole states told in the host's order, ends at the
@@ -5455,7 +5456,7 @@ impl ArmadaApp {
             }
             Msg::Jobs(msg) => self.jobs_message(msg, cx),
             Msg::Providers(msg) => self.providers_message(msg, cx),
-            Msg::PoolStood(host_id, stood) => self.pool_stood(host_id, stood, cx),
+            Msg::PoolStood(host_id, stood, asked) => self.pool_stood(host_id, stood, asked, cx),
             Msg::PoolInstalled(host_id, done) => self.pool_installed(host_id, done, cx),
             Msg::SkillsInstalled(host_id, cli, done) => self.skills_installed(host_id, cli, done, cx),
             Msg::Screens(msg) => self.screens_message(msg, cx),
@@ -8586,7 +8587,10 @@ mod tree_rows {
         let _lint = olo_kit::lint::Lint::new();
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
-        // (Each host's Codex told apart by its sign-in; no connection is ever called.)
+        // (Each host's Codex told apart by its sign-in; no connection is ever called. The
+        // pool there, asked through the host's shell as each connects: none.)
+        let sock = crate::test_dir::nowhere();
+        crate::transport::test_roads::shell_answers(&sock, |_| (true, "none\n".into()));
         let codex = |of: &str| ProviderConfigInfo {
             cli: CliKind::Codex,
             display_name: "Codex".into(),
@@ -8600,7 +8604,7 @@ mod tree_rows {
         };
         let connect = move |app: &mut ArmadaApp, cx: &mut Cx<ArmadaApp>, id: &str| {
             let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-            let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: crate::test_dir::nowhere(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
+            let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock.clone(), user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
             let host = serde_json::from_value(serde_json::json!({ "id": id, "label": id, "address": "local" })).unwrap();
             let snapshot = FullSnapshot { providers: vec![codex(id)], ..Default::default() };
             let payload =
@@ -11119,7 +11123,11 @@ mod heard_while_listed {
     /// which comes after the next host's listing. (A daemon from before presence channels
     /// kept the window's push stream open, and what it pushed went on being shown over the
     /// host chosen next, in the project of the same id; and a push of the host left, posted
-    /// before the window let it go, was applied over the next host's listing.)
+    /// before the window let it go, was applied over the next host's listing.) The next host
+    /// may be listed again before the test looks (connected again, or asked of a project
+    /// the window didn't list), and the made-up host then says "listed again": either
+    /// listing's words will do. The host left's push is newer than both, so where it was
+    /// applied no listing puts row c right; it is looked for as soon as it is posted too.
     #[test]
     fn a_host_left_tells_the_window_nothing_more() {
         let _lint = olo_kit::lint::Lint::new();
@@ -11133,15 +11141,61 @@ mod heard_while_listed {
         let left_conn = ask(&window, |app, _| Arc::downgrade(app.conn.as_ref().expect("connected")));
         ask(&window, |app, cx| app.make_connection("next", cx));
         let until = std::time::Instant::now() + WAIT;
-        while !ask(&window, |app, _| !app.connecting && app.connected_host_id.as_deref() == Some("next")) && std::time::Instant::now() < until {
+        let switched = || ask(&window, |app, _| !app.connecting && app.connected_host_id.as_deref() == Some("next"));
+        while !switched() && std::time::Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
         }
+        assert!(switched(), "the window didn't connect to the host chosen next");
         // (Posted by the host left's stream as the window connected, before it let that go.)
         ask(&window, move |app, cx| app.message(Msg::Heard(left_conn, Box::new(ServerPush::AgentUpdated(working("c", "posted by the host left", 9)))), cx));
+        let posted = |r: &String| r.contains("posted by the host left");
+        assert!(!row(&window, "c").is_some_and(|r| posted(&r)), "a push the host left posted as the window connected was applied: {:?}", row(&window, "c"));
         left(ServerPush::AgentUpdated(working("x", "from the host left", 5)));
         assert!(comes_saying(&window, "y", "from the host now", || next(ServerPush::AgentUpdated(working("y", "from the host now", 5)))), "the host chosen next wasn't heard");
         assert_eq!(row(&window, "x"), None, "an agent the host left pushed was shown over the next host's");
-        assert!(row(&window, "c").is_some_and(|r| r.contains("as listed")), "a push the host left posted as the window connected was applied over the next host's listing: {:?}", row(&window, "c"));
+        let listed = |r: &String| r.contains("as listed") || r.contains("listed again");
+        let until = std::time::Instant::now() + WAIT;
+        while !row(&window, "c").is_some_and(|r| listed(&r)) && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(row(&window, "c").is_some_and(|r| listed(&r)), "a push the host left posted as the window connected was applied over the next host's listing: {:?}", row(&window, "c"));
+        window.close();
+    }
+
+    /// A window lists its host once as it connects, and the Token Pool's first answer,
+    /// asked with that listing, doesn't list it again; Retry does. (Every connection to a
+    /// host whose pool isn't the desktop's listed the host twice, the second time when the
+    /// pool answered: a dozen requests more, and a listing that came under the asserts of
+    /// tests where the machine had no `olo-pool` on PATH: heard-left-test.)
+    #[test]
+    fn a_host_is_listed_once_as_the_window_connects() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("listed-once-test");
+        let sock = dir.join("d.sock");
+        let _host = host(&sock, true, Vec::new(), Vec::new(), Vec::new());
+        // (Its pool, asked through its shell: none there.)
+        crate::transport::test_roads::shell_answers(&sock, |_| (true, "none\n".into()));
+        let window = window_of(vec![local("box", &sock)]);
+        // (Either listing's words: with the fault the second came before the first look.)
+        let listed = |r: &String| r.contains("as listed") || r.contains("listed again");
+        let until = std::time::Instant::now() + WAIT;
+        while !row(&window, "a").is_some_and(|r| listed(&r)) && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(row(&window, "a").is_some_and(|r| listed(&r)), "the host wasn't listed");
+        let until = std::time::Instant::now() + WAIT;
+        while ask(&window, |app, _| app.pool_pane.stands.is_none()) && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(ask(&window, |app, _| app.pool_pane.stands.is_some()), "the host's pool wasn't asked how it stands");
+        // (A second listing came within milliseconds of the pool's answer.)
+        let until = std::time::Instant::now() + Duration::from_secs(1);
+        while !row(&window, "a").is_some_and(|r| r.contains("listed again")) && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(row(&window, "a").is_some_and(|r| r.contains("as listed")), "the pool's first answer listed the host again: {:?}", row(&window, "a"));
+        ask(&window, |app, cx| app.message(Msg::Providers(ProvidersMsg::Retry), cx));
+        assert!(comes_saying(&window, "a", "listed again", || ()), "the pool's answer to Retry didn't list the host again");
         window.close();
     }
 }

@@ -1326,6 +1326,30 @@ two more in Armada's German test went there with them).
 Still run builds and tests from a script that unsets `OLO_ARMADA_SOCK`, `OLO_ARMADA_AGENT`,
 `OLO_ARMADA_TREE` and `OLO_ARMADA_SESSION`: the release build has no guard.
 
+### An Armada test window ran the Token Pool's probe as the account (2026-12-10, heard-left-test)
+
+An Armada test window that connected to a made-up host on this computer ran the Token Pool's
+probe through `/bin/sh -c` as the account, with the account's HOME, wherever the host's pool
+didn't count as the desktop's. It counted only for the window's own configured host, and only
+where `olo-pool` was beside the program or on PATH. In the release's Fedora machine `olo-pool`
+isn't on PATH, so every such window probed there. On this host the installed desktop's bin
+folder has it, but `tree_rows::install_skills_is_the_hosts_it_was_asked_of` connects to hosts
+its config doesn't list, so it probed on every run here since it was added (ee30b9318,
+2026-12-08 22:46). This account's HOME has the live pool's program, so each of those runs ran
+`olo-pool-host --version` and asked the live Token Pool its status (`ctl`, `{"do":"status"}`).
+The probe's first answer counted as a change and listed the host a second time (`pool_stood`,
+then `refresh_live`), so the made-up host's AgentList said "listed again" under the tests'
+asserts. `heard_while_listed::a_host_left_tells_the_window_nothing_more` failed on it in the
+release's third try. With `olo-pool` off PATH all seven tests of that module failed here too,
+in every run. Now the pool's first answer at a connection lists nothing (`providers::Asked`).
+Under `cfg(test)` a local connection's `shell()` gives what its test answers
+(`test_roads::shell_answers`) or panics at the caller's file and line, and a local host's pool
+is the desktop's unless its test gave answers. The guard found the Install Skills test on its
+first run; that test now gives its hosts answers of its own.
+A test's time in libtest's output includes its wait for the lint lock (`Lint::new()`), which
+is one lock for the whole test program. A test shown at 3 s there may have run for 0.1 s:
+this one waited 15.8 s for the lock in a run of the whole program and then took 0.085 s.
+
 ### A headless test window is never the one in front (2026-12-09, ARMADA-HOST-3 B1)
 
 `cx.is_window_active()` is false in every window a test opens (`olo_kit::open_window`, the

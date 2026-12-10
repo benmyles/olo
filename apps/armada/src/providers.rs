@@ -76,8 +76,29 @@ fn skills_refusal(why: String) -> String {
 
 /// Whether this computer's pool is the Token Pool app's (an Olo desktop): then a host
 /// that is this computer has that pool, managed in that app.
-fn desktop_pool() -> bool {
+#[cfg(not(test))]
+fn desktop_pool(_host: &HostEntry) -> bool {
     olo_xdg::find_program("olo-pool").is_some()
+}
+
+/// Under test, `host`'s pool is the desktop's unless its test gave it answers for its
+/// commands ([`crate::transport::test_roads::shell_answers`]): what a test sees doesn't
+/// follow the PATH of the computer it runs on.
+#[cfg(test)]
+fn desktop_pool(host: &HostEntry) -> bool {
+    !crate::transport::test_roads::answers_shell(host)
+}
+
+/// Whether the pool's program was asked how it stands with a listing of its host, which
+/// reads what the daemon says of the pool too: at the connection, and by Refresh.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Asked {
+    /// With one: what it answers is no reason to list the host again. (Every connection
+    /// listed its host twice, the second time when the pool's first answer came.)
+    WithListing,
+    /// Alone (Retry, after an install, the pool's own window): an answer that changed
+    /// lists the host again.
+    Alone,
 }
 
 impl ArmadaApp {
@@ -92,12 +113,12 @@ impl ArmadaApp {
     }
 
     fn pool_is_the_desktops(&self) -> bool {
-        self.active_host().is_some_and(HostEntry::is_local) && desktop_pool()
+        self.active_host().is_some_and(|host| host.is_local() && desktop_pool(host))
     }
 
     /// The pool's program on the host asked how it stands (nothing where the pool is the
-    /// desktop app's, or no host is connected).
-    pub(crate) fn probe_pool(&mut self, cx: &mut Cx<Self>) {
+    /// desktop app's, or no host is connected), `asked` with a listing of the host or alone.
+    pub(crate) fn probe_pool(&mut self, asked: Asked, cx: &mut Cx<Self>) {
         let (Some(conn), Some(host_id)) = (self.conn.clone(), self.connected_host_id.clone()) else { return };
         if self.pool_is_the_desktops() {
             return;
@@ -105,7 +126,7 @@ impl ArmadaApp {
         let (shell, messenger) = (conn.shell(), cx.messenger());
         crate::transport::shell_runtime().spawn(async move {
             let stood = remote::probe(&shell).await;
-            messenger.send(Msg::PoolStood(host_id, stood));
+            messenger.send(Msg::PoolStood(host_id, stood, asked));
         });
     }
 
@@ -114,7 +135,7 @@ impl ArmadaApp {
             ProvidersMsg::SelectProgram => cx.invalidate(),
             ProvidersMsg::Retry => {
                 self.pool_pane.stands = None;
-                self.probe_pool(cx);
+                self.probe_pool(Asked::Alone, cx);
                 cx.invalidate();
             }
             ProvidersMsg::Install => {
@@ -154,8 +175,13 @@ impl ArmadaApp {
             }
             ProvidersMsg::Manage => {
                 if self.pool_is_the_desktops() {
-                    // (This computer's own pool has its own app: brought forward.)
-                    if let Some(app) = olo_xdg::find_program("olo-pool")
+                    // (This computer's own pool has its own app: brought forward. Never by a
+                    // test, which runs nothing on the computer it runs on.)
+                    #[cfg(not(test))]
+                    let app = olo_xdg::find_program("olo-pool");
+                    #[cfg(test)]
+                    let app = crate::transport::test_roads::program("the Token Pool app");
+                    if let Some(app) = app
                         && let Err(e) = std::process::Command::new(app).stdin(std::process::Stdio::null()).spawn()
                     {
                         self.toast = Some((olo_kit::tr!("Token Pool couldn’t be opened: {}", e), true));
@@ -171,7 +197,7 @@ impl ArmadaApp {
                     &host_id,
                     self.active_host_label(),
                     std::sync::Arc::new(move |stood| {
-                        messenger.lock().unwrap_or_else(|e| e.into_inner()).send(Msg::PoolStood(told.clone(), stood));
+                        messenger.lock().unwrap_or_else(|e| e.into_inner()).send(Msg::PoolStood(told.clone(), stood, Asked::Alone));
                     }),
                     |task| {
                         crate::transport::shell_runtime().spawn(task);
@@ -182,16 +208,17 @@ impl ArmadaApp {
     }
 
     /// The pool's program said how it stands (`host_id`: of which host; another's, asked
-    /// before the host was changed, is nothing).
-    pub(crate) fn pool_stood(&mut self, host_id: String, stood: Result<PoolStands, String>, cx: &mut Cx<Self>) {
+    /// before the host was changed, is nothing), `asked` with a listing of the host or alone.
+    pub(crate) fn pool_stood(&mut self, host_id: String, stood: Result<PoolStands, String>, asked: Asked, cx: &mut Cx<Self>) {
         if self.connected_host_id.as_deref() != Some(host_id.as_str()) {
             return;
         }
         let changed = self.pool_pane.stands.as_ref() != Some(&stood);
         self.pool_pane.stands = Some(stood);
         // (What the daemon says of the pool is asked again where it changed: accounts
-        // added in the pool's own window, the pool installed or turned off.)
-        if changed {
+        // added in the pool's own window, the pool installed or turned off. Not where it
+        // was asked with a listing, which read that already.)
+        if changed && asked == Asked::Alone {
             self.refresh_live(cx);
         }
         cx.invalidate();
@@ -204,7 +231,7 @@ impl ArmadaApp {
         self.pool_pane.doing = None;
         self.pool_pane.failed = done.err();
         self.pool_pane.stands = None;
-        self.probe_pool(cx);
+        self.probe_pool(Asked::Alone, cx);
         cx.invalidate();
     }
 
@@ -772,7 +799,7 @@ impl ArmadaApp {
         }
         footer = footer.child(Button::new("Refresh").on_click(cx.listener(|this, _, cx| {
             this.pool_pane.stands = None;
-            this.probe_pool(cx);
+            this.probe_pool(Asked::WithListing, cx);
             this.refresh_live(cx);
         })));
 
