@@ -19412,14 +19412,21 @@ that is the caller's, else `/var/tmp/olo-release-ACCOUNT`: a folder of
 the caller's own, no link, that nobody else can write (its group may,
 where that group is the caller's alone), made 0700 where it isn't
 there, or the script stops before writing anything); makes
-the five files with `tools/release.sh` in the same container; unpacks
+the release's files with `tools/release.sh` in the same container; unpacks
 them as Setup does (the test above); unpacks Olo in plain Fedora 44
 and 45 containers and has `ldd` say no program lacks a library, and
 there makes olo-armada and olo-armadad from the bundle, and olo-armadad
 and `oa` as published for x86_64 hosts, panic (`OLO_CRASH_CHECK=panic`, above) and
 reads their crash reports: each must name the function that panicked
-and every frame under it, or the release fails, saying which;
-names it `vYYYY.MM.DD`, "Olo YYYY.MM.DD" (a second on a day
+and every frame under it, or the release fails, saying which; builds
+the workspace again in release in an **Ubuntu 26.04 container**
+(`tools/release-image/Dockerfile.ubuntu`, a target folder and Jato
+cache of its own), makes Ubuntu's `olo_*.deb` and `olo-wallpapers_*.deb`
+there, installs them with apt in a clean Ubuntu 26.04 and has `ldd -r`
+find every program's and PAM module's libraries and symbols
+(`tools/dev/deb-install-check.sh`), and adds the packages and their
+`.sha256` to the files (step 5b, after Fedora's checks: one release
+build in memory at a time); names it `vYYYY.MM.DD`, "Olo YYYY.MM.DD" (a second on a day
 `.2`, "(update 2)"); publishes it at HEAD's full hash as the latest,
 VERSION in the notes put in as the release's own; sends again what
 didn't go up whole (three tries) and checks GitHub's size of each.

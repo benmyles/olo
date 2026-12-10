@@ -118,9 +118,11 @@ origin/main, always in the background:
 
 It builds the workspace in release in a Fedora 44 container
 (`tools/release-image/Dockerfile`, its own target folder and Jato cache
-under `/var/tmp/olo-release`), makes the five files
+under `/var/tmp/olo-release`), makes the release's files
 (`tools/release.sh`), unpacks them as Setup does, checks every
-program's libraries on Fedora 44 and 45, names the release (vDATE,
+program's libraries on Fedora 44 and 45, builds again in Ubuntu 26.04
+(`tools/release-image/Dockerfile.ubuntu`) for the `.deb` packages and
+installs them with apt in a clean Ubuntu 26.04, names the release (vDATE,
 vDATE.N for a second that day), publishes it at HEAD's full hash and
 checks each file's size on GitHub. Its log is
 `/var/tmp/olo-release/publish.log`; read its last line when it ends.
