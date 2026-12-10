@@ -17,7 +17,7 @@ pub mod session;
 pub mod tree;
 
 pub use init::{SuperviseAnswer, SuperviseAsk};
-pub use proc_stats::{ProcSnapshot, collect_tree_stats};
+pub use proc_stats::{ProcSnapshot, ProcTable};
 pub use job::{JobHandoff, JobTerm};
 pub use pty::{HandedEnd, HandoffEntry, Inherit, PtyError, PtySpawnConfig, SpawnedPty, ended_unwaited, set_cloexec};
 pub use session::{CopySlot, PtyEvent, PtyManager, PtySession, SNAPSHOT_WAIT, ScreenLook, Snapshot};

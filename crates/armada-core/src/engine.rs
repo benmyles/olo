@@ -15,7 +15,7 @@ use olo_armada_proto::{
     MessageEnvelope, PROTOCOL_VERSION, PoolStatus, ProviderConfigInfo, Request, ResponseData, RpcEnvelope, RpcReply, SendReceipt, ServerPush, SessionLineage, TargetSelector,
     VaultItemDetail, VaultSecretValue, VaultSnapshot, VerbResult, WaitState, new_id, now_ms,
 };
-use olo_armada_pty::{PtyEvent, PtyManager, PtySpawnConfig};
+use olo_armada_pty::{ProcTable, PtyEvent, PtyManager, PtySpawnConfig};
 use olo_sync::Mutex;
 
 #[path = "access.rs"]
@@ -1443,20 +1443,25 @@ impl ArmadaEngine {
                 let mut end_left = false;
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let sessions = eng.ptys.all();
+                    // (One reading of /proc for the whole look, made at its first terminal and
+                    // shared by them all: each terminal's look walked every process on the
+                    // machine, N walks for N terminals. Each terminal listed runs before it is
+                    // listed, so each live one is in it; no terminal, no reading.)
+                    let mut procs: Option<ProcTable> = None;
                     for sess in sessions {
                         // (Before anything else is asked of it: a terminal that lives
                         // keeps the watch awake, whatever is known of its agent yet.)
                         saw_alive |= sess.is_alive();
                         #[cfg(test)]
                         eng.look_hold.here(&(sess.tree_id.clone(), sess.handle.clone()));
-                        // (Its processes walked before its record is read: the walk reads every
-                        // process on the machine, and its record is then no older than what
-                        // this look sees of its run. Read before it, on a busy machine where
-                        // the walk took 200 ms, the record was a new agent's "stopped" while
-                        // its start saved it and its run ended, and the look told nothing of
-                        // that end: found-10, the release's suite. Read after it, a record not
-                        // of this run is one whose start hasn't saved it yet.)
-                        let (proc_snap, res_stats) = sess.sample_resources();
+                        // (Its processes taken from the look's reading of /proc, made before its
+                        // record is read: its record is then no older than what this look sees
+                        // of its run. Read before a walk of its own, on a busy machine where the
+                        // walk took 200 ms, the record was a new agent's "stopped" while its
+                        // start saved it and its run ended, and the look told nothing of that
+                        // end: found-10, the release's suite. Read after the reading, a record
+                        // not of this run is one whose start hasn't saved it yet.)
+                        let (proc_snap, res_stats) = sess.sample_resources(procs.get_or_insert_with(ProcTable::read));
                         #[cfg(test)]
                         eng.walk_hold.here(&(sess.tree_id.clone(), sess.handle.clone()));
                         let Ok(mut stored) = eng.db.get_agent(&sess.tree_id, &sess.handle) else { continue };

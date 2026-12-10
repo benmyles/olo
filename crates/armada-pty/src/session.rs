@@ -14,7 +14,7 @@ use olo_rex_vt::{Copied, FormatKind, GhosttyTerminal, KeyEncoder, KeyMods, KeyPr
 use olo_sync::{Condvar, Mutex};
 
 use crate::job::{JobHandoff, JobTerm};
-use crate::proc_stats::{ProcSnapshot, collect_tree_stats};
+use crate::proc_stats::{ProcSnapshot, ProcTable};
 use crate::pty::{HandoffEntry, PtyError, PtySpawnConfig, SpawnedPty};
 
 /// Output/lifecycle events pushed by a [`PtySession`] to subscribed listeners.
@@ -911,15 +911,16 @@ impl PtySession {
         }
     }
 
-    /// Sample live `/proc` resource telemetry (CPU%, RSS, child count, cwd, foreground proc).
-    pub fn sample_resources(&self) -> (ProcSnapshot, ResourceStats) {
-        let now = Instant::now();
-        let prev = self.last_proc.lock().ok().and_then(|g| *g).map(|(ticks, at)| (ticks, now.duration_since(at).as_secs_f64()));
-        let (snap, stats) = collect_tree_stats(self.pid, prev);
+    /// Its run's process tree and what it takes (CPU%, RSS, process count, cwd, foreground
+    /// program), as `procs` read them: one reading serves every terminal a look reads. Its CPU
+    /// share is counted from its last sample's reading to this one.
+    pub fn sample_resources(&self, procs: &ProcTable) -> (ProcSnapshot, ResourceStats) {
+        let prev = self.last_proc.lock().ok().and_then(|g| *g).map(|(ticks, at)| (ticks, procs.at.saturating_duration_since(at).as_secs_f64()));
+        let (snap, stats) = procs.tree_stats(self.pid, prev);
         if snap.alive
             && let Ok(mut g) = self.last_proc.lock()
         {
-            *g = Some((snap.total_ticks, now));
+            *g = Some((snap.total_ticks, procs.at));
         }
         (snap, stats)
     }
@@ -1535,7 +1536,7 @@ mod tests {
         assert!(!snap.bytes.is_empty());
         assert_eq!((snap.cols, snap.rows), (100, 30));
 
-        let (proc_snap, stats) = sess.sample_resources();
+        let (proc_snap, stats) = sess.sample_resources(&ProcTable::read());
         assert!(proc_snap.alive);
         assert!(stats.proc_count >= 1);
 
