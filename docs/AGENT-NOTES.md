@@ -5077,6 +5077,21 @@ And a lint that asks the computer something (whether the session is
 divided) comes out differently the day the computer changes: what a
 test's windows show mustn't depend on where it runs.
 
+### A test that waits for a program it started, and runs beside a build
+
+A test that waits for what a program it started writes waits for that
+program, never a count of tries (2026-12-10: a file read 100 times 20
+ms apart failed `launches_find_our_programs_first` at load 120). Hand
+the program the writing end of a pipe (`pipe2(O_CLOEXEC)`, then
+`fcntl(F_SETFD, 0)` on that end; the shell writes to `/dev/fd/N`, as
+POSIX promises `>&N` only for 0 to 9) and read to its end: the end
+comes when the program ends, written or not, killed too. A named pipe
+waits for ever if its writer dies before opening it. To see a test
+pass beside a build, run it from a second worktree (`git worktree add
+$TMPDIR/…`): in one tree each `jato test` waited for a `jato build`
+beside it to end (Cargo's lock on the target folder), and 20 runs were
+never beside it.
+
 ### What a review signed off is what gets built
 
 The background group's design was reviewed (2026-11-20) and the
