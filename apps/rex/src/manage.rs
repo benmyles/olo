@@ -639,7 +639,7 @@ mod tests {
         {
             let mut st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
             let mut host = HostRuntime::test_connected("far", HashMap::new());
-            (host.label, host.is_local, host.endpoint_raw) = ("Build".into(), false, "ssh://you@build.example".into());
+            (host.label, host.is_local, host.endpoint_raw) = ("Build".into(), false, "ssh://you@127.0.0.1:1".into());
             st.hosts.insert("far".into(), host);
             st.host_order.push("far".into());
         }
@@ -716,7 +716,7 @@ mod tests {
             assert!(client.say(&Ask::Do { id: 5, what: Do::ShowHost { host: Some("nobody".into()), tab: None } }));
             // (The far host's page may be said again meanwhile, whenever
             // it reads otherwise: what the host answers of its pool comes
-            // when it comes, here a name that doesn't resolve. On a busy
+            // when it comes, here a port that refuses. On a busy
             // computer it came here, and before the answer below, and the
             // test read it as the answer: 2026-12-02, a release's suite.)
             let refused = loop {
@@ -863,7 +863,7 @@ mod tests {
             assert!(matches!(&refused, Tell::Failed { id: 16, title, .. } if title.contains("add the host")), "{refused:?}");
             assert!(client.say(&Ask::Do {
                 id: 17,
-                what: Do::Setup(serde_json::to_value(SetupAsk::Begin { name: "lab".into(), address: "ssh://you@lab.example".into(), mode: ServerMode::default(), set_up: true }).unwrap()),
+                what: Do::Setup(serde_json::to_value(SetupAsk::Begin { name: "lab".into(), address: "ssh://you@127.0.0.2:1".into(), mode: ServerMode::default(), set_up: true }).unwrap()),
             }));
             let st: setup::Setup = loop {
                 match next("setup looking page") {

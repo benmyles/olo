@@ -1411,10 +1411,11 @@ account's `~/.ssh/config` as it resolves the target, and would start a `ProxyCom
 it for a `Host *`, unless the target names a file of its own: set
 `SshTarget::config_file` to `/dev/null` in any test that dials (`hub.rs`'s test at
 127.0.0.1:1, `account.rs`'s loopback ports; 2026-12-10, rex-copy-stop). The existence of
-`~/.ssh/id_*` is still looked at (nothing is read). manage.rs's
-`a_pane_is_told_how_the_hosts_stand_and_what_it_asks_is_done` begins a Setup of
-`ssh://you@lab.example`, whose target setup.rs makes from the address: it still reads the
-config and asks DNS for lab.example.
+`~/.ssh/id_*` is still looked at (nothing is read). A target Rex makes from an address
+(Setup's, and a far host's pool, Move and Backup where the host has no endpoint) passes
+through `RexHub::with_agent`, which under `cfg(test)` names `/dev/null` itself. Give such
+a host an IP address at a port that refuses, as manage.rs's test does
+(`ssh://you@127.0.0.1:1`), so no resolver is asked either (2026-12-10, manage-setup-test).
 
 ### A test's own SQLite connection waits on the disk at every commit (2026-12-09, flaky-tests)
 

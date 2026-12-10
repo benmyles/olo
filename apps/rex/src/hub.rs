@@ -6298,6 +6298,11 @@ impl RexHub {
     /// `target`, signed in to with the agent Rex is set to use.
     pub fn with_agent(&self, mut target: olo_rex_client::SshTarget) -> olo_rex_client::SshTarget {
         target.agent_socket = self.state.lock().unwrap_or_else(|e| e.into_inner()).settings.ssh_agent_socket.clone().map(std::path::PathBuf::from);
+        // (A test's reads no SSH config of the account's, and starts none
+        // of its ProxyCommands toward the test's address.)
+        if cfg!(test) {
+            target.config_file = Some(std::path::PathBuf::from("/dev/null"));
+        }
         target
     }
 
