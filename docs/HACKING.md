@@ -11106,7 +11106,11 @@ changes nothing a person has set.
 Preferences ▸ Keyboard ▸ Shortcuts lists them and every app's; clicking one sends
 `Request::RecordShortcut`, and app_server takes the next key with its
 physical modifiers (only it can tell ⌘ from Ctrl) and answers with
-`Event::ShortcutRecorded` (Esc cancels, ⌫ clears; it gives up after 30 s).
+`Event::ShortcutRecorded` (Esc cancels, ⌫ clears; it gives up after 30 s). A search
+field above the list narrows it (the kit's search words): a shortcut shows
+when its title, its group's name or its keys as written ("Tab", "F11")
+have every word, a group whose name has them shows whole, and a click on
+a row found records that row's shortcut.
 
 Tiling (`shell/tiling.rs`) works on the display's usable area (no
 Deskbar or panels) less `Settings::tiling.margin` (`tile_area`), with
