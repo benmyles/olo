@@ -90,7 +90,7 @@ impl LaunchLeadDialog {
     #[allow(clippy::too_many_arguments)]
     fn new(conn: Arc<ArmadaConn>, host_label: String, tree_id: String, project: String, default_cwd: String, cli: Option<CliKind>, on_launched: OnLeadLaunched, cx: &mut Cx<Self>) -> Self {
         let handle = cx.new_view(|_| TextField::new().name("Lead Handle").hint("lead").with_text("lead"));
-        let cwd = cx.new_view(|_| TextField::new().name("Working Directory").hint("A folder on the host").with_text(default_cwd));
+        let cwd = cx.new_view(|_| TextField::new().name("Working Directory").hint("A folder on the host").with_text(default_cwd).may_shorten());
         let model = cx.new_view(|_| TextField::new().name("Custom Model").hint("As its harness names it"));
 
         for f in [&handle, &cwd, &model] {

@@ -528,6 +528,16 @@ impl Keymap {
         self.is_held(&[LEFTALT, RIGHTALT])
     }
 
+    /// Whether the configured drag key is held after the device's key
+    /// swap. Leave right Alt available for AltGr.
+    pub fn drag_key_held(&self, key: olo_protocol::DragKey) -> bool {
+        match key {
+            olo_protocol::DragKey::Off => false,
+            olo_protocol::DragKey::Alt => self.is_held(&[LEFTALT]),
+            olo_protocol::DragKey::Super => self.is_held(&[LEFTMETA, RIGHTMETA]),
+        }
+    }
+
     /// Lift ⌘'s Ctrl for a key that stands for an unmodified one.
     fn lift_ctrl(&mut self, h: &mut Held, out: &mut Vec<Out>) {
         if self.cmd_ctrl {

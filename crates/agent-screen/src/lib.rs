@@ -192,18 +192,208 @@ fn agy_status(l: &str) -> Option<&str> {
     (said.len() < rest.len() && said.starts_with(|c: char| !('\u{2800}'..='\u{28ff}').contains(&c))).then_some(said)
 }
 
+/// Whether `line` starts an Antigravity background-task row (`● [HH:MM:SS] …`).
+fn agy_task_row_head(line: &str) -> bool {
+    let t = line.trim_start();
+    let mut chars = t.chars();
+    let Some(glyph) = chars.next() else { return false };
+    let is_glyph = matches!(glyph, '●' | '•' | '○' | '◯' | '✓' | '✔' | '✗' | '✘' | '×' | '✕' | '⚠') || ('\u{2800}'..='\u{28ff}').contains(&glyph);
+    if !is_glyph {
+        return false;
+    }
+    let rest = chars.as_str();
+    let after_gap = rest.trim_start();
+    if after_gap.len() == rest.len() {
+        return false;
+    }
+    let b = after_gap.as_bytes();
+    if b.len() < 11
+        || b[0] != b'['
+        || !b[1].is_ascii_digit()
+        || !b[2].is_ascii_digit()
+        || b[3] != b':'
+        || !b[4].is_ascii_digit()
+        || !b[5].is_ascii_digit()
+        || b[6] != b':'
+        || !b[7].is_ascii_digit()
+        || !b[8].is_ascii_digit()
+        || b[9] != b']'
+        || !b[10].is_ascii_whitespace()
+    {
+        return false;
+    }
+    !after_gap[10..].trim().is_empty()
+}
+
+/// Whether `line` ends with an Antigravity background-task status word (`running`, `done`,
+/// `failed`, `cancelled`, `exit N`, etc.).
+fn agy_task_status_tail(line: &str) -> bool {
+    const STATES: &[&str] = &[
+        "running", "done", "completed", "finished", "failed", "error", "cancelled", "canceled", "stopped", "killed", "exited", "queued", "pending", "waiting",
+    ];
+    let t = line.trim().trim_end_matches(['.', '…']).trim_end();
+    let base = t
+        .rsplit_once('(')
+        .and_then(|(before, paren)| {
+            let inner = paren.strip_suffix(')')?.trim().to_ascii_lowercase();
+            (inner.starts_with("exit ") || inner.starts_with("code ")).then_some(before.trim_end())
+        })
+        .unwrap_or(t);
+    let last = base.split_whitespace().last().unwrap_or_default().to_ascii_lowercase();
+    if STATES.contains(&last.as_str()) {
+        return true;
+    }
+    let words: Vec<&str> = base.split_whitespace().collect();
+    if words.len() >= 2 && words[words.len() - 1].bytes().all(|b| b.is_ascii_digit()) {
+        let prev = words[words.len() - 2].to_ascii_lowercase();
+        if prev == "exit" || prev == "exited" {
+            return true;
+        }
+        if words.len() >= 3 && prev == "code" && words[words.len() - 3].eq_ignore_ascii_case("exit") {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether `line` is an Antigravity task-box overflow row (`… 2 more`, `⋮ 3 more`, `+2 more`).
+fn agy_task_overflow_row(line: &str) -> bool {
+    let t = line.trim();
+    let Some(rest) = t.strip_prefix(['…', '⋮', '+']).or_else(|| t.strip_prefix("...")) else { return false };
+    let mut parts = rest.split_whitespace();
+    let Some(n) = parts.next() else { return false };
+    let Some(word) = parts.next() else { return false };
+    !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && word.eq_ignore_ascii_case("more")
+}
+
+/// Whether Antigravity's footer below its lowest rule advertises background tasks
+/// (`N task(s) · /tasks`, even when wrapped onto a second footer line).
+fn agy_footer_has_tasks(footer: &[&str]) -> bool {
+    let mut has_count = false;
+    let mut has_cmd = false;
+    for line in footer {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || agy_task_row_head(trimmed) {
+            continue;
+        }
+        for col in trimmed.split("  ") {
+            for seg in col.split(" · ") {
+                let seg = seg.trim().trim_matches('·').trim();
+                if let Some(num) = seg.strip_suffix(" task(s)")
+                    && !num.is_empty()
+                    && num.bytes().all(|b| b.is_ascii_digit())
+                    && num.parse::<u32>().is_ok_and(|n| n > 0)
+                {
+                    has_count = true;
+                }
+                if seg == "/tasks" {
+                    has_cmd = true;
+                }
+            }
+        }
+    }
+    has_count && has_cmd
+}
+
+/// Whether `inside` (rows between two Antigravity rules directly above a `N task(s) · /tasks`
+/// footer) has strictly the shape of Antigravity's background task box: one or more
+/// `● [HH:MM:SS] … <state>` rows (with optional indented wrapped continuations and an optional
+/// `… N more` overflow row), and nothing else.
+fn agy_task_box_inside(inside: &[&str]) -> bool {
+    let rows: Vec<&str> = inside.iter().copied().filter(|l| !l.trim().is_empty()).collect();
+    if rows.is_empty() || rows.len() > 24 {
+        return false;
+    }
+    let mut in_task = false;
+    let mut head_indent = 0usize;
+    let mut last_task_row: Option<&str> = None;
+    let mut task_count = 0usize;
+    for row in rows {
+        if agy_task_row_head(row) {
+            if let Some(prev) = last_task_row
+                && !agy_task_status_tail(prev)
+            {
+                return false;
+            }
+            in_task = true;
+            head_indent = row.bytes().take_while(|&b| b == b' ').count();
+            last_task_row = Some(row);
+            task_count += 1;
+            continue;
+        }
+        if !in_task {
+            return false;
+        }
+        if agy_task_overflow_row(row) {
+            if let Some(prev) = last_task_row
+                && !agy_task_status_tail(prev)
+            {
+                return false;
+            }
+            last_task_row = None;
+            in_task = false;
+            continue;
+        }
+        let indent = row.bytes().take_while(|&b| b == b' ').count();
+        let t = row.trim_start();
+        if indent > head_indent && !t.starts_with(['>', '!', ':']) {
+            last_task_row = Some(row);
+            continue;
+        }
+        return false;
+    }
+    task_count > 0 && last_task_row.is_none_or(agy_task_status_tail)
+}
+
+/// Antigravity's background task box directly under its input field:
+/// `────` / `● [HH:MM:SS] … running` (one or more task rows) / `────` above a footer carrying
+/// `N task(s) · /tasks`. Returns `(top_rule, bottom_rule)`.
+fn agy_trailing_task_box(lines: &[&str]) -> Option<(usize, usize)> {
+    let bottom = lines.iter().rposition(|l| agy_rule(l))?;
+    if !agy_footer_has_tasks(&lines[bottom + 1..]) {
+        return None;
+    }
+    let top = lines[..bottom].iter().rposition(|l| agy_rule(l))?;
+    agy_task_box_inside(&lines[top + 1..bottom]).then_some((top, bottom))
+}
+
+/// Rows used to read a prompt, dialog, or status. Antigravity's task commands
+/// can contain the words of a chooser. Keep the field's lower rule and the
+/// real footer, skipping the task rows and their lower rule.
+pub fn foreground_rows(agent: Agent, screen: &str) -> Vec<&str> {
+    let mut lines: Vec<&str> = screen.lines().collect();
+    if agent == Agent::Antigravity
+        && let Some((top, bottom)) = agy_trailing_task_box(&lines)
+    {
+        lines.drain(top + 1..=bottom);
+    }
+    lines
+}
+
+/// First row of Antigravity's footer under `field_bottom`: past its trailing task box when one
+/// sits immediately below the field, else right after `field_bottom`.
+fn agy_footer_start(lines: &[&str], field_bottom: usize) -> usize {
+    match agy_trailing_task_box(lines) {
+        Some((task_top, task_bottom)) if task_top == field_bottom => task_bottom + 1,
+        _ => field_bottom + 1,
+    }
+}
+
 /// Locates Antigravity's input field (`────` / `> …` / `────`) at the
 /// bottom of `lines`, returning `(top_rule, bottom_rule)` and whether it
 /// is its chat field (`>`; `!` is its shell mode's, `:` its search's).
 /// Pre-chat screens (such as its `"Welcome to the Antigravity CLI ... ⣷
 /// Signing in..."` startup splash) have no input field and return
-/// `None`. The upper rule is the nearest above the lower whose first
-/// line is a field's own: lines of dashes pasted into a draft, however
-/// many, are passed over. One reading for whoever asks where the field
-/// is ([`classify`], [`at_prompt`]): two that differed made a working
-/// agy idle.
+/// `None`. When Antigravity draws a background task box (`● [HH:MM:SS] …
+/// running` above a `N task(s) · /tasks` footer) immediately under the
+/// field, `bottom_rule` stops at the rule above that task box so the task
+/// box is never read as part of the field. The upper rule is the nearest
+/// above the lower whose first line is a field's own: lines of dashes
+/// pasted into a draft, however many, are passed over. One reading for
+/// whoever asks where the field is ([`classify`], [`at_prompt`]): two
+/// that differed made a working agy idle.
 fn agy_input_box(lines: &[&str]) -> Option<(usize, usize, bool)> {
-    let bottom = lines.iter().rposition(|l| agy_rule(l))?;
+    let bottom = agy_trailing_task_box(lines).map(|(task_top, _)| task_top).or_else(|| lines.iter().rposition(|l| agy_rule(l)))?;
     let mut under = bottom;
     // (No further up than a field is tall.)
     while bottom - under <= 60 {
@@ -299,7 +489,7 @@ pub struct AgyQuota {
 /// said too ([`AgyQuota::chooser`]): its choices are never the field, so nothing is typed
 /// there by the daemon's typed road, and the caller makes it a person's dialog.
 pub fn agy_quota_line(screen: &str) -> Option<AgyQuota> {
-    let lines: Vec<&str> = screen.lines().collect();
+    let lines = foreground_rows(Agent::Antigravity, screen);
     // (The screen's width, as its widest rule (its field's) says it: a row as wide was cut
     // there by the terminal, mid-word maybe, and runs on into the next with no space.)
     let width = lines.iter().filter(|l| agy_rule(l)).map(|l| l.trim_end().chars().count()).max();
@@ -319,7 +509,8 @@ pub fn agy_quota_line(screen: &str) -> Option<AgyQuota> {
     }
     // (Else its chat field, at rest, with nothing but its line's own rows above it.)
     let (top, bottom, chat) = agy_input_box(&lines)?;
-    if !chat || lines[bottom + 1..].iter().any(|l| agy_work_hint(l)) {
+    let footer_from = agy_footer_start(&lines, bottom);
+    if !chat || lines[footer_from..].iter().any(|l| agy_work_hint(l)) {
         return None;
     }
     let at = lines[..top].iter().rposition(|l| l.starts_with('⚠'))?;
@@ -336,7 +527,7 @@ pub fn agy_quota_line(screen: &str) -> Option<AgyQuota> {
 /// field's rules and its footer onto two rows each, and cuts its line where it ends: what
 /// a person's view in the app does to it), so that nothing is typed into it meanwhile.
 pub fn agy_quota_stands(screen: &str) -> bool {
-    let lines: Vec<&str> = screen.lines().collect();
+    let lines = foreground_rows(Agent::Antigravity, screen);
     let Some(at) = lines.iter().rposition(|l| l.starts_with('⚠')) else { return false };
     let Some((_, end)) = agy_quota_said(&lines, at, None) else { return false };
     let after = &lines[end..];
@@ -380,7 +571,7 @@ fn agy_quota_said(lines: &[&str], at: usize, width: Option<usize>) -> Option<(St
 /// Its status line says "Signing in" and no more ("⠋ Designing
 /// interfaces" has the letters, "⠋ Signing invoices" the start).
 pub fn is_agy_signing_in(screen: &str) -> bool {
-    let lines: Vec<&str> = screen.lines().collect();
+    let lines = foreground_rows(Agent::Antigravity, screen);
     if agy_input_box(&lines).is_some() {
         return false;
     }
@@ -553,7 +744,15 @@ pub fn trust_says_no(label: &str) -> bool {
 /// none of them is one. For whoever is told of the box: "dialog redrawing"
 /// was all that was said of one that stood for minutes (BUG-45).
 pub fn unread_box_question(screen: &str) -> Option<String> {
-    screen.lines().rev().filter(|l| !l.trim().is_empty()).take(24).map(|l| l.trim().trim_start_matches(['│', '┃']).trim()).find_map(|t| {
+    unread_box_question_in(screen.lines().rev())
+}
+
+pub fn unread_box_question_for(agent: Agent, screen: &str) -> Option<String> {
+    unread_box_question_in(foreground_rows(agent, screen).into_iter().rev())
+}
+
+fn unread_box_question_in<'a>(rows: impl Iterator<Item = &'a str>) -> Option<String> {
+    rows.filter(|l| !l.trim().is_empty()).take(24).map(|l| l.trim().trim_start_matches(['│', '┃']).trim()).find_map(|t| {
         let tl = t.to_ascii_lowercase();
         (tl.ends_with('?') && (tl.starts_with("do you want to ") || tl.starts_with("would you like to ") || tl.starts_with("run this command") || tl.starts_with("allow "))).then(|| t.to_owned())
     })
@@ -566,10 +765,14 @@ pub fn unread_box_question(screen: &str) -> Option<String> {
 /// spinner or idle chat prompt, nor on a genuine non-approval chooser
 /// (`Which database?` or a plan chooser with an actual `Keep planning` choice).
 pub fn has_approval_fragment(agent: Agent, screen: &str) -> bool {
-    if parse_folder_trust(screen).is_some() || parse_approval(agent, screen).is_some() {
+    let lines = foreground_rows(agent, screen);
+    if parse_folder_trust_rows(&lines).is_some() || parse_tool_approval_rows(agent, &lines).is_some() {
         return false;
     }
-    let lines: Vec<&str> = screen.lines().collect();
+    approval_fragment_in(agent, &lines)
+}
+
+fn approval_fragment_in(agent: Agent, lines: &[&str]) -> bool {
     let non_empty: Vec<&str> = lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
     let tail_joined = |n: usize| -> String {
         let start = non_empty.len().saturating_sub(n);
@@ -579,9 +782,9 @@ pub fn has_approval_fragment(agent: Agent, screen: &str) -> bool {
     let bottom6 = tail_joined(6);
     let navigated = bottom10.contains("↑/↓ navigate") || agent == Agent::Antigravity;
     let marks: &[char] = if navigated { &['❯', '›', '>'] } else { &['❯', '›'] };
-    let prompt_idxs = prompt_line_indices(agent, &lines);
-    let input_spans = ruled_input_box_spans(&lines);
-    let agy_box = (agent == Agent::Antigravity).then(|| agy_input_box(&lines)).flatten();
+    let prompt_idxs = prompt_line_indices(agent, lines);
+    let input_spans = ruled_input_box_spans(lines);
+    let agy_box = (agent == Agent::Antigravity).then(|| agy_input_box(lines)).flatten();
     let bottom_input_box_top = agy_box.map(|(t, _, _)| t).or_else(|| input_spans.last().map(|&(t, _)| t));
     // For unruled screens (e.g. Codex), the bottom active prompt line also
     // bounds historical scrollback so echoed `› 1. Yes` above an idle `› `
@@ -805,17 +1008,14 @@ pub fn has_approval_fragment(agent: Agent, screen: &str) -> bool {
 /// prose (e.g. `"Do you want to keep the old API?"` or `"esc to cancel"`
 /// in docs or test logs) is never misclassified as `Blocked` or `Working`.
 pub fn classify(agent: Agent, screen: &str) -> State {
-    let non_empty: Vec<&str> = screen.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    let tail_joined = |n: usize| -> String {
-        let start = non_empty.len().saturating_sub(n);
-        non_empty[start..].join("\n").to_ascii_lowercase()
-    };
     if agent == Agent::Antigravity {
         // (A question of its own has its foot, a folder's trust among
         // them, or its box. Its words alone in a draft, "> Yes, I trust
         // this folder", are no question: read as one here, Auto Approve
         // sent the draft. A code review, 2026-11-27.)
-        if non_empty.iter().rev().take(8).any(|l| agy_chooser_foot(l)) || parse_approval(agent, screen).is_some() || has_approval_fragment(agent, screen) {
+        let rows = foreground_rows(agent, screen);
+        let chooser = rows.iter().rev().filter(|l| !l.trim().is_empty()).take(8).any(|l| agy_chooser_foot(l));
+        if chooser || parse_folder_trust_rows(&rows).is_some() || parse_tool_approval_rows(agent, &rows).is_some() || approval_fragment_in(agent, &rows) {
             return State::Blocked;
         }
         // Its work is read round its input field alone (`agy_input_box`):
@@ -831,10 +1031,16 @@ pub fn classify(agent: Agent, screen: &str) -> State {
         let Some((top, bottom, chat)) = agy_input_box(&lines) else {
             return State::Idle;
         };
-        let hinted = chat && lines[bottom + 1..].iter().any(|l| agy_work_hint(l));
+        let footer_from = agy_footer_start(&lines, bottom);
+        let hinted = chat && lines[footer_from..].iter().any(|l| agy_work_hint(l));
         let spinning = agy_spinner_above(&lines, top);
         return if hinted || spinning { State::Working } else { State::Idle };
     }
+    let non_empty: Vec<&str> = screen.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let tail_joined = |n: usize| -> String {
+        let start = non_empty.len().saturating_sub(n);
+        non_empty[start..].join("\n").to_ascii_lowercase()
+    };
     if parse_folder_trust(screen).is_some() || parse_approval(agent, screen).is_some() {
         return State::Blocked;
     }
@@ -1586,7 +1792,7 @@ pub fn approvable_for(agent: Agent, screen: &str) -> Option<Ask> {
     if feedback_draft_in_front(agent, screen) || parse_survey(agent, screen).is_some() || has_strong_survey_fragment(agent, screen) {
         return None;
     }
-    if let Some(trust) = parse_folder_trust(screen) {
+    if let Some(trust) = parse_folder_trust_for(agent, screen) {
         return trust_ask(&trust);
     }
     let asked = parse_approval(agent, screen)?;
@@ -1621,7 +1827,7 @@ pub fn approvable_for(agent: Agent, screen: &str) -> Option<Ask> {
 /// 2026-11-27). One pass over the rows and nothing parsed: asked of every
 /// reading, it costs that (`the_cost_of_reading_a_box`).
 pub fn question_above(agent: Agent, bottom: &str) -> bool {
-    let lines: Vec<&str> = bottom.lines().collect();
+    let lines = foreground_rows(agent, bottom);
     let answer = |l: &str| {
         let t = l.trim_start().trim_start_matches(['❯', '›', '>']).trim_start();
         t.split_once(". ").is_some_and(|(n, rest)| !n.is_empty() && n.len() <= 2 && n.bytes().all(|b| b.is_ascii_digit()) && !rest.trim().is_empty())
@@ -1732,12 +1938,14 @@ pub struct Survey {
 /// after the other at the screen's foot, each from its line's start. (A
 /// message that quotes the survey in its prose isn't one.)
 pub fn parse_survey(agent: Agent, screen: &str) -> Option<Survey> {
+    let lines: Vec<&str> = screen.lines().collect();
+    if agent == Agent::Antigravity {
+        return parse_agy_survey(&lines);
+    }
     let (asks, first, last) = match agent {
         Agent::Claude => ("How is Claude doing this session?", "1: Bad", "0: Dismiss"),
-        Agent::Antigravity => ("How's the CLI experience so far?", "[1] Good", "[0] Skip"),
-        Agent::Codex => return None,
+        Agent::Antigravity | Agent::Codex => return None,
     };
-    let lines: Vec<&str> = screen.lines().collect();
     let input_spans = ruled_input_box_spans(&lines);
     let foot: Vec<&str> = lines.iter().enumerate().rev().filter(|(i, l)| !l.trim().is_empty() && !line_in_spans(*i, &input_spans)).take(12).map(|(_, l)| *l).collect();
     foot.windows(2).find_map(|pair| {
@@ -1746,6 +1954,86 @@ pub fn parse_survey(agent: Agent, screen: &str) -> Option<Survey> {
         let question = pair[1].trim().trim_start_matches(['●', '•', '*']).trim();
         (choices.starts_with(first) && choices.ends_with(last) && question.starts_with(asks)).then(|| Survey { question: question.to_owned(), dismiss: "0" })
     })
+}
+
+/// Antigravity's feedback survey at the foot of `lines`, replacing its input box:
+/// `How's the CLI experience so far? Help us improve:` directly above
+/// `[1] Good  [2] Fine  [3] Bad  [0] Skip`, followed by nothing or Antigravity's
+/// own rules/footer chrome. Returns `None` whenever Antigravity's ruled input box
+/// is on screen (an answer quoting those lines above its prompt, or a draft holding
+/// them, is never a live survey).
+fn parse_agy_survey(lines: &[&str]) -> Option<Survey> {
+    if agy_input_box(lines).is_some() {
+        return None;
+    }
+    fn strip_box(line: &str) -> &str {
+        let t = line.trim();
+        t.strip_prefix('│').and_then(|rest| rest.strip_suffix('│')).map_or(t, str::trim)
+    }
+    let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let agy_footer = |line: &str| -> bool {
+        if drawn_only(line) || agy_work_hint(line) {
+            return true;
+        }
+        if agy_chooser_foot(line) {
+            return false;
+        }
+        let t = line.trim();
+        if t.starts_with(['●', '•', '*', '>', '"', '\'', '`']) {
+            return false;
+        }
+        let low = t.to_ascii_lowercase();
+        low.starts_with("? for shortcuts") || low.starts_with("esc to ") || (t.contains(" · ") && !t.contains(". "))
+    };
+    let scan_lines = agy_trailing_task_box(lines).map_or(lines, |(task_top, _)| &lines[..task_top]);
+    let non_empty: Vec<&str> = scan_lines.iter().copied().filter(|l| !l.trim().is_empty()).collect();
+    let end = non_empty.len();
+    let (mut footer_rows, mut border_rows) = (0usize, 0usize);
+    let mut choices_idx = None;
+    for i in (0..end).rev() {
+        let line = non_empty[i];
+        if norm(strip_box(line)) == "[1] Good [2] Fine [3] Bad [0] Skip" {
+            choices_idx = Some(i);
+            break;
+        }
+        if !agy_footer(line) {
+            return None;
+        }
+        if drawn_only(line) {
+            border_rows += 1;
+            if border_rows > 2 {
+                return None;
+            }
+        } else {
+            footer_rows += 1;
+            if footer_rows > 2 {
+                return None;
+            }
+        }
+    }
+    let idx = choices_idx?;
+    if idx == 0 {
+        return None;
+    }
+    let is_question = |q: &str| q == "How's the CLI experience so far? Help us improve:" || q == "How's the CLI experience so far?";
+    let q1 = strip_box(non_empty[idx - 1]);
+    // Never strip bullet or quote prefixes (`●`, `•`, `*`, `>`, `"`, `'`, `` ` ``): an
+    // assistant message quoting the survey's question line must never match.
+    let q1_norm = norm(q1);
+    if is_question(&q1_norm) {
+        return Some(Survey { question: q1_norm, dismiss: "0" });
+    }
+    // Narrow-pane wrap of the exact question across two consecutive lines directly above choices.
+    if idx >= 2 && !q1.starts_with(['●', '•', '*', '>', '"', '\'', '`']) {
+        let q2 = strip_box(non_empty[idx - 2]);
+        if !q2.starts_with(['●', '•', '*', '>', '"', '\'', '`']) {
+            let joined = norm(&format!("{q2} {q1}"));
+            if is_question(&joined) {
+                return Some(Survey { question: joined, dismiss: "0" });
+            }
+        }
+    }
+    None
 }
 
 /// True when the screen's foot contains independent survey evidence outside
@@ -1759,7 +2047,7 @@ pub fn has_strong_survey_fragment(agent: Agent, screen: &str) -> bool {
         Agent::Antigravity => ("How's the CLI experience so far?", "[1] Good", "[2]", "[0] Skip"),
         Agent::Codex => return false,
     };
-    let lines: Vec<&str> = screen.lines().collect();
+    let lines = foreground_rows(agent, screen);
     let input_spans = ruled_input_box_spans(&lines);
     let mut seen = 0usize;
     for (i, line) in lines.iter().enumerate().rev() {
@@ -1795,7 +2083,7 @@ pub fn has_survey_fragment(agent: Agent, screen: &str) -> bool {
         Agent::Antigravity => ("[1] Good", "[0] Skip", 3usize),
         Agent::Codex => return false,
     };
-    let lines: Vec<&str> = screen.lines().collect();
+    let lines = foreground_rows(agent, screen);
     let input_spans = ruled_input_box_spans(&lines);
     let mut seen = 0usize;
     for (i, line) in lines.iter().enumerate().rev() {
@@ -2517,7 +2805,16 @@ fn confirm_foot_under(lines: &[&str], last: usize) -> bool {
 /// directory-trust safety dialog and reports exact cursor & trust indices.
 pub fn parse_folder_trust(screen: &str) -> Option<FolderTrustPrompt> {
     let lines: Vec<&str> = screen.lines().collect();
-    let input_spans = ruled_input_box_spans(&lines);
+    parse_folder_trust_rows(&lines)
+}
+
+/// Read a folder-trust dialog in the foreground of a known harness.
+pub fn parse_folder_trust_for(agent: Agent, screen: &str) -> Option<FolderTrustPrompt> {
+    parse_folder_trust_rows(&foreground_rows(agent, screen))
+}
+
+fn parse_folder_trust_rows(lines: &[&str]) -> Option<FolderTrustPrompt> {
+    let input_spans = ruled_input_box_spans(lines);
     let in_draft_box = |i: usize, trimmed: &str| trimmed.starts_with("│ >") || trimmed.starts_with("│ ❯") || line_in_spans(i, &input_spans);
 
     // Evaluate trust headers and questions strictly OUTSIDE any ruled chat
@@ -2604,7 +2901,7 @@ pub fn parse_folder_trust(screen: &str) -> Option<FolderTrustPrompt> {
     // daemon trusts by itself. Unread, it was taken for a nameless question, and an agent's
     // keys could answer it.)
     let pair = |yes: &str, no: &str| choices.iter().any(|(_, _, c)| normalize_choice_text(c).starts_with(yes)) && choices.iter().any(|(_, _, c)| normalize_choice_text(c) == no);
-    let cut_short = !asked && (pair("yes, i trust this folder", "no, exit") || pair(CODEX_TRUST_YES, CODEX_TRUST_NO)) && confirm_foot_under(&lines, last_choice_idx);
+    let cut_short = !asked && (pair("yes, i trust this folder", "no, exit") || pair(CODEX_TRUST_YES, CODEX_TRUST_NO)) && confirm_foot_under(lines, last_choice_idx);
     if !has_no || !(asked || cut_short) {
         return None;
     }
@@ -2719,16 +3016,21 @@ pub fn parse_folder_trust(screen: &str) -> Option<FolderTrustPrompt> {
 /// Unlike `approvable()`, returns choices even when the cursor is not on choice 1, and labels
 /// each choice semantically (`Once`, `AllowSession`, `DontAskAgain`, `SwitchMode`, `No`, `Other`).
 pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
-    if parse_folder_trust(screen).is_some() {
+    let lines = foreground_rows(agent, screen);
+    if parse_folder_trust_rows(&lines).is_some() {
         return None;
     }
+    parse_tool_approval_rows(agent, &lines)
+}
+
+fn parse_tool_approval_rows(agent: Agent, lines: &[&str]) -> Option<ApprovalPrompt> {
     // (Its countdown, where its CLI shows one, is read and set aside
     // first: it is no part of the box, its command, its last answer or
     // its key, which would otherwise change with every second of it.)
-    let all: Vec<&str> = screen.lines().collect();
-    // (Claude Code's alone: another CLI's box keeps every row it shows.)
-    let (lines, auto_block_secs) = if agent == Agent::Claude { without_auto_block(&all) } else { (all.clone(), None) };
-    let navigated = screen.contains("↑/↓ Navigate") || agent == Agent::Antigravity;
+    // (Claude Code alone draws the countdown.)
+    let (without_countdown, auto_block_secs) = if agent == Agent::Claude { without_auto_block(lines) } else { (Vec::new(), None) };
+    let lines = if agent == Agent::Claude { &without_countdown } else { lines };
+    let navigated = agent == Agent::Antigravity || lines.iter().any(|line| line.contains("↑/↓ Navigate"));
     let marks: &[char] = if navigated { &['❯', '›', '>'] } else { &['❯', '›'] };
     let parse_numbered = |raw: &str| -> Option<(bool, u32, String)> {
         let t = raw.trim();
@@ -3204,6 +3506,52 @@ fn codex_wait_menu(rows: &[&str]) -> Option<String> {
     Some(format!("{says} [no answer is needed: Codex keeps waiting. Return would choose \"{marked}\"]"))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CodexFasterModelPicker {
+    /// The PTY has drawn the numbered list. Wait for the rest before pressing a key.
+    Drawing,
+    /// Every word and the selection mark are visible.
+    Complete,
+}
+
+/// Codex 0.177.1's faster-model picker at the foot of its active screen.
+pub fn codex_faster_model_picker(screen: &str) -> Option<CodexFasterModelPicker> {
+    const PICKER: &str = concat!(
+        "Giving this request a little extra thought If you'd rather not wait, retry with a faster model. It may be less capable of handling complex requests. ",
+        "1. Retry with a faster model 2. Dismiss and keep waiting 3. Learn more ",
+        "No action is required. Codex will keep waiting, and this menu will close when the response is ready.",
+    );
+    let start = screen.rfind("Giving this request")?;
+    if !screen[..start].rsplit('\n').next()?.trim().is_empty() {
+        return None;
+    }
+    let mut marks = 0;
+    let mut choices = Vec::new();
+    let mut text = String::new();
+    for line in screen[start..].lines().map(str::trim).filter(|line| !line.is_empty()) {
+        let row = if let Some(choice) = line.strip_prefix('›') {
+            marks += 1;
+            choice.trim_start()
+        } else {
+            line
+        };
+        if let Some((number @ ("1" | "2" | "3"), _)) = row.split_once(". ") {
+            choices.push(number);
+        } else if row != line {
+            return None;
+        }
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        text.push_str(row);
+    }
+    match (marks, choices.as_slice()) {
+        (1, ["1", "2", "3"]) if text == PICKER => Some(CodexFasterModelPicker::Complete),
+        (1, ["1", "2"] | ["1", "2", "3"]) if PICKER.starts_with(&text) => Some(CodexFasterModelPicker::Drawing),
+        _ => None,
+    }
+}
+
 /// The questions a Codex asks while its turn goes on (0.172's
 /// `request_user_input_async`: it works on and keeps them "pending"),
 /// as its screen has them, in either of two shapes (drawn here as its
@@ -3373,7 +3721,8 @@ pub fn codex_questions(screen: &str) -> Option<CodexQuestions> {
 /// Detects whether a genuine interactive question / non-approval chooser is active on screen
 /// (never fires on transient `"esc to cancel"`, idle prompt lines, or prose mentioning `"enter to confirm"`).
 pub fn parse_question(agent: Agent, screen: &str) -> Option<String> {
-    if let Some(trust) = parse_folder_trust(screen) {
+    let lines = foreground_rows(agent, screen);
+    if let Some(trust) = parse_folder_trust_rows(&lines) {
         return Some(match trust.folder {
             Some(f) => format!("Trust folder {f}?"),
             None => "Trust this folder?".into(),
@@ -3387,10 +3736,9 @@ pub fn parse_question(agent: Agent, screen: &str) -> Option<String> {
     {
         return Some(asked.describe());
     }
-    if parse_approval(agent, screen).is_some() || has_approval_fragment(agent, screen) {
+    if parse_tool_approval_rows(agent, &lines).is_some() || approval_fragment_in(agent, &lines) {
         return None;
     }
-    let lines: Vec<&str> = screen.lines().collect();
     let non_empty: Vec<&str> = lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
     if agent == Agent::Codex
         && let Some(menu) = codex_wait_menu(&non_empty)
@@ -3454,7 +3802,7 @@ pub fn parse_api_error(agent: Agent, screen: &str) -> Option<String> {
     if classify(agent, screen) == State::Working {
         return None;
     }
-    let lines: Vec<&str> = screen.lines().collect();
+    let lines = foreground_rows(agent, screen);
     let prompt_idxs = prompt_line_indices(agent, &lines);
     let mut seen_non_chrome = 0usize;
     for (idx, raw) in lines.iter().enumerate().rev() {
@@ -3517,8 +3865,15 @@ pub fn parse_api_error(agent: Agent, screen: &str) -> Option<String> {
 
 /// Parses usage percentage and rate-limit banners from an agent's live screen footer/status bar.
 pub fn parse_usage(screen: &str) -> Option<UsageInfo> {
-    let tail: Vec<&str> = screen.lines().rev().map(str::trim).filter(|l| !l.is_empty()).take(6).collect();
-    for line in tail {
+    parse_usage_in(screen.lines().rev())
+}
+
+pub fn parse_usage_for(agent: Agent, screen: &str) -> Option<UsageInfo> {
+    parse_usage_in(foreground_rows(agent, screen).into_iter().rev())
+}
+
+fn parse_usage_in<'a>(rows: impl Iterator<Item = &'a str>) -> Option<UsageInfo> {
+    for line in rows.map(str::trim).filter(|l| !l.is_empty()).take(6) {
         let low = line.to_ascii_lowercase();
         let is_limit_hit = low.contains("you've hit your limit")
             || low.contains("hit your usage limit")
@@ -5203,6 +5558,171 @@ mod tests {
         assert!(parse_survey(Agent::Claude, "● Ratings:\n  1: Bad    2: Fine   3: Good   0: Dismiss\n❯ ").is_none());
         let far = format!("{claude}\n{}", (0..14).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n"));
         assert!(parse_survey(Agent::Claude, &far).is_none());
+    }
+
+    #[test]
+    fn antigravity_survey_matches_own_lines_and_rejects_quoting_answers() {
+        let rule = "─".repeat(60);
+        let survey_lines = " How's the CLI experience so far? Help us improve:\n [1] Good  [2] Fine  [3] Bad  [0] Skip";
+        // Bare survey at end of turn, with idle footer, with working footer, ruled, and narrow-wrapped.
+        for live in [
+            format!("● Done.\n{survey_lines}\n"),
+            format!("  Done.\n{survey_lines}\n? for shortcuts                auto · Gemini 4 Neon · xhigh\n"),
+            format!("● Bash(jato test)\n{survey_lines}\nesc to cancel · accept-edits · Gemini 4 Neon · xhigh\n"),
+            format!("  Done.\n{rule}\n{survey_lines}\n{rule}\n? for shortcuts · auto · Gemini 4 Neon\n"),
+            "  Done.\n How's the CLI experience so far?\n Help us improve:\n [1] Good  [2] Fine  [3] Bad  [0] Skip\n".to_owned(),
+        ] {
+            let found = parse_survey(Agent::Antigravity, &live).unwrap_or_else(|| panic!("expected Antigravity survey:\n{live}"));
+            assert_eq!(found.dismiss, "0");
+            assert!(!at_prompt(Agent::Antigravity, &live));
+        }
+        // Verbatim quote above Antigravity's idle or working input box, or inside a draft: never a survey.
+        let idle_quoting = format!(
+            "  Antigravity sometimes shows:\n{survey_lines}\n{rule}\n> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)\n{rule}\n? for shortcuts                                 auto · Gemini 4 Neon · xhigh\n"
+        );
+        assert!(parse_survey(Agent::Antigravity, &idle_quoting).is_none());
+        assert!(at_prompt(Agent::Antigravity, &idle_quoting));
+        let working_quoting = format!(
+            "  Antigravity sometimes shows:\n{survey_lines}\n{rule}\n> \n{rule}\nesc to cancel                                   auto · Gemini 4 Neon · xhigh\n"
+        );
+        assert!(parse_survey(Agent::Antigravity, &working_quoting).is_none());
+        let draft_quoting = format!("{rule}\n> How's the CLI experience so far? Help us improve:\n  [1] Good  [2] Fine  [3] Bad  [0] Skip\n{rule}\n? for shortcuts\n");
+        assert!(parse_survey(Agent::Antigravity, &draft_quoting).is_none());
+        // Bulleted, markdown-quoted, fenced with trailing prose, partial choices, or above a chooser: never a survey.
+        for not_survey in [
+            "● How's the CLI experience so far? Help us improve:\n  [1] Good  [2] Fine  [3] Bad  [0] Skip\n",
+            "> How's the CLI experience so far? Help us improve:\n> [1] Good  [2] Fine  [3] Bad  [0] Skip\n",
+            "```\n How's the CLI experience so far? Help us improve:\n [1] Good  [2] Fine  [3] Bad  [0] Skip\n```\nEsc dismissed it.\n",
+            " How's the CLI experience so far? Help us improve:\n [1] Good ... [0] Skip\n",
+            " How's the CLI experience so far? Help us improve:\n [1] Good  [2] Fine  [3] Bad  [0] Skip\n> 1. Yes\n↑/↓ Navigate · enter Select\n",
+        ] {
+            assert!(parse_survey(Agent::Antigravity, not_survey).is_none(), "false positive:\n{not_survey}");
+        }
+    }
+
+    #[test]
+    fn antigravity_task_box_under_field_is_not_part_of_field() {
+        let rule = "─".repeat(60);
+        let footer1 = "? for shortcuts      auto · Gemini 4 Neon · xhigh · 1 task(s) · /tasks";
+        let footer2 = "? for shortcuts      auto · Gemini 4 Neon · xhigh · 2 task(s) · /tasks";
+        let task1 = "  ● [22:12:22] /var/tmp/olo-armada-lead/slot-run build … running";
+        let task2 = "  ✓ [22:11:05] jato check -p olo-armada-core … done";
+
+        // 1. Empty field (bare `>` and mode hint) over a task box with 1 task and with 2 tasks:
+        //    empty field, at_prompt true, field_rows excludes the task box, not a survey.
+        for (prompt, tasks, footer) in [
+            (">", task1.to_owned(), footer1),
+            ("> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)", task1.to_owned(), footer1),
+            (">", format!("{task1}\n{task2}"), footer2),
+            ("> ", format!("{task1}\n  ✗ [22:10:01] cargo test … failed"), footer2),
+        ] {
+            let screen = format!("● Started build.\n{rule}\n{prompt}\n{rule}\n{tasks}\n{rule}\n{footer}\n");
+            assert_eq!(classify(Agent::Antigravity, &screen), State::Idle, "not Idle:\n{screen}");
+            assert!(at_prompt(Agent::Antigravity, &screen), "not at_prompt:\n{screen}");
+            assert!(field_empty(Agent::Antigravity, &screen), "not field_empty:\n{screen}");
+            assert!(field_empty_drawn(Agent::Antigravity, &screen, &screen), "not field_empty_drawn:\n{screen}");
+            assert_eq!(field_rows(Agent::Antigravity, &screen), Some((1, 3)), "field_rows included task box:\n{screen}");
+            assert_eq!(field_span(Agent::Antigravity, &screen), Some((1, 3)));
+            assert!(parse_survey(Agent::Antigravity, &screen).is_none());
+            if prompt.trim() == ">" {
+                assert_eq!(field_text(Agent::Antigravity, &screen).as_deref(), Some(""));
+            }
+        }
+
+        // 2. Working footer under a task box still classifies as Working, while a task command
+        //    mentioning "esc to cancel" under an idle footer stays Idle.
+        let working_task = format!(
+            "● Working.\n{rule}\n>\n{rule}\n{task1}\n{rule}\nesc to cancel        auto · Gemini 4 Neon · xhigh · 1 task(s) · /tasks\n"
+        );
+        assert_eq!(classify(Agent::Antigravity, &working_task), State::Working);
+        assert!(!at_prompt(Agent::Antigravity, &working_task));
+        let cmd_with_cancel = format!(
+            "● Done.\n{rule}\n>\n{rule}\n  ✗ [22:12:22] grep \"esc to cancel\" src/ … failed\n{rule}\n{footer1}\n"
+        );
+        assert_eq!(classify(Agent::Antigravity, &cmd_with_cancel), State::Idle);
+        assert!(at_prompt(Agent::Antigravity, &cmd_with_cancel));
+        assert!(field_empty(Agent::Antigravity, &cmd_with_cancel));
+
+        // 3. A draft over a task box (single-line, multi-line, and containing a row of dashes):
+        //    read whole without the task box.
+        let draft_over_task = format!("● Done.\n{rule}\n> check the logs\nand run clippy\n{rule}\n{task1}\n{rule}\n{footer1}\n");
+        assert!(at_prompt(Agent::Antigravity, &draft_over_task));
+        assert!(!field_empty(Agent::Antigravity, &draft_over_task));
+        assert!(!field_empty_drawn(Agent::Antigravity, &draft_over_task, &draft_over_task));
+        assert_eq!(field_text(Agent::Antigravity, &draft_over_task).as_deref(), Some("check the logs\nand run clippy"));
+        assert_eq!(field_rows(Agent::Antigravity, &draft_over_task), Some((1, 4)));
+
+        let dashed_draft_over_task = format!("● Done.\n{rule}\n> part one\n{rule}\npart two\n{rule}\n{task1}\n{rule}\n{footer1}\n");
+        assert!(at_prompt(Agent::Antigravity, &dashed_draft_over_task));
+        assert!(!field_empty(Agent::Antigravity, &dashed_draft_over_task));
+        assert_eq!(field_text(Agent::Antigravity, &dashed_draft_over_task).as_deref(), Some(format!("part one\n{rule}\npart two").as_str()));
+        assert_eq!(field_rows(Agent::Antigravity, &dashed_draft_over_task), Some((1, 5)));
+
+        // 4. A real draft holding a row of dashes with NO task box (even pasting a task-looking
+        //    line below the dashes without a `N task(s) · /tasks` footer): unchanged.
+        let dashed_draft = format!("● Done.\n{rule}\n> heading\n{rule}\nbody line\n{rule}\n? for shortcuts      auto · Gemini 4 Neon · xhigh\n");
+        assert!(at_prompt(Agent::Antigravity, &dashed_draft));
+        assert!(!field_empty(Agent::Antigravity, &dashed_draft));
+        assert_eq!(field_text(Agent::Antigravity, &dashed_draft).as_deref(), Some(format!("heading\n{rule}\nbody line").as_str()));
+        assert_eq!(field_rows(Agent::Antigravity, &dashed_draft), Some((1, 5)));
+
+        let pasted_task_in_draft = format!("● Done.\n{rule}\n>\n{rule}\n{task1}\n{rule}\n? for shortcuts      auto · Gemini 4 Neon · xhigh\n");
+        assert!(at_prompt(Agent::Antigravity, &pasted_task_in_draft));
+        assert!(!field_empty(Agent::Antigravity, &pasted_task_in_draft), "fake task line without footer must stay part of draft");
+        assert_eq!(field_rows(Agent::Antigravity, &pasted_task_in_draft), Some((1, 5)));
+
+        // 5. Callers: survey quoting above field+task box returns None; live survey over a task
+        //    box still matches; approval box over a task box still classifies Blocked.
+        let quoted_survey_over_task = format!(
+            "  Antigravity sometimes shows:\n How's the CLI experience so far? Help us improve:\n [1] Good  [2] Fine  [3] Bad  [0] Skip\n{rule}\n>\n{rule}\n{task1}\n{rule}\n{footer1}\n"
+        );
+        assert!(parse_survey(Agent::Antigravity, &quoted_survey_over_task).is_none());
+        assert!(at_prompt(Agent::Antigravity, &quoted_survey_over_task));
+        assert!(field_empty(Agent::Antigravity, &quoted_survey_over_task));
+
+        let live_survey_over_task = format!(
+            "● Done.\n How's the CLI experience so far? Help us improve:\n [1] Good  [2] Fine  [3] Bad  [0] Skip\n{rule}\n{task1}\n{rule}\n{footer1}\n"
+        );
+        assert_eq!(parse_survey(Agent::Antigravity, &live_survey_over_task).expect("survey over task box").dismiss, "0");
+        assert!(!at_prompt(Agent::Antigravity, &live_survey_over_task));
+
+        let approval_over_task = format!(
+            "● Bash(cargo test)\n{rule}\nRun this command?\n> 1. Yes, run command\n  2. No, cancel\n  ↑/↓ Navigate · enter Select\n{rule}\n{task1}\n{rule}\n{footer1}\n"
+        );
+        assert_eq!(classify(Agent::Antigravity, &approval_over_task), State::Blocked);
+        assert!(!at_prompt(Agent::Antigravity, &approval_over_task));
+        assert!(parse_approval(Agent::Antigravity, &approval_over_task).is_some());
+    }
+
+    const AGY_CHOOSER_WORDS_IN_TASK: &str = "  ● [22:12:22] printf ' Enter to select · esc to cancel\n    Do you want to proceed?\n    ❯ 1. Yes\n    ↑/↓ Navigate ·' … running";
+
+    #[test]
+    fn antigravity_task_box_words_do_not_open_a_chooser() {
+        let rule = "─".repeat(60);
+        let screen = format!(
+            "● Done.\n{rule}\n>\n{rule}\n{AGY_CHOOSER_WORDS_IN_TASK}\n{rule}\n? for shortcuts · 1 task(s) · /tasks\n"
+        );
+        let agy = Agent::Antigravity;
+        assert_eq!(classify(agy, &screen), State::Idle);
+        assert!(at_prompt(agy, &screen));
+        assert!(parse_question(agy, &screen).is_none());
+        assert!(parse_approval(agy, &screen).is_none());
+        assert!(!has_approval_fragment(agy, &screen));
+        assert!(!question_above(agy, &screen));
+    }
+
+    #[test]
+    fn antigravity_approval_over_task_box_keeps_its_own_question_and_choices() {
+        let rule = "─".repeat(60);
+        let screen = format!(
+            "{rule}\nRun this command?\n> 1. Yes, run command\n  2. No, cancel\n  ↑/↓ Navigate · enter Select\n{rule}\n{AGY_CHOOSER_WORDS_IN_TASK}\n{rule}\n? for shortcuts · 1 task(s) · /tasks\n"
+        );
+        let agy = Agent::Antigravity;
+        assert_eq!(classify(agy, &screen), State::Blocked);
+        assert!(!at_prompt(agy, &screen));
+        let approval = parse_approval(agy, &screen).expect("approval above the task box");
+        assert_eq!(approval.question, "Run this command?");
+        assert_eq!(approval.choices.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), ["Yes, run command", "No, cancel"]);
     }
 
     /// The words of a failure, where an agent that says it failed has them on its screen.

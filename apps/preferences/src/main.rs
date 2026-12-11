@@ -266,6 +266,11 @@ impl Prefs {
         // One window per panel: bring an open one forward.
         if let Some(w) = self.windows.iter().find(|w| w.panel() == Some(panel)) {
             w.raise();
+            if panel == Panel::About
+                && let Shown::Panel(_, w) = w
+            {
+                w.messenger().send(PanelMsg::RefreshAbout);
+            }
             return;
         }
         // As tall as what it shows needs (its size at least), and no
@@ -352,7 +357,10 @@ impl Prefs {
 
     fn message(&mut self, msg: Msg) {
         match msg {
-            Msg::Settings(s) => {
+            Msg::Settings(mut s) => {
+                // Undo must send Off when the previous settings omitted the
+                // field, or the server keeps the key the user just chose.
+                s.keyboard.drag_windows.get_or_insert(olo_protocol::DragKey::Off);
                 // The first copy is also what Revert goes back to.
                 if self.settings.is_none() {
                     for w in &self.windows {
@@ -455,6 +463,9 @@ pub enum PanelMsg {
     },
     /// A backup opened from Tracker is waiting (`backup::open_later`).
     TakeOpened,
+    /// About Olo was raised again (e.g. from Deskbar's upgrade tray icon):
+    /// re-read session state and closing-on-reload apps off the UI thread.
+    RefreshAbout,
 }
 
 impl PanelView {
@@ -654,6 +665,11 @@ impl View for PanelView {
             PanelMsg::TakeOpened => {
                 if let panel::State::Backup(b) = &mut self.state {
                     b.take_opened();
+                }
+            }
+            PanelMsg::RefreshAbout => {
+                if let panel::State::About(a) = &mut self.state {
+                    a.refresh();
                 }
             }
         }

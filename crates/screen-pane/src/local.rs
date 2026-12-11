@@ -814,6 +814,7 @@ impl ScreenSource for LocalScreenSource {
             // own file so concurrent panes or overlapping teardowns never clash.
             let views = screens::dir().join("views");
             let path = next_capture_path(&views);
+            let _capture = screens::Removed(path.clone());
             let _ = std::fs::create_dir_all(&views);
             loop {
                 {
@@ -837,7 +838,6 @@ impl ScreenSource for LocalScreenSource {
                 }
                 std::thread::sleep(period.saturating_sub(began.elapsed()));
             }
-            let _ = std::fs::remove_file(&path);
         });
         Box::new(handle)
     }

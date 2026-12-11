@@ -133,25 +133,33 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             return KeyAction::None;
         }
-        // A Magic Keyboard: its top row (F-keys first, if chosen for it),
-        // its Do Not Disturb key, its Globe key alone (apple_keys.rs).
-        let key = if evt.device().usb_id().is_some_and(crate::apple_keys::is_magic_keyboard) {
+        // A keyboard with Apple's row (a Magic Keyboard, a MacBook's own):
+        // its top row (F-keys first, if chosen for it), its Do Not
+        // Disturb key, its Globe key alone (apple_keys.rs).
+        let route = self.apple_rows.route(
+            || evt.device().id(),
+            key,
+            || {
+                let fkeys = &self.settings.keyboard.fkeys_first;
+                !fkeys.is_empty() && fkeys.contains(&evt.device().name())
+            },
+        );
+        let key = if let Some(route) = route {
+            use crate::apple_keys::RowKey;
             let pressed = evt.state() == KeyState::Pressed;
             if self.globe.feed(key, pressed, std::time::Instant::now()) && self.settings.keyboard.globe_emoji {
                 self.spawn_program("olo-emoji-picker", &["--toggle"]);
             }
-            if key == crate::apple_keys::KEY_FN {
-                return KeyAction::None;
-            }
-            let fkeys = &self.settings.keyboard.fkeys_first;
-            let key = if !fkeys.is_empty() && fkeys.contains(&evt.device().name()) { crate::apple_keys::fkeys_first(key) } else { key };
-            if key == crate::apple_keys::KEY_SLEEP {
-                if pressed {
-                    self.toggle_do_not_disturb();
+            match route {
+                RowKey::Key(code) => code,
+                RowKey::Globe => return KeyAction::None,
+                RowKey::DoNotDisturb => {
+                    if pressed {
+                        self.toggle_do_not_disturb();
+                    }
+                    return KeyAction::None;
                 }
-                return KeyAction::None;
             }
-            key
         } else {
             key
         };
@@ -438,11 +446,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 }
             }
             // Deskbar folded away or back, as its button does it (every
-            // display's; saved, so it stays so).
+            // display's; saved, so it stays so). Only at the top right.
             S::ToggleDeskbar => {
                 let mut settings = self.settings.clone();
-                settings.deskbar.folded = !settings.deskbar.folded;
-                self.set_settings(settings);
+                if toggle_deskbar_folded(&mut settings.deskbar) {
+                    self.set_settings(settings);
+                }
             }
             S::Caffeinate => {
                 let on = !self.power.caffeinated();
@@ -882,6 +891,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             // A ⌘-click: letting go of ⌘ after isn't a tap of it.
             self.keymap.command_used();
             self.update_keyboard_focus(self.pointer.current_location(), serial);
+            self.begin_content_drag(button, serial);
         };
         let pointer = self.pointer.clone();
         pointer.button(self, &ButtonEvent { button, state: state.try_into().unwrap(), serial, time });
@@ -1669,6 +1679,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             info!(name = device.name(), "a security key's keyboard: its touches type nothing on their own");
             self.security_key_ids.push(id);
         }
+        // Read the bus once when the device is added.
+        if device.has_capability(DeviceCapability::Keyboard)
+            && let Some(id) = device.usb_id()
+            && self.apple_rows.add(std::path::Path::new("/sys"), device.id(), id)
+        {
+            info!(name = device.name(), "a keyboard with Apple's top row: its Do Not Disturb key is Olo's");
+        }
         let dh = &self.display_handle;
         if device.has_capability(DeviceCapability::TabletTool) {
             self.seat.tablet_seat().add_wp_tablet(dh, &TabletDescriptor::from(&device));
@@ -1682,6 +1699,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     }
 
     fn on_device_removed<B: InputBackend>(&mut self, device: B::Device) {
+        self.apple_rows.remove(|| device.id());
         if device.has_capability(DeviceCapability::TabletTool) {
             let tablet_seat = self.seat.tablet_seat();
 
@@ -1987,28 +2005,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 self.spring_pointer();
             }
             S::Button { button, pressed } => {
-                // (As a real press: a group of shortcuts that waits is
-                // let go of.)
-                if pressed {
-                    self.chord_let_go();
-                }
-                if self.overview_button(button, pressed) || self.twitch_button(button, pressed) {
-                    return;
-                }
-                if pressed {
-                    self.repoint();
-                    // (An agent's clicks shown too: its demo's.)
-                    self.show_click();
-                    self.update_keyboard_focus(pointer.current_location(), serial);
-                }
-                let state = if pressed { smithay::backend::input::ButtonState::Pressed } else { smithay::backend::input::ButtonState::Released };
-                pointer.button(self, &ButtonEvent { button, state, serial, time });
-                pointer.frame(self);
-                // (An agent's click is followed to the display as a
-                // person's is: `pointer_button`.)
-                if pressed && let Some(surface) = pointer.current_focus().and_then(|focus| focus.wl_surface().map(std::borrow::Cow::into_owned)) {
-                    self.follow_to_display(crate::felt::What::Click, &surface, time);
-                }
+                let state = if pressed { wl_pointer::ButtonState::Pressed } else { wl_pointer::ButtonState::Released };
+                self.pointer_button(button, state, time);
             }
             // (A synthetic power key: a headless session's, for tests,
             // which never restarts the computer; the session's is dropped.)
@@ -2719,9 +2717,36 @@ fn deliverable(event: &olo_protocol::SyntheticEvent, there: impl Fn(olo_protocol
     }
 }
 
+/// Toggles Deskbar's folded state when it sits at the top right; does nothing
+/// at any other corner or along the top or bottom edge.
+fn toggle_deskbar_folded(deskbar: &mut olo_protocol::deskbar::DeskbarSettings) -> bool {
+    if !deskbar.spot().can_fold() {
+        return false;
+    }
+    deskbar.folded = !deskbar.folded;
+    true
+}
+
 #[cfg(test)]
 mod deliverable_tests {
-    use olo_protocol::{SyntheticEvent as S, TouchPhase as P};
+    use olo_protocol::{
+        SyntheticEvent as S, TouchPhase as P,
+        deskbar::{DeskbarSettings, Spot},
+    };
+
+    #[test]
+    fn toggle_deskbar_only_folds_at_top_right() {
+        for off in [Spot::TopLeft, Spot::BottomRight, Spot::BottomLeft, Spot::Top, Spot::Bottom] {
+            let mut d = DeskbarSettings { place: Some(off), folded: false, ..Default::default() };
+            assert!(!super::toggle_deskbar_folded(&mut d), "{off:?} must not fold");
+            assert!(!d.folded);
+        }
+        let mut d = DeskbarSettings { place: Some(Spot::TopRight), folded: false, ..Default::default() };
+        assert!(super::toggle_deskbar_folded(&mut d));
+        assert!(d.folded);
+        assert!(super::toggle_deskbar_folded(&mut d));
+        assert!(!d.folded);
+    }
 
     /// A finger put down or moved by a window that has gone isn't made (and
     /// so isn't kept as down); one lifted is, by its slot, gone or not

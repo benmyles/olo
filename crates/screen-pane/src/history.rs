@@ -56,10 +56,11 @@ const MAX_BYTES: u64 = 8 << 20;
 pub const IDLE_MS: u64 = 60_000;
 
 /// One action on a screen.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Action {
     /// When it began (milliseconds since the epoch), and how long it took.
     pub at: u64,
+    #[serde(default)]
     pub ms: u64,
     pub kind: String,
     /// Its arguments after the screen's name, as given.
@@ -70,6 +71,23 @@ pub struct Action {
     pub result: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<FillOutcome>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FillOutcome {
+    Completed(FillComplete),
+    Refused(olo_screen_fill_wire::Refusal),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FillComplete {
+    Dispatched,
 }
 
 impl Action {
@@ -88,6 +106,13 @@ impl Action {
             return "—  Action too large to show".to_owned();
         }
         let time = clock(self.at);
+        if let Some(outcome) = self.outcome {
+            let status = match outcome {
+                FillOutcome::Completed(_) => "Dispatched.",
+                FillOutcome::Refused(reason) => reason.words(),
+            };
+            return format!("{time}  fill  {}  {status}", self.actor.as_deref().unwrap_or_default());
+        }
         let args = self.args.iter().map(|a| if a.contains(' ') || a.is_empty() { format!("{a:?}") } else { a.clone() }).collect::<Vec<_>>().join(" ");
         let what = if args.is_empty() { self.kind.clone() } else { format!("{} {args}", self.kind) };
         let outcome = match (&self.error, self.matched()) {
@@ -308,10 +333,9 @@ pub(crate) fn set_archived_in(root: &Path, name: &str, on: bool) -> Result<(), S
     }
 }
 
-/// Screen `name`'s history, its recordings, stats and title, to the Trash
-/// (where it can be put back from), as Delete does.
+/// Erase the screen's history and move its remaining files to Trash.
 pub fn trash(name: &str) -> Result<(), String> {
-    trash_in(&root_dir(), name)
+    crate::screens::delete(name)
 }
 
 pub(crate) fn trash_in(root: &Path, name: &str) -> Result<(), String> {
@@ -388,6 +412,43 @@ pub fn record(name: &str, action: &Action) {
     record_in(&root_dir(), name, action);
 }
 
+/// Guarded fills carry only their actor and outcome. Build the record
+/// here so an argument, field label, title or payload cannot be attached.
+pub fn record_fill(name: &str, at: u64, actor: &str, reason: Option<olo_screen_fill_wire::Refusal>) {
+    let actor = actor.chars().filter(|c| !c.is_control()).take(128).collect();
+    let outcome = reason.map_or(FillOutcome::Completed(FillComplete::Dispatched), FillOutcome::Refused);
+    record(name, &Action { at, kind: "fill".into(), actor: Some(actor), outcome: Some(outcome), ..Default::default() });
+}
+
+fn action_line(action: &Action) -> serde_json::Result<String> {
+    if let Some(outcome) = action.outcome {
+        serde_json::to_string(&serde_json::json!({ "at": action.at, "kind": "fill", "actor": action.actor, "outcome": outcome }))
+    } else {
+        serde_json::to_string(action)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_guarded_fill_record_contains_only_metadata() {
+    let action = Action {
+        at: 42,
+        kind: "fill".into(),
+        actor: Some("dana".into()),
+        outcome: Some(FillOutcome::Refused(olo_screen_fill_wire::Refusal::FocusChanged)),
+        args: vec!["field marker".into()],
+        result: Some(serde_json::json!({ "title": "window marker" })),
+        error: Some("error marker".into()),
+        ms: 50,
+    };
+    let line = action_line(&action).unwrap();
+    let kept: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(kept, serde_json::json!({ "at": 42, "kind": "fill", "actor": "dana", "outcome": "focus_changed" }));
+    let round_trip: Action = serde_json::from_str(&line).unwrap();
+    assert_eq!(round_trip.outcome, action.outcome);
+    assert_eq!(round_trip.actor, action.actor);
+}
+
 pub(crate) fn record_in(root: &Path, name: &str, action: &Action) {
     let Ok(dfd) = ensure_screen_dir_fd(root, name) else { return };
     if let Ok(f) = openat_regular(&dfd, "actions.jsonl", libc::O_RDONLY, 0)
@@ -395,7 +456,7 @@ pub(crate) fn record_in(root: &Path, name: &str, action: &Action) {
     {
         let all = read_in(root, name);
         let keep = &all[all.len() / 2..];
-        let text: String = keep.iter().filter_map(|a| serde_json::to_string(a).ok()).map(|l| l + "\n").collect();
+        let text: String = keep.iter().filter_map(|a| action_line(a).ok()).map(|l| l + "\n").collect();
         let tmp_name = format!(".actions.{}.tmp", std::process::id());
         if let Ok(mut tf) = openat_regular(&dfd, &tmp_name, libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC, 0o644)
             && tf.write_all(text.as_bytes()).is_ok()
@@ -413,9 +474,10 @@ pub(crate) fn record_in(root: &Path, name: &str, action: &Action) {
         }
     }
     if let Ok(mut f) = openat_regular(&dfd, "actions.jsonl", libc::O_WRONLY | libc::O_CREAT | libc::O_APPEND, 0o644)
-        && let Ok(line) = serde_json::to_string(action)
+        && let Ok(mut line) = action_line(action)
     {
-        let _ = writeln!(f, "{line}");
+        line.push('\n');
+        let _ = f.write_all(line.as_bytes());
     }
 }
 
@@ -986,7 +1048,7 @@ impl Reader {
 
 /// Forget screen `name`'s history.
 pub fn clear(name: &str) -> Result<(), String> {
-    clear_in(&root_dir(), name)
+    crate::screens::clear_history_if_stopped(name)
 }
 
 pub(crate) fn clear_in(root: &Path, name: &str) -> Result<(), String> {
@@ -1221,7 +1283,7 @@ mod tests {
     use super::*;
 
     fn act(at: u64, ms: u64, kind: &str, args: &[&str], error: Option<&str>) -> Action {
-        Action { at, ms, kind: kind.into(), args: args.iter().map(|a| (*a).to_owned()).collect(), result: None, error: error.map(str::to_owned) }
+        Action { at, ms, kind: kind.into(), args: args.iter().map(|a| (*a).to_owned()).collect(), result: None, error: error.map(str::to_owned), ..Default::default() }
     }
 
     #[test]
@@ -1415,7 +1477,7 @@ mod tests {
 
     #[test]
     fn oversized_placeholder_detected_formatted_and_skipped_in_wall_clock_stats() {
-        let oversized = Action { at: 0, ms: 0, kind: "oversized".into(), args: vec![], result: None, error: None };
+        let oversized = Action { at: 0, ms: 0, kind: "oversized".into(), args: vec![], result: None, error: None, ..Default::default() };
         assert!(oversized.is_oversized());
         assert_eq!(oversized.line(), "—  Action too large to show");
         let normal = act(1_750_000_000_000, 25, "click", &["--name", "OK"], None);
@@ -1452,7 +1514,7 @@ mod tests {
         assert!(content.len() > 80 * 1024, "fixture must exceed 64 KiB tail window");
         let last_ts = 1_750_000_000_000 + 799 * 1000 + 15;
         // Append an oversized placeholder after the final real action: must still find `last_ts`.
-        content.push_str(&serde_json::to_string(&Action { at: 0, ms: 0, kind: "oversized".into(), args: vec![], result: None, error: None }).unwrap());
+        content.push_str(&serde_json::to_string(&Action { at: 0, ms: 0, kind: "oversized".into(), args: vec![], result: None, error: None, ..Default::default() }).unwrap());
         content.push('\n');
         std::fs::write(scratch.join("big/actions.jsonl"), content).unwrap();
 
@@ -1511,7 +1573,7 @@ mod tests {
 
         // 3. >64 KiB file ending with 70 KiB of valid `"oversized"` placeholders after an earlier real action
         //    scans past placeholders to find the real timestamp; a >64 KiB file of ONLY placeholders returns Ok(None).
-        let ph_line = serde_json::to_string(&Action { at: 0, ms: 0, kind: "oversized".into(), args: vec![], result: None, error: None }).unwrap();
+        let ph_line = serde_json::to_string(&Action { at: 0, ms: 0, kind: "oversized".into(), args: vec![], result: None, error: None, ..Default::default() }).unwrap();
         let repeat_n = (72 * 1024) / (ph_line.len() + 1) + 2;
         let ph_block = format!("{ph_line}\n").repeat(repeat_n);
         assert!(ph_block.len() > 70 * 1024);

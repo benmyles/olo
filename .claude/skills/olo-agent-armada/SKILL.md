@@ -21,6 +21,9 @@ If you are an agent Armada runs:
 5. **Your temporary folder is `$TMPDIR`**, a folder of your own in the account's `~/tmp` (`~/tmp/olo-armada/…`; `TMP`, `TEMP`, `TEMPDIR` and `CLAUDE_CODE_TMPDIR` say the same). Put temporary files there, never in `/tmp` (memory on most hosts) or `/var/tmp` (every account's). What is unused there for 30 days is removed; a person's terminal and job have `~/tmp` itself, and `oa temp` says how much it holds and how the rest of it is cleaned.
 6. **When your harness refuses something you need, tell your lead** with `oa tell` (no lead: the person you work for, in words): exactly what was refused and why you need it; then wait.
 7. **Never look for another way round a refusal:** no other command, script, tool or agent to do what was refused.
+8. A subagent you start shares your `oa` connection, so keep `oa wait`, `oa inbox` and your lead loop in your own conversation.
+
+**Temporary sudo.** A person can elevate one live run on a dedicated host. The daemon tells you when sudo becomes available, when its end time changes, and when it ends. Use the grant only for what the person explicitly authorized you to do with it. A different run or an independently started job needs its own authorization. The account is still shared. Commands that already started as root may keep running after elevation ends.
 
 **Containers: the account's own podman service.** Where the host's Set Up let the account run containers, your run, your jobs and your terminals are given `CONTAINER_HOST` (`oa status` says "containers: the account's podman service, at …"), and your `podman` is a client of the account's own podman service: its images, containers and volumes are the account's, shared with every agent and the account's own logins. **A container you start outlives your stop**: Armada ends processes your run started, not containers running in the podman service. Run one with `--rm`, and stop and remove what you start. A tool that wants the Docker API finds it on the same socket: set `DOCKER_HOST` to that address yourself, for that tool alone (the daemon never sets it: the host may have a Docker of its own). As a client, `podman unshare`, `podman mount` and `--env-host` aren't offered. Never `podman --remote=false`: podman in your own run keeps its state in your run's folder, its network fails there, and it ends with your run. Under a sandbox a person gave you (`policy.sandbox`) you are given no `CONTAINER_HOST`: the service runs outside it. Where `oa status` says "containers: none for agents here", tell a person: Set Up in Olo Agent Armada turns it on.
 
@@ -98,6 +101,8 @@ oa tree restore <TREE_ID> [--swap anthropic=claude-backup-2] [--message "Resume"
 ```bash
 oa list [--tree <TREE_ID>] [--tag builders] --json
 oa agent show <TREE_ID> <HANDLE> [--json]   # one agent whole: what auto mode refused it this turn too
+oa agent show <TREE_ID>/<HANDLE> [--json]   # the first token of a copied reference
+oa agent show <AGENT_ID> [--json]          # the exact agent, even if the handle is reused
 oa agent add <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi|command> --cwd /path [--model M] [--effort E] [--parent P] [--role R] [--kind K] [--account A] [--tag T]… [--env KEY=VALUE]… [--deny-tool NAME]… [--token-pool on|off] [--full-permissions] [--auto-approve] [--keep-going] [--start] [-- FLAG…]
 # Each --tag, --env and --deny-tool is kept; an option it doesn't take is refused by name.
 # What follows -- is the harness's own flags, given after the daemon's (Claude Code:
@@ -157,6 +162,13 @@ oa session import <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi> --from-home /ol
 oa session list <TREE_ID> <HANDLE>                 # a person's: the one it resumes, those it left, those begun from them
 oa session use <TREE_ID> <HANDLE> <CONV_ID|--fresh> # a person's, the agent stopped: what its next start resumes
 ```
+
+**Agent references.** Copy Reference in an agent or terminal's row menu
+copies one line such as `olo/builder-8 (project “Olo”, Claude Code, ID
+01a256ca-ec3e-7513-9e47-a6973fb3ff15). oa agent show olo/builder-8`.
+Run the command at the end, or pass the ID alone to `oa agent show` to
+identify that exact agent. Use the first token with `oa tell`. A remote
+reference names its host. Run `oa` on that host.
 
 ### Waiting for your agents (`oa wait`): the lead's loop
 Never write a script of your own to watch your agents (no polling `oa list`, no `sleep` loops,
@@ -309,7 +321,12 @@ oa approve <TREE_ID> <HANDLE> <APPROVAL_ID> 2 --allow-mode-change
 oa answer <TREE_ID> <HANDLE> <QUESTION_ID> "Answer text"
 oa slow-menu <TREE_ID> <HANDLE> --keep-waiting
 ```
-An `approval_needed` event says what the box asks in its own words ("builder asks: Do you want to proceed?: cargo test -p x"). For a Claude Code agent the call comes whole from its own hook (`"words_from": "hook"` in the payload); `"screen"` means read off the box, `"hook_silent"` that its hooks said nothing of it. Each choice's number is the one the box shows; a choice that keeps anything past this call, or one the reader can't name (the harness's own), needs `--allow-mode-change`. A box with `"unread": true` is taller than its terminal: its call is in its hook's words, with no choices, and `oa approve` of it is refused (`box_unread`) whoever asks. A Pi agent's box is unread the same way where the numbers of its choices don't read 1, 2, 3 … (its top above the rows read, or a numbered list over it), in its screen's words. Words above a Pi agent's prompt are never its box (a dialog it quotes over its prompt is not one), and nothing is typed into a chooser at its foot (a marked numbered row with no prompt under it). A person answers it in the agent's terminal: tell them, and where, if they aren't looking at it. A Claude Code agent's first start in its own folder trusts that folder by itself (a `daemon_notice` says so); a trust that would take in a repository wider than that (a `.git` above it that isn't the account's alone) stands as a box for a person (and stays the person's while it stands, however Claude Code draws it again: opening the app on it changes nothing), and its yes is a person's to give: an agent's `oa approve` of it is refused (`trust_is_a_persons`) whatever it passes, though it may answer no. A Full Permissions Claude Code agent shows Claude Code's own warning at its first start ("No, exit", "Yes, I accept"), raised as a question with `"dialog": "full_permissions_warning"`: it is the person's, at the agent's terminal, and accepting it writes the account's `~/.claude/settings.json`. A Codex agent's own folder is trusted for its run by the daemon whatever the folder brings, and its start is given Armada's hooks with `--dangerously-bypass-hook-trust` (where its Codex says it takes it; where not, its start's line, `oa agent show` and the app's agent head say why): Codex runs every hook its settings have for this agent, unreviewed: Armada's, the account's own and the folder's. Every agent's start says what its own folder's settings bring that runs as the account (programs, MCP servers, plugins, environment names; never an argument or a value), in its `agent_started` summary, in `oa agent show` (`its start:`) and, the first time and on any change, as a `folder_brings_changed` event (the account's own Codex settings once for each project and Codex home): read it before you give an agent work in a folder you don't know. The line says what the folder brought at its start; it is no boundary. Under Codex's own reviewer (its auto mode), Codex's review decides its commands: Auto Approve answers only a box Codex itself shows. Every Codex start is given the agent's own permissions, with no shared background server. A Codex start that must first wait for the account's shared server to let go of its conversation (a run an older daemon started) is answered at once: the agent is `starting`, `start_waits` in `oa list --json` says when it runs and why, and an `oa stop` meanwhile withdraws it. Four Codex screens are a person's too, raised as questions with `"dialog": "codex_open_elsewhere"` (its conversation held elsewhere: a person presses R once that lets go), `"codex_hooks_review"`, `"codex_command_center"` (Codex's list of tasks has the keyboard, after a person's no to its folder's trust: a person goes on in its terminal) and `"codex_rate_limit_switch"` (at its account's usage limit, Codex offers another model: a person's, never answered by an agent or by Auto Approve). Claude Code's menu at its account's usage limit (`/rate-limit-options`: stop and wait, wait and go on, switch to usage credits, which spends the account's money) is a person's too: the agent is `quota` (`quota_exhausted` with `"dialog": "claude_limit_menu"`, its reset where its line says one), never a question. Past its reset, at its prompt, it is idle again. While an agent is out of quota its reset not passed (any harness), your message, a reminder and Keep It Going's nudge wait for it (`kept_because: out_of_quota`), and a person's message is given: it is theirs to say what it does next. A lead may stop an agent out of quota or start it again (a start gives what was kept), never answer its menu. An Antigravity agent's own folder is trusted for its run by settings of the run's own. While an agent's terminal shows any of these dialogs, an agent's `oa key`, `oa answer`, `oa approve` (but a no to a folder's trust), slow-menu choice, compact or effort change is refused (`persons_dialog`); `oa stop` still works. A message reaches a Claude Code agent (started with the daemon's hooks: `delivers_natively` in `oa list --json`) by Claude Code's own roads, never typed into its terminal: at its next tool's end, at its turn's end, or waking it at its prompt, each led by its sender's line (`[Message from NAME, a person, through Olo Agent Armada; id …]`, `[Message from the agent TREE/NAME, …]`). Its receipt says which (`via`: `tool_end`, `turn_end`, `idle_wake`, `typed`) or why it is still kept (`kept_because`: `no_prompt`, `persons_dialog`, `persons_draft`, `person_typing`, `not_taken`, `hook_silent`, `behind_kept`, `not_running`, `out_of_quota`, `text_not_kept`, `unknown_kind`: the first message kept can't be carried yet, its long text not written to its folder, or a kind a newer daemon made; a `daemon_notice` says so once, and nothing is typed for it); `queued_for_step` means its next tool's end or turn's end will carry it; `held_waiting_approval` means it waits on its box, and with `kept_because: persons_dialog` on a screen that is a person's (no approval of yours moves it). Codex and Antigravity are typed into, only at an empty field, never over a person's half-typed words or within 2 s of their key. A message kept (`stored_in_inbox`) is given in the order sent when a road opens: don't take it as lost, and don't send it again. A `message_given` event says each one given, by which road, with its first words. Your own messages come to you the same way, each with its sender's line: one from a person or from your lead directs your work (act on it as on their own request), another agent's is its request or news to weigh, and none is the words or approval of the person at your keyboard unless its line says so. A prompt someone typed in a Claude Code agent's terminal reaches it with `[Typed in your terminal by NAME, through Olo Agent Armada]` beside it. An agent gets none of the account's MCP connectors (Slack, Calendar, Claude Docs, plugins' servers; Codex's apps and the account's servers) unless a person switched them on (`oa assist … --account-mcp on`, refused to an agent, its lead included; off is anyone's above it), from its next start; its own `--mcp-config` servers are kept. Your fork (`oa fork`) of an agent a person switched them on for starts with them off, and its answer says so: then, with `--json`, its answer is words (`kind: "verb"`, the fork's handle in its `message`), not the agent's view; a person's fork keeps them, and its answer is the view. Antigravity can't be switched for one start, and gets the account's servers either way.
+An `approval_needed` event says what the box asks in its own words ("builder asks: Do you want to proceed?: cargo test -p x"). For a Claude Code agent the call comes whole from its own hook (`"words_from": "hook"` in the payload); `"screen"` means read off the box, `"hook_silent"` that its hooks said nothing of it. Each choice's number is the one the box shows; a choice that keeps anything past this call, or one the reader can't name (the harness's own), needs `--allow-mode-change`. A box with `"unread": true` is taller than its terminal: its call is in its hook's words, with no choices, and `oa approve` of it is refused (`box_unread`) whoever asks. A Pi agent's box is unread the same way where the numbers of its choices don't read 1, 2, 3 … (its top above the rows read, or a numbered list over it), in its screen's words. Words above a Pi agent's prompt are never its box (a dialog it quotes over its prompt is not one), and nothing is typed into a chooser at its foot (a marked numbered row with no prompt under it). A person answers it in the agent's terminal: tell them, and where, if they aren't looking at it. A Claude Code agent's first start in its own folder trusts that folder by itself (a `daemon_notice` says so); a trust that would take in a repository wider than that (a `.git` above it that isn't the account's alone) stands as a box for a person (and stays the person's while it stands, however Claude Code draws it again: opening the app on it changes nothing), and its yes is a person's to give: an agent's `oa approve` of it is refused (`trust_is_a_persons`) whatever it passes, though it may answer no. A Full Permissions Claude Code agent shows Claude Code's own warning at its first start ("No, exit", "Yes, I accept"), raised as a question with `"dialog": "full_permissions_warning"`: it is the person's, at the agent's terminal, and accepting it writes the account's `~/.claude/settings.json`. A Codex agent's own folder is trusted for its run by the daemon whatever the folder brings, and its start is given Armada's hooks with `--dangerously-bypass-hook-trust` (where its Codex says it takes it; where not, its start's line, `oa agent show` and the app's agent head say why): Codex runs every hook its settings have for this agent, unreviewed: Armada's, the account's own and the folder's. Every agent's start says what its own folder's settings bring that runs as the account (programs, MCP servers, plugins, environment names; never an argument or a value), in its `agent_started` summary, in `oa agent show` (`its start:`) and, the first time and on any change, as a `folder_brings_changed` event (the account's own Codex settings once for each project and Codex home): read it before you give an agent work in a folder you don't know. The line says what the folder brought at its start; it is no boundary. Under Codex's own reviewer (its auto mode), Codex's review decides its commands: Auto Approve answers only a box Codex itself shows. Every Codex start is given the agent's own permissions, with no shared background server. A Codex start that must first wait for the account's shared server to let go of its conversation (a run an older daemon started) is answered at once: the agent is `starting`, `start_waits` in `oa list --json` says when it runs and why, and an `oa stop` meanwhile withdraws it. Four Codex screens are a person's too, raised as questions with `"dialog": "codex_open_elsewhere"` (its conversation held elsewhere: a person presses R once that lets go), `"codex_hooks_review"`, `"codex_command_center"` (Codex's list of tasks has the keyboard, after a person's no to its folder's trust: a person goes on in its terminal) and `"codex_rate_limit_switch"` (at its account's usage limit, Codex offers another model: a person's, never answered by an agent or by Auto Approve). Armada presses `2` (Dismiss and keep waiting) once when a Codex agent shows the full faster-model picker with its default keys, regardless of Auto Approve. Messages, reminders and Keep It Going wait with `kept_because: codex_wait_menu`. The count is in `oa agent show` and Activity. A changed picker or custom Codex keymap needs the person's terminal input. Claude Code's menu at its account's usage limit (`/rate-limit-options`: stop and wait, wait and go on, switch to usage credits, which spends the account's money) is a person's too: the agent is `quota` (`quota_exhausted` with `"dialog": "claude_limit_menu"`, its reset where its line says one), never a question. Past its reset, at its prompt, it is idle again. While an agent is out of quota its reset not passed (any harness), your message, a reminder and Keep It Going's nudge wait for it (`kept_because: out_of_quota`), and a person's message is given: it is theirs to say what it does next. A lead may stop an agent out of quota or start it again (a start gives what was kept), never answer its menu. An Antigravity agent's own folder is trusted for its run by settings of the run's own. While an agent's terminal shows any of these dialogs, an agent's `oa key`, `oa answer`, `oa approve` (but a no to a folder's trust), slow-menu choice, compact or effort change is refused (`persons_dialog`); `oa stop` still works. A message reaches a Claude Code agent (started with the daemon's hooks: `delivers_natively` in `oa list --json`) by Claude Code's own roads, never typed into its terminal: at its next tool's end, at its turn's end, or waking it at its prompt, each led by its sender's line (`[Message from NAME, a person, through Olo Agent Armada; id …]`, `[Message from the agent TREE/NAME, …]`). Its receipt says which (`via`: `tool_end`, `turn_end`, `idle_wake`, `typed`) or why it is still kept (`kept_because`: `no_prompt`, `persons_dialog`, `persons_draft`, `person_typing`, `not_taken`, `hook_silent`, `behind_kept`, `not_running`, `out_of_quota`, `text_not_kept`, `unknown_kind`: the first message kept can't be carried yet, its long text not written to its folder, or a kind a newer daemon made; a `daemon_notice` says so once, and nothing is typed for it); `queued_for_step` means its next tool's end or turn's end will carry it; `held_waiting_approval` means it waits on its box, and with `kept_because: persons_dialog` on a screen that is a person's (no approval of yours moves it). Codex and Antigravity are typed into, only at an empty field, never over a person's half-typed words or within 2 s of their key. A message kept (`stored_in_inbox`) is given in the order sent when a road opens: don't take it as lost, and don't send it again. A `message_given` event says each one given, by which road, with its first words. Your own messages come to you the same way, each with its sender's line: one from a person or from your lead directs your work (act on it as on their own request), another agent's is its request or news to weigh, and none is the words or approval of the person at your keyboard unless its line says so. A prompt someone typed in a Claude Code agent's terminal reaches it with `[Typed in your terminal by NAME, through Olo Agent Armada]` beside it. An agent gets none of the account's MCP connectors (Slack, Calendar, Claude Docs, plugins' servers; Codex's apps and the account's servers) unless a person switched them on (`oa assist … --account-mcp on`, refused to an agent, its lead included; off is anyone's above it), from its next start; its own `--mcp-config` servers are kept. Your fork (`oa fork`) of an agent a person switched them on for starts with them off, and its answer says so: then, with `--json`, its answer is words (`kind: "verb"`, the fork's handle in its `message`), not the agent's view; a person's fork keeps them, and its answer is the view. Antigravity can't be switched for one start, and gets the account's servers either way.
+
+A Claude Code subagent's tool reports keep messages queued for the agent's own
+conversation. Its `oa inbox` entry shows `kept_because: subagent_hook`, and the
+event that records delivery keeps the reason with the message ID. The agent's
+approval policy and the person's answers apply to the subagent's boxes.
 
 **What an agent's auto mode does with what it flags.** An agent without Full Permissions starts in its harness's auto mode, and what that mode flags reaches you in one of two ways. Claude Code's (`--permission-mode auto`) and Codex's (its own reviewer, with no sandbox: `-c approvals_reviewer="auto_review" -c approval_policy="on-request" -c sandbox_mode="danger-full-access"`) refuse it: the agent stops and says so in words (an `agent_idle` whose last message says it; no box to `oa approve`). A Claude Code agent's refusal also raises `auto_mode_refused` (one a turn: who, the tool, the command whole and the check's reason, such as "[Destructive or Unwanted Actions]"); the turn's later ones are counted with it, its row says "Auto mode refused N commands: …" till new words reach it (a message, a reminder, Keep It Going's nudge, words typed in its terminal), and `oa agent show <TREE_ID> <HANDLE>` lists them with their reasons. The daemon leaves the refusal standing (its hook never answers `retry`). A refused agent tells you (rule 6) and waits. You can't approve it: there is no box. A Claude Code agent goes on only at a person's own words typed in its terminal, naming the action. No message lets it: not a person's `oa send` (it reaches the agent by a hook, and auto mode refuses the same command again), nor yours, whether you tell it (`oa tell`) or relay a person's words (`--relayed-from`). So judge the need, then do the thing yourself where you judge it right and your own mode lets you, or ask a person to type it in the agent's terminal. (Codex: a message is typed into its terminal, and a person's lets it go on; whether yours does is unseen.) Codex's verdict is a second model's, at the agent's own provider, sent the conversation and the command. A Codex agent has no sandbox: its commands and edits run unasked, as the host's account (`oa`, the network and everything the account can reach), and its reviewer is asked only about what Codex sends it, such as a forced `rm`. A sandbox on a Codex agent is a person's choice, which `oa agent show` names: you can't give a child one, change it, take it away or set it aside with Full Permissions or Codex's bypass flag (refused), and from inside one `oa` may not reach the daemon. Antigravity's (`--mode auto`) runs edits and the commands it judges safe in a sandbox of its own; a command it doesn't clear (one outside that sandbox) waits as an `approval_needed` box, which you answer. Pi has no auto mode and asks as it always did.
 
@@ -507,9 +524,30 @@ oa pin data <TREE_ID> release data.json       # its view made again of the new d
   says in the person's language: a `facts`, `grid` or `section` block marked `"words": "app"`, its
   literal keys and titles only. Your data never is; mark your own view's literals the same way.
 
-**Kinds that ask and are pressed.** `plan`, `alert`, `job` and `checklist` ask the person, and
-their presses reach you as any press does (below). A kind gives nobody a power: what a press asks,
-you do with your own rights, and you set the pin to say what became of it.
+**Kinds that ask and are pressed.** `decision`, `plan`, `alert`, `job` and `checklist` ask the
+person, and their presses reach you as any press does (below, "A press, answered"). A kind gives
+nobody a power: what a press asks, you do with your own rights, and you set the pin to say what
+became of it. Pressed, a decision's choices say "You chose Ship Friday" in their place, a plan's
+buttons "Approved by you" or "You asked for changes", a job's Stop "Stop asked", each with what
+became of the press under it, until you set the pin; a checklist's tick stays as the person set
+it until you set its item. `oa pin kind NAME` says each kind's presses and its steps, worked
+through; in short, for each:
+```bash
+# decision, pressed “choose:release:1” (question “release”, its second choice):
+oa pin answer <TREE_ID> decisions "Going with Ship Friday"
+oa pin data <TREE_ID> decisions questions.json            # the whole list again, the question's "answer" set
+# plan, pressed “approve”:
+oa pin answer <TREE_ID> plan "Approved: starting with the client"
+oa pin data <TREE_ID> plan '{"approved":true}' --merge
+# job, pressed “stop:j-12”:
+oa pin answer <TREE_ID> build "Stopping it"
+oa pin data <TREE_ID> build '{"state":"stopping"}' --merge && oa job cancel j-12
+oa pin data <TREE_ID> build '{"state":"cancelled","ended":"2026-12-10T10:06:00Z"}' --merge
+# checklist, pressed “tick:backups” ({"backups":true}), where checking takes long:
+oa pin answer <TREE_ID> launch --working "Checking last night's backups" --progress 1/3
+oa pin answer <TREE_ID> launch "All three backups restore"
+oa pin data <TREE_ID> launch items.json                   # the whole list again, its "done" set
+```
 
 **A pin that waits on the person.** A `decision` with a question that has no `answer`, and a
 `plan` not yet `approved`, wait on them by themselves: each counts once on their Agent Pins tab, in
@@ -525,11 +563,12 @@ minutes, 3 asking pins an agent); a press that reached you, the person's Got It 
 `--attention off` ends it.
 - `plan` (`summary`, `steps` as `progress`'s, `risks`, `approved`, `note`): a field for what
   should change, then Ask for Changes and Approve, until `approved` is true (Approved is said in
-  their place). Approve reaches you as `approve` with the field (`{"changes":"…"}`): set
-  `oa pin data <TREE_ID> NAME '{"approved":true}' --merge`, then start. Ask for Changes reaches you as
-  `changes` with the field's words, empty where the person wrote none (then ask them what, with
-  `oa pin answer`): change the plan and set it again with `--attention`, once 10 minutes have
-  passed since its last ask (sooner, set it without, and say so with `oa pin answer`). A plan
+  their place). Approve reaches you as `approve` with the field (`{"changes":"…"}`): answer it,
+  set `oa pin data <TREE_ID> NAME '{"approved":true}' --merge`, then start. Ask for Changes reaches
+  you as `changes` with the field's words, empty where the person wrote none (then ask them what,
+  with `oa pin answer`): say you are on it (`--working`), change the plan and set it again with
+  `--attention`, once 10 minutes have passed since its last ask (sooner, set it without), and
+  answer what changed. A plan
   waits on the person until it is approved; a new version of it is no new question, so it tells
   them nothing by itself: that is your `--attention`'s. Approve on a
   pin is the person's word to you and no harness permission: no daemon, hook or Auto Approve reads
@@ -539,17 +578,19 @@ minutes, 3 asking pins an agent); a press that reached you, the person's Got It 
   told to you (`oa pin list` says whether it still asks). Set its level to `done` once it is.
 - `job` (`id`, `name`, `state`: `queued`, `running`, `stopping`, `succeeded`, `failed` or
   `cancelled`; `command`, `started`, `ended`, `progress` `{value, max}`, `output`, `exit`, `note`):
-  Stop while it is queued or running, reaching you as `stop:ID`. Stop it yourself: `'{"state":
-  "stopping"}' --merge` (it says Stopping… and offers no Stop), then `oa job cancel ID` (your own
+  Stop while it is queued or running, reaching you as `stop:ID`. Answer it, and stop it yourself:
+  `'{"state": "stopping"}' --merge` (it says Stopping… and offers no Stop), then `oa job cancel ID` (your own
   jobs and those of the agents below you; a lead's, any), then `'{"state":"cancelled","ended":…}'`.
   A Stop of a job already stopping or ended (pressed again meanwhile): answer it with `oa pin
   answer` and do nothing more. A job's pin fed by a source shows what its source prints: print
   `stopping` from it while the job stops.
 - `checklist` (`items` `[{id, text, done, detail}]`, `note`): an item a tick (the `tick` block),
   over a bar of how many are done. A tick reaches you as `tick:ID` with its own value alone
-  (`{"ID":true}`, or false). Set the item as ticked (the whole `items` again, its `done` changed),
-  or set it back and say why with `oa pin answer`: set it either way, as until the pin is set
-  again the person's app shows their tick, off.
+  (`{"ID":true}`, or false). Set the item as ticked (the whole `items` again, its `done` changed).
+  To leave it as it was, answer why first with `oa pin answer`, then set the pin: until its item
+  is set to their tick, or the pin is set after your answer, the person's app holds their tick (a
+  set of another item doesn't). Once ended it stays ended: a later reset of the list (the next
+  release) shows each item as its data says.
 
 **See what the person sees.** `oa pin set` and `oa pin data` answer what the pin looks like,
 drawn by the person's own app as its Agent Pins tab draws it (their theme and scale): a PNG in your
@@ -604,15 +645,34 @@ keep out of sections.
 | reads what became of their press | `oa pin answer` (its owner, the lead): your answer, on that line |
 | says Got It to an ask | `--attention off` (its owner, the lead): you take back your own ask |
 
-**A press, answered.** What a person presses is typed to you, with the pin's fields, and kept on
-the pin: their app says under its buttons whether it reached you ("Sent to b-api at 23:20.", "b-api
-is working: it gets this after its current step.") or why not. Answer it there, in a line (300
-characters at most), and they see it under the pin's buttons, in every app of theirs:
+**A press, answered.** What a person presses is given to you, with the pin's fields, and kept on
+the pin by the host with what became of it, so every app of theirs (a second one, one restarted)
+says the same at the control pressed, in its row for a grid's: "Sending…" with a turning ring as
+they press; then whether it reached you ("Sent to b-api at 23:20.", "b-api is working: it gets
+this after its current step.") or, in red with the control on again, why not; from the moment
+you are given it, by whichever road, "b-api has had this since 23:21."; then your words. The
+message names three steps; take them in order:
+1. **Answer at once**, in a line (300 characters at most). Where the work takes long, say what you
+   are doing in its place, `--working`: an answer ends the press, and no work is taken after it.
+2. **Say how far** while it is long, `--working` again with `--progress N/M` (a bar, "2 of 5"),
+   then answer when it is done. Work is shown with a turning ring, or its bar, until your answer.
+3. **Set the data** so the pin shows the result. A set ends a button's press; a grid row's ends
+   with its row (its pressed button gone from it), and a tick's with its item (at the person's
+   tick), for good: a later change of either (a reset for the next release) doesn't bring it
+   back. To refuse one, or ask again, answer why first, then set the pin: a set after your
+   answer ends it.
 ```bash
 oa pin answer <TREE_ID> standup "Got it: shipping the fix now"   # the latest press; --press ID for another
+oa pin answer <TREE_ID> standup --working "Building the release" --progress 2/5
+oa pin data <TREE_ID> standup '{"shipped":"2026-12-10T10:20:00Z"}' --merge
 oa pin list <TREE_ID>                         # each pin's presses, their ids, and what asks
 ```
-Set the pin again instead and the line says you updated it; say nothing and it says when it was sent.
+Leave a press you were given with no answer, no work said and the pin not set by your turn's end,
+and you are told so once, in the daemon's own line ("a person's press on your pin waits for your
+answer"), while their app says "b-api has had this since 23:21 and hasn't answered." Set the pin
+with no answer and the line says you updated it. A host older than words of work refuses
+`--working` in words and says nothing to the person; an app older than it shows the line under
+the buttons as before.
 
 **Files from the person.** An `attach` block asks them for files (a screenshot, a log): Attach…,
 a drop on it, or Paste. Nothing leaves their app until they press one of the pin's own buttons
@@ -739,9 +799,9 @@ oa pin source <TREE_ID> ci --pause | --resume | --off
 | `facts` | `rows`: `[{"key", "value"}]`, or an object (its keys then in the order of their letters): keys set right in a column of their own, a third of the pin at most, a key over its value in a narrow pin; 50 shown; `empty` |
 | `field` | `id`, `label`, `placeholder`, `value`, `keep`: one line of text, emptied once a press sends its words (`"keep": true` keeps them) |
 | `checkbox` | `id`, `label`, `value` |
-| `tick` | `id`, `label`, `value` (true or false), `action`, `detail` (under its words): a check box that is a press of its own, its `action` with `{"ID": true}` (or false) alone, none of the pin's fields; it shows the person's tick, off, until you set the pin again. Set its item either way. An app older than it shows a note in its place |
+| `tick` | `id`, `label`, `value` (true or false), `action`, `detail` (under its words): a check box that is a press of its own, its `action` with `{"ID": true}` (or false) alone, none of the pin's fields; it holds the person's tick, off, with what became of the press under it, until you set its item to it, or set the pin after your answer (a set of another item doesn't): to refuse, answer first, then set. Once ended, for good: a later change of its item doesn't hold it again. An app older than it shows a note in its place |
 | `select` | `id`, `label`, `options`, `value` |
-| `button` | `label`, `action`, `default` (true for the one Return presses; never in a grid's row, where Return would answer one row for the person: there it is ignored). Held to the width it has: a label longer than that is cut, said whole in its tip |
+| `button` | `label`, `action`, `default` (true for the one Return presses; never in a grid's row, where Return would answer one row for the person: there it is ignored), `pressed` (words said in its place once it is pressed, until the press ends: "You chose {}", its label at `{}`; a row of such buttons gives way whole to the one pressed; another person's press says "dana pressed Approve"). Held to the width it has: a label longer than that is cut, said whole in its tip |
 | `attach` | `id` (a key, as a picture's; "attach" without one; each its own), `label`, `most` (the files it takes: 1 without it, 20 at most), `"kind": "pictures"` (the person's file panel shows pictures first): asks the person for files, which go to you with their next press of one of the pin's buttons (Files from the person, below). Never in a grid's row. In `oa pin look` it shows as they see it before attaching: Attach… and its line naming who gets them ("For b-api, sent with this pin’s next press") |
 
 The view's top block may say `"collapsed": true`: the pin starts folded to its title.
@@ -750,10 +810,13 @@ The view's top block may say `"collapsed": true`: the pin starts folded to its t
 pin and the button's `action` with what its fields hold by their `id`s:
 `Your pin “Standup: b-api” (standup): “note” was pressed. Its fields: {"note":"…","urgent":true}`.
 A button in a grid's row says that row's `key` too (`{"row":"h1"}`: so in a grid's pin, give no
-field the id `row`, whose words it would hide), and once you are told the row shows it was
-pressed, its buttons off, until you set the pin again. That mark is the person's app's own: a
-second app, or the same one restarted or updated, shows the row unpressed. Answer by doing what
-was asked and setting the pin's data again. A block marked `"words": "app"` (a text or heading, a
+field the id `row`, whose words it would hide), and the row shows its press and what became of it
+in its last cell, its buttons off, until you set the row without the button pressed (or without
+the row), or set the pin after your answer (so to refuse, answer first, then set): a set of
+another row doesn't end it. Once ended it stays ended: the row's buttons put back later (the
+question asked again) are on. The host keeps all of it, so a second app, or the same one
+restarted or updated, shows the same. Answer by doing what was asked and setting
+the pin's data again. A block marked `"words": "app"` (a text or heading, a
 button's, field's, time's or command's label, a field's placeholder, a list's items: each a
 literal the app's catalog has whole) is said in the person's language, and its press still
 reaches you as your view writes it: its `action`, or, with none, its label as you wrote it.
@@ -842,11 +905,12 @@ oa agy login                                               # Prints Google OAuth
 # hand it back: wait with `olo-screen wait NAME --free`).
 oa screen start qa-chrome [--width 1280 --height 800]      # a screen of your own, in your run (`qa-chrome@RUN`)
 oa screen start qa-chrome --assign qa-agy-01               # one for an agent below you, in its run
-oa screen list --json
+oa screen list --json                                      # yours (a person's: every project's, and the account's)
+oa screen list --tree <TREE_ID>                            # a person's, of one project's agents alone
 oa screen vault <NAME> --json                              # its agent's project's Vault
-oa screen fill <NAME> <ITEM_ID> [username|password]        # typed into the focused field (nothing of it in your transcript)
-oa screen paste-secret <TREE_ID> <HANDLE> <NAME> "op://Vault/Item/password"   # a person's, at the host: refused to an agent
-oa screen stop <NAME>
+oa screen fill <NAME> <ITEM_ID> [username|password] --window <ID> --name "Password"
+oa screen paste-secret <TREE_ID> <HANDLE> <NAME> "op://Vault/Item/password" --window <ID> --match "PasswordInput:Password"   # a person's, on the host
+oa screen stop <NAME>...                                    # each named, in turn: one refused doesn't stop the rest
 # Drive it with olo-screen, which is on your PATH (the olo-screens skill; `olo-screen --help`):
 olo-screen run qa-chrome olo-chrome https://staging.example.com
 olo-screen tree qa-chrome                                  # what is on it, as text: read this first
@@ -860,7 +924,7 @@ assign` is refused): start one for it instead.
 > **The Vault is the project's:** every agent of a project reads any item of its Vault, adds to it, and signs with its SSH keys; an agent of another project has none of it. You remove what you added (`oa vault rm`), a person anything. It is not a wall: you run as the host's account, which can read what the Vault keeps. Never put a password on a command line (`--password-stdin`), in a file or in a message: read it where you use it. Each read, add, removal, fill and signature is in the host's audit log.
 > **Agent Screen vault flow:** what is filled into an agent's screen comes from its project's Vault, read again at every fill: an item removed is gone at once. The Vault is sealed on disk.
 > **Who you are:** the daemon knows you by the socket you reach it on (your run's own, which answers only your run's processes), never by what a request says (`OLO_ARMADA_AGENT`, a person's name): what you write on the board is put down to you.
-> **Secrets typed into a screen:** `oa screen fill` and `oa screen paste-secret` type into the field that has the keyboard on the screen (`olo-screen type NAME --stdin`: on no command line, nothing of it answered or kept in the screen's history): what is typed is not printed, logged or returned. Focus the field first (`olo-screen click`). An agent fills its screens from the vault alone (`oa screen fill`): a `paste-secret` reference is read with the account's own `op`, which reaches whatever the account may, so only a person asks for one.
+> **Secrets typed into a screen:** Focus the field first. Give `--window ID` from `olo-screen windows` and `--name`, `--role`, or `--match ROLE:TEXT` from the field's label or role. The check requires one visible, enabled, editable match with the keyboard. The compositor checks the same window before it dispatches each character. A refusal exits `3` and gives the confirmed count. A dialog drawn inside the same window can take focus after the field check. History keeps the fill's time, actor, kind and outcome. Screen recordings can still show what the screen drew. An agent fills its own screen from the project Vault. `paste-secret` opens a reference with the host account's `op` for a person. `olo-screen type --stdin` takes plain text.
 > **Safe Antigravity switching:** `oa agy login` and the desktop sign-in dialog run `agy` in a private `0700` staging home without Token Pool proxy env vars, and only replace `$HOME/.gemini/antigravity-cli/antigravity-oauth-token` (`0600`, atomic rename) after Google returns a valid token. Cancelling leaves any existing sign-in untouched.
 
 ### Host Provisioning & Safe Upgrades

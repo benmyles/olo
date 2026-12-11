@@ -642,7 +642,11 @@ pub enum CodexAccount {
 impl CodexAccount {
     /// The account's Codex `config.toml` in `codex_home`.
     pub fn of(codex_home: &Path) -> CodexAccount {
-        match std::fs::read_to_string(codex_home.join("config.toml")) {
+        Self::from_file(std::fs::read_to_string(codex_home.join("config.toml")))
+    }
+
+    fn from_file(contents: std::io::Result<String>) -> Self {
+        match contents {
             Ok(text) => text.parse::<toml::Table>().map_or(CodexAccount::Unreadable("couldn’t be read as TOML"), CodexAccount::Read),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => CodexAccount::NoFile,
             Err(_) => CodexAccount::Unreadable("couldn’t be read"),
@@ -655,6 +659,58 @@ impl CodexAccount {
             _ => None,
         }
     }
+}
+
+/// A custom keymap can bind `2` to Accept before the picker sees the digit.
+pub(crate) fn codex_has_default_picker_keys(manifest: &AgentManifest, codex_home: &Path, account: Option<&CodexAccount>) -> bool {
+    codex_picker_keys_in(manifest, codex_home, account, Path::new("/etc/codex/config.toml"), |p| std::fs::read_to_string(p))
+}
+
+fn codex_picker_keys_in(
+    manifest: &AgentManifest,
+    codex_home: &Path,
+    account: Option<&CodexAccount>,
+    system_config: &Path,
+    mut read_config: impl FnMut(&Path) -> std::io::Result<String>,
+) -> bool {
+    fn rebinds(table: &toml::Table) -> bool {
+        table.get("tui").is_some_and(|tui| tui.get("keymap").is_some())
+            || table.contains_key("project_root_markers")
+            || table.get("profiles").and_then(toml::Value::as_table).is_some_and(|profiles| profiles.values().filter_map(toml::Value::as_table).any(rebinds))
+    }
+    let loaded;
+    let account = match account {
+        Some(account) => account,
+        None => {
+            loaded = CodexAccount::from_file(read_config(&codex_home.join("config.toml")));
+            &loaded
+        }
+    };
+    let mut file_allows = |path: &Path| {
+        match read_config(path) {
+            Ok(text) => text.parse::<toml::Table>().is_ok_and(|table| !rebinds(&table)),
+            Err(err) => err.kind() == std::io::ErrorKind::NotFound,
+        }
+    };
+
+    let profile_keys_are_default = codex_profile_name(&manifest.flags, account.table())
+        .is_none_or(|name| name.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')) && file_allows(&codex_home.join(format!("{name}.config.toml"))));
+    if matches!(account, CodexAccount::Unreadable(_))
+        || account.table().is_some_and(rebinds)
+        || !profile_keys_are_default
+        || codex_own_keys(&manifest.flags).iter().any(|key| key.starts_with("profiles") || key.starts_with("tui") || key == "project_root_markers")
+        || manifest.flags.iter().take_while(|flag| *flag != "--").any(|flag| flag.starts_with("-C") || flag == "--cd" || flag.starts_with("--cd=") || flag == "--remote" || flag.starts_with("--remote="))
+        || !file_allows(system_config)
+    {
+        return false;
+    }
+    // Codex loads project settings from its nearest project root through its cwd.
+    let cwd = Path::new(&manifest.cwd);
+    let root = cwd.ancestors().find(|dir| {
+        let git = dir.join(".git");
+        git.is_file() || git.join("HEAD").is_file()
+    }).unwrap_or(cwd);
+    cwd.ancestors().take_while(|dir| dir.starts_with(root)).all(|dir| file_allows(&dir.join(".codex/config.toml")))
 }
 
 /// Codex's own approval policy where nothing says otherwise, outside its auto mode.
@@ -1750,8 +1806,8 @@ const COMPACTED_LINES: usize = 20;
 /// Code 2.1.339 writes "∷ Conversation compacted (ctrl+o to see the summary)", and
 /// "⎿  Compacted (ctrl+o …)" under the `/compact` that asked: neither was read, so its
 /// reminders were never given again, 2026-12-08.)
-fn shows_compaction(text: &str) -> bool {
-    text.lines().rev().filter(|l| !l.trim().is_empty()).take(COMPACTED_LINES).any(|l| {
+fn shows_compaction(lines: &[&str]) -> bool {
+    lines.iter().rev().filter(|l| !l.trim().is_empty()).take(COMPACTED_LINES).any(|l| {
         let raw = l.trim();
         let t = raw.trim_start_matches(['✻', '✓', '•', 'ℹ', '⚡', '∷', ' ']).to_ascii_lowercase();
         t.starts_with("conversation compacted")
@@ -1766,12 +1822,13 @@ fn shows_compaction(text: &str) -> bool {
 /// Classify live terminal screen text into a rich typed [`AgentState`], plus whether
 /// a harness compaction status line was just observed on screen.
 pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState) -> (AgentState, bool) {
-    let all_lines: Vec<&str> = screen_text.lines().collect();
+    let agent = screen_agent(cli);
+    let all_lines = agent.map_or_else(|| screen_text.lines().collect(), |kind| olo_agent_screen::foreground_rows(kind, screen_text));
     let tail_start = all_lines.len().saturating_sub(10);
 
     // (A harness's own line that it compacted, never prose; never a command's: what a
     // command shows is its program's, and any program may print those words.)
-    let compacted = cli != CliKind::Command && shows_compaction(screen_text);
+    let compacted = cli != CliKind::Command && shows_compaction(&all_lines);
 
     // Error states strictly scoped to harness error/status lines (bottom 10 lines or explicit error prefixes)
     // so builder output or log greps 25 rows up NEVER trip false Quota/Capacity/Auth states!
@@ -1964,7 +2021,7 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
     // a person's draft under it, for one. Pi's alone, which the shared reader doesn't
     // know, is read by the old chrome, its choices only those it shows.
     let read = match screen_agent(cli) {
-        Some(agent) => olo_agent_screen::parse_folder_trust(screen_text)
+        Some(agent) => olo_agent_screen::parse_folder_trust_for(agent, screen_text)
             .map(|trust| trust_box(&trust, screen_text))
             .or_else(|| olo_agent_screen::parse_approval(agent, screen_text).map(|asked| approval_box(&asked, screen_text))),
         None => extract_approval_box(screen_text),
@@ -1978,7 +2035,7 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
             && prev.tool.as_deref() == Some(TRUST_TOOL)
             && approval.command.is_none()
             && prev.command.is_some()
-            && choices_shown(prev, screen_text).is_some()
+            && choices_shown_in(prev, &all_lines).is_some()
         {
             return (AgentState::WaitingApproval(prev.clone()), compacted);
         }
@@ -2009,7 +2066,7 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
     // choices, and a later one is never taken for an earlier.)
     if let AgentState::WaitingApproval(prev) = prev_state
         && prev.tool.as_deref() == Some(TRUST_TOOL)
-        && (choices_shown(prev, screen_text).is_some() || stands_in_part(&prev.choices.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), screen_text))
+        && (choices_shown_in(prev, &all_lines).is_some() || stands_in_part(&prev.choices.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), &all_lines.join("\n")))
     {
         return (AgentState::WaitingApproval(prev.clone()), compacted);
     }
@@ -2026,14 +2083,15 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
                 };
                 // (Its answers as it shows them; where it shows none that can be read, it
                 // says so, and where to answer: never answers made up for it.)
-                let options = extract_numbered_options(screen_text);
+                let foreground = all_lines.join("\n");
+                let options = extract_numbered_options(&foreground);
                 let prompt = if options.is_empty() {
                     format!(
                         "{} is asking something with no answers to choose from: a person answers in its terminal; an agent reads its screen with `oa read TREE HANDLE` and answers with `oa answer`",
                         agent_kind.name()
                     )
                 } else {
-                    tail_summary(screen_text, 8)
+                    tail_summary(&foreground, 8)
                 };
                 (AgentState::WaitingQuestion(QuestionBox { question_id: qid, prompt, options, queued: false, raised_at: now_ms(), dialog: None }), compacted)
             }
@@ -2310,13 +2368,15 @@ pub fn approval_box(asked: &olo_agent_screen::ApprovalPrompt, screen: &str) -> A
 /// dialog at the top of a tall terminal (Claude Code's first screen) has blank rows under
 /// it, and its choices were "no longer on its screen" (2026-12-08).
 pub fn choices_shown(box_: &ApprovalBox, screen: &str) -> Option<usize> {
+    choices_shown_in(box_, &screen.lines().collect::<Vec<_>>())
+}
+
+pub(crate) fn choices_shown_in(box_: &ApprovalBox, lines: &[&str]) -> Option<usize> {
     if box_.choices.is_empty() {
         return None;
     }
-    let mut lines: Vec<&str> = screen.lines().collect();
-    while lines.last().is_some_and(|l| l.trim().is_empty()) {
-        lines.pop();
-    }
+    let end = lines.iter().rposition(|l| !l.trim().is_empty())? + 1;
+    let lines = &lines[..end];
     let foot = &lines[lines.len().saturating_sub(box_.choices.len() * 3 + 8)..];
     let mut from = 0;
     let mut marked = Vec::new();
@@ -2577,6 +2637,42 @@ pub(crate) fn collect_files_with_ext(root: &Path, ext: &str) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn codex_faster_model_guard_opens_only_its_config() {
+        let id = new_id();
+        let dir = crate::engine::tests::TestDir(std::env::temp_dir().join(format!("codex-keys-{}", &id[id.len() - 8..])));
+        let home = dir.join("dana");
+        let cwd = home.join("projects/studio");
+        let local = cwd.join(".codex/config.toml");
+        let fallback = home.join(".codex");
+        let explicit = dir.join("codex");
+        let system = dir.join("etc/codex/config.toml");
+        let write = |path: &Path, text| {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write(&system, "");
+        write(&local, "");
+        write(&fallback.join("config.toml"), "model = \"test\"");
+        write(&explicit.join("config.toml"), "model = \"test\"");
+        let mut manifest = AgentManifest::minimal("site", "builder", CliKind::Codex, cwd.to_string_lossy());
+        for codex_home in [&fallback, &explicit] {
+            if codex_home == &explicit {
+                manifest.env.insert("CODEX_HOME".into(), explicit.to_string_lossy().into_owned());
+                write(&fallback.join("config.toml"), "[tui.keymap.list]\naccept = [\"2\"]\n");
+            }
+            let store = Store::of(&home, &manifest.cwd, &manifest.env, &dir.join("reads"));
+            assert_eq!(&store.codex, codex_home);
+            let mut opened = Vec::new();
+            assert!(codex_picker_keys_in(&manifest, &store.codex, None, &system, |path| {
+                assert!(path.starts_with(dir.as_path()), "attempted to open {}", path.display());
+                opened.push(path.to_owned());
+                fs::read_to_string(path)
+            }));
+            assert_eq!(opened, [codex_home.join("config.toml"), system.clone(), local.clone()]);
+        }
+    }
 
     /// Every agent starts in its harness's auto mode, so that what the harness flags is refused
     /// or put to its lead (Ben, 2026-12-08), save where a person chose otherwise: Full

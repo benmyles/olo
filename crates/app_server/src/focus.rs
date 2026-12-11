@@ -222,6 +222,7 @@ impl<BackendData: Backend> KeyboardTarget<AnvilState<BackendData>> for KeyboardF
         }
     }
     fn leave(&self, seat: &Seat<AnvilState<BackendData>>, data: &mut AnvilState<BackendData>, serial: Serial) {
+        data.screen_fill_cancel();
         if self.alive() {
             self.inner_keyboard_target().leave(seat, data, serial)
         }

@@ -89,6 +89,7 @@ pub struct TextField {
     color: Option<Hsla>,
     align: Align,
     name: SharedString,
+    may_shorten: bool,
     undo: Vec<(String, Range<usize>)>,
     redo: Vec<(String, Range<usize>)>,
     /// A run of typing (when, and where it got to): one undo step, as the
@@ -115,6 +116,9 @@ pub struct TextField {
     multiline: bool,
     enter_sends: bool,
     keeps_enter: bool,
+    /// When true on a multi-line field, plain Up and Down propagate when the
+    /// field is empty (so a message bar can step into its history on Up).
+    pass_empty_up_down: bool,
     /// A multi-line field's paragraphs as drawn, the line height, and how
     /// far its text is scrolled up (it keeps the caret in view).
     paragraphs: RefCell<Vec<WrappedLine>>,
@@ -171,6 +175,7 @@ impl TextField {
             color: None,
             align: Align::Left,
             name: SharedString::default(),
+            may_shorten: false,
             undo: Vec::new(),
             typed: None,
             redo: Vec::new(),
@@ -186,6 +191,7 @@ impl TextField {
             multiline: false,
             enter_sends: false,
             keeps_enter: false,
+            pass_empty_up_down: false,
             paragraphs: RefCell::new(Vec::new()),
             line_height: Cell::new(px(style::PLAIN_SIZE * style::LINE_HEIGHT)),
             scroll: Cell::new(px(0.0)),
@@ -196,6 +202,13 @@ impl TextField {
             reveal: Cell::new(false),
             laid_top: Cell::new(None),
         }
+    }
+
+    /// Let a long value shorten with an ellipsis while the field is idle.
+    /// Use this for values such as paths that can be wider than the field.
+    pub fn may_shorten(mut self) -> Self {
+        self.may_shorten = true;
+        self
     }
 
     /// Several lines, wrapped to its width; Return sends (`Entered`)
@@ -223,6 +236,15 @@ impl TextField {
     /// Return goes on to the second).
     pub fn keeps_enter(mut self) -> Self {
         self.keeps_enter = true;
+        self
+    }
+
+    /// On a multi-line field, let plain Up and Down propagate to ancestors
+    /// when the field is empty (for a message bar's history recall); off by
+    /// default so empty multi-line fields in other apps never trigger ancestor
+    /// list or page shortcuts.
+    pub fn pass_empty_up_down(mut self) -> Self {
+        self.pass_empty_up_down = true;
         self
     }
 
@@ -1003,8 +1025,11 @@ impl TextField {
                     return;
                 }
             }
-            "up" if area => self.up(cx),
-            "down" if area => self.down(cx),
+            // (When `pass_empty_up_down` is opted into on a multi-line field and
+            // the field is empty, let plain Up/Down propagate to a parent such as
+            // a message bar's history; every other field keeps them as before.)
+            "up" if area && (!self.pass_empty_up_down || !self.text.is_empty()) => self.up(cx),
+            "down" if area && (!self.pass_empty_up_down || !self.text.is_empty()) => self.down(cx),
             "shift-up" if area => self.select_up(cx),
             "shift-down" if area => self.select_down(cx),
             "shift-enter" | "alt-enter" if area => self.newline(cx),
@@ -1240,6 +1265,9 @@ impl TextField {
             let shown = whole_words(&text, style::fit(g, text.clone(), size_px, &field.face(), bounds.size.width));
             g.text_system().shape_line(shown.clone(), px(size_px), &[TextRun { len: shown.len(), ..plain.clone() }], None)
         });
+        if cut.is_some() && line.width > bounds.size.width && !field.may_shorten {
+            crate::review::field_cut(g, bounds, &field.name, line.width);
+        }
         // (A line longer than the field scrolls across it: what the field
         // cuts is scrolled out of sight, not cut off.)
         crate::review::scroll_area(g, bounds);
@@ -1252,7 +1280,9 @@ impl TextField {
                 style::fill_rect(g, sel, style::selection_behind(&palette, focused));
             }
             let _ = cut.as_ref().unwrap_or(&line).paint(point(left, top), height, g);
-            crate::review::text(g, drawn, baseline, &text, size_px);
+            if cut.is_none() {
+                crate::review::text(g, drawn, baseline, &text, size_px);
+            }
             if text.is_empty() && !hint.is_empty() && marked.is_none() {
                 let ink = style::disabled_text(&palette);
                 let align = if right { style::Align::Right } else { style::Align::Left };

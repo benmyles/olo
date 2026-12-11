@@ -180,16 +180,26 @@ fn size_text(bytes: u64) -> String {
 /// Chrome's arguments: `args`, told to draw with Wayland under Olo (left
 /// to itself it goes by `XDG_SESSION_TYPE`, which a session needn't set,
 /// and falls back to X11).
-fn chrome_args(args: &[String]) -> Vec<String> {
-    let mut out = Vec::with_capacity(args.len() + 2);
+fn chrome_args(args: &[String], on_screen: bool) -> Vec<String> {
+    let mut out = Vec::with_capacity(args.len() + 5);
     if std::env::var_os("WAYLAND_DISPLAY").is_some() && !args.iter().any(|a| a.starts_with("--ozone-platform")) {
         out.push("--ozone-platform=wayland".to_owned());
     }
-    // (An agent's Chrome isn't asked to be the default browser.)
-    if on_screen() && !args.iter().any(|a| a == "--no-default-browser-check") {
-        out.push("--no-default-browser-check".to_owned());
-    }
-    if on_screen() {
+    if on_screen {
+        if !args.iter().any(|a| a == "--no-default-browser-check") {
+            out.push("--no-default-browser-check".to_owned());
+        }
+        // Chrome's search engine choice dialog takes keys meant for the page.
+        const NO_CHOICE: &str = "--disable-search-engine-choice-screen";
+        if !args.iter().any(|a| a.split('=').next() == Some(NO_CHOICE)) {
+            out.push(NO_CHOICE.to_owned());
+        }
+        // Chrome on a screen publishes its page fields to AT-SPI with
+        // this switch. Guarded fills and olo-screen tree read them there.
+        const ACCESSIBILITY: &str = "--force-renderer-accessibility";
+        if !args.iter().any(|a| a.split('=').next() == Some(ACCESSIBILITY)) {
+            out.push(ACCESSIBILITY.to_owned());
+        }
         out.extend(screen_features(args));
     } else {
         out.extend(args.iter().cloned());
@@ -231,7 +241,7 @@ fn activation_token() -> Option<String> {
 
 fn chrome_command(chrome: &Path, args: &[String], token: Option<&str>) -> std::process::Command {
     let mut cmd = std::process::Command::new(chrome);
-    cmd.args(chrome_args(args));
+    cmd.args(chrome_args(args, on_screen()));
     // Its GPU process leaves a sleeping NVIDIA GPU asleep (loading
     // NVIDIA's drivers woke it, 2.4 s, and kept it awake: the displays'
     // GPU draws Chrome's pages).
@@ -392,8 +402,9 @@ fn main() {
         let token = activation_token();
         // A Chrome running on the profile: the link handed to it.
         if let Some(dir) = &dir {
-            let argv: Vec<std::ffi::OsString> = std::iter::once(chrome.clone().into_os_string()).chain(chrome_args(&args).into_iter().map(Into::into)).collect();
-            if singleton::hand_over(dir, &argv, token.as_deref()) {
+            let argv: Vec<std::ffi::OsString> = std::iter::once(chrome.clone().into_os_string()).chain(chrome_args(&args, on_screen()).into_iter().map(Into::into)).collect();
+            let new_window = args.is_empty() || args.iter().any(|a| a == "--new-window" || a.starts_with("--app="));
+            if singleton::hand_over(dir, &argv, token.as_deref(), new_window) {
                 return;
             }
         }
@@ -428,6 +439,40 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_screens_chrome_disables_the_search_engine_choice_once() {
+        let args = ["--ozone-platform=wayland".to_owned(), "https://example.com".to_owned()];
+        let launch = chrome_args(&args, true);
+        assert_eq!(launch.iter().filter(|arg| *arg == "--disable-search-engine-choice-screen").count(), 1, "{launch:?}");
+    }
+
+    #[test]
+    fn a_screens_chrome_keeps_an_explicit_search_engine_choice_switch_once() {
+        for given in ["--disable-search-engine-choice-screen", "--disable-search-engine-choice-screen=1"] {
+            let args = ["--ozone-platform=wayland".to_owned(), given.to_owned()];
+            let launch = chrome_args(&args, true);
+            let switches: Vec<_> = launch.iter().filter(|arg| arg.split('=').next() == Some("--disable-search-engine-choice-screen")).map(String::as_str).collect();
+            assert_eq!(switches, [given], "{launch:?}");
+        }
+    }
+
+    #[test]
+    fn chrome_off_screen_keeps_its_search_engine_choice() {
+        let args = ["--ozone-platform=wayland".to_owned(), "https://example.com".to_owned()];
+        assert_eq!(chrome_args(&args, false), args);
+    }
+
+    #[test]
+    fn chrome_publishes_page_fields_on_agent_screens() {
+        let platform = "--ozone-platform=wayland".to_owned();
+        let switch = "--force-renderer-accessibility";
+        assert_eq!(chrome_args(std::slice::from_ref(&platform), true).iter().filter(|arg| arg.as_str() == switch).count(), 1);
+        assert_eq!(chrome_args(std::slice::from_ref(&platform), false).as_slice(), std::slice::from_ref(&platform));
+        let explicit = format!("{switch}=complete");
+        let launch = chrome_args(&[platform, explicit.clone()], true);
+        assert_eq!(launch.iter().filter(|arg| arg.split('=').next() == Some(switch)).collect::<Vec<_>>(), [&explicit]);
+    }
 
     /// On a screen, What's New is turned off, added to the features a
     /// launch turns off already (Chrome heeds only the last such flag).

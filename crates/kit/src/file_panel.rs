@@ -123,6 +123,8 @@ pub struct FilePanel {
     filters: Arc<Vec<Filter>>,
     filter: usize,
     multiple: bool,
+    pick_folders: bool,
+    action_label: Option<SharedString>,
     choices: Vec<Choice>,
     /// The app it's shown for (its id): whose panels' sorting it opens
     /// with and keeps. This app's own, unless told ([`FilePanel::app`]).
@@ -150,7 +152,19 @@ impl FilePanel {
 
     fn new(mode: Mode, dir: PathBuf, name: String) -> Self {
         let dir = if dir.is_dir() { dir } else { home() };
-        FilePanel { mode, dir, name, types: Vec::new(), filters: Arc::default(), filter: 0, multiple: false, choices: Vec::new(), app: crate::app_id().to_owned() }
+        FilePanel {
+            mode,
+            dir,
+            name,
+            types: Vec::new(),
+            filters: Arc::default(),
+            filter: 0,
+            multiple: false,
+            pick_folders: false,
+            action_label: None,
+            choices: Vec::new(),
+            app: crate::app_id().to_owned(),
+        }
     }
 
     /// Shown for another app (the portal's, for the program that asked):
@@ -180,6 +194,16 @@ impl FilePanel {
     /// is then [`PanelResult::Several`].
     pub fn multiple(mut self) -> Self {
         self.multiple = self.mode == Mode::Open;
+        self
+    }
+
+    /// An Open panel can confirm folders as well as files. Double-click
+    /// still enters a folder. The confirmation button uses `action`.
+    pub fn with_folders(mut self, action: impl Into<SharedString>) -> Self {
+        if self.mode == Mode::Open {
+            self.pick_folders = true;
+            self.action_label = Some(action.into());
+        }
         self
     }
 
@@ -218,6 +242,14 @@ pub fn window_options(title: impl Into<SharedString>) -> WindowOptions {
 /// [`show`] in a window opened with `options`; it takes the keyboard.
 pub fn show_in(options: WindowOptions, panel: FilePanel, on_done: impl FnOnce(Answer) + Send + 'static) -> WindowHandle<PanelView> {
     crate::open_window(options, move |cx| {
+        cx.activate_window();
+        PanelView::new(panel, Box::new(on_done), cx)
+    })
+}
+
+/// Open a file panel over the window that asked for it.
+pub fn show_here(cx: &mut olo_interface::WindowCx, title: impl Into<SharedString>, panel: FilePanel, on_done: impl FnOnce(Answer) + Send + 'static) -> Option<olo_interface::LocalWindow<PanelView>> {
+    crate::open_window_here(cx, window_options(title), move |cx| {
         cx.activate_window();
         PanelView::new(panel, Box::new(on_done), cx)
     })
@@ -660,9 +692,9 @@ impl PanelView {
         }
     }
 
-    /// The files selected, as paths (folders left out).
+    /// The items an Open panel can confirm, as paths.
     fn selected_files(&self) -> Vec<PathBuf> {
-        self.list.state().selected.iter().filter_map(|&i| self.items.get(i)).filter(|it| !it.is_dir).map(|it| self.panel.dir.join(&it.name)).collect()
+        self.list.state().selected.iter().filter_map(|&i| self.items.get(i)).filter(|it| !it.is_dir || self.panel.pick_folders).map(|it| self.panel.dir.join(&it.name)).collect()
     }
 
     /// The answer for an Open panel choosing `paths`.
@@ -1022,15 +1054,24 @@ impl View for PanelView {
                 let field_w = (width - 2.0 * m::BUTTON_MIN_WIDTH - 4.0 * m::SPACING).min(260.0);
                 left = left.child(MenuField::new("panel-filter", names, self.panel.filter).label("Show:").divider(divider).width(field_w).on_change(cx.msg_with(|k: &usize| PanelMsg::Filter(*k))));
             }
-            let label = match self.panel.mode {
-                Mode::Save => "Save",
-                Mode::Open => "Open",
-                Mode::Folder => "Select",
-            };
+            let label = self.panel.action_label.clone().unwrap_or_else(|| {
+                match self.panel.mode {
+                    Mode::Save => "Save",
+                    Mode::Open => "Open",
+                    Mode::Folder => "Select",
+                }
+                .into()
+            });
             let single = self.list.state().single().is_some();
             let enabled = match self.panel.mode {
                 Mode::Save => self.name.as_ref().is_some_and(|f| !f.read(cx).text().trim().is_empty()),
-                Mode::Open => single,
+                Mode::Open => {
+                    if self.panel.pick_folders {
+                        !self.list.state().selected.is_empty()
+                    } else {
+                        single
+                    }
+                }
                 Mode::Folder => true,
             };
             row = row

@@ -22,13 +22,16 @@ pub mod pin_kinds;
 pub mod pin_view;
 pub mod presence;
 pub mod project;
+pub mod release;
 pub mod state;
 pub mod types;
 pub mod wait;
 pub mod wire;
 
-pub use about::{ABOUT_ID_MAX, BoardViewShown, SentAbout};
+pub use about::{ABOUT_ID_MAX, BoardViewShown, MESSAGE_HISTORY_MAX, MessageBarPlace, PLACE_AGENT_TAB, PLACE_PINS_TAB, PLACE_STATUS_TAB, PLACE_STATUS_TAB_PREFIX, SentAbout, SentMessage};
 pub use brings::*;
+pub mod elevation;
+pub use elevation::*;
 pub use events::*;
 pub use state::*;
 pub use types::*;
@@ -41,8 +44,7 @@ pub const PROTOCOL_VERSION: u32 = 1;
 /// ALPN identifier for CNSA 2.0 QUIC connections to `olo-armadad`.
 pub const QUIC_ALPN: &[u8] = b"olo-armada/1";
 
-/// Default Linux host user name created by `olo-armadad` host setup.
-pub const DEFAULT_HOST_USER: &str = "olo-agent-armada";
+pub use olo_armada_host_identity::{DEFAULT_HOST_USER, INSTALL_BIN_PATH, SERVICE_NAME};
 
 /// The role of an agent that is a terminal: a shell of the account's own, opened by a
 /// person, with nothing to resume once it has ended.
@@ -62,6 +64,11 @@ pub const ENV_SESSION: &str = "OLO_ARMADA_SESSION";
 /// Generate a monotonic, time-ordered durable ID (UUIDv7 string).
 pub fn new_id() -> String {
     uuid::Uuid::now_v7().to_string()
+}
+
+/// The full, hyphenated UUID form used for durable IDs.
+pub fn is_full_id(id: &str) -> bool {
+    id.len() == 36 && uuid::Uuid::try_parse(id).is_ok()
 }
 
 /// A short id to say and to type ("vi-3f9c21a07b4e"): `prefix`, and twelve digits of a new

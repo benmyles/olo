@@ -643,6 +643,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 | Request::PointerDisplay
                 | Request::PowerStatus
                 | Request::ActivationToken
+                | Request::LaunchActivationToken { .. }
                 | Request::Timings { .. }
                 | Request::HoldLoop { .. }
                 | Request::Frames
@@ -651,6 +652,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 // (Input wakes the displays it changes: `synthetic_input`.)
                 | Request::Synthetic { .. }
                 | Request::InsertText { .. }
+                | Request::ScreenFillBegin { .. }
+                | Request::ScreenFillReady { .. }
+                | Request::ScreenFillChunk { .. }
+                | Request::ScreenFillEnd { .. }
                 | Request::PressKeys { .. }
         );
         if !asks {
@@ -693,6 +698,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Reply::ArrangementUndo { undo, redo }
             }
             Request::ActivationToken => Reply::ActivationToken { token: self.issue_activation_token() },
+            Request::LaunchActivationToken { pid } => match self.issue_launch_token(pid) {
+                Some((token, display)) => Reply::LaunchActivationToken { token, display },
+                None => Reply::Error { message: "This display cannot issue a launch location.".into() },
+            },
             Request::Activate { id } => match self.window_by_id(id) {
                 Some(w) => {
                     self.restore_window(&w);
@@ -1074,7 +1083,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 }
             }
             Request::InputDevices => Reply::InputDevices { devices: self.backend_data.input_devices() },
-            Request::Keyboards => Reply::Keyboards { names: self.backend_data.keyboards() },
+            Request::Keyboards => {
+                let all = self.backend_data.keyboards();
+                Reply::Keyboards { fn_row: all.iter().filter(|(_, row)| *row).map(|(n, _)| n.clone()).collect(), names: all.into_iter().map(|(n, _)| n).collect() }
+            }
             Request::Gpus => {
                 let now = self.backend_data.render_node();
                 let priorities = self.backend_data.queue_priorities();
@@ -1083,6 +1095,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     .map(|g| olo_protocol::GpuInfo {
                         rendering: now.is_some() && (g.render == now || g.card == now),
                         queue_priority: priorities.iter().find(|(card, _)| Some(card) == g.card.as_ref()).map(|(_, highest)| *highest),
+                        scanout_only: g.scanout_only,
                         pci: g.pci,
                         name: g.name,
                         driver: g.driver,
@@ -1341,6 +1354,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Reply::Ok
             }
             Request::InsertText { text } => return self.insert_text(text, conn),
+            Request::ScreenFillBegin { window } => self.screen_fill_begin(window),
+            Request::ScreenFillReady { guard } => self.screen_fill_ready(&guard),
+            Request::ScreenFillChunk { guard, mut text } => self.screen_fill_chunk(&guard, &mut text),
+            Request::ScreenFillEnd { guard } => self.screen_fill_end(&guard),
             Request::PressKeys { keys } => return self.press_keys(keys, conn),
             Request::StartScreenSaver => {
                 self.start_screen_saver(true);
@@ -1388,8 +1405,12 @@ impl<B: Backend + 'static> AnvilState<B> {
                 let mut touch = self.backend_data.touch_health();
                 crate::touch_health::scheduling(&mut touch);
                 let kind = crate::touch_filter::kind_among(&self.backend_data.input_devices());
-                if let (true, Some(m)) = (touch.model, crate::touch_filter::model_in_use(&self.settings.touchpad.filter, kind)) {
-                    (touch.trained, touch.contacts, touch.palms_caught, touch.fingers_lost) = (m.trained, m.contacts, m.palms_caught, m.fingers_lost);
+                if touch.model {
+                    let model = kind.and_then(|k| crate::touch_filter::model_in_use(&self.settings.touchpad.filter, k));
+                    touch.model = model.is_some();
+                    if let Some(m) = model {
+                        (touch.trained, touch.contacts, touch.palms_caught, touch.fingers_lost) = (m.trained, m.contacts, m.palms_caught, m.fingers_lost);
+                    }
                 }
                 Reply::Frames {
                     displays: self.backend_data.frames(),

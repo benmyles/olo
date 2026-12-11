@@ -35,19 +35,35 @@ impl Daemon {
     fn start(name: &str, state_home: Option<&str>) -> Daemon {
         use std::os::unix::fs::DirBuilderExt as _;
         use std::os::unix::fs::PermissionsExt as _;
-        let dir = PathBuf::from(format!("/var/tmp/olo-armadad-agent-state-{}-{name}", std::process::id()));
+        let dir = {
+            let base = std::env::temp_dir();
+            let candidate = base.join(format!("as-{}-{name}", std::process::id()));
+            if candidate.join("s/run/e/0123456789abcdef/d.sock").as_os_str().len() <= 107 {
+                candidate
+            } else {
+                PathBuf::from(format!("/var/tmp/as-{}-{name}", std::process::id()))
+            }
+        };
         let _ = std::fs::remove_dir_all(&dir);
-        let home = dir.join("home");
-        let state = dir.join("state");
+        let home = dir.join("h");
+        let state = dir.join("s");
         let runtime = dir.join("rt");
         let tools = home.join(".local/share/olo/desktop/bin");
         for d in [&home, &state, &runtime, &dir.join("bin"), &tools] {
             std::fs::DirBuilder::new().recursive(true).mode(0o700).create(d).unwrap();
         }
         std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_olo-armadad"), dir.join("bin/oa")).unwrap();
+        // Stand-in for Olo's `olo-screen` (contains `OLO_SCREENS_STATE` so the daemon treats
+        // it as supporting per-agent screen isolation):
+        // - In the account's runtime (`rt`), reports stopped `shot` and stopped `account-only`.
+        // - In a personal terminal's run (no `OLO_SCREENS_STATE`, no manifest `XDG_STATE_HOME`),
+        //   reports `shot` running and `account-only` stopped.
+        // - In an agent's own folder (`OLO_SCREENS_STATE` or manifest `XDG_STATE_HOME`), reports
+        //   that agent's stopped `shot`.
         let tool = format!(
-            "#!/bin/sh\necho \"RUN=$XDG_RUNTIME_DIR S=${{OLO_SCREENS_STATE-unset}}\" >> {}\nif [ \"$1\" = list ]; then echo '[{{\"name\":\"shot\",\"state\":\"stopped\"}}]'; fi\n",
-            dir.join("tool.log").display()
+            "#!/bin/sh\necho \"RUN=$XDG_RUNTIME_DIR S=${{OLO_SCREENS_STATE-unset}}\" >> {}\nif [ \"$1\" = list ]; then\n  if [ \"$XDG_RUNTIME_DIR\" = \"{}\" ]; then\n    echo '[{{\"name\":\"shot\",\"state\":\"stopped\"}},{{\"name\":\"account-only\",\"state\":\"stopped\"}}]'\n  elif [ -z \"${{OLO_SCREENS_STATE:-}}\" ] && [ -z \"${{XDG_STATE_HOME:-}}\" ]; then\n    echo '[{{\"name\":\"shot\",\"state\":\"running\"}},{{\"name\":\"account-only\",\"state\":\"stopped\"}}]'\n  else\n    echo '[{{\"name\":\"shot\",\"state\":\"stopped\"}}]'\n  fi\nfi\n",
+            dir.join("tool.log").display(),
+            runtime.display(),
         );
         std::fs::write(tools.join("olo-screen"), tool).unwrap();
         std::fs::set_permissions(tools.join("olo-screen"), std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -118,7 +134,7 @@ impl Daemon {
 
     /// Agent `handle`'s own folder in the daemon's state.
     fn agents_folder(&self, handle: &str) -> PathBuf {
-        let Some(ResponseData::Agents(agents)) = self.ask(Request::AgentList { tree_id: Some("t".into()), tag: None }).and_then(|r| r.data) else { panic!("no agents") };
+        let Some(ResponseData::Agents(agents)) = self.ask(Request::AgentList { tree_id: Some("t".into()), tag: None, include_screens: false }).and_then(|r| r.data) else { panic!("no agents") };
         let agent = agents.into_iter().find(|a| a.handle == handle).unwrap_or_else(|| panic!("no agent {handle}"));
         self.state.join("agents").join(agent.agent_id)
     }
@@ -130,6 +146,96 @@ fn says(file: &Path) -> String {
         "printf '%s\\n' \"${{XDG_STATE_HOME-unset}}\" \"${{OLO_SCREENS_STATE-unset}}\" \"${{OLO_SCREENS_STATE_FOR-unset}}\" \"$XDG_RUNTIME_DIR\" end > {}",
         file.display()
     )
+}
+
+#[test]
+fn agent_show_resolves_a_reference_and_an_id_with_the_same_access() {
+    const HANG_GUARD: Duration = Duration::from_secs(60);
+    let daemon = Daemon::start("agent-reference", None);
+    for project in ["t", "other"] {
+        let reply = daemon.ask(Request::ProjectCreate { name: project.into(), root_cwd: daemon.dir.to_string_lossy().into_owned(), make_folder: false }).unwrap();
+        assert!(reply.ok, "{reply:?}");
+    }
+    let add = |project: &str| {
+        let manifest = AgentManifest::minimal(project, "builder-8", CliKind::Claude, daemon.dir.to_str().unwrap());
+        let reply = daemon.ask(Request::AgentUpsert { manifest, start_now: false }).unwrap();
+        let Some(ResponseData::Agent(agent)) = reply.data else { panic!("no agent: {:?}", reply.error) };
+        agent.agent_id
+    };
+    let (id, other) = (add("t"), add("other"));
+    let show = |target: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_oa"))
+            .args(["agent", "show", "--json"])
+            .args(target)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &daemon.home)
+            .env("USER", "dana")
+            .env("XDG_RUNTIME_DIR", daemon.dir.join("rt"))
+            .env("OLO_ARMADA_STATE_DIR", &daemon.state)
+            .env("OLO_ARMADA_SOCK", &daemon.sock)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        (output.status.code(), output.stdout, String::from_utf8_lossy(&output.stderr).into_owned())
+    };
+    let json_show = |target: &[&str]| {
+        let (code, stdout, stderr) = show(target);
+        let reply: RpcReply = serde_json::from_slice(&stdout).unwrap_or_else(|why| panic!("{target:?}: {why} ({code:?}, {stderr})"));
+        (code, reply)
+    };
+    let mut failures = Vec::new();
+    let uppercase_id = id.to_ascii_uppercase();
+    for target in [&["t", "builder-8"][..], &["t/builder-8"], &[id.as_str()], &[uppercase_id.as_str()]] {
+        let (code, reply) = json_show(target);
+        if code != Some(0) || !matches!(reply.data, Some(ResponseData::Agent(agent)) if agent.agent_id == id) {
+            failures.push(format!("{target:?} did not show the same agent"));
+        }
+    }
+    let (code, _, stderr) = show(&["t/builder-8 (project “Test”, Claude Code, ID example). oa agent show t/builder-8"]);
+    assert_eq!(code, Some(2));
+    assert!(stderr.contains("Give TREE/HANDLE or the ID by itself."));
+    let (code, stdout, stderr) = show(&["olo"]);
+    if code != Some(2) || !stdout.is_empty() || !stderr.contains("usage: oa agent show TREE HANDLE, TREE/HANDLE or ID") {
+        failures.push(format!("one word without a UUID should print usage and exit 2; got {code:?}, {stderr:?}"));
+    }
+
+    let pruned = daemon.ask(Request::AgentPrune { tree_id: "t".into(), handle: "builder-8".into(), agent_id: Some(id.clone()) }).unwrap();
+    assert!(pruned.ok, "{pruned:?}");
+    let replacement = add("t");
+    assert_ne!(replacement, id);
+    let (code, gone) = json_show(&[id.as_str()]);
+    assert_eq!(code, Some(1));
+    assert_eq!(gone.error_code.as_deref(), Some("not_found"));
+    if !matches!(json_show(&["t/builder-8"]).1.data, Some(ResponseData::Agent(agent)) if agent.agent_id == replacement) {
+        failures.push("the slash form didn't find the replacement record".into());
+    }
+
+    let result = daemon.dir.join("reference-access");
+    daemon.run(
+        "reader",
+        &[],
+        false,
+        &format!(
+            "oa agent show other builder-8 --json > {0}/old.json; oa agent show other/builder-8 --json > {0}/slash.json; oa agent show {1} --json > {0}/id.json; printf done > {2}",
+            daemon.dir.display(),
+            other,
+            result.display()
+        ),
+    );
+    let deadline = Instant::now() + HANG_GUARD;
+    while !result.exists() {
+        assert!(Instant::now() < deadline, "the stand-in's reference lookups never ended");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let read = |file: &str| serde_json::from_slice::<RpcReply>(&std::fs::read(daemon.dir.join(file)).unwrap()).unwrap();
+    let (old, slash, by_id) = (read("old.json"), read("slash.json"), read("id.json"));
+    assert!(!old.ok && old.error.is_some());
+    if (slash.error_code, slash.error) != (old.error_code, old.error) {
+        failures.push("the slash form did not preserve the access refusal".into());
+    }
+    assert_eq!(by_id.error_code.as_deref(), Some("not_found"), "an ID in another project isn't visible");
+    assert!(failures.is_empty(), "{failures:?}");
 }
 
 #[test]
@@ -161,20 +267,36 @@ fn an_agents_screens_keep_theirs_in_its_own_folder_and_the_rest_of_its_state_is_
     assert_eq!(term_screens, "unset");
 
     // The daemon lists each one's screen `shot` with the folder its run finds it in, as it
-    // asked Olo's `olo-screen` in that run, which was given the same.
+    // asked Olo's `olo-screen` in that run, which was given the same. For a person's terminal
+    // sharing the account's folder, its running `shot` is listed once under `term`, and every
+    // other stopped screen in the account's folder (`account-only`) is listed once as unowned
+    // ("Not in a project"), never under `term` or an agent.
     let by = Instant::now() + Duration::from_secs(30);
-    let listed = loop {
+    let (screens, listed) = loop {
         let Some(ResponseData::Screens(screens)) = daemon.ask(Request::ScreenList).and_then(|r| r.data) else { panic!("no screens") };
         let of = |handle: &str| screens.iter().find(|s| s.assigned_agent.as_deref() == Some(handle) && s.screen_id.starts_with("shot@")).and_then(|s| s.screens_state.clone());
         let listed = ["a", "b", "c", "term"].map(of);
         if listed.iter().all(Option::is_some) || Instant::now() > by {
-            break listed;
+            break (screens, listed);
         }
         std::thread::sleep(Duration::from_millis(100));
     };
     let accounts = daemon.home.join(".local/state/olo/screens").display().to_string();
-    let expected = [a_screens.clone(), b_screens.clone(), d.join("c-state/olo/screens").display().to_string(), accounts];
+    let expected = [a_screens.clone(), b_screens.clone(), d.join("c-state/olo/screens").display().to_string(), accounts.clone()];
     assert_eq!(listed, expected.clone().map(Some), "the daemon lists the screens elsewhere than their runs find them");
+    let account_shots: Vec<_> = screens
+        .iter()
+        .filter(|s| s.name == "shot" && (s.screens_state.is_none() || s.screens_state.as_deref() == Some(accounts.as_str())))
+        .collect();
+    assert_eq!(account_shots.len(), 1, "account screen `shot` running in `term` must be listed once, not duplicated: {account_shots:?}");
+    assert_eq!(account_shots[0].assigned_agent.as_deref(), Some("term"));
+    assert!(account_shots[0].running, "term's `shot` should be listed as running: {:?}", account_shots[0]);
+    let account_only: Vec<_> = screens.iter().filter(|s| s.name == "account-only").collect();
+    assert_eq!(account_only.len(), 1, "stopped account screen `account-only` must be listed once as no one's: {account_only:?}");
+    assert_eq!(account_only[0].assigned_agent, None);
+    assert_eq!(account_only[0].tree_id, None);
+    assert!(!account_only[0].running);
+    assert_eq!(account_only[0].screens_state, None);
     let log = std::fs::read_to_string(d.join("tool.log")).unwrap_or_default();
     for (run, screens) in [(&a_run, &a_screens), (&b_run, &b_screens), (&c_run, &"unset".to_owned()), (&term_run, &"unset".to_owned())] {
         assert!(log.lines().any(|l| l == format!("RUN={run} S={screens}")), "olo-screen was run in {run} with other screens' state than its run's {screens}:\n{log}");

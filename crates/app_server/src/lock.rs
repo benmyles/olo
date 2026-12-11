@@ -140,6 +140,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         if !self.lock.locked {
             info!("locking");
             self.lock.locked = true;
+            self.screen_fill_cancel();
             self.twitch = None;
             self.twitcher.forget();
             crate::spotlight::end(false);
@@ -337,6 +338,7 @@ impl<B: Backend + 'static> SessionLockHandler for AnvilState<B> {
     }
 
     fn lock(&mut self, confirmation: SessionLocker) {
+        self.screen_fill_cancel();
         // Our own lock screen asking (it is the only client that can): the
         // screen is already covered (see `lock_screen`), so confirm now.
         if !self.lock.locked {

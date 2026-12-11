@@ -1,0 +1,278 @@
+//! The daemon's guarded fill helper. Only the final command reads stdin.
+//! The helper commands answer with typed metadata or a fixed refusal.
+
+use std::{
+    io::Read,
+    time::{Duration, Instant},
+};
+
+use olo_kit::commands::FieldLabel;
+use olo_protocol::{Reply, Request, WindowInfo, screen_fill::SecretText};
+use olo_screen_fill_wire::{Find, MAX_INPUT_BYTES, REFUSED_EXIT, Refusal, Report, Target};
+use serde::Deserialize;
+use zeroize::Zeroizing;
+
+use crate::{
+    atspi,
+    find::plain,
+    history,
+    screens::{self, Screen},
+};
+
+const IPC_WAIT: Duration = Duration::from_secs(2);
+
+#[derive(Deserialize)]
+struct Probe {
+    find: Option<Find>,
+    actor: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct UsePin {
+    guard: String,
+    actor: String,
+}
+
+pub(crate) fn command(args: &[String]) -> Option<i32> {
+    match args.first()?.as_str() {
+        "fill-capabilities" => {
+            println!("{}", olo_screen_fill_wire::CAPABILITY);
+            Some(0)
+        }
+        "fill-target" => Some(target_command(&args[1..])),
+        "fill-ready" => Some(ready_command(&args[1..])),
+        "fill-guarded" => Some(fill_command(&args[1..])),
+        "fill-end" => Some(end_command(&args[1..])),
+        _ => None,
+    }
+}
+
+fn send_report(report: Report) -> i32 {
+    println!("{}", serde_json::json!(report));
+    if report.reason.is_some() { REFUSED_EXIT } else { 0 }
+}
+
+fn target_command(args: &[String]) -> i32 {
+    let [name, probe] = args else { return send_report(Report::refused(Refusal::FindRequired)) };
+    let Ok(probe) = serde_json::from_str::<Probe>(probe) else { return send_report(Report::refused(Refusal::FindRequired)) };
+    let at = history::now_ms();
+    let Ok(screen) = screens::get(name) else { return send_report(Report::refused(Refusal::FocusChanged)) };
+    match target(&screen, probe.find.as_ref()) {
+        Ok(target) => {
+            println!("{}", serde_json::json!(target));
+            0
+        }
+        Err(reason) => {
+            if let Some(actor) = probe.actor.as_deref() {
+                history::record_fill(name, at, actor, Some(reason));
+            }
+            send_report(Report::refused(reason))
+        }
+    }
+}
+
+fn ready_command(args: &[String]) -> i32 {
+    let [name, pin] = args else { return send_report(Report::refused(Refusal::FocusChanged)) };
+    let Ok(pin) = serde_json::from_str::<UsePin>(pin) else { return send_report(Report::refused(Refusal::FocusChanged)) };
+    let at = history::now_ms();
+    let Ok(screen) = screens::get(name) else { return send_report(Report::refused(Refusal::FocusChanged)) };
+    let report = ready(&screen, &pin.guard).err().map_or_else(Report::default, Report::refused);
+    if let Some(reason) = report.reason {
+        history::record_fill(name, at, &pin.actor, Some(reason));
+    }
+    send_report(report)
+}
+
+fn fill_command(args: &[String]) -> i32 {
+    let [name, pin] = args else { return send_report(Report::refused(Refusal::FocusChanged)) };
+    let Ok(pin) = serde_json::from_str::<UsePin>(pin) else { return send_report(Report::refused(Refusal::FocusChanged)) };
+    let at = history::now_ms();
+    let Ok(screen) = screens::get(name) else { return send_report(Report::refused(Refusal::FocusChanged)) };
+    let report = match screens::acquire_action_lease(name) {
+        Ok(_lease) => type_input(&screen, &pin.guard, std::io::stdin().lock()),
+        Err(_) => Report::refused(Refusal::KeyboardGrabbed),
+    };
+    end(&screen, &pin.guard);
+    history::record_fill(name, at, &pin.actor, report.reason);
+    send_report(report)
+}
+
+fn end_command(args: &[String]) -> i32 {
+    let [name, guard] = args else { return send_report(Report::refused(Refusal::FocusChanged)) };
+    let Ok(screen) = screens::get(name) else { return send_report(Report::refused(Refusal::FocusChanged)) };
+    end(&screen, guard);
+    send_report(Report::default())
+}
+
+fn target(screen: &Screen, find: Option<&Find>) -> Result<Target, Refusal> {
+    if let Some(find) = find {
+        find.validate()?;
+    }
+    let windows = match screen.request_timeout(&Request::ListWindows, IPC_WAIT) {
+        Ok(Reply::Windows { windows }) => windows,
+        _ => return Err(Refusal::Unsupported),
+    };
+    let mut chosen = windows.iter().filter(|w| match find {
+        Some(find) => w.id == find.window,
+        None => w.focused,
+    });
+    let window = chosen.next().ok_or(Refusal::WindowNotFocused)?;
+    if chosen.next().is_some() {
+        return Err(Refusal::Ambiguous);
+    }
+    // Pin before reading the field, so leaving and returning while the
+    // provider answers invalidates the pin as well.
+    let guard = match screen.request_timeout(&Request::ScreenFillBegin { window: window.id }, IPC_WAIT) {
+        Ok(Reply::ScreenFillStarted { guard }) => guard,
+        Ok(Reply::ScreenFillRefused { reason }) => return Err(reason),
+        _ => return Err(Refusal::Unsupported),
+    };
+    let result = (|| {
+        let labels = labels_of(screen, window, &windows)?;
+        let field = matching_field(&labels, find)?;
+        ready(screen, &guard)?;
+        let label = |s: &str| s.chars().filter(|c| !c.is_control()).take(240).collect();
+        Ok(Target { window: window.id, title: label(&window.title), role: field.role.clone(), name: label(field.name.as_deref().unwrap_or("")), guard: guard.clone() })
+    })();
+    if result.is_err() {
+        end(screen, &guard);
+    }
+    result
+}
+
+fn labels_of(screen: &Screen, window: &WindowInfo, windows: &[WindowInfo]) -> Result<Vec<FieldLabel>, Refusal> {
+    let pid = u32::try_from(window.pid.ok_or(Refusal::NoMatch)?).map_err(|_| Refusal::NoMatch)?;
+    if let Some(labels) = window.surface.and_then(|surface| olo_kit::commands::field_labels(pid, surface)) {
+        return Ok(labels);
+    }
+    // AT-SPI only names toplevels. No position, size or PID by itself
+    // can bind a field in another window of the same program.
+    let a11y = screen.a11y.as_deref().ok_or(Refusal::NoMatch)?;
+    if window.title.is_empty() {
+        return Err(Refusal::NoMatch);
+    }
+    if windows.iter().filter(|other| other.pid == window.pid).count() != 1 {
+        return Err(Refusal::Ambiguous);
+    }
+    atspi::field_labels(a11y, pid, &window.title)
+}
+
+fn matching_field<'a>(labels: &'a [FieldLabel], find: Option<&Find>) -> Result<&'a FieldLabel, Refusal> {
+    let mut matching = labels.iter().filter(|label| {
+        find.map_or(label.focused, |find| {
+            find.role.as_ref().is_none_or(|role| label.role.eq_ignore_ascii_case(role.trim()))
+                && find.name.as_ref().is_none_or(|name| label.name.as_ref().is_some_and(|label| plain(label).contains(&plain(name))))
+        })
+    });
+    let found = matching.next().ok_or(Refusal::NoMatch)?;
+    if matching.next().is_some() || labels.iter().filter(|label| label.focused).count() > 1 {
+        return Err(Refusal::Ambiguous);
+    }
+    if !found.focused {
+        return Err(Refusal::FieldNotFocused);
+    }
+    Ok(found)
+}
+
+fn ready(screen: &Screen, guard: &str) -> Result<(), Refusal> {
+    let deadline = Instant::now() + IPC_WAIT;
+    let request = Request::ScreenFillReady { guard: guard.into() };
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(Refusal::NoTextInput);
+        }
+        match screen.request_timeout(&request, left) {
+            Ok(Reply::ScreenFillReady { ready: true }) => return Ok(()),
+            Ok(Reply::ScreenFillReady { ready: false }) => std::thread::sleep(Duration::from_millis(15)),
+            Ok(Reply::ScreenFillRefused { reason }) => return Err(reason),
+            _ => return Err(Refusal::FocusChanged),
+        }
+    }
+}
+
+fn type_input(screen: &Screen, guard: &str, input: impl Read) -> Report {
+    if let Err(reason) = ready(screen, guard) {
+        return Report::refused(reason);
+    }
+    let mut text = Zeroizing::new(String::new());
+    if input.take(MAX_INPUT_BYTES as u64 + 1).read_to_string(&mut text).is_err() || text.is_empty() || text.len() > MAX_INPUT_BYTES || text.chars().any(char::is_control) {
+        return Report::refused(Refusal::InvalidInput);
+    }
+    let mut report = Report::default();
+    for character in text.chars() {
+        let request = Request::ScreenFillChunk { guard: guard.into(), text: SecretText(character.to_string()) };
+        report.reason = match screen.request_timeout(&request, IPC_WAIT) {
+            Ok(Reply::ScreenFillDispatched) => {
+                report.confirmed += 1;
+                continue;
+            }
+            Ok(Reply::ScreenFillRefused { reason }) => Some(reason),
+            _ => Some(Refusal::DeliveryUnknown),
+        };
+        break;
+    }
+    report
+}
+
+fn end(screen: &Screen, guard: &str) {
+    let _ = screen.request_timeout(&Request::ScreenFillEnd { guard: guard.into() }, IPC_WAIT);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_guarded_find_needs_one_matching_field_with_the_keyboard() {
+        let label = |name: &str, focused| FieldLabel { name: Some(name.into()), role: "PasswordInput".into(), focused };
+        let args = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>();
+        let find = Find::parse(&args(&["--window", "42", "--match", "PasswordInput:Sign-in password"])).unwrap();
+        let good = label("Sign-in password", true);
+        let other = label("Recovery password", false);
+        assert_eq!(matching_field(&[good.clone(), other.clone()], Some(&find)), Ok(&good));
+        assert_eq!(matching_field(&[other], Some(&find)), Err(Refusal::NoMatch));
+        assert_eq!(matching_field(&[label("Sign-in password", false)], Some(&find)), Err(Refusal::FieldNotFocused));
+        assert_eq!(matching_field(&[good, label("Confirm sign-in password", false)], Some(&find)), Err(Refusal::Ambiguous));
+        assert_eq!(Find::parse(&args(&["--name", "Password"])), Err(Refusal::FindRequired));
+    }
+
+    #[test]
+    fn a_guarded_fill_counts_only_acknowledged_characters_and_stops_on_refusal() {
+        use std::{
+            io::{BufRead, BufReader, Write},
+            os::unix::net::UnixListener,
+        };
+
+        const HANG_GUARD: Duration = Duration::from_secs(60);
+        let path = std::env::temp_dir().join(format!("olo-fill-chunks-{}.sock", std::process::id()));
+        let listener = UnixListener::bind(&path).unwrap();
+        let screen =
+            Screen { name: "qa".into(), wayland_display: "wayland-qa".into(), olo_socket: path.clone(), pid: 1, width: 800, height: 600, scale: 1.0, sound: false, started: 0, bus: None, a11y: None };
+        let (done, received) = std::sync::mpsc::channel();
+        let fake = std::thread::spawn(move || {
+            let mut chunks = Vec::new();
+            for reply in [Reply::ScreenFillReady { ready: true }, Reply::ScreenFillDispatched, Reply::ScreenFillRefused { reason: Refusal::FocusChanged }] {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream.set_read_timeout(Some(HANG_GUARD)).unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                match serde_json::from_str(&line).unwrap() {
+                    Request::ScreenFillReady { .. } => assert!(chunks.is_empty()),
+                    Request::ScreenFillChunk { text, .. } => chunks.push(text.0.chars().next().unwrap()),
+                    request => panic!("unexpected request {request:?}"),
+                }
+                let mut line = serde_json::to_vec(&reply).unwrap();
+                line.push(b'\n');
+                stream.write_all(&line).unwrap();
+            }
+            done.send(chunks).unwrap();
+        });
+        let report = type_input(&screen, "test-pin", "ΩЖA".as_bytes());
+        let chunks = received.recv_timeout(HANG_GUARD).expect("fixture answered each expected socket request");
+        fake.join().unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(report, Report { confirmed: 1, reason: Some(Refusal::FocusChanged) });
+        assert_eq!(chunks, ['Ω', 'Ж']);
+    }
+}

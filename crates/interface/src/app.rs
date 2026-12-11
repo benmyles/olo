@@ -195,6 +195,33 @@ pub fn ask_windows<T: Send + 'static>(wait: std::time::Duration, f: impl Fn(&mut
     all
 }
 
+/// Order a subsequent window query after pointer events the compositor has sent.
+/// For the lint and tests. A worker can wait here, but a window looper cannot.
+pub fn wait_for_display_input(guard: std::time::Duration) -> bool {
+    wait_for_display(None, guard)
+}
+
+/// Confirm that a window's latest commit has reached the compositor before a test captures it.
+pub fn wait_for_window_picture(id: WindowId, guard: std::time::Duration) -> bool {
+    wait_for_display(Some(id), guard)
+}
+
+fn wait_for_display(picture: Option<WindowId>, guard: std::time::Duration) -> bool {
+    debug_assert!(!Looper::on_looper_thread());
+    let (reply, answer) = std::sync::mpsc::channel();
+    crate::display::display().post(move |on| {
+        if picture.is_some_and(|id| !on.stage(id).is_some_and(|stage| stage.picture_ready())) {
+            return;
+        }
+        if let Some(client) = on.client.wayland() {
+            client.after_input(reply);
+        } else {
+            let _ = reply.send(());
+        }
+    });
+    answer.recv_timeout(guard).is_ok()
+}
+
 /// A window's frames since they were last asked for, and what draws
 /// them.
 pub struct WindowFrames {

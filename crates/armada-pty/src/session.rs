@@ -95,9 +95,41 @@ impl std::fmt::Debug for CopySlot {
 /// since the words were written.
 pub type ScreenLook<'a> = &'a dyn Fn(&str, &str, bool);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InputScreenStamp {
+    seq: u64,
+    pub human_input: u64,
+}
+
+pub struct InputScreen {
+    pub text: String,
+    pub cursor: Option<(u16, u16)>,
+    pub stamp: InputScreenStamp,
+}
+
+/// Where a screen-checked prompt stopped.
+pub enum PromptWrite {
+    Submitted,
+    Blocked,
+    Drafted,
+}
+
+enum InputCheck {
+    Stamp(InputScreenStamp),
+    Screen(ScreenAllowsInput),
+}
+
+pub type ScreenAllowsInput = fn(&str, &str) -> bool;
+
 /// What the thread that writes a terminal's input is sent.
 enum Input {
     Bytes(Vec<u8>),
+    Checked {
+        bytes: Vec<u8>,
+        check: InputCheck,
+        before: Instant,
+        written: mpsc::Sender<bool>,
+    },
     /// Told once everything sent before it has been written.
     Written(mpsc::Sender<()>),
     /// What the daemon typed ([`PtySession::write_message_and_submit`]) so far has all
@@ -179,6 +211,7 @@ pub struct PtySession {
     /// Changed only under the screen's lock, where each change is made and passed on, so
     /// the numbers' order is the screen's and every listener's.
     seq: Arc<AtomicU64>,
+    human_input: Arc<AtomicU64>,
     /// Snapshots asked while the screen was in the middle of a sequence: taken by the
     /// reader at the end of the first write that leaves it between sequences (`wishing`:
     /// whether any is asked).
@@ -272,6 +305,7 @@ impl PtySession {
         let copy: Arc<Mutex<Option<Kept>>> = Arc::new(Mutex::new(None));
         let handing_over = Arc::new((Mutex::new(Hand::Reading), Condvar::new()));
         let seq = Arc::new(AtomicU64::new(first_seq));
+        let human_input = Arc::new(AtomicU64::new(0));
         let wishes: Arc<Mutex<Vec<mpsc::Sender<Snapshot>>>> = Arc::new(Mutex::new(Vec::new()));
         let wishing = Arc::new(AtomicBool::new(false));
         let drawn = Arc::new(AtomicU64::new(0));
@@ -291,12 +325,30 @@ impl PtySession {
         let writer_alive = alive.clone();
         let writer_pty = pty.clone();
         let (writer_drawn, writer_typed) = (drawn.clone(), typed_drawn.clone());
+        let (writer_seq, writer_term, writer_human) = (seq.clone(), term.clone(), human_input.clone());
         std::thread::Builder::new()
             .name(format!("pty-wr-{}", &pty_id[..8.min(pty_id.len())]))
             .spawn(move || {
                 while let Ok(input) = input_rx.recv() {
-                    let bytes = match input {
-                        Input::Bytes(bytes) => bytes,
+                    let (bytes, told) = match input {
+                        Input::Bytes(bytes) => (bytes, None),
+                        Input::Checked { bytes, check, before, written } => {
+                            let allowed = writer_term.lock().ok().is_some_and(|term| {
+                                Instant::now() < before
+                                    && match check {
+                                        InputCheck::Stamp(stamp) => writer_seq.load(Ordering::Acquire) == stamp.seq && writer_human.load(Ordering::Acquire) == stamp.human_input,
+                                        InputCheck::Screen(allows) => {
+                                            let (screen, unfaint) = term.active_bottom_text_unfaint(u16::MAX);
+                                            allows(&screen, &unfaint)
+                                        }
+                                    }
+                            });
+                            if !allowed {
+                                let _ = written.send(false);
+                                continue;
+                            }
+                            (bytes, Some(written))
+                        }
                         // (Everything asked before this has been written.)
                         Input::Written(told) => {
                             let _ = told.send(());
@@ -325,6 +377,9 @@ impl PtySession {
                         } else {
                             break;
                         }
+                    }
+                    if let Some(told) = told {
+                        let _ = told.send(written == bytes.len());
                     }
                 }
                 drop(writer_pty);
@@ -543,6 +598,7 @@ impl PtySession {
             handing_over,
             end_claimed: AtomicBool::new(false),
             seq,
+            human_input,
             wishes,
             wishing,
             typing: Mutex::new(()),
@@ -600,7 +656,7 @@ impl PtySession {
     /// question for its program): from now on nobody's desktop is asked for this
     /// terminal's SSH keys, till a person types here again.
     pub fn write_input(&self, bytes: Vec<u8>) -> io::Result<()> {
-        self.enqueue(bytes, Some(None))
+        self.enqueue(bytes, Some(None), false)
     }
 
     /// `bytes` queued for the program, in order; `typist`, when given, becomes who last
@@ -608,10 +664,13 @@ impl PtySession {
     /// asks the right desktop). Refused (`WouldBlock`) while the terminal is handed to the
     /// daemon's next build: taken then, they would be written by nobody, or written and
     /// never answered for, so whoever asks is to ask again.
-    fn enqueue(&self, bytes: Vec<u8>, typist: Option<Option<&str>>) -> io::Result<()> {
+    fn enqueue(&self, bytes: Vec<u8>, typist: Option<Option<&str>>, human: bool) -> io::Result<()> {
         let handing = self.handing_over.0.lock().unwrap_or_else(|e| e.into_inner());
         if *handing != Hand::Reading {
             return Err(io::Error::new(io::ErrorKind::WouldBlock, "the terminal is being handed to the daemon's next build"));
+        }
+        if human && !bytes.is_empty() {
+            self.human_input.fetch_add(1, Ordering::Release);
         }
         if let Some(typist) = typist
             && !bytes.is_empty()
@@ -622,6 +681,43 @@ impl PtySession {
             }
         }
         self.input_tx.send(Input::Bytes(bytes)).map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "pty writer closed"))
+    }
+
+    /// A person's unnumbered input, without a viewer ID to remember.
+    pub fn write_human_input(&self, bytes: Vec<u8>) -> io::Result<()> {
+        self.enqueue(bytes, Some(None), true)
+    }
+
+    /// A screen and cursor read together with the revisions that can invalidate input.
+    pub fn input_screen(&self) -> Option<InputScreen> {
+        let term = self.term.lock().ok()?;
+        let text = term.active_bottom_text(u16::MAX, |_| true);
+        let stamp = InputScreenStamp { seq: self.seq.load(Ordering::Acquire), human_input: self.human_input.load(Ordering::Acquire) };
+        Some(InputScreen { text, cursor: term.active_cursor(), stamp })
+    }
+
+    /// Write a key only while the screen and the person's input match the observation.
+    pub fn write_seen_key(&self, key: &PtyKey, stamp: InputScreenStamp) -> io::Result<bool> {
+        let Some(bytes) = self.pressed(key) else { return Ok(false) };
+        self.checked_input(bytes, InputCheck::Stamp(stamp))
+    }
+
+    /// Send daemon input if the screen at the writer still permits it.
+    pub fn write_checked_input(&self, bytes: Vec<u8>, allows: ScreenAllowsInput) -> io::Result<bool> {
+        self.checked_input(bytes, InputCheck::Screen(allows))
+    }
+
+    fn checked_input(&self, bytes: Vec<u8>, check: InputCheck) -> io::Result<bool> {
+        let (written, result) = mpsc::channel();
+        let before = Instant::now() + SNAPSHOT_WAIT;
+        {
+            let handing = self.handing_over.0.lock().unwrap_or_else(|e| e.into_inner());
+            if *handing != Hand::Reading {
+                return Ok(false);
+            }
+            self.input_tx.send(Input::Checked { bytes, check, before, written }).map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "pty writer closed"))?;
+        }
+        result.recv_timeout(before.saturating_duration_since(Instant::now())).map_err(|e| io::Error::new(io::ErrorKind::TimedOut, e))
     }
 
     /// Bytes a client numbers (`writer`'s write `seq`, counted from 1) are written once:
@@ -639,7 +735,7 @@ impl PtySession {
         if at.is_some_and(|at| seq <= seen[at].1) {
             return Ok(flags);
         }
-        self.enqueue(bytes, typed.then_some(Some(writer)))?;
+        self.enqueue(bytes, typed.then_some(Some(writer)), typed)?;
         if let Some(at) = at {
             seen.remove(at);
         }
@@ -870,17 +966,28 @@ impl PtySession {
     /// Write a prompt/message using bracketed paste when the terminal has mode 2004 on,
     /// followed by Enter (`\r`) as a separate write so TUIs never swallow Enter as a paste newline.
     pub fn write_message_and_submit(&self, text: &str) -> io::Result<()> {
-        self.type_and_submit(text, None)
+        self.type_and_submit(text, None, None).map(|_| ())
     }
 
     /// [`Self::write_message_and_submit`], its screen looked at once just before its Return
     /// is queued: `look` is given it as [`Self::screen_since_typed`] reads it, drawn since its
     /// words were written or not, to judge before anything its Return makes can be drawn.
     pub fn write_message_and_submit_looking(&self, text: &str, look: ScreenLook<'_>) -> io::Result<()> {
-        self.type_and_submit(text, Some(look))
+        self.type_and_submit(text, Some(look), None).map(|_| ())
     }
 
-    fn type_and_submit(&self, text: &str, look: Option<ScreenLook<'_>>) -> io::Result<()> {
+    /// Check the screen separately at the writer for the paste and Return.
+    pub fn write_checked_prompt(&self, text: &str, look: ScreenLook<'_>, may_paste: ScreenAllowsInput, may_submit: ScreenAllowsInput) -> io::Result<PromptWrite> {
+        {
+            let mut typist = self.typist.lock().unwrap_or_else(|e| e.into_inner());
+            if typist.0.is_some() {
+                *typist = (None, typist.1 + 1);
+            }
+        }
+        self.type_and_submit(text, Some(look), Some((may_paste, may_submit)))
+    }
+
+    fn type_and_submit(&self, text: &str, look: Option<ScreenLook<'_>>, checks: Option<(ScreenAllowsInput, ScreenAllowsInput)>) -> io::Result<PromptWrite> {
         let _one_at_a_time = self.typing.lock().unwrap_or_else(|e| e.into_inner());
         let (_, _, bracketed_paste) = self.input_modes();
         let clean = text.trim_end_matches(['\r', '\n']);
@@ -893,7 +1000,13 @@ impl PtySession {
         // was said left as typed (the lead's review, 2026-12-08). Drawn after the Return,
         // nothing is counted before its mark.)
         self.typed_drawn.store(u64::MAX, Ordering::Release);
-        self.write_input(body_bytes)?;
+        if let Some((may_paste, _)) = checks {
+            if !self.write_checked_input(body_bytes, may_paste)? {
+                return Ok(PromptWrite::Blocked);
+            }
+        } else {
+            self.write_input(body_bytes)?;
+        }
         let _ = self.input_tx.send(Input::TypedWritten);
         std::thread::sleep(Duration::from_millis(80));
         if let Some(look) = look {
@@ -901,7 +1014,14 @@ impl PtySession {
             look(&plain, &unfaint, since);
         }
         let _ = self.input_tx.send(Input::TypedWritten);
-        self.write_input(b"\r".to_vec())
+        if let Some((_, may_submit)) = checks {
+            if !self.write_checked_input(b"\r".to_vec(), may_submit)? {
+                return Ok(PromptWrite::Drafted);
+            }
+        } else {
+            self.write_input(b"\r".to_vec())?;
+        }
+        Ok(PromptWrite::Submitted)
     }
 
     /// Subscribe to live `PtyEvent`s from this PTY.

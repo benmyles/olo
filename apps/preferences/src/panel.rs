@@ -625,9 +625,8 @@ impl Panel {
             // (As tall as its tallest tab, Open With, at every scale: it
             // said 662, and an app's pane grew four points for it.)
             Panel::DefaultApps => (496, 666),
-            // The widgets beside the chosen one's settings. (It said 470
-            // from before the dots' box under the widgets.)
-            Panel::Deskbar => (760, 642),
+            // Place, the widgets, and Applications beside the chosen widget's settings.
+            Panel::Deskbar => (760, 684),
             // With its panel beside it: what it is, how Olo draws for it
             // and why. As tall as the display's rows (`Fit`): at 520 at
             // least, a display with fewer rows than the lint's left 30
@@ -746,10 +745,15 @@ impl Panel {
                 // Profiles saved by name stay (Defaults doesn't lose them).
                 let mut saved = std::mem::take(&mut settings.keyboard.profiles);
                 saved.retain(|p| !from.keyboard.profiles.iter().any(|f| f.name == p.name));
+                let drag_windows = settings.keyboard.drag_windows;
                 settings.keyboard = from.keyboard.clone();
                 settings.keyboard.profiles.extend(saved);
+                settings.keyboard.drag_windows = drag_windows;
             }
             Panel::Windows => {
+                if settings.keyboard.drag_key() != from.keyboard.drag_key() {
+                    settings.keyboard.drag_windows = Some(from.keyboard.drag_key());
+                }
                 settings.tiling.gap = from.tiling.gap;
                 settings.tiling.margin = from.tiling.margin;
                 settings.tiling.default_mode = from.tiling.default_mode;
@@ -1006,6 +1010,29 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_defaults_and_revert_send_the_drag_key() {
+        use olo_protocol::DragKey;
+
+        let before_upgrade = Settings::default();
+        let mut settings = before_upgrade.clone();
+        settings.keyboard.drag_windows = Some(DragKey::Alt);
+        let page = Page::Whole(Panel::Windows);
+        page.reset(&mut settings, &before_upgrade, true);
+        assert_eq!(settings.keyboard.drag_windows, Some(DragKey::Off));
+
+        let mut opened = before_upgrade.clone();
+        opened.keyboard.drag_windows = Some(DragKey::Super);
+        page.reset(&mut settings, &opened, false);
+        assert_eq!(settings.keyboard.drag_windows, Some(DragKey::Super));
+        page.reset(&mut settings, &before_upgrade, false);
+        assert_eq!(settings.keyboard.drag_windows, Some(DragKey::Off));
+
+        settings.keyboard.drag_windows = Some(DragKey::Alt);
+        Page::Whole(Panel::Keyboard).reset(&mut settings, &before_upgrade, true);
+        assert_eq!(settings.keyboard.drag_windows, Some(DragKey::Alt));
+    }
 
     /// Deskbar's menu and the command palette (`olo_xdg::apps`) list what
     /// Preferences has, by the same arguments, names and icons: the

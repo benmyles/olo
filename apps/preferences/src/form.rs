@@ -31,7 +31,10 @@ type Probe = Rc<dyn Fn(&mut Settings)>;
 thread_local! {
     /// What a box's Reset goes back to, and its `rounded` JSON.
     static DEFAULTS: (Rc<Settings>, Rc<Vec<u8>>) = {
-        let d = Settings::default();
+        let mut d = Settings::default();
+        // A reset must send Off. An omitted field leaves the server's
+        // setting in place for clients built before this option.
+        d.keyboard.drag_windows = Some(olo_protocol::DragKey::Off);
         let json = rounded(&d);
         (Rc::new(d), Rc::new(json))
     };
@@ -766,6 +769,20 @@ mod tests {
         assert_eq!((s.mouse_speed, s.focus_follows_mouse), (d.mouse_speed, d.focus_follows_mouse));
         assert_eq!(s.tiling.gap, d.tiling.gap + 4);
         assert!(!changed(&[probe(move |x| x.mouse_speed = d.mouse_speed)]));
+    }
+
+    #[test]
+    fn dragging_group_reset_sends_explicit_off() {
+        use olo_protocol::DragKey;
+
+        let mut settings = Settings::default();
+        settings.keyboard.drag_windows = Some(DragKey::Alt);
+        let probes = [probe(|s| s.keyboard.drag_windows = Some(DragKey::Alt))];
+        assert!(changed(&probes));
+        reset(&mut settings, &probes);
+        let wire = serde_json::to_value(&settings).unwrap();
+        assert_eq!(wire["keyboard"]["drag_windows"], "off");
+        assert!(!changed(&[probe(|s| s.keyboard.drag_windows = Some(DragKey::Off))]));
     }
 
     #[test]

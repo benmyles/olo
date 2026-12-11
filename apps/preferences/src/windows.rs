@@ -185,11 +185,14 @@ pub fn ui(ui: &mut Ui, outputs: &[OutputInfo]) {
         let s = s.clone();
         ui.add(canvas(move |g, b| miniature(g, b, &theme::palette(), &s, display)).w_full().h(px(MINIATURE_H)).flex_shrink_0());
         ui.note("Tiling, zooming, Tile All, cascading and fanning out all leave this space.");
-        // Places a window dragged by its tab can be let go into
-        // (app_server's `shell::snap`).
+        // Drag guide shown in the bottom right while a window is moved by its
+        // tab (app_server's `shell::snap`).
         ui.bbox("Dragging a Window", |ui| {
             ui.check("Show the places a window can go", snap, |s, on| s.tiling.snap = on);
-            ui.note("Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.");
+            ui.note("Drag a window by its tab and press a letter from the guide to place it or swap it with another window. Escape puts it back.");
+            let choices: Vec<(olo_protocol::DragKey, &str)> = olo_protocol::DragKey::ALL.iter().map(|&d| (d, d.name())).collect();
+            ui.choose("drag-windows", &choices, &ui.s.keyboard.drag_key(), |f| f.label("Drag with:"), |s, v| s.keyboard.drag_windows = Some(v));
+            ui.note("Hold the key and drag inside a window with an Olo frame. The left button moves it and the right button resizes it. Apps don't get left or right clicks made with the key held.");
         });
     });
     ui.add_columns(left, right);
