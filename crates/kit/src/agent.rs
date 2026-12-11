@@ -6,7 +6,7 @@
 //! answers from it: each window's looper is asked, and says what it has.
 //! Its frame times too, and the menu commands the app takes.
 
-use std::{path::PathBuf, time::Duration};
+use std::{path::PathBuf, time::{Duration, Instant}};
 
 use olo_interface::{Bounds, Pixels, SharedString, WindowCx, px};
 use olo_kit_base::commands::{self, FieldLabel, FrameMark, FrameTimes, Menus, Query, UiNode, WindowReview, WindowTree};
@@ -147,7 +147,11 @@ fn whole_name(name: Option<String>, at: Bounds<Pixels>, cuts: &mut [(Bounds<Pixe
 /// Every window's tree. (Each looper shows what changed first, so the
 /// tree is the window as it would be drawn now.)
 fn trees() -> Vec<WindowTree> {
-    olo_interface::ask_windows(WAIT, |cx| {
+    trees_within(WAIT)
+}
+
+fn trees_within(wait: Duration) -> Vec<WindowTree> {
+    olo_interface::ask_windows(wait, |cx| {
         cx.flush_now();
         Some(tree(cx))
     })
@@ -233,6 +237,21 @@ fn answer(query: Query) {
     match query {
         Query::Tree(reply) => {
             let _ = reply.send(trees());
+        }
+        Query::TreeAfterInput(reply) => {
+            let guard = commands::INPUT_TREE_HANG_GUARD;
+            let deadline = Instant::now() + guard;
+            let answer = olo_interface::wait_for_display_input(guard).then(|| trees_within(deadline.saturating_duration_since(Instant::now())));
+            let _ = reply.send(answer);
+        }
+        Query::WindowPicture(surface, reply) => {
+            let windows = olo_interface::ask_windows(WAIT, move |cx| {
+                (cx.surface_id() == Some(surface)).then(|| {
+                    cx.flush_now();
+                    cx.window_id()
+                })
+            });
+            let _ = reply.send(windows.first().is_some_and(|&id| olo_interface::wait_for_window_picture(id, Duration::from_millis(400))));
         }
         Query::FieldLabels(surface, reply) => {
             let _ = reply.send(field_labels(surface));

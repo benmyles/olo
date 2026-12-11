@@ -1443,6 +1443,21 @@ given it after (`the_status_line_at`); a connection it never answers on is to
 `test_dir::nowhere()`, a socket in a test's folder never made (the guard refused eight
 sockets at `/nonexistent/…`, in six tests and a helper, and two tests' folders of their own;
 two more in Armada's German test went there with them).
+
+In the German Out of Quota fixture at 2×, six new decisions took the Status
+badge from 4 to 10 and added an Activity badge. The 618 × 357-content quarter
+folded its tabs into Bereich while Agent Screens was selected. The old Activity
+point (565, 83) fell outside that field. The old Agent point (74, 83) opened its
+menu. To reproduce the two lint errors, send the decisions between the Screens
+and Activity steps and wait for the tree to report Bereich at the same size.
+The synthetic input reply confirms what app_server sent. The lint's
+`tree_after_input` asks the app for the state after its Wayland queue has taken
+that input. A plain tree request can reach the window looper earlier.
+
+`list_windows` can report a window before its first buffer, when `place`
+still refuses it. `chord-check` waits for both fixture windows' frames and
+checks the placement replies before testing Zoom.
+
 Still run builds and tests from a script that unsets `OLO_ARMADA_SOCK`, `OLO_ARMADA_AGENT`,
 `OLO_ARMADA_TREE` and `OLO_ARMADA_SESSION`: the release build has no guard.
 `oa slot exec build -- CMD` is itself a client of the host's daemon, found by

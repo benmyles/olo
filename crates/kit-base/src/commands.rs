@@ -13,6 +13,11 @@
 //! `{"tree":true}` → a [`WindowTree`] per window: what each shows, as
 //! an accessibility tree, made for one frame on demand (so agents read
 //! the widgets, their text and places rather than pixels);
+//! `{"tree_after_input":true}` → `{"trees":[…]}` after the app's Wayland
+//! input and window loopers have processed the click. The live layout
+//! lint and its tests use this to tell which tab or menu the click chose;
+//! `{"window_picture":ID}` → `{"ready":bool}` for the layout lint's
+//! screenshots, once the window's drawing has reached the compositor;
 //! `{"hints":[ID…]}` → a [`WindowTree`] for each of the surfaces named
 //! (their `wl_surface` ids), only what can be picked and what holds it,
 //! as soon as those have drawn (app_server's keyboard hints, which must
@@ -307,6 +312,8 @@ pub enum Ask {
     MenusWindow(u32),
     InvokeWindow(InvokeIn),
     Tree(bool),
+    TreeAfterInput(bool),
+    WindowPicture(u32),
     FieldLabels(u32),
     Hints(Vec<u32>),
     Focus(u64),
@@ -360,6 +367,8 @@ pub enum Query {
     MenusIn(u32, mpsc::Sender<Menus>),
     InvokeIn(InvokeIn, mpsc::Sender<bool>),
     Tree(mpsc::Sender<Vec<WindowTree>>),
+    TreeAfterInput(mpsc::Sender<Option<Vec<WindowTree>>>),
+    WindowPicture(u32, mpsc::Sender<bool>),
     FieldLabels(u32, mpsc::Sender<Option<Vec<FieldLabel>>>),
     /// The trees of the surfaces with these protocol ids, pickable only.
     Hints(Vec<u32>, mpsc::Sender<Vec<WindowTree>>),
@@ -386,6 +395,9 @@ pub enum Query {
 
 /// How long a tree may take: every window draws a frame for it.
 const TREE_WAIT: Duration = Duration::from_millis(1500);
+
+/// The lint's opt-in tree request waits for its display and window loopers.
+pub const INPUT_TREE_HANG_GUARD: Duration = Duration::from_secs(60);
 
 /// How long the app has to answer (it may be busy drawing).
 const WAIT: Duration = Duration::from_millis(400);
@@ -496,6 +508,20 @@ pub fn listen(to: impl Fn(Query) + Send + 'static) -> Option<Listening> {
                         let (tx, rx) = mpsc::channel();
                         to(Query::Tree(tx));
                         serde_json::to_string(&rx.recv_timeout(TREE_WAIT).unwrap_or_default())
+                    }
+                    Ok(Ask::TreeAfterInput(_)) => {
+                        let (tx, rx) = mpsc::channel();
+                        to(Query::TreeAfterInput(tx));
+                        let value = match rx.recv_timeout(INPUT_TREE_HANG_GUARD).ok().flatten() {
+                            Some(trees) => serde_json::json!({ "trees": trees }),
+                            None => serde_json::json!({ "error": "app input hang guard expired" }),
+                        };
+                        serde_json::to_string(&value)
+                    }
+                    Ok(Ask::WindowPicture(surface)) => {
+                        let (tx, rx) = mpsc::channel();
+                        to(Query::WindowPicture(surface, tx));
+                        serde_json::to_string(&serde_json::json!({ "ready": rx.recv_timeout(TREE_WAIT).unwrap_or(false) }))
                     }
                     Ok(Ask::FieldLabels(surface)) => {
                         let (tx, rx) = mpsc::channel();
@@ -651,6 +677,8 @@ pub fn serve(pid: u32, served: Served) -> std::io::Result<Serving> {
                 Ok(Ask::Path(_)) => serde_json::to_string(&serde_json::json!({ "path": null })),
                 Ok(Ask::About(_)) => serde_json::to_string(&serde_json::json!({ "about": null })),
                 Ok(Ask::Tree(_) | Ask::Hints(_)) => serde_json::to_string(&(served.trees)()),
+                Ok(Ask::TreeAfterInput(_)) => Ok(r#"{"error":"app does not support an after-input tree"}"#.into()),
+                Ok(Ask::WindowPicture(_)) => Ok(r#"{"ready":false}"#.into()),
                 Ok(Ask::FieldLabels(_)) => Ok("null".into()),
                 Err(_) => continue,
             };
@@ -679,6 +707,8 @@ fn ask(pid: u32, ask: &Ask) -> Option<String> {
         return None;
     }
     s.set_read_timeout(Some(match ask {
+        Ask::TreeAfterInput(_) => INPUT_TREE_HANG_GUARD + WAIT,
+        Ask::WindowPicture(_) => TREE_WAIT + WAIT,
         Ask::Tree(_) | Ask::FieldLabels(_) | Ask::Review(_) | Ask::ReviewMenus(_) => TREE_WAIT + WAIT,
         Ask::Move(_) => MOVE_WAIT + WAIT,
         _ => WAIT * 2,

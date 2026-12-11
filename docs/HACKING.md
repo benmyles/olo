@@ -8638,41 +8638,28 @@ toolbar in a window a third of a screen high, the days having the tabs'
 row; its preview gives way under days left too short, its menu item
 dimmed; its month keeps a least row height and scrolls its weeks; its
 week's day headings say "W 18", or the number alone, where "Wed 18"
-doesn't fit. A pop-up a short window folds its tabs into isn't stepped
-through by `--tiles` (it clicks tabs): picture each of its choices there
-(`{"invoke": "mode:week"}` on the app's socket chooses one). The lint
-looks at each window from the tab it opened on, chooses each other tab
-in turn and then that one again, so where the tabs fold only the tab
-an entry opens on is seen: give each page that matters there an entry
-of its own (`--tab`, as "Armada's Activity" is Olo Agent Armada's in a
-vertical third). Before, the last tab clicked stayed in front, and
-which page a folded layout showed was an accident of the clicks before
-it. A tab with another window over it (a dialog over its parent's
-tabs) isn't clicked, as the click would be the dialog's. Before its
-first look the lint waits for the app's windows to stand: unchanged
-(which, their frames, none settling) for a second of the app's and
-app_server's own time, 20 s of it at most (two minutes of their being
-held besides), past which the entry is "not linted: its windows never
-stood still for a second in N s" and says what was still settling.
+doesn't fit. The live lint walks ordinary tab strips and pop-ups named
+Section. For other pop-ups, picture each choice in the short layout.
+For example, `{"invoke":"mode:week"}` chooses Calendar's week view.
+The lint visits each page and restores the starting page. It reads the
+current controls before each click. If badges fold the strip during the
+walk, the remaining pages are chosen through Section. A dialog over a
+tab makes that tab unavailable in the entry with the dialog open.
 
-**Every wait of the lint's on a process of its run is in that process's
-own time** (`Deadline`): N seconds of theirs, and as long again as they
-were held meanwhile, up to a ceiling of its own: held is the longest
-any of a process's threads waited on a run queue (schedstat), the time
-it was stopped (T) and the time one of its threads sat in the kernel
-(D), read a tenth of a second apart at most and added up over the
-processes waited on (the app, its window server, the daemon). So are
-its questions (an answer on the app's socket within 6 s of the app's
-own time, on app_server's within 5 s of its own), a tab chosen (3 s),
-a menu shut after Escape (2 s), the fake package service on the
-session's bus (5 s), Armada's seed (300 s of its, its daemon's and its
-calls' time) and its daemon's `end` (60 s), the ends when the run is
-stopped (60 s) and the watcher's (150 s). A wait whose processes were held past its ceiling
-says so in its words ("held past the ceiling: 63 s by the clock, 3 s of
-their own and 60 s held at most (0.0 s waiting for a processor, 63.0 s
-stopped)"), and fails as a miss in their own time does. (By the clock,
-a tab the app was given no processor for 3 s to show was "not
-reached", builder-10's in B1 under ten builds at once, 2026-12-09.)
+The lint waits for the expected windows and confirms their frames in
+two replies with `settling` clear. Tile placement, `snap-check`, and
+`chord-check` use app_server's first settled frame. For a tab click,
+`tree_after_input` reads the window looper after the app's Wayland queue
+has handled the input. The selected tab or opened menu determines the
+result. For `--shots`, `window_picture` confirms that the drawing has
+reached app_server before capture. These two socket requests run only
+when the lint or a test asks for them.
+
+The lint uses named hang guards for missing input, frame, and review
+replies. Other process waits use `Deadline`, which includes time spent
+waiting on a run queue, stopped, or waiting in the kernel up to a
+ceiling. The fake package service, Armada's seed, and the cleanup of
+the daemon and desktop use those process waits.
 What waits on the machine itself (`wait_for_room`), the person's own
 session (`--person-screens`) and the self-test's bounds on whole runs of
 the lint stay on the clock. What an entry opens comes a moment after its first window
