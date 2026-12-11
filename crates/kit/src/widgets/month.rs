@@ -150,6 +150,7 @@ impl Day {
 
     pub fn month_year(self, short: bool) -> String {
         // The placeholder-only catalog keys here and in date_in are date formats.
+        // The date-span keys are in apps/calendar/src/words.rs.
         let month = self.month_name(short);
         let year = self.year;
         if date_order() == DateOrder::YearMonthDay {

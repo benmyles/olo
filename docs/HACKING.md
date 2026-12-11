@@ -17538,7 +17538,9 @@ that other programs take it as they next start: `LANGUAGE` (gettext's,
 `locale::give` hands every program Olo starts, over what the starter
 had. Formats (dates, numbers) follow the system's region for now.
 
-The catalog keys `{0} {1}`, `{0} {1} {2}` and `{1} {0}` are date formats only.
+The catalog keys `{0} {1}`, `{0} {1} {2}`, `{1} {0}`,
+`{0} – {1} {2}`, `{0} – {1} {2} {3}`, `{2} {0} – {1}` and
+`{2} {0} – {1}, {3}` are date formats only.
 
 **An app's first menu** (`app_menu`): About and Preferences… are in the
 person's language: "About {}" with the app's name as its catalog has
