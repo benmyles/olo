@@ -13,6 +13,59 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 01:59 UTC, 2026-12-11: typing in a remote terminal keeps up, and a live terminal shows it runs (requests 146, 147)
+
+- **Request 146, Ben's "typing doesn't work, like a new letter appears
+  about once every 10s"** (`3e6489587`, builder-11, Antigravity).
+  Reproduced over a slow link first; four causes, each mended:
+  - **Every agent's terminal output went to every app, shown or not.**
+    An app now says it takes only the terminals it shows
+    (`Presenting::scoped_pty`) and attaches the one in front. The daemon
+    sends a channel nothing else, and sends its bytes as base64, not a
+    JSON list of numbers. An older app or daemon gets what it got
+    before.
+    - Attach and detach carry the window's own view number. A late
+      detach or attach is ignored, so walking the tree quickly never
+      leaves the terminal shown without its output.
+  - **Over SSH, up to 2 MB waited ahead of the keys.** The SSH window
+    now follows the link's measured rate and round trip, as Rex's does
+    (16 KiB to 2 MiB). A far host (connect round trip of 20 ms or more)
+    starts at 64 KiB with zlib.
+  - **Each key waited for the last one's answer** (10 s when one was
+    late). Keys now go one after another on one ordered stream, over
+    QUIC, SSH and this computer alike.
+    - A stream that breaks, or doesn't answer its oldest key in
+      `clamp(max(6 × round trip, 4 × round trip + 1 s), 2 s, 10 s)` (4 s
+      at least while a new bridge opens), is opened again and everything
+      unanswered is sent again in order.
+    - The daemon writes each numbered key once, so a key sent again is
+      never typed twice.
+  - **A slow connection could stop getting updates for good.** A
+    presence channel whose queue fills is now closed outside every lock,
+    with its socket shut, and the app reconnects and draws the screen
+    whole.
+- **Request 147, Ben's "the terminal constantly just has a spinner in
+  the project tree. it should be a green dot when active/alive"** (same
+  commit). A live terminal has a green dot and says "running", or
+  "running in FOLDER" when not in the project's folder. It is grey once
+  ended and red when it failed. Fleet's list of agents at work leaves
+  terminals out. Searching the sidebar for "running" finds them.
+- **Tests** with forced reds, on in-process QUIC, SSH and socket servers
+  with throwaway keys:
+  - keys pipelined on one stream before any answer;
+  - a break mid-stream and a stream gone silent, each recovering with
+    nothing typed twice;
+  - unshown agents' output never sent to a scoped channel;
+  - a late detach after a later attach;
+  - a full queue's channel closed, and a reconnect drawn whole;
+  - every field of the compact push read back;
+  - the SSH window's sizes;
+  - 147's words and marks.
+
+  Waits are named 60 s hang guards; nothing is judged by time.
+- **My run:** armada-core's, armada-proto's, armadad's and the app's
+  unit tests whole, on the commit.
+
 ### 01:21 UTC, 2026-12-11: the project tree and Agent Screens are filtered, folded and show what runs (requests 104, 110, 120, 136)
 
 - **Requests 104, 110, 120 and 136, Ben's words of Dec 10** (the sidebar
