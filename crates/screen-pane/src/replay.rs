@@ -29,13 +29,14 @@ use olo_kit::{
     size,
     style::{self, c},
     theme,
-    widgets::{Button, Column, ColumnListView, ControlState, EmptyState, ListModel, MenuField, ScrollView, Slider, StatusBar, button_face, control},
+    widgets::{Button, Column, ColumnListView, ControlState, ListModel, MenuField, Slider, StatusBar, button_face, control},
 };
 use olo_screen_codec::FrameIndex;
 use olo_sync::Mutex;
 
 use crate::{
     history::{self, Action},
+    pane::tab_placeholder,
     picture::{PictureWell, Shot},
     source::{ExportCancel, HistoryEvent, HistoryHandle, ScreenId, ScreenSource},
 };
@@ -1566,37 +1567,6 @@ impl Replay {
     }
 }
 
-/// Keep the short History and Stats messages inside their tab. Center a message
-/// that fits and start at its first line when it needs to scroll.
-pub(crate) fn history_placeholder(text: impl Into<SharedString>, compact: bool, scroll: &ScrollHandle) -> Element {
-    let text = text.into();
-    if !compact {
-        return div().size_full().child(EmptyState::new(text).icon("agent-screens")).into_any_element();
-    }
-    let text = olo_kit::words::of(text);
-    let content = div()
-        .min_h_full()
-        .w_full()
-        .flex()
-        .flex_col()
-        .justify_center()
-        .items_center()
-        .px(px(m::SPACING))
-        .py(px(m::TIGHT))
-        .child(
-            div()
-                .w_full()
-                .max_w(px(320.0))
-                .flex_shrink_0()
-                .text_center()
-                .text_color(c(theme::palette().panel_text))
-                .font_weight(FontWeight::SEMIBOLD)
-                .line_height(olo_kit::relative(style::LINE_HEIGHT))
-                .child(text),
-        );
-    ScrollView::new(scroll).border(false).auto_hide(true).child(content).into_any_element()
-}
-
 impl View for Replay {
     type Message = ReplayMsg;
 
@@ -1606,10 +1576,10 @@ impl View for Replay {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         if !self.loaded {
-            return history_placeholder("Reading the history…", self.compact_empty, &self.empty_scroll);
+            return tab_placeholder("Reading the history…", None, "agent-screens", self.compact_empty, &self.empty_scroll);
         }
         if let Some(reason) = &self.unavailable {
-            return history_placeholder(reason.clone(), self.compact_empty, &self.empty_scroll);
+            return tab_placeholder(reason.clone(), None, "agent-screens", self.compact_empty, &self.empty_scroll);
         }
         // (On a timer, not the next frame: a stretch that picks nothing
         // new draws nothing, and a window that draws nothing is shown no
@@ -1622,7 +1592,7 @@ impl View for Replay {
         }
         let (_, end) = self.range();
         if end == 0 && self.actions.is_empty() {
-            return history_placeholder("Nothing has been done on this screen yet. Its actions show here as an agent takes them.", self.compact_empty, &self.empty_scroll);
+            return tab_placeholder("Nothing has been done on this screen yet. Its actions show here as an agent takes them.", None, "agent-screens", self.compact_empty, &self.empty_scroll);
         }
         // A time filter moves on with the clock.
         let timed = self.parsed.terms.iter().any(|t| t.key.as_deref() == Some("since"));

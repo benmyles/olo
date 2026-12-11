@@ -3054,6 +3054,47 @@ mod tests {
     }
 
     #[test]
+    fn the_vault_explanation_fits_the_passwords_tab_in_a_horizontal_third() {
+        const CASE: &str = "OLO_ARMADA_PASSWORDS_TILE_TEST";
+        let language = std::env::var(CASE).ok();
+        if language.is_none() {
+            let test = "screens_tab::tests::the_vault_explanation_fits_the_passwords_tab_in_a_horizontal_third";
+            for language in ["de", "ru"] {
+                let run = std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", test, "--nocapture", "--test-threads", "1"])
+                    .env(CASE, language)
+                    .env("OLO_LANGUAGE", language)
+                    .output()
+                    .unwrap();
+                let out = String::from_utf8_lossy(&run.stdout);
+                assert!(run.status.success() && out.contains("1 passed"), "{language}: {out}{}", String::from_utf8_lossy(&run.stderr));
+            }
+            return;
+        }
+        let mut lint = olo_kit::lint::Lint::new();
+        assert_eq!(olo_kit::words::current().code, language.as_deref().unwrap());
+        let title = olo_kit::tr!("Passwords Come from the Vault");
+        let detail = crate::vault_tab::VaultReach::Project.screens();
+        let options = olo_kit::WindowOptions::new("Screen Passwords", 690.0, 132.0);
+        let stopped = move |cx: &mut Cx<ScreenPane>| {
+            let mut pane = ScreenPane::new(Tab::Passwords, cx);
+            pane.set_source(Some(Arc::new(Stopped(ScreenId::local("dana-review")))), cx);
+            let mut info = pane.info().unwrap().clone();
+            info.capabilities.passwords = PasswordsMode::Elsewhere { title: title.into(), detail: detail.into() };
+            pane.update_info(info, cx);
+            pane.set_tab(Tab::Passwords, cx);
+            pane
+        };
+        let nodes = lint.tree_after(&options, stopped, |_, _| ());
+        assert!(nodes.iter().any(|node| node.name.as_deref() == Some(title)), "the Passwords title was never shown");
+        assert!(nodes.iter().any(|node| node.name.as_deref() == Some(detail)), "the project Vault explanation was never shown");
+        let overflow: Vec<_> = lint.window(&options, stopped).into_iter()
+            .filter(|found| found.kind == "overflow" && (found.text.contains(title) || found.text.contains(detail)))
+            .collect();
+        assert!(overflow.is_empty(), "{overflow:?}");
+    }
+
+    #[test]
     fn screen_push_nests_both_owners_and_uses_the_tree_stopped_and_fold_rules() {
         use crate::sidebar_filter::RowKey;
         use olo_kit::MouseButton::Left;

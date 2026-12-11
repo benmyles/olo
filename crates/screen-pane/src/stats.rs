@@ -20,7 +20,8 @@ use olo_kit::{
 
 use crate::{
     history::{self, Action},
-    replay::{KINDS, Replay, history_placeholder},
+    pane::tab_placeholder,
+    replay::{KINDS, Replay},
 };
 
 const MIN_CARD: f32 = 250.0;
@@ -82,7 +83,7 @@ pub(crate) fn view(replay: &Child<Replay>, running: bool, width: f32, compact: b
         (r.id_key().to_owned(), st, per_minute(r.actions(), end), end, r.loaded(), r.actions().is_empty(), r.unavailable().map(str::to_owned))
     });
     if let Some(message) = empty_message(loaded, empty, unavailable.as_deref()) {
-        return history_placeholder(message, compact, scroll);
+        return tab_placeholder(message, None, "agent-screens", compact, scroll);
     }
     let p = theme::palette();
     let now = history::now_ms();

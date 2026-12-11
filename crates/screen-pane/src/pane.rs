@@ -31,7 +31,7 @@ use olo_kit::{
     SharedString, Styled as _, TextRun, View, WindowCx, agent, canvas, div, file_panel, icons, keys, metrics as m, point, px, size,
     style::{self, c},
     theme,
-    widgets::{Button, DISABLED_OPACITY, TabView, TextControl, TextField, TextFieldEvent, open_alert},
+    widgets::{Button, DISABLED_OPACITY, EmptyState, ScrollView, TabView, TextControl, TextField, TextFieldEvent, open_alert},
 };
 use olo_protocol::SyntheticEvent;
 use olo_sync::Mutex;
@@ -42,7 +42,7 @@ use crate::{
     picture::{PictureWell, Shot},
     replay::{self, Replay, ReplayUpdated},
     screens,
-    shares::{self, Shares},
+    shares::Shares,
     source::{ExportCancel, LiveEvent, LiveHandle, LiveStatus, PasswordsMode, ScreenId, ScreenInfo, ScreenLocation, ScreenSource, ScreenState},
     stats,
 };
@@ -150,6 +150,63 @@ fn screen_location(info: &ScreenInfo) -> Option<String> {
 pub fn header_bar(face: Element, buttons: impl IntoIterator<Item = Element>) -> Element {
     let btn_row = div().flex_shrink_0().flex().flex_row().items_center().gap(px(HEADER_BTN_GAP)).children(buttons);
     div().flex().flex_row().items_center().gap(px(m::SPACING)).h(px(HEADER_H)).flex_shrink_0().child(face).child(btn_row).into_any_element()
+}
+
+/// Center a tab’s placeholder when it fits. In a short pane, scroll from
+/// the title when the wrapped text needs more room.
+pub(crate) fn tab_placeholder(
+    title: impl Into<SharedString>, detail: Option<SharedString>, icon: &'static str, compact: bool, scroll: &ScrollHandle,
+) -> Element {
+    let title = title.into();
+    if !compact {
+        let mut empty = EmptyState::new(title).icon(icon);
+        if let Some(detail) = detail {
+            empty = empty.detail(detail);
+        }
+        return div().size_full().child(empty).into_any_element();
+    }
+    let p = theme::palette();
+    // A short, wide tile has room for a longer detail line, leaving more
+    // of the height for the title and any lines that still wrap.
+    let text_width = if detail.is_some() { 440.0 } else { 320.0 };
+    let mut words = div()
+        .w_full()
+        .max_w(px(text_width))
+        .flex()
+        .flex_col()
+        .flex_shrink_0()
+        .gap(px(m::TIGHT))
+        .child(
+            div()
+                .w_full()
+                .text_center()
+                .text_color(c(p.panel_text))
+                .font_weight(FontWeight::SEMIBOLD)
+                .line_height(olo_kit::relative(style::LINE_HEIGHT))
+                .child(olo_kit::words::of(title)),
+        );
+    if let Some(detail) = detail {
+        words = words.child(
+            div()
+                .w_full()
+                .text_center()
+                .text_color(style::secondary_text(&p))
+                .text_size(px(style::DETAIL_SIZE))
+                .line_height(olo_kit::relative(style::LINE_HEIGHT))
+                .child(olo_kit::words::of(detail)),
+        );
+    }
+    let content = div()
+        .min_h_full()
+        .w_full()
+        .flex()
+        .flex_col()
+        .justify_center()
+        .items_center()
+        .px(px(m::SPACING))
+        .py(px(m::TIGHT))
+        .child(words);
+    ScrollView::new(scroll).border(false).auto_hide(true).child(content).into_any_element()
 }
 
 /// Capture `(expected_started, expected_last_used)` by value when opening a
@@ -1459,6 +1516,7 @@ pub struct ScreenPane {
     stats_scroll: ScrollHandle,
     /// The chosen screen's Passwords tab (made when first shown).
     shares: Option<(String, Child<Shares>)>,
+    passwords_scroll: ScrollHandle,
     /// The chosen screen's name being changed: its field in the header.
     renaming: Option<Child<TextField>>,
     /// Where the header's title was drawn (a click there renames).
@@ -1506,6 +1564,7 @@ impl ScreenPane {
             replay: None,
             stats_scroll: ScrollHandle::new(),
             shares: None,
+            passwords_scroll: ScrollHandle::new(),
             renaming: None,
             title_at: Default::default(),
         };
@@ -1625,6 +1684,9 @@ impl ScreenPane {
         if changed {
             self.source_binding_gen = self.source_binding_gen.wrapping_add(1);
             self.pending_take_control = false;
+            if prev_id != next_id {
+                self.passwords_scroll = ScrollHandle::new();
+            }
             // (Another screen or source instance chosen: abandon rename and live
             // stream before binding the new source. Preserve cached `Replay`
             // read-only when rebinding the SAME screen across disconnect/reconnect
@@ -3663,10 +3725,8 @@ impl View for ScreenPane {
                         });
                         shares.element()
                     }
-                    // (Short where the pane leaves its tab less than the view's ~140 pt with
-                    // its icon: the pane's head and tabs take ~100.)
-                    PasswordsMode::Unavailable(reason) => shares::unavailable_view(reason.clone(), None, compact_page),
-                    PasswordsMode::Elsewhere { title, detail } => shares::unavailable_view(title.clone(), Some(detail.clone()), compact_page),
+                    PasswordsMode::Unavailable(reason) => tab_placeholder(reason.clone(), None, "passwords", compact_page, &self.passwords_scroll),
+                    PasswordsMode::Elsewhere { title, detail } => tab_placeholder(title.clone(), Some(detail.clone().into()), "passwords", compact_page, &self.passwords_scroll),
                 },
                 (_, None) => div().into_any_element(),
             }
