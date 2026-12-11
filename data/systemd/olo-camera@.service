@@ -1,0 +1,10 @@
+# Olo: the computer's own cameras off or on for every program (a laptop's
+# camera key): %i is off or on. Started by the person at the computer
+# without a password (/etc/polkit-1/rules.d/49-olo-camera.rules);
+# installed by Olo Doctor ("camera-switch").
+[Unit]
+Description=Olo: the built-in cameras %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/olo/olo-camera-switch %i

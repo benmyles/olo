@@ -12948,6 +12948,46 @@ app in front and can be shortcuts); the brightness keys act on the
 display under the pointer when its brightness can be set, else the
 built-in one.
 
+**An ASUS laptop's keys** (`asus_keys.rs`; a ProArt PX13, 2026-12-11).
+Its own keyboard ("N-KEY Device", USB 0b05) sends three of its row's
+keys as nothing Olo knew. The display key is Windows' shortcut, Super
+and then P a millisecond later, with Super held until Fn is let go:
+from that keyboard, a P within 10 ms of its Super opens Preferences ▸
+Display, Super is let go at once (no palette), and its late release and
+P's are taken. A person's Super+P, tens of milliseconds apart, stays
+Super+P. The camera key (KEY_CAMERA) acts as it's pressed, since its
+release comes only with the next key of its kind. ASUS's own key
+(KEY_PROG1) opens Preferences ▸ Power. Any keyboard's emoji key
+(KEY_EMOJI_PICKER) opens the emoji picker, and its camera key
+(KEY_CAMERA_ACCESS_TOGGLE) does what the ASUS one does.
+
+**The camera key** (`olo_system::camera`, power.rs's `toggle_camera`)
+turns the built-in cameras off for every program, or back on: a USB
+device on a fixed port with a video interface gets `authorized` 0, the
+kernel lets its drivers go and its nodes vanish, so nothing can open it
+by any route; its infrared camera, in the same device, goes too. That is
+root's to write, so app_server starts `olo-camera@off.service` or
+`@on.service` (systemd's D-Bus, on a thread of its own), which runs
+`olo-camera-switch`; Olo's polkit rule `49-olo-camera.rules` lets the
+person at the computer start those two and nothing else. Olo Doctor
+installs all three ("camera-switch", where there's a built-in camera and
+a keyboard with a camera key). The indicator says "Camera off" or
+"Camera on"; without the helper, "Camera still on" and that Olo Doctor
+sets up the key. A camera turned off is marked in `/run/olo-camera`,
+since the kernel takes its interfaces away. Off lasts until it's turned
+on or the computer starts again.
+
+**The keyboard's light, as its hardware changes it.** Some keyboards
+change their light themselves: an ASUS laptop's light key sends nothing,
+and the kernel cycles `asus::kbd_backlight`. Olo had read the level once
+at start, so the indicator never showed, Preferences was wrong, and
+waking the displays put the start's level back. app_server now follows
+`brightness_hw_changed` (`Backlight::watch_hw_changed`: a thread asleep
+in `poll` until sysfs says it changed), keeps the new level and shows
+it. The light keys step a light of few levels (that one has four, 0 to
+3) a level at a time (`backlight::step`); in sixteenths on the
+perceptual curve, eleven presses went by on its first level.
+
 **A display's brightness in HDR is SDR's white** (Ben, 2026-11-17:
 "the brightness settings on my builtin monitor are broken i can't turn
 them up or down ... it's like i change it and then it just goes back
@@ -18494,6 +18534,64 @@ and what Olo does with each:
   the firmware this installation extracted) and the video decoder
   (`apple/avd-fw-v3-t0.bin`, not shipped). The lid's angle is an IIO
   device (`aop-sensors-las`), which Olo doesn't read.
+
+## An ASUS ProArt PX13 (HN7306WV, 2024)
+
+Read from one on 2026-12-11 (DMI "ProArt PX13 HN7306WV_HN7306WV",
+BIOS HN7306WV.316), CachyOS, kernel 7.3.6-zen1. What it has, and what
+Olo does with each:
+
+- **Processors**: AMD Ryzen AI 9 HX 370, 12 cores and 24 threads (Zen 5
+  and Zen 5c), `amd-pstate-epp`. The platform profile (`asus-nb-wmi`) is
+  `quiet balanced performance`; Battery Saver takes `quiet`
+  (`cpu_tuning`'s `CpuPreset::Saving`). `asus-armoury` lists the power
+  limits (`ppt_pl1_spl` and the rest) and the NVIDIA card's (`nv_tgp`,
+  `nv_dynamic_boost`), which Olo doesn't set.
+- **Graphics**: the Radeon 890M (`amdgpu`, card2) drives eDP-1 and the
+  USB-C ports; an NVIDIA RTX 4050/4060 laptop GPU (AD107, `nvidia`,
+  card1) drives HDMI-A-1 and sleeps when unused (Olo's
+  `72-olo-idle-gpu.rules`). The NVIDIA driver logs "failed to get
+  platform power mode from SBIOS" at start, harmlessly.
+- **Panel**: Samsung ATNA33AA08 OLED (SDC 0x41b0), 290 × 180 mm,
+  2880 × 1800 at 60 Hz only, no VRR. Its EDID's CTA block says BT.2020
+  and HDR10 (ST 2084), about 614 cd/m² at its peak and 400 across the
+  frame. The backlight is `amdgpu_bl2` (raw, 0 to 400,000).
+- **Keyboard**: "ASUSTeK Computer Inc. N-KEY Device" (USB 0b05:19b6,
+  `hid-asus`), whose top row types F1 to F12 and, with Fn, mute, volume
+  down and up, the keyboard's light, brightness down and up, the
+  display key, emoji, the microphone, the camera, Print Screen and
+  ASUS's own key. Olo handles every one ("Power"): the display key
+  comes as Super+P a millisecond apart and Olo opens Preferences ▸
+  Display; the camera key turns the built-in cameras off for every
+  program (`olo_system::camera`); ASUS's key (KEY_PROG1) opens
+  Preferences ▸ Power. The light key sends nothing: the kernel cycles
+  `asus::kbd_backlight` (0 to 3) itself, and Olo follows it
+  (`brightness_hw_changed`). Folding the screen back sends KEY_PROG2
+  from "Asus WMI hotkeys", which nothing uses.
+- **Touchpad**: "ASCF1A00:00 2808:0220 Touchpad" (I2C HID). It reports
+  positions and tool types, with no pressure and no contact size, so
+  Olo's palm models can't run on it: libinput's own palm detection
+  applies.
+- **Touch screen and pen**: ELAN9008 (04F3:4359), the pen with a battery
+  of its own.
+- **Convertible**: a 360° hinge with a tablet-mode switch ("AMD SFH
+  tablet mode switch") and the AMD Sensor Fusion Hub's accelerometer,
+  ambient light sensor and two presence sensors (`prox`, which Olo
+  reads for Presence). Olo doesn't rotate the screen or read the light
+  sensor yet.
+- **Sound**: Realtek ALC294 (subsystem 0x10431ed3) with two Cirrus
+  CS35L41 amplifiers on I2C, their firmware
+  (`cs35l41-dsp1-spk-prot-10431ed3-*`) present and loaded.
+- **Battery**: `charge_control_end_threshold` only, which UPower offers
+  (start 75 %, end 80 %), so Preferences ▸ Power's charge limit works.
+- **Fans**: `asus` hwmon (CPU and GPU fans) and `asus_custom_fan_curve`,
+  eight points a fan. Olo's fan profiles are a ThinkPad's
+  (`/proc/acpi/ibm/fan`) and don't apply yet.
+- **Sleep**: s2idle only.
+- **Radios**: MediaTek MT7925 (Wi-Fi 7, `mt7925e`), Bluetooth on USB
+  0489:e11e.
+- **Camera**: "ASUS FHD webcam" (USB 3277:0059) on a fixed port, with an
+  infrared camera in the same device, which Face unlock can use.
 
 ## Realtime threads and the kept core (`olo_app::realtime`, `olo_xdg::realtime`, `olo_system::cores`)
 
