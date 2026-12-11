@@ -78,14 +78,15 @@ pub fn internal() -> Option<Backlight> {
     internal_in(Path::new(CLASS), Path::new(UDEV))
 }
 
-/// Whether `connector` is a second built-in panel: one with a backlight
-/// of its own while another panel's is marked `OLO_INTERNAL`. Its
+/// Whether `connector` is one of the other built-in panels, however
+/// many there are: one with a backlight of its own while another panel's
+/// is marked `OLO_INTERNAL`. Its
 /// brightness is set as an external display's is (`for_connector`).
-pub fn second_panel(connector: &str) -> bool {
-    second_panel_in(Path::new(CLASS), Path::new(UDEV), connector)
+pub fn other_panel(connector: &str) -> bool {
+    other_panel_in(Path::new(CLASS), Path::new(UDEV), connector)
 }
 
-fn second_panel_in(class: &Path, run: &Path, connector: &str) -> bool {
+fn other_panel_in(class: &Path, run: &Path, connector: &str) -> bool {
     built_in(connector) && marked(class, run).is_some() && for_connector_in(class, run, connector).is_some_and(|b| udev_property(run, &b.name, "OLO_INTERNAL").is_none())
 }
 
@@ -252,19 +253,34 @@ mod tests {
         // Each connector finds its own.
         assert_eq!(for_connector_in(&class, &run, "DSI-1").map(|b| (b.name, b.max)), Some(("ae94000.dsi.0".to_owned(), 4095)));
         assert_eq!(for_connector_in(&class, &run, "DSI-2").map(|b| b.name).as_deref(), Some("ae96000.dsi.0"));
-        // The bottom panel is a second one; the top isn't.
-        assert!(second_panel_in(&class, &run, "DSI-1"));
-        assert!(!second_panel_in(&class, &run, "DSI-2"));
+        // The bottom panel is one of the others; the top isn't.
+        assert!(other_panel_in(&class, &run, "DSI-1"));
+        assert!(!other_panel_in(&class, &run, "DSI-2"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn any_number_of_panels() {
+        let (root, class, run) = thor(true);
+        // A third panel, named by a rule of its own.
+        let dir = class.join("ae98000.dsi.0");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("max_brightness"), "1023\n").unwrap();
+        std::fs::write(run.join("data/+backlight:ae98000.dsi.0"), "E:OLO_CONNECTOR=DSI-3\n").unwrap();
+        assert_eq!(internal_in(&class, &run).map(|b| b.name).as_deref(), Some("ae96000.dsi.0"));
+        assert_eq!(for_connector_in(&class, &run, "DSI-3").map(|b| b.name).as_deref(), Some("ae98000.dsi.0"));
+        assert!(other_panel_in(&class, &run, "DSI-1") && other_panel_in(&class, &run, "DSI-3"));
+        assert!(!other_panel_in(&class, &run, "DSI-2"));
         let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn unmarked_panels_as_before() {
         let (root, class, run) = thor(false);
-        // No rules: the first by name, as before, and no second panel.
+        // No rules: the first by name, as before, and no other panel.
         assert_eq!(internal_in(&class, &run).map(|b| b.name).as_deref(), Some("ae94000.dsi.0"));
         assert_eq!(for_connector_in(&class, &run, "DSI-1"), None);
-        assert!(!second_panel_in(&class, &run, "DSI-1"));
+        assert!(!other_panel_in(&class, &run, "DSI-1"));
         let _ = std::fs::remove_dir_all(root);
     }
 

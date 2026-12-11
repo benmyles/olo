@@ -12917,9 +12917,9 @@ SUBSYSTEM=="backlight", KERNEL=="ae94000.dsi.0", ENV{OLO_CONNECTOR}="DSI-1"
 
 `olo_system::backlight` reads them from udev's database
 (`/run/udev/data/+backlight:NAME`): `internal` is the marked one,
-`for_connector` finds each panel's by `OLO_CONNECTOR`, and the other
-panel (`second_panel`: built in, a backlight of its own, while another is
-marked) is set as an external display is (`power::is_internal` is false
+`for_connector` finds each panel's by `OLO_CONNECTOR`, and every other
+panel, however many (`other_panel`: built in, a backlight of its own,
+while another is marked), is set as an external display is (`power::is_internal` is false
 for it, read once per connector). Without the rule nothing changes.
 
 Hardware is touched only when app_server is the session

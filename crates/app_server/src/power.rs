@@ -96,8 +96,9 @@ struct External {
     level: f32,
 }
 
-/// Whether a connector is the built-in panel (with two, the main one:
-/// the other is taken for an external display, `backlight::second_panel`).
+/// Whether a connector is the built-in panel (with more than one, the
+/// main one: the others are taken for external displays,
+/// `backlight::other_panel`).
 pub fn is_internal(connector: &str) -> bool {
     // (A test's stand-in for the built-in panel: `OLO_INTERNAL_OUTPUT`,
     // a headless screen's name.)
@@ -108,13 +109,13 @@ pub fn is_internal(connector: &str) -> bool {
     if !["eDP", "LVDS", "DSI"].iter().any(|p| connector.starts_with(p)) {
         return false;
     }
-    // A second built-in panel with a backlight of its own (the AYN
-    // Thor's bottom screen, `backlight::second_panel`) is set as an
+    // Any other built-in panel with a backlight of its own (the AYN
+    // Thor's bottom screen, `backlight::other_panel`) is set as an
     // external display is: its own slider, its own backlight. Read once
     // per connector.
-    static SECOND: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, bool>>> = std::sync::OnceLock::new();
-    let mut second = SECOND.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
-    !*second.entry(connector.to_owned()).or_insert_with(|| olo_system::backlight::second_panel(connector))
+    static OTHER: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, bool>>> = std::sync::OnceLock::new();
+    let mut other = OTHER.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    !*other.entry(connector.to_owned()).or_insert_with(|| olo_system::backlight::other_panel(connector))
 }
 
 /// The bottom of the built-in display's brightness is off (Ben,
