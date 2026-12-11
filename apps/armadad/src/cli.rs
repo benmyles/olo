@@ -137,6 +137,10 @@ AGENTS:
                                                  next start (-- replaces its flags; -- alone takes them
                                                  away). Never restarts it: oa agent show says while it runs
                                                  with what it started with
+  oa agent harness TREE HANDLE --cli CLI [--model M] [--effort E] [--restart-now] [--yes]
+                                                 A person's alone. The same harness takes the settings at
+                                                 its next start, or Codex resumes now with an explicit model.
+                                                 Another harness takes over the same agent with a handover.
   oa lead launch TREE --cli CLI --cwd DIR [--handle lead] [--model M] [--effort E]
                [--full-permissions] [--auto-approve] [--keep-going]
   oa assist TREE HANDLE [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off]
@@ -584,6 +588,9 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     if clean[0] == "prune" {
         return crate::prune_cmd::run(&clean[1..], json_out);
     }
+    if clean[0] == "agent" && clean.get(1).is_some_and(|a| a == "harness") {
+        return crate::harness_cmd::run(&clean[2..], json_out);
+    }
     if matches!(clean[0].as_str(), "job" | "slot" | "lock") {
         return crate::job_cmd::run(&clean, json_out);
     }
@@ -919,13 +926,14 @@ fn show_agent(reply: RpcReply, target: ShowTarget<'_>, json_out: bool) -> i32 {
         println!("  elevated: sudo without a password until {} UTC", elevation_end(elevation.until_epoch_secs));
     }
     println!("  folder:  {}", a.cwd);
-    if let Some(m) = a.model.as_deref().filter(|m| !m.is_empty()) {
-        println!("  model:   {m}{}", a.effort.map(|e| format!(" ({} effort)", e.as_str())).unwrap_or_default());
-    } else if let Some(effort) = a.effort {
-        println!("  effort:  {}", effort.as_str());
-    }
-    if let Some((model, effort)) = a.live_codex_footer() {
-        println!("  running: {model} {effort}");
+    if a.cli != CliKind::Command {
+        let reported = a.lineage.started_with.as_ref().and_then(|start| start.reported_model.as_deref()).filter(|_| a.pid.is_some());
+        if let Some((model, effort)) = a.live_codex_footer() {
+            println!("  running: {model} {effort}");
+        } else if let Some(model) = reported {
+            println!("  run model: {model}");
+        }
+        println!("  entry model: {}{}", a.model.as_deref().unwrap_or("CLI default"), a.effort.map(|e| format!(" ({} effort)", e.as_str())).unwrap_or_default());
     }
     if let Some(p) = &a.parent_handle {
         println!("  lead:    {p}");
@@ -1165,12 +1173,19 @@ fn print_conversations(list: &[olo_armada_proto::ConversationInfo]) {
             Some(at) if c.there => format!("written {}, {}", ago(at), size_said(c.bytes)),
             _ => "its record isn't there".to_owned(),
         };
-        println!("{} {}  {what}  {written}", if c.current { "*" } else { " " }, c.id);
+        let harness = c.cli.map(|cli| format!("  {}", cli.display_name())).unwrap_or_default();
+        println!("{} {}{harness}  {what}  {written}", if c.current { "*" } else { " " }, c.id);
         if let Some(from) = &c.derived_from {
             println!("    begun from {from}{}", c.derived_via.as_deref().filter(|v| !v.is_empty()).map(|v| format!(" ({v})")).unwrap_or_default());
         }
         if let Some(words) = &c.first_words {
             println!("    “{words}”");
+        }
+        if let Some(path) = &c.transcript_path {
+            println!("    transcript: {path}");
+        }
+        if let Some(path) = &c.plain_copy {
+            println!("    plain copy: {path}");
         }
     }
 }
@@ -2439,7 +2454,7 @@ fn words_of_file(path: &str) -> Result<String, String> {
 /// after `=` (`--ttl=30m`), and each of `bare`; any other word, an option given twice, or one
 /// with no value (the last word, or another option after it) is an error. (Read as not
 /// given, a vault share's `--ttl` at the end, when there were shares, made one till revoked.)
-fn options_of(words: &[String], valued: &[&str], bare: &[&str]) -> Result<std::collections::BTreeMap<String, String>, String> {
+pub(crate) fn options_of(words: &[String], valued: &[&str], bare: &[&str]) -> Result<std::collections::BTreeMap<String, String>, String> {
     options_given(words, valued, &[], bare).map(|given| given.once)
 }
 
