@@ -988,7 +988,7 @@ fn check_ours_utf8_argv(argv: &[OsString]) -> io::Result<()> {
 
 /// Split an Exec value into words, honouring its double quotes and
 /// backslash escapes.
-fn split_exec(exec: &str) -> Vec<String> {
+pub(crate) fn split_exec(exec: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut cur = String::new();
     let (mut quoted, mut escaped, mut any) = (false, false, false);
@@ -1294,6 +1294,7 @@ mod tests {
             no_display: false,
             terminal: false,
             startup_wm_class: None,
+            ..Default::default()
         };
         let parsed = Target::parse("file://localhost/var/tmp/a%23b%3Fc%20d.pdf");
         let argv = command_line(&entry, &parsed).unwrap();

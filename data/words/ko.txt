@@ -2695,6 +2695,9 @@ Olo로 가져오기…
 Bring the olo-agent-armada account up to date
 olo-agent-armada 계정을 최신 상태로 갱신
 
+Broken Launcher
+손상된 실행기
+
 Brown
 갈색
 
@@ -4257,6 +4260,9 @@ Couldn’t keep the key: {}
 
 Couldn’t keep the repositories
 저장소를 저장할 수 없습니다
+
+Couldn’t launch “{}”: {}
+‘{}’을(를) 실행할 수 없습니다: {}
 
 Couldn’t list its items. {}
 항목 목록을 가져올 수 없습니다. {}
@@ -7948,6 +7954,9 @@ It is deleted from the host for everyone who uses it; what you saved on this com
 It isn't a WireGuard configuration: {}.
 WireGuard 설정이 아닙니다: {}.
 
+It isn’t one of your installed applications, and it runs:
+설치된 응용 프로그램이 아니며, 다음을 실행합니다:
+
 It isn’t there any more.
 더 이상 없습니다.
 
@@ -8758,20 +8767,32 @@ Latest
 Latest:
 최근 작업:
 
+Launch
+실행
+
 Launch Lead Agent
 리드 에이전트 시작
 
 Launch Lead Agent…
 리드 에이전트 시작…
 
+Launch it only if you know where it came from. After that it opens without asking, until what it runs changes.
+출처를 알고 있을 때만 실행하세요. 그 후에는 실행하는 내용이 바뀔 때까지 묻지 않고 열립니다.
+
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 프로젝트의 리드를 실행하거나 터미널을 열면 여기에 함대가 표시됩니다. 누가 무엇을 하고 있고 서로 무엇을 주고받는지 볼 수 있습니다.
+
+Launch “{}”?
+‘{}’을(를) 실행할까요?
 
 Launched lead agent {} (full permissions).
 리드 에이전트 {}을(를) 시작했습니다(전체 권한).
 
 Launched lead agent {}.
 리드 에이전트 {}을(를) 시작했습니다.
+
+Launcher
+실행기
 
 Launches with --approve (trusts project tools without prompts).
 --approve로 실행합니다(프로젝트 도구를 묻지 않고 신뢰합니다).
@@ -17545,6 +17566,9 @@ CPU (OpenH264)
 The program in this pane is asking for a password.
 이 패널의 프로그램이 암호를 요청하고 있습니다.
 
+The program it runs isn’t on this computer: {}.
+실행하는 프로그램이 이 컴퓨터에 없습니다: {}.
+
 The project’s folder wasn’t changed: {}
 프로젝트 폴더를 바꾸지 못했습니다: {}
 
@@ -24432,6 +24456,9 @@ other: 이 창에서 ‘{}’ 외 프로그램 {n}개가 아직 실행 중입니
 
 “{}” can’t be deleted: 1Password keeps it for every account.
 ‘{}’ 항목은 모든 계정에 필요해 1Password에서 삭제할 수 없습니다.
+
+“{}” can’t be opened.
+‘{}’을(를) 열 수 없습니다.
 
 “{}” can’t be read: it wasn’t attached.
 ‘{}’을(를) 읽을 수 없습니다. 첨부되지 않았습니다.

@@ -39,6 +39,10 @@ pub struct Entry {
     /// broken link is ([`Entry::broken`] is set: nothing here to measure,
     /// follow or open), its Kind "Link to /etc".
     pub leads_out: Option<String>,
+    /// The application it starts, when it is a launcher (a `.desktop`
+    /// file on this computer). Views show that application's name and
+    /// icon, and opening the item starts it (`launchers`).
+    pub launcher: Option<std::sync::Arc<crate::launchers::Launcher>>,
     /// Its texts in a list, made when it's first drawn.
     pub shown: Shown,
 }
@@ -82,22 +86,31 @@ impl Entry {
     /// (`folder::row_key` adds what can change about it, its icon and
     /// mark).
     pub fn look(&self) -> u64 {
-        *self.shown.1.get_or_init(|| olo_kit::style::key((&self.path, self.is_link, self.broken, &self.leads_out, self.size, self.modified, self.kind.name(), self.downloading)))
+        *self.shown.1.get_or_init(|| {
+            // (A launcher's program can be removed or installed while
+            // the launcher's file stays the same.)
+            let missing = self.launcher.as_ref().map(|l| l.missing.is_some());
+            olo_kit::style::key((&self.path, self.is_link, self.broken, &self.leads_out, self.size, self.modified, self.kind.name(), self.downloading, missing))
+        })
     }
 
     /// Its texts in a list, made the first time they're asked for.
     pub fn shown(&self) -> &ShownTexts {
         self.shown.0.get_or_init(|| {
             let kind = match (self.downloading, self.broken) {
-                (None, false) => SharedString::new_static(self.kind.name()),
+                (None, false) if self.launcher.is_none() => SharedString::new_static(self.kind.name()),
                 _ => self.kind_text().into(),
             };
             Box::new(ShownTexts { name: self.label().to_owned().into(), size: self.size_text().into(), modified: format_time(self.modified).into(), kind })
         })
     }
 
-    /// The name shown: a download's as it will be once done.
+    /// The name shown: for a download, its name once done; for a
+    /// launcher, the name of the application it starts.
     pub fn label(&self) -> &str {
+        if let Some(l) = &self.launcher {
+            return &l.entry.name;
+        }
         match self.downloading {
             Some(_) => self.name.strip_suffix(olo_kit_base::files::DOWNLOADING).filter(|n| !n.is_empty()).unwrap_or(&self.name),
             None => &self.name,
@@ -142,11 +155,21 @@ impl Entry {
         if self.broken {
             return olo_kit::tr!("Broken Link").into();
         }
+        if let Some(l) = &self.launcher {
+            let kind = if l.missing.is_some() { olo_kit::tr!("Broken Launcher") } else { olo_kit::tr!("Launcher") };
+            return kind.into();
+        }
         match (self.downloading, self.progress()) {
             (Some(_), Some(p)) => format!("Downloading, {}%", (p * 100.0).floor() as u32),
             (Some(_), None) => "Downloading".into(),
             (None, _) => self.kind.name().into(),
         }
+    }
+
+    /// Whether views draw the item faded with the broken mark: a broken
+    /// link, or a launcher whose program is gone.
+    pub fn faded(&self) -> bool {
+        self.broken || self.launcher.as_ref().is_some_and(|l| l.missing.is_some())
     }
 }
 
@@ -464,8 +487,12 @@ fn entry_checked(path: &Path) -> std::io::Result<Option<Entry>> {
         .then(|| path.to_str()?.strip_suffix(olo_kit_base::files::DOWNLOADING).filter(|p| !p.ends_with('/')).map(PathBuf::from))
         .flatten()
         .map(|done| (done, olo_kit_base::files::expected_size(path)));
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into());
+    // (A launcher is read as it is listed. It is a file of a few hundred
+    // bytes, and only a name ending in `.desktop` is read.)
+    let launcher = if is_dir || broken || downloading.is_some() { None } else { crate::launchers::read(path, &name) };
     Ok(Some(Entry {
-        name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into()),
+        name,
         path: path.to_owned(),
         is_dir,
         is_link,
@@ -476,6 +503,7 @@ fn entry_checked(path: &Path) -> std::io::Result<Option<Entry>> {
         // A download is the kind it will be.
         kind: kind_for(downloading.as_ref().map_or(path, |(done, _)| done.as_path()), is_dir, mode),
         app_icon: if is_dir || broken { None } else { app_icon(path, is_link) },
+        launcher,
         downloading: downloading.map(|(_, total)| total),
         leads_out: None,
         shown: Shown::default(),
@@ -564,6 +592,7 @@ pub fn list_counting(dir: &Path, hidden: bool, count: &std::sync::atomic::Atomic
                 app_icon: Some("network"),
                 downloading: None,
                 leads_out: None,
+                launcher: None,
                 shown: Shown::default(),
             })
             .collect();
@@ -819,7 +848,9 @@ pub fn pasted_picture(dir: &Path, kind: &str, data: &[u8]) -> std::io::Result<Pa
 /// The name of the application `open` would use, when it is one of ours
 /// (none for a broken link, which nothing opens).
 pub fn opener_name(entry: &Entry) -> Option<String> {
-    if entry.broken {
+    // (Nothing opens a launcher with another program: opening it starts
+    // its application.)
+    if entry.broken || entry.launcher.is_some() {
         return None;
     }
     let fmt = entry.mode & 0o170000;
@@ -970,6 +1001,14 @@ fn open_now(entry: &Entry) {
             }
             Err(e) => crate::ask(crate::FolderAsk::Said(olo_kit::tr!("Couldn’t open “{}”: {}", name, e))),
         });
+        return;
+    }
+    // A launcher starts its application, asking first when Olo can't
+    // vouch for what it runs. That reads files, so it runs off the UI
+    // thread.
+    if entry.launcher.is_some() {
+        let e = entry.clone();
+        std::thread::spawn(move || crate::launchers::open(&e, None));
         return;
     }
     // An archive Olo reads is looked into in Tracker, as a folder is.
@@ -1138,6 +1177,7 @@ pub(crate) mod tests {
             app_icon: None,
             downloading: None,
             leads_out: None,
+            launcher: None,
             shown: Shown::default(),
         };
         let fresh = e.clone();
@@ -1173,6 +1213,34 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A launcher (a web app Chrome put on the desktop) is listed as the
+    /// application it starts: by its name, with Kind "Launcher", sorted
+    /// by that name, and with an application's icon when its own can't
+    /// be found. One whose program is gone is faded and its Kind is
+    /// "Broken Launcher". A text file named `.desktop` stays text.
+    #[test]
+    fn a_launcher_is_listed_as_the_application_it_starts() {
+        let dir = fresh_test_dir("olo-tracker-launchers-test");
+        let app = "[Desktop Entry]\nType=Application\nName=Zeta Mail\nExec=/bin/sh --app-id=zeta\nIcon=no-such-icon-anywhere\n";
+        std::fs::write(dir.join("chrome-zeta-Default.desktop"), app).unwrap();
+        std::fs::write(dir.join("chrome-gone-Default.desktop"), app.replace("Zeta Mail", "Alpha Drive").replace("/bin/sh", "/nonexistent/chromium-browser.sh")).unwrap();
+        std::fs::write(dir.join("notes.desktop"), "some text\n").unwrap();
+        std::fs::write(dir.join("beta.txt"), "b").unwrap();
+        let mut all = list(&dir, false).unwrap();
+        crate::model::sort_entries(&mut all, Some((crate::model::SortKey::Name, true)));
+        let shown: Vec<_> = all.iter().map(|e| (e.label(), e.shown().kind.to_string(), crate::items::icon_of(e), e.faded())).collect();
+        assert_eq!(
+            shown,
+            [
+                ("Alpha Drive", "Broken Launcher".to_owned(), "application", true),
+                ("beta.txt", "Text".to_owned(), "text", false),
+                ("notes.desktop", "Text".to_owned(), "text", false),
+                ("Zeta Mail", "Launcher".to_owned(), "application", false),
+            ]
+        );
+        assert_eq!(opener_name(&all[3]), None, "it opens as itself, not in StyledEdit");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// A link is what it points to; one whose target is gone says "Broken
     /// Link", has no size (not its target's name's length) and can't be

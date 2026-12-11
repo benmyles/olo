@@ -2708,6 +2708,9 @@ Traerla a Olo…
 Bring the olo-agent-armada account up to date
 Poner al día la cuenta olo-agent-armada
 
+Broken Launcher
+Lanzador roto
+
 Brown
 Marrón
 
@@ -4282,6 +4285,9 @@ No se pudo guardar la clave: {}
 
 Couldn’t keep the repositories
 No se pudieron guardar los repositorios
+
+Couldn’t launch “{}”: {}
+No se pudo iniciar «{}»: {}
 
 Couldn’t list its items. {}
 No se pudieron listar sus elementos. {}
@@ -7993,6 +7999,9 @@ Se elimina del host para todos los que lo usan; lo que guardaste en este ordenad
 It isn't a WireGuard configuration: {}.
 No es una configuración de WireGuard: {}.
 
+It isn’t one of your installed applications, and it runs:
+No es una de tus aplicaciones instaladas y ejecuta:
+
 It isn’t there any more.
 Ya no está ahí.
 
@@ -8805,20 +8814,32 @@ Latest
 Latest:
 Última acción:
 
+Launch
+Iniciar
+
 Launch Lead Agent
 Iniciar agente líder
 
 Launch Lead Agent…
 Iniciar agente líder…
 
+Launch it only if you know where it came from. After that it opens without asking, until what it runs changes.
+Inícialo solo si sabes de dónde viene. Después se abrirá sin preguntar, hasta que cambie lo que ejecuta.
+
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 Inicia el agente líder del proyecto o abre un terminal, y su flota se muestra aquí: quién trabaja en qué y qué pasa entre ellos.
+
+Launch “{}”?
+¿Iniciar «{}»?
 
 Launched lead agent {} (full permissions).
 Agente líder {} iniciado (permisos completos).
 
 Launched lead agent {}.
 Agente líder {} iniciado.
+
+Launcher
+Lanzador
 
 Launches with --approve (trusts project tools without prompts).
 Se inicia con --approve (confía en las herramientas del proyecto sin preguntar).
@@ -17610,6 +17631,9 @@ El procesador (OpenH264)
 The program in this pane is asking for a password.
 El programa de este panel pide una contraseña.
 
+The program it runs isn’t on this computer: {}.
+El programa que ejecuta no está en este ordenador: {}.
+
 The project’s folder wasn’t changed: {}
 La carpeta del proyecto no se cambió: {}
 
@@ -24671,6 +24695,9 @@ No se puede importar «{}». {}
 
 “{}” can’t be deleted: 1Password keeps it for every account.
 No se puede eliminar «{}»: 1Password la conserva para todas las cuentas.
+
+“{}” can’t be opened.
+No se puede abrir «{}».
 
 “{}” can’t be read: it wasn’t attached.
 «{}» no se puede leer: no se adjuntó.

@@ -2695,6 +2695,9 @@ Bring It Into Olo…
 Bring the olo-agent-armada account up to date
 将 olo-agent-armada 账户更新到最新
 
+Broken Launcher
+损坏的启动器
+
 Brown
 棕色
 
@@ -4257,6 +4260,9 @@ Couldn’t keep the key: {}
 
 Couldn’t keep the repositories
 无法保存仓库
+
+Couldn’t launch “{}”: {}
+无法启动“{}”：{}
 
 Couldn’t list its items. {}
 无法列出其中的项目。{}
@@ -7948,6 +7954,9 @@ It is deleted from the host for everyone who uses it; what you saved on this com
 It isn't a WireGuard configuration: {}.
 这不是 WireGuard 配置：{}。
 
+It isn’t one of your installed applications, and it runs:
+它不是你已安装的应用程序，它会运行：
+
 It isn’t there any more.
 它已不在那里。
 
@@ -8758,20 +8767,32 @@ Latest
 Latest:
 最新操作：
 
+Launch
+启动
+
 Launch Lead Agent
 启动主导代理
 
 Launch Lead Agent…
 启动主导代理…
 
+Launch it only if you know where it came from. After that it opens without asking, until what it runs changes.
+只有在你知道它的来源时才启动它。之后它会直接打开而不再询问，直到它运行的内容发生变化。
+
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 启动项目的主导代理或打开一个终端，这里就会绘出它的舰队：谁在做什么，以及它们之间传递了什么。
+
+Launch “{}”?
+启动“{}”？
 
 Launched lead agent {} (full permissions).
 已启动主导代理 {}（完全权限）。
 
 Launched lead agent {}.
 已启动主导代理 {}。
+
+Launcher
+启动器
 
 Launches with --approve (trusts project tools without prompts).
 以 --approve 启动（无需询问即信任项目工具）。
@@ -17545,6 +17566,9 @@ CPU（OpenH264）
 The program in this pane is asking for a password.
 此窗格中的程序正在请求密码。
 
+The program it runs isn’t on this computer: {}.
+它运行的程序不在这台电脑上：{}。
+
 The project’s folder wasn’t changed: {}
 项目文件夹未更改：{}
 
@@ -24432,6 +24456,9 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 
 “{}” can’t be deleted: 1Password keeps it for every account.
 无法删除“{}”：1Password 的每个账户都会保留此项。
+
+“{}” can’t be opened.
+无法打开“{}”。
 
 “{}” can’t be read: it wasn’t attached.
 无法读取“{}”：未附加。

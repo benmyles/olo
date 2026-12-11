@@ -22,6 +22,20 @@ pub struct DesktopEntry {
     pub startup_wm_class: Option<String>,
     /// MIME types it opens (`MimeType=`).
     pub mime_types: Vec<String>,
+    /// A program that must be there for it to run (`TryExec=`).
+    pub try_exec: Option<String>,
+    /// What else it can start (`[Desktop Action …]`, in `Actions=`'s
+    /// order): a web app's pages, a browser's private window.
+    pub actions: Vec<EntryAction>,
+}
+
+/// One of an entry's actions (`Actions=` names it, `[Desktop Action ID]`
+/// says it).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct EntryAction {
+    pub id: String,
+    pub name: String,
+    pub exec: Option<String>,
 }
 
 /// Where applications' desktop entries are, most personal first.
@@ -55,45 +69,82 @@ pub(crate) fn parse(path: &Path) -> Option<DesktopEntry> {
     let text = std::fs::read_to_string(path).ok()?;
     let lang = std::env::var("LANG").ok().and_then(|l| l.split(['.', '_']).next().map(str::to_owned));
     let mut e = DesktopEntry { id: path.file_stem()?.to_string_lossy().into_owned(), path: path.to_owned(), ..Default::default() };
-    let mut in_main = false;
+    // The group a line is in: the entry's own, an action's (its index in
+    // `actions`), or another's.
+    enum Group {
+        Main,
+        Action(usize),
+        Other,
+    }
+    let mut group = Group::Other;
     let mut localized_name = None;
+    let mut listed: Vec<String> = Vec::new();
+    let mut actions: Vec<(EntryAction, Option<String>)> = Vec::new();
     let mut is_app = false;
     let mut hidden = false;
+    let localized = |k: &str| lang.as_ref().is_some_and(|l| k.strip_prefix("Name[").and_then(|r| r.strip_suffix(']')) == Some(l.as_str()));
     for line in text.lines() {
         let line = line.trim();
-        if line.starts_with('[') {
-            in_main = line == "[Desktop Entry]";
-            continue;
-        }
-        if !in_main {
+        if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            group = match name.strip_prefix("Desktop Action ") {
+                _ if name == "Desktop Entry" => Group::Main,
+                Some(id) => {
+                    actions.push((EntryAction { id: id.to_owned(), ..Default::default() }, None));
+                    Group::Action(actions.len() - 1)
+                }
+                None => Group::Other,
+            };
             continue;
         }
         let Some((k, v)) = line.split_once('=') else { continue };
         let (k, v) = (k.trim(), v.trim().to_owned());
-        match k {
-            "Type" => is_app = v == "Application",
-            "Name" => e.name = v,
-            "GenericName" => e.generic_name = Some(v),
-            "Comment" => e.comment = Some(v),
-            "Exec" => e.exec = Some(v),
-            "Icon" => e.icon = Some(v),
-            "Categories" => e.categories = v.split(';').filter(|s| !s.is_empty()).map(str::to_owned).collect(),
-            "Terminal" => e.terminal = v == "true",
-            "NoDisplay" => e.no_display = v == "true",
-            "Hidden" => hidden = v == "true",
-            "StartupWMClass" => e.startup_wm_class = Some(v),
-            "MimeType" => e.mime_types = v.split(';').filter(|s| !s.is_empty()).map(str::to_owned).collect(),
-            _ => {
-                if let Some(l) = &lang
-                    && k == format!("Name[{l}]")
-                {
-                    localized_name = Some(v);
+        match group {
+            Group::Other => {}
+            Group::Action(i) => {
+                let (a, local) = &mut actions[i];
+                match k {
+                    "Name" => a.name = v,
+                    "Exec" => a.exec = Some(v),
+                    _ if localized(k) => *local = Some(v),
+                    _ => {}
                 }
             }
+            Group::Main => match k {
+                "Type" => is_app = v == "Application",
+                "Name" => e.name = v,
+                "GenericName" => e.generic_name = Some(v),
+                "Comment" => e.comment = Some(v),
+                "Exec" => e.exec = Some(v),
+                "TryExec" => e.try_exec = Some(v),
+                "Icon" => e.icon = Some(v),
+                "Categories" => e.categories = v.split(';').filter(|s| !s.is_empty()).map(str::to_owned).collect(),
+                "Terminal" => e.terminal = v == "true",
+                "NoDisplay" => e.no_display = v == "true",
+                "Hidden" => hidden = v == "true",
+                "StartupWMClass" => e.startup_wm_class = Some(v),
+                "MimeType" => e.mime_types = v.split(';').filter(|s| !s.is_empty()).map(str::to_owned).collect(),
+                "Actions" => listed = v.split(';').filter(|s| !s.is_empty()).map(str::to_owned).collect(),
+                _ if localized(k) => localized_name = Some(v),
+                _ => {}
+            },
         }
     }
     if let Some(n) = localized_name {
         e.name = n;
+    }
+    // Those `Actions=` names, in its order, each said once with a name.
+    for id in listed {
+        if e.actions.iter().any(|a| a.id == id) {
+            continue;
+        }
+        if let Some((mut a, local)) = actions.iter().find(|(a, _)| a.id == id).cloned() {
+            if let Some(n) = local {
+                a.name = n;
+            }
+            if !a.name.is_empty() {
+                e.actions.push(a);
+            }
+        }
     }
     // Olo's own icon for a program it has one for (Chrome, Slack), over
     // whatever the program ships.

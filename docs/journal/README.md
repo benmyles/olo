@@ -200,6 +200,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![When the authentication helper is unavailable](2026-12-11/180542-when-the-authentication-helper-is-unavailable.png)
 
+### Tracker: a launcher Olo can't vouch for
+
+*17:14* — Opening a launcher whose commands match no installed application shows what it runs and asks first. Launch keeps those commands, so it opens without asking after that.
+
+![Tracker: a launcher Olo can't vouch for](2026-12-11/171438-tracker-a-launcher-olo-can-t-vouch-for.png)
+
+### Tracker: launchers on the desktop
+
+*17:14* — Chrome's web app launchers (.desktop files) show as the apps they start, by name and icon. Google Drive still runs the removed Chromium, so it is faded with the broken mark.
+
+![Tracker: launchers on the desktop](2026-12-11/171436-tracker-launchers-on-the-desktop.png)
+
 ### Display choices in German
 
 *16:11* — The Bildschirm window shows German automatic and manual choices for panel technology, colour stripes and text rendering.

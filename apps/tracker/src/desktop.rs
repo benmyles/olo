@@ -308,7 +308,7 @@ impl Desktop {
         if let Ok(list) = fs::list(&desktop_dir(), false) {
             for entry in list {
                 let icon = items::icon_of(&entry);
-                items.push(Item { label: entry.name.clone(), entry, icon });
+                items.push(Item { label: entry.label().to_owned(), entry, icon });
             }
         }
         // What Open With offers for the kinds here, worked out off the
@@ -348,12 +348,15 @@ impl Desktop {
                     let at = self.items.iter().position(|it| it.entry.path == *path);
                     match (at, entry) {
                         (Some(i), Some(e)) => {
+                            // (An edited launcher name comes from its
+                            // file, so the label is read again.)
                             self.items[i].icon = items::icon_of(e);
+                            self.items[i].label = e.label().to_owned();
                             self.items[i].entry = e.clone();
                         }
                         (None, Some(e)) if !e.name.starts_with('.') => {
                             let icon = items::icon_of(e);
-                            self.items.push(Item { label: e.name.clone(), entry: e.clone(), icon });
+                            self.items.push(Item { label: e.label().to_owned(), entry: e.clone(), icon });
                         }
                         (Some(i), None) => {
                             self.items.remove(i);
@@ -383,7 +386,7 @@ impl Desktop {
         let (Some(it), Some(l)) = (self.item(i), layouts.get(i)) else { return };
         let p = theme::palette();
         let small = items::small(g, &it.entry);
-        items::paint_item(g, l, it.icon, small.as_ref(), self.selected.contains(&i) || self.drop_on == Some(i), true, label, it.entry.broken, &p);
+        items::paint_item(g, l, it.icon, small.as_ref(), self.selected.contains(&i) || self.drop_on == Some(i), true, label, it.entry.faded(), &p);
         if crate::backups::backed_up(&it.entry.path) {
             items::paint_mark(g, l.icon, &l.name, &p);
         }
@@ -397,7 +400,9 @@ impl Desktop {
     pub fn edit_name(&mut self, p: &Path, cx: &mut Cx<Self>) {
         if let Some(i) = self.items.iter().position(|it| it.entry.path == p) {
             self.selected = BTreeSet::from([i]);
-            let rename = Rename::new(p.to_owned(), self.items[i].entry.is_link, cx);
+            let e = &self.items[i].entry;
+            let shown = e.launcher.as_ref().map(|l| l.entry.name.clone());
+            let rename = Rename::new(p.to_owned(), e.is_link, shown.as_deref(), cx);
             cx.subscribe(&rename.field, |d: &mut Desktop, e: &TextFieldEvent, cx| {
                 if matches!(e, TextFieldEvent::Entered) {
                     d.end_rename(true, cx);
@@ -550,6 +555,13 @@ impl Desktop {
 
     /// The desktop's commands (its menus' and its keys').
     pub fn command(&mut self, cmd: &str, cx: &mut Cx<Self>) {
+        // One of a launcher's actions (a web app's page), from its menu.
+        if let Some(action) = cmd.strip_prefix(crate::launchers::ACTION) {
+            if let [one] = self.selected_entries().as_slice() {
+                crate::launchers::run_action(&one.path, action);
+            }
+            return;
+        }
         match cmd {
             "clean-up" => {
                 let moved = self.clean_up();
@@ -623,7 +635,7 @@ impl Desktop {
         match hit {
             Some(i) if i == self.items.len() => Menu::new("").item("Open", "open").key("o").item("Empty Trash", "empty-trash").enabled(!fs::trash_is_empty()),
             Some(i) => {
-                let mut m = Menu::new("").item("Open", "open").key("o");
+                let mut m = crate::launchers::action_items(Menu::new("").item("Open", "open").key("o"), &self.selected_entries());
                 // A running app of ours can open another window.
                 if self.selected.len() <= 1 && self.item(i).and_then(|it| fs::running_app(&it.entry)).is_some() {
                     m = m.item("New Window", "new-window");
@@ -1068,6 +1080,7 @@ fn trash_item() -> Item {
         app_icon: None,
         downloading: None,
         leads_out: None,
+        launcher: None,
         shown: Default::default(),
     });
     Item { entry, label: "Trash".into(), icon }

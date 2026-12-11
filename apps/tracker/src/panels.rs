@@ -226,7 +226,7 @@ impl View for InfoWin {
                 let icon = cx.listener_bounds();
                 let e = i.entry.clone();
                 let hotspot = point((at.x - icon.left()).clamp(px(0.0), px(INFO_ICON)), (at.y - icon.top()).clamp(px(0.0), px(INFO_ICON)));
-                let d = items::Drag { paths: vec![e.path.clone()], icon: items::icon_of(&e), size: INFO_ICON, hotspot, ask: false, name: e.name.clone() };
+                let d = items::Drag { paths: vec![e.path.clone()], icon: items::icon_of(&e), size: INFO_ICON, hotspot, ask: false, name: e.label().to_owned() };
                 items::start(cx, i.id, d, || InfoMsg::DragOver);
             }));
         div().size_full().relative().child(content).child(grab).into_any_element()

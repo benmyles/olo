@@ -25608,6 +25608,45 @@ deferred so the Tracker can update the window back):
   Open button (its secondary click). Its commands go through
   `Tracker::open_with`, which opens Other…'s window itself (to keep it
   in its windows' list) and hands the rest to `open_with::run`.
+- **Launchers** (`crates/folder-view/src/launchers.rs`, `olo_xdg::launcher`;
+  2026-12-11): Tracker lists a `.desktop` file of `Type=Application`
+  with an `Exec` line as the application it starts. Chrome writes one to
+  `~/Desktop` for each web app it installs. BeOS's Tracker showed a link
+  to an application with that application's icon, and Olo does the same:
+  the file's `Name` (in the person's language where it has one) is the
+  label, and sorting and type-to-select use it; its `Icon` is the icon
+  where Olo or an icon theme has it, else `application`; its Kind is
+  "Launcher". `fs::entry` reads the file as the folder is listed, on the
+  lister's worker, and `launchers::found_icon` looks each icon up once a
+  run.
+  - Open starts the program, never through a shell (`open::launch_line`,
+    in a scope named for the launcher's id). The file's actions
+    (`[Desktop Action …]` groups in `Actions=` order, which are a web
+    app's pages) follow Open in the item's menu.
+  - Edit Name changes the `Name` line, never the file's name
+    (`launcher::set_name` writes the file again beside itself, keeps its
+    mode and renames it into place, following a link to the file it
+    points to). It is not an Undo step.
+  - A launcher sets its own label and icon, so Tracker runs it without
+    asking only when everything it can run (its command, `Terminal`,
+    each action's command) matches an installed application's entry, or
+    the person launched those commands before. Chrome's desktop copy is
+    the same file as its `~/.local/share/applications` one, so it opens
+    at once. Kept commands live in `$XDG_STATE_HOME/olo/trusted-launchers`,
+    one launcher a line, each field escaped. Anything else opens a
+    warning alert that shows the command, with Cancel and Launch; Launch
+    keeps those commands. GNOME asks the same question with Allow
+    Launching, and Xfce keeps a checksum in the file's metadata. Olo
+    trusts the commands rather than the bytes, so an edited name keeps
+    its trust and a changed command loses it.
+  - When the program is missing (its `TryExec`, else the first word of
+    its command, as with Chromium's web apps once Chromium is removed),
+    every view draws the item faded with the broken mark
+    (`Entry::faded`), its Kind is "Broken Launcher", and opening it names
+    the missing program.
+  - A `.desktop` file that isn't an application's (a `Type=Link`, plain
+    text) stays a text file, as does every launcher on a `rex://` host.
+    Open With ▸ StyledEdit edits either.
 - `goto.rs`: Go ▸ Go to File or Folder… (⇧⌘G, Finder's Go to Folder;
   `tracker.go-to` in the keyboard profile, so Preferences ▸ Keyboard
   lists and changes it): the kit's window (`olo_kit::go_to`, shared

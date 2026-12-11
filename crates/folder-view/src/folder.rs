@@ -1200,7 +1200,7 @@ impl FolderWin {
         let selected = self.selected_entries();
 
         // Group 1: Open family (Opus, 2026-11-25: keep all Open… items together).
-        let mut menu = Menu::new("").item("Open", "open").key("o");
+        let mut menu = crate::launchers::action_items(Menu::new("").item("Open", "open").key("o"), &selected);
         if selected.iter().any(|e| e.is_dir) {
             menu = menu.item("Open in New Window", "open-new-window");
         }
@@ -1643,7 +1643,7 @@ impl FolderWin {
             None => match k.key_char.as_deref().filter(|c| !c.chars().any(char::is_control)) {
                 Some(typed) => {
                     let entries = &self.entries;
-                    (self.typing.typed(typed, n, self.list.cursor(), |i| entries[i].name.as_str()), false)
+                    (self.typing.typed(typed, n, self.list.cursor(), |i| entries[i].label()), false)
                 }
                 None => (None, false),
             },
@@ -1729,7 +1729,7 @@ impl FolderWin {
             // (A picture's icon is the picture, a video's a frame of it:
             // the big icons; the small ones are their kinds'.)
             let small = if look == Look::Icons { items::small(g, e) } else { None };
-            items::paint_item(g, &l, items::icon_of(e), small.as_ref(), selected || drop_on == Some(i), false, !editing, e.broken, &p);
+            items::paint_item(g, &l, items::icon_of(e), small.as_ref(), selected || drop_on == Some(i), false, !editing, e.faded(), &p);
             if let Some(done) = e.progress() {
                 items::paint_progress(g, l.icon, done, &p);
             }
@@ -1842,7 +1842,7 @@ impl FolderWin {
                     size: f32::from(icon.size.width).max(items::MINI),
                     hotspot: point((at.x - icon.left()).clamp(px(0.0), icon.size.width), (at.y - icon.top()).clamp(px(0.0), icon.size.height)),
                     ask,
-                    name: entry.name.clone(),
+                    name: entry.label().to_owned(),
                 };
                 items::start(cx, self.id, d, || FolderMsg::DragOver);
                 cx.invalidate();
@@ -2076,7 +2076,7 @@ impl FolderWin {
         let cols = list_columns();
         // Names for typing to select, made again only when the items change.
         if self.names.0 != self.stamp {
-            self.names = (self.stamp, self.entries.iter().map(|e| SharedString::from(e.name.clone())).collect());
+            self.names = (self.stamp, self.entries.iter().map(|e| SharedString::from(e.label().to_owned())).collect());
         }
         let names = self.names.1.clone();
         if self.editing.as_ref().is_some_and(|r| !self.entries.iter().any(|e| e.path == r.path)) {
@@ -2150,7 +2150,7 @@ impl FolderWin {
             list.on_drag(cx.listener(|f: &mut FolderWin, row: &usize, cx| {
                 let paths: Vec<PathBuf> = f.list_model.state().selected.iter().filter_map(|&i| f.entries.get(i)).map(|e| e.path.clone()).collect();
                 let Some(e) = f.entries.get(*row).cloned() else { return };
-                let d = items::Drag { paths, icon: items::icon_of(&e), size: items::MINI, hotspot: point(px(items::MINI / 2.0), px(items::MINI / 2.0)), ask: false, name: e.name.clone() };
+                let d = items::Drag { paths, icon: items::icon_of(&e), size: items::MINI, hotspot: point(px(items::MINI / 2.0), px(items::MINI / 2.0)), ask: false, name: e.label().to_owned() };
                 items::start(cx, f.id, d, || FolderMsg::DragOver);
             }))
         } else {
@@ -2983,6 +2983,13 @@ impl FolderWin {
         if (cmd.starts_with("compress") || cmd.starts_with("extract")) && crate::archives::command(cmd, selected.clone(), dir.clone(), self.id) {
             return;
         }
+        // One of a launcher's actions (a web app's page), from its menu.
+        if let Some(action) = cmd.strip_prefix(crate::launchers::ACTION) {
+            if let [one] = entries.as_slice() {
+                crate::launchers::run_action(&one.path, action);
+            }
+            return;
+        }
         match cmd {
             "quick-look" => ask(FolderAsk::QuickLook(self.id)),
             // (One folder: there, in this window. Several: a window each, as
@@ -3374,7 +3381,7 @@ pub fn name_cell(cell: &mut Cell, g: &mut Painter, e: &Entry, text: bool) {
     let icon = Bounds { origin: point(b.left() + px(m::CELL_INSET), b.center().y - px(items::MINI / 2.0)), size: size(px(items::MINI), px(items::MINI)) };
     let name = items::icon_of(e);
     olo_kit::dnd::prepare_picture(name, items::MINI, g.scale_factor());
-    if e.broken {
+    if e.faded() {
         olo_kit::icons::paint_faded(g, icon, name, 0.5);
         items::paint_broken(g, icon);
     } else {
@@ -4133,6 +4140,7 @@ mod tests {
             app_icon: None,
             downloading: Some(Some(total)),
             leads_out: None,
+            launcher: None,
             shown: Default::default(),
         };
         for (done, total) in [(3_250_000, 10_485_760), (1023, 1023), (999 << 20, 1023 << 20), (5 << 30, 9 << 30)] {

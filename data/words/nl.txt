@@ -2708,6 +2708,9 @@ In Olo importeren…
 Bring the olo-agent-armada account up to date
 Het account olo-agent-armada bijwerken
 
+Broken Launcher
+Kapotte starter
+
 Brown
 Bruin
 
@@ -4282,6 +4285,9 @@ Sleutel bewaren mislukt: {}
 
 Couldn’t keep the repositories
 De repository’s konden niet worden bewaard
+
+Couldn’t launch “{}”: {}
+‘{}’ starten mislukt: {}
 
 Couldn’t list its items. {}
 Onderdelen opvragen is mislukt. {}
@@ -7993,6 +7999,9 @@ Het wordt van de host verwijderd voor iedereen die hem gebruikt; wat u op deze c
 It isn't a WireGuard configuration: {}.
 Dit is geen WireGuard-configuratie: {}.
 
+It isn’t one of your installed applications, and it runs:
+Het is geen van uw geïnstalleerde apps, en het voert uit:
+
 It isn’t there any more.
 Het is er niet meer.
 
@@ -8805,20 +8814,32 @@ Laatste actie
 Latest:
 Laatste actie:
 
+Launch
+Starten
+
 Launch Lead Agent
 Hoofdagent starten
 
 Launch Lead Agent…
 Hoofdagent starten…
 
+Launch it only if you know where it came from. After that it opens without asking, until what it runs changes.
+Start het alleen als u weet waar het vandaan komt. Daarna opent het zonder te vragen, tot wat het uitvoert verandert.
+
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 Start de hoofdagent van het project of open een terminal, dan wordt de vloot hier getoond: wie waaraan werkt en wat er tussen hen heen en weer gaat.
+
+Launch “{}”?
+‘{}’ starten?
 
 Launched lead agent {} (full permissions).
 Hoofdagent {} gestart (volledige rechten).
 
 Launched lead agent {}.
 Hoofdagent {} gestart.
+
+Launcher
+Starter
 
 Launches with --approve (trusts project tools without prompts).
 Start met --approve (vertrouwt de tools van het project zonder te vragen).
@@ -17610,6 +17631,9 @@ De processor (OpenH264)
 The program in this pane is asking for a password.
 Het programma in dit paneel vraagt om een wachtwoord.
 
+The program it runs isn’t on this computer: {}.
+Het programma dat het uitvoert staat niet op deze computer: {}.
+
 The project’s folder wasn’t changed: {}
 De map van het project is niet gewijzigd: {}
 
@@ -24671,6 +24695,9 @@ other: ‘{}’ en nog {n} programma’s zijn actief in dit venster. Toch sluite
 
 “{}” can’t be deleted: 1Password keeps it for every account.
 ‘{}’ kan niet worden verwijderd: 1Password bewaart het voor elk account.
+
+“{}” can’t be opened.
+‘{}’ kan niet worden geopend.
 
 “{}” can’t be read: it wasn’t attached.
 ‘{}’ kan niet worden gelezen: het is niet bijgevoegd.

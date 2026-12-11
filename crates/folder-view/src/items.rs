@@ -525,6 +525,9 @@ pub fn icon_of(e: &Entry) -> &'static str {
             return if fs::trash_is_empty() { "trash-empty" } else { "trash-full" };
         }
     }
+    if let Some(l) = &e.launcher {
+        return l.icon;
+    }
     e.app_icon.or_else(|| (!fs::is_remote(&e.path)).then(|| crate::appimages::icon(e)).flatten()).unwrap_or_else(|| e.kind.icon())
 }
 
@@ -805,10 +808,13 @@ pub struct Rename {
 impl Rename {
     /// Starts editing `path`'s name, its name up to its extension
     /// selected (".txt" rarely changes); the field has the keyboard.
-    pub fn new<V: View>(path: PathBuf, link: bool, cx: &mut Cx<V>) -> Rename {
-        let name = fs::leaf_name(&path);
+    /// `shown` is the name the item shows when that differs from its
+    /// file's name (a launcher's application name, which is what gets
+    /// edited). It starts with all of that name selected.
+    pub fn new<V: View>(path: PathBuf, link: bool, shown: Option<&str>, cx: &mut Cx<V>) -> Rename {
+        let name = shown.map_or_else(|| fs::leaf_name(&path), str::to_owned);
         let stem = match name.rfind('.') {
-            Some(i) if i > 0 => i,
+            Some(i) if i > 0 && shown.is_none() => i,
             _ => name.len(),
         };
         let field = text_field(cx, |f| f.keeps_enter().font(name_font(link)).name("Name"));

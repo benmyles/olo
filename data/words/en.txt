@@ -897,6 +897,7 @@ Brightness
 Bring Here
 Bring It Into Olo…
 Bring the olo-agent-armada account up to date
+Broken Launcher
 Brown
 Browse Folders…
 Bug Fix
@@ -1418,6 +1419,7 @@ Couldn’t keep the approval: {}
 Couldn’t keep the key in the login keyring: {}
 Couldn’t keep the key: {}
 Couldn’t keep the repositories
+Couldn’t launch “{}”: {}
 Couldn’t list its items. {}
 Couldn’t look at {}
 Couldn’t look at {} again
@@ -2648,6 +2650,7 @@ It holds the connections to your hosts. Open it to connect to them.
 It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
 It is deleted from the host for everyone who uses it; what you saved on this computer stays. To keep it and have it out of the way, Archive it instead.
 It isn't a WireGuard configuration: {}.
+It isn’t one of your installed applications, and it runs:
 It isn’t there any more.
 It lasts until it's turned off, the link goes away or the computer restarts. Changing it asks for an administrator's password once while this window is open.
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
@@ -2918,11 +2921,15 @@ Later message
 Later: until more is waiting
 Latest
 Latest:
+Launch
 Launch Lead Agent
 Launch Lead Agent…
+Launch it only if you know where it came from. After that it opens without asking, until what it runs changes.
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
+Launch “{}”?
 Launched lead agent {} (full permissions).
 Launched lead agent {}.
+Launcher
 Launches with --approve (trusts project tools without prompts).
 Launches with --dangerously-bypass-approvals-and-sandbox.
 Launches with --dangerously-skip-permissions.
@@ -5847,6 +5854,7 @@ The process has quit.
 The processor
 The processor (OpenH264)
 The program in this pane is asking for a password.
+The program it runs isn’t on this computer: {}.
 The project’s folder wasn’t changed: {}
 The record reads again, so it was left as it is.
 The repository has a worktree called {} already.
@@ -8143,6 +8151,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 “{}” can't be imported. {}
 “{}” can't go inside itself.
 “{}” can’t be deleted: 1Password keeps it for every account.
+“{}” can’t be opened.
 “{}” can’t be read: it wasn’t attached.
 “{}” changed while it was read. Start the upload again.
 “{}” couldn't be imported. {}

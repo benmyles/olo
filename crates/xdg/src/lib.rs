@@ -14,6 +14,7 @@ pub mod chrome;
 pub mod cursors;
 pub mod desktop_entry;
 pub mod electron;
+pub mod launcher;
 /// The rename that never replaces and the Trash: `olo-files`' (the file
 /// rules Tracker, the Armada daemon and the rest share, with nothing of a
 /// desktop's), here where they always were.

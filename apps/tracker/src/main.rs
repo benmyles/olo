@@ -47,7 +47,7 @@ use olo_sync::Mutex;
 // app's file manager), Find's engine `olo-find`'s; Tracker holds them
 // (`holder.rs`).
 use olo_find as find;
-use olo_folder_view::{columns, folder, fs, goto, items, watch};
+use olo_folder_view::{columns, folder, fs, goto, items, launchers, watch};
 pub use olo_folder_view::{
     Entry, FolderAsk, JobKind, PendingRemoteSave, SavedFolder, ViewMode, WinInfo, confirm_empty_trash, copy_clip, dropped_into, hidden, info_of, now_on_disk, open_with, publish, say_leftovers,
     say_leftovers_alone, shared,
@@ -544,8 +544,11 @@ impl Hub {
     }
 
     /// Rename `p` to `name`; reports failures and returns the new path.
+    /// A launcher shows its application's name, so renaming one changes
+    /// that name (`launchers::set_name`) and keeps the file's name.
     fn rename(&mut self, win: Option<u64>, p: &Path, name: &str) -> Option<PathBuf> {
-        let current = fs::leaf_name(p);
+        let launcher = (!fs::is_remote(p)).then(|| fs::entry(p).and_then(|e| e.launcher)).flatten();
+        let current = launcher.as_ref().map_or_else(|| fs::leaf_name(p), |l| l.entry.name.clone());
         let name = name.trim();
         if name.is_empty() || name == current {
             return None;
@@ -559,8 +562,13 @@ impl Hub {
             });
             return None;
         }
-        let r = fs::rename(p, name);
-        if let Ok(new) = &r {
+        let r = match launcher {
+            Some(_) => launchers::set_name(p, name).map(|()| p.to_owned()),
+            None => fs::rename(p, name),
+        };
+        if let Ok(new) = &r
+            && new != p
+        {
             if let Some(d) = self.desktop() {
                 // A desktop icon keeps its place under its new name.
                 d.messenger().send(DesktopMsg::Renamed(vec![(p.to_owned(), new.clone())]));

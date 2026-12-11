@@ -455,7 +455,7 @@ impl QuickLook {
     /// Dragging the item out, the pointer `hotspot` into its icon.
     fn drag(&self, hotspot: Point<Pixels>) -> items::Drag {
         let e = &self.entry;
-        items::Drag { paths: vec![e.path.clone()], icon: items::icon_of(e), size: 32.0, hotspot, ask: false, name: e.name.clone() }
+        items::Drag { paths: vec![e.path.clone()], icon: items::icon_of(e), size: 32.0, hotspot, ask: false, name: e.label().to_owned() }
     }
 
     /// Opens what it shows (a folder's window, a file by what opens its
@@ -829,6 +829,7 @@ mod tests {
             app_icon: None,
             downloading: None,
             leads_out: None,
+            launcher: None,
             shown: Shown::default(),
         }
     }

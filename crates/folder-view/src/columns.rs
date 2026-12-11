@@ -425,7 +425,7 @@ impl FolderWin {
                 let Some(typed) = e.keystroke.key_char.clone().filter(|c| !c.chars().any(char::is_control)) else { return false };
                 // (The column's names as they are, not copied for each key.)
                 let (entries, list) = if k == 0 { (&self.entries, &self.list) } else { (&self.panes[k - 1].entries, &self.panes[k - 1].list) };
-                if let Some(row) = self.typing.typed(&typed, entries.len(), list.cursor(), |i| entries[i].name.as_str()) {
+                if let Some(row) = self.typing.typed(&typed, entries.len(), list.cursor(), |i| entries[i].label()) {
                     self.choose(k, row);
                     self.reveal_row(k, row, 0.0, cx);
                 }
@@ -499,12 +499,19 @@ impl FolderWin {
         }
         olo_kit::agent::record(
             g,
-            olo_kit::agent::Node { role: "ListItem", name: Some(e.name.clone().into()), bounds: r, enabled: true, clickable: true, selected: Some(selected), ..Default::default() },
+            olo_kit::agent::Node { role: "ListItem", name: Some(e.label().to_owned().into()), bounds: r, enabled: true, clickable: true, selected: Some(selected), ..Default::default() },
         );
         let icon = Bounds { origin: point(r.left() + px(m::CELL_INSET), r.center().y - px(items::MINI / 2.0)), size: size(px(items::MINI), px(items::MINI)) };
         let name = items::icon_of(e);
         olo_kit::dnd::prepare_picture(name, items::MINI, g.scale_factor());
-        icons::paint(g, icon, name);
+        // (Faded and marked, as in the other views: a broken link, or a
+        // launcher whose program is gone.)
+        if e.faded() {
+            icons::paint_faded(g, icon, name, 0.5);
+            items::paint_broken(g, icon);
+        } else {
+            icons::paint(g, icon, name);
+        }
         if crate::backups::backed_up(&e.path) {
             items::paint_mark(g, icon, e.label(), &p);
         }
@@ -602,7 +609,7 @@ impl FolderWin {
                     size: items::MINI,
                     hotspot: point((at.x - left).clamp(px(0.0), px(items::MINI)), (at.y - icon_top).clamp(px(0.0), px(items::MINI))),
                     ask,
-                    name: entry.name.clone(),
+                    name: entry.label().to_owned(),
                 };
                 items::start(cx, self.id, d, || FolderMsg::DragOver);
                 cx.invalidate();
