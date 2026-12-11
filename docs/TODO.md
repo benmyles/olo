@@ -13,6 +13,46 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 20:47 UTC, 2026-12-11: The Vault's checked fill types into Chrome's fields on a headless Agent Screen (FILL1, for request 162)
+
+- Another project's lead reported that on v2026.12.11 the checked Vault
+  fill refused an ordinary Chrome email field on an agent's own Agent
+  Screen: "No shown editable field matches. Confirmed characters: 0."
+  Ben decided at 10:50 AM PT (RL1) that a release goes out as soon as
+  the fix is on main. builder-16, Codex, fixed it in `0523db319`.
+  - **The cause.** A screen the daemon starts on a host with no desktop
+    has no accessibility bus. Chrome's extension could still find and
+    click the field, but the checked fill reads the field through
+    AT-SPI, had no address for it, and refused before it asked the Vault
+    for anything. The refusal named the wrong step.
+  - **The fix.** A headless screen serves AT-SPI on its own session bus,
+    and its record names that address only once `olo-bus` answers; a
+    desktop's accessibility bus is still used where there is one
+    (`crates/screen-pane/src/screens.rs`,
+    `crates/session/src/own_bus.rs`). A screen started before the update
+    has no bus for this and must be started again; Armada says so.
+  - **Each refusal says which step failed**: the accessibility bus, the
+    window, reading the tree, several windows of the app, no focused
+    field. The wire keeps an unknown reason as a refusal, so an older
+    reader still refuses (`crates/screen-fill-wire`). All 13 catalogs
+    have the words. Every guarantee of the check stands: one window of
+    the program, the keyboard pinned before the read and checked after,
+    the field focused and editable, nothing typed past a pop-up or a
+    focus change.
+- Tests, each failing for its reason with the fault put back:
+  `headless_chrome_can_prove_the_focused_field_to_guarded_fill` (a
+  private screen, a local page in Google Chrome, a made-up item: all 20
+  characters arrive),
+  `a_screen_reports_its_private_accessibility_bus_only_if_it_started`,
+  `a_failed_private_bus_leaves_no_private_accessibility_address`,
+  `an_unknown_reason_still_refuses_the_fill` and
+  `every_refusal_is_translated_in_each_catalog`.
+- builder-16 also filled 12 characters into Chrome from `oa screen fill`
+  and from the Vault sheet, and saw same-PID windows, an open menu and a
+  focus change each refused with nothing typed.
+- I read the commit line by line, and looked at the Vault sheet's
+  refusal and ready states.
+
 ### 20:42 UTC, 2026-12-11: A click in Armada's message bar lands where it was clicked, and long PAM messages wrap in the password dialogs (request 165)
 
 - Ben, at 11:04 AM PT: after a long multi-line paste, a click in
