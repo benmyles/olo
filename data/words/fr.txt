@@ -24653,7 +24653,7 @@ Package cache
 Cache des paquets
 
 Packages nothing needs
-Paquets dont rien n’a besoin
+Paquets superflus
 
 Read Arch’s news first: it says when an update needs something done by hand.
 Lisez d’abord les actualités d’Arch : elles indiquent quand une mise à jour demande une action manuelle.

@@ -24653,7 +24653,7 @@ Package cache
 पैकेज कैश
 
 Packages nothing needs
-पैकेज जिनकी किसी को ज़रूरत नहीं
+अनावश्यक पैकेज
 
 Read Arch’s news first: it says when an update needs something done by hand.
 पहले Arch के समाचार पढ़ें: वे बताते हैं कि कब किसी अपडेट के लिए हाथ से कुछ करना होगा।

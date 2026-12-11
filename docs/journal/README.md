@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### OS Updates on Arch Linux
+
+*23:55* — OS Updates on Arch and the systems made from it (CachyOS, EndeavourOS): updates read from pacman's own databases, a full -Syu run only after the review, and History and Maintenance sections. With no security fix waiting, as here, the updates are one kind (Update 12 Packages); Arch's security tracker adds Security Updates when one is.
+
+![OS Updates on Arch Linux](2026-12-11/235509-os-updates-on-arch-linux.png)
+
 ### German labels in narrow windows
 
 *14:41* — Weather keeps the full forecast range names in a menu when there is too little room for tabs. OS Updates wraps the Fedora heading in the same tile.

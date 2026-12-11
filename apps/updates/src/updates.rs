@@ -32,15 +32,36 @@ const KINDS: [&chosen::Kind; 4] = [&SECURITY, &BUGFIX, &ENHANCEMENT, &OTHER];
 /// On Arch, two: what its security tracker says fixes something, and the
 /// rest (it has no word on bug fixes or enhancements).
 const ARCH_KINDS: [&chosen::Kind; 2] = [&SECURITY, &OTHER];
+/// On Arch with no update fixing anything its tracker knows of (most
+/// days), one: no empty Security link, filter or "Other Updates".
+pub const PACKAGE: chosen::Kind = chosen::Kind { verb: "Update", one: "Package", many: "Packages", by_default: true };
 
-/// The kinds updates are of, here.
-fn kinds() -> &'static [&'static chosen::Kind] {
-    if arch::active() { &ARCH_KINDS } else { &KINDS }
+/// Whether updates are of one kind here: Arch's, none fixing anything
+/// its tracker knows of.
+fn one_kind(advisories: &HashMap<String, Advisory>) -> bool {
+    arch::active() && advisories.is_empty()
+}
+
+/// The kinds updates are of, here, with `advisories` those they fix.
+fn kinds(advisories: &HashMap<String, Advisory>) -> &'static [&'static chosen::Kind] {
+    if one_kind(advisories) {
+        &[&PACKAGE]
+    } else if arch::active() {
+        &ARCH_KINDS
+    } else {
+        &KINDS
+    }
 }
 
 /// Each kind's code (`kind:security`), as `kinds()` has them.
-fn kind_codes() -> &'static [&'static str] {
-    if arch::active() { &["security", "other"] } else { &["security", "bugfix", "enhancement", "other"] }
+fn kind_codes(advisories: &HashMap<String, Advisory>) -> &'static [&'static str] {
+    if one_kind(advisories) {
+        &["other"]
+    } else if arch::active() {
+        &["security", "other"]
+    } else {
+        &["security", "bugfix", "enhancement", "other"]
+    }
 }
 
 /// The details' column.
@@ -86,11 +107,14 @@ pub struct State {
 /// What list column `c` shows: on Arch with no update fixing anything
 /// its tracker knows of (most days), no Kind column.
 fn logical(c: usize, updates: &dnf::Updates) -> usize {
-    if arch::active() && updates.advisories.is_empty() && c >= 4 { c + 1 } else { c }
+    if one_kind(&updates.advisories) && c >= 4 { c + 1 } else { c }
 }
 
 /// Which of the kinds an update is (its index in `kinds()`).
 fn kind_of(u: &Update, advisories: &HashMap<String, Advisory>) -> usize {
+    if one_kind(advisories) {
+        return 0;
+    }
     if arch::active() {
         return usize::from(u.kind(advisories) != "security");
     }
@@ -144,7 +168,7 @@ impl State {
     }
 
     fn kind(&self, u: &Update, updates: &dnf::Updates) -> &'static chosen::Kind {
-        kinds()[kind_of(u, &updates.advisories)]
+        kinds(&updates.advisories)[kind_of(u, &updates.advisories)]
     }
 
     pub fn is_chosen(&self, u: &Update, updates: &dnf::Updates) -> bool {
@@ -152,11 +176,12 @@ impl State {
     }
 
     pub fn counts<'a>(&self, updates: &dnf::Updates) -> Vec<chosen::Count<'a>> {
-        let mut out: Vec<chosen::Count<'a>> = kinds().iter().map(|k| (*k, 0, 0)).collect();
+        let kinds = kinds(&updates.advisories);
+        let mut out: Vec<chosen::Count<'a>> = kinds.iter().map(|k| (*k, 0, 0)).collect();
         for u in &updates.updates {
             let i = kind_of(u, &updates.advisories);
             out[i].2 += 1;
-            if self.chosen.is(&u.new.key(), kinds()[i]) {
+            if self.chosen.is(&u.new.key(), kinds[i]) {
                 out[i].1 += 1;
             }
         }
@@ -164,8 +189,9 @@ impl State {
     }
 
     pub fn choose(&mut self, updates: &dnf::Updates, choice: chosen::Choice) {
-        let items: Vec<(String, &chosen::Kind)> = updates.updates.iter().map(|u| (u.new.key(), kinds()[kind_of(u, &updates.advisories)])).collect();
-        self.chosen.choose(items.iter().map(|(k, kind)| (k.as_str(), *kind)), |kind| kinds().iter().position(|k| *k == kind).is_some_and(|i| choice.picks(i)));
+        let kinds = kinds(&updates.advisories);
+        let items: Vec<(String, &chosen::Kind)> = updates.updates.iter().map(|u| (u.new.key(), kinds[kind_of(u, &updates.advisories)])).collect();
+        self.chosen.choose(items.iter().map(|(k, kind)| (k.as_str(), *kind)), |kind| kinds.iter().position(|k| *k == kind).is_some_and(|i| choice.picks(i)));
         if !self.query.values("chosen").is_empty() {
             self.refilter(updates);
         }
@@ -180,7 +206,7 @@ impl State {
     fn matches(&self, u: &Update, updates: &dnf::Updates) -> bool {
         let adv: Vec<&Advisory> = u.advisories.iter().filter_map(|id| updates.advisories.get(id)).collect();
         let chosen = self.is_chosen(u, updates);
-        let kind = kind_codes()[kind_of(u, &updates.advisories)];
+        let kind = kind_codes(&updates.advisories)[kind_of(u, &updates.advisories)];
         self.query.matches(|key, n| match key {
             Some("kind") => n.is(kind) || n.starts(kind),
             Some("severity") => adv.iter().any(|a| n.is(&a.severity) || n.starts(&a.severity)),
@@ -250,7 +276,7 @@ impl State {
             return f.clone();
         }
         let a = &updates.advisories;
-        let mut kinds = vec![0usize; kind_codes().len()];
+        let mut kinds = vec![0usize; kind_codes(a).len()];
         let mut severities: HashMap<String, usize> = HashMap::new();
         let mut repos: HashMap<String, usize> = HashMap::new();
         for u in &updates.updates {
@@ -262,7 +288,7 @@ impl State {
             *repos.entry(u.new.repo_id.clone()).or_default() += 1;
         }
         let mut kind = Facet::new("kind", tr("Kind")).any(tr("All Kinds"));
-        for (i, code) in kind_codes().iter().enumerate() {
+        for (i, code) in kind_codes(a).iter().enumerate() {
             kind = kind.value(*code, tr(words::kind(code)), Some(kinds[i]));
         }
         let mut severity = Facet::new("severity", tr("Severity")).any(tr("Any Severity"));
@@ -278,7 +304,9 @@ impl State {
             repo = repo.value(r.clone(), r, Some(n));
         }
         let chosen = Facet::new("chosen", tr("Chosen")).any(tr("Chosen or Not")).value("yes", tr("Chosen"), None).value("no", tr("Not Chosen"), None);
-        let facets = Rc::new(vec![kind, severity, repo, chosen]);
+        // (One kind, on Arch with nothing its tracker knows of: neither
+        // filter would have anything to tell apart.)
+        let facets = Rc::new(if one_kind(a) { vec![repo, chosen] } else { vec![kind, severity, repo, chosen] });
         self.facets = Some((language, facets.clone()));
         let shown = facets.clone();
         self.search.update(cx, |s, cx| s.set_facets(shown, cx));
@@ -382,7 +410,7 @@ pub fn message(app: &mut OsUpdates, msg: Msg, cx: &mut Cx<OsUpdates>) {
             let rows: Vec<usize> = if app.u.list.state().selected.contains(&row) { app.u.list.state().selected.iter().copied().collect() } else { vec![row] };
             for r in rows {
                 if let Some(u) = app.u.rows.get(r).and_then(|i| app.updates.updates.get(*i)) {
-                    let kind = kinds()[kind_of(u, &app.updates.advisories)];
+                    let kind = kinds(&app.updates.advisories)[kind_of(u, &app.updates.advisories)];
                     app.u.chosen.set(&u.new.key(), kind, on);
                 }
             }
@@ -474,7 +502,7 @@ pub fn command(app: &mut OsUpdates, command: &str, cx: &mut Cx<OsUpdates>) -> bo
         c if c.starts_with("check:") || c.starts_with("uncheck:") => {
             let (on, name) = c.split_once(':').map(|(a, b)| (a == "check", b)).unwrap_or((true, ""));
             let Some(u) = app.updates.updates.iter().find(|u| u.new.name == name || u.new.key() == name) else { return false };
-            let kind = kinds()[kind_of(u, &app.updates.advisories)];
+            let kind = kinds(&app.updates.advisories)[kind_of(u, &app.updates.advisories)];
             app.u.chosen.set(&u.new.key(), kind, on);
         }
         _ => return false,
@@ -592,7 +620,7 @@ fn list_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
     // On Arch its repositories' names are longer (`cachyos-extra-znver4`),
     // and the Kind column shows only when an update fixes something:
     // within the 646 points the list has on the smallest screen.
-    if arch::active() && app.updates.advisories.is_empty() {
+    if one_kind(&app.updates.advisories) {
         columns.remove(4);
         columns[1] = Column::new("Package", 180.0);
         columns[4] = Column::new("Repository", 150.0);
@@ -694,7 +722,7 @@ fn list_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
                         let on = command == "choose-selected";
                         for k in &keys {
                             if let Some(u) = v.updates.updates.iter().find(|u| u.new.key() == *k) {
-                                let kind = kinds()[kind_of(u, &v.updates.advisories)];
+                                let kind = kinds(&v.updates.advisories)[kind_of(u, &v.updates.advisories)];
                                 v.u.chosen.set(k, kind, on);
                             }
                         }

@@ -24653,7 +24653,7 @@ Package cache
 Pakketcache
 
 Packages nothing needs
-Pakketten die niets nodig heeft
+Overbodige pakketten
 
 Read Arch’s news first: it says when an update needs something done by hand.
 Lees eerst het nieuws van Arch: daar staat wanneer een update handwerk vraagt.

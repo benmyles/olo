@@ -25127,7 +25127,7 @@ Package cache
 Кэш пакетов
 
 Packages nothing needs
-Пакеты, которые ничему не нужны
+Ненужные пакеты
 
 Read Arch’s news first: it says when an update needs something done by hand.
 Сначала прочитайте новости Arch: в них сказано, когда обновлению нужны действия вручную.
