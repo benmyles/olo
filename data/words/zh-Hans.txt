@@ -24214,6 +24214,54 @@ Update Olo on the host to use guarded fills.
 Press Esc to close the pop-up, then fill again.
 按 Esc 关闭弹窗，然后重新填写。
 
+Give --window ID and a field to find with --name, --role or --match.
+请用 --window ID 指定窗口，并用 --name、--role 或 --match 指定要查找的字段。
+
+No shown editable field matches.
+没有匹配的可见可编辑字段。
+
+Focus an editable text field on the Agent Screen, then check again.
+请在智能体屏幕上将焦点移到可编辑的文本字段，然后重新检查。
+
+More than one field matches.
+有多个字段匹配。
+
+Close the app’s other windows on the Agent Screen, then check again.
+请关闭应用在智能体屏幕上的其他窗口，然后重新检查。
+
+The Agent Screen’s accessibility bus is unavailable. Restart the screen and try again.
+智能体屏幕的无障碍总线不可用。请重启屏幕后重试。
+
+Could not identify the focused window in the app’s accessibility tree. Reopen the window and check again.
+无法在应用的无障碍树中识别当前有焦点的窗口。请重新打开窗口并检查。
+
+Could not finish reading the app’s accessibility tree. Check the field again.
+未能完整读取应用的无障碍树。请重新检查字段。
+
+The matching field does not have the keyboard.
+匹配的字段没有键盘焦点。
+
+The chosen window does not have the keyboard.
+选中的窗口没有键盘焦点。
+
+The screen or keyboard focus changed. Check the field again.
+屏幕或键盘焦点已更改。请重新检查字段。
+
+Another input handler holds the keyboard.
+另一个输入处理程序正在控制键盘。
+
+The screen is locked.
+屏幕已锁定。
+
+The fill needs valid text within its size limit.
+请填写有效文本，并且不要超过长度限制。
+
+The chosen window has no active Wayland text input.
+所选窗口没有启用 Wayland 文本输入。
+
+This host does not support guarded fills. Update Olo and Set Up Agent Screens again.
+此主机不支持验证后填入。请更新 Olo 并重新设置代理屏幕。
+
 Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
 这些屏幕的历史记录和截图将被删除。Chrome 配置文件和其他文件将移到回收站。
 

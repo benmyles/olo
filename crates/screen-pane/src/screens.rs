@@ -39,9 +39,8 @@ pub struct Screen {
     pub sound: bool,
     /// Seconds since the epoch.
     pub started: u64,
-    /// Its own session bus (`olo-bus`, in its session), and the person's
-    /// accessibility bus its programs use; None for a screen from before
-    /// (on the person's bus).
+    /// The screen's own session bus and the accessibility bus its programs use.
+    /// On a headless host the screen's bus can serve both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bus: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1370,16 +1369,16 @@ pub fn start(name: &str, opts: &Options) -> Result<Screen, String> {
     let log = std::fs::File::create(&log_path).map_err(|e| e.to_string())?;
     // Pixels, as the backend takes them.
     let (pw, ph) = ((opts.width as f64 * opts.scale).round() as i32, (opts.height as f64 * opts.scale).round() as i32);
-    // A session bus of its own, so a program there never finds the
-    // person's copy of itself (GTK's), and dialogs it asks for show there;
-    // the person's accessibility bus still, for `tree`.
+    // Use the desktop's accessibility bus when there is one. On a
+    // headless host, publish AT-SPI on the screen's own session bus.
     let bus = format!("unix:path={}", dir.join(format!("{name}.bus")).display());
-    let a11y = person_a11y_bus();
+    let desktop_a11y = person_a11y_bus();
     let mut cmd = Command::new(session);
     cmd.arg("--headless")
         .arg(format!("{pw}x{ph}"))
         .arg("--own-bus")
         .arg(&bus)
+        .env("OLO_A11Y_BUS", desktop_a11y.as_deref().unwrap_or(&bus))
         .env("OLO_APP_SERVER_SETTINGS", &settings_path)
         .env("OLO_SCREEN", name)
         .env("CHROME_CONFIG_HOME", chrome_home(name))
@@ -1403,10 +1402,6 @@ pub fn start(name: &str, opts: &Options) -> Result<Screen, String> {
     if std::env::var_os("XDG_RUNTIME_DIR").is_none_or(|v| v.is_empty()) {
         cmd.env("XDG_RUNTIME_DIR", runtime_dir());
     }
-    match &a11y {
-        Some(a) => cmd.env("OLO_A11Y_BUS", a),
-        None => cmd.env_remove("OLO_A11Y_BUS"),
-    };
     use std::os::unix::process::CommandExt;
     cmd.process_group(0);
     let mut child = cmd.spawn().map_err(|e| format!("the screen couldn't be started: {e}"))?;
@@ -1426,6 +1421,9 @@ pub fn start(name: &str, opts: &Options) -> Result<Screen, String> {
         }
         std::thread::sleep(Duration::from_millis(50));
     };
+    // Advertise the private address only when the session starts its bus.
+    let bus = (!std::fs::read_to_string(&log_path).unwrap_or_default().contains("shares the person's")).then_some(bus);
+    let a11y = screen_accessibility_bus(desktop_a11y, bus.as_deref());
     let screen = Screen {
         name: name.to_owned(),
         wayland_display: display,
@@ -1436,8 +1434,7 @@ pub fn start(name: &str, opts: &Options) -> Result<Screen, String> {
         scale: opts.scale,
         sound: opts.sound,
         started: SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
-        // (Its session says if it couldn't have its own.)
-        bus: (!std::fs::read_to_string(&log_path).unwrap_or_default().contains("shares the person's")).then_some(bus),
+        bus,
         a11y,
     };
     loop {
@@ -1463,6 +1460,20 @@ pub fn start(name: &str, opts: &Options) -> Result<Screen, String> {
     publish_started_screen_in(&dir, &screen)?;
     start_recorder(name, pid);
     Ok(screen)
+}
+
+fn screen_accessibility_bus(desktop: Option<String>, private: Option<&str>) -> Option<String> {
+    desktop.or_else(|| private.map(str::to_owned))
+}
+
+#[test]
+fn a_screen_reports_its_private_accessibility_bus_only_if_it_started() {
+    let desktop = "unix:path=/desktop/accessibility";
+    let private = "unix:path=/screen/bus";
+    assert_eq!(screen_accessibility_bus(Some(desktop.into()), Some(private)).as_deref(), Some(desktop));
+    assert_eq!(screen_accessibility_bus(Some(desktop.into()), None).as_deref(), Some(desktop));
+    assert_eq!(screen_accessibility_bus(None, Some(private)).as_deref(), Some(private));
+    assert_eq!(screen_accessibility_bus(None, None), None);
 }
 
 /// Remove any leftover runtime owner file for `screen.name` from an earlier

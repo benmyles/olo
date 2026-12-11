@@ -24448,6 +24448,54 @@ Aggiorna Olo sull’host per usare la compilazione protetta.
 Press Esc to close the pop-up, then fill again.
 Premi Esc per chiudere la finestra a comparsa, poi compila di nuovo il campo.
 
+Give --window ID and a field to find with --name, --role or --match.
+Indica --window ID e il campo da cercare con --name, --role o --match.
+
+No shown editable field matches.
+Nessun campo visibile e modificabile corrisponde.
+
+Focus an editable text field on the Agent Screen, then check again.
+Attiva un campo di testo modificabile sullo schermo agente e verifica di nuovo.
+
+More than one field matches.
+Più campi corrispondono.
+
+Close the app’s other windows on the Agent Screen, then check again.
+Chiudi le altre finestre dell’app sullo schermo agente e verifica di nuovo.
+
+The Agent Screen’s accessibility bus is unavailable. Restart the screen and try again.
+Il bus di accessibilità dello schermo agente non è disponibile. Riavvia lo schermo e riprova.
+
+Could not identify the focused window in the app’s accessibility tree. Reopen the window and check again.
+Impossibile identificare la finestra attiva nell’albero di accessibilità dell’app. Riapri la finestra e verifica di nuovo.
+
+Could not finish reading the app’s accessibility tree. Check the field again.
+Impossibile leggere per intero l’albero di accessibilità dell’app. Verifica di nuovo il campo.
+
+The matching field does not have the keyboard.
+Il campo corrispondente non ha il focus della tastiera.
+
+The chosen window does not have the keyboard.
+La finestra scelta non ha il focus della tastiera.
+
+The screen or keyboard focus changed. Check the field again.
+Lo schermo o il focus della tastiera è cambiato. Verifica di nuovo il campo.
+
+Another input handler holds the keyboard.
+Un altro gestore di input controlla la tastiera.
+
+The screen is locked.
+Lo schermo è bloccato.
+
+The fill needs valid text within its size limit.
+Per compilare il campo serve testo valido entro il limite di lunghezza.
+
+The chosen window has no active Wayland text input.
+La finestra scelta non ha un input di testo Wayland attivo.
+
+This host does not support guarded fills. Update Olo and Set Up Agent Screens again.
+Questo host non supporta la compilazione con verifica. Aggiorna Olo e configura di nuovo gli schermi agente.
+
 Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
 Le cronologie e le immagini verranno eliminate. I profili Chrome e gli altri file andranno nel cestino.
 

@@ -24214,6 +24214,54 @@ Update Olo on the host to use guarded fills.
 Press Esc to close the pop-up, then fill again.
 Esc キーでポップアップを閉じてから、もう一度入力してください。
 
+Give --window ID and a field to find with --name, --role or --match.
+--window ID でウィンドウを指定し、--name、--role、--match のいずれかでフィールドを指定してください。
+
+No shown editable field matches.
+表示中の編集可能なフィールドに一致するものがありません。
+
+Focus an editable text field on the Agent Screen, then check again.
+エージェント画面で編集可能なテキストフィールドにフォーカスを移し、もう一度確認してください。
+
+More than one field matches.
+一致するフィールドが複数あります。
+
+Close the app’s other windows on the Agent Screen, then check again.
+エージェント画面で同じアプリのほかのウィンドウを閉じてから、もう一度確認してください。
+
+The Agent Screen’s accessibility bus is unavailable. Restart the screen and try again.
+エージェント画面のアクセシビリティバスを利用できません。画面を再起動してやり直してください。
+
+Could not identify the focused window in the app’s accessibility tree. Reopen the window and check again.
+アプリのアクセシビリティツリーでフォーカス中のウィンドウを特定できませんでした。ウィンドウを開き直して確認してください。
+
+Could not finish reading the app’s accessibility tree. Check the field again.
+アプリのアクセシビリティツリーを最後まで読み取れませんでした。フィールドをもう一度確認してください。
+
+The matching field does not have the keyboard.
+一致するフィールドにキーボードフォーカスがありません。
+
+The chosen window does not have the keyboard.
+指定したウィンドウにキーボードフォーカスがありません。
+
+The screen or keyboard focus changed. Check the field again.
+画面またはキーボードフォーカスが変わりました。フィールドをもう一度確認してください。
+
+Another input handler holds the keyboard.
+別の入力ハンドラーがキーボードを使用中です。
+
+The screen is locked.
+画面はロックされています。
+
+The fill needs valid text within its size limit.
+文字数の上限を超えない有効なテキストを指定してください。
+
+The chosen window has no active Wayland text input.
+指定したウィンドウでは Wayland のテキスト入力が有効になっていません。
+
+This host does not support guarded fills. Update Olo and Set Up Agent Screens again.
+このホストは入力先を確認してから入力する機能に対応していません。Olo を更新してエージェント画面を設定し直してください。
+
 Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
 履歴と画像を削除します。Chrome のプロファイルと残りのファイルはゴミ箱に移します。
 

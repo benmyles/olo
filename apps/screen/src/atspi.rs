@@ -162,8 +162,8 @@ fn frames(c: &Connection, pid: u32) -> Option<Vec<Ref>> {
 /// keyboard focus before this read and checks it again afterwards. Chrome
 /// under Wayland does not report ACTIVE on its AT-SPI frame.
 pub fn field_labels(address: &str, pid: u32, title: &str) -> Result<Vec<FieldLabel>, Refusal> {
-    let c = a11y_at(address).ok_or(Refusal::NoMatch)?;
-    let frames = frames(&c, pid).ok_or(Refusal::NoMatch)?;
+    let c = a11y_at(address).ok_or(Refusal::AccessibilityUnavailable)?;
+    let frames = frames(&c, pid).ok_or(Refusal::WindowUnidentified)?;
     let reports = frames
         .iter()
         .map(|frame| {
@@ -172,23 +172,23 @@ pub fn field_labels(address: &str, pid: u32, title: &str) -> Result<Vec<FieldLab
             Some((title, states))
         })
         .collect::<Option<Vec<_>>>()
-        .ok_or(Refusal::NoMatch)?;
+        .ok_or(Refusal::FieldReadFailed)?;
     let mut left = MAX_NODES;
-    let selected = select_fill_frame(&reports, title, |index| focused_editor_under(&c, &frames[index], 0, &mut left).ok_or(Refusal::NoMatch))?;
+    let selected = select_fill_frame(&reports, title, |index| focused_editor_under(&c, &frames[index], 0, &mut left).ok_or(Refusal::FieldReadFailed))?;
     let mut fields = Vec::new();
-    field_labels_under(&c, &frames[selected], 0, &mut left, &mut fields).ok_or(Refusal::NoMatch)?;
+    field_labels_under(&c, &frames[selected], 0, &mut left, &mut fields).ok_or(Refusal::FieldReadFailed)?;
     Ok(fields)
 }
 
 fn select_fill_frame(reports: &[(String, Vec<u32>)], title: &str, mut focused_elsewhere: impl FnMut(usize) -> Result<bool, Refusal>) -> Result<usize, Refusal> {
     let mut matching = reports.iter().enumerate().filter(|(_, (name, states))| name == title && has(states, state::SHOWING));
-    let (selected, _) = matching.next().ok_or(Refusal::NoMatch)?;
+    let (selected, _) = matching.next().ok_or(Refusal::WindowUnidentified)?;
     if matching.next().is_some() {
-        return Err(Refusal::Ambiguous);
+        return Err(Refusal::MultipleWindows);
     }
     for index in 0..reports.len() {
         if index != selected && focused_elsewhere(index)? {
-            return Err(Refusal::Ambiguous);
+            return Err(Refusal::MultipleWindows);
         }
     }
     Ok(selected)
@@ -217,7 +217,7 @@ fn a_wayland_frame_without_active_matches_unless_another_frame_has_a_focused_edi
     let reports = [("Garden sign-in".into(), vec![showing]), ("Other frame".into(), vec![showing])];
     let find = |editable_focus: [bool; 2]| select_fill_frame(&reports, "Garden sign-in", |index| Ok(editable_focus[index]));
     assert_eq!(find([true, false]), Ok(0));
-    assert_eq!(find([true, true]), Err(Refusal::Ambiguous));
+    assert_eq!(find([true, true]), Err(Refusal::MultipleWindows));
 }
 
 #[test]
@@ -226,10 +226,10 @@ fn a_guarded_fill_requires_one_showing_frame_with_the_window_title() {
     let showing = vec![1 << state::SHOWING];
     let find = |reports: &[(String, Vec<u32>)]| select_fill_frame(reports, title, |_| Ok(false));
     let duplicates = [(title.into(), showing.clone()), (title.into(), showing.clone())];
-    assert_eq!(find(&duplicates), Err(Refusal::Ambiguous));
+    assert_eq!(find(&duplicates), Err(Refusal::MultipleWindows));
 
     let hidden_match = [(title.into(), vec![0]), ("Other frame".into(), showing)];
-    assert_eq!(find(&hidden_match), Err(Refusal::NoMatch));
+    assert_eq!(find(&hidden_match), Err(Refusal::WindowUnidentified));
 }
 
 fn field_labels_under(c: &Connection, node: &Ref, depth: usize, left: &mut usize, fields: &mut Vec<FieldLabel>) -> Option<()> {

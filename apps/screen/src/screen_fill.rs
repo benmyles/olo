@@ -141,19 +141,19 @@ fn target(screen: &Screen, find: Option<&Find>) -> Result<Target, Refusal> {
 }
 
 fn labels_of(screen: &Screen, window: &WindowInfo, windows: &[WindowInfo]) -> Result<Vec<FieldLabel>, Refusal> {
-    let pid = u32::try_from(window.pid.ok_or(Refusal::NoMatch)?).map_err(|_| Refusal::NoMatch)?;
+    let pid = window.pid.and_then(|pid| u32::try_from(pid).ok()).ok_or(Refusal::WindowUnidentified)?;
     if let Some(labels) = window.surface.and_then(|surface| olo_kit::commands::field_labels(pid, surface)) {
         return Ok(labels);
     }
     // AT-SPI only names toplevels. No position, size or PID by itself
     // can bind a field in another window of the same program.
-    let a11y = screen.a11y.as_deref().ok_or(Refusal::NoMatch)?;
     if window.title.is_empty() {
-        return Err(Refusal::NoMatch);
+        return Err(Refusal::WindowUnidentified);
     }
     if windows.iter().filter(|other| other.pid == window.pid).count() != 1 {
-        return Err(Refusal::Ambiguous);
+        return Err(Refusal::MultipleWindows);
     }
+    let a11y = screen.a11y.as_deref().ok_or(Refusal::AccessibilityUnavailable)?;
     atspi::field_labels(a11y, pid, &window.title)
 }
 
@@ -164,7 +164,7 @@ fn matching_field<'a>(labels: &'a [FieldLabel], find: Option<&Find>) -> Result<&
                 && find.name.as_ref().is_none_or(|name| label.name.as_ref().is_some_and(|label| plain(label).contains(&plain(name))))
         })
     });
-    let found = matching.next().ok_or(Refusal::NoMatch)?;
+    let found = matching.next().ok_or(if find.is_some() { Refusal::NoMatch } else { Refusal::NoFocusedField })?;
     if matching.next().is_some() || labels.iter().filter(|label| label.focused).count() > 1 {
         return Err(Refusal::Ambiguous);
     }

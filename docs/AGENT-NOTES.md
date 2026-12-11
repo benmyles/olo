@@ -6569,6 +6569,17 @@ their host's"):
   loopback. A change to `extension/tree.js` can be tried without
   installing anything: a page that fetches the script and runs it on
   itself (`apps/chrome/tests/tree-text.html`).
+- **Chrome's screen tree and guarded fill use different readers**
+  (2026-12-11). Chrome's extension can find and click an email field
+  on a daemon-started screen even if the screen has no AT-SPI bus.
+  Guarded fill reads Chrome's AT-SPI frame and editor. Chrome 159
+  reports the exact Wayland title on a SHOWING frame and reports a
+  focused editable email input as `entry`. It serves those objects
+  on the screen's own `olo-bus` even without `at-spi2-registryd` on
+  that bus. Set `OLO_TEST_SCREEN_BUNDLE` to the Agent Screens
+  bundle's `bin` directory and `OLO_TEST_CHROME` to the Google
+  Chrome executable to run
+  `jato test -p olo-screen --test screens_state_isolation headless_chrome_can_prove_the_focused_field_to_guarded_fill -- --ignored`.
 - **The dev server has no Google Chrome, but `tree.js`'s test pages run
   in any headless Chromium** (2026-11-24, a browser-testing tool's
   build in `~/.cache/ms-playwright/chromium-*/`, where there is one):

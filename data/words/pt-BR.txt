@@ -24448,6 +24448,54 @@ Atualize o Olo no host para usar o preenchimento protegido.
 Press Esc to close the pop-up, then fill again.
 Pressione Esc para fechar a janela pop-up e preencha o campo novamente.
 
+Give --window ID and a field to find with --name, --role or --match.
+Informe --window ID e especifique o campo com --name, --role ou --match.
+
+No shown editable field matches.
+Nenhum campo visível e editável corresponde à busca.
+
+Focus an editable text field on the Agent Screen, then check again.
+Coloque o foco em um campo de texto editável na tela de agente e verifique novamente.
+
+More than one field matches.
+Mais de um campo corresponde à busca.
+
+Close the app’s other windows on the Agent Screen, then check again.
+Feche as outras janelas do aplicativo na tela de agente e verifique novamente.
+
+The Agent Screen’s accessibility bus is unavailable. Restart the screen and try again.
+O barramento de acessibilidade da tela de agente está indisponível. Reinicie a tela e tente novamente.
+
+Could not identify the focused window in the app’s accessibility tree. Reopen the window and check again.
+Não foi possível identificar a janela em foco na árvore de acessibilidade do aplicativo. Reabra a janela e verifique novamente.
+
+Could not finish reading the app’s accessibility tree. Check the field again.
+Não foi possível ler toda a árvore de acessibilidade do aplicativo. Verifique novamente o campo.
+
+The matching field does not have the keyboard.
+O campo correspondente não está com o foco do teclado.
+
+The chosen window does not have the keyboard.
+A janela escolhida não está com o foco do teclado.
+
+The screen or keyboard focus changed. Check the field again.
+A tela ou o foco do teclado mudou. Verifique novamente o campo.
+
+Another input handler holds the keyboard.
+Outro manipulador de entrada está usando o teclado.
+
+The screen is locked.
+A tela está bloqueada.
+
+The fill needs valid text within its size limit.
+Para preencher o campo, informe texto válido dentro do limite de tamanho.
+
+The chosen window has no active Wayland text input.
+A janela escolhida não tem entrada de texto Wayland ativa.
+
+This host does not support guarded fills. Update Olo and Set Up Agent Screens again.
+Este host não oferece preenchimento com verificação. Atualize o Olo e configure novamente as telas de agente.
+
 Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
 Os históricos e as imagens serão apagados. Os perfis do Chrome e os outros arquivos vão para a lixeira.
 

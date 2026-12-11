@@ -24448,6 +24448,54 @@ Werk Olo op de host bij voor beveiligd invullen.
 Press Esc to close the pop-up, then fill again.
 Druk op Esc om de pop-up te sluiten en vul het veld opnieuw in.
 
+Give --window ID and a field to find with --name, --role or --match.
+Geef --window ID op en zoek het veld met --name, --role of --match.
+
+No shown editable field matches.
+Geen zichtbaar, bewerkbaar veld komt overeen.
+
+Focus an editable text field on the Agent Screen, then check again.
+Geef een bewerkbaar tekstveld op het agentscherm de focus en controleer het opnieuw.
+
+More than one field matches.
+Meerdere velden komen overeen.
+
+Close the app’s other windows on the Agent Screen, then check again.
+Sluit de andere vensters van de app op het agentscherm en controleer opnieuw.
+
+The Agent Screen’s accessibility bus is unavailable. Restart the screen and try again.
+De toegankelijkheidsbus van het agentscherm is niet beschikbaar. Start het scherm opnieuw en probeer het nog eens.
+
+Could not identify the focused window in the app’s accessibility tree. Reopen the window and check again.
+Het actieve venster is niet gevonden in de toegankelijkheidsboom van de app. Open het venster opnieuw en controleer het nog eens.
+
+Could not finish reading the app’s accessibility tree. Check the field again.
+De toegankelijkheidsboom van de app kon niet volledig worden gelezen. Controleer het veld opnieuw.
+
+The matching field does not have the keyboard.
+Het gevonden veld heeft geen toetsenbordfocus.
+
+The chosen window does not have the keyboard.
+Het gekozen venster heeft geen toetsenbordfocus.
+
+The screen or keyboard focus changed. Check the field again.
+Het scherm of de toetsenbordfocus is veranderd. Controleer het veld opnieuw.
+
+Another input handler holds the keyboard.
+Een andere invoerhandler heeft het toetsenbord overgenomen.
+
+The screen is locked.
+Het scherm is vergrendeld.
+
+The fill needs valid text within its size limit.
+Vul geldige tekst in die binnen de lengtelimiet blijft.
+
+The chosen window has no active Wayland text input.
+Het gekozen venster heeft geen actieve Wayland-tekstinvoer.
+
+This host does not support guarded fills. Update Olo and Set Up Agent Screens again.
+Deze host ondersteunt gecontroleerd invullen niet. Werk Olo bij en stel de agentschermen opnieuw in.
+
 Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
 De geschiedenis en afbeeldingen worden verwijderd. De Chrome-profielen en overige bestanden gaan naar de prullenmand.
 

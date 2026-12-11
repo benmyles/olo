@@ -4547,9 +4547,8 @@ impl ArmadaApp {
                 let why = match report.reason {
                     Some(Refusal::Unsupported) => olo_kit::tr!("Update Olo on the host to use guarded fills."),
                     Some(Refusal::NoTextInput) => olo_kit::tr!("This field cannot receive guarded text."),
-                    Some(Refusal::PopupOpen) => olo_kit::tr!("Press Esc to close the pop-up, then fill again."),
-                    Some(Refusal::DeliveryUnknown) => olo_kit::tr!("The screen stopped answering. The last character may have reached the window."),
-                    _ => olo_kit::tr!("Check the focused field again."),
+                    Some(reason) => olo_kit::words::tr(reason.words()),
+                    None => olo_kit::tr!("Check the focused field again."),
                 };
                 (olo_kit::tr!("{} Confirmed characters: {}.", why, report.confirmed), true)
             }

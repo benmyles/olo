@@ -24448,6 +24448,54 @@ Mettez Olo à jour sur l’hôte pour utiliser la saisie protégée.
 Press Esc to close the pop-up, then fill again.
 Appuyez sur Échap pour fermer la fenêtre contextuelle, puis remplissez de nouveau le champ.
 
+Give --window ID and a field to find with --name, --role or --match.
+Indiquez --window ID et le champ recherché avec --name, --role ou --match.
+
+No shown editable field matches.
+Aucun champ visible et modifiable ne correspond.
+
+Focus an editable text field on the Agent Screen, then check again.
+Activez un champ de texte modifiable sur l’écran d’agent, puis vérifiez-le de nouveau.
+
+More than one field matches.
+Plusieurs champs correspondent.
+
+Close the app’s other windows on the Agent Screen, then check again.
+Fermez les autres fenêtres de l’application sur l’écran d’agent, puis vérifiez de nouveau.
+
+The Agent Screen’s accessibility bus is unavailable. Restart the screen and try again.
+Le bus d’accessibilité de l’écran d’agent est indisponible. Redémarrez l’écran et réessayez.
+
+Could not identify the focused window in the app’s accessibility tree. Reopen the window and check again.
+Impossible d’identifier la fenêtre active dans l’arbre d’accessibilité de l’application. Rouvrez la fenêtre, puis vérifiez de nouveau.
+
+Could not finish reading the app’s accessibility tree. Check the field again.
+Impossible de lire tout l’arbre d’accessibilité de l’application. Vérifiez de nouveau le champ.
+
+The matching field does not have the keyboard.
+Le champ correspondant n’a pas le focus clavier.
+
+The chosen window does not have the keyboard.
+La fenêtre choisie n’a pas le focus clavier.
+
+The screen or keyboard focus changed. Check the field again.
+L’écran ou le focus clavier a changé. Vérifiez de nouveau le champ.
+
+Another input handler holds the keyboard.
+Un autre gestionnaire de saisie contrôle le clavier.
+
+The screen is locked.
+L’écran est verrouillé.
+
+The fill needs valid text within its size limit.
+Le texte à saisir doit être valide et respecter la taille maximale.
+
+The chosen window has no active Wayland text input.
+La fenêtre choisie n’a pas de saisie de texte Wayland active.
+
+This host does not support guarded fills. Update Olo and Set Up Agent Screens again.
+Cet hôte ne gère pas la saisie vérifiée. Mettez Olo à jour et configurez de nouveau les écrans d’agents.
+
 Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
 Les historiques et les images seront effacés. Les profils Chrome et les autres fichiers iront dans la corbeille.
 

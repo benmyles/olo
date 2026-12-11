@@ -24448,6 +24448,54 @@ Update Olo on the host to use guarded fills.
 Press Esc to close the pop-up, then fill again.
 पॉप-अप बंद करने के लिए Esc दबाएँ, फिर फ़ील्ड दोबारा भरें।
 
+Give --window ID and a field to find with --name, --role or --match.
+--window ID दें और --name, --role या --match से खोजने वाला फ़ील्ड बताएँ।
+
+No shown editable field matches.
+दिख रहे संपादन योग्य फ़ील्ड में कोई मेल नहीं मिला।
+
+Focus an editable text field on the Agent Screen, then check again.
+एजेंट स्क्रीन पर किसी संपादन योग्य टेक्स्ट फ़ील्ड पर फ़ोकस करें, फिर दोबारा जाँचें।
+
+More than one field matches.
+एक से अधिक फ़ील्ड मेल खाते हैं।
+
+Close the app’s other windows on the Agent Screen, then check again.
+एजेंट स्क्रीन पर ऐप की बाकी विंडो बंद करें, फिर दोबारा जाँचें।
+
+The Agent Screen’s accessibility bus is unavailable. Restart the screen and try again.
+एजेंट स्क्रीन की सुलभता बस उपलब्ध नहीं है। स्क्रीन को फिर से शुरू करें और दोबारा कोशिश करें।
+
+Could not identify the focused window in the app’s accessibility tree. Reopen the window and check again.
+ऐप के सुलभता ट्री में फ़ोकस वाली विंडो की पहचान नहीं हो सकी। विंडो फिर से खोलें और दोबारा जाँचें।
+
+Could not finish reading the app’s accessibility tree. Check the field again.
+ऐप का पूरा सुलभता ट्री पढ़ा नहीं जा सका। फ़ील्ड की दोबारा जाँच करें।
+
+The matching field does not have the keyboard.
+मेल खाने वाले फ़ील्ड पर कीबोर्ड फ़ोकस नहीं है।
+
+The chosen window does not have the keyboard.
+चुनी गई विंडो पर कीबोर्ड फ़ोकस नहीं है।
+
+The screen or keyboard focus changed. Check the field again.
+स्क्रीन या कीबोर्ड फ़ोकस बदल गया है। फ़ील्ड की दोबारा जाँच करें।
+
+Another input handler holds the keyboard.
+कीबोर्ड किसी दूसरे इनपुट हैंडलर के नियंत्रण में है।
+
+The screen is locked.
+स्क्रीन लॉक है।
+
+The fill needs valid text within its size limit.
+फ़ील्ड भरने के लिए तय आकार सीमा के भीतर मान्य टेक्स्ट चाहिए।
+
+The chosen window has no active Wayland text input.
+चुनी गई विंडो में सक्रिय Wayland टेक्स्ट इनपुट नहीं है।
+
+This host does not support guarded fills. Update Olo and Set Up Agent Screens again.
+यह होस्ट जाँच के साथ फ़ील्ड भरने का समर्थन नहीं करता। Olo अपडेट करें और एजेंट स्क्रीन फिर से सेट अप करें।
+
 Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
 इन स्क्रीन का इतिहास और तस्वीरें मिट जाएँगी। उनके Chrome प्रोफ़ाइल और बाकी फ़ाइलें रद्दी में जाएँगी।
 

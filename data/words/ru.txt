@@ -24922,6 +24922,54 @@ Update Olo on the host to use guarded fills.
 Press Esc to close the pop-up, then fill again.
 Нажмите Esc, чтобы закрыть всплывающее окно, затем заполните поле снова.
 
+Give --window ID and a field to find with --name, --role or --match.
+Укажите --window ID и найдите поле с помощью --name, --role или --match.
+
+No shown editable field matches.
+Подходящее видимое поле для ввода не найдено.
+
+Focus an editable text field on the Agent Screen, then check again.
+Переведите фокус на редактируемое текстовое поле на экране агента и проверьте его снова.
+
+More than one field matches.
+Найдено несколько подходящих полей.
+
+Close the app’s other windows on the Agent Screen, then check again.
+Закройте остальные окна приложения на экране агента и повторите проверку.
+
+The Agent Screen’s accessibility bus is unavailable. Restart the screen and try again.
+Шина специальных возможностей экрана агента недоступна. Перезапустите экран и попробуйте снова.
+
+Could not identify the focused window in the app’s accessibility tree. Reopen the window and check again.
+Не удалось определить окно в фокусе по дереву специальных возможностей приложения. Откройте окно заново и повторите проверку.
+
+Could not finish reading the app’s accessibility tree. Check the field again.
+Не удалось прочитать всё дерево специальных возможностей приложения. Проверьте поле ещё раз.
+
+The matching field does not have the keyboard.
+Найденное поле не в фокусе клавиатуры.
+
+The chosen window does not have the keyboard.
+Выбранное окно не в фокусе клавиатуры.
+
+The screen or keyboard focus changed. Check the field again.
+Экран или фокус клавиатуры изменился. Проверьте поле ещё раз.
+
+Another input handler holds the keyboard.
+Клавиатуру удерживает другой обработчик ввода.
+
+The screen is locked.
+Экран заблокирован.
+
+The fill needs valid text within its size limit.
+Для заполнения поля нужен допустимый текст в пределах ограничения длины.
+
+The chosen window has no active Wayland text input.
+В выбранном окне ввод текста Wayland не активен.
+
+This host does not support guarded fills. Update Olo and Set Up Agent Screens again.
+Этот хост не поддерживает заполнение с проверкой. Обновите Olo и настройте экраны агентов заново.
+
 Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
 История и снимки экранов будут удалены. Профили Chrome и остальные файлы попадут в корзину.
 

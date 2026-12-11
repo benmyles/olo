@@ -8070,6 +8070,22 @@ An unnamed field in “{}” (window {}).
 Update Olo on the host to use guarded fills.
 {} Confirmed characters: {}.
 Press Esc to close the pop-up, then fill again.
+Give --window ID and a field to find with --name, --role or --match.
+No shown editable field matches.
+Focus an editable text field on the Agent Screen, then check again.
+More than one field matches.
+Close the app’s other windows on the Agent Screen, then check again.
+The Agent Screen’s accessibility bus is unavailable. Restart the screen and try again.
+Could not identify the focused window in the app’s accessibility tree. Reopen the window and check again.
+Could not finish reading the app’s accessibility tree. Check the field again.
+The matching field does not have the keyboard.
+The chosen window does not have the keyboard.
+The screen or keyboard focus changed. Check the field again.
+Another input handler holds the keyboard.
+The screen is locked.
+The fill needs valid text within its size limit.
+The chosen window has no active Wayland text input.
+This host does not support guarded fills. Update Olo and Set Up Agent Screens again.
 Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
 Stop the screen first, then clear its history.
 All of Them

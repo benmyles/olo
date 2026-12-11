@@ -18,7 +18,7 @@ struct ScratchDir(PathBuf);
 
 impl ScratchDir {
     fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("olo-screen-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("os-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).unwrap();
         Self(dir)
@@ -123,6 +123,124 @@ fn run_olo_screen(bin: &Path, home: &Path, rt: &Path, screens_state: Option<&Pat
         String::from_utf8_lossy(&out.stderr),
     );
     String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+#[test]
+#[ignore = "live: requires an Olo Agent Screens bundle and Google Chrome"]
+fn headless_chrome_can_prove_the_focused_field_to_guarded_fill() {
+    use olo_screen_fill_wire::{Report, Target};
+    use std::io::Write as _;
+    use std::os::fd::AsRawFd as _;
+
+    let bundled = std::env::var("OLO_TEST_SCREEN_BUNDLE").expect("set to the bundle's bin directory");
+    let chrome = std::env::var("OLO_TEST_CHROME").expect("set to the Google Chrome executable");
+    let dir = ScratchDir::new("fill");
+    let home = dir.0.join("home");
+    let rt = dir.0.join("r");
+    for folder in [&home, &rt] {
+        std::fs::DirBuilder::new().mode(0o700).create(folder).unwrap();
+    }
+    // Chrome and app_server need short Unix socket paths even under a deep TMPDIR.
+    let runtime = std::fs::File::open(rt).unwrap();
+    let rt = PathBuf::from(format!("/proc/{}/fd/{}", std::process::id(), runtime.as_raw_fd()));
+    // Give the CLI no siblings so it finds olo-session in the complete bundle on PATH.
+    let bin = dir.0.join("olo-screen");
+    let built = env!("CARGO_BIN_EXE_olo-screen");
+    if std::fs::hard_link(built, &bin).is_err() {
+        std::fs::copy(built, &bin).unwrap();
+    }
+    let page = dir.0.join("index.html");
+    std::fs::write(
+        &page,
+        r#"<!doctype html>
+<title>Garden sign-in</title>
+<input aria-label="Your work email" type="email" style="position:fixed;inset:0;width:100%;height:100%">
+<script>
+  document.querySelector('input').addEventListener('input', (event) => {
+    if (event.target.value === 'dana@example.invalid') document.title = 'Garden received';
+  });
+</script>"#,
+    )
+    .unwrap();
+    let command = || {
+        let mut cmd = Command::new(&bin);
+        cmd.env_clear()
+            .env("PATH", format!("{bundled}:/usr/bin:/bin"))
+            .env("HOME", &home)
+            .env("USER", "dana")
+            .env("LOGNAME", "dana")
+            .env("TMPDIR", std::env::temp_dir())
+            .env("XDG_RUNTIME_DIR", &rt)
+            .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}/no-session-bus", rt.display()))
+            .stdin(Stdio::null());
+        cmd
+    };
+    let run = |args: &[&str]| {
+        let output = command().args(args).output().unwrap();
+        if !output.status.success() {
+            let entry = std::fs::read_to_string(rt.join("olo-screens/form.json")).unwrap_or_default();
+            let log = std::fs::read_to_string(rt.join("olo-screens/logs/form.log")).unwrap_or_default();
+            let bus_log: Vec<_> = log.lines().filter(|line| line.starts_with("olo-bus:") || line.starts_with("olo-session:")).collect();
+            panic!(
+                "olo-screen {args:?}: {}{}\nScreen entry: {entry}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr),
+                bus_log.join("\n"),
+            );
+        }
+        String::from_utf8(output.stdout).unwrap()
+    };
+    run(&["start", "form", "--size", "1280x800"]);
+    struct Stop(Command);
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            let _ = self.0.args(["stop", "form"]).output();
+        }
+    }
+    let _stop = Stop(command());
+    run(&[
+        "run",
+        "form",
+        "--quick",
+        &chrome,
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-search-engine-choice-screen",
+        "--disable-features=ChromeWhatsNewUI",
+        "--disable-background-networking",
+        "--ozone-platform=wayland",
+        "--force-renderer-accessibility",
+        &format!("--user-data-dir={}/profile", home.display()),
+        &format!("file://{}", page.display()),
+    ]);
+
+    let wait_for_window = |title: &str| {
+        let deadline = Instant::now() + HANG_GUARD;
+        loop {
+            let windows: Vec<olo_protocol::WindowInfo> = serde_json::from_str(&run(&["windows", "form"])).unwrap();
+            if let Some(window) = windows.into_iter().find(|window| window.title == title && window.focused && window.content.is_some()) {
+                return window;
+            }
+            assert!(Instant::now() < deadline, "Chrome did not show {title:?}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    let window = wait_for_window("Garden sign-in - Google Chrome");
+    let content = window.content.unwrap();
+    run(&["click", "form", &(content.x + content.width / 2).to_string(), &(content.y + content.height / 2).to_string()]);
+    let request = serde_json::json!({
+        "find": { "window": window.id, "name": "Your work email", "role": "TextInput" },
+        "actor": "@dana"
+    });
+    let target: Target = serde_json::from_str(&run(&["fill-target", "form", &request.to_string()])).unwrap();
+    assert_eq!((target.window, target.role.as_str(), target.name.as_str()), (window.id, "TextInput", "Your work email"));
+    let pin = serde_json::json!({ "guard": target.guard, "actor": "@dana" }).to_string();
+    let mut fill = command().args(["fill-guarded", "form", &pin]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let value = "dana@example.invalid";
+    fill.stdin.take().unwrap().write_all(value.as_bytes()).unwrap();
+    let report: Report = serde_json::from_slice(&fill.wait_with_output().unwrap().stdout).unwrap();
+    assert_eq!(report, Report { confirmed: value.len(), reason: None });
+    wait_for_window("Garden received - Google Chrome");
 }
 
 #[test]

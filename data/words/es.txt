@@ -24448,6 +24448,54 @@ Actualiza Olo en el equipo remoto para usar el relleno protegido.
 Press Esc to close the pop-up, then fill again.
 Pulsa Esc para cerrar la ventana emergente y vuelve a rellenar el campo.
 
+Give --window ID and a field to find with --name, --role or --match.
+Indica --window ID y el campo que buscas con --name, --role o --match.
+
+No shown editable field matches.
+Ningún campo visible y editable coincide.
+
+Focus an editable text field on the Agent Screen, then check again.
+Enfoca un campo de texto editable en la pantalla de agente y vuelve a comprobarlo.
+
+More than one field matches.
+Coincide más de un campo.
+
+Close the app’s other windows on the Agent Screen, then check again.
+Cierra las demás ventanas de la aplicación en la pantalla de agente y vuelve a comprobar el campo.
+
+The Agent Screen’s accessibility bus is unavailable. Restart the screen and try again.
+El bus de accesibilidad de la pantalla de agente no está disponible. Reinicia la pantalla y vuelve a intentarlo.
+
+Could not identify the focused window in the app’s accessibility tree. Reopen the window and check again.
+No se pudo identificar la ventana enfocada en el árbol de accesibilidad de la aplicación. Vuelve a abrir la ventana y comprueba el campo otra vez.
+
+Could not finish reading the app’s accessibility tree. Check the field again.
+No se pudo leer todo el árbol de accesibilidad de la aplicación. Vuelve a comprobar el campo.
+
+The matching field does not have the keyboard.
+El campo que coincide no tiene el foco del teclado.
+
+The chosen window does not have the keyboard.
+La ventana elegida no tiene el foco del teclado.
+
+The screen or keyboard focus changed. Check the field again.
+La pantalla o el foco del teclado han cambiado. Vuelve a comprobar el campo.
+
+Another input handler holds the keyboard.
+Otro controlador de entrada tiene el control del teclado.
+
+The screen is locked.
+La pantalla está bloqueada.
+
+The fill needs valid text within its size limit.
+Para rellenar el campo, introduce texto válido que no supere el límite de tamaño.
+
+The chosen window has no active Wayland text input.
+La ventana elegida no tiene una entrada de texto activa de Wayland.
+
+This host does not support guarded fills. Update Olo and Set Up Agent Screens again.
+Este equipo no admite el rellenado con comprobación. Actualiza Olo y vuelve a configurar las pantallas de agentes.
+
 Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
 Se borrarán sus historiales e imágenes. Sus perfiles de Chrome y los demás archivos irán a la papelera.
 

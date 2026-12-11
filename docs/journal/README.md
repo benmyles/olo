@@ -17,6 +17,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *20:19* — Clicking before “commit” in the scrolled message bar used to put the caret several lines up. The caret and drag selection now follow the text visible under the pointer.
 
 ![Armada’s message bar keeps the caret on the clicked line](2026-12-11/201936-armada-s-message-bar-keeps-the-caret-on-the-clic.png)
+### Vault fill identifies the unavailable accessibility bus
+
+*20:05*
+
+![Vault fill identifies the unavailable accessibility bus](2026-12-11/200506-vault-fill-identifies-the-unavailable-accessibil.png)
+
+### Vault fill before the missing accessibility bus was reported
+
+*20:05*
+
+![Vault fill before the missing accessibility bus was reported](2026-12-11/200506-vault-fill-before-the-missing-accessibility-bus-.png)
 
 ### Long messages in the authentication dialog
 

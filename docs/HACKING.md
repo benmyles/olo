@@ -26282,11 +26282,11 @@ mount point, the person's: sandboxed programs' file sharing isn't
 offered on a screen) and waits for the backends the session is starting
 when they're asked for (`--expect`). The keyring isn't there: the
 person's secrets reach a screen only through Passwords' grants
-("Passwords for agent screens"). The accessibility bus stays the
-person's (`olo-screen` asks theirs for its address: `OLO_A11Y_BUS` to
-the session, `AT_SPI_BUS_ADDRESS` to programs, and `org.a11y.Bus` on
-the screen's bus answers it), so `tree` reads GTK and Qt programs there
-as before.
+("Passwords for agent screens"). `olo-screen` asks the desktop
+session for its accessibility bus. When no desktop accessibility bus answers,
+the screen uses its own `olo-bus` for AT-SPI too. `OLO_A11Y_BUS`
+passes the address to the session. Programs get `AT_SPI_BUS_ADDRESS`
+and can ask `org.a11y.Bus` on the screen's session bus.
 
 `olo-bus` is busd 0.5.0's broker (MIT; `crates/bus/LICENSE-MIT`) on
 async-io and smol rather than tokio (zbus's `tokio` feature would have
@@ -46716,7 +46716,11 @@ in it is a fixture, a demo or a painted stand-in):
   editable state and focus. On Agent Screens, `olo-chrome` starts Chrome
   with `--force-renderer-accessibility` so guarded FIND and `olo-screen
   tree` can read its page fields through AT-SPI. The Armada sheet shows
-  the field and window before enabling Type It. A preview gives that person a one-use ticket
+  the field and window before enabling Type It. Chrome's extension can
+  answer `tree` and `click` even when the screen has no AT-SPI bus.
+  Guarded fill needs the bus to check the field. Restart an Agent Screen
+  if its fill report says its accessibility bus is unavailable.
+  A preview gives that person a one-use ticket
   for that screen. If you used Take Control to focus the field, choose
   Stop Controlling before filling. The daemon checks the pin before
   opening the Vault or running the person's `op` reference. Each
@@ -46726,8 +46730,9 @@ in it is a fixture, a demo or a painted stand-in):
   locking or replacing the window ends the guard. A refusal exits `3`
   with a fixed reason and the count the compositor confirmed it
   dispatched. `--json` gives the reason code in `reason` and the count in
-  `confirmed`. When the compositor loses a reply, the last character's
-  delivery is unknown. When the CLI loses the daemon's whole reply,
+  `confirmed`. A reader that receives an unfamiliar reason still records
+  a refusal and keeps its confirmed count. When the compositor loses a
+  reply, the last character's delivery is unknown. When the CLI loses the daemon's whole reply,
   `confirmed` is `null`. Older daemons, helpers and compositors refuse
   guarded fills.
   `olo-screen type NAME --stdin` types
