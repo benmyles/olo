@@ -220,6 +220,18 @@ fn a_wayland_frame_without_active_matches_unless_another_frame_has_a_focused_edi
     assert_eq!(find([true, true]), Err(Refusal::Ambiguous));
 }
 
+#[test]
+fn a_guarded_fill_requires_one_showing_frame_with_the_window_title() {
+    let title = "Garden sign-in";
+    let showing = vec![1 << state::SHOWING];
+    let find = |reports: &[(String, Vec<u32>)]| select_fill_frame(reports, title, |_| Ok(false));
+    let duplicates = [(title.into(), showing.clone()), (title.into(), showing.clone())];
+    assert_eq!(find(&duplicates), Err(Refusal::Ambiguous));
+
+    let hidden_match = [(title.into(), vec![0]), ("Other frame".into(), showing)];
+    assert_eq!(find(&hidden_match), Err(Refusal::NoMatch));
+}
+
 fn field_labels_under(c: &Connection, node: &Ref, depth: usize, left: &mut usize, fields: &mut Vec<FieldLabel>) -> Option<()> {
     if *left == 0 || depth > MAX_DEPTH {
         return None;
