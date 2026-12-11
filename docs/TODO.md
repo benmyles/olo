@@ -13,6 +13,40 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 21:30 UTC, 2026-12-11: Text cut to so many rows keeps to them, and ends with an ellipsis (pull request #25, its first part)
+
+- An outside contributor's pull request #25 brings Telegram paste and
+  attachments, and with them a fix to Interface's line cache. The cache
+  keyed a wrapped line by its text, size, runs and width but not by its
+  row limit, so a link preview's description cut to four rows could be
+  handed the same text's uncut layout. `shape_text` then counted more
+  rows than it was allowed and its count of rows left went below zero:
+  Telegram crashed in a dev build on opening a chat, and in a release
+  build the limit was ignored for the rest of the paragraph. The
+  contributor's commit `50346ebb6` is merged as written (`1208e165c`):
+  the row limit is part of the key and the rows are counted without
+  going below zero.
+- pr-agent-2's follow-up (`85890d446`) finishes the cut. Shaping stops
+  at the last allowed row, which keeps the glyphs that fit, whole
+  clusters only, and ends in "…" in the colour of the text before it. A
+  row that ends a paragraph gets the ellipsis too when later paragraphs
+  were left out. The measured width follows the rows shown. An omitted
+  link has no hit area, and neither has the ellipsis. Para measures and
+  finds ranges the same way. Telegram's demo has a longer preview that
+  shows it.
+- The tests, each failing without the fix: the same text uncut and cut,
+  in both orders, with hard breaks; a cut hard break drawing its
+  ellipsis with no wrap width; a real Telegram link preview that fits
+  its card, keeps its visible link and has no hit area for the omitted
+  one (with the contributor's commit alone it measured 1575 pt in 162 pt
+  of room). `test-changed` passed 368 tests over Interface, the kit and
+  Telegram; Telegram's live lint passed in every tiling layout at 1×,
+  1.5× and 2×. The 7-point gap between the channel heading and its info
+  button at 1× and 1.5× was there before and is unchanged.
+- I read every line and looked at the card in light, dark and night at
+  1×, 1.5× and 2×. The paste and attachments of #25 come next; the pull
+  request stays open.
+
 ### 21:08 UTC, 2026-12-11: Armada's layout lint runs from an agent's temporary folder, and Armada shows paths from home (test-clock, Armada part)
 
 - `tools/dev/ui-lint` refused to lint Armada from a work folder whose
