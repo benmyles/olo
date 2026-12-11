@@ -99,6 +99,8 @@ pub struct ScreensPane {
     status: Option<HostScreenStatus>,
     /// The account's screens, as the host tells of them.
     account: Vec<HostScreen>,
+    /// The daemon lists these account screens as running in an owner's run.
+    replaced_account: BTreeSet<String>,
     /// The project's screens before the tab's filters, by their qualified IDs.
     project_screens: BTreeMap<String, HostScreen>,
     /// What the list shows: the chosen project's agents' screens (each in its sandbox, as
@@ -205,6 +207,7 @@ impl ScreensPane {
             opener: None,
             status: None,
             account: Vec::new(),
+            replaced_account: BTreeSet::new(),
             project_screens: BTreeMap::new(),
             screens: Vec::new(),
             rows: Vec::new(),
@@ -259,6 +262,7 @@ impl ScreensPane {
         self.opener = None;
         self.status = None;
         self.account.clear();
+        self.replaced_account.clear();
         self.project_screens.clear();
         self.screens.clear();
         self.rows.clear();
@@ -334,6 +338,10 @@ impl ScreensPane {
         self.open_live = None;
         self.compact_screen_open = false;
         self.after_helper = None;
+    }
+
+    fn account_screen_in_scope(&self, screen: &HostScreen) -> bool {
+        screen.state == HostScreenState::Running || !self.replaced_account.contains(&screen.name)
     }
 
     pub(crate) fn project_screen(&self, id: &str) -> Option<&HostScreen> {
@@ -1022,7 +1030,7 @@ impl ArmadaApp {
 
     fn screen_in_scope(&self, id: &str) -> Option<&HostScreen> {
         let pane = &self.screens_pane;
-        pane.project_screen(id).or_else(|| pane.account.iter().chain(&pane.screens).find(|s| s.name == id))
+        pane.project_screen(id).or_else(|| pane.screens.iter().chain(pane.account.iter().filter(|s| pane.account_screen_in_scope(s))).find(|s| s.name == id))
     }
 
     fn screen_context_menu(&self, picked: &[&HostScreen], from_tree: bool, at: Point<Pixels>, cx: &mut Cx<Self>) {
@@ -1147,7 +1155,19 @@ impl ArmadaApp {
             }
         }
         let pane = &mut self.screens_pane;
-        none_all.extend(pane.account.iter().cloned());
+        // The account helper can see the stopped copy of a screen that runs in a
+        // personal terminal. The daemon's complete list puts it under that terminal.
+        // A bare ID still in the daemon's list names a distinct account screen.
+        let account_ids: BTreeSet<_> = self.screens.iter().filter(|s| s.runtime.is_none()).map(|s| s.screen_id.as_str()).collect();
+        pane.replaced_account = self
+            .screens
+            .iter()
+            .filter(|s| s.running && s.tree_id.is_some() && s.runtime.is_some())
+            .filter_map(|s| crate::screens_host::agent_screen(&s.screen_id).map(|(name, _)| name))
+            .filter(|name| !account_ids.contains(name))
+            .map(str::to_owned)
+            .collect();
+        none_all.extend(pane.account.iter().filter(|s| pane.account_screen_in_scope(s)).cloned());
         let order = |a: &HostScreen, b: &HostScreen| (a.state != HostScreenState::Running).cmp(&(b.state != HostScreenState::Running)).then_with(|| olo_kit_base::files::natural_cmp(&a.name, &b.name));
         ours_all.sort_by(order);
         none_all.sort_by(order);
@@ -3143,6 +3163,33 @@ mod tests {
             std::thread::yield_now();
         }
         assert_preview();
+        window.close();
+    }
+
+    #[test]
+    fn the_screens_tab_counts_a_terminals_running_screen_once() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, _, _dir) = screens_on_a_host(|_| (true, String::new()));
+        let tell = |account_has_same_name| {
+            screen_tree_ask(&window, move |app, cx| {
+                let terminal = RemoteScreenInfo { assigned_agent: Some("dana-shell".into()), ..agents_screen("proofs", "website", true) };
+                let kept = |name: &str| RemoteScreenInfo { screen_id: name.into(), name: name.into(), ..Default::default() };
+                let mut screens = vec![terminal, kept("archive")];
+                if account_has_same_name {
+                    screens.push(kept("proofs"));
+                }
+                app.screens_pane.account = vec![accounts_screen("proofs", false), accounts_screen("archive", false)];
+                app.handle(Msg::Push(Box::new(ServerPush::ScreensUpdated(screens))), cx);
+            })
+        };
+        tell(false);
+        assert!(tree_says(&window, "1 running · 1 stopped, hidden"));
+        screen_tree_ask(&window, |app, cx| app.screens_message(ScreensMsg::ShowStopped(true), cx));
+        assert!(!tree_says(&window, "proofs (stopped)"));
+        assert!(tree_says(&window, "archive (stopped)"));
+        tell(true);
+        assert!(tree_says(&window, "proofs (stopped)"), "the daemon lists a distinct same-named account screen");
+        assert!(tree_says(&window, "1 running · 3 screens"));
         window.close();
     }
 
