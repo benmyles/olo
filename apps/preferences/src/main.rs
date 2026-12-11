@@ -263,6 +263,9 @@ impl Prefs {
             tracing::warn!("no preference panel called {name}");
             return;
         };
+        if panel.page(0).panel() == Panel::Appearance {
+            appearance::refresh_pointer_themes();
+        }
         self.windows.retain(Shown::is_open);
         // One window per panel: bring an open one forward.
         if let Some(w) = self.windows.iter().find(|w| w.panel() == Some(panel)) {
@@ -271,9 +274,6 @@ impl Prefs {
                 && let Shown::Panel(_, w) = w
             {
                 w.messenger().send(PanelMsg::RefreshAbout);
-            }
-            if panel == Panel::Appearance && let Shown::Panel(_, w) = w {
-                w.messenger().send(PanelMsg::RefreshPointerThemes);
             }
             return;
         }
@@ -470,7 +470,6 @@ pub enum PanelMsg {
     /// About Olo was raised again (e.g. from Deskbar's upgrade tray icon):
     /// re-read session state and closing-on-reload apps off the UI thread.
     RefreshAbout,
-    RefreshPointerThemes,
 }
 
 impl PanelView {
@@ -523,14 +522,11 @@ impl PanelView {
         self.section = at;
         // (Pages of one panel share what it keeps: Olo Rex Client's.)
         if from != to {
+            if to == Panel::Appearance {
+                appearance::refresh_pointer_themes();
+            }
             let next = match self.kept.iter().position(|(panel, _)| *panel == to) {
-                Some(i) => {
-                    let mut state = self.kept.swap_remove(i).1;
-                    if let panel::State::Appearance(a) = &mut state {
-                        a.refresh();
-                    }
-                    state
-                }
+                Some(i) => self.kept.swap_remove(i).1,
                 None => panel::State::new(to, cx),
             };
             self.kept.push((from, std::mem::replace(&mut self.state, next)));
@@ -676,11 +672,6 @@ impl View for PanelView {
             PanelMsg::TakeOpened => {
                 if let panel::State::Backup(b) = &mut self.state {
                     b.take_opened();
-                }
-            }
-            PanelMsg::RefreshPointerThemes => {
-                if let panel::State::Appearance(a) = &mut self.state {
-                    a.refresh();
                 }
             }
             PanelMsg::RefreshAbout => {

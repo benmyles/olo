@@ -834,7 +834,6 @@ impl Panel {
 pub enum State {
     None,
     Keyboard(keyboard::State),
-    Appearance(appearance::State),
     Backgrounds(workspaces::BackgroundsState),
     Display(display::State),
     Sound(sound::State),
@@ -864,7 +863,6 @@ impl State {
     pub fn new(panel: Panel, cx: &mut Cx<PanelView>) -> State {
         match panel {
             Panel::Keyboard => State::Keyboard(keyboard::State::new(cx)),
-            Panel::Appearance => State::Appearance(appearance::State::new()),
             Panel::Backgrounds => State::Backgrounds(Default::default()),
             Panel::Display => State::Display(Default::default()),
             Panel::Sound => State::Sound(sound::State::new(cx)),
@@ -957,7 +955,7 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
             (Page::Ai(parts), _) => ai::ui_of(&mut ui, parts),
             (Page::Passwords, State::Security(st)) => security::passwords_ui(&mut ui, st),
             (Page::Whole(panel), state) => match (panel, state) {
-                (Panel::Appearance, State::Appearance(st)) => appearance::ui(&mut ui, st),
+                (Panel::Appearance, _) => appearance::ui(&mut ui),
                 (Panel::Backgrounds, State::Backgrounds(st)) => workspaces::backgrounds_ui(&mut ui, st),
                 (Panel::Display, State::Display(st)) => display::ui(&mut ui, &outputs, power, &server, st),
                 (Panel::Keyboard, State::Keyboard(st)) => keyboard::ui(&mut ui, power, &server, st),

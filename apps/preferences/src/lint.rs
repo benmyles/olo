@@ -113,6 +113,45 @@ fn fresh_prefs() -> Prefs {
     }
 }
 
+#[test]
+fn the_pointer_menu_keeps_its_theme_while_appearance_reopens() {
+    use std::{fs, sync::mpsc, time::Duration};
+
+    let mut lint = Lint::new();
+    let icons = std::env::temp_dir().join(format!("olo-pointer-themes-{}", std::process::id()));
+    fs::create_dir_all(icons.join("studio/cursors")).unwrap();
+    fs::write(icons.join("studio/index.theme"), "[Icon Theme]\nName=Studio Pointer\n").unwrap();
+    let folder = icons.clone();
+    let scan = move || olo_xdg::cursors::themes_in(std::slice::from_ref(&folder));
+    crate::appearance::read_pointer_themes(scan.clone()).join().unwrap();
+
+    let mut settings = Settings::default();
+    settings.appearance.pointer = Some("studio".into());
+    crate::set_for_tests(Prefs { settings: Some(settings.clone()), ..fresh_prefs() });
+    let panel = Panel::Appearance;
+    let (width, height) = PanelView::design(panel);
+    let options = WindowOptions::new(panel.window_title(), width, height);
+    let mut pointer_shown = || {
+        let settings = settings.clone();
+        lint.tree_after(&options, move |cx| PanelView::new(panel, settings.clone(), cx), |_, _| {})
+            .into_iter()
+            .find(|node| node.role == "ComboBox" && node.name.as_deref() == Some(olo_kit::tr!("Pointer:").trim_end_matches(':')))
+            .and_then(|node| node.value)
+    };
+    assert_eq!(pointer_shown().as_deref(), Some("Studio Pointer"));
+
+    let (resume, wait) = mpsc::channel();
+    let worker = crate::appearance::read_pointer_themes(move || {
+        wait.recv_timeout(Duration::from_secs(30)).expect("the second Appearance window did not draw");
+        scan()
+    });
+    let during_refresh = pointer_shown();
+    resume.send(()).unwrap();
+    worker.join().unwrap();
+    fs::remove_dir_all(icons).unwrap();
+    assert_eq!(during_refresh.as_deref(), Some("Studio Pointer"));
+}
+
 #[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_every_panel() {
