@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### A Chrome window on an Agent Screen
+
+*07:09*
+
+![A Chrome window on an Agent Screen](2026-12-11/070927-a-chrome-window-on-an-agent-screen.png)
+
 ### Check the field and window before filling from the Vault
 
 *06:45* — Armada shows the focused field and its full window title before it enables Type It. The narrow sheet sits beside the Agent Screen.
@@ -17,11 +23,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *05:50* — Focus the field on the Agent Screen and choose Check Focused Field. Armada shows the field and window before enabling Type It. The fill stops if the keyboard moves to another window.
 
 ![Check the window before filling a Vault field](2026-12-11/055020-check-the-window-before-filling-a-vault-field.png)
-### A Chrome window on an Agent Screen
-
-*07:09*
-
-![A Chrome window on an Agent Screen](2026-12-11/070927-a-chrome-window-on-an-agent-screen.png)
 
 ### Copy an agent or terminal reference in Armada
 
