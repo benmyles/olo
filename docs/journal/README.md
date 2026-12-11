@@ -6,16 +6,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
-### Switch touch on each display
-
-*22:26* — Select a display in Preferences to switch its touch screen on or off. The second display in this test desktop has a touch screen of its own.
-
-![Switch touch on each display](2026-12-11/222629-switch-touch-on-each-display.png)
 ### Armada explains how to retry elevation
 
 *23:05* — A running agent can now receive temporary sudo after a host update. If Armada can’t verify the run, the alert tells you how to try again.
 
 ![Armada explains how to retry elevation](2026-12-11/230537-armada-explains-how-to-retry-elevation.png)
+
+### Switch touch on each display
+
+*22:26* — Select a display in Preferences to switch its touch screen on or off. The second display in this test desktop has a touch screen of its own.
+
+![Switch touch on each display](2026-12-11/222629-switch-touch-on-each-display.png)
 
 ### Telegram link previews fit their text
 
