@@ -13,6 +13,50 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 01:21 UTC, 2026-12-11: the project tree and Agent Screens are filtered, folded and show what runs (requests 104, 110, 120, 136)
+
+- **Requests 104, 110, 120 and 136, Ben's words of Dec 10** (the sidebar
+  searched and filtered; the tree's nodes folding; stopped agents and
+  terminals hidden as it comes; Agent Screens filtered with stopped
+  screens hidden) (`490583a8d`, builder-13, Antigravity).
+  - **One filter row** over the project tree and over Agent Screens'
+    list: a search field and a Filter menu. It is built over one
+    projection of the tree's rows, so request 143's screens under their
+    agents join it without a second road.
+    - Searching takes words, `"quoted phrases"`, `-exclusions`, and
+      `state:`, `harness:` and `tag:` (tags where there are any).
+    - A row that matches keeps its parents, and folds open while a
+      search is typed.
+  - **Stopped rows are hidden as it comes:** an agent or terminal that
+    isn't live, and a screen that isn't running and isn't controlled.
+    How many are hidden is always said. Show Stopped, in each Filter
+    menu, is kept with the window.
+    - A search that names a stopped state shows them anyway.
+    - The row chosen stays chosen while it shows; folded away, its
+      nearest folded parent is chosen.
+  - **Folding:**
+    - a latch on each parent row;
+    - Option-click folds a whole subtree;
+    - Left and Right move through the tree as in Tracker's lists;
+    - View ▸ Collapse All and Expand All.
+
+    A folded row shows the worst mark of what it hides (a warning, an
+    error) and a one-line count of it. Folds are kept with the window.
+  - **Edit ▸ Find** (⌘F) goes to the tab's own search (Jobs, Agent
+    Screens) where it has one, else the sidebar's.
+    - While any search field has the keyboard, Copy, Paste and Select
+      All act on that field, from the menu and by their keys alike, and
+      are enabled by its own text and selection.
+    - Nothing typed there reaches the agent's terminal.
+    - Select All in Agent Screens' search selects its text, not every
+      screen.
+  - **Tests** with forced reds: the projection (hiding, ancestors kept,
+    folds opened by a search, the selection kept), and the Edit keys and
+    menu on each of the three search fields with a shell's terminal
+    shown, on Mac's and Windows' keys, sending it no bytes.
+  - **My run:** the app's sidebar, filter and command-keys tests and the
+    kit's search tests, on the commit.
+
 ### 01:10 UTC, 2026-12-11: Activity shows each item whole beside its list (request 98)
 
 - **Request 98, Ben's "similar to the status list we need split pane
