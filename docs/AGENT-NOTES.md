@@ -5656,6 +5656,24 @@ their host's"):
   autostart files). OS Updates' Maintenance offers to turn the timer
   off; Olo has no check of its own in the background, on Fedora
   either, so with it off nothing says updates are waiting.
+- **pacman on a terminal, asking** (pacman 7, 2026-12-11): its
+  questions go to stderr as `:: … [Y/n] ` with no line end, then
+  `ESC[?25h` whatever `--color` says (and `ESC[?25l` before its first
+  line); it reads the answer from stdin. In a terminal with no width it
+  takes 80 columns: with VerbosePkgLists (CachyOS's default) a short
+  list is its table (`Package (1)  Old Version  Net Change`, a blank
+  line, rows, a blank line), a long one doesn't fit ("insufficient
+  columns available for table display") and is `Packages (N)
+  name-ver-rel …`, wrapped onto lines that start with spaces: both
+  happen on the same computer. "Total Download Size" (what
+  isn't cached) comes before the question. Downloads go to a
+  `download-XXXXXX` folder in the cache, made as DownloadUser; old ones
+  from runs that were stopped stay there. To watch the real pacman ask
+  without root: `unshare -r pacman --dbpath COPY --cachedir DIR -Su`
+  against a copy of `/var/lib/pacman/sync` (and a link to `local`),
+  answering n. A list refresh (`-Sy`) can't run that way: DownloadUser
+  can't be changed to, and without it pacman's keyring, owned by nobody
+  in the namespace, calls every signature invalid.
 - **To try OS Updates' Arch side headless**, give it a made-up root:
   `OLO_PACMAN_ROOT=DIR` (an `etc/pacman.conf` with `SigLevel = Never`
   and `file://` servers, a copy of `/var/lib/pacman/local`, the lists,

@@ -8,16 +8,20 @@
 //! [`upgrade_args`] and [`step`]: the update itself is pacman run as root
 //! (OS Updates' helper), in the C locale and without its progress bars,
 //! so its words are the same everywhere; each line it says is read into
-//! a [`Step`]. Once it says it's processing the package changes it must
-//! not be stopped (`Step::Committing`): pacman interrupted then stops
-//! between two packages, a system half updated. So its output is a
-//! terminal of its own ([`execute`]), not a pipe: into a pipe the C
+//! a [`Step`], and each question it asks is put to the person
+//! ([`Question`]): a key to trust, a package to replace, and whether to
+//! go on with what it lists, read afresh after it fetches the lists, so
+//! what it does is what was reviewed or the person is asked. Once it's
+//! processing the package changes it must not be stopped
+//! (`Step::Committing`): pacman interrupted then stops between two
+//! packages, a system half updated. So its input and output are a
+//! terminal of its own ([`execute`]), not pipes: into a pipe the C
 //! library holds its lines back, and that line could come after it had
 //! begun.
 
+use serde::{Deserialize, Serialize};
 use std::{
-    io::{BufRead, BufReader},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -47,9 +51,10 @@ pub struct Plan {
 }
 
 /// The arguments of the update, every package but those in `held`
-/// (`--ignore`: pacman's own way to hold packages back).
+/// (`--ignore`: pacman's own way to hold packages back). Never
+/// `--noconfirm`: its questions are answered (`execute`).
 pub fn upgrade_args(held: &[String]) -> Vec<String> {
-    let mut args: Vec<String> = ["-Syu", "--noconfirm", "--noprogressbar", "--color", "never"].map(str::to_owned).to_vec();
+    let mut args: Vec<String> = ["-Syu", "--noprogressbar", "--color", "never"].map(str::to_owned).to_vec();
     if !held.is_empty() {
         args.push("--ignore".into());
         args.push(held.join(","));
@@ -60,7 +65,7 @@ pub fn upgrade_args(held: &[String]) -> Vec<String> {
 /// The arguments that remove `names` with what only they needed and
 /// their saved settings (`-Rns`), as the update's are.
 pub fn remove_args(names: &[String]) -> Vec<String> {
-    let mut args: Vec<String> = ["-Rns", "--noconfirm", "--noprogressbar", "--color", "never"].map(str::to_owned).to_vec();
+    let mut args: Vec<String> = ["-Rns", "--noprogressbar", "--color", "never"].map(str::to_owned).to_vec();
     args.extend(names.iter().cloned());
     args
 }
@@ -125,67 +130,155 @@ pub enum Step {
     },
     /// Nothing to do: everything is up to date.
     NothingToDo,
+    /// Bytes it will download ("Total Download Size").
+    DownloadSize(u64),
     Warning(String),
     Error(String),
 }
 
+/// A question pacman asks as it runs, put to the person (or answered
+/// for them: `execute`'s caller decides).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Question {
+    /// "Proceed with installation?" (or the removal's): what pacman is
+    /// about to do, worked out afresh. Each package to install or update
+    /// and each to remove, name and version as pacman says them; bytes to
+    /// download.
+    Proceed { packages: Vec<(String, String)>, removals: Vec<(String, String)>, download: u64 },
+    /// A key to trust (to import into pacman's keyring): its fingerprint,
+    /// and whose it is (where pacman says).
+    Key { fingerprint: String, owner: String },
+    /// Any other: pacman's words, and the answer it gives by default.
+    Other { text: String, default: bool },
+}
+
+/// What [`execute`] hears from pacman. The answer to `Asked` is what the
+/// callback returns (`false` to anything else).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Heard<'a> {
+    /// A line, and the step it is.
+    Line(&'a str, Option<Step>),
+    /// Bytes of packages downloaded so far.
+    Downloaded(u64),
+    Asked(Question),
+}
+
 /// Run `pacman` with `args` (as root, by OS Updates' helper), in the C
-/// locale: each line it says, and the step it is, to `said`. `stop` asks
-/// it to stop (as Ctrl+C does) while that's still safe: before it starts
-/// changing the system; after, it's let finish. Err: what went wrong, in
-/// pacman's words or plainer ones.
+/// locale: each line it says, and the step it is, to `hear`; each question
+/// it asks, to be answered by `hear`; the bytes it has downloaded into one
+/// of `cache_dirs` (pacman.conf's) as they grow. `stop` asks it to stop
+/// (as Ctrl+C does) while that's still safe: before it starts changing the
+/// system; after, it's let finish. Err: what went wrong, in pacman's words
+/// or plainer ones.
 ///
-/// Its output is a terminal's (a pseudo-terminal of its own), so each
-/// line reaches us as it's said, the one that says it's begun changing
-/// packages before it changes any; its errors come through a pipe, which
-/// the C library never holds back.
-pub fn execute(pacman: &Path, args: &[String], said: &mut dyn FnMut(&str, Option<Step>), stop: &AtomicBool) -> Result<(), String> {
-    use std::os::fd::{FromRawFd as _, OwnedFd};
-    let (mut main, mut side): (libc::c_int, libc::c_int) = (-1, -1);
-    // SAFETY: two fds written by openpty, owned from here on.
-    let (main, side) = unsafe {
-        if libc::openpty(&mut main, &mut side, std::ptr::null_mut(), std::ptr::null(), std::ptr::null()) != 0 {
-            return Err(format!("pacman couldn’t be given a terminal: {}", std::io::Error::last_os_error()));
+/// pacman's input and output are a terminal of its own (a
+/// pseudo-terminal), with nothing echoed: each line reaches us as it's
+/// said (into a pipe the C library holds lines back, and the one that
+/// says it's begun changing packages could come after it had), and its
+/// questions, a line it doesn't end (`[Y/n] `), are read as soon as
+/// they're asked and answered on its input. What it lists it will do,
+/// plainly or as VerbosePkgLists's table where that fits its 80 columns
+/// (the terminal has no width), read, is the question to proceed.
+pub fn execute(pacman: &Path, args: &[String], cache_dirs: &[PathBuf], hear: &mut dyn FnMut(Heard) -> bool, stop: &AtomicBool) -> Result<(), String> {
+    use std::os::fd::{AsRawFd as _, OwnedFd};
+    // (Both ends close-on-exec: nothing pacman's hooks start keeps ours
+    // open once pacman has gone. No width: it lists plainly.)
+    // SAFETY: a plain struct of numbers.
+    let ws: libc::winsize = unsafe { std::mem::zeroed() };
+    let (main, side) = olo_pty::open(&ws).map_err(|e| format!("pacman couldn’t be given a terminal: {e}"))?;
+    // Lines as typed, but our answers not said back.
+    // SAFETY: termios read and written on the end we own.
+    unsafe {
+        let mut t: libc::termios = std::mem::zeroed();
+        if libc::tcgetattr(side.as_raw_fd(), &mut t) == 0 {
+            t.c_lflag &= !(libc::ECHO | libc::ECHONL);
+            libc::tcsetattr(side.as_raw_fd(), libc::TCSANOW, &t);
         }
-        (OwnedFd::from_raw_fd(main), OwnedFd::from_raw_fd(side))
-    };
+    }
+    let dup = |fd: &OwnedFd| fd.try_clone().map(Stdio::from).map_err(|e| format!("pacman couldn’t be given a terminal: {e}"));
     let mut command = Command::new(pacman);
-    command.args(args).env("LC_ALL", "C").env("TERM", "dumb").stdin(Stdio::null()).stdout(Stdio::from(side)).stderr(Stdio::piped());
+    command.args(args).env("LC_ALL", "C").env("TERM", "dumb").env_remove("COLUMNS").stdin(dup(&side)?).stdout(dup(&side)?).stderr(Stdio::from(side));
+    // (Downloads already begun, by an earlier pacman, aren't this one's.)
+    let earlier = download_dirs(cache_dirs);
     let mut child = command.spawn().map_err(|e| format!("pacman couldn’t be started: {e}"))?;
     // (Its side of the terminal closed here, so ours ends when pacman does.)
     drop(command);
-    let (tx, rx) = mpsc::channel::<String>();
-    let mut readers = Vec::new();
-    for out in [Some(Box::new(std::fs::File::from(main)) as Box<dyn std::io::Read + Send>), child.stderr.take().map(|e| Box::new(e) as Box<dyn std::io::Read + Send>)].into_iter().flatten() {
-        let tx = tx.clone();
-        readers.push(std::thread::spawn(move || {
-            // (A terminal ends its lines \r\n; once pacman has gone, its
-            // reading fails rather than ending: either way, done.)
-            for line in BufReader::new(out).lines() {
-                let Ok(line) = line else { break };
-                if tx.send(line.trim_end_matches('\r').to_owned()).is_err() {
-                    break;
-                }
-            }
-        }));
-    }
-    drop(tx);
+    let mut answers = std::fs::File::from(main.try_clone().map_err(|e| e.to_string())?);
+    let (tx, rx) = mpsc::channel::<Said>();
+    let reader = std::thread::spawn(move || read_terminal(std::fs::File::from(main), &tx));
     let mut committing = false;
     let mut asked_to_stop = false;
+    let mut declined = false;
     let mut errors: Vec<String> = Vec::new();
+    let mut listing = false;
+    // (Its table instead, where it fits pacman's 80 columns: whether it has
+    // a new version's column, and whether its rows have begun.)
+    let mut table: Option<(bool, bool)> = None;
+    let mut packages: Vec<(String, String)> = Vec::new();
+    let mut removals: Vec<(String, String)> = Vec::new();
+    let mut download = 0u64;
+    let mut downloads: Option<PathBuf> = None;
+    let mut downloaded = 0u64;
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
-            Ok(line) => {
+            Ok(Said::Line(line)) => {
+                // What it's about to do: "Packages (2) a-1-1  b-2-1 [removal]",
+                // on as many lines as it takes.
+                let t = line.trim();
+                if let Some(rest) = t.strip_prefix("Packages (").and_then(|r| r.split_once(") ")).map(|(_, r)| r) {
+                    listing = true;
+                    (packages, removals) = (Vec::new(), Vec::new());
+                    listed(rest, &mut packages, &mut removals);
+                } else if listing && !t.is_empty() && line.starts_with(' ') {
+                    listed(t, &mut packages, &mut removals);
+                } else if t.starts_with("Package (") {
+                    // "Package (2)  Old Version  New Version  Net Change …".
+                    table = Some((t.contains("New Version"), false));
+                    (packages, removals) = (Vec::new(), Vec::new());
+                } else if let Some((new_column, begun)) = &mut table {
+                    if !t.is_empty() {
+                        *begun = true;
+                        row(t, *new_column, &mut packages, &mut removals);
+                    } else if *begun {
+                        table = None;
+                    }
+                } else {
+                    listing = false;
+                }
                 let s = step(&line);
                 match &s {
                     Some(Step::Committing) => committing = true,
                     Some(Step::Error(e)) => errors.push(e.clone()),
+                    Some(Step::DownloadSize(n)) => download = *n,
+                    Some(Step::Downloading(_)) if downloads.is_none() => downloads = download_dirs(cache_dirs).into_iter().find(|d| !earlier.contains(d)),
                     _ => {}
                 }
-                said(&line, s);
+                hear(Heard::Line(&line, s));
+            }
+            Ok(Said::Question(text)) => {
+                let answer = match question(&text, std::mem::take(&mut packages), std::mem::take(&mut removals), download) {
+                    // Which of several packages that provide what's needed:
+                    // pacman's first, as the review had it.
+                    None => "\n",
+                    Some(q) => {
+                        let yes = !stop.load(Ordering::Relaxed) && hear(Heard::Asked(q));
+                        declined |= !yes;
+                        if yes { "y\n" } else { "n\n" }
+                    }
+                };
+                let _ = std::io::Write::write_all(&mut answers, answer.as_bytes());
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+        if let Some(d) = &downloads
+            && !committing
+        {
+            let now = bytes_in(d);
+            if now > downloaded {
+                downloaded = now;
+                hear(Heard::Downloaded(now));
+            }
         }
         if stop.load(Ordering::Relaxed) && !committing && !asked_to_stop {
             asked_to_stop = true;
@@ -195,17 +288,160 @@ pub fn execute(pacman: &Path, args: &[String], said: &mut dyn FnMut(&str, Option
             }
         }
     }
-    for r in readers {
-        let _ = r.join();
-    }
+    let _ = reader.join();
     let status = child.wait().map_err(|e| e.to_string())?;
     if status.success() {
         return Ok(());
     }
-    if asked_to_stop {
+    // (Told no, pacman says why it can't go on, where it does: a key not
+    // trusted is "required key missing from keyring".)
+    if !committing && (asked_to_stop || (declined && errors.is_empty())) {
         return Err("Stopped before anything was changed.".into());
     }
     Err(plain_error(&errors).unwrap_or_else(|| format!("pacman stopped with code {}.", status.code().unwrap_or(-1))))
+}
+
+/// What's read from pacman's terminal.
+enum Said {
+    Line(String),
+    /// A question it waits for the answer to (a line it hasn't ended).
+    Question(String),
+}
+
+/// pacman's terminal read into lines and questions, until it closes.
+fn read_terminal(mut from: std::fs::File, to: &mpsc::Sender<Said>) {
+    use std::io::Read as _;
+    let mut buf = [0u8; 4096];
+    let mut pending: Vec<u8> = Vec::new();
+    // (Once pacman has gone, reading fails rather than ending: either way,
+    // done.)
+    while let Ok(n) = from.read(&mut buf) {
+        if n == 0 {
+            break;
+        }
+        pending.extend_from_slice(&buf[..n]);
+        while let Some(i) = pending.iter().position(|&b| b == b'\n') {
+            let line: Vec<u8> = pending.drain(..=i).collect();
+            if to.send(Said::Line(plain(&line))).is_err() {
+                return;
+            }
+        }
+        let partial = plain(&pending);
+        let partial = partial.trim_end();
+        if partial.ends_with("[Y/n]") || partial.ends_with("[y/N]") || (partial.starts_with("Enter a number") && partial.ends_with(':')) {
+            pending.clear();
+            if to.send(Said::Question(partial.to_owned())).is_err() {
+                return;
+            }
+        }
+    }
+    if !pending.is_empty() {
+        let _ = to.send(Said::Line(plain(&pending)));
+    }
+}
+
+/// A terminal's bytes as text: its line end, and the codes pacman sends
+/// whatever `--color` says (the cursor hidden and shown), taken off.
+fn plain(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            // ESC [ parameters, then a letter.
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                for c in chars.by_ref() {
+                    if c.is_ascii_alphabetic() || c == '~' {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out.trim_end_matches(['\n', '\r']).to_owned()
+}
+
+/// pacman's list of what it will do, `name-version-release` each, a
+/// package it takes away followed by `[removal]`.
+fn listed(text: &str, packages: &mut Vec<(String, String)>, removals: &mut Vec<(String, String)>) {
+    for word in text.split_whitespace() {
+        if word == "[removal]" {
+            if let Some(p) = packages.pop() {
+                removals.push(p);
+            }
+        } else if let Some((name, version)) = name_version(word) {
+            packages.push((name, version));
+        }
+    }
+}
+
+/// A row of pacman's table (VerbosePkgLists): `repo/name`, the old version
+/// and the new where there's a column for it (one of them blank for a
+/// package installed or taken away), the net change (`-1.86 MiB`), the
+/// download. A row with one version, in a table with a new version's
+/// column, is a package installed, or one taken away where it frees space.
+fn row(text: &str, new_column: bool, packages: &mut Vec<(String, String)>, removals: &mut Vec<(String, String)>) {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let Some(name) = words.first().map(|w| w.rsplit('/').next().unwrap_or(w).to_owned()) else { return };
+    let unit = |w: &&str| matches!(*w, "B" | "KiB" | "MiB" | "GiB" | "TiB");
+    let Some(net) = (1..words.len()).find(|&i| words.get(i + 1).is_some_and(unit)) else { return };
+    match &words[1..net] {
+        [_, new] => packages.push((name, (*new).to_owned())),
+        [one] if new_column && !words[net].starts_with('-') => packages.push((name, (*one).to_owned())),
+        [one] => removals.push((name, (*one).to_owned())),
+        _ => {}
+    }
+}
+
+/// `name-version-release` (an epoch in the version: `1:6.8.4-1.1`) split
+/// at its last two dashes.
+fn name_version(word: &str) -> Option<(String, String)> {
+    let mut parts = word.rsplitn(3, '-');
+    let (release, version, name) = (parts.next()?, parts.next()?, parts.next()?);
+    (!name.is_empty() && !version.is_empty()).then(|| (name.to_owned(), format!("{version}-{release}")))
+}
+
+/// pacman's question `text` (`:: … [Y/n]`) as one to put to the person;
+/// `None` for which provider to take (answered with pacman's first).
+fn question(text: &str, packages: Vec<(String, String)>, removals: Vec<(String, String)>, download: u64) -> Option<Question> {
+    if text.starts_with("Enter a number") {
+        return None;
+    }
+    let default = text.ends_with("[Y/n]");
+    let words = text.trim_start_matches(":: ").trim_end_matches("[Y/n]").trim_end_matches("[y/N]").trim();
+    Some(match words {
+        "Proceed with installation?" | "Proceed with download?" => Question::Proceed { packages, removals, download },
+        // (`-R` lists only what it takes away.)
+        "Do you want to remove these packages?" => Question::Proceed { packages: Vec::new(), removals: [removals, packages].concat(), download: 0 },
+        _ => match words.strip_prefix("Import PGP key ").and_then(|k| k.strip_suffix('?')) {
+            Some(key) => {
+                let (fingerprint, owner) = key.split_once(", ").unwrap_or((key, ""));
+                Question::Key { fingerprint: fingerprint.to_owned(), owner: owner.trim_matches('"').to_owned() }
+            }
+            None => Question::Other { text: words.to_owned(), default },
+        },
+    })
+}
+
+/// The folders pacman is downloading into: `download-*` in each cache
+/// folder (pacman makes one each time it downloads, as its download user).
+fn download_dirs(cache_dirs: &[PathBuf]) -> Vec<PathBuf> {
+    cache_dirs
+        .iter()
+        .filter_map(|c| std::fs::read_dir(c).ok())
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("download-") && e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path())
+        .collect()
+}
+
+/// The bytes in the files of `dir`.
+fn bytes_in(dir: &Path) -> u64 {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum()
 }
 
 /// What pacman's errors come to, said as what to do where there's a
@@ -217,6 +453,9 @@ fn plain_error(errors: &[String]) -> Option<String> {
     }
     if all.contains("failed retrieving file") || all.contains("failed to retrieve some files") {
         return Some("Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.".into());
+    }
+    if all.contains("required key missing from keyring") {
+        return Some("A package’s signing key wasn’t trusted, so nothing was changed.".into());
     }
     if all.contains("not enough free disk space") {
         return Some("There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.".into());
@@ -232,6 +471,10 @@ pub fn step(line: &str) -> Option<Step> {
         return None;
     }
     if let Some(w) = t.strip_prefix("warning: ") {
+        // (Our terminal has no width, so it lists plainly: as asked.)
+        if w == "insufficient columns available for table display" {
+            return None;
+        }
         return Some(Step::Warning(w.to_owned()));
     }
     if let Some(e) = t.strip_prefix("error: ") {
@@ -242,6 +485,9 @@ pub fn step(line: &str) -> Option<Step> {
         ":: Processing package changes..." => return Some(Step::Committing),
         " there is nothing to do" | "there is nothing to do" => return Some(Step::NothingToDo),
         _ => {}
+    }
+    if let Some(size) = t.strip_prefix("Total Download Size:") {
+        return bytes(size).map(Step::DownloadSize);
     }
     if let Some(what) = t.strip_suffix(" downloading...") {
         return Some(Step::Downloading(what.to_owned()));
@@ -263,6 +509,21 @@ pub fn step(line: &str) -> Option<Step> {
         return Some(Step::Hook { done, total, what: what.trim_end_matches("...").to_owned() });
     }
     None
+}
+
+/// pacman's size ("6591.53 MiB") in bytes.
+fn bytes(text: &str) -> Option<u64> {
+    let (n, unit) = text.trim().split_once(' ')?;
+    let n: f64 = n.parse().ok()?;
+    let k = match unit.trim() {
+        "B" => 1u64,
+        "KiB" => 1 << 10,
+        "MiB" => 1 << 20,
+        "GiB" => 1 << 30,
+        "TiB" => 1 << 40,
+        _ => return None,
+    };
+    Some((n * k as f64).round() as u64)
 }
 
 #[cfg(test)]
@@ -344,6 +605,7 @@ error: command failed to execute correctly
             [
                 Step::Syncing,
                 Step::Downloading("core".into()),
+                Step::DownloadSize(2_107_638),
                 Step::Downloading("bash-5.3.20-3-x86_64_v4".into()),
                 Step::Checking("checking keyring".into()),
                 Step::Checking("checking package integrity".into()),
@@ -356,7 +618,7 @@ error: command failed to execute correctly
                 Step::Error("command failed to execute correctly".into()),
             ]
         );
-        assert_eq!(upgrade_args(&["mesa".into()]), ["-Syu", "--noconfirm", "--noprogressbar", "--color", "never", "--ignore", "mesa"]);
+        assert_eq!(upgrade_args(&["mesa".into()]), ["-Syu", "--noprogressbar", "--color", "never", "--ignore", "mesa"]);
     }
 
     /// The update as the helper runs it: every line pacman says passed on
@@ -376,7 +638,7 @@ error: command failed to execute correctly
         let stop = AtomicBool::new(false);
         set("#!/bin/sh\necho ':: Synchronizing package databases...'\necho 'error: failed to init transaction (unable to lock database)' >&2\nexit 1\n");
         let mut lines = Vec::new();
-        let r = execute(&program, &[], &mut |l, s| lines.push((l.to_owned(), s)), &stop);
+        let r = execute(&program, &[], &[], &mut |h| heard(h, &mut |l, s| lines.push((l.to_owned(), s))), &stop);
         assert_eq!(r, Err("Another program is changing packages (pacman, or the software service). Try again once it’s done.".into()));
         assert!(lines.iter().any(|(_, s)| *s == Some(Step::Syncing)), "{lines:?}");
         // Downloading, stopped: it's interrupted.
@@ -386,10 +648,13 @@ error: command failed to execute correctly
         let r = execute(
             &program,
             &[],
-            &mut |_, s| {
-                if matches!(s, Some(Step::Downloading(_))) {
-                    s2.store(true, Ordering::Relaxed);
-                }
+            &[],
+            &mut |h| {
+                heard(h, &mut |_, s| {
+                    if matches!(s, Some(Step::Downloading(_))) {
+                        s2.store(true, Ordering::Relaxed);
+                    }
+                })
             },
             &stopping,
         );
@@ -402,11 +667,14 @@ error: command failed to execute correctly
         let r = execute(
             &program,
             &[],
-            &mut |l, s| {
-                if s == Some(Step::Committing) {
-                    s2.store(true, Ordering::Relaxed);
-                }
-                lines.push(l.to_owned());
+            &[],
+            &mut |h| {
+                heard(h, &mut |l, s| {
+                    if s == Some(Step::Committing) {
+                        s2.store(true, Ordering::Relaxed);
+                    }
+                    lines.push(l.to_owned());
+                })
             },
             &stopping,
         );
@@ -422,15 +690,156 @@ error: command failed to execute correctly
         let r = execute(
             &program,
             &[],
-            &mut |_, s| {
-                if s == Some(Step::Committing) {
-                    committed = Some(started.elapsed());
-                }
+            &[],
+            &mut |h| {
+                heard(h, &mut |_, s| {
+                    if s == Some(Step::Committing) {
+                        committed = Some(started.elapsed());
+                    }
+                })
             },
             &AtomicBool::new(false),
         );
         assert_eq!(r, Ok(()));
         assert!(committed.is_some_and(|t| t < std::time::Duration::from_millis(1000)), "{committed:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A line heard, to `line`; no to any question.
+    fn heard(h: Heard, line: &mut dyn FnMut(&str, Option<Step>)) -> bool {
+        if let Heard::Line(l, s) = h {
+            line(l, s);
+        }
+        false
+    }
+
+    /// pacman's questions, as the real one asks them on its terminal (a
+    /// line not ended, the cursor's codes after it), each put to the
+    /// caller and its answer typed back: the question to proceed carries
+    /// the plan pacman lists (a package it replaces marked, an epoch in a
+    /// version), the bytes it downloads, as its download folder fills;
+    /// a key's fingerprint and owner; a no stops it before any change.
+    #[test]
+    fn questions_answered_downloads_counted() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = scratch("questions");
+        let cache = root.join("pkg");
+        std::fs::create_dir_all(cache.join("download-old")).unwrap();
+        write(&cache, "download-old/left.part", &"x".repeat(5000));
+        let program = root.join("pacman");
+        write(
+            &root,
+            "pacman",
+            r#"#!/usr/bin/python3
+import os, sys, time
+cache = sys.argv[1]
+def ask(q):
+    sys.stderr.write(':: ' + q + ' [Y/n] \x1b[?25h')
+    sys.stderr.flush()
+    return sys.stdin.readline().strip()
+print(':: Starting full system upgrade...')
+print('warning: insufficient columns available for table display')
+print('Packages (4) bash-5.3.20-3  bluedevil-1:6.8.4-1.1')
+print('             old-1-1 [removal]  just-1.40-1')
+print('')
+print('Total Download Size:    1.50 MiB')
+a = ask('Proceed with installation?')
+print('answered ' + a)
+if a != 'y':
+    sys.exit(1)
+os.mkdir(os.path.join(cache, 'download-new'))
+print(' bash-5.3.20-3-x86_64 downloading...')
+with open(os.path.join(cache, 'download-new', 'bash.pkg.tar.zst.part'), 'wb') as f:
+    f.write(b'x' * 1000000)
+time.sleep(0.4)
+a = ask('Import PGP key ABCD1234, "A Packager <p@example.org>"?')
+print('key ' + a)
+sys.exit(0 if a == 'y' else 1)
+"#,
+        );
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut asked = Vec::new();
+        let mut lines = Vec::new();
+        let mut downloaded = 0;
+        let r = execute(
+            &program,
+            &[cache.to_string_lossy().into_owned()],
+            std::slice::from_ref(&cache),
+            &mut |h| match h {
+                Heard::Line(l, s) => {
+                    lines.push((l.to_owned(), s));
+                    false
+                }
+                Heard::Downloaded(n) => {
+                    downloaded = n;
+                    false
+                }
+                Heard::Asked(q) => {
+                    let yes = matches!(q, Question::Proceed { .. });
+                    asked.push(q);
+                    yes
+                }
+            },
+            &AtomicBool::new(false),
+        );
+        let pair = |n: &str, v: &str| (n.to_owned(), v.to_owned());
+        assert_eq!(
+            asked,
+            [
+                Question::Proceed { packages: vec![pair("bash", "5.3.20-3"), pair("bluedevil", "1:6.8.4-1.1"), pair("just", "1.40-1")], removals: vec![pair("old", "1-1")], download: 1_572_864 },
+                Question::Key { fingerprint: "ABCD1234".into(), owner: "A Packager <p@example.org>".into() },
+            ]
+        );
+        let said: Vec<&str> = lines.iter().map(|(l, _)| l.as_str()).collect();
+        assert!(said.contains(&"answered y") && said.contains(&"key n"), "{said:?}");
+        assert!(!lines.iter().any(|(_, s)| matches!(s, Some(Step::Warning(_)))), "{lines:?}");
+        assert_eq!(downloaded, 1_000_000, "only this run's download folder");
+        assert_eq!(r, Err("Stopped before anything was changed.".into()));
+        // A short list fits pacman's 80 columns, and comes as its table
+        // (VerbosePkgLists): an upgrade's, and a removal's.
+        write(
+            &root,
+            "pacman",
+            r#"#!/usr/bin/python3
+import sys
+print('Package (3)  Old Version  New Version  Net Change  Download Size')
+print('')
+print('extra/zstd   1.5.7-4      1.6.0-2       0.10 MiB       0.50 MiB')
+print('extra/just                1:1.40-1      3.00 MiB       1.00 MiB')
+print('old                       1-1          -2.00 MiB')
+print('')
+print('Total Download Size:   1.50 MiB')
+sys.stderr.write(':: Proceed with installation? [Y/n] '); sys.stderr.flush()
+sys.stdin.readline()
+print('Package (1)  Old Version                      Net Change')
+print('')
+print('stb          20260415.205329.g31c1ad374564-1   -1.86 MiB')
+print('')
+sys.stderr.write(':: Do you want to remove these packages? [Y/n] '); sys.stderr.flush()
+sys.stdin.readline()
+"#,
+        );
+        let mut asked = Vec::new();
+        let r = execute(
+            &program,
+            &[],
+            &[],
+            &mut |h| {
+                if let Heard::Asked(q) = h {
+                    asked.push(q);
+                }
+                true
+            },
+            &AtomicBool::new(false),
+        );
+        assert_eq!(r, Ok(()));
+        assert_eq!(
+            asked,
+            [
+                Question::Proceed { packages: vec![pair("zstd", "1.6.0-2"), pair("just", "1:1.40-1")], removals: vec![pair("old", "1-1")], download: 1_572_864 },
+                Question::Proceed { packages: Vec::new(), removals: vec![pair("stb", "20260415.205329.g31c1ad374564-1")], download: 0 },
+            ]
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

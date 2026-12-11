@@ -33201,17 +33201,36 @@ no history to go back by), no release upgrade.
   update (`pacman -Syu` in the log) is listed above it, linked: Arch
   says there when an update needs something done by hand. Install Now
   only (Arch has no updates at the next start).
-- **The update** is `pacman -Syu --noconfirm --noprogressbar --color
-  never` as root through the helper (pkexec, one password), in the C
-  locale, each line it says sent back (`helper::Pacman`, `Reply::Line`)
-  and read into a step (`olo_pacman::run::step`): fetching lists, each
-  download, the checks, each package, each hook. Stop closes the
-  helper's input, and it passes Ctrl+C to pacman only before
-  ":: Processing package changes": after that pacman is let finish (it
-  would stop between two packages), as dnf's cancel is refused once RPM
-  runs. pacman's output is a pseudo-terminal of its own, not a pipe:
-  into a pipe the C library holds lines back, and that one could reach
-  OS Updates after the changes had begun (`run::execute`). At the end the helper, still root, lists the system's
+- **The update** is `pacman -Syu --noprogressbar --color never` as
+  root through the helper (pkexec, one password), in the C locale, each
+  line it says sent back (`helper::Pacman`, `Reply::Line`) and read into
+  a step (`olo_pacman::run::step`): fetching lists, each download, the
+  checks, each package, each hook. Never `--noconfirm`: pacman's
+  questions come up to OS Updates (`Reply::Ask`, `run::Question`) and
+  the person's answer goes down the helper's input (`Down::Answer`).
+  Before it changes anything pacman lists what it will do, from the
+  lists it has just fetched, and asks to proceed: where that is what was
+  reviewed (each package and version), OS Updates says yes for the
+  person; where the mirrors moved meanwhile it asks, naming what's new
+  and what's gone ("The update has changed since you reviewed it"), and
+  what it adds joins the list and what Done says. A key to import (its
+  owner, its fingerprint) and any other question (a package to replace,
+  a conflict) are asked inline, as dnf's keys are; which provider to
+  take is answered with pacman's first, as the review had it. Download
+  progress is bytes: pacman's "Total Download Size" of the bytes in the
+  `download-*` folder it makes in its cache for this run
+  (`Reply::Downloaded`; one read of that folder each tenth of a second,
+  while it downloads). Stop closes the helper's input (no to a question
+  waiting), and it passes Ctrl+C to pacman only before ":: Processing
+  package changes": after that pacman is let finish (it would stop
+  between two packages), as dnf's cancel is refused once RPM runs.
+  pacman's input and output are a pseudo-terminal of its own
+  (`olo_pty::open`, nothing echoed; with no width pacman takes 80
+  columns, and lists as its table where that fits, plainly where not:
+  both are read), not
+  pipes: into a pipe the C library holds lines back, and that one could
+  reach OS Updates after the changes had begun; a question is the line
+  it leaves unended (`[Y/n] `), read as it's asked (`run::execute`). At the end the helper, still root, lists the system's
   services with an executable mapping of a deleted file (as
   `checkservices`, login managers left out), and Restart Now is offered
   when the running kernel's modules are gone or a kernel, firmware,
