@@ -236,6 +236,8 @@ pub struct Parts {
     pub controls: Vec<Control>,
     /// Text a clip cut short.
     pub cut_texts: Vec<CutText>,
+    /// Single-line field values shortened before they were painted.
+    pub field_cuts: Vec<FieldCut>,
     /// Scroll views' viewports: what they cut is scrolled out of sight,
     /// not cut off.
     pub scrolls: Vec<Rect>,
@@ -300,6 +302,13 @@ pub struct CutText {
     /// sidebar's section's): a fault wherever it is, in a scroll view too, where text a
     /// clip cuts is taken for scrolled out of sight. (A sidebar's were never found so.)
     pub named: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct FieldCut {
+    pub name: String,
+    pub rect: Rect,
+    pub value_width: f32,
 }
 
 /// What looks wrong in a frame (its `parts`), drawn at `ppp` device
@@ -608,6 +617,18 @@ fn overflow(p: &Parts, ppp: f32, out: &mut Vec<Finding>) {
 
 /// Text cut off (by what it's in, or the window's edge), or over text.
 fn texts_over(p: &Parts, screen: Rect, out: &mut Vec<Finding>) {
+    for field in &p.field_cuts {
+        let name = if field.name.is_empty() { "Text field" } else { &field.name };
+        push(
+            out,
+            finding(
+                Level::Error,
+                "field-cut",
+                format!("Field “{name}” needs {:.1} pt for its value, {:.1} pt available", field.value_width, field.rect.width()),
+                field.rect,
+            ),
+        );
+    }
     for t in &p.cut_texts {
         if !t.named && scrolled(p, t.clip) {
             continue;

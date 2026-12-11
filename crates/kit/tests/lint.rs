@@ -78,6 +78,32 @@ fn ui_lint_a_kit_form_is_clean() {
     assert_clean("the form", &form(false));
 }
 
+struct NarrowFields([Child<TextField>; 3]);
+
+impl View for NarrowFields {
+    type Message = ();
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        div().size_full().p(px(m::WINDOW_INSET)).flex().flex_col().gap(px(m::SPACING))
+            .children(self.0.iter().map(|field| TextControl::new(cx, field).width(76.0)))
+    }
+}
+
+#[test]
+fn ui_lint_names_a_cut_value_without_showing_it() {
+    const VALUE: &str = "A field value much wider than the well";
+    let found = Lint::new().window(&WindowOptions::new("Narrow fields", 320.0, 240.0), |cx| {
+        NarrowFields([
+            text_field(cx, |f| f.name("Date").with_text(VALUE)),
+            text_field(cx, |f| f.name("Path").with_text(VALUE).may_shorten()),
+            text_field(cx, |f| f.name("Password").with_text(VALUE).password(true)),
+        ])
+    });
+    let cuts: Vec<_> = found.iter().filter(|f| f.kind == "field-cut").collect();
+    assert_eq!(cuts.len(), 6, "{found:#?}");
+    assert!(cuts.iter().all(|f| f.text.contains(olo_kit::words::tr("Date")) && f.text.contains("64.0 pt available") && !f.text.contains(VALUE)), "{cuts:#?}");
+}
+
 #[test]
 fn ui_lint_finds_controls_over_each_other() {
     let found = form(true);

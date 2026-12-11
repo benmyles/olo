@@ -13,7 +13,7 @@ use crate::app::Frame;
 use olo_interface::{Bounds, Painter, Pixels, WindowCx};
 use olo_kit_base::{
     commands::WindowReview,
-    layout_review::{self as checks, Control, CutText, Fill, Icon, Parts, Text},
+    layout_review::{self as checks, Control, CutText, FieldCut, Fill, Icon, Parts, Text},
 };
 
 /// A window the review leaves out (a menu showing: not a window's
@@ -151,6 +151,20 @@ pub(crate) fn cut_name(g: &mut Painter, rect: Bounds<Pixels>, label: &str) {
         let r = kb(rect);
         let label: String = label.chars().take(28).collect();
         parts.cut_texts.push(CutText { rect: r, clip: r, label, named: true });
+    });
+}
+
+/// A field's idle value needs more room. Record the field name and its
+/// widths so the review never needs the value.
+pub(crate) fn field_cut(g: &mut Painter, bounds: Bounds<Pixels>, name: &str, value_width: Pixels) {
+    if !recording(g) {
+        return;
+    }
+    with_parts(g, |parts, clip| {
+        let rect = kb(bounds);
+        if clip.expand(SAME).contains_rect(rect) {
+            parts.field_cuts.push(FieldCut { name: name.to_owned(), rect, value_width: f32::from(value_width) });
+        }
     });
 }
 
