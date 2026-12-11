@@ -13,6 +13,59 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 17:17 UTC, 2026-12-11: the pointer can be any installed cursor theme (pull request #17)
+
+- An outside contributor's pull request #17 adds Preferences ▸
+  Appearance ▸ Pointer: Olo's own pointer, or any Xcursor theme
+  installed, such as Adwaita or Breeze. It is merged with its reviewed
+  head `660f6fec8` kept (`754bc5af8`), and pr-agent-2, Codex, follows it
+  with `19fa4c0fd`.
+  - **What it does.** app_server draws each named cursor from the chosen
+    theme, found by its CSS name or an old X name, at the size nearest
+    24 points times the scale, one picture pixel to a screen pixel. A
+    name the theme lacks is drawn as Olo's own. The "Olo" Xcursor theme
+    that GTK 3, SDL and Java read links each name to the chosen theme's
+    file. `Appearance::pointer` is optional, so a program built before
+    it keeps the choice when it writes the settings back.
+  - **Our follow-up, for the five faults the code read found.** The
+    theme is read on a thread of its own, named "pointer", and only the
+    latest choice waits for it, so the desktop loop never reads a
+    theme's files and the pointer stays drawn while one loads. Drawing,
+    capture and the screenshot share one picture and one hotspot for
+    each cursor, and a screenshot keeps the cursor it was taken with
+    when the theme changes before it is saved. The reader has limits
+    (index.theme 64 KiB, a cursor file 64 MiB, 4096 entries, 1024 pixels
+    a side, 16 parents, 32 MiB of pictures a theme), follows `Inherits`
+    once, and leaves out the theme Olo writes itself. A folder Olo
+    writes into is refused when it is a link. Preferences reads the list
+    of themes on a thread each time the pane opens, keeps a theme that
+    has gone in the menu with a note, and says that apps which draw
+    their own pointer change at their next start.
+  - The tests: olo-xdg's reader test; app_server's
+    `a_cursor_theme_is_drawn`, `olo_cursors_keep_their_device_pixels`,
+    `loading_a_theme_keeps_the_pointer_ready_and_coalesces_choices`,
+    `pointer_theme_survives_a_client_that_predates_it`,
+    `the_published_theme_keeps_working_when_a_cursor_disappears` and
+    `writes_the_cursors`.
+  - pr-agent-2: the unit layout lint passed 49, `test-changed` passed
+    674 tests with 45 ignored, and clippy passed on six packages. Its
+    pictures: the pane in light, dark and night, in English and German,
+    at 1×, 1.5× and 2×; a theme that has gone; two test themes at 1×,
+    1.25×, 1.5×, 1.75× and 2×, drawn by app_server and over Wayland; a
+    GTK app's pointer at its start, after a switch and after a restart.
+  - My run on `19fa4c0fd`: app_server 320, olo-xdg 51, Preferences 75,
+    olo-protocol 92, olo-portal 17 and olo-palette 30 tests passed, 0
+    failed; the unit layout lint passed 49. Clippy for app_server,
+    olo-xdg and Preferences warns on no line this adds. The live lint of
+    Preferences ▸ Appearance at 2560×1600, at 1×, 1.5× and 2× and in
+    every tile, found 0 errors in English and in German. I read every
+    line, twice where it changes app_server's drawing and capture,
+    checked the merge's two hand edits (both modules kept in olo-xdg,
+    and the journal's entries in order), and looked at every picture.
+- **Found in review, for later.** Preferences' Pointer menu empties for
+  a moment each time the pane opens, while the list of themes is read
+  again.
+
 ### 16:43 UTC, 2026-12-11: a window resized from its top or left keeps its other edges still on every commit, and a resize ends when the app acknowledges its release (pull request #19)
 
 - An outside contributor's pull request #19 brought a fixed
