@@ -7,6 +7,7 @@
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use olo_kit::tr;
 use olo_kit::{
     Bounds, Child, Element, FontWeight, IntoElement, ParentElement as _, ScrollHandle, SharedString, Styled as _, WindowCx, agent, canvas, div, metrics as m, point, px,
     style::{self, c},
@@ -31,9 +32,9 @@ const OUTER_PAD: f32 = 12.0;
 pub(crate) fn span(ms: u64) -> String {
     let s = ms / 1000;
     match s {
-        0..60 => format!("{s} s"),
-        60..3600 => format!("{} min", s / 60),
-        _ => format!("{} h {} min", s / 3600, s / 60 % 60),
+        0..60 => tr!("{} s", s),
+        60..3600 => tr!("{} min", s / 60),
+        _ => tr!("{} h {} min", s / 3600, s / 60 % 60),
     }
 }
 
@@ -44,10 +45,7 @@ pub(crate) fn when(ms: u64, now: u64) -> String {
     if history::midnight(ms) == history::midnight(now) {
         time.to_owned()
     } else {
-        const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        let month = date.get(5..7).and_then(|m| m.parse::<usize>().ok()).and_then(|m| MONTHS.get(m.wrapping_sub(1))).unwrap_or(&"");
-        let day = date.get(8..10).and_then(|d| d.parse::<u32>().ok()).unwrap_or(0);
-        format!("{month} {day}, {time}")
+        format!("{date}, {time}")
     }
 }
 
@@ -61,9 +59,9 @@ pub(crate) fn ago(ms: u64, now: u64) -> String {
 /// An age as `ago` says it.
 pub(crate) fn ago_words(age: std::time::Duration) -> String {
     match age.as_secs() {
-        0..10 => "just now".into(),
-        s @ 10..60 => format!("{s} s ago"),
-        s => format!("{} ago", span(s * 1000)),
+        0..10 => tr!("just now").into(),
+        s @ 10..60 => tr!("{} s ago", s),
+        s => tr!("{} ago", span(s * 1000)),
     }
 }
 
@@ -72,10 +70,10 @@ pub(crate) fn ago_words(age: std::time::Duration) -> String {
 /// than falsely claiming nothing has been done on the screen.
 fn empty_message(loaded: bool, empty: bool, unavailable: Option<&str>) -> Option<String> {
     if !loaded {
-        return Some("Reading the history…".to_owned());
+        return Some(tr!("Reading the history…").to_owned());
     }
     if empty {
-        return Some(unavailable.unwrap_or("Nothing has been done on this screen yet.").to_owned());
+        return Some(unavailable.unwrap_or(tr!("Nothing has been done on this screen yet.")).to_owned());
     }
     None
 }
@@ -102,22 +100,22 @@ pub(crate) fn view(replay: &Child<Replay>, running: bool, width: f32, compact: b
     // Use.
     let mut facts: Vec<(SharedString, SharedString)> = Vec::new();
     if let Some(t) = st.started {
-        facts.push(("Started".into(), format!("{} ({})", when(t, now), ago(t, now)).into()));
+        facts.push((tr!("Started").into(), format!("{} ({})", when(t, now), ago(t, now)).into()));
     }
     if let Some(t) = st.last_used {
-        facts.push(("Last used".into(), format!("{} ({})", when(t, now), ago(t, now)).into()));
+        facts.push((tr!("Last used").into(), format!("{} ({})", when(t, now), ago(t, now)).into()));
     }
-    facts.push(("Ran for".into(), span(st.ran_ms).into()));
-    facts.push(("In use".into(), span(st.active_ms).into()));
-    let caption = if running { "Running now" } else { "Stopped" };
+    facts.push((tr!("Ran for").into(), span(st.ran_ms).into()));
+    facts.push((tr!("In use").into(), span(st.active_ms).into()));
+    let caption = if running { tr!("Running now") } else { tr!("Stopped") };
     let use_card = Card::new(format!("stats-use-{key}"), "Use").figure(span(st.active_ms)).caption(caption).child(Facts::new(facts));
 
     // Actions by kind.
-    let kinds: Vec<(&str, usize)> = KINDS.iter().map(|(_, label, ks)| (*label, ks.iter().map(|k| st.actions.get(*k).copied().unwrap_or(0)).sum())).filter(|(_, n)| *n > 0).collect();
-    let failed = match st.failed {
-        0 => "None failed".to_owned(),
-        1 => "1 failed".to_owned(),
-        f => format!("{f} failed"),
+    let kinds: Vec<(&str, usize)> = KINDS.iter().map(|(_, label, ks)| (olo_kit::words::tr(label), ks.iter().map(|k| st.actions.get(*k).copied().unwrap_or(0)).sum())).filter(|(_, n)| *n > 0).collect();
+    let failed = if st.failed == 0 {
+        tr!("None failed").to_owned()
+    } else {
+        olo_kit::words::count(st.failed as u64, "1 failed", "{n} failed")
     };
     let actions_card = Card::new(format!("stats-actions-{key}"), "Actions").figure(style::thousands(total)).caption(failed).child(kind_bars(kinds));
 
@@ -125,12 +123,12 @@ pub(crate) fn view(replay: &Child<Replay>, running: bool, width: f32, compact: b
     let fmt = |v: f64| format!("{v:.0}");
     let lines = vec![Series::new("Actions", c(p.keyboard_navigation), Rc::new(series)).fill(true)];
     let graph = Graph::new(format!("screen-activity-{key}"), lines, end as f64 / 1000.0).span(3600.0).grid(600.0).unit(fmt).smooth(false).plain();
-    let activity_card = Card::new(format!("stats-activity-{key}"), "Actions a Minute").figure(format!("{busiest} at most")).caption("The last hour of use").child(div().h(px(GRAPH_H)).child(graph));
+    let activity_card = Card::new(format!("stats-activity-{key}"), tr!("Actions a Minute")).figure(tr!("{} at most", busiest)).caption(tr!("The last hour of use")).child(div().h(px(GRAPH_H)).child(graph));
 
     // Programs.
     let programs: Vec<(SharedString, SharedString)> =
-        st.programs.iter().map(|(p, n)| (SharedString::from(p.clone()), SharedString::from(if *n == 1 { "once".to_owned() } else { format!("{n} times") }))).collect();
-    let mut programs_card = Card::new(format!("stats-programs-{key}"), "Programs").figure(st.programs.len().to_string()).caption("Run on it with “olo-screen run”");
+        st.programs.iter().map(|(p, n)| (SharedString::from(p.clone()), SharedString::from(olo_kit::words::count(*n as u64, "once", "{n} times")))).collect();
+    let mut programs_card = Card::new(format!("stats-programs-{key}"), "Programs").figure(st.programs.len().to_string()).caption(tr!("Run on it with “olo-screen run”"));
     programs_card = if programs.is_empty() {
         let ink = style::card_ink(&p);
         programs_card.child(StringView::new("None run.").height(FACT_ROW).color(ink.dim))

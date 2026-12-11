@@ -24,6 +24,7 @@ use std::{
 };
 
 use olo_capture::live::XRGB8888;
+use olo_kit::tr;
 use olo_kit::{
     Bounds, Child, Cx, Element, ExternalBuffer, FocusHandle, FontWeight, Hsla, InteractiveElement as _, IntoElement as _, KeyDownEvent, KeyUpEvent, Keystroke, Menu, Messenger, Modifiers,
     ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Painter, ParentElement as _, PathBuilder, Pixels, Point, ScrollDelta, ScrollHandle, ScrollWheelEvent,
@@ -123,6 +124,25 @@ fn status_said_whole(label: &str, tone: CompactStatusTone, fits: impl Fn(&str) -
     }
 }
 
+const CONTROL_LABELS: [&str; 3] = ["Take Control", "Taking Control…", "Stop Controlling"];
+
+fn control_label(controlling: bool, pending: bool) -> &'static str {
+    CONTROL_LABELS[if controlling { 2 } else { usize::from(pending) }]
+}
+
+/// Reserve the widest translated label so the button stays put as control changes.
+fn control_width(small: bool) -> f32 {
+    CONTROL_LABELS.iter().map(|label| olo_kit::widgets::button_width(label, small)).fold(0.0, f32::max)
+}
+
+fn screen_location(info: &ScreenInfo) -> Option<String> {
+    match &info.id.location {
+        ScreenLocation::Host { host_label, .. } => Some(tr!("on {}", host_label)),
+        ScreenLocation::Local if info.capabilities.show_location => Some(tr!("on this computer").to_owned()),
+        ScreenLocation::Local => None,
+    }
+}
+
 /// Shared header bar layout used by both [`ScreenPane::header`] and host
 /// headers so icon, title, subtitle, and right-aligned action buttons always
 /// sit on the exact same vertical coordinates with a uniform 8 pt gap between
@@ -179,7 +199,7 @@ pub fn capture_stop_expectations_strict(
         Some(ts) => Some(ts),
         None if verified_empty && actions.is_none_or(|n| n == 0) => Some(0),
         None => {
-            return Err("Couldn’t verify this screen’s latest activity before stopping it. Try again once its history can be read.".into());
+            return Err(tr!("Couldn’t verify this screen’s latest activity because its history couldn’t be read.").into());
         }
     };
     Ok((started, expected_last_used))
@@ -1000,16 +1020,12 @@ impl PaneState {
     fn header_subtitle_parts(&self, actions: usize, last_action_ms: Option<u64>, replay_started_ms: Option<u64>, now_ms: u64, show_size: bool) -> Vec<String> {
         let Some(info) = &self.info else { return Vec::new() };
         let mut parts = Vec::new();
-        let location_phrase = match &info.id.location {
-            ScreenLocation::Host { host_label, .. } => Some(format!("on {host_label}")),
-            ScreenLocation::Local if info.capabilities.show_location => Some("on this computer".to_owned()),
-            ScreenLocation::Local => None,
-        };
+        let location_phrase = screen_location(info);
         if info.capabilities.host_disconnected {
             let state_word = match info.state {
-                ScreenState::Running => "Last seen running",
-                ScreenState::Archived => "Last seen archived",
-                ScreenState::Stopped => "Last seen stopped",
+                ScreenState::Running => tr!("Last seen running"),
+                ScreenState::Archived => tr!("Last seen archived"),
+                ScreenState::Stopped => tr!("Last seen stopped"),
             };
             let base = match &location_phrase {
                 Some(loc) => format!("{state_word} {loc}"),
@@ -1033,11 +1049,11 @@ impl PaneState {
         let action_count = actions.max(info.actions.unwrap_or(0));
         if info.is_running() {
             parts.push(match &location_phrase {
-                Some(loc) => format!("Running {loc}"),
-                None => "Running".to_owned(),
+                Some(loc) => format!("{} {loc}", tr!("Running")),
+                None => tr!("Running").to_owned(),
             });
             // (Said as whose it is: "· lead ·" left a reader to guess what the word was.)
-            parts.extend(info.owner.as_ref().map(|owner| format!("{owner}’s screen")));
+            parts.extend(info.owner.as_ref().map(|owner| tr!("{}’s screen", owner)));
             // (The later of the two: a screen stopped and started again has a start its
             // history, read before then, doesn't hold yet. A host's screen said "up 6
             // min" a minute after it was started again: Agent Armada, 2026-12-04.)
@@ -1048,21 +1064,21 @@ impl PaneState {
             if let Some(t) = started
                 && now_ms >= t
             {
-                parts.push(olo_kit::ago::age(Duration::from_millis(now_ms - t), |a| format!("up {}", stats::span(a.as_millis() as u64))));
+                parts.push(olo_kit::ago::age(Duration::from_millis(now_ms - t), |a| tr!("up {}", stats::span(a.as_millis() as u64))));
             }
         } else {
             let state_word = match info.state {
-                ScreenState::Archived => "Archived",
-                ScreenState::Stopped | ScreenState::Running => "Stopped",
+                ScreenState::Archived => tr!("Archived"),
+                ScreenState::Stopped | ScreenState::Running => tr!("Stopped"),
             };
             parts.push(match &location_phrase {
                 Some(loc) => format!("{state_word} {loc}"),
                 None => state_word.to_owned(),
             });
-            parts.extend(info.owner.as_ref().map(|owner| format!("{owner}’s screen")));
+            parts.extend(info.owner.as_ref().map(|owner| tr!("{}’s screen", owner)));
         }
         if action_count > 0 {
-            parts.push(format!("{} action{}", style::thousands(action_count), if action_count == 1 { "" } else { "s" }));
+            parts.push(olo_kit::words::count(action_count as u64, "1 action", "{n} actions"));
         }
         if show_size
             && info.is_running()
@@ -1090,13 +1106,13 @@ impl PaneState {
     }
 
     fn loading_label(&self) -> String {
-        let Some(info) = &self.info else { return "Opening…".to_owned() };
+        let Some(info) = &self.info else { return tr!("Opening…").to_owned() };
         match &self.live_status {
             LiveStatus::Reconnecting => match &info.id.location {
-                ScreenLocation::Host { host_label, .. } => format!("Reconnecting to {host_label}…"),
-                ScreenLocation::Local => format!("Opening {}…", info.display_name()),
+                ScreenLocation::Host { host_label, .. } => tr!("Reconnecting to {}…", host_label),
+                ScreenLocation::Local => tr!("Opening {}…", info.display_name()),
             },
-            _ => format!("Opening {}…", info.display_name()),
+            _ => tr!("Opening {}…", info.display_name()),
         }
     }
 
@@ -1157,8 +1173,8 @@ impl PaneState {
             return err.clone();
         }
         match &self.live_status {
-            LiveStatus::Connecting | LiveStatus::Streaming => "Connecting…".to_owned(),
-            LiveStatus::Reconnecting => "Reconnecting…".to_owned(),
+            LiveStatus::Connecting | LiveStatus::Streaming => tr!("Connecting…").to_owned(),
+            LiveStatus::Reconnecting => tr!("Reconnecting…").to_owned(),
             LiveStatus::Warning(msg) => msg.clone(),
             LiveStatus::Message(msg) => msg.clone(),
             LiveStatus::Disconnected(msg) => msg.clone(),
@@ -1170,13 +1186,13 @@ impl PaneState {
             if let LiveStatus::Warning(msg) = &self.live_status
                 && !msg.is_empty()
             {
-                return (format!("You have control — {msg}"), true);
+                return (tr!("You have control — {}", msg), true);
             }
             // (Short enough for the pane at its usual width: "…go to this scre…".)
-            return ("You have control of this screen’s pointer and keys.".to_owned(), true);
+            return (tr!("You have control of this screen’s pointer and keys.").to_owned(), true);
         }
         if self.control_pending {
-            return ("Taking control…".to_owned(), false);
+            return (tr!("Taking Control…").to_owned(), false);
         }
         if let Some(info) = &self.info
             && !info.capabilities.can_control
@@ -1191,7 +1207,7 @@ impl PaneState {
             return (err.clone(), false);
         }
         match &self.live_status {
-            LiveStatus::Reconnecting => return ("Reconnecting…".to_owned(), false),
+            LiveStatus::Reconnecting => return (tr!("Reconnecting…").to_owned(), false),
             LiveStatus::Warning(msg) if !msg.is_empty() => return (msg.clone(), false),
             LiveStatus::Message(msg) if !msg.is_empty() => return (msg.clone(), false),
             LiveStatus::Disconnected(msg) if !msg.is_empty() => return (msg.clone(), false),
@@ -1201,7 +1217,7 @@ impl PaneState {
             Some(a) => {
                 let what = replay::command(a);
                 let mark = if a.error.is_some() { "  ✗" } else { "" };
-                (format!("Latest: {what}{mark} · {}", stats::ago(a.at.saturating_add(a.ms), now_ms)), false)
+                (format!("{} {what}{mark} · {}", tr!("Latest:"), stats::ago(a.at.saturating_add(a.ms), now_ms)), false)
             }
             None => {
                 // One consistent pattern (Opus 8): "No actions yet" when none exist;
@@ -1210,7 +1226,7 @@ impl PaneState {
                 if self.info.as_ref().is_some_and(|i| !i.id.is_local() && (i.actions.unwrap_or(0) > 0 || i.last_used_ms.is_some())) {
                     (String::new(), false)
                 } else {
-                    ("No actions yet".to_owned(), false)
+                    (tr!("No actions yet").to_owned(), false)
                 }
             }
         }
@@ -2068,7 +2084,7 @@ impl ScreenPane {
             }
             Err(e) => {
                 self.sync_watch(cx);
-                self.alert(&format!("Couldn’t take control: {e}"), cx);
+                self.alert(&tr!("Couldn’t take control: {}", e), cx);
             }
         }
     }
@@ -2120,14 +2136,10 @@ impl ScreenPane {
                 return;
             }
         };
-        let where_str = match &info.id.location {
-            ScreenLocation::Host { host_label, .. } => format!(" on {host_label}"),
-            ScreenLocation::Local if info.capabilities.show_location => " on this computer".to_owned(),
-            ScreenLocation::Local => String::new(),
-        };
-        let message = format!(
-            "Stop the screen “{}”{where_str}? The agent’s programs on it are closed, and anything it hasn’t saved is lost. The screen is kept, with its history: Start Screen starts it again.",
-            info.display_name()
+        let where_str = screen_location(&info).map_or_else(String::new, |location| format!(" {location}"));
+        let message = tr!(
+            "Stop “{}”{}? The agent’s programs close and unsaved work is lost. Start Screen opens it again with its history.",
+            info.display_name(), where_str
         );
         let me = cx.view_ref();
         let id = info.id.clone();
@@ -2141,7 +2153,7 @@ impl ScreenPane {
                 // Astra #1: expire confirmation if the source/connection was
                 // replaced while the confirmation dialog was open.
                 if p.source_binding_gen != captured_gen || !p.state.matches_captured_session(&id, &source, expected_started) {
-                    p.alert("This screen or its connection changed since you asked; refusing to stop it.", cx);
+                    p.alert(tr!("The screen or its connection changed. Try again."), cx);
                     return;
                 }
                 // B.2 (#5/#24) & Astra #15 / Neon #4: detach active control once
@@ -2183,12 +2195,8 @@ impl ScreenPane {
         };
         let expected_started = Some(0u64);
         let expected_last_used = Some(observed_lu.unwrap_or(0));
-        let where_str = match &info.id.location {
-            ScreenLocation::Host { host_label, .. } => format!(" on {host_label}"),
-            ScreenLocation::Local if info.capabilities.show_location => " on this computer".to_owned(),
-            ScreenLocation::Local => String::new(),
-        };
-        let message = format!("Clear the history of “{}”{where_str}? Its actions and the frames kept with them are deleted. This can’t be undone.", info.display_name());
+        let where_str = screen_location(&info).map_or_else(String::new, |location| format!(" {location}"));
+        let message = tr!("Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.", info.display_name(), where_str);
         let me = cx.view_ref();
         let id = info.id.clone();
         let captured_gen = self.source_binding_gen;
@@ -2200,7 +2208,7 @@ impl ScreenPane {
             me.update(cx, move |p, cx| {
                 // Astra #1: expire confirmation if source/connection changed while dialog was open.
                 if p.source_binding_gen != captured_gen || !p.state.matches_captured_session(&id, &source, None) {
-                    p.alert("This screen or its connection changed since you asked; refusing to clear history.", cx);
+                    p.alert(tr!("The screen or its connection changed. Try again."), cx);
                     return;
                 }
                 let messenger = p.me.clone();
@@ -2273,7 +2281,7 @@ impl ScreenPane {
                 .into_iter()
                 .map(|z| {
                     let (vw, vh) = ((w & !1) * z, (h & !1) * z);
-                    let label = if z == 1 { format!("Actual Size ({vw} × {vh})") } else { format!("{z}× ({vw} × {vh})") };
+                    let label = if z == 1 { tr!("Actual Size ({} × {})", vw, vh) } else { format!("{z}× ({vw} × {vh})") };
                     (z.to_string(), label)
                 })
                 .collect(),
@@ -2283,10 +2291,10 @@ impl ScreenPane {
         let value = options.iter().find(|o| o.0 == last).map_or_else(|| "1".to_owned(), |o| o.0.clone());
         let mut panel = file_panel::FilePanel::save(dir, file);
         if options.len() > 1 {
-            panel = panel.choices(vec![file_panel::Choice { id: "zoom".into(), label: "Size:".into(), options, value }]);
+            panel = panel.choices(vec![file_panel::Choice { id: "zoom".into(), label: tr!("Size:").into(), options, value }]);
         }
         let me = self.me.clone();
-        file_panel::show("Export Video", panel, move |a| {
+        file_panel::show(tr!("Export Video"), panel, move |a| {
             if let file_panel::PanelResult::Chosen(path) = a.result {
                 let zoom = a.choices.iter().find(|c| c.id == "zoom").and_then(|c| c.value.parse().ok()).unwrap_or(1);
                 LAST_ZOOM.store(zoom, Ordering::Relaxed);
@@ -2336,7 +2344,7 @@ impl ScreenPane {
         let dir = [home.join("Pictures"), home.clone()].into_iter().find(|d| d.is_dir()).unwrap_or(home);
         let options: Vec<(String, String)> = match size {
             Some((w, h)) if w > 0 && h > 0 => {
-                export::zooms(w, h).into_iter().map(|z| (z.to_string(), if z == 1 { format!("Actual Size ({w} × {h})") } else { format!("{z}× ({} × {})", w * z, h * z) })).collect()
+                export::zooms(w, h).into_iter().map(|z| (z.to_string(), if z == 1 { tr!("Actual Size ({} × {})", w, h) } else { format!("{z}× ({} × {})", w * z, h * z) })).collect()
             }
             _ => Vec::new(),
         };
@@ -2344,11 +2352,11 @@ impl ScreenPane {
         let value = options.iter().find(|o| o.0 == last).map_or_else(|| "1".to_owned(), |o| o.0.clone());
         let mut panel = file_panel::FilePanel::save(dir, file).types(&["png"]);
         if options.len() > 1 {
-            panel = panel.choices(vec![file_panel::Choice { id: "zoom".into(), label: "Size:".into(), options, value }]);
+            panel = panel.choices(vec![file_panel::Choice { id: "zoom".into(), label: tr!("Size:").into(), options, value }]);
         }
         let me = self.me.clone();
         let (shot_id, cancel) = self.state.register_shot();
-        file_panel::show("Take Screenshot", panel, move |a| {
+        file_panel::show(tr!("Take Screenshot"), panel, move |a| {
             let file_panel::PanelResult::Chosen(path) = a.result else {
                 me.send(PaneMsg::Shot(shot_id, Err("cancelled".into())));
                 return;
@@ -2375,7 +2383,7 @@ impl ScreenPane {
                         fetched = source.frame_at_pinned(fb, &cancel);
                     }
                     fetched.and_then(|opt| {
-                        let (_, frame) = opt.ok_or_else(|| "no picture was kept from then".to_owned())?;
+                        let (_, frame) = opt.ok_or_else(|| tr!("No picture from then").to_owned())?;
                         if cancel.is_cancelled() {
                             return Err("cancelled".into());
                         }
@@ -2392,19 +2400,19 @@ impl ScreenPane {
     fn exported(&mut self, result: &Result<PathBuf, String>, cx: &mut Cx<Self>) {
         match result {
             Ok(path) => {
-                let message = format!("The video “{}” is saved.", path.file_name().and_then(|n| n.to_str()).unwrap_or(""));
+                let message = tr!("The video “{}” is saved.", path.file_name().and_then(|n| n.to_str()).unwrap_or(""));
                 let path = path.clone();
                 let me = cx.view_ref();
                 open_alert(cx, "Export Video", "video", &message, &[olo_kit::tracker::LABEL, "OK"], move |choice, cx| {
                     if *choice == Some(0)
                         && let Err(e) = olo_kit::tracker::open(&path)
                     {
-                        me.update(cx, move |p, cx| p.alert(&format!("Tracker couldn’t show it: {e}"), cx));
+                        me.update(cx, move |p, cx| p.alert(&tr!("Tracker couldn’t show it: {}", e), cx));
                     }
                 });
             }
             Err(e) if e == "cancelled" => {}
-            Err(e) => self.alert(&format!("The video couldn’t be made: {e}"), cx),
+            Err(e) => self.alert(&tr!("The video couldn’t be made: {}", e), cx),
         }
     }
 
@@ -2480,7 +2488,7 @@ impl ScreenPane {
             if let Some(ref t) = title
                 && t.len() > crate::rex_sock::MAX_LABEL_LEN
             {
-                self.alert(&format!("Screen name is too long (at most {} bytes).", crate::rex_sock::MAX_LABEL_LEN), cx);
+                self.alert(&tr!("Screen name is too long (at most {} bytes).", crate::rex_sock::MAX_LABEL_LEN), cx);
                 cx.invalidate();
                 return;
             }
@@ -2616,8 +2624,8 @@ impl ScreenPane {
         if info.capabilities.host_disconnected {
             return (
                 match &info.id.location {
-                    ScreenLocation::Host { host_label, .. } => format!("Disconnected · {host_label}"),
-                    ScreenLocation::Local => "Disconnected".to_owned(),
+                    ScreenLocation::Host { host_label, .. } => tr!("Disconnected · {}", host_label),
+                    ScreenLocation::Local => tr!("Disconnected").to_owned(),
                 },
                 CompactStatusTone::Muted,
             );
@@ -2634,24 +2642,24 @@ impl ScreenPane {
             return (err.clone(), CompactStatusTone::Error);
         }
         match &self.state.live_status {
-            LiveStatus::Reconnecting => return ("Reconnecting…".to_owned(), CompactStatusTone::Warning),
+            LiveStatus::Reconnecting => return (tr!("Reconnecting…").to_owned(), CompactStatusTone::Warning),
             LiveStatus::Warning(msg) if !msg.is_empty() => return (msg.clone(), CompactStatusTone::Warning),
             LiveStatus::Disconnected(msg) if !msg.is_empty() => return (msg.clone(), CompactStatusTone::Error),
             _ => {}
         }
         if self.state.controlling() {
-            return ("You have control".to_owned(), CompactStatusTone::Control);
+            return (tr!("You have control").to_owned(), CompactStatusTone::Control);
         }
         let loc = match &info.id.location {
             ScreenLocation::Host { host_label, .. } => Some(host_label.as_str()),
-            ScreenLocation::Local if info.capabilities.show_location => Some("this computer"),
+            ScreenLocation::Local if info.capabilities.show_location => Some(tr!("this computer")),
             ScreenLocation::Local => None,
         };
-        let state_word = if info.is_running() { "Running" } else { "Stopped" };
+        let state_word = if info.is_running() { tr!("Running") } else { tr!("Stopped") };
         // (Whose it is, where that is said, as the full header says it: the host is its
         // window's heading's to say. "Running · lead" didn't say "lead" was a name.)
         let label = match (&info.owner, loc) {
-            (Some(owner), _) => format!("{state_word} · {owner}’s screen"),
+            (Some(owner), _) => format!("{state_word} · {}", tr!("{}’s screen", owner)),
             (None, Some(h)) => format!("{state_word} · {h}"),
             (None, None) => state_word.to_owned(),
         };
@@ -2666,16 +2674,10 @@ impl ScreenPane {
         let has_shot = self.live.read(cx).has_shot();
         let controlling = self.state.controlling();
         let can_control = !disconnected && info.capabilities.can_control && (info.id.is_local() || has_shot || controlling);
-        let control_label = if controlling {
-            "Stop Controlling"
-        } else if self.state.control_pending {
-            "Taking Control…"
-        } else {
-            "Take Control"
-        };
+        let control_label = control_label(controlling, self.state.control_pending);
         // Opus #4 & #6: compact 20 pt buttons on the 22 pt tab-strip row so their
         // labels sit on the exact tab baseline and bottoms clear the panel edge.
-        let control_btn = Button::new(control_label).small().id("take-control").min_width(104.0).enabled(can_control).on_click(cx.listener(|p: &mut ScreenPane, _, cx| {
+        let control_btn = Button::new(control_label).small().id("take-control").min_width(control_width(true).max(104.0)).enabled(can_control).on_click(cx.listener(|p: &mut ScreenPane, _, cx| {
             if p.state.controlling() || p.state.control_pending {
                 p.stop_controlling(cx);
             } else {
@@ -2776,6 +2778,7 @@ impl ScreenPane {
         let running = info.is_running();
         let disconnected = info.capabilities.host_disconnected;
         let line_parts = self.state.header_subtitle_parts(actions, last, started, now, self.show_header_size);
+        let location_suffix = screen_location(&info).map(|location| format!(" {location}"));
         let compact_status = layout.hide_subtitle.then(|| self.compact_inline_status(&info));
         let title = SharedString::from(info.display_name().to_owned());
         let renaming_now = self.renaming.is_some();
@@ -2865,7 +2868,8 @@ impl ScreenPane {
             // whole before ever resorting to mid-word ellipsis.
             if shown.len() == 1
                 && style::text_width(text.clone(), style::PLAIN_SIZE, plain.clone()) > sub_w
-                && let Some((head, _)) = text.split_once(" on ")
+                && let Some(location) = location_suffix.as_deref()
+                && let Some((head, _)) = text.split_once(location)
             {
                 text = head.to_owned();
             }
@@ -2933,14 +2937,8 @@ impl ScreenPane {
             let has_shot = self.live.read(cx).has_shot();
             let controlling = self.state.controlling();
             let can_control = !disconnected && info.capabilities.can_control && (info.id.is_local() || has_shot || controlling);
-            let control_label = if controlling {
-                "Stop Controlling"
-            } else if self.state.control_pending {
-                "Taking Control…"
-            } else {
-                "Take Control"
-            };
-            let control_btn = Button::new(control_label).id("take-control").min_width(120.0).enabled(can_control).on_click(cx.listener(|p: &mut ScreenPane, _, cx| {
+            let control_label = control_label(controlling, self.state.control_pending);
+            let control_btn = Button::new(control_label).id("take-control").min_width(control_width(false).max(120.0)).enabled(can_control).on_click(cx.listener(|p: &mut ScreenPane, _, cx| {
                 if p.state.controlling() || p.state.control_pending {
                     p.stop_controlling(cx);
                 } else {
@@ -3013,15 +3011,15 @@ impl ScreenPane {
         let p = theme::palette();
         let (host_id, host_label) = match &info.id.location {
             ScreenLocation::Host { host_id, host_label } => (host_id.clone(), host_label.clone()),
-            ScreenLocation::Local => (String::new(), "this computer".to_owned()),
+            ScreenLocation::Local => (String::new(), tr!("this computer").to_owned()),
         };
         let bg = if on_well { p.shade(p.panel_background, 1.18) } else { p.panel_background };
         let title_ink = c(olo_theme::readable(p.panel_text, bg, 7.0));
         // On the medium-grey Live viewport fill (`on_well`), render the second
         // line in primary ink too so it reads crisply in light & dark (Gemini 4).
         let body_ink = if on_well { title_ink } else { c(olo_theme::readable(olo_theme::mix(p.panel_text, bg, 0.30), bg, 4.5)) };
-        let title_str = SharedString::from(format!("{host_label} is disconnected."));
-        let detail_str = SharedString::from("Reconnect to it in Olo Rex Client to see this screen again.");
+        let title_str = SharedString::from(tr!("“{}” is disconnected.", host_label));
+        let detail_str = SharedString::from(tr!("Reconnect to it in Olo Rex Client to see this screen again."));
         let icon = canvas(|g, b| {
             icons::paint_faded(g, b, "rex", DISABLED_OPACITY);
         })
@@ -3244,9 +3242,10 @@ impl ScreenPane {
                 // then drop `"Latest: "` if `{cmd}  ·  {age}` fits whole, then drop the
                 // trailing age segment and end-truncate `{cmd}` cleanly at a word/token
                 // boundary (`click --name 'Confirm…'`).
-                let full_with_prefix: SharedString = format!("Latest: {cmd}{suffix}").into();
+                let prefix = tr!("Latest:");
+                let full_with_prefix: SharedString = format!("{prefix} {cmd}{suffix}").into();
                 let prefix_runs = [
-                    TextRun { len: "Latest: ".len(), font: ui.clone(), color, background_color: None, underline: None, strikethrough: None, size: None },
+                    TextRun { len: prefix.len() + 1, font: ui.clone(), color, background_color: None, underline: None, strikethrough: None, size: None },
                     TextRun { len: cmd.len(), font: mono.clone(), color, background_color: None, underline: None, strikethrough: None, size: Some(px(mono_sz)) },
                     TextRun { len: suffix.len(), font: ui.clone(), color, background_color: None, underline: None, strikethrough: None, size: None },
                 ];
@@ -3288,19 +3287,13 @@ impl ScreenPane {
         .h_full();
         let can_control = !disconnected && info.capabilities.can_control && (info.id.is_local() || has_shot || controlling);
         let pending = self.state.control_pending;
-        let control_label = if controlling {
-            "Stop Controlling"
-        } else if pending {
-            "Taking Control…"
-        } else {
-            "Take Control"
-        };
+        let control_label = control_label(controlling, pending);
         // Opus #6: draw `Stop Controlling` as a normal regular-weight button
         // (no `.pushed(controlling)` double state). As wide as the widest of
         // its words, so it keeps its width as they change, and no wider (140
         // points, it ran past the well's edge in a vertical third: Opus's
         // look of Wave 2A's tiles).
-        let control_w = ["Stop Controlling", "Taking Control…", "Take Control"].iter().map(|l| olo_kit::widgets::button_width(l, false)).fold(0.0, f32::max);
+        let control_w = control_width(false);
         let control = Button::new(control_label).id("take-control").min_width(control_w).enabled(can_control).on_click(cx.listener(|p: &mut ScreenPane, _, cx| {
             if p.state.controlling() || p.state.control_pending {
                 p.stop_controlling(cx);
@@ -3462,7 +3455,7 @@ impl ScreenPane {
                             if let Some(msg) = refusal
                                 && shown_tab != Tab::Live
                             {
-                                self.alert(&format!("Couldn’t take control: {msg}"), cx);
+                                self.alert(&tr!("Couldn’t take control: {}", msg), cx);
                             }
                         }
                     }
@@ -3485,20 +3478,20 @@ impl ScreenPane {
             PaneMsg::Spaces(spaces) => self.state.spaces = spaces,
             PaneMsg::Shot(shot_id, Ok(path)) => {
                 self.state.finish_shot(shot_id);
-                let message = format!("The screenshot “{}” is saved.", path.file_name().and_then(|n| n.to_str()).unwrap_or(""));
+                let message = tr!("The screenshot “{}” is saved.", path.file_name().and_then(|n| n.to_str()).unwrap_or(""));
                 let me = cx.view_ref();
                 open_alert(cx, "Take Screenshot", "screenshot", &message, &[olo_kit::tracker::LABEL, "OK"], move |choice, cx| {
                     if *choice == Some(0)
                         && let Err(e) = olo_kit::tracker::open(&path)
                     {
-                        me.update(cx, move |p, cx| p.alert(&format!("Tracker couldn’t show it: {e}"), cx));
+                        me.update(cx, move |p, cx| p.alert(&tr!("Tracker couldn’t show it: {}", e), cx));
                     }
                 });
             }
             PaneMsg::Shot(shot_id, Err(e)) => {
                 self.state.finish_shot(shot_id);
                 if e != "cancelled" {
-                    self.alert(&format!("The screenshot couldn’t be made: {e}"), cx);
+                    self.alert(&tr!("The screenshot couldn’t be made: {}", e), cx);
                 }
             }
             PaneMsg::ExportTo { id, source, part, path, zoom } => {
@@ -3558,7 +3551,7 @@ impl ScreenPane {
                 }
                 Err(e) => {
                     self.state.on_started_reply(&orig_id, None);
-                    self.alert(&format!("The screen couldn't be started: {e}"), cx);
+                    self.alert(&tr!("The screen couldn’t be started: {}", e), cx);
                 }
             },
             PaneMsg::Stopped(id, source, expected_started, r) => {

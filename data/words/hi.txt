@@ -117,6 +117,9 @@ other: +{n} और
 1 account
 1 खाता
 
+1 action
+1 कार्रवाई
+
 1 couldn’t be cloned
 1 क्लोन नहीं हो सका
 
@@ -125,6 +128,9 @@ other: +{n} और
 
 1 extent
 1 एक्सटेंट
+
+1 failed
+1 विफल
 
 1 hour
 1 घंटा
@@ -791,6 +797,9 @@ Action
 Actions
 कार्रवाइयाँ
 
+Actions a Minute
+प्रति मिनट कार्रवाइयाँ
+
 Activity
 गतिविधि
 
@@ -808,6 +817,9 @@ Activity couldn’t be read: {}
 
 Actual Size
 वास्तविक आकार
+
+Actual Size ({} × {})
+वास्तविक आकार ({} × {})
 
 Adapter:
 अडैप्टर:
@@ -2453,6 +2465,9 @@ Before
 Before import {}.{}
 आयात से पहले {}।{}
 
+Before the first action.
+पहली कार्रवाई से पहले।
+
 Begin
 शुरू करें
 
@@ -3372,11 +3387,17 @@ Clear History…
 Clear Scrollback
 स्क्रॉल का इतिहास साफ़ करें
 
+Clear Search
+खोज मिटाएँ
+
 Clear copied secrets after:
 कॉपी की गई गोपनीय जानकारी मिटाएँ:
 
 Clear sky
 साफ़ आसमान
+
+Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
+“{}”{} का इतिहास मिटाएँ? इसकी कार्रवाइयाँ और रिकॉर्ड किए गए फ़्रेम हमेशा के लिए मिट जाएँगे।
 
 Clear {n} Notifications
 one: {n} सूचना साफ़ करें
@@ -3816,6 +3837,12 @@ other: {n} घंटे पहले कनेक्शन टूटा।
 Connection lost {n} minutes ago.
 one: {n} मिनट पहले कनेक्शन टूटा।
 other: {n} मिनट पहले कनेक्शन टूटा।
+
+Connection lost: {}
+कनेक्शन टूट गया: {}
+
+Connection to host screen lost.
+होस्ट की स्क्रीन से कनेक्शन टूट गया।
 
 Connection:
 कनेक्शन:
@@ -4265,6 +4292,9 @@ Couldn’t start
 Couldn’t sync this account. {}
 इस खाते को सिंक नहीं कर सके। {}
 
+Couldn’t take control: {}
+नियंत्रण नहीं ले सके: {}
+
 Couldn’t take the approval back: {}
 मंज़ूरी वापस नहीं ले सके: {}
 
@@ -4288,6 +4318,9 @@ Couldn’t upload “{}”: {}.
 
 Couldn’t use sudo as {}
 {} के रूप में sudo इस्तेमाल नहीं कर सके
+
+Couldn’t verify this screen’s latest activity because its history couldn’t be read.
+इतिहास नहीं पढ़ा जा सका, इसलिए इस स्क्रीन की सबसे हाल की गतिविधि की पुष्टि नहीं हो सकी।
 
 Couldn’t write the shared copy: {}
 साझा प्रति नहीं लिख सके: {}
@@ -4875,6 +4908,9 @@ Google Drive ({}) से कनेक्शन हटाएँ? DiskBackup व�
 Disconnected
 डिस्कनेक्ट
 
+Disconnected · {}
+कनेक्शन टूटा · {}
+
 Disconnected.
 डिस्कनेक्ट।
 
@@ -5065,6 +5101,9 @@ Done with the exercises
 
 Done {}
 पूरा हुआ: {}
+
+Done.
+पूरा हुआ।
 
 Done: {}
 पूरा हुआ: {}
@@ -5850,6 +5889,9 @@ Export Video…
 Export cancelled.
 निर्यात रद्द हुआ।
 
+Exporting… {}%
+निर्यात हो रहा है… {}%
+
 Export…
 निर्यात करें…
 
@@ -5951,6 +5993,9 @@ other: {n} घंटे पहले विफल
 Failed {n} minutes ago
 one: {n} मिनट पहले विफल
 other: {n} मिनट पहले विफल
+
+Failed: {}
+विफल: {}
 
 Fan Out
 पंखे की तरह फैलाएँ
@@ -6338,6 +6383,9 @@ Folders by Name, Files by Date
 
 Folders kept in step
 सिंक में रखे फ़ोल्डर
+
+Follow Live
+लाइव देखें
 
 Follow the Look
 रूप के हिसाब से
@@ -7118,6 +7166,9 @@ Host Status:
 
 Host deprovisioned and restored cleanly.
 होस्ट का प्रावधान हटाया गया और साफ़-सुथरे ढंग से लौटाया गया।
+
+Host is disconnected
+होस्ट से कनेक्शन टूटा है
 
 Host {} Account
 होस्ट का {} खाता
@@ -8424,6 +8475,15 @@ Last day
 Last lines on screen
 स्क्रीन की अंतिम पंक्तियाँ
 
+Last seen archived
+पिछली बार संग्रहित था
+
+Last seen running
+पिछली बार चल रहा था
+
+Last seen stopped
+पिछली बार रुका था
+
 Last update failed: {}.
 पिछला अपडेट विफल रहा: {}.
 
@@ -8447,6 +8507,12 @@ Later message
 
 Later: until more is waiting
 बाद में: और आइटम आने तक
+
+Latest
+सबसे हाल की कार्रवाई
+
+Latest:
+सबसे हाल की कार्रवाई:
 
 Launch Lead Agent
 लीड एजेंट शुरू करें
@@ -10251,6 +10317,15 @@ No accounts in the pool. Open Token Pool to add one.
 No accounts yet.
 अभी कोई खाता नहीं।
 
+No action selected.
+कोई कार्रवाई चयनित नहीं है।
+
+No actions match.
+कोई कार्रवाई मेल नहीं खाती।
+
+No actions yet
+अभी कोई कार्रवाई नहीं
+
 No active SSH authentication request.
 कोई सक्रिय SSH प्रमाणीकरण अनुरोध नहीं।
 
@@ -10413,6 +10488,9 @@ No phone or mail account is set up: a phone in Phone, a Google or Fastmail accou
 No phone paired
 कोई फ़ोन पेयर नहीं है
 
+No picture from then
+उस समय का कोई चित्र नहीं
+
 No pool
 कोई पूल नहीं
 
@@ -10538,6 +10616,9 @@ None chosen
 
 None connected to Olo yet.
 अभी Olo से कोई नहीं जुड़ा।
+
+None failed
+कोई विफल नहीं हुई
 
 None found
 कुछ नहीं मिला
@@ -10877,6 +10958,12 @@ Nothing found
 
 Nothing found by that name or address.
 उस नाम या पते से कुछ नहीं मिला।
+
+Nothing has been done on this screen yet.
+इस स्क्रीन पर अभी तक कुछ नहीं हुआ है।
+
+Nothing has been done on this screen yet. Its actions show here as an agent takes them.
+इस स्क्रीन पर अभी तक कुछ नहीं हुआ है। एजेंट जैसे-जैसे काम करेगा, उसकी कार्रवाइयाँ यहाँ दिखेंगी।
 
 Nothing has changed yet.
 अभी कुछ नहीं बदला है।
@@ -11834,6 +11921,9 @@ Opening the backup…
 
 Opening the pool’s accounts…
 पूल के खाते खोले जा रहे हैं…
+
+Opening {}…
+{} खुल रहा है…
 
 Opening…
 खुल रहा है…
@@ -13020,6 +13110,9 @@ Reading the clock…
 Reading the folder…
 फ़ोल्डर पढ़ा जा रहा है…
 
+Reading the history…
+इतिहास पढ़ा जा रहा है…
+
 Reading the index again
 सूचकांक फिर पढ़ा जा रहा है
 
@@ -13089,11 +13182,20 @@ Reconnect
 Reconnect Local Clients
 लोकल क्लाइंट फिर जोड़ें
 
+Reconnect to it in Olo Rex Client to see this screen again.
+यह स्क्रीन फिर से देखने के लिए Olo Rex Client में होस्ट से दोबारा जुड़ें।
+
 Reconnecting (try {})…
 फिर जुड़ रहे हैं (कोशिश {})…
 
+Reconnecting to {}…
+{} से दोबारा जुड़ रहे हैं…
+
 Reconnecting. {}
 फिर जुड़ रहे हैं। {}
+
+Reconnecting…
+दोबारा जुड़ रहे हैं…
 
 Record
 रिकॉर्ड करें
@@ -13942,6 +14044,9 @@ Running for
 Running for {}
 {} से चल रहा है
 
+Running now
+अभी चल रहा है
+
 Running only
 केवल चल रहे
 
@@ -14291,6 +14396,9 @@ Screen Saver
 Screen is blank.
 स्क्रीन खाली है।
 
+Screen name is too long (at most {} bytes).
+स्क्रीन का नाम बहुत लंबा है (अधिकतम {} बाइट)।
+
 Screens
 स्क्रीन
 
@@ -14350,6 +14458,9 @@ Search: name, command, user:, state:, kind:
 
 Search: names, CVEs, kind:, severity:, repo:
 खोजें: नाम, CVE, kind:, severity:, repo:
+
+Search: words, kind:, result:, since:
+खोजें: शब्द, kind:, result:, since:
 
 Search: words, program:, level:, since:
 खोजें: शब्द, program:, level:, since:
@@ -14624,6 +14735,9 @@ Set Up Again…
 
 Set Up Agent Screens
 एजेंट स्क्रीन सेट अप करें
+
+Set Up Agent Screens on this host again to export non-adjacent actions.
+बीच में अंतर वाली कार्रवाइयाँ निर्यात करने के लिए इस होस्ट पर Agent Screens फिर से सेट करें।
 
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
 यहाँ से किसी स्क्रीन का इतिहास साफ़ करने के लिए “{}” पर फिर से “एजेंट स्क्रीन सेट अप करें” चुनें।
@@ -15029,6 +15143,9 @@ Show in Folder
 
 Show in Jobs
 जॉब में दिखाएँ
+
+Show in Olo Rex Client
+Olo Rex Client में दिखाएँ
 
 Show in Tracker
 Tracker में दिखाएँ
@@ -15531,6 +15648,9 @@ Start Over…
 Start Project (Up)
 प्रोजेक्ट शुरू करें (Up)
 
+Start Screen
+स्क्रीन शुरू करें
+
 Start Terminal Here
 यहाँ टर्मिनल शुरू करें
 
@@ -15701,6 +15821,9 @@ Stop After This Step
 Stop All
 सभी रोकें
 
+Stop Controlling
+नियंत्रण छोड़ें
+
 Stop Ignoring
 अनदेखा करना बंद करें
 
@@ -15777,6 +15900,9 @@ Stop {} to update Agent Screens without interrupting running sessions.
 Stop “{}” updating itself?
 “{}” का खुद अपडेट होना रोकें?
 
+Stop “{}”{}? The agent’s programs close and unsaved work is lost. Start Screen opens it again with its history.
+“{}”{} रोकें? एजेंट के प्रोग्राम बंद हो जाएँगे और सहेजा न गया काम खो जाएगा। स्क्रीन शुरू करें से यह अपने इतिहास के साथ फिर खुलेगी।
+
 Stopped
 रुका हुआ
 
@@ -15852,6 +15978,9 @@ rex.service या olo-pool.service को छुए बिना आपका �
 
 Store
 भंडार
+
+Stream closed: {}
+स्ट्रीम बंद हुई: {}
 
 Stretch the charge and keep everyday work responsive.
 चार्ज को लंबा चलाएँ और रोज़ का काम फुर्तीला रखें।
@@ -16135,6 +16264,9 @@ Take Back
 Take Back…
 वापस लें…
 
+Take Control
+नियंत्रण लें
+
 Take Control…
 नियंत्रण लें…
 
@@ -16155,6 +16287,9 @@ Take or give back control
 
 Taken
 स्वीकार किए गए
+
+Taking Control…
+नियंत्रण लिया जा रहा है…
 
 Tap
 टैप
@@ -17031,6 +17166,18 @@ The right edge
 The screen
 स्क्रीन
 
+The screen couldn’t be started: {}
+स्क्रीन शुरू नहीं हो सकी: {}
+
+The screen or its connection changed. Try again.
+स्क्रीन या उसका कनेक्शन बदल गया है। फिर से कोशिश करें।
+
+The screenshot couldn’t be made: {}
+स्क्रीनशॉट नहीं लिया जा सका: {}
+
+The screenshot “{}” is saved.
+स्क्रीनशॉट “{}” सहेजा गया है।
+
 The server answered {}{}.
 सर्वर का जवाब: {}{}।
 
@@ -17150,6 +17297,12 @@ The upload’s temporary folder changed.
 
 The user session's systemd didn't answer.
 उपयोगकर्ता सत्र के systemd ने जवाब नहीं दिया।
+
+The video couldn’t be made: {}
+वीडियो नहीं बनाया जा सका: {}
+
+The video “{}” is saved.
+वीडियो “{}” सहेजा गया है।
 
 The voice message couldn’t be recorded ({}).
 वॉइस संदेश रिकॉर्ड नहीं हो सका ({})।
@@ -17342,6 +17495,9 @@ This Touchpad
 
 This account has a two-step password.
 इस खाते पर दो-चरणीय पासवर्ड लगा है।
+
+This action exceeded the host’s size limit and can’t be shown here.
+यह कार्रवाई होस्ट की आकार सीमा से बड़ी है और यहाँ नहीं दिखाई जा सकती।
 
 This backup was made by a newer Olo.
 यह बैकअप Olo के नए संस्करण में बनाया गया था।
@@ -17994,6 +18150,9 @@ TrackPoint
 Tracker
 Tracker
 
+Tracker couldn’t show it: {}
+Tracker इसे नहीं दिखा सका: {}
+
 Tracker's Open With ▸ offers these for this kind, in this order.
 इस प्रकार की फ़ाइल के लिए Tracker के “इससे खोलें” में ये ऐप इसी क्रम में दिखेंगे।
 
@@ -18515,6 +18674,9 @@ Update Olo on the host to attach files to a pin.
 
 Update Olo on the host to place pins.
 पिन रखने के लिए होस्ट पर Olo अपडेट करें।
+
+Update Olo on this host to export non-adjacent actions.
+बीच में अंतर वाली कार्रवाइयाँ निर्यात करने के लिए इस होस्ट पर Olo अपडेट करें।
 
 Update Olo on {}
 {} पर Olo अपडेट करें
@@ -19816,6 +19978,15 @@ You don't have permission to see inside this folder.
 You don’t have permission to read it in 1Password.
 आपको 1Password में इसे पढ़ने की अनुमति नहीं है।
 
+You have control
+नियंत्रण आपके पास है
+
+You have control of this screen’s pointer and keys.
+इस स्क्रीन का पॉइंटर और कीबोर्ड आपके नियंत्रण में हैं।
+
+You have control — {}
+नियंत्रण आपके पास है: {}
+
 You signed in as {}, not as {}.
 आपने {} के रूप में लॉगिन किया, {} के रूप में नहीं।
 
@@ -20186,6 +20357,9 @@ at once
 
 at {}
 {} पर
+
+at {},{}
+{},{} पर
 
 auto approving
 अपने आप मंज़ूर हो रहा है
@@ -20922,6 +21096,9 @@ on {}
 on {} at {}
 {0} पर {1} बजे
 
+once
+एक बार
+
 one a day for ever
 रोज़ एक हमेशा रखें
 
@@ -21131,6 +21308,9 @@ ssh, git और दूसरे प्रोग्राम Passwords की SSH
 
 ssh://you@host or host.ts.net
 ssh://you@host या host.ts.net
+
+started, pid {}
+शुरू हुआ, PID {}
 
 starting
 शुरू हो रहा है
@@ -21360,6 +21540,9 @@ the window server
 the {} didn't get going: {}
 {} शुरू नहीं हुआ: {}
 
+then “{}” in front
+फिर “{}” सामने
+
 there isn’t one for {}
 {} के लिए कोई उपलब्ध नहीं
 
@@ -21436,6 +21619,9 @@ tomorrow.io’s limit for your key is reached for now{}
 too large; not read
 बहुत बड़ी; पढ़ी नहीं गई
 
+took {} ms
+{} मि॰से॰ लगे
+
 turned off
 बंद है
 
@@ -21474,6 +21660,9 @@ up to {} dpi
 
 up to {} today
 आज अधिकतम {}
+
+up {}
+{} से चल रहा है
 
 update the host first
 पहले होस्ट अपडेट करें
@@ -21655,6 +21844,9 @@ other: {n} खाते जोड़े गए।
 one: {n} खाता अपडेट हुआ।
 other: {n} खाते अपडेट हुए।
 
+{n} actions
+other: {n} कार्रवाइयाँ
+
 {n} agent screens are running. Click to watch them.
 one: {n} एजेंट स्क्रीन चल रही है। देखने के लिए क्लिक करें।
 other: {n} एजेंट स्क्रीन चल रही हैं। देखने के लिए क्लिक करें।
@@ -21746,6 +21938,9 @@ other: {n} पिछले चरण पूरे हुए — होस्ट 
 {n} events
 one: {n} कार्यक्रम
 other: {n} कार्यक्रम
+
+{n} failed
+other: {n} विफल
 
 {n} files
 one: {n} फ़ाइल
@@ -22271,6 +22466,9 @@ other: {n} कार्यरत
 {} accounts
 {} खाते
 
+{} ago
+{} पहले
+
 {} ago · click a graph for another moment
 {} पहले · दूसरे क्षण के लिए ग्राफ़ पर क्लिक करें
 
@@ -22327,6 +22525,9 @@ other: {n} कार्यरत
 
 {} asks: {}
 {} पूछता है: {}
+
+{} at most
+अधिकतम {}
 
 {} at {}
 {} को {}

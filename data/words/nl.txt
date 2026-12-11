@@ -117,6 +117,9 @@ other: +{n}
 1 account
 1 account
 
+1 action
+1 actie
+
 1 couldn’t be cloned
 1 kon niet worden gekloond
 
@@ -125,6 +128,9 @@ other: +{n}
 
 1 extent
 1 extent
+
+1 failed
+1 mislukt
 
 1 hour
 1 uur
@@ -791,6 +797,9 @@ Actie
 Actions
 Acties
 
+Actions a Minute
+Acties per minuut
+
 Activity
 Activiteit
 
@@ -808,6 +817,9 @@ Activiteit kon niet worden gelezen: {}
 
 Actual Size
 Ware grootte
+
+Actual Size ({} × {})
+Ware grootte ({} × {})
 
 Adapter:
 Adapter:
@@ -2453,6 +2465,9 @@ Voor
 Before import {}.{}
 Voor de import {}.{}
 
+Before the first action.
+Vóór de eerste actie.
+
 Begin
 Beginnen
 
@@ -3372,11 +3387,17 @@ Geschiedenis wissen…
 Clear Scrollback
 Terugrolbuffer wissen
 
+Clear Search
+Zoekopdracht wissen
+
 Clear copied secrets after:
 Gekopieerde geheimen wissen na:
 
 Clear sky
 Heldere lucht
+
+Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
+Geschiedenis van ‘{}’{} wissen? De acties en opgenomen beelden worden definitief verwijderd.
 
 Clear {n} Notifications
 one: {n} melding wissen
@@ -3816,6 +3837,12 @@ other: Verbinding {n} uur geleden verbroken.
 Connection lost {n} minutes ago.
 one: Verbinding {n} minuut geleden verbroken.
 other: Verbinding {n} minuten geleden verbroken.
+
+Connection lost: {}
+Verbinding verbroken: {}
+
+Connection to host screen lost.
+Verbinding met het scherm van de host verbroken.
 
 Connection:
 Verbinding:
@@ -4265,6 +4292,9 @@ Kon niet starten
 Couldn’t sync this account. {}
 Synchronisatie van dit account is mislukt. {}
 
+Couldn’t take control: {}
+Overnemen is mislukt: {}
+
 Couldn’t take the approval back: {}
 Toestemming intrekken mislukt: {}
 
@@ -4288,6 +4318,9 @@ Couldn’t upload “{}”: {}.
 
 Couldn’t use sudo as {}
 Kon sudo niet gebruiken als {}
+
+Couldn’t verify this screen’s latest activity because its history couldn’t be read.
+De laatste activiteit kon niet worden gecontroleerd omdat de geschiedenis niet leesbaar was.
 
 Couldn’t write the shared copy: {}
 Gedeelde kopie schrijven mislukt: {}
@@ -4875,6 +4908,9 @@ Google Drive ({}) loskoppelen? DiskBackup stopt de back-ups naar deze Drive en v
 Disconnected
 Verbinding verbroken
 
+Disconnected · {}
+Verbinding verbroken · {}
+
 Disconnected.
 Verbinding verbroken.
 
@@ -5065,6 +5101,9 @@ Oefeningen afronden
 
 Done {}
 Afgerond: {}
+
+Done.
+Gereed.
 
 Done: {}
 Afgerond: {}
@@ -5850,6 +5889,9 @@ Video exporteren…
 Export cancelled.
 Export geannuleerd.
 
+Exporting… {}%
+Exporteren… {}%
+
 Export…
 Exporteren…
 
@@ -5951,6 +5993,9 @@ other: {n} uur geleden mislukt
 Failed {n} minutes ago
 one: {n} minuut geleden mislukt
 other: {n} minuten geleden mislukt
+
+Failed: {}
+Mislukt: {}
 
 Fan Out
 Uitwaaieren
@@ -6338,6 +6383,9 @@ Mappen op naam, bestanden op datum
 
 Folders kept in step
 Mappen die gelijk blijven
+
+Follow Live
+Live volgen
 
 Follow the Look
 Het uiterlijk volgen
@@ -7118,6 +7166,9 @@ Hoststatus:
 
 Host deprovisioned and restored cleanly.
 Host gedeprovisioneerd en netjes hersteld.
+
+Host is disconnected
+Verbinding met host verbroken
 
 Host {} Account
 {}-account van de host
@@ -8424,6 +8475,15 @@ Afgelopen dag
 Last lines on screen
 Laatste regels op het scherm
 
+Last seen archived
+Laatst gezien als gearchiveerd
+
+Last seen running
+Laatst gezien als actief
+
+Last seen stopped
+Laatst gezien als gestopt
+
 Last update failed: {}.
 Laatste update mislukt: {}.
 
@@ -8447,6 +8507,12 @@ Later bericht
 
 Later: until more is waiting
 Later, zodra er meer wacht
+
+Latest
+Laatste actie
+
+Latest:
+Laatste actie:
 
 Launch Lead Agent
 Hoofdagent starten
@@ -10251,6 +10317,15 @@ Geen accounts in de pool. Open Token Pool om er een toe te voegen.
 No accounts yet.
 Nog geen accounts.
 
+No action selected.
+Geen actie geselecteerd.
+
+No actions match.
+Geen overeenkomende acties.
+
+No actions yet
+Nog geen acties
+
 No active SSH authentication request.
 Geen actief SSH-authenticatieverzoek.
 
@@ -10413,6 +10488,9 @@ Stel een telefoon in via Telefoon, of stel in Integraties een Google- of Fastmai
 No phone paired
 Geen telefoon gekoppeld
 
+No picture from then
+Geen beeld van dat moment
+
 No pool
 Geen pool
 
@@ -10538,6 +10616,9 @@ Geen gekozen
 
 None connected to Olo yet.
 Nog niets gekoppeld aan Olo.
+
+None failed
+Geen mislukt
 
 None found
 Niets gevonden
@@ -10877,6 +10958,12 @@ Niets gevonden
 
 Nothing found by that name or address.
 Niets gevonden met die naam of dat adres.
+
+Nothing has been done on this screen yet.
+Op dit scherm is nog niets gebeurd.
+
+Nothing has been done on this screen yet. Its actions show here as an agent takes them.
+Op dit scherm is nog niets gebeurd. De acties van een agent verschijnen hier zodra die ze uitvoert.
 
 Nothing has changed yet.
 Er is nog niets veranderd.
@@ -11834,6 +11921,9 @@ Back-up openen…
 
 Opening the pool’s accounts…
 De accounts van de pool worden geopend…
+
+Opening {}…
+{} openen…
 
 Opening…
 Openen…
@@ -13020,6 +13110,9 @@ Klok uitlezen…
 Reading the folder…
 De map lezen…
 
+Reading the history…
+Geschiedenis lezen…
+
 Reading the index again
 Index opnieuw lezen
 
@@ -13089,11 +13182,20 @@ Opnieuw verbinden
 Reconnect Local Clients
 Lokale clients opnieuw verbinden
 
+Reconnect to it in Olo Rex Client to see this screen again.
+Verbind opnieuw met de host in Olo Rex Client om dit scherm weer te zien.
+
 Reconnecting (try {})…
 Opnieuw verbinden (poging {})…
 
+Reconnecting to {}…
+Opnieuw verbinden met {}…
+
 Reconnecting. {}
 Opnieuw verbinden. {}
+
+Reconnecting…
+Opnieuw verbinden…
 
 Record
 Opnemen
@@ -13942,6 +14044,9 @@ Draait al
 Running for {}
 Draait al {}
 
+Running now
+Nu actief
+
 Running only
 Alleen actief
 
@@ -14291,6 +14396,9 @@ Schermbeveiliging
 Screen is blank.
 Het scherm is leeg.
 
+Screen name is too long (at most {} bytes).
+De schermnaam is te lang (maximaal {} bytes).
+
 Screens
 Schermen
 
@@ -14350,6 +14458,9 @@ Zoeken: naam, opdracht, user:, state:, kind:
 
 Search: names, CVEs, kind:, severity:, repo:
 Zoeken: namen, CVE’s, kind:, severity:, repo:
+
+Search: words, kind:, result:, since:
+Zoek: woorden, kind:, result:, since:
 
 Search: words, program:, level:, since:
 Zoeken: woorden, program:, level:, since:
@@ -14624,6 +14735,9 @@ Opnieuw instellen…
 
 Set Up Agent Screens
 Agentschermen instellen
+
+Set Up Agent Screens on this host again to export non-adjacent actions.
+Stel Agent Screens opnieuw in op deze host om niet-aaneengesloten acties te exporteren.
 
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
 Kies opnieuw ‘Agentschermen instellen’ voor ‘{}’ om de geschiedenis van een scherm van hieruit te wissen.
@@ -15029,6 +15143,9 @@ In map tonen
 
 Show in Jobs
 Tonen in Jobs
+
+Show in Olo Rex Client
+Toon in Olo Rex Client
 
 Show in Tracker
 In Tracker tonen
@@ -15531,6 +15648,9 @@ Opnieuw beginnen…
 Start Project (Up)
 Project starten (Up)
 
+Start Screen
+Scherm starten
+
 Start Terminal Here
 Terminal hier starten
 
@@ -15701,6 +15821,9 @@ Stoppen na deze stap
 Stop All
 Alles stoppen
 
+Stop Controlling
+Bediening loslaten
+
 Stop Ignoring
 Niet langer negeren
 
@@ -15777,6 +15900,9 @@ Stop {} om Agentschermen bij te werken zonder actieve sessies te onderbreken.
 Stop “{}” updating itself?
 Stoppen met het automatisch bijwerken van ‘{}’?
 
+Stop “{}”{}? The agent’s programs close and unsaved work is lost. Start Screen opens it again with its history.
+‘{}’{} stoppen? De programma’s van de agent sluiten en niet-opgeslagen werk gaat verloren. Met Scherm starten open je het weer met de geschiedenis.
+
 Stopped
 Gestopt
 
@@ -15852,6 +15978,9 @@ Stopt uw gebruikersdaemon van Olo Agent Armada zonder rex.service of olo-pool.se
 
 Store
 Opslag
+
+Stream closed: {}
+Stream gesloten: {}
 
 Stretch the charge and keep everyday work responsive.
 De lading rekken en dagelijks werk vlot houden.
@@ -16135,6 +16264,9 @@ Intrekken
 Take Back…
 Terugnemen…
 
+Take Control
+Bediening overnemen
+
 Take Control…
 Besturing overnemen…
 
@@ -16155,6 +16287,9 @@ Besturing overnemen of teruggeven
 
 Taken
 Overgenomen
+
+Taking Control…
+Bediening overnemen…
 
 Tap
 Tik
@@ -17031,6 +17166,18 @@ De rechterrand
 The screen
 Het scherm
 
+The screen couldn’t be started: {}
+Het scherm kon niet worden gestart: {}
+
+The screen or its connection changed. Try again.
+Het scherm of de verbinding is gewijzigd. Probeer het opnieuw.
+
+The screenshot couldn’t be made: {}
+De schermafbeelding kon niet worden gemaakt: {}
+
+The screenshot “{}” is saved.
+De schermafbeelding ‘{}’ is opgeslagen.
+
 The server answered {}{}.
 De server antwoordde {}{}.
 
@@ -17150,6 +17297,12 @@ De tijdelijke uploadmap is gewijzigd.
 
 The user session's systemd didn't answer.
 Systemd van de gebruikerssessie heeft niet geantwoord.
+
+The video couldn’t be made: {}
+De video kon niet worden gemaakt: {}
+
+The video “{}” is saved.
+De video ‘{}’ is opgeslagen.
 
 The voice message couldn’t be recorded ({}).
 Spraakbericht opnemen is mislukt ({}).
@@ -17342,6 +17495,9 @@ Dit touchpad
 
 This account has a two-step password.
 Dit account heeft een wachtwoord voor tweestapsverificatie.
+
+This action exceeded the host’s size limit and can’t be shown here.
+Deze actie overschrijdt de groottelimiet van de host en kan hier niet worden getoond.
 
 This backup was made by a newer Olo.
 Deze back-up is gemaakt met een nieuwere versie van Olo.
@@ -17994,6 +18150,9 @@ TrackPoint
 Tracker
 Tracker
 
+Tracker couldn’t show it: {}
+Tracker kon het niet tonen: {}
+
 Tracker's Open With ▸ offers these for this kind, in this order.
 In ‘Openen met’ toont Tracker voor dit bestandstype deze apps in deze volgorde.
 
@@ -18515,6 +18674,9 @@ Werk Olo bij op de host om bestanden aan een pin toe te voegen.
 
 Update Olo on the host to place pins.
 Werk Olo bij op de host om pins te plaatsen.
+
+Update Olo on this host to export non-adjacent actions.
+Werk Olo bij op deze host om niet-aaneengesloten acties te exporteren.
 
 Update Olo on {}
 Werk Olo bij op {}
@@ -19816,6 +19978,15 @@ U hebt geen toestemming om de inhoud van deze map te bekijken.
 You don’t have permission to read it in 1Password.
 U hebt geen toestemming om dit in 1Password te lezen.
 
+You have control
+Je hebt de bediening
+
+You have control of this screen’s pointer and keys.
+Je bedient de aanwijzer en het toetsenbord van dit scherm.
+
+You have control — {}
+Je hebt de bediening: {}
+
 You signed in as {}, not as {}.
 U hebt zich aangemeld als {}, niet als {}.
 
@@ -20186,6 +20357,9 @@ meteen
 
 at {}
 om {}
+
+at {},{}
+op {},{}
 
 auto approving
 keurt automatisch goed
@@ -20922,6 +21096,9 @@ op {}
 on {} at {}
 op {} om {}
 
+once
+één keer
+
 one a day for ever
 onbeperkt één per dag
 
@@ -21131,6 +21308,9 @@ ssh, git en andere programma’s gebruiken de SSH-sleutels in Passwords om zich 
 
 ssh://you@host or host.ts.net
 ssh://naam@host of host.ts.net
+
+started, pid {}
+gestart, PID {}
 
 starting
 start
@@ -21360,6 +21540,9 @@ de vensterserver
 the {} didn't get going: {}
 {} startte niet: {}
 
+then “{}” in front
+daarna ‘{}’ op de voorgrond
+
 there isn’t one for {}
 niet beschikbaar voor {}
 
@@ -21436,6 +21619,9 @@ de tijdelijke limiet van uw sleutel op tomorrow.io is bereikt{}
 too large; not read
 te groot; niet gelezen
 
+took {} ms
+duurde {} ms
+
 turned off
 uitgeschakeld
 
@@ -21474,6 +21660,9 @@ tot {} dpi
 
 up to {} today
 vandaag tot {}
+
+up {}
+actief sinds {}
 
 update the host first
 werk eerst de host bij
@@ -21655,6 +21844,9 @@ other: {n} accounts toegevoegd.
 one: {n} account bijgewerkt.
 other: {n} accounts bijgewerkt.
 
+{n} actions
+other: {n} acties
+
 {n} agent screens are running. Click to watch them.
 one: {n} agentscherm actief. Klik om mee te kijken.
 other: {n} agentschermen actief. Klik om mee te kijken.
@@ -21746,6 +21938,9 @@ other: {n} eerdere stappen voltooid — klik op Opnieuw proberen om de host opni
 {n} events
 one: {n} afspraak
 other: {n} afspraken
+
+{n} failed
+other: {n} mislukt
 
 {n} files
 one: {n} bestand
@@ -22271,6 +22466,9 @@ Instellingen voor {}…
 {} accounts
 {} accounts
 
+{} ago
+{} geleden
+
 {} ago · click a graph for another moment
 {} geleden · klik op een grafiek voor een ander tijdstip
 
@@ -22327,6 +22525,9 @@ In de prullenbak gebleven: {} en {} meer.
 
 {} asks: {}
 {} vraagt: {}
+
+{} at most
+maximaal {}
 
 {} at {}
 {} om {}

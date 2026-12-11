@@ -37,9 +37,11 @@
 1 SSH key
 1 Second
 1 account
+1 action
 1 couldn’t be cloned
 1 day before
 1 extent
+1 failed
 1 hour
 1 hour before
 1 minute
@@ -261,12 +263,14 @@ Account’s limit: asks to switch model
 Account…
 Action
 Actions
+Actions a Minute
 Activity
 Activity Monitor
 Activity Monitor doesn't change {}.
 Activity Preview
 Activity couldn’t be read: {}
 Actual Size
+Actual Size ({} × {})
 Adapter:
 Adaptive
 Adaptive Performance
@@ -812,6 +816,7 @@ Be the SSH agent (ssh, git)
 Because
 Before
 Before import {}.{}
+Before the first action.
 Begin
 Begun by /clear from one of these
 Begun from one of these
@@ -1116,8 +1121,10 @@ Clear Filter
 Clear History
 Clear History…
 Clear Scrollback
+Clear Search
 Clear copied secrets after:
 Clear sky
+Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
 Clear {n} Notifications
 Cleared
 Click
@@ -1263,6 +1270,8 @@ Connection lost just now.
 Connection lost {n} days ago.
 Connection lost {n} hours ago.
 Connection lost {n} minutes ago.
+Connection lost: {}
+Connection to host screen lost.
 Connection:
 Connections
 Connects over post-quantum CNSA 2.0 QUIC with automatic SSH tunnel fallback if UDP is blocked.
@@ -1412,6 +1421,7 @@ Couldn’t show it: {}.
 Couldn’t sign out ({}).
 Couldn’t start
 Couldn’t sync this account. {}
+Couldn’t take control: {}
 Couldn’t take the approval back: {}
 Couldn’t turn off Tailscale: {}.
 Couldn’t turn on Tailscale: {}.
@@ -1420,6 +1430,7 @@ Couldn’t upload “{}”: it can’t be read.
 Couldn’t upload “{}”: it’s no longer there.
 Couldn’t upload “{}”: {}.
 Couldn’t use sudo as {}
+Couldn’t verify this screen’s latest activity because its history couldn’t be read.
 Couldn’t write the shared copy: {}
 Couldn’t {}
 Couldn’t {} on {}
@@ -1614,6 +1625,7 @@ Disconnect
 Disconnect Google Drive
 Disconnect Google Drive ({})? DiskBackup stops backing up there, and forgets its sign-in on this computer. The backups in your Drive stay as they are: connect again to go on from them, or to restore from them.
 Disconnected
+Disconnected · {}
 Disconnected.
 Disconnected: {}
 Disconnecting from Google Drive…
@@ -1676,6 +1688,7 @@ Done
 Done Editing
 Done with the exercises
 Done {}
+Done.
 Done: {}
 Don’t Cancel
 Don’t Make It
@@ -1936,6 +1949,7 @@ Export Flattened PDF…
 Export Video
 Export Video…
 Export cancelled.
+Exporting… {}%
 Export…
 Expression
 Extended desktop
@@ -1969,6 +1983,7 @@ Failed to run sudo validation on the host. Nothing was changed.
 Failed {n} days ago
 Failed {n} hours ago
 Failed {n} minutes ago
+Failed: {}
 Fan Out
 Fan Out Others
 Fan level {}
@@ -2098,6 +2113,7 @@ Folders and files, separated by commas: ~/ is your home folder, **/ anywhere, * 
 Folders are kept in step only from a host reached over SSH, which {} isn’t.
 Folders by Name, Files by Date
 Folders kept in step
+Follow Live
 Follow the Look
 Follows Other Mice below. Recommended for it: {}.
 Font
@@ -2358,6 +2374,7 @@ Host Label:
 Host List:
 Host Status:
 Host deprovisioned and restored cleanly.
+Host is disconnected
 Host {} Account
 Host “{}”
 Hosts
@@ -2791,6 +2808,9 @@ Last backed up {}
 Last clean-up
 Last day
 Last lines on screen
+Last seen archived
+Last seen running
+Last seen stopped
 Last update failed: {}.
 Last used
 Last: {}, {} new or changed, {} new, took {}.
@@ -2799,6 +2819,8 @@ Latency
 Later Message
 Later message
 Later: until more is waiting
+Latest
+Latest:
 Launch Lead Agent
 Launch Lead Agent…
 Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
@@ -3400,6 +3422,9 @@ No account is listed: nobody can sign in through the login server.
 No accounts in the pool. Choose Manage Token Pool… to sign in to one.
 No accounts in the pool. Open Token Pool to add one.
 No accounts yet.
+No action selected.
+No actions match.
+No actions yet
 No active SSH authentication request.
 No admin SSH account has been chosen.
 No agent selected.
@@ -3454,6 +3479,7 @@ No other host to move to
 No phone found yet.
 No phone or mail account is set up: a phone in Phone, a Google or Fastmail account for Mail in Integrations.
 No phone paired
+No picture from then
 No pool
 No power profiles daemon is running (power-profiles-daemon, or tuned-ppd on Fedora): Olo sets the power mode through it.
 No power profiles daemon is running, so there's no power mode to follow.
@@ -3496,6 +3522,7 @@ None (flat)
 None asked for yet: type in brush
 None chosen
 None connected to Olo yet.
+None failed
 None found
 None in that time
 None in the last minute
@@ -3609,6 +3636,8 @@ Nothing due today
 Nothing else was changed.
 Nothing found
 Nothing found by that name or address.
+Nothing has been done on this screen yet.
+Nothing has been done on this screen yet. Its actions show here as an agent takes them.
 Nothing has changed yet.
 Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
 Nothing has passed yet.
@@ -3928,6 +3957,7 @@ Opening session…
 Opening the backup in {}
 Opening the backup…
 Opening the pool’s accounts…
+Opening {}…
 Opening…
 Opens in:
 Opens with this computer’s app for its kind; a program is never opened.
@@ -4322,6 +4352,7 @@ Reading the backups…
 Reading the changelog…
 Reading the clock…
 Reading the folder…
+Reading the history…
 Reading the index again
 Reading the journal…
 Reading the log…
@@ -4345,8 +4376,11 @@ Recommended by another package
 Recommended for it
 Reconnect
 Reconnect Local Clients
+Reconnect to it in Olo Rex Client to see this screen again.
 Reconnecting (try {})…
+Reconnecting to {}…
 Reconnecting. {}
+Reconnecting…
 Record
 Record Active Window
 Record Again
@@ -4629,6 +4663,7 @@ Running Rex’s installer as {}
 Running Sessions
 Running for
 Running for {}
+Running now
 Running only
 Running sudo as {}
 Running systemctl as {}
@@ -4744,6 +4779,7 @@ Screen
 Screen Recordings
 Screen Saver
 Screen is blank.
+Screen name is too long (at most {} bytes).
 Screens
 Screens on {}
 Screenshot
@@ -4764,6 +4800,7 @@ Search:
 Search: name, command, status:, by:, slot:, lock:
 Search: name, command, user:, state:, kind:
 Search: names, CVEs, kind:, severity:, repo:
+Search: words, kind:, result:, since:
 Search: words, program:, level:, since:
 Searching…
 Second
@@ -4855,6 +4892,7 @@ Set Up Again
 Set Up Again installs the matching host helper and updates Agent Screens.
 Set Up Again…
 Set Up Agent Screens
+Set Up Agent Screens on this host again to export non-adjacent actions.
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
 Set Up Agent Screens on “{}” again to delete a screen from here.
 Set Up Agent Screens on “{}” again to stop a screen from here.
@@ -4990,6 +5028,7 @@ Show in Context
 Show in File Manager
 Show in Folder
 Show in Jobs
+Show in Olo Rex Client
 Show in Tracker
 Show its name
 Show its value
@@ -5157,6 +5196,7 @@ Start Olo over (Rescue stays on), log out, or restart the computer.
 Start Over
 Start Over…
 Start Project (Up)
+Start Screen
 Start Terminal Here
 Start Test
 Start and Stop
@@ -5213,6 +5253,7 @@ Still going after {}. Other fixes wait until it's done; if it never finishes, re
 Stop
 Stop After This Step
 Stop All
+Stop Controlling
 Stop Ignoring
 Stop Process
 Stop Recording
@@ -5238,6 +5279,7 @@ Stop {} of {} Screens
 Stop {} to choose its conversation.
 Stop {} to update Agent Screens without interrupting running sessions.
 Stop “{}” updating itself?
+Stop “{}”{}? The agent’s programs close and unsaved work is lost. Start Screen opens it again with its history.
 Stopped
 Stopped after ending too often
 Stopped and removed
@@ -5263,6 +5305,7 @@ Stops running agents and removes Olo Agent Armada
 Stops the dedicated Olo Agent Armada daemon and removes its systemd unit files.
 Stops your user-level Olo Agent Armada daemon without touching rex.service or olo-pool.service.
 Store
+Stream closed: {}
 Stretch the charge and keep everyday work responsive.
 Stretch the remaining charge while keeping everyday work responsive.
 Strikeout
@@ -5357,6 +5400,7 @@ Tailscale status is unavailable.
 Tailscale: {}.
 Take Back
 Take Back…
+Take Control
 Take Control…
 Take Screenshot
 Take Screenshot…
@@ -5364,6 +5408,7 @@ Take back olo-agent-armada’s passwordless sudo
 Take calls on this computer
 Take or give back control
 Taken
+Taking Control…
 Tap
 Tap and drag
 Tap the Windows key on its own for the command palette
@@ -5654,6 +5699,10 @@ The repository has a worktree called {} already.
 The rest of this host’s page (its Rex server, Olo’s integration, its files, screens and tweaks) shows in a wider window.
 The right edge
 The screen
+The screen couldn’t be started: {}
+The screen or its connection changed. Try again.
+The screenshot couldn’t be made: {}
+The screenshot “{}” is saved.
 The server answered {}{}.
 The server didn’t take the name and password.
 The server doesn’t have it.
@@ -5694,6 +5743,8 @@ The upload said no folder of its own.
 The upload’s temporary file changed.
 The upload’s temporary folder changed.
 The user session's systemd didn't answer.
+The video couldn’t be made: {}
+The video “{}” is saved.
 The voice message couldn’t be recorded ({}).
 The voice service isn't running.
 The window server didn’t give its settings.
@@ -5758,6 +5809,7 @@ This PDF is protected by a password.
 This SSH key can’t be authorized on olo-agent-armada
 This Touchpad
 This account has a two-step password.
+This action exceeded the host’s size limit and can’t be shown here.
 This backup was made by a newer Olo.
 This build doesn’t carry Armada’s elevation files. Use a release.
 This build of Olo Agent Armada carries no Token Pool for a host of this kind ({}).
@@ -5971,6 +6023,7 @@ Touchpad
 Touchpad & Mouse
 TrackPoint
 Tracker
+Tracker couldn’t show it: {}
 Tracker's Open With ▸ offers these for this kind, in this order.
 Tracking speed
 Traffic goes through the first service in this list that's connected; the others stand by. Networks joined later fall in line.
@@ -6145,6 +6198,7 @@ Update Now
 Update Olo host helper
 Update Olo on the host to attach files to a pin.
 Update Olo on the host to place pins.
+Update Olo on this host to export non-adjacent actions.
 Update Olo on {}
 Update Olo on {} to attach files to a pin.
 Update Olo on {} to change these here.
@@ -6578,6 +6632,9 @@ You can keep using {} while your files are copied. Then it stops for good, after
 You chose {}
 You don't have permission to see inside this folder.
 You don’t have permission to read it in 1Password.
+You have control
+You have control of this screen’s pointer and keys.
+You have control — {}
 You signed in as {}, not as {}.
 You stopped it {}. {}. {}
 You stopped the backup {}
@@ -6700,6 +6757,7 @@ at least {}
 at most {}
 at once
 at {}
+at {},{}
 auto approving
 auto approving (Yes after {} s; {} answered)
 awake: its driver doesn’t power it down when idle
@@ -6943,6 +7001,7 @@ on this computer
 on this kernel’s build, {}
 on {}
 on {} at {}
+once
 one a day for ever
 one a day for {n} days
 one a month for ever
@@ -7011,6 +7070,7 @@ some of it couldn’t be read
 something else is called “{}” there now
 ssh, git and other programs sign in with the SSH keys in Passwords, each one allowed the first time it asks.
 ssh://you@host or host.ts.net
+started, pid {}
 starting
 starts at {}
 stopped
@@ -7086,6 +7146,7 @@ the system's power profiles daemon
 the unfinished backup
 the window server
 the {} didn't get going: {}
+then “{}” in front
 there isn’t one for {}
 these {n} backups need
 this computer
@@ -7111,6 +7172,7 @@ tomorrow.io’s answer was cut short: {}
 tomorrow.io’s answer wasn’t a forecast.
 tomorrow.io’s limit for your key is reached for now{}
 too large; not read
+took {} ms
 turned off
 turned off for every host
 typing in {}’s message bar
@@ -7124,6 +7186,7 @@ up to
 up to date
 up to {} dpi
 up to {} today
+up {}
 update the host first
 update {n} packages
 updates every hour
@@ -7179,6 +7242,7 @@ your own picture
 {n} accounts
 {n} accounts added.
 {n} accounts updated.
+{n} actions
 {n} agent screens are running. Click to watch them.
 {n} agents
 {n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
@@ -7202,6 +7266,7 @@ your own picture
 {n} earlier steps completed — click Try Again to re-inspect the host and remove what remains.
 {n} earlier steps completed — click Try Again to re-inspect the host and resume from what remains.
 {n} events
+{n} failed
 {n} files
 {n} files couldn’t be read.
 {n} files in ~/.ssh Set Up didn’t look in
@@ -7346,6 +7411,7 @@ your own picture
 {} a minute
 {} a second
 {} accounts
+{} ago
 {} ago · click a graph for another moment
 {} and {}
 {} and {} are typing…
@@ -7365,6 +7431,7 @@ your own picture
 {} asks to use {}
 {} asks you to look
 {} asks: {}
+{} at most
 {} at {}
 {} backups
 {} backups and the unfinished one

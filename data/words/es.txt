@@ -117,6 +117,9 @@ No se puede leer /etc/hosts: {}
 1 account
 1 cuenta
 
+1 action
+1 acción
+
 1 couldn’t be cloned
 1 no se pudo clonar
 
@@ -125,6 +128,9 @@ No se puede leer /etc/hosts: {}
 
 1 extent
 1 extensión
+
+1 failed
+1 falló
 
 1 hour
 1 hora
@@ -791,6 +797,9 @@ Acción
 Actions
 Acciones
 
+Actions a Minute
+Acciones por minuto
+
 Activity
 Actividad
 
@@ -808,6 +817,9 @@ No se pudo leer la actividad: {}
 
 Actual Size
 Tamaño real
+
+Actual Size ({} × {})
+Tamaño real ({} × {})
 
 Adapter:
 Adaptador:
@@ -2453,6 +2465,9 @@ Antes
 Before import {}.{}
 Antes de importar {}.{}
 
+Before the first action.
+Antes de la primera acción.
+
 Begin
 Empezar
 
@@ -3372,11 +3387,17 @@ Borrar historial…
 Clear Scrollback
 Borrar historial de desplazamiento
 
+Clear Search
+Borrar búsqueda
+
 Clear copied secrets after:
 Borrar secretos copiados al cabo de:
 
 Clear sky
 Cielo despejado
+
+Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
+¿Borrar el historial de «{}»{}? Se eliminarán definitivamente sus acciones y fotogramas.
 
 Clear {n} Notifications
 one: Borrar {n} notificación
@@ -3816,6 +3837,12 @@ other: Se perdió la conexión hace {n} horas.
 Connection lost {n} minutes ago.
 one: Se perdió la conexión hace {n} minuto.
 other: Se perdió la conexión hace {n} minutos.
+
+Connection lost: {}
+Conexión perdida: {}
+
+Connection to host screen lost.
+Se perdió la conexión con la pantalla del equipo.
 
 Connection:
 Conexión:
@@ -4265,6 +4292,9 @@ No se pudo iniciar
 Couldn’t sync this account. {}
 No se pudo sincronizar esta cuenta. {}
 
+Couldn’t take control: {}
+No se pudo tomar el control: {}
+
 Couldn’t take the approval back: {}
 No se pudo retirar la aprobación: {}
 
@@ -4288,6 +4318,9 @@ No se pudo subir «{}»: {}.
 
 Couldn’t use sudo as {}
 No se pudo usar sudo como {}
+
+Couldn’t verify this screen’s latest activity because its history couldn’t be read.
+No se pudo comprobar la última actividad porque no se pudo leer el historial.
 
 Couldn’t write the shared copy: {}
 No se pudo escribir la copia compartida: {}
@@ -4875,6 +4908,9 @@ Disconnect Google Drive ({})? DiskBackup stops backing up there, and forgets its
 Disconnected
 Desconectado
 
+Disconnected · {}
+Desconectado · {}
+
 Disconnected.
 Desconectado.
 
@@ -5065,6 +5101,9 @@ Ejercicios terminados
 
 Done {}
 Completada: {}
+
+Done.
+Listo.
 
 Done: {}
 Completada: {}
@@ -5850,6 +5889,9 @@ Exportar vídeo…
 Export cancelled.
 Exportación cancelada.
 
+Exporting… {}%
+Exportando… {} %
+
 Export…
 Exportar…
 
@@ -5951,6 +5993,9 @@ other: Falló hace {n} horas
 Failed {n} minutes ago
 one: Falló hace {n} minuto
 other: Falló hace {n} minutos
+
+Failed: {}
+Falló: {}
 
 Fan Out
 Abanico
@@ -6338,6 +6383,9 @@ Carpetas por nombre, archivos por fecha
 
 Folders kept in step
 Carpetas al día
+
+Follow Live
+Seguir en directo
 
 Follow the Look
 Seguir la apariencia
@@ -7118,6 +7166,9 @@ Estado del host:
 
 Host deprovisioned and restored cleanly.
 Host desaprovisionado y restaurado limpiamente.
+
+Host is disconnected
+El equipo está desconectado
 
 Host {} Account
 Cuenta de {} del host
@@ -8424,6 +8475,15 @@ Last day
 Last lines on screen
 Últimas líneas en pantalla
 
+Last seen archived
+Archivado al verse por última vez
+
+Last seen running
+Activo al verse por última vez
+
+Last seen stopped
+Detenido al verse por última vez
+
 Last update failed: {}.
 La última actualización falló: {}.
 
@@ -8447,6 +8507,12 @@ Mensaje siguiente
 
 Later: until more is waiting
 Más tarde: hasta que haya más esperando
+
+Latest
+Última acción
+
+Latest:
+Última acción:
 
 Launch Lead Agent
 Iniciar agente líder
@@ -10251,6 +10317,15 @@ No hay cuentas en el pool. Abre Token Pool para añadir una.
 No accounts yet.
 Aún no hay cuentas.
 
+No action selected.
+Ninguna acción seleccionada.
+
+No actions match.
+Ninguna acción coincide.
+
+No actions yet
+Aún no hay acciones
+
 No active SSH authentication request.
 No hay ninguna solicitud de autenticación SSH activa.
 
@@ -10413,6 +10488,9 @@ No hay ningún teléfono ni cuenta de correo configurados: un teléfono en Telé
 No phone paired
 Ningún teléfono enlazado
 
+No picture from then
+No hay imagen de ese momento
+
 No pool
 Sin pool
 
@@ -10538,6 +10616,9 @@ Ninguno elegido
 
 None connected to Olo yet.
 Ninguno conectado a Olo todavía.
+
+None failed
+No falló ninguna
 
 None found
 Ninguno encontrado
@@ -10877,6 +10958,12 @@ No se encontró nada
 
 Nothing found by that name or address.
 No se encontró nada con ese nombre o dirección.
+
+Nothing has been done on this screen yet.
+Aún no se ha hecho nada en esta pantalla.
+
+Nothing has been done on this screen yet. Its actions show here as an agent takes them.
+Aún no se ha hecho nada en esta pantalla. Las acciones del agente aparecen aquí conforme las realiza.
 
 Nothing has changed yet.
 Todavía no ha cambiado nada.
@@ -11834,6 +11921,9 @@ Abriendo la copia…
 
 Opening the pool’s accounts…
 Abriendo las cuentas del pool…
+
+Opening {}…
+Abriendo {}…
 
 Opening…
 Abriendo…
@@ -13020,6 +13110,9 @@ Leyendo el reloj…
 Reading the folder…
 Leyendo la carpeta…
 
+Reading the history…
+Leyendo el historial…
+
 Reading the index again
 Volviendo a leer el índice
 
@@ -13089,11 +13182,20 @@ Reconectar
 Reconnect Local Clients
 Reconectar clientes locales
 
+Reconnect to it in Olo Rex Client to see this screen again.
+Vuelve a conectar el equipo en Olo Rex Client para ver esta pantalla.
+
 Reconnecting (try {})…
 Reconectando (intento {})…
 
+Reconnecting to {}…
+Reconectando con {}…
+
 Reconnecting. {}
 Reconectando. {}
+
+Reconnecting…
+Reconectando…
 
 Record
 Grabar
@@ -13942,6 +14044,9 @@ En marcha desde hace
 Running for {}
 En marcha desde hace {}
 
+Running now
+En ejecución
+
 Running only
 Solo en marcha
 
@@ -14291,6 +14396,9 @@ Salvapantallas
 Screen is blank.
 La pantalla está en blanco.
 
+Screen name is too long (at most {} bytes).
+El nombre de la pantalla es demasiado largo (máximo de {} bytes).
+
 Screens
 Pantallas
 
@@ -14350,6 +14458,9 @@ Buscar: nombre, comando, user:, state:, kind:
 
 Search: names, CVEs, kind:, severity:, repo:
 Buscar: nombres, CVE, kind:, severity:, repo:
+
+Search: words, kind:, result:, since:
+Buscar: palabras, kind:, result:, since:
 
 Search: words, program:, level:, since:
 Buscar: palabras, program:, level:, since:
@@ -14624,6 +14735,9 @@ Volver a configurar…
 
 Set Up Agent Screens
 Configurar pantallas de agentes
+
+Set Up Agent Screens on this host again to export non-adjacent actions.
+Vuelve a configurar Agent Screens en este equipo para exportar acciones no consecutivas.
 
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
 Para borrar el historial de una pantalla desde aquí, elige de nuevo «Configurar pantallas de agentes» en «{}».
@@ -15029,6 +15143,9 @@ Mostrar en la carpeta
 
 Show in Jobs
 Mostrar en Trabajos
+
+Show in Olo Rex Client
+Mostrar en Olo Rex Client
 
 Show in Tracker
 Mostrar en Tracker
@@ -15531,6 +15648,9 @@ Empezar de nuevo…
 Start Project (Up)
 Iniciar proyecto (Up)
 
+Start Screen
+Iniciar pantalla
+
 Start Terminal Here
 Abrir Terminal aquí
 
@@ -15701,6 +15821,9 @@ Detener tras este paso
 Stop All
 Detener todo
 
+Stop Controlling
+Ceder el control
+
 Stop Ignoring
 Dejar de ignorar
 
@@ -15777,6 +15900,9 @@ Detén {} para actualizar Pantallas de agentes sin interrumpir sesiones activas.
 Stop “{}” updating itself?
 ¿Dejar de actualizar «{}» automáticamente?
 
+Stop “{}”{}? The agent’s programs close and unsaved work is lost. Start Screen opens it again with its history.
+¿Detener «{}»{}? Se cerrarán los programas del agente y se perderá el trabajo sin guardar. Iniciar pantalla vuelve a abrirla con su historial.
+
 Stopped
 Detenido
 
@@ -15852,6 +15978,9 @@ Detiene tu daemon de usuario de Olo Agent Armada sin tocar rex.service ni olo-po
 
 Store
 Almacén
+
+Stream closed: {}
+Transmisión cerrada: {}
 
 Stretch the charge and keep everyday work responsive.
 Alargar la carga y mantener ágil el trabajo diario.
@@ -16135,6 +16264,9 @@ Recuperar
 Take Back…
 Retirar…
 
+Take Control
+Tomar el control
+
 Take Control…
 Tomar el control…
 
@@ -16155,6 +16287,9 @@ Tomar o devolver el control
 
 Taken
 Aceptadas
+
+Taking Control…
+Tomando el control…
 
 Tap
 Toque
@@ -17031,6 +17166,18 @@ El borde derecho
 The screen
 La pantalla
 
+The screen couldn’t be started: {}
+No se pudo iniciar la pantalla: {}
+
+The screen or its connection changed. Try again.
+La pantalla o su conexión ha cambiado. Inténtalo de nuevo.
+
+The screenshot couldn’t be made: {}
+No se pudo hacer la captura: {}
+
+The screenshot “{}” is saved.
+Se guardó la captura «{}».
+
 The server answered {}{}.
 El servidor respondió {}{}.
 
@@ -17150,6 +17297,12 @@ Cambió la carpeta temporal de la subida.
 
 The user session's systemd didn't answer.
 El systemd de la sesión del usuario no respondió.
+
+The video couldn’t be made: {}
+No se pudo crear el vídeo: {}
+
+The video “{}” is saved.
+Se guardó el vídeo «{}».
 
 The voice message couldn’t be recorded ({}).
 No se pudo grabar el mensaje de voz ({}).
@@ -17342,6 +17495,9 @@ Este touchpad
 
 This account has a two-step password.
 Esta cuenta tiene una contraseña en dos pasos.
+
+This action exceeded the host’s size limit and can’t be shown here.
+La acción superó el límite de tamaño del equipo y no se puede mostrar aquí.
 
 This backup was made by a newer Olo.
 Esta copia la hizo un Olo más nuevo.
@@ -17994,6 +18150,9 @@ TrackPoint
 Tracker
 Tracker
 
+Tracker couldn’t show it: {}
+Tracker no pudo mostrarlo: {}
+
 Tracker's Open With ▸ offers these for this kind, in this order.
 Abrir con ▸ de Tracker ofrece estas para este tipo, en este orden.
 
@@ -18515,6 +18674,9 @@ Actualiza Olo en el host para adjuntar archivos a un pin.
 
 Update Olo on the host to place pins.
 Actualiza Olo en el host para colocar pins.
+
+Update Olo on this host to export non-adjacent actions.
+Actualiza Olo en este equipo para exportar acciones no consecutivas.
 
 Update Olo on {}
 Actualiza Olo en {}
@@ -19816,6 +19978,15 @@ No tienes permiso para ver dentro de esta carpeta.
 You don’t have permission to read it in 1Password.
 No tienes permiso para leerlo en 1Password.
 
+You have control
+Tienes el control
+
+You have control of this screen’s pointer and keys.
+Controlas el puntero y el teclado de esta pantalla.
+
+You have control — {}
+Tienes el control: {}
+
 You signed in as {}, not as {}.
 Iniciaste sesión como {}, no como {}.
 
@@ -20186,6 +20357,9 @@ al instante
 
 at {}
 a las {}
+
+at {},{}
+en {},{}
 
 auto approving
 aprobando solo
@@ -20922,6 +21096,9 @@ el {}
 on {} at {}
 el {} a las {}
 
+once
+una vez
+
 one a day for ever
 una al día para siempre
 
@@ -21131,6 +21308,9 @@ ssh, git y otros programas inician sesión con las claves SSH de Passwords, cada
 
 ssh://you@host or host.ts.net
 ssh://usuario@host o host.ts.net
+
+started, pid {}
+iniciado, PID {}
 
 starting
 iniciando
@@ -21360,6 +21540,9 @@ el servidor de ventanas
 the {} didn't get going: {}
 la {} no arrancó: {}
 
+then “{}” in front
+después «{}» al frente
+
 there isn’t one for {}
 no hay ninguno para {}
 
@@ -21436,6 +21619,9 @@ Se alcanzó por ahora el límite de tomorrow.io para tu clave{}
 too large; not read
 demasiado grande; no se leyó
 
+took {} ms
+tardó {} ms
+
 turned off
 desactivado
 
@@ -21474,6 +21660,9 @@ hasta {} ppp
 
 up to {} today
 hasta {} hoy
+
+up {}
+en marcha desde hace {}
 
 update the host first
 actualiza antes el host
@@ -21655,6 +21844,9 @@ other: {n} cuentas añadidas.
 one: {n} cuenta actualizada.
 other: {n} cuentas actualizadas.
 
+{n} actions
+other: {n} acciones
+
 {n} agent screens are running. Click to watch them.
 one: Hay una pantalla de agente en marcha. Haz clic para verla.
 other: Hay {n} pantallas de agentes en marcha. Haz clic para verlas.
@@ -21746,6 +21938,9 @@ other: {n} pasos anteriores completados: haz clic en Reintentar para volver a in
 {n} events
 one: {n} evento
 other: {n} eventos
+
+{n} failed
+other: {n} fallaron
 
 {n} files
 one: {n} archivo
@@ -22271,6 +22466,9 @@ Ajustes de {}…
 {} accounts
 {} cuentas
 
+{} ago
+hace {}
+
 {} ago · click a graph for another moment
 hace {} · haz clic en un gráfico para otro momento
 
@@ -22327,6 +22525,9 @@ Se quedaron en la papelera: {} y {} más.
 
 {} asks: {}
 {} pregunta: {}
+
+{} at most
+{} como máximo
 
 {} at {}
 {} a las {}

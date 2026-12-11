@@ -115,6 +115,9 @@ SSH 키 1개
 1 account
 계정 1개
 
+1 action
+작업 1개
+
 1 couldn’t be cloned
 1개 복제 실패
 
@@ -123,6 +126,9 @@ SSH 키 1개
 
 1 extent
 1 익스텐트
+
+1 failed
+1개 실패
 
 1 hour
 1시간
@@ -787,6 +793,9 @@ Action
 Actions
 동작
 
+Actions a Minute
+분당 작업
+
 Activity
 활동
 
@@ -804,6 +813,9 @@ Activity couldn’t be read: {}
 
 Actual Size
 실제 크기
+
+Actual Size ({} × {})
+실제 크기 ({} × {})
 
 Adapter:
 어댑터:
@@ -2440,6 +2452,9 @@ Before
 Before import {}.{}
 가져오기 전 {}.{}
 
+Before the first action.
+첫 작업 전입니다.
+
 Begin
 시작
 
@@ -3352,11 +3367,17 @@ Clear History…
 Clear Scrollback
 스크롤 기록 지우기
 
+Clear Search
+검색 지우기
+
 Clear copied secrets after:
 복사한 비밀 정보 지우기:
 
 Clear sky
 맑음
+
+Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
+“{}”{}의 기록을 지울까요? 작업과 기록된 프레임이 영구 삭제됩니다.
 
 Clear {n} Notifications
 other: 알림 {n}개 지우기
@@ -3792,6 +3813,12 @@ other: {n}시간 전에 연결이 끊어졌습니다.
 
 Connection lost {n} minutes ago.
 other: {n}분 전에 연결이 끊어졌습니다.
+
+Connection lost: {}
+연결이 끊겼습니다: {}
+
+Connection to host screen lost.
+호스트 화면 연결이 끊겼습니다.
 
 Connection:
 연결:
@@ -4240,6 +4267,9 @@ Couldn’t start
 Couldn’t sync this account. {}
 이 계정을 동기화할 수 없습니다. {}
 
+Couldn’t take control: {}
+제어할 수 없습니다: {}
+
 Couldn’t take the approval back: {}
 승인을 취소할 수 없습니다: {}
 
@@ -4263,6 +4293,9 @@ Couldn’t upload “{}”: {}.
 
 Couldn’t use sudo as {}
 {} 계정으로 sudo를 쓸 수 없음
+
+Couldn’t verify this screen’s latest activity because its history couldn’t be read.
+기록을 읽을 수 없어 이 화면의 최근 활동을 확인하지 못했습니다.
 
 Couldn’t write the shared copy: {}
 공유 사본을 쓸 수 없습니다: {}
@@ -4846,6 +4879,9 @@ Google Drive({}) 연결을 해제할까요? DiskBackup은 이곳으로의 백업
 Disconnected
 연결 끊김
 
+Disconnected · {}
+연결 끊김 · {}
+
 Disconnected.
 연결이 끊어졌습니다.
 
@@ -5031,6 +5067,9 @@ Done with the exercises
 
 Done {}
 완료일: {}
+
+Done.
+완료.
 
 Done: {}
 완료: {}
@@ -5812,6 +5851,9 @@ Export Video…
 Export cancelled.
 내보내기를 취소했습니다.
 
+Exporting… {}%
+내보내는 중… {}%
+
 Export…
 내보내기…
 
@@ -5910,6 +5952,9 @@ other: {n}시간 전 실패
 
 Failed {n} minutes ago
 other: {n}분 전 실패
+
+Failed: {}
+실패: {}
 
 Fan Out
 부채꼴로 펼치기
@@ -6297,6 +6342,9 @@ Folders by Name, Files by Date
 
 Folders kept in step
 동기화하는 폴더
+
+Follow Live
+실시간으로 따라가기
 
 Follow the Look
 모양 따르기
@@ -7077,6 +7125,9 @@ Host Status:
 
 Host deprovisioned and restored cleanly.
 호스트 프로비저닝을 해제하고 깨끗하게 되돌렸습니다.
+
+Host is disconnected
+호스트 연결이 끊겼습니다
 
 Host {} Account
 호스트 {} 계정
@@ -8377,6 +8428,15 @@ Last day
 Last lines on screen
 화면의 마지막 줄
 
+Last seen archived
+마지막 확인 시 보관됨
+
+Last seen running
+마지막 확인 시 실행 중
+
+Last seen stopped
+마지막 확인 시 중지됨
+
 Last update failed: {}.
 마지막 업데이트 실패: {}.
 
@@ -8400,6 +8460,12 @@ Later message
 
 Later: until more is waiting
 나중에: 대기 항목이 더 생길 때까지
+
+Latest
+최근 작업
+
+Latest:
+최근 작업:
 
 Launch Lead Agent
 리드 에이전트 시작
@@ -10204,6 +10270,15 @@ No accounts in the pool. Open Token Pool to add one.
 No accounts yet.
 아직 계정이 없습니다.
 
+No action selected.
+선택한 작업이 없습니다.
+
+No actions match.
+일치하는 작업이 없습니다.
+
+No actions yet
+아직 작업이 없습니다
+
 No active SSH authentication request.
 진행 중인 SSH 인증 요청이 없습니다.
 
@@ -10366,6 +10441,9 @@ No phone or mail account is set up: a phone in Phone, a Google or Fastmail accou
 No phone paired
 페어링된 휴대전화 없음
 
+No picture from then
+해당 시점의 이미지가 없습니다
+
 No pool
 풀 없음
 
@@ -10491,6 +10569,9 @@ None chosen
 
 None connected to Olo yet.
 아직 Olo에 연결된 항목이 없습니다.
+
+None failed
+실패 없음
 
 None found
 찾은 항목 없음
@@ -10830,6 +10911,12 @@ Nothing found
 
 Nothing found by that name or address.
 해당 이름이나 주소를 찾지 못했습니다.
+
+Nothing has been done on this screen yet.
+이 화면에서는 아직 아무 작업도 수행되지 않았습니다.
+
+Nothing has been done on this screen yet. Its actions show here as an agent takes them.
+이 화면에서는 아직 아무 작업도 수행되지 않았습니다. 에이전트가 작업하면 그 내역이 여기에 표시됩니다.
 
 Nothing has changed yet.
 아직 아무것도 바뀌지 않았습니다.
@@ -11787,6 +11874,9 @@ Opening the backup…
 
 Opening the pool’s accounts…
 풀의 계정을 여는 중…
+
+Opening {}…
+{} 여는 중…
 
 Opening…
 여는 중…
@@ -12970,6 +13060,9 @@ Reading the clock…
 Reading the folder…
 폴더를 읽는 중…
 
+Reading the history…
+기록을 읽는 중…
+
 Reading the index again
 색인 다시 읽는 중
 
@@ -13039,11 +13132,20 @@ Reconnect
 Reconnect Local Clients
 로컬 클라이언트 다시 연결
 
+Reconnect to it in Olo Rex Client to see this screen again.
+이 화면을 다시 보려면 Olo Rex Client에서 호스트에 다시 연결하세요.
+
 Reconnecting (try {})…
 다시 연결 중({}회차)…
 
+Reconnecting to {}…
+{}에 다시 연결하는 중…
+
 Reconnecting. {}
 다시 연결 중. {}
+
+Reconnecting…
+다시 연결하는 중…
 
 Record
 기록 시작
@@ -13891,6 +13993,9 @@ Running for
 Running for {}
 {} 동안 실행 중
 
+Running now
+실행 중
+
 Running only
 실행 중만
 
@@ -14236,6 +14341,9 @@ Screen Saver
 Screen is blank.
 화면이 비어 있습니다.
 
+Screen name is too long (at most {} bytes).
+화면 이름이 너무 깁니다(최대 {}바이트).
+
 Screens
 화면
 
@@ -14295,6 +14403,9 @@ Search: name, command, user:, state:, kind:
 
 Search: names, CVEs, kind:, severity:, repo:
 검색: 이름, CVE, kind:, severity:, repo:
+
+Search: words, kind:, result:, since:
+검색: 단어, kind:, result:, since:
 
 Search: words, program:, level:, since:
 검색: 단어, program:, level:, since:
@@ -14568,6 +14679,9 @@ Set Up Again…
 
 Set Up Agent Screens
 에이전트 화면 설정
+
+Set Up Agent Screens on this host again to export non-adjacent actions.
+연속되지 않은 작업을 내보내려면 이 호스트에서 Agent Screens를 다시 설정하세요.
 
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
 여기서 화면 기록을 지우려면 “{}”에서 “에이전트 화면 설정”를 다시 선택하세요.
@@ -14973,6 +15087,9 @@ Show in Folder
 
 Show in Jobs
 작업에서 보기
+
+Show in Olo Rex Client
+Olo Rex Client에서 보기
 
 Show in Tracker
 Tracker에서 보기
@@ -15475,6 +15592,9 @@ Start Over…
 Start Project (Up)
 프로젝트 시작(Up)
 
+Start Screen
+화면 시작
+
 Start Terminal Here
 여기서 터미널 시작
 
@@ -15643,6 +15763,9 @@ Stop After This Step
 Stop All
 모두 중지
 
+Stop Controlling
+제어 놓기
+
 Stop Ignoring
 무시 해제
 
@@ -15718,6 +15841,9 @@ Stop {} to update Agent Screens without interrupting running sessions.
 Stop “{}” updating itself?
 “{}”의 자동 업데이트를 중지할까요?
 
+Stop “{}”{}? The agent’s programs close and unsaved work is lost. Start Screen opens it again with its history.
+“{}”{}을(를) 중지할까요? 에이전트의 프로그램이 닫히고 저장하지 않은 작업이 사라집니다. 화면 시작을 누르면 기록과 함께 다시 열립니다.
+
 Stopped
 중지됨
 
@@ -15792,6 +15918,9 @@ rex.service나 olo-pool.service는 건드리지 않고 사용자 수준의 Olo A
 
 Store
 저장소
+
+Stream closed: {}
+스트림이 닫혔습니다: {}
 
 Stretch the charge and keep everyday work responsive.
 일상 작업의 반응성을 지키면서 충전을 오래 씁니다.
@@ -16075,6 +16204,9 @@ Take Back
 Take Back…
 되돌리기…
 
+Take Control
+제어권 가져오기
+
 Take Control…
 제어권 가져오기…
 
@@ -16095,6 +16227,9 @@ Take or give back control
 
 Taken
 채택됨
+
+Taking Control…
+제어권을 가져오는 중…
 
 Tap
 탭
@@ -16966,6 +17101,18 @@ The right edge
 The screen
 화면
 
+The screen couldn’t be started: {}
+화면을 시작하지 못했습니다: {}
+
+The screen or its connection changed. Try again.
+화면이나 연결이 바뀌었습니다. 다시 시도하세요.
+
+The screenshot couldn’t be made: {}
+화면을 캡처하지 못했습니다: {}
+
+The screenshot “{}” is saved.
+화면 캡처 “{}”을(를) 저장했습니다.
+
 The server answered {}{}.
 서버 응답: {}{}.
 
@@ -17085,6 +17232,12 @@ The upload’s temporary folder changed.
 
 The user session's systemd didn't answer.
 사용자 세션의 systemd가 응답하지 않았습니다.
+
+The video couldn’t be made: {}
+동영상을 만들지 못했습니다: {}
+
+The video “{}” is saved.
+동영상 “{}”을(를) 저장했습니다.
 
 The voice message couldn’t be recorded ({}).
 음성 메시지를 녹음할 수 없습니다({}).
@@ -17277,6 +17430,9 @@ This Touchpad
 
 This account has a two-step password.
 2단계 인증 암호가 설정된 계정입니다.
+
+This action exceeded the host’s size limit and can’t be shown here.
+이 작업은 호스트의 크기 한도를 초과해 여기에 표시할 수 없습니다.
 
 This backup was made by a newer Olo.
 더 최신 Olo에서 만든 백업입니다.
@@ -17917,6 +18073,9 @@ TrackPoint
 Tracker
 Tracker
 
+Tracker couldn’t show it: {}
+Tracker에서 표시하지 못했습니다: {}
+
 Tracker's Open With ▸ offers these for this kind, in this order.
 Tracker의 ‘다음으로 열기’에서 이 종류의 파일을 열 앱을 다음 순서로 제안합니다.
 
@@ -18438,6 +18597,9 @@ Update Olo on the host to attach files to a pin.
 
 Update Olo on the host to place pins.
 핀을 배치하려면 호스트의 Olo를 업데이트하세요.
+
+Update Olo on this host to export non-adjacent actions.
+연속되지 않은 작업을 내보내려면 이 호스트에서 Olo를 업데이트하세요.
 
 Update Olo on {}
 {}의 Olo를 업데이트하세요
@@ -19738,6 +19900,15 @@ You don't have permission to see inside this folder.
 You don’t have permission to read it in 1Password.
 1Password에서 이 항목을 읽을 권한이 없습니다.
 
+You have control
+제어권을 가지고 있습니다
+
+You have control of this screen’s pointer and keys.
+이 화면의 포인터와 키보드를 제어합니다.
+
+You have control — {}
+제어권을 가지고 있습니다: {}
+
 You signed in as {}, not as {}.
 {1}이(가) 아니라 {0}(으)로 로그인했습니다.
 
@@ -20103,6 +20274,9 @@ at once
 
 at {}
 {}에
+
+at {},{}
+좌표 {},{}
 
 auto approving
 자동 승인 중
@@ -20833,6 +21007,9 @@ on {}
 on {} at {}
 {}에서 {}
 
+once
+한 번
+
 one a day for ever
 하루 하나씩 계속 보관
 
@@ -21036,6 +21213,9 @@ ssh, git 등에서 Passwords의 SSH 키로 로그인합니다. 프로그램마�
 
 ssh://you@host or host.ts.net
 ssh://you@host 또는 host.ts.net
+
+started, pid {}
+시작됨, PID {}
 
 starting
 시작 중
@@ -21262,6 +21442,9 @@ the window server
 the {} didn't get going: {}
 {} 시작 실패: {}
 
+then “{}” in front
+이후 “{}”이(가) 맨 앞에 표시됨
+
 there isn’t one for {}
 {}용 도우미가 없습니다
 
@@ -21337,6 +21520,9 @@ tomorrow.io’s limit for your key is reached for now{}
 too large; not read
 너무 커서 읽지 않음
 
+took {} ms
+{}밀리초 소요
+
 turned off
 꺼짐
 
@@ -21375,6 +21561,9 @@ up to {} dpi
 
 up to {} today
 오늘 최고 {}
+
+up {}
+실행 시간 {}
 
 update the host first
 먼저 호스트 업데이트
@@ -21541,6 +21730,9 @@ other: 계정 {n}개를 추가했습니다.
 {n} accounts updated.
 other: 계정 {n}개를 업데이트했습니다.
 
+{n} actions
+other: 작업 {n}개
+
 {n} agent screens are running. Click to watch them.
 other: 에이전트 화면 {n}개가 실행 중입니다. 클릭해서 보세요.
 
@@ -21609,6 +21801,9 @@ other: 이전 단계 {n}개가 완료되었습니다 — ‘다시 시도’를 
 
 {n} events
 other: 일정 {n}개
+
+{n} failed
+other: {n}개 실패
 
 {n} files
 other: 파일 {n}개
@@ -22042,6 +22237,9 @@ other: {n}개 작업 중
 {} accounts
 계정 {}개
 
+{} ago
+{} 전
+
 {} ago · click a graph for another moment
 {} 전 · 그래프를 클릭해 다른 시점 보기
 
@@ -22098,6 +22296,9 @@ other: {n}개 작업 중
 
 {} asks: {}
 {}의 질문: {}
+
+{} at most
+최대 {}
 
 {} at {}
 {} {}

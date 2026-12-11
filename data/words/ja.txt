@@ -115,6 +115,9 @@ SSH鍵 1個
 1 account
 1アカウント
 
+1 action
+1 件の操作
+
 1 couldn’t be cloned
 1件クローンできませんでした
 
@@ -123,6 +126,9 @@ SSH鍵 1個
 
 1 extent
 1 エクステント
+
+1 failed
+1 件失敗
 
 1 hour
 1時間
@@ -787,6 +793,9 @@ Action
 Actions
 操作
 
+Actions a Minute
+1 分あたりの操作
+
 Activity
 アクティビティ
 
@@ -804,6 +813,9 @@ Activity couldn’t be read: {}
 
 Actual Size
 実際のサイズ
+
+Actual Size ({} × {})
+実際のサイズ（{} × {}）
 
 Adapter:
 アダプター:
@@ -2440,6 +2452,9 @@ Before
 Before import {}.{}
 インポート前 {}。{}
 
+Before the first action.
+最初の操作の前です。
+
 Begin
 開始
 
@@ -3352,11 +3367,17 @@ Clear History…
 Clear Scrollback
 スクロール履歴を消去
 
+Clear Search
+検索を消去
+
 Clear copied secrets after:
 コピーした秘密情報を消去するまでの時間:
 
 Clear sky
 快晴
+
+Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
+「{}」{}の履歴を消去しますか？操作と記録された画像は完全に削除されます。
 
 Clear {n} Notifications
 other: {n}件の通知を消去
@@ -3792,6 +3813,12 @@ other: {n}時間前に接続が切れました。
 
 Connection lost {n} minutes ago.
 other: {n}分前に接続が切れました。
+
+Connection lost: {}
+接続が切れました：{}
+
+Connection to host screen lost.
+ホストの画面への接続が切れました。
 
 Connection:
 接続:
@@ -4240,6 +4267,9 @@ Couldn’t start
 Couldn’t sync this account. {}
 このアカウントを同期できませんでした。{}
 
+Couldn’t take control: {}
+操作を開始できませんでした：{}
+
 Couldn’t take the approval back: {}
 許可を取り消せません：{}
 
@@ -4263,6 +4293,9 @@ Couldn’t upload “{}”: {}.
 
 Couldn’t use sudo as {}
 {} としてsudoを使えませんでした
+
+Couldn’t verify this screen’s latest activity because its history couldn’t be read.
+履歴を読み込めなかったため、この画面の最新の動作を確認できませんでした。
 
 Couldn’t write the shared copy: {}
 共有コピーを書き込めません：{}
@@ -4846,6 +4879,9 @@ Google Drive（{}）を切断しますか？ DiskBackupはここへのバック�
 Disconnected
 切断済み
 
+Disconnected · {}
+切断 · {}
+
 Disconnected.
 切断されました。
 
@@ -5031,6 +5067,9 @@ Done with the exercises
 
 Done {}
 完了日：{}
+
+Done.
+完了。
 
 Done: {}
 完了：{}
@@ -5812,6 +5851,9 @@ Export Video…
 Export cancelled.
 書き出しをキャンセルしました。
 
+Exporting… {}%
+書き出し中… {}%
+
 Export…
 エクスポート…
 
@@ -5910,6 +5952,9 @@ other: {n}時間前に失敗
 
 Failed {n} minutes ago
 other: {n}分前に失敗
+
+Failed: {}
+失敗：{}
 
 Fan Out
 扇状に並べる
@@ -6297,6 +6342,9 @@ Folders by Name, Files by Date
 
 Folders kept in step
 同期するフォルダー
+
+Follow Live
+ライブを追う
 
 Follow the Look
 外観に従う
@@ -7077,6 +7125,9 @@ Host Status:
 
 Host deprovisioned and restored cleanly.
 ホストのプロビジョニングを解除し、きれいに元に戻しました。
+
+Host is disconnected
+ホストは切断されています
 
 Host {} Account
 ホストの {} アカウント
@@ -8377,6 +8428,15 @@ Last day
 Last lines on screen
 画面の最後の行
 
+Last seen archived
+最終確認時はアーカイブ済み
+
+Last seen running
+最終確認時は実行中
+
+Last seen stopped
+最終確認時は停止中
+
 Last update failed: {}.
 前回の更新に失敗しました: {}。
 
@@ -8400,6 +8460,12 @@ Later message
 
 Later: until more is waiting
 保留：次の項目が届くまで
+
+Latest
+最新の操作
+
+Latest:
+最新の操作：
 
 Launch Lead Agent
 リードエージェントを起動
@@ -10204,6 +10270,15 @@ No accounts in the pool. Open Token Pool to add one.
 No accounts yet.
 まだアカウントがありません。
 
+No action selected.
+操作が選ばれていません。
+
+No actions match.
+該当する操作はありません。
+
+No actions yet
+操作はまだありません
+
 No active SSH authentication request.
 処理待ちのSSH認証要求はありません。
 
@@ -10366,6 +10441,9 @@ No phone or mail account is set up: a phone in Phone, a Google or Fastmail accou
 No phone paired
 ペアリングされた電話がありません
 
+No picture from then
+その時点の画像はありません
+
 No pool
 プールなし
 
@@ -10491,6 +10569,9 @@ None chosen
 
 None connected to Olo yet.
 Oloに接続済みのものはありません。
+
+None failed
+失敗なし
 
 None found
 見つかりません
@@ -10830,6 +10911,12 @@ Nothing found
 
 Nothing found by that name or address.
 その名前や住所に一致する場所がありません。
+
+Nothing has been done on this screen yet.
+この画面ではまだ何も行われていません。
+
+Nothing has been done on this screen yet. Its actions show here as an agent takes them.
+この画面ではまだ何も行われていません。エージェントが操作すると、その内容がここに表示されます。
 
 Nothing has changed yet.
 まだ何も変更されていません。
@@ -11787,6 +11874,9 @@ Opening the backup…
 
 Opening the pool’s accounts…
 プールのアカウントを開いています…
+
+Opening {}…
+{} を開いています…
 
 Opening…
 開いています…
@@ -12970,6 +13060,9 @@ Reading the clock…
 Reading the folder…
 フォルダを読み込み中…
 
+Reading the history…
+履歴を読み込んでいます…
+
 Reading the index again
 インデックスを再読み込み中
 
@@ -13039,11 +13132,20 @@ Reconnect
 Reconnect Local Clients
 ローカルクライアントを再接続
 
+Reconnect to it in Olo Rex Client to see this screen again.
+この画面を再表示するには、Olo Rex Client でホストに再接続してください。
+
 Reconnecting (try {})…
 再接続中（{}回目）…
 
+Reconnecting to {}…
+{} に再接続しています…
+
 Reconnecting. {}
 再接続中。{}
+
+Reconnecting…
+再接続しています…
 
 Record
 録音
@@ -13891,6 +13993,9 @@ Running for
 Running for {}
 稼働時間：{}
 
+Running now
+実行中
+
 Running only
 実行中のみ
 
@@ -14236,6 +14341,9 @@ Screen Saver
 Screen is blank.
 画面は空白です。
 
+Screen name is too long (at most {} bytes).
+画面名が長すぎます（最大 {} バイト）。
+
 Screens
 画面
 
@@ -14295,6 +14403,9 @@ Search: name, command, user:, state:, kind:
 
 Search: names, CVEs, kind:, severity:, repo:
 検索：パッケージ名、CVE、kind:、severity:、repo:
+
+Search: words, kind:, result:, since:
+検索：語句、kind:、result:、since:
 
 Search: words, program:, level:, since:
 検索：語句、program:、level:、since:
@@ -14568,6 +14679,9 @@ Set Up Again…
 
 Set Up Agent Screens
 エージェント画面を設定
+
+Set Up Agent Screens on this host again to export non-adjacent actions.
+連続していない操作を書き出すには、このホストで Agent Screens を再設定してください。
 
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
 ここから画面の履歴を消去するには、「{}」でもう一度「エージェント画面を設定」を選んでください。
@@ -14973,6 +15087,9 @@ Show in Folder
 
 Show in Jobs
 ジョブで表示
+
+Show in Olo Rex Client
+Olo Rex Client で表示
 
 Show in Tracker
 Trackerで表示
@@ -15475,6 +15592,9 @@ Start Over…
 Start Project (Up)
 プロジェクトを開始（Up）
 
+Start Screen
+画面を開始
+
 Start Terminal Here
 ここで端末を起動
 
@@ -15643,6 +15763,9 @@ Stop After This Step
 Stop All
 すべて停止
 
+Stop Controlling
+操作を終了
+
 Stop Ignoring
 無視を解除
 
@@ -15718,6 +15841,9 @@ Stop {} to update Agent Screens without interrupting running sessions.
 Stop “{}” updating itself?
 「{}」の自動更新を停止しますか？
 
+Stop “{}”{}? The agent’s programs close and unsaved work is lost. Start Screen opens it again with its history.
+「{}」{}を停止しますか？エージェントのプログラムが閉じ、未保存の作業は失われます。「画面を開始」で履歴とともに開き直せます。
+
 Stopped
 停止中
 
@@ -15792,6 +15918,9 @@ rex.service と olo-pool.service には触れずに、ユーザーレベルの O
 
 Store
 保存領域
+
+Stream closed: {}
+ストリームが終了しました：{}
 
 Stretch the charge and keep everyday work responsive.
 ふだんの作業の軽快さを保ちながら充電を長持ちさせます。
@@ -16075,6 +16204,9 @@ Take Back
 Take Back…
 取り消す…
 
+Take Control
+操作を引き継ぐ
+
 Take Control…
 操作する…
 
@@ -16095,6 +16227,9 @@ Take or give back control
 
 Taken
 採用した候補
+
+Taking Control…
+操作を引き継いでいます…
 
 Tap
 タップ
@@ -16966,6 +17101,18 @@ The right edge
 The screen
 画面
 
+The screen couldn’t be started: {}
+画面を開始できませんでした：{}
+
+The screen or its connection changed. Try again.
+画面または接続が変わりました。もう一度お試しください。
+
+The screenshot couldn’t be made: {}
+スクリーンショットを撮影できませんでした：{}
+
+The screenshot “{}” is saved.
+スクリーンショット「{}」を保存しました。
+
 The server answered {}{}.
 サーバーの応答：{}{}。
 
@@ -17085,6 +17232,12 @@ The upload’s temporary folder changed.
 
 The user session's systemd didn't answer.
 ユーザーセッションのsystemdが応答しませんでした。
+
+The video couldn’t be made: {}
+動画を作成できませんでした：{}
+
+The video “{}” is saved.
+動画「{}」を保存しました。
 
 The voice message couldn’t be recorded ({}).
 音声メッセージを録音できませんでした（{}）。
@@ -17277,6 +17430,9 @@ This Touchpad
 
 This account has a two-step password.
 このアカウントは2段階認証のパスワードを使用しています。
+
+This action exceeded the host’s size limit and can’t be shown here.
+この操作はホストのサイズ上限を超えたため、ここでは表示できません。
 
 This backup was made by a newer Olo.
 このバックアップは新しいバージョンのOloで作成されています。
@@ -17917,6 +18073,9 @@ TrackPoint
 Tracker
 Tracker
 
+Tracker couldn’t show it: {}
+Tracker で表示できませんでした：{}
+
 Tracker's Open With ▸ offers these for this kind, in this order.
 Trackerの「このアプリで開く」には、この種類に対応するアプリがこの順序で表示されます。
 
@@ -18438,6 +18597,9 @@ Update Olo on the host to attach files to a pin.
 
 Update Olo on the host to place pins.
 ピンを配置するには、ホストの Olo を更新してください。
+
+Update Olo on this host to export non-adjacent actions.
+連続していない操作を書き出すには、このホストの Olo を更新してください。
 
 Update Olo on {}
 {}の Olo を更新してください
@@ -19738,6 +19900,15 @@ You don't have permission to see inside this folder.
 You don’t have permission to read it in 1Password.
 1Passwordでこの項目を読む権限がありません。
 
+You have control
+操作を引き継いでいます
+
+You have control of this screen’s pointer and keys.
+この画面のポインターとキーボードを操作できます。
+
+You have control — {}
+操作を引き継いでいます：{}
+
 You signed in as {}, not as {}.
 {1}ではなく{0}としてサインインしました。
 
@@ -20103,6 +20274,9 @@ at once
 
 at {}
 {}時点
+
+at {},{}
+位置 {},{}
 
 auto approving
 自動承認中
@@ -20833,6 +21007,9 @@ on {}
 on {} at {}
 {}の{}
 
+once
+1 回
+
 one a day for ever
 毎日1件を無期限に保存
 
@@ -21036,6 +21213,9 @@ sshやgitなどがPasswordsのSSH鍵で認証します。各プログラムの�
 
 ssh://you@host or host.ts.net
 ssh://you@host または host.ts.net
+
+started, pid {}
+開始、PID {}
 
 starting
 起動中
@@ -21262,6 +21442,9 @@ the window server
 the {} didn't get going: {}
 {}が起動しませんでした：{}
 
+then “{}” in front
+次に「{}」が前面に
+
 there isn’t one for {}
 {}向けはありません
 
@@ -21337,6 +21520,9 @@ tomorrow.ioのキーの利用上限に達しました{}
 too large; not read
 大きすぎるため読み込みません
 
+took {} ms
+{} ミリ秒かかりました
+
 turned off
 オフ
 
@@ -21375,6 +21561,9 @@ up to {} dpi
 
 up to {} today
 今日は最大{}
+
+up {}
+稼働時間 {}
 
 update the host first
 先にホストを更新
@@ -21541,6 +21730,9 @@ other: {n}個のアカウントを追加しました。
 {n} accounts updated.
 other: {n}個のアカウントを更新しました。
 
+{n} actions
+other: {n} 件の操作
+
 {n} agent screens are running. Click to watch them.
 other: エージェント画面が{n}個動作中です。クリックすると様子を見られます。
 
@@ -21609,6 +21801,9 @@ other: 前の手順が {n} 件完了しました — 「再試行」をクリッ
 
 {n} events
 other: {n}件の予定
+
+{n} failed
+other: {n} 件失敗
 
 {n} files
 other: {n}個のファイル
@@ -22042,6 +22237,9 @@ other: {n} 作業中
 {} accounts
 {}アカウント
 
+{} ago
+{}前
+
 {} ago · click a graph for another moment
 {}前 · グラフをクリックして時点を選択
 
@@ -22098,6 +22296,9 @@ other: {n} 作業中
 
 {} asks: {}
 {} の質問: {}
+
+{} at most
+最大 {}
 
 {} at {}
 {} {}

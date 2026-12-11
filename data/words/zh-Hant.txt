@@ -115,6 +115,9 @@ other: 另有 {n} 項
 1 account
 1 個帳號
 
+1 action
+1 項操作
+
 1 couldn’t be cloned
 有 1 個無法複製
 
@@ -123,6 +126,9 @@ other: 另有 {n} 項
 
 1 extent
 1 個分段
+
+1 failed
+1 項失敗
 
 1 hour
 1 小時
@@ -787,6 +793,9 @@ Action
 Actions
 操作
 
+Actions a Minute
+每分鐘操作數
+
 Activity
 活動
 
@@ -804,6 +813,9 @@ Activity couldn’t be read: {}
 
 Actual Size
 實際大小
+
+Actual Size ({} × {})
+實際大小（{} × {}）
 
 Adapter:
 轉接器：
@@ -2440,6 +2452,9 @@ Before
 Before import {}.{}
 匯入前 {}。{}
 
+Before the first action.
+第一項操作之前。
+
 Begin
 開始
 
@@ -3352,11 +3367,17 @@ Clear History…
 Clear Scrollback
 清除回溯緩衝區
 
+Clear Search
+清除搜尋
+
 Clear copied secrets after:
 清除已複製機密資料的延遲：
 
 Clear sky
 晴天
+
+Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
+清除「{}」{}的歷史記錄？其操作和錄製的畫面將永久刪除。
 
 Clear {n} Notifications
 other: 清除 {n} 則通知
@@ -3792,6 +3813,12 @@ other: {n} 小時前中斷連線。
 
 Connection lost {n} minutes ago.
 other: {n} 分鐘前中斷連線。
+
+Connection lost: {}
+連線已中斷：{}
+
+Connection to host screen lost.
+與主機螢幕的連線已中斷。
 
 Connection:
 連線：
@@ -4240,6 +4267,9 @@ Couldn’t start
 Couldn’t sync this account. {}
 無法同步此帳號。{}
 
+Couldn’t take control: {}
+無法接管操作：{}
+
 Couldn’t take the approval back: {}
 無法撤銷授權：{}
 
@@ -4263,6 +4293,9 @@ Couldn’t upload “{}”: {}.
 
 Couldn’t use sudo as {}
 無法以 {} 身分使用 sudo
+
+Couldn’t verify this screen’s latest activity because its history couldn’t be read.
+無法讀取歷史記錄，因此無法確認此螢幕的最新活動。
 
 Couldn’t write the shared copy: {}
 無法寫入共享副本：{}
@@ -4846,6 +4879,9 @@ Disconnect Google Drive ({})? DiskBackup stops backing up there, and forgets its
 Disconnected
 已中斷連線
 
+Disconnected · {}
+已中斷連線 · {}
+
 Disconnected.
 已中斷連線。
 
@@ -5031,6 +5067,9 @@ Done with the exercises
 
 Done {}
 完成時間：{}
+
+Done.
+已完成。
 
 Done: {}
 已完成：{}
@@ -5812,6 +5851,9 @@ Export Video…
 Export cancelled.
 已取消匯出。
 
+Exporting… {}%
+正在匯出… {}%
+
 Export…
 匯出…
 
@@ -5910,6 +5952,9 @@ other: {n} 小時前失敗
 
 Failed {n} minutes ago
 other: {n} 分鐘前失敗
+
+Failed: {}
+失敗：{}
 
 Fan Out
 扇形排列
@@ -6297,6 +6342,9 @@ Folders by Name, Files by Date
 
 Folders kept in step
 同步的資料夾
+
+Follow Live
+跟隨即時畫面
 
 Follow the Look
 跟隨外觀
@@ -7077,6 +7125,9 @@ Host Status:
 
 Host deprovisioned and restored cleanly.
 主機已取消配置，並已乾淨地還原。
+
+Host is disconnected
+主機已中斷連線
 
 Host {} Account
 主機的 {} 帳號
@@ -8377,6 +8428,15 @@ Last day
 Last lines on screen
 畫面最後幾行
 
+Last seen archived
+上次查看時已封存
+
+Last seen running
+上次查看時正在執行
+
+Last seen stopped
+上次查看時已停止
+
 Last update failed: {}.
 上次更新失敗：{}。
 
@@ -8400,6 +8460,12 @@ Later message
 
 Later: until more is waiting
 稍後：等待更多項目
+
+Latest
+最新操作
+
+Latest:
+最新操作：
 
 Launch Lead Agent
 啟動主導代理
@@ -10204,6 +10270,15 @@ No accounts in the pool. Open Token Pool to add one.
 No accounts yet.
 還沒有帳號。
 
+No action selected.
+未選取操作。
+
+No actions match.
+沒有相符的操作。
+
+No actions yet
+暫無操作
+
 No active SSH authentication request.
 目前沒有作用中的 SSH 驗證要求。
 
@@ -10366,6 +10441,9 @@ No phone or mail account is set up: a phone in Phone, a Google or Fastmail accou
 No phone paired
 未配對手機
 
+No picture from then
+沒有該時刻的畫面
+
 No pool
 無 Token Pool
 
@@ -10491,6 +10569,9 @@ None chosen
 
 None connected to Olo yet.
 尚無裝置連線到 Olo。
+
+None failed
+沒有失敗項目
 
 None found
 找不到項目
@@ -10830,6 +10911,12 @@ Nothing found
 
 Nothing found by that name or address.
 找不到這個名稱或地址。
+
+Nothing has been done on this screen yet.
+此螢幕上還沒有任何操作。
+
+Nothing has been done on this screen yet. Its actions show here as an agent takes them.
+此螢幕上還沒有任何操作。代理程式執行操作時，記錄會顯示在這裡。
 
 Nothing has changed yet.
 尚未做任何變更。
@@ -11787,6 +11874,9 @@ Opening the backup…
 
 Opening the pool’s accounts…
 正在打開池的帳號…
+
+Opening {}…
+正在開啟 {}…
 
 Opening…
 正在開啟…
@@ -12970,6 +13060,9 @@ Reading the clock…
 Reading the folder…
 正在讀取資料夾…
 
+Reading the history…
+正在讀取歷史記錄…
+
 Reading the index again
 正在重新讀取索引
 
@@ -13039,11 +13132,20 @@ Reconnect
 Reconnect Local Clients
 重新連接本機用戶端
 
+Reconnect to it in Olo Rex Client to see this screen again.
+請在 Olo Rex Client 中重新連線至主機，以再次查看此螢幕。
+
 Reconnecting (try {})…
 正在重新連線（第 {} 次嘗試）…
 
+Reconnecting to {}…
+正在重新連線至 {}…
+
 Reconnecting. {}
 正在重新連線。{}
+
+Reconnecting…
+正在重新連線…
 
 Record
 錄製
@@ -13891,6 +13993,9 @@ Running for
 Running for {}
 已執行 {}
 
+Running now
+正在執行
+
 Running only
 僅執行中
 
@@ -14236,6 +14341,9 @@ Screen Saver
 Screen is blank.
 畫面為空白。
 
+Screen name is too long (at most {} bytes).
+螢幕名稱過長（最多 {} 位元組）。
+
 Screens
 螢幕
 
@@ -14295,6 +14403,9 @@ Search: name, command, user:, state:, kind:
 
 Search: names, CVEs, kind:, severity:, repo:
 搜尋：名稱、CVE、kind:、severity:、repo:
+
+Search: words, kind:, result:, since:
+搜尋：詞語、kind:、result:、since:
 
 Search: words, program:, level:, since:
 搜尋：文字、program:、level:、since:
@@ -14568,6 +14679,9 @@ Set Up Again…
 
 Set Up Agent Screens
 設定代理螢幕
+
+Set Up Agent Screens on this host again to export non-adjacent actions.
+若要匯出不連續的操作，請在此主機上重新設定 Agent Screens。
 
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
 要從這裡清除螢幕的歷史記錄，請為「{}」再次選擇「設定代理螢幕」。
@@ -14973,6 +15087,9 @@ Show in Folder
 
 Show in Jobs
 在工作中顯示
+
+Show in Olo Rex Client
+在 Olo Rex Client 中顯示
 
 Show in Tracker
 在 Tracker 中顯示
@@ -15475,6 +15592,9 @@ Start Over…
 Start Project (Up)
 啟動專案（Up）
 
+Start Screen
+啟動螢幕
+
 Start Terminal Here
 在此啟動終端機
 
@@ -15643,6 +15763,9 @@ Stop After This Step
 Stop All
 全部停止
 
+Stop Controlling
+交還操作
+
 Stop Ignoring
 不再忽略
 
@@ -15718,6 +15841,9 @@ Stop {} to update Agent Screens without interrupting running sessions.
 Stop “{}” updating itself?
 要停止「{}」自動更新嗎？
 
+Stop “{}”{}? The agent’s programs close and unsaved work is lost. Start Screen opens it again with its history.
+停止「{}」{}？代理程式的應用程式將關閉，未儲存的工作將遺失。「啟動螢幕」可連同歷史記錄重新開啟它。
+
 Stopped
 已停止
 
@@ -15792,6 +15918,9 @@ Stops your user-level Olo Agent Armada daemon without touching rex.service or ol
 
 Store
 儲存區
+
+Stream closed: {}
+串流已關閉：{}
 
 Stretch the charge and keep everyday work responsive.
 延長電量使用時間，同時保持日常工作流暢。
@@ -16075,6 +16204,9 @@ Take Back
 Take Back…
 收回…
 
+Take Control
+接管操作
+
 Take Control…
 接手控制…
 
@@ -16095,6 +16227,9 @@ Take or give back control
 
 Taken
 已採納
+
+Taking Control…
+正在接管操作…
 
 Tap
 輕點
@@ -16966,6 +17101,18 @@ The right edge
 The screen
 螢幕
 
+The screen couldn’t be started: {}
+無法啟動螢幕：{}
+
+The screen or its connection changed. Try again.
+螢幕或其連線已變更。請再試一次。
+
+The screenshot couldn’t be made: {}
+無法擷取螢幕截圖：{}
+
+The screenshot “{}” is saved.
+已儲存螢幕截圖「{}」。
+
 The server answered {}{}.
 伺服器回應：{}{}。
 
@@ -17085,6 +17232,12 @@ The upload’s temporary folder changed.
 
 The user session's systemd didn't answer.
 使用者工作階段的 systemd 未回應。
+
+The video couldn’t be made: {}
+無法製作影片：{}
+
+The video “{}” is saved.
+已儲存影片「{}」。
 
 The voice message couldn’t be recorded ({}).
 無法錄製語音訊息（{}）。
@@ -17277,6 +17430,9 @@ This Touchpad
 
 This account has a two-step password.
 此帳號啟用了兩步驗證密碼。
+
+This action exceeded the host’s size limit and can’t be shown here.
+此操作超出主機的大小限制，無法在此顯示。
 
 This backup was made by a newer Olo.
 此備份由更新版本的 Olo 建立。
@@ -17917,6 +18073,9 @@ TrackPoint
 Tracker
 Tracker
 
+Tracker couldn’t show it: {}
+Tracker 無法顯示它：{}
+
 Tracker's Open With ▸ offers these for this kind, in this order.
 在 Tracker 的「開啟方式」中，此類檔案的候選應用程式按以下順序排列。
 
@@ -18438,6 +18597,9 @@ Update Olo on the host to attach files to a pin.
 
 Update Olo on the host to place pins.
 在主機上更新 Olo 即可放置固定項。
+
+Update Olo on this host to export non-adjacent actions.
+若要匯出不連續的操作，請更新此主機上的 Olo。
 
 Update Olo on {}
 在 {} 上更新 Olo
@@ -19738,6 +19900,15 @@ You don't have permission to see inside this folder.
 You don’t have permission to read it in 1Password.
 您沒有權限在 1Password 中讀取此項。
 
+You have control
+你已接管操作
+
+You have control of this screen’s pointer and keys.
+你已接管此螢幕的指標和鍵盤。
+
+You have control — {}
+你已接管操作：{}
+
 You signed in as {}, not as {}.
 您登入的是 {}，而不是 {}。
 
@@ -20103,6 +20274,9 @@ at once
 
 at {}
 在 {}
+
+at {},{}
+位於 {},{}
 
 auto approving
 自動核准中
@@ -20833,6 +21007,9 @@ on {}
 on {} at {}
 在 {} 上的 {}
 
+once
+一次
+
 one a day for ever
 每天保留一份，永久保留
 
@@ -21036,6 +21213,9 @@ ssh、git 等程式可使用 Passwords 中的 SSH 金鑰登入。每個程式在
 
 ssh://you@host or host.ts.net
 ssh://you@host 或 host.ts.net
+
+started, pid {}
+已啟動，PID {}
 
 starting
 啟動中
@@ -21262,6 +21442,9 @@ the window server
 the {} didn't get going: {}
 {} 未能啟動：{}
 
+then “{}” in front
+隨後「{}」位於前景
+
 there isn’t one for {}
 沒有適用於 {} 的版本
 
@@ -21337,6 +21520,9 @@ tomorrow.io’s limit for your key is reached for now{}
 too large; not read
 過大；未讀取
 
+took {} ms
+耗時 {} 毫秒
+
 turned off
 已關閉
 
@@ -21375,6 +21561,9 @@ up to {} dpi
 
 up to {} today
 今天最高 {}
+
+up {}
+已執行 {}
 
 update the host first
 請先更新主機
@@ -21541,6 +21730,9 @@ other: 已加入 {n} 個帳號。
 {n} accounts updated.
 other: 已更新 {n} 個帳號。
 
+{n} actions
+other: {n} 項操作
+
 {n} agent screens are running. Click to watch them.
 other: 有 {n} 個代理螢幕正在執行。點按查看。
 
@@ -21609,6 +21801,9 @@ other: 之前的 {n} 個步驟已完成 — 按一下「再試一次」重新檢
 
 {n} events
 other: {n} 個行程
+
+{n} failed
+other: {n} 項失敗
 
 {n} files
 other: {n} 個檔案
@@ -22042,6 +22237,9 @@ other: {n} 個工作中
 {} accounts
 {} 個帳號
 
+{} ago
+{}前
+
 {} ago · click a graph for another moment
 {}前 · 點按圖表查看其他時刻
 
@@ -22098,6 +22296,9 @@ other: {n} 個工作中
 
 {} asks: {}
 {} 問：{}
+
+{} at most
+至多 {}
 
 {} at {}
 {} {}

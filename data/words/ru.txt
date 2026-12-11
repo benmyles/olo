@@ -121,6 +121,9 @@ other: Ещё {n}
 1 account
 1 учётная запись
 
+1 action
+1 действие
+
 1 couldn’t be cloned
 1 не удалось клонировать
 
@@ -129,6 +132,9 @@ other: Ещё {n}
 
 1 extent
 1 экстент
+
+1 failed
+1 сбой
 
 1 hour
 1 час
@@ -799,6 +805,9 @@ Action
 Actions
 Действия
 
+Actions a Minute
+Действия в минуту
+
 Activity
 Активность
 
@@ -816,6 +825,9 @@ Activity couldn’t be read: {}
 
 Actual Size
 Фактический размер
+
+Actual Size ({} × {})
+Исходный размер ({} × {})
 
 Adapter:
 Адаптер:
@@ -2479,6 +2491,9 @@ Before
 Before import {}.{}
 До импорта {}.{}
 
+Before the first action.
+До первого действия.
+
 Begin
 Начать
 
@@ -3412,11 +3427,17 @@ Clear History…
 Clear Scrollback
 Очистить историю прокрутки
 
+Clear Search
+Очистить поиск
+
 Clear copied secrets after:
 Очищать скопированные секреты через:
 
 Clear sky
 Ясное небо
+
+Clear the history of “{}”{}? This permanently deletes its actions and recorded frames.
+Очистить историю «{}»{}? Действия и записанные кадры будут удалены навсегда.
 
 Clear {n} Notifications
 one: Очистить {n} уведомление
@@ -3864,6 +3885,12 @@ one: Соединение потеряно {n} минуту назад.
 few: Соединение потеряно {n} минуты назад.
 many: Соединение потеряно {n} минут назад.
 other: Соединение потеряно {n} минуты назад.
+
+Connection lost: {}
+Соединение потеряно: {}
+
+Connection to host screen lost.
+Связь с экраном хоста потеряна.
 
 Connection:
 Соединение:
@@ -4315,6 +4342,9 @@ Couldn’t start
 Couldn’t sync this account. {}
 Не удалось синхронизировать учётную запись. {}
 
+Couldn’t take control: {}
+Не удалось взять управление: {}
+
 Couldn’t take the approval back: {}
 Не удалось отозвать разрешение: {}
 
@@ -4338,6 +4368,9 @@ Couldn’t upload “{}”: {}.
 
 Couldn’t use sudo as {}
 Не удалось использовать sudo как {}
+
+Couldn’t verify this screen’s latest activity because its history couldn’t be read.
+Не удалось проверить последнюю активность экрана, поскольку его история недоступна.
 
 Couldn’t write the shared copy: {}
 Не удалось записать общую копию: {}
@@ -4933,6 +4966,9 @@ Disconnect Google Drive ({})? DiskBackup stops backing up there, and forgets its
 Disconnected
 Отключено
 
+Disconnected · {}
+Нет соединения · {}
+
 Disconnected.
 Отключено.
 
@@ -5133,6 +5169,9 @@ Done with the exercises
 
 Done {}
 Выполнена: {}
+
+Done.
+Готово.
 
 Done: {}
 Выполнено: {}
@@ -5926,6 +5965,9 @@ Export Video…
 Export cancelled.
 Экспорт отменён.
 
+Exporting… {}%
+Экспорт… {} %
+
 Export…
 Экспортировать…
 
@@ -6033,6 +6075,9 @@ one: Сбой {n} минуту назад
 few: Сбой {n} минуты назад
 many: Сбой {n} минут назад
 other: Сбой {n} минуты назад
+
+Failed: {}
+Сбой: {}
 
 Fan Out
 Разложить веером
@@ -6420,6 +6465,9 @@ Folders by Name, Files by Date
 
 Folders kept in step
 Синхронизируемые папки
+
+Follow Live
+Следить вживую
 
 Follow the Look
 Следовать оформлению
@@ -7200,6 +7248,9 @@ Host Status:
 
 Host deprovisioned and restored cleanly.
 Настройка хоста снята, всё чисто восстановлено.
+
+Host is disconnected
+Нет связи с хостом
 
 Host {} Account
 Учётная запись {} на хосте
@@ -8518,6 +8569,15 @@ Last day
 Last lines on screen
 Последние строки на экране
 
+Last seen archived
+При последней проверке был в архиве
+
+Last seen running
+При последней проверке работал
+
+Last seen stopped
+При последней проверке был остановлен
+
 Last update failed: {}.
 Последнее обновление не удалось: {}.
 
@@ -8541,6 +8601,12 @@ Later message
 
 Later: until more is waiting
 Позже, когда появятся новые
+
+Latest
+Последнее действие
+
+Latest:
+Последнее действие:
 
 Launch Lead Agent
 Запустить ведущего агента
@@ -10345,6 +10411,15 @@ No accounts in the pool. Open Token Pool to add one.
 No accounts yet.
 Учётных записей пока нет.
 
+No action selected.
+Действие не выбрано.
+
+No actions match.
+Подходящих действий нет.
+
+No actions yet
+Действий пока нет
+
 No active SSH authentication request.
 Нет активных запросов аутентификации SSH.
 
@@ -10507,6 +10582,9 @@ No phone or mail account is set up: a phone in Phone, a Google or Fastmail accou
 No phone paired
 Нет телефона в паре
 
+No picture from then
+Нет кадра за этот момент
+
 No pool
 Нет пула
 
@@ -10632,6 +10710,9 @@ None chosen
 
 None connected to Olo yet.
 К Olo пока ничего не подключено.
+
+None failed
+Сбоев нет
 
 None found
 Ничего не найдено
@@ -10971,6 +11052,12 @@ Nothing found
 
 Nothing found by that name or address.
 Ничего не найдено по этому имени или адресу.
+
+Nothing has been done on this screen yet.
+На этом экране пока ничего не происходило.
+
+Nothing has been done on this screen yet. Its actions show here as an agent takes them.
+На этом экране пока ничего не происходило. Действия агента будут появляться здесь по мере выполнения.
 
 Nothing has changed yet.
 Пока ничего не изменилось.
@@ -11928,6 +12015,9 @@ Opening the backup…
 
 Opening the pool’s accounts…
 Открываются учётные записи пула…
+
+Opening {}…
+Открывается {}…
 
 Opening…
 Открытие…
@@ -13120,6 +13210,9 @@ Reading the clock…
 Reading the folder…
 Чтение папки…
 
+Reading the history…
+Чтение истории…
+
 Reading the index again
 Повторное чтение индекса
 
@@ -13189,11 +13282,20 @@ Reconnect
 Reconnect Local Clients
 Переподключить локальные клиенты
 
+Reconnect to it in Olo Rex Client to see this screen again.
+Подключитесь к хосту в Olo Rex Client, чтобы снова увидеть этот экран.
+
 Reconnecting (try {})…
 Переподключение (попытка {})…
 
+Reconnecting to {}…
+Повторное подключение к {}…
+
 Reconnecting. {}
 Переподключение. {}
+
+Reconnecting…
+Повторное подключение…
 
 Record
 Записать
@@ -14044,6 +14146,9 @@ Running for
 Running for {}
 Работает {}
 
+Running now
+Сейчас работает
+
 Running only
 Только активные
 
@@ -14401,6 +14506,9 @@ Screen Saver
 Screen is blank.
 Экран пуст.
 
+Screen name is too long (at most {} bytes).
+Имя экрана слишком длинное (не более {} байт).
+
 Screens
 Экраны
 
@@ -14460,6 +14568,9 @@ Search: name, command, user:, state:, kind:
 
 Search: names, CVEs, kind:, severity:, repo:
 Поиск: имена, CVE, kind:, severity:, repo:
+
+Search: words, kind:, result:, since:
+Поиск: слова, kind:, result:, since:
 
 Search: words, program:, level:, since:
 Поиск: слова, program:, level:, since:
@@ -14736,6 +14847,9 @@ Set Up Again…
 
 Set Up Agent Screens
 Настроить экраны агентов
+
+Set Up Agent Screens on this host again to export non-adjacent actions.
+Настройте Agent Screens на этом хосте заново, чтобы экспортировать несмежные действия.
 
 Set Up Agent Screens on “{}” again to clear a screen’s history from here.
 Чтобы очищать историю экрана отсюда, снова выберите «Настроить экраны агентов» для «{}».
@@ -15141,6 +15255,9 @@ Show in Folder
 
 Show in Jobs
 Открыть в Заданиях
+
+Show in Olo Rex Client
+Показать в Olo Rex Client
 
 Show in Tracker
 Показать в Tracker
@@ -15643,6 +15760,9 @@ Start Over…
 Start Project (Up)
 Запустить проект (Up)
 
+Start Screen
+Запустить экран
+
 Start Terminal Here
 Открыть терминал здесь
 
@@ -15817,6 +15937,9 @@ Stop After This Step
 Stop All
 Остановить всё
 
+Stop Controlling
+Отпустить управление
+
 Stop Ignoring
 Перестать игнорировать
 
@@ -15895,6 +16018,9 @@ Stop {} to update Agent Screens without interrupting running sessions.
 Stop “{}” updating itself?
 Прекратить автообновление «{}»?
 
+Stop “{}”{}? The agent’s programs close and unsaved work is lost. Start Screen opens it again with its history.
+Остановить «{}»{}? Программы агента закроются, а несохранённая работа будет потеряна. Кнопка «Запустить экран» снова открывает экран с его историей.
+
 Stopped
 Остановлено
 
@@ -15972,6 +16098,9 @@ Stops your user-level Olo Agent Armada daemon without touching rex.service or ol
 
 Store
 Хранилище
+
+Stream closed: {}
+Поток закрыт: {}
 
 Stretch the charge and keep everyday work responsive.
 Растянуть заряд, сохраняя отзывчивость повседневной работы.
@@ -16255,6 +16384,9 @@ Take Back
 Take Back…
 Отобрать…
 
+Take Control
+Взять управление
+
 Take Control…
 Взять управление…
 
@@ -16275,6 +16407,9 @@ Take or give back control
 
 Taken
 Принято
+
+Taking Control…
+Перехват управления…
 
 Tap
 Касание
@@ -17161,6 +17296,18 @@ The right edge
 The screen
 Экран
 
+The screen couldn’t be started: {}
+Не удалось запустить экран: {}
+
+The screen or its connection changed. Try again.
+Экран или его соединение изменились. Повторите попытку.
+
+The screenshot couldn’t be made: {}
+Не удалось сделать снимок экрана: {}
+
+The screenshot “{}” is saved.
+Снимок экрана «{}» сохранён.
+
 The server answered {}{}.
 Ответ сервера: {}{}.
 
@@ -17280,6 +17427,12 @@ The upload’s temporary folder changed.
 
 The user session's systemd didn't answer.
 Служба systemd пользовательского сеанса не ответила.
+
+The video couldn’t be made: {}
+Не удалось создать видео: {}
+
+The video “{}” is saved.
+Видео «{}» сохранено.
 
 The voice message couldn’t be recorded ({}).
 Не удалось записать голосовое сообщение ({}).
@@ -17472,6 +17625,9 @@ This Touchpad
 
 This account has a two-step password.
 У этой учётной записи настроен пароль для двухэтапной проверки.
+
+This action exceeded the host’s size limit and can’t be shown here.
+Действие превысило ограничение размера на хосте и не может быть показано здесь.
 
 This backup was made by a newer Olo.
 Копия создана в более новой версии Olo.
@@ -18148,6 +18304,9 @@ TrackPoint
 Tracker
 Tracker
 
+Tracker couldn’t show it: {}
+Tracker не смог его показать: {}
+
 Tracker's Open With ▸ offers these for this kind, in this order.
 В меню Tracker «Открыть с помощью» приложения для этого типа файлов перечислены в указанном порядке.
 
@@ -18669,6 +18828,9 @@ Update Olo on the host to attach files to a pin.
 
 Update Olo on the host to place pins.
 Обновите Olo на узле, чтобы размещать пины.
+
+Update Olo on this host to export non-adjacent actions.
+Обновите Olo на этом хосте, чтобы экспортировать несмежные действия.
 
 Update Olo on {}
 Обновите Olo на {}
@@ -19972,6 +20134,15 @@ You don't have permission to see inside this folder.
 You don’t have permission to read it in 1Password.
 У вас нет прав на чтение этой записи в 1Password.
 
+You have control
+Вы управляете экраном
+
+You have control of this screen’s pointer and keys.
+Вы управляете указателем и клавиатурой этого экрана.
+
+You have control — {}
+Вы управляете экраном: {}
+
 You signed in as {}, not as {}.
 Вы вошли как {}, а не как {}.
 
@@ -20352,6 +20523,9 @@ at once
 
 at {}
 в {}
+
+at {},{}
+в точке {},{}
 
 auto approving
 автоодобрение
@@ -21100,6 +21274,9 @@ on {}
 on {} at {}
 на {} в {}
 
+once
+один раз
+
 one a day for ever
 по одной в день бессрочно
 
@@ -21321,6 +21498,9 @@ ssh, git и другие программы могут входить с клю�
 
 ssh://you@host or host.ts.net
 ssh://you@host или host.ts.net
+
+started, pid {}
+запущено, PID {}
 
 starting
 запускается
@@ -21556,6 +21736,9 @@ the window server
 the {} didn't get going: {}
 не удалось запустить {}: {}
 
+then “{}” in front
+затем «{}» на переднем плане
+
 there isn’t one for {}
 для {} его нет
 
@@ -21634,6 +21817,9 @@ tomorrow.io’s limit for your key is reached for now{}
 too large; not read
 слишком большой; не прочитан
 
+took {} ms
+заняло {} мс
+
 turned off
 выключено
 
@@ -21672,6 +21858,9 @@ up to {} dpi
 
 up to {} today
 сегодня до {}
+
+up {}
+работает {}
 
 update the host first
 сначала обновите хост
@@ -21883,6 +22072,12 @@ few: Обновлено {n} учётные записи.
 many: Обновлено {n} учётных записей.
 other: Обновлено {n} учётной записи.
 
+{n} actions
+one: {n} действие
+few: {n} действия
+many: {n} действий
+other: {n} действия
+
 {n} agent screens are running. Click to watch them.
 one: Открыт {n} экран агента. Нажмите для просмотра.
 few: Открыты {n} экрана агентов. Нажмите для просмотра.
@@ -22020,6 +22215,12 @@ one: {n} событие
 few: {n} события
 many: {n} событий
 other: {n} события
+
+{n} failed
+one: {n} сбой
+few: {n} сбоя
+many: {n} сбоев
+other: {n} сбоя
 
 {n} files
 one: {n} файл
@@ -22729,6 +22930,9 @@ Armada удалён: {}
 {} accounts
 Учётных записей: {}
 
+{} ago
+{} назад
+
 {} ago · click a graph for another moment
 {} назад · нажмите на график, чтобы выбрать другое время
 
@@ -22785,6 +22989,9 @@ Armada удалён: {}
 
 {} asks: {}
 {} спрашивает: {}
+
+{} at most
+не более {}
 
 {} at {}
 {} в {}

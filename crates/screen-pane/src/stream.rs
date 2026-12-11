@@ -2062,7 +2062,7 @@ fn run_session(
             break;
         }
         if let Some(err) = protocol_error {
-            let msg = format!("Stream closed: {err}");
+            let msg = olo_kit::tr!("Stream closed: {}", err);
             ctrl.push_event(LiveEvent::Failed(msg.clone()));
             ctrl.push_event(LiveEvent::Status(LiveStatus::Disconnected(msg)));
             break;
@@ -2082,8 +2082,8 @@ fn run_session(
             continue;
         }
         let msg = match io_error {
-            Some(e) => format!("Connection lost: {e}"),
-            None => "Connection to host screen lost.".to_owned(),
+            Some(e) => olo_kit::tr!("Connection lost: {}", e),
+            None => olo_kit::tr!("Connection to host screen lost.").to_owned(),
         };
         ctrl.push_event(LiveEvent::Failed(msg.clone()));
         ctrl.push_event(LiveEvent::Status(LiveStatus::Disconnected(msg)));
