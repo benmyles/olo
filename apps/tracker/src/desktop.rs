@@ -907,13 +907,13 @@ impl View for Desktop {
         // Onto a folder or the Trash, or onto the desktop (into
         // ~/Desktop).
         let over = self.hit(at).and_then(|i| Some((i, &self.item(i)?.entry, self.selected.contains(&i))));
-        let (mut accept, on) = items::item_drop(cx, self.id, o, over, Some(&desktop_dir()));
+        let (mut accept, on) = items::item_drop(self.id, o, over, Some(&desktop_dir()));
         // Icons dragged from here and let go anywhere but on a folder or
         // the Trash: put them there. (Home and the volumes too, which
         // aren't in ~/Desktop: let go on the desktop they were taken as
         // going into it, and Home "can't go inside itself".)
         if on.is_none() && items::from_view(self.id) && self.dragging.is_some() && o.move_ && o.has("text/uri-list") {
-            accept = Some(DropAccept { target: DropTarget::Place.name(), mime: "text/uri-list".into(), action: DragAction::Move });
+            accept = Some(DropAccept { target: DropTarget::Place.name(), mime: "text/uri-list".into(), action: DragAction::Move, allow_copy: false });
         }
         let took = accept.is_some();
         self.drop_on = on.filter(|_| took);

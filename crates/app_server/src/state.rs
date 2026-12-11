@@ -38,7 +38,7 @@ use smithay::{
         wayland_server::{
             Client, Display, DisplayHandle, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
-            protocol::wl_surface::WlSurface,
+            protocol::{wl_data_device_manager::DndAction as WlDndAction, wl_surface::WlSurface},
         },
     },
     utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Time},
@@ -66,7 +66,7 @@ use smithay::{
         security_context::{SecurityContext, SecurityContextHandler, SecurityContextListenerSource, SecurityContextState},
         selection::{
             SelectionHandler,
-            data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus},
+            data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, default_action_chooser, set_data_device_focus},
             primary_selection::{PrimarySelectionHandler, PrimarySelectionState, set_primary_focus},
             wlr_data_control::{DataControlHandler, DataControlState},
         },
@@ -465,6 +465,17 @@ pub struct DndIcon {
 impl<BackendData: Backend> DataDeviceHandler for AnvilState<BackendData> {
     fn data_device_state(&mut self) -> &mut DataDeviceState {
         &mut self.data_device_state
+    }
+
+    fn action_choice(&mut self, available: WlDndAction, preferred: WlDndAction) -> WlDndAction {
+        if preferred == WlDndAction::Move
+            && available.contains(WlDndAction::Move | WlDndAction::Copy)
+            && self.seat.get_keyboard().is_some_and(|keyboard| keyboard.modifier_state().alt)
+        {
+            WlDndAction::Copy
+        } else {
+            default_action_chooser(available, preferred)
+        }
     }
 
     fn selection_without_focus(&mut self, client: &smithay::reexports::wayland_server::Client) -> bool {

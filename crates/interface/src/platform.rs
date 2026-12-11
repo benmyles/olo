@@ -551,6 +551,8 @@ pub struct DropAccept {
     pub mime: String,
     /// How.
     pub action: DragAction,
+    /// The compositor can choose Copy instead of the preferred Move.
+    pub allow_copy: bool,
 }
 
 /// Olo: what was dropped on a window: the part that took it (its name),

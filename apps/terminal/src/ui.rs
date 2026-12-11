@@ -565,7 +565,7 @@ impl View for Shell {
             } else {
                 ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"].into_iter().find(|t| o.types.iter().any(|x| x == t))
             }?;
-            terminal().screen_at(self.id, at).then(|| DropAccept { target: "screen".into(), mime: mime.into(), action: DragAction::Copy })
+            terminal().screen_at(self.id, at).then(|| DropAccept { target: "screen".into(), mime: mime.into(), action: DragAction::Copy, allow_copy: false })
         });
         if self.dropping != over.is_some() {
             self.dropping = over.is_some();

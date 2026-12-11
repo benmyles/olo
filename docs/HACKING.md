@@ -2067,7 +2067,11 @@ and offers actions; where it is dropped picks the type and the action.
   item highlights itself, a view or window outlines itself (2 px,
   keyboard-navigation colour). What's dropped comes to
   `View::dropped` (`Dropped`: target, type, data, action, position;
-  `paths()`, `text()`), its data read off the looper. A window that
+  `paths()`, `text()`), its data read off the looper. A same-filesystem
+  Tracker drop can offer Move and Copy together. App_server chooses Copy
+  when Option is held and sends its final choice before the drop, even
+  if the key changed while the pointer stayed still. Tracker uses that
+  action for the file job. A window that
   only takes files, copied, wherever an element takes them, needs none
   of that: `.on_drop(..)` on the element. Such an element is handed a
   file by its contents too, as a file (`olo_kit::dropped`): a picture

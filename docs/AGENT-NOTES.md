@@ -8548,3 +8548,12 @@ above is of the days before). What met:
   dedicated account run its `olo-rex-link screen install --no-chrome`.
   `tools/dev/host-upgrade` updates only the calling user's `$HOME`, not
   `olo-agent-armada`'s desktop bundle.
+
+## Tracker drag modifiers (2026-12-11)
+
+A drag from one Tracker window to another can leave the keyboard in the
+source window while Wayland sends the offer to the target. Reading
+`WindowCx::modifiers()` at the target used the keys from the last time it
+had keyboard or pointer input. On v2026.12.11 this could move a file
+with Option held, then copy the next file with Option released.
+`tools/dev/test-tracker-dnd` exercises both paths in a headless desktop.

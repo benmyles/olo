@@ -402,6 +402,7 @@ pub struct DragState {
     /// Some(None): nowhere).
     types: Vec<String>,
     source_actions: DndAction,
+    selected_action: Option<crate::DragAction>,
     serial: u32,
     from_us: bool,
     accept: Option<Option<crate::DropAccept>>,
@@ -588,7 +589,8 @@ impl WaylandClientStatePtr {
                         crate::DragAction::Move => DndAction::Move,
                         crate::DragAction::Ask => DndAction::Ask,
                     };
-                    offer.set_actions(action, action);
+                    let allowed = if a.allow_copy { action | DndAction::Copy } else { action };
+                    offer.set_actions(allowed, action);
                 }
             }
             None => {
@@ -891,7 +893,7 @@ impl WaylandClient {
             keyboard_layout: LinuxKeyboardLayout::new(UNKNOWN_KEYBOARD_LAYOUT_NAME),
             keymap_state: None,
             compose_state: None,
-            drag: DragState { data_offer: None, window: None, position: Point::default(), types: Vec::new(), source_actions: DndAction::empty(), serial: 0, from_us: false, accept: None, contents: None },
+            drag: DragState { data_offer: None, window: None, position: Point::default(), types: Vec::new(), source_actions: DndAction::empty(), selected_action: None, serial: 0, from_us: false, accept: None, contents: None },
             drag_out: None,
             click: ClickState { last_click: Instant::now(), last_mouse_button: None, last_location: Point::default(), current_count: 0 },
             repeat: KeyRepeat { characters_per_second: 16, delay: Duration::from_millis(500), current_id: 0, current_keycode: None, current_keystroke: None },
@@ -2428,6 +2430,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                 state.drag.position = position;
                 state.drag.types = types.clone();
                 state.drag.source_actions = source_actions;
+                state.drag.selected_action = None;
                 state.drag.serial = serial;
                 state.drag.from_us = from_us;
                 state.drag.accept = None;
@@ -2572,8 +2575,10 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                     Some(Some(accept)) => {
                         let (types, from_us, position) = (std::mem::take(&mut state.drag.types), state.drag.from_us, state.drag.position);
                         let mime = accept.mime.clone();
+                        let chosen = state.drag.selected_action.take();
+                        let action = if accept.allow_copy && chosen == Some(crate::DragAction::Copy) { crate::DragAction::Copy } else { accept.action };
                         let dropped =
-                            move |data: Vec<u8>| crate::Dropped { target: accept.target.clone(), mime: accept.mime.clone(), data, action: accept.action, position, types: types.clone(), from_us };
+                            move |data: Vec<u8>| crate::Dropped { target: accept.target.clone(), mime: accept.mime.clone(), data, action, position, types: types.clone(), from_us };
                         if from_us {
                             let data = state.drag_out.as_ref().and_then(|out| out.types.iter().find(|(t, _)| *t == mime)).map(|(_, d)| d.to_vec()).unwrap_or_default();
                             data_offer.destroy();
@@ -2675,6 +2680,12 @@ impl Dispatch<wl_data_offer::WlDataOffer, ()> for WaylandClientStatePtr {
             }
             return;
         }
+        if let wl_data_offer::Event::Action { dnd_action } = event {
+            if state.drag.data_offer.as_ref() == Some(data_offer) {
+                state.drag.selected_action = drag_action(dnd_action.into_result().ok());
+            }
+            return;
+        }
         if let wl_data_offer::Event::Offer { mime_type } = event {
             // Drag and drop
             if mime_type == FILE_LIST_MIME_TYPE {
@@ -2688,6 +2699,15 @@ impl Dispatch<wl_data_offer::WlDataOffer, ()> for WaylandClientStatePtr {
                 offer.add_mime_type(mime_type);
             }
         }
+    }
+}
+
+fn drag_action(action: Option<DndAction>) -> Option<crate::DragAction> {
+    match action {
+        Some(DndAction::Copy) => Some(crate::DragAction::Copy),
+        Some(DndAction::Move) => Some(crate::DragAction::Move),
+        Some(DndAction::Ask) => Some(crate::DragAction::Ask),
+        _ => None,
     }
 }
 
@@ -2706,18 +2726,8 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for WaylandClientStatePtr {
                     }
                 }
                 wl_data_source::Event::Action { dnd_action } => {
-                    let a = dnd_action.into_result().unwrap_or(DndAction::empty());
-                    let action = if a.contains(DndAction::Move) {
-                        Some(crate::DragAction::Move)
-                    } else if a.contains(DndAction::Copy) {
-                        Some(crate::DragAction::Copy)
-                    } else if a.contains(DndAction::Ask) {
-                        Some(crate::DragAction::Ask)
-                    } else {
-                        None
-                    };
                     if let Some(d) = &mut state.drag_out {
-                        d.action = action;
+                        d.action = drag_action(dnd_action.into_result().ok());
                     }
                 }
                 // Dropped and taken, or not: over.
