@@ -16,6 +16,10 @@ use olo_armada_proto::{
 };
 use olo_sync::Mutex;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use zeroize::Zeroizing;
+
+use crate::vault::{KEY_FILE, VaultCrypto};
+use crate::vault_store::{MoveReceipt, VaultError, snapshot_of};
 
 /// How long a write waits for another connection's write to end (SQLite's busy timeout)
 /// before it is refused, [`DbError::Busy`]: a bound the daemon keeps.
@@ -76,7 +80,7 @@ const JOB_NOT_ARCHIVED: &str = "json_extract(record_json, '$.archived_at') IS NU
 /// the busy timeout doesn't apply. (The old tree of terminals stayed "terminals" so.)
 /// Nothing but the database's own work is done inside one: no file, no process, no event
 /// told.
-fn write_tx(c: &Connection) -> rusqlite::Result<Transaction<'_>> {
+pub(crate) fn write_tx(c: &Connection) -> rusqlite::Result<Transaction<'_>> {
     Transaction::new_unchecked(c, TransactionBehavior::Immediate)
 }
 
@@ -252,7 +256,7 @@ pub struct FillState {
 }
 
 /// Persisted encrypted Passwords Vault item row (metadata + XChaCha20-Poly1305 ciphertext).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct StoredVaultItem {
     pub summary: VaultItemSummary,
     pub sealed_fields: Vec<u8>,
@@ -2465,6 +2469,60 @@ impl Db {
         Ok(rows)
     }
 
+    /// Move the old store over the service connection supplied by the caller. The daemon must
+    /// stop serving the old Vault before calling this and must keep it stopped during cleanup.
+    /// The legacy key and rows stay in place until the service verifies and commits the move.
+    pub fn move_legacy_vault(&self, submit: impl FnOnce(Zeroizing<[u8; 32]>, &[StoredVaultItem]) -> Result<MoveReceipt, VaultError>) -> Result<(), VaultError> {
+        const CLEANUP: &str = "vault_service_cutover";
+        let dir = self.path.parent().ok_or(VaultError::Invalid("The old Vault has no state directory."))?;
+        let (rows, cleanup_pending) = {
+            let db = self.conn.lock().unwrap();
+            let pending: bool = db.query_row("SELECT EXISTS (SELECT 1 FROM daemon_meta WHERE key = ?1)", [CLEANUP], |row| row.get(0))?;
+            (legacy_vault_rows(&db)?, pending)
+        };
+        let key = match VaultCrypto::load_key(dir) {
+            Ok(key) => Some(key),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && rows.is_empty() => None,
+            Err(e) => return Err(e.into()),
+        };
+        if let Some(key) = key {
+            if !cleanup_pending || !rows.is_empty() {
+                let expected = snapshot_of(&key, &rows)?;
+                let receipt = submit(key, &rows)?;
+                if receipt != expected {
+                    return Err(VaultError::Invalid("The Vault service did not confirm the old items. The old Vault is intact."));
+                }
+                let db = self.conn.lock().unwrap();
+                db.pragma_update(None, "secure_delete", "ON")?;
+                db.pragma_update(None, "synchronous", "FULL")?;
+                let tx = write_tx(&db)?;
+                let current_key = VaultCrypto::load_key(dir)?;
+                let current = snapshot_of(&current_key, &legacy_vault_rows(&tx)?)?;
+                if current != receipt {
+                    return Err(VaultError::Invalid("The old Vault changed during the move. The old Vault is intact."));
+                }
+                tx.execute("DELETE FROM vault_grants", [])?;
+                tx.execute("DELETE FROM vault_items", [])?;
+                tx.execute("INSERT OR REPLACE INTO daemon_meta (key, value) VALUES (?1, '1')", [CLEANUP])?;
+                tx.commit()?;
+            }
+            let db = self.conn.lock().unwrap();
+            if !legacy_vault_rows(&db)?.is_empty() {
+                return Err(VaultError::Invalid("The old Vault changed during cleanup. The old key was kept."));
+            }
+            checkpoint_vault_move(&db)?;
+            db.execute_batch("VACUUM")?;
+            checkpoint_vault_move(&db)?;
+            if let Err(e) = std::fs::remove_file(dir.join(KEY_FILE))
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(e.into());
+            }
+        }
+        std::fs::File::open(dir)?.sync_all()?;
+        Ok(())
+    }
+
     pub fn remove_vault_item(&self, tree_id: &str, item_id: &str) -> Result<bool, DbError> {
         let c = self.conn.lock().unwrap();
         let _ = c.execute("DELETE FROM vault_grants WHERE tree_id = ?1 AND item_id = ?2", params![tree_id, item_id])?;
@@ -2561,6 +2619,18 @@ const VAULT_SHARED_AT: &str = "vault_shared_with_project_at";
 /// An item as listed, from a row whose first eleven columns are
 /// `item_id, tree_id, title, category, url, username, source_op_ref, field_keys_json,
 /// created_by, created_at, updated_at`, and which has `created_by_agent`.
+fn legacy_vault_rows(db: &Connection) -> Result<Vec<StoredVaultItem>, rusqlite::Error> {
+    let mut query = db.prepare(
+        "SELECT item_id, tree_id, title, category, url, username, source_op_ref, field_keys_json, created_by, created_at, updated_at, enc_fields, created_by_agent FROM vault_items ORDER BY tree_id, item_id",
+    )?;
+    query.query_map([], |row| Ok(StoredVaultItem { summary: vault_item_of(row)?, sealed_fields: row.get(11)?, created_by_agent: row.get(12)? }))?.collect()
+}
+
+fn checkpoint_vault_move(db: &Connection) -> Result<(), VaultError> {
+    let busy: i64 = db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))?;
+    if busy == 0 { Ok(()) } else { Err(VaultError::Invalid("Another program held the old Vault database open. Cleanup will resume when the daemon starts again.")) }
+}
+
 fn vault_item_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<VaultItemSummary> {
     let keys_s: String = r.get(7)?;
     Ok(VaultItemSummary {

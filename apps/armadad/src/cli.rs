@@ -472,6 +472,24 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     if args[0] == "daemon" && args.get(1).is_none_or(|a| a.starts_with('-')) {
         return run_daemon_cmd(&args[1..]);
     }
+    if args[0] == "vault-service" {
+        return match crate::vault_service::run() {
+            Ok(()) => 0,
+            Err(why) => {
+                eprintln!("Armada Vault: {why}");
+                1
+            }
+        };
+    }
+    if args[0] == "vault-provision" {
+        return match crate::vault_service::provision() {
+            Ok(()) => 0,
+            Err(why) => {
+                eprintln!("Armada Vault: {why}");
+                1
+            }
+        };
+    }
     if args[0] == "bridge" {
         return run_bridge_cmd(&args[1..]);
     }

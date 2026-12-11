@@ -10,18 +10,7 @@ use olo_ssh_sign::{looks_like_private_key, private_key, public_blob};
 use crate::db::StoredAgent;
 use crate::engine::ArmadaEngine;
 
-/// Of `fields`, the one `name` names: the field whose key it is, else the one field it is
-/// the label of (none where it labels two: which was meant isn't known). (The first by key
-/// or by label was taken: a field labelled "password" ahead of the one keyed so was read,
-/// and typed into a screen, for it.)
-pub(crate) fn field_named(mut fields: Vec<VaultFieldPayload>, name: &str) -> Option<VaultFieldPayload> {
-    if let Some(at) = fields.iter().position(|f| f.key.eq_ignore_ascii_case(name)) {
-        return Some(fields.swap_remove(at));
-    }
-    let mut labelled = fields.into_iter().filter(|f| f.label.eq_ignore_ascii_case(name));
-    let one = labelled.next()?;
-    labelled.next().is_none().then_some(one)
-}
+pub(crate) use crate::vault::field_named;
 
 impl ArmadaEngine {
     /// The fields of item `item_id` of `agent`'s project's Vault, every one (None: the
@@ -85,22 +74,7 @@ impl ArmadaEngine {
     /// Fields as they may be given out: a private SSH key never is (it is used through the
     /// agent's SSH agent); its public key is given in its place.
     pub(crate) fn without_private_keys(fields: Vec<VaultFieldPayload>) -> Vec<VaultFieldPayload> {
-        fields
-            .into_iter()
-            .map(|mut f| {
-                if looks_like_private_key(&f.value) {
-                    let public = olo_ssh_sign::derived(&f.value).map(|d| d.public).unwrap_or_default();
-                    f.key = format!("{}_public", f.key);
-                    f.label = format!("{} (public)", f.label);
-                    // (The private key wiped where it is, then replaced: assigned over, it
-                    // was freed as it was, and only its replacement was wiped.)
-                    let mut private = std::mem::replace(&mut f.value, public);
-                    zeroize::Zeroize::zeroize(&mut private);
-                    f.secret = false;
-                }
-                f
-            })
-            .collect()
+        crate::vault::without_private_keys(fields)
     }
 
     /// The agent a screen is for, as (tree, handle): the agent that started it.

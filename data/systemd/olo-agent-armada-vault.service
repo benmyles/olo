@@ -1,0 +1,22 @@
+[Unit]
+Description=Olo Agent Armada Vault
+
+[Service]
+Type=notify
+User=olo-agent-armada-vault
+ExecStart=/usr/local/libexec/olo-armada/vault-service vault-service
+StateDirectory=olo-agent-armada-vault
+StateDirectoryMode=0700
+RuntimeDirectory=olo-agent-armada-vault
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+LimitCORE=0
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
