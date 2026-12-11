@@ -95,6 +95,12 @@ if [ $MISSING_ONLY = 1 ]; then
     missing_here ${MISSING_SECTIONS[@]+"${MISSING_SECTIONS[@]}"}
     exit 0
 fi
+# Never in a container (a toolbox included), whatever the flags: Olo is
+# installed on the computer itself, which builds in its toolbox by itself.
+if [ -e /run/.containerenv ]; then
+    echo "tools/setup.sh: this is a container: run it on the computer itself (it builds in a toolbox there by itself)" >&2
+    exit 1
+fi
 
 say "This machine"
 [ "$(id -u)" = 0 ] && fail "run this as yourself, not root (it uses sudo when it must)"
@@ -129,17 +135,17 @@ fi
 # Where Olo is built: here, or in a toolbox (the computer then layers
 # only what Olo needs to run).
 TOOLBOX=""
-if [ -e /run/.containerenv ]; then
-    [ "$TOOLBOX_WANTED" = yes ] && fail "this is a container already: run tools/setup.sh on the computer itself"
-elif [ "$TOOLBOX_WANTED" = yes ] || { [ "$TOOLBOX_WANTED" = auto ] && [ $ATOMIC = 1 ] && command -v toolbox > /dev/null 2>&1; }; then
+if [ "$TOOLBOX_WANTED" = yes ] || { [ "$TOOLBOX_WANTED" = auto ] && [ $ATOMIC = 1 ] && command -v toolbox > /dev/null 2>&1; }; then
     command -v toolbox > /dev/null 2>&1 || fail "--toolbox needs toolbox (dnf install toolbox)"
     [[ $release =~ ^[0-9]+$ ]] || fail "Fedora's release isn't known here (VERSION_ID: ${VERSION_ID:-}), so neither is the toolbox's"
     TOOLBOX=${TOOLBOX_NAME:-olo-fedora-$release}
 fi
 if [ -n "$TOOLBOX" ]; then
     ok "built in the toolbox $TOOLBOX (the compilers and dev tools there; this computer gets what Olo runs with)"
+elif [ $ATOMIC = 1 ] && [ "$TOOLBOX_WANTED" = no ]; then
+    ok "an atomic system: everything is layered with rpm-ostree (--no-toolbox)"
 elif [ $ATOMIC = 1 ]; then
-    ok "an atomic system: packages are layered with rpm-ostree"
+    todo "an atomic system without toolbox: everything Olo builds with is layered with rpm-ostree too (with toolbox, it would go in a toolbox)"
 fi
 # A command where Olo is built: in the toolbox, with rustup's tools
 # first, or here.
@@ -151,6 +157,23 @@ in_build() {
     fi
 }
 toolbox_there() { podman container exists "$TOOLBOX" 2> /dev/null; }
+toolbox_running() { [ "$(podman container inspect -f '{{.State.Running}}' "$TOOLBOX" 2> /dev/null)" = true ]; }
+# Whether in_build may run now: always without a toolbox; with one, once
+# it's there, and under --check only while it runs (--check only reports:
+# it never starts a stopped toolbox, nor makes one).
+build_ready() {
+    [ -z "$TOOLBOX" ] && return 0
+    toolbox_there || return 1
+    [ $CHECK = 0 ] || toolbox_running
+}
+# What --check says of a toolbox it didn't look into.
+not_looked() {
+    if ! toolbox_there; then
+        todo "$1: not looked at (no toolbox $TOOLBOX yet)"
+    else
+        todo "$1: not looked at (the toolbox $TOOLBOX is stopped, and --check leaves it so)"
+    fi
+}
 if [ -d /sys/class/drm ]; then
     for card in /sys/class/drm/card[0-9]*; do
         [ -e "$card/device/driver" ] || continue
@@ -176,8 +199,17 @@ if [ -n "$TOOLBOX" ]; then
             toolbox create -y --release "$release" "$TOOLBOX"
         fi
     fi
-    if toolbox_there; then
-        mapfile -t missing < <(in_build bash tools/setup.sh --missing build run dev)
+    if ! build_ready; then
+        toolbox_there && not_looked "what the toolbox has"
+    elif ! probe=$(in_build bash tools/setup.sh --missing build run dev); then
+        if [ $CHECK = 1 ]; then
+            todo "couldn't look into the toolbox $TOOLBOX (toolbox run failed, above)"
+        else
+            fail "couldn't look into the toolbox $TOOLBOX (toolbox run failed, above): try toolbox enter $TOOLBOX"
+        fi
+    else
+        missing=()
+        [ -z "$probe" ] || mapfile -t missing <<< "$probe"
         if [ ${#missing[@]} = 0 ]; then
             ok "the toolbox $TOOLBOX has all ${#NEEDS[@]} things it needs to build"
         elif [ $CHECK = 1 ]; then
@@ -241,7 +273,7 @@ say "Git LFS's files"
 lfs_pointer() { head -c 40 "$1" 2> /dev/null | grep -q '^version https://git-lfs'; }
 MODEL=vendor/deep_filter/models/DeepFilterNet3_onnx.tar.gz
 lfs_missing() {
-    if in_build sh -c 'command -v git-lfs' > /dev/null 2>&1; then
+    if build_ready && in_build sh -c 'command -v git-lfs' > /dev/null 2>&1; then
         # (Counted, not `grep -q`: with pipefail, grep leaving early
         # kills git-lfs with SIGPIPE, and the pipe says nothing's missing.)
         [ "$(in_build git lfs ls-files 2> /dev/null | grep -c '^[0-9a-f]* - ' || true)" != 0 ]
@@ -250,7 +282,11 @@ lfs_missing() {
     fi
 }
 if [ -s "$MODEL" ] && ! lfs_pointer "$MODEL" && ! lfs_missing; then
-    ok "all here ($(in_build git lfs ls-files 2> /dev/null | wc -l) files)"
+    if build_ready; then
+        ok "all here ($(in_build git lfs ls-files 2> /dev/null | wc -l) files)"
+    else
+        ok "here (the voice model, at least)"
+    fi
 elif [ $CHECK = 1 ]; then
     todo "not fetched yet (git lfs install --local && git lfs pull)"
 else
@@ -285,18 +321,22 @@ say "Rust"
 # for every build in this tree. (A distribution's own rustc can't build
 # Olo: it ignores the file.)
 PINNED=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
-if command -v rustup > /dev/null 2>&1 && rustup toolchain list | grep -q "^$PINNED"; then
-    ok "rustc $(rustc --version | awk '{print $2}') ($PINNED)"
+# (Each looked for where Olo is built: in the toolbox, when there's one.)
+build_has() { in_build sh -c "command -v $1" > /dev/null 2>&1; }
+if ! build_ready; then
+    not_looked "Rust $PINNED and jato"
+elif build_has rustup && in_build rustup toolchain list | grep -q "^$PINNED"; then
+    ok "rustc $(in_build rustc --version | awk '{print $2}') ($PINNED)"
 elif [ $CHECK = 1 ]; then
     todo "needs Rust $PINNED through rustup (rust-toolchain.toml)"
 else
-    if ! command -v rustup > /dev/null 2>&1; then
-        in_build sh -c 'command -v rustup-init' > /dev/null 2>&1 || in_build sudo dnf install -y rustup
+    if ! build_has rustup; then
+        build_has rustup-init || in_build sudo dnf install -y rustup
         in_build rustup-init -y --profile minimal --default-toolchain none --no-modify-path
-        . "$HOME/.cargo/env"
+        [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
     fi
     # (No toolchain named: the one rust-toolchain.toml pins, with its
-    # components. rustup lives in ~/.cargo, which the toolbox shares.)
+    # components. rustup lives in ~/.cargo, which a toolbox shares.)
     in_build rustup toolchain install
     ok "rustc $(in_build rustc --version | awk '{print $2}') ($PINNED, rustup, in ~/.cargo)"
 fi
@@ -305,29 +345,33 @@ fi
 # installer uses it when present, then verify both shim and backend.
 shim_ready() {
     local out
-    out=$(jato rust-analyzer shim status 2>/dev/null || true)
+    out=$(in_build jato rust-analyzer shim status 2>/dev/null || true)
     printf '%s\n' "$out" | grep -qE '^Shim[[:space:]]+active at ' && ! printf '%s\n' "$out" | grep -qE '^Backend[[:space:]]+unavailable'
 }
-if ! command -v jato > /dev/null 2>&1 && [ $CHECK = 0 ] && [ -f "$HOME/src/jato/Cargo.toml" ]; then
+if ! build_ready; then
+    :
+elif ! build_has jato && [ $CHECK = 0 ] && [ -f "$HOME/src/jato/Cargo.toml" ]; then
     in_build cargo install --locked --path "$HOME/src/jato" > /dev/null || todo "jato install from ~/src/jato failed; building with cargo"
 fi
-if command -v jato > /dev/null 2>&1; then
-    ok "$(jato --version) (build & test cache)"
+if ! build_ready; then
+    :
+elif build_has jato; then
+    ok "$(in_build jato --version) (build & test cache)"
     if shim_ready; then
         ok "jato rust-analyzer shim active"
     elif [ $CHECK = 1 ]; then
-        ra_status=$(jato rust-analyzer shim status 2>/dev/null || true)
+        ra_status=$(in_build jato rust-analyzer shim status 2>/dev/null || true)
         if printf '%s\n' "$ra_status" | grep -qE '^Backend[[:space:]]+unavailable'; then
             todo "jato rust-analyzer backend unavailable (run \`rustup component add rust-analyzer\` then \`jato rust-analyzer shim install\`)"
         else
             todo "jato rust-analyzer shim isn't installed yet (jato rust-analyzer shim install)"
         fi
     else
-        ra_status=$(jato rust-analyzer shim status 2>/dev/null || true)
+        ra_status=$(in_build jato rust-analyzer shim status 2>/dev/null || true)
         if printf '%s\n' "$ra_status" | grep -qE '^Backend[[:space:]]+unavailable'; then
-            rustup component add rust-analyzer > /dev/null 2>&1 || true
+            in_build rustup component add rust-analyzer > /dev/null 2>&1 || true
         fi
-        ra_out=$(jato rust-analyzer shim install 2>&1 || true)
+        ra_out=$(in_build jato rust-analyzer shim install 2>&1 || true)
         if shim_ready; then
             ok "jato rust-analyzer shim active"
         else

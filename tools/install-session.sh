@@ -56,8 +56,10 @@ TOOLBOX=${OLO_TOOLBOX-}
 if [ -z "${OLO_TOOLBOX+set}" ] && [ -f "$PREFIX/share/olo/toolbox" ]; then
     TOOLBOX=$(cat "$PREFIX/share/olo/toolbox")
 fi
-if [ -n "$TOOLBOX" ] && [ -e /run/.containerenv ]; then
-    echo "This is a container: run tools/install-session.sh on the computer itself (it builds in the toolbox $TOOLBOX)." >&2
+# Never in a container (a toolbox included): Olo is installed on the
+# computer itself, which builds in its toolbox by itself.
+if [ -e /run/.containerenv ]; then
+    echo "This is a container: run tools/install-session.sh on the computer itself${TOOLBOX:+ (it builds in the toolbox $TOOLBOX)}." >&2
     exit 1
 fi
 as_build() {
@@ -79,6 +81,24 @@ else
 fi
 # ...and every app's windows, live (tools/dev/ui-lint).
 [ "${OLO_SKIP_UI_LINT:-}" = 1 ] || as_build /usr/bin/python3 tools/dev/ui-lint
+# Built in a toolbox, against its libraries: each one the new programs
+# link must be on this computer too (tools/setup.sh layers them), or
+# nothing is installed. As the person, not root (ldd can run code from
+# the file it looks at), on the files just built.
+if [ -n "$TOOLBOX" ]; then
+    unlinked=$(for b in target/release/olo-*; do
+        [ -x "$b" ] && [ -f "$b" ] || continue
+        case "${b##*/}" in *.*) continue ;; esac
+        [ "$(head -c 4 "$b" | tail -c 3)" = ELF ] || continue
+        as_user ldd "$b" 2> /dev/null | awk -v f="${b##*/}" '/ => not found/ { print $1 " (" f ")" }'
+    done | sort -u)
+    if [ -n "$unlinked" ]; then
+        echo "Olo's programs link libraries this computer doesn't have, so nothing was installed:" >&2
+        printf '%s\n' "$unlinked" | sed 's/^/  /' >&2
+        echo "  (the toolbox's dnf names their packages: toolbox run -c $TOOLBOX dnf provides <library>; layer them with rpm-ostree, restart, and run this again)" >&2
+        exit 1
+    fi
+fi
 # An install from before the rename (Tabula): its folders become Olo's,
 # with links by the old names (as every Olo program does at start, but
 # before this makes the new ones), so nothing is lost.
@@ -143,15 +163,6 @@ as_user cp -r --reflink=auto data/wallpapers "$PREFIX/share/olo/"
 echo "$TREE/target/release" | as_user tee "$PREFIX/share/olo/build-dir" > /dev/null
 if [ -n "$TOOLBOX" ]; then
     echo "$TOOLBOX" | as_user tee "$PREFIX/share/olo/toolbox" > /dev/null
-    # Built against the toolbox's libraries: each one the programs link
-    # must be on this computer too (tools/setup.sh layers them).
-    unlinked=$(for b in "$PREFIX"/bin/olo-*; do
-        [ -f "$b" ] && [ ! -L "$b" ] && ldd "$b" 2> /dev/null | awk '/ => not found/ { print $1 }'
-    done | sort -u | tr '\n' ' ')
-    if [ -n "$unlinked" ]; then
-        echo "Warning: Olo's programs link libraries this computer doesn't have: $unlinked" >&2
-        echo "  (the toolbox's dnf names their packages: toolbox run -c $TOOLBOX dnf provides <library>; layer them with rpm-ostree)" >&2
-    fi
 else
     as_user rm -f "$PREFIX/share/olo/toolbox"
 fi
