@@ -3850,8 +3850,11 @@ it.
   children in the column beside it), `alert_title`, `paragraph(text)`
   (wrapped, `style::LINE_HEIGHT`; `paragraph_height` sizes the
   window before it opens), `button_row()` (right-aligned, default
-  last), and `Conversation` with `ConversationField` for PAM's prompts
-  (polkit, sudo). The alert's root takes `alert::CONTEXT` and handles
+  last), and `Conversation` with `ConversationField` in polkit, Terminal's
+  sudo dialog and Deskbar's Approve Without Asking. A prompt that fits the
+  label column sits beside the answer field. A longer prompt wraps above
+  it. Notes and errors wrap below it, and the window follows the content's
+  height. The alert's root takes `alert::CONTEXT` and handles
   `alert::Cancel` (Escape) and `alert::Default` (Return); a text field
   emits `TextFieldEvent::Entered` for Return first.
   `TextField::password(true)` shows bullets and keeps no copies (no

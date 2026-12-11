@@ -129,6 +129,30 @@ impl WindowOptions {
         self.list = true;
         self
     }
+
+    pub(crate) fn kit_options(&self) -> olo_kit::WindowOptions {
+        let (w, h) = match &self.alert {
+            Some(message) => {
+                let w = widgets::alert::alert_width(&["Cancel", "Close Anyway"]);
+                (w, widgets::alert::alert_height(message, w))
+            }
+            None => (self.size.0 as f32, self.size.1 as f32),
+        };
+        let mut options = if self.alert.is_some() { olo_kit::WindowOptions::alert(self.title.clone(), w, h) } else { olo_kit::WindowOptions::new(self.title.clone(), w, h) };
+        options.panel = self.alert.is_some() || !matches!(self.title.as_str(), "Terminal");
+        options.min_size = self.min_size.map(|(w, h)| (w as f32, h as f32));
+        options.max_size = self.max_size.map(|(w, h)| (w as f32, h as f32));
+        if self.max_size.is_some_and(|max| Some(max) == self.min_size) {
+            options.fixed = true;
+        }
+        if self.dialog {
+            options = options.dialog();
+            options.fixed = true;
+        }
+        options.under_pointer = self.under_pointer;
+        options.restore_key = self.restore_key.clone();
+        options
+    }
 }
 
 /// A window as the kit has it, and what Terminal asks of it without
@@ -246,27 +270,9 @@ impl Cx {
             wins.next += 1;
             WindowId(wins.next)
         };
-        let (w, h) = match &o.alert {
-            Some(message) => {
-                let w = widgets::alert::alert_width(&["Cancel", "Close Anyway"]);
-                (w, widgets::alert::alert_height(message, w))
-            }
-            None => (o.size.0 as f32, o.size.1 as f32),
-        };
-        let mut options = if o.alert.is_some() { olo_kit::WindowOptions::alert(o.title.clone(), w, h) } else { olo_kit::WindowOptions::new(o.title.clone(), w, h) };
-        options.panel = o.alert.is_some() || !matches!(o.title.as_str(), "Terminal");
-        options.min_size = o.min_size.map(|(w, h)| (w as f32, h as f32));
-        options.max_size = o.max_size.map(|(w, h)| (w as f32, h as f32));
-        if o.max_size.is_some_and(|max| Some(max) == o.min_size) {
-            options.fixed = true;
-        }
-        if o.dialog {
-            options = options.dialog();
-            options.fixed = true;
-        }
-        options.under_pointer = o.under_pointer;
-        options.restore_key = o.restore_key.clone();
-        let (field, list) = (o.field.clone(), o.list);
+        let options = o.kit_options();
+        let (w, h) = options.size;
+        let (field, list) = (o.field, o.list);
         let text = field.as_ref().map(|f| f.text.clone()).unwrap_or_default();
         let window = olo_kit::open_window(options, move |cx| Shell::new(id, field, list, cx));
         wins().map.insert(id, Handle { window, size: (w as u32, h as u32), here: true, surface: None, text });

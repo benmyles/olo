@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Authentication dialogs wrap long PAM messages
+
+*20:21* — The polkit dialog shows the full error. Terminal and Deskbar use the same answer field, with long prompts above it and notes or errors below it.
+
+![Authentication dialogs wrap long PAM messages](2026-12-11/202154-authentication-dialogs-wrap-long-pam-messages.png)
+
 ### Armada’s message bar keeps the caret on the clicked line
 
 *20:19* — Clicking before “commit” in the scrolled message bar used to put the caret several lines up. The caret and drag selection now follow the text visible under the pointer.

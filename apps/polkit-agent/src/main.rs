@@ -36,11 +36,10 @@ use std::{
 };
 
 use olo_kit::{
-    Child, Cx, Element, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent, ParentElement as _, SharedString, Styled as _, View, WindowCx, WindowHandle, WindowId, WindowOptions,
-    div,
+    Child, Cx, Element, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent, ParentElement as _, SharedString, Styled as _, View, WindowHandle, WindowId, WindowOptions, div,
     instance::{self, Launch},
-    metrics as m, px, style, theme, tip,
-    widgets::{self, AlertFrame, Button, Conversation, MenuField, StringView, TextControl, TextField, TextFieldEvent, button_row, paragraph, text_field},
+    metrics as m, px, tip,
+    widgets::{self, AlertFrame, Button, Conversation, ConversationField, MenuField, TextField, TextFieldEvent, button_row, paragraph, text_field},
 };
 use olo_system::{
     keyring_prompt::{self, Prompter},
@@ -60,24 +59,6 @@ pub const DIVIDER: f32 = 72.0;
 
 fn authentication_window() -> WindowOptions {
     WindowOptions::alert("Authenticate", WIDTH, 120.0)
-}
-
-fn answer_field(cx: &WindowCx, conv: &Conversation, field: &Child<TextField>) -> Element {
-    let mut column = div().w_full().flex().flex_col().gap(px(m::SPACING));
-    let prompt = conv.label();
-    let mut answer = TextControl::new(cx, field);
-    if TextControl::label_room(&prompt) <= DIVIDER {
-        answer = answer.label(prompt).divider(DIVIDER);
-    } else {
-        column = column.child(StringView::new(prompt).wrap(true).dim(!field.read(cx).enabled()));
-    }
-    column = column.child(answer);
-    if let Some((note, error)) = conv.note() {
-        let palette = theme::palette();
-        let color = if error { style::c(palette.failure) } else { style::disabled_text(&palette) };
-        column = column.child(StringView::new(note).wrap(true).color(color));
-    }
-    column.into_element()
 }
 
 pub enum Msg {
@@ -490,7 +471,7 @@ impl View for Auth {
         if self.users.len() > 1 {
             form = form.child(MenuField::new("identity", self.users.clone(), self.user).label("Identity:").divider(DIVIDER).width(COLUMN).on_change(cx.msg_with(|i: &usize| AuthMsg::Identity(*i))));
         }
-        form = form.child(answer_field(cx, &self.conv, &self.field));
+        form = form.child(ConversationField::new(cx, &self.conv, &self.field, DIVIDER));
         let can = self.can_submit(cx);
         div()
             .w_full()
@@ -684,7 +665,7 @@ mod tests {
         type Message = ();
 
         fn body(&mut self, cx: &mut Cx<Self>) -> Element {
-            AlertFrame::new(ICON).child(answer_field(cx, &self.conv, &self.field)).into_element()
+            AlertFrame::new(ICON).child(ConversationField::new(cx, &self.conv, &self.field, DIVIDER)).into_element()
         }
     }
 

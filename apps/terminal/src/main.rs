@@ -2735,12 +2735,8 @@ impl Terminal {
     /// Ask the person for sudo's password, in an alert over `over` (else
     /// the front window).
     fn sudo_ask(&mut self, cx: &mut Cx, mut r: sudo::Request, over: Option<WindowId>) {
-        let size = (sudo::WIDTH, r.height());
         let _ = over;
-        // (Its answer's field is its view's, with the keyboard: Return in
-        // it answers.)
-        let field = FieldSpec { password: true, entered: Some(|t, cx, id| t.sudo_choice(cx, id, sudo::Choice::Authenticate)), ..Default::default() };
-        let id = cx.open_window(WindowOptions::new("sudo", size.0, size.1).min_size(size.0, size.1).max_size(size.0, size.1).field(field));
+        let id = cx.open_window(sudo::window_options());
         r.wait_for_key(cx.proxy());
         self.windows.insert(id, Win::Sudo(Box::new(r)));
         cx.activate(id);
