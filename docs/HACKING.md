@@ -18688,8 +18688,12 @@ display dark.
   The display is placed again as a rotation chosen in Preferences is
   (`outputs_resized`). A turn between landscape and portrait keeps the
   frames of the windows the arrangement doesn't fit (`arranged`), and
-  the turn back gives each its frame again, unless the person moved it
-  meanwhile (the PX13's owner, 2026-12-12: "when I went into portrait
+  the turn back gives each its frame again, unless the person moved or
+  resized it meanwhile (a drag, by its tab or by the app's own title
+  bar: `person_moves`). A window's position doesn't tell, since Olo
+  moves a window whose app draws at a size other than the one asked
+  (`keep_on_screen`): judged by position, Helium (a Chromium browser)
+  stayed in portrait while Olo's own windows came back (the PX13's owner, 2026-12-12: "when I went into portrait
   mode and came back to landscape, my windows were all still in
   portrait mode").
 - **The light** is read every 2 s while the display is lit (not

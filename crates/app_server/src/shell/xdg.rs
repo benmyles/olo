@@ -762,6 +762,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     }
 
     pub fn resize_request_xdg(&mut self, surface: &ToplevelSurface, seat: &Seat<Self>, serial: Serial, edges: ResizeEdge) {
+        self.person_moves(surface.wl_surface());
         // (On its way somewhere: there, before its edge is taken in hand.)
         if let Some(window) = self.window_for_surface(surface.wl_surface()) {
             self.glide_finish(&window);
@@ -871,6 +872,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     }
 
     pub fn move_request_xdg(&mut self, surface: &ToplevelSurface, seat: &Seat<Self>, serial: Serial) {
+        self.person_moves(surface.wl_surface());
         if let Some(touch) = seat.get_touch()
             && touch.has_grab(serial)
         {

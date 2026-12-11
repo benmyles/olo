@@ -33,9 +33,8 @@ use crate::{power::is_internal, state::{AnvilState, Backend}};
 const STEP: f32 = 0.01;
 const RAMP: Duration = Duration::from_millis(30);
 
-/// A window kept across a turn: itself, its frame before, and where the
-/// turn put it.
-type Kept = (crate::shell::WindowElement, smithay::utils::Rectangle<i32, smithay::utils::Logical>, Option<smithay::utils::Point<i32, smithay::utils::Logical>>);
+/// A window kept across a turn, and its frame before it.
+type Kept = (crate::shell::WindowElement, smithay::utils::Rectangle<i32, smithay::utils::Logical>);
 
 /// The sensors this computer has, and what they're doing.
 #[derive(Default, Debug)]
@@ -51,11 +50,14 @@ pub struct Sensors {
     pub turned: Option<u16>,
     /// The windows on the built-in display as they were before it turned
     /// from landscape to portrait or back (`kept_landscape`: which it
-    /// was): each window's frame then, and where it was put by the turn.
-    /// Turned back, a window still where the turn put it goes back to
-    /// its frame (the PX13's owner, 2026-12-12: "when I went into
+    /// was), and each one's frame then. Turned back, each goes back to its
+    /// frame, unless the person moved or resized it in between
+    /// (`person_moves`) (the PX13's owner, 2026-12-12: "when I went into
     /// portrait mode and came back to landscape, my windows were all
-    /// still in portrait mode").
+    /// still in portrait mode"). Where a window was moved since is no
+    /// sign: Olo moves a window as its app draws at a size other than the
+    /// one asked (`keep_on_screen`), and Helium's stayed in portrait by
+    /// that.
     kept: Vec<Kept>,
     kept_landscape: bool,
     /// The light, lux, while it's read.
@@ -198,7 +200,7 @@ impl<B: Backend> AnvilState<B> {
     ///
     /// A turn between landscape and portrait keeps the frames of the
     /// windows the arrangement doesn't fit (`arranged`), and the turn back
-    /// gives them back, to those still where the turn put them.
+    /// gives them back, to those the person hasn't moved or resized.
     fn turn_panel(&mut self) {
         let Some(output) = self.space.outputs().find(|o| is_internal(&o.name())).cloned() else { return };
         let before = self.space.output_geometry(&output);
@@ -216,22 +218,27 @@ impl<B: Backend> AnvilState<B> {
         if !back {
             // (Kept as they are before the turn moves them.)
             let on = |r: smithay::utils::Rectangle<i32, smithay::utils::Logical>| before.is_some_and(|g| g.overlaps(r));
-            let kept: Vec<_> = self.space.elements().filter(|w| !self.arranged(w)).filter_map(|w| self.space.element_geometry(w).filter(|r| on(*r)).map(|r| (w.clone(), r, None))).collect();
+            let kept: Vec<_> = self.space.elements().filter(|w| !self.arranged(w)).filter_map(|w| self.space.element_geometry(w).filter(|r| on(*r)).map(|r| (w.clone(), r))).collect();
             self.sensors.kept = kept;
             self.sensors.kept_landscape = was_landscape;
         }
         self.outputs_resized();
         if back {
-            for (w, frame, put) in std::mem::take(&mut self.sensors.kept) {
-                if self.space.elements().any(|e| *e == w) && !self.arranged(&w) && self.space.element_location(&w) == put {
+            for (w, frame) in std::mem::take(&mut self.sensors.kept) {
+                if self.space.elements().any(|e| *e == w) && !self.arranged(&w) {
                     self.set_frame(&w, frame, false);
                 }
             }
-        } else {
-            for i in 0..self.sensors.kept.len() {
-                let at = self.space.element_location(&self.sensors.kept[i].0);
-                self.sensors.kept[i].2 = at;
-            }
+        }
+    }
+
+    /// The person takes `surface`'s window in hand (a move or a resize):
+    /// where they leave it stays, through the turn back.
+    pub fn person_moves(&mut self, surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) {
+        if !self.sensors.kept.is_empty()
+            && let Some(window) = self.window_for_surface(surface)
+        {
+            self.sensors.kept.retain(|(w, _)| *w != window);
         }
     }
 
