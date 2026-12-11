@@ -5160,7 +5160,7 @@ Download
 Download
 
 Download Olo’s Own
-Olos eigene laden
+Eigene Kopie laden
 
 Download and install olo-armadad and the “oa” command
 olo-armadad und den Befehl „oa“ herunterladen und installieren
@@ -6879,8 +6879,8 @@ Google nimmt seine Anmeldung nicht mehr an: Melden Sie sich erneut an.
 Google’s coding agent (agy).
 Der Coding-Agent von Google (agy).
 
-Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
-Googles Paket, in /opt/google/chrome. Ihr System hält es aktuell. Olo Passwords funktioniert darin nicht.
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
+Googles Paket, in /opt/google/chrome. Ihr System hält es aktuell. Olo Passwords funktioniert darin nicht. Wenn Chrome Ihnen dort nicht anbietet, Passwörter zu speichern, schalten Sie das Speichern unter Google Passwortmanager ▸ Einstellungen ein.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Googles Dienst funktioniert nicht über ihn. Antigravity nutzt wieder seine eigene Anmeldung: Starten Sie es neu, wenn es läuft, und melden Sie sich an, wenn es danach fragt.
@@ -7327,7 +7327,7 @@ Idle: the middle of {} round trips
 Leerlauf: der Median von {} Paketlaufzeiten
 
 If Chrome is open, quit it to switch copies.
-Beenden Sie Chrome, wenn es geöffnet ist, um die Version zu wechseln.
+Beenden Sie Chrome, wenn es geöffnet ist, um die Kopie zu wechseln.
 
 If Passwords asks, allow it there.
 Wenn Passwords fragt, erlauben Sie es dort.
@@ -7976,7 +7976,7 @@ Its harness says it is in this one
 Sein Programm sagt, es sei in dieser
 
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
-Olo konnte Ihre Chrome-Auswahl nicht speichern. Versuchen Sie es erneut oder wählen Sie „Olos eigene laden“.
+Olo konnte Ihre Chrome-Auswahl nicht speichern. Versuchen Sie es erneut oder wählen Sie „Eigene Kopie laden“.
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo hat Ihre Auswahl gespeichert, konnte das installierte Chrome aber nicht starten.

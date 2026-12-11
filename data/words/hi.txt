@@ -6879,8 +6879,8 @@ Google अब यह लॉगिन स्वीकार नहीं कर�
 Google’s coding agent (agy).
 Google का कोडिंग एजेंट (agy)।
 
-Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
-Google का पैकेज, /opt/google/chrome में। आपका सिस्टम इसे अपडेट रखता है। Olo Passwords इसमें काम नहीं करता।
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
+Google का पैकेज, /opt/google/chrome में। आपका सिस्टम इसे अपडेट रखता है। Olo Passwords इसमें काम नहीं करता। अगर Chrome पासवर्ड सहेजने का विकल्प नहीं देता है, तो Google पासवर्ड मैनेजर ▸ सेटिंग में जाकर सहेजना चालू करें।
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Google की सेवा इससे काम नहीं करती। Antigravity फिर से अपने ही साइन-इन का उपयोग करता है: अगर यह चल रहा है तो उसे फिर से शुरू करें, और अगर वह कहे तो साइन इन करें।

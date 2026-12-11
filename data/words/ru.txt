@@ -6961,8 +6961,8 @@ Google больше не принимает эти данные входа. Во
 Google’s coding agent (agy).
 Агент для разработки от Google (agy).
 
-Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
-Пакет Google в /opt/google/chrome. Его обновляет система. Olo Passwords в нём не работает.
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
+Пакет Google в /opt/google/chrome. Его обновляет система. Olo Passwords в нём не работает. Если Chrome не предлагает сохранить пароль, включите сохранение в Менеджере паролей Google ▸ Настройки.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Служба Google через него не работает. Antigravity снова использует собственный вход: перезапустите его, если он запущен, и войдите, если он попросит.

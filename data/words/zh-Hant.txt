@@ -6838,8 +6838,8 @@ Google 不再接受現有的登入憑證，請重新登入。
 Google’s coding agent (agy).
 Google 的程式設計代理程式（agy）。
 
-Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
-Google 的套件，位於 /opt/google/chrome。系統會保持其更新。Olo Passwords 無法在其中使用。
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
+Google 的套件，位於 /opt/google/chrome。系統會保持其更新。Olo Passwords 無法在其中使用。 如果 Chrome 未提示儲存密碼，請在 Google 密碼管理工具 ▸ 設定中開啟儲存密碼。
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Google 的服務無法透過它運作。Antigravity 重新使用自己的登入：如果它正在執行，請重新啟動，並在需要時登入。

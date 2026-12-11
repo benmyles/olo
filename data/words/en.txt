@@ -2278,7 +2278,7 @@ Google account’s login:
 Google and Fastmail accounts for Mail (Integrations) are looked in too.
 Google no longer takes its sign-in: sign in again.
 Google’s coding agent (agy).
-Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Got It
 Got it. Touch the key once more: its light is blinking again.

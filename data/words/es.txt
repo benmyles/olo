@@ -6879,8 +6879,8 @@ Google ya no acepta su inicio de sesión: vuelve a entrar.
 Google’s coding agent (agy).
 El agente de programación de Google (agy).
 
-Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
-El paquete de Google, en /opt/google/chrome. Tu sistema lo mantiene al día. Olo Passwords no funciona en él.
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
+El paquete de Google, en /opt/google/chrome. Tu sistema lo mantiene al día. Olo Passwords no funciona en él. Si Chrome no te ofrece guardar contraseñas, activa el guardado en Gestor de Contraseñas de Google ▸ Configuración.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 El servicio de Google no funciona a través de él. Antigravity vuelve a usar su propio inicio de sesión: reinícialo si está en marcha y entra cuando te lo pida.

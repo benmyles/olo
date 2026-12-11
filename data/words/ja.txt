@@ -6838,8 +6838,8 @@ Googleの認証が無効になりました。もう一度サインインして�
 Google’s coding agent (agy).
 Googleのコーディングエージェント（agy）。
 
-Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it.
-Googleのパッケージ（/opt/google/chrome）。システムが最新に保ちます。Olo Passwordsは使えません。
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
+Googleのパッケージ（/opt/google/chrome）。システムが最新に保ちます。Olo Passwordsは使えません。 Chromeでパスワードの保存が提案されない場合は、Google パスワード マネージャー ▸ 設定で保存を有効にしてください。
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Google のサービスはこれを通りません。Antigravity は再び独自のサインインを使います。実行中なら再起動し、求められたらサインインしてください。

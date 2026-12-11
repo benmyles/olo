@@ -26,7 +26,7 @@ pub fn ui(ui: &mut Ui) {
         ui.enabled_if(on_computer, |ui| {
             ui.radio("The one installed on this computer", installed, |s| s.chrome.use_installed = true);
             ui.note(if on_computer {
-                "Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it."
+                "Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings."
             } else {
                 "Google Chrome isn’t installed on this computer."
             });

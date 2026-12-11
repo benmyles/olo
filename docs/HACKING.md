@@ -9173,10 +9173,11 @@ section's). A section is a `panel::Page`: the app's own (`Page::Rex`,
 `Page::Terminal`, `Page::Tracker`, `Page::Chrome`), or one the desktop
 has too, shown there as it is in its own panel: a whole panel
 (`Page::Whole`: Default Apps in Tracker's, Google Chrome's, Viewer's
-and StyledEdit's panes; AirPlay in Viewer's), some of Integrations' accounts (`Page::Accounts`: Mail's
-Google and Fastmail, Terminal's GitHub; one account alone has no tab
-over it), some of AI's boxes (`Page::Ai`: Weather's, Calendar's and
-Mail's assistant), Security's Passwords tab (`Page::Passwords`). The
+and StyledEdit's panes; AirPlay in Viewer's), some of Integrations'
+accounts (`Page::Accounts`: Mail's Google and Fastmail, Terminal's
+GitHub; one account alone has no tab over it), some of AI's boxes
+(`Page::Ai`: Weather's, Calendar's and Mail's assistant), Security's
+Passwords tab (`Page::Passwords`). The
 same setting in two places is one setting: nothing is copied. The app's
 own sections come first. A pane of one section has no sidebar
 (Passwords, Weather). The sections now:
