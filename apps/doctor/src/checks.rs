@@ -68,6 +68,10 @@ const CAMERA_PROGRAM: &str = "olo-camera-switch";
 const CAMERA_PROGRAM_PATH: &str = "usr/local/libexec/olo/olo-camera-switch";
 const CAMERA_UNIT_PATH: &str = "etc/systemd/system/olo-camera@.service";
 const CAMERA_RULES_PATH: &str = "etc/polkit-1/rules.d/49-olo-camera.rules";
+/// An ASUS laptop keyboard's ASUS interface for the session, where its
+/// camera key's presses after the first are (app_server asus_keys.rs).
+pub const ASUS_KEYS_RULE: &str = include_str!("../../../data/udev/72-olo-asus-keys.rules");
+const ASUS_KEYS_RULE_PATH: &str = "etc/udev/rules.d/72-olo-asus-keys.rules";
 const PRESENCE_RULE_PATH: &str = "etc/udev/rules.d/73-olo-presence.rules";
 /// Where the login screen's entry goes (tools/install-session.sh): where
 /// GDM and SDDM always look, or on an atomic system (its /usr read-only)
@@ -5189,28 +5193,40 @@ fn camera_switch(roots: &Roots, r: &mut Report) {
     }
     let program_current = same_contents(&from, &fs.join(CAMERA_PROGRAM_PATH));
     let unit = std::fs::read_to_string(fs.join(CAMERA_UNIT_PATH)).ok();
-    if program_current && unit.as_deref() == Some(CAMERA_UNIT) {
+    // An ASUS ProArt PX13's keyboard (0b05:19b6): its hidraw nodes, to
+    // apply the rule to now.
+    let asus: Vec<PathBuf> = std::fs::read_dir(fs.join("sys/class/hidraw"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| read(&e.path().join("device/uevent")).is_some_and(|u| u.to_ascii_uppercase().contains("HID_ID=0003:00000B05:000019B6")))
+        .map(|e| PathBuf::from("/sys/class/hidraw").join(e.file_name()).join("uevent"))
+        .collect();
+    let rule_current = asus.is_empty() || std::fs::read_to_string(fs.join(ASUS_KEYS_RULE_PATH)).ok().as_deref() == Some(ASUS_KEYS_RULE);
+    if program_current && unit.as_deref() == Some(CAMERA_UNIT) && rule_current {
         r.fine.push(Fine { title: "The camera key can turn the camera off".into(), detail: "Olo's helper is installed (olo-camera@.service): off, no program can open the built-in camera.".into() });
         return;
     }
     let older = unit.is_some() || fs.join(CAMERA_PROGRAM_PATH).is_file();
     let program = PathBuf::from("/").join(CAMERA_PROGRAM_PATH);
+    let mut steps = vec![
+        Step::CopyFile { from, to: program.clone(), mode: 0o755 },
+        Step::SelinuxLabels { rules: Vec::new(), restore: vec![program] },
+        Step::WriteFile { path: PathBuf::from("/").join(CAMERA_UNIT_PATH), content: CAMERA_UNIT.into(), mode: 0o644 },
+        Step::WriteFile { path: PathBuf::from("/").join(CAMERA_RULES_PATH), content: CAMERA_RULES.into(), mode: 0o644 },
+        Step::Unit { name: "olo-camera@.service".into(), action: UnitAction::Reload },
+    ];
+    if !asus.is_empty() {
+        steps.push(Step::WriteFile { path: PathBuf::from("/").join(ASUS_KEYS_RULE_PATH), content: ASUS_KEYS_RULE.into(), mode: 0o644 });
+        // (A "change" applies it to the nodes already there.)
+        steps.extend(asus.into_iter().map(|path| Step::WriteSysfs { path, value: "change".into() }));
+    }
     r.findings.push(Finding {
         id: "camera-switch".into(),
         severity: Severity::Advice,
         title: if older { "Olo's camera key helper is out of date".into() } else { "The camera key can't turn the camera off".into() },
-        detail: "The keyboard's camera key can turn the built-in camera off for every program at once, so that none can open it until you press the key again (its infrared camera too, so Face unlock waits). The kernel does it, which only the administrator can ask for. The fix installs olo-camera-switch, olo-camera@.service, which runs it, and a polkit rule that lets the person at the computer start that service and nothing else.".into(),
-        fix: Some(Fix {
-            label: if older { "Update the Helper".into() } else { "Install the Helper".into() },
-            root: true,
-            steps: vec![
-                Step::CopyFile { from, to: program.clone(), mode: 0o755 },
-                Step::SelinuxLabels { rules: Vec::new(), restore: vec![program] },
-                Step::WriteFile { path: PathBuf::from("/").join(CAMERA_UNIT_PATH), content: CAMERA_UNIT.into(), mode: 0o644 },
-                Step::WriteFile { path: PathBuf::from("/").join(CAMERA_RULES_PATH), content: CAMERA_RULES.into(), mode: 0o644 },
-                Step::Unit { name: "olo-camera@.service".into(), action: UnitAction::Reload },
-            ],
-        }),
+        detail: "The keyboard's camera key can turn the built-in camera off for every program at once, so that none can open it until you press the key again (its infrared camera too, so Face unlock waits). The kernel does it, which only the administrator can ask for. The fix installs olo-camera-switch, olo-camera@.service, which runs it, and a polkit rule that lets the person at the computer start that service and nothing else. On an ASUS ProArt PX13 it also gives the session the keyboard's ASUS keys (72-olo-asus-keys.rules), where the camera key's presses after the first are; the keys you type on stay the system's.".into(),
+        fix: Some(Fix { label: if older { "Update the Helper".into() } else { "Install the Helper".into() }, root: true, steps }),
     });
 }
 
@@ -8282,6 +8298,15 @@ mod tests {
         w(CAMERA_UNIT_PATH, CAMERA_UNIT);
         let r = scan(&roots);
         assert!(ours(&r).is_none() && r.fine.iter().any(|f| f.title == "The camera key can turn the camera off"));
+        // A PX13's keyboard: its ASUS interface's rule too, applied to its
+        // nodes now.
+        w("sys/class/hidraw/hidraw1/device/uevent", "HID_ID=0003:00000B05:000019B6\n");
+        let f = ours(&scan(&roots)).expect("the keyboard's rule offered");
+        let steps = &f.fix.as_ref().unwrap().steps;
+        assert!(steps.iter().any(|s| matches!(s, Step::WriteFile { path, content, .. } if path == Path::new("/etc/udev/rules.d/72-olo-asus-keys.rules") && content == ASUS_KEYS_RULE)));
+        assert!(steps.iter().any(|s| matches!(s, Step::WriteSysfs { path, .. } if path == Path::new("/sys/class/hidraw/hidraw1/uevent"))));
+        w(ASUS_KEYS_RULE_PATH, ASUS_KEYS_RULE);
+        assert!(ours(&scan(&roots)).is_none());
         let _ = std::fs::remove_dir_all(&fs);
     }
 

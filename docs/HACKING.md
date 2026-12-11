@@ -12955,8 +12955,26 @@ and then P a millisecond later, with Super held until Fn is let go:
 from that keyboard, a P within 10 ms of its Super opens Preferences ▸
 Display, Super is let go at once (no palette), and its late release and
 P's are taken. A person's Super+P, tens of milliseconds apart, stays
-Super+P. The camera key (KEY_CAMERA) acts as it's pressed, since its
-release comes only with the next key of its kind. ASUS's own key
+Super+P. The camera key reaches the kernel once: each press sends
+ASUS's report `5a 85 XX` (XX the firmware's state, `10` and `01` in
+turn), hid-asus makes usage 0x85 KEY_CAMERA, and with 0x85 in every
+report the HID layer sees no change after the first press, sends no
+more presses, and the kernel repeats the first 30 times a second until
+F12, the only other key of ASUS's page, comes (a PX13, 2026-12-12:
+three presses, one KEY_CAMERA, 568 repeats; read from its hidraw node
+with `sudo cat`). So app_server reads the keyboard's ASUS interface
+itself (`asus_keys::watch_camera_key`, a thread asleep in `read`; the
+node found by its vendor and report descriptor, never the interface
+typed on) and takes each `5a 85` report as a press. KEY_CAMERA itself
+only gets a release written back through the keyboard's input device
+(`release_camera`, on a copy of the descriptor libinput reads, kept by
+`contacts`), which stops the repeating. The node is root's: Olo
+Doctor's camera-key fix also installs `72-olo-asus-keys.rules`
+(`uaccess` for interface 0 of 0b05:19b6, through `usb_id`, since one
+rule can't match attributes of two parents; before systemd's
+`73-seat-late.rules`). Without it, the first press works and the rest
+don't. The firmware's own fault, or hid-asus's: the kernel should let
+go of usage 0x85 at once. ASUS's own key
 (KEY_PROG1) opens Preferences ▸ Power. Any keyboard's emoji key
 (KEY_EMOJI_PICKER) opens the emoji picker, and its camera key
 (KEY_CAMERA_ACCESS_TOGGLE) does what the ASUS one does.
@@ -18590,6 +18608,9 @@ Olo does with each:
 - **Sleep**: s2idle only.
 - **Radios**: MediaTek MT7925 (Wi-Fi 7, `mt7925e`), Bluetooth on USB
   0489:e11e.
+- **The camera key's firmware**: it never reports the key let go, so
+  the kernel hears only its first press ("Power", "An ASUS laptop's
+  keys"); Olo reads the rest from the keyboard's ASUS interface.
 - **Camera**: "ASUS FHD webcam" (USB 3277:0059) on a fixed port, with an
   infrared camera in the same device, which Face unlock can use.
 

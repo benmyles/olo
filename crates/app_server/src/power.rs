@@ -1313,6 +1313,37 @@ impl<B: Backend> AnvilState<B> {
         }
     }
 
+    /// An ASUS laptop's camera key, read from its keyboard's ASUS interface
+    /// (asus_keys.rs), where the session may read it: each press there is
+    /// one, which KEY_CAMERA alone isn't. Started as the keyboard comes
+    /// (again after a suspend finds its USB again), once at a time.
+    pub fn read_asus_keys(&mut self) {
+        if self.asus_rows.reading || self.power.jobs.is_none() {
+            return;
+        }
+        let Some(node) = crate::asus_keys::key_interface(std::path::Path::new("/sys")) else { return };
+        let (tx, rx) = calloop::channel::channel::<bool>();
+        match crate::asus_keys::watch_camera_key(&node, move || tx.send(true).is_ok()) {
+            Ok(()) => {
+                info!(node = %node.display(), "the camera key read from the keyboard's ASUS interface");
+                self.asus_rows.reader += 1;
+                self.asus_rows.reading = true;
+                let reader = self.asus_rows.reader;
+                // (Ended, the reader drops its sender: Closed, and the
+                // source is quiet from then on.)
+                let _ = self.handle.insert_source(rx, move |event, _, state| match event {
+                    calloop::channel::Event::Msg(_) => state.camera_key(),
+                    calloop::channel::Event::Closed => {
+                        if state.asus_rows.reader == reader {
+                            state.asus_rows.reading = false;
+                        }
+                    }
+                });
+            }
+            Err(e) => info!(node = %node.display(), "the camera key's presses after the first need Olo Doctor's rule for the keyboard ({e})"),
+        }
+    }
+
     /// Do Not Disturb on or off (the key of Apple's row), as Deskbar's
     /// menu does it: in the notifications' settings, which
     /// olo-notifications follows; written off the loop.

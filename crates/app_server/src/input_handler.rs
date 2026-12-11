@@ -152,7 +152,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 return KeyAction::None;
             }
             crate::asus_keys::Route::Camera => {
+                crate::asus_keys::release_camera();
                 self.camera_key();
+                return KeyAction::None;
+            }
+            crate::asus_keys::Route::CameraHeld => {
+                crate::asus_keys::release_camera();
                 return KeyAction::None;
             }
             crate::asus_keys::Route::Control => {
@@ -1766,6 +1771,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             && self.asus_rows.add(device.id(), &device.name(), vendor)
         {
             info!(name = device.name(), "an ASUS laptop's keyboard: its display, camera and ASUS keys are Olo's");
+            self.read_asus_keys();
         }
         let dh = &self.display_handle;
         if device.has_capability(DeviceCapability::TabletTool) {
