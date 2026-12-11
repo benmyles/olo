@@ -4367,6 +4367,13 @@ Learned on the second pass (2026-11-20):
   `olo-debug-help` skill (`tools/dev/agy-help BRIEF.md`: a Claude Opus
   5.5 at `xhigh` in a child tab, an agy until 2026-11-29, read with
   `tools/dev/agents peek help-FOLDER`).
+- **Stopping separate test desktops**: Calendar QA's two rigs shared a
+  name and each used `wayland-0` in a separate runtime. Stopping one
+  ended the other's app because `tsession` matched the test label.
+  It now checks the client's config or runtime folder as well as its
+  display. If the sockets have gone or changed owners, only the config
+  folder identifies clients beyond the recorded groups.
+  `tools/dev/test-tsession-stop` checks the two-desktop case.
 - **Notifications in a test session**: `tsession start NAME --session`
   has no notification service; run `olo-notifications --bus
   "$DBUS_SESSION_BUS_ADDRESS"` in it (`tsession run`). They show at the
