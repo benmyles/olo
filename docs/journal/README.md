@@ -34,6 +34,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *20:32* — Display lists both GPUs and what each drives when Linux does not identify the boot GPU. This test desktop uses a Radeon 890M and a GeForce RTX 4060.
 
 ![Display when the boot GPU is unknown](2026-12-11/203229-display-when-the-boot-gpu-is-unknown.png)
+### Launch Lead shows the folder from home
+
+*20:12* — Armada displays ~/src/website and expands it when the person launches the lead.
+
+![Launch Lead shows the folder from home](2026-12-11/201251-launch-lead-shows-the-folder-from-home.png)
+
+### Launch Lead with an absolute folder
+
+*20:12* — The previous folder format shown with Dana's made-up home.
+
+![Launch Lead with an absolute folder](2026-12-11/201251-launch-lead-with-an-absolute-folder.png)
 
 ### Long messages in the authentication dialog
 

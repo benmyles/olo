@@ -2176,7 +2176,7 @@ impl ArmadaApp {
             facts.push(("Command", olo_kit::words::tr("for the agent that asked for it, those above that agent, and the project’s lead").to_owned()));
         } else {
             facts.push(("Command", shell_words(&job.command)));
-            facts.push(("Folder", job.cwd.clone()));
+            facts.push(("Folder", crate::projects::shown_path(&job.cwd, self.host_home_ref()).into_owned()));
         }
         let holds = [job.slot_name.as_ref().map(|s| olo_kit::tr!("slot {}", s)), job.lock_name.as_ref().map(|l| olo_kit::tr!("lock {}", l))].into_iter().flatten().collect::<Vec<_>>();
         if !holds.is_empty() {
@@ -2448,7 +2448,8 @@ impl ArmadaApp {
                         cell.text_with(g, command.clone(), font, quiet);
                         // (Its folder under it, in its tip.)
                         if let Some(cwd) = h.cwd.as_deref() {
-                            g.note_cut(format!("{command}\n{cwd}").into(), cell.bounds);
+                            let folder = crate::projects::shown_path(cwd, this.host_home_ref());
+                            g.note_cut(format!("{command}\n{folder}").into(), cell.bounds);
                         }
                     }
                     _ => match h.since {

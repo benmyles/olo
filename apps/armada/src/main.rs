@@ -1366,7 +1366,11 @@ impl ArmadaApp {
 
     /// The daemon's account's home on the host connected to (empty before it says).
     fn host_home(&self) -> String {
-        self.status.as_ref().map(|s| s.home.clone()).unwrap_or_default()
+        self.host_home_ref().to_owned()
+    }
+
+    fn host_home_ref(&self) -> &str {
+        self.status.as_ref().map_or("", |s| s.home.as_str())
     }
 
     /// The app's connection, as it is now, is the one terminal input is typed through.
@@ -3279,7 +3283,7 @@ impl ArmadaApp {
                 .empty("No Project")
                 .on_change(cx.msg_with(|i: &usize| Msg::SelectTree(*i)));
             if let Some(project) = self.shown_project() {
-                picker = picker.tip(projects::tip(project));
+                picker = picker.tip(projects::tip(project, self.host_home_ref()));
             }
             // (The other projects that need the person, closed: their count in amber, as a
             // tab's; their names in the menu, each row saying how many.)
@@ -3886,7 +3890,7 @@ impl ArmadaApp {
         // lead's review of C2.)
         let cpu = if is_running && agent.start_waits.is_none() { format!(" · {}", olo_kit::tr!("{}% CPU", format!("{:.0}", agent.resources.cpu_pct))) } else { String::new() };
         let meta = if is_shell {
-            format!("{}{cpu}{}", agent.cwd, agent.owner_label.as_deref().map(|o| format!(" · {o}")).unwrap_or_default())
+            format!("{}{cpu}{}", projects::shown_path(&agent.cwd, self.host_home_ref()), agent.owner_label.as_deref().map(|o| format!(" · {o}")).unwrap_or_default())
         } else {
             // (Each part in the person's language; the model's and the effort's own names are
             // the harness's.)
@@ -5704,15 +5708,13 @@ impl ArmadaApp {
                     self.say(olo_kit::tr!("“{}” already has a lead, {}: a project has one. For another lead, make another project.", projects::name(&project), lead), false, cx);
                     return;
                 }
-                let cwd = Some(project.root_cwd.clone()).filter(|c| !c.is_empty()).unwrap_or_else(|| self.host_home());
                 let messenger = cx.messenger();
                 let from = Arc::downgrade(&conn);
                 LaunchLeadDialog::open(
                     conn,
                     self.active_host_label(),
-                    project.tree_id.clone(),
-                    projects::name(&project).to_owned(),
-                    cwd,
+                    project,
+                    self.host_home(),
                     chosen,
                     Arc::new(move |view| {
                         messenger.send(Msg::LeadLaunched(from.clone(), Box::new(view)));
@@ -5811,7 +5813,7 @@ impl ArmadaApp {
                 self.trees_told(trees, cx);
                 let said = self.shown_projects()
                     .find(|t| t.tree_id == tree_id)
-                    .map(|project| olo_kit::tr!("“{}”’s folder is now {}. Agents already running stay where they are.", projects::name(project), project.root_cwd));
+                    .map(|project| olo_kit::tr!("“{}”’s folder is now {}. Agents already running stay where they are.", projects::name(project), projects::shown_path(&project.root_cwd, self.host_home_ref())));
                 if let Some(text) = said {
                     self.say(text, false, cx);
                 }

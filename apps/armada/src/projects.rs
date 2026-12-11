@@ -4,6 +4,8 @@
 //! project is what the daemon and `oa` call a tree: its name is the person's, its id the
 //! daemon's (`olo_armada_proto::project`).
 
+use std::{borrow::Cow, path::Path};
+
 use olo_armada_proto::TreeSummary;
 use olo_armada_proto::project::{OLD_TERMINALS, OLD_TERMINALS_NAME};
 use olo_kit::menu::{DetailText, DetailTone};
@@ -78,14 +80,26 @@ fn running_words(tree: &TreeSummary) -> String {
     }
 }
 
+/// Display a path under the connected host's home as `~` or `~/…`.
+pub(crate) fn shown_path<'a>(path: &'a str, home: &str) -> Cow<'a, str> {
+    if home.is_empty() {
+        return Cow::Borrowed(path);
+    }
+    match Path::new(path).strip_prefix(home) {
+        Ok(rest) if rest.as_os_str().is_empty() => Cow::Borrowed("~"),
+        Ok(rest) => Cow::Owned(format!("~/{}", rest.display())),
+        Err(_) => Cow::Borrowed(path),
+    }
+}
+
 /// The picker's tip: the project's agents and its folder, in more words than its row has.
-pub(crate) fn tip(tree: &TreeSummary) -> String {
+pub(crate) fn tip(tree: &TreeSummary, home: &str) -> String {
     let agents = match (tree.live_agents, tree.total_agents) {
         (_, 0) => olo_kit::words::tr("No agents").to_owned(),
         (_, 1) => olo_kit::tr!("{} of 1 agent running", tree.live_agents.min(1)),
         (live, total) => olo_kit::tr!("{} of {} agents running", live.min(total), total),
     };
-    olo_kit::tr!("{}, in {}. Its id, for oa: {}", agents, tree.root_cwd, tree.tree_id)
+    olo_kit::tr!("{}, in {}. Its id, for oa: {}", agents, shown_path(&tree.root_cwd, home), tree.tree_id)
 }
 
 /// A host's daemon for the window's tests of projects, on a socket of its own.

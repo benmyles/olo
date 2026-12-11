@@ -47389,6 +47389,11 @@ keeps the handle it saved then, whatever `USER` is given now, so
 remove that folder first or take a name not used (builder-2,
 2026-12-09: B4's pictures said the account's name in eight shoots of
 ten).
+Agents can set `UI_LINT_WORK_IN="$TMPDIR"`. The seed puts projects in
+the test host's home. Armada shows paths there as `~/…` in the project
+picker, Activity, terminal heading, job details, Launch Lead dialog and
+Remove Agent confirmation.
+The dialog expands `~` before sending the launch request to the host.
 The lint fails an Armada
 window whose text names this computer's account (as a whole word, in
 any case: a handle, a display name, a home's path), "account-name",

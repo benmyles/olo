@@ -3850,7 +3850,7 @@ impl ArmadaEngine {
         let _ = self.db.record_audit(caller.user.as_ref(), "tree_create", &manifest.tree_id, serde_json::json!({ "agents": manifest.agents.len() }));
         // (A person's, made or changed from a manifest: `oa tree create FILE`.)
         let (did, line) = match stored {
-            None => ("made", format!("made the project “{}”, in {}", manifest.name, manifest.root_cwd)),
+            None => ("made", format!("made the project “{}”, in {}", manifest.name, self.said_path(std::path::Path::new(&manifest.root_cwd)))),
             Some(_) => ("changed", format!("changed the project “{}” from a manifest", manifest.name)),
         };
         let what = serde_json::json!({ "did": did, "name": manifest.name, "folder": manifest.root_cwd, "from_manifest": true });

@@ -4,9 +4,9 @@
 
 use std::sync::Arc;
 
-use olo_armada_proto::{AgentManifest, AgentView, CliKind, Effort, Request, ResponseData};
+use olo_armada_proto::{AgentManifest, AgentView, CliKind, Effort, Request, ResponseData, TreeSummary};
 use olo_kit::{
-    Child, Cx, Element, IntoElement as _, ParentElement as _, SharedString, Styled as _, View, WindowOptions, div, metrics as m, open_window, px, style, theme,
+    Child, Cx, Element, IntoElement as _, ParentElement as _, SharedString, Styled as _, View, WindowHandle, WindowOptions, div, metrics as m, open_window, px, style, theme,
     widgets::{BBox, Button, CheckBox, MenuField, StringView, TextControl, TextField, TextFieldEvent, button_row, divider_for, inline_error},
 };
 
@@ -48,6 +48,7 @@ pub struct LaunchLeadDialog {
     project: String,
     handle: Child<TextField>,
     cwd: Child<TextField>,
+    home: String,
     model: Child<TextField>,
     cli_idx: usize,
     effort_idx: usize,
@@ -77,20 +78,18 @@ pub enum LaunchLeadMsg {
 }
 
 impl LaunchLeadDialog {
-    /// `tree_id` and `project`: the project shown, by its id and its name; `default_cwd`:
-    /// its folder; `cli`: the harness chosen at first, where one is asked for (the first's
-    /// else).
-    pub fn open(conn: Arc<ArmadaConn>, host_label: String, tree_id: String, project: String, default_cwd: String, cli: Option<CliKind>, on_launched: OnLeadLaunched) {
+    /// Open the dialog in the chosen project, with `cli` selected if given.
+    pub fn open(conn: Arc<ArmadaConn>, host_label: String, project: TreeSummary, home: String, cli: Option<CliKind>, on_launched: OnLeadLaunched) -> WindowHandle<Self> {
         // (Fixed: it follows what it shows down as well as up, a model of the person's own
         // being one more row.)
         let opts = WindowOptions { fixed: true, ..WindowOptions::new("Launch Lead Agent", 560.0, 320.0).dialog().child() };
-        open_window(opts, move |cx| Self::new(conn, host_label, tree_id, project, default_cwd, cli, on_launched, cx));
+        open_window(opts, move |cx| Self::new(conn, host_label, project, home, cli, on_launched, cx))
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn new(conn: Arc<ArmadaConn>, host_label: String, tree_id: String, project: String, default_cwd: String, cli: Option<CliKind>, on_launched: OnLeadLaunched, cx: &mut Cx<Self>) -> Self {
+    fn new(conn: Arc<ArmadaConn>, host_label: String, project: TreeSummary, home: String, cli: Option<CliKind>, on_launched: OnLeadLaunched, cx: &mut Cx<Self>) -> Self {
         let handle = cx.new_view(|_| TextField::new().name("Lead Handle").hint("lead").with_text("lead"));
-        let cwd = cx.new_view(|_| TextField::new().name("Working Directory").hint("A folder on the host").with_text(default_cwd).may_shorten());
+        let folder = if project.root_cwd.is_empty() { &home } else { &project.root_cwd };
+        let cwd = cx.new_view(|_| TextField::new().name("Working Directory").hint("A folder on the host").with_text(crate::projects::shown_path(folder, &home).into_owned()).may_shorten());
         let model = cx.new_view(|_| TextField::new().name("Custom Model").hint("As its harness names it"));
 
         for f in [&handle, &cwd, &model] {
@@ -104,10 +103,11 @@ impl LaunchLeadDialog {
         Self {
             conn,
             host_label,
-            tree_id,
-            project,
+            project: crate::projects::name(&project).to_owned(),
+            tree_id: project.tree_id,
             handle,
             cwd,
+            home,
             model,
             cli_idx: cli.and_then(|c| HARNESSES.iter().position(|(h, _)| *h == c)).unwrap_or(0),
             effort_idx: 4, // Max
@@ -172,6 +172,11 @@ impl LaunchLeadDialog {
 
         let cli = self.selected_cli();
         let effort = EFFORTS.get(self.effort_idx).map(|(e, _)| *e);
+        let cwd = match cwd.as_str() {
+            "~" if !self.home.is_empty() => self.home.clone(),
+            path if path.starts_with("~/") && !self.home.is_empty() => format!("{}/{}", self.home.trim_end_matches('/'), &path[2..]),
+            _ => cwd,
+        };
         let mut manifest = AgentManifest::minimal(&tree_id, &handle, cli, &cwd);
         manifest.role = Some("lead".into());
         manifest.model = model;
@@ -234,6 +239,7 @@ impl View for LaunchLeadDialog {
                 );
             }
             LaunchLeadMsg::CwdChosen(folder) => {
+                let folder = crate::projects::shown_path(&folder, &self.home).into_owned();
                 self.cwd.update(cx, |f, cx| f.set_text(folder, cx));
                 self.error = None;
                 cx.invalidate();
@@ -392,5 +398,61 @@ pub fn auto_approve_tip(cli: CliKind, full_permissions: bool) -> String {
         .to_owned(),
         (CliKind::Codex, true) => olo_kit::tr!("With Full Permissions, Codex asks nothing: there is nothing to answer.").to_owned(),
         _ => olo_kit::tr!("Answers each box its harness shows that Auto Approve may answer, after a countdown. Advanced… sets the countdown.").to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::projects::test_host::{project, serve, status};
+    use olo_armada_proto::{AgentState, AuthLevel, UserIdentity};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn launch_lead_sends_the_absolute_working_folder_shown_from_home() {
+        const LAUNCH_HANG_GUARD: Duration = Duration::from_secs(75);
+
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("launch-lead");
+        let sock = dir.join("d.sock");
+        let asked = serve(&sock, |request| match request {
+            Request::AgentUpsert { manifest, .. } => Ok(ResponseData::Agent(
+                serde_json::from_value(serde_json::json!({
+                    "agent_id": manifest.handle, "handle": manifest.handle, "tree_id": manifest.tree_id,
+                    "cli": manifest.cli, "cwd": manifest.cwd, "state": AgentState::Starting, "updated_at": 0,
+                }))
+                .unwrap(),
+            )),
+            _ => Ok(ResponseData::Ok),
+        });
+        let user = UserIdentity { handle: "zoe".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
+
+        for (path, shown) in [
+            ("/home/zoe/src/website", "~/src/website"),
+            ("/home/zoe", "~"),
+            ("/home/zoe2/src/website", "/home/zoe2/src/website"),
+        ] {
+            let project = TreeSummary { root_cwd: path.into(), ..project("website", "Website", 0) };
+            let window = LaunchLeadDialog::open(conn.clone(), "build-box".into(), project, status(true).home, None, Arc::new(|_| {}));
+            let until = Instant::now() + LAUNCH_HANG_GUARD;
+            let at = loop {
+                let nodes = olo_kit::lint::nodes(&window);
+                let folder = nodes.iter().find(|n| n.role == "TextInput" && n.name.as_deref() == Some("Working Directory"));
+                let launch = nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(olo_kit::words::tr("Launch Lead Agent")) && n.enabled);
+                if let (Some(folder), Some(launch)) = (folder, launch) {
+                    assert_eq!(folder.value.as_deref(), Some(shown));
+                    break olo_kit::point(px(launch.x + launch.width / 2.0), px(launch.y + launch.height / 2.0));
+                }
+                assert!(Instant::now() < until, "Launch Lead did not draw its working directory and launch button");
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            window.with(move |cx| cx.headless_click(at));
+            let Request::AgentUpsert { manifest, start_now: true } = asked.recv_timeout(LAUNCH_HANG_GUARD).expect("the host receives the launch request") else {
+                panic!("the host did not receive a request to start the lead");
+            };
+            assert_eq!(manifest.cwd, path);
+            window.close();
+        }
     }
 }

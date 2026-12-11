@@ -7723,6 +7723,11 @@ above is of the days before). What met:
   already made, signal it: it hands its terminals over and re-executes
   the new build, agents kept (`oa daemon status` says `uptime 2s`). Only
   the seeded daemon: never the host's own service.
+- **Armada's lint uses the carried daemon when it is built (2026-12-11).**
+  A standalone build of `olo-armadad` passed while Remove Agent's lint
+  still showed the old working-folder line. `tools/dev/armada-lint`
+  prefers the carried `olo-armadad` and `oa` under `target/armadad`.
+  Build `olo-armada` with Jato to refresh that copy before running the lint.
 - **Armada's lint seed has no Agent Screens (2026-12-09), and a
   stand-in gives it some (2026-12-10).** The host `tools/dev/armada-lint
   seed` makes isn't set up for them: its Screens tab says "Agent Screens

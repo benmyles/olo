@@ -2072,6 +2072,10 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                     def shot(tab):
                         if not shots:
                             return
+                        account_findings = naming_account(pid, ACCOUNT_WORD) if armada else []
+                        if account_findings:
+                            looks.append((tab, account_findings))
+                            return
                         out = os.path.join(shots, f"{slug(app)}-{slug(layout)}{'-' + slug(tab) if tab else ''}.png")
                         if why := picture(name, pid, w["id"], scale, out):
                             seen.setdefault(("Error", w["title"], tab, "picture", f"{why} ({layout})"), []).append(f"{scale:g}×")
@@ -2613,15 +2617,21 @@ def self_test():
         else:
             os.makedirs(os.path.join(scratch, "home-named"))
             # (Its folder in one of its own, so what is left in it is found: a run's folder is
-            # named by the run, not its process. One letter: its agents' sockets' paths are
-            # under it, 107 bytes at most, armada-lint.)
-            named_in = os.path.join(scratch, "n")
+            # named by the run, not its process.)
+            named_in = os.path.join(scratch, account)
             os.makedirs(named_in)
-            run = subprocess.Popen(["/usr/bin/python3", os.path.abspath(__file__), *(["--dev"] if PROFILE == "debug" else []), "--no-cache", "--scales", "1", "Armada"],
-                                   env={**{k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "OLO_SOCKET")}, "HOME": os.path.join(scratch, "home-named"), "UI_LINT_WORK_IN": named_in, "ARMADA_PEOPLE": f"{account}@lead:terminal {account}#board"},
+            args = ["/usr/bin/python3", os.path.abspath(__file__), *(["--dev"] if PROFILE == "debug" else []), "--no-cache", "--scales", "1", "Armada"]
+            fixture_env = {**{k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "OLO_SOCKET", "ARMADA_PEOPLE")},
+                           "HOME": os.path.join(scratch, "home-named"), "UI_LINT_WORK_IN": named_in}
+            self_test_hang_guard = 30 * 60
+            clean = subprocess.run(args, env=fixture_env, capture_output=True, text=True, timeout=self_test_hang_guard)
+            checks.append(("Armada's work folder contains the account name", clean.returncode == 0
+                           and any(line.startswith("ui-lint: 0 errors") for line in clean.stdout.splitlines())
+                           and "account-name" not in clean.stdout))
+            run = subprocess.Popen(args, env={**fixture_env, "ARMADA_PEOPLE": f"{account}@lead:terminal {account}#board"},
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
-                out, err = run.communicate(timeout=900)
+                out, err = run.communicate(timeout=self_test_hang_guard)
             except subprocess.TimeoutExpired:
                 run.kill()
                 out, err = run.communicate()
@@ -3715,14 +3725,6 @@ def main():
     ACCOUNT_WORD, ACCOUNT_WHY = account_check(pwd.getpwuid(os.getuid()).pw_name)
     if ACCOUNT_WHY and any(s[2].get("@armada") for s, _ in todo):
         print(f"ui-lint: Armada's windows aren't read for this computer's account's name: {ACCOUNT_WHY}", flush=True)
-    # (Armada's windows show their project's folder, made under the work folder: where that
-    # folder's path holds the account's name (a work folder in the account's home, as an
-    # agent's TMPDIR is), every window fails for it. Said once, before anything is started,
-    # in words that don't say the name: from an agent's TMPDIR, 30 errors, each that path,
-    # 2026-12-10.)
-    if ACCOUNT_WORD and ACCOUNT_WORD.search(work) and any(s[2].get("@armada") for s, _ in todo):
-        print("ui-lint: not run: Armada's windows show their project's folder, made under the work folder, whose path names this computer's account; UI_LINT_WORK_IN names a folder outside the account's home for the run", flush=True)
-        return 1
     # (The sockets made under its work folder, judged once, before anything is started: a
     # socket's path has at most 107 bytes. Each app's sound server's, and Armada's daemons'
     # for the run's deepest home, where no folder keeps those short enough, in armada-lint's

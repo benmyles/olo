@@ -61,7 +61,8 @@ impl ArmadaEngine {
             e => dbe(e),
         })?;
         let _ = self.db.record_audit(caller.user.as_ref(), "project_create", &tree_id, serde_json::json!({ "name": name, "folder": folder, "folder_made": made }));
-        self.person_acted_on_project(&tree_id, &by, &format!("made the project “{name}”, in {folder}"), serde_json::json!({ "did": "made", "name": name, "folder": folder, "folder_made": made }));
+        let shown_folder = self.said_path(std::path::Path::new(&folder));
+        self.person_acted_on_project(&tree_id, &by, &format!("made the project “{name}”, in {shown_folder}"), serde_json::json!({ "did": "made", "name": name, "folder": folder, "folder_made": made }));
         Ok(ResponseData::Project { tree_id, trees: self.projects_changed() })
     }
 
@@ -111,7 +112,8 @@ impl ArmadaEngine {
             self.person_acted_on_project(tree_id, &by, &format!("renamed the project “{old_name}” to “{}”", now.name), serde_json::json!({ "did": "renamed", "from": old_name, "to": now.name }));
         }
         if now.root_cwd != old_folder {
-            let line = format!("changed the folder of the project “{}” to {}", now.name, now.root_cwd);
+            let shown_folder = self.said_path(std::path::Path::new(&now.root_cwd));
+            let line = format!("changed the folder of the project “{}” to {shown_folder}", now.name);
             self.person_acted_on_project(tree_id, &by, &line, serde_json::json!({ "did": "folder", "from": old_folder, "to": now.root_cwd, "folder_made": folder_made }));
         }
         Ok(ResponseData::Project { tree_id: tree_id.to_owned(), trees: self.projects_changed() })
@@ -165,7 +167,7 @@ impl ArmadaEngine {
     }
 
     /// `path` as a person reads it: `~/…` within the account's home.
-    fn said_path(&self, path: &std::path::Path) -> String {
+    pub(crate) fn said_path(&self, path: &std::path::Path) -> String {
         match path.strip_prefix(&self.home_dir) {
             Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
             Ok(rest) => format!("~/{}", rest.display()),

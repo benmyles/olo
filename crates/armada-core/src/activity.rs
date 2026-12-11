@@ -2937,11 +2937,11 @@ mod tests {
     fn what_people_do_to_a_project_is_listed_in_it() {
         let (eng, dir) = test_engine();
         let (sam, ana) = (person_now("sam"), person_now("ana"));
-        let folder = |name: &str| {
-            std::fs::create_dir_all(dir.join(name)).unwrap();
-            std::fs::canonicalize(dir.join(name)).unwrap().to_string_lossy().into_owned()
+        let folder = |path: &std::path::Path| {
+            std::fs::create_dir_all(path).unwrap();
+            std::fs::canonicalize(path).unwrap().to_string_lossy().into_owned()
         };
-        let (shop, web) = (folder("shop"), folder("web"));
+        let (shop, web) = (folder(&dir.join("shop")), folder(&eng.home_dir.join("web")));
         let Ok(ResponseData::Project { tree_id, .. }) = ask(&eng, &sam, Request::ProjectCreate { name: "Shop".into(), root_cwd: shop.clone(), make_folder: false }) else { panic!("not made") };
         let edit = |by: &CallerContext, name: Option<&str>, folder: Option<&str>| {
             ask(&eng, by, Request::ProjectEdit { tree_id: tree_id.clone(), name: name.map(Into::into), root_cwd: folder.map(Into::into), make_folder: false }).unwrap();
@@ -2980,12 +2980,12 @@ mod tests {
             people(&tree_id),
             vec![
                 did("sam", "made b-1 the project’s lead".into(), ActivityTarget::Agent { handle: "b-1".into() }),
-                did("ana", format!("changed the folder of the project “Storefront” to {web}"), ActivityTarget::Unknown),
+                did("ana", "changed the folder of the project “Storefront” to ~/web".into(), ActivityTarget::Unknown),
                 did("sam", "renamed the project “Shop” to “Storefront”".into(), ActivityTarget::Unknown),
                 did("sam", format!("made the project “Shop”, in {shop}"), ActivityTarget::Unknown),
             ],
         );
-        assert_eq!(people("docs"), vec![did("ana", format!("made the project “Docs”, in {web}"), ActivityTarget::Unknown)]);
+        assert_eq!(people("docs"), vec![did("ana", "made the project “Docs”, in ~/web".into(), ActivityTarget::Unknown)]);
         assert_eq!(people(OLD_TERMINALS), Vec::new(), "the daemon's own settle was said as a person's");
     }
 
