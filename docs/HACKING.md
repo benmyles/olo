@@ -14900,8 +14900,17 @@ real hands on that pad, decision timing, and training and judging rules
 by the pad's button). A model says its kind (`PalmModel::kind`; "" is a
 MacBook's), and a person's trained one runs only on its own kind
 (`Kind::model`); `score`, `train_from` and `lua` take a model's size from
-the model. The MacBook's (`Kind::MacBook`) is as above. The ThinkPad's
-(`Kind::ThinkPad`) goes by what its firmware says of a contact (now,
+the model. The MacBook's (`Kind::MacBook`) is as above. An M1
+MacBook's (`Kind::MacBookSpi`, "macbook-spi": "Apple SPI Trackpad") has
+the MacBook's features and a model of its own, the MacBook's trained
+by `make_macbook_spi_model` on a MacBook Pro 14"'s capture
+(`data/macbook-m1-pro-2026-12-11.json`) and on still fingertips made
+for what it doesn't show: a resting palm there is mostly the size of a
+fingertip and presses less than a pointing finger, and the M2's model
+caught a third of its palms (docs/TOUCHPAD.md, "An M1 MacBook's
+trackpad"); the
+plugin gives it that model by its name (`SPI_PADS`, `spi_model`). The
+ThinkPad's (`Kind::ThinkPad`) goes by what its firmware says of a contact (now,
 ever, how often, at once), its speed and force, and its age (8
 features, 6 hidden units), judged from its first report; it is made by
 `make_thinkpad_model` from Ben's captures in `crates/palm/data` (each
@@ -18147,7 +18156,10 @@ and what Olo does with each:
   125.6 × 77.6 mm (x −5896…6416 at 98 units/mm, y −7363…163 at 97),
   per-contact pressure (0–6000, resolution 1) and size (0–5000), 16
   slots; its firmware makes the click (BTN_LEFT). libinput's quirk is
-  the MTP pad's (touch size 150:130, palms 1600).
+  the MTP pad's (touch size 150:130, palms 1600). Olo's touch filter
+  covers it with a palm model of its own (`Kind::MacBookSpi`; Olo's
+  MacBook model caught 12 of its 33 recorded palms, its own all of them
+  and no finger: docs/TOUCHPAD.md, "An M1 MacBook's trackpad").
 - **Sound**: `macaudio` (MacBook Pro J314) with six TAS2764 amplifiers;
   asahi-audio's DSP (`j314-convolver`) and speakersafetyd run the
   speakers, `j314-mic` the microphones; the headphone jack is its own

@@ -4693,6 +4693,20 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   with `olo-kit/lint`, a second build of the kits, which this disk had
   no room for: `OLO_SKIP_UI_LINT=1`, saying why in the message, and the
   lint of the window changed run in place.
+- **The trackpad's y runs from its top edge (−7363) to its bottom
+  (163)**, the M2 pads' way round: palms resting while typing (the
+  pad's top corners) sat near −6900, a heel on the bottom edge near
+  −650. A palm can rest with no pressure for hundreds of milliseconds
+  before it presses: the filter and the trainer judge a contact from
+  its first press, so a replay must too.
+- **Another session may be editing the same checkout.** Mid-bundle,
+  cursor files changed under this one and app_server stopped building
+  in place. Their files aren't touched: a change is checked in a
+  checkout of HEAD with only its own files (`git worktree add --detach
+  /var/tmp/…/tree HEAD`, the diff applied, a local
+  `.cargo/config.toml` copied in so the flags match), built with
+  `CARGO_TARGET_DIR` set to the main `target` so nothing already built
+  is built again; the worktree is removed after.
 
 ## Working with the repository
 

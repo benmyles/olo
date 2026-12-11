@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Touchpad: an M1 MacBook's trackpad gets the touch filter and a palm model of its own
+
+*11:54* — The touch filter now covers the M1's Apple SPI Trackpad, which Preferences offered it on while the pad was left alone. On a recording of hands on a MacBook Pro 14" (M1 Pro) Olo's MacBook model, made on M2 pads, caught 12 of 33 palms (resting palms there are mostly the size of a fingertip); the M1's own model, trained on that recording, catches all 33 and takes none of the 69 fingers. The Touch tab names the model in use.
+
+![Touchpad: an M1 MacBook's trackpad gets the touch filter and a palm model of its own](2026-12-11/115436-touchpad-an-m1-macbook-s-trackpad-gets-the-touch.png)
+
 ### Calendar asks which meetings to reply to
 
 *11:30* — Save opens the choice for a repeating invitation. Only This One replies to the selected meeting.

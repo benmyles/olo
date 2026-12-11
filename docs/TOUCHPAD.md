@@ -59,7 +59,8 @@ loads it into its own libinput (`udev.rs` `start_libinput`). Plugins are
 read once, so a change to the filter's settings starts libinput again.
 Nothing system-wide changes: no quirks, no module parameters, no root.
 
-For devices named "Apple MTP" that report pressure and touch size:
+For devices named "Apple MTP" or "Apple SPI Trackpad" (an M1's: see
+"An M1 MacBook's trackpad" below) that report pressure and touch size:
 
 - **A touch counts only while it is on the glass:** from pressure ≥ 1
   (`touch_on`) until it has had none (`touch_off` 1) for 60 ms
@@ -492,6 +493,63 @@ writes a quirk only if every line is one libinput's parser takes
 (`touch_filter::takes`, its rules for what Olo writes, from libinput
 1.32's source): a line it wouldn't take, and the filter goes on without
 its quirk rather than taking every quirk down with it.
+
+## An M1 MacBook's trackpad (11 December 2026)
+
+On a MacBook Pro 14" (M1 Pro, 2021: J314s) under Fedora Asahi Remix 44
+the pad is "Apple SPI Trackpad" (`hid_magicmouse` over SPI, 05AC:0342):
+the same axes as the M2's pads (x −5896 to 6416, y −7363 to 163, about
+98 units/mm; `ABS_MT_PRESSURE` 0–6000; touch size up to 5000;
+orientation), but its firmware makes the click (`BTN_LEFT`). The filter
+matched only "Apple MTP", so
+Preferences offered it on this pad while the pad was left alone, and
+its owner said the pad misbehaved often.
+
+A recording of the owner's hands (`crates/palm/data/
+macbook-m1-pro-2026-12-11.json`, the trainer's steps, recorded straight
+from the device as Preferences' trainer would, 102 contacts):
+
+| Contact | Pressure | Size (max of major/minor) |
+|---|---|---|
+| finger pointing, swiping, scrolling | median ~40, up to 91 | 600–822 |
+| finger clicking | 125–142 at the click | 600–822 |
+| palm resting as when typing | median 1–47, up to 79 | 308–1810 (median 618–740) |
+| heel on the bottom edge | low | median 2178 |
+
+- **No hover.** No contact was reported above the glass (the hover
+  step recorded nothing), and fingers press from their first report to
+  their last (5 of 4922 reports had no pressure), so "on the glass from
+  pressure ≥ 1" holds here too.
+- **Palms are as small as fingertips.** A resting palm is mostly the size
+  of a fingertip and presses less than one points, so neither the size
+  rule (1600: no finger reached 822) nor pressure tells them apart, and
+  the MacBook's model, made on M2 pads where most resting palms were
+  3000–3800 across, caught 12 of the 33 palms and took a pointing finger
+  for one.
+- **Its own model.** `olo_palm::Kind::MacBookSpi` ("macbook-spi"): the
+  MacBook's features, and a model of its own (`kind/macbook_spi_model.rs`,
+  by `make_macbook_spi_model`), the MacBook's model trained on this
+  recording and on still fingertips made for what it doesn't show (a
+  finger resting without moving: the first model trained on the
+  recording alone took one at the top middle, where palms rest while
+  typing, for a palm). It catches 33 of 33 palms and takes none of the
+  69 fingers (on the 30 contacts kept back from training, real and
+  made, all right too), nor any of 200 made still fingertips it never
+  saw. The M2's model is unchanged. The plugin picks
+  a pad's model by its name (`spi_pads`, `spi_model` beside
+  `palm_model`), Preferences ▸ Touchpad trains the M1's (Train for Your
+  Palm reads its click from the pad's button, as on a ThinkPad), and
+  `an_m1_pads_palms_are_left_out` replays the recording through the
+  plugin: every palm has no size from its first `decide_ms`, every
+  finger has its own whenever it presses.
+- **The click.** The firmware clicks at a force of its own: the fingers'
+  pressure at the press was 125–142 in every recorded click, and held
+  no lower than 87 until the release. With a palm resting, the filter's
+  palm-proof rule (the fingers alone at 120 to press, 75 or less to
+  let go) let all four such clicks through at 126–133. That is close to
+  120: if a light click with a palm down is lost, Click Pressure Light
+  (80/50) is the remedy, and the felt click (the firmware's haptic) is
+  unchanged either way.
 
 ## Preferences ▸ Touchpad & Mouse
 
