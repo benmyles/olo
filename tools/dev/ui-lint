@@ -934,13 +934,46 @@ ALL_PAGES = f"each page in its {SECTION} pop-up"
 
 
 def walk_tabs(name, pid, wid, tabs, look, look_menu, whose):
-    """each_tab's walk of window `wid`'s tabs (window_tabs'), as each_tab says."""
+    """Walk one strip at a time, restoring its selected tab before reading the strip
+    inside that page. A window's tree lists both strips at once. Clicking its outer
+    tabs can remove the inner strip and change where it stands when the page returns."""
+    if sum(shown for _, _, _, shown in tabs) < 2:
+        return walk_tab_strip(name, pid, wid, tabs, look, look_menu, whose)
+
+    def strips(tabs):
+        rows = {}
+        for tab in tabs:
+            rows.setdefault(tab[2], []).append(tab)
+        return list(rows.values())
+
+    def labels(strip):
+        return tuple(tab[0] for tab in strip)
+
+    looked, missed, lost = [], [], []
+    for index, strip in enumerate(strips(tabs)):
+        if index:
+            fresh = next((row for row in strips(window_tabs(name, pid, wid) or []) if labels(row) == labels(strip)), None)
+            if fresh is None:
+                lost.extend((tab, "its tab strip did not return with the page that contains it") for tab, _, _, _ in strip)
+                continue
+            strip = fresh
+        seen, skipped, failed = walk_tab_strip(name, pid, wid, strip, look, look_menu, whose, review_first=index > 0)
+        looked.extend(seen)
+        missed.extend(skipped)
+        lost.extend(failed)
+    return looked, missed, lost
+
+
+def walk_tab_strip(name, pid, wid, tabs, look, look_menu, whose, review_first=False):
+    """Review this strip and return to the tab it started on."""
     first = next((t for t in tabs if t[3]), None)
     if first is None:
         return [], [], []
     over = covered(name, pid, wid, first[1], first[2])
     if over:
         return [first[0]], [(tab, "covered", whose(over)) for tab, _, _, shown in tabs if not shown], []
+    if review_first:
+        look(first[0])
     looked, missed, lost, moved = [first[0]], [], [], False
     for tab, x, y, shown in tabs:
         if shown:
@@ -2916,6 +2949,52 @@ def folded_cases(saved):
     return checks
 
 
+def nested_tabs_case():
+    """A screen's three tabs can be pressed only while their parent is shown."""
+    g = globals()
+    saved = {key: g[key] for key in ("window_tabs", "covered", "reach")}
+    outer = ("Agent", "Status", "Agent Pins", "Vault", "Providers", "Agent Screens", "Activity")
+    inner = ("History", "Stats", "Passwords")
+    parent, page = "Agent Screens", "History"
+    inner_y = 100
+    presses = []
+    looks = []
+
+    def tabs(*_):
+        strip = [(label, 40 + i * 80, 14, label == parent) for i, label in enumerate(outer)]
+        if parent == "Agent Screens":
+            strip += [(label, 390 + i * 80, inner_y, label == page) for i, label in enumerate(inner)]
+        return strip
+
+    def reach_tab(name, pid, wid, label, x, y, look_menu=None):
+        nonlocal parent, page, inner_y
+        if not any(tab[:3] == (label, x, y) for tab in tabs()):
+            return "the tab is no longer offered at the click point"
+        if label in outer:
+            parent = label
+            if parent == "Agent Screens":
+                inner_y = 124
+        else:
+            page = label
+        presses.append((label, parent, page))
+        return True
+
+    try:
+        g.update(window_tabs=tabs, covered=lambda *_: None, reach=reach_tab)
+        result = walk_tabs("s", 7, 1, tabs(), lambda label: looks.append((label, parent, page)), None, lambda _: "own")
+    finally:
+        g.update(saved)
+    expected = [label for label in outer if label != "Agent Screens"] + ["Agent Screens", "Stats", "Passwords", "History"]
+    return (
+        f"the main and stopped-screen tabs are each pressed in their own strip: {presses}, {result}",
+        [label for label, _, _ in presses] == expected
+        and all(parent == "Agent Screens" and label == page for label, parent, page in presses[-3:])
+        and looks[-3:] == [(label, "Agent Screens", label) for label in inner]
+        and result == (["Agent Screens", *expected[:6], *inner], [], [])
+        and (parent, page) == ("Agent Screens", "History"),
+    )
+
+
 def looks_self_test(scratch, missing):
     """lint-looks' and lint-rules' cases: what each tab not looked at is said to be, a tab
     that opens a menu, two windows of one title, the stand before the first look, a
@@ -2931,7 +3010,7 @@ def looks_self_test(scratch, missing):
     import glob
     import re
 
-    checks = []
+    checks = [nested_tabs_case()]
     # (each_tab as a session answers it, faked at its three questions: which tabs, whose
     # window is over a point, and whether a click there showed the tab. Board clicked twice
     # and not shown; Pins under the app's own window; Vault under another program's. Its

@@ -98,10 +98,13 @@ fn plan_pane_chrome(pane_w: f32, pane_h: f32, is_live_running: bool, live_only_w
     }
     // 3. Moderate height (e.g. `tile-h-half`, ~275 pt): full header + footer,
     //    slightly tighter vertical rhythm so the well stays generous.
-    let outer_py = if pane_h < 320.0 { 10.0 } else { m::WINDOW_INSET };
-    let outer_gap = if pane_h < 320.0 { 8.0 } else { m::SPACING };
+    // In a short History, Stats or Passwords pane, keep room under the tabs for a
+    // line of content by using the compact header.
+    let hide_subtitle = pane_h < 200.0;
+    let outer_py = if hide_subtitle { 6.0 } else if pane_h < 320.0 { 10.0 } else { m::WINDOW_INSET };
+    let outer_gap = if hide_subtitle { 6.0 } else if pane_h < 320.0 { 8.0 } else { m::SPACING };
     let wrap_buttons = pane_w < NARROW_HEADER_WRAP_W;
-    PaneChromeLayout { outer_py, outer_gap, hide_subtitle: false, hide_footer_caption: false, compact_inline_tabs: false, wrap_buttons, live_only: false }
+    PaneChromeLayout { outer_py, outer_gap, hide_subtitle, hide_footer_caption: false, compact_inline_tabs: false, wrap_buttons, live_only: false }
 }
 
 /// A compact status as room allows (`fits`): where it can't all be said, a part of it whole,
@@ -3622,11 +3625,13 @@ impl View for ScreenPane {
         let layout = plan_pane_chrome(pane_w, pane_h, running && shown == Tab::Live, self.live_only_when_cramped);
         // The tab's area: inside the pane's inset, then the tab view's.
         let area_w = (pane_w - 4.0 * m::WINDOW_INSET).max(120.0);
+        let compact_page = pane_h < 260.0;
         if let Some(replay) = &self.replay {
             replay.update(cx, |r, cx| {
-                if r.width != area_w || r.running != running {
+                if r.width != area_w || r.running != running || r.compact_empty != compact_page {
                     r.width = area_w;
                     r.running = running;
+                    r.compact_empty = compact_page;
                     cx.invalidate();
                 }
             });
@@ -3649,7 +3654,7 @@ impl View for ScreenPane {
             match (shown, &self.replay) {
                 (Tab::Live, _) => self.live_tab(layout, cx),
                 (Tab::History, Some(replay)) => replay.element(),
-                (Tab::Stats, Some(replay)) => stats::view(replay, running, area_w, &self.stats_scroll, cx),
+                (Tab::Stats, Some(replay)) => stats::view(replay, running, area_w, compact_page, &self.stats_scroll, cx),
                 (Tab::Passwords, _) => match &info.capabilities.passwords {
                     PasswordsMode::Local(screen_name) => {
                         if self.shares.as_ref().is_none_or(|(n, _)| n != screen_name) {
@@ -3667,8 +3672,8 @@ impl View for ScreenPane {
                     }
                     // (Short where the pane leaves its tab less than the view's ~140 pt with
                     // its icon: the pane's head and tabs take ~100.)
-                    PasswordsMode::Unavailable(reason) => shares::unavailable_view(reason.clone(), None, pane_h < 260.0),
-                    PasswordsMode::Elsewhere { title, detail } => shares::unavailable_view(title.clone(), Some(detail.clone()), pane_h < 260.0),
+                    PasswordsMode::Unavailable(reason) => shares::unavailable_view(reason.clone(), None, compact_page),
+                    PasswordsMode::Elsewhere { title, detail } => shares::unavailable_view(title.clone(), Some(detail.clone()), compact_page),
                 },
                 (_, None) => div().into_any_element(),
             }

@@ -23,12 +23,12 @@ use std::{
 };
 
 use olo_kit::{
-    Child, Cx, Element, FontWeight, IntoElement as _, Messenger, ParentElement as _, PathBuilder, SharedString, Styled as _, TextRun, View, WindowCx, agent, canvas, div, metrics as m, point, px,
+    Child, Cx, Element, FontWeight, IntoElement as _, Messenger, ParentElement as _, PathBuilder, ScrollHandle, SharedString, Styled as _, TextRun, View, WindowCx, agent, canvas, div, metrics as m, point, px,
     search::{self, Facet, FilterBar, Query, SearchEvent, SearchField, search_field},
     size,
     style::{self, c},
     theme,
-    widgets::{Button, Column, ColumnListView, ControlState, EmptyState, ListModel, MenuField, Slider, StatusBar, button_face, control},
+    widgets::{Button, Column, ColumnListView, ControlState, EmptyState, ListModel, MenuField, ScrollView, Slider, StatusBar, button_face, control},
 };
 use olo_screen_codec::FrameIndex;
 use olo_sync::Mutex;
@@ -353,6 +353,8 @@ pub(crate) struct Replay {
     started: Option<u64>,
     /// The width it's shown in (the pane lays it out).
     pub(crate) width: f32,
+    pub(crate) compact_empty: bool,
+    empty_scroll: ScrollHandle,
     /// The screen is running (its history grows; Latest is Live).
     pub(crate) running: bool,
     /// A time filter moving on with the clock: picked again each second.
@@ -635,6 +637,8 @@ impl Replay {
             stats: None,
             started: None,
             width: 600.0,
+            compact_empty: false,
+            empty_scroll: ScrollHandle::new(),
             running: info.is_running(),
             ticking: None,
             picking_on: None,
@@ -1561,6 +1565,37 @@ impl Replay {
     }
 }
 
+/// Keep the short History and Stats messages inside their tab. Center a message
+/// that fits and start at its first line when it needs to scroll.
+pub(crate) fn history_placeholder(text: impl Into<SharedString>, compact: bool, scroll: &ScrollHandle) -> Element {
+    let text = text.into();
+    if !compact {
+        return div().size_full().child(EmptyState::new(text).icon("agent-screens")).into_any_element();
+    }
+    let text = olo_kit::words::of(text);
+    let content = div()
+        .min_h_full()
+        .w_full()
+        .flex()
+        .flex_col()
+        .justify_center()
+        .items_center()
+        .px(px(m::SPACING))
+        .py(px(m::TIGHT))
+        .child(
+            div()
+                .w_full()
+                .max_w(px(320.0))
+                .flex_shrink_0()
+                .text_center()
+                .text_color(c(theme::palette().panel_text))
+                .font_weight(FontWeight::SEMIBOLD)
+                .line_height(olo_kit::relative(style::LINE_HEIGHT))
+                .child(text),
+        );
+    ScrollView::new(scroll).border(false).auto_hide(true).child(content).into_any_element()
+}
+
 impl View for Replay {
     type Message = ReplayMsg;
 
@@ -1569,12 +1604,11 @@ impl View for Replay {
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
-        let empty = |text: &'static str| div().size_full().child(EmptyState::new(text).icon("agent-screens")).into_any_element();
         if !self.loaded {
-            return empty("Reading the history…");
+            return history_placeholder("Reading the history…", self.compact_empty, &self.empty_scroll);
         }
         if let Some(reason) = &self.unavailable {
-            return div().size_full().child(EmptyState::new(reason.clone()).icon("agent-screens")).into_any_element();
+            return history_placeholder(reason.clone(), self.compact_empty, &self.empty_scroll);
         }
         // (On a timer, not the next frame: a stretch that picks nothing
         // new draws nothing, and a window that draws nothing is shown no
@@ -1587,7 +1621,7 @@ impl View for Replay {
         }
         let (_, end) = self.range();
         if end == 0 && self.actions.is_empty() {
-            return empty("Nothing has been done on this screen yet. Its actions show here as an agent takes them.");
+            return history_placeholder("Nothing has been done on this screen yet. Its actions show here as an agent takes them.", self.compact_empty, &self.empty_scroll);
         }
         // A time filter moves on with the clock.
         let timed = self.parsed.terms.iter().any(|t| t.key.as_deref() == Some("since"));

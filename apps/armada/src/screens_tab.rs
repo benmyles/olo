@@ -2733,7 +2733,8 @@ mod tests {
         fn join_clipboard(&self) -> Option<Box<dyn Send>> {
             None
         }
-        fn follow_history(&self, _: Box<dyn Fn(olo_screen_pane::HistoryEvent) + Send + Sync>) -> Box<dyn olo_screen_pane::HistoryHandle> {
+        fn follow_history(&self, event: Box<dyn Fn(olo_screen_pane::HistoryEvent) + Send + Sync>) -> Box<dyn olo_screen_pane::HistoryHandle> {
+            event(olo_screen_pane::HistoryEvent::loaded(Vec::new(), true, Arc::default()));
             Box::new(olo_screen_pane::NoopHandle)
         }
         fn frame_at(&self, _: u64) -> Result<Option<(u64, olo_screen_pane::Frame)>, String> {
@@ -3012,6 +3013,44 @@ mod tests {
             screen_tree_ask(window, move |_, cx| cx.headless_button_with(at, button, down, plain)).recv_timeout(SCREEN_TREE_HANG_GUARD).expect("the display handles the screen row click");
         }
         screen_tree_ask(window, |_, _| ());
+    }
+
+    #[test]
+    fn a_stopped_screens_stats_and_passwords_tabs_open_when_pressed() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, _, _dir) = screens_on_a_host(|_| (true, String::new()));
+        screen_tree_ask(&window, |app, cx| app.screens_message(ScreensMsg::ShowStopped(true), cx));
+        screen_tree_click(&window, "scratch (stopped)", olo_kit::MouseButton::Left, 24.0);
+        let shown = || screen_tree_ask(&window, |app, cx| app.screens_pane.pane.as_ref().unwrap().read(cx).shown_tab());
+        assert_eq!(shown(), Tab::History);
+        for (label, want) in [("Stats", Tab::Stats), ("Passwords", Tab::Passwords)] {
+            let nodes = olo_kit::lint::nodes(&window);
+            assert!(!nodes.iter().any(|n| n.role == "Tab" && n.name.as_deref() == Some("Live")));
+            let tab = nodes.iter().find(|n| n.role == "Tab" && n.name.as_deref() == Some(label)).expect("the stopped screen offers this tab");
+            screen_tree_click(&window, label, olo_kit::MouseButton::Left, tab.width / 2.0);
+            assert_eq!(shown(), want, "pressing {label} kept the pane on another tab");
+            assert!(olo_kit::lint::nodes(&window).iter().any(|n| n.role == "Tab" && n.name.as_deref() == Some(label) && n.selected == Some(true)));
+        }
+        window.close();
+    }
+
+    #[test]
+    fn a_stopped_screens_empty_history_fits_the_horizontal_tiles() {
+        let mut lint = olo_kit::lint::Lint::new();
+        let title = "Nothing has been done on this screen yet. Its actions show here as an agent takes them.";
+        for height in [112.0, 178.0] {
+            let options = olo_kit::WindowOptions::new("Screen History", 716.0, height);
+            let stopped = |cx: &mut Cx<ScreenPane>| {
+                let mut pane = ScreenPane::new(Tab::History, cx);
+                pane.set_source(Some(Arc::new(Stopped(ScreenId::local("dana-review")))), cx);
+                pane
+            };
+            let nodes = lint.tree_after(&options, stopped, |_, _| ());
+            assert!(nodes.iter().any(|node| node.name.as_deref() == Some(title)), "the empty recording was never shown");
+            let found = lint.window(&options, stopped);
+            let overflow = found.iter().filter(|finding| finding.kind == "overflow" && finding.text.contains("Nothing has been done")).collect::<Vec<_>>();
+            assert!(overflow.is_empty(), "{height} pt pane: {overflow:?}");
+        }
     }
 
     #[test]

@@ -12,14 +12,14 @@ use olo_kit::{
     style::{self, c},
     theme,
     widgets::{
-        self, EmptyState, Graph, ScrollView, Series, StringView,
+        self, Graph, ScrollView, Series, StringView,
         dashboard::{self, Card, FACT_ROW, Facts, GAP},
     },
 };
 
 use crate::{
     history::{self, Action},
-    replay::{KINDS, Replay},
+    replay::{KINDS, Replay, history_placeholder},
 };
 
 const MIN_CARD: f32 = 250.0;
@@ -82,7 +82,7 @@ fn empty_message(loaded: bool, empty: bool, unavailable: Option<&str>) -> Option
 
 /// The Stats tab for `replay`'s screen: its cards, two abreast when
 /// `width` has room, scrolled with `scroll`.
-pub(crate) fn view(replay: &Child<Replay>, running: bool, width: f32, scroll: &ScrollHandle, cx: &mut WindowCx) -> Element {
+pub(crate) fn view(replay: &Child<Replay>, running: bool, width: f32, compact: bool, scroll: &ScrollHandle, cx: &mut WindowCx) -> Element {
     let (key, st, (series, busiest), end, loaded, empty, unavailable) = replay.update(cx, |r, _| {
         let st = r.stats(running).clone();
         let now = history::now_ms();
@@ -90,7 +90,7 @@ pub(crate) fn view(replay: &Child<Replay>, running: bool, width: f32, scroll: &S
         (r.id_key().to_owned(), st, per_minute(r.actions(), end), end, r.loaded(), r.actions().is_empty(), r.unavailable().map(str::to_owned))
     });
     if let Some(message) = empty_message(loaded, empty, unavailable.as_deref()) {
-        return div().size_full().child(EmptyState::new(message).icon("agent-screens"));
+        return history_placeholder(message, compact, scroll);
     }
     let p = theme::palette();
     let now = history::now_ms();
