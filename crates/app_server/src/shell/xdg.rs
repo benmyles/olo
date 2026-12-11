@@ -90,7 +90,6 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
             // Auto-tiled: a new window opens in its tile; in Focus, zoomed.
             state.auto_claim(surface);
             state.focus_claim(surface);
-            handle_toplevel_commit(&mut state.space, surface);
             state.timings.within(|| "a window's placing after a commit".into(), t);
         });
         self.timings.within(|| "a new window".into(), t);
@@ -832,8 +831,17 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return;
         }
 
+        self.begin_pointer_resize(window, start_data, serial, edges);
+    }
+
+    /// `window` resized by the pointer from `edges`, from where
+    /// `start_data` says the press was: its program's request (a press on
+    /// its frame), or ⌃⌥⌘ and the right button anywhere on it
+    /// (`wm::modifier_drag`).
+    pub fn begin_pointer_resize(&mut self, window: WindowElement, start_data: smithay::input::pointer::GrabStartData<Self>, serial: Serial, edges: ResizeEdge) {
+        let Some(surface) = window.0.toplevel().cloned() else { return };
+        let Some(loc) = self.space.element_location(&window) else { return };
         let geometry = window.0.geometry();
-        let loc = self.space.element_location(&window).unwrap();
         let (initial_window_location, initial_window_size) = (loc, geometry.size);
 
         with_states(surface.wl_surface(), move |states| {
@@ -853,6 +861,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         window.meta().moved_on_purpose.set(true);
         let grab = PointerResizeSurfaceGrab { start_data, window, edges, initial_window_location, initial_window_size, last_window_size: initial_window_size };
 
+        let pointer = self.pointer.clone();
         pointer.set_grab(self, grab, serial, Focus::Clear);
     }
 
@@ -949,11 +958,21 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             initial_window_location = self.space.element_location(&window).unwrap_or(initial_window_location);
         }
 
+        self.begin_pointer_move(window, start_data, initial_window_location, serial);
+    }
+
+    /// `window` moved by the pointer from where `start_data` says the
+    /// press was: its program's request (a press on its tab), or ⌃⌥⌘ and
+    /// the left button anywhere on it (`wm::modifier_drag`). (Zoomed, it
+    /// unzooms once the pointer has moved it: a click leaves it as it is,
+    /// `PointerMoveSurfaceGrab::started`.)
+    pub fn begin_pointer_move(&mut self, window: WindowElement, start_data: smithay::input::pointer::GrabStartData<Self>, initial_window_location: Point<i32, Logical>, serial: Serial) {
         // Taken in hand: no longer on its way to a tile it was asked into.
         self.unfollow(&window);
         window.meta().moved_on_purpose.set(true);
         let grab = PointerMoveSurfaceGrab { start_data, window, initial_window_location, over: None, started: false, unzoomed: false, back_to: None };
 
+        let pointer = self.pointer.clone();
         pointer.set_grab(self, grab, serial, Focus::Clear);
     }
 
@@ -1019,8 +1038,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     }
 }
 
-/// Should be called on `WlSurface::commit` of xdg toplevel
-fn handle_toplevel_commit(space: &mut Space<WindowElement>, surface: &WlSurface) -> Option<()> {
+/// A toplevel's commit, once its window has read it (`Window::on_commit`,
+/// in `commit_inner`: a post-commit hook runs before it, and the window's
+/// size there was the commit before's, so a window resized from its top
+/// or left was placed for the size before last).
+pub(super) fn handle_toplevel_commit(space: &mut Space<WindowElement>, surface: &WlSurface) -> Option<()> {
     let window = space.elements().find(|w| w.wl_surface().as_deref() == Some(surface)).cloned()?;
 
     let mut window_loc = space.element_location(&window)?;
@@ -1029,7 +1051,10 @@ fn handle_toplevel_commit(space: &mut Space<WindowElement>, surface: &WlSurface)
     let new_loc: Point<Option<i32>, Logical> = with_states(window.wl_surface().as_deref()?, |states| {
         let data = states.data_map.get::<RefCell<SurfaceData>>()?.borrow_mut();
 
-        if let ResizeState::Resizing(resize_data) = data.resize_state {
+        // (Let go of too: the size it draws after can come after the
+        // release, a quick drag's last; placed for the size it had then,
+        // its bottom right corner moved.)
+        if let ResizeState::Resizing(resize_data) | ResizeState::WaitingForFinalAck(resize_data, _) | ResizeState::WaitingForCommit(resize_data) = data.resize_state {
             let edges = resize_data.edges;
             let loc = resize_data.initial_window_location;
             let size = resize_data.initial_window_size;

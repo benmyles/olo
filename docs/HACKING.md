@@ -7686,7 +7686,9 @@ windows don't, and round trips (zoom/unzoom, tile/Restore, Undo, a
 workspace or display and back) come back exactly. It ⌘-drags tabs along,
 out of and into groups, and uses GroupWindow / UngroupWindow / MoveTab,
 checking that groups hold together (one frame, tabs side by side in
-order, other apps' windows only by hand). Now and then it opens a
+order, other apps' windows only by hand). It moves and resizes windows
+with ⌃⌥⌘ and a button on their content (`op_modifier_drag`). Now and
+then it opens a
 Terminal into a Terminal group sized by hand with a button held down
 (the pointer grabbed, as after a menu) and checks the group keeps its
 size. It also has apps resize their
@@ -11785,6 +11787,24 @@ just opened in. A launch's activation token (`ActivationToken`, which
 olo-chrome hands Chrome with a link) covers its client's requests for
 `LAUNCH_GRANT` (2 s): Chrome spends the one it was given on whichever
 window it brings forward first and asks again for the next.
+
+A window is moved or resized from anywhere on it with ⌃⌥⌘ held
+(`wm::modifier_drag`, from `pointer_button`): the left button moves it
+as a drag of its tab does (`begin_pointer_move`: snapping into places,
+Escape putting it back), the right resizes it as a drag of its frame
+does (`begin_pointer_resize`) from the edge or corner nearest the press
+(`nearest_edges`: the window in thirds each way, as KDE's Meta-drag;
+from the middle third, the nearest corner). GNOME and KDE do it with
+Super alone; Olo takes ⌃⌥⌘, the chord its window shortcuts begin with,
+because Super is ⌘ in the Mac profile and ⌘-click and ⌘-drag belong to
+programs (choosing several, links) and to tab grouping (Derek,
+2026-12-11). The chord is the physical keys (`Keymap::window_drag_held`),
+whatever the profile makes of them. The program under the pointer is
+told of neither the press nor its release: the grab clears its focus,
+and once the button is let go the pointer is its again
+(`modifier_drag_end`). Not on a full-screen window, or a rolled-up one's
+resize. `olo-fuzz wm --only modifier_drag` checks both on Terminal,
+StyledEdit and Tracker windows (`op_modifier_drag`).
 
 Roll Up (`toggle_rolled`, ⌃⌘M, the tab's menu, the palette, or a
 double-click on the tab, which used to hide the window) leaves just the

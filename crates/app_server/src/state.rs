@@ -275,6 +275,9 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// and the move grab, ending, puts its window back (`MoveCancelled`).
     pub escaped: bool,
     pub move_cancelled: bool,
+    /// A press with ⌃⌥⌘ held is moving or resizing a window
+    /// (`wm::modifier_drag`), till its button is let go.
+    pub modifier_dragging: bool,
 
     // input-related fields
     pub suppressed_keys: Vec<Keysym>,
@@ -1378,6 +1381,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             spring_token: 0,
             escaped: false,
             move_cancelled: false,
+            modifier_dragging: false,
             suppressed_keys: Vec::new(),
             keymap: Default::default(),
             tab_tip: Default::default(),

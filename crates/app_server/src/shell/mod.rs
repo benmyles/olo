@@ -265,6 +265,8 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                 window.0.on_commit();
 
                 if &root == surface {
+                    // Resized from its top or left: placed for its new size.
+                    xdg::handle_toplevel_commit(&mut self.space, surface);
                     // Drawn since it came to the front of its group: it
                     // shows (`Decoration::fronting`).
                     if window.decorated() && groups::drew_while_fronting(&mut window.decoration()) {

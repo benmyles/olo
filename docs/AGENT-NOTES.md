@@ -798,6 +798,25 @@ Learned making shortcuts of two parts (2026-11-20):
   item wanted is at the field's centre plus its offset from the current
   one, in points (`tsession click` takes points).
 
+### A toplevel's post-commit hook sees the commit before's size (2026-12-11)
+
+Smithay runs a surface's post-commit hooks (`add_post_commit_hook`)
+before `CompositorHandler::commit`, and app_server's `commit_inner`
+is where `Window::on_commit` refreshes what `window.0.geometry()`
+answers. In a post-commit hook the window's size is the commit
+before's. Placing a window resized from its top or left there put it a
+commit behind: the left edge lagged by however much the last commit
+grew it (8 to 41 points in `olo-fuzz wm --only modifier_drag`), and a
+quick drag's last size, drawn after the release, wasn't placed at all
+(only `ResizeState::Resizing` was read). It is done after `on_commit`
+now (`xdg::handle_toplevel_commit`, from `commit_inner`). Anything
+else in a hook that reads a window's geometry has the same lag.
+
+A press that app_server keeps from the program (`wm::modifier_drag`)
+sets its cursor after `set_grab(…, Focus::Clear)`: leaving the
+program's surface puts the default cursor back (Olo's default is the
+hand, so a picture of the wrong cursor looks like a grab).
+
 ### A program with no network, without root
 
 `unshare -rn PROGRAM` runs it in a network of its own with only

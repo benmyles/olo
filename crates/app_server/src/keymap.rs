@@ -436,6 +436,15 @@ impl Keymap {
         self.cmd_keys > 0
     }
 
+    /// ⌃⌥⌘ is held, physically (Ctrl, Alt and Super, whatever the
+    /// profile makes of them for programs): the chord Olo's window
+    /// shortcuts begin with, with which a press anywhere on a window moves
+    /// or resizes it (`wm::modifier_drag`).
+    pub fn window_drag_held(&self) -> bool {
+        let c = self.chord(0);
+        c.ctrl && c.alt && c.cmd
+    }
+
     /// Something was done with a modifier held other than typing (a
     /// click, a ⌘-drag of a tab): letting go of Super is no tap.
     pub fn command_used(&mut self) {

@@ -61,6 +61,28 @@ fn double_click(window: &WindowElement, part: Part) -> bool {
     double
 }
 
+/// The edges a resize from `at` in `rect` takes, as KDE's Meta+right-drag
+/// does: the window in thirds each way, an outer third's edge (a corner
+/// where two meet), and from the middle the nearest corner.
+fn nearest_edges(rect: Rectangle<i32, Logical>, at: Point<f64, Logical>) -> ResizeEdge {
+    let x = (at.x - rect.loc.x as f64) / rect.size.w.max(1) as f64;
+    let y = (at.y - rect.loc.y as f64) / rect.size.h.max(1) as f64;
+    let third = |f: f64, low: ResizeEdge, high: ResizeEdge| {
+        if f < 1.0 / 3.0 {
+            low
+        } else if f > 2.0 / 3.0 {
+            high
+        } else {
+            ResizeEdge::NONE
+        }
+    };
+    let edges = third(x, ResizeEdge::LEFT, ResizeEdge::RIGHT) | third(y, ResizeEdge::TOP, ResizeEdge::BOTTOM);
+    if edges != ResizeEdge::NONE {
+        return edges;
+    }
+    (if x < 0.5 { ResizeEdge::LEFT } else { ResizeEdge::RIGHT }) | (if y < 0.5 { ResizeEdge::TOP } else { ResizeEdge::BOTTOM })
+}
+
 fn cursor_for(part: Part) -> CursorIcon {
     match part {
         Part::Frame(e) if e == ResizeEdge::TOP_LEFT => CursorIcon::NwResize,
@@ -155,6 +177,57 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             _ => {}
         }
+    }
+
+    /// A press with ⌃⌥⌘ held anywhere on a window (its content too): the
+    /// left button moves it, the right resizes it from the edge or corner
+    /// nearest the pointer, as GNOME and KDE do with Super (Olo's window
+    /// shortcuts begin with ⌃⌥⌘, and ⌘ alone is the programs' own in
+    /// the Mac profile). The program sees neither the press nor its
+    /// release. True if the press was taken.
+    pub fn modifier_drag(&mut self, button: u32, serial: Serial) -> bool {
+        if !matches!(button, BTN_LEFT | BTN_RIGHT) || !self.keymap.window_drag_held() || self.lock.locked() || self.pointer.is_grabbed() {
+            return false;
+        }
+        let at = self.pointer.current_location();
+        let Some(window) = self.window_under(at).map(|(w, _)| w.clone()) else { return false };
+        // Full screen it's the whole display: nothing to move or resize.
+        if window.meta().fullscreen.get() || super::autotile::fullscreen(&window) || !window.meta().placed.get() {
+            return false;
+        }
+        let Some(rect) = self.space.element_geometry(&window) else { return false };
+        // (Rolled up it's only its tab: it moves, but has nothing to
+        // resize.)
+        if button == BTN_RIGHT && window.rolled() {
+            return false;
+        }
+        self.glide_finish(&window);
+        let start_data = PointerGrabStartData { focus: None, button, location: at };
+        // (The cursor once the grab has begun: the program's surface,
+        // left as it does, puts the default back.)
+        let cursor = if button == BTN_LEFT {
+            let from = self.space.element_location(&window).unwrap_or(rect.loc);
+            self.begin_pointer_move(window, start_data, from, serial);
+            CursorIcon::Grabbing
+        } else {
+            let edges = nearest_edges(rect, at);
+            self.begin_pointer_resize(window, start_data, serial, edges);
+            cursor_for(Part::Frame(edges))
+        };
+        self.cursor_status = CursorImageStatus::Named(cursor);
+        self.modifier_dragging = true;
+        true
+    }
+
+    /// The press `modifier_drag` took let go of: the pointer is the
+    /// program's under it again.
+    pub fn modifier_drag_end(&mut self) {
+        if !self.modifier_dragging || self.pointer.is_grabbed() {
+            return;
+        }
+        self.modifier_dragging = false;
+        self.cursor_status = CursorImageStatus::default_named();
+        self.repoint();
     }
 
     fn start_move(&mut self, seat: &Seat<Self>, window: &WindowElement, serial: Serial) {

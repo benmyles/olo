@@ -844,6 +844,33 @@ impl Fuzz {
         Ok(seen)
     }
 
+    /// `button` pressed at `start` with `keys` held, the pointer taken to
+    /// `to` in steps, then let go (⌃⌥⌘ and a button anywhere on a window:
+    /// app_server's `wm::modifier_drag`).
+    pub fn held_drag(&mut self, keys: &[u32], button: u32, start: (f64, f64), to: (f64, f64)) -> Result<(), Failure> {
+        if let Some(t) = self.last_press {
+            std::thread::sleep(Duration::from_secs_f64(0.45).saturating_sub(t.elapsed()));
+        }
+        self.event(SyntheticEvent::Move { x: start.0, y: start.1 })?;
+        for &key in keys {
+            self.event(SyntheticEvent::Key { key, pressed: true })?;
+        }
+        self.event(SyntheticEvent::Button { button, pressed: true })?;
+        std::thread::sleep(Duration::from_millis(30));
+        let n = 2.max(((to.0 - start.0).abs().max((to.1 - start.1).abs()) / 10.0) as i32);
+        for k in 1..=n {
+            let f = k as f64 / n as f64;
+            self.event(SyntheticEvent::Move { x: start.0 + (to.0 - start.0) * f, y: start.1 + (to.1 - start.1) * f })?;
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        self.event(SyntheticEvent::Button { button, pressed: false })?;
+        for &key in keys.iter().rev() {
+            self.event(SyntheticEvent::Key { key, pressed: false })?;
+        }
+        self.last_press = Some(Instant::now());
+        Ok(())
+    }
+
     pub fn on_display(&mut self, p: (f64, f64)) -> Result<bool, Failure> {
         Ok(self.output_rects()?.iter().any(|o| inside(p, *o)))
     }

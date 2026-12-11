@@ -101,7 +101,7 @@ const KEYS: [(&str, &[u32]); 24] = [
 type Op = fn(&mut Fuzz, &Wins, &[u64]) -> Step;
 
 /// Every step, by name (as `--only` takes them) and weight.
-pub const OPS: [(&str, u32, Op); 26] = [
+pub const OPS: [(&str, u32, Op); 27] = [
     ("shortcut", 12, op_shortcut),
     ("keys", 6, op_keys),
     ("arrange", 5, op_arrange),
@@ -128,6 +128,7 @@ pub const OPS: [(&str, u32, Op); 26] = [
     ("ungroup_window", 2, op_ungroup_window),
     ("move_tab", 2, op_move_tab),
     ("app_resize", 4, op_app_resize),
+    ("modifier_drag", 3, op_modifier_drag),
 ];
 
 pub fn step(f: &mut Fuzz) -> Step {
@@ -583,6 +584,84 @@ fn op_place(f: &mut Fuzz, wins: &Wins, shown: &[u64]) -> Step {
     // Its group goes with it: as it was, and as it is now.
     let skip: HashSet<u64> = Fuzz::mates(wins, w).union(&Fuzz::mates(&after, w)).copied().collect();
     f.check_unchanged(&format!("placing {w}"), wins, &after, &skip)
+}
+
+/// ⌃⌥⌘ held and a press on a window's content, as GNOME's Super-drag:
+/// the left button moves the window by as much as the pointer went (or
+/// it snaps into a place's pad, tiled), the right button from a corner's
+/// third resizes it from that corner, the opposite one staying put. A
+/// window in a tile, zoomed or rolled up is left out (taking it out of
+/// its place is the tab's drag's, checked by its own steps).
+fn op_modifier_drag(f: &mut Fuzz, _: &Wins, shown: &[u64]) -> Step {
+    let Some(w) = f.pick(shown.iter().copied()) else { return Ok(()) };
+    f.req(Request::Activate { id: w })?;
+    let wins = f.settle()?;
+    let Some(x) = wins.get(&w).filter(|x| x.focused && !x.minimized && !x.tiled && !x.zoomed && x.zoomed_along.is_none() && !x.rolled && !x.fullscreen) else { return Ok(()) };
+    let (Some(r), Some(c)) = (fr(x), x.content.as_ref().map(crate::fuzz::rect)) else { return Ok(()) };
+    let (_, area) = f.area()?;
+    let Some(area) = area else { return Ok(()) };
+    let resize = f.rng.below(2) == 1;
+    // Where in the content: the middle to move; a corner's third (a sixth
+    // in from each of its sides) to resize from that corner.
+    let (fx, fy) = if resize { (*f.rng.choice(&[1.0 / 6.0, 5.0 / 6.0]), *f.rng.choice(&[1.0 / 6.0, 5.0 / 6.0])) } else { (0.5, 0.5) };
+    let at = (c.x as f64 + c.w as f64 * fx, c.y as f64 + c.h as f64 * fy);
+    let d = (f.rng.int(20, 60) as f64 * *f.rng.choice(&[-1.0, 1.0]), f.rng.int(20, 60) as f64 * *f.rng.choice(&[-1.0, 1.0]));
+    let to = (at.0 + d.0, at.1 + d.1);
+    // Pressed on it (nothing kept over it there), and let go inside the
+    // tiling area.
+    let over = wins.iter().any(|(i, o)| *i != w && (o.on_top || o.floats_always) && fr(o).is_some_and(|q| inside(at, q)));
+    // (Kept to the tiling area before and after, as far as the drag
+    // goes: a tab taken past it is brought back in reach, which is
+    // another step's to check.)
+    let grown = R { x: r.x - 60, y: r.y - 60, w: r.w + 120, h: r.h + 120 };
+    if over || !inside(at, area) || !inside(to, area) || !contains(area, grown) {
+        return Ok(());
+    }
+    let button = if resize { 0x111 } else { BTN_LEFT };
+    f.log(&format!("ctrl-alt-cmd-{} {w} {} at {} by {}", if resize { "right-drag" } else { "drag" }, if resize { "resized" } else { "moved" }, fmt_p(at), fmt_p(d)));
+    f.held_drag(&[CTRL, ALT, CMD], button, at, to)?;
+    let after = f.settle()?;
+    f.check_sane(&after)?;
+    let Some(a) = fr_of(&after, w) else {
+        return f.fail(&format!("ctrl-alt-cmd-dragging {w}: it's no longer on screen"));
+    };
+    let (dx, dy) = (d.0 as i32, d.1 as i32);
+    if !resize {
+        let moved = R { x: r.x + dx, y: r.y + dy, ..r };
+        // (Let go in a place's pad it's tiled there, and another
+        // window's place swaps the two: the snapping steps check that.)
+        if after[&w].tiled {
+            return Ok(());
+        }
+        if a != moved {
+            f.fail(&format!("ctrl-alt-cmd-dragging {w} by {}: its frame is {a}, not {moved}", fmt_p(d)))?;
+        }
+    } else {
+        let least = x.least.unwrap_or([0, 0]);
+        // Each side the press was nearer moves the way the pointer went
+        // (unless the window is as small as it can be that way); the
+        // other stays.
+        let left = fx < 0.5;
+        let top = fy < 0.5;
+        let (right_edge, bottom_edge) = (r.x + r.w, r.y + r.h);
+        let (a_right, a_bottom) = (a.x + a.w, a.y + a.h);
+        let fixed_ok = (if left { a_right == right_edge } else { a.x == r.x }) && (if top { a_bottom == bottom_edge } else { a.y == r.y });
+        let grows = |was: i32, now: i32, by: i32, toward: bool, least: i32| {
+            let wanted = if toward { -by } else { by };
+            if wanted > 0 { now > was } else { now < was || now <= least }
+        };
+        let w_ok = grows(r.w, a.w, dx, left, least[0]);
+        let h_ok = grows(r.h, a.h, dy, top, least[1]);
+        if !(fixed_ok && w_ok && h_ok) {
+            f.fail(&format!(
+                "ctrl-alt-cmd-right-dragging {w} from its {}{} corner by {}: its frame went from {r} to {a}",
+                if top { "top-" } else { "bottom-" },
+                if left { "left" } else { "right" },
+                fmt_p(d)
+            ))?;
+        }
+    }
+    f.check_unchanged(&format!("ctrl-alt-cmd-dragging {w}"), &wins, &after, &Fuzz::mates(&after, w))
 }
 
 /// Terminal resizing its own window: a new tab (its tab strip comes),

@@ -882,10 +882,18 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             // A ⌘-click: letting go of ⌘ after isn't a tap of it.
             self.keymap.command_used();
             self.update_keyboard_focus(self.pointer.current_location(), serial);
+            // ⌃⌥⌘ held: the window under it is moved or resized, its
+            // program not told of the press (shell/wm.rs).
+            if self.modifier_drag(button, serial) {
+                return;
+            }
         };
         let pointer = self.pointer.clone();
         pointer.button(self, &ButtonEvent { button, state: state.try_into().unwrap(), serial, time });
         pointer.frame(self);
+        if state == wl_pointer::ButtonState::Released {
+            self.modifier_drag_end();
+        }
         // Handed to the program under the pointer: followed to the display.
         if state == wl_pointer::ButtonState::Pressed
             && let Some(surface) = pointer.current_focus().and_then(|focus| focus.wl_surface().map(std::borrow::Cow::into_owned))
@@ -2000,10 +2008,17 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                     // (An agent's clicks shown too: its demo's.)
                     self.show_click();
                     self.update_keyboard_focus(pointer.current_location(), serial);
+                    // (⌃⌥⌘ held: moved or resized, as a person's press.)
+                    if self.modifier_drag(button, serial) {
+                        return;
+                    }
                 }
                 let state = if pressed { smithay::backend::input::ButtonState::Pressed } else { smithay::backend::input::ButtonState::Released };
                 pointer.button(self, &ButtonEvent { button, state, serial, time });
                 pointer.frame(self);
+                if !pressed {
+                    self.modifier_drag_end();
+                }
                 // (An agent's click is followed to the display as a
                 // person's is: `pointer_button`.)
                 if pressed && let Some(surface) = pointer.current_focus().and_then(|focus| focus.wl_surface().map(std::borrow::Cow::into_owned)) {
