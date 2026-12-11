@@ -91,7 +91,7 @@ fn make(asked: &[Request], demo: bool, held: &mut Option<Book>) -> Vec<(u32, Tim
         (accounts, Book::new(kept.into_iter().map(Arc::new).collect(), &order))
     };
     let settings: Settings = if demo { Settings::default() } else { olo_kit::store::load(&crate::settings_path()).unwrap_or_default() };
-    let me: Vec<String> = accounts.iter().map(|a| a.address.clone()).collect();
+    let me: Vec<_> = accounts.iter().map(|a| (a.id(), a.address.clone())).collect();
     let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
     let with = With { book: &book, choices: &settings.choices, me: &me, zone: &zone, h24, set_up: !accounts.is_empty() };
     asked.iter().map(|r| (r.widget, timeline(r, &with, &now))).collect()
@@ -101,7 +101,7 @@ fn make(asked: &[Request], demo: bool, held: &mut Option<Book>) -> Vec<(u32, Tim
 pub struct With<'a> {
     pub book: &'a Book,
     pub choices: &'a Choices,
-    pub me: &'a [String],
+    pub me: &'a [(String, String)],
     pub zone: &'a TimeZone,
     pub h24: bool,
     /// An account is set up (none: the widget says so).
@@ -287,7 +287,7 @@ mod tests {
     #[test]
     fn what_is_next() {
         let zone = TimeZone::get("Europe/Amsterdam").unwrap();
-        let (book, choices, me) = (book(), Choices::default(), ["me@example.org".to_owned()]);
+        let (book, choices, me) = (book(), Choices::default(), [("a".to_owned(), "me@example.org".to_owned())]);
         let with = With { book: &book, choices: &choices, me: &me, zone: &zone, h24: false, set_up: true };
         let now = jiff::civil::date(2026, 11, 18).at(10, 30, 20, 0).to_zoned(zone.clone()).unwrap();
         let t = timeline(&asked("next", &[]), &with, &now);
@@ -325,7 +325,7 @@ mod tests {
     #[test]
     fn the_day_ahead() {
         let zone = TimeZone::get("Europe/Amsterdam").unwrap();
-        let (book, choices, me) = (book(), Choices::default(), ["me@example.org".to_owned()]);
+        let (book, choices, me) = (book(), Choices::default(), [("a".to_owned(), "me@example.org".to_owned())]);
         let with = With { book: &book, choices: &choices, me: &me, zone: &zone, h24: true, set_up: true };
         let now = jiff::civil::date(2026, 11, 18).at(10, 30, 0, 0).to_zoned(zone.clone()).unwrap();
         let t = timeline(&asked("day", &[("count", "3")]), &with, &now);

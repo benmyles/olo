@@ -13,6 +13,17 @@ Each note: what to do, then why (what happened), then how to apply it.
 
 ## Running and testing
 
+For Calendar RSVP tests, give the test desktop its own bus and set
+`OLO_CALENDAR_ACCOUNTS` and `OLO_CALENDAR_SECRETS` to fixture paths.
+Use different loopback URLs in the CalDAV account records to exercise
+several accounts. `OLO_CALENDAR_SERVER` sends all accounts to one URL.
+Use the calendar resource's href and the displayed start time with
+`olo-calendar --show HREF START` to select an occurrence deterministically.
+The wire check can then compare the original recurrence ID with the
+`DTSTART` of a moved occurrence. A server that rewrites a PUT can return
+a weak ETag. Comparing PARTSTAT before and after Refresh exposed the
+old time between showing the submitted text and reading the stored copy.
+
 - **Run test programs with `tsession run`, never `eval "$(tsession env
   …)"`.** A failed start left Ben's display set in the shell, and what
   ran next opened on his screen. Start what you test with `tsession run

@@ -164,6 +164,29 @@ impl Kept {
         }
     }
 
+    /// Put an attendee's reply and keep the server's confirmed calendar data.
+    pub fn reply(&mut self, server: &Server, href: &str, change: impl FnOnce(&mut Component) -> Result<Vec<crate::event::ReplyStatus>, Error>) -> Result<Vec<crate::event::ReplyStatus>, Error> {
+        let item = self.items.get(href).ok_or(Error::Gone)?;
+        let mut cal = ical::parse(&item.ics).into_iter().next().ok_or_else(|| Error::Answer("what's kept of it can't be read".into()))?;
+        let before = change(&mut cal)?;
+        if before.is_empty() {
+            return Ok(before);
+        }
+        match server.put(href, &cal.write(), Some(&item.etag)) {
+            Ok(_) => {}
+            Err(Error::Changed) => {
+                let _ = self.sync(server);
+                return Err(Error::Changed);
+            }
+            Err(error) => return Err(error),
+        }
+        let resource = server.fetch(&self.href, &[href.to_owned()]).map_err(|_| Error::ReplyUnconfirmed)?
+            .into_iter().find(|r| crate::dav::same_href(&r.href, href)).ok_or(Error::ReplyUnconfirmed)?;
+        let ics = resource.data.filter(|ics| read(href, ics).is_some()).ok_or(Error::ReplyUnconfirmed)?;
+        self.items.insert(href.to_owned(), Item { etag: resource.etag, ics });
+        Ok(before)
+    }
+
     /// The event at `href` put on the server as `ics` has it, then kept:
     /// what undoes a change (over what's there now) or a removal (anew,
     /// at the address it had). Changed somewhere else meanwhile, or
@@ -299,6 +322,35 @@ mod tests {
         let mut s: Vec<String> = k.events().into_iter().map(|e| e.event.summary).collect();
         s.sort();
         s
+    }
+
+    #[test]
+    fn a_reply_keeps_the_servers_rewritten_copy_before_sync() {
+        use crate::event::{self, Answer};
+        let address = "ana@example.org";
+        let there = Standin::start(address, "fixture");
+        there.add_calendar("work", "Work", None);
+        let invited = ics("a", "Review").replace("END:VEVENT", "ORGANIZER:mailto:sam@example.org\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ana@example.org\r\nEND:VEVENT");
+        there.put("work", "a.ics", &invited);
+        let server = Server::new(there.auth());
+        let mut kept = Kept::new("ana", &server.calendars(&there.url()).unwrap()[0]);
+        kept.sync(&server).unwrap();
+        let href = kept.items.keys().next().unwrap().clone();
+        let rewritten = invited.replace("NEEDS-ACTION", "TENTATIVE");
+        let reply = |answer| move |cal: &mut Component| event::reply(cal, address, None, false, answer, &jiff::tz::TimeZone::UTC).map_err(|why| Error::Answer(why.into()));
+        there.rewrite_next_put(rewritten.clone());
+        there.asked();
+        kept.reply(&server, &href, reply(Answer::Yes)).unwrap();
+        assert_eq!(ical::parse(&kept.items[&href].ics), ical::parse(&rewritten));
+        assert_eq!(kept.events()[0].event.attendees[0].answer, Answer::Maybe);
+        assert_eq!(there.asked(), ["PUT /cal/work/a.ics", "REPORT /cal/work/"]);
+        assert_eq!(kept.sync(&server), Ok(Step::default()));
+
+        let fresh = rewritten.replace("Review", "Review in a new room");
+        there.put("work", "a.ics", &fresh);
+        assert_eq!(kept.reply(&server, &href, reply(Answer::No)), Err(Error::Changed));
+        assert_eq!(ical::parse(&kept.items[&href].ics), ical::parse(&fresh));
+        assert_eq!(there.get("work", "a.ics").as_deref(), Some(fresh.as_str()));
     }
 
     /// A calendar is read whole the first time, then only what changed:

@@ -24075,3 +24075,24 @@ Their histories and pictures will be deleted. Their Chrome profiles and other fi
 
 Stop the screen first, then clear its history.
 画面を停止してから、履歴を消去してください。
+
+All of Them
+すべての予定
+
+Only This One
+この予定のみ
+
+{} repeats. Reply to only this one, or all of them?
+{} は繰り返しの予定です。この回だけに回答しますか、それともすべての回に回答しますか？
+
+You aren’t among this event’s guests.
+この予定には招待されていません。
+
+This occurrence is no longer on the calendar.
+この回の予定はカレンダーにありません。
+
+This calendar is no longer available.
+このカレンダーは利用できなくなりました。
+
+The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
+サーバーは回答を受け付けました。カレンダーで確認できなかったため、最新の情報を取得します。

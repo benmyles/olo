@@ -24309,3 +24309,24 @@ Le cronologie e le immagini verranno eliminate. I profili Chrome e gli altri fil
 
 Stop the screen first, then clear its history.
 Prima arresta lo schermo, poi cancella la cronologia.
+
+All of Them
+Tutti gli eventi
+
+Only This One
+Solo questo evento
+
+{} repeats. Reply to only this one, or all of them?
+{} si ripete. Rispondere solo a questo evento o a tutti?
+
+You aren’t among this event’s guests.
+Non sei tra gli invitati a questo evento.
+
+This occurrence is no longer on the calendar.
+Questa occorrenza non è più nel calendario.
+
+This calendar is no longer available.
+Questo calendario non è più disponibile.
+
+The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
+Il server ha accettato la risposta. Calendario non ha potuto verificarla e si aggiornerà.

@@ -232,10 +232,8 @@ pub struct Person {
 
 impl Person {
     fn read(line: &Line) -> Person {
-        let value = line.value.trim();
-        let address = if value.len() >= 7 && value[..7].eq_ignore_ascii_case("mailto:") { &value[7..] } else { value };
         Person {
-            address: address.to_owned(),
+            address: calendar_address(&line.value).to_owned(),
             name: line.param("CN").unwrap_or_default().to_owned(),
             answer: match line.param("PARTSTAT").unwrap_or_default().to_ascii_uppercase().as_str() {
                 "ACCEPTED" => Answer::Yes,
@@ -246,6 +244,11 @@ impl Person {
             optional: line.param("ROLE").is_some_and(|r| r.eq_ignore_ascii_case("OPT-PARTICIPANT")),
         }
     }
+}
+
+fn calendar_address(value: &str) -> &str {
+    let value = value.trim();
+    if value.get(..7).is_some_and(|prefix| prefix.eq_ignore_ascii_case("mailto:")) { &value[7..] } else { value }
 }
 
 impl Answer {
@@ -260,30 +263,139 @@ impl Answer {
     }
 }
 
-/// Whether `line` (an `ATTENDEE`, an `ORGANIZER`) is of one of the
-/// addresses `me`.
-fn is_of(line: &Line, me: &[String]) -> bool {
-    let value = line.value.trim();
-    let address = if value.len() >= 7 && value[..7].eq_ignore_ascii_case("mailto:") { &value[7..] } else { value };
-    me.iter().any(|m| m.eq_ignore_ascii_case(address))
+const NOT_INVITED: &str = "You aren’t among this event’s guests.";
+const OCCURRENCE_GONE: &str = "This occurrence is no longer on the calendar.";
+
+/// The part of a reply that Undo or Redo restores, by original recurrence ID.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReplyStatus {
+    id: Option<When>,
+    answer: Answer,
 }
 
-/// An invitation answered: in every event of `cal` (a whole `VCALENDAR`:
-/// an event and the occurrences changed by themselves), the `ATTENDEE`
-/// that is one of the addresses `me` says `answer` (`PARTSTAT`), and no
-/// longer asks for one (`RSVP`). Nothing else changes: on a server that
-/// schedules (RFC 6638: Google's, Fastmail's, iCloud's), writing this is
-/// what sends the organizer the reply. Err: none of `me` is invited.
-pub fn answer(cal: &mut Component, me: &[String], answer: Answer) -> Result<(), &'static str> {
-    let mut any = false;
-    for event in cal.children.iter_mut().filter(|c| c.name == "VEVENT") {
-        for line in event.lines.iter_mut().filter(|l| l.name == "ATTENDEE" && is_of(l, me)) {
-            line.params.retain(|(n, _)| n != "PARTSTAT" && n != "RSVP");
-            line.params.push(("PARTSTAT".to_owned(), vec![answer.partstat().to_owned()]));
-            any = true;
+fn reply_line(event: &Component, address: &str) -> Option<usize> {
+    if event.get("ORGANIZER").is_some_and(|line| address.eq_ignore_ascii_case(calendar_address(&line.value))) {
+        return None;
+    }
+    event.lines.iter().position(|line| line.name == "ATTENDEE" && address.eq_ignore_ascii_case(calendar_address(&line.value)))
+}
+
+fn set_reply(line: &mut Line, answer: Answer) -> Answer {
+    let was = Person::read(line).answer;
+    if was != answer {
+        line.params.retain(|(name, _)| name != "PARTSTAT");
+        line.params.push(("PARTSTAT".to_owned(), vec![answer.partstat().to_owned()]));
+    }
+    was
+}
+
+fn event_id(event: &Component) -> Option<When> {
+    event.get("RECURRENCE-ID").and_then(When::read)
+}
+
+fn reply_component(cal: &Component, id: Option<&When>, viewer: &TimeZone) -> Option<usize> {
+    cal.children.iter().position(|event| {
+        event.name == "VEVENT" && match id {
+            None => event.get("RECURRENCE-ID").is_none(),
+            Some(id) => event_id(event).is_some_and(|which| same(&which, id, viewer)),
+        }
+    })
+}
+
+fn cancelled(event: &Component) -> bool {
+    event.get("STATUS").is_some_and(|line| line.value.eq_ignore_ascii_case("CANCELLED"))
+}
+
+/// An instance with its own start and end, ready for an attendee property change.
+fn reply_override(master: &Component, id: &When, viewer: &TimeZone) -> Result<Component, &'static str> {
+    let event = Event::read(master).ok_or(OCCURRENCE_GONE)?;
+    let start = id.moment(viewer);
+    let to = start.checked_add(Span::new().seconds(1)).map_err(|_| OCCURRENCE_GONE)?;
+    let instance = occurrences(&event, &[], &start, &to, viewer).into_iter()
+        .find(|o| match o.id.as_ref() {
+            Some(which) => same(which, id, viewer),
+            None => event.repeats && same(&event.start, id, viewer) && !event.exdates.iter().any(|date| same(date, id, viewer)),
+        }).ok_or(OCCURRENCE_GONE)?;
+    let mut copy = master.clone();
+    for property in ["RRULE", "EXDATE", "RDATE", "EXRULE"] {
+        copy.remove(property);
+    }
+    let template = master.get("DTSTART").ok_or(OCCURRENCE_GONE)?;
+    let start = instance.id.unwrap_or(event.start.clone());
+    let at = |when: &When, clock: &When, property: &str, source: &Line| {
+        let when = match clock {
+            When::Zoned(z) => When::Zoned(when.moment(viewer).with_time_zone(z.time_zone().clone())),
+            other => other.at(when.local()),
+        };
+        let mut line = when.line(property);
+        line.params.clone_from(&source.params);
+        line
+    };
+    copy.set(at(&start, &event.start, "RECURRENCE-ID", template));
+    copy.set(at(&start, &event.start, "DTSTART", template));
+    if let Some(line) = master.get("DTEND") {
+        let end = match &event.end {
+            When::Zoned(z) => When::Zoned(instance.end.with_time_zone(z.time_zone().clone())),
+            other => other.at(instance.end.datetime()),
+        };
+        copy.set(at(&end, &event.end, "DTEND", line));
+    }
+    Ok(copy)
+}
+
+/// Reply as the account that owns this copy. Save the previous status of each
+/// changed occurrence for Undo. The server handles delivery to the organizer.
+pub fn reply(
+    cal: &mut Component, address: &str, occurrence: Option<&When>, only_this: bool, answer: Answer, viewer: &TimeZone,
+) -> Result<Vec<ReplyStatus>, &'static str> {
+    let master = reply_component(cal, None, viewer);
+    if master.is_some_and(|at| cancelled(&cal.children[at])) {
+        return Err(OCCURRENCE_GONE);
+    }
+    let found = reply_component(cal, occurrence, viewer);
+    let mut new = match (occurrence, found) {
+        (Some(id), None) => Some(reply_override(&cal.children[master.ok_or(OCCURRENCE_GONE)?], id, viewer)?),
+        (_, Some(at)) if !cancelled(&cal.children[at]) => None,
+        _ => return Err(OCCURRENCE_GONE),
+    };
+    let target = new.as_ref().or_else(|| found.map(|at| &cal.children[at])).ok_or(OCCURRENCE_GONE)?;
+    let line = reply_line(target, address).ok_or(NOT_INVITED)?;
+    if only_this && let Some(mut new) = new.take() {
+        let was = set_reply(&mut new.lines[line], answer);
+        if was == answer {
+            return Ok(Vec::new());
+        }
+        let id = event_id(&new);
+        cal.children.push(new);
+        return Ok(vec![ReplyStatus { id, answer: was }]);
+    }
+    let mut before = Vec::new();
+    for (at, event) in cal.children.iter_mut().enumerate() {
+        if event.name != "VEVENT" || cancelled(event) || (only_this && found != Some(at)) {
+            continue;
+        }
+        if let Some(line) = reply_line(event, address) {
+            let was = set_reply(&mut event.lines[line], answer);
+            if was != answer {
+                before.push(ReplyStatus { id: event_id(event), answer: was });
+            }
         }
     }
-    if any { Ok(()) } else { Err("You aren’t among this event’s guests.") }
+    Ok(before)
+}
+
+/// Undo a reply against the event as it now stands. A reply-created override
+/// keeps its identity and other fields while its previous status is restored.
+pub fn restore_reply(cal: &mut Component, address: &str, statuses: &[ReplyStatus], viewer: &TimeZone) -> Result<Vec<ReplyStatus>, &'static str> {
+    let lines = statuses.iter().map(|status| {
+        let at = reply_component(cal, status.id.as_ref(), viewer).filter(|&at| !cancelled(&cal.children[at])).ok_or(OCCURRENCE_GONE)?;
+        let line = reply_line(&cal.children[at], address).ok_or(NOT_INVITED)?;
+        Ok((at, line, status))
+    }).collect::<Result<Vec<_>, &'static str>>()?;
+    Ok(lines.into_iter().filter_map(|(at, line, status)| {
+        let was = set_reply(&mut cal.children[at].lines[line], status.answer);
+        (was != status.answer).then(|| ReplyStatus { id: status.id.clone(), answer: was })
+    }).collect())
 }
 
 /// Who's invited to the event `c` (a `VEVENT`), set by who organizes
@@ -982,24 +1094,70 @@ ATTENDEE;CN=Ben;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:ben@example.org
 END:VEVENT
 END:VCALENDAR
 ";
-        let me = ["other@example.org".to_owned(), "ben@example.org".to_owned()];
+        let me = "ben@example.org";
+        let zone = TimeZone::UTC;
         let mut cal = ical::parse(text).remove(0);
-        assert_eq!(answer(&mut cal, &me, Answer::Maybe), Ok(()));
+        let occurrence = When::read(&Line::new("RECURRENCE-ID", "20261204T140000Z")).unwrap();
+        let before = cal.clone();
+        let undo = reply(&mut cal, me, Some(&occurrence), true, Answer::No, &zone).unwrap();
+        assert_eq!(cal.children[..2], before.children);
+        let single = &cal.children[2];
+        assert_eq!(single.text("RECURRENCE-ID").as_deref(), Some("20261204T140000Z"));
+        assert_eq!(single.text("DTSTART").as_deref(), Some("20261204T140000Z"));
+        assert_eq!(single.text("DTEND").as_deref(), Some("20261204T150000Z"));
+        assert!(single.get("RRULE").is_none());
+        assert_eq!(single.all("ATTENDEE").map(|line| Person::read(line).answer).collect::<Vec<_>>(), [Answer::No, Answer::Yes]);
+
+        cal.children[2].set(Line::text("LOCATION", "New room"));
+        restore_reply(&mut cal, me, &undo, &zone).unwrap();
+        assert_eq!(cal.children[2].text("LOCATION").as_deref(), Some("New room"));
+        assert_eq!(Person::read(cal.children[2].get("ATTENDEE").unwrap()).answer, Answer::NotYet);
+
+        let moved = event_id(&cal.children[1]).unwrap();
+        reply(&mut cal, me, Some(&moved), true, Answer::Yes, &zone).unwrap();
+        assert_eq!(cal.children.len(), 3);
+        assert_eq!(cal.children[1].text("DTSTART").as_deref(), Some("20261127T150000Z"));
+        assert_eq!(Person::read(cal.children[1].get("ATTENDEE").unwrap()).answer, Answer::Yes);
+        reply(&mut cal, me, Some(&occurrence), false, Answer::Maybe, &zone).unwrap();
         // (As written, its long lines' folds undone.)
         let written = ical::unfold(&cal.write()).join("\n");
-        assert!(written.contains("ATTENDEE;CN=Ben;ROLE=REQ-PARTICIPANT;PARTSTAT=TENTATIVE:mailto:Ben@Example.org"), "{written}");
-        assert!(written.contains("ATTENDEE;CN=Ben;PARTSTAT=TENTATIVE:mailto:ben@example.org"), "{written}");
-        assert!(written.contains("ATTENDEE;CN=Dana;PARTSTAT=ACCEPTED:mailto:dana@example.org") && written.contains("X-KEPT:as it is") && !written.contains("RSVP"), "{written}");
+        assert!(written.contains("ATTENDEE;CN=Ben;RSVP=TRUE;ROLE=REQ-PARTICIPANT;PARTSTAT=TENTATIVE:mailto:Ben@Example.org"), "{written}");
+        assert!(written.contains("ATTENDEE;CN=Ben;RSVP=TRUE;PARTSTAT=TENTATIVE:mailto:ben@example.org"), "{written}");
+        assert!(written.contains("ATTENDEE;CN=Dana;PARTSTAT=ACCEPTED:mailto:dana@example.org") && written.contains("X-KEPT:as it is"), "{written}");
+        assert_eq!(written.matches("PARTSTAT=TENTATIVE").count(), 3);
         // (Read back: that's my answer; and changed again.)
         let mine = |cal: &ical::Component| Event::read(&cal.children[0]).unwrap().attendees.iter().find(|p| p.address.eq_ignore_ascii_case("ben@example.org")).map(|p| p.answer);
         assert_eq!(mine(&cal), Some(Answer::Maybe));
-        answer(&mut cal, &me, Answer::No).unwrap();
+        reply(&mut cal, me, Some(&occurrence), false, Answer::No, &zone).unwrap();
         assert_eq!(mine(&cal), Some(Answer::No));
-        assert_eq!(cal.write().matches("PARTSTAT=DECLINED").count(), 2);
+        assert_eq!(cal.write().matches("PARTSTAT=DECLINED").count(), 3);
         // Not one of the guests: nothing changes.
         let before = cal.clone();
-        assert!(answer(&mut cal, &["sam@example.org".to_owned()], Answer::Yes).is_err());
+        assert!(reply(&mut cal, "sam@example.org", Some(&occurrence), true, Answer::Yes, &zone).is_err());
+        let wrong = When::read(&Line::new("RECURRENCE-ID", "20261205T140000Z")).unwrap();
+        assert!(reply(&mut cal, me, Some(&wrong), true, Answer::Yes, &zone).is_err());
         assert_eq!(cal, before);
+    }
+
+    #[test]
+    fn a_reply_keeps_the_occurrences_clock_and_date_type() {
+        let before = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:review@example.org\nSUMMARY:Review\nORGANIZER:mailto:sam@example.org\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ana@example.org\nRRULE:FREQ=WEEKLY\n";
+        let cases = [
+            ("DTSTART;TZID=America/New_York:20261026T090000\nDTEND;TZID=America/New_York:20261026T100000", "RECURRENCE-ID:20261102T140000Z",
+                ["RECURRENCE-ID;TZID=America/New_York:20261102T090000", "DTSTART;TZID=America/New_York:20261102T090000", "DTEND;TZID=America/New_York:20261102T100000"]),
+            ("DTSTART;VALUE=DATE:20261026\nDTEND;VALUE=DATE:20261028", "RECURRENCE-ID;VALUE=DATE:20261102",
+                ["RECURRENCE-ID;VALUE=DATE:20261102", "DTSTART;VALUE=DATE:20261102", "DTEND;VALUE=DATE:20261104"]),
+        ];
+        for (dates, occurrence, fields) in cases {
+            let original = format!("{before}{dates}\nEND:VEVENT\nEND:VCALENDAR\n");
+            let mut cal = ical::parse(&original).remove(0);
+            let occurrence = When::read(&Line::parse(occurrence).unwrap()).unwrap();
+            reply(&mut cal, "ana@example.org", Some(&occurrence), true, Answer::Yes, &TimeZone::UTC).unwrap();
+            let one = cal.children[1].write();
+            for field in fields {
+                assert!(one.lines().any(|line| line == field), "missing {field} from {one}");
+            }
+        }
     }
 
     /// An event changed is written back into the component it came from:

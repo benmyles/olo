@@ -24309,3 +24309,24 @@ De geschiedenis en afbeeldingen worden verwijderd. De Chrome-profielen en overig
 
 Stop the screen first, then clear its history.
 Stop het scherm eerst en wis daarna de geschiedenis.
+
+All of Them
+Alle afspraken
+
+Only This One
+Alleen deze afspraak
+
+{} repeats. Reply to only this one, or all of them?
+{} wordt herhaald. Alleen op deze afspraak antwoorden of op alle afspraken?
+
+You aren’t among this event’s guests.
+Je bent niet uitgenodigd voor deze afspraak.
+
+This occurrence is no longer on the calendar.
+Deze afspraak staat niet meer in de agenda.
+
+This calendar is no longer available.
+Deze agenda is niet meer beschikbaar.
+
+The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
+De server heeft het antwoord geaccepteerd. Agenda kon het antwoord niet bevestigen en haalt de gegevens opnieuw op.

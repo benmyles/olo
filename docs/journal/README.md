@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
+### Calendar asks which meetings to reply to
+
+*11:30* — Save opens the choice for a repeating invitation. Only This One replies to the selected meeting.
+
+![Calendar asks which meetings to reply to](2026-12-11/113051-calendar-asks-which-meetings-to-reply-to.png)
+
+### Calendar reply before Save was required
+
+*11:30* — Choosing No sent the reply immediately, so Cancel could no longer discard it.
+
+![Calendar reply before Save was required](2026-12-11/113051-calendar-reply-before-save-was-required.png)
+
 ### Codex picker dismissals in Activity
 
 *09:03* — Activity shows how many times Armada dismissed the selected agent’s faster-model picker. In this fixture, sketches has two dismissals.

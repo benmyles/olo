@@ -24075,3 +24075,24 @@ Their histories and pictures will be deleted. Their Chrome profiles and other fi
 
 Stop the screen first, then clear its history.
 먼저 화면을 중지한 다음 기록을 지우세요.
+
+All of Them
+모든 일정
+
+Only This One
+이 일정만
+
+{} repeats. Reply to only this one, or all of them?
+{}은(는) 반복 일정입니다. 이번 일정에만 응답할까요, 모든 일정에 응답할까요?
+
+You aren’t among this event’s guests.
+이 일정에 초대받지 않았습니다.
+
+This occurrence is no longer on the calendar.
+이번 일정은 더 이상 캘린더에 없습니다.
+
+This calendar is no longer available.
+이 캘린더는 더 이상 사용할 수 없습니다.
+
+The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
+서버가 응답을 받았습니다. 캘린더에서 확인할 수 없어 새로 고침합니다.

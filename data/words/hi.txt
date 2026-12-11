@@ -24309,3 +24309,24 @@ Their histories and pictures will be deleted. Their Chrome profiles and other fi
 
 Stop the screen first, then clear its history.
 पहले स्क्रीन रोकें, फिर उसका इतिहास मिटाएँ।
+
+All of Them
+सभी इवेंट
+
+Only This One
+केवल यह इवेंट
+
+{} repeats. Reply to only this one, or all of them?
+{} दोहराया जाता है। केवल इस इवेंट का जवाब दें या सभी का?
+
+You aren’t among this event’s guests.
+आप इस इवेंट के आमंत्रित लोगों में नहीं हैं।
+
+This occurrence is no longer on the calendar.
+यह इवेंट अब कैलेंडर में नहीं है।
+
+This calendar is no longer available.
+यह कैलेंडर अब उपलब्ध नहीं है।
+
+The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
+सर्वर ने जवाब स्वीकार किया। कैलेंडर इसकी पुष्टि नहीं कर सका और फिर से डेटा पढ़ेगा।

@@ -24075,3 +24075,24 @@ Their histories and pictures will be deleted. Their Chrome profiles and other fi
 
 Stop the screen first, then clear its history.
 請先停止螢幕，再清除歷史紀錄。
+
+All of Them
+所有行程
+
+Only This One
+僅此行程
+
+{} repeats. Reply to only this one, or all of them?
+{}是重複行程。只回覆這一次，還是回覆所有行程？
+
+You aren’t among this event’s guests.
+您未受邀參加此行程。
+
+This occurrence is no longer on the calendar.
+這一次行程已不在行事曆中。
+
+This calendar is no longer available.
+此行事曆已無法使用。
+
+The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
+伺服器已接受回覆。行事曆無法確認回覆，將重新讀取資料。

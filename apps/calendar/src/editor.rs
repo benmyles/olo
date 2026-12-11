@@ -5,7 +5,7 @@
 //! moving the start moves the end with it. Save hands the main window a
 //! draft, and it does the rest (which occurrences, the server). An
 //! event with guests lists them with what each has answered; where the
-//! person is one of them, Going says theirs, and changes it at once.
+//! person is one of them, Going holds their reply until Save.
 
 use jiff::civil::{Date, DateTime};
 use olo_calendar::event::{Answer, When};
@@ -138,6 +138,17 @@ pub struct Saving {
     pub cal: usize,
 }
 
+/// An invitation tied to the calendar account and the occurrence opened.
+#[derive(Debug, Clone)]
+pub struct Invitation {
+    pub account: String,
+    pub calendar: String,
+    pub href: String,
+    pub id: Option<When>,
+    pub title: String,
+    pub answer: Answer,
+}
+
 /// What the window is opened with.
 pub struct Opening {
     pub target: Target,
@@ -155,7 +166,9 @@ pub struct Opening {
     /// Its guests (none: an event of one's own), and what the person has
     /// answered, where they're one of them and can say.
     pub guests: Vec<Guest>,
-    pub going: Option<Answer>,
+    pub invitation: Option<Invitation>,
+    /// The organizer can change the event fields.
+    pub editable: bool,
     /// Who's invited is the person's to say (a new event, or one they
     /// organize): the guests' addresses now. None: someone else's.
     pub invite: Option<Vec<String>>,
@@ -190,6 +203,8 @@ pub struct Editor {
     wrong: Option<String>,
     guests: Vec<Guest>,
     going: Option<Answer>,
+    invitation: Option<Invitation>,
+    editable: bool,
     guests_scroll: ScrollHandle,
     /// The notes' scroll view: they're as tall as their lines in it.
     notes_scroll: ScrollHandle,
@@ -206,8 +221,8 @@ pub enum Edit {
     Reminder(usize),
     /// The start was typed in: the end follows.
     StartTyped,
-    /// Going chosen (its place among what's offered).
-    Going(usize),
+    Going(Answer),
+    KeepGoing,
     Save,
     Delete,
     Cancel,
@@ -238,7 +253,13 @@ impl Editor {
                     }
                 });
             }
-            title.focus(cx);
+            if o.editable {
+                title.focus(cx);
+            } else {
+                for field in [&title, &location, &start_day, &start_time, &end_day, &end_time, &until, &notes] {
+                    field.update(cx, |f, cx| f.set_enabled(false, cx));
+                }
+            }
             let mut repeats = Repeat::OFFERED.to_vec();
             let repeat = match repeats.iter().position(|r| *r == d.repeat) {
                 Some(i) => i,
@@ -270,7 +291,9 @@ impl Editor {
                 start: d.start,
                 wrong: None,
                 guests: o.guests.clone(),
-                going: o.going,
+                going: o.invitation.as_ref().map(|i| i.answer),
+                invitation: o.invitation.clone(),
+                editable: o.editable,
                 guests_scroll: ScrollHandle::new(),
                 notes_scroll,
                 invite,
@@ -407,22 +430,19 @@ impl View for Editor {
                 }
                 return;
             }
-            Edit::Going(i) => {
-                // (While it isn't answered, "Not Answered" is the first
-                // offered: choosing it again changes nothing.)
-                let offset = usize::from(self.going == Some(Answer::NotYet));
-                let Some((answer, _)) = i.checked_sub(offset).and_then(|i| GOING.get(i)) else { return };
-                let Target::Existing { cal, href, .. } = &self.target else { return };
-                if self.going == Some(*answer) {
-                    return;
-                }
-                // Said at once (it's an answer, not a change to the
-                // event that Save would make), and shown in the list.
-                self.to_main.send(Msg::Answer(*cal, href.clone(), *answer));
-                self.going = Some(*answer);
+            Edit::Going(answer) if self.invitation.is_some() => {
+                self.going = Some(answer);
                 for g in self.guests.iter_mut().filter(|g| g.me) {
-                    g.answer = Some(*answer);
+                    g.answer = Some(answer);
                 }
+            }
+            Edit::Going(_) | Edit::KeepGoing => return,
+            Edit::Save if !self.editable => {
+                if let Some((invitation, answer)) = self.invitation.clone().zip(self.going).filter(|(invitation, answer)| invitation.answer != *answer) {
+                    self.to_main.send(Msg::Reply(Box::new(invitation), answer));
+                }
+                cx.close_window();
+                return;
             }
             Edit::Save => match self.draft(cx) {
                 Ok(draft) => {
@@ -433,11 +453,12 @@ impl View for Editor {
                 }
                 Err(wrong) => self.wrong = Some(wrong),
             },
-            Edit::Delete => {
+            Edit::Delete if self.editable => {
                 self.to_main.send(Msg::Delete(Box::new(self.target.clone())));
                 cx.close_window();
                 return;
             }
+            Edit::Delete => return,
             Edit::Cancel => {
                 cx.close_window();
                 return;
@@ -476,7 +497,7 @@ impl View for Editor {
                     .enabled(!existing && self.calendars.len() > 1)
                     .on_change(cx.msg_with(|i: &usize| Edit::Calendar(*i))),
             )
-            .child(div().pl(px(DIVIDER)).child(CheckBox::new("All day", self.all_day).id("all-day").on_toggle(cx.msg_with(|on: &bool| Edit::AllDay(*on)))));
+            .child(div().pl(px(DIVIDER)).child(CheckBox::new("All day", self.all_day).id("all-day").enabled(self.editable).on_toggle(cx.msg_with(|on: &bool| Edit::AllDay(*on)))));
         let mut starts = row().child(TextControl::new(cx, &self.start_day).label("Starts:").divider(DIVIDER).width(DIVIDER + DAY_FIELD));
         let mut ends = row().child(TextControl::new(cx, &self.end_day).label("Ends:").divider(DIVIDER).width(DIVIDER + DAY_FIELD));
         if !self.all_day {
@@ -488,25 +509,22 @@ impl View for Editor {
             col = col.child(div().pl(px(DIVIDER)).child(StringView::new(olo_kit::tr!("Times in {}.", clock)).small(true).dim(true).height(m::LABEL_ROW)));
         }
         let repeats: Vec<SharedString> = self.repeats.iter().map(|r| SharedString::from(r.name())).collect();
-        col = col.child(MenuField::new("event-repeat", repeats, self.repeat).label("Repeats:").divider(DIVIDER).width(DIVIDER + DAY_FIELD).on_change(cx.msg_with(|i: &usize| Edit::Repeat(*i))));
+        col = col.child(MenuField::new("event-repeat", repeats, self.repeat).label("Repeats:").divider(DIVIDER).width(DIVIDER + DAY_FIELD).enabled(self.editable).on_change(cx.msg_with(|i: &usize| Edit::Repeat(*i))));
         if !matches!(self.repeats[self.repeat], Repeat::Never | Repeat::Other(_)) {
             col = col.child(TextControl::new(cx, &self.until).label("Until:").divider(DIVIDER).width(DIVIDER + DAY_FIELD));
         }
         let reminders: Vec<SharedString> = REMINDERS.iter().map(|r| SharedString::from(r.1)).collect();
         // (One it has that isn't offered shows as the nearest longer.)
         let reminder = REMINDERS.iter().position(|r| r.0 == self.reminder).or_else(|| REMINDERS.iter().position(|r| r.0 >= self.reminder)).unwrap_or(0);
-        col = col.child(MenuField::new("event-reminder", reminders, reminder).label("Reminder:").divider(DIVIDER).width(DIVIDER + DAY_FIELD).on_change(cx.msg_with(|i: &usize| Edit::Reminder(*i))));
+        col = col.child(MenuField::new("event-reminder", reminders, reminder).label("Reminder:").divider(DIVIDER).width(DIVIDER + DAY_FIELD).enabled(self.editable).on_change(cx.msg_with(|i: &usize| Edit::Reminder(*i))));
         // An invitation: what the person answers, and who else is asked.
         if let Some(going) = self.going {
-            let mut offered: Vec<SharedString> = GOING.iter().map(|(_, name)| SharedString::from(*name)).collect();
-            let at = match GOING.iter().position(|(answer, _)| *answer == going) {
-                Some(i) => i,
-                None => {
-                    offered.insert(0, SharedString::from("Not Answered"));
-                    0
-                }
-            };
-            col = col.child(MenuField::new("event-going", offered, at).label("Going:").divider(DIVIDER).width(DIVIDER + DAY_FIELD).on_change(cx.msg_with(|i: &usize| Edit::Going(*i))));
+            let unanswered = self.invitation.as_ref().is_some_and(|invitation| invitation.answer == Answer::NotYet);
+            let choices = unanswered.then_some((Answer::NotYet, "Not Answered")).into_iter().chain(GOING).collect::<Vec<_>>();
+            let at = choices.iter().position(|(answer, _)| *answer == going).unwrap_or(0);
+            let offered = choices.iter().map(|(_, name)| SharedString::from(*name)).collect();
+            let chosen = cx.msg_with(move |i: &usize| choices.get(*i).map_or(Edit::KeepGoing, |&(answer, _)| Edit::Going(answer)));
+            col = col.child(MenuField::new("event-going", offered, at).label("Going:").divider(DIVIDER).width(DIVIDER + DAY_FIELD).on_change(chosen));
         }
         // Who's invited, where that's the person's to say (saving it is
         // what invites them), and what each has answered.
@@ -539,13 +557,13 @@ impl View for Editor {
         }
         let wide = button_width("Cancel", false).max(button_width("Save", false)).max(button_width("Delete", false));
         let mut buttons = div().w_full().mt(px(m::TIGHT)).flex().flex_row().items_center();
-        if existing {
+        if existing && self.editable {
             buttons = buttons.child(Button::new("Delete").id("delete").min_width(wide).on_click(cx.msg(Edit::Delete)));
         }
         buttons = buttons.child(div().flex_1()).child(
             button_row()
                 .child(Button::new("Cancel").id("cancel").min_width(wide).on_click(cx.msg(Edit::Cancel)))
-                .child(Button::new("Save").id("save").default(true).min_width(wide).on_click(cx.msg(Edit::Save))),
+                .child(Button::new("Save").id("save").default(true).min_width(wide).enabled(self.editable || self.invitation.is_some()).on_click(cx.msg(Edit::Save))),
         );
         col.child(buttons).into_element()
     }

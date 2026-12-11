@@ -24309,3 +24309,24 @@ Die Verläufe und Bilder werden gelöscht. Die Chrome-Profile und die übrigen D
 
 Stop the screen first, then clear its history.
 Stoppen Sie den Bildschirm zuerst und löschen Sie dann seinen Verlauf.
+
+All of Them
+Alle Termine
+
+Only This One
+Nur dieser Termin
+
+{} repeats. Reply to only this one, or all of them?
+{} wiederholt sich. Nur auf diesen Termin antworten oder auf alle?
+
+You aren’t among this event’s guests.
+Sie sind zu diesem Termin nicht eingeladen.
+
+This occurrence is no longer on the calendar.
+Dieser Termin steht nicht mehr im Kalender.
+
+This calendar is no longer available.
+Dieser Kalender ist nicht mehr verfügbar.
+
+The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
+Der Server hat die Antwort angenommen. Kalender konnte sie nicht bestätigen und aktualisiert die Daten.

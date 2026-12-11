@@ -29285,29 +29285,30 @@ in its calendar's colour (in the month and the agenda, a hollow mark);
 declined, paler with its title struck through; maybe, lighter;
 accepted, as any event. An agent reads it in the item's name (", not
 answered", ", declined", ", maybe") and in `--print`'s `"going"`.
-Answering: Edit ▸ Reply ▸ Yes, Maybe, No for the event selected
-(commands `answer:yes`, `answer:maybe`, `answer:no`; the one given is
-checked), or Going in the event's window, which says it at once
-(`Msg::Answer` → `answer_event`): the person's `ATTENDEE` line gets
-the answer (`olo_calendar::event::answer`: `PARTSTAT`, and `RSVP`
-gone, in the event and every occurrence changed by itself; nothing
-else touched) and the event is written to its server, which is what
-tells the organizer on a server that schedules (RFC 6638: Google's,
-Fastmail's, iCloud's). It's a step like any change: "Undo Reply to
-“Interview”". The event's window lists the guests (`editor::Guest`,
+Change Going in the event window and click Save. Cancel and closing
+the window discard the choice. Edit ▸ Reply ▸ Yes, Maybe, No applies
+the same reply from the selected event (`answer:yes`, `answer:maybe`,
+`answer:no`). For a repeating event, Only This One creates or updates
+the `VEVENT` with the original `RECURRENCE-ID`. All of Them changes
+the master and the overrides that include this calendar account as
+a guest. Only This One is the default. A guest can change their own
+status under RFC 6638. Splitting a series rewrites its recurrence and
+creates another event, which require the organizer's authority.
+
+A reply changes the account's own `ATTENDEE` `PARTSTAT`. A conditional
+PUT protects changes made elsewhere, and Calendar reads the stored
+event from the server before showing the result. The server delivers
+the reply where it supports scheduling. If the PUT succeeds and the
+read fails, Calendar reports that it couldn't confirm the reply and
+refreshes. Undo and Redo change the previous reply statuses on the
+current event while preserving later changes to its other properties.
+The event's window lists the guests (`editor::Guest`,
 `guest_list`): who asked first, then the person, then the others by
 name, each with a mark for their answer (a check, a cross:
 `style::cross_mark`, new in the kit beside `check_mark`; a question
 mark; a dash for none yet) and what they are to it ("organizer",
-"you", "optional"); five show, more scroll. Not yet: inviting people
-to an event of one's own, and answering one occurrence of a repeating
-event differently from the rest. Not tried against a real server's
-scheduling: the stand-in keeps what's written and sends nothing.
-Tested: `event::tests::an_invitation_answered`,
-`model::tests::what_the_person_answered`,
-`editor::tests::a_guest_said`; tried against the demo (Design review,
-accepted, with six guests; Interview, not answered: Maybe from the
-menu, undone, Yes from its window; Budget call, declined).
+"you", "optional"); five show, more scroll. The loopback fixture
+exercises replies and readback without a real calendar account.
 
 **Find** (Edit ▸ Find… ⌘F puts the caret in the search field at the
 navigation row's right, the kit's `SearchField`; an agent just sets its

@@ -182,7 +182,7 @@ impl Book {
 
     /// The occurrences on the days from `from` to `to` (not `to` itself)
     /// of every calendar shown, in order: by start, the longer first.
-    pub fn shown(&self, from: Date, to: Date, zone: &TimeZone, me: &[String], choices: &Choices) -> Vec<Shown> {
+    pub fn shown(&self, from: Date, to: Date, zone: &TimeZone, me: &[(String, String)], choices: &Choices) -> Vec<Shown> {
         self.shown_where(from, to, zone, me, choices, |_| true, || false)
     }
 
@@ -193,7 +193,7 @@ impl Book {
     /// the ones round `today`: a quarter before it, the rest from it on.
     /// Given up (nothing found) as soon as `stop` says so: a search the
     /// next letter typed has overtaken.
-    pub fn find(&self, query: &olo_kit::search::Query, span: (Date, Date), today: Date, zone: &TimeZone, me: &[String], choices: &Choices, most: usize, stop: impl Fn() -> bool) -> Found {
+    pub fn find(&self, query: &olo_kit::search::Query, span: (Date, Date), today: Date, zone: &TimeZone, me: &[(String, String)], choices: &Choices, most: usize, stop: impl Fn() -> bool) -> Found {
         let mut list = self.shown_where(span.0, span.1, zone, me, choices, |e| query.words_in(&[&e.summary, &e.location, &e.description]), stop);
         let total = list.len();
         let now = today.at(0, 0, 0, 0);
@@ -211,7 +211,7 @@ impl Book {
     /// [`Book::shown`], of the events (or the occurrences changed by
     /// themselves) that `keep` keeps: one none of whose forms it keeps
     /// has no occurrence worked out at all.
-    fn shown_where(&self, from: Date, to: Date, zone: &TimeZone, me: &[String], choices: &Choices, keep: impl Fn(&Event) -> bool, stop: impl Fn() -> bool) -> Vec<Shown> {
+    fn shown_where(&self, from: Date, to: Date, zone: &TimeZone, me: &[(String, String)], choices: &Choices, keep: impl Fn(&Event) -> bool, stop: impl Fn() -> bool) -> Vec<Shown> {
         let (Ok(a), Ok(b)) = (from.at(0, 0, 0, 0).to_zoned(zone.clone()), to.at(0, 0, 0, 0).to_zoned(zone.clone())) else { return Vec::new() };
         let mut out = Vec::new();
         for (i, cal) in self.cals.iter().enumerate() {
@@ -219,6 +219,7 @@ impl Book {
                 continue;
             }
             let hue = self.hue(i, choices);
+            let address = me.iter().find(|(account, _)| account == &cal.kept.account).map(|(_, address)| address.as_str());
             for stored in &cal.events {
                 if stored.event.status == Status::Cancelled {
                     continue;
@@ -237,7 +238,8 @@ impl Book {
                     if !keep(e) {
                         return None;
                     }
-                    let mine = e.attendees.iter().find(|p| me.iter().any(|m| m.eq_ignore_ascii_case(&p.address)));
+                    let mine = address.filter(|address| e.organizer.as_ref().is_none_or(|o| !o.address.eq_ignore_ascii_case(address)))
+                        .and_then(|address| e.attendees.iter().find(|p| p.address.eq_ignore_ascii_case(address)));
                     Some(Said {
                         title: Arc::from(if e.summary.trim().is_empty() { "(No title)" } else { e.summary.trim() }),
                         location: Arc::from(e.location.trim()),
@@ -334,9 +336,8 @@ mod tests {
         assert!(book.find(&q, (from, to), today, &zone, &[], &all, 100, || true).list.is_empty());
     }
 
-    /// An invitation says what the person answered (whichever of their
-    /// addresses was asked, whatever its case); an event they aren't a
-    /// guest of says nothing.
+    /// An invitation shows the calendar account's answer, even when
+    /// another signed-in account appears first on the guest list.
     #[test]
     fn what_the_person_answered() {
         let zone = TimeZone::get("Europe/Amsterdam").unwrap();
@@ -347,13 +348,14 @@ mod tests {
             &[
                 &at(9, "SUMMARY:Mine"),
                 &at(10, "SUMMARY:Asked\nORGANIZER:mailto:kim@example.org\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:Me@Example.org"),
-                &at(11, "SUMMARY:Declined\nATTENDEE;PARTSTAT=DECLINED:mailto:me@example.org\nATTENDEE;PARTSTAT=ACCEPTED:mailto:kim@example.org"),
+                &at(11, "SUMMARY:Declined\nATTENDEE;PARTSTAT=ACCEPTED:mailto:dana@example.org\nATTENDEE;PARTSTAT=DECLINED:mailto:me@example.org"),
                 &at(12, "SUMMARY:Others\nATTENDEE;PARTSTAT=ACCEPTED:mailto:kim@example.org"),
             ],
         );
         let book = Book::new(vec![Arc::new(Cal::read(work))], &["a".to_owned()]);
         let day = jiff::civil::date(2026, 11, 18);
-        let shown = book.shown(day, day.tomorrow().unwrap(), &zone, &["me@example.org".to_owned()], &Choices::default());
+        let accounts = [("a".to_owned(), "me@example.org".to_owned()), ("b".to_owned(), "dana@example.org".to_owned())];
+        let shown = book.shown(day, day.tomorrow().unwrap(), &zone, &accounts, &Choices::default());
         use olo_calendar::event::Answer;
         let going: Vec<(&str, Option<Answer>)> = shown.iter().map(|s| (&*s.title, s.going)).collect();
         assert_eq!(going, [("Mine", None), ("Asked", Some(Answer::NotYet)), ("Declined", Some(Answer::No)), ("Others", None)]);

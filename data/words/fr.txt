@@ -24309,3 +24309,24 @@ Les historiques et les images seront effacés. Les profils Chrome et les autres 
 
 Stop the screen first, then clear its history.
 Arrêtez d’abord l’écran, puis effacez son historique.
+
+All of Them
+Tous les événements
+
+Only This One
+Cet événement uniquement
+
+{} repeats. Reply to only this one, or all of them?
+{} se répète. Répondre à cette occurrence ou à toutes les occurrences ?
+
+You aren’t among this event’s guests.
+Vous ne figurez pas parmi les invités de cet événement.
+
+This occurrence is no longer on the calendar.
+Cette occurrence n’est plus dans le calendrier.
+
+This calendar is no longer available.
+Ce calendrier n’est plus disponible.
+
+The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.
+Le serveur a accepté la réponse. Calendrier n’a pas pu la confirmer et va s’actualiser.

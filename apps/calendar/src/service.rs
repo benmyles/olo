@@ -123,7 +123,7 @@ pub fn reminders(book: &Book, choices: &Choices, from: &Zoned, zone: &TimeZone) 
 /// declined left out. With when each is reminded of here (`reminders`,
 /// the list just worked out), for whoever else would remind of it too
 /// (the phone's calendar, relayed here).
-pub fn coming(book: &Book, choices: &Choices, me: &[String], now: &Zoned, zone: &TimeZone, set_up: bool, reminders: &[Reminder]) -> olo_protocol::calendar::Coming {
+pub fn coming(book: &Book, choices: &Choices, me: &[(String, String)], now: &Zoned, zone: &TimeZone, set_up: bool, reminders: &[Reminder]) -> olo_protocol::calendar::Coming {
     use olo_protocol::calendar::{Coming, DAYS, Event, MOST};
     let at = now.datetime();
     let today = at.date();
@@ -284,7 +284,7 @@ pub fn run() -> std::process::ExitCode {
         olo_kit::words::choose();
         let list = reminders(&book, &settings.choices, &now, &zone);
         // What's to come, for the clock's menu (written when it changes).
-        let me: Vec<String> = sources.iter().map(|s| s.account.address.clone()).collect();
+        let me: Vec<_> = sources.iter().map(|s| (s.account.id(), s.account.address.clone())).collect();
         keep_coming(&coming(&book, &settings.choices, &me, &now, &zone, !sources.is_empty(), &list));
         let before = fired.len();
         for r in list.iter().filter(|r| r.at <= unix && unix < r.end) {
@@ -402,7 +402,7 @@ mod tests {
             "DTSTART;TZID=Europe/Amsterdam:20261118T160000\nDTEND;TZID=Europe/Amsterdam:20261118T170000\nSUMMARY:Declined\nATTENDEE;PARTSTAT=DECLINED:mailto:me@example.org",
             "DTSTART;TZID=Europe/Amsterdam:20261218T160000\nDTEND;TZID=Europe/Amsterdam:20261218T170000\nSUMMARY:A month on",
         ]);
-        let me = ["me@example.org".to_owned()];
+        let me = [("a".to_owned(), "me@example.org".to_owned())];
         let list = reminders(&book, &Choices::default(), &now, &zone);
         let c = coming(&book, &Choices::default(), &me, &now, &zone, true, &list);
         let unix = now.timestamp().as_second();

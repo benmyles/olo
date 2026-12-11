@@ -8024,3 +8024,10 @@ Update Olo on the host to use guarded fills.
 Press Esc to close the pop-up, then fill again.
 Their histories and pictures will be deleted. Their Chrome profiles and other files will go to Trash.
 Stop the screen first, then clear its history.
+All of Them
+Only This One
+{} repeats. Reply to only this one, or all of them?
+You aren’t among this event’s guests.
+This occurrence is no longer on the calendar.
+This calendar is no longer available.
+The server accepted the reply, but Calendar couldn’t confirm it. Calendar will refresh.

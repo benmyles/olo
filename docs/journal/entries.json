@@ -1151,4 +1151,6 @@
 ,{"time": "2026-12-11T07:09:27", "title": "A Chrome window on an Agent Screen", "caption": "", "image": "2026-12-11/070927-a-chrome-window-on-an-agent-screen.png"}
 ,{"time": "2026-12-11T08:34:24", "title": "Agent Screens clear history and pictures", "caption": "Clear History removes automatic screenshots and recordings. Delete erases the history first, then moves the rest of the screen folder to Trash.", "image": "2026-12-11/083424-agent-screens-clear-history-and-pictures.png"}
 ,{"time": "2026-12-11T09:03:39", "title": "Codex picker dismissals in Activity", "caption": "Activity shows how many times Armada dismissed the selected agent’s faster-model picker. In this fixture, sketches has two dismissals.", "image": "2026-12-11/090339-codex-picker-dismissals-in-activity.png"}
+,{"time": "2026-12-11T11:30:51", "title": "Calendar reply before Save was required", "caption": "Choosing No sent the reply immediately, so Cancel could no longer discard it.", "image": "2026-12-11/113051-calendar-reply-before-save-was-required.png"}
+,{"time": "2026-12-11T11:30:51", "title": "Calendar asks which meetings to reply to", "caption": "Save opens the choice for a repeating invitation. Only This One replies to the selected meeting.", "image": "2026-12-11/113051-calendar-asks-which-meetings-to-reply-to.png"}
 ]
