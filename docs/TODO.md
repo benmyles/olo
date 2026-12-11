@@ -13,6 +13,45 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 13:21 UTC, 2026-12-11: tools/setup.sh builds Olo in a toolbox on an atomic Fedora (pull request #9)
+
+- An outside contributor's pull request #9 changes how `tools/setup.sh`
+  sets up an atomic Fedora (Silverblue, Kinoite). Olo is now built in a
+  toolbox of its own, `olo-fedora-<release>`, which gets the compilers,
+  the libraries' headers and the dev tools. The computer itself layers
+  only what Olo runs with: Olo Doctor's package list and the `run` and
+  `session` sections of `tools/needs.txt`. `--no-toolbox` layers
+  everything as before, and `--toolbox[=NAME]` builds in a toolbox on
+  Workstation too. Both setup.sh and install-session.sh refuse to run
+  inside a container. install-session.sh builds in the toolbox it was
+  given (`OLO_TOOLBOX`, kept in `share/olo/toolbox`). Before it installs
+  anything, it checks with `ldd`, as the person and not as root, that
+  the computer has every library the programs built in the toolbox link.
+  The review asked for five changes, and the contributor made them. The
+  contributor's `b13a12dfa` is merged as reviewed.
+  - Our follow-up, `4c3e406c4` (pr-agent-2, Codex): the installer now
+    chooses its programs once, so the library check looks at exactly
+    what it copies. Before, a program Olo no longer has, left in
+    `target/release` by an older build, could stop an install. HACKING
+    says what the toolbox and rpm-ostree each get, and when to restart.
+  - pr-agent-2 tested it in a Fedora Silverblue 44.1.7 guest machine
+    started from Fedora's signed media, as a made-up user, never on this
+    host. `--check` with no toolbox, a stopped one and a running one
+    reported and left it as it was. Both scripts refused inside the
+    toolbox. The first setup installed 43 packages in the toolbox,
+    layered five on the computer and asked for a restart. After the
+    restart, the layout lint passed and the release build finished in
+    the toolbox. With a program linking a library the computer lacked,
+    the installer named it and installed nothing. The full install put
+    the session, its login entry and the udev rules in place. With the
+    toolbox package removed, `--check` reported what it would layer. The
+    follow-up was tested in the same guest: a leftover program with a
+    missing library no longer stops the install, and an installed
+    program with one still does.
+  - My checks: every line read, both scripts parse (`bash -n`, `sh -n`),
+    and the pre-push checks. Not tested: signing in to Olo in the guest,
+    Fedora 45, aarch64, and an upgrade over another Olo install.
+
 ### 12:15 UTC, 2026-12-11: move or resize a window by dragging inside it with Left Alt or Super held (pull request #8)
 
 - An outside contributor's pull request #8 adds a choice to Preferences
