@@ -2455,7 +2455,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                         offer.paths = out.types.iter().find(|(t, _)| t == FILE_LIST_MIME_TYPE).map(|(_, d)| uri_paths(d)).unwrap_or_default();
                     }
                     drop(state);
-                    drag_window.handle_input(PlatformInput::FileDrop(FileDropEvent::Offered(offer)));
+                    drag_window.handle_input(PlatformInput::FileDrop(FileDropEvent::Offered { offer, position }));
                     return;
                 }
                 if !types.iter().any(|t| t == FILE_LIST_MIME_TYPE) {
@@ -2478,7 +2478,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                         data_offer.accept(serial, None);
                     }
                     drop(state);
-                    drag_window.handle_input(PlatformInput::FileDrop(FileDropEvent::Offered(offer)));
+                    drag_window.handle_input(PlatformInput::FileDrop(FileDropEvent::Offered { offer, position }));
                     // (Over the window as files are: what would take it
                     // is hovered, and can show it.)
                     if contents.is_some() {
@@ -2517,15 +2517,16 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                         let paths: SmallVec<[_; 2]> = file_list.lines().filter_map(|path| Url::parse(path).log_err()).filter_map(|url| url.to_file_path().log_err()).collect();
 
                         // (Gone meanwhile, or another drag now.)
-                        {
+                        let position = {
                             let client = this.get_client();
                             let state = client.borrow();
                             if state.drag.data_offer.as_ref().map(|o| o.id()) != Some(data_offer.id()) {
                                 return;
                             }
-                        }
+                            state.drag.position
+                        };
                         offer.paths = paths.iter().cloned().collect();
-                        drag_window.handle_input(PlatformInput::FileDrop(FileDropEvent::Offered(offer)));
+                        drag_window.handle_input(PlatformInput::FileDrop(FileDropEvent::Offered { offer, position }));
                         if paths.is_empty() {
                             return;
                         }

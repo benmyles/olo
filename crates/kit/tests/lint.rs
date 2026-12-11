@@ -2326,7 +2326,7 @@ fn ui_lint_a_picture_dropped_by_its_contents_is_handed_over_as_a_file() {
         let at = point(px(x), px(50.0));
         let types = vec!["text/x-moz-url".to_owned(), "application/octet-stream;name=\"sun.png\"".to_owned(), "text/html".to_owned(), "text/plain;charset=utf-8".to_owned()];
         let events = [
-            FileDropEvent::Offered(DropOffer { types, copy: true, ..Default::default() }),
+            FileDropEvent::Offered { offer: DropOffer { types, copy: true, ..Default::default() }, position: at },
             FileDropEvent::Entered { position: at, paths: Default::default() },
             FileDropEvent::Pending { position: at },
             FileDropEvent::Contents { position: at, name: "sun.png".into(), data: PICTURE.to_vec() },

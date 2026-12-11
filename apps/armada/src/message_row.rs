@@ -1313,7 +1313,10 @@ mod tests {
             let at = olo_kit::point(px(x), px(y));
             let paths: Vec<std::path::PathBuf> = files.iter().map(|name| dir.join(name)).collect();
             let types = if paths.is_empty() { vec!["text/plain;charset=utf-8".to_owned()] } else { vec!["text/uri-list".to_owned(), "text/plain;charset=utf-8".to_owned()] };
-            let mut events = vec![FileDropEvent::Exited, FileDropEvent::Offered(DropOffer { types, copy: true, paths: paths.clone(), ..Default::default() })];
+            let mut events = vec![
+                FileDropEvent::Exited,
+                FileDropEvent::Offered { offer: DropOffer { types, copy: true, paths: paths.clone(), ..Default::default() }, position: at },
+            ];
             if !paths.is_empty() {
                 events.push(FileDropEvent::Entered { position: at, paths: paths.into_iter().collect() });
             }

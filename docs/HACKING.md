@@ -2007,7 +2007,9 @@ Olo's apps and with any other Wayland program. (app_server tells a drag
 where the pointer is as it starts, `dnd_requested`: an app asks once the
 pointer has gone its drag distance, and in a quick drag the pointer is
 already over where it goes, and still; until it moved again the drag
-had no target, and was let go onto nothing.) Escape ends any drag,
+had no target, and was let go onto nothing.) The kit passes the position
+from `wl_data_device.enter` with the offer, so the target can accept a
+drop before the pointer moves again. Escape ends any drag,
 nothing dropped: app_server's for a drag-and-drop (its source told it
 was cancelled, the window under it that it left: `escape_drag`) and
 for a window being moved (back where it was, zoomed again if it was,

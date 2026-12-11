@@ -25,7 +25,7 @@ def wait_for(what, read):
     raise TimeoutError(f"Tracker drag hang guard expired waiting for {what}")
 
 
-def check(scratch):
+def check(scratch, enter_only):
     home, runtime, desktops = (scratch / part for part in ("h", "r", "d"))
     for path in (home, runtime, desktops, home / "Source", home / "Target"):
         path.mkdir(mode=0o700)
@@ -133,9 +133,10 @@ module["main"]()
         target_surface = pair["Target"]["surface"]
         end = frame["x"] + frame["width"] * 0.6, frame["y"] + frame["height"] * 0.7
 
-        def drag(filename, option, *, late_option=None):
+        def drag(filename, option, *, late_option=None, enter_only=False):
             origin, dest = source / filename, target / filename
-            origin.write_bytes(filename.encode())
+            payload = filename.encode()
+            origin.write_bytes(payload)
             start = wait_for(filename, lambda: file_position(filename))
             offset = wire.stat().st_size
             send(move((start[0] - 1, start[1])), move(start))
@@ -146,36 +147,54 @@ module["main"]()
                 send(move(end))
                 offer = wait_for("the drag entering the target", lambda: re.search(
                     rf"wl_data_device#\d+\.enter\(\d+, wl_surface#{target_surface},.*wl_data_offer#(\d+)\)", trace(offset)))[1]
-                send(move((end[0] + 2, end[1])))
-                wait_for("the target window to accept the file", lambda: re.search(rf"wl_data_offer#{offer}\.action\([12]\)", trace(offset)))
+                if enter_only:
+                    # The first SetActions starts at None. The next is the window's answer.
+                    wait_for("the target's answer to entering it", lambda: len(re.findall(rf"wl_data_offer#{offer}\.set_actions\(", trace(offset))) >= 2)
+                else:
+                    send(move((end[0] + 2, end[1])))
+                    wait_for("the target window to accept the file", lambda: re.search(rf"wl_data_offer#{offer}\.action\([12]\)", trace(offset)))
                 if late_option is not None:
                     send(alt(late_option))
             finally:
                 send(button(False), alt(False))
-            wait_for(f"{filename} to reach the target folder", dest.exists)
-            return dest.read_bytes() == filename.encode() and origin.exists() == (late_option if late_option is not None else option)
+            def completed():
+                if dest.is_file() and dest.read_bytes() == payload:
+                    return "file saved"
+                log = trace(offset)
+                if "dnd_drop_performed(" not in log and re.search(r"wl_data_source#\d+\.cancelled", log):
+                    return "drop cancelled"
+                return None
+
+            outcome = wait_for(f"the outcome for {filename}", completed)
+            assert outcome == "file saved", f"{filename}: {outcome}"
+            return origin.exists() == (late_option if late_option is not None else option)
 
         def trace(offset):
             with wire.open() as stream:
                 stream.seek(offset)
                 return stream.read()
 
-        results = [
-            drag("Option.txt", True),
-            drag("Plain.txt", False),
-            drag("OptionAtDrop.txt", False, late_option=True),
-        ]
-        assert results == [True, True, True], f"Option copy, plain move, Option pressed after entering: {results}"
-        print("Tracker copied with Option held, moved on the next drag, and copied when Option was pressed over the target.")
+        if not enter_only:
+            results = [
+                drag("Option.txt", True),
+                drag("Plain.txt", False),
+                drag("OptionAtDrop.txt", False, late_option=True),
+            ]
+            assert results == [True, True, True], f"Option copy, plain move, Option pressed after entering: {results}"
+            print("Tracker copied with Option held, moved on the next drag, and copied when Option was pressed over the target.")
+        assert drag("NoMotionAfterEnter.txt", False, enter_only=True)
+        print("Tracker took the file at the point it entered, before any further motion.")
     finally:
         if desktop_env.exists():
             ts("stop")
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] not in ([], ["--enter-only"]):
+        sys.exit("Usage: test-tracker-dnd [--enter-only]")
     scratch = Path(tempfile.mkdtemp(prefix="track-dnd-", dir=os.environ["TMPDIR"]))
     try:
-        check(scratch)
+        check(scratch, enter_only="--enter-only" in sys.argv)
     except Exception:
         print(f"Tracker fixture logs: {scratch}", file=sys.stderr)
         raise

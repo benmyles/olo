@@ -8557,3 +8557,9 @@ source window while Wayland sends the offer to the target. Reading
 had keyboard or pointer input. On v2026.12.11 this could move a file
 with Option held, then copy the next file with Option released.
 `tools/dev/test-tracker-dnd` exercises both paths in a headless desktop.
+
+A separate short-drag failure had `wl_data_device.enter` at the right
+spot on the destination, followed by an offer refused at the window's
+last pointer position. The kit now sends the enter position with the
+offer. The same test covers releasing over the destination after its
+enter reply, with no further motion.
