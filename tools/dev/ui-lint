@@ -165,6 +165,7 @@ def apps(home):
         # (Made-up people and messages: no phone, no service.)
         ("Phone", ["olo-phone"], {"OLO_PHONE_DEMO": "1"}, False),
         ("Passwords", ["olo-passwords"], {"OLO_PASSWORDS_KEYFILE": os.path.join(home, ".pw-key")}, False),
+        ("Agent Screens' Passwords", ["olo-screen", "watch", "qa"], {"@screen-passwords": "1"}, False),
         ("StyledEdit", ["olo-styled-edit", os.path.join(home, "README.md")], {}, False),
         ("Telegram", ["olo-telegram"], {"OLO_TELEGRAM_DEMO": "4", "OLO_TELEGRAM_CACHE": tg + "/cache", "OLO_TELEGRAM_SECRETS": tg + "/secrets"}, False),
         # (Hosts and Ports, a host's own page, its Rex server, its
@@ -1824,6 +1825,48 @@ def slug(text):
     return "".join(c if c.isalnum() else "-" for c in text.lower()).strip("-")
 
 
+SCREEN_VAULT_ITEMS = ("Staging Portal", "Team Wiki", "Test Mail")
+
+
+def screen_passwords_fixture(home):
+    """Serve shareable item names on the fixture's Passwords socket."""
+    import socketserver
+    state = os.path.join(home, ".local/state")
+    screen = os.path.join(state, "olo/screens/qa")
+    os.makedirs(screen, exist_ok=True)
+    open(os.path.join(screen, "actions.jsonl"), "a").close()
+    path = os.path.join(home, "keychain.sock")
+    items = [{"vault": "test", "vault_title": "Studio", "id": str(i), "title": title,
+              "subtitle": "qa@example.com", "kind": "Login"} for i, title in enumerate(SCREEN_VAULT_ITEMS)]
+
+    class Passwords(socketserver.StreamRequestHandler):
+        def handle(self):
+            self.request.settimeout(2)
+            if json.loads(self.rfile.readline()).get("type") == "shares":
+                self.wfile.write((json.dumps({"type": "shares", "items": items, "everywhere": ["0"], "screens": {}}) + "\n").encode())
+
+    server = socketserver.UnixStreamServer(path, Passwords)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, {"XDG_STATE_HOME": state, "OLO_KEYCHAIN_SOCKET": path}
+
+
+def screen_passwords_row(name, pid, wid):
+    """The populated Passwords tab keeps one whole row in view."""
+    tab = said_in("Vault Passwords")
+    asking = said_in("Asking Passwords… (unlock it if it asks).")
+    deadline = Deadline(5, 120, pid)
+    while True:
+        _, nodes = window_tree(name, pid, wid) or ({}, [])
+        if not any(n.get("role") == "Tab" and n.get("name") == tab and n.get("selected") for n in nodes):
+            return None
+        if any(n.get("role") == "Row" and not n.get("offscreen") and n.get("height", 0) >= 19.5
+               and any(title in (n.get("name") or "") for title in SCREEN_VAULT_ITEMS) for n in nodes):
+            return None
+        if not any(n.get("name") == asking for n in nodes) or deadline.reached():
+            return {"level": "Error", "kind": "passwords-row", "text": "the Passwords tab shows no whole Vault item row"}
+        time.sleep(0.05)
+
+
 def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=False, tiles=False, shots=None, where=""):
     """One app, in a headless session of its own (a copy of the made-up
     home, its own sound server): what it found, as (errors, reviews, lines
@@ -1847,6 +1890,7 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
     lines = []
     fake = None
     armada = None
+    screen_passwords = None
     try:
         # (--owner: the session ends with this run, killed or not.)
         # (At 2×, as most screens are; at the first scale asked for when
@@ -1856,6 +1900,9 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
         first = "2" if 2 in scales else f"{scales[0]:g}"
         go_on()
         sh("start", name, screen, "--light", "--scale", first, "--home", home, "--owner", str(os.getpid()), check=True)
+        if env.pop("@screen-passwords", None):
+            screen_passwords, screen_env = screen_passwords_fixture(home)
+            env.update(screen_env)
         if env.pop("@rex-hosts", None):
             st = ipc(name, {"type": "get_settings"})["settings"]
             st.setdefault("rex", {})["hosts"] = REX_HOSTS
@@ -2005,7 +2052,13 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
         # (Armada's windows, at each look, also for the account's name: naming_account.)
         def reviewed(*a, **k):
             found = drawn(*a, **k)
-            return found + naming_account(pid, ACCOUNT_WORD) if found is not None and armada else found
+            if found is not None and armada:
+                found += naming_account(pid, ACCOUNT_WORD)
+            if found is not None and screen_passwords:
+                for window in windows_of(name, pid):
+                    if finding := screen_passwords_row(name, pid, window["id"]):
+                        found.append((window["title"], finding))
+            return found
         # Each finding once, with the looks it came up in; and each tab
         # not looked at, with why and in which looks.
         seen = {}
@@ -2013,6 +2066,8 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
         looked_at = set()
         def missed(window, found, at):
             looked, misses, lost = found
+            if screen_passwords and said_in("Vault Passwords") not in looked:
+                seen.setdefault(("Error", window, None, "passwords-row", "the fixture could not open the Passwords tab"), []).append(at)
             looked_at.update((window, tab, at) for tab in looked)
             for tab, why, over in misses:
                 unseen.setdefault((window, tab, why, over), []).append(at)
@@ -2138,6 +2193,9 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             helper_ended(work, fakesound)
             if fake:
                 helper_ended(work, fake)
+            if screen_passwords:
+                screen_passwords.shutdown()
+                screen_passwords.server_close()
             if armada:
                 # (Its agents stopped and its jobs cancelled within a minute of its own time and
                 # the `end`'s, as long again as they were held, two minutes of that at most.)

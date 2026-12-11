@@ -3681,10 +3681,16 @@ impl View for ScreenPane {
         let pane_w = self.width.unwrap_or_else(|| f32::from(cx.viewport_size().width));
         let pane_h = self.height.unwrap_or_else(|| f32::from(cx.viewport_size().height));
         let shown = self.state.shown_tab();
-        let layout = plan_pane_chrome(pane_w, pane_h, running && shown == Tab::Live, self.live_only_when_cramped);
+        let compact_page = pane_h < 260.0;
+        let short_shares = compact_page && shown == Tab::Passwords && matches!(info.capabilities.passwords, PasswordsMode::Local(_));
+        let mut layout = plan_pane_chrome(pane_w, pane_h, running && shown == Tab::Live, self.live_only_when_cramped);
+        if short_shares {
+            layout.hide_subtitle = true;
+            layout.outer_py = m::TIGHT;
+            layout.outer_gap = m::TIGHT;
+        }
         // The tab's area: inside the pane's inset, then the tab view's.
         let area_w = (pane_w - 4.0 * m::WINDOW_INSET).max(120.0);
-        let compact_page = pane_h < 260.0;
         if let Some(replay) = &self.replay {
             replay.update(cx, |r, cx| {
                 if r.width != area_w || r.running != running || r.compact_empty != compact_page {
@@ -3722,8 +3728,9 @@ impl View for ScreenPane {
                         }
                         let (_, shares) = self.shares.as_ref().expect("made");
                         shares.update(cx, |s, cx| {
-                            if s.width != area_w {
+                            if s.width != area_w || s.short != short_shares {
                                 s.width = area_w;
+                                s.short = short_shares;
                                 cx.invalidate();
                             }
                         });

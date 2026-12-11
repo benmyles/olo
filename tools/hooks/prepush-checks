@@ -74,11 +74,12 @@ if "$ui_code" && ! grep -qE '^(crates/(kit|interface|kit-base|theme|preview)/|ve
             # of theirs, the folder's name matching none, 2026-12-09.)
             updates) picked+=("OS Updates") ;;
             pool) picked+=("Token Pool" "Token Pool on a host") ;;
+            screen) picked+=("Agent Screens' Passwords") ;;
             *) picked+=("$app") ;;
         esac
     done
     if grep -q '^crates/screen-pane/' <<< "$changed"; then
-        picked+=("Armada's Screens" Rex)
+        picked+=("Agent Screens' Passwords" "Armada's Screens" Rex)
     fi
     # Only those with a window the lint opens (not the Token Pool's, a
     # daemon's), matched as ui-lint matches a name (its letters, digits

@@ -103,6 +103,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *18:05* — If polkit’s helper cannot start or stops before giving a verdict, the dialog explains why it cannot take a password. A rejected password still lets you try again.
 
 ![When the authentication helper is unavailable](2026-12-11/180542-when-the-authentication-helper-is-unavailable.png)
+### Vault rows in a short Agent Screens tile
+
+*21:00* — The search field and sharing buttons use one row, leaving room for two Vault items in the German horizontal third.
+
+![Vault rows in a short Agent Screens tile](2026-12-11/210034-vault-rows-in-a-short-agent-screens-tile.png)
+
+### Agent Screens’ Passwords before the tile fix
+
+*21:00* — In a horizontal third, the Passwords table stopped at its column headings.
+
+![Agent Screens’ Passwords before the tile fix](2026-12-11/210034-agent-screens-passwords-before-the-tile-fix.png)
 
 ### Display choices in German
 
