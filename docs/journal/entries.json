@@ -1171,4 +1171,5 @@
 ,{"time": "2026-12-11T20:21:54", "title": "Authentication dialogs wrap long PAM messages", "caption": "The polkit dialog shows the full error. Terminal and Deskbar use the same answer field, with long prompts above it and notes or errors below it.", "image": "2026-12-11/202154-authentication-dialogs-wrap-long-pam-messages.png"}
 ,{"time": "2026-12-11T20:05:06", "title": "Vault fill before the missing accessibility bus was reported", "caption": "", "image": "2026-12-11/200506-vault-fill-before-the-missing-accessibility-bus-.png"}
 ,{"time": "2026-12-11T20:05:06", "title": "Vault fill identifies the unavailable accessibility bus", "caption": "", "image": "2026-12-11/200506-vault-fill-identifies-the-unavailable-accessibil.png"}
+,{"time": "2026-12-11T20:32:29", "title": "Display when the boot GPU is unknown", "caption": "Display lists both GPUs and what each drives when Linux does not identify the boot GPU. This test desktop uses a Radeon 890M and a GeForce RTX 4060.", "image": "2026-12-11/203229-display-when-the-boot-gpu-is-unknown.png"}
 ]

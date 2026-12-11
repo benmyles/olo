@@ -3172,10 +3172,10 @@ pub struct GpuInfo {
     /// "Intel Graphics", "NVIDIA RTX PRO 2000 Blackwell Generation Laptop GPU".
     pub name: String,
     pub driver: String,
-    /// The one the computer started on.
+    /// The kernel identifies this as the boot GPU.
     pub boot: bool,
     /// app_server's primary GPU (windows' buffers, the GPU for displays
-    /// without one of their own): the one the computer started on.
+    /// without one of their own).
     pub rendering: bool,
     /// The display connectors wired to it.
     pub connectors: Vec<String>,

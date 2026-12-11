@@ -60,26 +60,24 @@ fn hex(p: impl AsRef<Path>) -> u16 {
     u16::from_str_radix(read(p).trim().trim_start_matches("0x"), 16).unwrap_or(0)
 }
 
-/// Every GPU with a DRM card, the one the computer started on first.
+/// Every GPU with a DRM card, with the preferred renderer first.
 pub fn list() -> Vec<Gpu> {
-    list_in(Path::new("/sys/class/drm"))
+    list_in(Path::new("/sys"))
 }
 
-fn list_in(drm: &Path) -> Vec<Gpu> {
-    let started_on = drm.parent().and_then(Path::parent).and_then(olo_boot_gpu::started_on);
+fn list_in(sys: &Path) -> Vec<Gpu> {
+    let inventory = olo_boot_gpu::Inventory::read(sys);
     let mut out: Vec<Gpu> = Vec::new();
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(drm).into_iter().flatten().flatten().map(|e| e.path()).collect();
-    entries.sort();
-    for card in entries.iter().filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("card") && !n.contains('-'))) {
-        let Ok(device) = card.join("device").canonicalize() else { continue };
+    for card in inventory.cards {
+        let device = card.device;
         let Some(pci) = device.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
         if out.iter().any(|g| g.pci == pci) {
             continue;
         }
         let (vendor, product) = (hex(device.join("vendor")), hex(device.join("device")));
         let driver = std::fs::read_link(device.join("driver")).ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
-        let card_name = card.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let connectors = entries.iter().filter_map(|p| p.file_name()?.to_str()?.strip_prefix(&format!("{card_name}-")).map(str::to_owned)).collect();
+        let card_name = card.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let connectors = inventory.connectors.iter().filter_map(|p| p.file_name()?.to_str()?.strip_prefix(&format!("{card_name}-")).map(str::to_owned)).collect();
         let render = std::fs::read_dir(device.join("drm")).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).find(|n| n.starts_with("renderD"));
         let (m, name, scanout_only) = if vendor == 0 && product == 0 {
             let compatible = read(device.join("of_node/compatible"));
@@ -108,7 +106,7 @@ fn list_in(drm: &Path) -> Vec<Gpu> {
             driver,
             name,
             maker: m,
-            boot: started_on.as_ref().is_some_and(|b| b.device == device),
+            boot: inventory.choice.as_ref().is_some_and(|c| c.boot.is_some() && c.gpu.device == device),
             card: Some(PathBuf::from("/dev/dri").join(&card_name)),
             render: render.map(|r| PathBuf::from("/dev/dri").join(r)),
             scanout_only,
@@ -116,7 +114,7 @@ fn list_in(drm: &Path) -> Vec<Gpu> {
             sysfs: device,
         });
     }
-    out.sort_by_key(|g| !g.boot);
+    out.sort_by_key(|g| !(g.boot || (!g.scanout_only && inventory.choice.as_ref().is_some_and(|c| c.gpu.device == g.sysfs))));
     out
 }
 
@@ -318,16 +316,43 @@ mod tests {
         std::fs::write(pci.join("device"), "0xffff\n").unwrap();
         // The DRM directory cannot be read as a directory for this card.
         std::fs::write(pci.join("drm"), "").unwrap();
-        let gpus = list_in(&drm);
+        std::fs::write(drm.join("card2/boot_display"), "1").unwrap();
+        let gpus = list_in(root);
+        assert_eq!(gpus.iter().filter(|g| g.boot).map(|g| (g.scanout_only, g.render.is_none())).collect::<Vec<_>>(), [(true, true)]);
         let seen: Vec<_> = gpus.iter().map(|g| (g.pci.as_str(), g.name.as_str(), g.maker(), g.render.is_some(), g.scanout_only, g.connectors.clone())).collect();
         assert_eq!(
             seen,
             [
-                ("406400000.gpu", "Apple GPU", "Apple", true, false, vec![]),
                 ("soc:display-subsystem", "Apple display controller", "Apple", false, true, vec!["HDMI-A-1".to_owned(), "eDP-1".to_owned()]),
+                ("406400000.gpu", "Apple GPU", "Apple", true, false, vec![]),
                 ("0000:00:02.0", "Intel GPU", "Intel", false, false, vec!["DP-1".to_owned()]),
             ]
         );
+    }
+
+    #[test]
+    fn gpu_list_separates_display_order_from_boot_evidence() {
+        let scratch = tempfile::tempdir().unwrap();
+        let sys = scratch.path();
+        let drm = sys.join("class/drm");
+        for (name, pci, vendor) in [("card0", "0000:01:00.0", "0x10de"), ("card1", "0000:02:00.0", "0x1002")] {
+            let card = drm.join(name);
+            let device = sys.join("bus/pci/devices").join(pci);
+            std::fs::create_dir_all(&card).unwrap();
+            std::fs::create_dir_all(&device).unwrap();
+            std::os::unix::fs::symlink(&device, card.join("device")).unwrap();
+            std::fs::write(device.join("class"), "0x030000").unwrap();
+            std::fs::write(device.join("vendor"), vendor).unwrap();
+            if name == "card0" {
+                std::fs::write(device.join("boot_vga"), "0").unwrap();
+            }
+        }
+
+        let gpus = list_in(sys);
+        assert_eq!(gpus.iter().map(|gpu| (gpu.vendor, gpu.boot)).collect::<Vec<_>>(), [(0x1002, false), (0x10de, false)]);
+        std::fs::write(drm.join("card0/boot_display"), "1").unwrap();
+        let gpus = list_in(sys);
+        assert_eq!(gpus.iter().map(|gpu| (gpu.vendor, gpu.boot)).collect::<Vec<_>>(), [(0x10de, true), (0x1002, false)]);
     }
 
     /// This computer's (`cargo test -- --ignored`).

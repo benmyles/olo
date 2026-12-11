@@ -317,10 +317,10 @@ pub(crate) fn render_node() -> Option<std::path::PathBuf> {
     nodes.into_iter().next()
 }
 
-/// The render node of the GPU the computer started on (`olo_boot_gpu`),
+/// The render node of the boot GPU or the rendering preference,
 /// if it is known and has one.
 fn boot_gpu_node(sys: &std::path::Path) -> Option<std::path::PathBuf> {
-    olo_boot_gpu::started_on(sys)?.render_node()
+    olo_boot_gpu::started_on(sys)?.gpu.render_node()
 }
 
 /// "2560x1600,1920x1080" → one size per screen; nothing usable → one 2560×1600.
@@ -1007,28 +1007,26 @@ mod render_node_tests {
     /// on, whichever card's driver took the lower number.
     #[test]
     fn the_boot_gpus_node_whatever_its_number() {
-        let tmp = std::env::temp_dir().join(format!("olo-headless-node-{}", std::process::id()));
-        let pci = tmp.join("bus/pci/devices");
-        let (first, second, other) = (pci.join("0000:00:02.0"), pci.join("0000:01:00.0"), pci.join("0000:00:1f.3"));
-        for (dir, class, boot, node) in [(&first, "0x030000", "1", Some("renderD129")), (&second, "0x030200", "0", Some("renderD128")), (&other, "0x040380", "", None)] {
-            std::fs::create_dir_all(dir).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let sys = scratch.path();
+        let pci = sys.join("bus/pci/devices");
+        let (first, second) = (pci.join("0000:00:02.0"), pci.join("0000:01:00.0"));
+        for (dir, card, class, boot, node) in [(&first, "card1", "0x038000", None, "renderD129"), (&second, "card0", "0x030000", Some("0"), "renderD128")] {
+            let card = sys.join("class/drm").join(card);
+            std::fs::create_dir_all(&card).unwrap();
+            std::fs::create_dir_all(dir.join("drm").join(node)).unwrap();
+            std::os::unix::fs::symlink(dir, card.join("device")).unwrap();
             std::fs::write(dir.join("class"), class).unwrap();
-            std::fs::write(dir.join("boot_vga"), boot).unwrap();
-            if let Some(node) = node {
-                std::fs::create_dir_all(dir.join("drm").join(node)).unwrap();
-                std::fs::create_dir_all(dir.join("drm/card0")).unwrap();
+            if let Some(boot) = boot {
+                std::fs::write(dir.join("boot_vga"), boot).unwrap();
             }
         }
-        assert_eq!(super::boot_gpu_node(&tmp), Some("/dev/dri/renderD129".into()));
-        // Two cards that both say so: not known.
-        std::fs::write(second.join("boot_vga"), "1").unwrap();
-        assert_eq!(super::boot_gpu_node(&tmp), None);
-        // The one it started on with no render node (its driver not
-        // loaded): not known either.
-        std::fs::write(second.join("boot_vga"), "0").unwrap();
-        std::fs::remove_dir_all(first.join("drm")).unwrap();
-        assert_eq!(super::boot_gpu_node(&tmp), None);
-        std::fs::remove_dir_all(tmp).unwrap();
+        assert_eq!(super::boot_gpu_node(sys), Some("/dev/dri/renderD129".into()));
+        std::fs::write(sys.join("class/drm/card0/boot_display"), "1").unwrap();
+        assert_eq!(super::boot_gpu_node(sys), Some("/dev/dri/renderD128".into()));
+        // The boot card has no render node. Use the normal EGL fallback.
+        std::fs::remove_dir(second.join("drm/renderD128")).unwrap();
+        assert_eq!(super::boot_gpu_node(sys), None);
     }
 }
 

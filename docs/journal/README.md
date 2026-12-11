@@ -29,6 +29,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *20:05*
 
 ![Vault fill before the missing accessibility bus was reported](2026-12-11/200506-vault-fill-before-the-missing-accessibility-bus-.png)
+### Display when the boot GPU is unknown
+
+*20:32* — Display lists both GPUs and what each drives when Linux does not identify the boot GPU. This test desktop uses a Radeon 890M and a GeForce RTX 4060.
+
+![Display when the boot GPU is unknown](2026-12-11/203229-display-when-the-boot-gpu-is-unknown.png)
 
 ### Long messages in the authentication dialog
 

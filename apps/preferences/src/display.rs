@@ -914,6 +914,7 @@ fn graphics(ui: &mut Ui, outputs: &[OutputInfo], st: &mut State) {
         return;
     }
     let label_w = 90.0;
+    let boot_known = gpus.iter().any(|g| g.boot);
     ui.bbox("Graphics", |ui| {
         for g in &gpus {
             // The displays connected to it now, by name; else its ports.
@@ -921,7 +922,13 @@ fn graphics(ui: &mut Ui, outputs: &[OutputInfo], st: &mut State) {
             // lines level however the value wraps.)
             let shown: Vec<String> = outputs.iter().filter(|o| g.connectors.contains(&o.name)).map(|o| shown_name(o, outputs)).collect();
             let what = if shown.is_empty() { olo_kit::tr!("nothing now (its ports: {})", if g.connectors.is_empty() { olo_kit::words::tr("none").into() } else { g.connectors.join(", ") }) } else { shown.join(", ") };
-            let label = if g.boot { "Built in:" } else { "Second:" };
+            let label = if g.boot {
+                "Built in:"
+            } else if boot_known {
+                "Second:"
+            } else {
+                "GPU:"
+            };
             ui.add(
                 div()
                     .flex()
@@ -930,11 +937,13 @@ fn graphics(ui: &mut Ui, outputs: &[OutputInfo], st: &mut State) {
                     .child(div().flex_1().min_w_0().child(StringView::new(olo_kit::tr!("{} ({} driver) draws {}", g.name, g.driver, what)).wrap(true))),
             );
         }
-        ui.add(
-            div()
-                .pl(px(label_w + m::TEXT_INSET))
-                .child(StringView::new("Each display is drawn by the graphics it's wired to, so no frame crosses between them; the second sleeps while nothing uses it.").dim(true).wrap(true)),
-        );
+        if boot_known {
+            ui.add(
+                div()
+                    .pl(px(label_w + m::TEXT_INSET))
+                    .child(StringView::new("Each display is drawn by the graphics it's wired to, so no frame crosses between them; the second sleeps while nothing uses it.").dim(true).wrap(true)),
+            );
+        }
     });
 }
 

@@ -128,9 +128,9 @@ impl Drivers {
 
 /// On a hybrid with a non-NVIDIA boot renderer, ordinary enumeration can
 /// enter the proprietary driver. Use a software candidate on the retry.
-pub(super) fn needs_scoped_retry() -> bool {
+pub(super) fn needs_scoped_retry(boot: impl FnOnce() -> Option<String>) -> bool {
     let sys = Path::new("/sys");
-    !device_chosen() && boot_driver(sys).as_deref() != Some("nvidia") && nvidia_beside_another(sys)
+    !device_chosen() && boot().as_deref() != Some("nvidia") && nvidia_beside_another(sys)
 }
 
 /// Whether there is a card of NVIDIA's under `sys` (a `/sys`; a PCI
@@ -173,7 +173,7 @@ pub(super) fn loader_takes_drivers(loader_version: u32) -> bool {
 
 /// The drivers of the GPU the computer started on, if this is the way
 /// to go here (the module's words).
-pub(super) fn find() -> Option<Drivers> {
+pub(super) fn find(boot: impl FnOnce() -> Option<String>) -> Option<Drivers> {
     if device_chosen() {
         return None;
     }
@@ -182,7 +182,7 @@ pub(super) fn find() -> Option<Drivers> {
     if std::env::var_os("OLO_VULKAN_SOFTWARE").is_some_and(|v| v == "1") {
         return software();
     }
-    let driver = boot_driver(Path::new("/sys"))?;
+    let driver = boot()?;
     let wanted = libraries_of(&driver);
     if wanted.is_empty() {
         log::info!("Vulkan: no driver known here for the kernel's {driver}: every driver asked");
@@ -301,13 +301,10 @@ unsafe fn extensions_of(entry: GetInstanceProcAddr) -> Vec<ffi::CString> {
     Vec::new()
 }
 
-/// The kernel driver of the GPU the computer started on, under `sys` (a
-/// `/sys`), as `olo_boot_gpu` knows it: the card that says so
-/// (`boot_vga`), the only card, the one the computer's panel is
-/// connected to, the only one not NVIDIA's. None where there is no one
-/// such, or it has no driver bound.
+/// The driver suggested by the kernel's boot marker or the DRM
+/// topology. No driver is suggested where the evidence conflicts.
 pub(super) fn boot_driver(sys: &Path) -> Option<String> {
-    olo_boot_gpu::started_on(sys)?.driver
+    olo_boot_gpu::started_on(sys)?.gpu.driver
 }
 
 /// The Vulkan drivers' libraries for a kernel driver, by their files'
@@ -464,31 +461,20 @@ mod tests {
             .unwrap();
     }
 
-    /// The GPU the computer started on: the card that says so; where
-    /// none does, the only card; never a guess between two.
     #[test]
     fn the_gpu_the_computer_started_on() {
-        let sys = scratch("boot");
-        assert_eq!(boot_driver(&sys), None);
-        card(&sys, "card0", "xe", Some("1"));
-        card(&sys, "card1", "nvidia", Some("0"));
-        // (A connector is not a card.)
-        fs::create_dir_all(sys.join("class/drm/card0-eDP-1")).unwrap();
-        assert_eq!(boot_driver(&sys).as_deref(), Some("xe"));
-        // No device says it (not PCI ones) and there are two: not known.
-        let sys = scratch("boot-two");
-        card(&sys, "card0", "asahi", None);
-        card(&sys, "card1", "virtio_gpu", None);
-        assert_eq!(boot_driver(&sys), None);
-        // One card that doesn't say: that one.
-        let sys = scratch("boot-one");
-        card(&sys, "card0", "asahi", None);
-        assert_eq!(boot_driver(&sys).as_deref(), Some("asahi"));
-        // Two that both say it (it happens with two cards of one kind): not known.
-        let sys = scratch("boot-both");
-        card(&sys, "card0", "amdgpu", Some("1"));
-        card(&sys, "card1", "amdgpu", Some("1"));
-        assert_eq!(boot_driver(&sys), None);
+        let scratch = tempfile::tempdir().unwrap();
+        let sys = scratch.path();
+        assert_eq!(boot_driver(sys), None);
+        card(sys, "card0", "nvidia", Some("0"));
+        card(sys, "card1", "amdgpu", None);
+        // A connector is not a card.
+        fs::create_dir_all(sys.join("class/drm/card1-eDP-1")).unwrap();
+        assert_eq!(boot_driver(sys).as_deref(), Some("amdgpu"));
+        fs::write(sys.join("class/drm/card0/boot_display"), "1").unwrap();
+        assert_eq!(boot_driver(sys).as_deref(), Some("nvidia"));
+        fs::write(sys.join("class/drm/card1/boot_display"), "1").unwrap();
+        assert_eq!(boot_driver(sys), None);
     }
 
     #[test]

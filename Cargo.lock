@@ -7499,6 +7499,9 @@ dependencies = [
 [[package]]
 name = "olo-boot-gpu"
 version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
 
 [[package]]
 name = "olo-brush"
@@ -7855,6 +7858,7 @@ dependencies = [
  "sha2 0.11.1",
  "ssh-key",
  "tar",
+ "tempfile",
  "toml_edit",
  "tracing",
  "ureq",
@@ -8308,6 +8312,7 @@ dependencies = [
  "serde",
  "serde_json",
  "spellbook",
+ "tempfile",
  "tracing",
  "wayland-client",
  "wayland-protocols 0.32.13",

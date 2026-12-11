@@ -14570,7 +14570,8 @@ primary GPU (the one the computer started on) and copied. A second
 GPU's own displays are composed at 8-bit (10-bit there is untried).
 Windows' buffers from another GPU are copied to the one that shows
 them (below). Display's Graphics box (two or more GPUs,
-`Request::Gpus`: `olo_system::gpus`) says what each drives. The
+`Request::Gpus`: `olo_system::gpus`) says what each drives. Without a
+known boot GPU it uses the same GPU label for both rows. The
 `apple,display-subsystem` compatible identifies Apple's separate display
 controller. Display and Terminal omit it from their GPU lists, and Power
 labels it Display. Other cards keep their names when their render nodes
@@ -18523,15 +18524,19 @@ gone, every program loaded NVIDIA's driver again, for a card that no
 longer answered: a window 684 ms after its program started, and the
 kit's tests crashed in NVIDIA's library as they exited.
 
-A program is given the one driver of the GPU it draws on instead, the
-one the computer started on (the device the renderer always took
-first), which depends on nothing else that is installed: its kernel
-driver read from sysfs (`boot_driver`, by `olo_boot_gpu::started_on`:
-the card whose device says `boot_vga`; the only card; else, of the
-cards with no `boot_vga`, the only one, the one the computer's own
-panel is connected to, or the only one not NVIDIA's), the Vulkan
-driver's library for it
-found in the loader's own manifests (`libraries_of`, `installed`:
+Olo gives Vulkan the driver for its preferred GPU. The shared sysfs
+probe (`olo_boot_gpu::Inventory`) checks DRM's `boot_display` first,
+then PCI's `boot_vga`. Multiple positive markers on the same device
+count once. Positive markers on different devices leave the boot GPU
+unknown. Without a positive marker, the renderer can try the sole DRM
+card whose `boot_vga` is absent, the one with a connected internal
+panel, or the sole non-NVIDIA candidate. An explicit `boot_vga=0`
+excludes a device from these fallbacks. Display, GPU meters and
+headless rendering share the probe. Doctor's system changes require a
+positive marker.
+
+Blade reads the selected GPU's kernel driver and finds its Vulkan
+library in the loader's manifests (`libraries_of`, `installed`:
 Mesa's by kernel driver; two for i915, where the GPU's generation
 decides and each driver knows its own; not NVIDIA's own driver,
 untried on a computer that draws with it: there the loader does as it
@@ -19017,12 +19022,15 @@ What it looks for:
 - **Olo's Wi-Fi healer** (below) missing, out of date or stopped, on a
   machine whose Wi-Fi chip needs it (brcmfmac): installed as a root-owned
   copy, with its unit and NetworkManager's setting for the chip.
-- **A second graphics card kept awake** (NVIDIA's, AMD's, not the one
-  the computer started on; `power/control` "on", as it stays with no
-  driver: nouveau failing on a new card): Let It Sleep installs
-  `data/udev/72-olo-idle-gpu.rules` (runtime power management for such
-  cards, at every start) and sets it now. On the ThinkPad P1 Gen 9 the
-  RTX PRO 2000 went from D0 to D3cold.
+- **A second graphics card kept awake** (AMD or NVIDIA reporting
+  `boot_vga=0` and `power/control=on`): Let It Sleep sets
+  `power/control` to `auto` when another PCI GPU has a positive boot
+  marker. Doctor writes `72-olo-idle-gpu.rules` on that machine for the
+  specific PCI devices it changed. The rule checks the original boot
+  evidence and skips any target with a DRM boot marker at the next
+  startup. It can set an unbound card once the boot GPU's DRM
+  card appears. On the ThinkPad P1 Gen 9 the RTX PRO 2000 went from D0
+  to D3cold.
 - **NVIDIA's console on cards with no display** (`nvidia_console`:
   `nvidia_drm`'s `fbdev` reads Y, as it comes, on a laptop's second
   card, there to compute). The console shows nothing there, and
@@ -19040,7 +19048,8 @@ What it looks for:
   could no longer be read); every display device of NVIDIA's its
   driver's, not the one the computer started on, with a DRM card of
   its own and no connector on it (one that can't be read isn't
-  known); another display device the computer did start on. Then
+  known); and a positive boot marker on another vendor's device. Each
+  NVIDIA device must also report `boot_vga=0`. Then
   the running module's own word decides: off, fine; the option kept
   since this start, fine, "from the next start"; kept from before
   this start and still on, said ("isn't in force": another option

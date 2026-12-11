@@ -4272,9 +4272,10 @@ Learned on the second pass (2026-11-20):
   `1`, every kit app on that laptop drew with lavapipe (22
   `llvmpipe-N` and 24 `display` threads each, about a core for
   Terminal showing a spinner), the fallback meant for a computer
-  whose GPU isn't known. What the computer started on is
-  `olo_boot_gpu::started_on`, which falls back to the panel's GPU;
-  read it from there, never `boot_vga` alone. To see what a running
+  whose GPU isn't known. Read `boot_display` on the DRM card where
+  the kernel provides it. On older kernels, `olo_boot_gpu` can choose
+  the renderer from the panel's connection or the remaining GPU.
+  Doctor uses only positive boot evidence. To see what a running
   app draws with: `cat /proc/PID/task/*/comm | grep -c llvmpipe`, or
   `LD_DEBUG=files` on a kit test (`libvulkan_radeon.so` against
   `libvulkan_lvp.so`).
